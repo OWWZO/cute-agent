@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-21
 verified_commit: 86e17304
 scope: db + trigger + case + domain + ui
 source_zread: 2026-11-29-111909
@@ -81,6 +81,11 @@ superseded_by:
 | `retry_attempt` | llm_invocation | 重试次数 | 1-based |
 | `failure_stage` | llm_invocation | 失败发生阶段 | 只取约定枚举 |
 | `provider_state_json` | llm_invocation | Responses 隐藏续接状态 | 只在同协议内使用 |
+| `boot_id` | dialogue_run | 所属实例启动身份 | 每次启动唯一；历史行可能为空 |
+| `heartbeat_at` | dialogue_run | 所属实例最近一次心跳 | 看门狗只回收本实例 / 历史 NULL / 心跳过期行；多实例不互写终态 |
+| `version` | external_event | 事件重试乐观锁版本 | 每次 CAS 抢占递增；并发重试只有一方成功 |
+| `superseded_by_event_id` | external_event | 同幂等键下替代本行的新事件 ID | 旧行进入 `SUPERSEDED` 终态，不再永久停在 `RECEIVED` |
+| `status` | external_event | 外部事件状态 | `RECEIVED` / `PROCESSING` / `ROUTED` / `IGNORED` / `FAILED` / `REJECTED` / `SUPERSEDED` |
 
 ## 服务端事件流字段
 

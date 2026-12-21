@@ -19,5 +19,7 @@ public class ExternalEventPO {
     private String status;
     private String errorMsg;
     private Integer replayCount;
+    private Long version;
+    private String supersededByEventId;
     private Integer deleted;
 }

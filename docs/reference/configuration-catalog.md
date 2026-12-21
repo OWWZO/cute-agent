@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-21
 verified_commit: 86e17304
 scope: application yml + configuration properties
 source_zread:
@@ -46,7 +46,7 @@ superseded_by:
 | `spring.*` | Spring Boot | Web、AI none、multipart、profile |
 | `management.*` | Spring Boot Actuator | health/info/metrics/prometheus |
 | `cute.file-artifact` | artifact 配置 | 本地文件模式与 allowed root |
-| `cute.events` | `EventGatewayProperties` | 内部事件回调与外部 WebHook 共享密钥、时间窗 |
+| `cute.events` | `EventGatewayProperties` | 内部事件回调与外部 WebHook 共享密钥、时间窗、请求体上限（`max-body-bytes` 默认 256KB） |
 | `cute.opencli` | `OpenCliProperties` | OpenCLI 工具 |
 | `cute.host-cli` | `HostCliProperties` | host CLI |
 | `cute.code-mode` | `CodeModeProperties` | Code Mode 执行 |
@@ -60,11 +60,13 @@ superseded_by:
 | `autobots.agent.session-title` | `SessionTitleProperties` | 会话标题 AI 命名开关、专用模型、超时、最短输入与标题长度上限 |
 | `autobots.autoagent` | Agent 运行配置 | workspace、skill、compaction、web fetch |
 | `autobots.autoagent.web-fetch` | `WebFetchProperties` | WebFetch 智能提炼开关；`smart-extract=false` 时直接返回抓取正文，工具入参只需要 `url` |
-| `autobots.autoagent.web-search` | `WebSearchProperties` | WebSearch provider 模式与凭证；见 `docs/reference/websearch-provider-routing-contract.md` |
+| `autobots.autoagent.web-search` | `WebSearchProperties` | WebSearch provider 模式与凭证；精确日期筛选、图片 URL、favicon/author/publishedDate 能力由代码内 provider 能力矩阵声明，没有新增配置开关；见 `docs/reference/websearch-provider-routing-contract.md` |
 | `autobots.autoagent.image-generation` | `ImageGenerationProperties` | 图片生成 OpenAI/Grok 上游；见 `docs/reference/file-and-image-tools.md` |
 | `autobots.autoagent.workspace` | `AiAgentWorkspaceProperties` | workspace root 与写入边界 |
 | `autobots.autoagent.skill` | `AiAgentSkillProperties` | Skill 加载与虚拟路径 |
 | `autobots.autoagent.compaction` | `CompactionProperties` | 压缩策略开关 |
+| `autobots.autoagent.run-budget` | `RunBudgetProperties` | run 级 token / 工具调用 / 墙钟预算与子 Agent 预扣（默认关闭） |
+| `autobots.autoagent.run-settlement` | `RunSettlementWatchdog` / `RunHeartbeatPublisher` | 结算看门狗与运行中心跳租约 |
 
 cute-tool 侧补充：`MRAG_IMAGE_INDEX_MODE` 控制 `multimodal` / `text_proxy`；`SOP_COLLECTION_NAME`、`SOP_QDRANT_ENABLE`、`QDRANT_*`、`EMBEDDING_URL` / `TEXT_EMBEDDING_*` 控制 SOP 工作台和召回。详见 `docs/reference/mrag-workspace-contract.md` 与 `docs/reference/sop-workspace-and-recall-contract.md`。
 | `autobots.data-agent` | DataQuerySettings/Qdrant/ES/embedding | 数据查询与向量服务 |
@@ -97,10 +99,29 @@ Agent Window 的窗口/会话行为由浏览器扩展读取 `chrome.storage.loca
 | `E2B_SYNC_HASH_ON_MISMATCH` | `false` | 同 size + mtime 时是否额外做全量 SHA-256 复核 |
 | `E2B_SANDBOX_DB_PATH` | 回退 `SQLITE_DB_PATH` 或 `autobots.db` | SQLite 账本位置；同时保存 `e2b_shell_session` / `e2b_shell_completion` |
 | `CUTE_JAVA_INGEST_URL` | 空（关闭主动回调） | Python 回调 Java 的基地址，如 `http://127.0.0.1:8100`；留空时只靠 Java 30 秒低频补投 |
-| `CUTE_INTERNAL_EVENT_SECRET` | 空（拒绝所有内部事件） | Python 与 Java 共享的内部事件 HMAC 密钥；Java 读 `cute.events.internal-secret` |
+| `CUTE_INTERNAL_EVENT_SECRET` | 空（拒绝所有内部事件） | Python 与 Java 共享的内部 HMAC 密钥；同时用于 `/internal/events/ingest` 与 shell completion 控制面签名。Java 读 `cute.events.internal-secret` |
 | `CUTE_GITHUB_WEBHOOK_SECRET` | 空（拒绝 GitHub WebHook） | GitHub WebHook 验签密钥，对应 `cute.events.github-secret` |
 | `CUTE_GENERIC_WEBHOOK_SECRET` | 空（拒绝通用 WebHook） | 通用 HMAC WebHook 密钥，对应 `cute.events.generic-secret` |
-| `CUTE_COMPLETION_MAX_ATTEMPTS` | `10` | Python completion Outbox 最大投递次数，超过进入 `dead` |
+| `CUTE_COMPLETION_MAX_ATTEMPTS` | `10` | Python completion Outbox 最大投递次数；401/403/409 等前置条件错误不计入，超过上限才进入 `dead` |
+
+`cute.events.timestamp-window-seconds`（默认 300）同时约束内部 ingest 与 completion 控制面签名的时间窗；两边密钥必须一致，否则 completion 补投会持续 401。
+
+### run 级预算与结算心跳
+
+| 配置项 | 默认值 | 作用 |
+|---|---|---|
+| `autobots.autoagent.run-budget.enabled` | `false` | 是否启用 run 级预算；关闭时只记录用量快照，不改变收尾时机 |
+| `autobots.autoagent.run-budget.max-total-tokens` | `0`（不限） | 单个 run（含全部子 Agent）的 LLM token 总上限 |
+| `autobots.autoagent.run-budget.max-tool-calls` | `0`（不限） | 单个 run 的工具调用次数上限 |
+| `autobots.autoagent.run-budget.max-wall-seconds` | `0`（不限） | 单个 run 的墙钟上限 |
+| `autobots.autoagent.run-budget.soft-ratio` | `0.8` | 达到该比例进入收尾轮 |
+| `autobots.autoagent.run-budget.spawn-reservation-tokens` | `20000` | 每次派发子 Agent 预扣的 token，串行 spawn 也受同一预算约束；失败返回 `TREE_BUDGET_EXHAUSTED` |
+| `autobots.autoagent.run-settlement.heartbeat-enabled` | `true` | 是否周期性给自己名下 RUNNING run 写心跳；与看门狗开关解耦 |
+| `autobots.autoagent.run-settlement.heartbeat-interval-ms` | `30000` | 心跳间隔 |
+| `autobots.autoagent.run-settlement.heartbeat-stale-ms` | `180000` | 心跳超过该时长才允许其他实例回收 |
+| `cute.events.max-body-bytes` | `262144`（256KB） | 内部事件 / WebHook 请求体上限；验签前按 `Content-Length` 或有界读取拒绝，返回 413 |
+
+cute-tool 侧补充：`DOCUMENT_FETCH_MAX_RESPONSE_BYTES` 优先覆盖 `WEB_FETCH_MAX_RESPONSE_BYTES`（默认 `2000000`，2MB），文档抓取 provider 先看 `Content-Length` 再流式读，超限抛 `RESPONSE_TOO_LARGE`；`SHELL_MAX_BUFFER_BYTES` 默认 `1048576`（1MB），超过后环形保留头尾并置 `buffer_truncated=true`。
 
 Shell 会话的 `yield_time_ms` 是观察窗口，不是完成判据；`E2B_FILE_UPLOAD_*` 只影响文件传输，不改变沙箱 TTL 或暂停策略。
 
@@ -111,9 +132,11 @@ Shell 会话的 `yield_time_ms` 是观察窗口，不是完成判据；`E2B_FILE
 - workspace root 使用 `{repoRoot}/cute-tool/skilloutput/{sessionId}`。
 - `subagent-isolated-session` 必须与前端 `VITE_SUBAGENT_CHILD_SESSION` 成对。
 - `background.reconcile-on-start` 单实例默认 true，重启后收敛上一进程留下的 RUNNING 孤儿；多实例/滚动发布必须覆盖为 false。
+- 多实例部署时结算看门狗用心跳租约判断实例存活：`boot_id` 是实例身份，`heartbeat_at` 是存活证据；只回收本实例、历史 NULL 或心跳超过 `heartbeat-stale-ms` 的 run，不会把另一实例正在收尾的 run 误写为 `SERVER_RESTART`。
 - `JdbcConnectionConfig` 的 dataAgent 连接池默认值：connectionTimeout=30s、validationTimeout=5s、idleTimeout=10m、maxLifetime=30m、keepAliveTime=5m；`keepAliveTime` 必须小于 `maxLifetime`，否则 Hikari 会禁用 keepalive 并输出告警。
 - compaction 开关包含 enabled、llm-enabled、micro-enabled、session-memory-enabled、mid-run-enabled 等多个维度。
 - `autobots.autoagent.web_fetch.smart-extract` 默认 `false`；WebFetch 默认不调用二次模型，`prompt` 从工具 schema 移除，结果 `content` 为页面抓取原文，且不再产生 `internalToolExtract` 账本行。生产配置可用 `WEB_FETCH_SMART_EXTRACT=true` 显式恢复模型提炼。
+- WebSearch 的时间范围与图片入参不通过配置开关降级：最终是否生效由 provider 能力矩阵写入结果顶层 `timeFilter` / `imageResult`，fallback 后也必须如实标 `mode=query/unsupported`。
 - auth secret 优先使用环境变量，refresh cookie secure 在开发环境默认 false。
 
 ## 修改检查清单

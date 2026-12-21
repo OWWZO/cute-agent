@@ -104,7 +104,7 @@ def test_callback_success_marks_delivered(tmp_path, monkeypatch):
 
     def fake_post(url, body, headers):
         calls.append((url, body, headers))
-        return 200
+        return 200, ""
 
     assert outbox.deliver_completion(seq, ledger=ledger, now=1001.0, post_fn=fake_post) == "delivered"
     row = ledger.get_completion(seq)
@@ -134,25 +134,71 @@ def test_callback_failure_retries_with_backoff(tmp_path, monkeypatch):
     assert [r["seq"] for r in ledger.pending_completions(now=row["nextRetryAt"])] == [seq]
 
     assert outbox.deliver_completion(
-        seq, ledger=ledger, now=row["nextRetryAt"], post_fn=lambda *_: 200
+        seq, ledger=ledger, now=row["nextRetryAt"], post_fn=lambda *_: (200, "")
     ) == "delivered"
     assert ledger.get_completion(seq)["deliveryState"] == "delivered"
 
 
-def test_non_retryable_4xx_goes_dead(tmp_path, monkeypatch):
+def test_invalid_event_goes_dead(tmp_path, monkeypatch):
     ledger = ShellSessionLedger(str(tmp_path / "outbox.db"))
     seq = _append(ledger)
     monkeypatch.setenv("CUTE_JAVA_INGEST_URL", "http://127.0.0.1:8100")
     monkeypatch.setenv("CUTE_INTERNAL_EVENT_SECRET", "secret")
 
-    def fail_post(url, body, headers):
-        raise urllib.error.HTTPError(url, 401, "unauthorized", {}, None)
-
-    assert outbox.deliver_completion(seq, ledger=ledger, now=1001.0, post_fn=fail_post) == "dead"
+    assert outbox.deliver_completion(
+        seq,
+        ledger=ledger,
+        now=1001.0,
+        post_fn=lambda *_: (400, '{"errorCode":"INVALID_EVENT"}'),
+    ) == "dead"
     row = ledger.get_completion(seq)
     assert row["deliveryState"] == "dead"
-    assert "HTTP 401" in row["lastError"]
-    assert ledger.pending_completions(now=9999.0) == []
+    assert "HTTP 400" in row["lastError"]
+
+
+def test_auth_error_is_recoverable_and_does_not_burn_attempts(tmp_path, monkeypatch):
+    ledger = ShellSessionLedger(str(tmp_path / "outbox.db"))
+    seq = _append(ledger)
+    monkeypatch.setenv("CUTE_JAVA_INGEST_URL", "http://127.0.0.1:8100")
+    monkeypatch.setenv("CUTE_INTERNAL_EVENT_SECRET", "secret")
+    monkeypatch.setenv("CUTE_COMPLETION_MAX_ATTEMPTS", "1")
+
+    assert outbox.deliver_completion(
+        seq,
+        ledger=ledger,
+        now=1001.0,
+        post_fn=lambda *_: (401, '{"errorCode":"INTERNAL_AUTH_FAILED"}'),
+    ) == "retry"
+    row = ledger.get_completion(seq)
+    assert row["deliveryState"] == "pending"
+    assert outbox.deliver_completion(
+        seq,
+        ledger=ledger,
+        now=row["nextRetryAt"],
+        post_fn=lambda *_: (200, ""),
+    ) == "delivered"
+
+
+def test_task_not_registered_409_is_retried(tmp_path, monkeypatch):
+    ledger = ShellSessionLedger(str(tmp_path / "outbox.db"))
+    seq = _append(ledger)
+    monkeypatch.setenv("CUTE_JAVA_INGEST_URL", "http://127.0.0.1:8100")
+    monkeypatch.setenv("CUTE_INTERNAL_EVENT_SECRET", "secret")
+
+    assert outbox.deliver_completion(
+        seq,
+        ledger=ledger,
+        now=1001.0,
+        post_fn=lambda *_: (409, '{"errorCode":"TASK_NOT_REGISTERED"}'),
+    ) == "retry"
+    row = ledger.get_completion(seq)
+    assert row["deliveryState"] == "pending"
+    assert outbox.deliver_completion(
+        seq,
+        ledger=ledger,
+        now=row["nextRetryAt"],
+        post_fn=lambda *_: (200, ""),
+    ) == "delivered"
 
 
 def test_max_attempts_marks_dead(tmp_path, monkeypatch):
@@ -163,7 +209,7 @@ def test_max_attempts_marks_dead(tmp_path, monkeypatch):
     monkeypatch.setenv("CUTE_COMPLETION_MAX_ATTEMPTS", "2")
 
     def fail_post(url, body, headers):
-        return 503
+        return 503, ""
 
     assert outbox.deliver_completion(seq, ledger=ledger, now=1001.0, post_fn=fail_post) == "retry"
     next_at = ledger.get_completion(seq)["nextRetryAt"]
@@ -183,7 +229,7 @@ def test_deliver_due_and_requeue(tmp_path, monkeypatch):
         attempts["count"] += 1
         if attempts["count"] == 1:
             raise urllib.error.URLError("down")
-        return 200
+        return 200, ""
 
     worker = outbox.ShellCompletionOutbox()
     worker.bind(ledger)
@@ -195,7 +241,7 @@ def test_deliver_due_and_requeue(tmp_path, monkeypatch):
     assert states == {"pending", "delivered"}
 
     pending = ledger.pending_completions(now=2000.0)
-    worker.deliver_due(ledger=ledger, now=2000.0, post_fn=lambda *_: 200)
+    worker.deliver_due(ledger=ledger, now=2000.0, post_fn=lambda *_: (200, ""))
     assert pending and ledger.get_completion(pending[0]["seq"])["deliveryState"] == "delivered"
 
     monkeypatch.setenv("CUTE_COMPLETION_MAX_ATTEMPTS", "1")

@@ -140,8 +140,10 @@ class _FakePty:
 class _FakeCommands:
     def __init__(self, handle):
         self.handle = handle
+        self.calls = []
 
     def run(self, *args, **kwargs):
+        self.calls.append(kwargs)
         return self.handle
 
 
@@ -225,6 +227,63 @@ def test_fast_pipe_command_returns_exit_code(monkeypatch):
     assert service.registry.completions(0) == []
 
 
+def test_pipe_cwd_is_resolved_under_remote_root(monkeypatch):
+    service = _service(monkeypatch, _FakePipeHandle(["hi\n"]))
+
+    result = service.start(_request(cwd="src"))
+
+    remote_root = module.session_remote_root(result.session_id)
+    assert service.manager.sandbox.commands.calls[0]["cwd"] == f"{remote_root}/src"
+    assert result.cwd == f"{remote_root}/src"
+
+
+def test_pipe_cwd_cannot_escape_remote_root(monkeypatch):
+    service = _service(monkeypatch, _FakePipeHandle(["hi\n"]))
+
+    with pytest.raises(module.ShellSessionError) as raised:
+        service.start(_request(cwd="../../etc"))
+
+    assert raised.value.error_code == "SHELL_CWD_INVALID"
+
+
+def test_missing_exit_code_is_reported_as_unknown(monkeypatch):
+    service = _service(monkeypatch, _FakePipeHandle(["hi\n"], exit_code=None))
+
+    result = service.start(_request())
+
+    assert result.exit_code is None
+    assert result.command_status == "unknown"
+
+
+def test_buffer_is_bounded_and_keeps_head_and_tail():
+    session = module.ShellSession(
+        session_id="s-1",
+        client_request_id="c-1",
+        owner_key="o",
+        scope_id="scope",
+        backend="e2b",
+        sandbox_id="sbx",
+        generation=1,
+        remote_pid=1,
+        tty=False,
+        cwd=".",
+        workspace_root=module.Path("."),
+        skill_library_root=None,
+        disabled_skill_names=set(),
+        timeout_sec=30,
+        created_at=time.time(),
+        last_used_at=time.time(),
+    )
+
+    session.append_output(b"HEAD\n" + b"x" * (5 * 1024 * 1024) + b"\nTAIL")
+
+    assert len(session.buffer) <= module._MAX_BUFFER_BYTES
+    assert session.buffer.startswith(b"HEAD")
+    assert session.buffer.endswith(b"TAIL")
+    assert b"output truncated" in session.buffer
+    assert session.buffer_truncated is True
+
+
 def test_background_pipe_command_writes_completion_when_finished(monkeypatch):
     handle = _FakePipeHandle(["started\n"], block=True)
     service = _service(monkeypatch, handle)
@@ -294,6 +353,65 @@ def test_pty_command_and_continuation(monkeypatch):
     assert second.status == "idle"
     assert "next" in second.output
     assert service.manager.released >= 1
+
+
+class _SlowPty(_FakePty):
+    """模拟命令跑得比 yield 窗口慢：sentinel 延迟到达，start 先返回 running。"""
+
+    def __init__(self, delay: float = 0.5):
+        super().__init__()
+        self.delay = delay
+
+    def send_stdin(self, pid, data):
+        text = data.decode("utf-8")
+        match = re.search(r"__CUTE_CMD_DONE__([0-9a-f]+):%s", text)
+        if not match:
+            return
+        nonce = match.group(1)
+        self.handle.feed(f"started:{nonce}\n")
+
+        def finish():
+            time.sleep(self.delay)
+            self.handle.feed(f"\x1e__CUTE_CMD_DONE__{nonce}:0\x1e\n")
+
+        threading.Thread(target=finish, daemon=True).start()
+
+
+def test_background_pty_command_writes_command_completion(monkeypatch):
+    pty = _SlowPty()
+    service = _service(monkeypatch, _FakePipeHandle([]), pty=pty)
+    started = service.start(_request(
+        command="sleep 1", tty=True, yieldTimeMs=250,
+    ))
+
+    assert started.status == "running_command"
+    assert service.registry.completions(0) == []
+
+    rows = _wait_for_completions(service)
+    assert len(rows) == 1
+    assert rows[0]["sessionId"] == started.session_id
+    assert rows[0]["status"] == "idle"
+    assert rows[0]["completionKind"] == "command"
+    assert rows[0]["commandId"] == started.command_id
+    assert rows[0]["background"] is True
+
+
+def test_second_tty_command_completion_output_is_isolated(monkeypatch):
+    pty = _SlowPty()
+    service = _service(monkeypatch, _FakePipeHandle([]), pty=pty)
+    started = service.start(_request(command="sleep 1", tty=True, yieldTimeMs=250))
+    first = _wait_for_completions(service)
+    assert first[0]["completionKind"] == "command"
+    assert "started:" in first[0]["output"]
+
+    # 同一会话后续命令不再重复发 completion（completion_written 已置位）。
+    service.input(started.session_id, ShellInputRequest(
+        ownerKey="visitor:test", scopeId="scope-1",
+        chars="echo second\n", yieldTimeMs=2000,
+    ))
+    rows = service.registry.completions(0)
+    assert len(rows) == 1
+    assert "second" not in rows[0]["output"]
 
 
 def test_terminal_output_filter_strips_ansi_prompt_and_wrapper_echo():

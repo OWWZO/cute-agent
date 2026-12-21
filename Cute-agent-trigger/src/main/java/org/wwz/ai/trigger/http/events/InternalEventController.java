@@ -80,33 +80,36 @@ public class InternalEventController {
                                                        String rawBody) {
         String secret = properties.getInternalSecret();
         if (StringUtils.isBlank(secret)) {
-            return error(503, "internal event secret is not configured");
+            return error(503, "internal event secret is not configured",
+                    "INTERNAL_AUTH_NOT_CONFIGURED");
         }
         boolean verified = InternalEventSecurity.verify(
+                InternalEventSecurity.SOURCE_INTERNAL,
                 timestamp, nonce, signature, rawBody, secret,
                 properties.getTimestampWindowSeconds());
         if (!verified) {
-            return error(401, "internal event signature verification failed");
+            return error(401, "internal event signature verification failed",
+                    "INTERNAL_AUTH_FAILED");
         }
         return null;
     }
 
     private ResponseEntity<Map<String, Object>> toResponse(EventIngestResult result) {
+        String errorCode = StringUtils.trimToNull(result.getErrorCode());
         int status;
         switch (StringUtils.defaultString(result.getStatus())) {
             case EventIngestResult.STATUS_ROUTED, EventIngestResult.STATUS_DUPLICATE,
                  EventIngestResult.STATUS_IGNORED -> status = 200;
             case EventIngestResult.STATUS_REJECTED -> status = 400;
-            default -> status = isTargetFailure(result.getErrorMessage()) ? 409 : 500;
+            default -> status = isTargetFailure(errorCode) ? 409 : 500;
         }
         return ResponseEntity.status(status).body(body(result));
     }
 
-    private static boolean isTargetFailure(String errorMessage) {
-        String message = StringUtils.defaultString(errorMessage);
-        return message.contains("not found")
-                || message.contains("no parent session")
-                || message.contains("no valid target session");
+    private static boolean isTargetFailure(String errorCode) {
+        return "TASK_NOT_REGISTERED".equals(errorCode)
+                || "TASK_PARENT_MISSING".equals(errorCode)
+                || "TARGET_SESSION_MISSING".equals(errorCode);
     }
 
     static Map<String, Object> body(EventIngestResult result) {
@@ -119,13 +122,25 @@ public class InternalEventController {
         if (StringUtils.isNotBlank(result.getErrorMessage())) {
             body.put("error", result.getErrorMessage());
         }
+        if (StringUtils.isNotBlank(result.getErrorCode())) {
+            body.put("errorCode", result.getErrorCode());
+        }
         return body;
     }
 
     static ResponseEntity<Map<String, Object>> error(int status, String message) {
+        return error(status, message, null);
+    }
+
+    static ResponseEntity<Map<String, Object>> error(int status,
+                                                     String message,
+                                                     String errorCode) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", "ERROR");
         body.put("error", message);
+        if (StringUtils.isNotBlank(errorCode)) {
+            body.put("errorCode", errorCode);
+        }
         return ResponseEntity.status(status).body(body);
     }
 }

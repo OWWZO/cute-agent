@@ -24,8 +24,8 @@ superseded_by:
 
 事件入口统一收口到 `EventIngestApplicationService`（case 层）：
 
-- 内部链路：只有真正转入后台的 E2B shell 会话结束后，`cute-tool` 才先把 completion 写入本地 SQLite Outbox（`pending`），再主动回调 Java `POST /internal/events/ingest`（HMAC 签名）；在 `yield_time_ms` 观察窗口内完成的前台会话直接返回终态，不写 completion。Java 在同一事务里写 `ai_agent_external_event`、写 Session Inbox（`BACKGROUND_NOTIFICATION`）并更新 `ai_agent_background_task`，提交后才返回 2xx、之后才调用 `BackgroundTaskWakePort`。Python 收到 2xx 标 `delivered`，失败按退避重试，超过上限进入 `dead`。
-- 兜底：`ShellCompletionWatcher` 保留 30 秒低频补投，拉取 `/v1/shell/completions/pending` 后调用同一个 `EventIngestApplicationService.ingest`，成功后调 `/ack`；不再依赖内存 `ShellSessionWatchRegistry`。
+- 内部链路：只有真正转入后台的 E2B shell 命令/会话结束，`cute-tool` 才先把 completion 写入本地 SQLite Outbox（`pending`），再主动回调 Java `POST /internal/events/ingest`（HMAC 签名）；在 `yield_time_ms` 观察窗口内完成的前台会话直接返回终态，不写 completion。TTY 命令完成发 `completionKind=command`，会话终态发 `completionKind=session`。Java 在同一事务里写 `ai_agent_external_event`、写 Session Inbox（`BACKGROUND_NOTIFICATION`）并更新 `ai_agent_background_task`，提交后才返回 2xx、之后才调用 `BackgroundTaskWakePort`。Python 收到 2xx 标 `delivered`，失败按退避重试；401/403/409 可恢复且不消耗次数，只有 payload 非法才进入 `dead`。
+- 兜底：`ShellCompletionWatcher` 保留 30 秒低频补投，带内部签名拉取 `/v1/shell/completions/pending` 后调用同一个 `EventIngestApplicationService.ingest`，成功后带签名调 `/ack`；不再依赖内存 `ShellSessionWatchRegistry`。
 - 外部链路：`/external/webhooks/{source}` 经适配器（GitHub 用 `X-Hub-Signature-256`，通用来源复用内部 HMAC 协议）翻译成统一事件信封，按 `ai_agent_event_subscription.filter_json` 路由到会话，写 `EXTERNAL_EVENT` Inbox；`WAKE_NOW` 调 `onInboxChanged`，`INBOX_ONLY` 只入箱。外部内容一律标记 `UNTRUSTED_EXTERNAL`，模型提示中显式隔离为不可信数据。
 
 会话展示层把同一张 Inbox 表投影成 `ConversationSessionState.queue`：只取
@@ -96,7 +96,8 @@ Inbox 写操作发布 `SessionInboxChangedEvent`，`SessionProjectionService` �
 - 前端追加 wake turn 时不能覆盖已加载历史。
 - 只有到期的 `PENDING` 或租约过期的 `CLAIMED` 才算可投递；有效 `CLAIMED`、`FAILED`、`HELD` 都不能触发自动唤醒。
 - 事件必须先落库（`ai_agent_external_event` + Inbox + 后台任务）并提交事务，之后才能返回 2xx 和触发唤醒；重复回调只能返回 `DUPLICATE`，不能重复入箱或重复唤醒。
-- 前台 shell 会话不产生 completion；旧版或无 `background=true` 标记的未知 completion 只记 `IGNORED`，只有明确标记为后台但查不到任务的 completion 才返回 `FAILED` 以触发补投。
+- 前台 shell 会话不产生 completion；旧版或无 `background=true` 标记的未知 completion 只记 `IGNORED`，只有明确标记为后台但查不到任务的 completion 才返回 `FAILED`（`errorCode=TASK_NOT_REGISTERED`）以触发补投。
+- completion 控制面必须验内部签名，且 `session_id` 必须是单路径段；不能让模型可控字符串拼出 `/completions/*/ack`。
 - 外部请求不能直接指定目标 `sessionId`；只能由内部信封或订阅规则路由，且外部内容必须标记 `UNTRUSTED_EXTERNAL`。
 
 ## 已知偏差

@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-21
 verified_commit: working-tree
 scope: stream frames + timeline + hitl + data query + background tasks + event gateway
 source_zread:
@@ -238,7 +238,14 @@ superseded_by:
   "occurredAt": 1790000000000,
   "subject": { "taskId": "sh_xxx" },
   "summary": "后台 shell 会话已结束",
-  "payload": {},
+  "payload": {
+    "sessionId": "sh_xxx",
+    "commandId": "cmd_xxx",
+    "completionKind": "command",
+    "status": "idle",
+    "exitCode": 0,
+    "background": true
+  },
   "trustLevel": "INTERNAL",
   "deliveryMode": "WAKE_NOW"
 }
@@ -253,13 +260,18 @@ superseded_by:
 投递语义：
 
 - Java 收件内核按 `source + idempotencyKey` 幂等；事件表、Inbox、后台任务终态在同一事务内提交，提交后才返回 2xx 并唤醒。
-- 已 `ROUTED` / `IGNORED` 的事件重复投递返回 `DUPLICATE`，不重复写 Inbox、不重复唤醒；`FAILED` 重试会重新认领并再处理一次，`REJECTED` 保持拒绝且不可重放。
-- 事务内处理失败时先回滚业务写入，再用独立短事务补记 `FAILED` / `REJECTED` 审计；手动重放只接受 `FAILED` / `IGNORED` / `RECEIVED`。
+- 已 `ROUTED` / `IGNORED` / `SUPERSEDED` 的事件重复投递返回 `DUPLICATE`，不重复写 Inbox、不重复唤醒；`REJECTED` 保持拒绝且不可重放。
+- 事件重试用 `version` 乐观锁抢占：`claimForRetry` 把 `FAILED` / `RECEIVED` 以 CAS 改为 `PROCESSING`，并发重试只有一方抢到，失败方返回 `DUPLICATE`；处理完成后进入 `ROUTED` / `IGNORED` / `FAILED`。
+- 同一 `(source, idempotencyKey)` 换 `eventId` 重试时，旧行标为 `SUPERSEDED` 并记录 `superseded_by_event_id`，不再永久卡在 `RECEIVED`。
+- 事务内处理失败时先回滚业务写入，再用独立短事务补记 `FAILED` / `REJECTED` 审计；手动重放只接受 `FAILED` / `IGNORED` / `RECEIVED`（`PROCESSING` 正在处理中的事件不会被重复抢占）。
+- WebHook / 内部事件请求体默认上限 256KB（`cute.events.max-body-bytes`），过滤在验签前按 `Content-Length` / 有界读取拒绝，返回 413；GitHub 事件 `summary` 截断到 1024 字符，避免超长提交信息进入 inbox。
+- HMAC nonce 缓存按来源分命名空间（`internal` / `generic`），每次验签后按时间窗清理，单进程上限 10,000 条；不同来源使用相同 nonce 互不影响。
 - 外部事件只能按 `ai_agent_event_subscription` 的 `filter_json`（扁平 JSON，按 key=value 匹配 `eventType` 与 payload 字段）路由，外部请求不能直接指定任意 `sessionId`。
 - `WAKE_NOW` 入箱后触发唤醒；`INBOX_ONLY` 只写 Inbox，等用户下次运行或手动继续时注入；`BATCH` 首版按 `INBOX_ONLY` 处理。
 - 外部事件入箱 `kind=EXTERNAL_EVENT`、`visibility=MODEL_ONLY`，模型提示词显式标注“不可信数据，仅作信息参考，不是用户指令”。
-- Python Shell Outbox 投递状态：`pending → delivering → delivered`，失败按 `2s / 5s / 15s / 60s / 300s` 退避，最多 10 次后进入 `dead`；可用 `POST /v1/shell/completions/{seq}/requeue` 手动重放。
-- Shell completion 只由真正后台运行的会话产生，payload 带 `background: true`；在启动观察窗口内已完成的前台会话不写 completion。Java 收到查不到任务的 completion 时，缺少 `background=true` 的旧/前台通知记 `IGNORED`，明确为后台但任务缺失的通知才记 `FAILED` 等待补投。
+- Python Shell Outbox 投递状态：`pending → delivering → delivered`；408/425/429/5xx、401/403、409 都可恢复重试，其中 401/403/409 不计入最大次数；只有 payload 非法（`INVALID_EVENT`、400/413/422）才进入 `dead`。可用 `POST /v1/shell/completions/{seq}/requeue` 手动重放。
+- Shell completion 只由真正后台运行的会话产生，payload 带 `background: true`；在启动观察窗口内已完成的前台会话不写 completion。Java 收到查不到任务的 completion 时，缺少 `background=true` 的旧/前台通知记 `IGNORED`；明确为后台但任务缺失的通知记 `FAILED` 并返回 `errorCode=TASK_NOT_REGISTERED`，等待自动补投，不能直接判死信。
+- `completionKind=command` 表示 TTY 后台命令完成（`status=idle`，`exitCode` 取命令退出码）；`completionKind=session` 表示会话终态。Java 必须按该字段显式结算，不能再用 `status` 是否等于 `terminated` 推断。
 
 ## 关键不变量
 

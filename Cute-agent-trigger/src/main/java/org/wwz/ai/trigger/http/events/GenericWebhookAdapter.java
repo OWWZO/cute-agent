@@ -33,6 +33,7 @@ public class GenericWebhookAdapter implements ExternalEventAdapter {
             throw new WebhookException(401, "generic webhook secret is not configured");
         }
         boolean verified = InternalEventSecurity.verify(
+                InboundEvent.SOURCE_GENERIC,
                 request.header("x-cute-timestamp"),
                 request.header("x-cute-nonce"),
                 request.header("x-cute-signature"),

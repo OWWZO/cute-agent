@@ -77,6 +77,28 @@ public class ExecCommandToolTest {
     }
 
     @Test
+    public void writeStdinSettlesTtyCommandWhenCallbackWasLost() {
+        RemoteHttpPort port = request -> """
+                {"sessionId":"sh_tty_poll","commandId":"cmd_tty","status":"idle",
+                 "commandStatus":"done","commandExitCode":3,
+                 "output":"failed","cursor":6,"backend":"e2b-pty","pty":true}
+                """;
+        AgentContext context = context(port);
+        context.requireBackgroundTasks().registerShellSession(
+                "sh_tty_poll", "pytest", context.getSessionId(), context.getRequestId(), null);
+        SkillRuntimeOptions options = SkillRuntimeOptions.builder().enabled(false).build();
+
+        ToolResultPayload payload = (ToolResultPayload) new WriteStdinTool(options).execute(
+                Map.of("session_id", "sh_tty_poll", "chars", ""), context);
+
+        Assert.assertFalse(Boolean.TRUE.equals(payload.getFailed()));
+        RuntimeBackgroundTask task = context.requireBackgroundTasks()
+                .get("sh_tty_poll").orElseThrow();
+        Assert.assertEquals(RuntimeBackgroundTask.STATUS_FAILED, task.getStatus());
+        Assert.assertTrue(task.getErrorMsg().contains("code 3"));
+    }
+
+    @Test
     public void foregroundExitedResponseDoesNotRegisterBackgroundTask() {
         RemoteHttpPort port = request -> """
                 {"sessionId":"sh_fg","commandId":"cmd_fg","status":"exited",
@@ -113,6 +135,25 @@ public class ExecCommandToolTest {
         Assert.assertEquals(Boolean.FALSE, data.get("ok"));
         RuntimeBackgroundTask task = context.requireBackgroundTasks().get("sh_2b").orElseThrow();
         Assert.assertEquals(RuntimeBackgroundTask.STATUS_FAILED, task.getStatus());
+    }
+
+    @Test
+    public void unknownExitCodeIsNotReportedAsSuccess() {
+        RemoteHttpPort port = request -> """
+                {"sessionId":"sh_unknown","commandId":"cmd_unknown","status":"exited",
+                 "output":"killed","cursor":6,"backend":"e2b-pipe","pty":false}
+                """;
+        AgentContext context = context(port);
+        SkillRuntimeOptions options = SkillRuntimeOptions.builder().enabled(false).build();
+        ExecCommandTool tool = new ExecCommandTool(options, new SkillVirtualPaths(options));
+
+        ToolResultPayload payload = (ToolResultPayload) tool.execute(
+                Map.of("command", "sleep 100"), context);
+        Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
+
+        Assert.assertEquals(Boolean.FALSE, data.get("ok"));
+        Assert.assertFalse("退出码未知时不能写 0", data.containsKey("exit_code"));
+        Assert.assertEquals("unknown", data.get("command_status"));
     }
 
     @Test

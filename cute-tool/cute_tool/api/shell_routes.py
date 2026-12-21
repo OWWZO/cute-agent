@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 from loguru import logger
 from starlette.concurrency import run_in_threadpool
@@ -15,8 +15,15 @@ from cute_tool.model.protocal import (
 )
 from cute_tool.tool.shell_session import (
     ShellSessionError,
+    require_valid_session_id,
     get_shell_session_registry,
     get_shell_session_service,
+)
+from cute_tool.util.internal_auth import (
+    InternalAuthError,
+    get_internal_secret,
+    get_timestamp_window_seconds,
+    require_internal_signature,
 )
 from cute_tool.tool.user_sandbox_manager import (
     SandboxBindingLostError,
@@ -39,6 +46,28 @@ def _error(
     )
 
 
+def _auth_error(exc: InternalAuthError) -> JSONResponse:
+    logger.warning("[shell] internal auth failed error_code={}", exc.error_code)
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "code": exc.status_code,
+            "message": str(exc),
+            "errorCode": exc.error_code,
+        },
+    )
+
+
+async def _require_internal(request: Request) -> None:
+    body = await request.body()
+    require_internal_signature(
+        request,
+        body,
+        secret=get_internal_secret(),
+        window_seconds=get_timestamp_window_seconds(),
+    )
+
+
 @router.post("/sessions")
 async def start_session(body: ShellStartRequest):
     try:
@@ -55,6 +84,7 @@ async def start_session(body: ShellStartRequest):
 @router.post("/sessions/{session_id}/input")
 async def input_session(session_id: str, body: ShellInputRequest):
     try:
+        require_valid_session_id(session_id)
         response = await run_in_threadpool(
             get_shell_session_service().input, session_id, body
         )
@@ -68,6 +98,7 @@ async def input_session(session_id: str, body: ShellInputRequest):
 @router.post("/sessions/{session_id}/terminate")
 async def terminate_session(session_id: str, body: ShellTerminateRequest):
     try:
+        require_valid_session_id(session_id)
         response = await run_in_threadpool(
             get_shell_session_service().terminate, session_id, body
         )
@@ -85,6 +116,7 @@ async def describe_session(
     scope_id: str = Query(alias="scopeId"),
 ):
     try:
+        require_valid_session_id(session_id)
         response = await run_in_threadpool(
             get_shell_session_service().describe, session_id, owner_key, scope_id
         )
@@ -109,35 +141,47 @@ async def list_sessions(
         return _error(exc)
 
 
-@router.get("/completions")
-async def list_completions(since: int = 0):
-    try:
-        return get_shell_session_registry().completions(since)
-    except Exception as exc:
-        return _error(exc)
-
-
 @router.get("/completions/pending")
-async def list_pending_completions(limit: int = 100):
+async def list_pending_completions(request: Request, limit: int = 100):
     try:
+        await _require_internal(request)
         return get_shell_session_registry().pending_completions(limit)
+    except InternalAuthError as exc:
+        return _auth_error(exc)
     except Exception as exc:
         return _error(exc)
 
 
 @router.post("/completions/{seq}/ack")
-async def ack_completion(seq: int):
+async def ack_completion(seq: int, request: Request):
     try:
+        await _require_internal(request)
         ok = get_shell_session_registry().ack_completion(seq)
         return {"ok": ok}
+    except InternalAuthError as exc:
+        return _auth_error(exc)
     except Exception as exc:
         return _error(exc)
 
 
 @router.post("/completions/{seq}/requeue")
-async def requeue_completion(seq: int):
+async def requeue_completion(seq: int, request: Request):
     try:
+        await _require_internal(request)
         ok = get_shell_session_registry().requeue_completion(seq)
         return {"ok": ok}
+    except InternalAuthError as exc:
+        return _auth_error(exc)
+    except Exception as exc:
+        return _error(exc)
+
+
+@router.get("/completions/stats")
+async def completion_stats(request: Request):
+    try:
+        await _require_internal(request)
+        return get_shell_session_registry().completion_stats()
+    except InternalAuthError as exc:
+        return _auth_error(exc)
     except Exception as exc:
         return _error(exc)

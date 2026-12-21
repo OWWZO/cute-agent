@@ -41,6 +41,7 @@ public class RemoteHttpShellSessionBackend implements ShellSessionBackend {
 
     @Override
     public ShellSessionResult input(ShellInputRequest request, AgentContext context) {
+        String sessionId = ShellSessionIds.requireValid(request.getSessionId());
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("ownerKey", request.getOwnerKey());
         body.put("scopeId", request.getScopeId());
@@ -53,17 +54,18 @@ public class RemoteHttpShellSessionBackend implements ShellSessionBackend {
         if (request.getCursor() != null) {
             body.put("cursor", request.getCursor());
         }
-        return post(context, "/v1/shell/sessions/" + request.getSessionId() + "/input",
+        return post(context, "/v1/shell/sessions/" + sessionId + "/input",
                 JSON.toJSONString(body), request.getYieldTimeMs() + 30_000L);
     }
 
     @Override
     public ShellSessionResult terminate(ShellInputRequest request, AgentContext context) {
+        String sessionId = ShellSessionIds.requireValid(request.getSessionId());
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("ownerKey", request.getOwnerKey());
         body.put("scopeId", request.getScopeId());
         body.put("reason", StringUtils.defaultIfBlank(request.getReason(), "task_stop"));
-        return post(context, "/v1/shell/sessions/" + request.getSessionId() + "/terminate",
+        return post(context, "/v1/shell/sessions/" + sessionId + "/terminate",
                 JSON.toJSONString(body), 30_000L);
     }
 
@@ -102,6 +104,7 @@ public class RemoteHttpShellSessionBackend implements ShellSessionBackend {
                     .exitCode(json.getInteger("exitCode"))
                     .commandExitCode(json.getInteger("commandExitCode"))
                     .truncated(Boolean.TRUE.equals(json.getBoolean("truncated")))
+                      .bufferTruncated(Boolean.TRUE.equals(json.getBoolean("bufferTruncated")))
                     .timedOut(Boolean.TRUE.equals(json.getBoolean("timedOut")))
                     .backend(json.getString("backend"))
                     .pty(Boolean.TRUE.equals(json.getBoolean("pty")))

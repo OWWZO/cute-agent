@@ -14,6 +14,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.CorsFilter;
 import org.wwz.ai.application.auth.IAuthApplicationService;
 import org.wwz.ai.trigger.http.auth.AuthenticationFilter;
+import org.wwz.ai.trigger.http.events.WebhookBodySizeFilter;
 import org.wwz.ai.types.agent.config.AgentExecutorProperties;
 
 /**
@@ -22,7 +23,7 @@ import org.wwz.ai.types.agent.config.AgentExecutorProperties;
  * <p>过滤器顺序是本类的关键契约：CORS 先处理跨域响应，认证过滤器注册顺序由认证整合接管。</p>
  */
 @Configuration
-@EnableConfigurationProperties(AgentExecutorProperties.class)
+@EnableConfigurationProperties({AgentExecutorProperties.class, EventGatewayProperties.class})
 public class BaseFilterConfig {
 	public BaseFilterConfig() {
 	}
@@ -68,6 +69,15 @@ public class BaseFilterConfig {
                 new AuthenticationFilter(authApplicationService, objectMapper),
                 2
         );
+    }
+
+    /**
+     * 事件入口的 body 闸门必须早于认证：认证之前就要挡住未授权的大 body。
+     */
+    @Bean
+    public FilterRegistrationBean<WebhookBodySizeFilter> webhookBodySizeFilter(
+            EventGatewayProperties properties) {
+        return this.creatAllFilter(new WebhookBodySizeFilter(properties), 0);
     }
 
 

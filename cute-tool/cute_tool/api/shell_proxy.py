@@ -21,6 +21,11 @@ async def proxy_shell(path: str, request: Request) -> Response:
     headers = {
         "content-type": request.headers.get("content-type") or "application/json"
     }
+    # 内部签名头必须原样透传，否则 API 角色会把带签名的控制面请求降级成匿名请求。
+    for name in ("x-cute-timestamp", "x-cute-nonce", "x-cute-signature"):
+        value = request.headers.get(name)
+        if value:
+            headers[name] = value
     try:
         async with httpx.AsyncClient(timeout=_TIMEOUT, trust_env=False) as client:
             upstream = await client.request(

@@ -1,15 +1,63 @@
 # -*- coding: utf-8 -*-
 import json
+import os
+import stat
 import tempfile
 import unittest
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
 
-from cute_tool.tool.e2b_session_sync import download_changed_files, push_workspace
+from cute_tool.tool.e2b_session_sync import (
+    download_changed_files,
+    download_remote_file_to_path,
+    push_workspace,
+)
 
 
 class E2BSessionSyncSecurityTest(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "POSIX 权限位在 Windows 上不适用")
+    def test_atomic_replace_preserves_executable_bit(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "run.sh"
+            target.write_text("#!/bin/sh\n", encoding="utf-8")
+            target.chmod(0o755)
+            streamed = []
+            files = SimpleNamespace(
+                read=lambda path, format="bytes": streamed.append(path) or b"new"
+            )
+            sandbox = SimpleNamespace(files=files, commands=SimpleNamespace())
+
+            download_remote_file_to_path(
+                sandbox,
+                "/workspace/session/skills/run.sh",
+                target,
+                expected_size=3,
+            )
+
+            self.assertEqual(0o755, stat.S_IMODE(target.stat().st_mode))
+
+    def test_oversized_remote_file_is_rejected_before_write(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir) / "skill.py"
+            streamed = []
+            files = SimpleNamespace(
+                read=lambda path, format="bytes": streamed.append(path) or b"x"
+            )
+            sandbox = SimpleNamespace(files=files, commands=SimpleNamespace())
+
+            with self.assertRaises(ValueError):
+                download_remote_file_to_path(
+                    sandbox,
+                    "/workspace/session/skills/big.py",
+                    target,
+                    expected_size=3 * 1024 * 1024 * 1024,
+                    max_bytes=20 * 1024 * 1024,
+                )
+
+            self.assertEqual([], streamed)
+            self.assertFalse(target.exists())
+
     def test_malicious_relative_path_should_not_escape_workspace(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             workspace = Path(temp_dir)

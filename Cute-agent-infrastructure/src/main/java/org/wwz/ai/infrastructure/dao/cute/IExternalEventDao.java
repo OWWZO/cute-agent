@@ -19,11 +19,16 @@ public interface IExternalEventDao {
                      @Param("targetSessionId") String targetSessionId,
                      @Param("errorMsg") String errorMsg);
 
-    int reopenForRetry(@Param("eventId") String eventId);
+    int reopenForRetry(@Param("eventId") String eventId,
+                       @Param("expectedVersion") long expectedVersion);
+
+    int markSuperseded(@Param("eventId") String eventId,
+                       @Param("supersededByEventId") String supersededByEventId);
 
     int markFailureIfPending(@Param("eventId") String eventId,
                              @Param("status") String status,
                              @Param("errorMsg") String errorMsg);
 
-    int incrementReplayCount(@Param("eventId") String eventId);
+    int incrementReplayCount(@Param("eventId") String eventId,
+                             @Param("expectedVersion") long expectedVersion);
 }

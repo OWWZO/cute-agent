@@ -46,6 +46,7 @@ class ShellSessionRecord:
     created_at: float
     last_used_at: float
     background: bool = False
+    completion_written: bool = False
     orphan_state: str = ""
     orphan_evidence: str = ""
 
@@ -107,6 +108,7 @@ class ShellSessionLedger:
                 created_at REAL NOT NULL,
                 last_used_at REAL NOT NULL,
                 background INTEGER NOT NULL DEFAULT 0,
+                completion_written INTEGER NOT NULL DEFAULT 0,
                 orphan_state TEXT,
                 orphan_evidence TEXT,
                 updated_at REAL NOT NULL
@@ -120,6 +122,10 @@ class ShellSessionLedger:
         if "background" not in existing_session_columns:
             conn.execute(
                 "ALTER TABLE e2b_shell_session ADD COLUMN background INTEGER NOT NULL DEFAULT 0"
+            )
+        if "completion_written" not in existing_session_columns:
+            conn.execute(
+                "ALTER TABLE e2b_shell_session ADD COLUMN completion_written INTEGER NOT NULL DEFAULT 0"
             )
         conn.execute(
             """
@@ -149,6 +155,7 @@ class ShellSessionLedger:
                 sync_warning TEXT,
                 completed_at REAL NOT NULL,
                 background INTEGER NOT NULL DEFAULT 0,
+                completion_kind TEXT NOT NULL DEFAULT 'session',
                 delivery_state TEXT NOT NULL DEFAULT 'pending',
                 attempts INTEGER NOT NULL DEFAULT 0,
                 last_error TEXT,
@@ -165,6 +172,7 @@ class ShellSessionLedger:
             ("event_id", "TEXT"),
             ("idempotency_key", "TEXT"),
             ("background", "INTEGER NOT NULL DEFAULT 0"),
+            ("completion_kind", "TEXT NOT NULL DEFAULT 'session'"),
             # 历史行在迁移时视为已投递，避免升级后把过期 completion 回灌给 Java。
             ("delivery_state", "TEXT NOT NULL DEFAULT 'delivered'"),
             ("attempts", "INTEGER NOT NULL DEFAULT 0"),
@@ -198,8 +206,9 @@ class ShellSessionLedger:
                     active_command_id, command_status, command_text,
                     command_exit_code, exit_code, cursor, truncated,
                     timed_out, sync_warning, sentinel_nonce, created_at,
-                    last_used_at, background, orphan_state, orphan_evidence, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    last_used_at, background, completion_written,
+                    orphan_state, orphan_evidence, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(session_id) DO UPDATE SET
                     client_request_id = excluded.client_request_id,
                     owner_key = excluded.owner_key,
@@ -229,6 +238,7 @@ class ShellSessionLedger:
                     created_at = excluded.created_at,
                     last_used_at = excluded.last_used_at,
                     background = excluded.background,
+                    completion_written = excluded.completion_written,
                     orphan_state = COALESCE(excluded.orphan_state, e2b_shell_session.orphan_state),
                     orphan_evidence = COALESCE(excluded.orphan_evidence, e2b_shell_session.orphan_evidence),
                     updated_at = excluded.updated_at
@@ -263,6 +273,7 @@ class ShellSessionLedger:
                     float(record.created_at),
                     float(record.last_used_at),
                     int(bool(record.background)),
+                    int(bool(record.completion_written)),
                     record.orphan_state or None,
                     record.orphan_evidence or None,
                     time.time(),
@@ -374,6 +385,7 @@ class ShellSessionLedger:
         sync_warning: Optional[str],
         completed_at: float,
         background: bool = False,
+        completion_kind: str = "session",
     ) -> int:
         with self._lock:
             conn = self._connection()
@@ -384,8 +396,9 @@ class ShellSessionLedger:
                     event_id,
                     session_id, command_id, owner_key, scope_id,
                     status, exit_code, output, sync_warning, completed_at,
-                    background, delivery_state, attempts, next_retry_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?)
+                    background, completion_kind, delivery_state, attempts,
+                    next_retry_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?)
                 """,
                 (
                     event_id,
@@ -399,6 +412,7 @@ class ShellSessionLedger:
                     sync_warning,
                     completed_at,
                     int(bool(background)),
+                    completion_kind,
                     completed_at,
                 ),
             )
@@ -555,6 +569,42 @@ class ShellSessionLedger:
             conn.commit()
             return cursor.rowcount > 0
 
+    def completion_stats(self, now: Optional[float] = None) -> Dict[str, Any]:
+        current = time.time() if now is None else now
+        with self._lock:
+            rows = self._connection().execute(
+                """
+                SELECT delivery_state, COUNT(*) AS total,
+                       MIN(completed_at) AS oldest
+                FROM e2b_shell_completion
+                GROUP BY delivery_state
+                """
+            ).fetchall()
+            oldest_pending = self._connection().execute(
+                """
+                SELECT MIN(completed_at) AS oldest
+                FROM e2b_shell_completion
+                WHERE delivery_state IN ('pending', 'delivering')
+                """
+            ).fetchone()
+        stats: Dict[str, Any] = {
+            "pending": 0,
+            "delivering": 0,
+            "delivered": 0,
+            "dead": 0,
+            "oldestPendingAgeSeconds": None,
+        }
+        for row in rows:
+            state = str(row["delivery_state"] or "")
+            if state in stats:
+                stats[state] = int(row["total"] or 0)
+        oldest = oldest_pending["oldest"] if oldest_pending is not None else None
+        if oldest is not None:
+            stats["oldestPendingAgeSeconds"] = round(
+                max(0.0, current - float(oldest)), 3
+            )
+        return stats
+
     @staticmethod
     def _completion_to_dict(row: sqlite3.Row) -> Dict[str, Any]:
         keys = set(row.keys())
@@ -572,6 +622,9 @@ class ShellSessionLedger:
             "syncWarning": row["sync_warning"],
             "completedAt": row["completed_at"],
             "background": bool(row["background"]) if "background" in keys else False,
+            "completionKind": (
+                row["completion_kind"] if "completion_kind" in keys else "session"
+            ),
             "deliveryState": row["delivery_state"] if "delivery_state" in keys else "delivered",
             "attempts": int(row["attempts"] or 0) if "attempts" in keys else 0,
             "lastError": row["last_error"] if "last_error" in keys else None,
@@ -615,6 +668,10 @@ class ShellSessionLedger:
             created_at=float(row["created_at"] or 0),
             last_used_at=float(row["last_used_at"] or 0),
             background=bool(row["background"]) if "background" in row.keys() else False,
+            completion_written=(
+                bool(row["completion_written"])
+                if "completion_written" in row.keys() else False
+            ),
             orphan_state=str(row["orphan_state"] or ""),
             orphan_evidence=str(row["orphan_evidence"] or ""),
         )

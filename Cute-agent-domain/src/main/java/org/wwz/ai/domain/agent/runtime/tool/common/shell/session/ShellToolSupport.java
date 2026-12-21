@@ -91,7 +91,14 @@ public final class ShellToolSupport {
         data.put("tool", toolName);
         data.put("ok", isCommandSuccess(result));
         data.put("status", result.getStatus());
-        data.put("command_status", result.getCommandStatus());
+        // exited 但退出码缺失 = 进程被外部 kill / handle 异常：命令状态必须显式
+        // 标成 unknown，不能让前端或模型按 done 处理。
+        String commandStatus = result.getCommandStatus();
+        if (commandStatus == null && "exited".equals(result.getStatus())
+                && result.getExitCode() == null) {
+            commandStatus = "unknown";
+        }
+        data.put("command_status", commandStatus);
         if (StringUtils.isNotBlank(result.getSessionId())) {
             data.put("session_id", result.getSessionId());
         }
@@ -107,6 +114,9 @@ public final class ShellToolSupport {
             data.put("command_exit_code", result.getCommandExitCode());
         }
         data.put("truncated", result.isTruncated());
+        if (result.isBufferTruncated()) {
+            data.put("buffer_truncated", true);
+        }
         data.put("timed_out", result.isTimedOut());
         data.put("backend", StringUtils.defaultString(result.getBackend()));
         data.put("pty", result.isPty());
@@ -123,6 +133,11 @@ public final class ShellToolSupport {
         }
         String status = result.getStatus();
         if ("exited".equals(status)) {
+            // 退出码未知（进程被外部 kill / handle 异常）时不能报成功：
+            // 模型会基于假成功继续推理，比直接失败更危险。
+            if (result.getExitCode() == null) {
+                return false;
+            }
             return Integer.valueOf(0).equals(result.getExitCode())
                     && (result.getCommandExitCode() == null
                     || result.getCommandExitCode() == 0);

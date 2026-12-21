@@ -21,6 +21,7 @@ public class EventIngestResult {
     Long inboxItemId;
     boolean wakeScheduled;
     String errorMessage;
+    String errorCode;
 
     public boolean duplicate() {
         return STATUS_DUPLICATE.equals(status);
@@ -63,10 +64,15 @@ public class EventIngestResult {
     }
 
     public static EventIngestResult failed(String eventId, String reason) {
+        return failed(eventId, reason, null);
+    }
+
+    public static EventIngestResult failed(String eventId, String reason, String errorCode) {
         return EventIngestResult.builder()
                 .status(STATUS_FAILED)
                 .eventId(eventId)
                 .errorMessage(reason)
+                .errorCode(errorCode)
                 .build();
     }
 }

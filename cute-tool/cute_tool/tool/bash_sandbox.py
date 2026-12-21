@@ -48,6 +48,10 @@ from cute_tool.tool.e2b_session_sync import (
     write_files as _sync_write_files,
 )
 from cute_tool.tool.e2b_file_upload import local_upload_data
+
+# skill 回写单文件上限：沙箱里放个超大文件时必须在下载前拒绝，
+# 不能先整文件落盘写满宿主磁盘再校验失败。
+_SKILL_FILE_MAX_BYTES = 20 * 1024 * 1024
 from cute_tool.tool.user_sandbox_manager import (
     SessionBusyError,
     get_user_sandbox_manager,
@@ -1008,6 +1012,7 @@ print("__SKILLS_META__" + json.dumps(files, ensure_ascii=True))
                 local_path,
                 expected_size=expected_size,
                 expected_hash=remote_hash or None,
+                  max_bytes=_SKILL_FILE_MAX_BYTES,
             )
             synced_skills.add(skill_name)
             downloaded += 1

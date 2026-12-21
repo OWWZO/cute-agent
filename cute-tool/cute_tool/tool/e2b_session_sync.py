@@ -14,6 +14,7 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import tempfile
 import threading
 import time
@@ -817,11 +818,18 @@ def download_remote_file_to_path(
     *,
     expected_size: Optional[int] = None,
     expected_hash: Optional[str] = None,
+    max_bytes: Optional[int] = None,
     timeout: float = 300.0,
 ) -> Tuple[Path, int, str]:
     """把远端文件流式写入目标目录临时文件，校验通过后再原子替换。"""
     target = Path(target)
     target.parent.mkdir(parents=True, exist_ok=True)
+    if max_bytes is not None and expected_size is not None and int(expected_size) > max_bytes:
+        # 落盘前就拒绝：沙箱里放个 3GB 文件时，不能先写满宿主磁盘再校验失败。
+        raise ValueError(
+            f"remote file too large for {remote_path}: "
+            f"{expected_size} > {max_bytes} bytes"
+        )
     fd, temp_name = tempfile.mkstemp(prefix=".cute-sync-", dir=str(target.parent))
     handle = None
     try:
@@ -834,6 +842,11 @@ def download_remote_file_to_path(
             handle.write(chunk)
             digest.update(chunk)
             size += len(chunk)
+            if max_bytes is not None and size > max_bytes:
+                raise ValueError(
+                    f"remote file too large for {remote_path}: "
+                    f"exceeds {max_bytes} bytes"
+                )
         handle.close()
         handle = None
         if expected_size is not None and size != int(expected_size):
@@ -846,6 +859,7 @@ def download_remote_file_to_path(
             raise RuntimeError(
                 f"remote file sha256 mismatch for {remote_path}"
             )
+        _preserve_mode(temp_name, target)
         _replace_with_retry(temp_name, target)
         return target, size, actual_hash
     finally:
@@ -861,6 +875,21 @@ def download_remote_file_to_path(
                 os.unlink(temp_name)
             except OSError:
                 pass
+
+
+def _preserve_mode(temp_path: str, target: Path) -> None:
+    """让原子替换保留目标原有权限位。
+
+    `mkstemp` 固定创建 0600，直接 `os.replace` 会把可执行脚本的执行位一并覆盖；
+    目标不存在时退回 0644。Windows 没有 POSIX 位，直接跳过。
+    """
+    if os.name == "nt":
+        return
+    try:
+        mode = stat.S_IMODE(target.stat().st_mode) if target.exists() else 0o644
+        os.chmod(temp_path, mode)
+    except OSError:
+        pass
 
 
 def _download_remote_file_to_workspace(

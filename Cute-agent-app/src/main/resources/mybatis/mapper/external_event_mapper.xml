@@ -18,24 +18,26 @@
         <result column="status" property="status"/>
         <result column="error_msg" property="errorMsg"/>
         <result column="replay_count" property="replayCount"/>
+        <result column="version" property="version"/>
+        <result column="superseded_by_event_id" property="supersededByEventId"/>
         <result column="deleted" property="deleted"/>
     </resultMap>
 
     <sql id="columns">
         id, event_id, source, event_type, idempotency_key, target_session_id,
         delivery_mode, trust_level, summary, payload_json, occurred_at_ms,
-        received_at_ms, status, error_msg, replay_count, deleted
+        received_at_ms, status, error_msg, replay_count, version, superseded_by_event_id, deleted
     </sql>
 
     <insert id="insertIfAbsent" parameterType="org.wwz.ai.infrastructure.dao.cute.po.ExternalEventPO">
         INSERT IGNORE INTO ai_agent_external_event (
             event_id, source, event_type, idempotency_key, target_session_id,
             delivery_mode, trust_level, summary, payload_json, occurred_at_ms,
-            received_at_ms, status, error_msg, replay_count, deleted
+            received_at_ms, status, error_msg, replay_count, version, superseded_by_event_id, deleted
         ) VALUES (
             #{eventId}, #{source}, #{eventType}, #{idempotencyKey}, #{targetSessionId},
             #{deliveryMode}, #{trustLevel}, #{summary}, #{payloadJson}, #{occurredAtMs},
-            #{receivedAtMs}, #{status}, #{errorMsg}, 0, 0
+            #{receivedAtMs}, #{status}, #{errorMsg}, 0, 0, NULL, 0
         )
     </insert>
 
@@ -67,11 +69,23 @@
 
     <update id="reopenForRetry">
         UPDATE ai_agent_external_event
-        SET status = 'RECEIVED',
-            error_msg = NULL
+        SET status = 'PROCESSING',
+            error_msg = NULL,
+            version = version + 1
         WHERE event_id = #{eventId}
           AND deleted = 0
           AND status IN ('FAILED', 'RECEIVED')
+          AND version = #{expectedVersion}
+    </update>
+
+    <update id="markSuperseded">
+        UPDATE ai_agent_external_event
+        SET status = 'SUPERSEDED',
+            superseded_by_event_id = #{supersededByEventId},
+            version = version + 1
+        WHERE event_id = #{eventId}
+          AND deleted = 0
+          AND status IN ('RECEIVED', 'PROCESSING', 'FAILED')
     </update>
 
     <update id="markFailureIfPending">
@@ -86,10 +100,13 @@
     <update id="incrementReplayCount">
         UPDATE ai_agent_external_event
         SET replay_count = replay_count + 1,
-            status = 'RECEIVED',
-            error_msg = NULL
+            status = 'PROCESSING',
+            error_msg = NULL,
+            version = version + 1
         WHERE event_id = #{eventId}
           AND deleted = 0
+          AND status IN ('FAILED', 'IGNORED', 'RECEIVED')
+          AND version = #{expectedVersion}
     </update>
 
 </mapper>

@@ -25,12 +25,16 @@ public class EventGatewayAdaptersTest {
         String signature = InternalEventSecurity.signHex(secret, timestamp, nonce, body);
 
         Assert.assertTrue(InternalEventSecurity.verify(
+                InternalEventSecurity.SOURCE_INTERNAL,
                 timestamp, nonce, signature, body, secret, 300));
         Assert.assertFalse(InternalEventSecurity.verify(
+                InternalEventSecurity.SOURCE_INTERNAL,
                 timestamp, nonce, signature, body + " ", secret, 300));
         Assert.assertFalse(InternalEventSecurity.verify(
+                InternalEventSecurity.SOURCE_INTERNAL,
                 timestamp, nonce, signature, body, secret, 300));
         Assert.assertFalse(InternalEventSecurity.verify(
+                InternalEventSecurity.SOURCE_INTERNAL,
                 String.valueOf(System.currentTimeMillis() / 1000L - 1000),
                 nonce + "-2", signature, body, secret, 300));
     }
@@ -80,6 +84,30 @@ public class EventGatewayAdaptersTest {
         } catch (WebhookException e) {
             Assert.assertEquals(401, e.statusCode());
         }
+    }
+
+    @Test
+    public void githubSummaryIsBoundedToColumnLength() {
+        EventGatewayProperties properties = new EventGatewayProperties();
+        properties.setGithubSecret("gh-secret");
+        GitHubWebhookAdapter adapter = new GitHubWebhookAdapter(properties);
+        String hugeMessage = "m".repeat(5_000);
+        String body = "{"
+                + "\"ref\":\"refs/heads/main\","
+                + "\"repository\":{\"full_name\":\"owner/repo\"},"
+                + "\"pusher\":{\"name\":\"alice\"},"
+                + "\"commits\":[{\"message\":\"" + hugeMessage + "\"}]"
+                + "}";
+        Map<String, String> headers = new HashMap<>();
+        headers.put("X-GitHub-Event", "push");
+        headers.put("X-GitHub-Delivery", "delivery-huge");
+        headers.put("X-Hub-Signature-256",
+                "sha256=" + InternalEventSecurity.hmacSha256Hex("gh-secret", body));
+
+        InboundEvent event = adapter.adapt(WebhookRequest.of(headers, body));
+
+        Assert.assertTrue(event.getSummary().length() <= 1024);
+        Assert.assertTrue(event.getSummary().endsWith("…"));
     }
 
     @Test

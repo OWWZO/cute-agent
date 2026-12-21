@@ -18,6 +18,9 @@ import java.util.Locale;
 @Component
 public class GitHubWebhookAdapter implements ExternalEventAdapter {
 
+    /** 与 ai_agent_external_event.summary 的 VARCHAR(1024) 对齐。 */
+    private static final int MAX_SUMMARY_CHARS = 1024;
+
     private final EventGatewayProperties properties;
 
     public GitHubWebhookAdapter(EventGatewayProperties properties) {
@@ -125,7 +128,7 @@ public class GitHubWebhookAdapter implements ExternalEventAdapter {
                 .source(InboundEvent.SOURCE_GITHUB)
                 .type("github." + eventName)
                 .occurredAtMs(System.currentTimeMillis())
-                .summary(summary)
+                .summary(boundedSummary(summary))
                 .payloadJson(payload.toJSONString())
                 .trustLevel(InboundEvent.TRUST_UNTRUSTED_EXTERNAL)
                 .deliveryMode(InboundEvent.DELIVERY_INBOX_ONLY)
@@ -154,5 +157,12 @@ public class GitHubWebhookAdapter implements ExternalEventAdapter {
             }
         }
         return sb.toString();
+    }
+
+    private static String boundedSummary(String summary) {
+        if (summary == null || summary.length() <= MAX_SUMMARY_CHARS) {
+            return summary;
+        }
+        return summary.substring(0, MAX_SUMMARY_CHARS - 1) + "…";
     }
 }

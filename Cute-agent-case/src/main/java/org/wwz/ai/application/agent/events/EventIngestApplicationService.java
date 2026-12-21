@@ -133,10 +133,9 @@ public class EventIngestApplicationService {
                 .deliveryMode(record.getDeliveryMode())
                 .build();
         return runTransactional(event, record, () -> {
-            int replayCount = externalEventPort.incrementReplayCount(eventId);
+              int replayCount = externalEventPort.incrementReplayCount(eventId, record.getVersion());
             if (replayCount <= 0) {
-                return new TxOutcome(EventIngestResult.failed(eventId, "event replay count failed"),
-                        null, null);
+                  return new TxOutcome(EventIngestResult.duplicate(eventId), null, null);
             }
             return process(event, ":r" + replayCount);
         });
@@ -162,7 +161,14 @@ public class EventIngestApplicationService {
         }
         if (ExternalEventRecord.STATUS_FAILED.equals(status)
                 || ExternalEventRecord.STATUS_RECEIVED.equals(status)) {
-            if (externalEventPort.reopenForRetry(row.getEventId())) {
+            // 同幂等键换 eventId 重试：旧行必须收敛成 SUPERSEDED，
+            // 否则它会永远停在 RECEIVED，之后每次重试都被当成「还在处理」。
+            if (!StringUtils.equals(row.getEventId(), record.getEventId())) {
+                externalEventPort.markSuperseded(row.getEventId(), record.getEventId());
+                return Optional.empty();
+            }
+            // CAS 抢占：两个并发 retry 只有一个能把版本推进到 PROCESSING。
+            if (externalEventPort.claimForRetry(row.getEventId(), row.getVersion())) {
                 return Optional.empty();
             }
         }
@@ -184,6 +190,7 @@ public class EventIngestApplicationService {
                     .status(e.resultStatus)
                     .eventId(event.getEventId())
                     .errorMessage(e.getMessage())
+                    .errorCode(e.errorCode)
                     .build();
         } catch (Exception e) {
             log.warn("event ingest error eventId={} source={} type={}",
@@ -214,6 +221,7 @@ public class EventIngestApplicationService {
                 .inboxItemId(base.getInboxItemId())
                 .wakeScheduled(woken)
                 .errorMessage(base.getErrorMessage())
+                .errorCode(base.getErrorCode())
                 .build();
     }
 
@@ -256,7 +264,8 @@ public class EventIngestApplicationService {
         String taskId = StringUtils.defaultIfBlank(event.getSubjectTaskId(),
                 payload.getString("sessionId"));
         if (StringUtils.isBlank(taskId)) {
-            throw new IngestFailure(EventIngestResult.STATUS_REJECTED, "shell event missing taskId");
+            throw new IngestFailure(EventIngestResult.STATUS_REJECTED,
+                    "shell event missing taskId", "INVALID_EVENT");
         }
         RuntimeBackgroundTask task = tasklistPersistencePort == null
                 ? null
@@ -270,13 +279,14 @@ public class EventIngestApplicationService {
                         null, null);
             }
             throw new IngestFailure(EventIngestResult.STATUS_FAILED,
-                    "background task not found: " + taskId);
+                    "background task not found: " + taskId, "TASK_NOT_REGISTERED");
         }
         String parentSessionId = StringUtils.trimToNull(task.getParentSessionId());
         String parentRequestId = StringUtils.trimToNull(task.getParentRequestId());
         if (parentSessionId == null) {
             throw new IngestFailure(EventIngestResult.STATUS_FAILED,
-                    "background task has no parent session: " + taskId);
+                    "background task has no parent session: " + taskId,
+                    "TASK_PARENT_MISSING");
         }
         RuntimeBackgroundTaskRegistry registry = SessionBackgroundTaskHub.getOrCreate(
                 parentSessionId, parentRequestId, tasklistPersistencePort);
@@ -292,15 +302,17 @@ public class EventIngestApplicationService {
 
         String status = payload.getString("status");
         Integer exitCode = payload.getInteger("exitCode");
+        String completionKind = payload.getString("completionKind");
         String output = StringUtils.defaultString(payload.getString("output"));
         String syncWarning = payload.getString("syncWarning");
         RuntimeBackgroundTask settled = settleShellTask(
-                current, status, exitCode, output, syncWarning);
+                current, status, exitCode, output, syncWarning, completionKind);
         String parentToolUseId = StringUtils.defaultIfBlank(
                 settled.getParentToolUseId(), task.getParentToolUseId());
         TaskNotification notification = TaskNotification.from(settled, parentToolUseId);
         if (notification == null) {
-            throw new IngestFailure(EventIngestResult.STATUS_FAILED, "task notification build failed");
+            throw new IngestFailure(EventIngestResult.STATUS_FAILED,
+                    "task notification build failed", "INGEST_FAILED");
         }
         SessionInboxItem item = sessionInboxPort.offer(SessionInboxItem.builder()
                 .sessionId(parentSessionId)
@@ -312,7 +324,8 @@ public class EventIngestApplicationService {
                 .sourceRunId(parentRequestId)
                 .build());
         if (item == null) {
-            throw new IngestFailure(EventIngestResult.STATUS_FAILED, "inbox offer rejected");
+            throw new IngestFailure(EventIngestResult.STATUS_FAILED,
+                    "inbox offer rejected", "INGEST_FAILED");
         }
         tasklistPersistencePort.upsertBackgroundTask(parentSessionId, settled);
         externalEventPort.updateStatus(event.getEventId(),
@@ -342,9 +355,27 @@ public class EventIngestApplicationService {
                                                          String sessionStatus,
                                                          Integer exitCode,
                                                          String output,
-                                                         String syncWarning) {
+                                                         String syncWarning,
+                                                         String completionKind) {
         RuntimeBackgroundTask.RuntimeBackgroundTaskBuilder builder =
                 current.toBuilder().endedAtMs(System.currentTimeMillis());
+        if ("command".equals(completionKind)) {
+            if (exitCode == null) {
+                return builder.status(RuntimeBackgroundTask.STATUS_FAILED)
+                        .output(output)
+                        .errorMsg("shell command exit code missing")
+                        .build();
+            }
+            if (exitCode != 0) {
+                return builder.status(RuntimeBackgroundTask.STATUS_FAILED)
+                        .output(output)
+                        .errorMsg("shell command exited with code " + exitCode)
+                        .build();
+            }
+            return builder.status(RuntimeBackgroundTask.STATUS_COMPLETED)
+                    .output(output)
+                    .build();
+        }
         if ("terminated".equals(sessionStatus)) {
             return builder.status(RuntimeBackgroundTask.STATUS_STOPPED).build();
         }
@@ -412,7 +443,8 @@ public class EventIngestApplicationService {
         if (InboundEvent.SOURCE_GENERIC.equals(event.getSource()) && !hasRegistryFilter
                 && targets.isEmpty()) {
             throw new IngestFailure(EventIngestResult.STATUS_REJECTED,
-                    "unregistered generic webhook event type: " + event.getType());
+                    "unregistered generic webhook event type: " + event.getType(),
+                    "INVALID_EVENT");
         }
         if (targets.isEmpty()) {
             externalEventPort.updateStatus(event.getEventId(),
@@ -473,7 +505,7 @@ public class EventIngestApplicationService {
         }
         if (inboxedSessions.isEmpty()) {
             throw new IngestFailure(EventIngestResult.STATUS_FAILED,
-                    "no valid target session for event");
+                    "no valid target session for event", "TARGET_SESSION_MISSING");
         }
         externalEventPort.updateStatus(event.getEventId(),
                 ExternalEventRecord.STATUS_ROUTED, inboxedSessions.get(0), null);
@@ -650,10 +682,12 @@ public class EventIngestApplicationService {
 
     private static final class IngestFailure extends RuntimeException {
         private final String resultStatus;
+        private final String errorCode;
 
-        private IngestFailure(String resultStatus, String message) {
+        private IngestFailure(String resultStatus, String message, String errorCode) {
             super(message);
             this.resultStatus = resultStatus;
+            this.errorCode = errorCode;
         }
     }
 }

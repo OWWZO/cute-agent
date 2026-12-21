@@ -8,6 +8,8 @@ Java 侧只做控制面，真正的 E2B CommandHandle、reader 线程、输出�
 from __future__ import annotations
 
 import codecs
+import os
+import posixpath
 import re
 import secrets
 import threading
@@ -74,6 +76,7 @@ COMMAND_QUEUED = "queued"
 COMMAND_RUNNING = "running"
 COMMAND_SYNCING = "syncing"
 COMMAND_DONE = "done"
+COMMAND_UNKNOWN = "unknown"
 
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _PROMPT_RE = re.compile(
@@ -88,7 +91,19 @@ _PROMPT_HOST_PREFIX_RE = re.compile(
 _PROMPT_PREFIXES = ("user@e2b:", "root@e2b:")
 _PTY_STARTUP_COMMAND = "stty -echo 2>/dev/null || true"
 _MAX_TRANSCRIPT_BYTES = 1024 * 1024
+
+
+def _max_buffer_bytes() -> int:
+    raw = os.getenv("SHELL_MAX_BUFFER_BYTES", str(1024 * 1024))
+    try:
+        return max(1024, int(raw))
+    except (TypeError, ValueError):
+        return 1024 * 1024
+
+
+_MAX_BUFFER_BYTES = _max_buffer_bytes()
 _SENTINEL_PREFIX = "__CUTE_CMD_DONE__"
+_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 class ShellSessionError(RuntimeError):
@@ -98,6 +113,18 @@ class ShellSessionError(RuntimeError):
         super().__init__(message)
         self.error_code = error_code
         self.status_code = status_code
+
+
+def require_valid_session_id(session_id: str) -> str:
+    """session_id 必须是单个 URL 路径段，杜绝 ``../`` 穿越到其它端点。"""
+    value = (session_id or "").strip()
+    if not _SESSION_ID_RE.fullmatch(value):
+        raise ShellSessionError(
+            "session_id must be 1-64 chars of [A-Za-z0-9_-]",
+            error_code="SHELL_SESSION_ID_INVALID",
+            status_code=400,
+        )
+    return value
 
 
 def _strip_terminal_escapes(text: str) -> Tuple[str, str]:
@@ -337,9 +364,11 @@ class ShellSession:
     command_status: Optional[str] = None
     command_text: str = ""
     command_exit_code: Optional[int] = None
+    command_transcript_offset: int = 0
     exit_code: Optional[int] = None
     cursor: int = 0
     buffer: bytearray = field(default_factory=bytearray)
+    buffer_truncated: bool = False
     transcript: bytearray = field(default_factory=bytearray)
     truncated: bool = False
     timed_out: bool = False
@@ -375,7 +404,9 @@ class ShellSession:
         self.command_text = text
         self.command_status = COMMAND_RUNNING
         self.command_exit_code = None
+        self.command_transcript_offset = len(self.transcript)
         self.buffer.clear()
+        self.buffer_truncated = False
         self.cursor = 0
         self.raw_command_output = ""
         self.sentinel_seen.clear()
@@ -385,6 +416,19 @@ class ShellSession:
         if not data:
             return
         self.buffer.extend(data)
+        if len(self.buffer) > _MAX_BUFFER_BYTES:
+            # 环形保留头尾：头用于让模型看到命令开场，尾用于看到最新输出。
+            # 只留尾部会让 `yes` 洪流把真实错误冲掉，头尾都给才可诊断。
+            notice = b"\n...[output truncated]...\n"
+            keep = max(0, (_MAX_BUFFER_BYTES - len(notice)) // 2)
+            self.buffer = bytearray(
+                self.buffer[:keep] + notice + self.buffer[-keep:]
+            )
+            self.buffer_truncated = True
+            # 游标只能前进到尾部窗口起点：已读过的头部内容不再重复下发，
+            # 未被读走的尾部仍然可见；buffer_truncated 告诉调用方中间有缺口。
+            self.cursor = max(self.cursor, keep + len(notice))
+            self.cursor = min(self.cursor, len(self.buffer))
         self.transcript.extend(data)
         if len(self.transcript) > _MAX_TRANSCRIPT_BYTES:
             keep = _MAX_TRANSCRIPT_BYTES // 2
@@ -725,15 +769,27 @@ class ShellSessionRegistry:
                 not in {STATUS_EXITED, STATUS_TERMINATED, STATUS_LOST}
             )
 
-    def completion(self, session: ShellSession, exit_code: Optional[int]) -> None:
-        output = bytes(session.transcript[-256 * 1024:]).decode(
-            "utf-8", errors="replace"
-        )
+    def completion(
+        self,
+        session: ShellSession,
+        exit_code: Optional[int],
+        *,
+        kind: str,
+        command_id: Optional[str] = None,
+    ) -> None:
+        if kind == "command":
+            output = bytes(
+                session.transcript[session.command_transcript_offset:]
+            ).decode("utf-8", errors="replace")
+        else:
+            output = bytes(session.transcript[-256 * 1024:]).decode(
+                "utf-8", errors="replace"
+            )
         completed_at = time.time()
         item = {
             "seq": 0,
             "sessionId": session.session_id,
-            "commandId": session.active_command_id,
+            "commandId": command_id or session.active_command_id,
             "ownerKey": session.owner_key,
             "scopeId": session.scope_id,
             "status": session.status,
@@ -742,11 +798,13 @@ class ShellSessionRegistry:
             "syncWarning": session.sync_warning,
             "completedAt": completed_at,
             "background": session.background,
+            "completionKind": kind,
+            "commandStatus": session.command_status,
         }
         try:
             item["seq"] = self._ledger.append_completion(
                 session_id=session.session_id,
-                command_id=session.active_command_id,
+                command_id=item["commandId"],
                 owner_key=session.owner_key,
                 scope_id=session.scope_id,
                 status=session.status,
@@ -755,6 +813,7 @@ class ShellSessionRegistry:
                 sync_warning=session.sync_warning,
                 completed_at=completed_at,
                 background=session.background,
+                completion_kind=kind,
             )
         except Exception as exc:
             logger.warning(
@@ -813,6 +872,9 @@ class ShellSessionRegistry:
             outbox.bind(self._ledger)
             outbox.notify(seq)
         return requeued
+
+    def completion_stats(self) -> Dict[str, Any]:
+        return self._ledger.completion_stats()
 
 
 _registry = ShellSessionRegistry()
@@ -983,6 +1045,7 @@ class ShellSessionService:
             decoder=codecs.getincrementaldecoder("utf-8")(errors="replace"),
             lease_held=False,
             background=record.background,
+            completion_written=record.completion_written,
         )
 
     def _restore_session(self, record: ShellSessionRecord) -> ShellSession:
@@ -1095,6 +1158,7 @@ class ShellSessionService:
     def _require_owned_session(
         self, session_id: str, owner_key: str, scope_id: str
     ) -> ShellSession:
+        require_valid_session_id(session_id)
         session = self.registry.get(session_id)
         if session is None:
             record = self.registry.record(session_id)
@@ -1171,11 +1235,12 @@ class ShellSessionService:
         )
         if session.workspace is not None:
             session.workspace.begin_command()
+        cwd = _resolve_remote_cwd(session, body.cwd, remote_root)
         handle = session.lease.sandbox.commands.run(
             body.command,
             background=True,
             stdin=True,
-            cwd=remote_root,
+            cwd=cwd,
             envs={
                 "DISPLAY": ":0",
                 **shell_process_env(
@@ -1190,6 +1255,7 @@ class ShellSessionService:
         )
         session.handle = handle
         session.remote_pid = int(handle.pid)
+        session.cwd = cwd
         session.status = STATUS_RUNNING_COMMAND
 
     def _start_pty(
@@ -1197,9 +1263,10 @@ class ShellSessionService:
     ) -> None:
         from e2b.sandbox.commands.command_handle import PtySize
 
+        cwd = _resolve_remote_cwd(session, body.cwd, remote_root)
         handle = session.lease.sandbox.pty.create(
             PtySize(rows=40, cols=120),
-            cwd=remote_root,
+            cwd=cwd,
             envs={
                 "DISPLAY": ":0",
                 **shell_process_env(
@@ -1213,6 +1280,7 @@ class ShellSessionService:
         )
         session.handle = handle
         session.remote_pid = int(handle.pid)
+        session.cwd = cwd
         session.status = STATUS_IDLE
         command = (body.command or "").strip()
         if command and command != "bash":
@@ -1498,15 +1566,23 @@ class ShellSessionService:
                         session.append_output(stderr.encode("utf-8"))
                     session.cond.notify_all()
             result = getattr(session.handle, "_result", None)
-            exit_code = getattr(result, "exit_code", 0) if result is not None else 0
+            # 取不到退出码时不能默认 0：进程被外部 kill、handle 异常时
+            # 会把失败报成成功，模型据此继续基于假结果推理。
+            exit_code = (
+                getattr(result, "exit_code", None) if result is not None else None
+            )
             if session.stop_requested:
                 return
             with session.cond:
                 if generation != session.reader_generation:
                     return
-                session.exit_code = int(exit_code)
+                session.exit_code = (
+                    int(exit_code) if exit_code is not None else None
+                )
                 session.status = STATUS_EXITING
-                session.command_status = COMMAND_DONE
+                session.command_status = (
+                    COMMAND_DONE if exit_code is not None else COMMAND_UNKNOWN
+                )
                 session.cond.notify_all()
             self._persist(session)
             self._finish_session(session, STATUS_EXITED)
@@ -1630,6 +1706,8 @@ class ShellSessionService:
 
         # 同步期间不再读 PTY，命令级同步完成后回到 idle。
         warning = session.workspace.settle_command() if session.workspace else None
+        should_complete = False
+        completed_command_id: Optional[str] = None
         with session.cond:
             if (
                 generation != session.reader_generation
@@ -1640,9 +1718,20 @@ class ShellSessionService:
             if warning:
                 session.sync_warning = warning
             session.status = STATUS_IDLE
+            if session.background and not session.completion_written:
+                session.completion_written = True
+                completed_command_id = session.active_command_id
+                should_complete = True
             self._release(session)
             session.cond.notify_all()
             self._persist(session)
+        if should_complete:
+            self.registry.completion(
+                session,
+                session.command_exit_code,
+                kind="command",
+                command_id=completed_command_id,
+            )
         self._process_queue(session)
 
     def _process_queue(self, session: ShellSession) -> None:
@@ -1682,7 +1771,7 @@ class ShellSessionService:
         self._persist(session)
         self._release(session)
         if should_complete:
-            self.registry.completion(session, session.exit_code)
+            self.registry.completion(session, session.exit_code, kind="session")
 
     def _timeout_session(self, session: ShellSession) -> None:
         with session.cond:
@@ -1793,12 +1882,37 @@ class ShellSessionService:
                 exitCode=session.exit_code,
                 commandExitCode=session.command_exit_code,
                 truncated=session.truncated,
+                  bufferTruncated=session.buffer_truncated,
                 timedOut=session.timed_out,
                 backend=session.backend,
                 pty=session.tty,
                 cwd=session.cwd,
                 syncWarning=session.sync_warning,
             )
+
+
+def _resolve_remote_cwd(
+    session: ShellSession, requested: str, remote_root: str
+) -> str:
+    """把请求里的 cwd 解析成沙箱内绝对路径。
+
+    `cwd` 此前被存进 session 却从未参与进程启动，模型以为切换了目录，
+    实际所有相对路径都落在会话根，后续操作全部错位。这里显式解析：
+    相对路径拼到 remote_root 下，结果必须仍在 remote_root 内。
+    """
+    raw = (requested or "").strip() or "."
+    if raw.startswith("/"):
+        candidate = posixpath.normpath(raw)
+    else:
+        candidate = posixpath.normpath(posixpath.join(remote_root, raw))
+    root = posixpath.normpath(remote_root)
+    if candidate != root and not candidate.startswith(root + "/"):
+        raise ShellSessionError(
+            f"cwd 必须位于会话工作区内: {requested}",
+            error_code="SHELL_CWD_INVALID",
+            status_code=400,
+        )
+    return candidate
 
 
 def _take_output(

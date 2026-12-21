@@ -14,6 +14,7 @@ import org.wwz.ai.domain.agent.runtime.tool.common.shell.session.RemoteHttpShell
 import org.wwz.ai.domain.agent.runtime.tool.common.shell.session.ShellInputRequest;
 import org.wwz.ai.domain.agent.runtime.tool.common.shell.session.ShellSessionBackend;
 import org.wwz.ai.domain.agent.runtime.tool.common.shell.session.ShellSessionException;
+import org.wwz.ai.domain.agent.runtime.tool.common.shell.session.ShellSessionIds;
 import org.wwz.ai.domain.agent.runtime.tool.common.shell.session.ShellSessionResult;
 import org.wwz.ai.domain.agent.runtime.tool.common.shell.session.ShellToolSupport;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolCancellationPolicy;
@@ -112,6 +113,7 @@ public class WriteStdinTool implements BaseTool {
             if (sessionId.isBlank()) {
                 return ToolResultPayload.failureFrom("session_id 必填", null);
             }
+            sessionId = ShellSessionIds.requireValid(sessionId);
             if (context == null || context.getRuntimeDependencies() == null) {
                 return ToolResultPayload.failureFrom("AgentContext 未就绪", null);
             }
@@ -159,7 +161,7 @@ public class WriteStdinTool implements BaseTool {
 
     private void updateBackgroundTask(AgentContext context, String sessionId,
                                       ShellSessionResult result) {
-        if (!result.isTerminal()) {
+        if (!result.isFinished()) {
             return;
         }
         RuntimeBackgroundTaskRegistry registry = context.requireBackgroundTasks();

@@ -12,7 +12,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, Optional, Tuple
 
 from loguru import logger
 
@@ -87,6 +87,8 @@ def build_envelope(item: Dict[str, Any]) -> Dict[str, Any]:
         "syncWarning": item.get("syncWarning"),
         "completedAt": completed_at,
         "background": bool(item.get("background")),
+        "completionKind": item.get("completionKind") or "session",
+        "commandStatus": item.get("commandStatus"),
     }
     exit_text = "unknown" if exit_code is None else str(exit_code)
     summary = (
@@ -107,7 +109,23 @@ def build_envelope(item: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _post_json(url: str, body: bytes, headers: Dict[str, str]) -> int:
+def classify_response(status_code: int, error_code: Optional[str]) -> str:
+    """把对端响应映射成投递动作：只有 payload 本身非法才进死信。"""
+    if 200 <= status_code < 300:
+        return "delivered"
+    if status_code in (408, 425, 429) or status_code >= 500:
+        return "retry"
+    if status_code in (401, 403, 409):
+        # 凭据未配置/错误、任务尚未注册：都是外部前置条件，修好即可恢复。
+        return "retry"
+    if error_code == "INVALID_EVENT":
+        return "dead"
+    if status_code in (400, 413, 422):
+        return "dead"
+    return "retry"
+
+
+def _post_json(url: str, body: bytes, headers: Dict[str, str]) -> Tuple[int, str]:
     request = urllib.request.Request(
         url=url,
         data=body,
@@ -115,16 +133,37 @@ def _post_json(url: str, body: bytes, headers: Dict[str, str]) -> int:
         method="POST",
     )
     with urllib.request.urlopen(request, timeout=_HTTP_TIMEOUT_SECONDS) as response:
-        response.read()
-        return int(getattr(response, "status", 200))
+        text = response.read().decode("utf-8", errors="replace")
+        return int(getattr(response, "status", 200)), text
+
+
+def _read_error_body(exc: urllib.error.HTTPError) -> str:
+    try:
+        raw = exc.read()
+    except Exception:
+        return ""
+    if isinstance(raw, bytes):
+        return raw.decode("utf-8", errors="replace")[:4096]
+    return str(raw)[:4096]
+
+
+def _error_code(body: str) -> Optional[str]:
+    try:
+        parsed = json.loads(body)
+    except Exception:
+        return None
+    if isinstance(parsed, dict):
+        value = parsed.get("errorCode")
+        return str(value) if value else None
+    return None
 
 
 def _deliver_envelope(
     base_url: str,
     secret: str,
     envelope: Dict[str, Any],
-    post_fn: Optional[Callable[[str, bytes, Dict[str, str]], int]] = None,
-) -> int:
+    post_fn: Optional[Callable[[str, bytes, Dict[str, str]], Tuple[int, str]]] = None,
+) -> Tuple[int, str]:
     body = json.dumps(envelope, ensure_ascii=False, separators=(",", ":")).encode(
         "utf-8"
     )
@@ -146,7 +185,7 @@ def deliver_completion(
     *,
     ledger: ShellSessionLedger,
     now: Optional[float] = None,
-    post_fn: Optional[Callable[[str, bytes, Dict[str, str]], int]] = None,
+    post_fn: Optional[Callable[[str, bytes, Dict[str, str]], Tuple[int, str]]] = None,
 ) -> str:
     """认领并投递一条 completion；返回 delivered / retry / dead / skipped / disabled。"""
     base_url = get_ingest_base_url()
@@ -164,10 +203,11 @@ def deliver_completion(
     envelope = build_envelope(row)
     attempts = int(row.get("attempts") or 0) + 1
     try:
-        status_code = _deliver_envelope(
+        status_code, response_body = _deliver_envelope(
             base_url, secret, envelope, post_fn=post_fn
         )
-        if 200 <= status_code < 300:
+        action = classify_response(status_code, _error_code(response_body))
+        if action == "delivered":
             ledger.mark_completion_delivered(seq, now=current)
             logger.info(
                 "[shell-completion] delivered seq={} event_id={} status={}",
@@ -176,20 +216,49 @@ def deliver_completion(
                 status_code,
             )
             return "delivered"
-        return _handle_failure(ledger, seq, envelope, attempts, f"HTTP {status_code}", current)
-    except urllib.error.HTTPError as exc:
-        code = int(exc.code or 0)
-        error = f"HTTP {code}"
-        if 400 <= code < 500 and code not in (408, 429):
-            ledger.mark_completion_dead(seq, error)
+        if action == "dead":
+            ledger.mark_completion_dead(seq, f"HTTP {status_code}")
             logger.error(
-                "[shell-completion] dead seq={} event_id={} error={} (non-retryable)",
+                "[shell-completion] dead seq={} event_id={} error=HTTP {} error_code={}",
                 seq,
                 envelope["eventId"],
-                error,
+                status_code,
+                _error_code(response_body),
             )
             return "dead"
-        return _handle_failure(ledger, seq, envelope, attempts, error, current)
+        return _handle_failure(
+            ledger,
+            seq,
+            envelope,
+            attempts,
+            f"HTTP {status_code}",
+            current,
+            count_attempt=status_code not in (401, 403, 409),
+        )
+    except urllib.error.HTTPError as exc:
+        code = int(exc.code or 0)
+        body = _read_error_body(exc)
+        error_code = _error_code(body)
+        action = classify_response(code, error_code)
+        if action == "dead":
+            ledger.mark_completion_dead(seq, f"HTTP {code}")
+            logger.error(
+                "[shell-completion] dead seq={} event_id={} error={} error_code={}",
+                seq,
+                envelope["eventId"],
+                f"HTTP {code}",
+                error_code,
+            )
+            return "dead"
+        return _handle_failure(
+            ledger,
+            seq,
+            envelope,
+            attempts,
+            f"HTTP {code}",
+            current,
+            count_attempt=code not in (401, 403, 409),
+        )
     except Exception as exc:
         error = f"{type(exc).__name__}: {exc}"
         return _handle_failure(ledger, seq, envelope, attempts, error, current)
@@ -202,8 +271,10 @@ def _handle_failure(
     attempts: int,
     error: str,
     now: float,
+    *,
+    count_attempt: bool = True,
 ) -> str:
-    if attempts >= _max_attempts():
+    if count_attempt and attempts >= _max_attempts():
         ledger.mark_completion_dead(seq, error)
         logger.error(
             "[shell-completion] dead seq={} event_id={} attempts={} error={}",
@@ -213,7 +284,7 @@ def _handle_failure(
             error,
         )
         return "dead"
-    next_retry_at = now + retry_delay_seconds(attempts)
+    next_retry_at = now + retry_delay_seconds(attempts if count_attempt else 1)
     ledger.mark_completion_retry(seq, error, next_retry_at)
     logger.warning(
         "[shell-completion] retry seq={} event_id={} attempts={} next_retry_in={}s error={}",
@@ -262,7 +333,7 @@ class ShellCompletionOutbox:
         ledger: Optional[ShellSessionLedger] = None,
         limit: int = 20,
         now: Optional[float] = None,
-        post_fn: Optional[Callable[[str, bytes, Dict[str, str]], int]] = None,
+        post_fn: Optional[Callable[[str, bytes, Dict[str, str]], Tuple[int, str]]] = None,
     ) -> int:
         target_ledger = ledger or self._ledger
         if target_ledger is None:

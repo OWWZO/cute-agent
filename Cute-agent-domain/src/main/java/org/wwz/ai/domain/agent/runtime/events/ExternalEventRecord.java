@@ -11,10 +11,14 @@ import lombok.Value;
 public class ExternalEventRecord {
 
     public static final String STATUS_RECEIVED = "RECEIVED";
+    /** 已被某个执行者抢占，正在处理；超过 processing-timeout 由看门狗回收成 FAILED。 */
+    public static final String STATUS_PROCESSING = "PROCESSING";
     public static final String STATUS_ROUTED = "ROUTED";
     public static final String STATUS_IGNORED = "IGNORED";
     public static final String STATUS_FAILED = "FAILED";
     public static final String STATUS_REJECTED = "REJECTED";
+    /** 同幂等键下已被新 eventId 取代；保留审计，不再处理。 */
+    public static final String STATUS_SUPERSEDED = "SUPERSEDED";
 
     Long id;
     String eventId;
@@ -31,4 +35,8 @@ public class ExternalEventRecord {
     String status;
     String errorMsg;
     int replayCount;
+    /** 乐观锁版本；claim/终态写入都要求版本未变。 */
+    long version;
+    /** 同幂等键下取代本行的新事件ID。 */
+    String supersededByEventId;
 }

@@ -15,6 +15,8 @@ public class ShellSessionResult {
     private Integer exitCode;
     private Integer commandExitCode;
     private boolean truncated;
+    /** buffer 已丢弃中间内容（长输出洪流），前端据此提示"输出不完整"。 */
+    private boolean bufferTruncated;
     private boolean timedOut;
     private String backend;
     private boolean pty;
@@ -29,5 +31,10 @@ public class ShellSessionResult {
     public boolean isFinished() {
         return isTerminal()
                 || ("idle".equals(status) && "done".equals(commandStatus));
+    }
+
+    /** 只表示“当前命令已结束”，不包含会话终态；避免调用方把两种语义混读。 */
+    public boolean isCommandFinished() {
+        return "idle".equals(status) && "done".equals(commandStatus);
     }
 }

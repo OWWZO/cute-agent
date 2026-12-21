@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-14
+last_reviewed: 2026-12-21
 verified_commit: working-tree
 scope: db + domain + infrastructure
 source_zread:
@@ -109,6 +109,11 @@ superseded_by:
 
 对应迁移：`Cute-agent-app/src/main/resources/db/migrations/20261214_session_title_source.sql`。
 
+2026-12-21 补丁：`Cute-agent-app/src/main/resources/db/migrations/20261221_session_title_source_backfill_fix.sql`
+修正 20261214 迁移把「用户手改标题」误标为 `first_input` 的问题——`first_input` 且标题不等于首轮
+非空 query 前 30 字符的行回填为 `custom`（可重复执行）。`upsertSession` 的标题覆盖同时增加
+`last_active_at` 守卫：迟到的旧写入不能盖掉更新后的标题。
+
 ### `ai_agent_dialogue_run`
 
 | 字段 | 含义 |
@@ -119,6 +124,8 @@ superseded_by:
 | `session_id` | 所属会话 |
 | `entry_agent` | `react` / `plan_solve` |
 | `trigger_source` | run 触发来源（统计/诊断字段）；`background_task` 表示后台任务触发，不代表最终展示语义 |
+| `boot_id` | 所属实例启动身份（`db/migrations/20261206_run_boot_id.sql`），每次启动唯一 |
+| `heartbeat_at` | 所属实例最近一次心跳（`db/migrations/20261221_dialogue_run_heartbeat.sql`）；看门狗据此判断实例是否仍存活 |
 | `turn_origin` | 轮次产品语义来源：`userInput` / `backgroundResult`；可空，旧历史读取时做最小归一化 |
 | `turn_origin_meta_json` | 后台结果轮的有界展示元数据 JSON：`{ backgroundSource, workId, title }`，不保存任务正文/prompt |
 | `status` | `0=RUNNING,1=SUCCESS,2=FAILED,3=TIMEOUT,4=STOPPED,5=WAITING_INPUT` |
@@ -266,17 +273,23 @@ session_id 形如 `sh_` + 32 位十六进制（共 35 字符），原 32 长度�
 内部回调与外部 WebHook 的统一审计/幂等表，迁移文件
 `db/migrations/20261219_01_outbox_callback_external_events.sql`。
 
+2026-12-21 迁移 `db/migrations/20261221_external_event_version_and_processing.sql` 增加
+`version`（重试 CAS 乐观锁）、`superseded_by_event_id`，并把 `status` 扩展为
+`RECEIVED` / `PROCESSING` / `ROUTED` / `IGNORED` / `FAILED` / `REJECTED` / `SUPERSEDED`。
+
 | 字段 | 含义 |
 |---|---|
 | `event_id` | 事件唯一 ID（重放定位），`uk_external_event_id` |
 | `source` | `shell` / `github` / `generic` |
 | `event_type` | 如 `shell.completed`、`github.push`、`ci.failed` |
 | `idempotency_key` | 幂等键，`uk_external_event_idem(source, idempotency_key, deleted)` |
+| `version` | 乐观锁版本号；`claimForRetry` 以 CAS 把 `FAILED`/`RECEIVED` 抢占为 `PROCESSING` |
+| `superseded_by_event_id` | 同幂等键下替代本行的新 `event_id`；旧行进入 `SUPERSEDED` 终态 |
 | `target_session_id` | 路由到的首个目标会话 |
 | `delivery_mode` | `WAKE_NOW` / `INBOX_ONLY` |
 | `trust_level` | `INTERNAL` / `UNTRUSTED_EXTERNAL`（`VARCHAR(32)`） |
-| `summary` / `payload_json` | 摘要与字段白名单载荷（内部上限 1 MiB，外部上限 64 KiB） |
-| `status` | `RECEIVED` / `ROUTED` / `IGNORED` / `FAILED` / `REJECTED` |
+| `summary` / `payload_json` | 摘要（`VARCHAR(1024)`）与字段白名单载荷（内部上限 1 MiB，外部上限 64 KiB） |
+| `status` | `RECEIVED` / `PROCESSING` / `ROUTED` / `IGNORED` / `FAILED` / `REJECTED` / `SUPERSEDED` |
 | `replay_count` | 手动重放次数，用于生成 `:r{n}` 幂等后缀 |
 
 ### `ai_agent_event_subscription`

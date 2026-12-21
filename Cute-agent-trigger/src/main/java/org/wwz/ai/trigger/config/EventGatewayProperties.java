@@ -23,4 +23,12 @@ public class EventGatewayProperties {
 
     /** 允许的时间窗（秒），超出窗口的请求视为重放。 */
     private int timestampWindowSeconds = 300;
+
+    /**
+     * 单个 WebHook / 内部事件请求体的最大字节数。
+     *
+     * <p>验签需要原始 body，所以必须在进入 Controller 之前就按 Content-Length
+     * 拒绝超大请求，否则未授权的大 body 会先占满内存。</p>
+     */
+    private int maxBodyBytes = 256 * 1024;
 }

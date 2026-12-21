@@ -15,8 +15,12 @@ import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.events.EventIngestResult;
 import org.wwz.ai.domain.agent.runtime.events.InboundEvent;
+import org.wwz.ai.domain.agent.runtime.tool.common.shell.session.ShellInternalAuthSigner;
+import org.wwz.ai.trigger.config.EventGatewayProperties;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * 低频补投扫描：Python 回调是主通道，这里只负责把残留 pending 走同一个 ingest 内核补投。
@@ -32,6 +36,7 @@ public class ShellCompletionWatcher {
 
     private final CuteRuntimeDependencies dependencies;
     private final EventIngestApplicationService eventIngestService;
+    private final EventGatewayProperties properties;
 
     private volatile boolean running = true;
     private Thread worker;
@@ -73,11 +78,18 @@ public class ShellCompletionWatcher {
                 || dependencies.getRemoteHttpPort() == null) {
             return;
         }
+        String secret = properties.getInternalSecret();
+        if (StringUtils.isBlank(secret)) {
+            log.debug("shell completion sweep skipped: internal secret is not configured");
+            return;
+        }
         String base = StringUtils.removeEnd(config.getCodeInterpreterUrl().trim(), "/");
+        String pendingPath = "/v1/shell/completions/pending?limit=" + PENDING_LIMIT;
         String body = dependencies.getRemoteHttpPort().execute(
                 RemoteHttpRequest.builder()
                         .method("GET")
-                        .url(base + "/v1/shell/completions/pending?limit=" + PENDING_LIMIT)
+                        .url(base + pendingPath)
+                        .headers(signedHeaders(secret, "GET", pendingPath, ""))
                         .connectTimeoutSeconds(5L)
                         .readTimeoutSeconds(10L)
                         .callTimeoutSeconds(10L)
@@ -102,7 +114,7 @@ public class ShellCompletionWatcher {
             if (EventIngestResult.STATUS_ROUTED.equals(result.getStatus())
                     || EventIngestResult.STATUS_DUPLICATE.equals(result.getStatus())
                     || EventIngestResult.STATUS_IGNORED.equals(result.getStatus())) {
-                ack(base, seq);
+                ack(base, seq, secret);
             } else {
                 log.debug("shell completion sweep seq={} status={} error={}",
                         seq, result.getStatus(), result.getErrorMessage());
@@ -110,13 +122,14 @@ public class ShellCompletionWatcher {
         }
     }
 
-    private void ack(String base, int seq) {
+    private void ack(String base, int seq, String secret) {
         try {
+            String path = "/v1/shell/completions/" + seq + "/ack";
             dependencies.getRemoteHttpPort().execute(
                     RemoteHttpRequest.builder()
                             .method("POST")
-                            .url(base + "/v1/shell/completions/" + seq + "/ack")
-                            .headers(Map.of("Content-Type", "application/json"))
+                            .url(base + path)
+                            .headers(signedHeaders(secret, "POST", path, "{}"))
                             .body("{}")
                             .connectTimeoutSeconds(5L)
                             .readTimeoutSeconds(10L)
@@ -125,5 +138,19 @@ public class ShellCompletionWatcher {
         } catch (Exception e) {
             log.debug("shell completion sweep ack failed seq={} error={}", seq, e.toString());
         }
+    }
+
+    private Map<String, String> signedHeaders(String secret, String method,
+                                              String pathWithQuery, String body) {
+        String timestamp = String.valueOf(System.currentTimeMillis() / 1000L);
+        String nonce = UUID.randomUUID().toString().replace("-", "");
+        String signature = ShellInternalAuthSigner.sign(
+                secret, method, pathWithQuery, timestamp, nonce, body);
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Content-Type", "application/json");
+        headers.put("X-Cute-Timestamp", timestamp);
+        headers.put("X-Cute-Nonce", nonce);
+        headers.put("X-Cute-Signature", signature);
+        return headers;
     }
 }

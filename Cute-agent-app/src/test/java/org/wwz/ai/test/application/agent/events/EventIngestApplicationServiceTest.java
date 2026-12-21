@@ -146,6 +146,63 @@ public class EventIngestApplicationServiceTest {
     }
 
     @Test
+    public void ttyCommandCompletionSettlesTaskEvenWhenSessionStaysIdle() {
+        String parentSessionId = "sess-shell-parent-tty";
+        String taskId = "sh_tty_task_1";
+        EventIngestApplicationService service = newService();
+        ExternalEventPort eventPort = Mockito.mock(ExternalEventPort.class);
+        TasklistPersistencePort taskPort = Mockito.mock(TasklistPersistencePort.class);
+        SessionInboxPort inbox = Mockito.mock(SessionInboxPort.class);
+        ReflectionTestUtils.setField(service, "externalEventPort", eventPort);
+        ReflectionTestUtils.setField(service, "tasklistPersistencePort", taskPort);
+        ReflectionTestUtils.setField(service, "sessionInboxPort", inbox);
+        when(eventPort.insertIfAbsent(any())).thenReturn(true);
+        RuntimeBackgroundTask task = runningShellTask(taskId, parentSessionId, "req-tty-1");
+        when(taskPort.findBackgroundTaskById(taskId)).thenReturn(Optional.of(task));
+        when(taskPort.findBackgroundTask(parentSessionId, taskId)).thenReturn(Optional.of(task));
+        when(inbox.offer(any())).thenReturn(SessionInboxItem.builder().id(101L).build());
+
+        EventIngestResult result = service.ingest(
+                commandShellEvent("evt-tty-1", taskId, "idle", 0, "ok\n", "command"),
+                InboundEvent.TRUST_INTERNAL);
+
+        Assert.assertEquals(EventIngestResult.STATUS_ROUTED, result.getStatus());
+        RuntimeBackgroundTask settled = SessionBackgroundTaskHub.getOrCreate(
+                parentSessionId, "req-tty-1", taskPort).get(taskId).orElse(null);
+        Assert.assertNotNull(settled);
+        Assert.assertEquals(RuntimeBackgroundTask.STATUS_COMPLETED, settled.getStatus());
+        Assert.assertEquals("ok\n", settled.getOutput());
+    }
+
+    @Test
+    public void ttyCommandCompletionWithNonZeroExitMarksFailed() {
+        String parentSessionId = "sess-shell-parent-tty-2";
+        String taskId = "sh_tty_task_2";
+        EventIngestApplicationService service = newService();
+        ExternalEventPort eventPort = Mockito.mock(ExternalEventPort.class);
+        TasklistPersistencePort taskPort = Mockito.mock(TasklistPersistencePort.class);
+        SessionInboxPort inbox = Mockito.mock(SessionInboxPort.class);
+        ReflectionTestUtils.setField(service, "externalEventPort", eventPort);
+        ReflectionTestUtils.setField(service, "tasklistPersistencePort", taskPort);
+        ReflectionTestUtils.setField(service, "sessionInboxPort", inbox);
+        when(eventPort.insertIfAbsent(any())).thenReturn(true);
+        RuntimeBackgroundTask task = runningShellTask(taskId, parentSessionId, "req-tty-2");
+        when(taskPort.findBackgroundTaskById(taskId)).thenReturn(Optional.of(task));
+        when(taskPort.findBackgroundTask(parentSessionId, taskId)).thenReturn(Optional.of(task));
+        when(inbox.offer(any())).thenReturn(SessionInboxItem.builder().id(102L).build());
+
+        service.ingest(
+                commandShellEvent("evt-tty-2", taskId, "idle", 7, "boom", "command"),
+                InboundEvent.TRUST_INTERNAL);
+
+        RuntimeBackgroundTask settled = SessionBackgroundTaskHub.getOrCreate(
+                parentSessionId, "req-tty-2", taskPort).get(taskId).orElse(null);
+        Assert.assertNotNull(settled);
+        Assert.assertEquals(RuntimeBackgroundTask.STATUS_FAILED, settled.getStatus());
+        Assert.assertTrue(settled.getErrorMsg().contains("code 7"));
+    }
+
+    @Test
     public void unknownForegroundShellCompletionIsIgnored() {
         EventIngestApplicationService service = newService();
         ExternalEventPort eventPort = Mockito.mock(ExternalEventPort.class);
@@ -191,6 +248,7 @@ public class EventIngestApplicationServiceTest {
 
         Assert.assertEquals(EventIngestResult.STATUS_FAILED, result.getStatus());
         Assert.assertTrue(result.getErrorMessage().contains("background task not found"));
+        Assert.assertEquals("TASK_NOT_REGISTERED", result.getErrorCode());
         verify(inbox, never()).offer(any());
     }
 
@@ -367,7 +425,7 @@ public class EventIngestApplicationServiceTest {
 
         EventIngestResult result = service.replayExternalEvent("evt-routed");
         Assert.assertEquals(EventIngestResult.STATUS_REJECTED, result.getStatus());
-        verify(eventPort, never()).incrementReplayCount(any());
+        verify(eventPort, never()).incrementReplayCount(any(), Mockito.anyLong());
         verify(inbox, never()).offer(any());
     }
 
@@ -391,7 +449,7 @@ public class EventIngestApplicationServiceTest {
                         .deliveryMode(InboundEvent.DELIVERY_INBOX_ONLY)
                         .occurredAtMs(1000L)
                         .build()));
-        when(eventPort.incrementReplayCount("evt-failed")).thenReturn(1);
+        when(eventPort.incrementReplayCount(eq("evt-failed"), Mockito.anyLong())).thenReturn(1);
         when(eventPort.listEnabledSubscriptions("github")).thenReturn(List.of(
                 ExternalEventSubscription.builder()
                         .source("github")
@@ -477,7 +535,7 @@ public class EventIngestApplicationServiceTest {
                         .idempotencyKey("shell:" + taskId + ":" + eventId)
                         .status(ExternalEventRecord.STATUS_FAILED)
                         .build()));
-        when(eventPort.reopenForRetry(eventId)).thenReturn(true);
+        when(eventPort.claimForRetry(eq(eventId), Mockito.anyLong())).thenReturn(true);
         when(inbox.offer(any()))
                 .thenThrow(new RuntimeException("transient"))
                 .thenReturn(SessionInboxItem.builder().id(201L).build());
@@ -490,7 +548,81 @@ public class EventIngestApplicationServiceTest {
 
         EventIngestResult retry = service.ingest(event, InboundEvent.TRUST_INTERNAL);
         Assert.assertEquals(EventIngestResult.STATUS_ROUTED, retry.getStatus());
-        verify(eventPort).reopenForRetry(eventId);
+        verify(eventPort).claimForRetry(eq(eventId), Mockito.anyLong());
+    }
+
+    @Test
+    public void concurrentRetryLosesCasAndReportsDuplicate() {
+        String parentSessionId = "sess-tx-parent-3";
+        String taskId = "sh_tx_task_3";
+        String eventId = "evt-tx-retry-cas";
+        EventIngestApplicationService service = newService();
+        ExternalEventPort eventPort = Mockito.mock(ExternalEventPort.class);
+        TasklistPersistencePort taskPort = Mockito.mock(TasklistPersistencePort.class);
+        SessionInboxPort inbox = Mockito.mock(SessionInboxPort.class);
+        ReflectionTestUtils.setField(service, "externalEventPort", eventPort);
+        ReflectionTestUtils.setField(service, "tasklistPersistencePort", taskPort);
+        ReflectionTestUtils.setField(service, "sessionInboxPort", inbox);
+
+        RuntimeBackgroundTask task = runningShellTask(taskId, parentSessionId, "req-tx-3");
+        when(taskPort.findBackgroundTaskById(taskId)).thenReturn(Optional.of(task));
+        when(eventPort.insertIfAbsent(any())).thenReturn(false);
+        when(eventPort.findByEventId(eventId)).thenReturn(Optional.of(
+                ExternalEventRecord.builder()
+                        .eventId(eventId)
+                        .source(InboundEvent.SOURCE_SHELL)
+                        .eventType(InboundEvent.TYPE_SHELL_COMPLETED)
+                        .idempotencyKey("shell:" + taskId + ":" + eventId)
+                        .status(ExternalEventRecord.STATUS_FAILED)
+                        .version(7L)
+                        .build()));
+        // 另一个执行者已经把 version 推到 8，本次 CAS 必然失败。
+        when(eventPort.claimForRetry(eventId, 7L)).thenReturn(false);
+
+        EventIngestResult result = service.ingest(
+                shellEvent(eventId, taskId, "exited", 0, "ok"), InboundEvent.TRUST_INTERNAL);
+
+        Assert.assertEquals(EventIngestResult.STATUS_DUPLICATE, result.getStatus());
+        verify(inbox, never()).offer(any());
+    }
+
+    @Test
+    public void retryWithNewEventIdSupersedesTheOldRow() {
+        String parentSessionId = "sess-tx-parent-4";
+        String taskId = "sh_tx_task_4";
+        String oldEventId = "evt-old";
+        String newEventId = "evt-new";
+        EventIngestApplicationService service = newService();
+        ExternalEventPort eventPort = Mockito.mock(ExternalEventPort.class);
+        TasklistPersistencePort taskPort = Mockito.mock(TasklistPersistencePort.class);
+        SessionInboxPort inbox = Mockito.mock(SessionInboxPort.class);
+        ReflectionTestUtils.setField(service, "externalEventPort", eventPort);
+        ReflectionTestUtils.setField(service, "tasklistPersistencePort", taskPort);
+        ReflectionTestUtils.setField(service, "sessionInboxPort", inbox);
+
+        RuntimeBackgroundTask task = runningShellTask(taskId, parentSessionId, "req-tx-4");
+        when(taskPort.findBackgroundTaskById(taskId)).thenReturn(Optional.of(task));
+        when(taskPort.loadBackgroundTasks(parentSessionId)).thenReturn(List.of(task));
+        when(eventPort.insertIfAbsent(any())).thenReturn(false);
+        // 新 eventId 查不到，但同幂等键命中旧行。
+        when(eventPort.findByEventId(newEventId)).thenReturn(Optional.empty());
+        when(eventPort.findBySourceAndIdempotencyKey(
+                eq(InboundEvent.SOURCE_SHELL), any()))
+                .thenReturn(Optional.of(ExternalEventRecord.builder()
+                        .eventId(oldEventId)
+                        .source(InboundEvent.SOURCE_SHELL)
+                        .eventType(InboundEvent.TYPE_SHELL_COMPLETED)
+                        .idempotencyKey("shell:" + taskId + ":" + oldEventId)
+                        .status(ExternalEventRecord.STATUS_RECEIVED)
+                        .version(3L)
+                        .build()));
+        when(inbox.offer(any())).thenReturn(SessionInboxItem.builder().id(301L).build());
+
+        EventIngestResult result = service.ingest(
+                shellEvent(newEventId, taskId, "exited", 0, "ok"), InboundEvent.TRUST_INTERNAL);
+
+        Assert.assertEquals(EventIngestResult.STATUS_ROUTED, result.getStatus());
+        verify(eventPort).markSuperseded(oldEventId, newEventId);
     }
 
     @Test
@@ -513,7 +645,7 @@ public class EventIngestApplicationServiceTest {
         EventIngestResult result = service.replayExternalEvent("evt-rejected");
 
         Assert.assertEquals(EventIngestResult.STATUS_REJECTED, result.getStatus());
-        verify(eventPort, never()).incrementReplayCount(any());
+        verify(eventPort, never()).incrementReplayCount(any(), Mockito.anyLong());
         verify(inbox, never()).offer(any());
     }
 
@@ -562,6 +694,29 @@ public class EventIngestApplicationServiceTest {
                 .payloadJson("{\"sessionId\":\"" + taskId + "\",\"status\":\"" + status
                         + "\",\"background\":" + background
                         + ",\"exitCode\":" + exitCode + ",\"output\":\"" + output.replace("\n", "\\n") + "\"}")
+                .trustLevel(InboundEvent.TRUST_INTERNAL)
+                .deliveryMode(InboundEvent.DELIVERY_WAKE_NOW)
+                .build();
+    }
+
+    private static InboundEvent commandShellEvent(String eventId,
+                                                  String taskId,
+                                                  String status,
+                                                  int exitCode,
+                                                  String output,
+                                                  String completionKind) {
+        return InboundEvent.builder()
+                .eventId(eventId)
+                .idempotencyKey("shell:" + taskId + ":" + eventId)
+                .source(InboundEvent.SOURCE_SHELL)
+                .type(InboundEvent.TYPE_SHELL_COMPLETED)
+                .occurredAtMs(System.currentTimeMillis())
+                .subjectTaskId(taskId)
+                .summary("shell command completed")
+                .payloadJson("{\"sessionId\":\"" + taskId + "\",\"status\":\"" + status
+                        + "\",\"background\":true,\"completionKind\":\"" + completionKind
+                        + "\",\"exitCode\":" + exitCode
+                        + ",\"output\":\"" + output.replace("\n", "\\n") + "\"}")
                 .trustLevel(InboundEvent.TRUST_INTERNAL)
                 .deliveryMode(InboundEvent.DELIVERY_WAKE_NOW)
                 .build();

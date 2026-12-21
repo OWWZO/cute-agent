@@ -63,11 +63,19 @@ public class MyBatisExternalEventPersistence implements ExternalEventPort {
     }
 
     @Override
-    public boolean reopenForRetry(String eventId) {
+    public boolean claimForRetry(String eventId, long expectedVersion) {
         if (StringUtils.isBlank(eventId)) {
             return false;
         }
-        return externalEventDao.reopenForRetry(eventId.trim()) > 0;
+        return externalEventDao.reopenForRetry(eventId.trim(), expectedVersion) > 0;
+    }
+
+    @Override
+    public boolean markSuperseded(String eventId, String supersededByEventId) {
+        if (StringUtils.isBlank(eventId) || StringUtils.isBlank(supersededByEventId)) {
+            return false;
+        }
+        return externalEventDao.markSuperseded(eventId.trim(), supersededByEventId.trim()) > 0;
     }
 
     @Override
@@ -80,11 +88,13 @@ public class MyBatisExternalEventPersistence implements ExternalEventPort {
     }
 
     @Override
-    public int incrementReplayCount(String eventId) {
+    public int incrementReplayCount(String eventId, long expectedVersion) {
         if (StringUtils.isBlank(eventId)) {
             return 0;
         }
-        externalEventDao.incrementReplayCount(eventId.trim());
+        if (externalEventDao.incrementReplayCount(eventId.trim(), expectedVersion) <= 0) {
+            return 0;
+        }
         ExternalEventPO row = externalEventDao.selectByEventId(eventId.trim());
         return row == null || row.getReplayCount() == null ? 0 : row.getReplayCount();
     }
@@ -154,6 +164,8 @@ public class MyBatisExternalEventPersistence implements ExternalEventPort {
                 .status(po.getStatus())
                 .errorMsg(po.getErrorMsg())
                 .replayCount(po.getReplayCount() == null ? 0 : po.getReplayCount())
+                .version(po.getVersion() == null ? 0L : po.getVersion())
+                .supersededByEventId(po.getSupersededByEventId())
                 .build();
     }
 }
