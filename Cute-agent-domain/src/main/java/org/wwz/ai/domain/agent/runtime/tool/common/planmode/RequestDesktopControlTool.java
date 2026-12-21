@@ -38,8 +38,8 @@ public class RequestDesktopControlTool implements BaseTool {
     public String getDescription() {
         return "把当前用户的图形桌面交给用户操作，适用于登录、点按钮、过验证码等需要人手的界面。"
                 + "调用后当前 run 结束，等用户点「我已完成」再继续。"
-                + "必须是本轮唯一 tool call。不要用它替代 bash / code_execution。"
-                + "完成后自己再 bash 检查结果（登录 cookie、下载文件等）。"
+                + "必须是本轮唯一 tool call。不要用它替代 exec_command / code_execution。"
+                + "完成后自己再 exec_command 检查结果（登录 cookie、下载文件等）。"
                 + "同一 owner 的多个 session 共用一块桌面。仅主 Agent 可用。";
     }
 

@@ -197,18 +197,16 @@ export const EditToolCall = memo(function EditToolCall({
           status={status}
           icon={icon}
           name={toolLabel(name)}
-          arg={open ? `${fileSummaries.length} 个文件` : ""}
+          arg=""
           argNode={
-            open ? undefined : (
-              <JoinedFileChips
-                files={fileSummaries}
-                onOpenFile={
-                  onOpenToolDiff
-                    ? (index) => openPreview("file", index)
-                    : undefined
-                }
-              />
-            )
+            <JoinedFileChips
+              files={fileSummaries}
+              onOpenFile={
+                onOpenToolDiff
+                  ? (index) => openPreview("file", index)
+                  : undefined
+              }
+            />
           }
           animateSummary={status === "running"}
           secondary={
@@ -218,9 +216,8 @@ export const EditToolCall = memo(function EditToolCall({
               </span>
             ) : undefined
           }
-          // ZCode：多文件展开后隐藏总 diffCount，避免与各子卡的计数重复。
           chipNode={
-            open || !totalStats ? undefined : (
+            !totalStats ? undefined : (
               <ToolDiffCount added={totalStats.added} removed={totalStats.removed} />
             )
           }
@@ -283,7 +280,7 @@ export const EditToolCall = memo(function EditToolCall({
       status={status}
       icon={icon}
       name={toolLabel(name)}
-      arg={!open ? summary : ""}
+      arg={summary}
       argNode={
         singlePath ? <ToolFileChip path={singlePath} onOpen={singleOpen} /> : undefined
       }

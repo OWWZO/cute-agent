@@ -26,6 +26,8 @@ public class ChannelBindingQrService {
 
     private static final long POLL_INTERVAL_SECONDS = 2;
     private static final long TASK_TTL_SECONDS = 600;
+    private static final int MAX_ACTIVATION_ATTEMPTS = 3;
+    private static final long ACTIVATION_RETRY_DELAY_SECONDS = 1;
 
     public record QrView(String taskId, String qrUrl, long expiresInSeconds) {
     }
@@ -95,14 +97,13 @@ public class ChannelBindingQrService {
         try {
             PollOutcome outcome = gateway.poll(task.ownerUserId, taskId);
             if (outcome.status() == Status.COMPLETED) {
-                // 起连接是扫码完成的最后一步：没有它 binding 会永远停在 PENDING，bot 不上线。
-                // 先触发激活再发布 COMPLETED，避免调用方看到完成态时连接尚未开始。
-                if (outcome.bindingId() != null && activationListener != null) {
-                    activationListener.onActivated(outcome.bindingId(), task.ownerUserId);
-                }
+                // 扫码完成是事实，连接启动是后续动作：先落 COMPLETED，
+                // 再做激活。否则激活抛异常时任务会永远停在 PENDING，
+                // 前端等不到终态，下一轮还会重复拉起连接。
                 finish(task, Status.COMPLETED, outcome.bindingId(), null);
                 log.info("channel qr completed taskId={} bindingId={}", taskId, outcome.bindingId());
                 cancelSiblings(task.ownerUserId, taskId);
+                activate(taskId, task, outcome.bindingId(), 1);
             } else if (outcome.status() == Status.EXPIRED) {
                 finish(task, Status.EXPIRED, null,
                         outcome.error() == null ? "二维码已过期，请重新生成" : outcome.error());
@@ -110,6 +111,32 @@ public class ChannelBindingQrService {
         } catch (Exception e) {
             // 单次轮询失败不终止任务——网络抖动很常见，下一轮继续。
             log.debug("channel qr poll failed taskId={}", taskId, e);
+        }
+    }
+
+    /**
+     * 起连接失败不改变「已绑定」的事实，只在任务上记一条可重试的提示，
+     * 并在后台按固定间隔重试；重试用尽才把错误换成终态文案。
+     */
+    private void activate(String taskId, QrTask task, Long bindingId, int attempt) {
+        if (bindingId == null || activationListener == null) {
+            return;
+        }
+        try {
+            activationListener.onActivated(bindingId, task.ownerUserId);
+            task.error = null;
+        } catch (Exception e) {
+            log.warn("channel activation failed taskId={} bindingId={} attempt={}",
+                    taskId, bindingId, attempt, e);
+            if (attempt >= MAX_ACTIVATION_ATTEMPTS) {
+                task.error = "已绑定，但连接启动失败，请稍后在渠道设置里重试连接";
+                return;
+            }
+            task.error = "已绑定，连接重试中";
+            scheduler.schedule(
+                    () -> activate(taskId, task, bindingId, attempt + 1),
+                    ACTIVATION_RETRY_DELAY_SECONDS,
+                    TimeUnit.SECONDS);
         }
     }
 

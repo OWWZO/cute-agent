@@ -46,7 +46,7 @@ export const SendMessageToolCall = memo(function SendMessageToolCall({
       name={isRunning ? "正在发送消息" : "消息"}
       arg={display.summary || model.toolName || "SendMessage"}
       secondary={
-        !open && display.to ? (
+        display.to ? (
           <span className="inline-flex min-w-0 items-center gap-1">
             <span className="shrink-0">给</span>
             <code className="min-w-0 truncate font-mono">{display.to}</code>

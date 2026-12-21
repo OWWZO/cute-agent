@@ -88,7 +88,7 @@ export function ExecuteOutput({
       <pre
         data-testid={running ? "bash-output-preview-full" : "bash-result-output"}
         className={cn(
-          "whitespace-pre-wrap break-words font-mono text-ui-base leading-5",
+          "whitespace-pre-wrap break-words font-mono text-ui-caption leading-5",
           error ? "text-destructive" : "text-foreground-subtle"
         )}
       >

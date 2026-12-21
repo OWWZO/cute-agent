@@ -81,6 +81,68 @@ public class ChannelBindingQrServiceTest {
     }
 
     @Test
+    public void activationFailureStillReachesCompletedTerminalState() throws Exception {
+        FakeGateway gateway = new FakeGateway();
+        gateway.script.add(ChannelQrGateway.PollOutcome.completed(77L));
+        AtomicInteger attempts = new AtomicInteger();
+        ChannelActivationListener flaky = (bindingId, ownerUserId) -> {
+            attempts.incrementAndGet();
+            throw new IllegalStateException("ws connect refused");
+        };
+        ChannelBindingQrService service = new ChannelBindingQrService(gateway, flaky);
+        try {
+            ChannelBindingQrService.QrView view = service.createQr("owner-flaky");
+
+            long deadline = System.currentTimeMillis() + 6_000;
+            while ("PENDING".equals(service.poll(view.taskId()).status())
+                    && System.currentTimeMillis() < deadline) {
+                Thread.sleep(100);
+            }
+
+            ChannelBindingQrService.QrStatus status = service.poll(view.taskId());
+            // 扫码成功的事实不能被连接失败掩盖。
+            assertEquals("COMPLETED", status.status());
+            assertEquals(Long.valueOf(77L), status.bindingId());
+            assertTrue("必须给出可执行的连接重试提示", status.error().contains("已绑定"));
+        } finally {
+            service.shutdown();
+        }
+    }
+
+    @Test
+    public void activationRetriesUntilItSucceeds() throws Exception {
+        FakeGateway gateway = new FakeGateway();
+        gateway.script.add(ChannelQrGateway.PollOutcome.completed(88L));
+        AtomicInteger attempts = new AtomicInteger();
+        ChannelActivationListener flaky = (bindingId, ownerUserId) -> {
+            if (attempts.incrementAndGet() == 1) {
+                throw new IllegalStateException("transient");
+            }
+        };
+        ChannelBindingQrService service = new ChannelBindingQrService(gateway, flaky);
+        try {
+            ChannelBindingQrService.QrView view = service.createQr("owner-retry");
+
+            long deadline = System.currentTimeMillis() + 8_000;
+            while ("PENDING".equals(service.poll(view.taskId()).status())
+                    && System.currentTimeMillis() < deadline) {
+                Thread.sleep(100);
+            }
+            // 首轮激活失败后错误提示会短暂出现，等重试成功再断言。
+            while (service.poll(view.taskId()).error() != null
+                    && System.currentTimeMillis() < deadline) {
+                Thread.sleep(100);
+            }
+
+            assertEquals("COMPLETED", service.poll(view.taskId()).status());
+            assertTrue("重试应至少发生两次", attempts.get() >= 2);
+            assertEquals(null, service.poll(view.taskId()).error());
+        } finally {
+            service.shutdown();
+        }
+    }
+
+    @Test
     public void expiredDoesNotStartConnection() throws Exception {
         FakeGateway gateway = new FakeGateway();
         gateway.script.add(ChannelQrGateway.PollOutcome.expired("二维码已过期"));

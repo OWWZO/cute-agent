@@ -5,7 +5,11 @@ import { ToolRow, type ToolRowStackPosition } from "./ToolRow";
 import { ToolCallDetails } from "./ToolCallDetails";
 import { ToolOutputBlock } from "./ToolOutputBlock";
 import { ToolArgStreamCard } from "./ToolArgStreamCard";
-import { normalizeToolName, toolLabel, toolSummary } from "./toolMeta";
+import {
+  normalizeToolName,
+  toolLabel,
+  toolSummary,
+} from "./toolMeta";
 import { useToolCardOpen } from "./useToolCardOpen";
 import {
   formatToolStreamChip,
@@ -147,7 +151,7 @@ export const GenericToolCall = memo(function GenericToolCall({
       status={status}
       icon={toolGlyph(name)}
       name={toolLabel(name)}
-      arg={!open ? summary : ""}
+      arg={summary}
       // ZCode 的失败状态词带 hover 提示展示报错原文；这里用富提示卡承载同一份文本。
       statusTitle={isError && output.length > 0 ? output.join("\n") : undefined}
       // 运行期间摘要文案随入参流式刷新，走上滚而不是硬切（对齐 ZCode animateSummaryContent）。

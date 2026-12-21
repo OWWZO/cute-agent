@@ -47,7 +47,7 @@ export const AskUserToolCall = memo(function AskUserToolCall({
       icon={<HelpCircleIcon className="size-4" />}
       // ZCode 的 kindLabel 随运行态切换：正在询问 / 已询问
       name={rowStatus === "running" ? "正在询问" : "已询问"}
-      arg={!open ? summary : ""}
+      arg={summary}
       animateSummary={rowStatus === "running"}
       open={open}
       expandable={canExpand}

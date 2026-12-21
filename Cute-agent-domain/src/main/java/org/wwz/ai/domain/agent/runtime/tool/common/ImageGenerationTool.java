@@ -151,6 +151,7 @@ public class ImageGenerationTool implements BaseTool {
         }
         Map<String, Object> resultMap = new HashMap<>();
         resultMap.put("command", "生成图片");
+        resultMap.put("fileListOnly", true);
         resultMap.put("fileInfo", result.getFiles());
         if (artifactSource != null) {
             resultMap.put("toolCallId", artifactSource.getToolCallId());

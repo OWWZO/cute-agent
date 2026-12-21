@@ -43,7 +43,7 @@ export const SkillToolCall = memo(function SkillToolCall({
         </span>
       }
       secondary={
-        !open && skillArgs ? (
+        skillArgs ? (
           <code className="truncate font-mono">{skillArgs}</code>
         ) : undefined
       }

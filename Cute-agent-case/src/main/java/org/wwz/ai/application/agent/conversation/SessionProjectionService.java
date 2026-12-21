@@ -323,6 +323,16 @@ public class SessionProjectionService {
         }
         List<ConversationRow> result = new ArrayList<>(rows.size());
         for (List<ConversationRow> turnRows : byTurn.values()) {
+            Map<String, String> toolNamesByRowId = new LinkedHashMap<>();
+            for (ConversationRow row : turnRows) {
+                if (row.getKind() != ConversationRowKind.TOOL_CALL || row.getPayload() == null) {
+                    continue;
+                }
+                String toolName = textValue(row.getPayload().get("toolName"));
+                if (StringUtils.isNotBlank(toolName)) {
+                    toolNamesByRowId.put(row.getRowId(), toolName);
+                }
+            }
             ConversationRow header = turnRows.stream()
                     .filter(row -> row.getKind() == ConversationRowKind.TURN_HEADER)
                     .findFirst()
@@ -358,16 +368,42 @@ public class SessionProjectionService {
                 ConversationRowKind kind = row.getKind();
                 if (kind == ConversationRowKind.TURN_HEADER
                         || kind == ConversationRowKind.USER_INPUT
-                        || kind == ConversationRowKind.ARTIFACT
                         // 子 Agent 派发卡是名册/会话树的身份来源，summary 不能把它藏掉。
                         || kind == ConversationRowKind.SUBAGENT
                         || kind == ConversationRowKind.SYSTEM_NOTICE
                         || row == finalAnswer) {
                     result.add(row);
+                } else if (kind == ConversationRowKind.ARTIFACT) {
+                    result.add(withArtifactToolName(row, toolNamesByRowId));
                 }
             }
         }
         return result;
+    }
+
+    /**
+     * summary 隐藏工具行后，产物行仍需保留来源工具，供前端识别报告类产物。
+     */
+    private ConversationRow withArtifactToolName(ConversationRow row,
+                                                 Map<String, String> toolNamesByRowId) {
+        if (row == null || row.getPayload() == null) {
+            return row;
+        }
+        if (StringUtils.isNotBlank(textValue(row.getPayload().get("toolName")))) {
+            return row;
+        }
+        String parentToolName = toolNamesByRowId.get(
+                StringUtils.defaultString(row.getParentRowId()));
+        if (StringUtils.isBlank(parentToolName)) {
+            return row;
+        }
+        Map<String, Object> payload = new LinkedHashMap<>(row.getPayload());
+        payload.put("toolName", parentToolName);
+        return row.toBuilder().payload(payload).build();
+    }
+
+    private static String textValue(Object value) {
+        return value == null ? null : StringUtils.trimToNull(String.valueOf(value));
     }
 
     /**
