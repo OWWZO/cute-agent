@@ -296,6 +296,37 @@ const MARKDOWN_LINK_OR_IMAGE_PATTERN =
 const PROTECTED_MARKDOWN_SEGMENT_PATTERN =
   /(\[[^\]]*]\([^)]+\)|`[^`]+`|https?:\/\/[^\s)]+|<\/?[A-Za-z][^>]*>)/g;
 
+const BARE_IMAGE_URL_PATTERN =
+  /(https?:\/\/[^\s<>"'`\]()]+\.(?:png|jpe?g|gif|webp|avif|bmp|apng)(?:[?#][^\s<>"'`\]()]*)?)/gi;
+
+function rewriteBareImageUrls(segment: string): string {
+  return segment
+    .split(CODE_FENCE_SEGMENT_PATTERN)
+    .map((fenceSegment) => {
+      if (fenceSegment.startsWith("```")) {
+        return fenceSegment;
+      }
+      BARE_IMAGE_URL_PATTERN.lastIndex = 0;
+      return fenceSegment.replace(BARE_IMAGE_URL_PATTERN, (full, url: string, ...args: unknown[]) => {
+        const offsetMatch = args.find((value): value is number => typeof value === "number");
+        const offset = offsetMatch ?? fenceSegment.indexOf(full);
+        const before = fenceSegment.slice(0, offset);
+        const inlineCodeTicks = before.match(/`/g)?.length ?? 0;
+        if (inlineCodeTicks % 2 === 1) {
+          return full;
+        }
+        if (/!?\[[^\]]*]\([^)]*$/.test(before)) {
+          return full;
+        }
+        if (/<[^>]*$/.test(before)) {
+          return full;
+        }
+        return full.replace(url, `![](${url})`);
+      });
+    })
+    .join("");
+}
+
 function embedBareWorkspaceRef(needle: string, url: string) {
   const kind = resolveMarkdownMediaKind(needle);
   if (kind === "image") {
@@ -463,7 +494,7 @@ export function rewriteMarkdownArtifactRefs(
 ): string {
   const source = content ?? "";
   const hasBaseUrl = Boolean(toText(baseUrl));
-  if (!source || (!files?.length && !hasBaseUrl)) {
+  if (!source) {
     return source;
   }
 
@@ -481,21 +512,26 @@ export function rewriteMarkdownArtifactRefs(
       if (segment.startsWith("```")) {
         return segment;
       }
-      const withLinks = segment.replace(
-        MARKDOWN_LINK_OR_IMAGE_PATTERN,
-        (full, prefix: string, href: string, suffix: string) => {
-          const resolved = resolveMarkdownArtifactHrefWithLookup(
-            href,
-            lookup,
-            baseUrl,
-            urlLookup
-          );
-          if (!resolved || resolved === href) {
-            return full;
-          }
-          return `${prefix}${resolved}${suffix}`;
-        }
-      );
+      const withMarkdownLinks = files?.length || hasBaseUrl
+        ? segment.replace(
+            MARKDOWN_LINK_OR_IMAGE_PATTERN,
+            (full, prefix: string, href: string, suffix: string) => {
+              const resolved = resolveMarkdownArtifactHrefWithLookup(
+                href,
+                lookup,
+                baseUrl,
+                urlLookup
+              );
+              if (!resolved || resolved === href) {
+                return full;
+              }
+              return `${prefix}${resolved}${suffix}`;
+            }
+          )
+        : segment;
+      const withLinks = withMarkdownLinks
+        ? rewriteBareImageUrls(withMarkdownLinks)
+        : withMarkdownLinks;
       return rewriteBareRefs
         ? rewriteBareWorkspaceFileRefs(withLinks, matcher)
         : withLinks;

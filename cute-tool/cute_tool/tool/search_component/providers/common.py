@@ -8,8 +8,12 @@ from typing import Any
 import httpx
 
 from cute_tool.model.document import Doc
-from cute_tool.tool.search_component.core.base import SearchProviderError
+from cute_tool.tool.search_component.core.errors import SearchProviderError
 from cute_tool.tool.search_component.domain_filters import apply_domain_filters
+from cute_tool.tool.search_component.source_ledger import normalize_url
+from cute_tool.tool.search_component.time_filter import (
+    normalize_published_date,
+)
 
 
 def first_non_blank(*values: Any) -> str:
@@ -20,6 +24,32 @@ def first_non_blank(*values: Any) -> str:
         if text:
             return text
     return ""
+
+
+def extract_image_urls(value: Any) -> list[str]:
+    """从 provider 的 images/imageLinks 字段提取去重后的 http(s) 图片 URL。"""
+    if not isinstance(value, list):
+        return []
+    urls: list[str] = []
+    for item in value:
+        raw = ""
+        if isinstance(item, str):
+            raw = item
+        elif isinstance(item, dict):
+            raw = first_non_blank(
+                item.get("imageUrl"),
+                item.get("image_url"),
+                item.get("url"),
+                item.get("src"),
+            )
+        raw = raw.strip()
+        if not raw.startswith(("http://", "https://")):
+            continue
+        if raw not in urls:
+            urls.append(raw)
+        if len(urls) >= 6:
+            break
+    return urls
 
 
 def normalize_doc(
@@ -35,11 +65,37 @@ def normalize_doc(
     if not link:
         return None
     content = str(snippet or "").strip()
+    truncated = False
     if truncate > 0 and len(content) > truncate:
         content = content[:truncate]
-    data = {"search_engine": engine}
+        truncated = True
+    data = {
+        "search_engine": engine,
+        "content_source": "provider",
+        "publishedDate": "unknown",
+        "author": "unknown",
+        "faviconUrl": None,
+        "canonicalUrl": None,
+        "normalizedUrl": normalize_url(link),
+        "images": [],
+    }
+    if truncated:
+        data["content_truncated"] = True
     if extra:
         data.update(extra)
+    data["publishedDate"] = normalize_published_date(
+        data.get("publishedDate") or data.get("published_date")
+    )
+    author = str(data.get("author") or "").strip()
+    data["author"] = author or "unknown"
+    favicon = str(data.get("faviconUrl") or data.get("favicon") or "").strip()
+    data["faviconUrl"] = favicon or None
+    canonical = str(
+        data.get("canonicalUrl") or data.get("canonical_url") or ""
+    ).strip()
+    data["canonicalUrl"] = normalize_url(canonical) if canonical else None
+    images = data.get("images")
+    data["images"] = images if isinstance(images, list) else []
     return Doc(
         doc_type="web_page",
         content=content,
@@ -156,6 +212,7 @@ async def request_json(
 
 __all__ = [
     "apply_domain_filters",
+    "extract_image_urls",
     "first_non_blank",
     "join_url",
     "normalize_doc",

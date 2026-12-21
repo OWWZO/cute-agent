@@ -68,7 +68,11 @@ function msgTypesOf(item: WorkspaceItem): PanelMessageTypes | undefined {
   return captured;
 }
 
-function panelViewOf(item: WorkspaceItem, primaryName?: string) {
+function panelViewOf(
+  item: WorkspaceItem,
+  primaryName?: string,
+  chapterId?: string
+) {
   const model = toPanelItemModel(item);
   return resolvePanelView({
     item,
@@ -76,6 +80,7 @@ function panelViewOf(item: WorkspaceItem, primaryName?: string) {
     msgTypes: msgTypesOf(item),
     markDownContent: resolveMarkdownContent(model),
     primaryFile: primaryName ? primaryFileFor(primaryName) : undefined,
+    chapterId,
   });
 }
 
@@ -157,6 +162,129 @@ describe("ActionPanel file content rendering", () => {
       content: "最终章节合并总结",
       isStreaming: false,
     });
+  });
+
+  it("deep_search 报告阶段有正文时优先流式展示正文，不被来源列表占位", () => {
+    const item = workspaceItem(
+      {
+        kind: "deep_search",
+        stage: "report",
+        answer: "第一段报告",
+        sources: [
+          {
+            title: "来源 A",
+            link: "https://example.com/a",
+            summary: "摘要 A",
+          },
+        ],
+      },
+      { status: "running" }
+    );
+
+    expect(panelViewOf(item)).toEqual({
+      type: "markdown",
+      content: "第一段报告",
+      isStreaming: true,
+    });
+  });
+
+  it("deep_search 尚无来源和总结时展示进度面板，而不是暂无内容", () => {
+    const item = workspaceItem({
+      kind: "deep_search",
+      stage: "extend",
+      query: "深度研究",
+      queries: ["检索方向一", "检索方向二"],
+    });
+
+    expect(panelViewOf(item)).toEqual({
+      type: "deep-search-progress",
+      stage: "extend",
+      query: "深度研究",
+      queries: ["检索方向一", "检索方向二"],
+    });
+  });
+
+  it("deep_search 报告开始但正文未到时展示生成报告进度", () => {
+    const item = workspaceItem({
+      kind: "deep_search",
+      stage: "report",
+      query: "深度研究",
+      queries: ["检索方向一"],
+      sources: [
+        {
+          title: "来源 A",
+          link: "https://example.com/a",
+          summary: "摘要 A",
+        },
+      ],
+    });
+
+    expect(panelViewOf(item)).toEqual({
+      type: "deep-search-progress",
+      stage: "report",
+      query: "深度研究",
+      queries: ["检索方向一"],
+    });
+  });
+
+  it("deep_search 报告阶段缺正文但已有章节时展示章节面板，不永久转圈", () => {
+    const item = workspaceItem(
+      {
+        kind: "deep_search",
+        stage: "report",
+        query: "深度研究",
+        chapters: [
+          { chapterId: "C1", title: "第一章", summary: "第一章总结" },
+          { chapterId: "C2", title: "第二章", summary: "第二章总结" },
+        ],
+      },
+      { status: "ok" }
+    );
+
+    expect(panelViewOf(item)).toMatchObject({
+      type: "deep-search-chapter",
+      model: {
+        chapterId: "C2",
+        title: "第二章",
+        summary: "第二章总结",
+      },
+    });
+  });
+
+  it("deep_search 章节 tab 按 chapterId 展示指定章节", () => {
+    const item = workspaceItem({
+      kind: "deep_search",
+      stage: "report",
+      query: "深度研究",
+      answer: "最终报告",
+      chapters: [
+        {
+          chapterId: "C1",
+          title: "第一章",
+          summary: "第一章总结",
+        },
+        {
+          chapterId: "C2",
+          title: "第二章",
+          summary: "第二章总结",
+        },
+      ],
+      sources: [
+        {
+          title: "来源 A",
+          link: "https://example.com/a",
+          summary: "摘要 A",
+        },
+      ],
+    });
+
+    const view = panelViewOf(item, undefined, "C2");
+    expect(view.type).toBe("deep-search-chapter");
+    if (view.type === "deep-search-chapter") {
+      expect(view.model.title).toBe("第二章");
+      expect(view.model.summary).toBe("第二章总结");
+      expect(view.model.sources).toHaveLength(1);
+    }
   });
 
   it("空工具结果不落成结构化数据面板", () => {

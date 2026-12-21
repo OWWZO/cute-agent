@@ -127,6 +127,15 @@ public class ToolInvocationProjectorRelativePathTest {
         List<?> fileInfo = (List<?>) response.get("fileInfo");
         Assert.assertEquals("output/design/poster.png", castMap(fileInfo.get(0)).get("relativePath"));
         Assert.assertEquals("output/design/poster.png", events.get(0).getArtifactRefs().get(0).get("relativePath"));
+        Map<String, Object> toolResultEvent = castMap(events.get(1).getResultMap());
+        Assert.assertEquals("tool_result", toolResultEvent.get("messageType"));
+        Assert.assertNotNull(events.get(1).getArtifactRefs());
+        Assert.assertEquals(
+                "output/design/poster.png",
+                events.get(1).getArtifactRefs().get(0).get("relativePath"));
+        Assert.assertEquals(
+                "https://file.example.com/preview/poster.png",
+                events.get(1).getArtifactRefs().get(0).get("previewUrl"));
     }
 
     @SuppressWarnings("unchecked")

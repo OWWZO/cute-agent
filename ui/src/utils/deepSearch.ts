@@ -1,6 +1,10 @@
 import type {
   DeepSearchCardItem,
+  DeepSearchChapterView,
   DeepSearchChapterWorkspaceModel,
+  DeepSearchIterationOp,
+  DeepSearchIterationSource,
+  DeepSearchIterationView,
   DeepSearchPreviewModel,
   DeepSearchStage,
   DeepSearchTimelineCardModel,
@@ -163,6 +167,183 @@ function normalizeDeepSearchDocs(value: unknown): MESSAGE.Doc[] {
   }, []);
 }
 
+function normalizeDeepSearchChapters(value: unknown): DeepSearchChapterView[] {
+  if (!value) {
+    return [];
+  }
+  const items = Array.isArray(value)
+    ? value
+    : typeof value === "object"
+      ? Object.values(value as Record<string, unknown>)
+      : [];
+  const seen = new Set<string>();
+  const chapters: DeepSearchChapterView[] = [];
+  for (const item of items) {
+    if (!item || typeof item !== "object") {
+      continue;
+    }
+    const source = item as Record<string, unknown>;
+    const title =
+      String(source.title || source.chapterTitle || source.chapterContent || "").trim();
+    const summary = String(
+      source.summary || source.chapterSummary || source.content || ""
+    ).trim();
+    if (!title && !summary) {
+      continue;
+    }
+    const chapterId = String(source.chapterId || source.id || "").trim() || undefined;
+    const key = `${chapterId || ""}|${title || summary}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    chapters.push({
+      chapterId,
+      title: title || summary,
+      summary: summary || undefined,
+      iterations: normalizeDeepSearchIterations(source.iterations),
+      stopReason: String(source.stopReason || "").trim() || undefined,
+      summaryVersion:
+        typeof source.summaryVersion === "number"
+          ? source.summaryVersion
+          : undefined,
+    });
+  }
+  return chapters;
+}
+
+function normalizeIterationSource(value: unknown): DeepSearchIterationSource | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+  const source = value as Record<string, unknown>;
+  const title = String(source.title || "").trim();
+  const url = String(source.url || "").trim();
+  if (!title && !url) {
+    return null;
+  }
+  return {
+    id: String(source.id || "").trim() || undefined,
+    title: title || url,
+    url,
+  };
+}
+
+function normalizeIterationOp(value: unknown): DeepSearchIterationOp | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+  const op = value as Record<string, unknown>;
+  const reason = String(op.reason || "").trim();
+  const before = String(op.before || "").trim();
+  const after = String(op.after || "").trim();
+  if (!reason && !before && !after) {
+    return null;
+  }
+  return {
+    action: String(op.action || "").trim() || "replace",
+    reason,
+    before,
+    after,
+  };
+}
+
+/**
+ * 后端 `iterations` 是可选字段；任何缺项都退化为空数组，
+ * 未知 stopReason 保留原值由 UI 做短标签兜底，不能抛错。
+ */
+export function normalizeDeepSearchIterations(
+  value: unknown
+): DeepSearchIterationView[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const iterations: DeepSearchIterationView[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") {
+      continue;
+    }
+    const source = item as Record<string, unknown>;
+    const round = Number(source.round);
+    if (!Number.isFinite(round) || round <= 0) {
+      continue;
+    }
+    const review =
+      source.review && typeof source.review === "object"
+        ? (source.review as Record<string, unknown>)
+        : {};
+    const search =
+      source.search && typeof source.search === "object"
+        ? (source.search as Record<string, unknown>)
+        : {};
+    const edit =
+      source.edit && typeof source.edit === "object"
+        ? (source.edit as Record<string, unknown>)
+        : {};
+    const addedSources = Array.isArray(search.addedSources)
+      ? search.addedSources
+          .map(normalizeIterationSource)
+          .filter((entry): entry is DeepSearchIterationSource => Boolean(entry))
+      : [];
+    const ops = Array.isArray(edit.ops)
+      ? edit.ops
+          .map(normalizeIterationOp)
+          .filter((entry): entry is DeepSearchIterationOp => Boolean(entry))
+      : [];
+    iterations.push({
+      round,
+      sufficient:
+        typeof review.sufficient === "boolean" ? review.sufficient : undefined,
+      gaps: Array.isArray(review.gaps)
+        ? review.gaps
+            .map((gap) => String(gap ?? "").trim())
+            .filter(Boolean)
+        : [],
+      queries: Array.isArray(search.queries)
+        ? search.queries
+            .map((query) => String(query ?? "").trim())
+            .filter(Boolean)
+        : [],
+      addedSources,
+      droppedSourceIds: Array.isArray(search.droppedSourceIds)
+        ? search.droppedSourceIds
+            .map((id) => String(id ?? "").trim())
+            .filter(Boolean)
+        : [],
+      editApplied:
+        typeof edit.applied === "boolean" ? edit.applied : undefined,
+      baseVersion:
+        typeof edit.baseVersion === "number" ? edit.baseVersion : undefined,
+      summaryVersion:
+        typeof edit.summaryVersion === "number"
+          ? edit.summaryVersion
+          : undefined,
+      ops,
+    });
+  }
+  iterations.sort((left, right) => left.round - right.round);
+  return iterations;
+}
+
+const STOP_REASON_LABELS: Record<string, string> = {
+  SUFFICIENT: "证据充分，停止补搜",
+  NO_ACTION: "没有可执行的补搜动作",
+  NO_NEW_EVIDENCE: "补搜未带来新证据",
+  EDIT_NOOP: "编辑计划无实际改动",
+  NO_SUCCESSFUL_EDIT: "多轮改写均未成功",
+  MAX_ROUNDS: "达到轮次上限",
+  EMPTY_SUMMARY: "章节没有可用总结",
+};
+
+/** 停止原因 → 中文短标签；未知值原样返回，不能吞掉后端新枚举。 */
+export function deepSearchStopReasonLabel(value: unknown): string {
+  const reason = String(value || "").trim();
+  if (!reason) {
+    return "";
+  }
+  return STOP_REASON_LABELS[reason] || reason;
+}
+
 export function buildDeepSearchResultItems(value: unknown): DeepSearchCardItem[] {
   const docs = normalizeDeepSearchDocs(value);
   const seen = new Set<string>();
@@ -176,12 +357,19 @@ export function buildDeepSearchResultItems(value: unknown): DeepSearchCardItem[]
       return result;
     }
     seen.add(key);
+    const faviconUrl = String(doc.faviconUrl || "").trim() || undefined;
+    const publishedDate =
+      String(doc.publishedDate || "").trim().toLowerCase() === "unknown"
+        ? undefined
+        : String(doc.publishedDate || "").trim() || undefined;
     result.push({
       name,
       pageContent: String(doc.content || "").trim(),
       url,
       kind: "result",
       interactive: Boolean(url),
+      faviconUrl,
+      publishedDate,
     });
     return result;
   }, []);
@@ -197,14 +385,18 @@ type DeepSearchResultMapLike = {
   chapterContent?: string;
   chapterOrder?: number;
   chapterStreaming?: boolean;
+  iterations?: unknown;
+  stopReason?: string;
+  summaryVersion?: number;
   answer?: string;
   query?: string;
+  queries?: unknown;
   isFinal?: boolean;
+  chapters?: unknown;
   searchResult?: {
     query?: string[];
     docs?: unknown;
   };
-  chapters?: Record<string, MESSAGE.DeepSearchChapterState>;
 };
 
 /** 任务行的 `messageType` 是行类型（deep_search），阶段类型在 `stage` 载荷里。 */
@@ -288,6 +480,10 @@ export function buildDeepSearchPreviewModel(
   const chapterSummary = resolveChapterSummary(task);
   const resultItems = buildDeepSearchResultItems(task.searchResult?.docs);
   const resultCount = resultItems.length;
+  const queries = normalizeDeepSearchQueries(
+    task.searchResult?.query ?? task.queries ?? task.query
+  );
+  const chapters = normalizeDeepSearchChapters(task.chapters);
   const summaryStreaming = Boolean(task.chapterStreaming);
 
   if (stage === "extend" && !chapterSummary && resultCount === 0) {
@@ -303,6 +499,8 @@ export function buildDeepSearchPreviewModel(
       loading: !stopped,
       interactive: false,
       resultCount: 0,
+      queries,
+      chapters,
       hasSummary: false,
       summaryStreaming: false,
       sources: [],
@@ -321,6 +519,8 @@ export function buildDeepSearchPreviewModel(
       loading: summaryStreaming,
       interactive: true,
       resultCount,
+      queries,
+      chapters,
       hasSummary: true,
       summary: chapterSummary,
       summaryStreaming,
@@ -328,16 +528,23 @@ export function buildDeepSearchPreviewModel(
     };
   }
 
+  const searchFinished = task.isFinal !== false;
   return {
     stage: "search",
     query,
-    statusLabel: "搜索完成",
-    description: resultCount
-      ? `${formatCountLabel(resultCount, "条来源")}，点击查看右侧详情。`
-      : "暂无来源，点击查看右侧结果面板。",
-    loading: false,
+    statusLabel: searchFinished ? "搜索完成" : "正在检索",
+    description: searchFinished
+      ? resultCount
+        ? `${formatCountLabel(resultCount, "条来源")}，点击查看右侧详情。`
+        : "暂无来源，点击查看右侧结果面板。"
+      : resultCount
+        ? `已找到 ${formatCountLabel(resultCount, "条来源")}，仍在并行检索其他方向。`
+        : "正在并行检索多个搜索方向。",
+    loading: !searchFinished,
     interactive: true,
     resultCount,
+    queries,
+    chapters,
     hasSummary: false,
     summaryStreaming: false,
     sources: resultItems,
@@ -359,6 +566,11 @@ export function buildDeepSearchTimelineCardModel(
     return undefined;
   }
   const answer = String(task.answer || "").trim();
+  const sources = buildDeepSearchResultItems(task.searchResult?.docs);
+  const queries = normalizeDeepSearchQueries(
+    task.searchResult?.query ?? task.queries ?? task.query
+  );
+  const chapters = normalizeDeepSearchChapters(task.chapters);
   return {
     stage,
     query:
@@ -372,11 +584,13 @@ export function buildDeepSearchTimelineCardModel(
       : "报告生成中，点击查看最新内容。",
     loading: !task.isFinal,
     interactive: true,
-    resultCount: 0,
+    resultCount: sources.length,
+    queries,
+    chapters,
     hasSummary: Boolean(answer),
     summary: answer,
     summaryStreaming: !task.isFinal,
-    sources: [],
+    sources,
   };
 }
 
@@ -406,5 +620,9 @@ export function buildDeepSearchChapterWorkspaceModel(
     sources,
     order: task.chapterOrder,
     isStreaming: Boolean(task.chapterStreaming),
+    iterations: normalizeDeepSearchIterations(task.iterations),
+    stopReason: String(task.stopReason || "").trim() || undefined,
+    summaryVersion:
+      typeof task.summaryVersion === "number" ? task.summaryVersion : undefined,
   };
 }

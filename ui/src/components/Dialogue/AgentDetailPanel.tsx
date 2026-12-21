@@ -9,6 +9,7 @@ import {
 import { X } from "lucide-react";
 import {
   type AgentToolCardModel,
+  type ToolCardOpenOptions,
   type ToolCardModel,
 } from "@/conversation/render/toolCardModel";
 import type { ToolPreviewRef } from "@/conversation/render/toolPreviewRef";
@@ -76,7 +77,10 @@ type AgentDetailPanelProps = {
    */
   embedded?: boolean;
   /** 从子会话里继续点开一张工具卡。 */
-  onOpenTaskCard?: (model: ToolCardModel) => void;
+  onOpenTaskCard?: (
+    model: ToolCardModel,
+    options?: ToolCardOpenOptions
+  ) => void;
   changeFile?: CHAT.OpenFileHandler;
   sessionArtifactFiles?: CHAT.TFile[];
   onOpenToolDiff?: OpenToolPreviewHandler;

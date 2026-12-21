@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchStage;
+import org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchIteration;
 
 import java.util.List;
 import java.util.Map;
@@ -38,6 +39,12 @@ public class DeepSearchResponse {
     private Integer chapterOrder;
     private String chapterSummary;
     private Boolean chapterStreaming;
+    /** 章节 Review → Search → Edit 轮次；由 chapter_summary 事件携带。 */
+    private List<DeepSearchIteration> iterations;
+    /** 迭代停止原因。 */
+    private String stopReason;
+    /** 章节总结版本号。 */
+    private Integer summaryVersion;
     /** 已登记的最终报告文件；实时与历史共用同一 fileInfo 结构。 */
     private List<Map<String, Object>> fileInfo;
 
@@ -62,6 +69,10 @@ public class DeepSearchResponse {
         private String chapterContent;
         private Integer chapterOrder;
         private List<String> queries;
+        private String chapterSummary;
+        private List<DeepSearchIteration> iterations;
+        private String stopReason;
+        private Integer summaryVersion;
     }
 
     @Data
@@ -75,5 +86,9 @@ public class DeepSearchResponse {
         private String content;
         private String title;
         private String link;
+        private String publishedDate;
+        private String faviconUrl;
+        private String author;
+        private Map<String, Object> data;
     }
 }

@@ -2,6 +2,7 @@ package org.wwz.ai.domain.agent.conversation.display;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchIteration;
 
 import java.util.List;
 
@@ -140,7 +141,8 @@ public sealed interface ToolDisplay {
                        Integer exitCode,
                        String cwd,
                        Boolean tty,
-                       Boolean truncated) implements ToolDisplay {
+                       Boolean truncated,
+                       Boolean bufferTruncated) implements ToolDisplay {
         @Override
         @JsonProperty("kind")
         public String kind() {
@@ -155,7 +157,8 @@ public sealed interface ToolDisplay {
                       String output,
                       String status,
                       Integer exitCode,
-                      Boolean truncated) implements ToolDisplay {
+                      Boolean truncated,
+                      Boolean bufferTruncated) implements ToolDisplay {
         @Override
         @JsonProperty("kind")
         public String kind() {
@@ -215,6 +218,38 @@ public sealed interface ToolDisplay {
         @JsonProperty("kind")
         public String kind() {
             return "search";
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record WebSearch(String query,
+                     Double durationSec,
+                     List<WebSearchHit> hits) implements ToolDisplay {
+        @Override
+        @JsonProperty("kind")
+        public String kind() {
+            return "web_search";
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record WebSearchHit(String title,
+                        String url,
+                        String domain,
+                        String faviconUrl,
+                        String publishedDate,
+                        List<String> imageUrls) {
+        public WebSearchHit {
+            imageUrls = imageUrls == null || imageUrls.isEmpty() ? null : List.copyOf(imageUrls);
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record WebFetch(String url, String domain, Long durationMs) implements ToolDisplay {
+        @Override
+        @JsonProperty("kind")
+        public String kind() {
+            return "web_fetch";
         }
     }
 
@@ -327,6 +362,8 @@ public sealed interface ToolDisplay {
     record Browser(String url,
                    String title,
                    String summary,
+                   String command,
+                   String output,
                    List<Step> steps) implements ToolDisplay {
         @Override
         @JsonProperty("kind")
@@ -345,7 +382,9 @@ public sealed interface ToolDisplay {
                       List<String> queries,
                       List<Chapter> chapters,
                       List<Source> sources,
-                      String answer) implements ToolDisplay {
+                      String answer,
+                      Boolean chapterStreaming,
+                      String stopReason) implements ToolDisplay {
         @Override
         @JsonProperty("kind")
         public String kind() {
@@ -354,11 +393,21 @@ public sealed interface ToolDisplay {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Chapter(String chapterId, String title, String summary) {
+    record Chapter(String chapterId,
+                   String title,
+                   String summary,
+                   List<DeepSearchIteration> iterations,
+                   String stopReason,
+                   Integer summaryVersion) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Source(String title, String link, String summary) {
+    record Source(String title,
+                  String link,
+                  String summary,
+                  String faviconUrl,
+                  String publishedDate,
+                  String author) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -376,7 +425,10 @@ public sealed interface ToolDisplay {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Artifacts(String summary, List<FileRef> files, String text) implements ToolDisplay {
+    record Artifacts(String summary,
+                     List<FileRef> files,
+                     String text,
+                     Object parameters) implements ToolDisplay {
         @Override
         @JsonProperty("kind")
         public String kind() {
@@ -385,7 +437,7 @@ public sealed interface ToolDisplay {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record FileRef(String name, String path, String mime, Long size) {
+    record FileRef(String name, String path, String mime, Long size, String url) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

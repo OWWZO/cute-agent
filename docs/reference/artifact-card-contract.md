@@ -74,8 +74,14 @@ superseded_by:
   “用户展开执行轨迹”上。
 - 时间线 `artifact` 文件卡只消费自包含产物（`previewUrl / downloadUrl / path /
   title / size`）；空 URL 不渲染可点击卡，直接显示缺失态或不渲染。
-- CLI / browser / code_mode / workspace write/edit 的 `fileListOnly` 事件只同步
-  文件树，不生成时间线文件卡；文件展示走工具卡、助手正文和 workspace 文件树。
+- 产物是否成卡按“父子身份”判断，不按工具名：`fileListOnly=true`，或同一轮
+  存在对应 `toolCallId` 的 `toolCall` 行时，`artifact` 行只同步文件树，不生成
+  时间线文件卡。只有找不到父工具卡的纯文件产物才保留独立文件卡。
+- 新工具默认走 `fileListOnly=true`；确需独立交付物卡片时必须在调用点显式传
+  `false`，不能依赖工具名名单。工具名名单只用于无父关系、无 `toolCallId`
+  的历史数据兜底。
+- 文件展示走工具卡、助手正文和 workspace 文件树；CLI / browser / code_mode /
+  workspace write/edit / 文档类工具 / 代码执行 / DeepSearch 都遵守同一条规则。
 
 ## 修改检查清单
 

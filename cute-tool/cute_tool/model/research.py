@@ -2,6 +2,7 @@
 """DeepSearch 有界迭代研究使用的状态与协议模型。"""
 
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
@@ -66,6 +67,8 @@ class ResearchAction(BaseModel):
     url: str = ""
     reason: str = ""
     gap_ids: list[str] = Field(default_factory=list)
+    start_date: str | None = None
+    end_date: str | None = None
 
     @field_validator("type", mode="before")
     @classmethod
@@ -106,6 +109,22 @@ class ResearchAction(BaseModel):
     def _none_gap_ids(cls, value):
         return [] if value is None else value
 
+    @field_validator("start_date", "end_date", mode="before")
+    @classmethod
+    def _blank_date_to_none(cls, value):
+        if value is None:
+            return None
+        text = str(value).strip()
+        return text or None
+
+    @field_validator("start_date", "end_date")
+    @classmethod
+    def _validate_date_format(cls, value):
+        if value is None:
+            return None
+        date.fromisoformat(value)
+        return value
+
     @model_validator(mode="after")
     def _validate_action_shape(self):
         if self.type == "search":
@@ -115,6 +134,12 @@ class ResearchAction(BaseModel):
                 raise ValueError("search action requires a non-empty query")
             if self.url:
                 raise ValueError("search action must not include url")
+            if (
+                self.start_date
+                and self.end_date
+                and self.start_date > self.end_date
+            ):
+                raise ValueError("search action start_date must be <= end_date")
             return self
 
         if self.tool != "web_fetch":
@@ -123,6 +148,8 @@ class ResearchAction(BaseModel):
             raise ValueError("fetch_url action requires a non-empty url")
         if self.query:
             raise ValueError("fetch_url action must not include query")
+        if self.start_date or self.end_date:
+            raise ValueError("fetch_url action must not include date range")
         parsed = urlsplit(self.url)
         if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
             raise ValueError("fetch_url action requires an absolute http(s) url")
@@ -165,6 +192,43 @@ class EditPlan(BaseModel):
 
 
 @dataclass
+class IterationTrace:
+    """单轮 Review → Search → Edit 的展示轨迹（有界、可截断）。"""
+
+    round: int
+    gaps: list[str] = field(default_factory=list)
+    sufficient: bool | None = None
+    queries: list[str] = field(default_factory=list)
+    added_sources: list[dict[str, str]] = field(default_factory=list)
+    dropped_source_ids: list[str] = field(default_factory=list)
+    edit_applied: bool | None = None
+    base_version: int | None = None
+    summary_version: int | None = None
+    ops: list[dict[str, str]] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        """转成 Java 侧 DeepSearchIteration 的字段形状。"""
+        return {
+            "round": self.round,
+            "review": {
+                "sufficient": self.sufficient,
+                "gaps": list(self.gaps),
+            },
+            "search": {
+                "queries": list(self.queries),
+                "addedSources": list(self.added_sources),
+                "droppedSourceIds": list(self.dropped_source_ids),
+            },
+            "edit": {
+                "applied": self.edit_applied,
+                "baseVersion": self.base_version,
+                "summaryVersion": self.summary_version,
+                "ops": list(self.ops),
+            },
+        }
+
+
+@dataclass
 class ResearchState:
     """单章研究循环的可恢复状态。"""
 
@@ -180,6 +244,8 @@ class ResearchState:
     dropped_source_ids: list[str] = field(default_factory=list)
     previous_edit_summary: str = ""
     stop_reason: str = ""
+    date_scope: dict[str, str] | None = None
+    iterations: list[IterationTrace] = field(default_factory=list)
 
 
 def _make_schema_strict(node: Any) -> None:
@@ -232,3 +298,10 @@ class SourceRecord:
     used: bool = False
     cited: bool = False
     dropped_reason: str = ""
+    published_date: str = "unknown"
+    author: str = "unknown"
+    favicon_url: str = ""
+    images: list[Any] = field(default_factory=list)
+    time_filter: dict[str, Any] | None = None
+    date_scope: dict[str, str] | None = None
+    date_scope_match: str | None = None

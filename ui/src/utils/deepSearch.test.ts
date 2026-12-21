@@ -149,6 +149,32 @@ describe("deepSearch utils", () => {
     expect(resultItems).toHaveLength(2);
   });
 
+  it("来源透传 faviconUrl 与 publishedDate，且忽略 unknown", () => {
+    const doc: MESSAGE.Doc = {
+      ...createDoc("https://example.com/a", "来源A", "内容A"),
+      faviconUrl: "https://example.com/favicon.ico",
+      publishedDate: "2026-12-18",
+      author: "不应进入一级卡片",
+    };
+    const unknownDateDoc: MESSAGE.Doc = {
+      ...createDoc("https://example.com/b", "来源B", "内容B"),
+      publishedDate: "unknown",
+    };
+    const task = createPreviewTask("search", {
+      query: ["问题A"],
+      docs: [doc, unknownDateDoc],
+    });
+    const preview = buildDeepSearchPreviewModel(task);
+    const workspace = buildDeepSearchChapterWorkspaceModel(task);
+    expect(preview?.sources?.[0]).toMatchObject({
+      name: "来源A",
+      faviconUrl: "https://example.com/favicon.ico",
+      publishedDate: "2026-12-18",
+    });
+    expect(preview?.sources?.[0]).not.toHaveProperty("author");
+    expect(workspace?.sources[1].publishedDate).toBeUndefined();
+  });
+
   it("章节完成后预览可点击，并生成章节工作区模型", () => {
     const doc = createDoc("https://example.com/a", "来源A", "内容A");
     const task = createPreviewTask(
@@ -204,6 +230,65 @@ describe("deepSearch utils", () => {
       loading: true,
     });
     expect(preview?.description).toContain("点击查看右侧详情");
+  });
+
+  it("章节工作区归一化迭代轨迹并保留未知停止原因", () => {
+    const task = createPreviewTask(
+      "chapter_summary",
+      {
+        query: ["问题A"],
+        docs: [createDoc("https://example.com/a", "来源A", "内容A")],
+      },
+      {
+        chapterTitle: "问题A",
+        chapterSummary: "这是章节总结",
+      }
+    );
+    const workspace = buildDeepSearchChapterWorkspaceModel({
+      ...task,
+      iterations: [
+        {
+          round: 2,
+          review: { sufficient: false, gaps: ["缺少 2025 年数据"] },
+          search: {
+            queries: ["2025 数据"],
+            addedSources: [
+              { id: "R2-S1", title: "来源B", url: "https://example.com/b" },
+            ],
+            droppedSourceIds: ["R2-S2"],
+          },
+          edit: {
+            applied: true,
+            baseVersion: 1,
+            summaryVersion: 2,
+            ops: [
+              {
+                action: "replace",
+                reason: "补充数据",
+                before: "旧句",
+                after: "新句",
+              },
+            ],
+          },
+        },
+        { round: 1, review: { sufficient: true } },
+      ],
+      stopReason: "FUTURE_REASON",
+      summaryVersion: 2,
+    });
+
+    expect(workspace?.iterations?.map((item) => item.round)).toEqual([1, 2]);
+    expect(workspace?.iterations?.[1]).toMatchObject({
+      sufficient: false,
+      gaps: ["缺少 2025 年数据"],
+      queries: ["2025 数据"],
+      editApplied: true,
+      summaryVersion: 2,
+    });
+    expect(workspace?.iterations?.[1].addedSources[0].url).toBe(
+      "https://example.com/b"
+    );
+    expect(workspace?.stopReason).toBe("FUTURE_REASON");
   });
 
   it("report 阶段不会继续生成查询预览模型或报告工作区模型", () => {
@@ -265,6 +350,53 @@ describe("deepSearch utils", () => {
       stage: "report",
       query: "React 19 的主要新特性",
       statusLabel: "报告完成",
+    });
+  });
+
+  it("report 阶段保留累计来源、章节和查询方向", () => {
+    const task = {
+      messageType: "deep_search",
+      isFinal: true,
+      stage: { messageType: "report" },
+      query: "研究主题",
+      answer: "最终报告",
+      chapters: [
+        {
+          chapterId: "C1",
+          title: "第一章",
+          summary: "章节总结",
+        },
+      ],
+      searchResult: {
+        query: ["查询A", "查询B"],
+        docs: [
+          {
+            ...createDoc("https://example.com/a", "来源A", "摘要A"),
+            publishedDate: "2026-12-18",
+          },
+          createDoc("https://example.com/b", "来源B", "摘要B"),
+        ] as unknown as MESSAGE.Doc[],
+      },
+    };
+
+    const model = buildDeepSearchTimelineCardModel(task);
+
+    expect(model).toMatchObject({
+      stage: "report",
+      statusLabel: "报告完成",
+      summary: "最终报告",
+      hasSummary: true,
+    });
+    expect(model?.queries).toEqual(["查询A", "查询B"]);
+    expect(model?.chapters?.[0]).toMatchObject({
+      title: "第一章",
+      summary: "章节总结",
+    });
+    expect(model?.sources).toHaveLength(2);
+    expect(model?.sources?.[0]).toMatchObject({
+      name: "来源A",
+      url: "https://example.com/a",
+      publishedDate: "2026-12-18",
     });
   });
 });

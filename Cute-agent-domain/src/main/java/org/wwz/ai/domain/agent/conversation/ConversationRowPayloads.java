@@ -197,6 +197,7 @@ public final class ConversationRowPayloads {
                 text(source, "downloadUrl"),
                 number(source, "size"),
                 text(source, "resourceKey"),
+                text(source, "toolName"),
                 bool(source, "fileListOnly")
         );
     }

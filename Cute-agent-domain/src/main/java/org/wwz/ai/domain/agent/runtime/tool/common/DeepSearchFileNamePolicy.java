@@ -15,17 +15,17 @@ final class DeepSearchFileNamePolicy {
 
     static final int MAX_REPORT_FILE_NAME_LENGTH = 20;
     static final String DEFAULT_REPORT_BASE_NAME = "深度搜索报告";
-    private static final DateTimeFormatter DEFAULT_NAME_TIME =
+    private static final DateTimeFormatter UNIQUE_NAME_TIME =
             DateTimeFormatter.ofPattern("HHmmssSSS");
 
     private DeepSearchFileNamePolicy() {
     }
 
     static String buildSearchResultFileName(String reportFileName) {
-        // 与报告名走同一套清洗：null/空白回退默认名，路径分隔符统一替换为 _。
+        // 与报告名走同一套清洗：null/空白在内部兜底为唯一名，路径分隔符统一替换为 _。
         String normalized = sanitizeReportFileName(reportFileName);
         if (StringUtils.isBlank(normalized)) {
-            normalized = defaultReportFileName();
+            normalized = uniqueReportFileName(DEFAULT_REPORT_BASE_NAME);
         }
         int extensionStart = normalized.lastIndexOf('.');
         String baseName = extensionStart > 0 ? normalized.substring(0, extensionStart) : normalized;
@@ -33,7 +33,7 @@ final class DeepSearchFileNamePolicy {
     }
 
     static String resolveReportFileName(String requestedFileName) {
-        return resolveReportFileName(requestedFileName, defaultReportFileName());
+        return sanitizeReportFileName(requestedFileName);
     }
 
     static String resolveReportFileName(String requestedFileName, String fallbackFileName) {
@@ -44,16 +44,12 @@ final class DeepSearchFileNamePolicy {
         }
         log.warn("报告文件名不合法，使用回退名: requested={}, reason={}", requestedFileName, invalidReason);
         String fallback = sanitizeReportFileName(fallbackFileName);
-        return validateReportFileName(fallback) == null ? fallback : defaultReportFileName();
+        return validateReportFileName(fallback) == null
+                ? fallback
+                : uniqueReportFileName(DEFAULT_REPORT_BASE_NAME);
     }
 
-    /**
-     * 默认报告名带毫秒级时间戳，避免同一会话多次研究产出同名文件互相覆盖。
-     */
-    static String defaultReportFileName() {
-        return uniqueReportFileName(DEFAULT_REPORT_BASE_NAME);
-    }
-
+    /** 内部兜底唯一名带毫秒级时间戳，避免同一会话多次研究产出同名文件互相覆盖。 */
     static String uniqueReportFileName(String baseName) {
         String normalized = sanitizeReportFileName(baseName);
         if (StringUtils.isBlank(normalized)) {
@@ -61,7 +57,7 @@ final class DeepSearchFileNamePolicy {
         }
         int extensionStart = normalized.lastIndexOf('.');
         String stem = extensionStart > 0 ? normalized.substring(0, extensionStart) : normalized;
-        return stem + "-" + LocalTime.now().format(DEFAULT_NAME_TIME) + ".md";
+        return stem + "-" + LocalTime.now().format(UNIQUE_NAME_TIME) + ".md";
     }
 
     static String validateReportFileName(String requestedFileName) {

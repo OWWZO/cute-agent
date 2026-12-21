@@ -32,6 +32,15 @@ public class DeepSearchChapter {
 
     private String status;
 
+    /** 有界 Review → Search → Edit 轮次；旧数据为空。 */
+    private List<DeepSearchIteration> iterations = new ArrayList<>();
+
+    /** 迭代停止原因：SUFFICIENT / NO_ACTION / NO_NEW_EVIDENCE / EDIT_NOOP / MAX_ROUNDS 等。 */
+    private String stopReason;
+
+    /** 当前总结版本号；无迭代时为 0 或 null。 */
+    private Integer summaryVersion;
+
     /** 只读视图，避免调用方通过 getter 改动章节内部的查询列表。 */
     public List<String> getQueries() {
         return queries == null ? List.of() : Collections.unmodifiableList(queries);
@@ -50,15 +59,15 @@ public class DeepSearchChapter {
                                        List<DeepSearchDoc> docs,
                                        String summary,
                                        String status) {
-        return new DeepSearchChapter(
-                chapterId,
-                title,
-                content,
-                order,
-                queries == null ? new ArrayList<>() : new ArrayList<>(queries),
-                docs == null ? new ArrayList<>() : new ArrayList<>(docs),
-                summary,
-                status
-        );
+        DeepSearchChapter chapter = new DeepSearchChapter();
+        chapter.setChapterId(chapterId);
+        chapter.setTitle(title);
+        chapter.setContent(content);
+        chapter.setOrder(order);
+        chapter.setQueries(queries == null ? new ArrayList<>() : new ArrayList<>(queries));
+        chapter.setDocs(docs == null ? new ArrayList<>() : new ArrayList<>(docs));
+        chapter.setSummary(summary);
+        chapter.setStatus(status);
+        return chapter;
     }
 }

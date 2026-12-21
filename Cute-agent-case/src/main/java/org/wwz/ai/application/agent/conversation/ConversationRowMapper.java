@@ -41,12 +41,10 @@ public final class ConversationRowMapper {
             "__toolDescription", "__mcpServerName");
 
     /**
-     * 索引型文件事件：只同步 workspace 文件树，不再单独成卡。
-     *
-     * <p>CLI / browser / code_mode 的产物是“工具执行过程中的文件”，
-     * 不是用户可见的正式交付物；它们的展示入口是工具卡、助手终答和文件树。</p>
+     * 历史数据兜底：早期 file 事件没有 {@code fileListOnly}，也没有 toolCallId，
+     * 只能按工具身份识别为“执行过程文件”。新代码禁止往这里加名字。
      */
-    private static final Set<String> INDEX_ONLY_FILE_TOOL_NAMES = Set.of(
+    private static final Set<String> LEGACY_INDEX_ONLY_FILE_TOOL_NAMES = Set.of(
             "run_sql",
             "workspace_write",
             "workspace_edit",
@@ -57,7 +55,9 @@ public final class ConversationRowMapper {
             "agent_browser",
             "host_cli",
             "bash",
-            "code_mode"
+            "code_mode",
+            "image_generation",
+            "image_generation_tool"
     );
 
     /** code_mode 内部调用登记为 code_mode.browser / code_mode.host。 */
@@ -203,26 +203,28 @@ public final class ConversationRowMapper {
     }
 
     /**
-     * 冷回放里 file 事件可能只剩目录行，没有 {@code fileListOnly} 字段；
-     * 这时用工具身份兜底，避免 CLI / browser / code_mode 的中间文件被画成文件卡。
+     * 产物行是否应该被丢弃，只看“它是不是某个工具执行过程的一部分”。
+     *
+     * <p>不再维护工具名黑名单：只要同轮存在对应的 tool_call 行，artifact 就是该工具的
+     * 执行细节，展示入口在工具卡/助手正文/文件树，不能另起一张文件卡。只有找不到父工具卡
+     * 的纯文件产物（用户上传、系统落盘）才保留。</p>
      */
     private static List<ConversationRow> dropIndexOnlyFileArtifacts(List<ConversationRow> rows) {
         if (rows == null || rows.isEmpty()) {
             return rows;
         }
-        Set<String> indexOnlyToolCalls = rows.stream()
+        Set<String> toolCallIds = rows.stream()
                 .filter(row -> row.getKind() == ConversationRowKind.TOOL_CALL)
-                .filter(row -> isIndexOnlyToolName(payloadText(row, "toolName")))
                 .map(row -> payloadText(row, "toolCallId"))
                 .filter(StringUtils::isNotBlank)
                 .collect(Collectors.toSet());
         rows.removeIf(row -> row.getKind() == ConversationRowKind.ARTIFACT
-                && isIndexOnlyArtifactRow(row, indexOnlyToolCalls));
+                && isIndexOnlyArtifactRow(row, toolCallIds));
         return rows;
     }
 
     private static boolean isIndexOnlyArtifactRow(ConversationRow row,
-                                                  Set<String> indexOnlyToolCalls) {
+                                                  Set<String> toolCallIds) {
         Object fileListOnly = row.getPayload() == null
                 ? null
                 : row.getPayload().get("fileListOnly");
@@ -230,23 +232,33 @@ public final class ConversationRowMapper {
                 || (fileListOnly != null && "true".equalsIgnoreCase(String.valueOf(fileListOnly)))) {
             return true;
         }
-        if (isIndexOnlyToolName(payloadText(row, "toolName"))) {
+        String parentToolCallId = parentToolCallId(row.getParentRowId());
+        if (parentToolCallId != null && toolCallIds.contains(parentToolCallId)) {
             return true;
         }
-        String parentToolCallId = parentToolCallId(row.getParentRowId());
-        return parentToolCallId != null && indexOnlyToolCalls.contains(parentToolCallId);
+        String payloadToolCallId = payloadText(row, "toolCallId");
+        if (StringUtils.isNotBlank(payloadToolCallId)
+                && toolCallIds.contains(payloadToolCallId)) {
+            return true;
+        }
+        // 历史数据：既没有父关系，也没有 toolCallId，只能按工具身份兜底。
+        return isLegacyIndexOnlyToolName(payloadText(row, "toolName"));
     }
 
-    private static boolean isIndexOnlyToolName(String rawToolName) {
+    private static boolean isLegacyIndexOnlyToolName(String rawToolName) {
         String normalized = StringUtils.lowerCase(StringUtils.trimToEmpty(rawToolName));
-        return INDEX_ONLY_FILE_TOOL_NAMES.contains(normalized)
+        return LEGACY_INDEX_ONLY_FILE_TOOL_NAMES.contains(normalized)
                 || normalized.startsWith(CODE_MODE_TOOL_PREFIX);
     }
 
     private static String parentToolCallId(String parentRowId) {
-        return StringUtils.startsWith(parentRowId, "tool:")
-                ? StringUtils.substringAfter(parentRowId, "tool:")
-                : null;
+        if (StringUtils.startsWith(parentRowId, "tool:")) {
+            return StringUtils.substringAfter(parentRowId, "tool:");
+        }
+        if (StringUtils.startsWith(parentRowId, "tool_call:")) {
+            return StringUtils.substringAfter(parentRowId, "tool_call:");
+        }
+        return null;
     }
 
     private static String payloadText(ConversationRow row, String field) {
@@ -298,7 +310,7 @@ public final class ConversationRowMapper {
         if (kind == ConversationRowKind.ARTIFACT
                 && (isFileListOnly(eventData) || isLegacyIndexOnlyFileEvent(eventData))) {
             // 索引型 file 事件只同步文件目录，不能落成时间线文件卡。
-            // 新事件显式带 fileListOnly；旧数据按工具身份兜底。
+            // 新事件统一带 fileListOnly=true；没有该字段的旧数据才按工具身份兜底。
             return null;
         }
         Map<String, Object> payload = payloadOf(kind, item, eventData);
@@ -459,7 +471,12 @@ public final class ConversationRowMapper {
      * 新事件必须显式带 {@code fileListOnly=true}，不依赖这条兜底。
      */
     private static boolean isLegacyIndexOnlyFileEvent(Map<String, Object> eventData) {
-        return isIndexOnlyToolName(StreamPayloadResolver.resolve(eventData).text("toolName"));
+        StreamPayloadResolver.Resolved resolved = StreamPayloadResolver.resolve(eventData);
+        if (StringUtils.isNotBlank(resolved.text("toolCallId"))) {
+            // 有工具身份说明这条产物能由父工具卡承接，等 mapRun 的统一收口处理。
+            return false;
+        }
+        return isLegacyIndexOnlyToolName(resolved.text("toolName"));
     }
 
     private static long orderBase(DialogueRunView run) {
@@ -699,6 +716,7 @@ public final class ConversationRowMapper {
                         artifactRef.get("resourceKey"),
                         resolved.text("resourceKey")));
                 putIfPresent(payload, "toolName", resolved.text("toolName"));
+                putIfPresent(payload, "toolCallId", resolved.text("toolCallId"));
                 putIfPresent(payload, "fileListOnly", resolved.value("fileListOnly"));
             }
             case HITL -> {

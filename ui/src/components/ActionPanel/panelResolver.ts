@@ -6,6 +6,7 @@
  */
 
 import type { DeepSearchChapterWorkspaceModel } from "@/types/deepSearch";
+import { normalizeDeepSearchIterations } from "@/utils/deepSearch";
 import { resolveFilePreviewKind } from "@/lib/filePreview/kinds";
 import type { WorkspaceItem } from "@/conversation/render/workspaceItem";
 import type { PanelItemModel } from "./panelItemModel";
@@ -81,6 +82,13 @@ type DeepSearchChapterPanelView = {
   model: DeepSearchChapterWorkspaceModel;
 };
 
+type DeepSearchProgressPanelView = {
+  type: "deep-search-progress";
+  stage?: "extend" | "search" | "chapter_summary" | "report";
+  query?: string;
+  queries?: string[];
+};
+
 type MarkdownPanelView = {
   type: "markdown";
   content: string;
@@ -113,6 +121,7 @@ export type PanelView =
   | DataQueryPanelView
   | SearchPanelView
   | DeepSearchChapterPanelView
+  | DeepSearchProgressPanelView
   | HtmlPanelView
   | InlineHtmlPanelView
   | FilePanelView
@@ -127,6 +136,8 @@ interface ResolvePanelViewParams {
   markDownContent: string;
   /** 已由宿主从 workspace catalog 解析出真实 URL 的主文件。 */
   primaryFile?: CHAT.TFile;
+  /** DeepSearch 章节 tab 的定位。 */
+  chapterId?: string;
 }
 
 function fileView(
@@ -144,7 +155,7 @@ function fileView(
 
 /** 文件真实 URL 由宿主从 workspace catalog 解析后传入。 */
 export function resolvePanelView(params: ResolvePanelViewParams): PanelView {
-  const { item, model, markDownContent, primaryFile } = params;
+  const { item, model, markDownContent, primaryFile, chapterId } = params;
   if (!item || !model) {
     return { type: "empty" };
   }
@@ -159,8 +170,62 @@ export function resolvePanelView(params: ResolvePanelViewParams): PanelView {
       pageContent: source.summary || "",
     }));
     const chapters = display.chapters ?? [];
+    if (chapterId) {
+      const chapter =
+        chapters.find(
+          (candidate, index) =>
+            (candidate.chapterId ||
+              candidate.title ||
+              `chapter-${index + 1}`) === chapterId
+        ) || chapters.find((candidate) => candidate.title === chapterId);
+      if (chapter) {
+        return {
+          type: "deep-search-chapter",
+          model: {
+            chapterId: chapter.chapterId || "",
+            title: chapter.title || "",
+            summary: chapter.summary || "",
+            sources,
+            isStreaming: Boolean(display.chapterStreaming),
+            iterations: normalizeDeepSearchIterations(chapter.iterations),
+            stopReason: chapter.stopReason,
+            summaryVersion: chapter.summaryVersion,
+          } as unknown as DeepSearchChapterWorkspaceModel,
+        };
+      }
+    }
+    if (display.stage === "report") {
+      if (answer.trim()) {
+        return {
+          type: "markdown",
+          content: answer,
+          isStreaming: !isFinal,
+        };
+      }
+      if (chapters.length > 0) {
+        const chapter = chapters[chapters.length - 1];
+        return {
+          type: "deep-search-chapter",
+          model: {
+            chapterId: chapter.chapterId || "",
+            title: chapter.title || "",
+            summary: chapter.summary || "",
+            sources,
+            isStreaming: Boolean(display.chapterStreaming),
+            iterations: normalizeDeepSearchIterations(chapter.iterations),
+            stopReason: chapter.stopReason,
+            summaryVersion: chapter.summaryVersion,
+          } as unknown as DeepSearchChapterWorkspaceModel,
+        };
+      }
+      return {
+        type: "deep-search-progress",
+        stage: "report",
+        query: display.query,
+        queries: display.queries,
+      };
+    }
     if (
-      display.stage !== "report" &&
       display.stage !== "extend" &&
       chapters.length > 0
     ) {
@@ -172,13 +237,24 @@ export function resolvePanelView(params: ResolvePanelViewParams): PanelView {
           title: chapter.title || "",
           summary: chapter.summary || "",
           sources,
+          iterations: normalizeDeepSearchIterations(chapter.iterations),
+          stopReason: chapter.stopReason,
+          summaryVersion: chapter.summaryVersion,
         } as unknown as DeepSearchChapterWorkspaceModel,
       };
     }
     if (sources.length) {
       return { type: "search", searchList: sources };
     }
-    return { type: "markdown", content: answer, isStreaming: !isFinal };
+    if (answer.trim()) {
+      return { type: "markdown", content: answer, isStreaming: !isFinal };
+    }
+    return {
+      type: "deep-search-progress",
+      stage: display.stage,
+      query: display.query,
+      queries: display.queries,
+    };
   }
 
   if (display.kind === "browser") {

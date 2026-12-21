@@ -203,6 +203,9 @@ public abstract class AbstractDocRemoteTool implements BaseTool {
         // 文件引用，避免把展示通道可用性当成生成成功条件。
         Map<String, Object> resultMap = new HashMap<>();
         resultMap.put("command", fileEventCommand());
+        // 文档类工具的产物是“解析/转换过程中的文件”，默认只进会话文件树；
+        // 独立文件卡会与工具卡重复，且刷新后无法稳定复现。
+        resultMap.put("fileListOnly", true);
         resultMap.put("fileInfo", files);
         if (artifactSource != null) {
             resultMap.put("toolCallId", artifactSource.getToolCallId());

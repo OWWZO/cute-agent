@@ -46,6 +46,15 @@ public class DeepSearchStage {
     /** 章节总结仍在流式生成时为 true。 */
     private Boolean chapterStreaming;
 
+    /** 该章节的 Review → Search → Edit 轮次；只有 chapter_summary 阶段携带。 */
+    private List<DeepSearchIteration> iterations = new ArrayList<>();
+
+    /** 迭代停止原因；空表示仍在进行或该章节未启用迭代。 */
+    private String stopReason;
+
+    /** 章节总结版本号。 */
+    private Integer summaryVersion;
+
     /**
      * extend 阶段工厂。
      */

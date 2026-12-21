@@ -10,6 +10,7 @@ import org.wwz.ai.domain.agent.runtime.dto.DeepSearchResponse;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchChapter;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchDoc;
+import org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchIteration;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchQueryResult;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchStage;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchToolOutput;
@@ -49,8 +50,14 @@ public class DeepSearchStructuredResultBuilder {
     private final Map<String, Set<String>> searchResultDedup = new LinkedHashMap<>();
     private final LinkedHashMap<String, DeepSearchChapter> chapters = new LinkedHashMap<>();
     private final Map<String, Boolean> chapterStreaming = new LinkedHashMap<>();
+    private final Map<String, LinkedHashMap<Integer, DeepSearchIteration>> chapterIterations =
+            new LinkedHashMap<>();
+    private final Map<String, String> chapterStopReason = new LinkedHashMap<>();
+    private final Map<String, Integer> chapterSummaryVersion = new LinkedHashMap<>();
     private String query;
     private String finalAnswer;
+    private String reportFileName;
+    private boolean reportSaved;
 
     public DeepSearchStructuredResultBuilder(String query) {
         this.query = StringUtils.trimToEmpty(query);
@@ -78,11 +85,29 @@ public class DeepSearchStructuredResultBuilder {
         }
         if (DeepSearchResponse.MESSAGE_TYPE_REPORT.equals(messageType)) {
             recordReportChunk(response.getAnswer());
-            DeepSearchStage stage = DeepSearchStage.report(response.getAnswer());
-            stage.setIsFinal(false);
-            return stage;
+            return reportStage(
+                    StringUtils.defaultIfBlank(finalAnswer, response.getAnswer()),
+                    false
+            );
         }
         return null;
+    }
+
+    public DeepSearchStage reportStage(String answer, boolean isFinal) {
+        DeepSearchStage stage = DeepSearchStage.report(answer);
+        stage.setQueries(new ArrayList<>(decomposedQueries));
+        stage.setResults(allQueryResults());
+        stage.setIsFinal(isFinal);
+        stage.setSearchFinish(true);
+        return stage;
+    }
+
+    public void setReportFileName(String reportFileName) {
+        this.reportFileName = StringUtils.trimToNull(reportFileName);
+    }
+
+    public void setReportSaved(boolean reportSaved) {
+        this.reportSaved = reportSaved;
     }
 
     /**
@@ -111,6 +136,8 @@ public class DeepSearchStructuredResultBuilder {
                 .chapters(buildObservationChapters())
                 .results(buildObservationResults())
                 .answerSummary(normalizedAnswer)
+                .reportFileName(reportFileName)
+                .reportSaved(reportSaved)
                 .build();
         return ToolResultPayload.fromData(observation, output);
     }
@@ -154,7 +181,9 @@ public class DeepSearchStructuredResultBuilder {
                 queries.add(normalizedQuery);
             }
         }
-        return DeepSearchStage.extend(queries);
+        // 实时卡展示累计查询方向；不能只保留本帧新增方向，否则后到的分批查询
+        // 会把前面已经展示的方向从卡片上抹掉。
+        return DeepSearchStage.extend(new ArrayList<>(decomposedQueries));
     }
 
     private DeepSearchStage recordSearch(DeepSearchResponse.SearchResult searchResult) {
@@ -184,7 +213,9 @@ public class DeepSearchStructuredResultBuilder {
                 }
             }
         }
-        return DeepSearchStage.search(toQueryResults(queries, docsList));
+        // 搜索阶段快照同样累计已返回的查询与来源，供实时卡渐进展示和中间
+        // 结果文件使用；最终报告仍由 reportStage 汇总。
+        return DeepSearchStage.search(allQueryResults());
     }
 
     private DeepSearchStage recordChapterSummary(DeepSearchResponse response) {
@@ -220,7 +251,7 @@ public class DeepSearchStructuredResultBuilder {
             queries.add(title);
         }
 
-        chapters.put(chapterId, DeepSearchChapter.of(
+        DeepSearchChapter chapter = DeepSearchChapter.of(
                 chapterId,
                 title,
                 content,
@@ -229,7 +260,30 @@ public class DeepSearchStructuredResultBuilder {
                 docs,
                 StringUtils.defaultString(summary),
                 "completed"
-        ));
+        );
+        if (CollectionUtils.isNotEmpty(response.getIterations())) {
+            LinkedHashMap<Integer, DeepSearchIteration> merged = chapterIterations
+                    .computeIfAbsent(chapterId, key -> new LinkedHashMap<>());
+            for (DeepSearchIteration iteration : response.getIterations()) {
+                if (iteration == null || iteration.getRound() == null) {
+                    continue;
+                }
+                merged.put(iteration.getRound(), iteration);
+            }
+            chapter.setIterations(new ArrayList<>(merged.values()));
+        } else {
+            // 同一章节的后续帧可能只带总结增量；不能把已收到的历史轮次清空。
+            chapter.setIterations(existingIterations(chapterId));
+        }
+        if (StringUtils.isNotBlank(response.getStopReason())) {
+            chapterStopReason.put(chapterId, response.getStopReason().trim());
+        }
+        if (response.getSummaryVersion() != null) {
+            chapterSummaryVersion.put(chapterId, response.getSummaryVersion());
+        }
+        chapter.setStopReason(chapterStopReason.get(chapterId));
+        chapter.setSummaryVersion(chapterSummaryVersion.get(chapterId));
+        chapters.put(chapterId, chapter);
         chapterStreaming.put(chapterId, response.getChapterStreaming());
         DeepSearchStage stage = DeepSearchStage.chapterSummary(
                 chapterId,
@@ -244,7 +298,15 @@ public class DeepSearchStructuredResultBuilder {
                 )
         );
         stage.setChapterStreaming(response.getChapterStreaming());
+        stage.setIterations(chapter.getIterations());
+        stage.setStopReason(chapter.getStopReason());
+        stage.setSummaryVersion(chapter.getSummaryVersion());
         return stage;
+    }
+
+    private List<DeepSearchIteration> existingIterations(String chapterId) {
+        LinkedHashMap<Integer, DeepSearchIteration> merged = chapterIterations.get(chapterId);
+        return merged == null ? new ArrayList<>() : new ArrayList<>(merged.values());
     }
 
     private void recordReportChunk(String answerChunk) {
@@ -293,13 +355,22 @@ public class DeepSearchStructuredResultBuilder {
             ));
             stages.get(stages.size() - 1).setChapterStreaming(
                     chapterStreaming.get(chapter.getChapterId()));
+            stages.get(stages.size() - 1).setIterations(chapter.getIterations());
+            stages.get(stages.size() - 1).setStopReason(chapter.getStopReason());
+            stages.get(stages.size() - 1).setSummaryVersion(chapter.getSummaryVersion());
         }
         if (StringUtils.isNotBlank(normalizedAnswer)) {
-            DeepSearchStage report = DeepSearchStage.report(normalizedAnswer);
-            report.setIsFinal(reportFinal);
-            stages.add(report);
+            stages.add(reportStage(normalizedAnswer, reportFinal));
         }
         return DeepSearchToolOutput.of(query, normalizedAnswer, stages, orderedChapters());
+    }
+
+    private List<DeepSearchQueryResult> allQueryResults() {
+        List<DeepSearchQueryResult> results = new ArrayList<>();
+        for (Map.Entry<String, List<DeepSearchResponse.SearchDoc>> entry : searchResults.entrySet()) {
+            results.add(DeepSearchQueryResult.of(entry.getKey(), toDocs(entry.getValue())));
+        }
+        return results;
     }
 
     private List<DeepSearchChapter> orderedChapters() {
@@ -322,6 +393,10 @@ public class DeepSearchStructuredResultBuilder {
                 .content(doc.getContent())
                 .title(doc.getTitle())
                 .link(doc.getLink())
+                .publishedDate(doc.getPublishedDate())
+                .faviconUrl(doc.getFaviconUrl())
+                .author(doc.getAuthor())
+                .data(doc.getData())
                 .build();
     }
 
@@ -338,10 +413,48 @@ public class DeepSearchStructuredResultBuilder {
                     StringUtils.defaultString(rawDoc.getTitle()),
                     StringUtils.defaultString(rawDoc.getLink()),
                     StringUtils.defaultString(rawDoc.getContent()),
-                    rawDoc.getDocType()
+                    rawDoc.getDocType(),
+                    docMetadata(rawDoc, "publishedDate"),
+                    docMetadata(rawDoc, "faviconUrl"),
+                    docMetadata(rawDoc, "author")
             ));
         }
         return docs;
+    }
+
+    private String docMetadata(DeepSearchResponse.SearchDoc doc, String key) {
+        Object raw = switch (key) {
+            case "publishedDate" -> StringUtils.firstNonBlank(
+                    doc.getPublishedDate(),
+                    dataText(doc, "publishedDate")
+            );
+            case "faviconUrl" -> StringUtils.firstNonBlank(
+                    doc.getFaviconUrl(),
+                    dataText(doc, "faviconUrl"),
+                    dataText(doc, "favicon")
+            );
+            case "author" -> StringUtils.firstNonBlank(
+                    doc.getAuthor(),
+                    dataText(doc, "author")
+            );
+            default -> null;
+        };
+        if (raw == null) {
+            return null;
+        }
+        String value = String.valueOf(raw).trim();
+        if (value.isEmpty() || "unknown".equalsIgnoreCase(value)) {
+            return null;
+        }
+        return value;
+    }
+
+    private String dataText(DeepSearchResponse.SearchDoc doc, String key) {
+        if (doc.getData() == null) {
+            return null;
+        }
+        Object value = doc.getData().get(key);
+        return value == null ? null : String.valueOf(value);
     }
 
     private List<DeepSearchQueryResult> toQueryResults(
@@ -376,6 +489,7 @@ public class DeepSearchStructuredResultBuilder {
                             .title(StringUtils.defaultString(rawDoc.getTitle()))
                             .link(StringUtils.defaultString(rawDoc.getLink()))
                             .summary(truncate(StringUtils.defaultString(rawDoc.getContent()), OBSERVATION_DOC_SUMMARY_MAX_LEN))
+                            .publishedDate(docMetadata(rawDoc, "publishedDate"))
                             .build());
                 }
             }
@@ -421,6 +535,8 @@ public class DeepSearchStructuredResultBuilder {
         private List<DeepSearchObservationChapter> chapters;
         private List<DeepSearchObservationQueryResult> results;
         private String answerSummary;
+        private String reportFileName;
+        private boolean reportSaved;
     }
 
     @Data
@@ -453,5 +569,6 @@ public class DeepSearchStructuredResultBuilder {
         private String title;
         private String link;
         private String summary;
+        private String publishedDate;
     }
 }

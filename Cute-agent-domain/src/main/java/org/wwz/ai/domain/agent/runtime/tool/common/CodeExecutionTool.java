@@ -54,7 +54,7 @@ public class CodeExecutionTool implements BaseTool {
 
     @Override public String getDescription() {
         return "直接在受控 Python 沙箱执行源码。用于计算、数据处理、图表及用户可下载文件生成。\n"
-                + "沙箱 cwd 为当前会话工作区（与 bash 相同）；skills/ 在该目录下。"
+                + "沙箱 cwd 为当前会话工作区（与 exec_command 相同）；skills/ 在该目录下。"
                 + "用 Path / open / savefig 等相对路径读写即可，"
                 + "例如 Path('chinagt-shanghai-fire-report/index.html').read_text(encoding='utf-8')；"
                 + "plt.savefig('chart_上海火灾.png')；df.to_excel('结果_上海火灾.xlsx')。\n"
@@ -180,6 +180,8 @@ public class CodeExecutionTool implements BaseTool {
                 Map<String, Object> event = new LinkedHashMap<>();
                 event.put("command", "Python 代码执行产物"); event.put("toolCallId", artifactSource.getToolCallId());
                 event.put("toolName", artifactSource.getToolName());
+                // 代码执行产物属于执行细节，只同步文件树，不再另起文件卡。
+                event.put("fileListOnly", true);
                 event.put("requestId", fileScopeId);
                 event.put("sessionId", fileScopeId);
                 event.put("fileInfo", fileInfo);

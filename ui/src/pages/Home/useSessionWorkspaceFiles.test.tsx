@@ -291,6 +291,38 @@ describe("useSessionWorkspaceFiles", () => {
     await root.unmount();
   });
 
+  it("syncSessionWorkspaceFiles 强制重读清单，不受缓存命中影响", async () => {
+    const root = renderHook(() =>
+      useSessionWorkspaceFiles({
+        currentSessionId: "session-a",
+        hasContent: true,
+      })
+    );
+    await root.render();
+
+    await act(async () => {
+      await root.result.current.loadSessionWorkspaceFiles("session-a");
+    });
+    expect(listWorkspaceFiles).toHaveBeenCalledTimes(1);
+
+    listWorkspaceFiles.mockResolvedValueOnce({
+      files: [reportFile, liveFile],
+      truncated: false,
+      total: 2,
+    });
+    await act(async () => {
+      root.result.current.syncSessionWorkspaceFiles("session-a");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(listWorkspaceFiles).toHaveBeenCalledTimes(2);
+    expect(
+      root.result.current.visibleSessionWorkspaceFiles.map((file) => file.name)
+    ).toEqual(["report.md", "live.md"]);
+
+    await root.unmount();
+  });
+
   it("workspace.watch 缺 changedPath 时重读整份清单", async () => {
     const root = renderHook(() =>
       useSessionWorkspaceFiles({

@@ -7,6 +7,43 @@ export type DeepSearchCardItem = {
   kind?: DeepSearchCardItemKind;
   interactive?: boolean;
   metaLabel?: string;
+  faviconUrl?: string;
+  publishedDate?: string;
+};
+
+export type DeepSearchChapterView = {
+  chapterId?: string;
+  title: string;
+  summary?: string;
+  iterations?: DeepSearchIterationView[];
+  stopReason?: string;
+  summaryVersion?: number;
+};
+
+export type DeepSearchIterationView = {
+  round: number;
+  sufficient?: boolean;
+  gaps: string[];
+  queries: string[];
+  addedSources: DeepSearchIterationSource[];
+  droppedSourceIds: string[];
+  editApplied?: boolean;
+  baseVersion?: number;
+  summaryVersion?: number;
+  ops: DeepSearchIterationOp[];
+};
+
+export type DeepSearchIterationSource = {
+  id?: string;
+  title: string;
+  url: string;
+};
+
+export type DeepSearchIterationOp = {
+  action: "replace" | "delete" | string;
+  reason: string;
+  before: string;
+  after: string;
 };
 
 export type DeepSearchStage = "extend" | "search" | "chapter_summary" | "report";
@@ -21,6 +58,8 @@ export type DeepSearchPreviewModel = {
   loading: boolean;
   interactive: boolean;
   resultCount: number;
+  queries?: string[];
+  chapters?: DeepSearchChapterView[];
   hasSummary?: boolean;
   summary?: string;
   summaryStreaming?: boolean;
@@ -41,4 +80,7 @@ export type DeepSearchChapterWorkspaceModel = {
   sources: DeepSearchCardItem[];
   order?: number;
   isStreaming?: boolean;
+  iterations?: DeepSearchIterationView[];
+  stopReason?: string;
+  summaryVersion?: number;
 };

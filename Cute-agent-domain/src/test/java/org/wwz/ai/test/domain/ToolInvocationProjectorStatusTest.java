@@ -7,6 +7,7 @@ import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.ledger.model.replay.ProjectedReplayEvent;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.CanvasPublishToolOutput;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.DataAnalysisToolOutput;
+import org.wwz.ai.domain.agent.ledger.replay.projector.impl.BrowserToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.CanvasPublishToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.DataAnalysisToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.DefaultToolInvocationProjector;
@@ -145,6 +146,53 @@ public class ToolInvocationProjectorStatusTest {
         Assert.assertEquals("path is required", envelope.get("errorMsg"));
         Assert.assertEquals(
                 "path is required",
+                castMap(envelope.get("toolResult")).get("toolResult"));
+    }
+
+    /**
+     * 回归：browser 失败时 errorMsg 只是通用错误码，
+     * 回放必须保留带 detail.stderr 的结构化 tool_result，前端才能展示具体失败原因。
+     */
+    @Test
+    public void failedBrowserReplayKeepsStructuredErrorDetail() {
+        String structured = "{\"tool_ok\":false,\"error\":\"opencli_execution_failed\","
+                + "\"detail\":{\"ok\":false,\"exit_code\":2,"
+                + "\"stderr\":\"{\\\"error\\\":{\\\"message\\\":\\\"tab list requires --session <name>\\\"}}\"}}";
+        ToolInvocationView invocation = ToolInvocationView.builder()
+                .toolCallId("call-browser-fail")
+                .toolName("browser")
+                .status(org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants.STATUS_FAILED)
+                .errorMsg("opencli_execution_failed")
+                .toolResult(structured)
+                .build();
+
+        List<ProjectedReplayEvent> events = new BrowserToolInvocationProjector()
+                .project(invocation, List.of(), new AgentStreamAccumulator());
+
+        Assert.assertEquals(1, events.size());
+        Map<String, Object> envelope = castMap(events.get(0).getResultMap());
+        Assert.assertEquals("failed", envelope.get("status"));
+        Assert.assertEquals(
+                structured,
+                castMap(envelope.get("toolResult")).get("toolResult"));
+    }
+
+    @Test
+    public void failedBrowserWithoutStructuredResultFallsBackToErrorCode() {
+        ToolInvocationView invocation = ToolInvocationView.builder()
+                .toolCallId("call-browser-fail-plain")
+                .toolName("browser")
+                .status(org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants.STATUS_FAILED)
+                .errorMsg("opencli_execution_failed")
+                .toolResult("Error: cli crashed")
+                .build();
+
+        List<ProjectedReplayEvent> events = new BrowserToolInvocationProjector()
+                .project(invocation, List.of(), new AgentStreamAccumulator());
+
+        Map<String, Object> envelope = castMap(events.get(0).getResultMap());
+        Assert.assertEquals(
+                "opencli_execution_failed",
                 castMap(envelope.get("toolResult")).get("toolResult"));
     }
 

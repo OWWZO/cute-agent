@@ -5,6 +5,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.conversation.ConversationRow;
 import org.wwz.ai.domain.agent.conversation.ConversationRowKind;
 import org.wwz.ai.domain.agent.conversation.ConversationRowStatus;
+import org.wwz.ai.domain.agent.conversation.display.ToolDisplay;
 import org.wwz.ai.domain.agent.conversation.display.ToolDisplayProjector;
 import org.wwz.ai.domain.agent.ledger.model.SubagentDirectoryEntry;
 
@@ -1018,12 +1019,97 @@ public final class SessionProjection {
         }
         Map<String, Object> merged = new LinkedHashMap<>(existing.getPayload());
         incomingPayload.forEach((key, value) -> {
+            if ("output".equals(key)) {
+                merged.put(key, mergeToolOutput(existing.getPayload().get("output"), value));
+                return;
+            }
             if (isMeaningful(value) || !merged.containsKey(key)) {
                 merged.put(key, value);
             }
         });
         preserveToolDisplayMetadata(existing.getPayload(), merged);
         return merged;
+    }
+
+    /**
+     * deep_search 的展示由多帧阶段快照累计而成；tool_result 只负责收口状态，
+     * 它携带的兜底 display 不含章节和报告正文，不能用空壳覆盖已到达的完整阶段。
+     */
+    private Object mergeToolOutput(Object existingOutput, Object incomingOutput) {
+        if (incomingOutput == null) {
+            return existingOutput;
+        }
+        Map<String, Object> existingMap = asMetadataMap(existingOutput);
+        Map<String, Object> incomingMap = asMetadataMap(incomingOutput);
+        if (existingMap == null || incomingMap == null
+                || !isDeepSearchDisplay(existingMap.get("display"))
+                || !isDeepSearchDisplay(incomingMap.get("display"))) {
+            return incomingOutput;
+        }
+        Map<String, Object> merged = new LinkedHashMap<>(existingMap);
+        incomingMap.forEach((key, value) -> {
+            if ("display".equals(key)) {
+                merged.put(key, mergeDeepSearchDisplay(existingMap.get("display"), value));
+                return;
+            }
+            if (isMeaningful(value) || !merged.containsKey(key)) {
+                merged.put(key, value);
+            }
+        });
+        return merged;
+    }
+
+    /**
+     * deep_search 的阶段帧是累计快照，但 tool_result 收口帧只带最小兜底 display。
+     * 因此按字段合并：后到的帧缺正文、章节、来源或查询时保留之前已经到达的内容，
+     * 后到的非空字段则覆盖旧值（例如最终报告替换流式增量）。
+     */
+    private Object mergeDeepSearchDisplay(Object existingDisplay, Object incomingDisplay) {
+        if (existingDisplay instanceof ToolDisplay.DeepSearch existing
+                && incomingDisplay instanceof ToolDisplay.DeepSearch incoming) {
+            return new ToolDisplay.DeepSearch(
+                    firstNonBlank(incoming.query(), existing.query()),
+                    firstNonBlank(incoming.stage(), existing.stage()),
+                    hasItems(incoming.queries()) ? incoming.queries() : existing.queries(),
+                    hasItems(incoming.chapters()) ? incoming.chapters() : existing.chapters(),
+                    hasItems(incoming.sources()) ? incoming.sources() : existing.sources(),
+                    firstNonBlank(incoming.answer(), existing.answer()),
+                    incoming.chapterStreaming(),
+                    firstNonBlank(incoming.stopReason(), existing.stopReason())
+            );
+        }
+        Map<String, Object> existingMap = asMetadataMap(existingDisplay);
+        Map<String, Object> incomingMap = asMetadataMap(incomingDisplay);
+        if (existingMap == null || incomingMap == null) {
+            return incomingDisplay;
+        }
+        Map<String, Object> merged = new LinkedHashMap<>(existingMap);
+        incomingMap.forEach((key, value) -> {
+            if (isMeaningful(value) || !merged.containsKey(key)) {
+                merged.put(key, value);
+            }
+        });
+        merged.remove("chapterStreaming");
+        if (incomingMap.containsKey("chapterStreaming")) {
+            merged.put("chapterStreaming", incomingMap.get("chapterStreaming"));
+        }
+        return merged;
+    }
+
+    private boolean isDeepSearchDisplay(Object display) {
+        if (display instanceof ToolDisplay.DeepSearch) {
+            return true;
+        }
+        Map<String, Object> map = asMetadataMap(display);
+        return map != null && "deep_search".equals(map.get("kind"));
+    }
+
+    private String firstNonBlank(String primary, String fallback) {
+        return StringUtils.isNotBlank(primary) ? primary : fallback;
+    }
+
+    private boolean hasItems(java.util.Collection<?> items) {
+        return items != null && !items.isEmpty();
     }
 
     /**

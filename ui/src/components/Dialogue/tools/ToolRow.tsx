@@ -13,7 +13,7 @@ import { ToolFailureTip } from "./ToolFailureTip";
 
 export type ToolRowStackPosition = "single" | "first" | "middle" | "last";
 
-export type ToolRowStatus = "running" | "ok" | "error" | "suspended";
+export type ToolRowStatus = "running" | "ok" | "error" | "suspended" | "unknown";
 
 /**
  * 失败 / 停止时追加在摘要行尾的状态词。
@@ -26,6 +26,7 @@ export type ToolRowStatus = "running" | "ok" | "error" | "suspended";
 const STATUS_WORD: Partial<Record<ToolRowStatus, string>> = {
   error: "执行失败",
   suspended: "已停止",
+  unknown: "结果未知",
 };
 
 /**
@@ -212,7 +213,6 @@ export function ToolRow({
               statusTitle={statusTitle}
               animateSummary={animateSummary}
               open={open}
-              trailing={trailing}
             />
           </button>
         ) : (
@@ -249,7 +249,6 @@ export function ToolRow({
               statusTitle={statusTitle}
               animateSummary={animateSummary}
               open={open}
-              trailing={trailing}
             />
           </div>
         )}
@@ -270,13 +269,18 @@ export function ToolRow({
             />
           </button>
         ) : null}
+        {trailing ? (
+          <span className="kimi-tool-row-trailing">{trailing}</span>
+        ) : null}
       </div>
       <div
         className={cn("kimi-tool-row-body", open && "is-open")}
         inert={!open ? true : undefined}
       >
         <div className="kimi-tool-row-body-pad">
-          {shouldRenderContent ? children : null}
+          {/* 展开当帧就必须挂载 children（对齐 ZCode `isExpanded || shouldRenderContent`），
+              否则 0fr → 1fr 动画首帧是空白，下一帧内容才弹出来，视觉上会闪一下。 */}
+          {open || shouldRenderContent ? children : null}
         </div>
       </div>
     </div>
@@ -301,7 +305,6 @@ function ToolRowHeadContent({
   statusTitle,
   animateSummary,
   open,
-  trailing,
 }: {
   icon?: ReactNode;
   name: string;
@@ -316,7 +319,6 @@ function ToolRowHeadContent({
   statusTitle?: string;
   animateSummary: boolean;
   open: boolean;
-  trailing?: ReactNode;
 }) {
   const primaryContent =
     argNode ?? (arg ? <span className="kimi-tool-row-arg" title={arg}>{arg}</span> : null);
@@ -346,7 +348,6 @@ function ToolRowHeadContent({
           <span className="kimi-tool-row-status">{statusWord}</span>
         )
       ) : null}
-      {trailing}
     </>
   );
 }

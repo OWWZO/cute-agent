@@ -1,0 +1,139 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+import type { DeepSearchTimelineCardModel } from "@/types/deepSearch";
+import { DeepSearchPreviewItem } from "./DeepSearchPreviewItem";
+
+function renderItem(view: DeepSearchTimelineCardModel) {
+  return renderToStaticMarkup(
+    <DeepSearchPreviewItem
+      view={view}
+      rowId="row-deep-search"
+      running={Boolean(view.loading)}
+      onOpen={vi.fn()}
+      onOpenChapter={vi.fn()}
+      animateEntrance={false}
+    />
+  );
+}
+
+describe("DeepSearchPreviewItem", () => {
+  it("只保留工具卡，不内联搜索方向、来源或章节内容", () => {
+    const html = renderItem({
+      stage: "search",
+      query: "OpenAI 动态",
+      statusLabel: "正在检索",
+      description: "正在并行检索多个搜索方向。",
+      loading: true,
+      interactive: true,
+      resultCount: 2,
+      queries: ["方向一", "方向二"],
+      chapters: [],
+      sources: [
+        {
+          name: "来源一",
+          pageContent: "摘要",
+          url: "https://example.com/a",
+          kind: "result",
+          interactive: true,
+        },
+      ],
+    });
+
+    expect(html).toContain('data-testid="deep-search-tool-card"');
+    expect(html).toContain("OpenAI 动态");
+    expect(html).toContain("正在检索");
+    expect(html).not.toContain('data-testid="deep-search-timeline-queries"');
+    expect(html).not.toContain('data-testid="deep-search-timeline-sources"');
+    expect(html).not.toContain('data-testid="deep-search-timeline-summary"');
+    expect(html).not.toContain("方向一");
+    expect(html).not.toContain("来源一");
+  });
+
+  it("每个章节是一张独立工具卡，只显示标题和状态", () => {
+    const html = renderItem({
+      stage: "report",
+      query: "OpenAI 动态",
+      statusLabel: "报告完成",
+      description: "点击查看生成的 Markdown 研究报告。",
+      loading: false,
+      interactive: true,
+      resultCount: 1,
+      queries: ["查询A"],
+      chapters: [
+        {
+          chapterId: "C1",
+          title: "第一章",
+          summary: "章节总结正文",
+        },
+      ],
+      summary: "最终报告正文",
+      summaryStreaming: false,
+      sources: [
+        {
+          name: "来源一",
+          pageContent: "摘要",
+          url: "https://example.com/a",
+          kind: "result",
+          interactive: true,
+          publishedDate: "2026-12-18",
+        },
+      ],
+    });
+
+    expect(html).toContain('data-testid="deep-search-chapter-card"');
+    expect(html).toContain("第一章");
+    expect(html).toContain("已完成");
+    expect(html).toContain("点击在右侧查看");
+    expect(html).not.toContain("章节总结正文");
+    expect(html).not.toContain("最终报告正文");
+    expect(html).not.toContain('data-testid="deep-search-timeline-chapters"');
+    expect(html).not.toContain('data-testid="deep-search-timeline-summary"');
+    expect(html).not.toContain("来源一");
+    expect(html).not.toContain("2026-12-18");
+  });
+
+  it("有迭代时显示轮次徽标与停止原因短标签", () => {
+    const html = renderItem({
+      stage: "report",
+      query: "OpenAI 动态",
+      statusLabel: "报告完成",
+      description: "点击查看生成的 Markdown 研究报告。",
+      loading: false,
+      interactive: true,
+      resultCount: 1,
+      chapters: [
+        {
+          chapterId: "C1",
+          title: "第一章",
+          summary: "章节总结正文",
+          stopReason: "MAX_ROUNDS",
+          summaryVersion: 2,
+          iterations: [
+            {
+              round: 1,
+              sufficient: false,
+              gaps: ["缺少数据"],
+              queries: ["补搜"],
+              addedSources: [],
+              droppedSourceIds: [],
+              ops: [],
+            },
+            {
+              round: 2,
+              sufficient: true,
+              gaps: [],
+              queries: [],
+              addedSources: [],
+              droppedSourceIds: [],
+              ops: [],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(html).toContain("已迭代 2 轮");
+    expect(html).toContain("达到轮次上限");
+  });
+});

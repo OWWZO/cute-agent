@@ -88,7 +88,20 @@ def truncate_files(
             dct = f.to_dict()
             dct["content"] = dct["content"][: max_tokens - token_size]
             token_size += len(dct["content"] or "")
-            f = Doc(**dct)
+            data = dict(dct.get("data") or {})
+            for key in ("publishedDate", "author", "faviconUrl"):
+                if key in dct and key not in data:
+                    data[key] = dct[key]
+            f = Doc(
+                doc_type=dct["doc_type"],
+                content=dct["content"],
+                title=dct["title"],
+                link=dct["link"],
+                data=data,
+                unique_id=f.unique_id,
+                is_chunk=f.is_chunk,
+                chunk_id=f.chunk_id,
+            )
         else:
             f["content"] = f["content"][: max_tokens - token_size]
             token_size += len(f.get("content", ""))

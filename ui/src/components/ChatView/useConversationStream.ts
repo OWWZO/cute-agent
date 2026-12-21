@@ -770,13 +770,19 @@ export function useConversationStream(
       [requestId]: message,
     }));
     if (!ingressRetry) {
-      if (
-        pendingCommandRegistry.hasInflightText(
-          baseConversation.sessionId,
-          message
-        )
-      ) {
-        // ACK 还没回来时不重复发同一条命令；刷新后由命令对账收口。
+      const inflight = pendingCommandRegistry.findInflightText(
+        baseConversation.sessionId,
+        message
+      );
+      if (inflight) {
+        // ACK 还没回来时不重复发同一条命令；但必须让用户看见为什么没发出去。
+        // 旧实现静默 return，界面留一条 pending、用户以为卡死。
+        setPendingSubmissions((previous) => {
+          const next = { ...previous };
+          delete next[requestId];
+          return next;
+        });
+        toast.warning("上一条相同内容还在发送中，请稍候或修改后再发");
         return;
       }
       const issuedAt = pendingCommandRegistry.add({

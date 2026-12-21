@@ -277,10 +277,11 @@ export function useSessionWorkspaceFiles(params: {
 
   const syncSessionWorkspaceFiles = useCallback(
     (sessionId: string) => {
-      if (!sessionWorkspaceFilesCacheRef.current.has(sessionId)) {
+      const normalizedSessionId = sessionId?.trim();
+      if (!normalizedSessionId) {
         return;
       }
-      void loadSessionWorkspaceFiles(sessionId, true);
+      void loadSessionWorkspaceFiles(normalizedSessionId, true);
     },
     [loadSessionWorkspaceFiles]
   );

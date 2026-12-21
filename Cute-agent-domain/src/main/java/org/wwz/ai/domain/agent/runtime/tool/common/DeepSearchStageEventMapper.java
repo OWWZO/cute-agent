@@ -31,7 +31,10 @@ public final class DeepSearchStageEventMapper {
                 .messageType(stage.getStage())
                 .isFinal(effectiveIsFinal(stage))
                 .searchFinish(effectiveSearchFinish(stage))
-                .chapterStreaming(stage.getChapterStreaming());
+                .chapterStreaming(stage.getChapterStreaming())
+                .iterations(stage.getIterations())
+                .stopReason(stage.getStopReason())
+                .summaryVersion(stage.getSummaryVersion());
         switch (stage.getStage()) {
             case DeepSearchStage.STAGE_EXTEND -> builder.searchResult(
                     DeepSearchResponse.SearchResult.builder()
@@ -49,10 +52,18 @@ public final class DeepSearchStageEventMapper {
                         .chapterOrder(stage.getChapterOrder())
                         .chapterSummary(StringUtils.defaultString(stage.getChapterSummary()))
                         .answer(StringUtils.defaultString(stage.getChapterSummary()))
-                        .searchResult(buildSearchResult(stage.getQueries(), stage.getResults(), List.of()));
+                        .searchResult(buildSearchResult(stage.getQueries(), stage.getResults(), chapters));
             }
-            case DeepSearchStage.STAGE_REPORT ->
-                    builder.answer(StringUtils.defaultString(stage.getAnswer()));
+            case DeepSearchStage.STAGE_REPORT -> {
+                builder.answer(StringUtils.defaultString(stage.getAnswer()));
+                List<DeepSearchQueryResult> results = stage.getResults();
+                List<String> queries = stage.getQueries();
+                if ((results != null && !results.isEmpty())
+                        || (queries != null && !queries.isEmpty())
+                        || (chapters != null && !chapters.isEmpty())) {
+                    builder.searchResult(buildSearchResult(queries, results, chapters));
+                }
+            }
             default -> {
                 return null;
             }
@@ -92,6 +103,15 @@ public final class DeepSearchStageEventMapper {
         }
         if (response.getChapterStreaming() != null) {
             resultMap.put("chapterStreaming", response.getChapterStreaming());
+        }
+        if (response.getIterations() != null && !response.getIterations().isEmpty()) {
+            resultMap.put("iterations", response.getIterations());
+        }
+        if (StringUtils.isNotBlank(response.getStopReason())) {
+            resultMap.put("stopReason", response.getStopReason());
+        }
+        if (response.getSummaryVersion() != null) {
+            resultMap.put("summaryVersion", response.getSummaryVersion());
         }
         if (response.getFileInfo() != null && !response.getFileInfo().isEmpty()) {
             resultMap.put("fileInfo", response.getFileInfo());
@@ -137,6 +157,10 @@ public final class DeepSearchStageEventMapper {
                     .chapterContent(chapter.getContent())
                     .chapterOrder(chapter.getOrder())
                     .queries(new ArrayList<>(chapter.getQueries()))
+                    .chapterSummary(chapter.getSummary())
+                    .iterations(chapter.getIterations())
+                    .stopReason(chapter.getStopReason())
+                    .summaryVersion(chapter.getSummaryVersion())
                     .build());
         }
         return result;
@@ -153,6 +177,9 @@ public final class DeepSearchStageEventMapper {
                     .title(StringUtils.defaultString(doc.getTitle()))
                     .link(StringUtils.defaultString(doc.getLink()))
                     .content(StringUtils.defaultString(doc.getSummary()))
+                    .publishedDate(doc.getPublishedDate())
+                    .faviconUrl(doc.getFaviconUrl())
+                    .author(doc.getAuthor())
                     .build());
         }
         return result;
@@ -176,6 +203,15 @@ public final class DeepSearchStageEventMapper {
                 if (doc.getDocType() != null) {
                     mappedDoc.put("doc_type", doc.getDocType());
                 }
+                if (StringUtils.isNotBlank(doc.getPublishedDate())) {
+                    mappedDoc.put("publishedDate", doc.getPublishedDate());
+                }
+                if (StringUtils.isNotBlank(doc.getFaviconUrl())) {
+                    mappedDoc.put("faviconUrl", doc.getFaviconUrl());
+                }
+                if (StringUtils.isNotBlank(doc.getAuthor())) {
+                    mappedDoc.put("author", doc.getAuthor());
+                }
                 mappedDocs.add(mappedDoc);
             }
             docs.add(mappedDocs);
@@ -192,6 +228,18 @@ public final class DeepSearchStageEventMapper {
             mappedChapter.put("chapterContent", chapter.getChapterContent());
             mappedChapter.put("chapterOrder", chapter.getChapterOrder());
             mappedChapter.put("queries", nonNullList(chapter.getQueries()));
+            if (StringUtils.isNotBlank(chapter.getChapterSummary())) {
+                mappedChapter.put("chapterSummary", chapter.getChapterSummary());
+            }
+            if (chapter.getIterations() != null && !chapter.getIterations().isEmpty()) {
+                mappedChapter.put("iterations", chapter.getIterations());
+            }
+            if (StringUtils.isNotBlank(chapter.getStopReason())) {
+                mappedChapter.put("stopReason", chapter.getStopReason());
+            }
+            if (chapter.getSummaryVersion() != null) {
+                mappedChapter.put("summaryVersion", chapter.getSummaryVersion());
+            }
             chapters.add(mappedChapter);
         }
         result.put("chapters", chapters);

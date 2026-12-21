@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-20
 verified_commit: working-tree
 scope: ui/src + services + hooks + timeline
 source_zread:
@@ -218,12 +218,41 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
   文件差异只从 `display.kind=file_diff` 取，读取片段只从 `display.kind=read` 取，
   进度只从 `display.kind=mcp` 取。
 - `toolRegistry` 按 `presentation.kind` 分流：`generic / edit / read / mcp / exec_command /
-  write_stdin / code_execution / code_mode / host_cli / search /
+  write_stdin / code_execution / code_mode / host_cli / search / web_search / web_fetch /
   list / schema / describe / keyvalue / table / artifacts / todo / task_stop / message /
   plan_guidance / plan / ask_user / skill / agent / browser / deep_search`。五个终端族
   kind 共用 `TerminalToolCall` 外壳，但按 `display.kind` 使用独立标签、摘要和输出区：
   `exec_command` 显示「执行命令」、`write_stdin` 显示「终端写入」、`code_execution`
   显示「运行 Python」、`code_mode` 显示「运行 JS」、`host_cli` 显示「主机 CLI」。
+  终端族摘要优先展示模型填写的 `intent`（调用目的）；缺失时回退到命令 / 源码。
+  所有工具卡的头部摘要（主文本、次级文本、文件 chips、diff 计数）在折叠与展开态都常驻，
+  不会在用户展开详情后收回；
+  展开区里的命令、代码与输出统一使用 `text-ui-caption`（13px）。
+  `code_execution` 保留原来的 Python 入参代码展示；出参只显示最终执行结果，直接接
+  `ExecuteOutput`，不增加「结果」标题或额外操作按钮，也不展示状态、截断或同步等
+  附加字段。投影层会剥离 `code_mode` / `code_execution` 的结构化包装，
+  只保留 `stdout`、`stderr`、`result`、`preview` 等最终文本，避免界面出现 JSON 字符；
+  `code_mode` 有主输出字段时只展示该字段，不再铺开外层诊断字段。
+  `browser` 将 `args` 拼成 CLI 命令，展开后以 `$ 命令` 形式展示，出参走 `ExecuteOutput`；
+  有 `intent` 时摘要同样在折叠与展开态常驻显示，命令 / 输出字号与终端族一致；失败时从
+  `detail.stderr` 的 JSON 中提取具体错误原因，失败卡与运行态均可展开。
+  `web_search` 摘要显示 `聚合检索「query」`（展开后仍常驻），右侧显示耗时；展开后以左侧竖线
+  导轨列出站点图标、带下划线的标题链接和灰色域名，不把 `hits` 原始 JSON 铺给用户。
+  有有效 `publishedDate` 时在域名行显示短日期标签；`imageUrls` 非空时显示最多 3 张缩略图
+  （点击新标签打开原图），未请求图片或无图时不显示图片墙。
+  站点图标优先用搜索源返回的 `faviconUrl`（Tavily / Exa / Brave）；源未提供或直链
+  加载失败时回退后端 `/api/agent/favicon?domain=...` 解析并缓存（HTML 声明 + 常见路径 +
+  图片魔数校验，同域名并发合并并落盘），仍失败时回退为域名首字母圆标，不再假设站点
+  一定有 `/favicon.ico`。DeepSearch 来源卡片（`SearchListRenderer`）复用同一个
+  `SearchSiteIcon` 回退组件并显示短日期标签，不展示 `author` / `timeFilter`。
+  `web_fetch` 折叠行显示外链图标 + `阅读 <domain>` + 外链图标，右侧显示耗时，
+  整段是可点击的外链（`target="_blank"`），点击直接打开模型抓取的 URL；
+  不展示 `content` / `prompt` 等原始字段，失败时保留具体错误原因。
+  `image_generation` / `image_generation_tool` 不展示“图片生成完成”文本，而是在工具行
+  下方展示带预览 URL 的图片小窗；`image_ocr` 只展示纯文本识别结果，调用详情仅保留
+  `file_path`。MCP 结果作为一级内容，说明和参数收进二级“调用详情”；compact 短文本
+  直接显示，其余结果使用 ZCode 风格 `CodeBlock`（`ui/src/components/ai-elements/code-block.tsx`）
+  限高滚动展示，JSON 开启语法高亮，支持自动换行与复制，不再按前 8 行截断。
   列表卡只渲染对象列表，结构卡只渲染字段/指标表，说明卡只渲染
   名称/来源/说明，字段卡只渲染业务字段，表格卡渲染列、预览行与产物文件，产物卡只渲染
   文件与文本；参数与原始 JSON 一律收进共享的二级「调用详情」，对象参数按字段展示。
@@ -238,8 +267,17 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
   额外用 `isPlanTask` 排除计划行，计划面板只由“查看完整计划”显式打开，避免流式
   过程中弹出空白 `ExitPlanMode` tab。MCP 原始 `result` 只在时间线 MCP 工具卡内展示，
   `panelContent` 不再把它转成右侧 Markdown。
-- `browser` 只有带真实 `url / title / steps` 时才允许自动打开右侧 tab；后端在结果没有
-  结构化页面信息时投影为“浏览器操作完成”文本卡，不把裸 JSON 的 `{` 当摘要。
+- `browser` 只有带真实 `url / title / steps` 时才允许自动打开右侧 tab；没有页面信息但
+  有命令或输出时仍按浏览器工具卡展示，只有在命令、输出与页面信息都不存在时才退化为
+  “浏览器操作完成”文本卡，不把裸 JSON 的 `{` 当摘要。
+- 任务预览（`FilePreview`）的主文件解析优先按路径查会话文件目录；目录未命中时，
+  `artifacts` 展示回退到 `display.files[].url`（经 `normalizeToolDisplayFile` 转成预览文件），
+  让刚生成的图片在目录刷新前也能直接显示图片而不是文件名文本。任务 tab 标题统一走
+  `toolLabel(toolName)`，生图工具显示“生成图片”而不是内部工具名。
+- DeepSearch 报告产物到达后，`ChatView` 使用工具行 `artifacts[].previewUrl` 与
+  `reportFileName` 主动把右侧预览切到新报告；轮次收口触发
+  `syncSessionWorkspaceFiles` 强制重拉会话文件清单（不再对未缓存会话直接返回），
+  使时间线四个阶段（搜索方向、来源卡、章节进展、报告流式正文）与右侧报告预览保持一致。
 - 精品 Conversation 详情与主会话共用 `ConversationSnapshot`：只读入口把行快照
   注入 `ChatView.readOnlyProjection`，不保留任何旧任务适配层。
 

@@ -7,6 +7,7 @@ import {
   isPdfFileLike,
   isTextCopyableFileLike,
   normalizeTaskFile,
+  normalizeToolDisplayFile,
   normalizeSessionArtifactFiles,
   normalizeRelativePath,
   isWordFileLike,
@@ -126,5 +127,24 @@ describe("taskArtifacts document type helpers", () => {
     expect(normalizeRelativePath("site/css/style.css")).toBe(
       "site/css/style.css"
     );
+  });
+
+  it("keeps the display preview URL for artifact cards without a catalog entry", () => {
+    const file = normalizeToolDisplayFile({
+      name: "cat_test.png",
+      path: "tooltest/cat_test.png",
+      mime: "image/png",
+      size: 2048,
+      url: "http://127.0.0.1:1601/v1/file_tool/preview/session/cat_test.png",
+    });
+
+    expect(file).toMatchObject({
+      name: "cat_test.png",
+      type: "png",
+      mimeType: "image/png",
+      relativePath: "tooltest/cat_test.png",
+      url: "http://127.0.0.1:1601/v1/file_tool/preview/session/cat_test.png",
+    });
+    expect(file?.missing).toBe(false);
   });
 });

@@ -337,6 +337,33 @@ declare global {
       streaming?: boolean
       queries?: string[]
       docs?: Doc[][]
+      iterations?: DeepSearchIterationState[]
+      stopReason?: string
+      summaryVersion?: number
+    }
+
+    interface DeepSearchIterationState {
+      round?: number
+      review?: {
+        sufficient?: boolean
+        gaps?: string[]
+      }
+      search?: {
+        queries?: string[]
+        addedSources?: { id?: string; title?: string; url?: string }[]
+        droppedSourceIds?: string[]
+      }
+      edit?: {
+        applied?: boolean
+        baseVersion?: number
+        summaryVersion?: number
+        ops?: {
+          action?: string
+          reason?: string
+          before?: string
+          after?: string
+        }[]
+      }
     }
 
     interface Doc {
@@ -344,6 +371,9 @@ declare global {
       doc_type: string
       title: string
       content: string
+      publishedDate?: string
+      faviconUrl?: string
+      author?: string
     }
 
     interface FileInfo {

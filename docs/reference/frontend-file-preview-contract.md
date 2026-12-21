@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-20
 verified_commit: 86e17304
 scope: frontend file preview kind + action panel dispatch
 source_zread:
@@ -39,6 +39,7 @@ superseded_by:
   - `ui/src/components/ActionPanel/DataQueryPanel.tsx`
   - `ui/src/components/ActionPanel/dataQueryModel.ts`
   - `ui/src/components/ActionView/workspaceFiles.ts`
+  - `ui/src/components/ActionView/FilePreview.tsx`
   - `ui/src/components/ActionView/fileTabFreshness.ts`
   - `ui/src/components/ActionView/useWorkspaceDirectoryBrowser.ts`
   - `ui/src/components/ActionView/WorkspaceFileTree.tsx`
@@ -56,6 +57,8 @@ superseded_by:
   - `ui/src/components/ActionPanel/dataQueryModel.test.ts`
   - `ui/src/components/ChatView/workspaceTabSentinel.test.ts`
   - `ui/src/components/ActionView/workspaceFiles.test.ts`
+  - `ui/src/components/ActionView/FilePreview.test.ts`
+  - `ui/src/utils/taskArtifacts.preview.test.ts`
   - `ui/src/components/ActionView/useWorkspaceDirectoryBrowser.test.tsx`
   - `ui/src/components/ActionView/WorkspaceFileTree.test.tsx`
   - `ui/src/components/ChatView/AgentPreviewTab.test.tsx`
@@ -123,6 +126,19 @@ superseded_by:
   刷新按钮先 `stat` 对账，版本没变不重下文件，版本变化才替换 URL。
 - 右侧预览头部图标按钮必须有可访问名称：刷新按钮使用 `aria-label="刷新"`，
   不能只靠 `title`；相邻的复制链接、下载、外部打开按钮同样要有 `aria-label`。
+
+## 任务预览主文件解析
+
+`FilePreview` 的 `resolveFilePreviewPrimaryFile(item, files)` 是任务 tab 选主文件的唯一入口：
+
+- 先按 `item.files[0].path || primaryPathOf(item)` 在会话文件目录 `files` 中查找，命中后
+  使用目录文件（版本和 URL 以目录为准）。
+- 目录未命中时，仅当 `item.display.kind === "artifacts"` 才回退到 `display.files` 中
+  第一个带 `url` 的文件，经 `normalizeToolDisplayFile` 归一为 `CHAT.TFile`；生图等刚产出、
+  目录索引尚未刷新的图片因此仍能直接进入图片 renderer。
+- 非 `artifacts` 任务不构造主文件，避免把摘要文本当文件预览。
+- 任务 tab 标题由 `ChatView` 用 `toolLabel(toolName)` 生成，生图工具显示“生成图片”，
+  不再暴露内部工具名。
 
 ## 类型全集
 

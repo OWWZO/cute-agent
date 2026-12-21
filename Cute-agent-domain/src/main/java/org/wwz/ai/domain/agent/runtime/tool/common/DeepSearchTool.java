@@ -22,6 +22,8 @@ import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolTimeoutPolicy;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileRegistration;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePaths;
 import org.wwz.ai.domain.agent.runtime.util.StringUtil;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
@@ -30,6 +32,9 @@ import org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchChapter;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchStage;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchToolOutput;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +44,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -67,6 +73,11 @@ public class DeepSearchTool implements BaseTool {
      * deep_search HTTP 读写超时时间。
      */
     private static final long DEEP_SEARCH_IO_TIMEOUT_MINUTES = 20L;
+    /**
+     * 报告正文的前端推送间隔。Python 已经按 token 批量产出，这里只做轻量时间节流，
+     * 保证首帧尽快出现，并避免把整份累计正文每秒重复推送几十次。
+     */
+    private static final long REPORT_PUSH_INTERVAL_MS = 250L;
 
     public static final String TOOL_NAME = "deep_search";
 
@@ -99,19 +110,16 @@ public class DeepSearchTool implements BaseTool {
         Map<String, Object> reportFileNameParam = new HashMap<>();
         reportFileNameParam.put("type", "string");
         reportFileNameParam.put("maxLength", DeepSearchFileNamePolicy.MAX_REPORT_FILE_NAME_LENGTH);
-        String defaultReportFileName = DeepSearchFileNamePolicy.defaultReportFileName();
-        reportFileNameParam.put("default", defaultReportFileName);
         reportFileNameParam.put(
                 "description",
-                "最终研究报告文件名称，可选，默认" + defaultReportFileName
-                        + "，且不超过20个字符（含扩展名），例如：新能源汽车行业报告.md");
+                "最终研究报告文件名称，必填，且不超过20个字符（含扩展名），例如：新能源汽车行业报告.md");
         Map<String, Object> parameters = new HashMap<>();
         parameters.put("type", "object");
         Map<String, Object> properties = new HashMap<>();
         properties.put("query", taskParam);
         properties.put("reportFileName", reportFileNameParam);
         parameters.put("properties", properties);
-        parameters.put("required", List.of("query"));
+        parameters.put("required", List.of("query", "reportFileName"));
         return parameters;
     }
 
@@ -128,7 +136,10 @@ public class DeepSearchTool implements BaseTool {
             String requestedReportFileName = params.get("reportFileName") == null
                     ? null
                     : String.valueOf(params.get("reportFileName"));
-            // 文件名是可选参数；入口仍做最终归一化，避免模型生成过长名称导致整次搜索失败。
+            String reportFileNameError = DeepSearchFileNamePolicy.validateReportFileName(requestedReportFileName);
+            if (reportFileNameError != null) {
+                return buildFailurePayload("deep_search执行失败：" + reportFileNameError);
+            }
             String reportFileName = DeepSearchFileNamePolicy.resolveReportFileName(requestedReportFileName);
             CuteConfig cuteConfig = ctx.requireRuntimeDependencies().requireCuteConfig();
             Map<String, Object> srcConfig = new HashMap<>();
@@ -175,8 +186,6 @@ public class DeepSearchTool implements BaseTool {
             future.complete(buildFailurePayload("deep_search执行失败：请求不能为空"));
             return future;
         }
-        searchRequest.setReport_file_name(
-                DeepSearchFileNamePolicy.resolveReportFileName(searchRequest.getReport_file_name()));
         try {
             CuteConfig cuteConfig = ctx.requireRuntimeDependencies().requireCuteConfig();
             String url = cuteConfig.getDeepSearchUrl() + "/v1/tool/deepsearch";
@@ -185,11 +194,8 @@ public class DeepSearchTool implements BaseTool {
                     StringUtils.length(searchRequest.getQuery()),
                     searchRequest.getReport_file_name());
 
-            String[] interval = cuteConfig.getMessageInterval().getOrDefault("search", "5,20").split(",");
-            int firstInterval = Integer.parseInt(interval[0]);
-            int sendInterval = Integer.parseInt(interval[1]);
             AtomicInteger eventIndex = new AtomicInteger(0);
-            AtomicInteger reportIndex = new AtomicInteger(1);
+            AtomicLong lastReportPushAt = new AtomicLong(0);
             AtomicReference<String> resultRef = new AtomicReference<>("搜索结果为空");
             String toolCallId = artifactSource == null ? null : artifactSource.getToolCallId();
             // live 与历史 projector 使用同一消息身份，避免每个阶段另起一张卡。
@@ -198,14 +204,24 @@ public class DeepSearchTool implements BaseTool {
                             ? toolCallId + ":deep_search"
                             : StringUtil.getUUID()
             );
+            Map<String, Object> liveIdentity = new HashMap<>();
+            liveIdentity.put("toolName", getName());
+            if (StringUtils.isNotBlank(toolCallId)) {
+                liveIdentity.put("toolCallId", toolCallId);
+            }
+            Map<String, Object> liveInput = new HashMap<>();
+            liveInput.put("query", searchRequest.getQuery());
+            liveInput.put("reportFileName", DeepSearchFileNamePolicy.resolveReportFileName(
+                    searchRequest.getReport_file_name()));
+            liveIdentity.put("toolParam", liveInput);
             // 同一次流调用的 search 事件复用同一 basename，且中间文件沿用最终报告名。
             String finalReportFileName = DeepSearchFileNamePolicy.resolveReportFileName(
                     searchRequest.getReport_file_name());
             String searchResultFileName = DeepSearchFileNamePolicy.buildSearchResultFileName(finalReportFileName);
-            StringBuilder stringBuilderIncr = new StringBuilder();
             StringBuilder stringBuilderAll = new StringBuilder();
             AtomicBoolean finalAnswerUploaded = new AtomicBoolean(false);
             DeepSearchStructuredResultBuilder resultBuilder = new DeepSearchStructuredResultBuilder(searchRequest.getQuery());
+            resultBuilder.setReportFileName(finalReportFileName);
              FileArtifactUploader fileArtifactUploader = new FileArtifactUploader(ctx);
             String digitalEmployee = ctx.getToolCollection().getDigitalEmployee(getName());
             RemoteStreamSession session = ctx.requireRuntimeDependencies().requireRemoteStreamPort().openStream(RemoteStreamRequest.builder()
@@ -259,15 +275,20 @@ public class DeepSearchTool implements BaseTool {
                                 return;
                             }
                             resultBuilder.recordFinalAnswer(searchResponse.getQuery(), searchResponse.getAnswer());
-                             uploadFinalAnswerWithRetry(ctx, artifactSource, finalReportFileName,
-                                     searchResponse.getAnswer(), cuteConfig, fileArtifactUploader, finalAnswerUploaded);
+                             saveFinalReportWithRetry(ctx, artifactSource, finalReportFileName,
+                                     searchResponse.getAnswer(), finalAnswerUploaded);
+                            resultBuilder.setReportSaved(finalAnswerUploaded.get());
                             // 总结文章全量回传，供 observation / fallback 使用，不再截断
                             resultRef.set(searchResponse.getAnswer());
 
+                            DeepSearchStage finalReportStage = resultBuilder.reportStage(
+                                    searchResponse.getAnswer(),
+                                    true
+                            );
                             DeepSearchResponse reportEvent = canonicalEvent(
                                     resultBuilder.getQuery(),
                                     resultBuilder.getChapters(),
-                                    DeepSearchStage.report(searchResponse.getAnswer()),
+                                    finalReportStage,
                                     searchResponse
                             );
                             reportEvent.setFileInfo(
@@ -284,6 +305,7 @@ public class DeepSearchTool implements BaseTool {
                                     messageIdRef.get(),
                                     "deep_search",
                                     reportEvent,
+                                    liveIdentity,
                                     digitalEmployee,
                                     true
                             );
@@ -313,10 +335,12 @@ public class DeepSearchTool implements BaseTool {
 
                         if (DeepSearchResponse.MESSAGE_TYPE_EXTEND.equals(searchResponse.getMessageType())) {
                             snapshotDeepSearchOutput(ctx, toolCallId, resultBuilder, "");
-                            ctx.getPrinter().send(messageIdRef.get(), "deep_search", eventResponse, digitalEmployee, false);
+                            ctx.getPrinter().send(messageIdRef.get(), "deep_search", eventResponse,
+                                    liveIdentity, digitalEmployee, false);
                         } else if (DeepSearchResponse.MESSAGE_TYPE_SEARCH.equals(searchResponse.getMessageType())) {
                             snapshotDeepSearchOutput(ctx, toolCallId, resultBuilder, "");
-                            ctx.getPrinter().send(messageIdRef.get(), "deep_search", eventResponse, digitalEmployee, false);
+                            ctx.getPrinter().send(messageIdRef.get(), "deep_search", eventResponse,
+                                    liveIdentity, digitalEmployee, false);
                             FileRequest fileRequest = FileRequest.builder()
                                     .requestId(ctx.fileScopeId())
                                     .fileName(searchResultFileName)
@@ -326,23 +350,24 @@ public class DeepSearchTool implements BaseTool {
                              fileArtifactUploader.upload(fileRequest, true, artifactSource);
                         } else if (DeepSearchResponse.MESSAGE_TYPE_CHAPTER_SUMMARY.equals(searchResponse.getMessageType())) {
                             snapshotDeepSearchOutput(ctx, toolCallId, resultBuilder, "");
-                            ctx.getPrinter().send(messageIdRef.get(), "deep_search", eventResponse, digitalEmployee, false);
+                            ctx.getPrinter().send(messageIdRef.get(), "deep_search", eventResponse,
+                                    liveIdentity, digitalEmployee, false);
                         } else if (DeepSearchResponse.MESSAGE_TYPE_REPORT.equals(searchResponse.getMessageType())) {
-                            int currentReportIndex = reportIndex.get();
-                            stringBuilderIncr.append(searchResponse.getAnswer());
                             stringBuilderAll.append(searchResponse.getAnswer());
-                            if (currentReportIndex == firstInterval || currentReportIndex % sendInterval == 0) {
-                                eventResponse.setAnswer(stringBuilderIncr.toString());
+                            long now = System.currentTimeMillis();
+                            long lastPush = lastReportPushAt.get();
+                            if (lastPush == 0 || now - lastPush >= REPORT_PUSH_INTERVAL_MS) {
+                                lastReportPushAt.set(now);
+                                eventResponse.setAnswer(stringBuilderAll.toString());
                                 snapshotDeepSearchOutput(
                                         ctx,
                                         toolCallId,
                                         resultBuilder,
                                         stringBuilderAll.toString()
                                 );
-                                ctx.getPrinter().send(messageIdRef.get(), "deep_search", eventResponse, digitalEmployee, false);
-                                stringBuilderIncr.setLength(0);
+                                ctx.getPrinter().send(messageIdRef.get(), "deep_search", eventResponse,
+                                        liveIdentity, digitalEmployee, false);
                             }
-                            reportIndex.incrementAndGet();
                         }
                     } catch (Exception e) {
                         log.error("{} deep_search request error", ctx.getRequestId(), e);
@@ -363,8 +388,9 @@ public class DeepSearchTool implements BaseTool {
                         resultBuilder.recordFinalAnswer(searchRequest.getQuery(), stringBuilderAll.toString());
                         resultRef.set(stringBuilderAll.toString());
                     }
-                    uploadFinalAnswerWithRetry(ctx, artifactSource, finalReportFileName,
-                            stringBuilderAll.toString(), cuteConfig, fileArtifactUploader, finalAnswerUploaded);
+                    saveFinalReportWithRetry(ctx, artifactSource, finalReportFileName,
+                            stringBuilderAll.toString(), finalAnswerUploaded);
+                    resultBuilder.setReportSaved(finalAnswerUploaded.get());
                     if (!future.isDone()) {
                         future.complete(resultBuilder.buildPayload(resultRef.get()));
                     }
@@ -373,8 +399,9 @@ public class DeepSearchTool implements BaseTool {
                 @Override
                 public void onFailure(Throwable throwable, Integer statusCode, String responseBody) {
                     streamSession.set(null);
-                    uploadFinalAnswerWithRetry(ctx, artifactSource, finalReportFileName,
-                            stringBuilderAll.toString(), cuteConfig, fileArtifactUploader, finalAnswerUploaded);
+                    saveFinalReportWithRetry(ctx, artifactSource, finalReportFileName,
+                            stringBuilderAll.toString(), finalAnswerUploaded);
+                    resultBuilder.setReportSaved(finalAnswerUploaded.get());
                     if (throwable == null && statusCode == null) {
                         if (!future.isDone()) {
                             future.complete(resultBuilder.buildPayload(resultRef.get()));
@@ -448,37 +475,73 @@ public class DeepSearchTool implements BaseTool {
         return canonical;
     }
 
-    private void uploadFinalAnswerWithRetry(AgentContext ctx,
-                                            ToolArtifactSource artifactSource,
-                                            String fileName,
-                                            String answer,
-                                            CuteConfig cuteConfig,
-                                             FileArtifactUploader fileArtifactUploader,
-                                            AtomicBoolean uploaded) {
+    /**
+     * 最终报告必须落到当前会话真正的工作区并登记产物；只写文件服务的内部目录
+     * 会让 workspace_read 与右侧文件树看不到报告，模型误以为落盘失败后重写简版。
+     */
+    private void saveFinalReportWithRetry(AgentContext ctx,
+                                          ToolArtifactSource artifactSource,
+                                          String fileName,
+                                          String answer,
+                                          AtomicBoolean uploaded) {
         if (uploaded.get() || StringUtils.isBlank(answer)) {
             return;
         }
-        String fileDesc = answer.substring(0, Math.min(answer.length(), cuteConfig.getDeepSearchToolFileDescTruncateLen())) + "...";
-        FileRequest fileRequest = FileRequest.builder()
-                .requestId(ctx.fileScopeId())
-                .fileName(fileName)
-                .description(fileDesc)
-                .content(answer)
-                .build();
+        Path workspaceRoot = resolveWorkspaceRoot(ctx);
+        if (workspaceRoot == null) {
+            log.error("{} deep_search final report workspace root unavailable, file={}",
+                    ctx.getRequestId(), fileName);
+            return;
+        }
+        Path target = workspaceRoot.resolve(fileName).normalize();
+        if (!target.startsWith(workspaceRoot)) {
+            log.error("{} deep_search final report path escapes workspace, file={} root={}",
+                    ctx.getRequestId(), fileName, workspaceRoot);
+            return;
+        }
         for (int attempt = 1; attempt <= 3 && !uploaded.get(); attempt++) {
             try {
-                 ToolResultPayload payload = fileArtifactUploader.upload(fileRequest, false, artifactSource);
-                if (payload != null && !Boolean.TRUE.equals(payload.getFailed())) {
+                Files.createDirectories(target.getParent());
+                Files.writeString(target, answer, StandardCharsets.UTF_8);
+                WorkspaceFileRegistration.LocalFileRegistrationResult registration =
+                        WorkspaceFileRegistration.registerLocalFile(
+                                ctx,
+                                fileName,
+                                target,
+                                "DeepSearch 研究报告",
+                                false,
+                                artifactSource
+                        );
+                if (registration != null && registration.isSuccess()) {
                     uploaded.set(true);
-                    log.info("{} deep_search final answer uploaded, attempt={}", ctx.getRequestId(), attempt);
+                    log.info("{} deep_search final report saved, attempt={} path={} size={}",
+                            ctx.getRequestId(), attempt, target, answer.length());
                     return;
                 }
-                log.warn("{} deep_search final answer upload failed, attempt={}", ctx.getRequestId(), attempt);
+                log.warn("{} deep_search final report register failed, attempt={} reason={}",
+                        ctx.getRequestId(), attempt,
+                        registration == null ? "null" : registration.getReason());
             } catch (Exception e) {
-                log.warn("{} deep_search final answer upload error, attempt={}", ctx.getRequestId(), attempt, e);
+                log.warn("{} deep_search final report save error, attempt={}",
+                        ctx.getRequestId(), attempt, e);
             }
         }
-        log.error("{} deep_search final answer upload exhausted, answerLength={}", ctx.getRequestId(), answer.length());
+        log.error("{} deep_search final report save exhausted, answerLength={}",
+                ctx.getRequestId(), answer.length());
+    }
+
+    private Path resolveWorkspaceRoot(AgentContext ctx) {
+        if (ctx == null) {
+            return null;
+        }
+        if (StringUtils.isNotBlank(ctx.getWorkspaceRoot())) {
+            return Path.of(ctx.getWorkspaceRoot().trim()).toAbsolutePath().normalize();
+        }
+        String scopeId = ctx.fileScopeId();
+        if (StringUtils.isBlank(scopeId)) {
+            return null;
+        }
+        return WorkspacePaths.skillOutputSessionRoot(scopeId).toAbsolutePath().normalize();
     }
 
     /**

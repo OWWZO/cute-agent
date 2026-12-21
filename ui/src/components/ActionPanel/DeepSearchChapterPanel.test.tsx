@@ -1,0 +1,97 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import type { DeepSearchChapterWorkspaceModel } from "@/types/deepSearch";
+import DeepSearchChapterPanel from "./DeepSearchChapterPanel";
+
+function renderPanel(model: DeepSearchChapterWorkspaceModel) {
+  return renderToStaticMarkup(<DeepSearchChapterPanel model={model} />);
+}
+
+describe("DeepSearchChapterPanel", () => {
+  it("默认展开最新一轮，并渲染缺口、补搜与编辑片段", () => {
+    const html = renderPanel({
+      title: "第一章",
+      summary: "章节总结",
+      sources: [],
+      order: 1,
+      iterations: [
+        {
+          round: 1,
+          sufficient: false,
+          gaps: ["旧缺口"],
+          queries: ["旧查询"],
+          addedSources: [],
+          droppedSourceIds: [],
+          ops: [],
+        },
+        {
+          round: 2,
+          sufficient: false,
+          gaps: ["缺少 2025 年数据"],
+          queries: ["2025 年产量"],
+          addedSources: [
+            { id: "R2-S1", title: "统计公报", url: "https://example.com/a" },
+          ],
+          droppedSourceIds: ["R2-S2"],
+          editApplied: true,
+          baseVersion: 1,
+          summaryVersion: 2,
+          ops: [
+            {
+              action: "replace",
+              reason: "补充数据",
+              before: "旧句",
+              after: "新句",
+            },
+          ],
+        },
+      ],
+      stopReason: "MAX_ROUNDS",
+    });
+
+    expect(html).toContain("研究过程");
+    expect(html).toContain("已迭代 2 轮");
+    expect(html).toContain("缺少 2025 年数据");
+    expect(html).toContain("2025 年产量");
+    expect(html).toContain("统计公报");
+    expect(html).toContain("补充数据");
+    expect(html).toContain("达到轮次上限");
+    // 历史轮次默认折叠，只保留摘要行。
+    expect(html).toContain("第 1 轮");
+    expect(html).not.toContain("旧缺口");
+  });
+
+  it("没有迭代时只渲染来源与章节总结", () => {
+    const html = renderPanel({
+      title: "第一章",
+      summary: "章节总结",
+      sources: [],
+      order: 1,
+    });
+
+    expect(html).not.toContain("研究过程");
+    expect(html).toContain("章节总结");
+  });
+
+  it("未知停止原因原样显示，不崩溃", () => {
+    const html = renderPanel({
+      title: "第一章",
+      summary: "章节总结",
+      sources: [],
+      iterations: [
+        {
+          round: 1,
+          gaps: [],
+          queries: [],
+          addedSources: [],
+          droppedSourceIds: [],
+          ops: [],
+        },
+      ],
+      stopReason: "FUTURE_REASON",
+    });
+
+    expect(html).toContain("FUTURE_REASON");
+  });
+});

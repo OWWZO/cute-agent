@@ -18,6 +18,7 @@ import { toSessionTaskCardModel } from "./sessionTaskCardModel";
 import {
   planToolCardModelFromHitl,
   toToolCardModel,
+  type ToolCardOpenOptions,
   type ToolCardModel,
 } from "./toolCardModel";
 import {
@@ -41,7 +42,10 @@ type ConversationRowViewProps = {
   stackPosition?: "single" | "first" | "middle" | "last";
   onChangeFile?: CHAT.OpenFileHandler;
   /** 点开工具卡右侧预览（canonical 模型）。 */
-  onOpenToolCard?: (model: ToolCardModel) => void;
+  onOpenToolCard?: (
+    model: ToolCardModel,
+    options?: ToolCardOpenOptions
+  ) => void;
   onOpenAgent?: (
     ref: ToolPreviewRef,
     model: ToolCardModel
@@ -67,6 +71,11 @@ function ArtifactCard({
   onChangeFile?: CHAT.OpenFileHandler;
 }) {
   const payload = row.payload;
+  // DeepSearch 的报告已经由专用工具卡/章节卡承接；再画一张 artifact 卡
+  // 会让同一次调用在对话区出现重复入口。
+  if (text(payload.toolName) === "deep_search") {
+    return null;
+  }
   const path = text(payload.path);
   const title = text(payload.title) || path.split("/").pop() || "产物";
   const size = typeof payload.size === "number" ? payload.size : 0;
@@ -122,7 +131,10 @@ function PlanApprovalTimelineCard({
   onOpenToolCard,
 }: {
   hitl: PlanApprovalHitlCardModel;
-  onOpenToolCard?: (model: ToolCardModel) => void;
+  onOpenToolCard?: (
+    model: ToolCardModel,
+    options?: ToolCardOpenOptions
+  ) => void;
 }) {
   const markdown = (hitl.editedPlanContent || hitl.planContent).trim();
   if (!markdown) {
@@ -281,6 +293,9 @@ export const ConversationRowView = memo(function ConversationRowView({
             rowId={toolCardModel.rowId}
             running={streaming}
             onOpen={() => onOpenToolCard?.(toolCardModel)}
+            onOpenChapter={(chapterId, chapterTitle) =>
+              onOpenToolCard?.(toolCardModel, { chapterId, chapterTitle })
+            }
             animateEntrance={false}
           />
         </div>
@@ -295,6 +310,7 @@ export const ConversationRowView = memo(function ConversationRowView({
         onOpenWorkspace={
           onOpenToolCard ? () => onOpenToolCard(toolCardModel) : undefined
         }
+        onOpenFile={onChangeFile}
         onOpenToolDiff={onOpenToolDiff}
         onOpenAgent={onOpenAgent}
       />

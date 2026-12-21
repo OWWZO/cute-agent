@@ -70,6 +70,26 @@ public final class WorkspaceFileRegistration {
                                                                 Path absolutePath,
                                                                 String commandLabel,
                                                                 boolean emitFileEvent) {
+        return registerLocalFile(
+                agentContext,
+                relativePath,
+                absolutePath,
+                commandLabel,
+                emitFileEvent,
+                agentContext == null ? null : agentContext.getCurrentToolArtifactSource()
+        );
+    }
+
+    /**
+     * 异步回调线程无法继承调用线程的 ThreadLocal；由调用方显式传入创建回调时
+     * 捕获的产物来源，避免报告登记丢失 toolCallId 关联。
+     */
+    public static LocalFileRegistrationResult registerLocalFile(AgentContext agentContext,
+                                                                String relativePath,
+                                                                Path absolutePath,
+                                                                String commandLabel,
+                                                                boolean emitFileEvent,
+                                                                ToolArtifactSource artifactSource) {
         if (agentContext == null || agentContext.getRuntimeDependencies() == null) {
             return LocalFileRegistrationResult.failure(REASON_UNAVAILABLE);
         }
@@ -109,7 +129,6 @@ public final class WorkspaceFileRegistration {
                 fileResponse.setFileSize((int) Math.min(size, Integer.MAX_VALUE));
             }
 
-            ToolArtifactSource artifactSource = agentContext.getCurrentToolArtifactSource();
             File file = File.builder()
                     .fileName(baseName)
                     .originFileName(uploadName)

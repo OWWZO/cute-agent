@@ -16,7 +16,6 @@ import json
 import os
 import time
 from dataclasses import dataclass, field
-from functools import partial
 from typing import List, AsyncGenerator, Tuple
 
 from cute_tool.util.log_util import logger
@@ -36,7 +35,7 @@ from cute_tool.tool.search_component.chapter import (
 )
 from cute_tool.tool.search_component.reasoning import search_reasoning
 from cute_tool.tool.search_component.core.router import SearchRouter
-from cute_tool.model.research import ResearchAction, ResearchState
+from cute_tool.model.research import IterationTrace, ResearchAction, ResearchState
 from cute_tool.tool.search_component.editor import (
     EditParseError,
     generate_edit_plan,
@@ -47,6 +46,12 @@ from cute_tool.tool.search_component.reviewer import (
 )
 from cute_tool.tool.search_component.source_ledger import SourceLedger
 from cute_tool.tool.search_component.source_ledger import normalize_url
+from cute_tool.tool.search_component.time_filter import (
+    date_scope_from_actions,
+    date_scope_match,
+    normalize_published_date,
+    resolve_search_scope,
+)
 from cute_tool.tool.search_component.summary_edit import (
     EditApplyError,
     apply_edit_plan,
@@ -73,6 +78,7 @@ class ChapterState:
     error: str = ""
     research_state: ResearchState | None = None
     source_ledger: SourceLedger | None = None
+    date_scope: dict[str, str] | None = None
 
 
 class DeepSearch:
@@ -94,25 +100,43 @@ class DeepSearch:
             normalized_engines = ["auto"]
 
         self._search_router = SearchRouter()
-        if "auto" in normalized_engines:
-            self.engines = ["auto"]
-            self._search_single_query = self._search_ordered
-        else:
-            self.engines = normalized_engines
-            self._search_single_query = partial(
-                self._search_router.fanout,
-                providers=normalized_engines,
-                parse_content=True,
-                use_jina_reader=False,
-            )
+        self.engines = (
+            ["auto"] if "auto" in normalized_engines else normalized_engines
+        )
         self.searched_queries: List[str] = []
         self.current_docs: List[Doc] = []
         self._url_fetch_cache = self._new_url_fetch_cache()
+
+    async def _search_single_query(
+        self,
+        query: str,
+        request_id: str = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> List[Doc]:
+        if "auto" in self.engines:
+            return await self._search_ordered(
+                query,
+                request_id=request_id,
+                start_date=start_date,
+                end_date=end_date,
+            )
+        return await self._search_router.fanout(
+            query=query,
+            providers=self.engines,
+            request_id=request_id,
+            start_date=start_date,
+            end_date=end_date,
+            include_images=False,
+            content_resolver=self._enrich_search_docs,
+        )
 
     async def _search_ordered(
         self,
         query: str,
         request_id: str = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> List[Doc]:
         """auto 模式：按 Java WebSearch 的 provider 顺序逐个回退。"""
         providers = self._search_router.auto_providers()
@@ -125,10 +149,167 @@ class DeepSearch:
             query=query,
             providers=providers,
             request_id=request_id,
-            parse_content=True,
-            use_jina_reader=False,
+            start_date=start_date,
+            end_date=end_date,
+            include_images=False,
+            content_resolver=self._enrich_search_docs,
         )
         return result.docs
+
+    @staticmethod
+    def _provider_content_min_chars() -> int:
+        return max(
+            0,
+            int(os.getenv("DEEPSEARCH_PROVIDER_CONTENT_MIN_CHARS", "1200")),
+        )
+
+    @staticmethod
+    def _provider_content_is_sufficient(doc: Doc, min_chars: int) -> bool:
+        data = doc.data if isinstance(doc.data, dict) else {}
+        if data.get("content_truncated") is True:
+            return False
+        return len((doc.content or "").strip()) >= min_chars
+
+    @staticmethod
+    def _merge_fetched_content(doc: Doc, fetched: Doc) -> Doc:
+        fetched_content = (fetched.content or "").strip()
+        if not fetched_content:
+            data = dict(doc.data or {})
+            data["fetch_error"] = "web_fetch returned empty content"
+            doc.data = data
+            return DeepSearch._apply_date_scope(doc)
+
+        doc.content = fetched_content
+        if not (doc.title or "").strip() and (fetched.title or "").strip():
+            doc.title = fetched.title
+        data = dict(doc.data or {})
+        fetched_data = dict(fetched.data or {})
+        for key in (
+            "final_url",
+            "parent_url",
+            "link_candidates",
+            "content_format",
+            "word_count",
+            "status_code",
+        ):
+            if key in fetched_data:
+                data[key] = fetched_data[key]
+        for key in ("publishedDate", "author", "faviconUrl"):
+            current = data.get(key)
+            incoming = fetched_data.get(key)
+            if current in (None, "", "unknown") and incoming not in (
+                None,
+                "",
+                "unknown",
+            ):
+                data[key] = incoming
+        data["content_source"] = fetched_data.get("content_source") or "web_fetch"
+        data["content_truncated"] = False
+        data.pop("fetch_error", None)
+        doc.data = data
+        return DeepSearch._apply_date_scope(doc)
+
+    @staticmethod
+    def _apply_date_scope(doc: Doc) -> Doc:
+        data = dict(doc.data or {})
+        data["publishedDate"] = normalize_published_date(
+            data.get("publishedDate")
+        )
+        data["author"] = str(data.get("author") or "").strip() or "unknown"
+        data["faviconUrl"] = str(data.get("faviconUrl") or "").strip() or None
+        scope = data.get("dateScope")
+        data["dateScopeMatch"] = (
+            date_scope_match(scope, data["publishedDate"])
+            if isinstance(scope, dict)
+            else None
+        )
+        doc.data = data
+        return doc
+
+    @staticmethod
+    def _merge_missing_metadata(target: Doc, source: Doc) -> None:
+        target_data = dict(target.data or {})
+        source_data = source.data if isinstance(source.data, dict) else {}
+        for key in (
+            "publishedDate",
+            "author",
+            "faviconUrl",
+            "canonicalUrl",
+            "timeFilter",
+            "imageResult",
+            "dateScope",
+            "dateScopeMatch",
+        ):
+            current = target_data.get(key)
+            incoming = source_data.get(key)
+            if current in (None, "", "unknown", {}) and incoming not in (
+                None,
+                "",
+                "unknown",
+                {},
+            ):
+                target_data[key] = (
+                    dict(incoming) if isinstance(incoming, dict) else incoming
+                )
+        if not target_data.get("images") and source_data.get("images"):
+            target_data["images"] = list(source_data["images"])
+        target.data = target_data
+        DeepSearch._apply_date_scope(target)
+
+    async def _enrich_search_docs(
+        self,
+        docs: List[Doc],
+        *,
+        request_id: str | None = None,
+    ) -> List[Doc]:
+        """所有搜索结果 URL 统一补齐正文：provider 正文足够则复用，否则走 WebFetch。"""
+        if not docs:
+            return []
+
+        min_chars = self._provider_content_min_chars()
+        max_concurrent = max(
+            1,
+            int(os.getenv("DEEPSEARCH_URL_CONCURRENCY", "4")),
+        )
+        semaphore = asyncio.Semaphore(max_concurrent)
+        fetch_request_id = request_id or "deepsearch"
+
+        async def _enrich_one(doc: Doc) -> Doc:
+            data = dict(doc.data or {})
+            data.setdefault(
+                "content_source",
+                "provider" if (doc.content or "").strip() else "empty",
+            )
+            doc.data = data
+
+            if not normalize_url(doc.link):
+                return self._apply_date_scope(doc)
+            if self._provider_content_is_sufficient(doc, min_chars):
+                return self._apply_date_scope(doc)
+
+            async with semaphore:
+                try:
+                    fetched = await self._url_fetch_cache.get(
+                        doc.link,
+                        request_id=fetch_request_id,
+                        origin="search",
+                        depth=0,
+                    )
+                except Exception as exc:
+                    data = dict(doc.data or {})
+                    data["fetch_error"] = str(exc)
+                    doc.data = data
+                    logger.debug(
+                        f"{fetch_request_id} SEARCH_CONTENT_FETCH_FAILED "
+                        f"url={doc.link} error={exc}"
+                    )
+                    return self._apply_date_scope(doc)
+
+            return self._merge_fetched_content(doc, fetched)
+
+        return list(
+            await asyncio.gather(*(_enrich_one(doc) for doc in docs))
+        )
 
     @timer("deepsearch", level="info")
     async def run(
@@ -190,6 +371,7 @@ class DeepSearch:
                             query=content,
                         )
                     ]
+                date_scope = date_scope_from_actions(actions)
                 chapters.append(
                     ChapterState(
                         chapter_id=f"C{idx}",
@@ -204,6 +386,7 @@ class DeepSearch:
                             ]
                         ),
                         actions=actions,
+                        date_scope=date_scope,
                     )
                 )
 
@@ -267,6 +450,19 @@ class DeepSearch:
             answer = ""
             acc_content = ""
             acc_token = 0
+            # 章节研究已结束，先通知前端进入“正在生成最终报告”阶段，
+            # 避免模型生成首段正文前的等待被误认为卡死。
+            yield json.dumps(
+                {
+                    "requestId": request_id,
+                    "query": query,
+                    "searchResult": {"query": [], "docs": []},
+                    "answer": "",
+                    "isFinal": False,
+                    "messageType": "report",
+                },
+                ensure_ascii=False,
+            )
             answer_stream = merge_chapters(
                 query=query, chapter_sections=chapter_sections
             )
@@ -375,6 +571,9 @@ class DeepSearch:
                             "chapterContent": chapter.content,
                             "chapterOrder": chapter.order,
                             "queries": self._chapter_display_queries(chapter),
+                            "iterations": self._iteration_payload(chapter),
+                            "stopReason": self._stop_reason(chapter),
+                            "summaryVersion": self._summary_version(chapter),
                         }
                         for chapter in chapters
                     ],
@@ -410,6 +609,9 @@ class DeepSearch:
                 "chapterOrder": chapter.order,
                 "chapterSummary": summary,
                 "chapterStreaming": streaming,
+                "iterations": self._iteration_payload(chapter),
+                "stopReason": self._stop_reason(chapter),
+                "summaryVersion": self._summary_version(chapter),
                 "answer": summary,
                 "searchResult": {
                     "query": chapter_queries,
@@ -420,6 +622,24 @@ class DeepSearch:
             },
             ensure_ascii=False,
         )
+
+    @staticmethod
+    def _iteration_payload(chapter: ChapterState) -> list[dict]:
+        """把当前章节的迭代轨迹转成事件字段；无迭代时返回空列表。"""
+        state = chapter.research_state
+        if state is None:
+            return []
+        return [trace.to_dict() for trace in state.iterations]
+
+    @staticmethod
+    def _stop_reason(chapter: ChapterState) -> str:
+        state = chapter.research_state
+        return state.stop_reason if state is not None else ""
+
+    @staticmethod
+    def _summary_version(chapter: ChapterState) -> int:
+        state = chapter.research_state
+        return state.summary_version if state is not None else 0
 
     async def _iter_research_events(
         self,
@@ -599,6 +819,7 @@ class DeepSearch:
                         query=f"{query} / 章节：{chapter.title}",
                         content=chapter.summary,
                         history_query_list=list(chapter.queries),
+                        date_scope=chapter.date_scope,
                     ),
                     timeout=remaining_timeout(),
                 )
@@ -607,9 +828,18 @@ class DeepSearch:
                         reasoning_result.get("rewrite_query") or ""
                     ).strip()
                     if rewrite_query and rewrite_query not in chapter.queries:
+                        scope = chapter.date_scope or {}
                         more_docs, _ = await asyncio.wait_for(
-                            self._search_queries_and_dedup(
-                                queries=[rewrite_query],
+                            self._search_actions_and_dedup(
+                                search_actions=[
+                                    ResearchAction(
+                                        type="search",
+                                        tool="web_search",
+                                        query=rewrite_query,
+                                        start_date=scope.get("startDate"),
+                                        end_date=scope.get("endDate"),
+                                    )
+                                ],
                                 request_id=request_id,
                             ),
                             timeout=remaining_timeout(),
@@ -667,6 +897,23 @@ class DeepSearch:
         emit_summary,
     ) -> None:
         """执行有界 Review → Search → Edit 循环。"""
+        iteration_limit = int(os.getenv("DEEPSEARCH_ITERATION_DETAIL_LIMIT", "10"))
+        gap_limit = int(os.getenv("DEEPSEARCH_ITERATION_GAP_LIMIT", "5"))
+        query_limit = int(os.getenv("DEEPSEARCH_ITERATION_QUERY_LIMIT", "5"))
+        source_limit = int(os.getenv("DEEPSEARCH_ITERATION_SOURCE_LIMIT", "10"))
+        snippet_limit = int(os.getenv("DEEPSEARCH_ITERATION_SNIPPET_LIMIT", "200"))
+
+        def _clip(value: str, limit: int = snippet_limit) -> str:
+            text = (value or "").strip()
+            if len(text) <= limit:
+                return text
+            return text[:limit] + "…"
+
+        def _append_iteration(trace: IterationTrace) -> None:
+            state.iterations.append(trace)
+            if len(state.iterations) > iteration_limit:
+                del state.iterations[: len(state.iterations) - iteration_limit]
+
         ledger = SourceLedger()
         default_query = (chapter.queries or [chapter.content or chapter.title])[0]
         ledger.add_documents(chapter.docs, round_no=0, default_query=default_query)
@@ -680,6 +927,7 @@ class DeepSearch:
             ],
             link_candidates=list(chapter.link_candidates),
             source_ids=ledger.source_ids,
+            date_scope=chapter.date_scope,
         )
         chapter.source_ledger = ledger
         chapter.research_state = state
@@ -695,6 +943,7 @@ class DeepSearch:
         round_errors: list[str] = []
         for round_no in range(1, max_research_rounds + 1):
             state.iteration = round_no
+            trace = IterationTrace(round=round_no)
             try:
                 review_round = await asyncio.wait_for(
                     review_research_round(
@@ -718,11 +967,19 @@ class DeepSearch:
                 continue
 
             state.gaps = review.gaps
+            trace.sufficient = review.sufficient
+            trace.gaps = [
+                _clip(gap.description, snippet_limit)
+                for gap in review.gaps
+                if gap.status != "resolved"
+            ][:gap_limit]
             if review.sufficient:
                 state.stop_reason = "SUFFICIENT"
+                _append_iteration(trace)
                 break
             if not review.actions:
                 state.stop_reason = "NO_ACTION"
+                _append_iteration(trace)
                 break
 
             action_queries = [
@@ -730,6 +987,7 @@ class DeepSearch:
                 for action in review.actions
                 if action.type == "search"
             ]
+            trace.queries = list(dict.fromkeys(action_queries))[:query_limit]
             state.searched_queries.extend(
                 item for item in action_queries if item not in state.searched_queries
             )
@@ -761,6 +1019,14 @@ class DeepSearch:
                 round_no=round_no,
                 default_query=action_queries[0] if action_queries else "URL_FETCH",
             )
+            trace.added_sources = [
+                {
+                    "id": record.source_id,
+                    "title": _clip(record.title, 120),
+                    "url": record.url,
+                }
+                for record in new_records[:source_limit]
+            ]
             state.fetched_urls = [
                 url
                 for doc in chapter.docs
@@ -770,6 +1036,7 @@ class DeepSearch:
             await emit_search()
             if not new_records:
                 state.stop_reason = "NO_NEW_EVIDENCE"
+                _append_iteration(trace)
                 logger.info(
                     f"{request_id} chapter={chapter.chapter_id} round={round_no} "
                     "iterative stop reason=NO_NEW_EVIDENCE"
@@ -788,6 +1055,7 @@ class DeepSearch:
             previous_edit_failure = ""
             applied = False
             last_edit_error = ""
+            trace_recorded = False
             for attempt in range(2):
                 try:
                     plan = await asyncio.wait_for(
@@ -809,6 +1077,9 @@ class DeepSearch:
                         state.stop_reason = "EDIT_NOOP"
                         ledger.drop_unused(round_no)
                         state.dropped_source_ids = ledger.dropped_source_ids
+                        trace.dropped_source_ids = list(state.dropped_source_ids)[:source_limit]
+                        _append_iteration(trace)
+                        trace_recorded = True
                         break
                     result = apply_edit_plan(
                         state.summary,
@@ -828,17 +1099,36 @@ class DeepSearch:
                         continue
                     ledger.drop_unused(round_no)
                     state.dropped_source_ids = ledger.dropped_source_ids
+                    trace.edit_applied = False
+                    trace.dropped_source_ids = list(state.dropped_source_ids)[:source_limit]
+                    _append_iteration(trace)
+                    trace_recorded = True
                     break
 
                 chapter.summary = result.summary
                 state.summary = result.summary
                 state.summary_version = result.summary_version
+                trace.edit_applied = True
+                trace.base_version = plan.base_version
+                trace.summary_version = result.summary_version
+                trace.ops = [
+                    {
+                        "action": "delete" if not op.new_text else "replace",
+                        "reason": _clip(op.reason, snippet_limit),
+                        "before": _clip(op.old_text, snippet_limit),
+                        "after": _clip(op.new_text, snippet_limit),
+                    }
+                    for op in plan.ops
+                ]
                 state.used_source_ids = ledger.used_source_ids
                 state.previous_edit_summary = self._format_edit_summary(plan)
                 ledger.drop_unused(round_no)
                 state.dropped_source_ids = ledger.dropped_source_ids
+                trace.dropped_source_ids = list(state.dropped_source_ids)[:source_limit]
                 state.source_ids = ledger.source_ids
                 chapter.status = f"iterated_{round_no}"
+                _append_iteration(trace)
+                trace_recorded = True
                 await emit_summary(chapter.summary, False)
                 applied = True
                 break
@@ -846,6 +1136,9 @@ class DeepSearch:
             if state.stop_reason == "EDIT_NOOP":
                 break
             if not applied:
+                trace.edit_applied = False
+                if not trace_recorded:
+                    _append_iteration(trace)
                 round_errors.append(
                     f"round={round_no} EDIT_FAILED: {last_edit_error}"
                 )
@@ -855,6 +1148,10 @@ class DeepSearch:
             state.stop_reason = (
                 "MAX_ROUNDS" if state.summary_version > 0 else "NO_SUCCESSFUL_EDIT"
             )
+        if state.iterations:
+            # 停止原因只有在循环结束后才能最终确定（MAX_ROUNDS 尤其如此）；
+            # 补发一次终态章节快照，前端才能显示“为什么停”。
+            await emit_summary(chapter.summary, False)
         state.summary = chapter.summary
         state.source_ids = ledger.source_ids
         state.fetched_urls = [
@@ -927,7 +1224,7 @@ class DeepSearch:
         initial: bool,
     ) -> List[Doc]:
         """并发执行搜索和受控 URL 抓取，并合并为章节文档。"""
-        search_queries = []
+        search_actions: List[ResearchAction] = []
         fetch_actions = []
         seen_queries = set()
         seen_urls = set()
@@ -936,7 +1233,16 @@ class DeepSearch:
                 normalized_query = " ".join(action.query.split())
                 if normalized_query and normalized_query not in seen_queries:
                     seen_queries.add(normalized_query)
-                    search_queries.append(normalized_query)
+                    scope = resolve_search_scope(action, chapter.date_scope)
+                    search_actions.append(
+                        action.model_copy(
+                            update={
+                                "query": normalized_query,
+                                "start_date": scope.get("startDate") if scope else None,
+                                "end_date": scope.get("endDate") if scope else None,
+                            }
+                        )
+                    )
                 continue
 
             normalized_url = normalize_url(action.url)
@@ -949,8 +1255,8 @@ class DeepSearch:
                     f"chapter={chapter.chapter_id} url={normalized_url}"
                 )
 
-        search_task = self._search_queries_and_dedup(
-            queries=search_queries,
+        search_task = self._search_actions_and_dedup(
+            search_actions=search_actions,
             request_id=request_id,
         )
         fetch_task = self._fetch_research_urls(
@@ -1056,13 +1362,16 @@ class DeepSearch:
                         f"error={exc}"
                     )
                     return None
+            doc.data = dict(doc.data or {})
+            if chapter.date_scope:
+                doc.data["dateScope"] = dict(chapter.date_scope)
             doc.data["search_query"] = action.reason or action.url
             self._record_link_candidates(
                 chapter=chapter,
                 doc=doc,
                 max_depth=max_depth,
             )
-            return doc
+            return self._apply_date_scope(doc)
 
         limited_actions = actions[:remaining_budget]
         results = await asyncio.gather(
@@ -1118,62 +1427,96 @@ class DeepSearch:
     @staticmethod
     def _merge_docs(*doc_groups: List[Doc]) -> List[Doc]:
         merged = []
+        by_url: dict[str, Doc] = {}
         seen_content = set()
-        seen_urls = set()
         for docs in doc_groups:
             for doc in docs:
                 content = (doc.content or "").strip()
                 normalized_url = normalize_url(doc.link)
                 if not content:
                     continue
-                if content in seen_content or (
-                    normalized_url and normalized_url in seen_urls
-                ):
+                if normalized_url and normalized_url in by_url:
+                    DeepSearch._merge_missing_metadata(
+                        by_url[normalized_url], doc
+                    )
                     continue
+                if content in seen_content:
+                    continue
+                DeepSearch._apply_date_scope(doc)
                 merged.append(doc)
                 seen_content.add(content)
                 if normalized_url:
-                    seen_urls.add(normalized_url)
+                    by_url[normalized_url] = doc
         return merged
 
-    async def _search_queries_and_dedup(
+    async def _search_actions_and_dedup(
         self,
-        queries: List[str],
+        search_actions: List[ResearchAction],
         request_id: str,
     ) -> Tuple[List[Doc], List[List[Doc]]]:
-        """异步并行搜索多个查询并去重，避免阻塞当前 Uvicorn 事件循环。"""
+        """并行执行搜索动作并去重；动作日期已按 section scope 解析完成。"""
+        if not search_actions:
+            return [], []
         max_concurrent = max(1, int(os.getenv("SEARCH_THREAD_NUM", 5)))
         semaphore = asyncio.Semaphore(max_concurrent)
 
-        async def _search_one(q: str) -> List[Doc]:
+        async def _search_one(action: ResearchAction) -> List[Doc]:
+            query = " ".join(action.query.split())
             async with semaphore:
-                return await self._search_single_query(
-                    query=q, request_id=request_id
-                )
+                kwargs = {"query": query, "request_id": request_id}
+                if action.start_date:
+                    kwargs["start_date"] = action.start_date
+                if action.end_date:
+                    kwargs["end_date"] = action.end_date
+                docs = await self._search_single_query(**kwargs)
+            for doc in docs:
+                data = dict(doc.data or {})
+                data.setdefault("origin", "search")
+                data.setdefault("depth", 0)
+                data["search_query"] = query
+                if action.start_date or action.end_date:
+                    data["dateScope"] = {
+                        key: value
+                        for key, value in (
+                            ("startDate", action.start_date),
+                            ("endDate", action.end_date),
+                        )
+                        if value
+                    }
+                doc.data = data
+                self._apply_date_scope(doc)
+            return docs
 
         raw_results = await asyncio.gather(
-            *(_search_one(q) for q in queries), return_exceptions=True
+            *(_search_one(action) for action in search_actions),
+            return_exceptions=True,
         )
         results = []
-        for q, result in zip(queries, raw_results):
+        for action, result in zip(search_actions, raw_results):
+            query = " ".join(action.query.split())
             if isinstance(result, Exception):
                 logger.warning(
                     f"{request_id} search query failed, continue with others: "
-                    f"query={q!r} error={result}"
+                    f"query={query!r} error={result}"
                 )
                 results.append([])
             else:
-                for doc in result:
-                    if isinstance(doc.data, dict):
-                        doc.data.setdefault("origin", "search")
-                        doc.data.setdefault("depth", 0)
-                        doc.data["search_query"] = q
                 results.append(result)
         all_docs = [doc for docs in results for doc in docs]
         seen_content = set()
+        seen_urls = set()
         deduped_docs = []
         for doc in all_docs:
-            if doc.content and doc.content not in seen_content:
+            content = (doc.content or "").strip()
+            normalized_url = normalize_url(doc.link)
+            if content and content in seen_content:
+                continue
+            if normalized_url and normalized_url in seen_urls:
+                continue
+            if content or normalized_url:
                 deduped_docs.append(doc)
-                seen_content.add(doc.content)
+            if content:
+                seen_content.add(content)
+            if normalized_url:
+                seen_urls.add(normalized_url)
         return deduped_docs, results

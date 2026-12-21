@@ -158,6 +158,7 @@ public class ConversationRowPayloadWireTest {
                         0,
                         ".",
                         null,
+               null,
                         null
                 )
         ));
@@ -201,6 +202,19 @@ public class ConversationRowPayloadWireTest {
         Assert.assertEquals("读取文件", display.get("description"));
         Assert.assertEquals("contents", display.get("result"));
         Assert.assertEquals(Map.of("path", "a.ts"), display.get("parameters"));
+    }
+
+    @Test
+    public void artifactPayloadKeepsSourceToolName() throws Exception {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("path", "report.md");
+        payload.put("title", "report.md");
+        payload.put("toolName", "deep_search");
+
+        Map<?, ?> wire = wirePayload(ConversationRowKind.ARTIFACT, payload);
+
+        Assert.assertEquals("report.md", wire.get("path"));
+        Assert.assertEquals("deep_search", wire.get("toolName"));
     }
 
     @Test

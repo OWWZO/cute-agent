@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-19
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-20
 verified_commit: working-tree
 scope: trigger + case + domain + ui
 source_zread:
@@ -168,6 +168,33 @@ tool:{toolCallId}
 - 运行中的阶段快照必须写入 Execution Ledger 的 Deep Research 输出表；
   刷新后优先从同一份 typed stages 恢复。
 - 运行中写入的阶段快照不得把 report 提前标记为 final；只有最终帧才能切换终态。
+- 对话区每章只渲染一张章节卡：章节卡只展示章节标题、状态与“点击在右侧查看”；
+  还没有章节时保留主卡展示查询、状态和一句说明。搜索方向、来源列表、章节正文和报告正文
+  都不得内联到对话区，统一由右侧工作区展示。
+- `deep_search` 的 artifact 行不得再画成对话区文件卡，避免同一次调用出现“工具卡 + 章节卡 + 文件卡”三张卡。
+- 点击章节卡打开
+  `task:<rowId>:chapter:<chapterId>`，同一任务的多个章节可并存。`WorkspaceTaskTab.chapterId`
+  只决定右侧选取哪一章，任务身份仍按 `rowId` 回找最新实时数据，章节面板展示该章来源与总结。
+- `report` 阶段必须保留累计的 `queries/results/chapters`，不能只传正文导致来源栏与章节栏
+  在总结阶段被清空；`ToolDisplayProjector` 需递归展开嵌套 docs 数组后再投影 `sources`。
+- 实时 `extend/search` 阶段同样累计已出现的 `queries/results`；阶段帧必须显式携带
+  `toolName/toolCallId/toolParam`，让实时行固定为 `tool:<toolCallId>` 并与历史回放合并，
+  不能退化成 `item:<messageId>` 临时行后停在运行态。
+- 最终报告必须写入当前会话真实工作区并完成产物登记后，工具行才回填 `reportSaved=true`；
+  前端 `rows.ts` 的产物归一化从 `previewUrl/downloadUrl/domainUrl/url` 恢复可点击预览地址。
+- 报告产物上传成功后，工具行 `artifacts` 带预览 URL；`ChatView` 在轮次收口时强制刷新会话
+  文件清单，并把右侧预览切到最新 DeepSearch 报告（不依赖文件清单缓存是否命中）。
+- 运行中 `extend/search/chapter_summary/report` 尚无来源、章节或正文时，右侧渲染
+  `DeepSearchProgressPanel`（“深度研究进行中”、阶段说明与检索方向），不得回退到“暂无内容”；
+  `report` 阶段一旦有 `answer` 就优先展示 Markdown 流式正文，未到正文时显示“正在生成最终报告”。
+- `deep_search` 的实时行按阶段帧累计：`SessionProjection` 合并 `output.display` 时按字段保留
+  `answer/chapters/sources/queries`，后到的 `tool_result` 兜底帧不能把已有报告和章节覆盖成空壳；
+  `report` 阶段缺正文但已有章节时右侧展示最后章节面板，不再回退到进度转圈。
+- `chapter_summary` 与后续 `search/report` 帧都携带累计章节及 `chapterSummary`，章节面板按累计
+  结果渲染，不能因为进入下一阶段而被清空；`extend/search` 与 `report` 同样保留累计查询方向与来源。
+- 报告正文的实时帧由 Java 按约 250ms 时间窗口推送累计全文，首帧立即推送，保证首段尽快出现，
+  同时避免整份累计正文高频重复推送。
+- 报告正文只允许出现在右侧 Markdown/文件预览中；对话区的 DeepSearch 卡片不能承载报告正文。
 
 ## 3.1 原子取数工具流
 
@@ -406,7 +433,7 @@ GET /api/agent/conversation/sessions/{sessionId}/turns/{turnId}/replay
 | 工具行缺少 `toolName` 但仍有 `toolCallId` 时显示“工具身份缺失（toolCallId=…）”，不再退化成空壳“工具调用” | `conversationToolTask` | 工具卡只剩一个没有身份的 `tool` 标签 |
 | `heartbeat / follow_idle / stream_settle / context_usage` 等传输与运维事件不生成行 | `ConversationRowMapper` | 每轮多出空行噪音 |
 | `session_tasks` 落成 `systemNotice` 行，`payload.messageType=session_tasks`、快照在扁平 `payload.stage`；`TodoWrite` 自身的 `toolCall` 行在 `ConversationRowView` 直接返回 `null` | `ConversationRowMapper`、`ConversationRowView` | 同一 Todo 调用同时出现 `Todo N todos` 和「开始「…」」两张卡 |
-| 索引型文件事件（`run_sql` / `workspace_write/edit` / `code_interpreter` / `data_analysis` / `browser` / `agent_browser` / `host_cli` / `code_mode*`）的 `fileListOnly` 事件不生成 `artifact` 行；冷回放只剩目录行时按父工具/`toolName` 兜底过滤 | `ConversationRowMapper#dropIndexOnlyFileArtifacts`、`CliArtifactMaterializer#emitFileEvent` | 同一产物在工具卡之外又多画一张文件卡，截图点开报“引用资源不存在” |
+| 产物是否成卡按“父子身份”判断：`fileListOnly=true`、或同一轮存在对应 `toolCallId` 的 `toolCall` 行（父行 `tool:` / `tool_call:` 或 payload `toolCallId`）时，`artifact` 行一律不生成文件卡；只有找不到父工具卡的纯文件产物才保留。工具名名单只保留给无父关系、无 `toolCallId` 的历史数据兜底 | `ConversationRowMapper#dropIndexOnlyFileArtifacts`、`AbstractDocRemoteTool#emitFileMessage`、`CodeExecutionTool`、`CliArtifactMaterializer#emitFileEvent`、`WorkspaceFileRegistration#buildFileEvent`、`ImageGenerationTool#emitFileMessage` | 新工具默认多画一张文件卡；OCR / 多模态 / 代码执行 / DeepSearch 刷新前后卡片数量不一致 |
 | 保留下来的文档产物 `artifact` 行必须自包含 `previewUrl / downloadUrl / path / title / size`；payload 从 `fileInfo[0]` 读取，再回落到 `artifactRefs` 和顶层字段 | `ConversationRowMapper#payloadOf(ARTIFACT)` | 文件卡只有文件名、没有可读 URL，点击后无法预览 |
 | 续跑 run 共享源 run 的持久化 `turn_id`，不重复生成用户输入；`resume_` 前缀只作为旧数据兜底 | `SessionProjectionService`、`ConversationTurnIdResolver` | 续跑覆盖上一轮终答、轮次边界糊在一起 |
 | 轮次对象身份只在 `turnRevisions[turnId]` 变化时更新；未变化的轮次复用上一帧 `TurnRenderUnit` | `useConversationProjection`、`buildTurnRenderUnits` | 流式每帧重建全部轮次，已完成轮次和终答 Markdown 跟着重渲染 |
@@ -750,6 +777,11 @@ rows/stream ──hello/snapshot/delta──▶ sessionConnection（per-session 
 - `deep_search` 行按 `stage.messageType` 还原 `extend / search /
   chapter_summary / report` 阶段，并复用 `DeepSearchPreviewItem`；不能把
   “阶段”当成“卡片类型”再走通用分发。
+- `deep_search` 文档与阶段事件必须透传 `publishedDate / faviconUrl / author`：
+  `DeepSearchResponse.SearchDoc` 顶层字段优先、`data` 兜底，`DeepSearchStageEventMapper`
+  与 `DeepSearchStructuredResultBuilder` 不得丢弃；前端 `MESSAGE.Doc` →
+  `DeepSearchCardItem` 过滤 `unknown` 后只向来源卡片展示 favicon 与短日期，
+  `DeepSearchChapterPanel` 的来源比较需包含这些新字段。
 - `hitl` 行由 `hitlCardModel.ts` 一次解析成
   `ask_user / plan_approval / desktop_control` 三种只读模型；主行渲染直接
   消费模型，不再构造旧任务对象交给 `ToolItem`；`Dialogue/Timeline.tsx`
@@ -979,9 +1011,9 @@ GET /api/agent/conversation/sessions/{sessionId}/turns/{turnId}/replay?protocolV
   工具行上。
 - **display 投影唯一入口**：`ToolDisplayProjector` 由 `ConversationRowMapper`
   调用，实时与冷回放共用。当前 `kind`：`text / exec_command / write_stdin /
-  code_execution / code_mode / host_cli / search / todo /
+  code_execution / code_mode / host_cli / search / web_fetch / todo /
   task_stop / message / plan_guidance / plan / ask_user / skill / file_diff / read /
-  browser / deep_search / agent / artifacts / mcp`。五个终端族工具各自使用同名
+  browser / web_search / deep_search / agent / artifacts / mcp`。五个终端族工具各自使用同名
   `display.kind`，由 `ToolDisplayProjector` 的独立方法投影，不再共用旧的
   `command / bash` 展示类型。
 - **Agent 卡判定**：`agent` 只表示真实子 Agent 派发或后台续跑，不表示 Agent 管理工具。
@@ -991,12 +1023,39 @@ GET /api/agent/conversation/sessions/{sessionId}/turns/{turnId}/replay?protocolV
 - **ZCode 对齐卡片**：`exec_command / write_stdin / code_execution / code_mode / host_cli /
   search / todo / task_stop / message / plan_guidance /
   plan / ask_user / skill / mcp` 各自只投影 ZCode renderer 真正展示的字段。
-  `search` 不可展开；终端族不展示 exit_code / duration / produced_files；
-  `todo` 展示步骤与完成计数；`mcp` 结果是一级内容，说明和参数收进二级“调用详情”。
+  `search` 不可展开；`web_search` 显示 `聚合检索「query」` 与耗时（展开后摘要仍常驻），
+  展开显示 `hits` 的站点图标、下划线标题和域名列表（不铺原始 JSON；图标优先用搜索源
+  返回的 `faviconUrl`，源未提供或加载失败时经后端解析，仍失败回退首字母圆标；有有效
+  `publishedDate` 时显示短日期标签，`imageUrls` 非空时最多显示 3 张缩略图，未请求或无图时
+  不显示图片墙）；DeepSearch 来源卡片（`SearchListRenderer`）同样显示 favicon 回退与短日期，
+  不展示 `author` / `timeFilter`；终端族不展示
+  `web_fetch` 折叠显示 `阅读 <domain>` 与耗时，整段为可点击外链，直接打开抓取 URL；
+  终端族不展示
+  exit_code / duration / produced_files；
+  `code_execution` 保留原来的 Python 入参代码展示，出参只显示最终执行结果，直接
+  接 `ExecuteOutput`，不额外增加标题或操作按钮，也不展示状态、截断或同步字段；
+  终端族与浏览器卡优先展示模型填写的 `intent`（缺失时回退命令 / 源码），所有工具卡的
+  头部摘要、次级文本、文件 chips 与 diff 计数在折叠和展开态都常驻，不随展开收回，
+  展开后的命令、代码与输出统一使用 `text-ui-caption`（13px）；
+  `code_mode` / `code_execution` 的结构化结果在投影层剥离
+  `exit_code`、`duration_ms`、`truncated`、`hostExec*` 等包装，只保留最终文本；
+  `code_mode` 有 `preview` / `stdout` / `result` 等主输出时只展示主输出；
+  `browser` 投影 `command` / `output`，失败时从 `detail.stderr` 提取具体 `error.message`；
+  冷回放由 `BrowserToolInvocationProjector` 保留失败时的结构化 `tool_result`（含 `detail`），
+  不再只回放 `errorMsg` 错误码；`image_generation_tool` 回放的 `tool_result` 事件携带
+  `artifactRefs`，保证刷新后仍能渲染图片小窗；
+  图片生成只投影图片 `files` 与预览 URL，前端在工具行下方显示图片小窗而不是结果文本；
+  `image_ocr` 只投影识别文本且参数仅保留 `file_path`；
+  `todo` 展示步骤与完成计数；`mcp` 结果是一级内容，说明和参数收进二级“调用详情”，
+  compact 短文本直接显示，其余结果进入可滚动的 ZCode 风格 `CodeBlock`（JSON 语法高亮、
+  自动换行、复制，不按前 8 行截断）。
 - **右侧自动跟随边界**：`isWorkspacePreviewableTask` 只放行文件产物、成功 `run_sql`、`deep_search`、`browser`、
   `plan` 这类有实际右侧预览内容的工具项才会自动打开任务 tab。MCP、Search、
   Todo、TaskStop、SendMessage 等工具只在时间线工具卡内展示；终端族不打开右侧预览；
   MCP 原始 `result` 不进入 `ActionPanel`，也不会因流式自动跟随生成右侧原始 JSON 面板。
+- **任务预览主文件回退**：`resolveFilePreviewPrimaryFile` 先按路径命中会话文件目录；目录
+  未命中且 `display.kind=artifacts` 时回退到 `display.files[].url`，避免刚生成的图片在
+  目录刷新前退化成纯文件名文本。任务 tab 标题取 `toolLabel(toolName)`（生图为“生成图片”）。
 - **MCP 服务名事实**：服务可读名（配置里的 `mcpName`）随工具元数据写入
   `input.__mcpServerName`，说明写入 `input.__toolDescription`，投影时两者都不进入
   `parameters`。FQ 名里的服务段只用于路由，不能反解展示名：中文名归一化后会退化成
@@ -1011,5 +1070,6 @@ GET /api/agent/conversation/sessions/{sessionId}/turns/{turnId}/replay?protocolV
   `AskUserQuestion` 同时有一条 `display.kind=ask_user` 的工具卡，只展示题干与答案，
   不复制选项列表，也不接管作答交互；`desktop_control` 时间线只读、dock 可操作，
   完成后关闭对应桌面预览 tab。
-- **URL 边界**：文件类 display 只保留 name/path/mime/size，内部文件服务 URL
-  不进入工具卡摘要或模型可见文本。
+- **URL 边界**：文件类 display 保留 name/path/mime/size；图片生成等需要前端直接预览的
+  产物可在 `files[].url` 携带预览地址，只供 UI 缩略图与打开预览使用，不进入模型
+  observation 或工具摘要文本。

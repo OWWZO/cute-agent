@@ -9,14 +9,13 @@ import java.util.Map;
 public class DeepSearchToolSchemaTest {
 
     @Test
-    public void reportFileNameIsOptionalWithDefault() {
+    public void reportFileNameIsRequired() {
         Map<String, Object> parameters = new DeepSearchTool().toParams();
 
-        Assert.assertEquals(List.of("query"), parameters.get("required"));
+        Assert.assertEquals(List.of("query", "reportFileName"), parameters.get("required"));
         Map<?, ?> properties = (Map<?, ?>) parameters.get("properties");
         Map<?, ?> reportFileName = (Map<?, ?>) properties.get("reportFileName");
-        Assert.assertTrue(String.valueOf(reportFileName.get("default"))
-                .matches("深度搜索报告-\\d{9}\\.md"));
-        Assert.assertTrue(String.valueOf(reportFileName.get("description")).contains("可选"));
+        Assert.assertFalse(reportFileName.containsKey("default"));
+        Assert.assertTrue(String.valueOf(reportFileName.get("description")).contains("必填"));
     }
 }

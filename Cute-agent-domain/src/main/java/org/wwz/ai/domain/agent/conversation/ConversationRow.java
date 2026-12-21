@@ -18,7 +18,7 @@ import java.util.Map;
  * {@code eventData} 这类需要前端二次解析的自由 JSON。</p>
  */
 @Data
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 public class ConversationRow {

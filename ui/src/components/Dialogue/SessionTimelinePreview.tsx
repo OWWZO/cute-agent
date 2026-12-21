@@ -14,7 +14,10 @@ import {
 } from "@/components/ActionView/workspaceTabScrollCache";
 import { useConversationProjection } from "@/conversation/data/useConversationProjection";
 import { SessionPane } from "@/conversation/SessionPane";
-import type { ToolCardModel } from "@/conversation/render/toolCardModel";
+import type {
+  ToolCardOpenOptions,
+  ToolCardModel,
+} from "@/conversation/render/toolCardModel";
 import type { ToolPreviewRef } from "@/conversation/render/toolPreviewRef";
 
 type Props = {
@@ -24,7 +27,10 @@ type Props = {
   scrollRestoreKey?: string;
   scrollScope?: string;
   onSubmitted?: () => void;
-  onOpenToolCard?: (model: ToolCardModel) => void;
+  onOpenToolCard?: (
+    model: ToolCardModel,
+    options?: ToolCardOpenOptions
+  ) => void;
   onOpenAgent?: (
     ref: ToolPreviewRef,
     model: ToolCardModel

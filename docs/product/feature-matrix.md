@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-21
 verified_commit: 86e17304
 scope: product capability inventory
 source_zread:
@@ -26,11 +26,12 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 |---|---|---|---|
 | 普通对话 | 输入消息，流式看到思考、工具、结论 | `AiAgentController.java`、`GptQueryApplicationService.java` | `request-flow.md` |
 | 继续追问 / 注入指导 | 当前 run 中追加用户指导 | `AgentRunInjectApplicationService.java` | `request-flow.md` |
+| 乐观发送 | 发送后立即显示临时轮次；同一会话相同文案仍在 pending 时明确提示“上一条相同内容还在发送中，请稍候或修改后再发”，不再静默丢弃；本地待确认账本最多 20 条、单条文本最多 8000 字符 | `pendingCommandRegistry.ts`、`useConversationStream.ts` | `architecture/timeline-render-contract.md` |
 | 跟随运行 | 切回正在运行的 session 继续观察 | `AgentRunFollowApplicationService.java` | `frontend-architecture.md` |
 | 停止运行 | 停止当前 run | `AgentRunStopApplicationService.java` | `runtime/sse-stream.md` |
 | 会话历史 | 查看历史会话、分页、按标题或首条提问全局搜索、回放 | `AgentConversationHistoryController.java` | `request-flow.md` |
 | 单轮执行轨迹回放 | 在某一轮最终回复下点击回放，一次请求取回该轮与子 Agent 树；前端复用真实聊天的组件与归约链路快速重放思考、正文、工具卡、HITL 与子会话，不重新执行模型/工具；支持暂停、继续、重播、跳过与退出 | `ConversationTurnReplayApplicationService.java`、`useTurnReplay.ts`、`replayScript.ts`、`AgentDetailPanel.tsx` | `architecture/timeline-render-contract.md`、`architecture/frontend-architecture.md` |
-| 会话标题命名 | 首轮展示首条问题截断；首轮后台 AI 生成更准确的标题；子会话显示父 Agent 的任务短描述；支持手动重命名且不再被自动覆盖 | `SessionTitleApplicationService.java`、`SessionTitleGenerator.java` | `plans/active/2026-12-14-zcode-session-title-ai-naming-port-plan.md` |
+| 会话标题命名 | 首轮展示首条问题截断；首轮后台 AI 生成更准确的标题（为推理模型的思考 token 预留输出预算）；子会话显示父 Agent 的任务短描述；支持手动重命名且不再被自动覆盖 | `SessionTitleApplicationService.java`、`SessionTitleGenerator.java` | `plans/active/2026-12-14-zcode-session-title-ai-naming-port-plan.md` |
 | 时间线 | 工具、任务、思考、结论的投影视图 | `Timeline.tsx`、`agentProcessModel.ts` | `timeline-render-contract.md` |
 | 右侧工作区 | HTML/PDF/PPTX/Word/Excel/代码预览；Markdown 内嵌图片/音视频、非图片文件卡、HTML 子资源相对路径回退；工作区文件树只在真正打开面板时加载根层，展开文件夹才加载下一层，切换会话不再预扫整棵工作区 | `ActionPanel/`、`AgentFileController.java`、`useWorkspaceDirectoryBrowser.ts`、`WorkspaceHomePanel.tsx` | `frontend-file-preview-contract.md`、`architecture/workspace-and-artifacts.md` |
 
@@ -40,14 +41,14 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 |---|---|---|---|
 | ReAct Agent | 工具调用循环、多轮执行 | `ReactImplAgent.java`、`ReActAgent.java` | `runtime/re-act-loop.md` |
 | PlanSolve | 计划、任务列表、重规划 | `planmode/`、`SessionTaskListStore.java` | `capability-map.md` |
-| 子 Agent | 派发、树形层级、独立回放；前台完成/后台就绪后返回对齐 ZCode 的结果；后台任务与通知独立承载终态；`SendMessage` 可排队/注入/后台续跑并以消息卡展示，`TaskStop` 按 `agent_id` 停止并展示停止详情，`AgentList` 按需查询；普通执行轨迹只在打开子 Agent/孙 Agent 面板时加载，运行中继续流式，已结束展示落库轨迹；会话级名册与直接子 Agent 目录拆分运行中与已结束分页；空名册仍保留会话树入口；后台结果轮以类型化标题展示、不画用户气泡 | `SubAgentRunner.java`、`AgentOutputFormatter.java`、`SubagentDirectoryApplicationService.java`、`AgentDetailPanel.tsx`、`SubAgentsPanel.tsx`、`SubAgentDirectoryPanel.tsx` | `runtime/subagent-spawn.md`、`reference/tool-catalog.md`、`architecture/timeline-render-contract.md`、`plans/active/2026-12-14-zcode-agent-dispatch-alignment-plan.md` |
-| 工具卡展示 | 后端 `ToolDisplayProjector` 按工具投影封闭 display；前端按 `display.kind` 分发专用卡片。Bash 只展示命令与输出，Glob/Grep/WebSearch/WebFetch 只展示一行搜索摘要且不可展开，Todo 展示步骤与完成计数，TaskStop/SendMessage 展示业务字段，Enter/ExitPlanMode 展示指引与计划预览，AskUserQuestion 只展示题干与答案，Skill 展示技能名/参数/输出；AgentList/SkillSearch/数据目录/召回/工具搜索/MCP 资源与模板/会话检索/UI 组件走对象列表，表结构走字段与指标表，ToolDescribe 走名称/来源/说明，memory 走字段卡，run_sql 走结果表格 + CSV 文件卡，ReadMcpResource 走资源内容/错误提示卡，图片生成与 OCR 走产物卡（文件 + 文本）；除未知工具兜底外，参数与原始 JSON 一律收进二级「调用详情」并按字段展示；browser 只有带真实 url/title/steps 才自动打开右侧预览；MCP 原始结果只在工具卡内展示，不会自动打开右侧面板 | `ToolDisplayProjector.java`、`toolCardModel.ts`、`toolRegistry.tsx`、`streamState.ts` | `architecture/timeline-render-contract.md`、`architecture/frontend-architecture.md`、`reference/tool-catalog.md` |
+| 子 Agent | 派发、树形层级、独立回放；前台完成/后台就绪后返回对齐 ZCode 的结果；后台任务与通知独立承载终态；`SendMessage` 可排队/注入/后台续跑并以消息卡展示，`TaskStop` 按 `agent_id` 停止并展示停止详情，`AgentList` 按需查询；普通执行轨迹只在打开子 Agent/孙 Agent 面板时加载，运行中继续流式，已结束展示落库轨迹；会话级名册与直接子 Agent 目录拆分运行中与已结束分页；空名册仍保留会话树入口；后台结果轮以类型化标题展示、不画用户气泡；可选 run 级预算（默认关闭）父子共享并预扣子 Agent token，耗尽以 `BUDGET_EXHAUSTED` 收尾 | `SubAgentRunner.java`、`AgentOutputFormatter.java`、`SubagentDirectoryApplicationService.java`、`AgentDetailPanel.tsx`、`SubAgentsPanel.tsx`、`SubAgentDirectoryPanel.tsx`、`RunBudget.java` | `runtime/subagent-spawn.md`、`reference/tool-catalog.md`、`architecture/timeline-render-contract.md`、`plans/active/2026-12-14-zcode-agent-dispatch-alignment-plan.md` |
+| 工具卡展示 | 后端 `ToolDisplayProjector` 按工具投影封闭 display；前端按 `display.kind` 分发专用卡片。终端族只展示命令与最终输出（旧 Bash 历史记录也按执行命令展示）；取不到退出码时显示「结果未知」，输出缓冲环形截断时提示「输出不完整：只保留了开头和结尾，中间内容已截断。」，Glob/Grep 只展示一行搜索摘要且不可展开，WebSearch/WebFetch 使用独立卡片（WebSearch 展开站点结果列表，图标优先用搜索源返回的 `faviconUrl`、缺失或失败时经后端解析、仍失败回退首字母圆标，有发布时间显示短日期标签、有图时最多展示 3 张缩略图；WebFetch 显示「阅读 域名」+ 耗时并可点击跳转），DeepSearch 来源卡复用同一 favicon 回退并显示短日期，所有工具卡的头部摘要/次级文本/文件 chips/diff 计数在折叠与展开态均常驻、不随展开收回，Todo 展示步骤与完成计数，TaskStop/SendMessage 展示业务字段，Enter/ExitPlanMode 展示指引与计划预览，AskUserQuestion 只展示题干与答案，Skill 展示技能名/参数/输出；AgentList/SkillSearch/数据目录/召回/工具搜索/MCP 资源与模板/会话检索/UI 组件走对象列表，表结构走字段与指标表，ToolDescribe 走名称/来源/说明，memory 走字段卡，run_sql 走结果表格 + CSV 文件卡，ReadMcpResource 走资源内容/错误提示卡，图片生成卡在工具行下方展示图片小窗且不重复生成 artifact 行，OCR 只展示识别文本且调用详情仅保留 `file_path`；除未知工具兜底外，参数与原始 JSON 一律收进二级「调用详情」并按字段展示；browser 将 `args` 拼成 CLI 命令并展示输出，失败卡可展开具体错误原因，只有带真实 url/title/steps 才自动打开右侧预览；MCP 结果一级展示、参数收进二级调用详情，非 compact 结果使用 ZCode 风格 JSON 高亮代码块（限高滚动、自动换行、复制，不按行数截断），原始结果只在工具卡内展示，不会自动打开右侧面板；任务预览目录尚未命中时 `artifacts` 展示回退到产物 display URL，生图任务 tab 标题显示“生成图片” | `ToolDisplayProjector.java`、`toolCardModel.ts`、`toolRegistry.tsx`、`streamState.ts` | `architecture/timeline-render-contract.md`、`architecture/frontend-architecture.md`、`reference/tool-catalog.md` |
 | 工具搜索 | ToolSearch / ToolDescribe / ToolCall | `common/mcp/` | `mcp-tool-runtime.md` |
-| MCP 工具 | 外部工具注册、调用、资源/资源模板与 prompt | `McpRegistry.java` | `mcp-tool-runtime.md` |
+| MCP 工具 | 外部工具注册、调用、资源/资源模板与 prompt；模型侧保留全部 content 块与 structuredContent，前端 toolResult 只暴露可读文本；FQ 名归一化用 SHA-256 前缀，跨 server 撞名追加稳定后缀，避免路由到错 server | `McpRegistry.java`、`McpToolNamePolicy.java`、`McpToolNameRegistry.java`、`McpToolResultFormatter.java` | `mcp-tool-runtime.md` |
 | Code Mode | 受限 JS 脚本调用工作区能力 | `GraalJsCodeModeExecutor.java` | `code-mode.md` |
 | Skill | 技能发现、加载、脚本执行 | `runtime/tool/skill/` | `mcp-tool-runtime.md` |
 | 浏览器工具 | 配对、网页操作、BSK relay | `AgentBrowserTool.java`、`bsk/` | `browser-relay.md` |
-| Web 搜索 | Grok、GPT、Exa、AnySearch、LangSearch、Diffbot、Firecrawl、Tavily（Key / keyless）、Brave、DDGS、Exa MCP、Parallel MCP、Firecrawl Public 多 provider 搜索；命中内容含 403 不会误判为搜索失败 | `WebSearchTool.java`、`websearch/provider/`；`cute-tool/.../search_component/core/` | `tool-catalog.md`、`websearch-provider-routing-contract.md` |
+| Web 搜索 | Grok、GPT、Exa、AnySearch、LangSearch、Diffbot、Firecrawl、Tavily（Key / keyless）、Brave、DDGS、Exa MCP、Parallel MCP、Firecrawl Public 多 provider 搜索；命中内容含 403 不会误判为搜索失败；支持精确 `start_date/end_date`（含边界，模型只接收精确日期）与 `include_images`（默认关，只返回图片 URL）；结果顶层返回 `timeFilter`（`provider/query/unsupported`）与 `imageResult`，每条结果带 `publishedDate/author/faviconUrl/images`，缺失写 `unknown`；fallback 不能放宽时间语义；去重优先 `canonicalUrl` 再 `normalizedUrl`；Tavily / Exa / Brave 的 `faviconUrl` 直接透传到展示层，源未提供或加载失败时由 Java 后端解析首页 `<link rel="icon">` 与常见路径（同域名并发合并、成功落盘 24h），前端不再直连 `/favicon.ico` | `WebSearchTool.java`、`websearch/provider/`、`SearchProviderCapabilities.java`、`UrlIdentity.java`、`FaviconResolver.java`、`FaviconApplicationService.java`、`AgentFaviconController.java`；`cute-tool/.../search_component/core/` | `tool-catalog.md`、`websearch-provider-routing-contract.md`、`api-catalog.md` |
 | WebFetch | 抓取网页并读取 JSON；HTML 下载失败或正文提取为空时按搜索优先级回退 Exa → Tavily → Firecrawl → AnySearch → Diffbot → Tavily keyless → Exa MCP → Parallel MCP → Jina Reader；PDF 走完整搜索/Reader 链，Office 为 Exa → Firecrawl → Exa MCP → Jina，CSV 为 Exa → Tavily → Firecrawl → AnySearch → Tavily keyless → Exa MCP → Parallel MCP → Jina；DeepSearch 共用并提供缓存与结构化结果；默认只返回抓取正文且入参只需要 `url`，开启智能提炼后才调用二次模型 | `WebFetchTool.java`、`web_fetcher.py`、`document_fetch/` | `reference/webfetch-cache-and-circuit-breaker.md`、`reference/webfetch-error-taxonomy.md` |
 
 ## HITL 与人工介入
@@ -70,7 +71,7 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 | 列值召回 | ES 列值检索 | `ElasticsearchColumnValueAdapter.java` | `dataquery-rag.md` |
 | 工作记忆 | 会话上下文压缩、session search | `WorkingMemoryCompactor.java` | `memory-system.md` |
 | 长期记忆 | 可选 OpenViking / Holographic provider | `memory/openviking/`、`memory/holographic/` | `memory-system.md` |
-| DeepSearch | 搜索、章节总结、报告生成；报告文件名可选，默认 `深度搜索报告-<时间戳>.md` 唯一名 | `DeepSearchTool.java` | `deep-research.md` |
+| DeepSearch | 搜索、章节总结、报告生成；`reportFileName` 必填并由模型显式提供（最长 20 字符）。大纲可为 search action 生成精确日期，章节 `date_scope` 作为硬边界由 reviewer 与 light reflection 继承；不请求图片；WebFetch 只补缺失的 `publishedDate/author/faviconUrl`、不覆盖 `timeFilter`，超范围来源保留并标 `dateScopeMatch`；多阶段时间线展示并行搜索方向、来源卡、章节进展与报告流式正文，`report` 阶段保留累计 `queries/results/chapters` 且来源递归展开；observation 通过 `## Output File` 告知 `reportFileName/reportSaved`，已落盘时模型直接引用工作区报告；报告产物到达后右侧预览自动切到报告并刷新会话文件清单；报告观测 Sources 标题后附短年份，来源卡片展示 favicon 与短日期 | `DeepSearchTool.java`、`deepsearch.py`、`DeepSearchPreviewItem.tsx`、`SearchListRenderer.tsx`、`ChatView/index.tsx` | `deep-research.md`、`deepsearch-iterative-evidence-contract.md`、`timeline-render-contract.md` |
 
 ## 文件与多模态
 
@@ -90,6 +91,8 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 Agent Browser 云端会话见 `docs/reference/agent-browser-session-contract.md`；会话 Todo 整表替换见 `docs/reference/session-todo-contract.md`；前端 Turn 分组与导航见 `docs/architecture/turn-grouping-and-navigation-contract.md`。
 
 HTML 画布发布见 `docs/reference/canvas-publish-contract.md`；OpenUI 意图修复执行器见 `docs/reference/openui-intent-repair-contract.md`；Composer 模型选择见 `docs/reference/composer-model-selection-contract.md`。
+
+OpenUI 历史 legacy spec（`spec-legacy.json`，约 112KB）改为官方 parser 失败后按需动态加载，不再进入首屏 bundle；加载期间历史程序不会被送进付费修复。
 
 Skill 脚本执行见 `docs/reference/skill-script-runtime-contract.md`；文件产物交付见 `docs/architecture/workspace-and-artifacts.md`；TaskStop 取消见 `docs/reference/task-stop-and-child-cancellation-contract.md`；WorkBuddyBench Docker 验证器见 `docs/reference/workbuddybench-docker-verifier-contract.md`；附件上传队列见 `docs/reference/composer-attachment-upload-contract.md`。
 
@@ -151,7 +154,7 @@ Timeline Item 身份与回放装配见 `docs/architecture/ledger-timeline-item-p
 | 子 Agent 管理 | 配置子 Agent 定义 | `SubAgentDefinitionAdminController.java` | `reference/subagent-definition-admin-contract.md` |
 | 渠道绑定 | QQ Bot 绑定与使用 | `ChannelBindingController.java` | `reference/channel-integration.md` |
 | 精选会话 | Featured conversations 管理 | `FeaturedConversationAdminController.java` | `feature-matrix.md` 本表 |
-| 精选会话公网详情与 replay | 公网卡片、详情和受控 replay | `FeaturedConversationPublicQueryApplicationService.java` | `reference/featured-conversation-publication-contract.md` |
+| 精选会话公网详情与 replay | 公网卡片、详情和受控 replay；旧单 run replay 端点处于兼容期并返回 `Deprecation` / `Link` 响应头，前端走 canonical `/rows` | `FeaturedConversationPublicQueryApplicationService.java`、`AgentFeaturedConversationController.java` | `reference/featured-conversation-publication-contract.md`、`reference/api-catalog.md` |
 | Task Review | 审查、trace bundle、评测报告 | `AgentTaskReviewController.java` | `evaluation-and-task-review.md` |
 | 评测 | PR/nightly/release 自动评测 | `scripts/start-eval.ps1`、`evals/agent/` | `evaluation-and-task-review.md` |
 

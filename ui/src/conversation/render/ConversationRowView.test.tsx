@@ -305,7 +305,7 @@ describe("ConversationRowView assistant body", () => {
     );
 
     expect(html).toContain("AI agent");
-    expect(html).toContain("搜索完成");
+    expect(html).toContain("正在检索");
   });
 
   it("renders the TodoWrite tool card and keeps the session_tasks row", () => {
@@ -400,6 +400,29 @@ describe("ConversationRowView assistant body", () => {
           payload: {
             path: "hw8-detail.png",
             title: "hw8-detail.png",
+          },
+        })}
+        sessionId="session-1"
+      />
+    );
+
+    expect(html).toBe("");
+  });
+
+  it("drops a deep_search artifact row that duplicates the tool card", () => {
+    const html = renderToStaticMarkup(
+      <ConversationRowView
+        row={row({
+          kind: "artifact",
+          status: "COMPLETED",
+          payload: {
+            path: "diag-ds-final.md",
+            title: "diag-ds-final.md",
+            toolName: "deep_search",
+            previewUrl:
+              "https://files.example.com/session/diag-ds-final.md",
+            downloadUrl:
+              "https://oss.example.com/session/diag-ds-final.md",
           },
         })}
         sessionId="session-1"

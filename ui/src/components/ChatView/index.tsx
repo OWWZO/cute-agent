@@ -21,9 +21,11 @@ import {
   toAgentToolCardModel,
   toToolCardModel,
   type AgentToolCardModel,
+  type ToolCardOpenOptions,
   type ToolCardModel,
 } from "@/conversation/render/toolCardModel";
 import {
+  mergeWorkspaceItems,
   toWorkspaceItem,
   type WorkspaceItem,
 } from "@/conversation/render/workspaceItem";
@@ -113,6 +115,7 @@ import {
 import {
   desktopTabKey,
   resolveWorkspaceFileByPathWithStat,
+  taskTabKey,
 } from "@/components/ActionView/workspaceFiles";
 import {
   resolvePendingTurnQuery,
@@ -140,6 +143,8 @@ import {
 } from "@/conversation/protocol/rows";
 import { toConversationTarget } from "@/types/conversation";
 import { resolveConversationDisplayTitle } from "@/utils/conversationTitle";
+import { toolLabel } from "@/components/Dialogue/tools/toolMeta";
+import { resolveDeepSearchReport } from "@/utils/deepSearchReport";
 
 type ChatViewApi = {
   openFile: (file: CHAT.TFile) => void;
@@ -247,6 +252,8 @@ type Props = {
 type TaskTabLiveState = {
   /** 当前会话全部 canonical 工具展示项。 */
   items: WorkspaceItem[];
+  /** 会话级缓存：summary 隐藏 toolCall 后仍保留最后一次完整任务。 */
+  itemsByKey: Map<string, WorkspaceItem>;
 };
 
 type WorkspaceSessionSnapshot = {
@@ -286,6 +293,7 @@ const LiveTaskTabView = memo(function LiveTaskTabView({
 }) {
   const liveState = useContext(TaskTabLiveStateContext);
   const liveItem =
+    liveState?.itemsByKey.get(tab.taskKey) ||
     liveState?.items.find((item) => item.key === tab.taskKey) ||
     tab.fallbackItem;
   const peerItems = useMemo(() => {
@@ -293,16 +301,20 @@ const LiveTaskTabView = memo(function LiveTaskTabView({
       return [liveItem];
     }
     const index = liveState.items.indexOf(liveItem);
-    const start = index >= 0 ? Math.max(0, index - 4) : 0;
-    const end = index >= 0 ? index + 1 : liveState.items.length;
+    if (index < 0) {
+      return [liveItem];
+    }
+    const start = Math.max(0, index - 4);
+    const end = index + 1;
     return liveState.items.slice(start, end);
   }, [liveItem, liveState]);
   return (
     <FilePreview
-      key={`task-tab-${tab.taskKey}`}
+      key={`task-tab-${tab.taskKey}-${tab.chapterId || "main"}`}
       item={liveItem}
       files={files}
       peerItems={peerItems}
+      chapterId={tab.chapterId}
       className="h-full"
     />
   );
@@ -399,7 +411,10 @@ export const AgentPreviewTab = memo(function AgentPreviewTab({
   scrollScope: string;
   sessionArtifactFiles?: CHAT.TFile[];
   onChangeFile: CHAT.OpenFileHandler;
-  onChangeTask: (model: ToolCardModel) => void;
+  onChangeTask: (
+    model: ToolCardModel,
+    options?: ToolCardOpenOptions
+  ) => void;
   onOpenToolDiff: OpenToolPreviewHandler;
   onOpenAgent: (
     ref: ToolPreviewRef,
@@ -535,8 +550,11 @@ const ChatView: CuteType.FC<Props> = (props) => {
     onInputConsumed,
     onTaskListChange,
     sessionWorkspaceFiles = [],
+    sessionWorkspaceFilesLoaded = false,
+    onEnsureSessionFiles,
     onTurnSettled,
     onSessionTitleChanged,
+    onWorkspaceFilesSync,
     onRequestRunReplay,
     onRegisterApi,
     onOpenTaskFiles,
@@ -740,6 +758,16 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const actionViewRef = ActionView.useActionView();
   const lastAutoOpenedCanvasPreviewKeyRef = useRef("");
   const lastAutoOpenedSessionPreviewRef = useRef("");
+  const workspaceFilesLoadRequestedRef = useRef("");
+  const switchedDeepSearchReportRef = useRef("");
+  const syncedDeepSearchReportRef = useRef("");
+  const workspaceItemCacheRef = useRef<{
+    sessionId: string;
+    items: Map<string, WorkspaceItem>;
+  }>({
+    sessionId: "",
+    items: new Map(),
+  });
   const autoOpenedDataQueryTurnRef = useRef<{ turnKey: string; count: number }>({
     turnKey: "",
     count: 0,
@@ -771,6 +799,9 @@ const ChatView: CuteType.FC<Props> = (props) => {
       lastAutoOpenedCanvasPreviewKeyRef.current = "";
     },
     onTurnSettled: () => {
+      if (workspaceSessionKey) {
+        onWorkspaceFilesSync?.(workspaceSessionKey);
+      }
       onTurnSettled?.();
     },
     onSessionTitleChanged,
@@ -1017,18 +1048,39 @@ const ChatView: CuteType.FC<Props> = (props) => {
    * 与文件 / 子智能体详情同一套挂载机制：同一个任务重复点开只切前台不新增 tab，
    * 且不再有一个叫「动态」的空面板常驻右侧。
    */
-  const changeTask = useMemoizedFn((model: ToolCardModel) => {
+  const changeTask = useMemoizedFn((
+    model: ToolCardModel,
+    options?: ToolCardOpenOptions
+  ) => {
     const item = toWorkspaceItem(model);
     // 只允许有真实右侧预览内容的工具打开任务 tab；MCP 原始结果留在工具卡里。
     if (!isWorkspacePreviewableTask(item)) {
       return;
     }
+    const chapterTitle =
+      options?.chapterId && model.presentation.kind === "deep_search"
+        ? model.presentation.view?.chapters?.find(
+            (chapter, index) =>
+              (chapter.chapterId ||
+                chapter.title ||
+                `chapter-${index + 1}`) === options.chapterId
+          )?.title
+        : undefined;
+    const defaultTitle =
+      model.presentation.kind === "deep_search"
+        ? model.presentation.view?.stage === "report"
+          ? "研究报告"
+          : "深度研究"
+        : toolLabel(item.toolName) || "任务";
     openWorkspaceIntent({
       kind: "task",
       payload: {
         taskKey: item.key,
-        title: item.toolName || "任务",
+        title: options?.chapterId
+          ? `章节：${chapterTitle || options.chapterTitle || "详情"}`
+          : defaultTitle,
         item,
+        chapterId: options?.chapterId,
       },
     });
     openRightWorkspace();
@@ -1205,10 +1257,102 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const sessionFileTasks = sessionWorkspaceFiles;
   const sessionArtifactFiles = sessionWorkspaceFiles;
 
+  const deepSearchReportNameRef = useRef<{
+    sessionId: string;
+    name: string;
+  } | null>(null);
+  const deepSearchReport = useMemo(
+    () =>
+      resolveDeepSearchReport({
+        rows: mainProjection.rows || [],
+        workspaceFiles: sessionWorkspaceFiles,
+        sessionId: workspaceSessionKey || "",
+        rememberedName:
+          deepSearchReportNameRef.current?.sessionId === workspaceSessionKey
+            ? deepSearchReportNameRef.current.name
+            : undefined,
+      }),
+    [mainProjection.rows, sessionWorkspaceFiles, workspaceSessionKey]
+  );
+  useEffect(() => {
+    if (!workspaceSessionKey || !deepSearchReport?.fileName) {
+      return;
+    }
+    deepSearchReportNameRef.current = {
+      sessionId: workspaceSessionKey,
+      name: deepSearchReport.fileName,
+    };
+  }, [deepSearchReport?.fileName, workspaceSessionKey]);
+  const deepSearchReportFileName = deepSearchReport?.fileName;
+
   useEffect(() => {
     // 侧栏「会话文件」消费会话级产物清单，而非当前轮工具输出
     onTaskListChange?.(sessionFileTasks || []);
   }, [sessionFileTasks, onTaskListChange]);
+
+  useEffect(() => {
+    if (
+      !workspaceSessionKey ||
+      sessionWorkspaceFilesLoaded ||
+      !mainProjection.hasRows
+    ) {
+      return;
+    }
+    if (workspaceFilesLoadRequestedRef.current === workspaceSessionKey) {
+      return;
+    }
+    workspaceFilesLoadRequestedRef.current = workspaceSessionKey;
+    void onEnsureSessionFiles?.();
+  }, [
+    mainProjection.hasRows,
+    onEnsureSessionFiles,
+    sessionWorkspaceFilesLoaded,
+    workspaceSessionKey,
+  ]);
+
+  /**
+   * DeepSearch 报告上传成功后，工具行自带产物预览 URL；此时主动把右侧预览
+   * 切到最新报告，不完全依赖会话工作区文件清单或用户手动展开轨迹。
+   */
+  useEffect(() => {
+    if (!deepSearchReport || !workspaceSessionKey) {
+      return;
+    }
+    const reportKey = `${workspaceSessionKey}:${deepSearchReport.rowId}:${deepSearchReport.fileName}`;
+    const workspaceFile = deepSearchReportFileName
+      ? sessionWorkspaceFiles.find(
+          (candidate) =>
+            candidate.name === deepSearchReportFileName ||
+            candidate.originFileName === deepSearchReportFileName ||
+            candidate.relativePath === deepSearchReportFileName
+        )
+      : undefined;
+    const file = deepSearchReport.file || workspaceFile;
+    if (!file) {
+      if (syncedDeepSearchReportRef.current !== reportKey) {
+        syncedDeepSearchReportRef.current = reportKey;
+        onWorkspaceFilesSync?.(workspaceSessionKey);
+      }
+      return;
+    }
+    const fileKey = `${reportKey}:${file.version || file.modifiedAt || file.size || file.url}`;
+    if (switchedDeepSearchReportRef.current === fileKey) {
+      return;
+    }
+    switchedDeepSearchReportRef.current = fileKey;
+    actionViewRef.current?.closeWorkspaceTab(
+      taskTabKey(deepSearchReport.rowId)
+    );
+    changeFile(file);
+  }, [
+    actionViewRef,
+    changeFile,
+    deepSearchReport,
+    deepSearchReportFileName,
+    onWorkspaceFilesSync,
+    sessionWorkspaceFiles,
+    workspaceSessionKey,
+  ]);
 
   /**
    * StickToBottom 的 context：消息导航跳转前要 `stopScroll()` 解锁吸底，
@@ -1362,10 +1506,18 @@ const ChatView: CuteType.FC<Props> = (props) => {
    * 工具预览逻辑。
    */
   const taskTabLiveState = useMemo<TaskTabLiveState>(
-    () => ({
-      items: workspaceItems,
-    }),
-    [workspaceItems]
+    () => {
+      const cached = workspaceItemCacheRef.current;
+      const previous =
+        cached.sessionId === workspaceSessionKey ? cached.items : new Map();
+      const itemsByKey = mergeWorkspaceItems(previous, workspaceItems);
+      workspaceItemCacheRef.current = {
+        sessionId: workspaceSessionKey,
+        items: itemsByKey,
+      };
+      return { items: workspaceItems, itemsByKey };
+    },
+    [workspaceItems, workspaceSessionKey]
   );
   /** tab 框架只依赖会话级文件任务；实时任务经 context 下发，避免任务帧变化时重建整个 ActionView。 */
   const renderTaskTab = useCallback(
@@ -1706,7 +1858,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
       kind: "task",
       payload: {
         taskKey,
-        title: workspaceStreamTask.toolName || "任务",
+        title: toolLabel(workspaceStreamTask.toolName) || "任务",
         item: workspaceStreamTask,
         activate: dataQueryActivate,
       },

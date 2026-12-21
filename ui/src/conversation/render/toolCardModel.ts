@@ -18,6 +18,12 @@ import type { ReadSnippet } from "@/components/Dialogue/tools/toolPreviewSource"
 
 export type ToolCardStatus = "running" | "ok" | "error" | "suspended";
 
+/** 点击工具卡打开右侧预览时附带的定位信息（目前用于 DeepSearch 章节）。 */
+export type ToolCardOpenOptions = {
+  chapterId?: string;
+  chapterTitle?: string;
+};
+
 type ToolCardBase = {
   /** 稳定身份：折叠状态持久化与进场动画去重共用。 */
   rowId: string;
@@ -54,6 +60,8 @@ export type ToolCardModel =
   | (ToolCardBase & { presentation: { kind: "table" } })
   | (ToolCardBase & { presentation: { kind: "artifacts" } })
   | (ToolCardBase & { presentation: { kind: "search" } })
+  | (ToolCardBase & { presentation: { kind: "web_search" } })
+  | (ToolCardBase & { presentation: { kind: "web_fetch" } })
   | (ToolCardBase & { presentation: { kind: "todo" } })
   | (ToolCardBase & { presentation: { kind: "task_stop" } })
   | (ToolCardBase & { presentation: { kind: "message" } })
@@ -317,13 +325,18 @@ function deepSearchViewFromDisplay(
     query: display.query,
     answer: display.answer,
     isFinal: status !== "running",
+    chapterStreaming: display.chapterStreaming,
     chapterSummary: stage === "chapter_summary" ? display.answer : undefined,
+    chapters: display.chapters,
     searchResult: {
       query: display.queries ?? (display.query ? [display.query] : []),
       docs: (display.sources ?? []).map((source) => ({
         title: source.title,
         link: source.link,
         content: source.summary,
+        faviconUrl: source.faviconUrl,
+        publishedDate: source.publishedDate,
+        author: source.author,
       })),
     },
   });
@@ -400,6 +413,10 @@ function fromToolCall(
       return { ...base, presentation: { kind: "artifacts" } };
     case "search":
       return { ...base, presentation: { kind: "search" } };
+    case "web_search":
+      return { ...base, presentation: { kind: "web_search" } };
+    case "web_fetch":
+      return { ...base, presentation: { kind: "web_fetch" } };
     case "todo":
       return { ...base, presentation: { kind: "todo" } };
     case "task_stop":

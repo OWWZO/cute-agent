@@ -1,8 +1,9 @@
 import React, { useMemo } from "react";
 import { motion } from "motion/react";
-import { ExternalLink, Link2, LoaderCircle, Search } from "lucide-react";
+import { ExternalLink, LoaderCircle, Search } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { SearchSiteIcon } from "@/components/SearchSiteIcon";
 import { cn } from "@/lib/utils";
 import { jumpUrl } from "@/utils";
 import { isSafeBrowserUrl } from "@/utils/fileUrl";
@@ -28,6 +29,16 @@ function normalizeSnippet(text: string, title: string): string {
   return t;
 }
 
+function shortPublishedLabel(raw?: string): string {
+  const value = raw?.trim() ?? "";
+  if (!value || value.toLowerCase() === "unknown") {
+    return "";
+  }
+  const match =
+    /^(\d{4}-\d{2}-\d{2})/.exec(value) ?? /^(\d{4})/.exec(value);
+  return match ? match[1] : "";
+}
+
 interface SearchListRendererProps {
   list?: SearchListItem[];
   eyebrow?: string;
@@ -40,9 +51,20 @@ interface SearchListRendererProps {
 }
 
 const SearchListItemComponent: CuteType.FC<SearchListItem & { index: number }> = React.memo(
-  ({ name, pageContent, url, index, kind, interactive, metaLabel }) => {
+  ({
+    name,
+    pageContent,
+    url,
+    index,
+    kind,
+    interactive,
+    metaLabel,
+    faviconUrl,
+    publishedDate,
+  }) => {
     const host = hostnameFromUrl(url);
     const snippet = normalizeSnippet(pageContent, name);
+    const dateLabel = shortPublishedLabel(publishedDate);
     const clickable =
       interactive !== false && isSafeBrowserUrl(url, ["http:", "https:"]);
     const shouldAnimateEntrance = useToolEntranceAnimation(
@@ -93,7 +115,11 @@ const SearchListItemComponent: CuteType.FC<SearchListItem & { index: number }> =
             {kind === "query" ? (
               <Search className="h-4 w-4" strokeWidth={1.75} />
             ) : (
-              <Link2 className="h-4 w-4" strokeWidth={1.75} />
+              <SearchSiteIcon
+                domain={host}
+                faviconUrl={faviconUrl}
+                className="h-5 w-5 rounded-md text-xs"
+              />
             )}
           </div>
           <div className="min-w-0 flex-1">
@@ -109,6 +135,14 @@ const SearchListItemComponent: CuteType.FC<SearchListItem & { index: number }> =
               <div className="mt-3 flex items-center gap-1.5 font-mono text-ui-sm text-[var(--chat-text-muted)]">
                 <ExternalLink className="h-3 w-3 shrink-0 opacity-70" strokeWidth={2} />
                 <span className="truncate">{host}</span>
+                {dateLabel ? (
+                  <span
+                    className="shrink-0 tabular-nums text-[var(--chat-text-muted)]"
+                    data-testid="search-source-date"
+                  >
+                    {dateLabel}
+                  </span>
+                ) : null}
               </div>
             ) : metaLabel ? (
               <div className="mt-3 inline-flex items-center rounded-full bg-[var(--chat-surface)] px-2.5 py-1 text-ui-sm font-medium text-[var(--chat-text-muted)]">
@@ -201,6 +235,8 @@ const SearchListRenderer: CuteType.FC<SearchListRendererProps> = React.memo(({
             kind={item.kind}
             interactive={item.interactive}
             metaLabel={item.metaLabel}
+            faviconUrl={item.faviconUrl}
+            publishedDate={item.publishedDate}
           />
         ))}
       </div>

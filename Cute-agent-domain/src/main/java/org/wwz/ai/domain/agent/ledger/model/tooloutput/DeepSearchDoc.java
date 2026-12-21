@@ -20,8 +20,18 @@ public class DeepSearchDoc {
 
     private String docType;
 
+    private String publishedDate;
+
+    private String faviconUrl;
+
+    private String author;
+
     public DeepSearchDoc(String title, String link, String summary) {
-        this(title, link, summary, null);
+        this(title, link, summary, null, null, null, null);
+    }
+
+    public DeepSearchDoc(String title, String link, String summary, String docType) {
+        this(title, link, summary, docType, null, null, null);
     }
 
     /**
@@ -32,6 +42,16 @@ public class DeepSearchDoc {
     }
 
     public static DeepSearchDoc of(String title, String link, String summary, String docType) {
-        return new DeepSearchDoc(title, link, summary, docType);
+        return new DeepSearchDoc(title, link, summary, docType, null, null, null);
+    }
+
+    public static DeepSearchDoc of(String title,
+                                   String link,
+                                   String summary,
+                                   String docType,
+                                   String publishedDate,
+                                   String faviconUrl,
+                                   String author) {
+        return new DeepSearchDoc(title, link, summary, docType, publishedDate, faviconUrl, author);
     }
 }

@@ -85,3 +85,20 @@ export function workspaceItemFromRow(
   }
   return toWorkspaceItem(toToolCardModel(row));
 }
+
+/**
+ * 合并当前轮工具项到会话级缓存。
+ *
+ * <p>轮次结束后 summary 快照会隐藏 toolCall 行，右侧已打开的任务 tab 不能
+ * 因此退回打开瞬间的空快照；缓存保留最后一次看到的完整任务。</p>
+ */
+export function mergeWorkspaceItems(
+  previous: ReadonlyMap<string, WorkspaceItem>,
+  current: readonly WorkspaceItem[]
+): Map<string, WorkspaceItem> {
+  const next = new Map(previous);
+  for (const item of current) {
+    next.set(item.key, item);
+  }
+  return next;
+}

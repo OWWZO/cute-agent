@@ -385,6 +385,47 @@ describe("conversation row protocol", () => {
     });
   });
 
+  it("keeps tool artifact previewUrl as previewable url", () => {
+    const normalized = normalizeConversationRow(
+      row({
+        kind: "toolCall",
+        payload: {
+          toolName: "deep_search",
+          status: "success",
+          output: {
+            text: "ok",
+            display: { kind: "text", summary: "ok", text: "ok" },
+          },
+          artifacts: [
+            {
+              resourceKey: "e2e-ds-fix.md",
+              name: "e2e-ds-fix.md",
+              relativePath: "reports/e2e-ds-fix.md",
+              previewUrl: "http://127.0.0.1:1601/v1/file_tool/preview/abc",
+              downloadUrl: "http://127.0.0.1:1601/v1/file_tool/download/abc",
+              size: 39468,
+              missing: false,
+            },
+          ],
+        },
+      })
+    );
+
+    if (normalized?.kind !== "toolCall") {
+      throw new Error("expected toolCall");
+    }
+    expect(normalized.payload.artifacts).toEqual([
+      {
+        name: "e2e-ds-fix.md",
+        path: "reports/e2e-ds-fix.md",
+        relativePath: "reports/e2e-ds-fix.md",
+        mime: undefined,
+        size: 39468,
+        url: "http://127.0.0.1:1601/v1/file_tool/preview/abc",
+      },
+    ]);
+  });
+
   it("normalizes new tool display kinds and drops unknown fields", () => {
     const normalized = normalizeConversationRow(
       row({
@@ -518,6 +559,70 @@ describe("conversation row protocol", () => {
       file: { name: "a.csv", path: "data/a.csv", mime: undefined, size: undefined },
       hint: undefined,
       planRows: undefined,
+    });
+  });
+
+  it("normalizes web_search display with closed hit fields", () => {
+    expect(
+      normalizeToolDisplay({
+        kind: "web_search",
+        query: "中国人平均每天工作时间",
+        durationSec: 14.0,
+        hits: [
+          {
+            title: "2025各国平均工作时长",
+            url: "https://www.xiaohongshu.com/explore/1",
+            domain: "xiaohongshu.com",
+            faviconUrl: "https://cdn.example.com/xhs.png",
+            publishedDate: "2026-12-18",
+            imageUrls: ["https://cdn.example.com/a.png", ""],
+            extra: "drop",
+          },
+          { url: "https://mp.weixin.qq.com/s/abc" },
+          { title: "" },
+        ],
+        extra: "drop",
+      })
+    ).toEqual({
+      kind: "web_search",
+      query: "中国人平均每天工作时间",
+      durationSec: 14,
+      hits: [
+        {
+          title: "2025各国平均工作时长",
+          url: "https://www.xiaohongshu.com/explore/1",
+          domain: "xiaohongshu.com",
+          faviconUrl: "https://cdn.example.com/xhs.png",
+          publishedDate: "2026-12-18",
+          imageUrls: ["https://cdn.example.com/a.png"],
+        },
+        {
+          title: undefined,
+          url: "https://mp.weixin.qq.com/s/abc",
+          domain: undefined,
+          faviconUrl: undefined,
+          publishedDate: undefined,
+          imageUrls: undefined,
+        },
+      ],
+    });
+  });
+
+  it("normalizes web_fetch display with closed fields", () => {
+    expect(
+      normalizeToolDisplay({
+        kind: "web_fetch",
+        url: "https://www.sgpjbg.com/baogao/123.html",
+        domain: "sgpjbg.com",
+        durationMs: 5800,
+        content: "drop-me",
+        extra: "drop",
+      })
+    ).toEqual({
+      kind: "web_fetch",
+      url: "https://www.sgpjbg.com/baogao/123.html",
+      domain: "sgpjbg.com",
+      durationMs: 5800,
     });
   });
 

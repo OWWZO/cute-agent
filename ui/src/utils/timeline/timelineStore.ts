@@ -463,6 +463,18 @@ function mergeDeepSearchChapter(
         : `${previousSummary}${incomingSummary}`;
   const previousResult = asRecord(previousPayload.searchResult);
   const incomingResult = asRecord(incomingPayload.searchResult);
+  // 迭代轨迹是“整章累计快照”，空数组不能覆盖已收到的历史轮次。
+  const iterations = Array.isArray(incomingPayload.iterations) && incomingPayload.iterations.length
+    ? incomingPayload.iterations
+    : previousPayload.iterations;
+  const stopReason =
+    typeof incomingPayload.stopReason === "string" && incomingPayload.stopReason
+      ? incomingPayload.stopReason
+      : previousPayload.stopReason;
+  const summaryVersion =
+    typeof incomingPayload.summaryVersion === "number"
+      ? incomingPayload.summaryVersion
+      : previousPayload.summaryVersion;
   const searchResult =
     previousResult || incomingResult
       ? {
@@ -482,6 +494,9 @@ function mergeDeepSearchChapter(
     ...previousPayload,
     ...incomingPayload,
     ...(searchResult ? { searchResult } : {}),
+    ...(iterations ? { iterations } : {}),
+    ...(stopReason ? { stopReason } : {}),
+    ...(summaryVersion !== undefined ? { summaryVersion } : {}),
     chapterSummary: summary,
     answer: summary,
   });

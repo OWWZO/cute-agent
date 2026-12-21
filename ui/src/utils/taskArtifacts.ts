@@ -7,6 +7,7 @@ import {
   isBinaryBackedKind,
   resolveFilePreviewKind,
 } from "@/lib/filePreview/kinds";
+import type { ToolDisplayFile } from "@/conversation/protocol/rows";
 
 /**
  * 任务产物和附件引用归一化工具。
@@ -278,6 +279,31 @@ export const normalizeTaskFile = (
     relativePath: relativePath || undefined,
   };
 };
+
+/**
+ * 工具卡 display 里的文件引用转成预览文件。
+ *
+ * <p>display 文件自带预览 URL 时优先保留，避免会话文件目录尚未刷新时任务预览只剩文件名。</p>
+ */
+export function normalizeToolDisplayFile(
+  file?: ToolDisplayFile | null
+): CHAT.TFile | null {
+  if (!file) {
+    return null;
+  }
+  const path = file.path || file.name || "";
+  return normalizeTaskFile({
+    fileName: file.name || path,
+    displayName: file.name || path,
+    relativePath: path || undefined,
+    previewUrl: file.url || undefined,
+    downloadUrl: file.url || undefined,
+    url: file.url || undefined,
+    fileSize: file.size ?? 0,
+    mimeType: file.mime || null,
+    artifactType: file.mime || undefined,
+  });
+}
 
 export function normalizeSessionArtifactFiles(
   artifacts?: MESSAGE.ArtifactReference[] | null,

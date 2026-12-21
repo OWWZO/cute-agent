@@ -172,8 +172,10 @@ export type ToolCallStatus =
 export type ToolDisplayFile = {
   name?: string;
   path?: string;
+  relativePath?: string;
   mime?: string;
   size?: number;
+  url?: string;
 };
 
 export type BrowserStep = {
@@ -185,12 +187,36 @@ export type DeepSearchChapter = {
   chapterId?: string;
   title?: string;
   summary?: string;
+  iterations?: DeepSearchIteration[];
+  stopReason?: string;
+  summaryVersion?: number;
+};
+
+export type DeepSearchIteration = {
+  round?: number;
+  sufficient?: boolean;
+  gaps?: string[];
+  queries?: string[];
+  addedSources?: { id?: string; title?: string; url?: string }[];
+  droppedSourceIds?: string[];
+  applied?: boolean;
+  baseVersion?: number;
+  summaryVersion?: number;
+  ops?: {
+    action?: string;
+    reason?: string;
+    before?: string;
+    after?: string;
+  }[];
 };
 
 export type DeepSearchSource = {
   title?: string;
   link?: string;
   summary?: string;
+  faviconUrl?: string;
+  publishedDate?: string;
+  author?: string;
 };
 
 export type TodoStepDisplay = {
@@ -312,6 +338,7 @@ export type ToolDisplay =
       cwd?: string;
       tty?: boolean;
       truncated?: boolean;
+      bufferTruncated?: boolean;
     }
   | {
       kind: "write_stdin";
@@ -322,6 +349,7 @@ export type ToolDisplay =
       status?: string;
       exitCode?: number;
       truncated?: boolean;
+      bufferTruncated?: boolean;
     }
   | {
       kind: "code_execution";
@@ -359,6 +387,25 @@ export type ToolDisplay =
       mode: "list" | "find";
       query?: string;
       path?: string;
+    }
+  | {
+      kind: "web_search";
+      query?: string;
+      durationSec?: number;
+      hits?: {
+        title?: string;
+        url?: string;
+        domain?: string;
+        faviconUrl?: string;
+        publishedDate?: string;
+        imageUrls?: string[];
+      }[];
+    }
+  | {
+      kind: "web_fetch";
+      url?: string;
+      domain?: string;
+      durationMs?: number;
     }
   | {
       kind: "todo";
@@ -421,6 +468,8 @@ export type ToolDisplay =
       url?: string;
       title?: string;
       summary?: string;
+      command?: string;
+      output?: string;
       steps?: BrowserStep[];
     }
   | {
@@ -431,6 +480,7 @@ export type ToolDisplay =
       chapters?: DeepSearchChapter[];
       sources?: DeepSearchSource[];
       answer?: string;
+      chapterStreaming?: boolean;
     }
   | {
       kind: "agent";
@@ -446,6 +496,7 @@ export type ToolDisplay =
       summary?: string;
       files?: ToolDisplayFile[];
       text?: string;
+      parameters?: unknown;
     }
   | {
       kind: "mcp";
@@ -489,6 +540,7 @@ export type ArtifactPayload = {
   downloadUrl?: string;
   size?: number;
   resourceKey?: string;
+  toolName?: string;
   fileListOnly?: boolean;
 };
 
@@ -963,6 +1015,8 @@ const TOOL_DISPLAY_KINDS = new Set<string>([
   "code_mode",
   "host_cli",
   "search",
+  "web_search",
+  "web_fetch",
   "todo",
   "task_stop",
   "message",
@@ -979,30 +1033,38 @@ const TOOL_DISPLAY_KINDS = new Set<string>([
   "mcp",
 ]);
 
-function displayFile(value: unknown): ToolDisplayFile | null {
+function displayFile(value: unknown, includeUrl = false): ToolDisplayFile | null {
   const source = asRecord(value);
   if (!source) {
     return null;
   }
   const name = optionalString(source.name);
   const path = optionalString(source.path);
-  if (!name && !path) {
+  const relativePath = optionalString(source.relativePath);
+  if (!name && !path && !relativePath) {
     return null;
   }
+  const previewUrl =
+    optionalString(source.previewUrl) ??
+    optionalString(source.downloadUrl) ??
+    optionalString(source.domainUrl) ??
+    optionalString(source.url);
   return {
     name,
-    path,
+    path: path ?? relativePath,
+    ...(relativePath ? { relativePath } : {}),
     mime: optionalString(source.mime),
     size: optionalNumber(source.size),
+    ...(includeUrl && previewUrl ? { url: previewUrl } : {}),
   };
 }
 
-function displayFiles(value: unknown): ToolDisplayFile[] | undefined {
+function displayFiles(value: unknown, includeUrl = false): ToolDisplayFile[] | undefined {
   if (!Array.isArray(value)) {
     return undefined;
   }
   const files = value
-    .map(displayFile)
+    .map((item) => displayFile(item, includeUrl))
     .filter((file): file is ToolDisplayFile => file !== null);
   return files.length > 0 ? files : undefined;
 }
@@ -1200,6 +1262,7 @@ export function normalizeToolDisplay(value: unknown): ToolDisplay | undefined {
         cwd: optionalString(source.cwd),
         tty: optionalBoolean(source.tty),
         truncated: optionalBoolean(source.truncated),
+        bufferTruncated: optionalBoolean(source.bufferTruncated),
       };
     case "write_stdin":
       return {
@@ -1211,6 +1274,7 @@ export function normalizeToolDisplay(value: unknown): ToolDisplay | undefined {
         status: optionalString(source.status),
         exitCode: optionalNumber(source.exitCode),
         truncated: optionalBoolean(source.truncated),
+        bufferTruncated: optionalBoolean(source.bufferTruncated),
       };
     case "code_execution":
       return {
@@ -1257,6 +1321,42 @@ export function normalizeToolDisplay(value: unknown): ToolDisplay | undefined {
         path: optionalString(source.path),
       };
     }
+    case "web_search":
+      return {
+        kind,
+        query: optionalString(source.query),
+        durationSec: optionalNumber(source.durationSec),
+        hits: displayRecords(source.hits, (hit) => {
+          const title = optionalString(hit.title);
+          const url = optionalString(hit.url);
+          const domain = optionalString(hit.domain);
+          const faviconUrl = optionalString(hit.faviconUrl);
+          const publishedDate = optionalString(hit.publishedDate);
+          const imageUrls = Array.isArray(hit.imageUrls)
+            ? hit.imageUrls
+                .map(optionalString)
+                .filter((value): value is string => Boolean(value))
+            : undefined;
+          if (!title && !url) {
+            return null;
+          }
+          return {
+            title,
+            url,
+            domain,
+            faviconUrl,
+            publishedDate,
+            imageUrls,
+          };
+        }),
+      };
+    case "web_fetch":
+      return {
+        kind,
+        url: optionalString(source.url),
+        domain: optionalString(source.domain),
+        durationMs: optionalNumber(source.durationMs),
+      };
     case "todo":
       return {
         kind,
@@ -1351,6 +1451,8 @@ export function normalizeToolDisplay(value: unknown): ToolDisplay | undefined {
         url: optionalString(source.url),
         title: optionalString(source.title),
         summary: optionalString(source.summary),
+        command: optionalString(source.command),
+        output: optionalString(source.output),
         steps: displayRecords(source.steps, (step) => {
           const goal = optionalString(step.goal);
           if (!goal) {
@@ -1384,6 +1486,55 @@ export function normalizeToolDisplay(value: unknown): ToolDisplay | undefined {
             chapterId: optionalString(chapter.chapterId),
             title,
             summary,
+            iterations: displayRecords(chapter.iterations, (iteration) => {
+              const round = optionalNumber(iteration.round);
+              if (round === undefined) {
+                return null;
+              }
+              const review = asRecord(iteration.review) ?? {};
+              const search = asRecord(iteration.search) ?? {};
+              const edit = asRecord(iteration.edit) ?? {};
+              return {
+                round,
+                sufficient: optionalBoolean(review.sufficient),
+                gaps: Array.isArray(review.gaps)
+                  ? asStringList(review.gaps)
+                  : undefined,
+                queries: Array.isArray(search.queries)
+                  ? asStringList(search.queries)
+                  : undefined,
+                addedSources: displayRecords(search.addedSources, (entry) => {
+                  const title = optionalString(entry.title);
+                  const url = optionalString(entry.url);
+                  if (!title && !url) {
+                    return null;
+                  }
+                  return {
+                    id: optionalString(entry.id),
+                    title,
+                    url,
+                  };
+                }),
+                droppedSourceIds: Array.isArray(search.droppedSourceIds)
+                  ? asStringList(search.droppedSourceIds)
+                  : undefined,
+                applied: optionalBoolean(edit.applied),
+                baseVersion: optionalNumber(edit.baseVersion),
+                summaryVersion: optionalNumber(edit.summaryVersion),
+                ops: displayRecords(edit.ops, (op) => {
+                  const action = optionalString(op.action);
+                  const reason = optionalString(op.reason);
+                  const before = optionalString(op.before);
+                  const after = optionalString(op.after);
+                  if (!action && !reason && !before && !after) {
+                    return null;
+                  }
+                  return { action, reason, before, after };
+                }),
+              };
+            }),
+            stopReason: optionalString(chapter.stopReason),
+            summaryVersion: optionalNumber(chapter.summaryVersion),
           };
         }),
         sources: displayRecords(source.sources, (item) => {
@@ -1392,7 +1543,14 @@ export function normalizeToolDisplay(value: unknown): ToolDisplay | undefined {
           if (!title && !link) {
             return null;
           }
-          return { title, link, summary: optionalString(item.summary) };
+          return {
+            title,
+            link,
+            summary: optionalString(item.summary),
+            faviconUrl: optionalString(item.faviconUrl),
+            publishedDate: optionalString(item.publishedDate),
+            author: optionalString(item.author),
+          };
         }),
         answer: optionalString(source.answer),
       };
@@ -1422,8 +1580,12 @@ export function normalizeToolDisplay(value: unknown): ToolDisplay | undefined {
       return {
         kind,
         summary: optionalString(source.summary),
-        files: displayFiles(source.files),
+        files: displayFiles(source.files, true),
         text: optionalString(source.text),
+        parameters:
+          source.parameters === undefined || source.parameters === null
+            ? undefined
+            : source.parameters,
       };
     case "mcp":
       return {
@@ -1543,7 +1705,7 @@ function normalizeRowPayload<K extends ConversationRowKind>(
         input: source.input,
         output: normalizeToolCallOutput(source.output),
         error: normalizeToolCallError(source.error),
-        artifacts: displayFiles(source.artifacts),
+        artifacts: displayFiles(source.artifacts, true),
         childSessionId: optionalString(source.childSessionId),
         childRequestId: optionalString(source.childRequestId),
       } as ConversationRowPayloadByKind[K];
@@ -1556,6 +1718,7 @@ function normalizeRowPayload<K extends ConversationRowKind>(
         downloadUrl: optionalString(source.downloadUrl),
         size: optionalNumber(source.size),
         resourceKey: optionalString(source.resourceKey),
+        toolName: optionalString(source.toolName),
         fileListOnly: optionalBoolean(source.fileListOnly),
       } as ConversationRowPayloadByKind[K];
     case "plan":

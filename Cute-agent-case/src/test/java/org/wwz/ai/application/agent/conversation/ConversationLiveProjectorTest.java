@@ -202,6 +202,126 @@ public class ConversationLiveProjectorTest {
     }
 
     @Test
+    public void deepSearchCompletionFrameKeepsReportChaptersAndAnswer() {
+        Fixture fixture = new Fixture();
+        Map<String, Object> stage = new LinkedHashMap<>();
+        stage.put("messageType", "report");
+        stage.put("isFinal", true);
+        stage.put("query", "新能源汽车行业");
+        stage.put("answer", "完整研究报告");
+        stage.put("searchResult", Map.of(
+                "query", List.of("新能源汽车行业"),
+                "docs", List.of(List.of(Map.of(
+                        "title", "来源 A",
+                        "link", "https://example.com/a"
+                ))),
+                "chapters", List.of(
+                        Map.of(
+                                "chapterId", "C1",
+                                "chapterTitle", "第一章",
+                                "chapterSummary", "第一章总结"
+                        ),
+                        Map.of(
+                                "chapterId", "C2",
+                                "chapterTitle", "第二章",
+                                "chapterSummary", "第二章总结"
+                        )
+                )
+        ));
+
+        fixture.projector.onFrame(toolFrame(
+                "req-1", 1, "deep_search",
+                Map.of(
+                        "toolName", "deep_search",
+                        "toolCallId", "call-ds",
+                        "toolParam", Map.of("query", "新能源汽车行业"),
+                        "isFinal", true,
+                        "stage", stage
+                ),
+                "running", "研究新能源汽车行业"));
+
+        fixture.projector.onFrame(toolFrame(
+                "req-1", 2, "tool_result",
+                Map.of(
+                        "toolName", "deep_search",
+                        "toolCallId", "call-ds",
+                        "toolParam", Map.of("query", "新能源汽车行业"),
+                        "toolResult", "{\"chapters\":[]}"
+                ),
+                "running", "研究新能源汽车行业"));
+
+        ConversationRow row = fixture.projection.row("tool:call-ds");
+        Assert.assertNotNull(row);
+        Assert.assertEquals(ConversationRowStatus.COMPLETED, row.getStatus());
+        Map<?, ?> output = (Map<?, ?>) row.getPayload().get("output");
+        ToolDisplay.DeepSearch display =
+                (ToolDisplay.DeepSearch) output.get("display");
+        Assert.assertEquals("完整研究报告", display.answer());
+        Assert.assertEquals(2, display.chapters().size());
+        Assert.assertEquals("第一章", display.chapters().get(0).title());
+        Assert.assertEquals("第二章", display.chapters().get(1).title());
+    }
+
+    @Test
+    public void deepSearchReportFrameWithoutAnswerKeepsEarlierAnswer() {
+        Fixture fixture = new Fixture();
+        Map<String, Object> chapterOnlyStage = new LinkedHashMap<>();
+        chapterOnlyStage.put("messageType", "report");
+        chapterOnlyStage.put("query", "新能源汽车行业");
+        chapterOnlyStage.put("searchResult", Map.of(
+                "query", List.of("新能源汽车行业"),
+                "chapters", List.of(
+                        Map.of("chapterId", "C1", "chapterTitle", "第一章"),
+                        Map.of("chapterId", "C2", "chapterTitle", "第二章")
+                )
+        ));
+        fixture.projector.onFrame(toolFrame(
+                "req-1", 1, "deep_search",
+                Map.of(
+                        "toolName", "deep_search",
+                        "toolCallId", "call-ds",
+                        "toolParam", Map.of("query", "新能源汽车行业"),
+                        "isFinal", true,
+                        "stage", chapterOnlyStage
+                ),
+                "running", "研究新能源汽车行业"));
+
+        Map<String, Object> answerStage = new LinkedHashMap<>();
+        answerStage.put("messageType", "report");
+        answerStage.put("query", "新能源汽车行业");
+        answerStage.put("answer", "完整研究报告");
+        fixture.projector.onFrame(toolFrame(
+                "req-1", 2, "deep_search",
+                Map.of(
+                        "toolName", "deep_search",
+                        "toolCallId", "call-ds",
+                        "toolParam", Map.of("query", "新能源汽车行业"),
+                        "isFinal", false,
+                        "stage", answerStage
+                ),
+                "running", "研究新能源汽车行业"));
+
+        fixture.projector.onFrame(toolFrame(
+                "req-1", 3, "deep_search",
+                Map.of(
+                        "toolName", "deep_search",
+                        "toolCallId", "call-ds",
+                        "toolParam", Map.of("query", "新能源汽车行业"),
+                        "isFinal", false,
+                        "stage", chapterOnlyStage
+                ),
+                "running", "研究新能源汽车行业"));
+
+        ConversationRow row = fixture.projection.row("tool:call-ds");
+        Assert.assertNotNull(row);
+        Map<?, ?> output = (Map<?, ?>) row.getPayload().get("output");
+        ToolDisplay.DeepSearch display =
+                (ToolDisplay.DeepSearch) output.get("display");
+        Assert.assertEquals("完整研究报告", display.answer());
+        Assert.assertEquals(2, display.chapters().size());
+    }
+
+    @Test
     public void hitlYieldStaysWaitingInputInsteadOfIncomplete() {
         Fixture fixture = new Fixture();
         fixture.projector.onFrame(

@@ -507,6 +507,8 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     syncSessionWorkspaceFiles,
     clearSessionWorkspaceFiles,
     visibleSessionWorkspaceFiles,
+    visibleSessionWorkspaceFilesLoaded,
+    ensureCurrentSessionWorkspaceFiles,
   } = useSessionWorkspaceFiles({
     currentSessionId: currentConversation.sessionId,
     hasContent: currentSessionCommitted || hasConversationContent(currentConversation),
@@ -1517,6 +1519,8 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                       onInputConsumed={onInputConsumed}
                       onTaskListChange={setWorkspaceTaskFiles}
                       sessionWorkspaceFiles={visibleSessionWorkspaceFiles}
+                      sessionWorkspaceFilesLoaded={visibleSessionWorkspaceFilesLoaded}
+                      onEnsureSessionFiles={ensureCurrentSessionWorkspaceFiles}
                       onTurnSettled={handleTurnSettled}
                       onSessionTitleChanged={handleSessionTitleChanged}
                       onWorkspaceFilesSync={syncSessionWorkspaceFiles}

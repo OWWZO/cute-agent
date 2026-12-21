@@ -811,7 +811,8 @@ public class SessionProjectionServiceTest {
         Mockito.when(replay.queryRunReplay("request-1"))
                 .thenReturn(replayOf(run, List.of(
                         item("llm:1", "中间回复"),
-                        toolItem("tool:1"),
+                        toolItem("tool:call-1"),
+                        artifactItem("artifact:1", "call-1"),
                         finalAnswerItem("request-1", "最终回复"))));
 
         SessionProjectionService service = service(ledger, replay);
@@ -824,6 +825,8 @@ public class SessionProjectionServiceTest {
         ConversationRow header = first(summary.getRows(), ConversationRowKind.TURN_HEADER);
         Assert.assertEquals(1L, header.getPayload().get("toolCount"));
         Assert.assertEquals(Boolean.TRUE, header.getPayload().get("hasTrajectory"));
+        ConversationRow artifact = first(summary.getRows(), ConversationRowKind.ARTIFACT);
+        Assert.assertEquals("Read", artifact.getPayload().get("toolName"));
         ConversationRow answer = first(summary.getRows(), ConversationRowKind.ASSISTANT_TEXT);
         Assert.assertEquals("最终回复", answer.getPayload().get("text"));
 
@@ -1044,6 +1047,31 @@ public class SessionProjectionServiceTest {
                 .kind("TOOL_CALL")
                 .status("COMPLETED")
                 .orderKey(2L)
+                .payload(payload)
+                .build();
+    }
+
+    private TimelineItemView artifactItem(String itemId, String toolCallId) {
+        Map<String, Object> fileInfo = new LinkedHashMap<>();
+        fileInfo.put("fileName", "report.md");
+        fileInfo.put("relativePath", "report.md");
+        fileInfo.put("domainUrl", "http://127.0.0.1:1601/preview/report.md");
+        fileInfo.put("ossUrl", "http://127.0.0.1:1601/download/report.md");
+        fileInfo.put("fileSize", 1024);
+        Map<String, Object> task = new LinkedHashMap<>();
+        task.put("messageType", "file");
+        task.put("artifactId", "1");
+        task.put("toolCallId", toolCallId);
+        task.put("fileListOnly", false);
+        task.put("fileInfo", List.of(fileInfo));
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("eventData", task);
+        return TimelineItemView.builder()
+                .itemId(itemId)
+                .kind("ARTIFACT")
+                .status("COMPLETED")
+                .orderKey(2L)
+                .parentItemId("tool:" + toolCallId)
                 .payload(payload)
                 .build();
     }

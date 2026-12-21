@@ -1,9 +1,11 @@
 package org.wwz.ai.domain.agent.conversation.display;
 
 import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.parser.Feature;
 import com.alibaba.fastjson.serializer.SerializerFeature;
 import org.apache.commons.lang3.StringUtils;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -29,6 +31,13 @@ public final class ToolDisplayProjector {
     private static final int MAX_QUERIES = 20;
     private static final int MAX_CHAPTERS = 40;
     private static final int MAX_SOURCES = 30;
+    /** 迭代过程的展示上限：历史轮次与片段都必须有界，避免实时帧膨胀。 */
+    private static final int MAX_ITERATIONS = 10;
+    private static final int MAX_ITERATION_GAPS = 5;
+    private static final int MAX_ITERATION_QUERIES = 5;
+    private static final int MAX_ITERATION_SOURCES = 10;
+    private static final int MAX_ITERATION_OPS = 5;
+    private static final int MAX_ITERATION_TEXT = 200;
     private static final int MAX_LIST_ITEMS = 50;
     private static final int MAX_SCHEMA_COLUMNS = 120;
     private static final int MAX_SCHEMA_METRICS = 30;
@@ -48,7 +57,13 @@ public final class ToolDisplayProjector {
     private static final Set<String> SEARCH_TOOLS = Set.of(
             "workspace_glob", "workspace_grep", "workspace_list",
             "glob", "grep", "list", "ls",
-            "websearch", "web_search", "webfetch", "web_fetch"
+            "websearch", "web_search"
+    );
+    private static final Set<String> WEB_SEARCH_TOOLS = Set.of(
+            "websearch", "web_search"
+    );
+    private static final Set<String> WEB_FETCH_TOOLS = Set.of(
+            "webfetch", "web_fetch"
     );
     private static final Set<String> TODO_TOOLS = Set.of(
             "todowrite", "todo_write", "update_plan"
@@ -151,7 +166,7 @@ public final class ToolDisplayProjector {
             display = deepSearch(inputMap, resultMap, stageMap, running, text);
         } else if (BROWSER_TOOLS.contains(normalized)
                 || normalized.startsWith("code_mode.browser")) {
-            display = browser(resultMap, stageMap, text);
+            display = browser(inputMap, resultMap, stageMap, text, failed);
         } else if (AGENT_LIST_TOOLS.contains(normalized)) {
             display = agentList(resultMap);
         } else if (SKILL_SEARCH_TOOLS.contains(normalized)) {
@@ -187,7 +202,7 @@ public final class ToolDisplayProjector {
                     : read;
         } else if (WRITE_TOOLS.contains(normalized)) {
             display = fileDiff(inputMap, resultMap, text, truncated);
-        } else if (EXEC_COMMAND_TOOL.equals(normalized)) {
+        } else if (EXEC_COMMAND_TOOL.equals(normalized) || "bash".equals(normalized)) {
             display = execCommand(inputMap, resultMap, text, failed);
         } else if (WRITE_STDIN_TOOL.equals(normalized)) {
             display = writeStdin(inputMap, resultMap, text, failed);
@@ -197,6 +212,10 @@ public final class ToolDisplayProjector {
             display = codeMode(inputMap, resultMap, text, failed);
         } else if (HOST_CLI_TOOL.equals(normalized)) {
             display = hostCli(inputMap, resultMap, text, failed);
+        } else if (WEB_SEARCH_TOOLS.contains(normalized)) {
+            display = webSearch(inputMap, resultMap);
+        } else if (WEB_FETCH_TOOLS.contains(normalized)) {
+            display = webFetch(inputMap, resultMap);
         } else if (SEARCH_TOOLS.contains(normalized)) {
             display = search(normalized, inputMap, resultMap);
         } else if (TODO_TOOLS.contains(normalized)) {
@@ -220,14 +239,31 @@ public final class ToolDisplayProjector {
                     ? new ToolDisplay.Text(summary(resultMap, text), text)
                     : agent;
         } else if (ARTIFACT_TOOLS.contains(normalized)) {
-            display = artifacts(artifacts, resultMap, text);
+            display = artifacts(normalized, inputMap, artifacts, resultMap, text);
         } else {
             display = new ToolDisplay.Text(summary(resultMap, text), text);
+        }
+        if (CODE_MODE_TOOL.equals(normalized)
+                && display instanceof ToolDisplay.CodeMode codeMode
+                && StringUtils.isNotBlank(codeMode.result())) {
+            text = codeMode.result();
+        }
+        if (display instanceof ToolDisplay.ExecCommand execCommand) {
+            text = StringUtils.defaultString(execCommand.output());
         }
         if (BROWSER_TOOLS.contains(normalized)
                 && display instanceof ToolDisplay.Text
                 && text.stripLeading().startsWith("{")) {
             text = "";
+        }
+        if (BROWSER_TOOLS.contains(normalized)
+                && display instanceof ToolDisplay.Browser browser
+                && StringUtils.isNotBlank(browser.output())) {
+            text = browser.output();
+        }
+        if (ARTIFACT_TOOLS.contains(normalized)
+                && display instanceof ToolDisplay.Artifacts artifactDisplay) {
+            text = StringUtils.defaultString(artifactDisplay.text());
         }
         return new Projection(display, text, truncated);
     }
@@ -862,7 +898,7 @@ public final class ToolDisplayProjector {
         String csvPath = firstText(result.get("csvPath"), result.get("csv_path"));
         ToolDisplay.FileRef file = null;
         if (csvPath != null) {
-            file = new ToolDisplay.FileRef(baseName(csvPath), csvPath, "text/csv", null);
+            file = new ToolDisplay.FileRef(baseName(csvPath), csvPath, "text/csv", null, null);
         } else if (artifacts != null) {
             List<ToolDisplay.FileRef> refs = fileRefs(artifacts);
             if (!refs.isEmpty()) {
@@ -1077,6 +1113,7 @@ public final class ToolDisplayProjector {
         );
         String output = shellOutput(result, text, failed);
         boolean truncated = shellTruncated(result, output);
+        boolean bufferTruncated = bool(result.get("buffer_truncated"));
         output = capOutput(output);
         return new ToolDisplay.ExecCommand(
                 command,
@@ -1086,7 +1123,8 @@ public final class ToolDisplayProjector {
                 exitCode(result),
                 firstText(input.get("cwd"), result.get("cwd")),
                 bool(result.get("pty")) || bool(input.get("tty")) ? Boolean.TRUE : null,
-                truncated ? Boolean.TRUE : null
+                truncated || bufferTruncated ? Boolean.TRUE : null,
+                bufferTruncated ? Boolean.TRUE : null
         );
     }
 
@@ -1096,6 +1134,7 @@ public final class ToolDisplayProjector {
                                           boolean failed) {
         String output = shellOutput(result, text, failed);
         boolean truncated = shellTruncated(result, output);
+        boolean bufferTruncated = bool(result.get("buffer_truncated"));
         output = capOutput(output);
         return new ToolDisplay.WriteStdin(
                 firstText(input.get("session_id"), result.get("session_id"), result.get("sessionId")),
@@ -1104,7 +1143,8 @@ public final class ToolDisplayProjector {
                 output,
                 firstText(result.get("status")),
                 exitCode(result),
-                truncated ? Boolean.TRUE : null
+                truncated || bufferTruncated ? Boolean.TRUE : null,
+                bufferTruncated ? Boolean.TRUE : null
         );
     }
 
@@ -1112,12 +1152,12 @@ public final class ToolDisplayProjector {
                                              Map<String, Object> result,
                                              String text,
                                              boolean failed) {
-        String stdout = firstText(result.get("stdout"), result.get("output"));
-        String stderr = firstText(result.get("stderr"), result.get("error"));
+        String stdout = finalDisplayText(firstText(result.get("stdout"), result.get("output")));
+        String stderr = finalDisplayText(firstText(result.get("stderr"), result.get("error")));
         if (stderr == null && failed) {
-            stderr = firstText(result.get("message"), text);
+            stderr = finalDisplayText(firstText(result.get("message"), text));
         }
-        String resultText = artifactText(result.get("result"));
+        String resultText = finalDisplayText(result.get("result"));
         boolean truncated = bool(result.get("truncated"))
                 || bool(result.get("timed_out"))
                 || anyLong(rawText(input.get("source")), stdout, stderr, resultText);
@@ -1136,7 +1176,7 @@ public final class ToolDisplayProjector {
                                         Map<String, Object> result,
                                         String text,
                                         boolean failed) {
-        String resultText = artifactText(result.get("result"));
+        String resultText = finalDisplayText(result.get("result"));
         String logs = joinLines(result.get("logs"));
         boolean truncated = bool(result.get("truncated"))
                 || anyLong(rawText(input.get("source")), logs, resultText);
@@ -1282,13 +1322,6 @@ public final class ToolDisplayProjector {
                 || "ls".equals(normalized)) {
             return new ToolDisplay.Search("list", null, path);
         }
-        if ("webfetch".equals(normalized) || "web_fetch".equals(normalized)) {
-            String url = firstText(
-                    input.get("url"), input.get("uri"), input.get("prompt"),
-                    input.get("target"), result.get("url")
-            );
-            return new ToolDisplay.Search("find", url, null);
-        }
         if ("workspace_glob".equals(normalized) || "glob".equals(normalized)) {
             String pattern = firstText(input.get("pattern"), input.get("glob"), input.get("query"));
             if (pattern != null) {
@@ -1314,6 +1347,98 @@ public final class ToolDisplayProjector {
                 result.get("url")
         );
         return new ToolDisplay.Search("find", query, null);
+    }
+
+    private static ToolDisplay webSearch(Map<String, Object> input,
+                                         Map<String, Object> result) {
+        String query = firstText(
+                input.get("query"),
+                input.get("search_query"),
+                input.get("searchQuery"),
+                result.get("query")
+        );
+        Double durationSec = decimal(result.get("durationSec"), result.get("duration_sec"));
+        List<Map<String, Object>> rawHits = listOfMaps(result.get("hits"));
+        if (rawHits.isEmpty()) {
+            rawHits = listOfMaps(result.get("results"));
+        }
+        List<ToolDisplay.WebSearchHit> hits = new ArrayList<>();
+        for (Map<String, Object> rawHit : rawHits) {
+            if (hits.size() >= MAX_SOURCES) {
+                break;
+            }
+            String url = firstText(rawHit.get("url"), rawHit.get("link"), rawHit.get("href"));
+            String title = firstText(rawHit.get("title"), rawHit.get("name"), url);
+            if (StringUtils.isBlank(title) && StringUtils.isBlank(url)) {
+                continue;
+            }
+            String faviconUrl = httpUrl(firstText(rawHit.get("faviconUrl"), rawHit.get("favicon")));
+            String publishedDate = validPublishedDate(firstText(
+                    rawHit.get("publishedDate"), rawHit.get("published_date")));
+            List<String> imageUrls = imageUrls(rawHit.get("images"));
+            hits.add(new ToolDisplay.WebSearchHit(
+                    title,
+                    url,
+                    domainOf(url),
+                    faviconUrl,
+                    publishedDate,
+                    imageUrls));
+        }
+        return new ToolDisplay.WebSearch(query, durationSec, hits);
+    }
+
+    private static String httpUrl(String raw) {
+        if (StringUtils.isBlank(raw)) {
+            return null;
+        }
+        String candidate = raw.trim();
+        if (candidate.startsWith("//")) {
+            candidate = "https:" + candidate;
+        }
+        try {
+            URI uri = URI.create(candidate);
+            String scheme = uri.getScheme();
+            if (scheme == null
+                    || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))
+                    || StringUtils.isBlank(uri.getHost())) {
+                return null;
+            }
+            return uri.toString();
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private static String domainOf(String url) {
+        if (StringUtils.isBlank(url)) {
+            return null;
+        }
+        String candidate = url.trim();
+        if (!candidate.contains("://")) {
+            candidate = "https://" + candidate;
+        }
+        try {
+            String host = URI.create(candidate).getHost();
+            if (StringUtils.isBlank(host)) {
+                return null;
+            }
+            String normalized = host.toLowerCase(Locale.ROOT);
+            return normalized.startsWith("www.") ? normalized.substring(4) : normalized;
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private static ToolDisplay webFetch(Map<String, Object> input,
+                                        Map<String, Object> result) {
+        String url = firstText(
+                result.get("url"),
+                input.get("url"),
+                input.get("uri"),
+                input.get("target")
+        );
+        Long durationMs = longNumber(result.get("durationMs"), result.get("duration_ms"));
+        return new ToolDisplay.WebFetch(url, domainOf(url), durationMs);
     }
 
     private static ToolDisplay todo(Map<String, Object> input,
@@ -1632,18 +1757,19 @@ public final class ToolDisplayProjector {
         );
     }
 
-    private static ToolDisplay browser(Map<String, Object> result,
+    private static ToolDisplay browser(Map<String, Object> input,
+                                       Map<String, Object> result,
                                        Map<String, Object> stage,
-                                       String text) {
+                                       String text,
+                                       boolean failed) {
         Map<String, Object> source = stage.isEmpty() ? result : merge(result, stage);
-        if (firstText(
-                source.get("url"), source.get("currentUrl"), source.get("pageUrl"),
-                source.get("title"), source.get("pageTitle"), source.get("tree")
-        ) == null) {
-            Map<String, Object> stdoutMap = asMap(source.get("stdout"));
-            if (stdoutMap != null && !stdoutMap.isEmpty()) {
-                source = merge(stdoutMap, source);
-            }
+        Map<String, Object> detail = asMap(source.get("detail"));
+        if (detail != null && !detail.isEmpty()) {
+            source = merge(detail, source);
+        }
+        Map<String, Object> stdoutMap = asMap(source.get("stdout"));
+        if (stdoutMap != null && !stdoutMap.isEmpty()) {
+            source = merge(stdoutMap, source);
         }
         String url = firstText(source.get("url"), source.get("currentUrl"), source.get("pageUrl"));
         String title = firstText(source.get("title"), source.get("pageTitle"));
@@ -1667,6 +1793,8 @@ public final class ToolDisplayProjector {
         if (summary != null && looksLikeJson(summary)) {
             summary = null;
         }
+        String command = browserCommand(input);
+        String output = browserOutput(result, stage, text, failed);
         List<ToolDisplay.Step> steps = new ArrayList<>();
         for (Map<String, Object> item : listOfMaps(source.get("steps"))) {
             String goal = firstText(item.get("goal"), item.get("action"), item.get("description"));
@@ -1678,10 +1806,118 @@ public final class ToolDisplayProjector {
                 break;
             }
         }
-        if (url == null && title == null && summary == null && steps.isEmpty()) {
+        if (url == null && title == null && summary == null && steps.isEmpty()
+                && StringUtils.isBlank(command) && StringUtils.isBlank(output)) {
             return new ToolDisplay.Text("浏览器操作完成", "");
         }
-        return new ToolDisplay.Browser(url, title, summary, steps.isEmpty() ? null : steps);
+        return new ToolDisplay.Browser(
+                url,
+                title,
+                summary,
+                command,
+                output,
+                steps.isEmpty() ? null : steps
+        );
+    }
+
+    private static String browserCommand(Map<String, Object> input) {
+        if (input == null || input.isEmpty()) {
+            return null;
+        }
+        List<String> args = stringItems(input.get("args"));
+        if (args.isEmpty()) {
+            String raw = firstText(input.get("command"), input.get("cmd"));
+            return StringUtils.trimToNull(raw);
+        }
+        List<String> parts = new ArrayList<>();
+        String tool = firstText(input.get("tool"));
+        if (tool != null) {
+            parts.add(tool);
+        }
+        for (String arg : args) {
+            parts.add(quoteShellArg(arg));
+        }
+        return String.join(" ", parts);
+    }
+
+    private static String quoteShellArg(String value) {
+        if (StringUtils.isBlank(value)) {
+            return "\"\"";
+        }
+        if (value.matches("[A-Za-z0-9_./:=@%+,-]+")) {
+            return value;
+        }
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+
+    private static String browserOutput(Map<String, Object> result,
+                                        Map<String, Object> stage,
+                                        String text,
+                                        boolean failed) {
+        Map<String, Object> source = merge(result, stage);
+        Map<String, Object> detail = asMap(source.get("detail"));
+        if (detail != null && !detail.isEmpty()) {
+            source = merge(detail, source);
+        }
+        String stderr = firstText(source.get("stderr"));
+        String stdout = firstText(source.get("stdout"));
+        String error = firstText(source.get("error"), source.get("message"));
+        if (failed) {
+            String reason = browserErrorReason(stderr, stdout, error, text);
+            if (reason != null) {
+                return capOutput(reason);
+            }
+        }
+        String output = firstText(stdout, stderr, error);
+        if (output == null && text != null && !looksLikeJson(text)) {
+            output = text;
+        }
+        return output == null ? null : capOutput(output);
+    }
+
+    private static String browserErrorReason(String stderr,
+                                             String stdout,
+                                             String error,
+                                             String text) {
+        String fromStderr = browserErrorMessage(stderr);
+        if (fromStderr != null) {
+            return fromStderr;
+        }
+        String fromStdout = browserErrorMessage(stdout);
+        if (fromStdout != null) {
+            return fromStdout;
+        }
+        if (StringUtils.isNotBlank(error) && !"opencli_execution_failed".equals(error)) {
+            return error.trim();
+        }
+        if (StringUtils.isNotBlank(text) && !looksLikeJson(text)) {
+            return text.trim();
+        }
+        return null;
+    }
+
+    private static String browserErrorMessage(String raw) {
+        String trimmed = StringUtils.trimToNull(raw);
+        if (trimmed == null) {
+            return null;
+        }
+        if (trimmed.startsWith("{")) {
+            try {
+                Map<String, Object> map = asMap(JSON.parse(trimmed));
+                if (map != null) {
+                    Map<String, Object> nested = asMap(map.get("error"));
+                    String message = nested == null
+                            ? firstText(map.get("message"), map.get("error"))
+                            : firstText(nested.get("message"), nested.get("hint"), nested.get("code"));
+                    if (StringUtils.isNotBlank(message)) {
+                        return message.trim();
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                return trimmed;
+            }
+        }
+        return trimmed;
     }
 
     private static boolean looksLikeJson(String value) {
@@ -1710,7 +1946,29 @@ public final class ToolDisplayProjector {
         if (stageType == null) {
             stageType = running ? "extend" : "report";
         }
-        List<ToolDisplay.Chapter> chapters = chapters(stage.get("chapters"));
+        Object rawChapters = stage.get("chapters");
+        if (rawChapters == null && search != null) {
+            rawChapters = search.get("chapters");
+        }
+        List<ToolDisplay.Chapter> chapters = chapters(rawChapters);
+        if ("chapter_summary".equals(stageType)) {
+            String currentId = firstText(stage.get("chapterId"));
+            String currentTitle = firstText(stage.get("chapterTitle"), stage.get("chapterContent"));
+            String currentSummary = firstText(stage.get("chapterSummary"), stage.get("answer"));
+            boolean exists = chapters.stream().anyMatch(chapter ->
+                    (currentId != null && currentId.equals(chapter.chapterId()))
+                            || (currentTitle != null && currentTitle.equals(chapter.title())));
+            if (!exists && (currentTitle != null || currentSummary != null)) {
+                chapters.add(new ToolDisplay.Chapter(
+                        currentId,
+                        currentTitle,
+                        currentSummary,
+                        iterations(stage.get("iterations")),
+                        firstText(stage.get("stopReason")),
+                        integer(stage.get("summaryVersion"))
+                ));
+            }
+        }
         List<ToolDisplay.Source> sources = sources(
                 search == null ? stage.get("docs") : search.get("docs"),
                 staffDocs(stage.get("searchResult"))
@@ -1719,13 +1977,16 @@ public final class ToolDisplayProjector {
         if (query == null && answer == null && chapters.isEmpty() && sources.isEmpty()) {
             return text(text.isEmpty() ? "深度搜索" : firstLine(text), text);
         }
+        Boolean chapterStreaming = stage.get("chapterStreaming") instanceof Boolean value ? value : null;
         return new ToolDisplay.DeepSearch(
                 query,
                 stageType,
                 queries.isEmpty() ? null : queries,
                 chapters.isEmpty() ? null : chapters,
                 sources.isEmpty() ? null : sources,
-                answer
+                answer,
+                chapterStreaming,
+                firstText(stage.get("stopReason"), result.get("stopReason"))
         );
     }
 
@@ -1760,15 +2021,120 @@ public final class ToolDisplayProjector {
         chapters.add(new ToolDisplay.Chapter(
                 firstText(item.get("chapterId"), item.get("id")),
                 title,
-                summary
+                summary,
+                iterations(item.get("iterations")),
+                firstText(item.get("stopReason")),
+                integer(item.get("summaryVersion"))
         ));
+    }
+
+    private static List<org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchIteration> iterations(Object raw) {
+        List<org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchIteration> result = new ArrayList<>();
+        for (Map<String, Object> item : listOfMaps(raw)) {
+            Integer round = integer(item.get("round"));
+            if (round == null) {
+                continue;
+            }
+            result.add(org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchIteration.builder()
+                    .round(round)
+                    .review(review(item.get("review")))
+                    .search(search(item.get("search")))
+                    .edit(edit(item.get("edit")))
+                    .build());
+            if (result.size() >= MAX_ITERATIONS) {
+                break;
+            }
+        }
+        result.sort(java.util.Comparator.comparing(
+                org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchIteration::getRound));
+        return result;
+    }
+
+    private static org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchIteration.Review review(Object raw) {
+        Map<String, Object> item = asMap(raw);
+        if (item == null) {
+            return null;
+        }
+        return org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchIteration.Review.builder()
+                .sufficient(item.get("sufficient") instanceof Boolean value ? value : null)
+                .gaps(clipList(stringList(item.get("gaps")), MAX_ITERATION_GAPS))
+                .build();
+    }
+
+    private static org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchIteration.Search search(Object raw) {
+        Map<String, Object> item = asMap(raw);
+        if (item == null) {
+            return null;
+        }
+        List<org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchIteration.Source> sources =
+                new ArrayList<>();
+        for (Map<String, Object> source : listOfMaps(item.get("addedSources"))) {
+            sources.add(org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchIteration.Source.builder()
+                    .id(firstText(source.get("id")))
+                    .title(clipText(firstText(source.get("title"))))
+                    .url(firstText(source.get("url")))
+                    .build());
+            if (sources.size() >= MAX_ITERATION_SOURCES) {
+                break;
+            }
+        }
+        return org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchIteration.Search.builder()
+                .queries(clipList(stringList(item.get("queries")), MAX_ITERATION_QUERIES))
+                .addedSources(sources)
+                .droppedSourceIds(clipList(
+                        stringList(item.get("droppedSourceIds")), MAX_ITERATION_SOURCES))
+                .build();
+    }
+
+    private static org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchIteration.Edit edit(Object raw) {
+        Map<String, Object> item = asMap(raw);
+        if (item == null) {
+            return null;
+        }
+        List<org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchIteration.Op> ops =
+                new ArrayList<>();
+        for (Map<String, Object> op : listOfMaps(item.get("ops"))) {
+            ops.add(org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchIteration.Op.builder()
+                    .action(firstText(op.get("action")))
+                    .reason(clipText(firstText(op.get("reason"))))
+                    .before(clipText(firstText(op.get("before"))))
+                    .after(clipText(firstText(op.get("after"))))
+                    .build());
+            if (ops.size() >= MAX_ITERATION_OPS) {
+                break;
+            }
+        }
+        return org.wwz.ai.domain.agent.ledger.model.tooloutput.DeepSearchIteration.Edit.builder()
+                .applied(item.get("applied") instanceof Boolean value ? value : null)
+                .baseVersion(integer(item.get("baseVersion")))
+                .summaryVersion(integer(item.get("summaryVersion")))
+                .ops(ops)
+                .build();
+    }
+
+    private static List<String> clipList(List<String> values, int limit) {
+        List<String> result = new ArrayList<>();
+        for (String value : values) {
+            result.add(clipText(value));
+            if (result.size() >= limit) {
+                break;
+            }
+        }
+        return result;
+    }
+
+    private static String clipText(String value) {
+        if (value == null || value.length() <= MAX_ITERATION_TEXT) {
+            return value;
+        }
+        return value.substring(0, MAX_ITERATION_TEXT) + "…";
     }
 
     private static List<ToolDisplay.Source> sources(Object... rawValues) {
         List<ToolDisplay.Source> sources = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
         for (Object raw : rawValues) {
-            for (Map<String, Object> item : listOfMaps(raw)) {
+            for (Map<String, Object> item : sourceMaps(raw)) {
                 addSource(sources, seen, item);
                 if (sources.size() >= MAX_SOURCES) {
                     return sources;
@@ -1778,9 +2144,45 @@ public final class ToolDisplayProjector {
         return sources;
     }
 
+    private static List<Map<String, Object>> sourceMaps(Object raw) {
+        List<Map<String, Object>> items = new ArrayList<>();
+        collectSourceMaps(raw, items);
+        return items;
+    }
+
+    private static void collectSourceMaps(Object raw, List<Map<String, Object>> items) {
+        if (raw == null) {
+            return;
+        }
+        if (raw instanceof CharSequence text) {
+            String trimmed = text.toString().trim();
+            if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+                try {
+                    collectSourceMaps(JSON.parse(trimmed), items);
+                } catch (RuntimeException ignored) {
+                    // Non-JSON text is not a source list.
+                }
+            }
+            return;
+        }
+        if (raw instanceof Map<?, ?> map) {
+            Map<String, Object> item = asMap(map);
+            if (item != null) {
+                items.add(item);
+            }
+            return;
+        }
+        if (raw instanceof List<?> list) {
+            for (Object value : list) {
+                collectSourceMaps(value, items);
+            }
+        }
+    }
+
     private static void addSource(List<ToolDisplay.Source> sources,
                                   Set<String> seen,
                                   Map<String, Object> item) {
+        Map<String, Object> data = asMap(item.get("data"));
         String link = firstText(item.get("link"), item.get("url"));
         String title = firstText(item.get("title"), item.get("name"));
         if (title == null && link == null) {
@@ -1790,11 +2192,60 @@ public final class ToolDisplayProjector {
         if (!seen.add(key)) {
             return;
         }
+        String faviconUrl = httpUrl(firstText(
+                item.get("faviconUrl"),
+                item.get("favicon"),
+                data == null ? null : data.get("faviconUrl"),
+                data == null ? null : data.get("favicon")));
+        String publishedDate = validPublishedDate(firstText(
+                item.get("publishedDate"),
+                item.get("published_date"),
+                data == null ? null : data.get("publishedDate"),
+                data == null ? null : data.get("published_date")));
+        String author = firstText(
+                item.get("author"),
+                data == null ? null : data.get("author"));
+        if ("unknown".equalsIgnoreCase(author)) {
+            author = null;
+        }
         sources.add(new ToolDisplay.Source(
                 title,
                 link,
-                firstText(item.get("summary"), item.get("content"), item.get("snippet"))
+                firstText(item.get("summary"), item.get("content"), item.get("snippet")),
+                faviconUrl,
+                publishedDate,
+                author
         ));
+    }
+
+    private static String validPublishedDate(String raw) {
+        if (StringUtils.isBlank(raw) || "unknown".equalsIgnoreCase(raw.trim())) {
+            return null;
+        }
+        return raw.trim();
+    }
+
+    private static List<String> imageUrls(Object raw) {
+        if (!(raw instanceof List<?> items) || items.isEmpty()) {
+            return null;
+        }
+        List<String> urls = new ArrayList<>();
+        for (Object item : items) {
+            String rawUrl = null;
+            if (item instanceof Map<?, ?> map) {
+                rawUrl = firstText(map.get("imageUrl"), map.get("image_url"), map.get("url"));
+            } else if (item != null) {
+                rawUrl = String.valueOf(item);
+            }
+            String url = httpUrl(rawUrl);
+            if (url != null && !urls.contains(url)) {
+                urls.add(url);
+            }
+            if (urls.size() >= 3) {
+                break;
+            }
+        }
+        return urls.isEmpty() ? null : urls;
     }
 
     private static ToolDisplay agent(Map<String, Object> input,
@@ -1836,7 +2287,9 @@ public final class ToolDisplayProjector {
                 || "error".equalsIgnoreCase(status);
     }
 
-    private static ToolDisplay artifacts(Object artifacts,
+    private static ToolDisplay artifacts(String normalized,
+                                         Map<String, Object> input,
+                                         Object artifacts,
                                          Map<String, Object> result,
                                          String text) {
         List<ToolDisplay.FileRef> files = fileRefs(
@@ -1845,20 +2298,42 @@ public final class ToolDisplayProjector {
                 result.get("files"),
                 result.get("produced_files"),
                 result.get("fileInfo"),
-                result.get("fileRefs")
+                result.get("fileRefs"),
+                result
         );
-        String detail = artifactText(result.get("data"));
+        String detail;
+        Object parameters = null;
+        if ("image_ocr".equals(normalized)) {
+            detail = ocrResultText(result);
+            parameters = ocrParameters(input);
+        } else if ("image_generation".equals(normalized)
+                || "image_generation_tool".equals(normalized)) {
+            detail = null;
+        } else {
+            detail = artifactText(result.get("data"));
+        }
         String explicitSummary = firstText(
                 result.get("summary"),
                 result.get("title"),
                 result.get("message")
         );
+        if ("image_ocr".equals(normalized)) {
+            explicitSummary = "识别完成";
+        }
+        if (("image_generation".equals(normalized)
+                || "image_generation_tool".equals(normalized))
+                && !files.isEmpty()) {
+            explicitSummary = files.size() == 1
+                    ? files.get(0).name()
+                    : files.size() + " 张图片";
+        }
         if (files.isEmpty()) {
             if (detail != null) {
                 return new ToolDisplay.Artifacts(
                         capText(firstText(explicitSummary, summary(result, text)), 240),
                         List.of(),
-                        detail
+                        detail,
+                        parameters
                 );
             }
             return text(summary(result, text), text);
@@ -1869,8 +2344,89 @@ public final class ToolDisplayProjector {
         return new ToolDisplay.Artifacts(
                 capText(firstText(explicitSummary, fileSummary), 240),
                 files,
-                detail
+                detail,
+                parameters
         );
+    }
+
+    private static String ocrResultText(Map<String, Object> result) {
+        Object data = result == null ? null : result.get("data");
+        String text = ocrTextFrom(data);
+        if (text == null) {
+            text = ocrTextFrom(firstText(result.get("text"), result.get("content")));
+        }
+        return text == null ? null : capText(text, MAX_TEXT);
+    }
+
+    private static String ocrTextFrom(Object data) {
+        if (data == null) {
+            return null;
+        }
+        if (data instanceof CharSequence chars) {
+            String raw = chars.toString().trim();
+            if (raw.isEmpty()) {
+                return null;
+            }
+            if (looksLikeJson(raw)) {
+                try {
+                    return ocrTextFrom(JSON.parse(raw));
+                } catch (RuntimeException ignored) {
+                    return htmlToText(raw);
+                }
+            }
+            return htmlToText(raw);
+        }
+        Map<String, Object> map = asMap(data);
+        if (map == null) {
+            return null;
+        }
+        String text = firstText(
+                map.get("text"),
+                map.get("content"),
+                map.get("result"),
+                map.get("output"),
+                map.get("markdown")
+        );
+        return text == null ? null : htmlToText(text);
+    }
+
+    private static Map<String, Object> ocrParameters(Map<String, Object> input) {
+        if (input == null || input.isEmpty()) {
+            return null;
+        }
+        String filePath = firstText(input.get("file_path"), input.get("path"), input.get("filePath"));
+        if (filePath == null) {
+            return null;
+        }
+        Map<String, Object> parameters = new LinkedHashMap<>();
+        parameters.put("file_path", filePath);
+        return parameters;
+    }
+
+    private static String htmlToText(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String text = raw;
+        if (!text.contains("<")) {
+            return text.trim();
+        }
+        text = text.replaceAll("(?is)<(script|style)[^>]*>.*?</\\1>", " ");
+        text = text.replaceAll("(?is)<br\\s*/?>", "\n");
+        text = text.replaceAll("(?is)</(div|p|li|tr|h[1-6])>", "\n");
+        text = text.replaceAll("(?is)<img[^>]*alt\\s*=\\s*\"([^\"]*)\"[^>]*>", "[图片: $1]");
+        text = text.replaceAll("(?is)<img[^>]*alt\\s*=\\s*'([^']*)'[^>]*>", "[图片: $1]");
+        text = text.replaceAll("(?is)<[^>]+>", "");
+        text = text.replace("&nbsp;", " ")
+                .replace("&amp;", "&")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'");
+        text = text.replaceAll("[ \\t]+", " ")
+                .replaceAll("\\n{3,}", "\n\n")
+                .trim();
+        return text.isEmpty() ? null : text;
     }
 
     private static String artifactText(Object data) {
@@ -1878,13 +2434,297 @@ public final class ToolDisplayProjector {
             return null;
         }
         if (data instanceof CharSequence text) {
-            return capText(text.toString(), MAX_TEXT);
+            String raw = text.toString().trim();
+            if (raw.isEmpty()) {
+                return null;
+            }
+            if (looksLikeJson(raw)) {
+                try {
+                    return artifactText(JSON.parse(raw));
+                } catch (RuntimeException ignored) {
+                    return capText(raw, MAX_TEXT);
+                }
+            }
+            return capText(raw, MAX_TEXT);
         }
+        Map<String, Object> map = asMap(data);
+        if (map == null) {
+            return null;
+        }
+        String extracted = finalDisplayText(map.get("text"));
+        if (extracted == null) {
+            extracted = finalDisplayText(map.get("content"));
+        }
+        if (extracted == null) {
+            extracted = finalDisplayText(map.get("output"));
+        }
+        if (extracted == null) {
+            extracted = firstText(map.get("message"), map.get("summary"));
+        }
+        return extracted == null ? null : capText(extracted, MAX_TEXT);
+    }
+
+    /**
+     * 终端类工具展示给用户的“最终结果”文本。
+     *
+     * <p>Code Mode / host.exec 等工具会返回带 stdout、exit_code、duration_ms 等字段的
+     * 结果对象；Python 代码也常把诊断字典 print 到 stdout。展示层只取真正的输出正文，
+     * 不把传输字段、执行元数据或 JSON 包装器直接铺给用户。账本与模型 observation
+     * 仍保留完整结构化数据，这里只影响 UI display。</p>
+     */
+    private static String finalDisplayText(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof CharSequence text) {
+            return normalizeStructuredOutput(text.toString());
+        }
+        if (value instanceof Number || value instanceof Boolean) {
+            return String.valueOf(value);
+        }
+        if (value instanceof List<?> list) {
+            List<String> parts = new ArrayList<>();
+            for (Object item : list) {
+                String part = finalDisplayText(item);
+                if (StringUtils.isNotBlank(part)) {
+                    parts.add(part);
+                }
+            }
+            return parts.isEmpty() ? null : capText(String.join("\n", parts), MAX_TEXT);
+        }
+        if (value instanceof Map<?, ?> map) {
+            String known = knownOutputText(map);
+            if (known != null) {
+                return capText(known, MAX_TEXT);
+            }
+            if (map.size() == 1) {
+                Object only = map.values().iterator().next();
+                if (only instanceof Map<?, ?> || only instanceof List<?>) {
+                    String nested = finalDisplayText(only);
+                    if (nested != null) {
+                        return capText(nested, MAX_TEXT);
+                    }
+                }
+            }
+            List<String> nestedParts = new ArrayList<>();
+            for (Object item : map.values()) {
+                if (item instanceof Map<?, ?> child) {
+                    String childText = knownOutputText(child);
+                    if (childText != null && StringUtils.isNotBlank(childText)) {
+                        nestedParts.add(childText);
+                    }
+                }
+            }
+            if (!nestedParts.isEmpty()) {
+                return capText(String.join("\n", nestedParts), MAX_TEXT);
+            }
+            return capText(plainMapText(map), MAX_TEXT);
+        }
+        return String.valueOf(value);
+    }
+
+    private static String normalizeStructuredOutput(String text) {
+        if (StringUtils.isBlank(text)) {
+            return text;
+        }
+        String trimmed = text.trim();
+        boolean mapping = trimmed.startsWith("{");
+        boolean sequence = trimmed.startsWith("[");
+        if (!mapping && !sequence) {
+            return text;
+        }
+        Object parsed = parseStructuredOutput(trimmed);
+        if (parsed == null) {
+            String partial = extractTruncatedJsonText(trimmed);
+            return partial == null ? text : partial;
+        }
+        String normalized = finalDisplayText(parsed);
+        return normalized == null ? text : normalized.stripTrailing();
+    }
+
+    private static String extractTruncatedJsonText(String text) {
+        for (String key : List.of("stdout", "output", "result", "preview", "text", "content", "message", "stderr", "error")) {
+            String marker = "\"" + key + "\":\"";
+            int start = text.indexOf(marker);
+            if (start < 0) {
+                continue;
+            }
+            int valueStart = start + marker.length();
+            int valueEnd = valueStart;
+            boolean escaped = false;
+            while (valueEnd < text.length()) {
+                char current = text.charAt(valueEnd);
+                if (escaped) {
+                    escaped = false;
+                } else if (current == '\\') {
+                    escaped = true;
+                } else if (current == '"') {
+                    break;
+                }
+                valueEnd++;
+            }
+            String fragment = text.substring(valueStart, valueEnd);
+            try {
+                Object decoded = JSON.parse("\"" + fragment + "\"");
+                if (decoded instanceof String value && StringUtils.isNotBlank(value)) {
+                    return value.replace("\r\n", "\n").replace('\r', '\n').stripTrailing();
+                }
+            } catch (RuntimeException ignored) {
+                return fragment.stripTrailing();
+            }
+        }
+        return null;
+    }
+
+    private static Object parseStructuredOutput(String text) {
         try {
-            return capText(JSON.toJSONString(data), MAX_TEXT);
+            Object parsed = JSON.parse(
+                    normalizePythonLiterals(text),
+                    Feature.OrderedField,
+                    Feature.AllowSingleQuotes,
+                    Feature.AllowUnQuotedFieldNames
+            );
+            return parsed instanceof Map<?, ?> || parsed instanceof List<?> ? parsed : null;
         } catch (RuntimeException ignored) {
             return null;
         }
+    }
+
+    private static String normalizePythonLiterals(String text) {
+        StringBuilder out = new StringBuilder(text.length());
+        char quote = 0;
+        for (int index = 0; index < text.length(); index++) {
+            char current = text.charAt(index);
+            if (quote != 0) {
+                out.append(current);
+                if (current == '\\' && index + 1 < text.length()) {
+                    out.append(text.charAt(++index));
+                } else if (current == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (current == '\'' || current == '"') {
+                quote = current;
+                out.append(current);
+                continue;
+            }
+            if (!isWordChar(text, index - 1)) {
+                if (text.startsWith("True", index) && !isWordChar(text, index + 4)) {
+                    out.append("true");
+                    index += 3;
+                    continue;
+                }
+                if (text.startsWith("False", index) && !isWordChar(text, index + 5)) {
+                    out.append("false");
+                    index += 4;
+                    continue;
+                }
+                if (text.startsWith("None", index) && !isWordChar(text, index + 4)) {
+                    out.append("null");
+                    index += 3;
+                    continue;
+                }
+            }
+            out.append(current);
+        }
+        return out.toString();
+    }
+
+    private static boolean isWordChar(String text, int index) {
+        if (index < 0 || index >= text.length()) {
+            return false;
+        }
+        char current = text.charAt(index);
+        return Character.isLetterOrDigit(current) || current == '_';
+    }
+
+    private static String knownOutputText(Map<?, ?> map) {
+        boolean found = false;
+        LinkedHashSet<String> parts = new LinkedHashSet<>();
+        for (int priority = 0; priority <= 2; priority++) {
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (entry.getKey() == null) {
+                    continue;
+                }
+                String key = String.valueOf(entry.getKey());
+                if (outputFieldPriority(key) != priority) {
+                    continue;
+                }
+                found = true;
+                String text = finalDisplayText(entry.getValue());
+                if (StringUtils.isNotBlank(text)) {
+                    parts.add(text.strip());
+                }
+            }
+        }
+        if (!found) {
+            return null;
+        }
+        return parts.isEmpty() ? "" : String.join("\n", parts);
+    }
+
+    private static int outputFieldPriority(String key) {
+        String normalized = key.trim().toLowerCase(Locale.ROOT);
+        if ("stdout".equals(normalized) || normalized.endsWith("_stdout")) {
+            return 0;
+        }
+        if ("output".equals(normalized)
+                || "result".equals(normalized)
+                || "preview".equals(normalized)
+                || "text".equals(normalized)
+                || "content".equals(normalized)
+                || "text/plain".equals(normalized)
+                || normalized.endsWith("_output")
+                || normalized.endsWith("_result")) {
+            return 1;
+        }
+        if ("stderr".equals(normalized)
+                || "error".equals(normalized)
+                || "message".equals(normalized)
+                || normalized.endsWith("_stderr")
+                || normalized.endsWith("_error")
+                || normalized.endsWith("_message")) {
+            return 2;
+        }
+        return -1;
+    }
+
+    private static String plainMapText(Map<?, ?> map) {
+        StringBuilder out = new StringBuilder();
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            if (entry.getKey() == null) {
+                continue;
+            }
+            if (out.length() > 0) {
+                out.append('\n');
+            }
+            out.append(entry.getKey()).append(": ").append(plainValueText(entry.getValue()));
+        }
+        return out.toString();
+    }
+
+    private static String plainValueText(Object value) {
+        if (value == null) {
+            return "";
+        }
+        if (value instanceof CharSequence text) {
+            return normalizeStructuredOutput(text.toString());
+        }
+        if (value instanceof Map<?, ?> map) {
+            return plainMapText(map).replace('\n', ' ');
+        }
+        if (value instanceof List<?> list) {
+            List<String> parts = new ArrayList<>();
+            for (Object item : list) {
+                String part = plainValueText(item);
+                if (StringUtils.isNotBlank(part)) {
+                    parts.add(part);
+                }
+            }
+            return String.join(", ", parts);
+        }
+        return String.valueOf(value);
     }
 
     private static ToolDisplay mcp(String name,
@@ -1957,7 +2797,14 @@ public final class ToolDisplayProjector {
                         name,
                         path,
                         firstText(item.get("mimeType"), item.get("mime"), item.get("type")),
-                        longNumber(item.get("fileSize"), item.get("size"))
+                        longNumber(item.get("fileSize"), item.get("size")),
+                        firstText(
+                                item.get("domainUrl"),
+                                item.get("previewUrl"),
+                                item.get("ossUrl"),
+                                item.get("downloadUrl"),
+                                item.get("url")
+                        )
                 ));
                 if (files.size() >= MAX_FILES) {
                     return files;

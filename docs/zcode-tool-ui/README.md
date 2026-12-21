@@ -135,7 +135,7 @@ MCP compact 结果在 ZCode 那边都是 UI sans，必须显式 `font-family: va
 | --- | --- |
 | Read | **空**。`canToggle=false` + `content=null`，失败态也不给展开入口 |
 | Edit 单文件 | 有 patch → **只有内联 diff**（Parameters 被关掉）；无 patch → Parameters + Result；失败 → 只有 Error |
-| Edit 多文件 | 主行只做总览（展开后隐藏总 diffCount），逐文件子卡挂在 `border-l` 导轨下，各自带自己的 diff |
+| Edit 多文件 | 主行只做总览（文件 chips 与总 diffCount 在折叠/展开态均常驻），逐文件子卡挂在 `border-l` 导轨下，各自带自己的 diff |
 | Write | 合成「整文件新增」patch（`buildWriteDiffCode`）走内联 diff |
 | Bash | `$ 命令` + `ScrollFadeViewport` 吸底输出；无输出时一行文本 |
 | MCP | **结果一级**（compact / 错误 / 空态三分支）+ **「调用详情」二级折叠**装参数 |
@@ -171,14 +171,50 @@ MCP compact 结果在 ZCode 那边都是 UI sans，必须显式 `font-family: va
 | `Read` | `read.tsx` | SearchIcon +「读取 / 正在读取」+ 文件 chip（按后缀着色图标 + 截断文件名）+ 父目录；chip 可点开代码查看器 | 无（`canToggle: false`） | 已对齐 |
 | `Write` / `Edit` / `ApplyPatch` | `edit.tsx` | PencilIcon +「写入 / 编辑 / 删除 / 已编辑…」+ 文件 chip + `+A −B`；多文件时主行显示「N 个文件」 | 内联 diff 预览（`EditInlineDiffContent`，首帧纯文本 + 异步补 Shiki token）；多文件时每文件拆一个子卡 | 已对齐 |
 | `Bash` | `execute.tsx` | SquareTerminalIcon +「终端 / 正在执行」+ 等宽命令（收起态用 sans） | 边框卡片：`$ 命令` + `ExecuteOutput`（`max-h-[5lh]`，程序吸底 + 用户上滚即冻结） | 已对齐 |
-| `Glob` / `Grep` / `WebFetch` / `WebSearch` | `search.tsx` | SearchIcon +「搜索」+ 一整句「在 X 中查找 Y」/「列出 X」 | 无（`canToggle: false`） | 已对齐 |
+| `Glob` / `Grep` | `search.tsx` | SearchIcon +「搜索」+ 一整句「在 X 中查找 Y」/「列出 X」 | 无（`canToggle: false`） | 已对齐 |
+| `WebSearch` | 独立 `web_search` 卡 | SearchIcon +「聚合检索「query」」+ 右侧耗时 | 站点 favicon、标题链接与域名列表（可展开） | 已对齐 |
+| `WebFetch` | 独立 `web_fetch` 卡 | 外链图标 +「阅读 `<domain>`」+ 外链图标 + 右侧耗时 | 无；整段可点击新标签打开抓取 URL | 已对齐 |
 | —（复合 `kind: executeGroup`） | `execute-group.tsx` | SquareTerminalIcon +「终端」+「N 个命令 / N 个失败 / N 个已停止」 | 列各条命令 | — |
 | —（复合 `kind: changesGroup`） | `changes-group.tsx` | PencilIcon +「更改」+「N 个文件 / N 个工具」 | 列各文件变更（`QueuedSummaryContent` 摘要滚动的主用例） | — |
 
-本项目终端族适配（2026-12-19）：`exec_command` / `write_stdin` / `code_execution` /
+本项目终端族适配（2026-12-20）：`exec_command` / `write_stdin` / `code_execution` /
 `code_mode` / `host_cli` 各自拥有独立 `display.kind`，前端共用 `TerminalToolCall`
 但分别显示「执行命令 / 终端写入 / 运行 Python / 运行 JS / 主机 CLI」，不再共用旧的
-`bash / command` 展示类型。
+`bash / command` 展示类型。摘要主文本优先展示模型填写的 `intent`（调用目的），
+摘要主文本在折叠和展开都常驻显示，不会在展开后收回（有 `intent` 显示 `intent`，
+缺失时回退到命令 / 源码首行）；所有工具卡的头部摘要、次级文本、文件 chips 与 diff
+计数都遵循同一规则；展开后的命令 / 代码与输出统一使用 `text-ui-caption`
+（13px，输出 `leading-5`），比摘要行小一档，贴近 ZCode 终端卡的阅读密度。
+`code_execution` 保留原来的 Python 入参代码展示，只把出参
+收敛为最终输出正文：代码/命令下方直接接 `ExecuteOutput`，不再增加「结果」标题或
+额外操作按钮，也不展示状态、截断或同步等附加字段。投影层会从 `code_mode` /
+`code_execution` 的结构化结果中提取 `stdout`、`stderr`、`result`、`preview` 等
+最终文本，剥离 `exit_code`、`duration_ms`、`truncated`、`hostExec*` 等包装字段，
+避免把 JSON 信封直接展示给用户；`code_mode` 有主输出字段时只展示该字段，不再铺开
+外层诊断字段。
+
+Browser / 产物卡适配（2026-12-20）：`browser` 把 `args` 按 shell 引号规则拼成一条 CLI
+命令，摘要同样在折叠与展开态常驻显示，展开后显示 `$ 命令` 与 `ExecuteOutput`（字号
+与终端卡一致）；失败时从 `detail.stderr` 的 JSON 中取
+具体 `error.message`，并让失败卡保持可展开。图片生成卡只保留图片文件引用，在工具行
+下方显示缩略图小窗，不再渲染“图片生成完成”文本；OCR 只显示识别文本，调用详情只保留
+`file_path`。旧 `Bash` 历史记录也映射为执行命令卡，避免直接展示 JSON 信封。
+
+Web 搜索卡适配（2026-12-20）：`WebSearch` 从通用 `search` 拆出独立 `web_search`
+展示卡。折叠态为 SearchIcon +「聚合检索「query」」+ 右侧耗时（`14.0s`）；展开后
+按 `ml-2 border-l pl-3.5` 左侧竖线列出结果，每行是站点 favicon（优先用搜索源返回的
+`faviconUrl`，源未提供或加载失败时由后端 `/api/agent/favicon?domain=...` 解析首页声明与常见路径，
+同域名并发合并并落盘缓存；仍失败回退域名首字母圆标）、
+带下划线的标题链接和灰色域名，不展示 `snippet` / `provider` / `reminder` 等原始字段。
+有有效 `publishedDate` 时显示短日期标签；`imageUrls` 非空时最多展示 3 张缩略图，
+点击新标签打开原图，默认无图时不显示图片墙。箭头在该卡上常显，页面内其它普通搜索卡
+保持原有不可展开单行摘要。DeepSearch 来源卡片（`SearchListRenderer`）复用同一个
+`SearchSiteIcon` 图标回退与短日期标签，不展示 `author` / `timeFilter`。
+
+Web 抓取卡适配（2026-12-20）：`WebFetch` 从通用 `search` 拆出独立 `web_fetch`
+展示卡。折叠态为外链图标 +「阅读 `<domain>`」+ 外链图标，右侧显示耗时（`5.8s`）；
+有 URL 时整段渲染为 `<a target="_blank" rel="noopener noreferrer">`，点击直接跳转
+模型实际抓取的页面。不展示 `content` / `prompt` 等原始字段，失败时保留具体错误原因。
 
 ### 3.2 待办 / 提问 / 计划 / 模式 / 上下文 / 技能
 
@@ -591,14 +627,20 @@ border-radius 9999px · min-height/min-width 32px · 色 var(--chat-border)
 - 对话区滚动容器（`components/ui/message-scroller.tsx`）本来就用
   `scrollbar-thin scrollbar-gutter-stable`，与 ZCode `ConversationTimeline.tsx:1749` 一致。
 
-### 9.6 MCP 三档分支补正（`tools/McpToolCall.tsx`）
+### 9.6 MCP 结果优先与参数折叠（`tools/McpToolCall.tsx`）
 
-三档判据本身已经对齐（`isCompactMcpResult` 已含 `!looksLikeJson`），本批补两处：
+MCP 卡按 ZCode 的层级组织，不再把调用元数据铺在结果前面：
 
-- **失败结果段**：`.kimi-tool-mcp-error-box` 的 `font-family` 从等宽改回 **UI sans** ——
-  ZCode 那边是普通 `<p className="text-ui-base text-destructive">`，不是代码块。
-- **空态分两支**：运行中（对齐 ZCode `pending`）套一层浅色描边卡（`.kimi-tool-mcp-compact`），
-  已结束才是一行纯文本（`.kimi-tool-mcp-empty`）。之前两种情况都是纯文本，视觉上分不开。
+- **结果一级**：compact 短文本直接显示；失败态只显示错误正文；其余结果进入 ZCode 风格
+  `CodeBlock`（`components/ai-elements/code-block.tsx`，使用 `shikiTokens` 原地着色）：
+  限高 `max-h-72` 滚动，JSON 开启语法高亮，非 JSON 走日志文本；标题栏提供“自动换行”
+  和“复制结果”，不再按前 8 行截断，也不再出现“展开完整结果”按钮。首帧先渲染与高亮
+  同布局的完整纯文本，token 到位只原地换色，不经过懒加载 Suspense / Shadow DOM 的
+  空白切换，避免展开工具卡时闪一下。
+- **调用详情二级**：description 与参数收进共享 `ToolParametersView`，参数按字段展示；
+  结果缺失的 pending / running 状态显示“调用中…”，完成态无内容时不留下死行。
+- 错误正文仍使用 UI sans 的浅色提示块，失败状态词带
+  `statusTitle` 原文提示。
 
 
 ## 十、第九批：子智能体统一（时间线卡 / 右上角面板 / 工作区 tab）
@@ -730,6 +772,9 @@ border-radius 9999px · min-height/min-width 32px · 色 var(--chat-border)
 - **点工具卡 → 开一个真实的任务预览 tab**（`kind: "task"`）：与文件 / source /
   子智能体详情**同一套挂载机制**，身份键 `taskTabKey(getStableTaskIdentity(task))`，
   重复点同一个任务只激活原 tab（复用 `openedAt`）。
+- 任务 tab 标题统一使用 `toolLabel(toolName)`（生图显示“生成图片”），不再直接暴露
+  内部工具名。任务预览主文件优先查会话文件目录；目录尚未刷新时 `artifacts` 展示回退到
+  `display.files[].url`，生图任务打开即是图片而不是文件名文本。
 - **tab 只存身份 + 兜底快照**：`taskKey` / `title` / `fallbackTask`。实时任务由宿主
   在渲染时按 `taskKey` 回找（`ChatView.renderTaskTab`，倒序遍历 `chatList` →
   流式 `taskList`/`workspaceStreamTask` → 兜底快照），**不能**把打开瞬间的快照

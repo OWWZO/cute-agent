@@ -5,7 +5,7 @@ import hashlib
 import json
 import re
 from typing import Iterable
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import unquote, urlsplit
 
 from cute_tool.model.document import Doc
 from cute_tool.model.research import SourceRecord
@@ -18,10 +18,24 @@ _INTERNAL_SOURCE_ID_PATTERN = re.compile(
     r"|(?<![A-Za-z0-9_/:?&=#.-])R\d+-S\d+(?![A-Za-z0-9_/.-])",
     re.IGNORECASE,
 )
+_TRACKING_PARAMS = {
+    "spm",
+    "from",
+    "ref",
+    "share_token",
+    "fbclid",
+    "gclid",
+    "dclid",
+    "msclkid",
+    "mc_cid",
+    "mc_eid",
+    "igshid",
+    "si",
+}
 
 
 def normalize_url(url: str) -> str:
-    """规范化 URL，避免同一页面因 fragment 或末尾斜杠重复计数。"""
+    """规范化 URL，避免跟踪参数、fragment 或末尾斜杠导致重复计数。"""
     value = (url or "").strip()
     if not value:
         return ""
@@ -29,16 +43,34 @@ def normalize_url(url: str) -> str:
         parsed = urlsplit(value)
     except ValueError:
         return value
+    scheme = parsed.scheme.lower()
+    host = (parsed.hostname or "").lower()
+    if not scheme or not host:
+        return value
+    port = parsed.port
+    if (scheme == "http" and port == 80) or (scheme == "https" and port == 443):
+        port = None
+    netloc = host
+    if port:
+        netloc = f"{netloc}:{port}"
+    if parsed.username:
+        credentials = parsed.username
+        if parsed.password:
+            credentials += f":{parsed.password}"
+        netloc = f"{credentials}@{netloc}"
     path = parsed.path.rstrip("/") or "/"
-    return urlunsplit(
-        (
-            parsed.scheme.lower(),
-            parsed.netloc.lower(),
-            path,
-            parsed.query,
-            "",
-        )
-    )
+    kept_query: list[str] = []
+    for part in (parsed.query or "").split("&"):
+        if not part:
+            continue
+        raw_key = part.split("=", 1)[0]
+        key = unquote(raw_key).lower()
+        if key.startswith("utm_") or key in _TRACKING_PARAMS:
+            continue
+        kept_query.append(part)
+    kept_query.sort()
+    query = "&".join(kept_query)
+    return f"{scheme}://{netloc}{path}" + (f"?{query}" if query else "")
 
 
 def content_hash(content: str) -> str:
@@ -79,6 +111,10 @@ class SourceLedger:
             source_id = f"R{round_no}-S{round_count}"
             data = doc.data if isinstance(doc.data, dict) else {}
             query = str(data.get("search_query") or default_query or "").strip()
+            published_date = str(
+                data.get("publishedDate") or "unknown"
+            ).strip() or "unknown"
+            author = str(data.get("author") or "unknown").strip() or "unknown"
             record = SourceRecord(
                 source_id=source_id,
                 round=round_no,
@@ -90,7 +126,24 @@ class SourceLedger:
                 origin=str(data.get("origin") or "").strip(),
                 depth=int(data.get("depth", 0) or 0),
                 parent_url=normalize_url(data.get("parent_url", "")),
-                original_url=normalize_url(data.get("original_url", "")),
+                original_url=str(data.get("original_url") or "").strip(),
+                published_date=published_date,
+                author=author,
+                favicon_url=str(
+                    data.get("faviconUrl") or data.get("favicon") or ""
+                ).strip(),
+                images=list(data.get("images") or []),
+                time_filter=(
+                    dict(data["timeFilter"])
+                    if isinstance(data.get("timeFilter"), dict)
+                    else None
+                ),
+                date_scope=(
+                    dict(data["dateScope"])
+                    if isinstance(data.get("dateScope"), dict)
+                    else None
+                ),
+                date_scope_match=data.get("dateScopeMatch"),
             )
             if isinstance(doc.data, dict):
                 doc.data["source_id"] = source_id
@@ -151,6 +204,8 @@ class SourceLedger:
                 "url": record.url,
                 "used": record.used,
                 "dropped_reason": record.dropped_reason,
+                "publishedDate": record.published_date,
+                "dateScopeMatch": record.date_scope_match,
             }
             for record in self.records
         ]
@@ -188,6 +243,9 @@ class SourceLedger:
                     "url": record.url,
                     "title": record.title,
                     "query": record.query,
+                    "publishedDate": record.published_date,
+                    "author": record.author,
+                    "dateScopeMatch": record.date_scope_match,
                     "content": content,
                 }
             )

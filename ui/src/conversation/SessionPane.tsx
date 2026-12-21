@@ -5,7 +5,10 @@ import type { OpenToolPreviewHandler } from "@/components/Dialogue/tools/toolPre
 
 import { ConversationTimeline } from "./render/ConversationTimeline";
 import type { ConversationProjectionView } from "./data/useConversationProjection";
-import type { ToolCardModel } from "./render/toolCardModel";
+import type {
+  ToolCardOpenOptions,
+  ToolCardModel,
+} from "./render/toolCardModel";
 import type { ToolPreviewRef } from "./render/toolPreviewRef";
 
 type SessionPaneProps = {
@@ -14,7 +17,10 @@ type SessionPaneProps = {
   emptyHint?: string;
   sessionArtifactFiles?: CHAT.TFile[];
   onChangeFile?: CHAT.OpenFileHandler;
-  onOpenToolCard?: (model: ToolCardModel) => void;
+  onOpenToolCard?: (
+    model: ToolCardModel,
+    options?: ToolCardOpenOptions
+  ) => void;
   onOpenAgent?: (
     ref: ToolPreviewRef,
     model: ToolCardModel

@@ -25,9 +25,11 @@ public class DeepSearchFileNameTest {
     public void shouldAcceptReportNameUpToTwentyCharacters() {
         Assert.assertNull(DeepSearchFileNamePolicy.validateReportFileName("一一一一一一一一一一一一一一一一一.md"));
         Assert.assertNotNull(DeepSearchFileNamePolicy.validateReportFileName("一一一一一一一一一一一一一一一一一一.md"));
-        Assert.assertTrue(DeepSearchFileNamePolicy.defaultReportFileName()
+        Assert.assertTrue(DeepSearchFileNamePolicy.uniqueReportFileName("深度搜索报告")
                 .matches("深度搜索报告-\\d{9}\\.md"));
-        Assert.assertTrue(DeepSearchFileNamePolicy.defaultReportFileName().length() <= 20);
+        Assert.assertTrue(DeepSearchFileNamePolicy.uniqueReportFileName("深度搜索报告").length() <= 20);
+        Assert.assertEquals("", DeepSearchFileNamePolicy.resolveReportFileName(null));
+        Assert.assertEquals("", DeepSearchFileNamePolicy.resolveReportFileName("  "));
     }
 
     @Test
@@ -36,21 +38,13 @@ public class DeepSearchFileNameTest {
     }
 
     @Test
-    public void shouldUseReadableNameInsteadOfTruncatingLongReportName() {
+    public void shouldReportInvalidLongReportNameInsteadOfTruncating() {
         String longName = "截至2026年人形机器人技术路线、执行器、减速器、灵巧手和感知能力的完整证据链研究报告.md";
-        String reportFileName = DeepSearchFileNamePolicy.resolveReportFileName(longName);
-
         Assert.assertNotNull(DeepSearchFileNamePolicy.validateReportFileName(longName));
-        Assert.assertTrue(reportFileName.startsWith("深度搜索报告-"));
-        Assert.assertTrue(reportFileName.endsWith(".md"));
-        Assert.assertTrue(DeepSearchFileNamePolicy.buildSearchResultFileName(reportFileName)
-                .endsWith("_search_result.txt"));
-        Assert.assertTrue(DeepSearchFileNamePolicy.buildSearchResultFileName(reportFileName)
-                .startsWith("深度搜索报告-"));
     }
 
     @Test
-    public void shouldUseTheFallbackForOtherReportTypes() {
+    public void shouldHonorExplicitFallbackForOtherReportTypes() {
         Assert.assertEquals("数据分析报告.md",
                 DeepSearchFileNamePolicy.resolveReportFileName(null, "数据分析报告.md"));
     }

@@ -13,13 +13,12 @@
 import asyncio
 import json
 import os
+from datetime import date, datetime, time, timezone
 from loguru import logger
 from abc import ABC, abstractmethod
 from typing import Any, List
 from urllib.parse import quote
 import aiohttp
-from bs4 import BeautifulSoup
-import trafilatura
 
 try:
     from ddgs import DDGS
@@ -28,6 +27,17 @@ except ImportError:
 
 from cute_tool.model.document import Doc
 from cute_tool.tool.search_component.domain_filters import apply_domain_filters
+from cute_tool.tool.search_component.providers.common import (
+    extract_image_urls,
+    first_non_blank,
+    normalize_doc,
+)
+from cute_tool.tool.search_component.time_filter import (
+    append_query_date_hint,
+    build_image_result,
+    build_time_filter,
+    relative_window,
+)
 from cute_tool.util.log_util import timer
 
 
@@ -79,123 +89,6 @@ class SearchBase(ABC):
         """调用方传入条数时优先使用，否则沿用 SEARCH_COUNT。"""
         return limit if limit and limit > 0 else self._count
 
-    @staticmethod
-    async def _fetch_content_with_jina_reader(source_url: str, timeout: int) -> str:
-        """优先通过 Jina Reader 抓取清洗后的正文。"""
-        if not _search_url_ok(source_url):
-            return ""
-        headers = {
-            "Content-Type": "application/json",
-            "X-Return-Format": "text",
-            "X-Timeout": str(timeout),
-        }
-        jina_api_key = (os.getenv("JINA_API_KEY") or "").strip()
-        if jina_api_key:
-            headers["Authorization"] = f"Bearer {jina_api_key}"
-        client_timeout = aiohttp.ClientTimeout(connect=5, total=timeout)
-        try:
-            async with aiohttp.ClientSession() as session:
-                async with session.post(
-                    "https://r.jina.ai/",
-                    **_request_kwargs(
-                        json={"url": source_url},
-                        headers=headers,
-                        timeout=client_timeout,
-                    ),
-                ) as response:
-                    if response.status != 200:
-                        logger.debug(f"jina reader skipped: status={response.status}")
-                        return ""
-                    content = (await response.text()).strip()
-                    return content
-        except Exception as e:
-            logger.debug(f"jina reader error: {e}")
-            return ""
-
-    @staticmethod
-    async def _fetch_content_with_direct_http(source_url: str, timeout: int) -> str:
-        """Jina Reader 不可用时，直接抓取并提取网页正文。"""
-        if not _search_url_ok(source_url):
-            return ""
-        client_timeout = aiohttp.ClientTimeout(connect=5, total=timeout)
-        try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(
-                    source_url,
-                    **_request_kwargs(timeout=client_timeout),
-                ) as response:
-                    content_type = (response.content_type or "").lower()
-                    if content_type not in [
-                        "text/html",
-                        "application/xhtml+xml",
-                        "text/plain",
-                        "text/xml",
-                        "application/json",
-                        "application/xml",
-                        "application/octet-stream",
-                    ]:
-                        logger.debug(
-                            f"parser content-type not supported: {response.content_type}"
-                        )
-                        return ""
-                    raw_bytes = await response.read()
-        except Exception as e:
-            logger.debug(f"parser error: {e}")
-            return ""
-
-        try:
-            raw_text = raw_bytes.decode("utf-8")
-        except UnicodeDecodeError:
-            raw_text = raw_bytes.decode("gb2312", errors="ignore")
-
-        if content_type in {"text/html", "application/xhtml+xml"}:
-            try:
-                extracted = trafilatura.extract(
-                    raw_text,
-                    url=source_url,
-                    output_format="markdown",
-                    include_comments=False,
-                    include_tables=True,
-                    include_links=True,
-                )
-            except Exception as e:
-                logger.debug(f"trafilatura error: {e}")
-                extracted = None
-            if extracted and extracted.strip():
-                return extracted.strip()
-
-        soup = BeautifulSoup(raw_text, "html.parser")
-        return soup.get_text(" ", strip=True)
-
-    @staticmethod
-    @timer()
-    async def parser(docs: List[Doc], timeout: int = 15, **kwargs) -> List[Doc]:
-        use_jina_reader = kwargs.get("use_jina_reader", True)
-
-        async def _resolve_content(doc: Doc) -> str:
-            # Jina 负责清洗正文但属于外部依赖；空结果或异常时必须回退直连，不能丢弃搜索命中。
-            # 深度搜索默认改为直连抓取，只有显式开启时才尝试 Jina Reader。
-            if use_jina_reader:
-                jina_timeout = int(os.getenv("JINA_READER_TIMEOUT", timeout))
-                jina_content = await SearchBase._fetch_content_with_jina_reader(
-                    doc.link, jina_timeout
-                )
-                if jina_content and jina_content.strip():
-                    return jina_content.strip()
-            direct_content = await SearchBase._fetch_content_with_direct_http(
-                doc.link, timeout
-            )
-            return direct_content.strip() if direct_content else ""
-
-        async with asyncio.TaskGroup() as tg:
-            tasks = [tg.create_task(_resolve_content(doc)) for doc in docs]
-
-        for doc, task in zip(docs, tasks):
-            result = task.result()
-            if result:
-                doc.content = result
-        return docs
-
     @timer()
     async def search_and_dedup(
         self, query: str, request_id: str = None, *args, **kwargs
@@ -210,8 +103,9 @@ class SearchBase(ABC):
             limit=kwargs.pop("limit", None),
             allowed_domains=kwargs.pop("allowed_domains", None),
             blocked_domains=kwargs.pop("blocked_domains", None),
-            parse_content=kwargs.pop("parse_content", True),
-            use_jina_reader=kwargs.pop("use_jina_reader", True),
+            start_date=kwargs.pop("start_date", None),
+            end_date=kwargs.pop("end_date", None),
+            include_images=kwargs.pop("include_images", False),
         )
 
 
@@ -238,6 +132,35 @@ class DDGSearch(SearchBase):
             kwargs.get("allowed_domains"),
             kwargs.get("blocked_domains"),
         )
+        start_date = kwargs.get("start_date")
+        end_date = kwargs.get("end_date")
+        include_images = bool(kwargs.get("include_images"))
+        window = relative_window(start_date, end_date)
+        timelimit = {
+            "day": "d",
+            "week": "w",
+            "month": "m",
+            "year": "y",
+        }.get(window) if window else None
+        if start_date or end_date:
+            if not timelimit:
+                filtered_query = append_query_date_hint(
+                    filtered_query, start_date, end_date
+                )
+        time_filter = (
+            build_time_filter(self._engine, start_date, end_date)
+            if timelimit
+            else build_time_filter(
+                self._engine,
+                start_date,
+                end_date,
+                mode="query",
+                reason="DDGS only maps exact relative windows",
+            )
+            if start_date or end_date
+            else None
+        )
+        image_result = build_image_result(self._engine, include_images)
 
         def _run_text_search() -> List[dict]:
             client_kwargs: dict[str, Any] = {"timeout": self._timeout}
@@ -245,26 +168,42 @@ class DDGSearch(SearchBase):
             if proxy:
                 client_kwargs["proxy"] = proxy
             client = DDGS(**client_kwargs)
-            results = client.text(
-                filtered_query,
-                region=self._region,
-                safesearch=self._safesearch,
-                max_results=self._resolve_count(limit),
-            )
+            search_kwargs: dict[str, Any] = {
+                "region": self._region,
+                "safesearch": self._safesearch,
+                "max_results": self._resolve_count(limit),
+            }
+            if timelimit:
+                search_kwargs["timelimit"] = timelimit
+            results = client.text(filtered_query, **search_kwargs)
             return list(results) if results else []
 
         raw_results = await asyncio.to_thread(_run_text_search)
-        return [
-            Doc(
-                doc_type="web_page",
-                content=item.get("body", "") or item.get("snippet", ""),
-                title=item.get("title", ""),
-                link=item.get("href", item.get("url", "")),
-                data={"search_engine": self._engine},
+        docs = []
+        for item in raw_results:
+            if not isinstance(item, dict):
+                continue
+            doc = normalize_doc(
+                item.get("title"),
+                item.get("href", item.get("url", "")),
+                item.get("body", "") or item.get("snippet", ""),
+                self._engine,
+                extra={
+                    "publishedDate": first_non_blank(
+                        item.get("publishedDate"),
+                        item.get("published_date"),
+                        item.get("date"),
+                    ),
+                    "author": item.get("author"),
+                    "faviconUrl": item.get("favicon"),
+                    "images": extract_image_urls(item.get("images")),
+                    "timeFilter": time_filter,
+                    "imageResult": image_result,
+                },
             )
-            for item in raw_results
-            if item.get("href", item.get("url", ""))
-        ]
+            if doc is not None:
+                docs.append(doc)
+        return docs
 
 
 class BingSearch(SearchBase):
@@ -321,6 +260,17 @@ class BingSearch(SearchBase):
             kwargs.get("allowed_domains"),
             kwargs.get("blocked_domains"),
         )
+        start_date = kwargs.get("start_date")
+        end_date = kwargs.get("end_date")
+        include_images = bool(kwargs.get("include_images"))
+        if start_date or end_date:
+            filtered_query = append_query_date_hint(
+                filtered_query, start_date, end_date
+            )
+        time_filter = build_time_filter(
+            self._engine, start_date, end_date
+        )
+        image_result = build_image_result(self._engine, include_images)
         body = self.construct_body(filtered_query, request_id, limit)
         async with aiohttp.ClientSession() as session:
             async with session.post(
@@ -332,16 +282,35 @@ class BingSearch(SearchBase):
                 ),
             ) as response:
                 result = json.loads(await response.text())
-                return [
-                    Doc(
-                        doc_type="web_page",
-                        content=item.get("snippet", ""),
-                        title=item.get("name", ""),
-                        link=item.get("url", ""),
-                        data={"search_engine": self._engine},
+                docs = []
+                for item in result.get("webPages", {}).get("value", []):
+                    if not isinstance(item, dict):
+                        continue
+                    doc = normalize_doc(
+                        item.get("name"),
+                        item.get("url"),
+                        item.get("snippet"),
+                        self._engine,
+                        extra={
+                            "publishedDate": first_non_blank(
+                                item.get("datePublished"),
+                                item.get("publishedDate"),
+                                item.get("date"),
+                            ),
+                            "author": item.get("author"),
+                            "faviconUrl": first_non_blank(
+                                item.get("favicon"), item.get("icon")
+                            ),
+                            "images": extract_image_urls(
+                                item.get("images")
+                            ),
+                            "timeFilter": time_filter,
+                            "imageResult": image_result,
+                        },
                     )
-                    for item in result.get("webPages", {}).get("value", [])
-                ]
+                    if doc is not None:
+                        docs.append(doc)
+                return docs
 
 
 class JinaSearch(BingSearch):
@@ -373,6 +342,17 @@ class JinaSearch(BingSearch):
             kwargs.get("allowed_domains"),
             kwargs.get("blocked_domains"),
         )
+        start_date = kwargs.get("start_date")
+        end_date = kwargs.get("end_date")
+        include_images = bool(kwargs.get("include_images"))
+        if start_date or end_date:
+            filtered_query = append_query_date_hint(
+                filtered_query, start_date, end_date
+            )
+        time_filter = build_time_filter(
+            self._engine, start_date, end_date
+        )
+        image_result = build_image_result(self._engine, include_images)
         if self._use_jd_gateway:
             body = self.construct_body(filtered_query, request_id, limit)
             async with aiohttp.ClientSession() as session:
@@ -385,16 +365,36 @@ class JinaSearch(BingSearch):
                     ),
                 ) as response:
                     result = json.loads(await response.text())
-                    return [
-                        Doc(
-                            doc_type="web_page",
-                            content=item.get("content", ""),
-                            title=item.get("title", ""),
-                            link=item.get("link", ""),
-                            data={"search_engine": self._engine},
+                    docs = []
+                    for item in result.get("search_result", []):
+                        if not isinstance(item, dict):
+                            continue
+                        doc = normalize_doc(
+                            item.get("title"),
+                            item.get("link") or item.get("url"),
+                            item.get("content") or item.get("snippet"),
+                            self._engine,
+                            extra={
+                                "publishedDate": first_non_blank(
+                                    item.get("publishedDate"),
+                                    item.get("datePublished"),
+                                    item.get("date"),
+                                ),
+                                "author": item.get("author"),
+                                "faviconUrl": first_non_blank(
+                                    item.get("favicon"),
+                                    item.get("icon"),
+                                ),
+                                "images": extract_image_urls(
+                                    item.get("images")
+                                ),
+                                "timeFilter": time_filter,
+                                "imageResult": image_result,
+                            },
                         )
-                        for item in result.get("search_result", [])
-                    ]
+                        if doc is not None:
+                            docs.append(doc)
+                    return docs
         else:
             headers = {
                 "Accept": "application/json",
@@ -412,16 +412,33 @@ class JinaSearch(BingSearch):
                         )
                         return []
                     result = await response.json(content_type=None)
-                    return [
-                        Doc(
-                            doc_type="web_page",
-                            content=item.get("content", ""),
-                            title=item.get("title", ""),
-                            link=item.get("url", ""),
-                            data={"search_engine": self._engine},
+                    docs = []
+                    for item in result.get("data", []):
+                        if not isinstance(item, dict):
+                            continue
+                        doc = normalize_doc(
+                            item.get("title"),
+                            item.get("url"),
+                            item.get("content"),
+                            self._engine,
+                            extra={
+                                "publishedDate": first_non_blank(
+                                    item.get("publishedDate"),
+                                    item.get("datePublished"),
+                                    item.get("date"),
+                                ),
+                                "author": item.get("author"),
+                                "faviconUrl": item.get("favicon"),
+                                "images": extract_image_urls(
+                                    item.get("images")
+                                ),
+                                "timeFilter": time_filter,
+                                "imageResult": image_result,
+                            },
                         )
-                        for item in result.get("data", [])
-                    ]
+                        if doc is not None:
+                            docs.append(doc)
+                    return docs
 
 
 class SogouSearch(JinaSearch):
@@ -472,6 +489,17 @@ class SerperSearch(JinaSearch):
             kwargs.get("allowed_domains"),
             kwargs.get("blocked_domains"),
         )
+        start_date = kwargs.get("start_date")
+        end_date = kwargs.get("end_date")
+        include_images = bool(kwargs.get("include_images"))
+        if start_date or end_date:
+            filtered_query = append_query_date_hint(
+                filtered_query, start_date, end_date
+            )
+        time_filter = build_time_filter(
+            self._engine, start_date, end_date
+        )
+        image_result = build_image_result(self._engine, include_images)
         body = self.construct_body(filtered_query, request_id, limit)
         async with aiohttp.ClientSession() as session:
             async with session.post(
@@ -483,16 +511,32 @@ class SerperSearch(JinaSearch):
                 ),
             ) as response:
                 result = json.loads(await response.text())
-                return [
-                    Doc(
-                        doc_type="web_page",
-                        content=item.get("snippet", ""),
-                        title=item.get("title", ""),
-                        link=item.get("link", ""),
-                        data={"search_engine": self._engine},
+                docs = []
+                for item in result.get("organic", []):
+                    if not isinstance(item, dict):
+                        continue
+                    doc = normalize_doc(
+                        item.get("title"),
+                        item.get("link"),
+                        item.get("snippet"),
+                        self._engine,
+                        extra={
+                            "publishedDate": first_non_blank(
+                                item.get("date"),
+                                item.get("publishedDate"),
+                            ),
+                            "author": item.get("author"),
+                            "faviconUrl": item.get("favicon"),
+                            "images": extract_image_urls(
+                                item.get("images")
+                            ),
+                            "timeFilter": time_filter,
+                            "imageResult": image_result,
+                        },
                     )
-                    for item in result.get("organic", [])
-                ]
+                    if doc is not None:
+                        docs.append(doc)
+                return docs
 
 
 class ExaSearch(SearchBase):
@@ -523,16 +567,40 @@ class ExaSearch(SearchBase):
 
         allowed_domains = kwargs.get("allowed_domains") or []
         blocked_domains = kwargs.get("blocked_domains") or []
+        start_date = kwargs.get("start_date")
+        end_date = kwargs.get("end_date")
+        include_images = bool(kwargs.get("include_images"))
+        max_content_chars = 20000
+        contents: dict[str, Any] = {
+            "text": {"maxCharacters": max_content_chars}
+        }
+        if include_images:
+            contents["imageLinks"] = True
+            contents["richImageLinks"] = True
         body = {
             "query": query,
             "numResults": self._resolve_count(limit),
             "useAutoprompt": True,
-            "contents": {"text": {"maxCharacters": 20000}},
+            "contents": contents,
         }
+        if start_date:
+            start = date.fromisoformat(start_date)
+            body["startPublishedDate"] = datetime.combine(
+                start, time.min, tzinfo=timezone.utc
+            ).isoformat().replace("+00:00", "Z")
+        if end_date:
+            end = date.fromisoformat(end_date)
+            body["endPublishedDate"] = datetime.combine(
+                end, time.max, tzinfo=timezone.utc
+            ).isoformat().replace("+00:00", "Z")
         if allowed_domains:
             body["includeDomains"] = allowed_domains
         if blocked_domains:
             body["excludeDomains"] = blocked_domains
+        time_filter = build_time_filter(
+            self._engine, start_date, end_date
+        )
+        image_result = build_image_result(self._engine, include_images)
 
         try:
             async with aiohttp.ClientSession() as session:
@@ -551,21 +619,59 @@ class ExaSearch(SearchBase):
                     data = await response.json()
                     results = data.get("results", [])
 
-                    return [
-                        Doc(
-                            doc_type="web_page",
-                            content=item.get("text", "")
+                    docs = []
+                    for item in results:
+                        content = (
+                            item.get("text", "")
                             or item.get("extract", "")
-                            or "",
-                            title=item.get("title", ""),
-                            link=item.get("url", ""),
-                            data={
-                                "search_engine": self._engine,
+                            or ""
+                        )
+                        images = []
+                        nested_contents = item.get("contents")
+                        for key in (
+                            "imageLinks",
+                            "richImageLinks",
+                            "images",
+                        ):
+                            for url in extract_image_urls(item.get(key)):
+                                if url not in images:
+                                    images.append(url)
+                            if isinstance(nested_contents, dict):
+                                for url in extract_image_urls(
+                                    nested_contents.get(key)
+                                ):
+                                    if url not in images:
+                                        images.append(url)
+                        single_image = item.get("image")
+                        if (
+                            isinstance(single_image, str)
+                            and single_image.startswith(("http://", "https://"))
+                            and single_image not in images
+                        ):
+                            images.append(single_image)
+                        doc = normalize_doc(
+                            item.get("title"),
+                            item.get("url"),
+                            content,
+                            self._engine,
+                            extra={
                                 "score": item.get("score"),
+                                "content_truncated": (
+                                    len(content) >= max_content_chars
+                                ),
+                                "faviconUrl": item.get("favicon"),
+                                "publishedDate": item.get("publishedDate")
+                                or item.get("published_date"),
+                                "author": item.get("author"),
+                                "canonicalUrl": item.get("canonicalUrl"),
+                                "images": images[:6],
+                                "timeFilter": time_filter,
+                                "imageResult": image_result,
                             },
                         )
-                        for item in results
-                    ]
+                        if doc is not None:
+                            docs.append(doc)
+                    return docs
         except Exception as e:
             logger.error(f"Exa search error: {e}")
             return []
@@ -635,7 +741,9 @@ class MixSearch(BingSearch):
             limit=limit,
             allowed_domains=kwargs.get("allowed_domains"),
             blocked_domains=kwargs.get("blocked_domains"),
-            parse_content=False,
+            start_date=kwargs.get("start_date"),
+            end_date=kwargs.get("end_date"),
+            include_images=kwargs.get("include_images", False),
         )
 
     @timer()
@@ -659,6 +767,7 @@ class MixSearch(BingSearch):
             limit=kwargs.pop("limit", None),
             allowed_domains=kwargs.pop("allowed_domains", None),
             blocked_domains=kwargs.pop("blocked_domains", None),
-            parse_content=kwargs.pop("parse_content", True),
-            use_jina_reader=kwargs.pop("use_jina_reader", True),
+            start_date=kwargs.pop("start_date", None),
+            end_date=kwargs.pop("end_date", None),
+            include_images=kwargs.pop("include_images", False),
         )

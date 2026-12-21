@@ -625,6 +625,109 @@ public class ConversationRowMapperTest {
     }
 
     @Test
+    public void imageGenerationFileEventIsNotRenderedAsLiveArtifactRow() {
+        Map<String, Object> file = resultMap("file", null);
+        file.put("toolName", "image_generation_tool");
+        file.put("toolCallId", "call-image");
+        file.put("fileName", "cat_test.png");
+        file.put("relativePath", "tooltest/cat_test.png");
+        file.put("fileInfo", List.of(Map.of(
+                "fileName", "cat_test.png",
+                "relativePath", "tooltest/cat_test.png",
+                "domainUrl", "http://127.0.0.1:1601/v1/file_tool/preview/session/cat_test.png",
+                "fileSize", 1828321
+        )));
+
+        TimelineItemView item = TimelineItemView.builder()
+                .itemId("artifact:live-image")
+                .kind("ARTIFACT")
+                .status("COMPLETED")
+                .orderKey(2L)
+                .payload(Map.of("eventData", file))
+                .build();
+
+        ConversationRow row = ConversationRowMapper.mapItem(
+                "turn-1",
+                "request-1",
+                "session-1",
+                ConversationRowStatus.COMPLETED,
+                1L,
+                "2026-12-20T10:00:00Z",
+                item
+        );
+
+        Assert.assertNull(row);
+    }
+
+    @Test
+    public void imageGenerationDirectoryArtifactIsNotRenderedInTimeline() {
+        Map<String, Object> tool = resultMap("tool_result", null);
+        tool.put("toolName", "image_generation_tool");
+        tool.put("toolCallId", "call-image");
+        tool.put("toolResult",
+                "{\"tool\":\"image_generation\",\"ok\":true,\"summary\":\"图片生成完成\"}");
+
+        Map<String, Object> artifact = resultMap("file", null);
+        artifact.put("fileName", "cat_test.png");
+        artifact.put("relativePath", "tooltest/cat_test.png");
+        TimelineItemView artifactItem = TimelineItemView.builder()
+                .itemId("artifact:6143")
+                .parentItemId("tool:call-image")
+                .kind("ARTIFACT")
+                .status("COMPLETED")
+                .phase("INTERMEDIATE")
+                .orderKey(2L)
+                .payload(Map.of("eventData", Map.of("resultMap", artifact)))
+                .build();
+
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(
+                        item("tool:call-image", "TOOL_CALL", "COMPLETED", tool, null),
+                        artifactItem
+                )
+        );
+
+        Assert.assertEquals(1, rows.size());
+        Assert.assertEquals(ConversationRowKind.TOOL_CALL, rows.get(0).getKind());
+    }
+
+    @Test
+    public void imageGenerationReplayToolResultCarriesArtifactRefsToArtifactsDisplay() {
+        Map<String, Object> tool = new LinkedHashMap<>();
+        tool.put("messageType", "tool_result");
+        tool.put("toolName", "image_generation_tool");
+        tool.put("toolCallId", "call-image");
+        Map<String, Object> toolResult = new LinkedHashMap<>();
+        toolResult.put("toolName", "image_generation_tool");
+        toolResult.put("toolParam", Map.of("prompt", "cat"));
+        toolResult.put("toolResult", "图片生成完成，共生成 1 个图片文件：cat_test.png");
+        tool.put("toolResult", toolResult);
+        tool.put("artifactRefs", List.of(Map.of(
+                "fileName", "cat_test.png",
+                "relativePath", "tooltest/cat_test.png",
+                "previewUrl", "http://127.0.0.1:1601/v1/file_tool/preview/session/cat_test.png",
+                "downloadUrl", "http://127.0.0.1:1601/v1/file_tool/download/session/cat_test.png"
+        )));
+
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(item("tool:call-image", "TOOL_CALL", "COMPLETED", tool, null))
+        );
+
+        Assert.assertEquals(1, rows.size());
+        Assert.assertEquals("artifacts", displayKind(rows.get(0)));
+        ToolDisplay.Artifacts display = (ToolDisplay.Artifacts) display(rows.get(0));
+        Assert.assertEquals(1, display.files().size());
+        Assert.assertEquals("cat_test.png", display.files().get(0).name());
+        Assert.assertEquals(
+                "http://127.0.0.1:1601/v1/file_tool/preview/session/cat_test.png",
+                display.files().get(0).url());
+    }
+
+    @Test
     public void documentArtifactRowCarriesFileInfoPreviewUrls() {
         Map<String, Object> file = resultMap("file", null);
         file.put("toolName", "document_generate");
@@ -718,6 +821,95 @@ public class ConversationRowMapperTest {
 
         Assert.assertEquals(1, rows.size());
         Assert.assertEquals(ConversationRowKind.TOOL_CALL, rows.get(0).getKind());
+    }
+
+    /**
+     * 防复发锁：产物是否成卡由“同轮是否存在父工具卡”决定，与工具名无关。
+     * 以后新增工具不需要再维护名单。
+     */
+    @Test
+    public void artifactUnderAnyToolCallIsDroppedWithoutToolNameAllowlist() {
+        for (String toolName : List.of(
+                "deep_search",
+                "image_ocr",
+                "multimodalagent_tool",
+                "code_execution",
+                "brand_new_tool_2027")) {
+            String toolCallId = "call-" + toolName;
+            Map<String, Object> tool = resultMap("tool_result", null);
+            tool.put("toolName", toolName);
+            tool.put("toolCallId", toolCallId);
+
+            Map<String, Object> artifact = resultMap("file", null);
+            artifact.put("fileName", "output.txt");
+            artifact.put("relativePath", "out/output.txt");
+            TimelineItemView artifactItem = TimelineItemView.builder()
+                    .itemId("artifact:" + toolName)
+                    .parentItemId("tool:" + toolCallId)
+                    .kind("ARTIFACT")
+                    .status("COMPLETED")
+                    .phase("INTERMEDIATE")
+                    .orderKey(2L)
+                    .payload(Map.of("eventData", Map.of("resultMap", artifact)))
+                    .build();
+
+            List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                    "turn-1",
+                    run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                    List.of(
+                            item("tool:" + toolCallId, "TOOL_CALL", "COMPLETED", tool, null),
+                            artifactItem
+                    )
+            );
+
+            Assert.assertEquals(toolName + " 的产物不应单独成卡", 1, rows.size());
+            Assert.assertEquals(ConversationRowKind.TOOL_CALL, rows.get(0).getKind());
+        }
+    }
+
+    @Test
+    public void artifactPayloadToolCallIdIsAlsoTreatedAsIndexOnly() {
+        Map<String, Object> tool = resultMap("tool_result", null);
+        tool.put("toolName", "image_ocr");
+        tool.put("toolCallId", "call-ocr");
+
+        Map<String, Object> artifact = resultMap("file", null);
+        artifact.put("toolCallId", "call-ocr");
+        artifact.put("fileName", "ocr.txt");
+        artifact.put("relativePath", "out/ocr.txt");
+
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(
+                        item("tool:call-ocr", "TOOL_CALL", "COMPLETED", tool, null),
+                        item("artifact:ocr", "ARTIFACT", "COMPLETED", artifact, null)
+                )
+        );
+
+        Assert.assertEquals(1, rows.size());
+        Assert.assertEquals(ConversationRowKind.TOOL_CALL, rows.get(0).getKind());
+    }
+
+    @Test
+    public void standaloneArtifactWithoutParentToolCallStillRenders() {
+        Map<String, Object> artifact = resultMap("file", null);
+        artifact.put("fileName", "用户上传.csv");
+        artifact.put("relativePath", "uploads/用户上传.csv");
+        artifact.put("fileInfo", List.of(Map.of(
+                "fileName", "用户上传.csv",
+                "relativePath", "uploads/用户上传.csv",
+                "domainUrl", "https://files.example.com/uploads/用户上传.csv"
+        )));
+
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(item("artifact:upload", "ARTIFACT", "COMPLETED", artifact, null))
+        );
+
+        Assert.assertEquals(1, rows.size());
+        Assert.assertEquals(ConversationRowKind.ARTIFACT, rows.get(0).getKind());
     }
 
     @Test

@@ -581,6 +581,109 @@ public class ToolObservationFormatterTest {
         Assert.assertTrue(projected.contains("https://legacy.example"));
     }
 
+    @Test
+    public void deepSearchSourcesAppendShortYearWithoutFakingUnknown() {
+        Map<String, Object> known = new LinkedHashMap<>();
+        known.put("title", "OpenAI 官方博客");
+        known.put("link", "https://openai.example/blog");
+        known.put("publishedDate", "2026-12-18");
+        Map<String, Object> unknown = new LinkedHashMap<>();
+        unknown.put("title", "未知日期来源");
+        unknown.put("link", "https://unknown.example/doc");
+        unknown.put("publishedDate", "unknown");
+        Map<String, Object> queryResult = new LinkedHashMap<>();
+        queryResult.put("query", "query");
+        queryResult.put("docs", List.of(known, unknown));
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("answerSummary", "answer");
+        data.put("results", List.of(queryResult));
+
+        String projected = ToolObservationFormatter.format("deep_search", data);
+
+        Assert.assertTrue(projected.contains("OpenAI 官方博客 (2026) — https://openai.example/blog"));
+        Assert.assertTrue(projected.contains("未知日期来源 — https://unknown.example/doc"));
+        Assert.assertFalse(projected.contains("未知日期来源 ("));
+    }
+
+    @Test
+    public void deepSearchMentionsSavedReportFile() {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("answerSummary", "总结正文");
+        data.put("reportFileName", "e2e-ds-ui.md");
+        data.put("reportSaved", true);
+
+        String projected = ToolObservationFormatter.format("deep_search", data);
+
+        Assert.assertTrue(projected.contains("报告已保存到工作区：e2e-ds-ui.md"));
+        Assert.assertTrue(projected.contains("无需重复写入"));
+    }
+
+    @Test
+    public void deepSearchDoesNotClaimUnsavedReport() {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("answerSummary", "总结正文");
+        data.put("reportFileName", "e2e-ds-ui.md");
+        data.put("reportSaved", false);
+
+        String projected = ToolObservationFormatter.format("deep_search", data);
+
+        Assert.assertTrue(projected.contains("上传状态未确认"));
+        Assert.assertFalse(projected.contains("报告已保存到工作区"));
+    }
+
+    @Test
+    public void webSearchProjectsTopLevelMetaOnceAndHidesInternalFields() {
+        Map<String, Object> firstImage = new LinkedHashMap<>();
+        firstImage.put("imageUrl", "https://img.example/a.png");
+        firstImage.put("pageUrl", "https://doc.example/a");
+        Map<String, Object> firstHit = new LinkedHashMap<>();
+        firstHit.put("title", "First");
+        firstHit.put("url", "https://doc.example/a");
+        firstHit.put("snippet", "snippet body");
+        firstHit.put("publishedDate", "2026-12-18");
+        firstHit.put("author", "Alice");
+        firstHit.put("faviconUrl", "https://doc.example/favicon.ico");
+        firstHit.put("canonicalUrl", "https://doc.example/a");
+        firstHit.put("normalizedUrl", "https://doc.example/a");
+        firstHit.put("images", List.of(firstImage));
+        Map<String, Object> secondHit = new LinkedHashMap<>();
+        secondHit.put("title", "Second");
+        secondHit.put("url", "https://doc.example/b");
+        secondHit.put("publishedDate", "unknown");
+        secondHit.put("author", "unknown");
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("ok", Boolean.TRUE);
+        data.put("query", "AI");
+        data.put("timeFilter", Map.of(
+                "startDate", "2026-12-14",
+                "endDate", "2026-12-20",
+                "applied", true,
+                "mode", "provider"
+        ));
+        data.put("imageResult", Map.of(
+                "requested", true,
+                "applied", true,
+                "mode", "provider"
+        ));
+        data.put("hits", List.of(firstHit, secondHit));
+
+        String projected = ToolObservationFormatter.format("WebSearch", data);
+
+        Assert.assertTrue(projected.contains("Time filter: 2026-12-14..2026-12-20 (applied by provider)"));
+        Assert.assertEquals(projected.indexOf("Time filter:"), projected.lastIndexOf("Time filter:"));
+        Assert.assertTrue(projected.contains("Image results: returned as URLs"));
+        Assert.assertEquals(projected.indexOf("Image results:"), projected.lastIndexOf("Image results:"));
+        Assert.assertTrue(projected.contains("Published: 2026-12-18"));
+        Assert.assertTrue(projected.contains("Author: Alice"));
+        Assert.assertTrue(projected.contains("Images: https://img.example/a.png (page: https://doc.example/a)"));
+        Assert.assertTrue(projected.contains("Published: unknown"));
+        Assert.assertFalse(projected.contains("Author: unknown"));
+        Assert.assertFalse(projected.contains("faviconUrl"));
+        Assert.assertFalse(projected.contains("canonicalUrl"));
+        Assert.assertFalse(projected.contains("normalizedUrl"));
+    }
+
     // ---- 新增覆盖：子 Agent ----
 
     @Test

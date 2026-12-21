@@ -5,6 +5,7 @@
 """
 
 import os
+import re
 import time
 from typing import AsyncGenerator, List
 
@@ -32,6 +33,27 @@ def strip_appended_refusal(text: str) -> str:
         if len(normalized[index:].strip()) <= 300:
             return normalized[:index].rstrip()
     return normalized
+
+
+def strip_leading_duplicate_title(summary: str, title: str) -> str:
+    """章节总结模型常把章节标题再写一遍；拼接报告时只保留一个标题。"""
+    normalized_title = (title or "").strip()
+    if not normalized_title:
+        return summary
+    lines = summary.splitlines()
+    index = 0
+    while index < len(lines) and not lines[index].strip():
+        index += 1
+    if index >= len(lines):
+        return summary
+    candidate = re.sub(r"^#{0,6}\s*", "", lines[index].strip()).strip()
+    candidate = re.sub(r"^\d+[.、)]\s*", "", candidate).strip()
+    if candidate != normalized_title:
+        return summary
+    rest = lines[index + 1 :]
+    while rest and not rest[0].strip():
+        rest.pop(0)
+    return "\n".join(rest).strip()
 
 
 def docs_to_html(docs: List[Doc], model: str = None) -> str:
@@ -146,7 +168,8 @@ async def merge_chapters(
         heading = f"## {order}. {title}" if order not in (None, "") else f"## {title}"
         parts.append(heading)
         parts.append("")
-        parts.append(summary if summary else "（本章暂无可用内容）")
+        body = strip_leading_duplicate_title(summary, title)
+        parts.append(body if body else "（本章暂无可用内容）")
         parts.append("")
 
     report = "\n".join(parts).strip() + "\n"

@@ -81,6 +81,8 @@ def test_parse_report_structure_supports_research_actions():
             "url": "",
             "reason": "",
             "gap_ids": [],
+                "start_date": None,
+                "end_date": None,
         },
         {
             "type": "fetch_url",
@@ -89,6 +91,8 @@ def test_parse_report_structure_supports_research_actions():
             "url": "https://example.com/notice",
             "reason": "",
             "gap_ids": [],
+                "start_date": None,
+                "end_date": None,
         },
     ]
 
@@ -163,4 +167,6 @@ async def test_query_decompose_falls_back_when_model_omits_query_url():
         "url": "https://example.com/source",
         "reason": "用户 query 中明确提供的 URL",
         "gap_ids": [],
+            "start_date": None,
+            "end_date": None,
     }

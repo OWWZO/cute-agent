@@ -30,7 +30,7 @@ import {
 import { parseComposerPromptContexts } from "@/lib/promptContexts";
 
 import type { ConversationRow } from "../protocol/rows";
-import type { ToolCardModel } from "./toolCardModel";
+import type { ToolCardOpenOptions, ToolCardModel } from "./toolCardModel";
 import type { ToolPreviewRef } from "./toolPreviewRef";
 import { ConversationRowView } from "./ConversationRowView";
 import { finalAssistantRow, isMissingAnswerText } from "./finalAssistantRow";
@@ -43,7 +43,10 @@ type ConversationTurnViewProps = {
   sessionArtifactFiles?: CHAT.TFile[];
   onChangeFile?: CHAT.OpenFileHandler;
   /** 点开工具卡右侧预览（canonical 模型）。 */
-  onOpenToolCard?: (model: ToolCardModel) => void;
+  onOpenToolCard?: (
+    model: ToolCardModel,
+    options?: ToolCardOpenOptions
+  ) => void;
   onOpenAgent?: (
     ref: ToolPreviewRef,
     model: ToolCardModel

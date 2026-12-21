@@ -9,7 +9,7 @@ import asyncio
 import os
 import time
 from dataclasses import dataclass, field
-from typing import Sequence
+from typing import Awaitable, Callable, Sequence
 
 from loguru import logger
 
@@ -23,6 +23,7 @@ from cute_tool.tool.search_component.core.registry import (
     SearchRegistry,
     get_default_registry,
 )
+from cute_tool.tool.search_component.time_filter import time_filter_mode
 
 
 @dataclass
@@ -39,11 +40,16 @@ class SearchResult:
     docs: list[Doc] = field(default_factory=list)
     provider: str = ""
     attempts: list[SearchAttempt] = field(default_factory=list)
+    time_filter: dict | None = None
+    image_result: dict | None = None
 
 
 def _safe_error(exc: BaseException) -> str:
     """日志里只保留一行错误，避免请求头或长响应体进入日志。"""
     return " ".join(str(exc).splitlines())[:300]
+
+
+ContentResolver = Callable[..., Awaitable[list[Doc]]]
 
 
 class SearchRouter:
@@ -87,6 +93,9 @@ class SearchRouter:
         limit: int | None,
         allowed_domains: list[str] | None = None,
         blocked_domains: list[str] | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        include_images: bool = False,
     ) -> list[Doc]:
         docs = await asyncio.wait_for(
             provider.search(
@@ -95,10 +104,27 @@ class SearchRouter:
                 limit=limit,
                 allowed_domains=allowed_domains or [],
                 blocked_domains=blocked_domains or [],
+                start_date=start_date,
+                end_date=end_date,
+                include_images=include_images,
             ),
             timeout=self._timeout,
         )
         return list(docs or [])
+
+    @staticmethod
+    def _result_meta(docs: list[Doc]) -> tuple[dict | None, dict | None]:
+        time_filter = None
+        image_result = None
+        for doc in docs:
+            data = doc.data if isinstance(doc.data, dict) else {}
+            if time_filter is None and isinstance(data.get("timeFilter"), dict):
+                time_filter = data["timeFilter"]
+            if image_result is None and isinstance(data.get("imageResult"), dict):
+                image_result = data["imageResult"]
+            if time_filter is not None and image_result is not None:
+                break
+        return time_filter, image_result
 
     def auto_providers(self) -> list[str]:
         return self._registry.auto_order()
@@ -111,8 +137,10 @@ class SearchRouter:
         limit: int | None = None,
         allowed_domains: list[str] | None = None,
         blocked_domains: list[str] | None = None,
-        parse_content: bool = False,
-        use_jina_reader: bool = False,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        include_images: bool = False,
+        content_resolver: ContentResolver | None = None,
     ) -> SearchResult:
         """顺序回退：异常或空结果继续，全部为空返回空，全部异常抛错。"""
         resolved = self._resolve(providers)
@@ -121,6 +149,14 @@ class SearchRouter:
                 "no search providers configured",
                 kind="config",
                 retryable=False,
+            )
+        if start_date or end_date:
+            rank = {"provider": 0, "query": 1, "unsupported": 2}
+            resolved.sort(
+                key=lambda item: rank.get(
+                    time_filter_mode(item[0], start_date, end_date) or "unsupported",
+                    2,
+                )
             )
 
         attempts: list[SearchAttempt] = []
@@ -135,6 +171,9 @@ class SearchRouter:
                     limit=limit,
                     allowed_domains=allowed_domains,
                     blocked_domains=blocked_domains,
+                    start_date=start_date,
+                    end_date=end_date,
+                    include_images=include_images,
                 )
             except Exception as exc:
                 duration_ms = int((time.monotonic() - started) * 1000)
@@ -154,21 +193,23 @@ class SearchRouter:
                 continue
 
             duration_ms = int((time.monotonic() - started) * 1000)
-            docs = dedupe_docs(docs)
-            if docs and parse_content:
+            docs = dedupe_docs(
+                docs,
+                keep_empty_content=content_resolver is not None,
+            )
+            if docs and content_resolver is not None:
                 try:
-                    docs = await SearchBase.parser(
-                        docs=docs,
-                        timeout=int(os.getenv("SEARCH_PARSER_TIMEOUT", "15")),
-                        use_jina_reader=use_jina_reader,
+                    docs = await content_resolver(
+                        docs,
+                        request_id=request_id,
                     )
                     docs = dedupe_docs(docs)
                 except Exception as exc:
                     logger.warning(
-                        f"search content parser failed provider={name} "
+                        f"search content resolver failed provider={name} "
                         f"error={_safe_error(exc)}"
                     )
-                    docs = []
+                    docs = dedupe_docs(docs)
             status = "ok" if docs else "empty"
             attempts.append(
                 SearchAttempt(
@@ -183,10 +224,13 @@ class SearchRouter:
                     f"search fallback hit provider={name} hits={len(docs)} "
                     f"duration_ms={duration_ms}"
                 )
+                time_filter, image_result = self._result_meta(docs)
                 return SearchResult(
                     docs=docs,
                     provider=name,
                     attempts=attempts,
+                    time_filter=time_filter,
+                    image_result=image_result,
                 )
             if not first_empty_provider:
                 first_empty_provider = name
@@ -211,8 +255,10 @@ class SearchRouter:
         limit: int | None = None,
         allowed_domains: list[str] | None = None,
         blocked_domains: list[str] | None = None,
-        parse_content: bool = False,
-        use_jina_reader: bool = False,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        include_images: bool = False,
+        content_resolver: ContentResolver | None = None,
     ) -> list[Doc]:
         """并发检索：单个 provider 失败不影响其他结果，合并后统一去重。"""
         resolved = self._resolve(providers)
@@ -229,6 +275,9 @@ class SearchRouter:
                     limit=limit,
                     allowed_domains=allowed_domains,
                     blocked_domains=blocked_domains,
+                    start_date=start_date,
+                    end_date=end_date,
+                    include_images=include_images,
                 )
             except Exception as exc:
                 duration_ms = int((time.monotonic() - started) * 1000)
@@ -247,19 +296,21 @@ class SearchRouter:
             *(_run(name, provider) for name, provider in resolved)
         )
         docs = [doc for group in results for doc in group]
-        if parse_content and docs:
+        docs = dedupe_docs(
+            docs,
+            keep_empty_content=content_resolver is not None,
+        )
+        if content_resolver is not None and docs:
             try:
-                docs = await SearchBase.parser(
-                    docs=docs,
-                    timeout=int(os.getenv("SEARCH_PARSER_TIMEOUT", "15")),
-                    use_jina_reader=use_jina_reader,
+                docs = await content_resolver(
+                    docs,
+                    request_id=request_id,
                 )
             except Exception as exc:
                 logger.warning(
-                    "search content parser failed during fanout: "
+                    "search content resolver failed during fanout: "
                     f"{_safe_error(exc)}"
                 )
-                docs = []
         return dedupe_docs(docs)
 
 

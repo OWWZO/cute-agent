@@ -6,6 +6,7 @@ import os
 from dataclasses import dataclass
 
 from json_repair import repair_json
+from loguru import logger
 from pydantic import ValidationError
 
 from cute_tool.model.research import (
@@ -15,6 +16,11 @@ from cute_tool.model.research import (
     json_schema_response_format,
 )
 from cute_tool.tool.search_component.source_ledger import SourceLedger, normalize_url
+from cute_tool.tool.search_component.time_filter import (
+    current_date_context,
+    explicit_dates_within_scope,
+    resolve_search_scope,
+)
 from cute_tool.util.llm_util import (
     ask_llm,
     resolve_openai_compat_env,
@@ -84,10 +90,14 @@ def build_research_round_context(
 ) -> list[dict]:
     """构建同一轮 Reviewer/Editor 共用的稳定消息前缀。"""
     system_prompt = get_prompt("deepsearch")["research_round_system_prompt"]
+    current_date, current_timezone = current_date_context()
     dynamic_state = {
         "query": query,
         "chapter_title": chapter_title,
         "chapter_content": chapter_content or chapter_title,
+        "current_date": current_date,
+        "timezone": current_timezone,
+        "date_scope": state.date_scope,
         "base_version": state.summary_version,
         "iteration": state.iteration,
         "current_summary": state.summary,
@@ -217,6 +227,20 @@ async def _request_review(
     accepted_actions = []
     for action in result.actions:
         if action.type == "search":
+            if action.start_date or action.end_date:
+                if not explicit_dates_within_scope(
+                    action.start_date, action.end_date, state.date_scope
+                ):
+                    logger.warning(
+                        "reviewer search action date range outside chapter scope "
+                        f"dropped: query={action.query!r} start={action.start_date} "
+                        f"end={action.end_date} scope={state.date_scope}"
+                    )
+                    continue
+            effective_scope = resolve_search_scope(action, state.date_scope)
+            if effective_scope:
+                action.start_date = effective_scope.get("startDate")
+                action.end_date = effective_scope.get("endDate")
             normalized = _normalize_query(action.query)
             action_key = ("search", normalized)
             if not normalized or normalized in seen_queries:

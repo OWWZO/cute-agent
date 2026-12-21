@@ -1,8 +1,10 @@
 package org.wwz.ai.domain.agent.conversation.display;
 
+import com.alibaba.fastjson.JSON;
 import org.junit.Assert;
 import org.junit.Test;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -37,6 +39,30 @@ public class ToolDisplayProjectorTest {
         Assert.assertEquals("src", exec.cwd());
         Assert.assertEquals(Boolean.TRUE, exec.tty());
         Assert.assertNull(exec.truncated());
+        Assert.assertNull(exec.bufferTruncated());
+    }
+
+    @Test
+    public void execCommandProjectsUnknownExitCodeAndBufferTruncation() {
+        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                "exec_command",
+                Map.of("command", "sleep 60"),
+                Map.of(
+                        "status", "exited",
+                        "command_status", "unknown",
+                        "output", "partial",
+                        "buffer_truncated", true
+                ),
+                null,
+                Map.of(),
+                false,
+                false
+        );
+
+        ToolDisplay.ExecCommand exec = (ToolDisplay.ExecCommand) projection.display();
+        Assert.assertNull(exec.exitCode());
+        Assert.assertEquals(Boolean.TRUE, exec.bufferTruncated());
+        Assert.assertEquals(Boolean.TRUE, exec.truncated());
     }
 
     @Test
@@ -105,6 +131,90 @@ public class ToolDisplayProjectorTest {
     }
 
     @Test
+    public void projectsCodeExecutionDiagnosticStdoutAsFinalOutput() {
+        String stdout = "{'python': '3.13.18', 'platform': 'Linux', "
+                + "'cwd_name': 'session-1', 'git_returncode': 128, "
+                + "'git_stdout': '', "
+                + "'git_stderr': 'fatal: not a git repository (or any of the parent directories): .git\\n'}\n";
+        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                "code_execution",
+                Map.of("source", "print(result)"),
+                Map.of("status", "ok", "stdout", stdout, "stderr", ""),
+                null,
+                Map.of(),
+                false,
+                false
+        );
+
+        ToolDisplay.CodeExecution display = (ToolDisplay.CodeExecution) projection.display();
+        Assert.assertEquals(
+                "fatal: not a git repository (or any of the parent directories): .git",
+                display.stdout());
+    }
+
+    @Test
+    public void projectsCodeExecutionPlainMappingWithoutJsonCharacters() {
+        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                "code_execution",
+                Map.of("source", "print(result)"),
+                Map.of(
+                        "status", "ok",
+                        "stdout", "{'squares': [1, 4, 9], 'sum': 55, 'joined': '1-4-9'}",
+                        "stderr", ""
+                ),
+                null,
+                Map.of(),
+                false,
+                false
+        );
+
+        ToolDisplay.CodeExecution display = (ToolDisplay.CodeExecution) projection.display();
+        Assert.assertEquals(
+                "squares: 1, 4, 9\nsum: 55\njoined: 1-4-9",
+                display.stdout());
+    }
+
+    @Test
+    public void projectsCodeExecutionJsonEnvelopeAsFinalOutput() {
+        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                "code_execution",
+                Map.of("source", "print(result)"),
+                Map.of(
+                        "status", "ok",
+                        "stdout", "{\"stdout\":\"hello\",\"exit_code\":0,\"truncated\":false}",
+                        "stderr", ""
+                ),
+                null,
+                Map.of(),
+                false,
+                false
+        );
+
+        ToolDisplay.CodeExecution display = (ToolDisplay.CodeExecution) projection.display();
+        Assert.assertEquals("hello", display.stdout());
+    }
+
+    @Test
+    public void projectsCodeExecutionPythonLiteralsWithoutJsonCharacters() {
+        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                "code_execution",
+                Map.of("source", "print(result)"),
+                Map.of(
+                        "status", "ok",
+                        "stdout", "{'ok': True, 'value': None, 'stdout': 'done'}",
+                        "stderr", ""
+                ),
+                null,
+                Map.of(),
+                false,
+                false
+        );
+
+        ToolDisplay.CodeExecution display = (ToolDisplay.CodeExecution) projection.display();
+        Assert.assertEquals("done", display.stdout());
+    }
+
+    @Test
     public void projectsCodeModeSourceResultAndLogs() {
         ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
                 "code_mode",
@@ -128,6 +238,72 @@ public class ToolDisplayProjectorTest {
         Assert.assertEquals("started\ndone", display.logs());
         Assert.assertEquals(Integer.valueOf(2), display.toolCalls());
         Assert.assertNull(display.failedCalls());
+    }
+
+    @Test
+    public void projectsCodeModeHostExecStdoutWithoutJsonEnvelope() {
+        Map<String, Object> hostExec = new LinkedHashMap<>();
+        hostExec.put("tool", "lark-cli");
+        hostExec.put("ok", true);
+        hostExec.put("exit_code", 0);
+        hostExec.put("stdout", "lark-cli version 1.0.96\n");
+        hostExec.put("stderr", "");
+        hostExec.put("duration_ms", 201);
+        hostExec.put("timed_out", false);
+        hostExec.put("truncated", false);
+        hostExec.put("failed", false);
+
+        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                "code_mode",
+                Map.of("source", "return { hostExecLark: await host.exec(...) }"),
+                Map.of(
+                        "ok", true,
+                        "tool_calls", 1,
+                        "result", Map.of("hostExecLark", hostExec)
+                ),
+                null,
+                Map.of(),
+                false,
+                false
+        );
+
+        ToolDisplay.CodeMode display = (ToolDisplay.CodeMode) projection.display();
+        Assert.assertEquals("lark-cli version 1.0.96", display.result());
+    }
+
+    @Test
+    public void projectsCodeModeResultWithoutJsonEscapes() {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("tool", "code_mode");
+        result.put("hostExecOk", true);
+        result.put(
+                "preview",
+                "{\"tool\":\"rdt\",\"ok\":true,\"exit_code\":0,"
+                        + "\"stdout\":\"Usage: rdt [OPTIONS] COMMAND [ARGS]...\\r\\nRead a ");
+        result.put("localSum", 10);
+        result.put("time", "2026-12-20T05:33:29.727Z");
+
+        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                "code_mode",
+                Map.of("source", "return { preview: JSON.stringify(r).slice(0, 800) }"),
+                Map.of("ok", true, "tool_calls", 1, "result", result),
+                null,
+                Map.of(),
+                false,
+                false
+        );
+
+        ToolDisplay.CodeMode display = (ToolDisplay.CodeMode) projection.display();
+        Assert.assertEquals(
+                "Usage: rdt [OPTIONS] COMMAND [ARGS]...\nRead a",
+                display.result());
+        Assert.assertFalse(display.result().contains("tool:"));
+        Assert.assertFalse(display.result().contains("hostExecOk"));
+        Assert.assertFalse(display.result().contains("localSum"));
+        Assert.assertFalse(display.result().contains("time:"));
+        Assert.assertFalse(display.result().contains("{\\\""));
+        Assert.assertFalse(display.result().contains("\\\"stdout\\\""));
+        Assert.assertEquals(display.result(), projection.text());
     }
 
     @Test
@@ -240,7 +416,134 @@ public class ToolDisplayProjectorTest {
     }
 
     @Test
-    public void projectsArtifactsWithoutInternalUrls() {
+    public void projectsDeepSearchNestedDocsAcrossQueries() {
+        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                "deep_search",
+                Map.of("query", "AI agent"),
+                "报告正文",
+                null,
+                Map.of(
+                        "messageType", "search",
+                        "searchResult", Map.of(
+                                "query", List.of("方向一", "方向二"),
+                                "docs", List.of(
+                                        List.of(Map.of(
+                                                "title", "来源一",
+                                                "link", "https://example.com/a"
+                                        )),
+                                        List.of(
+                                                Map.of(
+                                                        "title", "来源二",
+                                                        "link", "https://example.com/b"
+                                                ),
+                                                Map.of(
+                                                        "title", "来源三",
+                                                        "link", "https://example.com/c"
+                                                )
+                                        )
+                                )
+                        )
+                ),
+                false,
+                false
+        );
+
+        ToolDisplay.DeepSearch display = (ToolDisplay.DeepSearch) projection.display();
+        Assert.assertEquals(3, display.sources().size());
+        Assert.assertEquals("https://example.com/a", display.sources().get(0).link());
+        Assert.assertEquals("https://example.com/c", display.sources().get(2).link());
+    }
+
+    @Test
+    public void projectsDeepSearchChapterStreamingFlag() {
+        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                "deep_search",
+                Map.of("query", "AI agent"),
+                "章节正文",
+                null,
+                Map.of(
+                        "messageType", "chapter_summary",
+                        "chapterStreaming", true,
+                        "chapterTitle", "第一章"
+                ),
+                true,
+                false
+        );
+
+        ToolDisplay.DeepSearch display = (ToolDisplay.DeepSearch) projection.display();
+        Assert.assertEquals(Boolean.TRUE, display.chapterStreaming());
+    }
+
+    @Test
+    public void projectsDeepSearchChapterIterationsAndStopReason() {
+        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                "deep_search",
+                Map.of("query", "AI agent"),
+                "章节正文",
+                null,
+                Map.of(
+                        "messageType", "chapter_summary",
+                        "chapterId", "C1",
+                        "chapterTitle", "第一章",
+                        "stopReason", "MAX_ROUNDS",
+                        "summaryVersion", 2,
+                        "searchResult", Map.of(
+                                "query", List.of("方向一"),
+                                "docs", List.of(List.of()),
+                                "chapters", List.of(Map.of(
+                                        "chapterId", "C1",
+                                        "chapterTitle", "第一章",
+                                        "chapterSummary", "章节正文",
+                                        "stopReason", "MAX_ROUNDS",
+                                        "summaryVersion", 2,
+                                        "iterations", List.of(
+                                                Map.of(
+                                                        "round", 1,
+                                                        "review", Map.of(
+                                                                "sufficient", false,
+                                                                "gaps", List.of("缺少 2025 年数据")
+                                                        ),
+                                                        "search", Map.of(
+                                                                "queries", List.of("2025 年产量"),
+                                                                "addedSources", List.of(Map.of(
+                                                                        "id", "R1-S1",
+                                                                        "title", "统计公报",
+                                                                        "url", "https://example.com/a"
+                                                                ))
+                                                        ),
+                                                        "edit", Map.of(
+                                                                "applied", true,
+                                                                "baseVersion", 0,
+                                                                "summaryVersion", 1,
+                                                                "ops", List.of(Map.of(
+                                                                        "action", "replace",
+                                                                        "reason", "补充数据",
+                                                                        "before", "旧句",
+                                                                        "after", "新句"
+                                                                ))
+                                                        )
+                                                )
+                                        )
+                                ))
+                        )
+                ),
+                false,
+                false
+        );
+
+        ToolDisplay.DeepSearch display = (ToolDisplay.DeepSearch) projection.display();
+        Assert.assertEquals(1, display.chapters().size());
+        ToolDisplay.Chapter chapter = display.chapters().get(0);
+        Assert.assertEquals("MAX_ROUNDS", chapter.stopReason());
+        Assert.assertEquals(Integer.valueOf(2), chapter.summaryVersion());
+        Assert.assertEquals(1, chapter.iterations().size());
+        Assert.assertEquals("缺少 2025 年数据", chapter.iterations().get(0).getReview().getGaps().get(0));
+        Assert.assertEquals("2025 年产量", chapter.iterations().get(0).getSearch().getQueries().get(0));
+        Assert.assertEquals("补充数据", chapter.iterations().get(0).getEdit().getOps().get(0).getReason());
+    }
+
+    @Test
+    public void projectsImageArtifactsWithPreviewUrl() {
         ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
                 "image_generation",
                 Map.of("prompt", "cat"),
@@ -261,6 +564,66 @@ public class ToolDisplayProjectorTest {
         Assert.assertEquals(1, display.files().size());
         Assert.assertEquals("cat.png", display.files().get(0).name());
         Assert.assertEquals("data/cat.png", display.files().get(0).path());
+        Assert.assertEquals("https://files.example.com/cat.png", display.files().get(0).url());
+        Assert.assertNull(display.text());
+        Assert.assertEquals("", projection.text());
+    }
+
+    @Test
+    public void projectsCanvasPublishAsArtifactFileWithoutRawJson() {
+        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                "canvas_publish",
+                Map.of("html_path", "pages/index.html"),
+                Map.of(
+                        "tool", "canvas_publish",
+                        "ok", true,
+                        "message", "Canvas published.",
+                        "title", "工具实测预览页",
+                        "mode", "html",
+                        "fileName", "index.html",
+                        "relativePath", "pages/index.html",
+                        "openInPanel", false,
+                        "salvaged", false
+                ),
+                null,
+                Map.of(),
+                false,
+                false
+        );
+
+        Assert.assertEquals("artifacts", projection.display().kind());
+        ToolDisplay.Artifacts display = (ToolDisplay.Artifacts) projection.display();
+        Assert.assertEquals("工具实测预览页", display.summary());
+        Assert.assertEquals(1, display.files().size());
+        Assert.assertEquals("pages/index.html", display.files().get(0).path());
+        Assert.assertNull(display.text());
+        Assert.assertEquals("", projection.text());
+    }
+
+    @Test
+    public void legacyBashProjectsAsExecCommandWithoutRawJson() {
+        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                "Bash",
+                Map.of("command", "echo hi"),
+                Map.of(
+                        "tool", "bash",
+                        "ok", true,
+                        "exit_code", 0,
+                        "stdout", "hi\n",
+                        "stderr", "",
+                        "workspace_sync", Map.of("status", "ok")
+                ),
+                null,
+                Map.of(),
+                false,
+                false
+        );
+
+        Assert.assertEquals("exec_command", projection.display().kind());
+        ToolDisplay.ExecCommand display = (ToolDisplay.ExecCommand) projection.display();
+        Assert.assertEquals("echo hi", display.command());
+        Assert.assertEquals("hi", display.output());
+        Assert.assertFalse(projection.text().contains("workspace_sync"));
     }
 
     @Test
@@ -483,6 +846,95 @@ public class ToolDisplayProjectorTest {
     }
 
     @Test
+    public void projectsOcrMapDataAsTextAndKeepsOnlyFilePathParameters() {
+        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                "image_ocr",
+                Map.of(
+                        "file_path", "tooltest/cat.png",
+                        "lang", "ch",
+                        "prompt", "描述图片内容并识别其中文字"
+                ),
+                Map.of(
+                        "tool", "image_ocr",
+                        "ok", true,
+                        "message", "ok",
+                        "data", Map.of(
+                                "file_path", "D:/workspace/tooltest/cat.png",
+                                "file_name", "cat.png",
+                                "char_count", 116,
+                                "text", "<div><img src=\"imgs/a.jpg\" alt=\"Image\" /></div>",
+                                "source", "mrag.ocr_utils",
+                                "lang", "ch",
+                                "ocr_type", "paddleocr-vl"
+                        )
+                ),
+                null,
+                Map.of(),
+                false,
+                false
+        );
+
+        Assert.assertEquals("artifacts", projection.display().kind());
+        ToolDisplay.Artifacts artifacts = (ToolDisplay.Artifacts) projection.display();
+        Assert.assertEquals("识别完成", artifacts.summary());
+        Assert.assertEquals("[图片: Image]", artifacts.text());
+        Assert.assertEquals(Map.of("file_path", "tooltest/cat.png"), artifacts.parameters());
+        Assert.assertEquals("[图片: Image]", projection.text());
+    }
+
+    @Test
+    public void projectsBrowserCommandAndConcreteFailureReason() {
+        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                "browser",
+                Map.of("args", List.of("tab", "list"), "intent", "查看标签页"),
+                Map.of(
+                        "tool_ok", false,
+                        "error", "opencli_execution_failed",
+                        "detail", Map.of(
+                                "ok", false,
+                                "tool", "node",
+                                "exit_code", 2,
+                                "stdout", "",
+                                "stderr", "{\n  \"error\": {\n    \"message\": "
+                                        + "\"tab list requires --session <name>\"\n  }\n}\n"
+                        )
+                ),
+                null,
+                Map.of(),
+                false,
+                true
+        );
+
+        ToolDisplay.Browser browser = (ToolDisplay.Browser) projection.display();
+        Assert.assertEquals("tab list", browser.command());
+        Assert.assertEquals("tab list requires --session <name>", browser.output());
+        Assert.assertEquals("tab list requires --session <name>", projection.text());
+    }
+
+    @Test
+    public void projectsBrowserStdoutAsOutput() {
+        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                "browser",
+                Map.of("args", List.of("tab", "list", "--session", "tooltest")),
+                Map.of(
+                        "tool", "node",
+                        "ok", true,
+                        "exit_code", 0,
+                        "stdout", "{\n  \"tabs\": []\n}"
+                ),
+                null,
+                Map.of(),
+                false,
+                false
+        );
+
+        ToolDisplay.Browser browser = (ToolDisplay.Browser) projection.display();
+        Assert.assertEquals("tab list --session tooltest", browser.command());
+        Assert.assertTrue(browser.output().contains("\"tabs\""));
+        Assert.assertTrue(projection.text().contains("\"tabs\""));
+    }
+
+    @Test
     public void projectsTaskStopFields() {
         ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
                 "TaskStop",
@@ -584,17 +1036,99 @@ public class ToolDisplayProjectorTest {
         Assert.assertEquals("**/*.ts", glob.query());
         Assert.assertEquals("src", glob.path());
 
-        ToolDisplay.Search fetch = (ToolDisplay.Search) ToolDisplayProjector.project(
+    }
+
+    @Test
+    public void projectsWebFetchAsReadableLink() {
+        ToolDisplay.WebFetch display = (ToolDisplay.WebFetch) ToolDisplayProjector.project(
                 "WebFetch",
-                Map.of("url", "https://react.dev", "prompt", "新特性"),
-                Map.of("content", "React 19 introduces..."),
+                Map.of("url", "https://example.com/news", "prompt", "要点"),
+                Map.of(
+                        "url", "https://www.sgpjbg.com/baogao/123.html",
+                        "durationMs", 5800
+                ),
                 null,
                 Map.of(),
                 false,
                 false
         ).display();
-        Assert.assertEquals("find", fetch.mode());
-        Assert.assertEquals("https://react.dev", fetch.query());
+        Assert.assertEquals("web_fetch", display.kind());
+        Assert.assertEquals("https://www.sgpjbg.com/baogao/123.html", display.url());
+        Assert.assertEquals("sgpjbg.com", display.domain());
+        Assert.assertEquals(Long.valueOf(5800L), display.durationMs());
+
+        ToolDisplay.WebFetch fallback = (ToolDisplay.WebFetch) ToolDisplayProjector.project(
+                "web_fetch",
+                Map.of("url", "https://ai.info/zh/news/x"),
+                Map.of(),
+                null,
+                Map.of(),
+                false,
+                false
+        ).display();
+        Assert.assertEquals("https://ai.info/zh/news/x", fallback.url());
+        Assert.assertEquals("ai.info", fallback.domain());
+        Assert.assertNull(fallback.durationMs());
+    }
+
+    @Test
+    public void projectsWebSearchHitsForFrontendList() {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("ok", Boolean.TRUE);
+        result.put("query", "中国人平均每天工作时间");
+        result.put("durationSec", 14.0);
+        Map<String, Object> detailedHit = new LinkedHashMap<>();
+        detailedHit.put("title", "2025各国平均工作时长");
+        detailedHit.put("url", "https://www.xiaohongshu.com/explore/1");
+        detailedHit.put("snippet", "忽略");
+        detailedHit.put("faviconUrl", "https://cdn.example.com/xhs.png");
+        detailedHit.put("publishedDate", "2026-12-18");
+        detailedHit.put("author", "隐藏作者");
+        detailedHit.put("timeFilter", Map.of("mode", "provider"));
+        detailedHit.put("images", List.of(
+                Map.of("imageUrl", "https://cdn.example.com/a.png"),
+                Map.of("imageUrl", "https://cdn.example.com/b.png"),
+                Map.of("imageUrl", "https://cdn.example.com/c.png"),
+                Map.of("imageUrl", "https://cdn.example.com/d.png")
+        ));
+        result.put("hits", List.of(
+                detailedHit,
+                Map.of("title", "世界各国的周工作时长", "url", "https://mp.weixin.qq.com/s/abc",
+                        "publishedDate", "unknown"),
+                Map.of("title", "坏链接", "url", "http://[invalid")
+        ));
+
+        ToolDisplay.WebSearch display = (ToolDisplay.WebSearch) ToolDisplayProjector.project(
+                "WebSearch",
+                Map.of("query", "中国人平均每天工作时间"),
+                result,
+                null,
+                Map.of(),
+                false,
+                false
+        ).display();
+
+        Assert.assertEquals("web_search", display.kind());
+        Assert.assertEquals("中国人平均每天工作时间", display.query());
+        Assert.assertEquals(Double.valueOf(14.0), display.durationSec());
+        Assert.assertEquals(3, display.hits().size());
+        Assert.assertEquals("2025各国平均工作时长", display.hits().get(0).title());
+        Assert.assertEquals("https://www.xiaohongshu.com/explore/1", display.hits().get(0).url());
+        Assert.assertEquals("xiaohongshu.com", display.hits().get(0).domain());
+        Assert.assertEquals("https://cdn.example.com/xhs.png", display.hits().get(0).faviconUrl());
+        Assert.assertEquals("2026-12-18", display.hits().get(0).publishedDate());
+        Assert.assertEquals(List.of(
+                "https://cdn.example.com/a.png",
+                "https://cdn.example.com/b.png",
+                "https://cdn.example.com/c.png"
+        ), display.hits().get(0).imageUrls());
+        Assert.assertEquals("mp.weixin.qq.com", display.hits().get(1).domain());
+        Assert.assertNull(display.hits().get(1).faviconUrl());
+        Assert.assertNull(display.hits().get(1).publishedDate());
+        Assert.assertNull(display.hits().get(2).domain());
+        String serialized = JSON.toJSONString(display);
+        Assert.assertFalse(serialized.contains("隐藏作者"));
+        Assert.assertFalse(serialized.contains("timeFilter"));
     }
 
     @Test

@@ -127,6 +127,7 @@ public sealed interface ConversationRowPayload {
                     String downloadUrl,
                     Long size,
                     String resourceKey,
+                    String toolName,
                     Boolean fileListOnly) implements ConversationRowPayload {
     }
 

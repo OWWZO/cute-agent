@@ -203,6 +203,27 @@ describe("markdownArtifacts", () => {
     );
   });
 
+  it("rewrites bare remote image urls for final answers", () => {
+    expect(
+      rewriteMarkdownArtifactRefs(
+        "示例图片：https://cdn.example.com/cats/cat.png?size=large"
+      )
+    ).toBe("示例图片：![](https://cdn.example.com/cats/cat.png?size=large)");
+  });
+
+  it("does not rewrite image urls already inside markdown or code", () => {
+    const markdown = "![猫](https://cdn.example.com/cat.png)";
+    expect(rewriteMarkdownArtifactRefs(markdown)).toBe(markdown);
+
+    const code = "```\nhttps://cdn.example.com/cat.png\n```";
+    expect(rewriteMarkdownArtifactRefs(code)).toBe(code);
+  });
+
+  it("keeps ordinary web links as links", () => {
+    const content = "请看 https://example.com/article?id=1";
+    expect(rewriteMarkdownArtifactRefs(content)).toBe(content);
+  });
+
   it("prefers later non-missing file when names collide", () => {
     const files = [
       sampleFile("chart.png", "http://old/preview/chart.png"),

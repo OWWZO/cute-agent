@@ -50,8 +50,6 @@ public class AssetPlaceholderExpanderTest {
         );
 
         Assert.assertThrows(IllegalArgumentException.class,
-                () -> AssetPlaceholderExpander.validateRequest("看 [Image #1]", List.of()));
-        Assert.assertThrows(IllegalArgumentException.class,
                 () -> AssetPlaceholderExpander.validateRequest("看 [Image #1] [Image #1]",
                         List.of(executionFile(1, "image", "attachments/a/home.png"))));
         Assert.assertThrows(IllegalArgumentException.class,
@@ -63,6 +61,19 @@ public class AssetPlaceholderExpanderTest {
         Assert.assertThrows(IllegalArgumentException.class,
                 () -> AssetPlaceholderExpander.validateRequest("看 [Image #1]",
                         List.of(executionFile(1, "image", "../home.png"))));
+        Assert.assertThrows(IllegalArgumentException.class,
+                () -> AssetPlaceholderExpander.validateRequest("看 [Image #2]",
+                        List.of(executionFile(1, "image", "attachments/a/home.png"))));
+    }
+
+    @Test
+    public void treatsPlaceholderAsPlainTextWhenRequestHasNoAttachments() {
+        String query = "请解释 [Image #1] 这个协议标记的含义";
+
+        AssetPlaceholderExpander.validateRequest(query, List.of());
+        AssetPlaceholderExpander.validateRequest(query, null);
+
+        Assert.assertEquals(query, AssetPlaceholderExpander.expand(query, List.of()));
     }
 
     @Test

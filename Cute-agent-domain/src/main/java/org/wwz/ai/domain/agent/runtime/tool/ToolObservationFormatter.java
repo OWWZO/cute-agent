@@ -929,6 +929,23 @@ public final class ToolObservationFormatter {
     private static String projectWebSearch(Map<?, ?> data) {
         List<?> hits = list(data.get("hits"));
         StringBuilder out = new StringBuilder();
+        Map<?, ?> timeFilter = data.get("timeFilter") instanceof Map<?, ?> map ? map : null;
+        if (timeFilter != null) {
+            appendWebSearchTimeFilter(out, timeFilter);
+        }
+        Map<?, ?> imageResult = data.get("imageResult") instanceof Map<?, ?> map ? map : null;
+        if (imageResult != null && Boolean.TRUE.equals(imageResult.get("requested"))) {
+            if (out.length() > 0) {
+                out.append('\n');
+            }
+            out.append("Image results: ")
+                    .append(Boolean.TRUE.equals(imageResult.get("applied"))
+                            ? "returned as URLs"
+                            : "not supported by provider");
+        }
+        if (out.length() > 0) {
+            out.append("\n\n");
+        }
         String summary = text(data.get("summary"));
         if (StringUtils.isNotBlank(summary)) {
             out.append("Summary:\n").append(summary.strip()).append("\n\n");
@@ -954,11 +971,63 @@ public final class ToolObservationFormatter {
                 if (StringUtils.isNotBlank(snippet)) {
                     out.append('\n').append("    ").append(truncate(snippet.strip(), SNIPPET_MAX_CHARS));
                 }
+                String publishedDate = StringUtils.defaultIfBlank(text(row.get("publishedDate")), "unknown");
+                out.append('\n').append("    Published: ").append(publishedDate);
+                String author = text(row.get("author"));
+                if (StringUtils.isNotBlank(author) && !"unknown".equalsIgnoreCase(author)) {
+                    out.append('\n').append("    Author: ").append(truncate(author.strip(), 120));
+                }
+                appendWebSearchImages(out, row.get("images"));
             }
         }
         // 引用要求本身就是固定提示，不必作为独立字段重复占位。
         out.append("\n\nCite sources with markdown hyperlinks.");
         return out.toString();
+    }
+
+    private static void appendWebSearchTimeFilter(StringBuilder out, Map<?, ?> timeFilter) {
+        String start = text(timeFilter.get("startDate"));
+        String end = text(timeFilter.get("endDate"));
+        if (StringUtils.isAllBlank(start, end)) {
+            return;
+        }
+        String range = StringUtils.defaultString(start) + ".." + StringUtils.defaultString(end);
+        String mode = text(timeFilter.get("mode"));
+        String modeText;
+        if (Boolean.TRUE.equals(timeFilter.get("applied"))) {
+            modeText = "provider".equals(mode) ? "applied by provider" : "query hint only";
+        } else {
+            modeText = "not applied";
+        }
+        out.append("Time filter: ").append(range).append(" (").append(modeText).append(')');
+    }
+
+    private static void appendWebSearchImages(StringBuilder out, Object rawImages) {
+        if (!(rawImages instanceof List<?> images) || images.isEmpty()) {
+            return;
+        }
+        List<String> rendered = new ArrayList<>();
+        for (Object raw : images) {
+            if (rendered.size() >= 6) {
+                break;
+            }
+            if (raw instanceof Map<?, ?> image) {
+                String imageUrl = StringUtils.firstNonBlank(
+                        text(image.get("imageUrl")), text(image.get("url")));
+                if (StringUtils.isBlank(imageUrl)) {
+                    continue;
+                }
+                String pageUrl = text(image.get("pageUrl"));
+                rendered.add(StringUtils.isNotBlank(pageUrl) && !pageUrl.equals(imageUrl)
+                        ? imageUrl + " (page: " + pageUrl + ")"
+                        : imageUrl);
+            } else if (raw != null && StringUtils.isNotBlank(String.valueOf(raw))) {
+                rendered.add(String.valueOf(raw).trim());
+            }
+        }
+        if (!rendered.isEmpty()) {
+            out.append('\n').append("    Images: ").append(String.join(" | ", rendered));
+        }
     }
 
     // ---- WebFetch ----
@@ -991,6 +1060,19 @@ public final class ToolObservationFormatter {
         String answer = text(data.get("answerSummary"));
         if (StringUtils.isNotBlank(answer)) {
             out.append(answer.strip());
+        }
+        String reportFileName = text(data.get("reportFileName"));
+        if (StringUtils.isNotBlank(reportFileName)) {
+            out.append("\n\n## Output File\n");
+            if (Boolean.TRUE.equals(data.get("reportSaved"))) {
+                out.append("报告已保存到工作区：")
+                        .append(reportFileName)
+                        .append("。直接引用该文件，无需重复写入。");
+            } else {
+                out.append("报告文件：")
+                        .append(reportFileName)
+                        .append("（上传状态未确认，请勿声称已落盘）。");
+            }
         }
         appendChapters(out, data.get("chapters"));
         appendSearchResults(out, data.get("results"));
@@ -1035,11 +1117,24 @@ public final class ToolObservationFormatter {
                     if (StringUtils.isBlank(url)) {
                         continue;
                     }
-                    out.append("\n    ").append(StringUtils.defaultString(text(d.get("title"))))
-                            .append(" — ").append(url);
+                    out.append("\n    ").append(StringUtils.defaultString(text(d.get("title"))));
+                    String year = shortYear(text(d.get("publishedDate")));
+                    if (year != null) {
+                        out.append(" (").append(year).append(")");
+                    }
+                    out.append(" — ").append(url);
                 }
             }
         }
+    }
+
+    private static String shortYear(String raw) {
+        String value = StringUtils.trimToEmpty(raw);
+        if (value.isEmpty() || "unknown".equalsIgnoreCase(value)) {
+            return null;
+        }
+        String year = StringUtils.left(value, 4);
+        return StringUtils.isNumeric(year) ? year : null;
     }
 
     // ---- skill_view / skills_search ----

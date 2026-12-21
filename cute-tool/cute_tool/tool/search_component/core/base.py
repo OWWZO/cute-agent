@@ -6,26 +6,8 @@ SearchBase 与 Doc 是 DeepSearch、/web_search 和新 provider 的唯一模型�
 """
 
 from cute_tool.model.document import Doc
+from cute_tool.tool.search_component.core.errors import SearchProviderError
 from cute_tool.tool.search_component.search_engine import SearchBase
-
-
-class SearchProviderError(RuntimeError):
-    """单个或多个 provider 失败时抛出的统一错误。"""
-
-    def __init__(
-        self,
-        message: str,
-        *,
-        provider: str = "",
-        kind: str = "error",
-        retryable: bool = True,
-        attempts: list | None = None,
-    ):
-        super().__init__(message)
-        self.provider = provider
-        self.kind = kind
-        self.retryable = retryable
-        self.attempts = attempts or []
 
 
 __all__ = ["Doc", "SearchBase", "SearchProviderError"]

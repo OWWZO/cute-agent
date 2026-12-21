@@ -129,6 +129,7 @@ async def test_iterative_flow_runs_two_rounds_then_forces_finish(monkeypatch):
         ],
     ]
     emitted = []
+    emitted_events = []
     review_summaries = []
     editor_contexts = []
 
@@ -140,7 +141,7 @@ async def test_iterative_flow_runs_two_rounds_then_forces_finish(monkeypatch):
         editor_contexts.append(kwargs["context_messages"])
         return edits.pop(0)
 
-    async def fake_search(*, queries, request_id):
+    async def fake_search(*, search_actions, request_id):
         return search_rounds.pop(0), []
 
     async def emit_search():
@@ -148,6 +149,13 @@ async def test_iterative_flow_runs_two_rounds_then_forces_finish(monkeypatch):
 
     async def emit_summary(summary, streaming):
         emitted.append(summary)
+        emitted_events.append(
+            json.loads(
+                search._dumps_chapter_summary_event(
+                    "用户问题", "req", chapter, summary, 200, streaming
+                )
+            )
+        )
 
     monkeypatch.setattr(
         "cute_tool.tool.deepsearch.review_research_round", fake_review
@@ -156,7 +164,7 @@ async def test_iterative_flow_runs_two_rounds_then_forces_finish(monkeypatch):
         "cute_tool.tool.deepsearch.generate_edit_plan", fake_editor
     )
     search = DeepSearch(engines=["ddg"])
-    monkeypatch.setattr(search, "_search_queries_and_dedup", fake_search)
+    monkeypatch.setattr(search, "_search_actions_and_dedup", fake_search)
 
     await search._research_iteratively(
         query="用户问题",
@@ -176,10 +184,29 @@ async def test_iterative_flow_runs_two_rounds_then_forces_finish(monkeypatch):
     assert chapter.research_state.summary_version == 2
     assert chapter.research_state.iteration == 2
     assert chapter.research_state.stop_reason == "MAX_ROUNDS"
+    assert [trace.round for trace in chapter.research_state.iterations] == [1, 2]
+    first_trace, second_trace = chapter.research_state.iterations
+    assert first_trace.gaps == ["还缺证据"]
+    assert first_trace.queries == ["第一轮"]
+    assert first_trace.added_sources == [
+        {
+            "id": "R1-S1",
+            "title": "round1",
+            "url": "https://example.com/round1",
+        }
+    ]
+    assert first_trace.edit_applied is True
+    assert first_trace.base_version == 0
+    assert first_trace.summary_version == 1
+    assert first_trace.ops[0]["action"] == "replace"
+    assert second_trace.summary_version == 2
+    # 最后一轮改写后、循环结束时各发一次终态快照：后者才带最终 stop_reason。
     assert emitted == [
         "search",
         "S1 [[1]](https://example.com/round1)",
         "search",
+        "S2 [[2]](https://example.com/round2) "
+        "[[1]](https://example.com/round1)",
         "S2 [[2]](https://example.com/round2) "
         "[[1]](https://example.com/round1)",
     ]
@@ -190,6 +217,11 @@ async def test_iterative_flow_runs_two_rounds_then_forces_finish(monkeypatch):
     assert "current-summary:S0" in editor_contexts[0][1]["content"]
     assert "current-summary:S1" in editor_contexts[1][1]["content"]
     assert "S1" not in editor_contexts[0][1]["content"]
+    # 事件必须携带最终停止原因与完整两轮轨迹；只写 state 而不发事件等于前端看不到。
+    final_event = emitted_events[-1]
+    assert final_event["stopReason"] == "MAX_ROUNDS"
+    assert final_event["summaryVersion"] == 2
+    assert [item["round"] for item in final_event["iterations"]] == [1, 2]
 
 
 @pytest.mark.asyncio
@@ -219,7 +251,7 @@ async def test_iterative_flow_stops_when_reviewer_is_sufficient(monkeypatch):
         "cute_tool.tool.deepsearch.generate_edit_plan", fake_editor
     )
     search = DeepSearch(engines=["ddg"])
-    monkeypatch.setattr(search, "_search_queries_and_dedup", fake_search)
+    monkeypatch.setattr(search, "_search_actions_and_dedup", fake_search)
 
     await search._research_iteratively(
         query="用户问题",
@@ -234,6 +266,9 @@ async def test_iterative_flow_stops_when_reviewer_is_sufficient(monkeypatch):
 
     assert chapter.summary == "S0"
     assert chapter.research_state.stop_reason == "SUFFICIENT"
+    assert chapter.research_state.iterations[0].sufficient is True
+    assert chapter.research_state.iterations[0].queries == []
+    assert chapter.research_state.iterations[0].edit_applied is None
     assert calls == ["review"]
 
 
@@ -281,14 +316,14 @@ async def test_iterative_flow_stops_when_search_has_no_new_evidence(monkeypatch)
             summary=kwargs["state"].summary,
         )
 
-    async def fake_search(*, queries, request_id):
+    async def fake_search(*, search_actions, request_id):
         return [], []
 
     monkeypatch.setattr(
         "cute_tool.tool.deepsearch.review_research_round", fake_review
     )
     search = DeepSearch(engines=["ddg"])
-    monkeypatch.setattr(search, "_search_queries_and_dedup", fake_search)
+    monkeypatch.setattr(search, "_search_actions_and_dedup", fake_search)
 
     await search._research_iteratively(
         query="用户问题",
@@ -302,6 +337,7 @@ async def test_iterative_flow_stops_when_search_has_no_new_evidence(monkeypatch)
     )
 
     assert chapter.research_state.stop_reason == "NO_NEW_EVIDENCE"
+    assert chapter.research_state.iterations[0].added_sources == []
 
 
 @pytest.mark.asyncio
@@ -334,7 +370,7 @@ async def test_iterative_flow_retries_editor_with_same_base_version(monkeypatch)
         editor_inputs.append(kwargs)
         return attempts.pop(0)
 
-    async def fake_search(*, queries, request_id):
+    async def fake_search(*, search_actions, request_id):
         return (
             [
                 Doc(
@@ -354,7 +390,7 @@ async def test_iterative_flow_retries_editor_with_same_base_version(monkeypatch)
         "cute_tool.tool.deepsearch.generate_edit_plan", fake_editor
     )
     search = DeepSearch(engines=["ddg"])
-    monkeypatch.setattr(search, "_search_queries_and_dedup", fake_search)
+    monkeypatch.setattr(search, "_search_actions_and_dedup", fake_search)
 
     await search._research_iteratively(
         query="用户问题",
@@ -393,7 +429,7 @@ async def test_iterative_flow_continues_after_editor_failures(monkeypatch):
         calls.append(kwargs)
         raise EditParseError("bad editor json")
 
-    async def fake_search(*, queries, request_id):
+    async def fake_search(*, search_actions, request_id):
         search_round[0] += 1
         return (
             [
@@ -414,7 +450,7 @@ async def test_iterative_flow_continues_after_editor_failures(monkeypatch):
         "cute_tool.tool.deepsearch.generate_edit_plan", fake_editor
     )
     search = DeepSearch(engines=["ddg"])
-    monkeypatch.setattr(search, "_search_queries_and_dedup", fake_search)
+    monkeypatch.setattr(search, "_search_actions_and_dedup", fake_search)
 
     await search._research_iteratively(
         query="用户问题",
@@ -468,7 +504,7 @@ async def test_iterative_flow_recovers_after_first_round_review_failure(monkeypa
     async def fake_editor(**kwargs):
         return editor_plans.pop(0)
 
-    async def fake_search(*, queries, request_id):
+    async def fake_search(*, search_actions, request_id):
         search_round[0] += 1
         return (
             [
@@ -489,7 +525,7 @@ async def test_iterative_flow_recovers_after_first_round_review_failure(monkeypa
         "cute_tool.tool.deepsearch.generate_edit_plan", fake_editor
     )
     search = DeepSearch(engines=["ddg"])
-    monkeypatch.setattr(search, "_search_queries_and_dedup", fake_search)
+    monkeypatch.setattr(search, "_search_actions_and_dedup", fake_search)
 
     await search._research_iteratively(
         query="用户问题",
@@ -537,7 +573,7 @@ async def test_iterative_flow_continues_after_first_round_editor_failure(monkeyp
             ],
         )
 
-    async def fake_search(*, queries, request_id):
+    async def fake_search(*, search_actions, request_id):
         search_round[0] += 1
         return (
             [
@@ -558,7 +594,7 @@ async def test_iterative_flow_continues_after_first_round_editor_failure(monkeyp
         "cute_tool.tool.deepsearch.generate_edit_plan", fake_editor
     )
     search = DeepSearch(engines=["ddg"])
-    monkeypatch.setattr(search, "_search_queries_and_dedup", fake_search)
+    monkeypatch.setattr(search, "_search_actions_and_dedup", fake_search)
 
     await search._research_iteratively(
         query="用户问题",
@@ -591,7 +627,7 @@ async def test_iterative_flow_stops_on_empty_editor_ops(monkeypatch):
     async def fake_editor(**kwargs):
         return EditPlan(base_version=0, ops=[])
 
-    async def fake_search(*, queries, request_id):
+    async def fake_search(*, search_actions, request_id):
         return (
             [
                 Doc(
@@ -611,7 +647,7 @@ async def test_iterative_flow_stops_on_empty_editor_ops(monkeypatch):
         "cute_tool.tool.deepsearch.generate_edit_plan", fake_editor
     )
     search = DeepSearch(engines=["ddg"])
-    monkeypatch.setattr(search, "_search_queries_and_dedup", fake_search)
+    monkeypatch.setattr(search, "_search_actions_and_dedup", fake_search)
 
     await search._research_iteratively(
         query="用户问题",
@@ -646,8 +682,12 @@ async def test_search_queries_continue_after_one_query_fails():
         ]
 
     search._search_single_query = fake_search
-    docs, groups = await search._search_queries_and_dedup(
-        ["bad", "good"], request_id="req"
+    docs, groups = await search._search_actions_and_dedup(
+        [
+            ResearchAction(type="search", tool="web_search", query="bad"),
+            ResearchAction(type="search", tool="web_search", query="good"),
+        ],
+        request_id="req",
     )
 
     assert [doc.title for doc in docs] == ["good"]
@@ -698,7 +738,7 @@ async def test_iterative_switch_bypasses_light_reflection(monkeypatch):
     async def fake_summary_stream(**kwargs):
         yield "S0"
 
-    async def fake_search(*, queries, request_id):
+    async def fake_search(*, search_actions, request_id):
         return chapter.docs, []
 
     async def fake_review(**kwargs):
@@ -724,7 +764,7 @@ async def test_iterative_switch_bypasses_light_reflection(monkeypatch):
         "cute_tool.tool.deepsearch.search_reasoning", fake_reasoning
     )
     search = DeepSearch(engines=["ddg"])
-    monkeypatch.setattr(search, "_search_queries_and_dedup", fake_search)
+    monkeypatch.setattr(search, "_search_actions_and_dedup", fake_search)
 
     await search._research_one_chapter(
         query="用户问题",
@@ -751,7 +791,7 @@ async def test_disabled_iterative_switch_keeps_light_reflection_path(monkeypatch
     async def fake_summary_stream(**kwargs):
         yield "S0"
 
-    async def fake_search(*, queries, request_id):
+    async def fake_search(*, search_actions, request_id):
         return (
             [
                 Doc(
@@ -785,7 +825,7 @@ async def test_disabled_iterative_switch_keeps_light_reflection_path(monkeypatch
         "cute_tool.tool.deepsearch.update_chapter_summary", fake_update
     )
     search = DeepSearch(engines=["ddg"])
-    monkeypatch.setattr(search, "_search_queries_and_dedup", fake_search)
+    monkeypatch.setattr(search, "_search_actions_and_dedup", fake_search)
 
     await search._research_one_chapter(
         query="用户问题",
@@ -853,8 +893,8 @@ async def test_iterative_flow_fetches_reviewer_selected_candidate_url(monkeypatc
             ],
         )
 
-    async def fake_search(*, queries, request_id):
-        assert queries == []
+    async def fake_search(*, search_actions, request_id):
+        assert search_actions == []
         return [], []
 
     async def fake_url_get(url, **kwargs):
@@ -879,7 +919,7 @@ async def test_iterative_flow_fetches_reviewer_selected_candidate_url(monkeypatc
         "cute_tool.tool.deepsearch.generate_edit_plan", fake_editor
     )
     search = DeepSearch(engines=["ddg"])
-    monkeypatch.setattr(search, "_search_queries_and_dedup", fake_search)
+    monkeypatch.setattr(search, "_search_actions_and_dedup", fake_search)
     monkeypatch.setattr(search._url_fetch_cache, "get", fake_url_get)
 
     await search._research_iteratively(
@@ -923,8 +963,8 @@ async def test_initial_chapter_actions_combine_search_and_seed_url(monkeypatch):
     queue = asyncio.Queue()
     captured_context = []
 
-    async def fake_search(*, queries, request_id):
-        assert queries == ["官方补充资料"]
+    async def fake_search(*, search_actions, request_id):
+        assert [action.query for action in search_actions] == ["官方补充资料"]
         return (
             [
                 Doc(
@@ -960,7 +1000,7 @@ async def test_initial_chapter_actions_combine_search_and_seed_url(monkeypatch):
         lambda docs, model=None: "|".join(doc.link for doc in docs),
     )
     search = DeepSearch(engines=["ddg"])
-    monkeypatch.setattr(search, "_search_queries_and_dedup", fake_search)
+    monkeypatch.setattr(search, "_search_actions_and_dedup", fake_search)
     monkeypatch.setattr(search._url_fetch_cache, "get", fake_url_get)
 
     await search._research_one_chapter(
@@ -998,7 +1038,7 @@ async def test_seed_url_document_takes_precedence_over_same_search_url(monkeypat
         ],
     )
 
-    async def fake_search(*, queries, request_id):
+    async def fake_search(*, search_actions, request_id):
         return (
             [
                 Doc(
@@ -1038,7 +1078,7 @@ async def test_seed_url_document_takes_precedence_over_same_search_url(monkeypat
         lambda docs, model=None: "|".join(doc.content for doc in docs),
     )
     search = DeepSearch(engines=["ddg"])
-    monkeypatch.setattr(search, "_search_queries_and_dedup", fake_search)
+    monkeypatch.setattr(search, "_search_actions_and_dedup", fake_search)
     monkeypatch.setattr(search._url_fetch_cache, "get", fake_url_get)
 
     docs = await search._execute_research_actions(

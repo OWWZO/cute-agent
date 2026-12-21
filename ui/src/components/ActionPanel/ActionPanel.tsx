@@ -17,6 +17,7 @@ import SvgFileRenderer from "./SvgFileRenderer";
 import WordRenderer from "./WordRenderer";
 import SearchListRenderer from "./SearchListRenderer";
 import DeepSearchChapterPanel from "./DeepSearchChapterPanel";
+import DeepSearchProgressPanel from "./DeepSearchProgressPanel";
 import DataQueryPanel from "./DataQueryPanel";
 import DocumentFallback from "./DocumentFallback";
 import { PanelItemType } from "./type";
@@ -34,6 +35,8 @@ interface ActionPanelProps {
   peerItems?: PanelItemType[];
   /** 主文件真实地址：由宿主从 workspace catalog 解析。 */
   primaryFile?: CHAT.TFile;
+  /** DeepSearch 章节定位；指定时右侧展示对应章节。 */
+  chapterId?: string;
 }
 
 // 内容包装动画组件
@@ -103,6 +106,7 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
     artifactFiles,
     peerItems,
     primaryFile,
+    chapterId,
   } = props;
 
   const msgTypes = useMsgTypes(item);
@@ -115,6 +119,7 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
       msgTypes,
       markDownContent,
       primaryFile,
+      chapterId,
     });
   }, [
     item,
@@ -122,6 +127,7 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
     msgTypes,
     markDownContent,
     primaryFile,
+    chapterId,
   ]);
 
   const panelNode = useMemo(() => {
@@ -182,6 +188,16 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
         return (
           <ContentWrapper key="deep-search-chapter">
             <DeepSearchChapterPanel model={panelView.model} />
+          </ContentWrapper>
+        );
+      case "deep-search-progress":
+        return (
+          <ContentWrapper key="deep-search-progress">
+            <DeepSearchProgressPanel
+              stage={panelView.stage}
+              query={panelView.query}
+              queries={panelView.queries}
+            />
           </ContentWrapper>
         );
       case "data-query":
