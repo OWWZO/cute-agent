@@ -23,7 +23,7 @@ type Props = {
 
 /** 未传 triggerClassName 时的独立使用样式（与工具条按钮同一套视觉）。 */
 const DEFAULT_TRIGGER_CLASS =
-  "inline-flex h-8 items-center gap-1 rounded-md px-2 text-ui-sm text-foreground-subtle transition-colors hover:bg-black/[0.04] hover:text-foreground disabled:opacity-40";
+  "inline-flex h-8 items-center gap-1 rounded-md px-2 text-ui-sm text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground disabled:opacity-40";
 
 const OPTIONS: Array<{ key: ThinkingEffort; label: string }> = [
   {

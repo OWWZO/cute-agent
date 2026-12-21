@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { ArrowUpIcon, ListTodo, NetworkIcon } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowUpIcon, ListTodo, NetworkIcon, SlidersHorizontal } from "lucide-react";
 
 import { AI_CHAT_FLOATING_CLASS } from "@/components/ai-elements/aiChatSurfaceClass";
 import {
@@ -85,11 +85,40 @@ export default function ComposerFooter({
 }: ComposerFooterProps) {
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [thinkingMenuOpen, setThinkingMenuOpen] = useState(false);
-
+  const [overflowOpen, setOverflowOpen] = useState(false);
+  const [browserActive, setBrowserActive] = useState(false);
+  const [agentBrowserActive, setAgentBrowserActive] = useState(false);
+  const overflowRef = useRef<HTMLDivElement>(null);
+  const handleBrowserActive = useCallback((active: boolean) => setBrowserActive(active), []);
+  const handleAgentBrowserActive = useCallback((active: boolean) => setAgentBrowserActive(active), []);
+  // 溢出面板常驻挂载只切显隐：浏览器 chip 的轮询/配对码状态不能随菜单关闭卸载丢失。
+  useEffect(() => {
+    if (!overflowOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!overflowRef.current?.contains(event.target as Node)) setOverflowOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOverflowOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [overflowOpen]);
   const showPlanToggle = shouldShowPlanToggle({
     showBtn,
     collaborationMode,
   });
+  const overflowActiveCount = [
+    browserActive,
+    agentBrowserActive,
+    subAgentCount > 0,
+    showPlanToggle && forcePlanMode,
+    showBtn && collaborationMode === "cluster",
+    showBtn && thinking,
+  ].filter(Boolean).length;
 
   const renderSubmitControl = () => {
     if (!busy || hasInject) {
@@ -138,13 +167,40 @@ export default function ComposerFooter({
           className="cute-composer-icon-button h-8 w-8 rounded-md border-0 bg-transparent text-foreground-subtle shadow-none ring-0 hover:bg-hover hover:text-foreground focus-visible:ring-3 focus-visible:ring-action-soft"
         />
 
-        <BrowserRelayChip disabled={disabled} />
-        <AgentBrowserChip disabled={disabled} />
+        <div ref={overflowRef} className="relative">
+          <button
+            type="button"
+            aria-haspopup="true"
+            aria-expanded={overflowOpen}
+            aria-label={overflowActiveCount > 0 ? `更多工具，${overflowActiveCount} 项已激活` : "更多工具"}
+            title="更多工具"
+            disabled={disabled}
+            className={cn(toolBtnClassName(overflowOpen, disabled), "relative")}
+            onClick={() => setOverflowOpen((open) => !open)}
+          >
+            <SlidersHorizontal className="size-3.5 shrink-0" />
+            <span className="cute-composer-tool-label truncate">工具</span>
+            {overflowActiveCount > 0 ? (
+              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-ui-xs font-semibold tabular-nums text-foreground-inverse">
+                {overflowActiveCount}
+              </span>
+            ) : null}
+          </button>
+          <div
+            role="group"
+            aria-label="更多工具"
+            className={cn(
+              "apple-material-menu absolute bottom-full left-0 z-50 mb-2 flex w-60 flex-col items-stretch gap-0.5 p-1.5 [&>*]:w-full [&_button]:justify-start",
+              !overflowOpen && "hidden"
+            )}
+          >
+        <BrowserRelayChip disabled={disabled} onActiveChange={handleBrowserActive} />
+        <AgentBrowserChip disabled={disabled} onActiveChange={handleAgentBrowserActive} />
         <SubAgentsChip
           count={subAgentCount}
           runningCount={subAgentRunningCount}
           disabled={disabled}
-          onOpen={onOpenSubAgents}
+          onOpen={onOpenSubAgents ? () => { setOverflowOpen(false); onOpenSubAgents(); } : undefined}
         />
 
         {showPlanToggle ? (
@@ -209,6 +265,8 @@ export default function ComposerFooter({
             />
           </>
         ) : null}
+          </div>
+        </div>
 
         {/* 模型选择不属于「高级工具条」：主会话输入框也要能选，
             否则用户只能吃后端默认模型。空列表时组件渲染禁用态触发器。 */}

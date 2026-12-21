@@ -108,7 +108,7 @@ export default function ContextMeter({ usage, contextWindow }: Props) {
               <button
                 type="button"
                 className="ctx-trigger"
-                aria-label={`上下文 ${formatTokenCount(used)}，共 ${formatTokenCount(max)}`}
+                aria-label={`上下文 ${formatTokenCount(used)}，共 ${formatTokenCount(max)}，已用 ${formatPercent(max > 0 ? used / max : 0)}`}
               >
                 <span className="ctx-trigger-track">
                   {triggerSegments.map((kind, index) => (
@@ -123,6 +123,9 @@ export default function ContextMeter({ usage, contextWindow }: Props) {
                       }}
                     />
                   ))}
+                </span>
+                <span className="text-ui-xs tabular-nums text-foreground-subtle">
+                  {formatPercent(max > 0 ? used / max : 0)}
                 </span>
               </button>
             </PopoverTrigger>

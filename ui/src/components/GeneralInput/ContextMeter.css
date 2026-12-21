@@ -24,7 +24,7 @@
 
   .ctx-shell {
     display: inline-flex;
-    width: 64px;
+    width: auto;
     height: 32px;
     align-items: center;
     justify-content: center;
@@ -67,7 +67,9 @@
 
   .ctx-trigger {
     display: flex;
-    width: 64px;
+    width: auto;
+    gap: 6px;
+    padding: 0 4px;
     height: 32px;
     align-items: center;
     justify-content: center;

@@ -7,9 +7,10 @@ import { resolveAgentBrowserLiveViewUrl } from "./agentBrowserUrl";
 
 type Props = {
   disabled?: boolean;
+  onActiveChange?: (active: boolean) => void;
 };
 
-export default function AgentBrowserChip({ disabled }: Props) {
+export default function AgentBrowserChip({ disabled, onActiveChange }: Props) {
   const [status, setStatus] = useState<AgentBrowserStatus | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -71,6 +72,9 @@ export default function AgentBrowserChip({ disabled }: Props) {
     }
   };
 
+  useEffect(() => {
+    onActiveChange?.(Boolean(status?.exists));
+  }, [status?.exists, onActiveChange]);
   const lastUsedAt = status?.lastUsedAt
     ? new Date(status.lastUsedAt).toLocaleString("zh-CN")
     : null;
@@ -84,7 +88,7 @@ export default function AgentBrowserChip({ disabled }: Props) {
         type="button"
         disabled={disabled || busy}
         className={cn(
-          "inline-flex h-8 max-w-[170px] min-w-0 items-center gap-1 rounded-md px-2 text-ui-sm text-foreground hover:bg-black/[0.04]",
+          "inline-flex h-8 max-w-[170px] min-w-0 items-center gap-1 rounded-md px-2 text-ui-sm text-foreground hover:bg-hover",
           status?.exists && "text-success-text hover:text-success-text-text"
         )}
         title={title}
@@ -99,7 +103,7 @@ export default function AgentBrowserChip({ disabled }: Props) {
             type="button"
             aria-label="重置 Agent 浏览器"
             disabled={disabled || busy}
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-foreground hover:bg-black/[0.04] disabled:opacity-45"
+            className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-foreground hover:bg-hover disabled:opacity-45"
             title="重置 Agent 浏览器并清除页面状态"
             onClick={() => void reset()}
           >

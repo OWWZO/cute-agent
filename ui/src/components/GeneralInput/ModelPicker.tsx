@@ -21,6 +21,17 @@ type Props = {
 const matchesSelectedModel = (model: CatalogModelRecord, value: string) =>
   model.modelId === value || model.modelName === value;
 
+/**
+ * 展示名剥掉分组/供应商前缀（group/model、[group] model），
+ * 原始 modelId 仍保留在菜单副标题里可核对。
+ */
+export function displayModelName(raw: string): string {
+  const trimmed = raw.trim().replace(/^\[[^\]]+\]\s*/, "");
+  const slash = trimmed.lastIndexOf("/");
+  const name = slash >= 0 ? trimmed.slice(slash + 1).trim() : trimmed;
+  return name || raw.trim();
+}
+
 const ModelPicker: CuteType.FC<Props> = ({
   models,
   value,
@@ -31,8 +42,13 @@ const ModelPicker: CuteType.FC<Props> = ({
   triggerClassName,
 }) => {
   const isEmpty = models.length === 0;
-  const current =
-    models.find((model) => matchesSelectedModel(model, value)) ?? models[0];
+  // 未命中目录时回退显示原始 value，不冒充 models[0]。
+  const current = models.find((model) => matchesSelectedModel(model, value));
+  const triggerLabel = current
+    ? displayModelName(current.modelName || current.modelId)
+    : value
+      ? displayModelName(value)
+      : "模型";
 
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
@@ -49,8 +65,8 @@ const ModelPicker: CuteType.FC<Props> = ({
           title={isEmpty ? "模型列表加载中" : "选择本轮模型"}
         >
           <Cpu className="size-3.5 shrink-0" />
-          <span className="max-w-[100px] truncate">
-            {current?.modelName || "模型"}
+          <span className="max-w-[120px] truncate" title={current?.modelId || value || undefined}>
+            {triggerLabel}
           </span>
           <ChevronDownIcon className="size-3.5 shrink-0" />
         </button>
@@ -59,7 +75,7 @@ const ModelPicker: CuteType.FC<Props> = ({
         align="start"
         side="bottom"
         sideOffset={10}
-        className="w-[240px] rounded-2xl border border-line bg-popover text-popover-foreground p-1 shadow-lg"
+        className="w-[240px] p-1"
       >
         <div className="px-2.5 pb-1 pt-1.5 text-ui-xs font-medium text-foreground-subtle">
           模型
@@ -82,7 +98,7 @@ const ModelPicker: CuteType.FC<Props> = ({
               >
                 <span className="min-w-0 flex-1">
                   <span className="block text-ui-base font-medium text-foreground">
-                    {m.modelName}
+                    {displayModelName(m.modelName || m.modelId)}
                   </span>
                   <span className="mt-0.5 block text-ui-xs leading-4 text-foreground-subtle">
                     {m.modelId}
