@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-21
 verified_commit: working-tree
 scope: java + ui + python eval tests
 source_zread:
@@ -121,6 +121,8 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 
 事件网关补充（2026-12-19）：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/agent/events/EventIngestApplicationServiceTest.java` 保护 shell 完成事件的幂等入箱与提交后唤醒、非零退出码转失败、未知前台 completion 记 `IGNORED`、明确后台但任务缺失的 completion 保留 `FAILED` 重试、外部订阅 `INBOX_ONLY`/`WAKE_NOW` 路由、外部不可指定任意 `sessionId`、通用 WebHook 未注册类型拒绝与不可信内容包装；`Cute-agent-app/src/test/java/org/wwz/ai/test/trigger/events/EventGatewayAdaptersTest.java` 保护 HMAC 验签/防重放、GitHub 推送字段白名单与签名拒绝、通用 WebHook 验签；`cute-tool/tests/test_shell_completion_outbox.py` 保护历史 completion 迁移为 `delivered`、Outbox 回调成功/退避重试/4xx 死信/次数上限/requeue。
 
+Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_internal_auth.py` 保护 completion 端点强制内部签名、未签名响应不泄漏 `output/ownerKey`、批量导出端点已删除、`session_id` 路径段校验；`cute-tool/tests/test_shell_session.py` 保护 TTY 后台命令发出 `completionKind=command` 且命令级输出隔离、`completion_written` 持久化后不重复发；`cute-tool/tests/test_shell_completion_outbox.py` 保护 409/401 可恢复且不消耗 attempts、只有 `INVALID_EVENT` 进死信；`Cute-agent-app/src/test/java/org/wwz/ai/test/trigger/events/InternalEventSecurityScopedTest.java` 用固定向量锁定 Java/Python 签名一致；`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/RemoteHttpShellSessionBackendUrlTest.java` 保护穿越 session_id 不发出 HTTP 请求；`EventIngestApplicationServiceTest.java` 补充 TTY `idle+done` 按命令退出码结算。
+
 第三十六轮补充：会话跟随与活投影由 `AgentStreamProjectionCompletionTest.java`、`AgentSessionStreamHubTest.java`、`SessionEventClockTest.java` 与前端 hooks 保护；工具 observation 由 `ToolObservationFormatterTest.java`、`ToolObservationBudgetTest.java`、`ToolObservationSerializerTest.java`、`ToolLlmObservationRuntimeTest.java`、`ReactTruncatedToolCallTest.java` 与 `toolOutputLimit.ts` 保护；HITL 三条链路由三组 ResumeApplicationServiceTest 和前端 services 保护；延迟启动由 `AgentRunLaunchGateTest.java` 保护；密码策略由 `AuthApplicationServiceTest.java` 保护；Inbox payload 由 `SessionInboxInjectReliabilityTest.java` 与 `SessionInboxWakeAdapterTest.java` 保护；Message 字段保真由 `MessageCopyOfTest.java` 保护。
 
 第三十七轮补充：Timeline Item 由 `LedgerTimelineProjectionWriterTest.java`、`TimelineItemKeyTest.java`、`TimelineFactTest.java`、`TimelineItemProjectionTest.java`、`TimelineFactAssemblerTest.java` 与 `TimelineItemProjectionContractTest.java` 保护；工具账本由 `ToolLedgerRecorderBlankIdTest.java`、`ToolCallJsonTest.java` 与 `ToolTimingTrackerResolveTest.java` 保护；终答解析由 `ReactFinalAnswerResolverTest.java` 保护；QQ Bot 由 `ChannelAppIdLockTest.java`、`QqBotConnectionManagerStopLockTest.java`、`QqBotCryptoTest.java`、`ChannelUserIdTest.java`、`ChannelSessionKeyTest.java` 与 `MarkdownToPlainTextTest.java` 保护；MRAG 由 `test_mrag_eval_runner.py`、`test_mrag_eval_trace.py`、`test_mrag_eval_models.py`、`test_vector_store_delete_contract.py`、`test_mrag_rerank.py` 与 `test_mrag_retry_utils.py` 保护；回放投影器由四组 projector tests 保护。
@@ -139,7 +141,7 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 
 第四十三轮补充：`ui/src/utils/markdownArtifacts.test.ts` 与 `ui/src/components/ActionPanel/MarkdownFileRenderer.test.tsx` 保护 Markdown 预览的文档相对优先、工作区路径兜底与正文裸路径不改写。
 
-第四十四轮补充：`cute-tool/tests/test_search_router.py` 保护 Python 搜索 `fallback`/`fanout` 的异常续试、空结果续试、超时隔离、URL/正文去重与正文抓取开关；`cute-tool/tests/test_deepsearch_engine_selection.py` 保护 DeepSearch 通过 `SearchRouter.fanout` 调用 provider 的参数绑定。
+第四十四轮补充：`cute-tool/tests/test_search_router.py` 保护 Python 搜索 `fallback`/`fanout` 的异常续试、空结果续试、超时隔离、URL/正文去重与 `content_resolver` 注入；`cute-tool/tests/test_deepsearch_engine_selection.py` 保护 DeepSearch 通过 `SearchRouter` 注入 WebFetch 内容解析器，以及正文足够复用、短/空/截断正文全部补抓、抓取失败保留 provider 正文。
 
 第四十五轮补充：`cute-tool/tests/test_search_registry.py` 保护 Python auto 顺序与 Java WebSearch 一致、Keyless 开关和 mode 别名；`cute-tool/tests/test_web_search_providers.py` 保护 Tavily/Firecrawl/AnySearch/LangSearch/Diffbot/Brave/Exa MCP/Parallel MCP/Grok/GPT 的请求与解析；`cute-tool/tests/test_web_search_api.py` 保护 `/web_search` 的 auto/显式 mode、域名冲突、空结果与全失败响应。
 
@@ -147,7 +149,7 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 
 第四十六轮补充：`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/agent/ReactEmptyCompletionTest.java` 保护空补全重试、连续空响应显式失败、无工具空终答失败和恢复调用上限；`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/EvalBenchmarkBudgetTest.java` 保护无 `answerContract` 时空终答也必须进入恢复；`cute-tool/tests/test_workspace_mirror.py` 保护 baseline 上传可见性与远端空快照失败关闭；`evals/agent/tests/test_workbuddybench_docker_runner.py` 保护 verifier 删除证明与二进制补丁生成。
 
-第四十七轮补充：`Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolExecutionTruthfulnessTest.java` 增加 WebSearch 命中内容含 403 不误判、顶层 403 仍失败、失败摘要保留 stderr 与 `/tmp` 持久化提示；`DeepSearchToolSchemaTest.java` 保护 `reportFileName` 可选默认契约；`cute-tool/tests/test_sandbox_routes.py` 保护 `/code_execution` 结构化错误；`cute-tool/tests/test_bash_sandbox.py` 保护 reconcile 上传计入 `workspaceSync.uploaded`。
+第四十七轮补充：`Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolExecutionTruthfulnessTest.java` 增加 WebSearch 命中内容含 403 不误判、顶层 403 仍失败、失败摘要保留 stderr 与 `/tmp` 持久化提示；`DeepSearchToolSchemaTest.java` 保护 `reportFileName` 必填契约；`cute-tool/tests/test_sandbox_routes.py` 保护 `/code_execution` 结构化错误；`cute-tool/tests/test_bash_sandbox.py` 保护 reconcile 上传计入 `workspaceSync.uploaded`。
 
 第六十轮补充（shell session）：`cute-tool/tests/test_shell_session.py` 保护 pipe/PTY 启动、轮询、stdin、命令级同步、owner 校验、幂等终止与“前台完成不写 completion / 真后台完成才写 completion”；`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ExecCommandToolTest.java` 保护 `exec_command` 启动登记、前台终态不登记后台任务、`write_stdin` 终态收口与 `TaskStop(session_id)`；`ExecCommandToolIntentTest.java` 保护 `intent` 不进入沙箱请求体。
 
@@ -218,7 +220,7 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 | `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolExecutionPipelineSubAgentIdentityTest.java` | Agent observation → 终态 outcome 身份提升 | `docs/reference/database-schema.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolExecutionTruthfulnessTest.java` | WebSearch / WebFetch 顶层失败边界、Reader 回退 `metadata.originalError` 不误判、失败摘要与 `/tmp` 提示 | `docs/architecture/tool-execution-truthfulness-contract.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/workspace/AssetPlaceholderExpanderTest.java`、`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/execute/PrepareAgentContextAssemblyTest.java`、`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/agent/BaseAgentModelQueryTest.java`、`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/memory/WorkingMemoryReplayServiceTest.java`、`Cute-agent-app/src/test/java/org/wwz/ai/test/spring/ai/WorkspaceSessionFileMaterializerTest.java`、`Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/gateway/CuteFileGatewayUploadPathTest.java` | 占位符校验与展开、模型可见 query、历史回放恢复、附件逐文件物化与上传相对路径 | `docs/architecture/workspace-and-artifacts.md`、`docs/reference/composer-attachment-upload-contract.md` |
-| `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/common/DeepSearchToolSchemaTest.java` | `deep_search.reportFileName` 可选默认契约 | `docs/architecture/deep-research.md` |
+| `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/common/DeepSearchToolSchemaTest.java` | `deep_search.reportFileName` 必填契约 | `docs/architecture/deep-research.md` |
 | `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/canvas/CanvasPublishToolTest.java` | Canvas 发布 URL、结构化输出与路径边界 | `docs/reference/canvas-publish-contract.md` |
 | `ui/src/lib/openui/repairIntent.test.ts` | OpenUI SEARCH/REPLACE 块执行约束 | `docs/reference/openui-intent-repair-contract.md` |
 | `ui/src/components/openui/openUiDisplay.test.ts` | OpenUI 流式渐进渲染、最终安全帧保留与修复后切换 | `docs/architecture/openui-protocol.md`、`docs/reference/openui-intent-repair-contract.md` |
@@ -269,7 +271,7 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 | 工具系统 | `AgentToolCollectionFactoryTest.java`、`ToolObservation*Test.java`、`DeferredLocalToolCallTest.java` | 工具可见性、输出预算、ToolCall 直连转发 |
 | 工具契约 | `ToolContractCoverageTest.java`、`ToolContractRegistry` 相关测试 | 契约完整性、schema 基线、预算由契约驱动、Plan Mode 声明一致性 |
 | 工具输出 schema | `ToolOutputSchemaTest.java`、`ToolOutputSchemaPipelineTest.java` | 核心工具 outputSchema 非空、代表性/真实返回通过校验、管线打标且不改写载荷 |
-| MCP | `infrastructure/mcp/`、`test/domain/mcp/` | 注册、冷却、progress、能力快照 |
+| MCP | `infrastructure/mcp/`、`McpToolResultFormatterTest.java`、`test/domain/mcp/` | 注册、冷却、progress、能力快照；CallToolResult 转 ToolResultPayload 时保留文本/图片/资源与 structuredContent |
 | Code Mode | `GraalJsCodeModeExecutorTest.java`、`CodeModeWorkspaceCapabilityTest.java`、`CodeModeFailureCollectorTest.java`、`CodeModeToolIntentTest.java`、`LedgerJsonTest.java` | workspace 边界、请求校验、内部失败只记录不翻红、账本 `input_json` 必须是合法 JSON |
 | OpenUI 组件目录 | `GetUiComponentsToolTest.java` | 无参索引、`names`/`category` 子集、未知查询返回可用分组 |
 | 数据查询/RAG | `test/domain/dataagent/`、`domain/rag/`、`infrastructure/dataquery/`、`GetDataToolTest.java`、`ListDataSourcesToolTest.java`、`ChatModelCatalogRepositoryTest.java` | SQL guard、NL2SQL、Qdrant、ES、JDBC、get_data 阶段流与预览、取数目录分页 |
@@ -1107,6 +1109,69 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
   run 终态关闭 Agent 事件订阅后，watcher notice 仍能送达当前观察流。
 - `LocalFsWorkspaceStoreTest` 新增 `reportsSameVersionForListStatAndOpen` 与
   `versionChangesAfterFileIsModified`：list / stat / open 版本一致，文件变化后版本变化。
+
+## 第一百零六轮补充（资源预算与终态修复，R1–R34）
+
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/budget/RunBudgetWiringTest.java`
+  保护 run 级预算挂载、树级预扣与子 Agent 累计消耗收口。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ToolObservationBudgetTest.java`
+  保护工具结果按字节而非字符计量、中文内容不再按名义上限 3 倍入模，以及媒体总预算超限转占位。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/llm/LlmControlTagSanitizerTest.java`
+  保护流式控制标记未闭合时的有界扣留、跨 chunk 状态延续与线性复杂度。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/tool/mcp/McpToolNamePolicySegmentTest.java`
+  保护纯中文工具名回退为稳定短 hash、超长截断去尾分隔符，以及撞名注册稳定后缀。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/llm/content/ModelContentCodecTest.java`
+  保护脏数据走宽松解码降级、不打断历史会话重放，写入侧仍严格校验。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/workspace/AssetPlaceholderExpanderTest.java`
+  保护字面量 `[Image #1]` 无附件时放行、缺 slot 时拒绝。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/planmode/TaskStopScopeTest.java`
+  保护 `TaskStop` 旧 `task_id` 参数别名仍可用。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/artifact/FileArtifactUploaderTest.java`
+  保护产物写入路径与大小边界。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/RunSqlToolTest.java`
+  保护并行查询落盘文件名不再同秒覆盖。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/conversation/display/ToolDisplayProjectorTest.java`
+  保护工具卡展示未知终态与输出截断标记。
+- `Cute-agent-app/src/test/java/org/wwz/ai/test/trigger/events/InternalEventSecurityNonceTest.java`
+  保护 nonce 按来源隔离、时间窗过期与条数上限淘汰。
+- `Cute-agent-app/src/test/java/org/wwz/ai/test/trigger/events/WebhookBodySizeFilterTest.java`
+  保护验签前请求体超限即返回 413。
+- `Cute-agent-app/src/test/java/org/wwz/ai/test/trigger/events/EventGatewayAdaptersTest.java`
+  保护 GitHub 事件 summary 截断到列长度。
+- `Cute-agent-app/src/test/java/org/wwz/ai/test/application/agent/events/EventIngestApplicationServiceTest.java`
+  保护事件重放 CAS、`PROCESSING` / `SUPERSEDED` 终态与换 eventId 重试不再永久卡住。
+- `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ExecCommandToolTest.java`
+  保护 `exec_command` 的 `cwd` 生效，以及 pipe 模式取不到退出码时返回未知而非 0。
+- `Cute-agent-app/src/test/java/org/wwz/ai/config/RunSettlementWatchdogTest.java`
+  保护多实例看门狗按实例身份与心跳租约判定，不抢写他实例仍在跑的 run。
+- `Cute-agent-app/src/test/java/org/wwz/ai/config/cute/BoundedCapabilityRetrySchedulerTest.java`
+  保护重试调度器 schedule 与 put 原子化，不丢重试。
+- `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/CodeModeToolIntentTest.java`
+  保护 code-mode 失败总数不被 20 条展示上限截断。
+- `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentExecutionLedgerRepositoryTest.java`
+  保护标题回填与 upsert 不覆盖 `custom` 标题或更新更晚的标题。
+- `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/FeaturedConversationPublicQueryApplicationServiceTest.java`
+  与 `FeaturedConversationPublicControllerTest.java` 保护精选 replay 旧端点兼容转调新实现。
+- `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/channel/binding/ChannelBindingQrServiceTest.java`
+  保护扫码先落 `COMPLETED` 再起连接，起连接失败标 `FAILED` 可重试。
+- `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/file/WorkspaceWatchRegistryConcurrencyTest.java`
+  保护 fanOut 并发注销安全、订阅失败不留僵尸监听、注册不持全局锁做文件系统 IO。
+- `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/SessionTitleApplicationServiceTest.java`
+  保护手改标题标 `custom` 后 AI 不再覆盖。
+- `Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/browser/bsk/BskCliRelayTest.java`
+  保护窗口关闭 `stopped` 为空数组时不回退误杀同名窗口。
+- `cute-tool/tests/test_document_providers.py`
+  保护文档抓取响应体有界读取，超限即中止。
+- `cute-tool/tests/test_shell_session.py`
+  保护 Shell 输出环形缓冲有界、截断标记与 `SHELL_MAX_BUFFER_BYTES` 配置。
+- `cute-tool/tests/test_e2b_session_sync_security.py`
+  保护沙箱文件同步先校验大小、保留可执行权限位。
+- `cute-tool/tests/test_docread_import_no_side_effect.py`
+  保护 docread 模块 import 不再创建目录。
+- `ui/src/components/openui/openUiValidation.lazy.test.ts`
+  与 `openUiValidation.test.ts` 保护 legacy spec 懒加载、不可渲染程序只解析一次。
+- `ui/src/conversation/data/pendingCommandRegistry.test.ts`
+  保护乐观命令本地账本有条数和长度上限，超限给出明确提示。
 - `ui/src/utils/taskArtifacts.preview.test.ts` 保护“一份带 relativePath、一份只有
   下载地址”的同一文件仍合并成一张卡。
 - `cute-tool/tests/test_e2b_session_sync_resilience.py` 保护 Windows 文件占用时的
@@ -1160,7 +1225,7 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/conversation/GeneratedTitleParserTest.java`
   保护 `<think>` 清洗、fenced / 裸 JSON、纯文本首行、泛化标题拒绝与超长截断。
 - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/conversation/SessionTitleGeneratorTest.java`
-  保护配置模型 → 会话模型 → 默认模型的回退顺序，以及失败返回 empty。
+  保护配置模型 → 会话模型 → 默认模型的回退顺序、推理模型标题输出预算（8192，且不超过模型上限），以及失败返回 empty。
 - `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/SessionTitleApplicationServiceTest.java`
   保护首轮调度、`delegated/custom/generated` 跳过、后台唤醒/短输入跳过、
   `latest_request_id` 写回守卫和 `session_title` 通知。
@@ -1189,6 +1254,7 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 - `cute-tool/tests/test_web_fetcher.py` 保护搜索侧抓取链保持为 `AUTO_PROVIDER_ORDER` 的子序列、HTML/PDF 按 Exa → Tavily → Firecrawl → AnySearch → Diffbot → Tavily keyless → Exa MCP → Parallel MCP → Jina 回退、Office/CSV 只走支持该格式的子链；同时保护 HTML 直连 403/连接失败后进入兜底、全部失败时保留原始 404/403/传输错误与 `upstreamStatus`，以及带 `url_validator` 的 DeepSearch 不发送不安全 URL。
 - `cute-tool/tests/test_document_providers.py` 保护 AnySearch Extract、Exa MCP `web_fetch_exa`、Parallel MCP `web_fetch` 的请求参数、响应解析与 provider 错误映射。
 - `cute-tool/tests/test_url_fetch_cache.py` 保护 DeepSearch 并发章节对同一规范化 URL 的兜底抓取只触发一次，并复用成功/失败缓存。
+- `cute-tool/tests/test_deepsearch_engine_selection.py` 保护搜索结果正文策略：provider 正文足够且无截断标记时跳过 WebFetch，正文为空/过短/带截断标记时全部走 WebFetch，抓取失败保留 provider 正文。
 
 ### ZCode Agent 派发对齐（2026-12-14）
 
@@ -1223,7 +1289,8 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
   `TaskStop` 投影为 `task_stop`；`SendMessage` 的所有投递模式投影为 `message`；
   `Agent` / `Task` 只有带真实派发身份才生成 Agent 卡；终端族五工具 / Search / Todo / Message /
   Plan / AskUser / Skill / MCP / List / Schema / Describe / Artifacts 只读
-  `display.kind` 的封闭字段，未知字段在 wire 边界被丢弃。
+  `display.kind` 的封闭字段，未知字段在 wire 边界被丢弃；`code_execution` 卡片保护
+  入参代码保持原样、出参直接显示最终结果且不渲染状态/截断等附加字段。
 
 ### 执行轨迹懒加载与读路径性能（2026-12-15）
 
@@ -1284,4 +1351,157 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
   保护 shell 会话运行中状态（`running_command`）不被 `ok=false` 误判失败；
   `ToolDisplayProjectorTest` / `ui/src/components/Dialogue/tools/toolRegistry.test.ts`
   保护 `exec_command` / `write_stdin` / `code_execution` / `code_mode` / `host_cli`
-  五个终端族 display kind 的独立投影与渲染。
+  五个终端族 display kind 的独立投影与渲染；`code_execution` 出参由 `ExecuteOutput`
+  直接展示最终结果；`ToolDisplayProjectorTest` 同时保护 Python 诊断字典 stdout
+  收敛为最终输出、`code_mode` 的 `preview` 截断 JSON 提取主输出并隐藏外层诊断字段
+  （`display` 与兜底 `output.text` 同步收敛），
+  以及 `code_execution` JSON 信封提取 `stdout`。
+
+### 工具卡展示收敛（2026-12-20）
+
+- `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/conversation/display/ToolDisplayProjectorTest.java`
+  保护 `browser` 命令拼接、stdout 输出与失败原因提取，`image_generation` 产物 URL 且
+  不输出生成结果文本，`image_ocr` 只输出识别文本且参数仅保留 `file_path`，
+  `canvas_publish` 顶层文件字段投影为 artifacts 文件卡，以及旧 `Bash` 映射为
+  `exec_command` 且不展示 `workspace_sync` 等 JSON 包装。
+- `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/ConversationRowMapperTest.java`
+  新增 `imageGenerationFileEventIsNotRenderedAsLiveArtifactRow` 与
+  `imageGenerationDirectoryArtifactIsNotRenderedInTimeline`，保护图片生成的索引型
+  file 事件在实时与冷回放两条链路都不会多生成临时 artifact 卡；新增
+  `imageGenerationReplayToolResultCarriesArtifactRefsToArtifactsDisplay`，保护回放的
+  `tool_result` 事件带 `artifactRefs` 时能映射成 `artifacts` 展示并携带预览 URL。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ToolInvocationProjectorStatusTest.java`
+  新增 `failedBrowserReplayKeepsStructuredErrorDetail` 与
+  `failedBrowserWithoutStructuredResultFallsBackToErrorCode`，保护 `browser` 失败回放
+  保留 `detail.stderr` 完整原因，无结构化结果时才回落到错误码。
+- `ui/src/components/Dialogue/tools/toolRegistry.test.ts` 保护 Browser 失败卡可展开并
+  展示具体原因、图片生成卡显示 `generated-image-strip` 且不显示旧文本、MCP 非 compact
+  结果进入可滚动代码块（保留换行/复制，不再截断前 8 行）。
+- 2026-12-20 补充：`Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/mcp/registry/McpToolResultFormatterTest.java`
+  保护 MCP 文本 + `structuredContent` 同时保留、空值不追加伪块、图片转 `ImageBlock`
+  且展示文本不泄漏 base64、文本/图片顺序、audio / embedded resource / resource_link
+  转换与错误前缀，以及 modern MCP 内容类型转换。
+- `ui/src/components/ActionView/FilePreview.test.ts` 保护任务预览主文件解析：目录命中
+  优先用目录文件，目录未命中时 `artifacts` 回退到 `display.files[].url`，非产物卡保持
+  无主文件；`ui/src/utils/taskArtifacts.preview.test.ts` 保护 `normalizeToolDisplayFile`
+  保留 URL、MIME 与相对路径；`ui/src/components/Dialogue/tools/toolMeta.test.ts` 保护
+  `image_generation_tool` 展示名为“生成图片”。
+- `ui/src/components/ai-elements/code-block.test.tsx` 保护 CodeBlock 首帧直接输出完整
+  代码、不出现 Loading 占位，并区分自动换行与横向滚动布局；`ui/src/lib/shikiTokens.test.ts`
+  保护 `peekTokenizedCode` 同步命中缓存且不触发额外分词。
+- `ui/src/components/Dialogue/tools/toolMeta.test.ts` 保护 `toolCallIntent()` 只读代码型
+  工具的 `intent`、兼容流式未闭合 JSON、空白回退；`toolRegistry.test.ts` 保护
+  `exec_command` / `write_stdin` / `code_execution` / `code_mode` / `host_cli` /
+  `browser` / `agent_browser` 摘要优先展示 intent、没有 intent 时展开后仍保留命令/源码摘要，
+  以及所有工具卡头部摘要/次级文本/文件 chips/diff 计数在展开后不收回；
+  终端/浏览器命令与输出使用 `text-ui-caption` 字号。
+- `ui/src/conversation/protocol/rows.test.ts` 保护 `web_search` display 白名单与结果字段
+  清洗；`ui/src/components/Dialogue/tools/toolRegistry.test.ts` 保护 WebSearch 折叠摘要
+  显示「聚合检索「query」」与耗时、展开显示站点标题/域名/链接且不输出原始 `hits` JSON，
+  以及失败卡可展开显示具体错误；`ToolDisplayProjectorTest.projectsWebSearchHitsForFrontendList`
+  保护 `WebSearch` 投影为 `web_search` 并解析域名（去 `www.`、保留子域、坏链接降级）。
+- `rows.test.ts` 同时保护 `web_fetch` display 白名单（`url / domain / durationMs`，
+  丢弃 `content` 等未知字段）；`toolRegistry.test.ts` 保护 WebFetch 卡显示
+  「阅读 `<domain>`」与耗时、整段可点击新标签跳转、不输出正文和旧「搜索/查找」文案，
+  以及缺域名回退完整 URL、失败态保留错误原因；`ToolDisplayProjectorTest.projectsWebFetchAsReadableLink`
+  保护 `WebFetch` 投影为 `web_fetch`，最终 URL 优先、入参 URL 回退、域名去 `www.` 与耗时解析。
+- 站点图标：`ui/src/components/Dialogue/tools/toolRegistry.test.ts` 保护 WebSearch 卡片
+  优先使用搜索源返回的 `faviconUrl`，源未提供时请求 `/api/agent/favicon?domain=...`
+  而非直连站点 `/favicon.ico`；`WebSearchFaviconFieldTest` 保护 Tavily 请求
+  `include_favicon=true`、Exa `favicon` 与 Brave `meta_url.favicon` 解析，并拒绝非 http/https；
+  `ToolDisplayProjectorTest.projectsWebSearchHitsForFrontendList` 保护 `faviconUrl` 透传与缺省；
+  `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/conversation/favicon/FaviconResolverTest.java`
+  保护首页 `<link rel="icon">` 发现、根域名与 `www` 互为回退、拒绝 HTML 假图标与截断图标、
+  拒绝内网/畸形域名；`FaviconApplicationServiceTest.java` 保护成功/失败结果缓存、空白域名不抓取、
+  重启后磁盘缓存复用与同域名并发请求合并；
+  `AuthenticationFilterTest.faviconEndpointRemainsAnonymousToJwtFilter` 保护 `<img>` 匿名访问；
+  `OutboundUrlGuardPinnedFetchTest.faviconFetchFollowsRedirectAndReturnsContentType` 保护
+  重定向跟随、最终 URL 与 Content-Type 透传。
+
+### WebSearch 时间筛选、图片与 DeepSearch 来源元数据（2026-12-20）
+
+- Java WebSearch：`WebSearchDateRangeTest` 保护 schema 只暴露 `start_date/end_date`、日期与
+  起止顺序校验、Tavily/Exa/Brave/Firecrawl 日期映射、相对窗口匹配及 `provider/query/unsupported`
+  降级；`WebSearchToolDescriptionTest` 保护描述注入当前日期/时区且不写冗长“尽力而为”说明；
+  `WebSearchImageTest` 保护 `include_images=true` 时 Tavily/Exa/Firecrawl 图片 URL 解析与默认关闭；
+  `ToolObservationFormatterTest` 与 `ToolDisplayProjectorTest` 保护顶层 `timeFilter/imageResult`
+  只出现一次、模型文本输出 `Published/Author/Images`、前端 display 输出
+  `publishedDate/faviconUrl/imageUrls` 且不泄漏 `author/timeFilter`。
+- Java DeepSearch：`DeepSearchMetadataTest` 保护 `SearchDoc` 顶层字段与 `data` 兜底读取、
+  `DeepSearchStageEventMapper` 与 `DeepSearchStructuredResultBuilder` 透传
+  `publishedDate/faviconUrl/author`，以及 observation `## Sources` 的短年份与 `unknown` 不伪造。
+- Python：`test_search_time_metadata.py` 保护 provider 日期/图片/元数据解析、router fallback
+  时间语义优先级、DeepSearch 章节 `date_scope`、action 日期校验、reviewer/light reflection
+  继承与越界丢弃、WebFetch 只补缺失元数据且不覆盖 `timeFilter`、`dateScopeMatch` 计算、
+  大纲/推理 prompt 注入当前日期时区，以及 `/web_search` 顶层 `timeFilter/imageResult`
+  与命中元数据；`test_web_search_providers.py`、`test_search_router.py`、
+  `test_deepsearch_query_process.py`、`test_deepsearch_iterative_flow.py`、
+  `test_deepsearch_engine_selection.py`、`test_source_ledger.py`、`test_web_search_api.py`
+  保护既有 provider 请求、回退、DeepSearch 迭代、账本与 API 契约不退化。
+- `cute-tool/tests/test_truncate_files_metadata.py` 保护 `truncate_files()` 重建 `Doc` 时不会把
+  `to_dict()` 的顶层元数据投影当作 `Doc` 构造参数，同时保留 `publishedDate / author /
+  dateScopeMatch`、`unique_id` 与截断后的正文，防止 DeepSearch 章节摘要因元数据投影报错。
+- 前端：`rows.test.ts` 保护 `web_search.hits` 的 `publishedDate/imageUrls/faviconUrl`
+  白名单与 `DeepSearchSource` 元数据清洗；`toolRegistry.test.ts` 保护 WebSearch 卡片日期标签
+  与最多 3 张缩略图、未请求或无图时不显示图片墙；`deepSearch.test.ts` 保护
+  `MESSAGE.Doc` → `DeepSearchCardItem` 透传并过滤 `unknown`；`SearchListRenderer.test.tsx`
+  保护 DeepSearch 来源卡显示 favicon 回退与短日期且不展示 `author/timeFilter`；
+  `toolCardModel.test.ts` 保护 DeepSearch 行模型携带来源元数据。
+
+### DeepSearch 多阶段展示、累计结果与报告预览（2026-12-20）
+
+- `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/conversation/display/ToolDisplayProjectorTest.java`
+  新增 `projectsDeepSearchNestedDocsAcrossQueries`（递归展开按查询分组的嵌套 docs，来源不再为空）
+  与 `projectsDeepSearchChapterStreamingFlag`（`chapterStreaming` 透传前端时间线）。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/common/DeepSearchStructuredResultBuilderSnapshotTest.java`
+  新增 `payloadCarriesReportFileMetadata` 与 `liveStagesAccumulateQueriesAndResults`，保护报告输出携带
+  `reportFileName/reportSaved`，以及实时 `extend/search` 阶段累计查询方向与来源、不丢失前面阶段结果。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/common/DeepSearchMetadataTest.java`
+  与 `DeepSearchToolInvocationProjectorTest` 保护阶段累计结果、来源元数据与投影；`ToolObservationFormatterTest`
+  新增 `deepSearchMentionsSavedReportFile` 与 `deepSearchDoesNotClaimUnsavedReport`，保护
+  `## Output File` 只在确认落盘时提示“直接引用、无需重复写入”，上传未确认时明确禁止声称已落盘。
+- `ui/src/utils/deepSearch.test.ts` 新增 `report 阶段保留累计来源、章节和查询方向`，
+  保护报告阶段不清空已有搜索方向、来源与章节；`ui/src/components/Dialogue/DeepSearchPreviewItem.test.tsx`
+  保护对话区只保留主工具卡与章节卡，不再内联搜索方向、来源、章节正文或报告正文，
+  并保护章节卡的标题、状态与“点击在右侧查看”文案。
+- `ui/src/pages/Home/useSessionWorkspaceFiles.test.tsx` 保护会话文件清单的 `workspace.watch` 重读、
+  失效通知整树刷新与 stat 失败回退；`ui/src/components/ActionView/FilePreview.test.ts` 保护目录未命中时
+  产物 URL 回退，使 DeepSearch 新报告能在右侧预览中打开而不是退回纯文本摘要。
+- `ui/src/conversation/protocol/rows.test.ts` 新增 `keeps tool artifact previewUrl as previewable url`，
+  保护工具行 `artifacts[].previewUrl/downloadUrl/relativePath` 归一化后仍带可点击预览地址，避免
+  DeepSearch 报告已登记但前端 `normalizeTaskFile` 判成 missing、右侧不自动切换。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/common/DeepSearchStageEventMapperTest.java`
+  新增 `searchStageKeepsCompletedChapterSummary` 与 `chapterSummaryStageCarriesExistingChapters`，
+  保护实时 `search` 帧保留已完成章节总结、`chapter_summary` 帧携带累计章节与 `chapterSummary`。
+- `ui/src/components/ActionPanel/fileContentRender.test.ts` 新增
+  `deep_search 报告阶段有正文时优先流式展示正文，不被来源列表占位`、
+  `deep_search 尚无来源和总结时展示进度面板，而不是暂无内容` 与
+  `deep_search 报告开始但正文未到时展示生成报告进度`，以及
+  `deep_search 章节 tab 按 chapterId 展示指定章节`；保护 `DeepSearchProgressPanel`
+  兜底、`report` 正文优先与章节 tab 的右侧定位。
+- `ui/src/conversation/render/ConversationRowView.test.tsx` 新增
+  `drops a deep_search artifact row that duplicates the tool card`，保护 DeepSearch
+  报告 artifact 不再重复画成对话区文件卡。
+- `cute-tool/tests/test_deepsearch_refusal.py` 新增 `strips_duplicate_chapter_title_from_summary`、
+  `strips_duplicate_chapter_title_with_order_prefix`、
+  `keeps_summary_when_first_line_is_not_the_title` 与 `merge_chapters_emits_single_chapter_heading`，
+  保护章节总结首行与标题重复时报告只保留一个 `## N. 标题`。
+- `ConversationRowMapperTest` 新增 `artifactUnderAnyToolCallIsDroppedWithoutToolNameAllowlist`、
+  `artifactPayloadToolCallIdIsAlsoTreatedAsIndexOnly` 与
+  `standaloneArtifactWithoutParentToolCallStillRenders`，保护“产物按父子身份去重”而不是按工具名：
+  DeepSearch / OCR / 多模态 / 代码执行 / 任意未来工具只要同轮有工具卡，artifact 就不再单独成卡；
+  没有父工具卡的独立文件产物仍然保留。
+- `DeepSearchStageEventMapperTest` 新增 `iterationTraceSurvivesResponseAndResultMapRoundTrip`，
+  保护 `iterations / stopReason / summaryVersion` 在阶段响应与 `searchResult.chapters[]` 中往返不丢字段。
+- `cute-tool/tests/test_deepsearch_iterative_flow.py` 新增迭代轨迹断言：每轮 review 缺口、search 查询与
+  新增来源、edit 版本号与操作片段都会进入 `ResearchState.iterations`，并覆盖
+  `SUFFICIENT / NO_NEW_EVIDENCE / MAX_ROUNDS` 三条停止路径。
+- `ui/src/utils/deepSearch.test.ts` 新增 `章节工作区归一化迭代轨迹并保留未知停止原因`；
+  `DeepSearchPreviewItem.test.tsx` 新增“已迭代 N 轮 + 停止原因短标签”；
+  `DeepSearchChapterPanel.test.tsx` 保护右侧研究过程默认展开最新一轮、历史折叠、未知枚举不崩溃。
+- DeepSearch 实时收口补充（2026-12-21）：`DeepSearchStageEventMapperTest.reportStageCarriesChaptersWithoutQueryResults`
+  保护 `report` 阶段无 `queries/results` 时仍携带 `chapters`；`ConversationLiveProjectorTest`
+  新增 `deepSearchCompletionFrameKeepsReportChaptersAndAnswer` 与
+  `deepSearchReportFrameWithoutAnswerKeepsEarlierAnswer`，保护 `tool_result` 兜底帧和缺正文的
+  `report` 阶段帧不覆盖已有报告与章节；`ui/src/components/ActionPanel/fileContentRender.test.ts`
+  新增“deep_search 报告阶段缺正文但已有章节时展示章节面板，不永久转圈”。

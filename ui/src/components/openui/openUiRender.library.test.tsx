@@ -2,7 +2,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import { OpenUiRender } from './OpenUiRender';
-import { resolveOpenUiLibrary } from './openUiValidation';
+import {
+  ensureLegacySpecLoaded,
+  isLegacySpecLoaded,
+  resolveOpenUiLibrary,
+} from './openUiValidation';
 
 const OFFICIAL_PROGRAM = `root = Stack([head, tag], "column", "m")
 head = CardHeader("季度营收")
@@ -18,8 +22,14 @@ describe('OpenUiRender library wiring', () => {
     expect(html).toContain('8.2%');
   });
 
-  it('picks the legacy library for old DSL', () => {
+  it('loads the legacy spec lazily and picks the legacy library for old DSL', async () => {
     expect(resolveOpenUiLibrary(OFFICIAL_PROGRAM)).toBe('official');
+    expect(isLegacySpecLoaded()).toBe(false);
+    expect(resolveOpenUiLibrary(LEGACY_PROGRAM)).toBe('official');
+
+    await ensureLegacySpecLoaded();
+
+    expect(isLegacySpecLoaded()).toBe(true);
     expect(resolveOpenUiLibrary(LEGACY_PROGRAM)).toBe('legacy');
   });
 

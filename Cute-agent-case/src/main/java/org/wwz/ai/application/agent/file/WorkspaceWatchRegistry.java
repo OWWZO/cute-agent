@@ -10,12 +10,13 @@ import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceProvider;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceRef;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
@@ -49,42 +50,36 @@ public class WorkspaceWatchRegistry {
         String physicalKey = physicalKey(ref, normalizedDir, recursive);
         String logicalWatchId = "watch-" + System.currentTimeMillis() + "-"
                 + idSequence.incrementAndGet();
-        RegisteredWatch registered;
+        // 先在锁内预占会话名额：并发 register 不能靠"建立完成后再计数"。
+        Set<String> sessionWatches;
         synchronized (lock) {
-            Set<String> current = logicalWatchesBySession.computeIfAbsent(
-                    viewSessionId, ignored -> new LinkedHashSet<>());
-            if (current.size() >= MAX_WATCHES_PER_SESSION) {
+            sessionWatches = logicalWatchesBySession.computeIfAbsent(
+                    viewSessionId, ignored -> ConcurrentHashMap.newKeySet());
+            if (sessionWatches.size() >= MAX_WATCHES_PER_SESSION) {
                 throw new IllegalStateException("工作区监听数量超过上限");
             }
-
-            WorkspaceProvider workspaceProvider =
-                    workspaceProviderRegistry.resolve(ref.providerId());
-            PhysicalWatch physical = physicalWatches.get(physicalKey);
-            if (physical == null) {
-                WorkspaceProvider.WorkspaceWatch watch =
-                        workspaceProvider.watch(ref, normalizedDir, recursive);
-                PhysicalWatch created = new PhysicalWatch(
-                        physicalKey, ref, watch.watchId(), watch.dirPath(), recursive);
-                physicalWatches.put(physicalKey, created);
-                AutoCloseable subscription = workspaceProvider.subscribe(
-                        ref,
-                        watch.watchId(),
-                        event -> fanOut(created, event)
-                );
-                created.subscription = subscription;
-                physical = created;
-            }
-            final PhysicalWatch physicalRef = physical;
+            sessionWatches.add(logicalWatchId);
+        }
+        PhysicalWatch physical;
+        try {
+            // 物理监听建立包含文件系统 IO，必须放在全局锁外：
+            // 否则一个慢目录会堵住所有会话的注册/注销。
+            physical = acquirePhysical(physicalKey, ref, normalizedDir, recursive);
+        } catch (RuntimeException e) {
+            releaseSessionSlot(viewSessionId, sessionWatches, logicalWatchId);
+            throw e;
+        }
+        RegisteredWatch registered;
+        synchronized (lock) {
             LogicalWatch logical = new LogicalWatch(
                     logicalWatchId,
                     userId,
                     viewSessionId,
                     ref.rootSessionId(),
-                    physicalRef,
+                    physical,
                     listener
             );
             logicalWatches.put(logicalWatchId, logical);
-            current.add(logicalWatchId);
             physical.logicalWatchIds.add(logicalWatchId);
             registered = new RegisteredWatch(
                     logicalWatchId,
@@ -95,6 +90,72 @@ public class WorkspaceWatchRegistry {
             );
         }
         return registered;
+    }
+
+    /**
+     * 取得（或建立）共享物理监听。
+     *
+     * <p>只有第一个调用方真正做 IO，其余调用方在锁外等待同一份结果；
+     * 建立失败时把占位从表里移除，下一次注册可以重新尝试，
+     * 不会留下"永不推送的僵尸监听"。</p>
+     */
+    private PhysicalWatch acquirePhysical(String physicalKey,
+                                          WorkspaceRef ref,
+                                          String normalizedDir,
+                                          boolean recursive) {
+        PhysicalWatch physical;
+        boolean creator = false;
+        synchronized (lock) {
+            physical = physicalWatches.get(physicalKey);
+            if (physical == null) {
+                physical = new PhysicalWatch(physicalKey, ref, recursive);
+                physicalWatches.put(physicalKey, physical);
+                creator = true;
+            }
+        }
+        if (creator) {
+            try {
+                establishPhysical(physical, normalizedDir);
+                return physical;
+            } catch (RuntimeException e) {
+                // 失败必须从表里移除：否则同 key 后续注册会复用一个永不推送的监听。
+                synchronized (lock) {
+                    physicalWatches.remove(physicalKey, physical);
+                }
+                physical.failed(e);
+                throw e;
+            }
+        }
+        physical.awaitReady();
+        RuntimeException failure = physical.failure.get();
+        if (failure != null) {
+            throw failure;
+        }
+        return physical;
+    }
+
+    private void establishPhysical(PhysicalWatch physical, String normalizedDir) {
+        WorkspaceProvider provider = workspaceProviderRegistry.resolve(
+                physical.ref.providerId());
+        WorkspaceProvider.WorkspaceWatch watch =
+                provider.watch(physical.ref, normalizedDir, physical.recursive);
+        AutoCloseable subscription = provider.subscribe(
+                physical.ref,
+                watch.watchId(),
+                event -> fanOut(physical, event)
+        );
+        physical.established(watch.watchId(), watch.dirPath(), subscription);
+    }
+
+    private void releaseSessionSlot(String viewSessionId,
+                                    Set<String> sessionWatches,
+                                    String logicalWatchId) {
+        synchronized (lock) {
+            sessionWatches.remove(logicalWatchId);
+            if (sessionWatches.isEmpty()) {
+                logicalWatchesBySession.remove(viewSessionId, sessionWatches);
+            }
+        }
     }
 
     public boolean unregister(String userId, String logicalWatchId) {
@@ -159,7 +220,13 @@ public class WorkspaceWatchRegistry {
         if (event == null) {
             return;
         }
-        for (String logicalId : new ArrayList<>(physical.logicalWatchIds)) {
+        // 锁内复制订阅者快照：logicalWatchIds 的增删都在锁内，
+        // 锁外直接迭代普通 Set 会在并发注销时抛 ConcurrentModificationException。
+        List<String> subscribers;
+        synchronized (lock) {
+            subscribers = new ArrayList<>(physical.logicalWatchIds);
+        }
+        for (String logicalId : subscribers) {
             LogicalWatch logical = logicalWatches.get(logicalId);
             if (logical == null || logical.listener == null) {
                 continue;
@@ -278,22 +345,44 @@ public class WorkspaceWatchRegistry {
     private static final class PhysicalWatch {
         private final String physicalKey;
         private final WorkspaceRef ref;
-        private final String providerWatchId;
-        private final String dirPath;
         private final boolean recursive;
-        private final Set<String> logicalWatchIds = new LinkedHashSet<>();
-        private AutoCloseable subscription;
+        /** 增删都在 registry 锁内；fanOut 先复制快照再回调。 */
+        private final Set<String> logicalWatchIds = new java.util.LinkedHashSet<>();
+        private final CountDownLatch ready = new CountDownLatch(1);
+        private final AtomicReference<RuntimeException> failure = new AtomicReference<>();
+        private volatile String providerWatchId;
+        private volatile String dirPath;
+        private volatile AutoCloseable subscription;
 
         private PhysicalWatch(String physicalKey,
                               WorkspaceRef ref,
-                              String providerWatchId,
-                              String dirPath,
                               boolean recursive) {
             this.physicalKey = physicalKey;
             this.ref = ref;
+            this.recursive = recursive;
+        }
+
+        private void established(String providerWatchId,
+                                 String dirPath,
+                                 AutoCloseable subscription) {
             this.providerWatchId = providerWatchId;
             this.dirPath = dirPath;
-            this.recursive = recursive;
+            this.subscription = subscription;
+            ready.countDown();
+        }
+
+        private void failed(RuntimeException error) {
+            failure.set(error);
+            ready.countDown();
+        }
+
+        private void awaitReady() {
+            try {
+                ready.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("等待工作区监听建立被中断", e);
+            }
         }
     }
 }

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { createProgramDiagnoser, diagnoseProgram } from './openUiValidation';
+import {
+  createProgramDiagnoser,
+  diagnoseProgram,
+  ensureLegacySpecLoaded,
+} from './openUiValidation';
 
 const PROGRAM = `root = Stack([head, card], "column", "m")
 head = CardHeader("季度营收", "比上季度增长 8.2%")
@@ -26,7 +30,8 @@ describe('incremental diagnoser', () => {
     expect(diagnoser.diagnose('root = Nope([head])').renderable).toBe(false);
   });
 
-  it('still recognizes legacy programs', () => {
+  it('still recognizes legacy programs after lazy load', async () => {
+    await ensureLegacySpecLoaded();
     const diagnoser = createProgramDiagnoser();
     expect(diagnoser.diagnose('root = Col([head], 4)\nhead = Title("旧", "lg")').renderable).toBe(
       true

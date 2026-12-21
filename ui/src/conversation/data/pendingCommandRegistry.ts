@@ -14,6 +14,14 @@ export type PendingCommand = {
 
 const STORAGE_PREFIX = "cute.pending-command.v1:";
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
+/** 本地账本容量上限：只服务「刚发出去还没对账」的短窗口，不能无限增长。 */
+const MAX_ITEMS = 20;
+/** 单条文本上限：超长正文对账只需要前缀，整段存进 localStorage 会顶爆配额。 */
+const MAX_TEXT_CHARS = 8_000;
+
+function boundText(text: string): string {
+  return text.length > MAX_TEXT_CHARS ? text.slice(0, MAX_TEXT_CHARS) : text;
+}
 
 function storageKey(sessionId: string) {
   return `${STORAGE_PREFIX}${sessionId}`;
@@ -33,7 +41,7 @@ function read(sessionId: string): PendingCommand[] {
       return [];
     }
     const cutoff = Date.now() - MAX_AGE_MS;
-    return parsed.filter((item): item is PendingCommand => {
+    const valid = parsed.filter((item): item is PendingCommand => {
       if (!item || typeof item !== "object" || Array.isArray(item)) {
         return false;
       }
@@ -47,6 +55,8 @@ function read(sessionId: string): PendingCommand[] {
         record.issuedAt >= cutoff
       );
     });
+    // 旧版本可能已经写超；读取时也按容量截断，避免把历史膨胀继续带下去。
+    return valid.length > MAX_ITEMS ? valid.slice(valid.length - MAX_ITEMS) : valid;
   } catch {
     return [];
   }
@@ -72,9 +82,14 @@ export const pendingCommandRegistry = {
     return read(sessionId);
   },
 
-  hasInflightText(sessionId: string, text: string): boolean {
+  /** 命中时返回那条 pending，调用方据此给出可见提示，而不是静默丢弃。 */
+  findInflightText(sessionId: string, text: string): PendingCommand | null {
     const normalized = text.trim();
-    return read(sessionId).some((item) => item.text.trim() === normalized);
+    return read(sessionId).find((item) => item.text.trim() === normalized) ?? null;
+  },
+
+  hasInflightText(sessionId: string, text: string): boolean {
+    return this.findInflightText(sessionId, text) !== null;
   },
 
   add(item: Omit<PendingCommand, "issuedAt">): number {
@@ -82,8 +97,8 @@ export const pendingCommandRegistry = {
       (existing) => existing.commandId !== item.commandId
     );
     const issuedAt = Date.now();
-    items.push({ ...item, issuedAt });
-    write(item.sessionId, items);
+    items.push({ ...item, text: boundText(item.text), issuedAt });
+    write(item.sessionId, items.slice(-MAX_ITEMS));
     return issuedAt;
   },
 

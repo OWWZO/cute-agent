@@ -6,27 +6,63 @@ import {
 } from '@openuidev/lang-core';
 
 import spec from '@/generated/openui/spec.json';
-import legacySpec from '@/generated/openui/spec-legacy.json';
 
 // spec.json 由 scripts/openui-generate.mjs 生成；单层断言仍会做结构兼容检查，
 // 生成器改动导致 shape 漂移时会在编译期而不是 parse 时才暴露。
 const parser = createParser(spec.schema as LibraryJSONSchema, spec.root);
 
+type Parser = ReturnType<typeof createParser>;
+type LegacySpec = { schema: LibraryJSONSchema; root: string };
+
 /**
  * 升级前的自研库 schema，只用于历史消息：
  * 旧程序里的 `Card(variant, gap)`、`Chart("bar", ...)` 与官方同名组件入参不兼容，
  * 用官方 parser 判会整段变成“界面暂时无法显示”。
+ *
+ * 这份 spec 有 112KB，改成按需动态加载，不进首屏 bundle；
+ * 只有官方 parser 解析失败时才加载一次。
  */
-const legacyParser = createParser(legacySpec.schema as LibraryJSONSchema, legacySpec.root);
+let legacySpec: LegacySpec | null = null;
+let legacyParser: Parser | null = null;
+let legacyLoadPromise: Promise<void> | null = null;
+
+export function isLegacySpecLoaded(): boolean {
+  return legacyParser !== null;
+}
+
+export async function ensureLegacySpecLoaded(): Promise<void> {
+  if (legacyParser) {
+    return;
+  }
+  if (!legacyLoadPromise) {
+    legacyLoadPromise = import('@/generated/openui/spec-legacy.json')
+      .then((module) => {
+        const loaded = module.default as unknown as LegacySpec;
+        legacySpec = {
+          schema: loaded.schema as LibraryJSONSchema,
+          root: loaded.root
+        };
+        legacyParser = createParser(legacySpec.schema, legacySpec.root);
+      })
+      .catch((error) => {
+        legacyLoadPromise = null;
+        console.error('[openui] legacy spec load failed', error);
+      });
+  }
+  return legacyLoadPromise;
+}
 
 /** 渲染时该用哪套库：默认官方，只有官方解析不了、旧库能解析时回落到旧库。 */
 export type OpenUiLibraryKind = 'official' | 'legacy';
 
 export function resolveOpenUiLibrary(text: string): OpenUiLibraryKind {
-  if (diagnoseWith(text, parser).renderable) {
+  if (diagnoseWith(text, parser, 'official').renderable) {
     return 'official';
   }
-  return diagnoseWith(text, legacyParser).renderable ? 'legacy' : 'official';
+  if (!legacyParser) {
+    return 'official';
+  }
+  return diagnoseWith(text, legacyParser, 'legacy').renderable ? 'legacy' : 'official';
 }
 
 /**
@@ -266,7 +302,11 @@ function collectChartDiagnostics(value: unknown): OpenUiDiagnosticError[] {
  * 两套库任一能渲染就算可渲染：旧程序是合法历史数据，不该被当成错误送去付费修复。
  */
 export function isRenderableProgram(text: string): boolean {
-  return diagnoseWith(text, parser).renderable || diagnoseWith(text, legacyParser).renderable;
+  if (diagnoseWith(text, parser, 'official').renderable) {
+    return true;
+  }
+  return legacyParser !== null
+    && diagnoseWith(text, legacyParser, 'legacy').renderable;
 }
 
 /**
@@ -282,11 +322,19 @@ export interface OpenUiProgramDiagnoser {
 
 export function createProgramDiagnoser(): OpenUiProgramDiagnoser {
   const official = createStreamingParser(spec.schema as LibraryJSONSchema, spec.root);
-  const legacy = createStreamingParser(legacySpec.schema as LibraryJSONSchema, legacySpec.root);
+  let legacy: ReturnType<typeof createStreamingParser> | null = null;
   const seen: Record<OpenUiLibraryKind, string> = { official: '', legacy: '' };
 
-  const feed = (kind: OpenUiLibraryKind, text: string): ParseResult => {
-    const target = kind === 'official' ? official : legacy;
+  const feed = (kind: OpenUiLibraryKind, text: string): ParseResult | null => {
+    if (kind === 'legacy') {
+      if (!legacyParser || !legacySpec) {
+        return null;
+      }
+      if (!legacy) {
+        legacy = createStreamingParser(legacySpec.schema, legacySpec.root);
+      }
+    }
+    const target = kind === 'official' ? official : legacy!;
     const previous = seen[kind];
     if (text !== previous) {
       if (text.startsWith(previous)) {
@@ -304,11 +352,15 @@ export function createProgramDiagnoser(): OpenUiProgramDiagnoser {
       if (!text.trim()) {
         return emptyDiagnostic();
       }
-      const officialDiagnosis = diagnoseResult(feed('official', text));
+      const officialDiagnosis = diagnoseResult(feed('official', text)!);
       if (officialDiagnosis.renderable) {
         return officialDiagnosis;
       }
-      const legacyDiagnosis = diagnoseResult(feed('legacy', text));
+      const legacyResult = feed('legacy', text);
+      if (!legacyResult) {
+        return officialDiagnosis;
+      }
+      const legacyDiagnosis = diagnoseResult(legacyResult);
       return legacyDiagnosis.renderable ? legacyDiagnosis : officialDiagnosis;
     },
   };
@@ -335,18 +387,25 @@ function emptyDiagnostic(): OpenUiDiagnostic {
  */
 export function diagnoseProgram(text: string, kind?: OpenUiLibraryKind): OpenUiDiagnostic {
   if (kind) {
-    return diagnoseWith(text, kind === 'legacy' ? legacyParser : parser);
+    if (kind === 'legacy') {
+      return legacyParser
+        ? diagnoseWith(text, legacyParser, 'legacy')
+        : emptyDiagnostic();
+    }
+    return diagnoseWith(text, parser, 'official');
   }
-  const official = diagnoseWith(text, parser);
+  const official = diagnoseWith(text, parser, 'official');
   if (official.renderable) {
     return official;
   }
-  const legacy = diagnoseWith(text, legacyParser);
+  if (!legacyParser) {
+    return official;
+  }
+  const legacy = diagnoseWith(text, legacyParser, 'legacy');
   return legacy.renderable ? legacy : official;
 }
 
-function diagnoseWith(text: string, active: typeof parser): OpenUiDiagnostic {
-  const kind = active === legacyParser ? 'legacy' : 'official';
+function diagnoseWith(text: string, active: Parser, kind: OpenUiLibraryKind): OpenUiDiagnostic {
   const key = `${kind}\0${text}`;
   const cached = diagnosisCache.get(key);
   if (cached) {
@@ -361,7 +420,7 @@ function diagnoseWith(text: string, active: typeof parser): OpenUiDiagnostic {
   return result;
 }
 
-function runDiagnosis(text: string, active: typeof parser): OpenUiDiagnostic {
+function runDiagnosis(text: string, active: Parser): OpenUiDiagnostic {
   if (!text.trim()) {
     return emptyDiagnostic();
   }

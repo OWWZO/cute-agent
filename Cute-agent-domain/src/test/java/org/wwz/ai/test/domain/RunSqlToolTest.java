@@ -80,6 +80,32 @@ public class RunSqlToolTest {
     }
 
     @Test
+    public void concurrentAutoNamedQueriesNeverOverwriteEachOther() throws Exception {
+        when(queryService.runSql(anyString(), any())).thenReturn(List.of(result(true)));
+
+        Map<String, Object> first = execute(Map.of("sql", "SELECT * FROM orders"));
+        Map<String, Object> second = execute(Map.of("sql", "SELECT * FROM orders"));
+
+        Assert.assertNotEquals(first.get("csvPath"), second.get("csvPath"));
+        Assert.assertTrue(Files.exists(workspace.resolve((String) first.get("csvPath"))));
+        Assert.assertTrue(Files.exists(workspace.resolve((String) second.get("csvPath"))));
+    }
+
+    @Test
+    public void explicitOutputPathIsNotSilentlyOverwritten() throws Exception {
+        when(queryService.runSql(anyString(), any())).thenReturn(List.of(result(true)));
+
+        Map<String, Object> first = execute(Map.of(
+                "sql", "SELECT * FROM orders", "outputPath", "data/result.csv"));
+        Map<String, Object> second = execute(Map.of(
+                "sql", "SELECT * FROM orders", "outputPath", "data/result.csv"));
+
+        Assert.assertEquals("data/result.csv", first.get("csvPath"));
+        Assert.assertEquals("data/result-2.csv", second.get("csvPath"));
+        Assert.assertTrue(Files.exists(workspace.resolve("data/result-2.csv")));
+    }
+
+    @Test
     public void dryRunValidatesWithoutExecuting() throws Exception {
         SqlExecutionResult plan = new SqlExecutionResult("explain SELECT * FROM orders");
         plan.setDataList(List.of(Map.of("PLAN", "SCAN TABLE orders")));

@@ -25,7 +25,9 @@ import { OpenUiRender } from './OpenUiRender';
 import {
   createProgramDiagnoser,
   diagnoseProgram,
+  ensureLegacySpecLoaded,
   isRenderableProgram,
+  isLegacySpecLoaded,
   resolveOpenUiLibrary,
   type OpenUiProgramDiagnoser,
 } from './openUiValidation';
@@ -193,6 +195,7 @@ function OpenUiSegment({
     return cached ? { source: text, program: cached } : null;
   });
   const [state, setState] = useState<RepairState>('idle');
+  const [legacyReady, setLegacyReady] = useState(() => isLegacySpecLoaded());
   const attemptedRef = useRef(false);
   /** 上一帧渲染时的程序文本；文本变长说明还在流式到达（即使上层 streaming 标记没跟上）。 */
   const arrivedTextRef = useRef(text);
@@ -266,10 +269,31 @@ function OpenUiSegment({
   }, [safeKey, text, program]);
 
   const arrivedThisRender = arrivedTextRef.current !== text;
-  const diagnosis = useMemo(
-    () => (streaming ? null : diagnoseProgram(repaired ?? program)),
-    [program, repaired, streaming]
+  const diagnosisTarget = repaired ?? program;
+  const officialDiagnosis = useMemo(
+    () => (streaming ? null : diagnoseProgram(diagnosisTarget, 'official')),
+    [diagnosisTarget, streaming]
   );
+  const diagnosis = useMemo(
+    () => (streaming ? null : diagnoseProgram(diagnosisTarget)),
+    [diagnosisTarget, streaming, legacyReady]
+  );
+  // 官方库解析不了时才按需加载 112KB 的历史 spec；加载期间先不判死，
+  // 避免历史程序在 legacy 库就绪前被送进付费修复。
+  const awaitingLegacy = !streaming
+    && !!officialDiagnosis
+    && !officialDiagnosis.renderable
+    && !legacyReady;
+  useEffect(() => {
+    if (!awaitingLegacy) return;
+    let cancelled = false;
+    void ensureLegacySpecLoaded().then(() => {
+      if (!cancelled) setLegacyReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [awaitingLegacy]);
   const invalid = !streaming && !!diagnosis && !diagnosis.renderable;
   /**
    * 还在路上的程序不是"坏程序"：被截断（incomplete）或这一帧文本刚变长，
@@ -292,7 +316,7 @@ function OpenUiSegment({
   const displayText = display?.text ?? '';
   const displayLibrary = useMemo(
     () => (displayText ? resolveOpenUiLibrary(displayText) : 'official'),
-    [displayText]
+    [displayText, legacyReady]
   );
   const formStateKey =
     sessionId && messageId
@@ -394,7 +418,7 @@ function OpenUiSegment({
   useEffect(() => {
     // 流还没结束、程序还在路上（截断/这一帧刚到）都不判定；
     // 已经修过 / 修过没成功也不重复调用。
-    if (streaming || !invalid || inFlight || attemptedRef.current) return;
+    if (streaming || !invalid || inFlight || awaitingLegacy || attemptedRef.current) return;
     attemptedRef.current = true;
     const controller = new AbortController();
     let budgetExpired = false;
@@ -466,7 +490,7 @@ function OpenUiSegment({
       clearTimeout(budget);
       controller.abort();
     };
-  }, [text, program, streaming, invalid, inFlight, sessionId, messageId, runIntentRepair, adoptRepair]);
+  }, [text, program, streaming, invalid, inFlight, awaitingLegacy, sessionId, messageId, runIntentRepair, adoptRepair]);
 
   if (!display) {
     return (

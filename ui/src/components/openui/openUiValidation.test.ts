@@ -1,7 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import { normalizeOpenUiProgram } from '@/lib/openui/normalize';
-import { diagnoseProgram, isRenderableProgram } from './openUiValidation';
+import {
+  diagnoseProgram,
+  ensureLegacySpecLoaded,
+  isRenderableProgram,
+} from './openUiValidation';
+
+// 下面这些“典型程序”是升级前的旧 DSL（Col / Title / Chart("bar", ...)），
+// 走按需加载的 legacy parser；测试开始前先显式把 legacy spec 加载好。
+beforeAll(async () => {
+  await ensureLegacySpecLoaded();
+});
 
 /** 典型模型输出：核心组件 + Chart，应当通过校验（否则每张界面都会被降级）。 */
 const GOOD_PROGRAM = `root = Col([head, kpis, chart, note], 5)

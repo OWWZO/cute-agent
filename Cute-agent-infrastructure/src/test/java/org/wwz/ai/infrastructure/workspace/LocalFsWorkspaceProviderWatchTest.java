@@ -67,6 +67,34 @@ public class LocalFsWorkspaceProviderWatchTest {
     }
 
     @Test
+    public void continuousWritesStillFlushWithinMaxWait() throws Exception {
+        Path root = Files.createTempDirectory("cute-watch-continuous");
+        LocalFsWorkspaceProvider provider = provider(root);
+        try {
+            WorkspaceProvider.WorkspaceWatch registration = provider.watch(REF, "", false);
+            CountDownLatch latch = new CountDownLatch(1);
+            provider.subscribe(REF, registration.watchId(), event -> {
+                if (!event.invalidated()) {
+                    latch.countDown();
+                }
+            });
+
+            long deadline = System.currentTimeMillis() + 3_000L;
+            int index = 0;
+            while (System.currentTimeMillis() < deadline) {
+                Files.writeString(root.resolve("build-" + (index % 5) + ".log"),
+                        "line " + index++);
+                Thread.sleep(40L);
+            }
+
+            Assert.assertTrue("持续写入时必须在最大等待窗口内推送一次",
+                    latch.await(2, TimeUnit.SECONDS));
+        } finally {
+            provider.destroy();
+        }
+    }
+
+    @Test
     public void emitsInvalidatedWhenWatchedDirectoryDisappears() throws Exception {
         Path root = Files.createTempDirectory("cute-watch-delete");
         Path nested = Files.createDirectory(root.resolve("reports"));

@@ -50,6 +50,16 @@ import java.util.function.Consumer;
 class LocalFsWorkspaceFileWatcher {
 
     private static final long DEBOUNCE_MILLIS = 150L;
+    /**
+     * 防抖的最大等待：持续写入时每个事件都会重置 150ms 定时器，
+     * 没有上限就等于永不 flush。到达该上限必须无条件推一次。
+     */
+    private static final long MAX_WAIT_MILLIS = 2_000L;
+    /**
+     * 单次待推送路径上限。构建产物刷屏时不能无界累积，
+     * 超限直接退化成 INVALIDATED，让前端做一次全量刷新。
+     */
+    private static final int MAX_PENDING_PATHS = 2_048;
     private static final Set<String> IGNORED_DIRS = Set.of(
             ".git", ".svn", ".hg", ".cute", "node_modules", ".venv", "__pycache__", ".cache"
     );
@@ -311,6 +321,15 @@ class LocalFsWorkspaceFileWatcher {
             } else if (StringUtils.isNotBlank(changedPath)) {
                 registration.pendingPaths.merge(
                         changedPath, kind, LocalFsWorkspaceFileWatcher::mergeKind);
+                if (registration.pendingPaths.size() > MAX_PENDING_PATHS) {
+                    // 无界累积本身就是风险：丢弃明细，只告诉前端「需要全量刷新」。
+                    registration.pendingPaths.clear();
+                    registration.pendingInvalidated = true;
+                }
+            }
+            long now = System.nanoTime();
+            if (registration.firstPendingAtNanos == 0L) {
+                registration.firstPendingAtNanos = now;
             }
             if (registration.flushFuture != null) {
                 registration.flushFuture.cancel(false);
@@ -320,9 +339,13 @@ class LocalFsWorkspaceFileWatcher {
             if (executor == null || executor.isShutdown()) {
                 return;
             }
+            long waitedMillis = TimeUnit.NANOSECONDS.toMillis(
+                    now - registration.firstPendingAtNanos);
+            long delay = Math.max(0L, Math.min(DEBOUNCE_MILLIS,
+                    MAX_WAIT_MILLIS - waitedMillis));
             registration.flushFuture = executor.schedule(
                     () -> flushRegistration(registration),
-                    DEBOUNCE_MILLIS,
+                    delay,
                     TimeUnit.MILLISECONDS
             );
         }
@@ -345,6 +368,7 @@ class LocalFsWorkspaceFileWatcher {
             registration.pendingPaths.clear();
             registration.pendingInvalidated = false;
             registration.pendingAny = false;
+        registration.firstPendingAtNanos = 0L;
         }
         if (!registrations.containsKey(registration.watchId)) {
             return;
@@ -574,6 +598,8 @@ class LocalFsWorkspaceFileWatcher {
         private final AtomicLong sequence = new AtomicLong();
         private boolean pendingAny;
         private boolean pendingInvalidated;
+    /** 本轮第一个未推送事件的时刻；用于计算防抖的最大等待。 */
+    private long firstPendingAtNanos;
         private ScheduledFuture<?> flushFuture;
 
         private Registration(String watchId,

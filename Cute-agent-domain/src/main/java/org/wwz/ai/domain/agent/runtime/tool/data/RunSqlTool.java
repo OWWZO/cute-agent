@@ -60,7 +60,14 @@ public class RunSqlTool extends AbstractWorkspacePathTool {
     private static final Pattern METRIC_TOKEN =
             Pattern.compile("metric:([A-Za-z0-9_]+)", Pattern.CASE_INSENSITIVE);
     private static final DateTimeFormatter FILE_TIME =
-            DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
+            DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS");
+
+    /**
+     * 同毫秒并发序号：时间戳只到毫秒，仍可能两个子 Agent 同时落盘。
+     * 进程内原子自增保证同一毫秒内也不会撞名。
+     */
+    private static final java.util.concurrent.atomic.AtomicInteger FILE_SEQ =
+            new java.util.concurrent.atomic.AtomicInteger();
 
     public RunSqlTool(WorkspaceService workspaceService,
                       WorkspaceRuntimeOptions workspaceRuntimeOptions) {
@@ -187,7 +194,8 @@ public class RunSqlTool extends AbstractWorkspacePathTool {
 
             Path root = requireWorkspaceRoot(context);
             Path target = resolveTarget(root, params.get("outputPath"));
-            writeCsv(target, columns, rows, root.toRealPath());
+            // 并发撞名时 writeCsv 会换名重试，必须用真正落盘的那个路径回报给模型。
+            target = writeCsv(target, columns, rows, root.toRealPath());
             String relativePath = root.relativize(target).toString().replace('\\', '/');
             try {
                 WorkspaceFileRegistration.registerLocalFile(
@@ -342,7 +350,10 @@ public class RunSqlTool extends AbstractWorkspacePathTool {
 
     private Path resolveTarget(Path root, Object rawOutputPath) throws IOException {
         String requested = StringUtils.trimToEmpty(ToolArgs.str(rawOutputPath));
-        String fileName = "data-query-" + FILE_TIME.format(LocalDateTime.now()) + CSV_EXTENSION;
+        String fileName = "data-query-" + FILE_TIME.format(LocalDateTime.now())
+                + "-" + String.format(Locale.ROOT, "%04d",
+                        Math.floorMod(FILE_SEQ.getAndIncrement(), 10_000))
+                + CSV_EXTENSION;
         String relative;
         if (requested.isEmpty()) {
             relative = "data/" + fileName;
@@ -360,10 +371,33 @@ public class RunSqlTool extends AbstractWorkspacePathTool {
         if (!isWithinRealRoot(realRoot, target)) {
             throw new IllegalArgumentException("outputPath 必须位于会话工作区内");
         }
-        return target;
+        // 显式指定 outputPath 时也不允许静默覆盖：模型按旧路径可能读到别人的结果。
+        return uniqueTarget(target);
     }
 
-    private void writeCsv(Path target,
+    /**
+     * 目标已存在时追加 {@code -2}、{@code -3}，保证每次取数都是独立文件。
+     * <p>并发下两个线程可能同时看到「不存在」，所以真正落盘仍用不覆盖的原子移动，
+     * 撞名时由 {@link #writeCsv} 重试。</p>
+     */
+    private Path uniqueTarget(Path target) {
+        if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+            return target;
+        }
+        String fileName = target.getFileName().toString();
+        String baseName = fileName.toLowerCase(Locale.ROOT).endsWith(CSV_EXTENSION)
+                ? fileName.substring(0, fileName.length() - CSV_EXTENSION.length())
+                : fileName;
+        for (int index = 2; index < 10_000; index++) {
+            Path candidate = target.resolveSibling(baseName + "-" + index + CSV_EXTENSION);
+            if (!Files.exists(candidate, LinkOption.NOFOLLOW_LINKS)) {
+                return candidate;
+            }
+        }
+        throw new IllegalStateException("无法为 CSV 找到未占用的文件名：" + fileName);
+    }
+
+    private Path writeCsv(Path target,
                           List<DataQueryColumn> columns,
                           List<Map<String, Object>> rows,
                           Path realRoot) throws IOException {
@@ -398,13 +432,21 @@ public class RunSqlTool extends AbstractWorkspacePathTool {
             Files.deleteIfExists(temporary);
             throw exception;
         }
-        try {
-            Files.move(temporary, target,
-                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException exception) {
-            Files.deleteIfExists(temporary);
-            throw exception;
+        Path candidate = uniqueTarget(target);
+        for (int attempt = 0; attempt < 100; attempt++) {
+            try {
+                // 不带 REPLACE_EXISTING：并发下由文件系统裁决，后到者换名重试。
+                Files.move(temporary, candidate, StandardCopyOption.ATOMIC_MOVE);
+                return candidate;
+            } catch (java.nio.file.FileAlreadyExistsException exception) {
+                candidate = uniqueTarget(candidate);
+            } catch (IOException exception) {
+                Files.deleteIfExists(temporary);
+                throw exception;
+            }
         }
+        Files.deleteIfExists(temporary);
+        throw new IOException("CSV 输出路径持续被并发写入占用：" + target);
     }
 
     private String renderCsvRow(List<String> cells) {
