@@ -8,9 +8,13 @@ from typing import Any
 
 import aiohttp
 
+from cute_tool.tool.search_component.time_filter import (
+    normalize_published_date,
+)
 from cute_tool.tool.document_fetch.models import (
     DocumentProviderContent,
     DocumentProviderError,
+    read_limited_text,
 )
 from cute_tool.tool.document_fetch.url_router import detected_type_for_url
 
@@ -72,7 +76,12 @@ class TavilyExtractFetcher:
                 async with session.post(
                     self.endpoint, json=body, **request_kwargs
                 ) as response:
-                    response_text = await response.text(errors="ignore")
+                    response_text = await read_limited_text(
+                        response,
+                        provider=self.provider,
+                        detected_type=detected_type,
+                        display_name=self.display_name,
+                    )
                     if response.status < 200 or response.status >= 300:
                         raise DocumentProviderError(
                             f"{self.display_name} 文档读取失败",
@@ -152,5 +161,13 @@ class TavilyExtractFetcher:
             metadata={
                 "provider": self.provider,
                 "url": result.get("url") or url,
+                "title": str(result.get("title") or "").strip(),
+                "author": str(result.get("author") or "").strip(),
+                "publishedDate": normalize_published_date(
+                    result.get("published_date")
+                    or result.get("publishedDate")
+                    or result.get("date")
+                ),
+                "faviconUrl": result.get("favicon"),
             },
         )

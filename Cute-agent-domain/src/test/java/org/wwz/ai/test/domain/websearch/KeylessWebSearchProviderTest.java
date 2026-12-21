@@ -60,7 +60,7 @@ public class KeylessWebSearchProviderTest {
                 """);
 
         var request = new SearchProvider.SearchRequest(
-                "public search", List.of(), List.of(),
+                "public search", List.of(), List.of(), null, false,
                 new SearchProvider.ProviderConfig(null, "https://api.firecrawl.dev/v2/search", null, null));
         var bundle = new FirecrawlSearchProvider(() -> http).search(request);
 
@@ -75,7 +75,7 @@ public class KeylessWebSearchProviderTest {
                 """);
 
         var request = new SearchProvider.SearchRequest(
-                "v2 search", List.of(), List.of(),
+                "v2 search", List.of(), List.of(), null, false,
                 new SearchProvider.ProviderConfig("fc-key", "https://api.firecrawl.dev/v2/search", null, null));
         var bundle = new FirecrawlSearchProvider(() -> http).search(request);
 
@@ -107,6 +107,7 @@ public class KeylessWebSearchProviderTest {
 
         var request = request("https://api.langsearch.com/v1/web-search");
         request = new SearchProvider.SearchRequest(request.query(), request.allowedDomains(), request.blockedDomains(),
+                request.dateRange(), request.includeImages(),
                 new SearchProvider.ProviderConfig("lang-key", request.config().baseUrl(), null, null));
         var bundle = new LangSearchProvider(() -> http).search(request);
 
@@ -121,6 +122,7 @@ public class KeylessWebSearchProviderTest {
                 """);
 
         var request = new SearchProvider.SearchRequest("Diffbot API", List.of(), List.of(),
+                null, false,
                 new SearchProvider.ProviderConfig("diff-key", "https://llm.diffbot.com/api/v1/web_search", null, null));
         var bundle = new DiffbotSearchProvider(() -> http).search(request);
 
@@ -157,7 +159,7 @@ public class KeylessWebSearchProviderTest {
 
     private SearchProvider.SearchRequest request(String endpoint) {
         return new SearchProvider.SearchRequest(
-                "keyless search", List.of(), List.of(),
+                "keyless search", List.of(), List.of(), null, false,
                 new SearchProvider.ProviderConfig(null, endpoint, null, null));
     }
 

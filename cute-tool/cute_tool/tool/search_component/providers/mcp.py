@@ -8,8 +8,16 @@ from typing import Any
 from cute_tool.model.document import Doc
 from cute_tool.tool.search_component.core.base import SearchBase, SearchProviderError
 from cute_tool.tool.search_component.providers.common import (
+    apply_domain_filters,
+    extract_image_urls,
+    first_non_blank,
     normalize_doc,
     request_text,
+)
+from cute_tool.tool.search_component.time_filter import (
+    append_query_date_hint,
+    build_image_result,
+    build_time_filter,
 )
 
 
@@ -29,15 +37,31 @@ class KeylessMcpSearchProvider(SearchBase):
         **kwargs,
     ) -> list[Doc]:
         count = self._resolve_count(limit)
+        start_date = kwargs.get("start_date")
+        end_date = kwargs.get("end_date")
+        include_images = bool(kwargs.get("include_images"))
+        query_text = apply_domain_filters(
+            query,
+            kwargs.get("allowed_domains") or [],
+            kwargs.get("blocked_domains") or [],
+        )
+        if start_date or end_date:
+            query_text = append_query_date_hint(
+                query_text, start_date, end_date
+            )
+        time_filter = build_time_filter(
+            self._engine, start_date, end_date
+        )
+        image_result = build_image_result(self._engine, include_images)
         if self._engine == "exa-mcp":
             arguments: dict[str, Any] = {
-                "query": query,
+                "query": query_text,
                 "numResults": count,
             }
         else:
             arguments = {
-                "objective": query,
-                "search_queries": [query],
+                "objective": query_text,
+                "search_queries": [query_text],
             }
         payload = {
             "jsonrpc": "2.0",
@@ -58,8 +82,12 @@ class KeylessMcpSearchProvider(SearchBase):
         )
         text = self._extract_text(body)
         if self._engine == "parallel-mcp":
-            return self._parse_parallel(text, count)
-        return self._parse_exa(text, count)
+            return self._parse_parallel(
+                text, count, time_filter, image_result
+            )
+        return self._parse_exa(
+            text, count, time_filter, image_result
+        )
 
     def _extract_text(self, body: str) -> str:
         raw = (body or "").strip()
@@ -134,20 +162,44 @@ class KeylessMcpSearchProvider(SearchBase):
             kind="parse",
         )
 
-    def _parse_exa(self, text: str, count: int) -> list[Doc]:
+    def _parse_exa(
+        self,
+        text: str,
+        count: int,
+        time_filter: dict | None = None,
+        image_result: dict | None = None,
+    ) -> list[Doc]:
         docs = []
         for block in text.split("\n---\n"):
             title = self._field(block, "Title:")
             url = self._field(block, "URL:")
             highlights = self._field(block, "Highlights:")
-            doc = normalize_doc(title, url, highlights, self._engine)
+            doc = normalize_doc(
+                title,
+                url,
+                highlights,
+                self._engine,
+                extra={
+                    "faviconUrl": self._field(block, "Favicon:"),
+                    "publishedDate": self._field(block, "Published:"),
+                    "author": self._field(block, "Author:"),
+                    "timeFilter": time_filter,
+                    "imageResult": image_result,
+                },
+            )
             if doc is not None:
                 docs.append(doc)
             if len(docs) >= count:
                 break
         return docs
 
-    def _parse_parallel(self, text: str, count: int) -> list[Doc]:
+    def _parse_parallel(
+        self,
+        text: str,
+        count: int,
+        time_filter: dict | None = None,
+        image_result: dict | None = None,
+    ) -> list[Doc]:
         try:
             root = json.loads(text)
         except ValueError as exc:
@@ -172,6 +224,18 @@ class KeylessMcpSearchProvider(SearchBase):
                 item.get("url"),
                 snippet,
                 self._engine,
+                extra={
+                    "faviconUrl": item.get("faviconUrl"),
+                    "publishedDate": first_non_blank(
+                        item.get("publishedDate"),
+                        item.get("published_date"),
+                    ),
+                    "author": item.get("author"),
+                    "canonicalUrl": item.get("canonicalUrl"),
+                    "images": extract_image_urls(item.get("images")),
+                    "timeFilter": time_filter,
+                    "imageResult": image_result,
+                },
             )
             if doc is not None:
                 docs.append(doc)

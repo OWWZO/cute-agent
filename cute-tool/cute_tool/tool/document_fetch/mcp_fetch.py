@@ -8,9 +8,13 @@ from typing import Any
 
 import aiohttp
 
+from cute_tool.tool.search_component.time_filter import (
+    normalize_published_date,
+)
 from cute_tool.tool.document_fetch.models import (
     DocumentProviderContent,
     DocumentProviderError,
+    read_limited_text,
 )
 from cute_tool.tool.document_fetch.url_router import detected_type_for_url
 
@@ -58,7 +62,12 @@ class _McpFetchFetcher:
                     json=payload,
                     **request_kwargs,
                 ) as response:
-                    response_text = await response.text(errors="ignore")
+                    response_text = await read_limited_text(
+                        response,
+                        provider=self.provider,
+                        detected_type=detected_type,
+                        display_name=self.display_name or self.provider,
+                    )
                     if response.status < 200 or response.status >= 300:
                         raise DocumentProviderError(
                             f"{self.display_name} 文档读取失败",
@@ -214,6 +223,9 @@ class ExaMcpFetchFetcher(_McpFetchFetcher):
         lines = text.splitlines()
         title = ""
         final_url = url
+        published = ""
+        author = ""
+        favicon = ""
         index = 0
         if lines and lines[0].startswith("# "):
             candidate = lines[0][2:].strip()
@@ -228,6 +240,12 @@ class ExaMcpFetchFetcher(_McpFetchFetcher):
                 break
             if line.startswith("URL:"):
                 final_url = line[4:].strip() or url
+            elif line.startswith("Published:"):
+                published = line[10:].strip()
+            elif line.startswith("Author:"):
+                author = line[7:].strip()
+            elif line.startswith("Favicon:"):
+                favicon = line[8:].strip()
             index += 1
 
         content = "\n".join(lines[index:]).strip()
@@ -247,7 +265,14 @@ class ExaMcpFetchFetcher(_McpFetchFetcher):
             content=content,
             content_format="markdown",
             content_source=self.provider,
-            metadata={"provider": self.provider, "url": final_url},
+            metadata={
+                "provider": self.provider,
+                "url": final_url,
+                "title": title,
+                "author": author,
+                "publishedDate": normalize_published_date(published),
+                "faviconUrl": favicon or None,
+            },
         )
 
 
@@ -334,5 +359,14 @@ class ParallelMcpFetchFetcher(_McpFetchFetcher):
             content=content,
             content_format="markdown",
             content_source=self.provider,
-            metadata={"provider": self.provider, "url": final_url},
+            metadata={
+                "provider": self.provider,
+                "url": final_url,
+                "title": str(row.get("title") or "").strip(),
+                "author": str(row.get("author") or "").strip(),
+                "publishedDate": normalize_published_date(
+                    row.get("publishedDate") or row.get("published_date")
+                ),
+                "faviconUrl": row.get("faviconUrl") or row.get("favicon"),
+            },
         )

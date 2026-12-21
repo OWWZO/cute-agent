@@ -7,6 +7,13 @@ import org.wwz.ai.domain.agent.adapter.port.RemoteHttpPort;
 import org.wwz.ai.domain.agent.adapter.port.RemoteHttpRequest;
 
 import java.io.IOException;
+import java.net.URI;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -52,22 +59,161 @@ public final class SearchSupport {
     }
 
     /** 归一单条结果；url 为空返回 null。 */
-    public static SearchHit normalizeHit(String title, String url, String snippet) {
-        if (StringUtils.isBlank(url)) {
+    public static SearchHit normalizeHit(SearchHitMetadata metadata) {
+        if (metadata == null || StringUtils.isBlank(metadata.url())) {
             return null;
         }
-        String safeTitle = StringUtils.defaultIfBlank(title, url).trim();
-        return new SearchHit(safeTitle, url.trim(), StringUtils.defaultString(snippet).trim());
+        String url = metadata.url().trim();
+        String safeTitle = StringUtils.defaultIfBlank(metadata.title(), url).trim();
+        String canonical = normalizeHttpUrl(metadata.canonicalUrl());
+        String normalized = UrlIdentity.normalize(url);
+        return new SearchHit(
+                safeTitle,
+                url,
+                StringUtils.defaultString(metadata.snippet()).trim(),
+                normalizeFaviconUrl(metadata.faviconUrl()),
+                normalizePublishedDate(metadata.publishedDate()),
+                StringUtils.trimToNull(metadata.author()),
+                normalizeImages(metadata.images(), url),
+                canonical,
+                normalized);
     }
 
-    /** 按 URL 去重并截断到 {@link #MAX_RESULTS}，保持 provider 返回顺序。 */
+    static String normalizeFaviconUrl(String raw) {
+        return normalizeHttpUrl(raw);
+    }
+
+    static String normalizeHttpUrl(String raw) {
+        if (StringUtils.isBlank(raw)) {
+            return null;
+        }
+        String candidate = raw.trim();
+        if (candidate.startsWith("//")) {
+            candidate = "https:" + candidate;
+        }
+        try {
+            java.net.URI uri = java.net.URI.create(candidate);
+            String scheme = uri.getScheme();
+            if (scheme == null
+                    || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))
+                    || StringUtils.isBlank(uri.getHost())) {
+                return null;
+            }
+            return uri.toString();
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    static List<SearchImage> normalizeImages(List<SearchImage> images, String pageUrl) {
+        if (images == null || images.isEmpty()) {
+            return List.of();
+        }
+        Map<String, SearchImage> result = new LinkedHashMap<>();
+        for (SearchImage image : images) {
+            if (image == null) {
+                continue;
+            }
+            String imageUrl = normalizeHttpUrl(image.imageUrl());
+            if (imageUrl == null) {
+                continue;
+            }
+            SearchImage normalized = new SearchImage(
+                    imageUrl,
+                    normalizeHttpUrl(image.thumbnailUrl()),
+                    normalizeHttpUrl(StringUtils.defaultIfBlank(image.pageUrl(), pageUrl)),
+                    StringUtils.trimToNull(image.title()),
+                    StringUtils.trimToNull(image.sourceDomain()));
+            result.putIfAbsent(imageUrl, normalized);
+            if (result.size() >= 6) {
+                break;
+            }
+        }
+        return new ArrayList<>(result.values());
+    }
+
+    /** provider 日期格式差异较大，统一归一为 YYYY-MM-DD，无法解析时返回 null。 */
+    public static String normalizePublishedDate(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof Number number) {
+            long value = number.longValue();
+            if (value <= 0) {
+                return null;
+            }
+            Instant instant = value > 10_000_000_000L
+                    ? Instant.ofEpochMilli(value)
+                    : Instant.ofEpochSecond(value);
+            return instant.atOffset(ZoneOffset.UTC).toLocalDate().toString();
+        }
+        String text = String.valueOf(raw).trim();
+        if (StringUtils.isBlank(text) || "unknown".equalsIgnoreCase(text)) {
+            return null;
+        }
+        if (text.matches("\\d{10,13}")) {
+            return normalizePublishedDate(Long.parseLong(text));
+        }
+        try {
+            return LocalDate.parse(text, DateTimeFormatter.ISO_LOCAL_DATE).toString();
+        } catch (DateTimeParseException ignored) {
+            // 继续尝试时间戳格式。
+        }
+        try {
+            return OffsetDateTime.parse(text).toLocalDate().toString();
+        } catch (DateTimeParseException ignored) {
+            // 继续尝试 Instant。
+        }
+        try {
+            return Instant.parse(text).atOffset(ZoneOffset.UTC).toLocalDate().toString();
+        } catch (DateTimeParseException ignored) {
+            return null;
+        }
+    }
+
+    public static List<SearchImage> parseImageItems(JSONArray array, String pageUrl, String sourceDomain) {
+        List<SearchImage> images = new ArrayList<>();
+        if (array == null) {
+            return images;
+        }
+        for (int i = 0; i < array.size(); i++) {
+            Object raw = array.get(i);
+            if (raw instanceof String url) {
+                images.add(new SearchImage(url, null, pageUrl, null, sourceDomain));
+                continue;
+            }
+            if (raw instanceof JSONObject object) {
+                String imageUrl = firstNonBlank(
+                        object.getString("imageUrl"),
+                        object.getString("image_url"),
+                        object.getString("url"));
+                if (StringUtils.isBlank(imageUrl)) {
+                    continue;
+                }
+                images.add(new SearchImage(
+                        imageUrl,
+                        firstNonBlank(object.getString("thumbnailUrl"), object.getString("thumbnail_url")),
+                        firstNonBlank(object.getString("pageUrl"), object.getString("page_url"),
+                                object.getString("sourceUrl"), object.getString("source_url"), pageUrl),
+                        firstNonBlank(object.getString("title"), object.getString("description")),
+                        sourceDomain));
+            }
+        }
+        return images;
+    }
+
+    /** 按 canonical > normalized > 原始 URL 去重并截断，保持 provider 返回顺序。 */
     public static List<SearchHit> dedupeHits(List<SearchHit> hits) {
         Map<String, SearchHit> map = new LinkedHashMap<>();
         for (SearchHit hit : hits) {
             if (hit == null || StringUtils.isBlank(hit.url())) {
                 continue;
             }
-            map.putIfAbsent(hit.url(), hit);
+            String key = firstNonBlank(
+                    hit.canonicalUrl(),
+                    hit.normalizedUrl(),
+                    hit.url());
+            map.putIfAbsent(key, hit);
             if (map.size() >= MAX_RESULTS) {
                 break;
             }

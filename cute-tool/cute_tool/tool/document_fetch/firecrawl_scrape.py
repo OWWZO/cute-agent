@@ -8,9 +8,13 @@ from typing import Any
 
 import aiohttp
 
+from cute_tool.tool.search_component.time_filter import (
+    normalize_published_date,
+)
 from cute_tool.tool.document_fetch.models import (
     DocumentProviderContent,
     DocumentProviderError,
+    read_limited_text,
 )
 from cute_tool.tool.document_fetch.url_router import detected_type_for_url
 
@@ -63,7 +67,12 @@ class FirecrawlScrapeFetcher:
                 async with session.post(
                     self.endpoint, json=body, **request_kwargs
                 ) as response:
-                    response_text = await response.text(errors="ignore")
+                    response_text = await read_limited_text(
+                        response,
+                        provider="firecrawl",
+                        detected_type=detected_type,
+                        display_name="Firecrawl",
+                    )
                     if response.status < 200 or response.status >= 300:
                         raise DocumentProviderError(
                             "Firecrawl 文档读取失败",
@@ -150,5 +159,17 @@ class FirecrawlScrapeFetcher:
             content=content,
             content_format="markdown",
             content_source="firecrawl",
-            metadata={"provider": "firecrawl", "url": final_url},
+            metadata={
+                "provider": "firecrawl",
+                "url": final_url,
+                "title": title,
+                "author": str(metadata.get("author") or "").strip(),
+                "publishedDate": normalize_published_date(
+                    metadata.get("publishedDate")
+                    or metadata.get("publishedTime")
+                    or metadata.get("pubDate")
+                    or metadata.get("date")
+                ),
+                "faviconUrl": metadata.get("favicon"),
+            },
         )

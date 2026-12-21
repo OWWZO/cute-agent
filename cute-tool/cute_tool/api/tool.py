@@ -317,6 +317,10 @@ async def post_web_search(body: WebSearchRequest):
     from cute_tool.tool.search_component.core.normalize import truncate_snippet
     from cute_tool.tool.search_component.core.registry import get_default_registry
     from cute_tool.tool.search_component.core.router import SearchRouter
+    from cute_tool.tool.search_component.time_filter import (
+        build_image_result,
+        build_time_filter,
+    )
 
     if body.allowed_domains and body.blocked_domains:
         return JSONResponse(
@@ -359,6 +363,9 @@ async def post_web_search(body: WebSearchRequest):
             limit=body.max_results,
             allowed_domains=body.allowed_domains,
             blocked_domains=body.blocked_domains,
+            start_date=body.start_date,
+            end_date=body.end_date,
+            include_images=body.include_images,
         )
     except SearchProviderError as exc:
         logger.warning(
@@ -377,6 +384,13 @@ async def post_web_search(body: WebSearchRequest):
             },
         )
 
+    provider_name = result.provider or body.mode
+    time_filter = result.time_filter or build_time_filter(
+        provider_name, body.start_date, body.end_date
+    )
+    image_result = result.image_result or build_image_result(
+        provider_name, body.include_images
+    )
     return {
         "code": 200,
         "data": [
@@ -384,11 +398,21 @@ async def post_web_search(body: WebSearchRequest):
                 "title": doc.title,
                 "url": doc.link,
                 "snippet": truncate_snippet(doc.content, 500),
+                "publishedDate": (doc.data or {}).get(
+                    "publishedDate", "unknown"
+                ),
+                "author": (doc.data or {}).get("author", "unknown"),
+                "faviconUrl": (doc.data or {}).get("faviconUrl"),
+                "canonicalUrl": (doc.data or {}).get("canonicalUrl"),
+                "normalizedUrl": (doc.data or {}).get("normalizedUrl"),
+                "images": (doc.data or {}).get("images", []),
             }
             for doc in result.docs
             if doc.link
         ],
         "provider": result.provider,
+        "timeFilter": time_filter,
+        "imageResult": image_result,
         "attempts": [asdict(item) for item in result.attempts],
         "requestId": body.request_id,
     }

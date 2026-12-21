@@ -8,9 +8,16 @@ from cute_tool.model.document import Doc
 from cute_tool.tool.search_component.core.base import SearchBase
 from cute_tool.tool.search_component.providers.common import (
     apply_domain_filters,
+    extract_image_urls,
     first_non_blank,
     normalize_doc,
     request_json,
+)
+from cute_tool.tool.search_component.time_filter import (
+    append_query_date_hint,
+    build_image_result,
+    build_time_filter,
+    relative_window,
 )
 
 
@@ -36,10 +43,39 @@ class LangSearchSearchProvider(SearchBase):
     ) -> list[Doc]:
         allowed = kwargs.get("allowed_domains") or []
         blocked = kwargs.get("blocked_domains") or []
+        start_date = kwargs.get("start_date")
+        end_date = kwargs.get("end_date")
+        include_images = bool(kwargs.get("include_images"))
+        query_text = apply_domain_filters(query, allowed, blocked)
+        freshness = "noLimit"
+        window = relative_window(start_date, end_date)
+        if window:
+            freshness = {
+                "day": "oneDay",
+                "week": "oneWeek",
+                "month": "oneMonth",
+                "year": "oneYear",
+            }[window]
+            time_filter = build_time_filter(
+                self._engine, start_date, end_date
+            )
+        elif start_date or end_date:
+            query_text = append_query_date_hint(
+                query_text, start_date, end_date
+            )
+            time_filter = build_time_filter(
+                self._engine,
+                start_date,
+                end_date,
+                mode="query",
+                reason="LangSearch freshness has no exact date range",
+            )
+        else:
+            time_filter = None
         body: dict[str, Any] = {
-            "query": apply_domain_filters(query, allowed, blocked),
+            "query": query_text,
             "count": self._resolve_count(limit),
-            "freshness": "noLimit",
+            "freshness": freshness,
             "summary": False,
         }
         data = await request_json(
@@ -71,6 +107,21 @@ class LangSearchSearchProvider(SearchBase):
                     item.get("mainText"),
                 ),
                 self._engine,
+                extra={
+                    "faviconUrl": first_non_blank(
+                        item.get("favicon"), item.get("icon")
+                    ),
+                    "publishedDate": first_non_blank(
+                        item.get("publishedDate"), item.get("datePublished")
+                    ),
+                    "author": item.get("author"),
+                    "canonicalUrl": item.get("canonicalUrl"),
+                    "images": extract_image_urls(item.get("images")),
+                    "timeFilter": time_filter,
+                    "imageResult": build_image_result(
+                        self._engine, include_images
+                    ),
+                },
             )
             if doc is not None:
                 docs.append(doc)

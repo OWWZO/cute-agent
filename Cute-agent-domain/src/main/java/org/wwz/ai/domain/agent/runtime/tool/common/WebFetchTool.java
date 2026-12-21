@@ -86,7 +86,7 @@ public class WebFetchTool implements BaseTool {
                 - Inputs: url (required), prompt (required — what to extract/analyze)
                 - Python handles redirects, HTML body extraction, JSON-as-text, and a Firecrawl/Jina Reader fallback when an HTML page has no extractable body
                 - A 200 response may still be a JS app shell, login page, cookie wall, or navigation-only content; if the result is empty, suspiciously short, or unrelated to the requested page, do not trust it as the full content
-                - In that case, use Bash in the sandbox to open a browser (or use browser/agent_browser) and read the rendered page; do not repeat the same WebFetch URL
+                - In that case, use exec_command in the sandbox to open a browser (or use browser/agent_browser) and read the rendered page; do not repeat the same WebFetch URL
                 - The extracted page content is analyzed only against the provided prompt
                 - Read-only; does not write files
                 """;
@@ -100,7 +100,7 @@ public class WebFetchTool implements BaseTool {
                 - Inputs: url (required)
                 - Python handles redirects, HTML body extraction, JSON-as-text, and a Firecrawl/Jina Reader fallback when an HTML page has no extractable body
                 - A 200 response may still be a JS app shell, login page, cookie wall, or navigation-only content; if the result is empty, suspiciously short, or unrelated to the requested page, do not trust it as the full content
-                - In that case, use Bash in the sandbox to open a browser (or use browser/agent_browser) and read the rendered page; do not repeat the same WebFetch URL
+                - In that case, use exec_command in the sandbox to open a browser (or use browser/agent_browser) and read the rendered page; do not repeat the same WebFetch URL
                 - The page content is returned as fetched; no secondary model is called
                 - Read-only; does not write files
                 """;
@@ -852,7 +852,7 @@ public class WebFetchTool implements BaseTool {
                     false,
                     false,
                     "页面已下载但没有可提取正文，可能是 JavaScript 动态渲染。不要重复 WebFetch 同一地址；"
-                            + "请用 Bash 在沙箱内打开浏览器抓取，或改用 browser/agent_browser 工具；仍失败则换信息源。"
+                            + "请用 exec_command 在沙箱内打开浏览器抓取，或改用 browser/agent_browser 工具；仍失败则换信息源。"
             );
         }
 
@@ -879,17 +879,17 @@ public class WebFetchTool implements BaseTool {
                     .trim()
                     .toLowerCase(Locale.ROOT);
             return switch (type) {
-                case "pdf" -> "PDF 抓取失败：建议用 Bash 下载到 workspace，再用 code_execution 阅读。";
-                case "doc" -> "DOC 抓取失败：建议用 Bash 下载到 workspace，再用 code_execution 阅读。";
-                case "docx" -> "DOCX 抓取失败：建议用 Bash 下载到 workspace，再用 code_execution 阅读。";
-                case "xls" -> "XLS 抓取失败：建议用 Bash 下载到 workspace，再用 code_execution 阅读。";
-                case "xlsx" -> "XLSX 抓取失败：建议用 Bash 下载到 workspace，再用 code_execution 阅读。";
-                case "ppt" -> "PPT 抓取失败：建议用 Bash 下载到 workspace，再转换为 .pptx 后用现有文档解析工具阅读。";
-                case "pptx" -> "PPTX 抓取失败：建议用 Bash 下载到 workspace，再用现有文档解析工具阅读。";
-                case "csv" -> "CSV 抓取失败：建议用 Bash 下载到 workspace，再用 pandas/csv 读取。";
-                case "xml_rss" -> "该地址返回 XML/RSS：请用 Bash 运行脚本（如 xmllint 或 Python）解析，不要重复 WebFetch。";
-                case "image" -> "该地址返回图片，web_fetch 不解析图片：请用 Bash 下载到 workspace，再用图片查看/识别工具处理。";
-                default -> "该地址不是 HTML/文本：建议用 Bash 下载到 workspace 后阅读。";
+                case "pdf" -> "PDF 抓取失败：建议用 exec_command 下载到 workspace，再用 code_execution 阅读。";
+                case "doc" -> "DOC 抓取失败：建议用 exec_command 下载到 workspace，再用 code_execution 阅读。";
+                case "docx" -> "DOCX 抓取失败：建议用 exec_command 下载到 workspace，再用 code_execution 阅读。";
+                case "xls" -> "XLS 抓取失败：建议用 exec_command 下载到 workspace，再用 code_execution 阅读。";
+                case "xlsx" -> "XLSX 抓取失败：建议用 exec_command 下载到 workspace，再用 code_execution 阅读。";
+                case "ppt" -> "PPT 抓取失败：建议用 exec_command 下载到 workspace，再转换为 .pptx 后用现有文档解析工具阅读。";
+                case "pptx" -> "PPTX 抓取失败：建议用 exec_command 下载到 workspace，再用现有文档解析工具阅读。";
+                case "csv" -> "CSV 抓取失败：建议用 exec_command 下载到 workspace，再用 pandas/csv 读取。";
+                case "xml_rss" -> "该地址返回 XML/RSS：请用 exec_command 运行脚本（如 xmllint 或 Python）解析，不要重复 WebFetch。";
+                case "image" -> "该地址返回图片，web_fetch 不解析图片：请用 exec_command 下载到 workspace，再用图片查看/识别工具处理。";
+                default -> "该地址不是 HTML/文本：建议用 exec_command 下载到 workspace 后阅读。";
             };
         }
 

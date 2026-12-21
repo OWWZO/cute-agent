@@ -7,7 +7,10 @@ import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.adapter.port.RemoteHttpPort;
 import org.wwz.ai.domain.agent.adapter.port.RemoteHttpResponse;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchBundle;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchDateRange;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchDateSupport;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchHit;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchHitMetadata;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchProvider;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchSupport;
 
@@ -38,12 +41,17 @@ public final class KeylessMcpSearchProvider implements SearchProvider {
     @Override
     public SearchBundle search(SearchRequest request) throws Exception {
         Map<String, Object> arguments = new LinkedHashMap<>();
+        String query = SearchSupport.applyDomainFilters(
+                request.query(), request.allowedDomains(), request.blockedDomains());
+        if (request.dateRange() != null) {
+            query = SearchDateSupport.appendQueryHint(query, request.dateRange());
+        }
         if ("exa-mcp".equals(name)) {
-            arguments.put("query", request.query());
+            arguments.put("query", query);
             arguments.put("numResults", SearchSupport.MAX_RESULTS);
         } else {
-            arguments.put("objective", request.query());
-            arguments.put("search_queries", List.of(request.query()));
+            arguments.put("objective", query);
+            arguments.put("search_queries", List.of(query));
         }
         Map<String, Object> params = Map.of("name", tool, "arguments", arguments);
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -59,8 +67,8 @@ public final class KeylessMcpSearchProvider implements SearchProvider {
             throw new IllegalStateException(name + " MCP HTTP " + response.getStatusCode());
         }
         String text = parseText(response.getBody());
-        if ("parallel-mcp".equals(name)) return parseParallel(text);
-        return parseExa(text);
+        if ("parallel-mcp".equals(name)) return parseParallel(text, request);
+        return parseExa(text, request);
     }
 
     private String endpoint(SearchRequest request) {
@@ -94,32 +102,63 @@ public final class KeylessMcpSearchProvider implements SearchProvider {
         throw new IllegalStateException(name + " MCP has no text");
     }
 
-    private SearchBundle parseParallel(String text) {
+    private SearchBundle parseParallel(String text, SearchRequest request) {
         JSONObject root = JSON.parseObject(text);
         JSONArray rows = root == null ? null : root.getJSONArray("results");
         List<SearchHit> hits = new ArrayList<>();
         if (rows != null) for (int i = 0; i < rows.size(); i++) {
             JSONObject row = rows.getJSONObject(i);
             if (row == null) continue;
-            SearchHit hit = SearchSupport.normalizeHit(row.getString("title"), row.getString("url"),
-                    String.join(" ", row.getJSONArray("excerpts") == null ? List.<String>of() : row.getJSONArray("excerpts").toJavaList(String.class)));
+            SearchHit hit = SearchSupport.normalizeHit(
+                    new SearchHitMetadata(
+                            row.getString("title"),
+                            row.getString("url"),
+                            String.join(" ", row.getJSONArray("excerpts") == null
+                                    ? List.<String>of()
+                                    : row.getJSONArray("excerpts").toJavaList(String.class)),
+                            row.getString("faviconUrl"),
+                            row.getString("publishedDate"),
+                            row.getString("author"),
+                            SearchSupport.parseImageItems(
+                                    row.getJSONArray("images"), row.getString("url"), null),
+                            row.getString("canonicalUrl")
+                    ));
             if (hit != null) hits.add(hit);
         }
         if (hits.isEmpty()) throw new IllegalStateException("Parallel MCP returned no results");
-        return new SearchBundle(hits, null);
+        return bundle(hits, request);
     }
 
-    private SearchBundle parseExa(String text) {
+    private SearchBundle parseExa(String text, SearchRequest request) {
         List<SearchHit> hits = new ArrayList<>();
         for (String block : text.split("\\n---\\n")) {
             String title = field(block, "Title:");
             String url = field(block, "URL:");
             String highlights = field(block, "Highlights:");
-            SearchHit hit = SearchSupport.normalizeHit(title, url, highlights);
+            SearchHit hit = SearchSupport.normalizeHit(
+                    new SearchHitMetadata(
+                            title,
+                            url,
+                            highlights,
+                            field(block, "Favicon:"),
+                            field(block, "Published:"),
+                            field(block, "Author:"),
+                            List.of(),
+                            null
+                    ));
             if (hit != null) hits.add(hit);
         }
         if (hits.isEmpty()) throw new IllegalStateException("Exa MCP returned no results");
-        return new SearchBundle(hits, null);
+        return bundle(hits, request);
+    }
+
+    private SearchBundle bundle(List<SearchHit> hits, SearchRequest request) {
+        SearchDateRange dateRange = request.dateRange();
+        var timeFilter = dateRange == null
+                ? null
+                : SearchDateSupport.queryFilter(dateRange, "date phrase added to query");
+        return new SearchBundle(hits, null, timeFilter,
+                SearchDateSupport.imageUnsupported(request.includeImages()));
     }
 
     private String field(String block, String label) {

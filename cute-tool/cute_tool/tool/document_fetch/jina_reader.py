@@ -10,6 +10,7 @@ import aiohttp
 from cute_tool.tool.document_fetch.models import (
     DocumentProviderContent,
     DocumentProviderError,
+    read_limited_text,
 )
 from cute_tool.tool.document_fetch.url_router import detected_type_for_url
 
@@ -63,7 +64,12 @@ class JinaReaderFetcher:
                     json={"url": url},
                     **request_kwargs,
                 ) as response:
-                    content = (await response.text(errors="ignore")).strip()
+                    content = (await read_limited_text(
+                        response,
+                        provider="jina",
+                        detected_type=_detected_type(url),
+                        display_name="Jina",
+                    )).strip()
                     if response.status < 200 or response.status >= 300:
                         raise DocumentProviderError(
                             "Jina 文档读取失败",

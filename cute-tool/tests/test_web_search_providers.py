@@ -152,6 +152,33 @@ class RestProviderTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual("legacy body", docs[0].content)
 
+    async def test_firecrawl_should_mark_truncated_provider_content(self):
+        response = FakeResponse(
+            json.dumps(
+                {
+                    "data": {
+                        "web": [
+                            {
+                                "title": "F",
+                                "url": "https://f.example",
+                                "description": "x" * 600,
+                            }
+                        ]
+                    }
+                }
+            )
+        )
+        patcher, _ = _fake_http(response)
+        with patcher, patch.dict(
+            os.environ,
+            {"FIRECRAWL_API_KEY": "fc-test"},
+            clear=False,
+        ):
+            docs = await FirecrawlSearchProvider().search("AI")
+
+        self.assertEqual(500, len(docs[0].content))
+        self.assertTrue(docs[0].data["content_truncated"])
+
     async def test_anysearch_should_parse_data_results(self):
         response = FakeResponse(
             '{"data":{"results":[{"title":"A","url":"https://a.example",'

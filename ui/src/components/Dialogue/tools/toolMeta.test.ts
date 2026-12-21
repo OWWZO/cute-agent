@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   extractToolFilePath,
   normalizeToolName,
+  toolCallIntent,
   toolChip,
   toolLabel,
   toolSummary,
@@ -51,6 +52,8 @@ describe("toolMeta", () => {
     const intent = "下载年报并保存到工作区";
     for (const name of [
       "bash",
+      "exec_command",
+      "write_stdin",
       "code_execution",
       "code_mode",
       "browser",
@@ -69,6 +72,25 @@ describe("toolMeta", () => {
         )
       ).toBe(intent);
     }
+  });
+
+  it("toolCallIntent 只读取代码型工具的 intent，并兼容流式未闭合参数", () => {
+    expect(
+      toolCallIntent(
+        "code_mode",
+        '{"intent":"检查科学绘图库是否可用","source":"import scipy'
+      )
+    ).toBe("检查科学绘图库是否可用");
+    expect(
+      toolCallIntent(
+        "exec_command",
+        JSON.stringify({ intent: "  查看工作目录\n和 Python 版本  " })
+      )
+    ).toBe("查看工作目录 和 Python 版本");
+    expect(
+      toolCallIntent("read", JSON.stringify({ intent: "这不是读取工具的描述" }))
+    ).toBe("");
+    expect(toolCallIntent("code_execution", '{"intent":"   "}')).toBe("");
   });
 
   it("falls back when intent is blank", () => {
@@ -90,6 +112,7 @@ describe("toolMeta", () => {
     expect(toolLabel("code_execution")).toBe("运行 Python");
     expect(toolLabel("code_mode")).toBe("运行 JS");
     expect(toolLabel("host_cli")).toBe("主机 CLI");
+    expect(toolLabel("image_generation_tool")).toBe("生成图片");
     expect(
       toolChip({
         name: "read",

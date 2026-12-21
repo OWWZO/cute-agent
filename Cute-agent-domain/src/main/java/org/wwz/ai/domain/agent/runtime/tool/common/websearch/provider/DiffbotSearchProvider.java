@@ -6,7 +6,10 @@ import com.alibaba.fastjson.JSONObject;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.adapter.port.RemoteHttpPort;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchBundle;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchDateRange;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchDateSupport;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchHit;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchHitMetadata;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchProvider;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchSupport;
 
@@ -35,6 +38,10 @@ public final class DiffbotSearchProvider implements SearchProvider {
     public SearchBundle search(SearchRequest request) throws Exception {
         String query = SearchSupport.applyDomainFilters(
                 request.query(), request.allowedDomains(), request.blockedDomains());
+        SearchDateRange dateRange = request.dateRange();
+        if (dateRange != null) {
+            query = SearchDateSupport.appendQueryHint(query, dateRange);
+        }
         String endpoint = StringUtils.defaultIfBlank(request.config().baseUrl(),
                 "https://llm.diffbot.com/api/v1/web_search");
         String url = endpoint + "?text=" + URLEncoder.encode(query, StandardCharsets.UTF_8)
@@ -49,12 +56,29 @@ public final class DiffbotSearchProvider implements SearchProvider {
             for (int i = 0; i < rows.size(); i++) {
                 JSONObject row = rows.getJSONObject(i);
                 if (row == null) continue;
-                SearchHit hit = SearchSupport.normalizeHit(row.getString("title"), row.getString("pageUrl"),
-                        SearchSupport.firstNonBlank(row.getString("content"), row.getString("summary")));
+                SearchHit hit = SearchSupport.normalizeHit(
+                        new SearchHitMetadata(
+                                row.getString("title"),
+                                row.getString("pageUrl"),
+                                SearchSupport.firstNonBlank(
+                                        row.getString("content"), row.getString("summary")),
+                                row.getString("favicon"),
+                                SearchSupport.firstNonBlank(
+                                        row.getString("publishedDate"),
+                                        row.getString("date")),
+                                row.getString("author"),
+                                SearchSupport.parseImageItems(
+                                        row.getJSONArray("images"), row.getString("pageUrl"), null),
+                                row.getString("canonicalUrl")
+                        ));
                 if (hit != null) hits.add(hit);
             }
         }
         if (hits.isEmpty()) throw new IllegalStateException("Diffbot returned no results");
-        return new SearchBundle(hits, null);
+        var timeFilter = dateRange == null
+                ? null
+                : SearchDateSupport.queryFilter(dateRange, "date phrase added to query");
+        return new SearchBundle(hits, null, timeFilter,
+                SearchDateSupport.imageUnsupported(request.includeImages()));
     }
 }

@@ -10,9 +10,13 @@ from urllib.parse import urlencode
 import aiohttp
 from bs4 import BeautifulSoup
 
+from cute_tool.tool.search_component.time_filter import (
+    normalize_published_date,
+)
 from cute_tool.tool.document_fetch.models import (
     DocumentProviderContent,
     DocumentProviderError,
+    read_limited_text,
 )
 from cute_tool.tool.document_fetch.url_router import detected_type_for_url
 
@@ -62,7 +66,12 @@ class DiffbotExtractFetcher:
                 async with session.get(
                     request_url, **request_kwargs
                 ) as response:
-                    response_text = await response.text(errors="ignore")
+                    response_text = await read_limited_text(
+                        response,
+                        provider="diffbot",
+                        detected_type=detected_type,
+                        display_name="Diffbot",
+                    )
                     if response.status < 200 or response.status >= 300:
                         raise DocumentProviderError(
                             "Diffbot 文档读取失败",
@@ -153,5 +162,14 @@ class DiffbotExtractFetcher:
             content=content,
             content_format="text",
             content_source="diffbot",
-            metadata={"provider": "diffbot", "url": final_url},
+            metadata={
+                "provider": "diffbot",
+                "url": final_url,
+                "title": str(article.get("title") or "").strip(),
+                "author": str(article.get("author") or "").strip(),
+                "publishedDate": normalize_published_date(
+                    article.get("date") or article.get("publishedDate")
+                ),
+                "faviconUrl": article.get("favicon"),
+            },
         )

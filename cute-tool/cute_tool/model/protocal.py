@@ -15,7 +15,14 @@ import hashlib
 from typing import Dict, Optional, Literal, List, Any
 
 
-from pydantic import BaseModel, Field, computed_field, ConfigDict, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    computed_field,
+    field_validator,
+    model_validator,
+)
 
 
 class StreamMode(BaseModel):
@@ -170,6 +177,37 @@ class WebSearchRequest(BaseModel):
         alias="blockedDomains",
         description="排除这些域名",
     )
+    start_date: Optional[str] = Field(
+        default=None,
+        alias="startDate",
+        description="可选，按文章发布时间筛选的起始日期 YYYY-MM-DD（包含）",
+    )
+    end_date: Optional[str] = Field(
+        default=None,
+        alias="endDate",
+        description="可选，按文章发布时间筛选的结束日期 YYYY-MM-DD（包含）",
+    )
+    include_images: bool = Field(
+        default=False,
+        alias="includeImages",
+        description="是否返回图片 URL，默认 false",
+    )
+
+    @model_validator(mode="after")
+    def _validate_date_range(self):
+        from datetime import date
+
+        start = (self.start_date or "").strip() or None
+        end = (self.end_date or "").strip() or None
+        if start:
+            date.fromisoformat(start)
+        if end:
+            date.fromisoformat(end)
+        if start and end and start > end:
+            raise ValueError("startDate 不能晚于 endDate")
+        self.start_date = start
+        self.end_date = end
+        return self
 
 
 class WebFetchRequest(BaseModel):
@@ -452,6 +490,7 @@ class ShellSessionResponse(BaseModel):
         default=None, alias="commandExitCode"
     )
     truncated: bool = False
+    buffer_truncated: bool = Field(default=False, alias="bufferTruncated")
     timed_out: bool = Field(default=False, alias="timedOut")
     backend: str = ""
     pty: bool = False

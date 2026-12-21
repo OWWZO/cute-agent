@@ -22,6 +22,7 @@ class _FakeResponse:
     def __init__(self, status: int, body: str):
         self.status = status
         self._body = body
+        self.headers = {}
 
     async def __aenter__(self):
         return self
@@ -31,6 +32,14 @@ class _FakeResponse:
 
     async def text(self, errors="ignore"):
         return self._body
+
+
+class _OversizedResponse(_FakeResponse):
+    """声明超大 Content-Length，正文本身不读。"""
+
+    def __init__(self):
+        super().__init__(200, "")
+        self.headers = {"Content-Length": str(3_000_000)}
 
 
 class _FakeSession:
@@ -92,6 +101,52 @@ class DocumentProviderTest(unittest.IsolatedAsyncioTestCase):
             "DOCUMENT_PROVIDER_NOT_CONFIGURED", raised.exception.error_code
         )
         self.assertEqual(503, raised.exception.status_code)
+
+    async def test_oversized_content_length_is_rejected_before_read(self):
+        with patch.dict("os.environ", {"EXA_API_KEY": "exa-key"}), patch(
+            "cute_tool.tool.document_fetch.exa_contents.aiohttp.ClientSession",
+            lambda **kwargs: _FakeSession(_OversizedResponse(), {}, kwargs),
+        ):
+            with self.assertRaises(DocumentProviderError) as raised:
+                await ExaContentsFetcher().fetch(
+                    "https://example.com/report.pdf", 30
+                )
+
+        self.assertEqual("RESPONSE_TOO_LARGE", raised.exception.error_code)
+        self.assertEqual(413, raised.exception.status_code)
+
+    async def test_oversized_chunked_body_aborts_mid_stream(self):
+        class _ChunkedResponse(_FakeResponse):
+            def __init__(self):
+                super().__init__(200, "")
+                self.charset = "utf-8"
+                self._body_bytes = b"x" * (4 * 700 * 1024)
+                self._offset = 0
+                self.content = self
+
+            async def read(self, size=-1):
+                if self._offset >= len(self._body_bytes):
+                    return b""
+                end = len(self._body_bytes) if not size or size < 0 else min(
+                    len(self._body_bytes), self._offset + size
+                )
+                chunk = self._body_bytes[self._offset:end]
+                self._offset = end
+                return chunk
+
+        with patch.dict(
+            "os.environ",
+            {"EXA_API_KEY": "exa-key", "DOCUMENT_FETCH_MAX_RESPONSE_BYTES": "1000000"},
+        ), patch(
+            "cute_tool.tool.document_fetch.exa_contents.aiohttp.ClientSession",
+            lambda **kwargs: _FakeSession(_ChunkedResponse(), {}, kwargs),
+        ):
+            with self.assertRaises(DocumentProviderError) as raised:
+                await ExaContentsFetcher().fetch(
+                    "https://example.com/report.pdf", 30
+                )
+
+        self.assertEqual("RESPONSE_TOO_LARGE", raised.exception.error_code)
 
     async def test_jina_reader_returns_markdown_text(self):
         captured = {}

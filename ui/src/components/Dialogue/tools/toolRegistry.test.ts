@@ -458,6 +458,7 @@ describe("Stage 5 · 卡内展开区", () => {
     expect(html).toContain("执行命令");
     expect(html).toContain("npm run build");
     expect(html).toContain("build ok");
+    expect(html).toContain("text-ui-caption");
     expect(html).toContain('data-testid="bash-output-scroll"');
     expect(html).toContain('data-following="true"');
     expect(html).not.toContain("exit_code");
@@ -560,6 +561,97 @@ describe("Stage 5 · 卡内展开区", () => {
     expect(html).toContain("MCP");
     expect(html).toContain("Read file");
     expect(html).not.toContain('data-testid="mcp-expanded-content"');
+  });
+
+  it("browser 失败卡可展开并展示具体错误原因，而不是只有错误码", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "browser",
+          status: "error",
+          inputText: '{"args":["tab","list"]}',
+          error: { message: "opencli_execution_failed" },
+          output: {
+            text: "",
+            display: {
+              kind: "browser",
+              command: "tab list",
+              output: "tab list requires --session <name>",
+              summary: "查看当前浏览器打开的标签页列表",
+            },
+          },
+        })
+      )
+    );
+
+    expect(html).toContain("浏览器");
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain("tab list");
+    expect(html).toContain("tab list requires --session");
+    expect(html).not.toContain(">opencli_execution_failed<");
+  });
+
+  it("图片生成卡在工具行下方展示图片小窗，不再铺生成结果文本", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "image_generation_tool",
+          status: "success",
+          inputText: '{"prompt":"猫"}',
+          output: {
+            text: "",
+            display: {
+              kind: "artifacts",
+              summary: "cat_test.png",
+              files: [
+                {
+                  name: "cat_test.png",
+                  path: "tooltest/cat_test.png",
+                  mime: "image/png",
+                  url: "http://127.0.0.1:1601/v1/file_tool/preview/session/cat_test.png",
+                },
+              ],
+            },
+          },
+        })
+      )
+    );
+
+    expect(html).toContain('data-testid="generated-image-strip"');
+    expect(html).toContain("<img");
+    expect(html).toContain("cat_test.png");
+    expect(html).not.toContain("图片生成完成");
+  });
+
+  it("mcp 长 JSON 结果放进可滚动代码块，不截断也不出现展开按钮", () => {
+    const lines = Array.from({ length: 12 }, (_, index) => `  "k${index}": ${index}`);
+    const result = `{\n${lines.join(",\n")}\n}`;
+    const html = renderToStaticMarkup(
+      createElement(McpToolCall, {
+        model: modelOf({
+          toolName: "mcp__filesystem__read_file",
+          status: "success",
+          inputText: '{"path":"a.json"}',
+          output: {
+            text: result,
+            display: {
+              kind: "mcp",
+              serverName: "filesystem",
+              toolName: "read_file",
+              result,
+              parameters: { path: "a.json" },
+            },
+          },
+        }),
+        defaultExpanded: true,
+      })
+    );
+
+    expect(html).toContain('data-testid="mcp-result-surface"');
+    expect(html).toContain("max-h-72 overflow-auto");
+    expect(html).not.toContain('data-testid="mcp-result-expand"');
+    expect(html).toContain("&quot;k0&quot;: 0");
+    expect(html).toContain("&quot;k11&quot;: 11");
   });
 
   it("mcp progress 显示在当前工具卡，缺失字段时保持旧布局", () => {
@@ -704,8 +796,93 @@ describe("Cute-agent 真实工具名（workspace_* 前缀）", () => {
     expect(normalizeToolName("workspace_list")).toBe("ls");
   });
 
-  it("code_execution 走运行 Python 卡", () => {
+  it("code_execution 保留入参代码展示，出参直接显示最终结果", () => {
     expect(normalizeToolName("code_execution")).toBe("code_execution");
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "code_execution",
+          status: "success",
+          inputText:
+            '{"source":"import math\\nprint(math.sqrt(4))"}',
+          output: {
+            text: "2.0",
+            display: {
+              kind: "code_execution",
+              source: "import math\nprint(math.sqrt(4))",
+              stdout: "2.0",
+              status: "ok",
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("运行 Python");
+    expect(html).toContain("Python");
+    expect(html).toContain("import math");
+    expect(html).toContain("math.sqrt(4)");
+    expect(html).toContain("2.0");
+    expect(html).toContain('data-testid="bash-result-output"');
+    expect(html).not.toContain("结果");
+    expect(html).not.toContain("复制结果");
+    expect(html).not.toContain("自动换行");
+    expect(html).not.toContain("查看代码");
+    expect(html).not.toContain("code-execution-code-surface");
+    expect(html).not.toContain("结果已截断");
+    expect(html).not.toContain("workspace_sync");
+  });
+
+  it("code_execution 运行中结果继续流式展示", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf(
+          {
+            toolName: "code_execution",
+            status: "running",
+            inputText: '{"source":"print(1)"}',
+            output: {
+              text: "1",
+              display: {
+                kind: "code_execution",
+                source: "print(1)",
+                stdout: "1",
+              },
+            },
+          },
+          { status: "RUNNING" }
+        )
+      )
+    );
+    expect(html).toContain('data-testid="bash-output-preview-full"');
+    expect(html).toContain("print(1)");
+    expect(html).not.toContain("结果");
+  });
+
+  it("code_execution workspaceFile 模式保留文件路径入参", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "code_execution",
+          status: "success",
+          inputText: '{"workspaceFile":"scripts/analyze.py"}',
+          output: {
+            text: "ok",
+            display: {
+              kind: "code_execution",
+              workspaceFile: "scripts/analyze.py",
+              stdout: "ok",
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("# scripts/analyze.py");
+    expect(html).toContain("scripts/analyze.py");
+    expect(html).toContain("ok");
+    expect(html).toContain('data-testid="bash-result-output"');
+  });
+
+  it("code_execution 出参不展示截断等附加字段", () => {
     const html = renderToStaticMarkup(
       expandedViewOf(
         modelOf({
@@ -718,14 +895,42 @@ describe("Cute-agent 真实工具名（workspace_* 前缀）", () => {
               kind: "code_execution",
               source: "print(1)",
               stdout: "1",
+              status: "ok",
+              truncated: true,
             },
           },
         })
       )
     );
-    expect(html).toContain("运行 Python");
-    expect(html).toContain("print(1)");
     expect(html).toContain("1");
+    expect(html).toContain('data-testid="bash-result-output"');
+    expect(html).not.toContain("结果已截断");
+    expect(html).not.toContain("status");
+    expect(html).not.toContain("truncated");
+  });
+
+  it("code_execution 只展示最终输出，不渲染 JSON 包装", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "code_execution",
+          status: "success",
+          inputText: '{"source":"print(result)"}',
+          output: {
+            text: "fatal: not a git repository",
+            display: {
+              kind: "code_execution",
+              source: "print(result)",
+              stdout: "fatal: not a git repository",
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("fatal: not a git repository");
+    expect(html).not.toContain("git_returncode");
+    expect(html).not.toContain("git_stderr");
+    expect(html).not.toContain("workspace_sync");
   });
 
   it("write_stdin 走终端写入卡并显示会话", () => {
@@ -803,7 +1008,411 @@ describe("Cute-agent 真实工具名（workspace_* 前缀）", () => {
   });
 });
 
+describe("代码型工具 · 折叠摘要使用调用意图", () => {
+  const cases = [
+    {
+      toolName: "exec_command",
+      intent: "查看工作目录和 Python 版本",
+      input: { intent: "查看工作目录和 Python 版本", command: "python --version" },
+      codeFragment: "python --version",
+      display: {
+        kind: "exec_command" as const,
+        command: "python --version",
+        output: "Python 3.11.9",
+      },
+      outputText: "Python 3.11.9",
+    },
+    {
+      toolName: "write_stdin",
+      intent: "向开发服务器发送退出信号",
+      input: { intent: "向开发服务器发送退出信号", session_id: "sess-12345678", chars: "^C" },
+      codeFragment: "→ ^C",
+      display: {
+        kind: "write_stdin" as const,
+        sessionId: "sess-12345678",
+        chars: "^C",
+        output: "stopped",
+      },
+      outputText: "stopped",
+    },
+    {
+      toolName: "code_execution",
+      intent: "检查科学绘图库是否可用",
+      input: { intent: "检查科学绘图库是否可用", source: "from datetime import date\nprint(date.today())" },
+      codeFragment: "from datetime import date",
+      display: {
+        kind: "code_execution" as const,
+        source: "from datetime import date\nprint(date.today())",
+        stdout: "2026-12-20",
+      },
+      outputText: "2026-12-20",
+    },
+    {
+      toolName: "code_mode",
+      intent: "汇总三个页面的商品价格",
+      input: { intent: "汇总三个页面的商品价格", source: "async function main(context) { return 1; }" },
+      codeFragment: "async function main",
+      display: {
+        kind: "code_mode" as const,
+        source: "async function main(context) { return 1; }",
+        result: "3 个商品",
+        toolCalls: 3,
+      },
+      outputText: "3 个商品",
+    },
+    {
+      toolName: "host_cli",
+      intent: "查看当前工作区的 Git 变更",
+      input: { intent: "查看当前工作区的 Git 变更", tool: "git", args: ["status", "--short"] },
+      codeFragment: "git status --short",
+      display: {
+        kind: "host_cli" as const,
+        tool: "git",
+        args: ["status", "--short"],
+        stdout: "M a.ts",
+      },
+      outputText: "M a.ts",
+    },
+    {
+      toolName: "browser",
+      intent: "查看已连接的浏览器标签页",
+      input: { intent: "查看已连接的浏览器标签页", tool: "tab", args: ["list"] },
+      codeFragment: "tab list",
+      display: {
+        kind: "browser" as const,
+        command: "tab list",
+        output: "Example Page",
+        summary: "浏览器结果摘要",
+      },
+      outputText: "Example Page",
+    },
+    {
+      toolName: "agent_browser",
+      intent: "检查商家后台待发货订单",
+      input: { intent: "检查商家后台待发货订单", args: ["browser", "open", "https://example.com"] },
+      codeFragment: "browser open",
+      display: {
+        kind: "browser" as const,
+        command: 'browser open "https://example.com"',
+        output: "",
+      },
+      outputText: "",
+    },
+  ];
+
+  it.each(cases)(
+    "$toolName 折叠时显示 intent，不铺命令或源码",
+    ({ toolName, intent, input, codeFragment, display, outputText }) => {
+      const html = renderToStaticMarkup(
+        viewOf(
+          modelOf({
+            toolName,
+            status: "success",
+            inputText: JSON.stringify(input),
+            output: { text: outputText, display },
+          })
+        )
+      );
+      expect(html).toContain(intent);
+      expect(html).not.toContain(codeFragment);
+    }
+  );
+
+  it("展开后 intent 仍常驻，同时保留命令 / 源码与执行结果", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "code_mode",
+          status: "success",
+          inputText: JSON.stringify({
+            intent: "检查科学绘图库是否可用",
+            source: "async function main(context) { return 1; }",
+          }),
+          output: {
+            text: "1",
+            display: {
+              kind: "code_mode",
+              source: "async function main(context) { return 1; }",
+              result: "1",
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("检查科学绘图库是否可用");
+    expect(html).toContain("kimi-tool-row-arg");
+    expect(html).toContain("async function main(context)");
+    expect(html).toContain("1");
+  });
+
+  it("browser 展开后 intent 仍常驻", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "browser",
+          status: "success",
+          inputText: JSON.stringify({
+            intent: "查看已连接的浏览器标签页",
+            args: ["tab", "list"],
+          }),
+          output: {
+            text: "",
+            display: {
+              kind: "browser",
+              command: "tab list",
+              output: "Example Page",
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("查看已连接的浏览器标签页");
+    expect(html).toContain("kimi-tool-row-arg");
+    expect(html).toContain("tab list");
+  });
+
+  it("generic 卡有 intent 时展开也常驻显示描述", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "bash",
+          status: "success",
+          inputText: JSON.stringify({
+            intent: "查看当前目录内容",
+            command: "ls -la",
+          }),
+          output: {
+            text: "a.txt",
+            display: { kind: "text", summary: "a.txt", text: "a.txt" },
+          },
+        })
+      )
+    );
+    expect(html).toContain("查看当前目录内容");
+    expect(html).toContain("kimi-tool-row-arg");
+    expect(html).toContain("a.txt");
+  });
+
+  it("没有 intent 时回退到原来的命令 / 源码摘要", () => {
+    const html = renderToStaticMarkup(
+      viewOf(
+        modelOf({
+          toolName: "code_execution",
+          status: "success",
+          inputText: '{"source":"print(1)"}',
+          output: {
+            text: "1",
+            display: {
+              kind: "code_execution",
+              source: "print(1)",
+              stdout: "1",
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("print(1)");
+  });
+
+  it("没有 intent 时展开后仍保留命令 / 源码摘要", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "code_execution",
+          status: "success",
+          inputText: '{"source":"print(1)"}',
+          output: {
+            text: "1",
+            display: {
+              kind: "code_execution",
+              source: "print(1)",
+              stdout: "1",
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("kimi-tool-row-arg");
+    expect(html).toContain("print(1)");
+  });
+});
+
 describe("ZCode 对齐 · 专用工具卡", () => {
+  it("web_search 折叠显示聚合检索与耗时，展开显示站点结果列表", () => {
+    const payload: ToolCallPayload = {
+      toolName: "WebSearch",
+      status: "success",
+      inputText: JSON.stringify({
+        query: "中国人平均每天工作时间 韩国人 日本人 对比 2024 2025",
+      }),
+      output: {
+        text: "",
+        display: {
+          kind: "web_search",
+          query: "中国人平均每天工作时间 韩国人 日本人 对比 2024 2025",
+          durationSec: 14.0,
+          hits: [
+            {
+              title: "2025各国平均工作时长，你超标了么？",
+              url: "https://www.xiaohongshu.com/explore/1",
+              domain: "xiaohongshu.com",
+              faviconUrl: "https://cdn.example.com/xhs.png",
+              publishedDate: "2026-12-18",
+              imageUrls: [
+                "https://cdn.example.com/a.png",
+                "https://cdn.example.com/b.png",
+              ],
+            },
+            {
+              title: "世界各国的周工作时长",
+              url: "https://mp.weixin.qq.com/s/abc",
+              domain: "mp.weixin.qq.com",
+            },
+          ],
+        },
+      },
+    };
+
+    const collapsed = renderToStaticMarkup(viewOf(modelOf(payload)));
+    expect(collapsed).toContain(
+      "聚合检索「中国人平均每天工作时间 韩国人 日本人 对比 2024 2025」"
+    );
+    expect(collapsed).toContain("14.0s");
+    expect(collapsed).not.toContain("web-search-results");
+    expect(collapsed).not.toContain("xiaohongshu.com");
+
+    const expanded = renderToStaticMarkup(expandedViewOf(modelOf(payload)));
+    expect(expanded).toContain('data-testid="web-search-results"');
+    expect(expanded).toContain("2025各国平均工作时长，你超标了么？");
+    expect(expanded).toContain("世界各国的周工作时长");
+    expect(expanded).toContain("xiaohongshu.com");
+    expect(expanded).toContain("mp.weixin.qq.com");
+    expect(expanded).toContain(
+      'href="https://www.xiaohongshu.com/explore/1"'
+    );
+    expect(expanded).toContain(
+      "聚合检索「中国人平均每天工作时间 韩国人 日本人 对比 2024 2025」"
+    );
+    expect(expanded).toContain('src="https://cdn.example.com/xhs.png"');
+    expect(expanded).not.toContain("/api/agent/favicon?domain=xiaohongshu.com");
+    expect(expanded).toContain("/api/agent/favicon?domain=mp.weixin.qq.com");
+    expect(expanded).not.toContain("https://xiaohongshu.com/favicon.ico");
+    expect(expanded).not.toContain('"hits"');
+    expect(expanded).toContain('data-testid="web-search-date"');
+    expect(expanded).toContain("2026-12-18");
+    expect(expanded).toContain('data-testid="web-search-images"');
+    expect(expanded).toContain("https://cdn.example.com/a.png");
+    expect(expanded).toContain("https://cdn.example.com/b.png");
+    expect(expanded).not.toContain("unknown");
+  });
+
+  it("web_search 未请求图片时不显示图片墙", () => {
+    const expanded = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "WebSearch",
+          status: "success",
+          inputText: JSON.stringify({ query: "无图搜索" }),
+          output: {
+            text: "",
+            display: {
+              kind: "web_search",
+              query: "无图搜索",
+              hits: [
+                {
+                  title: "普通结果",
+                  url: "https://example.com/a",
+                  domain: "example.com",
+                  publishedDate: "unknown",
+                },
+              ],
+            },
+          },
+        })
+      )
+    );
+    expect(expanded).not.toContain('data-testid="web-search-images"');
+    expect(expanded).not.toContain('data-testid="web-search-date"');
+  });
+
+  it("web_search 失败卡可展开并显示具体错误原因", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "WebSearch",
+          status: "error",
+          inputText: '{"query":"foo"}',
+          error: { message: "WebSearch 全部 provider 失败：timeout" },
+          output: {
+            text: "",
+            display: {
+              kind: "web_search",
+              query: "foo",
+              hits: [],
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("WebSearch 全部 provider 失败：timeout");
+  });
+
+  it("web_fetch 显示阅读域名与耗时，整行可点击跳转", () => {
+    const html = renderToStaticMarkup(
+      viewOf(
+        modelOf({
+          toolName: "WebFetch",
+          status: "success",
+          inputText: JSON.stringify({
+            url: "https://www.sgpjbg.com/baogao/123.html",
+          }),
+          output: {
+            text: JSON.stringify({ content: "报告正文" }),
+            display: {
+              kind: "web_fetch",
+              url: "https://www.sgpjbg.com/baogao/123.html",
+              domain: "sgpjbg.com",
+              durationMs: 5800,
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("阅读");
+    expect(html).toContain("sgpjbg.com");
+    expect(html).toContain("5.8s");
+    expect(html).toContain('href="https://www.sgpjbg.com/baogao/123.html"');
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noopener noreferrer"');
+    expect(html).not.toContain("搜索");
+    expect(html).not.toContain("查找");
+    expect(html).not.toContain("报告正文");
+    expect(html).not.toContain("kimi-tool-row-toggle");
+  });
+
+  it("web_fetch 缺少域名时回退显示完整 URL，失败态保留错误原因", () => {
+    const html = renderToStaticMarkup(
+      viewOf(
+        modelOf({
+          toolName: "WebFetch",
+          status: "error",
+          inputText: '{"url":"https://ai.info/zh/news/x"}',
+          error: { message: "WebFetch 失败：timeout" },
+          output: {
+            text: "",
+            display: {
+              kind: "web_fetch",
+              url: "https://ai.info/zh/news/x",
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("ai.info/zh/news/x");
+    expect(html).toContain('href="https://ai.info/zh/news/x"');
+    expect(html).toContain("执行失败");
+  });
+
   it("search 只显示查找/列出摘要，不可展开", () => {
     const findHtml = renderToStaticMarkup(
       expandedViewOf(
@@ -925,8 +1534,9 @@ describe("ZCode 对齐 · 专用工具卡", () => {
       )
     );
     expect(html).toContain("消息");
-    expect(html).toContain("继续排查");
+    expect(html).toContain("给");
     expect(html).toContain("agent-1");
+    expect(html).toContain("继续排查");
     expect(html).toContain("目标子智能体");
     expect(html).toContain("请继续检查配置");
   });
@@ -999,6 +1609,7 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     );
     expect(html).toContain("已询问");
     expect(html).toContain("1 个问题");
+    expect(html.split("kimi-tool-row-body")[0]).toContain("1 个问题");
     expect(html).toContain("选择哪个方案？");
     expect(html).toContain("方案 A");
   });
@@ -1071,6 +1682,50 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     expect(html).toContain("执行失败");
     expect(html).toContain("permission denied");
     expect(html).not.toContain("exit_code");
+  });
+
+  it("exec_command 退出码缺失时显示结果未知而不是成功", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "exec_command",
+          status: "success",
+          output: {
+            text: "partial",
+            display: {
+              kind: "exec_command",
+              command: "sleep 60",
+              output: "partial",
+              status: "exited",
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("结果未知");
+  });
+
+  it("exec_command 环形缓冲截断时提示输出不完整", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "exec_command",
+          status: "success",
+          output: {
+            text: "head tail",
+            display: {
+              kind: "exec_command",
+              command: "yes",
+              output: "head tail",
+              status: "exited",
+              exitCode: 0,
+              bufferTruncated: true,
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("输出不完整");
   });
 
   it("AgentList 渲染为对象列表，参数收进调用详情", () => {
@@ -1505,7 +2160,8 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
     );
 
     expect(html).toContain("kimi-tool-multi-edit-list");
-    expect(html).toContain("2 个文件");
+    expect(html).toContain("kimi-tool-row-chips");
+    expect(html).not.toContain("2 个文件");
     // 主行 + 每个文件一张子卡。子卡沿用 ZCode `EDIT_CHILD_LAYOUT`（canToggle=true /
     // forceOpen=false）：默认收起、展开后才渲染自己的 diff —— 所以这里断言的是
     // 「子卡结构」，不再断言收起态下 DOM 里就有 diff 预览。

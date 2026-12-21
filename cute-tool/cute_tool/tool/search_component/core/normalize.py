@@ -5,27 +5,32 @@ from cute_tool.model.document import Doc
 from cute_tool.tool.search_component.source_ledger import normalize_url
 
 
-def dedupe_docs(docs: list[Doc]) -> list[Doc]:
+def dedupe_docs(
+    docs: list[Doc],
+    *,
+    keep_empty_content: bool = False,
+) -> list[Doc]:
     """先按规范化 URL、再按正文去重，保留首次出现的文档。
 
-    没有正文的命中对后续摘要和 /web_search 都没有价值，直接丢弃。
+    默认丢弃没有正文的命中；DeepSearch 需要在补抓前保留带 URL 的空正文文档。
     """
     deduped: list[Doc] = []
     seen_urls: set[str] = set()
     seen_contents: set[str] = set()
     for doc in docs:
         content = (doc.content or "").strip()
-        if not content:
-            continue
         normalized_url = normalize_url(doc.link)
+        if not content and not (keep_empty_content and normalized_url):
+            continue
         if normalized_url and normalized_url in seen_urls:
             continue
-        if content in seen_contents:
+        if content and content in seen_contents:
             continue
         deduped.append(doc)
         if normalized_url:
             seen_urls.add(normalized_url)
-        seen_contents.add(content)
+        if content:
+            seen_contents.add(content)
     return deduped
 
 

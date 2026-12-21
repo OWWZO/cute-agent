@@ -6,7 +6,11 @@ import com.alibaba.fastjson.JSONObject;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.adapter.port.RemoteHttpPort;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchBundle;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchDateRange;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchDateSupport;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchHit;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchHitMetadata;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchImage;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchProvider;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchSupport;
 
@@ -40,6 +44,17 @@ public final class TavilySearchProvider implements SearchProvider {
         body.put("max_results", SearchSupport.MAX_RESULTS);
         body.put("search_depth", "basic");
         body.put("include_answer", false);
+        body.put("include_favicon", true);
+        body.put("include_images", request.includeImages());
+        SearchDateRange dateRange = request.dateRange();
+        if (dateRange != null) {
+            if (dateRange.startDate() != null) {
+                body.put("start_date", dateRange.startDate().toString());
+            }
+            if (dateRange.endDate() != null) {
+                body.put("end_date", dateRange.endDate().toString());
+            }
+        }
         if (!request.allowedDomains().isEmpty()) {
             body.put("include_domains", request.allowedDomains());
         }
@@ -64,21 +79,51 @@ public final class TavilySearchProvider implements SearchProvider {
 
         JSONObject root = JSON.parseObject(responseText);
         JSONArray results = root == null ? null : root.getJSONArray("results");
+        JSONArray rootImages = root == null ? null : root.getJSONArray("images");
         List<SearchHit> hits = new ArrayList<>();
         if (results == null) {
-            return new SearchBundle(hits, null);
+            return bundle(hits, dateRange, request.includeImages());
         }
         for (int i = 0; i < results.size(); i++) {
             JSONObject item = results.getJSONObject(i);
             if (item == null) {
                 continue;
             }
+            List<SearchImage> images = new ArrayList<>(SearchSupport.parseImageItems(
+                    item.getJSONArray("images"), item.getString("url"), null));
+            if (i == 0 && images.isEmpty() && rootImages != null) {
+                images.addAll(SearchSupport.parseImageItems(
+                        rootImages, item.getString("url"), null));
+            }
             SearchHit hit = SearchSupport.normalizeHit(
-                    item.getString("title"), item.getString("url"), item.getString("content"));
+                    new SearchHitMetadata(
+                            item.getString("title"),
+                            item.getString("url"),
+                            item.getString("content"),
+                            item.getString("favicon"),
+                            SearchSupport.firstNonBlank(
+                                    item.getString("published_date"),
+                                    item.getString("publishedDate")),
+                            item.getString("author"),
+                            images,
+                            SearchSupport.firstNonBlank(
+                                    item.getString("canonical_url"),
+                                    item.getString("canonicalUrl"))
+                    ));
             if (hit != null) {
                 hits.add(hit);
             }
         }
-        return new SearchBundle(hits, null);
+        return bundle(hits, dateRange, request.includeImages());
+    }
+
+    private SearchBundle bundle(List<SearchHit> hits,
+                                SearchDateRange dateRange,
+                                boolean includeImages) {
+        return new SearchBundle(
+                hits,
+                null,
+                dateRange == null ? null : SearchDateSupport.providerFilter(dateRange, null),
+                SearchDateSupport.imageApplied(includeImages));
     }
 }

@@ -157,11 +157,35 @@ public final class ToolOutputSchemas {
     }
 
     public static Map<String, Object> webSearch() {
+        Map<String, Object> image = obj(props(
+                "imageUrl", string(),
+                "thumbnailUrl", string(),
+                "pageUrl", string(),
+                "title", string(),
+                "sourceDomain", string()
+        ), List.of("imageUrl"));
         Map<String, Object> hit = obj(props(
                 "title", string(),
                 "url", string(),
-                "snippet", string()
+                "snippet", string(),
+                "publishedDate", string(),
+                "author", string(),
+                "faviconUrl", string(),
+                "images", array(image)
         ), List.of("title", "url"));
+        Map<String, Object> timeFilter = obj(props(
+                "startDate", string(),
+                "endDate", string(),
+                "applied", bool(),
+                "mode", string(),
+                "reason", string()
+        ), List.of("applied", "mode"));
+        Map<String, Object> imageResult = obj(props(
+                "requested", bool(),
+                "applied", bool(),
+                "mode", string(),
+                "reason", string()
+        ), List.of("requested", "applied", "mode"));
         return obj(props(
                 "tool", string(),
                 "ok", bool(),
@@ -169,6 +193,8 @@ public final class ToolOutputSchemas {
                 "provider", string(),
                 "durationSec", number(),
                 "summary", string(),
+                "timeFilter", timeFilter,
+                "imageResult", imageResult,
                 "hits", array(hit),
                 "reminder", string()
         ), List.of("tool", "ok", "query", "provider", "hits", "reminder"));

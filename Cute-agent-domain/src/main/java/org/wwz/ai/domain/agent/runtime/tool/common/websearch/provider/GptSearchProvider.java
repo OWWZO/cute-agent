@@ -6,7 +6,10 @@ import com.alibaba.fastjson.JSONObject;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.adapter.port.RemoteHttpPort;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchBundle;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchDateRange;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchDateSupport;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchHit;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchHitMetadata;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchProvider;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchSupport;
 
@@ -47,7 +50,15 @@ public final class GptSearchProvider implements SearchProvider {
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", request.config().model());
-        body.put("input", request.query());
+        String input = request.query();
+        if (request.dateRange() != null) {
+            input = SearchDateSupport.appendQueryHint(input, request.dateRange());
+        }
+        if (!request.allowedDomains().isEmpty() || !request.blockedDomains().isEmpty()) {
+            input = SearchSupport.applyDomainFilters(
+                    input, request.allowedDomains(), request.blockedDomains());
+        }
+        body.put("input", input);
         body.put("tools", List.of(webSearch));
 
         String endpoint = SearchSupport.joinUrl(request.config().baseUrl(), request.config().interfaceUrl());
@@ -61,10 +72,13 @@ public final class GptSearchProvider implements SearchProvider {
                 ),
                 JSON.toJSONString(body));
 
-        return parseResponse(responseText, request.query());
+        return parseResponse(responseText, request.query(), request.dateRange(), request.includeImages());
     }
 
-    private SearchBundle parseResponse(String responseText, String originalQuery) {
+    private SearchBundle parseResponse(String responseText,
+                                       String originalQuery,
+                                       SearchDateRange dateRange,
+                                       boolean includeImages) {
         if (StringUtils.isBlank(responseText)) {
             throw new IllegalStateException("empty response");
         }
@@ -94,9 +108,14 @@ public final class GptSearchProvider implements SearchProvider {
         if (StringUtils.isBlank(summary) && hits.isEmpty()) {
             throw new IllegalStateException("no content/citations from gpt");
         }
+        var timeFilter = dateRange == null
+                ? null
+                : SearchDateSupport.queryFilter(dateRange, "date phrase added to query");
         return new SearchBundle(
                 SearchSupport.dedupeHits(hits),
-                StringUtils.defaultIfBlank(summary, "GPT search completed for: " + originalQuery));
+                StringUtils.defaultIfBlank(summary, "GPT search completed for: " + originalQuery),
+                timeFilter,
+                SearchDateSupport.imageUnsupported(includeImages));
     }
 
     private void collectContent(JSONArray content, List<SearchHit> hits, String summary) {
@@ -122,9 +141,21 @@ public final class GptSearchProvider implements SearchProvider {
                     continue;
                 }
                 SearchHit hit = SearchSupport.normalizeHit(
-                        SearchSupport.firstNonBlank(annotation.getString("title"), annotation.getString("url")),
-                        annotation.getString("url"),
-                        text);
+                        new SearchHitMetadata(
+                                SearchSupport.firstNonBlank(
+                                        annotation.getString("title"), annotation.getString("url")),
+                                annotation.getString("url"),
+                                text,
+                                annotation.getString("favicon"),
+                                SearchSupport.firstNonBlank(
+                                        annotation.getString("publishedDate"),
+                                        annotation.getString("published_date")),
+                                annotation.getString("author"),
+                                SearchSupport.parseImageItems(
+                                        annotation.getJSONArray("images"),
+                                        annotation.getString("url"), null),
+                                annotation.getString("canonicalUrl")
+                        ));
                 if (hit != null) {
                     hits.add(hit);
                 }

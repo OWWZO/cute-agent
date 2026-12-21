@@ -15,8 +15,12 @@ import org.wwz.ai.domain.agent.runtime.tool.contract.ToolResultBudgetPolicy;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 import org.wwz.ai.types.agent.config.WebSearchProperties;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchBundle;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchDateRange;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchDateSupport;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchHit;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchImage;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchProvider;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchProviderCapabilities;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchProvider.ProviderConfig;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchProvider.SearchRequest;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.provider.BraveSearchProvider;
@@ -32,7 +36,11 @@ import org.wwz.ai.domain.agent.runtime.tool.common.websearch.provider.KeylessMcp
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.provider.LangSearchProvider;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.provider.DiffbotSearchProvider;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -65,21 +73,20 @@ public class WebSearchTool implements BaseTool {
 
     @Override
     public String getDescription() {
-        String currentMonthYear = java.time.YearMonth.now().toString();
+        String currentDate = LocalDate.now().toString();
+        String timeZone = ZoneId.systemDefault().getId();
         return """
-                Search the web for up-to-date information beyond the model knowledge cutoff.
-                Prefer configured search APIs; use DDGS, public MCP/search tiers, then Grok or GPT native web search as fallback.
-                Returns titles, URLs and snippets. After answering, include a Sources section with markdown links.
+                Search the web. Returns titles, URLs, snippets, and available metadata.
+                Current date: %s (%s).
 
-                CRITICAL:
-                - Use the current period (%s) in queries for recent docs/events
-                - Prefer this for current events / latest docs; use deep_search for multi-hop research if available
+                - start_date / end_date: optional, YYYY-MM-DD, filters by published date, inclusive.
+                  Convert relative requests such as "last week" into dates.
+                - include_images: when true, returns image URLs (not image files); default false.
+                - allowed_domains: only search these domains.
+                - blocked_domains: exclude these domains; cannot be used with allowed_domains.
 
-                Domain filtering:
-                - allowed_domains: only include these domains
-                - blocked_domains: exclude these domains
-                - Do not set both at once
-                """.formatted(currentMonthYear);
+                Cite sources with markdown hyperlinks.
+                """.formatted(currentDate, timeZone);
     }
 
     @Override
@@ -98,10 +105,25 @@ public class WebSearchTool implements BaseTool {
         blocked.put("description", "Never include search results from these domains");
         blocked.put("items", Map.of("type", "string"));
 
+        Map<String, Object> startDate = new LinkedHashMap<>();
+        startDate.put("type", "string");
+        startDate.put("description", "Optional inclusive lower published-date bound, YYYY-MM-DD");
+
+        Map<String, Object> endDate = new LinkedHashMap<>();
+        endDate.put("type", "string");
+        endDate.put("description", "Optional inclusive upper published-date bound, YYYY-MM-DD");
+
+        Map<String, Object> includeImages = new LinkedHashMap<>();
+        includeImages.put("type", "boolean");
+        includeImages.put("description", "When true, return image URLs with results; default false");
+
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("query", query);
         properties.put("allowed_domains", allowed);
         properties.put("blocked_domains", blocked);
+        properties.put("start_date", startDate);
+        properties.put("end_date", endDate);
+        properties.put("include_images", includeImages);
 
         Map<String, Object> parameters = new LinkedHashMap<>();
         parameters.put("type", "object");
@@ -127,11 +149,19 @@ public class WebSearchTool implements BaseTool {
             if (!allowedDomains.isEmpty() && !blockedDomains.isEmpty()) {
                 return failure("WebSearch 失败：不能同时指定 allowed_domains 与 blocked_domains");
             }
+            SearchDateRange dateRange;
+            try {
+                dateRange = readDateRange(params);
+            } catch (IllegalArgumentException e) {
+                return failure("WebSearch 失败：" + e.getMessage());
+            }
+            boolean includeImages = readBoolean(params.get("include_images"));
 
             List<ProviderPlan> plans = resolveProviderPlans(requireWebSearchProperties(context), context);
             if (plans.isEmpty()) {
                 return failure("WebSearch 未配置。请配置 GPT/OpenAI（web_search.gpt_*）、Grok/xAI 或启用 Tavily keyless。");
             }
+            plans = prioritizeProviderPlans(plans, dateRange, includeImages);
             // 缺失 HTTP 端口是配置问题，不是某个 provider 的失败：提前抛，
             // 否则每个 provider 都会以"Grok 缺少 RemoteHttpPort"的名义失败一遍。
             context.requireRuntimeDependencies().requireRemoteHttpPort();
@@ -144,7 +174,7 @@ public class WebSearchTool implements BaseTool {
                 try {
                     SearchProvider provider = newProvider(plan, context);
                     SearchBundle bundle = provider.search(new SearchRequest(
-                            query, allowedDomains, blockedDomains, plan.config()));
+                            query, allowedDomains, blockedDomains, dateRange, includeImages, plan.config()));
                     if (bundle.hits() != null && !bundle.hits().isEmpty()) {
                         double durationSeconds = (System.currentTimeMillis() - start) / 1000.0;
                         return buildSuccess(query, plan.name(), bundle, durationSeconds);
@@ -212,6 +242,32 @@ public class WebSearchTool implements BaseTool {
             if (StringUtils.isNotBlank(hit.snippet())) {
                 row.put("snippet", hit.snippet());
             }
+            row.put("publishedDate", StringUtils.defaultIfBlank(hit.publishedDate(), "unknown"));
+            row.put("author", StringUtils.defaultIfBlank(hit.author(), "unknown"));
+            if (StringUtils.isNotBlank(hit.faviconUrl())) {
+                row.put("faviconUrl", hit.faviconUrl());
+            }
+            if (hit.images() != null && !hit.images().isEmpty()) {
+                List<Map<String, Object>> images = new ArrayList<>(hit.images().size());
+                for (SearchImage image : hit.images()) {
+                    Map<String, Object> imageRow = new LinkedHashMap<>();
+                    imageRow.put("imageUrl", image.imageUrl());
+                    if (StringUtils.isNotBlank(image.thumbnailUrl())) {
+                        imageRow.put("thumbnailUrl", image.thumbnailUrl());
+                    }
+                    if (StringUtils.isNotBlank(image.pageUrl())) {
+                        imageRow.put("pageUrl", image.pageUrl());
+                    }
+                    if (StringUtils.isNotBlank(image.title())) {
+                        imageRow.put("title", image.title());
+                    }
+                    if (StringUtils.isNotBlank(image.sourceDomain())) {
+                        imageRow.put("sourceDomain", image.sourceDomain());
+                    }
+                    images.add(imageRow);
+                }
+                row.put("images", images);
+            }
             hitRows.add(row);
         }
         Map<String, Object> data = new LinkedHashMap<>();
@@ -223,9 +279,78 @@ public class WebSearchTool implements BaseTool {
         if (StringUtils.isNotBlank(bundle.summary())) {
             data.put("summary", bundle.summary().trim());
         }
+        if (bundle.timeFilter() != null) {
+            data.put("timeFilter", bundle.timeFilter().toMap());
+        }
+        data.put("imageResult", bundle.imageResult() == null
+                ? SearchDateSupport.imageUnsupported(false).toMap()
+                : bundle.imageResult().toMap());
         data.put("hits", hitRows);
         data.put("reminder", "Cite sources with markdown hyperlinks in the final answer.");
         return ToolResultPayload.fromData(data);
+    }
+
+    private static SearchDateRange readDateRange(Map<String, Object> params) {
+        LocalDate start = readDate(params.get("start_date"), "start_date");
+        LocalDate end = readDate(params.get("end_date"), "end_date");
+        if (start == null && end == null) {
+            return null;
+        }
+        if (start != null && end != null && start.isAfter(end)) {
+            throw new IllegalArgumentException("start_date 不能晚于 end_date");
+        }
+        return new SearchDateRange(start, end);
+    }
+
+    private static LocalDate readDate(Object raw, String field) {
+        String text = ToolArgs.str(raw);
+        if (StringUtils.isBlank(text)) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(text);
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException(field + " 必须是 YYYY-MM-DD");
+        }
+    }
+
+    private static boolean readBoolean(Object raw) {
+        if (raw instanceof Boolean bool) {
+            return bool;
+        }
+        return "true".equalsIgnoreCase(ToolArgs.str(raw));
+    }
+
+    private static List<ProviderPlan> prioritizeProviderPlans(List<ProviderPlan> plans,
+                                                               SearchDateRange dateRange,
+                                                               boolean includeImages) {
+        if (dateRange == null && !includeImages) {
+            return plans;
+        }
+        List<ProviderPlan> sorted = new ArrayList<>(plans);
+        sorted.sort(Comparator
+                .comparingInt((ProviderPlan plan) -> datePriority(plan.name(), dateRange))
+                .thenComparingInt(plan -> includeImages
+                        && !SearchProviderCapabilities.of(plan.name()).supportsImages() ? 1 : 0));
+        return sorted;
+    }
+
+    private static int datePriority(String providerName, SearchDateRange dateRange) {
+        if (dateRange == null) {
+            return 0;
+        }
+        SearchProviderCapabilities capabilities = SearchProviderCapabilities.of(providerName);
+        if (capabilities.supportsExactDateRange()) {
+            return 0;
+        }
+        if (capabilities.supportsRelativeDateRange()
+                && SearchDateSupport.relativeWindow(dateRange) != null) {
+            return 1;
+        }
+        if (capabilities.supportsQueryDateHint()) {
+            return 2;
+        }
+        return 3;
     }
 
     /**

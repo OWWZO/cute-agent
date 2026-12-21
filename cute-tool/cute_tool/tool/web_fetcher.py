@@ -18,6 +18,9 @@ import trafilatura
 from bs4 import BeautifulSoup
 
 from cute_tool.model.protocal import WebFetchRequest
+from cute_tool.tool.search_component.time_filter import (
+    normalize_published_date,
+)
 from cute_tool.tool.document_fetch import (
     AnySearchExtractFetcher,
     DiffbotExtractFetcher,
@@ -902,7 +905,7 @@ class WebFetcher:
         """优先使用 trafilatura 提取 HTML 正文，失败时回退到 BeautifulSoup。"""
         soup = BeautifulSoup(html, "html.parser")
         title = self._extract_title(soup)
-        metadata = self._extract_metadata(soup)
+        metadata = self._extract_metadata(soup, title)
 
         content = trafilatura.extract(
             html,
@@ -949,6 +952,9 @@ class WebFetcher:
             metadata={
                 "description": "",
                 "siteName": urlparse(final_url).netloc,
+                "title": title,
+                "author": "",
+                "publishedDate": "unknown",
             },
         )
 
@@ -969,12 +975,58 @@ class WebFetcher:
         h1 = soup.find("h1")
         return h1.get_text(strip=True) if h1 else ""
 
-    def _extract_metadata(self, soup: BeautifulSoup) -> dict[str, Any]:
-        """提取最小 metadata，供 Java 侧调试和展示。"""
+    def _extract_metadata(
+        self, soup: BeautifulSoup, title: str = ""
+    ) -> dict[str, Any]:
+        """提取标题、作者、发布时间等最小 metadata，供引用和时效判断。"""
+        published = self._extract_first_meta_content(
+            soup,
+            [
+                ("property", "article:published_time"),
+                ("property", "og:published_time"),
+                ("name", "article:published_time"),
+                ("name", "date"),
+                ("name", "dcterms.date"),
+                ("name", "citation_date"),
+                ("itemprop", "datePublished"),
+            ],
+        )
+        if not published:
+            time_tag = soup.find("time", attrs={"datetime": True})
+            if time_tag is not None:
+                published = str(time_tag.get("datetime") or "").strip()
+        author = self._extract_first_meta_content(
+            soup,
+            [
+                ("name", "author"),
+                ("property", "article:author"),
+                ("name", "byl"),
+                ("name", "dc.creator"),
+            ],
+        )
         return {
             "description": self._extract_meta_content(soup, "name", "description"),
             "siteName": self._extract_meta_content(soup, "property", "og:site_name"),
+            "title": title,
+            "author": author,
+            "publishedDate": normalize_published_date(published),
         }
+
+    @staticmethod
+    def _extract_first_meta_content(
+        soup: BeautifulSoup,
+        selectors: list[tuple[str, str]],
+    ) -> str:
+        for attr_name, attr_value in selectors:
+            tag = soup.find("meta", attrs={attr_name: attr_value})
+            content = (
+                str(tag.get("content")).strip()
+                if tag and tag.get("content")
+                else ""
+            )
+            if content:
+                return content
+        return ""
 
     def _extract_link_candidates(
         self, soup: BeautifulSoup, final_url: str

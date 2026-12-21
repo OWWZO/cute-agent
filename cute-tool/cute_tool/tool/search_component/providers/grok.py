@@ -9,10 +9,16 @@ from cute_tool.model.document import Doc
 from cute_tool.tool.search_component.core.base import SearchBase, SearchProviderError
 from cute_tool.tool.search_component.providers.common import (
     apply_domain_filters,
+    extract_image_urls,
     first_non_blank,
     join_url,
     normalize_doc,
     request_json,
+)
+from cute_tool.tool.search_component.time_filter import (
+    append_query_date_hint,
+    build_image_result,
+    build_time_filter,
 )
 
 _MARKDOWN_LINK = re.compile(r"\[([^\]]+)]\((https?://[^)]+)\)")
@@ -44,20 +50,35 @@ class GrokSearchProvider(SearchBase):
             kwargs.get("allowed_domains") or [],
             kwargs.get("blocked_domains") or [],
         )
+        start_date = kwargs.get("start_date")
+        end_date = kwargs.get("end_date")
+        include_images = bool(kwargs.get("include_images"))
+        if start_date or end_date:
+            filtered = append_query_date_hint(
+                filtered, start_date, end_date
+            )
+        time_filter = build_time_filter(
+            self._engine, start_date, end_date
+        )
+        image_result = build_image_result(self._engine, include_images)
         count = self._resolve_count(limit)
         try:
             data = await self._post(
                 endpoint,
                 self._server_tool_body(filtered),
             )
-            return self._parse_chat(data, count)
+            return self._parse_chat(
+                data, count, time_filter, image_result
+            )
         except Exception as first_error:
             try:
                 data = await self._post(
                     endpoint,
                     self._search_parameters_body(filtered, count),
                 )
-                return self._parse_chat(data, count)
+                return self._parse_chat(
+                    data, count, time_filter, image_result
+                )
             except Exception as second_error:
                 raise SearchProviderError(
                     "Grok native search failed: "
@@ -116,7 +137,13 @@ class GrokSearchProvider(SearchBase):
             ],
         }
 
-    def _parse_chat(self, root: dict[str, Any], count: int) -> list[Doc]:
+    def _parse_chat(
+        self,
+        root: dict[str, Any],
+        count: int,
+        time_filter: dict | None = None,
+        image_result: dict | None = None,
+    ) -> list[Doc]:
         if root.get("error"):
             raise SearchProviderError(
                 f"grok error: {root.get('error')}",
@@ -126,26 +153,41 @@ class GrokSearchProvider(SearchBase):
         content = self._assistant_content(root)
         docs: list[Doc] = []
         seen: set[str] = set()
-        self._collect_citations(root.get("citations"), docs, seen)
+        self._collect_citations(
+            root.get("citations"), docs, seen, time_filter, image_result
+        )
         choices = root.get("choices")
         if isinstance(choices, list) and choices:
             first = choices[0]
             if isinstance(first, dict):
-                self._collect_citations(first.get("citations"), docs, seen)
+                self._collect_citations(
+                    first.get("citations"), docs, seen,
+                    time_filter, image_result,
+                )
                 message = first.get("message")
                 if isinstance(message, dict):
-                    self._collect_citations(message.get("citations"), docs, seen)
+                    self._collect_citations(
+                        message.get("citations"), docs, seen,
+                        time_filter, image_result,
+                    )
                     self._collect_annotations(
-                        message.get("annotations"), docs, seen
+                        message.get("annotations"), docs, seen,
+                        time_filter, image_result,
                     )
         if not docs and content:
             for title, url in _MARKDOWN_LINK.findall(content):
-                self._add_doc(docs, seen, title, url, "")
+                self._add_doc(
+                    docs, seen, title, url, "",
+                    {}, time_filter, image_result,
+                )
                 if len(docs) >= count:
                     break
         if not docs and content:
             for url in _BARE_URL.findall(content):
-                self._add_doc(docs, seen, url, url, "")
+                self._add_doc(
+                    docs, seen, url, url, "",
+                    {}, time_filter, image_result,
+                )
                 if len(docs) >= count:
                     break
         return docs[:count]
@@ -179,12 +221,17 @@ class GrokSearchProvider(SearchBase):
         citations: Any,
         docs: list[Doc],
         seen: set[str],
+        time_filter: dict | None = None,
+        image_result: dict | None = None,
     ) -> None:
         if not isinstance(citations, list):
             return
         for item in citations:
             if isinstance(item, str):
-                self._add_doc(docs, seen, item, item, "")
+                self._add_doc(
+                    docs, seen, item, item, "",
+                    {}, time_filter, image_result,
+                )
                 continue
             if not isinstance(item, dict):
                 continue
@@ -199,13 +246,18 @@ class GrokSearchProvider(SearchBase):
                 item.get("text"),
                 item.get("description"),
             )
-            self._add_doc(docs, seen, title, url, snippet)
+            self._add_doc(
+                docs, seen, title, url, snippet, item,
+                time_filter, image_result,
+            )
 
     def _collect_annotations(
         self,
         annotations: Any,
         docs: list[Doc],
         seen: set[str],
+        time_filter: dict | None = None,
+        image_result: dict | None = None,
     ) -> None:
         if not isinstance(annotations, list):
             return
@@ -220,6 +272,9 @@ class GrokSearchProvider(SearchBase):
                 title,
                 url,
                 str(item.get("snippet") or ""),
+                item,
+                time_filter,
+                image_result,
             )
 
     def _add_doc(
@@ -229,8 +284,31 @@ class GrokSearchProvider(SearchBase):
         title: Any,
         url: Any,
         snippet: Any,
+        metadata: dict[str, Any] | None = None,
+        time_filter: dict | None = None,
+        image_result: dict | None = None,
     ) -> None:
-        doc = normalize_doc(title, url, snippet, self._engine)
+        item = metadata if isinstance(metadata, dict) else {}
+        doc = normalize_doc(
+            title,
+            url,
+            snippet,
+            self._engine,
+            extra={
+                "faviconUrl": first_non_blank(
+                    item.get("favicon"), item.get("faviconUrl")
+                ),
+                "publishedDate": first_non_blank(
+                    item.get("publishedDate"),
+                    item.get("published_date"),
+                ),
+                "author": item.get("author"),
+                "canonicalUrl": item.get("canonicalUrl"),
+                "images": extract_image_urls(item.get("images")),
+                "timeFilter": time_filter,
+                "imageResult": image_result,
+            },
+        )
         if doc is None or doc.link in seen:
             return
         seen.add(doc.link)

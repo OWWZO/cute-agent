@@ -1,5 +1,18 @@
+import { pickJsonStringField } from "@/utils/jsonStreamField";
+
 const SUMMARY_MAX = 80;
 const BASH_MAX = 72;
+
+const CODE_LIKE_TOOLS = new Set([
+  "bash",
+  "exec_command",
+  "write_stdin",
+  "code_execution",
+  "code_mode",
+  "host_cli",
+  "browser",
+  "agent_browser",
+]);
 
 const NAME_ALIASES: Record<string, string> = {
   multiedit: "multi_edit",
@@ -67,6 +80,8 @@ const TOOL_LABELS: Record<string, string> = {
   code_execution: "运行 Python",
   code_mode: "运行 JS",
   host_cli: "主机 CLI",
+  browser: "浏览器",
+  agent_browser: "浏览器",
   edit: "Edit",
   multi_edit: "Edit",
   write: "Write",
@@ -168,6 +183,21 @@ function urlHost(url: string): string {
   }
 }
 
+/**
+ * 代码型工具统一要求模型填写 `intent`（见 ToolCallIntentSchema）。
+ * 这里把模型写的调用目的抽出来，作为工具卡折叠摘要；参数还在流式输出时
+ * 也尽量从未闭合的 JSON 中提取，空值由调用方回退到命令 / 源码摘要。
+ */
+export function toolCallIntent(
+  name: string,
+  arg?: string | null
+): string {
+  if (!CODE_LIKE_TOOLS.has(normalizeToolName(name))) return "";
+  return pickJsonStringField("intent", arg ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function filePath(d: Record<string, unknown>): string | undefined {
   return (
     str(d.path) ??
@@ -224,6 +254,8 @@ export function toolSummary(
   try {
     const d = parseArg(arg);
     if (!full && isEmptyArg(arg, d)) return "";
+    const intent = toolCallIntent(name, arg);
+    if (intent) return c(intent);
     const fallback = () => c(raw.replace(/^·\s*/, ""));
     if (!d) return fallback();
 
@@ -263,8 +295,6 @@ export function toolSummary(
       }
       case "bash":
       case "exec_command": {
-        const intent = str(d.intent)?.trim();
-        if (intent) return c(intent);
         const cmd = commandText(d);
         return cmd ? c(cmd, BASH_MAX) : fallback();
       }
@@ -276,8 +306,6 @@ export function toolSummary(
       }
       case "code_execution":
       case "code_mode": {
-        const intent = str(d.intent)?.trim();
-        if (intent) return c(intent);
         const file = str(d.workspaceFile) ?? str(d.workspace_file);
         if (file) return c(file);
         const source = str(d.source)?.trim();
@@ -288,19 +316,12 @@ export function toolSummary(
         return fallback();
       }
       case "host_cli": {
-        const intent = str(d.intent)?.trim();
-        if (intent) return c(intent);
         const cli = str(d.tool)?.trim();
         if (!cli) return fallback();
         const args = Array.isArray(d.args)
           ? d.args.filter((item): item is string => typeof item === "string")
           : [];
         return c([cli, ...args].join(" "));
-      }
-      case "browser":
-      case "agent_browser": {
-        const intent = str(d.intent)?.trim();
-        return intent ? c(intent) : fallback();
       }
       case "grep":
       case "search": {

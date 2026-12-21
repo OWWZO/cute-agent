@@ -31,6 +31,8 @@ import { TodoToolCall } from "./TodoToolCall";
 import type { OpenToolPreviewHandler } from "./toolPreviewSource";
 import type { ToolRowStackPosition } from "./ToolRow";
 import { useToolEntranceAnimation } from "./useToolEntranceAnimation";
+import { WebFetchToolCall } from "./WebFetchToolCall";
+import { WebSearchToolCall } from "./WebSearchToolCall";
 
 export type ToolCallViewProps = {
   model: ToolCardModel;
@@ -44,6 +46,8 @@ export type ToolCallViewProps = {
   streaming?: boolean;
   /** 通用工具卡上的「打开工作区」入口（canvas / artifacts 预览）。 */
   onOpenWorkspace?: () => void;
+  /** 产物卡里的图片 / 文件小窗点击后打开预览。 */
+  onOpenFile?: CHAT.OpenFileHandler;
   onOpenToolDiff?: OpenToolPreviewHandler;
   onOpenAgent?: (
     ref: ToolPreviewRef,
@@ -65,6 +69,8 @@ export type ToolRendererKind =
   | "code_mode"
   | "host_cli"
   | "search"
+  | "web_search"
+  | "web_fetch"
   | "list"
   | "schema"
   | "describe"
@@ -134,6 +140,10 @@ export function ToolCallView(props: ToolCallViewProps) {
     content = <ArtifactsToolCall {...props} />;
   } else if (kind === "search") {
     content = <SearchToolCall {...props} />;
+  } else if (kind === "web_search") {
+    content = <WebSearchToolCall {...props} />;
+  } else if (kind === "web_fetch") {
+    content = <WebFetchToolCall {...props} />;
   } else if (kind === "todo") {
     content = <TodoToolCall {...props} />;
   } else if (kind === "task_stop") {
@@ -174,7 +184,13 @@ export function ToolCallView(props: ToolCallViewProps) {
   } else if (kind === "desktop") {
     content = <DesktopControlCard model={props.model.presentation.view} />;
   } else if (kind === "browser") {
-    content = <BrowserToolCall view={props.model.presentation.view} />;
+    content = (
+      <BrowserToolCall
+        model={props.model}
+        stackPosition={props.stackPosition}
+        defaultExpanded={props.defaultExpanded}
+      />
+    );
   } else {
     content = <GenericToolCall {...props} />;
   }

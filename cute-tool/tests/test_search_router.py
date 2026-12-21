@@ -1,11 +1,9 @@
 # -*- coding: utf-8 -*-
 import asyncio
 import unittest
-from unittest.mock import AsyncMock, patch
 
 from cute_tool.model.document import Doc
 from cute_tool.tool.search_component.core.base import (
-    SearchBase,
     SearchProviderError,
 )
 from cute_tool.tool.search_component.core.router import SearchRouter
@@ -133,36 +131,30 @@ class SearchRouterFallbackTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("error", result.attempts[0].status)
         self.assertEqual("ok", result.attempts[1].status)
 
-    async def test_should_continue_after_content_parser_failure(self):
-        first = FakeProvider(
-            [_doc("first", "https://example.com/first", "first body")],
-            name="first",
-        )
-        second = FakeProvider(
-            [_doc("second", "https://example.com/second", "second body")],
-            name="second",
+    async def test_should_keep_empty_content_for_resolver(self):
+        provider = FakeProvider(
+            [_doc("empty", "https://example.com/empty", "")],
+            name="empty",
         )
         router = SearchRouter(
-            registry=FakeRegistry({"first": first, "second": second}),
+            registry=FakeRegistry({"empty": provider}),
             timeout_seconds=1,
         )
-        parsed = [_doc("second", "https://example.com/second", "parsed body")]
 
-        with patch.object(
-            SearchBase,
-            "parser",
-            new_callable=AsyncMock,
-            side_effect=[RuntimeError("parse boom"), parsed],
-        ):
-            result = await router.fallback(
-                "AI Agent",
-                ["first", "second"],
-                parse_content=True,
-            )
+        async def resolver(docs, *, request_id=None):
+            self.assertEqual("req-resolve", request_id)
+            docs[0].content = "resolved body"
+            return docs
 
-        self.assertEqual("second", result.provider)
-        self.assertEqual("empty", result.attempts[0].status)
-        self.assertEqual("ok", result.attempts[1].status)
+        result = await router.fallback(
+            "AI Agent",
+            ["empty"],
+            request_id="req-resolve",
+            content_resolver=resolver,
+        )
+
+        self.assertEqual("empty", result.provider)
+        self.assertEqual("resolved body", result.docs[0].content)
 
 
 class SearchRouterFanoutTest(unittest.IsolatedAsyncioTestCase):
@@ -200,7 +192,7 @@ class SearchRouterFanoutTest(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(5, first.calls[0]["limit"])
 
-    async def test_should_parse_content_and_forward_jina_reader_flag(self):
+    async def test_should_apply_content_resolver_to_fanout_docs(self):
         provider = FakeProvider(
             [_doc("A", "https://example.com/a", "snippet")],
             name="one",
@@ -209,23 +201,20 @@ class SearchRouterFanoutTest(unittest.IsolatedAsyncioTestCase):
             registry=FakeRegistry({"one": provider}),
             timeout_seconds=1,
         )
-        parsed = [
-            _doc("A", "https://example.com/a", "full article"),
-        ]
 
-        with patch.object(
-            SearchBase, "parser", new_callable=AsyncMock
-        ) as mock_parser:
-            mock_parser.return_value = parsed
-            docs = await router.fanout(
-                "AI Agent",
-                ["one"],
-                parse_content=True,
-                use_jina_reader=False,
-            )
+        async def resolver(docs, *, request_id=None):
+            self.assertEqual("req-fanout", request_id)
+            docs[0].content = "full article"
+            return docs
+
+        docs = await router.fanout(
+            "AI Agent",
+            ["one"],
+            request_id="req-fanout",
+            content_resolver=resolver,
+        )
 
         self.assertEqual("full article", docs[0].content)
-        self.assertFalse(mock_parser.await_args.kwargs["use_jina_reader"])
 
 
 if __name__ == "__main__":

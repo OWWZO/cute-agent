@@ -7,7 +7,10 @@ import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.adapter.port.RemoteHttpPort;
 import org.wwz.ai.domain.agent.adapter.port.RemoteHttpResponse;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchBundle;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchDateRange;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchDateSupport;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchHit;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchHitMetadata;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchProvider;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchSupport;
 
@@ -68,7 +71,12 @@ public final class FirecrawlPublicMcpSearchProvider implements SearchProvider {
                 JSON.toJSONString(initialized));
 
         Map<String, Object> arguments = new LinkedHashMap<>();
-        arguments.put("query", request.query());
+        String query = SearchSupport.applyDomainFilters(
+                request.query(), request.allowedDomains(), request.blockedDomains());
+        if (request.dateRange() != null) {
+            query = SearchDateSupport.appendQueryHint(query, request.dateRange());
+        }
+        arguments.put("query", query);
         arguments.put("limit", SearchSupport.MAX_RESULTS);
         arguments.put("highlights", true);
         arguments.put("sources", List.of("web"));
@@ -82,7 +90,7 @@ public final class FirecrawlPublicMcpSearchProvider implements SearchProvider {
                 http, "POST", endpoint, sessionHeaders, JSON.toJSONString(call));
         ensureSuccess(callResponse, "firecrawl_search");
         String text = extractText(callResponse.getBody());
-        return parseResults(text);
+        return parseResults(text, request);
     }
 
     private void ensureSuccess(RemoteHttpResponse response, String operation) {
@@ -127,7 +135,7 @@ public final class FirecrawlPublicMcpSearchProvider implements SearchProvider {
         throw new IllegalStateException("Firecrawl Public MCP returned no text");
     }
 
-    private SearchBundle parseResults(String text) {
+    private SearchBundle parseResults(String text, SearchRequest request) {
         JSONObject root = JSON.parseObject(text);
         JSONObject data = root == null ? null : root.getJSONObject("data");
         JSONArray rows = data == null ? null : data.getJSONArray("web");
@@ -138,13 +146,35 @@ public final class FirecrawlPublicMcpSearchProvider implements SearchProvider {
                 JSONObject row = rows.getJSONObject(i);
                 if (row == null) continue;
                 SearchHit hit = SearchSupport.normalizeHit(
-                        SearchSupport.firstNonBlank(row.getString("title"), row.getString("name")),
-                        SearchSupport.firstNonBlank(row.getString("url"), row.getString("pageUrl")),
-                        SearchSupport.firstNonBlank(row.getString("description"), row.getString("snippet")));
+                        new SearchHitMetadata(
+                                SearchSupport.firstNonBlank(
+                                        row.getString("title"), row.getString("name")),
+                                SearchSupport.firstNonBlank(
+                                        row.getString("url"), row.getString("pageUrl")),
+                                SearchSupport.firstNonBlank(
+                                        row.getString("description"), row.getString("snippet")),
+                                row.getString("favicon"),
+                                SearchSupport.firstNonBlank(
+                                        row.getString("publishedDate"),
+                                        row.getString("publishedTime")),
+                                row.getString("author"),
+                                SearchSupport.parseImageItems(
+                                        row.getJSONArray("images"),
+                                        SearchSupport.firstNonBlank(
+                                                row.getString("url"), row.getString("pageUrl")),
+                                        null),
+                                SearchSupport.firstNonBlank(
+                                        row.getString("canonicalUrl"), row.getString("sourceURL"))
+                        ));
                 if (hit != null) hits.add(hit);
             }
         }
         if (hits.isEmpty()) throw new IllegalStateException("Firecrawl Public MCP returned no results");
-        return new SearchBundle(hits, null);
+        SearchDateRange dateRange = request.dateRange();
+        var timeFilter = dateRange == null
+                ? null
+                : SearchDateSupport.queryFilter(dateRange, "date phrase added to query");
+        return new SearchBundle(hits, null, timeFilter,
+                SearchDateSupport.imageUnsupported(request.includeImages()));
     }
 }

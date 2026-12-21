@@ -6,7 +6,10 @@ import com.alibaba.fastjson.JSONObject;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.adapter.port.RemoteHttpPort;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchBundle;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchDateRange;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchDateSupport;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchHit;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchHitMetadata;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchProvider;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchSupport;
 
@@ -47,6 +50,9 @@ public final class GrokSearchProvider implements SearchProvider {
         String endpoint = SearchSupport.joinUrl(request.config().baseUrl(), request.config().interfaceUrl());
         String filteredQuery = SearchSupport.applyDomainFilters(
                 request.query(), request.allowedDomains(), request.blockedDomains());
+        if (request.dateRange() != null) {
+            filteredQuery = SearchDateSupport.appendQueryHint(filteredQuery, request.dateRange());
+        }
 
         Exception firstError = null;
         try {
@@ -69,7 +75,8 @@ public final class GrokSearchProvider implements SearchProvider {
                         + "Return concise findings with source titles and URLs as markdown links.");
         body.put("tools", List.of(Map.of("type", "web_search")));
         body.put("tool_choice", "auto");
-        return parseChatResponse(post(endpoint, request, body), request.query(), "web_search");
+        return parseChatResponse(post(endpoint, request, body), request.query(),
+                "web_search", request.dateRange(), request.includeImages());
     }
 
     private SearchBundle callWithSearchParameters(String endpoint, SearchRequest request, String filteredQuery) throws Exception {
@@ -82,7 +89,8 @@ public final class GrokSearchProvider implements SearchProvider {
                 "You are a web search assistant. Use live web search. "
                         + "Return concise findings with source titles and URLs as markdown links.");
         body.put("search_parameters", searchParameters);
-        return parseChatResponse(post(endpoint, request, body), request.query(), "search_parameters");
+        return parseChatResponse(post(endpoint, request, body), request.query(),
+                "search_parameters", request.dateRange(), request.includeImages());
     }
 
     private Map<String, Object> baseBody(SearchRequest request, String filteredQuery, String systemPrompt) {
@@ -109,7 +117,11 @@ public final class GrokSearchProvider implements SearchProvider {
                 JSON.toJSONString(body));
     }
 
-    private SearchBundle parseChatResponse(String responseText, String originalQuery, String mode) {
+    private SearchBundle parseChatResponse(String responseText,
+                                           String originalQuery,
+                                           String mode,
+                                           SearchDateRange dateRange,
+                                           boolean includeImages) {
         if (StringUtils.isBlank(responseText)) {
             throw new IllegalStateException("empty response");
         }
@@ -130,7 +142,18 @@ public final class GrokSearchProvider implements SearchProvider {
         String summary = StringUtils.isNotBlank(content)
                 ? content.trim()
                 : "Grok search completed for: " + originalQuery;
-        return new SearchBundle(hits, summary);
+        return bundle(hits, summary, dateRange, includeImages);
+    }
+
+    private SearchBundle bundle(List<SearchHit> hits,
+                                String summary,
+                                SearchDateRange dateRange,
+                                boolean includeImages) {
+        var timeFilter = dateRange == null
+                ? null
+                : SearchDateSupport.queryFilter(dateRange, "date phrase added to query");
+        return new SearchBundle(hits, summary, timeFilter,
+                SearchDateSupport.imageUnsupported(includeImages));
     }
 
     private List<SearchHit> extractHits(JSONObject root, String content) {
@@ -156,7 +179,20 @@ public final class GrokSearchProvider implements SearchProvider {
                                     ann.getString("url"), ann.getString("source_url"));
                             String title = SearchSupport.firstNonBlank(
                                     ann.getString("title"), ann.getString("name"), url);
-                            SearchHit hit = SearchSupport.normalizeHit(title, url, ann.getString("snippet"));
+                            SearchHit hit = SearchSupport.normalizeHit(
+                                    new SearchHitMetadata(
+                                            title,
+                                            url,
+                                            ann.getString("snippet"),
+                                            ann.getString("favicon"),
+                                            SearchSupport.firstNonBlank(
+                                                    ann.getString("publishedDate"),
+                                                    ann.getString("published_date")),
+                                            ann.getString("author"),
+                                            SearchSupport.parseImageItems(
+                                                    ann.getJSONArray("images"), url, null),
+                                            ann.getString("canonicalUrl")
+                                    ));
                             if (hit != null) {
                                 hits.add(hit);
                             }
@@ -169,7 +205,8 @@ public final class GrokSearchProvider implements SearchProvider {
             // 兼容只在正文中输出 markdown 链接的模型响应。
             Matcher md = MARKDOWN_LINK.matcher(content);
             while (md.find() && hits.size() < SearchSupport.MAX_RESULTS) {
-                SearchHit hit = SearchSupport.normalizeHit(md.group(1), md.group(2), null);
+                SearchHit hit = SearchSupport.normalizeHit(
+                        SearchHitMetadata.of(md.group(1), md.group(2), null));
                 if (hit != null) {
                     hits.add(hit);
                 }
@@ -180,7 +217,8 @@ public final class GrokSearchProvider implements SearchProvider {
             Matcher bare = BARE_URL.matcher(content);
             while (bare.find() && hits.size() < SearchSupport.MAX_RESULTS) {
                 String url = bare.group();
-                SearchHit hit = SearchSupport.normalizeHit(url, url, null);
+                SearchHit hit = SearchSupport.normalizeHit(
+                        SearchHitMetadata.of(url, url, null));
                 if (hit != null) {
                     hits.add(hit);
                 }
@@ -196,7 +234,8 @@ public final class GrokSearchProvider implements SearchProvider {
         for (int i = 0; i < citations.size(); i++) {
             Object item = citations.get(i);
             if (item instanceof String url) {
-                SearchHit hit = SearchSupport.normalizeHit(url, url, null);
+                SearchHit hit = SearchSupport.normalizeHit(
+                        SearchHitMetadata.of(url, url, null));
                 if (hit != null) {
                     hits.add(hit);
                 }
@@ -208,7 +247,20 @@ public final class GrokSearchProvider implements SearchProvider {
                 String title = SearchSupport.firstNonBlank(obj.getString("title"), obj.getString("name"), url);
                 String snippet = SearchSupport.firstNonBlank(
                         obj.getString("snippet"), obj.getString("text"), obj.getString("description"));
-                SearchHit hit = SearchSupport.normalizeHit(title, url, snippet);
+                SearchHit hit = SearchSupport.normalizeHit(
+                        new SearchHitMetadata(
+                                title,
+                                url,
+                                snippet,
+                                obj.getString("favicon"),
+                                SearchSupport.firstNonBlank(
+                                        obj.getString("publishedDate"),
+                                        obj.getString("published_date")),
+                                obj.getString("author"),
+                                SearchSupport.parseImageItems(
+                                        obj.getJSONArray("images"), url, null),
+                                obj.getString("canonicalUrl")
+                        ));
                 if (hit != null) {
                     hits.add(hit);
                 }

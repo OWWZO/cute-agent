@@ -28,11 +28,15 @@ public interface SearchProvider {
      * @param query          原始查询
      * @param allowedDomains 白名单，空表示不限
      * @param blockedDomains 黑名单，空表示不排除
+     * @param dateRange      精确发布日期范围，可为空
+     * @param includeImages  是否请求图片 URL
      * @param config         provider 的运行配置（key / endpoint / model）
      */
     record SearchRequest(String query,
                          List<String> allowedDomains,
                          List<String> blockedDomains,
+                         SearchDateRange dateRange,
+                         boolean includeImages,
                          ProviderConfig config) {
     }
 

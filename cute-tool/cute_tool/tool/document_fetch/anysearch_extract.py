@@ -8,9 +8,13 @@ from typing import Any
 
 import aiohttp
 
+from cute_tool.tool.search_component.time_filter import (
+    normalize_published_date,
+)
 from cute_tool.tool.document_fetch.models import (
     DocumentProviderContent,
     DocumentProviderError,
+    read_limited_text,
 )
 from cute_tool.tool.document_fetch.url_router import detected_type_for_url
 
@@ -60,7 +64,12 @@ class AnySearchExtractFetcher:
                     json={"url": url},
                     **request_kwargs,
                 ) as response:
-                    response_text = await response.text(errors="ignore")
+                    response_text = await read_limited_text(
+                        response,
+                        provider="anysearch",
+                        detected_type=detected_type,
+                        display_name="AnySearch",
+                    )
                     if response.status < 200 or response.status >= 300:
                         raise DocumentProviderError(
                             "AnySearch 文档读取失败",
@@ -143,5 +152,14 @@ class AnySearchExtractFetcher:
             content=content,
             content_format="text",
             content_source="anysearch",
-            metadata={"provider": "anysearch", "url": final_url},
+            metadata={
+                "provider": "anysearch",
+                "url": final_url,
+                "title": str(data.get("title") or "").strip(),
+                "author": str(data.get("author") or "").strip(),
+                "publishedDate": normalize_published_date(
+                    data.get("publishedDate") or data.get("published_date")
+                ),
+                "faviconUrl": data.get("faviconUrl"),
+            },
         )

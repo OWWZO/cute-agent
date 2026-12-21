@@ -43,22 +43,42 @@ class Doc:
 
     def to_html(self):
         """转为简单 HTML 片段，用于报告或预览嵌入。"""
+        data = self.data if isinstance(self.data, dict) else {}
+        meta_lines = []
+        published = data.get("publishedDate")
+        if published and published != "unknown":
+            meta_lines.append(f"  <p>发布时间:{published}</p>\n")
+        author = data.get("author")
+        if author and author != "unknown":
+            meta_lines.append(f"  <p>作者:{author}</p>\n")
+        scope_match = data.get("dateScopeMatch")
+        if scope_match == "outside":
+            meta_lines.append("  <p>时间范围匹配:范围外（仅作背景资料）</p>\n")
+        elif scope_match == "unknown":
+            meta_lines.append("  <p>时间范围匹配:发布时间未知（不能声称在指定范围内或属于近期）</p>\n")
         return (
             f"<div>\n"
             f"  <p>文档类型:{self.doc_type}</p>\n"
             f"  <p>文档标题:{self.title}</p>\n"
             f"  <p>文档链接:{self.link}</p>\n"
-            f"  <p>文档内容:{self.content}</p>\n"
+            + "".join(meta_lines)
+            + f"  <p>文档内容:{self.content}</p>\n"
             f"</div>"
         )
 
     def to_dict(self, truncate_len: int = 0):
         """序列化为字典；truncate_len>0 时截断 content，控制上下文长度。"""
         content = self.content[0:truncate_len] if truncate_len > 0 else self.content
-        return {
+        data = self.data if isinstance(self.data, dict) else {}
+        payload = {
             "doc_type": self.doc_type,
             "content": content,
             "title": self.title,
             "link": self.link,
-            "data": self.data,
+            "data": data,
         }
+        for key in ("publishedDate", "author", "faviconUrl"):
+            value = data.get(key)
+            if value and value != "unknown":
+                payload[key] = value
+        return payload

@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-20
 verified_commit: 86e17304
 scope: WebSearchTool provider routing and credential fallback
 source_zread:
@@ -40,9 +40,14 @@ superseded_by:
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ShellAndWebSearchToolTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/websearch/KeylessWebSearchProviderTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/websearch/WebSearchProviderFallbackTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/websearch/WebSearchFaviconFieldTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/websearch/WebSearchDateRangeTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/websearch/WebSearchToolDescriptionTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/websearch/WebSearchImageTest.java`
   - `cute-tool/tests/test_search_registry.py`
   - `cute-tool/tests/test_web_search_providers.py`
   - `cute-tool/tests/test_web_search_api.py`
+  - `cute-tool/tests/test_search_time_metadata.py`
 
 ## 字段 / 契约来源
 
@@ -89,9 +94,32 @@ Firecrawl 使用 `autobots.autoagent.web-search.firecrawl-api-key`（推荐通�
 
 Firecrawl 对匿名 keyless 层做出口 IP 风控：走被判定为 VPN/代理的机房 IP 时，REST 返回 `403`，MCP 返回 `Anonymous keyless access is unavailable for this request`；直连住宅/本地出口则可用。Java/OkHttp 默认 `ProxySelector` 是 `DIRECT`，但若 JVM 显式配置了 `https.proxyHost` 或运行环境强制代理，就会命中该限制。带 Firecrawl API Key 的请求不受这条匿名风控影响。
 
-结果 data 包含 `tool`、`ok`、`query`、`provider`、`durationSec`、`hits` 和引用提示；存在 summary 时也返回 summary。
+结果 data 包含 `tool`、`ok`、`query`、`provider`、`durationSec`、`timeFilter?`、`imageResult`、`hits` 和引用提示；存在 summary 时也返回 summary。`hits[]` 包含 `title`、`url`、`snippet?`、`publishedDate`（缺失写 `unknown`）、`author`（缺失写 `unknown`）、`faviconUrl?`、`images?[]`（每项含 `imageUrl`，可带 `thumbnailUrl/pageUrl/title/sourceDomain`）。Tavily（请求带 `include_favicon=true`）、Exa（`favicon`）与 Brave（`meta_url.favicon`）的图标 URL 归一化后写入 `hits[].faviconUrl`，只接受 http/https；其余 provider 不提供该字段，前端回退到后端 `/api/agent/favicon` 解析。
 
 `ToolExecutionPipeline` 对 `WebSearch` / `web_search` 只按顶层 `ok`、`status` 和明确错误字段判断调用失败，不递归扫描 `hits[].title/snippet/url` 或 `summary`。搜索命中内容出现 `HTTP 403`、`403 Forbidden` 时，不应把成功的搜索调用标成失败；真实 provider 全失败仍由 `WebSearchTool` 的失败 payload 表达。
+
+## 时间筛选、图片与来源元数据（2026-12-20）
+
+WebSearch 模型入参只暴露精确日期，不暴露 `time_range` 等相对枚举：
+
+- `start_date` / `end_date`：可选，`YYYY-MM-DD`，按文章发布时间筛选且包含边界；可只传一端，两端同时存在时必须 `start_date <= end_date`，否则工具直接报参数错误。
+- 工具描述注入运行时当前日期和时区；用户说“最近一周/一个月”时由模型自行换算成起止日期。
+- `include_images` 默认 `false`；为 `true` 时返回图片 URL，不下载图片二进制。
+- `allowed_domains` 与 `blocked_domains` 互斥；不支持原生域名过滤的 provider 转成 `site:` / `-site:` 查询语法。
+
+Provider 能力由 `SearchProviderCapabilities`（Java）与 `time_filter.py`（Python）的同一套能力表声明，覆盖精确日期范围、相对日期窗口、query 日期提示、图片、favicon、author、publishedDate。当前能力表声明精确日期原生支持：Tavily、Tavily keyless、Exa、Brave、Firecrawl；只看相对窗口：LangSearch、DDGS；其余走 query 日期提示或 `unsupported`。图片 URL 支持：Tavily、Tavily keyless、Exa、Firecrawl；其他 provider 返回 `imageResult.applied=false`。Firecrawl 等 provider 的日期与图片参数随账户和 endpoint 能力变化，失败时降级并如实写 `applied/mode`，不能把未生效能力标成原生生效。
+
+`timeFilter` 描述最终产出结果的 provider，不是第一个尝试的 provider：
+
+- `mode=provider` + `applied=true`：provider 原生参数已生效（精确范围或匹配的相对窗口）。
+- `mode=query` + `applied=true`：只能把日期词拼进 query，不是硬过滤。
+- `mode=unsupported` + `applied=false`：最终 provider 无法表达日期范围。
+- fallback 时优先尝试支持精确日期或匹配相对窗口的 provider；原生 provider 全失败后才允许降级到 query 模式，结果字段必须如实降级，不能悄悄放宽时间语义。
+- `imageResult` 是整次搜索的图片能力状态（`requested/applied/mode/reason`），不表示图片数量；图片在 `hits[].images[]` 中，可多张。
+
+模型可见文本由 `ToolObservationFormatter.projectWebSearch()` 生成：整次搜索开头最多出现一次 `Time filter` 与 `Image results`；每条 hit 显示标题、URL、截断后的 snippet、`Published`（缺失写 `unknown`）、有值时的 `Author`，以及最多 6 条图片 URL。`faviconUrl`、`canonicalUrl`、`normalizedUrl` 不进入模型文本，只保留在账本/展示数据中。
+
+去重由 `SearchSupport` 使用 `UrlIdentity`：优先 `canonicalUrl`，否则对 URL 做 scheme/host 小写、去默认端口、去 fragment 与跟踪参数后得到 `normalizedUrl`，再回退原始 URL；点击与引用仍保留原始 `url`。搜索默认只返回 snippet 预览，不默认抓取全文，需要原文时由模型对选中 URL 调 `WebFetch`。
 
 ## 默认值与不变量
 
@@ -99,6 +127,10 @@ Firecrawl 对匿名 keyless 层做出口 IP 风控：走被判定为 VPN/代理�
 - Grok 没有独立 key 时回退 `llm.default` / `llm.settings`。
 - 非 Grok 模型不能误发 Grok 搜索参数。
 - `allowed_domains` 与 `blocked_domains` 不能同时使用。
+- 时间筛选模型入参只有 `start_date/end_date`，不恢复 `time_range`；非法日期或 `start_date > end_date` 直接报错。
+- `publishedDate` 缺失写 `unknown`，不能用当前时间冒充，也不能把“provider 不支持时间筛选”写进 `publishedDate`。
+- `timeFilter` / `imageResult` 只在结果顶层表达一次；模型文本与前端卡片不得逐条重复这两个对象。
+- 图片只返回 URL；`include_images` 默认 `false`。
 - provider 失败的续试不能污染已成功结果。
 - 搜索结果正文中的 403 是数据，不是本次 WebSearch 调用失败。
 - provider 成功但返回 0 条时视为不可用，继续尝试下一个；只有所有 provider 都成功且都为 0 条时，才返回 `ok=true` 的空结果。

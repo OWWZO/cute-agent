@@ -6,7 +6,10 @@ import com.alibaba.fastjson.JSONObject;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.adapter.port.RemoteHttpPort;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchBundle;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchDateRange;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchDateSupport;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchHit;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchHitMetadata;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchProvider;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchSupport;
 
@@ -36,16 +39,19 @@ public final class AnySearchProvider implements SearchProvider {
     public SearchBundle search(SearchRequest request) throws Exception {
         String endpoint = StringUtils.defaultIfBlank(
                 request.config().baseUrl(), "https://api.anysearch.com/v1/search").trim();
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("query", request.query());
-        body.put("max_results", SearchSupport.MAX_RESULTS);
+        SearchDateRange dateRange = request.dateRange();
+        String query = request.query();
         if (!request.allowedDomains().isEmpty()) {
-            body.put("query", SearchSupport.applyDomainFilters(
-                    request.query(), request.allowedDomains(), List.of()));
+            query = SearchSupport.applyDomainFilters(request.query(), request.allowedDomains(), List.of());
         } else if (!request.blockedDomains().isEmpty()) {
-            body.put("query", SearchSupport.applyDomainFilters(
-                    request.query(), List.of(), request.blockedDomains()));
+            query = SearchSupport.applyDomainFilters(request.query(), List.of(), request.blockedDomains());
         }
+        if (dateRange != null) {
+            query = SearchDateSupport.appendQueryHint(query, dateRange);
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("query", query);
+        body.put("max_results", SearchSupport.MAX_RESULTS);
 
         String responseText = SearchSupport.execute(
                 SearchSupport.requireHttp(httpSupplier, "AnySearch"),
@@ -63,7 +69,7 @@ public final class AnySearchProvider implements SearchProvider {
         JSONArray results = data == null ? null : data.getJSONArray("results");
         List<SearchHit> hits = new ArrayList<>();
         if (results == null) {
-            return new SearchBundle(hits, null);
+            return bundle(hits, dateRange, request.includeImages());
         }
         for (int i = 0; i < results.size(); i++) {
             JSONObject item = results.getJSONObject(i);
@@ -77,11 +83,33 @@ public final class AnySearchProvider implements SearchProvider {
                 snippet = snippet.substring(0, 500);
             }
             SearchHit hit = SearchSupport.normalizeHit(
-                    item.getString("title"), item.getString("url"), snippet);
+                    new SearchHitMetadata(
+                            item.getString("title"),
+                            item.getString("url"),
+                            snippet,
+                            item.getString("faviconUrl"),
+                            SearchSupport.firstNonBlank(
+                                    item.getString("publishedDate"),
+                                    item.getString("published_date")),
+                            item.getString("author"),
+                            SearchSupport.parseImageItems(
+                                    item.getJSONArray("images"), item.getString("url"), null),
+                            item.getString("canonicalUrl")
+                    ));
             if (hit != null) {
                 hits.add(hit);
             }
         }
-        return new SearchBundle(hits, null);
+        return bundle(hits, dateRange, request.includeImages());
+    }
+
+    private SearchBundle bundle(List<SearchHit> hits,
+                                SearchDateRange dateRange,
+                                boolean includeImages) {
+        var timeFilter = dateRange == null
+                ? null
+                : SearchDateSupport.queryFilter(dateRange, "date phrase added to query");
+        return new SearchBundle(hits, null, timeFilter,
+                SearchDateSupport.imageUnsupported(includeImages));
     }
 }
