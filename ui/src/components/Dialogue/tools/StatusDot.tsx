@@ -50,7 +50,7 @@ export function StatusDot({ status }: { status?: string }) {
 
   return (
     <motion.span
-      className={cn("kw-dot", "kw-dot--" + kind)}
+      className={cn("cute-dot", "cute-dot--" + kind)}
       role="img"
       aria-label={DOT_LABELS[kind]}
       initial={justSettled ? {

@@ -217,7 +217,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
   };
 
   return (
-    <div className="relative flex h-full flex-col bg-kimi-bg text-text">
+    <div className="relative flex h-full flex-col bg-cute-bg text-text">
       {/* top actions */}
       <div className="absolute right-4 top-4 z-20 flex items-center gap-2 sm:right-6 sm:top-5">
         {!embedded ? (

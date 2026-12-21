@@ -2347,7 +2347,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
                   }}
                   transition={SPRING_GENTLE}
                   className={cn(
-                    "shrink-0 bg-kimi-bg motion-reduce:translate-none",
+                    "shrink-0 bg-cute-bg motion-reduce:translate-none",
                     composerDockClassName(hasWorkspaceLayout, isFocusMode)
                   )}
                   data-composer-dock="true"

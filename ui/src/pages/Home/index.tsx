@@ -1527,7 +1527,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                       <Loading
                         loading
                         branded
-                        className="absolute inset-0 z-30 h-full bg-kimi-bg"
+                        className="absolute inset-0 z-30 h-full bg-cute-bg"
                       >
                         正在切换会话…
                       </Loading>
