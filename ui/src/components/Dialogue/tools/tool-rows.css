@@ -32,13 +32,13 @@
 }
 
 .agent-step-timeline [data-slot="collapsible-content"][data-state="open"] {
-  animation: timelineCollapseOpen 0.2s var(--ease-out);
+  animation: timelineCollapseOpen var(--duration-dropdown) var(--ease-spring);
 }
 
 .agent-step-timeline [data-slot="collapsible-content"][data-state="closed"] {
   height: 0;
   opacity: 0;
-  animation: timelineCollapseClose 0.16s var(--ease-out) forwards;
+  animation: timelineCollapseClose var(--duration-base) var(--ease-spring) forwards;
 }
 
 @keyframes timelineCollapseOpen {
@@ -73,17 +73,17 @@
 }
 
 .chat-process-collapse[data-state="open"] {
-  animation: timelineCollapseOpen 0.2s var(--ease-out);
+  animation: timelineCollapseOpen var(--duration-dropdown) var(--ease-spring);
 }
 
 .chat-process-collapse[data-state="closed"] {
   height: 0;
   opacity: 0;
-  animation: timelineCollapseClose 0.16s var(--ease-out) forwards;
+  animation: timelineCollapseClose var(--duration-base) var(--ease-spring) forwards;
 }
 
 .timeline-segment-enter {
-  animation: timelineSegmentEnter 0.2s var(--ease-out) both;
+  animation: timelineSegmentEnter var(--duration-dropdown) var(--ease-spring) both;
 }
 
 @keyframes timelineSegmentEnter {

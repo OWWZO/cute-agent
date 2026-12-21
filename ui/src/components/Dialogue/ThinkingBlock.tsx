@@ -470,11 +470,10 @@ export const ThinkingBlock = memo(function ThinkingBlock({
             ) : null}
             <ChevronRightIcon
               className={cn(
-                "cute-thinking-chevron size-4 shrink-0 text-chat-text-faint transition-[transform,opacity] duration-200",
-                open
-                  ? "rotate-90 opacity-100"
-                  : "rotate-0 opacity-0 group-hover/thinking:opacity-100"
+                "cute-thinking-chevron cute-tool-row-chevron size-4 shrink-0",
+                open ? "rotate-90" : "rotate-0"
               )}
+              aria-hidden
             />
           </button>
         </CollapsibleTrigger>
@@ -487,9 +486,6 @@ export const ThinkingBlock = memo(function ThinkingBlock({
                 className="cute-thinking-live"
                 onScroll={handleBodyScroll}
                 onWheel={(event) => handleBodyWheel(event.deltaY)}
-                onClick={() => {
-                  handleOpenChange(false);
-                }}
               >
                 {text}
               </pre>

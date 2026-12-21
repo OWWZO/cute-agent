@@ -38,13 +38,32 @@
   display: flex;
   width: 100%;
   min-width: 0;
+  min-height: 28px;
   align-items: center;
   gap: var(--space-2);
-  padding: 2px 0;
+  margin-inline: -6px;
+  padding: 2px 6px;
   border: none;
+  border-radius: var(--apple-radius-sm);
   background: transparent;
   text-align: left;
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-press) var(--ease-out);
+}
+
+.cute-thinking-trigger:hover {
+  background: color-mix(in srgb, var(--apple-bg-grouped) 65%, transparent);
+}
+
+.cute-thinking-trigger:active {
+  transform: scale(0.99);
+}
+
+.cute-thinking-trigger:focus-visible {
+  outline: none;
+  box-shadow: var(--p-focus-ring);
 }
 
 /*
@@ -53,28 +72,29 @@
  * 这样才有高度过渡动画。
  */
 .cute-thinking-brain {
-  color: var(--apple-label-4);
+  color: var(--apple-label-2);
 }
 
 .cute-thinking-label {
   font: var(--apple-text-base) / var(--leading-relaxed) var(--font-ui);
   font-weight: 500;
-  color: var(--apple-label-3);
+  color: var(--apple-label-2);
   flex: none;
   white-space: nowrap;
 }
 
 .cute-thinking-duration {
-  font-size: var(--apple-text-xs);
+  font-size: var(--text-ui-sm);
   line-height: 1;
-  color: var(--apple-label-4);
+  color: var(--apple-label-2);
+  font-variant-numeric: tabular-nums;
   flex: none;
   white-space: nowrap;
 }
 
 .cute-thinking-dot {
   flex: none;
-  color: var(--apple-label-4);
+  color: var(--apple-label-3);
   white-space: nowrap;
 }
 
@@ -91,9 +111,9 @@
   justify-content: flex-end;
   overflow: hidden;
   white-space: nowrap;
-  color: var(--apple-label-3);
+  color: var(--apple-label-2);
   font: var(--apple-text-base) / var(--leading-relaxed) var(--font-ui);
-  font-weight: 425;
+  font-weight: 400;
   -webkit-mask-image: linear-gradient(to right, transparent 0, black 24px);
   mask-image: linear-gradient(to right, transparent 0, black 24px);
 }
@@ -107,6 +127,12 @@
   margin-left: var(--space-2);
   border-left: 1px solid var(--apple-separator);
   padding-left: 14px;
+  transition: border-color var(--duration-base) var(--ease-out);
+}
+
+/* 流式中导轨染 accent 边框色：正在想不只靠标题扫光 */
+.cute-thinking[data-streaming="true"] .cute-thinking-indent {
+  border-left-color: var(--apple-accent-bd);
 }
 
 .cute-thinking-extra {
@@ -116,6 +142,17 @@
 
 .cute-thinking-chevron {
   flex: none;
+  color: var(--apple-label-2);
+  opacity: 0.45;
+  transition:
+    transform var(--duration-dropdown) var(--ease-spring),
+    opacity var(--duration-base) var(--ease-out);
+}
+
+.cute-thinking:hover .cute-thinking-chevron,
+.cute-thinking:focus-within .cute-thinking-chevron,
+.cute-thinking[data-open="true"] .cute-thinking-chevron {
+  opacity: 1;
 }
 
 .cute-thinking-teaser:hover {
@@ -124,15 +161,19 @@
 
 .cute-thinking-live {
   font: var(--apple-text-base) / var(--leading-relaxed) var(--font-ui);
-  font-weight: 425;
-  color: var(--apple-label-2);
+  font-weight: 400;
+  /* 弱于正文强于背景：label 与 label-2 混色 */
+  color: color-mix(in srgb, var(--apple-label) 78%, var(--apple-label-2));
   white-space: pre-wrap;
   word-break: break-word;
   margin: 0;
-  /* 对齐 ZCode `max-h-60`：长思考滚动查看，不再按 5 行硬裁 */
   max-height: 240px;
   overflow-y: auto;
-  cursor: pointer;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  /* 正文可选中复制，点击不再折叠（agency） */
+  cursor: text;
+  user-select: text;
 }
 
 /* Kimi exclusive detail panels (diff / agent) */
@@ -240,17 +281,18 @@
 /* Stable shimmer for process / thinking text — shared by 深度思考 & 步骤执行 */
 .thinking-shimmer {
   display: inline-block;
-  color: var(--apple-label-3);
+  color: var(--apple-label-2);
+  /* sweep token 扫光：浅色扫深、暗色扫亮，白色扫光在浅色会消失 */
   background-image:
     linear-gradient(
       90deg,
-      rgba(255, 255, 255, 0) 38%,
-      rgba(255, 255, 255, 0.92) 50%,
-      rgba(255, 255, 255, 0) 62%
+      var(--apple-sweep-soft) 38%,
+      var(--apple-sweep-strong) 50%,
+      var(--apple-sweep-soft) 62%
     ),
     linear-gradient(
-      var(--apple-label-3),
-      var(--apple-label-3)
+      var(--apple-label-2),
+      var(--apple-label-2)
     );
   background-size: 220% 100%, 100% 100%;
   background-position: 120% 50%, 0 0;
@@ -265,9 +307,9 @@
 @media (prefers-reduced-motion: reduce) {
 .thinking-shimmer {
     animation: none;
-    -webkit-text-fill-color: var(--apple-label-3);
+    -webkit-text-fill-color: var(--apple-label-2);
     background: none;
-    color: var(--apple-label-3);
+    color: var(--apple-label-2);
   }
 }
 
