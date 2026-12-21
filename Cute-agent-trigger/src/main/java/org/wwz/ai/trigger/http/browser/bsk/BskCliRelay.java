@@ -628,20 +628,23 @@ public class BskCliRelay {
         JSONObject body = result != null && result.get("result") instanceof JSONObject object
                 ? object
                 : null;
-        List<String> stoppedSessionIds = new ArrayList<>();
-        if (body != null && body.get("stopped_session_ids") instanceof JSONArray array) {
+        // 字段存在即视为扩展给出了明确答案：空数组表示「确实没有会话被停」，
+        // 不能再按 window 名回退匹配，否则会误杀同名窗口里的活会话。
+        if (body != null && body.containsKey("stopped_session_ids")
+                && body.get("stopped_session_ids") instanceof JSONArray array) {
+            List<String> stoppedSessionIds = new ArrayList<>();
             for (int index = 0; index < array.size(); index++) {
                 String sessionId = StringUtils.trimToNull(array.getString(index));
                 if (sessionId != null) {
                     stoppedSessionIds.add(sessionId);
                 }
             }
-        }
-        if (!stoppedSessionIds.isEmpty()) {
-            frameRelay.unregisterSessions(connectionId, stoppedSessionIds);
+            if (!stoppedSessionIds.isEmpty()) {
+                frameRelay.unregisterSessions(connectionId, stoppedSessionIds);
+            }
             return;
         }
-        // 旧扩展不回 stopped_session_ids，退化为按请求里的 window_id / window_name 匹配。
+        // 只有字段缺失（旧扩展）才退化为按请求里的 window_id / window_name 匹配。
         JSONObject frame = BskFrameRouter.parse(rawFrame);
         JSONObject params = paramsOf(frame);
         Long windowId = null;

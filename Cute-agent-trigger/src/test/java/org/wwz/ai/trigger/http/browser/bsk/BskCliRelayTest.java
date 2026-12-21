@@ -444,6 +444,41 @@ public class BskCliRelayTest {
     }
 
     @Test
+    public void windowCloseWithEmptyStoppedListDoesNotFallBackToWindowName() throws Exception {
+        frameRelay.registerSession("ext-1", null, "user-1", extensionSink);
+        frameRelay.handleHandshake("ext-1", handshakeFrame("hs-1", "inst-1"));
+        BskCliConnection cli = registerCli("cli-1", "user-1", null);
+        answerExtensionWith(extensionSink, "tool.session_ensure",
+                "{\"agent_window_id\":42,\"window_name\":\"work\"}");
+        JSONObject startFirst = new JSONObject();
+        startFirst.put("id", "rpc-start-empty-1");
+        startFirst.put("method", "tool.session_ensure");
+        startFirst.put("params", new JSONObject(java.util.Map.of("session_id", "s1")));
+        cliRelay.forward(cli, startFirst.toJSONString());
+
+        answerExtensionWith(extensionSink, "tool.session_ensure",
+                "{\"agent_window_id\":43,\"window_name\":\"other\"}");
+        JSONObject startSecond = new JSONObject();
+        startSecond.put("id", "rpc-start-empty-2");
+        startSecond.put("method", "tool.session_ensure");
+        startSecond.put("params", new JSONObject(java.util.Map.of("session_id", "s2")));
+        cliRelay.forward(cli, startSecond.toJSONString());
+
+        answerExtensionWith(extensionSink, "tool.window_close",
+                "{\"stopped_session_ids\":[]}");
+        JSONObject close = new JSONObject();
+        close.put("id", "rpc-window-close-empty");
+        close.put("method", "tool.window_close");
+        close.put("params", new JSONObject(java.util.Map.of("window_name", "work")));
+        cliRelay.forward(cli, close.toJSONString());
+
+        // 空数组是扩展的明确回答：没有会话被停，不能按同名窗口误杀 s1。
+        JSONArray remaining = cliRelay.forward(cli, sessionListRequest("list-after-empty-close"))
+                .getJSONObject("result").getJSONArray("sessions");
+        Assert.assertEquals(2, remaining.size());
+    }
+
+    @Test
     public void failedSessionStartDoesNotLeaveAGhostSession() throws Exception {
         frameRelay.registerSession("ext-1", null, "user-1", extensionSink);
         frameRelay.handleHandshake("ext-1", handshakeFrame("hs-1", "inst-1"));

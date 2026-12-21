@@ -6,6 +6,7 @@ import org.wwz.ai.domain.agent.runtime.tool.codemode.CodeModeFailure;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 单次 {@code code_mode} 执行的内部失败收集器。
@@ -22,8 +23,11 @@ public final class CodeModeFailureCollector {
     private static final int MAX_ERROR_CHARS = 500;
 
     private final List<CodeModeFailure> failures = new CopyOnWriteArrayList<>();
+    /** 真实失败总数：列表有 20 条上限，但计数不能被截断，否则模型会低估失败规模。 */
+    private final AtomicInteger totalCount = new AtomicInteger();
 
     public void record(String capability, Object args, String error) {
+        totalCount.incrementAndGet();
         if (failures.size() >= MAX_FAILURES) {
             return;
         }
@@ -43,7 +47,12 @@ public final class CodeModeFailureCollector {
     }
 
     public int count() {
-        return failures.size();
+        return totalCount.get();
+    }
+
+    /** failures 列表是否因 20 条上限被截断。 */
+    public boolean isTruncated() {
+        return totalCount.get() > failures.size();
     }
 
     public List<CodeModeFailure> snapshot() {

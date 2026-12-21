@@ -42,7 +42,8 @@ public class CodeModeToolIntentTest {
         AtomicReference<CodeModeRequest> captured = new AtomicReference<>();
         CodeModeExecutorPort executor = (request, context) -> {
             captured.set(request);
-            return CodeModeResult.success(Map.of("ok", true), List.of(), 1, List.of(), 0, null, List.of());
+            return CodeModeResult.success(
+                    Map.of("ok", true), List.of(), 1, List.of(), 0, null, List.of(), 0, false);
         };
         CodeModeProperties properties = new CodeModeProperties();
         CuteRuntimeDependencies dependencies = CuteRuntimeDependencies.builder()
@@ -72,7 +73,8 @@ public class CodeModeToolIntentTest {
                         .capability("browser")
                         .args("--session xhs tab list")
                         .error("opencli_execution_failed")
-                        .build()));
+                        .build()),
+                1, false);
         CodeModeProperties properties = new CodeModeProperties();
         CuteRuntimeDependencies dependencies = CuteRuntimeDependencies.builder()
                 .codeModeProperties(properties)
@@ -93,5 +95,40 @@ public class CodeModeToolIntentTest {
         Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
         Assert.assertEquals(Boolean.TRUE, data.get("ok"));
         Assert.assertEquals(1, data.get("failed_calls"));
+        Assert.assertNull(data.get("failures_truncated"));
+    }
+
+    @Test
+    public void reportsTrueFailureCountAndTruncationFlag() {
+        List<CodeModeFailure> sample = new java.util.ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            sample.add(CodeModeFailure.builder()
+                    .capability("browser")
+                    .args("cmd " + i)
+                    .error("failed " + i)
+                    .build());
+        }
+        CodeModeExecutorPort executor = (request, context) -> CodeModeResult.success(
+                Map.of("ok", true), List.of(), 5, List.of(), 25, null, sample, 25, true);
+        CodeModeProperties properties = new CodeModeProperties();
+        CuteRuntimeDependencies dependencies = CuteRuntimeDependencies.builder()
+                .codeModeProperties(properties)
+                .codeModeExecutorPort(executor)
+                .build();
+        AgentContext context = AgentContext.builder()
+                .requestId("req-code-mode-truncated")
+                .sessionId("session-code-mode-truncated")
+                .runtimeDependencies(dependencies)
+                .build();
+
+        ToolResultPayload payload = (ToolResultPayload) new CodeModeTool(properties).execute(Map.of(
+                "intent", "批量读取商品页库存",
+                "source", "async function main() { return { ok: true }; }"
+        ), context);
+
+        Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
+        Assert.assertEquals(25, data.get("failed_calls"));
+        Assert.assertEquals(Boolean.TRUE, data.get("failures_truncated"));
+        Assert.assertEquals(20, ((List<?>) data.get("failures")).size());
     }
 }

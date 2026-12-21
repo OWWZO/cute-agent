@@ -220,7 +220,8 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
                     "返回值序列化后超过上限 " + maxOutputChars(), budget, sourceHash, failures);
         }
         return CodeModeResult.success(result, budget.snapshotLogs(), budget.elapsedMs(),
-                budget.snapshotProducedFiles(), budget.toolCallCount(), sourceHash, failures.snapshot());
+                budget.snapshotProducedFiles(), budget.toolCallCount(), sourceHash,
+                failures.snapshot(), failures.count(), failures.isTruncated());
     }
 
     private boolean exceedsMaxOutputChars(Object result) {
@@ -320,7 +321,9 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
                 budget.snapshotProducedFiles(),
                 budget.toolCallCount(),
                 sourceHash,
-                failures == null ? null : failures.snapshot());
+                failures == null ? null : failures.snapshot(),
+                failures == null ? 0 : failures.count(),
+                failures != null && failures.isTruncated());
     }
 
     private static CodeModeErrorCode safeCodeOf(String code) {

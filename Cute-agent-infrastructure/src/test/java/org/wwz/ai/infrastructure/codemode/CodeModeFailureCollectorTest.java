@@ -59,8 +59,23 @@ public class CodeModeFailureCollectorTest {
             collector.record("browser", List.of("cmd", String.valueOf(i)), "failed " + i);
         }
 
-        Assert.assertEquals(20, collector.count());
+        // 列表最多保留 20 条，但总数必须如实反映 30 条失败。
+        Assert.assertEquals(30, collector.count());
+        Assert.assertEquals(20, collector.snapshot().size());
+        Assert.assertTrue(collector.isTruncated());
         Assert.assertEquals("cmd 0", collector.snapshot().get(0).getArgs());
         Assert.assertEquals("failed 19", collector.snapshot().get(19).getError());
+    }
+
+    @Test
+    public void countsAllFailuresBeyondTheSnapshotLimit() {
+        CodeModeFailureCollector collector = new CodeModeFailureCollector();
+        for (int i = 0; i < 25; i++) {
+            collector.record("browser", List.of("cmd", String.valueOf(i)), "failed " + i);
+        }
+
+        Assert.assertEquals(25, collector.count());
+        Assert.assertEquals(20, collector.snapshot().size());
+        Assert.assertTrue(collector.isTruncated());
     }
 }

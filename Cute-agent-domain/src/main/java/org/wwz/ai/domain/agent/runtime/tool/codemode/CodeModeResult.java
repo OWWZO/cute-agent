@@ -46,9 +46,16 @@ public class CodeModeResult {
     /** 本次执行中被记录的内部 capability 失败；不参与 success 判定。 */
     private List<CodeModeFailure> failures;
 
+    /** 内部 capability 失败真实总数；可能大于 failures.size()（列表最多保留 20 条）。 */
+    private int failedCallCount;
+
+    /** failures 列表是否因上限被截断。 */
+    private boolean failuresTruncated;
+
     public static CodeModeResult success(Object result, List<String> logs, long durationMs,
                                          List<String> producedFiles, int toolCallCount, String sourceHash,
-                                         List<CodeModeFailure> failures) {
+                                         List<CodeModeFailure> failures,
+                                         int failedCallCount, boolean failuresTruncated) {
         return CodeModeResult.builder()
                 .success(true)
                 .result(result)
@@ -58,6 +65,8 @@ public class CodeModeResult {
                 .toolCallCount(toolCallCount)
                 .sourceHash(sourceHash)
                 .failures(failures == null ? new ArrayList<>() : failures)
+                .failedCallCount(failedCallCount)
+                .failuresTruncated(failuresTruncated)
                 .build();
     }
 
@@ -68,7 +77,9 @@ public class CodeModeResult {
                                          List<String> producedFiles,
                                          int toolCallCount,
                                          String sourceHash,
-                                         List<CodeModeFailure> failures) {
+                                         List<CodeModeFailure> failures,
+                                         int failedCallCount,
+                                         boolean failuresTruncated) {
         return CodeModeResult.builder()
                 .success(false)
                 .errorCode(errorCode == null ? null : errorCode.code())
@@ -79,6 +90,8 @@ public class CodeModeResult {
                 .toolCallCount(toolCallCount)
                 .sourceHash(sourceHash)
                 .failures(failures == null ? new ArrayList<>() : failures)
+                .failedCallCount(failedCallCount)
+                .failuresTruncated(failuresTruncated)
                 .build();
     }
 }
