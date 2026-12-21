@@ -516,6 +516,7 @@ body {
   --apple-sidebar: #f2f2f2;
   --apple-switch-on: #34c759;
   --apple-switch-off: #e9e9ea;
+  --apple-switch-thumb: #ffffff;
   /* expanded semantics (2026-12-20): former family references resolve here. */
   --apple-bg-elevated-2: #ffffff;
   --apple-surface-muted: #ececf0;
@@ -642,6 +643,7 @@ body {
   --apple-sidebar: #161618;
   --apple-switch-on: #30d158;
   --apple-switch-off: #39393d;
+  --apple-switch-thumb: #ffffff;
   --apple-bg-elevated-2: #2c2c2e;
   --apple-surface-muted: #3a3a3c;
   --apple-hover: rgba(255, 255, 255, 0.07);
