@@ -81,3 +81,53 @@ export function sessionIndexById(
   const index = sessions.findIndex((session) => session.sessionId === sessionId);
   return index >= 0 ? index : null;
 }
+
+/** 日期分组组头高：h-7（28px）+ 行间距。 */
+export const SIDEBAR_GROUP_HEADER_HEIGHT_PX = 28;
+
+export type SidebarSessionGroupKey = "today" | "yesterday" | "last7" | "earlier";
+
+export const SIDEBAR_SESSION_GROUP_LABELS: Record<SidebarSessionGroupKey, string> = {
+  today: "今天",
+  yesterday: "昨天",
+  last7: "近 7 天",
+  earlier: "更早",
+};
+
+export type SidebarListRow<T extends { sessionId: string }> =
+  | { kind: "header"; key: string; label: string }
+  | { kind: "session"; key: string; session: T };
+
+/**
+ * 按 lastActiveAt 的本地日历日分组。输入已按活动时间倒序
+ * （mergeRecentSessions / 服务端游标分页都保证），这里只切分不重排，
+ * 组内顺序与分页追加顺序保持一致；时间解析失败归入「更早」不丢行。
+ */
+export function groupSidebarSessions<T extends { sessionId: string; lastActiveAt?: string }>(
+  sessions: readonly T[],
+  now: Date = new Date()
+): SidebarListRow<T>[] {
+  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const todayStart = startOfDay(now);
+  const dayMs = 24 * 60 * 60 * 1000;
+  const groupOf = (session: T): SidebarSessionGroupKey => {
+    const parsed = session.lastActiveAt ? Date.parse(session.lastActiveAt) : NaN;
+    if (!Number.isFinite(parsed)) return "earlier";
+    const diffDays = Math.round((todayStart - startOfDay(new Date(parsed))) / dayMs);
+    if (diffDays <= 0) return "today";
+    if (diffDays === 1) return "yesterday";
+    if (diffDays <= 7) return "last7";
+    return "earlier";
+  };
+  const rows: SidebarListRow<T>[] = [];
+  let current: SidebarSessionGroupKey | null = null;
+  for (const session of sessions) {
+    const group = groupOf(session);
+    if (group !== current) {
+      current = group;
+      rows.push({ kind: "header", key: `group-${group}`, label: SIDEBAR_SESSION_GROUP_LABELS[group] });
+    }
+    rows.push({ kind: "session", key: session.sessionId, session });
+  }
+  return rows;
+}

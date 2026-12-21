@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   estimateSidebarRowSize,
+  groupSidebarSessions,
   mergePinnedIndexes,
   sessionIndexById,
   shouldVirtualizeSidebarList,
@@ -77,5 +78,24 @@ describe("sessionIndexById", () => {
     expect(sessionIndexById(sessions, null)).toBeNull();
     expect(sessionIndexById(sessions, undefined)).toBeNull();
     expect(sessionIndexById([], "a")).toBeNull();
+  });
+});
+
+describe("groupSidebarSessions", () => {
+  it("按本地日历日切今天/昨天/近7天/更早，组头作行、顺序不重排", () => {
+    const now = new Date(2026, 11, 21, 23, 0);
+    const rows = groupSidebarSessions(
+      [
+        { sessionId: "a", lastActiveAt: new Date(2026, 11, 21, 1).toISOString() },
+        { sessionId: "b", lastActiveAt: new Date(2026, 11, 20, 23).toISOString() },
+        { sessionId: "c", lastActiveAt: new Date(2026, 11, 15, 12).toISOString() },
+        { sessionId: "d", lastActiveAt: new Date(2026, 10, 1, 12).toISOString() },
+        { sessionId: "e", lastActiveAt: "not-a-date" },
+      ],
+      now
+    );
+    expect(rows.map((r) => (r.kind === "header" ? r.label : r.session.sessionId))).toEqual([
+      "今天", "a", "昨天", "b", "近 7 天", "c", "更早", "d", "e",
+    ]);
   });
 });

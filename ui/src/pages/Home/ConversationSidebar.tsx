@@ -56,12 +56,14 @@ import type { SidebarView } from "./sidebarViews";
 import { useSessionTree, type SessionTreeApi } from "./useSessionTree";
 import {
   estimateSidebarRowSize,
+  groupSidebarSessions,
   mergePinnedIndexes,
-  sessionIndexById,
   shouldVirtualizeSidebarList,
+  SIDEBAR_GROUP_HEADER_HEIGHT_PX,
   SIDEBAR_ROW_GAP_PX,
   SIDEBAR_ROW_OVERSCAN,
   SIDEBAR_ROW_PITCH_PX,
+  type SidebarListRow,
 } from "./sidebarVirtualList";
 
 type NavItem = {
@@ -78,6 +80,35 @@ function channelBadgeLabel(session: ConversationSessionItem) {
       return "QQ · 群聊";
     default:
       return "QQ";
+  }
+}
+
+/**
+ * 会话状态圆点读真实 status（RUNNING/SUCCESS/FAILED…，本地运行态经
+ * mergeRecentSessions 实时合并、跨标签页靠 index-changed 刷新列表）。
+ * 选中态只靠行底色表达，圆点不再兼任选中指示。
+ */
+function sessionStatusDot(session: ConversationSessionItem): {
+  className: string;
+  label: string;
+} {
+  switch ((session.status || "").toUpperCase()) {
+    case "RUNNING":
+      return {
+        className: "border-transparent bg-chat-accent animate-pulse",
+        label: "运行中",
+      };
+    case "FAILED":
+    case "ERROR":
+      return { className: "border-transparent bg-danger", label: "运行失败" };
+    case "SUCCESS":
+    case "COMPLETED":
+      return { className: "border-chat-text-muted", label: "已完成" };
+    case "CANCELLED":
+    case "STOPPED":
+      return { className: "border-chat-text-muted", label: "已停止" };
+    default:
+      return { className: "border-chat-text-muted", label: "空闲" };
   }
 }
 
@@ -200,8 +231,8 @@ function SessionTreeBranch({
           className={cn(
             "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-1 text-left transition-colors",
             childActive
-              ? "bg-black/[0.06] text-chat-text"
-              : "text-chat-text-soft hover:bg-black/[0.04] hover:text-chat-text"
+              ? "bg-fill text-chat-text"
+              : "text-chat-text-soft hover:bg-hover hover:text-chat-text"
           )}
           title={child.title || child.sessionId}
         >
@@ -269,7 +300,7 @@ function ThemeToggleButton() {
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-chat-text-muted transition-colors hover:bg-black/5 hover:text-chat-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-ring)] dark:hover:bg-white/10"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-chat-text-muted transition-colors hover:bg-hover hover:text-chat-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-ring)] dark:hover:bg-white/10"
           aria-label={`主题：${current.label}，点击选择`}
           title={`主题：${current.label}`}
         >
@@ -341,7 +372,7 @@ function AccountSummary(props: {
       <button
         type="button"
         onClick={onLogout}
-        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-chat-text-muted transition-colors hover:bg-black/5 hover:text-chat-text"
+        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-chat-text-muted transition-colors hover:bg-hover hover:text-chat-text"
         aria-label="退出登录"
       >
         <LogOut className="h-4 w-4" />
@@ -438,6 +469,22 @@ const ConversationSidebar = memo(function ConversationSidebar(
 
   const searching = Boolean(searchQuery.trim());
   const filteredSessions = searching ? (searchResults ?? []) : recentSessions;
+  // 搜索态不分组（结果按相关性/时间混排，组头会误导）；常态按日期分组，
+  // 组头作为普通行进虚拟列表，估高/钉住逻辑统一走 rows。
+  const listRows: SidebarListRow<ConversationSessionItem>[] = searching
+    ? filteredSessions.map((session) => ({
+        kind: "session" as const,
+        key: session.sessionId,
+        session,
+      }))
+    : groupSidebarSessions(filteredSessions);
+  const rowIndexBySessionId = (sessionId?: string | null) => {
+    if (!sessionId) return null;
+    const index = listRows.findIndex(
+      (row) => row.kind === "session" && row.session.sessionId === sessionId
+    );
+    return index >= 0 ? index : null;
+  };
 
   // 会话列表虚拟化：超过阈值才启用（见 sidebarVirtualList），
   // 阈值以下全量渲染，选中动画/Tab 顺序/滚动与改造前一致。
@@ -456,31 +503,34 @@ const ConversationSidebar = memo(function ConversationSidebar(
   // 选中/开菜单/重命名中/聚焦的行滚出视口也不卸载：
   // 菜单与输入框不会随滚动消失，焦点不丢，选中态始终在 DOM 里。
   const pinnedIndexes = [
-    sessionIndexById(filteredSessions, selectedSessionId),
-    sessionIndexById(filteredSessions, expandedSessionId),
-    sessionIndexById(filteredSessions, renaming?.sessionId),
-    sessionIndexById(filteredSessions, focusedSessionId),
+    rowIndexBySessionId(selectedSessionId),
+    rowIndexBySessionId(expandedSessionId),
+    rowIndexBySessionId(renaming?.sessionId),
+    rowIndexBySessionId(focusedSessionId),
   ];
   const sessionVirtualizer = useVirtualizer({
-    count: virtualized ? filteredSessions.length : 0,
+    count: virtualized ? listRows.length : 0,
     getScrollElement,
     estimateSize: (index) => {
-      const session = filteredSessions[index];
-      if (!session) {
+      const row = listRows[index];
+      if (!row) {
         return SIDEBAR_ROW_PITCH_PX;
       }
+      if (row.kind === "header") {
+        return SIDEBAR_GROUP_HEADER_HEIGHT_PX + SIDEBAR_ROW_GAP_PX;
+      }
       return estimateSidebarRowSize({
-        treeOpen: sessionTree.isExpanded(session.sessionId),
-        childCount: sessionTree.childrenOf(session.sessionId).length,
+        treeOpen: sessionTree.isExpanded(row.session.sessionId),
+        childCount: sessionTree.childrenOf(row.session.sessionId).length,
       });
     },
     overscan: SIDEBAR_ROW_OVERSCAN,
-    getItemKey: (index) => filteredSessions[index]?.sessionId ?? index,
+    getItemKey: (index) => listRows[index]?.key ?? index,
     rangeExtractor: (range) =>
       mergePinnedIndexes(
         defaultRangeExtractor(range),
         pinnedIndexes,
-        filteredSessions.length
+        listRows.length
       ),
     // 首帧/静态渲染时滚动元素还没量到尺寸，先按一屏估窗口，
     // 挂载后由真实容器尺寸接管。
@@ -682,7 +732,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
         {isActive ? (
           <motion.div
             layoutId={reduce || virtualized ? undefined : "sidebar-active"}
-            className="pointer-events-none absolute inset-0 rounded-lg bg-black/[0.08]"
+            className="pointer-events-none absolute inset-0 rounded-lg bg-fill"
             // 选中块在列表间「滑」过去而不是淡入淡出：弹簧给位移一点
             // 轻微回弹，手感接近原生列表选择器。reduced 时仍渲染高亮，
             // 只是瞬时切换，不做可感知位移。
@@ -710,7 +760,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
             "group relative z-[1] flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left transition-colors",
             isActive
               ? "text-chat-text"
-              : "text-chat-text hover:bg-black/[0.04] active:bg-black/[0.07]"
+              : "text-chat-text hover:bg-hover active:bg-fill-2"
           )}
         >
           {/* 展开箭头：点它拉子会话，点行本身仍是切换会话。
@@ -744,15 +794,20 @@ const ConversationSidebar = memo(function ConversationSidebar(
           ) : (
             <span className="size-4 shrink-0" aria-hidden />
           )}
-          <span
-            className={cn(
-              "size-3.5 shrink-0 rounded-full border-[1.5px]",
-              isActive
-                ? "border-chat-accent shadow-[inset_0_0_0_3px_var(--apple-accent)]"
-                : "border-chat-text-muted"
-            )}
-            aria-hidden
-          />
+          {(() => {
+            const dot = sessionStatusDot(session);
+            return (
+              <span
+                role="img"
+                aria-label={`会话状态：${dot.label}`}
+                title={dot.label}
+                className={cn(
+                  "size-2.5 shrink-0 rounded-full border-[1.5px]",
+                  dot.className
+                )}
+              />
+            );
+          })()}
           {session.bindingId ? (
             <span className="shrink-0 rounded bg-chat-surface-muted px-1.5 py-0.5 text-ui-xs font-medium text-chat-text-muted">
               {channelBadgeLabel(session)}
@@ -902,7 +957,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
     canOpenTaskFiles && sidebarPanel === "task-files";
   const searchPanelClassName = cn(
     "grid",
-    searchOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+    searchOpen ? "grid-rows-[minmax(0,1fr)] opacity-100" : "grid-rows-[minmax(0,0fr)] opacity-0",
     !reduce && "transition-[grid-template-rows,opacity] duration-[var(--duration-dropdown)] ease-[var(--ease-out)]"
   );
 
@@ -910,7 +965,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
     // 侧栏用 --chat-nav 实色：它是与内容区并列的结构面，不是浮层。
     // 半透明 + 模糊只在真正浮起的层（移动端抽屉遮罩）上才有意义；
     // 侧栏套材质会因 --page-gradient 是纯白而糊成一片，丢掉与主区的层次。
-    <div className="apple-material flex h-full w-full min-w-0 flex-col border-r border-chat-border bg-chat-nav/80">
+    <div className="flex h-full w-full min-w-0 flex-col border-r border-chat-border bg-chat-nav">
       {/* 顶部操作区 — Manus 侧栏风格 */}
       <div className="flex h-14 shrink-0 items-center justify-between px-3.5">
         <div className="text-ui-xl font-semibold tracking-[-0.02em] text-chat-text">
@@ -922,18 +977,10 @@ const ConversationSidebar = memo(function ConversationSidebar(
               <button
                 type="button"
                 onClick={handleSearchToggle}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-chat-text-soft transition-colors hover:bg-black/5 hover:text-chat-text"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-chat-text-soft transition-colors hover:bg-hover hover:text-chat-text"
                 aria-label="搜索"
               >
                 <Search className="h-[18px] w-[18px]" />
-              </button>
-              <button
-                type="button"
-                onClick={onNewChat}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-chat-text-soft transition-colors hover:bg-black/5 hover:text-chat-text"
-                aria-label="新建任务"
-              >
-                <SquarePen className="h-[18px] w-[18px]" />
               </button>
             </>
           ) : null}
@@ -941,7 +988,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
             <button
               type="button"
               onClick={onRequestClose}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-chat-text-soft transition-colors hover:bg-black/5 hover:text-chat-text lg:hidden"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-chat-text-soft transition-colors hover:bg-hover hover:text-chat-text lg:hidden"
               aria-label="关闭侧边栏"
             >
               <X className="h-[18px] w-[18px]" />
@@ -951,11 +998,11 @@ const ConversationSidebar = memo(function ConversationSidebar(
       </div>
 
       {!isTaskFilesPanel ? (
-        <div className="shrink-0 px-2 pb-2">
+        <div className="shrink-0 px-2 pb-1">
           <button
             type="button"
             onClick={onNewChat}
-            className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-ui-base font-medium text-chat-text transition-colors hover:bg-black/[0.04]"
+            className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-ui-base font-medium text-chat-text transition-colors hover:bg-hover"
           >
             <SquarePen className="h-[18px] w-[18px]" />
             <span>新建任务</span>
@@ -976,7 +1023,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   placeholder="搜索会话..."
                   autoFocus={searchOpen}
                   tabIndex={searchOpen ? 0 : -1}
-                  className="w-full rounded-lg border border-chat-border bg-chat-surface px-3 py-2 pr-8 text-ui-caption text-chat-text outline-none transition-colors placeholder:text-chat-text-muted focus:border-chat-border-strong"
+                  className="w-full rounded-lg border border-chat-border bg-chat-surface px-3 py-2 pr-8 text-ui-caption text-chat-text outline-none transition-colors placeholder:text-chat-text-soft focus:border-chat-border-strong"
                 />
                 {searchQuery ? (
                   <button
@@ -1022,8 +1069,8 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   className={cn(
                     "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-ui-base font-medium transition-colors",
                     isActive
-                      ? "bg-black/[0.08] text-chat-text"
-                      : "text-chat-text hover:bg-black/[0.04]"
+                      ? "bg-fill text-chat-text"
+                      : "text-chat-text hover:bg-hover"
                   )}
                 >
                   <Icon className="h-[18px] w-[18px] shrink-0" />
@@ -1065,8 +1112,8 @@ const ConversationSidebar = memo(function ConversationSidebar(
                     style={{ height: sessionVirtualizer.getTotalSize() }}
                   >
                     {sessionVirtualizer.getVirtualItems().map((virtualRow) => {
-                      const session = filteredSessions[virtualRow.index];
-                      if (!session) {
+                      const row = listRows[virtualRow.index];
+                      if (!row) {
                         return null;
                       }
                       return (
@@ -1083,20 +1130,36 @@ const ConversationSidebar = memo(function ConversationSidebar(
                             // 开菜单的行保持挂载（虚拟化 pin），
                             // 触发器不能随滚动卸载导致菜单锚点丢失
                             zIndex:
-                              session.sessionId === expandedSessionId
+                              row.kind === "session" &&
+                              row.session.sessionId === expandedSessionId
                                 ? 20
                                 : undefined,
                           }}
                         >
-                          {renderSessionRow(session, true)}
+                          {row.kind === "header" ? (
+                            <div className="flex h-7 items-end px-2.5 pb-1 text-ui-sm font-medium text-chat-text-muted">
+                              {row.label}
+                            </div>
+                          ) : (
+                            renderSessionRow(row.session, true)
+                          )}
                         </div>
                       );
                     })}
                   </div>
                 ) : (
                   <div className="flex flex-col gap-0.5">
-                    {filteredSessions.map((session) =>
-                      renderSessionRow(session, false)
+                    {listRows.map((row) =>
+                      row.kind === "header" ? (
+                        <div
+                          key={row.key}
+                          className="flex h-7 items-end px-2.5 pb-1 text-ui-sm font-medium text-chat-text-muted"
+                        >
+                          {row.label}
+                        </div>
+                      ) : (
+                        renderSessionRow(row.session, false)
+                      )
                     )}
                   </div>
                 )
@@ -1121,7 +1184,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 className={cn(
                   "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-ui-base font-medium transition-colors",
                   activeView === "chat"
-                    ? "text-chat-text hover:bg-black/[0.04]"
+                    ? "text-chat-text hover:bg-hover"
                     : "cursor-not-allowed text-chat-text-muted opacity-50"
                 )}
               >

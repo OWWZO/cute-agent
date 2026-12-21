@@ -239,3 +239,12 @@ describe("ConversationSidebar 虚拟化", () => {
     expect(html).not.toContain("虚拟会话-100");
   });
 });
+
+describe("ConversationSidebar 日期分组与状态圆点", () => {
+  it("渲染日期组头、状态圆点，且新建任务入口只剩整行一个", () => {
+    const html = renderSidebarWithSession({ subSessionCount: 0 });
+    expect(html).toContain("更早");
+    expect(html).toContain("会话状态：已完成");
+    expect(html.match(/新建任务/g) ?? []).toHaveLength(1);
+  });
+});
