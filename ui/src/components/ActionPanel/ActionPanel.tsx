@@ -132,14 +132,14 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
         return (
           <ContentWrapper key="ask_user_question">
             <div className={cn("h-full overflow-auto", !noPadding && "px-1 py-1")}>
-              <div className="kimi-ui-card kimi-qcard">
-                <div className="kimi-ui-card__head">
-                  <span className="kimi-qcard-ic" aria-hidden>
+              <div className="cute-ui-card cute-question-card">
+                <div className="cute-ui-card__head">
+                  <span className="cute-question-card-ic" aria-hidden>
                     <CircleHelpIcon />
                   </span>
-                  <span className="kimi-qcard-title">提问</span>
+                  <span className="cute-question-card-title">提问</span>
                 </div>
-                <div className="kimi-ui-card__body">请在底部输入区作答</div>
+                <div className="cute-ui-card__body">请在底部输入区作答</div>
               </div>
             </div>
           </ContentWrapper>
@@ -156,14 +156,14 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
                   className="min-h-0 flex-1 w-full rounded-lg border border-line bg-black"
                 />
               ) : (
-                <div className="kimi-ui-card kimi-qcard">
-                  <div className="kimi-ui-card__head">
-                    <span className="kimi-qcard-ic" aria-hidden>
+                <div className="cute-ui-card cute-question-card">
+                  <div className="cute-ui-card__head">
+                    <span className="cute-question-card-ic" aria-hidden>
                       <MonitorIcon />
                     </span>
-                    <span className="kimi-qcard-title">桌面控制</span>
+                    <span className="cute-question-card-title">桌面控制</span>
                   </div>
-                  <div className="kimi-ui-card__body">
+                  <div className="cute-ui-card__body">
                     {status === "completed" ? "用户已完成桌面操作" : "请在底部完成桌面操作"}
                   </div>
                 </div>

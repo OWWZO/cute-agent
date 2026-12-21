@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import './global.css';
 import './styles/global-legacy.css';
+import './components/Dialogue/attention-cards.css';
 // 必须排在 global.css 之后：react-ui 的组件样式都在 `@layer openui` 里，
 // 而层顺序由「首次声明」决定。放到 Tailwind 之前声明，Preflight 的
 // `button { padding: 0; background: transparent }` 会盖掉官方组件的按钮/卡片样式。
