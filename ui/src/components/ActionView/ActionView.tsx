@@ -295,10 +295,15 @@ type ActionViewProps = {
   /** 任务预览 tab 的内容（原「动态」），同样由宿主按 taskKey 回找最新任务 */
   renderTaskTab?: (tab: WorkspaceTaskTab) => React.ReactNode;
   /**
-   * tab 数量变化（含初始挂载）。宿主只用来同步恢复/自动跟随状态；可见工作区
-   * 不会因这个数量变成 0 而收起。
+   * tab 数量变化（含初始挂载与 pending 意图被消费后）。宿主据此在 intent
+   * 消费后确认真实 tab 数：为 0 或只剩首页时清粘性打开标志并收起。
    */
-  onTabsChange?: (count: number) => void;
+  onTabsChange?: (count: number, onlyHomeTab: boolean) => void;
+  /**
+   * 自动跟随打开的工作区不自动补工作区首页：关掉最后一个内容 tab 就归零，
+   * 由宿主收起面板，而不是留一张首页占着右侧。
+   */
+  suppressAutoHomeTab?: boolean;
   workspaceCaption?: string;
   plan?: CHAT.Plan;
   isFocusMode?: boolean;
@@ -340,6 +345,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     renderSessionTab,
     renderTaskTab,
     onTabsChange,
+    suppressAutoHomeTab = false,
   } = props;
 
   const planRef = useRef<PlanViewAction>(null);
@@ -643,6 +649,17 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
       onClose?.();
       return;
     }
+    // 自动跟随打开：关掉最后一个内容 tab 直接归零，不补首页。
+    if (
+      suppressAutoHomeTab &&
+      openTabs.length === 1 &&
+      workspaceTabKey(openTabs[0]) === key
+    ) {
+      setOpenTabs([]);
+      setSelectedKey("");
+      clearWorkspaceTabScroll(workspaceStateKey, key);
+      return;
+    }
     const result = removeWorkspaceTab(
       openTabs,
       currentTabKey || selectedKey,
@@ -673,9 +690,17 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     setBackStack([]);
   });
 
-  /** 关闭全部标签后保留工作区首页；只有首页本身是唯一标签时才收起整个工作区。 */
+  /** 关闭全部标签后保留工作区首页；自动跟随打开的则直接收起整个工作区。 */
   const closeAllTabs = useMemoizedFn(() => {
     if (openTabs.length === 0) return;
+    if (suppressAutoHomeTab) {
+      setOpenTabs([]);
+      setSelectedKey("");
+      setBackStack([]);
+      clearWorkspaceTabScroll(workspaceStateKey);
+      onClose?.();
+      return;
+    }
     if (openTabs.length === 1 && isWorkspaceHomeTab(openTabs[0])) {
       onClose?.();
       return;
@@ -852,26 +877,38 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
       pendingDesktopTab
   );
   useEffect(() => {
-    if (!active || openTabs.length > 0 || hasPendingWorkspaceTab) return;
+    // 自动跟随打开不补首页：没有内容 tab 就保持 0，由宿主收起面板。
+    if (
+      !active ||
+      suppressAutoHomeTab ||
+      openTabs.length > 0 ||
+      hasPendingWorkspaceTab
+    ) {
+      return;
+    }
     openWorkspaceHomeInTab();
   }, [
     active,
     hasPendingWorkspaceTab,
     openTabs.length,
     openWorkspaceHomeInTab,
+    suppressAutoHomeTab,
   ]);
 
-  // tab 数量上报宿主：只同步快照，不再用归零自动收起工作区。
+  // tab 数量上报宿主：数量变化、只剩首页状态变化、pending 意图被消费后都上报，
+  // 宿主等这份确认再决定是否收起（防 intent 刚消费、tab 未上报的竞态误收）。
   //
-  // 宿主可能每轮渲染都传新的回调，所以用 ref 固定住，让这个 effect 只在
-  // **数量真的变化**时触发（否则每次父级重渲染都会重复上报同一个数字）。
+  // 宿主可能每轮渲染都传新的回调，所以用 ref 固定住，避免每次父级重渲染
+  // 都重复上报同一个数字。
   const onTabsChangeRef = useRef(onTabsChange);
   useEffect(() => {
     onTabsChangeRef.current = onTabsChange;
   }, [onTabsChange]);
+  const onlyHomeTab =
+    openTabs.length === 1 && isWorkspaceHomeTab(openTabs[0]);
   useEffect(() => {
-    onTabsChangeRef.current?.(openTabs.length);
-  }, [openTabs.length]);
+    onTabsChangeRef.current?.(openTabs.length, onlyHomeTab);
+  }, [hasPendingWorkspaceTab, onlyHomeTab, openTabs.length]);
 
   useEffect(() => {
     rememberWorkspaceTabState(workspaceStateKey, {

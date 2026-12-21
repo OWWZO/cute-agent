@@ -102,7 +102,9 @@ import {
 import { useWorkspacePanels } from "./useWorkspacePanels";
 import {
   hasWorkspaceSurface,
+  isWorkspaceTaskContentReady,
   shouldAutoFollowWorkspaceTask,
+  shouldCollapseWorkspaceAfterIntent,
 } from "./workspaceTabSentinel";
 import {
   desktopTabKey,
@@ -641,6 +643,17 @@ const ChatView: CuteType.FC<Props> = (props) => {
     return items;
   }, [mainProjection.turns]);
   const workspaceStreamTask = workspaceItems.at(-1);
+  /** 当前（最后一）轮的工具行 id：自动跟随只认本轮任务，旧轮不抢面板。 */
+  const currentTurnTaskKeys = useMemo(() => {
+    const lastTurn = mainProjection.turns.at(-1);
+    const keys = new Set<string>();
+    for (const row of lastTurn?.rows ?? []) {
+      if (row.kind === "toolCall" || row.kind === "subagent") {
+        keys.add(row.rowId);
+      }
+    }
+    return keys;
+  }, [mainProjection.turns]);
   const plan = useMemo(
     () => conversationPlanFromState(mainProjection.sessionState?.plan),
     [mainProjection.sessionState?.plan]
@@ -652,12 +665,31 @@ const ChatView: CuteType.FC<Props> = (props) => {
       : workspaceStreamTask?.toolName || "";
   const workspaceSessionKey = conversation.sessionId || conversation.id;
   const [workspaceOpenRequested, setWorkspaceOpenRequested] = useState(false);
+  /**
+   * 工作区这次是自动跟随打开还是用户显式打开。自动打开不补工作区首页，
+   * 内容 tab 关完就收起；显式打开的首页保留。
+   */
+  const [workspaceOpenOrigin, setWorkspaceOpenOrigin] = useState<
+    "auto" | "explicit" | null
+  >(null);
+  const [workspaceHomeExplicit, setWorkspaceHomeExplicit] = useState(false);
+  /**
+   * intent 写入后等 ActionView 在消费后上报一次真实 tab 数再判定收起，
+   * 防 tab 还没上报就误收刚打开的面板。
+   */
+  const awaitingWorkspaceTabReportRef = useRef(false);
   const {
     active: workspaceIntent,
     hasActive: hasWorkspaceOpenIntent,
-    open: openWorkspaceIntent,
+    open: writeWorkspaceIntent,
     reset: resetWorkspaceIntents,
   } = useWorkspaceTabIntents(workspaceSessionKey);
+  const openWorkspaceIntent = useMemoizedFn(
+    (intent: Parameters<typeof writeWorkspaceIntent>[0]) => {
+      awaitingWorkspaceTabReportRef.current = true;
+      writeWorkspaceIntent(intent);
+    }
+  );
   /**
    * 最近使用的工作区实例。ActionView 用会话 ID 作为稳定身份，避免切回同一
    * 会话时重建 HTML iframe；超出上限的旧会话才真正释放内存。
@@ -674,6 +706,9 @@ const ChatView: CuteType.FC<Props> = (props) => {
    */
   const [workspaceTabCounts, setWorkspaceTabCounts] = useState<
     Record<string, number>
+  >({});
+  const [workspaceOnlyHomeTabs, setWorkspaceOnlyHomeTabs] = useState<
+    Record<string, boolean>
   >({});
   const workspaceHasTabs = Boolean(
     workspaceTabCounts[workspaceSessionKey] ??
@@ -837,6 +872,9 @@ const ChatView: CuteType.FC<Props> = (props) => {
     // 会话 ID 变化意味着旧的流式草稿、数据加载状态和工作区展开状态都不再
     // 属于当前会话；这里只重置本组件持有的瞬时状态，历史内容由父状态提供。
     setWorkspaceOpenRequested(false);
+    setWorkspaceOpenOrigin(null);
+    setWorkspaceHomeExplicit(false);
+    awaitingWorkspaceTabReportRef.current = false;
     setIsRightCollapsed(false);
     // 「待打开」意图都是**瞬时**的，不跨会话 —— 流式自动跟随会写文件意图，
     // 不清掉的话切会话时可能把上一个会话的文件带过来。
@@ -877,12 +915,20 @@ const ChatView: CuteType.FC<Props> = (props) => {
   // 任务预览 tab 不需要在这里「刷新快照」：tab 只存 `taskKey`，实时任务由
   // `renderTaskTab` 在渲染时从 canonical `WorkspaceItem` 回找。
 
-  const openRightWorkspace = useMemoizedFn(() => {
-    // 用户显式打开 → 解除「本轮已手动关闭」的记忆，自动跟随可以重新生效。
-    userClosedWorkspaceRef.current = false;
-    setWorkspaceOpenRequested(true);
-    setIsRightCollapsed(false);
-  });
+  const openRightWorkspace = useMemoizedFn(
+    (origin: "auto" | "explicit" = "explicit") => {
+      // 用户显式打开 → 解除「本轮已手动关闭」的记忆，自动跟随可以重新生效。
+      // 自动跟随打开不解除：它只在没手动关过时才会走到这里。
+      if (origin === "explicit") {
+        userClosedWorkspaceRef.current = false;
+      } else {
+        setWorkspaceHomeExplicit(false);
+      }
+      setWorkspaceOpenOrigin(origin);
+      setWorkspaceOpenRequested(true);
+      setIsRightCollapsed(false);
+    }
+  );
 
   /**
    * 收起整个工作区（用户点关闭 / 工作区首页成为唯一 tab 后被关闭）。
@@ -893,6 +939,9 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const collapseWorkspace = useMemoizedFn(() => {
     userClosedWorkspaceRef.current = true;
     setWorkspaceOpenRequested(false);
+    setWorkspaceOpenOrigin(null);
+    setWorkspaceHomeExplicit(false);
+    awaitingWorkspaceTabReportRef.current = false;
     collapseRightPanel();
   });
 
@@ -957,7 +1006,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
     (
       ref: ToolPreviewRef,
       model: ToolCardModel,
-      identityOverride?: AgentPreviewIdentity
+      identityOverride?: AgentPreviewIdentity,
+      origin: "auto" | "explicit" = "explicit"
     ) => {
       const toolCallId = ref.toolCallId || ref.rowId;
       if (!toolCallId) {
@@ -992,7 +1042,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
           fallbackModel: agentModel,
         },
       });
-      openRightWorkspace();
+      openRightWorkspace(origin);
       setActiveRunState({
         status: canonicalRunStatus,
       });
@@ -1030,6 +1080,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
       openRightWorkspace();
       return;
     }
+    setWorkspaceHomeExplicit(true);
     openWorkspaceIntent({ kind: "workspaceHome" });
     openRightWorkspace();
   });
@@ -1078,13 +1129,15 @@ const ChatView: CuteType.FC<Props> = (props) => {
     openRightWorkspace();
   });
 
-  const changeFile = useMemoizedFn((file: CHAT.TFile) => {
-    // 只打开右侧预览 tab；左侧文件管理仅由「查看当前会话的文件」入口进入
-    openRightWorkspace();
-    // 只写父级 intent，由当前会话自己的 ActionView 消费。不能在会话切换的
-    // 提交间隙直接写 ActionView ref：那一刻 ref 仍可能指向上一个会话的工作区。
-    openWorkspaceIntent({ kind: "file", file });
-  });
+  const changeFile = useMemoizedFn(
+    (file: CHAT.TFile, origin: "auto" | "explicit" = "explicit") => {
+      // 只打开右侧预览 tab；左侧文件管理仅由「查看当前会话的文件」入口进入
+      openRightWorkspace(origin);
+      // 只写父级 intent，由当前会话自己的 ActionView 消费。不能在会话切换的
+      // 提交间隙直接写 ActionView ref：那一刻 ref 仍可能指向上一个会话的工作区。
+      openWorkspaceIntent({ kind: "file", file });
+    }
+  );
 
   useEffect(() => {
     if (!streamLoading || !workspaceStreamTask) {
@@ -1107,7 +1160,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
         (candidate.relativePath || candidate.name) === displayPath
     );
     if (file) {
-      changeFile(file);
+      changeFile(file, "auto");
     }
   }, [changeFile, sessionWorkspaceFiles, streamLoading, workspaceStreamTask]);
 
@@ -1142,7 +1195,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
       return;
     }
     lastAutoOpenedSessionPreviewRef.current = intentKey;
-    changeFile(file);
+    changeFile(file, "auto");
   }, [
     changeFile,
     projectedTurnRequestIds,
@@ -1335,7 +1388,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     actionViewRef.current?.closeWorkspaceTab(
       taskTabKey(deepSearchReport.rowId)
     );
-    changeFile(file);
+    changeFile(file, "auto");
   }, [
     actionViewRef,
     changeFile,
@@ -1540,7 +1593,9 @@ const ChatView: CuteType.FC<Props> = (props) => {
     autoOpenedAgentRef.current = toolCallId;
     openAgentPanel(
       toolPreviewRefFromModel(match.model),
-      match.model
+      match.model,
+      undefined,
+      "auto"
     );
   }, [
     mainProjection.turns,
@@ -1699,7 +1754,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
         streamUrl: pendingDesktopStreamUrl,
       },
     });
-    openRightWorkspace();
+    openRightWorkspace("auto");
   });
 
   const closeDesktopPreview = useMemoizedFn((event?: Event) => {
@@ -1800,17 +1855,57 @@ const ChatView: CuteType.FC<Props> = (props) => {
     if (!isWorkspacePreviewableTask(workspaceStreamTask)) {
       return;
     }
+    // 内容就绪才开：主产物已进 catalog，或任务成功且 display 有内容；
+    // 深搜 / 浏览器过程面板运行中有内容即可（见 sentinel 判定）。
+    // 没就绪时不标记已跟随，等内容到达后 effect 重跑再开，不开空面板。
+    const primaryPath = workspaceStreamTask.files[0]?.path;
+    const primaryFile = primaryPath
+      ? sessionWorkspaceFiles.find(
+          (candidate) =>
+            (candidate.relativePath || candidate.name) === primaryPath
+        )
+      : undefined;
+    const display = workspaceStreamTask.display;
+    const hasDisplayContent =
+      display.kind === "deep_search"
+        ? Boolean(
+            display.query ||
+              display.answer ||
+              display.chapters?.length ||
+              display.sources?.length
+          )
+        : display.kind === "browser"
+          ? Boolean(display.url || display.title || display.steps?.length)
+          : display.kind === "artifacts"
+            ? Boolean(display.files?.length)
+            : display.kind === "text"
+              ? Boolean(display.summary?.trim() || display.text?.trim())
+              : Boolean(workspaceStreamTask.outputText.trim());
+    const contentReady = isWorkspaceTaskContentReady({
+      status: workspaceStreamTask.status,
+      kind: workspaceStreamTask.kind,
+      displayKind: display.kind,
+      hasPrimaryFile: Boolean(primaryFile),
+      hasDisplayContent,
+    });
+    const isCurrentTurn = currentTurnTaskKeys.has(taskKey);
     const isDataQuery = resolveTaskToolName(workspaceStreamTask) === "run_sql";
     const shouldFollow = isDataQuery
       ? isRunSqlPanelWorthy(workspaceStreamTask) &&
-        !userClosedWorkspaceRef.current
+        !userClosedWorkspaceRef.current &&
+        streamLoading &&
+        isCurrentTurn &&
+        contentReady
       : shouldAutoFollowWorkspaceTask({
-        workspaceVisible,
-        showAction,
-        hasLiveTask: true,
-        userClosedWorkspace: userClosedWorkspaceRef.current,
-        hasTabs: workspaceHasTabs,
-      });
+          workspaceVisible,
+          showAction,
+          hasLiveTask: true,
+          userClosedWorkspace: userClosedWorkspaceRef.current,
+          hasTabs: workspaceHasTabs,
+          streamLoading,
+          isCurrentTurn,
+          contentReady,
+        });
     if (!shouldFollow) {
       return;
     }
@@ -1834,15 +1929,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
 
     // 「跟随」跟的是这个任务**在展示什么**：有可预览主产物就开文件 tab，
     // 否则退回任务 tab。
-    const primaryPath = workspaceStreamTask.files[0]?.path;
-    const primaryFile = primaryPath
-      ? sessionWorkspaceFiles.find(
-          (candidate) =>
-            (candidate.relativePath || candidate.name) === primaryPath
-        )
-      : undefined;
     if (primaryFile) {
-      changeFile(primaryFile);
+      changeFile(primaryFile, "auto");
       return;
     }
 
@@ -1855,13 +1943,15 @@ const ChatView: CuteType.FC<Props> = (props) => {
         activate: dataQueryActivate,
       },
     });
-    openRightWorkspace();
+    openRightWorkspace("auto");
   }, [
     changeFile,
+    currentTurnTaskKeys,
     openWorkspaceIntent,
     openRightWorkspace,
     sessionWorkspaceFiles,
     showAction,
+    streamLoading,
     workspaceHasTabs,
     workspaceSessionKey,
     workspaceStreamTask,
@@ -1869,18 +1959,75 @@ const ChatView: CuteType.FC<Props> = (props) => {
   ]);
 
   /**
-   * ActionView 上报 tab 数量：只同步会话快照。
+   * ActionView 上报 tab 数量：同步会话快照，并确认 intent 消费后的真实 tab 数。
    *
-   * 最后一个预览标签被关闭时 ActionView 会补上工作区首页并保持面板展开，
-   * 不再用 `>0 → 0` 自动收起整个工作区；收起只由用户显式关闭触发。
+   * intent 还没被消费时上报的旧数量不能当确认（tab 可能马上就开出来）；
+   * 消费后上报的 0 / 只剩首页才是「没有内容」，由下面的 effect 清粘性
+   * 打开标志并收起，避免空面板或首页占着右侧横移主区。
    */
-  const handleWorkspaceTabsChange = useMemoizedFn((count: number) => {
-    setWorkspaceTabCounts((previous) =>
-      previous[workspaceSessionKey] === count
-        ? previous
-        : { ...previous, [workspaceSessionKey]: count }
-    );
-  });
+  const handleWorkspaceTabsChange = useMemoizedFn(
+    (count: number, onlyHomeTab: boolean) => {
+      if (!hasWorkspaceOpenIntent) {
+        awaitingWorkspaceTabReportRef.current = false;
+        // 从有 tab 掉到 0 / 只剩首页是用户关掉了内容：本轮不再自动弹回。
+        // intent 消费后一直是 0 则是打开没落成，不惩罚后续自动跟随。
+        const previousCount = workspaceTabCounts[workspaceSessionKey];
+        if (
+          workspaceOpenRequested &&
+          !workspaceHomeExplicit &&
+          previousCount !== undefined &&
+          previousCount > 0 &&
+          (count === 0 || onlyHomeTab)
+        ) {
+          userClosedWorkspaceRef.current = true;
+        }
+      }
+      setWorkspaceTabCounts((previous) =>
+        previous[workspaceSessionKey] === count
+          ? previous
+          : { ...previous, [workspaceSessionKey]: count }
+      );
+      setWorkspaceOnlyHomeTabs((previous) =>
+        previous[workspaceSessionKey] === onlyHomeTab
+          ? previous
+          : { ...previous, [workspaceSessionKey]: onlyHomeTab }
+      );
+    }
+  );
+
+  useEffect(() => {
+    const reportedTabCount = workspaceTabCounts[workspaceSessionKey];
+    const onlyHomeTab = workspaceOnlyHomeTabs[workspaceSessionKey] ?? false;
+    if (
+      !shouldCollapseWorkspaceAfterIntent({
+        hasPendingOpenIntent: hasWorkspaceOpenIntent,
+        workspaceOpenRequested,
+        explicitHome: workspaceHomeExplicit,
+        awaitingTabReport: awaitingWorkspaceTabReportRef.current,
+        reportedTabCount: reportedTabCount ?? null,
+        onlyHomeTab,
+      })
+    ) {
+      return;
+    }
+    // 只剩首页说明用户关掉了内容 tab：本轮不再自动弹回。
+    // tab 为 0 是打开没落成内容，不惩罚后续自动跟随。
+    if (onlyHomeTab) {
+      userClosedWorkspaceRef.current = true;
+    }
+    setWorkspaceOpenRequested(false);
+    setWorkspaceOpenOrigin(null);
+    setWorkspaceHomeExplicit(false);
+    collapseRightPanel();
+  }, [
+    collapseRightPanel,
+    hasWorkspaceOpenIntent,
+    workspaceHomeExplicit,
+    workspaceOnlyHomeTabs,
+    workspaceOpenRequested,
+    workspaceSessionKey,
+    workspaceTabCounts,
+  ]);
 
   const renderWorkspaceReopenTrigger = () =>
     !workspaceVisible ? (
@@ -2352,6 +2499,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
               renderSessionTab={active ? renderSessionTab : undefined}
               renderTaskTab={active ? renderTaskTab : undefined}
               onTabsChange={active ? handleWorkspaceTabsChange : undefined}
+              suppressAutoHomeTab={workspaceOpenOrigin === "auto"}
               workspaceCaption={snapshot.workspaceCaption}
               files={snapshot.files}
               plan={snapshot.plan}

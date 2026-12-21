@@ -496,3 +496,26 @@ export function toolChip(tool: ToolChipInput): string {
   }
 }
 
+/**
+ * 工具耗时文案。`approximate` 用于行时间戳派生的约数（createdAt→updatedAt），
+ * 与服务端实测耗时区分，避免把约数当精确值展示。
+ */
+export function formatToolDuration(
+  ms?: number,
+  approximate = false
+): string {
+  if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) {
+    return "";
+  }
+  const prefix = approximate ? "约" : "";
+  if (ms < 1000) {
+    return `${prefix}${Math.round(ms)}ms`;
+  }
+  const seconds = ms / 1000;
+  if (seconds < 60) {
+    return `${prefix}${seconds.toFixed(1)}s`;
+  }
+  const minutes = Math.floor(seconds / 60);
+  const rest = Math.round(seconds % 60);
+  return `${prefix}${minutes}m${rest > 0 ? ` ${rest}s` : ""}`;
+}

@@ -31,6 +31,21 @@ describe("toolCardModel", () => {
       row({ toolName: "Bash", status: "pendingApproval" })
     );
     expect(model.status).toBe("approval");
+    expect(model.durationMs).toBeUndefined();
+  });
+
+  it("终态耗时由行时间戳派生为约数，运行中与坏时间戳不给耗时", () => {
+    const done = row({ toolName: "workspace_grep", status: "success" });
+    done.updatedAt = "2026-12-11T00:00:02.500Z";
+    expect(toToolCardModel(done).durationMs).toBe(2500);
+
+    const running = row({ toolName: "workspace_grep", status: "running" });
+    running.updatedAt = "2026-12-11T00:00:02.500Z";
+    expect(toToolCardModel(running).durationMs).toBeUndefined();
+
+    const broken = row({ toolName: "workspace_grep", status: "success" });
+    broken.createdAt = "not-a-date";
+    expect(toToolCardModel(broken).durationMs).toBeUndefined();
   });
 
   it("只按 display.kind 分流，不再读旧 messageType/stage", () => {

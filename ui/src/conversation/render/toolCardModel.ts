@@ -47,6 +47,11 @@ type ToolCardBase = {
   truncated: boolean;
   argsStreaming: boolean;
   showArgStream: boolean;
+  /**
+   * 终态耗时约数（ms）：由行 `updatedAt - createdAt` 派生，含排队/审批等待，
+   * 只能标「约」展示；运行/审批中与时间戳不可用时为 undefined。
+   */
+  durationMs?: number;
 };
 
 export type ToolCardModel =
@@ -351,6 +356,22 @@ function deepSearchViewFromDisplay(
   });
 }
 
+function deriveDurationMs(
+  row: Pick<ConversationRow, "createdAt" | "updatedAt">,
+  status: ToolCardStatus
+): number | undefined {
+  if (status === "running" || status === "approval") {
+    return undefined;
+  }
+  const created = Date.parse(row.createdAt);
+  const updated = Date.parse(row.updatedAt);
+  if (!Number.isFinite(created) || !Number.isFinite(updated)) {
+    return undefined;
+  }
+  const diff = updated - created;
+  return diff >= 0 ? diff : undefined;
+}
+
 function baseFromToolCall(
   row: Extract<ConversationRow, { kind: "toolCall" }>
 ): ToolCardBase {
@@ -359,11 +380,13 @@ function baseFromToolCall(
   const outputText = text(payload.output?.text);
   const inputText = text(payload.inputText) || stringifyInput(payload.input);
   const argsStreaming = payload.status === "inputStreaming";
+  const status = mapDisplayStatus(payload, row.status);
   return {
     rowId: row.rowId,
     toolCallId: text(payload.toolCallId),
     toolName: text(payload.toolName),
-    status: mapDisplayStatus(payload, row.status),
+    status,
+    durationMs: deriveDurationMs(row, status),
     inputText,
     outputText,
     output: outputText ? outputText.split("\n") : [],
@@ -526,6 +549,12 @@ function fromSubagent(
     truncated: false,
     argsStreaming: false,
     showArgStream: false,
+    durationMs:
+      typeof payload.subAgentElapsedMs === "number" &&
+      Number.isFinite(payload.subAgentElapsedMs) &&
+      payload.subAgentElapsedMs >= 0
+        ? payload.subAgentElapsedMs
+        : deriveDurationMs(row, status),
     presentation: {
       kind: "agent",
       view,

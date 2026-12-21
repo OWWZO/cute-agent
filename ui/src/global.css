@@ -805,6 +805,11 @@ body {
   outline: none;
   box-shadow: var(--p-focus-ring);
 }
+/* Composer 自带容器焦点态，textarea 本身不再叠一层 ring（无 layer 覆盖，
+   否则压不过上面这条无 layer 的 :focus-visible）。 */
+.cute-input-flat textarea:focus-visible {
+  box-shadow: none;
+}
 button:not(:disabled),
 [role="button"],
 [role="menuitem"],

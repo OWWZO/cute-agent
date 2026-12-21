@@ -284,6 +284,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     recentSessionsLoadingMore,
     recentSessionsHasMore,
     refreshRecentSessions,
+    patchRecentSessionTitle,
     loadMoreRecentSessions,
     searchResults,
     searchLoading,
@@ -1001,21 +1002,68 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
 
   const handleRenameSession = useCallback(
     async (sessionId: string, title: string) => {
-      const result = await conversationHistoryApi.renameSession(sessionId, title);
-      setCurrentConversation((previous) =>
-        previous.sessionId === sessionId
-          ? {
-              ...previous,
-              title: result.title,
-              titleSource: result.titleSource,
-              chatTitle: result.title,
-            }
-          : previous
+      // 乐观更新：本地缓存 / recent 列表 / 当前会话三处先上新标题（custom
+      // 最高优先级，refresh 带回的旧标题盖不掉），失败整体回滚再抛给侧栏提示。
+      const previousLocal = localRecentConversationsRef.current.find(
+        (item) => item.sessionId === sessionId
       );
-      setSessionTreeRevision((revision) => revision + 1);
-      void refreshRecentSessions(true);
+      const previousRecent = recentSessions.find(
+        (item) => item.sessionId === sessionId
+      );
+      const previousCurrent =
+        currentConversationRef.current.sessionId === sessionId
+          ? currentConversationRef.current
+          : null;
+      const applyTitle = (
+        nextTitle: string,
+        titleSource: SessionTitleSource
+      ) => {
+        if (previousLocal) {
+          const nextLocal = localRecentConversationsRef.current.map((item) =>
+            item.sessionId === sessionId
+              ? { ...item, title: nextTitle, titleSource, chatTitle: nextTitle }
+              : item
+          );
+          localRecentConversationsRef.current = nextLocal;
+          setLocalRecentConversations(nextLocal);
+        }
+        patchRecentSessionTitle(sessionId, nextTitle, titleSource);
+        setCurrentConversation((previous) =>
+          previous.sessionId === sessionId
+            ? {
+                ...previous,
+                title: nextTitle,
+                titleSource,
+                chatTitle: nextTitle,
+              }
+            : previous
+        );
+      };
+      applyTitle(title, "custom");
+      try {
+        const result = await conversationHistoryApi.renameSession(
+          sessionId,
+          title
+        );
+        applyTitle(result.title, result.titleSource);
+        setSessionTreeRevision((revision) => revision + 1);
+        await refreshRecentSessions(true);
+      } catch (error) {
+        const rollbackTitle =
+          previousLocal?.title ||
+          previousRecent?.title ||
+          previousCurrent?.title ||
+          title;
+        const rollbackSource =
+          previousLocal?.titleSource ||
+          previousRecent?.titleSource ||
+          previousCurrent?.titleSource ||
+          "default";
+        applyTitle(rollbackTitle, rollbackSource);
+        throw error;
+      }
     },
-    [refreshRecentSessions]
+    [patchRecentSessionTitle, recentSessions, refreshRecentSessions]
   );
 
   const handleTurnSettled = useCallback(() => {

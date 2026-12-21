@@ -18,18 +18,26 @@ const session: ConversationSessionItem = {
 };
 
 describe("ConversationSessionActionMenu", () => {
-  it("renders the featured conversation management action", () => {
+  it("以 Radix DropdownMenu 触发器渲染 … 按钮（Portal 菜单防裁切）", () => {
     const html = renderToStaticMarkup(
       <ConversationSessionActionMenu
         session={session}
         canManageFeatured={true}
+        open={false}
+        onOpenChange={() => {}}
         onDelete={() => {}}
         onManageFeatured={() => {}}
         onRename={() => {}}
         onPin={() => {}}
-      />
+      >
+        <button type="button" aria-label="会话操作">
+          …
+        </button>
+      </ConversationSessionActionMenu>
     );
 
-    expect(html).toContain("设为精品");
+    expect(html).toContain('aria-label="会话操作"');
+    expect(html).toContain('aria-haspopup="menu"');
+    expect(html).toContain('aria-expanded="false"');
   });
 });

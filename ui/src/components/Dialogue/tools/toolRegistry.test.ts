@@ -1387,7 +1387,8 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     expect(html).not.toContain("搜索");
     expect(html).not.toContain("查找");
     expect(html).not.toContain("报告正文");
-    expect(html).not.toContain("cute-tool-row-toggle");
+    // 有入参/出参时可展开看结果与调用详情（链接本身仍可跳转）。
+    expect(html).toContain("cute-tool-row-toggle");
   });
 
   it("web_fetch 缺少域名时回退显示完整 URL，失败态保留错误原因", () => {
@@ -1413,7 +1414,7 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     expect(html).toContain("执行失败");
   });
 
-  it("search 只显示查找/列出摘要，不可展开", () => {
+  it("search 显示工具名与查询，可展开看出参；无入参出参时不可展开", () => {
     const findHtml = renderToStaticMarkup(
       expandedViewOf(
         modelOf({
@@ -1432,9 +1433,9 @@ describe("ZCode 对齐 · 专用工具卡", () => {
       )
     );
     expect(findHtml).toContain("搜索");
-    expect(findHtml).toContain("查找 Controller");
-    expect(findHtml).not.toContain("cute-tool-row-toggle");
-    expect(findHtml).not.toContain("found Controller");
+    expect(findHtml).toContain("Controller");
+    expect(findHtml).toContain("cute-tool-row-toggle");
+    expect(findHtml).toContain("found Controller");
 
     const listHtml = renderToStaticMarkup(
       viewOf(
@@ -1448,7 +1449,7 @@ describe("ZCode 对齐 · 专用工具卡", () => {
         })
       )
     );
-    expect(listHtml).toContain("列出 src/components");
+    expect(listHtml).toContain("src/components");
     expect(listHtml).not.toContain("cute-tool-row-toggle");
   });
 

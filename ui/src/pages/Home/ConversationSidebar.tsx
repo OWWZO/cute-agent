@@ -526,16 +526,6 @@ const ConversationSidebar = memo(function ConversationSidebar(
     [onSearchSessions]
   );
 
-  const handleMoreClick = useCallback(
-    (e: React.MouseEvent, sessionId: string) => {
-      e.stopPropagation();
-      setExpandedSessionId((prev) =>
-        prev === sessionId ? null : sessionId
-      );
-    },
-    []
-  );
-
   const handleRecentSessionsScroll = useCallback(() => {
     const element = recentSessionsListRef.current;
     if (
@@ -618,37 +608,53 @@ const ConversationSidebar = memo(function ConversationSidebar(
     setRenaming(null);
   }, []);
 
-  const commitRename = useCallback(async () => {
-    if (!renaming || renameSubmittingRef.current) {
-      return;
-    }
-    const { sessionId, originalTitle, draft } = renaming;
-    const nextTitle = draft.trim();
-    if (!nextTitle || nextTitle === originalTitle) {
+  const commitRename = useCallback(
+    async (source: "enter" | "blur" = "enter") => {
+      if (!renaming || renameSubmittingRef.current) {
+        return;
+      }
+      const { sessionId, originalTitle, draft } = renaming;
+      const nextTitle = draft.trim();
+      if (!nextTitle) {
+        // 空标题不静默吞掉：回车时留在编辑态改，失焦时取消并说明。
+        toast.warning("标题不能为空");
+        if (source === "blur") {
+          setRenaming(null);
+        }
+        return;
+      }
+      if (nextTitle === originalTitle.trim()) {
+        if (source === "enter") {
+          toast.warning("标题未修改");
+        }
+        setRenaming(null);
+        return;
+      }
+      if (!onRenameSession) {
+        toast.warning("当前会话不支持重命名");
+        setRenaming(null);
+        return;
+      }
+      renameSubmittingRef.current = true;
+      setRenameSubmitting(true);
+      // 先关编辑框，让乐观标题直接上行；失败再带着草稿重新打开。
       setRenaming(null);
-      return;
-    }
-    if (!onRenameSession) {
-      setRenaming(null);
-      return;
-    }
-    renameSubmittingRef.current = true;
-    setRenameSubmitting(true);
-    try {
-      await onRenameSession(sessionId, nextTitle);
-      setRenaming((current) =>
-        current?.sessionId === sessionId ? null : current
-      );
-    } catch (error) {
-      console.error("重命名会话失败", error);
-      toast.error(
-        error instanceof Error ? error.message : "重命名失败，请稍后重试"
-      );
-    } finally {
-      renameSubmittingRef.current = false;
-      setRenameSubmitting(false);
-    }
-  }, [onRenameSession, renaming]);
+      try {
+        await onRenameSession(sessionId, nextTitle);
+        toast.success("已重命名");
+      } catch (error) {
+        console.error("重命名会话失败", error);
+        toast.error(
+          error instanceof Error ? error.message : "重命名失败，请稍后重试"
+        );
+        setRenaming({ sessionId, originalTitle, draft: nextTitle });
+      } finally {
+        renameSubmittingRef.current = false;
+        setRenameSubmitting(false);
+      }
+    },
+    [onRenameSession, renaming]
+  );
 
 
   const renderSessionRow = (
@@ -770,13 +776,17 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 );
               }}
               onBlur={() => {
-                void commitRename();
+                void commitRename("blur");
               }}
               onKeyDown={(e) => {
                 e.stopPropagation();
+                // 输入法选词的回车 / Esc 不提交、不取消重命名。
+                if (e.nativeEvent.isComposing || e.keyCode === 229) {
+                  return;
+                }
                 if (e.key === "Enter") {
                   e.preventDefault();
-                  void commitRename();
+                  void commitRename("enter");
                 }
                 if (e.key === "Escape") {
                   e.preventDefault();
@@ -822,21 +832,38 @@ const ConversationSidebar = memo(function ConversationSidebar(
           ) : null}
           <span
             className={cn(
-              "absolute right-1 top-1/2 z-[2] -translate-y-1/2 transition-opacity",
+              "absolute right-1 top-1/2 z-[2] -translate-y-1/2 transition-opacity focus-within:pointer-events-auto focus-within:opacity-100",
               isHovered || isExpanded
                 ? "opacity-100"
                 : "pointer-events-none opacity-0"
             )}
           >
-            <button
-              type="button"
-              onClick={(e) =>
-                handleMoreClick(e, session.sessionId)
+            <ConversationSessionActionMenu
+              session={session}
+              canManageFeatured={canFeatureConversationSession(session)}
+              open={isExpanded}
+              onOpenChange={(nextOpen) =>
+                setExpandedSessionId(nextOpen ? session.sessionId : null)
               }
-              className="rounded-md bg-chat-surface-muted p-0.5 text-chat-text-muted transition-colors hover:text-chat-text"
+              onManageFeatured={handleManageFeatured}
+              onRename={startRename}
+              onPin={(targetSession) =>
+                handleConsoleAction("pin", targetSession)
+              }
+              onDelete={(targetSession) =>
+                handleConsoleAction("delete", targetSession)
+              }
             >
-              <MoreHorizontal className="h-3.5 w-3.5" />
-            </button>
+              <button
+                type="button"
+                aria-label="会话操作"
+                // 开菜单不能冒泡成行选中；开合由 Radix Trigger 接管。
+                onClick={(e) => e.stopPropagation()}
+                className="rounded-md bg-chat-surface-muted p-0.5 text-chat-text-muted transition-colors hover:text-chat-text"
+              >
+                <MoreHorizontal className="h-3.5 w-3.5" />
+              </button>
+            </ConversationSessionActionMenu>
           </span>
         </div>
 
@@ -867,22 +894,6 @@ const ConversationSidebar = memo(function ConversationSidebar(
           </div>
         ) : null}
 
-        {isExpanded && (
-          <ConversationSessionActionMenu
-            session={session}
-            canManageFeatured={canFeatureConversationSession(
-              session
-            )}
-            onManageFeatured={handleManageFeatured}
-            onRename={startRename}
-            onPin={(targetSession) =>
-              handleConsoleAction("pin", targetSession)
-            }
-            onDelete={(targetSession) =>
-              handleConsoleAction("delete", targetSession)
-            }
-          />
-        )}
       </div>
     );
   };
@@ -1069,8 +1080,8 @@ const ConversationSidebar = memo(function ConversationSidebar(
                           style={{
                             transform: `translateY(${virtualRow.start}px)`,
                             paddingBottom: SIDEBAR_ROW_GAP_PX,
-                            // 菜单是绝对定位浮层，行 wrapper 的 transform
-                            // 会建堆叠上下文；开菜单的行抬高，避免被下一行盖住
+                            // 开菜单的行保持挂载（虚拟化 pin），
+                            // 触发器不能随滚动卸载导致菜单锚点丢失
                             zIndex:
                               session.sessionId === expandedSessionId
                                 ? 20

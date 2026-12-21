@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   hasWorkspaceSurface,
+  isWorkspaceTaskContentReady,
   resolveAutoFollowTabKind,
   resolveTaskWorkspaceTarget,
   shouldAutoFollowWorkspaceTask,
+  shouldCollapseWorkspaceAfterIntent,
 } from "./workspaceTabSentinel";
 
 describe("hasWorkspaceSurface", () => {
@@ -54,6 +56,9 @@ describe("shouldAutoFollowWorkspaceTask", () => {
     hasLiveTask: true,
     userClosedWorkspace: false,
     hasTabs: false,
+    streamLoading: true,
+    isCurrentTurn: true,
+    contentReady: true,
   };
 
   it("工作区收起 + 流里有可渲染任务 → 自动跟随（展开并开一个真实 tab）", () => {
@@ -83,6 +88,18 @@ describe("shouldAutoFollowWorkspaceTask", () => {
       ...base,
       hasTabs: true
     })).toBe(false);
+  });
+
+  it("非运行态 / 非当前轮 / 内容未就绪 → 不展开（避免空面板横移）", () => {
+    expect(
+      shouldAutoFollowWorkspaceTask({ ...base, streamLoading: false })
+    ).toBe(false);
+    expect(
+      shouldAutoFollowWorkspaceTask({ ...base, isCurrentTurn: false })
+    ).toBe(false);
+    expect(
+      shouldAutoFollowWorkspaceTask({ ...base, contentReady: false })
+    ).toBe(false);
   });
 
   it("没有流式意图或没有可渲染任务 → 不展开（避免空白面板）", () => {
@@ -177,5 +194,117 @@ describe("resolveAutoFollowTabKind", () => {
       })
     );
     expect(target).toBe("file");
+  });
+});
+
+describe("isWorkspaceTaskContentReady", () => {
+  it("主产物已进 catalog → 就绪", () => {
+    expect(
+      isWorkspaceTaskContentReady({
+        status: "running",
+        displayKind: "artifacts",
+        hasPrimaryFile: true,
+        hasDisplayContent: false,
+      })
+    ).toBe(true);
+  });
+
+  it("任务成功且 display 有内容 → 就绪；运行中普通任务未就绪", () => {
+    expect(
+      isWorkspaceTaskContentReady({
+        status: "ok",
+        displayKind: "artifacts",
+        hasPrimaryFile: false,
+        hasDisplayContent: true,
+      })
+    ).toBe(true);
+    expect(
+      isWorkspaceTaskContentReady({
+        status: "running",
+        displayKind: "artifacts",
+        hasPrimaryFile: false,
+        hasDisplayContent: true,
+      })
+    ).toBe(false);
+  });
+
+  it("深搜 / 浏览器过程面板运行中有内容即可开", () => {
+    expect(
+      isWorkspaceTaskContentReady({
+        status: "running",
+        kind: "deep_search",
+        displayKind: "deep_search",
+        hasPrimaryFile: false,
+        hasDisplayContent: true,
+      })
+    ).toBe(true);
+    expect(
+      isWorkspaceTaskContentReady({
+        status: "running",
+        displayKind: "browser",
+        hasPrimaryFile: false,
+        hasDisplayContent: true,
+      })
+    ).toBe(true);
+    expect(
+      isWorkspaceTaskContentReady({
+        status: "running",
+        kind: "deep_search",
+        displayKind: "deep_search",
+        hasPrimaryFile: false,
+        hasDisplayContent: false,
+      })
+    ).toBe(false);
+  });
+});
+
+describe("shouldCollapseWorkspaceAfterIntent", () => {
+  const base = {
+    hasPendingOpenIntent: false,
+    workspaceOpenRequested: true,
+    explicitHome: false,
+    awaitingTabReport: false,
+    reportedTabCount: 0,
+    onlyHomeTab: false,
+  };
+
+  it("intent 已消费且 tab 确认为 0 / 只剩首页 → 收起", () => {
+    expect(shouldCollapseWorkspaceAfterIntent(base)).toBe(true);
+    expect(
+      shouldCollapseWorkspaceAfterIntent({
+        ...base,
+        reportedTabCount: 1,
+        onlyHomeTab: true,
+      })
+    ).toBe(true);
+  });
+
+  it("等 tab 上报 / intent 未消费 / 显式首页 / 有内容 tab → 不收起", () => {
+    expect(
+      shouldCollapseWorkspaceAfterIntent({ ...base, awaitingTabReport: true })
+    ).toBe(false);
+    expect(
+      shouldCollapseWorkspaceAfterIntent({
+        ...base,
+        reportedTabCount: null,
+      })
+    ).toBe(false);
+    expect(
+      shouldCollapseWorkspaceAfterIntent({
+        ...base,
+        hasPendingOpenIntent: true,
+      })
+    ).toBe(false);
+    expect(
+      shouldCollapseWorkspaceAfterIntent({
+        ...base,
+        reportedTabCount: 1,
+        onlyHomeTab: true,
+        explicitHome: true,
+      })
+    ).toBe(false);
+    expect(
+      shouldCollapseWorkspaceAfterIntent({ ...base, reportedTabCount: 2 })
+    ).toBe(false);
   });
 });

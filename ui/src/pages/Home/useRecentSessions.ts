@@ -124,6 +124,27 @@ export function useRecentSessions() {
       });
   }, [applySessionPage]);
 
+  /**
+   * 本地 patch 一条会话标题（重命名乐观更新 / 回滚用）。
+   * recent 与搜索结果两份列表一起改，服务端 refresh 到达后以服务端为准。
+   */
+  const patchRecentSessionTitle = useCallback(
+    (
+      sessionId: string,
+      title: string,
+      titleSource: ConversationSessionItem["titleSource"]
+    ) => {
+      const patch = (items: ConversationSessionItem[]) =>
+        items.map((item) =>
+          item.sessionId === sessionId ? { ...item, title, titleSource } : item
+        );
+      sessionsRef.current = patch(sessionsRef.current);
+      setRecentSessions((previous) => patch(previous));
+      setSearchResults((previous) => (previous ? patch(previous) : previous));
+    },
+    []
+  );
+
   const scheduleSearch = useCallback((trimmed: string) => {
     const version = searchVersionRef.current;
     setSearchLoading(true);
@@ -214,6 +235,7 @@ export function useRecentSessions() {
     searchResults,
     searchLoading,
     refreshRecentSessions,
+    patchRecentSessionTitle,
     loadMoreRecentSessions,
     searchSessions,
   };

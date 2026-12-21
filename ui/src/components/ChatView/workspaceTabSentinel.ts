@@ -37,6 +37,12 @@ export function shouldAutoFollowWorkspaceTask(params: {
   hasLiveTask: boolean;
   userClosedWorkspace: boolean;
   hasTabs: boolean;
+  /** 只有本轮流式运行中才自动跟随；历史会话靠文件清单预览入口，不抢面板。 */
+  streamLoading: boolean;
+  /** 任务属于当前（最后一）轮；旧轮任务在切会话/新一轮未投影时不自动开。 */
+  isCurrentTurn: boolean;
+  /** 内容已就绪（见 isWorkspaceTaskContentReady），没就绪先不开空面板。 */
+  contentReady: boolean;
 }): boolean {
   const {
     workspaceVisible,
@@ -44,12 +50,73 @@ export function shouldAutoFollowWorkspaceTask(params: {
     hasLiveTask,
     userClosedWorkspace,
     hasTabs,
+    streamLoading,
+    isCurrentTurn,
+    contentReady,
   } = params;
 
   if (workspaceVisible || userClosedWorkspace || hasTabs) {
     return false;
   }
+  if (!streamLoading || !isCurrentTurn || !contentReady) {
+    return false;
+  }
   return showAction && hasLiveTask;
+}
+
+/**
+ * 自动跟随的内容就绪判定：面板打开时里面必须已有可看的东西。
+ *
+ * - 主产物文件已进 catalog → 开文件 tab，内容确定；
+ * - 任务已成功且 display 有内容 → 开任务 tab；
+ * - 深搜 / 浏览器是过程型面板，运行中 display 有内容即可开（回归保护，
+ *   不能等终态才开，否则过程面板失去意义）。
+ */
+export function isWorkspaceTaskContentReady(params: {
+  status: string;
+  kind?: string;
+  displayKind?: string;
+  hasPrimaryFile: boolean;
+  hasDisplayContent: boolean;
+}): boolean {
+  if (params.hasPrimaryFile) {
+    return true;
+  }
+  if (!params.hasDisplayContent) {
+    return false;
+  }
+  if (params.status === "ok") {
+    return true;
+  }
+  return params.kind === "deep_search" || params.displayKind === "browser";
+}
+
+/**
+ * intent 被消费后，工作区是否应清掉粘性打开标志并收起。
+ *
+ * 必须等 ActionView 在 intent 消费之后上报过一次真实 tab 数
+ * （`awaitingTabReport` 为 false 且 `reportedTabCount` 非 null）才判定，
+ * 否则会在 tab 还没上报时误收刚打开的面板。tab 为 0 或只剩工作区首页
+ * 都算没有内容；用户显式打开的首页除外。
+ */
+export function shouldCollapseWorkspaceAfterIntent(params: {
+  hasPendingOpenIntent: boolean;
+  workspaceOpenRequested: boolean;
+  explicitHome: boolean;
+  awaitingTabReport: boolean;
+  reportedTabCount: number | null;
+  onlyHomeTab: boolean;
+}): boolean {
+  if (
+    params.hasPendingOpenIntent ||
+    !params.workspaceOpenRequested ||
+    params.explicitHome ||
+    params.awaitingTabReport ||
+    params.reportedTabCount === null
+  ) {
+    return false;
+  }
+  return params.reportedTabCount === 0 || params.onlyHomeTab;
 }
 
 /** 深度研究任务的 messageType：过程阶段开任务 tab，最终报告有文件时开文件 tab。 */
