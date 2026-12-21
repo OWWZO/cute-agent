@@ -100,6 +100,7 @@
 
 | 门禁 | 命令 | 状态 |
 |------|------|------|
+| CSS 级联 + 同作用域重复 token | `pnpm audit:css:check`（`scripts/audit-css-cascade.mjs`） | 已接入：同作用域自定义属性重复定义基线 0（2026-12-21 清掉 global.css 37 处后新增此规则；.dark/@media/@layer/@theme inline 为不同作用域不误报） |
 | 颜色 + 动效零散写 | `pnpm check:tokens`（`scripts/check-design-tokens.mjs`） | 已接入：591 文件 0 违规（含 `duration-[...]` / `ease-[cubic-bezier]` / 内联 transition 校验）；**2026-12-18 复测：初始 2 处违规（SchemaToolCall 任意字号），已修复，见上方阶段 0** |
 | 类型检查 | `npx tsc --noEmit` | 已通过 |
 | Lint（改动文件） | `npx eslint <changed files>` | 已通过：本轮改动文件 0 error |
@@ -133,3 +134,11 @@
 - [x] M legacy shape convergence, dead rules removed, chart colors read tokens
 - [x] N auth components merged into main ui
 - [ ] Login-state screenshot baseline (needs Wang preview; localhost unreachable from agent browser)
+
+## 2026-12-21 前端地层优化第 1 步：清 global.css 重复定义
+
+- [x] 同作用域重复 token 清零：37 组（:root 31 / .dark 5 / @theme inline 1），删旧定义、保留最后生效值（除防复发条的注释 bug 修复外视觉零变化）；github-markdown.css 另有 1 处同值冗余（.markdown-body --fgColor-accent）一并删除，其余 CSS 文件为 0
+- [x] 防复发：`audit-css-cascade.mjs` 新增同作用域自定义属性重复检查 + CSS 解析失败拦截，`audit:css:check` 基线均 0（顺带修复注释 `--chat-*/` 提前闭合导致 global.css 无法解析、亮色 `--apple-bg-elevated-2` 被吞的 bug，恢复 #ffffff）
+- [x] 字体包与字体栈对齐：SF 优先、Inter 承接非苹果平台，`@fontsource-variable/inter` 保留加载（DESIGN.md §1.5）
+- [x] global.css 文件头与各段过时注释（--chat-*/--zc-*/Kimi 家族）更新为空壳清理
+- [ ] 登录态截图基线（需王预览；同上）

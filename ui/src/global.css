@@ -9,80 +9,37 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Token ownership:
- * - --chat-*: public business token API.
- * - --color-*: Kimi content-layer compatibility; do not add new UI usages.
- * - --zc-*: internal ZCode implementation; consume semantic utilities instead.
- * - --background / --foreground / ...: shadcn compatibility aliases.
+ * Token ownership (2026-12-21, duplicate-definition cleanup):
+ * - --apple-*: the single semantic source of truth (Apple layer below).
+ * - --color-* / --text-ui-* / --radius-* / --shadow-* in @theme inline:
+ *   Tailwind utility registrations only; values point at --apple-* or at
+ *   the same-named runtime token. They are not a second value family.
+ * - --radius-* / --shadow-* / --duration-* / --ease-* / --font-ui and the
+ *   other geometry/motion/type tokens: exactly ONE definition per scope
+ *   (:root, .dark, @media ...). .dark and @media blocks are intentional
+ *   overrides, not duplicates. Never re-define a token later in the file
+ *   to override it -- edit the original definition.
+ *   scripts/audit-css-cascade.mjs (--check) fails on same-scope duplicates.
+ * - Fonts: @fontsource-variable/inter above is load-bearing. --font-ui is
+ *   SF-first on Apple platforms and falls through to Inter Variable on
+ *   Windows/Linux; the Auth liquid-glass page also reads Inter directly
+ *   via --font-inter. Do not drop the import without changing the stack.
  */
 :root {
-  /* Editorial Tech Color System - neutral white surfaces */
-  /* shadcn neutral hover surface, not the brand accent. Use --chat-accent for interaction. */
-
-  /* Editorial Borders - refined */
-
-  /* Radius - larger, softer */
-  --radius: 0.5rem;
-  --radius-sm: 0.25rem;
-  --radius-md: 0.375rem;
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.75rem;
-  --radius-2xl: 1rem;
-  --radius-3xl: 1.5rem;
+  /* Spacing / type primitives. Radius, shadow, motion and --font-ui are
+     defined once in the Apple layer below -- not here. */
   --radius-full: 9999px;
 
-  /* Chat System Colors - oklch with warm tint */
-  /* 表面色分三层：--zc-* 原始色板（私有）→ --color-* 应用语义 → --chat-* 聊天皮肤。
-     chat-surface 是白卡，color-surface 是应用画布，值不同是有意的。 */
-  /* Category tab active state (warm accent pair) */
-
-  /* Kimi design-tokens v2 (additive; tool cards / markdown skin consume these) */
-  /* 工具卡运行态扫光（对齐 ZCode --animated-gradient-text-*）：strong 为常态字色，
-     soft 是掠过时被“擦淡”的那一段。两色必须同源，否则 background-clip:text 会出现色偏。 */
-  /* The single interaction blue. --chat-accent aliases this value. */
-  /* Chat accent → kimi v2（单一真相源） */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --p-ic-md: 18px;
-  --p-focus-ring: 0 0 0 3px var(--apple-accent-soft);
   --p-table-cell-max: 700px;
   --content-font-size: 15px;
   --leading-tight: 1.25;
-  --leading-normal: 1.5;
   --leading-relaxed: 1.7;
   --weight-medium: 500;
   --weight-strong: 700;
-  --font-ui:
-    "Inter Variable",
-    "Inter",
-    -apple-system,
-    BlinkMacSystemFont,
-    "SF Pro Text",
-    "Segoe UI",
-    "PingFang SC",
-    "Microsoft YaHei UI",
-    "Noto Sans CJK SC",
-    system-ui,
-    sans-serif;
-  --duration-fast: 120ms;
-  --duration-base: 160ms;
-  --duration-slow: 260ms;
-
-  /* Status Colors - semantic, theme-aware */
-
-  /* JSON viewer — flat chat surface, no warm nested frame */
-
-  /* 固定深色代码块（工具出入参 / Prompt 原文），不随主题翻转 */
-
-  /* Editorial Shadows - refined depth */
-  --shadow-xs: 0 1px 2px oklch(0 0 0 / 0.02);
-  --shadow-sm: 0 1px 6px oklch(0 0 0 / 0.035), 0 1px 2px oklch(0 0 0 / 0.02);
-  --shadow-md: 0 2px 12px oklch(0 0 0 / 0.045), 0 1px 4px oklch(0 0 0 / 0.025);
-  --shadow-lg: 0 6px 24px oklch(0 0 0 / 0.055), 0 2px 8px oklch(0 0 0 / 0.03);
-  --shadow-xl: 0 10px 36px oklch(0 0 0 / 0.07), 0 4px 12px oklch(0 0 0 / 0.035);
-  --shadow-glow: 0 0 0 3px rgb(0 122 255 / 0.18);
-  --shadow-elevated: 0 20px 60px oklch(0 0 0 / 0.1), 0 8px 24px oklch(0 0 0 / 0.06);
 
   /* Layout */
   /* 内容宽度容器三档（阶段3）：工作台 / 内容 / 阅读 */
@@ -91,7 +48,7 @@
   --container-composer: 920px;
   --container-reading: 760px;
 
-  /* Typography - Editorial */
+  /* Typography: --font-sans aliases --font-ui (Apple layer below). */
   --font-sans: var(--font-ui);
   --font-mono:
     "JetBrains Mono",
@@ -102,117 +59,25 @@
     "Microsoft YaHei UI",
     "Noto Sans CJK SC",
     monospace;
-  /* 全局画布：保留 Manus 灰底 */
-
-  /* Motion tokens (Kimi ease-out) */
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
-  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  --duration-press: 150ms;
-  --duration-tooltip: 150ms;
-  --duration-dropdown: 200ms;
-  --duration-panel: 250ms;
-  --duration-modal: 300ms;
-  --duration-message: 220ms;
 }
 
 .dark {
   color-scheme: dark;
 
-  /* Category tab active state: dark uses surface level + warm border */
-
-  /* 工具卡运行态扫光：暗色下 strong 必须够亮，soft 用同色低透明，
-     否则 background-clip:text 会把整段文字压成不可读的深灰。 */
-
-  /* Status Colors - dark mode */
-
-  /* JSON viewer — flat chat surface, no warm nested frame */
-
-  --shadow-xs: 0 1px 2px oklch(0 0 0 / 0.3);
-  --shadow-sm: 0 2px 8px oklch(0 0 0 / 0.4), 0 1px 2px oklch(0 0 0 / 0.2);
-  --shadow-md: 0 4px 20px oklch(0 0 0 / 0.5), 0 2px 8px oklch(0 0 0 / 0.3);
-  --shadow-lg: 0 8px 32px oklch(0 0 0 / 0.6), 0 4px 12px oklch(0 0 0 / 0.3);
-  --shadow-xl: 0 12px 48px oklch(0 0 0 / 0.7), 0 6px 20px oklch(0 0 0 / 0.4);
-
 }
 
-/* ==========================================================================
-   ZCode Design System — semantic token layer
-   Source of truth: D:\zcode\zcode\ZCode-main\DESIGN.md
-
-   Raw values live under a private `--zc-*` namespace so they can never
-   collide with the legacy Editorial Tech / Kimi variables (--color-surface,
-   --color-action, --color-hover … are still consumed by unmigrated code via
-   var()). Components must NOT read `--zc-*` directly — use the semantic
-   Tailwind utilities registered at the bottom of this block:
-   bg-card / bg-surface / text-foreground-subtle / border-card-border /
-   text-ui-base …
-
-   Typography: every interface size derives from --ui-font-size (default 14px).
-   Never mutate html { font-size } to scale the UI — only --ui-font-size.
-   ========================================================================== */
+/* Interface type scale knob: every interface size derives from
+   --ui-font-size (default 14px). Never mutate html { font-size } to
+   scale the UI -- only --ui-font-size. */
 
 :root {
   /* --- Typography scale (single knob) --- */
   --ui-font-size: 14px;
 
-  /* --- Geometry --- */
-  /* ZCode rounded-xs：用户气泡右上小角（rounded-tr-xs）。Tailwind 默认 0.125rem。 */
-  --radius-xs: 2px;
-  /* Workspace frame 圆角。ZCode 用变量控制，便于 Linux 外壳 16px 场景换挡。 */
-  --workspace-panel-radius: 12px;
-
-  /* --- Structural layout surfaces --- */
-
-  /* --- Content surfaces --- */
-
-  /* --- Editable fields --- */
-
-  /* --- Text hierarchy (independent from size) --- */
-
-  /* --- Borders --- */
-
-  /* --- Brand (sparse and intentional: key emphasis, links, active) --- */
-  /* ZCode "Accent Surface": weak emphasis blocks, selected highlights */
-
-  /* --- Generic interaction state --- */
-
-  /* --- Semantic feedback --- */
-
-  /* --- Blocking interaction (waiting badges share one confirmation treatment) --- */
-
-  /* --- Workflow timeline (feature-scoped) --- */
-
-  /* --- Overlays --- */
-
-  /* --- Text search highlight (never for decoration) --- */
-
-  /* --- Diff (must not borrow generic success/destructive) --- */
 }
 
-.dark {
-
-
-
-
-
-
-
-
-
-
-
-
-}
-
-/* Zai variants — active light/dark experiences. They only re-point the
-   `--zc-*` raw values, so every semantic utility follows automatically. */
-.zai-light {
-}
-
-/* Semantic utilities. `inline` keeps the generated utility pointing at the
-   live `--zc-*` variable, so .dark / .zai-* overrides work with no ordering
-   dependency and never clobber the legacy --color-* variables. */
+/* Semantic utilities. `inline` keeps each generated utility pointing at
+   the live --apple-* variable, so .dark overrides need no ordering tricks. */
 @theme inline {
   /* --- text-ui-* : the only permitted interface type scale --- */
   --text-ui-2xs: calc(var(--ui-font-size) - 5px); /* 9px  — graph axis furniture only */
@@ -270,7 +135,6 @@
   /* --- Semantic feedback --- */
   --color-success: var(--apple-success);
   --color-success-foreground: var(--apple-on-accent);
-  --color-warning: var(--apple-warning);
   --color-warning-foreground: var(--apple-on-accent);
   --color-destructive-foreground: var(--apple-on-accent);
   --color-idle-task: var(--apple-label-3);
@@ -334,11 +198,9 @@
   --radius-3xl: var(--radius-3xl);
 }
 
-/* 阶段1（2026-12-18）：语义工具类唯一消费面。
-   业务代码禁止再写 text-[var(--chat-*)] / bg-[var(--color-*)] 任意值直引，
-   一律用下面注册的语义类（text-chat-text / bg-danger-soft / text-action …）。
-   inline 映射保证工具类等值指向原变量，零视觉变化；后续收敛只改这里的指向。
-   侧边栏灰（--chat-nav 等）按产品决策不改值，仅注册类名。 */
+/* Semantic utility registrations (chat/status/action names): values
+   point at --apple-*; business code uses these utilities instead of
+   arbitrary-value var() references. Sidebar gray keeps its value. */
 @theme inline {
   --color-chat-text: var(--apple-label);
   --color-chat-text-soft: var(--apple-label-2);
@@ -450,9 +312,7 @@
 @import './assets/styles/github-markdown.css' layer(components);
 @import './components/chat/chat-shell.css' layer(components);
 
-
 @config '../tailwind.config.js';
-
 
 @theme {
   --default-transition-duration: 0.15s;
@@ -468,7 +328,6 @@
     }
   }
 }
-
 
 html,
 body {
@@ -621,11 +480,13 @@ body {
    Apple Design unified semantic layer (2026-12-20)
    Sources: Apple HIG semantic colors (dickwu/apple-design skill references),
    apple.com DESIGN.md (VoltAgent extraction), naplesblue/apple-liquid-glass
-   tokens.css. This block is the single source of truth: --chat-* / --color-*
-   (Kimi) / --zc-* (ZCode) / shadcn aliases below only re-point at --apple-*.
-   Blue: HIG system blue #007aff (dark #0a84ff) is the ONLY interaction blue;
-   #0066cc survives solely as its hover derivation. OpenUI --iui-*, DataChat
-   chart colors and github-markdown stay exempt (DESIGN.md section 11).
+   tokens.css. --apple-* below is the single source of truth; the former
+   --chat-* / --zc-* / Kimi value families and shadcn aliases are deleted.
+   Only the @theme inline --color-* utility registrations above remain,
+   pointing at --apple-*. Blue: HIG system blue #007aff (dark #0a84ff) is
+   the ONLY interaction blue; #0066cc survives solely as hover derivation.
+   OpenUI --iui-*, DataChat chart colors and github-markdown variable
+   names stay as component APIs (DESIGN.md section 11), values on --apple-*.
    ========================================================================== */
 :root {
   --apple-label: #1d1d1f;
@@ -655,8 +516,7 @@ body {
   --apple-sidebar: #f2f2f2;
   --apple-switch-on: #34c759;
   --apple-switch-off: #e9e9ea;
-  /* expanded semantics (2026-12-20 da-yi-tong): every former --chat-*/--zc-*/
-     --color-*(Kimi)/shadcn reference now resolves to one of these names. */
+  /* expanded semantics (2026-12-20): former family references resolve here. */
   --apple-bg-elevated-2: #ffffff;
   --apple-surface-muted: #ececf0;
   --apple-hover: rgba(0, 0, 0, 0.045);
@@ -745,19 +605,14 @@ body {
   --shadow-glow: 0 0 0 4px rgba(0, 122, 255, 0.18);
   --p-focus-ring: 0 0 0 4px rgba(0, 122, 255, 0.18);
 
-  /* type: SF first where present, Inter/PingFang/YaHei elsewhere */
+  /* type: SF first where present, Inter/PingFang/YaHei elsewhere.
+     Inter Variable is the Latin face on Windows/Linux -- keep the
+     @fontsource-variable/inter import at the top of this file. */
   --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
     "Inter Variable", Inter, "PingFang SC", "Hiragino Sans GB",
     "Microsoft YaHei UI", "Noto Sans CJK SC", "Segoe UI", system-ui, sans-serif;
   --leading-normal: 1.55;
 
-  /* shadcn aliases */
-
-  /* chat skin family */
-
-  /* Kimi content family */
-
-  /* ZCode family */
 }
 .dark {
   --apple-label: #f5f5f7;
@@ -838,8 +693,6 @@ body {
   --shadow-elevated: var(--apple-shadow-overlay);
   --shadow-glow: 0 0 0 4px rgba(10, 132, 255, 0.24);
   --p-focus-ring: 0 0 0 4px rgba(10, 132, 255, 0.24);
-}
-.zai-light {
 }
 
 /* ==========================================================================

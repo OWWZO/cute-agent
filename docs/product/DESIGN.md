@@ -88,9 +88,18 @@ Cute 是一个**工作台**，不是一个橱窗。界面本身就是能力的�
 上游指出：非苹果平台用 Inter 近似 SF Pro，且需 `-0.01em` 修正。
 我们有额外约束——**中文回退字体必须显式声明**，否则不同系统下渲染差异极大。
 
+实际字体栈（`global.css` 中 `--font-ui` 唯一定义，`--font-sans` 别名指向它）：
+
 ```
---font-sans: <Inter / system-ui>, "PingFang SC", "Microsoft YaHei", sans-serif
+--font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+  "Inter Variable", Inter, "PingFang SC", "Hiragino Sans GB",
+  "Microsoft YaHei UI", "Noto Sans CJK SC", "Segoe UI", system-ui, sans-serif
 ```
+
+即苹果平台 SF 优先、其余平台 Inter 承接拉丁字形、中文显式回退。因此
+`@fontsource-variable/inter` 不是死加载：Windows/Linux 上它就是界面拉丁字体，
+登录页 `--font-inter` 也直接读它。删字体包必须先改字体栈，反之亦然
+（2026-12-21 重复定义清理时核定）。
 
 ---
 
@@ -414,7 +423,7 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 | **零阴影** | 会直接降低可用性——卡片、下拉、模态都需要层级提示 |
 | **锁 1440px 内容宽** | 工作台要全宽，对话流要最大化阅读区 |
 | **Never document hover** | **必须反着做**。工作台的核心就是状态可辨：hover 是"这可点"的主要信号，必须显式规范 |
-| **SF Pro 专有字体栈** | 跨平台项目，用 system-ui + Inter + 中文字体回退 |
+| **SF Pro 专有字体栈** | 跨平台项目：SF 优先（苹果平台），Inter 承接非苹果平台拉丁字形，中文显式回退（见 §1.5） |
 | **17px 正文 / weight 300** | 营销页的"阅读节奏"设定；工作台 14px 界面字体是信息密度的选择 |
 | **`-0.374px` 字距照搬** | 针对 SF Pro 的调校，不适用于我们的字体 |
 | ~~**Action Blue 原值**~~ | ~~我们有既定的 `--chat-accent` 品牌色~~ **2026-12-18 已推翻**：品牌蓝换 Apple 风格，以系统蓝 `#007AFF` 为基准派生 `--color-action*`（hover/soft/bd 同源），暗色对应 `#0A84FF` 方向；实施在阶段 2，届时同步改 §2 数值 |
@@ -438,7 +447,10 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 3. 改动效只能加/改 `src/lib/motion.ts` 的预设
 4. 跑 `pnpm check:tokens` 确认没有引入硬编码
 5. 侧栏、主内容区等**结构面不要加半透明**（§4.2 有实测教训）
-6. 用户已认可的配色不要单独"优化"——除非你能说清解决了什么具体问题
+6. token 同作用域只定义一次：改值改原定义处，不要在文件尾再定义一遍靠顺序覆盖；
+   `pnpm audit:css:check` 拦截同作用域重复定义（.dark / @media / @layer /
+   @theme inline 是不同作用域，属有意覆盖）
+7. 用户已认可的配色不要单独"优化"——除非你能说清解决了什么具体问题
 
 ---
 
@@ -484,6 +496,19 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
   (HIG system colors), github-markdown grays/syntax all resolve to --apple-*.
 - MoonSpinner moon-phase emoji waiting state is a protected brand element:
   never delete or replace with a generic spinner.
+- Duplicate token definitions cleaned 2026-12-21: global.css had 37
+  same-scope re-definitions (radius/shadow/duration/ease/font-ui etc.
+  defined in an old layer and again in the Apple layer, later value
+  winning by order), plus 1 same-value redundancy in github-markdown.css
+  (.markdown-body --fgColor-accent). Old definitions deleted, effective
+  values unchanged;
+  .dark / @media / @theme inline overrides kept as distinct scopes.
+  audit-css-cascade.mjs now fails --check on any same-scope duplicate
+  custom property across ui/src CSS, and on CSS parse errors (a comment
+  containing "--chat-*/" used to close early, making global.css
+  unparseable by PostCSS and silently dropping the light
+  --apple-bg-elevated-2 definition; fixing it restores #ffffff). Font stack/package aligned per
+  section 1.5 (Inter stays loaded for non-Apple platforms).
 
 ## 16. Shape & layout layer (2026-12-20, stages K-N)
 
