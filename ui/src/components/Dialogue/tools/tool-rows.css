@@ -747,22 +747,36 @@
     0 8px 24px rgba(0, 0, 0, 0.025);
 }
 
+/* 详情面去卡：hairline + grouped 弱底 + 11px 同心圆角，无阴影。
+   容器预算：展开区是代码面，不是卡片（liquid-glass anti-card）。 */
 .cute-tool-detail {
   border: 1px solid var(--apple-separator);
-  border-radius: var(--radius-lg);
-  background: var(--apple-bg-pearl);
-  box-shadow: var(--apple-shadow-card);
+  border-radius: var(--apple-radius-md);
+  background: color-mix(in srgb, var(--apple-bg-grouped) 55%, transparent);
+  box-shadow: none;
+  overscroll-behavior: contain;
+}
+
+.cute-tool-detail-empty {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--apple-separator);
+  border-radius: var(--apple-radius-md);
+  color: var(--apple-label-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-ui-sm);
+  line-height: 1.6;
 }
 
 /* 工具入参流：Apple 风格的轻量玻璃卡。入参默认折叠，点头部才展开。 */
 .cute-tool-arg-stream {
   width: 100%;
-  margin: 2px 0 10px;
+  margin: 2px 0 8px;
   padding: var(--space-2);
   border: 1px solid var(--apple-separator);
-  border-radius: var(--radius-lg);
-  background: var(--apple-bg-pearl);
-  box-shadow: var(--apple-shadow-card);
+  border-radius: var(--apple-radius-md);
+  background: color-mix(in srgb, var(--apple-bg-grouped) 55%, transparent);
+  box-shadow: none;
 }
 
 .cute-tool-arg-stream-head {
@@ -869,14 +883,14 @@
   overflow: auto;
   padding: 11px var(--space-3);
   border: 1px solid color-mix(in srgb, var(--apple-separator) 72%, transparent);
-  border-radius: var(--apple-radius-md);
+  /* 同心圆角：外层 11px - padding 8px，内层取 8px 阶梯 */
+  border-radius: var(--apple-radius-sm);
   background: color-mix(
     in srgb,
     var(--apple-bg-grouped, var(--apple-bg-elevated-2)) 66%,
     var(--apple-bg-elevated-2, var(--apple-bg-pearl))
   );
   color: var(--apple-label);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.52);
   font: 12.5px / 1.65 var(--font-mono);
   white-space: pre-wrap;
   word-break: break-word;
@@ -1047,12 +1061,63 @@
   margin-top: 16px;
 }
 
+.cute-tool-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 24px;
+}
+
 .cute-tool-section-title {
   margin: 0;
   color: var(--apple-label-2);
-  font: 500 12px / 1.35 var(--font-ui, inherit);
-  letter-spacing: 0;
+  font: 600 12px / 1.35 var(--font-ui, inherit);
+  letter-spacing: 0.01em;
   text-transform: none;
+}
+
+/* 段头复制：弱显，hover/聚焦提亮，按压 .97，成功变绿勾 */
+.cute-tool-copy {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--apple-label-2);
+  font: 500 12px / 1 var(--font-ui, inherit);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-press) var(--ease-out);
+}
+
+.cute-tool-copy svg {
+  width: 13px;
+  height: 13px;
+}
+
+.cute-tool-copy:hover {
+  background: var(--apple-bg-grouped);
+  color: var(--apple-label);
+}
+
+.cute-tool-copy:active {
+  transform: scale(0.97);
+}
+
+.cute-tool-copy:focus-visible {
+  outline: none;
+  box-shadow: var(--p-focus-ring);
+}
+
+.cute-tool-copy.is-copied {
+  color: var(--apple-success);
 }
 
 .cute-tool-section-body {
@@ -1067,12 +1132,9 @@
 
 .cute-tool-section-body.is-error {
   border-color: color-mix(in srgb, var(--apple-danger) 18%, transparent);
-  background: color-mix(
-    in srgb,
-    var(--apple-danger) 8%,
-    var(--apple-bg-pearl)
-  );
-  color: var(--apple-danger);
+  background: color-mix(in srgb, var(--apple-danger-soft) 45%, transparent);
+  /* 错误红降饱和混 label：语义在，暗色不刺眼 */
+  color: color-mix(in srgb, var(--apple-danger) 82%, var(--apple-label));
 }
 
 /* 失败态只保留可读错误文本（ZCode 明确不渲染结构化输出），所以这里用 pre-wrap 展示原文。
@@ -1101,6 +1163,26 @@
 
 .cute-tool-section-more:hover {
   text-decoration: underline;
+}
+
+.cute-tool-section-more:active {
+  transform: scale(0.97);
+}
+
+.cute-tool-section-more:focus-visible,
+.cute-tool-details-trigger:focus-visible {
+  outline: none;
+  box-shadow: var(--p-focus-ring);
+}
+
+.cute-tool-details-trigger:active {
+  transform: scale(0.97);
+}
+
+.cute-tool-details-trigger {
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-press) var(--ease-out);
 }
 
 .cute-tool-json {

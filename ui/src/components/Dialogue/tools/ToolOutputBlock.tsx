@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { InlineError } from "@/components/ui/alert";
+import { ToolCopyButton } from "./ToolCopyButton";
 import { ToolJsonBlock, parseToolJson } from "./ToolJsonBlock";
 import { clampOutputLines } from "./toolOutputLimit";
 
@@ -59,7 +60,10 @@ export function ToolOutputBlock({
   if (trimmedError) {
     return (
       <section className="cute-tool-section">
-        <h4 className="cute-tool-section-title">错误</h4>
+        <div className="cute-tool-section-head">
+          <h4 className="cute-tool-section-title">错误</h4>
+          <ToolCopyButton text={trimmedError} label="错误" />
+        </div>
         <div
           className="cute-tool-detail cute-tool-section-body is-error"
           data-testid="tool-output-error"
@@ -76,7 +80,10 @@ export function ToolOutputBlock({
 
   return (
     <section className="cute-tool-section">
-      <h4 className="cute-tool-section-title">结果</h4>
+      <div className="cute-tool-section-head">
+        <h4 className="cute-tool-section-title">结果</h4>
+        <ToolCopyButton text={outputText} label="结果" />
+      </div>
       <div
         className="cute-tool-detail cute-tool-section-body"
         data-testid="tool-output"

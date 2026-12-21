@@ -6,6 +6,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { ToolCopyButton } from "./ToolCopyButton";
 import { ToolJsonBlock, parseToolJson } from "./ToolJsonBlock";
 
 function formatFieldValue(value: unknown): { text: string; mono: boolean } {
@@ -27,6 +28,25 @@ function formatFieldValue(value: unknown): { text: string; mono: boolean } {
 
 const INTERNAL_FIELD = /(^id$|_id$|Id$|session|request|caller|trace|token$)/i;
 
+/** 常见参数键的人话标签；原 key 降为次级小字，内部命名不占主层级。 */
+const FIELD_LABELS: Record<string, string> = {
+  path: "文件路径",
+  file_path: "文件路径",
+  filePath: "文件路径",
+  command: "命令",
+  query: "查询",
+  url: "链接",
+  content: "内容",
+  prompt: "提示词",
+  pattern: "匹配模式",
+  name: "名称",
+  title: "标题",
+  description: "说明",
+  timeout: "超时",
+  limit: "数量上限",
+  offset: "起始位置",
+};
+
 export function ToolParametersView({ value }: { value: unknown }) {
   if (
     value &&
@@ -34,17 +54,30 @@ export function ToolParametersView({ value }: { value: unknown }) {
     !Array.isArray(value) &&
     Object.keys(value as Record<string, unknown>).length > 0
   ) {
+    const entries = Object.entries(value as Record<string, unknown>).filter(
+      ([key]) => !INTERNAL_FIELD.test(key)
+    );
+    if (entries.length === 0) {
+      return (
+        <p className="cute-tool-detail-empty">
+          参数只有内部字段，已隐藏；原始值可复制查看。
+        </p>
+      );
+    }
     return (
-      <dl className="grid max-h-72 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 overflow-auto rounded-xl border border-border bg-card px-3 py-2">
-        {Object.entries(value as Record<string, unknown>)
-          .filter(([key]) => !INTERNAL_FIELD.test(key))
-          .map(
+      <dl className="cute-tool-detail grid max-h-72 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 overflow-auto px-3 py-2">
+        {entries.map(
           ([key, rawValue]) => {
             const field = formatFieldValue(rawValue);
             return (
               <div key={key} className="contents">
-                <dt className="whitespace-nowrap font-mono text-ui-sm text-foreground-subtlest">
-                  {key}
+                <dt className="whitespace-nowrap text-ui-sm text-foreground-subtle">
+                  {FIELD_LABELS[key] ?? key}
+                  {FIELD_LABELS[key] ? (
+                    <span className="ml-1.5 font-mono text-ui-xs text-foreground-subtlest">
+                      {key}
+                    </span>
+                  ) : null}
                 </dt>
                 <dd
                   className={
@@ -64,7 +97,7 @@ export function ToolParametersView({ value }: { value: unknown }) {
   }
   if (typeof value === "string") {
     return (
-      <div className="max-h-72 overflow-auto rounded-xl border border-border bg-card px-3 py-2">
+      <div className="cute-tool-detail max-h-72 overflow-auto px-3 py-2">
         <pre className="whitespace-pre-wrap break-words font-mono text-ui-base text-foreground-subtle">
           {value}
         </pre>
@@ -72,7 +105,7 @@ export function ToolParametersView({ value }: { value: unknown }) {
     );
   }
   return (
-    <div className="max-h-72 overflow-auto rounded-xl border border-border bg-card px-3 py-2">
+    <div className="cute-tool-detail max-h-72 overflow-auto px-3 py-2">
       <ToolJsonBlock data={value as Record<string, unknown> | unknown[]} />
     </div>
   );
@@ -125,12 +158,13 @@ export function ToolCallDetails({
       <CollapsibleTrigger asChild>
         <button
           type="button"
-          className="-ml-2 inline-flex items-center gap-1 rounded-md px-2 py-1 text-ui-sm text-foreground-subtlest transition-colors hover:text-foreground"
+          className="cute-tool-details-trigger -ml-2 inline-flex min-h-7 items-center gap-1 rounded-md px-2 py-1 text-ui-sm text-foreground-subtle transition-colors hover:text-foreground"
+          aria-expanded={open}
           data-testid="tool-call-details-trigger"
         >
           <ChevronRightIcon
             className={cn(
-              "size-3.5 shrink-0 transition-transform",
+              "cute-tool-row-chevron size-3.5 shrink-0",
               open && "rotate-90"
             )}
           />
@@ -141,18 +175,27 @@ export function ToolCallDetails({
         <div className="space-y-3 pt-2">
           {hasParameters ? (
             <section className="space-y-1.5">
-              <h4 className="text-ui-sm font-medium text-foreground-subtlest">
-                参数
-              </h4>
+              <div className="cute-tool-section-head">
+                <h4 className="cute-tool-section-title">参数</h4>
+                <ToolCopyButton
+                  text={
+                    typeof parameterValue === "string"
+                      ? parameterValue
+                      : JSON.stringify(parameterValue, null, 2)
+                  }
+                  label="参数"
+                />
+              </div>
               <ToolParametersView value={parameterValue} />
             </section>
           ) : null}
           {hasRawResult ? (
             <section className="space-y-1.5">
-              <h4 className="text-ui-sm font-medium text-foreground-subtlest">
-                原始结果
-              </h4>
-              <div className="max-h-72 overflow-auto rounded-xl border border-border bg-card px-3 py-2">
+              <div className="cute-tool-section-head">
+                <h4 className="cute-tool-section-title">原始结果</h4>
+                <ToolCopyButton text={rawResult ?? ""} label="原始结果" />
+              </div>
+              <div className="cute-tool-detail max-h-72 overflow-auto px-3 py-2">
                 <pre className="whitespace-pre-wrap break-words font-mono text-ui-base text-foreground-subtle">
                   {rawResult}
                 </pre>

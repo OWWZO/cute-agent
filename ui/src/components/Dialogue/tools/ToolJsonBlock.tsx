@@ -6,7 +6,7 @@ export type ToolJsonValue = Record<string, unknown> | unknown[];
 
 const jsonTheme = {
   main:
-    "margin:0;padding:0;background:transparent;color:var(--apple-syntax-fg);font-family:var(--font-mono);font-size:12px;line-height:1.65;letter-spacing:0;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;tab-size:2",
+    "margin:0;padding:0;background:transparent;color:var(--apple-syntax-fg);font-family:var(--font-mono);font-size:12.5px;line-height:1.6;letter-spacing:0;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;tab-size:2",
   key: "color:var(--apple-syntax-key);font-weight:500",
   string: "color:var(--apple-syntax-string)",
   value: "color:var(--apple-syntax-number)",

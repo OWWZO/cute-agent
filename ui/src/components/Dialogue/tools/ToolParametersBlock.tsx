@@ -1,3 +1,4 @@
+import { ToolCopyButton } from "./ToolCopyButton";
 import { ToolJsonBlock, type ToolJsonValue } from "./ToolJsonBlock";
 
 /**
@@ -24,9 +25,17 @@ export function ToolParametersBlock({
     return null;
   }
 
+  const copyText =
+    value !== undefined && value !== null
+      ? JSON.stringify(value, null, 2)
+      : trimmedText;
+
   return (
     <section className="cute-tool-section">
-      <h4 className="cute-tool-section-title">参数</h4>
+      <div className="cute-tool-section-head">
+        <h4 className="cute-tool-section-title">参数</h4>
+        <ToolCopyButton text={copyText} label="参数" />
+      </div>
       <div
         className="cute-tool-detail cute-tool-section-body"
         data-testid="tool-parameters"
