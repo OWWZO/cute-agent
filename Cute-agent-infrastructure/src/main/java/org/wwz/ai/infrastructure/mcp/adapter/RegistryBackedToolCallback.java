@@ -7,6 +7,7 @@ import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.DefaultToolDefinition;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolInfo;
 import org.wwz.ai.domain.agent.runtime.llm.ToolDefinitionCache;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpToolExecutor;
@@ -70,7 +71,15 @@ public class RegistryBackedToolCallback implements ToolCallback {
     private String execute(String toolInput) {
         try {
             // ToolDefinition 使用 FQ 名；call 使用服务端原始名。
-            return mcpToolExecutor.callTool(toolInfo.getMcpId(), toolInfo.resolveWireName(), toolInput);
+            ToolResultPayload payload = mcpToolExecutor.callTool(
+                    toolInfo.getMcpId(), toolInfo.resolveWireName(), toolInput);
+            if (payload == null) {
+                return "";
+            }
+            if (payload.getModelContent() != null) {
+                return payload.getModelContent().text();
+            }
+            return StringUtils.defaultString(payload.getToolResult());
         } catch (RuntimeException e) {
             log.error("Registry ToolCallback 调用失败: mcpId={}, toolName={}, wireName={}, reason={}",
                     toolInfo.getMcpId(), toolInfo.getName(), toolInfo.resolveWireName(), e.getMessage(), e);

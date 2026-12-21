@@ -28,6 +28,8 @@ import org.wwz.ai.domain.agent.runtime.askuser.UserQuestionRecord;
 import org.wwz.ai.domain.agent.runtime.askuser.UserQuestionResumeContext;
 import org.wwz.ai.domain.agent.runtime.askuser.UserQuestionStatuses;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
+import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpProgressListener;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpToolExecutor;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpRequestFingerprint;
@@ -335,16 +337,23 @@ public class AskUserResumeApplicationService {
             throw new IllegalStateException("MCP InputRequired 续跑参数快照损坏", e);
         }
         Map<String, Object> inputResponses = buildMcpInputResponses(record);
-        String observation = mcpToolExecutor.resumeTool(
+        ToolResultPayload payload = mcpToolExecutor.resumeTool(
                 mcpInput, inputResponses, McpProgressListener.NOOP);
-        if (StringUtils.isBlank(observation)) {
+        ModelContent modelContent = payload == null ? null : payload.getModelContent();
+        String observation = modelContent != null
+                ? modelContent.text()
+                : payload == null ? "" : StringUtils.defaultString(payload.getToolResult());
+        if (StringUtils.isBlank(observation) && (modelContent == null || !modelContent.hasMedia())) {
             observation = "MCP tool returned no result.";
+            modelContent = ModelContent.text(observation);
         }
         List<Message> messages = working == null ? new ArrayList<>() : new ArrayList<>(working);
         messages.removeIf(message -> message != null
                 && message.getRole() == org.wwz.ai.domain.agent.runtime.enums.RoleType.TOOL
                 && toolCallId.equals(message.getToolCallId()));
-        messages.add(Message.toolMessage(observation, toolCallId, null));
+        messages.add(modelContent != null
+                ? Message.toolMessage(modelContent, toolCallId)
+                : Message.toolMessage(observation, toolCallId, null));
         return messages;
     }
 

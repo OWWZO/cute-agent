@@ -13,7 +13,7 @@ import lombok.NonNull;
  * {@code originalName} 为 MCP tools/call 的服务端原始名。
  */
 @Data
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 public class McpToolInfo {

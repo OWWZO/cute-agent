@@ -119,6 +119,8 @@ export type WorkspaceTaskTab = WorkspaceTabMeta & {
   fallbackItem: import("@/conversation/render/workspaceItem").WorkspaceItem;
   /** 该 tab 预览的主产物身份；用于与文件 tab 去重。 */
   primaryFileKey?: string;
+  /** DeepSearch 章节定位；同一任务的不同章节各自一个 tab。 */
+  chapterId?: string;
 };
 
 /** 桌面控制实时预览 tab。 */

@@ -99,6 +99,23 @@ const tokenCache = new Map<string, TokenizedCode>();
 /** in-flight 请求：同一 key 的并发调用共用一次 tokenize。 */
 const pendingTokens = new Map<string, Promise<TokenizedCode>>();
 
+/**
+ * 同步读取已缓存的高亮结果，供组件在首帧直接复用。
+ *
+ * 不移动 LRU 顺序，可以在 render 阶段安全调用；未命中时返回 undefined，
+ * 由调用方先渲染同布局的纯文本，再异步补齐 token。
+ */
+export function peekTokenizedCode(
+  code: string,
+  language: string,
+  dark: boolean
+): TokenizedCode | undefined {
+  if (!shouldUseSyntaxHighlighting(language)) {
+    return rawTokenCache.get(createRawTokenCacheKey(code));
+  }
+  return tokenCache.get(createTokenCacheKey(code, language, dark));
+}
+
 /** 纯文本 token 缓存：日志 / 输出块经常整段重渲染，重建成本不该每次都付。 */
 const rawTokenCache = new Map<string, TokenizedCode>();
 const MAX_RAW_TOKEN_CACHE_ENTRIES = 64;

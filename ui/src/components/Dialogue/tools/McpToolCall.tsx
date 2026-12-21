@@ -1,26 +1,31 @@
 import { memo, useMemo, useState } from "react";
 import {
-  CheckIcon,
   ChevronRightIcon,
-  CopyIcon,
   PlugIcon,
-  WrapTextIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { copyText } from "@/utils";
-import { useCodePreviewWrap } from "@/hooks/useCodePreviewWrap";
 import type { ToolCardModel } from "@/conversation/render/toolCardModel";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockTitle,
+  CodeBlockWrapButton,
+} from "@/components/ai-elements/code-block";
 import { ToolRow, type ToolRowStackPosition } from "./ToolRow";
-import { ToolJsonBlock, parseToolJson } from "./ToolJsonBlock";
+import { parseToolJson } from "./ToolJsonBlock";
+import { ToolParametersView } from "./ToolCallDetails";
 import {
   formatMcpServerLabel,
   formatMcpToolLabel,
   isCompactMcpResult,
+  looksLikeJson,
 } from "./mcpToolName";
 import { useToolCardOpen } from "./useToolCardOpen";
 
@@ -29,9 +34,6 @@ type McpToolCallProps = {
   stackPosition?: ToolRowStackPosition;
   defaultExpanded?: boolean;
 };
-
-const iconBtn =
-  "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-foreground-subtle transition-colors hover:bg-surface hover:text-foreground";
 
 export const McpToolCall = memo(function McpToolCall({
   model,
@@ -63,26 +65,18 @@ export const McpToolCall = memo(function McpToolCall({
   const isContentlessCompleted =
     model.status === "ok" && !resultText && !hasProgress && !hasCallDetails;
   const compactResult = isCompactMcpResult(resultText);
+  const resultLooksLikeJson = looksLikeJson(resultText);
 
   const [open, setOpen] = useToolCardOpen(
     model.rowId,
     Boolean(defaultExpanded && expandable)
   );
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [wrap, , toggleWrap] = useCodePreviewWrap();
 
   const parametersJson = useMemo(
     () => parseToolJson(parameters),
     [parameters]
   );
-  const resultJson = useMemo(() => parseToolJson(resultText), [resultText]);
-
-  const handleCopy = () => {
-    copyText(resultText);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1200);
-  };
 
   if (!display || isContentlessCompleted) {
     return null;
@@ -141,60 +135,37 @@ export const McpToolCall = memo(function McpToolCall({
             {resultText}
           </p>
         ) : resultText ? (
-          <section className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <h4 className="text-ui-base font-medium text-foreground-subtle">
-                结果
-              </h4>
-              <div className="flex shrink-0 items-center gap-0.5">
-                <button
-                  type="button"
-                  className={iconBtn}
-                  aria-pressed={wrap}
-                  aria-label="自动换行"
-                  title={wrap ? "自动换行：已开启" : "自动换行：已关闭"}
-                  onClick={toggleWrap}
-                >
-                  <WrapTextIcon className="size-3.5" />
-                </button>
-                <button
-                  type="button"
-                  className={iconBtn}
-                  aria-label="复制结果"
-                  title="复制结果"
-                  disabled={!resultText}
-                  onClick={handleCopy}
-                >
-                  {copied ? (
-                    <CheckIcon className="size-3.5" />
-                  ) : (
-                    <CopyIcon className="size-3.5" />
-                  )}
-                </button>
-              </div>
-            </div>
-            <div
-              className="max-h-72 overflow-auto rounded-xl border border-border bg-card"
-              data-testid="mcp-result-surface"
+          <div
+            className="max-h-72 overflow-auto rounded-xl border border-border bg-card"
+            data-testid="mcp-result-surface"
+          >
+            <CodeBlock
+              className="bg-card"
+              code={resultText}
+              enableSyntaxHighlighting={resultLooksLikeJson}
+              language={resultLooksLikeJson ? "json" : "log"}
+              style={{ containIntrinsicSize: "none", contentVisibility: "visible" }}
+              wrapLongLines
             >
-              {resultJson ? (
-                <div className="px-3 py-2">
-                  <ToolJsonBlock data={resultJson} />
-                </div>
-              ) : (
-                <pre
-                  className={cn(
-                    "px-3 py-2 font-mono text-ui-base text-foreground-subtle",
-                    wrap
-                      ? "whitespace-pre-wrap break-words"
-                      : "whitespace-pre"
-                  )}
-                >
-                  {resultText}
-                </pre>
-              )}
-            </div>
-          </section>
+              <CodeBlockHeader className="pl-3 pr-2 pt-2">
+                <CodeBlockTitle>
+                  <span className="text-ui-base font-medium text-foreground-subtle">
+                    结果
+                  </span>
+                </CodeBlockTitle>
+                <CodeBlockActions>
+                  <CodeBlockWrapButton
+                    aria-label="自动换行"
+                    title="自动换行"
+                  />
+                  <CodeBlockCopyButton
+                    aria-label="复制结果"
+                    title="复制结果"
+                  />
+                </CodeBlockActions>
+              </CodeBlockHeader>
+            </CodeBlock>
+          </div>
         ) : model.status === "running" ? (
           <p
             className="break-words rounded-xl border border-border bg-card px-3 py-2 text-ui-base text-foreground-subtle"
@@ -253,17 +224,17 @@ export const McpToolCall = memo(function McpToolCall({
                     <h4 className="text-ui-sm font-medium text-foreground-subtlest">
                       参数
                     </h4>
-                    <div className="max-h-72 overflow-auto rounded-xl border border-border bg-card px-3 py-2">
-                      {parametersJson ? (
-                        <ToolJsonBlock data={parametersJson} />
-                      ) : (
+                    {parametersJson ? (
+                      <ToolParametersView value={parametersJson} />
+                    ) : (
+                      <div className="max-h-72 overflow-auto rounded-xl border border-border bg-card px-3 py-2">
                         <pre className="whitespace-pre-wrap break-words font-mono text-ui-base text-foreground-subtle">
                           {typeof parameters === "string"
                             ? parameters
                             : JSON.stringify(parameters, null, 2)}
                         </pre>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </section>
                 ) : null}
               </div>

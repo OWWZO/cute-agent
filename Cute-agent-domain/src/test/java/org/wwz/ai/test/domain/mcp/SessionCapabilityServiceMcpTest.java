@@ -8,6 +8,7 @@ import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpResourceInfo;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpResourceTemplateInfo;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolInfo;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpToolExecutor;
+import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillDefinition;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillRegistry;
 
@@ -144,8 +145,8 @@ public class SessionCapabilityServiceMcpTest {
         }
 
         @Override
-        public String callTool(String mcpId, String toolName, Object args) {
-            return "";
+        public ToolResultPayload callTool(String mcpId, String toolName, Object args) {
+            return ToolResultPayload.text("");
         }
 
         @Override

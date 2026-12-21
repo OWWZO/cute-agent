@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-20
 verified_commit: 86e17304
 scope: MCP input-required HITL resume + hidden McpInput snapshot
 source_zread:
@@ -50,7 +50,7 @@ MCP 总览记录了 InputRequired 复用 HITL、`requestState` 不进入公开�
 
 `buildMcpInputResponses` 遍历问题的 `mcpInputKey`，从用户答案中按问题文本取值，组装 `Map<String, Object>`。只有非空答案会进入 responses；没有 `mcpInputKey` 的问题被忽略。
 
-恢复调用 `McpToolExecutor.resumeTool(mcpInput, inputResponses, NOOP)`；空 observation 被替换为兜底文案“MCP tool returned no result.”。
+恢复调用 `McpToolExecutor.resumeTool(mcpInput, inputResponses, NOOP)`，返回 `ToolResultPayload`。续跑结果按 `ModelContent` 写回 tool message（保留文本与图片等内容块）；仅当既无纯文本又无媒体内容时才替换为兜底文案“MCP tool returned no result.”。
 
 ## Fail-closed 校验顺序
 
@@ -67,7 +67,7 @@ MCP 总览记录了 InputRequired 复用 HITL、`requestState` 不进入公开�
 
 ## Observation 替换
 
-成功后，从 working messages 中删除同一 `toolCallId` 的旧 TOOL 消息，再追加一条新的 tool message。这样模型看到的是“用户补充输入后，MCP 工具真正返回的结果”，不会同时保留 InputRequired 的旧占位 observation。
+成功后，从 working messages 中删除同一 `toolCallId` 的旧 TOOL 消息，再追加一条承载续跑 `ModelContent` 内容块的新 tool message。这样模型看到的是“用户补充输入后，MCP 工具真正返回的结果”，不会同时保留 InputRequired 的旧占位 observation。
 
 ## 关键不变量
 

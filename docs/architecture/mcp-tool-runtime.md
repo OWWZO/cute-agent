@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-20
 verified_commit: 86e17304
 scope: tool runtime + mcp + skill + code mode
 source_zread:
@@ -28,6 +28,10 @@ MCP 预热按服务分别发现 `tools/list`、`resources/list` 和 `resources/t
 
 工具名是 `mcp__{serverKey}__{tool}`，其中 `serverKey` 经 `McpToolNamePolicy.normalizeSegment` 归一化为 ASCII 片段：非 `[a-zA-Z0-9_-]` 替换为下划线、折叠连续下划线、去掉首尾下划线；纯中文名这类归一化后为空的片段回退成稳定哈希（如 `sjxj4dp`）。因此 FQ 名只用于路由，不能反解展示名。可读服务名（配置里的 `mcpName`）随 `McpToolInfo.serverName` / `McpServerDescriptor.serverName` 传递，并写入工具行 `input.__mcpServerName`；工具说明写入 `input.__toolDescription`，两者都只用于前端卡片，不进入模型参数。
 
+MCP 调用的返回值由 `McpToolResultFormatter` 统一转成 `ToolResultPayload`，不再把 `CallToolResult` 压成单个字符串。模型侧 `modelContent` 保留全部 `content` 块：文本块原样保留，图片块转成 `ImageBlock`（data URL），音频输出占位文本，`EmbeddedResource` / `ResourceLink` 输出资源 JSON；存在非空 `structuredContent` 时追加 `Structured content:` 段落，文本与 `structuredContent` 同时返还，不做二选一。只有多个纯文本块时才用空行合并为单一文本。错误结果标记 `failed=true`，模型侧加 `MCP tool returned an error:` 前缀。
+
+面向账本和前端展示的 `toolResult` 只保存可读文本（优先文本块，其次格式化 `structuredContent`，图片只留占位，不把 base64 铺进展示面）。Spring AI 兼容入口 `RegistryBackedToolCallback` 从 `modelContent.text()` 取文本；MCP InputRequired 续跑由 `AskUserResumeApplicationService` 按 `ModelContent` 写回工具消息，保留图片等内容块。
+
 工具结果通过 `ToolObservationFormatter` 统一格式化。它的重要性不在“拼字符串”，而在于控制模型看到什么：成功/失败、结构化结果、截断、敏感信息、预算占用都在这里收敛。
 
 Code Mode 由 `GraalJsCodeModeExecutor` 执行，`WorkspaceCodeCapability` 暴露受限的 workspace 读写能力。它不是任意 JS 沙箱逃逸通道，而是受 properties、workspace root、intent 记录约束的受控执行面。
@@ -47,7 +51,7 @@ Code Mode 由 `GraalJsCodeModeExecutor` 执行，`WorkspaceCodeCapability` 暴�
 1. Agent 启动时，`AgentToolCollectionFactory` 根据 AgentContext 和 command 构造工具集合。
 2. 模型输出 tool call。
 3. `ToolExecutionPipeline` 解析分发：`ToolCall` 先解包——桥工具拒绝、直连工具直接转发、deferred 工具按 catalog 校验；账本和事件都使用解析后的真实工具名。
-4. 若是 MCP 工具，调用落到 `McpRegistry.callTool` / `executeTool`，再由对应 client runtime 发到外部服务。
+4. 若是 MCP 工具，调用落到 `McpRegistry.callTool` / `executeTool`，由对应 client runtime 发到外部服务；返回的 `CallToolResult` 经 `McpToolResultFormatter` 转成 `ToolResultPayload`（保留模型内容块与展示文本）。
 5. 工具结果进入 `ToolObservationFormatter`，按工具名和失败状态格式化。
 6. 格式化结果写回模型上下文，同时投影为 SSE / timeline 事件供前端展示。
 7. 若失败触发 MCP 冷却，`McpRegistry` 与相关测试约束后续可见性和探测频率。
@@ -70,6 +74,7 @@ Code Mode 由 `GraalJsCodeModeExecutor` 执行，`WorkspaceCodeCapability` 暴�
 - 子 Agent 只能看到过滤后的工具集合，不能继承父 Agent 的全部权限。
 - 工具结果格式在实时流与回放中必须一致。
 - MCP 失败不能无限重试，必须进入冷却或探测。
+- MCP 模型返回值必须保留全部内容块与 `structuredContent`，不能只取第一段文本，也不能把图片 base64 铺进账本/前端展示文本。
 - 工具输出预算不能无限增长。
 - Code Mode 只能访问授权 workspace 能力，不能通过脚本绕出工作区。
 - 账本 JSON 列只接受合法 JSON；Code Mode 的参数摘要不能写成 `{key=value}`。
@@ -97,12 +102,14 @@ Code Mode 由 `GraalJsCodeModeExecutor` 执行，`WorkspaceCodeCapability` 暴�
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/agent/ToolExecutionPipeline.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/factory/AgentToolCollectionFactory.java`
   - `Cute-agent-infrastructure/src/main/java/org/wwz/ai/infrastructure/mcp/registry/McpRegistry.java`
+  - `Cute-agent-infrastructure/src/main/java/org/wwz/ai/infrastructure/mcp/registry/McpToolResultFormatter.java`
   - `Cute-agent-infrastructure/src/main/java/org/wwz/ai/infrastructure/mcp/client/McpClientFactory.java`
   - `Cute-agent-infrastructure/src/main/java/org/wwz/ai/infrastructure/codemode/GraalJsCodeModeExecutor.java`
 - 保护测试：
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ToolObservationFormatterTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/common/mcp/ListMcpResourceTemplatesToolTest.java`
   - `Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/mcp/registry/McpRegistryResourceTemplateTest.java`
+  - `Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/mcp/registry/McpToolResultFormatterTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/spring/ai/AgentToolCollectionFactoryTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolExecutionPipelineMcpCooldownTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/GraalJsCodeModeExecutorTest.java`

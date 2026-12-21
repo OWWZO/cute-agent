@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { BundledLanguage } from "shiki";
 import {
+  peekTokenizedCode,
   resetShikiTokenCache,
   shouldUseSyntaxHighlighting,
   tokenizeCode,
@@ -65,6 +66,12 @@ describe("tokenizeCode", () => {
         content: "beta"
       }
     ]]);
+  });
+
+  it("peeks cached tokens synchronously without triggering work", async () => {
+    expect(peekTokenizedCode("x", "text", false)).toBeUndefined();
+    const first = await tokenizeCode("x", "text" as BundledLanguage, false);
+    expect(peekTokenizedCode("x", "text", false)).toBe(first);
   });
 
   // 回归：同一份代码重复高亮必须命中缓存。30KB HTML 单次 tokenize 实测 ~116ms，

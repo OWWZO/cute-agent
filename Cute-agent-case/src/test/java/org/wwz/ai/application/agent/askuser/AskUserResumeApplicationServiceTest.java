@@ -15,6 +15,7 @@ import org.wwz.ai.domain.agent.runtime.askuser.UserQuestionStatuses;
 import org.wwz.ai.domain.agent.runtime.askuser.McpInput;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
+import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpProgressListener;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpToolExecutor;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpRequestFingerprint;
@@ -124,7 +125,7 @@ public class AskUserResumeApplicationServiceTest {
                         Mockito.eq(input),
                         Mockito.eq(Map.of("content", "hello")),
                         Mockito.eq(McpProgressListener.NOOP)))
-                .thenReturn("written");
+                .thenReturn(ToolResultPayload.text("written"));
 
         List<Message> result = AskUserResumeApplicationService.appendMcpResumeObservation(
                 List.of(assistant, Message.toolMessage("waiting", "call-1", null)),

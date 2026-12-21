@@ -6,6 +6,7 @@ import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpResourceInfo;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpResourceTemplateInfo;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolInfo;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpToolExecutor;
+import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 
 import java.util.List;
 import java.util.Map;
@@ -25,7 +26,8 @@ public class McpToolExecutorPortContractTest {
                 .originalName("search")
                 .parameters("{}")
                 .build();
-        Assert.assertEquals("called:mcp-1:search", executor.executeTool(tool, Map.of("q", "value")));
+        Assert.assertEquals("called:mcp-1:search",
+                executor.executeTool(tool, Map.of("q", "value")).getModelContent().text());
         Assert.assertEquals("mcp-1", executor.lastMcpId);
         Assert.assertEquals("search", executor.lastToolName);
         Assert.assertEquals(Map.of("q", "value"), executor.lastArguments);
@@ -115,11 +117,11 @@ public class McpToolExecutorPortContractTest {
         }
 
         @Override
-        public String callTool(String mcpId, String toolName, Object args) {
+        public ToolResultPayload callTool(String mcpId, String toolName, Object args) {
             lastMcpId = mcpId;
             lastToolName = toolName;
             lastArguments = args;
-            return "called:" + mcpId + ":" + toolName;
+            return ToolResultPayload.text("called:" + mcpId + ":" + toolName);
         }
 
         @Override

@@ -858,6 +858,19 @@
   transition: opacity var(--duration-base) var(--ease-out);
 }
 
+.kimi-tool-row-trailing {
+  margin-left: auto;
+  flex: none;
+  color: var(--color-foreground-subtlest);
+  font-size: var(--text-ui-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.kimi-tool-row[data-tool-kind="web_search"] .kimi-tool-row-toggle {
+  opacity: 1;
+}
+
 .kimi-tool-row:hover .kimi-tool-row-toggle,
 .kimi-tool-row:focus-within .kimi-tool-row-toggle,
 .kimi-tool-row.is-open .kimi-tool-row-toggle {

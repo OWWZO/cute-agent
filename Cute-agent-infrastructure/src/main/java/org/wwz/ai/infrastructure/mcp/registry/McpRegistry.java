@@ -22,10 +22,12 @@ import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpPromptResult;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpRuntimeStatus;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolInfo;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolNamePolicy;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolNameRegistry;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpRequestFingerprint;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpPromptCatalog;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpProgressListener;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpToolExecutor;
+import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.askuser.McpInput;
 import org.wwz.ai.domain.agent.runtime.askuser.UserInputRequiredException;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
@@ -120,6 +122,9 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
      * fix 策略使用的 ToolCallback 缓存：key 为 mcpId。
      */
     private final Map<String, List<ToolCallback>> toolCallbackCache = new ConcurrentHashMap<>();
+
+    /** 跨 MCP 的工具名唯一性登记；撞名时追加稳定后缀，避免模型侧工具被静默覆盖。 */
+    private final McpToolNameRegistry toolNameRegistry = new McpToolNameRegistry();
 
     /**
      * 全局启用 MCP 的快照。
@@ -535,47 +540,47 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
      * {@code toolName} 可为 FQ 名或服务端原始名；wire 调用始终使用原始名。
      */
     @Override
-    public String callTool(String mcpId, String toolName, Object args) {
+    public ToolResultPayload callTool(String mcpId, String toolName, Object args) {
         return callTool(mcpId, toolName, args, null, McpProgressListener.NOOP);
     }
 
     @Override
-    public String callTool(String mcpId,
-                           String toolName,
-                           Object args,
-                           McpProgressListener progressListener) {
+    public ToolResultPayload callTool(String mcpId,
+                                      String toolName,
+                                      Object args,
+                                      McpProgressListener progressListener) {
         return callTool(mcpId, toolName, args, null, progressListener);
     }
 
     @Override
-    public String callTool(String mcpId,
-                           String toolName,
-                           Object args,
-                           String toolCallId,
-                           McpProgressListener progressListener) {
+    public ToolResultPayload callTool(String mcpId,
+                                      String toolName,
+                                      Object args,
+                                      String toolCallId,
+                                      McpProgressListener progressListener) {
         return callTool(mcpId, toolName, args, toolCallId, progressListener, null);
     }
 
     @Override
-    public String callTool(String mcpId,
-                           String toolName,
-                           Object args,
-                           String toolCallId,
-                           McpProgressListener progressListener,
-                           AgentContext context) {
+    public ToolResultPayload callTool(String mcpId,
+                                      String toolName,
+                                      Object args,
+                                      String toolCallId,
+                                      McpProgressListener progressListener,
+                                      AgentContext context) {
         return callTool(mcpId, toolName, args, toolCallId, null, progressListener, context);
     }
 
     @Override
-    public String callTool(String mcpId,
-                           String toolName,
-                           Object args,
-                           String toolCallId,
-                           String toolItemId,
-                           McpProgressListener progressListener,
-                           AgentContext context) {
+    public ToolResultPayload callTool(String mcpId,
+                                      String toolName,
+                                      Object args,
+                                      String toolCallId,
+                                      String toolItemId,
+                                      McpProgressListener progressListener,
+                                      AgentContext context) {
         if (StringUtils.isBlank(mcpId) || StringUtils.isBlank(toolName)) {
-            return "Tool" + StringUtils.defaultIfBlank(toolName, "Unknown") + " Error.";
+            return failure("Tool" + StringUtils.defaultIfBlank(toolName, "Unknown") + " Error.");
         }
 
         // 懒加载保证按客户端绑定调用时也能工作；真正执行仍复用已缓存的 runtime 和串行锁。
@@ -583,13 +588,13 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
         ensureMcpsLoaded(Collections.singletonList(mcpId));
         McpCooldownManager.CooldownState cooldown = cooldownManager.state(mcpId);
         if (cooldown != null) {
-            return "MCP_COOLDOWN: MCP service " + mcpId + " is cooling down; retry after "
-                    + cooldown.retryAt();
+            return failure("MCP_COOLDOWN: MCP service " + mcpId + " is cooling down; retry after "
+                    + cooldown.retryAt());
         }
         McpClientRuntime runtime = runtimeCache.get(mcpId);
         if (runtime == null) {
             log.error("MCP 客户端不存在，无法执行工具: mcpId={}, toolName={}", mcpId, toolName);
-            return buildErrorResult(toolName);
+            return failure(buildErrorResult(toolName));
         }
 
         String wireName = resolveWireToolName(mcpId, toolName);
@@ -613,12 +618,12 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
                     runtime.getDescriptor() == null ? null : runtime.getDescriptor().getCooldownSeconds());
             log.error("MCP 工具执行失败: mcpId={}, toolName={}, wireName={}, reason={}",
                     mcpId, toolName, wireName, e.getMessage(), e);
-            return buildErrorResult(toolName);
+            return failure(buildErrorResult(toolName));
         }
     }
 
     /** 历史注册中心调用命名兼容入口。 */
-    public String executeTool(String mcpId, String toolName, Object args) {
+    public ToolResultPayload executeTool(String mcpId, String toolName, Object args) {
         return callTool(mcpId, toolName, args);
     }
 
@@ -626,21 +631,21 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
      * 恢复现代 MCP 的 InputRequired 调用。
      */
     @Override
-    public String resumeTool(String mcpId,
-                             String toolName,
-                             Object args,
-                             String requestState,
-                             Map<String, Object> inputResponses,
-                             McpProgressListener progressListener) {
+    public ToolResultPayload resumeTool(String mcpId,
+                                        String toolName,
+                                        Object args,
+                                        String requestState,
+                                        Map<String, Object> inputResponses,
+                                        McpProgressListener progressListener) {
         if (StringUtils.isBlank(mcpId) || StringUtils.isBlank(toolName)
                 || StringUtils.isBlank(requestState)) {
-            return "Tool" + StringUtils.defaultIfBlank(toolName, "Unknown")
-                    + " Error. MCP InputRequired resume context is incomplete.";
+            return failure("Tool" + StringUtils.defaultIfBlank(toolName, "Unknown")
+                    + " Error. MCP InputRequired resume context is incomplete.");
         }
         ensureMcpsLoaded(List.of(mcpId));
         McpClientRuntime runtime = runtimeCache.get(mcpId);
         if (runtime == null || runtime.getModernAsyncClient() == null) {
-            return "Tool" + toolName + " Error. MCP modern client is not available.";
+            return failure("Tool" + toolName + " Error. MCP modern client is not available.");
         }
         McpSchema.CallToolRequest request = new McpSchema.CallToolRequest(
                 toolName, normalizeArguments(args));
@@ -654,14 +659,14 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
         } catch (Exception e) {
             log.error("MCP InputRequired 恢复失败: mcpId={}, toolName={}, reason={}",
                     mcpId, toolName, e.getMessage(), e);
-            return buildErrorResult(toolName, e.getMessage());
+            return failure(buildErrorResult(toolName, e.getMessage()));
         }
     }
 
     @Override
-    public String resumeTool(McpInput mcpInput,
-                             Map<String, Object> inputResponses,
-                             McpProgressListener progressListener) {
+    public ToolResultPayload resumeTool(McpInput mcpInput,
+                                        Map<String, Object> inputResponses,
+                                        McpProgressListener progressListener) {
         if (mcpInput == null
                 || StringUtils.isBlank(mcpInput.getMcpId())
                 || StringUtils.isBlank(mcpInput.getToolName())
@@ -762,7 +767,7 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
         return outcome;
     }
 
-    private McpSchema.CallToolResult toClassicResult(
+    static McpSchema.CallToolResult toClassicResult(
             io.modelcontextprotocol.modern.McpSchema.CallToolResult result) {
         if (result == null) {
             return null;
@@ -771,7 +776,43 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
         if (result.content() != null) {
             for (io.modelcontextprotocol.modern.McpSchema.Content content : result.content()) {
                 if (content instanceof io.modelcontextprotocol.modern.McpSchema.TextContent text) {
-                    contents.add(new McpSchema.TextContent(text.text()));
+                    contents.add(new McpSchema.TextContent(StringUtils.defaultString(text.text())));
+                } else if (content instanceof io.modelcontextprotocol.modern.McpSchema.ImageContent image) {
+                    if (StringUtils.isNotEmpty(image.data()) && StringUtils.isNotEmpty(image.mimeType())) {
+                        contents.add(McpSchema.ImageContent.builder(image.data(), image.mimeType()).build());
+                    } else {
+                        contents.add(new McpSchema.TextContent("[MCP image content omitted: "
+                                + StringUtils.defaultIfBlank(image.mimeType(), "unknown") + "]"));
+                    }
+                } else if (content instanceof io.modelcontextprotocol.modern.McpSchema.AudioContent audio) {
+                    if (StringUtils.isNotEmpty(audio.data()) && StringUtils.isNotEmpty(audio.mimeType())) {
+                        contents.add(McpSchema.AudioContent.builder(audio.data(), audio.mimeType()).build());
+                    } else {
+                        contents.add(new McpSchema.TextContent("[MCP audio content omitted: "
+                                + StringUtils.defaultIfBlank(audio.mimeType(), "unknown") + "]"));
+                    }
+                } else if (content instanceof io.modelcontextprotocol.modern.McpSchema.EmbeddedResource embedded) {
+                    McpSchema.ResourceContents resource = toClassicResource(embedded.resource());
+                    if (resource != null) {
+                        contents.add(McpSchema.EmbeddedResource.builder(resource).build());
+                    } else {
+                        contents.add(new McpSchema.TextContent(McpToolResultFormatter.writePrettyJson(content)));
+                    }
+                } else if (content instanceof io.modelcontextprotocol.modern.McpSchema.ResourceLink link) {
+                    if (StringUtils.isNotEmpty(link.uri()) && StringUtils.isNotEmpty(link.name())) {
+                        contents.add(McpSchema.ResourceLink.builder()
+                                .uri(link.uri())
+                                .name(link.name())
+                                .title(link.title())
+                                .description(link.description())
+                                .mimeType(link.mimeType())
+                                .size(link.size())
+                                .build());
+                    } else {
+                        contents.add(new McpSchema.TextContent(McpToolResultFormatter.writePrettyJson(content)));
+                    }
+                } else {
+                    contents.add(new McpSchema.TextContent(McpToolResultFormatter.writePrettyJson(content)));
                 }
             }
         }
@@ -781,40 +822,40 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
                 .build();
     }
 
-    private String formatModernToolResult(String toolName,
-                                          McpServerDescriptor descriptor,
-                                          io.modelcontextprotocol.modern.McpSchema.CallToolOutcome outcome) {
-        if (!(outcome instanceof io.modelcontextprotocol.modern.McpSchema.CallToolResult result)) {
-            return buildErrorResult(toolName, "unexpected MCP modern outcome");
+    private static McpSchema.ResourceContents toClassicResource(
+            io.modelcontextprotocol.modern.McpSchema.ResourceContents resource) {
+        if (resource instanceof io.modelcontextprotocol.modern.McpSchema.TextResourceContents text) {
+            if (StringUtils.isBlank(text.uri()) || text.text() == null) {
+                return null;
+            }
+            McpSchema.TextResourceContents.Builder builder =
+                    McpSchema.TextResourceContents.builder(text.uri(), text.text());
+            if (text.mimeType() != null) {
+                builder.mimeType(text.mimeType());
+            }
+            return builder.build();
         }
-        if (Boolean.TRUE.equals(result.isError())) {
-            return buildErrorResult(toolName, modernText(result.content()));
+        if (resource instanceof io.modelcontextprotocol.modern.McpSchema.BlobResourceContents blob) {
+            if (StringUtils.isBlank(blob.uri()) || blob.blob() == null) {
+                return null;
+            }
+            McpSchema.BlobResourceContents.Builder builder =
+                    McpSchema.BlobResourceContents.builder(blob.uri(), blob.blob());
+            if (blob.mimeType() != null) {
+                builder.mimeType(blob.mimeType());
+            }
+            return builder.build();
         }
-        String text = modernText(result.content());
-        if (StringUtils.isNotBlank(text)) {
-            return text;
-        }
-        if (result.structuredContent() != null) {
-            return writeAsJson(result.structuredContent());
-        }
-        return writeAsJson(result);
+        return null;
     }
 
-    private String modernText(List<io.modelcontextprotocol.modern.McpSchema.Content> contents) {
-        if (contents == null || contents.isEmpty()) {
-            return "";
+    private ToolResultPayload formatModernToolResult(String toolName,
+                                                     McpServerDescriptor descriptor,
+                                                     io.modelcontextprotocol.modern.McpSchema.CallToolOutcome outcome) {
+        if (!(outcome instanceof io.modelcontextprotocol.modern.McpSchema.CallToolResult result)) {
+            return failure(buildErrorResult(toolName, "unexpected MCP modern outcome"));
         }
-        StringBuilder text = new StringBuilder();
-        for (io.modelcontextprotocol.modern.McpSchema.Content content : contents) {
-            if (content instanceof io.modelcontextprotocol.modern.McpSchema.TextContent block
-                    && StringUtils.isNotBlank(block.text())) {
-                if (text.length() > 0) {
-                    text.append(System.lineSeparator());
-                }
-                text.append(block.text());
-            }
-        }
-        return text.toString();
+        return formatToolResult(toolName, descriptor, toClassicResult(result));
     }
 
     private Map<String, Object> normalizeModernInputResponses(Map<String, Object> raw) {
@@ -956,7 +997,8 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
             try {
                 McpServerDescriptor descriptor = buildDescriptor(mcpVO);
                 McpClientRuntime runtime = runtimeFactory.createRuntime(descriptor);
-                List<McpToolInfo> tools = discoverTools(runtime);
+                List<McpToolInfo> tools = toolNameRegistry.replaceMcp(
+                        mcpVO.getMcpId(), discoverTools(runtime));
                 ResourceDiscovery resourceDiscovery = discoverResources(runtime);
                 List<McpResourceTemplateInfo> resourceTemplates = discoverResourceTemplates(runtime);
                 McpCapabilitySnapshot capabilitySnapshot = inspectCapabilities(runtime, tools, resourceDiscovery);
@@ -1711,70 +1753,24 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
     }
 
     /**
-     * 将 MCP 返回结果转换为兼容现有 Agent 观察链路的字符串。
+     * 将 MCP 返回结果转换为工具执行载体：模型侧保留完整内容块，展示侧保留文本。
      */
-    private String formatToolResult(String toolName, McpServerDescriptor descriptor, McpSchema.CallToolResult result) {
-        // 先处理 MCP 的 error 标记，再按文本、结构化内容、原始 content 逐级降级，保持旧 Agent 的字符串观察契约。
+    private ToolResultPayload formatToolResult(String toolName,
+                                               McpServerDescriptor descriptor,
+                                               McpSchema.CallToolResult result) {
         if (result == null) {
             log.error("MCP 工具执行返回空结果: mcpId={}, toolName={}", descriptor.getMcpId(), toolName);
-            return buildErrorResult(toolName);
+            return failure(buildErrorResult(toolName));
         }
-
         if (Boolean.TRUE.equals(result.isError())) {
-            String errorDetail = extractErrorDetail(result);
             log.error("MCP 工具返回错误结果: mcpId={}, toolName={}, result={}",
                     descriptor.getMcpId(), toolName, writeAsJson(result));
-            return buildErrorResult(toolName, errorDetail);
         }
-
-        String textResult = extractTextContent(result.content());
-        if (StringUtils.isNotBlank(textResult)) {
-            return textResult;
-        }
-        if (result.structuredContent() != null) {
-            return writeAsJson(result.structuredContent());
-        }
-        if (result.content() != null && !result.content().isEmpty()) {
-            return writeAsJson(result.content());
-        }
-        return writeAsJson(result);
+        return McpToolResultFormatter.format(toolName, result);
     }
 
-    /**
-     * 从 MCP content 中提取文本块。
-     */
-    private String extractTextContent(List<McpSchema.Content> contents) {
-        if (contents == null || contents.isEmpty()) {
-            return "";
-        }
-
-        StringBuilder textBuilder = new StringBuilder();
-        for (McpSchema.Content content : contents) {
-            if (content instanceof McpSchema.TextContent textContent && StringUtils.isNotBlank(textContent.text())) {
-                if (textBuilder.length() > 0) {
-                    textBuilder.append(System.lineSeparator());
-                }
-                textBuilder.append(textContent.text());
-            }
-        }
-        return textBuilder.toString();
-    }
-
-    /**
-     * 从错误结果中提取更可读的报错信息。
-     */
-    private String extractErrorDetail(McpSchema.CallToolResult result) {
-        String textContent = extractTextContent(result.content());
-        if (StringUtils.isNotBlank(textContent)) {
-            return textContent;
-        }
-        if (result.structuredContent() != null) {
-            return writeAsJson(result.structuredContent());
-        }
-        if (result.content() != null && !result.content().isEmpty()) {
-            return writeAsJson(result.content());
-        }
-        return writeAsJson(result);
+    private static ToolResultPayload failure(String message) {
+        return ToolResultPayload.failure(message, message, null, message);
     }
 
     /**

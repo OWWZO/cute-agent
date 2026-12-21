@@ -68,14 +68,14 @@ public class ToolSearchBridgeTest {
                         Mockito.nullable(String.class),
                         Mockito.any(),
                         Mockito.any()))
-                .thenReturn("ok-remote");
+                .thenReturn(ToolResultPayload.text("ok-remote"));
         Map<String, Object> args = new LinkedHashMap<>();
         args.put("name", "mcp__demo__remote_tool");
         args.put("arguments", Map.of("q", "hello"));
         DeferredToolCall.Result resolved = DeferredToolCall.resolve(fx.collection, args);
         Assert.assertTrue(resolved.ok());
         Object output = fx.collection.executeResolved(resolved.name(), resolved.arguments(), null);
-        Assert.assertEquals("ok-remote", output);
+        Assert.assertEquals("ok-remote", ((ToolResultPayload) output).getModelContent().text());
         Mockito.verify(fx.executor).callTool(
                 Mockito.<McpToolInfo>argThat(info -> info != null
                         && "remote_tool".equals(info.getOriginalName())),

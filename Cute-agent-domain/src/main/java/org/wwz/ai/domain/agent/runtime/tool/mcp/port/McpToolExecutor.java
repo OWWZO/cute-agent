@@ -5,6 +5,7 @@ import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpResourceTemplateInfo;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolInfo;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.askuser.McpInput;
+import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 
 import java.util.List;
 import java.util.Map;
@@ -35,49 +36,49 @@ public interface McpToolExecutor {
 
     String readResource(String serverOrMcpId, String uri);
 
-    String callTool(String mcpId, String toolName, Object args);
+    ToolResultPayload callTool(String mcpId, String toolName, Object args);
 
     /**
      * 带进度回调的 MCP 调用。默认实现保持旧执行器兼容。
      */
-    default String callTool(String mcpId,
-                            String toolName,
-                            Object args,
-                            McpProgressListener progressListener) {
+    default ToolResultPayload callTool(String mcpId,
+                                       String toolName,
+                                       Object args,
+                                       McpProgressListener progressListener) {
         return callTool(mcpId, toolName, args);
     }
 
     /**
      * 带 toolCallId 的调用入口，供 MCP InputRequired 生成可续跑凭据。
      */
-    default String callTool(String mcpId,
-                            String toolName,
-                            Object args,
-                            String toolCallId,
-                            McpProgressListener progressListener) {
+    default ToolResultPayload callTool(String mcpId,
+                                       String toolName,
+                                       Object args,
+                                       String toolCallId,
+                                       McpProgressListener progressListener) {
         return callTool(mcpId, toolName, args, progressListener);
     }
 
     /**
      * 带 run 取消上下文的调用入口；异步传输实现应把在途请求挂到 run abort 上。
      */
-    default String callTool(String mcpId,
-                            String toolName,
-                            Object args,
-                            String toolCallId,
-                            McpProgressListener progressListener,
-                            AgentContext context) {
+    default ToolResultPayload callTool(String mcpId,
+                                       String toolName,
+                                       Object args,
+                                       String toolCallId,
+                                       McpProgressListener progressListener,
+                                       AgentContext context) {
         return callTool(mcpId, toolName, args, toolCallId, progressListener);
     }
 
     /** 带 Responses itemId 的调用入口，保证 MCP progress 与同一张工具卡归并。 */
-    default String callTool(String mcpId,
-                            String toolName,
-                            Object args,
-                            String toolCallId,
-                            String toolItemId,
-                            McpProgressListener progressListener,
-                            AgentContext context) {
+    default ToolResultPayload callTool(String mcpId,
+                                       String toolName,
+                                       Object args,
+                                       String toolCallId,
+                                       String toolItemId,
+                                       McpProgressListener progressListener,
+                                       AgentContext context) {
         return callTool(mcpId, toolName, args, toolCallId, progressListener, context);
     }
 
@@ -99,14 +100,14 @@ public interface McpToolExecutor {
     }
 
     /** 以领域工具描述调用 MCP 工具的兼容入口。 */
-    default String callTool(McpToolInfo toolInfo, Object args) {
+    default ToolResultPayload callTool(McpToolInfo toolInfo, Object args) {
         return callTool(toolInfo, args, McpProgressListener.NOOP);
     }
 
     /** 以领域工具描述调用 MCP 工具，并接收执行进度。 */
-    default String callTool(McpToolInfo toolInfo, Object args, McpProgressListener progressListener) {
+    default ToolResultPayload callTool(McpToolInfo toolInfo, Object args, McpProgressListener progressListener) {
         if (toolInfo == null || toolInfo.getName() == null || toolInfo.getName().isBlank()) {
-            return "ToolUnknown Error.";
+            return failure("ToolUnknown Error.");
         }
         String mcpId = toolInfo.getMcpId() == null || toolInfo.getMcpId().isBlank()
                 ? toolInfo.getServerKey()
@@ -116,20 +117,20 @@ public interface McpToolExecutor {
     }
 
     /** 带 toolCallId 的领域工具调用入口。 */
-    default String callTool(McpToolInfo toolInfo,
-                            Object args,
-                            String toolCallId,
-                            McpProgressListener progressListener) {
+    default ToolResultPayload callTool(McpToolInfo toolInfo,
+                                       Object args,
+                                       String toolCallId,
+                                       McpProgressListener progressListener) {
         return callTool(toolInfo, args, toolCallId, progressListener, null);
     }
 
-    default String callTool(McpToolInfo toolInfo,
-                            Object args,
-                            String toolCallId,
-                            McpProgressListener progressListener,
-                            AgentContext context) {
+    default ToolResultPayload callTool(McpToolInfo toolInfo,
+                                       Object args,
+                                       String toolCallId,
+                                       McpProgressListener progressListener,
+                                       AgentContext context) {
         if (toolInfo == null || toolInfo.getName() == null || toolInfo.getName().isBlank()) {
-            return "ToolUnknown Error.";
+            return failure("ToolUnknown Error.");
         }
         String mcpId = toolInfo.getMcpId() == null || toolInfo.getMcpId().isBlank()
                 ? toolInfo.getServerKey()
@@ -138,14 +139,14 @@ public interface McpToolExecutor {
                 progressListener == null ? McpProgressListener.NOOP : progressListener, context);
     }
 
-    default String callTool(McpToolInfo toolInfo,
-                            Object args,
-                            String toolCallId,
-                            String toolItemId,
-                            McpProgressListener progressListener,
-                            AgentContext context) {
+    default ToolResultPayload callTool(McpToolInfo toolInfo,
+                                       Object args,
+                                       String toolCallId,
+                                       String toolItemId,
+                                       McpProgressListener progressListener,
+                                       AgentContext context) {
         if (toolInfo == null || toolInfo.getName() == null || toolInfo.getName().isBlank()) {
-            return "ToolUnknown Error.";
+            return failure("ToolUnknown Error.");
         }
         String mcpId = toolInfo.getMcpId() == null || toolInfo.getMcpId().isBlank()
                 ? toolInfo.getServerKey()
@@ -155,37 +156,41 @@ public interface McpToolExecutor {
     }
 
     /** 历史调用方使用的执行命名兼容入口。 */
-    default String executeTool(McpToolInfo toolInfo, Object args) {
+    default ToolResultPayload executeTool(McpToolInfo toolInfo, Object args) {
         return callTool(toolInfo, args);
     }
 
     /** 带进度的历史命名兼容入口。 */
-    default String executeTool(McpToolInfo toolInfo, Object args, McpProgressListener progressListener) {
+    default ToolResultPayload executeTool(McpToolInfo toolInfo, Object args, McpProgressListener progressListener) {
         return callTool(toolInfo, args, progressListener);
     }
 
     /** 恢复一个等待用户输入的 MCP 调用。 */
-    default String resumeTool(String mcpId,
-                              String toolName,
-                              Object args,
-                              String requestState,
-                              Map<String, Object> inputResponses,
-                              McpProgressListener progressListener) {
-        return "Tool" + (toolName == null ? "Unknown" : toolName)
-                + " Error. MCP InputRequired resume is not supported by this executor.";
+    default ToolResultPayload resumeTool(String mcpId,
+                                         String toolName,
+                                         Object args,
+                                         String requestState,
+                                         Map<String, Object> inputResponses,
+                                         McpProgressListener progressListener) {
+        return failure("Tool" + (toolName == null ? "Unknown" : toolName)
+                + " Error. MCP InputRequired resume is not supported by this executor.");
     }
 
     /**
      * 使用完整隐藏快照恢复；生产实现必须校验参数、工具身份和 fingerprint 后才能调用。
      */
-    default String resumeTool(McpInput mcpInput,
-                              Map<String, Object> inputResponses,
-                              McpProgressListener progressListener) {
+    default ToolResultPayload resumeTool(McpInput mcpInput,
+                                         Map<String, Object> inputResponses,
+                                         McpProgressListener progressListener) {
         if (mcpInput == null) {
             throw new IllegalStateException("MCP InputRequired resume context is missing");
         }
         return resumeTool(mcpInput.getMcpId(), mcpInput.getToolName(),
                 mcpInput.getArgumentsJson(), mcpInput.getRequestState(),
                 inputResponses, progressListener);
+    }
+
+    private static ToolResultPayload failure(String message) {
+        return ToolResultPayload.failure(message, message, null, message);
     }
 }

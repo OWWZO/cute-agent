@@ -14,6 +14,7 @@ import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolInfo;
 import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
 import org.wwz.ai.domain.agent.runtime.printer.Printer;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
+import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.McpToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.deferred.DeferredToolCatalog;
 import org.wwz.ai.domain.agent.runtime.tool.deferred.DeferredToolEntry;
@@ -39,7 +40,7 @@ public class ToolCallUnwrapPipelineTest {
                         Mockito.nullable(String.class),
                         Mockito.any(),
                         Mockito.any()))
-                .thenReturn("remote-ok");
+                .thenReturn(ToolResultPayload.text("remote-ok"));
         Mockito.when(probe.recorder.createToolInvocations(Mockito.any()))
                 .thenReturn(Map.of("call-1", 99L));
 

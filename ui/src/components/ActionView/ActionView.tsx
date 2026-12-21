@@ -218,6 +218,8 @@ export type OpenTaskTabPayload = {
   item: import("@/conversation/render/workspaceItem").WorkspaceItem;
   /** 该任务预览的主产物身份；用于与文件 tab 去重。 */
   primaryFileKey?: string;
+  /** DeepSearch 章节定位；同一任务的不同章节各自一个 tab。 */
+  chapterId?: string;
   /** 自动跟随的后续数据面板只新增 tab，不抢焦点。默认 true。 */
   activate?: boolean;
 };
@@ -588,7 +590,11 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     if (!payload.taskKey) {
       return;
     }
-    const key = taskTabKey(payload.taskKey);
+    const key = taskTabKey(
+      payload.chapterId
+        ? `${payload.taskKey}:chapter:${payload.chapterId}`
+        : payload.taskKey
+    );
     setOpenTabs((prev) => {
       const next: WorkspaceTaskTab = {
         kind: "task",
@@ -597,6 +603,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
         title: payload.title || "任务",
         fallbackItem: payload.item,
         primaryFileKey: payload.primaryFileKey,
+        chapterId: payload.chapterId,
         openedAt: openedAtFor(prev, key),
       };
       return upsertWorkspaceTab(prev, next);
