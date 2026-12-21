@@ -7,7 +7,8 @@ import CapabilityLibrary from "./index";
 
 // 本仓库 vitest 跑在 node 环境（无 jsdom，见 utils.test.ts 的说明），
 // 页面级冒烟统一用 renderToStaticMarkup 断言首屏结构；useEffect 里的
-// refresh 不会在静态渲染时执行，所以这里看到的是空列表首屏。
+// refresh 不会在静态渲染时执行，所以这里看到的是加载骨架首屏
+// （空状态要等 refresh 落定后才出现，静态渲染看不到）。
 // 服务层全部 mock，避免导入 axios 链路、也避免测试真的发请求。
 
 // 静态渲染走 useSyncExternalStore 的 server snapshot，zustand setState
@@ -101,18 +102,20 @@ describe("CapabilityLibrary", () => {
     expect(html).toContain("粘贴新建");
     expect(html).toContain("在线导入");
     expect(html).toContain('aria-label="刷新能力库"');
-    // 空列表首屏给出管理员版空状态文案
-    expect(html).toContain("暂无技能。上传 zip（含 SKILL.md）或粘贴正文创建。");
+    // 首帧是骨架而不是空状态：数据没回来前不闪「暂无技能」
+    expect(html).toContain("animate-pulse");
+    expect(html).not.toContain("暂无技能。上传 zip");
   });
 
-  it("普通用户走只读口径：说明与空状态都是查看版", () => {
+  it("普通用户走只读口径：说明是查看版，首帧骨架不闪空状态", () => {
     authMock.user = { account: "alice", role: "USER" };
 
     const html = renderLibrary();
 
     expect(html).toContain("查看当前可用的技能包与 MCP 连接器。");
     expect(html).toContain("查看已注册技能的名称、说明和来源。");
-    expect(html).toContain("暂无可查看的技能。");
+    expect(html).toContain("animate-pulse");
+    expect(html).not.toContain("暂无可查看的技能。");
     expect(html).not.toContain("暂无技能。上传 zip");
   });
 

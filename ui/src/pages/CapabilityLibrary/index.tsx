@@ -34,6 +34,42 @@ import { isAdminUser, useAuth } from "@/stores/auth";
 
 type Props = { embedded?: boolean };
 
+/**
+ * 列表缓存（stale-while-revalidate）：切走再回来先画上次数据、后台刷新，
+ * 不再每次进能力库都从空白 + 转圈开始。按 readOnly 分开存，权限变了不串。
+ */
+let capabilityCache: {
+  readOnly: boolean;
+  skills: SkillRow[];
+  mcps: McpRecord[];
+} | null = null;
+
+/** 首屏骨架行：数据回来前占住列表高度，避免空白后整页跳动。 */
+function CapabilitySkeletonRows() {
+  return (
+    <>
+      {[72, 56, 64, 48, 68, 52].map((width, index) => (
+        <div
+          key={index}
+          className="workspace-admin-resource-row"
+          aria-hidden="true"
+        >
+          <div className="workspace-admin-resource-main">
+            <span className="workspace-admin-resource-icon animate-pulse" />
+            <div className="min-w-0 flex-1">
+              <div
+                className="h-3.5 animate-pulse rounded bg-[var(--apple-fill)]"
+                style={{ width: `${width}%` }}
+              />
+              <div className="mt-2 h-3 w-11/12 animate-pulse rounded bg-[var(--apple-fill-2)]" />
+            </div>
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
 function createDefaultMcpForm(): McpRecord {
   return {
     mcpId: "",
@@ -52,9 +88,12 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
   const auth = useAuth();
   const readOnly = !isAdminUser(auth.user);
   const [tab, setTab] = useState("skills");
-  const [skills, setSkills] = useState<SkillRow[]>([]);
-  const [mcps, setMcps] = useState<McpRecord[]>([]);
-  const [loading, setLoading] = useState(false);
+  const cached =
+    capabilityCache?.readOnly === readOnly ? capabilityCache : null;
+  const [skills, setSkills] = useState<SkillRow[]>(cached?.skills ?? []);
+  const [mcps, setMcps] = useState<McpRecord[]>(cached?.mcps ?? []);
+  // 无缓存时首帧就是加载态（骨架），不要先闪一帧「0 个 + 空列表」。
+  const [loading, setLoading] = useState(!cached);
 
   // skill dialogs
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -111,6 +150,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
           : [];
         setSkills(nextSkills);
         setMcps(nextMcps);
+        capabilityCache = { readOnly, skills: nextSkills, mcps: nextMcps };
         return;
       }
 
@@ -118,8 +158,11 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
         skillAdminApi.list().catch(() => [] as SkillRow[]),
         mcpAdminApi.list().catch(() => [] as McpRecord[]),
       ]);
-      setSkills(Array.isArray(s) ? s : []);
-      setMcps(Array.isArray(m) ? m : []);
+      const nextSkills = Array.isArray(s) ? s : [];
+      const nextMcps = Array.isArray(m) ? m : [];
+      setSkills(nextSkills);
+      setMcps(nextMcps);
+      capabilityCache = { readOnly, skills: nextSkills, mcps: nextMcps };
     } finally {
       setLoading(false);
     }
@@ -413,7 +456,9 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
               >
                 <Puzzle className="h-3.5 w-3.5" />
                 技能{" "}
-                <span className="font-mono text-ui-sm">{skills.length}</span>
+                <span className="font-mono text-ui-sm">
+                  {loading && skills.length === 0 ? "…" : skills.length}
+                </span>
               </button>
               <button
                 type="button"
@@ -424,7 +469,10 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 onClick={() => setTab("mcp")}
               >
                 <Blocks className="h-3.5 w-3.5" />
-                MCP <span className="font-mono text-ui-sm">{mcps.length}</span>
+                MCP{" "}
+                <span className="font-mono text-ui-sm">
+                  {loading && mcps.length === 0 ? "…" : mcps.length}
+                </span>
               </button>
             </div>
           </div>
@@ -468,6 +516,9 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 </div>
               </div>
               <div className="workspace-admin-resource-grid p-3">
+                {loading && skills.length === 0 ? (
+                  <CapabilitySkeletonRows />
+                ) : null}
                 {skills.map((s) => (
                   <div key={s.name} className="workspace-admin-resource-row">
                     <div className="workspace-admin-resource-main">
@@ -538,6 +589,9 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 </Button>
               </div>
               <div className="workspace-admin-resource-grid p-3">
+                {loading && mcps.length === 0 ? (
+                  <CapabilitySkeletonRows />
+                ) : null}
                 {mcps.map((m) => (
                   <div key={m.mcpId} className="workspace-admin-resource-row">
                     <div className="workspace-admin-resource-main">
