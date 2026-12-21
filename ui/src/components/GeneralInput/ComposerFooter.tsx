@@ -97,10 +97,11 @@ export default function ComposerFooter({
         <Tooltip>
           <TooltipTrigger asChild>
             <PromptInputSubmit
+              aria-label={busy && hasInject ? "发送指导" : "发送"}
               className={cn(
                 "cute-send-btn relative flex size-8 max-sm:size-9 items-center justify-center rounded-full border-0 p-0 shadow-none transition-opacity",
                 "bg-primary text-primary-foreground hover:bg-primary/80",
-                "disabled:cursor-not-allowed disabled:bg-primary disabled:text-primary-foreground disabled:opacity-45"
+                "disabled:cursor-not-allowed"
               )}
               disabled={!canSubmit}
               variant="ghost"
@@ -229,7 +230,7 @@ export default function ComposerFooter({
             <TooltipTrigger asChild>
               <button
                 type="button"
-                className="cute-composer-stop group relative flex size-9 items-center justify-center rounded-full border border-destructive/40 bg-destructive/10 p-0 text-destructive transition-[background-color,border-color,color,transform] duration-150 hover:bg-destructive hover:text-destructive-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-destructive/30 active:scale-[0.97]"
+                className="cute-composer-stop group relative flex size-8 max-sm:size-9 items-center justify-center rounded-full border border-transparent p-0 text-destructive transition-[background-color,border-color,color,transform] duration-150 hover:bg-destructive hover:text-destructive-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-destructive/30 active:scale-[0.97]"
                 onClick={(event) => {
                   event.preventDefault();
                   event.stopPropagation();

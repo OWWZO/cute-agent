@@ -511,7 +511,15 @@
 }
 
 .cute-input-flat .cute-composer-stop {
+  border-color: transparent;
+  background: var(--apple-fill-2);
+  color: var(--apple-danger);
   box-shadow: var(--shadow-xs);
+}
+
+.cute-input-flat .cute-composer-stop:hover {
+  background: var(--apple-danger);
+  color: var(--apple-on-accent);
 }
 
 .cute-input-flat .cute-send-btn {
@@ -530,9 +538,9 @@
 }
 
 .cute-input-flat .cute-send-btn:disabled {
-  background: var(--apple-accent);
-  color: var(--apple-on-accent);
-  opacity: 0.42;
+  background: var(--apple-fill-2);
+  color: var(--apple-label-3);
+  opacity: 1;
 }
 
 .cute-composer-attachment-chip {
