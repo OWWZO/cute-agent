@@ -77,7 +77,7 @@ export function FeaturedConversationsView(
 
         {props.loading ? (
           <div className="flex min-h-[360px] items-center justify-center rounded-2xl bg-chat-surface">
-            <Spinner className="size-8" />
+            <Spinner className="size-8" aria-label="加载中" />
           </div>
         ) : hasCards ? (
           <>

@@ -1,12 +1,6 @@
 import React from "react";
-import {
-  AlertCircleIcon,
-  CheckIcon,
-  FileIcon,
-  LoaderCircleIcon,
-  RefreshCwIcon,
-  XIcon,
-} from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import { AlertCircleIcon, CheckIcon, FileIcon, RefreshCwIcon, XIcon } from "lucide-react";
 
 import { usePromptInputAttachments } from "@/components/ai-elements/prompt-input";
 import { cn } from "@/lib/utils";
@@ -102,7 +96,7 @@ const UploadAttachmentChip = React.memo(function UploadAttachmentChip(props: {
           )}
         >
           {isUploading ? (
-            <LoaderCircleIcon className="size-2.5 animate-spin" />
+            <Spinner className="size-2.5" />
           ) : null}
           {isSuccess ? <CheckIcon className="size-3 text-action" /> : null}
           {isError ? <AlertCircleIcon className="size-3" /> : null}

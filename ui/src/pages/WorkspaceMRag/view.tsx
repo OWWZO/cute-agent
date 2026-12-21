@@ -1,29 +1,9 @@
 import { cn } from "@/lib/utils";
+import { Spinner } from "@/components/ui/spinner";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { copyToClipboard } from "@/utils";
-import {
-  BookOpenText,
-  History,
-  Copy,
-  CircleAlert,
-  DatabaseZap,
-  Download,
-  ExternalLink,
-  Globe,
-  Link2,
-  LoaderCircle,
-  RefreshCcw,
-  Search,
-  SendHorizontal,
-  Square,
-  Star,
-  ThumbsDown,
-  ThumbsUp,
-  Trash2,
-  UploadCloud,
-  X,
-} from "lucide-react";
+import { BookOpenText, History, Copy, CircleAlert, DatabaseZap, Download, ExternalLink, Globe, Link2, RefreshCcw, Search, SendHorizontal, Square, Star, ThumbsDown, ThumbsUp, Trash2, UploadCloud, X } from "lucide-react";
 import { useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 
@@ -145,7 +125,7 @@ function ActionButton(props: {
 
   const content = (
     <>
-      {loading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : icon}
+      {loading ? <Spinner className="h-3.5 w-3.5" /> : icon}
       <span>{label}</span>
     </>
   );
@@ -182,7 +162,7 @@ function ActionButton(props: {
 function CenteredLoading(props: { label: string }) {
   return (
     <div className="flex min-h-[48vh] items-center justify-center text-ui-caption text-chat-text-muted">
-      <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
+      <Spinner className="mr-2 h-4 w-4" />
       {props.label}
     </div>
   );
@@ -461,7 +441,7 @@ function FullContentPanel(props: {
         <div className="mrag-drawer-body min-h-0 flex-1 overflow-auto px-5 py-4">
           {loading ? (
             <div className="flex items-center justify-center py-16 text-ui-caption text-chat-text-muted">
-              <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
+              <Spinner className="mr-2 h-4 w-4" />
               正在加载正文...
             </div>
           ) : null}
@@ -818,7 +798,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                   </article>
                 ) : (
                   <div className="flex items-center justify-center py-20 text-ui-caption text-chat-text-muted">
-                    <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
+                    <Spinner className="mr-2 h-4 w-4" />
                     正在检索资料并组织回答...
                   </div>
                 )}
@@ -1139,7 +1119,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
             </StaggerContainer>
           ) : knowledgeBasesLoading ? (
             <div className="flex items-center justify-center py-8 text-ui-caption text-chat-text-muted">
-              <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
+              <Spinner className="mr-2 h-4 w-4" />
               正在加载...
             </div>
           ) : (
@@ -1252,7 +1232,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
             </StaggerContainer>
           ) : filesLoading ? (
             <div className="flex items-center justify-center py-12 text-ui-caption text-chat-text-muted">
-              <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
+              <Spinner className="mr-2 h-4 w-4" />
               正在刷新文件...
             </div>
           ) : (

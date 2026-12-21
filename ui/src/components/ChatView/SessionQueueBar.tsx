@@ -1,13 +1,6 @@
 import { FC, memo, useId, useState } from "react";
-import {
-  ChevronDownIcon,
-  Loader2Icon,
-  PencilIcon,
-  PlayIcon,
-  RotateCcwIcon,
-  Rows3Icon,
-  XIcon,
-} from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import { ChevronDownIcon, PencilIcon, PlayIcon, RotateCcwIcon, Rows3Icon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import type { ConversationSessionState } from "@/conversation/protocol/rows";
@@ -192,7 +185,7 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
                   className="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-chat-text-soft transition-colors hover:bg-chat-surface-soft disabled:opacity-50"
                 >
                   {busyItemId === item.itemId ? (
-                    <Loader2Icon className="size-3 animate-spin" />
+                    <Spinner className="size-3" />
                   ) : (
                     <RotateCcwIcon className="size-3" />
                   )}
@@ -207,7 +200,7 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
                   className="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-chat-text-soft transition-colors hover:bg-chat-surface-soft disabled:opacity-50"
                 >
                   {resuming ? (
-                    <Loader2Icon className="size-3 animate-spin" />
+                    <Spinner className="size-3" />
                   ) : (
                     <PlayIcon className="size-3" />
                   )}
@@ -222,7 +215,7 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
                   className="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-chat-text-soft transition-colors hover:bg-chat-surface-soft disabled:opacity-50"
                 >
                   {busyItemId === item.itemId ? (
-                    <Loader2Icon className="size-3 animate-spin" />
+                    <Spinner className="size-3" />
                   ) : (
                     <PencilIcon className="size-3" />
                   )}
@@ -237,7 +230,7 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
                   className="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-chat-text-soft transition-colors hover:bg-chat-surface-soft disabled:opacity-50"
                 >
                   {busyItemId === item.itemId ? (
-                    <Loader2Icon className="size-3 animate-spin" />
+                    <Spinner className="size-3" />
                   ) : (
                     <XIcon className="size-3" />
                   )}

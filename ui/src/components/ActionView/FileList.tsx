@@ -5,7 +5,7 @@ import React, { memo, useMemo, useState } from "react";
 import ActionViewFrame from "./ActionViewFrame";
 import { FilePreviewSwitch } from "../ActionPanel";
 import { useBoolean, useMemoizedFn } from "ahooks";
-import LoadingSpinner from "../LoadingSpinner";
+import { Spinner } from "@/components/ui/spinner";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -416,7 +416,7 @@ const FileList: React.FC<{
                     disabled={copying}
                   >
                     {copying ? (
-                      <LoadingSpinner className="h-4 w-4" />
+                      <Spinner className="h-4 w-4 text-action" />
                     ) : (
                       <Copy className="h-4 w-4" />
                     )}

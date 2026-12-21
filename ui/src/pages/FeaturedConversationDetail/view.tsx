@@ -46,7 +46,7 @@ export function FeaturedConversationDetailView(
   if (props.loading) {
     return (
       <div className="flex h-full w-full items-center justify-center bg-chat-bg px-6">
-        <Spinner className="size-8" />
+        <Spinner className="size-8" aria-label="加载中" />
       </div>
     );
   }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
-import { Check, Cpu, Info, Loader2, Plus, Trash2, Zap } from "lucide-react";
+import { Check, Cpu, Info, Plus, Trash2, Zap } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { confirm } from "@/components/ui/confirm-dialog";
@@ -504,7 +505,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
               <div className="workspace-admin-list">
                 {loading && models.length === 0 ? (
                   <div className="workspace-admin-empty">
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <Spinner className="mr-2 h-4 w-4" />
                     加载中…
                   </div>
                 ) : null}
@@ -821,7 +822,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                         onClick={() => void onProbeResponses()}
                       >
                         {probing ? (
-                          <Loader2 className="mr-1 size-[15px] animate-spin" />
+                          <Spinner className="mr-1 size-[15px]" />
                         ) : (
                           <Zap className="mr-1 size-[15px]" />
                         )}
@@ -835,7 +836,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                       onClick={() => void onTest()}
                     >
                       {testing ? (
-                        <Loader2 className="mr-1 size-[15px] animate-spin" />
+                        <Spinner className="mr-1 size-[15px]" />
                       ) : (
                         <Zap className="mr-1 size-[15px]" />
                       )}

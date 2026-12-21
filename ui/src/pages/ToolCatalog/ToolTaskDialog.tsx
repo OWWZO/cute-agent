@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { Spinner } from "@/components/ui/spinner";
 import { InlineError } from "@/components/ui/alert";
-import { ArrowLeft, LoaderCircle } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
@@ -309,7 +310,7 @@ export default function ToolTaskDialog({
         ) : null}
         <div className="flex justify-end border-t border-line pt-4">
           <Button type="submit" variant="action" disabled={submitting}>
-            {submitting ? <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin" /> : null}
+            {submitting ? <Spinner aria-hidden="true" className="h-4 w-4" /> : null}
             {submitting ? "正在填入…" : "开始任务"}
           </Button>
         </div>

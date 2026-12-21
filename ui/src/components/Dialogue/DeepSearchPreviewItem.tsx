@@ -1,6 +1,7 @@
 import { memo } from "react";
+import { Spinner } from "@/components/ui/spinner";
 import { motion } from "motion/react";
-import { FileTextIcon, LoaderCircleIcon, SearchIcon } from "lucide-react";
+import { FileTextIcon, SearchIcon } from "lucide-react";
 
 import { DEEP_SEARCH_PREVIEW_ENTER } from "@/lib/motion";
 import type { DeepSearchTimelineCardModel } from "@/types/deepSearch";
@@ -79,7 +80,7 @@ export const DeepSearchPreviewItem = memo(function DeepSearchPreviewItem({
       <div className="flex items-start gap-3">
         <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-chat-border/40 bg-hover text-chat-text-muted">
           {view.loading ? (
-            <LoaderCircleIcon className="size-4 animate-spin" />
+            <Spinner className="size-4" />
           ) : view.stage === "report" ? (
             <FileTextIcon className="size-4" />
           ) : (

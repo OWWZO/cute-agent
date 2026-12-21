@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FC } from "react";
-import { ChevronRight, LoaderCircle } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import { ChevronRight } from "lucide-react";
 import { formatWorkDuration } from "@/lib/workDuration";
 import { cn } from "@/lib/utils";
 
@@ -221,8 +222,8 @@ const ReplayDisclosure: FC<ReplayDisclosureProps> = (props) => {
       >
         <span className="truncate">{label}</span>
         {isLoading ? (
-          <LoaderCircle
-            className="size-[18px] shrink-0 animate-spin text-foreground-subtlest opacity-70"
+          <Spinner
+            className="size-[18px] shrink-0 text-foreground-subtlest opacity-70"
             data-testid="replay-loading"
             aria-hidden="true"
           />

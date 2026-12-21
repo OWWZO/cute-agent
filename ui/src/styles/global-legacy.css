@@ -493,15 +493,6 @@
   will-change: opacity;
 }
 
-.cute-spinner {
-  border: 1.5px solid color-mix(in srgb, currentColor 20%, transparent);
-  border-top-color: currentColor;
-  animation: cuteSpinner 700ms linear infinite;
-}
-
-@keyframes cuteSpinner {
-  to { transform: rotate(360deg); }
-}
 
 @keyframes ai-stream-caret {
   0%, 100% { opacity: 1; }
@@ -534,7 +525,6 @@
   }
 
   .ai-stream-cursor,
-  .cute-spinner,
   .thinking-shimmer,
   .animate-blink {
     animation: none !important;

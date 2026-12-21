@@ -1,5 +1,6 @@
 import { memo } from "react";
-import { ChevronUp, LoaderCircle } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import { ChevronUp } from "lucide-react";
 
 import type { OpenToolPreviewHandler } from "@/components/Dialogue/tools/toolPreviewSource";
 
@@ -81,7 +82,7 @@ export const SessionPane = memo(function SessionPane({
             data-testid="load-older-projection"
           >
             {projection.loadingOlder ? (
-              <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+              <Spinner className="h-3.5 w-3.5" />
             ) : (
               <ChevronUp className="h-3.5 w-3.5" />
             )}

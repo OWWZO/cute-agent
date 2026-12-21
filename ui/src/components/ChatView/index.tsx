@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { motion } from "motion/react";
+import { Spinner } from "@/components/ui/spinner";
 import { SPRING_GENTLE } from "@/lib/motion";
 import GeneralInput from "@/components/GeneralInput";
 import { registerOpenUiSendMessageHandler } from "@/components/openui/openUiActionBridge";
@@ -83,16 +84,7 @@ import {
 } from "@/components/ai-elements/conversation";
 import ConversationTurnNavigator from "@/components/Dialogue/ConversationTurnNavigator";
 import type { StickToBottomContext } from "use-stick-to-bottom";
-import {
-  Bot,
-  ChartColumn,
-  ClipboardCheck,
-  ChevronUp,
-  FolderOpen,
-  LoaderCircle,
-  PanelRightClose,
-  PanelRightOpen,
-} from "lucide-react";
+import { Bot, ChartColumn, ClipboardCheck, ChevronUp, FolderOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { useConversationStream } from "./useConversationStream";
 import {
   isCanvasPublishPreviewTask,
@@ -2078,7 +2070,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
             data-testid="load-older-projection"
           >
             {mainProjection.loadingOlder ? (
-              <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+              <Spinner className="h-3.5 w-3.5" />
             ) : (
               <ChevronUp className="h-3.5 w-3.5" />
             )}

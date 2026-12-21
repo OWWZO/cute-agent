@@ -1,17 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  Blocks,
-  FileText,
-  FileArchive,
-  Link2,
-  Loader2,
-  Plus,
-  Pencil,
-  Puzzle,
-  RefreshCcw,
-  Trash2,
-  Upload,
-} from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import { Blocks, FileText, FileArchive, Link2, Plus, Pencil, Puzzle, RefreshCcw, Trash2, Upload } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { confirm } from "@/components/ui/confirm-dialog";
 
@@ -397,7 +386,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
             aria-label="刷新能力库"
           >
             {loading ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Spinner className="h-4 w-4" />
             ) : (
               <RefreshCcw className="h-4 w-4" />
             )}
@@ -674,7 +663,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
             </label>
             {parsing ? (
               <div className="flex items-center gap-2 text-sm text-chat-text-soft">
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Spinner className="h-4 w-4" />
                 解析中…
               </div>
             ) : null}
@@ -872,7 +861,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 onClick={() => void onPreviewPrompt()}
               >
                 {promptLoading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Spinner className="h-4 w-4" />
                 ) : (
                   <FileText className="h-4 w-4" />
                 )}

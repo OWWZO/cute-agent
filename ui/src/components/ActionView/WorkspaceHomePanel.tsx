@@ -1,5 +1,6 @@
 import { memo, useMemo } from "react";
-import { FolderTree, LoaderCircle } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import { FolderTree } from "lucide-react";
 
 import WorkspaceFileTree from "./WorkspaceFileTree";
 import { useWorkspaceDirectoryBrowser } from "./useWorkspaceDirectoryBrowser";
@@ -100,7 +101,7 @@ const WorkspaceHomePanel = memo(function WorkspaceHomePanel({
         <div className="flex min-h-0 flex-1 items-center justify-center px-8 pb-12">
           <div className="max-w-[300px] text-center">
             <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl border border-line bg-surface-sunken text-foreground-subtle shadow-sm">
-              <LoaderCircle className="size-5 animate-spin" />
+              <Spinner className="size-5" />
             </div>
             <p className="text-ui-base font-medium text-foreground">
               正在加载工作区文件…

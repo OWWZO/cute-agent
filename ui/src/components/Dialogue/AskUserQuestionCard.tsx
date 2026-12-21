@@ -6,17 +6,9 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  ChevronUpIcon,
-  CircleDotIcon,
-  CircleHelpIcon,
-  CircleIcon,
-  LoaderCircleIcon,
-  MinusIcon,
-  SquareCheckIcon,
-  SquareIcon,
-} from "lucide-react";
+import { ChevronUpIcon, CircleDotIcon, CircleHelpIcon, CircleIcon, MinusIcon, SquareCheckIcon, SquareIcon } from "lucide-react";
 import { toast } from "sonner";
+import { Spinner } from "@/components/ui/spinner";
 import { askUserApi, dispatchAskUserResume } from "@/services/askUser";
 import type { AskUserHitlCardModel } from "@/conversation/render/hitlCardModel";
 import { type AskQuestion } from "./tools/askUserToolParse";
@@ -399,7 +391,7 @@ const AskUserQuestionCard: FC<AskUserQuestionCardProps> = memo(({ model }) => {
                   onClick={() => void submit()}
                 >
                   {submitting ? (
-                    <LoaderCircleIcon className="size-3.5 animate-spin" />
+                    <Spinner className="size-3.5" />
                   ) : null}
                   {submitting ? "提交中…" : "提交"}
                 </button>

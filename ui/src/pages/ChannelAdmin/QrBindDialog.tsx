@@ -1,4 +1,5 @@
-import { Loader2, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
 import { InlineError } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,7 +31,7 @@ function renderQrContent(
   onRetry: () => void
 ) {
   if (phase === "loading" || phase === "idle") {
-    return <Loader2 className="size-6 animate-spin text-muted-foreground" />;
+    return <Spinner className="size-6 text-muted-foreground" />;
   }
 
   if (phase === "expired") {
@@ -97,7 +98,7 @@ export default function QrBindDialog({
 
         {phase === "waiting" ? (
           <p className="flex items-center justify-center gap-2 text-ui-sm text-text-muted">
-            <Loader2 className="size-3.5 animate-spin" />
+            <Spinner className="size-3.5" />
             等待扫码确认…
           </p>
         ) : null}

@@ -1,18 +1,7 @@
 import { useEffect, useState } from "react";
+import { Spinner } from "@/components/ui/spinner";
 import { Alert } from "@/components/ui/alert";
-import {
-  AlertTriangle,
-  ArrowRight,
-  CheckCircle2,
-  Clock3,
-  Copy,
-  Download,
-  FileJson,
-  LoaderCircle,
-  RotateCcw,
-  Wrench,
-  X,
-} from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, Clock3, Copy, Download, FileJson, RotateCcw, Wrench, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   getTaskReviewEvidence,
@@ -270,7 +259,7 @@ export function EvidenceInspectorDialog({
           {loading ? (
             <div className="space-y-3">
               <div className="flex items-center gap-2 rounded-2xl bg-chat-surface-soft px-3.5 py-3 text-ui-sm text-chat-text-muted">
-                <LoaderCircle className="size-4 animate-spin" />
+                <Spinner className="size-4" />
                 正在从已保存的 Trace 读取完整入参和出参…
               </div>
               <div className="grid gap-3 lg:grid-cols-2">

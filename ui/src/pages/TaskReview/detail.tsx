@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
+import { Spinner } from "@/components/ui/spinner";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, LoaderCircle, RefreshCw } from "lucide-react";
+import { ArrowLeft, RefreshCw } from "lucide-react";
 import { TaskReviewReport } from "@/components/TaskReview/TaskReviewReport";
 import { getTaskReviewJob, type TaskReviewJob } from "@/services/taskReview";
 
@@ -135,7 +136,7 @@ export default function TaskReviewDetailPage() {
         {!job && !error ? (
           <section className="rounded-3xl border border-chat-border bg-chat-surface/85 shadow-lg backdrop-blur-xl">
             <div className="flex items-center gap-2.5 px-6 py-7 text-ui-caption text-chat-text-muted">
-              <LoaderCircle className="size-4 animate-spin" />
+              <Spinner className="size-4" />
               正在读取复盘结果
             </div>
           </section>
@@ -144,7 +145,7 @@ export default function TaskReviewDetailPage() {
         {job && !TERMINAL.has(job.status) ? (
           <section className="mb-4 rounded-3xl border border-chat-border bg-chat-surface/75 px-4 py-4 shadow-md backdrop-blur-xl sm:px-5">
             <div className="flex items-center gap-2 text-ui-caption font-medium">
-              <LoaderCircle className="size-4 animate-spin text-chat-accent" />
+              <Spinner className="size-4 text-chat-accent" />
               {job.status === "deep_running"
                 ? "快速体检已完成，AI 正在评分、归因并整理综合报告"
                 : "正在生成快速体检"}

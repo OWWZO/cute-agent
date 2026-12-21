@@ -1,5 +1,6 @@
 import { FC, memo, useState } from "react";
-import { LoaderCircleIcon, MonitorIcon, PanelRightOpen } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import { MonitorIcon, PanelRightOpen } from "lucide-react";
 import { toast } from "sonner";
 import type { DesktopHitlCardModel } from "@/conversation/render/hitlCardModel";
 import {
@@ -86,7 +87,7 @@ const DesktopControlCard: FC<DesktopControlCardProps> = memo(({ model }) => {
             disabled={!fields.controlId || busy || done}
             onClick={() => void complete()}
           >
-            {busy ? <LoaderCircleIcon className="h-3.5 w-3.5 animate-spin" /> : null}
+            {busy ? <Spinner className="h-3.5 w-3.5" /> : null}
             {done ? "已完成" : "我已完成"}
           </button>
         </div>

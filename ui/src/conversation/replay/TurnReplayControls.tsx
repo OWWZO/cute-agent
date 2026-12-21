@@ -1,14 +1,7 @@
-import {
-  CheckCircle2,
-  LoaderCircle,
-  Pause,
-  Play,
-  RotateCcw,
-  SkipForward,
-  X,
-} from "lucide-react";
+import { CheckCircle2, Pause, Play, RotateCcw, SkipForward, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { Spinner } from "@/components/ui/spinner";
 import type { TurnReplayStatus } from "./TurnReplayContext";
 
 type TurnReplayControlsProps = {
@@ -46,7 +39,7 @@ export function TurnReplayControls({
       data-replay-status={status}
     >
       {status === "loading" ? (
-        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+        <Spinner className="size-4" aria-hidden="true" />
       ) : completed ? (
         <CheckCircle2 className="size-4 text-success" aria-hidden="true" />
       ) : null}

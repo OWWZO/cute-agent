@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Bot, Loader2, Plus, RefreshCcw, Trash2 } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import { Bot, Plus, RefreshCcw, Trash2 } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -304,7 +305,7 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                     title="刷新列表"
                   >
                     {loading ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <Spinner className="h-4 w-4" />
                     ) : (
                       <RefreshCcw className="h-4 w-4" />
                     )}
@@ -399,7 +400,7 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                     disabled={saving || draftLocked}
                   >
                     {saving ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <Spinner className="h-4 w-4" />
                     ) : null}
                     保存定义
                   </Button>

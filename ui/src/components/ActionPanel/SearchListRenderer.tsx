@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
+import { Spinner } from "@/components/ui/spinner";
 import { motion } from "motion/react";
-import { ExternalLink, Link2, LoaderCircle, Search } from "lucide-react";
+import { ExternalLink, Link2, Search } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -152,7 +153,7 @@ const SearchListRenderer: CuteType.FC<SearchListRendererProps> = React.memo(({
       <div className="mx-auto flex w-full max-w-xl flex-col items-center justify-center px-4 py-16 text-center">
         <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-chat-border/50 bg-chat-surface text-chat-text-muted">
           {loading ? (
-            <LoaderCircle className="h-6 w-6 animate-spin" strokeWidth={1.5} />
+            <Spinner className="h-6 w-6" strokeWidth={1.5} />
           ) : (
             <Search className="h-6 w-6" strokeWidth={1.5} />
           )}
@@ -170,7 +171,7 @@ const SearchListRenderer: CuteType.FC<SearchListRendererProps> = React.memo(({
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-chat-border/50 bg-chat-surface-muted text-chat-text-muted">
           {loading ? (
-            <LoaderCircle className="h-5 w-5 animate-spin" strokeWidth={1.75} />
+            <Spinner className="h-5 w-5" strokeWidth={1.75} />
           ) : (
             <Search className="h-5 w-5" strokeWidth={1.75} />
           )}

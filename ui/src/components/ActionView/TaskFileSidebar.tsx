@@ -1,12 +1,6 @@
 import { memo, useMemo, useState, type ReactNode } from "react";
-import {
-  ArrowLeft,
-  Copy,
-  Download,
-  Link2,
-  LoaderCircle,
-  RefreshCw,
-} from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import { ArrowLeft, Copy, Download, Link2, RefreshCw } from "lucide-react";
 import {
   buildWorkspaceTree,
   collectWorkspaceFiles,
@@ -193,7 +187,7 @@ const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProp
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {showRootLoading ? (
           <div className="flex h-full min-h-32 flex-col items-center justify-center gap-2 px-4 text-center text-ui-sm text-foreground-subtle">
-            <LoaderCircle className="size-4 animate-spin" />
+            <Spinner className="size-4" />
             <span>正在加载工作区文件…</span>
           </div>
         ) : showRootError ? (

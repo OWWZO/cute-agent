@@ -1,10 +1,6 @@
 import { FC, memo, useEffect, useMemo, useState, type KeyboardEvent } from "react";
-import {
-  ChevronUpIcon,
-  InfoIcon,
-  LoaderCircleIcon,
-  MinusIcon,
-} from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import { ChevronUpIcon, InfoIcon, MinusIcon } from "lucide-react";
 import { toast } from "sonner";
 import {
   dispatchPlanApprovalResume,
@@ -224,7 +220,7 @@ const PlanComposerBarInner: FC<{
                   </span>
                 </span>
                 {pendingAction === "approvePlan" ? (
-                  <LoaderCircleIcon className="size-4 shrink-0 animate-spin text-foreground-subtle" />
+                  <Spinner className="size-4 shrink-0 text-foreground-subtle" />
                 ) : null}
               </button>
 
@@ -260,7 +256,7 @@ const PlanComposerBarInner: FC<{
                   onClick={() => void reject("Reject and Exit")}
                 >
                   {pendingAction === "Reject and Exit" ? (
-                    <LoaderCircleIcon className="size-3.5 animate-spin" />
+                    <Spinner className="size-3.5" />
                   ) : null}
                   忽略
                 </Button>
@@ -272,7 +268,7 @@ const PlanComposerBarInner: FC<{
                   className="bg-brand text-foreground-inverse hover:bg-brand/80"
                 >
                   {submitting && pendingAction !== "approvePlan" ? (
-                    <LoaderCircleIcon className="size-3.5 animate-spin" />
+                    <Spinner className="size-3.5" />
                   ) : null}
                   提交
                 </Button>
@@ -294,7 +290,7 @@ const PlanComposerBarInner: FC<{
       >
         <span className="flex size-6 shrink-0 items-center justify-center text-action">
           {loading && status === "planning" ? (
-            <LoaderCircleIcon className="size-4 animate-spin" />
+            <Spinner className="size-4" />
           ) : (
             "≡"
           )}

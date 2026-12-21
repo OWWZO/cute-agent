@@ -1,4 +1,5 @@
-import { Bot, Loader2, RefreshCw, Unlink } from "lucide-react";
+import { Bot, RefreshCw, Unlink } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
 import { InlineError } from "@/components/ui/alert";
 import WorkspaceAdminHeader from "@/components/WorkspaceAdminHeader";
 import { Button } from "@/components/ui/button";
@@ -58,7 +59,7 @@ export default function ChannelAdmin({ embedded }: ChannelAdminProps) {
         <div className="mx-auto w-full max-w-[var(--container-reading)] space-y-4">
           {loading ? (
             <div className="flex items-center gap-2 text-ui-base text-text-muted">
-              <Loader2 className="size-4 animate-spin" />
+              <Spinner className="size-4" />
               加载中…
             </div>
           ) : binding ? (

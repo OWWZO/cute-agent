@@ -6,20 +6,9 @@ import {
   type ReactNode,
 } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { Spinner } from "@/components/ui/spinner";
 import { Alert } from "@/components/ui/alert";
-import {
-  ArrowLeft,
-  Check,
-  ChevronRight,
-  ClipboardCheck,
-  Clock3,
-  Coins,
-  GitBranch,
-  LoaderCircle,
-  Play,
-  Sparkles,
-  Wrench,
-} from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, ClipboardCheck, Clock3, Coins, GitBranch, Play, Sparkles, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -420,7 +409,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
           <Panel>
             {historyLoading ? (
               <div className="flex items-center gap-2.5 px-6 py-7 text-ui-caption text-chat-text-muted">
-                <LoaderCircle className="size-4 animate-spin" />
+                <Spinner className="size-4" />
                 正在读取复盘记录
               </div>
             ) : history.length ? (
@@ -503,7 +492,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
               <div className="mx-3 mb-3 space-y-2 sm:mx-4 sm:mb-4">
                 {sessionLoading ? (
                   <div className="flex items-center gap-2.5 rounded-2xl bg-chat-surface-soft/70 px-4 py-6 text-ui-caption text-chat-text-muted">
-                    <LoaderCircle className="size-4 animate-spin" />
+                    <Spinner className="size-4" />
                     正在读取会话中的请求
                   </div>
                 ) : turns.length ? (
@@ -535,7 +524,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                     disabled={loadingMore}
                   >
                     {loadingMore ? (
-                      <LoaderCircle className="size-4 animate-spin" />
+                      <Spinner className="size-4" />
                     ) : (
                       <ChevronRight className="size-4 rotate-90" />
                     )}
@@ -561,7 +550,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                   </div>
                 ) : preflightLoading ? (
                   <div className="flex items-center gap-2.5 py-8 text-ui-caption text-chat-text-muted">
-                    <LoaderCircle className="size-4 animate-spin" />
+                    <Spinner className="size-4" />
                     正在读取所选请求
                   </div>
                 ) : preflight ? (
@@ -676,7 +665,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                       disabled={!preflight.canReview || starting}
                     >
                       {starting ? (
-                        <LoaderCircle className="size-4 animate-spin" />
+                        <Spinner className="size-4" />
                       ) : (
                         <Play className="size-4 fill-current" />
                       )}

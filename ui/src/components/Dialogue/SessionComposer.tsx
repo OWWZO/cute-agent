@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Spinner } from "@/components/ui/spinner";
 import { InlineError } from "@/components/ui/alert";
-import { ArrowUpIcon, LoaderCircle } from "lucide-react";
+import { ArrowUpIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { getUniqId } from "@/utils";
@@ -258,7 +259,7 @@ const SessionComposer = ({
           className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-chat-text text-chat-surface transition-opacity disabled:opacity-30"
         >
           {submitting ? (
-            <LoaderCircle className="size-4 animate-spin" />
+            <Spinner className="size-4" />
           ) : (
             <ArrowUpIcon className="size-4" />
           )}
