@@ -23,10 +23,10 @@ const EMPTY_STATE_VARIANTS = {
   },
 } as const;
 
-export interface EmptyStateProps extends ComponentProps<"div"> {
+export interface EmptyStateProps extends Omit<ComponentProps<"div">, "title"> {
   icon?: LucideIcon;
-  title?: string;
-  description?: string;
+  title?: ReactNode;
+  description?: ReactNode;
   action?: ReactNode;
   variant?: keyof typeof EMPTY_STATE_VARIANTS;
   /** 标题标签，默认 h3；调用方可按页面标题层级覆盖 */
@@ -47,6 +47,7 @@ function EmptyState({
 
   return (
     <div
+      data-slot="empty-state"
       className={cn(
         "flex flex-col items-center justify-center text-center",
         styles.root,

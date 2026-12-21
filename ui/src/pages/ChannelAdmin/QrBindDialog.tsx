@@ -1,4 +1,5 @@
 import { Loader2, RefreshCw } from "lucide-react";
+import { InlineError } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -35,7 +36,7 @@ function renderQrContent(
   if (phase === "expired") {
     return (
       <div className="text-center">
-        <p className="text-sm text-destructive">{error || "二维码已失效"}</p>
+        <InlineError>{error || "二维码已失效"}</InlineError>
         <Button
           variant="outline"
           size="sm"

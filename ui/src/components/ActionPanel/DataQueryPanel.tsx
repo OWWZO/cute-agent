@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { Alert } from "@/components/ui/alert";
 import {
   CheckCircle2,
   Circle,
@@ -115,10 +116,10 @@ const DataQueryPanel: CuteType.FC<{
         ) : null}
 
         {view.error ? (
-          <section className="rounded-xl border border-danger/20 bg-danger-soft p-3 text-ui-sm text-danger">
+          <Alert variant="destructive" className="rounded-xl border border-danger/20 bg-danger-soft p-3 text-ui-sm text-danger">
             <div className="font-medium">取数失败</div>
             <div className="mt-1 whitespace-pre-wrap break-words">{view.error}</div>
-          </section>
+          </Alert>
         ) : view.dryRun ? (
           <div className="flex min-h-24 items-center justify-center rounded-xl border border-chat-border bg-surface-raised px-4 text-center text-ui-sm text-chat-text-soft">
             静态校验通过，未连接数据库

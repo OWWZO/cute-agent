@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { copyToClipboard } from "@/utils";
 import {
@@ -779,9 +780,9 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                 }}
               >
                 {queryError ? (
-                  <div className="mrag-error px-4 py-3 text-ui-caption leading-6">
+                  <Alert variant="destructive" className="border-danger-soft bg-danger-soft px-4 py-3 text-ui-caption leading-6">
                     {queryError}
-                  </div>
+                  </Alert>
                 ) : queryAnswer ? (
                   <article className="mrag-document">
                     <MarkdownRenderer
@@ -867,9 +868,9 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                       {turn.question}
                     </div>
                     {turn.errorMessage ? (
-                      <div className="mrag-error mt-3 px-4 py-3 text-ui-caption leading-6">
+                      <Alert variant="destructive" className="border-danger-soft bg-danger-soft mt-3 px-4 py-3 text-ui-caption leading-6">
                         {turn.errorMessage}
-                      </div>
+                      </Alert>
                     ) : (
                       <div className="mt-4">
                         <MarkdownRenderer
@@ -1005,9 +1006,9 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
         }
       >
         {sessionsError ? (
-          <div className="mrag-error px-3 py-2 text-ui-sm">
+          <Alert variant="destructive" className="border-danger-soft bg-danger-soft px-3 py-2 text-ui-sm">
             {sessionsError}
-          </div>
+          </Alert>
         ) : null}
         {sessionsLoading ? (
           <div className="py-6 text-center text-ui-sm text-chat-text-muted">
@@ -1111,9 +1112,9 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
       >
         <div className="space-y-2 p-3">
           {knowledgeBasesError ? (
-            <div className="mrag-error px-3 py-2 text-ui-sm">
+            <Alert variant="destructive" className="border-danger-soft bg-danger-soft px-3 py-2 text-ui-sm">
               {knowledgeBasesError}
-            </div>
+            </Alert>
           ) : null}
 
           {knowledgeBases.length ? (
@@ -1218,9 +1219,9 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
 
         <div className="px-3 py-3">
           {filesError ? (
-            <div className="mrag-error mb-3 px-3 py-2 text-ui-sm">
+            <Alert variant="destructive" className="border-danger-soft bg-danger-soft mb-3 px-3 py-2 text-ui-sm">
               {filesError}
-            </div>
+            </Alert>
           ) : null}
 
           {!selectedKnowledgeBase ? (

@@ -1,4 +1,5 @@
 import { memo, useMemo, useState } from "react";
+import { InlineError } from "@/components/ui/alert";
 import {
   CheckIcon,
   ChevronRightIcon,
@@ -126,12 +127,9 @@ export const McpToolCall = memo(function McpToolCall({
         {isError ? (
           <section className="space-y-1.5">
             <h4 className="text-ui-base font-medium text-destructive">错误</h4>
-            <p
-              className="whitespace-pre-wrap break-words rounded-lg bg-destructive/10 px-3 py-2 text-ui-base text-destructive"
-              data-testid="mcp-result-surface"
-            >
+            <InlineError className="whitespace-pre-wrap break-words rounded-lg bg-destructive/10 px-3 py-2 text-ui-base" data-testid="mcp-result-surface">
               {errorText}
-            </p>
+            </InlineError>
           </section>
         ) : compactResult ? (
           <p

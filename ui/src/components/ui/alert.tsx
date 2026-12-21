@@ -75,4 +75,20 @@ function AlertAction({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-export { Alert, AlertTitle, AlertDescription, AlertAction }
+/**
+ * Inline counterpart of Alert for form/field/line-level errors.
+ * Same family, same role="alert"; use Alert for banner blocks instead
+ * of hand-writing text-destructive / text-danger divs.
+ */
+function InlineError({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="inline-error"
+      role="alert"
+      className={cn("text-sm text-destructive", className)}
+      {...props}
+    />
+  )
+}
+
+export { Alert, AlertTitle, AlertDescription, AlertAction, InlineError }

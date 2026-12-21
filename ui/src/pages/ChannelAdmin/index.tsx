@@ -1,4 +1,5 @@
 import { Bot, Loader2, RefreshCw, Unlink } from "lucide-react";
+import { InlineError } from "@/components/ui/alert";
 import WorkspaceAdminHeader from "@/components/WorkspaceAdminHeader";
 import { Button } from "@/components/ui/button";
 import { confirm } from "@/components/ui/confirm-dialog";
@@ -85,9 +86,9 @@ export default function ChannelAdmin({ embedded }: ChannelAdminProps) {
                     </p>
                   ) : null}
                   {binding.lastError ? (
-                    <p className="mt-1 text-ui-sm text-danger">
+                    <InlineError className="mt-1 text-ui-sm text-danger">
                       {binding.lastError}
-                    </p>
+                    </InlineError>
                   ) : null}
                 </div>
 

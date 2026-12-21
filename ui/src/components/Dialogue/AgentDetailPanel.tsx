@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { X } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import {
   type AgentToolCardModel,
   type ToolCardModel,
@@ -413,15 +414,15 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
         className="kimi-detail-panel-body px-3 py-2"
       >
         {sub.errorMsg ? (
-          <div className="mb-2 rounded-lg border border-danger-soft bg-danger-soft px-3 py-2 text-ui-caption text-danger">
+          <Alert variant="destructive" className="mb-2 rounded-lg border border-danger-soft bg-danger-soft px-3 py-2 text-ui-caption text-danger">
             {sub.errorMsg}
-          </div>
+          </Alert>
         ) : null}
 
         {projection.error && projection.hasRows && sub.status !== "running" ? (
-          <div className="mb-2 rounded-lg border border-warning-bd bg-warning-soft px-3 py-2 text-ui-caption text-warning">
+          <Alert variant="warning" className="mb-2 rounded-lg border border-warning-bd bg-warning-soft px-3 py-2 text-ui-caption text-warning">
             子会话读取失败：{projection.error}
-          </div>
+          </Alert>
         ) : null}
 
         {childSessionId && !replayChildMissing ? (

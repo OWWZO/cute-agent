@@ -1,4 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { InlineError } from "@/components/ui/alert";
 import { ArrowLeft, LoaderCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -294,7 +295,7 @@ export default function ToolTaskDialog({
                   </p>
                 ) : null}
                 {errors[field.name] ? (
-                  <p id={`tool-field-error-${field.name}`} className="mt-1 text-ui-sm text-danger" role="alert">{errors[field.name]}</p>
+                  <InlineError id={`tool-field-error-${field.name}`} className="mt-1 text-ui-sm text-danger">{errors[field.name]}</InlineError>
                 ) : null}
               </div>
             ))}
@@ -304,7 +305,7 @@ export default function ToolTaskDialog({
         )}
 
         {submitError ? (
-          <p className="text-ui-caption text-danger" role="alert">{submitError}</p>
+          <InlineError className="text-ui-caption text-danger">{submitError}</InlineError>
         ) : null}
         <div className="flex justify-end border-t border-line pt-4">
           <Button type="submit" variant="action" disabled={submitting}>

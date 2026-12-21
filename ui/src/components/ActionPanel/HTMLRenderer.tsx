@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { InlineError } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useBoolean } from "ahooks";
 import { MousePointerClick } from "lucide-react";
@@ -8,7 +9,7 @@ import { useHtmlElementPicker } from "@/hooks/useHtmlElementPicker";
 import { cn } from "@/lib/utils";
 import { useFilePreviewHeaderSlot } from "./filePreviewHeaderSlot";
 import Loading from "./Loading";
-import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { EmptyState } from "@/components/ui/empty-state";
 import MarkdownRenderer from "./MarkdownRenderer";
 
 interface HTMLRendererProps {
@@ -263,14 +264,9 @@ const HTMLRenderer: CuteType.FC<HTMLRendererProps> = memo((props) => {
   }
 
   const renderMessage = (message: string) => (
-    <div
-      className={cn(
-        "flex h-full min-h-[320px] items-center justify-center p-6 text-danger",
-        className
-      )}
-    >
+    <InlineError className={cn("flex h-full min-h-[320px] items-center justify-center p-6 text-danger", className)}>
       {message}
-    </div>
+    </InlineError>
   );
 
   if (error) {
@@ -319,11 +315,7 @@ const HTMLRenderer: CuteType.FC<HTMLRendererProps> = memo((props) => {
 
   return (
     <div className={cn(className, "relative min-h-[240px]")}>
-      <Empty className="mt-32">
-        <EmptyHeader>
-          <EmptyTitle>暂无内容</EmptyTitle>
-        </EmptyHeader>
-      </Empty>
+      <EmptyState variant="compact" className="mt-32" title="暂无内容" />
     </div>
   );
 });

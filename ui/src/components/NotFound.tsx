@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button';
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { EmptyState } from '@/components/ui/empty-state';
 import { ROUTES } from '@/router/routes';
 
 import { jumpUrl } from '@/utils/utils';
@@ -7,15 +7,13 @@ import { jumpUrl } from '@/utils/utils';
 const NotFound: CuteType.FC = () => {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-6">
-      <Empty>
-        <EmptyHeader>
-          <EmptyTitle className="text-4xl font-semibold">404</EmptyTitle>
-          <EmptyDescription>抱歉，你访问的页面不存在。</EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent>
+      <EmptyState
+        title={<span className="text-4xl font-semibold">404</span>}
+        description="抱歉，你访问的页面不存在。"
+        action={
           <Button onClick={() => jumpUrl(ROUTES.HOME)}>返回首页</Button>
-        </EmptyContent>
-      </Empty>
+        }
+      />
     </div>
   );
 };

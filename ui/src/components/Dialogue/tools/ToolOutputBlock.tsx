@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { InlineError } from "@/components/ui/alert";
 import { ToolJsonBlock, parseToolJson } from "./ToolJsonBlock";
 import { clampOutputLines } from "./toolOutputLimit";
 
@@ -63,7 +64,7 @@ export function ToolOutputBlock({
           className="kimi-tool-detail kimi-tool-section-body is-error"
           data-testid="tool-output-error"
         >
-          <div className="kimi-tool-section-error">{trimmedError}</div>
+          <InlineError className="whitespace-pre-wrap break-words text-ui-base leading-[1.65] text-inherit">{trimmedError}</InlineError>
         </div>
       </section>
     );

@@ -156,19 +156,6 @@
 }
 
 .mrag-inline-callout,
-.mrag-error {
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-md);
-  background: var(--apple-bg-grouped);
-  color: var(--apple-label-2);
-}
-
-.mrag-error {
-  border-color: var(--apple-danger-soft);
-  background: var(--apple-danger-soft);
-  color: var(--apple-danger);
-}
-
 .mrag-session-item {
   border: 1px solid transparent;
   border-radius: var(--apple-radius-md);

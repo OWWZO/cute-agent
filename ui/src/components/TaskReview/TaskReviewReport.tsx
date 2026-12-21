@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { InlineError } from "@/components/ui/alert";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -633,9 +634,9 @@ function ToolTimelineRow({
         </button>
       </div>
       {tool.errorMsg ? (
-        <p className="mt-2 break-words text-ui-sm leading-5 text-danger">
+        <InlineError className="mt-2 break-words text-ui-sm leading-5 text-danger">
           {tool.errorMsg}
-        </p>
+        </InlineError>
       ) : null}
       {tool.argumentsPreview || tool.resultPreview ? (
         <details className="mt-2 text-ui-sm text-chat-text-muted">

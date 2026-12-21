@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
@@ -429,9 +430,9 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
               ) : null}
 
               {historyError ? (
-                <div className="mb-4 rounded-xl border border-danger-soft bg-danger-soft px-4 py-3 text-ui-caption text-danger">
+                <Alert variant="destructive" className="mb-4 rounded-xl border border-danger-soft bg-danger-soft px-4 py-3 text-ui-caption text-danger">
                   {historyError}
-                </div>
+                </Alert>
               ) : null}
 
               {myImages.length > 0 ? (

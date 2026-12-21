@@ -1641,14 +1641,6 @@
 
 /* 失败态只保留可读错误文本（ZCode 明确不渲染结构化输出），所以这里用 pre-wrap 展示原文。
    ZCode 的错误文本挂在 `text-ui-base` 容器里，是 UI sans 而不是等宽。 */
-.kimi-tool-section-error {
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-family: var(--font-ui);
-  font-size: var(--text-ui-base);
-  line-height: 1.65;
-}
-
 .kimi-tool-section-text {
   margin: 0;
   white-space: pre-wrap;

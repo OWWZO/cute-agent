@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { InlineError } from "@/components/ui/alert";
 import { ArrowUpIcon, LoaderCircle } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -264,9 +265,9 @@ const SessionComposer = ({
         </button>
       </div>
       {error ? (
-        <div className="px-1 text-ui-caption text-danger">
+        <InlineError className="px-1 text-ui-caption text-danger">
           {error}
-        </div>
+        </InlineError>
       ) : null}
       {notice ? (
         <div className="px-1 text-ui-caption text-warning">

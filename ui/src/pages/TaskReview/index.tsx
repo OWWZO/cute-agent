@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { Alert } from "@/components/ui/alert";
 import {
   ArrowLeft,
   Check,
@@ -410,9 +411,9 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
         </header>
 
         {error ? (
-          <div className="mb-4 rounded-2xl bg-danger/10 px-4 py-3 text-ui-caption leading-5 text-danger ring-1 ring-danger/15">
+          <Alert variant="destructive" className="border-transparent mb-4 rounded-2xl bg-danger/10 px-4 py-3 text-ui-caption leading-5 text-danger ring-1 ring-danger/15">
             {error}
-          </div>
+          </Alert>
         ) : null}
 
         {!isSessionFlow ? (

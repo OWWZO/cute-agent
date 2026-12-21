@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Alert } from "@/components/ui/alert";
 import {
   AlertTriangle,
   ArrowRight,
@@ -374,11 +375,11 @@ export function EvidenceInspectorDialog({
               </div>
 
               {detail.error.message ? (
-                <div className="rounded-2xl bg-danger/10 px-3.5 py-3 text-ui-sm leading-5 text-danger ring-1 ring-danger/10">
+                <Alert variant="destructive" className="border-transparent rounded-2xl bg-danger/10 px-3.5 py-3 text-ui-sm leading-5 text-danger ring-1 ring-danger/10">
                   <span className="font-medium">{detail.error.class}</span>
                   <span className="mx-1.5 text-danger/50">·</span>
                   {detail.error.message}
-                </div>
+                </Alert>
               ) : null}
 
               {detail.recovery.refs.length ? (

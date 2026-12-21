@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, LoaderCircle, RefreshCw } from "lucide-react";
@@ -126,9 +127,9 @@ export default function TaskReviewDetailPage() {
         </header>
 
         {error ? (
-          <div className="mb-4 rounded-2xl bg-danger/10 px-4 py-3 text-ui-caption leading-5 text-danger ring-1 ring-danger/15">
+          <Alert variant="destructive" className="border-transparent mb-4 rounded-2xl bg-danger/10 px-4 py-3 text-ui-caption leading-5 text-danger ring-1 ring-danger/15">
             {error}
-          </div>
+          </Alert>
         ) : null}
 
         {!job && !error ? (

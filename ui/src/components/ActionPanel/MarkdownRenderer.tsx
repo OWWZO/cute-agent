@@ -2,7 +2,7 @@ import ReactMarkdown from 'react-markdown';
 import type { ExtraProps } from 'react-markdown';
 import gfm from 'remark-gfm';
 import { cloneElement, isValidElement, memo, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { EmptyState } from '@/components/ui/empty-state';
 import { cn } from '@/lib/utils';
 import { usePanelContext } from './PanelProvider';
 import { containsMath, loadMathPlugins, type MathPlugins } from '@/lib/lazy/math';
@@ -313,11 +313,7 @@ const MarkdownRenderer: CuteType.FC<{
   if (!normalizedContent) {
     return (
       <div className="mx-auto mt-32">
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>暂无内容</EmptyTitle>
-          </EmptyHeader>
-        </Empty>
+        <EmptyState variant="compact" title="暂无内容" />
       </div>
     );
   }
