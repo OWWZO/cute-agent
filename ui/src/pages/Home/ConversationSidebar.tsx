@@ -29,7 +29,19 @@ import {
   Moon,
   Sun,
 } from "lucide-react";
-import { cycleThemePreference, useThemePreference } from "@/lib/theme";
+import {
+  setThemePreference,
+  useThemePreference,
+  type ThemePreference,
+} from "@/lib/theme";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Link } from "react-router-dom";
 import type { ConversationSessionItem } from "@/services/agentConversation";
 import type { SessionTreeNode } from "@/utils/sessionTree";
@@ -236,20 +248,54 @@ function SessionTreeBranch({
   );
 }
 
+const THEME_OPTIONS: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
+  { value: "system", label: "跟随系统", icon: Monitor },
+  { value: "light", label: "亮色", icon: Sun },
+  { value: "dark", label: "暗色", icon: Moon },
+];
+
+/**
+ * 主题三态菜单：点开直接选，跟随系统 / 亮色 / 暗色一目了然。
+ * 旧的单按钮循环（system → light → dark）在系统为亮色时第一击无视觉变化，
+ * 已废弃；选择经 lib/theme 显式落盘，刷新保持。
+ */
 function ThemeToggleButton() {
   const pref = useThemePreference();
-  const Icon = pref === "dark" ? Moon : pref === "light" ? Sun : Monitor;
-  const label = pref === "dark" ? "暗色" : pref === "light" ? "亮色" : "跟随系统";
+  const current =
+    THEME_OPTIONS.find((option) => option.value === pref) ?? THEME_OPTIONS[0];
+  const Icon = current.icon;
   return (
-    <button
-      type="button"
-      onClick={cycleThemePreference}
-      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-chat-text-muted transition-colors hover:bg-black/5 hover:text-chat-text dark:hover:bg-white/10"
-      aria-label={`主题：${label}，点击切换`}
-      title={`主题：${label}`}
-    >
-      <Icon className="h-4 w-4" />
-    </button>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-chat-text-muted transition-colors hover:bg-black/5 hover:text-chat-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-ring)] dark:hover:bg-white/10"
+          aria-label={`主题：${current.label}，点击选择`}
+          title={`主题：${current.label}`}
+        >
+          <Icon className="h-4 w-4" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" side="top" sideOffset={8} className="w-40">
+        <DropdownMenuLabel>主题</DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={pref}
+          onValueChange={(value) =>
+            setThemePreference(value as ThemePreference)
+          }
+        >
+          {THEME_OPTIONS.map((option) => {
+            const OptionIcon = option.icon;
+            return (
+              <DropdownMenuRadioItem key={option.value} value={option.value}>
+                <OptionIcon className="h-4 w-4" />
+                {option.label}
+              </DropdownMenuRadioItem>
+            );
+          })}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -653,10 +699,12 @@ const ConversationSidebar = memo(function ConversationSidebar(
             }
           }}
           className={cn(
-            "group relative z-[1] flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors",
+            // 标题优先占满行宽：更多/Agent 树按钮是悬停覆盖层，不常驻占位，
+            // 否则标题在 280px 侧栏里只剩一半宽度就开始截断。
+            "group relative z-[1] flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left transition-colors",
             isActive
-              ? "pr-9 text-chat-text"
-              : "pr-9 text-chat-text hover:bg-black/[0.04] active:bg-black/[0.07]"
+              ? "text-chat-text"
+              : "text-chat-text hover:bg-black/[0.04] active:bg-black/[0.07]"
           )}
         >
           {/* 展开箭头：点它拉子会话，点行本身仍是切换会话。
@@ -738,7 +786,10 @@ const ConversationSidebar = memo(function ConversationSidebar(
               className="min-w-0 flex-1 rounded border border-chat-border bg-chat-surface px-1.5 py-0.5 text-ui-base font-medium text-chat-text outline-none focus:border-chat-accent"
             />
           ) : (
-            <span className="min-w-0 flex-1 truncate text-ui-base font-medium">
+            <span
+              className="min-w-0 flex-1 truncate text-ui-base font-medium"
+              title={session.title || "未命名会话"}
+            >
               {session.title || "未命名会话"}
             </span>
           )}
@@ -759,7 +810,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   onOpenAgentTree?.(session);
                 }
               }}
-              className="absolute right-8 top-1/2 z-[2] flex size-5 -translate-y-1/2 items-center justify-center rounded text-chat-text-muted transition-colors hover:bg-chat-surface-muted hover:text-chat-text"
+              className="absolute right-8 top-1/2 z-[2] flex size-5 -translate-y-1/2 items-center justify-center rounded-md bg-chat-surface-muted text-chat-text-muted transition-colors hover:text-chat-text"
             >
               <Network className="h-3.5 w-3.5" />
             </span>
@@ -771,10 +822,10 @@ const ConversationSidebar = memo(function ConversationSidebar(
           ) : null}
           <span
             className={cn(
-              "shrink-0 transition-opacity",
+              "absolute right-1 top-1/2 z-[2] -translate-y-1/2 transition-opacity",
               isHovered || isExpanded
                 ? "opacity-100"
-                : "opacity-0"
+                : "pointer-events-none opacity-0"
             )}
           >
             <button
@@ -782,7 +833,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
               onClick={(e) =>
                 handleMoreClick(e, session.sessionId)
               }
-              className="rounded p-0.5 text-chat-text-muted transition-colors hover:bg-chat-surface-muted hover:text-chat-text"
+              className="rounded-md bg-chat-surface-muted p-0.5 text-chat-text-muted transition-colors hover:text-chat-text"
             >
               <MoreHorizontal className="h-3.5 w-3.5" />
             </button>

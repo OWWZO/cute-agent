@@ -10,7 +10,7 @@ let media: MediaQueryList | null = null;
 function readStored(): ThemePreference {
   try {
     const v = window.localStorage.getItem(STORAGE_KEY);
-    return v === "light" || v === "dark" ? v : "system";
+    return v === "light" || v === "dark" || v === "system" ? v : "system";
   } catch {
     return "system";
   }
@@ -36,17 +36,22 @@ export function applyTheme(pref: ThemePreference = preference) {
 export function setThemePreference(next: ThemePreference) {
   preference = next;
   try {
-    if (next === "system") window.localStorage.removeItem(STORAGE_KEY);
-    else window.localStorage.setItem(STORAGE_KEY, next);
+    // 三态都显式落盘（含 system）：刷新后读到的就是用户选的那一态，
+    // 不靠「键缺失 = 跟随系统」的隐含约定。
+    window.localStorage.setItem(STORAGE_KEY, next);
   } catch { /* 隐私模式下仅本次会话生效 */ }
   applyTheme(next);
   listeners.forEach((fn) => fn());
 }
 
-export function cycleThemePreference() {
-  setThemePreference(
-    preference === "system" ? "light" : preference === "light" ? "dark" : "system"
-  );
+/**
+ * 明暗直达切换：按**当前实际明暗**翻转，一次点击必有视觉变化。
+ * 旧的 system → light → dark 循环在「跟随系统且系统为亮色」时，
+ * 第一击落到 light（画面不变），要点两次才暗 —— 已废弃。
+ * 回到跟随系统走三态菜单显式选，不藏在循环里。
+ */
+export function toggleThemePreference() {
+  setThemePreference(resolveDark(preference) ? "light" : "dark");
 }
 
 /** 应用启动时调用：落主题 + 系统跟随监听。 */
