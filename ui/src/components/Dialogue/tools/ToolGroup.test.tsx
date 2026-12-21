@@ -25,7 +25,7 @@ describe("ToolGroup", () => {
 
     expect(html).toContain("执行了 3 个步骤");
     // 旧 UI 的「· 已完成」副标题必须消失 —— 它和混合组的「执行了 N 个步骤」是两套
-    expect(html).not.toContain("kimi-tool-group-meta");
+    expect(html).not.toContain("cute-tool-group-meta");
     expect(html).not.toContain("已完成");
   });
 
@@ -39,7 +39,7 @@ describe("ToolGroup", () => {
       })
     );
 
-    expect(html).not.toContain("kimi-tool-group-meta");
+    expect(html).not.toContain("cute-tool-group-meta");
     expect(html).not.toContain("lucide-list");
   });
 

@@ -46,14 +46,14 @@ export function LightweightDiffPreview({
 
   return (
     <div
-      className={cn("kimi-diff-view", wrapLongLines ? "is-wrap" : "is-nowrap", className)}
+      className={cn("cute-diff-view", wrapLongLines ? "is-wrap" : "is-nowrap", className)}
       data-testid="inline-diff-preview"
     >
-      <div className="kimi-diff-scroll" style={{ fontSize: fontSizePx }}>
+      <div className="cute-diff-scroll" style={{ fontSize: fontSizePx }}>
         {rows.map((row, index) => {
           if (row.kind === "omitted") {
             return (
-              <div className="kimi-diff-omitted" key={`omitted-${index}`}>
+              <div className="cute-diff-omitted" key={`omitted-${index}`}>
                 已省略 {row.omittedLineCount} 行
               </div>
             );
@@ -68,18 +68,18 @@ export function LightweightDiffPreview({
           }
           return (
             <div
-              className={cn("kimi-diff-row", `is-${parts.kind}`)}
+              className={cn("cute-diff-row", `is-${parts.kind}`)}
               key={`${index}-${parts.raw}`}
             >
               {showLineNumbers ? (
-                <span className="kimi-diff-gutter" aria-hidden="true">
+                <span className="cute-diff-gutter" aria-hidden="true">
                   {firstLineNumber + index}
                 </span>
               ) : null}
               {lineStatusLabel ? (
                 <span className="sr-only">{lineStatusLabel}</span>
               ) : null}
-              <code className="kimi-diff-code">
+              <code className="cute-diff-code">
                 {renderLineContent?.(parts, index) ?? (parts.content || " ")}
               </code>
             </div>

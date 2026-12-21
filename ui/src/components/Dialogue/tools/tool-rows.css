@@ -1,27 +1,19 @@
-/* 历史组件皮肤：从 global.css 拆出，保持原有层顺序。
-   未分层规则统一放入最后声明的 @layer legacy，优先级与拆分前等价。 */
+/*
+ * 工具行皮肤：ToolRow 外壳 / 工具详情与内容块 / inline diff / agent 时间线。
+ * 由 global-legacy.css 按簇迁出（原 kimi tool/inline-diff/agent-name 与 zcode 类名 类名改 cute 语义名），
+ * 仍在 @layer legacy 内、main.tsx 按原相对顺序 import，优先级与迁移前等价。
+ */
 
 @layer legacy {
-
 @media (prefers-reduced-motion: reduce) {
-    .timeline-segment-enter {
+.timeline-segment-enter {
     animation: none !important;
     transition-property: opacity, color, background-color, border-color, box-shadow !important;
     transition-duration: 120ms !important;
     transform: none !important;
     filter: none !important;
   }
-
-          }
-
 }
-
-
-
-
-@layer legacy {
-
-
 
 /* Cursor-style agent timeline (ClawsGO quiet tool rows) */
 .agent-step-timeline {
@@ -108,9 +100,9 @@
 /* Kimi-style tool cards — 对齐 ZCode ToolLayout / ToolSummaryRow
    摘要行是**无边框、无底色**的一行内联文本：图标 + 类别标签 + 主文本 + 变更计数 + 状态
    紧贴排列，折叠箭头只在 hover / 聚焦 / 已展开时浮出。
-   展开区自带容器（.kimi-tool-section-body / .kimi-inline-diff），所以这里必须去卡片化，
+   展开区自带容器（.cute-tool-section-body / .cute-inline-diff），所以这里必须去卡片化，
    否则会出现「卡里套卡」的双层边框。 */
-.kimi-tool-row {
+.cute-tool-row {
   margin: 0;
   background: transparent;
   border: none;
@@ -120,9 +112,8 @@
 }
 
 /* 失败态不再染类别标签：ZCode 的 kindLabel 只有「运行中扫光 / 常态最浅」两态，
-   失败信息由行尾的状态词（.kimi-tool-row-status）单独表达。 */
-
-.kimi-tool-row.is-stacked {
+   失败信息由行尾的状态词（.cute-tool-row-status）单独表达。 */
+.cute-tool-row.is-stacked {
   border: none;
   border-radius: 0;
 }
@@ -132,17 +123,17 @@
    （ToolCallBlocks.tsx:25 / changes-group.tsx:266 / cua-group.tsx:113），
    同级关系用 **space-y 间距** 表达，从不加 divide-y / border-top。
    这里只取 space-y-2 的 8px；竖线导轨按用户要求不引入。 */
-.kimi-tool-row.is-stack-middle,
-.kimi-tool-row.is-stack-last {
-  margin-top: 8px;
+.cute-tool-row.is-stack-middle,
+.cute-tool-row.is-stack-last {
+  margin-top: var(--space-2);
 }
 
-.kimi-tool-row-head {
+.cute-tool-row-head {
   display: flex;
   align-items: center;
   /* ZCode 摘要行是**单一** `gap-2`：图标 / 类别 / 主文本 / 计数 / 状态词 / 箭头
      一律 8px 等距，没有分段的次级 gap。 */
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 26px;
   width: 100%;
   padding: 1px 0;
@@ -158,10 +149,10 @@
   text-align: left;
 }
 
-.kimi-tool-row-head-main {
+.cute-tool-row-head-main {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   /* 按内容宽度而非撑满：让 +N −M 紧跟文件名，形成 ZCode 那样一整段左对齐摘要，
      而不是把计数推到容器右边缘 */
@@ -175,7 +166,7 @@
   text-align: left;
 }
 
-.kimi-tool-row-toggle {
+.cute-tool-row-toggle {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -191,16 +182,15 @@
   transition: opacity var(--duration-base) var(--ease-out);
 }
 
-.kimi-tool-row:hover .kimi-tool-row-toggle,
-.kimi-tool-row:focus-within .kimi-tool-row-toggle,
-.kimi-tool-row.is-open .kimi-tool-row-toggle {
+.cute-tool-row:hover .cute-tool-row-toggle,
+.cute-tool-row:focus-within .cute-tool-row-toggle,
+.cute-tool-row.is-open .cute-tool-row-toggle {
   opacity: 1;
 }
 
 /* 摘要行不再铺底色、也不再提亮文字：ZCode 的 trigger 只有 `transition-colors`，
    没有任何 hover 色变，悬停反馈完全交给箭头浮出。 */
-
-.kimi-tool-row-glyph {
+.cute-tool-row-glyph {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -209,13 +199,13 @@
 }
 
 /* ZCode 图标是 size-4（16px）；JSX 里写死 size-3.5，这里统一抬到 16px */
-.kimi-tool-row-glyph svg,
-.kimi-tool-row-toggle svg {
+.cute-tool-row-glyph svg,
+.cute-tool-row-toggle svg {
   width: 16px;
   height: 16px;
 }
 
-.kimi-tool-row-name {
+.cute-tool-row-name {
   /* ZCode：类别标签与主文本同为最浅一档文本色 */
   color: var(--apple-label-3);
   font-weight: var(--weight-medium);
@@ -224,20 +214,20 @@
 }
 
 /* 类别标签后的补充说明（ZCode `kindDetail`）：比类别标签实一档，仍不可抢主文本 */
-.kimi-tool-row-kind-detail {
+.cute-tool-row-kind-detail {
   min-width: 0;
   flex: none;
   color: var(--apple-label-2);
 }
 
 /* 主文本前的分隔符（ZCode `summaryContentSeparator`），如 MCP 的 `·` */
-.kimi-tool-row-separator {
+.cute-tool-row-separator {
   flex: none;
   color: var(--apple-label-3);
 }
 
 /* 次级文本（ZCode `renderFilePath`）：父目录路径，最浅一档；窄屏可整段隐藏 */
-.kimi-tool-row-secondary {
+.cute-tool-row-secondary {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -247,13 +237,13 @@
 }
 
 @media (max-width: 360px) {
-  .kimi-tool-row-secondary {
+.cute-tool-row-secondary {
     display: none;
   }
 }
 
 /* 运行态扫光 = ZCode .animated-gradient-text（300% 渐变 + 4s 线性循环） */
-.kimi-tool-row.is-running .kimi-tool-row-name {
+.cute-tool-row.is-running .cute-tool-row-name {
   background-image: linear-gradient(
     90deg,
     var(--apple-sweep-strong) 0%,
@@ -284,7 +274,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .kimi-tool-row.is-running .kimi-tool-row-name {
+.cute-tool-row.is-running .cute-tool-row-name {
     animation: none;
     background-image: none;
     color: var(--apple-label-3);
@@ -292,7 +282,7 @@
   }
 }
 
-.kimi-tool-row-arg {
+.cute-tool-row-arg {
   color: var(--apple-label-3);
   /* 与类别标签同字号同色：ZCode 摘要行是一行同号的文本 */
   font-size: inherit;
@@ -302,7 +292,7 @@
   min-width: 0;
 }
 
-.kimi-tool-row-chip {
+.cute-tool-row-chip {
   color: var(--apple-label-3);
   font-family: var(--font-ui);
   font-size: inherit;
@@ -310,27 +300,27 @@
 }
 
 /* 多文件 edit 的主文本（ZCode `renderJoinedFileChips`）：多个文件名 chip 用 `,` 连接 */
-.kimi-tool-row-chips {
+.cute-tool-row-chips {
   display: inline-flex;
   min-width: 0;
   align-items: center;
 }
 
-.kimi-tool-row-chips-item {
+.cute-tool-row-chips-item {
   display: inline-flex;
   min-width: 0;
   align-items: center;
 }
 
-.kimi-tool-row-chip-sep {
+.cute-tool-row-chip-sep {
   /* ZCode `mx-1` = 4px */
-  margin: 0 4px;
+  margin: 0 var(--space-1);
   color: var(--apple-label-3);
 }
 
 /* 工具卡里的文件 chip（ZCode renderFileChip）：文件名本身是打开右侧预览的入口。
    行头主按钮可能承载折叠，因此 chip 自带 hover:underline 以表达可点击。 */
-.kimi-tool-row-arg button {
+.cute-tool-row-arg button {
   cursor: pointer;
   font: inherit;
   background: transparent;
@@ -340,43 +330,43 @@
 
 /* 多文件 edit（ZCode edit.tsx:216 的 `ml-2 space-y-2 border-l pl-3.5`）：
    主行只做总览，逐文件子卡挂在左侧竖线导轨下，子卡本身仍然无边框。 */
-.kimi-tool-multi-edit {
+.cute-tool-multi-edit {
   display: flex;
   flex-direction: column;
 }
 
-.kimi-tool-multi-edit-list {
+.cute-tool-multi-edit-list {
   display: flex;
   flex-direction: column;
   /* space-y-2：子卡之间靠间距分层，不画分隔线 */
-  gap: 8px;
-  margin-left: 8px;
+  gap: var(--space-2);
+  margin-left: var(--space-2);
   padding-left: 14px;
   border-left: 1px solid var(--apple-separator);
 }
 
 /* 变更计数 +A −B（ZCode renderDiffCount）：等宽 + 表格数字，翻页时行宽不抖 */
-.kimi-tool-diff {
+.cute-tool-diff {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   flex: none;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
 
-.kimi-tool-diff-added,
-.kimi-tool-diff-removed {
+.cute-tool-diff-added,
+.cute-tool-diff-removed {
   display: inline-flex;
   align-items: center;
 }
 
-.kimi-tool-diff-added {
+.cute-tool-diff-added {
   color: var(--apple-success);
 }
 
-.kimi-tool-diff-removed {
+.cute-tool-diff-removed {
   color: var(--apple-danger);
 }
 
@@ -386,12 +376,12 @@
    ① 行底色 ② 左侧 3px 状态条 ③ 行号着色 三种手段表达，
    **不渲染 `+/-` 协议 marker**，也不给行加边框。 */
 /* 内联 diff 外壳：展开按钮落在右上角，不占正文宽度。 */
-.kimi-inline-diff-shell {
+.cute-inline-diff-shell {
   position: relative;
   min-width: 0;
 }
 
-.kimi-inline-diff-expand {
+.cute-inline-diff-expand {
   position: absolute;
   top: 6px;
   right: 6px;
@@ -408,16 +398,16 @@
   cursor: pointer;
 }
 
-.kimi-inline-diff-expand:hover {
+.cute-inline-diff-expand:hover {
   color: var(--apple-label);
 }
 
-.kimi-inline-diff-expand:focus-visible {
+.cute-inline-diff-expand:focus-visible {
   outline: 2px solid var(--apple-accent);
   outline-offset: 1px;
 }
 
-.kimi-inline-diff {
+.cute-inline-diff {
   max-height: 240px;
   overflow: auto;
   border: 1px solid var(--apple-separator);
@@ -427,13 +417,13 @@
   -webkit-overflow-scrolling: touch;
 }
 
-.kimi-diff-view {
+.cute-diff-view {
   width: 100%;
   min-width: 0;
   background: var(--apple-bg-pearl);
 }
 
-.kimi-diff-scroll {
+.cute-diff-scroll {
   min-width: 100%;
   font-family: var(--font-mono);
   line-height: 1.65;
@@ -442,33 +432,33 @@
 
 /* 非换行时由内层滚动面统一算 max-content 宽度：如果每行各自 w-max，
    横向滚到右侧时短行的行底色会提前结束，出现断层。 */
-.kimi-diff-view.is-nowrap .kimi-diff-scroll {
+.cute-diff-view.is-nowrap .cute-diff-scroll {
   width: max-content;
 }
 
-.kimi-diff-row {
+.cute-diff-row {
   display: flex;
   min-width: 100%;
   width: 100%;
 }
 
-.kimi-diff-row.is-added {
+.cute-diff-row.is-added {
   background: color-mix(in srgb, var(--apple-success-soft) 14%, transparent);
   box-shadow: inset 3px 0 0 var(--apple-success-soft);
 }
 
-.kimi-diff-row.is-removed {
+.cute-diff-row.is-removed {
   background: color-mix(in srgb, var(--apple-danger-soft) 14%, transparent);
   box-shadow: inset 3px 0 0 var(--apple-danger-soft);
 }
 
-.kimi-diff-gutter {
+.cute-diff-gutter {
   position: sticky;
   left: 0;
   z-index: 1;
   width: 48px;
   flex: none;
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   border-right: 1px solid var(--apple-separator);
   background: var(--apple-bg-pearl);
   text-align: right;
@@ -477,39 +467,39 @@
   color: var(--apple-label-3);
 }
 
-.kimi-diff-row.is-added .kimi-diff-gutter {
+.cute-diff-row.is-added .cute-diff-gutter {
   background: color-mix(in srgb, var(--apple-success-soft) 18%, var(--apple-bg-pearl));
   box-shadow: inset 3px 0 0 var(--apple-success-soft);
   color: var(--apple-success-soft);
 }
 
-.kimi-diff-row.is-removed .kimi-diff-gutter {
+.cute-diff-row.is-removed .cute-diff-gutter {
   background: color-mix(in srgb, var(--apple-danger-soft) 18%, var(--apple-bg-pearl));
   box-shadow: inset 3px 0 0 var(--apple-danger-soft);
   color: var(--apple-danger-soft);
 }
 
-.kimi-diff-code {
+.cute-diff-code {
   display: block;
   flex: 1;
-  padding: 0 12px;
+  padding: 0 var(--space-3);
   white-space: pre;
 }
 
-.kimi-diff-view.is-wrap .kimi-diff-code {
+.cute-diff-view.is-wrap .cute-diff-code {
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-.kimi-diff-omitted {
-  padding: 4px 12px;
+.cute-diff-omitted {
+  padding: var(--space-1) var(--space-3);
   color: var(--apple-label-2);
 }
 
 /* 失败 / 停止状态词（ZCode `ToolLayout` 的 statusWordNode）：
    只在失败时出现，虚线下划线 + cursor:help 提示可悬停看报错原文。
    颜色**继承摘要行**（最浅一档），不做红/绿着色 —— ZCode 原版同样不染色。 */
-.kimi-tool-row-status {
+.cute-tool-row-status {
   display: inline-flex;
   align-items: center;
   flex: none;
@@ -518,10 +508,10 @@
   text-underline-offset: 2px;
   cursor: help;
   /* 状态词只在失败/停止时挂载，挂载瞬间即迁移瞬间：一次性淡入（仅透明度） */
-  animation: kimi-tool-row-status-in var(--duration-press) var(--ease-out);
+  animation: cute-tool-row-status-in var(--duration-press) var(--ease-out);
 }
 
-@keyframes kimi-tool-row-status-in {
+@keyframes cute-tool-row-status-in {
   from {
     opacity: 0;
   }
@@ -534,12 +524,12 @@
    触发词是虚线状态词，悬停后弹出 384px 浮层，错误原文最多 3 行 + 一个复制按钮。
    Cute 的 TooltipContent 默认是深色气泡（bg-foreground/text-background），
    这里整块覆写成浅色内容卡，并隐藏默认箭头（ZCode 的 tooltip 也没有箭头）。 */
-.kimi-tool-fail-tip {
+.cute-tool-fail-tip {
   display: flex;
   max-width: 24rem;
   align-items: flex-start;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: var(--space-2);
+  padding: 10px var(--space-3);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-md);
   background: var(--apple-bg-elevated-2);
@@ -548,11 +538,11 @@
 }
 
 /* Arrow 是 Content 的直接子 svg，直接隐藏 */
-.kimi-tool-fail-tip > svg {
+.cute-tool-fail-tip > svg {
   display: none;
 }
 
-.kimi-tool-fail-tip-text {
+.cute-tool-fail-tip-text {
   display: -webkit-box;
   min-width: 0;
   flex: 1 1 auto;
@@ -566,7 +556,7 @@
   line-height: 1.6;
 }
 
-.kimi-tool-fail-tip-copy {
+.cute-tool-fail-tip-copy {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -582,7 +572,7 @@
   transition: background-color var(--duration-fast) var(--ease-out);
 }
 
-.kimi-tool-fail-tip-copy:hover {
+.cute-tool-fail-tip-copy:hover {
   background: var(--apple-bg-pearl);
   color: var(--apple-label);
 }
@@ -590,28 +580,28 @@
 /* 摘要文案上滚（对齐 ZCode `QueuedSummaryContent`）：
    内容变化时旧文案上移 0.8em 淡出、新文案自下方 0.8em 升起，300ms 过渡 + 500ms 停留。
    容器固定 overflow:hidden，滚动过程中不改变摘要行高度。 */
-.kimi-tool-row-roll {
+.cute-tool-row-roll {
   position: relative;
   display: inline-flex;
   min-width: 0;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   overflow: hidden;
   vertical-align: middle;
 }
 
-.kimi-tool-row-roll-item {
+.cute-tool-row-roll-item {
   display: inline-flex;
   min-width: 0;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 /* 流式期间新出现的工具卡进场淡入（对齐 ZCode styles.css:900-988）：
-   挂 `data-zcode-tool-stream-animate="true"` 播一次 900ms cubic-bezier(0.16, 1, 0.3, 1)
+   挂 `data-cute-tool-stream-animate="true"` 播一次 900ms cubic-bezier(0.16, 1, 0.3, 1)
    的纯 opacity 淡入。去重由 JS 侧 toolEntranceAnimationKeys 负责（上限 800 条），
    避免历史消息重放 / 虚拟列表重挂时整屏闪。 */
-@keyframes zcode-stream-text-in {
+@keyframes cute-stream-text-in {
   0% {
     opacity: 0;
   }
@@ -620,33 +610,33 @@
   }
 }
 
-[data-zcode-tool-stream-animate="true"] {
-  animation: zcode-stream-text-in 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+[data-cute-tool-stream-animate="true"] {
+  animation: cute-stream-text-in 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
   will-change: opacity;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-zcode-tool-stream-animate="true"] {
+[data-cute-tool-stream-animate="true"] {
     animation: none;
   }
 }
 
-.kimi-tool-row-body {
+.cute-tool-row-body {
   display: grid;
   grid-template-rows: minmax(0, 0fr);
   overflow: hidden;
   transition: grid-template-rows var(--duration-base) var(--ease-out);
 }
 
-.kimi-tool-row-body.is-open {
+.cute-tool-row-body.is-open {
   grid-template-rows: minmax(0, 1fr);
 }
 
-.kimi-tool-row-body-pad {
+.cute-tool-row-body-pad {
   min-height: 0;
   overflow: hidden;
   /* 摘要行已经去卡片化，展开区也不铺底色 / 不再画顶部分隔线：
-     内部内容（.kimi-tool-section-body / .kimi-inline-diff）各自带容器，
+     内部内容（.cute-tool-section-body / .cute-inline-diff）各自带容器，
      这里再加一层就是 ZCode 明确避免的「卡里套卡」。 */
   padding: 6px 0 2px;
   background: transparent;
@@ -659,8 +649,8 @@
   word-break: break-word;
 }
 
-.kimi-tool-arg-stream,
-.kimi-tool-detail {
+.cute-tool-arg-stream,
+.cute-tool-detail {
   --tool-detail-border: color-mix(in srgb, var(--apple-separator) 72%, transparent);
   --tool-detail-bg: color-mix(
     in srgb,
@@ -677,7 +667,7 @@
     0 8px 24px rgba(0, 0, 0, 0.025);
 }
 
-.kimi-tool-detail {
+.cute-tool-detail {
   border: 1px solid var(--apple-separator);
   border-radius: var(--radius-lg);
   background: var(--apple-bg-pearl);
@@ -685,17 +675,17 @@
 }
 
 /* 工具入参流：Apple 风格的轻量玻璃卡。入参默认折叠，点头部才展开。 */
-.kimi-tool-arg-stream {
+.cute-tool-arg-stream {
   width: 100%;
   margin: 2px 0 10px;
-  padding: 8px;
+  padding: var(--space-2);
   border: 1px solid var(--apple-separator);
   border-radius: var(--radius-lg);
   background: var(--apple-bg-pearl);
   box-shadow: var(--apple-shadow-card);
 }
 
-.kimi-tool-arg-stream-head {
+.cute-tool-arg-stream-head {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -713,17 +703,17 @@
 }
 
 /* 收起态：头部就是整张卡，不留底部空白 */
-.kimi-tool-arg-stream.is-open .kimi-tool-arg-stream-head {
-  margin-bottom: 8px;
+.cute-tool-arg-stream.is-open .cute-tool-arg-stream-head {
+  margin-bottom: var(--space-2);
 }
 
-.kimi-tool-arg-stream-chevron {
+.cute-tool-arg-stream-chevron {
   flex: none;
   margin-left: auto;
   color: var(--apple-label-3);
 }
 
-.kimi-tool-arg-stream-glyph {
+.cute-tool-arg-stream-glyph {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -735,19 +725,19 @@
   color: var(--apple-label-2);
 }
 
-.kimi-tool-arg-stream-glyph svg {
+.cute-tool-arg-stream-glyph svg {
   width: 14px;
   height: 14px;
 }
 
-.kimi-tool-arg-stream-name {
+.cute-tool-arg-stream-name {
   flex: none;
   color: var(--apple-label);
   font-weight: 590;
   letter-spacing: -0.01em;
 }
 
-.kimi-tool-arg-stream-meta {
+.cute-tool-arg-stream-meta {
   min-width: 0;
   flex: 1 1 auto;
   overflow: hidden;
@@ -757,26 +747,26 @@
   white-space: nowrap;
 }
 
-.kimi-tool-arg-stream-chip {
+.cute-tool-arg-stream-chip {
   flex: none;
   padding: 3px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--apple-bg-grouped) 76%, transparent);
   color: var(--apple-label-2);
   font: 500 11px / 1 var(--font-ui, inherit);
   font-variant-numeric: tabular-nums;
 }
 
-.kimi-tool-stream-preview {
+.cute-tool-stream-preview {
   margin-top: 2px;
   margin-bottom: 6px;
 }
 
-.kimi-tool-stream-preview.is-prominent {
+.cute-tool-stream-preview.is-prominent {
   margin: 0;
 }
 
-.kimi-tool-stream-preview-label {
+.cute-tool-stream-preview-label {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -787,17 +777,17 @@
   text-transform: none;
 }
 
-.kimi-tool-stream-preview-pulse {
+.cute-tool-stream-preview-pulse {
   color: var(--apple-label-2);
   font-size: 8px;
-  animation: kimi-tool-stream-pulse 1.1s ease-in-out infinite;
+  animation: cute-tool-stream-pulse 1.1s ease-in-out infinite;
 }
 
-.kimi-tool-stream-preview-body {
+.cute-tool-stream-preview-body {
   margin: 0;
   max-height: min(320px, 42vh);
   overflow: auto;
-  padding: 11px 12px;
+  padding: 11px var(--space-3);
   border: 1px solid color-mix(in srgb, var(--apple-separator) 72%, transparent);
   border-radius: var(--apple-radius-md);
   background: color-mix(
@@ -813,31 +803,31 @@
   scrollbar-gutter: stable;
 }
 
-.kimi-tool-stream-preview.is-prominent .kimi-tool-stream-preview-body {
+.cute-tool-stream-preview.is-prominent .cute-tool-stream-preview-body {
   border-color: color-mix(in srgb, var(--apple-separator) 72%, transparent);
 }
 
-.kimi-tool-stream-preview-cursor {
+.cute-tool-stream-preview-cursor {
   display: inline-block;
   margin-left: 1px;
   color: var(--apple-label-2);
-  animation: kimi-tool-stream-blink 1s step-end infinite;
+  animation: cute-tool-stream-blink 1s step-end infinite;
 }
 
-.kimi-tool-stream-preview-truncated {
+.cute-tool-stream-preview-truncated {
   margin-top: 6px;
   padding: 6px 9px;
   border: 1px solid var(--apple-warning-bd);
-  border-radius: 8px;
+  border-radius: var(--apple-radius-sm);
   background: var(--apple-warning-soft);
   color: var(--apple-warning);
   font: 500 11px / 1.45 var(--font-ui, inherit);
 }
 
 /* 失败行沿用普通工具行的尺寸和折叠结构，只把外表格调成红色。 */
-.kimi-tool-row.is-error {
+.cute-tool-row.is-error {
   margin: 2px 0 10px;
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   border: 1px solid color-mix(in srgb, var(--apple-system-red) 17%, transparent);
   border-radius: var(--radius-lg);
   background: linear-gradient(
@@ -847,20 +837,20 @@
   );
 }
 
-.kimi-tool-row.is-error .kimi-tool-row-glyph,
-.kimi-tool-row.is-error .kimi-tool-row-name,
-.kimi-tool-row.is-error .kimi-tool-row-arg,
-.kimi-tool-row.is-error .kimi-tool-row-status {
+.cute-tool-row.is-error .cute-tool-row-glyph,
+.cute-tool-row.is-error .cute-tool-row-name,
+.cute-tool-row.is-error .cute-tool-row-arg,
+.cute-tool-row.is-error .cute-tool-row-status {
   color: color-mix(in srgb, var(--apple-system-red) 84%, var(--apple-label));
 }
 
-@keyframes kimi-tool-stream-blink {
+@keyframes cute-tool-stream-blink {
   50% {
     opacity: 0;
   }
 }
 
-@keyframes kimi-tool-stream-pulse {
+@keyframes cute-tool-stream-pulse {
   0%,
   100% {
     opacity: 0.35;
@@ -874,7 +864,7 @@
    色值取 ZCode `SUBAGENT_TEXT_COLOR_CLASS` 的 Tailwind 调色板（*-700 / 暗色 *-300），
    直接写死在这里 —— 避免依赖 Tailwind 默认色板是否被保留，也免得再引一层 arbitrary class。
    ⚠️ 散列算法必须与 ZCode 一致（见 `lib/subagentColors.ts`），否则同名 Agent 两边颜色不同。 */
-.kimi-agent-name {
+.cute-agent-name {
   display: inline-flex;
   align-items: center;
   max-width: 9rem;
@@ -887,69 +877,83 @@
   line-height: 1.5;
 }
 
-.kimi-agent-name.is-blue {
+.cute-agent-name.is-blue {
   color: var(--apple-accent-hover);
 }
-.kimi-agent-name.is-cyan {
+
+.cute-agent-name.is-cyan {
   color: var(--apple-system-teal);
 }
-.kimi-agent-name.is-green {
+
+.cute-agent-name.is-green {
   color: var(--apple-success);
 }
-.kimi-agent-name.is-orange {
+
+.cute-agent-name.is-orange {
   color: var(--apple-system-orange);
 }
-.kimi-agent-name.is-pink {
+
+.cute-agent-name.is-pink {
   color: var(--apple-system-pink);
 }
-.kimi-agent-name.is-purple {
+
+.cute-agent-name.is-purple {
   color: var(--apple-system-purple);
 }
-.kimi-agent-name.is-red {
+
+.cute-agent-name.is-red {
   color: var(--apple-system-red);
 }
-.kimi-agent-name.is-yellow {
+
+.cute-agent-name.is-yellow {
   color: var(--apple-warning);
 }
 
-.dark .kimi-agent-name.is-blue {
+.dark .cute-agent-name.is-blue {
   color: var(--apple-system-teal);
 }
-.dark .kimi-agent-name.is-cyan {
+
+.dark .cute-agent-name.is-cyan {
   color: var(--apple-system-mint);
 }
-.dark .kimi-agent-name.is-green {
+
+.dark .cute-agent-name.is-green {
   color: var(--apple-system-green);
 }
-.dark .kimi-agent-name.is-orange {
+
+.dark .cute-agent-name.is-orange {
   color: var(--apple-system-orange);
 }
-.dark .kimi-agent-name.is-pink {
+
+.dark .cute-agent-name.is-pink {
   color: var(--apple-system-pink);
 }
-.dark .kimi-agent-name.is-purple {
+
+.dark .cute-agent-name.is-purple {
   color: var(--apple-system-purple);
 }
-.dark .kimi-agent-name.is-red {
+
+.dark .cute-agent-name.is-red {
   color: var(--apple-system-red);
 }
-.dark .kimi-agent-name.is-yellow {
+
+.dark .cute-agent-name.is-yellow {
   color: var(--apple-system-yellow);
 }
 
 /* ---- 参数 / 结果 / 错误段 ---- */
-.kimi-tool-section {
+.cute-tool-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   overflow: hidden;
 }
 
-.kimi-tool-section + .kimi-tool-section {
+.cute-tool-section + .cute-tool-section {
   margin-top: 16px;
 }
 
-.kimi-tool-section-title {
+.cute-tool-section-title {
   margin: 0;
   color: var(--apple-label-2);
   font: 500 12px / 1.35 var(--font-ui, inherit);
@@ -957,17 +961,17 @@
   text-transform: none;
 }
 
-.kimi-tool-section-body {
+.cute-tool-section-body {
   max-height: 240px;
   overflow: auto;
-  padding: 12px;
+  padding: var(--space-3);
   color: var(--apple-label);
   font-size: var(--text-ui-base);
   scrollbar-gutter: stable;
   -webkit-overflow-scrolling: touch;
 }
 
-.kimi-tool-section-body.is-error {
+.cute-tool-section-body.is-error {
   border-color: color-mix(in srgb, var(--apple-danger) 18%, transparent);
   background: color-mix(
     in srgb,
@@ -979,7 +983,7 @@
 
 /* 失败态只保留可读错误文本（ZCode 明确不渲染结构化输出），所以这里用 pre-wrap 展示原文。
    ZCode 的错误文本挂在 `text-ui-base` 容器里，是 UI sans 而不是等宽。 */
-.kimi-tool-section-text {
+.cute-tool-section-text {
   margin: 0;
   white-space: pre-wrap;
   word-break: break-word;
@@ -989,8 +993,8 @@
 }
 
 /* 超长输出的「展开剩余 N 行」：贴着内容尾部，UI 字号（内容区是等宽，按钮不是操作区）。 */
-.kimi-tool-section-more {
-  margin-top: 8px;
+.cute-tool-section-more {
+  margin-top: var(--space-2);
   padding: 0;
   border: 0;
   background: transparent;
@@ -1001,17 +1005,17 @@
   cursor: pointer;
 }
 
-.kimi-tool-section-more:hover {
+.cute-tool-section-more:hover {
   text-decoration: underline;
 }
 
-.kimi-tool-json {
+.cute-tool-json {
   margin: 0;
   scrollbar-gutter: stable;
 }
 
 /* 段落容器已经负责上限与内边距，内层 JSON 不再重复画卡片。 */
-.kimi-tool-section-body .kimi-tool-json {
+.cute-tool-section-body .cute-tool-json {
   max-height: none;
   padding: 0;
   border: 0;
@@ -1021,9 +1025,9 @@
 
 /* 工具组：对齐 ZCode `ToolCallBlocks/ToolLayout.tsx:306` 的外壳 —— 只有
    `w-full flex flex-col`，**不带边框 / 底色 / 圆角**。
-   展开区里的内容各自带容器（.kimi-tool-section-body / .kimi-inline-diff），组本身再套一层就是
-   「卡里套卡」。需要表达层级时用 `border-left` 缩进导轨（见 .kimi-tool-multi-edit-list）。 */
-.kimi-tool-group {
+   展开区里的内容各自带容器（.cute-tool-section-body / .cute-inline-diff），组本身再套一层就是
+   「卡里套卡」。需要表达层级时用 `border-left` 缩进导轨（见 .cute-tool-multi-edit-list）。 */
+.cute-tool-group {
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1031,7 +1035,7 @@
 
 /* 组头 = ZCode `ToolSummaryRow` 的摘要行：无边框 / 无底色 / 无圆角的一行内联文本，
    图标 + 标题 + 状态紧贴排列，箭头只在 hover / 聚焦 / 已展开时浮出。 */
-.kimi-tool-group-head {
+.cute-tool-group-head {
   display: flex;
   align-items: center;
   gap: 2px;
@@ -1051,23 +1055,19 @@
 }
 
 /* 摘要行不铺底色：悬停只提亮文字，否则又回到卡片观感 */
-.kimi-tool-group-head:hover {
+.cute-tool-group-head:hover {
   color: var(--apple-label);
 }
 
-.kimi-tool-group-title {
+.cute-tool-group-title {
   font-weight: var(--weight-medium);
   color: var(--apple-label-2);
   white-space: nowrap;
   flex: none;
 }
 
-.kimi-tool-group-meta {
-  color: var(--apple-label-3);
-}
-
-/* 箭头紧跟尾部文字（不加 margin-left:auto），默认隐形 —— 与 .kimi-tool-row-toggle 同规格 */
-.kimi-tool-group-chevron {
+/* 箭头紧跟尾部文字（不加 margin-left:auto），默认隐形 —— 与 .cute-tool-row-toggle 同规格 */
+.cute-tool-group-chevron {
   color: var(--apple-label-3);
   flex: none;
   opacity: 0;
@@ -1076,82 +1076,63 @@
     opacity var(--duration-base) var(--ease-out);
 }
 
-.kimi-tool-group:hover .kimi-tool-group-chevron,
-.kimi-tool-group:focus-within .kimi-tool-group-chevron,
-.kimi-tool-group.is-open .kimi-tool-group-chevron {
+.cute-tool-group:hover .cute-tool-group-chevron,
+.cute-tool-group:focus-within .cute-tool-group-chevron,
+.cute-tool-group.is-open .cute-tool-group-chevron {
   opacity: 1;
 }
 
-.kimi-tool-group.is-open .kimi-tool-group-chevron {
+.cute-tool-group.is-open .cute-tool-group-chevron {
   transform: rotate(90deg);
 }
 
-.kimi-tool-group-body {
+.cute-tool-group-body {
   display: grid;
   grid-template-rows: minmax(0, 0fr);
   overflow: hidden;
   transition: grid-template-rows var(--duration-base) var(--ease-out);
 }
 
-.kimi-tool-group-body.is-open {
+.cute-tool-group-body.is-open {
   grid-template-rows: minmax(0, 1fr);
 }
 
-.kimi-tool-group-body-inner {
+.cute-tool-group-body-inner {
   min-height: 0;
   overflow: hidden;
 }
 
-
-
 @media (max-width: 1023px) {
-                                              .kimi-tool-group-head,
-.kimi-tool-row-head {
+.cute-tool-group-head,
+.cute-tool-row-head {
     min-height: 44px;
   }
 
-  /* 工具行 / 工具组摘要都已改成左对齐内联（对齐 ZCode），不能再加 inline padding：
+/* 工具行 / 工具组摘要都已改成左对齐内联（对齐 ZCode），不能再加 inline padding：
      聊天容器本身已有 12px 内边距，这里再加会双重缩进。 */
-  /* 这里曾把工具行单独压到 13px；现在摘要行与组头同为 `var(--text-ui-base)`，
+/* 这里曾把工具行单独压到 13px；现在摘要行与组头同为 `var(--text-ui-base)`，
      再压就会让「组头 14px + 组内行 13px」在同一组里对不齐，故删掉。 */
-
-  .kimi-tool-row-body-pad {
+.cute-tool-row-body-pad {
     max-height: 42dvh;
     overflow: auto;
     -webkit-overflow-scrolling: touch;
   }
 
-  .kimi-tool-section-body {
+.cute-tool-section-body {
     max-height: 34dvh;
   }
-
-    }
-
-
+}
 
 @media (prefers-reduced-motion: reduce) {
-    .kimi-tool-row-status {
+.cute-tool-row-status {
     animation: none;
   }
 
-  .kimi-tool-row-body,
-.kimi-tool-group-body,
-.kimi-tool-group-chevron {
+.cute-tool-row-body,
+.cute-tool-group-body,
+.cute-tool-group-chevron {
     transition: none !important;
     animation: none !important;
   }
 }
-
-
-
-
-
-
 }
-
-
-
-
-
-
-

@@ -186,7 +186,7 @@ const PatchPlainTextFallback = memo(function PatchPlainTextFallback({
         <code>
           {rows.map((row, index) =>
             row.kind === "omitted" ? (
-              <span className="kimi-diff-omitted block" key={index}>
+              <span className="cute-diff-omitted block" key={index}>
                 已省略 {row.omittedLineCount} 行
               </span>
             ) : (

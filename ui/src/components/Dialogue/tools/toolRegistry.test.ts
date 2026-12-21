@@ -211,8 +211,8 @@ describe("toolRegistry", () => {
       );
       expect(html).toContain("执行失败");
       expect(html).toContain("is-error");
-      expect(html).toContain("kimi-tool-row-head");
-      expect(html).toContain("kimi-tool-row-toggle");
+      expect(html).toContain("cute-tool-row-head");
+      expect(html).toContain("cute-tool-row-toggle");
       expect(html).not.toContain('data-testid="tool-failure"');
     }
   });
@@ -223,7 +223,7 @@ describe("toolRegistry", () => {
     );
 
     // 外层 `div.w-full` 是 ToolCallView 的进场动画壳，不属于工具卡本身。
-    expect(html).not.toContain("kimi-tool-row");
+    expect(html).not.toContain("cute-tool-row");
   });
 
   it("keeps generic tool results expandable inline instead of opening workspace", () => {
@@ -243,7 +243,7 @@ describe("toolRegistry", () => {
 
     expect(html).toContain('aria-expanded="true"');
     expect(html).toContain("调用详情");
-    expect(html).toContain("kimi-tool-detail");
+    expect(html).toContain("cute-tool-detail");
     expect(html).toContain("found Controller");
   });
 
@@ -334,7 +334,7 @@ describe("toolRegistry", () => {
     expect(html).toContain("main.ts");
     expect(html).toContain("<button");
     // 正文默认折叠（body 带 inert）
-    expect(html).toContain("kimi-tool-row-body");
+    expect(html).toContain("cute-tool-row-body");
   });
 
   it("read 卡出错时展开显示真实错误，而不是红色空壳", () => {
@@ -356,7 +356,7 @@ describe("toolRegistry", () => {
     // 全局 ToolFailureCard 移除后，失败原因必须留在卡片里可展开查看。
     // 正文本身是折叠态（收起时故意卸载 children），这里只验证展开入口存在；
     // 错误文本的读取由 toolPreviewSource 的 Read 失败用例覆盖。
-    expect(html).toContain("kimi-tool-row-toggle");
+    expect(html).toContain("cute-tool-row-toggle");
     expect(html).toContain("执行失败");
   });
 
@@ -381,7 +381,7 @@ describe("toolRegistry", () => {
     expect(html).toContain("a.ts");
     // 展开体里是内联 diff，不是 toolResult 的 JSON 转储
     // （ZCode `diffToolStrategy` 的 `showOutput: Boolean(errorText)`）
-    expect(html).toContain("kimi-inline-diff");
+    expect(html).toContain("cute-inline-diff");
     expect(html).not.toContain("updated a.ts");
   });
 
@@ -750,7 +750,7 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     );
     expect(findHtml).toContain("搜索");
     expect(findHtml).toContain("查找 Controller");
-    expect(findHtml).not.toContain("kimi-tool-row-toggle");
+    expect(findHtml).not.toContain("cute-tool-row-toggle");
     expect(findHtml).not.toContain("found Controller");
 
     const listHtml = renderToStaticMarkup(
@@ -766,7 +766,7 @@ describe("ZCode 对齐 · 专用工具卡", () => {
       )
     );
     expect(listHtml).toContain("列出 src/components");
-    expect(listHtml).not.toContain("kimi-tool-row-toggle");
+    expect(listHtml).not.toContain("cute-tool-row-toggle");
   });
 
   it("todo 展示当前步骤、完成计数和步骤列表", () => {
@@ -1287,7 +1287,7 @@ describe("write 工具也有可点 chip（回归）", () => {
     expect(html).toContain("new.ts");
     expect(html).toContain("<button");
     // 摘要行 chip 走翻页节点
-    expect(html).toContain("kimi-tool-diff");
+    expect(html).toContain("cute-tool-diff");
   });
 
   it("没有 onOpenToolDiff 时退化为不可点的 span（不报错）", () => {
@@ -1333,14 +1333,14 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
       })
     );
 
-    expect(html).toContain("kimi-inline-diff");
+    expect(html).toContain("cute-inline-diff");
     expect(html).toContain('data-testid="inline-diff-preview"');
     expect(html).toContain("const a = 2");
     // ZCode 在有内联 diff 的分支会把通用 Parameters 关掉：变更内容已由 diff 表达
     expect(html).not.toContain("参数");
     // diffToolStrategy 是 `showOutput: Boolean(errorText)` —— 成功态**不渲染 Result**。
     // 现在 toolResult 里还带着整份 patch，渲染出来就是一坨 JSON。
-    expect(html).not.toContain("kimi-tool-section-title");
+    expect(html).not.toContain("cute-tool-section-title");
     expect(html).not.toContain("updated a.ts");
   });
 
@@ -1430,12 +1430,12 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
       })
     );
 
-    expect(html).toContain("kimi-tool-multi-edit-list");
+    expect(html).toContain("cute-tool-multi-edit-list");
     expect(html).toContain("2 个文件");
     // 主行 + 每个文件一张子卡。子卡沿用 ZCode `EDIT_CHILD_LAYOUT`（canToggle=true /
     // forceOpen=false）：默认收起、展开后才渲染自己的 diff —— 所以这里断言的是
     // 「子卡结构」，不再断言收起态下 DOM 里就有 diff 预览。
-    expect(html.match(/class="kimi-tool-row(?![-\w])/g)).toHaveLength(3);
+    expect(html.match(/class="cute-tool-row(?![-\w])/g)).toHaveLength(3);
     expect(html).toContain("a.ts");
     expect(html).toContain("c.ts");
   });
@@ -1456,7 +1456,7 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
       })
     );
 
-    expect(html).toContain("kimi-inline-diff");
+    expect(html).toContain("cute-inline-diff");
     expect(html).toContain("alpha");
     expect(html).toContain("beta");
   });
@@ -1477,7 +1477,7 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
     );
 
     expect(html).toContain('aria-expanded="false"');
-    expect(html).not.toContain("kimi-inline-diff");
+    expect(html).not.toContain("cute-inline-diff");
   });
 
   it("失败态只渲染错误文本，不渲染 diff 也不渲染 Parameters", () => {
@@ -1503,7 +1503,7 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
 
     expect(html).toContain("错误");
     expect(html).toContain("old_string not found");
-    expect(html).not.toContain("kimi-inline-diff");
+    expect(html).not.toContain("cute-inline-diff");
     expect(html).not.toContain("参数");
   });
 });

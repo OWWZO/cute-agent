@@ -58,10 +58,10 @@ export function ToolOutputBlock({
 
   if (trimmedError) {
     return (
-      <section className="kimi-tool-section">
-        <h4 className="kimi-tool-section-title">错误</h4>
+      <section className="cute-tool-section">
+        <h4 className="cute-tool-section-title">错误</h4>
         <div
-          className="kimi-tool-detail kimi-tool-section-body is-error"
+          className="cute-tool-detail cute-tool-section-body is-error"
           data-testid="tool-output-error"
         >
           <InlineError className="whitespace-pre-wrap break-words text-ui-base leading-[1.65] text-inherit">{trimmedError}</InlineError>
@@ -75,21 +75,21 @@ export function ToolOutputBlock({
   }
 
   return (
-    <section className="kimi-tool-section">
-      <h4 className="kimi-tool-section-title">结果</h4>
+    <section className="cute-tool-section">
+      <h4 className="cute-tool-section-title">结果</h4>
       <div
-        className="kimi-tool-detail kimi-tool-section-body"
+        className="cute-tool-detail cute-tool-section-body"
         data-testid="tool-output"
       >
         {jsonOutput ? (
           <ToolJsonBlock data={jsonOutput} />
         ) : (
-          <div className="kimi-tool-section-text">{windowed.text}</div>
+          <div className="cute-tool-section-text">{windowed.text}</div>
         )}
         {expanded || windowed.hiddenCount > 0 ? (
           <button
             type="button"
-            className="kimi-tool-section-more"
+            className="cute-tool-section-more"
             data-testid="tool-output-expand"
             onClick={() => setExpanded((value) => !value)}
           >

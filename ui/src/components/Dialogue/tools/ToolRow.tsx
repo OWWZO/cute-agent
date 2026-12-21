@@ -175,10 +175,10 @@ export function ToolRow({
   return (
     <div
       className={cn(
-        "kimi-tool-row",
+        "cute-tool-row",
         open && "is-open",
         stacked && "is-stacked",
-        // 运行态：类别标签走 ZCode 的扫光渐变（见 global.css .kimi-tool-row.is-running）
+        // 运行态：类别标签走 ZCode 的扫光渐变（见 global.css .cute-tool-row.is-running）
         status === "running" && "is-running",
         status === "error" && "is-error",
         stackPosition === "first" && "is-stack-first",
@@ -187,7 +187,7 @@ export function ToolRow({
       )}
       {...rootData}
     >
-      <div className="kimi-tool-row-head">
+      <div className="cute-tool-row-head">
         {headInteractive ? (
           <button
             // 与 div 分支共用 `HTMLElement` 宽的 ref，靠回调收窄类型（不能强转）。
@@ -195,7 +195,7 @@ export function ToolRow({
               headRef.current = el;
             }}
             type="button"
-            className="kimi-tool-row-head-main"
+            className="cute-tool-row-head-main"
             onClick={handleHeadClick}
           >
             <ToolRowHeadContent
@@ -222,7 +222,7 @@ export function ToolRow({
             }}
             role={onOpenWorkspace ? "button" : undefined}
             tabIndex={onOpenWorkspace ? 0 : undefined}
-            className="kimi-tool-row-head-main"
+            className="cute-tool-row-head-main"
             onClick={handleHeadClick}
             onKeyDown={
               onOpenWorkspace
@@ -256,7 +256,7 @@ export function ToolRow({
         {expandable ? (
           <button
             type="button"
-            className="kimi-tool-row-toggle"
+            className="cute-tool-row-toggle"
             aria-expanded={open}
             aria-label={open ? "收起工具详情" : "展开工具详情"}
             onClick={handleToggleClick}
@@ -272,10 +272,10 @@ export function ToolRow({
         ) : null}
       </div>
       <div
-        className={cn("kimi-tool-row-body", open && "is-open")}
+        className={cn("cute-tool-row-body", open && "is-open")}
         inert={!open ? true : undefined}
       >
-        <div className="kimi-tool-row-body-pad">
+        <div className="cute-tool-row-body-pad">
           {shouldRenderContent ? children : null}
         </div>
       </div>
@@ -319,17 +319,17 @@ function ToolRowHeadContent({
   trailing?: ReactNode;
 }) {
   const primaryContent =
-    argNode ?? (arg ? <span className="kimi-tool-row-arg" title={arg}>{arg}</span> : null);
+    argNode ?? (arg ? <span className="cute-tool-row-arg" title={arg}>{arg}</span> : null);
 
   return (
     <>
-      {icon ? <span className="kimi-tool-row-glyph">{icon}</span> : null}
-      {name ? <span className="kimi-tool-row-name">{name}</span> : null}
+      {icon ? <span className="cute-tool-row-glyph">{icon}</span> : null}
+      {name ? <span className="cute-tool-row-name">{name}</span> : null}
       {kindDetail ? (
-        <span className="kimi-tool-row-kind-detail">{kindDetail}</span>
+        <span className="cute-tool-row-kind-detail">{kindDetail}</span>
       ) : null}
       {separator ? (
-        <span className="kimi-tool-row-separator">{separator}</span>
+        <span className="cute-tool-row-separator">{separator}</span>
       ) : null}
       {/* 摘要文案上滚：主文本是滚动的部分，次级文本与计数留在快照外（ZCode 同构）。 */}
       <QueuedSummaryContent
@@ -338,12 +338,12 @@ function ToolRowHeadContent({
         enabled={animateSummary && !open}
       />
       {secondary}
-      {chipNode ?? (chip ? <span className="kimi-tool-row-chip">{chip}</span> : null)}
+      {chipNode ?? (chip ? <span className="cute-tool-row-chip">{chip}</span> : null)}
       {statusWord ? (
         statusTitle ? (
           <ToolFailureTip label={statusWord} text={statusTitle} />
         ) : (
-          <span className="kimi-tool-row-status">{statusWord}</span>
+          <span className="cute-tool-row-status">{statusWord}</span>
         )
       ) : null}
       {trailing}

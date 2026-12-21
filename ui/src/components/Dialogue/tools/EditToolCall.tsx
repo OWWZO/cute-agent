@@ -192,7 +192,7 @@ export const EditToolCall = memo(function EditToolCall({
     const [firstFile] = fileSummaries;
 
     return (
-      <div className="kimi-tool-multi-edit" data-testid="edit-tool-multi-file">
+      <div className="cute-tool-multi-edit" data-testid="edit-tool-multi-file">
         <ToolRow
           status={status}
           icon={icon}
@@ -213,7 +213,7 @@ export const EditToolCall = memo(function EditToolCall({
           animateSummary={status === "running"}
           secondary={
             firstFile && /[\\/]/.test(firstFile.path) ? (
-              <span className="kimi-tool-row-secondary" title={firstFile.path}>
+              <span className="cute-tool-row-secondary" title={firstFile.path}>
                 {firstFile.path}
               </span>
             ) : undefined
@@ -233,7 +233,7 @@ export const EditToolCall = memo(function EditToolCall({
             setOpen((v) => !v);
           }}
         >
-          <div className="kimi-tool-multi-edit-list">
+          <div className="cute-tool-multi-edit-list">
             {fileSummaries.map((file, index) => (
               <EditFileSubCard
                 key={`${file.path}:${index}`}
@@ -290,7 +290,7 @@ export const EditToolCall = memo(function EditToolCall({
       secondary={
         // ZCode `renderFilePath`：文件名之后补一段父目录路径（裸文件名不重复渲染）
         singlePath && /[\\/]/.test(singlePath) ? (
-          <span className="kimi-tool-row-secondary" title={singlePath}>
+          <span className="cute-tool-row-secondary" title={singlePath}>
             {singlePath}
           </span>
         ) : undefined
@@ -351,13 +351,13 @@ function JoinedFileChips({
   onOpenFile?: (index: number) => void;
 }) {
   return (
-    <span className="kimi-tool-row-chips">
+    <span className="cute-tool-row-chips">
       {files.map((file, index) => (
         <span
           key={`${file.path}:${index}`}
-          className="kimi-tool-row-chips-item"
+          className="cute-tool-row-chips-item"
         >
-          {index > 0 ? <span className="kimi-tool-row-chip-sep">,</span> : null}
+          {index > 0 ? <span className="cute-tool-row-chip-sep">,</span> : null}
           <ToolFileChip
             path={file.path}
             onOpen={onOpenFile ? () => onOpenFile(index) : undefined}

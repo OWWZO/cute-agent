@@ -45,28 +45,28 @@ export function ToolArgStreamCard({
 
   return (
     <div
-      className={cn("kimi-tool-arg-stream", open && "is-open")}
+      className={cn("cute-tool-arg-stream", open && "is-open")}
       data-testid={testId}
     >
       <button
         type="button"
-        className="kimi-tool-arg-stream-head"
+        className="cute-tool-arg-stream-head"
         aria-expanded={open}
         aria-controls={open ? bodyId : undefined}
         aria-label={open ? "收起工具入参" : "展开工具入参"}
         onClick={() => setOpen((v) => !v)}
       >
-        <span className="kimi-tool-arg-stream-glyph">{icon}</span>
-        <span className="kimi-tool-arg-stream-name">{name}</span>
+        <span className="cute-tool-arg-stream-glyph">{icon}</span>
+        <span className="cute-tool-arg-stream-name">{name}</span>
         {summary ? (
-          <span className="kimi-tool-arg-stream-meta" title={summary}>
+          <span className="cute-tool-arg-stream-meta" title={summary}>
             {summary}
           </span>
         ) : null}
-        {chip ? <span className="kimi-tool-arg-stream-chip">{chip}</span> : null}
+        {chip ? <span className="cute-tool-arg-stream-chip">{chip}</span> : null}
         <ChevronRightIcon
           className={cn(
-            "kimi-tool-arg-stream-chevron size-3.5 shrink-0 transition-transform duration-200 ease-out",
+            "cute-tool-arg-stream-chevron size-3.5 shrink-0 transition-transform duration-200 ease-out",
             open ? "rotate-90" : "rotate-0"
           )}
         />

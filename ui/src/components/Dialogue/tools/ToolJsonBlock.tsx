@@ -59,7 +59,7 @@ export const ToolJsonBlock: CuteType.FC<{
   data: ToolJsonValue;
   className?: string;
 }> = memo(({ data, className }) => (
-  <div className={cn("kimi-tool-json", className)} data-testid="tool-json-block">
+  <div className={cn("cute-tool-json", className)} data-testid="tool-json-block">
     <ReactJsonPretty
       data={data as object}
       space={2}

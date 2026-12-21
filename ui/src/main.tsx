@@ -6,7 +6,7 @@ import App from './App';
 import './global.css';
 import './components/Dialogue/markdown/markdown.css';
 import './components/ChatView/workspace-composer.css';
-import './styles/global-legacy.css';
+import './components/Dialogue/tools/tool-rows.css';
 import './components/Dialogue/thinking-detail.css';
 import './components/Dialogue/attention-cards.css';
 import './styles/motion-utilities.css';

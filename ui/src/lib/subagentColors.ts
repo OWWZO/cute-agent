@@ -5,11 +5,11 @@
  * Cute 的后端不下发这个字段，所以只保留散列兜底 —— 但**散列算法必须与 ZCode 一致**
  * （`hash * 31 + charCode`，无符号 32 位），否则同一个子智能体在两边颜色不同。
  *
- * 颜色值写在 global.css 的 `.kimi-agent-name.is-*` 里，不依赖 Tailwind 调色板是否被保留。
+ * 颜色值写在 global.css 的 `.cute-agent-name.is-*` 里，不依赖 Tailwind 调色板是否被保留。
  */
 
 /**
- * The order is part of the stable hash and the `.kimi-agent-name.is-*` CSS contract.
+ * The order is part of the stable hash and the `.cute-agent-name.is-*` CSS contract.
  * Do not reorder or mutate the palette without updating both consumers.
  */
 export const SUBAGENT_COLORS = [

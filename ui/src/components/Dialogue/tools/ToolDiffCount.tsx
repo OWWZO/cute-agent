@@ -42,12 +42,12 @@ export function ToolDiffCount({
   }
 
   return (
-    <span className="kimi-tool-diff">
+    <span className="cute-tool-diff">
       {added > 0 ? (
         <DiffCount
           sign="+"
           value={added}
-          className="kimi-tool-diff-added"
+          className="cute-tool-diff-added"
           animateInitial={animateInitial}
         />
       ) : null}
@@ -56,7 +56,7 @@ export function ToolDiffCount({
         <DiffCount
           sign="-"
           value={removed}
-          className="kimi-tool-diff-removed"
+          className="cute-tool-diff-removed"
           animateInitial={animateInitial}
         />
       ) : null}

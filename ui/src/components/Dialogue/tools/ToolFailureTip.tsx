@@ -51,13 +51,13 @@ export function ToolFailureTip({ label, text }: { label: string; text: string })
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className="kimi-tool-row-status">{label}</span>
+          <span className="cute-tool-row-status">{label}</span>
         </TooltipTrigger>
-        <TooltipContent side="top" align="start" className="kimi-tool-fail-tip">
-          <span className="kimi-tool-fail-tip-text">{text}</span>
+        <TooltipContent side="top" align="start" className="cute-tool-fail-tip">
+          <span className="cute-tool-fail-tip-text">{text}</span>
           <button
             type="button"
-            className="kimi-tool-fail-tip-copy"
+            className="cute-tool-fail-tip-copy"
             aria-label={copied ? "已复制错误信息" : "复制错误信息"}
             title={copied ? "已复制" : "复制"}
             onClick={handleCopy}

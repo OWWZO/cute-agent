@@ -76,17 +76,17 @@ export function ToolArgStreamPreview({
   return (
     <div
       className={cn(
-        "kimi-tool-stream-preview",
+        "cute-tool-stream-preview",
         prominent && "is-prominent",
         className
       )}
       data-testid="tool-arg-stream-preview"
     >
       {label ? (
-        <div className="kimi-tool-stream-preview-label">
+        <div className="cute-tool-stream-preview-label">
           {label}
           {streaming ? (
-            <span className="kimi-tool-stream-preview-pulse" aria-hidden>
+            <span className="cute-tool-stream-preview-pulse" aria-hidden>
               ●
             </span>
           ) : null}
@@ -94,19 +94,19 @@ export function ToolArgStreamPreview({
       ) : null}
       <pre
         ref={scrollerRef}
-        className="kimi-tool-stream-preview-body"
+        className="cute-tool-stream-preview-body"
         aria-live="polite"
       >
         {/* 结束后以最终入参为准：追赶中的 displayed 可能还停在半截旧文本。 */}
         {streaming ? displayed : visibleText}
         {streaming ? (
-          <span className="kimi-tool-stream-preview-cursor" aria-hidden>
+          <span className="cute-tool-stream-preview-cursor" aria-hidden>
             ▍
           </span>
         ) : null}
       </pre>
       {truncated ? (
-        <div className="kimi-tool-stream-preview-truncated" role="status">
+        <div className="cute-tool-stream-preview-truncated" role="status">
           参数已截断，仅展示可用于定位的前缀
         </div>
       ) : null}
