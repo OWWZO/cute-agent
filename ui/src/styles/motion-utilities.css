@@ -1,0 +1,151 @@
+/*
+ * 全局动效与浮层杂项：reduced-motion 兜底 / tab 进入动画 / 浮层字体 / Sonner 变量。
+ * 由 global-legacy.css 按簇迁出，仍在 @layer legacy 内、main.tsx 按原相对顺序 import。
+ * 与 Tailwind 工具类等值的 .text-balance/.font-sans/.font-mono 及无引用规则已删。
+ */
+
+@layer legacy {
+.delay-500 { animation-delay: 500ms; }
+
+@media (prefers-reduced-motion: reduce) {
+html:focus-within {
+    scroll-behavior: auto !important;
+  }
+
+.tab-content-enter {
+    animation: none !important;
+    transition-property: opacity, color, background-color, border-color, box-shadow !important;
+    transition-duration: 120ms !important;
+    transform: none !important;
+    filter: none !important;
+  }
+
+.animate-blink {
+    animation: none !important;
+  }
+
+/* 装饰性脉冲（骨架屏、AI 思考图标、语音监听态）：减弱动态时应为静态，
+     而不是继续无限呼吸。加载指示器（.animate-spin）不在此列——
+     它是「正在工作」的唯一反馈，关掉会让界面看起来卡死。 */
+.animate-pulse {
+    animation: none !important;
+  }
+
+/* 浮层（下拉 / popover / 对话框 / tooltip）只保留淡入淡出：
+     清除 tw-animate-css 的缩放与位移变量，让 animate-in/out 退化为纯透明度变化。
+     enter 与 exit 使用不同变量名，需分别清除。 */
+[data-slot$="-content"],
+  [data-slot$="-overlay"] {
+    --tw-enter-scale: 1;
+    --tw-enter-translate-x: 0;
+    --tw-enter-translate-y: 0;
+    --tw-exit-scale: 1;
+    --tw-exit-translate-x: 0;
+    --tw-exit-translate-y: 0;
+  }
+}
+
+/* Cursor blink used by typewriter hero effect */
+@keyframes blink {
+  0%,
+  50% {
+    opacity: 1;
+  }
+  51%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-blink {
+  animation: blink 1s step-end infinite;
+}
+
+/* 滚动渐隐视口（对齐 ZCode `components/ui/scroll-fade-viewport.tsx`）：
+   按 scrollTop 位置给滚动容器加一段 24px 的 mask-image 渐隐。
+   `none` 态不写规则 —— 内容不满一屏时不留下假渐隐。 */
+[data-scroll-mask="top"] {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    black var(--scroll-fade-size, 24px),
+    black 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    black var(--scroll-fade-size, 24px),
+    black 100%
+  );
+}
+
+[data-scroll-mask="bottom"] {
+  mask-image: linear-gradient(
+    to bottom,
+    black 0,
+    black calc(100% - var(--scroll-fade-size, 24px)),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    black 0,
+    black calc(100% - var(--scroll-fade-size, 24px)),
+    transparent 100%
+  );
+}
+
+[data-scroll-mask="both"] {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    black var(--scroll-fade-size, 24px),
+    black calc(100% - var(--scroll-fade-size, 24px)),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    black var(--scroll-fade-size, 24px),
+    black calc(100% - var(--scroll-fade-size, 24px)),
+    transparent 100%
+  );
+}
+
+/* Tab switch animation */
+.tab-content-enter {
+  animation: tabContentEnter var(--duration-message) var(--ease-out) both;
+}
+
+@keyframes tabContentEnter {
+  from {
+    opacity: 0;
+    transform: translateX(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* 聊天浮层（Tooltip 等）沿用 Geist 字体链；字体本体在文件头统一引入。 */
+.ai-chat-floating {
+  font-family:
+    "Geist Variable",
+    "Geist",
+    "SF Pro Display",
+    "Segoe UI",
+    sans-serif;
+  color: var(--apple-label);
+}
+
+/* Sonner 的配色来自自身 CSS 变量；在全局表里桥接语义 token，
+   组件内不再每次渲染都写一份静态 inline style。
+   选择器叠加 data-sonner-theme 是为了压过 sonner 注入的
+   [data-sonner-toaster][data-sonner-theme=…] 默认值。 */
+[data-sonner-toaster][data-sonner-theme].toaster {
+  --normal-bg: var(--apple-bg-elevated-2);
+  --normal-text: var(--apple-label);
+  --normal-border: var(--apple-separator);
+  --border-radius: var(--radius);
+}
+}
