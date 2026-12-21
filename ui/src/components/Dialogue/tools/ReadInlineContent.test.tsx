@@ -33,6 +33,35 @@ describe("ReadInlineContent", () => {
     expect(html).not.toContain("删除");
   });
 
+  it("正文自带行号前缀时只留 gutter 一套，不出现双行号", () => {
+    const html = renderToStaticMarkup(
+      <ReadInlineContent
+        content={"1 | # 标题\n2 |\n3 | 正文"}
+        path="a.md"
+        startLine={1}
+      />
+    );
+    expect(html).toContain("# 标题");
+    expect(html).toContain("正文");
+    expect(html).not.toContain("1 |");
+    expect(html).not.toContain("3 |");
+    // gutter 仍在
+    expect(html).toContain(">1<");
+    expect(html).toContain(">3<");
+  });
+
+  it("行号不连续的正文不剥前缀（避免误吃表格类内容）", () => {
+    const html = renderToStaticMarkup(
+      <ReadInlineContent
+        content={"1 | 甲\n5 | 乙\n9 | 丙"}
+        path="a.md"
+        startLine={1}
+      />
+    );
+    expect(html).toContain("1 | 甲");
+    expect(html).toContain("5 | 乙");
+  });
+
   it("传了 onExpand 才渲染展开按钮", () => {
     const withButton = renderToStaticMarkup(
       <ReadInlineContent content={"x"} path="a.ts" onExpand={() => undefined} />

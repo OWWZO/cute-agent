@@ -93,6 +93,38 @@ function parseObject(text: string | undefined): Record<string, unknown> | null {
     : null;
 }
 
+/**
+ * 剥掉 read 正文自带的行号前缀（后端 `1 | ...` / `1\t...` 格式）。
+ *
+ * 内联面板与右侧片段预览都会自己画行号 gutter，正文再带一套就成了
+ * 「1 1 | ...」双行号。只在**整段**每行都带前缀、且行号严格逐行 +1 时
+ * 才剥：正文里偶然出现的 `1 | 表格` 这类行不会被误吃。不带行号的输出
+ * 原样返回。流式输出的最后一行可能还没写完（前缀未成形），允许它不匹配、
+ * 原样保留，其余行照常剥。
+ */
+export function stripEmbeddedLineNumbers(content: string): string {
+  const lines = content.split("\n");
+  if (lines.length < 2) return content;
+  const pattern = /^\s*(\d+)\s*(?:\||\t)\s?(.*)$/;
+  const stripped: string[] = [];
+  let expected: number | null = null;
+  for (let i = 0; i < lines.length; i += 1) {
+    const match = pattern.exec(lines[i]);
+    const isLast = i === lines.length - 1;
+    if (!match || (expected !== null && Number(match[1]) !== expected)) {
+      // 只有流式未写完的尾行可以不匹配，且前面至少剥掉两行才算数。
+      if (isLast && stripped.length >= 2) {
+        stripped.push(lines[i]);
+        return stripped.join("\n");
+      }
+      return content;
+    }
+    expected = Number(match[1]) + 1;
+    stripped.push(match[2]);
+  }
+  return stripped.join("\n");
+}
+
 /** 正整数行号；其余一律当作缺失。 */
 function positiveLine(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value > 0
@@ -182,7 +214,7 @@ export function buildToolPreviewSource(
         source: buildTextCodeViewerSource({
           title: pathBaseName(readPath) || readPath,
           path: readPath,
-          content: result.content,
+          content: stripEmbeddedLineNumbers(result.content),
           highlight: "read",
         }),
         path: readPath,
@@ -199,7 +231,7 @@ export function buildToolPreviewSource(
         path: readPath,
         output,
         status,
-        fallbackContent: result.content,
+        fallbackContent: stripEmbeddedLineNumbers(result.content),
       };
     }
 

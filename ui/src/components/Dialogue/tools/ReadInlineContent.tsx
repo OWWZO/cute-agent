@@ -6,6 +6,7 @@ import { useIsDarkTheme } from "@/hooks/useIsDarkTheme";
 import { DEFAULT_CODE_PREVIEW_SETTINGS } from "@/lib/codePreviewSettings";
 import { resolveCodeLanguage } from "@/lib/filePreview/language";
 import { LightweightDiffPreview } from "./LightweightDiffPreview";
+import { stripEmbeddedLineNumbers } from "./toolPreviewSource";
 import { renderTokenizedLine, useTokenizedCodeLines } from "./useTokenizedCodeLines";
 
 type ReadInlineContentProps = {
@@ -37,7 +38,13 @@ export const ReadInlineContent = memo(function ReadInlineContent({
   const isDark = useIsDarkTheme();
   const [wrapLongLines] = useCodePreviewWrap();
 
-  const code = useMemo(() => content.replace(/\r\n/g, "\n").replace(/\n$/, ""), [content]);
+  const code = useMemo(
+    () =>
+      stripEmbeddedLineNumbers(
+        content.replace(/\r\n/g, "\n").replace(/\n$/, "")
+      ),
+    [content]
+  );
   const language = useMemo(
     () => resolveCodeLanguage(path) as BundledLanguage,
     [path]
