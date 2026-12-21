@@ -16,7 +16,12 @@ import type {
 import type { BrowserToolCardView } from "./browserCardModel";
 import type { ReadSnippet } from "@/components/Dialogue/tools/toolPreviewSource";
 
-export type ToolCardStatus = "running" | "ok" | "error" | "suspended";
+export type ToolCardStatus =
+  | "running"
+  | "approval"
+  | "ok"
+  | "error"
+  | "suspended";
 
 type ToolCardBase = {
   /** 稳定身份：折叠状态持久化与进场动画去重共用。 */
@@ -153,10 +158,14 @@ function mapDisplayStatus(
   if (payload.status === "cancelled" || rowStatus === "CANCELLED") {
     return "suspended";
   }
+  // 等待审批是独立状态，不能并入 running：用户要分清「在跑」和「等我确认」
+  // （HIG feedback：状态就近可见；generative-ai：许可前明确停驻）。
+  if (payload.status === "pendingApproval") {
+    return "approval";
+  }
   if (
     payload.status === "running" ||
     payload.status === "inputStreaming" ||
-    payload.status === "pendingApproval" ||
     rowStatus === "RUNNING" ||
     rowStatus === "WAITING_INPUT"
   ) {

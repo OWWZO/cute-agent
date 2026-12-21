@@ -40,7 +40,7 @@ export function ToolGroup({
       return;
     }
     // --duration-base 是 160ms；多留一帧，避免卸载抢在过渡结束前。
-    const timer = setTimeout(() => setContentMounted(false), 180);
+    const timer = setTimeout(() => setContentMounted(false), 240);
     return () => clearTimeout(timer);
   }, [open]);
 

@@ -5,7 +5,13 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { ChevronRightIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronRightIcon,
+  CirclePauseIcon,
+  MinusIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePinScrollOnToggle } from "@/hooks/usePinScrollOnToggle";
 import { QueuedSummaryContent } from "./QueuedSummaryContent";
@@ -13,20 +19,67 @@ import { ToolFailureTip } from "./ToolFailureTip";
 
 export type ToolRowStackPosition = "single" | "first" | "middle" | "last";
 
-export type ToolRowStatus = "running" | "ok" | "error" | "suspended";
+export type ToolRowStatus =
+  | "running"
+  | "approval"
+  | "ok"
+  | "error"
+  | "suspended";
 
 /**
  * 失败 / 停止时追加在摘要行尾的状态词。
  *
- * 对齐 ZCode `ToolLayout`：**成功态与运行中都不显示任何状态标记**，
- * 运行中的活跃感来自类别标签的扫光；只有失败才出现一个带虚线下划线的词，
- * 悬停时弹出富提示卡展示报错原文（ZCode `statusTooltip`）。
- * 文案取自 ZCode `chat.toolCall.status.*`。
+ * Apple 化后状态三重编码（形状 + 颜色 + 人话词，见 ToolStatusMark）：
+ * 等待确认 / 失败 / 停止带词，运行中与成功只给形状标记；
+ * 失败词悬停仍弹出富提示卡展示报错原文。
  */
 const STATUS_WORD: Partial<Record<ToolRowStatus, string>> = {
+  approval: "等待确认",
   error: "执行失败",
   suspended: "已停止",
 };
+
+const STATUS_LABEL: Record<ToolRowStatus, string> = {
+  running: "运行中",
+  approval: "等待确认",
+  ok: "已完成",
+  error: "执行失败",
+  suspended: "已停止",
+};
+
+/**
+ * 状态形状标记：运行中蓝点脉冲 / 等待确认橙色暂停 / 成功绿勾 /
+ * 失败红三角 / 停止灰减号。形状先行，颜色只做第二信号（HIG feedback）。
+ */
+function ToolStatusMark({ status }: { status: ToolRowStatus }) {
+  const label = STATUS_LABEL[status];
+  if (status === "running") {
+    return (
+      <span
+        className="cute-tool-row-mark is-running"
+        role="img"
+        aria-label={label}
+      />
+    );
+  }
+  const Icon =
+    status === "approval"
+      ? CirclePauseIcon
+      : status === "ok"
+        ? CheckIcon
+        : status === "error"
+          ? TriangleAlertIcon
+          : MinusIcon;
+  return (
+    <span
+      className={`cute-tool-row-mark is-${status}`}
+      role="img"
+      aria-label={label}
+    >
+      <Icon aria-hidden />
+    </span>
+  );
+}
 
 /**
  * 收起详情时的延迟卸载窗口（对齐 ZCode `ToolLayout.TOOL_CONTENT_COLLAPSE_UNMOUNT_DELAY_MS`）。
@@ -181,6 +234,9 @@ export function ToolRow({
         // 运行态：类别标签走 ZCode 的扫光渐变（见 global.css .cute-tool-row.is-running）
         status === "running" && "is-running",
         status === "error" && "is-error",
+        status === "approval" && "is-approval",
+        status === "ok" && "is-ok",
+        status === "suspended" && "is-suspended",
         stackPosition === "first" && "is-stack-first",
         stackPosition === "middle" && "is-stack-middle",
         stackPosition === "last" && "is-stack-last"
@@ -208,6 +264,7 @@ export function ToolRow({
               secondary={secondary}
               chip={chip}
               chipNode={chipNode}
+              status={status}
               statusWord={statusWord}
               statusTitle={statusTitle}
               animateSummary={animateSummary}
@@ -245,6 +302,7 @@ export function ToolRow({
               secondary={secondary}
               chip={chip}
               chipNode={chipNode}
+              status={status}
               statusWord={statusWord}
               statusTitle={statusTitle}
               animateSummary={animateSummary}
@@ -264,7 +322,7 @@ export function ToolRow({
             {/* 单一右箭头，展开时旋转 90° —— 与 ZCode 的 ChevronRight + rotate-90 一致 */}
             <ChevronRightIcon
               className={cn(
-                "size-4 shrink-0 transition-transform duration-200 ease-out",
+                "cute-tool-row-chevron size-4 shrink-0",
                 open ? "rotate-90" : "rotate-0"
               )}
             />
@@ -297,6 +355,7 @@ function ToolRowHeadContent({
   secondary,
   chip,
   chipNode,
+  status,
   statusWord,
   statusTitle,
   animateSummary,
@@ -312,6 +371,7 @@ function ToolRowHeadContent({
   secondary?: ReactNode;
   chip: string;
   chipNode?: ReactNode;
+  status: ToolRowStatus;
   statusWord?: string;
   statusTitle?: string;
   animateSummary: boolean;
@@ -339,6 +399,7 @@ function ToolRowHeadContent({
       />
       {secondary}
       {chipNode ?? (chip ? <span className="cute-tool-row-chip">{chip}</span> : null)}
+      <ToolStatusMark status={status} />
       {statusWord ? (
         statusTitle ? (
           <ToolFailureTip label={statusWord} text={statusTitle} />
