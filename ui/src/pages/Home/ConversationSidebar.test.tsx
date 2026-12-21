@@ -168,3 +168,74 @@ describe("ConversationSidebar", () => {
     expect(html).not.toContain("展开子会话");
   });
 });
+
+function makeSessions(count: number) {
+  return Array.from({ length: count }, (_, index) => ({
+    ...baseSession,
+    sessionId: `session-virtual-${index}`,
+    title: `虚拟会话-${index}`,
+  }));
+}
+
+function renderSidebarWithSessions(
+  sessions: ReturnType<typeof makeSessions>,
+  selectedSessionId?: string
+) {
+  return renderToStaticMarkup(
+    <MemoryRouter>
+      <ConversationSidebar
+        activeView="chat"
+        recentSessions={sessions}
+        recentSessionsLoading={false}
+        recentSessionsLoadingMore={false}
+        recentSessionsHasMore={false}
+        searchResults={null}
+        searchLoading={false}
+        onSearchSessions={() => {}}
+        selectedSessionId={selectedSessionId}
+        canOpenTaskFiles
+        user={null}
+        onNewChat={() => {}}
+        onSelectSession={() => {}}
+        onLoadMoreRecentSessions={() => {}}
+        onChangeView={() => {}}
+        onManageFeaturedConversation={() => {}}
+        onLogout={() => {}}
+      />
+    </MemoryRouter>
+  );
+}
+
+describe("ConversationSidebar 虚拟化", () => {
+  it("会话少时全量渲染，行为与改造前一致", () => {
+    const html = renderSidebarWithSessions(makeSessions(3));
+
+    expect(html).toContain("虚拟会话-0");
+    expect(html).toContain("虚拟会话-1");
+    expect(html).toContain("虚拟会话-2");
+    // 全量模式没有虚拟窗口的绝对定位 wrapper
+    expect(html).not.toContain("translateY(");
+  });
+
+  it("会话多时只渲染可见窗口附近的行", () => {
+    const html = renderSidebarWithSessions(makeSessions(200));
+
+    expect(html).toContain("虚拟会话-0");
+    // 窗口外（远离首屏）的行不进 DOM
+    expect(html).not.toContain("虚拟会话-100");
+    expect(html).not.toContain("虚拟会话-199");
+    const renderedRows = html.match(/data-session-id=/g) ?? [];
+    expect(renderedRows.length).toBeLessThan(60);
+    expect(renderedRows.length).toBeGreaterThan(0);
+  });
+
+  it("选中行在窗口外也被钉住渲染，选中态不丢", () => {
+    const html = renderSidebarWithSessions(
+      makeSessions(200),
+      "session-virtual-199"
+    );
+
+    expect(html).toContain("虚拟会话-199");
+    expect(html).not.toContain("虚拟会话-100");
+  });
+});

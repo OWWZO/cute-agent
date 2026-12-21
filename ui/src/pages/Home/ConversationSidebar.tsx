@@ -1,4 +1,8 @@
 import { memo, useState, useCallback, useRef } from "react";
+import {
+  defaultRangeExtractor,
+  useVirtualizer,
+} from "@tanstack/react-virtual";
 import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { SPRING_SOFT, useMotionConfig } from "@/lib/motion";
@@ -38,6 +42,15 @@ import ConversationSessionActionMenu from "./ConversationSessionActionMenu";
 import { canFeatureConversationSession } from "./featuredConversationAdminModel";
 import type { SidebarView } from "./sidebarViews";
 import { useSessionTree, type SessionTreeApi } from "./useSessionTree";
+import {
+  estimateSidebarRowSize,
+  mergePinnedIndexes,
+  sessionIndexById,
+  shouldVirtualizeSidebarList,
+  SIDEBAR_ROW_GAP_PX,
+  SIDEBAR_ROW_OVERSCAN,
+  SIDEBAR_ROW_PITCH_PX,
+} from "./sidebarVirtualList";
 
 type NavItem = {
   key: SidebarView;
@@ -360,6 +373,8 @@ const ConversationSidebar = memo(function ConversationSidebar(
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [hoveredSessionId, setHoveredSessionId] = useState<string | null>(null);
+  const [focusedSessionId, setFocusedSessionId] = useState<string | null>(null);
+  const [, setScrollElement] = useState<HTMLDivElement | null>(null);
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(
     null
   );
@@ -377,6 +392,71 @@ const ConversationSidebar = memo(function ConversationSidebar(
 
   const searching = Boolean(searchQuery.trim());
   const filteredSessions = searching ? (searchResults ?? []) : recentSessions;
+
+  // 会话列表虚拟化：超过阈值才启用（见 sidebarVirtualList），
+  // 阈值以下全量渲染，选中动画/Tab 顺序/滚动与改造前一致。
+  // getScrollElement 必须引用稳定，否则 tanstack 反复重绑监听、
+  // 虚拟化静默失效（VirtualizedTurnList 已踩过这个坑）。
+  const virtualized = shouldVirtualizeSidebarList(filteredSessions.length);
+  const getScrollElement = useCallback(
+    () => recentSessionsListRef.current,
+    []
+  );
+  const handleListRef = useCallback((element: HTMLDivElement | null) => {
+    recentSessionsListRef.current = element;
+    // 触发一次重渲染，让 virtualizer 在容器挂载后拿到滚动元素
+    setScrollElement(element);
+  }, []);
+  // 选中/开菜单/重命名中/聚焦的行滚出视口也不卸载：
+  // 菜单与输入框不会随滚动消失，焦点不丢，选中态始终在 DOM 里。
+  const pinnedIndexes = [
+    sessionIndexById(filteredSessions, selectedSessionId),
+    sessionIndexById(filteredSessions, expandedSessionId),
+    sessionIndexById(filteredSessions, renaming?.sessionId),
+    sessionIndexById(filteredSessions, focusedSessionId),
+  ];
+  const sessionVirtualizer = useVirtualizer({
+    count: virtualized ? filteredSessions.length : 0,
+    getScrollElement,
+    estimateSize: (index) => {
+      const session = filteredSessions[index];
+      if (!session) {
+        return SIDEBAR_ROW_PITCH_PX;
+      }
+      return estimateSidebarRowSize({
+        treeOpen: sessionTree.isExpanded(session.sessionId),
+        childCount: sessionTree.childrenOf(session.sessionId).length,
+      });
+    },
+    overscan: SIDEBAR_ROW_OVERSCAN,
+    getItemKey: (index) => filteredSessions[index]?.sessionId ?? index,
+    rangeExtractor: (range) =>
+      mergePinnedIndexes(
+        defaultRangeExtractor(range),
+        pinnedIndexes,
+        filteredSessions.length
+      ),
+    // 首帧/静态渲染时滚动元素还没量到尺寸，先按一屏估窗口，
+    // 挂载后由真实容器尺寸接管。
+    initialRect: { width: 0, height: 600 },
+  });
+
+  const handleListFocusCapture = useCallback(
+    (event: React.FocusEvent<HTMLDivElement>) => {
+      const row = (event.target as HTMLElement).closest?.("[data-session-id]");
+      setFocusedSessionId(row?.getAttribute("data-session-id") ?? null);
+    },
+    []
+  );
+
+  const handleListBlurCapture = useCallback(
+    (event: React.FocusEvent<HTMLDivElement>) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+        setFocusedSessionId(null);
+      }
+    },
+    []
+  );
 
   const handleSearchToggle = useCallback(() => {
     setSearchOpen((prev) => !prev);
@@ -523,6 +603,238 @@ const ConversationSidebar = memo(function ConversationSidebar(
       setRenameSubmitting(false);
     }
   }, [onRenameSession, renaming]);
+
+
+  const renderSessionRow = (
+    session: ConversationSessionItem,
+    virtualized: boolean
+  ) => {
+    const isActive = session.sessionId === selectedSessionId;
+    const isHovered = session.sessionId === hoveredSessionId;
+    const isExpanded = session.sessionId === expandedSessionId;
+    const treeOpen = sessionTree.isExpanded(session.sessionId);
+    const treeLoading = sessionTree.isLoading(session.sessionId);
+    const children = sessionTree.childrenOf(session.sessionId);
+    // 只有明确知道有子会话时才展示箭头。本地新建但尚未落库的会话、
+    // 以及旧接口没带计数时都不能让用户点进一个不存在的树。
+    const canExpand = (session.subSessionCount ?? 0) > 0;
+
+    return (
+      <div
+        key={session.sessionId}
+        data-session-id={session.sessionId}
+        className="relative"
+        onMouseEnter={() => setHoveredSessionId(session.sessionId)}
+        onMouseLeave={() => setHoveredSessionId(null)}
+      >
+        {isActive ? (
+          <motion.div
+            layoutId={reduce || virtualized ? undefined : "sidebar-active"}
+            className="pointer-events-none absolute inset-0 rounded-lg bg-black/[0.08]"
+            // 选中块在列表间「滑」过去而不是淡入淡出：弹簧给位移一点
+            // 轻微回弹，手感接近原生列表选择器。reduced 时仍渲染高亮，
+            // 只是瞬时切换，不做可感知位移。
+            transition={reduce ? { duration: 0 } : SPRING_SOFT}
+          />
+        ) : null}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => onSelectSession(session)}
+          onKeyDown={(e) => {
+            // 行内的展开、Agent 树、更多都是独立操作，键盘事件
+            // 只在焦点落在整行本身时才切换会话。
+            if (e.target !== e.currentTarget) {
+              return;
+            }
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onSelectSession(session);
+            }
+          }}
+          className={cn(
+            "group relative z-[1] flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors",
+            isActive
+              ? "pr-9 text-chat-text"
+              : "pr-9 text-chat-text hover:bg-black/[0.04] active:bg-black/[0.07]"
+          )}
+        >
+          {/* 展开箭头：点它拉子会话，点行本身仍是切换会话。
+              没有子会话时只留等宽占位，保证标题左对齐不跳动。 */}
+          {canExpand ? (
+            <span
+              role="button"
+              tabIndex={0}
+              aria-label={treeOpen ? "收起子会话" : "展开子会话"}
+              aria-expanded={treeOpen}
+              onClick={(e) => {
+                e.stopPropagation();
+                sessionTree.toggle(session.sessionId);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  sessionTree.toggle(session.sessionId);
+                }
+              }}
+              className="flex size-4 shrink-0 items-center justify-center rounded text-chat-text-muted transition-colors hover:text-chat-text"
+            >
+              <ChevronRight
+                className={cn(
+                  "h-3.5 w-3.5 transition-transform duration-150",
+                  treeOpen && "rotate-90"
+                )}
+              />
+            </span>
+          ) : (
+            <span className="size-4 shrink-0" aria-hidden />
+          )}
+          <span
+            className={cn(
+              "size-3.5 shrink-0 rounded-full border-[1.5px]",
+              isActive
+                ? "border-chat-accent shadow-[inset_0_0_0_3px_var(--apple-accent)]"
+                : "border-chat-text-muted"
+            )}
+            aria-hidden
+          />
+          {session.bindingId ? (
+            <span className="shrink-0 rounded bg-chat-surface-muted px-1.5 py-0.5 text-ui-xs font-medium text-chat-text-muted">
+              {channelBadgeLabel(session)}
+            </span>
+          ) : null}
+          {renaming?.sessionId === session.sessionId ? (
+            <input
+              autoFocus
+              value={renaming.draft}
+              disabled={renameSubmitting}
+              maxLength={80}
+              aria-label="重命名会话"
+              onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onChange={(e) => {
+                const draft = e.target.value;
+                setRenaming((current) =>
+                  current?.sessionId === session.sessionId
+                    ? { ...current, draft }
+                    : current
+                );
+              }}
+              onBlur={() => {
+                void commitRename();
+              }}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void commitRename();
+                }
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  cancelRename();
+                }
+              }}
+              className="min-w-0 flex-1 rounded border border-chat-border bg-chat-surface px-1.5 py-0.5 text-ui-base font-medium text-chat-text outline-none focus:border-chat-accent"
+            />
+          ) : (
+            <span className="min-w-0 flex-1 truncate text-ui-base font-medium">
+              {session.title || "未命名会话"}
+            </span>
+          )}
+          {canExpand ? (
+            <span
+              role="button"
+              tabIndex={0}
+              aria-label="查看 Agent 树"
+              title="查看 Agent 树"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenAgentTree?.(session);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  onOpenAgentTree?.(session);
+                }
+              }}
+              className="absolute right-8 top-1/2 z-[2] flex size-5 -translate-y-1/2 items-center justify-center rounded text-chat-text-muted transition-colors hover:bg-chat-surface-muted hover:text-chat-text"
+            >
+              <Network className="h-3.5 w-3.5" />
+            </span>
+          ) : null}
+          {session.bindingId && session.visitorLabel ? (
+            <span className="shrink-0 text-ui-xs text-chat-text-muted">
+              {session.visitorLabel}
+            </span>
+          ) : null}
+          <span
+            className={cn(
+              "shrink-0 transition-opacity",
+              isHovered || isExpanded
+                ? "opacity-100"
+                : "opacity-0"
+            )}
+          >
+            <button
+              type="button"
+              onClick={(e) =>
+                handleMoreClick(e, session.sessionId)
+              }
+              className="rounded p-0.5 text-chat-text-muted transition-colors hover:bg-chat-surface-muted hover:text-chat-text"
+            >
+              <MoreHorizontal className="h-3.5 w-3.5" />
+            </button>
+          </span>
+        </div>
+
+        {/* 子会话分支：一条竖线 + 每个子节点一根横线连到父行，
+            与「主会话延伸出子会话」的树形直觉一致。 */}
+        {treeOpen && canExpand ? (
+          <div className="relative ml-[18px] border-l border-chat-border pl-2">
+            {treeLoading ? (
+              <div className="px-2 py-1.5 text-ui-sm text-chat-text-muted">
+                加载子会话...
+              </div>
+            ) : children.length === 0 ? (
+              <div className="px-2 py-1.5 text-ui-sm text-chat-text-muted">
+                无子会话
+              </div>
+            ) : (
+              children.map((node) => (
+                <SessionTreeBranch
+                  key={node.session.sessionId}
+                  node={node}
+                  depth={0}
+                  selectedSessionId={selectedSessionId}
+                  sessionTree={sessionTree}
+                  onSelectSession={onSelectSession}
+                />
+              ))
+            )}
+          </div>
+        ) : null}
+
+        {isExpanded && (
+          <ConversationSessionActionMenu
+            session={session}
+            canManageFeatured={canFeatureConversationSession(
+              session
+            )}
+            onManageFeatured={handleManageFeatured}
+            onRename={startRename}
+            onPin={(targetSession) =>
+              handleConsoleAction("pin", targetSession)
+            }
+            onDelete={(targetSession) =>
+              handleConsoleAction("delete", targetSession)
+            }
+          />
+        )}
+      </div>
+    );
+  };
 
   const isTaskFilesPanel =
     canOpenTaskFiles && sidebarPanel === "task-files";
@@ -673,9 +985,11 @@ const ConversationSidebar = memo(function ConversationSidebar(
             </div>
 
             <div
-              ref={recentSessionsListRef}
+              ref={handleListRef}
               onScroll={handleRecentSessionsScroll}
               onWheel={handleRecentSessionsWheel}
+              onFocusCapture={handleListFocusCapture}
+              onBlurCapture={handleListBlurCapture}
               className="flex-1 overflow-y-auto scrollbar-thin"
             >
               {filteredSessions.length === 0 && !recentSessionsLoading ? (
@@ -683,234 +997,47 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   {searching && !searchLoading ? "未找到匹配的会话" : "暂无会话"}
                 </div>
               ) : filteredSessions.length ? (
-                <div className="flex flex-col gap-0.5">
-                  {filteredSessions.map((session) => {
-                    const isActive = session.sessionId === selectedSessionId;
-                    const isHovered = session.sessionId === hoveredSessionId;
-                    const isExpanded = session.sessionId === expandedSessionId;
-                    const treeOpen = sessionTree.isExpanded(session.sessionId);
-                    const treeLoading = sessionTree.isLoading(session.sessionId);
-                    const children = sessionTree.childrenOf(session.sessionId);
-                    // 只有明确知道有子会话时才展示箭头。本地新建但尚未落库的会话、
-                    // 以及旧接口没带计数时都不能让用户点进一个不存在的树。
-                    const canExpand = (session.subSessionCount ?? 0) > 0;
-
-                    return (
-                      <div
-                        key={session.sessionId}
-                        className="relative"
-                        onMouseEnter={() => setHoveredSessionId(session.sessionId)}
-                        onMouseLeave={() => setHoveredSessionId(null)}
-                      >
-                        {isActive ? (
-                          <motion.div
-                            layoutId={reduce ? undefined : "sidebar-active"}
-                            className="pointer-events-none absolute inset-0 rounded-lg bg-black/[0.08]"
-                            // 选中块在列表间「滑」过去而不是淡入淡出：弹簧给位移一点
-                            // 轻微回弹，手感接近原生列表选择器。reduced 时仍渲染高亮，
-                            // 只是瞬时切换，不做可感知位移。
-                            transition={reduce ? { duration: 0 } : SPRING_SOFT}
-                          />
-                        ) : null}
+                virtualized ? (
+                  <div
+                    className="relative w-full"
+                    style={{ height: sessionVirtualizer.getTotalSize() }}
+                  >
+                    {sessionVirtualizer.getVirtualItems().map((virtualRow) => {
+                      const session = filteredSessions[virtualRow.index];
+                      if (!session) {
+                        return null;
+                      }
+                      return (
                         <div
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => onSelectSession(session)}
-                          onKeyDown={(e) => {
-                            // 行内的展开、Agent 树、更多都是独立操作，键盘事件
-                            // 只在焦点落在整行本身时才切换会话。
-                            if (e.target !== e.currentTarget) {
-                              return;
-                            }
-                            if (e.key === "Enter" || e.key === " ") {
-                              e.preventDefault();
-                              onSelectSession(session);
-                            }
+                          key={virtualRow.key}
+                          data-index={virtualRow.index}
+                          ref={(element) => {
+                            sessionVirtualizer.measureElement(element);
                           }}
-                          className={cn(
-                            "group relative z-[1] flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors",
-                            isActive
-                              ? "pr-9 text-chat-text"
-                              : "pr-9 text-chat-text hover:bg-black/[0.04] active:bg-black/[0.07]"
-                          )}
+                          className="absolute left-0 top-0 w-full"
+                          style={{
+                            transform: `translateY(${virtualRow.start}px)`,
+                            paddingBottom: SIDEBAR_ROW_GAP_PX,
+                            // 菜单是绝对定位浮层，行 wrapper 的 transform
+                            // 会建堆叠上下文；开菜单的行抬高，避免被下一行盖住
+                            zIndex:
+                              session.sessionId === expandedSessionId
+                                ? 20
+                                : undefined,
+                          }}
                         >
-                          {/* 展开箭头：点它拉子会话，点行本身仍是切换会话。
-                              没有子会话时只留等宽占位，保证标题左对齐不跳动。 */}
-                          {canExpand ? (
-                            <span
-                              role="button"
-                              tabIndex={0}
-                              aria-label={treeOpen ? "收起子会话" : "展开子会话"}
-                              aria-expanded={treeOpen}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                sessionTree.toggle(session.sessionId);
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" || e.key === " ") {
-                                  e.stopPropagation();
-                                  e.preventDefault();
-                                  sessionTree.toggle(session.sessionId);
-                                }
-                              }}
-                              className="flex size-4 shrink-0 items-center justify-center rounded text-chat-text-muted transition-colors hover:text-chat-text"
-                            >
-                              <ChevronRight
-                                className={cn(
-                                  "h-3.5 w-3.5 transition-transform duration-150",
-                                  treeOpen && "rotate-90"
-                                )}
-                              />
-                            </span>
-                          ) : (
-                            <span className="size-4 shrink-0" aria-hidden />
-                          )}
-                          <span
-                            className={cn(
-                              "size-3.5 shrink-0 rounded-full border-[1.5px]",
-                              isActive
-                                ? "border-chat-accent shadow-[inset_0_0_0_3px_var(--apple-accent)]"
-                                : "border-chat-text-muted"
-                            )}
-                            aria-hidden
-                          />
-                          {session.bindingId ? (
-                            <span className="shrink-0 rounded bg-chat-surface-muted px-1.5 py-0.5 text-ui-xs font-medium text-chat-text-muted">
-                              {channelBadgeLabel(session)}
-                            </span>
-                          ) : null}
-                          {renaming?.sessionId === session.sessionId ? (
-                            <input
-                              autoFocus
-                              value={renaming.draft}
-                              disabled={renameSubmitting}
-                              maxLength={80}
-                              aria-label="重命名会话"
-                              onClick={(e) => e.stopPropagation()}
-                              onMouseDown={(e) => e.stopPropagation()}
-                              onChange={(e) => {
-                                const draft = e.target.value;
-                                setRenaming((current) =>
-                                  current?.sessionId === session.sessionId
-                                    ? { ...current, draft }
-                                    : current
-                                );
-                              }}
-                              onBlur={() => {
-                                void commitRename();
-                              }}
-                              onKeyDown={(e) => {
-                                e.stopPropagation();
-                                if (e.key === "Enter") {
-                                  e.preventDefault();
-                                  void commitRename();
-                                }
-                                if (e.key === "Escape") {
-                                  e.preventDefault();
-                                  cancelRename();
-                                }
-                              }}
-                              className="min-w-0 flex-1 rounded border border-chat-border bg-chat-surface px-1.5 py-0.5 text-ui-base font-medium text-chat-text outline-none focus:border-chat-accent"
-                            />
-                          ) : (
-                            <span className="min-w-0 flex-1 truncate text-ui-base font-medium">
-                              {session.title || "未命名会话"}
-                            </span>
-                          )}
-                          {canExpand ? (
-                            <span
-                              role="button"
-                              tabIndex={0}
-                              aria-label="查看 Agent 树"
-                              title="查看 Agent 树"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onOpenAgentTree?.(session);
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" || e.key === " ") {
-                                  e.stopPropagation();
-                                  e.preventDefault();
-                                  onOpenAgentTree?.(session);
-                                }
-                              }}
-                              className="absolute right-8 top-1/2 z-[2] flex size-5 -translate-y-1/2 items-center justify-center rounded text-chat-text-muted transition-colors hover:bg-chat-surface-muted hover:text-chat-text"
-                            >
-                              <Network className="h-3.5 w-3.5" />
-                            </span>
-                          ) : null}
-                          {session.bindingId && session.visitorLabel ? (
-                            <span className="shrink-0 text-ui-xs text-chat-text-muted">
-                              {session.visitorLabel}
-                            </span>
-                          ) : null}
-                          <span
-                            className={cn(
-                              "shrink-0 transition-opacity",
-                              isHovered || isExpanded
-                                ? "opacity-100"
-                                : "opacity-0"
-                            )}
-                          >
-                            <button
-                              type="button"
-                              onClick={(e) =>
-                                handleMoreClick(e, session.sessionId)
-                              }
-                              className="rounded p-0.5 text-chat-text-muted transition-colors hover:bg-chat-surface-muted hover:text-chat-text"
-                            >
-                              <MoreHorizontal className="h-3.5 w-3.5" />
-                            </button>
-                          </span>
+                          {renderSessionRow(session, true)}
                         </div>
-
-                        {/* 子会话分支：一条竖线 + 每个子节点一根横线连到父行，
-                            与「主会话延伸出子会话」的树形直觉一致。 */}
-                        {treeOpen && canExpand ? (
-                          <div className="relative ml-[18px] border-l border-chat-border pl-2">
-                            {treeLoading ? (
-                              <div className="px-2 py-1.5 text-ui-sm text-chat-text-muted">
-                                加载子会话...
-                              </div>
-                            ) : children.length === 0 ? (
-                              <div className="px-2 py-1.5 text-ui-sm text-chat-text-muted">
-                                无子会话
-                              </div>
-                            ) : (
-                              children.map((node) => (
-                                <SessionTreeBranch
-                                  key={node.session.sessionId}
-                                  node={node}
-                                  depth={0}
-                                  selectedSessionId={selectedSessionId}
-                                  sessionTree={sessionTree}
-                                  onSelectSession={onSelectSession}
-                                />
-                              ))
-                            )}
-                          </div>
-                        ) : null}
-
-                        {isExpanded && (
-                          <ConversationSessionActionMenu
-                            session={session}
-                            canManageFeatured={canFeatureConversationSession(
-                              session
-                            )}
-                            onManageFeatured={handleManageFeatured}
-                            onRename={startRename}
-                            onPin={(targetSession) =>
-                              handleConsoleAction("pin", targetSession)
-                            }
-                            onDelete={(targetSession) =>
-                              handleConsoleAction("delete", targetSession)
-                            }
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-0.5">
+                    {filteredSessions.map((session) =>
+                      renderSessionRow(session, false)
+                    )}
+                  </div>
+                )
               ) : null}
               {!searching && recentSessionsLoadingMore ? (
                 <div

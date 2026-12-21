@@ -1,0 +1,83 @@
+/**
+ * 侧栏会话列表虚拟化的纯计算部分。
+ *
+ * 渲染接线在 ConversationSidebar 里（@tanstack/react-virtual，已有依赖）；
+ * 这里只放可单测的窗口/估高/钉住行逻辑，避免为了测窗口计算去搭 DOM。
+ */
+
+/** 会话行高：行本身 h-9（36px）+ 行间距 gap-0.5（2px）。 */
+export const SIDEBAR_ROW_HEIGHT_PX = 36;
+export const SIDEBAR_ROW_GAP_PX = 2;
+export const SIDEBAR_ROW_PITCH_PX = SIDEBAR_ROW_HEIGHT_PX + SIDEBAR_ROW_GAP_PX;
+
+/** 子会话行高 h-8（32px），展开估高时按这个算。 */
+export const SIDEBAR_CHILD_ROW_HEIGHT_PX = 32;
+
+/**
+ * 超过这个条数才虚拟化。阈值以下走原来的全量渲染：
+ * 选中块的 layout 动画、Tab 顺序、滚动手感与改造前完全一致，
+ * 典型会话量（几十条）不为虚拟化付出任何行为变化。
+ */
+export const SIDEBAR_VIRTUALIZE_THRESHOLD = 60;
+
+/** 视口外预渲染行数，与 VirtualizedTurnList 的 ROW_OVERSCAN 一致。 */
+export const SIDEBAR_ROW_OVERSCAN = 8;
+
+export function shouldVirtualizeSidebarList(count: number): boolean {
+  return count > SIDEBAR_VIRTUALIZE_THRESHOLD;
+}
+
+/**
+ * 行高估计：折叠行是固定 pitch；展开子会话树时加上子行高度。
+ * 子会话还没加载完（childCount=0）时按一行「加载中/无子会话」占位估，
+ * 真实高度由 virtualizer 的 measureElement 动态修正，估偏只影响
+ * 首次滚动条比例，不影响最终布局。
+ */
+export function estimateSidebarRowSize(options: {
+  treeOpen: boolean;
+  childCount: number;
+}): number {
+  if (!options.treeOpen) {
+    return SIDEBAR_ROW_PITCH_PX;
+  }
+  const childRows = Math.max(1, options.childCount);
+  return SIDEBAR_ROW_PITCH_PX + childRows * SIDEBAR_CHILD_ROW_HEIGHT_PX;
+}
+
+/**
+ * 把必须常驻 DOM 的行（选中行、打开菜单的行、重命名中的行、
+ * 当前聚焦的行）并入虚拟窗口：这些行滚出视口也不卸载，
+ * 否则菜单/输入框会随滚动消失、焦点会丢、选中态无从渲染。
+ * 返回去重、过滤越界、升序的 index 列表（DOM 顺序即列表顺序，
+ * Tab 顺序不乱）。
+ */
+export function mergePinnedIndexes(
+  windowIndexes: readonly number[],
+  pinnedIndexes: readonly (number | null | undefined)[],
+  count: number
+): number[] {
+  const merged = new Set<number>();
+  for (const index of windowIndexes) {
+    if (index >= 0 && index < count) {
+      merged.add(index);
+    }
+  }
+  for (const index of pinnedIndexes) {
+    if (index != null && index >= 0 && index < count) {
+      merged.add(index);
+    }
+  }
+  return [...merged].sort((a, b) => a - b);
+}
+
+/** 按 sessionId 找行 index，找不到返回 null（钉住逻辑的输入）。 */
+export function sessionIndexById(
+  sessions: readonly { sessionId: string }[],
+  sessionId: string | null | undefined
+): number | null {
+  if (!sessionId) {
+    return null;
+  }
+  const index = sessions.findIndex((session) => session.sessionId === sessionId);
+  return index >= 0 ? index : null;
+}
