@@ -32,8 +32,8 @@ describe("DiffCodeFence", () => {
       <DiffCodeFence code={"@@ -1 +1 @@\n-old\n+new"} streaming />
     );
 
-    expect(html).toContain("kimi-code-fence-fallback");
-    expect(html).not.toContain("kimi-diff-line");
+    expect(html).toContain("cute-code-fence-fallback");
+    expect(html).not.toContain("cute-diff-line");
   });
 
   it("落定后展示完整 diff 行", () => {
@@ -41,9 +41,9 @@ describe("DiffCodeFence", () => {
       <DiffCodeFence code={"@@ -1 +1 @@\n-old\n+new"} />
     );
 
-    expect(html).toContain("kimi-diff-line");
-    expect(html).toContain("kimi-diff-add");
-    expect(html).toContain("kimi-diff-del");
+    expect(html).toContain("cute-diff-line");
+    expect(html).toContain("cute-diff-add");
+    expect(html).toContain("cute-diff-del");
   });
 });
 
@@ -69,7 +69,7 @@ describe("markdown fence structure", () => {
         {"```python\nprint(1)\n```"}
       </ReactMarkdown>
     );
-    expect(html).toContain("kimi-code-fence");
+    expect(html).toContain("cute-code-fence");
     expect(html).toContain("python");
     expect(html.indexOf("<pre")).toBe(html.lastIndexOf("<pre"));
     expect(html).not.toContain('class="shiki');

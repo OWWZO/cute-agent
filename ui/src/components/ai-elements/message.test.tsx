@@ -29,8 +29,8 @@ describe("MessageResponse", () => {
     );
 
     expect(html).toContain("markdown-body");
-    expect(html).toContain("kimi-md");
-    expect(html).not.toContain("kimi-md-compact");
+    expect(html).toContain("cute-markdown");
+    expect(html).not.toContain("cute-markdown-compact");
     expect(html).toContain("<h2");
     expect(html).toContain("<table");
   });
@@ -40,7 +40,7 @@ describe("MessageResponse", () => {
       <MessageResponse density="compact">{markdown}</MessageResponse>
     );
 
-    expect(html).toContain("kimi-md-compact");
+    expect(html).toContain("cute-markdown-compact");
     expect(html).not.toContain("[&_");
     expect(html).not.toMatch(/text-\[\d+px\]/);
   });

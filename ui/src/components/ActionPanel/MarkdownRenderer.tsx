@@ -321,8 +321,8 @@ const MarkdownRenderer: CuteType.FC<{
   return (
     <div
       className={cn(
-        'w-full markdown-body kimi-md',
-        density === 'compact' && 'kimi-md-compact',
+        'w-full markdown-body cute-markdown',
+        density === 'compact' && 'cute-markdown-compact',
         className
       )}
       data-theme={isDark ? "dark" : "light"}

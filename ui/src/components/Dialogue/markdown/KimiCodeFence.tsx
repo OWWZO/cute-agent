@@ -56,14 +56,14 @@ function FenceChrome({
 
   return (
     <div
-      className={cn("kimi-code-fence", className)}
+      className={cn("cute-code-fence", className)}
       data-wrap={wrap ? "true" : "false"}
     >
-      <div className="kimi-code-fence-bar">
-        <span className="kimi-code-fence-lang">{lang}</span>
+      <div className="cute-code-fence-bar">
+        <span className="cute-code-fence-lang">{lang}</span>
         <button
           type="button"
-          className="kimi-code-fence-wrap"
+          className="cute-code-fence-wrap"
           aria-label="自动换行"
           aria-pressed={wrap}
           title={wrap ? "自动换行：已开启" : "自动换行：已关闭"}
@@ -73,7 +73,7 @@ function FenceChrome({
         </button>
         <button
           type="button"
-          className="kimi-code-fence-copy"
+          className="cute-code-fence-copy"
           aria-label="Copy code"
           onClick={onCopy}
         >
@@ -99,25 +99,25 @@ export const DiffCodeFence = memo(function DiffCodeFence({
 }) {
   const rows = streaming ? null : parseDiffLines(code);
   return (
-    <FenceChrome lang="diff" code={code} className="kimi-diff-wrap">
+    <FenceChrome lang="diff" code={code} className="cute-diff-wrap">
       {rows ? (
-        <pre className="kimi-diff-pre">
+        <pre className="cute-diff-pre">
           <code>
             {rows.map((ln, j) => (
               <span
                 key={j}
-                className={cn("kimi-diff-line", `kimi-diff-${ln.type}`)}
+                className={cn("cute-diff-line", `cute-diff-${ln.type}`)}
               >
                 {ln.type !== "hunk" ? (
-                  <span className="kimi-diff-sign">{ln.sign}</span>
+                  <span className="cute-diff-sign">{ln.sign}</span>
                 ) : null}
-                <span className="kimi-diff-text">{ln.text}</span>
+                <span className="cute-diff-text">{ln.text}</span>
               </span>
             ))}
           </code>
         </pre>
       ) : (
-        <pre className="kimi-code-fence-fallback">
+        <pre className="cute-code-fence-fallback">
           <code>{code}</code>
         </pre>
       )}
@@ -172,10 +172,10 @@ export const KimiCodeFence = memo(function KimiCodeFence({
   return (
     <FenceChrome lang={String(language || "text")} code={code}>
       {lines ? (
-        <pre className="kimi-code-fence-body">
+        <pre className="cute-code-fence-body">
           <code>
             {lines.map((line, lineIdx) => (
-              <span key={lineIdx} className="kimi-code-line">
+              <span key={lineIdx} className="cute-code-line">
                 {line.map((token, tokenIdx) => (
                   <span key={tokenIdx} style={tokenStyle(token)}>
                     {token.content}
@@ -187,7 +187,7 @@ export const KimiCodeFence = memo(function KimiCodeFence({
           </code>
         </pre>
       ) : (
-        <pre className="kimi-code-fence-fallback">
+        <pre className="cute-code-fence-fallback">
           <code>{code}</code>
         </pre>
       )}

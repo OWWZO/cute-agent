@@ -23,15 +23,15 @@ describe("MarkdownCodeBlock", () => {
       children: "npm install\n",
     });
 
-    expect(html).toContain("kimi-code-fence");
-    expect(html).not.toContain("kimi-inline-code");
+    expect(html).toContain("cute-code-fence");
+    expect(html).not.toContain("cute-inline-code");
   });
 
   it("行内代码保持 inline chip", () => {
     const html = renderCodeBlock({ children: "npm install" });
 
-    expect(html).toContain("kimi-inline-code");
-    expect(html).not.toContain("kimi-code-fence");
+    expect(html).toContain("cute-inline-code");
+    expect(html).not.toContain("cute-code-fence");
   });
 
   it("空围栏不崩溃", () => {
@@ -48,6 +48,6 @@ describe("MarkdownCodeBlock", () => {
       <MarkdownRenderer markDownContent={"```\nnpm install\n```"} />
     );
 
-    expect(html).toContain("kimi-code-fence");
+    expect(html).toContain("cute-code-fence");
   });
 });

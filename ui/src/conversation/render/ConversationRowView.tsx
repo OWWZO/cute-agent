@@ -215,7 +215,7 @@ export const ConversationRowView = memo(function ConversationRowView({
           <OpenUiMarkdown
             content={content}
             streaming={streaming && row.status === "RUNNING"}
-            className="chat-markdown kimi-md"
+            className="chat-markdown cute-markdown"
             sessionId={sessionId}
             messageId={row.assistantResponseId ?? row.rowId}
           />

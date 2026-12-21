@@ -193,15 +193,15 @@ const PatchPlainTextFallback = memo(function PatchPlainTextFallback({
               <span
                 key={index}
                 className={cn(
-                  "kimi-diff-line",
-                  row.parts.kind === "added" && "kimi-diff-add",
-                  row.parts.kind === "removed" && "kimi-diff-del"
+                  "cute-diff-line",
+                  row.parts.kind === "added" && "cute-diff-add",
+                  row.parts.kind === "removed" && "cute-diff-del"
                 )}
               >
                 {row.parts.marker ? (
-                  <span className="kimi-diff-sign">{row.parts.marker}</span>
+                  <span className="cute-diff-sign">{row.parts.marker}</span>
                 ) : null}
-                <span className="kimi-diff-text">{row.parts.content}</span>
+                <span className="cute-diff-text">{row.parts.content}</span>
               </span>
             )
           )}

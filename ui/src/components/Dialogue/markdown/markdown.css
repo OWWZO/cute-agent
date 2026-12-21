@@ -1,0 +1,618 @@
+/*
+ * 对话 Markdown 皮肤：正文排版 / 代码与 diff fence / 内嵌媒体 / 流式光标。
+ * 由 global-legacy.css 按簇迁出（原 kimi md/code/diff 类名改 cute 语义名），
+ * 仍在 @layer legacy 内、main.tsx 按原相对顺序 import，优先级与迁移前等价。
+ */
+
+@layer legacy {
+.chat-dialogue {
+  color: var(--apple-label);
+  font-family: var(--font-ui);
+  font-size: var(--content-font-size);
+  line-height: 1.6;
+  letter-spacing: 0;
+}
+
+/* github-markdown.css 已在 components 层；这组未分层规则天然优先，终答路径以 kimi token 为准 */
+.markdown-body.cute-markdown,
+.cute-markdown,
+.chat-dialogue .chat-markdown,
+.chat-dialogue .cute-markdown {
+  font: 400 var(--content-font-size) / 1.6 var(--font-ui);
+  color: var(--apple-label);
+  word-break: break-word;
+  max-width: 74ch;
+  background: transparent;
+  line-height: 1.6;
+}
+
+.markdown-body.cute-markdown > :first-child,
+.cute-markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown-body.cute-markdown > :last-child,
+.cute-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+/* 终答正文略加重，贴近 kimi-web .a-msg .msg */
+.conclusion-markdown.cute-markdown {
+  font-weight: 500;
+}
+
+.cute-markdown h1,
+.cute-markdown h2,
+.cute-markdown h3,
+.cute-markdown h4,
+.chat-dialogue .chat-markdown h1,
+.chat-dialogue .chat-markdown h2,
+.chat-dialogue .chat-markdown h3,
+.chat-dialogue .chat-markdown h4 {
+  color: var(--apple-label);
+  font-optical-sizing: auto;
+  font-weight: 600;
+  margin: 0.85em 0 0.35em;
+  line-height: var(--leading-tight, 1.25);
+  border-bottom: 0;
+  letter-spacing: 0;
+  font-family: var(--font-ui);
+}
+
+.cute-markdown h1,
+.chat-dialogue .chat-markdown h1 {
+  font-size: max(var(--text-xl), calc(var(--content-font-size) + 3px));
+  border-bottom: 1px solid var(--apple-separator);
+  padding-bottom: var(--space-1);
+}
+
+.cute-markdown h2,
+.chat-dialogue .chat-markdown h2 {
+  font-size: max(var(--text-lg), calc(var(--content-font-size) + 2px));
+}
+
+.cute-markdown h3,
+.chat-dialogue .chat-markdown h3 {
+  font-size: max(var(--text-lg), calc(var(--content-font-size) + 1px));
+}
+
+.cute-markdown h4,
+.chat-dialogue .chat-markdown h4 {
+  font-size: max(var(--apple-text-base), calc(var(--content-font-size) + 1px));
+  color: var(--apple-label-2);
+}
+
+.cute-markdown p,
+.chat-dialogue .chat-markdown p {
+  margin: 0.8rem 0;
+}
+
+.cute-markdown ul,
+.cute-markdown ol,
+.chat-dialogue .chat-markdown ul,
+.chat-dialogue .chat-markdown ol {
+  padding-left: 1.4em;
+  margin: 0.6em 0;
+}
+
+.cute-markdown li,
+.chat-dialogue .chat-markdown li {
+  margin: 0.3em 0;
+}
+
+.cute-markdown strong,
+.chat-dialogue .chat-markdown strong {
+  color: color-mix(in srgb, var(--apple-label) 86%, var(--apple-label-2));
+  font-weight: var(--weight-strong);
+}
+
+.cute-markdown a,
+.chat-dialogue .chat-markdown a {
+  color: var(--apple-accent);
+  text-decoration: none;
+}
+
+.cute-markdown a:hover,
+.chat-dialogue .chat-markdown a:hover {
+  text-decoration: underline;
+}
+
+.cute-markdown blockquote,
+.chat-dialogue .chat-markdown blockquote {
+  margin: 0.5em 0;
+  padding: var(--space-1) var(--space-3);
+  border-left: 3px solid var(--apple-separator);
+  color: var(--apple-label-2);
+}
+
+/* 紧凑密度：思考块等次要内容。字号仍由全局 markdown 皮肤统一管理。 */
+.cute-markdown.cute-markdown-compact {
+  font-size: var(--text-ui-caption);
+  line-height: 1.85;
+  letter-spacing: -0.01em;
+  color: color-mix(in oklab, var(--apple-label) 68%, transparent);
+}
+
+.cute-markdown.cute-markdown-compact h1 {
+  font-size: var(--text-ui-base);
+}
+
+.cute-markdown.cute-markdown-compact h2,
+.cute-markdown.cute-markdown-compact h3,
+.cute-markdown.cute-markdown-compact h4 {
+  font-size: var(--text-ui-caption);
+}
+
+.cute-markdown.cute-markdown-compact p,
+.cute-markdown.cute-markdown-compact li,
+.cute-markdown.cute-markdown-compact ul,
+.cute-markdown.cute-markdown-compact ol {
+  font-size: var(--text-ui-caption);
+  line-height: 1.85;
+}
+
+.cute-markdown.cute-markdown-compact blockquote {
+  color: color-mix(in oklab, var(--apple-label) 56%, transparent);
+}
+
+.cute-markdown.cute-markdown-compact code:not(pre code) {
+  font-size: var(--text-ui-sm);
+}
+
+.cute-markdown hr,
+.chat-dialogue .chat-markdown hr {
+  border: none;
+  border-top: 1px solid var(--apple-separator);
+  margin: 0.8em 0;
+}
+
+.markdown-body.cute-markdown code:not(pre code),
+.cute-markdown code:not(pre code),
+.cute-markdown .cute-inline-code,
+.chat-dialogue .chat-markdown code:not(pre code) {
+  font: 0.9em var(--font-mono);
+  background: var(--apple-bg-grouped);
+  color: var(--apple-label);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--apple-radius-sm);
+  font-weight: 500;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* 表格：横向滚动包在表自身，避免撑破对话列（对照 kimi-web .table-node-wrapper） */
+.cute-markdown table,
+.chat-dialogue .chat-markdown table {
+  border-collapse: collapse;
+  font-size: var(--apple-text-base);
+  margin: 0.5em 0;
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  table-layout: auto;
+}
+
+.cute-markdown th,
+.cute-markdown td,
+.chat-dialogue .chat-markdown th,
+.chat-dialogue .chat-markdown td {
+  border: 1px solid var(--apple-separator);
+  padding: var(--space-1) 10px;
+  text-align: left;
+  max-width: var(--p-table-cell-max);
+  vertical-align: top;
+}
+
+.cute-markdown th,
+.chat-dialogue .chat-markdown th {
+  background: var(--apple-bg-pearl);
+  color: var(--apple-label);
+  font-weight: var(--weight-medium);
+}
+
+.cute-markdown tbody tr:hover,
+.chat-dialogue .chat-markdown tbody tr:hover {
+  background-color: transparent;
+}
+
+/* 覆盖 github-markdown（components 层）对 pre/code 的 12px / 系统字体 */
+.markdown-body.cute-markdown pre,
+.markdown-body.cute-markdown code {
+  font-family: var(--font-mono);
+  font-size: inherit;
+}
+
+/* Kimi code / diff fences（对照 kimi-web .code-block-container） */
+.cute-code-fence,
+.cute-diff-wrap {
+  margin: 0.6em 0;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-md);
+  background: var(--apple-bg-grouped);
+  box-shadow: var(--shadow-xs);
+  overflow: hidden;
+}
+
+.cute-code-fence-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: var(--space-1) var(--space-3);
+  background: var(--apple-bg-pearl);
+  border-bottom: 1px solid var(--apple-separator);
+  color: var(--apple-label-2);
+  font: var(--apple-text-xs) var(--font-mono);
+}
+
+.cute-code-fence-lang {
+  margin-right: auto;
+  font-family: var(--font-ui);
+}
+
+.cute-code-fence-copy,
+.cute-code-fence-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--apple-label-2);
+  background: transparent;
+  border: none;
+  border-radius: var(--apple-radius-sm);
+  cursor: pointer;
+  padding: 2px 6px;
+  transition:
+    background var(--duration-base) var(--ease-out),
+    color var(--duration-base) var(--ease-out);
+}
+
+.cute-code-fence-copy:hover,
+.cute-code-fence-wrap:hover {
+  background: var(--apple-bg-grouped);
+  color: var(--apple-label);
+}
+
+.cute-code-fence-copy:focus-visible,
+.cute-code-fence-wrap:focus-visible {
+  outline: none;
+  box-shadow: var(--p-focus-ring);
+}
+
+/* 自动换行开启时按钮保持「已激活」观感 */
+.cute-code-fence-wrap[aria-pressed="true"] {
+  background: var(--apple-bg-grouped);
+  color: var(--apple-label);
+}
+
+/* tokens 渲染：body 本身就是 pre，不再注入 Shiki HTML 字符串 */
+.cute-code-fence-body,
+.cute-code-fence-fallback {
+  margin: 0;
+  padding: var(--space-3) 14px;
+  overflow-x: auto;
+  background: var(--apple-bg-grouped);
+  font: var(--apple-text-sm) / 1.65 var(--font-mono);
+  color: var(--apple-label);
+  line-height: 1.65;
+}
+
+.cute-code-fence-body > code,
+.cute-code-fence-fallback > code {
+  margin: 0;
+  padding: 0;
+  background: transparent !important;
+  font: inherit;
+  color: inherit;
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
+  display: block;
+}
+
+.cute-code-line {
+  display: inline;
+}
+
+/* 自动换行：由 FenceChrome 根节点上的 data-wrap 控制（读全局偏好 store）。
+   关闭时不写任何东西 —— 保持上面的 white-space: pre + overflow-x: auto，
+   横向滚动条由全局 ::-webkit-scrollbar 提供。 */
+.cute-code-fence[data-wrap="true"] .cute-code-fence-body,
+.cute-code-fence[data-wrap="true"] .cute-code-fence-fallback {
+  overflow-x: hidden;
+}
+
+.cute-code-fence[data-wrap="true"] .cute-code-fence-body > code,
+.cute-code-fence[data-wrap="true"] .cute-code-fence-fallback > code {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.cute-diff-pre {
+  margin: 0;
+  padding: var(--space-3) 0;
+  overflow-x: auto;
+  background: var(--apple-bg-grouped);
+}
+
+.cute-diff-pre code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  font: var(--apple-text-sm) / 1.65 var(--font-mono);
+  color: var(--apple-label);
+}
+
+.cute-diff-line {
+  display: block;
+  width: 100%;
+  padding: 0 14px;
+}
+
+.cute-diff-sign {
+  display: inline-block;
+  width: 14px;
+  text-align: center;
+  color: var(--apple-label-2);
+  user-select: none;
+}
+
+.cute-diff-text {
+  color: var(--apple-label);
+}
+
+/* diff 围栏的自动换行变体：去掉 max-content 撑宽，让长行在行内折行 */
+.cute-code-fence[data-wrap="true"] .cute-diff-pre {
+  overflow-x: hidden;
+  white-space: pre-wrap;
+}
+
+.cute-code-fence[data-wrap="true"] .cute-diff-pre code {
+  width: auto;
+  min-width: 0;
+}
+
+.cute-code-fence[data-wrap="true"] .cute-diff-text {
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.cute-diff-add {
+  background: var(--apple-success-soft);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--apple-success) 55%, transparent);
+}
+
+.cute-diff-add .cute-diff-sign {
+  color: var(--apple-success);
+}
+
+.cute-diff-del {
+  background: var(--apple-danger-soft);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--apple-danger) 55%, transparent);
+}
+
+.cute-diff-del .cute-diff-sign {
+  color: var(--apple-danger);
+}
+
+/* 终答/对话 Markdown 内嵌图：限制尺寸，避免占满整列 */
+.chat-dialogue .chat-markdown img,
+.conclusion-markdown.markdown-body img,
+.markdown-body.chat-markdown img {
+  display: block;
+  max-width: min(360px, 100%);
+  max-height: 280px;
+  width: auto;
+  height: auto;
+  margin: 0.6em 0;
+  border-radius: var(--apple-radius-md);
+  border: 1px solid var(--apple-separator);
+  object-fit: contain;
+  background: var(--apple-bg-elevated, transparent);
+  cursor: zoom-in;
+}
+
+/* 图片预览的尺寸约束对所有挂载点生效（Markdown 文件预览等不在 .chat-markdown 下） */
+.markdown-media-image {
+  max-width: min(360px, 100%);
+  max-height: 280px;
+  width: auto;
+  height: auto;
+  border-radius: var(--apple-radius-md);
+  object-fit: contain;
+  cursor: zoom-in;
+}
+
+/* 聊天语境下再补布局与边框；上面的尺寸规则保持全局唯一来源 */
+.chat-dialogue .chat-markdown .markdown-media-image,
+.conclusion-markdown.markdown-body .markdown-media-image,
+.markdown-body.chat-markdown .markdown-media-image {
+  display: block;
+  margin: 0.6em 0;
+  border: 1px solid var(--apple-separator);
+  background: var(--apple-bg-elevated, transparent);
+}
+
+.chat-dialogue .chat-markdown .markdown-media-image-root,
+.conclusion-markdown.markdown-body .markdown-media-image-root,
+.markdown-body.chat-markdown .markdown-media-image-root {
+  display: inline-block;
+  max-width: 100%;
+  margin: 0.6em 0;
+}
+
+/* 终答 Markdown 内嵌音视频（![](a.mp4) / [视频](a.mp4)） */
+.chat-dialogue .chat-markdown .markdown-media-player-wrap,
+.conclusion-markdown.markdown-body .markdown-media-player-wrap,
+.markdown-body.chat-markdown .markdown-media-player-wrap {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  margin: 0.65em 0;
+  vertical-align: top;
+}
+
+.chat-dialogue .chat-markdown .markdown-media-video,
+.conclusion-markdown.markdown-body .markdown-media-video,
+.markdown-body.chat-markdown .markdown-media-video {
+  display: block;
+  max-width: min(480px, 100%);
+  max-height: 320px;
+  width: 100%;
+  border-radius: var(--apple-radius-md);
+  border: 1px solid var(--apple-separator);
+  background: var(--apple-code-bg);
+}
+
+.chat-dialogue .chat-markdown .markdown-media-audio,
+.conclusion-markdown.markdown-body .markdown-media-audio,
+.markdown-body.chat-markdown .markdown-media-audio {
+  display: block;
+  width: min(420px, 100%);
+}
+
+.chat-dialogue .chat-markdown .markdown-media-expand-btn,
+.conclusion-markdown.markdown-body .markdown-media-expand-btn,
+.markdown-body.chat-markdown .markdown-media-expand-btn {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+  z-index: 2;
+  display: inline-flex;
+  height: 1.75rem;
+  width: 1.75rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid oklch(100% 0 0 / 0.18);
+  border-radius: var(--radius-sm);
+  background: oklch(0% 0 0 / 0.55);
+  color: var(--apple-on-accent);
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.chat-dialogue .chat-markdown .markdown-media-expand-btn:hover,
+.conclusion-markdown.markdown-body .markdown-media-expand-btn:hover,
+.markdown-body.chat-markdown .markdown-media-expand-btn:hover {
+  background: oklch(0% 0 0 / 0.72);
+  transform: scale(1.04);
+}
+
+.markdown-media-video-preview {
+  display: block;
+  width: 100%;
+  max-height: min(78vh, 720px);
+  border-radius: var(--apple-radius-md);
+  background: var(--apple-code-bg);
+}
+
+.markdown-media-audio-preview {
+  display: block;
+  width: 100%;
+  margin: 0.5rem 0 0.25rem;
+}
+
+.ai-stream-cursor {
+  display: inline-flex;
+  width: 2px;
+  height: 1.1em;
+  margin-top: 0.1rem;
+  border-radius: var(--radius-full);
+  background: var(--apple-accent);
+  animation: ai-stream-caret 0.8s ease-in-out infinite;
+  vertical-align: middle;
+  will-change: opacity;
+}
+
+@keyframes ai-stream-caret {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+.ai-stream-cursor {
+    animation: none !important;
+  }
+}
+
+/* Enhanced cursor animation */
+.ai-stream-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 1.1em;
+  margin-left: 2px;
+  background: linear-gradient(
+    180deg,
+    var(--apple-accent) 0%,
+    var(--apple-accent-hover) 100%
+  );
+  border-radius: 1px;
+  vertical-align: middle;
+  will-change: opacity;
+}
+
+.timeline-assistant-reply {
+  color: var(--apple-label);
+  font-size: 14.5px;
+  line-height: 1.65;
+  letter-spacing: 0;
+}
+
+/* Legacy markdown pre — exclude Kimi fences */
+.markdown-body:not(.cute-markdown) pre {
+  margin: 0.75rem 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--radius-lg);
+  background: color-mix(in oklab, var(--apple-bg-grouped) 78%, white 22%);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+  overflow: auto;
+}
+
+.markdown-body:not(.cute-markdown) pre code {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  color: var(--apple-label);
+  background: transparent;
+  padding: 0;
+  border: none;
+}
+
+.markdown-body:not(.cute-markdown) code:not(pre code) {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  font-weight: 500;
+  background: var(--apple-bg-grouped);
+  border: 0;
+  border-radius: var(--radius-xs);
+  padding: 0.15em 0.45em;
+  color: var(--apple-label);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.dark .markdown-body:not(.cute-markdown) code:not(pre code) {
+  background: oklch(30% 0 0);
+  color: oklch(95% 0 0);
+}
+
+.markdown-body.cute-markdown {
+  font-size: var(--content-font-size);
+  line-height: 1.6;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.markdown-body:not(.cute-markdown) {
+  font-size: 1rem;
+  line-height: 1.85;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+}

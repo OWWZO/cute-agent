@@ -61,7 +61,7 @@ export const ConclusionSection: FC<{
             content={summary}
             streaming={streaming}
             artifactFiles={sessionArtifactFiles}
-            className="chat-markdown conclusion-markdown kimi-md"
+            className="chat-markdown conclusion-markdown cute-markdown"
             sessionId={sessionId}
             messageId={messageId}
           />
