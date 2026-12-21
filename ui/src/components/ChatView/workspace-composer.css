@@ -438,6 +438,9 @@
 }
 
 .cute-input-flat [data-slot="input-group-addon"][data-align="block-end"].cute-composer-footer {
+  /* 工具条按 composer 自身宽度收放（右侧面板打开时视口没变、composer 变窄），
+     不能用视口 media query 判断。 */
+  container-type: inline-size;
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -460,7 +463,16 @@
 }
 
 .cute-composer-tools-left {
-  overflow: hidden;
+  /* chips 不挤压截断：放不下就整行换行（flex-wrap），不裁切。 */
+  overflow: visible;
+}
+
+/* 窄 composer（约 <560px）：计划 / 集群 / 思考只留图标，功能入口不丢，
+   浏览器与模型名保留文字（状态与当前模型需要可读）。 */
+@container (max-width: 560px) {
+  .cute-composer-tool-label {
+    display: none;
+  }
 }
 
 .cute-composer-tools-right {

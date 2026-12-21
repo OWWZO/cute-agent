@@ -151,19 +151,27 @@ export default function BrowserRelayChip({ disabled }: Props) {
   }
 
   return (
-    <div className="flex min-w-0 items-center gap-1">
+    <div className="flex shrink-0 items-center gap-1">
       <button
         type="button"
         disabled={disabled || busy}
         className={cn(
           "inline-flex h-8 max-w-[140px] items-center gap-1 rounded-md px-2 text-ui-sm text-foreground hover:bg-black/[0.04]",
-          connected && "bg-brand text-white hover:bg-brand hover:text-white"
+          connected &&
+            "bg-[var(--apple-accent-soft)] text-[var(--apple-accent)] hover:bg-[var(--apple-accent-soft)]"
         )}
         title={buttonTitle}
+        aria-label={connected ? "浏览器已连接，点击断开" : "连接浏览器"}
         onClick={connected ? onDisconnect : onConnect}
       >
         <Globe className="size-3.5 shrink-0" />
-        <span className="truncate">{connected ? "浏览器已连接" : "连接浏览器"}</span>
+        <span className="truncate">{connected ? "浏览器" : "连接浏览器"}</span>
+        {connected ? (
+          <span
+            aria-hidden="true"
+            className="size-1.5 shrink-0 rounded-full bg-[var(--apple-switch-on)]"
+          />
+        ) : null}
       </button>
       {pairing && !connected ? (
         <span className="truncate text-ui-xs text-foreground-subtle" title={`扩展弹窗输入配对码；服务地址 ${origin}`}>

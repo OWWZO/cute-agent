@@ -79,7 +79,7 @@ export default function AgentBrowserChip({ disabled }: Props) {
     : "打开当前用户的 Agent 浏览器";
 
   return (
-    <div className="flex min-w-0 items-center gap-0.5">
+    <div className="flex shrink-0 items-center gap-0.5">
       <button
         type="button"
         disabled={disabled || busy}
@@ -95,9 +95,6 @@ export default function AgentBrowserChip({ disabled }: Props) {
       </button>
       {status?.exists ? (
         <>
-          <span className="hidden max-w-[118px] truncate text-ui-xs text-foreground-subtle sm:inline" title={lastUsedAt ?? "已启动"}>
-            {lastUsedAt ? `最近 ${lastUsedAt}` : "已启动"}
-          </span>
           <button
             type="button"
             aria-label="重置 Agent 浏览器"

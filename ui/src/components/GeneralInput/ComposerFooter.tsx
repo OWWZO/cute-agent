@@ -128,7 +128,7 @@ export default function ComposerFooter({
 
   return (
     <PromptInputFooter className="cute-composer-footer items-center justify-between gap-2 px-2.5 pb-2 pt-0.5">
-      <PromptInputTools className="cute-composer-tools cute-composer-tools-left min-w-0 flex-1 flex-wrap items-center gap-0.5">
+      <PromptInputTools className="cute-composer-tools cute-composer-tools-left min-w-0 flex-1 flex-wrap items-center gap-0.5 [&>*]:shrink-0">
         <PromptInputAddAttachmentsButton
           label="上传附件，可一次多选"
           size="icon-sm"
@@ -164,7 +164,7 @@ export default function ComposerFooter({
             onClick={onToggleForcePlanMode}
           >
             <ListTodo className="size-3.5 shrink-0" />
-            <span className="truncate">计划</span>
+            <span className="cute-composer-tool-label truncate">计划</span>
           </button>
         ) : null}
 
@@ -194,7 +194,7 @@ export default function ComposerFooter({
               }
             >
               <NetworkIcon className="size-3.5 shrink-0" />
-              <span className="truncate">集群模式</span>
+              <span className="cute-composer-tool-label truncate">集群模式</span>
             </button>
             <ThinkingToggle
               supported={supportsThinking}

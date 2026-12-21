@@ -77,7 +77,7 @@ const ThinkingToggle: CuteType.FC<Props> = ({
           {label ? (
             <span className="text-ui-xs font-medium">{label}</span>
           ) : (
-            <span className="truncate">思考</span>
+            <span className="cute-composer-tool-label truncate">思考</span>
           )}
         </button>
       </DropdownMenuTrigger>
