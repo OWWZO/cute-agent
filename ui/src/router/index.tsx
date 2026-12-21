@@ -29,6 +29,27 @@ function TaskReviewRedirect() {
   params.set("view", "task-review");
   return <Navigate to={`${ROUTES.HOME}?${params.toString()}`} replace />;
 }
+// 深链预载：`?view=capabilities` 这类地址要先下 Home 块、渲染后才开始下
+// 视图块，两段串行是首屏慢的主因。路由模块加载时就按 URL 里的 view
+// 并行预载对应视图块（与 Home 内的 lazy 同一 import 说明符，同一 chunk）。
+const workspaceViewLoaders: Record<string, () => Promise<unknown>> = {
+  mrag: () => import('@/pages/WorkspaceMRag'),
+  'image-generation': () => import('@/pages/WorkspaceImageGeneration'),
+  'sub-agents': () => import('@/pages/SubAgentAdmin'),
+  models: () => import('@/pages/ModelAdmin'),
+  capabilities: () => import('@/pages/CapabilityLibrary'),
+  tools: () => import('@/pages/ToolCatalog'),
+  featured: () => import('@/pages/FeaturedConversations'),
+  channels: () => import('@/pages/ChannelAdmin'),
+  'task-review': () => import('@/pages/TaskReview'),
+};
+if (typeof window !== 'undefined') {
+  const initialView = new URLSearchParams(window.location.search).get('view');
+  if (initialView && workspaceViewLoaders[initialView]) {
+    void workspaceViewLoaders[initialView]();
+  }
+}
+
 const TaskReviewDetail = React.lazy(
   () => import('@/pages/TaskReview/detail')
 );
