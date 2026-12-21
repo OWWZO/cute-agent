@@ -85,7 +85,7 @@ export default function AgentBrowserChip({ disabled }: Props) {
         disabled={disabled || busy}
         className={cn(
           "inline-flex h-8 max-w-[170px] min-w-0 items-center gap-1 rounded-md px-2 text-ui-sm text-foreground hover:bg-black/[0.04]",
-          status?.exists && "text-success hover:text-success"
+          status?.exists && "text-success-text hover:text-success-text-text"
         )}
         title={title}
         onClick={() => void openLiveView()}

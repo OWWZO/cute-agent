@@ -160,7 +160,7 @@ const SimpleTable: CuteType.FC<SimpleTableProps> = ({ data }) => {
                   key={col.key}
                   className={cn(
                     "sticky top-0 z-20 h-7 min-w-[96px] border-b border-r border-line bg-surface-sunken px-2 text-left text-ui-sm font-semibold text-text",
-                    selected?.col === colIndex && "bg-success-soft text-success"
+                    selected?.col === colIndex && "bg-success-soft text-success-text"
                   )}
                   title={col.title}
                 >
@@ -188,7 +188,7 @@ const SimpleTable: CuteType.FC<SimpleTableProps> = ({ data }) => {
                   <th
                     className={cn(
                       "sticky left-0 z-10 h-7 w-10 min-w-10 border-b border-r border-line bg-surface-sunken text-center text-ui-sm font-medium text-text-muted",
-                      selected?.row === rowIndex && "bg-success-soft text-success"
+                      selected?.row === rowIndex && "bg-success-soft text-success-text"
                     )}
                   >
                     {rowIndex + 1}

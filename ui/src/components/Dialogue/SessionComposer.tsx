@@ -232,7 +232,7 @@ const SessionComposer = ({
           }}
           rows={1}
           placeholder="在这个会话里继续对话…"
-          className="max-h-32 min-h-8 flex-1 resize-none bg-transparent px-1 py-1 text-ui-base text-chat-text outline-none placeholder:text-chat-text-muted"
+          className="max-h-32 min-h-8 flex-1 resize-none bg-transparent px-1 py-1 text-ui-base text-chat-text outline-none placeholder:text-chat-text-soft"
         />
         <ModelPicker
           models={models}

@@ -73,7 +73,7 @@ const getFileIcon = (type: string) => {
     case "csv":
     case "xlsx":
     case "xls":
-      return <FileSpreadsheet className="size-4 text-success" />;
+      return <FileSpreadsheet className="size-4 text-success-text" />;
     case "html":
     case "htm":
     case "code":

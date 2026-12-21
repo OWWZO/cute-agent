@@ -40,7 +40,7 @@ const getFileIcon = (type: string) => {
     case "csv":
     case "xlsx":
     case "xls":
-      return <FileSpreadsheet className="h-4 w-4 text-success" />;
+      return <FileSpreadsheet className="h-4 w-4 text-success-text" />;
     case "html":
     case "code":
       return <FileCode className="h-4 w-4 text-brand" />;
@@ -236,7 +236,7 @@ const FileList: React.FC<{
               value={searchText}
               onChange={(event) => setSearchText(event.target.value)}
               placeholder="搜索文件名或路径"
-              className="h-8 w-full rounded-lg border border-chat-border bg-chat-surface pl-8 pr-2.5 text-ui-caption text-chat-text outline-none transition-colors placeholder:text-chat-text-muted focus:border-chat-border-strong"
+              className="h-8 w-full rounded-lg border border-chat-border bg-chat-surface pl-8 pr-2.5 text-ui-caption text-chat-text outline-none transition-colors placeholder:text-chat-text-soft focus:border-chat-border-strong"
             />
           </div>
           <div className="flex flex-wrap gap-1">

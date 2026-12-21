@@ -96,7 +96,7 @@ export default function ToolCatalogList({
             value={query}
             onChange={(event) => onQueryChange(event.currentTarget.value)}
             placeholder="搜索工具、功能或命令"
-            className="h-10 w-full rounded-md border border-line bg-surface-raised pl-9 pr-3 text-ui-caption text-text outline-none placeholder:text-text-faint focus-visible:border-action focus-visible:ring-3 focus-visible:ring-action-soft"
+            className="h-10 w-full rounded-md border border-line bg-surface-raised pl-9 pr-3 text-ui-caption text-text outline-none placeholder:text-text-muted focus-visible:border-action focus-visible:ring-3 focus-visible:ring-action-soft"
           />
         </label>
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="工具分类">

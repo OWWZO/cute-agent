@@ -16,7 +16,7 @@ type KeyValueToolCallProps = {
 function toneClass(tone?: string): string {
   switch (tone) {
     case "success":
-      return "text-success";
+      return "text-success-text";
     case "warning":
       return "text-warning";
     case "danger":

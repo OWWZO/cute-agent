@@ -898,7 +898,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                 onKeyDown={handleKeyDown}
                 rows={2}
                 placeholder="输入你的问题..."
-                className="w-full resize-none border-none bg-transparent px-2 py-1.5 text-[length:var(--content-font-size)] leading-7 text-chat-text outline-none placeholder:text-chat-text-muted"
+                className="w-full resize-none border-none bg-transparent px-2 py-1.5 text-[length:var(--content-font-size)] leading-7 text-chat-text outline-none placeholder:text-chat-text-soft"
               />
               <div className="mt-1 flex items-center justify-between gap-2 px-1">
                 <div className="flex min-w-0 items-center gap-1.5">
@@ -1059,7 +1059,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                   onCreateKnowledgeBaseNameChange(e.target.value)
                 }
                 placeholder="名称，如：产品知识源"
-                className="w-full rounded-xl border border-chat-border bg-chat-surface px-3 py-2 text-ui-caption text-chat-text outline-none transition placeholder:text-chat-text-muted focus:border-chat-accent/30"
+                className="w-full rounded-xl border border-chat-border bg-chat-surface px-3 py-2 text-ui-caption text-chat-text outline-none transition placeholder:text-chat-text-soft focus:border-chat-accent/30"
               />
               <textarea
                 value={createKnowledgeBaseDesc}
@@ -1068,7 +1068,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                 }
                 rows={2}
                 placeholder="用途描述，可选"
-                className="w-full resize-none rounded-xl border border-chat-border bg-chat-surface px-3 py-2 text-ui-caption text-chat-text outline-none transition placeholder:text-chat-text-muted focus:border-chat-accent/30"
+                className="w-full resize-none rounded-xl border border-chat-border bg-chat-surface px-3 py-2 text-ui-caption text-chat-text outline-none transition placeholder:text-chat-text-soft focus:border-chat-accent/30"
               />
               <div className="flex gap-2">
                 <ActionButton
@@ -1182,7 +1182,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                 value={webUrl}
                 onChange={(e) => onWebUrlChange(e.target.value)}
                 placeholder="粘贴网页链接"
-                className="min-w-0 flex-1 border-none bg-transparent text-ui-caption text-chat-text outline-none placeholder:text-chat-text-muted"
+                className="min-w-0 flex-1 border-none bg-transparent text-ui-caption text-chat-text outline-none placeholder:text-chat-text-soft"
                 disabled={!selectedKnowledgeBase}
               />
               <ActionButton

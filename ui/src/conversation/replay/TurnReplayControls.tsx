@@ -41,7 +41,7 @@ export function TurnReplayControls({
       {status === "loading" ? (
         <Spinner className="size-4" aria-hidden="true" />
       ) : completed ? (
-        <CheckCircle2 className="size-4 text-success" aria-hidden="true" />
+        <CheckCircle2 className="size-4 text-success-text" aria-hidden="true" />
       ) : null}
       <span className="min-w-0 flex-1 truncate">
         {status === "loading"

@@ -74,7 +74,7 @@ function formatNumber(value?: number | null) {
 
 function conclusionTone(conclusion?: string) {
   if (conclusion === "completed") {
-    return "bg-success/10 text-success ring-success/20";
+    return "bg-success/10 text-success-text ring-success/20";
   }
   if (conclusion === "partial") {
     return "bg-warning/10 text-warning ring-warning/20";
@@ -87,7 +87,7 @@ function conclusionTone(conclusion?: string) {
 
 function stepStatusTone(status?: string) {
   if (status === "SUCCESS" || status === "COMPLETED") {
-    return "bg-success/10 text-success";
+    return "bg-success/10 text-success-text";
   }
   if (status === "FAILED" || status === "TIMEOUT") {
     return "bg-danger/10 text-danger";
@@ -352,7 +352,7 @@ function FailureAttributionSection({
                     className={cn(
                       "rounded-full px-2 py-0.5 text-ui-xs",
                       attribution.recovered
-                        ? "bg-success/10 text-success"
+                        ? "bg-success/10 text-success-text"
                         : "bg-danger/10 text-danger"
                     )}
                   >
@@ -410,7 +410,7 @@ function FailureAttributionSection({
             ))}
           </div>
         ) : (
-          <div className="flex items-center gap-2 rounded-2xl bg-success/10 p-3.5 text-ui-caption text-success">
+          <div className="flex items-center gap-2 rounded-2xl bg-success/10 p-3.5 text-ui-caption text-success-text">
             <CheckCircle2 className="size-4" />
             没有记录失败工具调用，因此没有生成责任归因。
           </div>
@@ -470,7 +470,7 @@ function QualitySection({
                       dimension.level === "low"
                         ? "bg-danger/10 text-danger"
                         : dimension.level === "high"
-                          ? "bg-success/10 text-success"
+                          ? "bg-success/10 text-success-text"
                           : "bg-chat-surface/80 text-chat-text-soft ring-1 ring-chat-border"
                     )}
                   >
@@ -812,7 +812,7 @@ export function TaskReviewReport({ job }: { job: TaskReviewJob }) {
               ))}
             </div>
           ) : (
-            <div className="flex items-center gap-2 rounded-2xl bg-success/10 p-3.5 text-ui-caption text-success">
+            <div className="flex items-center gap-2 rounded-2xl bg-success/10 p-3.5 text-ui-caption text-success-text">
               <CheckCircle2 className="size-4" />
               没有发现确定性异常。
             </div>

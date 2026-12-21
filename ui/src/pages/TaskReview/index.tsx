@@ -58,7 +58,7 @@ function formatTime(value?: string | null) {
 function statusTone(status?: string | null) {
   const normalized = String(status || "").toUpperCase();
   if (normalized === "SUCCESS") {
-    return "bg-success/10 text-success";
+    return "bg-success/10 text-success-text";
   }
   if (ACTIVE_STATUSES.has(normalized)) {
     return "bg-chat-accent/10 text-chat-accent";
@@ -562,7 +562,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                       <span
                         className={`rounded-full px-2.5 py-1 text-ui-sm font-medium ${
                           preflight.canReview
-                            ? "bg-success/10 text-success"
+                            ? "bg-success/10 text-success-text"
                             : "bg-danger/10 text-danger"
                         }`}
                       >

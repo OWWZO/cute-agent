@@ -235,7 +235,7 @@ const PlanComposerBarInner: FC<{
                   onKeyDown={handleAnswerKeyDown}
                   disabled={submitting}
                   placeholder="输入你的回答..."
-                  className="max-h-[5lh] min-h-5 w-full min-w-0 resize-none overflow-y-auto rounded-none border-transparent bg-transparent px-0 py-0 text-ui-base font-medium leading-normal text-foreground outline-none placeholder:text-foreground-subtlest focus-visible:ring-0"
+                  className="max-h-[5lh] min-h-5 w-full min-w-0 resize-none overflow-y-auto rounded-none border-transparent bg-transparent px-0 py-0 text-ui-base font-medium leading-normal text-foreground outline-none placeholder:text-foreground-subtle focus-visible:ring-0"
                 />
               </div>
             </div>

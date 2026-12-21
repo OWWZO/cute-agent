@@ -130,10 +130,14 @@
   --color-icon-blue: var(--apple-accent);
   --color-action-surface: var(--apple-accent-soft);
   --color-hover: var(--apple-hover);
+  --color-fill: var(--apple-fill);
+  --color-fill-2: var(--apple-fill-2);
+  --color-fill-3: var(--apple-fill-3);
   --color-selected: var(--apple-accent-soft);
 
   /* --- Semantic feedback --- */
   --color-success: var(--apple-success);
+  --color-success-text: var(--apple-success-text);
   --color-success-foreground: var(--apple-on-accent);
   --color-warning-foreground: var(--apple-on-accent);
   --color-destructive-foreground: var(--apple-on-accent);
@@ -145,7 +149,7 @@
   --color-interaction-ask-foreground: var(--apple-accent-hover);
   --color-interaction-ask-fill: var(--apple-accent);
   --color-interaction-confirmation-surface: var(--apple-success-soft);
-  --color-interaction-confirmation-foreground: var(--apple-success);
+  --color-interaction-confirmation-foreground: var(--apple-success-text);
 
   /* --- Workflow timeline --- */
   --color-workflow-rule: var(--apple-workflow-rule);
@@ -164,7 +168,7 @@
 
   /* --- Diff --- */
   --color-diff-added: var(--apple-success-soft);
-  --color-diff-added-foreground: var(--apple-success);
+  --color-diff-added-foreground: var(--apple-success-text);
   --color-diff-removed: var(--apple-danger-soft);
   --color-diff-removed-foreground: var(--apple-danger);
 }
@@ -507,6 +511,7 @@ body {
   --apple-accent-soft: rgba(0, 122, 255, 0.1);
   --apple-accent-bd: rgba(0, 122, 255, 0.32);
   --apple-success: #248a3d;
+  --apple-success-text: var(--apple-success); /* 状态文字专用；暗色降饱和，填充/开关仍用 --apple-success */
   --apple-success-soft: rgba(52, 199, 89, 0.14);
   --apple-warning: #b25000;
   --apple-warning-soft: rgba(255, 149, 0, 0.14);
@@ -546,7 +551,7 @@ body {
   --apple-code-bg: #1c1c1e;
   --apple-code-fg: #f5f5f7;
   --apple-status-success-bg: var(--apple-success-soft);
-  --apple-status-success-text: var(--apple-success);
+  --apple-status-success-text: var(--apple-success-text);
   --apple-status-failed-bg: var(--apple-danger-soft);
   --apple-status-failed-text: var(--apple-danger);
   --apple-status-running-bg: var(--apple-accent-soft);
@@ -576,8 +581,8 @@ body {
   --apple-system-brown: #a2845e;
   --apple-system-gray: #8e8e93;
   --apple-material: rgba(246, 246, 248, 0.72);
-  --apple-material-popover: rgba(255, 255, 255, 0.78);
-  --apple-material-menu: rgba(255, 255, 255, 0.82);
+  --apple-material-popover: rgba(255, 255, 255, 0.58);
+  --apple-material-menu: rgba(255, 255, 255, 0.62);
   --apple-rim: inset 0 1px 0 rgba(255, 255, 255, 0.65);
   --apple-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.05);
   --apple-shadow-panel: 0 1px 3px rgba(0, 0, 0, 0.05), 0 14px 40px rgba(0, 0, 0, 0.06);
@@ -618,36 +623,37 @@ body {
 .dark {
   --apple-label: #f5f5f7;
   --apple-label-2: #a1a1a6;
-  --apple-label-3: #86868b;
+  --apple-label-3: #98989f;
   --apple-label-4: #636366;
-  --apple-bg: #000000;
-  --apple-bg-grouped: #1c1c1e;
-  --apple-bg-elevated: #1c1c1e;
-  --apple-bg-pearl: #141416;
+  --apple-bg: #141416;
+  --apple-bg-grouped: #232325;
+  --apple-bg-elevated: #232325;
+  --apple-bg-pearl: #1c1c1e;
   --apple-fill: rgba(120, 120, 128, 0.32);
   --apple-fill-2: rgba(120, 120, 128, 0.24);
   --apple-fill-3: rgba(120, 120, 128, 0.18);
-  --apple-separator: rgba(255, 255, 255, 0.12);
+  --apple-separator: rgba(255, 255, 255, 0.16);
   --apple-separator-strong: rgba(255, 255, 255, 0.22);
   --apple-accent: #0a84ff;
   --apple-accent-hover: #409cff;
   --apple-accent-soft: rgba(10, 132, 255, 0.16);
   --apple-accent-bd: rgba(10, 132, 255, 0.4);
   --apple-success: #30d158;
+  --apple-success-text: #66bb7a; /* 降饱和绿字，避免 #30d158 在暗底上刺眼；填充/开关保留原色 */
   --apple-success-soft: rgba(48, 209, 88, 0.16);
   --apple-warning: #ff9f0a;
   --apple-warning-soft: rgba(255, 159, 10, 0.16);
   --apple-warning-bd: rgba(255, 159, 10, 0.4);
   --apple-danger: #ff453a;
   --apple-danger-soft: rgba(255, 69, 58, 0.16);
-  --apple-sidebar: #161618;
+  --apple-sidebar: #1a1a1c;
   --apple-switch-on: #30d158;
   --apple-switch-off: #39393d;
   --apple-switch-thumb: #ffffff;
-  --apple-bg-elevated-2: #2c2c2e;
+  --apple-bg-elevated-2: #343437;
   --apple-surface-muted: #3a3a3c;
   --apple-hover: rgba(255, 255, 255, 0.07);
-  --apple-hover-surface: #2c2c2e;
+  --apple-hover-surface: #343437;
   --apple-divider: rgba(255, 255, 255, 0.08);
   --apple-on-accent: #ffffff;
   --apple-inverse: #000000;
@@ -681,8 +687,8 @@ body {
   --apple-system-brown: #ac8e68;
   --apple-system-gray: #98989f;
   --apple-material: rgba(28, 28, 30, 0.72);
-  --apple-material-popover: rgba(44, 44, 46, 0.78);
-  --apple-material-menu: rgba(44, 44, 46, 0.84);
+  --apple-material-popover: rgba(44, 44, 46, 0.62);
+  --apple-material-menu: rgba(44, 44, 46, 0.66);
   --apple-rim: inset 0 1px 0 rgba(255, 255, 255, 0.14);
   --apple-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.36);
   --apple-shadow-panel: 0 1px 3px rgba(0, 0, 0, 0.44), 0 14px 40px rgba(0, 0, 0, 0.44);

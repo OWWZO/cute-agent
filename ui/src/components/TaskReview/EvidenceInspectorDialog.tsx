@@ -215,7 +215,7 @@ export function EvidenceInspectorDialog({
                   className={cn(
                     "rounded-full px-2.5 py-1 text-ui-xs font-medium",
                     headerStatus === "SUCCESS"
-                      ? "bg-success/10 text-success"
+                      ? "bg-success/10 text-success-text"
                       : "bg-danger/10 text-danger"
                   )}
                 >
@@ -334,7 +334,7 @@ export function EvidenceInspectorDialog({
                     {detail.failed ? (
                       <AlertTriangle className="size-3.5 text-danger" />
                     ) : (
-                      <CheckCircle2 className="size-3.5 text-success" />
+                      <CheckCircle2 className="size-3.5 text-success-text" />
                     )}
                     {detail.status}
                   </div>

@@ -62,7 +62,7 @@ export function CommentDraft({
           onCancel();
         }}
         placeholder={labels.commentPlaceholder}
-        className="min-h-16 w-full resize-none rounded-lg border-chat-border bg-chat-surface-soft text-ui-base text-chat-text placeholder:text-chat-text-muted focus-visible:ring-0"
+        className="min-h-16 w-full resize-none rounded-lg border-chat-border bg-chat-surface-soft text-ui-base text-chat-text placeholder:text-chat-text-soft focus-visible:ring-0"
         rows={3}
       />
       <div className="mt-2 flex items-center justify-end gap-2">

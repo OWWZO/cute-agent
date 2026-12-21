@@ -137,7 +137,7 @@ export function NarrativeReportPanel({
             当前报告只使用确定性事实生成；AI 质量评分或叙事校验未完成。
           </div>
         ) : (
-          <div className="mt-6 flex items-start gap-2 rounded-2xl bg-success/10 px-3.5 py-3 text-ui-sm leading-5 text-success">
+          <div className="mt-6 flex items-start gap-2 rounded-2xl bg-success/10 px-3.5 py-3 text-ui-sm leading-5 text-success-text">
             <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
             报告叙事基于已验证评分与确定性归因生成，不进入官方评分。
           </div>

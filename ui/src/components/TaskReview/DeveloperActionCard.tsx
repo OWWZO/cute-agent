@@ -240,7 +240,7 @@ export function DeveloperActionCard({
                     key={item}
                     className="flex gap-1.5 text-ui-xs leading-5 text-chat-text-soft"
                   >
-                    <Check className="mt-1 size-2.5 shrink-0 text-success" />
+                    <Check className="mt-1 size-2.5 shrink-0 text-success-text" />
                     {item}
                   </p>
                 ))}

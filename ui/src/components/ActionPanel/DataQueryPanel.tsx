@@ -67,7 +67,7 @@ function StatusBadge({ view }: { view: ReturnType<typeof resolveDataQueryViewMod
     );
   }
   return (
-    <span className="rounded-full bg-success-soft px-2 py-0.5 text-ui-xs font-medium text-success">
+    <span className="rounded-full bg-success-soft px-2 py-0.5 text-ui-xs font-medium text-success-text">
       已完成
     </span>
   );

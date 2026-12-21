@@ -28,7 +28,7 @@ function TodoStatusIcon({
   status: "pending" | "in_progress" | "completed";
 }) {
   if (status === "completed") {
-    return <CircleCheckIcon className="size-3.5 shrink-0 text-success" />;
+    return <CircleCheckIcon className="size-3.5 shrink-0 text-success-text" />;
   }
   if (status === "in_progress") {
     return <ArrowRightIcon className="size-3.5 shrink-0 text-foreground" />;
