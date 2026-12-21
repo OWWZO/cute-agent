@@ -3,6 +3,7 @@ package org.wwz.ai.infrastructure.http;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.Assert;
 import org.junit.Test;
+import org.wwz.ai.domain.agent.conversation.favicon.FaviconFetchPort;
 import org.wwz.ai.domain.agent.security.OutboundUrlGuard;
 
 import javax.net.SocketFactory;
@@ -55,6 +56,44 @@ public class OutboundUrlGuardPinnedFetchTest {
             Assert.assertEquals(
                     "93.184.216.34",
                     sockets.firstRequestedAddress.getHostAddress());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    public void faviconFetchFollowsRedirectAndReturnsContentType() throws Exception {
+        byte[] expected = new byte[]{
+                (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3};
+        HttpServer server = HttpServer.create(
+                new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/home", exchange -> {
+            exchange.getResponseHeaders().add("Location", "/icon.png");
+            exchange.sendResponseHeaders(302, -1);
+            exchange.close();
+        });
+        server.createContext("/icon.png", exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "image/png");
+            exchange.sendResponseHeaders(200, expected.length);
+            exchange.getResponseBody().write(expected);
+            exchange.close();
+        });
+        server.start();
+
+        try {
+            OutboundUrlGuard.HostResolver resolver = host ->
+                    new InetAddress[]{InetAddress.getByName("93.184.216.34")};
+            PinnedHttpFetcher fetcher = new PinnedHttpFetcher(
+                    resolver, new RedirectingSocketFactory(server.getAddress().getPort()));
+
+            FaviconFetchPort.Result result = fetcher.fetch(
+                    "http://example.com/home", 2, 1024);
+
+            Assert.assertEquals(200, result.status());
+            Assert.assertEquals("image/png", result.contentType());
+            Assert.assertEquals("http://example.com/icon.png", result.finalUrl());
+            Assert.assertArrayEquals(expected, result.body());
+            Assert.assertFalse(result.truncated());
         } finally {
             server.stop(0);
         }

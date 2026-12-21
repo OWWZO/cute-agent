@@ -19,7 +19,7 @@ public class ImageGenerationToolInvocationProjector extends AbstractToolInvocati
 
     @Override
     public boolean supports(String toolName) {
-        return "image_generation_tool".equals(toolName);
+        return "image_generation_tool".equals(toolName) || "image_generation".equals(toolName);
     }
 
     @Override
@@ -31,6 +31,8 @@ public class ImageGenerationToolInvocationProjector extends AbstractToolInvocati
                 : null;
         List<ProjectedReplayEvent> events = new ArrayList<>();
         List<Map<String, Object>> mergedFileInfo = mergeFileRefs(output == null ? null : output.getFileRefs(), artifacts);
+        List<Map<String, Object>> artifactRefs = buildArtifactRefs(artifacts);
+        List<Map<String, Object>> toolResultArtifactRefs = artifactRefs.isEmpty() ? mergedFileInfo : artifactRefs;
 
         if (!mergedFileInfo.isEmpty()) {
             Map<String, Object> fileResult = new LinkedHashMap<>();
@@ -41,7 +43,7 @@ public class ImageGenerationToolInvocationProjector extends AbstractToolInvocati
                     invocation,
                     "file",
                     buildStructuredToolResponse(invocation, "file", fileResult),
-                    buildArtifactRefs(artifacts)
+                    artifactRefs
             ));
         }
 
@@ -61,7 +63,7 @@ public class ImageGenerationToolInvocationProjector extends AbstractToolInvocati
                 invocation,
                 "tool_result",
                 buildToolResultResponse(invocation, toolResult),
-                List.of()
+                toolResultArtifactRefs
         ));
         return events;
     }

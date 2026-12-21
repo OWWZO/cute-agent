@@ -11,6 +11,7 @@ import org.wwz.ai.application.agent.conversation.ConversationProtocol;
 import org.wwz.ai.application.agent.conversation.ConversationSnapshot;
 import org.wwz.ai.application.agent.featured.FeaturedConversationPublicQueryApplicationService;
 import org.wwz.ai.domain.agent.ledger.model.ConversationHistoryPage;
+import org.wwz.ai.domain.agent.ledger.model.ConversationRunReplay;
 import org.wwz.ai.domain.agent.ledger.model.ConversationRunSummary;
 import org.wwz.ai.domain.agent.ledger.model.FeaturedConversationCardView;
 import org.wwz.ai.domain.agent.ledger.model.FeaturedConversationPageResult;
@@ -19,11 +20,13 @@ import org.wwz.ai.trigger.http.agent.mapper.ConversationRunReplayVoMapper;
 import org.wwz.ai.trigger.http.agent.vo.ConversationHistoryPageRespVO;
 import org.wwz.ai.trigger.http.agent.vo.FeaturedConversationCardRespVO;
 import org.wwz.ai.trigger.http.agent.vo.FeaturedConversationDetailRespVO;
+import org.wwz.ai.trigger.http.agent.vo.ConversationRunReplayRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationRunSummaryRespVO;
 import org.wwz.ai.trigger.http.agent.vo.PageRespVO;
 import org.wwz.ai.types.enums.ResponseCode;
 
 import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -166,6 +169,41 @@ public class AgentFeaturedConversationController {
                     .build();
         } catch (Exception exception) {
             return Response.<ConversationSnapshot>builder()
+                    .code(ResponseCode.UN_ERROR.getCode())
+                    .info(exception.getMessage())
+                    .build();
+        }
+    }
+
+    /**
+     * 旧版单 run replay 端点。
+     *
+     * <p>canonical 行上线后前端已改走 {@code /rows}；这里保留一个兼容期，
+     * 旧前端缓存不会因为端点被直接删除而 404。响应头带 {@code Deprecation}
+     * 与 successor 链接，便于调用方迁移。</p>
+     *
+     * @deprecated 使用 {@link #rows(String, Integer, String, String)}
+     */
+    @Deprecated
+    @GetMapping("/{featuredId}/runs/{requestId}/replay")
+    public Response<ConversationRunReplayRespVO> replay(
+            @PathVariable("featuredId") String featuredId,
+            @PathVariable("requestId") String requestId,
+            HttpServletResponse response
+    ) {
+        response.setHeader("Deprecation", "true");
+        response.setHeader("Link",
+                "</api/agent/featured-conversations/" + featuredId + "/rows>; rel=\"successor-version\"");
+        try {
+            ConversationRunReplay replay =
+                    featuredConversationPublicQueryApplicationService.queryRunReplay(featuredId, requestId);
+            return Response.<ConversationRunReplayRespVO>builder()
+                    .code(ResponseCode.SUCCESS.getCode())
+                    .info(ResponseCode.SUCCESS.getInfo())
+                    .data(ConversationRunReplayVoMapper.toRespVO(replay))
+                    .build();
+        } catch (Exception exception) {
+            return Response.<ConversationRunReplayRespVO>builder()
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info(exception.getMessage())
                     .build();

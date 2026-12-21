@@ -67,6 +67,22 @@ public class AuthenticationFilterTest {
     }
 
     @Test
+    public void faviconEndpointRemainsAnonymousToJwtFilter() throws Exception {
+        IAuthApplicationService authService = Mockito.mock(IAuthApplicationService.class);
+        AuthenticationFilter filter = new AuthenticationFilter(authService, new ObjectMapper());
+        MockHttpServletRequest request = request("/api/agent/favicon");
+        request.setParameter("domain", "example.com");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockHttpServletResponse[] reached = new MockHttpServletResponse[1];
+
+        invokeFilter(filter, request, response, (ignoredRequest, servletResponse) ->
+                reached[0] = (MockHttpServletResponse) servletResponse);
+
+        Assert.assertSame(response, reached[0]);
+        Mockito.verifyNoInteractions(authService);
+    }
+
+    @Test
     public void featuredConversationDetailAndRowsRemainAnonymousToJwtFilter() throws Exception {
         IAuthApplicationService authService = Mockito.mock(IAuthApplicationService.class);
         AuthenticationFilter filter = new AuthenticationFilter(authService, new ObjectMapper());

@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-21
 verified_commit: 86e17304
 scope: Cute-agent-trigger controllers
 source_zread:
@@ -57,6 +57,16 @@ superseded_by:
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentDesktopControlController.java` | 桌面控制确认 |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentFileController.java` | 文件产物；对话附件上传返回 `resourceKey` 与工作区 `relativePath` |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceController.java` | 工作区 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentFaviconController.java` | 搜索结果站点图标兜底代理 `GET /api/agent/favicon?domain={domain}`；匿名可读（`<img>` 无法带 Authorization），域名白名单 + OutboundUrlGuard 钉住公网 IP，首页 `<link rel="icon">` 发现与常见路径兜底，同域名并发合并，成功内存缓存 24h 并落盘（`cute.favicon-cache-dir`）/ 失败内存缓存 10min；前端优先使用搜索源返回的 `faviconUrl` |
+
+### cute-tool 搜索与抓取端点
+
+| HTTP 入口 | 请求字段 | 响应字段 | 说明 |
+|---|---|---|---|
+| POST /v1/tool/web_search | `requestId`、`query`、`mode`、`maxResults`、`allowedDomains`、`blockedDomains`（两者互斥）、`startDate`、`endDate`（`YYYY-MM-DD`，含边界，`startDate <= endDate`）、`includeImages`（默认 `false`） | `code`、`data[{title, url, snippet, publishedDate, author, faviconUrl?, canonicalUrl?, normalizedUrl?, images[]}]`、`provider`、`timeFilter?`、`imageResult`、`attempts`、`requestId` | 字段名同时接受 snake_case（`start_date` 等，`populate_by_name`）；非法日期或起止倒置返回参数错误。`timeFilter` 与 `imageResult` 是整次搜索顶层状态，不逐条重复；`publishedDate`、`author` 缺失写 `unknown`，`images` 只含图片 URL 与来源页元数据 |
+| POST /v1/tool/web_fetch | `requestId`、`url`、`timeoutSeconds`（默认 30，范围 5–300） | `data{title, finalUrl, content, contentFormat, wordCount, contentSource, metadata, statusCode, statusText, linkCandidates}` | `metadata` 补齐标题、作者、发布时间、来源 URL 等元数据；DeepSearch 合并补抓结果时只补搜索文档缺失的元数据，不覆盖搜索 `timeFilter` |
+
+代码入口：`cute-tool/cute_tool/api/tool.py`、`cute-tool/cute_tool/model/protocal.py`、`cute-tool/cute_tool/tool/search_component/`、`cute-tool/cute_tool/tool/web_fetcher.py`。路由与时间/图片语义见 `docs/reference/websearch-provider-routing-contract.md`。
 
 ## 工作区下载与分页补充
 
@@ -74,25 +84,27 @@ superseded_by:
 | POST /v1/shell/sessions/{id}/input | 轮询输出、写 stdin、向 idle PTY 发送新命令 |
 | POST /v1/shell/sessions/{id}/terminate | 停止 shell 会话（`TaskStop` 使用） |
 | GET /v1/shell/sessions/{id} 与 GET /v1/shell/sessions | 查询/列表，用于 UI、孤儿清理和 Java 重启认领 |
-| GET /v1/shell/completions?since= | 历史 completion 查询（按 seq 游标） |
-| GET /v1/shell/completions/pending | 待投递 completion（返回 `{seq, envelope}`，供 Java 30 秒低频补投） |
-| POST /v1/shell/completions/{seq}/ack | Java 补投成功后标记 `delivered` |
-| POST /v1/shell/completions/{seq}/requeue | 手动把 `dead` completion 重置为 `pending` 并触发一次投递 |
+| GET /v1/shell/completions/pending | 内部签名；待投递 completion（返回 `{seq, envelope}`，供 Java 30 秒低频补投） |
+| POST /v1/shell/completions/{seq}/ack | 内部签名；Java 补投成功后标记 `delivered` |
+| POST /v1/shell/completions/{seq}/requeue | 内部签名；手动把 `dead` completion 重置为 `pending` 并触发一次投递 |
+| GET /v1/shell/completions/stats | 内部签名；返回各投递状态的计数与最老待投递年龄 |
 
 代码入口：`cute-tool/cute_tool/api/shell_routes.py`、`cute-tool/cute_tool/tool/shell_session.py`。契约见 `docs/reference/shell-session-contract.md`。
+
+历史 completion 批量导出端点已删除：它没有生产调用方，且是唯一能按 seq 导出全部租户终端输出的入口。内部签名口径见 `docs/reference/shell-session-contract.md`。
 
 ### 事件网关接口（Java）
 
 | HTTP 入口 | 鉴权 | 职责 |
 |---|---|---|
-| POST /internal/events/ingest | `X-Cute-Timestamp` + `X-Cute-Nonce` + `X-Cute-Signature`（HMAC-SHA256，±300s，nonce 去重） | 接收 Python Shell 完成事件等内部事件；验签 → 幂等 → 事务落库 → 提交后唤醒 |
-| POST /internal/events/{eventId}/replay | 同上 | 重放已记录的 `FAILED` / `IGNORED` / `RECEIVED` 外部事件，Inbox 幂等键追加 `:r{replayCount}`；`ROUTED` / `REJECTED` 拒绝重放 |
+| POST /internal/events/ingest | `X-Cute-Timestamp` + `X-Cute-Nonce` + `X-Cute-Signature`（HMAC-SHA256，±300s，nonce 按来源去重） | 接收 Python Shell 完成事件等内部事件；验签 → 幂等 → 事务落库 → 提交后唤醒；请求体默认上限 256KB，超限 413 |
+| POST /internal/events/{eventId}/replay | 同上 | 以 `version` 乐观锁抢占并重放 `FAILED` / `IGNORED` / `RECEIVED` 外部事件，Inbox 幂等键追加 `:r{replayCount}`；并发重试只有一方成功；`ROUTED` / `REJECTED` / `SUPERSEDED` 拒绝重放 |
 | POST /external/webhooks/github | `X-Hub-Signature-256` | GitHub WebHook 适配器（push / pull_request / issues / workflow_run） |
 | POST /external/webhooks/generic | 同内部 HMAC 头（`cute.events.generic-secret`） | 通用 HMAC WebHook；`type` 必须命中注册订阅 |
 
 代码入口：`Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/events/**`、`Cute-agent-case/src/main/java/org/wwz/ai/application/agent/events/EventIngestApplicationService.java`。`/internal/**` 与 `/external/webhooks/**` 绕过用户登录过滤器，由自身签名校验保护。
 
-`FAILED` 事件再次投递时会重新认领并重试，不会误判成 `DUPLICATE`；`ROUTED` / `IGNORED` 重复投递返回 `DUPLICATE`，`REJECTED` 保持拒绝。
+`FAILED` 事件再次投递时会以 CAS 重新认领为 `PROCESSING` 并重试，不会误判成 `DUPLICATE`；`ROUTED` / `IGNORED` 重复投递返回 `DUPLICATE`，`REJECTED` 保持拒绝。同一 `(source, idempotencyKey)` 换 `eventId` 重试时，旧行标为 `SUPERSEDED` 并记录 `superseded_by_event_id`。WebHook 请求体默认上限 256KB（`cute.events.max-body-bytes`），在验签前按 `Content-Length` / 有界读取拒绝。
 
 ### Workspace 内容版本与缓存
 
@@ -175,6 +187,11 @@ GET /api/agent/conversation/sessions/{sessionId}/subagents
   `meta.truncated / omittedSubSessionIds / missingSubSessionIds`。它不重新执行
   Agent、不写库、不建立 SSE；实现见 `ConversationTurnReplayApplicationService`
   与 `ui/src/conversation/replay/`。
+
+精选会话的旧单 run 回放端点 `GET /api/agent/featured-conversations/{featuredId}/runs/{requestId}/replay`
+处于兼容期：前端已改走 `GET /api/agent/featured-conversations/{featuredId}/rows`，旧端点仍可用，
+响应头返回 `Deprecation: true` 与 `Link: </api/agent/featured-conversations/{featuredId}/rows>; rel="successor-version"`，
+避免旧前端缓存直接 404。
 
 ### Agent 能力
 

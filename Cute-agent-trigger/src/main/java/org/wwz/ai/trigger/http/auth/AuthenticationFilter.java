@@ -60,6 +60,9 @@ public final class AuthenticationFilter extends OncePerRequestFilter {
                 // 工作区文件内容是公开 URL：浏览器 iframe / img 无法带 Authorization，
                 // 拿到 sessionId + 相对路径即可读取；路径仍由 workspace 根守卫限制。
                 || (path.startsWith("/api/agent/workspace/") && path.endsWith("/content"))
+                // 搜索结果的站点图标由 <img> 直接加载，无法携带 Authorization；
+                // 仅按域名拉取公开图标，出站经 OutboundUrlGuard 校验。
+                || "/api/agent/favicon".equals(path)
                 || path.startsWith("/internal/")
                 // 外部 WebHook 由来源适配器各自验签（GitHub / 通用 HMAC），不使用用户登录态。
                 || path.startsWith("/external/webhooks/");

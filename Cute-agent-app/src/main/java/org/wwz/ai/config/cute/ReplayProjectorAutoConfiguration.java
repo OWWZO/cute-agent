@@ -14,6 +14,7 @@ import org.wwz.ai.domain.agent.runtime.askuser.IUserQuestionRepository;
 import org.wwz.ai.domain.agent.runtime.desktopcontrol.IDesktopControlRepository;
 import org.wwz.ai.domain.agent.runtime.planmode.IPlanApprovalRepository;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.CanvasPublishToolInvocationProjector;
+import org.wwz.ai.domain.agent.ledger.replay.projector.impl.BrowserToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.AskUserQuestionToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.PlanApprovalToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.RequestDesktopControlToolInvocationProjector;
@@ -96,6 +97,11 @@ public class ReplayProjectorAutoConfiguration {
     @Bean
     public ImageGenerationToolInvocationProjector imageGenerationToolInvocationProjector() {
         return new ImageGenerationToolInvocationProjector();
+    }
+
+    @Bean
+    public BrowserToolInvocationProjector browserToolInvocationProjector() {
+        return new BrowserToolInvocationProjector();
     }
 
     @Bean

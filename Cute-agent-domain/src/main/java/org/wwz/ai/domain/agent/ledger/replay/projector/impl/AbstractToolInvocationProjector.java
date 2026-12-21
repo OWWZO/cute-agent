@@ -182,7 +182,7 @@ abstract class AbstractToolInvocationProjector implements ToolInvocationProjecto
         Map<String, Object> toolResult = new LinkedHashMap<>();
         toolResult.put("toolName", invocation == null ? null : invocation.getToolName());
         toolResult.put("toolParam", invocation == null ? Map.of() : readMap(invocation.getInputJson()));
-        toolResult.put("toolResult", resolveProjectedResultText(invocation));
+        toolResult.put("toolResult", resolveReplayResultText(invocation));
         return List.of(buildTaskEvent(
                 state,
                 invocation,
@@ -190,6 +190,13 @@ abstract class AbstractToolInvocationProjector implements ToolInvocationProjecto
                 buildToolResultResponse(invocation, toolResult),
                 buildArtifactRefs(artifacts)
         ));
+    }
+
+    /**
+     * 通用回放的结果文本选择；需要保留结构化失败明细的工具可覆盖。
+     */
+    protected String resolveReplayResultText(ToolInvocationView invocation) {
+        return resolveProjectedResultText(invocation);
     }
 
     /**

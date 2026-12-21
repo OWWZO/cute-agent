@@ -9,6 +9,8 @@ import org.wwz.ai.application.agent.conversation.SessionProjectionService;
 import org.wwz.ai.domain.agent.ledger.ExecutionLedgerQueryService;
 import org.wwz.ai.domain.agent.ledger.IFeaturedConversationRepository;
 import org.wwz.ai.domain.agent.ledger.entity.FeaturedConversation;
+import org.wwz.ai.domain.agent.ledger.model.ConversationRunReplay;
+import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.ledger.model.DialogueSessionView;
 import org.wwz.ai.domain.agent.ledger.model.FeaturedConversationCardView;
 import org.wwz.ai.domain.agent.ledger.model.FeaturedConversationPageResult;
@@ -114,6 +116,30 @@ public class FeaturedConversationPublicQueryApplicationService {
                 tailRuns,
                 detail
         );
+    }
+
+    /**
+     * 旧精选 replay 端点：先校验 run 属于已上线精品会话，再返回单 run 回放。
+     *
+     * <p>只为兼容期保留；新前端应改用 canonical 行端点。</p>
+     *
+     * @deprecated 使用 {@link #querySessionRows(String, Integer, String)}
+     */
+    @Deprecated
+    public ConversationRunReplay queryRunReplay(String featuredId, String requestId) {
+        if (StringUtils.isBlank(featuredId) || StringUtils.isBlank(requestId)) {
+            throw new IllegalArgumentException("featuredId 和 requestId 不能为空");
+        }
+        FeaturedConversation featured = requireOnlineFeatured(featuredId);
+        DialogueRunView run = executionLedgerQueryService.queryRunSummary(requestId);
+        if (run == null || !StringUtils.equals(featured.getSessionId(), run.getSessionId())) {
+            throw new IllegalArgumentException("requestId 不属于该精品会话");
+        }
+        ConversationRunReplay replay = conversationHistoryReplayService.queryRunReplay(requestId);
+        if (replay == null) {
+            throw new IllegalArgumentException("run replay 不可用");
+        }
+        return replay;
     }
 
     /**
