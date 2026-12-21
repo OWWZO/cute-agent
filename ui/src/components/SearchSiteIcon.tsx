@@ -43,7 +43,7 @@ export function SearchSiteIcon({
     return (
       <span
         className={cn(
-          "flex size-4 shrink-0 items-center justify-center rounded-full bg-foreground/10 text-[10px] font-medium leading-none text-foreground-subtle",
+          "flex size-4 shrink-0 items-center justify-center rounded-full bg-foreground/10 text-ui-xs font-medium leading-none text-foreground-subtle",
           className
         )}
         aria-hidden="true"
