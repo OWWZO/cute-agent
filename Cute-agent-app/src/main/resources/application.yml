@@ -3,6 +3,11 @@
     name: ai-agent-station-study-app
   profiles:
     default: dev
+    group:
+      # prod 启动时叠加本地覆盖文件 application-prod-local.yml（gitignored，放真实 Key/密码，
+      # 从 dev 同步；文件不存在时自动跳过）。prod-local 排在 prod 之后，本地值覆盖 prod 里的空占位。
+      # 真部署到服务器时不要带这个文件，改用环境变量注入（见 application-prod.yml 占位名）。
+      prod: prod-local
   ai:
     model:
       # 主链路按 LLMSettings 手工装配模型，不依赖 Spring AI 默认 OpenAI 自动配置；
