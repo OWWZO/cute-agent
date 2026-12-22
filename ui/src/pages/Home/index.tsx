@@ -30,6 +30,7 @@ import {
   setSessionId,
 } from "@/utils";
 import { toast } from "sonner";
+import { confirm } from "@/components/ui/confirm-dialog";
 import {
   conversationHistoryApi,
   type ConversationSessionItem,
@@ -285,10 +286,15 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     recentSessionsHasMore,
     refreshRecentSessions,
     patchRecentSessionTitle,
+    patchSessionPinned,
+    removeSessionLocally,
     loadMoreRecentSessions,
+    recentSessionsError,
     searchResults,
     searchLoading,
+    searchError,
     searchSessions,
+    retrySearch,
   } = useRecentSessions();
   const [localRecentConversations, setLocalRecentConversations] = useState<
     CHAT.ConversationHistory[]
@@ -1178,6 +1184,94 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     [patchRecentSessionTitle, recentSessions, refreshRecentSessions]
   );
 
+  const handlePinSession = useCallback(
+    async (session: ConversationSessionItem) => {
+      const nextPinned = !session.pinnedAt;
+      const previousPinnedAt = session.pinnedAt ?? null;
+      // 乐观更新：先本地重排到置顶段/移出，失败回滚并说明。
+      patchSessionPinned(
+        session.sessionId,
+        nextPinned ? new Date().toISOString() : null
+      );
+      try {
+        const result = await conversationHistoryApi.pinSession(
+          session.sessionId,
+          nextPinned
+        );
+        patchSessionPinned(session.sessionId, result.pinnedAt);
+      } catch (error) {
+        patchSessionPinned(session.sessionId, previousPinnedAt);
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : nextPinned
+              ? "置顶失败，请稍后重试"
+              : "取消置顶失败，请稍后重试"
+        );
+      }
+    },
+    [patchSessionPinned]
+  );
+
+  const handleDeleteSession = useCallback(
+    (session: ConversationSessionItem) => {
+      confirm({
+        title: "删除这个会话？",
+        content: `「${session.title || "未命名会话"}」将从会话列表移除。删除后可在提示里撤销。`,
+        okText: "删除",
+        danger: true,
+        onOk: () => {
+          const restoreRecent = removeSessionLocally(session.sessionId);
+          const previousLocal = localRecentConversationsRef.current;
+          const nextLocal = previousLocal.filter(
+            (item) => item.sessionId !== session.sessionId
+          );
+          localRecentConversationsRef.current = nextLocal;
+          setLocalRecentConversations(nextLocal);
+          const wasCurrent =
+            currentConversationRef.current.sessionId === session.sessionId;
+          if (wasCurrent) {
+            createNewChat();
+          }
+          const restoreAll = () => {
+            restoreRecent();
+            localRecentConversationsRef.current = previousLocal;
+            setLocalRecentConversations(previousLocal);
+          };
+          // 撤销窗口内不发删除请求：点撤销即无事发生；窗口结束才真正软删，
+          // 失败则整体恢复并报错，不让列表与服务端悄悄不一致。
+          let undone = false;
+          const timer = setTimeout(() => {
+            if (undone) return;
+            conversationHistoryApi
+              .deleteSession(session.sessionId)
+              .then(() => {
+                setSessionTreeRevision((revision) => revision + 1);
+              })
+              .catch((error) => {
+                restoreAll();
+                toast.error(
+                  error instanceof Error ? error.message : "删除失败，已恢复该会话"
+                );
+              });
+          }, 5000);
+          toast("会话已删除", {
+            duration: 5000,
+            action: {
+              label: "撤销",
+              onClick: () => {
+                undone = true;
+                clearTimeout(timer);
+                restoreAll();
+              },
+            },
+          });
+        },
+      });
+    },
+    [createNewChat, removeSessionLocally]
+  );
+
   const handleTurnSettled = useCallback(() => {
     // 子 Agent 会先落库、再结束父轮；父轮收口后刷新一次列表与已展开的树，
     // 侧栏才能立即拿到新的 subSessionCount 和子会话行。
@@ -1508,6 +1602,10 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       recentSessionsHasMore,
       searchResults,
       searchLoading,
+      recentSessionsError,
+      searchError,
+      onRetryRecentSessions: () => void refreshRecentSessions(true),
+      onRetrySearch: retrySearch,
       onSearchSessions: searchSessions,
       sessionTreeRevision,
       selectedSessionId: currentConversation.sessionId,
@@ -1527,6 +1625,8 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       onRefreshTaskFiles: handleSidebarRefreshTaskFiles,
       onOpenAgentTree: setAgentTreeSession,
       onRenameSession: handleRenameSession,
+      onPinSession: handlePinSession,
+      onDeleteSession: handleDeleteSession,
       onLogout: handleLogout,
     }),
     [
@@ -1537,6 +1637,12 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       displayedRecentSessions,
       handleOpenFeaturedAdmin,
       handleRenameSession,
+      handlePinSession,
+      handleDeleteSession,
+      recentSessionsError,
+      searchError,
+      retrySearch,
+      refreshRecentSessions,
       loadMoreRecentSessions,
       handleSidebarChangeView,
       handleSidebarCloseTaskFiles,

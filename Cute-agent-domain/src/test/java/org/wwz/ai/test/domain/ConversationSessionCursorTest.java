@@ -29,6 +29,20 @@ public class ConversationSessionCursorTest {
         Assert.assertEquals(cursor, ConversationSessionCursor.decode(cursor.encode()));
     }
 
+    @Test
+    public void shouldRoundTripPinnedSegmentCursor() {
+        ConversationSessionCursor cursor = ConversationSessionCursor.validated(
+                LocalDateTime.of(2026, 10, 7, 12, 30, 0),
+                LocalDateTime.of(2026, 12, 22, 20, 0, 0),
+                42L
+        );
+
+        ConversationSessionCursor decoded = ConversationSessionCursor.decode(cursor.encode());
+
+        Assert.assertEquals(cursor, decoded);
+        Assert.assertEquals(LocalDateTime.of(2026, 12, 22, 20, 0, 0), decoded.getPinnedAt());
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void shouldRejectMalformedCursor() {
         ConversationSessionCursor.decode("invalid-cursor");

@@ -36,4 +36,24 @@ describe("FeaturedConversationsView", () => {
     expect(html).toContain("公开案例");
     expect(html).toContain("用于列表页渲染");
   });
+
+  it("加载失败显示错误+重试，不伪装成暂无精品对话", () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <FeaturedConversationsView
+          page={{ total: 0, list: [] }}
+          loading={false}
+          loadError="网络异常"
+          onRetry={vi.fn()}
+          pageNo={1}
+          pageSize={20}
+          onPageChange={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+    expect(html).toContain("精品对话加载失败");
+    expect(html).toContain("网络异常");
+    expect(html).toContain("重试");
+    expect(html).not.toContain("暂无已发布的精品对话");
+  });
 });

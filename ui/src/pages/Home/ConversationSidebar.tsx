@@ -27,6 +27,7 @@ import {
   Network,
   Monitor,
   Moon,
+  Pin,
   Sun,
 } from "lucide-react";
 import {
@@ -434,6 +435,11 @@ type ConversationSidebarProps = {
   recentSessionsHasMore: boolean;
   searchResults: ConversationSessionItem[] | null;
   searchLoading: boolean;
+  /** 列表/搜索加载失败文案；非空时显示错误+重试，不伪装成空态。 */
+  recentSessionsError?: string | null;
+  searchError?: string | null;
+  onRetryRecentSessions?: () => void;
+  onRetrySearch?: () => void;
   onSearchSessions: (query: string) => void;
   sessionTreeRevision?: number;
   selectedSessionId?: string;
@@ -456,6 +462,8 @@ type ConversationSidebarProps = {
   onLogout: () => void;
   onOpenAgentTree?: (session: ConversationSessionItem) => void;
   onRenameSession?: (sessionId: string, title: string) => Promise<void> | void;
+  onPinSession?: (session: ConversationSessionItem) => void;
+  onDeleteSession?: (session: ConversationSessionItem) => void;
 };
 
 const ConversationSidebar = memo(function ConversationSidebar(
@@ -469,6 +477,10 @@ const ConversationSidebar = memo(function ConversationSidebar(
     recentSessionsHasMore,
     searchResults,
     searchLoading,
+    recentSessionsError,
+    searchError,
+    onRetryRecentSessions,
+    onRetrySearch,
     onSearchSessions,
     sessionTreeRevision = 0,
     selectedSessionId,
@@ -489,6 +501,8 @@ const ConversationSidebar = memo(function ConversationSidebar(
     onRequestClose,
     onOpenAgentTree,
     onRenameSession,
+    onPinSession,
+    onDeleteSession,
     onLogout,
   } = props;
 
@@ -691,12 +705,20 @@ const ConversationSidebar = memo(function ConversationSidebar(
     [onLoadMoreRecentSessions, recentSessionsHasMore, recentSessionsLoadingMore, searching]
   );
 
-  const handleConsoleAction = useCallback(
-    (action: string, session: ConversationSessionItem) => {
+  const handlePinSession = useCallback(
+    (session: ConversationSessionItem) => {
       setExpandedSessionId(null);
-      console.log(`[ConversationSidebar] ${action}:`, session.sessionId);
+      onPinSession?.(session);
     },
-    []
+    [onPinSession]
+  );
+
+  const handleDeleteSession = useCallback(
+    (session: ConversationSessionItem) => {
+      setExpandedSessionId(null);
+      onDeleteSession?.(session);
+    },
+    [onDeleteSession]
   );
 
   const handleManageFeatured = useCallback(
@@ -925,6 +947,12 @@ const ConversationSidebar = memo(function ConversationSidebar(
               >
                 {session.title || "未命名会话"}
               </span>
+              {session.pinnedAt ? (
+                <Pin
+                  className="h-3 w-3 shrink-0 text-chat-text-muted"
+                  aria-label="已置顶"
+                />
+              ) : null}
             </button>
           )}
           {canExpand ? (
@@ -965,12 +993,8 @@ const ConversationSidebar = memo(function ConversationSidebar(
               }
               onManageFeatured={handleManageFeatured}
               onRename={startRename}
-              onPin={(targetSession) =>
-                handleConsoleAction("pin", targetSession)
-              }
-              onDelete={(targetSession) =>
-                handleConsoleAction("delete", targetSession)
-              }
+              onPin={handlePinSession}
+              onDelete={handleDeleteSession}
             >
               <button
                 type="button"
@@ -1185,6 +1209,30 @@ const ConversationSidebar = memo(function ConversationSidebar(
               )}
             </div>
 
+            {searching && searchError && filteredSessions.length > 0 ? (
+              <div className="mx-2.5 mb-1.5 flex items-center justify-between gap-2 rounded-md bg-fill-2 px-2 py-1.5 text-ui-sm text-chat-text-muted">
+                <span className="min-w-0 truncate">搜索失败，显示的是上次结果</span>
+                <button
+                  type="button"
+                  onClick={() => onRetrySearch?.()}
+                  className="shrink-0 font-medium text-chat-accent"
+                >
+                  重试
+                </button>
+              </div>
+            ) : null}
+            {!searching && recentSessionsError && filteredSessions.length > 0 ? (
+              <div className="mx-2.5 mb-1.5 flex items-center justify-between gap-2 rounded-md bg-fill-2 px-2 py-1.5 text-ui-sm text-chat-text-muted">
+                <span className="min-w-0 truncate">列表刷新失败，显示的是上次结果</span>
+                <button
+                  type="button"
+                  onClick={() => onRetryRecentSessions?.()}
+                  className="shrink-0 font-medium text-chat-accent"
+                >
+                  重试
+                </button>
+              </div>
+            ) : null}
             <div
               ref={handleListRef}
               onScroll={handleRecentSessionsScroll}
@@ -1193,7 +1241,29 @@ const ConversationSidebar = memo(function ConversationSidebar(
               onBlurCapture={handleListBlurCapture}
               className="flex-1 overflow-y-auto scrollbar-thin"
             >
-              {filteredSessions.length === 0 && !recentSessionsLoading ? (
+              {searching && searchError && !searchLoading && filteredSessions.length === 0 ? (
+                <div className="px-2.5 py-4 text-center text-ui-sm text-chat-text-muted">
+                  <p>搜索失败：{searchError}</p>
+                  <button
+                    type="button"
+                    onClick={() => onRetrySearch?.()}
+                    className="mt-2 rounded-md px-2 py-1 font-medium text-chat-accent transition-colors hover:bg-fill-2"
+                  >
+                    重试
+                  </button>
+                </div>
+              ) : !searching && recentSessionsError && filteredSessions.length === 0 && !recentSessionsLoading ? (
+                <div className="px-2.5 py-4 text-center text-ui-sm text-chat-text-muted">
+                  <p>会话列表加载失败：{recentSessionsError}</p>
+                  <button
+                    type="button"
+                    onClick={() => onRetryRecentSessions?.()}
+                    className="mt-2 rounded-md px-2 py-1 font-medium text-chat-accent transition-colors hover:bg-fill-2"
+                  >
+                    重试
+                  </button>
+                </div>
+              ) : filteredSessions.length === 0 && !recentSessionsLoading ? (
                 <div className="px-2.5 py-4 text-center text-ui-sm text-chat-text-muted">
                   {searching && !searchLoading ? "未找到匹配的会话" : "暂无会话"}
                 </div>
@@ -1269,6 +1339,15 @@ const ConversationSidebar = memo(function ConversationSidebar(
 
           <div className="shrink-0 px-2 py-2">
             {canOpenTaskFiles ? (
+              <SimpleTooltip
+                label={
+                  activeView !== "chat"
+                    ? "切回对话视图后可查看当前会话的文件"
+                    : "查看当前会话的文件"
+                }
+                side="right"
+              >
+              <span className="block">
               <button
                 type="button"
                 onClick={() => onOpenTaskFiles?.()}
@@ -1287,6 +1366,8 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 <FolderOpen className="h-4 w-4 shrink-0 text-chat-text-muted" />
                 <span>查看当前会话的文件</span>
               </button>
+              </span>
+              </SimpleTooltip>
             ) : null}
             <AccountSummary user={user} onLogout={onLogout} />
           </div>

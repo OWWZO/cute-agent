@@ -232,6 +232,21 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
     (injectAssetBlocked
       ? "任务进行中暂不支持发送附件，请等待本轮结束后发送"
       : null);
+  // 发送钮禁用原因：tooltip 直接说清卡在哪，不让用户对着灰按钮猜。
+  const submitBlockReason = canSubmit
+    ? null
+    : submitBlockMessage ||
+      (disabled
+        ? "当前不可发送"
+        : hasUploadingAttachment
+          ? "附件上传中，上传完成后可发送"
+          : hasFailedAttachment
+            ? "有附件上传失败，移除或重试后可发送"
+            : !question.trim()
+              ? "输入内容后可发送"
+              : busy
+                ? "任务进行中"
+                : null);
   const showPlanToggle = shouldShowPlanToggle({
     showBtn,
     collaborationMode,
@@ -690,6 +705,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
             contextUsage={contextUsage}
             contextWindow={currentModelMeta?.contextWindow}
             canSubmit={canSubmit}
+            submitBlockReason={submitBlockReason}
             hasInject={Boolean(onInject)}
             onStop={onStop}
             subAgentCount={subAgentCount}

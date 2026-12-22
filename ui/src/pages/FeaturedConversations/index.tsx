@@ -24,6 +24,8 @@ export default function FeaturedConversationsPage(props: FeaturedConversationsPa
   const [pageNo, setPageNo] = useState(1);
   const [page, setPage] = useState<FeaturedConversationPage>(EMPTY_PAGE);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [selectedFeaturedId, setSelectedFeaturedId] = useState(initialFeaturedId);
 
   useEffect(() => {
@@ -46,13 +48,17 @@ export default function FeaturedConversationsPage(props: FeaturedConversationsPa
           return;
         }
         setPage(data || EMPTY_PAGE);
+        setLoadError(null);
       })
       .catch((error) => {
         console.error("加载精品对话列表失败", error);
         if (disposed) {
           return;
         }
-        setPage(EMPTY_PAGE);
+        // 失败不转空页：保留已有数据并置错误态，视图给重试入口。
+        setLoadError(
+          error instanceof Error ? error.message : "加载精品对话列表失败"
+        );
       })
       .finally(() => {
         if (!disposed) {
@@ -63,7 +69,7 @@ export default function FeaturedConversationsPage(props: FeaturedConversationsPa
     return () => {
       disposed = true;
     };
-  }, [pageNo]);
+  }, [pageNo, reloadNonce]);
 
   if (embedded && selectedFeaturedId) {
     // 嵌入模式在同一页面内切换详情；独立模式交给路由页面处理。
@@ -81,6 +87,8 @@ export default function FeaturedConversationsPage(props: FeaturedConversationsPa
       embedded={embedded}
       page={page}
       loading={loading}
+      loadError={loadError}
+      onRetry={() => setReloadNonce((nonce) => nonce + 1)}
       pageNo={pageNo}
       pageSize={PAGE_SIZE}
       onPageChange={setPageNo}

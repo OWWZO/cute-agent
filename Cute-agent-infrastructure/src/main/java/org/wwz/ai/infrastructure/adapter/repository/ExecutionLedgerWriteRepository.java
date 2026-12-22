@@ -131,6 +131,16 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
     }
 
     @Override
+    public int updateSessionPinnedAt(String sessionId, LocalDateTime pinnedAt) {
+        return dialogueSessionLedgerDao.updateSessionPinnedAt(sessionId, pinnedAt);
+    }
+
+    @Override
+    public int softDeleteSession(String sessionId) {
+        return dialogueSessionLedgerDao.softDeleteSession(sessionId);
+    }
+
+    @Override
     public void updateSessionPreferences(String sessionId,
                                          String model,
                                          Boolean thinking,

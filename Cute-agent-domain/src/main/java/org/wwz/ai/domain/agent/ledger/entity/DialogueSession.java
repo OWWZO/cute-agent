@@ -110,6 +110,9 @@ public class DialogueSession {
 
     private LocalDateTime lastActiveAt;
 
+    /** 用户置顶时间；null 表示未置顶。只由置顶接口写入，upsert 不覆盖。 */
+    private LocalDateTime pinnedAt;
+
     /**
      * 会话级模型标识；{@code null} 表示用户从未显式选择过。
      * <p>子会话在父 Agent 结束、内存上下文被回收后，靠这一列重建自己的运行时选择。</p>

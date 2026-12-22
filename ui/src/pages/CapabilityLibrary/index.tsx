@@ -30,6 +30,7 @@ import {
   type SkillRow,
 } from "@/services/skillAdmin";
 import { toast } from "sonner";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { isAdminUser, useAuth } from "@/stores/auth";
 
 type Props = { embedded?: boolean };
@@ -94,6 +95,8 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
   const [mcps, setMcps] = useState<McpRecord[]>(cached?.mcps ?? []);
   // 无缓存时首帧就是加载态（骨架），不要先闪一帧「0 个 + 空列表」。
   const [loading, setLoading] = useState(!cached);
+  // 加载失败与真空分开：失败保留已有列表/缓存并给重试，不写空缓存。
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // skill dialogs
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -151,18 +154,48 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
         setSkills(nextSkills);
         setMcps(nextMcps);
         capabilityCache = { readOnly, skills: nextSkills, mcps: nextMcps };
+        setLoadError(null);
         return;
       }
 
-      const [s, m] = await Promise.all([
-        skillAdminApi.list().catch(() => [] as SkillRow[]),
-        mcpAdminApi.list().catch(() => [] as McpRecord[]),
+      // 两路独立结算：一路失败不拖垮另一路，失败的那路保留旧数据；
+      // 只有双双成功才写缓存，空结果不许冒充成功进缓存。
+      const [skillResult, mcpResult] = await Promise.allSettled([
+        skillAdminApi.list(),
+        mcpAdminApi.list(),
       ]);
-      const nextSkills = Array.isArray(s) ? s : [];
-      const nextMcps = Array.isArray(m) ? m : [];
-      setSkills(nextSkills);
-      setMcps(nextMcps);
-      capabilityCache = { readOnly, skills: nextSkills, mcps: nextMcps };
+      const failures: string[] = [];
+      let nextSkills: SkillRow[] | null = null;
+      let nextMcps: McpRecord[] | null = null;
+      if (skillResult.status === "fulfilled") {
+        nextSkills = Array.isArray(skillResult.value) ? skillResult.value : [];
+        setSkills(nextSkills);
+      } else {
+        failures.push(
+          skillResult.reason instanceof Error
+            ? skillResult.reason.message
+            : "技能列表加载失败"
+        );
+      }
+      if (mcpResult.status === "fulfilled") {
+        nextMcps = Array.isArray(mcpResult.value) ? mcpResult.value : [];
+        setMcps(nextMcps);
+      } else {
+        failures.push(
+          mcpResult.reason instanceof Error
+            ? mcpResult.reason.message
+            : "MCP 列表加载失败"
+        );
+      }
+      if (nextSkills && nextMcps) {
+        capabilityCache = { readOnly, skills: nextSkills, mcps: nextMcps };
+      }
+      setLoadError(failures.length ? failures.join("；") : null);
+    } catch (error) {
+      // 只读路径失败同样落错误态，保留已有列表，不清空伪装成空。
+      setLoadError(
+        error instanceof Error ? error.message : "能力库加载失败"
+      );
     } finally {
       setLoading(false);
     }
@@ -440,6 +473,31 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
 
       <div className="workspace-admin-body">
         <div className="workspace-admin-body-inner">
+          {readOnly ? (
+            <div
+              role="note"
+              className="mb-4 rounded-lg bg-fill-2 px-3 py-2 text-ui-caption text-chat-text-muted"
+            >
+              只读模式：可查看技能与 MCP，编辑和删除需要管理员权限。
+            </div>
+          ) : null}
+          {loadError ? (
+            <div
+              role="alert"
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-fill-2 px-3 py-2 text-ui-caption text-chat-text-muted"
+            >
+              <span>加载失败：{loadError}（已保留上次数据）</span>
+              <Button
+                type="button"
+                variant="action-outline"
+                size="sm"
+                onClick={() => void refresh()}
+                disabled={loading}
+              >
+                重试
+              </Button>
+            </div>
+          ) : null}
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div
               className="workspace-admin-tabs"
@@ -542,19 +600,24 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                         ) : null}
                       </div>
                     </div>
-                    <Button
-                      type="button"
-                      variant="danger-ghost" size="icon-sm"
-                      onClick={() => onDeleteSkill(s.name)}
-                      disabled={readOnly}
-                      aria-label={`删除技能 ${s.name}`}
-                      title={readOnly ? "管理员可删除技能" : "删除技能"}
+                    <SimpleTooltip
+                      label={readOnly ? "管理员可删除技能" : "删除技能"}
                     >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                      <span className="inline-flex">
+                        <Button
+                          type="button"
+                          variant="danger-ghost" size="icon-sm"
+                          onClick={() => onDeleteSkill(s.name)}
+                          disabled={readOnly}
+                          aria-label={`删除技能 ${s.name}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </span>
+                    </SimpleTooltip>
                   </div>
                 ))}
-                {!loading && skills.length === 0 ? (
+                {!loading && !loadError && skills.length === 0 ? (
                   <div className="workspace-admin-dashed-empty">
                     {readOnly
                       ? "暂无可查看的技能。"
@@ -640,34 +703,44 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                       >
                         <FileText className="h-4 w-4" />
                       </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        onClick={() => {
-                          setMcpForm({ ...m });
-                          setMcpOpen(true);
-                        }}
-                        disabled={readOnly}
-                        aria-label={`编辑 MCP ${m.mcpId}`}
-                        title={readOnly ? "管理员可编辑 MCP" : "编辑 MCP"}
+                      <SimpleTooltip
+                        label={readOnly ? "管理员可编辑 MCP" : "编辑 MCP"}
                       >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="danger-ghost" size="icon-sm"
-                        onClick={() => onDeleteMcp(m.mcpId)}
-                        disabled={readOnly}
-                        aria-label={`删除 MCP ${m.mcpId}`}
-                        title={readOnly ? "管理员可删除 MCP" : "删除 MCP"}
+                        <span className="inline-flex">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            onClick={() => {
+                              setMcpForm({ ...m });
+                              setMcpOpen(true);
+                            }}
+                            disabled={readOnly}
+                            aria-label={`编辑 MCP ${m.mcpId}`}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                        </span>
+                      </SimpleTooltip>
+                      <SimpleTooltip
+                        label={readOnly ? "管理员可删除 MCP" : "删除 MCP"}
                       >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                        <span className="inline-flex">
+                          <Button
+                            type="button"
+                            variant="danger-ghost" size="icon-sm"
+                            onClick={() => onDeleteMcp(m.mcpId)}
+                            disabled={readOnly}
+                            aria-label={`删除 MCP ${m.mcpId}`}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </span>
+                      </SimpleTooltip>
                     </div>
                   </div>
                 ))}
-                {!loading && mcps.length === 0 ? (
+                {!loading && !loadError && mcps.length === 0 ? (
                   <div className="workspace-admin-dashed-empty">
                     {readOnly
                       ? "暂无可查看的 MCP。"

@@ -805,6 +805,14 @@ body {
 @starting-style {
   .apple-dialog-enter { opacity: 0; transform: translate(-50%, -50%) scale(0.97); }
 }
+/* 退出短于进场：380ms 进场、150ms 退出（与浮层 layerExit 同档），
+   命令面板等高频开/关不再粘。遮罩同步。 */
+.apple-dialog-enter[data-state="closed"],
+.apple-dialog-overlay[data-state="closed"] {
+  --tw-duration: var(--duration-layer-exit);
+  animation-duration: var(--duration-layer-exit);
+  transition-duration: var(--duration-layer-exit);
+}
 .apple-material {
   background: var(--apple-material);
   -webkit-backdrop-filter: saturate(180%) blur(20px);

@@ -56,6 +56,8 @@ export interface ConversationSessionItem {
   failedRunCount: number;
   startedAt: string;
   lastActiveAt: string;
+  /** 置顶时间；未置顶为 null/缺失。列表排序置顶段在前。 */
+  pinnedAt?: string | null;
 }
 
 export type SessionTitleSource =
@@ -373,6 +375,17 @@ export const conversationHistoryApi = {
       throw readSessionQuerySubmitError(error) ?? error;
     }
   },
+  /** 置顶/取消置顶会话，返回落库后的 pinnedAt（取消为 null）。 */
+  pinSession: (sessionId: string, pinned: boolean) =>
+    api.patch<{ sessionId: string; pinnedAt: string | null }>(
+      `${CONVERSATION_API_PREFIX}/sessions/${encodeURIComponent(sessionId)}/pin`,
+      { pinned }
+    ) as unknown as Promise<{ sessionId: string; pinnedAt: string | null }>,
+  /** 删除会话（服务端软删）。撤销窗口在前端延迟提交，窗口内不发本请求。 */
+  deleteSession: (sessionId: string) =>
+    api.delete<boolean>(
+      `${CONVERSATION_API_PREFIX}/sessions/${encodeURIComponent(sessionId)}`
+    ) as unknown as Promise<boolean>,
   getSessionStatus: (sessionId: string) =>
     api.get<ConversationSessionStatus>(
       `${CONVERSATION_API_PREFIX}/sessions/${encodeURIComponent(sessionId)}/status`

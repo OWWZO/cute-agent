@@ -22,6 +22,33 @@ function sessionItem(
 }
 
 describe("mergeRecentSessions", () => {
+  it("置顶段在前、段内按置顶时刻倒序，压过活跃时间", () => {
+    const remoteSessions = [
+      sessionItem("recent", "2026-12-18T10:00:00.000Z"),
+      sessionItem("pinned-a", "2026-12-10T10:00:00.000Z", {
+        pinnedAt: "2026-12-18T09:00:00.000Z",
+      }),
+      sessionItem("pinned-b", "2026-12-09T10:00:00.000Z", {
+        pinnedAt: "2026-12-18T11:00:00.000Z",
+      }),
+    ];
+    expect(
+      mergeRecentSessions(remoteSessions, []).map((session) => session.sessionId)
+    ).toEqual(["pinned-b", "pinned-a", "recent"]);
+  });
+
+  it("本地快照不携带 pinnedAt 时以服务端为准，取消置顶不被本地复活", () => {
+    const remoteSessions = [
+      sessionItem("a", "2026-12-18T10:00:00.000Z", { pinnedAt: null }),
+    ];
+    const localSessions = [
+      sessionItem("a", "2026-12-18T10:00:00.000Z", {
+        pinnedAt: "2026-12-18T11:00:00.000Z",
+      }),
+    ];
+    expect(mergeRecentSessions(remoteSessions, localSessions)[0]?.pinnedAt).toBeNull();
+  });
+
   it("只打开旧会话时保持服务端顺序，不把本地缓存条目置顶", () => {
     const remoteSessions = [
       sessionItem("recent", "2026-12-18T10:00:00.000Z"),

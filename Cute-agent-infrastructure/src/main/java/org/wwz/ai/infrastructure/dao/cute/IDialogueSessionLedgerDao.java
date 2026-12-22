@@ -82,6 +82,7 @@ public interface IDialogueSessionLedgerDao {
      */
     List<DialogueSessionView> queryRecentSessionsByUserIdAfter(@Param("userId") String userId,
                                                                 @Param("afterLastActiveAt") LocalDateTime afterLastActiveAt,
+                                                                @Param("afterPinnedAt") LocalDateTime afterPinnedAt,
                                                                 @Param("afterId") Long afterId,
                                                                 @Param("limit") int limit);
 
@@ -126,6 +127,13 @@ public interface IDialogueSessionLedgerDao {
     /** 用户重命名：写入 {@code custom}，覆盖任何来源。 */
     int updateSessionCustomTitle(@Param("sessionId") String sessionId,
                                  @Param("title") String title);
+
+    /** 置顶/取消置顶：pinnedAt 为 null 即取消。 */
+    int updateSessionPinnedAt(@Param("sessionId") String sessionId,
+                              @Param("pinnedAt") LocalDateTime pinnedAt);
+
+    /** 用户删除会话：软删（deleted=1）。 */
+    int softDeleteSession(@Param("sessionId") String sessionId);
 
     int bumpEventSeq(@Param("sessionId") String sessionId, @Param("eventSeq") long eventSeq);
 

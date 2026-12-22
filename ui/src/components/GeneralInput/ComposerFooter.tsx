@@ -44,6 +44,8 @@ export type ComposerFooterProps = {
   contextUsage: ContextMeterView | null;
   contextWindow?: number | null;
   canSubmit: boolean;
+  /** 发送钮禁用原因；非空时 tooltip 显示原因而不是「发送」。 */
+  submitBlockReason?: string | null;
   hasInject: boolean;
   onStop?: () => void;
   subAgentCount: number;
@@ -78,6 +80,7 @@ export default function ComposerFooter({
   contextUsage,
   contextWindow,
   canSubmit,
+  submitBlockReason,
   hasInject,
   onStop,
   subAgentCount,
@@ -95,6 +98,7 @@ export default function ComposerFooter({
       return (
         <Tooltip>
           <TooltipTrigger asChild>
+            <span className="inline-flex">
             <PromptInputSubmit
               aria-label={busy && hasInject ? "发送指导" : "发送"}
               className={cn(
@@ -107,9 +111,14 @@ export default function ComposerFooter({
             >
               <ArrowUpIcon className="size-[15px] stroke-[2.25]" />
             </PromptInputSubmit>
+            </span>
           </TooltipTrigger>
           <TooltipContent className={AI_CHAT_FLOATING_CLASS} side="top">
-            {busy && hasInject ? "发送指导（注入当前任务）" : "发送"}
+            {!canSubmit && submitBlockReason
+              ? submitBlockReason
+              : busy && hasInject
+                ? "发送指导（注入当前任务）"
+                : "发送"}
           </TooltipContent>
         </Tooltip>
       );

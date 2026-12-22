@@ -16,15 +16,20 @@ import java.time.LocalDateTime;
 @ToString
 public class ConversationSessionCursor {
 
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
+    private static final int LEGACY_VERSION = 1;
     private static final String INVALID_MESSAGE = "非法会话 cursor";
 
     private final LocalDateTime lastActiveAt;
 
+    /** 置顶段游标：非空表示上一页末行在置顶段，续查先走完置顶段再进普通段。 */
+    private final LocalDateTime pinnedAt;
+
     private final Long id;
 
-    private ConversationSessionCursor(LocalDateTime lastActiveAt, Long id) {
+    private ConversationSessionCursor(LocalDateTime lastActiveAt, LocalDateTime pinnedAt, Long id) {
         this.lastActiveAt = lastActiveAt;
+        this.pinnedAt = pinnedAt;
         this.id = id;
     }
 
@@ -32,35 +37,59 @@ public class ConversationSessionCursor {
         if (session == null) {
             throw new IllegalArgumentException("session cursor source cannot be null");
         }
-        return validated(session.getLastActiveAt(), session.getId());
+        return validated(session.getLastActiveAt(), session.getPinnedAt(), session.getId());
     }
 
     public static ConversationSessionCursor validated(LocalDateTime lastActiveAt, Long id) {
+        return validated(lastActiveAt, null, id);
+    }
+
+    public static ConversationSessionCursor validated(LocalDateTime lastActiveAt,
+                                                      LocalDateTime pinnedAt,
+                                                      Long id) {
         if (id == null || id <= 0) {
             throw new IllegalArgumentException("session cursor fields are invalid");
         }
-        return new ConversationSessionCursor(lastActiveAt, id);
+        return new ConversationSessionCursor(lastActiveAt, pinnedAt, id);
     }
 
     public String encode() {
-        ConversationSessionCursor cursor = validated(lastActiveAt, id);
+        ConversationSessionCursor cursor = validated(lastActiveAt, pinnedAt, id);
         return KeysetCursorCodec.encode(VERSION, output -> {
             output.writeBoolean(cursor.lastActiveAt != null);
             if (cursor.lastActiveAt != null) {
                 output.writeUTF(cursor.lastActiveAt.toString());
+            }
+            output.writeBoolean(cursor.pinnedAt != null);
+            if (cursor.pinnedAt != null) {
+                output.writeUTF(cursor.pinnedAt.toString());
             }
             output.writeLong(cursor.id);
         });
     }
 
     public static ConversationSessionCursor decode(String encoded) {
-        return KeysetCursorCodec.decode(encoded, VERSION, INVALID_MESSAGE, input -> {
-            LocalDateTime lastActiveAt = input.readBoolean()
-                    ? LocalDateTime.parse(input.readUTF())
-                    : null;
-            long id = input.readLong();
-            return validated(lastActiveAt, id);
-        });
+        try {
+            return KeysetCursorCodec.decode(encoded, VERSION, INVALID_MESSAGE, input -> {
+                LocalDateTime lastActiveAt = input.readBoolean()
+                        ? LocalDateTime.parse(input.readUTF())
+                        : null;
+                LocalDateTime pinnedAt = input.readBoolean()
+                        ? LocalDateTime.parse(input.readUTF())
+                        : null;
+                long id = input.readLong();
+                return validated(lastActiveAt, pinnedAt, id);
+            });
+        } catch (IllegalArgumentException v2Failure) {
+            // 部署前已打开的旧标签页手里是 v1 cursor：按普通段续查，不让分页直接报错。
+            return KeysetCursorCodec.decode(encoded, LEGACY_VERSION, INVALID_MESSAGE, input -> {
+                LocalDateTime lastActiveAt = input.readBoolean()
+                        ? LocalDateTime.parse(input.readUTF())
+                        : null;
+                long id = input.readLong();
+                return validated(lastActiveAt, null, id);
+            });
+        }
     }
 
 }

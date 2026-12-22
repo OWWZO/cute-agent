@@ -244,6 +244,7 @@ public class ExecutionLedgerReadRepository implements IExecutionLedgerReadReposi
         return dialogueSessionLedgerDao.queryRecentSessionsByUserIdAfter(
                 userId,
                 after == null ? null : after.getLastActiveAt(),
+                after == null ? null : after.getPinnedAt(),
                 after == null ? null : after.getId(),
                 limit
         );

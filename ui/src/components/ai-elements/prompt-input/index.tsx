@@ -485,7 +485,7 @@ export const PromptInput = ({
     controller.__registerFileInput(inputRef, () => inputRef.current?.click());
   }, [usingProvider, controller]);
 
-  usePromptInputDrop({
+  const { dragActive } = usePromptInputDrop({
     add,
     formRef,
     globalDrop,
@@ -609,7 +609,7 @@ export const PromptInput = ({
         type="file"
       />
       <form
-        className={cn("w-full", className)}
+        className={cn("relative w-full", className)}
         onSubmit={handleSubmit}
         ref={formRef}
         {...props}
@@ -617,6 +617,14 @@ export const PromptInput = ({
         <InputGroup className="overflow-hidden border-0 bg-transparent shadow-none backdrop-blur-none hover:bg-transparent focus-within:bg-transparent">
           {children}
         </InputGroup>
+        {dragActive ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] border-2 border-dashed border-chat-accent bg-chat-accent/10 text-ui-caption font-medium text-chat-accent"
+          >
+            松开添加附件
+          </div>
+        ) : null}
       </form>
     </>
   );

@@ -85,9 +85,10 @@ export function sessionIndexById(
 /** 日期分组组头高：h-7（28px）+ 行间距。 */
 export const SIDEBAR_GROUP_HEADER_HEIGHT_PX = 28;
 
-export type SidebarSessionGroupKey = "today" | "yesterday" | "last7" | "earlier";
+export type SidebarSessionGroupKey = "pinned" | "today" | "yesterday" | "last7" | "earlier";
 
 export const SIDEBAR_SESSION_GROUP_LABELS: Record<SidebarSessionGroupKey, string> = {
+  pinned: "置顶",
   today: "今天",
   yesterday: "昨天",
   last7: "近 7 天",
@@ -103,7 +104,9 @@ export type SidebarListRow<T extends { sessionId: string }> =
  * （mergeRecentSessions / 服务端游标分页都保证），这里只切分不重排，
  * 组内顺序与分页追加顺序保持一致；时间解析失败归入「更早」不丢行。
  */
-export function groupSidebarSessions<T extends { sessionId: string; lastActiveAt?: string }>(
+export function groupSidebarSessions<
+  T extends { sessionId: string; lastActiveAt?: string; pinnedAt?: string | null }
+>(
   sessions: readonly T[],
   now: Date = new Date()
 ): SidebarListRow<T>[] {
@@ -111,6 +114,7 @@ export function groupSidebarSessions<T extends { sessionId: string; lastActiveAt
   const todayStart = startOfDay(now);
   const dayMs = 24 * 60 * 60 * 1000;
   const groupOf = (session: T): SidebarSessionGroupKey => {
+    if (session.pinnedAt) return "pinned";
     const parsed = session.lastActiveAt ? Date.parse(session.lastActiveAt) : NaN;
     if (!Number.isFinite(parsed)) return "earlier";
     const diffDays = Math.round((todayStart - startOfDay(new Date(parsed))) / dayMs);

@@ -19,6 +19,8 @@ type FeaturedConversationsViewProps = {
   embedded?: boolean;
   page: FeaturedConversationPage;
   loading: boolean;
+  loadError?: string | null;
+  onRetry?: () => void;
   pageNo: number;
   pageSize: number;
   onPageChange: (pageNo: number) => void;
@@ -68,6 +70,21 @@ export function FeaturedConversationsView(
           ) : null}
         </div>
 
+        {props.loadError && hasCards && !props.loading ? (
+          <div
+            role="alert"
+            className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-fill-2 px-3 py-2 text-ui-sm text-chat-text-muted"
+          >
+            <span>刷新失败：{props.loadError}（已保留上次数据）</span>
+            <button
+              type="button"
+              onClick={() => props.onRetry?.()}
+              className="font-medium text-chat-accent"
+            >
+              重试
+            </button>
+          </div>
+        ) : null}
         {hasCards && !props.loading ? (
           <div className="mb-5 flex items-center justify-between gap-3 text-ui-sm text-chat-text-muted">
             <span className="tabular-nums">共 {totalFeaturedCount} 个案例</span>
@@ -75,7 +92,23 @@ export function FeaturedConversationsView(
           </div>
         ) : null}
 
-        {props.loading ? (
+        {props.loadError && !props.loading && !hasCards ? (
+          <div className="rounded-2xl bg-chat-surface/70 py-20">
+            <EmptyState
+              title="精品对话加载失败"
+              description={props.loadError}
+              action={
+                <button
+                  type="button"
+                  onClick={() => props.onRetry?.()}
+                  className="rounded-full bg-primary px-4 py-2 text-ui-caption font-medium text-primary-foreground transition-colors hover:bg-primary/80"
+                >
+                  重试
+                </button>
+              }
+            />
+          </div>
+        ) : props.loading ? (
           <div className="flex min-h-[360px] items-center justify-center rounded-2xl bg-chat-surface">
             <Spinner className="size-8" aria-label="加载中" />
           </div>

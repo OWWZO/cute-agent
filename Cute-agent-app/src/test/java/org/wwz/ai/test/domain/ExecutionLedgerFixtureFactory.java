@@ -1170,6 +1170,38 @@ public final class ExecutionLedgerFixtureFactory {
         }
 
         @Override
+        public int updateSessionPinnedAt(String sessionId, LocalDateTime pinnedAt) {
+            DialogueSession session = store.sessions.values().stream()
+                    .filter(item -> item.getDeleted() == 0
+                            && sessionId != null
+                            && sessionId.equals(item.getSessionId()))
+                    .findFirst()
+                    .orElse(null);
+            if (session == null) {
+                return 0;
+            }
+            session.setPinnedAt(pinnedAt);
+            session.setUpdateTime(LocalDateTime.now());
+            return 1;
+        }
+
+        @Override
+        public int softDeleteSession(String sessionId) {
+            DialogueSession session = store.sessions.values().stream()
+                    .filter(item -> item.getDeleted() == 0
+                            && sessionId != null
+                            && sessionId.equals(item.getSessionId()))
+                    .findFirst()
+                    .orElse(null);
+            if (session == null) {
+                return 0;
+            }
+            session.setDeleted(1);
+            session.setUpdateTime(LocalDateTime.now());
+            return 1;
+        }
+
+        @Override
         public int updateSessionPreferences(String sessionId,
                                             String model,
                                             Boolean thinking,
@@ -1338,7 +1370,8 @@ public final class ExecutionLedgerFixtureFactory {
             return store.sessions.values().stream()
                     .filter(item -> item.getDeleted() == 0)
                     .filter(ExecutionLedgerFixtureFactory::isListableSession)
-                    .sorted(Comparator.comparing(DialogueSession::getLastActiveAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                    .sorted(Comparator.comparing(DialogueSession::getPinnedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                            .thenComparing(DialogueSession::getLastActiveAt, Comparator.nullsLast(Comparator.reverseOrder()))
                             .thenComparing(DialogueSession::getId, Comparator.reverseOrder()))
                     .limit(limit)
                     .map(session -> toSessionViewWithSubCount(session, store))
@@ -1359,7 +1392,8 @@ public final class ExecutionLedgerFixtureFactory {
             return store.sessions.values().stream()
                     .filter(item -> item.getDeleted() == 0 && visibleToUser(userId, item))
                     .filter(ExecutionLedgerFixtureFactory::isListableSession)
-                    .sorted(Comparator.comparing(DialogueSession::getLastActiveAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                    .sorted(Comparator.comparing(DialogueSession::getPinnedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                            .thenComparing(DialogueSession::getLastActiveAt, Comparator.nullsLast(Comparator.reverseOrder()))
                             .thenComparing(DialogueSession::getId, Comparator.reverseOrder()))
                     .limit(limit)
                     .map(session -> toSessionViewWithSubCount(session, store))
@@ -1376,7 +1410,8 @@ public final class ExecutionLedgerFixtureFactory {
                     .filter(ExecutionLedgerFixtureFactory::isListableSession)
                     .filter(item -> containsIgnoreCase(item.getTitle(), needle)
                             || containsIgnoreCase(item.getLatestQueryText(), needle))
-                    .sorted(Comparator.comparing(DialogueSession::getLastActiveAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                    .sorted(Comparator.comparing(DialogueSession::getPinnedAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                            .thenComparing(DialogueSession::getLastActiveAt, Comparator.nullsLast(Comparator.reverseOrder()))
                             .thenComparing(DialogueSession::getId, Comparator.reverseOrder()))
                     .limit(limit)
                     .map(session -> toSessionViewWithSubCount(session, store))
@@ -1386,12 +1421,13 @@ public final class ExecutionLedgerFixtureFactory {
         @Override
         public List<DialogueSessionView> queryRecentSessionsByUserIdAfter(String userId,
                                                                           LocalDateTime afterLastActiveAt,
+                                                                          LocalDateTime afterPinnedAt,
                                                                           Long afterId,
                                                                           int limit) {
             return store.sessions.values().stream()
                     .filter(item -> item.getDeleted() == 0 && visibleToUser(userId, item))
                     .filter(ExecutionLedgerFixtureFactory::isListableSession)
-                    .filter(item -> isAfterSessionCursor(item, afterLastActiveAt, afterId))
+                    .filter(item -> isAfterSessionCursor(item, afterLastActiveAt, afterPinnedAt, afterId))
                     .sorted(Comparator.comparing(DialogueSession::getLastActiveAt,
                                     Comparator.nullsLast(Comparator.reverseOrder()))
                             .thenComparing(DialogueSession::getId, Comparator.reverseOrder()))
@@ -1507,10 +1543,23 @@ public final class ExecutionLedgerFixtureFactory {
             return endedOnly == !waiting;
         }
 
-        private boolean isAfterSessionCursor(DialogueSession session,                                             LocalDateTime afterLastActiveAt,
+        private boolean isAfterSessionCursor(DialogueSession session,
+                                             LocalDateTime afterLastActiveAt,
+                                             LocalDateTime afterPinnedAt,
                                              Long afterId) {
             if (afterId == null) {
                 return true;
+            }
+            if (afterPinnedAt != null) {
+                if (session.getPinnedAt() == null) {
+                    return true;
+                }
+                int pinnedOrder = session.getPinnedAt().compareTo(afterPinnedAt);
+                if (pinnedOrder != 0) {
+                    return pinnedOrder < 0;
+                }
+            } else if (session.getPinnedAt() != null) {
+                return false;
             }
             if (afterLastActiveAt == null) {
                 return session.getLastActiveAt() == null && session.getId() < afterId;
@@ -2398,6 +2447,7 @@ public final class ExecutionLedgerFixtureFactory {
                 .failedRunCount(session.getFailedRunCount())
                 .startedAt(session.getStartedAt())
                 .lastActiveAt(session.getLastActiveAt())
+                .pinnedAt(session.getPinnedAt())
                 .model(session.getModel())
                 .thinking(session.getThinking())
                 .thinkingEffort(session.getThinkingEffort())

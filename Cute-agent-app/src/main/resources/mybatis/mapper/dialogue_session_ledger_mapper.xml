@@ -29,6 +29,8 @@
         <result column="failed_run_count" property="failedRunCount"/>
         <result column="started_at" property="startedAt"/>
         <result column="last_active_at" property="lastActiveAt"/>
+        <result column="pinned_at" property="pinnedAt"/>
+        <result column="pinned_at" property="pinnedAt"/>
         <result column="model" property="model"/>
         <result column="thinking" property="thinking"/>
         <result column="thinking_effort" property="thinkingEffort"/>
@@ -76,7 +78,7 @@
     <sql id="dialogueSessionColumns">
         id, session_id, user_id, binding_id, channel_chat_type, channel_target_id, channel_last_msg_id, channel_last_received_at, session_kind, parent_session_id, root_session_id, sub_agent_type, main_agent_key, title, title_source, title_request_id, title_generated_at, status, latest_request_id,
         latest_query_text, latest_summary_text, run_count, finished_run_count, failed_run_count,
-        started_at, last_active_at, model, thinking, thinking_effort, collaboration_mode,
+        started_at, last_active_at, pinned_at, model, thinking, thinking_effort, collaboration_mode,
         prompt_version, prompt_hash, prompt_snapshot,
         event_seq, create_time, update_time, deleted
     </sql>
@@ -84,8 +86,14 @@
     <sql id="dialogueSessionViewColumns">
         id, session_id, user_id, binding_id, session_kind, parent_session_id, root_session_id, sub_agent_type, main_agent_key, title, title_source, status, latest_request_id,
         latest_query_text, latest_summary_text, run_count, finished_run_count, failed_run_count,
-        started_at, last_active_at, model, thinking, thinking_effort, collaboration_mode,
+        started_at, last_active_at, pinned_at, model, thinking, thinking_effort, collaboration_mode,
         prompt_version, prompt_hash, create_time
+    </sql>
+
+    <!-- 侧栏列表排序：置顶段在前（段内按置顶时刻倒序），普通段按活跃时间倒序。
+         与 ConversationSessionCursor v2 的两段 keyset 条件一一对应，改一处必须改另一处。 -->
+    <sql id="recentSessionOrderBy">
+        ORDER BY pinned_at IS NULL, pinned_at DESC, last_active_at DESC, id DESC
     </sql>
 
     <sql id="dialogueSessionHistoryViewColumns">
@@ -333,7 +341,7 @@
         FROM ai_agent_dialogue_session
         WHERE deleted = 0
         <include refid="listableSessionKindPredicate"/>
-        ORDER BY last_active_at DESC, id DESC
+        <include refid="recentSessionOrderBy"/>
         LIMIT #{limit}
     </select>
 
@@ -359,7 +367,7 @@
               )
           )
         <include refid="listableSessionKindPredicate"/>
-        ORDER BY last_active_at DESC, id DESC
+        <include refid="recentSessionOrderBy"/>
         LIMIT #{limit}
     </select>
 
@@ -380,7 +388,7 @@
             title LIKE CONCAT('%', #{query}, '%') ESCAPE '!'
             OR latest_query_text LIKE CONCAT('%', #{query}, '%') ESCAPE '!'
         )
-        ORDER BY last_active_at DESC, id DESC
+        <include refid="recentSessionOrderBy"/>
         LIMIT #{limit}
     </select>
 
@@ -399,7 +407,27 @@
         <include refid="listableSessionKindPredicate"/>
         <if test="afterId != null">
             <choose>
+                <when test="afterPinnedAt != null">
+                    <!-- 上一页末行在置顶段：续查置顶段剩余行 + 全部普通段。 -->
+                    AND (
+                        pinned_at IS NULL
+                        OR pinned_at &lt; #{afterPinnedAt}
+                        OR (pinned_at = #{afterPinnedAt} AND (
+                            <choose>
+                                <when test="afterLastActiveAt != null">
+                                    last_active_at &lt; #{afterLastActiveAt}
+                                    OR last_active_at IS NULL
+                                    OR (last_active_at = #{afterLastActiveAt} AND id &lt; #{afterId})
+                                </when>
+                                <otherwise>
+                                    last_active_at IS NULL AND id &lt; #{afterId}
+                                </otherwise>
+                            </choose>
+                        ))
+                    )
+                </when>
                 <when test="afterLastActiveAt != null">
+                    AND pinned_at IS NULL
                     AND (
                         last_active_at &lt; #{afterLastActiveAt}
                         OR last_active_at IS NULL
@@ -407,12 +435,13 @@
                     )
                 </when>
                 <otherwise>
+                    AND pinned_at IS NULL
                     AND last_active_at IS NULL
                     AND id &lt; #{afterId}
                 </otherwise>
             </choose>
         </if>
-        ORDER BY last_active_at DESC, id DESC
+        <include refid="recentSessionOrderBy"/>
         LIMIT #{limit}
     </select>
 
@@ -522,6 +551,24 @@
         UPDATE ai_agent_dialogue_session
         SET title = #{title},
             title_source = 'custom',
+            update_time = NOW()
+        WHERE session_id = #{sessionId}
+          AND deleted = 0
+    </update>
+
+    <!-- 置顶/取消置顶：pinnedAt 为 null 即取消。不动 last_active_at，取消后回到原活跃位置。 -->
+    <update id="updateSessionPinnedAt">
+        UPDATE ai_agent_dialogue_session
+        SET pinned_at = #{pinnedAt},
+            update_time = NOW()
+        WHERE session_id = #{sessionId}
+          AND deleted = 0
+    </update>
+
+    <!-- 用户删除会话：软删。列表/详情/树查询都过滤 deleted=0，run 与时间线数据保留可审计。 -->
+    <update id="softDeleteSession">
+        UPDATE ai_agent_dialogue_session
+        SET deleted = 1,
             update_time = NOW()
         WHERE session_id = #{sessionId}
           AND deleted = 0

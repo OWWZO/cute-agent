@@ -33,6 +33,7 @@ import {
   type LlmModelUpsertPayload,
 } from "@/services/llmModelAdmin";
 import { toast } from "sonner";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { motion } from "motion/react";
 import { SPRING_SOFT, useMotionConfig } from "@/lib/motion";
 
@@ -164,6 +165,8 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
   const [models, setModels] = useState<LlmModelRecord[]>([]);
   const [apis, setApis] = useState<LlmApiRecord[]>([]);
   const [loading, setLoading] = useState(false);
+  // 加载失败与真空分开：失败保留已有列表并给重试，不误导去新建。
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [probing, setProbing] = useState(false);
@@ -243,8 +246,9 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
           setEditor(null);
         }
         setTestResult(null);
+        setLoadError(null);
       } catch (error) {
-        toast.error(
+        setLoadError(
           error instanceof Error ? error.message : "加载模型列表失败",
         );
       } finally {
@@ -495,6 +499,34 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
 
       <div className="workspace-admin-body">
         <div className="workspace-admin-body-inner">
+          {readOnly ? (
+            <div
+              role="note"
+              className="mb-4 rounded-lg bg-fill-2 px-3 py-2 text-ui-caption text-chat-text-muted"
+            >
+              只读模式：可查看模型配置，编辑和删除需要管理员权限。
+            </div>
+          ) : null}
+          {loadError ? (
+            <div
+              role="alert"
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-fill-2 px-3 py-2 text-ui-caption text-chat-text-muted"
+            >
+              <span>
+                模型列表加载失败：{loadError}
+                {models.length ? "（已保留上次数据）" : ""}
+              </span>
+              <Button
+                type="button"
+                variant="action-outline"
+                size="sm"
+                onClick={() => void refresh()}
+                disabled={loading}
+              >
+                重试
+              </Button>
+            </div>
+          ) : null}
           <div className="workspace-admin-workbench items-start">
             <aside className="workspace-admin-rail">
               <div className="workspace-admin-section-head">
@@ -573,20 +605,31 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                           </span>
                         </div>
                       </button>
-                      <Button
-                        type="button"
-                        variant="danger-ghost" size="icon-sm" className="workspace-admin-model-delete"
-                        onClick={() => onDelete(m)}
-                        disabled={readOnly || m.id == null}
-                        aria-label={`删除模型 ${m.modelId} 配置 ${m.id}`}
-                        title={readOnly ? "管理员可删除模型" : "删除模型"}
+                      <SimpleTooltip
+                        label={
+                          readOnly
+                            ? "管理员可删除模型"
+                            : m.id == null
+                              ? "该配置无记录 ID，不能删除"
+                              : "删除模型"
+                        }
                       >
-                        <Trash2 className="size-3.5" strokeWidth={2} />
-                      </Button>
+                        <span className="inline-flex">
+                          <Button
+                            type="button"
+                            variant="danger-ghost" size="icon-sm" className="workspace-admin-model-delete"
+                            onClick={() => onDelete(m)}
+                            disabled={readOnly || m.id == null}
+                            aria-label={`删除模型 ${m.modelId} 配置 ${m.id}`}
+                          >
+                            <Trash2 className="size-3.5" strokeWidth={2} />
+                          </Button>
+                        </span>
+                      </SimpleTooltip>
                     </div>
                   );
                 })}
-                {!loading && models.length === 0 ? (
+                {!loading && !loadError && models.length === 0 ? (
                   <div className="workspace-admin-empty">
                     暂无模型，点击右上角「新增模型」
                   </div>

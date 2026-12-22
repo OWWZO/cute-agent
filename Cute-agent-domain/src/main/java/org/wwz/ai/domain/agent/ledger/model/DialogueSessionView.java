@@ -70,6 +70,9 @@ public class DialogueSessionView {
      */
     private LocalDateTime lastActiveAt;
 
+    /** 用户置顶时间；{@code null} 表示未置顶。列表排序置顶段在前、段内按置顶时间倒序。 */
+    private LocalDateTime pinnedAt;
+
     /** 会话级模型标识；{@code null} 表示用户从未显式选择过。 */
     private String model;
 

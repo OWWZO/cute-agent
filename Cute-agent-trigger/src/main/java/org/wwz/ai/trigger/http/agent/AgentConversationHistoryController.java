@@ -1,6 +1,7 @@
 package org.wwz.ai.trigger.http.agent;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.wwz.ai.api.response.Response;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
 import org.wwz.ai.application.agent.authorization.SessionOwnershipDeniedException;
+import org.wwz.ai.application.agent.conversation.ConversationSessionManagementApplicationService;
 import org.wwz.ai.application.agent.conversation.SessionTitleApplicationService;
 import org.wwz.ai.application.agent.query.ConversationSessionBootstrapApplicationService;
 import org.wwz.ai.application.agent.query.ConversationSessionBootstrapApplicationService.ConversationSessionBootstrap;
@@ -36,6 +38,8 @@ import org.wwz.ai.trigger.http.agent.vo.ConversationRunSummaryRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationSessionPageRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationSessionRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationSessionStatusRespVO;
+import org.wwz.ai.trigger.http.agent.vo.PinSessionReqVO;
+import org.wwz.ai.trigger.http.agent.vo.PinSessionRespVO;
 import org.wwz.ai.trigger.http.agent.vo.RenameSessionReqVO;
 import org.wwz.ai.trigger.http.agent.vo.RenameSessionRespVO;
 import org.wwz.ai.types.agent.user.UserRequestContext;
@@ -69,6 +73,9 @@ public class AgentConversationHistoryController {
     @Resource
     private SessionTitleApplicationService sessionTitleApplicationService;
 
+    @Resource
+    private ConversationSessionManagementApplicationService conversationSessionManagementApplicationService;
+
     /**
      * 用户手动重命名会话。成功后来源固定为 {@code custom}，自动标题不再覆盖。
      */
@@ -98,6 +105,67 @@ public class AgentConversationHistoryController {
         } catch (Exception e) {
             log.warn("rename session failed: sessionId={}", sessionId, e);
             return Response.<RenameSessionRespVO>builder()
+                    .code(ResponseCode.UN_ERROR.getCode())
+                    .info("操作失败，请稍后重试")
+                    .build();
+        }
+    }
+
+    /**
+     * 置顶/取消置顶会话。列表排序置顶段在前，段内按置顶时刻倒序。
+     */
+    @PatchMapping("/sessions/{sessionId}/pin")
+    public Response<PinSessionRespVO> pin(
+            @PathVariable("sessionId") String sessionId,
+            @RequestBody(required = false) PinSessionReqVO request) {
+        try {
+            boolean pinned = request != null && Boolean.TRUE.equals(request.getPinned());
+            ConversationSessionManagementApplicationService.PinResult result =
+                    conversationSessionManagementApplicationService.setPinned(
+                            UserRequestContext.requireUserId(), sessionId, pinned);
+            return Response.<PinSessionRespVO>builder()
+                    .code(ResponseCode.SUCCESS.getCode())
+                    .info(ResponseCode.SUCCESS.getInfo())
+                    .data(PinSessionRespVO.builder()
+                            .sessionId(result.sessionId())
+                            .pinnedAt(result.pinnedAt())
+                            .build())
+                    .build();
+        } catch (SessionOwnershipDeniedException e) {
+            return Response.<PinSessionRespVO>builder()
+                    .code(ResponseCode.FORBIDDEN.getCode())
+                    .info(e.getMessage())
+                    .build();
+        } catch (Exception e) {
+            log.warn("pin session failed: sessionId={}", sessionId, e);
+            return Response.<PinSessionRespVO>builder()
+                    .code(ResponseCode.UN_ERROR.getCode())
+                    .info("操作失败，请稍后重试")
+                    .build();
+        }
+    }
+
+    /**
+     * 删除会话（软删）。前端确认后乐观移除，撤销窗口内不发本请求。
+     */
+    @DeleteMapping("/sessions/{sessionId}")
+    public Response<Boolean> delete(@PathVariable("sessionId") String sessionId) {
+        try {
+            conversationSessionManagementApplicationService.delete(
+                    UserRequestContext.requireUserId(), sessionId);
+            return Response.<Boolean>builder()
+                    .code(ResponseCode.SUCCESS.getCode())
+                    .info(ResponseCode.SUCCESS.getInfo())
+                    .data(true)
+                    .build();
+        } catch (SessionOwnershipDeniedException e) {
+            return Response.<Boolean>builder()
+                    .code(ResponseCode.FORBIDDEN.getCode())
+                    .info(e.getMessage())
+                    .build();
+        } catch (Exception e) {
+            log.warn("delete session failed: sessionId={}", sessionId, e);
+            return Response.<Boolean>builder()
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info("操作失败，请稍后重试")
                     .build();
@@ -356,6 +424,7 @@ public class AgentConversationHistoryController {
                 .failedRunCount(session.getFailedRunCount())
                 .startedAt(session.getStartedAt())
                 .lastActiveAt(session.getLastActiveAt())
+                .pinnedAt(session.getPinnedAt())
                 .build();
     }
 

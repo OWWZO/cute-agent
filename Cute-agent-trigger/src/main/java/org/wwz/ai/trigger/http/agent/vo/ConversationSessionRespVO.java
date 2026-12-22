@@ -66,4 +66,7 @@ public class ConversationSessionRespVO {
     private LocalDateTime startedAt;
 
     private LocalDateTime lastActiveAt;
+
+    /** 置顶时间；未置顶为 null。侧栏据此分组与切换菜单文案。 */
+    private LocalDateTime pinnedAt;
 }

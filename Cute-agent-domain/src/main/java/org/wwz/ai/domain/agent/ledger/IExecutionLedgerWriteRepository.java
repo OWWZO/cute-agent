@@ -95,6 +95,16 @@ public interface IExecutionLedgerWriteRepository {
     /** 用户重命名：写入 {@code custom}，覆盖任何来源。 */
     int updateSessionCustomTitle(String sessionId, String title);
 
+    /** 置顶/取消置顶：pinnedAt 非空为置顶时刻，null 为取消。返回受影响行数。 */
+    default int updateSessionPinnedAt(String sessionId, LocalDateTime pinnedAt) {
+        throw new UnsupportedOperationException("updateSessionPinnedAt");
+    }
+
+    /** 软删除会话（deleted=1）。返回受影响行数；已删/不存在为 0。 */
+    default int softDeleteSession(String sessionId) {
+        throw new UnsupportedOperationException("softDeleteSession");
+    }
+
     /**
      * 撤销一轮：软删除该 turn 的时间线、run 行，并从剩余 run 重算会话汇总。
      * 调用方必须先确认这是最后一轮且 run 已结束。

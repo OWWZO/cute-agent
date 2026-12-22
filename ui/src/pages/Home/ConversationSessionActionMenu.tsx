@@ -25,6 +25,7 @@ type ConversationSessionActionMenuProps = {
 const FEATURE_ACTION_LABEL = "设为精品";
 const RENAME_ACTION_LABEL = "重命名";
 const PIN_ACTION_LABEL = "置顶";
+const UNPIN_ACTION_LABEL = "取消置顶";
 const DELETE_ACTION_LABEL = "删除";
 
 /**
@@ -54,17 +55,25 @@ export default function ConversationSessionActionMenu(
       <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
-        className="w-36"
+        className="w-44"
         // Portal 内容在 React 树上仍是行内子节点：点击不能冒泡成行选中。
         onClick={(event) => event.stopPropagation()}
       >
         <DropdownMenuItem
           disabled={!canManageFeatured}
-          title={canManageFeatured ? undefined : featuredDisabledReason}
           onSelect={() => onManageFeatured(session)}
         >
           <Star className="h-3.5 w-3.5" />
-          <span>{FEATURE_ACTION_LABEL}</span>
+          <span className="flex min-w-0 flex-col">
+            <span>{FEATURE_ACTION_LABEL}</span>
+            {!canManageFeatured ? (
+              // 禁用原因写进菜单项副文案：disabled 项 pointer-events-none，
+              // 原生 title 永远悬不出来，原因必须直接可见。
+              <span className="text-ui-xs leading-tight text-chat-text-muted">
+                {featuredDisabledReason}
+              </span>
+            ) : null}
+          </span>
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => onRename(session)}>
           <Pencil className="h-3.5 w-3.5" />
@@ -72,7 +81,7 @@ export default function ConversationSessionActionMenu(
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => onPin(session)}>
           <Pin className="h-3.5 w-3.5" />
-          <span>{PIN_ACTION_LABEL}</span>
+          <span>{session.pinnedAt ? UNPIN_ACTION_LABEL : PIN_ACTION_LABEL}</span>
         </DropdownMenuItem>
         <DropdownMenuItem
           variant="destructive"

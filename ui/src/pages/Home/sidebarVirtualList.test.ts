@@ -98,4 +98,22 @@ describe("groupSidebarSessions", () => {
       "今天", "a", "昨天", "b", "近 7 天", "c", "更早", "d", "e",
     ]);
   });
+
+  it("置顶会话进「置顶」组且在日期组之前", () => {
+    const now = new Date(2026, 11, 21, 23, 0);
+    const rows = groupSidebarSessions(
+      [
+        {
+          sessionId: "pinned-old",
+          lastActiveAt: new Date(2026, 10, 1, 12).toISOString(),
+          pinnedAt: new Date(2026, 11, 21, 22).toISOString(),
+        },
+        { sessionId: "today", lastActiveAt: new Date(2026, 11, 21, 1).toISOString() },
+      ],
+      now
+    );
+    expect(rows.map((r) => (r.kind === "header" ? r.label : r.session.sessionId))).toEqual([
+      "置顶", "pinned-old", "今天", "today",
+    ]);
+  });
 });

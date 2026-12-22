@@ -187,7 +187,7 @@ export function toRecentSessionItem(
   };
 }
 
-function parseSessionActivityAt(value: string | undefined) {
+function parseSessionActivityAt(value: string | null | undefined) {
   if (!value) {
     return null;
   }
@@ -214,6 +214,15 @@ function compareRecentSessionActivity(
   left: CHAT.ConversationSessionItem,
   right: CHAT.ConversationSessionItem
 ) {
+  // 置顶段在前、段内按置顶时刻倒序，与服务端列表排序一致；
+  // 本地乐观置顶/取消后靠这里即时重排，不等 refresh。
+  const leftPinnedMs = parseSessionActivityAt(left.pinnedAt);
+  const rightPinnedMs = parseSessionActivityAt(right.pinnedAt);
+  if (leftPinnedMs != null || rightPinnedMs != null) {
+    if (leftPinnedMs == null) return 1;
+    if (rightPinnedMs == null) return -1;
+    if (leftPinnedMs !== rightPinnedMs) return rightPinnedMs - leftPinnedMs;
+  }
   const leftMs = parseSessionActivityAt(left.lastActiveAt);
   const rightMs = parseSessionActivityAt(right.lastActiveAt);
   if (leftMs === rightMs) {
@@ -289,6 +298,8 @@ function mergeRemoteSessionWithLocal(
     ...(session.subAgentType != null
       ? { subAgentType: session.subAgentType }
       : {}),
+    // 置顶状态以服务端为准（含取消置顶的 null），本地快照不携带该字段。
+    pinnedAt: session.pinnedAt ?? null,
   };
   const titleFields = shouldAdoptRemoteTitle(
     local.title,
