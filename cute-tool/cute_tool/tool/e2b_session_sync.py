@@ -89,6 +89,45 @@ def _same_fingerprint(
 
 
 @dataclass
+class FailedSyncEntry:
+    """单个文件连续同步失败的隔离记录（quarantine）。
+
+    attempts 是同一远端指纹下的连续失败次数；指纹变化视为新内容，计数重置。
+    next_retry_at_ms 之前 reconcile 直接跳过该文件，避免坏/超大文件每轮
+    bash 都重试、反复拖慢命令。
+    """
+
+    attempts: int = 0
+    next_retry_at_ms: int = 0
+    code: str = ""
+    message: str = ""
+    remote_size: int = 0
+    remote_mtime_ns: int = 0
+
+
+# 连续失败达到阈值才隔离：前两次失败下一轮照常重试（多半是瞬时故障），
+# 第 3 次起按 60s -> 300s -> 900s -> 3600s 退避，封顶 1 小时。
+_QUARANTINE_THRESHOLD = 3
+_QUARANTINE_BACKOFF_MS = (60_000, 300_000, 900_000, 3_600_000)
+
+
+def _quarantine_backoff_ms(attempts: int) -> int:
+    if attempts < _QUARANTINE_THRESHOLD:
+        return 0
+    index = min(attempts - _QUARANTINE_THRESHOLD, len(_QUARANTINE_BACKOFF_MS) - 1)
+    return _QUARANTINE_BACKOFF_MS[index]
+
+
+def _force_retry_enabled() -> bool:
+    raw = (os.getenv("E2B_SYNC_FORCE_RETRY") or "").strip()
+    return raw.lower() in {"1", "true", "yes", "on"}
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+@dataclass
 class SyncState:
     version: int = SYNC_STATE_VERSION
     workspace_scope_id: str = ""
@@ -97,6 +136,7 @@ class SyncState:
     generation: int = 0
     local: Dict[str, FileFingerprint] = field(default_factory=dict)
     remote: Dict[str, Tuple[int, int]] = field(default_factory=dict)
+    failed: Dict[str, FailedSyncEntry] = field(default_factory=dict)
     last_run_id: str = ""
 
     @property
@@ -120,6 +160,8 @@ class SyncResult:
     conflicts: List[Dict[str, str]] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
     pending_retry: List[str] = field(default_factory=list)
+    quarantined: List[str] = field(default_factory=list)
+    quarantine_retry_after_ms: int = 0
     state_version: int = SYNC_STATE_VERSION
     deletion_sync_enabled: bool = field(default_factory=_deletion_sync_enabled)
 
@@ -132,6 +174,13 @@ class SyncResult:
         self.conflicts.extend(other.conflicts)
         self.warnings.extend(other.warnings)
         self.pending_retry.extend(other.pending_retry)
+        self.quarantined.extend(other.quarantined)
+        if other.quarantine_retry_after_ms:
+            self.quarantine_retry_after_ms = (
+                min(self.quarantine_retry_after_ms, other.quarantine_retry_after_ms)
+                if self.quarantine_retry_after_ms
+                else other.quarantine_retry_after_ms
+            )
 
     def error_code(self) -> str:
         if self.conflicts:
@@ -165,6 +214,11 @@ class SyncResult:
             "stateVersion": self.state_version,
             "deletionSyncEnabled": self.deletion_sync_enabled,
         }
+        if self.pending_retry:
+            payload["pendingRetry"] = list(dict.fromkeys(self.pending_retry))
+        if self.quarantined:
+            payload["quarantined"] = list(dict.fromkeys(self.quarantined))
+            payload["retryAfterMs"] = self.quarantine_retry_after_ms
         if self.conflicts:
             payload["errorCode"] = self.error_code()
         return payload
@@ -339,6 +393,26 @@ def load_sync_state(workspace: Path) -> tuple[SyncState, bool, str]:
             continue
         remote[_normalise_rel(rel)] = (size, mtime_ns)
 
+    failed: Dict[str, FailedSyncEntry] = {}
+    for rel, item in dict(raw.get("failed") or {}).items():
+        if not isinstance(item, dict):
+            continue
+        try:
+            failed[_normalise_rel(rel)] = FailedSyncEntry(
+                attempts=int(item.get("attempts") or 0),
+                next_retry_at_ms=int(
+                    item.get("nextRetryAtMs") or item.get("next_retry_at_ms") or 0
+                ),
+                code=str(item.get("code") or ""),
+                message=str(item.get("message") or ""),
+                remote_size=int(item.get("remoteSize") or item.get("remote_size") or 0),
+                remote_mtime_ns=int(
+                    item.get("remoteMtimeNs") or item.get("remote_mtime_ns") or 0
+                ),
+            )
+        except (TypeError, ValueError):
+            continue
+
     state = SyncState(
         version=int(raw.get("version") or 1),
         workspace_scope_id=str(raw.get("workspaceScopeId") or raw.get("workspace_scope_id") or ""),
@@ -347,6 +421,7 @@ def load_sync_state(workspace: Path) -> tuple[SyncState, bool, str]:
         generation=int(raw.get("generation") or 0),
         local=local,
         remote=remote,
+        failed=failed,
         last_run_id=str(raw.get("lastRunId") or raw.get("last_run_id") or ""),
     )
     return state, True, ""
@@ -376,6 +451,17 @@ def save_manifest(workspace: Path, manifest: SyncState) -> None:
         "remote": {
             rel: {"size": signature[0], "mtimeNs": signature[1]}
             for rel, signature in sorted(manifest.remote.items())
+        },
+        "failed": {
+            rel: {
+                "attempts": item.attempts,
+                "nextRetryAtMs": item.next_retry_at_ms,
+                "code": item.code,
+                "message": item.message,
+                "remoteSize": item.remote_size,
+                "remoteMtimeNs": item.remote_mtime_ns,
+            }
+            for rel, item in sorted(manifest.failed.items())
         },
         "lastRunId": manifest.last_run_id,
     }
@@ -412,6 +498,8 @@ def merge_manifest(
     expected_local: Optional[Dict[str, FileFingerprint]] = None,
     expected_remote: Optional[Dict[str, Tuple[int, int]]] = None,
     pending_retry: Iterable[str] = (),
+    failed: Optional[Dict[str, FailedSyncEntry]] = None,
+    drop_failed: Iterable[str] = (),
     scope: Optional[SyncState] = None,
 ) -> SyncState:
     """锁内重读-合并-保存，避免并行 reconcile 用旧快照互相覆盖。
@@ -444,6 +532,10 @@ def merge_manifest(
                 if state.remote.get(rel) != expected_remote[rel]:
                     continue
             state.remote.pop(rel, None)
+        if failed:
+            state.failed.update(failed)
+        for rel in drop_failed:
+            state.failed.pop(rel, None)
         for rel in pending_retry:
             # 回传失败的文件保留旧基线，下一轮仍会被识别为“远端有变化”并重试。
             if expected_remote is not None and rel in expected_remote:
@@ -970,6 +1062,87 @@ def _conflict(rel: str, code: str, message: str) -> Dict[str, str]:
     return {"path": rel, "code": code, "message": message}
 
 
+def _quarantine_skip(
+    state: SyncState,
+    result: SyncResult,
+    rel: str,
+    signature: Optional[Tuple[int, int]],
+) -> bool:
+    """隔离期内返回 True 并明确报出；指纹变化/强制重试/到期则放行。
+
+    放行时保留记录：若这次又失败，attempts 在原有基础上继续累加，
+    退避随之升级；成功则由调用方清除。
+    """
+    entry = state.failed.get(rel)
+    if entry is None:
+        return False
+    if signature is not None and (entry.remote_size, entry.remote_mtime_ns) != signature:
+        # 远端内容已变，旧失败记录作废，立即按新内容重试。
+        state.failed.pop(rel, None)
+        return False
+    if _force_retry_enabled():
+        return False
+    remaining_ms = entry.next_retry_at_ms - _now_ms()
+    if remaining_ms <= 0:
+        return False
+    result.quarantined.append(rel)
+    if rel not in result.pending_retry:
+        result.pending_retry.append(rel)
+    if not result.quarantine_retry_after_ms or remaining_ms < result.quarantine_retry_after_ms:
+        result.quarantine_retry_after_ms = remaining_ms
+    result.warnings.append(
+        f"quarantined {rel}: sync failed {entry.attempts} times "
+        f"({entry.message or entry.code or 'unknown error'}); "
+        f"skipping retry for {remaining_ms // 1000}s"
+    )
+    return True
+
+
+def _record_sync_failure(
+    state: SyncState,
+    result: SyncResult,
+    rel: str,
+    exc: BaseException,
+    signature: Optional[Tuple[int, int]],
+    *,
+    label: str,
+) -> None:
+    """记录一次文件级同步失败；达到阈值后进入隔离退避。"""
+    entry = state.failed.get(rel)
+    if entry is None or (
+        signature is not None
+        and (entry.remote_size, entry.remote_mtime_ns) != signature
+    ):
+        entry = FailedSyncEntry()
+    entry.attempts += 1
+    entry.code = getattr(exc, "code", "") or "WORKSPACE_SYNC_FAILED"
+    entry.message = str(exc)
+    if signature is not None:
+        entry.remote_size, entry.remote_mtime_ns = signature
+    backoff_ms = _quarantine_backoff_ms(entry.attempts)
+    entry.next_retry_at_ms = _now_ms() + backoff_ms if backoff_ms else 0
+    state.failed[rel] = entry
+    if rel not in result.pending_retry:
+        result.pending_retry.append(rel)
+    if backoff_ms:
+        result.quarantined.append(rel)
+        if (
+            not result.quarantine_retry_after_ms
+            or backoff_ms < result.quarantine_retry_after_ms
+        ):
+            result.quarantine_retry_after_ms = backoff_ms
+        result.warnings.append(
+            f"{label} {rel}: {exc} "
+            f"(attempt {entry.attempts}, quarantined for {backoff_ms // 1000}s)"
+        )
+    else:
+        result.warnings.append(f"{label} {rel}: {exc} (attempt {entry.attempts})")
+
+
+def _clear_sync_failure(state: SyncState, rel: str) -> None:
+    state.failed.pop(rel, None)
+
+
 class SessionWorkspaceMirror:
     """一次 bash/code_execution 调用的统一工作区镜像编排。"""
 
@@ -1023,6 +1196,7 @@ class SessionWorkspaceMirror:
             )
         previous_local = dict(state.local)
         previous_remote = dict(state.remote)
+        previous_failed = dict(state.failed)
         if warning:
             result.warnings.append(warning)
         if usable and state.local and not state.remote:
@@ -1071,6 +1245,7 @@ class SessionWorkspaceMirror:
         if not usable:
             state.local = {}
             state.remote = {}
+            state.failed = {}
         if result.deletion_sync_enabled is False and not baseline_rebuilt:
             # 跨 scope / 显式禁用时保留旧基线，避免下一次调用把缺失项当成删除意图。
             for rel, fingerprint in previous_local.items():
@@ -1080,7 +1255,19 @@ class SessionWorkspaceMirror:
                 if rel not in remote_current and not rel.startswith(f"{SKILLS_DIR}/"):
                     remote_current[rel] = signature
 
-        self._push_local_changes(state, local_current, remote_current, result)
+        try:
+            self._push_local_changes(state, local_current, remote_current, result)
+        except WorkspaceSyncError:
+            # 推送失败也不能丢隔离记录，否则坏文件下一轮又全速重试。
+            try:
+                merge_manifest(
+                    self.workspace,
+                    failed=dict(state.failed),
+                    drop_failed=[rel for rel in previous_failed if rel not in state.failed],
+                )
+            except Exception:
+                pass
+            raise
         if result.uploaded:
             remote_current = snapshot_remote_files(
                 self.sandbox, self.remote_root, skip_top=(SKILLS_DIR,)
@@ -1130,6 +1317,8 @@ class SessionWorkspaceMirror:
             expected_local=previous_local,
             expected_remote=previous_remote,
             pending_retry=result.pending_retry,
+            failed=dict(state.failed),
+            drop_failed=[rel for rel in previous_failed if rel not in state.failed],
             scope=state,
         )
         self._state = state
@@ -1164,6 +1353,7 @@ class SessionWorkspaceMirror:
         )
         previous_local = dict(self._state.local)
         previous_remote = dict(self._state.remote)
+        previous_failed = dict(self._state.failed)
         before = before_remote if before_remote is not None else self._baseline_remote
         after_remote = self.snapshot_remote()
         local_before = self._baseline_local
@@ -1226,6 +1416,8 @@ class SessionWorkspaceMirror:
                 continue
             if _skip_oversized_remote(rel, signature[0], result):
                 continue
+            if _quarantine_skip(self._state, result, rel, signature):
+                continue
             try:
                 local_path = _download_remote_file_to_workspace(
                     self.sandbox,
@@ -1235,13 +1427,15 @@ class SessionWorkspaceMirror:
                     expected_size=signature[0],
                 )
                 result.downloaded.append(rel)
+                _clear_sync_failure(self._state, rel)
                 if produced_paths is not None:
                     produced_paths.append(local_path)
             except WorkspaceSyncError:
                 raise
             except Exception as exc:
-                result.pending_retry.append(rel)
-                result.warnings.append(f"download pending {rel}: {exc}")
+                _record_sync_failure(
+                    self._state, result, rel, exc, signature, label="download pending"
+                )
 
         for rel in sorted(set(before) - set(after_remote)):
             if not _is_safe_remote_relative_path(rel):
@@ -1273,16 +1467,36 @@ class SessionWorkspaceMirror:
                     )
                 )
                 continue
+            if _quarantine_skip(self._state, result, rel, before.get(rel)):
+                continue
             try:
                 if _remove_local_file(self.workspace, rel):
                     result.deleted_local.append(rel)
+                _clear_sync_failure(self._state, rel)
             except WorkspaceSyncError:
                 raise
             except Exception as exc:
-                result.pending_retry.append(rel)
-                result.warnings.append(f"local delete pending {rel}: {exc}")
+                _record_sync_failure(
+                    self._state,
+                    result,
+                    rel,
+                    exc,
+                    before.get(rel),
+                    label="local delete pending",
+                )
 
         if result.conflicts:
+            # 冲突轮次也要落隔离记录，否则坏文件下一轮又全速重试。
+            try:
+                merge_manifest(
+                    self.workspace,
+                    failed=dict(self._state.failed),
+                    drop_failed=[
+                        rel for rel in previous_failed if rel not in self._state.failed
+                    ],
+                )
+            except Exception:
+                pass
             return result
 
         final_local = self._snapshot_local(result)
@@ -1320,6 +1534,8 @@ class SessionWorkspaceMirror:
             expected_local=previous_local,
             expected_remote=previous_remote,
             pending_retry=result.pending_retry,
+            failed=dict(state.failed),
+            drop_failed=[rel for rel in previous_failed if rel not in state.failed],
             scope=state,
         )
         self._baseline_local = final_local
@@ -1337,6 +1553,7 @@ class SessionWorkspaceMirror:
         result: SyncResult,
     ) -> None:
         baseline_remote_map = dict(state.remote)
+        previous_failed = dict(state.failed)
         for rel, signature in sorted(remote.items()):
             if rel.startswith("input/") or rel.startswith(f"{SKILLS_DIR}/"):
                 continue
@@ -1348,6 +1565,8 @@ class SessionWorkspaceMirror:
             if baseline_remote is None and current_local is None:
                 if _skip_oversized_remote(rel, signature[0], result):
                     continue
+                if _quarantine_skip(state, result, rel, signature):
+                    continue
                 try:
                     _download_remote_file_to_workspace(
                         self.sandbox,
@@ -1357,12 +1576,17 @@ class SessionWorkspaceMirror:
                         expected_size=signature[0],
                     )
                     result.downloaded.append(rel)
+                    _clear_sync_failure(state, rel)
                 except WorkspaceSyncError as exc:
+                    _record_sync_failure(
+                        state, result, rel, exc, signature,
+                        label="recovery download pending",
+                    )
                     result.conflicts.append(_conflict(rel, exc.code, str(exc)))
                 except Exception as exc:
-                    result.pending_retry.append(rel)
-                    result.warnings.append(
-                        f"recovery download pending {rel}: {exc}"
+                    _record_sync_failure(
+                        state, result, rel, exc, signature,
+                        label="recovery download pending",
                     )
                 continue
             if current_local is None and baseline_local is not None:
@@ -1395,6 +1619,8 @@ class SessionWorkspaceMirror:
                 continue
             if _skip_oversized_remote(rel, signature[0], result):
                 continue
+            if _quarantine_skip(state, result, rel, signature):
+                continue
             try:
                 _download_remote_file_to_workspace(
                     self.sandbox,
@@ -1404,11 +1630,18 @@ class SessionWorkspaceMirror:
                     expected_size=signature[0],
                 )
                 result.downloaded.append(rel)
+                _clear_sync_failure(state, rel)
             except WorkspaceSyncError as exc:
+                _record_sync_failure(
+                    state, result, rel, exc, signature,
+                    label="recovery download pending",
+                )
                 result.conflicts.append(_conflict(rel, exc.code, str(exc)))
             except Exception as exc:
-                result.pending_retry.append(rel)
-                result.warnings.append(f"recovery download pending {rel}: {exc}")
+                _record_sync_failure(
+                    state, result, rel, exc, signature,
+                    label="recovery download pending",
+                )
 
         for rel in sorted(set(state.remote) - set(remote)):
             if not _reverse_managed(rel):
@@ -1430,16 +1663,34 @@ class SessionWorkspaceMirror:
                     )
                 )
                 continue
+            if _quarantine_skip(state, result, rel, state.remote.get(rel)):
+                continue
             try:
                 if _remove_local_file(self.workspace, rel):
                     result.deleted_local.append(rel)
+                _clear_sync_failure(state, rel)
             except WorkspaceSyncError as exc:
+                _record_sync_failure(
+                    state, result, rel, exc, state.remote.get(rel),
+                    label="recovery delete pending",
+                )
                 result.conflicts.append(_conflict(rel, exc.code, str(exc)))
             except Exception as exc:
-                result.pending_retry.append(rel)
-                result.warnings.append(f"recovery delete pending {rel}: {exc}")
+                _record_sync_failure(
+                    state, result, rel, exc, state.remote.get(rel),
+                    label="recovery delete pending",
+                )
 
         if result.conflicts:
+            # 冲突抛错前先落隔离记录，否则坏文件下一轮又全速重试。
+            try:
+                merge_manifest(
+                    self.workspace,
+                    failed=dict(state.failed),
+                    drop_failed=[rel for rel in previous_failed if rel not in state.failed],
+                )
+            except Exception:
+                pass
             raise WorkspaceSyncError(
                 result.error_code(),
                 "workspace recovery found conflicting local and remote changes",
@@ -1504,6 +1755,8 @@ class SessionWorkspaceMirror:
                 )
                 continue
             if rel not in state.local and rel in remote:
+                if _quarantine_skip(state, result, rel, remote.get(rel)):
+                    continue
                 # manifest 不可用时不能全量回推：远端已有且内容不同，说明本地可能是旧版本。
                 try:
                     local_size, _ = file_sig(path)
@@ -1513,8 +1766,9 @@ class SessionWorkspaceMirror:
                     )
                     same = local_size == remote_size and local_hash == remote_hash
                 except Exception as exc:
-                    result.warnings.append(
-                        f"skip upload {rel}: compare failed: {exc}"
+                    _record_sync_failure(
+                        state, result, rel, exc, remote.get(rel),
+                        label="skip upload, compare failed",
                     )
                     continue
                 if not same:
@@ -1528,11 +1782,15 @@ class SessionWorkspaceMirror:
             if len(batch) >= 32:
                 write_files(self.sandbox, batch, label="session_sync")
                 state.local.update(staged)
+                for staged_rel in staged:
+                    _clear_sync_failure(state, staged_rel)
                 batch = []
                 staged = {}
         if batch:
             write_files(self.sandbox, batch, label="session_sync")
             state.local.update(staged)
+            for staged_rel in staged:
+                _clear_sync_failure(state, staged_rel)
 
         if result.conflicts:
             raise WorkspaceSyncError(

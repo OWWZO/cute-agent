@@ -442,3 +442,174 @@ def test_pending_baseline_is_retried_on_next_reconcile(monkeypatch, tmp_path):
     assert second.conflicts == []
     assert "report.json" in second.downloaded
     assert (workspace / "report.json").read_bytes() == b"remote"
+
+
+def _seed_remote_report(workspace, sandbox):
+    _mirror(workspace, sandbox).reconcile()
+    sandbox.files.store["/home/user/workspace/sessions/mirror-session/report.json"] = [
+        b"remote",
+        1,
+    ]
+
+
+def test_quarantine_after_three_failures_then_skips(monkeypatch, tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    sandbox = _FakeSandbox()
+    _seed_remote_report(workspace, sandbox)
+    calls = []
+
+    def boom(*args, **kwargs):
+        calls.append(1)
+        raise OSError("file is busy")
+
+    monkeypatch.setattr(sync, "download_remote_file_to_path", boom)
+    for attempt in (1, 2, 3):
+        result = _mirror(workspace, sandbox).reconcile()
+        assert "report.json" in result.pending_retry
+        state, _, _ = load_sync_state(workspace)
+        assert state.failed["report.json"].attempts == attempt
+    assert len(calls) == 3
+    # 第 3 次失败进入隔离：结果明确报出，退避 60s。
+    assert result.quarantined == ["report.json"]
+    payload = result.to_workspace_sync()
+    assert payload["status"] == "partial"
+    assert payload["quarantined"] == ["report.json"]
+    assert payload["retryAfterMs"] == 60_000
+    assert any("quarantined for 60s" in item for item in result.warnings)
+
+    # 隔离期内不再重试下载，但仍明确报出被隔离文件和原因。
+    skipped = _mirror(workspace, sandbox).reconcile()
+    assert len(calls) == 3
+    assert skipped.quarantined == ["report.json"]
+    assert any("quarantined report.json" in item for item in skipped.warnings)
+    assert skipped.to_workspace_sync()["retryAfterMs"] > 0
+
+
+def test_quarantine_expires_and_success_clears(monkeypatch, tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    sandbox = _FakeSandbox()
+    _seed_remote_report(workspace, sandbox)
+
+    def boom(*args, **kwargs):
+        raise OSError("file is busy")
+
+    monkeypatch.setattr(sync, "download_remote_file_to_path", boom)
+    for _ in range(3):
+        _mirror(workspace, sandbox).reconcile()
+    state, _, _ = load_sync_state(workspace)
+    assert "report.json" in state.failed
+
+    # 隔离到期（把下次重试时间拨到过去）后重试，成功即清除记录。
+    entry = state.failed["report.json"]
+    entry.next_retry_at_ms = 0
+    sync.save_manifest(workspace, state)
+    monkeypatch.undo()
+    result = _mirror(workspace, sandbox).reconcile()
+    assert "report.json" in result.downloaded
+    assert (workspace / "report.json").read_bytes() == b"remote"
+    state, _, _ = load_sync_state(workspace)
+    assert "report.json" not in state.failed
+
+
+def test_quarantine_backoff_escalates(monkeypatch, tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    sandbox = _FakeSandbox()
+    _seed_remote_report(workspace, sandbox)
+
+    def boom(*args, **kwargs):
+        raise OSError("file is busy")
+
+    monkeypatch.setattr(sync, "download_remote_file_to_path", boom)
+    expected = {3: 60_000, 4: 300_000, 5: 900_000, 6: 3_600_000, 7: 3_600_000}
+    for attempt in range(1, 8):
+        result = _mirror(workspace, sandbox).reconcile()
+        if attempt in expected:
+            assert result.quarantine_retry_after_ms == expected[attempt]
+            # 拨到期，允许下一轮继续失败累加。
+            state, _, _ = load_sync_state(workspace)
+            state.failed["report.json"].next_retry_at_ms = 0
+            sync.save_manifest(workspace, state)
+
+
+def test_quarantine_reset_when_remote_content_changes(monkeypatch, tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    sandbox = _FakeSandbox()
+    _seed_remote_report(workspace, sandbox)
+    calls = []
+
+    def boom(*args, **kwargs):
+        calls.append(1)
+        raise OSError("file is busy")
+
+    monkeypatch.setattr(sync, "download_remote_file_to_path", boom)
+    for _ in range(3):
+        _mirror(workspace, sandbox).reconcile()
+    assert len(calls) == 3
+
+    # 远端内容变了（新版本）：隔离作废，立即重试，计数从 1 重新算。
+    sandbox.files.store["/home/user/workspace/sessions/mirror-session/report.json"] = [
+        b"remote-v2-longer",
+        2,
+    ]
+    result = _mirror(workspace, sandbox).reconcile()
+    assert len(calls) == 4
+    assert result.quarantined == []
+    state, _, _ = load_sync_state(workspace)
+    assert state.failed["report.json"].attempts == 1
+
+
+def test_quarantine_does_not_block_other_files(monkeypatch, tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    sandbox = _FakeSandbox()
+    _seed_remote_report(workspace, sandbox)
+    sandbox.files.store["/home/user/workspace/sessions/mirror-session/ok.txt"] = [
+        b"fine",
+        1,
+    ]
+    original = sync.download_remote_file_to_path
+
+    def flaky(sandbox_arg, remote_path, target, **kwargs):
+        if remote_path.endswith("report.json"):
+            raise OSError("file is busy")
+        return original(sandbox_arg, remote_path, target, **kwargs)
+
+    monkeypatch.setattr(sync, "download_remote_file_to_path", flaky)
+    for _ in range(3):
+        result = _mirror(workspace, sandbox).reconcile()
+    assert result.quarantined == ["report.json"]
+    assert (workspace / "ok.txt").read_bytes() == b"fine"
+
+
+def test_old_manifest_without_failed_field_loads(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    manifest_path = sync.fingerprint_path(workspace)
+    manifest_path.parent.mkdir(parents=True)
+    manifest_path.write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "workspaceScopeId": "mirror-session",
+                "local": {"a.txt": {"size": 1, "mtimeNs": 2, "sha256": ""}},
+                "remote": {"a.txt": {"size": 1, "mtimeNs": 2}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    state, usable, warning = load_sync_state(workspace)
+    assert usable and warning == ""
+    assert state.failed == {}
+    # 保存后带上 failed 字段且可再读回。
+    state.failed["a.txt"] = sync.FailedSyncEntry(
+        attempts=3, next_retry_at_ms=123, code="X", message="busy",
+        remote_size=1, remote_mtime_ns=2,
+    )
+    sync.save_manifest(workspace, state)
+    reloaded, _, _ = load_sync_state(workspace)
+    assert reloaded.failed["a.txt"].attempts == 3
+    assert reloaded.failed["a.txt"].next_retry_at_ms == 123
