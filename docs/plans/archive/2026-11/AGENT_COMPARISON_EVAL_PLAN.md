@@ -1,5 +1,7 @@
 # Cute Agent 与 Codex CLI 对照评测开发计划
 
+> 2026-12-22 核查确认已完成/已被后续重构覆盖（文档状态未回填），归档。
+
 > 状态：数据集、工作区、Cute 批量适配、Codex 子进程适配、逐题 Inspect 和对照报告已实施；Bridge、Cute live 对照和完整 Pilot 待执行
 > 日期：2026-11-14
 > 适用项目：`D:\Java Code\ai-agent\Cute-agent`

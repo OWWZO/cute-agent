@@ -6,7 +6,7 @@ created: 2026-11-29
 last_reviewed: 2026-11-29
 scope: Cute-agent 当前未提交改动的 Open Code Review 全维度审核结果
 source_review: [.ocr-review/worktree-20261129-current.json, .ocr-review/worktree-20261129-rerun.json, .ocr-review/commits-20261125-to-20261128.md]
-related_plan: docs/plans/active/2026-11-29-ocr-reviewed-defect-repair-plan.md
+related_plan: docs/plans/archive/2026-11/2026-11-29-ocr-reviewed-defect-repair-plan.md
 ---
 
 # 2026-11-29 Open Code Review 全维度根因修复计划

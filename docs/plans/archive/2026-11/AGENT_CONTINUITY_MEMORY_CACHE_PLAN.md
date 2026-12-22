@@ -1,5 +1,7 @@
 # Agent 连续性与长期记忆评测开发计划
 
+> 2026-12-22 核查确认已完成/已被后续重构覆盖（文档状态未回填），归档。
+
 状态：阶段 9.0 / P0-1、P0-2、P0-3、P0-4、P0-5 已实现并验证；
 阶段 9.1 最小闭环、内部 carry-forward 8 Case 与 `repeat=3` 稳定性基线已完成；
 LongMemEval oracle 子集、MemoryAgentBench official-subset / official-full Scorer、

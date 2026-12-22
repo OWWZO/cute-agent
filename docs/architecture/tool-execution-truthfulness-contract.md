@@ -66,7 +66,7 @@ HTTP 403 使用窄规则：`HTTP/1.1 403`、`HTTP 403`、`status:403`、`403 For
 
 ## 已知偏差
 
-- 历史计划 `docs/plans/active/2026-11-23-tool-layer-false-failure-and-reload-guard-plan.md` 是线索；本文是稳定契约。
+- 历史计划 `docs/plans/archive/2026-11/2026-11-23-tool-layer-false-failure-and-reload-guard-plan.md` 是线索；本文是稳定契约。
 
 ## 相关决策
 
