@@ -57,7 +57,7 @@ const MediaFileRenderer: CuteType.FC<MediaFileRendererProps> = React.memo((props
     title: string;
     description: string;
   }) => (
-    <div className={cn("flex h-full items-center justify-center bg-white p-6", className)}>
+    <div className={cn("flex h-full items-center justify-center bg-background p-6", className)}>
       <Alert
         variant={params.variant}
         className={ERROR_CLASS}
@@ -92,12 +92,12 @@ const MediaFileRenderer: CuteType.FC<MediaFileRendererProps> = React.memo((props
   return (
     <div
       className={cn(
-        "relative flex h-full min-h-0 items-center justify-center overflow-auto bg-white p-6",
+        "relative flex h-full min-h-0 items-center justify-center overflow-auto bg-background p-6",
         className
       )}
     >
       {status === "loading" ? (
-        <div className="absolute inset-0 flex items-center justify-center bg-white/70">
+        <div className="absolute inset-0 flex items-center justify-center bg-background/70">
           <Loading />
         </div>
       ) : null}

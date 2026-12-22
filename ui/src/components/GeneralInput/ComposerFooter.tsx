@@ -39,6 +39,9 @@ export type ComposerFooterProps = {
   supportsThinking: boolean;
   onThinkingChange: (on: boolean, effort: ThinkingEffort) => void;
   models: CatalogModelRecord[];
+  catalogStatus?: "loading" | "ready" | "error";
+  catalogError?: string | null;
+  onRetryCatalog?: () => void;
   selectedModel: string;
   onModelChange: (modelId: string) => void;
   contextUsage: ContextMeterView | null;
@@ -75,6 +78,9 @@ export default function ComposerFooter({
   supportsThinking,
   onThinkingChange,
   models,
+  catalogStatus,
+  catalogError,
+  onRetryCatalog,
   selectedModel,
   onModelChange,
   contextUsage,
@@ -243,6 +249,9 @@ export default function ComposerFooter({
             否则用户只能吃后端默认模型。空列表时组件渲染禁用态触发器。 */}
         <ModelPicker
           models={models}
+          catalogStatus={catalogStatus}
+          catalogError={catalogError}
+          onRetryCatalog={onRetryCatalog}
           value={selectedModel}
           onChange={onModelChange}
           disabled={disabled}

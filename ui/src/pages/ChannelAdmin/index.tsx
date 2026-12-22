@@ -29,8 +29,19 @@ interface ChannelAdminProps {
 }
 
 export default function ChannelAdmin({ embedded }: ChannelAdminProps) {
-  const { loading, mine, qr, qrPhase, qrError, startBind, closeQr, retry, unbind } =
-    useChannelBindings();
+  const {
+    loading,
+    loadError,
+    mine,
+    qr,
+    qrPhase,
+    qrError,
+    startBind,
+    closeQr,
+    retry,
+    unbind,
+    reload,
+  } = useChannelBindings();
 
   const binding = mine?.binding ?? null;
 
@@ -57,10 +68,27 @@ export default function ChannelAdmin({ embedded }: ChannelAdminProps) {
       <div className="workspace-admin-body">
         <div className="workspace-admin-body-inner">
         <div className="mx-auto w-full max-w-[var(--container-reading)] space-y-4">
-          {loading ? (
+          {loading && !mine ? (
             <div className="flex items-center gap-2 text-ui-base text-text-muted">
               <Spinner className="size-4" />
               加载中…
+            </div>
+          ) : loadError && !mine ? (
+            <div className="rounded-xl border border-line bg-surface-raised">
+              <EmptyState
+                icon={Bot}
+                title="绑定状态加载失败"
+                description={loadError}
+                action={
+                  <Button
+                    variant="action-outline"
+                    onClick={() => void reload()}
+                  >
+                    <RefreshCw className="mr-1 size-3.5" />
+                    重新加载
+                  </Button>
+                }
+              />
             </div>
           ) : binding ? (
             <div className="rounded-xl border border-line bg-surface-raised p-5">

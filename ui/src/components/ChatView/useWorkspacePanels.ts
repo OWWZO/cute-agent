@@ -9,6 +9,15 @@ const DEFAULT_LEFT_WIDTH = 50;
 export const MIN_LEFT_WIDTH = 24;
 export const MAX_LEFT_WIDTH = 56;
 
+/**
+ * 对话列像素下限。纯百分比下限在 1024-1280 宽（扣侧栏后容器约
+ * 744-1000px）会把对话列压到 180-280px，输入框与消息都不可读；
+ * 桌面双栏时改用 320px 像素下限（Panel 的 minSize 支持 px 字符串），
+ * 百分比只作大屏/沉浸的比例语义。
+ */
+export const MIN_LEFT_WIDTH_PX = 320;
+export const CHAT_PANEL_MIN_SIZE = `${MIN_LEFT_WIDTH_PX}px`;
+
 /** 沉浸模式：对话区窄列约 24%，工作区主导约 76%（对齐 ClawsGO） */
 export const IMMERSIVE_LEFT_WIDTH = 24;
 

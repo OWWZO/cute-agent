@@ -29,7 +29,6 @@ import {
   Maximize2,
   Minimize2,
   RefreshCw,
-  Star,
   X,
 } from "lucide-react";
 import { useMemoizedFn } from "ahooks";
@@ -1773,17 +1772,6 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                       </button>
                     </span>
                   </SimpleTooltip>
-                  {selectedKind === "pdf" ? (
-                    <SimpleTooltip label="收藏" side="bottom">
-                      <button
-                        type="button"
-                        className={iconBtnClass}
-                        aria-label="收藏"
-                      >
-                        <Star className="h-3.5 w-3.5" />
-                      </button>
-                    </SimpleTooltip>
-                  ) : null}
                 </div>
               </div>
             </div>

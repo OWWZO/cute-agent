@@ -1909,7 +1909,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
       return;
     }
     const taskKey = workspaceStreamTask.key;
-    if (!taskKey || lastAutoFollowTaskKeyRef.current === taskKey) {
+    if (!taskKey) {
       return;
     }
     // 计划正文由时间线计划卡承载，右侧面板只在用户显式点「查看完整计划」时打开。
@@ -1924,6 +1924,14 @@ const ChatView: CuteType.FC<Props> = (props) => {
     // 没就绪时不标记已跟随，等内容到达后 effect 重跑再开，不开空面板。
     const primary = resolvePrimaryFileForItem(workspaceStreamTask);
     const primaryFile = primary.file;
+    // 去重键带主产物身份：同一生图任务先开过任务 tab、新图文件随后
+    // 到达时，仍能再跟随一次切到新图，而不是被 taskKey 一次性挡死。
+    const followKey = primary.primaryFileKey
+      ? `${taskKey}::${primary.primaryFileKey}`
+      : taskKey;
+    if (lastAutoFollowTaskKeyRef.current === followKey) {
+      return;
+    }
     const display = workspaceStreamTask.display;
     const hasDisplayContent =
       display.kind === "deep_search"
@@ -1948,7 +1956,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
       hasDisplayContent,
     });
     const isCurrentTurn = currentTurnTaskKeys.has(taskKey);
-    const isDataQuery = resolveTaskToolName(workspaceStreamTask) === "run_sql";
+    const taskToolName = resolveTaskToolName(workspaceStreamTask);
+    const isDataQuery = taskToolName === "run_sql";
+    const switchToNewImage =
+      taskToolName === "image_generation" && Boolean(primaryFile);
     const shouldFollow = isDataQuery
       ? isRunSqlPanelWorthy(workspaceStreamTask) &&
         !userClosedWorkspaceRef.current &&
@@ -1964,11 +1975,12 @@ const ChatView: CuteType.FC<Props> = (props) => {
           streamLoading,
           isCurrentTurn,
           contentReady,
+          switchToNewImage,
         });
     if (!shouldFollow) {
       return;
     }
-    lastAutoFollowTaskKeyRef.current = taskKey;
+    lastAutoFollowTaskKeyRef.current = followKey;
 
     // 单轮最多自动开 3 个问数面板；只有第一个抢焦点，后续只新增 tab。
     let dataQueryActivate = true;

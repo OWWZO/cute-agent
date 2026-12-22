@@ -50,6 +50,12 @@ export function shouldAutoFollowWorkspaceTask(params: {
   isCurrentTurn: boolean;
   /** 内容已就绪（见 isWorkspaceTaskContentReady），没就绪先不开空面板。 */
   contentReady: boolean;
+  /**
+   * 生图/改图产出了新图：即使工作区已可见、已有 tab，也自动切到新图
+   * （用户改图就是为了看新图，停在旧图上等于没反馈）。用户手动关过
+   * 工作区仍不弹回。
+   */
+  switchToNewImage?: boolean;
 }): boolean {
   const {
     workspaceVisible,
@@ -62,7 +68,10 @@ export function shouldAutoFollowWorkspaceTask(params: {
     contentReady,
   } = params;
 
-  if (workspaceVisible || userClosedWorkspace || hasTabs) {
+  if (userClosedWorkspace) {
+    return false;
+  }
+  if ((workspaceVisible || hasTabs) && !params.switchToNewImage) {
     return false;
   }
   if (!streamLoading || !isCurrentTurn || !contentReady) {

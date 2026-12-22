@@ -183,7 +183,7 @@ function WelcomeView(props: {
               className="mb-4 flex w-full min-w-0 justify-center overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               aria-label="推荐任务分类"
             >
-              <div className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-black/[0.04] p-1">
+              <div className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-fill-2 p-1">
                 {categories.map((category) => {
                   const active = category === activeCategory;
                   return (
@@ -231,7 +231,7 @@ function WelcomeView(props: {
                   <button
                     key={item.id}
                     type="button"
-                    className="group flex min-h-[40px] w-full min-w-0 items-center gap-2.5 border-b border-chat-border/50 px-1 py-2 text-left text-ui-caption font-normal leading-5 text-chat-text transition-[background-color,transform] duration-[var(--duration-press)] ease-out hover:bg-black/[0.04] active:scale-[0.99] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+                    className="group flex min-h-[40px] w-full min-w-0 items-center gap-2.5 border-b border-chat-border/50 px-1 py-2 text-left text-ui-caption font-normal leading-5 text-chat-text transition-[background-color,transform] duration-[var(--duration-press)] ease-out hover:bg-hover active:scale-[0.99] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
                     onClick={() => props.onSendQuestion(item)}
                   >
                     {brandIcon ? (

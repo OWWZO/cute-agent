@@ -404,7 +404,7 @@ function AccountSummary(props: {
 
   return (
     <div className="flex min-w-0 items-center gap-2.5 px-2 py-1.5">
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-chat-accent text-ui-sm font-semibold text-white">
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-chat-accent text-ui-sm font-semibold text-text-on-accent">
         {displayName.slice(0, 1).toUpperCase()}
       </div>
       <div className="min-w-0 flex-1">
@@ -652,6 +652,31 @@ const ConversationSidebar = memo(function ConversationSidebar(
     onSearchSessions("");
   }, [onSearchSessions]);
 
+  // 搜索态不跨动作常驻：切视图 / 新建 / 打开会话后都收起并清空，
+  // 否则回到对话页仍顶着旧查询与过滤结果（状态泄漏）。
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false);
+    clearSearch();
+  }, [clearSearch]);
+  const handleChangeView = useCallback(
+    (view: SidebarView) => {
+      closeSearch();
+      onChangeView(view);
+    },
+    [closeSearch, onChangeView]
+  );
+  const handleNewChat = useCallback(() => {
+    closeSearch();
+    onNewChat();
+  }, [closeSearch, onNewChat]);
+  const handleSelectSession = useCallback(
+    (targetSession: ConversationSessionItem) => {
+      closeSearch();
+      onSelectSession(targetSession);
+    },
+    [closeSearch, onSelectSession]
+  );
+
   // 搜索框常驻挂载只靠 grid 行高收起，autoFocus 只在挂载时生效，
   // 打开时必须显式聚焦，否则键盘输入落不到搜索框。
   useEffect(() => {
@@ -690,7 +715,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
           filteredSessions[searchHighlightIndex] ?? filteredSessions[0];
         if (target) {
           event.preventDefault();
-          onSelectSession(target);
+          handleSelectSession(target);
         }
         return;
       }
@@ -714,7 +739,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
         });
       }
     },
-    [filteredSessions, onSelectSession, searchHighlightIndex]
+    [filteredSessions, handleSelectSession, searchHighlightIndex]
   );
 
   const handleRecentSessionsScroll = useCallback(() => {
@@ -1017,13 +1042,20 @@ const ConversationSidebar = memo(function ConversationSidebar(
               type="button"
               data-session-row-button
               aria-current={isActive ? "true" : undefined}
-              onClick={() => onSelectSession(session)}
+              onClick={() => handleSelectSession(session)}
               onDoubleClick={(e) => {
                 e.stopPropagation();
                 startRename(session);
               }}
               title="双击重命名"
-              className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 self-stretch text-left"
+              className={cn(
+                "flex min-w-0 flex-1 cursor-pointer items-center gap-2 self-stretch text-left",
+                // … / Agent 树是绝对定位覆盖层：标题预留其宽度再截断，
+                // 不让文字钻到按钮底下重叠。
+                canExpand
+                  ? "pr-[52px]"
+                  : (isHovered || isExpanded) && "pr-7"
+              )}
             >
               {statusDotNode}
               {channelBadge}
@@ -1115,7 +1147,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   depth={0}
                   selectedSessionId={selectedSessionId}
                   sessionTree={sessionTree}
-                  onSelectSession={onSelectSession}
+                  onSelectSession={handleSelectSession}
                 />
               ))
             )}
@@ -1176,7 +1208,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
     // 侧栏用 --chat-nav 实色：它是与内容区并列的结构面，不是浮层。
     // 半透明 + 模糊只在真正浮起的层（移动端抽屉遮罩）上才有意义；
     // 侧栏套材质会因 --page-gradient 是纯白而糊成一片，丢掉与主区的层次。
-    <div className="flex h-full w-full min-w-0 flex-col border-r border-chat-border bg-chat-nav">
+    <div className="flex h-full w-full min-w-0 flex-col overflow-x-hidden border-r border-chat-border bg-chat-nav">
       {/* 顶部操作区 — Manus 侧栏风格 */}
       <div className="flex h-14 shrink-0 items-center justify-between px-4">
         <div className="text-ui-xl font-semibold tracking-[-0.02em] text-chat-text">
@@ -1226,7 +1258,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
         <div className="shrink-0 px-2 pb-1">
           <button
             type="button"
-            onClick={onNewChat}
+            onClick={handleNewChat}
             {...chromeHoverProps("new-chat")}
             className={cn(
               "flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-ui-base font-medium transition-colors",
@@ -1260,10 +1292,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   onSearchSessions(nextQuery);
                 }}
                 onKeyDown={handleSearchKeyDown}
-                onEscape={() => {
-                  setSearchOpen(false);
-                  clearSearch();
-                }}
+                onEscape={closeSearch}
                 placeholder="搜索会话… ⌘K"
                 aria-label="搜索会话"
                 aria-keyshortcuts="Meta+K Control+K"
@@ -1292,8 +1321,9 @@ const ConversationSidebar = memo(function ConversationSidebar(
         </div>
       ) : (
         <>
-          {/* 导航区 */}
-          <div className="shrink-0 px-2 py-1">
+          {/* 导航区：两列网格。10 项单列占 360px，矮窗口下会话列表
+              只剩 1-3 条；两列 5 行省约 190px 还给会话列表。 */}
+          <div className="grid shrink-0 grid-cols-2 gap-0.5 px-2 py-1">
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeView === item.key;
@@ -1301,18 +1331,18 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 <button
                   key={item.key}
                   type="button"
-                  onClick={() => onChangeView(item.key)}
+                  onClick={() => handleChangeView(item.key)}
                   {...chromeHoverProps(`nav:${item.key}`)}
                   className={cn(
-                    "flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-ui-base font-medium transition-colors",
+                    "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-ui-caption font-medium transition-colors",
                     sidebarRowStateClassName({
                       isActive,
                       isHovered: hoveredChromeKey === `nav:${item.key}`,
                     })
                   )}
                 >
-                  <Icon className="h-[18px] w-[18px] shrink-0" />
-                  <span>{item.label}</span>
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="min-w-0 truncate">{item.label}</span>
                 </button>
               );
             })}
@@ -1365,7 +1395,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 recentSessionsLoading || (searching && searchLoading) || undefined
               }
               className={cn(
-                "flex-1 overflow-y-auto scrollbar-thin transition-opacity",
+                "min-w-0 flex-1 overflow-x-hidden overflow-y-auto scrollbar-thin transition-opacity",
                 // 搜索中旧结果降透明，避免把上一轮结果当新结果点错。
                 searching && searchLoading && filteredSessions.length > 0
                   ? "opacity-60"
@@ -1410,7 +1440,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   ) : !searching ? (
                     <button
                       type="button"
-                      onClick={onNewChat}
+                      onClick={handleNewChat}
                       className="mt-2 rounded-md px-2 py-1 font-normal text-chat-accent transition-colors hover:bg-fill-2"
                     >
                       新建任务

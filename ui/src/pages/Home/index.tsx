@@ -136,8 +136,16 @@ const WorkspaceLoading: CuteType.FC = () => (
   <Loading loading branded className="h-full min-h-[240px]" />
 );
 
-const WorkspaceContent: CuteType.FC<{ children: ReactNode }> = ({ children }) =>
-  <Suspense fallback={<WorkspaceLoading />}>{children}</Suspense>;
+const WorkspaceContent: CuteType.FC<{
+  viewKey: string;
+  children: ReactNode;
+}> = ({ viewKey, children }) => (
+  // 9 个非对话视图切换统一 160ms 纯淡入（tab-content-enter，
+  // reduced 时由 motion-utilities 收口为短淡入/无动画）。
+  <div key={viewKey} className="tab-content-enter h-full min-h-0">
+    <Suspense fallback={<WorkspaceLoading />}>{children}</Suspense>
+  </div>
+);
 
 const EMPTY_INPUT: CHAT.TInputInfo = {
   message: "",
@@ -1673,8 +1681,8 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
           aria-hidden={workspaceImmersive || undefined}
           className={
             workspaceImmersive
-              ? "w-0 min-w-0 overflow-hidden opacity-0 pointer-events-none transition-[width,opacity] duration-[var(--duration-slow)]"
-              : "hidden h-full w-[var(--apple-sidebar-width)] shrink-0 transition-[width,opacity] duration-[var(--duration-slow)] lg:block"
+              ? "cute-immersive-sidebar w-0 min-w-0 overflow-hidden opacity-0 pointer-events-none transition-[width,opacity] duration-[var(--duration-slow)]"
+              : "cute-immersive-sidebar hidden h-full w-[var(--apple-sidebar-width)] shrink-0 transition-[width,opacity] duration-[var(--duration-slow)] lg:block"
           }
         >
           <ConversationSidebar {...sidebarSharedProps} />
@@ -1743,7 +1751,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
               <button
                 type="button"
                 onClick={() => setMobileSidebarOpen(true)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-chat-text-soft transition-colors hover:bg-black/5 hover:text-chat-text"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-chat-text-soft transition-colors hover:bg-sidebar-hover hover:text-chat-text"
                 aria-label="打开侧边栏"
                 aria-haspopup="dialog"
                 aria-expanded={mobileSidebarOpen}
@@ -1761,7 +1769,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                   setWorkspaceImmersive(false);
                   createNewChat();
                 }}
-                className="rounded-lg px-2.5 py-1.5 text-ui-caption font-normal text-chat-text-soft transition-colors hover:bg-black/5 hover:text-chat-text"
+                className="rounded-lg px-2.5 py-1.5 text-ui-caption font-normal text-chat-text-soft transition-colors hover:bg-sidebar-hover hover:text-chat-text"
               >
                 新建
               </button>
@@ -1786,45 +1794,45 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
           ) : null}
           <div className={contentContainerClassName}>
             {activeView === "mrag" ? (
-              <WorkspaceContent>
+              <WorkspaceContent viewKey={activeView}>
                 <LazyWorkspaceMRag embedded />
               </WorkspaceContent>
             ) : activeView === "image-generation" ? (
-              <WorkspaceContent>
+              <WorkspaceContent viewKey={activeView}>
                 <LazyWorkspaceImageGeneration embedded />
               </WorkspaceContent>
             ) : activeView === "sub-agents" ? (
-              <WorkspaceContent>
+              <WorkspaceContent viewKey={activeView}>
                 <LazySubAgentAdmin embedded />
               </WorkspaceContent>
             ) : activeView === "models" ? (
-              <WorkspaceContent>
+              <WorkspaceContent viewKey={activeView}>
                 <LazyModelAdmin embedded />
               </WorkspaceContent>
             ) : activeView === "capabilities" ? (
-              <WorkspaceContent>
+              <WorkspaceContent viewKey={activeView}>
                 <LazyCapabilityLibrary embedded />
               </WorkspaceContent>
             ) : activeView === "tools" ? (
-              <WorkspaceContent>
+              <WorkspaceContent viewKey={activeView}>
                 <LazyToolCatalog
                   embedded
                   onStartToolTask={handleStartToolTask}
                 />
               </WorkspaceContent>
             ) : activeView === "featured" ? (
-              <WorkspaceContent>
+              <WorkspaceContent viewKey={activeView}>
                 <LazyFeaturedConversations
                   embedded
                   initialFeaturedId={featuredEntryId}
                 />
               </WorkspaceContent>
             ) : activeView === "task-review" ? (
-              <WorkspaceContent>
+              <WorkspaceContent viewKey={activeView}>
                 <LazyTaskReview embedded />
               </WorkspaceContent>
             ) : activeView === "channels" ? (
-              <WorkspaceContent>
+              <WorkspaceContent viewKey={activeView}>
                 <LazyChannelAdmin embedded />
               </WorkspaceContent>
             ) : (

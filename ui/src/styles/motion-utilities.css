@@ -35,6 +35,15 @@ html:focus-within {
 /* 浮层（下拉 / popover / 对话框 / tooltip）只保留淡入淡出：
      清除 tw-animate-css 的缩放与位移变量，让 animate-in/out 退化为纯透明度变化。
      enter 与 exit 使用不同变量名，需分别清除。 */
+/* 层叠洞收口：MRag 抽屉与沉浸侧栏的 transition 写在 Tailwind
+      utilities 层，压过 @layer base 的 reduced 规则，reduced 下仍
+      滑动/改宽。这里在 skin 层统一收成只淡入（位移/宽度瞬时到达）。 */
+.mrag-drawer,
+  .cute-immersive-sidebar {
+    transition-property: opacity !important;
+    transition-duration: var(--duration-reduced) !important;
+  }
+
 [data-slot$="-content"],
   [data-slot$="-overlay"] {
     --tw-enter-scale: 1;

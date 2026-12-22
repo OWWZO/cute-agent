@@ -27,7 +27,7 @@ function ToolbarButton({ label, onClick, disabled, children }: ToolbarButtonProp
   return (
     <button
       type="button"
-      className="inline-flex h-7 w-7 items-center justify-center rounded-md text-chat-text-muted transition-colors hover:bg-black/[0.05] hover:text-chat-text disabled:opacity-40"
+      className="inline-flex h-7 w-7 items-center justify-center rounded-md text-chat-text-muted transition-colors hover:bg-sidebar-hover hover:text-chat-text disabled:opacity-40"
       title={label}
       aria-label={label}
       disabled={disabled}
@@ -238,7 +238,7 @@ const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProp
         <button
           type="button"
           onClick={onBack}
-          className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-ui-base font-normal text-chat-text transition-colors hover:bg-black/[0.04]"
+          className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-ui-base font-normal text-chat-text transition-colors hover:bg-sidebar-hover"
         >
           <ArrowLeft className="h-[18px] w-[18px] text-chat-text-muted" />
           返回

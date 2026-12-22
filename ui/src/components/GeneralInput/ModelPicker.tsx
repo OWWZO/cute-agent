@@ -16,6 +16,10 @@ type Props = {
   value: string;
   onChange: (modelId: string) => void;
   disabled?: boolean;
+  /** 目录三态；缺省按 ready 处理（已有模型时不影响）。error 时触发器可点开重试。 */
+  catalogStatus?: "loading" | "ready" | "error";
+  catalogError?: string | null;
+  onRetryCatalog?: () => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   triggerClassName?: (active?: boolean, disabled?: boolean) => string;
@@ -68,11 +72,19 @@ const ModelPicker: CuteType.FC<Props> = ({
   value,
   onChange,
   disabled,
+  catalogStatus = "ready",
+  catalogError,
+  onRetryCatalog,
   open,
   onOpenChange,
   triggerClassName,
 }) => {
   const isEmpty = models.length === 0;
+  const isLoading = isEmpty && catalogStatus === "loading";
+  const isError = isEmpty && catalogStatus === "error";
+  // 只有加载中 / 空目录才禁用；失败态保留可点触发器，点开菜单里重试，
+  // 不再永久停在「模型列表加载中」。
+  const triggerDisabled = disabled || isLoading || (isEmpty && !isError);
   // 未命中目录时回退显示原始 value，不冒充 models[0]。
   const current = models.find((model) => matchesSelectedModel(model, value));
   const triggerLabel = current
@@ -83,16 +95,29 @@ const ModelPicker: CuteType.FC<Props> = ({
 
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
-      <SimpleTooltip label={isEmpty ? "模型列表加载中" : "选择本轮模型"}>
+      <SimpleTooltip
+        label={
+          isLoading
+            ? "模型列表加载中"
+            : isError
+              ? "模型列表加载失败，点击重试"
+              : isEmpty
+                ? "暂无可用模型"
+                : "选择本轮模型"
+        }
+      >
         <span className="inline-flex">
           <DropdownMenuTrigger asChild>
             <button
               type="button"
               // 目录未就绪时保留触发器（禁用），避免工具条因控件消失而抖动。
-              disabled={disabled || isEmpty}
+              disabled={triggerDisabled}
+              aria-label={
+                isError ? "模型列表加载失败，点击重试" : undefined
+              }
               className={
                 triggerClassName
-                  ? triggerClassName(Boolean(value), disabled || isEmpty)
+                  ? triggerClassName(Boolean(value), triggerDisabled)
                   : undefined
               }
             >
@@ -112,6 +137,23 @@ const ModelPicker: CuteType.FC<Props> = ({
         <DropdownMenuLabel className="px-2 pb-1 pt-1.5 text-ui-sm font-semibold text-foreground-subtle">
           模型
         </DropdownMenuLabel>
+        {isError ? (
+          <div className="px-2 pb-2 pt-1" role="alert">
+            <p className="text-ui-sm leading-5 text-danger">
+              {catalogError || "模型列表加载失败"}
+            </p>
+            <button
+              type="button"
+              className="mt-1.5 rounded-md px-2 py-1 text-ui-sm font-normal text-action transition-colors hover:bg-hover"
+              onClick={() => {
+                onRetryCatalog?.();
+                onOpenChange(false);
+              }}
+            >
+              重新加载
+            </button>
+          </div>
+        ) : null}
         {/* 真 RadioItem：方向键 / typeahead / aria-checked 都由 Radix 给，
             选中底色与键盘焦点底色分开，选中态不只靠一枚勾。 */}
         <DropdownMenuRadioGroup

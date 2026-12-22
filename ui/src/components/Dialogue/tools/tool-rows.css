@@ -1004,22 +1004,6 @@
   color: var(--apple-label-2);
 }
 
-@keyframes cute-tool-stream-blink {
-  50% {
-    opacity: 0;
-  }
-}
-
-@keyframes cute-tool-stream-pulse {
-  0%,
-  100% {
-    opacity: 0.35;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
 /* 子智能体名（对齐 ZCode `AgentNameText`）：等宽 + 中粗 + 名字散列着色。
    色值取 ZCode `SUBAGENT_TEXT_COLOR_CLASS` 的 Tailwind 调色板（*-700 / 暗色 *-300），
    直接写死在这里 —— 避免依赖 Tailwind 默认色板是否被保留，也免得再引一层 arbitrary class。

@@ -169,6 +169,9 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
   const promptContexts = useComposerPromptContexts(sessionId);
   const {
     models,
+    catalogStatus,
+    catalogError,
+    retryCatalog,
     selectedModel,
     handleModelChange,
     currentModelMeta,
@@ -700,6 +703,9 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
               setThinkingEffort(effort);
             }}
             models={models}
+            catalogStatus={catalogStatus}
+            catalogError={catalogError}
+            onRetryCatalog={retryCatalog}
             selectedModel={selectedModel}
             onModelChange={handleModelChange}
             contextUsage={contextUsage}

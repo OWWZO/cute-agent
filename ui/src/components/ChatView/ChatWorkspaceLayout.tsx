@@ -19,6 +19,7 @@ import {
 import { cn } from "@/lib/utils";
 import {
   CHAT_PANEL_DEFAULT_SIZE,
+  CHAT_PANEL_MIN_SIZE,
   MAX_LEFT_WIDTH,
   MIN_LEFT_WIDTH,
   panelPercent,
@@ -224,7 +225,13 @@ export default function ChatWorkspaceLayout({
         //    回原值，分隔条拖不动。宽度回写统一走 `groupRef.setLayout()`。
         // 约束始终用常规区间：沉浸模式只走 setLayout(24%)，不再同步改 min/max。
         // 否则退出沉浸的那一帧，宽度恢复会先被旧的 maxSize(28%) 夹住，导致对话区变小。
-        minSize={panelPercent(MIN_LEFT_WIDTH)}
+        // 桌面双栏用像素下限防对话列被百分比压扁；移动 sheet / 左栏
+        // 收起 / 单栏时仍走百分比，不跟 320px 打架。
+        minSize={
+          hasWorkspaceLayout && !isMobileSheet && !isLeftCollapsed
+            ? CHAT_PANEL_MIN_SIZE
+            : panelPercent(MIN_LEFT_WIDTH)
+        }
         maxSize={panelPercent(hasWorkspaceLayout ? MAX_LEFT_WIDTH : 100)}
         defaultSize={CHAT_PANEL_DEFAULT_SIZE}
       >

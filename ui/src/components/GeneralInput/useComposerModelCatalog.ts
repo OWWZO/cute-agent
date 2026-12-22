@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import {
   catalogApi,
@@ -43,20 +43,35 @@ export function resolveInitialCatalogModel(
  * 库值优先（用户上次在这个会话用的模型），其次 sessionStorage，最后目录第一个。
  * 库值也必须通过 enabled 校验——模型可能已被下架。
  */
+/** 模型目录三态：loading / ready（含空目录）/ error，失败不再永久冒充「加载中」。 */
+export type ModelCatalogStatus = "loading" | "ready" | "error";
+
 export function useComposerModelCatalog(
   sessionId: string,
   sessionModel: string | null
 ) {
   const [models, setModels] = useState<CatalogModelRecord[]>([]);
   const [selectedModel, setSelectedModel] = useState("");
+  const [catalogStatus, setCatalogStatus] =
+    useState<ModelCatalogStatus>("loading");
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
+  const retryCatalog = useCallback(
+    () => setReloadToken((token) => token + 1),
+    []
+  );
 
   const modelStorageKey = `cute:selected-model:${sessionId}`;
 
   useEffect(() => {
-    // 目录失败不阻断对话；空列表表示使用后端默认模型。
+    let cancelled = false;
+    setCatalogStatus("loading");
+    // 目录失败不阻断对话（仍可用后端默认模型），但状态必须如实暴露给
+    // 选择器渲染失败+重试，不能让空列表永久停在「加载中」禁用态。
     void catalogApi
       .listModels()
       .then((list) => {
+        if (cancelled) return;
         const enabled = getEnabledCatalogModels(list);
         const stored = window.sessionStorage.getItem(modelStorageKey) || "";
         const initial = resolveInitialCatalogModel(
@@ -66,15 +81,25 @@ export function useComposerModelCatalog(
         );
 
         setModels(enabled);
+        setCatalogStatus("ready");
+        setCatalogError(null);
         setSelectedModel(initial.model);
         if (initial.usedFallback && initial.model) {
           window.sessionStorage.setItem(modelStorageKey, initial.model);
         }
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        if (cancelled) return;
         setModels([]);
+        setCatalogStatus("error");
+        setCatalogError(
+          error instanceof Error ? error.message : "模型列表加载失败"
+        );
       });
-  }, [modelStorageKey, sessionModel]);
+    return () => {
+      cancelled = true;
+    };
+  }, [modelStorageKey, reloadToken, sessionModel]);
 
   const handleModelChange = (modelId: string) => {
     setSelectedModel(modelId);
@@ -93,6 +118,9 @@ export function useComposerModelCatalog(
 
   return {
     models,
+    catalogStatus,
+    catalogError,
+    retryCatalog,
     selectedModel,
     handleModelChange,
     currentModelMeta,

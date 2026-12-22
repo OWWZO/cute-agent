@@ -86,6 +86,29 @@ describe("shouldAutoFollowWorkspaceTask", () => {
     ).toBe(false);
   });
 
+  it("改图出新图 → 工作区已可见/有 tab 也自动切到新图", () => {
+    expect(
+      shouldAutoFollowWorkspaceTask({
+        ...base,
+        workspaceVisible: true,
+        hasTabs: true,
+        switchToNewImage: true,
+      })
+    ).toBe(true);
+  });
+
+  it("改图出新图但用户手动关过工作区 → 不弹回", () => {
+    expect(
+      shouldAutoFollowWorkspaceTask({
+        ...base,
+        workspaceVisible: true,
+        hasTabs: true,
+        userClosedWorkspace: true,
+        switchToNewImage: true,
+      })
+    ).toBe(false);
+  });
+
   it("还有 tab → 不需要自动跟随兜底", () => {
     expect(shouldAutoFollowWorkspaceTask({
       ...base,

@@ -58,16 +58,6 @@
   /* 静态状态灯：循环预算只留工具圆点+光标 */
 }
 
-@keyframes cuteStatusPulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--apple-warning) 34%, transparent);
-  }
-  60% {
-    box-shadow: 0 0 0 4px transparent;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
 .cute-status-dot.is-running {
     animation: none;
@@ -506,15 +496,6 @@
 .cute-dot--running {
   background: var(--apple-accent);
   /* 静态：同上 */
-}
-
-@keyframes cute-dot-pulse {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--apple-accent) 40%, transparent);
-  }
-  100% {
-    box-shadow: 0 0 0 6px transparent;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

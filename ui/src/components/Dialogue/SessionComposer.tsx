@@ -46,6 +46,11 @@ const SessionComposer = ({
 }: Props) => {
   const [query, setQuery] = useState("");
   const [models, setModels] = useState<CatalogModelRecord[]>([]);
+  const [catalogStatus, setCatalogStatus] = useState<
+    "loading" | "ready" | "error"
+  >("loading");
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [catalogReloadToken, setCatalogReloadToken] = useState(0);
   const [model, setModel] = useState(sessionModel ?? "");
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -57,6 +62,7 @@ const SessionComposer = ({
   useEffect(() => {
     let cancelled = false;
     const loadModels = async () => {
+      setCatalogStatus("loading");
       try {
         const list = await catalogApi.listModels();
         if (cancelled) {
@@ -66,6 +72,8 @@ const SessionComposer = ({
           (item) => (item.status ?? 1) === 1
         );
         setModels(enabled);
+        setCatalogStatus("ready");
+        setCatalogError(null);
         setModel((prev) => {
           if (prev && enabled.some((item) => item.modelId === prev)) {
             return prev;
@@ -78,13 +86,17 @@ const SessionComposer = ({
         }
         console.error("加载模型目录失败，会话输入框退回默认模型", error);
         setModels([]);
+        setCatalogStatus("error");
+        setCatalogError(
+          error instanceof Error ? error.message : "模型列表加载失败"
+        );
       }
     };
     void loadModels();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [catalogReloadToken]);
 
   const canSubmit = useMemo(
     () => !disabled && !submitting && query.trim().length > 0,
@@ -236,9 +248,14 @@ const SessionComposer = ({
         />
         <ModelPicker
           models={models}
+          catalogStatus={catalogStatus}
+          catalogError={catalogError}
+          onRetryCatalog={() =>
+            setCatalogReloadToken((token) => token + 1)
+          }
           value={model}
           onChange={setModel}
-          disabled={disabled || models.length === 0}
+          disabled={disabled}
           open={modelMenuOpen}
           onOpenChange={setModelMenuOpen}
           triggerClassName={(active, isDisabled) =>

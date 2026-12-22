@@ -568,7 +568,7 @@ const PptxViewer: React.FC<{ data: ArrayBuffer; className?: string }> = ({
   }
   if (!document) {
     return (
-      <div className={cn("flex h-full items-center justify-center bg-white", className)}>
+      <div className={cn("flex h-full items-center justify-center bg-background", className)}>
         <Loading className={LOADING_CLASS} />
       </div>
     );
@@ -779,7 +779,7 @@ const PptxRenderer: CuteType.FC<PptxRendererProps> = React.memo((props) => {
 
   if (loading) {
     return (
-      <div className={cn("flex h-full min-h-[200px] items-center justify-center bg-white", className)}>
+      <div className={cn("flex h-full min-h-[200px] items-center justify-center bg-background", className)}>
         <Loading className={LOADING_CLASS} />
       </div>
     );

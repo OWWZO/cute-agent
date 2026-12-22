@@ -76,6 +76,8 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
   const [items, setItems] = useState<SubAgentDefinitionRecord[]>([]);
   const [catalog, setCatalog] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
+  // 列表拉取失败：空列表时必须显示失败+重试，不能伪装成「暂无自定义子 Agent」。
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT());
@@ -122,6 +124,7 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
   const refresh = useCallback(async () => {
     // 列表和工具目录并行加载；目录失败可降级为通配符，不阻断定义列表展示。
     setLoading(true);
+    setLoadError(null);
     try {
       if (readOnly) {
         const catalogItems = await catalogApi.listSubAgents();
@@ -165,10 +168,10 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
         return null;
       });
     } catch (error) {
-      toastErrorWithRetry(
-        error instanceof Error ? error.message : "加载子 Agent 列表失败",
-        () => void refresh()
-      );
+      const message =
+        error instanceof Error ? error.message : "加载子 Agent 列表失败";
+      setLoadError(message);
+      toastErrorWithRetry(message, () => void refresh());
     } finally {
       setLoading(false);
     }
@@ -407,7 +410,22 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
               </div>
 
               <div className="workspace-admin-list" aria-busy={loading || undefined}>
-                {items.length === 0 && !loading ? (
+                {items.length === 0 && !loading && loadError ? (
+                  <div className="workspace-admin-empty" role="alert">
+                    <p>子 Agent 列表加载失败</p>
+                    <p className="mt-1 text-ui-sm text-text-muted">{loadError}</p>
+                    <Button
+                      type="button"
+                      variant="action-outline"
+                      size="sm"
+                      className="mt-2"
+                      onClick={() => void refresh()}
+                    >
+                      <RefreshCcw className="h-4 w-4" />
+                      重新加载
+                    </Button>
+                  </div>
+                ) : items.length === 0 && !loading ? (
                   <div className="workspace-admin-empty">
                     <p>暂无自定义子 Agent</p>
                     <Button

@@ -14,6 +14,8 @@ export type QrPhase = "idle" | "loading" | "waiting" | "done" | "expired";
 
 export interface UseChannelBindingsResult {
   loading: boolean;
+  /** 首次/刷新拉取失败。非空且 mine 为空时页面必须显示失败态，不能误显「未绑定」。 */
+  loadError: string | null;
   mine: ChannelBindingMineResp | null;
   qr: QrCreateResp | null;
   qrPhase: QrPhase;
@@ -33,6 +35,7 @@ export interface UseChannelBindingsResult {
  */
 export function useChannelBindings(): UseChannelBindingsResult {
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [mine, setMine] = useState<ChannelBindingMineResp | null>(null);
   const [qr, setQr] = useState<QrCreateResp | null>(null);
   const [qrPhase, setQrPhase] = useState<QrPhase>("idle");
@@ -49,12 +52,17 @@ export function useChannelBindings(): UseChannelBindingsResult {
   }, []);
 
   const reload = useCallback(async () => {
+    setLoading(true);
     try {
       const data = await channelApi.mine();
       setMine(data);
-    } catch {
-      // 拦截器已经给出提示；这里只保证页面不卡在 loading。
-      setMine(null);
+      setLoadError(null);
+    } catch (error) {
+      // 失败不能伪装成「未绑定」：保留上次 mine（有则继续展示），
+      // 把错误留给页面渲染失败态 + 重试。
+      setLoadError(
+        error instanceof Error ? error.message : "加载机器人绑定状态失败"
+      );
     } finally {
       setLoading(false);
     }
@@ -158,6 +166,7 @@ export function useChannelBindings(): UseChannelBindingsResult {
 
   return {
     loading,
+    loadError,
     mine,
     qr,
     qrPhase,

@@ -244,7 +244,7 @@ const HTMLRenderer: CuteType.FC<HTMLRendererProps> = memo((props) => {
   const headerActions = useMemo(() => {
     if (!headerSlot) {
       return pickerButton ? (
-        <div className="absolute right-3 top-3 z-20 flex items-center gap-1 rounded-full bg-white/90 p-0.5 shadow-sm ring-1 ring-black/[0.04]">
+        <div className="absolute right-3 top-3 z-20 flex items-center gap-1 rounded-full bg-surface-raised/90 p-0.5 shadow-sm ring-1 ring-border">
           {pickerButton}
         </div>
       ) : null;
