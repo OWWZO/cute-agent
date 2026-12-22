@@ -1,5 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// 静态渲染不跑 effect：把懒加载样式 mock 成已就绪，测的仍是库接线本身。
+vi.mock('@/lib/openui/loadOpenUiStyles', () => ({
+  isOpenUiStylesLoaded: () => true,
+  loadOpenUiStyles: () => Promise.resolve(),
+}));
 
 import { OpenUiRender } from './OpenUiRender';
 import {

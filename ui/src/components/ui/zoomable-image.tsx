@@ -31,6 +31,8 @@ export function ZoomableImage({
   maskText = "点击放大",
 }: ZoomableImageProps) {
   const [open, setOpen] = useState(false);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const loaded = loadedSrc === src;
 
   return (
     <>
@@ -50,8 +52,23 @@ export function ZoomableImage({
           decoding="async"
           width={width}
           height={height}
-          style={{ aspectRatio: width && height ? `${width} / ${height}` : undefined }}
-          className="block h-auto max-w-full"
+          onLoad={() => setLoadedSrc(src)}
+          onError={() => setLoadedSrc(src)}
+          style={{
+            // 无宽高信息时加载前先占 4:3 占位，避免图片到位时整段对话跳动
+            // 并干扰贴底滚动 / 虚拟列表测高；加载后恢复自然尺寸。
+            aspectRatio:
+              width && height
+                ? `${width} / ${height}`
+                : loaded
+                  ? undefined
+                  : "4 / 3",
+            width:
+              !loaded && !(width && height)
+                ? "min(320px, 80vw)"
+                : undefined,
+          }}
+          className={cn("block h-auto max-w-full", !loaded && "bg-muted")}
         />
         {maskText ? (
           <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/40 text-sm text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
@@ -66,6 +83,7 @@ export function ZoomableImage({
           <img
             src={src}
             alt={alt}
+            decoding="async"
             className="max-h-[92vh] max-w-[96vw] object-contain"
           />
         </DialogContent>

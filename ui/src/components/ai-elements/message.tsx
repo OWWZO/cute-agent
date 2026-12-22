@@ -412,7 +412,9 @@ export function MessageAttachment({
           <img
             alt={filename || "attachment"}
             className="size-full object-cover"
+            decoding="async"
             height={100}
+            loading="lazy"
             src={data.url}
             width={100}
           />

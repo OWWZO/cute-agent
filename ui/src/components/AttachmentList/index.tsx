@@ -139,6 +139,8 @@ function FileThumb({
         <img
           src={file.url}
           alt=""
+          loading="lazy"
+          decoding="async"
           className={cn("rounded-lg object-cover", imageClassName)}
         />
       ) : kind === "img" && imageIconClassName ? (

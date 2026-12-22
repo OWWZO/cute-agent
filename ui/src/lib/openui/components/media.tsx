@@ -108,6 +108,7 @@ function Photo(props: PhotoProps) {
           src={current}
           alt={alt}
           loading="lazy"
+          decoding="async"
           referrerPolicy="no-referrer"
           onLoad={() => setLoaded(current)}
           onError={() => setFailed((list) => [...list, current])}

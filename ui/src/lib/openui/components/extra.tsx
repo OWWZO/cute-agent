@@ -1,8 +1,6 @@
 "use client";
 
 import { defineComponent, useIsStreaming } from "@openuidev/react-lang";
-import katex from "katex";
-import "katex/dist/katex.min.css";
 import { Check, ChevronLeft, ChevronRight, Copy } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -163,14 +161,72 @@ export const Quote = defineComponent({
   ),
 });
 
+type KatexModule = typeof import("katex");
+let katexPromise: Promise<KatexModule> | undefined;
+
+/**
+ * katex 本体 + 样式只在真出现 Math 组件时拉取。此前静态 import 让
+ * extra.tsx 所在的对话 chunk 一进对话就背 katex，与 markdown 公式
+ * 的 lazy/math 路径不一致。样式与实例同 chunk 加载，版本必然一致。
+ */
+function loadKatex(): Promise<KatexModule> {
+  katexPromise ??= Promise.all([
+    import("katex"),
+    import("katex/dist/katex.min.css"),
+  ]).then(
+    ([module]) => module,
+    (error: unknown) => {
+      katexPromise = undefined;
+      throw error;
+    }
+  );
+  return katexPromise;
+}
+
 export const MathBlock = defineComponent({
   name: "Math",
   props: z.object({ tex: z.string(), inline: z.boolean().optional() }),
   description: 'LaTeX formula, e.g. Math("E = mc^2"); inline true to sit in a Text list.',
-  component: ({ props }) => {
-    const html = katex.renderToString(str(props.tex), { displayMode: !props.inline, throwOnError: false, trust: false, strict: "ignore", output: "htmlAndMathml" });
-    // KaTeX escapes its input and is configured without \href or \includegraphics.
-    return props.inline ? <span className="iui-math" dangerouslySetInnerHTML={{ __html: html }} /> : <div className="iui-math is-block" dangerouslySetInnerHTML={{ __html: html }} />;
+  component: function MathView({ props }) {
+    const tex = str(props.tex);
+    const inline = Boolean(props.inline);
+    const [html, setHtml] = useState<string | null>(null);
+    useEffect(() => {
+      let cancelled = false;
+      loadKatex()
+        .then((katex) => {
+          if (cancelled) return;
+          // KaTeX escapes its input and is configured without href or includegraphics.
+          setHtml(
+            katex.default.renderToString(tex, {
+              displayMode: !inline,
+              throwOnError: false,
+              trust: false,
+              strict: "ignore",
+              output: "htmlAndMathml",
+            })
+          );
+        })
+        .catch(() => {
+          if (!cancelled) setHtml(null);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }, [tex, inline]);
+    if (html === null) {
+      // 加载中 / 加载失败：先展示 TeX 原文占位，避免空白与布局跳动。
+      return inline ? (
+        <span className="iui-math">{tex}</span>
+      ) : (
+        <div className="iui-math is-block">{tex}</div>
+      );
+    }
+    return inline ? (
+      <span className="iui-math" dangerouslySetInnerHTML={{ __html: html }} />
+    ) : (
+      <div className="iui-math is-block" dangerouslySetInnerHTML={{ __html: html }} />
+    );
   },
 });
 

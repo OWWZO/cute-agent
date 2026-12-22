@@ -10,10 +10,10 @@ import './components/Dialogue/tools/tool-rows.css';
 import './components/Dialogue/thinking-detail.css';
 import './components/Dialogue/attention-cards.css';
 import './styles/motion-utilities.css';
-// 必须排在 global.css 之后：react-ui 的组件样式都在 `@layer openui` 里，
-// 而层顺序由「首次声明」决定。放到 Tailwind 之前声明，Preflight 的
-// `button { padding: 0; background: transparent }` 会盖掉官方组件的按钮/卡片样式。
-import '@openuidev/react-ui/layered/styles/index.css';
+// OpenUI 样式不在入口静态引入（react-ui 全量约 363KB）：改由
+// lib/openui/loadOpenUiStyles 在首个 OpenUI 程序块渲染时懒加载。
+// 层顺序不变：global.css 已先声明 Tailwind 层，`@layer openui` 后声明仍排在其后，
+// 不会被 Preflight 的 `button { padding: 0; ... }` 盖掉。
 initTheme();
 
 const root = document.getElementById('root');

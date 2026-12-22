@@ -1,9 +1,7 @@
 import { createLibrary } from "@openuidev/react-lang";
 import { actions } from "./actions";
 import { functions } from "./functions";
-import "./components/theme.css";
-import "./components/components.css";
-import "./components/map/map.css";
+// 组件样式不在这里静态引入：统一走 loadOpenUiStyles 懒加载，避免进首屏 CSS。
 import { Chart } from "./components/chart";
 import { Carousel, Celebration, Code, Flashcard, MathBlock, Popover, Quote, YouTube } from "./components/extra";
 import {

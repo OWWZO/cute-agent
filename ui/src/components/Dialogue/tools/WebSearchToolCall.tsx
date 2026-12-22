@@ -164,6 +164,7 @@ export const WebSearchToolCall = memo(function WebSearchToolCall({
                             alt=""
                             className="size-full object-cover"
                             loading="lazy"
+                            decoding="async"
                             referrerPolicy="no-referrer"
                           />
                         </a>

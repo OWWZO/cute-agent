@@ -1,6 +1,4 @@
-import "./components/theme.css";
-import "./components/components.css";
-import "./components/map/map.css";
+// 组件样式不在这里静态引入：统一走 loadOpenUiStyles 懒加载，避免进首屏 CSS。
 
 /**
  * 智能界面默认库：官方 GenUI (`@openuidev/react-ui/genui-lib`) 为主体，

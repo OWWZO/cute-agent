@@ -226,6 +226,8 @@ export const ToolPreviewPanel = memo(function ToolPreviewPanel({
           <img
             src={fileUrl}
             alt={source.title}
+            loading="lazy"
+            decoding="async"
             className="max-h-full max-w-full object-contain"
           />
         </div>

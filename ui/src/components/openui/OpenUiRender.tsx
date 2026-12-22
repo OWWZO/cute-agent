@@ -1,4 +1,4 @@
-import { useCallback, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   Renderer,
   type ActionEvent,
@@ -9,6 +9,10 @@ import {
 import { runLibraryAction } from '@/lib/openui/actions';
 import { library } from '@/lib/openui/library';
 import { legacyLibrary } from '@/lib/openui/library-legacy';
+import {
+  isOpenUiStylesLoaded,
+  loadOpenUiStyles,
+} from '@/lib/openui/loadOpenUiStyles';
 
 export type OpenUiActionHandler = (event: ActionEvent) => void;
 
@@ -51,6 +55,27 @@ export function OpenUiRender({
   onError,
   queryLoader
 }: OpenUiRenderProps) {
+  // 样式懒加载：首个 OpenUI 块等样式到位再渲染，避免无样式闪烁；
+  // 之后 stylesLoaded 常驻，后续块零等待。加载失败也放行渲染（降级无样式，
+  // 好过整块空白），失败不缓存、下个块会重试。
+  const [stylesReady, setStylesReady] = useState(isOpenUiStylesLoaded);
+  useEffect(() => {
+    if (stylesReady) {
+      return;
+    }
+    let cancelled = false;
+    loadOpenUiStyles()
+      .catch(() => undefined)
+      .then(() => {
+        if (!cancelled) {
+          setStylesReady(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [stylesReady]);
+
   const handleAction = useCallback(
     (event: ActionEvent) => {
       const libraryAction = runLibraryAction(event);
@@ -61,6 +86,18 @@ export function OpenUiRender({
     },
     [onAction]
   );
+
+  if (!stylesReady) {
+    return (
+      <div
+        className="flex min-h-30 items-center justify-center text-xs text-chat-text-soft"
+        aria-busy="true"
+        aria-live="polite"
+      >
+        正在准备界面…
+      </div>
+    );
+  }
 
   return (
     <Renderer.Root

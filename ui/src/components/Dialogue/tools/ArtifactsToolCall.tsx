@@ -174,6 +174,7 @@ export const ArtifactsToolCall = memo(function ArtifactsToolCall({
                   alt={file.name || "生成图片"}
                   className="size-full object-cover"
                   loading="lazy"
+                  decoding="async"
                   draggable={false}
                 />
               </button>
