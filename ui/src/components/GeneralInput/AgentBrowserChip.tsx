@@ -7,10 +7,9 @@ import { resolveAgentBrowserLiveViewUrl } from "./agentBrowserUrl";
 
 type Props = {
   disabled?: boolean;
-  onActiveChange?: (active: boolean) => void;
 };
 
-export default function AgentBrowserChip({ disabled, onActiveChange }: Props) {
+export default function AgentBrowserChip({ disabled }: Props) {
   const [status, setStatus] = useState<AgentBrowserStatus | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -72,9 +71,6 @@ export default function AgentBrowserChip({ disabled, onActiveChange }: Props) {
     }
   };
 
-  useEffect(() => {
-    onActiveChange?.(Boolean(status?.exists));
-  }, [status?.exists, onActiveChange]);
   const lastUsedAt = status?.lastUsedAt
     ? new Date(status.lastUsedAt).toLocaleString("zh-CN")
     : null;

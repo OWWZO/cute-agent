@@ -7,8 +7,6 @@ import { resolveBrowserExtensionReady } from "./browserExtensionReady";
 
 type Props = {
   disabled?: boolean;
-  /** 已连接/配对中时上报，供工具栏溢出按钮显示激活徽标。 */
-  onActiveChange?: (active: boolean) => void;
 };
 
 /** relay 的 ws(s) 地址 → 可展示的服务 origin（去掉 path/query）。 */
@@ -20,7 +18,7 @@ function resolveRelayOrigin(relayUrl: string): string {
   }
 }
 
-export default function BrowserRelayChip({ disabled, onActiveChange }: Props) {
+export default function BrowserRelayChip({ disabled }: Props) {
   const [status, setStatus] = useState<BrowserRelayStatus>({ connected: false });
   const [pairing, setPairing] = useState<BrowserPairing | null>(null);
   const [busy, setBusy] = useState(false);
@@ -144,9 +142,6 @@ export default function BrowserRelayChip({ disabled, onActiveChange }: Props) {
   };
 
   const connected = Boolean(status.connected);
-  useEffect(() => {
-    onActiveChange?.(connected || Boolean(pairing));
-  }, [connected, pairing, onActiveChange]);
   const origin = pairing?.relayUrl ? resolveRelayOrigin(pairing.relayUrl) : "";
   let buttonTitle = "连接本机 Chrome/Edge";
   if (connected) {
