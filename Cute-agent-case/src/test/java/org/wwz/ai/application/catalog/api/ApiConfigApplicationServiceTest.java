@@ -63,6 +63,35 @@ public class ApiConfigApplicationServiceTest {
         Assert.assertEquals("responses", repository.updated.getApiMode());
     }
 
+    @Test
+    public void updateMissingRecordReportsNotFoundForFrontendFallback() {
+        ApiConfigApplicationService service = new ApiConfigApplicationService(
+                new InMemoryApiRepository(), new NoRuntime());
+
+        ApplicationResult<Boolean> result = service.updateByApiId(new ApiConfigCommand(
+                null, "api-gone", "https://api.example.com", "key",
+                "/v1/chat/completions", "chat_completions", null, null, 1));
+
+        Assert.assertEquals(ResponseCode.UN_ERROR.getCode(), result.code());
+        Assert.assertTrue(result.info().contains("未找到"));
+    }
+
+    @Test
+    public void updateContractViolationIsIllegalParameterNotUnknownFailure() {
+        InMemoryApiRepository repository = new InMemoryApiRepository();
+        repository.findByIdValue = AiClientApiConfig.builder()
+                .id(1L).apiId("api-1").apiMode("chat_completions").status(1).build();
+        ApiConfigApplicationService service = new ApiConfigApplicationService(
+                repository, new NoRuntime());
+
+        ApplicationResult<Boolean> result = service.updateById(new ApiConfigCommand(
+                1L, "api-1", "https://api.example.com", "key",
+                "/v1/chat/completions", "responses", null, null, 1));
+
+        Assert.assertEquals(ResponseCode.ILLEGAL_PARAMETER.getCode(), result.code());
+        Assert.assertTrue(result.info().contains("responsesPath"));
+    }
+
     private static final class NoRuntime implements ICatalogModelRuntimePort {
         @Override public List<CatalogModel> listUserSelectableModels() { return List.of(); }
         @Override public void invalidateAll() { }

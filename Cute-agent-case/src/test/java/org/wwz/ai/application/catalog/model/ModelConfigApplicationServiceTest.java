@@ -231,6 +231,36 @@ public class ModelConfigApplicationServiceTest {
         Assert.assertNull(repository.updated.getResponsesProbeAt());
     }
 
+    @Test
+    public void createFailureSurfacesSanitizedRootCauseNotUnknownFailure() {
+        Repository repository = new Repository();
+        repository.insertFailure = new RuntimeException(
+                "Duplicate entry 'model-x' for key 'uk_model_id'");
+        ModelConfigApplicationService service = new ModelConfigApplicationService(
+                repository, new Runtime(), new ConnectionTest());
+
+        ApplicationResult<Boolean> result = service.create(new ModelConfigCommand(
+                null, "model-x", "api-1", "Model", "openai", "default", 0, 4096, 1));
+
+        Assert.assertEquals("0001", result.code());
+        Assert.assertTrue(result.info().contains("已存在相同标识"));
+        Assert.assertFalse(result.info().contains("未知失败"));
+    }
+
+    @Test
+    public void updateMissingRecordReportsNotFoundForFrontendFallback() {
+        Repository repository = new Repository();
+        ModelConfigApplicationService service = new ModelConfigApplicationService(
+                repository, new Runtime(), new ConnectionTest());
+
+        ApplicationResult<Boolean> result = service.updateById(new ModelConfigCommand(
+                404L, "model-gone", "api-1", "Model", "openai", "default", 0, 4096, 1));
+
+        Assert.assertEquals("0001", result.code());
+        Assert.assertTrue(result.info().contains("未找到"));
+        Assert.assertNull(repository.updated);
+    }
+
     private static void setField(Object target, String name, Object value) {
         try {
             var field = target.getClass().getDeclaredField(name);
@@ -256,8 +286,13 @@ public class ModelConfigApplicationServiceTest {
         private AiClientModelConfig inserted;
         private AiClientModelConfig updated;
         private List<AiClientModelConfig> matches = List.of();
+        private RuntimeException insertFailure;
 
-        @Override public boolean insert(AiClientModelConfig config) { inserted = config; return true; }
+        @Override public boolean insert(AiClientModelConfig config) {
+            if (insertFailure != null) throw insertFailure;
+            inserted = config;
+            return true;
+        }
         @Override public boolean updateById(AiClientModelConfig config) { updated = config; return true; }
         @Override public boolean updateByModelId(AiClientModelConfig config) { return true; }
         @Override public boolean deleteById(Long id) { return true; }

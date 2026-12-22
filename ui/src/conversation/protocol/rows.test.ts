@@ -608,6 +608,57 @@ describe("conversation row protocol", () => {
     });
   });
 
+  it("normalizes search display with structured items, keeping empty items", () => {
+    expect(
+      normalizeToolDisplay({
+        kind: "search",
+        mode: "find",
+        query: "Controller",
+        path: "src",
+        items: [
+          { path: "src/A.java", line: 12, text: "class AController", extra: "drop" },
+          { path: "src/B.java", count: 3 },
+          { nope: true },
+        ],
+        totalCount: 60,
+        matchCount: 61,
+        truncated: true,
+        extra: "drop",
+      })
+    ).toEqual({
+      kind: "search",
+      mode: "find",
+      query: "Controller",
+      path: "src",
+      items: [
+        {
+          path: "src/A.java",
+          line: 12,
+          text: "class AController",
+          type: undefined,
+          bytes: undefined,
+          count: undefined,
+        },
+        {
+          path: "src/B.java",
+          line: undefined,
+          text: undefined,
+          type: undefined,
+          bytes: undefined,
+          count: 3,
+        },
+      ],
+      totalCount: 60,
+      matchCount: 61,
+      truncated: true,
+    });
+
+    // 空 items = 无匹配，不能被吞成 undefined（那是结果未回/旧帧）。
+    expect(
+      normalizeToolDisplay({ kind: "search", mode: "find", items: [], totalCount: 0 })
+    ).toMatchObject({ items: [], totalCount: 0 });
+  });
+
   it("normalizes web_fetch display with closed fields", () => {
     expect(
       normalizeToolDisplay({

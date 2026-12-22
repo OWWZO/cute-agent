@@ -34,17 +34,20 @@ describe("llmModelAdminApi", () => {
       { isNew: false }
     );
 
+    // silent 关拦截器全局 toast：页面 catch 已 toast 一次，不能双弹。
     expect(apiMock.put).toHaveBeenCalledWith(
       "/api/v1/admin/ai-client-api/update-by-api-id",
       expect.objectContaining({
         apiMode: "responses",
         responsesPath: "/responses",
         completionsPath: "/v1/chat/completions",
-      })
+      }),
+      { silent: true }
     );
     expect(apiMock.put).toHaveBeenCalledWith(
       "/api/v1/admin/ai-client-model/update-by-id",
-      expect.objectContaining({ modelId: "model-7", modelName: "gpt-5", supportsImage: 1 })
+      expect.objectContaining({ modelId: "model-7", modelName: "gpt-5", supportsImage: 1 }),
+      { silent: true }
     );
   });
 
@@ -62,7 +65,59 @@ describe("llmModelAdminApi", () => {
 
     expect(apiMock.put).toHaveBeenCalledWith(
       "/api/v1/admin/ai-client-api/update-by-api-id",
-      expect.objectContaining({ apiMode: "responses" })
+      expect.objectContaining({ apiMode: "responses" }),
+      { silent: true }
     );
+  });
+
+  it("update 报记录不存在时才 fallback create", async () => {
+    apiMock.put.mockRejectedValueOnce(
+      new Error("未找到对应的AI客户端API配置，无法更新")
+    );
+    apiMock.put.mockRejectedValueOnce(
+      new Error("未找到对应的AI客户端模型配置，无法更新")
+    );
+
+    await llmModelAdminApi.upsertBinding(
+      {
+        id: 9,
+        modelId: "model-9",
+        modelName: "gpt-5",
+        baseUrl: "https://api.example.com",
+        apiKey: "test-key",
+      },
+      { isNew: false }
+    );
+
+    expect(apiMock.post).toHaveBeenCalledWith(
+      "/api/v1/admin/ai-client-api/create",
+      expect.objectContaining({ apiId: "api-model-9" }),
+      { silent: true }
+    );
+    expect(apiMock.post).toHaveBeenCalledWith(
+      "/api/v1/admin/ai-client-model/create",
+      expect.objectContaining({ modelId: "model-9" }),
+      { silent: true }
+    );
+  });
+
+  it("update 非 not-found 失败原样抛出，不吞掉去 create", async () => {
+    apiMock.put.mockRejectedValueOnce(
+      new Error("更新 API 配置失败：数据库结构与当前版本不一致（缺少表或字段），请先执行最新数据库迁移后再重试")
+    );
+
+    await expect(
+      llmModelAdminApi.upsertBinding(
+        {
+          id: 10,
+          modelId: "model-10",
+          modelName: "gpt-5",
+          baseUrl: "https://api.example.com",
+          apiKey: "test-key",
+        },
+        { isNew: false }
+      )
+    ).rejects.toThrow("数据库结构与当前版本不一致");
+    expect(apiMock.post).not.toHaveBeenCalled();
   });
 });

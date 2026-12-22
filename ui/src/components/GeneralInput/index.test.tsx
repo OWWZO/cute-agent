@@ -112,6 +112,25 @@ describe("GeneralInput", () => {
     expect(html).not.toContain(">计划<");
   });
 
+  it("已有会话（showBtn=false）仍展示集群模式，锁定禁用并提示新建会话切换", () => {
+    const html = renderToStaticMarkup(
+      <GeneralInput
+        sessionId="session-1"
+        placeholder="请输入问题"
+        showBtn={false}
+        disabled={false}
+        size="default"
+        collaborationMode="cluster"
+        collaborationLocked
+        send={vi.fn()}
+      />
+    );
+
+    expect(html).toContain("集群模式");
+    expect(html).toContain("当前会话已绑定协作模式，请新建会话后切换");
+    expect(html).toMatch(/<button[^>]*disabled[^>]*title="当前会话已绑定协作模式/);
+  });
+
   it("集群会话展示本轮计划按钮", () => {
     const html = renderToStaticMarkup(
       <GeneralInput

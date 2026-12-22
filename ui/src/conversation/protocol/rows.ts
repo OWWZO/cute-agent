@@ -389,6 +389,18 @@ export type ToolDisplay =
       mode: "list" | "find";
       query?: string;
       path?: string;
+      /** 结构化结果条目；undefined = 结果未回/旧帧，[] = 确实无匹配。 */
+      items?: {
+        path?: string;
+        line?: number;
+        text?: string;
+        type?: string;
+        bytes?: number;
+        count?: number;
+      }[];
+      totalCount?: number;
+      matchCount?: number;
+      truncated?: boolean;
     }
   | {
       kind: "web_search";
@@ -1321,6 +1333,30 @@ export function normalizeToolDisplay(value: unknown): ToolDisplay | undefined {
         mode: mode === "list" ? "list" : "find",
         query: optionalString(source.query),
         path: optionalString(source.path),
+        // items 必须保留空数组（无匹配与结果未回是两回事），
+        // displayRecords 会把空数组吞成 undefined，这里单独解析。
+        items: Array.isArray(source.items)
+          ? source.items.flatMap((raw) => {
+              const item = asRecord(raw);
+              if (!item) return [];
+              const itemPath = optionalString(item.path);
+              const text = optionalString(item.text);
+              if (!itemPath && !text) return [];
+              return [
+                {
+                  path: itemPath,
+                  line: optionalNumber(item.line),
+                  text,
+                  type: optionalString(item.type),
+                  bytes: optionalNumber(item.bytes),
+                  count: optionalNumber(item.count),
+                },
+              ];
+            })
+          : undefined,
+        totalCount: optionalNumber(source.totalCount),
+        matchCount: optionalNumber(source.matchCount),
+        truncated: optionalBoolean(source.truncated),
       };
     }
     case "web_search":

@@ -167,39 +167,38 @@ export default function ComposerFooter({
           </button>
         ) : null}
 
-        {showBtn ? (
-          <>
-            <button
-              type="button"
-              aria-pressed={collaborationMode === "cluster"}
-              disabled={disabled || collaborationLocked}
-              className={cn(
-                toolBtnClassName(
-                  collaborationMode === "cluster",
-                  disabled || collaborationLocked
-                ),
-                collaborationMode === "cluster" &&
-                  "bg-brand text-foreground-inverse hover:bg-brand/90 hover:text-foreground-inverse"
-              )}
-              title={
-                collaborationLocked
-                  ? "当前会话已绑定协作模式，请新建会话后切换"
-                  : "由通用协调者统一调度多个智能体"
-              }
-              onClick={() =>
-                onCollaborationModeChange?.(
-                  collaborationMode === "cluster" ? "normal" : "cluster"
-                )
-              }
-            >
-              <NetworkIcon className="size-3.5 shrink-0" />
-              <span className="cute-composer-tool-label truncate">集群模式</span>
-            </button>
-          </>
-        ) : null}
+        {/* 集群模式常驻展示，不跟 showBtn 门控：已有会话页 showBtn=false
+            时也要能看到当前模式，只是 collaborationLocked 禁用并提示
+            新建会话后切换（真切换是后端语义变更，不在这里做）。
+            与思考开关脱门控同一理由。 */}
+        <button
+          type="button"
+          aria-pressed={collaborationMode === "cluster"}
+          disabled={disabled || collaborationLocked}
+          className={cn(
+            toolBtnClassName(
+              collaborationMode === "cluster",
+              disabled || collaborationLocked
+            ),
+            collaborationMode === "cluster" &&
+              "bg-brand text-foreground-inverse hover:bg-brand/90 hover:text-foreground-inverse"
+          )}
+          title={
+            collaborationLocked
+              ? "当前会话已绑定协作模式，请新建会话后切换"
+              : "由通用协调者统一调度多个智能体"
+          }
+          onClick={() =>
+            onCollaborationModeChange?.(
+              collaborationMode === "cluster" ? "normal" : "cluster"
+            )
+          }
+        >
+          <NetworkIcon className="size-3.5 shrink-0" />
+          <span className="cute-composer-tool-label truncate">集群模式</span>
+        </button>
 
-        {/* 思考是逐轮控制、只看当前模型是否支持，不跟集群模式一起
-            被 showBtn 门控：会话页 showBtn=false 时切到支持思考的
+        {/* 思考是逐轮控制、只看当前模型是否支持，不被 showBtn 门控：会话页 showBtn=false 时切到支持思考的
             模型也必须能开（与模型选择器不进高级工具条同一理由）。 */}
         <ThinkingToggle
           supported={supportsThinking}

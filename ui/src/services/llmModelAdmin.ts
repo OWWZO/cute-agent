@@ -85,62 +85,86 @@ export function isFallbackModelUsage(value?: string) {
 const API_BASE = "/api/v1/admin/ai-client-api";
 const MODEL_BASE = "/api/v1/admin/ai-client-model";
 
+/**
+ * 本服务的唯一调用方是模型管理页，它对每个失败都自己 toast 一次。
+ * 这里全部 silent 关掉 request 拦截器的全局 toast，否则同一次失败
+ * 弹两条（拦截器一条 + 页面 catch 一条）。
+ */
+const SILENT = { silent: true } as const;
+
+/** 后端 update 对「记录不存在」回的明确文案；只有它才允许 fallback create。 */
+export function isNotFoundError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return /未找到|不存在|not found/i.test(message);
+}
+
 export const llmModelAdminApi = {
   listApis: () =>
-    api.get<LlmApiRecord[]>(`${API_BASE}/query-all`) as unknown as Promise<
+    api.get<LlmApiRecord[]>(`${API_BASE}/query-all`, undefined, SILENT) as unknown as Promise<
       LlmApiRecord[]
     >,
 
   listEnabledApis: () =>
-    api.get<LlmApiRecord[]>(`${API_BASE}/query-enabled`) as unknown as Promise<
+    api.get<LlmApiRecord[]>(`${API_BASE}/query-enabled`, undefined, SILENT) as unknown as Promise<
       LlmApiRecord[]
     >,
 
   listModels: () =>
-    api.get<LlmModelRecord[]>(`${MODEL_BASE}/query-all`) as unknown as Promise<
+    api.get<LlmModelRecord[]>(`${MODEL_BASE}/query-all`, undefined, SILENT) as unknown as Promise<
       LlmModelRecord[]
     >,
 
   listEnabledModels: () =>
     api.get<LlmModelRecord[]>(
-      `${MODEL_BASE}/query-enabled`
+      `${MODEL_BASE}/query-enabled`,
+      undefined,
+      SILENT
     ) as unknown as Promise<LlmModelRecord[]>,
 
   createApi: (payload: LlmApiRecord) =>
-    api.post<boolean>(`${API_BASE}/create`, payload) as unknown as Promise<boolean>,
+    api.post<boolean>(`${API_BASE}/create`, payload, SILENT) as unknown as Promise<boolean>,
 
   updateApi: (payload: LlmApiRecord) =>
     api.put<boolean>(
       `${API_BASE}/update-by-api-id`,
-      payload
+      payload,
+      SILENT
     ) as unknown as Promise<boolean>,
 
   deleteApi: (apiId: string) =>
     api.delete<boolean>(
-      `${API_BASE}/delete-by-api-id/${encodeURIComponent(apiId)}`
+      `${API_BASE}/delete-by-api-id/${encodeURIComponent(apiId)}`,
+      undefined,
+      SILENT
     ) as unknown as Promise<boolean>,
 
   createModel: (payload: LlmModelWritePayload) =>
     api.post<boolean>(
       `${MODEL_BASE}/create`,
-      payload
+      payload,
+      SILENT
     ) as unknown as Promise<boolean>,
 
   updateModel: (payload: LlmModelWritePayload) =>
     api.put<boolean>(
       `${MODEL_BASE}/update-by-id`,
-      payload
+      payload,
+      SILENT
     ) as unknown as Promise<boolean>,
 
   deleteModel: (id: number) =>
     api.delete<boolean>(
-      `${MODEL_BASE}/delete-by-id/${id}`
+      `${MODEL_BASE}/delete-by-id/${id}`,
+      undefined,
+      SILENT
     ) as unknown as Promise<boolean>,
 
   /** 真发一次极小请求测选中的具体模型配置 */
   testConnectionById: (id: number) =>
     api.post<{ ok: boolean; ms: number; message?: string }>(
-      `${MODEL_BASE}/test-by-id/${id}`
+      `${MODEL_BASE}/test-by-id/${id}`,
+      undefined,
+      SILENT
     ) as unknown as Promise<{ ok: boolean; ms: number; message?: string }>,
 
   probeResponsesById: (id: number) =>
@@ -153,7 +177,7 @@ export const llmModelAdminApi = {
       ok: boolean;
       ms: number;
       message?: string;
-    }>(`${MODEL_BASE}/probe-responses-by-id/${id}`) as unknown as Promise<{
+    }>(`${MODEL_BASE}/probe-responses-by-id/${id}`, undefined, SILENT) as unknown as Promise<{
       modelId: string;
       apiId: string;
       status: ResponsesProbeStatus;
@@ -226,14 +250,19 @@ export const llmModelAdminApi = {
       if (payload.id == null) {
         throw new Error("模型配置缺少记录 ID");
       }
+      // 只对「记录不存在」fallback create：其它失败（重名、缺迁移、
+      // 数据库连不上等）原样抛给页面报根因，不能吞掉再 create 一次
+      // 把真因盖成「已存在」之类的二次错误。
       try {
         await llmModelAdminApi.updateApi(apiBody);
-      } catch {
+      } catch (error) {
+        if (!isNotFoundError(error)) throw error;
         await llmModelAdminApi.createApi(apiBody);
       }
       try {
         await llmModelAdminApi.updateModel(modelBody);
-      } catch {
+      } catch (error) {
+        if (!isNotFoundError(error)) throw error;
         await llmModelAdminApi.createModel(modelBody);
       }
     }

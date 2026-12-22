@@ -1453,6 +1453,91 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     expect(listHtml).not.toContain("cute-tool-row-toggle");
   });
 
+  it("search 有结构化 items 时列表渲染，原始 JSON 降到调用详情", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "workspace_grep",
+          status: "success",
+          inputText: '{"pattern":"Controller"}',
+          output: {
+            text: '{"filenames":["src/A.java"],"numFiles":60}',
+            display: {
+              kind: "search",
+              mode: "find",
+              query: "Controller",
+              path: "src",
+              items: [
+                { path: "src/A.java", line: 12, text: "public class AController {" },
+                { path: "src/B.java", line: 3, text: "// Controller 入口" },
+              ],
+              totalCount: 60,
+              matchCount: 60,
+              truncated: true,
+            },
+          },
+        })
+      )
+    );
+
+    expect(html).toContain("src/A.java");
+    expect(html).toContain(":12");
+    expect(html).toContain("public class AController {");
+    expect(html).toContain("共 60 条");
+    expect(html).toContain("仅显示前 2 条，共 60 条");
+    // 原始 JSON 不在主层级：详情默认折叠，静态渲染不出现 numFiles 原文
+    expect(html).not.toContain("numFiles");
+    expect(html).toContain("调用详情");
+  });
+
+  it("search 空 items 显示无匹配，list 条目带类型与大小", () => {
+    const emptyHtml = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "workspace_glob",
+          status: "success",
+          output: {
+            text: "",
+            display: {
+              kind: "search",
+              mode: "find",
+              query: "**/*.rs",
+              items: [],
+              totalCount: 0,
+            },
+          },
+        })
+      )
+    );
+    expect(emptyHtml).toContain("无匹配结果");
+
+    const listHtml = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "workspace_list",
+          status: "success",
+          output: {
+            text: "",
+            display: {
+              kind: "search",
+              mode: "list",
+              path: "src",
+              items: [
+                { path: "components", type: "DIR" },
+                { path: "app.ts", type: "FILE", bytes: 1234 },
+              ],
+              totalCount: 2,
+            },
+          },
+        })
+      )
+    );
+    expect(listHtml).toContain("共 2 个条目");
+    expect(listHtml).toContain("目录");
+    expect(listHtml).toContain("app.ts");
+    expect(listHtml).toContain("1.2 KB");
+  });
+
   it("todo 展示当前步骤、完成计数和步骤列表", () => {
     const html = renderToStaticMarkup(
       expandedViewOf(

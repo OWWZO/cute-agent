@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.wwz.ai.application.catalog.api.ApiConfigCommand;
 import org.wwz.ai.application.catalog.api.ApiConfigQueryCommand;
 import org.wwz.ai.application.catalog.ApplicationResult;
+import org.wwz.ai.application.catalog.CatalogErrorMessages;
 import org.wwz.ai.domain.agent.catalog.model.AiClientApiConfig;
 import org.wwz.ai.domain.agent.catalog.model.AiClientModelConfig;
 import org.wwz.ai.domain.agent.catalog.port.IAiClientApiConfigRepository;
@@ -53,7 +54,7 @@ public class ApiConfigApplicationService {
             return ApplicationResult.failure(ResponseCode.ILLEGAL_PARAMETER, e.getMessage(), false);
         } catch (Exception e) {
             log.error("创建 AI 客户端 API 配置失败", e);
-            return ApplicationResult.failure(ResponseCode.UN_ERROR, ResponseCode.UN_ERROR.getInfo(), false);
+            return ApplicationResult.failure(ResponseCode.UN_ERROR, CatalogErrorMessages.userFacing("创建 API 配置", e), false);
         }
     }
 
@@ -63,6 +64,11 @@ public class ApiConfigApplicationService {
         }
         try {
             AiClientApiConfig existing = repository.findById(command.id()).orElse(null);
+            if (existing == null) {
+                // 同模型配置：只对「记录不存在」让前端 fallback create。
+                return ApplicationResult.failure(ResponseCode.UN_ERROR,
+                        "未找到对应的AI客户端API配置，无法更新", false);
+            }
             AiClientApiConfig config = toConfig(command);
             mergeMissingApiFields(config, existing);
             assertApiContract(config);
@@ -73,9 +79,11 @@ public class ApiConfigApplicationService {
                 modelRuntimePort.invalidateAll();
             }
             return ApplicationResult.success(changed);
+        } catch (IllegalArgumentException e) {
+            return ApplicationResult.failure(ResponseCode.ILLEGAL_PARAMETER, e.getMessage(), false);
         } catch (Exception e) {
             log.error("根据 ID 更新 AI 客户端 API 配置失败", e);
-            return ApplicationResult.failure(ResponseCode.UN_ERROR, ResponseCode.UN_ERROR.getInfo(), false);
+            return ApplicationResult.failure(ResponseCode.UN_ERROR, CatalogErrorMessages.userFacing("更新 API 配置", e), false);
         }
     }
 
@@ -85,6 +93,10 @@ public class ApiConfigApplicationService {
         }
         try {
             AiClientApiConfig existing = repository.findByApiId(command.apiId()).orElse(null);
+            if (existing == null) {
+                return ApplicationResult.failure(ResponseCode.UN_ERROR,
+                        "未找到对应的AI客户端API配置，无法更新", false);
+            }
             AiClientApiConfig config = toConfig(command);
             mergeMissingApiFields(config, existing);
             assertApiContract(config);
@@ -95,9 +107,11 @@ public class ApiConfigApplicationService {
                 modelRuntimePort.invalidateAll();
             }
             return ApplicationResult.success(changed);
+        } catch (IllegalArgumentException e) {
+            return ApplicationResult.failure(ResponseCode.ILLEGAL_PARAMETER, e.getMessage(), false);
         } catch (Exception e) {
             log.error("根据 API ID 更新 AI 客户端 API 配置失败", e);
-            return ApplicationResult.failure(ResponseCode.UN_ERROR, ResponseCode.UN_ERROR.getInfo(), false);
+            return ApplicationResult.failure(ResponseCode.UN_ERROR, CatalogErrorMessages.userFacing("更新 API 配置", e), false);
         }
     }
 
@@ -110,7 +124,7 @@ public class ApiConfigApplicationService {
             return ApplicationResult.success(changed);
         } catch (Exception e) {
             log.error("根据 ID 删除 AI 客户端 API 配置失败", e);
-            return ApplicationResult.failure(ResponseCode.UN_ERROR, ResponseCode.UN_ERROR.getInfo(), false);
+            return ApplicationResult.failure(ResponseCode.UN_ERROR, CatalogErrorMessages.userFacing("删除 API 配置", e), false);
         }
     }
 
@@ -123,7 +137,7 @@ public class ApiConfigApplicationService {
             return ApplicationResult.success(changed);
         } catch (Exception e) {
             log.error("根据 API ID 删除 AI 客户端 API 配置失败", e);
-            return ApplicationResult.failure(ResponseCode.UN_ERROR, ResponseCode.UN_ERROR.getInfo(), false);
+            return ApplicationResult.failure(ResponseCode.UN_ERROR, CatalogErrorMessages.userFacing("删除 API 配置", e), false);
         }
     }
 
@@ -135,7 +149,7 @@ public class ApiConfigApplicationService {
                             ResponseCode.UN_ERROR, "未找到对应的AI客户端API配置", null));
         } catch (Exception e) {
             log.error("根据 ID 查询 AI 客户端 API 配置失败", e);
-            return ApplicationResult.failure(ResponseCode.UN_ERROR, ResponseCode.UN_ERROR.getInfo(), null);
+            return ApplicationResult.failure(ResponseCode.UN_ERROR, CatalogErrorMessages.userFacing("查询 API 配置", e), null);
         }
     }
 
@@ -147,7 +161,7 @@ public class ApiConfigApplicationService {
                             ResponseCode.UN_ERROR, "未找到对应的AI客户端API配置", null));
         } catch (Exception e) {
             log.error("根据 API ID 查询 AI 客户端 API 配置失败", e);
-            return ApplicationResult.failure(ResponseCode.UN_ERROR, ResponseCode.UN_ERROR.getInfo(), null);
+            return ApplicationResult.failure(ResponseCode.UN_ERROR, CatalogErrorMessages.userFacing("查询 API 配置", e), null);
         }
     }
 
@@ -156,7 +170,7 @@ public class ApiConfigApplicationService {
             return ApplicationResult.success(repository.findEnabled());
         } catch (Exception e) {
             log.error("查询所有启用的 AI 客户端 API 配置失败", e);
-            return ApplicationResult.failure(ResponseCode.UN_ERROR, ResponseCode.UN_ERROR.getInfo(), null);
+            return ApplicationResult.failure(ResponseCode.UN_ERROR, CatalogErrorMessages.userFacing("查询 API 配置列表", e), null);
         }
     }
 
@@ -186,7 +200,7 @@ public class ApiConfigApplicationService {
             return ApplicationResult.success(page);
         } catch (Exception e) {
             log.error("分页查询 AI 客户端 API 配置列表失败", e);
-            return ApplicationResult.failure(ResponseCode.UN_ERROR, ResponseCode.UN_ERROR.getInfo(), null);
+            return ApplicationResult.failure(ResponseCode.UN_ERROR, CatalogErrorMessages.userFacing("查询 API 配置列表", e), null);
         }
     }
 
@@ -195,7 +209,7 @@ public class ApiConfigApplicationService {
             return ApplicationResult.success(repository.findAll());
         } catch (Exception e) {
             log.error("查询所有 AI 客户端 API 配置失败", e);
-            return ApplicationResult.failure(ResponseCode.UN_ERROR, ResponseCode.UN_ERROR.getInfo(), null);
+            return ApplicationResult.failure(ResponseCode.UN_ERROR, CatalogErrorMessages.userFacing("查询 API 配置列表", e), null);
         }
     }
 

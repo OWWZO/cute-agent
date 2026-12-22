@@ -508,6 +508,21 @@
   color: var(--apple-label-3);
 }
 
+/* 双 gutter（旧行号 | 新行号）：增行旧侧留空、删行新侧留空，
+   两列等宽右对齐，行号位数变化时正文不跳。 */
+.cute-diff-gutter.is-dual {
+  display: flex;
+  width: auto;
+  min-width: 7ch;
+  gap: var(--space-2);
+  text-align: right;
+}
+
+.cute-diff-gutter-num {
+  flex: 1;
+  min-width: 3ch;
+}
+
 .cute-diff-row.is-added .cute-diff-gutter {
   background: color-mix(in srgb, var(--apple-success-soft) 18%, var(--apple-bg-pearl));
   box-shadow: inset 3px 0 0 var(--apple-success-soft);

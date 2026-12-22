@@ -6,6 +6,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.wwz.ai.application.catalog.ApplicationResult;
+import org.wwz.ai.application.catalog.CatalogErrorMessages;
 import org.wwz.ai.domain.agent.catalog.model.AiClientModelConfig;
 import org.wwz.ai.domain.agent.catalog.model.ModelConnectionTestResult;
 import org.wwz.ai.domain.agent.catalog.model.ResponsesProbeResult;
@@ -124,7 +125,7 @@ public class ModelConfigApplicationService {
             return ApplicationResult.failure(ResponseCode.ILLEGAL_PARAMETER, e.getMessage(), false);
         } catch (Exception e) {
             log.error("创建 AI 客户端模型配置失败", e);
-            return ApplicationResult.failure(ResponseCode.UN_ERROR, ResponseCode.UN_ERROR.getInfo(), false);
+            return ApplicationResult.failure(ResponseCode.UN_ERROR, CatalogErrorMessages.userFacing("创建模型配置", e), false);
         }
     }
 
@@ -133,9 +134,16 @@ public class ModelConfigApplicationService {
             return ApplicationResult.failure(ResponseCode.ILLEGAL_PARAMETER, "ID不能为空", false);
         }
         try {
+            AiClientModelConfig existing = repository.findById(command.id()).orElse(null);
+            if (existing == null) {
+                // 明确区分「记录不存在」与其它更新失败：前端只对前者
+                // fallback 到 create，其它失败必须原样报给用户。
+                return ApplicationResult.failure(ResponseCode.UN_ERROR,
+                        "未找到对应的AI客户端模型配置，无法更新", false);
+            }
             assertModelIdAvailableForUpdate(command);
             AiClientModelConfig config = toConfig(command);
-            mergeMissingFields(repository.findById(command.id()).orElse(null), config);
+            mergeMissingFields(existing, config);
             preserveProbeResult(command.id(), config);
             config.setUpdateTime(LocalDateTime.now());
             boolean changed = repository.updateById(config);
@@ -147,7 +155,7 @@ public class ModelConfigApplicationService {
             return ApplicationResult.failure(ResponseCode.ILLEGAL_PARAMETER, e.getMessage(), false);
         } catch (Exception e) {
             log.error("根据 ID 更新 AI 客户端模型配置失败", e);
-            return ApplicationResult.failure(ResponseCode.UN_ERROR, ResponseCode.UN_ERROR.getInfo(), false);
+            return ApplicationResult.failure(ResponseCode.UN_ERROR, CatalogErrorMessages.userFacing("更新模型配置", e), false);
         }
     }
 
@@ -159,7 +167,12 @@ public class ModelConfigApplicationService {
             return updateById(command);
         }
         try {
-            if (repository.findAllByModelId(command.modelId()).size() != 1) {
+            int matches = repository.findAllByModelId(command.modelId()).size();
+            if (matches == 0) {
+                return ApplicationResult.failure(ResponseCode.UN_ERROR,
+                        "未找到对应的AI客户端模型配置，无法更新", false);
+            }
+            if (matches != 1) {
                 return ApplicationResult.failure(
                         ResponseCode.ILLEGAL_PARAMETER, "模型ID存在多条配置，请使用记录ID更新", false);
             }
@@ -175,9 +188,11 @@ public class ModelConfigApplicationService {
                 modelRuntimePort.invalidateAll();
             }
             return ApplicationResult.success(changed);
+        } catch (IllegalArgumentException e) {
+            return ApplicationResult.failure(ResponseCode.ILLEGAL_PARAMETER, e.getMessage(), false);
         } catch (Exception e) {
             log.error("根据模型 ID 更新 AI 客户端模型配置失败", e);
-            return ApplicationResult.failure(ResponseCode.UN_ERROR, ResponseCode.UN_ERROR.getInfo(), false);
+            return ApplicationResult.failure(ResponseCode.UN_ERROR, CatalogErrorMessages.userFacing("更新模型配置", e), false);
         }
     }
 
@@ -235,7 +250,7 @@ public class ModelConfigApplicationService {
             return ApplicationResult.success(changed);
         } catch (Exception e) {
             log.error("根据 ID 删除 AI 客户端模型配置失败", e);
-            return ApplicationResult.failure(ResponseCode.UN_ERROR, ResponseCode.UN_ERROR.getInfo(), false);
+            return ApplicationResult.failure(ResponseCode.UN_ERROR, CatalogErrorMessages.userFacing("删除模型配置", e), false);
         }
     }
 
@@ -252,7 +267,7 @@ public class ModelConfigApplicationService {
             return ApplicationResult.success(changed);
         } catch (Exception e) {
             log.error("根据模型 ID 删除 AI 客户端模型配置失败", e);
-            return ApplicationResult.failure(ResponseCode.UN_ERROR, ResponseCode.UN_ERROR.getInfo(), false);
+            return ApplicationResult.failure(ResponseCode.UN_ERROR, CatalogErrorMessages.userFacing("删除模型配置", e), false);
         }
     }
 
@@ -264,7 +279,7 @@ public class ModelConfigApplicationService {
                             ResponseCode.UN_ERROR, "未找到对应的AI客户端模型配置", null));
         } catch (Exception e) {
             log.error("根据 ID 查询 AI 客户端模型配置失败", e);
-            return ApplicationResult.failure(ResponseCode.UN_ERROR, ResponseCode.UN_ERROR.getInfo(), null);
+            return ApplicationResult.failure(ResponseCode.UN_ERROR, CatalogErrorMessages.userFacing("查询模型配置", e), null);
         }
     }
 
@@ -276,7 +291,7 @@ public class ModelConfigApplicationService {
                             ResponseCode.UN_ERROR, "未找到对应的AI客户端模型配置", null));
         } catch (Exception e) {
             log.error("根据模型 ID 查询 AI 客户端模型配置失败", e);
-            return ApplicationResult.failure(ResponseCode.UN_ERROR, ResponseCode.UN_ERROR.getInfo(), null);
+            return ApplicationResult.failure(ResponseCode.UN_ERROR, CatalogErrorMessages.userFacing("查询模型配置", e), null);
         }
     }
 
@@ -309,7 +324,7 @@ public class ModelConfigApplicationService {
             return ApplicationResult.success(models);
         } catch (Exception e) {
             log.error("根据条件查询 AI 客户端模型配置列表失败", e);
-            return ApplicationResult.failure(ResponseCode.UN_ERROR, ResponseCode.UN_ERROR.getInfo(), null);
+            return ApplicationResult.failure(ResponseCode.UN_ERROR, CatalogErrorMessages.userFacing("查询模型配置列表", e), null);
         }
     }
 
@@ -324,7 +339,7 @@ public class ModelConfigApplicationService {
             return ApplicationResult.success(query.get());
         } catch (Exception e) {
             log.error(errorMessage, e);
-            return ApplicationResult.failure(ResponseCode.UN_ERROR, ResponseCode.UN_ERROR.getInfo(), null);
+            return ApplicationResult.failure(ResponseCode.UN_ERROR, CatalogErrorMessages.userFacing("查询模型配置列表", e), null);
         }
     }
 

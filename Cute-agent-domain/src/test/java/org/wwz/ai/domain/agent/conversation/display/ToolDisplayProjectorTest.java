@@ -1037,7 +1037,102 @@ public class ToolDisplayProjectorTest {
         Assert.assertEquals("find", glob.mode());
         Assert.assertEquals("**/*.ts", glob.query());
         Assert.assertEquals("src", glob.path());
+        Assert.assertEquals(1, glob.items().size());
+        Assert.assertEquals("src/app.ts", glob.items().get(0).path());
+        Assert.assertEquals(Integer.valueOf(1), glob.totalCount());
+    }
 
+    @Test
+    public void projectsGlobFilenamesWithCountAndTruncation() {
+        java.util.List<String> filenames = new java.util.ArrayList<>();
+        for (int i = 0; i < 60; i++) {
+            filenames.add("src/file-" + i + ".ts");
+        }
+        ToolDisplay.Search glob = (ToolDisplay.Search) ToolDisplayProjector.project(
+                "workspace_glob",
+                Map.of("path", "src", "pattern", "**/*.ts"),
+                Map.of("tool", "workspace_glob", "ok", true,
+                        "numFiles", 60, "filenames", filenames, "truncated", false),
+                null, Map.of(), false, false
+        ).display();
+
+        Assert.assertEquals(50, glob.items().size());
+        Assert.assertEquals(Integer.valueOf(60), glob.totalCount());
+        Assert.assertEquals(Boolean.TRUE, glob.truncated());
+    }
+
+    @Test
+    public void projectsGrepContentLinesWithLineNumbers() {
+        ToolDisplay.Search grep = (ToolDisplay.Search) ToolDisplayProjector.project(
+                "workspace_grep",
+                Map.of("pattern", "Controller", "path", "src"),
+                Map.of("tool", "workspace_grep", "ok", true, "mode", "content",
+                        "numFiles", 2, "filenames", java.util.List.of(),
+                        "content", "src/A.java:12:public class AController {\n"
+                                + "src/B.java:3:// Controller 入口",
+                        "numLines", 2, "numMatches", 2, "truncated", false),
+                null, Map.of(), false, false
+        ).display();
+
+        Assert.assertEquals(2, grep.items().size());
+        Assert.assertEquals("src/A.java", grep.items().get(0).path());
+        Assert.assertEquals(Integer.valueOf(12), grep.items().get(0).line());
+        Assert.assertEquals("public class AController {", grep.items().get(0).text());
+        Assert.assertEquals(Integer.valueOf(2), grep.totalCount());
+        Assert.assertEquals(Integer.valueOf(2), grep.matchCount());
+        Assert.assertNull(grep.truncated());
+    }
+
+    @Test
+    public void projectsGrepFilesAndCountModes() {
+        ToolDisplay.Search files = (ToolDisplay.Search) ToolDisplayProjector.project(
+                "workspace_grep",
+                Map.of("pattern", "TODO"),
+                Map.of("mode", "files_with_matches", "numFiles", 2,
+                        "filenames", java.util.List.of("a.ts", "b.ts"),
+                        "numMatches", 5, "truncated", false),
+                null, Map.of(), false, false
+        ).display();
+        Assert.assertEquals(2, files.items().size());
+        Assert.assertEquals(Integer.valueOf(5), files.matchCount());
+
+        ToolDisplay.Search count = (ToolDisplay.Search) ToolDisplayProjector.project(
+                "workspace_grep",
+                Map.of("pattern", "TODO", "output_mode", "count"),
+                Map.of("mode", "count", "content", "a.ts:3\nb.ts:2",
+                        "numMatches", 5, "truncated", false),
+                null, Map.of(), false, false
+        ).display();
+        Assert.assertEquals(Integer.valueOf(3), count.items().get(0).count());
+        Assert.assertEquals("b.ts", count.items().get(1).path());
+        Assert.assertEquals(Integer.valueOf(2), count.totalCount());
+    }
+
+    @Test
+    public void projectsWorkspaceListEntriesAndEmptyResult() {
+        ToolDisplay.Search list = (ToolDisplay.Search) ToolDisplayProjector.project(
+                "workspace_list",
+                Map.of("path", "src"),
+                Map.of("path", "src", "entries", java.util.List.of(
+                        Map.of("type", "DIR", "path", "components"),
+                        Map.of("type", "FILE", "path", "app.ts", "bytes", 1234))),
+                null, Map.of(), false, false
+        ).display();
+        Assert.assertEquals("list", list.mode());
+        Assert.assertEquals(2, list.items().size());
+        Assert.assertEquals("DIR", list.items().get(0).type());
+        Assert.assertEquals(Long.valueOf(1234L), list.items().get(1).bytes());
+        Assert.assertEquals(Integer.valueOf(2), list.totalCount());
+
+        ToolDisplay.Search empty = (ToolDisplay.Search) ToolDisplayProjector.project(
+                "workspace_glob",
+                Map.of("pattern", "**/*.rs"),
+                Map.of("numFiles", 0, "filenames", java.util.List.of(), "truncated", false),
+                null, Map.of(), false, false
+        ).display();
+        Assert.assertNotNull(empty.items());
+        Assert.assertTrue(empty.items().isEmpty());
+        Assert.assertEquals(Integer.valueOf(0), empty.totalCount());
     }
 
     @Test

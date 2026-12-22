@@ -5,7 +5,7 @@ import { useCodePreviewWrap } from "@/hooks/useCodePreviewWrap";
 import { useIsDarkTheme } from "@/hooks/useIsDarkTheme";
 import { DEFAULT_CODE_PREVIEW_SETTINGS } from "@/lib/codePreviewSettings";
 import { resolveCodeLanguage } from "@/lib/filePreview/language";
-import { getLightweightDiffLineParts, getPlainTextPatchPreviewLines } from "@/lib/patchPreview";
+import { getLightweightDiffLineParts, getPlainTextPatchPreview } from "@/lib/patchPreview";
 import { LightweightDiffPreview } from "./LightweightDiffPreview";
 import { renderTokenizedLine, useTokenizedCodeLines } from "./useTokenizedCodeLines";
 
@@ -45,7 +45,10 @@ export const EditInlineDiffContent = memo(function EditInlineDiffContent({
   const isDark = useIsDarkTheme();
   const [wrapLongLines] = useCodePreviewWrap();
 
-  const lines = useMemo(() => getPlainTextPatchPreviewLines(patch), [patch]);
+  const { lines, lineNumbers } = useMemo(
+    () => getPlainTextPatchPreview(patch),
+    [patch]
+  );
   // 高亮输入必须是「去掉协议前缀后的内容」，否则 shiki 会把 `+` / `-` 当成运算符着色。
   const highlightCode = useMemo(
     () => lines.map((line) => getLightweightDiffLineParts(line).content).join("\n"),
@@ -83,6 +86,7 @@ export const EditInlineDiffContent = memo(function EditInlineDiffContent({
       <div className="cute-inline-diff" data-testid="edit-inline-diff">
         <LightweightDiffPreview
           lines={lines}
+          lineNumbers={lineNumbers}
           showLineNumbers={DEFAULT_CODE_PREVIEW_SETTINGS.showLineNumbers}
           wrapLongLines={wrapLongLines}
           fontSizePx={DEFAULT_CODE_PREVIEW_SETTINGS.fontSizePx}

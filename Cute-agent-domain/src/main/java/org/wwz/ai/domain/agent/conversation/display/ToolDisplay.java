@@ -212,13 +212,42 @@ public sealed interface ToolDisplay {
         }
     }
 
+    /**
+     * workspace_grep / glob / list 的结构化结果。
+     *
+     * <p>{@code items} 为 null 表示结果还没回来（运行中 / 旧帧），空列表
+     * 表示确实无匹配；{@code totalCount} 是截断前的总条数（文件数 /
+     * 命中行数 / 目录条目数），{@code matchCount} 是 grep 的总匹配数，
+     * {@code truncated} 表示 items 被展示上限或工具自身 limit 截过。
+     * 原始 JSON 不再进主层级，前端降到调用详情。</p>
+     */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Search(String mode, String query, String path) implements ToolDisplay {
+    record Search(String mode,
+                  String query,
+                  String path,
+                  List<SearchItem> items,
+                  Integer totalCount,
+                  Integer matchCount,
+                  Boolean truncated) implements ToolDisplay {
+        public Search {
+            items = items == null ? null : List.copyOf(items);
+        }
+
         @Override
         @JsonProperty("kind")
         public String kind() {
             return "search";
         }
+    }
+
+    /** 一条搜索结果：grep content 带行号与命中文本，list 带类型与大小，count 带计数。 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record SearchItem(String path,
+                      Integer line,
+                      String text,
+                      String type,
+                      Long bytes,
+                      Integer count) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

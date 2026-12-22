@@ -777,7 +777,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
             "group relative z-[1] flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left transition-colors",
             isActive
               ? "text-chat-text"
-              : "text-chat-text hover:bg-hover active:bg-fill-2"
+              : "text-chat-text hover:bg-fill-2 active:bg-fill-2"
           )}
         >
           {/* 展开箭头：点它拉子会话，点行本身仍是切换会话。

@@ -43,6 +43,9 @@ public final class ToolDisplayProjector {
     private static final int MAX_SCHEMA_METRICS = 30;
     private static final int MAX_SCHEMA_HINTS = 20;
     private static final String TOOL_DESCRIPTION_KEY = "__toolDescription";
+    /** grep content 行 {@code path:line:text}，非贪婪取第一个行号段。 */
+    private static final java.util.regex.Pattern GREP_CONTENT_LINE =
+            java.util.regex.Pattern.compile("^(.+?):(\\d+):(.*)$");
     private static final String MCP_SERVER_NAME_KEY = "__mcpServerName";
 
     private static final Set<String> READ_TOOLS = Set.of("workspace_read", "read");
@@ -1311,25 +1314,34 @@ public final class ToolDisplayProjector {
         return items.isEmpty() ? null : items;
     }
 
+    /**
+     * workspace_grep / glob / list → 结构化条目列表。
+     *
+     * <p>结果信封是平铺字段（{@code {tool, ok, filenames/content/entries,
+     * numFiles/numLines/numMatches, truncated}}），个别旧帧把字段包在
+     * {@code data} 里，这里一并解开。此前只取 pattern/path，filenames /
+     * content / 计数全丢，前端展开只能看原始 JSON。</p>
+     */
     private static ToolDisplay search(String normalized,
                                       Map<String, Object> input,
                                       Map<String, Object> result) {
-        String path = firstText(input.get("path"), input.get("cwd"), result.get("path"));
+        Map<String, Object> data = searchResultData(result);
+        String path = firstText(input.get("path"), input.get("cwd"), data.get("path"));
         if ("workspace_list".equals(normalized)
                 || "list".equals(normalized)
                 || "ls".equals(normalized)) {
-            return new ToolDisplay.Search("list", null, path);
+            return searchList(path, data);
         }
         if ("workspace_glob".equals(normalized) || "glob".equals(normalized)) {
             String pattern = firstText(input.get("pattern"), input.get("glob"), input.get("query"));
             if (pattern != null) {
-                return new ToolDisplay.Search("find", pattern, path);
+                return searchFiles("find", pattern, path, data);
             }
-            return new ToolDisplay.Search("list", null, path);
+            return searchList(path, data);
         }
         if ("workspace_grep".equals(normalized) || "grep".equals(normalized)) {
             String pattern = firstText(input.get("pattern"), input.get("query"));
-            return new ToolDisplay.Search("find", pattern, path);
+            return searchGrep(pattern, path, data);
         }
         String query = firstText(
                 input.get("search_query"),
@@ -1341,10 +1353,181 @@ public final class ToolDisplayProjector {
                 input.get("prompt"),
                 input.get("target"),
                 input.get("name"),
-                result.get("query"),
-                result.get("url")
+                data.get("query"),
+                data.get("url")
         );
-        return new ToolDisplay.Search("find", query, null);
+        // 通用 search 若也带了 filenames/entries，同样结构化，不退回 JSON。
+        if (data.containsKey("filenames") || data.containsKey("files")) {
+            return searchFiles("find", query, path, data);
+        }
+        if (data.containsKey("entries")) {
+            return searchList(path, data);
+        }
+        return new ToolDisplay.Search("find", query, null, null, null, null, null);
+    }
+
+    private static Map<String, Object> searchResultData(Map<String, Object> result) {
+        Map<String, Object> nested = asMap(result.get("data"));
+        if (nested == null || nested.isEmpty()) {
+            return result;
+        }
+        Map<String, Object> merged = new LinkedHashMap<>(nested);
+        result.forEach((key, value) -> {
+            if (!"data".equals(key)) {
+                merged.putIfAbsent(key, value);
+            }
+        });
+        return merged;
+    }
+
+    /** workspace_list：entries[{type,path,bytes}]。 */
+    private static ToolDisplay searchList(String path, Map<String, Object> data) {
+        if (!data.containsKey("entries")) {
+            return new ToolDisplay.Search("list", null, path, null, null, null, null);
+        }
+        List<Map<String, Object>> entries = listOfMaps(data.get("entries"));
+        List<ToolDisplay.SearchItem> items = new ArrayList<>();
+        for (Map<String, Object> entry : entries) {
+            if (items.size() >= MAX_LIST_ITEMS) {
+                break;
+            }
+            String entryPath = firstText(entry.get("path"), entry.get("name"));
+            if (entryPath == null) {
+                continue;
+            }
+            items.add(new ToolDisplay.SearchItem(
+                    cap(entryPath, 300),
+                    null,
+                    null,
+                    firstText(entry.get("type")),
+                    longNumber(entry.get("bytes"), entry.get("size")),
+                    null));
+        }
+        boolean truncated = bool(data.get("truncated")) || entries.size() > items.size();
+        return new ToolDisplay.Search(
+                "list", null, path, items, entries.size(), null,
+                truncated ? Boolean.TRUE : null);
+    }
+
+    /** workspace_glob / grep files_with_matches：filenames[] + numFiles。 */
+    private static ToolDisplay searchFiles(String mode,
+                                           String query,
+                                           String path,
+                                           Map<String, Object> data) {
+        List<String> filenames = searchFilenames(data);
+        if (filenames == null) {
+            return new ToolDisplay.Search(mode, query, path, null, null, null, null);
+        }
+        List<ToolDisplay.SearchItem> items = new ArrayList<>();
+        for (String filename : filenames) {
+            if (items.size() >= MAX_LIST_ITEMS) {
+                break;
+            }
+            items.add(new ToolDisplay.SearchItem(
+                    cap(filename, 300), null, null, null, null, null));
+        }
+        Integer total = integer(data.get("numFiles"), data.get("totalCount"),
+                data.get("count"));
+        int totalCount = total == null ? filenames.size() : Math.max(total, filenames.size());
+        boolean truncated = bool(data.get("truncated")) || totalCount > items.size();
+        return new ToolDisplay.Search(
+                mode, query, path, items, totalCount,
+                integer(data.get("numMatches")),
+                truncated ? Boolean.TRUE : null);
+    }
+
+    /**
+     * workspace_grep 三种 output_mode：
+     * files_with_matches 走 filenames；content 是 {@code path:line:text}
+     * 逐行文本；count 是 {@code path:count} 逐行文本。
+     */
+    private static ToolDisplay searchGrep(String pattern,
+                                          String path,
+                                          Map<String, Object> data) {
+        String outputMode = firstText(data.get("mode"));
+        String content = data.get("content") instanceof CharSequence text
+                ? text.toString() : null;
+        if (content != null && ("content".equals(outputMode) || "count".equals(outputMode))) {
+            List<ToolDisplay.SearchItem> items = new ArrayList<>();
+            int lineCount = 0;
+            for (String rawLine : content.split("\r?\n")) {
+                if (rawLine.isBlank()) {
+                    continue;
+                }
+                lineCount++;
+                if (items.size() < MAX_LIST_ITEMS) {
+                    items.add("count".equals(outputMode)
+                            ? parseGrepCountLine(rawLine)
+                            : parseGrepContentLine(rawLine));
+                }
+            }
+            Integer total = integer(data.get("numLines"));
+            int totalCount = total == null ? lineCount : Math.max(total, lineCount);
+            boolean truncated = bool(data.get("truncated")) || totalCount > items.size();
+            return new ToolDisplay.Search(
+                    "find", pattern, path, items, totalCount,
+                    integer(data.get("numMatches")),
+                    truncated ? Boolean.TRUE : null);
+        }
+        return searchFiles("find", pattern, path, data);
+    }
+
+    /** {@code path:line:text}；路径本身可含冒号（盘符），从右侧找行号段。 */
+    private static ToolDisplay.SearchItem parseGrepContentLine(String rawLine) {
+        java.util.regex.Matcher matcher = GREP_CONTENT_LINE.matcher(rawLine);
+        if (matcher.matches()) {
+            return new ToolDisplay.SearchItem(
+                    cap(matcher.group(1), 300),
+                    integer(matcher.group(2)),
+                    cap(matcher.group(3).trim(), 300),
+                    null, null, null);
+        }
+        int colon = rawLine.indexOf(':');
+        if (colon > 0) {
+            return new ToolDisplay.SearchItem(
+                    cap(rawLine.substring(0, colon), 300), null,
+                    cap(rawLine.substring(colon + 1).trim(), 300),
+                    null, null, null);
+        }
+        return new ToolDisplay.SearchItem(cap(rawLine, 300), null, null, null, null, null);
+    }
+
+    /** {@code path:count}，计数在最后一个冒号之后。 */
+    private static ToolDisplay.SearchItem parseGrepCountLine(String rawLine) {
+        int colon = rawLine.lastIndexOf(':');
+        if (colon > 0) {
+            Integer count = integer(rawLine.substring(colon + 1).trim());
+            if (count != null) {
+                return new ToolDisplay.SearchItem(
+                        cap(rawLine.substring(0, colon), 300),
+                        null, null, null, null, count);
+            }
+        }
+        return new ToolDisplay.SearchItem(cap(rawLine, 300), null, null, null, null, null);
+    }
+
+    /** filenames / files 字符串数组；键不存在返回 null（结果未回），空数组原样保留。 */
+    private static List<String> searchFilenames(Map<String, Object> data) {
+        Object raw = data.containsKey("filenames") ? data.get("filenames") : data.get("files");
+        if (raw == null) {
+            return null;
+        }
+        List<?> list = asList(raw);
+        if (list == null) {
+            return null;
+        }
+        List<String> filenames = new ArrayList<>();
+        for (Object item : list) {
+            if (item instanceof Map<?, ?> map) {
+                String name = firstText(map.get("path"), map.get("name"), map.get("filename"));
+                if (name != null) {
+                    filenames.add(name);
+                }
+            } else if (item != null && !String.valueOf(item).isBlank()) {
+                filenames.add(String.valueOf(item).trim());
+            }
+        }
+        return filenames;
     }
 
     private static ToolDisplay webSearch(Map<String, Object> input,

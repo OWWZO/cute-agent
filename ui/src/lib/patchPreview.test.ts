@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   getLightweightDiffLineParts,
   getPatchPreviewLineContent,
+  getPlainTextPatchPreview,
   getPlainTextPatchPreviewLines,
   parseLightweightDiffRows,
   parseTruncatedMarkerOmittedLineCount,
@@ -106,5 +107,99 @@ describe("parseLightweightDiffRows", () => {
 
   it("空行数组返回空结果", () => {
     expect(parseLightweightDiffRows([])).toEqual([]);
+  });
+});
+
+describe("hunk 头真实行号（双计数器）", () => {
+  it("增行只推新行号、删行只推旧行号、上下文两边一起推", () => {
+    const patch = [
+      "--- a/src/a.ts",
+      "+++ b/src/a.ts",
+      "@@ -44,4 +47,4 @@ function demo() {",
+      " const keep = 1;",
+      "-const a = 1;",
+      "+const a = 2;",
+      " const tail = 3;",
+    ].join("\n");
+
+    const { lines, lineNumbers } = getPlainTextPatchPreview(patch);
+
+    expect(lines).toHaveLength(4);
+    expect(lineNumbers).toEqual([
+      { oldLineNumber: 44, newLineNumber: 47 },
+      { oldLineNumber: 45, newLineNumber: null },
+      { oldLineNumber: null, newLineNumber: 48 },
+      { oldLineNumber: 46, newLineNumber: 49 },
+    ]);
+  });
+
+  it("多个 hunk 各自按头重置计数器，不接着上一 hunk 顺编", () => {
+    const patch = [
+      "--- a/x",
+      "+++ b/x",
+      "@@ -10,2 +10,2 @@",
+      " a",
+      "-b",
+      "@@ -100,2 +101,3 @@",
+      " c",
+      "+d",
+      " e",
+    ].join("\n");
+
+    expect(getPlainTextPatchPreview(patch).lineNumbers).toEqual([
+      { oldLineNumber: 10, newLineNumber: 10 },
+      { oldLineNumber: 11, newLineNumber: null },
+      { oldLineNumber: 100, newLineNumber: 101 },
+      { oldLineNumber: null, newLineNumber: 102 },
+      { oldLineNumber: 101, newLineNumber: 103 },
+    ]);
+  });
+
+  it("裸 @@ 简化 patch 行号未知给 null，不拿顺序号冒充真实行号", () => {
+    const { lineNumbers } = getPlainTextPatchPreview(SINGLE_FILE_PATCH);
+
+    expect(lineNumbers).toEqual([
+      { oldLineNumber: null, newLineNumber: null },
+      { oldLineNumber: null, newLineNumber: null },
+      { oldLineNumber: null, newLineNumber: null },
+    ]);
+  });
+
+  it("截断后尾部仍是真实行号，omitted 槽位为 null 且等长对齐", () => {
+    const body = Array.from({ length: 1200 }, (_, index) => `+line ${index}`);
+    const { lines, lineNumbers } = getPlainTextPatchPreview(
+      ["--- a/x", "+++ b/x", "@@ -1,0 +500,1200 @@", ...body].join("\n")
+    );
+
+    expect(lineNumbers).toHaveLength(lines.length);
+    expect(lineNumbers[0]).toEqual({ oldLineNumber: null, newLineNumber: 500 });
+    const markerIndex = lines.findIndex(
+      (line) => parseTruncatedMarkerOmittedLineCount(line) !== null
+    );
+    expect(lineNumbers[markerIndex]).toBeNull();
+    expect(lineNumbers[lineNumbers.length - 1]).toEqual({
+      oldLineNumber: null,
+      newLineNumber: 500 + 1199,
+    });
+  });
+
+  it("parseLightweightDiffRows 把对齐行号带到 row 上", () => {
+    const { lines, lineNumbers } = getPlainTextPatchPreview(
+      ["@@ -5,1 +9,1 @@", "-old", "+new"].join("\n")
+    );
+    const rows = parseLightweightDiffRows(lines, lineNumbers);
+
+    expect(rows).toEqual([
+      {
+        kind: "line",
+        parts: { content: "old", kind: "removed", marker: "-", raw: "-old" },
+        lineNumbers: { oldLineNumber: 5, newLineNumber: null },
+      },
+      {
+        kind: "line",
+        parts: { content: "new", kind: "added", marker: "+", raw: "+new" },
+        lineNumbers: { oldLineNumber: null, newLineNumber: 9 },
+      },
+    ]);
   });
 });
