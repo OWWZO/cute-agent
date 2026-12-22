@@ -42,6 +42,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { Link } from "react-router-dom";
 import type { ConversationSessionItem } from "@/services/agentConversation";
 import type { SessionTreeNode } from "@/utils/sessionTree";
@@ -323,23 +324,26 @@ function ThemeToggleButton() {
   const Icon = current.icon;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          onMouseEnter={() => setHovered(true)}
-          onMouseLeave={() => setHovered(false)}
-          className={cn(
-            "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-ring)]",
-            hovered
-              ? "bg-sidebar-hover text-chat-text"
-              : "text-chat-text-muted"
-          )}
-          aria-label={`主题：${current.label}，点击选择`}
-          title={`主题：${current.label}`}
-        >
-          <Icon className="h-4 w-4" />
-        </button>
-      </DropdownMenuTrigger>
+      <SimpleTooltip label={`主题：${current.label}`} side="right">
+        <span className="inline-flex">
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              onMouseEnter={() => setHovered(true)}
+              onMouseLeave={() => setHovered(false)}
+              className={cn(
+                "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-ring)]",
+                hovered
+                  ? "bg-sidebar-hover text-chat-text"
+                  : "text-chat-text-muted"
+              )}
+              aria-label={`主题：${current.label}，点击选择`}
+            >
+              <Icon className="h-4 w-4" />
+            </button>
+          </DropdownMenuTrigger>
+        </span>
+      </SimpleTooltip>
       <DropdownMenuContent align="end" side="top" sideOffset={8} className="w-40">
         <DropdownMenuLabel>主题</DropdownMenuLabel>
         <DropdownMenuRadioGroup
@@ -924,10 +928,10 @@ const ConversationSidebar = memo(function ConversationSidebar(
             </button>
           )}
           {canExpand ? (
+            <SimpleTooltip label="查看 Agent 树" side="right">
             <button
               type="button"
               aria-label="查看 Agent 树"
-              title="查看 Agent 树"
               onClick={(e) => {
                 e.stopPropagation();
                 onOpenAgentTree?.(session);
@@ -937,6 +941,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
             >
               <Network className="h-3.5 w-3.5" />
             </button>
+            </SimpleTooltip>
           ) : null}
           {session.bindingId && session.visitorLabel ? (
             <span className="shrink-0 text-ui-xs text-chat-text-muted">

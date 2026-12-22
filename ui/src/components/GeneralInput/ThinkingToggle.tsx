@@ -8,6 +8,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 
 export type ThinkingEffort = "low" | "medium" | "high" | null;
 
@@ -81,30 +82,33 @@ const ThinkingToggle: CuteType.FC<Props> = ({
 
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          disabled={disabled}
-          className={
-            triggerClassName
-              ? triggerClassName(thinking, disabled)
-              : DEFAULT_TRIGGER_CLASS
-          }
-          title={thinking ? `深度思考：${label}` : "开启深度思考"}
-        >
-          <Lightbulb className="size-3.5 shrink-0" />
-          {label ? (
-            <span className="text-ui-xs font-medium">{label}</span>
-          ) : (
-            <span className="cute-composer-tool-label truncate">思考</span>
-          )}
-        </button>
-      </DropdownMenuTrigger>
+      <SimpleTooltip label={thinking ? `深度思考：${label}` : "开启深度思考"}>
+        <span className="inline-flex">
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              disabled={disabled}
+              className={
+                triggerClassName
+                  ? triggerClassName(thinking, disabled)
+                  : DEFAULT_TRIGGER_CLASS
+              }
+            >
+              <Lightbulb className="size-3.5 shrink-0" />
+              {label ? (
+                <span className="text-ui-xs font-medium">{label}</span>
+              ) : (
+                <span className="cute-composer-tool-label truncate">思考</span>
+              )}
+            </button>
+          </DropdownMenuTrigger>
+        </span>
+      </SimpleTooltip>
       <DropdownMenuContent
         align="start"
         side="bottom"
         sideOffset={10}
-        className="w-[140px] rounded-2xl border border-line bg-popover text-popover-foreground p-1 shadow-lg"
+        className="w-[140px] p-1"
       >
         <DropdownMenuLabel className="px-2.5 pb-1 pt-1.5 text-ui-xs font-medium text-foreground-subtle">
           深度思考
@@ -124,7 +128,7 @@ const ThinkingToggle: CuteType.FC<Props> = ({
               key={o.label}
               value={o.key ?? "off"}
               textValue={o.label}
-              className="rounded-xl py-1.5 pl-2 text-ui-sm data-[state=checked]:bg-hover"
+              className="rounded-[10px] py-1.5 pl-2 text-ui-sm data-[state=checked]:bg-hover"
             >
               {o.label}
             </DropdownMenuRadioItem>

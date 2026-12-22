@@ -9,6 +9,7 @@ import React, {
   useState,
 } from "react";
 import { cn } from "@/lib/utils";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { motion } from "motion/react";
 import { DURATION, EASE_OUT, useMotionConfig } from "@/lib/motion";
 import {
@@ -1293,20 +1294,23 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
           {/* 最左固定位：返回上一个标签页。关闭标签后的相邻落点不会写入历史。 */}
           {files.length > 0 ? (
             <div className="flex shrink-0 items-center">
-              <button
-                type="button"
-                onClick={goBack}
-                disabled={!backTarget}
-                className={cn(
-                  iconBtnClass,
-                  "disabled:pointer-events-none disabled:opacity-40"
-                )}
-                title={backTarget ? "返回上一个标签页" : "没有可返回的标签页"}
-                aria-label="返回上一个标签页"
-                data-testid="workspace-tab-back"
+              <SimpleTooltip
+                label={backTarget ? "返回上一个标签页" : "没有可返回的标签页"}
+                side="bottom"
               >
-                <ArrowLeft className="size-4" />
-              </button>
+                <span className="inline-flex">
+                  <button
+                    type="button"
+                    onClick={goBack}
+                    disabled={!backTarget}
+                    className={cn(iconBtnClass, "disabled:opacity-40")}
+                    aria-label="返回上一个标签页"
+                    data-testid="workspace-tab-back"
+                  >
+                    <ArrowLeft className="size-4" />
+                  </button>
+                </span>
+              </SimpleTooltip>
             </div>
           ) : null}
           {files.length > 0 ? (
@@ -1416,42 +1420,49 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
 
           <div className="flex shrink-0 items-center gap-0.5">
             {onToggleFocusMode ? (
-              <button
-                type="button"
-                onClick={onToggleFocusMode}
-                className={cn(
-                  iconBtnClass,
-                  isFocusMode && "bg-selected text-foreground"
-                )}
-                title={isFocusMode ? "退出沉浸模式" : "进入沉浸模式"}
+              <SimpleTooltip
+                label={isFocusMode ? "退出沉浸模式" : "进入沉浸模式"}
+                side="bottom"
               >
-                {isFocusMode ? (
-                  <Minimize2 className="h-3.5 w-3.5" />
-                ) : (
-                  <Maximize2 className="h-3.5 w-3.5" />
-                )}
-              </button>
+                <button
+                  type="button"
+                  onClick={onToggleFocusMode}
+                  className={cn(
+                    iconBtnClass,
+                    isFocusMode && "bg-selected text-foreground"
+                  )}
+                  aria-label={isFocusMode ? "退出沉浸模式" : "进入沉浸模式"}
+                >
+                  {isFocusMode ? (
+                    <Minimize2 className="h-3.5 w-3.5" />
+                  ) : (
+                    <Maximize2 className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              </SimpleTooltip>
             ) : null}
             {previewUrl ? (
+              <SimpleTooltip label="在新窗口打开" side="bottom">
+                <button
+                  type="button"
+                  className={iconBtnClass}
+                  aria-label="在新窗口打开"
+                  onClick={handleOpenExternal}
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </button>
+              </SimpleTooltip>
+            ) : null}
+            <SimpleTooltip label="关闭工作区" side="bottom">
               <button
                 type="button"
+                onClick={onClose}
                 className={iconBtnClass}
-                title="在新窗口打开"
-                aria-label="在新窗口打开"
-                onClick={handleOpenExternal}
+                aria-label="关闭工作区"
               >
-                <ExternalLink className="h-3.5 w-3.5" />
+                <X className="h-3.5 w-3.5" />
               </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={onClose}
-              className={iconBtnClass}
-              title="关闭工作区"
-              aria-label="关闭工作区"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
+            </SimpleTooltip>
           </div>
         </div>
       </div>
@@ -1602,44 +1613,50 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
 
                 <div className="flex shrink-0 items-center gap-0.5">
                   {selectedKind !== "pdf" ? (
-                    <button
-                      type="button"
-                      className={iconBtnClass}
-                      title="复制链接"
-                      aria-label="复制链接"
-                      onClick={handleCopyLink}
-                    >
-                      <Link2 className="h-3.5 w-3.5" />
-                    </button>
+                    <SimpleTooltip label="复制链接" side="bottom">
+                      <button
+                        type="button"
+                        className={iconBtnClass}
+                        aria-label="复制链接"
+                        onClick={handleCopyLink}
+                      >
+                        <Link2 className="h-3.5 w-3.5" />
+                      </button>
+                    </SimpleTooltip>
                   ) : null}
-                  <button
-                    type="button"
-                    className={iconBtnClass}
-                    title="刷新"
-                    aria-label="刷新"
-                    onClick={() => void refreshActiveFile()}
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    className={iconBtnClass}
-                    title="下载"
-                    aria-label="下载"
-                    disabled={!downloadUrl}
-                    onClick={handleDownload}
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                  </button>
-                  {selectedKind === "pdf" ? (
+                  <SimpleTooltip label="刷新" side="bottom">
                     <button
                       type="button"
                       className={iconBtnClass}
-                      title="收藏"
-                      aria-label="收藏"
+                      aria-label="刷新"
+                      onClick={() => void refreshActiveFile()}
                     >
-                      <Star className="h-3.5 w-3.5" />
+                      <RefreshCw className="h-3.5 w-3.5" />
                     </button>
+                  </SimpleTooltip>
+                  <SimpleTooltip label="下载" side="bottom">
+                    <span className="inline-flex">
+                      <button
+                        type="button"
+                        className={iconBtnClass}
+                        aria-label="下载"
+                        disabled={!downloadUrl}
+                        onClick={handleDownload}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                      </button>
+                    </span>
+                  </SimpleTooltip>
+                  {selectedKind === "pdf" ? (
+                    <SimpleTooltip label="收藏" side="bottom">
+                      <button
+                        type="button"
+                        className={iconBtnClass}
+                        aria-label="收藏"
+                      >
+                        <Star className="h-3.5 w-3.5" />
+                      </button>
+                    </SimpleTooltip>
                   ) : null}
                 </div>
               </div>

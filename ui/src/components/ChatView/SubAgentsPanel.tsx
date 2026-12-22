@@ -7,6 +7,12 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { SimpleTooltip } from "@/components/ui/tooltip";
+import {
   collectSubAgentRoster,
   mergeSubAgentProjection,
   type SubAgentProjection,
@@ -58,7 +64,7 @@ function AgentRow({
   return (
     <button
       type="button"
-      className="flex w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-hover"
+      className="flex w-full items-start gap-2 rounded-[10px] px-2.5 py-2 text-left transition-colors hover:bg-hover"
       onClick={() => onOpen(item)}
       data-testid="sub-agent-row"
       data-state={item.state}
@@ -103,6 +109,86 @@ function AgentRow({
         </span>
       </span>
     </button>
+  );
+}
+
+/**
+ * 面板体（标题 + 名册列表）。单独导出是因为 Popover 内容走 Portal，
+ * SSR / 单测里渲染不到；面板体本身是纯渲染，可直接断言名册展示。
+ */
+export function SubAgentsPanelBody({
+  items,
+  countLabel,
+  now,
+  degraded,
+  onRetryRoster,
+  onOpenItem,
+  onOpenDirectory,
+  onClose,
+}: {
+  items: SubAgentRosterItem[];
+  countLabel: string;
+  now: number;
+  degraded?: boolean;
+  onRetryRoster?: () => void;
+  onOpenItem: (item: SubAgentRosterItem) => void;
+  onOpenDirectory?: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <>
+      <div className="flex items-center gap-1.5 px-3.5 pb-1 pt-2.5">
+        <span className="min-w-0 flex-1 truncate text-ui-base font-semibold text-foreground-subtle">
+          智能体
+        </span>
+        <span className="shrink-0 text-ui-base font-semibold text-foreground-subtle tabular-nums">
+          {countLabel}
+        </span>
+        <SimpleTooltip label="在右侧打开会话树" side="bottom">
+          <button
+            type="button"
+            className="flex size-7 items-center justify-center rounded-md text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
+            aria-label="在右侧打开会话树"
+            onClick={onOpenDirectory}
+          >
+            <PanelRightIcon className="size-4" />
+          </button>
+        </SimpleTooltip>
+        <SimpleTooltip label="收起智能体面板" side="bottom">
+          <button
+            type="button"
+            className="flex size-7 items-center justify-center rounded-md text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
+            aria-label="收起智能体面板"
+            onClick={onClose}
+          >
+            <Minimize2Icon className="size-4" />
+          </button>
+        </SimpleTooltip>
+      </div>
+
+      <div className="flex max-h-[min(50vh,360px)] flex-col gap-0.5 overflow-y-auto px-1.5 pb-2">
+        {degraded ? (
+          <div
+            className="mx-1.5 flex items-center justify-between gap-2 rounded-[10px] bg-status-failed-bg px-2 py-1.5 text-ui-xs text-status-failed-text"
+            data-testid="sub-agents-roster-degraded"
+          >
+            <span>名册刷新失败，当前显示上次结果</span>
+            {onRetryRoster ? (
+              <button
+                type="button"
+                className="shrink-0 underline"
+                onClick={onRetryRoster}
+              >
+                重试
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {items.map((item) => (
+          <AgentRow key={item.id} item={item} now={now} onOpen={onOpenItem} />
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -180,32 +266,9 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
     [onOpenAgent]
   );
 
-  const rootRef = useRef<HTMLDivElement>(null);
   const closePanel = useCallback(() => {
     onVariantChange("mini");
   }, [onVariantChange]);
-
-  useEffect(() => {
-    if (!expanded) {
-      return;
-    }
-    const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) {
-        closePanel();
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        closePanel();
-      }
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [closePanel, expanded]);
 
   const hasRoster = items.length > 0;
   if (!hasRoster && !onOpenDirectory) {
@@ -213,91 +276,71 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
   }
 
   return (
-    <div ref={rootRef} className="relative flex items-center gap-1">
+    <div className="relative flex items-center gap-1">
       {hasRoster ? (
-        <button
-          type="button"
-          className={cn(
-            "flex h-8 items-center gap-1.5 rounded-full px-2.5 text-ui-base font-medium transition-colors hover:bg-hover",
-            runningCount > 0 ? "text-foreground" : "text-foreground-subtle"
-          )}
-          onClick={() => onVariantChange(expanded ? "mini" : "panel")}
-          aria-label={`智能体 · ${countLabel}`}
-          aria-expanded={expanded}
-          data-testid="sub-agents-pill"
+        <Popover
+          open={expanded}
+          onOpenChange={(open) => onVariantChange(open ? "panel" : "mini")}
         >
-          <BotIcon className="size-4 shrink-0" />
-          <span className="tabular-nums">{countLabel}</span>
-        </button>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className={cn(
+                "flex h-8 items-center gap-1.5 rounded-full px-2.5 text-ui-base font-medium transition-colors hover:bg-hover",
+                runningCount > 0 ? "text-foreground" : "text-foreground-subtle"
+              )}
+              aria-label={`智能体 · ${countLabel}`}
+              data-testid="sub-agents-pill"
+            >
+              <BotIcon className="size-4 shrink-0" />
+              <span className="tabular-nums">{countLabel}</span>
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            side="bottom"
+            align="end"
+            sideOffset={8}
+            collisionPadding={12}
+            aria-label="智能体"
+            data-testid="sub-agents-panel"
+            className="w-80 max-w-[80vw] gap-0 overflow-hidden p-0"
+            onOpenAutoFocus={(event) => {
+              // auto 宽屏自动展开不抢焦点；用户点开（panel）才把焦点
+              // 交给面板容器，Tab 进条目、Esc 关闭后 Radix 归还胶囊。
+              event.preventDefault();
+              if (variant === "panel") {
+                (event.currentTarget as HTMLElement).focus({
+                  preventScroll: true,
+                });
+              }
+            }}
+          >
+            <SubAgentsPanelBody
+              items={resolvedItems}
+              countLabel={countLabel}
+              now={now}
+              degraded={subagents?.degraded}
+              onRetryRoster={onRetryRoster}
+              onOpenItem={handleOpen}
+              onOpenDirectory={onOpenDirectory}
+              onClose={closePanel}
+            />
+          </PopoverContent>
+        </Popover>
       ) : null}
 
       {onOpenDirectory ? (
-        <button
-          type="button"
-          className="flex h-8 w-8 items-center justify-center rounded-full text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
-          title="展开会话树"
-          aria-label="展开会话树"
-          data-testid="sub-agents-tree-button"
-          onClick={onOpenDirectory}
-        >
-          <GitBranchIcon className="size-4" />
-        </button>
-      ) : null}
-
-      {hasRoster && expanded ? (
-        <div
-          className="absolute right-0 top-full z-30 mt-2 w-80 max-w-[80vw] overflow-hidden rounded-2xl border border-border bg-popover shadow-md"
-          data-testid="sub-agents-panel"
-        >
-          <div className="flex items-center gap-1.5 px-3.5 pb-1 pt-2.5">
-            <span className="min-w-0 flex-1 truncate text-ui-base font-semibold text-foreground-subtle">
-              智能体
-            </span>
-            <span className="shrink-0 text-ui-base font-semibold text-foreground-subtle tabular-nums">
-              {countLabel}
-            </span>
-            <button
-              type="button"
-              className="flex size-7 items-center justify-center rounded-md text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
-              aria-label="在右侧打开会话树"
-              title="在右侧打开会话树"
-              onClick={onOpenDirectory}
-            >
-              <PanelRightIcon className="size-4" />
-            </button>
-            <button
-              type="button"
-              className="flex size-7 items-center justify-center rounded-md text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
-              aria-label="收起智能体面板"
-              onClick={closePanel}
-            >
-              <Minimize2Icon className="size-4" />
-            </button>
-          </div>
-
-          <div className="flex max-h-[min(50vh,360px)] flex-col gap-0.5 overflow-y-auto px-1.5 pb-2">
-            {subagents?.degraded ? (
-              <div
-                className="mx-1.5 flex items-center justify-between gap-2 rounded-lg bg-status-failed-bg px-2 py-1.5 text-ui-xs text-status-failed-text"
-                data-testid="sub-agents-roster-degraded"
-              >
-                <span>名册刷新失败，当前显示上次结果</span>
-                {onRetryRoster ? (
-                  <button
-                    type="button"
-                    className="shrink-0 underline"
-                    onClick={onRetryRoster}
-                  >
-                    重试
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
-            {resolvedItems.map((item) => (
-              <AgentRow key={item.id} item={item} now={now} onOpen={handleOpen} />
-            ))}
-          </div>
-        </div>
+        <SimpleTooltip label="展开会话树" side="bottom">
+          <button
+            type="button"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
+            aria-label="展开会话树"
+            data-testid="sub-agents-tree-button"
+            onClick={onOpenDirectory}
+          >
+            <GitBranchIcon className="size-4" />
+          </button>
+        </SimpleTooltip>
       ) : null}
     </div>
   );

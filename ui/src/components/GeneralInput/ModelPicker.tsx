@@ -8,6 +8,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import type { CatalogModelRecord } from "@/services/catalog";
 
 type Props = {
@@ -82,25 +83,26 @@ const ModelPicker: CuteType.FC<Props> = ({
 
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          // 目录未就绪时保留触发器（禁用），避免工具条因控件消失而抖动。
-          disabled={disabled || isEmpty}
-          className={
-            triggerClassName
-              ? triggerClassName(Boolean(value), disabled || isEmpty)
-              : undefined
-          }
-          title={isEmpty ? "模型列表加载中" : "选择本轮模型"}
-        >
-          <Cpu className="size-3.5 shrink-0" />
-          <span className="max-w-[120px] truncate" title={current?.modelId || value || undefined}>
-            {triggerLabel}
-          </span>
-          <ChevronDownIcon className="size-3.5 shrink-0" />
-        </button>
-      </DropdownMenuTrigger>
+      <SimpleTooltip label={isEmpty ? "模型列表加载中" : "选择本轮模型"}>
+        <span className="inline-flex">
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              // 目录未就绪时保留触发器（禁用），避免工具条因控件消失而抖动。
+              disabled={disabled || isEmpty}
+              className={
+                triggerClassName
+                  ? triggerClassName(Boolean(value), disabled || isEmpty)
+                  : undefined
+              }
+            >
+              <Cpu className="size-3.5 shrink-0" />
+              <span className="max-w-[120px] truncate">{triggerLabel}</span>
+              <ChevronDownIcon className="size-3.5 shrink-0" />
+            </button>
+          </DropdownMenuTrigger>
+        </span>
+      </SimpleTooltip>
       <DropdownMenuContent
         align="start"
         side="bottom"
@@ -125,7 +127,7 @@ const ModelPicker: CuteType.FC<Props> = ({
               key={m.modelId}
               value={m.modelId}
               textValue={displayModelName(m.modelName || m.modelId)}
-              className="items-center gap-2 rounded-xl py-2 pl-2 data-[state=checked]:bg-hover"
+              className="items-center gap-2 rounded-[10px] py-2 pl-2 data-[state=checked]:bg-hover"
             >
               <span className="min-w-0 flex-1">
                 <span className="block text-ui-base font-medium text-foreground">

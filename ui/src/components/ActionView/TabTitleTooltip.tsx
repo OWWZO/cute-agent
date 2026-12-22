@@ -4,6 +4,7 @@ import {
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
+  TOOLTIP_DELAY_MS,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
@@ -11,8 +12,8 @@ import { cn } from "@/lib/utils";
  * tab 标题的悬停提示（移植 ZCode `SidePaneTabTitleTooltip.tsx`）。
  *
  * 契约三条，缺一条手感就不对：
- * - `delayDuration={1500}`：标题本身是**渐隐**裁切而不是省略号，不悬停看不到全名，
- *   所以提示不能太急；1500ms 是 ZCode 的取值。
+ * - delay 与全站统一（TOOLTIP_DELAY_MS）：标题本身是**渐隐**裁切而不是
+ *   省略号，不悬停看不到全名，提示节奏与其它 tooltip 一致即可。
  * - `skipDelayDuration={0}`：关掉「刚看过一个就立刻显示下一个」的快通道 ——
  *   鼠标横扫一排 tab 时不该连续弹提示。
  * - `side="bottom"`：提示在 tab 条下方，不遮住 tab 自己。
@@ -37,7 +38,7 @@ export function TabTitleTooltip({
   ...buttonProps
 }: TabTitleTooltipProps) {
   return (
-    <TooltipProvider delayDuration={1500} skipDelayDuration={0}>
+    <TooltipProvider delayDuration={TOOLTIP_DELAY_MS} skipDelayDuration={0}>
       <Tooltip>
         <TooltipTrigger asChild>
           <button

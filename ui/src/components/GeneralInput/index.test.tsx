@@ -128,7 +128,8 @@ describe("GeneralInput", () => {
 
     expect(html).toContain("集群模式");
     expect(html).toContain("当前会话已绑定协作模式，请新建会话后切换");
-    expect(html).toMatch(/<button[^>]*disabled[^>]*title="当前会话已绑定协作模式/);
+    // 禁用原因走 Radix tooltip + aria-label，不再是永不触发的原生 title
+    expect(html).toMatch(/<button[^>]*aria-label="集群模式：当前会话已绑定协作模式，请新建会话后切换"[^>]*disabled/);
   });
 
   it("集群会话展示本轮计划按钮", () => {

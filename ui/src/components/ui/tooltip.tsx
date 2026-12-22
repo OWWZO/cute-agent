@@ -2,8 +2,12 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 import { Tooltip as TooltipPrimitive } from "radix-ui"
 
+/** 全站 tooltip 统一节拍：悬停 500ms 才出（不抢戏），与触发器间隔 6px。 */
+export const TOOLTIP_DELAY_MS = 500
+export const TOOLTIP_SIDE_OFFSET = 6
+
 function TooltipProvider({
-  delayDuration = 0,
+  delayDuration = TOOLTIP_DELAY_MS,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
   return (
@@ -29,7 +33,7 @@ function TooltipTrigger({
 
 function TooltipContent({
   className,
-  sideOffset = 0,
+  sideOffset = TOOLTIP_SIDE_OFFSET,
   children,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content>) {
@@ -39,7 +43,7 @@ function TooltipContent({
         data-slot="tooltip-content"
         sideOffset={sideOffset}
         className={cn(
-          "apple-material-menu z-50 inline-flex w-fit max-w-xs origin-(--radix-tooltip-content-transform-origin) items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs text-foreground has-data-[slot=kbd]:pr-1.5 duration-[var(--duration-tooltip)] ease-[var(--ease-out)] data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "apple-material-menu z-50 inline-flex w-fit max-w-xs origin-(--radix-tooltip-content-transform-origin) items-center gap-1.5 px-3 py-1.5 text-xs text-foreground has-data-[slot=kbd]:pr-1.5 duration-[var(--duration-tooltip)] ease-[var(--ease-out)] **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm apple-layer-enter data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className
         )}
         {...props}
@@ -51,4 +55,31 @@ function TooltipContent({
   )
 }
 
-export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger }
+/**
+ * 原生 title 的统一替代：自带 Provider，任何位置可直接包住一个触发元素，
+ * 不依赖祖先有没有 TooltipProvider（与 TabTitleTooltip 同一理由）。
+ * label 为空时不挂 tooltip，原样渲染 children。
+ * 禁用按钮不会派发指针事件，调用方需用 span 包一层再传进来，
+ * 否则禁用原因永远看不见。
+ */
+function SimpleTooltip({
+  label,
+  side = "top",
+  children,
+}: {
+  label: React.ReactNode
+  side?: React.ComponentProps<typeof TooltipPrimitive.Content>["side"]
+  children: React.ReactElement
+}) {
+  if (label == null || label === "") return children
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>{children}</TooltipTrigger>
+        <TooltipContent side={side}>{label}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  )
+}
+
+export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, SimpleTooltip }

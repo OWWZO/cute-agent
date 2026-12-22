@@ -1,0 +1,121 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+import { selectionAnchorRect } from "@/components/ActionPanel/MarkdownSelectionMenu";
+import { TOOLTIP_DELAY_MS, TOOLTIP_SIDE_OFFSET } from "./tooltip";
+
+const read = (rel: string) =>
+  readFileSync(resolve(import.meta.dirname, rel), "utf8");
+
+const globalCss = read("../../global.css");
+
+function durationToken(name: string): number {
+  const match = globalCss.match(new RegExp(`--${name}:\\s*(\\d+)ms`));
+  if (!match) throw new Error(`missing --${name}`);
+  return Number(match[1]);
+}
+
+describe("浮层进场方向与退出时长", () => {
+  it("apple-layer-enter 按 data-side 四向起始位移（朝向触发器）", () => {
+    expect(globalCss).toContain(
+      '.apple-layer-enter[data-side="top"] { transform: scale(0.97) translateY(4px); }'
+    );
+    expect(globalCss).toContain(
+      '.apple-layer-enter[data-side="left"] { transform: scale(0.97) translateX(4px); }'
+    );
+    expect(globalCss).toContain(
+      '.apple-layer-enter[data-side="right"] { transform: scale(0.97) translateX(-4px); }'
+    );
+    // 默认 / bottom：从触发器一侧（上方）落下，不再恒定 translateY(4px) 往上飘
+    expect(globalCss).toContain(
+      ".apple-layer-enter { opacity: 0; transform: scale(0.97) translateY(-4px); }"
+    );
+  });
+
+  it("退出 140–160ms 且短于进场", () => {
+    const exit = durationToken("duration-layer-exit");
+    expect(exit).toBeGreaterThanOrEqual(140);
+    expect(exit).toBeLessThanOrEqual(160);
+    expect(exit).toBeLessThan(durationToken("duration-dropdown"));
+    expect(globalCss).toContain('.apple-layer-enter[data-state="closed"]');
+  });
+
+  it("原语不再带只设变量不播的 slide-in 方向类", () => {
+    for (const file of [
+      "./dropdown-menu.tsx",
+      "./popover.tsx",
+      "./hover-card.tsx",
+      "./select.tsx",
+      "./tooltip.tsx",
+    ]) {
+      const source = read(file);
+      expect(source, file).not.toContain("slide-in-from");
+      expect(source, file).toContain("apple-layer-enter");
+      expect(source, file).toContain("data-closed:animate-out");
+    }
+  });
+});
+
+describe("tooltip 统一节拍", () => {
+  it("delay 约 500ms、offset 6–8px", () => {
+    expect(TOOLTIP_DELAY_MS).toBe(500);
+    expect(TOOLTIP_SIDE_OFFSET).toBeGreaterThanOrEqual(6);
+    expect(TOOLTIP_SIDE_OFFSET).toBeLessThanOrEqual(8);
+  });
+
+  it("tab 标题 tooltip 不再用 1500ms 特例", () => {
+    const source = read("../ActionView/TabTitleTooltip.tsx");
+    expect(source).not.toContain("1500");
+    expect(source).toContain("TOOLTIP_DELAY_MS");
+  });
+});
+
+describe("菜单圆角同心与材质", () => {
+  it("思考/模型菜单内嵌项内角 ≤ 菜单面 14px，思考菜单不自带材质覆盖", () => {
+    const thinking = read("../GeneralInput/ThinkingToggle.tsx");
+    const model = read("../GeneralInput/ModelPicker.tsx");
+    expect(thinking).not.toContain("rounded-xl");
+    expect(model).not.toContain("rounded-xl");
+    expect(thinking).toContain("rounded-[10px]");
+    expect(model).toContain("rounded-[10px]");
+    // 材质统一走 apple-material-menu，不再叠 bg-popover / rounded-2xl / shadow-lg
+    expect(thinking).not.toContain("bg-popover");
+    expect(thinking).not.toContain("rounded-2xl");
+  });
+});
+
+describe("自研浮层迁 Radix Popover", () => {
+  it("SubAgents 面板走 Popover 碰撞/Portal，不再硬定位", () => {
+    const source = read("../ChatView/SubAgentsPanel.tsx");
+    expect(source).toContain("PopoverContent");
+    expect(source).toContain("collisionPadding={12}");
+    expect(source).not.toContain("absolute right-0 top-full");
+    // auto 展开不抢焦点，只有用户点开的 panel 才聚焦面板
+    expect(source).toContain('variant === "panel"');
+  });
+
+  it("选区菜单虚拟锚点矩形锚在选区中心", () => {
+    expect(
+      selectionAnchorRect({ text: "x", top: 100, bottom: 120, center: 300 })
+    ).toEqual({
+      x: 300,
+      y: 100,
+      width: 0,
+      height: 20,
+      top: 100,
+      bottom: 120,
+      left: 300,
+      right: 300,
+    });
+  });
+
+  it("选区菜单不自动抢焦点、Esc/点外走 Radix 关闭", () => {
+    const source = read("../ActionPanel/MarkdownSelectionMenu.tsx");
+    expect(source).toContain("PopoverAnchor");
+    expect(source).toContain("virtualRef");
+    expect(source).toContain("onOpenAutoFocus={(event) => event.preventDefault()}");
+    expect(source).not.toContain(".focus(");
+    expect(source).toContain("onOpenChange");
+  });
+});

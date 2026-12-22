@@ -722,6 +722,7 @@ body {
   --duration-press: 100ms;
   --duration-tooltip: 160ms;
   --duration-dropdown: 220ms;
+  --duration-layer-exit: 150ms;
   --duration-panel: 320ms;
   --duration-modal: 380ms;
   --duration-message: 260ms;
@@ -762,13 +763,27 @@ body {
   color: var(--apple-label);
 }
 /* Interruptible spring enter for summoned layers (transition, not keyframes);
-   exit keeps a short animate-out so Radix Presence can finish it. */
+   exit keeps a short animate-out so Radix Presence can finish it.
+   起始位移按 data-side 朝向触发器：菜单在下方（bottom）就从上方 4px 处
+   落下，在上方（top）就从下方 4px 处升起，左右同理——不再恒定向下飘。
+   退出 150ms 短于进场 220ms，方向同样收回触发器一侧。 */
 .apple-layer-enter {
   transition: opacity var(--duration-dropdown) var(--ease-spring),
     transform var(--duration-dropdown) var(--ease-spring);
 }
 @starting-style {
-  .apple-layer-enter { opacity: 0; transform: scale(0.97) translateY(4px); }
+  .apple-layer-enter { opacity: 0; transform: scale(0.97) translateY(-4px); }
+  .apple-layer-enter[data-side="top"] { transform: scale(0.97) translateY(4px); }
+  .apple-layer-enter[data-side="left"] { transform: scale(0.97) translateX(4px); }
+  .apple-layer-enter[data-side="right"] { transform: scale(0.97) translateX(-4px); }
+}
+[data-slot="tooltip-content"].apple-layer-enter {
+  transition-duration: var(--duration-tooltip);
+}
+.apple-layer-enter[data-state="closed"] {
+  --tw-duration: var(--duration-layer-exit);
+  animation-duration: var(--duration-layer-exit);
+  transition-duration: var(--duration-layer-exit);
 }
 .apple-dialog-enter {
   transition: opacity var(--duration-modal) var(--ease-spring),
@@ -851,6 +866,9 @@ h1, h2, h3 {
   .apple-layer-enter, .apple-dialog-enter {
     transition: opacity 200ms ease;
     transform: none;
+  }
+  @starting-style {
+    .apple-layer-enter { opacity: 0; transform: none; }
   }
 }
 @media (prefers-reduced-transparency: reduce) {

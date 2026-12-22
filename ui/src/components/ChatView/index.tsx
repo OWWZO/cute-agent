@@ -78,6 +78,7 @@ import {
 import { getProductByType } from "@/utils/constants";
 import { useMemoizedFn } from "ahooks";
 import { cn } from "@/lib/utils";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { confirm } from "@/components/ui/confirm-dialog";
 import { toast } from "sonner";
 import { sessionInboxApi } from "@/services/sessionInbox";
@@ -2112,15 +2113,16 @@ const ChatView: CuteType.FC<Props> = (props) => {
 
   const renderWorkspaceReopenTrigger = () =>
     !workspaceVisible ? (
-      <button
-        type="button"
-        onClick={openWorkspaceFromHeader}
-        className="flex h-8 w-8 items-center justify-center rounded-full text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
-        title="展开工作区"
-        aria-label="展开工作区"
-      >
-        <PanelRightOpen className="h-4 w-4" />
-      </button>
+      <SimpleTooltip label="展开工作区" side="bottom">
+        <button
+          type="button"
+          onClick={openWorkspaceFromHeader}
+          className="flex h-8 w-8 items-center justify-center rounded-full text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
+          aria-label="展开工作区"
+        >
+          <PanelRightOpen className="h-4 w-4" />
+        </button>
+      </SimpleTooltip>
     ) : null;
 
   // 顶栏优先展示运行状态；空闲时回到会话标题，让工作区始终有明确上下文。
@@ -2620,13 +2622,16 @@ const ChatView: CuteType.FC<Props> = (props) => {
         {isLeftCollapsed && !isFocusMode ? (
         // 折叠状态
           <div className="flex h-full flex-col items-center py-4">
-            <button
-              onClick={toggleLeftPanel}
-              className="flex h-10 w-10 items-center justify-center rounded-full text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
-              title="展开聊天区"
-            >
-              <PanelRightClose className="h-5 w-5" />
-            </button>
+            <SimpleTooltip label="展开聊天区" side="right">
+              <button
+                type="button"
+                onClick={toggleLeftPanel}
+                className="flex h-10 w-10 items-center justify-center rounded-full text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
+                aria-label="展开聊天区"
+              >
+                <PanelRightClose className="h-5 w-5" />
+              </button>
+            </SimpleTooltip>
           </div>
         ) : (
           <>
@@ -2642,18 +2647,19 @@ const ChatView: CuteType.FC<Props> = (props) => {
               {(!hasWorkspaceLayout || !isFocusMode) ? (
                 <div className="flex shrink-0 items-center gap-1">
                   {!readOnly && hasReviewEntry ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        openTaskReview(conversation.sessionId || conversation.id, [])
-                      }
-                      className="flex h-8 items-center gap-1 rounded-full px-2 text-ui-sm text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
-                      title="选择要复盘的请求"
-                      aria-label="选择要复盘的请求"
-                    >
-                      <ClipboardCheck className="h-4 w-4" />
-                      <span>复盘</span>
-                    </button>
+                    <SimpleTooltip label="选择要复盘的请求" side="bottom">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openTaskReview(conversation.sessionId || conversation.id, [])
+                        }
+                        className="flex h-8 items-center gap-1 rounded-full px-2 text-ui-sm text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
+                        aria-label="选择要复盘的请求"
+                      >
+                        <ClipboardCheck className="h-4 w-4" />
+                        <span>复盘</span>
+                      </button>
+                    </SimpleTooltip>
                   ) : null}
                   {/* 智能体入口与文件夹按钮并列；展开面板从头部向下浮出，避免盖住消息。 */}
                   <SubAgentsPanel
@@ -2667,15 +2673,16 @@ const ChatView: CuteType.FC<Props> = (props) => {
                     onRetryRoster={mainProjection.reload}
                   />
                   {canOpenConversationFiles ? (
-                    <button
-                      type="button"
-                      onClick={() => onOpenTaskFiles?.()}
-                      className="flex h-8 w-8 items-center justify-center rounded-full text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
-                      title="查看当前会话的文件"
-                      aria-label="查看当前会话的文件"
-                    >
-                      <FolderOpen className="h-4 w-4" />
-                    </button>
+                    <SimpleTooltip label="查看当前会话的文件" side="bottom">
+                      <button
+                        type="button"
+                        onClick={() => onOpenTaskFiles?.()}
+                        className="flex h-8 w-8 items-center justify-center rounded-full text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
+                        aria-label="查看当前会话的文件"
+                      >
+                        <FolderOpen className="h-4 w-4" />
+                      </button>
+                    </SimpleTooltip>
                   ) : null}
                   {renderWorkspaceReopenTrigger()}
                 </div>

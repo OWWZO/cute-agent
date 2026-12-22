@@ -1,10 +1,14 @@
-import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
 import { useTextSelection } from "@/hooks/useTextSelection";
 import {
   CONVERSATION_SELECTION_MAX_TEXT_LENGTH,
   dispatchConversationSelectionAddToChat,
 } from "@/lib/promptContexts";
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+} from "@/components/ui/popover";
 
 interface MarkdownSelection {
   text: string;
@@ -13,66 +17,18 @@ interface MarkdownSelection {
   center: number;
 }
 
-function SelectionMenuPortal({
-  selection,
-  tooLong,
-  onAdd,
-}: {
-  selection: MarkdownSelection;
-  tooLong: boolean;
-  onAdd: () => void;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-
-  useLayoutEffect(() => {
-    const menu = ref.current;
-    if (!menu) return;
-    const position = () => {
-      const rect = menu.getBoundingClientRect();
-      menu.style.left = `${Math.max(
-        12,
-        Math.min(window.innerWidth - rect.width - 12, selection.center - rect.width / 2)
-      )}px`;
-      const preferredTop =
-        selection.top - rect.height - 8 >= 12 ? selection.top - rect.height - 8 : selection.bottom + 8;
-      menu.style.top = `${Math.max(
-        12,
-        Math.min(window.innerHeight - rect.height - 12, preferredTop)
-      )}px`;
-    };
-    position();
-    // pointerdown 的 preventDefault 保住了选区，也阻止了按钮获得焦点；
-    // 主动聚焦，保证键盘（Tab 后 Enter / Space）同样能操作菜单。
-    menu.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(position);
-    observer?.observe(menu);
-    return () => observer?.disconnect();
-  }, [selection]);
-
-  return createPortal(
-    <div
-      ref={ref}
-      data-markdown-selection-tooltip="true"
-      style={{ width: "max-content", left: 12, top: 12 }}
-      className="fixed z-50 flex overflow-hidden rounded-lg border border-chat-border bg-chat-surface text-ui-sm text-chat-text shadow-md"
-      onPointerDown={(event) => event.preventDefault()}
-    >
-      {tooLong ? (
-        <div className="px-2.5 py-1.5 text-warning">
-          选中的内容过长，请缩短后再试
-        </div>
-      ) : (
-        <button
-          type="button"
-          className="min-w-0 px-2.5 py-1.5 hover:bg-chat-interactive-hover"
-          onClick={onAdd}
-        >
-          加入聊天
-        </button>
-      )}
-    </div>,
-    document.body
-  );
+/** 选区矩形 → Radix 虚拟锚点：菜单锚在选区中心，碰撞翻转交给 Popper。 */
+export function selectionAnchorRect(selection: MarkdownSelection) {
+  return {
+    x: selection.center,
+    y: selection.top,
+    width: 0,
+    height: Math.max(0, selection.bottom - selection.top),
+    top: selection.top,
+    bottom: selection.bottom,
+    left: selection.center,
+    right: selection.center,
+  };
 }
 
 /**
@@ -80,6 +36,10 @@ function SelectionMenuPortal({
  *
  * 挂在 `MarkdownFileRenderer` 的渲染分支上：选区落在正文容器内时弹出菜单，
  * 点击后走第三条链路（`# userselect:` JSON 块）。
+ *
+ * 浮层走 Radix Popover + 虚拟锚点：碰撞翻转 / Portal / Esc / 点外关闭 /
+ * 进出动效都由原语给。不自动抢焦点——选区本身就是用户的注意力所在，
+ * 抢走会让键盘选区失效；按钮仍可 Tab 到达，pointerdown 保选区不变。
  */
 export function MarkdownSelectionMenu({
   rootRef,
@@ -108,23 +68,74 @@ export function MarkdownSelectionMenu({
     observeSelectionChange: true,
   });
 
-  if (!state) return null;
+  // 保留上一帧选区：关闭时 Popover 还要播 150ms 退出动画，
+  // state 已清空也得有锚点与文案可渲染，Presence 播完自行卸载。
+  const [lastSelection, setLastSelection] = useState<MarkdownSelection | null>(null);
+  useEffect(() => {
+    if (state) setLastSelection(state);
+  }, [state]);
 
-  const tooLong = state.text.length > CONVERSATION_SELECTION_MAX_TEXT_LENGTH;
+  const selection = state ?? lastSelection;
+  const virtualRef = useMemo(
+    () =>
+      selection
+        ? {
+            current: {
+              getBoundingClientRect: () => {
+                const rect = selectionAnchorRect(selection);
+                return { ...rect, toJSON: () => rect };
+              },
+            },
+          }
+        : undefined,
+    [selection]
+  );
+
+  if (!selection) return null;
+
+  const tooLong = selection.text.length > CONVERSATION_SELECTION_MAX_TEXT_LENGTH;
 
   return (
-    <SelectionMenuPortal
-      selection={state}
-      tooLong={tooLong}
-      onAdd={() => {
-        const path = sourcePath?.trim();
-        dispatchConversationSelectionAddToChat({
-          text: state.text,
-          ...(path ? { path } : {}),
-        });
-        close();
+    <Popover
+      open={state != null}
+      onOpenChange={(open) => {
+        if (!open) close();
       }}
-    />
+    >
+      <PopoverAnchor virtualRef={virtualRef} aria-hidden="true" className="hidden" />
+      <PopoverContent
+        side="top"
+        align="center"
+        sideOffset={8}
+        collisionPadding={12}
+        data-markdown-selection-tooltip="true"
+        className="w-auto max-w-[calc(100vw-24px)] flex-row gap-0 overflow-hidden p-0 text-ui-sm"
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => event.preventDefault()}
+        onPointerDown={(event) => event.preventDefault()}
+      >
+        {tooLong ? (
+          <div className="px-2.5 py-1.5 text-warning">
+            选中的内容过长，请缩短后再试
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="min-w-0 px-2.5 py-1.5 hover:bg-hover"
+            onClick={() => {
+              const path = sourcePath?.trim();
+              dispatchConversationSelectionAddToChat({
+                text: selection.text,
+                ...(path ? { path } : {}),
+              });
+              close();
+            }}
+          >
+            加入聊天
+          </button>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 }
 

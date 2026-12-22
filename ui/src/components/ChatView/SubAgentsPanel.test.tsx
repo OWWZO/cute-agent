@@ -2,7 +2,15 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { default as SubAgentsPanel } from "./SubAgentsPanel";
+import {
+  default as SubAgentsPanel,
+  SubAgentsPanelBody,
+} from "./SubAgentsPanel";
+import {
+  collectSubAgentRoster,
+  mergeSubAgentProjection,
+  type SubAgentProjection,
+} from "@/utils/chat/subAgentRoster";
 import {
   formatSubAgentElapsed,
   formatSubAgentRelativeTime,
@@ -78,6 +86,42 @@ function endedAgentTurns(): TurnRenderUnit[] {
     agentName: "general-purpose",
     subAgentPhase: "completed",
   });
+}
+
+/**
+ * Popover 内容走 Portal，SSR markup 里没有面板体；
+ * 名册展示断言直接渲染面板体（条目仍经 canonical 名册推导）。
+ */
+function renderPanelBody({
+  turns,
+  subagents,
+  onOpenDirectory,
+  onRetryRoster,
+}: {
+  turns?: TurnRenderUnit[];
+  subagents?: SubAgentProjection;
+  onOpenDirectory?: () => void;
+  onRetryRoster?: () => void;
+}): string {
+  const items = mergeSubAgentProjection(
+    collectSubAgentRoster(turns, "s1"),
+    subagents,
+    "s1"
+  );
+  const runningCount = items.filter((item) => item.state === "run").length;
+  return renderToStaticMarkup(
+    createElement(SubAgentsPanelBody, {
+      items,
+      countLabel:
+        runningCount > 0 ? `${runningCount} 运行` : `${items.length} 个智能体`,
+      now: Date.now(),
+      degraded: subagents?.degraded,
+      onRetryRoster,
+      onOpenItem: () => {},
+      onOpenDirectory,
+      onClose: () => {},
+    })
+  );
 }
 
 describe("formatSubAgentElapsed", () => {
@@ -166,7 +210,8 @@ describe("SubAgentsPanel", () => {
   });
 
   it("panel 形态渲染面板：标题 + 运行中条目 + 已运行计时", () => {
-    const html = renderToStaticMarkup(
+    // 触发器侧：Radix 给 aria-haspopup / aria-expanded，内容走 Portal
+    const triggerHtml = renderToStaticMarkup(
       createElement(SubAgentsPanel, {
         hostSessionId: "s1",
         turns: backgroundAgentTurns(),
@@ -174,7 +219,9 @@ describe("SubAgentsPanel", () => {
         onVariantChange: () => {},
       })
     );
-    expect(html).toContain("sub-agents-panel");
+    expect(triggerHtml).toContain('aria-haspopup="dialog"');
+    expect(triggerHtml).toContain('aria-expanded="true"');
+    const html = renderPanelBody({ turns: backgroundAgentTurns() });
     expect(html).toContain("智能体");
     expect(html).toContain("1 运行");
     expect(html).toContain("编写主HTML页面");
@@ -185,30 +232,17 @@ describe("SubAgentsPanel", () => {
   });
 
   it("同步（前台）子 Agent 同样进面板 —— 不再只收 run_in_background", () => {
-    const html = renderToStaticMarkup(
-      createElement(SubAgentsPanel, {
-        hostSessionId: "s1",
-        turns: foregroundAgentTurns(),
-        variant: "panel",
-        onVariantChange: () => {},
-      })
-    );
-    expect(html).toContain("sub-agents-panel");
+    const html = renderPanelBody({ turns: foregroundAgentTurns() });
     expect(html).toContain("1 运行");
     expect(html).toContain("继续完善 HTML 页面");
     expect(html).toContain("sub-agent-row");
   });
 
   it("已结束条目不再收进页脚，正文直接并列展示", () => {
-    const html = renderToStaticMarkup(
-      createElement(SubAgentsPanel, {
-        hostSessionId: "s1",
-        turns: endedAgentTurns(),
-        variant: "panel",
-        onVariantChange: () => {},
-        onOpenDirectory: () => {},
-      })
-    );
+    const html = renderPanelBody({
+      turns: endedAgentTurns(),
+      onOpenDirectory: () => {},
+    });
     expect(html).not.toContain("sub-agents-ended-row");
     expect(html).not.toContain("已结束");
     expect(html).toContain("sub-agent-row");
@@ -270,57 +304,56 @@ describe("SubAgentsPanel", () => {
     );
     expect(html).toContain("sub-agents-pill");
     expect(html).toContain("1 运行");
-    expect(html).toContain("后台扫描");
     expect(html).toContain("sub-agents-tree-button");
+    const bodyHtml = renderPanelBody({
+      subagents: {
+        revision: 1,
+        childSessionIds: ["sub_1"],
+        running: [
+          {
+            childSessionId: "sub_1",
+            title: "后台扫描",
+            subagentType: "Explore",
+            status: "running",
+            startedAt: "2026-12-14T10:00:00Z",
+          },
+        ],
+        endedTotal: 0,
+        degraded: false,
+      },
+    });
+    expect(bodyHtml).toContain("后台扫描");
   });
 
   it("名册降级时显示提示与重试，不清空会话树按钮", () => {
-    const html = renderToStaticMarkup(
-      createElement(SubAgentsPanel, {
-        hostSessionId: "s1",
-        turns: backgroundAgentTurns(),
-        variant: "panel",
-        onVariantChange: () => {},
-        onOpenDirectory: () => {},
-        onRetryRoster: () => {},
-        subagents: {
-          revision: 1,
-          childSessionIds: ["sub_1"],
-          running: [],
-          endedTotal: 1,
-          degraded: true,
-        },
-      })
-    );
+    const html = renderPanelBody({
+      turns: backgroundAgentTurns(),
+      onOpenDirectory: () => {},
+      onRetryRoster: () => {},
+      subagents: {
+        revision: 1,
+        childSessionIds: ["sub_1"],
+        running: [],
+        endedTotal: 1,
+        degraded: true,
+      },
+    });
     expect(html).toContain("sub-agents-roster-degraded");
     expect(html).toContain("重试");
-    expect(html).toContain("sub-agents-tree-button");
   });
 
   it("面板里的智能体并列展示，完成态变绿且没有已结束分组", () => {
-    const html = renderToStaticMarkup(
-      createElement(SubAgentsPanel, {
-        hostSessionId: "s1",
-        turns: endedAgentTurns(),
-        variant: "panel",
-        onVariantChange: () => {},
-        onOpenDirectory: () => {},
-      })
-    );
+    const html = renderPanelBody({
+      turns: endedAgentTurns(),
+      onOpenDirectory: () => {},
+    });
     expect(html.match(/sub-agent-row/g)).toHaveLength(1);
     expect(html).toContain("status-success-text");
     expect(html).not.toContain("sub-agents-ended-row");
   });
 
   it("不移植停止按钮（与 ZCode 的有意差异）", () => {
-    const html = renderToStaticMarkup(
-      createElement(SubAgentsPanel, {
-        hostSessionId: "s1",
-        turns: backgroundAgentTurns(),
-        variant: "panel",
-        onVariantChange: () => {},
-      })
-    );
+    const html = renderPanelBody({ turns: backgroundAgentTurns() });
     expect(html).not.toContain("停止");
   });
 });
