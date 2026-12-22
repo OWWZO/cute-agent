@@ -4,8 +4,8 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-16
-verified_commit: 86e17304
+last_reviewed: 2026-12-22
+verified_commit: working-tree
 scope: workspace + artifacts + file preview + action view
 source_zread:
 supersedes:
@@ -35,6 +35,18 @@ superseded_by:
 工作区路径由 `WorkspacePaths` / `WorkspacePathGuard` 约束，默认 root 是 `cute-tool/skilloutput/{sessionId}`。工具读写都经过 workspace 层，不能绕出授权根目录。
 
 产物由 `FileArtifactUploader` 登记，和 request/session/task 建立归属关系。前端 `ActionView` / 工作区标签模型负责把 artifact 映射成 HTML、PDF、PPTX、Word、Excel、代码等预览。
+
+### 工作区五文件工具（2026-12-22 审核修复）
+
+`workspace_read / workspace_write / workspace_edit / workspace_glob / workspace_grep` 保留 Cute 工具名与路径边界，模型可见入参/出参改为 ZCode 字段，不再保留旧别名：
+
+- `workspace_read`：`file_path / offset / limit`；`offset/limit` 全程使用 `long`；文本默认整文件受 256KB、25,000 token 估算上限约束，超过 10MB 的显式范围读取走流式增量解码；超限给出续读提示，重复读未变返回 `file_unchanged`；图片在 `supportsImage=true` 时返回原图 `ImageBlock`（PNG/JPEG/GIF/WebP，输入 20MB、base64 5MB，不缩放/压缩/重编码），PDF/视频本轮明确拒绝。
+- `workspace_write` / `workspace_edit`：先读后写/编辑、stale 检测、原子写、保留编码/换行/权限，BOM 作为内容自身字符处理（局部 Edit 自然保留，完整 Write 不额外补 BOM）；读路径校验真实路径，写路径拒绝 symlink；虚拟 `skills/...` 可读可写并映射全局技能库；Edit 支持 8 级匹配；结果返回 `filePath`、`originalFile` 与 `structuredPatch`（`DiffHunk[]`，5 秒超时在 diff 算法内部检查），diff 投影见 `docs/architecture/workspace-edit-diff-contract.md`。
+- `workspace_glob`：`pattern / path`；全量收集后按 mtime 降序、路径比较器升序排序，跳过 VCS/符号链接，支持 `{a,b}`，返回工作区根相对路径。
+- `workspace_grep`：`pattern / path / glob / output_mode / context / -A / -B / -C / -n / -i / -o / type / head_limit / offset / multiline`；打包 ripgrep 14.1.1 为主引擎，不可用时走完整 Java fallback；取消/超时会终止进程或扫描并返回结构化错误；ripgrep stdout 使用流式 UTF-8 解码；`context` 有效时忽略 `-A/-B`，entries 保持引擎返回顺序。
+- 预算：Read 256KB、Write/Edit 1MB inline·100KB model、Glob 100KB、Grep 20KB；旧 `maxReadChars / maxGlobResults / maxGrepMatches / maxWriteChars` 配置已删除。旧历史工具结果不迁移、不做兼容读，旧会话旧 diff 不保证完整展示。
+
+注意：用户上传附件的 asset token 仍只把路径和元信息交给模型（见下节），不自动注入图片块；`workspace_read` 的图片媒体块是模型主动读取工作区文件时才产生的能力，两者不冲突。完整契约见 `docs/reference/workspace-browse-tool-contract.md`，与 ZCode 的有意差异登记在 `docs/architecture/known-drift.md`。
 
 ## 上传附件物化与正文 asset token
 
@@ -249,4 +261,5 @@ catalog，也不改变 tab 身份。
   - 是否影响刷新后的预览恢复？
   - 是否保留无产物工具不打开工作区的规则？
   - 是否仍由正文占位符承载附件位置，不新增平行附件清单？
-  - 是否保证图片不转多模态块、不写 base64 或签名 URL 到模型 Prompt？
+  - 是否保证用户上传附件不凭空转多模态块、不写 base64 或签名 URL 到模型 Prompt？（`workspace_read` 主动读图除外）
+  - 是否同步五文件工具的入参/出参契约、预算、取消/超时与旧历史不迁移说明？

@@ -71,4 +71,9 @@ public class LLMSettings {
 
     @JSONField(name = "ext_params")
     private Map<String, Object> extParams;
+
+    /** 当前模型是否支持图片输入（来自模型管理台，默认 false）。 */
+    @JSONField(name = "supports_image")
+    @Builder.Default
+    private boolean supportsImage = false;
 }

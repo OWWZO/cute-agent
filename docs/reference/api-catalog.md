@@ -89,9 +89,9 @@ superseded_by:
 | POST /v1/shell/completions/{seq}/requeue | 内部签名；手动把 `dead` completion 重置为 `pending` 并触发一次投递 |
 | GET /v1/shell/completions/stats | 内部签名；返回各投递状态的计数与最老待投递年龄 |
 
-代码入口：`cute-tool/cute_tool/api/shell_routes.py`、`cute-tool/cute_tool/tool/shell_session.py`。契约见 `docs/reference/shell-session-contract.md`。
+代码入口：`cute-tool/cute_tool/api/shell_routes.py`、`cute-tool/cute_tool/tool/shell_session.py`。边界与运行时契约见 `docs/reference/command-execution-boundary-contract.md`、`docs/reference/cute-tool-runtime-contracts.md`。
 
-历史 completion 批量导出端点已删除：它没有生产调用方，且是唯一能按 seq 导出全部租户终端输出的入口。内部签名口径见 `docs/reference/shell-session-contract.md`。
+历史 completion 批量导出端点已删除：它没有生产调用方，且是唯一能按 seq 导出全部租户终端输出的入口。内部签名与补投口径见 `docs/reference/configuration-catalog.md`、`docs/architecture/background-wake-and-session-inbox.md`。
 
 ### 事件网关接口（Java）
 

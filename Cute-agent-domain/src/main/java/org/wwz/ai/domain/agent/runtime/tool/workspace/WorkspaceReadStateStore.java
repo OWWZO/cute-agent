@@ -14,7 +14,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -26,6 +28,7 @@ import java.util.Map;
 public class WorkspaceReadStateStore {
 
     private static final String STORE_FILE_NAME = "read-state.json";
+    private static final int STORE_VERSION = 2;
 
     public void hydrate(AgentContext agentContext) {
         if (!hasStoreIdentity(agentContext)) {
@@ -44,6 +47,11 @@ public class WorkspaceReadStateStore {
             if (root == null) {
                 return;
             }
+            Integer version = root.getInteger("version");
+            // v1 只有 startLine/lineCount，无法判断是否 partial view，不能作为可写基线。
+            if (version == null || version < STORE_VERSION) {
+                return;
+            }
             Map<String, PersistedEntry> files = root.getObject("files", new TypeReference<Map<String, PersistedEntry>>() {
             });
             if (files == null || files.isEmpty()) {
@@ -56,12 +64,21 @@ public class WorkspaceReadStateStore {
                     continue;
                 }
                 PersistedEntry pe = entry.getValue();
+                if (StringUtils.isBlank(pe.absolutePath)) {
+                    continue;
+                }
                 agentContext.markWorkspaceFileRead(WorkspaceFileReadState.builder()
-                        .absolutePath(entry.getKey())
+                        .absolutePath(pe.absolutePath)
+                        .offset(pe.offset)
+                        .limit(pe.limit)
                         .mtimeMs(pe.mtimeMs)
-                        .startLine(pe.startLine <= 0 ? 1 : pe.startLine)
-                        .lineCount(pe.lineCount <= 0 ? 2000 : pe.lineCount)
+                        .sizeBytes(pe.sizeBytes)
+                        .revisionId(pe.revisionId)
                         .contentHash(pe.contentHash)
+                        .partialView(pe.partialView)
+                        .truncatedByTokenCap(pe.truncatedByTokenCap)
+                        .sourceTool(StringUtils.defaultIfBlank(pe.sourceTool, "Read"))
+                        .readAt(pe.readAt > 0 ? pe.readAt : System.currentTimeMillis())
                         .build());
                 loaded++;
             }
@@ -122,15 +139,22 @@ public class WorkspaceReadStateStore {
                 if (state == null || StringUtils.isBlank(entry.getKey())) {
                     continue;
                 }
-                files.put(entry.getKey(), new PersistedEntry(
-                        state.getMtimeMs(),
-                        state.getStartLine(),
-                        state.getLineCount(),
-                        state.getContentHash()
-                ));
+                PersistedEntry persisted = new PersistedEntry();
+                persisted.absolutePath = state.getAbsolutePath();
+                persisted.offset = state.getOffset();
+                persisted.limit = state.getLimit();
+                persisted.mtimeMs = state.getMtimeMs();
+                persisted.sizeBytes = state.getSizeBytes();
+                persisted.revisionId = state.getRevisionId();
+                persisted.contentHash = state.getContentHash();
+                persisted.partialView = state.isPartialView();
+                persisted.truncatedByTokenCap = state.isTruncatedByTokenCap();
+                persisted.sourceTool = state.getSourceTool();
+                persisted.readAt = state.getReadAt();
+                files.put(state.stateKey(), persisted);
             }
             JSONObject root = new JSONObject(true);
-            root.put("version", 1);
+            root.put("version", STORE_VERSION);
             root.put("sessionId", agentContext.getSessionId());
             root.put("updatedAt", System.currentTimeMillis());
             root.put("files", files);
@@ -173,19 +197,19 @@ public class WorkspaceReadStateStore {
      * 仅序列化元数据。
      */
     public static class PersistedEntry {
+        public String absolutePath;
+        public Long offset;
+        public Long limit;
         public long mtimeMs;
-        public int startLine;
-        public int lineCount;
+        public long sizeBytes;
+        public String revisionId;
         public String contentHash;
+        public boolean partialView;
+        public boolean truncatedByTokenCap;
+        public String sourceTool;
+        public long readAt;
 
         public PersistedEntry() {
-        }
-
-        public PersistedEntry(long mtimeMs, int startLine, int lineCount, String contentHash) {
-            this.mtimeMs = mtimeMs;
-            this.startLine = startLine;
-            this.lineCount = lineCount;
-            this.contentHash = contentHash;
         }
     }
 }

@@ -439,6 +439,7 @@ public class CuteRuntimeDependencies {
                 .maxInputTokens(source.getMaxInputTokens())
                 .reasoningEffort(source.getReasoningEffort())
                 .extParams(source.getExtParams() == null ? null : new HashMap<>(source.getExtParams()))
+                .supportsImage(source.isSupportsImage())
                 .build();
     }
 
@@ -482,6 +483,7 @@ public class CuteRuntimeDependencies {
                 .apiType(sample.getApiType())
                 .apiVersion(sample.getApiVersion())
                 .extParams(sample.getExtParams() != null ? sample.getExtParams() : new HashMap<>())
+                .supportsImage(db.isSupportsImage())
                 .build();
     }
 

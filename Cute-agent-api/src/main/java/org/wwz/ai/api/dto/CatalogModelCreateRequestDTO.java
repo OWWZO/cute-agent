@@ -32,6 +32,7 @@ public class CatalogModelCreateRequestDTO implements Serializable {
     private String modelType;
     private String modelUsage;
     private Integer supportsThinking;
+    private Integer supportsImage;
     private Integer contextWindow;
     private Integer status;
 }

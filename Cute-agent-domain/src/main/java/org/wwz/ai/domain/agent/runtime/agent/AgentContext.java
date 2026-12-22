@@ -169,7 +169,13 @@ public class AgentContext {
     String workspaceRoot;
 
     /**
-     * 当前 Agent 的 workspace_read 状态（path + range + mtime）。
+     * 当前模型是否支持图片输入；来自模型配置表，默认保守为 false。
+     */
+    @Builder.Default
+    boolean supportsImage = false;
+
+    /**
+     * 当前 Agent 的 workspace_read 状态（key = normalizedPath + offset + limit）。
      */
     @Builder.Default
     @JSONField(serialize = false)
@@ -787,14 +793,44 @@ public class AgentContext {
                 }
             }
         }
-        workspaceReadStateByPath.put(state.getAbsolutePath(), state);
+        workspaceReadStateByPath.put(state.stateKey(), state);
     }
 
+    /**
+     * 兼容旧调用：按路径返回最新的一条 read-state（供 Write/Edit 做可写基线）。
+     */
     public WorkspaceFileReadState getWorkspaceFileReadState(String absolutePath) {
+        return findLatestWorkspaceFileReadState(absolutePath);
+    }
+
+    public WorkspaceFileReadState getWorkspaceFileReadState(String absolutePath, Long offset, Long limit) {
         if (absolutePath == null || absolutePath.isBlank() || workspaceReadStateByPath == null) {
             return null;
         }
-        return workspaceReadStateByPath.get(absolutePath);
+        return workspaceReadStateByPath.get(WorkspaceFileReadState.key(absolutePath, offset, limit));
+    }
+
+    /**
+     * 按路径返回 readAt 最新的状态；partial view 由消费者单独拒绝。
+     */
+    public WorkspaceFileReadState findLatestWorkspaceFileReadState(String absolutePath) {
+        if (absolutePath == null || absolutePath.isBlank() || workspaceReadStateByPath == null) {
+            return null;
+        }
+        String pathKey = WorkspaceFileReadState.pathKey(absolutePath);
+        WorkspaceFileReadState latest = null;
+        long latestReadAt = Long.MIN_VALUE;
+        for (WorkspaceFileReadState entry : workspaceReadStateByPath.values()) {
+            if (entry == null || !pathKey.equals(WorkspaceFileReadState.pathKey(entry.getAbsolutePath()))) {
+                continue;
+            }
+            if (entry.getReadAt() < latestReadAt) {
+                continue;
+            }
+            latest = entry;
+            latestReadAt = entry.getReadAt();
+        }
+        return latest;
     }
 
     public boolean hasWorkspaceFileBeenRead(String absolutePath) {
@@ -816,6 +852,10 @@ public class AgentContext {
         if (workspaceReadStateByPath != null) {
             workspaceReadStateByPath.clear();
         }
+    }
+
+    public void setSupportsImage(boolean supportsImage) {
+        this.supportsImage = supportsImage;
     }
 
     public String getLoadedOpenUiCatalogVersion() {
@@ -979,6 +1019,7 @@ public class AgentContext {
                 .runtimeDependencies(runtimeDependencies)
                 .dateInfo(dateInfo)
                 .workspaceRoot(workspaceRoot)
+                .supportsImage(supportsImage)
                 // 工具池与模型开关是 think/tool 循环的运行前提：fork 若不继承，
                 // 子任务会拿到 null toolCollection，或用默认模型配置调用 LLM。
                 .toolCollection(toolCollection)

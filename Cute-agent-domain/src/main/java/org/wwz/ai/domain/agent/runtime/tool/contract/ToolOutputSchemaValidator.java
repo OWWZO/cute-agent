@@ -30,14 +30,14 @@ public final class ToolOutputSchemaValidator {
         if (schema == null || schema.isEmpty()) {
             return Result.ok();
         }
-        return validateNode(schema, value, "$");
+        return validateNode(schema, value, "$", true);
     }
 
-    private static Result validateNode(Map<String, Object> schema, Object value, String path) {
+    private static Result validateNode(Map<String, Object> schema, Object value, String path, boolean root) {
         if (schema == null || schema.isEmpty()) {
             return Result.ok();
         }
-        Result composed = validateCombinators(schema, value, path);
+        Result composed = validateCombinators(schema, value, path, root);
         if (composed != null && !composed.valid()) {
             return composed;
         }
@@ -50,7 +50,7 @@ public final class ToolOutputSchemaValidator {
             return Result.fail(path + ": value " + value + " not in " + allowed);
         }
         if (value instanceof Map<?, ?> map) {
-            Result objectResult = validateObject(schema, map, path);
+            Result objectResult = validateObject(schema, map, path, root);
             if (!objectResult.valid()) {
                 return objectResult;
             }
@@ -63,11 +63,12 @@ public final class ToolOutputSchemaValidator {
         return Result.ok();
     }
 
-    private static Result validateCombinators(Map<String, Object> schema, Object value, String path) {
+    private static Result validateCombinators(Map<String, Object> schema, Object value,
+                                               String path, boolean root) {
         if (schema.get("anyOf") instanceof List<?> branches) {
             for (Object branch : branches) {
                 if (branch instanceof Map<?, ?> branchSchema
-                        && validateNode(stringKeyed(branchSchema), value, path).valid()) {
+                        && validateNode(stringKeyed(branchSchema), value, path, root).valid()) {
                     return Result.ok();
                 }
             }
@@ -77,7 +78,7 @@ public final class ToolOutputSchemaValidator {
             int matched = 0;
             for (Object branch : branches) {
                 if (branch instanceof Map<?, ?> branchSchema
-                        && validateNode(stringKeyed(branchSchema), value, path).valid()) {
+                        && validateNode(stringKeyed(branchSchema), value, path, root).valid()) {
                     matched++;
                 }
             }
@@ -91,7 +92,7 @@ public final class ToolOutputSchemaValidator {
         if (schema.get("allOf") instanceof List<?> branches) {
             for (Object branch : branches) {
                 if (branch instanceof Map<?, ?> branchSchema) {
-                    Result result = validateNode(stringKeyed(branchSchema), value, path);
+                    Result result = validateNode(stringKeyed(branchSchema), value, path, root);
                     if (!result.valid()) {
                         return result;
                     }
@@ -101,7 +102,8 @@ public final class ToolOutputSchemaValidator {
         return Result.ok();
     }
 
-    private static Result validateObject(Map<String, Object> schema, Map<?, ?> map, String path) {
+    private static Result validateObject(Map<String, Object> schema, Map<?, ?> map,
+                                         String path, boolean root) {
         Object required = schema.get("required");
         if (required instanceof List<?> keys) {
             for (Object key : keys) {
@@ -117,13 +119,16 @@ public final class ToolOutputSchemaValidator {
             if (!map.containsKey(key) || !(entry.getValue() instanceof Map<?, ?> childSchema)) {
                 continue;
             }
-            Result result = validateNode(stringKeyed(childSchema), map.get(key), path + "." + key);
+            Result result = validateNode(stringKeyed(childSchema), map.get(key), path + "." + key, false);
             if (!result.valid()) {
                 return result;
             }
         }
         if (Boolean.FALSE.equals(schema.get("additionalProperties"))) {
             for (Object key : map.keySet()) {
+                if (root && ("tool".equals(key) || "ok".equals(key))) {
+                    continue;
+                }
                 if (key != null && !propertySchemas.containsKey(key)) {
                     return Result.fail(path + ": unexpected field '" + key + "'");
                 }
@@ -139,7 +144,7 @@ public final class ToolOutputSchemaValidator {
         }
         Map<String, Object> childSchema = stringKeyed(itemSchema);
         for (int i = 0; i < list.size(); i++) {
-            Result result = validateNode(childSchema, list.get(i), path + "[" + i + "]");
+            Result result = validateNode(childSchema, list.get(i), path + "[" + i + "]", false);
             if (!result.valid()) {
                 return result;
             }

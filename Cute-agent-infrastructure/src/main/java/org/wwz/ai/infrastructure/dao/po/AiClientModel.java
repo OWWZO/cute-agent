@@ -50,6 +50,9 @@ public class AiClientModel {
     /** 是否支持深度思考（reasoning_effort） */
     private Integer supportsThinking;
 
+    /** 是否支持图片输入 */
+    private Integer supportsImage;
+
     private String responsesProbeStatus;
     private LocalDateTime responsesProbeAt;
     private String responsesProbeError;

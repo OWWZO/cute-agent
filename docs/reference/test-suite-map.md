@@ -69,7 +69,7 @@ BSK 与 JDBC 边界补充：`Cute-agent-trigger/src/test/java/org/wwz/ai/trigger
 
 第二十一轮补充：`cute-tool/tests/test_sandbox_backend_config.py` 与 `cute-tool/tests/test_e2b_desktop_startup_diagnostics.py` 保护 E2B Desktop 启动诊断；`cute-tool/tests/test_mineru_client.py`、`test_pdf_parser_mineru_flow.py` 与 `test_paddle_ocr.py` 保护 MRAG 外部解析服务。
 
-第二十二轮补充：`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/DefaultSkillRegistrySnapshotTest.java` 保护 Skill 发现快照；`Cute-agent-app/src/test/java/org/wwz/ai/test/spring/ai/UnifiedDiffBuilderTest.java` 与 `ui/src/components/Dialogue/tools/toolDiff.test.ts` 保护 workspace_edit diff 生成与渲染；`Cute-agent-case/src/test/java/org/wwz/ai/application/catalog/mcp/McpPromptApplicationServiceTest.java` 与 `Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/admin/McpPromptAdminControllerTest.java` 保护 MCP Prompt 目录与参数校验。PR OpenCodeReview 与共享 OkHttp 容量没有独立单测，验收入口分别是 Actions 运行日志和 Actuator 指标。
+第二十二轮补充：`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/DefaultSkillRegistrySnapshotTest.java` 保护 Skill 发现快照；`Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceStructuredPatchTest.java` 与 `ui/src/components/Dialogue/tools/toolDiff.test.ts` 保护 workspace_edit diff 生成与渲染（旧 `UnifiedDiffBuilderTest` 已随 `UnifiedDiffBuilder` 退役删除）；`Cute-agent-case/src/test/java/org/wwz/ai/application/catalog/mcp/McpPromptApplicationServiceTest.java` 与 `Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/admin/McpPromptAdminControllerTest.java` 保护 MCP Prompt 目录与参数校验。PR OpenCodeReview 与共享 OkHttp 容量没有独立单测，验收入口分别是 Actions 运行日志和 Actuator 指标。
 
 上下文用量分项补充：`Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/llm/ContextUsageEstimatorTest.java` 保护中文加权、技能/meta/messages 切分和 `used = prompt + completion`；`ui/src/components/GeneralInput/contextMeterModel.test.ts` 保护字符百分比、`used` 优先级和 `reply` 段不重复计数；`ui/src/components/ChatView/useConversationStream.test.ts` 保护实测帧透传 `completionTokens` 与 `breakdown`。
 
@@ -1505,3 +1505,9 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
   `deepSearchReportFrameWithoutAnswerKeepsEarlierAnswer`，保护 `tool_result` 兜底帧和缺正文的
   `report` 阶段帧不覆盖已有报告与章节；`ui/src/components/ActionPanel/fileContentRender.test.ts`
   新增“deep_search 报告阶段缺正文但已有章节时展示章节面板，不永久转圈”。
+
+### 工作区五文件工具对齐 ZCode（2026-12-21）
+
+- `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceTextCodecTest.java`、`WorkspaceStructuredPatchTest.java`、`WorkspaceTextSearchEngineTest.java` 保护 BOM/换行/编码、10MB 以上流式范围读取、`structuredPatch` 生成与算法内超时、Grep 取消/超时、跨块 UTF-8 解码与 context/glob/entries 语义。
+- `Cute-agent-app/src/test/java/org/wwz/ai/test/spring/ai/WorkspaceFileAccessToolTest.java`、`WorkspaceEditToolTest.java`、`WorkspaceReadImageLimitTest.java`、`WorkspaceReadDedupTest.java`、`WorkspaceReadStateCrossTurnTest.java`、`SkillFileAccessToolTest.java` 保护五工具的路径边界与 symlink 防逃逸、结构化错误、Read `offset/limit`（含超过 `Integer.MAX_VALUE` 的跨轮状态）、图片透传与超限、先读后写/编辑、stale 与 read-state 隔离。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/factory/ToolContractCoverageTest.java` 与 `ToolOutputSchemaTest.java` 保护五工具新入参/出参 schema 与基线指纹；`ui/src/components/Dialogue/tools/toolDiff.test.ts`、`toolPreviewSource.test.ts`、`toolRegistry.test.ts`、`ReadInlineContent.test.tsx` 保护新字段驱动的前端工具卡与 diff 渲染。

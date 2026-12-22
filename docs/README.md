@@ -106,7 +106,6 @@
 - [`reference/subagent-definition-seed-migration-contract.md`](reference/subagent-definition-seed-migration-contract.md)：子 Agent 种子与前向迁移
 - [`reference/agent-preview-identity-snapshot-contract.md`](reference/agent-preview-identity-snapshot-contract.md)：Agent 预览身份快照
 - [`reference/cute-tool-sandbox-error-taxonomy.md`](reference/cute-tool-sandbox-error-taxonomy.md)：有状态沙箱错误分类
-- [`reference/shell-session-contract.md`](reference/shell-session-contract.md)：exec_command / write_stdin / TaskStop 会话契约
 - [`reference/genui-3d-preview-contract.md`](reference/genui-3d-preview-contract.md)：GenUI 3D 预览生命周期
 - [`architecture/tool-preview-source-contract.md`](architecture/tool-preview-source-contract.md)：工具预览源与轮次排序
 - [`architecture/tool-execution-truthfulness-contract.md`](architecture/tool-execution-truthfulness-contract.md)：工具执行事实真实性判定
@@ -121,7 +120,7 @@
 - [`architecture/trajectory-quality-and-trace-views.md`](architecture/trajectory-quality-and-trace-views.md)：产品轨迹质量 Judge
 - [`architecture/eval-ops-sampling-and-overfit-contract.md`](architecture/eval-ops-sampling-and-overfit-contract.md)：评测运维采样与过拟合检查
 - [`architecture/ltm-curated-memory-and-forks.md`](architecture/ltm-curated-memory-and-forks.md)：策展长期记忆与后台 Fork
-- [`architecture/workspace-edit-diff-contract.md`](architecture/workspace-edit-diff-contract.md)：workspace_edit diff 生成与前端渲染
+- [`architecture/workspace-edit-diff-contract.md`](architecture/workspace-edit-diff-contract.md)：workspace_write/edit 的 structuredPatch 生成、投影与前端渲染
 - [`architecture/session-inline-followup-and-task-display-contract.md`](architecture/session-inline-followup-and-task-display-contract.md)：会话内追问与 Todo 任务条展示
 - [`architecture/deepsearch-iterative-evidence-contract.md`](architecture/deepsearch-iterative-evidence-contract.md)：DeepSearch 迭代研究证据链
 - [`architecture/runtime-close-and-memory-settlement-contract.md`](architecture/runtime-close-and-memory-settlement-contract.md)：回合收口、记忆与通知结算
@@ -175,9 +174,6 @@
 - [`reference/configuration-catalog.md`](reference/configuration-catalog.md)：配置字典
 - [`reference/test-suite-map.md`](reference/test-suite-map.md)：测试地图
 - [`reference/chatview-refactor-e2e-2026-12-11.md`](reference/chatview-refactor-e2e-2026-12-11.md)：ChatView 重构真实浏览器验收结果
-- [`e2e/chatview-e2e-issue-ledger.md`](e2e/chatview-e2e-issue-ledger.md)：ChatView E2E 问题总账（未修复 / 待复验 / 已修复 / 脚本限制）
-- [`e2e/chatview-hundred-rounds-final-20261214.md`](e2e/chatview-hundred-rounds-final-20261214.md)：指导消息乐观行修复后的百轮真实浏览器复验
-- [`e2e/chatview-200-case-matrix-2026-12-16.md`](e2e/chatview-200-case-matrix-2026-12-16.md)：ChatView 200 组真实浏览器操作矩阵
 - [`reference/channel-integration.md`](reference/channel-integration.md)：渠道与 QQ Bot 集成
 - [`reference/file-and-image-tools.md`](reference/file-and-image-tools.md)：文件与图片工具链
 - [`reference/hitl-cards.md`](reference/hitl-cards.md)：HITL 卡片字段参考
@@ -208,7 +204,7 @@
 - [`reference/llm-prompt-freeze-and-reasoning-split-contract.md`](reference/llm-prompt-freeze-and-reasoning-split-contract.md)：Prompt 冻结、推理拆分与上下文估算
 - [`reference/multimodal-agent-tool-contract.md`](reference/multimodal-agent-tool-contract.md)：multimodalagent_tool 流式检索
 - [`reference/dataquery-infrastructure-lifecycle-contract.md`](reference/dataquery-infrastructure-lifecycle-contract.md)：DataQuery 基础设施生命周期与 SQL 解析
-- [`reference/workspace-browse-tool-contract.md`](reference/workspace-browse-tool-contract.md)：工作区浏览工具路径与预算
+- [`reference/workspace-browse-tool-contract.md`](reference/workspace-browse-tool-contract.md)：工作区五文件工具入参/出参、路径、预算与降级
 - [`reference/outbound-url-guard-contract.md`](reference/outbound-url-guard-contract.md)：出站 URL 校验与 Pinned Fetch
 - [`reference/sse-lifecycle-contract.md`](reference/sse-lifecycle-contract.md)：SSE 生命周期与断连检测
 - [`reference/tool-argument-normalization-contract.md`](reference/tool-argument-normalization-contract.md)：工具入参归一化安全
@@ -298,32 +294,7 @@
 
 - [`plans/active/`](plans/active/)
 - [`plans/active/2026-11-29-documentation-depth-and-evidence-plan.md`](plans/active/2026-11-29-documentation-depth-and-evidence-plan.md)：文档深度化与证据化计划
-- [`plans/active/2026-12-07-conversation-identity-and-capability-readiness-plan.md`](plans/active/2026-12-07-conversation-identity-and-capability-readiness-plan.md)：会话身份、草稿模型与能力就绪彻底修复计划
-- [`plans/active/2026-12-09-zcode-aligned-conversation-architecture-refactor-plan.md`](plans/active/2026-12-09-zcode-aligned-conversation-architecture-refactor-plan.md)：对齐 ZCode 的会话数据层重构计划
-- [`plans/active/2026-12-09-conversation-architecture-status.md`](plans/active/2026-12-09-conversation-architecture-status.md)：会话数据层重构现状（032 Spec + ZCode 计划）
-- [`plans/active/2026-12-09-resultmap-retirement-typed-stream-event-plan.md`](plans/active/2026-12-09-resultmap-retirement-typed-stream-event-plan.md)：ResultMap 退役与 ZCode 式类型化流事件重构计划
-- [`plans/active/2026-12-10-session-restore-control-authority-and-subagent-entry-plan.md`](plans/active/2026-12-10-session-restore-control-authority-and-subagent-entry-plan.md)：会话刷新恢复、控制态单一事实源与子 Agent 入口收敛计划
-- [`plans/active/2026-12-10-llm-retry-and-tool-warning-repair-plan.md`](plans/active/2026-12-10-llm-retry-and-tool-warning-repair-plan.md)：LLM 502 重试与工具告警根因修复计划
-- [`plans/active/2026-12-10-session-stream-connection-budget-root-fix-plan.md`](plans/active/2026-12-10-session-stream-connection-budget-root-fix-plan.md)：会话实时链路连接预算、单一传输与懒加载根治计划
-- [`plans/active/2026-12-12-e2b-workspace-sync-p1-ledger-and-quarantine-plan.md`](plans/active/2026-12-12-e2b-workspace-sync-p1-ledger-and-quarantine-plan.md)：E2B 工作区同步逐文件记账、Partial 账本与失败隔离计划
-- [`plans/active/2026-12-12-file-event-artifact-row-and-screenshot-preview-p1-plan.md`](plans/active/2026-12-12-file-event-artifact-row-and-screenshot-preview-p1-plan.md)：file 事件不再生成时间线文件卡与截图预览自包含计划
-- [`plans/active/2026-12-13-workspace-preview-freshness-and-cache-plan.md`](plans/active/2026-12-13-workspace-preview-freshness-and-cache-plan.md)：Workspace 文件预览新鲜度与高性能缓存计划
-- [`plans/active/2026-12-13-code-mode-failure-visibility-and-bsk-doc-alignment-plan.md`](plans/active/2026-12-13-code-mode-failure-visibility-and-bsk-doc-alignment-plan.md)：Code Mode 失败可见性、bsk 文档对齐、ToolCall 直连转发与 OpenUI 组件索引计划
-- [`plans/active/2026-12-13-e2b-workspace-sync-resilience-plan.md`](plans/active/2026-12-13-e2b-workspace-sync-resilience-plan.md)：E2B 工作区回传的 Windows 替换重试、提交段细粒度锁与失败降级计划
-- [`plans/active/2026-12-14-uncommitted-changes-ocr-remediation-plan.md`](plans/active/2026-12-14-uncommitted-changes-ocr-remediation-plan.md)：2026-12-14 未提交改动 OCR 审查修复方案（不含性能项）
-- [`plans/active/2026-12-14-zcode-agent-roster-and-background-result-alignment-plan.md`](plans/active/2026-12-14-zcode-agent-roster-and-background-result-alignment-plan.md)：ZCode 式会话级 Agent 名册与后台结果轮次对齐移植计划
-- [`plans/active/2026-12-14-turn-replay-display-plan.md`](plans/active/2026-12-14-turn-replay-display-plan.md)：单轮执行轨迹回放（只读展示）开发计划：复用同一渲染链路与子 Agent 树
-- [`plans/active/2026-12-16-tool-card-display-protocol-and-legacy-removal-plan.md`](plans/active/2026-12-16-tool-card-display-protocol-and-legacy-removal-plan.md)：工具卡 Display 协议与旧前端结构彻底移除计划
-- [`plans/active/2026-12-16-canonical-single-source-legacy-removal-plan.md`](plans/active/2026-12-16-canonical-single-source-legacy-removal-plan.md)：会话展示单一事实源与旧 chatList/CHAT.Task 链路彻底移除计划
-- [`plans/active/2026-12-18-composer-asset-placeholder-protocol-plan.md`](plans/active/2026-12-18-composer-asset-placeholder-protocol-plan.md)：Composer 附件占位符与工作区资产引用协议计划
-- [`plans/active/2026-12-18-e2b-pty-exec-session-plan.md`](plans/active/2026-12-18-e2b-pty-exec-session-plan.md)：E2B PTY Exec Session 与 Codex 式 exec_command 改造计划
-- [`plans/active/2026-12-19-e2b-shell-recovery-and-file-streaming-plan.md`](plans/active/2026-12-19-e2b-shell-recovery-and-file-streaming-plan.md)：E2B Shell 会话收尾与文件流式传输开发计划
-- [`plans/active/2026-12-19-outbox-callback-and-external-event-gateway-plan.md`](plans/active/2026-12-19-outbox-callback-and-external-event-gateway-plan.md)：Shell 完成事件回调 Outbox 与 Java 通用外部事件入口开发计划
-- [`plans/active/2026-12-20-websearch-time-image-metadata-and-deepsearch-favicon-plan.md`](plans/active/2026-12-20-websearch-time-image-metadata-and-deepsearch-favicon-plan.md)：WebSearch 时间筛选、图片 URL、来源元数据与 DeepSearch 对齐计划
-- [`plans/active/2026-12-21-shell-completion-auth-tty-and-outbox-retry-repair-plan.md`](plans/active/2026-12-21-shell-completion-auth-tty-and-outbox-retry-repair-plan.md)：Shell Completion 鉴权、TTY 后台命令完成回调与 Outbox 重试分类根治计划
-- [`plans/active/2026-12-21-runtime-resource-budget-and-terminal-state-repair-plan.md`](plans/active/2026-12-21-runtime-resource-budget-and-terminal-state-repair-plan.md)：运行期资源预算、有界输入与终态正确性根治计划
 - [`plans/archive/`](plans/archive/)
-- [`plans/archive/2026-12/2026-12-07-get-data-streaming-workspace-integration-plan.md`](plans/archive/2026-12/2026-12-07-get-data-streaming-workspace-integration-plan.md)：get_data 流式展示与主对话工作区集成计划（已完成）
 - [`plans/MIGRATION-MAP.md`](plans/MIGRATION-MAP.md)
 - [`plans/archive/superpowers/`](plans/archive/superpowers/)
 - [`plans/archive/2026-05/ui-animation/`](plans/archive/2026-05/ui-animation/)
@@ -338,7 +309,6 @@
 - [`dev-ops/model-connection-testing-contract.md`](dev-ops/model-connection-testing-contract.md)：模型连接测试与 Responses probe 边界
 - [`dev-ops/evaluation-ci-contract.md`](dev-ops/evaluation-ci-contract.md)：评测 CI 触发与证据门禁
 - [`code-mode.md`](code-mode.md)
-- [`specs/031-dual-llm-protocol/quickstart.md`](../specs/031-dual-llm-protocol/quickstart.md)：Chat Completions / Responses 双协议、MCP 现代化和工具流式验证
 - [`spec-kit-codex-guide.md`](spec-kit-codex-guide.md)
 - [`Elasticsearch-配置说明.md`](Elasticsearch-配置说明.md)
 - [`host-script-unified-js-tool-design.md`](host-script-unified-js-tool-design.md)
@@ -367,9 +337,9 @@
 
 ## 特性与变更
 
-- `specs/`：已经落地的特性契约，索引见 [`../specs/README.md`](../specs/README.md)
+- `specs/`：已经落地的特性契约（本地目录，未纳入 Git；索引为 `specs/README.md`）
 - `openspec/changes/`：未完成变更提案
-- [`openspec/changes/archive/`](../openspec/changes/archive/)：已完成变更提案
+- `openspec/changes/archive/`：已完成变更提案（本地目录，未纳入 Git）
 
 ### 031 双协议与模型上下文协议运行默认值
 

@@ -49,15 +49,13 @@ public class ToolObservationFormatterTest {
     public void registeredToolReturnsCompactText() {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("ok", Boolean.TRUE);
-        data.put("path", "src/a.ts");
-        data.put("chars", 1200);
-        data.put("message", "已写入文件");
+        data.put("type", "update");
+        data.put("filePath", "src/a.ts");
 
         String projected = ToolObservationFormatter.format("workspace_write", data);
 
-        Assert.assertEquals("File written successfully: src/a.ts", projected);
-        Assert.assertFalse(projected.contains("\"chars\""));
-        Assert.assertFalse(projected.contains("已写入文件"));
+        Assert.assertEquals("The file src/a.ts has been updated successfully. "
+                + "(file state is current in your context — no need to Read it back)", projected);
     }
 
     @Test
@@ -117,14 +115,14 @@ public class ToolObservationFormatterTest {
     }
 
     @Test
-    public void grepUsesPathLineTextFormat() {
-        Map<String, Object> hit = new LinkedHashMap<>();
-        hit.put("path", "src/Foo.java");
-        hit.put("line", 7);
-        hit.put("text", "    public void handle() {");
+    public void grepProjectsContentAndPagination() {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("ok", Boolean.TRUE);
-        data.put("matches", List.of(hit));
+        data.put("mode", "content");
+        data.put("numFiles", 1);
+        data.put("numMatches", 1);
+        data.put("content", "src/Foo.java:7:    public void handle() {");
+        data.put("truncated", false);
 
         String projected = ToolObservationFormatter.format("workspace_grep", data);
 
@@ -135,7 +133,9 @@ public class ToolObservationFormatterTest {
     public void emptyGrepSaysNoMatches() {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("ok", Boolean.TRUE);
-        data.put("matches", List.of());
+        data.put("mode", "content");
+        data.put("numFiles", 0);
+        data.put("content", "");
 
         Assert.assertEquals("No matches found", ToolObservationFormatter.format("workspace_grep", data));
     }
@@ -145,35 +145,31 @@ public class ToolObservationFormatterTest {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("ok", Boolean.TRUE);
         data.put("type", "text");
-        data.put("path", "src/Demo.java");
+        data.put("filePath", "src/Demo.java");
         data.put("startLine", 1);
-        data.put("endLine", 2);
         data.put("numLines", 2);
         data.put("totalLines", 2);
-        data.put("content", "1 | class Demo {\n2 | }");
+        data.put("content", "class Demo {\n}");
 
         String projected = ToolObservationFormatter.format("workspace_read", data);
 
-        Assert.assertTrue(projected.startsWith("1 | class Demo {"));
-        Assert.assertFalse(projected.contains("\"numLines\""));
-        Assert.assertFalse(projected.contains("\"totalLines\""));
-        // 全文已读完，不再追加行数提示。
-        Assert.assertFalse(projected.contains("file has"));
+        Assert.assertEquals("1\tclass Demo {\n2\t}", projected);
     }
 
     @Test
-    public void readAppendsLineCountWhenNotFullyRead() {
+    public void readPartialViewIncludesNotice() {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("ok", Boolean.TRUE);
         data.put("type", "text");
         data.put("startLine", 1);
-        data.put("endLine", 10);
         data.put("totalLines", 120);
-        data.put("content", "1 | a");
+        data.put("content", "a");
+        data.put("partialViewNotice", "Use Read with offset 2 and limit 2000 to continue");
 
         String projected = ToolObservationFormatter.format("workspace_read", data);
 
-        Assert.assertTrue(projected.contains("[file has 120 lines; shown 1-10]"));
+        Assert.assertTrue(projected.startsWith(
+                "<system-reminder>Use Read with offset 2 and limit 2000 to continue</system-reminder>\n\n1\ta"));
     }
 
     @Test
@@ -181,7 +177,7 @@ public class ToolObservationFormatterTest {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("ok", Boolean.TRUE);
         data.put("type", "file_unchanged");
-        data.put("message", WorkspaceReadTool.FILE_UNCHANGED_STUB);
+        data.put("filePath", "src/Demo.java");
 
         Assert.assertEquals(WorkspaceReadTool.FILE_UNCHANGED_STUB,
                 ToolObservationFormatter.format("workspace_read", data));
@@ -230,22 +226,18 @@ public class ToolObservationFormatterTest {
     }
 
     @Test
-    public void editKeepsDiffAndDropsCharCounts() {
+    public void editProjectsSuccessWithoutDiffText() {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("ok", Boolean.TRUE);
-        data.put("path", "src/Main.java");
-        data.put("replacements", 1);
-        data.put("charsBefore", 100);
-        data.put("charsAfter", 101);
-        data.put("diff", "--- a/src/Main.java\n+++ b/src/Main.java\n@@ -1 +1 @@\n-a\n+b");
+        data.put("filePath", "src/Main.java");
+        data.put("userModified", false);
+        data.put("replaceAll", false);
+        data.put("structuredPatch", List.of());
 
         String projected = ToolObservationFormatter.format("workspace_edit", data);
 
-        Assert.assertTrue(projected.startsWith(
-                "The file src/Main.java has been updated successfully. (1 replacement)"));
-        Assert.assertTrue(projected.contains("@@ -1 +1 @@"));
-        Assert.assertFalse(projected.contains("charsBefore"));
-        Assert.assertFalse(projected.contains("charsAfter"));
+        Assert.assertEquals("The file src/Main.java has been updated successfully. "
+                + "(file state is current in your context — no need to Read it back)", projected);
     }
 
     @Test

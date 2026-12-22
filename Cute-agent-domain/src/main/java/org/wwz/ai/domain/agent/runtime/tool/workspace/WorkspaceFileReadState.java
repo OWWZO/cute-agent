@@ -3,9 +3,12 @@ package org.wwz.ai.domain.agent.runtime.tool.workspace;
 import lombok.Builder;
 import lombok.Value;
 
+import java.nio.file.Path;
+import java.text.Normalizer;
+
 /**
- * 记录某次 workspace_read 的 range / mtime / 内容指纹。
- * 跨轮只持久化元数据（不含全文）。
+ * 对齐 ZCode ReadFileStateEntry 的最小元数据。
+ * {@code offset}/{@code limit} 是 range view；只有 token cap 截断才标记 partial view。
  */
 @Value
 @Builder(toBuilder = true)
@@ -13,23 +16,64 @@ public class WorkspaceFileReadState {
 
     String absolutePath;
 
-    /**
-     * 读取时的文件 mtime（毫秒）。
-     */
+    /** 读取时传入的 offset；null 表示未提供（语义为 1）。 */
+    Long offset;
+
+    /** 读取时传入的 limit；null 表示未提供。 */
+    Long limit;
+
+    /** 读取时的文件 mtime（毫秒）。 */
     long mtimeMs;
 
-    /**
-     * 起始行（与 workspace_read 参数一致）。
-     */
-    int startLine;
+    long sizeBytes;
 
-    /**
-     * 行数上限。
-     */
-    int lineCount;
+    /** mtime:<millis>:size:<bytes>。 */
+    String revisionId;
 
-    /**
-     * 文件全文 SHA-256（hex），用于跨轮/mtime 抖动时的内容比对。
-     */
+    /** 文件全文（或读取范围 normalized LF 文本）SHA-256。 */
     String contentHash;
+
+    boolean partialView;
+
+    boolean truncatedByTokenCap;
+
+    /** Read / Write / Edit。 */
+    String sourceTool;
+
+    /** 最近一次写入状态的时间（epoch millis）。 */
+    long readAt;
+
+    public String stateKey() {
+        return key(absolutePath, offset, limit);
+    }
+
+    public static String key(String absolutePath, Long offset, Long limit) {
+        return normalizeForComparison(absolutePath)
+                + "\u0000"
+                + (offset == null ? 1 : offset)
+                + "\u0000"
+                + (limit == null ? "" : String.valueOf(limit));
+    }
+
+    public static String pathKey(String absolutePath) {
+        return normalizeForComparison(absolutePath);
+    }
+
+    public static String normalizeForComparison(String absolutePath) {
+        if (absolutePath == null || absolutePath.isBlank()) {
+            return "";
+        }
+        String normalized = Path.of(absolutePath).toAbsolutePath().normalize().toString();
+        if (normalized.startsWith("\\\\?\\UNC\\")) {
+            normalized = "\\\\" + normalized.substring("\\\\?\\UNC\\".length());
+        } else if (normalized.startsWith("\\\\?\\") && normalized.length() >= 7
+                && normalized.charAt(5) == ':') {
+            normalized = normalized.substring(4);
+        }
+        if (normalized.length() >= 2 && normalized.charAt(1) == ':'
+                && Character.isLetter(normalized.charAt(0))) {
+            normalized = Character.toUpperCase(normalized.charAt(0)) + normalized.substring(1);
+        }
+        return Normalizer.normalize(normalized, Normalizer.Form.NFC);
+    }
 }

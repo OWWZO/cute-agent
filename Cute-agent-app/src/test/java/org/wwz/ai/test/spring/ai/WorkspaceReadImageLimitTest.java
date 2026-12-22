@@ -15,10 +15,14 @@ import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.Map;
+import java.awt.image.BufferedImage;
+import javax.imageio.ImageIO;
+import java.io.ByteArrayOutputStream;
 
 /**
- * 图片读取的体积护栏：超过上限时只回元数据，不加载成多模态。
+ * 图片读取护栏：20MB 输入、5MB base64，本轮原图透传，不缩放、不压缩。
  */
 public class WorkspaceReadImageLimitTest {
 
@@ -29,54 +33,141 @@ public class WorkspaceReadImageLimitTest {
     @Before
     public void setUp() throws Exception {
         workspaceRoot = Files.createTempDirectory("cute-ws-image-limit");
-        readTool = newReadTool(0L);
+        WorkspaceRuntimeOptions options = WorkspaceRuntimeOptions.builder()
+                .enabled(true)
+                .rootTemplate(workspaceRoot.toString())
+                .build();
+        WorkspaceService service = new WorkspaceService(options, new WorkspacePathGuard(), null,
+                new SkillVirtualPaths(SkillRuntimeOptions.builder().enabled(false).build()));
+        readTool = new WorkspaceReadTool(service, options);
         agentContext = AgentContext.builder()
                 .requestId("req-image-limit")
                 .sessionId("session-image-limit")
                 .workspaceRoot(workspaceRoot.toString())
+                .supportsImage(true)
                 .build();
     }
 
     @Test
-    public void loadsSmallImageAsMultimodalContent() throws Exception {
-        Files.write(workspaceRoot.resolve("small.png"), new byte[]{1, 2, 3, 4});
+    public void loadsSmallImageAsMultimodalContentWithoutChangingBytes() throws Exception {
+        byte[] png = Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+        Files.write(workspaceRoot.resolve("small.png"), png);
 
-        ToolResultPayload payload = (ToolResultPayload) readTool.execute(Map.of("path", "small.png"), agentContext);
+        ToolResultPayload payload = (ToolResultPayload) readTool.execute(
+                Map.of("file_path", "small.png"), agentContext);
 
         ImageBlock imageBlock = firstImageBlock(payload);
         Assert.assertNotNull(imageBlock);
         Assert.assertTrue(imageBlock.getDataUrl().startsWith("data:image/png;base64,"));
         Assert.assertEquals("image/png", imageBlock.getMediaType());
         Assert.assertNotEquals(Boolean.TRUE, payload.getFailed());
+        Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
+        Assert.assertEquals(Base64.getEncoder().encodeToString(png), data.get("base64"));
+        Assert.assertEquals(png.length, data.get("originalSize"));
+        Assert.assertEquals(png.length, data.get("transformedSize"));
+        Assert.assertEquals(Boolean.FALSE, data.get("resized"));
+        Assert.assertEquals(Boolean.FALSE, data.get("compressed"));
+        Assert.assertEquals("original", data.get("compressionStrategy"));
+        Assert.assertNotNull(data.get("dimensions"));
+    }
+
+    @Test
+    public void refusesImageWhenModelDoesNotSupportImages() throws Exception {
+        byte[] png = Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+        Files.write(workspaceRoot.resolve("small.png"), png);
+        AgentContext textOnly = AgentContext.builder()
+                .requestId("req-image-text-only")
+                .sessionId("session-image-limit")
+                .workspaceRoot(workspaceRoot.toString())
+                .build();
+
+        ToolResultPayload payload = (ToolResultPayload) readTool.execute(
+                Map.of("file_path", "small.png"), textOnly);
+
+        Assert.assertNull(firstImageBlock(payload));
+        Assert.assertEquals(Boolean.TRUE, payload.getFailed());
+        Assert.assertEquals("read_image_unsupported_model",
+                ((Map<?, ?>) payload.getLlmData()).get("errorCode"));
     }
 
     @Test
     public void refusesOversizedImageWithoutReadingIt() throws Exception {
-        // 上限 8 字节，文件 16 字节：必须走拒绝分支。
-        readTool = newReadTool(8L);
-        Files.write(workspaceRoot.resolve("big.png"), new byte[16]);
+        long oversized = WorkspaceReadTool.READ_IMAGE_MAX_INPUT_BYTES + 1;
+        Files.write(workspaceRoot.resolve("big.png"), new byte[(int) oversized]);
 
-        ToolResultPayload payload = (ToolResultPayload) readTool.execute(Map.of("path", "big.png"), agentContext);
+        ToolResultPayload payload = (ToolResultPayload) readTool.execute(
+                Map.of("file_path", "big.png"), agentContext);
 
         Assert.assertNull("超大图不得加载成多模态", firstImageBlock(payload));
         Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
-        Assert.assertEquals("image_too_large", data.get("type"));
-        Assert.assertEquals(16L, data.get("size"));
-        Assert.assertEquals(8L, data.get("maxBytes"));
-        // 软失败：ok=false 但不标记 failed，避免模型把工具当成崩溃而反复重试。
-        Assert.assertEquals(Boolean.FALSE, data.get("ok"));
-        Assert.assertNotEquals(Boolean.TRUE, payload.getFailed());
-        Assert.assertTrue(String.valueOf(data.get("message")).contains("不要重复读取同一路径"));
+        Assert.assertEquals("read_image_input_too_large", data.get("errorCode"));
+        Assert.assertEquals(Boolean.TRUE, payload.getFailed());
+        Assert.assertTrue(String.valueOf(data.get("message")).contains("20MB"));
     }
 
     @Test
-    public void acceptsImageExactlyAtLimit() throws Exception {
-        readTool = newReadTool(8L);
-        Files.write(workspaceRoot.resolve("edge.png"), new byte[8]);
+    public void refusesImageWhoseBase64ExceedsLimit() throws Exception {
+        int size = (int) (WorkspaceReadTool.READ_IMAGE_MAX_BASE64_BYTES * 3 / 4) + 16;
+        Files.write(workspaceRoot.resolve("edge.png"), new byte[size]);
 
-        ToolResultPayload payload = (ToolResultPayload) readTool.execute(Map.of("path", "edge.png"), agentContext);
+        ToolResultPayload payload = (ToolResultPayload) readTool.execute(
+                Map.of("file_path", "edge.png"), agentContext);
 
-        Assert.assertNotNull("边界值应当放行", firstImageBlock(payload));
+        Assert.assertNull(firstImageBlock(payload));
+        Assert.assertEquals("read_image_base64_too_large",
+                ((Map<?, ?>) payload.getLlmData()).get("errorCode"));
+    }
+
+    @Test
+    public void rejectsCorruptImageAndExtensionMismatch() throws Exception {
+        Files.write(workspaceRoot.resolve("broken.png"),
+                "this is not an image".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        ToolResultPayload broken = (ToolResultPayload) readTool.execute(
+                Map.of("file_path", "broken.png"), agentContext);
+        Assert.assertEquals(Boolean.TRUE, broken.getFailed());
+        Assert.assertEquals("read_image_invalid",
+                ((Map<?, ?>) broken.getLlmData()).get("errorCode"));
+        Assert.assertNull(firstImageBlock(broken));
+
+        byte[] png = Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+        Files.write(workspaceRoot.resolve("wrong.jpg"), png);
+        ToolResultPayload mismatch = (ToolResultPayload) readTool.execute(
+                Map.of("file_path", "wrong.jpg"), agentContext);
+        Assert.assertEquals("read_image_invalid",
+                ((Map<?, ?>) mismatch.getLlmData()).get("errorCode"));
+    }
+
+    @Test
+    public void passesGifAndWebpThroughUnchanged() throws Exception {
+        BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        ByteArrayOutputStream gifBytes = new ByteArrayOutputStream();
+        Assert.assertTrue(ImageIO.write(image, "gif", gifBytes));
+        Files.write(workspaceRoot.resolve("tiny.gif"), gifBytes.toByteArray());
+        ToolResultPayload gif = (ToolResultPayload) readTool.execute(
+                Map.of("file_path", "tiny.gif"), agentContext);
+        Assert.assertNotEquals(Boolean.TRUE, gif.getFailed());
+        Assert.assertEquals("image/gif", ((Map<?, ?>) gif.getLlmData()).get("mimeType"));
+        Assert.assertEquals(Base64.getEncoder().encodeToString(gifBytes.toByteArray()),
+                ((Map<?, ?>) gif.getLlmData()).get("base64"));
+
+        ByteArrayOutputStream webp = new ByteArrayOutputStream();
+        webp.write(new byte[]{'R', 'I', 'F', 'F'});
+        webp.write(new byte[]{12, 0, 0, 0});
+        webp.write(new byte[]{'W', 'E', 'B', 'P'});
+        webp.write(new byte[]{'V', 'P', '8', ' '});
+        webp.write(new byte[]{0, 0, 0, 0});
+        Files.write(workspaceRoot.resolve("tiny.webp"), webp.toByteArray());
+        ToolResultPayload webpPayload = (ToolResultPayload) readTool.execute(
+                Map.of("file_path", "tiny.webp"), agentContext);
+        Assert.assertNotEquals(Boolean.TRUE, webpPayload.getFailed());
+        Map<?, ?> webpData = (Map<?, ?>) webpPayload.getLlmData();
+        Assert.assertEquals("image/webp", webpData.get("mimeType"));
+        Assert.assertEquals(Base64.getEncoder().encodeToString(webp.toByteArray()), webpData.get("base64"));
+        Assert.assertEquals(Boolean.FALSE, webpData.get("compressed"));
+        Assert.assertEquals(Boolean.FALSE, webpData.get("resized"));
     }
 
     private static ImageBlock firstImageBlock(ToolResultPayload payload) {
@@ -88,17 +179,5 @@ public class WorkspaceReadImageLimitTest {
                 .map(ImageBlock.class::cast)
                 .findFirst()
                 .orElse(null);
-    }
-
-    private WorkspaceReadTool newReadTool(long maxImageBytes) {
-        WorkspaceRuntimeOptions options = WorkspaceRuntimeOptions.builder()
-                .enabled(true)
-                .rootTemplate(workspaceRoot.toString())
-                .maxReadChars(10000)
-                .maxImageBytes(maxImageBytes)
-                .build();
-        WorkspaceService service = new WorkspaceService(options, new WorkspacePathGuard(), null,
-                new SkillVirtualPaths(SkillRuntimeOptions.builder().enabled(false).build()));
-        return new WorkspaceReadTool(service, options);
     }
 }

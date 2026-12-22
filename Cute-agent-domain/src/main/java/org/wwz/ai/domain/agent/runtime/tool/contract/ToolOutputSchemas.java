@@ -18,55 +18,91 @@ public final class ToolOutputSchemas {
     public static Map<String, Object> workspaceRead() {
         Map<String, Object> text = obj(props(
                 "type", enumString("text"),
-                "path", string(),
-                "startLine", integer(),
-                "endLine", integer(),
-                "numLines", integer(),
-                "totalLines", integer(),
+                "filePath", string(),
                 "content", string(),
-                "truncated", bool()
-        ), List.of("type", "path", "startLine", "endLine", "numLines", "totalLines", "content"));
-        Map<String, Object> unchanged = obj(props(
-                "type", enumString("file_unchanged"),
-                "unchanged", bool(),
-                "path", string(),
+                "numLines", integer(),
                 "startLine", integer(),
-                "lineCount", integer(),
-                "message", string()
-        ), List.of("type", "unchanged", "path", "startLine", "lineCount", "message"));
+                "totalLines", integer(),
+                "sizeBytes", integer(),
+                "bytesRead", integer(),
+                "truncated", bool(),
+                "truncatedByTokenCap", bool(),
+                "partialViewNotice", string()
+        ), List.of("type", "filePath", "content", "numLines", "startLine", "totalLines"));
+        Map<String, Object> dimensions = obj(props(
+                "originalWidth", integer(),
+                "originalHeight", integer(),
+                "displayWidth", integer(),
+                "displayHeight", integer()
+        ), List.of());
         Map<String, Object> image = obj(props(
                 "type", enumString("image"),
-                "path", string(),
-                "mimeType", string(),
-                "size", integer(),
-                "message", string()
-        ), List.of("type", "path", "mimeType", "size", "message"));
-        Map<String, Object> tooLarge = obj(props(
-                "type", enumString("image_too_large"),
-                "path", string(),
-                "size", integer(),
-                "maxBytes", integer(),
-                "message", string()
-        ), List.of("type", "path", "size", "maxBytes", "message"));
-        return anyOf(text, unchanged, image, tooLarge);
+                "base64", string(),
+                "mimeType", enumString("image/jpeg", "image/png", "image/gif", "image/webp"),
+                "originalSize", integer(),
+                "transformedSize", integer(),
+                "resized", bool(),
+                "compressed", bool(),
+                "compressionStrategy", string(),
+                "dimensions", dimensions
+        ), List.of("type", "base64", "mimeType", "originalSize"));
+        Map<String, Object> video = obj(props(
+                "type", enumString("video"),
+                "base64", string(),
+                "mimeType", enumString("video/mp4", "video/quicktime", "video/webm",
+                        "video/x-matroska", "video/x-m4v", "video/x-msvideo"),
+                "originalSize", integer()
+        ), List.of("type", "base64", "mimeType", "originalSize"));
+        Map<String, Object> pdf = obj(props(
+                "type", enumString("pdf"),
+                "filePath", string(),
+                "base64", string(),
+                "originalSize", integer(),
+                "pages", string()
+        ), List.of("type", "filePath", "base64", "originalSize"));
+        Map<String, Object> parts = obj(props(
+                "type", enumString("parts"),
+                "filePath", string(),
+                "numParts", integer(),
+                "originalSize", integer(),
+                "pages", array(object())
+        ), List.of("type", "filePath", "numParts", "originalSize", "pages"));
+        Map<String, Object> notebook = obj(props(
+                "type", enumString("notebook"),
+                "notebookPath", string(),
+                "cells", array(object())
+        ), List.of("type", "notebookPath", "cells"));
+        Map<String, Object> unchanged = obj(props(
+                "type", enumString("file_unchanged"),
+                "filePath", string()
+        ), List.of("type", "filePath"));
+        return anyOf(text, image, video, pdf, parts, notebook, unchanged);
     }
 
     public static Map<String, Object> workspaceWrite() {
         return obj(props(
-                "message", string(),
-                "path", string(),
-                "chars", integer()
-        ), List.of("message", "path", "chars"));
+                "type", enumString("create", "update"),
+                "filePath", string(),
+                "content", string(),
+                "structuredPatch", array(diffHunk()),
+                "originalFile", nullableString(),
+                "userModified", bool()
+        ), List.of("type", "filePath", "content", "structuredPatch", "originalFile"));
     }
 
     public static Map<String, Object> workspaceEdit() {
         return obj(props(
-                "path", string(),
-                "replacements", integer(),
-                "charsBefore", integer(),
-                "charsAfter", integer(),
-                "diff", string()
-        ), List.of("path", "replacements", "charsBefore", "charsAfter"));
+                "filePath", string(),
+                "oldString", string(),
+                "newString", string(),
+                "originalFile", string(),
+                "structuredPatch", array(diffHunk()),
+                "userModified", bool(),
+                "replaceAll", bool(),
+                "matchStrategy", string(),
+                "matchCandidateCount", integer()
+        ), List.of("filePath", "oldString", "newString", "originalFile", "structuredPatch",
+                "userModified", "replaceAll"));
     }
 
     public static Map<String, Object> workspaceList() {
@@ -84,25 +120,36 @@ public final class ToolOutputSchemas {
 
     public static Map<String, Object> workspaceGlob() {
         return obj(props(
-                "path", string(),
-                "pattern", string(),
-                "files", array(string()),
+                "durationMs", integer(),
+                "numFiles", integer(),
+                "filenames", array(string()),
                 "truncated", bool()
-        ), List.of("path", "pattern", "files"));
+        ), List.of("durationMs", "numFiles", "filenames", "truncated"));
     }
 
     public static Map<String, Object> workspaceGrep() {
-        Map<String, Object> match = obj(props(
-                "path", string(),
-                "line", integer(),
-                "text", string()
-        ), List.of("path", "line", "text"));
         return obj(props(
-                "path", string(),
-                "pattern", string(),
-                "matches", array(match),
-                "truncated", bool()
-        ), List.of("path", "pattern", "matches"));
+                "mode", enumString("content", "files_with_matches", "count"),
+                "durationMs", integer(),
+                "numFiles", integer(),
+                "filenames", array(string()),
+                "content", string(),
+                "numLines", integer(),
+                "numMatches", integer(),
+                "truncated", bool(),
+                "appliedLimit", integer(),
+                "appliedOffset", integer()
+        ), List.of("mode", "durationMs", "numFiles", "filenames", "truncated"));
+    }
+
+    private static Map<String, Object> diffHunk() {
+        return obj(props(
+                "oldStart", integer(),
+                "oldLines", integer(),
+                "newStart", integer(),
+                "newLines", integer(),
+                "lines", array(string())
+        ), List.of("oldStart", "oldLines", "newStart", "newLines", "lines"));
     }
 
     public static Map<String, Object> bash() {
@@ -381,6 +428,7 @@ public final class ToolOutputSchemas {
         schema.put("type", "object");
         schema.put("properties", properties);
         schema.put("required", required);
+        schema.put("additionalProperties", Boolean.FALSE);
         return schema;
     }
 

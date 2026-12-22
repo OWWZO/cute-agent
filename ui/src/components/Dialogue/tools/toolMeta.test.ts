@@ -25,7 +25,7 @@ describe("toolMeta", () => {
     expect(
       toolSummary(
         "read",
-        JSON.stringify({ path: "src/a.ts", offset: 10, limit: 20 })
+        JSON.stringify({ file_path: "src/a.ts", offset: 10, limit: 20 })
       )
     ).toBe("src/a.ts:10-30");
   });

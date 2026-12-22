@@ -128,13 +128,16 @@ public class WorkspaceListTool extends AbstractWorkspacePathTool {
             return okResult(data);
         } catch (WorkspaceAccessException e) {
             log.warn("{} workspace_list failed, input={}", requestId(context), input, e);
-            return failResult(e.getMessage());
+            return accessError("list", e,
+                    "Use a workspace-relative directory inside the workspace or skills/<name>/...");
         } catch (IOException e) {
             log.error("{} workspace_list io error, input={}", requestId(context), input, e);
-            return failResult("workspace_list execute failed: " + describe(e));
+            return argumentError("list_io_error", "workspace_list execute failed: " + describe(e),
+                    "Check the directory and permissions, then retry.");
         } catch (Exception e) {
             log.error("{} workspace_list error, input={}", requestId(context), input, e);
-            return failResult("workspace_list execute failed: " + describe(e));
+            return argumentError("list_execute_failed", "workspace_list execute failed: " + describe(e),
+                    "Check the input parameters and retry.");
         }
     }
 

@@ -40,8 +40,6 @@ public class WorkspaceReadStateCrossTurnTest {
         options = WorkspaceRuntimeOptions.builder()
                 .enabled(true)
                 .rootTemplate(workspaceRoot.toString())
-                .maxReadChars(10000)
-                .maxWriteChars(100000)
                 .build();
         workspaceService = new WorkspaceService(options, new WorkspacePathGuard(), null, new org.wwz.ai.domain.agent.runtime.tool.skill.SkillVirtualPaths(org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeOptions.builder().enabled(false).build()));
         store = new WorkspaceReadStateStore();
@@ -55,7 +53,7 @@ public class WorkspaceReadStateCrossTurnTest {
                 .workspaceRoot(workspaceRoot.toString())
                 .build();
         WorkspaceReadTool read1 = new WorkspaceReadTool(workspaceService, options);
-        String first = String.valueOf(read1.execute(Map.of("path", "demo.txt"), turn1));
+        String first = String.valueOf(read1.execute(Map.of("file_path", "demo.txt"), turn1));
         Assert.assertTrue(first.contains("hello cross turn"));
         store.persist(turn1);
 
@@ -69,17 +67,17 @@ public class WorkspaceReadStateCrossTurnTest {
         Assert.assertTrue(turn2.hasWorkspaceFileBeenRead(targetFile.toAbsolutePath().normalize().toString()));
 
         WorkspaceReadTool read2 = new WorkspaceReadTool(workspaceService, options);
-        String second = String.valueOf(read2.execute(Map.of("path", "demo.txt"), turn2));
-        Assert.assertTrue(second.contains(WorkspaceReadTool.FILE_UNCHANGED_STUB));
+        String second = String.valueOf(read2.execute(Map.of("file_path", "demo.txt"), turn2));
+        Assert.assertTrue(second.contains("file_unchanged"));
 
         WorkspaceEditTool edit = new WorkspaceEditTool(workspaceService, options);
         String editResult = String.valueOf(edit.execute(Map.of(
-                "path", "demo.txt",
+                "file_path", "demo.txt",
                 "old_string", "hello cross turn",
                 "new_string", "hello next turn"
         ), turn2));
         Assert.assertTrue("edit should succeed: " + editResult,
-                editResult.contains("replacements") || editResult.contains("已编辑") || editResult.contains("替换次数"));
+                editResult.contains("structuredPatch") || editResult.contains("hello next turn"));
         Assert.assertFalse(editResult.contains("File has been modified") || editResult.contains("must use workspace_read"));
         Assert.assertTrue(Files.readString(targetFile, StandardCharsets.UTF_8).contains("hello next turn"));
     }
@@ -92,7 +90,7 @@ public class WorkspaceReadStateCrossTurnTest {
                 .workspaceRoot(workspaceRoot.toString())
                 .build();
         WorkspaceReadTool read1 = new WorkspaceReadTool(workspaceService, options);
-        Assert.assertTrue(String.valueOf(read1.execute(Map.of("path", "demo.txt"), turn1)).contains("hello cross turn"));
+        Assert.assertTrue(String.valueOf(read1.execute(Map.of("file_path", "demo.txt"), turn1)).contains("hello cross turn"));
         store.persist(turn1);
 
         // 模拟压缩成功：清内存 + 落盘（cc-haha clear readFileState）
@@ -108,8 +106,8 @@ public class WorkspaceReadStateCrossTurnTest {
         Assert.assertFalse(turn2.hasWorkspaceFileBeenRead(targetFile.toAbsolutePath().normalize().toString()));
 
         WorkspaceReadTool read2 = new WorkspaceReadTool(workspaceService, options);
-        String second = String.valueOf(read2.execute(Map.of("path", "demo.txt"), turn2));
-        Assert.assertFalse(second.contains(WorkspaceReadTool.FILE_UNCHANGED_STUB));
+        String second = String.valueOf(read2.execute(Map.of("file_path", "demo.txt"), turn2));
+        Assert.assertFalse(second.contains("file_unchanged"));
         Assert.assertTrue(second.contains("hello cross turn"));
     }
 
@@ -121,7 +119,7 @@ public class WorkspaceReadStateCrossTurnTest {
                 .workspaceRoot(workspaceRoot.toString())
                 .build();
         WorkspaceReadTool read1 = new WorkspaceReadTool(workspaceService, options);
-        read1.execute(Map.of("path", "demo.txt"), turn1);
+        read1.execute(Map.of("file_path", "demo.txt"), turn1);
         store.persist(turn1);
         Path storeFile = AgentStatePaths.agentStateDir(workspaceRoot.toString(), "session-x")
                 .resolve("read-state.json");
@@ -133,6 +131,34 @@ public class WorkspaceReadStateCrossTurnTest {
     }
 
     @Test
+    public void keepsLongOffsetAndLimitReadStateKeysDistinct() throws Exception {
+        long offset = (long) Integer.MAX_VALUE + 10L;
+        long limit = (long) Integer.MAX_VALUE + 20L;
+        AgentContext turn1 = AgentContext.builder()
+                .requestId("req-long-range")
+                .sessionId("session-long-range")
+                .workspaceRoot(workspaceRoot.toString())
+                .build();
+        WorkspaceReadTool read = new WorkspaceReadTool(workspaceService, options);
+        Map<?, ?> data = (Map<?, ?>) ((org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload) read.execute(
+                Map.of("file_path", "demo.txt", "offset", offset, "limit", limit), turn1)).getLlmData();
+        Assert.assertEquals(offset, ((Number) data.get("startLine")).longValue());
+        Assert.assertEquals("", data.get("content"));
+        String absolutePath = targetFile.toAbsolutePath().normalize().toString();
+        Assert.assertNotNull(turn1.getWorkspaceFileReadState(absolutePath, offset, limit));
+        store.persist(turn1);
+
+        AgentContext turn2 = AgentContext.builder()
+                .requestId("req-long-range-reload")
+                .sessionId("session-long-range")
+                .workspaceRoot(workspaceRoot.toString())
+                .build();
+        store.hydrate(turn2);
+        Assert.assertNotNull(turn2.getWorkspaceFileReadState(absolutePath, offset, limit));
+        Assert.assertNull(turn2.getWorkspaceFileReadState(absolutePath, 1L, 1L));
+    }
+
+    @Test
     public void subAgentKeepsItsOwnReadStateWithoutPollutingMain() throws Exception {
         AgentContext parent = AgentContext.builder()
                 .requestId("req-parent")
@@ -140,7 +166,7 @@ public class WorkspaceReadStateCrossTurnTest {
                 .workspaceRoot(workspaceRoot.toString())
                 .build();
         WorkspaceReadTool parentRead = new WorkspaceReadTool(workspaceService, options);
-        String first = String.valueOf(parentRead.execute(Map.of("path", "demo.txt"), parent));
+        String first = String.valueOf(parentRead.execute(Map.of("file_path", "demo.txt"), parent));
         Assert.assertTrue(first.contains("hello cross turn"));
         store.persist(parent);
 
@@ -155,11 +181,11 @@ public class WorkspaceReadStateCrossTurnTest {
 
         Assert.assertFalse(child.hasWorkspaceFileBeenRead(targetFile.toAbsolutePath().normalize().toString()));
         WorkspaceReadTool childRead = new WorkspaceReadTool(workspaceService, options);
-        String childResult = String.valueOf(childRead.execute(Map.of("path", "demo.txt"), child));
-        Assert.assertFalse(childResult.contains(WorkspaceReadTool.FILE_UNCHANGED_STUB));
+        String childResult = String.valueOf(childRead.execute(Map.of("file_path", "demo.txt"), child));
+        Assert.assertFalse(childResult.contains("file_unchanged"));
         Assert.assertTrue(childResult.contains("hello cross turn"));
 
-        childRead.execute(Map.of("path", "demo.txt", "start_line", 1, "line_count", 1), child);
+        childRead.execute(Map.of("file_path", "demo.txt", "offset", 1, "limit", 1), child);
         store.persist(child);
         Assert.assertTrue(Files.isRegularFile(AgentStatePaths.agentStateDir(
                 workspaceRoot.toString(), child.getSessionId()).resolve("read-state.json")));
@@ -169,8 +195,8 @@ public class WorkspaceReadStateCrossTurnTest {
                 .workspaceRoot(workspaceRoot.toString())
                 .build();
         store.hydrate(mainReload);
-        Assert.assertEquals(2000, mainReload.getWorkspaceFileReadState(
-                targetFile.toAbsolutePath().normalize().toString()).getLineCount());
+        Assert.assertNull(mainReload.getWorkspaceFileReadState(
+                targetFile.toAbsolutePath().normalize().toString()).getLimit());
     }
 
     @Test

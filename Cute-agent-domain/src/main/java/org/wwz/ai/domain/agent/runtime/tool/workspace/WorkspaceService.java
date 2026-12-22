@@ -127,28 +127,43 @@ public class WorkspaceService {
      * 读/list/glob/grep：虚拟 skills/ 直达库；否则 workspace + 已注册 skill 真实路径。
      */
     public Path resolveAllowedPath(Path workspaceRoot, String rawPath) {
+        validateConcretePath(rawPath);
         Optional<Path> virtual = skillVirtualPaths == null
                 ? Optional.empty()
                 : skillVirtualPaths.tryResolve(rawPath);
         if (virtual.isPresent()) {
-            return virtual.get();
+            return workspacePathGuard.ensureReadableUnderAnyRoot(
+                    listReadableRoots(workspaceRoot), virtual.get());
         }
         Path candidate = resolveCandidate(workspaceRoot, rawPath);
-        return workspacePathGuard.ensureUnderAnyRoot(listReadableRoots(workspaceRoot), candidate);
+        return workspacePathGuard.ensureReadableUnderAnyRoot(
+                listReadableRoots(workspaceRoot), candidate);
     }
 
     /**
      * 写/edit：虚拟 skills/ 可写全局库；否则仅会话 workspace。
      */
     public Path resolveWritablePath(Path workspaceRoot, String rawPath) {
+        validateConcretePath(rawPath);
         Optional<Path> virtual = skillVirtualPaths == null
                 ? Optional.empty()
                 : skillVirtualPaths.tryResolve(rawPath);
         if (virtual.isPresent()) {
-            return virtual.get();
+            Path target = virtual.get();
+            Path libraryRoot = skillVirtualPaths.libraryRootOrNull();
+            if (libraryRoot != null) {
+                workspacePathGuard.ensureNoSymlinkBelow(libraryRoot, target);
+            } else if (Files.isSymbolicLink(target)) {
+                throw new WorkspaceAccessException(
+                        "Refusing to write through symlink path: " + target
+                                + ". Resolve the symlink and pass the real target path explicitly.");
+            }
+            return target;
         }
         Path candidate = resolveCandidate(workspaceRoot, rawPath);
-        return workspacePathGuard.ensureUnderRoot(workspaceRoot, candidate);
+        Path validated = workspacePathGuard.ensureUnderRoot(workspaceRoot, candidate);
+        workspacePathGuard.ensureNoSymlinkBelow(workspaceRoot, validated);
+        return validated;
     }
 
     public List<Path> listReadableRoots(Path workspaceRoot) {
@@ -208,6 +223,20 @@ public class WorkspaceService {
             candidate = workspaceRoot.resolve(candidate);
         }
         return candidate;
+    }
+
+    private void validateConcretePath(String rawPath) {
+        if (StringUtils.isBlank(rawPath)) {
+            throw new WorkspaceAccessException("path is required");
+        }
+        if (rawPath.indexOf('\0') >= 0) {
+            throw new WorkspaceAccessException("path contains invalid NUL character");
+        }
+        if (rawPath.matches(".*[*?\\[\\]].*")) {
+            throw new WorkspaceAccessException(
+                    "path must be a concrete file or directory, not a wildcard pattern: " + rawPath
+                            + ". Put wildcard matching in pattern and pass only a directory or file path in path.");
+        }
     }
 
     private boolean isDefaultSkillOutputTemplate(String template) {

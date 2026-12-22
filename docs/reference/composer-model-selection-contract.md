@@ -62,6 +62,8 @@ superseded_by:
 
 这是无 i18n / 无能力注册表场景下的前端推断，不应被当作后端能力契约。精确能力仍以模型服务与后端 catalog 为准。
 
+图片输入能力同样以后端模型元数据为准：`ai_client_model.supports_image`（管理台/DTO/`AgentContext.supportsImage`）为 1 时 `workspace_read` 才允许返回图片媒体块；默认 0 时不按模型名猜测，直接返回 `read_image_unsupported_model`。
+
 ## 关键不变量
 
 - 停用模型不进入选择列表。

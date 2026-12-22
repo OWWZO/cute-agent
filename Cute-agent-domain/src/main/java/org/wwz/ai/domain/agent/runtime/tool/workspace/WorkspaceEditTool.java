@@ -1,24 +1,26 @@
 package org.wwz.ai.domain.agent.runtime.tool.workspace;
 
+import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemas;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolResultBudgetPolicy;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
+
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
-import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
-import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
-import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemas;
-import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 
 /**
- * 局部替换编辑工作区文件。
- * 要求先 workspace_read；old_string 默认必须唯一，除非 replace_all=true。
- * 本地编辑成功后仅登记预览 URL，不重复上传 content。
+ * 对齐 ZCode Edit：read-before-edit、stale 拒绝、8 级匹配、引号保持、原子写与 structuredPatch。
  */
 public class WorkspaceEditTool extends AbstractWorkspacePathTool {
+
+    private static final long MAX_EDIT_FILE_SIZE_BYTES = 1024L * 1024 * 1024;
 
     public WorkspaceEditTool(WorkspaceService workspaceService, WorkspaceRuntimeOptions workspaceRuntimeOptions) {
         super(workspaceService, workspaceRuntimeOptions);
@@ -31,39 +33,48 @@ public class WorkspaceEditTool extends AbstractWorkspacePathTool {
 
     @Override
     public ToolContract contract(AgentContext context) {
-        return ToolContracts.mutating(ToolSideEffectScope.WORKSPACE, true, false, null).toBuilder()
-                .aliases(ToolContracts.PATH_ALIASES)
+        return ToolContracts.mutating(ToolSideEffectScope.WORKSPACE, false, false, null).toBuilder()
                 .outputSchema(ToolOutputSchemas.workspaceEdit())
+                .resultBudget(ToolResultBudgetPolicy.builder()
+                        .maxInlineBytes(1_000_000)
+                        .maxModelBytes(100_000)
+                        .strategy(ToolResultBudgetPolicy.Strategy.TRUNCATE)
+                        .build())
                 .build();
     }
 
     @Override
     public String getDescription() {
         return withWorkspaceHint(
-                "对工作区文件做精确字符串替换（局部编辑）。\n"
-                        + "Usage:\n"
-                        + "- 编辑前必须先用 workspace_read 读取该文件；未读过会失败。\n"
-                        + "- 从 read 结果复制文本时，不要包含行号前缀（形如 `12 | `），只保留真实文件内容。\n"
-                        + "- old_string 必须在文件中唯一；若不唯一，请扩大上下文，或设 replace_all=true。\n"
-                        + "- replace_all 适合重命名变量等批量替换。\n"
-                        + "- 优先编辑已有文件；不要用本工具创建新文件（新建请用 workspace_write）。\n"
-                        + "- old_string 与 new_string 不能相同。\n"
-                        + "- new_string 按字面写入，不解析反斜杠转义；需要换行请直接写真实换行。"
-        );
+                "Performs exact string replacement in a file.\n\n"
+                        + "- You must workspace_read the file in this conversation before editing, or the call will fail.\n"
+                        + "- `old_string` must match the file exactly, including indentation, and be unique — the edit fails otherwise. "
+                        + "Strip the Read line prefix (line number + tab) before matching.\n"
+                        + "- `replace_all: true` replaces every occurrence instead.\n"
+                        + "- `old_string` and `new_string` must be different.\n"
+                        + "- A new file can be created by passing `old_string: \"\"`; an existing non-empty file rejects that form.");
     }
 
     @Override
     public Map<String, Object> toParams() {
         Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("path", Map.of("type", "string", "description", "要修改的文件路径（绝对或相对工作区根）"));
-        properties.put("old_string", Map.of("type", "string", "description", "要被替换的原文（必须精确匹配）"));
-        properties.put("new_string", Map.of("type", "string", "description", "替换后的新文本（必须与 old_string 不同）"));
-        properties.put("replace_all", Map.of("type", "boolean", "description", "是否替换全部匹配项，默认 false"));
+        properties.put("file_path", Map.of(
+                "type", "string",
+                "description", "The file path to modify (workspace-relative, workspace-internal absolute, or skills/...)"));
+        properties.put("old_string", Map.of(
+                "type", "string",
+                "description", "The text to replace (must be unique unless replace_all is true)"));
+        properties.put("new_string", Map.of(
+                "type", "string",
+                "description", "The text to replace it with (must be different from old_string)"));
+        properties.put("replace_all", Map.of(
+                "type", "boolean",
+                "description", "Replace all occurrences of old_string (default false)"));
 
         Map<String, Object> parameters = new LinkedHashMap<>();
         parameters.put("type", "object");
         parameters.put("properties", properties);
-        parameters.put("required", List.of("path", "old_string", "new_string"));
+        parameters.put("required", List.of("file_path", "old_string", "new_string"));
         return parameters;
     }
 
@@ -71,121 +82,213 @@ public class WorkspaceEditTool extends AbstractWorkspacePathTool {
     public Object execute(Object input, AgentContext context) {
         try {
             Map<String, Object> params = requireInputMap(input);
-            Path filePath = requireWritablePath(params, context);
-            if (!Files.isRegularFile(filePath)) {
-                return failResult("workspace_edit 只支持已存在的文件路径: " + toAgentPath(filePath, context));
+            Path filePath = requireFilePath(params, context, true);
+            String agentPath = toAgentPath(filePath, context);
+            if (Files.isSymbolicLink(filePath)) {
+                return argumentError("edit_symlink_refused",
+                        "Refusing to write through symlink: " + agentPath
+                                + ". Resolve the symlink and pass the real target path explicitly.",
+                        "Pass the real workspace file path instead of a symlink.");
             }
-
-            String absolutePath = filePath.toAbsolutePath().normalize().toString();
-            if (context == null) {
-                return failResult("workspace_edit requires agent context");
-            }
-            WorkspaceFileReadState readState = context.getWorkspaceFileReadState(absolutePath);
-            if (readState == null) {
-                return failResult("You must use workspace_read at least once on this file before editing: "
-                        + toAgentPath(filePath, context));
-            }
-            long mtimeMs = Files.getLastModifiedTime(filePath).toMillis();
-            String currentContent = Files.readString(filePath, StandardCharsets.UTF_8);
-            String currentHash = WorkspaceReadStateStore.sha256Hex(currentContent);
-            if (mtimeMs > readState.getMtimeMs()) {
-                // mtime 变化时，hash 相同则放行；不同则要求重读
-                if (readState.getContentHash() == null || !readState.getContentHash().equals(currentHash)) {
-                    return failResult("File has been modified since read, either by the user or another tool. "
-                            + "Read it again with workspace_read before editing: " + absolutePath);
-                }
-            }
-
             Object oldValue = params.get("old_string");
             Object newValue = params.get("new_string");
             if (oldValue == null) {
-                return failResult("old_string is required");
+                return argumentError("edit_invalid_argument", "old_string is required",
+                        "Pass old_string (use \"\" only when creating a new file).");
             }
             if (newValue == null) {
-                return failResult("new_string is required");
+                return argumentError("edit_invalid_argument", "new_string is required",
+                        "Pass the replacement text in new_string.");
             }
-            String oldString = String.valueOf(oldValue);
-            String newString = String.valueOf(newValue);
-            if (oldString.equals(newString)) {
-                return failResult("old_string and new_string must be different");
-            }
-            if (oldString.isEmpty()) {
-                return failResult("old_string must not be empty");
-            }
-
+            String oldString = WorkspaceTextCodec.normalizeLineEndings(String.valueOf(oldValue));
+            String requestedNewString = WorkspaceTextCodec.normalizeLineEndings(String.valueOf(newValue));
             boolean replaceAll = readBoolean(params, "replace_all", false);
-            String original = Files.readString(filePath, StandardCharsets.UTF_8);
-            if (original.length() > workspaceRuntimeOptions.getMaxWriteChars()) {
-                return failResult("file too large to edit safely, size=" + original.length());
+
+            if (oldString.equals(requestedNewString)) {
+                return argumentError("edit_no_change",
+                        "No changes to make: old_string and new_string are exactly the same.",
+                        "Provide different old_string and new_string.");
+            }
+            String absolutePath = filePath.toAbsolutePath().normalize().toString();
+
+            if (!Files.exists(filePath)) {
+                if (oldString.isEmpty()) {
+                    return performEdit(context, agentPath, filePath, absolutePath,
+                            "", "", requestedNewString, requestedNewString,
+                            null, replaceAll, null, null);
+                }
+                return argumentError("FILE_NOT_EXIST", missingFileMessage(filePath),
+                        "Use workspace_write to create a new file, or check the path with workspace_glob.");
+            }
+            if (Files.isDirectory(filePath)) {
+                return argumentError("FILE_NOT_EXIST",
+                        "File path is a directory: " + agentPath,
+                        "Pass a file path, not a directory.");
+            }
+            long sizeBytes = Files.size(filePath);
+            if (sizeBytes > MAX_EDIT_FILE_SIZE_BYTES) {
+                return argumentError("FILE_TOO_LARGE",
+                        "File is too large to edit (1GB). Maximum editable file size is 1GB.",
+                        "Edit the file in another tool or split it first.");
             }
 
-            int occurrences = countOccurrences(original, oldString);
-            // 默认要求唯一匹配，避免模型提供过短上下文时误改多个位置；replace_all 是显式放宽。
-            if (occurrences == 0) {
-                return failResult("old_string not found in file. Re-read the file with workspace_read and ensure exact match "
-                        + "(do not include line-number prefixes).");
+            WorkspaceTextCodec.DecodedText decoded;
+            try {
+                decoded = WorkspaceTextCodec.readText(filePath, null);
+            } catch (WorkspaceTextCodec.WorkspaceUnsupportedTextException e) {
+                return argumentError("FILE_UNSUPPORTED_ENCODING", e.getMessage() + ": " + agentPath,
+                        "Only UTF-8, UTF-16LE and GB2312/GBK/GB18030 text files are supported.");
             }
-            if (!replaceAll && occurrences > 1) {
-                return failResult("Found " + occurrences + " occurrences of old_string; either provide more surrounding context "
-                        + "to make it unique, or set replace_all=true.");
+            String content = decoded.content();
+            long mtimeMs = Files.getLastModifiedTime(filePath).toMillis();
+
+            if (oldString.isEmpty()) {
+                if (!content.trim().isEmpty()) {
+                    return argumentError("FILE_EXISTS_NO_OLD_STRING",
+                            "Cannot create new file - file already exists.",
+                            "Provide old_string matching existing content, or use workspace_write for a full overwrite.");
+                }
+                WorkspaceReadFreshness.Failure freshness = WorkspaceReadFreshness.checkEditableFresh(
+                        context, absolutePath, content, mtimeMs, sizeBytes);
+                if (freshness != null) {
+                    return readStateFailure(freshness);
+                }
+                return performEdit(context, agentPath, filePath, absolutePath,
+                        content, "", requestedNewString, requestedNewString,
+                        decoded, replaceAll, null, null);
             }
 
-            String updated = replaceAll
-                    ? original.replace(oldString, newString)
-                    : original.replaceFirst(java.util.regex.Pattern.quote(oldString),
-                    java.util.regex.Matcher.quoteReplacement(newString));
-
-            Files.writeString(filePath, updated, StandardCharsets.UTF_8);
-            // 编辑后刷新 readState，允许连续 edit
-            long newMtime = Files.getLastModifiedTime(filePath).toMillis();
-            context.markWorkspaceFileRead(WorkspaceFileReadState.builder()
-                    .absolutePath(absolutePath)
-                    .mtimeMs(newMtime)
-                    .startLine(1)
-                    .lineCount(Integer.MAX_VALUE)
-                    .contentHash(WorkspaceReadStateStore.sha256Hex(updated))
-                    .build());
-
-            Path workspaceRoot = requireWorkspaceRoot(context);
-            String relativePath = toRelativePath(workspaceRoot, filePath);
-            WorkspaceFileRegistration.registerLocalFile(
-                    context, relativePath, filePath, "编辑文件");
-
-            Map<String, Object> data = new LinkedHashMap<>();
-            data.put("path", toAgentPath(filePath, context));
-            data.put("replacements", replaceAll ? occurrences : 1);
-            data.put("charsBefore", original.length());
-            data.put("charsAfter", updated.length());
-            // 带真实行号与上下文的 unified diff：前端内联预览与右侧 PatchDiff 共用。
-            // 生成失败（片段过大等）时不落字段，前端退回自己的 LCS 合成。
-            String diff = UnifiedDiffBuilder.build(
-                    toAgentPath(filePath, context), original, oldString, newString, replaceAll);
-            if (diff != null) {
-                data.put("diff", diff);
+            if (filePath.getFileName() != null
+                    && filePath.getFileName().toString().endsWith(".ipynb")) {
+                return argumentError("NOTEBOOK_FILE",
+                        "File is a Jupyter Notebook. Use the NotebookEdit to edit this file.",
+                        "Notebook editing is not supported by workspace_edit.");
             }
-            return okResult(data);
+
+            WorkspaceReadFreshness.Failure freshness = WorkspaceReadFreshness.checkEditableFresh(
+                    context, absolutePath, content, mtimeMs, sizeBytes);
+            if (freshness != null) {
+                return readStateFailure(freshness);
+            }
+
+            WorkspaceEditMatcher.Result match = WorkspaceEditMatcher.find(content, oldString, replaceAll);
+            if ("not_found".equals(match.status())) {
+                return argumentError("OLD_STRING_NOT_FOUND",
+                        "String to replace not found in file.\nString: " + oldString,
+                        "Re-read the file and copy old_string exactly (without line-number prefixes).");
+            }
+            if (match.ambiguous()) {
+                return argumentError("AMBIGUOUS_REPLACE",
+                        ambiguousMessage(match.candidateCount(), oldString),
+                        "Provide more surrounding context or set replace_all=true.");
+            }
+            String actualOldString = match.actualString();
+            int matchCount = WorkspaceEditMatcher.countOccurrences(content, actualOldString);
+            if (!replaceAll && matchCount > 1) {
+                return argumentError("AMBIGUOUS_REPLACE",
+                        ambiguousMessage(matchCount, oldString),
+                        "Provide more surrounding context or set replace_all=true.");
+            }
+            String normalizedNewString = WorkspaceEditMatcher.normalizeReplacementForMatch(
+                    match.strategy(), requestedNewString);
+            String actualNewString = WorkspaceEditMatcher.preserveQuoteStyle(
+                    oldString, actualOldString, normalizedNewString);
+            String newContent = applyEdit(content, actualOldString, actualNewString, replaceAll);
+            return performEdit(context, agentPath, filePath, absolutePath,
+                    content, actualOldString, actualNewString, newContent,
+                    decoded, replaceAll, match.strategy(), match.candidateCount());
         } catch (WorkspaceAccessException e) {
             log.warn("{} workspace_edit failed, input={}", requestId(context), input, e);
-            return failResult(e.getMessage());
+            return accessError("edit", e,
+                    "Use a concrete file path inside the workspace, or skills/<name>/...");
         } catch (IOException e) {
             log.error("{} workspace_edit io error, input={}", requestId(context), input, e);
-            return failResult("workspace_edit failed to edit file");
+            return argumentError("edit_io_error", "workspace_edit failed to edit file: " + e.getMessage(),
+                    "Check the target path and permissions, then retry.");
         } catch (Exception e) {
             log.error("{} workspace_edit error, input={}", requestId(context), input, e);
-            return failResult("workspace_edit execute failed");
+            return argumentError("edit_execute_failed", "workspace_edit execute failed: " + e.getMessage(),
+                    "Check the input parameters and retry.");
         }
     }
 
-    private int countOccurrences(String content, String target) {
-        int count = 0;
-        int index = 0;
-        while (true) {
-            int found = content.indexOf(target, index);
-            if (found < 0) {
-                return count;
-            }
-            count++;
-            index = found + Math.max(1, target.length());
-        }
+    private ToolResultPayload readStateFailure(WorkspaceReadFreshness.Failure freshness) {
+        String errorCode = "file_stale".equals(freshness.errorCode()) ? "STALE_FILE" : "FILE_NOT_READ";
+        return argumentError(errorCode, freshness.message(),
+                "Read the file again with workspace_read, then retry the edit.");
     }
+
+    private ToolResultPayload performEdit(AgentContext context, String agentPath, Path filePath,
+                                          String absolutePath, String originalFile,
+                                          String actualOldString, String actualNewString,
+                                          String newContent, WorkspaceTextCodec.DecodedText decoded,
+                                          boolean replaceAll, String matchStrategy, Integer matchCandidateCount)
+            throws IOException {
+        WorkspaceTextCodec.Encoding encoding = decoded == null ? null : decoded.encoding();
+        WorkspaceTextCodec.LineEndings lineEndings = decoded == null
+                ? WorkspaceTextCodec.detectLineEndings(originalFile) : decoded.lineEndings();
+        byte[] bytes = WorkspaceTextCodec.encode(newContent, encoding, lineEndings);
+        WorkspaceTextCodec.atomicWrite(filePath, bytes);
+
+        long newMtime = Files.getLastModifiedTime(filePath).toMillis();
+        long newSize = Files.size(filePath);
+        WorkspaceReadFreshness.updateAfterWrite(context, absolutePath, newContent,
+                newMtime, newSize, "Edit");
+
+        if (context != null) {
+            Path workspaceRoot = requireWorkspaceRoot(context);
+            String relativePath = toRelativePath(workspaceRoot, filePath);
+            WorkspaceFileRegistration.registerLocalFile(context, relativePath, filePath, "编辑文件");
+        }
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("filePath", agentPath);
+        data.put("oldString", actualOldString);
+        data.put("newString", actualNewString);
+        data.put("originalFile", originalFile);
+        data.put("structuredPatch", WorkspaceStructuredPatch.create(originalFile, newContent));
+        data.put("userModified", Boolean.FALSE);
+        data.put("replaceAll", replaceAll);
+        if (matchStrategy != null) {
+            data.put("matchStrategy", matchStrategy);
+        }
+        if (matchCandidateCount != null) {
+            data.put("matchCandidateCount", matchCandidateCount);
+        }
+        return okResult(data);
+    }
+
+    private String applyEdit(String content, String oldString, String newString, boolean replaceAll) {
+        String replacement = newString;
+        if (!replacement.isEmpty()) {
+            return replaceLiteral(content, oldString, replacement, replaceAll);
+        }
+        String search = !oldString.endsWith("\n") && content.contains(oldString + "\n")
+                ? oldString + "\n" : oldString;
+        return replaceLiteral(content, search, "", replaceAll);
+    }
+
+    private String replaceLiteral(String content, String search, String replacement, boolean replaceAll) {
+        if (search.isEmpty()) {
+            return content;
+        }
+        if (replaceAll) {
+            return content.replace(search, replacement);
+        }
+        int index = content.indexOf(search);
+        if (index < 0) {
+            return content;
+        }
+        return content.substring(0, index) + replacement + content.substring(index + search.length());
+    }
+
+    private String ambiguousMessage(int matchCount, String oldString) {
+        if (matchCount > 0) {
+            return "Found " + matchCount + " matches of the string to replace, but replace_all is false. "
+                    + "To replace all occurrences, set replace_all to true. To replace only one occurrence, "
+                    + "please provide more context to uniquely identify the instance.\nString: " + oldString;
+        }
+        return "old_string is not unique in the file. Provide more surrounding context or set replace_all to true.";
+    }
+
 }

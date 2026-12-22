@@ -14,6 +14,7 @@ import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillsSearchTool;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContractRegistry;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemaValidator;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemas;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeOptions;
 import org.wwz.ai.domain.agent.runtime.tool.skill.DefaultSkillRegistry;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillMarkdownParser;
@@ -83,31 +84,36 @@ public class ToolOutputSchemaTest {
     public void representativeSuccessOutputsMatchDeclaredSchemas() {
         ToolCollection tools = coreToolCollection();
         assertMatches(tools, "workspace_read", map(
-                "tool", "workspace_read", "ok", true, "type", "text", "path", "src/a.txt",
-                "startLine", 1, "endLine", 2, "numLines", 2, "totalLines", 2, "content", "a\nb"));
+                "tool", "workspace_read", "ok", true, "type", "text", "filePath", "src/a.txt",
+                "startLine", 1, "numLines", 2, "totalLines", 2, "content", "a\nb"));
         assertMatches(tools, "workspace_read", map(
-                "tool", "workspace_read", "ok", true, "type", "file_unchanged", "unchanged", true,
-                "path", "src/a.txt", "startLine", 1, "lineCount", 10, "message", "unchanged"));
+                "tool", "workspace_read", "ok", true, "type", "file_unchanged", "filePath", "src/a.txt"));
         assertMatches(tools, "workspace_read", map(
-                "type", "image", "path", "a.png", "mimeType", "image/png", "size", 100, "message", "loaded"));
+                "type", "image", "base64", "AAAA", "mimeType", "image/png", "originalSize", 100));
         assertMatches(tools, "workspace_read", map(
-                "tool", "workspace_read", "ok", false, "type", "image_too_large", "path", "a.png",
-                "size", 100, "maxBytes", 50, "message", "too large"));
+                "tool", "workspace_read", "ok", true, "type", "text", "filePath", "src/a.txt",
+                "content", "a", "numLines", 1, "startLine", 1, "totalLines", 1,
+                "truncated", true, "truncatedByTokenCap", true, "partialViewNotice", "notice"));
 
         assertMatches(tools, "workspace_write", map(
-                "tool", "workspace_write", "ok", true, "message", "已写入文件", "path", "src/a.txt", "chars", 12));
+                "tool", "workspace_write", "ok", true, "type", "create", "filePath", "src/a.txt",
+                "content", "hello", "structuredPatch", List.of(), "originalFile", null, "userModified", false));
         assertMatches(tools, "workspace_edit", map(
-                "tool", "workspace_edit", "ok", true, "path", "src/a.txt", "replacements", 1,
-                "charsBefore", 10, "charsAfter", 12, "diff", "--- a\n+++ b"));
+                "tool", "workspace_edit", "ok", true, "filePath", "src/a.txt", "oldString", "a",
+                "newString", "b", "originalFile", "a", "structuredPatch", List.of(map(
+                        "oldStart", 1, "oldLines", 1, "newStart", 1, "newLines", 1,
+                        "lines", List.of("-a", "+b"))),
+                "userModified", false, "replaceAll", false, "matchStrategy", "exact",
+                "matchCandidateCount", 1));
         assertMatches(tools, "workspace_list", map(
                 "tool", "workspace_list", "ok", true, "path", "src",
                 "entries", List.of(map("type", "file", "path", "a.txt", "bytes", 12))));
         assertMatches(tools, "workspace_glob", map(
-                "tool", "workspace_glob", "ok", true, "path", "src", "pattern", "**/*.txt",
-                "files", List.of("a.txt")));
+                "tool", "workspace_glob", "ok", true, "durationMs", 1, "numFiles", 1,
+                "filenames", List.of("src/a.txt"), "truncated", false));
         assertMatches(tools, "workspace_grep", map(
-                "tool", "workspace_grep", "ok", true, "path", "src", "pattern", "abc",
-                "matches", List.of(map("path", "a.txt", "line", 1, "text", "abc"))));
+                "tool", "workspace_grep", "ok", true, "mode", "files_with_matches", "durationMs", 1,
+                "numFiles", 1, "filenames", List.of("src/a.txt"), "numMatches", 1, "truncated", false));
 
         assertMatches(tools, "exec_command", map(
                 "tool", "exec_command", "ok", false, "status", "running",
@@ -206,14 +212,34 @@ public class ToolOutputSchemaTest {
     }
 
     @Test
+    public void validatorRejectsUnknownBusinessFieldsButAllowsTransportFields() {
+        Map<String, Object> schema = ToolOutputSchemas.workspaceRead();
+        Assert.assertTrue(ToolOutputSchemaValidator.validate(schema, map(
+                "tool", "workspace_read", "ok", true, "type", "image",
+                "base64", "AAAA", "mimeType", "image/png", "originalSize", 100)).valid());
+
+        ToolOutputSchemaValidator.Result unknown = ToolOutputSchemaValidator.validate(schema, map(
+                "tool", "workspace_read", "ok", true, "type", "image",
+                "base64", "AAAA", "mimeType", "image/png", "originalSize", 100,
+                "filePath", "legacy-extra-field.png"));
+        Assert.assertFalse(unknown.valid());
+        Assert.assertNotNull(unknown.error());
+
+        ToolOutputSchemaValidator.Result businessUnknown = ToolOutputSchemaValidator.validate(
+                ToolOutputSchemas.workspaceGlob(),
+                map("tool", "workspace_glob", "ok", true, "durationMs", 1, "numFiles", 0,
+                        "filenames", List.of(), "truncated", false, "unexpected", true));
+        Assert.assertFalse(businessUnknown.valid());
+        Assert.assertTrue(businessUnknown.error().contains("unexpected field 'unexpected'"));
+    }
+
+    @Test
     public void realWorkspaceToolOutputsMatchDeclaredSchemas() throws Exception {
         Path root = folder.newFolder("ws").toPath();
         SkillRuntimeOptions skillOptions = SkillRuntimeOptions.builder().enabled(false).build();
         WorkspaceRuntimeOptions options = WorkspaceRuntimeOptions.builder()
                 .enabled(true)
                 .rootTemplate(root.toString())
-                .maxReadChars(10_000)
-                .maxWriteChars(100_000)
                 .build();
         DefaultSkillRegistry registry = new DefaultSkillRegistry(
                 skillOptions, new SkillMarkdownParser(),
@@ -237,12 +263,12 @@ public class ToolOutputSchemaTest {
 
         assertSuccessMatches(tools, context, "workspace_write",
                 tools.getTool("workspace_write").execute(
-                        map("path", "demo.txt", "content", "alpha\nbeta\ngamma\n"), context));
+                        map("file_path", "demo.txt", "content", "alpha\nbeta\ngamma\n"), context));
         assertSuccessMatches(tools, context, "workspace_read",
-                tools.getTool("workspace_read").execute(map("path", "demo.txt"), context));
+                tools.getTool("workspace_read").execute(map("file_path", "demo.txt"), context));
         assertSuccessMatches(tools, context, "workspace_edit",
                 tools.getTool("workspace_edit").execute(
-                        map("path", "demo.txt", "old_string", "beta", "new_string", "BETA"), context));
+                        map("file_path", "demo.txt", "old_string", "beta", "new_string", "BETA"), context));
         assertSuccessMatches(tools, context, "workspace_list",
                 tools.getTool("workspace_list").execute(map("path", "."), context));
         assertSuccessMatches(tools, context, "workspace_glob",

@@ -11,15 +11,16 @@ public class WorkspaceReadToolDescriptionTest {
     public void descriptionRequiresWorkspaceReadForImageInspection() {
         String description = new WorkspaceReadTool(null, null).getDescription();
 
-        Assert.assertTrue(description.contains(
-                "需要查看截图/图片内容时，必须调用 workspace_read 读取图片路径；不要用 shell 代替。"));
+        Assert.assertTrue(description.contains("`file_path` is required"));
+        Assert.assertTrue(description.contains("workspace-internal absolute"));
+        Assert.assertTrue(description.contains("Binary files, PDF and video files are rejected explicitly."));
     }
 
     @Test
     public void editDescriptionExplainsLiteralBackslashWriting() {
         String description = new WorkspaceEditTool(null, null).getDescription();
 
-        Assert.assertTrue(description.contains(
-                "new_string 按字面写入，不解析反斜杠转义；需要换行请直接写真实换行。"));
+        Assert.assertTrue(description.contains("`old_string` must match the file exactly"));
+        Assert.assertTrue(description.contains("`replace_all: true` replaces every occurrence"));
     }
 }

@@ -27,6 +27,8 @@ public class LlmModelBinding {
      * {@code null}=未配置（调用方不能直接拆箱，按不支持处理）。
      */
     Integer supportsThinking;
+    /** 是否支持图片输入：{@code 1}=支持，{@code 0}=不支持，{@code null}=未配置按不支持处理。 */
+    Integer supportsImage;
     String baseUrl;
     /** 明文凭证，禁止进入 toString / equals / hashCode。 */
     @ToString.Exclude

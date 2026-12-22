@@ -10,7 +10,7 @@ import { LightweightDiffPreview } from "./LightweightDiffPreview";
 import { renderTokenizedLine, useTokenizedCodeLines } from "./useTokenizedCodeLines";
 
 type EditInlineDiffContentProps = {
-  /** unified diff 文本（Cute 由 `buildEditDiffCode()` 产出） */
+  /** unified diff 文本（后端 `structuredPatch` 投影或 `buildEditDiffCode()` 产出） */
   patch: string;
   /** 目标文件路径，用于推断高亮语言 */
   path?: string;

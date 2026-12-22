@@ -18,11 +18,11 @@ public class AbstractWorkspacePathToolTest {
         params.put("intent", "write report");
         params.put("content", "x");
 
-        String message = missingPathMessage(() -> new ProbeTool().writablePath(params));
+        String message = missingPathMessage(() -> new ProbeTool().filePath(params));
 
         Assert.assertTrue(message.contains("received keys"));
         Assert.assertTrue(message.contains("intent"));
-        Assert.assertTrue(message.contains("required: [path]"));
+        Assert.assertTrue(message.contains("required: [file_path]"));
     }
 
     @Test
@@ -50,8 +50,8 @@ public class AbstractWorkspacePathToolTest {
             super(null, null);
         }
 
-        Path writablePath(Map<String, Object> params) {
-            return requireWritablePath(params, null);
+        Path filePath(Map<String, Object> params) {
+            return requireFilePath(params, null, true);
         }
 
         Path allowedPath(Map<String, Object> params) {

@@ -31,7 +31,6 @@ public class WorkspaceReadToolRelativePathTest {
             WorkspaceRuntimeOptions options = WorkspaceRuntimeOptions.builder()
                     .enabled(true)
                     .rootTemplate(workspaceRoot.toString())
-                    .maxReadChars(10000)
                     .build();
             WorkspaceService service = new WorkspaceService(
                     options,
@@ -41,14 +40,16 @@ public class WorkspaceReadToolRelativePathTest {
             WorkspaceReadTool readTool = new WorkspaceReadTool(service, options);
 
             ToolResultPayload payload = (ToolResultPayload) readTool.execute(
-                    Map.of("path", "note.txt"), AgentContext.builder()
+                    Map.of("file_path", "note.txt"), AgentContext.builder()
                             .requestId("req-rel")
                             .sessionId("sess-rel")
                             .workspaceRoot(workspaceRoot.toString())
                             .build());
             Assert.assertFalse(Boolean.TRUE.equals(payload.getFailed()));
-            Assert.assertTrue(String.valueOf(payload.getLlmData()).contains("hello-rel")
-                    || String.valueOf(payload).contains("hello-rel"));
+            Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
+            Assert.assertEquals("note.txt", data.get("filePath"));
+            Assert.assertTrue(String.valueOf(data.get("content")).contains("hello-rel"));
+            Assert.assertEquals(Boolean.FALSE, data.get("truncated"));
         } finally {
             try (var walk = Files.walk(workspaceRoot)) {
                 walk.sorted((a, b) -> b.compareTo(a)).forEach(path -> {

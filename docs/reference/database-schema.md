@@ -81,6 +81,8 @@ superseded_by:
 | 浏览器与渠道 | `ai_agent_kernel_browser_session`、`ai_agent_channel_binding`、`ai_agent_channel_identity` | 浏览器映射与 IM 渠道身份 |
 | 问数元数据 | `chat_model_info`、`chat_model_schema`、`chat_model_relation`、`chat_metric` | 模型目录、字段口径、JOIN 关系与指标字典 |
 
+`ai_client_model` 于 2026-12-21 增加 `supports_image TINYINT NOT NULL DEFAULT 0`（迁移 `20261221_ai_client_model_supports_image.sql`，同步 `schema.sql`）；它只门控 `workspace_read` 的图片媒体块，默认 0/false，不按模型名猜测。管理台、DTO 与 Mapper 同名字段一并透传。
+
 ## 核心表字段速查
 
 ### `ai_agent_dialogue_session`
@@ -218,6 +220,11 @@ session_id 形如 `sh_` + 32 位十六进制（共 35 字符），原 32 长度�
 - 旧数据不回填，读取方继续用 observation JSON 兜底；
 - 派发在创建子会话前就被拒绝时，两列保持 `NULL`，UI 显示「本次派发未创建子会话」，
   不能据此伪造空子会话。
+
+工作区五工具的旧 `tool_result` 结构（`path` / `startLine` / `lineCount` / `matches` / `diff` 等）
+不做迁移、不做运行时兼容读。新运行直接写入 `filePath` / `structuredPatch` / `filenames` 等新字段；
+旧会话里的旧工具结果与旧 diff 不保证按新结构完整展示，这是已接受的产品取舍。
+不再存在 `ai_agent_tool_invocation_ws_contract_backup_20261221` 备份表或历史迁移脚本。
 
 ### `ai_agent_artifact`
 

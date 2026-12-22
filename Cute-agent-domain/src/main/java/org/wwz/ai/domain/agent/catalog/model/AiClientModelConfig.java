@@ -28,6 +28,7 @@ public class AiClientModelConfig {
     private String modelType;
     private String modelUsage;
     private Integer supportsThinking;
+    private Integer supportsImage;
     /** NOT_REQUIRED | NOT_CHECKED | PASSED | FAILED。 */
     private String responsesProbeStatus;
     private LocalDateTime responsesProbeAt;

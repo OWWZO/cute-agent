@@ -33,9 +33,10 @@ describe("toolDiff", () => {
   });
 
   it("extracts path from arg json", () => {
-    expect(extractEditPath('{"path":"src/a.ts","old_string":"a","new_string":"b"}')).toBe(
+    expect(extractEditPath('{"file_path":"src/a.ts","old_string":"a","new_string":"b"}')).toBe(
       "src/a.ts"
     );
+    expect(extractEditPath('{"path":"src/a.ts","old_string":"a","new_string":"b"}')).toBeUndefined();
     expect(extractEditPath('{"file_path":"b.py"}')).toBe("b.py");
   });
 
@@ -43,7 +44,7 @@ describe("toolDiff", () => {
     const code = buildEditDiffCode({
       name: "Edit",
       arg: JSON.stringify({
-        path: "hello.ts",
+        file_path: "hello.ts",
         old_string: "one\ntwo\nthree",
         new_string: "one\ntwo!\nthree",
       }),
@@ -59,7 +60,7 @@ describe("toolDiff", () => {
       buildEditDiffCode({
         name: "Write",
         arg: JSON.stringify({
-          path: "a.ts",
+          file_path: "a.ts",
           content: "x"
         }),
       })
@@ -71,7 +72,7 @@ describe("toolDiff", () => {
       buildEditDiffCode({
         name: "Edit",
         arg: JSON.stringify({
-          path: "f.txt",
+          file_path: "f.txt",
           old_string: "a\nb\nc",
           new_string: "a\nx\nc",
         }),
@@ -85,7 +86,7 @@ describe("toolDiff", () => {
     const code = buildEditDiffCode({
       name: "Edit",
       arg: JSON.stringify({
-        path: "big.txt",
+        file_path: "big.txt",
         old_string: oldLines.join("\n"),
         new_string: newLines.join("\n"),
       }),
@@ -96,7 +97,7 @@ describe("toolDiff", () => {
 
 describe("buildEditDiffCode 的三级回退（后端 diff → 片段 LCS → null）", () => {
   const singleArg = JSON.stringify({
-    path: "hello.ts",
+    file_path: "hello.ts",
     old_string: "one",
     new_string: "two",
   });
@@ -115,7 +116,7 @@ describe("buildEditDiffCode 的三级回退（后端 diff → 片段 LCS → nul
     const code = buildEditDiffCode({
       name: "Edit",
       arg: JSON.stringify({
-        path: "hello.ts",
+        file_path: "hello.ts",
         old_string: "one\ntwo\nthree",
         new_string: "one\ntwo!\nthree",
       }),
@@ -136,7 +137,7 @@ describe("buildEditDiffCode 的三级回退（后端 diff → 片段 LCS → nul
 
   it("replace_all 有后端 patch 时不再返回 null（LCS 路径仍然返回 null）", () => {
     const arg = JSON.stringify({
-      path: "a.ts",
+      file_path: "a.ts",
       old_string: "x",
       new_string: "y",
       replace_all: true,
@@ -174,7 +175,7 @@ describe("buildEditDiffCode 的三级回退（后端 diff → 片段 LCS → nul
 
 describe("editDiffStats 消费后端 patch", () => {
   const arg = JSON.stringify({
-    path: "hello.ts",
+    file_path: "hello.ts",
     old_string: "第47行",
     new_string: "第47行-新"
   });
@@ -219,13 +220,13 @@ describe("editDiffStats 消费后端 patch", () => {
 });
 
 describe("editDiffStats 的 write 分支", () => {
-  it("入参用 text 字段时也能统计（与 buildWriteDiffCode 的字段优先级一致）", () => {
+  it("读取新的 content 字段统计新增行", () => {
     expect(
       editDiffStats(
         "Write",
         JSON.stringify({
-          path: "a.ts",
-          text: "one\ntwo"
+          file_path: "a.ts",
+          content: "one\ntwo"
         })
       )
     ).toEqual({
@@ -240,7 +241,7 @@ describe("extractEditFileSummaries", () => {
     const files = extractEditFileSummaries(
       "Edit",
       JSON.stringify({
-        path: "src/a.ts",
+        file_path: "src/a.ts",
         old_string: "one\ntwo",
         new_string: "one\ntwo!",
       })
@@ -259,7 +260,7 @@ describe("extractEditFileSummaries", () => {
       JSON.stringify({
         files: [
           {
-            path: "a.ts",
+            file_path: "a.ts",
             old_string: "x",
             new_string: "y"
           },
@@ -294,7 +295,7 @@ describe("extractEditFileSummaries", () => {
     const files = extractEditFileSummaries(
       "Write",
       JSON.stringify({
-        path: "a.ts",
+        file_path: "a.ts",
         content: "one\ntwo\nthree"
       })
     );
@@ -319,7 +320,7 @@ describe("extractEditFileSummaries", () => {
     const files = extractEditFileSummaries(
       "Edit",
       JSON.stringify({
-        path: "a.ts",
+        file_path: "a.ts",
         old_string: "x",
         new_string: "y",
         replace_all: true,
@@ -347,7 +348,7 @@ describe("extractEditFileSummaries", () => {
     const files = extractEditFileSummaries(
       "Edit",
       JSON.stringify({
-        path: "hello.ts",
+        file_path: "hello.ts",
         old_string: "第47行",
         new_string: "第47行-新"
       }),
@@ -363,7 +364,7 @@ describe("extractEditFileSummaries", () => {
     const files = extractEditFileSummaries(
       "Edit",
       JSON.stringify({
-        path: "hello.ts",
+        file_path: "hello.ts",
         old_string: "第47行",
         new_string: "第47行-新",
         replace_all: true,
@@ -379,12 +380,12 @@ describe("extractEditFileSummaries", () => {
       JSON.stringify({
         files: [
           {
-            path: "a.ts",
+            file_path: "a.ts",
             old_string: "x",
             new_string: "y"
           },
           {
-            path: "b.ts",
+            file_path: "b.ts",
             old_string: "p",
             new_string: "q"
           },

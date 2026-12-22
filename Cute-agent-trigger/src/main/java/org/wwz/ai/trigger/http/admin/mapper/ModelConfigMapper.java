@@ -34,6 +34,7 @@ public class ModelConfigMapper {
                 request.getModelType(),
                 request.getModelUsage(),
                 request.getSupportsThinking(),
+                request.getSupportsImage(),
                 request.getContextWindow(),
                 request.getStatus(),
                 null,
@@ -128,6 +129,7 @@ public class ModelConfigMapper {
                 .modelType(config.getModelType())
                 .modelUsage(config.getModelUsage())
                 .supportsThinking(config.getSupportsThinking())
+                .supportsImage(config.getSupportsImage())
                 .responsesProbeStatus(config.getResponsesProbeStatus())
                 .responsesProbeAt(config.getResponsesProbeAt())
                 .responsesProbeError(config.getResponsesProbeError())

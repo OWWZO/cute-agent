@@ -27,23 +27,5 @@ public class WorkspaceRuntimeOptions {
     private String rootTemplate = "{repoRoot}/cute-tool/skilloutput/{sessionId}";
 
     @Builder.Default
-    private int maxReadChars = 12000;
-
-    @Builder.Default
     private int maxListEntries = 200;
-
-    @Builder.Default
-    private int maxGlobResults = 100;
-
-    @Builder.Default
-    private int maxGrepMatches = 100;
-
-    @Builder.Default
-    private int maxWriteChars = 200000;
-
-    /**
-     * 图片作为多模态读取的字节上限；0 表示使用工具内默认值。
-     */
-    @Builder.Default
-    private long maxImageBytes = 0L;
 }

@@ -62,7 +62,7 @@ describe("toolCardModel", () => {
       row({
         toolName: "workspace_edit",
         status: "success",
-        inputText: '{"path":"src/app.ts"}',
+        inputText: '{"file_path":"src/app.ts"}',
         output: {
           text: "",
           display: {
@@ -81,7 +81,7 @@ describe("toolCardModel", () => {
       row({
         toolName: "workspace_read",
         status: "success",
-        inputText: '{"path":"src/app.ts"}',
+        inputText: '{"file_path":"src/app.ts"}',
         output: {
           text: "",
           display: {

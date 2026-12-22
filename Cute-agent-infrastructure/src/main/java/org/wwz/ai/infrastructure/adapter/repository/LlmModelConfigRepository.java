@@ -68,6 +68,7 @@ public class LlmModelConfigRepository implements ILlmModelConfigRepository {
                     .modelUsage(model.getModelUsage())
                     .modelType(model.getModelType())
                     .supportsThinking(model.getSupportsThinking())
+                    .supportsImage(model.getSupportsImage())
                     .baseUrl(api.getBaseUrl().trim())
                     .apiKey(api.getApiKey().trim())
                     .completionsPath(StringUtils.hasText(api.getCompletionsPath())

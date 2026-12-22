@@ -45,7 +45,7 @@ describe("buildToolPreviewSource", () => {
         toolName: "Edit",
         status: "success",
         inputText: JSON.stringify({
-          path: "src/app/main.ts",
+          file_path: "src/app/main.ts",
           old_string: "const a = 1;",
           new_string: "const a = 2;",
         }),
@@ -64,7 +64,7 @@ describe("buildToolPreviewSource", () => {
       toolName: "workspace_edit",
       status: "success",
       inputText: JSON.stringify({
-        path: "src/app/main.ts",
+        file_path: "src/app/main.ts",
         old_string: "const a = 1;",
         new_string: "const a = 2;",
       }),
@@ -83,7 +83,7 @@ describe("buildToolPreviewSource", () => {
       modelOf({
         toolName: "Write",
         status: "success",
-        inputText: JSON.stringify({ path: "src/new.ts", content: "hello" }),
+        inputText: JSON.stringify({ file_path: "src/new.ts", content: "hello" }),
       })
     );
 
@@ -99,7 +99,7 @@ describe("buildToolPreviewSource", () => {
       modelOf({
         toolName: "Write",
         status: "success",
-        inputText: JSON.stringify({ path: "src/new.ts" }),
+        inputText: JSON.stringify({ file_path: "src/new.ts" }),
       })
     );
 
@@ -112,7 +112,7 @@ describe("buildToolPreviewSource", () => {
       modelOf({
         toolName: "Write",
         status: "success",
-        inputText: JSON.stringify({ path: "src/new.ts", content: "hello" }),
+        inputText: JSON.stringify({ file_path: "src/new.ts", content: "hello" }),
       }),
       undefined,
       "file"
@@ -128,7 +128,7 @@ describe("buildToolPreviewSource", () => {
       modelOf({
         toolName: "Read",
         status: "success",
-        inputText: JSON.stringify({ path: "src/app/main.ts" }),
+        inputText: JSON.stringify({ file_path: "src/app/main.ts" }),
       })
     );
 
@@ -143,9 +143,9 @@ describe("buildToolPreviewSource", () => {
         toolName: "workspace_read",
         status: "success",
         inputText: JSON.stringify({
-          path: "src/a.ts",
-          start_line: 120,
-          line_count: 20,
+          file_path: "src/a.ts",
+          offset: 120,
+          limit: 20,
         }),
         output: {
           text: "",
@@ -172,9 +172,9 @@ describe("buildToolPreviewSource", () => {
         toolName: "workspace_read",
         status: "success",
         inputText: JSON.stringify({
-          path: "src/a.ts",
-          start_line: 120,
-          line_count: 20,
+          file_path: "src/a.ts",
+          offset: 120,
+          limit: 20,
         }),
         output: {
           text: "",
@@ -194,7 +194,7 @@ describe("buildToolPreviewSource", () => {
       modelOf({
         toolName: "workspace_read",
         status: "success",
-        inputText: JSON.stringify({ path: "/abs/weird/a.ts" }),
+        inputText: JSON.stringify({ file_path: "/abs/weird/a.ts" }),
         output: {
           text: "",
           display: { kind: "read", path: "skills/demo/a.ts", snippet: "x" },
@@ -210,8 +210,8 @@ describe("buildToolPreviewSource", () => {
       status: "success",
       inputText: JSON.stringify({
         files: [
-          { path: "src/a.ts", old_string: "a", new_string: "a!" },
-          { path: "src/b.ts", old_string: "b", new_string: "b!" },
+          { file_path: "src/a.ts", old_string: "a", new_string: "a!" },
+          { file_path: "src/b.ts", old_string: "b", new_string: "b!" },
         ],
       }),
     });
@@ -227,7 +227,7 @@ describe("buildToolPreviewSource", () => {
       modelOf({
         toolName: "Read",
         status: "success",
-        inputText: JSON.stringify({ path: "D:/other/place/foo.ts" }),
+        inputText: JSON.stringify({ file_path: "D:/other/place/foo.ts" }),
       })
     );
 
@@ -241,8 +241,8 @@ describe("buildToolPreviewSource", () => {
       status: "success",
       inputText: JSON.stringify({
         files: [
-          { path: "src/a.ts", old_string: "a", new_string: "a!" },
-          { path: "src/b.ts", old_string: "b", new_string: "b!" },
+          { file_path: "src/a.ts", old_string: "a", new_string: "a!" },
+          { file_path: "src/b.ts", old_string: "b", new_string: "b!" },
         ],
       }),
     });
@@ -263,7 +263,7 @@ describe("buildToolPreviewSource", () => {
       modelOf({
         toolName: "Edit",
         status: "error",
-        inputText: JSON.stringify({ path: "src/a.ts" }),
+        inputText: JSON.stringify({ file_path: "src/a.ts" }),
         output: { text: "boom" },
         error: { message: "boom" },
       })
@@ -281,7 +281,7 @@ describe("edit 的 patch 来源（后端 unified diff 优先）", () => {
         toolName: "workspace_edit",
         status: "success",
         inputText: JSON.stringify({
-          path: "src/a.ts",
+          file_path: "src/a.ts",
           old_string: "第47行",
           new_string: "第47行-新",
         }),
@@ -308,7 +308,7 @@ describe("edit 的 patch 来源（后端 unified diff 优先）", () => {
         toolName: "workspace_edit",
         status: "success",
         inputText: JSON.stringify({
-          path: "src/a.ts",
+          file_path: "src/a.ts",
           old_string: "const a = 1;",
           new_string: "const a = 2;",
         }),
@@ -328,7 +328,7 @@ describe("edit 的 patch 来源（后端 unified diff 优先）", () => {
         toolName: "workspace_edit",
         status: "success",
         inputText: JSON.stringify({
-          path: "src/a.ts",
+          file_path: "src/a.ts",
           old_string: "const a = 1;",
           new_string: "const a = 2;",
         }),
@@ -349,7 +349,7 @@ describe("read 片段", () => {
       modelOf({
         toolName: "workspace_read",
         status: "success",
-        inputText: JSON.stringify({ path: "a.py" }),
+        inputText: JSON.stringify({ file_path: "a.py" }),
         output: {
           text: "",
           display: { kind: "read", path: "a.py", snippet: "print(1)" },
@@ -359,8 +359,9 @@ describe("read 片段", () => {
     expect((view!.source as { language: string }).language).toBe("python");
   });
 
-  it("start_line 缺省时从 offset 读，仍缺省则回到第 1 行", () => {
+  it("从 offset 读起始行，缺省回到第 1 行，offset=0 保持 0", () => {
     expect(parseReadStartLine('{"offset":42}')).toBe(42);
+    expect(parseReadStartLine('{"offset":0}')).toBe(0);
     expect(parseReadStartLine("{}")).toBe(1);
     expect(parseReadStartLine("not json")).toBe(1);
   });
@@ -370,7 +371,7 @@ describe("read 片段", () => {
     const model = modelOf({
       toolName: "workspace_read",
       status: "success",
-      inputText: JSON.stringify({ path: "src/a.ts" }),
+      inputText: JSON.stringify({ file_path: "src/a.ts" }),
       output: {
         text: "",
         display: { kind: "read", path: "src/a.ts", notice },

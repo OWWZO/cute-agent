@@ -4,8 +4,8 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
-verified_commit: 86e17304
+last_reviewed: 2026-12-22
+verified_commit: working-tree
 scope: db/migrations + app resources migrations + schema drift
 source_zread:
 supersedes:
@@ -35,6 +35,7 @@ superseded_by:
   - `Cute-agent-app/src/main/resources/db/migrations/20261124_remove_retired_tools.sql`
   - `Cute-agent-app/src/main/resources/db/migrations/20261128_llm_invocation_failure_stage.sql`
   - `Cute-agent-app/src/main/resources/db/migrations/20261126_background_task_child_request_id.sql`
+  - `Cute-agent-app/src/main/resources/db/migrations/20261221_ai_client_model_supports_image.sql`
 - 保护测试：
   - 迁移主要由集成测试和 schema 比对验证，具体测试见 `docs/reference/test-suite-map.md`
 
@@ -47,6 +48,18 @@ superseded_by:
 - LLM 诊断：`20261127_llm_invocation_stream_retry_diagnostics.sql`、`20261128_llm_invocation_failure_stage.sql`。
 - MCP / Responses：`20261123_mcp_runtime_columns.sql`、`20261123_default_responses_protocol.sql`。
 - 子 Agent 种子前向迁移：`20261124_remove_retired_tools.sql`；新库种子与老库回填的分工见 `docs/reference/subagent-definition-seed-migration-contract.md`。
+- 工作区五工具契约：旧历史工具结果不迁移、不做兼容读；仅保留 `20261221_ai_client_model_supports_image.sql` 增加图片输入能力列（默认 0）。
+
+## 2026-12-22 工作区五工具历史结果处置
+
+工作区五工具（`workspace_read / workspace_write / workspace_edit / workspace_glob / workspace_grep`）
+的旧历史工具结果**不做迁移**，不再维护迁移 SQL、备份表、回滚 SQL 或迁移测试。新运行直接写入
+`filePath` / `originalFile` / `structuredPatch` / `filenames` 等新结构；旧会话的旧 diff 与旧图片结果
+不保证按新结构完整展示。该取舍由用户明确确认。
+
+`20261221_ai_client_model_supports_image.sql` 为 `ai_client_model` 增加
+`supports_image TINYINT NOT NULL DEFAULT 0`，同步更新 `schema.sql` 与管理台/DTO/Mapper；
+旧模型默认不支持图片输入，需要人工开启后再使用 `workspace_read` 读图。
 
 ## 默认值与不变量
 

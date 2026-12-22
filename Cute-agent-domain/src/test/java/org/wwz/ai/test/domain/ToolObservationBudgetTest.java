@@ -34,7 +34,7 @@ public class ToolObservationBudgetTest {
         Assert.assertTrue(result.contains("</persisted-output>"));
         Assert.assertTrue(result.contains(".cute/observations/"));
         Assert.assertTrue(result.contains("workspace_grep-"));
-        Assert.assertTrue(result.contains("workspace_read({ path:"));
+        Assert.assertTrue(result.contains("workspace_read({ file_path:"));
         Assert.assertTrue(result.contains("exec_command/E2B cannot see .cute/"));
         Assert.assertTrue("信封长度应远小于原文", result.length() < 3_000);
 
@@ -110,6 +110,23 @@ public class ToolObservationBudgetTest {
         Assert.assertTrue("超出总量的块必须留下占位说明", text.contains("total media budget"));
     }
 
+    @Test
+    public void fiveMegabyteReadImageIsNotReplacedByPlaceholder() {
+        AgentContext context = AgentContext.builder().build();
+        String dataUrl = "data:image/png;base64," + "A".repeat(5 * 1024 * 1024);
+        org.wwz.ai.domain.agent.runtime.llm.content.ModelContent content =
+                org.wwz.ai.domain.agent.runtime.llm.content.ModelContent.of(
+                        java.util.List.of(new org.wwz.ai.domain.agent.runtime.llm.content.ImageBlock(
+                                "image/png", dataUrl, null)));
+
+        org.wwz.ai.domain.agent.runtime.llm.content.ModelContent bounded = ToolObservationBudget.apply(
+                context, "workspace_read", content);
+
+        Assert.assertEquals(1, bounded.blocks().size());
+        Assert.assertTrue(bounded.blocks().get(0)
+                instanceof org.wwz.ai.domain.agent.runtime.llm.content.ImageBlock);
+    }
+
     private static String dataUrlOfBytes(int bytes) {
         int base64Chars = ((bytes + 2) / 3) * 4;
         return "data:image/png;base64," + "A".repeat(base64Chars);
@@ -177,7 +194,8 @@ public class ToolObservationBudgetTest {
 
     @Test
     public void truncationNoticeTellsModelHowToContinue() {
-        Assert.assertTrue(ToolObservationSerializer.TRUNCATION_NOTICE.contains("workspace_read(start_line, line_count)"));
+        Assert.assertTrue(ToolObservationSerializer.TRUNCATION_NOTICE.contains(
+                "workspace_read(file_path, offset, limit)"));
     }
 
     @Test

@@ -98,8 +98,8 @@ describe("ConversationRowView assistant body", () => {
           payload: {
             toolName: "Read",
             status: "success",
-            input: { path: "src/app.ts" },
-            inputText: '{"path":"src/app.ts"}',
+            input: { file_path: "src/app.ts" },
+            inputText: '{"file_path":"src/app.ts"}',
             output: {
               text: "",
               display: {
@@ -129,12 +129,12 @@ describe("ConversationRowView assistant body", () => {
             toolName: "Edit",
             status: "success",
             input: {
-              path: "src/app.ts",
+              file_path: "src/app.ts",
               old_string: "const a = 1;",
               new_string: "const a = 2;",
             },
             inputText: JSON.stringify({
-              path: "src/app.ts",
+              file_path: "src/app.ts",
               old_string: "const a = 1;",
               new_string: "const a = 2;",
             }),

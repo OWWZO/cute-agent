@@ -94,6 +94,7 @@ public class LlmModelCatalog {
                         .modelName(binding.getModelName())
                         .modelType(binding.getModelType())
                         .supportsThinking(binding.getSupportsThinking())
+                        .supportsImage(binding.getSupportsImage())
                         .contextWindow(binding.getContextWindow())
                         .status(AiClientModelConfig.STATUS_ENABLED)
                         .build())
@@ -335,6 +336,7 @@ public class LlmModelCatalog {
                         ? binding.getContextWindow()
                         : 0)
                 .functionCallType("function_call")
+                .supportsImage(binding.getSupportsImage() != null && binding.getSupportsImage() == 1)
                 .build();
     }
 

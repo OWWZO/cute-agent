@@ -21,11 +21,7 @@ public class AiAgentWorkspaceAutoConfiguration {
         return WorkspaceRuntimeOptions.builder()
                 .enabled(properties.isEnabled())
                 .rootTemplate(properties.getRootTemplate())
-                .maxReadChars(properties.getMaxReadChars())
                 .maxListEntries(properties.getMaxListEntries())
-                .maxGlobResults(properties.getMaxGlobResults())
-                .maxGrepMatches(properties.getMaxGrepMatches())
-                .maxWriteChars(properties.getMaxWriteChars())
                 .build();
     }
 }

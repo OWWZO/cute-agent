@@ -183,7 +183,7 @@ CODE_MODE_RUNTIME_ERROR            脚本运行期异常
 - 结果超过工具上限时，`ToolObservationBudget` 落盘到 `.cute/observations/`；
   observation 只保留 2KB 预览 + 路径。
 - E2B 同步跳过所有点目录，`bash` 看不到 `.cute/`；信封会写明用
-  `workspace_read({ path })` 读。
+  `workspace_read({ file_path })` 读。
 - `bash` 命令里出现 `.cute/` 或 `.cute\` 时直接返回提示，不请求云端，避免白跑一轮。
 
 ## 7. 示例

@@ -71,7 +71,7 @@ function extractWriteContent(arg: string): string | undefined {
       return undefined;
     }
     const record = parsed as Record<string, unknown>;
-    const content = record.content ?? record.contents ?? record.text;
+    const content = record.content;
     return typeof content === "string" ? content : undefined;
   } catch {
     return undefined;
@@ -94,18 +94,18 @@ function parseObject(text: string | undefined): Record<string, unknown> | null {
 }
 
 /**
- * 剥掉 read 正文自带的行号前缀（后端 `1 | ...` / `1\t...` 格式）。
+ * 剥掉 read 正文自带的 ZCode 行号前缀（`1\t...` 格式）。
  *
  * 内联面板与右侧片段预览都会自己画行号 gutter，正文再带一套就成了
- * 「1 1 | ...」双行号。只在**整段**每行都带前缀、且行号严格逐行 +1 时
- * 才剥：正文里偶然出现的 `1 | 表格` 这类行不会被误吃。不带行号的输出
+ * 「1 1 ...」双行号。只在**整段**每行都带前缀、且行号严格逐行 +1 时
+ * 才剥：正文里偶然出现的 `1\t表格` 这类行不会被误吃。不带行号的输出
  * 原样返回。流式输出的最后一行可能还没写完（前缀未成形），允许它不匹配、
  * 原样保留，其余行照常剥。
  */
 export function stripEmbeddedLineNumbers(content: string): string {
   const lines = content.split("\n");
   if (lines.length < 2) return content;
-  const pattern = /^\s*(\d+)\s*(?:\||\t)\s?(.*)$/;
+  const pattern = /^(\d+)\t(.*)$/;
   const stripped: string[] = [];
   let expected: number | null = null;
   for (let i = 0; i < lines.length; i += 1) {
@@ -125,13 +125,6 @@ export function stripEmbeddedLineNumbers(content: string): string {
   return stripped.join("\n");
 }
 
-/** 正整数行号；其余一律当作缺失。 */
-function positiveLine(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) && value > 0
-    ? Math.floor(value)
-    : undefined;
-}
-
 /** read 卡片内联展示的片段；由 canonical `display` 提供。 */
 export type ReadSnippet = {
   content: string;
@@ -140,7 +133,7 @@ export type ReadSnippet = {
 };
 
 /**
- * read 入参里的起始行：`start_line`（旧版叫 `offset`）。
+ * read 入参里的起始行：`offset`（缺省为第 1 行，`0` 按 ZCode 语义保留为 0）。
  *
  * 内联面板要按它把 gutter 对齐到真实行号。结果里的 `startLine` 更权威，
  * 这里只是结果缺字段时的回退 —— 两者必须分开，因为结果可能整个缺席
@@ -149,7 +142,10 @@ export type ReadSnippet = {
 export function parseReadStartLine(arg: string): number {
   const record = parseObject(arg);
   if (!record) return 1;
-  return positiveLine(record.start_line) ?? positiveLine(record.offset) ?? 1;
+  const offset = record.offset;
+  return typeof offset === "number" && Number.isFinite(offset) && offset >= 0
+    ? Math.floor(offset)
+    : 1;
 }
 
 /**
@@ -273,8 +269,7 @@ export function buildToolPreviewSource(
     };
   }
 
-  // 3a. write 没有 old_string，构造不出 diff；直接展示「写进去的正文」，
-  //     不依赖产物 URL 是否已就绪（workspace_write 的返回里只有 chars，没有 content）。
+  // 3a. write 没有 old_string，构造不出 diff；直接展示入参里的正文。
   if (normalizeToolName(name) === "write" && path) {
     const content = extractWriteContent(arg);
     if (content !== undefined) {

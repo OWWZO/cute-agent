@@ -47,7 +47,7 @@ const MAX_PATCH_SAFE_CHAR_COUNT = 180_000;
 const LOADING_CLASS = "mr-32";
 
 type PatchViewerProps = {
-  /** unified diff 文本（后端 `workspace_edit` 的 `diff` 字段） */
+  /** unified diff 文本（后端由 `structuredPatch` 投影而来） */
   patch: string;
   className?: string;
 };
