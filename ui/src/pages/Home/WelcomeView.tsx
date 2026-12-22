@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import { motion } from "motion/react";
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import {
   ArrowUpRight,
   AtSign,
@@ -89,7 +89,7 @@ const HERO_TYPEWRITER_TEXTS = [
   "Awaiting your instructions",
 ];
 
-export default function WelcomeView(props: {
+function WelcomeView(props: {
   currentConversation: CHAT.ConversationHistory;
   product: CHAT.Product;
   videoModalOpen?: string;
@@ -372,3 +372,6 @@ export default function WelcomeView(props: {
     </div>
   );
 }
+
+// memo：Home 因草稿落盘等状态重渲染时，props 未变的欢迎页整页跳过。
+export default memo(WelcomeView);

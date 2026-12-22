@@ -2790,4 +2790,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
   );
 };
 
-export default ChatView;
+// memo：Home 因草稿落盘 / 侧栏等状态重渲染时，props 未变的 ChatView 整页跳过；
+// 流式更新走内部 projection store 订阅，不依赖父级重渲染。
+export default memo(ChatView);

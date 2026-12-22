@@ -337,6 +337,61 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     Record<string, string>
   >(() => readConversationDrafts(viewedSessionScope));
   const draftStorageScopeRef = useRef(viewedSessionScope);
+  /**
+   * 击键隔离：输入框本地 question 即时显示，草稿落 Home 状态防抖 300ms。
+   * 每击键直达 setConversationDrafts 会让 Home + ChatView 整页函数体逐键执行；
+   * 防抖后连续输入期间 Home 零重渲染，停顿后只落一次。pending 捕获 sessionId，
+   * 防抖窗内切会话也不会串话；clear / 外部回填走立即通道并取消对应 pending，
+   * 避免已发送 / 已丢弃草稿被迟到的 flush 复活。
+   */
+  const pendingDraftRef = useRef<{ sessionId: string; draft: string } | null>(
+    null
+  );
+  const pendingDraftTimerRef = useRef<number | null>(null);
+  const cancelPendingDraft = useCallback((sessionId?: string) => {
+    if (sessionId && pendingDraftRef.current?.sessionId !== sessionId) {
+      return;
+    }
+    pendingDraftRef.current = null;
+    if (pendingDraftTimerRef.current !== null) {
+      window.clearTimeout(pendingDraftTimerRef.current);
+      pendingDraftTimerRef.current = null;
+    }
+  }, []);
+  const flushPendingDraft = useCallback(() => {
+    const pending = pendingDraftRef.current;
+    cancelPendingDraft();
+    if (!pending) {
+      return;
+    }
+    setConversationDrafts((previous) =>
+      setConversationDraft(previous, pending.sessionId, pending.draft)
+    );
+  }, [cancelPendingDraft]);
+  // 防抖窗内刷新 / 关页 / 卸载：直接落 sessionStorage，不等 state 与持久化 effect。
+  useEffect(() => {
+    const persistPendingDraft = () => {
+      const pending = pendingDraftRef.current;
+      if (!pending) {
+        return;
+      }
+      const scope = draftStorageScopeRef.current;
+      writeConversationDrafts(
+        scope,
+        setConversationDraft(
+          readConversationDrafts(scope),
+          pending.sessionId,
+          pending.draft
+        )
+      );
+    };
+    window.addEventListener("pagehide", persistPendingDraft);
+    return () => {
+      window.removeEventListener("pagehide", persistPendingDraft);
+      persistPendingDraft();
+      cancelPendingDraft();
+    };
+  }, [cancelPendingDraft]);
   const [toolTaskFilesBySession, setToolTaskFilesBySession] = useState<
     Record<string, File[]>
   >({});
@@ -344,6 +399,18 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     openFile: (file: CHAT.TFile) => void;
   };
   const chatViewApiRef = useRef<ChatViewApi | null>(null);
+  // ChatView 已 memo：内联回调每次新建会击穿 memo，必须保持引用稳定。
+  const handleRegisterChatViewApi = useCallback(
+    (api: ChatViewApi | null) => {
+      chatViewApiRef.current = api;
+    },
+    []
+  );
+  const handleOpenTaskFiles = useCallback(() => {
+    setWorkspaceImmersive(false);
+    setSidebarPanel("task-files");
+    setMobileSidebarOpen(true);
+  }, []);
   const [featuredEntryId, setFeaturedEntryId] = useState("");
   const [inputInfo, setInputInfo] = useState<CHAT.TInputInfo>(EMPTY_INPUT);
   const [agentProfiles, setAgentProfiles] = useState<AgentProfileOption[]>([
@@ -436,17 +503,21 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
    * createNewChat 必须同步写这个 ref，不能只依赖 setState：用户点完“新建任务”
    * 立刻输入或发送时，下一次事件回调可能早于 React 重新渲染。
    */
-  const clearSessionDraft = useCallback((sessionId: string) => {
-    if (!sessionId) {
-      return;
-    }
-    setConversationDrafts((previous) =>
-      setConversationDraft(previous, sessionId, "")
-    );
-    setToolTaskFilesBySession((previous) =>
-      setConversationPendingFiles(previous, sessionId, [])
-    );
-  }, []);
+  const clearSessionDraft = useCallback(
+    (sessionId: string) => {
+      if (!sessionId) {
+        return;
+      }
+      cancelPendingDraft(sessionId);
+      setConversationDrafts((previous) =>
+        setConversationDraft(previous, sessionId, "")
+      );
+      setToolTaskFilesBySession((previous) =>
+        setConversationPendingFiles(previous, sessionId, [])
+      );
+    },
+    [cancelPendingDraft]
+  );
   const draftRef = useRef<ConversationDraft | null>(
     initialViewedSessionRef.current
       ? null
@@ -508,13 +579,39 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     conversationDrafts,
     currentConversation.sessionId
   );
-  const updateCurrentInputDraft = useCallback((draft: string) => {
-    const sessionId =
-      draftRef.current?.sessionId || currentConversationRef.current.sessionId;
-    setConversationDrafts((previous) =>
-      setConversationDraft(previous, sessionId, draft)
-    );
-  }, []);
+  const updateCurrentInputDraft = useCallback(
+    (draft: string) => {
+      const sessionId =
+        draftRef.current?.sessionId || currentConversationRef.current.sessionId;
+      if (!sessionId) {
+        return;
+      }
+      pendingDraftRef.current = { sessionId, draft };
+      if (pendingDraftTimerRef.current !== null) {
+        window.clearTimeout(pendingDraftTimerRef.current);
+      }
+      pendingDraftTimerRef.current = window.setTimeout(
+        flushPendingDraft,
+        300
+      );
+    },
+    [flushPendingDraft]
+  );
+  /** 外部回填（推荐问题）须立即进输入框并触发选区，不能等防抖。 */
+  const applyExternalInputDraft = useCallback(
+    (draft: string) => {
+      const sessionId =
+        draftRef.current?.sessionId || currentConversationRef.current.sessionId;
+      if (!sessionId) {
+        return;
+      }
+      cancelPendingDraft(sessionId);
+      setConversationDrafts((previous) =>
+        setConversationDraft(previous, sessionId, draft)
+      );
+    },
+    [cancelPendingDraft]
+  );
   const {
     syncSessionWorkspaceFiles,
     clearSessionWorkspaceFiles,
@@ -746,6 +843,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     }
     if (draftStorageScopeRef.current !== viewedSessionScope) {
       draftStorageScopeRef.current = viewedSessionScope;
+      cancelPendingDraft();
       setConversationDrafts(readConversationDrafts(viewedSessionScope));
       setToolTaskFilesBySession({});
       draftRef.current = null;
@@ -755,6 +853,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     writeConversationDrafts(viewedSessionScope, conversationDrafts);
   }, [
     auth.status,
+    cancelPendingDraft,
     conversationDrafts,
     resetInput,
     viewedSessionScope,
@@ -762,6 +861,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
 
   const createNewChat = useCallback(
     (override?: Partial<CHAT.ConversationHistory>) => {
+      flushPendingDraft();
       sessionSelectionVersionRef.current += 1;
       clearViewedSessionId(viewedSessionScope);
       markSessionCommitted(null);
@@ -801,6 +901,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     [
       clearSessionDraft,
       clearSessionWorkspaceFiles,
+      flushPendingDraft,
       markSessionCommitted,
       product.type,
       resetInput,
@@ -873,6 +974,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
 
   const handleSelectRecentSession = useCallback(
     (session: ConversationSessionItem) => {
+      flushPendingDraft();
       const selectionVersion = ++sessionSelectionVersionRef.current;
       writeViewedSessionId(viewedSessionScope, session.sessionId);
       markSessionCommitted(session.sessionId);
@@ -965,6 +1067,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     },
     [
       clearSessionDraft,
+      flushPendingDraft,
       markSessionCommitted,
       resetInput,
       setActiveView,
@@ -1255,7 +1358,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   const toSendMessage = useCallback(
     (query: SuggestedQuestion) => {
       const draft = buildSuggestedPromptDraft(query);
-      updateCurrentInputDraft(draft.text);
+      applyExternalInputDraft(draft.text);
       setSuggestedPromptSelection({
         ...draft,
         requestId: ++suggestedPromptRequestIdRef.current,
@@ -1267,7 +1370,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
         productType: product.type,
       });
     },
-    [product.type, updateCurrentConversationMeta, updateCurrentInputDraft]
+    [applyExternalInputDraft, product.type, updateCurrentConversationMeta]
   );
 
   const handleSidebarNewChat = useCallback(() => {
@@ -1371,6 +1474,30 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   const handleSidebarRefreshTaskFiles = useCallback(() => {
     setWorkspaceTaskFiles((prev) => [...prev]);
   }, []);
+
+  // WelcomeView 已 memo：内联回调每次新建会击穿 memo，必须保持引用稳定。
+  const handleCloseVideo = useCallback(() => {
+    setVideoModalOpen(undefined);
+  }, []);
+  const handleOpenFeaturedConversations = useCallback(() => {
+    if (auth.status !== "authenticated") {
+      navigate(ROUTES.FEATURED_CONVERSATIONS);
+      return;
+    }
+    setFeaturedEntryId("");
+    setActiveView("featured");
+  }, [auth.status, navigate, setActiveView]);
+  const handleOpenFeaturedDetail = useCallback(
+    (featuredId: string) => {
+      if (auth.status !== "authenticated") {
+        navigate(buildFeaturedConversationDetailPath(featuredId));
+        return;
+      }
+      setFeaturedEntryId(featuredId);
+      setActiveView("featured");
+    },
+    [auth.status, navigate, setActiveView]
+  );
 
   const sidebarSharedProps = useMemo(
     () => ({
@@ -1606,14 +1733,8 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                       onTurnSettled={handleTurnSettled}
                       onSessionTitleChanged={handleSessionTitleChanged}
                       onWorkspaceFilesSync={syncSessionWorkspaceFiles}
-                      onRegisterApi={(api) => {
-                        chatViewApiRef.current = api;
-                      }}
-                      onOpenTaskFiles={() => {
-                        setWorkspaceImmersive(false);
-                        setSidebarPanel("task-files");
-                        setMobileSidebarOpen(true);
-                      }}
+                      onRegisterApi={handleRegisterChatViewApi}
+                      onOpenTaskFiles={handleOpenTaskFiles}
                       onFocusModeChange={setWorkspaceImmersive}
                     />
                     {sessionSwitchPending ? (
@@ -1648,24 +1769,12 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                       onSend={changeInputInfo}
                       onSendQuestion={toSendMessage}
                       onOpenVideo={setVideoModalOpen}
-                      onCloseVideo={() => setVideoModalOpen(undefined)}
+                      onCloseVideo={handleCloseVideo}
                       featuredCards={featuredCards}
-                      onOpenFeaturedConversations={() => {
-                        if (auth.status !== "authenticated") {
-                          navigate(ROUTES.FEATURED_CONVERSATIONS);
-                          return;
-                        }
-                        setFeaturedEntryId("");
-                        setActiveView("featured");
-                      }}
-                      onOpenFeaturedDetail={(featuredId) => {
-                        if (auth.status !== "authenticated") {
-                          navigate(buildFeaturedConversationDetailPath(featuredId));
-                          return;
-                        }
-                        setFeaturedEntryId(featuredId);
-                        setActiveView("featured");
-                      }}
+                      onOpenFeaturedConversations={
+                        handleOpenFeaturedConversations
+                      }
+                      onOpenFeaturedDetail={handleOpenFeaturedDetail}
                     />
                   </motion.div>
                 )}
