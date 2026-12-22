@@ -112,7 +112,7 @@ describe("toolMeta", () => {
     expect(toolLabel("code_execution")).toBe("运行 Python");
     expect(toolLabel("code_mode")).toBe("运行 JS");
     expect(toolLabel("host_cli")).toBe("主机 CLI");
-    expect(toolLabel("image_generation_tool")).toBe("生成图片");
+    expect(toolLabel("image_generation")).toBe("生成图片");
     expect(
       toolChip({
         name: "read",
@@ -178,9 +178,9 @@ describe("toolSummary grep/search 的回退", () => {
     expect(toolSummary("grep", JSON.stringify({ pattern: "TODO" }))).toBe("TODO");
   });
 
-  it("AgentList 摘要不展示原始查询参数", () => {
+  it("agent_list 摘要不展示原始查询参数", () => {
     expect(
-      toolSummary("AgentList", '{"limit":20,"includeTerminal":true}')
+      toolSummary("agent_list", '{"limit":20,"includeTerminal":true}')
     ).toBe("列出子智能体");
   });
   it("未知工具摘要不露原始 JSON 与内部 ID", () => {

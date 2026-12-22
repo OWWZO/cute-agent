@@ -21,7 +21,7 @@ public final class PlanApprovalObservationSupport {
 
     public static String buildWaitingObservation(String planContent, String approvalId) {
         Map<String, Object> fields = new LinkedHashMap<>();
-        fields.put("message", "Waiting for user to approve ExitPlanMode plan.");
+        fields.put("message", "Waiting for user to approve exit_plan_mode plan.");
         fields.put("status", "waiting_user_input");
         fields.put("approvalId", approvalId);
         fields.put("plan", planContent);

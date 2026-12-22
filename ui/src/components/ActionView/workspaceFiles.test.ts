@@ -323,7 +323,7 @@ describe("resolveWorkspacePaneMode", () => {
       key: agentTabKey("tc-1"),
       toolCallId: "tc-1",
       title: "子智能体",
-      previewRef: { rowId: "r", toolCallId: "tc-1", toolName: "Agent", status: "ok" },
+      previewRef: { rowId: "r", toolCallId: "tc-1", toolName: "agent", status: "ok" },
       fallbackModel: {},
     } as unknown as WorkspaceTab;
     const directory = {
@@ -348,7 +348,7 @@ describe("各类 tab 身份互不撞键", () => {
       key: agentTabKey("tc-1"),
       toolCallId: "tc-1",
       title: "子智能体",
-      previewRef: { rowId: "r", toolCallId: "tc-1", toolName: "Agent", status: "ok" },
+      previewRef: { rowId: "r", toolCallId: "tc-1", toolName: "agent", status: "ok" },
       fallbackModel: {},
     } as unknown as WorkspaceTab;
     const directoryTab = {

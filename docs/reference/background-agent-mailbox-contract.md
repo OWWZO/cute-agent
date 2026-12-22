@@ -6,7 +6,7 @@ owner: wwz
 created: 2026-11-29
 last_reviewed: 2026-11-29
 verified_commit: 86e17304
-scope: running child mailbox, notification queue and SendMessage routing
+scope: running child mailbox, notification queue and send_message routing
 source_zread:
 supersedes:
 superseded_by:
@@ -16,7 +16,7 @@ superseded_by:
 
 ## 它解决什么问题
 
-后台任务结算和 Session Inbox 唤醒文档解释了任务结果如何回传，但没有写清 `SendMessage` 怎样给运行中 / 等待中 / 已结束的子 Agent 投递指导。这里的目标是保证消息不会“返回成功但静默丢失”。
+后台任务结算和 Session Inbox 唤醒文档解释了任务结果如何回传，但没有写清 `send_message`（旧名 `SendMessage` 仅作入口 alias）怎样给运行中 / 等待中 / 已结束的子 Agent 投递指导。这里的目标是保证消息不会“返回成功但静默丢失”。
 
 ## 适用范围
 
@@ -34,7 +34,7 @@ superseded_by:
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/planmode/SendMessageTool.java`
 - 保护测试：
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/tasklist/SessionNotificationHubCleanupTest.java`
-  - 运行中信箱没有独立单测；验收入口是 SendMessage 相关集成行为与代码中的并发保护。
+  - 运行中信箱没有独立单测；验收入口是 `send_message` 相关集成行为与代码中的并发保护。
 
 ## 运行中邮箱
 
@@ -61,9 +61,9 @@ superseded_by:
 - 超限清理只淘汰空队列，尚未 drain 的通知绝不淘汰。
 - 进程重启后丢失的待投递通知由 `ai_agent_background_task.notified=0` 补投。
 
-## SendMessage 路由
+## send_message 路由
 
-`SendMessage` 的 `to` 只能是 agentId：
+`send_message` 的 `to` 只能是 agentId：
 
 1. 先在本会话后台任务里 `findLatestByAgentId(to)` 找最近一次运行；找不到就把 to 当 agentId。
 2. 检查目标是否为当前调用者的直接子 Agent 或 legacy child；不是则返回 `not_owned`，并提示先找直接父 Agent 转发。
@@ -82,17 +82,17 @@ superseded_by:
 - 邮箱满、关闭、已结束都必须有明确结果，不能伪装成功。
 - tombstone 阻止消息落入无人消费的新邮箱。
 - 完成通知队列不能因超限淘汰未投递通知。
-- SendMessage 只能操作自己的直接子 Agent。
+- `send_message` 只能操作自己的直接子 Agent。
 - WAITING 状态必须走持久化 Session Inbox，不能写内存 mailbox。
 - 新 Agent 在配额/深度/执行器拒绝前没有真实身份：拒绝回执不得包含候选 `agentId`、`childSessionId` 或续跑提示；预占失败必须回滚树名额与执行权。
 - 已存在的 Agent 忙碌时可以返回真实 `agentId`，但必须标记不可续跑并提示稍后重试；创建前拒绝与已有 Agent 忙碌不可混为一类。
-- `SendMessage` 先区分目标子会话是否真实存在，再判断工作记忆；不存在、无工作记忆和记忆读取异常必须使用不同错误码。
+- `send_message` 先区分目标子会话是否真实存在，再判断工作记忆；不存在、无工作记忆和记忆读取异常必须使用不同错误码。
 
 ## 事件网关与 Inbox 种类
 
 `ai_agent_session_inbox.kind` 现有三种：
 
-- `USER_MESSAGE`：用户输入与 `SendMessage` 给 WAITING 子 Agent 的指导。
+- `USER_MESSAGE`：用户输入与 `send_message` 给 WAITING 子 Agent 的指导。
 - `BACKGROUND_NOTIFICATION`：后台任务完成通知；shell 完成事件通过 `POST /internal/events/ingest` 回调进入，Inbox 幂等键仍为 `background:{taskId}`。
 - `EXTERNAL_EVENT`：外部 WebHook / 外部系统事件，`visibility=MODEL_ONLY`，Inbox 幂等键为 `ext:{source}:{eventId}:{sessionId}`（重放追加 `:r{n}`）。
 
@@ -104,7 +104,7 @@ superseded_by:
 
 - 是否改变邮箱 key、容量、超时或 tombstone？
 - 是否改变通知队列上限 / 淘汰策略？
-- 是否改变 SendMessage 目标解析或所有权判定？
+- 是否改变 `send_message` 目标解析或所有权判定？
 - 是否改变三种运行状态的路由？
 - 是否同步邮箱与通知队列测试？
 

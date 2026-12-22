@@ -206,7 +206,7 @@ const MANUAL_TOOL_CATALOG: ToolCatalogItem[] = [
     category: "research",
     iconKey: "search",
     functions: [
-      baseToolFunction("WebSearch", "网页搜索", "按关键词检索公开网页并整理来源。", [
+      baseToolFunction("web_search", "网页搜索", "按关键词检索公开网页并整理来源。", [
         field("query", "搜索主题", "text", {
           required: true,
           placeholder: "输入关键词或问题"
@@ -221,7 +221,7 @@ const MANUAL_TOOL_CATALOG: ToolCatalogItem[] = [
           defaultValue: "any",
         }),
       ]),
-      baseToolFunction("WebFetch", "读取网页", "读取指定网页并提取正文或结构化内容。", [
+      baseToolFunction("web_fetch", "读取网页", "读取指定网页并提取正文或结构化内容。", [
         field("url", "网页链接", "url", {
           required: true,
           placeholder: "https://example.com"
@@ -417,7 +417,7 @@ const MANUAL_TOOL_CATALOG: ToolCatalogItem[] = [
     category: "creation",
     iconKey: "image",
     functions: [
-      baseToolFunction("image_generation_tool", "生成图片", "根据描述生成图片并返回可查看的产物。", [
+      baseToolFunction("image_generation", "生成图片", "根据描述生成图片并返回可查看的产物。", [
         field("prompt", "图片描述", "textarea", {
           required: true,
           placeholder: "描述主体、场景、构图和细节"

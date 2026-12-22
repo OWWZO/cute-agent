@@ -30,7 +30,7 @@ describe("resolveToolIcon", () => {
     expect(resolveToolIcon("file")).toBe(FileText);
     expect(resolveToolIcon("code")).toBe(CodeXml);
     expect(resolveToolIcon("html")).toBe(CodeXml);
-    expect(resolveToolIcon("Agent")).toBe(Bot);
+    expect(resolveToolIcon("agent")).toBe(Bot);
   });
 
   it("原型键与未知类型回退到通用工具图标", () => {

@@ -40,7 +40,7 @@ describe("isWorkspacePreviewableTask", () => {
     expect(
       isWorkspacePreviewableTask(
         item({
-          toolName: "AgentList",
+          toolName: "agent_list",
           display: { kind: "text", text: "子智能体列表" },
           kind: "generic",
         })
@@ -123,7 +123,7 @@ describe("isPlanTask", () => {
     expect(
       isPlanTask(
         item({
-          toolName: "exitplanmode",
+          toolName: "exit_plan_mode",
           display: { kind: "plan", markdown: "1. 步骤" },
           kind: "plan",
         })
@@ -132,7 +132,7 @@ describe("isPlanTask", () => {
     expect(
       isPlanTask(
         item({
-          toolName: "exitplanmode",
+          toolName: "exit_plan_mode",
           display: { kind: "text", text: "已退出计划模式" },
           kind: "generic",
         })

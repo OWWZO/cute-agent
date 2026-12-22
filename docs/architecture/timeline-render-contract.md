@@ -346,7 +346,7 @@ progress 属于运行态，不是一条新的派发事实。
 - `async_launched` / `isAsync` 投影为运行中后台 Agent：`runInBackground=true`，`backgroundTaskId` 缺失时回退为 `agentId`；`totalTokens` 只透传真实数值。
 - 终态单向锁：`subAgentPhase`（`subagent_end` 落成的相位）与顶层取消/失败状态优先于迟到的 `async_launched`、`running` 回执，已完成的子 Agent 卡片不能回到运行态。
 - `conversation/render/toolCardModel.ts` 把 `subagent` 行映射成 Agent 卡时保留 `agentId`、`backgroundTaskId`、`totalTokens`、`errorMsg`、`subAgentPhase`、`childSessionId` / `childRequestId`；`errorMsg` 优先取工具错误，再回退子 Agent `errorMsg`。
-- `ToolDisplayProjector` 只有在 `Agent` / `Task` 带真实派发身份（`agentId` 或 `childSessionId`，且非失败/拒绝）时才产出 `display.kind = "agent"`；`AgentList` / `session_search` / `get_ui_components` 投影为 `list`，`memory` 投影为 `keyvalue`，`run_sql` 投影为 `table`，`ReadMcpResource` 投影为 `read`，`TaskStop` 投影为 `task_stop`。
+- `ToolDisplayProjector` 只有在 `agent` / `task` 带真实派发身份（`agentId` 或 `childSessionId`，且非失败/拒绝）时才产出 `display.kind = "agent"`；`agent_list` / `session_search` / `get_ui_components` 投影为 `list`，`memory` 投影为 `keyvalue`，`run_sql` 投影为 `table`，`read_mcp_resource` 投影为 `read`，`task_stop` 投影为 `task_stop`。
 - `SendMessage` 只有 `delivery: "resumed_background"`（或旧 `resumed` / 真正后台续跑标记）且非失败时才生成 Agent 卡；`queued` / `steered` 是普通发送回执，`status: "failed"` 按失败展示。
 - 前端 `toolCardModel.ts` 对 `display.kind = "agent"` 再做一次身份兜底：没有 `agentId` / `childSessionId` 时降级为普通工具卡，避免查询类工具被画成派发卡。
 - 前端不展示也不依赖 `outputFile` / `canReadOutputFile` / `output_file`；后台任务身份与终态来自 canonical 行、会话级 `subagents` / `backgroundWorks` 和结算事件。
@@ -432,7 +432,7 @@ GET /api/agent/conversation/sessions/{sessionId}/turns/{turnId}/replay
 | 停止 `result` 帧携带 `runStatus=stopped`，不再被协议层统一标成 `success`；STOPPED 账本摘要中的缺终答文案会被规范停止摘要替换 | `AgentRunStopApplicationService`、`ReactTurnCloseSupport`、`BaseAgentStreamEventHandler`、`ConversationRowMapper` | 实时停止后轮次头停在运行中，刷新前后结论不一致 |
 | 工具行缺少 `toolName` 但仍有 `toolCallId` 时显示“工具身份缺失（toolCallId=…）”，不再退化成空壳“工具调用” | `conversationToolTask` | 工具卡只剩一个没有身份的 `tool` 标签 |
 | `heartbeat / follow_idle / stream_settle / context_usage` 等传输与运维事件不生成行 | `ConversationRowMapper` | 每轮多出空行噪音 |
-| `session_tasks` 落成 `systemNotice` 行，`payload.messageType=session_tasks`、快照在扁平 `payload.stage`；`TodoWrite` 自身的 `toolCall` 行在 `ConversationRowView` 直接返回 `null` | `ConversationRowMapper`、`ConversationRowView` | 同一 Todo 调用同时出现 `Todo N todos` 和「开始「…」」两张卡 |
+| `session_tasks` 落成 `systemNotice` 行，`payload.messageType=session_tasks`、快照在扁平 `payload.stage`；`todo_write` 自身的 `toolCall` 行在 `ConversationRowView` 直接返回 `null` | `ConversationRowMapper`、`ConversationRowView` | 同一 Todo 调用同时出现 `Todo N todos` 和「开始「…」」两张卡 |
 | 产物是否成卡按“父子身份”判断：`fileListOnly=true`、或同一轮存在对应 `toolCallId` 的 `toolCall` 行（父行 `tool:` / `tool_call:` 或 payload `toolCallId`）时，`artifact` 行一律不生成文件卡；只有找不到父工具卡的纯文件产物才保留。工具名名单只保留给无父关系、无 `toolCallId` 的历史数据兜底 | `ConversationRowMapper#dropIndexOnlyFileArtifacts`、`AbstractDocRemoteTool#emitFileMessage`、`CodeExecutionTool`、`CliArtifactMaterializer#emitFileEvent`、`WorkspaceFileRegistration#buildFileEvent`、`ImageGenerationTool#emitFileMessage` | 新工具默认多画一张文件卡；OCR / 多模态 / 代码执行 / DeepSearch 刷新前后卡片数量不一致 |
 | 保留下来的文档产物 `artifact` 行必须自包含 `previewUrl / downloadUrl / path / title / size`；payload 从 `fileInfo[0]` 读取，再回落到 `artifactRefs` 和顶层字段 | `ConversationRowMapper#payloadOf(ARTIFACT)` | 文件卡只有文件名、没有可读 URL，点击后无法预览 |
 | 续跑 run 共享源 run 的持久化 `turn_id`，不重复生成用户输入；`resume_` 前缀只作为旧数据兜底 | `SessionProjectionService`、`ConversationTurnIdResolver` | 续跑覆盖上一轮终答、轮次边界糊在一起 |
@@ -1017,7 +1017,7 @@ GET /api/agent/conversation/sessions/{sessionId}/turns/{turnId}/replay?protocolV
   `display.kind`，由 `ToolDisplayProjector` 的独立方法投影，不再共用旧的
   `command / bash` 展示类型。
 - **Agent 卡判定**：`agent` 只表示真实子 Agent 派发或后台续跑，不表示 Agent 管理工具。
-  `AgentList` 落到 `text`；`TaskStop` 落到 `task_stop`；`SendMessage` 所有投递模式
+  `agent_list` 落到 `list`；`task_stop` 落到 `task_stop`；`send_message` 所有投递模式
   都落到 `message`，`resumed_background` 不再伪装成 Agent 卡；`Agent` / `Task`
   缺真实身份或派发被拒绝时落到 `text`。
 - **ZCode 对齐卡片**：`exec_command / write_stdin / code_execution / code_mode / host_cli /
@@ -1042,7 +1042,7 @@ GET /api/agent/conversation/sessions/{sessionId}/turns/{turnId}/replay?protocolV
   `code_mode` 有 `preview` / `stdout` / `result` 等主输出时只展示主输出；
   `browser` 投影 `command` / `output`，失败时从 `detail.stderr` 提取具体 `error.message`；
   冷回放由 `BrowserToolInvocationProjector` 保留失败时的结构化 `tool_result`（含 `detail`），
-  不再只回放 `errorMsg` 错误码；`image_generation_tool` 回放的 `tool_result` 事件携带
+  不再只回放 `errorMsg` 错误码；`image_generation` 回放的 `tool_result` 事件携带
   `artifactRefs`，保证刷新后仍能渲染图片小窗；
   图片生成只投影图片 `files` 与预览 URL，前端在工具行下方显示图片小窗而不是结果文本；
   `image_ocr` 只投影识别文本且参数仅保留 `file_path`；
@@ -1051,7 +1051,7 @@ GET /api/agent/conversation/sessions/{sessionId}/turns/{turnId}/replay?protocolV
   自动换行、复制，不按前 8 行截断）。
 - **右侧自动跟随边界**：`isWorkspacePreviewableTask` 只放行文件产物、成功 `run_sql`、`deep_search`、`browser`、
   `plan` 这类有实际右侧预览内容的工具项才会自动打开任务 tab。MCP、Search、
-  Todo、TaskStop、SendMessage 等工具只在时间线工具卡内展示；终端族不打开右侧预览；
+  Todo、`task_stop`、`send_message` 等工具只在时间线工具卡内展示；终端族不打开右侧预览；
   MCP 原始 `result` 不进入 `ActionPanel`，也不会因流式自动跟随生成右侧原始 JSON 面板。
 - **任务预览主文件回退**：`resolveFilePreviewPrimaryFile` 先按路径命中会话文件目录；目录
   未命中且 `display.kind=artifacts` 时回退到 `display.files[].url`，避免刚生成的图片在

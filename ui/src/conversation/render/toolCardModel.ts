@@ -539,7 +539,7 @@ function fromSubagent(
   return {
     rowId: row.rowId,
     toolCallId: text(payload.toolCallId),
-    toolName: "Agent",
+    toolName: "agent",
     status,
     inputText: stringifyInput(payload.input),
     outputText: "",

@@ -192,7 +192,7 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 | `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentWorkspaceWatchControllerTest.java` | watch 注册/释放 HTTP 语义与越权边界 | `docs/reference/api-catalog.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/SubAgentObservationBuilderTest.java` | 内部观察载荷只保留真实身份、usage 与错误，不把模型面字段混入内部结果 | `docs/architecture/runtime/subagent-spawn.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/tool/ToolCollectionWhitelistTest.java` | 未知工具结构化失败与受限上下文白名单 | `docs/reference/tools-and-subagents.md` |
-| `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/tool/ToolCollectionUnknownToolHintTest.java` | 未知工具保留失败语义；最小归一化直接执行（Bash→bash、Agent?→Agent、SkillView→skill_view），歧义名仍只给候选 | `docs/reference/tools-and-subagents.md` |
+| `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/tool/ToolCollectionUnknownToolHintTest.java` | 未知工具保留失败语义；只做 trim、去末尾问号与显式 alias 归一（如 `Agent`→`agent`、`WebSearch`→`web_search`），未知 CamelCase（如 `SkillView`）不再自动猜测，只给候选 | `docs/reference/tools-and-subagents.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ToolObservationFormatterTest.java` | Agent 前后台模型文本与 SendMessage/TaskStop 投影 | `docs/reference/tools-and-subagents.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/SubAgentChildSessionPersistenceTest.java` | 子会话落库失败不升级为已创建身份 | `docs/architecture/runtime/subagent-spawn.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/tasklist/SubAgentTreeQuotaTest.java` | 树配额拒绝与终态释放 | `docs/architecture/run-registry-and-background-task-lifecycle-contract.md` |
@@ -1125,7 +1125,7 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/workspace/AssetPlaceholderExpanderTest.java`
   保护字面量 `[Image #1]` 无附件时放行、缺 slot 时拒绝。
 - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/planmode/TaskStopScopeTest.java`
-  保护 `TaskStop` 旧 `task_id` 参数别名仍可用。
+  保护 `task_stop` 的 `oneOf` 恰好二选一、`recursive` 不扩展范围，以及旧 `task_id` deprecated 参数别名仍可用。
 - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/artifact/FileArtifactUploaderTest.java`
   保护产物写入路径与大小边界。
 - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/RunSqlToolTest.java`
@@ -1259,7 +1259,7 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 ### ZCode Agent 派发对齐（2026-12-14）
 
 - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/AgentDispatchContractTest.java`
-  保护 `Agent` 输入 schema、`completed / async_launched` 模型输出、无 `outputFile` / `canReadOutputFile` 与工具描述结构。
+  保护 `agent` 输入 schema（`description` 必填、`subagent_type` 可选且动态 enum）、`completed / async_launched` 模型输出、无 `outputFile` / `canReadOutputFile` 与工具描述结构。
 - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/SubAgentReadyGateTest.java`
   保护后台 ACK 必须等子会话就绪；setup 失败、ready 前取消不会返回 `async_launched`，且不残留 running 任务。
 - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/SubAgentDispatchTest.java`
@@ -1270,7 +1270,7 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/planmode/SendMessageToolTest.java`、
   `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/planmode/TaskStopScopeTest.java`、
   `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/SendMessageResumeTest.java`
-  保护 `SendMessage` 必填字段与 `delivery` 输出、`TaskStop` 只暴露 `agent_id` 且不保留旧 `task_id` / `recursive`、后台续跑等 ready gate。
+  保护 `send_message` 必填字段与 `delivery` 输出、`task_stop` 用 `oneOf` 约束 `agent_id` / `session_id` 恰好二选一、旧 `task_id` 仅执行入口 deprecated alias、不暴露 `recursive`、后台续跑等 ready gate。
 - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/tasklist/BackgroundTaskNotificationTest.java`
   保护无 `output-file` 的 `task-notification` XML、`<task-id>` 为 agentId、`<usage>` 内嵌 token/tool/duration。
 - `ui/src/utils/chat/subagent.test.ts`、`ui/src/utils/chat/agentRuntimeProjector.test.ts`、
@@ -1281,13 +1281,13 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
   `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/ConversationRowMapperTest.java`、
   `ui/src/conversation/render/toolCardModel.test.ts`、`ui/src/conversation/protocol/rows.test.ts`、
   `ui/src/components/Dialogue/tools/toolRegistry.test.ts`
-  保护工具卡展示归类：`AgentList` / `skills_search` / `list_data_sources` / `recall_schema` /
-  `ToolSearch` / `ListMcpResources` / `session_search` / `get_ui_components` 投影为 `list`；
-  `get_model_schema` 投影为 `schema`；`ToolDescribe` 投影为 `describe`；
-  `memory` 投影为 `keyvalue`；`run_sql` 投影为 `table`；`ReadMcpResource` 投影为 `read`；
+  保护工具卡展示归类：`agent_list` / `skills_search` / `list_data_sources` / `recall_schema` /
+  `tool_search` / `list_mcp_resources` / `session_search` / `get_ui_components` 投影为 `list`；
+  `get_model_schema` 投影为 `schema`；`tool_describe` 投影为 `describe`；
+  `memory` 投影为 `keyvalue`；`run_sql` 投影为 `table`；`read_mcp_resource` 投影为 `read`；
   图片生成 / OCR / 画布投影为 `artifacts`；browser 裸 JSON 不生成预览摘要；
-  `TaskStop` 投影为 `task_stop`；`SendMessage` 的所有投递模式投影为 `message`；
-  `Agent` / `Task` 只有带真实派发身份才生成 Agent 卡；终端族五工具 / Search / Todo / Message /
+  `task_stop` 投影为 `task_stop`；`send_message` 的所有投递模式投影为 `message`；
+  `agent` / `task` 只有带真实派发身份才生成 Agent 卡；终端族五工具 / Search / Todo / Message /
   Plan / AskUser / Skill / MCP / List / Schema / Describe / Artifacts 只读
   `display.kind` 的封闭字段，未知字段在 wire 边界被丢弃；`code_execution` 卡片保护
   入参代码保持原样、出参直接显示最终结果且不渲染状态/截断等附加字段。
@@ -1385,7 +1385,7 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
   优先用目录文件，目录未命中时 `artifacts` 回退到 `display.files[].url`，非产物卡保持
   无主文件；`ui/src/utils/taskArtifacts.preview.test.ts` 保护 `normalizeToolDisplayFile`
   保留 URL、MIME 与相对路径；`ui/src/components/Dialogue/tools/toolMeta.test.ts` 保护
-  `image_generation_tool` 展示名为“生成图片”。
+  `image_generation` 展示名为“生成图片”。
 - `ui/src/components/ai-elements/code-block.test.tsx` 保护 CodeBlock 首帧直接输出完整
   代码、不出现 Loading 占位，并区分自动换行与横向滚动布局；`ui/src/lib/shikiTokens.test.ts`
   保护 `peekTokenizedCode` 同步命中缓存且不触发额外分词。
@@ -1511,3 +1511,13 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceTextCodecTest.java`、`WorkspaceStructuredPatchTest.java`、`WorkspaceTextSearchEngineTest.java` 保护 BOM/换行/编码、10MB 以上流式范围读取、`structuredPatch` 生成与算法内超时、Grep 取消/超时、跨块 UTF-8 解码与 context/glob/entries 语义。
 - `Cute-agent-app/src/test/java/org/wwz/ai/test/spring/ai/WorkspaceFileAccessToolTest.java`、`WorkspaceEditToolTest.java`、`WorkspaceReadImageLimitTest.java`、`WorkspaceReadDedupTest.java`、`WorkspaceReadStateCrossTurnTest.java`、`SkillFileAccessToolTest.java` 保护五工具的路径边界与 symlink 防逃逸、结构化错误、Read `offset/limit`（含超过 `Integer.MAX_VALUE` 的跨轮状态）、图片透传与超限、先读后写/编辑、stale 与 read-state 隔离。
 - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/factory/ToolContractCoverageTest.java` 与 `ToolOutputSchemaTest.java` 保护五工具新入参/出参 schema 与基线指纹；`ui/src/components/Dialogue/tools/toolDiff.test.ts`、`toolPreviewSource.test.ts`、`toolRegistry.test.ts`、`ReadInlineContent.test.tsx` 保护新字段驱动的前端工具卡与 diff 渲染。
+
+### 工具入参契约对齐与命名统一（2026-12-22）
+
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/planmode/TaskStopScopeTest.java` 与 `ToolInputSchemaValidatorTest` 保护 `task_stop` 的 `oneOf` 恰好二选一：仅 `agent_id`、仅 `session_id` 通过，两者都传或都不传在结构校验阶段失败；不加 `not`，不暴露 `recursive`；旧 `task_id` 仅作为执行入口 deprecated alias。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/planmode/PlanModeToolGuardTest.java`、`PlanModeToolsTest.java` 保护 `exit_plan_mode` 的 `plan` 必填、空值/纯空白失败且不从 `.cute/plan.md` 或 state 读取兜底；成功路径仍写入 `.cute/plan.md` 并进入待审批。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/AgentDispatchContractTest.java`、`SubAgentDispatchTest.java` 保护 `agent` 空 `description` 直接失败、`subagent_type` 可选且从 `SubAgentRegistry` 动态生成稳定排序 enum、省略时默认 `general-purpose`。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/image/ImageGenerationExecutionKernelImplTest.java`、`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ImageGenerationToolTest.java` 与 `WorkspaceImageGenerationServiceTest.java` 保护 `image_generation` 模型 schema 不含 `mode`、`fileNames` 推导 `edits/images`、`maskFileNames` 缺 `fileNames` 时调用网关前失败，以及下游结果/持久化/回放仍保留推导出的 `mode`。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/common/DeepSearchToolSchemaTest.java` 保护 `deep_search.reportFileName` 必填、`maxLength=20`，描述明确可省略 `.md` 自动补全、补全后不超过 20 个字符（含 `.md`）。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/factory/ToolContractCoverageTest.java`、`SubAgentDefinitionToolNameContractTest.java`、`ToolCollectionUnknownToolHintTest.java`、`Cute-agent-app/src/test/java/org/wwz/ai/test/spring/ai/AgentToolCollectionFactoryTest.java` 保护 canonical snake_case 工具名、显式 alias 入口、未知 CamelCase 不自动猜测、数据库种子与契约 baseline 一致。
+- `ui/src/components/Dialogue/tools/toolRegistry.test.ts`、`toolMeta.test.ts`、`ui/src/conversation/render/toolCardModel.test.ts`、`ui/src/pages/ToolCatalog/ToolCatalog.test.tsx`、`ui/src/lib/toolIcon.test.tsx` 保护前端只消费 canonical 名称并落到正确工具卡与图标。

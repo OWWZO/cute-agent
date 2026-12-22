@@ -105,7 +105,7 @@ public class PlanApprovalYieldService {
                 ExecutionLedgerConstants.STATUS_WAITING_INPUT,
                 null,
                 "WAITING_PLAN_APPROVAL",
-                "等待用户批准 ExitPlanMode 计划"
+                "等待用户批准 exit_plan_mode 计划"
         );
         afterCommitCardSender.send(agentContext, record.getApprovalId(), "plan_approval", () -> PlanApprovalObservationSupport.toClientPayload(record));
         log.info("{} yielded PlanApproval approvalId={} toolCallId={}",

@@ -44,7 +44,7 @@ public class MultiModalAgentToolTest {
 
             RecordingPrinter printer = new RecordingPrinter();
             ToolCollection toolCollection = new ToolCollection();
-            toolCollection.setDigitalEmployees(JSONObject.parseObject("{\"multimodalagent_tool\":\"知识顾问\"}"));
+            toolCollection.setDigitalEmployees(JSONObject.parseObject("{\"multimodal_agent\":\"知识顾问\"}"));
 
             AgentContext agentContext = AgentContext.builder()
                     .requestId("req-mrag-001")
@@ -62,7 +62,7 @@ public class MultiModalAgentToolTest {
                     .sessionId(agentContext.getSessionId())
                     .requestId(agentContext.getRequestId())
                     .toolCallId("call-mrag-001")
-                    .toolName("multimodalagent_tool")
+                    .toolName("multimodal_agent")
                     .build();
 
             ToolResultPayload payload;
@@ -121,7 +121,7 @@ public class MultiModalAgentToolTest {
                 {"question":"   "}
                 """), blankContext);
 
-        Assert.assertEquals("multimodalagent_tool 执行失败：question 不能为空。", payload.getToolResult());
+        Assert.assertEquals("multimodal_agent 执行失败：question 不能为空。", payload.getToolResult());
         Assert.assertTrue(payload.getFailed());
     }
 

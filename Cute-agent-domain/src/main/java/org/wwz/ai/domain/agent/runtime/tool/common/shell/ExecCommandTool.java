@@ -60,7 +60,7 @@ public class ExecCommandTool implements BaseTool {
     public String getDescription() {
         return "在远端沙箱启动 shell 会话（Codex 式 Exec → Session → Write/Poll → Exit）。"
                 + "先最多观察 yield_time_ms；若进程未结束则返回 session_id，"
-                + "之后用 write_stdin 轮询输出、写入 stdin 或继续输入命令；用 TaskStop 停止会话。"
+                + "之后用 write_stdin 轮询输出、写入 stdin 或继续输入命令；用 task_stop 停止会话。"
                 + "exec_command 总是创建新会话，不会复用已有会话。"
                 + "cwd 为当前会话工作区下的相对路径；skills/ 位于该目录下。"
                 + "tty=true 时启动持久 bash，可用 write_stdin 连续执行命令（cd、环境变量保留）；"

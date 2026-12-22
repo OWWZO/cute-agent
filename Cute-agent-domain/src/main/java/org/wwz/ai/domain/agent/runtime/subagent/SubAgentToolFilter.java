@@ -14,9 +14,11 @@ import org.wwz.ai.domain.agent.runtime.tool.common.planmode.AgentListTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.SendMessageTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.TaskStopTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.TaskToolNames;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 import org.wwz.ai.domain.agent.runtime.tool.deferred.DeferredToolCatalog;
 import org.wwz.ai.domain.agent.runtime.tool.deferred.DeferredToolEntry;
 
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -78,7 +80,7 @@ public final class SubAgentToolFilter {
             disallowed.add(TaskToolNames.SEND_MESSAGE);
         }
         if (definition.getDisallowedTools() != null) {
-            disallowed.addAll(definition.getDisallowedTools());
+            disallowed.addAll(canonicalize(definition.getDisallowedTools()));
         }
         return disallowed;
     }
@@ -114,7 +116,7 @@ public final class SubAgentToolFilter {
         boolean allowAll = definition.allowsAllTools();
         Set<String> allowed = definition.getAllowedTools() == null
                 ? Set.of()
-                : definition.getAllowedTools();
+                : canonicalize(definition.getAllowedTools());
 
         if (parentTools.getToolMap() != null) {
             for (Map.Entry<String, BaseTool> entry : parentTools.getToolMap().entrySet()) {
@@ -149,10 +151,10 @@ public final class SubAgentToolFilter {
         boolean allowAll = definition.allowsAllTools();
         Set<String> allowed = definition.getAllowedTools() == null
                 ? Set.of()
-                : definition.getAllowedTools();
+                : canonicalize(definition.getAllowedTools());
         Set<String> deferredNames = definition.getDeferredTools() == null
                 ? Set.of()
-                : definition.getDeferredTools();
+                : canonicalize(definition.getDeferredTools());
         java.util.List<DeferredToolEntry> deferred = new java.util.ArrayList<>();
 
         if (parentTools.getToolMap() != null) {
@@ -220,10 +222,24 @@ public final class SubAgentToolFilter {
                                      boolean allowAll,
                                      Set<String> allowed,
                                      Set<String> disallowed) {
-        if (name == null || disallowed.contains(name)) {
+        if (name == null) {
             return false;
         }
-        return allowAll || allowed.contains(name);
+        String canonical = ToolNameAliases.canonicalize(name);
+        if (disallowed.contains(canonical)) {
+            return false;
+        }
+        return allowAll || allowed.contains(canonical);
+    }
+
+    private static Set<String> canonicalize(Collection<String> names) {
+        Set<String> result = new HashSet<>();
+        for (String name : names) {
+            if (name != null) {
+                result.add(ToolNameAliases.canonicalize(name));
+            }
+        }
+        return result;
     }
 
     private static void alignBridgeTools(ToolCollection child,

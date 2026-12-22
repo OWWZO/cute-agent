@@ -2,11 +2,14 @@ package org.wwz.ai.test.domain.subagent;
 
 import org.junit.Assert;
 import org.junit.Test;
+import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
+import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.ledger.model.AgentRunState;
 import org.wwz.ai.domain.agent.runtime.prompt.AgentPrompt;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentDefinition;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentResult;
+import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.common.AgentDispatchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.AgentOutputFormatter;
 import org.wwz.ai.domain.agent.runtime.tool.common.AgentToolDescriptionBuilder;
@@ -36,7 +39,7 @@ public class AgentDispatchContractTest {
                 ((Map<?, ?>) properties.get("description")).get("description"));
         Assert.assertEquals("The task for the agent to perform",
                 ((Map<?, ?>) properties.get("prompt")).get("description"));
-        Assert.assertEquals("The type of specialized agent to use for this task",
+        Assert.assertEquals("Optional. Omit to use general-purpose. Available values are listed in enum.",
                 ((Map<?, ?>) properties.get("subagent_type")).get("description"));
         Assert.assertEquals(
                 "Set to true to run this agent in the background. You will be notified when it completes.",
@@ -62,16 +65,59 @@ public class AgentDispatchContractTest {
         Assert.assertTrue(description.contains("- general-purpose: "));
         Assert.assertTrue(description.contains("(Tools: *)"));
         Assert.assertTrue(description.contains("- Explore: 搜索代码库 (Tools: Read)"));
-        Assert.assertFalse(description.contains("EnterPlanMode"));
-        Assert.assertFalse(description.contains("ExitPlanMode"));
+        Assert.assertFalse(description.contains("enter_plan_mode"));
+        Assert.assertFalse(description.contains("exit_plan_mode"));
         Assert.assertTrue(description.contains(
-                "When using the Agent tool, specify a subagent_type parameter"));
+                "When using the agent tool, you may optionally specify a subagent_type parameter"));
         Assert.assertTrue(description.contains("## When to use"));
         Assert.assertTrue(description.contains(
                 "- `run_in_background: true` runs the agent asynchronously; you'll be notified when it completes."));
         Assert.assertFalse(description.contains("CreateWorkflow"));
         Assert.assertFalse(description.contains("outputFile"));
         Assert.assertFalse(description.contains("同时存活"));
+    }
+
+    @Test
+    public void subagentTypeEnumComesFromRegistryAndIsStable() {
+        SubAgentRegistry registry = new SubAgentRegistry();
+        registry.register(SubAgentDefinition.builder()
+                .agentType("zeta")
+                .whenToUse("zeta")
+                .build());
+        registry.register(SubAgentDefinition.builder()
+                .agentType("alpha")
+                .whenToUse("alpha")
+                .build());
+        AgentContext context = AgentContext.builder()
+                .requestId("req-agent-enum")
+                .sessionId("sess-agent-enum")
+                .runtimeDependencies(CuteRuntimeDependencies.builder()
+                        .subAgentRegistry(registry)
+                        .build())
+                .build();
+
+        Map<String, Object> schema = new AgentDispatchTool().toParams(context);
+        Map<?, ?> properties = (Map<?, ?>) schema.get("properties");
+        Map<?, ?> subagentType = (Map<?, ?>) properties.get("subagent_type");
+
+        Assert.assertEquals(List.of("alpha", "general-purpose", "zeta"), subagentType.get("enum"));
+        Assert.assertFalse(((List<?>) schema.get("required")).contains("subagent_type"));
+    }
+
+    @Test
+    public void blankDescriptionFailsWithoutFallback() {
+        AgentContext context = AgentContext.builder()
+                .requestId("req-agent-description")
+                .sessionId("sess-agent-description")
+                .build();
+        AgentDispatchTool tool = new AgentDispatchTool();
+
+        ToolResultPayload payload = (ToolResultPayload) tool.execute(
+                Map.of("description", "  ", "prompt", "do work", "subagent_type", "general-purpose"),
+                context);
+
+        Assert.assertTrue(Boolean.TRUE.equals(payload.getFailed()));
+        Assert.assertTrue(payload.getToolResult().contains("description 不能为空"));
     }
 
     @Test
@@ -124,7 +170,7 @@ public class AgentDispatchContractTest {
                 AgentOutputFormatter.completedData(withTokens));
         Assert.assertEquals(
                 "完成\n"
-                        + "agentId: agent-1 (use SendMessage with to: 'agent-1' to continue this agent)\n"
+                        + "agentId: agent-1 (use send_message with to: 'agent-1' to continue this agent)\n"
                         + "<usage>subagent_tokens: 88\ntool_uses: 2\nduration_ms: 120</usage>",
                 withTokensText);
 
@@ -144,7 +190,7 @@ public class AgentDispatchContractTest {
         Assert.assertTrue(text.startsWith("(Subagent completed but returned no output.)\n"));
         Assert.assertFalse(text.contains("subagent_tokens:"));
         Assert.assertTrue(text.endsWith(
-                "agentId: agent-1 (use SendMessage with to: 'agent-1' to continue this agent)\n"
+                "agentId: agent-1 (use send_message with to: 'agent-1' to continue this agent)\n"
                         + "<usage>tool_uses: 0\nduration_ms: 10</usage>"));
     }
 
@@ -166,7 +212,7 @@ public class AgentDispatchContractTest {
         Assert.assertEquals(
                 "Async agent launched successfully.\n"
                         + "agentId: agent-bg (internal ID - do not mention to user. "
-                        + "Use SendMessage with to: 'agent-bg' to continue this agent.)\n"
+                        + "Use send_message with to: 'agent-bg' to continue this agent.)\n"
                         + "The agent is working in the background. You will be notified automatically when it completes.\n"
                         + "Briefly tell the user what you launched and end your response. "
                         + "Do not generate any other text - agent results will arrive in a subsequent message.",

@@ -84,7 +84,7 @@ public class SendMessageTool implements BaseTool {
     @Override
     public String getDescription() {
         return """
-                # SendMessage
+                # send_message
 
                 Send a message to another agent.
 
@@ -99,7 +99,7 @@ public class SendMessageTool implements BaseTool {
     public Map<String, Object> toParams() {
         Map<String, Object> to = new LinkedHashMap<>();
         to.put("type", "string");
-        to.put("description", "Recipient: local agent ID returned by Agent (format agent_<uuid>).");
+        to.put("description", "Recipient: local agent ID returned by agent (format agent_<uuid>).");
         to.put("minLength", 1);
         to.put("maxLength", MAX_TO_CHARS);
 
@@ -388,7 +388,7 @@ public class SendMessageTool implements BaseTool {
     }
 
     private static ToolResultPayload failure(String messageId, String agentId, String error) {
-        String resolvedError = StringUtils.defaultIfBlank(error, "SendMessage 失败");
+        String resolvedError = StringUtils.defaultIfBlank(error, "send_message 失败");
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("status", "failed");
         data.put("messageId", messageId);

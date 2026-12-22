@@ -14,7 +14,7 @@ function previewRef(
   return {
     rowId: "row-1",
     toolCallId: "call-1",
-    toolName: "Agent",
+    toolName: "agent",
     messageType: "tool_call",
     status: "running",
     ...overrides,

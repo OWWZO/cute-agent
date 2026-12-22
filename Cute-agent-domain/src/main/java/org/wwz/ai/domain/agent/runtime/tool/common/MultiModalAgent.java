@@ -68,7 +68,7 @@ public class MultiModalAgent implements BaseTool {
 
     @Override
     public String getName() {
-        return "multimodalagent_tool";
+        return "multimodal_agent";
     }
 
     @Override
@@ -90,7 +90,7 @@ public class MultiModalAgent implements BaseTool {
     @SuppressWarnings("unchecked")
     public Object execute(Object input, AgentContext agentContext) {
         if (agentContext == null) {
-            return buildFailurePayload("multimodalagent_tool 执行失败：缺少 AgentContext");
+            return buildFailurePayload("multimodal_agent 执行失败：缺少 AgentContext");
         }
         // execute 建立一次独立的远端流会话，并把取消句柄保存在局部引用中；
         // 超时只取消本次 session，不影响同一工具实例在其他上下文中的调用。
@@ -99,12 +99,12 @@ public class MultiModalAgent implements BaseTool {
             Map<String, Object> params = (Map<String, Object>) input;
             String question = params.get("question") == null ? "" : String.valueOf(params.get("question")).trim();
             if (!StringUtils.hasText(question)) {
-                return buildFailurePayload("multimodalagent_tool 执行失败：question 不能为空。");
+                return buildFailurePayload("multimodal_agent 执行失败：question 不能为空。");
             }
 
             CuteConfig cuteConfig = agentContext.requireRuntimeDependencies().requireCuteConfig();
             if (!StringUtils.hasText(cuteConfig.getMultiModalAgentUrl())) {
-                return buildFailurePayload("multimodalagent_tool 执行失败：未配置 multimodalagent_url。");
+                return buildFailurePayload("multimodal_agent 执行失败：未配置 multimodalagent_url。");
             }
 
             Map<String, Object> streamMode = new HashMap<>();
@@ -129,12 +129,12 @@ public class MultiModalAgent implements BaseTool {
             if (session != null) {
                 session.cancel();
             }
-            log.error("{} multimodalagent_tool timeout after {} minutes",
+            log.error("{} multimodal_agent timeout after {} minutes",
                     agentContext.getRequestId(), MULTIMODAL_AGENT_TIMEOUT_MINUTES, e);
-            return buildFailurePayload("multimodalagent_tool 执行失败：多模态检索超时，请稍后重试。");
+            return buildFailurePayload("multimodal_agent 执行失败：多模态检索超时，请稍后重试。");
         } catch (Exception e) {
-            log.error("{} multimodalagent_tool error", agentContext.getRequestId(), e);
-            return buildFailurePayload("multimodalagent_tool 执行失败：" + e.getMessage());
+            log.error("{} multimodal_agent error", agentContext.getRequestId(), e);
+            return buildFailurePayload("multimodal_agent 执行失败：" + e.getMessage());
         }
     }
 
@@ -149,7 +149,7 @@ public class MultiModalAgent implements BaseTool {
         try {
             CuteConfig cuteConfig = agentContext.requireRuntimeDependencies().requireCuteConfig();
             String url = cuteConfig.getMultiModalAgentUrl() + "/v1/tool/mragQuery";
-            log.info("{} multimodalagent_tool request {}", agentContext.getRequestId(),
+            log.info("{} multimodal_agent request {}", agentContext.getRequestId(),
                     JSONObject.toJSONString(multiModalAgentRequest));
 
             String[] interval = cuteConfig.getMessageInterval().getOrDefault("knowledge", "1,4").split(",");
@@ -169,7 +169,7 @@ public class MultiModalAgent implements BaseTool {
                     .build(), new RemoteStreamListener() {
                 @Override
                 public void onOpen() {
-                    log.info("{} multimodalagent_tool stream opened", agentContext.getRequestId());
+                    log.info("{} multimodal_agent stream opened", agentContext.getRequestId());
                 }
 
                 @Override
@@ -193,21 +193,21 @@ public class MultiModalAgent implements BaseTool {
                     // 失败直接完成 future，避免等待超时；当前协议不把半截答案注册为
                     // 成功 artifact，完整结果必须经过正常终态收口。
                     streamSession.set(null);
-                    log.error("{} multimodalagent_tool request error, code={}, body={}",
+                    log.error("{} multimodal_agent request error, code={}, body={}",
                             agentContext.getRequestId(), statusCode, responseBody, throwable);
                     if (!future.isDone()) {
                         if (statusCode != null) {
-                            future.complete(buildFailurePayload("multimodalagent_tool 执行失败：上游服务返回异常状态 " + statusCode + "。"));
+                            future.complete(buildFailurePayload("multimodal_agent 执行失败：上游服务返回异常状态 " + statusCode + "。"));
                         } else {
-                            future.complete(buildFailurePayload("multimodalagent_tool 执行失败：" + throwable.getMessage()));
+                            future.complete(buildFailurePayload("multimodal_agent 执行失败：" + throwable.getMessage()));
                         }
                     }
                 }
             });
             streamSession.set(session);
         } catch (Exception e) {
-            log.error("{} multimodalagent_tool request error", agentContext.getRequestId(), e);
-            future.complete(buildFailurePayload("multimodalagent_tool 执行失败：" + e.getMessage()));
+            log.error("{} multimodal_agent request error", agentContext.getRequestId(), e);
+            future.complete(buildFailurePayload("multimodal_agent 执行失败：" + e.getMessage()));
         }
         return future;
     }
@@ -255,7 +255,7 @@ public class MultiModalAgent implements BaseTool {
             try {
                 streamResponse = JSONObject.parseObject(data, MultiModalAgentResponse.class);
             } catch (Exception parseException) {
-                log.warn("{} multimodalagent_tool parse chunk failed, raw={}",
+                    log.warn("{} multimodal_agent parse chunk failed, raw={}",
                         agentContext.getRequestId(), data, parseException);
                 return;
             }
@@ -289,7 +289,7 @@ public class MultiModalAgent implements BaseTool {
                 return;
             }
             if (fullContent.length() == 0) {
-                future.complete(buildFailurePayload("multimodalagent_tool 执行失败：上游未返回有效内容。"));
+                future.complete(buildFailurePayload("multimodal_agent 执行失败：上游未返回有效内容。"));
                 return;
             }
             future.complete(buildSuccessPayload(agentContext, fullContent.toString(), artifactSource));

@@ -21,16 +21,16 @@ type ListToolCallProps = {
 
 function listGlyph(name: string): ReactNode {
   switch (normalizeToolName(name)) {
-    case "agentlist":
+    case "agent_list":
       return <BotIcon className="size-4 shrink-0" />;
     case "skills_search":
-    case "toolsearch":
+    case "tool_search":
       return <WandSparkles className="size-4 shrink-0" />;
     case "list_data_sources":
       return <DatabaseIcon className="size-4 shrink-0" />;
     case "recall_schema":
     case "get_model_schema":
-    case "listmcpresources":
+    case "list_mcp_resources":
       return <Table2Icon className="size-4 shrink-0" />;
     default:
       return <SearchIcon className="size-4 shrink-0" />;

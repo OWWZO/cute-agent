@@ -21,7 +21,7 @@ public class TaskStopGuardTest {
     public void stopFailureIsNotReportedAsSuccess() {
         RuntimeBackgroundTaskRegistry registry = new RuntimeBackgroundTaskRegistry() {
             @Override
-            public Optional<RuntimeBackgroundTask> stop(String taskId) {
+            public Optional<RuntimeBackgroundTask> stopIfRunning(String taskId) {
                 return Optional.empty();
             }
         };

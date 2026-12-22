@@ -15,6 +15,7 @@ import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -40,9 +41,9 @@ public class ExitPlanModeTool implements BaseTool {
     @Override
     public String getDescription() {
         return "计划写完后调用，请求用户批准并退出 plan mode。"
-                + "不要用 AskUserQuestion 问“计划可以吗？”——那是本工具职责。"
-                + "研究/搜索类任务不要调用。可选 plan 参数提交计划正文；"
-                + "也可事先写入 .cute/plan.md。"
+                + "不要用 ask_user_question 问“计划可以吗？”——那是本工具职责。"
+                + "研究/搜索类任务不要调用。必须通过 plan 参数提交完整计划 Markdown 正文；"
+                + "工具会负责把计划写入 .cute/plan.md。"
                 + "调用后当前 run 会结束并等待用户批准；用户提交后由 continuation run 继续。"
                 + "本轮必须是唯一 tool call。";
     }
@@ -51,7 +52,7 @@ public class ExitPlanModeTool implements BaseTool {
     public Map<String, Object> toParams() {
         Map<String, Object> plan = new LinkedHashMap<>();
         plan.put("type", "string");
-        plan.put("description", "可选，完整计划 Markdown 正文");
+        plan.put("description", "必填，完整计划 Markdown 正文");
 
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("plan", plan);
@@ -60,7 +61,7 @@ public class ExitPlanModeTool implements BaseTool {
         Map<String, Object> parameters = new LinkedHashMap<>();
         parameters.put("type", "object");
         parameters.put("properties", properties);
-        parameters.put("required", java.util.Collections.emptyList());
+        parameters.put("required", List.of("plan"));
         return parameters;
     }
 
@@ -69,31 +70,22 @@ public class ExitPlanModeTool implements BaseTool {
         try {
             PlanModeState state = agentContext.requirePlanModeState();
             if (!state.isPlanMode()) {
-                return fail("ExitPlanMode 失败：当前不在 plan mode");
+                return fail("exit_plan_mode 失败：当前不在 plan mode");
             }
 
             Map<String, Object> params = ToolArgs.map(input);
-            String planFromArg = ToolArgs.str(params.get("plan"));
-            String planFilePathArg = ToolArgs.str(params.get("planFilePath"));
+            String planContent = ToolArgs.str(params.get("plan"));
+            if (StringUtils.isBlank(planContent)) {
+                return fail("exit_plan_mode 失败：plan 不能为空，请传入完整计划 Markdown 正文。");
+            }
 
             PlanArtifactStore planArtifactStore = agentContext.planArtifactStore();
-            String planContent = planFromArg;
-            if (StringUtils.isBlank(planContent) && planArtifactStore != null) {
-                planContent = planArtifactStore.readPlan(agentContext.getSessionId()).orElse(null);
-            }
-            if (StringUtils.isBlank(planContent)) {
-                planContent = state.getPlanContent();
-            }
-            if (StringUtils.isBlank(planContent)) {
-                return fail("ExitPlanMode 失败：计划正文为空。请先将计划写入 .cute/plan.md 或在 plan 参数中提供正文。");
-            }
-
-            String planFilePath = planFilePathArg;
+            String planFilePath = null;
             if (planArtifactStore != null) {
                 var written = planArtifactStore.writePlan(agentContext.getSessionId(), planContent);
                 if (written.isPresent()) {
                     planFilePath = written.get();
-                } else if (StringUtils.isBlank(planFilePath) && planArtifactStore.resolvePlanPath(agentContext.getSessionId()) != null) {
+                } else if (planArtifactStore.resolvePlanPath(agentContext.getSessionId()) != null) {
                     planFilePath = planArtifactStore.resolvePlanPath(agentContext.getSessionId()).toString();
                 }
             }
@@ -111,7 +103,7 @@ public class ExitPlanModeTool implements BaseTool {
             throw yield;
         } catch (Exception e) {
             log.warn("ExitPlanMode failed", e);
-            return fail("ExitPlanMode 失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+            return fail("exit_plan_mode 失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
         }
     }
 

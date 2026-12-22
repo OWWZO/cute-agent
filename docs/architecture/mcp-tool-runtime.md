@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-22
 verified_commit: 86e17304
 scope: tool runtime + mcp + skill + code mode
 source_zread:
@@ -24,9 +24,11 @@ superseded_by:
 
 MCP 的核心在 `McpRegistry`：它加载配置、刷新单个服务、列出全局或指定 mcpIds 的工具/资源/prompt，并把工具转成 Spring AI `ToolCallback`。`McpClientFactory` 负责创建 SSE、stdio、streamable HTTP 三类 runtime。
 
-MCP 预热按服务分别发现 `tools/list`、`resources/list` 和 `resources/templates/list`，结果按 `mcpId` 缓存在 `toolCache` / `resourceCache` / `resourceTemplateCache`。资源模板只在服务声明 `resources` 能力时拉取，支持 cursor 分页和重复 cursor / 页数保护；服务未实现模板方法或调用失败时降级为空列表，不影响工具预热和静态资源列表。模型侧通过 `ListMcpResourceTemplates` 查看 `uriTemplate`，填入参数生成具体 URI 后再调用 `ReadMcpResource` 读取内容；模板本身不承载内容，也不新增执行型 MCP 方法。
+MCP 预热按服务分别发现 `tools/list`、`resources/list` 和 `resources/templates/list`，结果按 `mcpId` 缓存在 `toolCache` / `resourceCache` / `resourceTemplateCache`。资源模板只在服务声明 `resources` 能力时拉取，支持 cursor 分页和重复 cursor / 页数保护；服务未实现模板方法或调用失败时降级为空列表，不影响工具预热和静态资源列表。模型侧通过 `list_mcp_resource_templates` 查看 `uriTemplate`，填入参数生成具体 URI 后再调用 `read_mcp_resource` 读取内容；模板本身不承载内容，也不新增执行型 MCP 方法。
 
 工具名是 `mcp__{serverKey}__{tool}`，其中 `serverKey` 经 `McpToolNamePolicy.normalizeSegment` 归一化为 ASCII 片段：非 `[a-zA-Z0-9_-]` 替换为下划线、折叠连续下划线、去掉首尾下划线；纯中文名这类归一化后为空的片段回退成稳定哈希（如 `sjxj4dp`）。因此 FQ 名只用于路由，不能反解展示名。可读服务名（配置里的 `mcpName`）随 `McpToolInfo.serverName` / `McpServerDescriptor.serverName` 传递，并写入工具行 `input.__mcpServerName`；工具说明写入 `input.__toolDescription`，两者都只用于前端卡片，不进入模型参数。
+
+原生工具与 MCP 工具命名边界（2026-12-22）：原生工具对外 canonical 名称统一为 snake_case（如 `tool_search`、`tool_describe`、`tool_call`、`list_mcp_resources`、`list_mcp_resource_templates`、`read_mcp_resource`）；旧 PascalCase 名称只在入口和读取边界经 `ToolNameAliases` 归一化，不保留双注册或旧执行链路。外部 MCP 工具继续使用 `mcp__server__tool`，不参与原生工具改名，也不会被别名层改写。
 
 MCP 调用的返回值由 `McpToolResultFormatter` 统一转成 `ToolResultPayload`，不再把 `CallToolResult` 压成单个字符串。模型侧 `modelContent` 保留全部 `content` 块：文本块原样保留，图片块转成 `ImageBlock`（data URL），音频输出占位文本，`EmbeddedResource` / `ResourceLink` 输出资源 JSON；存在非空 `structuredContent` 时追加 `Structured content:` 段落，文本与 `structuredContent` 同时返还，不做二选一。只有多个纯文本块时才用空行合并为单一文本。错误结果标记 `failed=true`，模型侧加 `MCP tool returned an error:` 前缀。
 
@@ -50,7 +52,7 @@ Code Mode 由 `GraalJsCodeModeExecutor` 执行，`WorkspaceCodeCapability` 暴�
 
 1. Agent 启动时，`AgentToolCollectionFactory` 根据 AgentContext 和 command 构造工具集合。
 2. 模型输出 tool call。
-3. `ToolExecutionPipeline` 解析分发：`ToolCall` 先解包——桥工具拒绝、直连工具直接转发、deferred 工具按 catalog 校验；账本和事件都使用解析后的真实工具名。
+3. `ToolExecutionPipeline` 解析分发：`tool_call` 先按 canonical 名称解包（旧 `ToolCall` 只在入口 alias 归一）——桥工具拒绝、直连工具直接转发、deferred 工具按 catalog 校验；账本和事件都使用解析后的真实 canonical 工具名。
 4. 若是 MCP 工具，调用落到 `McpRegistry.callTool` / `executeTool`，由对应 client runtime 发到外部服务；返回的 `CallToolResult` 经 `McpToolResultFormatter` 转成 `ToolResultPayload`（保留模型内容块与展示文本）。
 5. 工具结果进入 `ToolObservationFormatter`，按工具名和失败状态格式化。
 6. 格式化结果写回模型上下文，同时投影为 SSE / timeline 事件供前端展示。
@@ -78,8 +80,9 @@ Code Mode 由 `GraalJsCodeModeExecutor` 执行，`WorkspaceCodeCapability` 暴�
 - 工具输出预算不能无限增长。
 - Code Mode 只能访问授权 workspace 能力，不能通过脚本绕出工作区。
 - 账本 JSON 列只接受合法 JSON；Code Mode 的参数摘要不能写成 `{key=value}`。
-- `ToolCall` 转发直连工具后，账本/时间线必须显示真实工具名（如 `workspace_read`），不能显示成 `ToolCall`。
-- 新增工具名或别名时必须考虑 ToolSearch / ToolDescribe 的发现契约。
+- `tool_call` 转发直连工具后，账本/时间线必须显示真实 canonical 工具名（如 `workspace_read`），不能显示成 `tool_call`。
+- 原生工具 canonical 名称统一 snake_case；旧名仅在 `ToolNameAliases` 中登记入口 alias，模型看不到旧名；MCP `mcp__server__tool` 命名保持不变。
+- 新增工具名或别名时必须考虑 `tool_search` / `tool_describe` 的发现契约。
 
 ## 已知偏差
 

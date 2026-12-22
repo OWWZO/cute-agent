@@ -41,13 +41,11 @@ import java.util.stream.Collectors;
 @Slf4j
 public class ImageGenerationTool implements BaseTool {
 
-    private static final String DESCRIPTION = "本工具用于文生图和图生图，每次调用只生成 1 张图片。用户要求基于已有图片修改、换风格、扩图时应优先调用它；此时必须显式传 fileNames 指定参考图（工作区相对路径或 http(s) URL）。未传 fileNames 时按文生图处理，不会自动复用上传图片。必须传 fileName 指定输出图片的工作区相对路径（如 output/cat.png，可省略扩展名），工具会自动创建目录并把图片写入工作区。";
+    private static final String DESCRIPTION = "本工具用于文生图和图生图，每次调用只生成 1 张图片。用户要求基于已有图片修改、换风格、扩图时应优先调用它；此时必须显式传 fileNames 指定参考图（工作区相对路径或 http(s) URL）。未传 fileNames 时按文生图处理，不会自动复用上传图片；maskFileNames 只能配合 fileNames 使用。必须传 fileName 指定输出图片的工作区相对路径（如 output/cat.png，可省略扩展名），工具会自动创建目录并把图片写入工作区。";
     private static final String PARAMS = """
-            {"type":"object","properties":{"prompt":{"type":"string","description":"图片生成或编辑指令，需要明确主体、风格、构图、质感及修改要求。"},"mode":{"type":"string","enum":["images","edits"],"description":"生成模式，images 表示文生图，edits 表示图生图。用户明确要求忽略已有图片时传 images。"},"fileNames":{"type":"array","items":{"type":"string"},"description":"图生图参考图片列表，可填工作区相对路径（如 cat.png、output/cat.png）或 http(s) URL；不传则不做图生图。"},"maskFileNames":{"type":"array","items":{"type":"string"},"description":"可选的涂抹参考图列表，与 fileNames 一一对应。"},"size":{"type":"string","description":"输出尺寸，例如 1024x1024、1536x1024。"},"fileName":{"type":"string","description":"必填，输出图片的工作区相对路径（含文件名，如 output/cat.png 或 output/cat）；会自动创建目录并把图片写入工作区。不能使用绝对路径、.. 或 skills/。"}},"required":["prompt","fileName"]}
+            {"type":"object","properties":{"prompt":{"type":"string","description":"图片生成或编辑指令，需要明确主体、风格、构图、质感及修改要求。"},"fileNames":{"type":"array","items":{"type":"string"},"description":"图生图参考图片列表，可填工作区相对路径（如 cat.png、output/cat.png）或 http(s) URL；非空即图生图，不传则按文生图处理。"},"maskFileNames":{"type":"array","items":{"type":"string"},"description":"可选的涂抹参考图列表，与 fileNames 一一对应；只能配合 fileNames 使用。"},"size":{"type":"string","description":"输出尺寸，例如 1024x1024、1536x1024。"},"fileName":{"type":"string","description":"必填，输出图片的工作区相对路径（含文件名，如 output/cat.png 或 output/cat）；会自动创建目录并把图片写入工作区。不能使用绝对路径、.. 或 skills/。"}},"required":["prompt","fileName"]}
             """;
 
-    private static final String MODE_IMAGES = "images";
-    private static final String MODE_EDITS = "edits";
     private static final int DEFAULT_TIMEOUT_SECONDS = 900;
     private static final long WORKSPACE_WRITE_TIMEOUT_SECONDS = 60L;
     private static final long MAX_IMAGE_BYTES = 32L * 1024 * 1024;
@@ -55,7 +53,7 @@ public class ImageGenerationTool implements BaseTool {
 
     @Override
     public String getName() {
-        return "image_generation_tool";
+        return "image_generation";
     }
 
     @Override
@@ -87,22 +85,23 @@ public class ImageGenerationTool implements BaseTool {
             Map<String, Object> params = (Map<String, Object>) input;
             String prompt = StringUtils.trimToEmpty(valueAsString(params.get("prompt")));
             if (StringUtils.isBlank(prompt)) {
-                return buildFailurePayload("image_generation_tool 执行失败：prompt 不能为空。");
+                return buildFailurePayload("image_generation 执行失败：prompt 不能为空。");
             }
 
             String requestedOutputPath = resolveRequestedOutputPath(params.get("fileName"));
             if (requestedOutputPath == null) {
-                return buildFailurePayload("image_generation_tool 执行失败：fileName 不能为空。");
+                return buildFailurePayload("image_generation 执行失败：fileName 不能为空。");
             }
-            String mode = StringUtils.trimToEmpty(valueAsString(params.get("mode")));
             List<String> fileNames = resolveImageReferences(toStringList(params.get("fileNames")), context);
             List<String> maskFileNames = resolveImageReferences(toStringList(params.get("maskFileNames")), context);
+            if (!maskFileNames.isEmpty() && fileNames.isEmpty()) {
+                return buildFailurePayload("image_generation 执行失败：maskFileNames 需要同时提供 fileNames。");
+            }
             ToolArtifactSource artifactSource = context.requireCurrentToolArtifactSource(getName());
             ImageGenerationExecutionResult result = context.requireRuntimeDependencies().requireImageGenerationExecutionKernel().execute(ImageGenerationExecuteCommand.builder()
                     // 图片产物目录按 session 归档，和其他工具保持一致，便于会话内统一查看文件。
                     .requestId(context.fileScopeId())
                     .prompt(prompt)
-                    .mode(StringUtils.isBlank(mode) ? null : mode)
                     .fileNames(fileNames)
                     .maskFileNames(maskFileNames)
                     .fileName(resolveOutputFileName(requestedOutputPath))
@@ -117,9 +116,9 @@ public class ImageGenerationTool implements BaseTool {
             return buildSuccessPayload(result);
         } catch (Exception e) {
             // context 为 null 时 requireKernel 抛的是 IllegalStateException，catch 内不能再二次 NPE
-            log.error("{} image_generation_tool error, input={}",
+            log.error("{} image_generation error, input={}",
                     context == null ? "unknown" : context.getRequestId(), input, e);
-            return buildFailurePayload("image_generation_tool 执行失败：" + e.getMessage());
+            return buildFailurePayload("image_generation 执行失败：" + e.getMessage());
         }
     }
 
@@ -507,7 +506,7 @@ public class ImageGenerationTool implements BaseTool {
                 summary = "已生成图片文件：" + fileNames;
             }
         }
-        return StringUtils.defaultIfBlank(summary, "image_generation_tool 执行完成");
+        return StringUtils.defaultIfBlank(summary, "image_generation 执行完成");
     }
 
     private Map<String, Object> buildStringParam(String description) {

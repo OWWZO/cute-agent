@@ -49,7 +49,7 @@ public class AgentListTool implements BaseTool {
         return "只读查询当前 Agent 直接派发的子 Agent；"
                 + "用于用户明确询问状态或需要恢复子 Agent 身份时按需查询；"
                 + "后台完成会自动通知，不要为了等待结果反复轮询。"
-                + "不唤醒、不停止；唤醒用 SendMessage，停止用 TaskStop。不列孙级 Agent。";
+                + "不唤醒、不停止；唤醒用 send_message，停止用 task_stop。不列孙级 Agent。";
     }
 
     @Override
@@ -118,11 +118,11 @@ public class AgentListTool implements BaseTool {
             fields.put("truncated", truncated);
             fields.put("agents", agents);
             fields.put("message", "只列出当前 Agent 直接派发的子 Agent；"
-                    + "唤醒用 SendMessage，停止用 TaskStop。");
+                    + "唤醒用 send_message，停止用 task_stop。");
             return ToolResultPayload.okData(TaskToolNames.AGENT_LIST, fields);
         } catch (Exception e) {
             log.warn("AgentList failed", e);
-            String msg = "AgentList 失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            String msg = "agent_list 失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
             return ToolResultPayload.failureFrom(msg, null);
         }
     }

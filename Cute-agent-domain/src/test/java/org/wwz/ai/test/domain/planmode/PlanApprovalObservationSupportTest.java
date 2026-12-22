@@ -29,7 +29,7 @@ public class PlanApprovalObservationSupportTest {
     public void missingToolCallIdIsRepairedForExitPlanMode() {
         ToolCall exitPlanMode = ToolCall.builder()
                 .id("")
-                .function(ToolCall.Function.builder().name("ExitPlanMode").arguments("{}").build())
+                .function(ToolCall.Function.builder().name("exit_plan_mode").arguments("{}").build())
                 .build();
         Message assistant = Message.fromToolCalls("submit plan", List.of(exitPlanMode));
 

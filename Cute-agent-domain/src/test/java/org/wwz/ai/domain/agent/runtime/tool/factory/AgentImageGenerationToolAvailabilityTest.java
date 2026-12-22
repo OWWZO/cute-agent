@@ -62,7 +62,7 @@ public class AgentImageGenerationToolAvailabilityTest {
                 null)
                 .buildForReact(context, request);
 
-        Assert.assertFalse(tools.getToolMap().containsKey("image_generation_tool"));
+        Assert.assertFalse(tools.getToolMap().containsKey("image_generation"));
     }
 
     @Test
@@ -106,6 +106,6 @@ public class AgentImageGenerationToolAvailabilityTest {
                 null)
                 .buildForReact(context, request);
 
-        Assert.assertFalse(tools.getToolMap().containsKey("image_generation_tool"));
+        Assert.assertFalse(tools.getToolMap().containsKey("image_generation"));
     }
 }

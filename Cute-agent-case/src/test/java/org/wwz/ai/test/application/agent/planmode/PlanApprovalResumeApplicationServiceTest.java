@@ -18,14 +18,14 @@ public class PlanApprovalResumeApplicationServiceTest {
                 .id("")
                 .type("function")
                 .function(ToolCall.Function.builder()
-                        .name("ExitPlanMode")
+                        .name("exit_plan_mode")
                         .arguments("{}")
                         .build())
                 .build();
         List<Message> working = List.of(
                 Message.fromToolCalls("submit plan", List.of(exitPlanMode)),
                 Message.toolMessage(
-                        "{\"tool\":\"ExitPlanMode\",\"status\":\"waiting_user_input\"}",
+                        "{\"tool\":\"exit_plan_mode\",\"status\":\"waiting_user_input\"}",
                         "",
                         null)
         );

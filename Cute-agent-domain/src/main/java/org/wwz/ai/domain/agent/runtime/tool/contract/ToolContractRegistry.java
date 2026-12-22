@@ -35,7 +35,7 @@ public final class ToolContractRegistry {
             "workspace_edit", 100_000,
             "workspace_glob", 100_000,
             "workspace_list", 20_000,
-            "WebSearch", 20_000
+            "web_search", 20_000
     );
 
     private ToolContractRegistry() {
@@ -59,6 +59,7 @@ public final class ToolContractRegistry {
         if (StringUtils.isBlank(toolName)) {
             return synthesize("", "", Map.of());
         }
+        toolName = ToolNameAliases.canonicalize(toolName);
         BaseTool local = findLocalTool(toolName, context);
         if (local != null) {
             return resolve(local, context);
@@ -95,6 +96,7 @@ public final class ToolContractRegistry {
         if (StringUtils.isBlank(toolName)) {
             return mergeBudget("", null);
         }
+        toolName = ToolNameAliases.canonicalize(toolName);
         BaseTool local = findLocalTool(toolName, context);
         if (local == null) {
             return mergeBudget(toolName, null);
@@ -110,6 +112,7 @@ public final class ToolContractRegistry {
         if (StringUtils.isBlank(toolName)) {
             return Map.of();
         }
+        toolName = ToolNameAliases.canonicalize(toolName);
         BaseTool local = findLocalTool(toolName, context);
         if (local == null) {
             return Map.of();
@@ -131,6 +134,7 @@ public final class ToolContractRegistry {
         if (StringUtils.isBlank(toolName)) {
             return ToolInputRules.empty();
         }
+        toolName = ToolNameAliases.canonicalize(toolName);
         BaseTool local = findLocalTool(toolName, context);
         if (local == null) {
             return ToolInputRules.empty();
@@ -152,12 +156,13 @@ public final class ToolContractRegistry {
         if (collection == null) {
             return null;
         }
-        BaseTool local = collection.getTool(toolName);
+        String canonicalName = ToolNameAliases.canonicalize(toolName);
+        BaseTool local = collection.getTool(canonicalName);
         if (local != null) {
             return local;
         }
         DeferredToolCatalog catalog = collection.getDeferredToolCatalog();
-        DeferredToolEntry entry = catalog == null ? null : catalog.get(toolName);
+        DeferredToolEntry entry = catalog == null ? null : catalog.get(canonicalName);
         return entry == null ? null : entry.getLocalTool();
     }
 
@@ -269,7 +274,8 @@ public final class ToolContractRegistry {
     }
 
     private static int defaultCapForName(String name) {
-        return LEGACY_NAME_CAPS.getOrDefault(name, ToolResultBudgetPolicy.DEFAULT_MAX_BYTES);
+        return LEGACY_NAME_CAPS.getOrDefault(
+                ToolNameAliases.canonicalize(name), ToolResultBudgetPolicy.DEFAULT_MAX_BYTES);
     }
 
     private static ToolContract synthesize(String name, String description, Map<String, Object> inputSchema) {

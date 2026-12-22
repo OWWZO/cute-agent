@@ -226,6 +226,13 @@ session_id 形如 `sh_` + 32 位十六进制（共 35 字符），原 32 长度�
 旧会话里的旧工具结果与旧 diff 不保证按新结构完整展示，这是已接受的产品取舍。
 不再存在 `ai_agent_tool_invocation_ws_contract_backup_20261221` 备份表或历史迁移脚本。
 
+工具名统一（2026-12-22）：`ai_agent_tool_invocation.tool_name` 与
+`ai_agent_sub_agent_definition` 的 `allowed_tools_json` / `disallowed_tools_json` /
+`deferred_tools_json` 中的已知原生工具旧名（PascalCase 与 `image_generation_tool` /
+`multimodalagent_tool`）由 `20261222_tool_name_snake_case.sql` 迁移为 canonical snake_case；
+未知工具名（含 `mcp__server__tool`）保持原样。运行时读取边界仍通过 `ToolNameAliases`
+兼容历史旧名，但新账本只写 canonical 名称。
+
 ### `ai_agent_artifact`
 
 | 字段 | 含义 |

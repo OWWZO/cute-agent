@@ -1,10 +1,10 @@
 ---
-title: multimodalagent_tool 远端流式检索契约
+title: multimodal_agent 远端流式检索契约
 type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-22
 verified_commit: 86e17304
 scope: domain multimodal agent tool
 source_zread:
@@ -12,11 +12,11 @@ supersedes:
 superseded_by:
 ---
 
-# multimodalagent_tool 远端流式检索契约
+# multimodal_agent 远端流式检索契约
 
 ## 适用范围
 
-`multimodalagent_tool` 调用远端多模态知识检索服务，把 SSE token 流收口成同步工具结果，并把最终 Markdown 登记为 artifact。
+`multimodal_agent`（旧名 `multimodalagent_tool` 仅作为入口 alias）调用远端多模态知识检索服务，把 SSE token 流收口成同步工具结果，并把最终 Markdown 登记为 artifact。
 
 ## 证据基线
 

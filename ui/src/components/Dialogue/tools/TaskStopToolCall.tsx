@@ -45,7 +45,7 @@ export const TaskStopToolCall = memo(function TaskStopToolCall({
       name={isRunning ? "正在停止任务" : "停止任务"}
       argNode={
         <code className="min-w-0 truncate font-mono">
-          {display.taskId || model.toolName || "TaskStop"}
+          {display.taskId || model.toolName || "task_stop"}
         </code>
       }
       animateSummary={isRunning}

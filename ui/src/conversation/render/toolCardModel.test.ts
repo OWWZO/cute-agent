@@ -166,7 +166,7 @@ describe("toolCardModel", () => {
   it("AgentList 查询结果不得渲染为 Agent 卡", () => {
     const model = toToolCardModel(
       row({
-        toolName: "AgentList",
+        toolName: "agent_list",
         status: "success",
         inputText: "{}",
         input: {},
@@ -186,7 +186,7 @@ describe("toolCardModel", () => {
   it("无真实派发身份的 agent display 也降级为普通工具卡", () => {
     const model = toToolCardModel(
       row({
-        toolName: "AgentList",
+        toolName: "agent_list",
         status: "success",
         inputText: "{}",
         output: {
@@ -205,7 +205,7 @@ describe("toolCardModel", () => {
   it("SendMessage resumed_background 的 agent display 生成 Agent 卡", () => {
     const model = toToolCardModel(
       row({
-        toolName: "SendMessage",
+        toolName: "send_message",
         status: "success",
         inputText: '{"to":"agent-1","summary":"续跑","message":"继续"}',
         output: {

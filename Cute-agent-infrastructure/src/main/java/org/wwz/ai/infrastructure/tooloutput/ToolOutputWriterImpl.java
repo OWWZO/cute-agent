@@ -16,6 +16,7 @@ import org.wwz.ai.domain.agent.ledger.model.tooloutput.MultimodalAgentToolOutput
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolOutputNames;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolOutputPersistCommand;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolStructuredOutput;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 import org.wwz.ai.domain.agent.ledger.tooloutput.ToolOutputWriter;
 import org.wwz.ai.infrastructure.dao.cute.IToolOutputCanvasPublishDao;
 import org.wwz.ai.infrastructure.dao.cute.IToolOutputCodeInterpreterDao;
@@ -173,10 +174,10 @@ public class ToolOutputWriterImpl implements ToolOutputWriter {
 
     private String resolveToolName(ToolOutputPersistCommand command) {
         if (StringUtils.isNotBlank(command.getToolName())) {
-            return command.getToolName();
+            return ToolNameAliases.canonicalize(command.getToolName());
         }
         ToolStructuredOutput structuredOutput = command.getStructuredOutput();
-        return structuredOutput == null ? "" : structuredOutput.getToolName();
+        return structuredOutput == null ? "" : ToolNameAliases.canonicalize(structuredOutput.getToolName());
     }
 
     private void handleInsertResult(ToolOutputPersistCommand command, int inserted, boolean strict) {

@@ -82,7 +82,7 @@ public class ToolContractCoverageTest {
         Assert.assertEquals(20_000,
                 contractOf(tools, context, "workspace_list").getResultBudget().getMaxModelBytes());
         Assert.assertEquals(20_000,
-                contractOf(tools, context, "WebSearch").getResultBudget().getMaxModelBytes());
+                contractOf(tools, context, "web_search").getResultBudget().getMaxModelBytes());
         Assert.assertEquals(256 * 1024,
                 contractOf(tools, context, "workspace_read").getResultBudget().getMaxModelBytes());
         Assert.assertEquals(30_000,
@@ -126,7 +126,7 @@ public class ToolContractCoverageTest {
     @Test
     public void agentListStaysReadOnlySessionTool() {
         ToolCollection tools = MaximalToolCollectionFixture.build();
-        ToolContract agentList = contractOf(tools, tools.getAgentContext(), "AgentList");
+        ToolContract agentList = contractOf(tools, tools.getAgentContext(), "agent_list");
 
         Assert.assertTrue(agentList.readOnly());
         Assert.assertFalse(agentList.destructive());

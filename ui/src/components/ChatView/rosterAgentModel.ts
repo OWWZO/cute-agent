@@ -66,7 +66,7 @@ export function rosterItemToAgentCardModel(
   return {
     rowId: `subagent:${item.id}`,
     toolCallId: item.toolCallId || item.id,
-    toolName: "Agent",
+    toolName: "agent",
     status: cardStatus(item.state),
     inputText: JSON.stringify({
       description: item.name,

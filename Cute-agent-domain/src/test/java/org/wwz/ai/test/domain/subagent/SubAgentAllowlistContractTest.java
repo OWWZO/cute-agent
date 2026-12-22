@@ -13,7 +13,7 @@ import java.util.Set;
 
 /**
  * allowedTools 的契约：null / "*" 表示全部业务工具，显式空集合表示不允许业务工具。
- * Agent / TaskStop / SendMessage 是运行时管理契约，不参与 allowlist。
+ * agent / task_stop / send_message 是运行时管理契约，不参与 allowlist。
  */
 public class SubAgentAllowlistContractTest {
 
@@ -32,9 +32,9 @@ public class SubAgentAllowlistContractTest {
         Assert.assertFalse("空 allowlist 不得继承父级本地工具",
                 child.getToolMap().containsKey("workspace_write"));
         Assert.assertTrue("空 allowlist 不得继承父级 MCP 工具", child.getMcpToolMap().isEmpty());
-        Assert.assertTrue("管理工具不受 allowlist 控制", child.getToolMap().containsKey("Agent"));
-        Assert.assertTrue("管理工具不受 allowlist 控制", child.getToolMap().containsKey("TaskStop"));
-        Assert.assertTrue("管理工具不受 allowlist 控制", child.getToolMap().containsKey("SendMessage"));
+        Assert.assertTrue("管理工具不受 allowlist 控制", child.getToolMap().containsKey("agent"));
+        Assert.assertTrue("管理工具不受 allowlist 控制", child.getToolMap().containsKey("task_stop"));
+        Assert.assertTrue("管理工具不受 allowlist 控制", child.getToolMap().containsKey("send_message"));
     }
 
     @Test
@@ -66,15 +66,15 @@ public class SubAgentAllowlistContractTest {
                 .agentType("data-query")
                 .build();
         ToolCollection parent = parentTools();
-        parent.addTool(new StubTool("Agent"));
-        parent.addTool(new StubTool("TaskStop"));
-        parent.addTool(new StubTool("SendMessage"));
+        parent.addTool(new StubTool("agent"));
+        parent.addTool(new StubTool("task_stop"));
+        parent.addTool(new StubTool("send_message"));
 
         ToolCollection child = SubAgentToolFilter.filter(parent, definition);
 
-        Assert.assertFalse(child.getToolMap().containsKey("Agent"));
-        Assert.assertFalse(child.getToolMap().containsKey("TaskStop"));
-        Assert.assertFalse(child.getToolMap().containsKey("SendMessage"));
+        Assert.assertFalse(child.getToolMap().containsKey("agent"));
+        Assert.assertFalse(child.getToolMap().containsKey("task_stop"));
+        Assert.assertFalse(child.getToolMap().containsKey("send_message"));
         Assert.assertTrue(child.getToolMap().containsKey("workspace_read"));
     }
 

@@ -23,6 +23,7 @@ import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolFileRef;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolOutputNames;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolOutputView;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolStructuredOutput;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 import org.wwz.ai.domain.agent.ledger.replay.ArtifactRelativePath;
 import org.wwz.ai.domain.agent.ledger.tooloutput.ToolOutputReader;
 import org.wwz.ai.infrastructure.dao.cute.IArtifactLedgerDao;
@@ -74,6 +75,7 @@ public class ToolOutputReaderImpl implements ToolOutputReader {
         if (StringUtils.isBlank(toolName) || toolInvocationId == null) {
             return Optional.empty();
         }
+        toolName = ToolNameAliases.canonicalize(toolName);
         // 已有 invocation 主键时直接命中对应输出表，避免跨表扫描；未知工具按“没有结构化输出”处理。
         return switch (toolName) {
             case ToolOutputNames.DEEP_SEARCH -> Optional.ofNullable(toDeepSearchOutput(deepSearchDao.queryByToolInvocationId(toolInvocationId)));
@@ -95,13 +97,15 @@ public class ToolOutputReaderImpl implements ToolOutputReader {
 
         Map<String, Set<Long>> invocationIdsByTool = new LinkedHashMap<>();
         for (ToolInvocationView invocation : invocations) {
-            if (invocation == null
-                    || invocation.getId() == null
-                    || !ToolOutputNames.isPersistedTool(invocation.getToolName())) {
+            if (invocation == null || invocation.getId() == null) {
+                continue;
+            }
+            String toolName = ToolNameAliases.canonicalize(invocation.getToolName());
+            if (!ToolOutputNames.isPersistedTool(toolName)) {
                 continue;
             }
             invocationIdsByTool
-                    .computeIfAbsent(invocation.getToolName(), ignored -> new LinkedHashSet<>())
+                    .computeIfAbsent(toolName, ignored -> new LinkedHashSet<>())
                     .add(invocation.getId());
         }
         if (invocationIdsByTool.isEmpty()) {

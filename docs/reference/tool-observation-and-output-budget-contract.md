@@ -68,7 +68,7 @@ superseded_by:
 
 工具可以只登记文本投影器（`ToolObservationFormatter.PROJECTORS`），
 也可以在 `ToolResultPayload.modelContent` 中显式构造多块结果。
-`workspace_read`、`browser` / `agent_browser`、`image_generation_tool`、
+`workspace_read`、`browser` / `agent_browser`、`image_generation`、
 `get_ui_components`、`skill_view` 属于显式构造内容块的路径。
 外部 MCP 工具由 `McpToolResultFormatter` 在调用返回处显式构造 `ToolResultPayload.modelContent`：
 文本、图片、音频占位、嵌入资源、`ResourceLink` 与 `structuredContent` 都进入内容块，
@@ -94,7 +94,7 @@ superseded_by:
 | `workspace_read` | 256KB | 256KB | `TRUNCATE` |
 | `workspace_write` / `workspace_edit` | 1MB | 100KB | `TRUNCATE` |
 | `workspace_glob` | 100KB | 100KB | `ARTIFACT` |
-| `workspace_grep` / `workspace_list` / `WebSearch` | 20,000 | 20,000 | `ARTIFACT` |
+| `workspace_grep` / `workspace_list` / `web_search` | 20,000 | 20,000 | `ARTIFACT` |
 
 `maxModelBytes` 按 UTF-8 编码后的真实字节数计量（中文 3 字节/字，约 10,000 字），
 截断不会切碎多字节字符，续读信封里的 KB 也按真实字节计算。
@@ -141,9 +141,9 @@ superseded_by:
 
 字段裁剪标准：保留失败原因、正文、路径、计数、分页游标、行号与可执行下一步；丢弃 `tool`、`ok`、`duration_ms`、`requestId`、`sessionId`、`toolCallId`、毫秒时间戳、恒为 `false` 的标记、空数组与空对象。
 
-WebSearch 投影（`ToolObservationFormatter.projectWebSearch`）：整次搜索开头最多出现一次 `Time filter: <start>..<end> (<applied by provider | query hint only | not applied>)` 与 `Image results: returned as URLs | not supported by provider`；每条 hit 只输出标题、URL、截断到 300 字符的 snippet、`Published`（缺失写 `unknown`）、有值时的 `Author`、最多 6 条图片 URL；`timeFilter` / `imageResult` 不在每条 hit 重复，`faviconUrl` / `canonicalUrl` / `normalizedUrl` 不进入模型文本。DeepSearch observation 的 `## Sources` 在来源标题后只附有效短年份（`unknown` 不附）；报告正文后若存在 `reportFileName`，追加 `## Output File`：`reportSaved=true`（报告已写入当前会话工作区并完成产物登记）时提示“报告已保存到工作区：<name>。直接引用该文件，无需重复写入。”，否则提示“报告文件：<name>（上传状态未确认，请勿声称已落盘）。”，避免模型在已落盘后重复写入或把未确认上传说成已保存。
+`web_search` 投影（`ToolObservationFormatter.projectWebSearch`）：整次搜索开头最多出现一次 `Time filter: <start>..<end> (<applied by provider | query hint only | not applied>)` 与 `Image results: returned as URLs | not supported by provider`；每条 hit 只输出标题、URL、截断到 300 字符的 snippet、`Published`（缺失写 `unknown`）、有值时的 `Author`、最多 6 条图片 URL；`timeFilter` / `imageResult` 不在每条 hit 重复，`faviconUrl` / `canonicalUrl` / `normalizedUrl` 不进入模型文本。DeepSearch observation 的 `## Sources` 在来源标题后只附有效短年份（`unknown` 不附）；报告正文后若存在 `reportFileName`，追加 `## Output File`：`reportSaved=true`（报告已写入当前会话工作区并完成产物登记）时提示“报告已保存到工作区：<name>。直接引用该文件，无需重复写入。”，否则提示“报告文件：<name>（上传状态未确认，请勿声称已落盘）。”，避免模型在已落盘后重复写入或把未确认上传说成已保存。
 
-产物类工具（`code_execution` / `data_analysis` / `image_generation` / `image_generation_tool`）的 `files:` 只保留相对路径；`produced_files[].url` 仍保留在 `tool_result` 给前端/账本使用，不再进入模型观察文本，避免把文件服务 URL 塞回上下文。
+产物类工具（`code_execution` / `data_analysis` / `image_generation`）的 `files:` 只保留相对路径；`produced_files[].url` 仍保留在 `tool_result` 给前端/账本使用，不再进入模型观察文本，避免把文件服务 URL 塞回上下文。
 
 ## 前端展示
 

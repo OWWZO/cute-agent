@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-12-15
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-22
 verified_commit: working-tree
 scope: domain tool contract + registry + budget + plan-mode gate
 source_zread:
@@ -38,6 +38,7 @@ superseded_by:
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/contract/ToolContract.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/contract/ToolContractRegistry.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/contract/ToolContracts.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/contract/ToolNameAliases.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/ToolObservationBudget.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/planmode/PlanModeToolPolicy.java`
 - 保护测试：
@@ -75,7 +76,7 @@ superseded_by:
 `ToolContractRegistry` 是唯一解析入口：
 
 1. `resolve(BaseTool, AgentContext)`：读取工具声明，补齐名称、描述、入参 schema、权限与预算默认值。
-2. `resolve(String, AgentContext)`：按本地工具 → MCP 工具 → 延迟工具顺序查找；找不到时合成保守契约。
+2. `resolve(String, AgentContext)`：先用 `ToolNameAliases.canonicalize` 归一旧工具名，再按本地工具 → MCP 工具 → 延迟工具顺序查找；找不到时合成保守契约。
 3. `resolveResultBudget(String, AgentContext)`：预算热路径，只解析结果预算，不重算描述与参数 schema。
 4. `resolveInputRules(String, AgentContext)`：入参热路径，只解析 schema、`aliases` 与 `inputValidator`；
    MCP / 未知工具返回空规则，不把供应商 schema 当成我们的契约。
@@ -88,32 +89,32 @@ superseded_by:
 - 结果预算默认 30,000 **UTF-8 字节**、预览 2,000 字符、`strategy=ARTIFACT`、`artifactEnabled=true`；
   二进制媒体总量默认上限 `maxMediaBytes=40MB`。
 - 超时默认 `none`；取消默认 `supported=false`；trace 默认开启且记录摘要。
-- 只有工具名、拿不到工具实例的旧调用方（如预算单测）仍按兼容表取预算：`workspace_read=262,144`、`workspace_write/workspace_edit/workspace_glob=100,000`、`workspace_grep/workspace_list/WebSearch=20,000`；工具实例存在时以工具声明的契约为准。
+- 只有工具名、拿不到工具实例的旧调用方（如预算单测）仍按兼容表取预算：`workspace_read=262,144`、`workspace_write/workspace_edit/workspace_glob=100,000`、`workspace_grep/workspace_list/web_search=20,000`；工具实例存在时以工具声明的契约为准。
 
 ## 运行时消费
 
 | 消费方 | 行为 |
 |---|---|
 | `ToolObservationBudget` | 通过 `resolveResultBudget` 读取 `maxModelBytes`（按 UTF-8 字节）、`maxMediaBytes`、`previewChars`、`strategy`、`artifactEnabled`；`CAPS_BY_TOOL` 硬编码表已移除 |
-| `PlanModeToolPolicy` | 当 `AgentContext` 带工具集合且契约显式声明 `allowedInPlanMode` 时优先采信契约；`null` 时回退既有规则（如 `workspace_write/edit` 仅放行 `.cute/plan.md`、`ToolCall` 递归复检） |
+| `PlanModeToolPolicy` | 当 `AgentContext` 带工具集合且契约显式声明 `allowedInPlanMode` 时优先采信契约；`null` 时回退既有规则（如 `workspace_write/edit` 仅放行 `.cute/plan.md`、`tool_call` 递归复检） |
 | `ToolExecutionPipeline` | 执行前按 `inputSchema` + `inputValidator` 校验入参并归一旧别名，非法入参返回结构化 `invalid_arguments`；成功载荷按 `outputSchema` 校验，结果写入 `ToolResultPayload.outputSchemaValidated`；不匹配只记告警，不改写 `llmData` 与模型可见文本 |
 | `ToolBatchRunner` | `concurrentSafe` 已声明，调度器当前仍按既有并行策略执行，未引入新的串行化行为 |
 | `ToolObservationFormatter` | 仍使用现有投影器表；P2 起与 `outputSchema` 对齐 |
 
 ## 当前声明摘要
 
-- 只读工具（`workspace_read/list/glob/grep`、`WebSearch`、`WebFetch`、`deep_search`、`skill_view`、`skills_search`、`AgentList`、数据目录工具、MCP 资源工具等）：`readOnly=true`、`riskLevel=LOW`。
-- 写入/执行工具：`workspace_write/edit` 为 `WORKSPACE` 且 destructive；`bash`、`code_execution`、`host_cli`、`code_mode`、浏览器工具为 `SYSTEM` 且 destructive；`run_sql`、`canvas_publish`、`image_generation_tool` 为 `WORKSPACE` 非破坏性。
-- 会话/协议工具：`Agent`、`SendMessage`、`TaskStop`、`TodoWrite`、`EnterPlanMode`、`ExitPlanMode`、`AgentList` 为 `SESSION`；`AskUserQuestion`、`RequestDesktopControl` 为 `USER_INTERACTION`；`ToolCall` 为 `SESSION` 且 Plan Mode 交给递归规则。
-- 预算：`workspace_read`（256KB、`TRUNCATE`）、`workspace_write` / `workspace_edit`（1MB inline / 100KB model、`TRUNCATE`）、`workspace_glob`（100KB、`ARTIFACT`）、`workspace_grep` / `workspace_list` / `WebSearch`（20,000 字节、`ARTIFACT`）；其余工具默认 30,000 字节；媒体总量上限 40MB。
-- `TaskStop`：模型 schema 只暴露 `agent_id` / `session_id`；旧参数 `task_id` 通过 `aliases` 兼容并记录 deprecation 日志，停止操作在同一锁内完成「查行 + 校验 + 落终态」。
-- 超时：`bash`（默认/上限取 `SkillRuntimeOptions`）、`code_execution`（120s/600s）、`host_cli`（120s/300s）、浏览器工具（取 `OpenCliProperties`）、`WebFetch`（120s）、`deep_search`（20min）、`image_ocr`（320s）、`image_generation_tool`（15min）、`workspace_grep`（默认 30s，可由 `cute.workspace.grep.timeoutMs` 覆盖）。
-- 取消：上述长任务声明 `supported=true`，清理级别为 `BEST_EFFORT`；`Agent` 为 `REQUIRED`。
+- 只读工具（`workspace_read/list/glob/grep`、`web_search`、`web_fetch`、`deep_search`、`skill_view`、`skills_search`、`agent_list`、数据目录工具、MCP 资源工具等）：`readOnly=true`、`riskLevel=LOW`。
+- 写入/执行工具：`workspace_write/edit` 为 `WORKSPACE` 且 destructive；`bash`、`code_execution`、`host_cli`、`code_mode`、浏览器工具为 `SYSTEM` 且 destructive；`run_sql`、`canvas_publish`、`image_generation` 为 `WORKSPACE` 非破坏性。
+- 会话/协议工具：`agent`、`send_message`、`task_stop`、`todo_write`、`enter_plan_mode`、`exit_plan_mode`、`agent_list` 为 `SESSION`；`ask_user_question`、`request_desktop_control` 为 `USER_INTERACTION`；`tool_call` 为 `SESSION` 且 Plan Mode 交给递归规则。
+- 预算：`workspace_read`（256KB、`TRUNCATE`）、`workspace_write` / `workspace_edit`（1MB inline / 100KB model、`TRUNCATE`）、`workspace_glob`（100KB、`ARTIFACT`）、`workspace_grep` / `workspace_list` / `web_search`（20,000 字节、`ARTIFACT`）；其余工具默认 30,000 字节；媒体总量上限 40MB。
+- `task_stop`：模型 schema 用 `oneOf` 表达 `agent_id` / `session_id` 恰好二选一，不增加 `not`；旧参数 `task_id` 通过执行入口的 deprecated alias 兼容并记录 WARN 日志（schema 不暴露）；执行层保留二选一防御判断，停止操作在同一锁内完成「查行 + 校验 + 落终态」。
+- 超时：`bash`（默认/上限取 `SkillRuntimeOptions`）、`code_execution`（120s/600s）、`host_cli`（120s/300s）、浏览器工具（取 `OpenCliProperties`）、`web_fetch`（120s）、`deep_search`（20min）、`image_ocr`（320s）、`image_generation`（15min）、`workspace_grep`（默认 30s，可由 `cute.workspace.grep.timeoutMs` 覆盖）。
+- 取消：上述长任务声明 `supported=true`，清理级别为 `BEST_EFFORT`；`agent` 为 `REQUIRED`。
 
 ## 输出 schema 与校验
 
-核心工具（`workspace_read/write/edit/list/glob/grep`、`bash`、`WebSearch`、`WebFetch`、
-`TodoWrite`、`Agent`、`AgentList`、`TaskStop`、`SendMessage`、`AskUserQuestion`、
+核心工具（`workspace_read/write/edit/list/glob/grep`、`bash`、`web_search`、`web_fetch`、
+`todo_write`、`agent`、`agent_list`、`task_stop`、`send_message`、`ask_user_question`、
 `skill_view`、`skills_search`）已声明 `outputSchema`，定义集中在
 `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/contract/ToolOutputSchemas.java`。
 
@@ -124,7 +125,7 @@ superseded_by:
 - 校验结果：通过时 `outputSchemaValidated=true`，不匹配时 `outputSchemaValidated=false` 并记录
   `tool output schema mismatch` 告警；**不改写 `llmData`、`tool_result` 与 `llm_observe`**。
 - 严格度：`ToolOutputSchemas.obj()` 生成 `additionalProperties: false`，未知业务字段会导致校验失败；顶层传输字段 `tool` / `ok` 显式允许，不误伤 `okData`；`structuredOutput` 账本通道保持原样。
-- 边界：`AskUserQuestion` 是让出类工具，成功路径通过 `UserInputRequiredException` 返回问题清单；
+- 边界：`ask_user_question` 是让出类工具，成功路径通过 `UserInputRequiredException` 返回问题清单；
   其 `outputSchema` 描述该问题清单形状，由 `ToolOutputSchemaTest` 校验，不走 `ToolResultPayload` 通道。
 
 ## 入参校验与别名归一
@@ -137,7 +138,7 @@ superseded_by:
   类型判定与 `ToolArgs` 的宽松语义一致，`"120"` 视为整数、`"true"` 视为布尔；
   可选字段显式传 `null` 视为未提供。
 - 语义校验：工具在契约里声明的 `inputValidator` 负责数量、长度、互斥参数等硬约束
-  （目前 `SendMessage` 的长度上限、`AskUserQuestion` 的题数/选项数）。
+  （目前 `send_message` 的长度上限、`ask_user_question` 的题数/选项数）。
 - 失败形态：错误码固定 `invalid_arguments`，`detail` 带 `tool`、`errorCode`、`message`、`field` 与
   `suggestion`；模型能直接按字段修正后重试。
 - 取值边界默认不拦：`minimum/maxLength/minItems` 这类关键字在结构校验阶段被忽略，
@@ -151,15 +152,18 @@ superseded_by:
 |---|---|
 | `workspace_list` | `file_path`/`filePath` → `path` |
 | `bash` | `timeout` → `timeout_sec` |
-| `TaskStop` | `task_id` → `agent_id`（deprecated 兼容别名，schema 不暴露） |
+| `task_stop` | `task_id` → `agent_id`（deprecated 兼容别名，schema 不暴露） |
 
 `workspace_read`、`workspace_write`、`workspace_edit`、`workspace_glob`、`workspace_grep` 已于 2026-12-21 对齐 ZCode 字段（`file_path/offset/limit`、`old_string/new_string/replace_all`、`pattern/path`、`glob/output_mode/...`），不再声明旧别名；2026-12-22 审核修复后，旧历史工具结果不迁移、不做兼容读，旧 diff 不保证完整展示。
 
 ## 兼容边界与未完成阶段
 
 - 五工具保留 `workspace_*` 工具名，但入参/出参与模型可见文本按 ZCode 对齐；`tool-contract-baseline.json` 锁定每个装配工具的 schema 指纹并已同步更新。
+- 原生工具名统一为 snake_case；旧名只在入口和读取边界经 `ToolNameAliases` 归一化，不保留双注册、双 schema 或旧执行链路；MCP `mcp__server__tool` 不变。
+- 本轮不统一模型可见输出 envelope；`ToolResultPayload`、Agent 与 Web 工具的业务返回结构保持各自现有契约。
+- 2026-12-22 入参契约修复：`task_stop` 用 `oneOf`；`exit_plan_mode` 的 `plan` 必填且执行不再从 `.cute/plan.md` 或 state 兜底；`agent` 的 `description` 必填失败、`subagent_type` 动态 enum 且省略默认 `general-purpose`；`image_generation` 删除模型入参 `mode`，按 `fileNames` 推导文生图/图生图；`deep_search.reportFileName` 必填并明确 `.md` 自动补全后总长度 ≤ 20 字符（含 `.md`）。
 - 保留工作区路径边界；不引入 ZCode 的 `providerNative`、动态工作流、Agent `outputFile`。
-- 保留 `AgentList`，不降级、不改逻辑。
+- 保留 `agent_list`，不降级、不改逻辑。
 - 五文件工具的 PDF / 视频 / notebook 解析、`gitDiff` 与 `perf` 后置到 P7；其余工具的字段扩展按各自计划推进。
 
 ## 新增工具检查清单

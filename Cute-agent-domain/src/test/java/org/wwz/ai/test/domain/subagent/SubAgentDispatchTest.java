@@ -62,8 +62,8 @@ public class SubAgentDispatchTest {
         Assert.assertFalse(child.getToolMap().containsKey("workspace_write"));
         Assert.assertFalse(child.getToolMap().containsKey("file_tool"));
         Assert.assertTrue(child.getToolMap().containsKey(AgentDispatchTool.NAME));
-        Assert.assertTrue(child.getToolMap().containsKey("TaskStop"));
-        Assert.assertTrue(child.getToolMap().containsKey("SendMessage"));
+        Assert.assertTrue(child.getToolMap().containsKey("task_stop"));
+        Assert.assertTrue(child.getToolMap().containsKey("send_message"));
     }
 
     @Test
@@ -90,9 +90,9 @@ public class SubAgentDispatchTest {
                 parent, gp, org.wwz.ai.domain.agent.runtime.subagent.SubAgentTreeLimits.MAX_DELEGATION_DEPTH);
 
         Assert.assertFalse(child.getToolMap().containsKey(AgentDispatchTool.NAME));
-        Assert.assertTrue(child.getToolMap().containsKey("TaskStop"));
-        Assert.assertTrue(child.getToolMap().containsKey("AgentList"));
-        Assert.assertTrue(child.getToolMap().containsKey("SendMessage"));
+        Assert.assertTrue(child.getToolMap().containsKey("task_stop"));
+        Assert.assertTrue(child.getToolMap().containsKey("agent_list"));
+        Assert.assertTrue(child.getToolMap().containsKey("send_message"));
     }
 
     @Test
@@ -108,8 +108,8 @@ public class SubAgentDispatchTest {
 
         Assert.assertTrue(child.getToolMap().containsKey("file_tool"));
         Assert.assertTrue(child.getToolMap().containsKey(AgentDispatchTool.NAME));
-        Assert.assertTrue(child.getToolMap().containsKey("TaskStop"));
-        Assert.assertTrue(child.getToolMap().containsKey("SendMessage"));
+        Assert.assertTrue(child.getToolMap().containsKey("task_stop"));
+        Assert.assertTrue(child.getToolMap().containsKey("send_message"));
     }
 
     @Test
@@ -224,7 +224,7 @@ public class SubAgentDispatchTest {
         Assert.assertEquals(java.util.List.of("description", "prompt"), params.get("required"));
         Assert.assertEquals("A short (3-5 word) description of the task",
                 ((Map<?, ?>) ((Map<?, ?>) params.get("properties")).get("description")).get("description"));
-        Assert.assertEquals("The type of specialized agent to use for this task",
+        Assert.assertEquals("Optional. Omit to use general-purpose. Available values are listed in enum.",
                 ((Map<?, ?>) ((Map<?, ?>) params.get("properties")).get("subagent_type")).get("description"));
         Assert.assertEquals("Set to true to run this agent in the background. You will be notified when it completes.",
                 ((Map<?, ?>) ((Map<?, ?>) params.get("properties")).get("run_in_background")).get("description"));

@@ -60,7 +60,7 @@ public class ToolBatchRunnerTest {
     public void agentDispatchIsAlwaysTreatedAsLongRunning() {
         ToolCall call = new ToolCall();
         ToolCall.Function function = new ToolCall.Function();
-        function.setName("Agent");
+        function.setName("agent");
         call.setFunction(function);
 
         Assert.assertTrue(ToolBatchRunner.containsLongRunningTool(List.of(call)));
@@ -76,7 +76,7 @@ public class ToolBatchRunnerTest {
 
         ToolCall agentCall = new ToolCall();
         ToolCall.Function agentFunction = new ToolCall.Function();
-        agentFunction.setName("Agent");
+        agentFunction.setName("agent");
         agentCall.setFunction(agentFunction);
         ToolCall toolCall = new ToolCall();
         ToolCall.Function toolFunction = new ToolCall.Function();

@@ -364,7 +364,7 @@ public class WebFetchStructuredResultTest {
 
         Assert.assertEquals("content_type_unsupported", result.data.get("failureClass"));
         Assert.assertTrue(String.valueOf(result.data.get("hint")).contains("XML/RSS"));
-        Assert.assertTrue(String.valueOf(result.data.get("hint")).contains("不要重复 WebFetch"));
+        Assert.assertTrue(String.valueOf(result.data.get("hint")).contains("不要重复 web_fetch"));
     }
 
     @Test
@@ -416,8 +416,8 @@ public class WebFetchStructuredResultTest {
                 );
 
         Assert.assertTrue(payload.getFailed());
-        Assert.assertTrue(payload.getErrorMsg().startsWith("WebFetch 失败：HTTP 403"));
-        Assert.assertFalse(payload.getErrorMsg().contains("WebFetch 失败：WebFetch 失败："));
+        Assert.assertTrue(payload.getErrorMsg().startsWith("web_fetch 失败：HTTP 403"));
+        Assert.assertFalse(payload.getErrorMsg().contains("web_fetch 失败：web_fetch 失败："));
     }
 
     private static void assertFailureClass(WebFetchTool tool,

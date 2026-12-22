@@ -14,6 +14,7 @@ import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemView;
 import org.wwz.ai.domain.agent.runtime.llm.LlmControlTagSanitizer;
 import org.wwz.ai.domain.agent.runtime.dto.CodeInterpreterResponse;
 import org.wwz.ai.domain.agent.runtime.dto.File;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -56,8 +57,7 @@ public final class ConversationRowMapper {
             "host_cli",
             "bash",
             "code_mode",
-            "image_generation",
-            "image_generation_tool"
+            "image_generation"
     );
 
     /** code_mode 内部调用登记为 code_mode.browser / code_mode.host。 */
@@ -246,7 +246,8 @@ public final class ConversationRowMapper {
     }
 
     private static boolean isLegacyIndexOnlyToolName(String rawToolName) {
-        String normalized = StringUtils.lowerCase(StringUtils.trimToEmpty(rawToolName));
+        String normalized = ToolNameAliases.canonicalize(StringUtils.trimToEmpty(rawToolName))
+                .toLowerCase(java.util.Locale.ROOT);
         return LEGACY_INDEX_ONLY_FILE_TOOL_NAMES.contains(normalized)
                 || normalized.startsWith(CODE_MODE_TOOL_PREFIX);
     }
@@ -1027,7 +1028,7 @@ public final class ConversationRowMapper {
         String toolName = firstText(firstValueFrom(views, "toolName"));
         String subAgentType = firstText(firstValueFrom(views, "subAgentType"));
         String description = firstText(firstValueFrom(views, "subAgentDescription"));
-        boolean dispatch = "Agent".equalsIgnoreCase(toolName)
+        boolean dispatch = "agent".equals(ToolNameAliases.canonicalize(toolName))
                 || StringUtils.isNotBlank(subAgentType)
                 || StringUtils.isNotBlank(description)
                 || StringUtils.startsWith(StringUtils.defaultString(item.getItemId()), "subagent:");

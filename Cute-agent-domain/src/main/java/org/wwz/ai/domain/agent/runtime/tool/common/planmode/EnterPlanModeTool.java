@@ -37,7 +37,7 @@ public class EnterPlanModeTool implements BaseTool {
         return "请求进入 plan mode，用于需探索与设计的复杂任务："
                 + "新功能、多方案权衡、架构改动、多文件重构、需求不清。"
                 + "简单修复/明确指令/纯调研不要进入。"
-                + "进入后应只读探索、写计划到 .cute/plan.md；实现前用 ExitPlanMode 请求用户批准。"
+                + "进入后应只读探索、写计划到 .cute/plan.md；实现前用 exit_plan_mode 请求用户批准。"
                 + "本工具无参数。";
     }
 
@@ -55,8 +55,8 @@ public class EnterPlanModeTool implements BaseTool {
         try {
             if (agentContext.isSubAgent()) {
                 return ToolResultPayload.failure(
-                        "EnterPlanMode 不能在子 Agent 上下文中使用",
-                        "EnterPlanMode tool cannot be used in agent contexts",
+                        "enter_plan_mode 不能在子 Agent 上下文中使用",
+                        "enter_plan_mode tool cannot be used in agent contexts",
                         null,
                         "subagent");
             }
@@ -89,13 +89,13 @@ public class EnterPlanModeTool implements BaseTool {
 
             Map<String, Object> fields = new LinkedHashMap<>();
             fields.put("entered", Boolean.TRUE);
-            fields.put("message", "Entered plan mode. Write the plan to .cute/plan.md, then call ExitPlanMode for approval.");
+            fields.put("message", "Entered plan mode. Write the plan to .cute/plan.md, then call exit_plan_mode for approval.");
             fields.put("planFilePath", planPathHint);
             fields.put("instructions", PlanModePromptInjector.PLAN_MODE_INSTRUCTIONS.trim());
             return ToolResultPayload.okData(TaskToolNames.ENTER_PLAN_MODE, fields);
         } catch (Exception e) {
             log.warn("EnterPlanMode failed", e);
-            String msg = "EnterPlanMode 失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            String msg = "enter_plan_mode 失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
             return ToolResultPayload.failureFrom(msg, null);
         }
     }

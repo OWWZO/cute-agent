@@ -20,8 +20,6 @@ public class ImageGenerationExecuteCommand {
 
     private String prompt;
 
-    private String mode;
-
     /** 输入图片文件名列表（图生图的参考图），不是产出物名。 */
     private List<String> fileNames;
 

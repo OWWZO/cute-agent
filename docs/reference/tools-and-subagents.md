@@ -78,8 +78,8 @@ superseded_by:
 | 层 | 代表对象 | 职责 |
 |---|---|---|
 | 工具目录 | `ToolCollection`、`AgentToolCollectionFactory` | 提供本轮可用工具快照 |
-| Java 内置工具 | Bash、WebFetch、CodeExecution、TodoWrite 等 | 在 Java 运行时侧适配 |
-| MCP 工具 | `ToolSearch`、`ToolDescribe`、`ToolCall`、`McpToolExecutor` | 外部工具发现与调用 |
+| Java 内置工具 | `bash`、`web_fetch`、`code_execution`、`todo_write` 等 | 在 Java 运行时侧适配；旧 PascalCase / `_tool` 名称只作入口 alias |
+| MCP 工具 | `tool_search`、`tool_describe`、`tool_call`、`McpToolExecutor` | 外部工具发现与调用；外部 MCP 名保持 `mcp__server__tool` |
 | Skill 工具 | `skills_search`、`skill_view` | 检索与加载程序性记忆 |
 | Python 工具 | DeepSearch、MRAG、NL2SQL、沙箱、DocGen | 重型工具和产物生成 |
 
@@ -103,13 +103,15 @@ superseded_by:
 3. 后台任务结果以 Session Inbox 为事实源，内存队列只做即时唤醒。
 4. UI 结算与账本结算是两条路径，不能互相冒充。
 5. 创建前拒绝统一返回 `status: "failed"` + 错误，不暴露 `agentId` / `childSessionId` / `childRequestId`；模型面不再输出 `ok` / `tool` / `agentCreated` / `resumable` / `retryable`。
-6. 后台 `Agent` 只有等子会话落库、身份绑定并广播 `subagent_start` 后才返回 `status: "async_launched"` + `isAsync: true`；setup 失败不得留下 running 任务。
+6. 后台 `agent` 只有等子会话落库、身份绑定并广播 `subagent_start` 后才返回 `status: "async_launched"` + `isAsync: true`；setup 失败不得留下 running 任务。
 7. 后台 ACK 即父工具调用完成，终态由后台任务表、Session Inbox、`subagent_end` 与完成通知独立承载，不回写原工具调用账本行；历史旧协议只读兼容。
 8. 不创建临时 Agent 产物目录或 `metadata.json` / `output.txt` / `task.output`；模型可见 JSON/文本不含 `outputFile` / `canReadOutputFile` / `output_file`。
-9. `SendMessage` 的 `to` / `summary` / `message` 均必填，输出 `status` / `messageId` / `agentId` / `delivery`（`queued` / `steered` / `resumed_background`）/ `message`，续跑附 `taskId`；对不存在的子会话返回“从未成功创建”，无工作记忆返回“无可恢复工作记忆”，记忆查询异常不得伪装成无记忆。
-10. `TaskStop` 模型面只暴露 `agent_id`（子 Agent 的 `agentId`），不保留旧 `task_id` 别名，不暴露 `recursive`；`AgentList` 保留原参数、执行逻辑与返回结构，仅用于按需查询，不承担轮询等待；后台完成由通知自动回传。
-11. `Agent` 同轮并行派发时直接调用多个 `Agent`；直系子节点数量不设配额，同树同时存活限 10、树深限 2。
-12. 未知工具必须返回 `UNKNOWN_TOOL` 结构化失败，不返回 `null`，也不静默当成功；执行前仅对工具名做 trim、去末尾问号、大小写不敏感唯一匹配、CamelCase 转 snake_case 唯一匹配的保守归一化，精确名优先，歧义不猜。
+9. `send_message` 的 `to` / `summary` / `message` 均必填，输出 `status` / `messageId` / `agentId` / `delivery`（`queued` / `steered` / `resumed_background`）/ `message`，续跑附 `taskId`；对不存在的子会话返回“从未成功创建”，无工作记忆返回“无可恢复工作记忆”，记忆查询异常不得伪装成无记忆。
+10. `task_stop` 模型面用 `oneOf` 表达 `agent_id`（子 Agent 的 `agentId`）或 `session_id`（shell 会话）恰好二选一，不增加 `not`，不暴露 `recursive`；旧 `task_id` 仅作为执行入口 deprecated alias 并记录 WARN 日志；`agent_list` 保留原参数、执行逻辑与返回结构，仅用于按需查询，不承担轮询等待；后台完成由通知自动回传。
+11. `agent` 的 `description` 与 `prompt` 必填，空 `description` 直接失败；`subagent_type` 可选，从 `SubAgentRegistry` 动态生成稳定排序 enum，省略时使用 `general-purpose`。同轮并行派发时直接调用多个 `agent`；直系子节点数量不设配额，同树同时存活限 10、树深限 2。
+12. 未知工具必须返回 `UNKNOWN_TOOL` 结构化失败，不返回 `null`，也不静默当成功；执行前仅对工具名做 trim、去末尾问号与 `ToolNameAliases` 显式旧名归一化，精确 canonical 名优先，不再按大小写或自动 CamelCase→snake_case 猜测。
+13. `exit_plan_mode` 的 `plan` 必填，执行只认 `plan` 参数，不再从 `.cute/plan.md` 或 state 兜底；工具仍负责写入 `.cute/plan.md`。
+14. `image_generation` 不再接受模型入参 `mode`；`fileNames` 非空即图生图、为空即文生图，`maskFileNames` 非空但 `fileNames` 为空时在调用网关前失败。
 
 ## 初始语料线索
 

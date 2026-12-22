@@ -16,13 +16,13 @@ import java.util.Map;
 public class ToolCollectionUnknownToolHintTest {
 
     @Test
-    public void camelCaseNameExecutesRegisteredLowerCaseTool() {
+    public void camelCaseNameIsNotGuessedAndReturnsSuggestion() {
         ToolCollection tools = new ToolCollection();
         tools.addTool(echoTool("bash"));
 
-        Object result = tools.executeResolved("Bash", Map.of(), context());
+        ToolResultPayload payload = executeUnknown(tools, "Bash");
 
-        Assert.assertEquals("executed", result);
+        Assert.assertEquals(List.of("bash"), detail(payload).get("candidates"));
     }
 
     @Test
@@ -30,7 +30,7 @@ public class ToolCollectionUnknownToolHintTest {
         ToolCollection tools = new ToolCollection();
         tools.addTool(echoTool("workspace_read"));
 
-        Assert.assertEquals("executed", tools.executeResolved("Workspace_read?", Map.of(), context()));
+        Assert.assertEquals("executed", tools.executeResolved("workspace_read?", Map.of(), context()));
     }
 
     @Test
@@ -42,13 +42,14 @@ public class ToolCollectionUnknownToolHintTest {
     }
 
     @Test
-    public void mixedCaseRegisteredToolAcceptsQuestionMarkAndCaseVariants() {
+    public void canonicalToolAcceptsQuestionMarkWhitespaceAndLegacyAlias() {
         ToolCollection tools = new ToolCollection();
-        tools.addTool(echoTool("Agent"));
+        tools.addTool(echoTool("agent"));
 
-        Assert.assertEquals("executed", tools.executeResolved("Agent?", Map.of(), context()));
-        Assert.assertEquals("executed", tools.executeResolved(" agent ", Map.of(), context()));
         Assert.assertEquals("executed", tools.executeResolved("agent", Map.of(), context()));
+        Assert.assertEquals("executed", tools.executeResolved("agent?", Map.of(), context()));
+        Assert.assertEquals("executed", tools.executeResolved(" agent ", Map.of(), context()));
+        Assert.assertEquals("executed", tools.executeResolved("Agent", Map.of(), context()));
     }
 
     @Test
@@ -63,13 +64,14 @@ public class ToolCollectionUnknownToolHintTest {
     }
 
     @Test
-    public void camelCaseNameExecutesRegisteredSnakeCaseTool() {
+    public void explicitLegacyAliasExecutesButUnknownCamelCaseIsNotGuessed() {
         ToolCollection tools = new ToolCollection();
         tools.addTool(echoTool("skill_view"));
         tools.addTool(echoTool("web_search"));
 
-        Assert.assertEquals("executed", tools.executeResolved("SkillView", Map.of(), context()));
         Assert.assertEquals("executed", tools.executeResolved("WebSearch", Map.of(), context()));
+        ToolResultPayload payload = executeUnknown(tools, "SkillView");
+        Assert.assertEquals(List.of("skill_view"), detail(payload).get("candidates"));
     }
 
     @Test

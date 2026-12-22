@@ -44,7 +44,7 @@ export const SendMessageToolCall = memo(function SendMessageToolCall({
       status={isFailed ? "error" : model.status}
       icon={<SendIcon className="size-4 shrink-0" />}
       name={isRunning ? "正在发送消息" : "消息"}
-      arg={display.summary || model.toolName || "SendMessage"}
+      arg={display.summary || model.toolName || "send_message"}
       secondary={
         display.to ? (
           <span className="inline-flex min-w-0 items-center gap-1">

@@ -65,15 +65,15 @@ public class ReadMcpResourceTool implements BaseTool {
         try {
             McpToolExecutor executor = resolveExecutor(context);
             if (executor == null) {
-                return ToolResultPayload.failure("ReadMcpResource 失败：McpToolExecutor 不可用",
-                        "ReadMcpResource 失败：McpToolExecutor 不可用", null, "no executor");
+                return ToolResultPayload.failure("read_mcp_resource 失败：McpToolExecutor 不可用",
+                        "read_mcp_resource 失败：McpToolExecutor 不可用", null, "no executor");
             }
             Map<String, Object> args = ToolArgs.map(input);
             String server = stringArg(args, "server");
             String uri = stringArg(args, "uri");
             if (StringUtils.isBlank(server) || StringUtils.isBlank(uri)) {
-                return ToolResultPayload.failure("ReadMcpResource 失败：server 与 uri 必填",
-                        "ReadMcpResource 失败：server 与 uri 必填", null, "invalid args");
+                return ToolResultPayload.failure("read_mcp_resource 失败：server 与 uri 必填",
+                        "read_mcp_resource 失败：server 与 uri 必填", null, "invalid args");
             }
             String content = executor.readResource(server, uri);
             boolean truncated = content != null && content.length() > MAX_CONTENT_CHARS;
@@ -89,7 +89,7 @@ public class ReadMcpResourceTool implements BaseTool {
         } catch (Exception e) {
             log.warn("ReadMcpResource failed", e);
             // 异常细节只留在服务端日志，避免把主机名/路径/连接串带进模型上下文。
-            return ToolResultPayload.failureFrom("ReadMcpResource 失败，详见服务端日志。", null);
+            return ToolResultPayload.failureFrom("read_mcp_resource 失败，详见服务端日志。", null);
         }
     }
 

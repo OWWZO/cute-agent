@@ -79,7 +79,9 @@ public class TaskStopTool implements BaseTool {
         Map<String, Object> parameters = new LinkedHashMap<>();
         parameters.put("type", "object");
         parameters.put("properties", properties);
-        parameters.put("required", List.of());
+        parameters.put("oneOf", List.of(
+                Map.of("required", List.of("agent_id")),
+                Map.of("required", List.of("session_id"))));
         return parameters;
     }
 
@@ -89,7 +91,7 @@ public class TaskStopTool implements BaseTool {
             Map<String, Object> params = ToolArgs.map(input);
             String legacyTaskId = ToolArgs.str(params.get("task_id"));
             if (StringUtils.isNotBlank(legacyTaskId)) {
-                log.warn("TaskStop task_id is deprecated; use agent_id instead. task_id={}", legacyTaskId);
+                log.warn("task_stop task_id is deprecated; use agent_id instead. task_id={}", legacyTaskId);
             }
             String requestedAgentId = StringUtils.firstNonBlank(
                     ToolArgs.str(params.get("agent_id")), legacyTaskId);
@@ -98,8 +100,8 @@ public class TaskStopTool implements BaseTool {
             boolean hasSession = StringUtils.isNotBlank(requestedSessionId);
             if (hasAgent == hasSession) {
                 return ToolResultPayload.failure(
-                        "TaskStop 失败：agent_id 与 session_id 必须二选一",
-                        "TaskStop 失败：agent_id 与 session_id 必须二选一",
+                        "task_stop 失败：agent_id 与 session_id 必须二选一",
+                        "task_stop 失败：agent_id 与 session_id 必须二选一",
                         null,
                         "invalid arguments");
             }
@@ -109,7 +111,7 @@ public class TaskStopTool implements BaseTool {
             Optional<RuntimeBackgroundTask> existing =
                     context.requireBackgroundTasks().findLatestByAgentId(requestedAgentId);
             if (existing.isEmpty()) {
-                String message = "TaskStop 失败：没有 agent_id=" + requestedAgentId + " 的后台子 Agent";
+                String message = "task_stop 失败：没有 agent_id=" + requestedAgentId + " 的后台子 Agent";
                 return ToolResultPayload.failure(message, message, null, "not_found");
             }
             RuntimeBackgroundTask before = existing.get();
@@ -121,17 +123,17 @@ public class TaskStopTool implements BaseTool {
                 String hint = StringUtils.isBlank(owningParent)
                         ? "请先唤醒/联系派发该 Agent 的父 Agent，再由父 Agent 停止。"
                         : "请先唤醒/联系直接父 Agent " + owningParent + "，再由父 Agent 停止。";
-                String message = "TaskStop 失败：agentId=" + targetAgentId + " 不是你的直接子 Agent。" + hint;
+                String message = "task_stop 失败：agentId=" + targetAgentId + " 不是你的直接子 Agent。" + hint;
                 return ToolResultPayload.failure(message, message, null, "not_owned");
             }
             if (!RuntimeBackgroundTask.STATUS_RUNNING.equals(before.getStatus())) {
-                String message = "TaskStop 失败：该子 Agent 非 running 状态（" + before.getStatus() + "）";
+                String message = "task_stop 失败：该子 Agent 非 running 状态（" + before.getStatus() + "）";
                 return ToolResultPayload.failure(message, message, null, "not_running");
             }
             Optional<RuntimeBackgroundTask> stopResult =
                     context.requireBackgroundTasks().stopIfRunning(before.getId());
             if (stopResult.isEmpty()) {
-                String message = "TaskStop 失败：agentId=" + targetAgentId + " 的任务已不存在（可能已被并发清理）";
+                String message = "task_stop 失败：agentId=" + targetAgentId + " 的任务已不存在（可能已被并发清理）";
                 return ToolResultPayload.failure(message, message, null, "not_found");
             }
             RuntimeBackgroundTask stopped = stopResult.get();
@@ -164,7 +166,7 @@ public class TaskStopTool implements BaseTool {
             return ToolResultPayload.fromData(fields);
         } catch (Exception e) {
             log.warn("TaskStop failed", e);
-            String msg = "TaskStop 失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            String msg = "task_stop 失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
             return ToolResultPayload.failureFrom(msg, null);
         }
     }
@@ -173,21 +175,21 @@ public class TaskStopTool implements BaseTool {
         Optional<RuntimeBackgroundTask> existing =
                 context.requireBackgroundTasks().get(sessionId);
         if (existing.isEmpty()) {
-            String message = "TaskStop 失败：没有 session_id=" + sessionId + " 的 shell 会话";
+            String message = "task_stop 失败：没有 session_id=" + sessionId + " 的 shell 会话";
             return ToolResultPayload.failure(message, message, null, "not_found");
         }
         RuntimeBackgroundTask task = existing.get();
         if (!RuntimeBackgroundTask.TYPE_LOCAL_SHELL.equalsIgnoreCase(task.getType())) {
-            String message = "TaskStop 失败：session_id=" + sessionId + " 不是 shell 会话";
+            String message = "task_stop 失败：session_id=" + sessionId + " 不是 shell 会话";
             return ToolResultPayload.failure(message, message, null, "not_shell");
         }
         if (StringUtils.isNotBlank(task.getParentSessionId())
                 && !StringUtils.equals(task.getParentSessionId(), context.getSessionId())) {
-            String message = "TaskStop 失败：该 shell 会话不属于当前会话";
+            String message = "task_stop 失败：该 shell 会话不属于当前会话";
             return ToolResultPayload.failure(message, message, null, "not_owned");
         }
         if (!RuntimeBackgroundTask.STATUS_RUNNING.equals(task.getStatus())) {
-            String message = "TaskStop 失败：该 shell 会话非 running 状态（"
+            String message = "task_stop 失败：该 shell 会话非 running 状态（"
                     + task.getStatus() + "）";
             return ToolResultPayload.failure(message, message, null, "not_running");
         }
@@ -199,7 +201,7 @@ public class TaskStopTool implements BaseTool {
                     .reason("task_stop")
                     .build(), context);
         } catch (ShellSessionException e) {
-            String message = "TaskStop 失败：无法停止 shell 会话: " + e.getMessage();
+            String message = "task_stop 失败：无法停止 shell 会话: " + e.getMessage();
             return ToolResultPayload.failure(message, message, null, e.getErrorCode());
         }
         context.requireBackgroundTasks().stop(sessionId);

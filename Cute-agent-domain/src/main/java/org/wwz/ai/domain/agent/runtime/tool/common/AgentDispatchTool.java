@@ -18,6 +18,7 @@ import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 
 /**
  * 主 Agent 派发子 Agent 的工具入口。只创建新子 Agent。
@@ -26,7 +27,7 @@ import java.util.Map;
 @Slf4j
 public class AgentDispatchTool implements BaseTool {
 
-    public static final String NAME = "Agent";
+    public static final String NAME = "agent";
 
     @Override
     public String getName() {
@@ -81,7 +82,14 @@ public class AgentDispatchTool implements BaseTool {
 
         Map<String, Object> subagentType = new LinkedHashMap<>();
         subagentType.put("type", "string");
-        subagentType.put("description", "The type of specialized agent to use for this task");
+        subagentType.put("description",
+                "Optional. Omit to use general-purpose. Available values are listed in enum.");
+        if (subAgentRegistry != null) {
+            TreeSet<String> typeNames = new TreeSet<>(subAgentRegistry.listTypeNames());
+            if (!typeNames.isEmpty()) {
+                subagentType.put("enum", List.copyOf(typeNames));
+            }
+        }
 
         Map<String, Object> runInBackground = new LinkedHashMap<>();
         runInBackground.put("type", "boolean");
@@ -109,7 +117,7 @@ public class AgentDispatchTool implements BaseTool {
                     ? (Map<String, Object>) input
                     : JSON.parseObject(JSON.toJSONString(input), Map.class);
             if (params == null) {
-                return ToolResultPayload.failureFrom("Agent 执行失败：参数为空", null);
+                return ToolResultPayload.failureFrom("agent 执行失败：参数为空", null);
             }
 
             String description = trimToString(params.get("description"));
@@ -120,26 +128,26 @@ public class AgentDispatchTool implements BaseTool {
 
             if (StringUtils.isNotBlank(resumeAgentId)) {
                 return ToolResultPayload.failureFrom(
-                        "Agent 执行失败：resume_agent_id 已移除。请用 SendMessage(to=\""
+                        "agent 执行失败：resume_agent_id 已移除。请用 send_message(to=\""
                                 + resumeAgentId + "\", summary=…, message=…) 指导运行中的子 Agent 或唤醒已结束的子 Agent。",
-                        Map.of("hint", "SendMessage(to=\"" + resumeAgentId + "\", summary=\"…\", message=\"…\")",
+                        Map.of("hint", "send_message(to=\"" + resumeAgentId + "\", summary=\"…\", message=\"…\")",
                                 "agentId", resumeAgentId));
             }
             if (StringUtils.isBlank(prompt)) {
-                return ToolResultPayload.failureFrom("Agent 执行失败：prompt 不能为空", null);
+                return ToolResultPayload.failureFrom("agent 执行失败：prompt 不能为空", null);
             }
             if (StringUtils.isBlank(description)) {
-                description = StringUtils.defaultIfBlank(subagentType, "subagent-task");
+                return ToolResultPayload.failureFrom("agent 执行失败：description 不能为空", null);
             }
             if (agentContext.isRunCancelled()) {
                 return ToolResultPayload.failureFrom(
-                        "Agent 执行失败：父 run 已停止，不再创建子 Agent",
+                        "agent 执行失败：父 run 已停止，不再创建子 Agent",
                         Map.of("cancelled", Boolean.TRUE)
                 );
             }
             SubAgentRunner subAgentRunner = agentContext.subAgentRunner();
             if (subAgentRunner == null) {
-                return ToolResultPayload.failureFrom("Agent 执行失败：SubAgentRunner 未注入", null);
+                return ToolResultPayload.failureFrom("agent 执行失败：SubAgentRunner 未注入", null);
             }
 
             // 必须在当前线程捕获：currentToolArtifactSource 是 ThreadLocal，
@@ -150,7 +158,7 @@ public class AgentDispatchTool implements BaseTool {
                     parentToolUseId, NAME);
         } catch (Exception e) {
             log.error("Agent dispatch tool failed", e);
-            String msg = "Agent 执行失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            String msg = "agent 执行失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
             return ToolResultPayload.failureFrom(msg, null);
         }
     }

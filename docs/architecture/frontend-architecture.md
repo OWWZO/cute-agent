@@ -199,8 +199,8 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 - 后台启动回执投影为运行中 Agent（`runInBackground=true`，`backgroundTaskId` 缺失时取 `agentId`）；只有真实数据才显示 `totalTokens`。
 - `agentRuntimeProjector.ts` 把上述字段透传到 `AgentMember` 与 Dock 子 Agent 项；`conversation/render/toolCardModel.ts` 直接把 `subagent` 行映射成 `presentation.kind=agent`，保留 `agentId` / `backgroundTaskId` / `totalTokens` / `errorMsg` / `subAgentPhase` / 子会话身份。旧 `conversationToolTask.ts` 已删除。
 - `subAgentPhase` 与 `subagent_end` 是终态单向锁：迟到的 `async_launched` / `running` 回执不能把已完成卡片改回运行态。
-- `SendMessage` 的 `queued / steered / resumed_background` 都投影为 `display.kind=message`，由消息卡展示目标、摘要、正文和投递状态；后台续跑不再单独生成 Agent 卡。
-- `TaskStop` 投影为 `display.kind=task_stop`；`AgentList` 走 `text`；`Agent` / `Task` 没有真实派发身份（`agentId` / `childSessionId`）或派发失败/被拒绝时也不生成 Agent 卡。前端 `toolCardModel.ts` 对缺少身份的 `display.kind=agent` 再降级为 generic 兜底。
+- `send_message` 的 `queued / steered / resumed_background` 都投影为 `display.kind=message`，由消息卡展示目标、摘要、正文和投递状态；后台续跑不再单独生成 Agent 卡。
+- `task_stop` 投影为 `display.kind=task_stop`；`agent_list` 走 `list`；`agent` / `task` 没有真实派发身份（`agentId` / `childSessionId`）或派发失败/被拒绝时也不生成 Agent 卡。前端 `toolCardModel.ts` 对缺少身份的 `display.kind=agent` 再降级为 generic 兜底。
 - `SubAgentToolCall` 异步启动卡显示运行态与“后台”chip；不渲染文件路径、`outputFile` 或 `canReadOutputFile`。
 
 ### 工具卡 Display 协议（2026-12-16）
@@ -248,7 +248,7 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
   `web_fetch` 折叠行显示外链图标 + `阅读 <domain>` + 外链图标，右侧显示耗时，
   整段是可点击的外链（`target="_blank"`），点击直接打开模型抓取的 URL；
   不展示 `content` / `prompt` 等原始字段，失败时保留具体错误原因。
-  `image_generation` / `image_generation_tool` 不展示“图片生成完成”文本，而是在工具行
+  `image_generation` 不展示“图片生成完成”文本，而是在工具行
   下方展示带预览 URL 的图片小窗；`image_ocr` 只展示纯文本识别结果，调用详情仅保留
   `file_path`。MCP 结果作为一级内容，说明和参数收进二级“调用详情”；compact 短文本
   直接显示，其余结果使用 ZCode 风格 `CodeBlock`（`ui/src/components/ai-elements/code-block.tsx`）
@@ -258,14 +258,14 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
   文件与文本；参数与原始 JSON 一律收进共享的二级「调用详情」，对象参数按字段展示。
 - ZCode 对齐 renderer 只读 display：终端族不展示 exit_code / duration / produced_files；
   Search 不可展开；Todo 展示步骤与完成计数；MCP 结果一级、参数二级折叠；
-  ExitPlanMode 用计划预览卡，不摊原始 JSON。
+  `exit_plan_mode` 用计划预览卡，不摊原始 JSON。
 - 计划审批只有一个交互入口：底部 `PlanComposerBar`（ZCode ElicitationDialog 语义）；
   时间线 `plan_approval` 行渲染只读 `PlanPreviewCard`，批准后仍保留计划卡，
   不会出现重复审批界面或批准后空白。
 - 流式自动跟随和任务卡点击共用 `isWorkspacePreviewableTask` 准入：只有文件产物、
   成功 `run_sql`、`deep_search`、`browser`、`plan` 能打开右侧任务 tab；但自动跟随
   额外用 `isPlanTask` 排除计划行，计划面板只由“查看完整计划”显式打开，避免流式
-  过程中弹出空白 `ExitPlanMode` tab。MCP 原始 `result` 只在时间线 MCP 工具卡内展示，
+  过程中弹出空白 `exit_plan_mode` tab。MCP 原始 `result` 只在时间线 MCP 工具卡内展示，
   `panelContent` 不再把它转成右侧 Markdown。
 - `browser` 只有带真实 `url / title / steps` 时才允许自动打开右侧 tab；没有页面信息但
   有命令或输出时仍按浏览器工具卡展示，只有在命令、输出与页面信息都不存在时才退化为

@@ -46,7 +46,7 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 public class WebFetchTool implements BaseTool {
 
-    public static final String TOOL_NAME = "WebFetch";
+    public static final String TOOL_NAME = "web_fetch";
 
     private static final int MAX_URL_LENGTH = 2000;
     private static final int MAX_MARKDOWN_LENGTH = 100_000;
@@ -80,13 +80,13 @@ public class WebFetchTool implements BaseTool {
 
     private static String smartExtractDescription() {
         return """
-                IMPORTANT: WebFetch WILL FAIL for authenticated or private URLs. Prefer specialized MCP tools for GitHub/Confluence/etc.
+                IMPORTANT: web_fetch WILL FAIL for authenticated or private URLs. Prefer specialized MCP tools for GitHub/Confluence/etc.
 
                 Fetches and extracts content from a URL through the cute-tool Python service, then processes it with a prompt using a secondary model.
                 - Inputs: url (required), prompt (required — what to extract/analyze)
                 - Python handles redirects, HTML body extraction, JSON-as-text, and a Firecrawl/Jina Reader fallback when an HTML page has no extractable body
                 - A 200 response may still be a JS app shell, login page, cookie wall, or navigation-only content; if the result is empty, suspiciously short, or unrelated to the requested page, do not trust it as the full content
-                - In that case, use exec_command in the sandbox to open a browser (or use browser/agent_browser) and read the rendered page; do not repeat the same WebFetch URL
+                - In that case, use exec_command in the sandbox to open a browser (or use browser/agent_browser) and read the rendered page; do not repeat the same web_fetch URL
                 - The extracted page content is analyzed only against the provided prompt
                 - Read-only; does not write files
                 """;
@@ -94,13 +94,13 @@ public class WebFetchTool implements BaseTool {
 
     private static String rawFetchDescription() {
         return """
-                IMPORTANT: WebFetch WILL FAIL for authenticated or private URLs. Prefer specialized MCP tools for GitHub/Confluence/etc.
+                IMPORTANT: web_fetch WILL FAIL for authenticated or private URLs. Prefer specialized MCP tools for GitHub/Confluence/etc.
 
                 Fetches and returns the extracted page content from a URL through the cute-tool Python service.
                 - Inputs: url (required)
                 - Python handles redirects, HTML body extraction, JSON-as-text, and a Firecrawl/Jina Reader fallback when an HTML page has no extractable body
                 - A 200 response may still be a JS app shell, login page, cookie wall, or navigation-only content; if the result is empty, suspiciously short, or unrelated to the requested page, do not trust it as the full content
-                - In that case, use exec_command in the sandbox to open a browser (or use browser/agent_browser) and read the rendered page; do not repeat the same WebFetch URL
+                - In that case, use exec_command in the sandbox to open a browser (or use browser/agent_browser) and read the rendered page; do not repeat the same web_fetch URL
                 - The page content is returned as fetched; no secondary model is called
                 - Read-only; does not write files
                 """;
@@ -153,10 +153,10 @@ public class WebFetchTool implements BaseTool {
             rawUrl = StringUtils.trimToEmpty(valueAsString(params.get("url")));
             prompt = StringUtils.trimToEmpty(valueAsString(params.get("prompt")));
             if (StringUtils.isBlank(rawUrl)) {
-                return failure("WebFetch 失败：url 不能为空", rawUrl, prompt);
+                return failure("web_fetch 失败：url 不能为空", rawUrl, prompt);
             }
             if (smartExtract && StringUtils.isBlank(prompt)) {
-                return failure("WebFetch 失败：prompt 不能为空（需说明要从页面提取/分析什么）", rawUrl, prompt);
+                return failure("web_fetch 失败：prompt 不能为空（需说明要从页面提取/分析什么）", rawUrl, prompt);
             }
 
             validateUrl(rawUrl);
@@ -228,18 +228,18 @@ public class WebFetchTool implements BaseTool {
                         detail.put("hint", access.hint());
                         log.warn("{} WebFetch origin circuit blocked url={}, origin={}, reason={}, state={}",
                                 requestId(context), url, origin, access.reason(), access.circuitState());
-                        throw new WebFetchPageFetchException("WebFetch 失败：" + access.hint(), detail);
+                        throw new WebFetchPageFetchException("web_fetch 失败：" + access.hint(), detail);
                     }
                 }
                 Object fetchedValue = fetchPage(url, prompt, context);
                 if (fetchedValue instanceof ToolResultPayload failedPayload) {
                     throw new WebFetchPageFetchException(
-                            "WebFetch 失败：页面抓取失败",
+                            "web_fetch 失败：页面抓取失败",
                             asFailureDetail(failedPayload));
                 }
                 if (!(fetchedValue instanceof FetchedPage page)) {
                     throw new WebFetchPageFetchException(
-                            "WebFetch 失败：抓取结果不可用",
+                            "web_fetch 失败：抓取结果不可用",
                             failureDetails(url, prompt));
                 }
                 WebFetchPageCache.FetchedPageSnapshot fetched = toSnapshot(page);
@@ -342,7 +342,7 @@ public class WebFetchTool implements BaseTool {
             addFailurePolicy(detail, failureKind);
             addFailureCircuitDetail(detail, context, url);
             throw new WebFetchPageFetchException(
-                    "WebFetch 失败：" + e.getMessage(),
+                    "web_fetch 失败：" + e.getMessage(),
                     detail
             );
         } catch (Exception e) {
@@ -353,7 +353,7 @@ public class WebFetchTool implements BaseTool {
             addFailurePolicy(detail, failureKind);
             addFailureCircuitDetail(detail, context, url);
             throw new WebFetchPageFetchException(
-                    "WebFetch 失败：" + StringUtils.defaultIfBlank(e.getMessage(), e.getClass().getSimpleName()),
+                    "web_fetch 失败：" + StringUtils.defaultIfBlank(e.getMessage(), e.getClass().getSimpleName()),
                     detail
             );
         }
@@ -487,9 +487,9 @@ public class WebFetchTool implements BaseTool {
                 error.getMessage(),
                 error.getClass().getSimpleName()
         );
-        return message.startsWith("WebFetch 失败：")
+        return message.startsWith("web_fetch 失败：")
                 ? message
-                : "WebFetch 失败：" + message;
+                : "web_fetch 失败：" + message;
     }
 
     private static FetchFailureKind classifyFailure(Throwable error) {
@@ -851,7 +851,7 @@ public class WebFetchTool implements BaseTool {
                     "extraction_failed",
                     false,
                     false,
-                    "页面已下载但没有可提取正文，可能是 JavaScript 动态渲染。不要重复 WebFetch 同一地址；"
+                    "页面已下载但没有可提取正文，可能是 JavaScript 动态渲染。不要重复 web_fetch 同一地址；"
                             + "请用 exec_command 在沙箱内打开浏览器抓取，或改用 browser/agent_browser 工具；仍失败则换信息源。"
             );
         }
@@ -887,7 +887,7 @@ public class WebFetchTool implements BaseTool {
                 case "ppt" -> "PPT 抓取失败：建议用 exec_command 下载到 workspace，再转换为 .pptx 后用现有文档解析工具阅读。";
                 case "pptx" -> "PPTX 抓取失败：建议用 exec_command 下载到 workspace，再用现有文档解析工具阅读。";
                 case "csv" -> "CSV 抓取失败：建议用 exec_command 下载到 workspace，再用 pandas/csv 读取。";
-                case "xml_rss" -> "该地址返回 XML/RSS：请用 exec_command 运行脚本（如 xmllint 或 Python）解析，不要重复 WebFetch。";
+                case "xml_rss" -> "该地址返回 XML/RSS：请用 exec_command 运行脚本（如 xmllint 或 Python）解析，不要重复 web_fetch。";
                 case "image" -> "该地址返回图片，web_fetch 不解析图片：请用 exec_command 下载到 workspace，再用图片查看/识别工具处理。";
                 default -> "该地址不是 HTML/文本：建议用 exec_command 下载到 workspace 后阅读。";
             };

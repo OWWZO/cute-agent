@@ -33,7 +33,7 @@ const TOOL_ICON_MAP: Record<string, LucideIcon> = {
   file: FileText,
   code: CodeXml,
   html: CodeXml,
-  Agent: Bot,
+  agent: Bot,
 };
 
 export function resolveToolIcon(type: string): LucideIcon {

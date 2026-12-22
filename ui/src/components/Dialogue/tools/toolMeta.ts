@@ -27,7 +27,6 @@ const NAME_ALIASES: Record<string, string> = {
   rg: "grep",
   find: "glob",
   fetch: "web_fetch",
-  webfetch: "web_fetch",
   url_fetch: "web_fetch",
   urlfetch: "web_fetch",
   list: "ls",
@@ -36,7 +35,6 @@ const NAME_ALIASES: Record<string, string> = {
   agent: "task",
   subagent: "task",
   agent_dispatch: "task",
-  websearch: "search",
   web_search: "search",
   internal_search: "search",
   read_file: "read",
@@ -93,22 +91,30 @@ const TOOL_LABELS: Record<string, string> = {
   todo: "待办",
   task: "子智能体",
   askuserquestion: "提问",
-  agentlist: "子智能体",
+  requestdesktopcontrol: "桌面控制",
+  agent_list: "子智能体",
+  task_stop: "停止任务",
+  send_message: "发送消息",
+  todo_write: "待办",
+  enter_plan_mode: "进入计划模式",
+  exit_plan_mode: "计划",
+  tool_search: "搜索工具",
+  tool_describe: "工具说明",
+  tool_call: "调用工具",
+  list_mcp_resources: "MCP 资源",
+  list_mcp_resource_templates: "MCP 资源模板",
+  read_mcp_resource: "读取资源",
   canvas_publish: "发布画布",
   html: "发布画布",
   list_data_sources: "数据目录",
   recall_schema: "召回数据",
   get_model_schema: "表结构",
   skills_search: "技能搜索",
-  toolsearch: "搜索工具",
-  tooldescribe: "工具说明",
-  listmcpresources: "MCP 资源",
-  readmcpresource: "读取资源",
   memory: "记忆",
   session_search: "会话检索",
   get_ui_components: "UI 组件",
   image_generation: "生成图片",
-  image_generation_tool: "生成图片",
+  multimodal_agent: "多模态检索",
   image_ocr: "识别图片",
   run_sql: "问数",
 };
@@ -362,17 +368,17 @@ export function toolSummary(
         if (label) return c(label);
         return fallback();
       }
-      case "agentlist": {
+      case "agent_list": {
         // 管理类工具的参数是查询条件，不是用户可读摘要；摘要行只保留动作。
         return "列出子智能体";
       }
-      case "readmcpresource": {
+      case "read_mcp_resource": {
         const server = str(d.server)?.trim();
         const uri = str(d.uri)?.trim();
         if (server && uri) return c(`${server} · ${uri}`);
         return uri ? c(uri) : fallback();
       }
-      case "listmcpresources": {
+      case "list_mcp_resources": {
         const server = str(d.server)?.trim();
         return server ? c(`服务 ${server}`) : "列出全部 MCP 资源";
       }

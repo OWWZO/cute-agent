@@ -17,7 +17,7 @@ public class PlanSolvePromptOrchestrationTest {
         Assert.assertTrue(once.contains(PlanSolvePrompt.ORCHESTRATION_MARKER));
         Assert.assertTrue(once.contains("规模门控"));
         Assert.assertTrue(once.contains("## 7. Plan Mode"));
-        Assert.assertTrue(once.contains("EnterPlanMode"));
+        Assert.assertTrue(once.contains("enter_plan_mode"));
         Assert.assertTrue(once.contains("只用于启动新 Worker"));
         Assert.assertTrue(once.contains("不要传 resume_agent_id"));
         Assert.assertTrue(once.contains("禁止用 workspace_list 轮询子 Agent 是否完成"));

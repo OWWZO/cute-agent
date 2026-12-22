@@ -41,7 +41,7 @@ public class ListMcpResourcesTool implements BaseTool {
     public String getDescription() {
         return "列出已连接 MCP 服务器上的 resources。"
                 + " 可选 server 过滤（mcpId 或 serverKey）。"
-                + " 读取内容请用 ReadMcpResource。";
+                + " 读取内容请用 read_mcp_resource。";
     }
 
     @Override
@@ -64,8 +64,8 @@ public class ListMcpResourcesTool implements BaseTool {
         try {
             McpToolExecutor executor = resolveExecutor(context);
             if (executor == null) {
-                return ToolResultPayload.failure("ListMcpResources 失败：McpToolExecutor 不可用",
-                        "ListMcpResources 失败：McpToolExecutor 不可用", null, "no executor");
+                return ToolResultPayload.failure("list_mcp_resources 失败：McpToolExecutor 不可用",
+                        "list_mcp_resources 失败：McpToolExecutor 不可用", null, "no executor");
             }
             Map<String, Object> args = ToolArgs.map(input);
             String server = stringArg(args, "server");
@@ -99,7 +99,7 @@ public class ListMcpResourcesTool implements BaseTool {
         } catch (Exception e) {
             log.warn("ListMcpResources failed", e);
             // MCP 连接异常的 message 常含内部地址 / 端口 / token，对外只给通用文案，细节留在日志。
-            return ToolResultPayload.failureFrom("ListMcpResources 失败：MCP 资源列表读取异常", null);
+            return ToolResultPayload.failureFrom("list_mcp_resources 失败：MCP 资源列表读取异常", null);
         }
     }
 

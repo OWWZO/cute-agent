@@ -124,7 +124,7 @@ public class TodoWriteTool implements BaseTool {
             if (!replaced.persisted()) {
                 // 内存已回滚，再说「修改成功」会让模型和用户都以为清单生效了。
                 return ToolResultPayload.failureFrom(
-                        "TodoWrite 失败：任务清单未能持久化，已回滚到上一版。请稍后重试。", null);
+                        "todo_write 失败：任务清单未能持久化，已回滚到上一版。请稍后重试。", null);
             }
             List<SessionTaskItem> oldTodos = replaced.previous();
             List<SessionTaskItem> newTodos = store.list();
@@ -138,13 +138,13 @@ public class TodoWriteTool implements BaseTool {
             return ToolResultPayload.okData(TaskToolNames.TODO_WRITE, fields);
         } catch (Exception e) {
             log.warn("TodoWrite failed", e);
-            String msg = "TodoWrite 失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            String msg = "todo_write 失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
             return ToolResultPayload.failureFrom(msg, null);
         }
     }
 
     private static ToolResultPayload failure(String message) {
-        String text = "TodoWrite 失败：" + message;
+        String text = "todo_write 失败：" + message;
         return ToolResultPayload.failureFrom(text, null);
     }
 

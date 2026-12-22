@@ -315,7 +315,7 @@ describe("ConversationRowView assistant body", () => {
           kind: "toolCall",
           status: "COMPLETED",
           payload: {
-            toolName: "TodoWrite",
+            toolName: "todo_write",
             status: "success",
             input: {
               todos: [{ id: "1", content: "检索必要的信息或数据" }],

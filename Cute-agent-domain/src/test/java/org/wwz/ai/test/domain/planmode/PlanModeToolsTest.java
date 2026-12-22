@@ -93,15 +93,15 @@ public class PlanModeToolsTest {
 
         Assert.assertTrue(prompt.contains(PlanSolvePrompt.EXECUTION_MARKER));
         Assert.assertTrue(prompt.contains("Plan mode is not active this turn"));
-        Assert.assertTrue(prompt.contains("Call EnterPlanMode"));
+        Assert.assertTrue(prompt.contains("Call enter_plan_mode"));
     }
 
     @Test
     public void toolNamesMatchCchaha() {
-        Assert.assertEquals("TodoWrite", TaskToolNames.TODO_WRITE);
-        Assert.assertEquals("TaskStop", TaskToolNames.TASK_STOP);
-        Assert.assertEquals("EnterPlanMode", TaskToolNames.ENTER_PLAN_MODE);
-        Assert.assertEquals("ExitPlanMode", TaskToolNames.EXIT_PLAN_MODE);
+        Assert.assertEquals("todo_write", TaskToolNames.TODO_WRITE);
+        Assert.assertEquals("task_stop", TaskToolNames.TASK_STOP);
+        Assert.assertEquals("enter_plan_mode", TaskToolNames.ENTER_PLAN_MODE);
+        Assert.assertEquals("exit_plan_mode", TaskToolNames.EXIT_PLAN_MODE);
     }
 
     @Test

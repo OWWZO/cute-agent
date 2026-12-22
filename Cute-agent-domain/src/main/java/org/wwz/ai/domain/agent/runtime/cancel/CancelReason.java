@@ -9,7 +9,7 @@ public enum CancelReason {
 
     USER_STOP("USER_STOP", RunCancellation.REASON_USER_STOP, "用户停止本轮对话"),
 
-    TASK_STOP("TASK_STOP", RunCancellation.REASON_TASK_STOP, "被父 Agent 通过 TaskStop 停止"),
+    TASK_STOP("TASK_STOP", RunCancellation.REASON_TASK_STOP, "被父 Agent 通过 task_stop 停止"),
 
     PARENT_CANCELLED("PARENT_CANCELLED", "parent_cancelled", "父 run 已取消，连带停止"),
 

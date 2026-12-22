@@ -33,7 +33,7 @@ public class ToolObservationNewProjectorsTest {
         fields.put("agents", List.of(agent));
         fields.put("message", "唤醒用 SendMessage");
 
-        String output = format(ToolResultPayload.okData("AgentList", fields));
+        String output = format(ToolResultPayload.okData("agent_list", fields));
 
         Assert.assertTrue(output.contains("agent-1"));
         Assert.assertTrue(output.contains("[running]"));
@@ -47,7 +47,7 @@ public class ToolObservationNewProjectorsTest {
     @Test
     public void agentListEmptyIsReadable() {
         Assert.assertEquals("(no child agents)",
-                format(ToolResultPayload.okData("AgentList", Map.of("count", 0, "agents", List.of()))));
+                format(ToolResultPayload.okData("agent_list", Map.of("count", 0, "agents", List.of()))));
     }
 
     @Test
@@ -143,7 +143,7 @@ public class ToolObservationNewProjectorsTest {
         fields.put("parameters", Map.of("type", "object", "properties", Map.of("sql", Map.of())));
         fields.put("hint", "Retry ToolCall with 'arguments' matching the schema.");
 
-        String output = ToolObservationFormatter.format("ToolCall", fields, true);
+        String output = ToolObservationFormatter.format("tool_call", fields, true);
 
         Assert.assertTrue(output.contains("missing required argument"));
         Assert.assertTrue(output.contains("suggestion"));
@@ -161,12 +161,12 @@ public class ToolObservationNewProjectorsTest {
 
     @Test
     public void allNewToolsAreRegistered() {
-        for (String name : List.of("AgentList", "list_data_sources", "recall_schema",
-                "get_model_schema", "ToolCall", "get_ui_components")) {
+        for (String name : List.of("agent_list", "list_data_sources", "recall_schema",
+                "get_model_schema", "tool_call", "get_ui_components")) {
             Assert.assertTrue(name, ToolObservationFormatter.supports(name));
         }
         Assert.assertTrue(ToolObservationFormatter.projectedToolNames().containsAll(List.of(
-                "AgentList", "list_data_sources", "recall_schema", "get_model_schema", "ToolCall")));
+                "agent_list", "list_data_sources", "recall_schema", "get_model_schema", "tool_call")));
     }
 
     private static String format(ToolResultPayload payload) {

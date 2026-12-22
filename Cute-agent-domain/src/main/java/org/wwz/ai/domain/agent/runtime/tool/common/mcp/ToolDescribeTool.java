@@ -33,15 +33,15 @@ public class ToolDescribeTool implements BaseTool {
 
     @Override
     public String getDescription() {
-        return "Load the full JSON schema for one deferred local/MCP tool returned by ToolSearch. "
-                + "Required before ToolCall if the tool's parameters are unknown.";
+        return "Load the full JSON schema for one deferred local/MCP tool returned by tool_search. "
+                + "Required before tool_call if the tool's parameters are unknown.";
     }
 
     @Override
     public Map<String, Object> toParams() {
         Map<String, Object> name = new LinkedHashMap<>();
         name.put("type", "string");
-        name.put("description", "Exact tool name (as returned by ToolSearch).");
+        name.put("description", "Exact tool name (as returned by tool_search).");
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("name", name);
         Map<String, Object> parameters = new LinkedHashMap<>();
@@ -67,7 +67,7 @@ public class ToolDescribeTool implements BaseTool {
                     : context.getToolCollection().getDeferredToolCatalog();
             if (catalog == null || !catalog.contains(name)) {
                 return error("'" + name + "' is not a deferred tool in this collection. "
-                        + "Re-run ToolSearch, or call it directly if it already appears in tools[].");
+                        + "Re-run tool_search, or call it directly if it already appears in tools[].");
             }
             DeferredToolEntry tool = catalog.get(name);
             Map<String, Object> fields = new LinkedHashMap<>();
@@ -80,7 +80,7 @@ public class ToolDescribeTool implements BaseTool {
         } catch (Exception e) {
             log.warn("ToolDescribe failed", e);
             // 与文件内其他模型可见消息保持一致用英文，且不回传原始异常细节。
-            return ToolResultPayload.failureFrom("ToolDescribe failed, see server logs.", null);
+            return ToolResultPayload.failureFrom("tool_describe failed, see server logs.", null);
         }
     }
 

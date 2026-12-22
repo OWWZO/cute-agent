@@ -4,9 +4,9 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-22
 verified_commit: 86e17304
-scope: TodoWrite + session task list + persistence
+scope: todo_write + session task list + persistence
 source_zread:
 supersedes:
 superseded_by:
@@ -16,11 +16,11 @@ superseded_by:
 
 ## 它解决什么问题
 
-会话 Todo 不是普通展示文本，而是 Agent 当前任务状态。本文说明 `TodoWrite` 如何整表校验和替换、持久化失败如何回滚，以及为什么存储层必须物理删除而不是软删除。
+会话 Todo 不是普通展示文本，而是 Agent 当前任务状态。本文说明 `todo_write` 如何整表校验和替换、持久化失败如何回滚，以及为什么存储层必须物理删除而不是软删除。
 
 ## 适用范围
 
-- `TodoWrite` 工具参数校验和结果语义。
+- `todo_write` 工具参数校验和结果语义；旧名 `TodoWrite` 只作为入口 alias，不进入模型 schema。
 - `SessionTaskListStore` 的内存替换和持久化。
 - `ai_agent_session_todo` 的唯一键与删除策略。
 - 首屏 bootstrap 的 Todo 恢复。
@@ -50,7 +50,7 @@ superseded_by:
 - 所有条目先校验完成，再调用 `replaceAll`，非法条目不能触发破坏性替换。
 - 持久化失败时 `replaceAll` 返回 `persisted=false`，工具返回失败文案并明确“已回滚到上一版”。
 
-工具描述明确：TodoWrite 只更新当前会话任务清单，不创建、派发或启动任何 Agent。
+工具描述明确：`todo_write` 只更新当前会话任务清单，不创建、派发或启动任何 Agent。
 
 ## 存储与回滚
 
@@ -78,7 +78,7 @@ superseded_by:
 - 持久化失败必须同时回滚内存和数据库语义。
 - 空数组清空列表。
 - 物理删除是唯一键约束下的必要选择。
-- TodoWrite 不代表 Agent 已派发。
+- `todo_write` 不代表 Agent 已派发。
 - 首屏必须恢复持久化 Todo，不只是展示文本。
 
 ## 修改检查清单

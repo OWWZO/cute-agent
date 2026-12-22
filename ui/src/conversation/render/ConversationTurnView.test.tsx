@@ -682,7 +682,7 @@ describe("ConversationTurnView", () => {
         kind: "toolCall",
         orderKey,
         payload: {
-          toolName: "WebSearch",
+          toolName: "web_search",
           toolCallId: id,
           input: { query: id },
         },
@@ -711,7 +711,7 @@ describe("ConversationTurnView", () => {
         rowId: "tool:call-1",
         kind: "toolCall",
         orderKey: 2,
-        payload: { toolName: "WebSearch", toolCallId: "call-1" },
+        payload: { toolName: "web_search", toolCallId: "call-1" },
       }),
       row({
         rowId: "llm:1",

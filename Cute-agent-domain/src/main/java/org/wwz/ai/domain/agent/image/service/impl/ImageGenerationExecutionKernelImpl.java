@@ -28,6 +28,8 @@ public class ImageGenerationExecutionKernelImpl implements IImageGenerationExecu
     private static final String DEFAULT_IMAGE_SIZE = "1024x1024";
     private static final int DEFAULT_TIMEOUT_SECONDS = 900;
     private static final int DEFAULT_BATCH_SIZE = 1;
+    private static final String MODE_IMAGES = "images";
+    private static final String MODE_EDITS = "edits";
 
     private final ImageGenerationGatewayPort imageGenerationGateway;
 
@@ -40,13 +42,17 @@ public class ImageGenerationExecutionKernelImpl implements IImageGenerationExecu
             throw new IllegalArgumentException("prompt不能为空");
         }
 
+        List<String> fileNames = defaultList(command.getFileNames());
+        List<String> maskFileNames = defaultList(command.getMaskFileNames());
+        String mode = fileNames.stream().anyMatch(StringUtils::isNotBlank) ? MODE_EDITS : MODE_IMAGES;
+
         // 内核把领域命令收敛成网关契约：默认值和空值处理集中在这里，避免各入口各自拼请求。
         ImageGenerationGatewayRequest request = ImageGenerationGatewayRequest.builder()
                 .requestId(command.getRequestId())
                 .prompt(StringUtils.trim(command.getPrompt()))
-                .mode(StringUtils.trimToNull(command.getMode()))
-                .fileNames(defaultList(command.getFileNames()))
-                .maskFileNames(defaultList(command.getMaskFileNames()))
+                .mode(mode)
+                .fileNames(fileNames)
+                .maskFileNames(maskFileNames)
                 .fileName(StringUtils.trimToNull(command.getFileName()))
                 .fileDescription(StringUtils.trimToNull(command.getFileDescription()))
                 .model(StringUtils.trimToNull(command.getModel()))

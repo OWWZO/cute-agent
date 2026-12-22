@@ -9,6 +9,7 @@ import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTaskRegistry;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.TaskStopTool;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolInputSchemaValidator;
 
 import java.util.Map;
 
@@ -51,9 +52,27 @@ public class TaskStopScopeTest {
                 fixture.registry.findLatestByAgentId("grandchild").orElseThrow().getStatus());
 
         Map<String, Object> schema = new TaskStopTool().toParams();
-        Assert.assertEquals(java.util.List.of(), schema.get("required"));
+        Assert.assertNull(schema.get("required"));
         Assert.assertEquals(java.util.Set.of("agent_id", "session_id"),
                 ((Map<?, ?>) schema.get("properties")).keySet());
+        java.util.List<?> oneOf = (java.util.List<?>) schema.get("oneOf");
+        Assert.assertEquals(2, oneOf.size());
+        Assert.assertEquals(java.util.Map.of("required", java.util.List.of("agent_id")), oneOf.get(0));
+        Assert.assertEquals(java.util.Map.of("required", java.util.List.of("session_id")), oneOf.get(1));
+    }
+
+    @Test
+    public void schemaRequiresExactlyOneOfAgentIdOrSessionId() {
+        Map<String, Object> schema = new TaskStopTool().toParams();
+
+        Assert.assertTrue(ToolInputSchemaValidator.validateStructure(
+                schema, Map.of("agent_id", "child")).valid());
+        Assert.assertTrue(ToolInputSchemaValidator.validateStructure(
+                schema, Map.of("session_id", "shell-1")).valid());
+        Assert.assertFalse(ToolInputSchemaValidator.validateStructure(
+                schema, Map.of()).valid());
+        Assert.assertFalse(ToolInputSchemaValidator.validateStructure(
+                schema, Map.of("agent_id", "child", "session_id", "shell-1")).valid());
     }
 
     @Test
