@@ -86,12 +86,17 @@ function resolveMarkdownImageKind(
 const buildMarkdownComponents = (
   artifactFiles: CHAT.TFile[] | undefined,
   isStreaming: boolean,
-  baseUrl?: string
+  baseUrl?: string,
+  sessionId?: string
 ) => {
   // 产物 lookup 在这里建一次，供该 components 下的所有链接 / 图片复用。
   // 每个 `<a>` / `<img>` 各自重建是 O(链接 × 文件) —— 正是 markdownArtifacts
   // 里刚修掉的热点，不能在渲染层又引回来。
-  const resolveHref = createMarkdownArtifactHrefResolver(artifactFiles, baseUrl);
+  const resolveHref = createMarkdownArtifactHrefResolver(
+    artifactFiles,
+    baseUrl,
+    sessionId
+  );
 
   // 链接统一新标签打开；相对文件名先走产物表解析。
   // 指向 mp4/mp3 等时内嵌 video/audio，避免只显示冷链接。
@@ -192,6 +197,11 @@ const MarkdownRenderer: CuteType.FC<{
    * 聊天终答默认开启；文件预览要保留文档原文，只解析真正的 Markdown 链接和图片。
    */
   rewriteBareRefs?: boolean;
+  /**
+   * 会话工作区身份。相对图片未命中产物清单时拼工作区 content URL 兜底，
+   * 清单滞后也不裂图；文件预览等无会话场景不传。
+   */
+  sessionId?: string;
   /** 视觉密度；compact 供思考块等次要内容使用 */
   density?: "default" | "compact";
 }> = (props) => {
@@ -203,6 +213,7 @@ const MarkdownRenderer: CuteType.FC<{
     artifactFiles,
     baseUrl,
     rewriteBareRefs = true,
+    sessionId,
     density = "default",
   } = props;
   // Agent 输出按合法 Markdown 原样渲染；仅把相对文件名替换成产物 URL。
@@ -211,8 +222,9 @@ const MarkdownRenderer: CuteType.FC<{
     () =>
       rewriteMarkdownArtifactRefs(markDownContent || '', artifactFiles, baseUrl, {
         rewriteBareRefs,
+        sessionId,
       }),
-    [markDownContent, artifactFiles, baseUrl, rewriteBareRefs]
+    [markDownContent, artifactFiles, baseUrl, rewriteBareRefs, sessionId]
   );
 
   const { scrollToBottom } = usePanelContext() || {};
@@ -259,12 +271,12 @@ const MarkdownRenderer: CuteType.FC<{
    * 正在增长的最后一块才跳过 —— 流式时每帧重跑 TextMate 语法是纯浪费。
    */
   const settledComponents = useMemo(
-    () => buildMarkdownComponents(artifactFiles, false, baseUrl),
-    [artifactFiles, baseUrl]
+    () => buildMarkdownComponents(artifactFiles, false, baseUrl, sessionId),
+    [artifactFiles, baseUrl, sessionId]
   );
   const streamingComponents = useMemo(
-    () => buildMarkdownComponents(artifactFiles, true, baseUrl),
-    [artifactFiles, baseUrl]
+    () => buildMarkdownComponents(artifactFiles, true, baseUrl, sessionId),
+    [artifactFiles, baseUrl, sessionId]
   );
 
   useEffect(() => {
@@ -372,5 +384,6 @@ export default memo(
     prevProps.artifactFiles === nextProps.artifactFiles &&
     prevProps.baseUrl === nextProps.baseUrl &&
     prevProps.rewriteBareRefs === nextProps.rewriteBareRefs &&
+    prevProps.sessionId === nextProps.sessionId &&
     prevProps.density === nextProps.density
 );

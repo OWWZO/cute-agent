@@ -434,6 +434,85 @@ describe("markdownArtifacts", () => {
     expect(rewritten).not.toContain("[chart.png](");
   });
 
+  it("相对图片未命中清单时拼会话工作区 content URL，不裂图", () => {
+    const files = [
+      sampleFile(
+        "old.png",
+        "http://127.0.0.1:1601/v1/file_tool/preview/s1/old.png"
+      ),
+    ];
+
+    const resolved = resolveMarkdownArtifactHref(
+      "output/cat_on_moon.jpg",
+      files,
+      undefined,
+      "session-1"
+    );
+    expect(resolved).toContain(
+      "/api/agent/workspace/session-1/content?path=output%2Fcat_on_moon.jpg"
+    );
+
+    const rewritten = rewriteMarkdownArtifactRefs(
+      "![猫](output/cat_on_moon.jpg)",
+      files,
+      undefined,
+      { sessionId: "session-1" }
+    );
+    expect(rewritten).toContain(
+      "/api/agent/workspace/session-1/content?path=output%2Fcat_on_moon.jpg"
+    );
+  });
+
+  it("清单为空时相对图片同样走 content URL 兜底", () => {
+    const rewritten = rewriteMarkdownArtifactRefs(
+      "![猫](./cat.png)",
+      undefined,
+      undefined,
+      { sessionId: "session-1" }
+    );
+    expect(rewritten).toContain(
+      "/api/agent/workspace/session-1/content?path=cat.png"
+    );
+  });
+
+  it("兜底只限图片：非图片相对引用与越界路径维持原样", () => {
+    expect(
+      resolveMarkdownArtifactHref("output/report.md", [], undefined, "session-1")
+    ).toBe("output/report.md");
+    expect(
+      resolveMarkdownArtifactHref("../secret.png", [], undefined, "session-1")
+    ).toBe("../secret.png");
+    expect(
+      resolveMarkdownArtifactHref("output/cat.png", [], undefined, undefined)
+    ).toBe("output/cat.png");
+  });
+
+  it("有文档 baseUrl 时不拼会话根路径，仍按文档目录解析", () => {
+    const resolved = resolveMarkdownArtifactHref(
+      "assets/a.png",
+      [],
+      "http://127.0.0.1:1601/v1/file_tool/preview/s1/notes/report.md",
+      "session-1"
+    );
+    expect(resolved).toBe(
+      "http://127.0.0.1:1601/v1/file_tool/preview/s1/notes/assets/a.png"
+    );
+  });
+
+  it("命中清单时优先清单 URL，不走兜底", () => {
+    const files = [
+      sampleFile(
+        "cat.png",
+        "http://127.0.0.1:1601/v1/file_tool/preview/s1/cat.png",
+        { relativePath: "output/cat.png" }
+      ),
+    ];
+
+    expect(
+      resolveMarkdownArtifactHref("output/cat.png", files, undefined, "session-1")
+    ).toBe("http://127.0.0.1:1601/v1/file_tool/preview/s1/cat.png");
+  });
+
   it("会话级清单就是全部产物：多次重写不改变解析结果", () => {
     const files = [
       sampleFile(

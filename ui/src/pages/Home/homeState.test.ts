@@ -4,7 +4,8 @@ import { mergeRecentSessions } from "./homeState";
 
 function sessionItem(
   sessionId: string,
-  lastActiveAt: string
+  lastActiveAt: string,
+  overrides?: Partial<CHAT.ConversationSessionItem>
 ): CHAT.ConversationSessionItem {
   return {
     sessionId,
@@ -16,6 +17,7 @@ function sessionItem(
     failedRunCount: 0,
     startedAt: lastActiveAt,
     lastActiveAt,
+    ...overrides,
   };
 }
 
@@ -67,6 +69,105 @@ describe("mergeRecentSessions", () => {
         (session) => session.sessionId
       )
     ).toEqual(["recent", "old"]);
+  });
+
+  it("服务端终态覆盖本地乐观 RUNNING，蓝点随之消失", () => {
+    const remoteSessions = [
+      sessionItem("s1", "2026-12-18T10:05:00.000Z", {
+        status: "SUCCESS",
+        runCount: 2,
+        finishedRunCount: 2,
+      }),
+    ];
+    const localSessions = [
+      sessionItem("s1", "2026-12-18T10:00:00.000Z", {
+        status: "RUNNING",
+        runCount: 1,
+        finishedRunCount: 1,
+      }),
+    ];
+
+    const merged = mergeRecentSessions(remoteSessions, localSessions);
+    expect(merged[0]?.status).toBe("SUCCESS");
+    expect(merged[0]?.finishedRunCount).toBe(2);
+  });
+
+  it("服务端 FAILED 终态覆盖本地 RUNNING 并带回错误码", () => {
+    const remoteSessions = [
+      sessionItem("s1", "2026-12-18T10:05:00.000Z", {
+        status: "FAILED",
+        latestErrorCode: "SERVER_ERROR",
+        failedRunCount: 1,
+        finishedRunCount: 0,
+      }),
+    ];
+    const localSessions = [
+      sessionItem("s1", "2026-12-18T10:00:00.000Z", { status: "RUNNING" }),
+    ];
+
+    const merged = mergeRecentSessions(remoteSessions, localSessions);
+    expect(merged[0]?.status).toBe("FAILED");
+    expect(merged[0]?.latestErrorCode).toBe("SERVER_ERROR");
+    expect(merged[0]?.failedRunCount).toBe(1);
+  });
+
+  it("服务端滞后的 RUNNING 不覆盖本地终态，不闪回运行中", () => {
+    const remoteSessions = [
+      sessionItem("s1", "2026-12-18T10:00:00.000Z", { status: "RUNNING" }),
+    ];
+    const localSessions = [
+      sessionItem("s1", "2026-12-18T10:05:00.000Z", { status: "SUCCESS" }),
+    ];
+
+    expect(mergeRecentSessions(remoteSessions, localSessions)[0]?.status).toBe(
+      "SUCCESS"
+    );
+  });
+
+  it("本地与服务端同为 RUNNING 时保持运行中", () => {
+    const remoteSessions = [
+      sessionItem("s1", "2026-12-18T10:05:00.000Z", { status: "RUNNING" }),
+    ];
+    const localSessions = [
+      sessionItem("s1", "2026-12-18T10:00:00.000Z", { status: "RUNNING" }),
+    ];
+
+    expect(mergeRecentSessions(remoteSessions, localSessions)[0]?.status).toBe(
+      "RUNNING"
+    );
+  });
+
+  it("服务端非终态不覆盖本地 RUNNING", () => {
+    const remoteSessions = [
+      sessionItem("s1", "2026-12-18T10:05:00.000Z", {
+        status: "WAITING_INPUT",
+      }),
+    ];
+    const localSessions = [
+      sessionItem("s1", "2026-12-18T10:00:00.000Z", { status: "RUNNING" }),
+    ];
+
+    expect(mergeRecentSessions(remoteSessions, localSessions)[0]?.status).toBe(
+      "RUNNING"
+    );
+  });
+
+  it("渠道会话同样适用服务端终态纠偏", () => {
+    const remoteSessions = [
+      sessionItem("s1", "2026-12-18T10:05:00.000Z", {
+        status: "STOPPED",
+        bindingId: 7,
+        channelChatType: "C2C",
+        visitorLabel: "访客 a1b2",
+      }),
+    ];
+    const localSessions = [
+      sessionItem("s1", "2026-12-18T10:00:00.000Z", { status: "RUNNING" }),
+    ];
+
+    const merged = mergeRecentSessions(remoteSessions, localSessions);
+    expect(merged[0]?.status).toBe("STOPPED");
+    expect(merged[0]?.bindingId).toBe(7);
   });
 
   it("仅本地新会话按活跃时间参与排序", () => {

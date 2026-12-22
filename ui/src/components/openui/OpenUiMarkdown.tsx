@@ -75,6 +75,7 @@ export function OpenUiMarkdown({
               isStreaming={streaming && index === segments.length - 1}
               artifactFiles={artifactFiles}
               className={className}
+              sessionId={sessionId}
             />
           );
         }

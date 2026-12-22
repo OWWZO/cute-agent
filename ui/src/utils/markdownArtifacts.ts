@@ -1,5 +1,6 @@
 import { normalizeRelativePath } from "@/utils/taskArtifacts";
 import { resolveFilePreviewKind } from "@/lib/filePreview/kinds";
+import { resolveServiceBaseUrl } from "@/utils/origin";
 
 /**
  * 终答 Markdown 里的相对文件引用解析。
@@ -216,13 +217,36 @@ export function buildArtifactUrlLookup(
 export function resolveMarkdownArtifactHref(
   href?: string | null,
   files?: CHAT.TFile[] | null,
-  baseUrl?: string | null
+  baseUrl?: string | null,
+  sessionId?: string | null
 ): string {
   return resolveMarkdownArtifactHrefWithLookup(
     href,
     buildArtifactFileLookup(files),
     baseUrl,
-    buildArtifactUrlLookup(files)
+    buildArtifactUrlLookup(files),
+    sessionId
+  );
+}
+
+/**
+ * 纵深兜底：相对图片未命中产物清单时，按会话工作区 content 端点拼 URL。
+ *
+ * 清单靠终态回调重拉，回调丢失 / 清单滞后时新图不在表里，相对路径落到
+ * SPA 回退就是裂图。只限图片扩展名、只拼已归一化的相对路径（`..`
+ * 已被 normalizeRelativePath 拒绝），不给任意文件开直达口子。
+ * URL 形状与后端 WorkspaceFileApplicationService.buildContentUrl 一致。
+ */
+function buildWorkspaceContentImageUrl(
+  sessionId: string,
+  relativePath: string
+): string {
+  const configured =
+    typeof SERVICE_BASE_URL === "string" ? SERVICE_BASE_URL : "";
+  const base = resolveServiceBaseUrl(configured);
+  return (
+    `${base}/api/agent/workspace/${encodeURIComponent(sessionId)}` +
+    `/content?path=${encodeURIComponent(relativePath)}`
   );
 }
 
@@ -235,12 +259,19 @@ export function resolveMarkdownArtifactHref(
  */
 export function createMarkdownArtifactHrefResolver(
   files?: CHAT.TFile[] | null,
-  baseUrl?: string | null
+  baseUrl?: string | null,
+  sessionId?: string | null
 ): (href?: string | null) => string {
   const lookup = buildArtifactFileLookup(files);
   const urlLookup = buildArtifactUrlLookup(files);
   return (href) =>
-    resolveMarkdownArtifactHrefWithLookup(href, lookup, baseUrl, urlLookup);
+    resolveMarkdownArtifactHrefWithLookup(
+      href,
+      lookup,
+      baseUrl,
+      urlLookup,
+      sessionId
+    );
 }
 
 /**
@@ -254,7 +285,8 @@ function resolveMarkdownArtifactHrefWithLookup(
   href: string | null | undefined,
   lookup: Map<string, CHAT.TFile>,
   baseUrl?: string | null,
-  urlLookup?: Map<string, CHAT.TFile>
+  urlLookup?: Map<string, CHAT.TFile>,
+  sessionId?: string | null
 ): string {
   const raw = toText(href);
   if (!raw || isAbsoluteOrSpecialMarkdownUrl(raw)) {
@@ -283,9 +315,23 @@ function resolveMarkdownArtifactHrefWithLookup(
     }
   }
 
-  // 产物表没有命中时，退回「以文档自身 URL 为基准」解析 —— 覆盖预览面板
-  // 这类没有产物清单、但知道文档地址的场景。
-  return resolveMarkdownUrlAgainstBase(raw, baseUrl);
+  // 文档预览有 baseUrl 时以文档目录为准，不拼会话根路径，避免
+  // notes/assets/a.png 被劫持成工作区根的 assets/a.png。
+  if (baseUrl) {
+    return resolveMarkdownUrlAgainstBase(raw, baseUrl);
+  }
+
+  // 聊天终答没有 baseUrl：相对图片未命中清单时拼工作区 content URL，
+  // 清单滞后也不裂图。非图片引用维持原样，不猜。
+  const normalizedSessionId = toText(sessionId);
+  if (
+    normalizedSessionId &&
+    lookupName &&
+    resolveMarkdownMediaKind(lookupName) === "image"
+  ) {
+    return buildWorkspaceContentImageUrl(normalizedSessionId, lookupName);
+  }
+  return raw;
 }
 
 const CODE_FENCE_SEGMENT_PATTERN = /(```[\s\S]*?```)/g;
@@ -490,10 +536,11 @@ export function rewriteMarkdownArtifactRefs(
   content?: string | null,
   files?: CHAT.TFile[] | null,
   baseUrl?: string | null,
-  options?: { rewriteBareRefs?: boolean }
+  options?: { rewriteBareRefs?: boolean; sessionId?: string | null }
 ): string {
   const source = content ?? "";
   const hasBaseUrl = Boolean(toText(baseUrl));
+  const sessionId = toText(options?.sessionId);
   if (!source) {
     return source;
   }
@@ -512,7 +559,7 @@ export function rewriteMarkdownArtifactRefs(
       if (segment.startsWith("```")) {
         return segment;
       }
-      const withMarkdownLinks = files?.length || hasBaseUrl
+      const withMarkdownLinks = files?.length || hasBaseUrl || sessionId
         ? segment.replace(
             MARKDOWN_LINK_OR_IMAGE_PATTERN,
             (full, prefix: string, href: string, suffix: string) => {
@@ -520,7 +567,8 @@ export function rewriteMarkdownArtifactRefs(
                 href,
                 lookup,
                 baseUrl,
-                urlLookup
+                urlLookup,
+                sessionId
               );
               if (!resolved || resolved === href) {
                 return full;

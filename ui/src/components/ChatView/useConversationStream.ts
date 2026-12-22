@@ -196,10 +196,12 @@ export function useConversationStream(
     return requestId ? pendingSubmissions[requestId] || "" : "";
   });
 
-  const notifyTurnSettled = useMemoizedFn((requestId: string) => {
+  const notifyTurnSettled = useMemoizedFn((requestId: string): boolean => {
     if (claimTurnSettledRefresh(requestId, turnSettledRefreshRef.current)) {
       onTurnSettled?.();
+      return true;
     }
+    return false;
   });
 
   /**
@@ -300,16 +302,41 @@ export function useConversationStream(
     if (!canonicalRunSettled) {
       return;
     }
-    const requestId = activeRequestIdRef.current;
+    // 终态身份：优先本页发送时记下的 activeRequestId；刷新恢复 / 后台唤醒
+    // 没有发送动作，ref 为空，此时用 canonical 最后一轮的 requestIds 兜底，
+    // 否则 onTurnSettled（工作区清单同步 + 侧栏刷新）永远不触发。
+    const activeRequestId = activeRequestIdRef.current;
+    const settledRequestIds = (canonicalRequestIds ?? []).filter(Boolean);
+    if (settledRequestIds.length === 0) {
+      // 没有 canonical 身份就无法去重认领；此时若刚发出新一轮，误认领
+      // 会把新轮的 loading / ref 一起收掉。侧栏与图片另有兜底链。
+      return;
+    }
+    const notifyRequestId =
+      activeRequestId && settledRequestIds.includes(activeRequestId)
+        ? activeRequestId
+        : settledRequestIds[0];
+    // 去重即闸门：同一轮终态只收口一次。canonicalRequestIds 数组身份随
+    // 投影更新变化，effect 会重跑；已认领的轮次直接跳过，避免把刚发出
+    // 的下一轮 loading 误关。
+    if (!notifyTurnSettled(notifyRequestId)) {
+      return;
+    }
+    for (const requestId of settledRequestIds) {
+      clearActiveRun(requestId);
+    }
+    clearActiveRun(notifyRequestId);
     if (conversationRef.current.id === conversation.id) {
-      activeRequestIdRef.current = null;
+      if (
+        activeRequestIdRef.current === notifyRequestId ||
+        settledRequestIds.includes(activeRequestIdRef.current ?? "")
+      ) {
+        activeRequestIdRef.current = null;
+      }
       setLoading(false);
     }
-    if (requestId) {
-      clearActiveRun(requestId);
-      notifyTurnSettled(requestId);
-    }
   }, [
+    canonicalRequestIds,
     canonicalRunSettled,
     conversation.id,
     notifyTurnSettled,
@@ -358,6 +385,9 @@ export function useConversationStream(
       const wakeQuery = String(resultMap.query || "");
       const sessionId = String(resultMap.sessionId || snapshot.sessionId || "");
       if (conversationRef.current.id === conversationId) {
+        // 后台唤醒的新 run 同样要能停止 / 注入 / 终态收口；不在当前视图时
+        // 不抢 ref，靠 canonical 兜底（resolveActiveRequestId / 终态 effect）。
+        activeRequestIdRef.current = requestId;
         onPrepareStreamingWorkspace?.();
       }
       if (sessionId) {
@@ -388,6 +418,9 @@ export function useConversationStream(
         resyncSessionConnection(sessionId);
       }
       if (conversationRef.current.id === conversationId) {
+        if (activeRequestIdRef.current === requestId) {
+          activeRequestIdRef.current = null;
+        }
         setLoading(false);
       }
       return true;
@@ -453,6 +486,7 @@ export function useConversationStream(
     const conversationId = baseConversation.id;
     const sessionId = detail.sessionId || baseConversation.sessionId;
     saveActiveRun(sessionId, resumeRequestId);
+    activeRequestIdRef.current = resumeRequestId;
     setLoading(true);
     onPrepareStreamingWorkspace?.();
 
@@ -498,6 +532,9 @@ export function useConversationStream(
         } else {
           const streamStillActive = isActiveStream();
           clearActiveRun(resumeRequestId);
+          if (activeRequestIdRef.current === resumeRequestId) {
+            activeRequestIdRef.current = null;
+          }
           if (streamStillActive) {
             setLoading(false);
           }
@@ -557,7 +594,15 @@ export function useConversationStream(
   }, [resumeAskUserRun, resumePlanApprovalRun, resumeDesktopControlRun]);
 
   const resolveActiveRequestId = useMemoizedFn(() => {
-    return activeRequestIdRef.current || null;
+    if (activeRequestIdRef.current) {
+      return activeRequestIdRef.current;
+    }
+    // 刷新恢复 / 后台唤醒没有发送动作，ref 为空；canonical 最后一轮仍在
+    // RUNNING 时，它的根 requestId 就是可停止 / 可注入的活跃 run。
+    if (canonicalRunStatus === "RUNNING") {
+      return canonicalRequestIds?.find(Boolean) ?? null;
+    }
+    return null;
   });
 
   const settleOptimisticCommand = useMemoizedFn(
@@ -800,6 +845,11 @@ export function useConversationStream(
       });
     }
     saveActiveRun(baseConversation.sessionId, requestId);
+    if (conversationRef.current.id === conversationId) {
+      // 终态回调 / 停止 / 注入都靠这个 ref 认领本轮；此前从未赋值，
+      // 三条链路恒空转（生图裂图、侧栏蓝点不消失、停止无效）。
+      activeRequestIdRef.current = requestId;
+    }
     const isActiveStream = () =>
       conversationRef.current.id === conversationId &&
       activeRequestIdRef.current === requestId;
@@ -825,6 +875,9 @@ export function useConversationStream(
     const rollbackBeforeStreamOpened = () => {
       const streamStillActive = isActiveStream();
       clearActiveRun(requestId);
+      if (activeRequestIdRef.current === requestId) {
+        activeRequestIdRef.current = null;
+      }
       if (streamStillActive) {
         setLoading(false);
       }
@@ -833,6 +886,9 @@ export function useConversationStream(
     const failBeforeStreamOpened = () => {
       const streamStillActive = isActiveStream();
       clearActiveRun(requestId);
+      if (activeRequestIdRef.current === requestId) {
+        activeRequestIdRef.current = null;
+      }
       if (streamStillActive) {
         setLoading(false);
       }

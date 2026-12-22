@@ -175,6 +175,9 @@ export function subscribeConversationProjectionProgress(
  * 会话目录发生变化（新建会话、会话状态更新）。
  *
  * 只广播“去重取一次列表”，不广播目录内容；接收方仍以服务端列表为权威。
+ * 本标签页的监听者同样通知：此前只广播给其它标签页，本页侧栏只能靠
+ * 终态回调刷新，回调一旦丢失蓝点就永不消失。监听方自带防抖且刷新
+ * 不回头 publish，不会形成回环。
  */
 export function publishSessionsIndexChanged(): void {
   if (sessionsIndexTimer) {
@@ -187,10 +190,13 @@ export function publishSessionsIndexChanged(): void {
       clientId: currentClientId(),
       at: Date.now(),
     });
+    for (const listener of [...sessionsIndexListeners]) {
+      listener();
+    }
   }, PUBLISH_DEBOUNCE_MS * 3);
 }
 
-/** 订阅其它标签页的会话目录变更；返回取消订阅函数。 */
+/** 订阅会话目录变更（本标签页与其它标签页）；返回取消订阅函数。 */
 export function subscribeSessionsIndexChanged(
   listener: SessionsIndexListener
 ): () => void {

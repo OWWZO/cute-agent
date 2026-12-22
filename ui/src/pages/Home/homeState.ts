@@ -228,12 +228,51 @@ function compareRecentSessionActivity(
   return rightMs - leftMs;
 }
 
+/** 服务端终态集合（含历史别名）；与侧栏圆点判定保持一致。 */
+const TERMINAL_SESSION_STATUSES = new Set([
+  "SUCCESS",
+  "COMPLETED",
+  "FAILED",
+  "ERROR",
+  "STOPPED",
+  "CANCELLED",
+  "TIMEOUT",
+]);
+
+/**
+ * 状态合并只许单向纠偏：服务端终态覆盖本地乐观 RUNNING（本地 RUNNING
+ * 只进不出，不纠偏侧栏蓝点永不消失）；反过来服务端滞后的 RUNNING
+ * 绝不覆盖本地终态，避免已完成会话闪回运行中。
+ */
+function resolveMergedSessionStatusFields(
+  local: CHAT.ConversationSessionItem,
+  session: CHAT.ConversationSessionItem
+): Partial<CHAT.ConversationSessionItem> {
+  const localStatus = String(local.status || "").toUpperCase();
+  const remoteStatus = String(session.status || "").toUpperCase();
+  if (
+    (localStatus === "RUNNING" || localStatus === "PROCESSING") &&
+    TERMINAL_SESSION_STATUSES.has(remoteStatus)
+  ) {
+    return {
+      status: session.status,
+      latestErrorCode: session.latestErrorCode ?? null,
+      latestFailureStage: session.latestFailureStage ?? null,
+      runCount: session.runCount,
+      finishedRunCount: session.finishedRunCount,
+      failedRunCount: session.failedRunCount,
+    };
+  }
+  return {};
+}
+
 function mergeRemoteSessionWithLocal(
   local: CHAT.ConversationSessionItem,
   session: CHAT.ConversationSessionItem
 ): CHAT.ConversationSessionItem {
   // 本地会话对象不携带服务端的树/渠道身份；只补结构字段与服务端标题，
-  // 运行态仍以本地为准。标题按来源优先级决定是否采用远端值。
+  // 状态按 resolveMergedSessionStatusFields 单向纠偏（服务端终态覆盖
+  // 本地 RUNNING，其余以本地为准）。标题按来源优先级决定是否采用远端值。
   const remoteStructure = {
     ...(typeof session.subSessionCount === "number"
       ? { subSessionCount: session.subSessionCount }
@@ -260,11 +299,13 @@ function mergeRemoteSessionWithLocal(
     ? { title: session.title, titleSource: session.titleSource }
     : {};
   const lastActiveAt = pickLatestLastActiveAt(local, session);
+  const statusFields = resolveMergedSessionStatusFields(local, session);
   if (session.bindingId != null) {
     return {
       ...local,
       ...remoteStructure,
       ...titleFields,
+      ...statusFields,
       bindingId: session.bindingId,
       channelChatType: session.channelChatType,
       visitorLabel: session.visitorLabel,
@@ -275,6 +316,7 @@ function mergeRemoteSessionWithLocal(
     ...local,
     ...remoteStructure,
     ...titleFields,
+    ...statusFields,
     lastActiveAt,
   };
 }

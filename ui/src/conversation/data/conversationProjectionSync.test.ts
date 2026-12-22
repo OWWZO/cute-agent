@@ -145,6 +145,26 @@ describe("conversation projection cross-tab sync", () => {
     expect(channel?.posted[0]).toMatchObject({ type: "sessions-index" });
   });
 
+  it("notifies this tab's sessions-index listener once, debounced", () => {
+    let refreshes = 0;
+    const stop = subscribeSessionsIndexChanged(() => {
+      refreshes += 1;
+    });
+
+    publishSessionsIndexChanged();
+    publishSessionsIndexChanged();
+    expect(refreshes).toBe(0);
+
+    vi.advanceTimersByTime(240);
+    expect(refreshes).toBe(1);
+
+    // 本页广播的回声被 clientId 过滤，不会二次通知。
+    const channel = FakeBroadcastChannel.instances[0];
+    channel?.emit(channel?.posted[0]);
+    expect(refreshes).toBe(1);
+    stop();
+  });
+
   it("notifies another tab's sessions-index listener", () => {
     let refreshes = 0;
     const stop = subscribeSessionsIndexChanged(() => {
