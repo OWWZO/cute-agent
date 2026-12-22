@@ -109,7 +109,7 @@ const ModelPicker: CuteType.FC<Props> = ({
         sideOffset={10}
         className="w-[240px] p-1"
       >
-        <DropdownMenuLabel className="px-2.5 pb-1 pt-1.5 text-ui-xs font-medium text-foreground-subtle">
+        <DropdownMenuLabel className="px-2 pb-1 pt-1.5 text-ui-xs font-medium text-foreground-subtle">
           模型
         </DropdownMenuLabel>
         {/* 真 RadioItem：方向键 / typeahead / aria-checked 都由 Radix 给，

@@ -10,20 +10,23 @@
 }
 
 /* Composer shell — ZCode v4/ConversationComposer.tsx:2232 规格：
-   rounded-2xl（已批准的 main composer 例外）+ bg-surface + 轻阴影。
-   焦点态走语义 input 边框 token，不再直接吃品牌蓝。 */
+   rounded-2xl（已批准的 main composer 例外）+ bg-surface。
+   边与影二选一：留 hairline 表可输入，影只降到 shadow-sm 托底，
+   不再 border + shadow-md 同现。焦点态走语义 input 边框 token。
+   内层左缘统一 12px（textarea/附件/上下文/footer 同轨），
+   工具钮圆角按同心公式 22-12≈11 取 --radius-md。 */
 .cute-input-flat {
   background: var(--apple-bg-pearl);
   border: 1px solid var(--apple-separator);
   border-radius: var(--radius-2xl);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-sm);
   padding: 0;
   transition: border-color var(--duration-feedback) var(--ease-out), box-shadow var(--duration-feedback) var(--ease-out);
 }
 
 .cute-input-flat:focus-within {
   border-color: var(--apple-accent);
-  box-shadow: var(--shadow-md), var(--p-focus-ring);
+  box-shadow: var(--shadow-sm), var(--p-focus-ring);
 }
 }
 
@@ -536,7 +539,7 @@
   width: 100%;
   max-height: 25vh;
   margin: 0 0 6px;
-  padding: 14px 16px 0;
+  padding: 14px var(--space-3) 0;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -575,7 +578,7 @@
   width: 100%;
   min-width: 0;
   min-height: 0;
-  padding: 6px var(--space-2) var(--space-2);
+  padding: 6px var(--space-3) var(--space-2);
   border: 0;
   background: transparent;
   gap: var(--space-1);
@@ -589,7 +592,7 @@
 
 .cute-composer-tools {
   min-width: 0;
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 .cute-composer-tools-left {
@@ -607,7 +610,6 @@
 
 .cute-composer-tools-right {
   flex-shrink: 0;
-  gap: var(--space-2);
 }
 
 .cute-input-flat .cute-composer-tool,
@@ -615,7 +617,7 @@
   box-sizing: border-box;
   min-height: 32px;
   height: 32px;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-md);
   border-color: transparent;
   background: transparent;
   color: var(--apple-label);

@@ -88,7 +88,7 @@ export default function AgentProfilePicker({
           sideOffset={8}
           className="w-[300px] rounded-2xl border border-black/[0.06] bg-chat-surface/95 p-1.5 shadow-[0_24px_60px_-18px_rgba(0,0,0,0.3),0_2px_8px_rgba(0,0,0,0.06)] ring-0 backdrop-blur-xl backdrop-saturate-150 dark:border-white/10"
         >
-          <DropdownMenuLabel className="px-2.5 pb-1.5 pt-2 text-ui-sm font-medium text-chat-text-muted">
+          <DropdownMenuLabel className="px-2 pb-1.5 pt-2 text-ui-sm font-medium text-chat-text-muted">
             选择智能体
           </DropdownMenuLabel>
           {agents.map((agent) => {

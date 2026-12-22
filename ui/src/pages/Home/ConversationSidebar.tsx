@@ -376,10 +376,10 @@ function AccountSummary(props: {
   const [logoutHovered, setLogoutHovered] = useState(false);
   if (!user) {
     return (
-      <div className="flex items-center justify-between px-2.5">
+      <div className="flex items-center justify-between px-0">
       <Link
         to={ROUTES.LOGIN}
-        className="flex h-9 items-center px-2.5 text-ui-caption font-medium text-chat-text-soft hover:text-chat-text"
+        className="flex h-9 items-center px-2 text-ui-caption font-medium text-chat-text-soft hover:text-chat-text"
       >
         登录 / 注册
       </Link>
@@ -393,7 +393,7 @@ function AccountSummary(props: {
     user.nickname?.trim() || user.username?.trim() || account || "用户";
 
   return (
-    <div className="flex min-w-0 items-center gap-2.5 px-2.5 py-1.5">
+    <div className="flex min-w-0 items-center gap-2.5 px-2 py-1.5">
       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-chat-accent text-ui-sm font-semibold text-white">
         {displayName.slice(0, 1).toUpperCase()}
       </div>
@@ -1054,7 +1054,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
     // 侧栏套材质会因 --page-gradient 是纯白而糊成一片，丢掉与主区的层次。
     <div className="flex h-full w-full min-w-0 flex-col border-r border-chat-border bg-chat-nav">
       {/* 顶部操作区 — Manus 侧栏风格 */}
-      <div className="flex h-14 shrink-0 items-center justify-between px-3.5">
+      <div className="flex h-14 shrink-0 items-center justify-between px-4">
         <div className="text-ui-xl font-semibold tracking-[-0.02em] text-chat-text">
           Cute
         </div>
@@ -1103,7 +1103,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
             onClick={onNewChat}
             {...chromeHoverProps("new-chat")}
             className={cn(
-              "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-ui-base font-medium transition-colors",
+              "flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-ui-base font-medium transition-colors",
               sidebarRowStateClassName({
                 isActive: false,
                 isHovered: hoveredChromeKey === "new-chat",
@@ -1134,7 +1134,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   onKeyDown={handleSearchKeyDown}
                   placeholder="搜索会话..."
                   tabIndex={searchOpen ? 0 : -1}
-                  className="w-full rounded-lg border border-chat-border bg-chat-surface px-3 py-2 pr-8 text-ui-caption text-chat-text outline-none transition-colors placeholder:text-chat-text-soft focus:border-chat-border-strong"
+                  className="w-full rounded-lg border border-chat-border bg-chat-surface px-2 py-2 pr-8 text-ui-caption text-chat-text outline-none transition-colors placeholder:text-chat-text-soft focus:border-chat-border-strong"
                 />
                 {searchQuery ? (
                   <button
@@ -1164,7 +1164,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
             onBack={() => onCloseTaskFiles?.()}
             onRefresh={onRefreshTaskFiles}
           />
-          <div className="shrink-0 px-3 py-2.5">
+          <div className="shrink-0 px-2 py-2.5">
             <AccountSummary user={user} onLogout={onLogout} />
           </div>
         </div>
@@ -1182,7 +1182,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   onClick={() => onChangeView(item.key)}
                   {...chromeHoverProps(`nav:${item.key}`)}
                   className={cn(
-                    "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-ui-base font-medium transition-colors",
+                    "flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-ui-base font-medium transition-colors",
                     sidebarRowStateClassName({
                       isActive,
                       isHovered: hoveredChromeKey === `nav:${item.key}`,
@@ -1198,7 +1198,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
 
           {/* 最近会话 */}
           <div className="flex min-h-0 flex-1 flex-col px-2 pt-3">
-            <div className="mb-1.5 flex items-center justify-between px-2.5">
+            <div className="mb-1.5 flex items-center justify-between px-2">
               <span className="text-ui-sm font-medium text-chat-text-muted">
                 会话
               </span>
@@ -1210,7 +1210,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
             </div>
 
             {searching && searchError && filteredSessions.length > 0 ? (
-              <div className="mx-2.5 mb-1.5 flex items-center justify-between gap-2 rounded-md bg-fill-2 px-2 py-1.5 text-ui-sm text-chat-text-muted">
+              <div className="mb-1.5 flex items-center justify-between gap-2 rounded-md bg-fill-2 px-2 py-1.5 text-ui-sm text-chat-text-muted">
                 <span className="min-w-0 truncate">搜索失败，显示的是上次结果</span>
                 <button
                   type="button"
@@ -1222,7 +1222,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
               </div>
             ) : null}
             {!searching && recentSessionsError && filteredSessions.length > 0 ? (
-              <div className="mx-2.5 mb-1.5 flex items-center justify-between gap-2 rounded-md bg-fill-2 px-2 py-1.5 text-ui-sm text-chat-text-muted">
+              <div className="mb-1.5 flex items-center justify-between gap-2 rounded-md bg-fill-2 px-2 py-1.5 text-ui-sm text-chat-text-muted">
                 <span className="min-w-0 truncate">列表刷新失败，显示的是上次结果</span>
                 <button
                   type="button"
@@ -1242,7 +1242,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
               className="flex-1 overflow-y-auto scrollbar-thin"
             >
               {searching && searchError && !searchLoading && filteredSessions.length === 0 ? (
-                <div className="px-2.5 py-4 text-center text-ui-sm text-chat-text-muted">
+                <div className="px-2 py-4 text-center text-ui-sm text-chat-text-muted">
                   <p>搜索失败：{searchError}</p>
                   <button
                     type="button"
@@ -1253,7 +1253,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   </button>
                 </div>
               ) : !searching && recentSessionsError && filteredSessions.length === 0 && !recentSessionsLoading ? (
-                <div className="px-2.5 py-4 text-center text-ui-sm text-chat-text-muted">
+                <div className="px-2 py-4 text-center text-ui-sm text-chat-text-muted">
                   <p>会话列表加载失败：{recentSessionsError}</p>
                   <button
                     type="button"
@@ -1264,7 +1264,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   </button>
                 </div>
               ) : filteredSessions.length === 0 && !recentSessionsLoading ? (
-                <div className="px-2.5 py-4 text-center text-ui-sm text-chat-text-muted">
+                <div className="px-2 py-4 text-center text-ui-sm text-chat-text-muted">
                   {searching && !searchLoading ? "未找到匹配的会话" : "暂无会话"}
                 </div>
               ) : filteredSessions.length ? (
@@ -1299,7 +1299,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                           }}
                         >
                           {row.kind === "header" ? (
-                            <div className="flex h-7 items-end px-2.5 pb-1 text-ui-sm font-medium text-chat-text-muted">
+                            <div className="flex h-8 items-end px-2 pb-1 text-ui-sm font-medium text-chat-text-muted">
                               {row.label}
                             </div>
                           ) : (
@@ -1315,7 +1315,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                       row.kind === "header" ? (
                         <div
                           key={row.key}
-                          className="flex h-7 items-end px-2.5 pb-1 text-ui-sm font-medium text-chat-text-muted"
+                          className="flex h-8 items-end px-2 pb-1 text-ui-sm font-medium text-chat-text-muted"
                         >
                           {row.label}
                         </div>
@@ -1329,7 +1329,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
               {!searching && recentSessionsLoadingMore ? (
                 <div
                   role="status"
-                  className="px-2.5 py-2 text-center text-ui-sm text-chat-text-muted"
+                  className="px-2 py-2 text-center text-ui-sm text-chat-text-muted"
                 >
                   加载中...
                 </div>
@@ -1354,7 +1354,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 disabled={activeView !== "chat"}
                 {...chromeHoverProps("task-files")}
                 className={cn(
-                  "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-ui-base font-medium transition-colors",
+                  "flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-ui-base font-medium transition-colors",
                   activeView === "chat"
                     ? sidebarRowStateClassName({
                         isActive: false,
@@ -1363,7 +1363,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                     : "cursor-not-allowed text-chat-text-muted opacity-50"
                 )}
               >
-                <FolderOpen className="h-4 w-4 shrink-0 text-chat-text-muted" />
+                <FolderOpen className="h-[18px] w-[18px] shrink-0 text-chat-text-muted" />
                 <span>查看当前会话的文件</span>
               </button>
               </span>

@@ -182,9 +182,13 @@ function chatContentClassName(
   isFocusMode: boolean
 ): string {
   if (!hasWorkspaceLayout) {
-    return "mx-auto w-full max-w-[860px] px-1 pb-6";
+    // 单栏与首页 composer 同宽（容器阶梯 --container-composer），
+    // 转场中同一输入框不横向收缩；px-4 是窄屏边距，max-w 相应
+    // 放宽 2rem 使正文列净宽仍为阶梯值，与 dock/header 左缘同轨。
+    return "mx-auto w-full max-w-[calc(var(--container-composer)+2rem)] px-4 pb-6";
   }
-  return isFocusMode ? "px-0 md:px-0 lg:px-3" : "px-0 md:px-0 lg:px-5";
+  // 双栏与 header/dock 同一 px：普通 20、沉浸 12，三处左缘一条线。
+  return isFocusMode ? "px-3" : "px-5";
 }
 
 function chatHeaderClassName(
@@ -192,7 +196,7 @@ function chatHeaderClassName(
   isFocusMode: boolean
 ): string {
   if (!hasWorkspaceLayout) {
-    return "mb-3 min-h-[36px] px-1";
+    return "mx-auto mb-3 min-h-[36px] w-full max-w-[calc(var(--container-composer)+2rem)] px-4";
   }
   return isFocusMode ? "py-3.5 px-3" : "py-3.5 px-5";
 }
@@ -202,9 +206,9 @@ function composerDockClassName(
   isFocusMode: boolean
 ): string {
   if (!hasWorkspaceLayout) {
-    return "pb-5 pt-4";
+    return "px-4 pb-5 pt-4";
   }
-  return isFocusMode ? "pb-4 pt-3 px-2" : "pb-4 pt-3 px-4";
+  return isFocusMode ? "pb-4 pt-3 px-3" : "pb-4 pt-3 px-5";
 }
 
 type Props = {
@@ -2609,7 +2613,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     // 左栏内容。单栏 / 双栏共用，但外层容器不同：
     // 双栏交给 `react-resizable-panels` 的 Panel，单栏必须用普通 div ——
     // Panel 的外层会硬编码 `flexBasis: 0`、内层带 `maxWidth: 100%`，
-    // 单栏时会把 `mx-auto max-w-[980px]` 的居中布局压坏。
+    // 单栏时会把居中列（外壳 980 / 正文阶梯 920）的布局压坏。
     const chatColumn = (
       <div
         className={
@@ -2749,7 +2753,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
                   <div
                     className={cn(
                       "mx-auto w-full",
-                      !hasWorkspaceLayout && "max-w-[860px]"
+                      !hasWorkspaceLayout && "max-w-[var(--container-composer)]"
                     )}
                   >
                     {renderComposerStack(`input-${conversation.sessionId}-main`)}

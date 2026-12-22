@@ -420,7 +420,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
         />
       )}
       {replayControls ? (
-        <div className="mt-3 w-full max-w-[min(960px,100%)]">
+        <div className="mt-3 w-full">
           {replayControls}
         </div>
       ) : null}
@@ -451,7 +451,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
       {blocks.length ? (
         <Collapsible open={processOpen} onOpenChange={setProcessOpen}>
           <CollapsibleContent className="chat-process-collapse">
-            <div className="agent-step-timeline mt-5 flex w-full max-w-[min(960px,100%)] flex-col gap-1">
+            <div className="agent-step-timeline mt-5 flex w-full flex-col gap-1">
           {blocks.map((block) => {
             if (block.type === "row") {
               return (
@@ -533,7 +533,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
         </Collapsible>
       ) : null}
       {finalRow && showConclusion ? (
-        <div className="timeline-segment-enter mt-3 w-full max-w-[min(960px,100%)]">
+        <div className="timeline-segment-enter mt-3 w-full">
           <ConclusionSection
             content={stripSummaryArtifactSection(
               text(finalRow.payload?.text)
@@ -561,7 +561,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
       ) : null}
       {notice ? (
         <div
-          className="timeline-segment-enter mt-3 w-full max-w-[min(960px,100%)] rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted-foreground"
+          className="timeline-segment-enter mt-3 w-full rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted-foreground"
           data-turn-outcome={unit.outcome}
         >
           {notice}

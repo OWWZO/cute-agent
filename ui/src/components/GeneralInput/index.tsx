@@ -616,7 +616,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
           onSubmit={handleSubmit}
         >
           <PromptInputBody>
-            <PromptInputAttachments className="cute-composer-attachments px-1.5 pt-2.5 pb-0">
+            <PromptInputAttachments className="cute-composer-attachments px-3 pt-2.5 pb-0">
               {(file) => (
                 <UploadAttachmentChip
                   key={file.id}
@@ -629,7 +629,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
             </PromptInputAttachments>
 
             <PromptContextChips
-              className="px-1.5 pt-2 pb-0"
+              className="px-3 pt-2 pb-0"
               contexts={promptContexts.contexts}
               onRemoveCodeComment={promptContexts.removeCodeComment}
               onRemoveWebElement={promptContexts.removeWebElement}
@@ -639,7 +639,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
             <PromptInputTextarea
               ref={textareaRef}
               className={cn(
-                "cute-composer-textarea px-4 text-ui-lg leading-[1.5] text-foreground placeholder:text-foreground-subtle placeholder:opacity-100",
+                "cute-composer-textarea text-ui-lg leading-[1.5] text-foreground placeholder:text-foreground-subtle placeholder:opacity-100",
                 size === "big"
                   ? "cute-composer-textarea-big min-h-[76px] pt-3.5"
                   : "cute-composer-textarea-medium min-h-[54px] pt-3"
@@ -658,14 +658,14 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
               value={question}
             />
             {submitBlockMessage ? (
-              <InlineError className="px-4 pb-1 text-ui-xs text-danger">
+              <InlineError className="px-3 pb-1 text-ui-xs text-danger">
                 {submitBlockMessage}
               </InlineError>
             ) : null}
             {question.length >= Math.floor(MAX_QUERY_CHARS * 0.8) ? (
               <div
                 className={cn(
-                  "px-4 pb-1 text-right text-ui-xs tabular-nums",
+                  "px-3 pb-1 text-right text-ui-xs tabular-nums",
                   question.length >= MAX_QUERY_CHARS
                     ? "text-destructive"
                     : "text-foreground-subtlest"

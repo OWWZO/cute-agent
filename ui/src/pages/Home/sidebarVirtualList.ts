@@ -82,8 +82,8 @@ export function sessionIndexById(
   return index >= 0 ? index : null;
 }
 
-/** 日期分组组头高：h-7（28px）+ 行间距。 */
-export const SIDEBAR_GROUP_HEADER_HEIGHT_PX = 28;
+/** 日期分组组头高：h-8（32px，与子行同档）+ 行间距。 */
+export const SIDEBAR_GROUP_HEADER_HEIGHT_PX = 32;
 
 export type SidebarSessionGroupKey = "pinned" | "today" | "yesterday" | "last7" | "earlier";
 

@@ -206,7 +206,7 @@ const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProp
         ) : (
           <>
             {useBrowser && browser.rootError ? (
-              <div className="mb-2 rounded-lg border border-warning-bd bg-warning-soft px-2.5 py-1.5 text-ui-xs text-warning">
+              <div className="mb-2 rounded-lg border border-warning-bd bg-warning-soft px-2 py-1.5 text-ui-xs text-warning">
                 目录刷新失败：{browser.rootError}
               </div>
             ) : null}
@@ -238,9 +238,9 @@ const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProp
         <button
           type="button"
           onClick={onBack}
-          className="flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-ui-base font-medium text-chat-text transition-colors hover:bg-black/[0.04]"
+          className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-ui-base font-medium text-chat-text transition-colors hover:bg-black/[0.04]"
         >
-          <ArrowLeft className="h-4 w-4 text-chat-text-muted" />
+          <ArrowLeft className="h-[18px] w-[18px] text-chat-text-muted" />
           返回
         </button>
       </div>

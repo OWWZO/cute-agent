@@ -136,8 +136,8 @@ export default function ComposerFooter({
   };
 
   return (
-    <PromptInputFooter className="cute-composer-footer items-center justify-between gap-2 px-2.5 pb-2 pt-0.5">
-      <PromptInputTools className="cute-composer-tools cute-composer-tools-left min-w-0 flex-1 flex-wrap items-center gap-0.5 [&>*]:shrink-0">
+    <PromptInputFooter className="cute-composer-footer items-center justify-between">
+      <PromptInputTools className="cute-composer-tools cute-composer-tools-left min-w-0 flex-1 flex-wrap items-center [&>*]:shrink-0">
         <PromptInputAddAttachmentsButton
           label="上传附件，可一次多选"
           size="icon-sm"
@@ -252,7 +252,7 @@ export default function ComposerFooter({
         />
       </PromptInputTools>
 
-      <PromptInputTools className="cute-composer-tools cute-composer-tools-right ml-auto shrink-0 items-center gap-1.5 self-end">
+      <PromptInputTools className="cute-composer-tools cute-composer-tools-right ml-auto shrink-0 items-center self-end">
         <ContextMeter usage={contextUsage} contextWindow={contextWindow} />
         {busy && onStop ? (
           <Tooltip>
