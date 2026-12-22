@@ -50,5 +50,23 @@ describe("ChatWorkspaceLayout", () => {
     expect(html).toContain('aria-label="调整对话区和工作区宽度"');
     expect(html).toContain('aria-label="关闭工作区"');
     expect(html).toContain('data-workspace-content="true"');
+    // 移动 sheet 的 grabber 与常驻 scrim（淡入淡出靠 data-open）
+    expect(html).toContain('aria-label="拖拽关闭工作区"');
+    expect(html).toContain('data-open="true"');
+    expect(html).not.toContain("inert");
+  });
+
+  it("工作区收起时保活挂载但 inert，scrim 关闭态不拦截", () => {
+    const html = renderLayout({
+      workspaceKeepAliveMounted: true,
+      hasWorkspaceLayout: false,
+      hasWorkspaceContent: true,
+    });
+
+    expect(html).toContain('data-workspace-open="false"');
+    expect(html).toContain('data-workspace-content="true"');
+    expect(html).toContain("inert");
+    expect(html).toContain('aria-hidden="true"');
+    expect(html).toContain('data-open="false"');
   });
 });

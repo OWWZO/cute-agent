@@ -111,19 +111,18 @@ html:focus-within {
   );
 }
 
-/* Tab switch animation */
+/* Tab 内容切换：160ms 纯淡入。旧版恒定向右滑 260ms 与切换方向无关，
+   向左切 tab 时方向是反的；淡入无方向问题，也更跟手。 */
 .tab-content-enter {
-  animation: tabContentEnter var(--duration-message) var(--ease-out) both;
+  animation: tabContentEnter 160ms var(--ease-out) both;
 }
 
 @keyframes tabContentEnter {
   from {
     opacity: 0;
-    transform: translateX(4px);
   }
   to {
     opacity: 1;
-    transform: translateX(0);
   }
 }
 

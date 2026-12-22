@@ -1,4 +1,14 @@
-import type { ComponentProps, ReactNode, RefObject } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import {
   Group,
   Panel,
@@ -13,6 +23,21 @@ import {
   MIN_LEFT_WIDTH,
   panelPercent,
 } from "./useWorkspacePanels";
+
+const MOBILE_SHEET_QUERY = "(max-width: 1023px)";
+
+function subscribeMobileSheet(onChange: () => void) {
+  const query = window.matchMedia(MOBILE_SHEET_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+function isMobileSheetViewport() {
+  return window.matchMedia(MOBILE_SHEET_QUERY).matches;
+}
+
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 type ChatWorkspaceLayoutProps = {
   chatColumn: ReactNode;
@@ -45,6 +70,106 @@ export default function ChatWorkspaceLayout({
   onLayoutChanged,
   onCloseMobileWorkspace,
 }: ChatWorkspaceLayoutProps) {
+  // 移动端工作区是模态 bottom sheet（dialog 语义 + 焦点陷阱），桌面端只是
+  // 普通分栏 —— 同一棵 DOM 按视口切换语义，不能把 aria-modal 写死。
+  const isMobileSheet = useSyncExternalStore(
+    subscribeMobileSheet,
+    isMobileSheetViewport,
+    () => false
+  );
+  const workspacePanelRef = useRef<HTMLDivElement | null>(null);
+  const sheetWasOpenRef = useRef(false);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+  // grabber 拖拽位移（px，仅向下）；null = 未在拖。经 CSS 变量喂给内层
+  // sheet，外层 Panel 一旦 transform 会成为 fixed 内层的包含块、位置跳变。
+  const [sheetDragY, setSheetDragY] = useState<number | null>(null);
+  const sheetDragRef = useRef<{ startY: number; startAt: number; moved: boolean } | null>(null);
+  const suppressGrabberClickRef = useRef(false);
+
+  // sheet 打开时把焦点移入面板、关闭时归还打开前的元素；只响应
+  // 关→开 / 开→关的边沿，首帧就开着（恢复会话）不抢焦点。
+  useEffect(() => {
+    const sheetOpen = isMobileSheet && hasWorkspaceLayout;
+    if (sheetOpen && !sheetWasOpenRef.current) {
+      restoreFocusRef.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+      workspacePanelRef.current?.focus({ preventScroll: true });
+    } else if (!sheetOpen && sheetWasOpenRef.current) {
+      const restore = restoreFocusRef.current;
+      restoreFocusRef.current = null;
+      if (restore && document.contains(restore)) {
+        restore.focus({ preventScroll: true });
+      }
+    }
+    sheetWasOpenRef.current = sheetOpen;
+  }, [isMobileSheet, hasWorkspaceLayout]);
+
+  const handleSheetKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!isMobileSheet || !hasWorkspaceLayout || event.defaultPrevented) {
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      onCloseMobileWorkspace();
+      return;
+    }
+    if (event.key !== "Tab") {
+      return;
+    }
+    // 焦点陷阱：Tab 只在 sheet 内部循环，scrim 后面的对话区不可达。
+    const panel = workspacePanelRef.current;
+    if (!panel) return;
+    const focusable = Array.from(
+      panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+    ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+    if (focusable.length === 0) {
+      event.preventDefault();
+      panel.focus({ preventScroll: true });
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === panel)) {
+      event.preventDefault();
+      last.focus({ preventScroll: true });
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus({ preventScroll: true });
+    }
+  };
+
+  const handleGrabberPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
+    sheetDragRef.current = {
+      startY: event.clientY,
+      startAt: performance.now(),
+      moved: false,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setSheetDragY(0);
+  };
+  const handleGrabberPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
+    const drag = sheetDragRef.current;
+    if (!drag) return;
+    const dy = Math.max(0, event.clientY - drag.startY);
+    if (dy > 4) drag.moved = true;
+    setSheetDragY(dy);
+  };
+  const handleGrabberPointerUp = (event: PointerEvent<HTMLButtonElement>) => {
+    const drag = sheetDragRef.current;
+    sheetDragRef.current = null;
+    setSheetDragY(null);
+    if (!drag) return;
+    const dy = Math.max(0, event.clientY - drag.startY);
+    const velocity = dy / Math.max(1, performance.now() - drag.startAt);
+    // 拖过 80px 或快速下甩即关闭，否则回弹；拖过的 click 必须吞掉，
+    // 不然回弹后 click 又把 sheet 关掉。
+    suppressGrabberClickRef.current = drag.moved;
+    if (dy > 80 || velocity > 0.5) {
+      onCloseMobileWorkspace();
+    }
+  };
   // 还没有任何需要保活的工作区时保留最初的轻量单栏结构。
   if (!workspaceKeepAliveMounted) {
     return (
@@ -106,15 +231,21 @@ export default function ChatWorkspaceLayout({
         {chatColumn}
       </Panel>
 
-      {hasWorkspaceLayout && !isFocusMode && !isLeftCollapsed ? (
+      {!isFocusMode && !isLeftCollapsed ? (
         <Separator
           aria-label="调整对话区和工作区宽度"
+          disabled={!hasWorkspaceLayout}
           className={cn(
             // ZCode WorkspaceShellLayout.tsx:1626 —— 分隔条本体是一条透明命中条，
             // 平时完全不可见（无底色、无描边、无手柄），只有 hover / 拖拽 / 焦点时才浮出指示线。
             // 宽度 `w-1`（4px）与 ZCode 的分隔条一致；容器 `gap-0`，所以两栏之间**就只有这 4px**，
             // 外壳浅底从这条缝里透出来当分界。
-            "cute-workspace-resizer group/handle relative z-10 flex h-full w-1 shrink-0 touch-none cursor-ew-resize items-center justify-center bg-transparent outline-none",
+            // 关闭时不卸载：宽度随面板一起过渡到 0，避免 4px 瞬跳；
+            // disabled 同时让它退出 Tab 顺序、不可拖。
+            "cute-workspace-resizer group/handle relative z-10 flex h-full shrink-0 touch-none items-center justify-center bg-transparent outline-none transition-[width,opacity] duration-300",
+            hasWorkspaceLayout
+              ? "w-1 cursor-ew-resize opacity-100"
+              : "pointer-events-none w-0 cursor-default opacity-0",
             "focus:outline-none focus-visible:ring-0",
             // 透明命中扩展：把 4px 视觉条的可拖拽区域撑到 20px，兼顾 ZCode 的极简外观与可用性。
             "before:absolute before:-inset-x-2 before:inset-y-0 before:content-['']",
@@ -128,24 +259,62 @@ export default function ChatWorkspaceLayout({
         />
       ) : null}
 
-      {hasWorkspaceLayout ? (
-        <button
-          type="button"
-          className="cute-workspace-scrim lg:hidden"
-          aria-label="关闭工作区"
-          onClick={onCloseMobileWorkspace}
-        />
-      ) : null}
+      {/* scrim 常驻挂载靠 opacity/visibility 淡入淡出；卸载式渲染播不了退出。 */}
+      <button
+        type="button"
+        className="cute-workspace-scrim lg:hidden"
+        data-open={hasWorkspaceLayout ? "true" : "false"}
+        aria-label="关闭工作区"
+        aria-hidden={hasWorkspaceLayout ? undefined : true}
+        tabIndex={hasWorkspaceLayout ? undefined : -1}
+        onClick={onCloseMobileWorkspace}
+      />
 
       <Panel
         id="workspace"
-        style={{ overflow: "hidden" }}
+        elementRef={workspacePanelRef}
+        style={
+          {
+            overflow: "hidden",
+            "--cute-sheet-drag-y": `${sheetDragY ?? 0}px`,
+          } as ComponentProps<typeof Panel>["style"]
+        }
         className="cute-workspace-panel relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--workspace-panel-radius)] bg-background"
         data-workspace-collapsed={hasWorkspaceLayout ? "false" : "true"}
+        data-sheet-dragging={sheetDragY !== null ? "true" : undefined}
+        // 关闭态面板仍挂载保活：inert + aria-hidden 让它退出键盘与无障碍树，
+        // 否则 Tab 会落进看不见的工作区。
+        inert={hasWorkspaceLayout ? undefined : true}
+        aria-hidden={hasWorkspaceLayout ? undefined : true}
+        role={isMobileSheet && hasWorkspaceLayout ? "dialog" : undefined}
+        aria-modal={isMobileSheet && hasWorkspaceLayout ? true : undefined}
+        aria-label={isMobileSheet && hasWorkspaceLayout ? "工作区" : undefined}
+        tabIndex={-1}
+        onKeyDown={handleSheetKeyDown}
         collapsible
         collapsedSize={0}
         minSize={panelPercent(24)}
       >
+        {/* 移动 sheet 的 grabber：可拖关（下拖/下甩），点按也关闭；
+            桌面端 CSS 隐藏。原 ::before 纯装饰已移除，避免双手柄。 */}
+        <button
+          type="button"
+          className="cute-workspace-grabber"
+          aria-label="拖拽关闭工作区"
+          onPointerDown={handleGrabberPointerDown}
+          onPointerMove={handleGrabberPointerMove}
+          onPointerUp={handleGrabberPointerUp}
+          onPointerCancel={handleGrabberPointerUp}
+          onClick={() => {
+            if (suppressGrabberClickRef.current) {
+              suppressGrabberClickRef.current = false;
+              return;
+            }
+            onCloseMobileWorkspace();
+          }}
+        >
+          <span aria-hidden="true" />
+        </button>
         {/* 会话级 ActionView 常驻挂载；隐藏会话用 hidden 容器保留 DOM 与 iframe。 */}
         {workspaceContent}
       </Panel>

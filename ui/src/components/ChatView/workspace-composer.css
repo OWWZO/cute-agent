@@ -154,26 +154,83 @@
 .cute-chat-workspace-layout[data-workspace-resizing="true"]
   .cute-chat-panel-left,
 .cute-chat-workspace-layout[data-workspace-resizing="true"]
-  .cute-workspace-panel {
+  .cute-workspace-panel,
+.cute-chat-workspace-layout[data-workspace-resizing="true"] > #chat,
+.cute-chat-workspace-layout[data-workspace-resizing="true"] > #workspace {
   transition: none !important;
 }
 
 /*
  * react-resizable-panels 在收起时仍会保留上一次的 flex 比例（56/44），
  * 即使把布局写成 100/0 也会被它的约束重新夹回去。收起态直接由外层
- * 决定可见性：对话栏占满，工作区节点保留但不占空间，展开后由 Group 恢复。
+ * 决定占宽：对话栏占满，工作区 flex 收到 0 但**不 display:none** ——
+ * 节点留着才能播开/关过渡（桌面 flex 过渡、移动 sheet 下滑），
+ * 内容保活与 iframe 不受影响。键盘/无障碍隔离走组件的 inert。
  */
 .cute-chat-workspace-layout[data-workspace-open="false"] > #chat {
-  flex: 1 1 100% !important;
+  /* flex-grow 拉满而不是 basis 100%：与工作区 grow→0 对称过渡，
+     两边按比例此消彼长，不会出现 basis 与 grow 双变量打架的过冲。 */
+  flex: 100 1 0% !important;
   max-width: 100% !important;
 }
 
 .cute-chat-workspace-layout[data-workspace-open="false"] > #workspace {
-  display: none;
+  flex: 0 0 0% !important;
+  min-width: 0 !important;
+}
+
+/* 桌面开/关动效：外层 flex-grow/flex-basis 过渡让对话栏被平滑推开/收回，
+   内层面板同步从右滑入/向右滑出 + 淡入淡出，方向对称、可中断（CSS
+   transition 中途反向从当前值续播），300ms 与侧栏手感一致。 */
+@media (min-width: 1024px) {
+.cute-chat-workspace-layout > #chat,
+  .cute-chat-workspace-layout > #workspace {
+    transition:
+      flex-grow 300ms var(--ease-drawer),
+      flex-basis 300ms var(--ease-drawer),
+      max-width 300ms var(--ease-drawer);
+  }
+
+.cute-workspace-panel {
+    transition:
+      opacity 300ms var(--ease-out),
+      transform 300ms var(--ease-drawer),
+      visibility 0s linear 0s;
+  }
+
+.cute-chat-workspace-layout[data-workspace-open="false"]
+    .cute-workspace-panel {
+    opacity: 0;
+    transform: translateX(24px);
+    visibility: hidden;
+    transition:
+      opacity 300ms var(--ease-out),
+      transform 300ms var(--ease-drawer),
+      visibility 0s linear 300ms;
+  }
+
+  /* 首次打开（保活挂载从无到有）也从右侧滑入，而不是瞬现。 */
+  @starting-style {
+  .cute-chat-workspace-layout[data-workspace-open="true"]
+      .cute-workspace-panel {
+      opacity: 0;
+      transform: translateX(24px);
+    }
+  }
 }
 
 /* Mobile chat adaptation: the workspace becomes a thumb-reachable bottom sheet. */
 .cute-workspace-scrim {
+  display: none;
+}
+
+/* sheet 打开时焦点落在外层 Panel（tabIndex=-1 程序化聚焦），不画焦点环。 */
+#workspace:focus {
+  outline: none;
+}
+
+/* grabber 只在移动 sheet 出现；桌面端不占位、不进 Tab 顺序。 */
+.cute-workspace-grabber {
   display: none;
 }
 
@@ -264,6 +321,48 @@
     background: rgb(15 23 42 / 0.34);
     cursor: default;
     touch-action: none;
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity var(--duration-panel) var(--ease-out),
+      visibility 0s linear 0s;
+  }
+
+.cute-workspace-scrim[data-open="false"] {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity var(--duration-panel) var(--ease-out),
+      visibility 0s linear var(--duration-panel);
+  }
+
+.cute-workspace-grabber {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    z-index: 20;
+    display: flex;
+    height: 28px;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 7px 0 0;
+    border: 0;
+    background: transparent;
+    cursor: grab;
+    touch-action: none;
+  }
+
+.cute-workspace-grabber:active {
+    cursor: grabbing;
+  }
+
+.cute-workspace-grabber > span {
+    width: 36px;
+    height: 4px;
+    border-radius: var(--radius-full);
+    background: var(--apple-separator-strong);
   }
 
 .cute-workspace-panel {
@@ -282,32 +381,31 @@
     border-bottom: 0;
     box-shadow: 0 -12px 36px rgb(15 23 42 / 0.16);
     opacity: 1;
-    transform: translateY(0);
+    visibility: visible;
+    /* 拖拽位移经 CSS 变量注入（组件写在外层 Panel 上），松手归零回弹。 */
+    transform: translateY(var(--cute-sheet-drag-y, 0px));
     transition:
       opacity var(--duration-panel) var(--ease-out),
       transform var(--duration-panel) var(--ease-drawer),
-      visibility var(--duration-panel) var(--ease-out);
+      visibility 0s linear 0s;
   }
 
-.cute-workspace-panel::before {
-    position: absolute;
-    top: 6px;
-    left: 50%;
-    z-index: 2;
-    width: 36px;
-    height: 4px;
-    border-radius: var(--radius-full);
-    background: var(--apple-separator-strong);
-    content: "";
-    pointer-events: none;
-    transform: translateX(-50%);
+  /* 拖拽中跟手：关掉过渡，否则 sheet 永远慢手指一拍。 */
+#workspace[data-sheet-dragging="true"] .cute-workspace-panel {
+    transition: none;
   }
 
-.cute-workspace-panel[data-workspace-collapsed="true"] {
+  /* 关闭态只靠 visibility/opacity/transform 收起 —— 不再被外层
+     display:none 压死，320ms 下滑退出能完整播完。 */
+#workspace[data-workspace-collapsed="true"] .cute-workspace-panel {
     visibility: hidden;
     opacity: 0;
     pointer-events: none;
     transform: translateY(100%);
+    transition:
+      opacity var(--duration-panel) var(--ease-out),
+      transform var(--duration-panel) var(--ease-drawer),
+      visibility 0s linear var(--duration-panel);
   }
 
 .cute-chat-workspace-layout[data-chat-read-only="true"]
@@ -345,8 +443,40 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-.cute-workspace-panel {
+  /* 减弱动态：宽度直达、面板只淡入淡出，不做位移。 */
+.cute-chat-workspace-layout > #chat,
+  .cute-chat-workspace-layout > #workspace {
     transition: none;
+  }
+
+.cute-workspace-panel,
+  .cute-chat-workspace-layout[data-workspace-open="false"]
+    .cute-workspace-panel,
+  #workspace[data-workspace-collapsed="true"] .cute-workspace-panel {
+    transform: none;
+    transition:
+      opacity 120ms var(--ease-out),
+      visibility 0s linear 0s;
+  }
+
+.cute-chat-workspace-layout[data-workspace-open="false"]
+    .cute-workspace-panel,
+  #workspace[data-workspace-collapsed="true"] .cute-workspace-panel {
+    transition:
+      opacity 120ms var(--ease-out),
+      visibility 0s linear 120ms;
+  }
+
+.cute-workspace-scrim {
+    transition:
+      opacity 120ms var(--ease-out),
+      visibility 0s linear 0s;
+  }
+
+.cute-workspace-scrim[data-open="false"] {
+    transition:
+      opacity 120ms var(--ease-out),
+      visibility 0s linear 120ms;
   }
 }
 

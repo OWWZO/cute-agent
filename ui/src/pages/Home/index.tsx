@@ -14,7 +14,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Menu } from "lucide-react";
 import ChatView from "@/components/ChatView";
 import Loading from "@/components/ActionPanel/Loading";
-import { DURATION, EASE_OUT, useMotionConfig } from "@/lib/motion";
+import { DURATION, DURATION_QUICK, EASE_OUT, useMotionConfig } from "@/lib/motion";
 import {
   GENERIC_TASK_PRODUCT,
   getProductByType,
@@ -376,12 +376,20 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     setMobileSidebarOpen(false);
   }, []);
 
+  const mobileDrawerRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!mobileSidebarOpen) {
       return;
     }
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    // 打开时焦点移入抽屉、关闭时归还打开前的元素（通常是汉堡按钮），
+    // 键盘用户不会在抽屉关掉后把焦点丢回 body。
+    const restoreFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    mobileDrawerRef.current?.focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setMobileSidebarOpen(false);
@@ -391,6 +399,9 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", onKeyDown);
+      if (restoreFocus && document.contains(restoreFocus)) {
+        restoreFocus.focus({ preventScroll: true });
+      }
     };
   }, [mobileSidebarOpen]);
 
@@ -554,25 +565,23 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   /**
    * 欢迎页 ↔ 对话页的整屏切换。
    *
-   * 这里刻意保持 `mode="wait"`（先出后进）而不是交叉淡入：两个视图都是文字密集界面，
-   * 叠在一起会让标题、消息流互相透底。代价是没法用 `layoutId` 做输入框变形，
-   * 所以改用「轻微上浮就位」表达方向感 —— 对话页从下方升起，欢迎页从上方落回。
-   *
-   * ChatView 的退场必须零时长：点“新建任务”后旧输入框只要还挂载，就仍可能接收
-   * 下一次输入并提交到旧会话，界面则因新草稿为空退回欢迎页。
+   * 不做真交叉淡入：欢迎态靠外层容器滚动（绝对定位叠层会打断滚动高度），
+   * 且旧视图输入框只要还挂载就可能接收下一次输入并提交到旧会话。
+   * 退场零时长、进场 180ms 淡入上浮，总时长约 180ms —— 旧版
+   * mode="wait" 出 220 + 进 220 ≈ 440ms，高频切换明显拖沓。
    */
   const viewMotion = reduceMotion
     ? {
         initial: { opacity: 0 },
         animate: { opacity: 1 },
-        exit: { opacity: 0 },
+        exit: { opacity: 0, transition: { duration: 0 } },
         transition: { duration: DURATION.reduced, ease: EASE_OUT },
       }
     : {
         initial: { opacity: 0, y: 6 },
         animate: { opacity: 1, y: 0 },
-        exit: { opacity: 0, y: -4 },
-        transition: { duration: DURATION.message, ease: EASE_OUT },
+        exit: { opacity: 0, transition: { duration: 0 } },
+        transition: DURATION_QUICK,
       };
   const chatViewMotion = {
     ...viewMotion,
@@ -1441,22 +1450,48 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
           <ConversationSidebar {...sidebarSharedProps} />
         </div>
 
-        {!workspaceImmersive && mobileSidebarOpen ? (
-          <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
-            <button
-              type="button"
-              className="absolute inset-0 bg-black/35 supports-backdrop-filter:backdrop-blur-[2px]"
-              aria-label="关闭侧边栏遮罩"
-              onClick={closeMobileSidebar}
-            />
-            <div className="absolute inset-y-0 left-0 flex w-[min(86vw,var(--apple-sidebar-width))] max-w-full shadow-2xl">
-              <ConversationSidebar
-                {...sidebarSharedProps}
-                onRequestClose={closeMobileSidebar}
+        <AnimatePresence>
+          {!workspaceImmersive && mobileSidebarOpen ? (
+            <div
+              key="mobile-sidebar"
+              className="fixed inset-0 z-50 lg:hidden"
+              role="dialog"
+              aria-modal="true"
+              aria-label="侧边栏"
+            >
+              <motion.button
+                type="button"
+                className="absolute inset-0 bg-black/35 supports-backdrop-filter:backdrop-blur-[2px]"
+                aria-label="关闭侧边栏遮罩"
+                onClick={closeMobileSidebar}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{
+                  duration: reduceMotion ? DURATION.reduced : DURATION.panel,
+                  ease: EASE_OUT,
+                }}
               />
+              <motion.div
+                ref={mobileDrawerRef}
+                tabIndex={-1}
+                className="absolute inset-y-0 left-0 flex w-[min(86vw,var(--apple-sidebar-width))] max-w-full shadow-2xl outline-none"
+                initial={reduceMotion ? { opacity: 0 } : { x: "-100%" }}
+                animate={reduceMotion ? { opacity: 1 } : { x: 0 }}
+                exit={reduceMotion ? { opacity: 0 } : { x: "-100%" }}
+                transition={{
+                  duration: reduceMotion ? DURATION.reduced : DURATION.modal,
+                  ease: EASE_OUT,
+                }}
+              >
+                <ConversationSidebar
+                  {...sidebarSharedProps}
+                  onRequestClose={closeMobileSidebar}
+                />
+              </motion.div>
             </div>
-          </div>
-        ) : null}
+          ) : null}
+        </AnimatePresence>
 
         <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
           {!workspaceImmersive ? (
@@ -1466,6 +1501,8 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                 onClick={() => setMobileSidebarOpen(true)}
                 className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-chat-text-soft transition-colors hover:bg-black/5 hover:text-chat-text"
                 aria-label="打开侧边栏"
+                aria-haspopup="dialog"
+                aria-expanded={mobileSidebarOpen}
               >
                 <Menu className="h-5 w-5" />
               </button>

@@ -8,12 +8,32 @@ const layoutCss = readFileSync(
 );
 
 describe("collapsed workspace layout", () => {
-  it("hides the retained workspace panel and gives chat the full row", () => {
+  it("收起时对话栏占满、工作区 flex 收到 0 且不 display:none（保过渡与保活）", () => {
     expect(layoutCss).toContain(
       '.cute-chat-workspace-layout[data-workspace-open="false"] > #chat'
     );
     expect(layoutCss).toContain(
       '.cute-chat-workspace-layout[data-workspace-open="false"] > #workspace'
     );
+    expect(layoutCss).not.toMatch(
+      /\[data-workspace-open="false"\] > #workspace \{\s*display: none/
+    );
+  });
+
+  it("桌面开/关有 flex 与滑入滑出过渡，reduced 只淡入", () => {
+    expect(layoutCss).toContain("flex-grow 300ms");
+    expect(layoutCss).toContain("translateX(24px)");
+    expect(layoutCss).toContain("@starting-style");
+    expect(layoutCss).toContain("prefers-reduced-motion: reduce");
+  });
+
+  it("移动 sheet 靠 visibility/transform 收起，scrim 与 grabber 有样式", () => {
+    expect(layoutCss).toContain(
+      '#workspace[data-workspace-collapsed="true"] .cute-workspace-panel'
+    );
+    expect(layoutCss).toContain("translateY(100%)");
+    expect(layoutCss).toContain('.cute-workspace-scrim[data-open="false"]');
+    expect(layoutCss).toContain(".cute-workspace-grabber");
+    expect(layoutCss).toContain("--cute-sheet-drag-y");
   });
 });

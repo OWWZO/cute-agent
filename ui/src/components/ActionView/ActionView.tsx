@@ -4,6 +4,7 @@ import React, {
   memo,
   useEffect,
   useImperativeHandle,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -79,6 +80,7 @@ import { WorkspaceTabOverview } from "./WorkspaceTabOverview";
 import { WorkspaceTabIcon } from "./WorkspaceTabIcon";
 import { TabTitleTooltip } from "./TabTitleTooltip";
 import { resolveWorkspaceTabDisplay } from "./workspaceTabDisplay";
+import { resolveWorkspaceTabKeyboardIndex } from "./workspaceTabKeyboard";
 import {
   pruneTabHistory,
   pushTabHistory,
@@ -683,6 +685,55 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     clearWorkspaceTabScroll(workspaceStateKey, key);
   });
 
+  // tab / tabpanel 的 aria 关联 id：useId 保证多实例不撞，冒号去掉免得
+  // querySelector 转义麻烦。
+  const tabIdPrefix = useId().replace(/:/g, "");
+  const workspaceTabId = (index: number) => `${tabIdPrefix}-tab-${index}`;
+  const workspaceTabPanelId = `${tabIdPrefix}-tabpanel`;
+
+  /**
+   * tab 条键盘导航（roving tabindex）：整条 tab 只占一个 Tab 位，
+   * 左右方向键/Home/End 切换并移动焦点，Delete 关闭当前 tab
+   * （关闭按钮本身退出 Tab 顺序，避免每 tab 两个停靠点）。
+   */
+  const handleTabListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const tabEl = (event.target as HTMLElement).closest<HTMLElement>(
+      '[role="tab"][data-workspace-tab-index]'
+    );
+    if (!tabEl) return;
+    const currentIndex = Number(tabEl.dataset.workspaceTabIndex);
+    if (event.key === "Delete" || event.key === "Backspace") {
+      event.preventDefault();
+      const closingKey = workspaceTabKey(files[currentIndex]);
+      const neighbor = files[currentIndex + 1] || files[currentIndex - 1];
+      closeTab(closingKey);
+      if (neighbor) {
+        const neighborKey = workspaceTabKey(neighbor);
+        requestAnimationFrame(() => {
+          tabsRef.current
+            ?.querySelector<HTMLElement>(
+              `[role="tab"][data-workspace-tab-key="${CSS.escape(neighborKey)}"]`
+            )
+            ?.focus();
+        });
+      }
+      return;
+    }
+    const nextIndex = resolveWorkspaceTabKeyboardIndex(
+      event.key,
+      currentIndex,
+      files.length
+    );
+    if (nextIndex === null) return;
+    event.preventDefault();
+    selectTab(workspaceTabKey(files[nextIndex]));
+    tabsRef.current
+      ?.querySelector<HTMLElement>(
+        `[role="tab"][data-workspace-tab-index="${nextIndex}"]`
+      )
+      ?.focus();
+  };
+
   /**
    * 关闭除 `keepKey` 外的所有 tab（右键菜单「关闭其他标签」）。
    *
@@ -1266,6 +1317,12 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
 
   const selectedPdfIcon =
     selectedKind === "pdf" ? iconType.pdf : undefined;
+  const activeTabIndex = Math.max(
+    0,
+    files.findIndex(
+      (tab) => workspaceTabKey(tab) === workspaceTabKey(selectedTab || files[0])
+    )
+  );
 
   const { reduce } = useMotionConfig();
 
@@ -1316,6 +1373,10 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
           {files.length > 0 ? (
             <div
               ref={tabsRef}
+              role="tablist"
+              aria-label="工作区标签页"
+              aria-orientation="horizontal"
+              onKeyDown={handleTabListKeyDown}
               className={cn(
                 // 滚动条隐藏：边缘渐隐遮罩（mask-*，见 global.css）已经承担「还能滚」的
                 // 提示，再挂一条细滚动条就是多一条线（ZCode 用 `!scrollbar-hide`）。
@@ -1325,7 +1386,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
             >
               {/* 没有「动态」按钮了：旧的动态跟随模式（`panelMode: "follow"`）已删掉，
                   点工具卡现在开一个真实的「任务预览 tab」，和文件 tab 同一条 tab 栏。 */}
-              {files.map((tab) => {
+              {files.map((tab, tabIndex) => {
                 const key = workspaceTabKey(tab);
                 const active = key === workspaceTabKey(selectedTab || files[0]);
                 // 图标 / 标题 / diff 徽章统一由 workspaceTabDisplay 解析 —— 与
@@ -1361,6 +1422,14 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                   >
                     <TabTitleTooltip
                       label={display.title}
+                      role="tab"
+                      id={workspaceTabId(tabIndex)}
+                      aria-selected={active}
+                      aria-controls={workspaceTabPanelId}
+                      aria-keyshortcuts="Delete"
+                      data-workspace-tab-index={tabIndex}
+                      data-workspace-tab-key={key}
+                      tabIndex={active ? 0 : -1}
                       onActivate={() => {
                         selectTab(key);
                       }}
@@ -1392,6 +1461,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                       )}
                       title="关闭标签页"
                       aria-label={`关闭 ${display.title}`}
+                      tabIndex={-1}
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -1469,7 +1539,16 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
 
       {/* 工作区内容：工具条 + 预览。
           ZCode PreviewPane.tsx:1729 —— 内容区不套内缩卡片，直接 min-h-0 flex-1 铺满面板。 */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+      <div
+        className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
+        {...(files.length > 0
+          ? {
+              role: "tabpanel" as const,
+              id: workspaceTabPanelId,
+              "aria-labelledby": workspaceTabId(activeTabIndex),
+            }
+          : {})}
+      >
         {paneMode === "workspace-home" || paneMode === "empty" ? (
           <WorkspaceHomePanel
             files={catalog}
