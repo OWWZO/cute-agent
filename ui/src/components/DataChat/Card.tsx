@@ -37,7 +37,7 @@ const Card: CuteType.FC<{ data: { kpiList?: DataChatKpiItem[] } }> = (props) => 
           key={item.key}
           className="rounded-xl border border-chat-border/60 bg-chat-surface-soft/40 px-4 py-3"
         >
-          <div className="truncate text-ui-sm font-medium text-chat-text-soft">
+          <div className="truncate text-ui-sm font-normal text-chat-text-soft">
             {item.label}
           </div>
           <div className="mt-1 truncate text-display-sm font-semibold tracking-[-0.02em] text-chat-text tabular-nums">

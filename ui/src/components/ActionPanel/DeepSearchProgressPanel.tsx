@@ -35,16 +35,16 @@ const DeepSearchProgressPanel = memo(function DeepSearchProgressPanel({
   const fallbackQuery = query?.trim();
   return (
     <div className="mx-auto flex h-full w-full max-w-2xl flex-col gap-4 px-1 pb-8 pt-2">
-      <section className="rounded-2xl border border-chat-border/50 bg-chat-surface px-4 py-4">
+      <section className="rounded-xl border border-chat-border/50 bg-chat-surface px-4 py-4">
         <div className="flex items-start gap-3">
           <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-chat-border/40 bg-chat-surface-muted text-chat-text-muted">
             <Spinner className="h-5 w-5" strokeWidth={1.75} />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-ui-sm font-medium text-chat-text-muted">
+            <p className="text-ui-sm font-normal text-chat-text-soft">
               深度研究进行中
             </p>
-            <p className="mt-1 text-ui-base font-medium leading-snug text-chat-text">
+            <p className="mt-1 text-ui-base font-normal leading-snug text-chat-text">
               {items[0] || fallbackQuery || "正在准备研究任务"}
             </p>
             <p className="mt-2 text-ui-caption leading-relaxed text-chat-text-soft">
@@ -54,7 +54,7 @@ const DeepSearchProgressPanel = memo(function DeepSearchProgressPanel({
         </div>
         {items.length > 0 ? (
           <div className="mt-4 flex flex-col gap-2">
-            <div className="flex items-center gap-1.5 text-ui-xs font-medium text-chat-text-muted">
+            <div className="flex items-center gap-1.5 text-ui-sm font-normal text-chat-text-soft">
               <ListTree className="size-3.5" />
               <span>检索方向</span>
             </div>

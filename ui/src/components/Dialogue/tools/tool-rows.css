@@ -821,7 +821,7 @@
   border: none;
   background: none;
   color: var(--apple-label);
-  font: 500 13px / 1.35 var(--font-sans);
+  font: 600 13px / 1.35 var(--font-sans);
   text-align: left;
   cursor: pointer;
 }
@@ -877,7 +877,7 @@
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--apple-bg-grouped) 76%, transparent);
   color: var(--apple-label-2);
-  font: 500 11px / 1 var(--font-ui, inherit);
+  font: 400 12px / 1 var(--font-ui, inherit);
   font-variant-numeric: tabular-nums;
 }
 
@@ -896,7 +896,7 @@
   gap: 6px;
   margin: 0 2px 6px;
   color: var(--apple-label-2);
-  font: 500 11px / 1.3 var(--font-ui, inherit);
+  font: 600 12px / 1.3 var(--font-ui, inherit);
   letter-spacing: 0;
   text-transform: none;
 }
@@ -945,7 +945,7 @@
   border-radius: var(--apple-radius-sm);
   background: var(--apple-warning-soft);
   color: var(--apple-warning);
-  font: 500 11px / 1.45 var(--font-ui, inherit);
+  font: 400 12px / 1.45 var(--font-ui, inherit);
 }
 
 /* 失败行沿用普通工具行的尺寸和折叠结构，只把外表格调成红色。 */
@@ -1119,7 +1119,7 @@
   border-radius: var(--radius-full);
   background: transparent;
   color: var(--apple-label-2);
-  font: 500 12px / 1 var(--font-ui, inherit);
+  font: 400 12px / 1 var(--font-ui, inherit);
   cursor: pointer;
   transition:
     background-color var(--duration-fast) var(--ease-out),

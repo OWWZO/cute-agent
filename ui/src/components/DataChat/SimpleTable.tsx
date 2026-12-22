@@ -164,7 +164,7 @@ const SimpleTable: CuteType.FC<SimpleTableProps> = ({ data }) => {
                   )}
                   title={col.title}
                 >
-                  <span className="mr-1 font-mono text-ui-xs font-normal text-text-faint">
+                  <span className="mr-1 font-mono text-ui-sm font-normal text-text-muted">
                     {col.letter}
                   </span>
                   {col.title}
@@ -187,7 +187,7 @@ const SimpleTable: CuteType.FC<SimpleTableProps> = ({ data }) => {
                 >
                   <th
                     className={cn(
-                      "sticky left-0 z-10 h-7 w-10 min-w-10 border-b border-r border-line bg-surface-sunken text-center text-ui-sm font-medium text-text-muted",
+                      "sticky left-0 z-10 h-7 w-10 min-w-10 border-b border-r border-line bg-surface-sunken text-center text-ui-sm font-normal text-text-muted",
                       selected?.row === rowIndex && "bg-success-soft text-success-text"
                     )}
                   >
@@ -231,7 +231,7 @@ const SimpleTable: CuteType.FC<SimpleTableProps> = ({ data }) => {
               <tr>
                 <td
                   colSpan={columns.length + 1}
-                  className="px-3 py-8 text-center text-ui-sm text-text-faint"
+                  className="px-3 py-8 text-center text-ui-sm text-text-muted"
                 >
                   暂无数据行
                 </td>

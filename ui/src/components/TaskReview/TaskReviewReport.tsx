@@ -127,7 +127,7 @@ function Panel({
             {title}
           </h2>
           {description ? (
-            <p className="mt-1.5 text-ui-caption leading-5 text-chat-text-muted">
+            <p className="mt-1.5 text-ui-caption leading-5 text-chat-text-soft">
               {description}
             </p>
           ) : null}
@@ -149,8 +149,8 @@ function Metric({
   value: string;
 }) {
   return (
-    <div className="min-w-0 rounded-2xl bg-chat-surface-soft px-3.5 py-3">
-      <div className="flex items-center gap-1.5 text-ui-sm font-medium text-chat-text-muted">
+    <div className="min-w-0 rounded-xl bg-chat-surface-soft px-3.5 py-3">
+      <div className="flex items-center gap-1.5 text-ui-sm font-normal text-chat-text-soft">
         {icon}
         {label}
       </div>
@@ -170,7 +170,7 @@ function EvidenceButton({
 }) {
   if (!evidenceRef.startsWith("tool:")) {
     return (
-      <code className="rounded-md bg-chat-surface/80 px-1.5 py-1 text-ui-xs text-chat-text-muted ring-1 ring-chat-border">
+      <code className="rounded-md bg-chat-surface/80 px-1.5 py-1 text-ui-xs text-chat-text-soft ring-1 ring-chat-border">
         {evidenceRef}
       </code>
     );
@@ -180,7 +180,7 @@ function EvidenceButton({
       type="button"
       onClick={() => onOpenEvidence(evidenceRef)}
       title="查看工具调用"
-      className="inline-flex max-w-full items-center gap-1 truncate rounded-full bg-chat-surface/80 px-2 py-1 font-mono text-ui-xs text-chat-text-muted ring-1 ring-chat-border transition hover:text-chat-accent hover:ring-chat-accent/20"
+      className="inline-flex max-w-full items-center gap-1 truncate rounded-full bg-chat-surface/80 px-2 py-1 font-mono text-ui-sm text-chat-text-soft ring-1 ring-chat-border transition hover:text-chat-accent hover:ring-chat-accent/20"
     >
       <span className="truncate">{evidenceRef}</span>
       <span aria-hidden="true">›</span>
@@ -197,19 +197,19 @@ function FindingCard({
 }) {
   const evidence = finding.evidence || [];
   return (
-    <div className="rounded-2xl bg-chat-surface-soft/80 p-3.5">
+    <div className="rounded-xl bg-chat-surface-soft/80 p-3.5">
       <div className="flex items-start gap-2.5">
         <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-ui-base font-medium text-chat-text">
+            <span className="text-ui-base font-normal text-chat-text">
               {finding.title}
             </span>
-            <span className="rounded-full bg-chat-surface/80 px-2 py-0.5 text-ui-xs font-medium text-chat-text-muted ring-1 ring-chat-border">
+            <span className="rounded-full bg-chat-surface/80 px-2 py-0.5 text-ui-xs font-normal text-chat-text-soft ring-1 ring-chat-border">
               {SEVERITY_LABELS[finding.severity] || finding.severity}
             </span>
             {finding.runRequestId ? (
-              <span className="text-ui-sm text-chat-text-muted">
+              <span className="text-ui-sm text-chat-text-soft">
                 {finding.runRequestId}
               </span>
             ) : null}
@@ -229,7 +229,7 @@ function FindingCard({
             </div>
           ) : null}
           {evidence.length ? (
-            <details className="mt-2 text-ui-sm text-chat-text-muted">
+            <details className="mt-2 text-ui-sm text-chat-text-soft">
               <summary className="cursor-pointer select-none">查看证据</summary>
               <div className="mt-2 space-y-2">
                 {evidence.map((item, index) => (
@@ -237,7 +237,7 @@ function FindingCard({
                     key={`${item.kind || "evidence"}-${index}`}
                     className="rounded-xl bg-chat-surface/75 p-2.5 ring-1 ring-chat-border"
                   >
-                    <div className="font-medium text-chat-text">
+                    <div className="font-normal text-chat-text">
                       {item.kind || "证据"} {item.id || ""}
                     </div>
                     {item.quote ? (
@@ -319,7 +319,7 @@ function FailureAttributionSection({
                 <span
                   key={layer}
                   className={cn(
-                    "rounded-full px-2.5 py-1 text-ui-sm font-medium ring-1",
+                    "rounded-full px-2.5 py-1 text-ui-sm font-normal ring-1",
                     attributionTone(layer)
                   )}
                 >
@@ -333,7 +333,7 @@ function FailureAttributionSection({
             {attributions.map((attribution) => (
               <div
                 key={attribution.attributionId}
-                className="rounded-2xl bg-chat-surface-soft/75 p-4 ring-1 ring-chat-border/60"
+                className="rounded-xl bg-chat-surface-soft/75 p-4 ring-1 ring-chat-border/60"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-ui-base font-semibold text-chat-text">
@@ -341,7 +341,7 @@ function FailureAttributionSection({
                   </span>
                   <span
                     className={cn(
-                      "rounded-full px-2 py-0.5 text-ui-xs font-medium ring-1",
+                      "rounded-full px-2 py-0.5 text-ui-xs font-normal ring-1",
                       attributionTone(String(attribution.primaryLayer))
                     )}
                   >
@@ -358,7 +358,7 @@ function FailureAttributionSection({
                   >
                     {attribution.recovered ? "已恢复" : "未恢复"}
                   </span>
-                  <span className="rounded-full bg-chat-surface/75 px-2 py-0.5 text-ui-xs text-chat-text-muted ring-1 ring-chat-border">
+                  <span className="rounded-full bg-chat-surface/75 px-2 py-0.5 text-ui-xs text-chat-text-soft ring-1 ring-chat-border">
                     {attribution.source === "deterministic+judge"
                       ? "事实 + AI 复核"
                       : attribution.source === "judge"
@@ -366,11 +366,11 @@ function FailureAttributionSection({
                         : "确定性归因"}
                   </span>
                   {attribution.step != null ? (
-                    <span className="text-ui-xs text-chat-text-muted">
+                    <span className="text-ui-sm text-chat-text-soft">
                       步骤 {attribution.step}
                     </span>
                   ) : null}
-                  <span className="ml-auto text-ui-xs text-chat-text-muted">
+                  <span className="ml-auto text-ui-sm text-chat-text-soft">
                     置信度 {Math.round(attribution.confidence * 100)}%
                   </span>
                 </div>
@@ -378,12 +378,12 @@ function FailureAttributionSection({
                   {attribution.reason}
                 </p>
                 {attribution.recoverySummary ? (
-                  <p className="mt-1.5 text-ui-sm leading-5 text-chat-text-muted">
+                  <p className="mt-1.5 text-ui-sm leading-5 text-chat-text-soft">
                     恢复情况：{attribution.recoverySummary}
                   </p>
                 ) : null}
                 {attribution.contributingLayers.length ? (
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-ui-xs text-chat-text-muted">
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-ui-sm text-chat-text-soft">
                     <span>贡献层</span>
                     {attribution.contributingLayers.map((layer) => (
                       <span
@@ -410,7 +410,7 @@ function FailureAttributionSection({
             ))}
           </div>
         ) : (
-          <div className="flex items-center gap-2 rounded-2xl bg-success/10 p-3.5 text-ui-caption text-success-text">
+          <div className="flex items-center gap-2 rounded-xl bg-success/10 p-3.5 text-ui-caption text-success-text">
             <CheckCircle2 className="size-4" />
             没有记录失败工具调用，因此没有生成责任归因。
           </div>
@@ -444,7 +444,7 @@ function QualitySection({
       description="只评价执行路径与结果质量，不替代确定性事实和官方评分。"
       icon={<Sparkles className="size-[18px] text-chat-accent" />}
       action={
-        <span className="rounded-full bg-chat-accent-soft px-2.5 py-1 text-ui-sm font-medium text-chat-accent">
+        <span className="rounded-full bg-chat-accent-soft px-2.5 py-1 text-ui-sm font-normal text-chat-accent">
           {statusLabel}
         </span>
       }
@@ -458,15 +458,15 @@ function QualitySection({
             {quality.dimensions.map((dimension) => (
               <div
                 key={dimension.id}
-                className="rounded-2xl bg-chat-surface-soft/75 p-4"
+                className="rounded-xl bg-chat-surface-soft/75 p-4"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-ui-base font-medium text-chat-text">
+                  <span className="text-ui-base font-normal text-chat-text">
                     {dimension.label}
                   </span>
                   <span
                     className={cn(
-                      "rounded-full px-2 py-0.5 text-ui-sm font-medium",
+                      "rounded-full px-2 py-0.5 text-ui-sm font-normal",
                       dimension.level === "low"
                         ? "bg-danger/10 text-danger"
                         : dimension.level === "high"
@@ -489,7 +489,7 @@ function QualitySection({
                     : dimension.reason}
                 </p>
                 {dimension.evidence?.length ? (
-                  <details className="mt-2 text-ui-sm text-chat-text-muted">
+                  <details className="mt-2 text-ui-sm text-chat-text-soft">
                     <summary className="cursor-pointer select-none">查看证据</summary>
                     <div className="mt-2 space-y-2">
                       {dimension.evidence.map((item, index) => (
@@ -522,7 +522,7 @@ function QualitySection({
           </div>
         ) : null}
         {quality.suggestions?.length ? (
-          <div className="rounded-2xl bg-chat-surface-soft/75 p-4">
+          <div className="rounded-xl bg-chat-surface-soft/75 p-4">
             <div className="flex items-center gap-2 text-ui-caption font-semibold text-chat-text">
               <ListChecks className="size-4" />
               改进建议
@@ -530,7 +530,7 @@ function QualitySection({
             <ul className="mt-2.5 space-y-2 text-ui-caption leading-5 text-chat-text-soft">
               {quality.suggestions.map((item, index) => (
                 <li key={`${item.dimension || "suggestion"}-${index}`}>
-                  <span className="font-medium text-chat-text">
+                  <span className="font-normal text-chat-text">
                     {item.title}：
                   </span>
                   {item.detail}
@@ -540,12 +540,12 @@ function QualitySection({
           </div>
         ) : null}
         {quality.error?.message ? (
-          <div className="flex items-start gap-2 rounded-2xl bg-warning/10 p-3.5 text-ui-caption leading-5 text-warning">
+          <div className="flex items-start gap-2 rounded-xl bg-warning/10 p-3.5 text-ui-caption leading-5 text-warning">
             <CircleHelp className="mt-0.5 size-4 shrink-0" />
             <span>{quality.error.message}</span>
           </div>
         ) : null}
-        <p className="text-ui-sm text-chat-text-muted">
+        <p className="text-ui-sm text-chat-text-soft">
           Judge：{quality.judgeModel || "当前会话模型 · 待深度复盘确认"} ·{" "}
           {quality.advisory === false ? "非 advisory" : "AI 复盘建议，不是官方评分"}
         </p>
@@ -563,13 +563,13 @@ type TaskReviewTool = NonNullable<
 
 function AssistantTimelineRow({ step }: { step: TaskReviewStep }) {
   return (
-    <div className="flex gap-3 rounded-2xl bg-chat-surface/70 px-3.5 py-3 ring-1 ring-chat-border">
+    <div className="flex gap-3 rounded-xl bg-chat-surface/70 px-3.5 py-3 ring-1 ring-chat-border">
       <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-chat-accent-soft text-chat-accent">
         <Sparkles className="size-3.5" />
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span className="text-ui-sm font-semibold text-chat-text-muted">
+          <span className="text-ui-sm font-semibold text-chat-text-soft">
             助手回复 · 步骤 {step.ordinal}
           </span>
           <span className={cn("rounded-full px-2 py-0.5 text-ui-xs", stepStatusTone(step.status))}>
@@ -597,7 +597,7 @@ function ToolTimelineRow({
     <div
       id={`tool-${tool.toolCallId || tool.id}`}
       className={cn(
-        "rounded-2xl p-3.5 ring-1",
+        "rounded-xl p-3.5 ring-1",
         tool.failed
           ? "bg-danger/10 ring-danger/10"
           : "bg-chat-surface-soft/80 ring-chat-border/60"
@@ -621,14 +621,14 @@ function ToolTimelineRow({
           </code>
         ) : null}
         {tool.durationMs != null ? (
-          <span className="ml-auto text-ui-xs text-chat-text-muted">
+          <span className="ml-auto text-ui-sm text-chat-text-soft">
             {formatMs(tool.durationMs)}
           </span>
         ) : null}
         <button
           type="button"
           onClick={() => onOpenEvidence(evidenceRef)}
-          className="rounded-full bg-chat-surface/80 px-2 py-0.5 text-ui-xs font-medium text-chat-text-muted ring-1 ring-chat-border transition hover:text-chat-accent"
+          className="rounded-full bg-chat-surface/80 px-2 py-0.5 text-ui-sm font-normal text-chat-text-soft ring-1 ring-chat-border transition hover:text-chat-accent"
         >
           完整证据
         </button>
@@ -639,7 +639,7 @@ function ToolTimelineRow({
         </InlineError>
       ) : null}
       {tool.argumentsPreview || tool.resultPreview ? (
-        <details className="mt-2 text-ui-sm text-chat-text-muted">
+        <details className="mt-2 text-ui-sm text-chat-text-soft">
           <summary className="cursor-pointer select-none">查看参数与结果</summary>
           {tool.argumentsPreview || tool.inputPreview ? (
             <div className="mt-2">
@@ -739,7 +739,7 @@ export function TaskReviewReport({ job }: { job: TaskReviewJob }) {
             <GitBranch className="size-4" />
             已按整棵 Agent 树复盘
           </div>
-          <p className="mt-1.5 text-ui-sm leading-5 text-chat-text-muted">
+          <p className="mt-1.5 text-ui-sm leading-5 text-chat-text-soft">
             本次 Trace 覆盖主会话与全部子会话；报告中的执行事实和证据引用均来自整棵树。
           </p>
         </section>
@@ -755,11 +755,11 @@ export function TaskReviewReport({ job }: { job: TaskReviewJob }) {
             >
               {statusLabel}
             </span>
-            <span className="text-ui-sm text-chat-text-muted">
+            <span className="text-ui-sm text-chat-text-soft">
               执行状态：{fast.execution.status || "UNKNOWN"}
             </span>
             {completion.advisory ? (
-              <span className="rounded-full bg-chat-surface-soft px-2 py-1 text-ui-xs text-chat-text-muted">
+              <span className="rounded-full bg-chat-surface-soft px-2 py-1 text-ui-xs text-chat-text-soft">
                 AI 推断
               </span>
             ) : null}
@@ -812,14 +812,14 @@ export function TaskReviewReport({ job }: { job: TaskReviewJob }) {
               ))}
             </div>
           ) : (
-            <div className="flex items-center gap-2 rounded-2xl bg-success/10 p-3.5 text-ui-caption text-success-text">
+            <div className="flex items-center gap-2 rounded-xl bg-success/10 p-3.5 text-ui-caption text-success-text">
               <CheckCircle2 className="size-4" />
               没有发现确定性异常。
             </div>
           )}
           {fast.limitations.length ? (
-            <div className="rounded-2xl bg-chat-surface-soft/75 p-3.5 text-ui-caption leading-5 text-chat-text-soft">
-              <div className="font-medium text-chat-text">证据限制</div>
+            <div className="rounded-xl bg-chat-surface-soft/75 p-3.5 text-ui-caption leading-5 text-chat-text-soft">
+              <div className="font-normal text-chat-text">证据限制</div>
               <ul className="mt-1.5 list-disc space-y-1 pl-5">
                 {fast.limitations.map((item) => <li key={item}>{item}</li>)}
               </ul>
@@ -836,7 +836,7 @@ export function TaskReviewReport({ job }: { job: TaskReviewJob }) {
         icon={<Clock3 className="size-[18px]" />}
       >
         {job.scope === "tree" ? (
-          <div className="mb-4 flex flex-wrap items-center gap-2 text-ui-sm text-chat-text-muted">
+          <div className="mb-4 flex flex-wrap items-center gap-2 text-ui-sm text-chat-text-soft">
             <span className="rounded-full bg-chat-surface-soft px-2.5 py-1">
               共 {fast.subject.sessions?.length || 0} 个会话 ·{" "}
               {fast.subject.runCount} 个 Run
@@ -886,10 +886,10 @@ export function TaskReviewReport({ job }: { job: TaskReviewJob }) {
                   <span className="text-ui-caption font-semibold text-chat-text">
                     {run.requestId}
                   </span>
-                  <span className="rounded-full bg-chat-surface-muted px-2 py-0.5 text-ui-xs font-medium text-chat-text-muted">
+                  <span className="rounded-full bg-chat-surface-muted px-2 py-0.5 text-ui-xs font-normal text-chat-text-soft">
                     {run.status}
                   </span>
-                  <span className="text-ui-sm text-chat-text-muted">
+                  <span className="text-ui-sm text-chat-text-soft">
                     {formatMs(run.execution?.durationMs)} · {assistantSteps.length} 条助手回复 ·{" "}
                     {tools.length} 次工具调用
                   </span>

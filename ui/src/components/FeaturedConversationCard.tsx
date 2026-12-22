@@ -114,8 +114,8 @@ function CardMeta(props: {
         <span
           className={
             props.compact
-              ? "text-ui-sm text-chat-text-muted"
-              : "ml-auto text-ui-sm tabular-nums text-chat-text-muted"
+              ? "text-ui-sm text-chat-text-soft"
+              : "ml-auto text-ui-sm tabular-nums text-chat-text-soft"
           }
         >
           {props.publishedLabel}
@@ -143,10 +143,10 @@ export default function FeaturedConversationCard(
       <CardShell
         href={href}
         onSelect={handleSelect}
-        className="group flex w-full items-stretch gap-4 rounded-2xl bg-chat-surface p-3 text-left shadow-sm transition-[box-shadow,transform,background-color] duration-[var(--duration-base)] ease-out hover:bg-chat-surface-soft/50 hover:shadow-md hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:translate-none motion-reduce:active:scale-100 sm:gap-5 sm:p-4"
+        className="group flex w-full items-stretch gap-4 rounded-xl bg-chat-surface p-3 text-left shadow-sm transition-[box-shadow,transform,background-color] duration-[var(--duration-base)] ease-out hover:bg-chat-surface-soft/50 hover:shadow-md hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:translate-none motion-reduce:active:scale-100 sm:gap-5 sm:p-4"
       >
         <div
-          className={`relative h-20 w-20 shrink-0 overflow-hidden rounded-xl sm:h-24 sm:w-28 ${PLACEHOLDER_GRADIENT}`}
+          className={`relative h-20 w-20 shrink-0 overflow-hidden rounded-md sm:h-24 sm:w-28 ${PLACEHOLDER_GRADIENT}`}
         >
           {card.coverUrl ? (
             <img
@@ -156,7 +156,7 @@ export default function FeaturedConversationCard(
             />
           ) : (
             <div className="flex h-full items-end p-3">
-              <span className="text-ui-sm font-medium text-chat-text-soft">
+              <span className="text-ui-sm font-normal text-chat-text-soft">
                 案例
               </span>
             </div>
@@ -171,7 +171,7 @@ export default function FeaturedConversationCard(
             <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-chat-text-muted opacity-0 transition group-hover:opacity-100" />
           </div>
           {showSummary ? (
-            <p className="mt-1.5 line-clamp-2 text-ui-caption leading-6 text-chat-text-muted">
+            <p className="mt-1.5 line-clamp-2 text-ui-caption leading-6 text-chat-text-soft">
               {card.summary}
             </p>
           ) : null}
@@ -191,7 +191,7 @@ export default function FeaturedConversationCard(
     <CardShell
       href={href}
       onSelect={handleSelect}
-      className={`group flex h-full w-full flex-col overflow-hidden rounded-2xl bg-chat-surface text-left transition-[box-shadow,transform] duration-[var(--duration-base)] ease-out hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:translate-none motion-reduce:active:scale-100 ${surfaceClass}`}
+      className={`group flex h-full w-full flex-col overflow-hidden rounded-xl bg-chat-surface text-left transition-[box-shadow,transform] duration-[var(--duration-base)] ease-out hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:translate-none motion-reduce:active:scale-100 ${surfaceClass}`}
     >
       <div className={`relative aspect-[16/5] overflow-hidden ${PLACEHOLDER_GRADIENT}`}>
         {card.coverUrl ? (
@@ -212,7 +212,7 @@ export default function FeaturedConversationCard(
             <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-chat-text-muted opacity-0 transition group-hover:opacity-100" />
           </div>
           {showSummary ? (
-            <p className="line-clamp-3 text-ui-caption leading-6 text-chat-text-muted">
+            <p className="line-clamp-3 text-ui-caption leading-6 text-chat-text-soft">
               {card.summary}
             </p>
           ) : null}

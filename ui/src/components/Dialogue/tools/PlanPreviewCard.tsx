@@ -75,13 +75,13 @@ export function PlanPreviewCard({
       <header className="flex h-10 min-w-0 items-start gap-2 px-4 pt-4">
         <div className="flex shrink-0 items-center gap-2">
           <NotepadTextIcon className="size-4 shrink-0 text-foreground-subtle" />
-          <h3 className="text-ui-base font-medium text-foreground-subtle">
+          <h3 className="text-ui-base font-semibold text-foreground-subtle">
             计划
           </h3>
         </div>
         {planFilePath ? (
           <code
-            className="min-w-0 truncate text-ui-sm text-foreground-subtlest"
+            className="min-w-0 truncate text-ui-sm text-foreground-subtle"
             title={planFilePath}
           >
             {planFileLabel(planFilePath)}
@@ -116,7 +116,7 @@ export function PlanPreviewCard({
         {onOpenFull ? (
           <button
             type="button"
-            className="absolute bottom-6 left-1/2 inline-flex h-10 -translate-x-1/2 items-center gap-1.5 rounded-full bg-foreground pl-6 pr-4 text-ui-base font-medium text-background shadow-xs transition-opacity hover:opacity-90"
+            className="absolute bottom-6 left-1/2 inline-flex h-10 -translate-x-1/2 items-center gap-1.5 rounded-full bg-foreground pl-6 pr-4 text-ui-base font-normal text-background shadow-xs transition-opacity hover:opacity-90"
             onClick={(event) => {
               event.stopPropagation();
               onOpenFull();

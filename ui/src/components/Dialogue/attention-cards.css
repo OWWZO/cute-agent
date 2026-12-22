@@ -204,7 +204,7 @@
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--apple-bg-grouped) 70%, transparent);
   padding: 3px var(--space-2);
-  font: 500 11px / 1.2 var(--font-ui);
+  font: 400 12px / 1.2 var(--font-ui);
   color: var(--apple-label-2);
 }
 

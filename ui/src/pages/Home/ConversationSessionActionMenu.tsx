@@ -69,7 +69,7 @@ export default function ConversationSessionActionMenu(
             {!canManageFeatured ? (
               // 禁用原因写进菜单项副文案：disabled 项 pointer-events-none，
               // 原生 title 永远悬不出来，原因必须直接可见。
-              <span className="text-ui-xs leading-tight text-chat-text-muted">
+              <span className="text-ui-sm leading-tight text-chat-text-soft">
                 {featuredDisabledReason}
               </span>
             ) : null}

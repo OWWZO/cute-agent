@@ -84,7 +84,7 @@ const SearchListItemComponent: CuteType.FC<SearchListItem & { index: number }> =
         }}
         transition={enterTransition}
         className={cn(
-          "group rounded-2xl border border-chat-border/50 bg-chat-surface px-4 py-4 transition-colors duration-[var(--duration-base)]",
+          "group rounded-xl border border-chat-border/50 bg-chat-surface px-4 py-4 transition-colors duration-[var(--duration-base)]",
           clickable
             ? "cursor-pointer hover:bg-chat-surface-soft"
             : "cursor-default"
@@ -122,7 +122,7 @@ const SearchListItemComponent: CuteType.FC<SearchListItem & { index: number }> =
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <h3 className="text-[length:var(--content-font-size)] font-medium leading-snug tracking-[-0.01em] text-chat-text transition-colors duration-[var(--duration-base)] group-hover:text-chat-text">
+            <h3 className="text-[length:var(--content-font-size)] font-semibold leading-snug tracking-[-0.01em] text-chat-text transition-colors duration-[var(--duration-base)] group-hover:text-chat-text">
               {name || "未命名来源"}
             </h3>
             {snippet ? (
@@ -131,7 +131,7 @@ const SearchListItemComponent: CuteType.FC<SearchListItem & { index: number }> =
               </p>
             ) : null}
             {host ? (
-              <div className="mt-3 flex items-center gap-1.5 font-mono text-ui-sm text-chat-text-muted">
+              <div className="mt-3 flex items-center gap-1.5 font-mono text-ui-sm text-chat-text-soft">
                 <ExternalLink className="h-3 w-3 shrink-0 opacity-70" strokeWidth={2} />
                 <span className="truncate">{host}</span>
                 {dateLabel ? (
@@ -144,7 +144,7 @@ const SearchListItemComponent: CuteType.FC<SearchListItem & { index: number }> =
                 ) : null}
               </div>
             ) : metaLabel ? (
-              <div className="mt-3 inline-flex items-center rounded-full bg-chat-surface px-2.5 py-1 text-ui-sm font-medium text-chat-text-muted">
+              <div className="mt-3 inline-flex items-center rounded-full bg-chat-surface px-2.5 py-1 text-ui-sm font-normal text-chat-text-soft">
                 {metaLabel}
               </div>
             ) : null}
@@ -183,14 +183,14 @@ const SearchListRenderer: CuteType.FC<SearchListRendererProps> = React.memo(({
   if (!list?.length) {
     return (
       <div className="mx-auto flex w-full max-w-xl flex-col items-center justify-center px-4 py-16 text-center">
-        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-chat-border/50 bg-chat-surface text-chat-text-muted">
+        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-lg border border-chat-border/50 bg-chat-surface text-chat-text-muted">
           {loading ? (
             <Spinner className="h-6 w-6" strokeWidth={1.5} />
           ) : (
             <Search className="h-6 w-6" strokeWidth={1.5} />
           )}
         </div>
-        <p className="text-[length:var(--content-font-size)] font-medium text-chat-text">{emptyTitle}</p>
+        <p className="text-[length:var(--content-font-size)] font-normal text-chat-text">{emptyTitle}</p>
         <p className="mt-1 max-w-[280px] text-ui-caption leading-relaxed text-chat-text-soft">
           {emptyDescription}
         </p>
@@ -209,15 +209,15 @@ const SearchListRenderer: CuteType.FC<SearchListRendererProps> = React.memo(({
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="font-sans text-ui-xs font-semibold uppercase tracking-[0.12em] text-chat-text-muted">
+          <p className="font-sans text-ui-caption font-semibold uppercase tracking-[0.12em] text-chat-text-soft">
             {eyebrow}
           </p>
-          <p className="mt-0.5 text-[length:var(--content-font-size)] font-medium tracking-[-0.02em] text-chat-text">
+          <p className="mt-0.5 text-[length:var(--content-font-size)] font-normal tracking-[-0.02em] text-chat-text">
             {title}
           </p>
         </div>
         {resolvedSubtitle ? (
-          <Badge variant="secondary" className="h-6 shrink-0 px-2.5 text-ui-sm font-medium">
+          <Badge variant="secondary" className="h-6 shrink-0 px-2.5 text-ui-sm font-normal">
             {resolvedSubtitle}
           </Badge>
         ) : null}

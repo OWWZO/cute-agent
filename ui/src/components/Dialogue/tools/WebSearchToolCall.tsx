@@ -139,7 +139,7 @@ export const WebSearchToolCall = memo(function WebSearchToolCall({
                     ) : null}
                     {publishedDate ? (
                       <span
-                        className="shrink-0 text-ui-sm tabular-nums text-foreground-subtlest"
+                        className="shrink-0 text-ui-sm tabular-nums text-foreground-subtle"
                         data-testid="web-search-date"
                       >
                         {publishedDate}

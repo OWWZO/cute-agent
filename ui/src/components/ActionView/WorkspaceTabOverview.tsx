@@ -149,12 +149,12 @@ export function WorkspaceTabOverview({
                       {entry.title}
                     </span>
                     {entry.diffBadge ? (
-                      <span className="shrink-0 text-ui-xs tabular-nums text-foreground-subtlest">
+                      <span className="shrink-0 text-ui-sm tabular-nums text-foreground-subtle">
                         {entry.diffBadge}
                       </span>
                     ) : null}
                     {relative ? (
-                      <span className="shrink-0 text-ui-sm tabular-nums text-foreground-subtlest">
+                      <span className="shrink-0 text-ui-sm tabular-nums text-foreground-subtle">
                         {relative}
                       </span>
                     ) : null}

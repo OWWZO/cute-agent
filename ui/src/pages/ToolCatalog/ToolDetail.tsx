@@ -58,7 +58,7 @@ export default function ToolDetail({ tool, onBack, onSelectFunction }: ToolDetai
             className="flex min-h-[192px] min-w-0 flex-col items-start rounded-md border border-line bg-surface-raised p-4 text-left transition-[border-color,background-color,box-shadow,transform] duration-[var(--duration-base)] hover:border-line-strong hover:bg-surface hover:-translate-y-0.5 hover:shadow-md motion-reduce:translate-none focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
           >
             <span className="flex w-full items-start justify-between gap-3">
-              <span className="text-sm font-medium leading-5 text-text">
+              <span className="text-sm font-normal leading-5 text-text">
                 {toolFunction.title}
               </span>
               <ArrowUpRight aria-hidden="true" className="h-4 w-4 shrink-0 text-text-faint" />
@@ -72,7 +72,7 @@ export default function ToolDetail({ tool, onBack, onSelectFunction }: ToolDetai
               {toolFunction.description}
             </span>
             <span className="mt-auto w-full border-t border-line pt-3 text-left">
-              <span className="block text-ui-xs font-medium uppercase text-text-faint">
+              <span className="block text-ui-sm font-normal uppercase text-text-muted">
                 {getCommandKindLabel(tool.kind)}
               </span>
               <code className="mt-1 block break-all font-mono text-ui-sm text-text">

@@ -137,11 +137,11 @@ export default function ToolCatalogList({
                     <Icon aria-hidden="true" className="h-[18px] w-[18px]" />
                   </span>
                   <span className="flex w-full min-w-0 items-center justify-between gap-2">
-                    <span className="min-w-0 truncate text-sm font-medium text-text">
+                    <span className="min-w-0 truncate text-sm font-normal text-text">
                       {tool.title}
                     </span>
                     {tool.requiresLogin === false ? (
-                      <span className="shrink-0 rounded-full border border-line bg-status-success-bg px-1.5 py-0.5 text-ui-xs font-medium leading-4 text-status-success-text">
+                      <span className="shrink-0 rounded-full border border-line bg-status-success-bg px-1.5 py-0.5 text-ui-xs font-normal leading-4 text-status-success-text">
                         无需登录
                       </span>
                     ) : null}
@@ -149,7 +149,7 @@ export default function ToolCatalogList({
                   <span className="mt-1 line-clamp-2 min-h-10 w-full text-left text-ui-sm leading-5 text-text-muted">
                     {tool.description}
                   </span>
-                  <span className="mt-auto flex w-full items-center justify-between gap-2 pt-3 text-ui-sm text-text-faint">
+                  <span className="mt-auto flex w-full items-center justify-between gap-2 pt-3 text-ui-sm text-text-muted">
                     <span>{categoryLabels[tool.category]}</span>
                     <span>{getToolFunctionCount(tool)} 项功能</span>
                   </span>

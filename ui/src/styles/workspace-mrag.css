@@ -19,7 +19,7 @@
   background: var(--apple-bg-elevated-2);
   padding: 0 10px;
   color: var(--apple-label-2);
-  font: 500 12px/1 var(--font-ui);
+  font: 400 12px/1 var(--font-ui);
   transition:
     background-color var(--duration-base) var(--ease-out),
     border-color var(--duration-base) var(--ease-out),
@@ -131,7 +131,7 @@
 
 .mrag-drawer-header > div:first-child > div:first-child {
   color: var(--apple-label);
-  font: 500 14px/1.35 var(--font-ui);
+  font: 600 14px/1.35 var(--font-ui);
 }
 
 .mrag-drawer-header > div:first-child > div:last-child {

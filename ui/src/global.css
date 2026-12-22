@@ -33,6 +33,9 @@
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
   --p-ic-md: 18px;
   --p-table-cell-max: 700px;
   --content-font-size: 15px;
@@ -81,7 +84,7 @@
 @theme inline {
   /* --- text-ui-* : the only permitted interface type scale --- */
   --text-ui-2xs: calc(var(--ui-font-size) - 5px); /* 9px  — graph axis furniture only */
-  --text-ui-xs: calc(var(--ui-font-size) - 4px); /* 10px — badges, shortcuts, weak metadata */
+  --text-ui-xs: calc(var(--ui-font-size) - 4px); /* 10px — badges, shortcuts, corner labels only; metadata uses text-ui-sm + label-2 */
   --text-ui-sm: calc(var(--ui-font-size) - 2px); /* 12px — secondary copy, tooltip copy */
   --text-ui-caption: calc(var(--ui-font-size) - 1px); /* 13px — one step below body */
   --text-ui-base: var(--ui-font-size); /* 14px — body, titles, controls */

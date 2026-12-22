@@ -96,7 +96,7 @@ const ThinkingToggle: CuteType.FC<Props> = ({
             >
               <Lightbulb className="size-3.5 shrink-0" />
               {label ? (
-                <span className="text-ui-xs font-medium">{label}</span>
+                <span className="text-ui-sm font-normal">{label}</span>
               ) : (
                 <span className="cute-composer-tool-label truncate">思考</span>
               )}
@@ -110,7 +110,7 @@ const ThinkingToggle: CuteType.FC<Props> = ({
         sideOffset={10}
         className="w-[140px] p-1"
       >
-        <DropdownMenuLabel className="px-2 pb-1 pt-1.5 text-ui-xs font-medium text-foreground-subtle">
+        <DropdownMenuLabel className="px-2 pb-1 pt-1.5 text-ui-sm font-semibold text-foreground-subtle">
           深度思考
         </DropdownMenuLabel>
         {/* 真 RadioItem：方向键 / typeahead / aria-checked 都由 Radix 给，

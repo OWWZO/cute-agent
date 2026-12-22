@@ -133,7 +133,7 @@ export default function ContextMeter({ usage, contextWindow }: Props) {
                     />
                   ))}
                 </span>
-                <span className="text-ui-xs tabular-nums text-foreground-subtle">
+                <span className="text-ui-sm tabular-nums text-foreground-subtle">
                   {formatPercent(max > 0 ? used / max : 0)}
                 </span>
               </button>

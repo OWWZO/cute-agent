@@ -168,7 +168,7 @@ export default function LiquidGlassAuth({ mode }: LiquidGlassAuthProps) {
             <div className="space-y-2">
               <Label
                 htmlFor="loginName"
-                className="text-sm font-medium text-card-foreground font-sans"
+                className="text-ui-caption font-normal text-card-foreground font-sans"
               >
                 账号
               </Label>
@@ -188,7 +188,7 @@ export default function LiquidGlassAuth({ mode }: LiquidGlassAuthProps) {
               <div className="space-y-2">
                 <Label
                   htmlFor="nickname"
-                  className="text-sm font-medium text-card-foreground font-sans"
+                  className="text-ui-caption font-normal text-card-foreground font-sans"
                 >
                   昵称
                 </Label>
@@ -209,7 +209,7 @@ export default function LiquidGlassAuth({ mode }: LiquidGlassAuthProps) {
             <div className="space-y-2">
               <Label
                 htmlFor="password"
-                className="text-sm font-medium text-card-foreground font-sans"
+                className="text-ui-caption font-normal text-card-foreground font-sans"
               >
                 密码
               </Label>
@@ -229,7 +229,7 @@ export default function LiquidGlassAuth({ mode }: LiquidGlassAuthProps) {
               <div className="space-y-2">
                 <Label
                   htmlFor="confirmPassword"
-                  className="text-sm font-medium text-card-foreground font-sans"
+                  className="text-ui-caption font-normal text-card-foreground font-sans"
                 >
                   确认密码
                 </Label>
@@ -267,7 +267,7 @@ export default function LiquidGlassAuth({ mode }: LiquidGlassAuthProps) {
               {isRegister ? "已有账号？" : "还没有账号？"}
             </span>
             <Link
-              className="ml-1 text-sm font-medium text-card-foreground font-sans underline-offset-4 hover:underline transition-colors"
+              className="ml-1 text-ui-base font-normal text-card-foreground font-sans underline-offset-4 hover:underline transition-colors"
               to={nextModePath}
             >
               {isRegister ? "登录" : "注册"}

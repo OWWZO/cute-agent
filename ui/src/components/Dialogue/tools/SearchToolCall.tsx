@@ -100,7 +100,7 @@ export const SearchToolCall = memo(function SearchToolCall({
                   className="flex min-w-0 items-baseline gap-2 py-0.5"
                 >
                   {item.type ? (
-                    <span className="shrink-0 text-ui-xs text-foreground-subtlest">
+                    <span className="shrink-0 text-ui-sm text-foreground-subtle">
                       {item.type === "DIR" ? "目录" : "文件"}
                     </span>
                   ) : null}

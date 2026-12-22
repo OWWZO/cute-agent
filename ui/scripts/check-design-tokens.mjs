@@ -233,6 +233,15 @@ const scanFile = async (file) => {
     collect(CN_IMPORT.re, CN_IMPORT.hint);
     for (const rule of MOTION_HARDCODED) collect(rule.re, rule.hint);
     for (const rule of TYPO_HARDCODED) collect(rule.re, rule.hint);
+    // 字阶批（2026-12-22）：ui 原语禁止 Tailwind 原生字号档，它们不随
+    // --ui-font-size 旋钮缩放；一律换 text-ui-*（xs=10 仅徽章/快捷键）。
+    if (name.startsWith("components/ui/") && name.endsWith(".tsx")) {
+      collect(
+        /(?<![\w-])text-(?:xs|sm|base|lg|xl)\b/g,
+        "ui 原语原生字号 → text-ui-sm(12) / text-ui-caption(13) / text-ui-base(14) / text-ui-lg(16)，快捷键用 text-ui-xs(10)"
+      );
+    }
+    collect(/text-\[0\.8rem\]/g, "text-[0.8rem](12.8px 阶梯外) → text-ui-caption(13)");
     // 阶段1：业务代码禁止任意值直引 chat/color/status 变量，必须用语义工具类
     // （text-chat-text / bg-danger-soft / text-action …，注册在 global.css @theme inline）。
     // 登录页按产品决策不改造，豁免。

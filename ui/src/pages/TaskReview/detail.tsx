@@ -100,7 +100,7 @@ export default function TaskReviewDetailPage() {
             <Button variant="plain" size="sm"
               type="button"
               onClick={() => navigate('/?view=task-review')}
-              className="mb-5 inline-flex h-9 items-center gap-1.5 rounded-full bg-chat-surface/65 px-3 text-ui-caption font-medium text-chat-text-soft shadow-xs ring-1 ring-chat-border transition hover:bg-chat-surface hover:text-chat-text"
+              className="mb-5 inline-flex h-9 items-center gap-1.5 rounded-full bg-chat-surface/65 px-3 text-ui-caption font-normal text-chat-text-soft shadow-xs ring-1 ring-chat-border transition hover:bg-chat-surface hover:text-chat-text"
             >
               <ArrowLeft className="size-4" />
               复盘记录
@@ -108,7 +108,7 @@ export default function TaskReviewDetailPage() {
             <h1 className="truncate text-display-md font-semibold leading-tight tracking-[-0.02em]">
               {job?.title || "任务复盘"}
             </h1>
-            <p className="mt-2 truncate text-ui-sm text-chat-text-muted">
+            <p className="mt-2 truncate text-ui-sm text-chat-text-soft">
               {job
                 ? [scopeLabel, job.requestIds?.join(" / ")]
                     .filter(Boolean)
@@ -120,7 +120,7 @@ export default function TaskReviewDetailPage() {
             type="button"
             onClick={() => void refresh()}
             disabled={refreshing}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-chat-surface/65 px-3 text-ui-sm font-medium text-chat-text-soft shadow-xs ring-1 ring-chat-border transition hover:bg-chat-surface hover:text-chat-text disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-chat-surface/65 px-3 text-ui-sm font-normal text-chat-text-soft shadow-xs ring-1 ring-chat-border transition hover:bg-chat-surface hover:text-chat-text disabled:opacity-50"
           >
             <RefreshCw className={refreshing ? "size-3.5 animate-spin" : "size-3.5"} />
             刷新
@@ -128,14 +128,14 @@ export default function TaskReviewDetailPage() {
         </header>
 
         {error ? (
-          <Alert variant="destructive" className="border-transparent mb-4 rounded-2xl bg-danger/10 px-4 py-3 text-ui-caption leading-5 text-danger ring-1 ring-danger/15">
+          <Alert variant="destructive" className="border-transparent mb-4 rounded-xl bg-danger/10 px-4 py-3 text-ui-caption leading-5 text-danger ring-1 ring-danger/15">
             {error}
           </Alert>
         ) : null}
 
         {!job && !error ? (
           <section className="rounded-3xl border border-chat-border bg-chat-surface/85 shadow-lg backdrop-blur-xl">
-            <div className="flex items-center gap-2.5 px-6 py-7 text-ui-caption text-chat-text-muted">
+            <div className="flex items-center gap-2.5 px-6 py-7 text-ui-caption text-chat-text-soft">
               <Spinner className="size-4" />
               正在读取复盘结果
             </div>
@@ -144,7 +144,7 @@ export default function TaskReviewDetailPage() {
 
         {job && !TERMINAL.has(job.status) ? (
           <section className="mb-4 rounded-3xl border border-chat-border bg-chat-surface/75 px-4 py-4 shadow-md backdrop-blur-xl sm:px-5">
-            <div className="flex items-center gap-2 text-ui-caption font-medium">
+            <div className="flex items-center gap-2 text-ui-caption font-normal">
               <Spinner className="size-4 text-chat-accent" />
               {job.status === "deep_running"
                 ? "快速体检已完成，AI 正在评分、归因并整理综合报告"
@@ -154,7 +154,7 @@ export default function TaskReviewDetailPage() {
               {job.progress.map((item) => (
                 <span
                   key={item.stage}
-                  className="rounded-full bg-chat-surface-soft px-2.5 py-1 text-ui-xs font-medium text-chat-text-muted"
+                  className="rounded-full bg-chat-surface-soft px-2.5 py-1 text-ui-xs font-normal text-chat-text-soft"
                 >
                   {STAGE_LABELS[item.stage] || item.stage} ·{" "}
                   {STAGE_STATUS_LABELS[item.status] || item.status}

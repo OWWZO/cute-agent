@@ -35,7 +35,7 @@ const resolvePlanStepDetail = (
 
 /** 进度徽标与历史快照共用同一套容器样式。 */
 const PLAN_PROGRESS_BADGE_CLASS =
-  "shrink-0 rounded-full bg-chat-surface px-3 py-1 text-ui-sm font-medium text-chat-text-soft";
+  "shrink-0 rounded-full bg-chat-surface px-3 py-1 text-ui-sm font-normal text-chat-text-soft";
 
 const resolvePlanStepTone = (status?: string) => {
   // 状态只决定颜色、圆点和文案，未知值按未开始处理以保持安全默认值。
@@ -90,7 +90,7 @@ export const PlanSection: FC<PlanSectionProps> = memo(({
         y: 0
       }}
       transition={enterTransition(reduce)}
-      className="overflow-hidden rounded-2xl bg-chat-surface-soft/90 px-4 py-4 shadow-sm ring-0"
+      className="overflow-hidden rounded-xl bg-chat-surface-soft/90 px-4 py-4 shadow-sm ring-0"
     >
       <div className="mb-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -98,7 +98,7 @@ export const PlanSection: FC<PlanSectionProps> = memo(({
             <Layers className="h-5 w-5" strokeWidth={1.75} />
           </div>
           <div className="min-w-0">
-            <p className="text-ui-xs font-semibold uppercase tracking-[0.12em] text-chat-text-muted">
+            <p className="text-ui-caption font-semibold uppercase tracking-[0.12em] text-chat-text-soft">
               研究路线
             </p>
             <p className="font-sans text-ui-lg font-semibold leading-snug tracking-[-0.02em] text-chat-text">
@@ -108,7 +108,7 @@ export const PlanSection: FC<PlanSectionProps> = memo(({
         </div>
         <div className="flex items-center gap-2">
           {versionLabel ? (
-            <div className="inline-flex items-center gap-1 rounded-full bg-chat-surface px-2 py-1 text-ui-xs font-medium text-chat-text-soft">
+            <div className="inline-flex items-center gap-1 rounded-full bg-chat-surface px-2 py-1 text-ui-xs font-normal text-chat-text-soft">
               <button
                 type="button"
                 className="rounded px-1 disabled:opacity-40"
@@ -165,12 +165,12 @@ export const PlanSection: FC<PlanSectionProps> = memo(({
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="text-ui-base font-medium leading-snug tracking-[-0.01em] text-chat-text">
+                    <span className="text-ui-base font-normal leading-snug tracking-[-0.01em] text-chat-text">
                       {stage}
                     </span>
                     {!staticSnapshot ? (
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-ui-xs font-medium ${tone.badgeClass}`}
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-ui-xs font-normal ${tone.badgeClass}`}
                       >
                         <span className={`h-1.5 w-1.5 rounded-full ${tone.dotClass}`}></span>
                         {tone.label}

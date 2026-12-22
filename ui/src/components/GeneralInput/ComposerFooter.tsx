@@ -55,7 +55,7 @@ export type ComposerFooterProps = {
 
 const toolBtnClassName = (active?: boolean, disabled?: boolean) =>
   cn(
-    "cute-composer-tool inline-flex h-8 max-w-full items-center gap-1 rounded-md px-2 text-ui-base font-medium transition-colors",
+    "cute-composer-tool inline-flex h-8 max-w-full items-center gap-1 rounded-md px-2 text-ui-base font-normal transition-colors",
     "text-foreground hover:bg-hover",
     active && "text-foreground",
     disabled && "cursor-not-allowed opacity-45 hover:bg-transparent hover:text-foreground"

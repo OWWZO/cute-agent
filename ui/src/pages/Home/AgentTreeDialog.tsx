@@ -146,7 +146,7 @@ export default function AgentTreeDialog({
                 <DialogTitle className="text-ui-base font-semibold tracking-[-0.01em]">
                   Agent 树
                 </DialogTitle>
-                <DialogDescription className="mt-0.5 truncate text-ui-sm text-chat-text-muted">
+                <DialogDescription className="mt-0.5 truncate text-ui-sm text-chat-text-soft">
                   {session?.title || session?.sessionId || "未选择会话"}
                   {summaryText ? ` · ${summaryText}` : ""}
                 </DialogDescription>
@@ -167,7 +167,7 @@ export default function AgentTreeDialog({
 
         <div className="relative min-h-0 flex-1">
           {treeState.error ? (
-            <div className="flex h-full flex-col items-center justify-center gap-3 text-ui-sm text-chat-text-muted">
+            <div className="flex h-full flex-col items-center justify-center gap-3 text-ui-sm text-chat-text-soft">
               <span>{treeState.error}</span>
               <Button variant="outline" size="sm" onClick={retry}>
                 重新加载
@@ -176,7 +176,7 @@ export default function AgentTreeDialog({
           ) : null}
 
           {!treeState.error && treeState.loading ? (
-            <div className="flex h-full items-center justify-center gap-2 text-ui-sm text-chat-text-muted">
+            <div className="flex h-full items-center justify-center gap-2 text-ui-sm text-chat-text-soft">
               <RefreshCw className="size-3.5 animate-spin" />
               正在加载 Agent 树...
             </div>
@@ -184,7 +184,7 @@ export default function AgentTreeDialog({
 
           {!treeState.error && !treeState.loading && layout ? (
             <>
-              <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-2 px-4 py-2 text-ui-xs text-chat-text-muted">
+              <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-2 px-4 py-2 text-ui-sm text-chat-text-soft">
                 <GitBranch className="size-3" />
                 根会话在上，子 Agent 向下展开
               </div>

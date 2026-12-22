@@ -57,7 +57,7 @@ export function UserPromptContexts({ contexts }: { contexts: SerializedPromptCon
           icon: <MessageSquareTextIcon className={CONTEXT_ICON_CLASS} />,
           label: (
             <>
-              <span className="shrink-0 font-medium text-chat-text">
+              <span className="shrink-0 font-normal text-chat-text">
                 {comment.sourceTitle}
               </span>
               <span className="shrink-0 font-mono">{lineLabel}</span>
@@ -80,7 +80,7 @@ export function UserPromptContexts({ contexts }: { contexts: SerializedPromptCon
             .join("\n"),
           icon: <MousePointer2Icon className={CONTEXT_ICON_CLASS} />,
           label: (
-            <span className="shrink-0 font-medium text-chat-text">
+            <span className="shrink-0 font-normal text-chat-text">
               {element.tagName.toLowerCase()}
             </span>
           ),
@@ -94,7 +94,7 @@ export function UserPromptContexts({ contexts }: { contexts: SerializedPromptCon
           title: selection.text,
           icon: <QuoteIcon className={CONTEXT_ICON_CLASS} />,
           label: selection.path ? (
-            <span className="shrink-0 font-medium text-chat-text">
+            <span className="shrink-0 font-normal text-chat-text">
               {selection.path.split(/[\\/]/).pop() || selection.path}
             </span>
           ) : undefined,

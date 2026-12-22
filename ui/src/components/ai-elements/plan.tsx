@@ -61,7 +61,7 @@ export const Plan = ({
     <Collapsible asChild data-slot="plan" {...props}>
       <Card
         className={cn(
-          "gap-0 rounded-2xl border-0 bg-chat-surface-soft/92 py-0 text-chat-text shadow-sm ring-0",
+          "gap-0 rounded-xl border-0 bg-chat-surface-soft/92 py-0 text-chat-text shadow-sm ring-0",
           className
         )}
       >

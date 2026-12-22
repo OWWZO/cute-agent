@@ -9,7 +9,7 @@ export function ToolDetailField({
 }) {
   return (
     <div className="space-y-1">
-      <dt className="text-ui-base font-medium text-foreground-subtle">
+      <dt className="text-ui-base font-normal text-foreground-subtle">
         {label}
       </dt>
       <dd

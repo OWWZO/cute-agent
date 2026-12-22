@@ -61,7 +61,7 @@ export function FeaturedConversationDetailView(
 
   const detail = props.detail;
   const backClassName =
-    "inline-flex h-9 items-center gap-2 rounded-full border border-chat-border bg-chat-surface px-3.5 text-ui-caption font-medium text-chat-text-soft shadow-sm transition hover:text-chat-text";
+    "inline-flex h-9 items-center gap-2 rounded-full border border-chat-border bg-chat-surface px-3.5 text-ui-caption font-normal text-chat-text-soft shadow-sm transition hover:text-chat-text";
 
   const backControl =
     props.embedded && props.onBack ? (
@@ -98,7 +98,7 @@ export function FeaturedConversationDetailView(
                 {detail.summary}
               </p>
             ) : null}
-            <p className="mt-4 text-ui-caption leading-6 text-chat-text-muted">
+            <p className="mt-4 text-ui-caption leading-6 text-chat-text-soft">
               {resolveUnavailableReason(detail)}
             </p>
           </div>

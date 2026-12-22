@@ -268,7 +268,7 @@ function SessionTreeBranch({
             {child.title || "子会话"}
           </span>
           {child.subAgentType ? (
-            <span className="shrink-0 text-ui-xs text-chat-text-muted">
+            <span className="shrink-0 text-ui-sm text-chat-text-soft">
               {child.subAgentType}
             </span>
           ) : null}
@@ -281,11 +281,11 @@ function SessionTreeBranch({
           style={{ marginLeft: 6 + depth * 2 }}
         >
           {childLoading ? (
-            <div className="px-2 py-1.5 text-ui-sm text-chat-text-muted">
+            <div className="px-2 py-1.5 text-ui-sm text-chat-text-soft">
               加载子会话...
             </div>
           ) : children.length === 0 ? (
-            <div className="px-2 py-1.5 text-ui-sm text-chat-text-muted">
+            <div className="px-2 py-1.5 text-ui-sm text-chat-text-soft">
               无子会话
             </div>
           ) : (
@@ -398,11 +398,11 @@ function AccountSummary(props: {
         {displayName.slice(0, 1).toUpperCase()}
       </div>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-ui-caption font-medium text-chat-text">
+        <div className="truncate text-ui-caption font-semibold text-chat-text">
           {displayName}
         </div>
         {account && account !== displayName ? (
-          <div className="truncate text-ui-sm text-chat-text-muted">
+          <div className="truncate text-ui-sm text-chat-text-soft">
             {account}
           </div>
         ) : null}
@@ -816,7 +816,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
     const canExpand = (session.subSessionCount ?? 0) > 0;
     const statusDot = sessionStatusDot(session);
     const channelBadge = session.bindingId ? (
-      <span className="shrink-0 rounded bg-chat-surface-muted px-1.5 py-0.5 text-ui-xs font-medium text-chat-text-muted">
+      <span className="shrink-0 rounded bg-chat-surface-muted px-1.5 py-0.5 text-ui-xs font-normal text-chat-text-soft">
         {channelBadgeLabel(session)}
       </span>
     ) : null;
@@ -929,7 +929,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   cancelRename();
                 }
               }}
-              className="min-w-0 flex-1 rounded border border-chat-border bg-chat-surface px-1.5 py-0.5 text-ui-base font-medium text-chat-text outline-none focus:border-chat-accent"
+              className="min-w-0 flex-1 rounded border border-chat-border bg-chat-surface px-1.5 py-0.5 text-ui-base font-normal text-chat-text outline-none focus:border-chat-accent"
             />
             </>
           ) : (
@@ -942,7 +942,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
               {statusDotNode}
               {channelBadge}
               <span
-                className="min-w-0 flex-1 truncate text-ui-base font-medium"
+                className="min-w-0 flex-1 truncate text-ui-base font-normal"
                 title={session.title || "未命名会话"}
               >
                 {session.title || "未命名会话"}
@@ -972,7 +972,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
             </SimpleTooltip>
           ) : null}
           {session.bindingId && session.visitorLabel ? (
-            <span className="shrink-0 text-ui-xs text-chat-text-muted">
+            <span className="shrink-0 text-ui-sm text-chat-text-soft">
               {session.visitorLabel}
             </span>
           ) : null}
@@ -1014,11 +1014,11 @@ const ConversationSidebar = memo(function ConversationSidebar(
         {treeOpen && canExpand ? (
           <div className="relative ml-[18px] border-l border-chat-border pl-2">
             {treeLoading ? (
-              <div className="px-2 py-1.5 text-ui-sm text-chat-text-muted">
+              <div className="px-2 py-1.5 text-ui-sm text-chat-text-soft">
                 加载子会话...
               </div>
             ) : children.length === 0 ? (
-              <div className="px-2 py-1.5 text-ui-sm text-chat-text-muted">
+              <div className="px-2 py-1.5 text-ui-sm text-chat-text-soft">
                 无子会话
               </div>
             ) : (
@@ -1199,35 +1199,35 @@ const ConversationSidebar = memo(function ConversationSidebar(
           {/* 最近会话 */}
           <div className="flex min-h-0 flex-1 flex-col px-2 pt-3">
             <div className="mb-1.5 flex items-center justify-between px-2">
-              <span className="text-ui-sm font-medium text-chat-text-muted">
+              <span className="text-ui-sm font-normal text-chat-text-soft">
                 会话
               </span>
               {(recentSessionsLoading || (searching && searchLoading)) && (
-                <span className="text-ui-sm text-chat-text-muted">
+                <span className="text-ui-sm text-chat-text-soft">
                   加载中...
                 </span>
               )}
             </div>
 
             {searching && searchError && filteredSessions.length > 0 ? (
-              <div className="mb-1.5 flex items-center justify-between gap-2 rounded-md bg-fill-2 px-2 py-1.5 text-ui-sm text-chat-text-muted">
+              <div className="mb-1.5 flex items-center justify-between gap-2 rounded-md bg-fill-2 px-2 py-1.5 text-ui-sm text-chat-text-soft">
                 <span className="min-w-0 truncate">搜索失败，显示的是上次结果</span>
                 <button
                   type="button"
                   onClick={() => onRetrySearch?.()}
-                  className="shrink-0 font-medium text-chat-accent"
+                  className="shrink-0 font-normal text-chat-accent"
                 >
                   重试
                 </button>
               </div>
             ) : null}
             {!searching && recentSessionsError && filteredSessions.length > 0 ? (
-              <div className="mb-1.5 flex items-center justify-between gap-2 rounded-md bg-fill-2 px-2 py-1.5 text-ui-sm text-chat-text-muted">
+              <div className="mb-1.5 flex items-center justify-between gap-2 rounded-md bg-fill-2 px-2 py-1.5 text-ui-sm text-chat-text-soft">
                 <span className="min-w-0 truncate">列表刷新失败，显示的是上次结果</span>
                 <button
                   type="button"
                   onClick={() => onRetryRecentSessions?.()}
-                  className="shrink-0 font-medium text-chat-accent"
+                  className="shrink-0 font-normal text-chat-accent"
                 >
                   重试
                 </button>
@@ -1242,29 +1242,29 @@ const ConversationSidebar = memo(function ConversationSidebar(
               className="flex-1 overflow-y-auto scrollbar-thin"
             >
               {searching && searchError && !searchLoading && filteredSessions.length === 0 ? (
-                <div className="px-2 py-4 text-center text-ui-sm text-chat-text-muted">
+                <div className="px-2 py-4 text-center text-ui-sm text-chat-text-soft">
                   <p>搜索失败：{searchError}</p>
                   <button
                     type="button"
                     onClick={() => onRetrySearch?.()}
-                    className="mt-2 rounded-md px-2 py-1 font-medium text-chat-accent transition-colors hover:bg-fill-2"
+                    className="mt-2 rounded-md px-2 py-1 font-normal text-chat-accent transition-colors hover:bg-fill-2"
                   >
                     重试
                   </button>
                 </div>
               ) : !searching && recentSessionsError && filteredSessions.length === 0 && !recentSessionsLoading ? (
-                <div className="px-2 py-4 text-center text-ui-sm text-chat-text-muted">
+                <div className="px-2 py-4 text-center text-ui-sm text-chat-text-soft">
                   <p>会话列表加载失败：{recentSessionsError}</p>
                   <button
                     type="button"
                     onClick={() => onRetryRecentSessions?.()}
-                    className="mt-2 rounded-md px-2 py-1 font-medium text-chat-accent transition-colors hover:bg-fill-2"
+                    className="mt-2 rounded-md px-2 py-1 font-normal text-chat-accent transition-colors hover:bg-fill-2"
                   >
                     重试
                   </button>
                 </div>
               ) : filteredSessions.length === 0 && !recentSessionsLoading ? (
-                <div className="px-2 py-4 text-center text-ui-sm text-chat-text-muted">
+                <div className="px-2 py-4 text-center text-ui-sm text-chat-text-soft">
                   {searching && !searchLoading ? "未找到匹配的会话" : "暂无会话"}
                 </div>
               ) : filteredSessions.length ? (
@@ -1299,7 +1299,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                           }}
                         >
                           {row.kind === "header" ? (
-                            <div className="flex h-8 items-end px-2 pb-1 text-ui-sm font-medium text-chat-text-muted">
+                            <div className="flex h-8 items-end px-2 pb-1 text-ui-sm font-normal text-chat-text-soft">
                               {row.label}
                             </div>
                           ) : (
@@ -1315,7 +1315,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                       row.kind === "header" ? (
                         <div
                           key={row.key}
-                          className="flex h-8 items-end px-2 pb-1 text-ui-sm font-medium text-chat-text-muted"
+                          className="flex h-8 items-end px-2 pb-1 text-ui-sm font-normal text-chat-text-soft"
                         >
                           {row.label}
                         </div>
@@ -1329,7 +1329,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
               {!searching && recentSessionsLoadingMore ? (
                 <div
                   role="status"
-                  className="px-2 py-2 text-center text-ui-sm text-chat-text-muted"
+                  className="px-2 py-2 text-center text-ui-sm text-chat-text-soft"
                 >
                   加载中...
                 </div>

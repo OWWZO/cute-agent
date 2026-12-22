@@ -1750,7 +1750,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                   setWorkspaceImmersive(false);
                   createNewChat();
                 }}
-                className="rounded-lg px-2.5 py-1.5 text-ui-caption font-medium text-chat-text-soft transition-colors hover:bg-black/5 hover:text-chat-text"
+                className="rounded-lg px-2.5 py-1.5 text-ui-caption font-normal text-chat-text-soft transition-colors hover:bg-black/5 hover:text-chat-text"
               >
                 新建
               </button>

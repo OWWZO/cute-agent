@@ -75,7 +75,7 @@ export const TaskStopToolCall = memo(function TaskStopToolCall({
           ) : null}
         </dl>
         {display.truncated ? (
-          <p className="mt-3 text-ui-xs text-foreground-subtle">
+          <p className="mt-3 text-ui-sm text-foreground-subtle">
             部分任务详情已截断。
           </p>
         ) : null}

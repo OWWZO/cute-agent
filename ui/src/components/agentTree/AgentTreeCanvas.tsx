@@ -56,7 +56,7 @@ function AgentTreeNode({
       data-focused={dimmed ? "false" : "true"}
       data-current={current ? "true" : undefined}
       className={cn(
-        "absolute flex flex-col justify-center rounded-2xl border px-2.5 text-left",
+        "absolute flex flex-col justify-center rounded-xl border px-2.5 text-left",
         "transition-[background-color,border-color,box-shadow,opacity] duration-[var(--duration-feedback)]",
         "border-chat-border bg-chat-surface shadow-sm",
         "hover:border-chat-text-muted hover:shadow-md",
@@ -75,7 +75,7 @@ function AgentTreeNode({
       }}
     >
       {current ? (
-        <span className="absolute -top-2 right-2 rounded-full border border-chat-accent-soft bg-chat-accent-soft px-1.5 py-0.5 text-ui-xs font-medium text-chat-accent">
+        <span className="absolute -top-2 right-2 rounded-full border border-chat-accent-soft bg-chat-accent-soft px-1.5 py-0.5 text-ui-xs font-normal text-chat-accent">
           当前
         </span>
       ) : null}
@@ -91,12 +91,12 @@ function AgentTreeNode({
         >
           {isRoot ? <GitBranch className="size-3" /> : <Bot className="size-3" />}
         </span>
-        <span className="min-w-0 flex-1 truncate text-ui-caption font-medium text-chat-text">
+        <span className="min-w-0 flex-1 truncate text-ui-caption font-normal text-chat-text">
           {session.title || session.sessionId}
         </span>
       </span>
 
-      <span className="mt-1 flex min-w-0 items-center gap-1.5 text-ui-xs text-chat-text-muted">
+      <span className="mt-1 flex min-w-0 items-center gap-1.5 text-ui-sm text-chat-text-soft">
         <span className={cn("inline-flex shrink-0 items-center gap-1", tone.text)}>
           <span className={cn("size-1.5 rounded-full", tone.dot)} />
           {runDisplayStatus(
@@ -281,7 +281,7 @@ export function AgentTreeCanvas({
           type="button"
           title="适应宽度"
           onClick={() => setAutoFit(true)}
-          className="min-w-11 rounded-full px-1 text-ui-xs tabular-nums text-chat-text-soft transition-colors hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
+          className="min-w-11 rounded-full px-1 text-ui-sm tabular-nums text-chat-text-soft transition-colors hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
         >
           {Math.round(zoom * 100)}%
         </button>

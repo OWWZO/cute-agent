@@ -68,7 +68,7 @@ export const AskUserToolCall = memo(function AskUserToolCall({
           ) : (
             questions.map((q, qi) => (
               <div key={`${q.question}-${qi}`} className="flex flex-col gap-1">
-                <p className="text-ui-base font-medium leading-5 text-foreground">
+                <p className="text-ui-base font-normal leading-5 text-foreground">
                   {q.question}
                 </p>
                 <p className="text-ui-base leading-5 text-foreground-subtle">

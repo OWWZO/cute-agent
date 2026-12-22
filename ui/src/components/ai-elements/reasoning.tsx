@@ -137,7 +137,7 @@ export type ReasoningTriggerProps = ComponentProps<typeof CollapsibleTrigger> & 
 
 // 动态思考指示器：与步骤执行共用 thinking-shimmer 节奏
 const ThinkingIndicator = memo(() => (
-  <span className="thinking-shimmer text-ui-caption font-medium tracking-[0.02em]">
+  <span className="thinking-shimmer text-ui-caption font-normal tracking-[0.02em]">
     正在理解问题…
   </span>
 ));

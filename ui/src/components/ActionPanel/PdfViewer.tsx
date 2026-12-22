@@ -317,7 +317,7 @@ function PageSlot({
           避免缩放期间出现一块没有解释的空白。 */}
       {pending ? (
         <div
-          className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-sm bg-white text-ui-xs text-foreground-subtle"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-sm bg-white text-ui-sm text-foreground-subtle"
           aria-hidden
         >
           {renderState === "failed" ? labels.renderFailed : labels.rendering}
@@ -367,7 +367,7 @@ function ThumbnailItem({ pageNumber, active, root, onSelect, registerItem }: Thu
         ) : null}
       </span>
       <span
-        className={cn("text-ui-xs tabular-nums", active ? "text-brand" : "text-foreground-subtle")}
+        className={cn("text-ui-sm tabular-nums", active ? "text-brand" : "text-foreground-subtle")}
       >
         {pageNumber}
       </span>

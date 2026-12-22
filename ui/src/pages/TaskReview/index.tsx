@@ -102,7 +102,7 @@ function ReviewTurnRow({
       type="button"
       disabled={!reviewable}
       onClick={onSelect}
-      className={`w-full rounded-2xl border px-3.5 py-3.5 text-left transition ${
+      className={`w-full rounded-xl border px-3.5 py-3.5 text-left transition ${
         selected
           ? "border-chat-accent/20 bg-chat-accent-soft/70"
           : "border-transparent bg-chat-surface-soft/75 hover:border-chat-border hover:bg-chat-surface"
@@ -120,26 +120,26 @@ function ReviewTurnRow({
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-ui-sm font-semibold text-chat-text-muted">
+            <span className="text-ui-sm font-semibold text-chat-text-soft">
               {index === 0 ? "第 1 个请求" : `第 ${index + 1} 个请求`}
             </span>
             <span
-              className={`rounded-full px-2 py-0.5 text-ui-xs font-medium ${statusTone(
+              className={`rounded-full px-2 py-0.5 text-ui-xs font-normal ${statusTone(
                 turn.status
               )}`}
             >
               {turn.status || "UNKNOWN"}
             </span>
             {turn.requestIds.length > 1 ? (
-              <span className="rounded-full bg-chat-surface/80 px-2 py-0.5 text-ui-xs text-chat-text-muted ring-1 ring-chat-border">
+              <span className="rounded-full bg-chat-surface/80 px-2 py-0.5 text-ui-xs text-chat-text-soft ring-1 ring-chat-border">
                 含 {turn.requestIds.length} 个执行 Run
               </span>
             ) : null}
           </div>
-          <p className="mt-1 line-clamp-2 text-ui-caption font-medium leading-5 text-chat-text">
+          <p className="mt-1 line-clamp-2 text-ui-caption font-normal leading-5 text-chat-text">
             {turn.queryPreview || turn.requestIds[0]}
           </p>
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-ui-xs text-chat-text-muted">
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-ui-sm text-chat-text-soft">
             <span className="inline-flex items-center gap-1">
               <Clock3 className="size-3" />
               {formatMs(turn.durationMs)}
@@ -375,12 +375,12 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
             {embedded ? null : (<Button variant="plain" size="sm"
               type="button"
               onClick={() => navigate(ROUTES.HOME)}
-              className="mb-5 inline-flex h-9 items-center gap-1.5 rounded-full bg-chat-surface/65 px-3 text-ui-caption font-medium text-chat-text-soft shadow-xs ring-1 ring-chat-border transition hover:bg-chat-surface hover:text-chat-text"
+              className="mb-5 inline-flex h-9 items-center gap-1.5 rounded-full bg-chat-surface/65 px-3 text-ui-caption font-normal text-chat-text-soft shadow-xs ring-1 ring-chat-border transition hover:bg-chat-surface hover:text-chat-text"
             >
               <ArrowLeft className="size-4" />
               返回对话
             </Button>)}
-            <div className="flex items-center gap-2 text-ui-sm font-medium text-chat-text-muted">
+            <div className="flex items-center gap-2 text-ui-sm font-normal text-chat-text-soft">
               <ClipboardCheck className="size-4" />
               任务复盘
             </div>
@@ -393,14 +393,14 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                 : "查看已经生成的任务体检和 AI 深度复盘。"}
             </p>
           </div>
-          <div className="hidden items-center gap-2 rounded-full bg-chat-surface/60 px-3 py-1.5 text-ui-sm font-medium text-chat-text-muted ring-1 ring-chat-border sm:flex">
+          <div className="hidden items-center gap-2 rounded-full bg-chat-surface/60 px-3 py-1.5 text-ui-sm font-normal text-chat-text-soft ring-1 ring-chat-border sm:flex">
             <Sparkles className="size-3.5 text-chat-accent" />
             确定性事实 + AI 建议
           </div>
         </header>
 
         {error ? (
-          <Alert variant="destructive" className="border-transparent mb-4 rounded-2xl bg-danger/10 px-4 py-3 text-ui-caption leading-5 text-danger ring-1 ring-danger/15">
+          <Alert variant="destructive" className="border-transparent mb-4 rounded-xl bg-danger/10 px-4 py-3 text-ui-caption leading-5 text-danger ring-1 ring-danger/15">
             {error}
           </Alert>
         ) : null}
@@ -408,7 +408,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
         {!isSessionFlow ? (
           <Panel>
             {historyLoading ? (
-              <div className="flex items-center gap-2.5 px-6 py-7 text-ui-caption text-chat-text-muted">
+              <div className="flex items-center gap-2.5 px-6 py-7 text-ui-caption text-chat-text-soft">
                 <Spinner className="size-4" />
                 正在读取复盘记录
               </div>
@@ -423,7 +423,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                     <button
                       key={jobId}
                       type="button"
-                      className={`group flex w-full items-center gap-3 rounded-2xl px-3.5 py-3.5 text-left transition hover:bg-chat-surface-soft ${
+                      className={`group flex w-full items-center gap-3 rounded-xl px-3.5 py-3.5 text-left transition hover:bg-chat-surface-soft ${
                         index ? "mt-0.5" : ""
                       }`}
                       onClick={() =>
@@ -435,14 +435,14 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="truncate text-ui-base font-medium">
+                          <span className="truncate text-ui-base font-normal">
                             {String(item.title || jobId)}
                           </span>
-                          <span className="rounded-full bg-chat-surface-muted px-2 py-0.5 text-ui-xs text-chat-text-muted">
+                          <span className="rounded-full bg-chat-surface-muted px-2 py-0.5 text-ui-xs text-chat-text-soft">
                             {String(item.status || "unknown")}
                           </span>
                         </div>
-                        <div className="mt-1 line-clamp-1 text-ui-sm text-chat-text-muted">
+                        <div className="mt-1 line-clamp-1 text-ui-sm text-chat-text-soft">
                           {completion?.summary || "查看本次任务复盘"}
                         </div>
                       </div>
@@ -453,11 +453,11 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
               </div>
             ) : (
               <div className="px-6 py-16 text-center">
-                <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-chat-surface-soft text-chat-text-muted">
+                <div className="mx-auto flex size-12 items-center justify-center rounded-lg bg-chat-surface-soft text-chat-text-muted">
                   <ClipboardCheck className="size-5" />
                 </div>
-                <div className="mt-4 text-[length:var(--content-font-size)] font-medium">还没有复盘记录</div>
-                <p className="mx-auto mt-1.5 max-w-sm text-ui-sm leading-5 text-chat-text-muted">
+                <div className="mt-4 text-[length:var(--content-font-size)] font-normal">还没有复盘记录</div>
+                <p className="mx-auto mt-1.5 max-w-sm text-ui-sm leading-5 text-chat-text-soft">
                   完成一轮任务后，从消息工具栏点击“复盘这次任务”。
                 </p>
               </div>
@@ -467,7 +467,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
             <Panel>
               <div className="px-5 pb-4 pt-6 sm:px-7">
-                <div className="text-ui-xs font-semibold uppercase tracking-[0.08em] text-chat-text-muted">
+                <div className="text-ui-caption font-semibold uppercase tracking-[0.08em] text-chat-text-soft">
                   会话请求
                 </div>
                 <h2 className="mt-2 text-display-sm font-semibold tracking-[-0.02em]">
@@ -491,7 +491,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
               </div>
               <div className="mx-3 mb-3 space-y-2 sm:mx-4 sm:mb-4">
                 {sessionLoading ? (
-                  <div className="flex items-center gap-2.5 rounded-2xl bg-chat-surface-soft/70 px-4 py-6 text-ui-caption text-chat-text-muted">
+                  <div className="flex items-center gap-2.5 rounded-xl bg-chat-surface-soft/70 px-4 py-6 text-ui-caption text-chat-text-soft">
                     <Spinner className="size-4" />
                     正在读取会话中的请求
                   </div>
@@ -511,7 +511,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                     />
                   ))
                 ) : (
-                  <div className="rounded-2xl bg-chat-surface-soft/70 px-4 py-6 text-ui-caption text-chat-text-muted">
+                  <div className="rounded-xl bg-chat-surface-soft/70 px-4 py-6 text-ui-caption text-chat-text-soft">
                     当前会话还没有可复盘的执行请求。
                   </div>
                 )}
@@ -538,18 +538,18 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
               <div className="p-5 sm:p-6">
                 {!selectedRequestIds.length ? (
                   <div className="py-8 text-center">
-                    <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-chat-surface-soft text-chat-text-muted">
+                    <div className="mx-auto flex size-12 items-center justify-center rounded-lg bg-chat-surface-soft text-chat-text-muted">
                       <ClipboardCheck className="size-5" />
                     </div>
-                    <div className="mt-4 text-[length:var(--content-font-size)] font-medium">
+                    <div className="mt-4 text-[length:var(--content-font-size)] font-normal">
                       先选择一个用户请求
                     </div>
-                    <p className="mt-1.5 text-ui-sm leading-5 text-chat-text-muted">
+                    <p className="mt-1.5 text-ui-sm leading-5 text-chat-text-soft">
                       支持复盘当前会话中的任意一轮，不只是最近一轮。
                     </p>
                   </div>
                 ) : preflightLoading ? (
-                  <div className="flex items-center gap-2.5 py-8 text-ui-caption text-chat-text-muted">
+                  <div className="flex items-center gap-2.5 py-8 text-ui-caption text-chat-text-soft">
                     <Spinner className="size-4" />
                     正在读取所选请求
                   </div>
@@ -560,7 +560,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                         复盘这一轮
                       </h2>
                       <span
-                        className={`rounded-full px-2.5 py-1 text-ui-sm font-medium ${
+                        className={`rounded-full px-2.5 py-1 text-ui-sm font-normal ${
                           preflight.canReview
                             ? "bg-success/10 text-success-text"
                             : "bg-danger/10 text-danger"
@@ -587,10 +587,10 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                       {preflight.runs.map((run) => (
                         <div
                           key={run.requestId}
-                          className="rounded-2xl bg-chat-surface-soft/75 px-3 py-2.5"
+                          className="rounded-xl bg-chat-surface-soft/75 px-3 py-2.5"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="truncate text-ui-sm font-medium text-chat-text">
+                            <span className="truncate text-ui-sm font-normal text-chat-text">
                               {run.requestId}
                             </span>
                             <span
@@ -601,7 +601,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                               {run.status}
                             </span>
                           </div>
-                          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-ui-xs text-chat-text-muted">
+                          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-ui-sm text-chat-text-soft">
                             <span>{formatMs(run.durationMs)}</span>
                             <span>{formatNumber(run.totalTokens)} Token</span>
                             <span>{formatNumber(run.toolCount)} 工具</span>
@@ -610,12 +610,12 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                       ))}
                     </div>
                     {preflight.blockers.length ? (
-                      <div className="mt-3 rounded-2xl bg-warning/10 px-3.5 py-3 text-ui-sm leading-5 text-warning">
+                      <div className="mt-3 rounded-xl bg-warning/10 px-3.5 py-3 text-ui-sm leading-5 text-warning">
                         {preflight.blockers.join("；")}
                       </div>
                     ) : null}
                     <div className="mt-5 space-y-2 text-ui-caption">
-                      <span className="font-medium">复盘范围</span>
+                      <span className="font-normal">复盘范围</span>
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
@@ -627,7 +627,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                           }`}
                         >
                           复盘这一轮
-                          <span className="mt-0.5 block text-ui-xs opacity-70">
+                          <span className="mt-0.5 block text-ui-sm opacity-70">
                             仅当前会话的请求
                           </span>
                         </button>
@@ -643,7 +643,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                           <GitBranch className="mt-0.5 size-3.5 shrink-0" />
                           <span>
                             复盘整棵 Agent 树
-                            <span className="mt-0.5 block text-ui-xs opacity-70">
+                            <span className="mt-0.5 block text-ui-sm opacity-70">
                               主会话 + 全部子会话
                             </span>
                           </span>
@@ -651,12 +651,12 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                       </div>
                     </div>
                     <label className="mt-4 block space-y-2 text-ui-caption">
-                      <span className="font-medium">验收标准（可选）</span>
+                      <span className="font-normal">验收标准（可选）</span>
                       <Textarea
                         value={criteria}
                         onChange={(event) => setCriteria(event.target.value)}
                         placeholder="例如：生成 report.md；报告中包含 3 条结论；不要修改原始文件。"
-                        className="min-h-28 rounded-2xl border-chat-border bg-chat-surface-soft/70 text-ui-caption leading-5 shadow-none focus-visible:shadow-[var(--focus-ring)]"
+                        className="min-h-28 rounded-md border-chat-border bg-chat-surface-soft/70 text-ui-caption leading-5 shadow-none focus-visible:shadow-[var(--focus-ring)]"
                       />
                     </label>
                     <Button
@@ -671,12 +671,12 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                       )}
                       {starting ? "正在开始复盘" : "开始复盘"}
                     </Button>
-                    <p className="mt-3 text-ui-xs leading-4 text-chat-text-muted">
+                    <p className="mt-3 text-ui-sm leading-4 text-chat-text-soft">
                       Judge 直接复用当前会话所用模型，密钥不会进入前端或 Trace。
                     </p>
                   </>
                 ) : (
-                  <div className="py-8 text-center text-ui-caption text-chat-text-muted">
+                  <div className="py-8 text-center text-ui-caption text-chat-text-soft">
                     无法读取所选请求的复盘信息。
                   </div>
                 )}

@@ -499,7 +499,7 @@ function OpenUiSegment({
         className="my-3 rounded-lg border border-warning-bd bg-warning-soft p-3"
         aria-live="polite"
       >
-        <div className="mb-2 flex items-center gap-2 text-xs font-medium text-warning">
+        <div className="mb-2 flex items-center gap-2 text-xs font-normal text-warning">
           <span>{state === 'failed' ? '界面暂时无法显示' : '正在准备界面…'}</span>
         </div>
         <details>

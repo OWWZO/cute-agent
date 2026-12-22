@@ -32,7 +32,7 @@ export default function SubAgentsChip({
       type="button"
       disabled={disabled}
       className={cn(
-        "inline-flex h-8 min-w-0 items-center gap-1 rounded-md px-2 text-ui-base font-medium text-foreground transition-colors hover:bg-hover",
+        "inline-flex h-8 min-w-0 items-center gap-1 rounded-md px-2 text-ui-base font-normal text-foreground transition-colors hover:bg-hover",
         disabled && "cursor-not-allowed opacity-45 hover:bg-transparent"
       )}
       title={title}

@@ -231,7 +231,7 @@ function WelcomeView(props: {
                   <button
                     key={item.id}
                     type="button"
-                    className="group flex min-h-[40px] w-full min-w-0 items-center gap-2.5 rounded-lg bg-chat-surface-soft px-3 py-2 text-left text-ui-caption font-medium leading-5 text-chat-text transition-[background-color,transform] duration-[var(--duration-press)] ease-out hover:bg-black/[0.06] active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+                    className="group flex min-h-[40px] w-full min-w-0 items-center gap-2.5 rounded-lg bg-chat-surface-soft px-3 py-2 text-left text-ui-caption font-normal leading-5 text-chat-text transition-[background-color,transform] duration-[var(--duration-press)] ease-out hover:bg-black/[0.06] active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
                     onClick={() => props.onSendQuestion(item)}
                   >
                     {brandIcon ? (
@@ -340,14 +340,14 @@ function WelcomeView(props: {
                 <h2 className="text-display-sm font-semibold tracking-[-0.02em] text-chat-text">
                   精品对话
                 </h2>
-                <p className="mt-1 text-ui-caption text-chat-text-muted">
+                <p className="mt-1 text-ui-caption text-chat-text-soft">
                   精选公开案例，点击查看完整回放
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => props.onOpenFeaturedConversations?.()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-chat-surface-soft px-3.5 text-ui-caption font-medium text-chat-text-soft transition-colors hover:text-chat-text"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-chat-surface-soft px-3.5 text-ui-caption font-normal text-chat-text-soft transition-colors hover:text-chat-text"
               >
                 <span>查看全部</span>
                 <ArrowUpRight className="size-3" aria-hidden="true" />

@@ -54,7 +54,7 @@ const PlanItem: CuteType.FC<{
       {getStatusIcon(status)}
       <div className="min-w-0 flex-1">{title}</div>
       {typeof runTime === "number" && status === "in_progress" ? (
-        <span className="shrink-0 text-ui-sm tabular-nums text-chat-text-muted">
+        <span className="shrink-0 text-ui-sm tabular-nums text-chat-text-soft">
           {formatSecondsToMinutes(runTime)}
           <span className="ml-2 text-chat-text-soft">执行中</span>
         </span>

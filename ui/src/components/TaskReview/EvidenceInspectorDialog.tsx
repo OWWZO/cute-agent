@@ -70,7 +70,7 @@ function EvidencePanel({
   };
 
   return (
-    <section className="min-w-0 overflow-hidden rounded-2xl border border-chat-border bg-chat-surface/80">
+    <section className="min-w-0 overflow-hidden rounded-xl border border-chat-border bg-chat-surface/80">
       <div className="flex items-center justify-between gap-3 border-b border-chat-border px-4 py-3">
         <div className="flex items-center gap-2 text-ui-sm font-semibold text-chat-text">
           <FileJson className="size-3.5 text-chat-text-muted" />
@@ -90,7 +90,7 @@ function EvidencePanel({
             type="button"
             disabled={!text}
             onClick={() => void copy()}
-            className="inline-flex items-center gap-1 rounded-full bg-chat-surface-soft px-2.5 py-1 text-ui-xs font-medium text-chat-text-soft transition hover:text-chat-accent disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex items-center gap-1 rounded-full bg-chat-surface-soft px-2.5 py-1 text-ui-sm font-normal text-chat-text-soft transition hover:text-chat-accent disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Copy className="size-3" />
             复制
@@ -103,17 +103,17 @@ function EvidencePanel({
             {text}
           </pre>
         ) : (
-          <div className="flex min-h-28 items-center justify-center rounded-xl bg-chat-surface-soft px-4 text-center text-ui-sm text-chat-text-muted">
+          <div className="flex min-h-28 items-center justify-center rounded-xl bg-chat-surface-soft px-4 text-center text-ui-sm text-chat-text-soft">
             {emptyText}
           </div>
         )}
         {parseError ? (
-          <p className="mt-2 text-ui-xs leading-4 text-warning">
+          <p className="mt-2 text-ui-sm leading-4 text-warning">
             JSON 解析提示：{parseError}
           </p>
         ) : null}
         {truncated ? (
-          <p className="mt-2 flex items-center gap-1.5 text-ui-xs text-warning">
+          <p className="mt-2 flex items-center gap-1.5 text-ui-sm text-warning">
             <AlertTriangle className="size-3" />
             内容过长，服务端已保留头尾并截断中间部分。
           </p>
@@ -206,14 +206,14 @@ export function EvidenceInspectorDialog({
                 工具证据
               </DialogTitle>
               {headerTool ? (
-                <span className="rounded-full bg-chat-surface/80 px-2.5 py-1 text-ui-xs font-medium text-chat-text-soft ring-1 ring-chat-border">
+                <span className="rounded-full bg-chat-surface/80 px-2.5 py-1 text-ui-xs font-normal text-chat-text-soft ring-1 ring-chat-border">
                   {headerTool}
                 </span>
               ) : null}
               {headerStatus ? (
                 <span
                   className={cn(
-                    "rounded-full px-2.5 py-1 text-ui-xs font-medium",
+                    "rounded-full px-2.5 py-1 text-ui-xs font-normal",
                     headerStatus === "SUCCESS"
                       ? "bg-success/10 text-success-text"
                       : "bg-danger/10 text-danger"
@@ -223,11 +223,11 @@ export function EvidenceInspectorDialog({
                 </span>
               ) : null}
             </div>
-            <DialogDescription className="mt-2 truncate font-mono text-ui-xs text-chat-text-muted">
+            <DialogDescription className="mt-2 truncate font-mono text-ui-sm text-chat-text-soft">
               {evidenceRef || "未选择证据"}
             </DialogDescription>
             {headerStep != null ? (
-              <p className="mt-1 text-ui-sm text-chat-text-muted">
+              <p className="mt-1 text-ui-sm text-chat-text-soft">
                 步骤 {headerStep}
                 {detail?.timing?.durationMs != null
                   ? ` · ${formatDurationCompact(detail.timing.durationMs)}`
@@ -258,23 +258,23 @@ export function EvidenceInspectorDialog({
         <div className="min-h-0 overflow-y-auto px-4 py-4 sm:px-6">
           {loading ? (
             <div className="space-y-3">
-              <div className="flex items-center gap-2 rounded-2xl bg-chat-surface-soft px-3.5 py-3 text-ui-sm text-chat-text-muted">
+              <div className="flex items-center gap-2 rounded-xl bg-chat-surface-soft px-3.5 py-3 text-ui-sm text-chat-text-soft">
                 <Spinner className="size-4" />
                 正在从已保存的 Trace 读取完整入参和出参…
               </div>
               <div className="grid gap-3 lg:grid-cols-2">
-                <div className="h-64 animate-pulse rounded-2xl bg-chat-surface-soft" />
-                <div className="h-64 animate-pulse rounded-2xl bg-chat-surface-soft" />
+                <div className="h-64 animate-pulse rounded-xl bg-chat-surface-soft" />
+                <div className="h-64 animate-pulse rounded-xl bg-chat-surface-soft" />
               </div>
             </div>
           ) : null}
 
           {!loading && error ? (
             <div className="space-y-3">
-              <div className="flex items-start gap-2.5 rounded-2xl bg-warning/10 px-3.5 py-3 text-ui-sm leading-5 text-warning">
+              <div className="flex items-start gap-2.5 rounded-xl bg-warning/10 px-3.5 py-3 text-ui-sm leading-5 text-warning">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                 <div>
-                  <div className="font-medium">完整证据读取失败</div>
+                  <div className="font-normal">完整证据读取失败</div>
                   <div className="mt-1">{error.message}</div>
                   {error instanceof TaskReviewApiError &&
                   error.candidates?.length ? (
@@ -292,7 +292,7 @@ export function EvidenceInspectorDialog({
                             key={`${preciseRef}-${index}`}
                             type="button"
                             onClick={() => onNavigateRef(preciseRef)}
-                            className="block max-w-full truncate rounded-full bg-chat-surface/80 px-2.5 py-1 font-mono text-ui-xs text-warning ring-1 ring-warning/15 transition hover:text-chat-accent"
+                            className="block max-w-full truncate rounded-full bg-chat-surface/80 px-2.5 py-1 font-mono text-ui-sm text-warning ring-1 ring-warning/15 transition hover:text-chat-accent"
                           >
                             {preciseRef} · {String(candidate.toolName || "unknown")}
                           </button>
@@ -302,7 +302,7 @@ export function EvidenceInspectorDialog({
                   ) : null}
                 </div>
               </div>
-              <div className="rounded-full bg-chat-surface-soft px-3 py-1.5 text-center text-ui-xs text-chat-text-muted">
+              <div className="rounded-full bg-chat-surface-soft px-3 py-1.5 text-center text-ui-sm text-chat-text-soft">
                 当前展示时间线预览，不是完整证据
               </div>
               <div className="grid gap-3 lg:grid-cols-2">
@@ -325,8 +325,8 @@ export function EvidenceInspectorDialog({
           {!loading && !error && detail ? (
             <div className="space-y-3">
               <div className="grid gap-2 sm:grid-cols-3">
-                <div className="rounded-2xl bg-chat-surface-soft px-3 py-2.5">
-                  <div className="flex items-center gap-1.5 text-ui-xs text-chat-text-muted">
+                <div className="rounded-xl bg-chat-surface-soft px-3 py-2.5">
+                  <div className="flex items-center gap-1.5 text-ui-sm text-chat-text-soft">
                     <Wrench className="size-3" />
                     调用状态
                   </div>
@@ -339,8 +339,8 @@ export function EvidenceInspectorDialog({
                     {detail.status}
                   </div>
                 </div>
-                <div className="rounded-2xl bg-chat-surface-soft px-3 py-2.5">
-                  <div className="flex items-center gap-1.5 text-ui-xs text-chat-text-muted">
+                <div className="rounded-xl bg-chat-surface-soft px-3 py-2.5">
+                  <div className="flex items-center gap-1.5 text-ui-sm text-chat-text-soft">
                     <Clock3 className="size-3" />
                     调用耗时
                   </div>
@@ -348,8 +348,8 @@ export function EvidenceInspectorDialog({
                     {formatDurationCompact(detail.timing.durationMs) || "—"}
                   </div>
                 </div>
-                <div className="rounded-2xl bg-chat-surface-soft px-3 py-2.5">
-                  <div className="flex items-center gap-1.5 text-ui-xs text-chat-text-muted">
+                <div className="rounded-xl bg-chat-surface-soft px-3 py-2.5">
+                  <div className="flex items-center gap-1.5 text-ui-sm text-chat-text-soft">
                     <RotateCcw className="size-3" />
                     是否恢复
                   </div>
@@ -364,17 +364,17 @@ export function EvidenceInspectorDialog({
               </div>
 
               {detail.error.message ? (
-                <Alert variant="destructive" className="border-transparent rounded-2xl bg-danger/10 px-3.5 py-3 text-ui-sm leading-5 text-danger ring-1 ring-danger/10">
-                  <span className="font-medium">{detail.error.class}</span>
+                <Alert variant="destructive" className="border-transparent rounded-xl bg-danger/10 px-3.5 py-3 text-ui-sm leading-5 text-danger ring-1 ring-danger/10">
+                  <span className="font-normal">{detail.error.class}</span>
                   <span className="mx-1.5 text-danger/50">·</span>
                   {detail.error.message}
                 </Alert>
               ) : null}
 
               {detail.recovery.refs.length ? (
-                <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-chat-surface/75 px-3 py-2.5 ring-1 ring-chat-border">
+                <div className="flex flex-wrap items-center gap-2 rounded-xl bg-chat-surface/75 px-3 py-2.5 ring-1 ring-chat-border">
                   <RotateCcw className="size-3.5 text-chat-text-muted" />
-                  <span className="text-ui-sm text-chat-text-muted">
+                  <span className="text-ui-sm text-chat-text-soft">
                     恢复调用
                   </span>
                   {detail.recovery.refs.map((ref) => (
@@ -382,7 +382,7 @@ export function EvidenceInspectorDialog({
                       key={ref}
                       type="button"
                       onClick={() => onNavigateRef(ref)}
-                      className="inline-flex min-w-0 items-center gap-1 truncate rounded-full bg-chat-surface-soft px-2.5 py-1 font-mono text-ui-xs text-chat-text-soft transition hover:text-chat-accent"
+                      className="inline-flex min-w-0 items-center gap-1 truncate rounded-full bg-chat-surface-soft px-2.5 py-1 font-mono text-ui-sm text-chat-text-soft transition hover:text-chat-accent"
                     >
                       {ref}
                       <ArrowRight className="size-2.5 shrink-0" />
@@ -414,7 +414,7 @@ export function EvidenceInspectorDialog({
               </div>
 
               {detail.artifacts.length ? (
-                <div className="rounded-2xl bg-chat-surface-soft px-3.5 py-3">
+                <div className="rounded-xl bg-chat-surface-soft px-3.5 py-3">
                   <div className="text-ui-sm font-semibold text-chat-text">
                     关联产物
                   </div>
@@ -422,7 +422,7 @@ export function EvidenceInspectorDialog({
                     {detail.artifacts.map((artifact) => (
                       <div
                         key={artifact.artifactId}
-                        className="flex flex-wrap items-center gap-2 text-ui-xs text-chat-text-muted"
+                        className="flex flex-wrap items-center gap-2 text-ui-sm text-chat-text-soft"
                       >
                         <code className="rounded bg-chat-surface/80 px-1.5 py-0.5">
                           {artifact.relativeRef || artifact.artifactId}
@@ -435,7 +435,7 @@ export function EvidenceInspectorDialog({
               ) : null}
 
               {detail.limitations.length ? (
-                <div className="rounded-2xl border border-warning/10 bg-warning/10 px-3.5 py-3 text-ui-sm leading-5 text-warning">
+                <div className="rounded-xl border border-warning/10 bg-warning/10 px-3.5 py-3 text-ui-sm leading-5 text-warning">
                   {detail.limitations.map((item) => (
                     <p key={item}>· {item}</p>
                   ))}

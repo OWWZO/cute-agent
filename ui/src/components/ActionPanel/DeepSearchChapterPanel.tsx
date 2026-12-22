@@ -67,7 +67,7 @@ const DeepSearchChapterPanelComponent: CuteType.FC<DeepSearchChapterPanelProps> 
             className="h-4 w-4 text-chat-text-muted"
             strokeWidth={1.75}
           />
-          <p className="text-ui-sm font-medium text-chat-text-muted">
+          <p className="text-ui-sm font-normal text-chat-text-soft">
             本章检索来源
           </p>
         </div>
@@ -87,10 +87,10 @@ const DeepSearchChapterPanelComponent: CuteType.FC<DeepSearchChapterPanelProps> 
               className="h-4 w-4 text-chat-text-muted"
               strokeWidth={1.75}
             />
-            <p className="text-ui-sm font-medium text-chat-text-muted">
+            <p className="text-ui-sm font-normal text-chat-text-soft">
               研究过程
             </p>
-            <span className="rounded-full border border-chat-border/40 bg-chat-surface-muted px-2 py-0.5 text-ui-xs text-chat-text-muted">
+            <span className="rounded-full border border-chat-border/40 bg-chat-surface-muted px-2 py-0.5 text-ui-xs text-chat-text-soft">
               已迭代 {iterations.length} 轮
             </span>
           </div>
@@ -105,20 +105,20 @@ const DeepSearchChapterPanelComponent: CuteType.FC<DeepSearchChapterPanelProps> 
             ))}
           </ol>
           {stopLabel ? (
-            <p className="mt-2 px-1 text-ui-xs text-chat-text-soft">
+            <p className="mt-2 px-1 text-ui-sm text-chat-text-soft">
               {stopLabel}
             </p>
           ) : null}
         </section>
       ) : null}
 
-      <section className="rounded-2xl border border-chat-border/50 bg-chat-surface px-4 py-4">
+      <section className="rounded-xl border border-chat-border/50 bg-chat-surface px-4 py-4">
         <div className="mb-3 flex items-start gap-3">
           <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-chat-border/40 bg-chat-surface-muted text-chat-text-muted">
             <BookOpenText className="h-5 w-5" strokeWidth={1.75} />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-ui-xs font-semibold uppercase tracking-[0.12em] text-chat-text-muted">
+            <p className="text-ui-caption font-semibold uppercase tracking-[0.12em] text-chat-text-soft">
               {orderLabel}
             </p>
             <h3 className="mt-1 text-ui-lg font-semibold leading-snug tracking-[-0.01em] text-chat-text">
@@ -177,7 +177,7 @@ function IterationItem({
   onToggle: () => void;
 }) {
   return (
-    <li className="overflow-hidden rounded-2xl border border-chat-border/50 bg-chat-surface">
+    <li className="overflow-hidden rounded-xl border border-chat-border/50 bg-chat-surface">
       <button
         type="button"
         className="flex w-full items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-chat-surface-muted"
@@ -189,10 +189,10 @@ function IterationItem({
         ) : (
           <ChevronRightIcon className="size-4 shrink-0 text-chat-text-muted" />
         )}
-        <span className="shrink-0 text-ui-sm font-medium text-chat-text">
+        <span className="shrink-0 text-ui-sm font-normal text-chat-text">
           第 {iteration.round} 轮
         </span>
-        <span className="min-w-0 truncate text-ui-xs text-chat-text-soft">
+        <span className="min-w-0 truncate text-ui-sm text-chat-text-soft">
           {iterationSummary(iteration)}
         </span>
       </button>
@@ -200,10 +200,10 @@ function IterationItem({
         <div className="flex flex-col gap-3 border-t border-chat-border/40 px-3 py-3">
           {iteration.gaps.length ? (
             <div>
-              <p className="text-ui-xs font-medium text-chat-text-muted">
+              <p className="text-ui-sm font-normal text-chat-text-soft">
                 待补缺口
               </p>
-              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-ui-xs text-chat-text-soft">
+              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-ui-sm text-chat-text-soft">
                 {iteration.gaps.map((gap, index) => (
                   <li key={`${iteration.round}-gap-${index}`}>{gap}</li>
                 ))}
@@ -212,10 +212,10 @@ function IterationItem({
           ) : null}
           {iteration.queries.length ? (
             <div>
-              <p className="text-ui-xs font-medium text-chat-text-muted">
+              <p className="text-ui-sm font-normal text-chat-text-soft">
                 补搜方向
               </p>
-              <ul className="mt-1 space-y-0.5 text-ui-xs text-chat-text-soft">
+              <ul className="mt-1 space-y-0.5 text-ui-sm text-chat-text-soft">
                 {iteration.queries.map((query, index) => (
                   <li key={`${iteration.round}-query-${index}`} className="flex gap-1.5">
                     <SearchIcon className="mt-0.5 size-3 shrink-0" />
@@ -227,10 +227,10 @@ function IterationItem({
           ) : null}
           {iteration.addedSources.length ? (
             <div>
-              <p className="text-ui-xs font-medium text-chat-text-muted">
+              <p className="text-ui-sm font-normal text-chat-text-soft">
                 新增来源
               </p>
-              <ul className="mt-1 space-y-0.5 text-ui-xs text-chat-text-soft">
+              <ul className="mt-1 space-y-0.5 text-ui-sm text-chat-text-soft">
                 {iteration.addedSources.map((source, index) => (
                   <li key={`${iteration.round}-source-${index}`} className="truncate">
                     {source.url ? (
@@ -252,16 +252,16 @@ function IterationItem({
           ) : null}
           {iteration.ops.length ? (
             <div>
-              <p className="text-ui-xs font-medium text-chat-text-muted">
+              <p className="text-ui-sm font-normal text-chat-text-soft">
                 编辑操作
               </p>
               <ul className="mt-1 space-y-1.5">
                 {iteration.ops.map((op, index) => (
                   <li
                     key={`${iteration.round}-op-${index}`}
-                    className="rounded-xl bg-chat-surface-soft px-2.5 py-2 text-ui-xs text-chat-text-soft"
+                    className="rounded-xl bg-chat-surface-soft px-2.5 py-2 text-ui-sm text-chat-text-soft"
                   >
-                    <p className="font-medium text-chat-text">
+                    <p className="font-normal text-chat-text">
                       {op.action === "delete" ? "删除" : "替换"}
                       {op.reason ? ` · ${op.reason}` : ""}
                     </p>

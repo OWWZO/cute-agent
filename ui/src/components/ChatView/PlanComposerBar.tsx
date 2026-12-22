@@ -182,7 +182,7 @@ const PlanComposerBarInner: FC<{
         <div className="cute-approval-dock relative z-1 flex w-full flex-col overflow-hidden rounded-[18px] border border-border bg-popover">
           <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
             <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1 text-ui-base font-medium leading-5">
+              <div className="min-w-0 flex-1 text-ui-base font-semibold leading-5">
                 <Badge
                   variant="outline"
                   className="mr-2 max-w-40 truncate align-baseline text-ui-base"
@@ -212,7 +212,7 @@ const PlanComposerBarInner: FC<{
                   1
                 </span>
                 <span className="min-w-0 flex-1 text-ui-base leading-normal">
-                  <span className="text-ui-base font-medium leading-normal text-foreground">
+                  <span className="text-ui-base font-normal leading-normal text-foreground">
                     批准
                   </span>
                   <span className="ml-2 text-ui-base leading-normal text-foreground-subtle">
@@ -225,7 +225,7 @@ const PlanComposerBarInner: FC<{
               </button>
 
               <div className="flex w-full cursor-text items-center gap-3 rounded-xl px-3 py-2 transition-colors hover:bg-hover focus-within:bg-hover">
-                <span className="mt-px w-5 shrink-0 self-start text-ui-base font-medium leading-normal text-foreground-subtlest">
+                <span className="mt-px w-5 shrink-0 self-start text-ui-base font-normal leading-normal text-foreground-subtlest">
                   2.
                 </span>
                 <textarea
@@ -235,7 +235,7 @@ const PlanComposerBarInner: FC<{
                   onKeyDown={handleAnswerKeyDown}
                   disabled={submitting}
                   placeholder="输入你的回答..."
-                  className="max-h-[5lh] min-h-5 w-full min-w-0 resize-none overflow-y-auto rounded-none border-transparent bg-transparent px-0 py-0 text-ui-base font-medium leading-normal text-foreground outline-none placeholder:text-foreground-subtle focus-visible:ring-0"
+                  className="max-h-[5lh] min-h-5 w-full min-w-0 resize-none overflow-y-auto rounded-none border-transparent bg-transparent px-0 py-0 text-ui-base font-normal leading-normal text-foreground outline-none placeholder:text-foreground-subtle focus-visible:ring-0"
                 />
               </div>
             </div>

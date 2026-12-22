@@ -75,7 +75,7 @@ export function ToolParametersView({ value }: { value: unknown }) {
                 <dt className="whitespace-nowrap text-ui-sm text-foreground-subtle">
                   {FIELD_LABELS[key] ?? key}
                   {FIELD_LABELS[key] ? (
-                    <span className="ml-1.5 font-mono text-ui-xs text-foreground-subtlest">
+                    <span className="ml-1.5 font-mono text-ui-sm text-foreground-subtle">
                       {key}
                     </span>
                   ) : null}

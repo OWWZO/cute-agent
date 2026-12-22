@@ -138,11 +138,11 @@
 
   .ctx-head { display: flex; justify-content: space-between; align-items: center; min-height: 24px; }
 
-  .ctx-title { font-size: 16px; line-height: 20px; font-weight: 500; letter-spacing: -0.01em; }
+  .ctx-title { font-size: 16px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; }
 
   .ctx-figure { display: flex; align-items: baseline; gap: 6px; margin: 12px 0 16px; }
 
-  .ctx-num { position: relative; font-size: 30px; line-height: 32px; font-weight: 500; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+  .ctx-num { position: relative; font-size: 30px; line-height: 32px; font-weight: 600; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 
   .ctx-roll { display: flex; line-height: 1; }
 
@@ -249,7 +249,7 @@
     color: var(--fill-on);
     font: inherit;
     font-size: 13px;
-    font-weight: 500;
+    font-weight: 400;
     cursor: pointer;
     transition: scale var(--duration-dropdown) cubic-bezier(0.22, 1, 0.36, 1), background-color var(--duration-dropdown) ease, color var(--duration-dropdown) ease;
   }

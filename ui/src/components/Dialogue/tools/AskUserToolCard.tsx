@@ -70,7 +70,7 @@ export const AskUserToolCard = memo(function AskUserToolCard({
               key={question.id || `${question.question}-${index}`}
               className="space-y-1"
             >
-              <p className="text-ui-base font-medium leading-5 text-foreground">
+              <p className="text-ui-base font-normal leading-5 text-foreground">
                 {question.question}
               </p>
               <p className="text-ui-base leading-5 text-foreground-subtle">

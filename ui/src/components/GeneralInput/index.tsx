@@ -658,14 +658,14 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
               value={question}
             />
             {submitBlockMessage ? (
-              <InlineError className="px-3 pb-1 text-ui-xs text-danger">
+              <InlineError className="px-3 pb-1 text-ui-sm text-danger">
                 {submitBlockMessage}
               </InlineError>
             ) : null}
             {question.length >= Math.floor(MAX_QUERY_CHARS * 0.8) ? (
               <div
                 className={cn(
-                  "px-3 pb-1 text-right text-ui-xs tabular-nums",
+                  "px-3 pb-1 text-right text-ui-sm tabular-nums",
                   question.length >= MAX_QUERY_CHARS
                     ? "text-destructive"
                     : "text-foreground-subtlest"

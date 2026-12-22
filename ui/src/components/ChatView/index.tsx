@@ -2287,7 +2287,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
         </div>
       )}
       {opts?.showModeBadge ? (
-        <div className="flex shrink-0 items-center gap-1.5 rounded-xs border border-border px-2 py-1 text-ui-xs leading-none text-foreground-subtlest">
+        <div className="flex shrink-0 items-center gap-1.5 rounded-xs border border-border px-2 py-1 text-ui-sm leading-none text-foreground-subtle">
           <Bot aria-hidden="true" className="size-3" />
           <span>
             {isClusterConversation
@@ -2299,7 +2299,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
         </div>
       ) : null}
       {opts?.badge ? (
-        <div className="flex shrink-0 items-center gap-1.5 rounded-xs border border-border px-2 py-1 text-ui-xs leading-none text-foreground-subtlest">
+        <div className="flex shrink-0 items-center gap-1.5 rounded-xs border border-border px-2 py-1 text-ui-sm leading-none text-foreground-subtle">
           <ChartColumn aria-hidden="true" className="size-3" />
           <span>{opts.badge}</span>
         </div>
@@ -2430,7 +2430,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
       return (
         <>
           {streamLoading ? null : (
-            <div className="flex min-h-[200px] items-center justify-center px-4 py-10 text-ui-sm text-foreground-subtlest">
+            <div className="flex min-h-[200px] items-center justify-center px-4 py-10 text-ui-sm text-foreground-subtle">
               {emptyText}
             </div>
           )}
@@ -2457,7 +2457,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
             type="button"
             onClick={mainProjection.loadOlder}
             disabled={mainProjection.loadingOlder}
-            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-ui-sm text-foreground-subtlest transition-colors hover:bg-hover hover:text-foreground disabled:cursor-wait disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-ui-sm text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground disabled:cursor-wait disabled:opacity-60"
             data-testid="load-older-projection"
           >
             {mainProjection.loadingOlder ? (

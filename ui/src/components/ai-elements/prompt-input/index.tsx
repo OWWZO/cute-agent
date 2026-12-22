@@ -262,7 +262,7 @@ export function PromptInputAttachment({
       <HoverCardTrigger asChild>
         <div
           className={cn(
-            "group relative flex h-8 cursor-pointer select-none items-center gap-1.5 rounded-md bg-muted/40 px-1.5 font-medium text-sm transition-[background-color,color,opacity] duration-[var(--duration-feedback)] hover:bg-hover hover:text-foreground dark:hover:bg-hover/50",
+            "group relative flex h-8 cursor-pointer select-none items-center gap-1.5 rounded-md bg-muted/40 px-1.5 font-normal text-sm transition-[background-color,color,opacity] duration-[var(--duration-feedback)] hover:bg-hover hover:text-foreground dark:hover:bg-hover/50",
             className
           )}
           key={data.id}
@@ -620,7 +620,7 @@ export const PromptInput = ({
         {dragActive ? (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] border-2 border-dashed border-chat-accent bg-chat-accent/10 text-ui-caption font-medium text-chat-accent"
+            className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] border-2 border-dashed border-chat-accent bg-chat-accent/10 text-ui-caption font-normal text-chat-accent"
           >
             松开添加附件
           </div>
@@ -969,7 +969,7 @@ export const PromptInputSelectTrigger = ({
 }: PromptInputSelectTriggerProps) => (
   <SelectTrigger
     className={cn(
-      "border-none bg-transparent font-medium text-muted-foreground shadow-none transition-colors",
+      "border-none bg-transparent font-normal text-muted-foreground shadow-none transition-colors",
       "hover:bg-hover hover:text-foreground aria-expanded:bg-hover aria-expanded:text-foreground",
       className
     )}
@@ -1057,7 +1057,7 @@ export const PromptInputTabLabel = ({
 }: PromptInputTabLabelProps) => (
   <h3
     className={cn(
-      "mb-2 px-3 font-medium text-muted-foreground text-xs",
+      "mb-2 px-3 font-normal text-muted-foreground text-xs",
       className
     )}
     {...props}

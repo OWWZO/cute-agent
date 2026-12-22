@@ -72,7 +72,7 @@ const SessionTaskComposerBar: FC<SessionTaskComposerBarProps> = memo(
     }`;
 
     return (
-      <div className="mb-2 overflow-hidden rounded-2xl bg-chat-surface/95 shadow-sm">
+      <div className="mb-2 overflow-hidden rounded-xl bg-chat-surface/95 shadow-sm">
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
@@ -88,16 +88,16 @@ const SessionTaskComposerBar: FC<SessionTaskComposerBarProps> = memo(
               <span className="truncate text-ui-caption font-semibold text-chat-text">
                 实现任务
               </span>
-              <span className="shrink-0 rounded-full bg-chat-surface-muted px-2 py-0.5 text-ui-xs font-medium text-chat-text-soft">
+              <span className="shrink-0 rounded-full bg-chat-surface-muted px-2 py-0.5 text-ui-xs font-normal text-chat-text-soft">
                 {summary}
               </span>
             </div>
             {inProgress > 0 ? (
-              <div className="mt-0.5 line-clamp-1 text-ui-xs text-chat-text-soft">
+              <div className="mt-0.5 line-clamp-1 text-ui-sm text-chat-text-soft">
                 {activeTask?.activeForm || activeTask?.subject || "任务进行中"}
               </div>
             ) : (
-              <div className="mt-0.5 line-clamp-1 text-ui-xs text-chat-text-soft">
+              <div className="mt-0.5 line-clamp-1 text-ui-sm text-chat-text-soft">
                 {completed >= total && total > 0 ? "全部完成" : "待执行"}
               </div>
             )}
@@ -124,7 +124,7 @@ const SessionTaskComposerBar: FC<SessionTaskComposerBarProps> = memo(
                 <div className="min-w-0 flex-1">
                   <div
                     className={[
-                      "text-ui-sm font-medium leading-5",
+                      "text-ui-sm font-normal leading-5",
                       task.status === "completed"
                         ? "text-chat-text-soft line-through"
                         : "text-chat-text",
@@ -133,7 +133,7 @@ const SessionTaskComposerBar: FC<SessionTaskComposerBarProps> = memo(
                     {task.subject || task.description || "未命名"}
                   </div>
                   {task.status === "in_progress" && task.activeForm ? (
-                    <div className="text-ui-xs text-chat-text-muted">
+                    <div className="text-ui-sm text-chat-text-soft">
                       {task.activeForm}
                     </div>
                   ) : null}

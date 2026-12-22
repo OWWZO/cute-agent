@@ -176,10 +176,10 @@ const PatchPlainTextFallback = memo(function PatchPlainTextFallback({
       )}
       data-patch-viewer="plain"
     >
-      <div className="px-3 py-2 text-ui-xs text-foreground-subtle">{notice}</div>
+      <div className="px-3 py-2 text-ui-sm text-foreground-subtle">{notice}</div>
       <pre
         className={cn(
-          "px-3 pb-3 font-mono text-ui-xs leading-[1.7]",
+          "px-3 pb-3 font-mono text-ui-caption leading-[1.7]",
           wrap ? "whitespace-pre-wrap break-words" : "w-max min-w-full whitespace-pre"
         )}
       >

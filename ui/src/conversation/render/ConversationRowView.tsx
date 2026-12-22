@@ -111,7 +111,7 @@ function ArtifactCard({
         {file.name}
       </span>
       {path ? (
-        <span className="max-w-[45%] truncate text-ui-xs text-text-faint">
+        <span className="max-w-[45%] truncate text-ui-sm text-text-muted">
           {path}
         </span>
       ) : null}
@@ -239,7 +239,7 @@ export const ConversationRowView = memo(function ConversationRowView({
         className={cn(
           "w-full",
           final &&
-            "rounded-2xl border border-line bg-surface px-4 py-3"
+            "rounded-xl border border-line bg-surface px-4 py-3"
         )}
         data-conversation-row={row.rowId}
       >
@@ -373,7 +373,7 @@ export const ConversationRowView = memo(function ConversationRowView({
 
   if (row.kind === "systemNotice") {
     return (
-      <div className="flex items-start gap-2 text-ui-sm text-text-faint">
+      <div className="flex items-start gap-2 text-ui-sm text-text-muted">
         <TerminalSquare className="mt-0.5 size-3.5 shrink-0" />
         <span className="whitespace-pre-wrap">
           {text(row.payload?.message) || "系统提示"}

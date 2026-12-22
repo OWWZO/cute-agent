@@ -84,7 +84,7 @@ export const SessionPane = memo(function SessionPane({
             type="button"
             onClick={projection.loadOlder}
             disabled={projection.loadingOlder}
-            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-ui-sm text-foreground-subtlest transition-colors hover:bg-hover hover:text-foreground disabled:cursor-wait disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-ui-sm text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground disabled:cursor-wait disabled:opacity-60"
             data-testid="load-older-projection"
           >
             {projection.loadingOlder ? (

@@ -125,7 +125,7 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
   };
 
   return (
-    <div className="mb-2 overflow-hidden rounded-2xl bg-chat-surface/95 shadow-sm">
+    <div className="mb-2 overflow-hidden rounded-xl bg-chat-surface/95 shadow-sm">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
@@ -141,12 +141,12 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
             <span className="truncate text-ui-caption font-semibold text-chat-text">
               待处理消息
             </span>
-            <span className="shrink-0 rounded-full bg-chat-surface-muted px-2 py-0.5 text-ui-xs font-medium text-chat-text-soft">
+            <span className="shrink-0 rounded-full bg-chat-surface-muted px-2 py-0.5 text-ui-xs font-normal text-chat-text-soft">
               {summary}
             </span>
           </div>
           <div
-            className="mt-0.5 line-clamp-2 text-ui-xs text-chat-text-soft"
+            className="mt-0.5 line-clamp-2 text-ui-sm text-chat-text-soft"
             title={previewText || undefined}
             data-testid="session-queue-summary-preview"
           >
@@ -164,9 +164,9 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
           {items.map((item) => (
             <div
               key={item.itemId}
-              className="flex items-start gap-2 px-3 py-2 text-ui-xs"
+              className="flex items-start gap-2 px-3 py-2 text-ui-sm"
             >
-              <span className="mt-0.5 shrink-0 rounded-full bg-chat-surface-muted px-1.5 py-0.5 font-medium text-chat-text-soft">
+              <span className="mt-0.5 shrink-0 rounded-full bg-chat-surface-muted px-1.5 py-0.5 font-normal text-chat-text-soft">
                 {STATE_LABEL[item.state] || item.state}
               </span>
               <span className="min-w-0 flex-1 break-words text-chat-text">

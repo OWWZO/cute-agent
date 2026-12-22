@@ -61,7 +61,7 @@ export default function AgentProfilePicker({
           <button
             type="button"
             disabled={disabled || isCluster || loading || agents.length === 0}
-            className="group inline-flex h-9 min-w-0 max-w-[280px] select-none items-center gap-2 rounded-full border border-black/[0.07] bg-white/70 py-1 pl-1 pr-3 text-ui-caption font-medium text-chat-text shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(0,0,0,0.04),0_12px_32px_-14px_rgba(0,0,0,0.28)] backdrop-blur-xl backdrop-saturate-150 backdrop-saturate-150 transition-[background-color,box-shadow,transform] duration-[var(--duration-base)] ease-out hover:bg-white/85 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(0,0,0,0.05),0_16px_38px_-14px_rgba(0,0,0,0.3)] active:scale-[0.98] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none motion-reduce:active:scale-100 dark:border-white/10 dark:bg-white/[0.07] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_1px_2px_rgba(0,0,0,0.4),0_16px_40px_-16px_rgba(0,0,0,0.8)] dark:hover:bg-white/[0.1] dark:hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_1px_3px_rgba(0,0,0,0.45),0_18px_44px_-16px_rgba(0,0,0,0.85)]"
+            className="group inline-flex h-9 min-w-0 max-w-[280px] select-none items-center gap-2 rounded-full border border-black/[0.07] bg-white/70 py-1 pl-1 pr-3 text-ui-caption font-normal text-chat-text shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(0,0,0,0.04),0_12px_32px_-14px_rgba(0,0,0,0.28)] backdrop-blur-xl backdrop-saturate-150 backdrop-saturate-150 transition-[background-color,box-shadow,transform] duration-[var(--duration-base)] ease-out hover:bg-white/85 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(0,0,0,0.05),0_16px_38px_-14px_rgba(0,0,0,0.3)] active:scale-[0.98] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none motion-reduce:active:scale-100 dark:border-white/10 dark:bg-white/[0.07] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_1px_2px_rgba(0,0,0,0.4),0_16px_40px_-16px_rgba(0,0,0,0.8)] dark:hover:bg-white/[0.1] dark:hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_1px_3px_rgba(0,0,0,0.45),0_18px_44px_-16px_rgba(0,0,0,0.85)]"
             data-testid="agent-profile-picker"
             title={isCluster ? "集群模式由通用协调者执行" : selected?.whenToUse}
             aria-label={`当前智能体：${triggerText}`}
@@ -73,7 +73,7 @@ export default function AgentProfilePicker({
                 <BotIcon className="size-4" strokeWidth={1.8} />
               )}
             </span>
-            <span className="hidden shrink-0 text-ui-xs text-chat-text-muted sm:inline">
+            <span className="hidden shrink-0 text-ui-sm text-chat-text-soft sm:inline">
               当前智能体
             </span>
             <span className="hidden h-3.5 w-px shrink-0 bg-black/10 sm:block dark:bg-white/15" />
@@ -88,7 +88,7 @@ export default function AgentProfilePicker({
           sideOffset={8}
           className="w-[300px] rounded-2xl border border-black/[0.06] bg-chat-surface/95 p-1.5 shadow-[0_24px_60px_-18px_rgba(0,0,0,0.3),0_2px_8px_rgba(0,0,0,0.06)] ring-0 backdrop-blur-xl backdrop-saturate-150 dark:border-white/10"
         >
-          <DropdownMenuLabel className="px-2 pb-1.5 pt-2 text-ui-sm font-medium text-chat-text-muted">
+          <DropdownMenuLabel className="px-2 pb-1.5 pt-2 text-ui-sm font-semibold text-chat-text-soft">
             选择智能体
           </DropdownMenuLabel>
           {agents.map((agent) => {
@@ -109,11 +109,11 @@ export default function AgentProfilePicker({
                   <BotIcon className="size-3.5" strokeWidth={1.8} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-ui-caption font-medium">
+                  <span className="block truncate text-ui-caption font-normal">
                     {agent.displayName}
                   </span>
                   {agent.whenToUse ? (
-                    <span className="mt-0.5 line-clamp-2 block text-ui-sm leading-4 text-chat-text-muted">
+                    <span className="mt-0.5 line-clamp-2 block text-ui-sm leading-4 text-chat-text-soft">
                       {agent.whenToUse}
                     </span>
                   ) : null}
@@ -132,7 +132,7 @@ export default function AgentProfilePicker({
       {error ? (
         <button
           type="button"
-          className="inline-flex h-7 shrink-0 items-center rounded-full bg-danger-soft px-2.5 text-ui-xs font-medium text-danger transition-opacity hover:opacity-80"
+          className="inline-flex h-7 shrink-0 items-center rounded-full bg-danger-soft px-2.5 text-ui-sm font-normal text-danger transition-opacity hover:opacity-80"
           onClick={onRetry}
           title={error}
         >

@@ -318,7 +318,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
 
             {images.length > 0 ? (
               <div className="mt-3 flex flex-wrap items-center gap-2 px-1">
-                <span className="rounded-full bg-surface-sunken px-2.5 py-1 text-ui-sm font-medium text-text-muted">
+                <span className="rounded-full bg-surface-sunken px-2.5 py-1 text-ui-sm font-normal text-text-muted">
                   图生图
                 </span>
                 <span className="text-ui-sm text-text-muted">
@@ -343,7 +343,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
             {statusText ? (
               <div
                 className={cn(
-                  "mt-3 rounded-xl px-3.5 py-2.5 text-ui-sm font-medium",
+                  "mt-3 rounded-xl px-3.5 py-2.5 text-ui-sm font-normal",
                   statusTone === "success" &&
                     "bg-status-success-bg text-status-success-text",
                   statusTone === "error" &&
@@ -377,14 +377,14 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                       <Button variant="plain" size="xs"
                         type="button"
                         onClick={() => openEditor(item.id)}
-                        className="min-h-7 rounded-full bg-white px-3 py-0.5 text-ui-xs font-medium text-text"
+                        className="min-h-7 rounded-full bg-white px-3 py-0.5 text-ui-sm font-normal text-text"
                       >
                         涂抹
                       </Button>
                       <Button variant="plain" size="xs"
                         type="button"
                         onClick={() => removeImage(item.id)}
-                        className="min-h-7 rounded-full bg-danger px-3 py-0.5 text-ui-xs font-medium text-text-on-accent"
+                        className="min-h-7 rounded-full bg-danger px-3 py-0.5 text-ui-sm font-medium text-text-on-accent"
                       >
                         移除
                       </Button>
@@ -397,7 +397,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                   className="flex h-16 w-16 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line text-text-muted transition hover:border-line-strong hover:bg-surface-sunken"
                 >
                   <UploadCloud className="h-4 w-4" />
-                  <span className="text-ui-xs">添加</span>
+                  <span className="text-ui-sm">添加</span>
                 </button>
               </div>
             ) : null}
@@ -413,7 +413,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                 <Button variant="plain" size="sm"
                   type="button"
                   onClick={() => void loadHistory(1, true)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-raised px-3 py-1.5 text-ui-sm font-medium text-text-muted transition hover:text-text"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-raised px-3 py-1.5 text-ui-sm font-normal text-text-muted transition hover:text-text"
                 >
                   <RefreshCcw
                     className={cn("h-3.5 w-3.5", historyLoading && "animate-spin")}
@@ -453,7 +453,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                       type="button"
                       onClick={() => void loadHistory(historyPageNo + 1, false)}
                       disabled={historyLoadingMore}
-                      className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-raised px-3 py-2.5 text-ui-caption font-medium text-text-muted transition hover:text-text disabled:opacity-60"
+                      className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-raised px-3 py-2.5 text-ui-caption font-normal text-text-muted transition hover:text-text disabled:opacity-60"
                     >
                       <RefreshCcw
                         className={cn(
@@ -498,7 +498,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
             </div>
             <div className="space-y-4 overflow-y-auto p-4">
               <label className="block">
-                <span className="mb-1 block text-ui-sm font-medium text-text-muted">
+                <span className="mb-1 block text-ui-sm font-normal text-text-muted">
                   Model
                 </span>
                 <input
@@ -508,7 +508,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-ui-sm font-medium text-text-muted">
+                <span className="mb-1 block text-ui-sm font-normal text-text-muted">
                   Size
                 </span>
                 <input
@@ -519,7 +519,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-ui-sm font-medium text-text-muted">
+                <span className="mb-1 block text-ui-sm font-normal text-text-muted">
                   数量 n
                 </span>
                 <input
@@ -541,7 +541,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
         <div className="fixed inset-0 z-40 flex flex-col bg-black/80">
           <div className="flex items-center justify-between gap-4 bg-black/40 px-6 py-3 backdrop-blur-sm">
             <div className="flex items-center gap-3">
-              <span className="text-ui-base font-medium text-white/90">
+              <span className="text-ui-base font-normal text-white/90">
                 编辑 #{images.findIndex((i) => i.id === editingImage.id) + 1}
               </span>
               <span className="text-ui-sm text-white/50">
@@ -591,7 +591,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                 type="button"
                 onClick={() => setToolMode("brush")}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-ui-caption font-medium transition",
+                  "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-ui-caption font-normal transition",
                   toolMode === "brush"
                     ? "bg-white/20 text-white shadow-sm"
                     : "text-white/60 hover:text-white/90"
@@ -604,7 +604,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                 type="button"
                 onClick={() => setToolMode("eraser")}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-ui-caption font-medium transition",
+                  "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-ui-caption font-normal transition",
                   toolMode === "eraser"
                     ? "bg-white/20 text-white shadow-sm"
                     : "text-white/60 hover:text-white/90"

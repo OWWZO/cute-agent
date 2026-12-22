@@ -109,8 +109,8 @@ export const SessionTimelinePreview = memo(function SessionTimelinePreview({
     <div className="cute-detail-panel">
       <div className={cn("cute-detail-panel-head", "pt-3")}>
         <div className="min-w-0 flex-1">
-          <div className="text-ui-sm text-text-faint">会话轨迹</div>
-          <div className="truncate text-ui-base font-medium text-text">
+          <div className="text-ui-sm text-text-muted">会话轨迹</div>
+          <div className="truncate text-ui-base font-normal text-text">
             {sessionTitle || "主会话"}
           </div>
           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-ui-sm text-text-muted">

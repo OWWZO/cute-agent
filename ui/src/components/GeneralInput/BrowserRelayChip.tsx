@@ -174,7 +174,7 @@ export default function BrowserRelayChip({ disabled }: Props) {
         ) : null}
       </button>
       {pairing && !connected ? (
-        <span className="truncate text-ui-xs text-foreground-subtle" title={`扩展弹窗输入配对码；服务地址 ${origin}`}>
+        <span className="truncate text-ui-sm text-foreground-subtle" title={`扩展弹窗输入配对码；服务地址 ${origin}`}>
           码 {pairing.code}
         </span>
       ) : null}

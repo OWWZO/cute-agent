@@ -112,7 +112,7 @@ export const MarkdownMediaError: CuteType.FC<{
 }> = ({ kind, src }) => (
   <div
     role="status"
-    className="my-1 flex max-w-full items-center gap-2 rounded-lg border border-chat-border bg-chat-surface-muted px-3 py-2 text-ui-sm text-chat-text-muted"
+    className="my-1 flex max-w-full items-center gap-2 rounded-lg border border-chat-border bg-chat-surface-muted px-3 py-2 text-ui-sm text-chat-text-soft"
   >
     <CircleAlert className="h-4 w-4 shrink-0" />
     <span className="min-w-0 flex-1">{resolveMediaErrorCopy(kind)}</span>

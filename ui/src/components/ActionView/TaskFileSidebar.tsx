@@ -153,7 +153,7 @@ const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProp
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center justify-between gap-2 px-3 pb-2 pt-1">
-        <div className="text-ui-caption font-medium text-chat-text">全部文件</div>
+        <div className="text-ui-caption font-normal text-chat-text">全部文件</div>
         <div className="flex items-center gap-0.5">
           <ToolbarButton
             label="下载全部"
@@ -206,7 +206,7 @@ const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProp
         ) : (
           <>
             {useBrowser && browser.rootError ? (
-              <div className="mb-2 rounded-lg border border-warning-bd bg-warning-soft px-2 py-1.5 text-ui-xs text-warning">
+              <div className="mb-2 rounded-lg border border-warning-bd bg-warning-soft px-2 py-1.5 text-ui-sm text-warning">
                 目录刷新失败：{browser.rootError}
               </div>
             ) : null}
@@ -238,7 +238,7 @@ const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProp
         <button
           type="button"
           onClick={onBack}
-          className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-ui-base font-medium text-chat-text transition-colors hover:bg-black/[0.04]"
+          className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-ui-base font-normal text-chat-text transition-colors hover:bg-black/[0.04]"
         >
           <ArrowLeft className="h-[18px] w-[18px] text-chat-text-muted" />
           返回

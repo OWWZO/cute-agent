@@ -54,20 +54,20 @@ function PhaseTimeline({ phases }: { phases: DataQueryPhaseView[] }) {
 function StatusBadge({ view }: { view: ReturnType<typeof resolveDataQueryViewModel> }) {
   if (view.error) {
     return (
-      <span className="rounded-full bg-danger-soft px-2 py-0.5 text-ui-xs font-medium text-danger">
+      <span className="rounded-full bg-danger-soft px-2 py-0.5 text-ui-xs font-normal text-danger">
         失败
       </span>
     );
   }
   if (view.loading) {
     return (
-      <span className="rounded-full bg-chat-surface-soft px-2 py-0.5 text-ui-xs font-medium text-chat-text-soft">
+      <span className="rounded-full bg-chat-surface-soft px-2 py-0.5 text-ui-xs font-normal text-chat-text-soft">
         进行中
       </span>
     );
   }
   return (
-    <span className="rounded-full bg-success-soft px-2 py-0.5 text-ui-xs font-medium text-success-text">
+    <span className="rounded-full bg-success-soft px-2 py-0.5 text-ui-xs font-normal text-success-text">
       已完成
     </span>
   );
@@ -90,7 +90,7 @@ const DataQueryPanel: CuteType.FC<{
             问数 · 尝试 {view.attempt}
             {view.hasResult && !view.dryRun ? ` · ${view.rows} 行` : ""}
           </div>
-          <div className="mt-0.5 truncate text-ui-xs text-chat-text-soft">
+          <div className="mt-0.5 truncate text-ui-sm text-chat-text-soft">
             {view.path || "自然语言取数"}
           </div>
         </div>
@@ -106,10 +106,10 @@ const DataQueryPanel: CuteType.FC<{
 
         {view.sql ? (
           <section className="rounded-xl border border-chat-border/60 bg-surface-raised p-3">
-            <div className="mb-2 text-ui-sm font-medium text-chat-text">
+            <div className="mb-2 text-ui-sm font-normal text-chat-text">
               生成的 SQL
             </div>
-            <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-chat-surface-soft p-3 font-mono text-ui-xs leading-5 text-chat-text">
+            <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-chat-surface-soft p-3 font-mono text-ui-caption leading-5 text-chat-text">
               {view.sql}
             </pre>
           </section>
@@ -117,7 +117,7 @@ const DataQueryPanel: CuteType.FC<{
 
         {view.error ? (
           <Alert variant="destructive" className="rounded-xl border border-danger/20 bg-danger-soft p-3 text-ui-sm text-danger">
-            <div className="font-medium">取数失败</div>
+            <div className="font-normal">取数失败</div>
             <div className="mt-1 whitespace-pre-wrap break-words">{view.error}</div>
           </Alert>
         ) : view.dryRun ? (
@@ -139,7 +139,7 @@ const DataQueryPanel: CuteType.FC<{
         )}
 
         {view.path ? (
-          <footer className="flex flex-wrap items-center gap-2 border-t border-chat-border/60 pt-3 text-ui-xs text-chat-text-soft">
+          <footer className="flex flex-wrap items-center gap-2 border-t border-chat-border/60 pt-3 text-ui-sm text-chat-text-soft">
             <span>
               共 {view.rows} 行
               {view.previewRows ? `，预览 ${view.previewRows} 行` : ""}

@@ -59,7 +59,7 @@ export const SchemaToolCall = memo(function SchemaToolCall({
           </p>
         ) : null}
         {display.hint && !display.missing?.length ? (
-          <p className="text-ui-sm text-foreground-subtlest">{display.hint}</p>
+          <p className="text-ui-sm text-foreground-subtle">{display.hint}</p>
         ) : null}
 
         {models.map((schemaModel, modelIndex) => (
@@ -68,15 +68,15 @@ export const SchemaToolCall = memo(function SchemaToolCall({
             className="overflow-hidden rounded-xl border border-border bg-panel"
           >
             <header className="flex min-w-0 items-baseline gap-2 border-b border-border px-3 py-2">
-              <span className="truncate text-ui-base font-medium text-foreground">
+              <span className="truncate text-ui-base font-normal text-foreground">
                 {schemaModel.name || schemaModel.code || "未命名模型"}
               </span>
               {schemaModel.code ? (
-                <code className="truncate font-mono text-ui-xs text-foreground-subtlest">
+                <code className="truncate font-mono text-ui-sm text-foreground-subtle">
                   {schemaModel.code}
                 </code>
               ) : null}
-              <span className="ml-auto shrink-0 text-ui-xs text-foreground-subtlest">
+              <span className="ml-auto shrink-0 text-ui-sm text-foreground-subtle">
                 {schemaModel.columns?.length ?? 0} 字段
               </span>
             </header>
@@ -92,7 +92,7 @@ export const SchemaToolCall = memo(function SchemaToolCall({
                       {column.name || column.id || "字段"}
                     </code>
                     {column.type ? (
-                      <span className="shrink-0 font-mono text-ui-xs text-foreground-subtlest">
+                      <span className="shrink-0 font-mono text-ui-sm text-foreground-subtle">
                         {column.type}
                       </span>
                     ) : null}
@@ -107,14 +107,14 @@ export const SchemaToolCall = memo(function SchemaToolCall({
                       </span>
                     ) : null}
                     {column.comment ? (
-                      <span className="max-w-[38%] shrink-0 truncate text-ui-xs text-foreground-subtlest">
+                      <span className="max-w-[38%] shrink-0 truncate text-ui-sm text-foreground-subtle">
                         {column.comment}
                       </span>
                     ) : null}
                   </div>
                 ))
               ) : (
-                <p className="py-2 text-ui-sm text-foreground-subtlest">
+                <p className="py-2 text-ui-sm text-foreground-subtle">
                   暂无字段。
                 </p>
               )}
@@ -122,7 +122,7 @@ export const SchemaToolCall = memo(function SchemaToolCall({
 
             {schemaModel.metrics?.length ? (
               <div className="border-t border-border px-3 py-2">
-                <h4 className="mb-1.5 text-ui-sm font-medium text-foreground-subtlest">
+                <h4 className="mb-1.5 text-ui-sm font-semibold text-foreground-subtle">
                   指标
                 </h4>
                 <div className="space-y-1">
@@ -140,7 +140,7 @@ export const SchemaToolCall = memo(function SchemaToolCall({
                         </span>
                       ) : null}
                       {metric.formula ? (
-                        <span className="min-w-0 flex-1 truncate text-right font-mono text-ui-xs text-foreground-subtlest">
+                        <span className="min-w-0 flex-1 truncate text-right font-mono text-ui-sm text-foreground-subtle">
                           {metric.formula}
                         </span>
                       ) : null}
@@ -152,14 +152,14 @@ export const SchemaToolCall = memo(function SchemaToolCall({
 
             {schemaModel.joinHints?.length ? (
               <div className="border-t border-border px-3 py-2">
-                <h4 className="mb-1.5 text-ui-sm font-medium text-foreground-subtlest">
+                <h4 className="mb-1.5 text-ui-sm font-semibold text-foreground-subtle">
                   JOIN 提示
                 </h4>
                 <div className="space-y-1">
                   {schemaModel.joinHints.map((hint, hintIndex) => (
                     <pre
                       key={`${hint}-${hintIndex}`}
-                      className="whitespace-pre-wrap break-words font-mono text-ui-xs leading-5 text-foreground-subtle"
+                      className="whitespace-pre-wrap break-words font-mono text-ui-caption leading-5 text-foreground-subtle"
                     >
                       {hint}
                     </pre>
@@ -170,7 +170,7 @@ export const SchemaToolCall = memo(function SchemaToolCall({
 
             {schemaModel.defaultFilters?.length ? (
               <div className="border-t border-border px-3 py-2">
-                <h4 className="mb-1.5 text-ui-sm font-medium text-foreground-subtlest">
+                <h4 className="mb-1.5 text-ui-sm font-semibold text-foreground-subtle">
                   默认过滤
                 </h4>
                 <div className="space-y-1">
@@ -178,7 +178,7 @@ export const SchemaToolCall = memo(function SchemaToolCall({
                     <code
                       key={`${filter}-${filterIndex}`}
                       className={cn(
-                        "block whitespace-pre-wrap break-words font-mono text-ui-xs text-foreground-subtle"
+                        "block whitespace-pre-wrap break-words font-mono text-ui-caption text-foreground-subtle"
                       )}
                     >
                       {filter}

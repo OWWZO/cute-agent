@@ -45,7 +45,7 @@ export function FeaturedConversationsView(
       <div className="mx-auto w-full max-w-[var(--container-content)] px-5 pb-20 pt-10 sm:px-8 sm:pt-16">
         <div className="mb-10 flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-chat-surface-soft px-2.5 py-1 text-ui-sm text-chat-text-muted">
+            <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-chat-surface-soft px-2.5 py-1 text-ui-sm text-chat-text-soft">
               <Sparkles className="h-3.5 w-3.5" />
               {PUBLIC_CASES_LABEL}
             </div>
@@ -62,7 +62,7 @@ export function FeaturedConversationsView(
               to={ROUTES.HOME}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-chat-surface-soft px-3.5 text-ui-caption font-medium text-chat-text-soft transition-colors hover:text-chat-text"
+              className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-chat-surface-soft px-3.5 text-ui-caption font-normal text-chat-text-soft transition-colors hover:text-chat-text"
             >
               <ArrowLeft className="h-4 w-4" />
               <span>{BACK_TO_HOME_LABEL}</span>
@@ -73,27 +73,27 @@ export function FeaturedConversationsView(
         {props.loadError && hasCards && !props.loading ? (
           <div
             role="alert"
-            className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-fill-2 px-3 py-2 text-ui-sm text-chat-text-muted"
+            className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-fill-2 px-3 py-2 text-ui-sm text-chat-text-soft"
           >
             <span>刷新失败：{props.loadError}（已保留上次数据）</span>
             <button
               type="button"
               onClick={() => props.onRetry?.()}
-              className="font-medium text-chat-accent"
+              className="font-normal text-chat-accent"
             >
               重试
             </button>
           </div>
         ) : null}
         {hasCards && !props.loading ? (
-          <div className="mb-5 flex items-center justify-between gap-3 text-ui-sm text-chat-text-muted">
+          <div className="mb-5 flex items-center justify-between gap-3 text-ui-sm text-chat-text-soft">
             <span className="tabular-nums">共 {totalFeaturedCount} 个案例</span>
             <span>点击卡片查看完整回放</span>
           </div>
         ) : null}
 
         {props.loadError && !props.loading && !hasCards ? (
-          <div className="rounded-2xl bg-chat-surface/70 py-20">
+          <div className="rounded-xl bg-chat-surface/70 py-20">
             <EmptyState
               title="精品对话加载失败"
               description={props.loadError}
@@ -109,7 +109,7 @@ export function FeaturedConversationsView(
             />
           </div>
         ) : props.loading ? (
-          <div className="flex min-h-[360px] items-center justify-center rounded-2xl bg-chat-surface">
+          <div className="flex min-h-[360px] items-center justify-center rounded-xl bg-chat-surface">
             <Spinner className="size-8" aria-label="加载中" />
           </div>
         ) : hasCards ? (
@@ -174,7 +174,7 @@ export function FeaturedConversationsView(
             ) : null}
           </>
         ) : (
-          <div className="rounded-2xl bg-chat-surface/70 py-20">
+          <div className="rounded-xl bg-chat-surface/70 py-20">
             <EmptyState title="暂无已发布的精品对话" />
           </div>
         )}

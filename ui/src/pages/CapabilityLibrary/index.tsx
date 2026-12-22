@@ -476,7 +476,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
           {readOnly ? (
             <div
               role="note"
-              className="mb-4 rounded-lg bg-fill-2 px-3 py-2 text-ui-caption text-chat-text-muted"
+              className="mb-4 rounded-lg bg-fill-2 px-3 py-2 text-ui-caption text-chat-text-soft"
             >
               只读模式：可查看技能与 MCP，编辑和删除需要管理员权限。
             </div>
@@ -484,7 +484,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
           {loadError ? (
             <div
               role="alert"
-              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-fill-2 px-3 py-2 text-ui-caption text-chat-text-muted"
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-fill-2 px-3 py-2 text-ui-caption text-chat-text-soft"
             >
               <span>加载失败：{loadError}（已保留上次数据）</span>
               <Button
@@ -934,7 +934,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="rounded-lg border border-chat-border bg-chat-surface-soft p-3 text-ui-caption">
-              <div className="font-medium">{promptMcpId}</div>
+              <div className="font-normal">{promptMcpId}</div>
               <div className="mt-1 text-chat-text-soft">
                 状态：{promptRuntime?.state || "UNKNOWN"}
                 {promptRuntime?.negotiatedProtocol
@@ -1001,7 +1001,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
 
             {promptResult ? (
               <div className="rounded-lg border border-chat-border bg-chat-surface p-3">
-                <div className="text-ui-caption font-medium">
+                <div className="text-ui-caption font-semibold">
                   {promptResult.promptName}
                 </div>
                 {promptResult.description ? (
@@ -1009,14 +1009,14 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                     {promptResult.description}
                   </div>
                 ) : null}
-                <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-ui-xs">
+                <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-ui-caption">
                   {promptResult.messagesJson}
                 </pre>
               </div>
             ) : null}
 
             <div className="rounded-lg border border-dashed border-chat-border p-3">
-              <div className="mb-2 text-ui-caption font-medium">
+              <div className="mb-2 text-ui-caption font-semibold">
                 Completion 参数建议
               </div>
               <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">

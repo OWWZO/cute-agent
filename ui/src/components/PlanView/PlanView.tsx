@@ -77,14 +77,14 @@ const PlanView: CuteType.FC<{
             </motion.div>
             <div className="min-w-0 flex-1">
               <PlanTitle>任务进度</PlanTitle>
-              <p className="mt-0.5 text-ui-xs font-semibold uppercase tracking-[0.12em] text-chat-text-muted">
+              <p className="mt-0.5 text-ui-caption font-semibold uppercase tracking-[0.12em] text-chat-text-soft">
                 深度研究
               </p>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {total > 0 ? (
-              <Badge variant="secondary" className="h-6 px-2.5 text-ui-sm font-medium tabular-nums">
+              <Badge variant="secondary" className="h-6 px-2.5 text-ui-sm font-normal tabular-nums">
                 {completed}/{total}
               </Badge>
             ) : null}
@@ -95,8 +95,8 @@ const PlanView: CuteType.FC<{
         <PlanContent>
           {total > 0 ? (
             <div className="mb-1">
-              <div className="mb-1.5 flex items-center justify-between text-ui-sm text-chat-text-muted">
-                <span className="font-medium uppercase tracking-[0.06em]">整体进度</span>
+              <div className="mb-1.5 flex items-center justify-between text-ui-sm text-chat-text-soft">
+                <span className="font-semibold uppercase tracking-[0.06em]">整体进度</span>
                 <span className="tabular-nums text-chat-text-soft">{pct}%</span>
               </div>
               <div className="h-1.5 overflow-hidden rounded-full bg-chat-surface-muted">
@@ -154,7 +154,7 @@ const PlanView: CuteType.FC<{
                     )}
                   </div>
                   <div className="min-w-0 flex-1 pt-0.5">
-                    <div className="text-ui-base font-medium leading-snug tracking-[-0.01em] text-chat-text">
+                    <div className="text-ui-base font-normal leading-snug tracking-[-0.01em] text-chat-text">
                       {name}
                     </div>
                     {steps?.[index] ? (

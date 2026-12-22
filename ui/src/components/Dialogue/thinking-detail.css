@@ -77,7 +77,7 @@
 
 .cute-thinking-label {
   font: var(--apple-text-base) / var(--leading-relaxed) var(--font-ui);
-  font-weight: 500;
+  font-weight: 400;
   color: var(--apple-label-2);
   flex: none;
   white-space: nowrap;
@@ -282,7 +282,7 @@ button:focus-visible .cute-replay-chevron {
   backdrop-filter: saturate(180%) blur(20px);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   color: var(--apple-label);
-  font: 500 var(--apple-text-sm) / 1 var(--font-ui);
+  font: 400 var(--apple-text-sm) / 1 var(--font-ui);
   box-shadow: var(--apple-rim), var(--apple-shadow-panel);
   cursor: pointer;
   transition:

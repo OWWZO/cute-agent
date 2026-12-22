@@ -97,7 +97,7 @@ const TypeBar: CuteType.FC<{
                   className={cn(
                     "inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-ui-sm transition-colors",
                     active
-                      ? "bg-surface-raised font-medium text-chat-text shadow-sm"
+                      ? "bg-surface-raised font-normal text-chat-text shadow-sm"
                       : "text-chat-text-soft hover:bg-surface-raised/70 hover:text-chat-text"
                   )}
                   onClick={() => onChange?.(item.type)}
@@ -166,7 +166,7 @@ const DataChat: CuteType.FC<{
   return (
     <div
       className={cn(
-        "flex w-full flex-col items-center rounded-2xl border border-chat-border/50 bg-surface-raised shadow-xs",
+        "flex w-full flex-col items-center rounded-xl border border-chat-border/50 bg-surface-raised shadow-xs",
         compact ? "mt-0 max-w-none p-0 shadow-none" : "mt-6 max-w-[1200px] p-4 sm:p-5",
         className
       )}

@@ -31,7 +31,7 @@ function HoverCardContent({
         align={align}
         sideOffset={sideOffset}
         className={cn(
-          "z-50 w-64 origin-(--radix-hover-card-content-transform-origin) apple-material-menu p-2.5 text-sm text-popover-foreground outline-hidden duration-[var(--duration-dropdown)] ease-[var(--ease-out)] apple-layer-enter data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "z-50 w-64 origin-(--radix-hover-card-content-transform-origin) apple-material-menu p-2.5 text-ui-base text-popover-foreground outline-hidden duration-[var(--duration-dropdown)] ease-[var(--ease-out)] apple-layer-enter data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className
         )}
         {...props}

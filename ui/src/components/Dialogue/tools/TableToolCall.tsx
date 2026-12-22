@@ -85,11 +85,11 @@ export const TableToolCall = memo(function TableToolCall({
                     {columns.map((column, index) => (
                       <th
                         key={`${column.name}-${index}`}
-                        className="whitespace-nowrap border-b border-border px-3 py-1.5 font-medium text-foreground-subtle"
+                        className="whitespace-nowrap border-b border-border px-3 py-1.5 font-normal text-foreground-subtle"
                       >
                         <span>{column.name || `列 ${index + 1}`}</span>
                         {column.type ? (
-                          <span className="ml-1.5 font-mono text-ui-xs text-foreground-subtlest">
+                          <span className="ml-1.5 font-mono text-ui-sm text-foreground-subtle">
                             {column.type}
                           </span>
                         ) : null}
@@ -126,7 +126,7 @@ export const TableToolCall = memo(function TableToolCall({
         ) : null}
 
         {file || hiddenRows || (display.hint && rows.length > 0) ? (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-ui-sm text-foreground-subtlest">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-ui-sm text-foreground-subtle">
             {file ? (
               <ToolFileChip
                 path={file.path || file.name || ""}

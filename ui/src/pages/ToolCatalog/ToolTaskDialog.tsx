@@ -249,7 +249,7 @@ export default function ToolTaskDialog({
       </Button>
 
       <div className="border-b border-line pb-4">
-        <p className="text-ui-sm text-text-faint">{tool.title}</p>
+        <p className="text-ui-sm text-text-muted">{tool.title}</p>
         <h2 id="tool-task-title" className="mt-1 text-base font-semibold text-text">
           {toolFunction.title}
         </h2>
@@ -277,12 +277,12 @@ export default function ToolTaskDialog({
                 {field.type === "boolean" ? (
                   <div className="flex min-h-9 items-center gap-2">
                     {renderFieldControl(field, values[field.name], (value) => setFieldValue(field.name, value), Boolean(errors[field.name]))}
-                    <label htmlFor={`tool-field-${field.name}`} className="text-ui-caption font-medium text-text">
+                    <label htmlFor={`tool-field-${field.name}`} className="text-ui-caption font-normal text-text">
                       {field.label}
                     </label>
                   </div>
                 ) : (
-                  <label htmlFor={`tool-field-${field.name}`} className="block min-w-0 text-ui-caption font-medium text-text">
+                  <label htmlFor={`tool-field-${field.name}`} className="block min-w-0 text-ui-caption font-normal text-text">
                     <span className="flex flex-wrap items-center gap-2">
                       {field.label}
                       {field.required ? <span className="text-ui-sm font-normal text-danger">必填</span> : null}
@@ -291,7 +291,7 @@ export default function ToolTaskDialog({
                   </label>
                 )}
                 {field.description ? (
-                  <p id={`tool-field-description-${field.name}`} className="mt-1 text-ui-sm leading-4 text-text-faint">
+                  <p id={`tool-field-description-${field.name}`} className="mt-1 text-ui-sm leading-4 text-text-muted">
                     {field.description}
                   </p>
                 ) : null}

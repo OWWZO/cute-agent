@@ -104,7 +104,7 @@ function AgentRow({
         >
           {item.name}
         </span>
-        <span className="text-ui-xs leading-4 tabular-nums text-foreground-subtle">
+        <span className="text-ui-sm leading-4 tabular-nums text-foreground-subtle">
           {elapsedLabel}
         </span>
       </span>
@@ -169,7 +169,7 @@ export function SubAgentsPanelBody({
       <div className="flex max-h-[min(50vh,360px)] flex-col gap-0.5 overflow-y-auto px-1.5 pb-2">
         {degraded ? (
           <div
-            className="mx-1.5 flex items-center justify-between gap-2 rounded-[10px] bg-status-failed-bg px-2 py-1.5 text-ui-xs text-status-failed-text"
+            className="mx-1.5 flex items-center justify-between gap-2 rounded-[10px] bg-status-failed-bg px-2 py-1.5 text-ui-sm text-status-failed-text"
             data-testid="sub-agents-roster-degraded"
           >
             <span>名册刷新失败，当前显示上次结果</span>
@@ -286,7 +286,7 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
             <button
               type="button"
               className={cn(
-                "flex h-8 items-center gap-1.5 rounded-full px-2.5 text-ui-base font-medium transition-colors hover:bg-hover",
+                "flex h-8 items-center gap-1.5 rounded-full px-2.5 text-ui-base font-normal transition-colors hover:bg-hover",
                 runningCount > 0 ? "text-foreground" : "text-foreground-subtle"
               )}
               aria-label={`智能体 · ${countLabel}`}

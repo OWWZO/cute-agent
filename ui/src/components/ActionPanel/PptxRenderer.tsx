@@ -308,7 +308,7 @@ function PptxThumbnail({
       aria-current={selected ? "page" : undefined}
       aria-label={`第 ${pageIndex + 1} 页缩略图`}
       className={cn(
-        "flex w-full flex-col items-center gap-1 rounded-lg border p-2 text-ui-xs text-foreground-subtle outline-none transition-colors",
+        "flex w-full flex-col items-center gap-1 rounded-lg border p-2 text-ui-sm text-foreground-subtle outline-none transition-colors",
         selected
           ? "border-border-hover bg-selected text-foreground"
           : "border-transparent hover:border-border hover:bg-surface-hover"
@@ -643,7 +643,7 @@ const PptxViewer: React.FC<{ data: ArrayBuffer; className?: string }> = ({
                   disabled={!selectedText}
                   onClick={() => void handleCopyText()}
                   className={cn(
-                    "inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-ui-sm font-medium transition-colors",
+                    "inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-ui-sm font-normal transition-colors",
                     "text-foreground hover:bg-hover disabled:pointer-events-none disabled:opacity-40"
                   )}
                 >
@@ -669,7 +669,7 @@ const PptxViewer: React.FC<{ data: ArrayBuffer; className?: string }> = ({
               }
             }}
             className={cn(
-              "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-ui-sm font-medium transition-colors",
+              "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-ui-sm font-normal transition-colors",
               selectionMode
                 ? "bg-selected text-foreground"
                 : "text-foreground-subtle hover:bg-hover hover:text-foreground"

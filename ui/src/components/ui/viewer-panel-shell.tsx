@@ -40,7 +40,7 @@ export function ViewerPanelShell({
               {label}
             </span>
             {subtitle ? (
-              <span className="hidden truncate text-ui-sm text-chat-text-muted sm:inline">
+              <span className="hidden truncate text-ui-sm text-chat-text-soft sm:inline">
                 {subtitle}
               </span>
             ) : null}

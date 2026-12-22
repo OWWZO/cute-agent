@@ -86,12 +86,12 @@ const UploadAttachmentChip = React.memo(function UploadAttachmentChip(props: {
         )}
       </div>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-ui-sm font-medium text-text">
+        <div className="truncate text-ui-sm font-normal text-text">
           {props.attachment.filename || "未命名文件"}
         </div>
         <div
           className={cn(
-            "flex items-center gap-1 text-ui-xs leading-3.5",
+            "flex items-center gap-1 text-ui-sm leading-3.5",
             isError ? "text-danger" : "text-text-muted"
           )}
         >

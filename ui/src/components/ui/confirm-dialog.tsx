@@ -136,7 +136,7 @@ export function ConfirmDialogHost() {
           ) : null}
         </AlertDialogHeader>
         {current.error ? (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-ui-base text-destructive">
             {current.error}
           </p>
         ) : null}

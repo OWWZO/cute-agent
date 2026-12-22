@@ -74,7 +74,7 @@ export default function ChannelAdmin({ embedded }: ChannelAdminProps) {
                       )}
                       aria-hidden="true"
                     />
-                    <span className="text-ui-base font-medium text-text">
+                    <span className="text-ui-base font-normal text-text">
                       {STATUS_LABEL[binding.status]}
                     </span>
                   </div>

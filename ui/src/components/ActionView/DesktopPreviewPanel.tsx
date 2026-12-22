@@ -28,7 +28,7 @@ const DesktopPreviewPanel: CuteType.FC<DesktopPreviewPanelProps> = ({
             className="h-4 w-4 shrink-0 text-text-muted"
             aria-hidden="true"
           />
-          <h2 className="truncate text-ui-caption font-medium text-text">
+          <h2 className="truncate text-ui-caption font-semibold text-text">
             桌面预览
           </h2>
         </div>

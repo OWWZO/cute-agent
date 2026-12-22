@@ -55,14 +55,14 @@ function WorkspaceFilesEntry({ onOpen }: { onOpen?: () => void }) {
         <AllFilesIcon />
       </span>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-ui-base font-medium text-foreground">
+        <div className="truncate text-ui-base font-normal text-foreground">
           全部文件
         </div>
         <div className="mt-0.5 truncate text-ui-sm text-foreground-subtle">
           查看或下载文件
         </div>
       </div>
-      <span className="inline-flex h-8 shrink-0 items-center rounded-lg border border-card-border bg-card px-3.5 text-ui-sm font-medium text-foreground transition-colors group-hover:bg-hover">
+      <span className="inline-flex h-8 shrink-0 items-center rounded-lg border border-card-border bg-card px-3.5 text-ui-sm font-normal text-foreground transition-colors group-hover:bg-hover">
         预览
       </span>
     </button>
@@ -230,7 +230,7 @@ const AttachmentList: CuteType.FC<Props> = (props) => {
           <>
             <button
               type="button"
-              className="group flex w-full items-center gap-3 rounded-2xl bg-card px-4 py-3.5 text-left shadow-sm transition-[background-color,box-shadow] duration-[var(--duration-base)] ease-out hover:bg-surface-hover hover:shadow-md focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] active:scale-[0.995] motion-reduce:transition-none motion-reduce:active:scale-100"
+              className="group flex w-full items-center gap-3 rounded-xl bg-card px-4 py-3.5 text-left shadow-sm transition-[background-color,box-shadow] duration-[var(--duration-base)] ease-out hover:bg-surface-hover hover:shadow-md focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] active:scale-[0.995] motion-reduce:transition-none motion-reduce:active:scale-100"
               onClick={() => review?.(primary)}
             >
               <FileThumb
@@ -243,10 +243,10 @@ const AttachmentList: CuteType.FC<Props> = (props) => {
                 file={primary}
                 kind={primaryKind}
                 className="flex-1"
-                titleClassName="text-ui-base font-medium text-foreground"
+                titleClassName="text-ui-base font-normal text-foreground"
                 subtitleClassName="mt-0.5 text-ui-sm text-foreground-subtle"
               />
-              <span className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-hover px-3 text-ui-sm font-medium text-foreground transition-colors group-hover:bg-selected group-hover:text-chat-accent">
+              <span className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-hover px-3 text-ui-sm font-normal text-foreground transition-colors group-hover:bg-selected group-hover:text-chat-accent">
                 打开
                 <ChevronRight className="size-3.5" strokeWidth={2} />
               </span>
@@ -275,8 +275,8 @@ const AttachmentList: CuteType.FC<Props> = (props) => {
                       <FileMeta
                         file={file}
                         kind={kind}
-                        titleClassName="text-ui-sm font-medium leading-tight text-foreground"
-                        subtitleClassName="mt-0.5 text-ui-xs text-foreground-subtlest"
+                        titleClassName="text-ui-sm font-normal leading-tight text-foreground"
+                        subtitleClassName="mt-0.5 text-ui-sm text-foreground-subtle"
                       />
                     </button>
                   );
@@ -313,8 +313,8 @@ const AttachmentList: CuteType.FC<Props> = (props) => {
               file={file}
               kind={kind}
               className="flex-1"
-              titleClassName="text-ui-base font-medium text-foreground"
-              subtitleClassName="text-ui-xs text-foreground-subtle"
+              titleClassName="text-ui-base font-normal text-foreground"
+              subtitleClassName="text-ui-sm text-foreground-subtle"
             />
             {remove ? (
               <button

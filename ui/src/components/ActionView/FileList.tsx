@@ -217,7 +217,7 @@ const FileList: React.FC<{
               <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-hover">
                 <FileText className="h-5 w-5 text-foreground-subtle" />
               </div>
-              <p className="text-sm font-medium text-foreground">暂无文件</p>
+              <p className="text-sm font-normal text-foreground">暂无文件</p>
               <p className="mt-1 text-xs text-foreground-subtle">任务生成的文件将在这里显示</p>
             </CardContent>
           </Card>
@@ -248,7 +248,7 @@ const FileList: React.FC<{
                   type="button"
                   aria-pressed={active}
                   className={cn(
-                    "shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                    "shrink-0 rounded-full border px-2.5 py-1 text-xs font-normal transition-colors",
                     active
                       ? "border-chat-tab-active-border bg-chat-tab-active-bg text-chat-text"
                       : "border-chat-border bg-chat-surface text-chat-text-soft hover:border-chat-border-strong hover:text-chat-text"
@@ -289,7 +289,7 @@ const FileList: React.FC<{
             <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-hover">
               <FileText className="h-5 w-5 text-foreground-subtle" />
             </div>
-            <p className="text-sm font-medium text-foreground">文件不可读取</p>
+            <p className="text-sm font-normal text-foreground">文件不可读取</p>
             <p className="mt-1 text-xs text-foreground-subtle">
               {missingReason || "引用资源不存在或已失效"}
             </p>
@@ -339,7 +339,7 @@ const FileList: React.FC<{
     // 文档类（Markdown 等）走最后一个分支：对齐 ZCode
     // `previewPaneMarkdownContent.tsx:42,54` 的 `w-full h-full bg-background
     // overflow-auto` + `p-4` —— 内容直接铺在面板里，**不套卡片**。旧版的
-    // `rounded-2xl border + shadow` 会在已经带边框的面板里再画一圈线，
+    // `rounded-xl border + shadow` 会在已经带边框的面板里再画一圈线，
     // 属于「卡里套卡」的另一种形态。
     const contentShellClass = isSpreadsheet
       ? "min-h-0 flex-1 overflow-hidden bg-chat-surface"

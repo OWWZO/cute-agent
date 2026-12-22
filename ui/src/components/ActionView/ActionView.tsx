@@ -1440,7 +1440,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                       </span>
                     </TabTitleTooltip>
                     {display.diffBadge ? (
-                      <span className="shrink-0 pl-1 text-ui-xs tabular-nums text-foreground-subtlest">
+                      <span className="shrink-0 pl-1 text-ui-sm tabular-nums text-foreground-subtle">
                         {display.diffBadge}
                       </span>
                     ) : null}

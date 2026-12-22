@@ -114,16 +114,16 @@ export const ListToolCall = memo(function ListToolCall({
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 items-baseline gap-2">
-                    <span className="truncate text-ui-base font-medium text-foreground">
+                    <span className="truncate text-ui-base font-normal text-foreground">
                       {item.title || item.subtitle || "未命名"}
                     </span>
                     {item.subtitle && item.subtitle !== item.title ? (
-                      <span className="truncate font-mono text-ui-xs text-foreground-subtlest">
+                      <span className="truncate font-mono text-ui-sm text-foreground-subtle">
                         {item.subtitle}
                       </span>
                     ) : null}
                     {item.meta ? (
-                      <span className="ml-auto shrink-0 text-ui-xs text-foreground-subtlest">
+                      <span className="ml-auto shrink-0 text-ui-sm text-foreground-subtle">
                         {item.meta}
                       </span>
                     ) : null}
@@ -143,14 +143,14 @@ export const ListToolCall = memo(function ListToolCall({
               {display.emptyText || "没有结果"}
             </p>
             {display.hint ? (
-              <p className="mt-0.5 text-ui-sm text-foreground-subtlest">
+              <p className="mt-0.5 text-ui-sm text-foreground-subtle">
                 {display.hint}
               </p>
             ) : null}
           </div>
         )}
         {display.truncated ? (
-          <p className="text-ui-xs text-foreground-subtlest">结果已截断。</p>
+          <p className="text-ui-sm text-foreground-subtle">结果已截断。</p>
         ) : null}
         <ToolCallDetails inputText={model.inputText} />
       </div>

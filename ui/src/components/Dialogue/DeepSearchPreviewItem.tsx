@@ -64,7 +64,7 @@ export const DeepSearchPreviewItem = memo(function DeepSearchPreviewItem({
         animate={{ opacity: 1, y: 0 }}
         transition={enterTransition}
         className={[
-          "mt-2 overflow-hidden rounded-2xl border border-chat-border/50",
+          "mt-2 overflow-hidden rounded-xl border border-chat-border/50",
           "bg-surface-raised px-4 py-3 ring-0",
           clickable
             ? "cursor-pointer transition-colors duration-[var(--duration-base)] hover:bg-surface"
@@ -96,10 +96,10 @@ export const DeepSearchPreviewItem = memo(function DeepSearchPreviewItem({
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="truncate text-ui-base font-medium leading-snug tracking-[-0.01em] text-chat-text">
+              <span className="truncate text-ui-base font-normal leading-snug tracking-[-0.01em] text-chat-text">
                 {view.query}
               </span>
-              <span className="inline-flex shrink-0 items-center rounded-full border border-chat-border/40 bg-hover px-2 py-0.5 text-ui-xs font-medium text-chat-text-muted">
+              <span className="inline-flex shrink-0 items-center rounded-full border border-chat-border/40 bg-hover px-2 py-0.5 text-ui-xs font-normal text-chat-text-soft">
                 {view.statusLabel}
               </span>
             </div>
@@ -130,7 +130,7 @@ export const DeepSearchPreviewItem = memo(function DeepSearchPreviewItem({
             transition={enterTransition}
             className={[
               showMainCard ? "ml-6" : "",
-              "flex min-w-0 items-center gap-3 rounded-2xl border border-chat-border/50 bg-surface-raised px-4 py-3 text-left transition-colors duration-[var(--duration-base)] hover:bg-surface",
+              "flex min-w-0 items-center gap-3 rounded-xl border border-chat-border/50 bg-surface-raised px-4 py-3 text-left transition-colors duration-[var(--duration-base)] hover:bg-surface",
             ].join(" ")}
             onClick={() => onOpenChapter?.(chapterId, chapter.title || "章节")}
             data-testid="deep-search-chapter-card"
@@ -143,10 +143,10 @@ export const DeepSearchPreviewItem = memo(function DeepSearchPreviewItem({
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-ui-sm font-medium text-chat-text">
+              <p className="truncate text-ui-sm font-normal text-chat-text">
                 {chapter.title}
               </p>
-              <p className="mt-0.5 truncate text-ui-xs text-chat-text-soft">
+              <p className="mt-0.5 truncate text-ui-sm text-chat-text-soft">
                 {chapterDone
                   ? stopLabel || "章节总结已完成，点击在右侧查看。"
                   : view.loading
@@ -155,11 +155,11 @@ export const DeepSearchPreviewItem = memo(function DeepSearchPreviewItem({
               </p>
             </div>
             {iterationCount > 0 ? (
-              <span className="shrink-0 rounded-full border border-chat-border/40 bg-hover px-2 py-0.5 text-ui-xs font-medium text-chat-text-muted">
+              <span className="shrink-0 rounded-full border border-chat-border/40 bg-hover px-2 py-0.5 text-ui-xs font-normal text-chat-text-soft">
                 已迭代 {iterationCount} 轮
               </span>
             ) : null}
-            <span className="shrink-0 rounded-full border border-chat-border/40 bg-hover px-2 py-0.5 text-ui-xs font-medium text-chat-text-muted">
+            <span className="shrink-0 rounded-full border border-chat-border/40 bg-hover px-2 py-0.5 text-ui-xs font-normal text-chat-text-soft">
               {chapterDone ? "已完成" : chapterPendingLabel}
             </span>
             <ChevronRightIcon className="size-4 shrink-0 text-chat-text-muted" />

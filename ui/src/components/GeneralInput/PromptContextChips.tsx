@@ -25,9 +25,9 @@ function ChipShell({
         {icon}
       </span>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-ui-sm font-medium text-text">{title}</div>
+        <div className="truncate text-ui-sm font-normal text-text">{title}</div>
         {subtitle ? (
-          <div className="truncate text-ui-xs leading-3.5 text-text-muted">
+          <div className="truncate text-ui-sm leading-3.5 text-text-muted">
             {subtitle}
           </div>
         ) : null}

@@ -502,7 +502,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
           {readOnly ? (
             <div
               role="note"
-              className="mb-4 rounded-lg bg-fill-2 px-3 py-2 text-ui-caption text-chat-text-muted"
+              className="mb-4 rounded-lg bg-fill-2 px-3 py-2 text-ui-caption text-chat-text-soft"
             >
               只读模式：可查看模型配置，编辑和删除需要管理员权限。
             </div>
@@ -510,7 +510,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
           {loadError ? (
             <div
               role="alert"
-              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-fill-2 px-3 py-2 text-ui-caption text-chat-text-muted"
+              className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-fill-2 px-3 py-2 text-ui-caption text-chat-text-soft"
             >
               <span>
                 模型列表加载失败：{loadError}
@@ -568,7 +568,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                         type="button"
                         className={cn(
                           "workspace-admin-list-item relative z-[1]",
-                          active && "font-medium",
+                          active && "font-normal",
                         )}
                         onClick={() => select(modelKey(m))}
                       >
@@ -590,7 +590,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                           </span>
                           <Badge
                             variant="secondary"
-                            className="ml-auto text-ui-xs"
+                            className="ml-auto text-ui-sm"
                           >
                             {isFallback
                               ? "备用"
@@ -909,7 +909,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                       </span>
                     ) : null}
                     {testResult && !testResult.ok ? (
-                      <span className="max-w-md truncate text-ui-caption font-medium text-danger">
+                      <span className="max-w-md truncate text-ui-caption font-normal text-danger">
                         {testResult.message ?? "连接失败"}
                       </span>
                     ) : null}

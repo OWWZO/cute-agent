@@ -133,7 +133,7 @@ function DirectoryEntryRow({
         <span className="truncate text-ui-sm text-foreground">
           {entry.title || entry.agentId || entry.childSessionId || "子 Agent"}
         </span>
-        <span className="truncate text-ui-xs text-foreground-subtle">
+        <span className="truncate text-ui-sm text-foreground-subtle">
           {[entry.subagentType, entry.childSessionId]
             .filter(Boolean)
             .join(" · ") || entry.status}
@@ -180,7 +180,7 @@ export const AgentSessionTree = memo(function AgentSessionTree({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="px-3 pb-1 text-ui-sm text-foreground-subtlest">
+      <div className="px-3 pb-1 text-ui-sm text-foreground-subtle">
         共 {tree.total} 个会话 · 当前子树 {tree.focusIds.size} 个
       </div>
       <div className="min-h-0 flex-1">
@@ -247,7 +247,7 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <div className="flex h-10 shrink-0 items-center justify-between gap-2 px-3">
         <div className="flex items-center gap-2">
-          <div className="text-ui-base font-medium text-foreground">
+          <div className="text-ui-base font-normal text-foreground">
             会话树
           </div>
           <div className="flex items-center gap-0.5 rounded-full bg-hover p-0.5">
@@ -333,7 +333,7 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
             data-testid="subagent-directory"
           >
             {directory.error ? (
-              <div className="mx-3 mt-2 flex items-center justify-between gap-2 rounded-lg bg-status-failed-bg px-2.5 py-2 text-ui-xs text-status-failed-text">
+              <div className="mx-3 mt-2 flex items-center justify-between gap-2 rounded-lg bg-status-failed-bg px-2.5 py-2 text-ui-sm text-status-failed-text">
                 <span>{directory.error}</span>
                 <button
                   type="button"
@@ -345,7 +345,7 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
               </div>
             ) : null}
             {directory.data?.degraded ? (
-              <div className="mx-3 mt-2 rounded-lg bg-status-pending-bg px-2.5 py-2 text-ui-xs text-status-pending-text">
+              <div className="mx-3 mt-2 rounded-lg bg-status-pending-bg px-2.5 py-2 text-ui-sm text-status-pending-text">
                 名册刷新失败，当前显示上次结果
               </div>
             ) : null}
@@ -356,11 +356,11 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
             ) : null}
             {!directory.loading && directory.data ? (
               <>
-                <div className="px-3 pb-1 pt-2 text-ui-xs font-medium text-foreground-subtlest">
+                <div className="px-3 pb-1 pt-2 text-ui-sm font-normal text-foreground-subtle">
                   运行中 · {directory.data.running.length}
                 </div>
                 {directory.data.running.length === 0 ? (
-                  <div className="px-3 py-2 text-ui-sm text-foreground-subtlest">
+                  <div className="px-3 py-2 text-ui-sm text-foreground-subtle">
                     暂无运行中的子 Agent
                   </div>
                 ) : (
@@ -376,11 +376,11 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
                     />
                   ))
                 )}
-                <div className="px-3 pb-1 pt-3 text-ui-xs font-medium text-foreground-subtlest">
+                <div className="px-3 pb-1 pt-3 text-ui-sm font-normal text-foreground-subtle">
                   已结束 · {directory.data.ended.total}
                 </div>
                 {directory.data.ended.items.length === 0 ? (
-                  <div className="px-3 py-2 text-ui-sm text-foreground-subtlest">
+                  <div className="px-3 py-2 text-ui-sm text-foreground-subtle">
                     暂无已结束的子 Agent
                   </div>
                 ) : (

@@ -120,7 +120,7 @@ export const McpToolCall = memo(function McpToolCall({
 
         {isError ? (
           <section className="space-y-1.5">
-            <h4 className="text-ui-base font-medium text-destructive">错误</h4>
+            <h4 className="text-ui-base font-semibold text-destructive">错误</h4>
             <InlineError className="whitespace-pre-wrap break-words rounded-lg bg-destructive/10 px-3 py-2 text-ui-base" data-testid="mcp-result-surface">
               {errorText}
             </InlineError>
@@ -147,7 +147,7 @@ export const McpToolCall = memo(function McpToolCall({
             >
               <CodeBlockHeader className="pl-3 pr-2 pt-2">
                 <CodeBlockTitle>
-                  <span className="text-ui-base font-medium text-foreground-subtle">
+                  <span className="text-ui-base font-normal text-foreground-subtle">
                     结果
                   </span>
                 </CodeBlockTitle>
@@ -181,7 +181,7 @@ export const McpToolCall = memo(function McpToolCall({
         )}
 
         {display.truncated ? (
-          <p className="text-ui-xs text-foreground-subtle">结果已截断。</p>
+          <p className="text-ui-sm text-foreground-subtle">结果已截断。</p>
         ) : null}
 
         {hasCallDetails ? (
@@ -193,7 +193,7 @@ export const McpToolCall = memo(function McpToolCall({
             <CollapsibleTrigger asChild>
               <button
                 type="button"
-                className="-ml-2 inline-flex items-center gap-1 rounded-md px-2 py-1 text-ui-sm text-foreground-subtlest transition-colors hover:text-foreground"
+                className="-ml-2 inline-flex items-center gap-1 rounded-md px-2 py-1 text-ui-sm text-foreground-subtle transition-colors hover:text-foreground"
                 data-testid="mcp-call-details-trigger"
               >
                 <ChevronRightIcon
@@ -209,7 +209,7 @@ export const McpToolCall = memo(function McpToolCall({
               <div className="space-y-3 pt-2">
                 {display.description ? (
                   <section className="space-y-1.5">
-                    <h4 className="text-ui-sm font-medium text-foreground-subtlest">
+                    <h4 className="text-ui-sm font-semibold text-foreground-subtle">
                       说明
                     </h4>
                     <p className="whitespace-pre-wrap break-words text-ui-base text-foreground-subtle">
@@ -219,7 +219,7 @@ export const McpToolCall = memo(function McpToolCall({
                 ) : null}
                 {hasParameters ? (
                   <section className="space-y-1.5">
-                    <h4 className="text-ui-sm font-medium text-foreground-subtlest">
+                    <h4 className="text-ui-sm font-semibold text-foreground-subtle">
                       参数
                     </h4>
                     {parametersJson ? (
