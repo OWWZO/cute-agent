@@ -249,7 +249,11 @@ export default function ChatWorkspaceLayout({
             // 外壳浅底从这条缝里透出来当分界。
             // 关闭时不卸载：宽度随面板一起过渡到 0，避免 4px 瞬跳；
             // disabled 同时让它退出 Tab 顺序、不可拖。
-            "cute-workspace-resizer group/handle relative z-10 flex h-full shrink-0 touch-none items-center justify-center bg-transparent outline-none transition-[width,opacity] duration-[var(--duration-slow)]",
+            "cute-workspace-resizer group/handle relative z-10 flex h-full shrink-0 touch-none items-center justify-center bg-transparent outline-none transition-[width,opacity]",
+            // 打开 320ms / 关闭 220ms，与面板进出时长一致。
+            hasWorkspaceLayout
+              ? "duration-[var(--duration-slow)]"
+              : "duration-[var(--duration-panel-close)]",
             hasWorkspaceLayout
               ? "w-1 cursor-ew-resize opacity-100"
               : "pointer-events-none w-0 cursor-default opacity-0",

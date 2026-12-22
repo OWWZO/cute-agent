@@ -22,6 +22,7 @@ const MIRROR: Record<keyof typeof DURATION, string> = {
   dropdown: "duration-dropdown",
   layerExit: "duration-layer-exit",
   panel: "duration-panel",
+  panelClose: "duration-panel-close",
   modal: "duration-modal",
   message: "duration-message",
   fast: "duration-fast",

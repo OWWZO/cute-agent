@@ -62,22 +62,46 @@ export const SubAgentToolCall = memo(function SubAgentToolCall({
   const agentName = sub.subagentType || "";
   const agentColor = agentName ? resolveSubagentColorFromName(agentName) : null;
 
-  // 摘要行动态文案：运行中显示最新过程增量/进度行，结束后用 subagent_end 的摘要，
-  // 都没有时退回静态 description。ToolRow 内部按 arg 变化做上滚动画，这里只给文案。
+  /**
+   * 行身份标识：并行派发多个子 Agent 时，旧版主文是实时进度行，
+   * 三行经常同为「Calling …」分不清谁是谁。现在主文固定为任务
+   * 摘要（description，缺失时取 prompt 首行），进度/终态摘要退到
+   * 次级文本，chip 带短 ID——同名同任务也能靠 #xxxx 区分。
+   */
   const lastProgressLine =
     sub.progressLines.length > 0
       ? sub.progressLines[sub.progressLines.length - 1]
       : "";
-  const summaryText =
+  const promptFirstLine =
+    sub.prompt
+      .split("\n")
+      .map((line) => line.trim())
+      .find(Boolean) ?? "";
+  // prompt 里写了分工角度时把角度提出来当身份的一部分
+  // （「角度：性能」「【视角】安全」这类派发写法）。
+  const angleMatch = `${sub.description}\n${sub.prompt}`.match(
+    /(?:【(?:角度|视角|分工)】|(?:角度|视角|分工)[:：])\s*([^\n，。；;]{1,16})/
+  );
+  const angle = angleMatch?.[1]?.trim() ?? "";
+  const taskSummary = sub.description || promptFirstLine || sub.summary;
+  const liveDetail =
     sub.status === "running"
-      ? sub.liveText || lastProgressLine || sub.description
-      : sub.summary || sub.description;
+      ? sub.liveText || lastProgressLine
+      : sub.summary;
+  const secondaryText =
+    liveDetail && liveDetail !== taskSummary ? liveDetail : "";
+  const shortIdSource = sub.agentId || sub.childSessionId || toolCallId;
+  const shortId = shortIdSource
+    ? `#${shortIdSource.replace(/[^a-zA-Z0-9]/g, "").slice(-4)}`
+    : "";
   /**
    * 同步 / 后台是**同一张卡**（用户口径：异步不要另起一套视觉）。
    * 后台只在摘要行尾部挂一个静态 chip 做区分，运行细节统一走右上角「智能体」面板
    * 与右侧工作区的子智能体 tab —— 不在时间线里再铺一层过程盒子。
    */
-  const backgroundChip = sub.runInBackground ? "后台" : "";
+  const backgroundChip = [sub.runInBackground ? "后台" : "", shortId]
+    .filter(Boolean)
+    .join(" · ");
 
   const openDetail = () => {
     onOpenAgent?.(previewRef, model);
@@ -90,16 +114,22 @@ export const SubAgentToolCall = memo(function SubAgentToolCall({
       name={toolLabel("task")}
       kindDetail={
         agentName && agentColor ? (
-          <span
-            className={cn("cute-agent-name", `is-${agentColor}`)}
-            title={agentName}
-          >
+          <span className={cn("cute-agent-name", `is-${agentColor}`)}>
             {agentName}
           </span>
         ) : undefined
       }
-      separator={summaryText ? "·" : undefined}
-      arg={summaryText || ""}
+      separator={taskSummary ? "·" : undefined}
+      arg={
+        angle && !taskSummary.includes(angle)
+          ? `【${angle}】${taskSummary}`
+          : taskSummary || ""
+      }
+      secondary={
+        secondaryText ? (
+          <span className="cute-tool-row-secondary">{secondaryText}</span>
+        ) : undefined
+      }
       chip={backgroundChip}
       // 失败原因走 ToolRow 的富提示卡（悬停「执行失败」看原文），不再往时间线里塞错误行
       statusTitle={sub.errorMsg || undefined}

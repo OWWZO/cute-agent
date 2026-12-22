@@ -31,6 +31,8 @@ import {
 } from "@/services/llmModelAdmin";
 import { toast } from "sonner";
 import { SimpleTooltip } from "@/components/ui/tooltip";
+import { SearchField } from "@/components/ui/search-field";
+import { HighlightText } from "@/components/ui/highlight-text";
 import { motion } from "motion/react";
 import { SPRING_SOFT, useMotionConfig } from "@/lib/motion";
 
@@ -199,6 +201,17 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
   const [probing, setProbing] = useState(false);
   const [testResult, setTestResult] = useState<TestResult | null>(null);
   const [selectedId, setSelectedId] = useState<string>("");
+  const [query, setQuery] = useState("");
+  // 搜索筛选：按模型名/标识/用途/API id 过滤左栏，编辑器选中态不受影响。
+  const filteredModels = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return models;
+    return models.filter((m) =>
+      [m.modelName, m.modelId, m.modelUsage, m.apiId].some((field) =>
+        field?.toLowerCase().includes(q)
+      )
+    );
+  }, [models, query]);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [addForm, setAddForm] = useState<EditorState>(() => EMPTY_EDITOR());
@@ -471,69 +484,62 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
       return;
     }
     const modelId = model.id;
-    confirm({
-      title: "删除模型",
-      content: `确认删除「${model.modelId}」配置 #${model.id}？删除后可在提示里撤销；若无其它模型共用其 API，将一并删除凭据配置。`,
-      okText: "删除",
-      danger: true,
-      onOk: () => {
-        // 撤销窗口内不发删除请求：先本地移除，点撤销原样恢复，
-        // 窗口结束才真删，失败整体恢复并给重试。
-        const prevModels = models;
-        const prevSelectedId = selectedId;
-        const prevEditor = editor;
-        const prevSnapshot = editorSnapshot;
-        const remaining = models.filter((m) => m.id !== modelId);
-        setModels(remaining);
-        if (selectedId === modelKey(model)) {
-          const next = remaining[0];
-          setSelectedId(next ? modelKey(next) : "");
-          const nextEditor = next
-            ? toEditor(next, apiMap.get(next.apiId))
-            : null;
-          setEditor(nextEditor);
-          setEditorSnapshot(nextEditor);
-          setEditorErrors({});
-        }
-        const restore = () => {
-          setModels(prevModels);
-          setSelectedId(prevSelectedId);
-          setEditor(prevEditor);
-          setEditorSnapshot(prevSnapshot);
-        };
-        let undone = false;
-        const timer = window.setTimeout(() => {
-          if (undone) return;
-          void (async () => {
-            try {
-              const apiId = model.apiId;
-              await llmModelAdminApi.deleteModel(modelId);
-              if (apiId) {
-                const stillUsed = prevModels.some(
-                  (m) => m.apiId === apiId && m.id !== model.id,
-                );
-                if (!stillUsed) {
-                  await llmModelAdminApi.deleteApi(apiId).catch(() => undefined);
-                }
-              }
-              await refresh(undefined, undefined, editorDirty);
-            } catch (error) {
-              restore();
-              toastErrorWithRetry(
-                error instanceof Error
-                  ? error.message
-                  : "删除失败，已恢复该模型",
-                () => onDelete(model)
-              );
+    // 删除去 confirm 只留撤销：本地先移除，5s 内可撤销，窗口结束才真删（含凭据清理）。
+    // 撤销窗口内不发删除请求：先本地移除，点撤销原样恢复，
+    // 窗口结束才真删，失败整体恢复并给重试。
+    const prevModels = models;
+    const prevSelectedId = selectedId;
+    const prevEditor = editor;
+    const prevSnapshot = editorSnapshot;
+    const remaining = models.filter((m) => m.id !== modelId);
+    setModels(remaining);
+    if (selectedId === modelKey(model)) {
+      const next = remaining[0];
+      setSelectedId(next ? modelKey(next) : "");
+      const nextEditor = next
+        ? toEditor(next, apiMap.get(next.apiId))
+        : null;
+      setEditor(nextEditor);
+      setEditorSnapshot(nextEditor);
+      setEditorErrors({});
+    }
+    const restore = () => {
+      setModels(prevModels);
+      setSelectedId(prevSelectedId);
+      setEditor(prevEditor);
+      setEditorSnapshot(prevSnapshot);
+    };
+    let undone = false;
+    const timer = window.setTimeout(() => {
+      if (undone) return;
+      void (async () => {
+        try {
+          const apiId = model.apiId;
+          await llmModelAdminApi.deleteModel(modelId);
+          if (apiId) {
+            const stillUsed = prevModels.some(
+              (m) => m.apiId === apiId && m.id !== model.id,
+            );
+            if (!stillUsed) {
+              await llmModelAdminApi.deleteApi(apiId).catch(() => undefined);
             }
-          })();
-        }, 5000);
-        toastDeletedWithUndo("模型已删除", () => {
-          undone = true;
-          window.clearTimeout(timer);
+          }
+          await refresh(undefined, undefined, editorDirty);
+        } catch (error) {
           restore();
-        });
-      },
+          toastErrorWithRetry(
+            error instanceof Error
+              ? error.message
+              : "删除失败，已恢复该模型",
+            () => onDelete(model)
+          );
+        }
+      })();
+    }, 5000);
+    toastDeletedWithUndo("模型已删除", () => {
+      undone = true;
+      window.clearTimeout(timer);
+      restore();
     });
   };
 
@@ -658,10 +664,20 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                     已接入模型
                   </div>
                   <div className="workspace-admin-section-meta">
-                    {models.length} 个配置
+                    {query.trim()
+                      ? `${filteredModels.length} / ${models.length} 个配置`
+                      : `${models.length} 个配置`}
                   </div>
                 </div>
               </div>
+              <SearchField
+                value={query}
+                onValueChange={setQuery}
+                placeholder="搜索模型"
+                aria-label="搜索模型"
+                resultCount={filteredModels.length}
+                wrapperClassName="mb-2"
+              />
               <div className="workspace-admin-list" aria-busy={loading || undefined}>
                 {loading && models.length === 0 ? (
                   <div className="workspace-admin-empty">
@@ -669,7 +685,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                     <span role="status">加载中…</span>
                   </div>
                 ) : null}
-                {models.map((m) => {
+                {filteredModels.map((m) => {
                   const active = modelKey(m) === selectedId;
                   const enabled = (m.status ?? 1) === 1;
                   const isFallback = isFallbackModelUsage(m.modelUsage);
@@ -705,11 +721,16 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                             )}
                           />
                           <span className="workspace-admin-list-item-title">
-                            {isFallback
-                              ? m.modelName
-                              : m.modelUsage && m.modelUsage !== "default"
-                                ? m.modelUsage
-                                : m.modelName}
+                            <HighlightText
+                              text={
+                                isFallback
+                                  ? m.modelName
+                                  : m.modelUsage && m.modelUsage !== "default"
+                                    ? m.modelUsage
+                                    : m.modelName
+                              }
+                              query={query}
+                            />
                           </span>
                           <Badge
                             variant="secondary"
@@ -724,7 +745,11 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                         </div>
                         <div className="workspace-admin-list-item-meta pl-3.5">
                           <span className="workspace-admin-list-item-code">
-                              #{m.id ?? "—"} · {m.modelName || "未设置模型标识"}
+                              #{m.id ?? "—"} ·{" "}
+                              <HighlightText
+                                text={m.modelName || "未设置模型标识"}
+                                query={query}
+                              />
                           </span>
                         </div>
                       </button>
@@ -740,7 +765,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                         <span className="inline-flex">
                           <Button
                             type="button"
-                            variant="danger-ghost" size="icon-sm" className="workspace-admin-model-delete"
+                            variant="ghost" size="icon-sm" className="workspace-admin-model-delete text-chat-text-muted hover:text-danger"
                             onClick={() => onDelete(m)}
                             disabled={readOnly || m.id == null}
                             aria-label={`删除模型 ${m.modelId} 配置 ${m.id}`}
@@ -752,6 +777,20 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                     </div>
                   );
                 })}
+                {!loading && query.trim() && filteredModels.length === 0 && models.length > 0 ? (
+                  <div className="workspace-admin-empty">
+                    <p>没有匹配「{query.trim()}」的模型</p>
+                    <Button
+                      type="button"
+                      variant="action-outline"
+                      size="sm"
+                      className="mt-2"
+                      onClick={() => setQuery("")}
+                    >
+                      清除搜索
+                    </Button>
+                  </div>
+                ) : null}
                 {!loading && !loadError && models.length === 0 ? (
                   <div className="workspace-admin-empty">
                     <p>暂无模型</p>

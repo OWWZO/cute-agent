@@ -7,7 +7,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { copyToClipboard } from "@/utils";
-import { toast } from "sonner";
+import { toastErrorOnce } from "@/lib/toastActions";
 
 /**
  * 失败 / 停止状态词的富提示卡（对齐 ZCode `ToolLayout.tsx:240-293`）。
@@ -37,7 +37,7 @@ export function ToolFailureTip({ label, text }: { label: string; text: string })
       }
       void copyToClipboard(text).then((ok) => {
         if (!ok) {
-          toast.error("复制失败，请手动复制");
+          toastErrorOnce("复制失败，请手动复制");
           return;
         }
         setCopied(true);

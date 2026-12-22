@@ -262,16 +262,20 @@ const scanFile = async (file) => {
  * - xsLabel3：text-ui-xs(10px) 与 label-3 弱色同行（DESIGN §16 明文禁止新增）
  * - rounded2xl：rounded-2xl(22px dialog 档) 串档使用
  * - maxWOffLadder：容器阶梯（760/920/1180/1400 或 --container-*）外的 max-w
+ * - nativeTitle：JSX title= 属性（原生 title 与组件 title prop 混计，
+ *   2026-12-22 对称降噪批从 171 降到 126 后冻结；新增提示走
+ *   SimpleTooltip，组件 prop 的 title 也计入以防借道回涨）
  */
 const COUNT_BASELINES = {
   fontMedium: 21,
   xsLabel3: 0,
   rounded2xl: 1,
   maxWOffLadder: 77,
+  nativeTitle: 126,
 };
 
 const countDebt = async (files) => {
-  const counts = { fontMedium: 0, xsLabel3: 0, rounded2xl: 0, maxWOffLadder: 0 };
+  const counts = { fontMedium: 0, xsLabel3: 0, rounded2xl: 0, maxWOffLadder: 0, nativeTitle: 0 };
   for (const file of files) {
     const name = rel(file);
     if (name.endsWith(".test.ts") || name.endsWith(".test.tsx")) continue;
@@ -303,6 +307,9 @@ const countDebt = async (files) => {
       counts.maxWOffLadder += [
         ...line.matchAll(/\bmax-w-(?:xs|sm|md|lg|xl|2xl|3xl|4xl|5xl|6xl|7xl)\b/g),
       ].length;
+      if (name.endsWith(".tsx")) {
+        counts.nativeTitle += [...line.matchAll(/\stitle=(?:\{|")/g)].length;
+      }
     }
   }
   return counts;
@@ -362,7 +369,8 @@ const main = async () => {
         `counts fontMedium=${counts.fontMedium}/${COUNT_BASELINES.fontMedium} ` +
         `xsLabel3=${counts.xsLabel3}/${COUNT_BASELINES.xsLabel3} ` +
         `rounded2xl=${counts.rounded2xl}/${COUNT_BASELINES.rounded2xl} ` +
-        `maxWOffLadder=${counts.maxWOffLadder}/${COUNT_BASELINES.maxWOffLadder})`
+        `maxWOffLadder=${counts.maxWOffLadder}/${COUNT_BASELINES.maxWOffLadder} ` +
+        `nativeTitle=${counts.nativeTitle}/${COUNT_BASELINES.nativeTitle})`
     );
     return;
   }

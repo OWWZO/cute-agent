@@ -37,6 +37,7 @@ import { PlanView, PlanViewAction } from "../PlanView";
 import { copyToClipboard, downloadFile } from "@/utils";
 import { toFilePreviewUrl } from "@/utils/fileUrl";
 import { toast } from "sonner";
+import { toastErrorOnce } from "@/lib/toastActions";
 import { iconType } from "@/utils/constants";
 import type { AgentToolCardModel } from "@/conversation/render/toolCardModel";
 import type { ToolPreviewRef } from "@/conversation/render/toolPreviewRef";
@@ -1296,7 +1297,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     // 等剪贴板真结果再报成功：被拒时如实提示，不让用户粘到旧内容。
     const ok = await copyToClipboard(downloadUrl);
     if (ok) toast.success("链接已复制");
-    else toast.error("复制失败，请手动复制链接");
+    else toastErrorOnce("复制失败，请手动复制链接");
   });
 
   const selectedKind = resolveFileKind(selectedFile?.type, selectedFile?.name);

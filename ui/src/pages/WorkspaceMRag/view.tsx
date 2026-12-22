@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { Spinner } from "@/components/ui/spinner";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,7 @@ import {
 import { motion, AnimatePresence } from "motion/react";
 import { DURATION, DURATION_PANEL, EASE_OUT, useEnterTransition } from "@/lib/motion";
 import { EmptyState } from "@/components/ui/empty-state";
-import { toast } from "sonner";
+import { toastErrorOnce } from "@/lib/toastActions";
 import type {
   KnowledgeBase,
   KnowledgeBaseFile,
@@ -272,12 +273,15 @@ function FileRecordRow(props: {
               {statusMeta.label}
             </span>
             {file.errorMessage ? (
-              <span
-                className="shrink-0 text-danger"
-                title={file.errorMessage}
-              >
-                <CircleAlert className="h-3.5 w-3.5" aria-hidden="true" />
-              </span>
+              <SimpleTooltip label={file.errorMessage}>
+                <span
+                  className="shrink-0 text-danger"
+                  role="img"
+                  aria-label={`处理失败：${file.errorMessage}`}
+                >
+                  <CircleAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+              </SimpleTooltip>
             ) : null}
           </div>
           <div className="mt-0.5 flex items-center gap-1.5 truncate text-ui-sm text-chat-text-soft">
@@ -293,49 +297,57 @@ function FileRecordRow(props: {
 
         <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
           {isWebSource ? (
+            <SimpleTooltip label="打开原链接">
             <a
               href={file.sourceUrl}
               target="_blank"
               rel="noreferrer"
               className="flex h-7 w-7 items-center justify-center rounded-md text-chat-text-muted transition-colors hover:bg-chat-surface-soft hover:text-chat-text"
-              title="打开原链接"
+              aria-label="打开原链接"
             >
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
+              </SimpleTooltip>
           ) : (
             <>
               {file.previewUrl && (
+                <SimpleTooltip label="预览">
                 <a
                   href={file.previewUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="flex h-7 w-7 items-center justify-center rounded-md text-chat-text-muted transition-colors hover:bg-chat-surface-soft hover:text-chat-text"
-                  title="预览"
+                  aria-label="预览"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                 </a>
+                  </SimpleTooltip>
               )}
               {file.downloadUrl && (
+                <SimpleTooltip label="下载">
                 <a
                   href={file.downloadUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="flex h-7 w-7 items-center justify-center rounded-md text-chat-text-muted transition-colors hover:bg-chat-surface-soft hover:text-chat-text"
-                  title="下载"
+                  aria-label="下载"
                 >
                   <Download className="h-3.5 w-3.5" />
                 </a>
+                  </SimpleTooltip>
               )}
             </>
           )}
-          <Button variant="danger-ghost" size="icon-xs"
+          <SimpleTooltip label="删除资料">
+          <Button variant="ghost" size="icon-xs"
             type="button"
             onClick={() => onDelete(file.id)}
             className="flex h-7 w-7 items-center justify-center rounded-md text-chat-text-muted transition-colors hover:bg-danger-soft hover:text-danger"
-            title="删除"
+            aria-label="删除资料"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </Button>
+          </SimpleTooltip>
         </div>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2 pl-10 text-ui-sm text-chat-text-soft">
@@ -655,7 +667,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
     if (!queryAnswer) return;
     const ok = await copyToClipboard(queryAnswer);
     if (!ok) {
-      toast.error("复制失败，请手动复制");
+      toastErrorOnce("复制失败，请手动复制");
       return;
     }
     setCopied(true);
@@ -730,15 +742,16 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
               ) : null}
             </button>
             {hasQueryResult ? (
+              <SimpleTooltip label="清空回答">
               <button
                 type="button"
                 onClick={onClearQueryResult}
                 className="mrag-header-icon-button"
-                title="清空回答"
                 aria-label="清空回答"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
+              </SimpleTooltip>
             ) : null}
           </div>
         }
@@ -795,14 +808,16 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                     />
                     {!querying ? (
                       <div className="mt-8 flex items-center gap-1 text-chat-text-muted">
+                        <SimpleTooltip label={copied ? "已复制" : "复制"}>
                         <Button variant="ghost" size="icon-sm"
                           type="button"
                           onClick={handleCopyAnswer}
                           className="flex h-8 w-8 items-center justify-center rounded-lg transition hover:bg-chat-surface-soft hover:text-chat-text"
-                          title={copied ? "已复制" : "复制"}
+                          aria-label={copied ? "已复制" : "复制回答"}
                         >
                           <Copy className="h-4 w-4" />
                         </Button>
+                        </SimpleTooltip>
                       </div>
                     ) : null}
                   </article>
@@ -923,9 +938,9 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                     type="button"
                     onClick={() => setIsEvidenceOpen(true)}
                     className="inline-flex h-8 max-w-[180px] items-center gap-1.5 truncate rounded-full bg-chat-surface-soft px-2.5 text-ui-sm text-chat-text-soft transition hover:text-chat-text"
-                    title={
+                    aria-label={
                       selectedKnowledgeBase
-                        ? selectedKnowledgeBase.name
+                        ? `知识源：${selectedKnowledgeBase.name}`
                         : "选择知识源"
                     }
                   >
@@ -963,16 +978,19 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                       停止
                     </Button>
                   ) : (
+                    <SimpleTooltip label="开始提问">
+                    <span className="inline-flex">
                     <Button variant="plain" size="icon"
                       type="button"
                       onClick={handleSubmit}
                       disabled={!selectedKnowledgeBase || !question.trim()}
                       className="mrag-send-button flex h-9 w-9 items-center justify-center rounded-full border-action bg-action text-text-on-accent transition hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-35"
-                      title="开始提问"
                       aria-label="开始提问"
                     >
                       <SendHorizontal className="h-4 w-4" />
                     </Button>
+                    </span>
+                    </SimpleTooltip>
                   )}
                 </div>
               </div>

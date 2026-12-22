@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { MessageSquareTextIcon, MousePointer2Icon, QuoteIcon, XIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import type { ComposerPromptContextState } from "@/hooks/useComposerPromptContexts";
 
 const CHIP_CLASS =
@@ -20,7 +21,8 @@ function ChipShell({
   onRemove: () => void;
 }) {
   return (
-    <div className={CHIP_CLASS} title={subtitle ? `${title}\n${subtitle}` : title}>
+    <SimpleTooltip label={subtitle ? `${title} · ${subtitle}` : title}>
+    <div className={CHIP_CLASS}>
       <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-surface-sunken">
         {icon}
       </span>
@@ -35,7 +37,6 @@ function ChipShell({
       <button
         type="button"
         aria-label={removeLabel}
-        title={removeLabel}
         className="relative flex size-5 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors before:absolute before:-inset-1 before:content-[''] hover:bg-hover hover:text-text"
         onClick={(event) => {
           event.stopPropagation();
@@ -45,6 +46,7 @@ function ChipShell({
         <XIcon className="size-3" />
       </button>
     </div>
+    </SimpleTooltip>
   );
 }
 

@@ -7,7 +7,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import {
   createContext,
@@ -173,10 +173,10 @@ export const ReasoningTrigger = memo(
               {getThinkingMessage(isStreaming, duration)}
             </div>
             <motion.div
-              animate={{ rotate: isOpen ? 180 : 0 }}
+              animate={{ rotate: isOpen ? 90 : 0 }}
               transition={chevronTransition}
             >
-              <ChevronDownIcon className="size-4" />
+              <ChevronRightIcon className="size-4" />
             </motion.div>
           </>
         )}

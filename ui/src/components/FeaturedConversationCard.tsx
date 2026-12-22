@@ -1,5 +1,6 @@
 import dayjs from "dayjs";
 import { ArrowUpRight } from "lucide-react";
+import { FadeImage } from "@/components/ui/fade-image";
 import { Link } from "react-router-dom";
 import type { ReactNode } from "react";
 
@@ -149,7 +150,7 @@ export default function FeaturedConversationCard(
           className={`relative h-20 w-20 shrink-0 overflow-hidden rounded-md sm:h-24 sm:w-28 ${PLACEHOLDER_GRADIENT}`}
         >
           {card.coverUrl ? (
-            <img
+            <FadeImage
               src={card.coverUrl}
               alt={card.title}
               className="h-full w-full object-cover transition duration-[var(--duration-slow)] group-hover:scale-[1.04]"
@@ -195,7 +196,7 @@ export default function FeaturedConversationCard(
     >
       <div className={`relative aspect-[16/5] overflow-hidden ${PLACEHOLDER_GRADIENT}`}>
         {card.coverUrl ? (
-          <img
+          <FadeImage
             src={card.coverUrl}
             alt={card.title}
             className="h-full w-full object-cover transition duration-[var(--duration-slow)] group-hover:scale-[1.03]"

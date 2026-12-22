@@ -448,6 +448,33 @@
   box-shadow: var(--shadow-xs);
 }
 
+/* tab 指示滑块（能力库）：选中底色由 layoutId 滑块承担，tab 本身
+   透明，滑块在两 tab 间滑动而不是底色瞬切。 */
+.workspace-admin-tab-slider {
+  position: relative;
+}
+
+.workspace-admin-tab-slider[data-active="true"] {
+  background: transparent;
+  box-shadow: none;
+}
+
+.workspace-admin-tab-indicator {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--apple-bg-elevated-2);
+  box-shadow: var(--shadow-xs);
+}
+
+.workspace-admin-tab-content {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .workspace-admin-tab:focus-visible {
   outline: none;
   box-shadow: var(--p-focus-ring);

@@ -10,7 +10,6 @@ import {
   ChevronRightIcon,
   CirclePauseIcon,
   MinusIcon,
-  TriangleAlertIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePinScrollOnToggle } from "@/hooks/usePinScrollOnToggle";
@@ -52,14 +51,15 @@ const STATUS_LABEL: Record<ToolRowStatus, string> = {
 
 /**
  * 状态形状标记：运行中蓝点脉冲 / 等待确认橙色暂停 / 成功绿勾 /
- * 失败红三角 / 停止灰减号。形状先行，颜色只做第二信号（HIG feedback）。
+ * 失败红点 / 停止灰减号。失败降噪后只留一个红点 + 灰字状态词，
+ * 不再整行红底 + 红三角（连续失败时整屏红，真正的错误反而看不见）。
  */
 function ToolStatusMark({ status }: { status: ToolRowStatus }) {
   const label = STATUS_LABEL[status];
-  if (status === "running") {
+  if (status === "running" || status === "error") {
     return (
       <span
-        className="cute-tool-row-mark is-running"
+        className={`cute-tool-row-mark is-${status}`}
         role="img"
         aria-label={label}
       />
@@ -70,9 +70,7 @@ function ToolStatusMark({ status }: { status: ToolRowStatus }) {
       ? CirclePauseIcon
       : status === "ok"
         ? CheckIcon
-        : status === "error"
-          ? TriangleAlertIcon
-          : MinusIcon;
+        : MinusIcon;
   return (
     <span
       className={`cute-tool-row-mark is-${status}`}

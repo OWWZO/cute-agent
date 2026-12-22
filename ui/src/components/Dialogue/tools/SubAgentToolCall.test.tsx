@@ -83,4 +83,37 @@ describe("SubAgentToolCall stable identity", () => {
     expect(html).not.toContain("outputFile");
     expect(html).not.toContain("output_file");
   });
+
+  it("并行同名子 Agent 靠任务摘要+角度+短 ID 区分，不再三行相同", () => {
+    const render = (agentId: string, angle: string) => {
+      const model = toAgentToolCardModel(
+        toToolCardModel(
+          subagentRow({
+            toolCallId: `call-${agentId}`,
+            agentId,
+            description: "审查前端",
+            agentName: "Explore",
+            subAgentPhase: "running",
+            subAgentLiveText: "Calling bash…",
+            input: { prompt: `角度：${angle}，审查前端细节` },
+          })
+        )
+      );
+      if (!model) throw new Error("expected agent card model");
+      return renderToStaticMarkup(
+        <SubAgentToolCall
+          model={model}
+          previewRef={toolPreviewRefFromModel(model)}
+        />
+      );
+    };
+    const a = render("agent-aaaa1111", "性能");
+    const b = render("agent-bbbb2222", "无障碍");
+    // 主文是任务摘要+角度，进度退次级；短 ID 不同
+    expect(a).toContain("【性能】审查前端");
+    expect(b).toContain("【无障碍】审查前端");
+    expect(a).toContain("#1111");
+    expect(b).toContain("#2222");
+    expect(a).toContain("Calling bash…");
+  });
 });

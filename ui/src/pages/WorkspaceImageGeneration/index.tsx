@@ -1,4 +1,8 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { DURATION, EASE_OUT, prefersReducedMotion } from "@/lib/motion";
+import { FadeImage } from "@/components/ui/fade-image";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { useDrawerFocusTrap } from "@/hooks/useDrawerFocusTrap";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -52,13 +56,13 @@ function ResultImageCard({
         type="button"
         onClick={() => onPreview(url)}
         className="absolute inset-0 z-10 h-full w-full cursor-zoom-in"
-        title="预览"
         aria-label={`预览 ${label}`}
       />
       <div className="h-full w-full" style={checkerboardStyle}>
-        <img
+        <FadeImage
           src={url}
           alt={label}
+          loading="lazy"
           className="pointer-events-none h-full w-full object-cover transition duration-[var(--duration-slow)] group-hover:scale-[1.03]"
         />
       </div>
@@ -70,12 +74,46 @@ function ResultImageCard({
             rel="noreferrer"
             onClick={(event) => event.stopPropagation()}
             className="pointer-events-auto inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface-raised/95 text-text shadow-sm"
-            title="下载"
+            aria-label="下载图片"
           >
             <Download className="h-3.5 w-3.5" />
           </a>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * 生成中占位：与结果图同尺寸（aspect-square）占住网格第一格，
+ * 不确定进度条 + 已等待秒数，结果到位直接替换不跳版。
+ * 不伪造百分比——后端没有真实进度，只报等待时长。
+ */
+function GeneratingPlaceholder() {
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => {
+      setElapsed(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <div
+      role="status"
+      aria-label="正在生成图像"
+      className="flex aspect-square flex-col items-center justify-center gap-3 overflow-hidden rounded-xl border border-line bg-surface-sunken px-4 shadow-sm"
+    >
+      <Sparkles className="h-5 w-5 animate-pulse text-action" aria-hidden />
+      <div className="text-ui-caption text-text-muted">
+        正在生成…{elapsed > 0 ? ` 已等待 ${elapsed} 秒` : ""}
+      </div>
+      <div
+        aria-hidden
+        className="h-1 w-3/4 overflow-hidden rounded-full bg-fill-2"
+      >
+        <div className="cute-progress-indeterminate h-full w-1/3 rounded-full bg-action" />
+      </div>
     </div>
   );
 }
@@ -88,24 +126,36 @@ function ImagePreviewModal({
   onClose: () => void;
 }) {
   const modalRef = useRef<HTMLDivElement>(null);
+  const reduce = prefersReducedMotion();
   useDrawerFocusTrap({
     active: Boolean(src),
     containerRef: modalRef,
     onClose,
   });
-
-  if (!src) return null;
+  // 退场冻结最后一张图，避免关闭瞬间先空白。
+  const lastSrcRef = useRef(src);
+  if (src) {
+    lastSrcRef.current = src;
+  }
+  const displaySrc = src ?? lastSrcRef.current;
 
   return (
-    <div
-      ref={modalRef}
-      role="dialog"
-      aria-modal="true"
-      aria-label="图片预览"
-      tabIndex={-1}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 outline-none"
-      onClick={onClose}
-    >
+    <AnimatePresence initial={false}>
+      {src && displaySrc ? (
+        <motion.div
+          key="image-preview"
+          ref={modalRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label="图片预览"
+          tabIndex={-1}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 outline-none"
+          onClick={onClose}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: reduce ? 0 : DURATION.layerExit, ease: EASE_OUT }}
+        >
       <button
         type="button"
         aria-label="关闭预览"
@@ -114,13 +164,19 @@ function ImagePreviewModal({
       >
         <X className="h-4 w-4" />
       </button>
-      <img
-        src={src}
-        alt="预览"
-        className="max-h-[90vh] max-w-[90vw] rounded-md object-contain shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      />
-    </div>
+          <motion.img
+            src={displaySrc}
+            alt="预览"
+            className="max-h-[90vh] max-w-[90vw] rounded-md object-contain shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+            initial={{ opacity: 0, scale: reduce ? 1 : 0.98 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: reduce ? 1 : 0.98 }}
+            transition={{ duration: reduce ? 0 : DURATION.layerExit, ease: EASE_OUT }}
+          />
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
   );
 }
 
@@ -259,13 +315,15 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
             target="_blank"
             rel="noreferrer"
             className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface-raised text-text-muted shadow-xs transition hover:text-text"
-            title="返回"
+            aria-label="返回"
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
         ) : null}
+        <SimpleTooltip label="设置">
         <Button variant="plain" size="icon"
           type="button"
+          aria-label="设置"
           onClick={() => setShowSettings((v) => !v)}
           className={cn(
             "flex h-9 w-9 items-center justify-center rounded-full border bg-surface-raised shadow-xs transition",
@@ -273,10 +331,10 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
               ? "border-action/30 text-action"
               : "border-line text-text-muted hover:text-text"
           )}
-          title="设置"
         >
           <Settings className="h-4 w-4" />
         </Button>
+        </SimpleTooltip>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -291,14 +349,16 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
           {/* capsule composer */}
           <div className="mt-6">
             <div className="flex items-center gap-2 rounded-full border border-line bg-surface-raised px-2 py-1.5 shadow-md">
-              <Button variant="ghost" size="icon"
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-text-muted transition hover:bg-surface-sunken hover:text-text"
-                title="上传参考图"
-              >
-                <Paperclip className="h-4.5 w-4.5" />
-              </Button>
+              <SimpleTooltip label="上传参考图">
+                <Button variant="ghost" size="icon"
+                  type="button"
+                  aria-label="上传参考图"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-text-muted transition hover:bg-surface-sunken hover:text-text"
+                >
+                  <Paperclip className="h-4.5 w-4.5" />
+                </Button>
+              </SimpleTooltip>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -327,7 +387,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                     type="button"
                     onClick={clearMessages}
                     className="hidden h-9 items-center gap-1 rounded-full px-2.5 text-ui-sm text-text-muted transition hover:bg-surface-sunken hover:text-text sm:inline-flex"
-                    title="清空会话"
+                    aria-label="清空会话"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
@@ -337,7 +397,6 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                   onClick={() => void handleSend()}
                   disabled={!prompt.trim() || isGenerating}
                   className="flex h-10 w-10 items-center justify-center rounded-full bg-action text-text-on-accent transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
-                  title="生成"
                   aria-label="生成"
                 >
                   {isGenerating ? (
@@ -455,22 +514,16 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                 </Button>
               </div>
 
-              {isGenerating ? (
-                <div className="mb-4 flex items-center gap-2 rounded-xl border border-line bg-surface-raised px-4 py-4 text-ui-caption text-text-muted">
-                  <Sparkles className="h-4 w-4 animate-pulse text-action" />
-                  正在生成图像...
-                </div>
-              ) : null}
-
               {historyError ? (
                 <Alert variant="destructive" className="mb-4 rounded-xl border border-danger-soft bg-danger-soft px-4 py-3 text-ui-caption text-danger">
                   {historyError}
                 </Alert>
               ) : null}
 
-              {myImages.length > 0 ? (
+              {myImages.length > 0 || isGenerating ? (
                 <>
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                    {isGenerating ? <GeneratingPlaceholder /> : null}
                     {myImages.map((img, index) => (
                       <ResultImageCard
                         key={`${img.messageId}-${img.url}-${index}`}
@@ -505,12 +558,18 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
       </div>
 
       {/* settings panel */}
-      {showSettings ? (
-        <>
+      <>
           <button
             type="button"
             aria-label="关闭设置"
-            className="fixed inset-0 z-30 bg-[oklch(0.2_0.01_60/0.14)]"
+            aria-hidden={!showSettings}
+            tabIndex={showSettings ? 0 : -1}
+            className={cn(
+              "fixed inset-0 z-30 bg-[oklch(0.2_0.01_60/0.14)] transition-opacity ease-out motion-reduce:transition-none",
+              showSettings
+                ? "opacity-100 duration-[var(--duration-slow)]"
+                : "pointer-events-none opacity-0 duration-[var(--duration-panel-close)]"
+            )}
             onClick={() => setShowSettings(false)}
           />
           <aside
@@ -518,8 +577,15 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
             role="dialog"
             aria-modal="true"
             aria-label="生成设置"
+            aria-hidden={!showSettings}
+            inert={!showSettings ? true : undefined}
             tabIndex={-1}
-            className="fixed right-0 top-0 z-40 flex h-full w-full max-w-[340px] flex-col border-l border-line bg-surface-raised shadow-xl outline-none"
+            className={cn(
+              "fixed right-0 top-0 z-40 flex h-full w-full max-w-[340px] flex-col border-l border-line bg-surface-raised shadow-xl outline-none transition-transform ease-out motion-reduce:transition-none",
+              showSettings
+                ? "translate-x-0 duration-[var(--duration-slow)]"
+                : "pointer-events-none translate-x-full duration-[var(--duration-panel-close)]"
+            )}
           >
             <div className="flex items-center justify-between border-b border-line px-4 py-4">
               <div>
@@ -573,8 +639,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
               </label>
             </div>
           </aside>
-        </>
-      ) : null}
+      </>
 
       {/* mask editor overlay */}
       {editingImage && (

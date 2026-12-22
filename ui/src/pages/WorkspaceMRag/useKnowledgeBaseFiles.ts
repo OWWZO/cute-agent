@@ -1,6 +1,5 @@
 import type { ChangeEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { confirm } from "@/components/ui/confirm-dialog";
 
 import {
   addWebUrlToKnowledgeBase,
@@ -205,48 +204,39 @@ export function useKnowledgeBaseFiles(
         return;
       }
 
-      confirm({
-        title: "确认删除这条资料吗？",
-        content:
-          "删除后会移除对应的文件记录和已写入的向量数据。删除后可在提示里撤销。",
-        okText: "确认删除",
-        cancelText: "取消",
-        danger: true,
-        onOk() {
-          // 撤销窗口内不发删除请求：先本地移除，撤销原样恢复，
-          // 窗口结束才真删并刷新，失败恢复并给重试。
-          const prevFiles = files;
-          setFiles(files.filter((file) => file.id !== fileId));
-          if (activeFullContentFileId === fileId) {
-            resetFullContentState();
-          }
-          let undone = false;
-          const timer = window.setTimeout(() => {
-            if (undone) return;
-            void (async () => {
-              try {
-                await deleteKnowledgeBaseFiles(toolBaseUrl, {
-                  kbId: selectedKnowledgeBaseId,
-                  fileIds: [fileId],
-                });
-                await refreshFiles(selectedKnowledgeBaseId, { silent: true });
-              } catch (error) {
-                setFiles(prevFiles);
-                toastErrorWithRetry(
-                  error instanceof Error
-                    ? error.message
-                    : "删除失败，已恢复该资料",
-                  () => handleDeleteFile(fileId)
-                );
-              }
-            })();
-          }, 5000);
-          toastDeletedWithUndo("资料已删除", () => {
-            undone = true;
-            window.clearTimeout(timer);
+      // 删除去 confirm 只留撤销：本地先移除，5s 内可撤销，窗口结束才真删（含向量数据）。
+      // 撤销窗口内不发删除请求：先本地移除，撤销原样恢复，
+      // 窗口结束才真删并刷新，失败恢复并给重试。
+      const prevFiles = files;
+      setFiles(files.filter((file) => file.id !== fileId));
+      if (activeFullContentFileId === fileId) {
+        resetFullContentState();
+      }
+      let undone = false;
+      const timer = window.setTimeout(() => {
+        if (undone) return;
+        void (async () => {
+          try {
+            await deleteKnowledgeBaseFiles(toolBaseUrl, {
+              kbId: selectedKnowledgeBaseId,
+              fileIds: [fileId],
+            });
+            await refreshFiles(selectedKnowledgeBaseId, { silent: true });
+          } catch (error) {
             setFiles(prevFiles);
-          });
-        },
+            toastErrorWithRetry(
+              error instanceof Error
+                ? error.message
+                : "删除失败，已恢复该资料",
+              () => handleDeleteFile(fileId)
+            );
+          }
+        })();
+      }, 5000);
+      toastDeletedWithUndo("资料已删除", () => {
+        undone = true;
+        window.clearTimeout(timer);
+        setFiles(prevFiles);
       });
     },
     [

@@ -196,10 +196,20 @@
     opacity: 0;
     transform: translateX(24px);
     visibility: hidden;
+    /* 关闭 220ms 短于打开 320ms：方向对称（向右滑出），时长不对称，
+       关面板是「收起」不是「欣赏」，不该比打开还慢。 */
     transition:
-      opacity var(--duration-slow) var(--ease-out),
-      transform var(--duration-slow) var(--ease-drawer),
-      visibility 0s linear var(--duration-slow);
+      opacity var(--duration-panel-close) var(--ease-out),
+      transform var(--duration-panel-close) var(--ease-drawer),
+      visibility 0s linear var(--duration-panel-close);
+  }
+  /* 外层 flex 收缩同步 220ms，否则内层已消失、外层还在慢慢挤对话栏。 */
+  .cute-chat-workspace-layout[data-workspace-open="false"] > #chat,
+  .cute-chat-workspace-layout[data-workspace-open="false"] > #workspace {
+    transition:
+      flex-grow var(--duration-panel-close) var(--ease-drawer),
+      flex-basis var(--duration-panel-close) var(--ease-drawer),
+      max-width var(--duration-panel-close) var(--ease-drawer);
   }
 
   /* 首次打开（保活挂载从无到有）也从右侧滑入，而不是瞬现。 */

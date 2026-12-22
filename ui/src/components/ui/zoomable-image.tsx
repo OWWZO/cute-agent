@@ -68,7 +68,8 @@ export function ZoomableImage({
                 ? "min(320px, 80vw)"
                 : undefined,
           }}
-          className={cn("block h-auto max-w-full", !loaded && "bg-muted")}
+          data-loaded={loaded}
+          className={cn("cute-img-fade block h-auto max-w-full", !loaded && "bg-muted")}
         />
         {maskText ? (
           <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/40 text-ui-base text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">

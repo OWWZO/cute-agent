@@ -737,6 +737,7 @@ body {
   --duration-dropdown: 220ms;
   --duration-layer-exit: 150ms;
   --duration-panel: 320ms;
+  --duration-panel-close: 220ms;
   --duration-modal: 380ms;
   --duration-message: 260ms;
   --duration-fast: 140ms;
@@ -800,6 +801,22 @@ body {
   --tw-duration: var(--duration-layer-exit);
   animation-duration: var(--duration-layer-exit);
   transition-duration: var(--duration-layer-exit);
+  /* 退出方向朝触发器收回，与进场起始位移镜像：菜单在触发器下方
+     （side=bottom / 无 side）就向上收，在上方就向下收，左右同理。
+     走 tw-animate 的 exit 变量，animate-out 关键帧直接消费。 */
+  --tw-exit-translate-x: 0;
+  --tw-exit-translate-y: -4px;
+}
+.apple-layer-enter[data-state="closed"][data-side="top"] {
+  --tw-exit-translate-y: 4px;
+}
+.apple-layer-enter[data-state="closed"][data-side="left"] {
+  --tw-exit-translate-x: 4px;
+  --tw-exit-translate-y: 0;
+}
+.apple-layer-enter[data-state="closed"][data-side="right"] {
+  --tw-exit-translate-x: -4px;
+  --tw-exit-translate-y: 0;
 }
 .apple-dialog-enter {
   transition: opacity var(--duration-modal) var(--ease-spring),
@@ -1050,6 +1067,33 @@ body:lang(zh), :lang(zh) body { line-height: 1.7; }
     from { opacity: 0; transform: translateY(4px); }
     to { opacity: 1; transform: translateY(0); }
   }
+  /* 审批条出现时轻弹一次：需要人决策的条子比普通状态条多一档存在感，
+     只播一次（both 停在终态），不循环、不抢输入框焦点。 */
+  .cute-approval-pop {
+    animation: cute-approval-pop var(--duration-dropdown) var(--ease-spring) both;
+  }
+  @keyframes cute-approval-pop {
+    from { opacity: 0; transform: translateY(6px) scale(0.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  /* 图片加载完成淡入：src 到位前透明，onLoad 后切到不透明。
+     调用方负责 loaded 态（data-loaded），这里只管过渡本身。 */
+  .cute-img-fade {
+    opacity: 0;
+    transition: opacity var(--duration-base) var(--ease-out);
+  }
+  .cute-img-fade[data-loaded="true"] {
+    opacity: 1;
+  }
+  /* 不确定进度（生图生成中占位）：一条短杠在轨道里往返，
+     只表达「在工作」不伪造百分比。 */
+  .cute-progress-indeterminate {
+    animation: cute-progress-indeterminate 1.4s var(--ease-in-out) infinite;
+  }
+  @keyframes cute-progress-indeterminate {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(300%); }
+  }
   /* 条件渲染的展开列表：挂载即 grid-rows 0fr->1fr，可打断的高度展开 */
   .cute-expand-enter {
     display: grid;
@@ -1071,7 +1115,14 @@ body:lang(zh), :lang(zh) body { line-height: 1.7; }
   @media (prefers-reduced-motion: reduce) {
     .cute-icon-swap,
     .cute-checkbox-indicator,
-    .cute-composer-bar-enter {
+    .cute-composer-bar-enter,
+    .cute-approval-pop {
+      animation: none;
+    }
+    .cute-img-fade {
+      transition: opacity var(--duration-reduced) ease;
+    }
+    .cute-progress-indeterminate {
       animation: none;
     }
     .cute-expand-enter {

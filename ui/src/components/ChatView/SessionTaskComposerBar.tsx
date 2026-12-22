@@ -1,4 +1,6 @@
-import { FC, memo, useId, useMemo, useState } from "react";
+import { FC, memo, useId, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { DURATION, EASE_OUT, prefersReducedMotion } from "@/lib/motion";
 import {
   CheckCircle2Icon,
   ChevronDownIcon,
@@ -60,19 +62,35 @@ const SessionTaskComposerBar: FC<SessionTaskComposerBarProps> = memo(
     );
     const [open, setOpen] = useState(false);
     const listId = useId();
+    const reduce = prefersReducedMotion();
+    // 退场冻结最后一帧快照，避免任务清空后条先变空白。
+    const lastSnapshotRef = useRef(snapshot);
+    if (snapshot?.tasks.length) {
+      lastSnapshotRef.current = snapshot;
+    }
+    const displaySnapshot = snapshot?.tasks.length
+      ? snapshot
+      : lastSnapshotRef.current;
 
-    if (!snapshot?.tasks.length) {
+    if (!displaySnapshot?.tasks.length) {
       return null;
     }
 
-    const { tasks, total, completed, inProgress } = snapshot;
+    const { tasks, total, completed, inProgress } = displaySnapshot;
     const activeTask = tasks.find((task) => task.status === "in_progress");
     const summary = `${completed}/${total} 完成${
       inProgress > 0 ? ` · ${inProgress} 进行中` : ""
     }`;
 
     return (
-      <div className="cute-composer-bar-enter mb-2 overflow-hidden rounded-xl bg-chat-surface/95 shadow-sm">
+      <AnimatePresence initial={false}>
+        {snapshot?.tasks.length ? (
+          <motion.div
+            key="session-task-bar"
+            className="cute-composer-bar-enter mb-2 overflow-hidden rounded-xl bg-chat-surface/95 shadow-sm"
+            exit={{ opacity: 0, y: reduce ? 0 : -4 }}
+            transition={{ duration: reduce ? 0 : DURATION.layerExit, ease: EASE_OUT }}
+          >
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
@@ -144,7 +162,9 @@ const SessionTaskComposerBar: FC<SessionTaskComposerBarProps> = memo(
           </ul>
           </div>
         ) : null}
-      </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     );
   }
 );

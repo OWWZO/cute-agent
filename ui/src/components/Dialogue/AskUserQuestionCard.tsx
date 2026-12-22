@@ -8,6 +8,7 @@ import {
 } from "react";
 import { ChevronUpIcon, CircleDotIcon, CircleHelpIcon, CircleIcon, MinusIcon, SquareCheckIcon, SquareIcon } from "lucide-react";
 import { toast } from "sonner";
+import { toastErrorWithRetry } from "@/lib/toastActions";
 import { Spinner } from "@/components/ui/spinner";
 import { askUserApi, dispatchAskUserResume } from "@/services/askUser";
 import type { AskUserHitlCardModel } from "@/conversation/render/hitlCardModel";
@@ -161,7 +162,7 @@ const AskUserQuestionCard: FC<AskUserQuestionCardProps> = memo(({ model }) => {
         toast.success("已提交");
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "提交失败");
+      toastErrorWithRetry(error instanceof Error ? error.message : "提交失败", () => void submit());
     } finally {
       setSubmitting(false);
     }

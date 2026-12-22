@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils";
 import { copyToClipboard, downloadFile } from "@/utils";
 import { toast } from "sonner";
+import { toastErrorOnce, toastErrorWithRetry } from "@/lib/toastActions";
 import React, { memo, useMemo, useState } from "react";
 import ActionViewFrame from "./ActionViewFrame";
 import { FilePreviewSwitch } from "../ActionPanel";
@@ -202,9 +203,9 @@ const FileList: React.FC<{
       const data = await response.text();
       const ok = await copyToClipboard(data);
       if (ok) toast.success("复制成功");
-      else toast.error("复制失败，请手动复制");
+      else toastErrorOnce("复制失败，请手动复制");
     } catch {
-      toast.error("读取文件失败，未复制");
+      toastErrorWithRetry("读取文件失败，未复制", () => void copy());
     } finally {
       stopCopying();
     }

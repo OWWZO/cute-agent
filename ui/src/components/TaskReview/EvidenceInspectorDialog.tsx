@@ -3,6 +3,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Alert } from "@/components/ui/alert";
 import { AlertTriangle, ArrowRight, CheckCircle2, Clock3, Copy, Download, FileJson, RotateCcw, Wrench, X } from "lucide-react";
 import { toast } from "sonner";
+import { toastErrorOnce } from "@/lib/toastActions";
 import {
   getTaskReviewEvidence,
   TaskReviewApiError,
@@ -10,6 +11,7 @@ import {
   type TaskReviewEvidenceIndexEntry,
 } from "@/services/taskReview";
 import { cn } from "@/lib/utils";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { formatDurationCompact } from "@/lib/formatDuration";
 import {
   Dialog,
@@ -55,7 +57,7 @@ function EvidencePanel({
       await navigator.clipboard.writeText(text);
       toast.success(`${title}已复制`);
     } catch {
-      toast.error("复制失败，请手动选择内容");
+      toastErrorOnce("复制失败，请手动选择内容");
     }
   };
   const download = () => {
@@ -77,15 +79,19 @@ function EvidencePanel({
           {title}
         </div>
         <div className="flex items-center gap-1">
-          <button
-            type="button"
-            disabled={!text}
-            onClick={download}
-            className="flex size-6 items-center justify-center rounded-full bg-chat-surface-soft text-chat-text-muted transition hover:text-chat-accent disabled:cursor-not-allowed disabled:opacity-40"
-            title={`下载${title}`}
-          >
-            <Download className="size-3" />
-          </button>
+          <SimpleTooltip label={`下载${title}`}>
+            <span className="inline-flex">
+              <button
+                type="button"
+                disabled={!text}
+                onClick={download}
+                aria-label={`下载${title}`}
+                className="flex size-6 items-center justify-center rounded-full bg-chat-surface-soft text-chat-text-muted transition hover:text-chat-accent disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Download className="size-3" />
+              </button>
+            </span>
+          </SimpleTooltip>
           <button
             type="button"
             disabled={!text}
@@ -236,22 +242,26 @@ export function EvidenceInspectorDialog({
             ) : null}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
+            <SimpleTooltip label="下载 JSON">
             <button
               type="button"
+              aria-label="下载 JSON"
               onClick={downloadJson}
               className="flex size-8 items-center justify-center rounded-full bg-chat-surface/80 text-chat-text-muted ring-1 ring-chat-border transition hover:text-chat-accent"
-              title="下载 JSON"
             >
               <Download className="size-3.5" />
             </button>
+            </SimpleTooltip>
+            <SimpleTooltip label="关闭">
             <button
               type="button"
+              aria-label="关闭"
               onClick={() => onOpenChange(false)}
               className="flex size-8 items-center justify-center rounded-full bg-chat-surface/80 text-chat-text-muted ring-1 ring-chat-border transition hover:text-chat-text"
-              title="关闭"
             >
               <X className="size-3.5" />
             </button>
+            </SimpleTooltip>
           </div>
         </div>
 

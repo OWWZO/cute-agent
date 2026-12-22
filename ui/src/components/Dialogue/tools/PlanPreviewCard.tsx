@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { OpenUiMarkdown } from "@/components/openui/OpenUiMarkdown";
 import { copyToClipboard } from "@/utils";
-import { toast } from "sonner";
+import { toastErrorOnce } from "@/lib/toastActions";
 
 type PlanPreviewCardProps = {
   markdown: string;
@@ -61,7 +61,7 @@ export function PlanPreviewCard({
   const handleCopy = async () => {
     const ok = await copyToClipboard(markdown);
     if (!ok) {
-      toast.error("复制失败，请手动复制");
+      toastErrorOnce("复制失败，请手动复制");
       return;
     }
     setCopiedMarkdown(markdown);

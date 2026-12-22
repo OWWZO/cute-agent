@@ -17,6 +17,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { copyToClipboard } from "@/utils";
 import Loading from "./Loading";
 import DocumentFallback from "./DocumentFallback";
@@ -660,7 +661,6 @@ const PptxViewer: React.FC<{ data: ArrayBuffer; className?: string }> = ({
             type="button"
             aria-pressed={selectionMode}
             aria-label={selectionMode ? "退出元素选择" : "选择元素"}
-            title={selectionMode ? "退出元素选择" : "选择元素"}
             onClick={() => {
               if (selectionMode) {
                 exitSelection();
@@ -678,16 +678,19 @@ const PptxViewer: React.FC<{ data: ArrayBuffer; className?: string }> = ({
             <MousePointer2 className="size-4" />
             {selectionMode ? "退出选择" : "选择元素"}
           </button>
+          <SimpleTooltip label="上一页">
+          <span className="inline-flex">
           <button
             type="button"
             aria-label="上一页"
-            title="上一页"
             disabled={pageNumber <= 1}
             onClick={() => goToPage(pageNumber - 1)}
             className={TOOLBAR_ICON_BTN}
           >
             <ChevronLeft className="size-4" />
           </button>
+          </span>
+          </SimpleTooltip>
           <input
             type="text"
             inputMode="numeric"
@@ -706,21 +709,25 @@ const PptxViewer: React.FC<{ data: ArrayBuffer; className?: string }> = ({
           <span className="min-w-10 text-center tabular-nums text-foreground-subtle">
             / {document.pageCount}
           </span>
+          <SimpleTooltip label="下一页">
+          <span className="inline-flex">
           <button
             type="button"
             aria-label="下一页"
-            title="下一页"
             disabled={pageNumber >= document.pageCount}
             onClick={() => goToPage(pageNumber + 1)}
             className={TOOLBAR_ICON_BTN}
           >
             <ChevronRight className="size-4" />
           </button>
+          </span>
+          </SimpleTooltip>
           <div className="mx-1 h-5 w-px bg-border" aria-hidden="true" />
+          <SimpleTooltip label="缩小">
+          <span className="inline-flex">
           <button
             type="button"
             aria-label="缩小"
-            title="缩小"
             disabled={zoomPercent <= PPTX_MIN_ZOOM_PERCENT}
             onClick={() =>
               setZoomPercent((current) =>
@@ -731,13 +738,16 @@ const PptxViewer: React.FC<{ data: ArrayBuffer; className?: string }> = ({
           >
             <ZoomOut className="size-4" />
           </button>
+          </span>
+          </SimpleTooltip>
           <span className="w-12 text-center tabular-nums text-foreground-subtle">
             {zoomPercent}%
           </span>
+          <SimpleTooltip label="放大">
+          <span className="inline-flex">
           <button
             type="button"
             aria-label="放大"
-            title="放大"
             disabled={zoomPercent >= PPTX_MAX_ZOOM_PERCENT}
             onClick={() =>
               setZoomPercent((current) =>
@@ -748,6 +758,8 @@ const PptxViewer: React.FC<{ data: ArrayBuffer; className?: string }> = ({
           >
             <ZoomIn className="size-4" />
           </button>
+          </span>
+          </SimpleTooltip>
         </div>
       </div>
     </div>

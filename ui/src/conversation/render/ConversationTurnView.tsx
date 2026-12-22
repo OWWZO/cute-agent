@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Sparkles } from "lucide-react";
+import { ChevronRight, Sparkles } from "lucide-react";
 
 import AttachmentList from "@/components/AttachmentList";
 import { Message, MessageContent } from "@/components/ai-elements/message";
@@ -22,6 +22,8 @@ import {
   stripSummaryArtifactSection,
 } from "@/components/Dialogue/contentHelpers";
 import { ToolGroup } from "@/components/Dialogue/tools";
+import { toolLabel } from "@/components/Dialogue/tools/toolMeta";
+import { cn } from "@/lib/utils";
 import { useToolEntranceAnimation } from "@/components/Dialogue/tools/useToolEntranceAnimation";
 import type { OpenToolPreviewHandler } from "@/components/Dialogue/tools/toolPreviewSource";
 import {
@@ -35,6 +37,7 @@ import type { ConversationRow } from "../protocol/rows";
 import type { ToolCardOpenOptions, ToolCardModel } from "./toolCardModel";
 import type { ToolPreviewRef } from "./toolPreviewRef";
 import { ConversationRowView } from "./ConversationRowView";
+import { foldConsecutiveFailures } from "./failedToolFold";
 import { finalAssistantRow, isMissingAnswerText } from "./finalAssistantRow";
 import type { TurnRenderUnit } from "./buildTurnRenderUnits";
 
@@ -145,6 +148,48 @@ function buildRenderBlocks(rows: ConversationRow[]): RenderBlock[] {
   }
   flush();
   return blocks;
+}
+
+/**
+ * 同工具连续失败的折叠行：红点 + 灰字一行，展开才看每条原文。
+ * 与 ToolRow 失败降噪同一口径（红只留红点，文字灰）。
+ */
+function FailedToolFoldRow({
+  toolName,
+  count,
+  children,
+}: {
+  toolName: string;
+  count: number;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const label = `${toolLabel(toolName)} 连续失败 ${count} 次`;
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={open ? `收起${label}` : `展开${label}`}
+        onClick={() => setOpen((value) => !value)}
+        className="flex min-h-8 w-full items-center gap-2 rounded-md px-1 text-left text-ui-caption text-chat-text-soft transition-colors hover:bg-fill-2"
+      >
+        <span
+          aria-hidden
+          className="size-[7px] shrink-0 rounded-full bg-danger"
+        />
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <ChevronRight
+          aria-hidden
+          className={cn(
+            "size-3.5 shrink-0 transition-transform duration-[var(--duration-feedback)]",
+            open && "rotate-90"
+          )}
+        />
+      </button>
+      {open ? <div className="flex flex-col gap-1 pl-4">{children}</div> : null}
+    </div>
+  );
 }
 
 /**
@@ -505,29 +550,53 @@ export const ConversationTurnView = memo(function ConversationTurnView({
                 defaultOpen={groupRunning || defaultToolGroupsOpen}
                 storageKey={`${defaultToolGroupsOpen ? "tool-group-inspect" : "tool-group"}:${sessionId}:${block.rows[0].rowId}`}
               >
-                {block.rows.map((row, index) => (
-                  <ConversationRowView
-                    key={row.rowId}
-                    row={row}
-                    sessionId={sessionId}
-                    sessionArtifactFiles={sessionArtifactFiles}
-                    streaming={streamingActive && turnRunning}
-                    stackPosition={
-                      block.rows.length === 1
-                        ? "single"
-                        : index === 0
-                          ? "first"
-                          : index === block.rows.length - 1
-                            ? "last"
-                            : "middle"
-                    }
-                    onChangeFile={onChangeFile}
-                    onOpenToolCard={onOpenToolCard}
-                    onOpenAgent={onOpenAgent}
-                    onOpenToolDiff={onOpenToolDiff}
-                    sessionTaskRows={sessionTaskRows}
-                  />
-                ))}
+                {foldConsecutiveFailures(block.rows).map((item, index, folded) =>
+                  item.type === "failedFold" ? (
+                    <FailedToolFoldRow
+                      key={`failed-fold:${item.rows[0].rowId}`}
+                      toolName={item.toolName}
+                      count={item.rows.length}
+                    >
+                      {item.rows.map((row) => (
+                        <ConversationRowView
+                          key={row.rowId}
+                          row={row}
+                          sessionId={sessionId}
+                          sessionArtifactFiles={sessionArtifactFiles}
+                          streaming={streamingActive && turnRunning}
+                          stackPosition="middle"
+                          onChangeFile={onChangeFile}
+                          onOpenToolCard={onOpenToolCard}
+                          onOpenAgent={onOpenAgent}
+                          onOpenToolDiff={onOpenToolDiff}
+                          sessionTaskRows={sessionTaskRows}
+                        />
+                      ))}
+                    </FailedToolFoldRow>
+                  ) : (
+                    <ConversationRowView
+                      key={item.row.rowId}
+                      row={item.row}
+                      sessionId={sessionId}
+                      sessionArtifactFiles={sessionArtifactFiles}
+                      streaming={streamingActive && turnRunning}
+                      stackPosition={
+                        folded.length === 1
+                          ? "single"
+                          : index === 0
+                            ? "first"
+                            : index === folded.length - 1
+                              ? "last"
+                              : "middle"
+                      }
+                      onChangeFile={onChangeFile}
+                      onOpenToolCard={onOpenToolCard}
+                      onOpenAgent={onOpenAgent}
+                      onOpenToolDiff={onOpenToolDiff}
+                      sessionTaskRows={sessionTaskRows}
+                    />
+                  )
+                )}
               </ToolGroup>
             );
           })}

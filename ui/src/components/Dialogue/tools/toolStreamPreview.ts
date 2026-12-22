@@ -123,13 +123,8 @@ export function resolveToolStreamPreview(
 
 /** streaming 时 chip 展示生成进度 */
 export function formatToolStreamChip(arg: string, body: string): string {
-  const n = (body || arg || "").length;
-  if (n <= 0) {
-    return "生成参数…";
-  }
-  if (n < 1024) {
-    return `${n} chars`;
-  }
-  return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB`;
+  // 参数字数（旧版「120 chars」）对用户没有可行动的意义，只报状态：
+  // 还没开始生成 vs 正在生成。体积大也不再报 KB，避免无意义数字刷屏。
+  return (body || arg || "").length > 0 ? "参数生成中…" : "生成参数…";
 }
 

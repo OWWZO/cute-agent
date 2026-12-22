@@ -7,6 +7,7 @@ import {
 import type { ToolCardModel } from "@/conversation/render/toolCardModel";
 import type { ToolDisplayFile } from "@/conversation/protocol/rows";
 import { normalizeToolDisplayFile } from "@/utils/taskArtifacts";
+import { FadeImage } from "@/components/ui/fade-image";
 import { ToolRow, type ToolRowStackPosition } from "./ToolRow";
 import { ToolCallDetails } from "./ToolCallDetails";
 import { ToolFileChip } from "./ToolFileChip";
@@ -167,7 +168,7 @@ export const ArtifactsToolCall = memo(function ArtifactsToolCall({
                 title={file.name || file.path || "生成图片"}
                 onClick={() => openFile(file)}
               >
-                <img
+                <FadeImage
                   src={file.url}
                   alt={file.name || "生成图片"}
                   className="size-full object-cover"

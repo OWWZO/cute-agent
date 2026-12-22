@@ -5,7 +5,7 @@ import axios, {
   AxiosResponse,
   InternalAxiosRequestConfig,
 } from 'axios';
-import { toast } from 'sonner';
+import { toastErrorOnce } from '@/lib/toastActions';
 import { getDeviceId } from '@/services/agentConversation';
 import { resolveServiceBaseUrl } from './origin';
 import { clearAuthSession, getAccessToken } from '@/stores/auth';
@@ -191,8 +191,9 @@ request.interceptors.response.use(
         if (apiError.code === API_CODE_RUN_PENDING) {
           return Promise.reject(apiError);
         }
+        // 全局错误同文案合并一条：并发请求同失败不再堆一摞相同 toast。
         if (!response.config.silent && !isAuthEndpoint(response.config.url)) {
-          toast.error(errMsg);
+          toastErrorOnce(errMsg);
         }
         return Promise.reject(apiError);
       }
@@ -222,31 +223,31 @@ request.interceptors.response.use(
           );
         case 403:
           if (!config?.silent && !isAuthEndpoint(config?.url)) {
-            toast.error(responseMessage(resData, error.message || '没有权限访问'));
+            toastErrorOnce(responseMessage(resData, error.message || '没有权限访问'));
           }
           break;
         case 404:
           if (!config?.silent && !isAuthEndpoint(config?.url)) {
-            toast.error(responseMessage(resData, error.message || '请求的资源不存在'));
+            toastErrorOnce(responseMessage(resData, error.message || '请求的资源不存在'));
           }
           break;
         case 500:
           if (!config?.silent && !isAuthEndpoint(config?.url)) {
-            toast.error(responseMessage(resData, error.message || '服务器内部错误'));
+            toastErrorOnce(responseMessage(resData, error.message || '服务器内部错误'));
           }
           break;
         default:
           if (!config?.silent && !isAuthEndpoint(config?.url)) {
-            toast.error(responseMessage(resData, error.message || `请求失败，状态码: ${status}`));
+            toastErrorOnce(responseMessage(resData, error.message || `请求失败，状态码: ${status}`));
           }
       }
     } else if (error.request) {
       if (!error.config?.silent && !isAuthEndpoint(error.config?.url)) {
-        toast.error(error.message || '网络错误，请检查网络连接');
+        toastErrorOnce(error.message || '网络错误，请检查网络连接');
       }
     } else {
       if (!error.config?.silent && !isAuthEndpoint(error.config?.url)) {
-        toast.error('请求配置错误');
+        toastErrorOnce('请求配置错误');
       }
     }
 

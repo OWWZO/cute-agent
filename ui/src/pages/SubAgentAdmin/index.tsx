@@ -270,53 +270,46 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
   };
 
   const onDelete = () => {
-    // 删除是软删除且会影响运行时 Registry，因此必须绑定当前已保存定义并二次确认。
+    // 删除是软删除且会影响运行时 Registry，必须绑定当前已保存定义；防护靠 5s 撤销窗口，不再二次确认。
     if (readOnly || !selectedKey || draft.isNew) {
       return;
     }
     const deletingKey = selectedKey;
-    confirm({
-      title: "删除子 Agent",
-      content: `确认软删除「${deletingKey}」？主 Agent 将无法再调度该类型。删除后可在提示里撤销。`,
-      okText: "删除",
-      danger: true,
-      onOk: () => {
-        // 撤销窗口内不发删除请求：先本地移除，撤销原样恢复。
-        const prevItems = items;
-        const prevDraft = draft;
-        setItems(items.filter((item) => item.agentKey !== deletingKey));
-        setSelectedKey(null);
-        setDraft(EMPTY_DRAFT());
-        setFieldErrors({});
-        const restore = () => {
-          setItems(prevItems);
-          setSelectedKey(deletingKey);
-          setDraft(prevDraft);
-        };
-        let undone = false;
-        const timer = window.setTimeout(() => {
-          if (undone) return;
-          void (async () => {
-            try {
-              await subAgentDefinitionAdminApi.remove(deletingKey);
-              await refresh();
-            } catch (error) {
-              restore();
-              toastErrorWithRetry(
-                error instanceof Error
-                  ? error.message
-                  : "删除失败，已恢复该定义",
-                () => onDelete()
-              );
-            }
-          })();
-        }, 5000);
-        toastDeletedWithUndo("子 Agent 已删除", () => {
-          undone = true;
-          window.clearTimeout(timer);
+    // 删除去 confirm 只留撤销：本地先移除，5s 内可撤销，窗口结束才真删。
+    // 撤销窗口内不发删除请求：先本地移除，撤销原样恢复。
+    const prevItems = items;
+    const prevDraft = draft;
+    setItems(items.filter((item) => item.agentKey !== deletingKey));
+    setSelectedKey(null);
+    setDraft(EMPTY_DRAFT());
+    setFieldErrors({});
+    const restore = () => {
+      setItems(prevItems);
+      setSelectedKey(deletingKey);
+      setDraft(prevDraft);
+    };
+    let undone = false;
+    const timer = window.setTimeout(() => {
+      if (undone) return;
+      void (async () => {
+        try {
+          await subAgentDefinitionAdminApi.remove(deletingKey);
+          await refresh();
+        } catch (error) {
           restore();
-        });
-      },
+          toastErrorWithRetry(
+            error instanceof Error
+              ? error.message
+              : "删除失败，已恢复该定义",
+            () => onDelete()
+          );
+        }
+      })();
+    }, 5000);
+    toastDeletedWithUndo("子 Agent 已删除", () => {
+      undone = true;
+      window.clearTimeout(timer);
+      restore();
     });
   };
 

@@ -1,4 +1,7 @@
+import { motion } from "motion/react";
 import { SearchField } from "@/components/ui/search-field";
+import { HighlightText } from "@/components/ui/highlight-text";
+import { SPRING_SOFT, prefersReducedMotion } from "@/lib/motion";
 import { handleTablistKeyDown } from "@/lib/tablistKeyboard";
 
 import type { ToolCatalogItem, ToolCategory } from "./toolCatalog";
@@ -83,6 +86,7 @@ export default function ToolCatalogList({
   onQueryChange,
   onSelectTool,
 }: ToolCatalogListProps) {
+  const reduce = prefersReducedMotion();
   return (
     <div className="space-y-5">
       <section aria-label="工具筛选" className="space-y-3">
@@ -113,9 +117,17 @@ export default function ToolCatalogList({
                     onCategoryChange(categories[index].value),
                 })
               }
-              className="workspace-admin-tab"
+              className="workspace-admin-tab workspace-admin-tab-slider"
             >
-              {entry.label}
+              {category === entry.value ? (
+                <motion.span
+                  layoutId={reduce ? undefined : "tool-catalog-tab-indicator"}
+                  className="workspace-admin-tab-indicator"
+                  transition={reduce ? { duration: 0 } : SPRING_SOFT}
+                  aria-hidden="true"
+                />
+              ) : null}
+              <span className="workspace-admin-tab-content">{entry.label}</span>
             </button>
           ))}
         </div>
@@ -143,7 +155,7 @@ export default function ToolCatalogList({
                   </span>
                   <span className="flex w-full min-w-0 items-center justify-between gap-2">
                     <span className="min-w-0 truncate text-sm font-normal text-text">
-                      {tool.title}
+                      <HighlightText text={tool.title} query={query} />
                     </span>
                     {tool.requiresLogin === false ? (
                       <span className="shrink-0 rounded-full border border-line bg-status-success-bg px-1.5 py-0.5 text-ui-xs font-normal leading-4 text-status-success-text">
@@ -152,7 +164,7 @@ export default function ToolCatalogList({
                     ) : null}
                   </span>
                   <span className="mt-1 line-clamp-2 min-h-10 w-full text-left text-ui-sm leading-5 text-text-muted">
-                    {tool.description}
+                    <HighlightText text={tool.description} query={query} />
                   </span>
                   <span className="mt-auto flex w-full items-center justify-between gap-2 pt-3 text-ui-sm text-text-muted">
                     <span>{categoryLabels[tool.category]}</span>

@@ -48,6 +48,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { SearchField } from "@/components/ui/search-field";
+import { HighlightText } from "@/components/ui/highlight-text";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -277,12 +278,13 @@ function SessionTreeBranch({
                 })
               : "text-chat-text-soft"
           )}
-          title={child.title || child.sessionId}
         >
           <Bot className="h-3.5 w-3.5 shrink-0 opacity-70" />
-          <span className="min-w-0 flex-1 truncate text-ui-sm">
-            {child.title || "子会话"}
-          </span>
+          <SimpleTooltip label={child.title || child.sessionId} side="right">
+            <span className="min-w-0 flex-1 truncate text-ui-sm">
+              {child.title || "子会话"}
+            </span>
+          </SimpleTooltip>
           {child.subAgentType ? (
             <span className="shrink-0 text-ui-sm text-chat-text-soft">
               {child.subAgentType}
@@ -992,7 +994,6 @@ const ConversationSidebar = memo(function ConversationSidebar(
       <span
         role="img"
         aria-label={`会话状态：${statusDot.label}`}
-        title={statusDot.label}
         className={cn(
           "size-2.5 shrink-0 rounded-full border-[1.5px]",
           statusDot.className
@@ -1122,7 +1123,6 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 e.stopPropagation();
                 startRename(session);
               }}
-              title="双击重命名"
               className={cn(
                 "flex min-w-0 flex-1 cursor-pointer items-center gap-2 self-stretch text-left",
                 // … / Agent 树是绝对定位覆盖层：标题预留其宽度再截断，
@@ -1134,12 +1134,17 @@ const ConversationSidebar = memo(function ConversationSidebar(
             >
               {statusDotNode}
               {channelBadge}
-              <span
-                className="min-w-0 flex-1 truncate text-ui-base font-normal"
-                title={session.title || "未命名会话"}
+              <SimpleTooltip
+                label={session.title || "未命名会话"}
+                side="right"
               >
-                {session.title || "未命名会话"}
-              </span>
+                <span className="min-w-0 flex-1 truncate text-ui-base font-normal">
+                  <HighlightText
+                    text={session.title || "未命名会话"}
+                    query={searching ? searchQuery : ""}
+                  />
+                </span>
+              </SimpleTooltip>
               {session.pinnedAt ? (
                 <Pin
                   className="h-3 w-3 shrink-0 text-chat-text-muted"
@@ -1292,6 +1297,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
         <div className="flex items-center gap-0.5">
           {!isTaskFilesPanel ? (
             <>
+              <SimpleTooltip label="搜索会话">
               <button
                 type="button"
                 onClick={handleSearchToggle}
@@ -1303,10 +1309,11 @@ const ConversationSidebar = memo(function ConversationSidebar(
                     : "text-chat-text-soft"
                 )}
                 aria-label="搜索会话"
-                title="搜索会话"
               >
                 <Search className="h-[18px] w-[18px]" />
               </button>
+              </SimpleTooltip>
+              <SimpleTooltip label="命令面板 ⌘K">
               <button
                 type="button"
                 onClick={() => setPaletteOpen(true)}
@@ -1319,10 +1326,10 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 )}
                 aria-label="命令面板（⌘K）"
                 aria-keyshortcuts="Meta+K Control+K"
-                title="命令面板 ⌘K"
               >
                 <Keyboard className="h-[18px] w-[18px]" />
               </button>
+              </SimpleTooltip>
             </>
           ) : null}
           {onRequestClose ? (

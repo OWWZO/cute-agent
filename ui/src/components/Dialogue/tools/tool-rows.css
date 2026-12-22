@@ -589,8 +589,13 @@
   color: color-mix(in srgb, var(--apple-success) 72%, transparent);
 }
 
-.cute-tool-row-mark.is-error {
-  color: var(--apple-danger);
+/* 失败红点：与运行蓝点同尺寸同位，只换颜色，不脉冲。 */
+.cute-tool-row-mark.is-error::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  background: var(--apple-danger);
 }
 
 .cute-tool-row-mark.is-suspended {
@@ -962,19 +967,10 @@
   font: 400 12px / 1.45 var(--font-ui, inherit);
 }
 
-/* 失败行沿用普通工具行的尺寸和折叠结构，只把外表格调成红色。 */
-.cute-tool-row.is-error {
-  /* 去盒：不加 border/内距错位，底色+左竖线伸进左右 gutter，
-     负 margin 与 padding 抵消，摘要行左缘与常态行严格对齐。 */
-  margin-left: -10px;
-  margin-right: -10px;
-  padding-left: 10px;
-  padding-right: 10px;
-  border: none;
-  border-radius: var(--apple-radius-md);
-  background: color-mix(in srgb, var(--apple-danger-soft) 55%, transparent);
-  box-shadow: inset 2px 0 0 var(--apple-danger);
-}
+/* 失败行降噪：不再整行红底 + 左竖线（连续失败时整屏红、与常态行
+   错位）。只留行尾红点 + 灰字「执行失败」，详情展开后错误原文
+   仍在 is-error 详情块里。等待确认（approval）保留底色——它需要
+   人立刻决策，与已成事实的失败不是一回事。 */
 
 .cute-tool-row.is-approval {
   margin-left: -10px;
@@ -987,10 +983,9 @@
   box-shadow: inset 2px 0 0 var(--apple-warning);
 }
 
-/* 失败只染状态词与标记，工具名/对象保持常态可读，不整行变红 */
+/* 失败状态词灰字：红只留给红点一个信号，文字退回次级灰。 */
 .cute-tool-row.is-error .cute-tool-row-status {
-  color: color-mix(in srgb, var(--apple-danger) 88%, var(--apple-label));
-  font-weight: var(--weight-medium);
+  color: var(--apple-label-2);
 }
 
 .cute-tool-row.is-approval .cute-tool-row-status {

@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { motion } from "motion/react";
+import { SPRING_SOFT, useMotionConfig } from "@/lib/motion";
+import { SearchField } from "@/components/ui/search-field";
+import { HighlightText } from "@/components/ui/highlight-text";
 import { Spinner } from "@/components/ui/spinner";
 import { Blocks, FileText, FileArchive, Link2, Plus, Pencil, Puzzle, RefreshCcw, Trash2, Upload } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
@@ -93,6 +97,8 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
   const auth = useAuth();
   const readOnly = !isAdminUser(auth.user);
   const [tab, setTab] = useState("skills");
+  const [query, setQuery] = useState("");
+  const { reduce } = useMotionConfig();
   const cached =
     capabilityCache?.readOnly === readOnly ? capabilityCache : null;
   const [skills, setSkills] = useState<SkillRow[]>(cached?.skills ?? []);
@@ -101,6 +107,25 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
   const [loading, setLoading] = useState(!cached);
   // 加载失败与真空分开：失败保留已有列表/缓存并给重试，不写空缓存。
   const [loadError, setLoadError] = useState<string | null>(null);
+  // 搜索筛选：技能按名称/说明/来源，MCP 按名称/id/传输方式；空词全量。
+  const filteredSkills = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return skills;
+    return skills.filter((s) =>
+      [s.name, s.description, s.source].some((field) =>
+        field?.toLowerCase().includes(q)
+      )
+    );
+  }, [skills, query]);
+  const filteredMcps = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return mcps;
+    return mcps.filter((m) =>
+      [m.mcpName, m.mcpId, m.transportType].some((field) =>
+        field?.toLowerCase().includes(q)
+      )
+    );
+  }, [mcps, query]);
 
   // skill dialogs
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -352,45 +377,39 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
     if (readOnly) {
       return;
     }
-    confirm({
-      title: "删除技能",
-      content: `确认删除「${name}」？将移除 skill 目录下的文件夹。删除后可在提示里撤销。`,
-      danger: true,
-      onOk: () => {
-        const prevSkills = skills;
-        const nextSkills = skills.filter((skill) => skill.name !== name);
-        setSkills(nextSkills);
-        if (capabilityCache?.readOnly === readOnly) {
-          capabilityCache = { ...capabilityCache, skills: nextSkills };
-        }
-        const restore = () => {
-          setSkills(prevSkills);
-          if (capabilityCache?.readOnly === readOnly) {
-            capabilityCache = { ...capabilityCache, skills: prevSkills };
-          }
-        };
-        let undone = false;
-        const timer = window.setTimeout(() => {
-          if (undone) return;
-          void (async () => {
-            try {
-              await skillAdminApi.remove(name);
-              await refresh();
-            } catch (error) {
-              restore();
-              toastErrorWithRetry(
-                error instanceof Error ? error.message : "删除失败，已恢复该技能",
-                () => onDeleteSkill(name)
-              );
-            }
-          })();
-        }, 5000);
-        toastDeletedWithUndo("技能已删除", () => {
-          undone = true;
-          window.clearTimeout(timer);
+    // 删除去 confirm 只留撤销：本地先移除，5s 内可撤销，窗口结束才真删。
+    const prevSkills = skills;
+    const nextSkills = skills.filter((skill) => skill.name !== name);
+    setSkills(nextSkills);
+    if (capabilityCache?.readOnly === readOnly) {
+      capabilityCache = { ...capabilityCache, skills: nextSkills };
+    }
+    const restore = () => {
+      setSkills(prevSkills);
+      if (capabilityCache?.readOnly === readOnly) {
+        capabilityCache = { ...capabilityCache, skills: prevSkills };
+      }
+    };
+    let undone = false;
+    const timer = window.setTimeout(() => {
+      if (undone) return;
+      void (async () => {
+        try {
+          await skillAdminApi.remove(name);
+          await refresh();
+        } catch (error) {
           restore();
-        });
-      },
+          toastErrorWithRetry(
+            error instanceof Error ? error.message : "删除失败，已恢复该技能",
+            () => onDeleteSkill(name)
+          );
+        }
+      })();
+    }, 5000);
+    toastDeletedWithUndo("技能已删除", () => {
+      undone = true;
+      window.clearTimeout(timer);
+      restore();
     });
   };
 
@@ -433,45 +452,39 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
     if (readOnly) {
       return;
     }
-    confirm({
-      title: "删除 MCP",
-      content: `确认删除「${mcpId}」？删除后可在提示里撤销。`,
-      danger: true,
-      onOk: () => {
-        const prevMcps = mcps;
-        const nextMcps = mcps.filter((mcp) => mcp.mcpId !== mcpId);
-        setMcps(nextMcps);
-        if (capabilityCache?.readOnly === readOnly) {
-          capabilityCache = { ...capabilityCache, mcps: nextMcps };
-        }
-        const restore = () => {
-          setMcps(prevMcps);
-          if (capabilityCache?.readOnly === readOnly) {
-            capabilityCache = { ...capabilityCache, mcps: prevMcps };
-          }
-        };
-        let undone = false;
-        const timer = window.setTimeout(() => {
-          if (undone) return;
-          void (async () => {
-            try {
-              await mcpAdminApi.remove(mcpId);
-              await refresh();
-            } catch (error) {
-              restore();
-              toastErrorWithRetry(
-                error instanceof Error ? error.message : "删除失败，已恢复该 MCP",
-                () => onDeleteMcp(mcpId)
-              );
-            }
-          })();
-        }, 5000);
-        toastDeletedWithUndo("MCP 已删除", () => {
-          undone = true;
-          window.clearTimeout(timer);
+    // 删除去 confirm 只留撤销：本地先移除，5s 内可撤销，窗口结束才真删。
+    const prevMcps = mcps;
+    const nextMcps = mcps.filter((mcp) => mcp.mcpId !== mcpId);
+    setMcps(nextMcps);
+    if (capabilityCache?.readOnly === readOnly) {
+      capabilityCache = { ...capabilityCache, mcps: nextMcps };
+    }
+    const restore = () => {
+      setMcps(prevMcps);
+      if (capabilityCache?.readOnly === readOnly) {
+        capabilityCache = { ...capabilityCache, mcps: prevMcps };
+      }
+    };
+    let undone = false;
+    const timer = window.setTimeout(() => {
+      if (undone) return;
+      void (async () => {
+        try {
+          await mcpAdminApi.remove(mcpId);
+          await refresh();
+        } catch (error) {
           restore();
-        });
-      },
+          toastErrorWithRetry(
+            error instanceof Error ? error.message : "删除失败，已恢复该 MCP",
+            () => onDeleteMcp(mcpId)
+          );
+        }
+      })();
+    }, 5000);
+    toastDeletedWithUndo("MCP 已删除", () => {
+      undone = true;
+      window.clearTimeout(timer);
+      restore();
     });
   };
 
@@ -491,7 +504,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
       setPromptName(items?.[0]?.name || "");
       setPromptArgsJson("{}");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "加载 Prompt 失败");
+      toastErrorWithRetry(error instanceof Error ? error.message : "加载 Prompt 失败", () => void openPromptCatalog(mcpId));
       setPrompts([]);
       setPromptRuntime(null);
     } finally {
@@ -521,7 +534,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
         await mcpAdminApi.getPrompt(promptMcpId, promptName.trim(), args),
       );
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Prompt 预览失败");
+      toastErrorWithRetry(error instanceof Error ? error.message : "Prompt 预览失败", () => void onPreviewPrompt());
     } finally {
       setPromptLoading(false);
     }
@@ -539,7 +552,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
       );
       setCompletionValues(Array.isArray(result.values) ? result.values : []);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Completion 失败");
+      toastErrorWithRetry(error instanceof Error ? error.message : "Completion 失败", () => void onCompletePromptArgument());
       setCompletionValues([]);
     } finally {
       setPromptLoading(false);
@@ -613,7 +626,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 role="tab"
                 aria-selected={tab === "skills"}
                 data-active={tab === "skills"}
-                className="workspace-admin-tab"
+                className="workspace-admin-tab workspace-admin-tab-slider"
                 tabIndex={tab === "skills" ? 0 : -1}
                 onClick={() => setTab("skills")}
                 onKeyDown={(event) =>
@@ -625,10 +638,20 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                   })
                 }
               >
-                <Puzzle className="h-3.5 w-3.5" />
-                技能{" "}
-                <span className="font-mono text-ui-sm">
-                  {loading && skills.length === 0 ? "…" : skills.length}
+                {tab === "skills" ? (
+                  <motion.span
+                    layoutId={reduce ? undefined : "capability-tab-indicator"}
+                    className="workspace-admin-tab-indicator"
+                    transition={reduce ? { duration: 0 } : SPRING_SOFT}
+                    aria-hidden="true"
+                  />
+                ) : null}
+                <span className="workspace-admin-tab-content">
+                  <Puzzle className="h-3.5 w-3.5" />
+                  技能{" "}
+                  <span className="font-mono text-ui-sm">
+                    {loading && skills.length === 0 ? "…" : skills.length}
+                  </span>
                 </span>
               </button>
               <button
@@ -636,7 +659,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 role="tab"
                 aria-selected={tab === "mcp"}
                 data-active={tab === "mcp"}
-                className="workspace-admin-tab"
+                className="workspace-admin-tab workspace-admin-tab-slider"
                 tabIndex={tab === "mcp" ? 0 : -1}
                 onClick={() => setTab("mcp")}
                 onKeyDown={(event) =>
@@ -648,13 +671,33 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                   })
                 }
               >
-                <Blocks className="h-3.5 w-3.5" />
-                MCP{" "}
-                <span className="font-mono text-ui-sm">
-                  {loading && mcps.length === 0 ? "…" : mcps.length}
+                {tab === "mcp" ? (
+                  <motion.span
+                    layoutId={reduce ? undefined : "capability-tab-indicator"}
+                    className="workspace-admin-tab-indicator"
+                    transition={reduce ? { duration: 0 } : SPRING_SOFT}
+                    aria-hidden="true"
+                  />
+                ) : null}
+                <span className="workspace-admin-tab-content">
+                  <Blocks className="h-3.5 w-3.5" />
+                  MCP{" "}
+                  <span className="font-mono text-ui-sm">
+                    {loading && mcps.length === 0 ? "…" : mcps.length}
+                  </span>
                 </span>
               </button>
             </div>
+            <SearchField
+              value={query}
+              onValueChange={setQuery}
+              placeholder={tab === "skills" ? "搜索技能" : "搜索 MCP"}
+              aria-label={tab === "skills" ? "搜索技能" : "搜索 MCP"}
+              resultCount={
+                tab === "skills" ? filteredSkills.length : filteredMcps.length
+              }
+              wrapperClassName="w-[280px] max-w-full"
+            />
           </div>
 
           {tab === "skills" ? (
@@ -699,7 +742,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 {loading && skills.length === 0 ? (
                   <CapabilitySkeletonRows />
                 ) : null}
-                {skills.map((s) => (
+                {filteredSkills.map((s) => (
                   <div key={s.name} className="workspace-admin-resource-row">
                     <div className="workspace-admin-resource-main">
                       <span
@@ -710,10 +753,13 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                       </span>
                       <div className="min-w-0">
                         <div className="workspace-admin-resource-title">
-                          {s.name}
+                          <HighlightText text={s.name} query={query} />
                         </div>
                         <div className="workspace-admin-resource-description">
-                          {s.description || "无说明"}
+                          <HighlightText
+                            text={s.description || "无说明"}
+                            query={query}
+                          />
                         </div>
                         {s.source ? (
                           <div className="workspace-admin-resource-detail">
@@ -728,7 +774,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                       <span className="inline-flex">
                         <Button
                           type="button"
-                          variant="danger-ghost" size="icon-sm"
+                          variant="ghost" size="icon-sm" className="text-chat-text-muted hover:text-danger"
                           onClick={() => onDeleteSkill(s.name)}
                           disabled={readOnly}
                           aria-label={`删除技能 ${s.name}`}
@@ -739,6 +785,20 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                     </SimpleTooltip>
                   </div>
                 ))}
+                {!loading && query.trim() && filteredSkills.length === 0 && skills.length > 0 ? (
+                  <div className="workspace-admin-dashed-empty">
+                    <p>没有匹配「{query.trim()}」的技能。</p>
+                    <Button
+                      type="button"
+                      variant="action-outline"
+                      size="sm"
+                      className="mt-2"
+                      onClick={() => setQuery("")}
+                    >
+                      清除搜索
+                    </Button>
+                  </div>
+                ) : null}
                 {!loading && !loadError && skills.length === 0 ? (
                   <div className="workspace-admin-dashed-empty">
                     <p>
@@ -794,7 +854,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 {loading && mcps.length === 0 ? (
                   <CapabilitySkeletonRows />
                 ) : null}
-                {mcps.map((m) => (
+                {filteredMcps.map((m) => (
                   <div key={m.mcpId} className="workspace-admin-resource-row">
                     <div className="workspace-admin-resource-main">
                       <span
@@ -805,11 +865,11 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                       </span>
                       <div className="min-w-0">
                         <div className="workspace-admin-resource-title">
-                          {m.mcpName}
+                          <HighlightText text={m.mcpName} query={query} />
                         </div>
                         <div className="workspace-admin-resource-description">
                           <span className="workspace-admin-code">
-                            {m.mcpId}
+                            <HighlightText text={m.mcpId} query={query} />
                           </span>
                           <span className="mx-1">·</span>
                           {m.transportType}
@@ -832,16 +892,17 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                       </div>
                     </div>
                     <div className="workspace-admin-resource-actions">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        onClick={() => void openPromptCatalog(m.mcpId)}
-                        aria-label={`查看 MCP ${m.mcpId} 的 Prompts`}
-                        title="Prompts 与 Completion"
-                      >
-                        <FileText className="h-4 w-4" />
-                      </Button>
+                      <SimpleTooltip label="Prompts 与 Completion">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          onClick={() => void openPromptCatalog(m.mcpId)}
+                          aria-label={`查看 MCP ${m.mcpId} 的 Prompts`}
+                        >
+                          <FileText className="h-4 w-4" />
+                        </Button>
+                      </SimpleTooltip>
                       <SimpleTooltip
                         label={readOnly ? "管理员可编辑 MCP" : "编辑 MCP"}
                       >
@@ -869,7 +930,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                         <span className="inline-flex">
                           <Button
                             type="button"
-                            variant="danger-ghost" size="icon-sm"
+                            variant="ghost" size="icon-sm" className="text-chat-text-muted hover:text-danger"
                             onClick={() => onDeleteMcp(m.mcpId)}
                             disabled={readOnly}
                             aria-label={`删除 MCP ${m.mcpId}`}
@@ -881,6 +942,20 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                     </div>
                   </div>
                 ))}
+                {!loading && query.trim() && filteredMcps.length === 0 && mcps.length > 0 ? (
+                  <div className="workspace-admin-dashed-empty">
+                    <p>没有匹配「{query.trim()}」的 MCP。</p>
+                    <Button
+                      type="button"
+                      variant="action-outline"
+                      size="sm"
+                      className="mt-2"
+                      onClick={() => setQuery("")}
+                    >
+                      清除搜索
+                    </Button>
+                  </div>
+                ) : null}
                 {!loading && !loadError && mcps.length === 0 ? (
                   <div className="workspace-admin-dashed-empty">
                     <p>

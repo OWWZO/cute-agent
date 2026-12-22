@@ -59,7 +59,6 @@ export function TurnReplayControls({
           type="button"
           className="inline-flex items-center gap-1 rounded-full px-2 py-1 transition-colors hover:bg-hover hover:text-foreground"
           onClick={onPause}
-          title="暂停回放"
           aria-label="暂停回放"
         >
           <Pause className="size-3.5" />
@@ -71,7 +70,6 @@ export function TurnReplayControls({
           type="button"
           className="inline-flex items-center gap-1 rounded-full px-2 py-1 transition-colors hover:bg-hover hover:text-foreground"
           onClick={onResume}
-          title="继续回放"
           aria-label="继续回放"
         >
           <Play className="size-3.5" />
@@ -84,8 +82,7 @@ export function TurnReplayControls({
             type="button"
             className="inline-flex items-center gap-1 rounded-full px-2 py-1 transition-colors hover:bg-hover hover:text-foreground"
             onClick={onRestart}
-            title="重新回放"
-            aria-label="重新回放"
+              aria-label="重新回放"
           >
             <RotateCcw className="size-3.5" />
             <span>重播</span>
@@ -95,8 +92,7 @@ export function TurnReplayControls({
               type="button"
               className="inline-flex items-center gap-1 rounded-full px-2 py-1 transition-colors hover:bg-hover hover:text-foreground"
               onClick={onSkip}
-              title="跳到结束"
-              aria-label="跳到结束"
+                  aria-label="跳到结束"
             >
               <SkipForward className="size-3.5" />
               <span>跳过</span>
@@ -110,7 +106,6 @@ export function TurnReplayControls({
           "inline-flex items-center gap-1 rounded-full px-2 py-1 transition-colors hover:bg-hover hover:text-foreground"
         )}
         onClick={onClose}
-        title="退出回放"
         aria-label="退出回放"
       >
         <X className="size-3.5" />

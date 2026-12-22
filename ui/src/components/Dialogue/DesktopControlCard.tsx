@@ -2,6 +2,7 @@ import { FC, memo, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { MonitorIcon, PanelRightOpen } from "lucide-react";
 import { toast } from "sonner";
+import { toastErrorWithRetry } from "@/lib/toastActions";
 import type { DesktopHitlCardModel } from "@/conversation/render/hitlCardModel";
 import {
   desktopControlApi,
@@ -56,7 +57,7 @@ const DesktopControlCard: FC<DesktopControlCardProps> = memo(({ model }) => {
         toast.success("已完成");
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "提交失败");
+      toastErrorWithRetry(error instanceof Error ? error.message : "提交失败", () => void complete());
     } finally {
       setSubmitting(false);
     }

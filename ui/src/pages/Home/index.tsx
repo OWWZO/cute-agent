@@ -30,8 +30,11 @@ import {
   setSessionId,
 } from "@/utils";
 import { toast } from "sonner";
-import { toastDeletedWithUndo, toastErrorWithRetry } from "@/lib/toastActions";
-import { confirm } from "@/components/ui/confirm-dialog";
+import {
+  toastDeletedWithUndo,
+  toastErrorWithRetry,
+  toastSuccessOnce,
+} from "@/lib/toastActions";
 import {
   conversationHistoryApi,
   type ConversationSessionItem,
@@ -1202,6 +1205,10 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
         session.sessionId,
         nextPinned ? new Date().toISOString() : null
       );
+      // 即时反馈：行立刻重排、原位置消失，用户需要确认动作生效。
+      // 同会话连点置顶/取消共用 id 合并成最新一条，不堆叠。
+      const pinToastId = `pin:${session.sessionId}`;
+      toastSuccessOnce(pinToastId, nextPinned ? "已置顶" : "已取消置顶");
       try {
         const result = await conversationHistoryApi.pinSession(
           session.sessionId,
@@ -1210,6 +1217,8 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
         patchSessionPinned(session.sessionId, result.pinnedAt);
       } catch (error) {
         patchSessionPinned(session.sessionId, previousPinnedAt);
+        // 失败撤掉刚才的成功提示，只留带重试的错误一条。
+        toast.dismiss(pinToastId);
         toastErrorWithRetry(
           error instanceof Error
             ? error.message
@@ -1225,53 +1234,46 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
 
   const handleDeleteSession = useCallback(
     (session: ConversationSessionItem) => {
-      confirm({
-        title: "删除这个会话？",
-        content: `「${session.title || "未命名会话"}」将从会话列表移除。删除后可在提示里撤销。`,
-        okText: "删除",
-        danger: true,
-        onOk: () => {
-          const restoreRecent = removeSessionLocally(session.sessionId);
-          const previousLocal = localRecentConversationsRef.current;
-          const nextLocal = previousLocal.filter(
-            (item) => item.sessionId !== session.sessionId
-          );
-          localRecentConversationsRef.current = nextLocal;
-          setLocalRecentConversations(nextLocal);
-          const wasCurrent =
-            currentConversationRef.current.sessionId === session.sessionId;
-          if (wasCurrent) {
-            createNewChat();
-          }
-          const restoreAll = () => {
-            restoreRecent();
-            localRecentConversationsRef.current = previousLocal;
-            setLocalRecentConversations(previousLocal);
-          };
-          // 撤销窗口内不发删除请求：点撤销即无事发生；窗口结束才真正软删，
-          // 失败则整体恢复并报错，不让列表与服务端悄悄不一致。
-          let undone = false;
-          const timer = setTimeout(() => {
-            if (undone) return;
-            conversationHistoryApi
-              .deleteSession(session.sessionId)
-              .then(() => {
-                setSessionTreeRevision((revision) => revision + 1);
-              })
-              .catch((error) => {
-                restoreAll();
-                toastErrorWithRetry(
-                  error instanceof Error ? error.message : "删除失败，已恢复该会话",
-                  () => handleDeleteSession(session)
-                );
-              });
-          }, 5000);
-          toastDeletedWithUndo("会话已删除", () => {
-            undone = true;
-            clearTimeout(timer);
+      // 删除去 confirm 只留撤销：本地先移除，5s 内可撤销，窗口结束才真删。
+      const restoreRecent = removeSessionLocally(session.sessionId);
+      const previousLocal = localRecentConversationsRef.current;
+      const nextLocal = previousLocal.filter(
+        (item) => item.sessionId !== session.sessionId
+      );
+      localRecentConversationsRef.current = nextLocal;
+      setLocalRecentConversations(nextLocal);
+      const wasCurrent =
+        currentConversationRef.current.sessionId === session.sessionId;
+      if (wasCurrent) {
+        createNewChat();
+      }
+      const restoreAll = () => {
+        restoreRecent();
+        localRecentConversationsRef.current = previousLocal;
+        setLocalRecentConversations(previousLocal);
+      };
+      // 撤销窗口内不发删除请求：点撤销即无事发生；窗口结束才真正软删，
+      // 失败则整体恢复并报错，不让列表与服务端悄悄不一致。
+      let undone = false;
+      const timer = setTimeout(() => {
+        if (undone) return;
+        conversationHistoryApi
+          .deleteSession(session.sessionId)
+          .then(() => {
+            setSessionTreeRevision((revision) => revision + 1);
+          })
+          .catch((error) => {
             restoreAll();
+            toastErrorWithRetry(
+              error instanceof Error ? error.message : "删除失败，已恢复该会话",
+              () => handleDeleteSession(session)
+            );
           });
-        },
+      }, 5000);
+      toastDeletedWithUndo("会话已删除", () => {
+        undone = true;
+        clearTimeout(timer);
+        restoreAll();
       });
     },
     [createNewChat, removeSessionLocally]

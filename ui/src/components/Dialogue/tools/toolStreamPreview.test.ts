@@ -43,9 +43,9 @@ describe("toolStreamPreview", () => {
     expect(preview.body).toContain('"path"');
   });
 
-  it("formats stream chip size", () => {
+  it("stream chip 只报状态不报字数（chars 去意义化）", () => {
     expect(formatToolStreamChip("", "")).toBe("生成参数…");
-    expect(formatToolStreamChip("a".repeat(120), "")).toBe("120 chars");
-    expect(formatToolStreamChip("a".repeat(2048), "")).toBe("2.0 KB");
+    expect(formatToolStreamChip("a".repeat(120), "")).toBe("参数生成中…");
+    expect(formatToolStreamChip("a".repeat(2048), "")).toBe("参数生成中…");
   });
 });

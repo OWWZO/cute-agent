@@ -10,6 +10,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
+import { toastErrorOnce } from "@/lib/toastActions";
 import type { TaskReviewDeveloperAction } from "@/services/taskReview";
 import { cn } from "@/lib/utils";
 
@@ -61,7 +62,7 @@ export function DeveloperActionCard({
       toast.success("修复任务已复制");
       window.setTimeout(() => setCopied(false), 1600);
     } catch {
-      toast.error("复制失败，请展开 Prompt 后手动选择");
+      toastErrorOnce("复制失败，请展开 Prompt 后手动选择");
     }
   };
 

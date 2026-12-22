@@ -275,11 +275,16 @@ function subAgentView(
   row: Extract<ConversationRow, { kind: "subagent" }>
 ): SubAgentDisplay {
   const status = subAgentStatus(row);
+  const input =
+    payload.input && typeof payload.input === "object"
+      ? (payload.input as Record<string, unknown>)
+      : {};
   return {
     isAgent: true,
-    description: text(payload.description),
+    description: text(payload.description) || text(input.description),
     subagentType: text(payload.agentName) || "general-purpose",
-    prompt: "",
+    // 派发 prompt 只用于行身份（角度/任务摘要提取），不整段上行。
+    prompt: text(input.prompt),
     status,
     agentId: text(payload.agentId),
     childSessionId: text(payload.childSessionId),

@@ -14,6 +14,7 @@ import { useWorkspaceDirectoryBrowser } from "./useWorkspaceDirectoryBrowser";
 import { agentFileApi } from "@/services/agentFile";
 import { copyToClipboard } from "@/utils";
 import { toast } from "sonner";
+import { toastErrorOnce, toastErrorWithRetry } from "@/lib/toastActions";
 
 type ToolbarButtonProps = {
   label: string;
@@ -94,7 +95,7 @@ const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProp
     }
     const ok = await copyToClipboard(url);
     if (!ok) {
-      toast.error("复制失败");
+      toastErrorOnce("复制失败");
       return;
     }
     toast.success("链接已复制");
@@ -109,7 +110,7 @@ const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProp
     }
     const ok = await copyToClipboard(path);
     if (!ok) {
-      toast.error("复制失败");
+      toastErrorOnce("复制失败");
       return;
     }
     toast.success("路径已复制");
@@ -129,7 +130,7 @@ const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProp
       await agentFileApi.downloadWorkspaceArchive(sessionId);
       toast.success("已开始下载工作区");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "工作区打包失败");
+      toastErrorWithRetry(error instanceof Error ? error.message : "工作区打包失败", () => void handleDownloadAll());
     } finally {
       setArchiving(false);
     }

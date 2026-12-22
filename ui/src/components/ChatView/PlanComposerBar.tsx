@@ -1,7 +1,10 @@
-import { FC, memo, useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { FC, memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { DURATION, EASE_OUT, prefersReducedMotion } from "@/lib/motion";
 import { Spinner } from "@/components/ui/spinner";
 import { ChevronUpIcon, InfoIcon, MinusIcon } from "lucide-react";
 import { toast } from "sonner";
+import { toastErrorWithRetry } from "@/lib/toastActions";
 import {
   dispatchPlanApprovalResume,
   planApprovalApi,
@@ -44,11 +47,27 @@ const PlanComposerBar: FC<PlanComposerBarProps> = memo(
       [approval, structuredPlan]
     );
 
-    if (!model) {
-      return null;
+    const reduce = prefersReducedMotion();
+    // 退场冻结最后一个模型，避免审批结束瞬间先空白再消失。
+    const lastModelRef = useRef(model);
+    if (model) {
+      lastModelRef.current = model;
     }
+    const displayModel = model ?? lastModelRef.current;
 
-    return <PlanComposerBarInner model={model} loading={loading} />;
+    return (
+      <AnimatePresence initial={false}>
+        {model && displayModel ? (
+          <motion.div
+            key={displayModel.approvalId || displayModel.source}
+            exit={{ opacity: 0, y: reduce ? 0 : -4 }}
+            transition={{ duration: reduce ? 0 : DURATION.layerExit, ease: EASE_OUT }}
+          >
+            <PlanComposerBarInner model={displayModel} loading={loading} />
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    );
   }
 );
 
@@ -92,7 +111,10 @@ const PlanComposerBarInner: FC<{
       }
       onAccepted(res);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : failureText);
+      toastErrorWithRetry(
+        error instanceof Error ? error.message : failureText,
+        () => void runDecision(action, execute, onAccepted, failureText)
+      );
     } finally {
       setSubmitting(false);
       setPendingAction(null);
@@ -179,7 +201,7 @@ const PlanComposerBarInner: FC<{
     }
     return (
       <div className="w-full shrink-0">
-        <div className="cute-composer-bar-enter cute-approval-dock relative z-1 flex w-full flex-col overflow-hidden rounded-[18px] border border-border bg-popover">
+        <div className="cute-approval-pop cute-approval-dock relative z-1 flex w-full flex-col overflow-hidden rounded-[18px] border border-border bg-popover">
           <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1 text-ui-base font-semibold leading-5">

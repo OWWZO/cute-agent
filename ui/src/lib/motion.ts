@@ -18,6 +18,8 @@ export const DURATION = {
   dropdown: 0.22,
   layerExit: 0.15,
   panel: 0.32,
+  /** 面板关闭比打开短一档：进 320ms / 关 220ms，进出不对称但方向对称。 */
+  panelClose: 0.22,
   modal: 0.38,
   message: 0.26,
   fast: 0.14,
@@ -150,6 +152,15 @@ const REDUCED_MOTION_FADE = {
   animate: { opacity: 1 },
   exit: { opacity: 0 },
 } as const;
+
+/** 非 hook 版减弱动态读取：供被测试以普通函数调用的组件使用。 */
+export function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
 
 export function useMotionConfig() {
   const reduce = !!useReducedMotion();
