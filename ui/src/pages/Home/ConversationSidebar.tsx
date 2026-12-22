@@ -223,23 +223,16 @@ function SessionTreeBranch({
       />
       <div className="relative flex h-8 w-full items-center gap-1 rounded-lg pl-1 pr-0.5">
         {canExpand ? (
-          <span
-            role="button"
-            tabIndex={0}
+          <button
+            type="button"
             aria-label={childOpen ? "收起子会话" : "展开子会话"}
             aria-expanded={childOpen}
             onClick={(event) => {
               event.stopPropagation();
               sessionTree.toggle(child.sessionId);
             }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") {
-                event.stopPropagation();
-                event.preventDefault();
-                sessionTree.toggle(child.sessionId);
-              }
-            }}
-            className="flex size-4 shrink-0 items-center justify-center rounded text-chat-text-muted transition-colors hover:text-chat-text"
+            // 视觉 16px，透明热区扩到 28px（桌面下限），不挤标题对齐。
+            className="relative flex size-4 shrink-0 items-center justify-center rounded text-chat-text-muted transition-colors before:absolute before:-inset-[6px] before:content-[''] hover:text-chat-text"
           >
             <ChevronRight
               className={cn(
@@ -247,12 +240,13 @@ function SessionTreeBranch({
                 childOpen && "rotate-90"
               )}
             />
-          </span>
+          </button>
         ) : (
           <span className="size-4 shrink-0" aria-hidden />
         )}
         <button
           type="button"
+          aria-current={childActive ? "true" : undefined}
           onClick={() => onSelectSession(child)}
           onMouseEnter={() => setChildHovered(true)}
           onMouseLeave={() => setChildHovered(false)}
@@ -794,6 +788,23 @@ const ConversationSidebar = memo(function ConversationSidebar(
     // 只有明确知道有子会话时才展示箭头。本地新建但尚未落库的会话、
     // 以及旧接口没带计数时都不能让用户点进一个不存在的树。
     const canExpand = (session.subSessionCount ?? 0) > 0;
+    const statusDot = sessionStatusDot(session);
+    const channelBadge = session.bindingId ? (
+      <span className="shrink-0 rounded bg-chat-surface-muted px-1.5 py-0.5 text-ui-xs font-medium text-chat-text-muted">
+        {channelBadgeLabel(session)}
+      </span>
+    ) : null;
+    const statusDotNode = (
+      <span
+        role="img"
+        aria-label={`会话状态：${statusDot.label}`}
+        title={statusDot.label}
+        className={cn(
+          "size-2.5 shrink-0 rounded-full border-[1.5px]",
+          statusDot.className
+        )}
+      />
+    );
 
     return (
       <div
@@ -813,25 +824,13 @@ const ConversationSidebar = memo(function ConversationSidebar(
             transition={reduce ? { duration: 0 } : SPRING_SOFT}
           />
         ) : null}
+        {/* 行容器只是排版与底色：选中会话是里面的真 button，展开/Agent 树/…
+            是它的兄弟节点，不再出现 role=button 里嵌多个 Tab 停靠点。 */}
         <div
-          role="button"
-          tabIndex={0}
-          onClick={() => onSelectSession(session)}
-          onKeyDown={(e) => {
-            // 行内的展开、Agent 树、更多都是独立操作，键盘事件
-            // 只在焦点落在整行本身时才切换会话。
-            if (e.target !== e.currentTarget) {
-              return;
-            }
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              onSelectSession(session);
-            }
-          }}
           className={cn(
             // 标题优先占满行宽：更多/Agent 树按钮是悬停覆盖层，不常驻占位，
             // 否则标题在 280px 侧栏里只剩一半宽度就开始截断。
-            "group relative z-[1] flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left transition-colors",
+            "group relative z-[1] flex h-9 w-full items-center gap-2 rounded-lg px-2 text-left transition-colors",
             // 选中底色由上方滑动块承担，行本身只在非选中 hover 时上底色，
             // 与 … 按钮共用 isHovered，选中层级不被 hover 覆盖。
             sidebarRowStateClassName({
@@ -845,23 +844,16 @@ const ConversationSidebar = memo(function ConversationSidebar(
           {/* 展开箭头：点它拉子会话，点行本身仍是切换会话。
               没有子会话时只留等宽占位，保证标题左对齐不跳动。 */}
           {canExpand ? (
-            <span
-              role="button"
-              tabIndex={0}
+            <button
+              type="button"
               aria-label={treeOpen ? "收起子会话" : "展开子会话"}
               aria-expanded={treeOpen}
               onClick={(e) => {
                 e.stopPropagation();
                 sessionTree.toggle(session.sessionId);
               }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  sessionTree.toggle(session.sessionId);
-                }
-              }}
-              className="flex size-4 shrink-0 items-center justify-center rounded text-chat-text-muted transition-colors hover:text-chat-text"
+              // 视觉 16px，透明热区扩到 28px（桌面下限），不挤标题对齐。
+              className="relative flex size-4 shrink-0 items-center justify-center rounded text-chat-text-muted transition-colors before:absolute before:-inset-[6px] before:content-[''] hover:text-chat-text"
             >
               <ChevronRight
                 className={cn(
@@ -869,31 +861,15 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   treeOpen && "rotate-90"
                 )}
               />
-            </span>
+            </button>
           ) : (
             <span className="size-4 shrink-0" aria-hidden />
           )}
-          {(() => {
-            const dot = sessionStatusDot(session);
-            return (
-              <span
-                role="img"
-                aria-label={`会话状态：${dot.label}`}
-                title={dot.label}
-                className={cn(
-                  "size-2.5 shrink-0 rounded-full border-[1.5px]",
-                  dot.className
-                )}
-              />
-            );
-          })()}
-          {session.bindingId ? (
-            <span className="shrink-0 rounded bg-chat-surface-muted px-1.5 py-0.5 text-ui-xs font-medium text-chat-text-muted">
-              {channelBadgeLabel(session)}
-            </span>
-          ) : null}
           {renaming?.sessionId === session.sessionId ? (
-            <input
+            <>
+              {statusDotNode}
+              {channelBadge}
+              <input
               autoFocus
               value={renaming.draft}
               disabled={renameSubmitting}
@@ -929,35 +905,38 @@ const ConversationSidebar = memo(function ConversationSidebar(
               }}
               className="min-w-0 flex-1 rounded border border-chat-border bg-chat-surface px-1.5 py-0.5 text-ui-base font-medium text-chat-text outline-none focus:border-chat-accent"
             />
+            </>
           ) : (
-            <span
-              className="min-w-0 flex-1 truncate text-ui-base font-medium"
-              title={session.title || "未命名会话"}
+            <button
+              type="button"
+              aria-current={isActive ? "true" : undefined}
+              onClick={() => onSelectSession(session)}
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 self-stretch text-left"
             >
-              {session.title || "未命名会话"}
-            </span>
+              {statusDotNode}
+              {channelBadge}
+              <span
+                className="min-w-0 flex-1 truncate text-ui-base font-medium"
+                title={session.title || "未命名会话"}
+              >
+                {session.title || "未命名会话"}
+              </span>
+            </button>
           )}
           {canExpand ? (
-            <span
-              role="button"
-              tabIndex={0}
+            <button
+              type="button"
               aria-label="查看 Agent 树"
               title="查看 Agent 树"
               onClick={(e) => {
                 e.stopPropagation();
                 onOpenAgentTree?.(session);
               }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  onOpenAgentTree?.(session);
-                }
-              }}
-              className="absolute right-8 top-1/2 z-[2] flex size-5 -translate-y-1/2 items-center justify-center rounded-md bg-chat-surface-muted text-chat-text-muted transition-colors hover:text-chat-text"
+              // 视觉 20px，透明热区扩到 28px。
+              className="absolute right-8 top-1/2 z-[2] flex size-5 -translate-y-1/2 items-center justify-center rounded-md bg-chat-surface-muted text-chat-text-muted transition-colors before:absolute before:-inset-1 before:content-[''] hover:text-chat-text"
             >
               <Network className="h-3.5 w-3.5" />
-            </span>
+            </button>
           ) : null}
           {session.bindingId && session.visitorLabel ? (
             <span className="shrink-0 text-ui-xs text-chat-text-muted">
@@ -966,7 +945,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
           ) : null}
           <span
             className={cn(
-              "absolute right-1 top-1/2 z-[2] -translate-y-1/2 transition-opacity focus-within:pointer-events-auto focus-within:opacity-100",
+              "absolute right-1 top-1/2 z-[2] -translate-y-1/2 transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
               isHovered || isExpanded
                 ? "opacity-100"
                 : "pointer-events-none opacity-0"
@@ -993,7 +972,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 aria-label="会话操作"
                 // 开菜单不能冒泡成行选中；开合由 Radix Trigger 接管。
                 onClick={(e) => e.stopPropagation()}
-                className="rounded-md bg-chat-surface-muted p-0.5 text-chat-text-muted transition-colors hover:text-chat-text"
+                className="relative rounded-md bg-chat-surface-muted p-0.5 text-chat-text-muted transition-colors before:absolute before:-inset-[5px] before:content-[''] hover:text-chat-text"
               >
                 <MoreHorizontal className="h-3.5 w-3.5" />
               </button>
@@ -1108,6 +1087,10 @@ const ConversationSidebar = memo(function ConversationSidebar(
 
           <div className={searchPanelClassName}>
             <div
+              // 收起时只是 grid 行高 0 + 透明，输入框/清除钮仍可聚焦：
+              // inert + aria-hidden 一并移出 Tab 序与无障碍树。
+              inert={!searchOpen ? true : undefined}
+              aria-hidden={!searchOpen || undefined}
               className={cn(
                 "min-h-0 overflow-hidden",
                 !searchOpen && "pointer-events-none"
@@ -1128,7 +1111,10 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   <button
                     type="button"
                     onClick={clearSearch}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-chat-text-muted hover:text-chat-text"
+                    tabIndex={searchOpen ? 0 : -1}
+                    aria-label="清除搜索"
+                    // 28px 热区，图标仍 14px。
+                    className="absolute right-0.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center text-chat-text-muted hover:text-chat-text"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>

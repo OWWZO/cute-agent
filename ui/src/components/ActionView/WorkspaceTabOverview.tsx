@@ -176,11 +176,11 @@ export function WorkspaceTabOverview({
                         onCloseTab(entry.key);
                       }}
                       className={cn(
-                        "flex size-4 shrink-0 items-center justify-center rounded-sm text-foreground-subtle transition-opacity",
+                        "relative flex size-4 shrink-0 items-center justify-center rounded-sm text-foreground-subtle transition-opacity before:absolute before:-inset-[6px] before:content-['']",
                         "hover:bg-surface-hover hover:text-foreground",
                         active
                           ? "opacity-100"
-                          : "opacity-0 group-hover/tab-row:opacity-100 group-focus-within/tab-row:opacity-100"
+                          : "opacity-0 group-hover/tab-row:opacity-100 group-focus-within/tab-row:opacity-100 [@media(hover:none)]:opacity-100"
                       )}
                       aria-label={`关闭 ${entry.title}`}
                     >

@@ -54,7 +54,7 @@ export function ZoomableImage({
           className="block h-auto max-w-full"
         />
         {maskText ? (
-          <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/40 text-sm text-white opacity-0 transition-opacity group-hover:opacity-100">
+          <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/40 text-sm text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
             {maskText}
           </span>
         ) : null}

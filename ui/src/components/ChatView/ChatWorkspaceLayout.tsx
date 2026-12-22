@@ -116,8 +116,8 @@ export default function ChatWorkspaceLayout({
             // 外壳浅底从这条缝里透出来当分界。
             "cute-workspace-resizer group/handle relative z-10 flex h-full w-1 shrink-0 touch-none cursor-ew-resize items-center justify-center bg-transparent outline-none",
             "focus:outline-none focus-visible:ring-0",
-            // 透明命中扩展：把 4px 视觉条的可拖拽区域撑到 12px，兼顾 ZCode 的极简外观与可用性。
-            "before:absolute before:-inset-x-1 before:inset-y-0 before:content-['']",
+            // 透明命中扩展：把 4px 视觉条的可拖拽区域撑到 20px，兼顾 ZCode 的极简外观与可用性。
+            "before:absolute before:-inset-x-2 before:inset-y-0 before:content-['']",
             // 指示线：2px 圆角、三级前景半透明；上下按面板圆角内缩，默认完全透明。
             "after:pointer-events-none after:absolute after:left-1/2 after:-translate-x-1/2 after:w-0.5 after:rounded-full after:bg-foreground-subtlest/50 after:opacity-0 after:transition-opacity after:content-['']",
             "after:inset-y-[var(--workspace-panel-radius)]",

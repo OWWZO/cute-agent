@@ -62,7 +62,7 @@ function ResultImageCard({
         />
       </div>
       {downloadUrl ? (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-end p-2 opacity-0 transition group-hover:opacity-100">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-end p-2 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
           <a
             href={downloadUrl}
             target="_blank"
@@ -373,18 +373,18 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                         已涂抹
                       </div>
                     ) : null}
-                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/50 opacity-0 transition group-hover:opacity-100">
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/50 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                       <Button variant="plain" size="xs"
                         type="button"
                         onClick={() => openEditor(item.id)}
-                        className="rounded-full bg-white px-2 py-0.5 text-ui-xs font-medium text-text"
+                        className="min-h-7 rounded-full bg-white px-3 py-0.5 text-ui-xs font-medium text-text"
                       >
                         涂抹
                       </Button>
                       <Button variant="plain" size="xs"
                         type="button"
                         onClick={() => removeImage(item.id)}
-                        className="rounded-full bg-danger px-2 py-0.5 text-ui-xs font-medium text-text-on-accent"
+                        className="min-h-7 rounded-full bg-danger px-3 py-0.5 text-ui-xs font-medium text-text-on-accent"
                       >
                         移除
                       </Button>

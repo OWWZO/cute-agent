@@ -36,7 +36,7 @@ function ChipShell({
         type="button"
         aria-label={removeLabel}
         title={removeLabel}
-        className="flex size-5 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-hover hover:text-text"
+        className="relative flex size-5 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors before:absolute before:-inset-1 before:content-[''] hover:bg-hover hover:text-text"
         onClick={(event) => {
           event.stopPropagation();
           onRemove();

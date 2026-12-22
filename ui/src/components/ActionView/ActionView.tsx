@@ -1380,11 +1380,11 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                         closeTab(key);
                       }}
                       className={cn(
-                        "absolute right-1 top-1/2 flex size-4 -translate-y-1/2 items-center justify-center rounded-sm text-foreground-subtle transition-opacity hover:bg-surface-hover hover:text-foreground",
+                        "absolute right-1 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm text-foreground-subtle transition-opacity before:absolute before:-inset-1 before:content-[''] hover:bg-surface-hover hover:text-foreground",
                         // active 的 tab 常显关闭按钮；其余 hover / 键盘聚焦时才浮出
                         active
                           ? "opacity-100"
-                          : "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+                          : "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100"
                       )}
                       title="关闭标签页"
                       aria-label={`关闭 ${display.title}`}

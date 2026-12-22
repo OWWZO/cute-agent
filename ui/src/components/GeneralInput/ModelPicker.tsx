@@ -1,11 +1,13 @@
-import { CheckIcon, ChevronDownIcon, Cpu } from "lucide-react";
+import { ChevronDownIcon, Cpu } from "lucide-react";
 
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
 import type { CatalogModelRecord } from "@/services/catalog";
 
 type Props = {
@@ -20,6 +22,18 @@ type Props = {
 
 const matchesSelectedModel = (model: CatalogModelRecord, value: string) =>
   model.modelId === value || model.modelName === value;
+
+/**
+ * RadioGroup 的 value 必须与某个 RadioItem 的 value（modelId）对齐：
+ * 当前 value 可能是 modelName 形态，先归一到命中的 modelId，
+ * 否则选中勾与 aria-checked 都落不到任何一项上。
+ */
+export function selectedModelRadioValue(
+  models: CatalogModelRecord[],
+  value: string
+): string {
+  return models.find((model) => matchesSelectedModel(model, value))?.modelId ?? value;
+}
 
 /**
  * 展示名剥掉分组/供应商前缀（group/model、[group] model）；
@@ -93,43 +107,40 @@ const ModelPicker: CuteType.FC<Props> = ({
         sideOffset={10}
         className="w-[240px] p-1"
       >
-        <div className="px-2.5 pb-1 pt-1.5 text-ui-xs font-medium text-foreground-subtle">
+        <DropdownMenuLabel className="px-2.5 pb-1 pt-1.5 text-ui-xs font-medium text-foreground-subtle">
           模型
-        </div>
-        <div className="space-y-0.5">
-          {models.map((m) => {
-            const active = matchesSelectedModel(m, value);
-            return (
-              <button
-                key={m.modelId}
-                type="button"
-                className={cn(
-                  "flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left transition-colors",
-                  active ? "bg-hover" : "hover:bg-hover/80"
-                )}
-                onClick={() => {
-                  onChange(m.modelId);
-                  onOpenChange(false);
-                }}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block text-ui-base font-medium text-foreground">
-                    {displayModelName(m.modelName || m.modelId)}
-                  </span>
-                  <span
-                    className="mt-0.5 block text-ui-xs leading-4 text-foreground-subtle"
-                    title={m.modelId}
-                  >
-                    {modelMenuSubtitle(m)}
-                  </span>
+        </DropdownMenuLabel>
+        {/* 真 RadioItem：方向键 / typeahead / aria-checked 都由 Radix 给，
+            选中底色与键盘焦点底色分开，选中态不只靠一枚勾。 */}
+        <DropdownMenuRadioGroup
+          value={selectedModelRadioValue(models, value)}
+          onValueChange={(modelId) => {
+            onChange(modelId);
+            onOpenChange(false);
+          }}
+          className="space-y-0.5"
+        >
+          {models.map((m) => (
+            <DropdownMenuRadioItem
+              key={m.modelId}
+              value={m.modelId}
+              textValue={displayModelName(m.modelName || m.modelId)}
+              className="items-center gap-2 rounded-xl py-2 pl-2 data-[state=checked]:bg-hover"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-ui-base font-medium text-foreground">
+                  {displayModelName(m.modelName || m.modelId)}
                 </span>
-                {active ? (
-                  <CheckIcon className="size-3.5 shrink-0 text-foreground" />
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
+                <span
+                  className="mt-0.5 block text-ui-xs leading-4 text-foreground-subtle"
+                  title={m.modelId}
+                >
+                  {modelMenuSubtitle(m)}
+                </span>
+              </span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -21,5 +21,9 @@ describe("MessageAttachment", () => {
     );
 
     expect(html).toContain("absolute top-2 right-2");
+    // 28px 热区 + 触屏常显 + 键盘聚焦可见，不再 hover-only。
+    expect(html).toContain("size-7");
+    expect(html).toContain("[@media(hover:none)]:opacity-100");
+    expect(html).toContain("group-focus-within:opacity-100");
   });
 });

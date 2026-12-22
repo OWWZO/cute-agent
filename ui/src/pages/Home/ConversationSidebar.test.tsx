@@ -164,6 +164,23 @@ describe("ConversationSidebar", () => {
     expect(hasNestedButton(html)).toBe(false);
   });
 
+  it("会话行主体是真 button、展开是兄弟 button，不再 role=button 套娃", () => {
+    const html = renderSidebarWithSession({ subSessionCount: 1 });
+
+    expect(html).not.toContain('role="button"');
+    expect(html).toMatch(/<button[^>]*aria-label="展开子会话"/);
+    expect(html).toMatch(/<button[^>]*aria-label="会话操作"/);
+  });
+
+  it("选中会话行带 aria-current，未选中不带", () => {
+    const html = renderSidebarWithSessions(
+      makeSessions(3),
+      "session-virtual-1"
+    );
+
+    expect(html.match(/aria-current="true"/g) ?? []).toHaveLength(1);
+  });
+
   it("子会话数量未知时默认不展示展开入口", () => {
     const html = renderSidebarWithSession({ subSessionCount: null });
 

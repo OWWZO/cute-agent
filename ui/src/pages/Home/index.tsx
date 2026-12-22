@@ -1428,6 +1428,10 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     <div className="h-full w-full bg-[var(--apple-bg)] text-foreground">
       <div className="flex h-full w-full">
         <div
+          // 沉浸模式只是把侧栏压到 0 宽 + 透明，DOM 还在：不 inert 的话
+          // Tab 焦点会落进看不见的侧栏。aria-hidden 同步移出无障碍树。
+          inert={workspaceImmersive ? true : undefined}
+          aria-hidden={workspaceImmersive || undefined}
           className={
             workspaceImmersive
               ? "w-0 min-w-0 overflow-hidden opacity-0 pointer-events-none transition-[width,opacity] duration-300"

@@ -1,11 +1,13 @@
-import { CheckIcon, Lightbulb } from "lucide-react";
+import { Lightbulb } from "lucide-react";
 
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
 
 export type ThinkingEffort = "low" | "medium" | "high" | null;
 
@@ -43,6 +45,23 @@ const OPTIONS: Array<{ key: ThinkingEffort; label: string }> = [
     label: "高"
   },
 ];
+
+/** RadioGroup value 是字符串：关闭档用 "off" 占位，其余直接用 effort。 */
+export function thinkingRadioValue(
+  thinking: boolean,
+  effort: ThinkingEffort
+): string {
+  return thinking && effort ? effort : "off";
+}
+
+export function parseThinkingRadioValue(value: string): {
+  thinking: boolean;
+  effort: ThinkingEffort;
+} {
+  return value === "low" || value === "medium" || value === "high"
+    ? { thinking: true, effort: value }
+    : { thinking: false, effort: null };
+}
 
 const ThinkingToggle: CuteType.FC<Props> = ({
   supported,
@@ -87,34 +106,30 @@ const ThinkingToggle: CuteType.FC<Props> = ({
         sideOffset={10}
         className="w-[140px] rounded-2xl border border-line bg-popover text-popover-foreground p-1 shadow-lg"
       >
-        <div className="px-2.5 pb-1 pt-1.5 text-ui-xs font-medium text-foreground-subtle">
+        <DropdownMenuLabel className="px-2.5 pb-1 pt-1.5 text-ui-xs font-medium text-foreground-subtle">
           深度思考
-        </div>
-        {OPTIONS.map((o) => {
-          const active = thinking ? effort === o.key : o.key === null;
-          return (
-            <button
+        </DropdownMenuLabel>
+        {/* 真 RadioItem：方向键 / typeahead / aria-checked 都由 Radix 给，
+            勾在右侧指示器位，选中底色与键盘焦点底色分开。 */}
+        <DropdownMenuRadioGroup
+          value={thinkingRadioValue(thinking, effort)}
+          onValueChange={(next) => {
+            const parsed = parseThinkingRadioValue(next);
+            onChange(parsed.thinking, parsed.effort);
+            onOpenChange(false);
+          }}
+        >
+          {OPTIONS.map((o) => (
+            <DropdownMenuRadioItem
               key={o.label}
-              type="button"
-              className={cn(
-                "flex w-full items-center gap-1.5 rounded-xl px-2 py-1.5 text-left text-ui-sm transition-colors",
-                active ? "bg-hover" : "hover:bg-hover/80"
-              )}
-              onClick={() => {
-                onChange(o.key !== null, o.key);
-                onOpenChange(false);
-              }}
+              value={o.key ?? "off"}
+              textValue={o.label}
+              className="rounded-xl py-1.5 pl-2 text-ui-sm data-[state=checked]:bg-hover"
             >
-              <CheckIcon
-                className={cn(
-                  "size-3 shrink-0",
-                  active ? "text-foreground" : "opacity-0"
-                )}
-              />
               {o.label}
-            </button>
-          );
-        })}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );

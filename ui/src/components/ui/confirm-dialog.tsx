@@ -9,6 +9,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Spinner } from "@/components/ui/spinner";
 
 export interface ConfirmOptions {
   title: string;
@@ -25,9 +26,18 @@ export interface ConfirmOptions {
   onOk?: () => void | Promise<void>;
 }
 
-type State = (ConfirmOptions & { open: boolean }) | null;
+export interface ConfirmState extends ConfirmOptions {
+  open: boolean;
+  /** onOk 异步执行中：按钮禁用 + spinner，Esc/取消也不能关。 */
+  pending: boolean;
+  /** onOk 抛错时的框内报错；不为 null 时框保持打开可重试。 */
+  error: string | null;
+  /** 每次 confirm 递增，异步回调靠它确认自己没被新框替换。 */
+  seq: number;
+}
 
-let state: State = null;
+let state: ConfirmState | null = null;
+let nextSeq = 0;
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -37,6 +47,10 @@ function emit() {
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+export function getConfirmState(): ConfirmState | null {
+  return state;
 }
 
 /**
@@ -49,27 +63,71 @@ export function confirm(options: ConfirmOptions) {
   state = {
     ...options,
     open: true,
+    pending: false,
+    error: null,
+    seq: ++nextSeq,
   };
   emit();
 }
 
-function close() {
-  state = null;
+/**
+ * 关闭但保留挂载（open=false）：Radix Presence 靠它播退出动画，
+ * 直接卸载 state 会让动画一帧都播不出来。pending 期间拒绝关闭。
+ */
+export function closeConfirm() {
+  if (!state || state.pending || !state.open) return;
+  state = { ...state, open: false };
   emit();
+}
+
+/**
+ * 执行 onOk：期间 pending 禁用按钮防重复提交；成功才关框，
+ * 失败把错误留在框内（不先关再 toast，用户能改完重试）。
+ */
+export async function submitConfirm() {
+  if (!state || state.pending || !state.open) return;
+  const current = state;
+  state = { ...current, pending: true, error: null };
+  emit();
+  try {
+    await current.onOk?.();
+  } catch (error) {
+    // 执行期间若已被新的 confirm 替换，不要把错误写到新框上。
+    if (state && state.seq === current.seq && state.pending) {
+      state = {
+        ...state,
+        pending: false,
+        error:
+          error instanceof Error ? error.message : "操作失败，请稍后重试",
+      };
+      emit();
+    }
+    return;
+  }
+  if (state && state.seq === current.seq && state.pending) {
+    state = { ...state, pending: false, open: false };
+    emit();
+  }
 }
 
 /**
  * 全局唯一的确认框宿主，挂在 Layout 里。
  *
- * `onOk` 支持异步：期间禁用确认按钮，避免重复提交。
+ * `onOk` 支持异步：期间禁用确认/取消按钮并显示 spinner，
+ * 失败在框内报错且不关框；关闭走 open=false 保留挂载播退出动画。
  */
 export function ConfirmDialogHost() {
-  const current = useSyncExternalStore(subscribe, () => state, () => null);
+  const current = useSyncExternalStore(subscribe, getConfirmState, () => null);
 
   if (!current) return null;
 
   return (
-    <AlertDialog open={current.open} onOpenChange={(open) => !open && close()}>
+    <AlertDialog
+      open={current.open}
+      onOpenChange={(open) => {
+        if (!open) closeConfirm();
+      }}
+    >
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{current.title}</AlertDialogTitle>
@@ -77,19 +135,34 @@ export function ConfirmDialogHost() {
             <AlertDialogDescription>{current.content}</AlertDialogDescription>
           ) : null}
         </AlertDialogHeader>
+        {current.error ? (
+          <p role="alert" className="text-sm text-destructive">
+            {current.error}
+          </p>
+        ) : null}
         <AlertDialogFooter>
           {current.alertOnly ? null : (
-            <AlertDialogCancel onClick={close}>
+            <AlertDialogCancel
+              disabled={current.pending}
+              onClick={(event) => {
+                // 开合由 store 管，拦下 Radix 的自动关闭走 closeConfirm。
+                event.preventDefault();
+                closeConfirm();
+              }}
+            >
               {current.cancelText ?? "取消"}
             </AlertDialogCancel>
           )}
           <AlertDialogAction
             variant={current.danger ? "destructive" : "default"}
-            onClick={async () => {
-              close();
-              await current.onOk?.();
+            disabled={current.pending}
+            aria-busy={current.pending || undefined}
+            onClick={(event) => {
+              event.preventDefault();
+              void submitConfirm();
             }}
           >
+            {current.pending ? <Spinner className="size-4" /> : null}
             {current.okText ?? "确定"}
           </AlertDialogAction>
         </AlertDialogFooter>

@@ -110,7 +110,7 @@ const UploadAttachmentChip = React.memo(function UploadAttachmentChip(props: {
           type="button"
           aria-label="重试上传"
           title="重试上传"
-          className="flex size-5 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-hover hover:text-text"
+          className="relative flex size-5 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors before:absolute before:-inset-1 before:content-[''] hover:bg-hover hover:text-text"
           onClick={retryAttachment}
         >
           <RefreshCwIcon className="size-3" />
@@ -120,7 +120,7 @@ const UploadAttachmentChip = React.memo(function UploadAttachmentChip(props: {
         type="button"
         aria-label="移除附件"
         title="移除附件"
-        className="flex size-5 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-hover hover:text-text"
+        className="relative flex size-5 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors before:absolute before:-inset-1 before:content-[''] hover:bg-hover hover:text-text"
         onClick={removeAttachment}
       >
         <XIcon className="size-3" />
