@@ -104,7 +104,7 @@ const SessionTaskComposerBar: FC<SessionTaskComposerBarProps> = memo(
           </div>
           <ChevronDownIcon
             className={[
-              "size-4 shrink-0 text-chat-text-soft transition-transform duration-150",
+              "size-4 shrink-0 text-chat-text-soft transition-transform duration-[var(--duration-feedback)]",
               open ? "rotate-180" : "",
             ].join(" ")}
           />

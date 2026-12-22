@@ -15,7 +15,7 @@ import {
   StaggerItem,
 } from "@/components/ai-elements/animated-message";
 import { motion, AnimatePresence } from "motion/react";
-import { DURATION_QUICK } from "@/lib/motion";
+import { DURATION_PANEL, DURATION_QUICK, useEnterTransition } from "@/lib/motion";
 import { EmptyState } from "@/components/ui/empty-state";
 import type {
   KnowledgeBase,
@@ -112,7 +112,7 @@ function ActionButton(props: {
   } = props;
 
   const className = cn(
-    "inline-flex min-h-8 items-center gap-1.5 rounded-md border px-3 text-ui-caption font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-[var(--duration-base)] ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-action-soft active:scale-[0.97]",
+    "inline-flex min-h-8 items-center gap-1.5 rounded-md border px-3 text-ui-caption font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-[var(--duration-base)] ease-[var(--ease-out)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] active:scale-[0.97]",
     variant === "primary" &&
       "border-action bg-action text-text-on-accent hover:border-action-hover hover:bg-action-hover disabled:opacity-40",
     variant === "secondary" &&
@@ -561,6 +561,8 @@ function SideDrawer(props: {
 /* ------------------------------------------------------------------ */
 
 export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
+  const panelEnterTransition = useEnterTransition(DURATION_PANEL);
+  const messageEnterTransition = useEnterTransition();
   const {
     embedded,
     knowledgeBases,
@@ -754,10 +756,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                   opacity: 1,
                   y: 0,
                 }}
-                transition={{
-                  duration: 0.28,
-                  ease: [0.16, 1, 0.3, 1],
-                }}
+                transition={panelEnterTransition}
               >
                 {queryError ? (
                   <Alert variant="destructive" className="border-danger-soft bg-danger-soft px-4 py-3 text-ui-caption leading-6">
@@ -813,10 +812,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                       opacity: 1,
                       y: 0,
                     }}
-                    transition={{
-                      duration: 0.22,
-                      ease: [0.16, 1, 0.3, 1],
-                    }}
+                    transition={messageEnterTransition}
                     className="mt-8 overflow-hidden rounded-2xl border border-chat-border bg-chat-surface"
                   >
                     <div className="flex items-center justify-between border-b border-chat-border px-4 py-2.5">

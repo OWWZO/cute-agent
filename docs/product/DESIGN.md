@@ -276,21 +276,21 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 
 ### 8.1 唯一来源
 
-所有动效参数只能来自 `src/lib/motion.ts`：
+**时长数值只有一个真相源：`ui/src/lib/motion.ts` 的 `DURATION`**（2026-12-22 口径收敛定版，见 §18）。JS 直接引用 `DURATION` / 预设；CSS 无法 import TS，`global.css` 的 `--duration-*` 是逐值镜像供 CSS 消费，由 `ui/src/lib/motionContract.test.ts` 逐项对账，改一处不改另一处测试即红。`EASE_OUT` 与 `--ease-out-quart` 同值，同样对账。
 
 | 预设 | 用途 |
 |---|---|
 | `SPRING_SOFT` | 侧栏高亮、tab 切换等"跟随选择"的块位移 |
 | `SPRING_SNAPPY` | 卡片浮起、hover/按压反馈 |
 | `SPRING_GENTLE` | 面板展开、欢迎页主视觉 |
-| `DURATION_QUICK` / `DURATION_MODAL` | 纯透明度/旋转（无位移，弹簧无从回弹） |
+| `DURATION_QUICK` / `DURATION_MESSAGE` / `DURATION_PANEL` / `DURATION_MODAL` | 纯透明度/旋转/进场（无位移，弹簧无从回弹） |
+| `DURATION` 刻度 | press 100 / fast 140 / layerExit 150 / feedback·tooltip 160 / quick 180 / base 200 / dropdown 220 / message 260 / panel·slow 320 / modal 380 / intro 500 / reduced 120（ms） |
 
-**禁止**散写：`duration-[160ms]`、`ease-[cubic-bezier(...)]`、`transition={{ duration: 0.18 }}`。
+**禁止**散写：`duration-[160ms]`、`duration-200`（Tailwind 内置档位不在刻度上）、`ease-[cubic-bezier(...)]`、`transition={{ duration: 0.18 }}`、CSS 里裸写 `transition: … 200ms`。门禁 `pnpm check:tokens` 拦截前四类。登记特例只有三处：ContextMeter 数字滚动预设（`DIGIT_ROLL_TRANSITION`，仍在 motion.ts）、ContextMeter 分段占比 morph 820ms（数据形变）、MoonSpinner 帧动画。
 
 ### 8.2 减少动态效果
 
-`useMotionConfig()` / `useSpring()` 会自动降级。纯 CSS 场景用 `motion-reduce:` 变体。
-**不允许**只把动画隐藏但保留无限循环。
+三层兜底，缺一不可：①根部 `MotionConfig reducedMotion="user"`（`App.tsx`）统一停掉所有 motion 组件的 transform/layout 位移，只留 opacity；②`useEnterTransition()` / `useSpring()` / `useMotionConfig()` 把保留下来的 opacity 时长收敛到唯一 reduced 档 `DURATION.reduced` = `--duration-reduced` = 120ms，交错延迟归零；③纯 CSS 场景用 `prefers-reduced-motion` 媒体查询，颜色/边框/阴影过渡停掉、只留 120ms opacity。无限循环（脉冲/闪烁/数字滚动）在 reduced 下必须停掉或静态呈现，**不允许**只把动画隐藏但保留循环。
 
 ### 8.3 动画预算
 
@@ -308,7 +308,7 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 - **键盘可达**：所有可交互元素有焦点环，顺序符合视觉顺序
 - **reduced-motion**：见 §8.2
 - **明暗双主题**：两套都必须是完整设计，不是"深色版反色"
-- **触控目标**：≥ 44×44px
+- **触控目标（桌面指针优先，2026-12-22 定版）**：本产品是桌面工作台，细指针下热区下限 **28px**、高频控件 **32–36px**（与 §16 控件档位 xs 28 / sm 32 / default 40 / lg 44 对齐）；`@media (pointer: coarse)` 粗指针下关键热区统一放大到 **44px**（global.css `@layer base` 一条规则覆盖 button/tab/menuitem/option/select/input，checkbox/switch 放大伪元素命中区不涨本体）。旧「≥44×44」是移动口径，已废止
 - **错误状态**：所有表单有明确的错误文案与视觉标记
 
 ---
@@ -444,7 +444,7 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 
 1. 先读 §12 适配决策记录——你的"改进"可能正是被明确弃用的
 2. 改颜色先查 `global.css` 是否已有 token，禁止新增近义 token
-3. 改动效只能加/改 `src/lib/motion.ts` 的预设
+3. 改动效只能加/改 `src/lib/motion.ts` 的 `DURATION`/预设，并同步 global.css `--duration-*` 镜像（对账测试会拦漂移）
 4. 跑 `pnpm check:tokens` 确认没有引入硬编码
 5. 侧栏、主内容区等**结构面不要加半透明**（§4.2 有实测教训）
 6. token 同作用域只定义一次：改值改原定义处，不要在文件尾再定义一遍靠顺序覆盖；
@@ -524,11 +524,15 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
   classes in global.css), never in data-slot patch selectors.
 - Control sizes: button/input/select default 40px, sm 32, xs 28, lg 44;
   all pill buttons. Menu rows 8px radius, 6px vertical padding.
+  Desktop-pointer-first hit areas (section 9): 28px floor, 32-36px for
+  high-frequency controls; pointer:coarse bumps key targets to 44px
+  via one @layer base rule in global.css.
 - Summoned layers enter with interruptible spring transition
   (`@starting-style` + `.apple-layer-enter`/`.apple-dialog-enter`), anchored
   transform-origin; exit is a short animate-out for Radix Presence.
-  Three signals cover all material surfaces: reduced-motion keeps 200ms
-  opacity, reduced-transparency falls back to solid elevated bg,
+  Three signals cover all material surfaces: reduced-motion keeps
+  --duration-reduced (120ms) opacity only, reduced-transparency falls
+  back to solid elevated bg,
   contrast-more deepens separators and borders cards.
 - Typography: font-optical-sizing auto; zh line-height 1.7 / en 1.55;
   page title 32/600/-0.02em, section title 17/600.
@@ -565,3 +569,36 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 - Glass only where layers overlap: back-to-bottom pill, approval dock.
   Stop is 36px danger-soft, press 0.97. Three signals cover running
   surfaces (gentle reduced-motion, solid pill, contrast borders).
+
+## 18. 口径收敛定版 (2026-12-22, UIUX batch 5)
+
+- **Hit areas, desktop-pointer-first**: fine pointer floor 28px,
+  high-frequency 32-36px (section 16 ladder xs 28 / sm 32 / default 40 /
+  lg 44); `@media (pointer: coarse)` raises key targets (button / tab /
+  menuitem / option / select / input, vertical separators) to 44px via
+  one rule in global.css `@layer base`; checkbox/switch grow their
+  pseudo-element hit area instead of the visual body. The old section 9
+  ">=44x44" mobile rule is retired.
+- **Motion durations, one source of truth**: `ui/src/lib/motion.ts`
+  `DURATION` owns every value; global.css `--duration-*` is a verbatim
+  mirror for CSS, reconciled item-by-item by
+  `ui/src/lib/motionContract.test.ts`. No scattered durations: no
+  `duration-<number>` Tailwind steps, no bare ms in CSS transitions,
+  no inline `transition={{ duration: … }}`. Registered exceptions:
+  digit-roll preset (still in motion.ts), ContextMeter segment morph
+  820ms (data shape change), MoonSpinner frames (protected, untouched).
+- **Reduced motion, one duration**: `--duration-reduced` /
+  `DURATION.reduced` = 120ms everywhere; color/border/shadow transitions
+  stop, only opacity fades; root `MotionConfig reducedMotion="user"`
+  kills JS transform/layout motion, `useEnterTransition`/`useSpring`
+  converge the remaining opacity duration and zero stagger delays;
+  loops (pulse/blink/digit roll) stop or render static.
+- **Global feedback layer**: focus ring, button transitions and press
+  scale live in `@layer base` so Tailwind utilities and component
+  classes always win. **Focus ring has one definition** `--focus-ring`
+  (3px, `--focus-ring-color`); `--apple-ring` / `--p-focus-ring` /
+  `--shadow-glow` are aliases. Destructive/invalid focus rings and the
+  file-tree inset ring (same color token) are the semantic exceptions;
+  OpenUI `--iui-*` and github-markdown keep their component-API names
+  per section 11.
+

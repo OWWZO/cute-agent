@@ -19,7 +19,7 @@ import {
   useState,
 } from "react";
 import { motion } from "motion/react";
-import { DURATION_QUICK, DURATION_MODAL } from "@/lib/motion";
+import { DURATION_QUICK, useEnterTransition } from "@/lib/motion";
 import { MessageResponse } from "./message";
 import { normalizeThinkingText } from "@/utils/markdown";
 
@@ -99,6 +99,7 @@ export const Reasoning = memo(
       setIsOpen(newOpen);
     };
 
+    const enterTransition = useEnterTransition(DURATION_QUICK);
     const contextValue = useMemo(
       () => ({
         isStreaming,
@@ -114,7 +115,7 @@ export const Reasoning = memo(
         <motion.div
           initial={{ opacity: 1, y: 3 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={DURATION_QUICK}
+          transition={enterTransition}
         >
           <Collapsible
             className={cn("not-prose mb-4", className)}
@@ -156,6 +157,7 @@ const defaultGetThinkingMessage = (isStreaming: boolean, duration?: number) => {
 export const ReasoningTrigger = memo(
   ({ className, children, getThinkingMessage = defaultGetThinkingMessage, ...props }: ReasoningTriggerProps) => {
     const { isStreaming, isOpen, duration } = useReasoning();
+    const chevronTransition = useEnterTransition(DURATION_QUICK);
 
     return (
       <CollapsibleTrigger
@@ -172,7 +174,7 @@ export const ReasoningTrigger = memo(
             </div>
             <motion.div
               animate={{ rotate: isOpen ? 180 : 0 }}
-              transition={DURATION_MODAL}
+              transition={chevronTransition}
             >
               <ChevronDownIcon className="size-4" />
             </motion.div>

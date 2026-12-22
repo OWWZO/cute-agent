@@ -227,7 +227,7 @@ const ReplayDisclosure: FC<ReplayDisclosureProps> = (props) => {
         aria-label={`${label}，${ariaAction}`}
         title={title}
         data-process-open={collapsible ? String(open) : undefined}
-        className="group/history-message inline-flex max-w-full items-center gap-2 text-left text-ui-lg text-foreground-subtle focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-action-soft disabled:cursor-wait disabled:opacity-60"
+        className="group/history-message inline-flex max-w-full items-center gap-2 text-left text-ui-lg text-foreground-subtle focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] disabled:cursor-wait disabled:opacity-60"
       >
         <span className="truncate tabular-nums">{label}</span>
         {isLoading ? (

@@ -8,8 +8,8 @@
 @media (prefers-reduced-motion: reduce) {
 .timeline-segment-enter {
     animation: none !important;
-    transition-property: opacity, color, background-color, border-color, box-shadow !important;
-    transition-duration: 120ms !important;
+    transition-property: opacity !important;
+    transition-duration: var(--duration-reduced) !important;
     transform: none !important;
     filter: none !important;
   }
@@ -444,8 +444,8 @@
 }
 
 .cute-inline-diff-expand:focus-visible {
-  outline: 2px solid var(--apple-accent);
-  outline-offset: 1px;
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .cute-inline-diff {
@@ -686,7 +686,7 @@
 }
 
 /* 摘要文案上滚（对齐 ZCode `QueuedSummaryContent`）：
-   内容变化时旧文案上移 0.8em 淡出、新文案自下方 0.8em 升起，300ms 过渡 + 500ms 停留。
+   内容变化时旧文案上移 0.8em 淡出、新文案自下方 0.8em 升起，--duration-slow 过渡。
    容器固定 overflow:hidden，滚动过程中不改变摘要行高度。 */
 .cute-tool-row-roll {
   position: relative;
@@ -706,8 +706,8 @@
 }
 
 /* 流式期间新出现的工具卡进场淡入（对齐 ZCode styles.css:900-988）：
-   挂 `data-cute-tool-stream-animate="true"` 播一次 900ms cubic-bezier(0.16, 1, 0.3, 1)
-   的纯 opacity 淡入。去重由 JS 侧 toolEntranceAnimationKeys 负责（上限 800 条），
+   挂 `data-cute-tool-stream-animate="true"` 播一次 --duration-slow
+   的淡入上浮。去重由 JS 侧 toolEntranceAnimationKeys 负责（上限 800 条），
    避免历史消息重放 / 虚拟列表重挂时整屏闪。 */
 @keyframes cute-stream-text-in {
   0% {
@@ -1332,7 +1332,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* gentle：只去位移/循环，保留 200ms opacity 状态反馈 */
+  /* gentle：只去位移/循环，保留 --duration-reduced opacity 状态反馈 */
   .cute-tool-row-status,
   .cute-tool-row-mark.is-running {
     animation: none;
@@ -1347,12 +1347,12 @@
 
   .cute-tool-row-body,
   .cute-tool-group-body {
-    transition: opacity 200ms ease;
+    transition: opacity var(--duration-reduced) ease;
   }
 
   .cute-tool-row-chevron,
   .cute-tool-group-chevron {
-    transition: opacity 200ms ease;
+    transition: opacity var(--duration-reduced) ease;
   }
 }
 

@@ -58,7 +58,7 @@ function ResultImageCard({
         <img
           src={url}
           alt={label}
-          className="pointer-events-none h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+          className="pointer-events-none h-full w-full object-cover transition duration-[var(--duration-slow)] group-hover:scale-[1.03]"
         />
       </div>
       {downloadUrl ? (

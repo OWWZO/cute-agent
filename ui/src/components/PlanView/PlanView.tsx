@@ -131,7 +131,7 @@ const PlanView: CuteType.FC<{
                     ease: EASE_OUT,
                   }}
                   className={cn(
-                    "flex gap-1 rounded-xl px-2 py-2.5 transition-[background-color,box-shadow] duration-200 md:gap-2 md:px-3",
+                    "flex gap-1 rounded-xl px-2 py-2.5 transition-[background-color,box-shadow] duration-[var(--duration-base)] md:gap-2 md:px-3",
                     active &&
                       "bg-chat-surface/90 shadow-xs ring-0",
                     done && !active && "opacity-[0.92]",

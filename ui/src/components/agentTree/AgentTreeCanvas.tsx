@@ -57,7 +57,7 @@ function AgentTreeNode({
       data-current={current ? "true" : undefined}
       className={cn(
         "absolute flex flex-col justify-center rounded-2xl border px-2.5 text-left",
-        "transition-[background-color,border-color,box-shadow,opacity] duration-150",
+        "transition-[background-color,border-color,box-shadow,opacity] duration-[var(--duration-feedback)]",
         "border-chat-border bg-chat-surface shadow-sm",
         "hover:border-chat-text-muted hover:shadow-md",
         isRoot && "bg-white dark:bg-white/[0.08]",

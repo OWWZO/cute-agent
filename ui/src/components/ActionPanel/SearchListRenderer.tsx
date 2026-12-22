@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { jumpUrl } from "@/utils";
 import { isSafeBrowserUrl } from "@/utils/fileUrl";
 import { useToolEntranceAnimation } from "@/components/Dialogue/tools/useToolEntranceAnimation";
+import { staggerDelay, useEnterTransition } from "@/lib/motion";
 
 import type { SearchListItem } from "./type";
 
@@ -72,6 +73,7 @@ const SearchListItemComponent: CuteType.FC<SearchListItem & { index: number }> =
       `search:${url || name}`,
       true
     );
+    const enterTransition = useEnterTransition(undefined, staggerDelay(index));
 
     return (
       <motion.article
@@ -80,13 +82,9 @@ const SearchListItemComponent: CuteType.FC<SearchListItem & { index: number }> =
           opacity: 1,
           y: 0,
         }}
-        transition={{
-          duration: 0.22,
-          delay: Math.min(index * 0.04, 0.24),
-          ease: [0.25, 0.46, 0.45, 0.94],
-        }}
+        transition={enterTransition}
         className={cn(
-          "group rounded-2xl border border-chat-border/50 bg-chat-surface px-4 py-4 transition-colors duration-200",
+          "group rounded-2xl border border-chat-border/50 bg-chat-surface px-4 py-4 transition-colors duration-[var(--duration-base)]",
           clickable
             ? "cursor-pointer hover:bg-chat-surface-soft"
             : "cursor-default"
@@ -124,7 +122,7 @@ const SearchListItemComponent: CuteType.FC<SearchListItem & { index: number }> =
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <h3 className="text-[length:var(--content-font-size)] font-medium leading-snug tracking-[-0.01em] text-chat-text transition-colors duration-200 group-hover:text-chat-text">
+            <h3 className="text-[length:var(--content-font-size)] font-medium leading-snug tracking-[-0.01em] text-chat-text transition-colors duration-[var(--duration-base)] group-hover:text-chat-text">
               {name || "未命名来源"}
             </h3>
             {snippet ? (

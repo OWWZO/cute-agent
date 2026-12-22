@@ -1443,8 +1443,8 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
           aria-hidden={workspaceImmersive || undefined}
           className={
             workspaceImmersive
-              ? "w-0 min-w-0 overflow-hidden opacity-0 pointer-events-none transition-[width,opacity] duration-300"
-              : "hidden h-full w-[var(--apple-sidebar-width)] shrink-0 transition-[width,opacity] duration-300 lg:block"
+              ? "w-0 min-w-0 overflow-hidden opacity-0 pointer-events-none transition-[width,opacity] duration-[var(--duration-slow)]"
+              : "hidden h-full w-[var(--apple-sidebar-width)] shrink-0 transition-[width,opacity] duration-[var(--duration-slow)] lg:block"
           }
         >
           <ConversationSidebar {...sidebarSharedProps} />

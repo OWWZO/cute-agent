@@ -8,7 +8,7 @@ import {
   SearchIcon,
 } from "lucide-react";
 
-import { DEEP_SEARCH_PREVIEW_ENTER } from "@/lib/motion";
+import { DEEP_SEARCH_PREVIEW_ENTER, useEnterTransition } from "@/lib/motion";
 import type { DeepSearchTimelineCardModel } from "@/types/deepSearch";
 import { deepSearchStopReasonLabel } from "@/utils/deepSearch";
 import { useToolEntranceAnimation } from "./tools/useToolEntranceAnimation";
@@ -39,6 +39,7 @@ export const DeepSearchPreviewItem = memo(function DeepSearchPreviewItem({
     rowId,
     running && animateEntrance
   );
+  const enterTransition = useEnterTransition(DEEP_SEARCH_PREVIEW_ENTER);
 
   if (!view) {
     return null;
@@ -61,12 +62,12 @@ export const DeepSearchPreviewItem = memo(function DeepSearchPreviewItem({
         <motion.div
         initial={shouldAnimateEntrance ? { opacity: 0, y: 8 } : false}
         animate={{ opacity: 1, y: 0 }}
-        transition={DEEP_SEARCH_PREVIEW_ENTER}
+        transition={enterTransition}
         className={[
           "mt-2 overflow-hidden rounded-2xl border border-chat-border/50",
           "bg-surface-raised px-4 py-3 ring-0",
           clickable
-            ? "cursor-pointer transition-colors duration-200 hover:bg-surface"
+            ? "cursor-pointer transition-colors duration-[var(--duration-base)] hover:bg-surface"
             : "",
         ].join(" ")}
         onClick={handleClick}
@@ -126,10 +127,10 @@ export const DeepSearchPreviewItem = memo(function DeepSearchPreviewItem({
             type="button"
             initial={shouldAnimateEntrance ? { opacity: 0, y: 8 } : false}
             animate={{ opacity: 1, y: 0 }}
-            transition={DEEP_SEARCH_PREVIEW_ENTER}
+            transition={enterTransition}
             className={[
               showMainCard ? "ml-6" : "",
-              "flex min-w-0 items-center gap-3 rounded-2xl border border-chat-border/50 bg-surface-raised px-4 py-3 text-left transition-colors duration-200 hover:bg-surface",
+              "flex min-w-0 items-center gap-3 rounded-2xl border border-chat-border/50 bg-surface-raised px-4 py-3 text-left transition-colors duration-[var(--duration-base)] hover:bg-surface",
             ].join(" ")}
             onClick={() => onOpenChapter?.(chapterId, chapter.title || "章节")}
             data-testid="deep-search-chapter-card"

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect } from 'react';
 import { RouterProvider } from 'react-router-dom';
+import { MotionConfig } from 'motion/react';
 import { Spinner } from '@/components/ui/spinner';
 import router from './router';
 // OpenUI 渲染器的样式。Tailwind v4 项目必须用 layered 入口（规则全包在 @layer openui 里），
@@ -27,15 +28,22 @@ const App: CuteType.FC = () => {
     void restoreAuthSession();
   }, []);
 
-  return status === 'initializing' ? (
-    <div className="flex min-h-screen items-center justify-center">
-      <Spinner className="size-8" aria-label="正在恢复登录状态" />
-    </div>
-  ) : (
-    <>
-      <RouterProvider router={router} />
-      <TimelineDebugPanel />
-    </>
+  // reducedMotion="user" 是 JS 动效的全局兜底：系统开启减弱动态时，
+  // 所有 motion 组件的 transform/layout 位移统一停掉、只留 opacity，
+  // 覆盖不到的时长收敛由 lib/motion 的 useEnterTransition/useSpring 补。
+  return (
+    <MotionConfig reducedMotion="user">
+      {status === 'initializing' ? (
+        <div className="flex min-h-screen items-center justify-center">
+          <Spinner className="size-8" aria-label="正在恢复登录状态" />
+        </div>
+      ) : (
+        <>
+          <RouterProvider router={router} />
+          <TimelineDebugPanel />
+        </>
+      )}
+    </MotionConfig>
   );
 };
 

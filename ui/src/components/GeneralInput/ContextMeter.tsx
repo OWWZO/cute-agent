@@ -1,5 +1,11 @@
 import { useRef, useState, type CSSProperties } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import {
+  DIGIT_EXIT_TRANSITION,
+  DIGIT_ROLL_TRANSITION,
+  DIGIT_STAGGER_SECONDS,
+  useMotionConfig,
+} from "@/lib/motion";
 
 import "./ContextMeter.css";
 import {
@@ -24,12 +30,16 @@ type Props = {
   contextWindow?: number | null;
 };
 
-const DIGIT_DURATION_SECONDS = 0.5;
-const DIGIT_STAGGER_SECONDS = 0.07;
-const DIGIT_EASE = [0.34, 1.45, 0.64, 1] as const;
-const DIGIT_EXIT_TRANSITION = { duration: 0.16 } as const;
-
 function Roll({ text, up }: { text: string; up: boolean }) {
+  const { reduce } = useMotionConfig();
+  // reduced：数字直接静态呈现，不滚动、不模糊、不交错。
+  if (reduce) {
+    return (
+      <span className="ctx-roll" aria-hidden="true">
+        {text}
+      </span>
+    );
+  }
   const chars = text.split("");
   return (
     <span className="ctx-roll" aria-hidden="true">
@@ -52,8 +62,7 @@ function Roll({ text, up }: { text: string; up: boolean }) {
                 animate={{ y: "0em", opacity: 1, filter: "blur(0px)" }}
                 exit={{ opacity: 0, filter: "blur(2px)", transition: DIGIT_EXIT_TRANSITION }}
                 transition={{
-                  duration: DIGIT_DURATION_SECONDS,
-                  ease: DIGIT_EASE,
+                  ...DIGIT_ROLL_TRANSITION,
                   delay: index * DIGIT_STAGGER_SECONDS,
                 }}
               >

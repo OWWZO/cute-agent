@@ -5,7 +5,7 @@
  */
 
 @layer skin {
-.delay-500 { animation-delay: 500ms; }
+.delay-500 { animation-delay: var(--duration-intro); }
 
 @media (prefers-reduced-motion: reduce) {
 html:focus-within {
@@ -14,8 +14,9 @@ html:focus-within {
 
 .tab-content-enter {
     animation: none !important;
-    transition-property: opacity, color, background-color, border-color, box-shadow !important;
-    transition-duration: 120ms !important;
+    /* reduced：颜色过渡停，只留 opacity，时长走唯一 reduced token。 */
+    transition-property: opacity !important;
+    transition-duration: var(--duration-reduced) !important;
     transform: none !important;
     filter: none !important;
   }
@@ -114,7 +115,7 @@ html:focus-within {
 /* Tab 内容切换：160ms 纯淡入。旧版恒定向右滑 260ms 与切换方向无关，
    向左切 tab 时方向是反的；淡入无方向问题，也更跟手。 */
 .tab-content-enter {
-  animation: tabContentEnter 160ms var(--ease-out) both;
+  animation: tabContentEnter var(--duration-feedback) var(--ease-out) both;
 }
 
 @keyframes tabContentEnter {

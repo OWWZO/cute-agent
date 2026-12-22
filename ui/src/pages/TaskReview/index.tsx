@@ -656,7 +656,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                         value={criteria}
                         onChange={(event) => setCriteria(event.target.value)}
                         placeholder="例如：生成 report.md；报告中包含 3 条结论；不要修改原始文件。"
-                        className="min-h-28 rounded-2xl border-chat-border bg-chat-surface-soft/70 text-ui-caption leading-5 shadow-none focus-visible:ring-chat-accent/20"
+                        className="min-h-28 rounded-2xl border-chat-border bg-chat-surface-soft/70 text-ui-caption leading-5 shadow-none focus-visible:shadow-[var(--focus-ring)]"
                       />
                     </label>
                     <Button

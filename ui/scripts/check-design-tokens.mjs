@@ -5,9 +5,9 @@
  * 规则（对应 ui/CLAUDE.md「当前常驻目标」底线 ① 与 ②）：
  *   - Tailwind 调色板直写：`text-slate-500`、`bg-rose-50`、`border-amber-300` …
  *   - 裸 hex：`#fff`、`#1783ff`
- *   - 散写动效：`duration-[160ms]`、`ease-[cubic-bezier(...)]`、
- *     `transition={{ duration: 0.18 }}` —— 时长/曲线必须来自 `src/lib/motion.ts`
- *     或 global.css 的 `--duration-*` / `--ease-*`
+ *   - 散写动效：`duration-[160ms]`、`duration-200`、`ease-[cubic-bezier(...)]`、
+ *     `transition={{ duration: 0.18 }}` —— 时长真相源是 `src/lib/motion.ts`
+ *     的 DURATION，CSS 侧只许引用 global.css 的 `--duration-*` 镜像 token
  *
  * 例外（显式白名单，新增条目必须写清理由）：
  *   - 品牌色映射表（如欢迎页推荐问题的平台品牌色）
@@ -30,10 +30,12 @@ const PALETTE_RE =
 const HEX_RE = /#[0-9a-fA-F]{3,8}\b/g;
 
 /**
- * 动效散写：时长/曲线必须来自 `src/lib/motion.ts` 或 global.css 的 --duration-* / --ease-*。
+ * 动效散写：时长真相源是 `src/lib/motion.ts` 的 DURATION（2026-12-22
+ * 口径收敛），CSS 侧 global.css 的 --duration-* 是逐值镜像。
  *
- * 只禁「自定义任意值」，不禁 Tailwind 内置档位（duration-150 等与 DURATION 语义一致）：
  *   - `duration-[160ms]` / `duration-[0.3s]`：绕过 token 的硬编码时长
+ *   - `duration-200` 等 Tailwind 内置档位：数值不在 DURATION 刻度上，
+ *     同样绕过真相源，改用 `duration-[var(--duration-base)]`
  *   - `ease-[cubic-bezier(...)]`：绕过 --ease-* 的硬编码曲线
  *   - `transition={{ duration: 0.18 }}`：组件内联非预设值
  */
@@ -45,6 +47,10 @@ const MOTION_HARDCODED = [
   {
     re: /\bease-\[\s*cubic-bezier\([^\]]*\)\s*\]/g,
     hint: "ease-[cubic-bezier(...)] → ease-[var(--ease-out)] 或 motion.ts 预设",
+  },
+  {
+    re: /\bduration-\d+\b/g,
+    hint: "duration-200 → duration-[var(--duration-base)]（时长真相源 lib/motion.ts DURATION）",
   },
   {
     re: /\btransition=\{\{\s*duration:\s*\d/g,

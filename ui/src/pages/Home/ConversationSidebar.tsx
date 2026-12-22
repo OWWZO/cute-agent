@@ -237,7 +237,7 @@ function SessionTreeBranch({
           >
             <ChevronRight
               className={cn(
-                "h-3.5 w-3.5 transition-transform duration-150",
+                "h-3.5 w-3.5 transition-transform duration-[var(--duration-feedback)]",
                 childOpen && "rotate-90"
               )}
             />
@@ -332,7 +332,7 @@ function ThemeToggleButton() {
               onMouseEnter={() => setHovered(true)}
               onMouseLeave={() => setHovered(false)}
               className={cn(
-                "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-ring)]",
+                "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]",
                 hovered
                   ? "bg-sidebar-hover text-chat-text"
                   : "text-chat-text-muted"
@@ -861,7 +861,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
             >
               <ChevronRight
                 className={cn(
-                  "h-3.5 w-3.5 transition-transform duration-150",
+                  "h-3.5 w-3.5 transition-transform duration-[var(--duration-feedback)]",
                   treeOpen && "rotate-90"
                 )}
               />

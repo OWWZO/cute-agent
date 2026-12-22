@@ -16,7 +16,7 @@ import {
 import type { ComponentProps, HTMLAttributes } from "react";
 import { memo, useEffect, useRef, useState } from "react";
 import MarkdownRenderer from "@/components/ActionPanel/MarkdownRenderer";
-import { motion, useSpring, useMotionValue } from "motion/react";
+import { motion, useReducedMotion, useSpring, useMotionValue } from "motion/react";
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
   from: UIMessage["role"];
@@ -63,7 +63,7 @@ export const MessageActions = ({
 }: MessageActionsProps) => (
   <div
     className={cn(
-      "flex items-center gap-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100",
+      "flex items-center gap-1 opacity-0 transition-opacity duration-[var(--duration-feedback)] group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100",
       className
     )}
     {...props}
@@ -300,6 +300,7 @@ const useNearBottomAutoScroll = (
 
 // 流式光标组件
 const StreamingCursor = memo(() => {
+  const reduceMotion = !!useReducedMotion();
   const opacity = useMotionValue(1);
   const smoothOpacity = useSpring(opacity, {
     stiffness: 300,
@@ -307,12 +308,17 @@ const StreamingCursor = memo(() => {
   });
 
   useEffect(() => {
+    // reduced：光标静态常亮，不跑闪烁 interval。
+    if (reduceMotion) {
+      opacity.set(1);
+      return;
+    }
     const interval = setInterval(() => {
       opacity.set(opacity.get() === 1 ? 0.3 : 1);
     }, 530);
 
     return () => clearInterval(interval);
-  }, [opacity]);
+  }, [opacity, reduceMotion]);
 
   return (
     <motion.span

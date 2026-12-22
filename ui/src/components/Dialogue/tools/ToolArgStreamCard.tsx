@@ -66,7 +66,7 @@ export function ToolArgStreamCard({
         {chip ? <span className="cute-tool-arg-stream-chip">{chip}</span> : null}
         <ChevronRightIcon
           className={cn(
-            "cute-tool-arg-stream-chevron size-3.5 shrink-0 transition-transform duration-200 ease-out",
+            "cute-tool-arg-stream-chevron size-3.5 shrink-0 transition-transform duration-[var(--duration-base)] ease-out",
             open ? "rotate-90" : "rotate-0"
           )}
         />

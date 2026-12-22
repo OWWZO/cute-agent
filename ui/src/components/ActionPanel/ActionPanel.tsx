@@ -2,7 +2,7 @@ import React, { memo, useEffect, useMemo, useRef } from "react";
 import { cn } from "@/lib/utils";
 import { motion } from "motion/react";
 import { CircleHelpIcon, MonitorIcon } from "lucide-react";
-import { EASE_OUT } from "@/lib/motion";
+import { DURATION_QUICK, useEnterTransition } from "@/lib/motion";
 import { useMsgTypes } from "./useMsgTypes";
 import HTMLRenderer from "./HTMLRenderer";
 import resolvePanelContent from "./panelContent";
@@ -40,25 +40,25 @@ interface ActionPanelProps {
 }
 
 // 内容包装动画组件
-const ContentWrapper = ({ children }: { children: React.ReactNode }) => (
-  <motion.div
-    initial={{
-      opacity: 0,
-      y: 10,
-    }}
-    animate={{
-      opacity: 1,
-      y: 0,
-    }}
-    transition={{
-      duration: 0.18,
-      ease: EASE_OUT,
-    }}
-    className="h-full"
-  >
-    {children}
-  </motion.div>
-);
+const ContentWrapper = ({ children }: { children: React.ReactNode }) => {
+  const enterTransition = useEnterTransition(DURATION_QUICK);
+  return (
+    <motion.div
+      initial={{
+        opacity: 0,
+        y: 10,
+      }}
+      animate={{
+        opacity: 1,
+        y: 0,
+      }}
+      transition={enterTransition}
+      className="h-full"
+    >
+      {children}
+    </motion.div>
+  );
+};
 
 // Markdown 流式内容动画包装
 const StreamingMarkdownWrapper = memo(
@@ -81,7 +81,7 @@ const StreamingMarkdownWrapper = memo(
         />
         <div
           aria-hidden
-          className="shrink-0 transition-[height] duration-200 ease-out"
+          className="shrink-0 transition-[height] duration-[var(--duration-base)] ease-out"
           style={{ height: isStreaming ? "clamp(180px, 34vh, 320px)" : "24px" }}
         />
       </div>

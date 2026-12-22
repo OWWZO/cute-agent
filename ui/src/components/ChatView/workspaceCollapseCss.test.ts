@@ -21,7 +21,7 @@ describe("collapsed workspace layout", () => {
   });
 
   it("桌面开/关有 flex 与滑入滑出过渡，reduced 只淡入", () => {
-    expect(layoutCss).toContain("flex-grow 300ms");
+    expect(layoutCss).toContain("flex-grow var(--duration-slow)");
     expect(layoutCss).toContain("translateX(24px)");
     expect(layoutCss).toContain("@starting-style");
     expect(layoutCss).toContain("prefers-reduced-motion: reduce");

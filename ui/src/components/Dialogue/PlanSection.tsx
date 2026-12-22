@@ -1,6 +1,7 @@
 import { FC, memo } from "react";
 import { motion } from "motion/react";
 import { Layers } from "lucide-react";
+import { enterTransition, staggerDelay, useMotionConfig } from "@/lib/motion";
 
 export type PlanSectionProps = {
   plan?: CHAT.Plan;
@@ -69,6 +70,7 @@ export const PlanSection: FC<PlanSectionProps> = memo(({
   canNext,
   staticSnapshot = false,
 }) => {
+  const { reduce } = useMotionConfig();
   if (!plan || !plan.stages.length) {
     return null;
   }
@@ -87,10 +89,7 @@ export const PlanSection: FC<PlanSectionProps> = memo(({
         opacity: 1,
         y: 0
       }}
-      transition={{
-        duration: 0.24,
-        ease: [0.25, 0.46, 0.45, 0.94]
-      }}
+      transition={enterTransition(reduce)}
       className="overflow-hidden rounded-2xl bg-chat-surface-soft/90 px-4 py-4 shadow-sm ring-0"
     >
       <div className="mb-4 flex items-center justify-between gap-3">
@@ -153,11 +152,11 @@ export const PlanSection: FC<PlanSectionProps> = memo(({
                 opacity: 1,
                 x: 0
               }}
-              transition={{
-                delay: Math.min(index * 0.06, 0.36),
-                duration: 0.22,
-                ease: [0.25, 0.46, 0.45, 0.94],
-              }}
+              transition={enterTransition(
+                reduce,
+                undefined,
+                staggerDelay(index, 0.06, 0.36)
+              )}
               className="rounded-xl bg-chat-surface/75 px-3 py-3 shadow-xs"
             >
               <div className="flex items-start gap-3">

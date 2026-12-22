@@ -321,7 +321,7 @@
 @config '../tailwind.config.js';
 
 @theme {
-  --default-transition-duration: 0.15s;
+  --default-transition-duration: var(--duration-feedback);
   @keyframes dot-pulse {
     0%,
     100% {
@@ -534,7 +534,12 @@ body {
   --apple-divider: rgba(0, 0, 0, 0.06);
   --apple-on-accent: #ffffff;
   --apple-inverse: #ffffff;
-  --apple-ring: rgba(0, 122, 255, 0.4);
+  /* 焦点环唯一定义（2026-12-22 收敛）：全站 focus-visible 只用
+     --focus-ring 一档；--apple-ring/--p-focus-ring/--shadow-glow 都是
+     它的别名，不再各自定义宽度与透明度。危险/错误态是语义例外。 */
+  --focus-ring-color: rgba(0, 122, 255, 0.4);
+  --focus-ring: 0 0 0 3px var(--focus-ring-color);
+  --apple-ring: var(--focus-ring-color);
   --apple-input-border: rgba(0, 0, 0, 0.12);
   --apple-input-border-hover: rgba(0, 0, 0, 0.2);
   --apple-tooltip: rgba(29, 29, 31, 0.92);
@@ -612,8 +617,8 @@ body {
   --shadow-lg: var(--apple-shadow-panel);
   --shadow-xl: 0 2px 6px rgba(0, 0, 0, 0.06), 0 24px 64px rgba(0, 0, 0, 0.12);
   --shadow-elevated: var(--apple-shadow-overlay);
-  --shadow-glow: 0 0 0 4px rgba(0, 122, 255, 0.18);
-  --p-focus-ring: 0 0 0 4px rgba(0, 122, 255, 0.18);
+  --shadow-glow: var(--focus-ring);
+  --p-focus-ring: var(--focus-ring);
 
   /* type: SF first where present, Inter/PingFang/YaHei elsewhere.
      Inter Variable is the Latin face on Windows/Linux -- keep the
@@ -663,7 +668,9 @@ body {
   --apple-divider: rgba(255, 255, 255, 0.08);
   --apple-on-accent: #ffffff;
   --apple-inverse: #000000;
-  --apple-ring: rgba(10, 132, 255, 0.45);
+  --focus-ring-color: rgba(10, 132, 255, 0.45);
+  --focus-ring: 0 0 0 3px var(--focus-ring-color);
+  --apple-ring: var(--focus-ring-color);
   --apple-input-border: rgba(255, 255, 255, 0.16);
   --apple-input-border-hover: rgba(255, 255, 255, 0.26);
   --apple-tooltip: rgba(58, 58, 60, 0.94);
@@ -705,8 +712,8 @@ body {
   --shadow-lg: var(--apple-shadow-panel);
   --shadow-xl: 0 2px 6px rgba(0, 0, 0, 0.5), 0 24px 64px rgba(0, 0, 0, 0.56);
   --shadow-elevated: var(--apple-shadow-overlay);
-  --shadow-glow: 0 0 0 4px rgba(10, 132, 255, 0.24);
-  --p-focus-ring: 0 0 0 4px rgba(10, 132, 255, 0.24);
+  --shadow-glow: var(--focus-ring);
+  --p-focus-ring: var(--focus-ring);
 }
 
 /* ==========================================================================
@@ -719,7 +726,10 @@ body {
   --ease-out: var(--ease-out-quart);
   --ease-in-out: cubic-bezier(0.42, 0, 0.58, 1);
   --ease-drawer: var(--ease-spring);
+  /* 时长镜像：数值真相源是 src/lib/motion.ts 的 DURATION，这里逐值
+     镜像供 CSS 消费，motionContract.test.ts 对账防漂移。 */
   --duration-press: 100ms;
+  --duration-feedback: 160ms;
   --duration-tooltip: 160ms;
   --duration-dropdown: 220ms;
   --duration-layer-exit: 150ms;
@@ -729,6 +739,9 @@ body {
   --duration-fast: 140ms;
   --duration-base: 200ms;
   --duration-slow: 320ms;
+  --duration-quick: 180ms;
+  --duration-intro: 500ms;
+  --duration-reduced: 120ms;
 }
 /* Material classes owned by ui components (no data-slot patch selectors).
    Radius ladder: dialog 22 / card 18 / popover-menu 14 / input 11 / chip 8 / pill. */
@@ -827,48 +840,87 @@ body {
       box-shadow: inset 0 0 0 999px var(--apple-fill-2);
     }
   }
-}
-:focus-visible {
-  outline: none;
-  box-shadow: var(--p-focus-ring);
-}
-/* Composer 自带容器焦点态，textarea 本身不再叠一层 ring（无 layer 覆盖，
-   否则压不过上面这条无 layer 的 :focus-visible）。 */
-.cute-input-flat textarea:focus-visible {
-  box-shadow: none;
-}
-button:not(:disabled),
-[role="button"],
-[role="menuitem"],
-[role="option"],
-[role="tab"] {
-  -webkit-tap-highlight-color: transparent;
-  transition: background-color 160ms var(--ease-out-quart),
-    color 160ms var(--ease-out-quart), border-color 160ms var(--ease-out-quart),
-    opacity 160ms var(--ease-out-quart), box-shadow 160ms var(--ease-out-quart),
-    transform 100ms ease-out;
-}
-button:not(:disabled):active,
-[role="button"]:active,
-[role="tab"]:active {
-  transform: scale(0.97);
-}
-h1, h2, h3 {
-  letter-spacing: -0.02em;
-  font-weight: 600;
-}
-@media (prefers-reduced-motion: reduce) {
+  /* 全局反馈层（2026-12-22 收敛）：焦点环/按钮过渡/按压缩放全部在
+     @layer base 内，Tailwind utilities 与组件类永远压得过这一层，
+     不再有无 layer 全局规则反压组件的问题。 */
+  :focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+  /* Composer 自带容器焦点态，textarea 本身不再叠一层 ring。 */
+  .cute-input-flat textarea:focus-visible {
+    box-shadow: none;
+  }
+  button:not(:disabled),
+  [role="button"],
+  [role="menuitem"],
+  [role="option"],
+  [role="tab"] {
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color var(--duration-feedback) var(--ease-out-quart),
+      color var(--duration-feedback) var(--ease-out-quart),
+      border-color var(--duration-feedback) var(--ease-out-quart),
+      opacity var(--duration-feedback) var(--ease-out-quart),
+      box-shadow var(--duration-feedback) var(--ease-out-quart),
+      transform var(--duration-press) ease-out;
+  }
   button:not(:disabled):active,
   [role="button"]:active,
   [role="tab"]:active {
-    transform: none;
+    transform: scale(0.97);
   }
-  .apple-layer-enter, .apple-dialog-enter {
-    transition: opacity 200ms ease;
-    transform: none;
+  h1, h2, h3 {
+    letter-spacing: -0.02em;
+    font-weight: 600;
   }
-  @starting-style {
-    .apple-layer-enter { opacity: 0; transform: none; }
+  /* 粗指针（触屏）统一放大热区到 44px：桌面指针优先的 28px 下限 /
+     32–36px 高频档只适用于细指针（DESIGN.md §9/§18）。min-* 与
+     utilities 的 h-*/w-* 是不同属性，尺寸类再小也顶到 44。
+     checkbox/switch 本体是小视觉件，改放大伪元素命中区，不涨本体。 */
+  @media (pointer: coarse) {
+    button:not([data-slot="checkbox"]):not([data-slot="switch"]),
+    [role="button"],
+    [role="tab"],
+    [role="menuitem"],
+    [role="option"],
+    select,
+    input:not([type="checkbox"]):not([type="radio"]) {
+      min-height: 44px;
+    }
+    button:not([data-slot="checkbox"]):not([data-slot="switch"]),
+    [role="tab"] {
+      min-width: 44px;
+    }
+    [data-slot="checkbox"]::after,
+    [data-slot="switch"]::after {
+      inset: -14px;
+    }
+    [role="separator"][aria-orientation="vertical"] {
+      min-width: 44px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    button:not(:disabled),
+    [role="button"],
+    [role="menuitem"],
+    [role="option"],
+    [role="tab"] {
+      /* reduced 下颜色/边框/阴影过渡停掉，只留 opacity 短淡入，
+         时长统一 --duration-reduced 一档。 */
+      transition: opacity var(--duration-reduced) ease;
+    }
+    button:not(:disabled):active,
+    [role="button"]:active,
+    [role="tab"]:active {
+      transform: none;
+    }
+    .apple-layer-enter, .apple-dialog-enter {
+      transition: opacity var(--duration-reduced) ease;
+      transform: none;
+    }
+    @starting-style {
+      .apple-layer-enter { opacity: 0; transform: none; }
+    }
   }
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -894,12 +946,15 @@ h1, h2, h3 {
   }
 }
 
-/* Apple shell layer (2026-12-20): sidebar material, composer, chat surface */
+/* Apple shell layer (2026-12-20): sidebar material, composer, chat surface。
+   进 @layer components，utilities 可覆盖；reduced 时停颜色过渡与缩放。 */
+@layer components {
 .cute-composer-icon-button {
   border-radius: 9999px;
   color: var(--apple-label-2);
-  transition: background-color 160ms var(--ease-out-quart), color 160ms var(--ease-out-quart),
-    transform 100ms ease-out;
+  transition: background-color var(--duration-feedback) var(--ease-out-quart),
+    color var(--duration-feedback) var(--ease-out-quart),
+    transform var(--duration-press) ease-out;
 }
 .cute-composer-icon-button:hover {
   background: var(--apple-fill-2);
@@ -908,6 +963,17 @@ h1, h2, h3 {
 .cute-composer-icon-button:active {
   transform: scale(0.94);
 }
+@media (prefers-reduced-motion: reduce) {
+  .cute-composer-icon-button {
+    transition: opacity var(--duration-reduced) ease;
+  }
+  .cute-composer-icon-button:active {
+    transform: none;
+  }
+  .mrag-composer {
+    transition: none;
+  }
+}
 .mrag-composer {
   border: 1px solid var(--apple-separator);
   border-radius: var(--radius-2xl);
@@ -915,7 +981,7 @@ h1, h2, h3 {
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   backdrop-filter: saturate(180%) blur(20px);
   box-shadow: var(--apple-rim), var(--apple-shadow-panel);
-  transition: border-color 200ms var(--ease-out-quart), box-shadow 200ms var(--ease-out-quart);
+  transition: border-color var(--duration-base) var(--ease-out-quart), box-shadow var(--duration-base) var(--ease-out-quart);
 }
 .mrag-composer:focus-within {
   border-color: var(--apple-accent-bd);
@@ -934,6 +1000,7 @@ h1, h2, h3 {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+}
 }
 
 /* Apple typography layer (2026-12-20 shape/layout): optical sizing + lang leading */

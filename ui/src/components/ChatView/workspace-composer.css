@@ -18,7 +18,7 @@
   border-radius: var(--radius-2xl);
   box-shadow: var(--shadow-md);
   padding: 0;
-  transition: border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
+  transition: border-color var(--duration-feedback) var(--ease-out), box-shadow var(--duration-feedback) var(--ease-out);
 }
 
 .cute-input-flat:focus-within {
@@ -181,20 +181,20 @@
 
 /* 桌面开/关动效：外层 flex-grow/flex-basis 过渡让对话栏被平滑推开/收回，
    内层面板同步从右滑入/向右滑出 + 淡入淡出，方向对称、可中断（CSS
-   transition 中途反向从当前值续播），300ms 与侧栏手感一致。 */
+   transition 中途反向从当前值续播），--duration-slow 与侧栏手感一致。 */
 @media (min-width: 1024px) {
 .cute-chat-workspace-layout > #chat,
   .cute-chat-workspace-layout > #workspace {
     transition:
-      flex-grow 300ms var(--ease-drawer),
-      flex-basis 300ms var(--ease-drawer),
-      max-width 300ms var(--ease-drawer);
+      flex-grow var(--duration-slow) var(--ease-drawer),
+      flex-basis var(--duration-slow) var(--ease-drawer),
+      max-width var(--duration-slow) var(--ease-drawer);
   }
 
 .cute-workspace-panel {
     transition:
-      opacity 300ms var(--ease-out),
-      transform 300ms var(--ease-drawer),
+      opacity var(--duration-slow) var(--ease-out),
+      transform var(--duration-slow) var(--ease-drawer),
       visibility 0s linear 0s;
   }
 
@@ -204,9 +204,9 @@
     transform: translateX(24px);
     visibility: hidden;
     transition:
-      opacity 300ms var(--ease-out),
-      transform 300ms var(--ease-drawer),
-      visibility 0s linear 300ms;
+      opacity var(--duration-slow) var(--ease-out),
+      transform var(--duration-slow) var(--ease-drawer),
+      visibility 0s linear var(--duration-slow);
   }
 
   /* 首次打开（保活挂载从无到有）也从右侧滑入，而不是瞬现。 */
@@ -396,7 +396,7 @@
   }
 
   /* 关闭态只靠 visibility/opacity/transform 收起 —— 不再被外层
-     display:none 压死，320ms 下滑退出能完整播完。 */
+     display:none 压死，--duration-panel 下滑退出能完整播完。 */
 #workspace[data-workspace-collapsed="true"] .cute-workspace-panel {
     visibility: hidden;
     opacity: 0;
@@ -455,7 +455,7 @@
   #workspace[data-workspace-collapsed="true"] .cute-workspace-panel {
     transform: none;
     transition:
-      opacity 120ms var(--ease-out),
+      opacity var(--duration-reduced) var(--ease-out),
       visibility 0s linear 0s;
   }
 
@@ -463,20 +463,20 @@
     .cute-workspace-panel,
   #workspace[data-workspace-collapsed="true"] .cute-workspace-panel {
     transition:
-      opacity 120ms var(--ease-out),
-      visibility 0s linear 120ms;
+      opacity var(--duration-reduced) var(--ease-out),
+      visibility 0s linear var(--duration-reduced);
   }
 
 .cute-workspace-scrim {
     transition:
-      opacity 120ms var(--ease-out),
+      opacity var(--duration-reduced) var(--ease-out),
       visibility 0s linear 0s;
   }
 
 .cute-workspace-scrim[data-open="false"] {
     transition:
-      opacity 120ms var(--ease-out),
-      visibility 0s linear 120ms;
+      opacity var(--duration-reduced) var(--ease-out),
+      visibility 0s linear var(--duration-reduced);
   }
 }
 
@@ -657,9 +657,9 @@
   color: var(--apple-on-accent);
   box-shadow: var(--shadow-xs);
   transition:
-    background-color 150ms var(--ease-out),
-    opacity 150ms var(--ease-out),
-    transform 120ms var(--ease-out);
+    background-color var(--duration-feedback) var(--ease-out),
+    opacity var(--duration-feedback) var(--ease-out),
+    transform var(--duration-press) var(--ease-out);
 }
 
 .cute-input-flat .cute-send-btn:hover:not(:disabled) {

@@ -1,20 +1,32 @@
 import { useMemo } from "react";
 import { useReducedMotion, type Transition } from "motion/react";
 
-/** Strong ease-out for UI enters (AUDIT --ease-out). */
-export const EASE_OUT = [0.23, 1, 0.32, 1] as const;
+/**
+ * 动效时长的唯一真相源（2026-12-22 口径收敛定版，DESIGN.md §8/§18）。
+ *
+ * 数值只在这里定义：JS 直接引用 DURATION / 预设；CSS 侧 global.css 的
+ * --duration-* 是逐值镜像（CSS 无法 import TS），由
+ * lib/motionContract.test.ts 逐项对账，改一处不改另一处测试即红。
+ * 组件里禁止散写 duration 数值与 Tailwind duration-<数字> 档位。
+ */
+export const EASE_OUT = [0.25, 1, 0.5, 1] as const;
 
 export const DURATION = {
-  press: 0.15,
-  tooltip: 0.15,
-  dropdown: 0.2,
-  panel: 0.25,
-  modal: 0.3,
-  message: 0.22,
+  press: 0.1,
+  feedback: 0.16,
+  tooltip: 0.16,
+  dropdown: 0.22,
+  layerExit: 0.15,
+  panel: 0.32,
+  modal: 0.38,
+  message: 0.26,
+  fast: 0.14,
+  base: 0.2,
+  slow: 0.32,
+  quick: 0.18,
+  intro: 0.5,
   reduced: 0.12,
 } as const;
-
-const QUICK_DURATION_SECONDS = 0.18;
 
 /**
  * 纯透明度/旋转类过渡的完整 transition 预设。
@@ -23,12 +35,24 @@ const QUICK_DURATION_SECONDS = 0.18;
  * 但时长与曲线仍必须从这里取，不允许组件里散写 `duration: 0.18`。
  */
 export const DURATION_QUICK: Transition = {
-  duration: QUICK_DURATION_SECONDS,
+  duration: DURATION.quick,
   ease: EASE_OUT,
 };
 
 export const DURATION_MODAL: Transition = {
   duration: DURATION.modal,
+  ease: EASE_OUT,
+};
+
+/** 消息/卡片进场（淡入 + 小位移）的完整 transition 预设。 */
+export const DURATION_MESSAGE: Transition = {
+  duration: DURATION.message,
+  ease: EASE_OUT,
+};
+
+/** 面板级进场（行程大、时长长一档）的完整 transition 预设。 */
+export const DURATION_PANEL: Transition = {
+  duration: DURATION.panel,
   ease: EASE_OUT,
 };
 
@@ -88,6 +112,23 @@ export const useSpring = (
   return reduce ? REDUCED_SPRING : spring;
 };
 
+/**
+ * 进场 transition 工厂：正常走给定预设（可带交错延迟），reduced 时
+ * 退化为 DURATION.reduced 的纯淡入且延迟归零。根部 MotionConfig
+ * reducedMotion="user" 已统一去掉 transform/layout 位移，这里再把
+ * 保留下来的 opacity 时长收敛到 reduced 唯一 token。
+ */
+export const enterTransition = (
+  reduce: boolean,
+  preset: Transition = DURATION_MESSAGE,
+  delay = 0
+): Transition => (reduce ? REDUCED_SPRING : { ...preset, delay });
+
+export const useEnterTransition = (
+  preset: Transition = DURATION_MESSAGE,
+  delay = 0
+): Transition => enterTransition(!!useReducedMotion(), preset, delay);
+
 /** Shared motion config for high-traffic surfaces. */
 const MOTION_FADE = {
   initial: {
@@ -132,8 +173,8 @@ export function useMotionConfig() {
  * 供 Timeline 中 DeepSearchPreviewItem 使用。
  */
 export const DEEP_SEARCH_PREVIEW_ENTER: Transition = {
-  duration: 0.2,
-  ease: [0.25, 0.46, 0.45, 0.94],
+  duration: DURATION.base,
+  ease: EASE_OUT,
 };
 
 /**
@@ -141,8 +182,8 @@ export const DEEP_SEARCH_PREVIEW_ENTER: Transition = {
  * 供 QueuedSummaryContent 使用。
  */
 export const SUMMARY_ROLL_TRANSITION: Transition = {
-  duration: 0.3,
-  ease: [0.4, 0, 0.2, 1],
+  duration: DURATION.slow,
+  ease: EASE_OUT,
 };
 
 /**
@@ -150,6 +191,25 @@ export const SUMMARY_ROLL_TRANSITION: Transition = {
  * 供 FlipMetricValue 使用。
  */
 export const FLIP_TRANSITION: Transition = {
-  duration: 0.16,
-  ease: [0.4, 0, 0.2, 1],
+  duration: DURATION.feedback,
+  ease: EASE_OUT,
 };
+
+/**
+ * ContextMeter 数字滚动：带轻微过冲的专用节奏（数值翻转要读得出方向），
+ * 是 DURATION 刻度之外的登记特例；reduced 时组件直接渲染静态数字，
+ * 不走这套预设。
+ */
+export const DIGIT_ROLL_TRANSITION: Transition = {
+  duration: DURATION.intro,
+  ease: [0.34, 1.45, 0.64, 1],
+};
+export const DIGIT_EXIT_TRANSITION: Transition = {
+  duration: DURATION.feedback,
+  ease: EASE_OUT,
+};
+export const DIGIT_STAGGER_SECONDS = 0.07;
+
+/** 列表进场交错延迟：步进与封顶都从这里取，组件不散写。 */
+export const staggerDelay = (index: number, step = 0.04, cap = 0.24) =>
+  Math.min(index * step, cap);

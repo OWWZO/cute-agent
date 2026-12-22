@@ -360,7 +360,7 @@ button:focus-visible .cute-replay-chevron {
   .cute-new-message-pill,
   .cute-replay-chevron,
   .cute-thinking-chevron {
-    transition: opacity 200ms ease;
+    transition: opacity var(--duration-reduced) ease;
   }
 
   .cute-new-message-pill:active,

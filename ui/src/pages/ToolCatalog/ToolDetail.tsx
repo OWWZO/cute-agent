@@ -55,7 +55,7 @@ export default function ToolDetail({ tool, onBack, onSelectFunction }: ToolDetai
             type="button"
             aria-label={`配置任务：${toolFunction.title}`}
             onClick={() => onSelectFunction(toolFunction)}
-            className="flex min-h-[192px] min-w-0 flex-col items-start rounded-md border border-line bg-surface-raised p-4 text-left transition-[border-color,background-color,box-shadow,transform] duration-200 hover:border-line-strong hover:bg-surface hover:-translate-y-0.5 hover:shadow-md motion-reduce:translate-none focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-action-soft"
+            className="flex min-h-[192px] min-w-0 flex-col items-start rounded-md border border-line bg-surface-raised p-4 text-left transition-[border-color,background-color,box-shadow,transform] duration-[var(--duration-base)] hover:border-line-strong hover:bg-surface hover:-translate-y-0.5 hover:shadow-md motion-reduce:translate-none focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
           >
             <span className="flex w-full items-start justify-between gap-3">
               <span className="text-sm font-medium leading-5 text-text">

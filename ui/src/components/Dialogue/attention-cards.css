@@ -464,7 +464,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .cute-approval-dock {
-    transition: opacity 200ms ease;
+    transition: opacity var(--duration-reduced) ease;
   }
 
   .cute-approval-option:active:not(:disabled) {

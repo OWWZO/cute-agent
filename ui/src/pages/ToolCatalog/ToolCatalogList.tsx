@@ -96,7 +96,7 @@ export default function ToolCatalogList({
             value={query}
             onChange={(event) => onQueryChange(event.currentTarget.value)}
             placeholder="搜索工具、功能或命令"
-            className="h-10 w-full rounded-md border border-line bg-surface-raised pl-9 pr-3 text-ui-caption text-text outline-none placeholder:text-text-muted focus-visible:border-action focus-visible:ring-3 focus-visible:ring-action-soft"
+            className="h-10 w-full rounded-md border border-line bg-surface-raised pl-9 pr-3 text-ui-caption text-text outline-none placeholder:text-text-muted focus-visible:border-action focus-visible:shadow-[var(--focus-ring)]"
           />
         </label>
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="工具分类">
@@ -131,7 +131,7 @@ export default function ToolCatalogList({
                   type="button"
                   aria-label={`打开工具 ${tool.title}${tool.requiresLogin === false ? "，无需登录" : ""}`}
                   onClick={() => onSelectTool(tool)}
-                  className="group flex min-h-[148px] min-w-0 flex-col items-start rounded-md border border-line bg-surface-raised p-4 text-left transition-[border-color,background-color,box-shadow,transform] duration-200 hover:border-line-strong hover:bg-surface hover:-translate-y-0.5 hover:shadow-md motion-reduce:translate-none focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-action-soft"
+                  className="group flex min-h-[148px] min-w-0 flex-col items-start rounded-md border border-line bg-surface-raised p-4 text-left transition-[border-color,background-color,box-shadow,transform] duration-[var(--duration-base)] hover:border-line-strong hover:bg-surface hover:-translate-y-0.5 hover:shadow-md motion-reduce:translate-none focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
                 >
                   <span className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-md border border-action-bd bg-action-soft text-action">
                     <Icon aria-hidden="true" className="h-[18px] w-[18px]" />

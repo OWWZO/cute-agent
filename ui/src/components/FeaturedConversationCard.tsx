@@ -143,7 +143,7 @@ export default function FeaturedConversationCard(
       <CardShell
         href={href}
         onSelect={handleSelect}
-        className="group flex w-full items-stretch gap-4 rounded-2xl bg-chat-surface p-3 text-left shadow-sm transition-[box-shadow,transform,background-color] duration-200 ease-out hover:bg-chat-surface-soft/50 hover:shadow-md hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:translate-none motion-reduce:active:scale-100 sm:gap-5 sm:p-4"
+        className="group flex w-full items-stretch gap-4 rounded-2xl bg-chat-surface p-3 text-left shadow-sm transition-[box-shadow,transform,background-color] duration-[var(--duration-base)] ease-out hover:bg-chat-surface-soft/50 hover:shadow-md hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:translate-none motion-reduce:active:scale-100 sm:gap-5 sm:p-4"
       >
         <div
           className={`relative h-20 w-20 shrink-0 overflow-hidden rounded-xl sm:h-24 sm:w-28 ${PLACEHOLDER_GRADIENT}`}
@@ -152,7 +152,7 @@ export default function FeaturedConversationCard(
             <img
               src={card.coverUrl}
               alt={card.title}
-              className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.04]"
+              className="h-full w-full object-cover transition duration-[var(--duration-slow)] group-hover:scale-[1.04]"
             />
           ) : (
             <div className="flex h-full items-end p-3">
@@ -191,14 +191,14 @@ export default function FeaturedConversationCard(
     <CardShell
       href={href}
       onSelect={handleSelect}
-      className={`group flex h-full w-full flex-col overflow-hidden rounded-2xl bg-chat-surface text-left transition-[box-shadow,transform] duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:translate-none motion-reduce:active:scale-100 ${surfaceClass}`}
+      className={`group flex h-full w-full flex-col overflow-hidden rounded-2xl bg-chat-surface text-left transition-[box-shadow,transform] duration-[var(--duration-base)] ease-out hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:translate-none motion-reduce:active:scale-100 ${surfaceClass}`}
     >
       <div className={`relative aspect-[16/5] overflow-hidden ${PLACEHOLDER_GRADIENT}`}>
         {card.coverUrl ? (
           <img
             src={card.coverUrl}
             alt={card.title}
-            className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+            className="h-full w-full object-cover transition duration-[var(--duration-slow)] group-hover:scale-[1.03]"
           />
         ) : null}
       </div>

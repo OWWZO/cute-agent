@@ -106,8 +106,9 @@ const getFileIcon = (type: string) => {
 const treeRowClass = (active: boolean) =>
   cn(
     "group/file-tree-row relative flex h-7 w-full min-w-0 items-center gap-1.5 rounded-lg border pr-2 py-1 text-left text-ui-base text-foreground outline-none transition-colors",
-    // outline-none 会一并抹掉键盘焦点提示，这里用 inset ring 补回可见焦点。
-    "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-input-border-focused",
+    // outline-none 会一并抹掉键盘焦点提示，这里用同色 inset 环补回
+    // 可见焦点（树行贴边，外环会被裁；颜色仍走 --focus-ring-color）。
+    "focus-visible:shadow-[inset_0_0_0_2px_var(--focus-ring-color)]",
     active
       ? "border-input-border-focused hover:bg-surface-hover"
       : "border-transparent hover:bg-surface-hover"
