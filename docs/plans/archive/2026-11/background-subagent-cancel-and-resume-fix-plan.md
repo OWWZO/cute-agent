@@ -1,5 +1,7 @@
 # Background subagent cancellation and resume repair plan
 
+> 2026-12-22 核查确认已实现/已被后续重构覆盖（文档状态未回填），归档。 注：「停主 Agent、后台继续跑」未做且现行语义为点停止杀整棵树，如需改语义另开新需求。
+
 Status: proposed  
 Date: 2026-11-21  
 Scope: Code Mode 使用报错、主 Agent 停止误伤异步子 Agent、`SendMessage` 无法唤醒已停止子 Agent，以及残留的 `TaskOutput` 提示。
@@ -73,7 +75,7 @@ try {
 
 现有设计文档也明确写过不应把用户停止级联到 detached background children：
 
-- `docs/agent-plans/subagent-query-lifecycle.md:22`
+- `docs/plans/archive/2026-10/subagent-query-lifecycle.md:22`
 
 ### 2.3 `SendMessage` 唤醒时自我拒绝
 

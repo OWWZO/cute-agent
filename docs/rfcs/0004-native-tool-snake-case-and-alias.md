@@ -64,4 +64,4 @@ superseded_by:
 
 ## 关联计划
 
-- `docs/plans/active/2026-12-22-tool-contract-alignment-and-naming-plan.md`
+- `docs/plans/archive/2026-12/2026-12-22-tool-contract-alignment-and-naming-plan.md`

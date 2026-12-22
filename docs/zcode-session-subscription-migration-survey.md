@@ -1,6 +1,6 @@
 # ZCode 式父子会话订阅迁移 — P0 勘察记录
 
-> 任务书：`docs/zcode-session-subscription-migration-plan.md`
+> 任务书：`docs/plans/archive/2026-10/zcode-session-subscription-migration-plan.md`
 > 日期：2026-10-16
 > 状态：P0 完成。结论：**现有系统没有可查询的持久 session event 内容存储**，P1 必须新增 migration + DAO。
 

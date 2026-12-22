@@ -1,5 +1,7 @@
 # Sub-agent query lifecycle
 
+> 2026-12-22 核查确认已实现/已被后续重构覆盖（文档状态未回填），归档。
+
 Implement this change. Query-style notification stays: the parent does not auto-wake when a child finishes. The parent reads results with `TaskOutput`. `Agent` only creates children. `SendMessage` guides a running child or resumes a stopped one.
 
 ## Goal

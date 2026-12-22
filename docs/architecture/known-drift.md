@@ -63,7 +63,7 @@ superseded_by:
 > `mcp__server__tool`，不参与改名。历史账本/子 Agent 配置中的旧名由
 > `20261222_tool_name_snake_case.sql` 迁移，未知值不动。`docs/plans/active/2026-12-15-tool-contract-quality-alignment-plan.md`
 > 中“本轮不重命名任何工具”只代表当时范围，后续命名统一以本轮计划
-> `docs/plans/active/2026-12-22-tool-contract-alignment-and-naming-plan.md` 为准。
+> `docs/plans/archive/2026-12/2026-12-22-tool-contract-alignment-and-naming-plan.md` 为准。
 > 本轮也不统一模型可见输出 envelope：Agent / Web 工具仍保留各自业务字段，`ToolResultPayload`
 > 的成功/失败结构不变。
 

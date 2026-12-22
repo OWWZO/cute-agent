@@ -327,7 +327,7 @@
 - [`subagent-child-session-handover.md`](subagent-child-session-handover.md)
 - [`e2b-user-sandbox-implementation-plan.md`](plans/archive/2026-12/e2b-user-sandbox-implementation-plan.md)
 - [`e2b-user-sandbox-tasks.md`](plans/archive/2026-12/e2b-user-sandbox-tasks.md)
-- [`zcode-session-subscription-migration-plan.md`](zcode-session-subscription-migration-plan.md)
+- [`zcode-session-subscription-migration-plan.md`](plans/archive/2026-10/zcode-session-subscription-migration-plan.md)
 - [`zcode-session-subscription-migration-survey.md`](zcode-session-subscription-migration-survey.md)
 - [`module-depth-review-2026-10-17.md`](module-depth-review-2026-10-17.md)
 

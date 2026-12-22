@@ -1,5 +1,7 @@
 # 会话预览事件语义统一修复计划
 
+> 2026-12-22 核查确认已实现/已被后续重构覆盖（文档状态未回填），归档。
+
 日期：2026-11-28  
 范围：`D:\Java Code\ai-agent\Cute-agent`  
 状态：待实施  
@@ -861,7 +863,7 @@ git diff --check
 
 上一轮计划：
 
-`docs/plans/active/2026-11-27-live-replay-event-contract-and-preview-consistency-plan.md`
+`docs/plans/archive/2026-11/2026-11-27-live-replay-event-contract-and-preview-consistency-plan.md`
 
 解决了身份字段丢失和预览 tab 语义拆分问题：
 
