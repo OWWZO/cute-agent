@@ -59,6 +59,8 @@ export type TurnRenderUnit = {
   durationMs?: number;
   workSegments?: TurnWorkSegment[];
   title?: string;
+  /** 本轮有工具失败；run 成功被终答吸收时标题仍要带失败提示。 */
+  hasToolFailure?: boolean;
 };
 
 function headerPayload(
@@ -224,9 +226,33 @@ export function buildTurnRenderUnits(
   const built = [...units.values()].map((unit) => {
     const header = headerPayload(unit.header);
     const startedAt = header?.startedAt ?? unit.header?.createdAt;
+    const workSegments = readWorkSegments(header);
     // 轮次状态只认服务端 turnHeader.state；旧数据缺字段时退回 header.status，
     // 不再扫描 body 行猜“是否还在跑”。
-    const state = header?.state ?? unit.header?.status ?? "COMPLETED";
+    let state = header?.state ?? unit.header?.status ?? "COMPLETED";
+    // 终态不被 RUNNING 轮头覆盖：轮头行已终态、末段也已终态时，
+    // payload 里迟到的 RUNNING 是旧快照，不能让计时重新假活。
+    // 续跑重开时末段是 RUNNING，不受此限。
+    const latestSegment = workSegments[workSegments.length - 1];
+    if (
+      state === "RUNNING" &&
+      unit.header &&
+      isRunSettledStatus(unit.header.status) &&
+      (!latestSegment || latestSegment.state !== "RUNNING")
+    ) {
+      state = unit.header.status;
+    }
+    // 工具失败信号以服务端轮头为准（summary 首屏没有工具行）；
+    // 旧轮头缺字段时用已加载的工具行兜底。
+    const hasToolFailure =
+      header?.hasToolFailure ??
+      unit.rows.some(
+        (row) =>
+          row.kind === "toolCall" &&
+          (row.status === "FAILED" ||
+            row.payload.status === "error" ||
+            Boolean(row.payload.error?.message))
+      );
     return {
       ...unit,
       status: state,
@@ -235,8 +261,9 @@ export function buildTurnRenderUnits(
       startedAt,
       endedAt: header?.endedAt,
       durationMs: header?.activeMs ?? header?.durationMs,
-      workSegments: readWorkSegments(header),
+      workSegments,
       title: header?.title,
+      hasToolFailure,
     };
   });
 

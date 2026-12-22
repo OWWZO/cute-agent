@@ -143,6 +143,7 @@ export function buildOptimisticRows(
           toolCount: 0,
           stepCount: 0,
           hasTrajectory: false,
+          hasToolFailure: false,
           workSegments: [
             {
               runId: command.requestId,

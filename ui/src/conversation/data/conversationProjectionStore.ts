@@ -179,7 +179,11 @@ function reuseUnchangedRow(
     existing &&
     existing.updatedAt === incoming.updatedAt &&
     existing.status === incoming.status &&
-    existing.orderKey === incoming.orderKey
+    existing.orderKey === incoming.orderKey &&
+    existing.runId === incoming.runId &&
+    // 续跑重开时行 status 被终态锁住、updatedAt 也可能同毫秒，
+    // 只比上面三个字段会把 payload 的 RUNNING 重开误判成未变化丢掉。
+    JSON.stringify(existing.payload) === JSON.stringify(incoming.payload)
   ) {
     return existing;
   }
@@ -313,6 +317,54 @@ function hasPayloadContent(payload: object): boolean {
   );
 }
 
+const TERMINAL_HEADER_KEYS = [
+  "state",
+  "status",
+  "runOutcome",
+  "closed",
+  "endedAt",
+  "activeMs",
+  "durationMs",
+  "conclusionRowId",
+  "workSegments",
+] as const;
+
+/**
+ * 已终态轮头收到 RUNNING 载荷时区分续跑重开与迟到覆盖：
+ * 续跑的 workSegments 末段是新 runId（不在已有 runIds 里），放行；
+ * 末段仍是已有 run（或没有新段）的是迟到快照/重放，不能覆盖终态，
+ * 否则 payload.state 回到 RUNNING、计时假活（行 status 的终态锁挡不住 payload）。
+ */
+function isStaleRunningHeader(
+  existing: ConversationRow,
+  incoming: ConversationRow
+): boolean {
+  if (
+    existing.kind !== "turnHeader" ||
+    incoming.kind !== "turnHeader" ||
+    !existing.status ||
+    !isTerminalRowStatus(existing.status)
+  ) {
+    return false;
+  }
+  const incomingPayload = incoming.payload;
+  if (
+    incomingPayload.state !== "RUNNING" &&
+    incomingPayload.status !== "RUNNING"
+  ) {
+    return false;
+  }
+  const segments = incomingPayload.workSegments ?? [];
+  const latestSegmentRunId = segments[segments.length - 1]?.runId;
+  if (!latestSegmentRunId) {
+    return true;
+  }
+  if (latestSegmentRunId === existing.runId) {
+    return true;
+  }
+  return (existing.payload.runIds ?? []).includes(latestSegmentRunId);
+}
+
 /**
  * 同一行的二次到达：终态是单向锁，空正文不能覆盖已有正文。
  * 其余字段以服务端最新一次 upsert 为准。
@@ -325,10 +377,27 @@ function mergeRow(
     existing.status && isTerminalRowStatus(existing.status)
       ? existing.status
       : incoming.status;
-  const payload =
+  let payload =
     existing.kind === incoming.kind && !hasPayloadContent(incoming.payload)
       ? existing.payload
       : incoming.payload;
+  if (isStaleRunningHeader(existing, incoming)) {
+    const restored: Record<string, unknown> = {
+      ...(payload as Record<string, unknown>),
+    };
+    const existingPayload = existing.payload as Record<string, unknown>;
+    for (const key of TERMINAL_HEADER_KEYS) {
+      if (key in existingPayload) {
+        restored[key] = existingPayload[key];
+      } else {
+        delete restored[key];
+      }
+    }
+    if (existingPayload.hasToolFailure === true) {
+      restored.hasToolFailure = true;
+    }
+    payload = restored as typeof payload;
+  }
   return {
     ...existing,
     ...incoming,
@@ -428,7 +497,10 @@ export const useConversationProjectionStore =
           const incoming = normalizeConversationRow(raw);
           if (incoming) {
             const existing = current?.rowsById[incoming.rowId];
-            const row = reuseUnchangedRow(existing, incoming);
+            // 快照同样不能用迟到的 RUNNING 轮头覆盖已终态轮头；
+            // 先走 mergeRow 的终态锁，再做未变化行复用。
+            const merged = existing ? mergeRow(existing, incoming) : incoming;
+            const row = reuseUnchangedRow(existing, merged);
             rowsById[row.rowId] = row;
             if (row !== existing) {
               turnRevisions[turnIdOf(row)] = nextTurnRevision();
@@ -686,7 +758,9 @@ export const useConversationProjectionStore =
           continue;
         }
         const existing = rowsById[incoming.rowId];
-        const row = reuseUnchangedRow(existing, incoming);
+        // 按轮补齐的旧行也不能覆盖终态轮头（mergeRow 内含终态锁）。
+        const merged = existing ? mergeRow(existing, incoming) : incoming;
+        const row = reuseUnchangedRow(existing, merged);
         if (row === existing) {
           continue;
         }

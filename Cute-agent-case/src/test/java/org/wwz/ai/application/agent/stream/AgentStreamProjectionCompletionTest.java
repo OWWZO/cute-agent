@@ -105,6 +105,33 @@ public class AgentStreamProjectionCompletionTest {
                 abortHandlerCalled.get());
     }
 
+    @Test
+    public void completeWithErrorPublishesFinishedFrameWithNonEmptyEventData() {
+        List<AgentSessionStreamFrame> published = new CopyOnWriteArrayList<>();
+        AgentExecutionCommand request = AgentExecutionCommand.builder()
+                .requestId("req-failed")
+                .sessionId("sess-failed")
+                .agentType(AgentType.REACT.getValue())
+                .build();
+        AgentStreamProjection projection = new AgentStreamProjection(
+                new RecordingStream(new CopyOnWriteArrayList<>()),
+                request,
+                Map.of(),
+                (sessionId, frame) -> published.add(frame));
+
+        projection.completeWithError(new IllegalStateException("boom"));
+
+        Assert.assertEquals(1, published.size());
+        AgentSessionStreamFrame failed = published.get(0);
+        Assert.assertTrue(failed.isFinished());
+        Assert.assertEquals("failed", failed.getStatus());
+        Assert.assertEquals("req-failed", failed.getRunId());
+        Object eventData = failed.getResultMap().get("eventData");
+        Assert.assertTrue(eventData instanceof Map);
+        Assert.assertFalse(((Map<?, ?>) eventData).isEmpty());
+        Assert.assertEquals("result", ((Map<?, ?>) eventData).get("messageType"));
+    }
+
     private static final class RecordingStream implements AgentSessionStream {
         private final List<String> lifecycle;
         private final CountDownLatch completed = new CountDownLatch(1);

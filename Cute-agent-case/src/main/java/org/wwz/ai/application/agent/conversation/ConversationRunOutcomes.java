@@ -8,6 +8,7 @@ import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.runtime.agent.ReactFinalAnswerResolver;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 轮次展示结论的唯一派生入口。
@@ -66,6 +67,43 @@ final class ConversationRunOutcomes {
 
     static boolean hasUserFacingAnswer(String text) {
         return !isMissingAnswer(text);
+    }
+
+    /**
+     * 本轮是否有工具失败。工具失败被终答吸收时 run 本身仍是 SUCCESS，
+     * 状态判定不动；这个信号只供轮头标题追加失败提示（如「已工作 7 秒 · 有工具失败」），
+     * 避免用户只看标题误以为全程顺利。
+     */
+    static boolean hasToolFailure(List<ConversationRow> rows) {
+        if (rows == null) {
+            return false;
+        }
+        for (ConversationRow row : rows) {
+            if (row == null || row.getKind() != ConversationRowKind.TOOL_CALL) {
+                continue;
+            }
+            if (row.getStatus() == ConversationRowStatus.FAILED) {
+                return true;
+            }
+            Map<String, Object> payload = row.getPayload();
+            if (payload == null) {
+                continue;
+            }
+            String toolStatus = String.valueOf(payload.get("status"));
+            if ("error".equalsIgnoreCase(toolStatus)
+                    || "failed".equalsIgnoreCase(toolStatus)) {
+                return true;
+            }
+            if (payload.get("error") instanceof Map<?, ?> error
+                    && StringUtils.isNotBlank(String.valueOf(error.get("message")))) {
+                return true;
+            }
+            Object errorMsg = payload.get("errorMsg");
+            if (errorMsg != null && StringUtils.isNotBlank(String.valueOf(errorMsg))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isFinalRow(ConversationRow row) {

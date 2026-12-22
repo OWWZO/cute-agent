@@ -40,6 +40,8 @@ type ConversationTurnViewProps = {
   unit: TurnRenderUnit;
   sessionId: string;
   streaming?: boolean;
+  /** 会话连接中断/重连中：运行态计时停表，不假活。 */
+  connectionInterrupted?: boolean;
   sessionArtifactFiles?: CHAT.TFile[];
   onChangeFile?: CHAT.OpenFileHandler;
   /** 点开工具卡右侧预览（canonical 模型）。 */
@@ -233,6 +235,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
   unit,
   sessionId,
   streaming = false,
+  connectionInterrupted = false,
   sessionArtifactFiles,
   onChangeFile,
   onOpenToolCard,
@@ -419,7 +422,10 @@ export const ConversationTurnView = memo(function ConversationTurnView({
       ) : null}
       {unit.status === "RUNNING" && unit.startedAt ? (
         <div className="mt-2 w-full">
-          <TurnWorkStatus startedAt={unit.startedAt} />
+          <TurnWorkStatus
+            startedAt={unit.startedAt}
+            connectionInterrupted={connectionInterrupted}
+          />
         </div>
       ) : (
         <div className="mt-2 w-full">
@@ -427,6 +433,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
             requestId={unit.turnId}
             status={turnRunStatus}
             durationMs={unit.durationMs}
+            hasToolFailure={unit.hasToolFailure}
             loading={false}
             replayAvailable
             replayLoaded

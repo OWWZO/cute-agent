@@ -2286,6 +2286,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
       <ConversationTurnView
         unit={turn.unit}
         sessionId={mainProjectionSessionId}
+        connectionInterrupted={
+          mainProjection.connection === "error" ||
+          mainProjection.connection === "reconnecting"
+        }
         sessionArtifactFiles={sessionArtifactFiles}
         onChangeFile={changeFile}
         onOpenToolCard={changeTask}

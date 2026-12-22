@@ -14,6 +14,19 @@ describe("TurnWorkStatus", () => {
     expect(html).toContain("cute-orb-hue");
   });
 
+  it("连接中断时停表并明示，不再假活", () => {
+    const html = renderToStaticMarkup(
+      <TurnWorkStatus
+        startedAt="2026-11-28T00:00:00.000Z"
+        connectionInterrupted
+      />
+    );
+
+    expect(html).toContain("连接中断，计时暂停");
+    expect(html).not.toContain("turn-work-status-orb");
+    expect(html).not.toContain("工作中");
+  });
+
   it("没有开始时间时不渲染运行态", () => {
     expect(renderToStaticMarkup(<TurnWorkStatus />)).toBe("");
   });

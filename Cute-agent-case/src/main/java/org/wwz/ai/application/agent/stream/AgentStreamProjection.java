@@ -608,10 +608,27 @@ public class AgentStreamProjection implements AgentSessionStream {
     }
 
     private static AgentSessionStreamFrame buildDefaultResult(AgentExecutionCommand request, String errMsg) {
+        // 失败帧必须带非空 eventData：投影层按 eventData 判空丢弃空帧，
+        // resultMap 为空时终态收口（轮头 FAILED / 会话状态 / 计时停止）永远不会执行，
+        // 前端只能靠刷新从账本收敛，期间一直假活计时。
+        Map<String, Object> eventData = new HashMap<>();
+        eventData.put("messageType", "result");
+        eventData.put("result", errMsg);
+        eventData.put("errorMsg", errMsg);
+        eventData.put("status", "failed");
+        eventData.put("isFinal", true);
+        if (request != null && StringUtils.isNotBlank(request.getRequestId())) {
+            eventData.put("requestId", request.getRequestId());
+        }
+        Map<String, Object> resultMap = new HashMap<>();
+        resultMap.put("eventData", eventData);
         return AgentSessionStreamFrame.builder()
-                .resultMap(new HashMap<>())
+                .resultMap(resultMap)
                 .status("failed")
                 .finished(true)
+                .response(errMsg)
+                .responseAll(errMsg)
+                .packageType("result")
                 .errorMsg(errMsg)
                 .reqId(request == null ? null : request.getRequestId())
                 .traceId(request == null ? null : request.getRequestId())

@@ -6,6 +6,11 @@ type TurnWorkStatusProps = {
   /** 本轮开始时间戳（毫秒字符串或 ISO 串），来自 `chat.startedAt`。 */
   startedAt?: string;
   className?: string;
+  /**
+   * 会话连接中断/重连中：停表并明示，不再用跳动的秒数假装还在活着。
+   * 服务端可能仍在跑或已终态，恢复连接拿到快照后才继续/收口。
+   */
+  connectionInterrupted?: boolean;
 };
 
 const TICK_MS = 1000;
@@ -22,25 +27,39 @@ const TICK_MS = 1000;
  * 结束后同一位置交给 `ReplayDisclosure`（已完成态），两者互斥、共用同一套时长写法
  * （`lib/workDuration.ts`），所以「运行中」与「已完成」的数字口径一致。
  */
-const TurnWorkStatus: FC<TurnWorkStatusProps> = ({ startedAt, className }) => {
+const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
+  startedAt,
+  className,
+  connectionInterrupted = false,
+}) => {
   const startMs = useMemo(() => parseTimestampMs(startedAt), [startedAt]);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [frozenNowMs, setFrozenNowMs] = useState<number | null>(null);
 
   useEffect(() => {
     if (startMs === undefined) {
       return;
     }
+    if (connectionInterrupted) {
+      // 断连瞬间冻结读数；重连成功后由快照决定继续计时还是终态收口。
+      setFrozenNowMs((previous) => previous ?? Date.now());
+      return;
+    }
+    setFrozenNowMs(null);
     // 立刻对齐一次，避免首帧用的是挂载时刻的旧值。
     setNowMs(Date.now());
     const timer = window.setInterval(() => setNowMs(Date.now()), TICK_MS);
     return () => window.clearInterval(timer);
-  }, [startMs]);
+  }, [connectionInterrupted, startMs]);
 
   if (startMs === undefined) {
     return null;
   }
 
-  const duration = formatWorkDuration(Math.max(0, nowMs - startMs));
+  const effectiveNowMs = connectionInterrupted
+    ? frozenNowMs ?? nowMs
+    : nowMs;
+  const duration = formatWorkDuration(Math.max(0, effectiveNowMs - startMs));
 
   return (
     // 分隔线与内边距都在外层容器上，与 `ReplayDisclosure` 保持同一套骨架
@@ -57,10 +76,16 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({ startedAt, className }) => {
       data-testid="turn-work-status"
     >
       <span className="inline-flex max-w-full items-center gap-2 text-ui-lg text-foreground-subtle">
-        <span data-testid="turn-work-status-orb" aria-hidden="true">
-          <AnimatedOrb size={24} />
+        {connectionInterrupted ? null : (
+          <span data-testid="turn-work-status-orb" aria-hidden="true">
+            <AnimatedOrb size={24} />
+          </span>
+        )}
+        <span className="truncate tabular-nums">
+          {connectionInterrupted
+            ? `连接中断，计时暂停 ${duration}`
+            : `工作中 ${duration}`}
         </span>
-        <span className="truncate tabular-nums">工作中 {duration}</span>
       </span>
     </div>
   );

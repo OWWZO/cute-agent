@@ -179,9 +179,24 @@ public final class ConversationLiveProjector {
         }
         Map<String, Object> eventData = eventData(frame);
         if (eventData.isEmpty()) {
-            return List.of();
+            if (!frame.isFinished()) {
+                return List.of();
+            }
+            // 终态帧绕过空检查：失败帧曾因 resultMap 为空被整帧丢弃，
+            // 轮头收口永不执行、计时假活。生产者已补 eventData，这里再兜一层，
+            // 用帧级 errorMsg/response 合成最小 result 事件走正常收口。
+            eventData = new LinkedHashMap<>();
+            eventData.put("messageType", "result");
+            String terminalText = firstText(frame.getErrorMsg(), frame.getResponse(),
+                    frame.getResponseAll());
+            if (StringUtils.isNotBlank(terminalText)) {
+                eventData.put("result", terminalText);
+                eventData.put("errorMsg", terminalText);
+            }
+            eventData.put("status", StringUtils.defaultIfBlank(frame.getStatus(), "failed"));
+            eventData.put("isFinal", true);
         }
-        String runId = firstText(frame.getRunId(), eventData.get("runId"));
+        String runId = firstText(frame.getRunId(), eventData.get("runId"), frame.getReqId());
         if (StringUtils.isBlank(runId)) {
             return List.of();
         }
@@ -326,6 +341,7 @@ public final class ConversationLiveProjector {
         headerPayload.put("runOutcome", ConversationRunOutcomes.RUNNING);
         headerPayload.put("closed", false);
         headerPayload.put("conclusionRowId", null);
+        headerPayload.put("hasToolFailure", false);
         headerPayload.put("runKind", resolveRunKind(runId, frame, query));
         headerPayload.put("origin", origin);
         if (originMeta != null) {
@@ -427,6 +443,11 @@ public final class ConversationLiveProjector {
                 ? ConversationRowMapper.resolveTurnConclusionRowId(turnRows, runId)
                 : null;
         patch.put("runOutcome", ConversationRunOutcomes.resolve(state, turnRows));
+        // 工具失败被终答吸收时 run 仍 SUCCESS：状态判定不动，只在轮头留失败提示信号。
+        // 与已有轮头取或：续跑段的实时行可能不含上一段工具行，不能把提示抹掉。
+        patch.put("hasToolFailure", ConversationRunOutcomes.hasToolFailure(turnRows)
+                || Boolean.TRUE.equals(header.getPayload() == null
+                        ? null : header.getPayload().get("hasToolFailure")));
         patch.put("closed", closed);
         patch.put("conclusionRowId", conclusionRowId);
         Long activeMs = activeMs(header, now);

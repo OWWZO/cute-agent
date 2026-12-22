@@ -32,6 +32,7 @@ public sealed interface ConversationRowPayload {
                       Long toolCount,
                       Long stepCount,
                       Boolean hasTrajectory,
+                      Boolean hasToolFailure,
                       List<WorkSegment> workSegments,
                       String endedAt,
                       Long activeMs,

@@ -1330,6 +1330,7 @@ public class SessionProjectionService {
         long reasoningCount = turnRows == null ? 0 : turnRows.stream()
                 .filter(row -> row.getKind() == ConversationRowKind.REASONING)
                 .count();
+        headerPayload.put("hasToolFailure", ConversationRunOutcomes.hasToolFailure(turnRows));
         headerPayload.put("toolCount", toolCount);
         headerPayload.put("stepCount", turnRows == null ? 0 : turnRows.size());
         headerPayload.put("hasTrajectory", toolCount > 0 || reasoningCount > 0);

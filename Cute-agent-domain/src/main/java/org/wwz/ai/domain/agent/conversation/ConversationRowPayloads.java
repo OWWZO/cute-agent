@@ -51,6 +51,7 @@ public final class ConversationRowPayloads {
                 number(source, "toolCount"),
                 number(source, "stepCount"),
                 bool(source, "hasTrajectory"),
+                bool(source, "hasToolFailure"),
                 segments(source.get("workSegments")),
                 text(source, "endedAt"),
                 number(source, "activeMs"),

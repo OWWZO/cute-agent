@@ -1068,6 +1068,24 @@ export function useConversationStream(
     if (!requestId) {
       return;
     }
+    // 停止异常/未生效时不能只 resync 就走：账本可能已经终态（stream failed
+    // 后停止、或停止其实已生效但响应丢了），拉一次 canonical 快照收口；
+    // 快照仍 RUNNING 才 resync 等实时流，不伪造终态。
+    const settleFromSnapshotOrResync = async () => {
+      try {
+        const settled = await applyTerminalRunStatus(
+          activeConversation.id,
+          activeConversation.sessionId,
+          requestId
+        );
+        if (settled) {
+          return;
+        }
+      } catch (snapshotError) {
+        console.warn("stop snapshot settle failed", snapshotError);
+      }
+      resyncSessionConnection(activeConversation.sessionId);
+    };
     try {
       const { agentRunApi } = await import("@/services/agentRun");
       const stopResult = await agentRunApi.stop({
@@ -1075,7 +1093,7 @@ export function useConversationStream(
         requestId,
       });
       if (stopResult?.stopped === false) {
-        resyncSessionConnection(activeConversation.sessionId);
+        await settleFromSnapshotOrResync();
         return;
       }
       useConversationProjectionStore
@@ -1083,7 +1101,7 @@ export function useConversationStream(
         .markOptimisticInterrupted(activeConversation.sessionId, requestId);
     } catch (error) {
       console.warn("stop run failed", error);
-      resyncSessionConnection(activeConversation.sessionId);
+      await settleFromSnapshotOrResync();
       return;
     }
     setLoading(false);

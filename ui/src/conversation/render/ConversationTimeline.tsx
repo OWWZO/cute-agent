@@ -11,6 +11,7 @@ type ConversationTimelineProps = {
   sessionId: string;
   turns: TurnRenderUnit[];
   streaming?: boolean;
+  connectionInterrupted?: boolean;
   sessionArtifactFiles?: CHAT.TFile[];
   onChangeFile?: CHAT.OpenFileHandler;
   onOpenToolCard?: (
@@ -42,6 +43,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({
   sessionId,
   turns,
   streaming = false,
+  connectionInterrupted = false,
   sessionArtifactFiles,
   onChangeFile,
   onOpenToolCard,
@@ -62,6 +64,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({
           unit={unit}
           sessionId={sessionId}
           streaming={streaming}
+          connectionInterrupted={connectionInterrupted}
           sessionArtifactFiles={sessionArtifactFiles}
           onChangeFile={onChangeFile}
           onOpenToolCard={onOpenToolCard}

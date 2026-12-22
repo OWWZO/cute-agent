@@ -53,6 +53,54 @@ public class SessionProjectionTest {
     }
 
     @Test
+    public void staleRunningHeaderDoesNotOverwriteTerminalHeader() {
+        SessionProjection projection = empty();
+        Map<String, Object> terminal = new LinkedHashMap<>();
+        terminal.put("state", "FAILED");
+        terminal.put("status", "FAILED");
+        terminal.put("runOutcome", "failed");
+        terminal.put("closed", true);
+        terminal.put("runIds", List.of("req-1"));
+        terminal.put("workSegments", List.of(Map.of(
+                "runId", "req-1", "state", "FAILED")));
+        projection.upsert(rowWithPayload("turn:req-1:header",
+                ConversationRowKind.TURN_HEADER, 10,
+                ConversationRowStatus.FAILED, terminal));
+
+        Map<String, Object> stale = new LinkedHashMap<>();
+        stale.put("state", "RUNNING");
+        stale.put("status", "RUNNING");
+        stale.put("runOutcome", "running");
+        stale.put("closed", false);
+        stale.put("runIds", List.of("req-1"));
+        stale.put("workSegments", List.of(Map.of(
+                "runId", "req-1", "state", "RUNNING")));
+        projection.upsert(rowWithPayload("turn:req-1:header",
+                ConversationRowKind.TURN_HEADER, 10,
+                ConversationRowStatus.RUNNING, stale));
+
+        ConversationRow header = projection.row("turn:req-1:header");
+        Assert.assertEquals(ConversationRowStatus.FAILED, header.getStatus());
+        Assert.assertEquals("FAILED", header.getPayload().get("state"));
+        Assert.assertEquals("failed", header.getPayload().get("runOutcome"));
+        Assert.assertEquals(Boolean.TRUE, header.getPayload().get("closed"));
+
+        // 字段级 patch 同样不能用同 run 的 RUNNING 覆盖终态。
+        projection.updatePayload("turn:req-1:header", stale);
+        Assert.assertEquals("FAILED",
+                projection.row("turn:req-1:header").getPayload().get("state"));
+
+        // 续跑重开：末段是新 runId，放行。
+        Map<String, Object> reopen = new LinkedHashMap<>(stale);
+        reopen.put("workSegments", List.of(
+                Map.of("runId", "req-1", "state", "FAILED"),
+                Map.of("runId", "resume_1", "state", "RUNNING")));
+        projection.updatePayload("turn:req-1:header", reopen);
+        Assert.assertEquals("RUNNING",
+                projection.row("turn:req-1:header").getPayload().get("state"));
+    }
+
+    @Test
     public void queueChangesEmitStateWithoutTouchingRows() {
         SessionProjection projection = empty();
         projection.upsert(row("llm:1", ConversationRowKind.ASSISTANT_TEXT, 10, "hello"));

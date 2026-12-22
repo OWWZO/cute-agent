@@ -234,6 +234,94 @@ describe("buildTurnRenderUnits", () => {
     expect(turn.outcome).toBe("stopped");
   });
 
+  it("reads hasToolFailure from the server header without tool rows", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:t:header",
+        kind: "turnHeader",
+        status: "COMPLETED",
+        orderKey: 1,
+        payload: {
+          state: "COMPLETED",
+          runOutcome: "success",
+          hasToolFailure: true,
+        },
+      }),
+      row({ rowId: "llm:final", orderKey: 2 }),
+    ]);
+
+    expect(turn.status).toBe("COMPLETED");
+    expect(turn.outcome).toBe("success");
+    expect(turn.hasToolFailure).toBe(true);
+  });
+
+  it("falls back to loaded tool rows when the header lacks hasToolFailure", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:t:header",
+        kind: "turnHeader",
+        status: "COMPLETED",
+        orderKey: 1,
+        payload: { state: "COMPLETED", runOutcome: "success" },
+      }),
+      row({
+        rowId: "tool:1",
+        kind: "toolCall",
+        status: "FAILED",
+        orderKey: 2,
+        payload: {
+          status: "error",
+          error: { message: "ENOENT: no such file" },
+        },
+      }),
+      row({ rowId: "llm:final", orderKey: 3 }),
+    ]);
+
+    expect(turn.hasToolFailure).toBe(true);
+  });
+
+  it("does not let a stale RUNNING header payload reopen a terminal turn", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:t:header",
+        kind: "turnHeader",
+        status: "FAILED",
+        orderKey: 1,
+        payload: {
+          state: "RUNNING",
+          workSegments: [{ runId: "run-1", state: "FAILED" }],
+        },
+      }),
+      row({ rowId: "llm:1", status: "FAILED", orderKey: 2 }),
+    ]);
+
+    expect(turn.status).toBe("FAILED");
+    expect(turn.runStatus).toBe("FAILED");
+    expect(isTurnRunSettled(turn)).toBe(true);
+  });
+
+  it("keeps a continuation reopen running when the latest segment runs", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:t:header",
+        kind: "turnHeader",
+        status: "COMPLETED",
+        orderKey: 1,
+        payload: {
+          state: "RUNNING",
+          workSegments: [
+            { runId: "run-1", state: "COMPLETED" },
+            { runId: "resume_1", state: "RUNNING" },
+          ],
+        },
+      }),
+      row({ rowId: "llm:resume", runId: "resume_1", status: "RUNNING", orderKey: 2 }),
+    ]);
+
+    expect(turn.status).toBe("RUNNING");
+    expect(isTurnRunSettled(turn)).toBe(false);
+  });
+
   it("reuses the same unit object while the turn revision is unchanged", () => {
     const cache = new Map<string, CachedTurnRenderUnit>();
     const rows = [row({ rowId: "llm:1", orderKey: 2 })];

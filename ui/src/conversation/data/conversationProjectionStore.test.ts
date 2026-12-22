@@ -326,6 +326,114 @@ describe("conversation projection store", () => {
     expect(state()?.rowsById["llm:1"]?.status).toBe("COMPLETED");
   });
 
+  it("stale RUNNING header does not overwrite a terminal header payload", () => {
+    const headerId = "turn:turn-1:header";
+    useConversationProjectionStore.getState().applySnapshot(
+      SESSION,
+      snapshot({
+        status: "FAILED",
+        rows: [
+          row({
+            rowId: headerId,
+            entityId: headerId,
+            kind: "turnHeader",
+            status: "FAILED",
+            payload: {
+              state: "FAILED",
+              status: "FAILED",
+              runOutcome: "failed",
+              closed: true,
+              runIds: ["run-1"],
+              hasToolFailure: true,
+              workSegments: [{ runId: "run-1", state: "FAILED" }],
+            },
+          }),
+        ],
+      })
+    );
+
+    useConversationProjectionStore.getState().mergeRows(SESSION, [
+      row({
+        rowId: headerId,
+        entityId: headerId,
+        kind: "turnHeader",
+        status: "RUNNING",
+        payload: {
+          state: "RUNNING",
+          status: "RUNNING",
+          runOutcome: "running",
+          closed: false,
+          runIds: ["run-1"],
+          workSegments: [{ runId: "run-1", state: "RUNNING" }],
+        },
+      }),
+    ]);
+
+    const header = state()?.rowsById[headerId];
+    expect(header?.status).toBe("FAILED");
+    expect(header?.kind).toBe("turnHeader");
+    if (header?.kind === "turnHeader") {
+      expect(header.payload.state).toBe("FAILED");
+      expect(header.payload.runOutcome).toBe("failed");
+      expect(header.payload.closed).toBe(true);
+      expect(header.payload.hasToolFailure).toBe(true);
+    }
+  });
+
+  it("continuation reopen with a new segment run id may return to RUNNING", () => {
+    const headerId = "turn:turn-1:header";
+    useConversationProjectionStore.getState().applySnapshot(
+      SESSION,
+      snapshot({
+        status: "COMPLETED",
+        rows: [
+          row({
+            rowId: headerId,
+            entityId: headerId,
+            kind: "turnHeader",
+            status: "COMPLETED",
+            payload: {
+              state: "COMPLETED",
+              status: "COMPLETED",
+              runOutcome: "success",
+              closed: true,
+              runIds: ["run-1"],
+              workSegments: [{ runId: "run-1", state: "COMPLETED" }],
+            },
+          }),
+        ],
+      })
+    );
+
+    useConversationProjectionStore.getState().mergeRows(SESSION, [
+      row({
+        rowId: headerId,
+        entityId: headerId,
+        kind: "turnHeader",
+        status: "RUNNING",
+        runId: "resume_1",
+        payload: {
+          state: "RUNNING",
+          status: "RUNNING",
+          runOutcome: "running",
+          closed: false,
+          runIds: ["run-1", "resume_1"],
+          workSegments: [
+            { runId: "run-1", state: "COMPLETED" },
+            { runId: "resume_1", state: "RUNNING" },
+          ],
+        },
+      }),
+    ]);
+
+    const header = state()?.rowsById[headerId];
+    expect(header?.kind).toBe("turnHeader");
+    if (header?.kind === "turnHeader") {
+      expect(header.payload.state).toBe("RUNNING");
+      expect(header.payload.closed).toBe(false);
+    }
+  });
+
   it("removes rows by id", () => {
     useConversationProjectionStore.getState().applySnapshot(SESSION, snapshot());
     useConversationProjectionStore.getState().applyDelta(

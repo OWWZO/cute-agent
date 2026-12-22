@@ -102,6 +102,10 @@ export const SessionPane = memo(function SessionPane({
         sessionId={sessionId}
         turns={projection.turns}
         streaming={projection.streaming}
+        connectionInterrupted={
+          projection.connection === "error" ||
+          projection.connection === "reconnecting"
+        }
         sessionArtifactFiles={sessionArtifactFiles}
         onChangeFile={onChangeFile}
         onOpenToolCard={onOpenToolCard}

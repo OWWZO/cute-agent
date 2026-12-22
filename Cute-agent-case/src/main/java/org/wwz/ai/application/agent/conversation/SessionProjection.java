@@ -166,9 +166,19 @@ public final class SessionProjection {
     public synchronized List<ConversationDelta> advanceRun(String requestId,
                                                            ConversationRowStatus nextStatus) {
         boolean changed = false;
-        if (StringUtils.isNotBlank(requestId) && !StringUtils.equals(requestId, latestRequestId)) {
+        boolean sameRun = StringUtils.isNotBlank(requestId)
+                && StringUtils.equals(requestId, latestRequestId);
+        if (StringUtils.isNotBlank(requestId) && !sameRun) {
             latestRequestId = requestId;
             changed = true;
+        }
+        // 同一 run 已真正收口（轮头 closed）后，迟到的 RUNNING 帧不能把
+        // 会话状态重新打开（假活计时）；新 run 的 RUNNING 是正常续跑/新一轮。
+        // 冷快照的会话状态可能滞后为终态但轮头未 closed，此时实时 RUNNING 仍要放行。
+        if (sameRun && status != null && status.terminal()
+                && nextStatus == ConversationRowStatus.RUNNING
+                && hasClosedTurnHeader(requestId)) {
+            nextStatus = status;
         }
         if (nextStatus != null && nextStatus != status) {
             status = nextStatus;
@@ -189,6 +199,28 @@ public final class SessionProjection {
                 .op(ConversationDelta.OP_UPDATE_STATE)
                 .state(next)
                 .build());
+    }
+
+    private boolean hasClosedTurnHeader(String requestId) {
+        for (ConversationRow row : rowsById.values()) {
+            if (row.getKind() != ConversationRowKind.TURN_HEADER
+                    || row.getPayload() == null
+                    || !Boolean.TRUE.equals(row.getPayload().get("closed"))) {
+                continue;
+            }
+            if (StringUtils.equals(requestId, row.getRunId())) {
+                return true;
+            }
+            Object runIds = row.getPayload().get("runIds");
+            if (runIds instanceof List<?> ids) {
+                for (Object id : ids) {
+                    if (StringUtils.equals(requestId, String.valueOf(id))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     public synchronized List<ConversationRow> rows() {
@@ -792,9 +824,19 @@ public final class SessionProjection {
         if (existing == null || patch == null || patch.isEmpty()) {
             return List.of();
         }
+        Map<String, Object> effectivePatch = patch;
+        if (isStaleRunningHeader(existing, patch)) {
+            effectivePatch = new LinkedHashMap<>(patch);
+            for (String key : TERMINAL_HEADER_KEYS) {
+                effectivePatch.remove(key);
+            }
+            if (effectivePatch.isEmpty()) {
+                return List.of();
+            }
+        }
         Map<String, Object> payload = new LinkedHashMap<>(
                 existing.getPayload() == null ? Map.of() : existing.getPayload());
-        payload.putAll(patch);
+        payload.putAll(effectivePatch);
         existing.setPayload(payload);
         existing.setUpdatedAt(java.time.Instant.now().toString());
         return List.of(delta(ConversationDelta.OP_UPSERT_ROW, existing, null, null));
@@ -937,6 +979,11 @@ public final class SessionProjection {
 
     private ConversationRow merge(ConversationRow existing, ConversationRow incoming) {
         Map<String, Object> payload = mergePayload(existing, incoming);
+        if (isStaleRunningHeader(existing, incoming.getPayload())) {
+            // 行状态有终态锁，但 payload.state 是前端计时/标题的真相源：
+            // 迟到的 RUNNING 轮头（同 run 快照/重放）不能把已终态轮头重新打开。
+            payload = restoreTerminalHeaderPayload(existing, payload);
+        }
         ConversationRowKind kind = mergeKind(existing.getKind(), incoming.getKind());
         ConversationRowStatus status = mergeStatus(existing.getStatus(), incoming.getStatus());
         payload = reprojectMcpDisplay(payload, status);
@@ -1167,6 +1214,75 @@ public final class SessionProjection {
             return !collection.isEmpty();
         }
         return true;
+    }
+
+    private static final List<String> TERMINAL_HEADER_KEYS = List.of(
+            "state", "status", "runOutcome", "closed", "endedAt",
+            "activeMs", "durationMs", "conclusionRowId", "workSegments");
+
+    /**
+     * 已终态轮头收到 RUNNING 载荷时，区分「续跑重开」与「迟到覆盖」：
+     * 续跑的 workSegments 末段是新 runId（不在已有 runIds 里），放行；
+     * 末段仍是已有 run（或没有新段）的是迟到快照/重放，不能覆盖终态。
+     */
+    private boolean isStaleRunningHeader(ConversationRow existing,
+                                         Map<String, Object> incomingPayload) {
+        if (existing == null
+                || existing.getKind() != ConversationRowKind.TURN_HEADER
+                || existing.getStatus() == null
+                || !existing.getStatus().terminal()
+                || incomingPayload == null) {
+            return false;
+        }
+        boolean running = "RUNNING".equalsIgnoreCase(
+                String.valueOf(incomingPayload.get("state")))
+                || "RUNNING".equalsIgnoreCase(
+                        String.valueOf(incomingPayload.get("status")));
+        if (!running) {
+            return false;
+        }
+        String latestSegmentRunId = null;
+        if (incomingPayload.get("workSegments") instanceof List<?> segments
+                && !segments.isEmpty()
+                && segments.get(segments.size() - 1) instanceof Map<?, ?> last) {
+            Object runId = last.get("runId");
+            latestSegmentRunId = runId == null ? null : String.valueOf(runId);
+        }
+        if (StringUtils.isBlank(latestSegmentRunId)) {
+            return true;
+        }
+        if (StringUtils.equals(latestSegmentRunId, existing.getRunId())) {
+            return true;
+        }
+        Object runIds = existing.getPayload() == null
+                ? null : existing.getPayload().get("runIds");
+        if (runIds instanceof List<?> ids) {
+            for (Object id : ids) {
+                if (StringUtils.equals(latestSegmentRunId, String.valueOf(id))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private Map<String, Object> restoreTerminalHeaderPayload(
+            ConversationRow existing, Map<String, Object> merged) {
+        Map<String, Object> payload = new LinkedHashMap<>(
+                merged == null ? Map.of() : merged);
+        Map<String, Object> existingPayload = existing.getPayload() == null
+                ? Map.of() : existing.getPayload();
+        for (String key : TERMINAL_HEADER_KEYS) {
+            if (existingPayload.containsKey(key)) {
+                payload.put(key, existingPayload.get(key));
+            } else {
+                payload.remove(key);
+            }
+        }
+        if (Boolean.TRUE.equals(existingPayload.get("hasToolFailure"))) {
+            payload.put("hasToolFailure", true);
+        }
+        return payload;
     }
 
     private ConversationRowStatus mergeStatus(ConversationRowStatus current,

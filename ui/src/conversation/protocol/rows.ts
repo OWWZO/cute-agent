@@ -83,6 +83,8 @@ export type TurnHeaderPayload = {
   toolCount?: number;
   stepCount?: number;
   hasTrajectory?: boolean;
+  /** 本轮有工具失败（被终答吸收时 run 仍 success）；标题追加失败提示用。 */
+  hasToolFailure?: boolean;
   workSegments?: TurnWorkSegmentPayload[];
   endedAt?: string;
   activeMs?: number;
@@ -1674,6 +1676,7 @@ function normalizeRowPayload<K extends ConversationRowKind>(
         toolCount: optionalNumber(source.toolCount),
         stepCount: optionalNumber(source.stepCount),
         hasTrajectory: optionalBoolean(source.hasTrajectory),
+        hasToolFailure: optionalBoolean(source.hasToolFailure),
         workSegments: turnsSegments(source.workSegments),
         endedAt: optionalString(source.endedAt),
         activeMs: optionalNumber(source.activeMs),

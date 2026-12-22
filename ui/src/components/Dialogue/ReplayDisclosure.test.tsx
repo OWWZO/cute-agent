@@ -10,6 +10,7 @@ type DisclosureInput = {
   requestId?: string;
   status?: string;
   durationMs?: number;
+  hasToolFailure?: boolean;
   loading?: boolean;
   replayAvailable?: boolean;
   replayLoaded?: boolean;
@@ -28,6 +29,7 @@ function renderDisclosure(
     requestId = "run-1",
     status = "SUCCESS",
     durationMs,
+    hasToolFailure,
     loading = false,
     replayAvailable = true,
     replayLoaded = false,
@@ -37,6 +39,7 @@ function renderDisclosure(
       requestId={requestId}
       status={status}
       durationMs={durationMs}
+      hasToolFailure={hasToolFailure}
       loading={loading}
       replayAvailable={replayAvailable}
       replayLoaded={replayLoaded}
@@ -80,6 +83,27 @@ describe("ReplayDisclosure", () => {
     const html = renderDisclosure({ status });
 
     expect(html).toContain(label);
+  });
+
+  it("工具失败被终答吸收时 SUCCESS 标题带失败提示", () => {
+    const html = renderDisclosure({
+      status: "SUCCESS",
+      durationMs: 7_000,
+      hasToolFailure: true,
+    });
+
+    expect(html).toContain("已工作 7 秒 · 有工具失败");
+  });
+
+  it("FAILED 本身已是执行失败，不重复追加工具失败提示", () => {
+    const html = renderDisclosure({
+      status: "FAILED",
+      durationMs: 7_000,
+      hasToolFailure: true,
+    });
+
+    expect(html).toContain("执行失败");
+    expect(html).not.toContain("有工具失败");
   });
 
   it("locks the row while replay is loading and replaces the chevron", () => {

@@ -420,6 +420,70 @@ public class ConversationLiveProjectorTest {
     }
 
     @Test
+    public void emptyFinishedFailedFrameStillSettlesTurnHeader() {
+        Fixture fixture = new Fixture();
+        fixture.projector.onFrame(
+                frame("req-1", 1, "agent_stream", "partial", false, "running", "写个文件"));
+
+        // stream failed 的失败帧曾 resultMap 为空被投影层整帧丢弃，轮头永不收口。
+        AgentSessionStreamFrame failed = AgentSessionStreamFrame.builder()
+                .runId("req-1")
+                .reqId("req-1")
+                .eventSeq(2)
+                .status("failed")
+                .finished(true)
+                .errorMsg("Agent 执行失败，请稍后重试")
+                .packageType("result")
+                .resultMap(Map.of())
+                .build();
+        fixture.projector.onFrame(failed);
+
+        ConversationRow header = fixture.projection.row("turn:req-1:header");
+        Assert.assertEquals(ConversationRowStatus.FAILED, header.getStatus());
+        Assert.assertEquals("FAILED", header.getPayload().get("state"));
+        Assert.assertEquals(Boolean.TRUE, header.getPayload().get("closed"));
+        Assert.assertEquals(ConversationRunOutcomes.FAILED,
+                header.getPayload().get("runOutcome"));
+        Assert.assertEquals(ConversationRowStatus.FAILED, fixture.projection.status());
+
+        // 同一 run 迟到的 RUNNING 帧不能把终态重新打开（假活计时）。
+        fixture.projector.onFrame(
+                frame("req-1", 3, "agent_stream", "late", false, "running", "写个文件"));
+        Assert.assertEquals(ConversationRowStatus.FAILED,
+                fixture.projection.row("turn:req-1:header").getStatus());
+        Assert.assertEquals("FAILED",
+                fixture.projection.row("turn:req-1:header").getPayload().get("state"));
+        Assert.assertEquals(ConversationRowStatus.FAILED, fixture.projection.status());
+    }
+
+    @Test
+    public void toolFailureAbsorbedByFinalAnswerKeepsSuccessWithFailureHint() {
+        Fixture fixture = new Fixture();
+        fixture.projector.onFrame(toolFrame(
+                "req-1", 1, "tool_call",
+                Map.of("toolCallId", "call-1", "toolName", "Read"),
+                "running", "读文件"));
+        fixture.projector.onFrame(toolFrame(
+                "req-1", 2, "tool_result",
+                Map.of(
+                        "toolCallId", "call-1",
+                        "toolName", "Read",
+                        "status", "error",
+                        "errorMsg", "ENOENT: no such file"
+                ),
+                "running", "读文件"));
+        fixture.projector.onFrame(
+                frame("req-1", 3, "result", "文件不存在，已说明原因", true, "success", "读文件"));
+
+        ConversationRow header = fixture.projection.row("turn:req-1:header");
+        // run 状态判定不动：仍是 SUCCESS / COMPLETED，只多一个失败提示信号给标题。
+        Assert.assertEquals(ConversationRowStatus.COMPLETED, header.getStatus());
+        Assert.assertEquals(ConversationRunOutcomes.SUCCESS,
+                header.getPayload().get("runOutcome"));
+        Assert.assertEquals(Boolean.TRUE, header.getPayload().get("hasToolFailure"));
+    }
+
+    @Test
     public void stoppedTerminalFrameKeepsStoppedOutcomeEvenWithMissingAnswerText() {
         Fixture fixture = new Fixture();
         fixture.projector.onFrame(
