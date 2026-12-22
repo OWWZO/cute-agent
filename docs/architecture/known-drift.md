@@ -38,7 +38,7 @@ superseded_by:
 > `hitlDockModel` / `turnGroups` / `agentPreviewState`）已全部删除。
 > 任何仍按这些名字描述“当前链路”的文档都过期，以
 > `docs/architecture/timeline-render-contract.md` 与
-> `docs/plans/active/2026-12-16-canonical-single-source-legacy-removal-plan.md`
+> `docs/plans/archive/2026-12/2026-12-16-canonical-single-source-legacy-removal-plan.md`
 > 为准。精品详情不再从 `replayFrames` 拼展示，改读
 > `GET /api/agent/featured-conversations/{featuredId}/rows` 的 canonical 行快照；
 > 精品详情响应只有轻量摘要 `history`，不存在 run 级 replay 端点。

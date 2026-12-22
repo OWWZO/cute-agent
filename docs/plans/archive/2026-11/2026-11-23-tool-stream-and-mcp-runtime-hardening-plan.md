@@ -11,6 +11,8 @@ superseded_by:
 
 # 工具入参流式与 MCP 运行时加固计划
 
+> 2026-12-22 王确认免验收，直接归档。
+
 > 目标：在不回退已经落地的工具入参流式展示主链路的前提下，补齐 MCP InputRequired 恢复、并行工具参数归并、MODERN MCP 动态刷新、冷却恢复探测、Responses 模型门禁和 progress 事件契约。
 >
 > 说明：用户已确认“旧配置默认 Chat Completions 与当前代码默认 Responses 的规格冲突”不在本轮处理，本文不修改协议默认值、数据库 schema 或相关迁移。

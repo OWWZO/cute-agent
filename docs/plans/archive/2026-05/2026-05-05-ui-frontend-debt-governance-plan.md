@@ -1,5 +1,7 @@
 # UI Frontend Debt Governance Implementation Plan
 
+> 2026-12-22 王确认免验收，直接归档。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 在不改变前端可观察行为的前提下，按优先级治理 `ui/` 中剩余的高维护成本代码，先收口聊天主链路和首页/输入状态机，再处理 MRag 工作台、图表遗留区与预览渲染分支。
@@ -116,7 +118,7 @@
 
 - Modify: `ui/CLAUDE.md`
   - 记录新的前端维护边界。
-- Modify: `ui/docs/superpowers/plans/2026-05-05-ui-fat-code-simplification-plan.md`
+- Modify: `docs/plans/archive/2026-05/2026-05-05-ui-fat-code-simplification-plan.md`
   - 补充与本计划的依赖关系，避免两个计划冲突执行。
 
 ---
@@ -124,8 +126,8 @@
 ### Task 1: 锁住当前在途改动的基线
 
 **Files:**
-- Modify: `ui/docs/superpowers/plans/2026-05-05-ui-fat-code-simplification-plan.md`
-- Modify: `ui/docs/superpowers/plans/2026-05-05-ui-frontend-debt-governance-plan.md`
+- Modify: `docs/plans/archive/2026-05/2026-05-05-ui-fat-code-simplification-plan.md`
+- Modify: `docs/plans/archive/2026-05/2026-05-05-ui-frontend-debt-governance-plan.md`
 - Test: `ui/src/utils/chat.test.ts`
 - Test: `ui/src/components/ChatView/useConversationStream.test.ts`
 - Test: `ui/src/components/Dialogue/plannerHistory.test.ts`
@@ -174,7 +176,7 @@ Expected: `eslint` 无新增 error，`tsc -b && vite build --mode production` �
 - [ ] **Step 5: 提交计划与基线约束**
 
 ```bash
-git add ui/docs/superpowers/plans/2026-05-05-ui-fat-code-simplification-plan.md ui/docs/superpowers/plans/2026-05-05-ui-frontend-debt-governance-plan.md
+git add docs/plans/archive/2026-05/2026-05-05-ui-fat-code-simplification-plan.md docs/plans/archive/2026-05/2026-05-05-ui-frontend-debt-governance-plan.md
 git commit -m "docs: add ui frontend debt governance plan"
 ```
 
@@ -1012,8 +1014,8 @@ git commit -m "refactor: extract preview and panel resolvers"
 
 **Files:**
 - Modify: `ui/CLAUDE.md`
-- Modify: `ui/docs/superpowers/plans/2026-05-05-ui-fat-code-simplification-plan.md`
-- Modify: `ui/docs/superpowers/plans/2026-05-05-ui-frontend-debt-governance-plan.md`
+- Modify: `docs/plans/archive/2026-05/2026-05-05-ui-fat-code-simplification-plan.md`
+- Modify: `docs/plans/archive/2026-05/2026-05-05-ui-frontend-debt-governance-plan.md`
 
 - [ ] **Step 1: 跑第一轮完整回归**
 
@@ -1046,7 +1048,7 @@ Expected: `PASS`，若存在历史遗留失败，需明确记录不是本轮引�
 - [ ] **Step 4: 提交收尾文档**
 
 ```bash
-git add ui/CLAUDE.md ui/docs/superpowers/plans/2026-05-05-ui-fat-code-simplification-plan.md ui/docs/superpowers/plans/2026-05-05-ui-frontend-debt-governance-plan.md
+git add ui/CLAUDE.md docs/plans/archive/2026-05/2026-05-05-ui-fat-code-simplification-plan.md docs/plans/archive/2026-05/2026-05-05-ui-frontend-debt-governance-plan.md
 git commit -m "docs: record frontend maintenance boundaries"
 ```
 

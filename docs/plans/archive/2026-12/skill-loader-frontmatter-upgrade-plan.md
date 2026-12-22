@@ -1,5 +1,7 @@
 # Skill 加载与 frontmatter 体系升级实施计划
 
+> 2026-12-22 王确认免验收，直接归档。
+
 状态：待实现（本文档为交给实现 Agent 的完整规格，需自包含执行，不要依赖外部对话上下文）
 
 参照实现：`D:\hermes\hermes-agent`（Python 版 Agent 框架）

@@ -323,4 +323,4 @@ To run excluded tests individually, use `-Dtest=ClassName` with `-DskipTests=fal
 - `AgentSessionPrinter` 在根终答产生点直接推送 IM（成功带附件，失败推「任务失败：原因」，用户停止不推）；旧 `ChannelObserver*` 已删除
 - `TaskOutput` 工具已删除；`TaskToolNames.TASK_OUTPUT` 与 `ToolObservationFormatter.projectTaskOutput` 仅为旧历史回放保留
 - 开关：`autobots.agent.background.auto-continuation`（默认 true）、`autobots.agent.channel.terminal-push`（默认 true）；迁移脚本 `db/migrations/20261103_async_subagent_result.sql`
-- 详见 `docs/async-subagent-result-auto-continuation-plan.md`（本地规划文档；当前 `docs/` 已通过 `git add -f` 纳入 Git）
+- 详见 `docs/plans/archive/2026-11/async-subagent-result-auto-continuation-plan.md`（本地规划文档；当前 `docs/` 已通过 `git add -f` 纳入 Git）

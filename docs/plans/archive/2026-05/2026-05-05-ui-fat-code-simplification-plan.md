@@ -1,5 +1,7 @@
 # UI Fat Code Simplification Implementation Plan
 
+> 2026-12-22 王确认免验收，直接归档。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 在不改变前端可观察行为的前提下，分阶段拆解 `ui/` 中职责失控的大文件，优先收敛聊天主链路、图片工作区和通用输入组件的维护复杂度。
@@ -129,7 +131,7 @@
 ### Task 1: 锁定重构范围与基线验证
 
 **Files:**
-- Modify: `ui/docs/superpowers/plans/2026-05-05-ui-fat-code-simplification-plan.md`
+- Modify: `docs/plans/archive/2026-05/2026-05-05-ui-fat-code-simplification-plan.md`
 - Test: `ui/src/utils/chat.test.ts`
 - Test: `ui/src/components/Dialogue/plannerHistory.test.ts`
 - Test: `ui/src/pages/WorkspaceImageGeneration/batch.test.ts`
@@ -158,7 +160,7 @@ Expected: 若已有历史告警，记录在实施备注中；不得引入新的�
 - [ ] **Step 4: 提交基线确认**
 
 ```bash
-git add ui/docs/superpowers/plans/2026-05-05-ui-fat-code-simplification-plan.md
+git add docs/plans/archive/2026-05/2026-05-05-ui-fat-code-simplification-plan.md
 git commit -m "docs: add ui fat code simplification plan"
 ```
 
@@ -676,7 +678,7 @@ git commit -m "refactor: split prompt input behaviors"
 ### Task 7: 第一阶段收尾验证与第二阶段候选登记
 
 **Files:**
-- Modify: `ui/docs/superpowers/plans/2026-05-05-ui-fat-code-simplification-plan.md`
+- Modify: `docs/plans/archive/2026-05/2026-05-05-ui-fat-code-simplification-plan.md`
 - Modify: `ui/CLAUDE.md`
 
 - [ ] **Step 1: 运行第一阶段完整回归**
@@ -709,7 +711,7 @@ Expected: 全部通过；如存在历史遗留非本次引入问题，需在提�
 - [ ] **Step 4: 提交第一阶段收尾**
 
 ```bash
-git add ui/CLAUDE.md ui/docs/superpowers/plans/2026-05-05-ui-fat-code-simplification-plan.md
+git add ui/CLAUDE.md docs/plans/archive/2026-05/2026-05-05-ui-fat-code-simplification-plan.md
 git commit -m "docs: record ui simplification boundaries"
 ```
 

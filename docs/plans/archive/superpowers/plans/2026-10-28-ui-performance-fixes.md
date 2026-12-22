@@ -1,5 +1,7 @@
 # UI 性能问题修复计划（OCR Review 2026-10-28）
 
+> 2026-12-22 王确认免验收，直接归档。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 修复 Open Code Review（ui 会话 `27df2d27`）中已核实的 22 条性能问题，重点是流式输出热路径、资源释放、网络请求取消和大列表滚动；不改变现有视觉、交互和业务行为。

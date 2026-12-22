@@ -1,5 +1,7 @@
 # 后台异步子 Agent 结果自动回传与主 Agent 自动续跑 · 计划书
 
+> 2026-12-22 王确认免验收，直接归档。
+
 > 日期：2026-11-03 ｜ 状态：**已实施（可靠版 + IM 终答直推）**
 > 上游提案：`openspec/changes/async-subagent-result-auto-continuation/`（2026-10-16，未落地）
 > 参照实现：ZCode `apps/zcode-cli/packages/core`（已核实源码）

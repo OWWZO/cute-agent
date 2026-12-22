@@ -91,7 +91,7 @@ DeepSearch 不在顶层请求增加日期入参，也不请求图片：
 
 ## 已知偏差
 
-- `docs/plans/active/2026-11-12-deepsearch-iterative-editing-plan.md` 是演进计划，不是当前契约。
+- `docs/plans/archive/2026-11/2026-11-12-deepsearch-iterative-editing-plan.md` 是演进计划，不是当前契约。
 - DeepSearch 大量行为由前端测试固化，修改时优先跑相关测试。
 
 ## 相关决策
