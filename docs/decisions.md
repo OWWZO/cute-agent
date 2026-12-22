@@ -86,7 +86,7 @@ superseded_by:
   - 原因：固定 Workflow 无法补召回、无法在 SQL 写错后修复，模型也看不到目录。
   - 排除：继续保留 `get_data` 与原子工具并行的运行时开关。
   - 排除原因：双路径会让同一轮出现两套事实源，回滚应以 revert 为准。
-  - 证据：`docs/plans/active/2026-12-08-atomic-data-query-tools-plan.md`、
+  - 证据：`docs/plans/archive/2026-12/2026-12-08-atomic-data-query-tools-plan.md`、
     `docs/architecture/dataquery-and-get-data-landing.md`、
     `DataQueryGoldenCaseTest`。
   - 状态：active。
@@ -99,7 +99,7 @@ superseded_by:
     MDL 全量编译（wren-core + sqlglot）是月级工程，当前几十张表规模不划算。
   - 排除：MDL 编译链路、cube 预定义、`EXPLAIN ANALYZE`（会真正执行查询）。
   - 排除原因：cost 与收益不匹配；安全边界不能被预检绕过。
-  - 证据：`docs/plans/active/2026-12-09-dataquery-semantic-dryplan-plan.md`、
+  - 证据：`docs/plans/archive/2026-12/2026-12-09-dataquery-semantic-dryplan-plan.md`、
     `docs/architecture/dataquery-and-get-data-landing.md`、
     `MetricPlaceholderExpanderTest`、`DataQueryExecutionAdapterTest`。
   - 状态：active。

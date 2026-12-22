@@ -3,7 +3,7 @@
 > 日期：2026-11-23
 > 范围：`ui/` 前端（排除 `src/lib/openui/**`、`src/pages/Auth/liquid-glass/**`、`src/components/DataChat/**`）
 > 目标：把“同一件事多套写法”和“单个文件承担过多职责”收敛到可维护的边界，且每一批都能独立验证、独立回滚。
-> 前置：`docs/plans/active/2026-11-22-frontend-style-cascade-remediation-plan.md` 的 Phase 16–18 已完成。
+> 前置：`docs/plans/archive/2026-11/2026-11-22-frontend-style-cascade-remediation-plan.md` 的 Phase 16–18 已完成。
 
 ## 1. 背景与基线
 

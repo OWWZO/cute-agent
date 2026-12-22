@@ -11,6 +11,8 @@ related_plan: docs/plans/active/2026-11-29-ocr-reviewed-defect-repair-plan.md
 
 # 2026-11-29 Open Code Review 全维度根因修复计划
 
+> 2026-12-22 计划审计确认已完成，归档。
+
 ## 1. 计划目的
 
 本计划针对 Open Code Review 对当前工作区未提交改动返回的全部类别意见，而不是只处理 `bug` 类意见。

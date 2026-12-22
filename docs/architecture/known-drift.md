@@ -48,7 +48,7 @@ superseded_by:
 > `[Image #N]` / `[File #N]` 占位符承载，后端展开为 `[asset:N ...]` 写入
 > `AgentContext.modelQuery`。任何仍描述“附件清单消息必须存在”的文档都过期，
 > 以 `docs/architecture/workspace-and-artifacts.md` 和
-> `docs/plans/active/2026-12-18-composer-asset-placeholder-protocol-plan.md` 为准。
+> `docs/plans/archive/2026-12/2026-12-18-composer-asset-placeholder-protocol-plan.md` 为准。
 
 > 2026-12-22 补充：工作区五文件工具（`workspace_read / write / edit / glob / grep`）已按 ZCode
 > 语义对齐入参/出参并移除旧参数别名与旧配置项；旧历史工具结果**不做迁移、不做兼容读**，
