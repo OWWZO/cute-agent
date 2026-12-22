@@ -37,7 +37,8 @@ public class CatalogCommandMapper {
                 request.getModelUsage(),
                 request.getSupportsThinking(),
                 request.getContextWindow(),
-                request.getStatus());
+                request.getStatus(),
+                request.getSupportsImage());
     }
 
     public CatalogMcpCreateCommand toMcpCreateCommand(CatalogMcpCreateRequestDTO request) {

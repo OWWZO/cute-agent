@@ -305,7 +305,9 @@ ZCode 的 `@@ -44,7 +44,7 @@` 里，`44` 是**文件真实行号**，前后 3 �
 （`ToolCallBlocks/fileSummaries.ts:40` 读 `rawOutput.display.structuredPatch`）。
 
 Reactor 的 `workspace_edit` 原本只返回 `{path, replacements, charsBefore, charsAfter}`，
-前端只能拿 `old_string` / `new_string` 两个**片段**做 LCS —— 于是：
+前端只能拿 `old_string` / `new_string` 两个**片段**做 LCS。2026-12-21 对齐 ZCode 后，
+`workspace_write` / `workspace_edit` 后端直接返回结构化 `structuredPatch`（`DiffHunk[]`），
+使用 `java-diff-utils` 对完整文件求差，固定 3 行上下文；展示投影再转成 unified diff：
 
 | 维度 | 旧行为 | 现在 |
 | --- | --- | --- |
@@ -317,36 +319,37 @@ Reactor 的 `workspace_edit` 原本只返回 `{path, replacements, charsBefore, 
 
 ```
 WorkspaceEditTool
-  └─ UnifiedDiffBuilder.build(path, original, oldString, newString, replaceAll)
-       ├─ 定位替换点 → **扩到整行边界**（old_string 可能只覆盖一行的中间一段）
-       ├─ 只对这一段片段做行级 LCS（**不做全文件 diff**）
-       ├─ 取前后各 3 行上下文 → 拼 hunk；相邻变更间隔 ≤ 6 行则并入同一 hunk
-       └─ 超 50 个 hunk / 12 万字符 → 截断
-  → data.diff（unified diff **字符串**，不是结构化数组）
+  └─ WorkspaceStructuredPatch.create(originalFile, newContent)
+       ├─ java-diff-utils 对完整文件按行求差
+       ├─ 每个 delta 扩前后各 3 行上下文；相邻区间相接/重叠则并入同一 hunk
+       └─ 超 1000 万字符 / 5 秒 → 返回空数组
+  → data.structuredPatch（DiffHunk[]，每项 oldStart/oldLines/newStart/newLines/lines）
   → toolResult JSON
-  → 前端 resolveTaskToolPatch(tool)（toolTaskAdapter.ts）
+  → ToolDisplayProjector.fileDiff → WorkspaceStructuredPatch.toUnifiedDiff
+  → display.patch（unified diff 字符串）
+  → 前端 EditToolCall 取 model.display.patch 作为 backendPatch
   → buildEditDiffCode({ name, arg, backendPatch })  三级回退
-       ① 后端 diff  → ② 片段 LCS（历史会话）→ ③ null（参数 + 结果两段）
+       ① 后端 patch → ② 片段 LCS（缺失/无效投影）→ ③ null（参数 + 结果两段）
   → 展开体内联 diff / 右侧 PatchViewer
 ```
 
 ### 三条硬约定
 
-1. **后端给字符串而不是结构化数组**。前端两个消费点都只吃字符串
-   （`getPlainTextPatchPreviewLines()` 与 `@pierre/diffs` 的 `PatchDiff`），
-   中间结构在前端没有二次消费；ZCode 那边拿到数组也是立刻重建成字符串。
-2. **LCS 回退必须保留**。已落库的历史会话 toolResult 里没有 `diff` 字段，
-   写成「有 diff 才显示」会让旧对话的 edit 卡全部退化成参数 JSON。
-3. **截断说明行必须挂在最后一条 hunk 内部**并同步加计数。
-   裸挂在 hunk 之外会让 `@pierre/diffs` 报 `hunk line count mismatch`
-   并把整个 hunk 丢掉（已实测）。
+1. **账本存结构化数组，投影给字符串**。`structuredPatch` 是 `DiffHunk[]`，与 ZCode 对齐；
+   前端两个消费点只吃 unified diff 字符串（`getPlainTextPatchPreviewLines()` 与
+   `@pierre/diffs` 的 `PatchDiff`），由 `ToolDisplayProjector.fileDiff` 统一转换。
+2. **旧历史工具结果不迁移、不做运行时旧字段兼容**。新运行直接写入
+   `filePath` / `structuredPatch`；旧会话的旧 `diff` 不保证按新结构完整展示。
+   当前运行中 `backendPatch` 缺失或无效时，前端才回退到 `old_string/new_string` 片段 LCS。
+3. **hunk 行号与计数必须和写盘内容一致**。截断说明行必须挂在最后一条 hunk 内部并同步加计数；
+   裸挂在 hunk 之外会让 `@pierre/diffs` 报 `hunk line count mismatch` 并把整个 hunk 丢掉。
 
 ### 右侧渲染分两种 patch
 
 | patch 形态 | 来源 | 渲染 |
 | --- | --- | --- |
-| 带 `@@ -44,7 +44,7 @@` | 后端 `diff` | `PatchViewer`（`@pierre/diffs` 的 `PatchDiff`，真实行号 gutter + 红绿行） |
-| 裸 `@@`（无行号区间） | 前端 LCS 回退（历史会话） | `DiffCodeFence`（原 markdown 围栏样式） |
+| 带 `@@ -44,7 +44,7 @@` | 后端 `structuredPatch` 经投影转为 `display.patch` | `PatchViewer`（`@pierre/diffs` 的 `PatchDiff`，真实行号 gutter + 红绿行） |
+| 裸 `@@`（无行号区间） | 前端 LCS 回退（后端 patch 不可用时） | `DiffCodeFence`（原 markdown 围栏样式） |
 
 判定入口是 `lib/patchPreview.ts` 的 `isPatchDiffCompatible()`。
 **裸 `@@` 不能喂给 `PatchDiff`** —— `parsePatchFiles` 会得到 `hunks: 0`，面板一片空白。

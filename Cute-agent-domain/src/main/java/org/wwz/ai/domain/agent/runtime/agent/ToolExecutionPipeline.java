@@ -933,6 +933,11 @@ final class ToolExecutionPipeline {
         ModelContent modelContent = outcome.getModelContent();
         String text = modelContent == null ? "" : modelContent.text();
         String finalText = agent.buildFinalLlmObservation(text, toolCallId);
+        if (modelContent != null && modelContent.hasMedia()
+                && StringUtils.isBlank(text) && StringUtils.isBlank(finalText)) {
+            // 图片等媒体结果只保留媒体块，不额外拼一个空文本块。
+            return outcome;
+        }
         return outcome.setModelContent(modelContent == null || !modelContent.hasMedia()
                 ? ModelContent.text(finalText)
                 : modelContent.withText(finalText));

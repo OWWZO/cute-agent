@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-22
 verified_commit: working-tree
 scope: ocr + image generation
 source_zread:
@@ -21,7 +21,7 @@ superseded_by:
 ## 适用范围
 
 - 图片文字识别：`image_ocr`。
-- PDF/Word/Excel/CSV/HTML 文件读取：已退役，统一由 `code_execution` 或 Skill 脚本在工作区内完成。
+- 工作区文本与图片读取：`workspace_read` 支持文本（UTF-8/UTF-16LE/GB2312/GBK/GB18030）和 PNG/JPEG/GIF/WebP 图片基础能力；PDF、视频、notebook 解析仍后置，调用时明确失败。Word/Excel/CSV/HTML 的结构化解析不在 `workspace_read` 内，由 `code_execution` 或 Skill 脚本在工作区内完成。
 - 文档生成：已退役，统一由 `code_execution` 或 Skill 脚本生成可交付文件。
 - 图片生成：工具、执行内核、工作区服务、前端页面。
 
@@ -30,6 +30,8 @@ superseded_by:
 - 代码基线：`86e17304`
 - 核对日期：2026-11-29
 - 主要代码入口：
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceReadTool.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceTextCodec.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/docread/`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/CodeExecutionTool.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/ImageGenerationTool.java`

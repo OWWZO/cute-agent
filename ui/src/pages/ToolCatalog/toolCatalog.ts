@@ -330,8 +330,12 @@ const MANUAL_TOOL_CATALOG: ToolCatalogItem[] = [
     iconKey: "folder-search",
     functions: [
       baseToolFunction("workspace_read", "读取工作区文件", "读取工作区中的指定文件或片段。", [
-        field("path", "文件路径", "local-path", { required: true }),
-        field("line_range", "行范围", "text", { placeholder: "例如 1-120" }),
+        field("file_path", "文件路径", "local-path", {
+          required: true,
+          description: "工作区相对路径或工作区内绝对路径；读取工具支持 skills/...；越界路径会被拒绝"
+        }),
+        field("offset", "起始行", "number", { min: 0, placeholder: "默认第 1 行（1 基）" }),
+        field("limit", "读取行数", "number", { min: 1, placeholder: "默认读取整文件，受 token 预算约束" }),
       ]),
       baseToolFunction("workspace_list", "浏览目录", "列出工作区目录中的文件和子目录。", [
         field("path", "目录路径", "local-path", { defaultValue: "." }),
@@ -342,12 +346,37 @@ const MANUAL_TOOL_CATALOG: ToolCatalogItem[] = [
           required: true,
           placeholder: "例如 **/*.md"
         }),
-        field("path", "搜索目录", "local-path", { defaultValue: "." }),
+        field("path", "搜索目录", "local-path", {
+          defaultValue: ".",
+          description: "必须是目录；省略则搜索工作区根。pattern 相对该目录匹配，不要把目录前缀重复写进 pattern"
+        }),
       ]),
       baseToolFunction("workspace_grep", "搜索文件内容", "在工作区文件中搜索文本或正则表达式。", [
-        field("query", "搜索内容", "text", { required: true }),
-        field("path", "搜索目录", "local-path", { defaultValue: "." }),
-        field("case_sensitive", "区分大小写", "boolean", { defaultValue: false }),
+        field("pattern", "搜索正则", "text", { required: true }),
+        field("path", "搜索路径", "local-path", {
+          defaultValue: ".",
+          description: "文件或目录；省略则搜索工作区根。优先使用工作区相对路径"
+        }),
+        field("glob", "文件过滤", "text", { placeholder: "例如 **/*.{ts,tsx}" }),
+        field("output_mode", "输出模式", "select", {
+          options: options(
+            ["files_with_matches", "仅文件路径"],
+            ["content", "匹配内容"],
+            ["count", "匹配计数"]
+          ),
+          defaultValue: "files_with_matches"
+        }),
+        field("-A", "匹配后上下文", "number", { min: 0, placeholder: "仅 content 模式生效" }),
+        field("-B", "匹配前上下文", "number", { min: 0, placeholder: "仅 content 模式生效" }),
+        field("-C", "前后上下文", "number", { min: 0, placeholder: "context 的别名" }),
+        field("context", "前后上下文", "number", { min: 0, placeholder: "仅 content 模式生效" }),
+        field("-n", "显示行号", "boolean", { defaultValue: true }),
+        field("-i", "忽略大小写", "boolean", { defaultValue: false }),
+        field("-o", "仅匹配片段", "boolean", { defaultValue: false }),
+        field("type", "文件类型", "text", { placeholder: "例如 js / ts / py / java" }),
+        field("head_limit", "返回上限", "number", { min: 0, defaultValue: 250 }),
+        field("offset", "跳过条数", "number", { min: 0, defaultValue: 0 }),
+        field("multiline", "多行模式", "boolean", { defaultValue: false }),
       ]),
     ],
   }),

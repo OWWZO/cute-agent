@@ -28,6 +28,8 @@ public class CatalogModelResponseDTO implements Serializable {
 
     private Integer supportsThinking;
 
+    private Integer supportsImage;
+
     private Integer contextWindow;
 
     /** 1 表示当前可用于对话选择。 */

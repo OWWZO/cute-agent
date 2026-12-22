@@ -150,6 +150,7 @@ public class PrepareAgentContextAssembly {
                 .workspaceRoot(StringUtils.isNotBlank(request.getWorkspaceRoot())
                         ? Path.of(request.getWorkspaceRoot()).toAbsolutePath().normalize().toString()
                         : resolveWorkspaceRoot(request.getSessionId()))
+                .supportsImage(resolveSupportsImage(request.getModel()))
                 .basePrompt(request.getBasePrompt())
                 .workingMemoryMessages(request.getWorkingMemoryMessages())
                 .agentType(request.getAgentType())
@@ -180,6 +181,18 @@ public class PrepareAgentContextAssembly {
         bindResolvedSystemPrompt(agentContext, request);
         bindActiveRunIfPresent(agentContext);
         return new Assembled(agentContext, resumedApprovedPlan);
+    }
+
+    private boolean resolveSupportsImage(String modelRef) {
+        if (cuteRuntimeDependencies == null) {
+            return false;
+        }
+        try {
+            var settings = cuteRuntimeDependencies.resolveLlmSettings(modelRef);
+            return settings != null && settings.isSupportsImage();
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     /**

@@ -30,16 +30,7 @@ public class SkillRuntimeOptions {
     private boolean planSolveEnabled = true;
 
     @Builder.Default
-    private int maxReadChars = 12000;
-
-    @Builder.Default
     private int maxListEntries = 200;
-
-    @Builder.Default
-    private int maxGlobResults = 100;
-
-    @Builder.Default
-    private int maxGrepMatches = 100;
 
     /**
      * 是否挂载 bash 工具，并在会话工作区 materialize skill 后执行脚本。

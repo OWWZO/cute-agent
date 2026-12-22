@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-22
 verified_commit:
 scope: docs + architecture diagrams
 source_zread: 2026-11-29-111909
@@ -49,6 +49,12 @@ superseded_by:
 > `AgentContext.modelQuery`。任何仍描述“附件清单消息必须存在”的文档都过期，
 > 以 `docs/architecture/workspace-and-artifacts.md` 和
 > `docs/plans/active/2026-12-18-composer-asset-placeholder-protocol-plan.md` 为准。
+
+> 2026-12-22 补充：工作区五文件工具（`workspace_read / write / edit / glob / grep`）已按 ZCode
+> 语义对齐入参/出参并移除旧参数别名与旧配置项；旧历史工具结果**不做迁移、不做兼容读**，
+> 旧会话的旧 diff 可能无法按新结构完整展示，这是用户已接受的取舍。
+> 与 ZCode 的有意差异见下方“工作区五工具与 ZCode 的有意差异”一行，不再把旧
+> `path/start_line/line_count/regex/case_sensitive/diff` 契约或 `UnifiedDiffBuilder` 当现状。
 
 ## 它解决什么问题
 
@@ -111,6 +117,7 @@ superseded_by:
 | 旧文档中的“定位老轮次要按 200 条一页最多扫描 5000 个 run” | 已替换（2026-12-15） | 长会话打开早期轮次会产生大量分页查询 | 当前按 `requestId` 查 run 摘要取 `turnId`，按 `turnId` 调 `queryRunsByTurnId` 直查整轮（含 resume）；只有历史数据缺少 `turn_id` 时才走有界兼容扫描 |
 | 把普通子 Agent 懒加载与单轮回放混为一谈 | 已澄清（2026-12-15） | 容易给普通主会话预取全部子 Agent 轨迹，或把单轮回放误改成只拉根轮 | 普通主会话只读自己的 `/rows`，`AgentDetailPanel` 仅在面板打开且非回放时订阅子会话；单轮 `/turns/{turnId}/replay` 仍由独立应用服务按需返回回放树，两者共享渲染但加载边界不同 |
 | 旧工具结果字段 `llmObservation` / `base64Image` / `imageMimeType`，以及账本列 `llm_oberserve` | 已替换（2026-12-16） | 按旧字段实现会继续把图片旁挂、丢正文或把二进制写进账本 | 当前模型可见结果是 `ModelContent` 有序内容块；工作记忆存 `content_blocks_json` 完整媒体，账本存 `model_content_json` 审计投影；历史会话数据不保留，迁移见 `db/migrations/20261216_tool_model_content_reset.sql` |
+| 工作区五工具与 ZCode 的有意差异（2026-12-22） | 已确认 | 误以为五工具与 ZCode 逐字节/全能力一致，或把旧字段继续带入新代码 | 保留工具名 `workspace_*`；工作区外宿主路径拒绝、写路径拒绝 symlink，但虚拟 `skills/...` 可读可写（映射全局技能库）；图片不做缩放/压缩/重编码，超 20MB 输入或 5MB base64 直接失败；diff 用 `java-diff-utils`，hunk tie-break 可能与 npm `diff` 不同；编码仅覆盖 UTF-8/UTF-16LE/GB2312/GBK/GB18030；`supportsImage` 默认 false；PDF/视频/notebook 解析、`gitDiff`、`perf` 后置 P7；Grep 主引擎为 Rust regex、Java fallback 为 `java.util.regex.Pattern`，lookahead/inline flag 能力不同，ripgrep `glob` 按空白/逗号拆分而 fallback 将整个字符串作为一个 pattern，context 有效时忽略 `-A/-B`；旧历史工具结果不迁移、不做兼容读，旧 Write/Edit/图片结果与旧 diff 不保证可恢复展示 |
 
 ## 处理规则
 

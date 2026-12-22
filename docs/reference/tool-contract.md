@@ -88,7 +88,7 @@ superseded_by:
 - 结果预算默认 30,000 **UTF-8 字节**、预览 2,000 字符、`strategy=ARTIFACT`、`artifactEnabled=true`；
   二进制媒体总量默认上限 `maxMediaBytes=40MB`。
 - 超时默认 `none`；取消默认 `supported=false`；trace 默认开启且记录摘要。
-- 只有工具名、拿不到工具实例的旧调用方（如预算单测）仍按 `workspace_grep/workspace_glob/workspace_list/WebSearch=20,000` 的兼容表取预算。
+- 只有工具名、拿不到工具实例的旧调用方（如预算单测）仍按兼容表取预算：`workspace_read=262,144`、`workspace_write/workspace_edit/workspace_glob=100,000`、`workspace_grep/workspace_list/WebSearch=20,000`；工具实例存在时以工具声明的契约为准。
 
 ## 运行时消费
 
@@ -105,9 +105,9 @@ superseded_by:
 - 只读工具（`workspace_read/list/glob/grep`、`WebSearch`、`WebFetch`、`deep_search`、`skill_view`、`skills_search`、`AgentList`、数据目录工具、MCP 资源工具等）：`readOnly=true`、`riskLevel=LOW`。
 - 写入/执行工具：`workspace_write/edit` 为 `WORKSPACE` 且 destructive；`bash`、`code_execution`、`host_cli`、`code_mode`、浏览器工具为 `SYSTEM` 且 destructive；`run_sql`、`canvas_publish`、`image_generation_tool` 为 `WORKSPACE` 非破坏性。
 - 会话/协议工具：`Agent`、`SendMessage`、`TaskStop`、`TodoWrite`、`EnterPlanMode`、`ExitPlanMode`、`AgentList` 为 `SESSION`；`AskUserQuestion`、`RequestDesktopControl` 为 `USER_INTERACTION`；`ToolCall` 为 `SESSION` 且 Plan Mode 交给递归规则。
-- 预算：`workspace_grep`、`workspace_glob`、`workspace_list`、`WebSearch` 为 20,000 字节；`workspace_read` 等其余工具为默认 30,000 字节；媒体总量上限 40MB。
+- 预算：`workspace_read`（256KB、`TRUNCATE`）、`workspace_write` / `workspace_edit`（1MB inline / 100KB model、`TRUNCATE`）、`workspace_glob`（100KB、`ARTIFACT`）、`workspace_grep` / `workspace_list` / `WebSearch`（20,000 字节、`ARTIFACT`）；其余工具默认 30,000 字节；媒体总量上限 40MB。
 - `TaskStop`：模型 schema 只暴露 `agent_id` / `session_id`；旧参数 `task_id` 通过 `aliases` 兼容并记录 deprecation 日志，停止操作在同一锁内完成「查行 + 校验 + 落终态」。
-- 超时：`bash`（默认/上限取 `SkillRuntimeOptions`）、`code_execution`（120s/600s）、`host_cli`（120s/300s）、浏览器工具（取 `OpenCliProperties`）、`WebFetch`（120s）、`deep_search`（20min）、`image_ocr`（320s）、`image_generation_tool`（15min）。
+- 超时：`bash`（默认/上限取 `SkillRuntimeOptions`）、`code_execution`（120s/600s）、`host_cli`（120s/300s）、浏览器工具（取 `OpenCliProperties`）、`WebFetch`（120s）、`deep_search`（20min）、`image_ocr`（320s）、`image_generation_tool`（15min）、`workspace_grep`（默认 30s，可由 `cute.workspace.grep.timeoutMs` 覆盖）。
 - 取消：上述长任务声明 `supported=true`，清理级别为 `BEST_EFFORT`；`Agent` 为 `REQUIRED`。
 
 ## 输出 schema 与校验
@@ -123,7 +123,7 @@ superseded_by:
   失败载荷（`failed=true`）与未声明 schema 的工具跳过。
 - 校验结果：通过时 `outputSchemaValidated=true`，不匹配时 `outputSchemaValidated=false` 并记录
   `tool output schema mismatch` 告警；**不改写 `llmData`、`tool_result` 与 `llm_observe`**。
-- 兼容：`okData` 注入的 `tool`/`ok` 传输字段与新增可选字段不破坏校验；`structuredOutput` 账本通道保持原样。
+- 严格度：`ToolOutputSchemas.obj()` 生成 `additionalProperties: false`，未知业务字段会导致校验失败；顶层传输字段 `tool` / `ok` 显式允许，不误伤 `okData`；`structuredOutput` 账本通道保持原样。
 - 边界：`AskUserQuestion` 是让出类工具，成功路径通过 `UserInputRequiredException` 返回问题清单；
   其 `outputSchema` 描述该问题清单形状，由 `ToolOutputSchemaTest` 校验，不走 `ToolResultPayload` 通道。
 
@@ -149,17 +149,18 @@ superseded_by:
 
 | 工具 | 旧参数 → 当前参数 |
 |---|---|
-| `workspace_read` | `file_path`/`filePath` → `path`；`offset` → `start_line`；`limit` → `line_count` |
-| `workspace_write/edit/list/glob/grep` | `file_path`/`filePath` → `path` |
+| `workspace_list` | `file_path`/`filePath` → `path` |
 | `bash` | `timeout` → `timeout_sec` |
 | `TaskStop` | `task_id` → `agent_id`（deprecated 兼容别名，schema 不暴露） |
 
+`workspace_read`、`workspace_write`、`workspace_edit`、`workspace_glob`、`workspace_grep` 已于 2026-12-21 对齐 ZCode 字段（`file_path/offset/limit`、`old_string/new_string/replace_all`、`pattern/path`、`glob/output_mode/...`），不再声明旧别名；2026-12-22 审核修复后，旧历史工具结果不迁移、不做兼容读，旧 diff 不保证完整展示。
+
 ## 兼容边界与未完成阶段
 
-- 不改变工具名、中文描述、入参 schema 与模型可见文本；`tool-contract-baseline.json` 锁定每个装配工具的 schema 指纹。
+- 五工具保留 `workspace_*` 工具名，但入参/出参与模型可见文本按 ZCode 对齐；`tool-contract-baseline.json` 锁定每个装配工具的 schema 指纹并已同步更新。
 - 保留工作区路径边界；不引入 ZCode 的 `providerNative`、动态工作流、Agent `outputFile`。
 - 保留 `AgentList`，不降级、不改逻辑。
-- P4 才补工具能力差距（Grep/Bash/WebSearch/WebFetch/Write/Edit/TodoWrite/Agent 的字段扩展）。
+- 五文件工具的 PDF / 视频 / notebook 解析、`gitDiff` 与 `perf` 后置到 P7；其余工具的字段扩展按各自计划推进。
 
 ## 新增工具检查清单
 

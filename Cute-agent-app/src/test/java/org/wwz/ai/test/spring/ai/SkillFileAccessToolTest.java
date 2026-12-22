@@ -5,6 +5,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.skill.DefaultSkillRegistry;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillMarkdownParser;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillPathGuard;
@@ -45,17 +46,13 @@ public class SkillFileAccessToolTest {
         scriptsDirectory = skillRoot.resolve("scripts");
         workspaceRoot = Files.createTempDirectory("ws-skill-merge");
 
-        DefaultSkillRegistry skillRegistry = createRegistry(500);
+        DefaultSkillRegistry skillRegistry = createRegistry();
         skillRegistry.refresh();
 
         workspaceOptions = WorkspaceRuntimeOptions.builder()
                 .enabled(true)
                 .rootTemplate(workspaceRoot.toString())
-                .maxReadChars(500)
                 .maxListEntries(50)
-                .maxGlobResults(20)
-                .maxGrepMatches(20)
-                .maxWriteChars(10000)
                 .build();
         workspaceService = new WorkspaceService(workspaceOptions, new WorkspacePathGuard(), skillRegistry, new org.wwz.ai.domain.agent.runtime.tool.skill.SkillVirtualPaths(org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeOptions.builder().enabled(false).build()));
         agentContext = AgentContext.builder()
@@ -69,13 +66,15 @@ public class SkillFileAccessToolTest {
     public void shouldReadSkillFilesViaWorkspaceTools() {
         WorkspaceReadTool readTool = new WorkspaceReadTool(workspaceService, workspaceOptions);
 
-        String result = String.valueOf(readTool.execute(Map.of(
-                "path", metricsFile.toString(),
-                "start_line", 1,
-                "line_count", 20
-        ), agentContext));
-        Assert.assertTrue(result.contains("路径") || result.contains(metricsFile.getFileName().toString()) || result.length() > 0);
-        Assert.assertFalse(result.contains("outside allowed roots"));
+        ToolResultPayload payload = (ToolResultPayload) readTool.execute(Map.of(
+                "file_path", metricsFile.toString(),
+                "offset", 1,
+                "limit", 20
+        ), agentContext);
+        Assert.assertNotEquals(Boolean.TRUE, payload.getFailed());
+        Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
+        Assert.assertEquals("text", data.get("type"));
+        Assert.assertTrue(String.valueOf(data.get("content")).length() > 0);
     }
 
     @Test
@@ -89,7 +88,7 @@ public class SkillFileAccessToolTest {
         Assert.assertTrue(String.valueOf(globTool.execute(Map.of(
                 "path", skillRoot.toString(),
                 "pattern", "references/**/*.md"
-        ), agentContext)).contains("references/metrics.md"));
+        ), agentContext)).contains("metrics.md"));
         Assert.assertTrue(String.valueOf(grepTool.execute(Map.of(
                 "path", skillRoot.toString(),
                 "pattern", "gross_margin"
@@ -102,7 +101,7 @@ public class SkillFileAccessToolTest {
         WorkspaceWriteTool writeTool = new WorkspaceWriteTool(workspaceService, workspaceOptions);
 
         String result = String.valueOf(writeTool.execute(Map.of(
-                "path", skillFile.toString(),
+                "file_path", skillFile.toString(),
                 "content", "nope"
         ), agentContext));
         Assert.assertTrue(result.contains("outside allowed roots") || result.contains("outside workspace"));
@@ -114,20 +113,17 @@ public class SkillFileAccessToolTest {
         Path outside = Files.createTempFile("outside-skill-ws", ".md");
         Files.writeString(outside, "outside", StandardCharsets.UTF_8);
         WorkspaceReadTool readTool = new WorkspaceReadTool(workspaceService, workspaceOptions);
-        Assert.assertTrue(String.valueOf(readTool.execute(Map.of("path", outside.toString()), agentContext))
+        Assert.assertTrue(String.valueOf(readTool.execute(Map.of("file_path", outside.toString()), agentContext))
                 .contains("outside allowed roots"));
     }
 
-    private DefaultSkillRegistry createRegistry(int maxReadChars) {
+    private DefaultSkillRegistry createRegistry() {
         SkillPathGuard skillPathGuard = new SkillPathGuard();
         return new DefaultSkillRegistry(
                 SkillRuntimeOptions.builder()
                         .enabled(true)
                         .directories(List.of(skillRoot.getParent().toString()))
-                        .maxReadChars(maxReadChars)
                         .maxListEntries(50)
-                        .maxGlobResults(20)
-                        .maxGrepMatches(20)
                         .build(),
                 new SkillMarkdownParser(),
                 new SkillScriptDiscoverer(skillPathGuard),

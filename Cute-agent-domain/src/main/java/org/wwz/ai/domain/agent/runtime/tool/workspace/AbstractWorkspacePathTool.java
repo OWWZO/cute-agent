@@ -8,7 +8,11 @@ import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 
 import java.nio.file.Path;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -52,12 +56,29 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
         return workspaceService.resolveAllowedPath(requireWorkspaceRoot(context), String.valueOf(pathValue).trim());
     }
 
-    protected Path requireWritablePath(Map<String, Object> params, AgentContext context) {
+    /**
+     * 五工具统一入口：只接受 {@code file_path}，不再兼容旧 path 别名。
+     */
+    protected Path requireFilePath(Map<String, Object> params, AgentContext context, boolean writable) {
+        Object pathValue = params.get("file_path");
+        if (pathValue == null || String.valueOf(pathValue).isBlank()) {
+            throw new WorkspaceAccessException(missingPathMessage(params, "[file_path]"));
+        }
+        String raw = String.valueOf(pathValue).trim();
+        return writable
+                ? workspaceService.resolveWritablePath(requireWorkspaceRoot(context), raw)
+                : workspaceService.resolveAllowedPath(requireWorkspaceRoot(context), raw);
+    }
+
+    /**
+     * Glob/Grep 的搜索起点：缺省为工作区根。
+     */
+    protected Path resolveSearchPath(Map<String, Object> params, AgentContext context) {
         Object pathValue = params.get("path");
         if (pathValue == null || String.valueOf(pathValue).isBlank()) {
-            throw new WorkspaceAccessException(missingPathMessage(params, "[path]"));
+            return requireWorkspaceRoot(context);
         }
-        return workspaceService.resolveWritablePath(requireWorkspaceRoot(context), String.valueOf(pathValue).trim());
+        return workspaceService.resolveAllowedPath(requireWorkspaceRoot(context), String.valueOf(pathValue).trim());
     }
 
     private static String missingPathMessage(Map<String, Object> params, String required) {
@@ -92,6 +113,74 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
         return ToolResultPayload.failureFrom(message, detail);
     }
 
+    protected ToolResultPayload accessError(String toolPrefix, WorkspaceAccessException e,
+                                            String pathSuggestion) {
+        String message = e == null ? "Invalid workspace path" : String.valueOf(e.getMessage());
+        String normalized = message.toLowerCase();
+        if (normalized.contains("symlink")) {
+            return argumentError(toolPrefix + "_symlink_refused", message,
+                    "Resolve the symlink and pass the real target path explicitly.");
+        }
+        if (normalized.contains("must be an integer") || normalized.contains("must be a boolean")
+                || normalized.contains("is required")) {
+            return argumentError(toolPrefix + "_invalid_argument", message,
+                    "Check the argument type and pass a valid value.");
+        }
+        if (normalized.contains("disabled") || normalized.contains("not configured")
+                || normalized.contains("未启用")) {
+            return argumentError(toolPrefix + "_unavailable", message,
+                    "Enable the workspace/skill configuration, then retry.");
+        }
+        return argumentError(toolPrefix + "_invalid_path", message, pathSuggestion);
+    }
+
+    protected String missingFileMessage(Path filePath) {
+        StringBuilder message = new StringBuilder(
+                "File does not exist. Note: your current working directory is .");
+        String suggestion = findSimilarFilename(filePath);
+        if (suggestion != null) {
+            message.append(" Did you mean ").append(suggestion).append('?');
+        }
+        return message.toString();
+    }
+
+    private String findSimilarFilename(Path filePath) {
+        try {
+            Path parent = filePath.getParent();
+            if (parent == null || !Files.isDirectory(parent)) {
+                return null;
+            }
+            String targetName = filePath.getFileName().toString();
+            String targetStem = stem(targetName);
+            List<String> names = new ArrayList<>();
+            try (var stream = Files.list(parent)) {
+                stream.filter(path -> Files.isRegularFile(path) || Files.isSymbolicLink(path))
+                        .map(path -> path.getFileName().toString())
+                        .filter(name -> !name.equals(targetName))
+                        .forEach(names::add);
+            }
+            names.sort(Comparator.naturalOrder());
+            for (String name : names) {
+                if (stem(name).equals(targetStem)) {
+                    return name;
+                }
+            }
+            for (String name : names) {
+                if (WorkspaceEditMatcher.levenshtein(name, targetName) <= 3) {
+                    return name;
+                }
+            }
+        } catch (Exception ignored) {
+            return null;
+        }
+        return null;
+    }
+
+    private static String stem(String name) {
+        int dot = name.lastIndexOf('.');
+        return dot > 0 ? name.substring(0, dot) : name;
+    }
+
     /** Agent 可见路径：skills/... 或会话相对路径。 */
     protected String toAgentPath(Path absolutePath, AgentContext context) {
         try {
@@ -102,10 +191,12 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
     }
 
     protected String withWorkspaceHint(String description) {
-        // 不注入宿主绝对 cwd；契约：无前缀=会话工作区相对路径，skills/=全局技能库
+        // 不注入宿主绝对 cwd；契约：相对路径=工作区根，工作区内绝对路径可用，skills/=全局技能库
         return description
-                + "\nPath contract: paths are relative to the session workspace unless they start with skills/ "
-                + "(skills/<name>/... is the global skill library). Never use host absolute paths.";
+                + "\nPath contract: prefer paths relative to the session workspace; absolute paths inside the "
+                + "workspace are accepted, paths outside it are rejected; reading and writing also accept "
+                + "skills/<name>/... (the global skill library). Returned paths are workspace-relative POSIX "
+                + "paths or skills/...";
     }
 
     protected int readInt(Map<String, Object> params, String fieldName, int defaultValue) {
@@ -121,7 +212,57 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
         if (value == null || String.valueOf(value).isBlank()) {
             return defaultValue;
         }
-        return Boolean.parseBoolean(String.valueOf(value).trim());
+        if (value instanceof Boolean bool) {
+            return bool;
+        }
+        String normalized = String.valueOf(value).trim().toLowerCase();
+        if ("true".equals(normalized) || "1".equals(normalized) || "yes".equals(normalized)
+                || "y".equals(normalized) || "on".equals(normalized)) {
+            return true;
+        }
+        if ("false".equals(normalized) || "0".equals(normalized) || "no".equals(normalized)
+                || "n".equals(normalized) || "off".equals(normalized)) {
+            return false;
+        }
+        throw new WorkspaceAccessException(fieldName + " must be a boolean (true/false)");
+    }
+
+    protected Integer readOptionalInteger(Map<String, Object> params, String fieldName) {
+        Object value = params.get(fieldName);
+        if (value == null || (value instanceof String text && text.isBlank())) {
+            return null;
+        }
+        if (value instanceof Number number) {
+            double doubleValue = number.doubleValue();
+            if (!Double.isFinite(doubleValue) || doubleValue != Math.rint(doubleValue)) {
+                throw new WorkspaceAccessException(fieldName + " must be an integer");
+            }
+            return number.intValue();
+        }
+        try {
+            return Integer.parseInt(String.valueOf(value).trim());
+        } catch (NumberFormatException e) {
+            throw new WorkspaceAccessException(fieldName + " must be an integer");
+        }
+    }
+
+    protected Long readOptionalLong(Map<String, Object> params, String fieldName) {
+        Object value = params.get(fieldName);
+        if (value == null || (value instanceof String text && text.isBlank())) {
+            return null;
+        }
+        if (value instanceof Number number) {
+            double doubleValue = number.doubleValue();
+            if (!Double.isFinite(doubleValue) || doubleValue != Math.rint(doubleValue)) {
+                throw new WorkspaceAccessException(fieldName + " must be an integer");
+            }
+            return number.longValue();
+        }
+        try {
+            return Long.parseLong(String.valueOf(value).trim());
+        } catch (NumberFormatException e) {
+            throw new WorkspaceAccessException(fieldName + " must be an integer");
+        }
     }
 
     protected String requestId(AgentContext context) {

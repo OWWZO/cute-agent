@@ -18,6 +18,7 @@ public record ModelConfigCommand(
         String modelType,
         String modelUsage,
         Integer supportsThinking,
+        Integer supportsImage,
         Integer contextWindow,
         Integer status,
         String responsesProbeStatus,
@@ -34,7 +35,24 @@ public record ModelConfigCommand(
                               Integer supportsThinking,
                               Integer contextWindow,
                               Integer status) {
-        this(id, modelId, apiId, modelName, modelType, modelUsage, supportsThinking, contextWindow, status,
+        this(id, modelId, apiId, modelName, modelType, modelUsage, supportsThinking, null, contextWindow, status,
                 null, null, null);
+    }
+
+    /** 兼容未携带 supportsImage 的调用方。 */
+    public ModelConfigCommand(Long id,
+                              String modelId,
+                              String apiId,
+                              String modelName,
+                              String modelType,
+                              String modelUsage,
+                              Integer supportsThinking,
+                              Integer contextWindow,
+                              Integer status,
+                              String responsesProbeStatus,
+                              java.time.LocalDateTime responsesProbeAt,
+                              String responsesProbeError) {
+        this(id, modelId, apiId, modelName, modelType, modelUsage, supportsThinking, null, contextWindow, status,
+                responsesProbeStatus, responsesProbeAt, responsesProbeError);
     }
 }

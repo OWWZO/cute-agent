@@ -53,6 +53,7 @@ type EditorState = {
   modelUsage: string;
   isFallback: boolean;
   supportsThinking: number;
+  supportsImage: number;
   contextWindow: number | null;
   status: number;
   apiId?: string;
@@ -83,6 +84,7 @@ const EMPTY_EDITOR = (preset?: ProviderPreset): EditorState => ({
   modelUsage: "default",
   isFallback: false,
   supportsThinking: 0,
+  supportsImage: 0,
   contextWindow: null,
   status: 1,
   providerId: preset?.id ?? "custom",
@@ -116,6 +118,7 @@ function toEditor(model: LlmModelRecord, api?: LlmApiRecord): EditorState {
     modelUsage,
     isFallback: isFallbackModelUsage(modelUsage),
     supportsThinking: model.supportsThinking ?? 0,
+    supportsImage: model.supportsImage ?? 0,
     contextWindow: model.contextWindow ?? null,
     status: model.status ?? 1,
     apiId: model.apiId,
@@ -198,6 +201,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
               modelName: model.modelName,
               modelType: model.modelType,
               supportsThinking: model.supportsThinking,
+              supportsImage: model.supportsImage,
               contextWindow: model.contextWindow,
               status: model.status,
             }))
@@ -309,6 +313,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
         ? "default"
         : state.modelUsage.trim() || "default",
     supportsThinking: state.supportsThinking ?? 0,
+    supportsImage: state.supportsImage ?? 0,
     contextWindow: state.contextWindow,
     status: state.status,
     apiId: state.apiId,
@@ -784,6 +789,18 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                         </span>
                       </div>
                       <div className="flex items-center gap-2 pt-5">
+                        <Switch
+                          checked={editor.supportsImage === 1}
+                          disabled={editorLocked}
+                          onChange={(checked) =>
+                            patchEditor({ supportsImage: checked ? 1 : 0 })
+                          }
+                        />
+                        <span className="text-ui-caption text-text">
+                          支持图片输入
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 pt-5">
                         <Checkbox
                           checked={editor.isFallback}
                           disabled={editorLocked}
@@ -1000,6 +1017,23 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
               </Checkbox>
               <div className="workspace-admin-field-hint mt-1 pl-6">
                 主模型失败后按配置顺序尝试
+              </div>
+            </div>
+            <div className="pt-1">
+              <Checkbox
+                checked={addForm.supportsImage === 1}
+                disabled={readOnly}
+                onCheckedChange={(checked) =>
+                  setAddForm((f) => ({
+                    ...f,
+                    supportsImage: checked === true ? 1 : 0,
+                  }))
+                }
+              >
+                支持图片输入
+              </Checkbox>
+              <div className="workspace-admin-field-hint mt-1 pl-6">
+                开启后 workspace_read 才会把图片作为媒体块发给模型
               </div>
             </div>
             <Field label="Completions 路径">

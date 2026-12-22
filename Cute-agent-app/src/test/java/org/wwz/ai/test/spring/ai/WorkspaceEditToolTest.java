@@ -10,10 +10,13 @@ import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePathGuard;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadTool;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceRuntimeOptions;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceStructuredPatch;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceWriteTool;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -38,10 +41,10 @@ public class WorkspaceEditToolTest {
         options = WorkspaceRuntimeOptions.builder()
                 .enabled(true)
                 .rootTemplate(workspaceRoot.toString())
-                .maxReadChars(10000)
-                .maxWriteChars(100000)
                 .build();
-        workspaceService = new WorkspaceService(options, new WorkspacePathGuard(), null, new org.wwz.ai.domain.agent.runtime.tool.skill.SkillVirtualPaths(org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeOptions.builder().enabled(false).build()));
+        workspaceService = new WorkspaceService(options, new WorkspacePathGuard(), null,
+                new org.wwz.ai.domain.agent.runtime.tool.skill.SkillVirtualPaths(
+                        org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeOptions.builder().enabled(false).build()));
         agentContext = AgentContext.builder()
                 .requestId("req-edit-001")
                 .sessionId("session-edit-001")
@@ -55,7 +58,7 @@ public class WorkspaceEditToolTest {
     @Test
     public void shouldFailEditWithoutPriorRead() throws Exception {
         String result = String.valueOf(editTool.execute(Map.of(
-                "path", "demo.txt",
+                "file_path", "demo.txt",
                 "old_string", "beta",
                 "new_string", "BETA"
         ), agentContext));
@@ -65,45 +68,50 @@ public class WorkspaceEditToolTest {
 
     @Test
     public void shouldEditAfterReadWhenUnique() throws Exception {
-        readTool.execute(Map.of("path", "demo.txt"), agentContext);
+        readTool.execute(Map.of("file_path", "demo.txt"), agentContext);
         ToolResultPayload payload = (ToolResultPayload) editTool.execute(Map.of(
-                "path", "demo.txt",
+                "file_path", "demo.txt",
                 "old_string", "beta",
                 "new_string", "BETA"
         ), agentContext);
         Assert.assertFalse(Boolean.TRUE.equals(payload.getFailed()));
-        Assert.assertEquals(1, ((Map<?, ?>) payload.getLlmData()).get("replacements"));
+        Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
+        Assert.assertEquals("demo.txt", data.get("filePath"));
+        Assert.assertEquals("beta", data.get("oldString"));
+        Assert.assertEquals("BETA", data.get("newString"));
+        Assert.assertEquals("alpha\nbeta\ngamma\n", data.get("originalFile"));
+        Assert.assertEquals(Boolean.FALSE, data.get("replaceAll"));
         Assert.assertEquals("alpha\nBETA\ngamma\n", Files.readString(targetFile, StandardCharsets.UTF_8));
     }
 
     @Test
     public void shouldFailWhenNotUniqueUnlessReplaceAll() throws Exception {
         Files.writeString(targetFile, "x y x\n", StandardCharsets.UTF_8);
-        readTool.execute(Map.of("path", "demo.txt"), agentContext);
+        readTool.execute(Map.of("file_path", "demo.txt"), agentContext);
 
         String uniqueFail = String.valueOf(editTool.execute(Map.of(
-                "path", "demo.txt",
+                "file_path", "demo.txt",
                 "old_string", "x",
                 "new_string", "z"
         ), agentContext));
-        Assert.assertTrue(uniqueFail.contains("occurrences") || uniqueFail.contains("replace_all"));
+        Assert.assertTrue(uniqueFail.contains("matches") || uniqueFail.contains("replace_all"));
 
         ToolResultPayload replaceAll = (ToolResultPayload) editTool.execute(Map.of(
-                "path", "demo.txt",
+                "file_path", "demo.txt",
                 "old_string", "x",
                 "new_string", "z",
                 "replace_all", true
         ), agentContext);
         Assert.assertFalse(Boolean.TRUE.equals(replaceAll.getFailed()));
-        Assert.assertEquals(2, ((Map<?, ?>) replaceAll.getLlmData()).get("replacements"));
+        Assert.assertEquals(Boolean.TRUE, ((Map<?, ?>) replaceAll.getLlmData()).get("replaceAll"));
         Assert.assertEquals("z y z\n", Files.readString(targetFile, StandardCharsets.UTF_8));
     }
 
     @Test
     public void shouldFailWhenOldStringMissing() throws Exception {
-        readTool.execute(Map.of("path", "demo.txt"), agentContext);
+        readTool.execute(Map.of("file_path", "demo.txt"), agentContext);
         ToolResultPayload payload = (ToolResultPayload) editTool.execute(Map.of(
-                "path", "demo.txt",
+                "file_path", "demo.txt",
                 "old_string", "not-exist",
                 "new_string", "x"
         ), agentContext);
@@ -114,30 +122,28 @@ public class WorkspaceEditToolTest {
         Assert.assertTrue(String.valueOf(detail.get("message")).contains("not found"));
     }
 
-    /**
-     * 返回里必须带上带真实行号与上下文的 unified diff —— 前端内联预览与右侧 PatchDiff
-     * 都只吃这个字段；缺失时前端只能拿 old_string/new_string 做片段 LCS，
-     * 既没有上下文也不知道改动落在第几行。
-     */
     @Test
-    public void shouldReturnUnifiedDiffWithRealLineNumbers() throws Exception {
-        readTool.execute(Map.of("path", "demo.txt"), agentContext);
+    public void shouldReturnStructuredPatchWithRealLineNumbers() throws Exception {
+        readTool.execute(Map.of("file_path", "demo.txt"), agentContext);
         ToolResultPayload payload = (ToolResultPayload) editTool.execute(Map.of(
-                "path", "demo.txt",
+                "file_path", "demo.txt",
                 "old_string", "beta",
                 "new_string", "BETA"
         ), agentContext);
 
         Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
-        Object diff = data.get("diff");
-        Assert.assertTrue("diff 字段缺失", diff instanceof String);
-        String patch = (String) diff;
-        // 3 行文件、改第 2 行 → 上下文被截断到文件头尾
-        Assert.assertTrue(patch, patch.contains("@@ -1,3 +1,3 @@"));
-        Assert.assertTrue(patch, patch.contains("-beta\n+BETA\n"));
-        Assert.assertTrue(patch, patch.contains(" alpha\n"));
-        Assert.assertTrue(patch, patch.contains(" gamma\n"));
-        Assert.assertTrue(patch, patch.startsWith("--- a/"));
+        List<?> patch = (List<?>) data.get("structuredPatch");
+        Assert.assertEquals(1, patch.size());
+        Map<?, ?> hunk = (Map<?, ?>) patch.get(0);
+        Assert.assertEquals(1, hunk.get("oldStart"));
+        Assert.assertEquals(3, hunk.get("oldLines"));
+        Assert.assertEquals(1, hunk.get("newStart"));
+        Assert.assertEquals(3, hunk.get("newLines"));
+        Assert.assertEquals(List.of(" alpha", "-beta", "+BETA", " gamma"), hunk.get("lines"));
+
+        String unified = WorkspaceStructuredPatch.toUnifiedDiff("demo.txt", patch);
+        Assert.assertTrue(unified, unified.contains("@@ -1,3 +1,3 @@"));
+        Assert.assertTrue(unified, unified.contains("-beta\n+BETA\n"));
     }
 
     @Test
@@ -147,20 +153,59 @@ public class WorkspaceEditToolTest {
             content.append(line == 3 || line == 15 ? "TOKEN" : "L" + line).append('\n');
         }
         Files.writeString(targetFile, content.toString(), StandardCharsets.UTF_8);
-        readTool.execute(Map.of("path", "demo.txt"), agentContext);
+        readTool.execute(Map.of("file_path", "demo.txt"), agentContext);
 
         ToolResultPayload payload = (ToolResultPayload) editTool.execute(Map.of(
-                "path", "demo.txt",
+                "file_path", "demo.txt",
                 "old_string", "TOKEN",
                 "new_string", "TOKEN2",
                 "replace_all", true
         ), agentContext);
 
         Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
-        Assert.assertEquals(2, data.get("replacements"));
-        String patch = String.valueOf(data.get("diff"));
-        // 第 3 行与第 15 行相距 12 行 > 2 × context，拆成两个 hunk，行号是文件真实行号
-        Assert.assertTrue(patch, patch.contains("@@ -1,6 +1,6 @@"));
-        Assert.assertTrue(patch, patch.contains("@@ -12,7 +12,7 @@"));
+        List<?> patch = (List<?>) data.get("structuredPatch");
+        Assert.assertEquals(2, patch.size());
+        Assert.assertEquals(1, ((Map<?, ?>) patch.get(0)).get("oldStart"));
+        Assert.assertEquals(12, ((Map<?, ?>) patch.get(1)).get("oldStart"));
+    }
+
+    @Test
+    public void shouldPreserveUtf8BomAndCrlfAfterEdit() throws Exception {
+        byte[] bom = {(byte) 0xef, (byte) 0xbb, (byte) 0xbf};
+        Files.write(targetFile, concatBytes(bom, "alpha\r\nbeta\r\n".getBytes(StandardCharsets.UTF_8)));
+
+        readTool.execute(Map.of("file_path", "demo.txt"), agentContext);
+        ToolResultPayload payload = (ToolResultPayload) editTool.execute(Map.of(
+                "file_path", "demo.txt",
+                "old_string", "beta",
+                "new_string", "BETA"
+        ), agentContext);
+
+        Assert.assertFalse(Boolean.TRUE.equals(payload.getFailed()));
+        Assert.assertArrayEquals(
+                concatBytes(bom, "alpha\r\nBETA\r\n".getBytes(StandardCharsets.UTF_8)),
+                Files.readAllBytes(targetFile));
+    }
+
+    @Test
+    public void fullWriteKeepsEncodingAndLineEndingsWithoutInventingBom() throws Exception {
+        byte[] bom = {(byte) 0xef, (byte) 0xbb, (byte) 0xbf};
+        Files.write(targetFile, concatBytes(bom, "old\r\n".getBytes(StandardCharsets.UTF_8)));
+        readTool.execute(Map.of("file_path", "demo.txt"), agentContext);
+
+        WorkspaceWriteTool writeTool = new WorkspaceWriteTool(workspaceService, options);
+        ToolResultPayload payload = (ToolResultPayload) writeTool.execute(Map.of(
+                "file_path", "demo.txt", "content", "new\n"), agentContext);
+
+        Assert.assertFalse(Boolean.TRUE.equals(payload.getFailed()));
+        Assert.assertArrayEquals("new\r\n".getBytes(StandardCharsets.UTF_8),
+                Files.readAllBytes(targetFile));
+    }
+
+    private static byte[] concatBytes(byte[] prefix, byte[] body) {
+        byte[] result = new byte[prefix.length + body.length];
+        System.arraycopy(prefix, 0, result, 0, prefix.length);
+        System.arraycopy(body, 0, result, prefix.length, body.length);
+        return result;
     }
 }

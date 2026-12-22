@@ -37,7 +37,7 @@ E2B 用户沙箱生命周期文档覆盖了 manager、context gate 与 workspace
 
 ## 底层 context 验证
 
-脚本从 `cute-tool/.env` 读取环境，要求 E2B API key；创建临时沙箱，结束时 kill。
+脚本从本地环境读取配置（环境文件不提交），要求 E2B API key；创建临时沙箱，结束时 kill。
 
 验证项：
 

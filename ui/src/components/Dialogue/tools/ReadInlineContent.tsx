@@ -10,7 +10,7 @@ import { stripEmbeddedLineNumbers } from "./toolPreviewSource";
 import { renderTokenizedLine, useTokenizedCodeLines } from "./useTokenizedCodeLines";
 
 type ReadInlineContentProps = {
-  /** read 结果里的正文（后端已按 start_line / line_count 截好） */
+  /** read 结果里的正文（后端已按 offset / limit 截好） */
   content: string;
   /** 目标文件路径，用于推断高亮语言 */
   path?: string;

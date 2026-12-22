@@ -1,21 +1,23 @@
 package org.wwz.ai.domain.agent.runtime.tool.workspace;
 
+import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.planmode.PlanArtifactStore;
+import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemas;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolResultBudgetPolicy;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
+
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
-import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
-import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
-import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemas;
-import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 
 /**
- * 写入工作区文本文件。
- * 本地写入成功后，仅向文件服务登记本地路径并拿预览 URL（不重复上传 content）。
+ * 对齐 ZCode Write：先读后写、stale 拒绝、原子写、编码/换行保持与 structuredPatch。
  */
 public class WorkspaceWriteTool extends AbstractWorkspacePathTool {
 
@@ -30,33 +32,39 @@ public class WorkspaceWriteTool extends AbstractWorkspacePathTool {
 
     @Override
     public ToolContract contract(AgentContext context) {
-        return ToolContracts.mutating(ToolSideEffectScope.WORKSPACE, true, false, null).toBuilder()
-                .aliases(ToolContracts.PATH_ALIASES)
+        return ToolContracts.mutating(ToolSideEffectScope.WORKSPACE, false, false, null).toBuilder()
                 .outputSchema(ToolOutputSchemas.workspaceWrite())
+                .resultBudget(ToolResultBudgetPolicy.builder()
+                        .maxInlineBytes(1_000_000)
+                        .maxModelBytes(100_000)
+                        .strategy(ToolResultBudgetPolicy.Strategy.TRUNCATE)
+                        .build())
                 .build();
     }
 
     @Override
     public String getDescription() {
         return withWorkspaceHint(
-                "向会话工作区写入文本文件。会覆盖已存在文件。"
-                        + "path 可为绝对路径或相对工作区根的相对路径。"
-                        + "单次 content 建议不超过 12,000 字符；更大的脚本请拆成多个文件"
-                        + "（数据、引擎、报告模板分开）分别写入，不要把 HTML/CSS/JS 全部内嵌在一个文件里。"
-                        + "优先编辑已有文件而不是新建文档；不要用 shell echo/heredoc 代替本工具。"
-        );
+                "Writes a file to the workspace, overwriting if one exists.\n\n"
+                        + "When to use: creating a new file, or fully replacing one you've already read. "
+                        + "Overwriting an existing file you haven't read will fail. For partial changes, use workspace_edit instead.\n"
+                        + "Parent directories are created automatically; existing encoding and line endings are preserved.");
     }
 
     @Override
     public Map<String, Object> toParams() {
         Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("path", Map.of("type", "string", "description", "目标文件路径（绝对或相对工作区根）"));
-        properties.put("content", Map.of("type", "string", "description", "要写入的完整文件内容"));
+        properties.put("file_path", Map.of(
+                "type", "string",
+                "description", "The file path to write (workspace-relative, workspace-internal absolute, or skills/...)"));
+        properties.put("content", Map.of(
+                "type", "string",
+                "description", "The content to write to the file"));
 
         Map<String, Object> parameters = new LinkedHashMap<>();
         parameters.put("type", "object");
         parameters.put("properties", properties);
-        parameters.put("required", List.of("path", "content"));
+        parameters.put("required", List.of("file_path", "content"));
         return parameters;
     }
 
@@ -65,59 +73,99 @@ public class WorkspaceWriteTool extends AbstractWorkspacePathTool {
         try {
             Map<String, Object> params = requireInputMap(input);
             Path workspaceRoot = requireWorkspaceRoot(context);
-            Path filePath = requireWritablePath(params, context);
+            Path filePath = requireFilePath(params, context, true);
             Object contentValue = params.get("content");
             if (contentValue == null) {
-                return failResult("content is required");
+                return argumentError("write_content_required", "content is required",
+                        "Pass the complete file content as a string.");
             }
             String content = String.valueOf(contentValue);
-            if (content.length() > workspaceRuntimeOptions.getMaxWriteChars()) {
-                return failResult("content 超过最大写入字符数 " + workspaceRuntimeOptions.getMaxWriteChars());
+            String absolutePath = filePath.toAbsolutePath().normalize().toString();
+            String agentPath = toAgentPath(filePath, context);
+
+            if (Files.isSymbolicLink(filePath)) {
+                return argumentError("write_symlink_refused",
+                        "Refusing to write through symlink: " + agentPath
+                                + ". Resolve the symlink and pass the real target path explicitly.",
+                        "Pass the real workspace file path instead of a symlink.");
             }
 
-            Path parent = filePath.getParent();
-            if (parent != null) {
-                Files.createDirectories(parent);
-            }
-            // 写入始终使用 UTF-8，并立即刷新 readState，使同一轮后续 edit 不必重复 read。
-            Files.writeString(filePath, content, StandardCharsets.UTF_8);
-            if (context != null) {
+            boolean exists = Files.exists(filePath);
+            String originalFile = null;
+            WorkspaceTextCodec.Encoding encoding = null;
+            WorkspaceTextCodec.LineEndings lineEndings = null;
+            if (exists) {
+                if (Files.isDirectory(filePath)) {
+                    return argumentError("write_path_is_directory",
+                            "Cannot write file content to a directory: " + agentPath,
+                            "Pass a file path, not a directory.");
+                }
+                WorkspaceTextCodec.DecodedText decoded;
+                try {
+                    decoded = WorkspaceTextCodec.readText(filePath, null);
+                } catch (WorkspaceTextCodec.WorkspaceUnsupportedTextException e) {
+                    return argumentError("write_unsupported_encoding",
+                            e.getMessage() + ": " + agentPath,
+                            "Only UTF-8, UTF-16LE and GB2312/GBK/GB18030 text files are supported.");
+                }
                 long mtimeMs = Files.getLastModifiedTime(filePath).toMillis();
-                context.markWorkspaceFileRead(WorkspaceFileReadState.builder()
-                        .absolutePath(filePath.toAbsolutePath().normalize().toString())
-                        .mtimeMs(mtimeMs)
-                        .startLine(1)
-                        .lineCount(Integer.MAX_VALUE)
-                        .contentHash(WorkspaceReadStateStore.sha256Hex(content))
-                        .build());
-                // 写计划文件时同步 PlanModeState（ExitPlanMode / UI 一致）。
-                String agentPlanPath = toAgentPath(filePath, context);
-                if (agentPlanPath != null
-                        && agentPlanPath.replace('\\', '/').endsWith(org.wwz.ai.domain.agent.runtime.planmode.PlanArtifactStore.RELATIVE_PLAN_PATH)
+                long sizeBytes = Files.size(filePath);
+                WorkspaceReadFreshness.Failure freshness = WorkspaceReadFreshness.checkEditableFresh(
+                        context, absolutePath, decoded.content(), mtimeMs, sizeBytes);
+                if (freshness != null) {
+                    String errorCode = "file_stale".equals(freshness.errorCode())
+                            ? "write_file_stale" : "write_file_not_read";
+                    return argumentError(errorCode, freshness.message(),
+                            "Call workspace_read on this file, then retry the write.");
+                }
+                originalFile = decoded.content();
+                encoding = decoded.encoding();
+                lineEndings = decoded.lineEndings();
+            }
+
+            byte[] bytes = WorkspaceTextCodec.encode(content, encoding, lineEndings);
+            WorkspaceTextCodec.atomicWrite(filePath, bytes);
+            long newMtime = Files.getLastModifiedTime(filePath).toMillis();
+            long newSize = Files.size(filePath);
+            WorkspaceReadFreshness.updateAfterWrite(context, absolutePath, content,
+                    newMtime, newSize, "Write");
+
+            if (context != null) {
+                if (agentPath != null
+                        && agentPath.replace('\\', '/').endsWith(PlanArtifactStore.RELATIVE_PLAN_PATH)
                         && context.getPlanModeState() != null) {
-                    // 计划路径对 Agent/提示词只保留虚拟相对路径
-                    context.getPlanModeState().setPlan(content, agentPlanPath);
+                    context.getPlanModeState().setPlan(content, agentPath);
                 }
             }
-
-            String agentPath = toAgentPath(filePath, context);
             String relativePath = toRelativePath(workspaceRoot, filePath);
-            WorkspaceFileRegistration.registerLocalFile(
-                    context, relativePath, filePath, "写入文件");
+            WorkspaceFileRegistration.registerLocalFile(context, relativePath, filePath, "写入文件");
+
+            boolean created = originalFile == null || originalFile.isEmpty();
             Map<String, Object> data = new LinkedHashMap<>();
-            data.put("message", "已写入文件");
-            data.put("path", agentPath);
-            data.put("chars", content.length());
+            data.put("type", created ? "create" : "update");
+            data.put("filePath", agentPath);
+            data.put("content", content);
+            data.put("structuredPatch", created
+                    ? List.of() : WorkspaceStructuredPatch.create(originalFile, content));
+            if (created) {
+                data.put("originalFile", null);
+            } else {
+                data.put("originalFile", originalFile);
+            }
+            data.put("userModified", Boolean.FALSE);
             return okResult(data);
         } catch (WorkspaceAccessException e) {
             log.warn("{} workspace_write failed, input={}", requestId(context), input, e);
-            return failResult(e.getMessage());
+            return accessError("write", e,
+                    "Use a concrete file path inside the workspace, or skills/<name>/...");
         } catch (IOException e) {
             log.error("{} workspace_write io error, input={}", requestId(context), input, e);
-            return failResult("workspace_write failed to write file");
+            return argumentError("write_io_error", "workspace_write failed to write file: " + e.getMessage(),
+                    "Check the target path and permissions, then retry.");
         } catch (Exception e) {
             log.error("{} workspace_write error, input={}", requestId(context), input, e);
-            return failResult("workspace_write execute failed");
+            return argumentError("write_execute_failed", "workspace_write execute failed: " + e.getMessage(),
+                    "Check the input parameters and retry.");
         }
     }
 }

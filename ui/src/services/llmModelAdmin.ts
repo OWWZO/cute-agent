@@ -36,6 +36,8 @@ export interface LlmModelRecord {
   modelUsage?: string;
   /** 0/1 是否支持深度思考 */
   supportsThinking?: number;
+  /** 0/1 是否支持图片输入 */
+  supportsImage?: number;
   /** 上下文窗口 token */
   contextWindow?: number | null;
   /** Responses 模型级探测状态 */
@@ -61,6 +63,7 @@ export interface LlmModelUpsertPayload {
   modelType?: string;
   modelUsage?: string;
   supportsThinking?: number;
+  supportsImage?: number;
   contextWindow?: number | null;
   status?: number;
   /** 复用已有 apiId；空则用 api-{modelId}，冲突时自动生成新 ID */
@@ -211,6 +214,7 @@ export const llmModelAdminApi = {
       modelType: payload.modelType?.trim() || "openai",
       modelUsage: payload.modelUsage?.trim() || "default",
       supportsThinking: payload.supportsThinking ?? 0,
+      supportsImage: payload.supportsImage ?? 0,
       contextWindow: payload.contextWindow ?? null,
       status: payload.status ?? 1,
     };

@@ -129,6 +129,7 @@ public final class SubAgentContextFactory {
                 .toolAccessPolicy(parent.getToolAccessPolicy())
                 .planModeState(PlanModeState.builder().build())
                 .workspaceRoot(parent.getWorkspaceRoot())
+                .supportsImage(parent.isSupportsImage())
                 // 子 Agent 必须自己读取文件，不能复用主 Agent 的 unchanged 判定。
                 .workspaceReadStateByPath(new ConcurrentHashMap<>())
                 // 子 Agent 是独立会话上下文，不能继承主 Agent 的 OpenUI 目录已加载标记。

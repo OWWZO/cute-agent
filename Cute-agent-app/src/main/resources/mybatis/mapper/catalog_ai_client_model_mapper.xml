@@ -10,6 +10,7 @@
         <result column="model_type" property="modelType"/>
         <result column="model_usage" property="modelUsage"/>
         <result column="supports_thinking" property="supportsThinking"/>
+        <result column="supports_image" property="supportsImage"/>
         <result column="responses_probe_status" property="responsesProbeStatus"/>
         <result column="responses_probe_at" property="responsesProbeAt"/>
         <result column="responses_probe_error" property="responsesProbeError"/>
@@ -21,18 +22,18 @@
 
     <sql id="CatalogAiClientModelColumns">
         id, model_id, api_id, model_name, model_type, model_usage,
-        supports_thinking, responses_probe_status, responses_probe_at, responses_probe_error,
+        supports_thinking, supports_image, responses_probe_status, responses_probe_at, responses_probe_error,
         context_window, status, create_time, update_time
     </sql>
 
     <insert id="insert" parameterType="org.wwz.ai.infrastructure.dao.po.catalog.AiClientModelPO" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO ai_client_model (
             model_id, api_id, model_name, model_type, model_usage,
-            supports_thinking, responses_probe_status, responses_probe_at, responses_probe_error,
+            supports_thinking, supports_image, responses_probe_status, responses_probe_at, responses_probe_error,
             context_window, status, create_time, update_time
         ) VALUES (
             #{modelId}, #{apiId}, #{modelName}, #{modelType}, #{modelUsage},
-            #{supportsThinking}, #{responsesProbeStatus}, #{responsesProbeAt}, #{responsesProbeError},
+            #{supportsThinking}, #{supportsImage}, #{responsesProbeStatus}, #{responsesProbeAt}, #{responsesProbeError},
             #{contextWindow}, #{status}, #{createTime}, #{updateTime}
         )
     </insert>
@@ -45,6 +46,7 @@
             model_type = #{modelType},
             model_usage = #{modelUsage},
             supports_thinking = #{supportsThinking},
+            supports_image = #{supportsImage},
             responses_probe_status = #{responsesProbeStatus},
             responses_probe_at = #{responsesProbeAt},
             responses_probe_error = #{responsesProbeError},
@@ -61,6 +63,7 @@
             model_type = #{modelType},
             model_usage = #{modelUsage},
             supports_thinking = #{supportsThinking},
+            supports_image = #{supportsImage},
             responses_probe_status = #{responsesProbeStatus},
             responses_probe_at = #{responsesProbeAt},
             responses_probe_error = #{responsesProbeError},

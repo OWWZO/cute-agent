@@ -50,9 +50,9 @@ const NAME_ALIASES: Record<string, string> = {
    * `workspace_read` / `workspace_write` / `workspace_edit` 会一路落到 generic，
    * 表现为「工具卡没有文件名 chip、点了不开右侧」。
    *
-   * 入参字段已核对与裸名渲染器一致：
-   * read→`path`/`start_line`/`line_count`，write→`path`/`content`，
-   * edit→`path`/`old_string`/`new_string`，glob/grep→`path`/`pattern`，list→`path`。
+   * 入参字段已与后端 workspace_* 新契约对齐：
+   * read→`file_path`/`offset`/`limit`，write→`file_path`/`content`，
+   * edit→`file_path`/`old_string`/`new_string`，glob/grep→`pattern`/`path`，list→`path`。
    *
    * 注意：**不要**给 `deep_search` 加 → `search` 的别名 —— `ActionPanel/useMsgTypes.ts`
    * 用 `toolName === "search"` 判定「结果列表」渲染，deep_search 产出的是报告文件，
@@ -203,18 +203,7 @@ export function toolCallIntent(
 }
 
 export function filePath(d: Record<string, unknown>): string | undefined {
-  return (
-    str(d.path) ??
-    str(d.file_path) ??
-    str(d.filePath) ??
-    str(d.filename) ??
-    str(d.fileName) ??
-    str(d.file_name) ??
-    str(d.targetPath) ??
-    str(d.outputFileName) ??
-    str(d.displayName) ??
-    str(d.name)
-  );
+  return str(d.file_path);
 }
 
 /**
@@ -276,16 +265,11 @@ export function toolSummary(
       case "read": {
         const path = filePath(d);
         if (!path) return fallback();
-        const start =
-          num(d.offset) ?? num(d.line_start) ?? num(d.start_line);
-        // line_count 是 Cute-agent `workspace_read` 的读行数字段名。
-        const len = num(d.limit) ?? num(d.length) ?? num(d.line_count);
-        const end =
-          num(d.line_end) ??
-          num(d.end_line) ??
-          (start !== undefined && len !== undefined
-            ? start + len
-            : undefined);
+        const start = num(d.offset);
+        const len = num(d.limit);
+        const end = start !== undefined && len !== undefined
+          ? start + len
+          : undefined;
         if (start !== undefined && end !== undefined) {
           return c(`${path}:${start}-${end}`);
         }
@@ -298,7 +282,7 @@ export function toolSummary(
       }
       case "canvas_publish":
       case "html": {
-        const path = str(d.html_path) ?? str(d.htmlPath) ?? filePath(d);
+        const path = str(d.html_path);
         return path ? c(path) : fallback();
       }
       case "edit":

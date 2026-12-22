@@ -22,6 +22,8 @@ public class CatalogModel {
     private String modelType;
     /** 是否支持深度思考：{@code 1}=支持，{@code 0}=不支持；null 表示未配置。 */
     private Integer supportsThinking;
+    /** 是否支持图片输入：{@code 1}=支持，{@code 0}=不支持。 */
+    private Integer supportsImage;
     /** 上下文窗口大小，单位 token；null 或 {@code <= 0} 表示未配置，运行时回退 yml/默认值。 */
     private Integer contextWindow;
     /** 目录状态：{@code 1}=启用，{@code 0}=停用；当前目录查询固定填 {@code 1}。 */

@@ -21,13 +21,5 @@ public class AiAgentWorkspaceProperties {
      */
     private String rootTemplate = "{repoRoot}/cute-tool/skilloutput/{sessionId}";
 
-    private int maxReadChars = 12000;
-
     private int maxListEntries = 200;
-
-    private int maxGlobResults = 100;
-
-    private int maxGrepMatches = 100;
-
-    private int maxWriteChars = 200000;
 }

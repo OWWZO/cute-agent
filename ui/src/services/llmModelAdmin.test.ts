@@ -29,6 +29,7 @@ describe("llmModelAdminApi", () => {
         apiMode: "responses",
         responsesPath: "/responses",
         completionsPath: "/v1/chat/completions",
+        supportsImage: 1,
       },
       { isNew: false }
     );
@@ -43,7 +44,7 @@ describe("llmModelAdminApi", () => {
     );
     expect(apiMock.put).toHaveBeenCalledWith(
       "/api/v1/admin/ai-client-model/update-by-id",
-      expect.objectContaining({ modelId: "model-7", modelName: "gpt-5" })
+      expect.objectContaining({ modelId: "model-7", modelName: "gpt-5", supportsImage: 1 })
     );
   });
 

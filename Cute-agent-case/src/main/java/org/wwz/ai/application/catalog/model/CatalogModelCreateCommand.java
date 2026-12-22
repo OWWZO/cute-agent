@@ -21,7 +21,26 @@ public record CatalogModelCreateCommand(
         Integer contextWindow,
 
         /** 状态：0 表示停用，1 表示启用；null 或其他非 0 值在创建路径中按 1 处理。 */
-        Integer status) {
+        Integer status,
+
+        /** 是否支持图片输入；null 在创建路径中按 0 处理。 */
+        Integer supportsImage) {
+
+    public CatalogModelCreateCommand(String apiId,
+                                     String baseUrl,
+                                     String apiKey,
+                                     String completionsPath,
+                                     String embeddingsPath,
+                                     String modelId,
+                                     String modelName,
+                                     String modelType,
+                                     String modelUsage,
+                                     Integer supportsThinking,
+                                     Integer contextWindow,
+                                     Integer status) {
+        this(apiId, baseUrl, apiKey, completionsPath, embeddingsPath, modelId, modelName, modelType,
+                modelUsage, supportsThinking, contextWindow, status, null);
+    }
 
     @Override
     public String toString() {
@@ -36,6 +55,7 @@ public record CatalogModelCreateCommand(
                 + ", modelUsage=" + modelUsage
                 + ", supportsThinking=" + supportsThinking
                 + ", contextWindow=" + contextWindow
-                + ", status=" + status + "]";
+                + ", status=" + status
+                + ", supportsImage=" + supportsImage + "]";
     }
 }

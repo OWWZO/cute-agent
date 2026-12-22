@@ -7,8 +7,9 @@ import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.llm.content.ImageBlock;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentContextFactory;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
-import org.wwz.ai.domain.agent.runtime.tool.ToolObservationSerializer;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
+import org.wwz.ai.domain.agent.runtime.tool.ToolObservationFormatter;
+import org.wwz.ai.domain.agent.runtime.tool.ToolObservationSerializer;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceEditTool;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePathGuard;
@@ -23,10 +24,13 @@ import java.util.Base64;
 import java.util.Map;
 
 /**
- * 同 range + mtime 未变时 read 返回 unchanged stub；
+ * 同 range + mtime 未变时 read 返回 file_unchanged；
  * 外部修改后 edit 要求重读。
  */
 public class WorkspaceReadDedupTest {
+
+    private static final String PNG_BASE64 =
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 
     private Path workspaceRoot;
     private Path targetFile;
@@ -43,14 +47,15 @@ public class WorkspaceReadDedupTest {
         WorkspaceRuntimeOptions options = WorkspaceRuntimeOptions.builder()
                 .enabled(true)
                 .rootTemplate(workspaceRoot.toString())
-                .maxReadChars(10000)
-                .maxWriteChars(100000)
                 .build();
-        WorkspaceService service = new WorkspaceService(options, new WorkspacePathGuard(), null, new org.wwz.ai.domain.agent.runtime.tool.skill.SkillVirtualPaths(org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeOptions.builder().enabled(false).build()));
+        WorkspaceService service = new WorkspaceService(options, new WorkspacePathGuard(), null,
+                new org.wwz.ai.domain.agent.runtime.tool.skill.SkillVirtualPaths(
+                        org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeOptions.builder().enabled(false).build()));
         agentContext = AgentContext.builder()
                 .requestId("req-dedup")
                 .sessionId("session-dedup")
                 .workspaceRoot(workspaceRoot.toString())
+                .supportsImage(true)
                 .build();
         readTool = new WorkspaceReadTool(service, options);
         editTool = new WorkspaceEditTool(service, options);
@@ -58,25 +63,29 @@ public class WorkspaceReadDedupTest {
 
     @Test
     public void shouldReturnUnchangedStubOnSameRangeAndMtime() {
-        String first = String.valueOf(readTool.execute(Map.of("path", "demo.txt", "start_line", 1, "line_count", 20), agentContext));
+        String first = String.valueOf(readTool.execute(
+                Map.of("file_path", "demo.txt", "offset", 1, "limit", 20), agentContext));
         Assert.assertTrue(first.contains("alpha"));
 
-        String second = String.valueOf(readTool.execute(Map.of("path", "demo.txt", "start_line", 1, "line_count", 20), agentContext));
-        Assert.assertTrue(second.contains(WorkspaceReadTool.FILE_UNCHANGED_STUB));
-        Assert.assertFalse(second.contains("1 | alpha"));
+        ToolResultPayload second = (ToolResultPayload) readTool.execute(
+                Map.of("file_path", "demo.txt", "offset", 1, "limit", 20), agentContext);
+        Assert.assertEquals("file_unchanged", ((Map<?, ?>) second.getLlmData()).get("type"));
+        Assert.assertEquals(WorkspaceReadTool.FILE_UNCHANGED_STUB,
+                ToolObservationFormatter.format("workspace_read", second.getLlmData()));
     }
 
     @Test
     public void shouldRereadWhenRangeDiffers() {
-        readTool.execute(Map.of("path", "demo.txt", "start_line", 1, "line_count", 1), agentContext);
-        String second = String.valueOf(readTool.execute(Map.of("path", "demo.txt", "start_line", 1, "line_count", 20), agentContext));
-        Assert.assertFalse(second.contains(WorkspaceReadTool.FILE_UNCHANGED_STUB));
+        readTool.execute(Map.of("file_path", "demo.txt", "offset", 1, "limit", 1), agentContext);
+        String second = String.valueOf(readTool.execute(
+                Map.of("file_path", "demo.txt", "offset", 1, "limit", 20), agentContext));
+        Assert.assertFalse(second.contains("file_unchanged"));
         Assert.assertTrue(second.contains("beta") || second.contains("alpha"));
     }
 
     @Test
     public void shouldNotReuseParentReadStateInSubAgent() {
-        readTool.execute(Map.of("path", "demo.txt", "start_line", 1, "line_count", 20), agentContext);
+        readTool.execute(Map.of("file_path", "demo.txt", "offset", 1, "limit", 20), agentContext);
 
         ToolCollection childTools = new ToolCollection();
         childTools.addTool(readTool);
@@ -89,15 +98,16 @@ public class WorkspaceReadDedupTest {
                 SubAgentRegistry.TYPE_GENERAL_PURPOSE);
         childTools.setAgentContext(child);
 
-        String childResult = String.valueOf(childTools.execute(
-                "workspace_read", Map.of("path", "demo.txt", "start_line", 1, "line_count", 20), child));
-        Assert.assertFalse(childResult.contains(WorkspaceReadTool.FILE_UNCHANGED_STUB));
-        Assert.assertTrue(childResult.contains("1 | alpha"));
+        ToolResultPayload childPayload = (ToolResultPayload) childTools.execute(
+                "workspace_read", Map.of("file_path", "demo.txt", "offset", 1, "limit", 20), child);
+        Assert.assertEquals("text", ((Map<?, ?>) childPayload.getLlmData()).get("type"));
+        Assert.assertEquals("1\talpha\n2\tbeta\n3\t",
+                ToolObservationFormatter.format("workspace_read", childPayload.getLlmData()));
     }
 
     @Test
     public void shouldNotReuseParentReadStateInParallelFork() {
-        readTool.execute(Map.of("path", "demo.txt", "start_line", 1, "line_count", 20), agentContext);
+        readTool.execute(Map.of("file_path", "demo.txt", "offset", 1, "limit", 20), agentContext);
 
         AgentContext child = agentContext.forkForParallelTask("inspect file");
         Assert.assertFalse(child.hasWorkspaceFileBeenRead(targetFile.toAbsolutePath().normalize().toString()));
@@ -105,13 +115,12 @@ public class WorkspaceReadDedupTest {
 
     @Test
     public void shouldRequireRereadWhenFileChangedBeforeEdit() throws Exception {
-        readTool.execute(Map.of("path", "demo.txt"), agentContext);
-        // 模拟外部修改
+        readTool.execute(Map.of("file_path", "demo.txt"), agentContext);
         Thread.sleep(5);
         Files.writeString(targetFile, "alpha\nbeta\nchanged\n", StandardCharsets.UTF_8);
 
         String editResult = String.valueOf(editTool.execute(Map.of(
-                "path", "demo.txt",
+                "file_path", "demo.txt",
                 "old_string", "beta",
                 "new_string", "BETA"
         ), agentContext));
@@ -120,30 +129,29 @@ public class WorkspaceReadDedupTest {
 
     @Test
     public void shouldReturnTextMetadataAndImageContentBlock() throws Exception {
-        ToolResultPayload textPayload = (ToolResultPayload) readTool.execute(Map.of("file_path", "demo.txt", "offset", 2, "limit", 1), agentContext);
+        ToolResultPayload textPayload = (ToolResultPayload) readTool.execute(
+                Map.of("file_path", "demo.txt", "offset", 2, "limit", 1), agentContext);
         Assert.assertTrue(textPayload.getLlmData() instanceof Map<?, ?>);
         Map<?, ?> textData = (Map<?, ?>) textPayload.getLlmData();
         Assert.assertEquals("text", textData.get("type"));
-        Assert.assertEquals(2, textData.get("startLine"));
-        Assert.assertTrue(String.valueOf(textData.get("content")).contains("beta"));
+        Assert.assertEquals(2L, textData.get("startLine"));
+        Assert.assertEquals("beta", textData.get("content"));
         Assert.assertFalse(textData.containsKey("file"));
 
+        byte[] png = Base64.getDecoder().decode(PNG_BASE64);
         Path image = workspaceRoot.resolve("pixel.png");
-        Files.write(image, Base64.getDecoder().decode("iVBORw0KGgo="));
-        Object raw = readTool.execute(Map.of("path", "pixel.png"), agentContext);
-        Assert.assertTrue(raw instanceof org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload);
-        org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload payload =
-                (org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload) raw;
+        Files.write(image, png);
+        ToolResultPayload payload = (ToolResultPayload) readTool.execute(
+                Map.of("file_path", "pixel.png"), agentContext);
         ImageBlock imageBlock = firstImageBlock(payload);
         Assert.assertNotNull(imageBlock);
         Assert.assertTrue(imageBlock.getDataUrl().startsWith("data:image/png;base64,"));
         Assert.assertEquals("image/png", imageBlock.getMediaType());
-        String llmData = String.valueOf(payload.getLlmData());
-        Assert.assertTrue(llmData.contains("type=image") || llmData.contains("\"type\":\"image\""));
-        Assert.assertTrue(payload.getLlmData() instanceof Map<?, ?>);
-        Assert.assertFalse(((Map<?, ?>) payload.getLlmData()).containsKey("file"));
-        Assert.assertFalse("observation must not embed full image base64",
-                llmData.contains("base64=") || llmData.contains("\"base64\""));
+        Map<?, ?> imageData = (Map<?, ?>) payload.getLlmData();
+        Assert.assertEquals("image", imageData.get("type"));
+        Assert.assertEquals(Base64.getEncoder().encodeToString(png), imageData.get("base64"));
+        Assert.assertEquals(Boolean.FALSE, imageData.get("compressed"));
+        Assert.assertTrue(payload.getModelContent().hasMedia());
     }
 
     private static ImageBlock firstImageBlock(ToolResultPayload payload) {
@@ -159,19 +167,16 @@ public class WorkspaceReadDedupTest {
 
     @Test
     public void shouldExposeTextContentOnlyOnceInLlmObservation() {
-        Object raw = readTool.execute(Map.of("path", "demo.txt", "start_line", 1, "line_count", 20), agentContext);
-        Assert.assertTrue(raw instanceof ToolResultPayload);
-
-        ToolResultPayload payload = (ToolResultPayload) raw;
-        Assert.assertTrue(payload.getLlmData() instanceof Map<?, ?>);
+        ToolResultPayload payload = (ToolResultPayload) readTool.execute(
+                Map.of("file_path", "demo.txt", "offset", 1, "limit", 20), agentContext);
         Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
-        Assert.assertTrue(String.valueOf(data.get("content")).contains("1 | alpha"));
-
-        Assert.assertFalse(data.containsKey("file"));
-        Assert.assertEquals(2, data.get("totalLines"));
-        Assert.assertEquals(2, data.get("numLines"));
+        Assert.assertEquals("alpha\nbeta\n", data.get("content"));
+        Assert.assertEquals(3, data.get("totalLines"));
+        Assert.assertEquals(3, data.get("numLines"));
+        Assert.assertEquals("1\talpha\n2\tbeta\n3\t",
+                ToolObservationFormatter.format("workspace_read", payload.getLlmData()));
 
         String observation = ToolObservationSerializer.serializePayload(payload);
-        Assert.assertEquals(observation.indexOf("1 | alpha"), observation.lastIndexOf("1 | alpha"));
+        Assert.assertEquals(observation.indexOf("alpha"), observation.lastIndexOf("alpha"));
     }
 }

@@ -30,7 +30,10 @@ public final class ToolContractRegistry {
      */
     private static final Map<String, Integer> LEGACY_NAME_CAPS = Map.of(
             "workspace_grep", 20_000,
-            "workspace_glob", 20_000,
+            "workspace_read", 262_144,
+            "workspace_write", 100_000,
+            "workspace_edit", 100_000,
+            "workspace_glob", 100_000,
             "workspace_list", 20_000,
             "WebSearch", 20_000
     );

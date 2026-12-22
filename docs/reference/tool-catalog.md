@@ -100,15 +100,82 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 
 | 工具/族 | 代码入口 | 作用 |
 |---|---|---|
-| `workspace_read` | `workspace/WorkspaceReadTool.java` | 读取文件；图片返回文本元数据 + `ImageBlock` |
-| `workspace_write` | `workspace/WorkspaceWriteTool.java` | 写文件 |
-| `workspace_edit` | `workspace/WorkspaceEditTool.java` | 编辑文件 |
+| `workspace_read` | `workspace/WorkspaceReadTool.java` | 读取工作区文本（`file_path/offset/limit`，token 上限与续读提示）；图片在模型 `supportsImage=true` 时返回 `ImageBlock` 原图媒体块，不做缩放/压缩；PDF/视频本轮明确拒绝 |
+| `workspace_write` | `workspace/WorkspaceWriteTool.java` | 新建/整文件覆盖；先读后写、stale 检测、原子写、保留编码/换行、返回 `structuredPatch` |
+| `workspace_edit` | `workspace/WorkspaceEditTool.java` | 局部字符串替换；先读后编辑、8 级匹配容错、`replace_all`、原子写、返回 `structuredPatch` |
 | `workspace_list` | `workspace/WorkspaceListTool.java` | 列目录 |
-| `workspace_glob` | `workspace/WorkspaceGlobTool.java` | glob 匹配 |
-| `workspace_grep` | `workspace/WorkspaceGrepTool.java` | 文本搜索 |
+| `workspace_glob` | `workspace/WorkspaceGlobTool.java` | glob 匹配；全量收集后按 mtime 排序、跳过 VCS/符号链接、支持 `{a,b}`、返回工作区根相对路径 |
+| `workspace_grep` | `workspace/WorkspaceGrepTool.java` | 内容搜索；打包 ripgrep 14.1.1 主引擎 + 完整 Java fallback，支持三种 `output_mode`、上下文、分页、`glob/type/multiline` |
 | `code_mode` | `codemode/CodeModeTool.java` | JavaScript 编排（仅 JS；内部命令失败只记录，不改外层状态） |
 | `exec_command` | `common/shell/ExecCommandTool.java` | 启动 shell 会话；最多观察 `yield_time_ms`，未结束返回 `session_id` |
 | `write_stdin` | `common/shell/WriteStdinTool.java` | 轮询增量输出、写 stdin 或向 idle PTY 继续发命令 |
+
+### 工作区五工具入参、出参与示例（2026-12-22）
+
+五个工具统一使用严格输出 schema：成功业务字段之外的未知字段会被 schema 校验拒绝，顶层传输字段 `tool` / `ok` 允许存在但在模型可见文本中剥离。失败统一返回 `type=tool_error`、`tool`、`errorCode`、`message`、`suggestion`。旧 `path/start_line/line_count/matches/diff/patch` 不做兼容读，旧历史结果不迁移。
+
+| 工具 | 必填入参 | 可选入参 | 成功出参（业务字段） | 常见错误码 |
+|---|---|---|---|---|
+| `workspace_read` | `file_path` | `offset`（`long`，>=0，默认第 1 行）、`limit`（`long`，>=1） | `text`: `type/filePath/content/numLines/startLine/totalLines/sizeBytes/bytesRead/truncated`，可选 `truncatedByTokenCap/partialViewNotice`；`image`: `type/base64/mimeType/originalSize/transformedSize/resized/compressed/compressionStrategy`，可选 `dimensions`；`file_unchanged`: `type/filePath` | `read_invalid_path`、`read_invalid_argument`、`read_file_not_found`、`read_path_is_directory`、`read_file_too_large`、`read_unsupported_encoding`、`read_unsupported_pdf`、`read_unsupported_video`、`read_output_too_many_tokens`、`read_io_error` |
+| `workspace_write` | `file_path`、`content` | — | `type`（`create/update`）、`filePath`、`content`、`structuredPatch`、`originalFile`、`userModified` | `write_invalid_path`、`write_invalid_argument`、`write_symlink_refused`、`write_content_required`、`write_path_is_directory`、`write_file_not_read`、`write_file_stale`、`write_unsupported_encoding`、`write_io_error` |
+| `workspace_edit` | `file_path`、`old_string`、`new_string` | `replace_all`（boolean，默认 `false`） | `filePath`、`oldString`、`newString`、`originalFile`、`structuredPatch`、`userModified`、`replaceAll`，可选 `matchStrategy`、`matchCandidateCount` | `edit_invalid_path`、`edit_invalid_argument`、`edit_symlink_refused`、`FILE_NOT_EXIST`、`FILE_TOO_LARGE`、`FILE_UNSUPPORTED_ENCODING`、`FILE_NOT_READ`、`STALE_FILE`、`OLD_STRING_NOT_FOUND`、`AMBIGUOUS_REPLACE`、`NOTEBOOK_FILE` |
+| `workspace_glob` | `pattern` | `path`（目录；缺省为工作区根） | `durationMs`、`numFiles`、`filenames`（相对工作区根）、`truncated` | `glob_invalid_pattern`、`glob_invalid_path`、`glob_invalid_argument`、`glob_io_error` |
+| `workspace_grep` | `pattern` | `path`（文件或目录）、`glob`、`output_mode`、`-B`、`-A`、`-C`、`context`、`-n`、`-i`、`-o`、`type`、`head_limit`、`offset`、`multiline` | `mode`、`durationMs`、`numFiles`、`filenames`、`content`（content/count）、`numLines`、`numMatches`、`truncated`，可选 `appliedLimit`、`appliedOffset` | `grep_invalid_pattern`、`grep_invalid_path`、`grep_invalid_argument`、`grep_permission_denied`、`grep_io_error`、`grep_timeout`、`grep_cancelled` |
+
+路径与语义补充：
+
+- `workspace_write` / `workspace_edit` 可写虚拟 `skills/<name>/...`（映射全局技能库）；工作区外宿主绝对路径与写路径 symlink 拒绝。读路径会解析真实路径，工作区内 symlink 指向根外同样拒绝。
+- `workspace_read` 超过 10MB 的显式范围读取使用流式增量解码；BOM 保留在内容中；CRLF 归一化为 LF 参与读取。
+- `workspace_grep` 的 `context`/`-C` 有效时只传 `-C` 并忽略 `-A/-B`；ripgrep 的 `glob` 支持空白/逗号拆分，Java fallback 将整个 `glob` 作为一个 pattern；entries 保持搜索引擎顺序。
+
+最小示例：
+
+```json
+{
+  "tool": "workspace_read",
+  "input": {"file_path": "src/a.txt", "offset": 1, "limit": 2},
+  "output": {
+    "type": "text",
+    "filePath": "src/a.txt",
+    "content": "line1\nline2",
+    "numLines": 2,
+    "startLine": 1,
+    "totalLines": 2,
+    "sizeBytes": 12,
+    "bytesRead": 12,
+    "truncated": false
+  }
+}
+```
+
+```json
+{
+  "tool": "workspace_edit",
+  "input": {"file_path": "src/a.txt", "old_string": "line2", "new_string": "LINE2"},
+  "output": {
+    "filePath": "src/a.txt",
+    "oldString": "line2",
+    "newString": "LINE2",
+    "originalFile": "line1\nline2",
+    "structuredPatch": [
+      {"oldStart": 1, "oldLines": 2, "newStart": 1, "newLines": 2,
+       "lines": [" line1", "-line2", "+LINE2"]}
+    ],
+    "userModified": false,
+    "replaceAll": false
+  }
+}
+```
+
+```json
+{
+  "tool": "workspace_glob",
+  "input": {"pattern": "**/*.{ts,tsx}", "path": "src"},
+  "output": {"durationMs": 4, "numFiles": 2, "filenames": ["src/a.ts", "src/b.tsx"], "truncated": false}
+}
+```
+
+完整字段语义与引擎边界见 `docs/reference/workspace-browse-tool-contract.md`；与 ZCode 的有意差异见 `docs/architecture/known-drift.md`。
 
 终端族工具卡展示：`exec_command` 投影为 `display.kind=exec_command`（执行命令）、
 `write_stdin` 为 `write_stdin`（终端写入）、`code_execution` 为 `code_execution`
@@ -153,7 +220,7 @@ Web 抓取卡：`WebFetch` 投影为 `display.kind=web_fetch`，字段为 `url`�
 | 工具/族 | 代码入口 | 作用 |
 |---|---|---|
 | `image_ocr` | `common/docread/ImageOcrTool.java` | 图片 OCR |
-| PDF/Word/Excel/CSV/HTML 文件读取（已退役） | — | 由 `code_execution` / Skill 脚本替代，不再装配 |
+| 旧文档解析工具（PDF/Word/Excel 等，已退役） | — | 不再装配；文本与图片读取用 `workspace_read`，PDF/视频/notebook 仍后置，其余结构化文档由 `code_execution` / Skill 脚本处理 |
 | `ImageGenerationTool` | `common/ImageGenerationTool.java` | 图片生成 |
 | docgen（已退役） | — | 由 `code_execution` / Skill 脚本生成文件替代，不再装配 |
 

@@ -4,8 +4,8 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-20
-verified_commit: 86e17304
+last_reviewed: 2026-12-22
+verified_commit: working-tree
 scope: frontend file preview kind + action panel dispatch
 source_zread:
 supersedes:
@@ -212,6 +212,22 @@ HTML 流式期间隐藏工具栏，只有最终产物才显示工具栏。PPTX �
 - patch 安全阈值：`1200` 行或 `180000` 字符，超过后不进入高风险渲染路径。
 
 这些阈值属于渲染保护，不参与文件类型判定；修改时要同步相应测试。
+
+## 工具卡 diff 消费（2026-12-21）
+
+`workspace_write` / `workspace_edit` 的完整结果保存 `structuredPatch`（`DiffHunk[]`），
+前端不直接解析该数组：
+
+1. 后端 `ToolDisplayProjector.fileDiff` 调用 `WorkspaceStructuredPatch.toUnifiedDiff`，把 hunks 转成
+   带真实行号的 unified diff 字符串，放进 `display.kind=file_diff` 的 `patch` 字段；`create`
+   无 hunks 时合成整文件新增 patch。
+2. 前端 `EditToolCall` / `toolPreviewSource` 读取 `model.display.patch` 作为 `backendPatch`。
+3. `toolDiff.ts` 校验 patch 字符串含 `@@` 后优先使用；缺失或无效时才回退片段 LCS（裸 `@@`）。
+4. 成功态已有 patch 预览时不重复渲染普通 Result 段；`display.patch` 超过 12,000 字符会截断并标记。
+
+历史 `ai_agent_tool_invocation.tool_result` 的旧 `path` / `diff` 字段不做迁移、不做运行时兼容读。
+新运行直接消费 `filePath` / `structuredPatch`；旧会话的旧 diff 可能无法按新结构完整展示，
+这是已经确认的取舍。详见 `docs/architecture/workspace-edit-diff-contract.md`。
 
 ## Markdown 内嵌资源解析
 

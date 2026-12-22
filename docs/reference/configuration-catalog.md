@@ -4,8 +4,8 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-21
-verified_commit: 86e17304
+last_reviewed: 2026-12-22
+verified_commit: working-tree
 scope: application yml + configuration properties
 source_zread:
 supersedes:
@@ -62,19 +62,31 @@ superseded_by:
 | `autobots.autoagent.web-fetch` | `WebFetchProperties` | WebFetch 智能提炼开关；`smart-extract=false` 时直接返回抓取正文，工具入参只需要 `url` |
 | `autobots.autoagent.web-search` | `WebSearchProperties` | WebSearch provider 模式与凭证；精确日期筛选、图片 URL、favicon/author/publishedDate 能力由代码内 provider 能力矩阵声明，没有新增配置开关；见 `docs/reference/websearch-provider-routing-contract.md` |
 | `autobots.autoagent.image-generation` | `ImageGenerationProperties` | 图片生成 OpenAI/Grok 上游；见 `docs/reference/file-and-image-tools.md` |
-| `autobots.autoagent.workspace` | `AiAgentWorkspaceProperties` | workspace root 与写入边界 |
+| `autobots.autoagent.workspace` | `AiAgentWorkspaceProperties` | workspace root、启停与 `max-list-entries` |
 | `autobots.autoagent.skill` | `AiAgentSkillProperties` | Skill 加载与虚拟路径 |
 | `autobots.autoagent.compaction` | `CompactionProperties` | 压缩策略开关 |
 | `autobots.autoagent.run-budget` | `RunBudgetProperties` | run 级 token / 工具调用 / 墙钟预算与子 Agent 预扣（默认关闭） |
 | `autobots.autoagent.run-settlement` | `RunSettlementWatchdog` / `RunHeartbeatPublisher` | 结算看门狗与运行中心跳租约 |
-
-cute-tool 侧补充：`MRAG_IMAGE_INDEX_MODE` 控制 `multimodal` / `text_proxy`；`SOP_COLLECTION_NAME`、`SOP_QDRANT_ENABLE`、`QDRANT_*`、`EMBEDDING_URL` / `TEXT_EMBEDDING_*` 控制 SOP 工作台和召回。详见 `docs/reference/mrag-workspace-contract.md` 与 `docs/reference/sop-workspace-and-recall-contract.md`。
 | `autobots.data-agent` | DataQuerySettings/Qdrant/ES/embedding | 数据查询与向量服务 |
 | `memory.ltm` | `LtmProperties` | 长期记忆 provider |
-
-补充：`memory.ltm.enabled` 默认 `true`，`memory.ltm.provider` 默认 `none`。`provider=none` 只关闭远程 provider，不关闭内置策展 LTM；flush 与 background review 都默认启用。完整字段见 `docs/architecture/ltm-curated-memory-and-forks.md`。
 | `thread.pool.executor.config` | `ThreadPoolConfigProperties` | 线程池 |
 | `auth.jwt` / `auth.refresh-cookie` | JwtSecretProvider/AuthController | 认证 |
+
+cute-tool 侧补充：`MRAG_IMAGE_INDEX_MODE` 控制 `multimodal` / `text_proxy`；`SOP_COLLECTION_NAME`、`SOP_QDRANT_ENABLE`、`QDRANT_*`、`EMBEDDING_URL` / `TEXT_EMBEDDING_*` 控制 SOP 工作台和召回。详见 `docs/reference/mrag-workspace-contract.md` 与 `docs/reference/sop-workspace-and-recall-contract.md`。
+
+补充：`memory.ltm.enabled` 默认 `true`，`memory.ltm.provider` 默认 `none`。`provider=none` 只关闭远程 provider，不关闭内置策展 LTM；flush 与 background review 都默认启用。完整字段见 `docs/architecture/ltm-curated-memory-and-forks.md`。
+
+### 工作区五文件工具配置（2026-12-22）
+
+| 配置项 | 默认值 | 作用 |
+|---|---|---|
+| `autobots.autoagent.workspace.enabled` | `true` | 是否启用 `workspace_*` 工具 |
+| `autobots.autoagent.workspace.root-template` | `{repoRoot}/cute-tool/skilloutput/{sessionId}` | 会话工作区根模板 |
+| `autobots.autoagent.workspace.max-list-entries` | `200` | `workspace_list` 单次最大条目数 |
+
+- 旧配置 `max-read-chars`、`max-glob-results`、`max-grep-matches`、`max-write-chars`（workspace 与 skill 两处）已删除；五工具预算改由各自 `ToolContract.resultBudget` 固定声明，见 `docs/reference/workspace-browse-tool-contract.md`。
+- `workspace_grep` 默认使用随应用打包的 ripgrep 14.1.1；排查时可用 JVM 系统属性 `cute.workspace.grep.engine=javascript` 强制 Java fallback、用 `cute.workspace.rg=<path>` 指定外部 rg 二进制、用 `cute.workspace.grep.timeoutMs` 覆盖默认 30 秒超时。这些不是 `application.yml` 配置项。
+- `workspace_read` 读图片由模型元数据 `ai_client_model.supports_image` 门控（默认 0/false，不是配置键）；为 1 时允许原图媒体块，不缩放/压缩/重编码。
 
 ### BSk 扩展窗口设置
 

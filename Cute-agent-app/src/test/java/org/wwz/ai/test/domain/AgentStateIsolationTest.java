@@ -180,10 +180,16 @@ public class AgentStateIsolationTest {
     private static WorkspaceFileReadState readState(String file, int lineCount) {
         return WorkspaceFileReadState.builder()
                 .absolutePath(file)
+                .offset(1L)
+                .limit((long) lineCount)
                 .mtimeMs(1L)
-                .startLine(1)
-                .lineCount(lineCount)
+                .sizeBytes(lineCount)
+                .revisionId("mtime:1:size:" + lineCount)
                 .contentHash("hash-" + lineCount)
+                .partialView(false)
+                .truncatedByTokenCap(false)
+                .sourceTool("Read")
+                .readAt(System.currentTimeMillis())
                 .build();
     }
 }

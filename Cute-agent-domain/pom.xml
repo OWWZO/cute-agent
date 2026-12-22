@@ -102,6 +102,10 @@
             <groupId>cn.bugstack.wrench</groupId>
             <artifactId>xfg-wrench-starter-design-framework</artifactId>
         </dependency>
+        <dependency>
+            <groupId>io.github.java-diff-utils</groupId>
+            <artifactId>java-diff-utils</artifactId>
+        </dependency>
         <!-- openpdf 未被父 POM 的 dependencyManagement 管理，版本需在此显式锁定。 -->
         <dependency>
             <groupId>com.github.librepdf</groupId>

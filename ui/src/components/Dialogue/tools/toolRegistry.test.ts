@@ -187,7 +187,7 @@ describe("toolRegistry", () => {
       {
         toolName: "workspace_edit",
         status: "error",
-        inputText: '{"path":"a.ts","old_string":"x","new_string":"y"}',
+        inputText: '{"file_path":"a.ts","old_string":"x","new_string":"y"}',
         output: { text: "old_string not found" },
         error: { message: "old_string not found" },
       },
@@ -316,7 +316,7 @@ describe("toolRegistry", () => {
         model: readModelOf({
           toolName: "Read",
           status: "success",
-          inputText: '{"path":"src/app/main.ts"}',
+          inputText: '{"file_path":"src/app/main.ts"}',
           output: {
             text: "",
             display: {
@@ -343,7 +343,7 @@ describe("toolRegistry", () => {
         model: readModelOf({
           toolName: "Read",
           status: "error",
-          inputText: '{"path":"missing.ts"}',
+          inputText: '{"file_path":"missing.ts"}',
           output: {
             text: "ENOENT: no such file",
             display: { kind: "read", path: "missing.ts" },
@@ -367,7 +367,7 @@ describe("toolRegistry", () => {
           toolName: "Edit",
           status: "success",
           inputText: JSON.stringify({
-            path: "a.ts",
+            file_path: "a.ts",
             old_string: "old",
             new_string: "new",
           }),
@@ -417,7 +417,7 @@ describe("toolRegistry", () => {
 describe("editDiffStats chip", () => {
   it("computes +A −B from old_string/new_string", () => {
     const arg = JSON.stringify({
-      path: "a.ts",
+      file_path: "a.ts",
       old_string: "a\nb\nc",
       new_string: "a\nx\nc\nd",
     });
@@ -428,7 +428,7 @@ describe("editDiffStats chip", () => {
 
   it("counts write content as added lines", () => {
     const arg = JSON.stringify({
-      path: "new.ts",
+      file_path: "new.ts",
       content: "one\ntwo\nthree",
     });
     expect(formatEditDiffChip("Write", arg)).toBe("+3 −0");
@@ -733,7 +733,7 @@ describe("Stage 5 · 卡内展开区", () => {
 describe("Cute-agent 真实工具名（workspace_* 前缀）", () => {
   it("workspace_* 归一化后可被 toolDiff 直接消费（patch 能构造出来）", () => {
     const arg = JSON.stringify({
-      path: "src/a.ts",
+      file_path: "src/a.ts",
       old_string: "one\ntwo",
       new_string: "one\ntwo!",
     });
@@ -757,7 +757,7 @@ describe("Cute-agent 真实工具名（workspace_* 前缀）", () => {
         model: readModelOf({
           toolName: "workspace_read",
           status: "success",
-          inputText: '{"path":"src/app/main.ts"}',
+          inputText: '{"file_path":"src/app/main.ts","offset":1,"limit":20}',
           output: {
             text: "",
             display: { kind: "read", path: "src/app/main.ts" },
@@ -777,7 +777,7 @@ describe("Cute-agent 真实工具名（workspace_* 前缀）", () => {
         model: modelOf({
           toolName: "workspace_edit",
           status: "success",
-          inputText: '{"path":"src/app/main.ts","old_string":"a","new_string":"b"}',
+          inputText: '{"file_path":"src/app/main.ts","old_string":"a","new_string":"b"}',
           output: {
             text: "",
             display: { kind: "file_diff", path: "src/app/main.ts" },
@@ -2001,7 +2001,7 @@ describe("write 工具也有可点 chip（回归）", () => {
           toolName: "workspace_write",
           status: "success",
           inputText: JSON.stringify({
-            path: "src/app/new.ts",
+            file_path: "src/app/new.ts",
             content: "one\ntwo",
           }),
           output: {
@@ -2027,7 +2027,7 @@ describe("write 工具也有可点 chip（回归）", () => {
           toolName: "workspace_write",
           status: "success",
           inputText: JSON.stringify({
-            path: "src/app/new.ts",
+            file_path: "src/app/new.ts",
             content: "x",
           }),
           output: {
@@ -2050,7 +2050,7 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
           toolName: "Edit",
           status: "success",
           inputText: JSON.stringify({
-            path: "a.ts",
+            file_path: "a.ts",
             old_string: "const a = 1",
             new_string: "const a = 2",
           }),
@@ -2091,7 +2091,7 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
           toolName: "workspace_edit",
           status: "success",
           inputText: JSON.stringify({
-            path: "a.ts",
+            file_path: "a.ts",
             old_string: "第47行",
             new_string: "第47行-新",
           }),
@@ -2125,7 +2125,7 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
             toolName: "workspace_edit",
             status: "error",
             inputText: JSON.stringify({
-              path: "a.ts",
+              file_path: "a.ts",
               old_string: "x",
               new_string: "y",
             }),
@@ -2150,8 +2150,8 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
           status: "success",
           inputText: JSON.stringify({
             files: [
-              { path: "a.ts", old_string: "x", new_string: "y" },
-              { path: "b/c.ts", old_string: "p\nq", new_string: "p" },
+              { file_path: "a.ts", old_string: "x", new_string: "y" },
+              { file_path: "b/c.ts", old_string: "p\nq", new_string: "p" },
             ],
           }),
           output: { text: "done" },
@@ -2178,7 +2178,7 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
           toolName: "Write",
           status: "success",
           inputText: JSON.stringify({
-            path: "new.ts",
+            file_path: "new.ts",
             content: "alpha\nbeta",
           }),
           output: { text: "written" },
@@ -2199,7 +2199,7 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
           toolName: "Write",
           status: "success",
           inputText: JSON.stringify({
-            path: "new.ts",
+            file_path: "new.ts",
             content: "alpha\nbeta",
           }),
           output: { text: "written" },
@@ -2219,7 +2219,7 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
             toolName: "Edit",
             status: "error",
             inputText: JSON.stringify({
-              path: "a.ts",
+              file_path: "a.ts",
               old_string: "x",
               new_string: "y",
             }),

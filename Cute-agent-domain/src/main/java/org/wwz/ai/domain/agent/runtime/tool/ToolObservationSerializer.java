@@ -29,7 +29,7 @@ public final class ToolObservationSerializer {
     /** 截断提示：必须给出可执行的续读方式，否则模型只能盲目重试。 */
     public static final String TRUNCATION_NOTICE =
             "\n...[output truncated at the context cap. Narrow the query, or read the file in smaller "
-                    + "windows with workspace_read(start_line, line_count)]...";
+                    + "windows with workspace_read(file_path, offset, limit)]...";
 
     /**
      * 序列化缓冲的额外余量。限制的是「写出去的上限」，缓冲区允许略大于 cap，

@@ -77,13 +77,13 @@ public class ToolContractCoverageTest {
 
         Assert.assertEquals(20_000,
                 contractOf(tools, context, "workspace_grep").getResultBudget().getMaxModelBytes());
-        Assert.assertEquals(20_000,
+        Assert.assertEquals(100_000,
                 contractOf(tools, context, "workspace_glob").getResultBudget().getMaxModelBytes());
         Assert.assertEquals(20_000,
                 contractOf(tools, context, "workspace_list").getResultBudget().getMaxModelBytes());
         Assert.assertEquals(20_000,
                 contractOf(tools, context, "WebSearch").getResultBudget().getMaxModelBytes());
-        Assert.assertEquals(30_000,
+        Assert.assertEquals(256 * 1024,
                 contractOf(tools, context, "workspace_read").getResultBudget().getMaxModelBytes());
         Assert.assertEquals(30_000,
                 ToolContractRegistry.resolve(newExecCommandTool(), context)

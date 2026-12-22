@@ -36,24 +36,9 @@ public class AiAgentSkillProperties {
     private boolean planSolveEnabled = true;
 
     /**
-     * read_tool 默认最大返回字符数
-     */
-    private int maxReadChars = 12000;
-
-    /**
      * list_directory_tool 默认最大返回条数
      */
     private int maxListEntries = 200;
-
-    /**
-     * glob_tool 默认最大匹配数
-     */
-    private int maxGlobResults = 100;
-
-    /**
-     * grep_tool 默认最大匹配数
-     */
-    private int maxGrepMatches = 100;
 
     /**
      * 是否启用会话工作区 bash（materialize skill 后执行脚本）

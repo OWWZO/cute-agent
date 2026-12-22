@@ -258,7 +258,7 @@
 | Skill 发现、目录签名 / TTL 缓存、prompt 索引降级 | 已覆盖 | `docs/reference/skill-discovery-index-and-refresh-contract.md` |
 | PR OpenCodeReview 自动化、最小权限与 sticky 总结 | 已覆盖 | `docs/dev-ops/pr-ocr-review-contract.md` |
 | 共享 OkHttp Dispatcher / 连接池容量与指标 | 已覆盖 | `docs/dev-ops/http-client-capacity-and-metrics-contract.md` |
-| workspace_edit 真实行号 diff 与前端 patch 优先渲染 | 已覆盖 | `docs/architecture/workspace-edit-diff-contract.md` |
+| workspace_write/edit 的 structuredPatch、算法内超时、真实路径校验与前端 patch 优先渲染 | 已覆盖 | `docs/architecture/workspace-edit-diff-contract.md` |
 | MCP Prompt 显式读取、Completion 与 runtime-status | 已覆盖 | `docs/reference/mcp-prompt-and-completion-contract.md` |
 
 ## 子 Agent 第二十三轮审计后补充
@@ -366,7 +366,7 @@
 
 | 代码/功能区域 | 覆盖 | 主文档 |
 |---|---|---|
-| 工作区浏览工具族与路径参数归一化 | 已覆盖 | `docs/reference/workspace-browse-tool-contract.md` |
+| 工作区五文件工具（Read/Write/Edit/Glob/Grep）与路径语义 | 已覆盖 | `docs/reference/workspace-browse-tool-contract.md` |
 | 活跃 Run 注册与后台任务生命周期 | 已覆盖 | `docs/architecture/run-registry-and-background-task-lifecycle-contract.md` |
 | 会话展示行 committed snapshot + live delta | 已覆盖 | `docs/architecture/timeline-render-contract.md` |
 | 出站 URL 校验与 Pinned Fetch | 已覆盖 | `docs/reference/outbound-url-guard-contract.md` |

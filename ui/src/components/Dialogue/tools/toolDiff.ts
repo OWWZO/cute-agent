@@ -26,8 +26,7 @@ function splitLines(s: string): string[] {
 /**
  * 校验一份 unified diff 是否可用：必须是非空字符串且含 hunk 头（`@@`）。
  *
- * 后端 `WorkspaceEditTool` 的 `diff` 字段在两种情况下会缺席 ——
- * 历史会话（字段还不存在）与生成失败（片段过大等），所以调用方必须能区分
+ * 后端 `structuredPatch` 投影在无变更或 diff 被省略时会缺席，所以调用方必须能区分
  * 「拿到一份能用的 patch」和「拿到了个空壳」。
  */
 export function isUsableUnifiedPatch(patch: unknown): patch is string {
@@ -38,8 +37,9 @@ export function isUsableUnifiedPatch(patch: unknown): patch is string {
  * Build a unified-diff string for Edit old_string/new_string.
  *
  * 三级回退（顺序不能变）：
- * 1. `backendPatch` —— 后端产出的 unified diff，带**文件真实行号**与前后 3 行上下文；
- * 2. 下面基于 `old_string` / `new_string` 两个片段的 LCS 合成 —— 历史会话靠它；
+ * 1. `backendPatch` —— 后端由 `structuredPatch` 投影出的 unified diff，
+ *    带**文件真实行号**与前后 3 行上下文；
+ * 2. 下面基于 `old_string` / `new_string` 两个片段的 LCS 合成；
  * 3. `null` → 调用方退回「参数 + 结果」两段。
  */
 export function buildEditDiffCode(tool: {
@@ -98,10 +98,7 @@ export function buildEditDiffCode(tool: {
   }
   ops.reverse();
 
-  const path =
-    (typeof d.path === "string" && d.path) ||
-    (typeof d.file_path === "string" && d.file_path) ||
-    "file";
+  const path = (typeof d.file_path === "string" && d.file_path) || "file";
   const body = ops
     .map((op) => {
       if (op.type === "add") return `+${op.text}`;
@@ -113,14 +110,10 @@ export function buildEditDiffCode(tool: {
 }
 
 /**
- * `write` 的正文可能落在 `content` / `new_string` / `text` 三种字段里（历史数据三种都见过）。
- * `buildWriteDiffCode` 与 `editDiffStats` 共用这一处字段优先级，避免一边能出 patch、
- * 另一边统计却是 null。
+ * write 的正文统一读取 `content`，不再兼容旧字段。
  */
 function writeContent(d: Record<string, unknown>): string {
-  if (typeof d.content === "string") return d.content;
-  if (typeof d.new_string === "string") return d.new_string;
-  return typeof d.text === "string" ? d.text : "";
+  return typeof d.content === "string" ? d.content : "";
 }
 
 /**
@@ -138,11 +131,7 @@ export function buildWriteDiffCode(name: string, arg: string): string | null {
   const d = parseArg(arg);
   if (!d) return null;
 
-  const path =
-    (typeof d.path === "string" && d.path) ||
-    (typeof d.file_path === "string" && d.file_path) ||
-    (typeof d.filePath === "string" && d.filePath) ||
-    "";
+  const path = typeof d.file_path === "string" ? d.file_path : "";
   if (!path) return null;
 
   const content = writeContent(d);
@@ -158,7 +147,6 @@ export function buildWriteDiffCode(name: string, arg: string): string | null {
 export function extractEditPath(arg: string): string | undefined {
   const d = parseArg(arg);
   if (!d) return undefined;
-  if (typeof d.path === "string") return d.path;
   if (typeof d.file_path === "string") return d.file_path;
   return undefined;
 }
@@ -176,10 +164,10 @@ export type EditFileSummary = {
  * 把 edit / multi_edit / write 的入参拆成「一个文件一个摘要」。
  *
  * ZCode 的多文件 edit（`rawFileSummaries`）在 Cute 侧没有对应后端字段，
- * 兼容三种常见的入参形态：
- * 1. `{ files: [{ path, old_string, new_string }, ...] }`
+ * 支持三种常见的入参形态：
+ * 1. `{ files: [{ file_path, old_string, new_string }, ...] }`
  * 2. `{ edits: [{ file_path, old_string, new_string }, ...] }`
- * 3. 单文件 `{ path, old_string, new_string }` → 长度 1 的数组
+ * 3. 单文件 `{ file_path, old_string, new_string }` → 长度 1 的数组
  *
  * `write` 也产出摘要（只有 path + 新增行数，没有 patch）—— 否则 `EditToolCall` 拿不到
  * `singlePath`，文件名 chip 根本不渲染，写入工具就没有「点开右侧」的入口。
@@ -198,11 +186,7 @@ export function extractEditFileSummaries(
 
   // write：单文件、无 diff，只有「写入了多少行」。
   if (key === "write") {
-    const path =
-      (typeof d.path === "string" && d.path) ||
-      (typeof d.file_path === "string" && d.file_path) ||
-      (typeof d.filePath === "string" && d.filePath) ||
-      "";
+    const path = typeof d.file_path === "string" ? d.file_path : "";
     if (!path) return [];
     const stats = editDiffStats(key, arg);
     return [
@@ -238,11 +222,7 @@ export function extractEditFileSummaries(
 
   const out: EditFileSummary[] = [];
   for (const entry of entries) {
-    const path =
-      (typeof entry.path === "string" && entry.path) ||
-      (typeof entry.file_path === "string" && entry.file_path) ||
-      (typeof entry.filePath === "string" && entry.filePath) ||
-      "";
+    const path = typeof entry.file_path === "string" ? entry.file_path : "";
     if (!path) continue;
     const patch = buildEditDiffCode({
       name: key,

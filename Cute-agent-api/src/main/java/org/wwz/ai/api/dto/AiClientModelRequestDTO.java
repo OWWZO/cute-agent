@@ -54,6 +54,9 @@ public class AiClientModelRequestDTO implements Serializable {
     /** 是否支持深度思考：0/1 */
     private Integer supportsThinking;
 
+    /** 是否支持图片输入：0/1 */
+    private Integer supportsImage;
+
     /** 上下文窗口 token */
     private Integer contextWindow;
 

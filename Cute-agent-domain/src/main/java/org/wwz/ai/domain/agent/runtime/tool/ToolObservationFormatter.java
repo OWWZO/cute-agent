@@ -229,67 +229,100 @@ public final class ToolObservationFormatter {
     private static String projectRead(Map<?, ?> data) {
         String type = text(data.get("type"));
         if ("image".equals(type)) {
-            // 元数据本身很短，且模型必须知道这是图片（正文走多模态 media），保留 JSON。
+            // 图片正文由工具直接产出媒体块；这里只兜底历史/回放 JSON，不暴露 base64。
             return null;
         }
         if ("file_unchanged".equals(type)) {
-            String stub = text(data.get("message"));
-            return StringUtils.isBlank(stub) ? WorkspaceReadTool.FILE_UNCHANGED_STUB : stub;
+            return WorkspaceReadTool.FILE_UNCHANGED_STUB;
         }
-        String content = text(data.get("content"));
-        if (StringUtils.isBlank(content)) {
-            return "(file is empty)";
+        if (!"text".equals(type)) {
+            return null;
         }
-        StringBuilder out = new StringBuilder(content);
+        String content = StringUtils.defaultString(text(data.get("content")));
+        String notice = text(data.get("partialViewNotice"));
+        String partialPrefix = StringUtils.isBlank(notice)
+                ? "" : "<system-reminder>" + notice + "</system-reminder>\n\n";
         int startLine = intOf(data.get("startLine"), 0);
-        int endLine = intOf(data.get("endLine"), 0);
         int totalLines = intOf(data.get("totalLines"), 0);
-        if (totalLines > endLine) {
-            out.append("\n[file has ").append(totalLines).append(" lines; shown ")
-                    .append(startLine).append('-').append(endLine).append(']');
+        if (content.isEmpty()) {
+            String warning = totalLines == 0
+                    ? "<system-reminder>Warning: the file exists but the contents are empty.</system-reminder>"
+                    : "<system-reminder>Warning: the file exists but is shorter than the provided offset ("
+                            + startLine + "). The file has " + totalLines + " lines.</system-reminder>";
+            return partialPrefix + warning;
         }
-        if (Boolean.TRUE.equals(data.get("truncated"))) {
-            out.append("\n[truncated at line ").append(endLine)
-                    .append("; call workspace_read with start_line=").append(endLine + 1)
-                    .append(" to continue]");
+        String[] lines = content.split("\\r?\\n", -1);
+        StringBuilder body = new StringBuilder();
+        for (int index = 0; index < lines.length; index++) {
+            if (index > 0) {
+                body.append('\n');
+            }
+            body.append(index + startLine).append('\t').append(lines[index]);
         }
-        return out.toString();
+        return partialPrefix + body;
     }
 
     // ---- workspace_grep ----
 
     private static String projectGrep(Map<?, ?> data) {
-        List<?> matches = list(data.get("matches"));
-        if (matches.isEmpty()) {
-            return "No matches found";
+        String mode = StringUtils.defaultIfBlank(text(data.get("mode")), "files_with_matches");
+        Integer appliedLimit = nullableInt(data.get("appliedLimit"));
+        Integer appliedOffset = nullableInt(data.get("appliedOffset"));
+        String limitInfo = formatGrepLimitInfo(appliedLimit, appliedOffset);
+
+        if ("content".equals(mode)) {
+            String content = StringUtils.defaultIfBlank(text(data.get("content")), "No matches found");
+            return StringUtils.isBlank(limitInfo)
+                    ? content
+                    : content + "\n\n[Showing results with pagination = " + limitInfo + "]";
         }
-        StringBuilder out = new StringBuilder();
-        for (Object item : matches) {
-            if (!(item instanceof Map<?, ?> row)) {
-                return null;
-            }
-            String path = text(row.get("path"));
-            String lineText = text(row.get("text"));
-            if (StringUtils.isBlank(path)) {
-                return null;
-            }
-            if (out.length() > 0) {
-                out.append('\n');
-            }
-            out.append(path).append(':').append(intOf(row.get("line"), 0)).append(':').append(lineText);
+        if ("count".equals(mode)) {
+            String content = StringUtils.defaultIfBlank(text(data.get("content")), "No matches found");
+            int matches = intOf(data.get("numMatches"), 0);
+            int files = intOf(data.get("numFiles"), 0);
+            String summary = "Found " + matches + " total " + plural(matches, "occurrence")
+                    + " across " + files + " " + plural(files, "file") + ".";
+            return content + "\n\n" + summary
+                    + (StringUtils.isBlank(limitInfo) ? "" : " with pagination = " + limitInfo);
         }
-        if (Boolean.TRUE.equals(data.get("truncated"))) {
-            out.append("\n[truncated; narrow the pattern or path]");
+        List<?> filenames = list(data.get("filenames"));
+        int fileCount = data.get("numFiles") instanceof Number number
+                ? number.intValue() : filenames.size();
+        if (fileCount == 0) {
+            return "No files found";
+        }
+        StringBuilder out = new StringBuilder("Found ").append(fileCount).append(' ')
+                .append(plural(fileCount, "file"));
+        if (StringUtils.isNotBlank(limitInfo)) {
+            out.append(' ').append(limitInfo);
+        }
+        for (Object item : filenames) {
+            out.append('\n').append(text(item));
         }
         return out.toString();
+    }
+
+    private static String formatGrepLimitInfo(Integer appliedLimit, Integer appliedOffset) {
+        List<String> parts = new ArrayList<>();
+        if (appliedLimit != null) {
+            parts.add("limit: " + appliedLimit);
+        }
+        if (appliedOffset != null) {
+            parts.add("offset: " + appliedOffset);
+        }
+        return String.join(", ", parts);
+    }
+
+    private static String plural(int count, String noun) {
+        return count == 1 ? noun : noun + "s";
     }
 
     // ---- workspace_glob ----
 
     private static String projectGlob(Map<?, ?> data) {
-        List<?> files = list(data.get("files"));
+        List<?> files = list(data.get("filenames"));
         if (files.isEmpty()) {
-            return "No files matched";
+            return "No files found";
         }
         StringBuilder out = new StringBuilder();
         for (Object file : files) {
@@ -303,7 +336,7 @@ public final class ToolObservationFormatter {
             out.append(path);
         }
         if (Boolean.TRUE.equals(data.get("truncated"))) {
-            out.append("\n[truncated; use a more specific pattern]");
+            out.append("\n(Results are truncated. Consider using a more specific path or pattern.)");
         }
         return out.toString();
     }
@@ -338,30 +371,40 @@ public final class ToolObservationFormatter {
     // ---- workspace_edit ----
 
     private static String projectEdit(Map<?, ?> data) {
-        String path = text(data.get("path"));
+        String path = text(data.get("filePath"));
         if (StringUtils.isBlank(path)) {
             return null;
         }
-        int replacements = intOf(data.get("replacements"), 1);
-        StringBuilder out = new StringBuilder()
-                .append("The file ").append(path).append(" has been updated successfully. (")
-                .append(replacements).append(replacements == 1 ? " replacement)" : " replacements)");
-        // diff 是模型确认改动内容的唯一依据，必须原样保留。
-        String diff = text(data.get("diff"));
-        if (StringUtils.isNotBlank(diff)) {
-            out.append("\n\n").append(diff);
+        boolean userModified = Boolean.TRUE.equals(data.get("userModified"));
+        boolean replaceAll = Boolean.TRUE.equals(data.get("replaceAll"));
+        String modifiedNote = userModified
+                ? ".  The user modified your proposed changes before accepting them. " : "";
+        String freshnessSuffix = userModified
+                ? "" : " (file state is current in your context — no need to Read it back)";
+        if (replaceAll) {
+            return "The file " + path + " has been updated" + modifiedNote
+                    + ". All occurrences were successfully replaced." + freshnessSuffix;
         }
-        return out.toString();
+        return "The file " + path + " has been updated successfully" + modifiedNote
+                + "." + freshnessSuffix;
     }
 
     // ---- workspace_write ----
 
     private static String projectWrite(Map<?, ?> data) {
-        String path = text(data.get("path"));
+        String path = text(data.get("filePath"));
         if (StringUtils.isBlank(path)) {
             return null;
         }
-        return "File written successfully: " + path;
+        boolean userModified = Boolean.TRUE.equals(data.get("userModified"));
+        String modifiedNote = userModified
+                ? " The user modified your proposed content before accepting it." : "";
+        String storageSuffix = userModified
+                ? "" : " (file state is current in your context — no need to Read it back)";
+        if ("create".equals(text(data.get("type")))) {
+            return "File created successfully at: " + path + modifiedNote + storageSuffix;
+        }
+        return "The file " + path + " has been updated successfully." + modifiedNote + storageSuffix;
     }
 
     // ---- run_sql ----
@@ -2323,6 +2366,20 @@ public final class ToolObservationFormatter {
             }
         }
         return fallback;
+    }
+
+    private static Integer nullableInt(Object value) {
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        if (value instanceof String str && StringUtils.isNotBlank(str)) {
+            try {
+                return Integer.parseInt(str.trim());
+            } catch (NumberFormatException ignore) {
+                return null;
+            }
+        }
+        return null;
     }
 
     private static List<?> list(Object value) {

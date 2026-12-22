@@ -337,6 +337,7 @@ public class ModelConfigApplicationService {
                 .modelType(command.modelType())
                 .modelUsage(command.modelUsage())
                 .supportsThinking(command.supportsThinking())
+                .supportsImage(command.supportsImage())
                 .responsesProbeStatus(command.responsesProbeStatus())
                 .responsesProbeAt(command.responsesProbeAt())
                 .responsesProbeError(command.responsesProbeError())

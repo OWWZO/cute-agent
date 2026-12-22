@@ -77,12 +77,12 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 
 | 功能 | 用户可见表现 | 代码入口 | 主文档 |
 |---|---|---|---|
-| 工作区读写 | workspace_read/write/list/glob/grep/edit | `runtime/tool/workspace/` | `workspace-and-artifacts.md` |
+| 工作区读写 | 五文件工具对齐 ZCode 字段：Read 文本 `file_path/offset/limit` + token 续读、图片原图媒体块（`supportsImage` 门控）；Write/Edit 先读后写、stale 检测、原子写、保留编码/换行并返回 `structuredPatch`；Glob 全量收集按 mtime 排序、跳过 VCS/符号链接、返回工作区相对路径；Grep 打包 ripgrep 14.1.1 + 完整 Java fallback，支持 `output_mode`/上下文/分页/`type`/`glob`/`multiline`；PDF/视频/notebook 后置 P7 | `runtime/tool/workspace/`、`WorkspaceTextSearchEngine.java`、`WorkspaceStructuredPatch.java` | `workspace-browse-tool-contract.md`、`workspace-and-artifacts.md`、`workspace-edit-diff-contract.md` |
 | 文件产物 | `$$$` 文件卡、artifact 预览 | `FileArtifactUploader.java` | `workspace-and-artifacts.md` |
 | 上传附件模型感知 | 用户粘贴图片/文件时正文保留占位符，退格/Delete 可一次删除整个占位符，模型在原位置看到附件名、工作区相对路径和可读取状态；聊天记录不重复展示系统清单 | `AssetPlaceholderExpander.java`、`WorkspaceSessionFileMaterializer.java`、`BaseAgent.java`、`assetTokens.ts` | `workspace-and-artifacts.md`、`composer-attachment-upload-contract.md` |
 | 图片生成 | 工作台图片生成；Agent 生图工具固定单图，`fileName` 支持工作区相对路径并自动建目录落盘，产物带 `relative_path` | `AgentImageGenerationController.java`、`ImageGenerationTool.java` | `workspace-image-generation-and-history-contract.md`、`file-and-image-tools.md` |
 | OCR | 图片 OCR | `ImageOcrTool.java` | `file-and-image-tools.md` |
-| 文件读取 | PDF/Word/Excel/CSV/HTML 由脚本按需读取；图片由 OCR 工具识别 | `CodeExecutionTool.java`、`runtime/tool/common/docread/ImageOcrTool.java` | `file-and-image-tools.md` |
+| 文件读取 | PDF/Word/Excel/CSV/HTML 由脚本按需读取；图片在模型 `supports_image=1` 时由 `workspace_read` 返回原图媒体块（不缩放/压缩/重编码，超 20MB 输入或 5MB base64 失败），否则用 OCR 工具识别 | `WorkspaceReadTool.java`、`ImageOcrTool.java`、`CodeExecutionTool.java` | `workspace-browse-tool-contract.md`、`file-and-image-tools.md` |
 | 文档生成 | code_execution / Skill 脚本 | `runtime/tool/common/CodeExecutionTool.java`、Skill Runtime | `skill-script-runtime-contract.md` |
 | Canvas | HTML 发布和预览 | `CanvasPublishTool.java` | `canvas-publish-contract.md` |
 

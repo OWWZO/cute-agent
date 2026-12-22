@@ -87,6 +87,7 @@ CREATE TABLE IF NOT EXISTS ai_client_model (
     api_id      VARCHAR(64)   NOT NULL COMMENT '关联的API配置ID',
     model_usage VARCHAR(128)  NOT NULL DEFAULT '缺省的' COMMENT '模型用途',
     supports_thinking TINYINT NOT NULL DEFAULT 0 COMMENT 'support deep thinking',
+    supports_image TINYINT NOT NULL DEFAULT 0 COMMENT 'support image input',
     responses_probe_status VARCHAR(24) NOT NULL DEFAULT 'NOT_CHECKED' COMMENT 'NOT_REQUIRED|NOT_CHECKED|PASSED|FAILED',
     responses_probe_at DATETIME(3) NULL COMMENT '最近一次真实 Responses 探测时间',
     responses_probe_error VARCHAR(1024) NULL COMMENT '脱敏后的探测错误',

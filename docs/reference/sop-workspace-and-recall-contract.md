@@ -23,7 +23,6 @@ superseded_by:
 - `/v1/sop/list|get|upsert|delete|status|recall_test`。
 - `SopWorkspaceService`。
 - `PlanSOP.sop_choose`。
-- 前端 SOP 工作台与 service 映射。
 
 ## 证据基线
 
@@ -33,8 +32,6 @@ superseded_by:
   - `cute-tool/cute_tool/api/sop.py`
   - `cute-tool/cute_tool/tool/sop_workspace.py`
   - `cute-tool/cute_tool/tool/plan_sop.py`
-  - `ui/src/pages/WorkspaceSop/index.tsx`
-  - `ui/src/services/sopWorkspace.ts`
 - 保护测试：
   - `cute-tool/tests/test_web_fetch_api.py`
 

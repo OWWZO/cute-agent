@@ -87,12 +87,29 @@ superseded_by:
   图片/视频以 `[image omitted: ...]` / `[video omitted: ...]` 文本代替。
 
 预算不再写在 `ToolObservationBudget` 的硬编码表里，而是由 `ToolContract.resultBudget` 声明：
-默认 30,000 **UTF-8 字节**；`workspace_grep`、`workspace_glob`、`workspace_list`、`WebSearch` 声明 20,000 字节。
+默认 30,000 **UTF-8 字节**；当前声明值为：
+
+| 工具 | `maxInlineBytes` | `maxModelBytes` | 策略 |
+|---|---|---|---|
+| `workspace_read` | 256KB | 256KB | `TRUNCATE` |
+| `workspace_write` / `workspace_edit` | 1MB | 100KB | `TRUNCATE` |
+| `workspace_glob` | 100KB | 100KB | `ARTIFACT` |
+| `workspace_grep` / `workspace_list` / `WebSearch` | 20,000 | 20,000 | `ARTIFACT` |
+
 `maxModelBytes` 按 UTF-8 编码后的真实字节数计量（中文 3 字节/字，约 10,000 字），
 截断不会切碎多字节字符，续读信封里的 KB 也按真实字节计算。
 超过 `maxModelBytes` 且 `strategy=ARTIFACT`、`artifactEnabled=true` 时，序列化器先把文本落盘，
 再返回续读信封；落盘失败或工具声明截断策略时退回普通截断，不能让工具执行整体失败。
 预览长度取 `previewChars`（默认 2,000）。
+
+`workspace_read` 图片分支另有输入侧限制：原图最大 20MB、base64 最大 5MB、仅 PNG/JPEG/GIF/WebP；预算内原图字节透传，不缩放、不压缩、不重编码，模型只看到 `ImageBlock` 媒体块（元数据留在 `tool_result` 给 UI/调试）。`supportsImage=false` 时直接失败，不产生“工具成功但模型看不到图”的假成功。PDF/视频能力后置到 P7。
+
+## 工作区五工具模型投影（2026-12-21）
+
+- `workspace_read` 文本：`content` 不带行号，模型文本按 `${lineNumber}\t${line}` 输出；被 token cap 截断时前置 `<system-reminder>` 提醒包含下一 `offset` / `limit`；空文件或 offset 超出总行数给出提醒；重复读未变返回固定 unchanged stub；图片只输出媒体块，不拼元数据文本。
+- `workspace_write` / `workspace_edit`：模型文本是简洁的成功/失败说明，不输出 diff；diff 只在 `structuredPatch` → `display.patch` 的展示链路消费。
+- `workspace_glob`：无结果 `No files found`；有结果先给 `Found N file(s)...` 再逐行列路径；截断时追加 `(Results are truncated. Consider using a more specific path or pattern.)`。
+- `workspace_grep`：content 输出匹配行/上下文并按分页追加 `[Showing results with pagination = ...]`；count 输出 `path:count` 与 `Found N total occurrences across M files.`；files_with_matches 输出 `Found N file(s)...` 与路径列表。
 
 ## 安全与失败投影
 
@@ -158,3 +175,4 @@ WebSearch 投影（`ToolObservationFormatter.projectWebSearch`）：整次搜索
 - 2026-12-16：模型可见结果切换为 `ModelContent` 有序内容块，删除 `llmObservation` / `base64Image` / `imageMimeType`。
 - 2026-12-20：MCP 结果由 `McpToolResultFormatter` 显式构造内容块，保留文本/图片/资源与 `structuredContent`，展示文本不含图片 base64。
 - 2026-12-21：预算改为 UTF-8 字节语义，新增 40MB 媒体总量上限与超限占位；截断不再切碎多字节字符。
+- 2026-12-21：工作区五工具对齐 ZCode 投影；`workspace_read` 增加原图透传与 `supportsImage` 门控；预算表更新为 Read 256KB / Write/Edit 1MB·100KB / Glob 100KB / Grep 20KB。

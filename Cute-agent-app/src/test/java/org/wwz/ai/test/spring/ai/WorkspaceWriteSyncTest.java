@@ -44,7 +44,6 @@ public class WorkspaceWriteSyncTest {
         WorkspaceRuntimeOptions options = WorkspaceRuntimeOptions.builder()
                 .enabled(true)
                 .rootTemplate(workspaceRoot.toString())
-                .maxWriteChars(100000)
                 .build();
         WorkspaceService workspaceService = new WorkspaceService(options, new WorkspacePathGuard(), null, new org.wwz.ai.domain.agent.runtime.tool.skill.SkillVirtualPaths(org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeOptions.builder().enabled(false).build()));
         writeTool = new WorkspaceWriteTool(workspaceService, options);
@@ -87,14 +86,18 @@ public class WorkspaceWriteSyncTest {
     @Test
     public void shouldWriteLocallyAndRegisterWithoutUpload() throws Exception {
         ToolResultPayload result = (ToolResultPayload) writeTool.execute(Map.of(
-                "path", "out/report.md",
+                "file_path", "out/report.md",
                 "content", "hello sync"
         ), agentContext);
 
         Assert.assertTrue(result.getLlmData() instanceof Map<?, ?>);
         Map<?, ?> resultData = (Map<?, ?>) result.getLlmData();
-        Assert.assertEquals("out/report.md", resultData.get("path"));
-        Assert.assertEquals(10, resultData.get("chars"));
+        Assert.assertEquals("create", resultData.get("type"));
+        Assert.assertEquals("out/report.md", resultData.get("filePath"));
+        Assert.assertEquals("hello sync", resultData.get("content"));
+        Assert.assertNull(resultData.get("originalFile"));
+        Assert.assertTrue(((java.util.List<?>) resultData.get("structuredPatch")).isEmpty());
+        Assert.assertEquals(Boolean.FALSE, resultData.get("userModified"));
         Assert.assertFalse(resultData.containsKey("registerNote"));
         Assert.assertTrue(Files.isRegularFile(workspaceRoot.resolve("out/report.md")));
         Assert.assertEquals("hello sync", Files.readString(workspaceRoot.resolve("out/report.md"), StandardCharsets.UTF_8));

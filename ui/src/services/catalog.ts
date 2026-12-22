@@ -5,6 +5,7 @@ export interface CatalogModelRecord {
   modelName: string;
   modelType?: string;
   supportsThinking?: number;
+  supportsImage?: number;
   contextWindow?: number | null;
   status?: number;
 }
@@ -49,6 +50,7 @@ export interface CatalogModelCreatePayload {
   modelType?: string;
   modelUsage?: string;
   supportsThinking?: number;
+  supportsImage?: number;
   contextWindow?: number | null;
   status?: number;
 }

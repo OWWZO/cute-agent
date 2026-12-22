@@ -123,12 +123,7 @@ autobots:
       # 会话 cwd：固定 monorepo 内 cute-tool/skilloutput/{sessionId}
       # 勿写 ${user.dir}：Spring 会在加载时展开成错误的启动 cwd
       root-template: "{repoRoot}/cute-tool/skilloutput/{sessionId}"
-      # 整页 HTML/CSS/JS 常 >12k；截断会让模型误判文件损坏并重写
-      max-read-chars: 96000
       max-list-entries: 200
-      max-glob-results: 100
-      max-grep-matches: 100
-      max-write-chars: 200000
     skill:
       enabled: true
       # 默认 monorepo runtime/skills；SkillDirectoryResolver 会解析/回退
@@ -136,10 +131,7 @@ autobots:
         - ${user.dir}/runtime/skills
       react-enabled: true
       plan-solve-enabled: true
-      max-read-chars: 12000
       max-list-entries: 200
-      max-glob-results: 100
-      max-grep-matches: 100
       # 会话工作区 materialize + exec_command 执行 skill 脚本（需 workspace.enabled=true）
       sandbox-bash-enabled: true
       runtime-python: python

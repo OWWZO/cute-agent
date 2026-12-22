@@ -363,8 +363,8 @@ public class ToolDisplayProjectorTest {
     public void projectsReadSnippetAndNotice() {
         ToolDisplayProjector.Projection snippet = ToolDisplayProjector.project(
                 "workspace_read",
-                Map.of("path", "src/app.ts"),
-                Map.of("type", "text", "path", "src/app.ts", "content", "const a = 1;"),
+                Map.of("file_path", "src/app.ts"),
+                Map.of("type", "text", "filePath", "src/app.ts", "content", "const a = 1;"),
                 null,
                 Map.of(),
                 false,
@@ -376,15 +376,17 @@ public class ToolDisplayProjectorTest {
 
         ToolDisplayProjector.Projection unchanged = ToolDisplayProjector.project(
                 "workspace_read",
-                Map.of("path", "src/app.ts"),
-                Map.of("type", "file_unchanged", "path", "src/app.ts", "message", "文件未变化"),
+                Map.of("file_path", "src/app.ts"),
+                Map.of("type", "file_unchanged", "filePath", "src/app.ts"),
                 null,
                 Map.of(),
                 false,
                 false
         );
         ToolDisplay.Read notice = (ToolDisplay.Read) unchanged.display();
-        Assert.assertEquals("文件未变化", notice.notice());
+        Assert.assertEquals("src/app.ts", notice.path());
+        Assert.assertNull(notice.snippet());
+        Assert.assertNull(notice.notice());
     }
 
     @Test

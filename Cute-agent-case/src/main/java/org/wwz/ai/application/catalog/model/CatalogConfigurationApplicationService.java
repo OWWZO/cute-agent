@@ -50,6 +50,7 @@ public class CatalogConfigurationApplicationService {
                 .modelType(defaultIfBlank(command.modelType(), "openai"))
                 .modelUsage(defaultIfBlank(command.modelUsage(), "default"))
                 .supportsThinking(command.supportsThinking() == null ? 0 : command.supportsThinking())
+                .supportsImage(command.supportsImage() == null ? 0 : command.supportsImage())
                 .responsesProbeStatus("NOT_CHECKED")
                 .contextWindow(command.contextWindow())
                 .status(normalizeStatus(command.status()))

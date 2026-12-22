@@ -1030,13 +1030,12 @@ public final class ToolDisplayProjector {
                                          Map<String, Object> result,
                                          String text) {
         String path = firstText(
-                result.get("path"),
                 result.get("filePath"),
-                input.get("path"),
                 input.get("file_path")
         );
         String content = firstText(result.get("content"), result.get("text"));
-        String message = firstText(result.get("message"), result.get("notice"));
+        String message = firstText(result.get("message"), result.get("notice"),
+                "image".equals(firstText(result.get("type"))) ? result.get("mimeType") : null);
         String snippet = content == null ? null : cap(content, MAX_SNIPPET);
         String notice = snippet == null ? message : null;
         if (path == null && snippet == null && notice == null) {
@@ -1050,14 +1049,17 @@ public final class ToolDisplayProjector {
                                         String text,
                                         boolean truncated) {
         String path = firstText(
-                result.get("path"),
                 result.get("filePath"),
-                input.get("path"),
                 input.get("file_path")
         );
-        String patch = firstText(result.get("diff"), result.get("patch"));
-        if (patch == null) {
-            patch = syntheticWritePatch(path, input, result);
+        String patch = null;
+        Object structuredPatch = result.get("structuredPatch");
+        if (structuredPatch instanceof List<?> hunks && !hunks.isEmpty()) {
+            patch = org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceStructuredPatch
+                    .toUnifiedDiff(StringUtils.defaultString(path, "file"), hunks);
+        }
+        if (patch == null && "create".equals(firstText(result.get("type")))) {
+            patch = syntheticWritePatch(path, result);
         }
         if (patch == null && path == null) {
             return text(summary(result, text), text);
@@ -1081,15 +1083,11 @@ public final class ToolDisplayProjector {
         return new ToolDisplay.FileDiff(path, additions, deletions, patch, patchTruncated);
     }
 
-    private static String syntheticWritePatch(String path,
-                                              Map<String, Object> input,
-                                              Map<String, Object> result) {
+    private static String syntheticWritePatch(String path, Map<String, Object> result) {
         if (path == null) {
             return null;
         }
-        String content = firstText(
-                input.get("content"), input.get("contents"), input.get("text"), result.get("content")
-        );
+        String content = firstText(result.get("content"));
         if (content == null) {
             return null;
         }
@@ -1330,7 +1328,7 @@ public final class ToolDisplayProjector {
             return new ToolDisplay.Search("list", null, path);
         }
         if ("workspace_grep".equals(normalized) || "grep".equals(normalized)) {
-            String pattern = firstText(input.get("pattern"), input.get("query"), input.get("regex"));
+            String pattern = firstText(input.get("pattern"), input.get("query"));
             return new ToolDisplay.Search("find", pattern, path);
         }
         String query = firstText(
