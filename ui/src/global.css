@@ -105,6 +105,8 @@
   --color-header: var(--apple-sidebar);
   --color-panel: var(--apple-bg-pearl);
   --color-sidebar: var(--apple-sidebar);
+  --color-sidebar-hover: var(--apple-sidebar-hover);
+  --color-sidebar-selected: var(--apple-sidebar-selected);
   --color-surface: var(--apple-bg-pearl);
   --color-surface-hover: var(--apple-hover-surface);
   --color-card-selected: var(--apple-fill-2);
@@ -519,6 +521,8 @@ body {
   --apple-danger: #d70015;
   --apple-danger-soft: rgba(255, 59, 48, 0.1);
   --apple-sidebar: #f2f2f2;
+  --apple-sidebar-hover: rgba(0, 0, 0, 0.09); /* over #f2f2f2 -> #dcdcdc */
+  --apple-sidebar-selected: rgba(0, 0, 0, 0.14); /* over #f2f2f2 -> #d0d0d0, stronger than hover */
   --apple-switch-on: #34c759;
   --apple-switch-off: #e9e9ea;
   --apple-switch-thumb: #ffffff;
@@ -647,6 +651,8 @@ body {
   --apple-danger: #ff453a;
   --apple-danger-soft: rgba(255, 69, 58, 0.16);
   --apple-sidebar: #1a1a1c;
+  --apple-sidebar-hover: rgba(255, 255, 255, 0.11);
+  --apple-sidebar-selected: rgba(255, 255, 255, 0.17);
   --apple-switch-on: #30d158;
   --apple-switch-off: #39393d;
   --apple-switch-thumb: #ffffff;

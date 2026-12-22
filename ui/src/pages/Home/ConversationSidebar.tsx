@@ -231,8 +231,8 @@ function SessionTreeBranch({
           className={cn(
             "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-1 text-left transition-colors",
             childActive
-              ? "bg-fill text-chat-text"
-              : "text-chat-text-soft hover:bg-hover hover:text-chat-text"
+              ? "bg-sidebar-selected text-chat-text"
+              : "text-chat-text-soft hover:bg-sidebar-hover hover:text-chat-text"
           )}
           title={child.title || child.sessionId}
         >
@@ -300,7 +300,7 @@ function ThemeToggleButton() {
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-chat-text-muted transition-colors hover:bg-hover hover:text-chat-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-ring)] dark:hover:bg-white/10"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-chat-text-muted transition-colors hover:bg-sidebar-hover hover:text-chat-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-ring)] dark:hover:bg-white/10"
           aria-label={`主题：${current.label}，点击选择`}
           title={`主题：${current.label}`}
         >
@@ -372,7 +372,7 @@ function AccountSummary(props: {
       <button
         type="button"
         onClick={onLogout}
-        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-chat-text-muted transition-colors hover:bg-hover hover:text-chat-text"
+        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-chat-text-muted transition-colors hover:bg-sidebar-hover hover:text-chat-text"
         aria-label="退出登录"
       >
         <LogOut className="h-4 w-4" />
@@ -749,7 +749,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
         {isActive ? (
           <motion.div
             layoutId={reduce || virtualized ? undefined : "sidebar-active"}
-            className="pointer-events-none absolute inset-0 rounded-lg bg-fill"
+            className="pointer-events-none absolute inset-0 rounded-lg bg-sidebar-selected"
             // 选中块在列表间「滑」过去而不是淡入淡出：弹簧给位移一点
             // 轻微回弹，手感接近原生列表选择器。reduced 时仍渲染高亮，
             // 只是瞬时切换，不做可感知位移。
@@ -777,7 +777,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
             "group relative z-[1] flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left transition-colors",
             isActive
               ? "text-chat-text"
-              : "text-chat-text hover:bg-fill-2 active:bg-fill-2"
+              : "text-chat-text hover:bg-sidebar-hover active:bg-fill-2"
           )}
         >
           {/* 展开箭头：点它拉子会话，点行本身仍是切换会话。
@@ -994,7 +994,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
               <button
                 type="button"
                 onClick={handleSearchToggle}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-chat-text-soft transition-colors hover:bg-hover hover:text-chat-text"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-chat-text-soft transition-colors hover:bg-sidebar-hover hover:text-chat-text"
                 aria-label="搜索"
               >
                 <Search className="h-[18px] w-[18px]" />
@@ -1005,7 +1005,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
             <button
               type="button"
               onClick={onRequestClose}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-chat-text-soft transition-colors hover:bg-hover hover:text-chat-text lg:hidden"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-chat-text-soft transition-colors hover:bg-sidebar-hover hover:text-chat-text lg:hidden"
               aria-label="关闭侧边栏"
             >
               <X className="h-[18px] w-[18px]" />
@@ -1019,7 +1019,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
           <button
             type="button"
             onClick={onNewChat}
-            className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-ui-base font-medium text-chat-text transition-colors hover:bg-hover"
+            className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-ui-base font-medium text-chat-text transition-colors hover:bg-sidebar-hover"
           >
             <SquarePen className="h-[18px] w-[18px]" />
             <span>新建任务</span>
@@ -1087,8 +1087,8 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   className={cn(
                     "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-ui-base font-medium transition-colors",
                     isActive
-                      ? "bg-fill text-chat-text"
-                      : "text-chat-text hover:bg-hover"
+                      ? "bg-sidebar-selected text-chat-text"
+                      : "text-chat-text hover:bg-sidebar-hover"
                   )}
                 >
                   <Icon className="h-[18px] w-[18px] shrink-0" />
@@ -1202,7 +1202,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 className={cn(
                   "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-ui-base font-medium transition-colors",
                   activeView === "chat"
-                    ? "text-chat-text hover:bg-hover"
+                    ? "text-chat-text hover:bg-sidebar-hover"
                     : "cursor-not-allowed text-chat-text-muted opacity-50"
                 )}
               >
