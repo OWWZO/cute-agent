@@ -331,10 +331,6 @@
 - [`zcode-session-subscription-migration-survey.md`](zcode-session-subscription-migration-survey.md)
 - [`module-depth-review-2026-10-17.md`](module-depth-review-2026-10-17.md)
 
-## 非本项目内容
-
-- [`xhs-data-enrichment-task-book.md`](xhs-data-enrichment-task-book.md)：小红书客户数据补全任务，建议移到客户项目目录。
-
 ## 特性与变更
 
 - `specs/`：已经落地的特性契约（本地目录，未纳入 Git；索引为 `specs/README.md`）
