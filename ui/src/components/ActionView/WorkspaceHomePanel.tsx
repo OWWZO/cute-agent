@@ -51,8 +51,8 @@ const WorkspaceHomePanel = memo(function WorkspaceHomePanel({
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       {hasItems ? (
         <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3 scrollbar-thin">
-          <div className="mb-1 flex items-center justify-between px-2.5 py-1">
-            <span className="text-ui-caption font-normal tracking-[0.08em] text-foreground-subtle">
+          <div className="mb-1 flex items-center justify-between px-2 py-1">
+            <span className="text-ui-caption font-semibold text-foreground-subtle">
               文件
             </span>
             <span className="text-ui-sm tabular-nums text-foreground-subtle">
@@ -100,7 +100,7 @@ const WorkspaceHomePanel = memo(function WorkspaceHomePanel({
       ) : showLoading ? (
         <div className="flex min-h-0 flex-1 items-center justify-center px-8 pb-12">
           <div className="max-w-[300px] text-center">
-            <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-lg border border-line bg-surface-sunken text-foreground-subtle shadow-sm">
+            <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-lg border border-line bg-surface-sunken text-foreground-subtle">
               <Spinner className="size-5" />
             </div>
             <p className="text-ui-base font-semibold text-foreground">
@@ -111,7 +111,7 @@ const WorkspaceHomePanel = memo(function WorkspaceHomePanel({
       ) : showError ? (
         <div className="flex min-h-0 flex-1 items-center justify-center px-8 pb-12">
           <div className="max-w-[300px] text-center">
-            <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-lg border border-line bg-surface-sunken text-foreground-subtle shadow-sm">
+            <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-lg border border-line bg-surface-sunken text-foreground-subtle">
               <FolderTree className="size-5" />
             </div>
             <p className="text-ui-base font-semibold text-foreground">
@@ -132,7 +132,7 @@ const WorkspaceHomePanel = memo(function WorkspaceHomePanel({
       ) : (
         <div className="flex min-h-0 flex-1 items-center justify-center px-8 pb-12">
           <div className="max-w-[300px] text-center">
-            <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-lg border border-line bg-surface-sunken text-foreground-subtle shadow-sm">
+            <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-lg border border-line bg-surface-sunken text-foreground-subtle">
               <FolderTree className="size-5" />
             </div>
             <p className="text-ui-base font-semibold text-foreground">

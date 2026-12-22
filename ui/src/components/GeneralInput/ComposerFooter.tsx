@@ -109,7 +109,7 @@ export default function ComposerFooter({
               disabled={!canSubmit}
               variant="ghost"
             >
-              <ArrowUpIcon className="size-[15px] stroke-[2.25]" />
+              <ArrowUpIcon className="cute-icon-swap size-[15px] stroke-[2.25]" />
             </PromptInputSubmit>
             </span>
           </TooltipTrigger>
@@ -268,7 +268,7 @@ export default function ComposerFooter({
                 aria-label="停止生成"
                 data-testid="composer-stop"
               >
-                <span className="block size-2.5 rounded-xs bg-current" />
+                <span className="cute-icon-swap block size-2.5 rounded-xs bg-current" />
               </button>
             </TooltipTrigger>
             <TooltipContent className={AI_CHAT_FLOATING_CLASS} side="top">

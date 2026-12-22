@@ -56,7 +56,7 @@ export const DescribeToolCall = memo(function DescribeToolCall({
     >
       <div className="mb-2 space-y-3">
         {description ? (
-          <div className="rounded-xl border border-border bg-panel px-3 py-2">
+          <div className="cute-tool-detail px-3 py-3">
             <p className="whitespace-pre-wrap break-words text-ui-base leading-6 text-foreground-subtle">
               {description}
             </p>

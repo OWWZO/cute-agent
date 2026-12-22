@@ -65,7 +65,7 @@ export const KeyValueToolCall = memo(function KeyValueToolCall({
     >
       <div className="mb-2 space-y-3">
         {fields.length > 0 ? (
-          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 rounded-xl border border-border bg-panel px-3 py-2">
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 cute-tool-detail px-3 py-3">
             {fields.map((field, index) => (
               <div key={`${field.label}-${index}`} className="contents">
                 <dt className="whitespace-nowrap text-ui-sm text-foreground-subtle">

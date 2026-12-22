@@ -10,12 +10,6 @@ import WorkspaceAdminHeader from "@/components/WorkspaceAdminHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-} from "@/components/ui/card";
-import {
   Dialog,
   DialogContent,
   DialogFooter,
@@ -639,8 +633,8 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
 
             {editor && selected ? (
               <div className="min-w-0 flex-1">
-                <Card className="gap-0 overflow-hidden rounded-xl bg-surface-raised py-0 shadow-sm ring-0">
-                  <CardHeader className="flex flex-row items-center justify-between gap-2.5 border-b border-line px-5 py-3.5">
+                <section aria-label="连接配置">
+                  <div className="flex flex-row items-center justify-between gap-2.5 border-b border-line px-1 py-3.5">
                     <div>
                       <div className="workspace-admin-panel-title tracking-[-0.01em]">
                         连接配置
@@ -668,10 +662,10 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                         }
                       />
                     </div>
-                  </CardHeader>
+                  </div>
 
-                  <CardContent className="p-5">
-                    <div className="grid grid-cols-1 gap-4 gap-x-[18px] sm:grid-cols-2">
+                  <div className="px-1 py-5">
+                    <div className="grid grid-cols-1 gap-4 gap-x-4 sm:grid-cols-2">
                       <Field
                         label="接口协议"
                         hint="按 API 连接选择；Responses 模型需先通过真实探测"
@@ -704,7 +698,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                         </Field>
                       ) : null}
                     </div>
-                    <div className="grid grid-cols-1 gap-4 gap-x-[18px] sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 gap-x-4 sm:grid-cols-2">
                       <Field label="服务商">
                         <select
                           className="workspace-admin-select h-10"
@@ -757,7 +751,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                       </Field>
                     </div>
 
-                    <div className="mt-4 grid grid-cols-1 gap-4 gap-x-[18px] sm:grid-cols-2">
+                    <div className="mt-4 grid grid-cols-1 gap-4 gap-x-4 sm:grid-cols-2">
                       <Field
                         label="模型标识（上游 model）"
                         className="sm:col-span-2"
@@ -871,9 +865,9 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                         />
                       </Field>
                     </div>
-                  </CardContent>
+                  </div>
 
-                  <CardFooter className="flex flex-wrap items-center gap-3 border-t border-line bg-surface-sunken px-5 py-3.5">
+                  <div className="flex flex-wrap items-center gap-3 border-t border-line px-1 py-3.5">
                     {editor.apiMode === "responses" ? (
                       <Button
                         type="button"
@@ -921,8 +915,8 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                     >
                       {saving ? "保存中…" : "保存模型"}
                     </Button>
-                  </CardFooter>
-                </Card>
+                  </div>
+                </section>
               </div>
             ) : (
               <div className="workspace-admin-panel flex min-h-[280px] items-center justify-center border-dashed bg-surface p-12 text-center">

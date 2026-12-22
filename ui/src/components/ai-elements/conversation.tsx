@@ -108,16 +108,16 @@ export const ConversationScrollButton = ({
     scrollToBottom();
   }, [scrollToBottom]);
 
-  if (isAtBottom) {
-    return null;
-  }
-
   return (
     <button
       {...props}
       type="button"
+      aria-hidden={isAtBottom || undefined}
+      tabIndex={isAtBottom ? -1 : undefined}
       className={cn(
-        "cute-new-message-pill absolute bottom-4 left-1/2 z-10 -translate-x-1/2",
+        "cute-new-message-pill absolute bottom-4 left-1/2 z-10 -translate-x-1/2 transition-[opacity,transform,visibility] duration-[var(--duration-layer-exit)] ease-out motion-reduce:transition-opacity",
+        isAtBottom &&
+          "pointer-events-none invisible translate-y-1.5 opacity-0",
         className
       )}
       aria-label="回到底部"

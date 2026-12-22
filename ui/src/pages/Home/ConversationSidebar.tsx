@@ -3,7 +3,7 @@ import {
   defaultRangeExtractor,
   useVirtualizer,
 } from "@tanstack/react-virtual";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { SPRING_SOFT, useMotionConfig } from "@/lib/motion";
 import {
@@ -1311,18 +1311,34 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   </div>
                 ) : (
                   <div className="flex flex-col gap-0.5">
+                    <AnimatePresence initial={false} mode="popLayout">
                     {listRows.map((row) =>
                       row.kind === "header" ? (
-                        <div
+                        <motion.div
                           key={row.key}
+                          layout={!reduce}
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={{ opacity: 0 }}
+                          transition={reduce ? { duration: 0 } : SPRING_SOFT}
                           className="flex h-8 items-end px-2 pb-1 text-ui-sm font-normal text-chat-text-soft"
                         >
                           {row.label}
-                        </div>
+                        </motion.div>
                       ) : (
-                        renderSessionRow(row.session, false)
+                        <motion.div
+                          key={row.key}
+                          layout={!reduce}
+                          initial={{ opacity: 0, scale: 0.98 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          exit={{ opacity: 0, scale: 0.98 }}
+                          transition={reduce ? { duration: 0 } : SPRING_SOFT}
+                        >
+                          {renderSessionRow(row.session, false)}
+                        </motion.div>
                       )
                     )}
+                    </AnimatePresence>
                   </div>
                 )
               ) : null}

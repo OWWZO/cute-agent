@@ -63,7 +63,7 @@ export const SendMessageToolCall = memo(function SendMessageToolCall({
         if (hasDetails) setOpen((value) => !value);
       }}
     >
-      <div className="rounded-lg border border-border bg-panel px-4 py-3">
+      <div className="cute-tool-detail px-3 py-3">
         <dl className="space-y-3">
           {display.to ? (
             <ToolDetailField label="目标子智能体" value={display.to} mono />

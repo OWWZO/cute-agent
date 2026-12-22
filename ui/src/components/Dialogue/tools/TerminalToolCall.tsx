@@ -239,7 +239,7 @@ export const TerminalToolCall = memo(function TerminalToolCall({
         if (expandable) setOpen((value) => !value);
       }}
     >
-      <div className="mb-2 space-y-3 rounded-xl border border-border bg-panel px-4 py-3">
+      <div className="mb-2 space-y-3 cute-tool-detail px-3 py-3">
         {meta.outputIncomplete ? (
           <p className="font-sans text-ui-caption text-foreground-subtle">
             输出不完整：只保留了开头和结尾，中间内容已截断。

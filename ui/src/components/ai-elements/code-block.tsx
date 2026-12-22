@@ -10,7 +10,8 @@ import {
   type HTMLAttributes,
   type ReactNode,
 } from "react";
-import { CheckIcon, CopyIcon, WrapTextIcon } from "lucide-react";
+import { WrapTextIcon } from "lucide-react";
+import { CopyFeedbackIcon } from "@/components/CopyFeedbackIcon";
 import type { ThemedToken } from "shiki";
 import { Button } from "@/components/ui/button";
 import { useIsDarkTheme } from "@/hooks/useIsDarkTheme";
@@ -321,7 +322,6 @@ export const CodeBlockCopyButton = ({
     []
   );
 
-  const Icon = isCopied ? CheckIcon : CopyIcon;
 
   return (
     <Button
@@ -339,7 +339,7 @@ export const CodeBlockCopyButton = ({
       variant="ghost"
       {...props}
     >
-      {children ?? <Icon className="size-3.5" />}
+      {children ?? <CopyFeedbackIcon copied={isCopied} className="size-3.5" />}
     </Button>
   );
 };

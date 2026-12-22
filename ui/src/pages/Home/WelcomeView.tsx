@@ -217,7 +217,7 @@ function WelcomeView(props: {
             {/* 分类切换时列表整体淡入：key 变化即重挂载，仅动透明度。 */}
             <motion.div
               key={activeCategory}
-              className="grid grid-cols-1 gap-2 md:grid-cols-2"
+              className="grid grid-cols-1 gap-x-6 md:grid-cols-2"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={
@@ -231,7 +231,7 @@ function WelcomeView(props: {
                   <button
                     key={item.id}
                     type="button"
-                    className="group flex min-h-[40px] w-full min-w-0 items-center gap-2.5 rounded-lg bg-chat-surface-soft px-3 py-2 text-left text-ui-caption font-normal leading-5 text-chat-text transition-[background-color,transform] duration-[var(--duration-press)] ease-out hover:bg-black/[0.06] active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+                    className="group flex min-h-[40px] w-full min-w-0 items-center gap-2.5 border-b border-chat-border/50 px-1 py-2 text-left text-ui-caption font-normal leading-5 text-chat-text transition-[background-color,transform] duration-[var(--duration-press)] ease-out hover:bg-black/[0.04] active:scale-[0.99] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
                     onClick={() => props.onSendQuestion(item)}
                   >
                     {brandIcon ? (

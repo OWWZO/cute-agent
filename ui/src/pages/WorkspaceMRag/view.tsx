@@ -15,7 +15,7 @@ import {
   StaggerItem,
 } from "@/components/ai-elements/animated-message";
 import { motion, AnimatePresence } from "motion/react";
-import { DURATION_PANEL, DURATION_QUICK, useEnterTransition } from "@/lib/motion";
+import { DURATION, DURATION_PANEL, EASE_OUT, useEnterTransition } from "@/lib/motion";
 import { EmptyState } from "@/components/ui/empty-state";
 import type {
   KnowledgeBase,
@@ -504,8 +504,8 @@ function SideDrawer(props: {
             aria-label="关闭面板"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={DURATION_QUICK}
+            exit={{ opacity: 0, transition: { duration: DURATION.dropdown, ease: EASE_OUT } }}
+            transition={DURATION_PANEL}
             className="mrag-drawer-scrim fixed inset-0 z-40"
             onClick={onClose}
           />
@@ -513,8 +513,10 @@ function SideDrawer(props: {
       </AnimatePresence>
       <aside
         aria-hidden={!open}
+        inert={!open ? true : undefined}
         className={cn(
-          "mrag-drawer fixed inset-y-0 z-50 flex w-full max-w-[360px] flex-col transition-transform duration-[var(--duration-slow)] ease-[var(--ease-out)]",
+          "mrag-drawer fixed inset-y-0 z-50 flex w-full max-w-[360px] flex-col transition-[transform,opacity] ease-[var(--ease-drawer)]",
+          open ? "duration-[var(--duration-slow)]" : "duration-[var(--duration-dropdown)]",
           side === "left" ? "left-0 border-r" : "right-0 border-l",
           open
             ? "translate-x-0 opacity-100"

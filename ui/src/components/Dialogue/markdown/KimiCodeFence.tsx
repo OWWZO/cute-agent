@@ -5,7 +5,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { CheckIcon, CopyIcon, WrapText } from "lucide-react";
+import { WrapText } from "lucide-react";
+import { CopyFeedbackIcon } from "@/components/CopyFeedbackIcon";
 import { useCodePreviewWrap } from "@/hooks/useCodePreviewWrap";
 import { cn } from "@/lib/utils";
 import type { ThemedToken } from "shiki";
@@ -77,11 +78,7 @@ function FenceChrome({
           aria-label="Copy code"
           onClick={onCopy}
         >
-          {copied ? (
-            <CheckIcon className="size-3.5" />
-          ) : (
-            <CopyIcon className="size-3.5" />
-          )}
+          <CopyFeedbackIcon copied={copied} className="size-3.5" />
         </button>
       </div>
       {children}

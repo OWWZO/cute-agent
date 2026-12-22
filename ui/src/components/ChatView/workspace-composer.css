@@ -55,7 +55,7 @@
 
 .cute-status-dot.is-running {
   background: var(--apple-warning);
-  animation: cuteStatusPulse 1.5s var(--ease-out) infinite;
+  /* 静态状态灯：循环预算只留工具圆点+光标 */
 }
 
 @keyframes cuteStatusPulse {
@@ -505,7 +505,7 @@
 
 .cute-dot--running {
   background: var(--apple-accent);
-  animation: cute-dot-pulse 1.4s var(--ease-out) infinite;
+  /* 静态：同上 */
 }
 
 @keyframes cute-dot-pulse {

@@ -67,7 +67,7 @@ export const TableToolCall = memo(function TableToolCall({
     >
       <div className="mb-2 space-y-3">
         {planRows.length > 0 ? (
-          <div className="max-h-64 space-y-1 overflow-auto rounded-xl border border-border bg-panel px-3 py-2 font-mono text-ui-sm leading-5 text-foreground-subtle">
+          <div className="max-h-64 space-y-1 overflow-auto cute-tool-detail px-3 py-3 font-mono text-ui-sm leading-5 text-foreground-subtle">
             {planRows.map((line, index) => (
               <div key={index} className="whitespace-pre-wrap break-words">
                 {line}
@@ -77,7 +77,7 @@ export const TableToolCall = memo(function TableToolCall({
         ) : null}
 
         {columns.length > 0 ? (
-          <div className="overflow-hidden rounded-xl border border-border bg-panel">
+          <div className="overflow-hidden cute-tool-detail">
             <div className="max-h-64 overflow-auto">
               <table className="w-full border-collapse text-left text-ui-sm">
                 <thead className="sticky top-0 bg-card">
@@ -144,7 +144,7 @@ export const TableToolCall = memo(function TableToolCall({
         ) : null}
 
         {!columns.length && !planRows.length && display.hint ? (
-          <p className="rounded-xl border border-border bg-card px-3 py-2 text-ui-base text-foreground-subtle">
+          <p className="cute-tool-detail px-3 py-3 text-ui-base text-foreground-subtle">
             {display.hint}
           </p>
         ) : null}

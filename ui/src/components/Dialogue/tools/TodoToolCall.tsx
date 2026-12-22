@@ -27,13 +27,19 @@ function TodoStatusIcon({
 }: {
   status: "pending" | "in_progress" | "completed";
 }) {
-  if (status === "completed") {
-    return <CircleCheckIcon className="size-3.5 shrink-0 text-success-text" />;
-  }
-  if (status === "in_progress") {
-    return <ArrowRightIcon className="size-3.5 shrink-0 text-foreground" />;
-  }
-  return <CircleIcon className="size-3.5 shrink-0 text-foreground-subtlest" />;
+  const icon =
+    status === "completed" ? (
+      <CircleCheckIcon className="size-3.5 shrink-0 text-success-text" />
+    ) : status === "in_progress" ? (
+      <ArrowRightIcon className="size-3.5 shrink-0 text-foreground" />
+    ) : (
+      <CircleIcon className="size-3.5 shrink-0 text-foreground-subtlest" />
+    );
+  return (
+    <span key={status} className="cute-icon-swap shrink-0">
+      {icon}
+    </span>
+  );
 }
 
 export const TodoToolCall = memo(function TodoToolCall({

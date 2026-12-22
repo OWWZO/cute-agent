@@ -11,7 +11,7 @@ import React, {
 } from "react";
 import { cn } from "@/lib/utils";
 import { SimpleTooltip } from "@/components/ui/tooltip";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { DURATION, EASE_OUT, useMotionConfig } from "@/lib/motion";
 import {
   ArrowLeft,
@@ -1386,6 +1386,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
             >
               {/* 没有「动态」按钮了：旧的动态跟随模式（`panelMode: "follow"`）已删掉，
                   点工具卡现在开一个真实的「任务预览 tab」，和文件 tab 同一条 tab 栏。 */}
+              <AnimatePresence initial={false} mode="popLayout">
               {files.map((tab, tabIndex) => {
                 const key = workspaceTabKey(tab);
                 const active = key === workspaceTabKey(selectedTab || files[0]);
@@ -1401,8 +1402,16 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                   //   会把「徽章 + 标题 + 关闭按钮」挤到看不见标题，故下限抬到 110px。
                   // - 关闭按钮 `absolute right-1`，**不占 flex 流** → 标题宽度恒定
                   // - 中键关闭（ZCode 同款 auxclick 处理，避免浏览器自动滚动）
-                  <span
+                  <motion.span
                     key={key}
+                    layout={!reduce}
+                    initial={{ opacity: 0, scale: 0.96 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    transition={{
+                      duration: reduce ? DURATION.reduced : DURATION.quick,
+                      ease: EASE_OUT,
+                    }}
                     data-active={active ? "true" : undefined}
                     onAuxClick={(event) => {
                       if (event.button !== 1) return;
@@ -1414,7 +1423,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                       // `pr-5` 给右侧关闭按钮**固定**留位（X 是 absolute，size-4 @ right-1）：
                       // 标题用 `text-overflow: ellipsis` 截断，留位固定，省略号不会压到 X 上，
                       // 也不会因为 hover 时 X 浮出而重新截断。
-                      "cute-workspace-tab group relative flex h-7 max-w-[156px] min-w-[110px] flex-[0_1_9.75rem] items-center overflow-hidden rounded-lg border border-transparent pl-2 pr-5 transition-colors",
+                      "cute-workspace-tab group relative flex h-7 max-w-[156px] min-w-[110px] flex-[0_1_9.75rem] items-center overflow-hidden rounded-sm border border-transparent pl-2 pr-5 transition-colors",
                       active
                         ? "bg-selected text-foreground"
                         : "text-foreground-subtle hover:bg-surface-hover hover:text-foreground"
@@ -1465,9 +1474,10 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                     >
                       <X className="h-3 w-3" />
                     </button>
-                  </span>
+                  </motion.span>
                 );
               })}
+              </AnimatePresence>
             </div>
           ) : null}
 

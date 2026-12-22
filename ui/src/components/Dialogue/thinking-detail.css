@@ -312,30 +312,10 @@ button:focus-visible .cute-replay-chevron {
   box-shadow: var(--p-focus-ring), var(--apple-shadow-panel);
 }
 
-/* Stable shimmer for process / thinking text — shared by 深度思考 & 步骤执行 */
+/* 思考文案静态 label-2：流式循环只保留工具圆点 + 文本光标（<=2 组） */
 .thinking-shimmer {
   display: inline-block;
   color: var(--apple-label-2);
-  /* sweep token 扫光：浅色扫深、暗色扫亮，白色扫光在浅色会消失 */
-  background-image:
-    linear-gradient(
-      90deg,
-      var(--apple-sweep-soft) 38%,
-      var(--apple-sweep-strong) 50%,
-      var(--apple-sweep-soft) 62%
-    ),
-    linear-gradient(
-      var(--apple-label-2),
-      var(--apple-label-2)
-    );
-  background-size: 220% 100%, 100% 100%;
-  background-position: 120% 50%, 0 0;
-  background-repeat: no-repeat, no-repeat;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: thinkingShimmer 2.2s linear infinite;
-  will-change: background-position;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -347,14 +327,6 @@ button:focus-visible .cute-replay-chevron {
   }
 }
 
-@keyframes thinkingShimmer {
-  0% {
-    background-position: 120% 50%, 0 0;
-  }
-  100% {
-    background-position: -120% 50%, 0 0;
-  }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .cute-new-message-pill,

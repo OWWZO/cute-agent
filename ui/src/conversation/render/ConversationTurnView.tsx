@@ -22,6 +22,7 @@ import {
   stripSummaryArtifactSection,
 } from "@/components/Dialogue/contentHelpers";
 import { ToolGroup } from "@/components/Dialogue/tools";
+import { useToolEntranceAnimation } from "@/components/Dialogue/tools/useToolEntranceAnimation";
 import type { OpenToolPreviewHandler } from "@/components/Dialogue/tools/toolPreviewSource";
 import {
   Collapsible,
@@ -207,12 +208,14 @@ function UserInput({
   const rowText = String(userInputPayload(unit)?.text ?? "");
   const query = rowText || fallbackUserText || "";
   const contexts = useMemo(() => parseComposerPromptContexts(query), [query]);
+  // 气泡进场去重：虚拟列表重挂/切会话回来不重播，只播真正新出现的
+  const playEnter = useToolEntranceAnimation(`user:${unit.turnId}`, true);
   if (!contexts.visibleContent) {
     return null;
   }
   return (
     <div
-      className="user-message-enter mt-5 ml-auto flex w-full max-w-[78%] flex-col items-end gap-1"
+      className={`${playEnter ? "user-message-enter " : ""}mt-5 ml-auto flex w-full max-w-[78%] flex-col items-end gap-1`}
       data-user-message-anchor
     >
       {contexts.visibleContent ? (

@@ -54,7 +54,7 @@ export const SchemaToolCall = memo(function SchemaToolCall({
     >
       <div className="mb-2 space-y-3">
         {display.missing?.length ? (
-          <p className="rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-ui-sm text-foreground-subtle">
+          <p className="rounded-md border border-warning/30 bg-warning/10 px-3 py-3 text-ui-sm text-foreground-subtle">
             未找到模型：{display.missing.join("、")}
           </p>
         ) : null}
@@ -65,7 +65,7 @@ export const SchemaToolCall = memo(function SchemaToolCall({
         {models.map((schemaModel, modelIndex) => (
           <section
             key={`${schemaModel.code || schemaModel.name}-${modelIndex}`}
-            className="overflow-hidden rounded-xl border border-border bg-panel"
+            className="overflow-hidden cute-tool-detail"
           >
             <header className="flex min-w-0 items-baseline gap-2 border-b border-border px-3 py-2">
               <span className="truncate text-ui-base font-normal text-foreground">
@@ -191,7 +191,7 @@ export const SchemaToolCall = memo(function SchemaToolCall({
         ))}
 
         {!models.length ? (
-          <div className="rounded-xl border border-border bg-card px-3 py-2 text-ui-base text-foreground-subtle">
+          <div className="cute-tool-detail px-3 py-3 text-ui-base text-foreground-subtle">
             {display.hint || "没有可展示的表结构。"}
           </div>
         ) : null}

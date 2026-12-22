@@ -14,7 +14,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Menu } from "lucide-react";
 import ChatView from "@/components/ChatView";
 import Loading from "@/components/ActionPanel/Loading";
-import { DURATION, DURATION_QUICK, EASE_OUT, useMotionConfig } from "@/lib/motion";
+import { DURATION, DURATION_QUICK, EASE_OUT, SPRING_GENTLE, useMotionConfig } from "@/lib/motion";
 import {
   GENERIC_TASK_PRODUCT,
   getProductByType,
@@ -1699,7 +1699,13 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                 onClick={closeMobileSidebar}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
+                exit={{
+                  opacity: 0,
+                  transition: {
+                    duration: reduceMotion ? DURATION.reduced : DURATION.dropdown,
+                    ease: EASE_OUT,
+                  },
+                }}
                 transition={{
                   duration: reduceMotion ? DURATION.reduced : DURATION.panel,
                   ease: EASE_OUT,
@@ -1711,11 +1717,19 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                 className="absolute inset-y-0 left-0 flex w-[min(86vw,var(--apple-sidebar-width))] max-w-full shadow-2xl outline-none"
                 initial={reduceMotion ? { opacity: 0 } : { x: "-100%" }}
                 animate={reduceMotion ? { opacity: 1 } : { x: 0 }}
-                exit={reduceMotion ? { opacity: 0 } : { x: "-100%" }}
-                transition={{
-                  duration: reduceMotion ? DURATION.reduced : DURATION.modal,
-                  ease: EASE_OUT,
-                }}
+                exit={
+                  reduceMotion
+                    ? { opacity: 0 }
+                    : {
+                        x: "-100%",
+                        transition: { duration: DURATION.dropdown, ease: EASE_OUT },
+                      }
+                }
+                transition={
+                  reduceMotion
+                    ? { duration: DURATION.reduced, ease: EASE_OUT }
+                    : SPRING_GENTLE
+                }
               >
                 <ConversationSidebar
                   {...sidebarSharedProps}

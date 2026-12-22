@@ -1018,3 +1018,64 @@ body {
 html { font-optical-sizing: auto; }
 body:lang(zh), :lang(zh) body { line-height: 1.7; }
 :lang(en) body { line-height: 1.55; }
+
+/* 状态反馈微动画（2026-12-22 去盒+动画批）：图标交叉淡入、勾选、
+   composer 上方条进场、列表展开、主题切换整屏一致。时长全走 token。 */
+@layer components {
+  /* 主题切换一帧内禁用全部 transition，避免按钮渐变、表面瞬切的斑驳 */
+  html[data-theme-switching="true"] *,
+  html[data-theme-switching="true"] *::before,
+  html[data-theme-switching="true"] *::after {
+    transition: none !important;
+  }
+  .cute-icon-swap {
+    display: inline-flex;
+    animation: cute-icon-swap var(--duration-fast) var(--ease-spring);
+  }
+  @keyframes cute-icon-swap {
+    from { opacity: 0; transform: scale(0.8); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  .cute-checkbox-indicator {
+    animation: cute-check-in var(--duration-fast) var(--ease-spring);
+  }
+  @keyframes cute-check-in {
+    from { opacity: 0; transform: scale(0.5); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  .cute-composer-bar-enter {
+    animation: cute-composer-bar-in var(--duration-quick) var(--ease-out) both;
+  }
+  @keyframes cute-composer-bar-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  /* 条件渲染的展开列表：挂载即 grid-rows 0fr->1fr，可打断的高度展开 */
+  .cute-expand-enter {
+    display: grid;
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transition: grid-template-rows var(--duration-quick) var(--ease-out),
+      opacity var(--duration-quick) var(--ease-out);
+  }
+  .cute-expand-enter > * {
+    min-height: 0;
+    overflow: hidden;
+  }
+  @starting-style {
+    .cute-expand-enter {
+      grid-template-rows: 0fr;
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cute-icon-swap,
+    .cute-checkbox-indicator,
+    .cute-composer-bar-enter {
+      animation: none;
+    }
+    .cute-expand-enter {
+      transition: opacity var(--duration-reduced) ease;
+    }
+  }
+}

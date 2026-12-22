@@ -47,7 +47,6 @@ import {
   createContext,
   type FormEvent,
   type FormEventHandler,
-  Fragment,
   type HTMLAttributes,
   type KeyboardEventHandler,
   type PropsWithChildren,
@@ -67,6 +66,8 @@ import type {
   PromptInputAttachmentError,
   PromptInputAttachmentItem,
 } from "./types";
+import { AnimatePresence, motion } from "motion/react";
+import { DURATION, EASE_OUT } from "@/lib/motion";
 import { usePromptInputAttachmentState } from "./usePromptInputAttachments";
 import { usePromptInputDrop } from "./usePromptInputDrop";
 import { useSpeechRecognition } from "./useSpeechRecognition";
@@ -356,9 +357,20 @@ export function PromptInputAttachments({
       className={cn("flex flex-wrap items-center gap-2 p-3 w-full", className)}
       {...props}
     >
-      {attachments.files.map((file) => (
-        <Fragment key={file.id}>{children(file)}</Fragment>
-      ))}
+      <AnimatePresence initial={false} mode="popLayout">
+        {attachments.files.map((file) => (
+          <motion.div
+            key={file.id}
+            layout
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.96 }}
+            transition={{ duration: DURATION.quick, ease: EASE_OUT }}
+          >
+            {children(file)}
+          </motion.div>
+        ))}
+      </AnimatePresence>
     </div>
   );
 }
@@ -914,7 +926,7 @@ export const PromptInputSubmit = ({
       variant={variant}
       {...props}
     >
-      {children ?? Icon}
+      {children ?? (<span key={status ?? "ready"} className="cute-icon-swap">{Icon}</span>)}
     </InputGroupButton>
   );
 };

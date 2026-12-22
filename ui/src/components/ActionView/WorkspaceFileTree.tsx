@@ -49,7 +49,7 @@ function TreeMoreButton({
   return (
     <button
       type="button"
-      className="ml-4 flex h-7 items-center rounded-lg border border-transparent px-2 text-ui-sm text-foreground-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
+      className="ml-4 flex h-7 items-center rounded-sm border border-transparent px-2 text-ui-sm text-foreground-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
       onClick={onMore}
     >
       显示更多（剩余 {remaining}）
@@ -105,7 +105,7 @@ const getFileIcon = (type: string) => {
  */
 const treeRowClass = (active: boolean) =>
   cn(
-    "group/file-tree-row relative flex h-7 w-full min-w-0 items-center gap-1.5 rounded-lg border pr-2 py-1 text-left text-ui-base text-foreground outline-none transition-colors",
+    "group/file-tree-row relative flex h-7 w-full min-w-0 items-center gap-1.5 rounded-sm border pl-2 pr-2 py-1 text-left text-ui-base text-foreground outline-none transition-colors",
     // outline-none 会一并抹掉键盘焦点提示，这里用同色 inset 环补回
     // 可见焦点（树行贴边，外环会被裁；颜色仍走 --focus-ring-color）。
     "focus-visible:shadow-[inset_0_0_0_2px_var(--focus-ring-color)]",
@@ -137,7 +137,7 @@ function TreeNodeRow({
       type="button"
       onClick={onClick}
       className={treeRowClass(active)}
-      style={{ marginLeft: depth * 12 }}
+      style={{ marginLeft: depth * 22 }}
       title={title}
     >
       <span className="flex size-4 shrink-0 items-center justify-center text-foreground-subtle">
@@ -213,6 +213,7 @@ const TreeNode = memo(function TreeNode({
           }
         />
         {isExpanded ? (
+          <div className="cute-expand-enter">
           <div className="mt-0.5 flex flex-col gap-0.5">
             {visibleChildren.map((child) => (
               <TreeNode
@@ -236,7 +237,7 @@ const TreeNode = memo(function TreeNode({
             {directoryState?.status === "error" ? (
               <button
                 type="button"
-                className="ml-4 flex h-7 items-center rounded-lg border border-transparent px-2 text-left text-ui-sm text-destructive transition-colors hover:bg-surface-hover"
+                className="ml-4 flex h-7 items-center rounded-sm border border-transparent px-2 text-left text-ui-sm text-destructive transition-colors hover:bg-surface-hover"
                 onClick={() => onRetryDirectory?.(node.path)}
               >
                 {directoryState.error || "加载失败"}，点击重试
@@ -257,6 +258,7 @@ const TreeNode = memo(function TreeNode({
               remaining={node.children.length - visibleChildren.length}
               onMore={() => setVisibleCount((prev) => prev + TREE_PAGE_SIZE)}
             />
+          </div>
           </div>
         ) : null}
       </div>

@@ -179,7 +179,7 @@ const PlanComposerBarInner: FC<{
     }
     return (
       <div className="w-full shrink-0">
-        <div className="cute-approval-dock relative z-1 flex w-full flex-col overflow-hidden rounded-[18px] border border-border bg-popover">
+        <div className="cute-composer-bar-enter cute-approval-dock relative z-1 flex w-full flex-col overflow-hidden rounded-[18px] border border-border bg-popover">
           <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1 text-ui-base font-semibold leading-5">
@@ -282,7 +282,7 @@ const PlanComposerBarInner: FC<{
 
   // structured_plan：轻量折叠条，不伪装审批卡
   return (
-    <div className="mb-2 overflow-hidden rounded-[18px] border border-card-border bg-card">
+    <div className="cute-composer-bar-enter mb-2 overflow-hidden rounded-[18px] border border-card-border bg-card">
       <button
         type="button"
         onClick={() => setMinimized((v) => !v)}

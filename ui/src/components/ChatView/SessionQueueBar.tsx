@@ -2,6 +2,8 @@ import { FC, memo, useId, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { ChevronDownIcon, PencilIcon, PlayIcon, RotateCcwIcon, Rows3Icon, XIcon } from "lucide-react";
 import { toast } from "sonner";
+import { AnimatePresence, motion } from "motion/react";
+import { DURATION, EASE_OUT } from "@/lib/motion";
 
 import type { ConversationSessionState } from "@/conversation/protocol/rows";
 import { sessionInboxApi } from "@/services/sessionInbox";
@@ -125,7 +127,7 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
   };
 
   return (
-    <div className="mb-2 overflow-hidden rounded-xl bg-chat-surface/95 shadow-sm">
+    <div className="cute-composer-bar-enter mb-2 overflow-hidden rounded-xl bg-chat-surface/95 shadow-sm">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
@@ -154,16 +156,23 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
           </div>
         </div>
         <ChevronDownIcon
-          className={`size-4 shrink-0 text-chat-text-soft transition-transform ${
+          className={`size-4 shrink-0 text-chat-text-soft transition-transform duration-[var(--duration-feedback)] ${
             open ? "rotate-180" : ""
           }`}
         />
       </button>
       {open ? (
+        <div className="cute-expand-enter">
         <div id={listId} className="border-t border-chat-border/60">
+          <AnimatePresence initial={false} mode="popLayout">
           {items.map((item) => (
-            <div
+            <motion.div
               key={item.itemId}
+              layout
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: DURATION.quick, ease: EASE_OUT }}
               className="flex items-start gap-2 px-3 py-2 text-ui-sm"
             >
               <span className="mt-0.5 shrink-0 rounded-full bg-chat-surface-muted px-1.5 py-0.5 font-normal text-chat-text-soft">
@@ -237,8 +246,10 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
                   取消
                 </button>
               ) : null}
-            </div>
+            </motion.div>
           ))}
+          </AnimatePresence>
+        </div>
         </div>
       ) : null}
     </div>

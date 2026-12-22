@@ -83,7 +83,7 @@ export const AskUserToolCall = memo(function AskUserToolCall({
           )}
         </div>
       ) : (
-        <div className="rounded-xl border border-border bg-surface px-3 py-2 font-mono text-ui-base whitespace-pre-wrap break-words">
+        <div className="cute-tool-detail px-3 py-3 font-mono text-ui-base whitespace-pre-wrap break-words">
           {rawLines.map((line, i) => (
             <div key={`${i}-${line.slice(0, 12)}`}>{line}</div>
           ))}

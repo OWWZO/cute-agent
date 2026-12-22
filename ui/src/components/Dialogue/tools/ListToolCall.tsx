@@ -100,7 +100,7 @@ export const ListToolCall = memo(function ListToolCall({
     >
       <div className="mb-2 space-y-2">
         {items.length > 0 ? (
-          <div className="space-y-0.5 rounded-xl border border-border bg-panel px-3 py-1.5">
+          <div className="space-y-0.5 cute-tool-detail px-3 py-3">
             {items.map((item, index) => (
               <div
                 key={`${item.title}-${index}`}
@@ -138,7 +138,7 @@ export const ListToolCall = memo(function ListToolCall({
             ))}
           </div>
         ) : (
-          <div className="rounded-xl border border-border bg-card px-3 py-2">
+          <div className="cute-tool-detail px-3 py-3">
             <p className="text-ui-base text-foreground-subtle">
               {display.emptyText || "没有结果"}
             </p>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CheckIcon, CopyIcon } from "lucide-react";
+import { CopyFeedbackIcon } from "@/components/CopyFeedbackIcon";
 import { cn } from "@/lib/utils";
 
 /**
@@ -53,11 +53,7 @@ export function ToolCopyButton({
       title={copied ? "已复制" : `复制${label}`}
       onClick={() => void handleCopy()}
     >
-      {copied ? (
-        <CheckIcon aria-hidden />
-      ) : (
-        <CopyIcon aria-hidden />
-      )}
+      <CopyFeedbackIcon copied={copied} className="size-3.5" />
       <span aria-live="polite">{copied ? "已复制" : "复制"}</span>
     </button>
   );

@@ -108,7 +108,7 @@ export const McpToolCall = memo(function McpToolCall({
       <div className="mb-2 space-y-3 py-1" data-testid="mcp-expanded-content">
         {hasProgress ? (
           <p
-            className="break-words rounded-xl border border-border bg-card px-3 py-2 text-ui-base text-foreground-subtle"
+            className="break-words cute-tool-detail px-3 py-3 text-ui-base text-foreground-subtle"
             data-testid="mcp-progress-surface"
           >
             {progressText || "处理中"}
@@ -127,14 +127,14 @@ export const McpToolCall = memo(function McpToolCall({
           </section>
         ) : compactResult ? (
           <p
-            className="break-words rounded-xl border border-border bg-card px-3 py-2 text-ui-base text-foreground-subtle"
+            className="break-words cute-tool-detail px-3 py-3 text-ui-base text-foreground-subtle"
             data-testid="mcp-result-surface"
           >
             {resultText}
           </p>
         ) : resultText ? (
           <div
-            className="max-h-72 overflow-auto rounded-xl border border-border bg-card"
+            className="max-h-72 overflow-auto cute-tool-detail"
             data-testid="mcp-result-surface"
           >
             <CodeBlock
@@ -166,7 +166,7 @@ export const McpToolCall = memo(function McpToolCall({
           </div>
         ) : model.status === "running" ? (
           <p
-            className="break-words rounded-xl border border-border bg-card px-3 py-2 text-ui-base text-foreground-subtle"
+            className="break-words cute-tool-detail px-3 py-3 text-ui-base text-foreground-subtle"
             data-testid="mcp-pending-surface"
           >
             调用中…
@@ -225,7 +225,7 @@ export const McpToolCall = memo(function McpToolCall({
                     {parametersJson ? (
                       <ToolParametersView value={parametersJson} />
                     ) : (
-                      <div className="max-h-72 overflow-auto rounded-xl border border-border bg-card px-3 py-2">
+                      <div className="max-h-72 overflow-auto cute-tool-detail px-3 py-3">
                         <pre className="whitespace-pre-wrap break-words font-mono text-ui-base text-foreground-subtle">
                           {typeof parameters === "string"
                             ? parameters

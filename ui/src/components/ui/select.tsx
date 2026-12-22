@@ -59,6 +59,7 @@ function SelectContent({
   children,
   position = "item-aligned",
   align = "center",
+  sideOffset = 4,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
   return (
@@ -66,9 +67,10 @@ function SelectContent({
       <SelectPrimitive.Content
         data-slot="select-content"
         data-align-trigger={position === "item-aligned"}
-        className={cn("relative z-50 max-h-(--radix-select-content-available-height) min-w-36 origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto apple-material-menu text-popover-foreground duration-[var(--duration-dropdown)] ease-[var(--ease-out)] data-[align-trigger=true]:animate-none apple-layer-enter data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95", position ==="popper"&&"data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1", className )}
+        className={cn("relative z-50 max-h-(--radix-select-content-available-height) min-w-36 origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto apple-material-menu text-popover-foreground duration-[var(--duration-dropdown)] ease-[var(--ease-out)] data-[align-trigger=true]:animate-none apple-layer-enter data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95", className )}
         position={position}
         align={align}
+        sideOffset={sideOffset}
         {...props}
       >
         <SelectScrollUpButton />

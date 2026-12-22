@@ -72,7 +72,7 @@ const SessionTaskComposerBar: FC<SessionTaskComposerBarProps> = memo(
     }`;
 
     return (
-      <div className="mb-2 overflow-hidden rounded-xl bg-chat-surface/95 shadow-sm">
+      <div className="cute-composer-bar-enter mb-2 overflow-hidden rounded-xl bg-chat-surface/95 shadow-sm">
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
@@ -111,6 +111,7 @@ const SessionTaskComposerBar: FC<SessionTaskComposerBarProps> = memo(
         </button>
 
         {open ? (
+          <div className="cute-expand-enter">
           <ul
             id={listId}
             className="flex flex-col gap-1 border-t border-chat-border/30 px-3 py-2.5"
@@ -141,6 +142,7 @@ const SessionTaskComposerBar: FC<SessionTaskComposerBarProps> = memo(
               </li>
             ))}
           </ul>
+          </div>
         ) : null}
       </div>
     );

@@ -10,14 +10,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  CopyIcon,
-  CheckIcon,
   ClipboardCheckIcon,
   Undo2Icon,
   MoreHorizontalIcon,
   RotateCcwIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { CopyFeedbackIcon } from "@/components/CopyFeedbackIcon";
 import { copyToClipboard } from "@/utils";
 export type MessageToolbarProps = {
   response?: string;
@@ -62,9 +61,7 @@ export const MessageToolbar: FC<MessageToolbarProps> = ({
     <MessageActions className={cn("mt-2", alwaysVisible && "opacity-100")}>
       {response ? (
         <MessageAction tooltip="复制" onClick={handleCopy}>
-          {copied
-            ? <CheckIcon className="size-4" />
-            : <CopyIcon className="size-4" />}
+          <CopyFeedbackIcon copied={copied} />
         </MessageAction>
       ) : null}
       {onUndo ? (

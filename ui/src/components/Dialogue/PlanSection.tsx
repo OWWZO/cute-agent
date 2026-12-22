@@ -90,11 +90,11 @@ export const PlanSection: FC<PlanSectionProps> = memo(({
         y: 0
       }}
       transition={enterTransition(reduce)}
-      className="overflow-hidden rounded-xl bg-chat-surface-soft/90 px-4 py-4 shadow-sm ring-0"
+      className="overflow-hidden rounded-xl bg-chat-surface-soft/60 px-4 py-4 ring-0"
     >
       <div className="mb-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-chat-surface/95 text-chat-text-soft shadow-xs">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-chat-surface/95 text-chat-text-soft">
             <Layers className="h-5 w-5" strokeWidth={1.75} />
           </div>
           <div className="min-w-0">
@@ -135,7 +135,7 @@ export const PlanSection: FC<PlanSectionProps> = memo(({
           </div>
         </div>
       </div>
-      <div className="space-y-2.5">
+      <div className="">
         {plan.stages.map((stage, index) => {
           const status = plan.stepStatus[index];
           const tone = resolvePlanStepTone(status);
@@ -157,10 +157,10 @@ export const PlanSection: FC<PlanSectionProps> = memo(({
                 undefined,
                 staggerDelay(index, 0.06, 0.36)
               )}
-              className="rounded-xl bg-chat-surface/75 px-3 py-3 shadow-xs"
+              className="border-t border-chat-border/50 px-1 py-3 first:border-t-0"
             >
               <div className="flex items-start gap-3">
-                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-chat-surface-muted text-ui-sm font-semibold tabular-nums text-chat-text-soft">
+                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-sm bg-chat-surface-muted text-ui-sm font-semibold tabular-nums text-chat-text-soft">
                   {index + 1}
                 </span>
                 <div className="min-w-0 flex-1">

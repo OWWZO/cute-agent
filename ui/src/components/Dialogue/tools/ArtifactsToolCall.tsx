@@ -123,7 +123,7 @@ export const ArtifactsToolCall = memo(function ArtifactsToolCall({
           ) : null}
           {!imageTool && nonImageFiles.length > 0 ? (
             <div
-              className="flex flex-wrap gap-x-4 gap-y-1.5 rounded-xl border border-border bg-panel px-3 py-2"
+              className="flex flex-wrap gap-x-4 gap-y-1.5 cute-tool-detail px-3 py-3"
               data-testid="artifacts-file-list"
             >
               {nonImageFiles.map((file, index) => {
@@ -141,7 +141,7 @@ export const ArtifactsToolCall = memo(function ArtifactsToolCall({
           ) : null}
           {showText ? (
             <div
-              className="whitespace-pre-wrap break-words rounded-xl border border-border bg-panel px-3 py-2 font-sans text-ui-base leading-6 text-foreground"
+              className="whitespace-pre-wrap break-words cute-tool-detail px-3 py-3 font-sans text-ui-base leading-6 text-foreground"
               data-testid="artifacts-text"
             >
               {text}

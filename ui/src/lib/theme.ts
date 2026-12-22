@@ -28,9 +28,20 @@ export function applyTheme(pref: ThemePreference = preference) {
   const dark = resolveDark(pref);
   const root = document.documentElement;
   if (!root) return;
+  const changed = root.classList.contains("dark") !== dark;
+  // 切换帧禁用全部 transition：整屏同帧翻色，不出现按钮渐变、表面瞬切
+  if (changed) root.dataset.themeSwitching = "true";
   root.classList.toggle("dark", dark);
   root.dataset.theme = dark ? "dark" : "light";
   root.style.colorScheme = dark ? "dark" : "light";
+  if (changed) {
+    const clear = () => { delete root.dataset.themeSwitching; };
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => requestAnimationFrame(clear));
+    } else {
+      setTimeout(clear, 0);
+    }
+  }
 }
 
 export function setThemePreference(next: ThemePreference) {

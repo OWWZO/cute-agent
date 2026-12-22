@@ -143,7 +143,7 @@ export default function FeaturedConversationCard(
       <CardShell
         href={href}
         onSelect={handleSelect}
-        className="group flex w-full items-stretch gap-4 rounded-xl bg-chat-surface p-3 text-left shadow-sm transition-[box-shadow,transform,background-color] duration-[var(--duration-base)] ease-out hover:bg-chat-surface-soft/50 hover:shadow-md hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:translate-none motion-reduce:active:scale-100 sm:gap-5 sm:p-4"
+        className="group flex w-full items-stretch gap-4 rounded-xl bg-chat-surface p-3 text-left shadow-sm transition-[transform,background-color] duration-[var(--duration-base)] ease-out hover:bg-chat-surface-soft/50 hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:translate-none motion-reduce:active:scale-100 sm:gap-5 sm:p-4"
       >
         <div
           className={`relative h-20 w-20 shrink-0 overflow-hidden rounded-md sm:h-24 sm:w-28 ${PLACEHOLDER_GRADIENT}`}
@@ -185,7 +185,7 @@ export default function FeaturedConversationCard(
   const surfaceClass =
     surface === "plain"
       ? "border border-chat-border"
-      : "shadow-sm hover:shadow-md";
+      : "shadow-sm";
 
   return (
     <CardShell
