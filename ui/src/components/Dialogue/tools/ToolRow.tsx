@@ -221,14 +221,14 @@ export function ToolRow({
     }
     if (expandable) {
       onToggle?.();
-      pinScroll();
+      pinScroll({ expanding: !open });
     }
   };
 
   const handleToggleClick = (event: { stopPropagation: () => void }) => {
     event.stopPropagation();
     onToggle?.();
-    pinScroll();
+    pinScroll({ expanding: !open });
   };
 
   const statusWord = STATUS_WORD[status];

@@ -8,19 +8,64 @@ import type {
   MouseEvent as ReactMouseEvent,
   MouseEventHandler,
 } from "react";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom";
+import { registerStickScroller } from "@/hooks/usePinScrollOnToggle";
 
 export type ConversationProps = ComponentProps<typeof StickToBottom>;
 
-export const Conversation = ({ className, ...props }: ConversationProps) => (
+/**
+ * 给真实滚动容器打标识并注册贴底控制函数。
+ *
+ * 库注入的滚动 div 本身没有可识别的 class / data 属性，展开钉住钩子
+ * （usePinScrollOnToggle）此前找不到它、一直在空转。这里在容器挂载后
+ * 补 `data-stick-to-bottom`、关掉浏览器原生 overflow-anchor（防与钩子
+ * 双重补偿），并把 stopScroll / scrollToBottom 注册给钩子：
+ * 手动展开时先解除贴底、动画结束仍贴底时再恢复跟随。
+ */
+function StickScrollerBridge() {
+  const { scrollRef, stopScroll, scrollToBottom } =
+    useStickToBottomContext();
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) {
+      return;
+    }
+    scroller.dataset.stickToBottom = "";
+    const previousOverflowAnchor = scroller.style.overflowAnchor;
+    scroller.style.overflowAnchor = "none";
+    const unregister = registerStickScroller(scroller, {
+      stopScroll,
+      scrollToBottom,
+    });
+    return () => {
+      unregister();
+      delete scroller.dataset.stickToBottom;
+      scroller.style.overflowAnchor = previousOverflowAnchor;
+    };
+  }, [scrollRef, stopScroll, scrollToBottom]);
+  return null;
+}
+
+export const Conversation = ({
+  className,
+  children,
+  ...props
+}: ConversationProps) => (
   <StickToBottom
     className={cn("relative flex-1 overflow-y-hidden", className)}
     initial="instant"
     resize="instant"
     role="log"
     {...props}
-  />
+  >
+    {(context) => (
+      <>
+        <StickScrollerBridge />
+        {typeof children === "function" ? children(context) : children}
+      </>
+    )}
+  </StickToBottom>
 );
 
 export type ConversationContentProps = ComponentProps<

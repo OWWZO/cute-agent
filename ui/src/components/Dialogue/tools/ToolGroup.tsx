@@ -53,8 +53,8 @@ export function ToolGroup({
         aria-expanded={open}
         aria-label={`${title}（${count} 个工具）`}
         onClick={() => {
+          pinScroll({ expanding: !open });
           setOpen((v) => !v);
-          pinScroll();
         }}
       >
         <span className="cute-tool-group-title">{title}</span>

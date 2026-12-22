@@ -15,6 +15,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { usePinScrollOnToggle } from "@/hooks/usePinScrollOnToggle";
 
 type ThinkingBlockProps = {
   text: string;
@@ -218,6 +219,7 @@ export const ThinkingBlock = memo(function ThinkingBlock({
   className,
 }: ThinkingBlockProps) {
   const bodyRef = useRef<HTMLPreElement | null>(null);
+  const [headRef, pinScroll] = usePinScrollOnToggle<HTMLButtonElement>();
   const scrollFrameRef = useRef<number | null>(null);
   const streamEndTimerRef = useRef<number | null>(null);
   const scrollStateRef = useRef<ThinkingScrollState>({
@@ -273,9 +275,12 @@ export const ThinkingBlock = memo(function ThinkingBlock({
     }
     streamEndTimerRef.current = window.setTimeout(() => {
       streamEndTimerRef.current = null;
+      // 自动收起不解除贴底；标题已在视口上方时补偿下方阅读位置，
+      // 避免用户上滑看正文时内容被收起的思考块往上拽。
+      pinScroll({ mode: "below" });
       setOpen(false);
     }, STREAM_END_SETTLE_MS);
-  }, [autoCollapseOnStreamEnd, streaming, text]);
+  }, [autoCollapseOnStreamEnd, pinScroll, streaming, text]);
 
   useEffect(() => {
     return () => {
@@ -355,8 +360,9 @@ export const ThinkingBlock = memo(function ThinkingBlock({
       streamEndTimerRef.current = null;
     }
     userToggledRef.current = true;
+    pinScroll({ expanding: next });
     setOpen(next);
-  }, []);
+  }, [pinScroll]);
 
   /**
    * 只做冒泡拦截，**不要** `preventDefault`：
@@ -428,6 +434,7 @@ export const ThinkingBlock = memo(function ThinkingBlock({
       <Collapsible open={open} onOpenChange={handleOpenChange}>
         <CollapsibleTrigger asChild>
           <button
+            ref={headRef}
             type="button"
             className="cute-thinking-trigger group/thinking"
             onClick={handleTriggerClick}

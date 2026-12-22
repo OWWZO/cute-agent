@@ -27,6 +27,7 @@ import {
   Collapsible,
   CollapsibleContent,
 } from "@/components/ui/collapsible";
+import { usePinScrollOnToggle } from "@/hooks/usePinScrollOnToggle";
 import { parseComposerPromptContexts } from "@/lib/promptContexts";
 
 import type { ConversationRow } from "../protocol/rows";
@@ -322,6 +323,8 @@ export const ConversationTurnView = memo(function ConversationTurnView({
     hiddenTrajectory ||
     (needsTrajectoryProbe && Boolean(onLoadTrajectory));
   const [trajectoryLoading, setTrajectoryLoading] = useState(false);
+  const [processHeadRef, pinProcessScroll] =
+    usePinScrollOnToggle<HTMLDivElement>();
   const trajectoryRequestedRef = useRef(false);
   useEffect(() => {
     if (replayInstanceId) {
@@ -339,6 +342,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
   }, [hiddenTrajectory, needsTrajectoryProbe, onLoadTrajectory, unit.turnId]);
   const handleProcessToggle = useCallback(
     (next: boolean) => {
+      pinProcessScroll({ expanding: next });
       setProcessOpen(next);
       if (!next) {
         return;
@@ -346,7 +350,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
       trajectoryRequestedRef.current = true;
       loadTrajectory();
     },
-    [loadTrajectory]
+    [loadTrajectory, pinProcessScroll]
   );
   // 终态轮（停止/失败）默认展开；summary 首屏只有轮头+终答时，
   // 必须主动补拉一次完整轨迹，否则用户看到的是一个永远空白的过程区。
@@ -428,7 +432,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
           />
         </div>
       ) : (
-        <div className="mt-2 w-full">
+        <div ref={processHeadRef} className="mt-2 w-full">
           <ReplayDisclosure
             requestId={unit.turnId}
             status={turnRunStatus}

@@ -6,6 +6,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { usePinScrollOnToggle } from "@/hooks/usePinScrollOnToggle";
 import { ToolCopyButton } from "./ToolCopyButton";
 import { ToolJsonBlock, parseToolJson } from "./ToolJsonBlock";
 
@@ -131,6 +132,7 @@ export function ToolCallDetails({
   children,
 }: ToolCallDetailsProps) {
   const [open, setOpen] = useState(false);
+  const [headRef, pinScroll] = usePinScrollOnToggle<HTMLButtonElement>();
   const parameterValue = useMemo(() => {
     if (parameters !== undefined && parameters !== null) {
       return parseToolJson(parameters) ?? parameters;
@@ -153,10 +155,14 @@ export function ToolCallDetails({
     <Collapsible
       className="group/details"
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => {
+        pinScroll({ expanding: next });
+        setOpen(next);
+      }}
     >
       <CollapsibleTrigger asChild>
         <button
+          ref={headRef}
           type="button"
           className="cute-tool-details-trigger -ml-2 inline-flex min-h-7 items-center gap-1 rounded-md px-2 py-1 text-ui-sm text-foreground-subtle transition-colors hover:text-foreground"
           aria-expanded={open}
