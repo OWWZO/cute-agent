@@ -1,4 +1,4 @@
-import { memo, useState, useCallback, useRef } from "react";
+import { memo, useState, useCallback, useEffect, useRef } from "react";
 import {
   defaultRangeExtractor,
   useVirtualizer,
@@ -449,6 +449,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [hoveredSessionId, setHoveredSessionId] = useState<string | null>(null);
   const [focusedSessionId, setFocusedSessionId] = useState<string | null>(null);
   const [, setScrollElement] = useState<HTMLDivElement | null>(null);
@@ -566,6 +567,22 @@ const ConversationSidebar = memo(function ConversationSidebar(
     setSearchQuery("");
     onSearchSessions("");
   }, [onSearchSessions]);
+
+  // 搜索框常驻挂载只靠 grid 行高收起，autoFocus 只在挂载时生效，
+  // 打开时必须显式聚焦，否则键盘输入落不到搜索框。
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus();
+  }, [searchOpen]);
+
+  const handleSearchKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLInputElement>) => {
+      if (event.key === "Escape") {
+        setSearchOpen(false);
+        clearSearch();
+      }
+    },
+    [clearSearch]
+  );
 
   const handleSearchChange = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -1017,11 +1034,12 @@ const ConversationSidebar = memo(function ConversationSidebar(
             >
               <div className="relative mt-2">
                 <input
+                  ref={searchInputRef}
                   type="text"
                   value={searchQuery}
                   onChange={handleSearchChange}
+                  onKeyDown={handleSearchKeyDown}
                   placeholder="搜索会话..."
-                  autoFocus={searchOpen}
                   tabIndex={searchOpen ? 0 : -1}
                   className="w-full rounded-lg border border-chat-border bg-chat-surface px-3 py-2 pr-8 text-ui-caption text-chat-text outline-none transition-colors placeholder:text-chat-text-soft focus:border-chat-border-strong"
                 />

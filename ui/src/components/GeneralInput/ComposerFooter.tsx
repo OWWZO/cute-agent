@@ -117,7 +117,7 @@ export default function ComposerFooter({
     subAgentCount > 0,
     showPlanToggle && forcePlanMode,
     showBtn && collaborationMode === "cluster",
-    showBtn && thinking,
+    supportsThinking && thinking,
   ].filter(Boolean).length;
 
   const renderSubmitControl = () => {
@@ -253,18 +253,22 @@ export default function ComposerFooter({
               <NetworkIcon className="size-3.5 shrink-0" />
               <span className="cute-composer-tool-label truncate">集群模式</span>
             </button>
-            <ThinkingToggle
-              supported={supportsThinking}
-              thinking={thinking}
-              effort={thinkingEffort}
-              disabled={disabled}
-              open={thinkingMenuOpen}
-              onOpenChange={setThinkingMenuOpen}
-              triggerClassName={toolBtnClassName}
-              onChange={onThinkingChange}
-            />
           </>
         ) : null}
+
+        {/* 思考是逐轮控制、只看当前模型是否支持，不跟集群模式一起
+            被 showBtn 门控：会话页 showBtn=false 时切到支持思考的
+            模型也必须能开（与模型选择器不进高级工具条同一理由）。 */}
+        <ThinkingToggle
+          supported={supportsThinking}
+          thinking={thinking}
+          effort={thinkingEffort}
+          disabled={disabled}
+          open={thinkingMenuOpen}
+          onOpenChange={setThinkingMenuOpen}
+          triggerClassName={toolBtnClassName}
+          onChange={onThinkingChange}
+        />
           </div>
         </div>
 

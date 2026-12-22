@@ -22,14 +22,30 @@ const matchesSelectedModel = (model: CatalogModelRecord, value: string) =>
   model.modelId === value || model.modelName === value;
 
 /**
- * 展示名剥掉分组/供应商前缀（group/model、[group] model），
- * 原始 modelId 仍保留在菜单副标题里可核对。
+ * 展示名剥掉分组/供应商前缀（group/model、[group] model）；
+ * 标题与副标题都走这里，原始 modelId 只留在 title 提示里可核对。
  */
 export function displayModelName(raw: string): string {
   const trimmed = raw.trim().replace(/^\[[^\]]+\]\s*/, "");
   const slash = trimmed.lastIndexOf("/");
   const name = slash >= 0 ? trimmed.slice(slash + 1).trim() : trimmed;
   return name || raw.trim();
+}
+
+/**
+ * 菜单副标题：modelId 剥前缀后若只剩 group 这类分组占位、或与标题
+ * 重复，就不再展示，只留思考/上下文信息（原始 id 在 title 里核对）。
+ */
+export function modelMenuSubtitle(model: CatalogModelRecord): string {
+  const title = displayModelName(model.modelName || model.modelId);
+  const idPart = displayModelName(model.modelId);
+  const parts: string[] = [];
+  if (idPart && idPart !== "group" && idPart !== title) parts.push(idPart);
+  if (model.supportsThinking) parts.push("思考");
+  if (model.contextWindow) {
+    parts.push(`${(model.contextWindow / 1000).toFixed(0)}k`);
+  }
+  return parts.join(" · ");
 }
 
 const ModelPicker: CuteType.FC<Props> = ({
@@ -100,12 +116,11 @@ const ModelPicker: CuteType.FC<Props> = ({
                   <span className="block text-ui-base font-medium text-foreground">
                     {displayModelName(m.modelName || m.modelId)}
                   </span>
-                  <span className="mt-0.5 block text-ui-xs leading-4 text-foreground-subtle">
-                    {m.modelId}
-                    {m.supportsThinking ? " · 思考" : ""}
-                    {m.contextWindow
-                      ? ` · ${(m.contextWindow / 1000).toFixed(0)}k`
-                      : ""}
+                  <span
+                    className="mt-0.5 block text-ui-xs leading-4 text-foreground-subtle"
+                    title={m.modelId}
+                  >
+                    {modelMenuSubtitle(m)}
                   </span>
                 </span>
                 {active ? (
