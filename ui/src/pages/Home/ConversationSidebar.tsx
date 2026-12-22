@@ -24,6 +24,7 @@ import {
   Wrench,
   ChevronRight,
   ClipboardCheck,
+  Keyboard,
   Network,
   Monitor,
   Moon,
@@ -63,6 +64,11 @@ import { toastErrorWithRetry } from "@/lib/toastActions";
 import TaskFileSidebar, { type WorkspaceFileItem } from "@/components/ActionView/TaskFileSidebar";
 
 import ConversationSessionActionMenu from "./ConversationSessionActionMenu";
+import { CommandPalette, type PaletteCommand } from "./CommandPalette";
+import {
+  KeyboardShortcutsDialog,
+  resolveGlobalShortcut,
+} from "./KeyboardShortcuts";
 import { canFeatureConversationSession } from "./featuredConversationAdminModel";
 import type { SidebarView } from "./sidebarViews";
 import { useSessionTree, type SessionTreeApi } from "./useSessionTree";
@@ -517,6 +523,8 @@ const ConversationSidebar = memo(function ConversationSidebar(
   } = props;
 
   const [searchOpen, setSearchOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
   // 搜索键盘导航高亮下标：方向键移动、回车打开高亮（无高亮开第一条）。
@@ -683,29 +691,96 @@ const ConversationSidebar = memo(function ConversationSidebar(
     if (searchOpen) searchInputRef.current?.focus();
   }, [searchOpen]);
 
-  // Cmd/Ctrl+K：打开侧栏搜索并聚焦全选（placeholder 标 ⌘K 让它可发现）。
+  // 全局快捷键最小集：⌘K 命令面板 / ⌘⇧O 新建 / ⌘/ 与 ? 说明。
+  // 面板与侧栏内联搜索共用 onSearchSessions，关闭面板时恢复内联搜索词，
+  // 两条搜索链路互不串状态。其他弹窗打开时不抢键。
+  const handlePaletteOpenChange = useCallback(
+    (next: boolean) => {
+      setPaletteOpen(next);
+      if (!next) {
+        onSearchSessions(searchQuery);
+      }
+    },
+    [onSearchSessions, searchQuery]
+  );
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        (event.metaKey || event.ctrlKey) &&
-        !event.altKey &&
-        event.key.toLowerCase() === "k"
-      ) {
-        // 弹窗打开时不抢焦点到侧栏搜索。
-        if (document.querySelector('[role="dialog"], [role="alertdialog"]')) {
-          return;
-        }
+      const action = resolveGlobalShortcut(event);
+      if (!action) return;
+      const otherDialogOpen =
+        !paletteOpen &&
+        !shortcutsOpen &&
+        Boolean(
+          document.querySelector('[role="dialog"], [role="alertdialog"]')
+        );
+      if (otherDialogOpen) return;
+      if (action === "palette") {
         event.preventDefault();
+        handlePaletteOpenChange(!paletteOpen);
+      } else if (action === "new-chat") {
+        if (paletteOpen || shortcutsOpen) return;
+        event.preventDefault();
+        handleNewChat();
+      } else {
+        event.preventDefault();
+        setShortcutsOpen((previous) => !previous);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleNewChat, handlePaletteOpenChange, paletteOpen, shortcutsOpen]);
+
+  const paletteCommands: PaletteCommand[] = [
+    {
+      id: "new-chat",
+      label: "新建任务",
+      keywords: "new chat 新建会话",
+      shortcut: "⌘⇧O",
+      icon: <SquarePen />,
+      run: handleNewChat,
+    },
+    {
+      id: "keyboard-shortcuts",
+      label: "键盘快捷键",
+      keywords: "shortcuts 快捷键 help",
+      shortcut: "⌘/",
+      icon: <Keyboard />,
+      run: () => setShortcutsOpen(true),
+    },
+    ...navItems.map((item) => {
+      const Icon = item.icon;
+      return {
+        id: `view:${item.key}`,
+        label: `切换到${item.label}`,
+        keywords: item.key,
+        icon: <Icon />,
+        run: () => handleChangeView(item.key),
+      };
+    }),
+    {
+      id: "sidebar-search",
+      label: "在侧栏搜索会话",
+      keywords: "search 搜索",
+      icon: <Search />,
+      run: () => {
         setSearchOpen(true);
         requestAnimationFrame(() => {
           searchInputRef.current?.focus();
           searchInputRef.current?.select();
         });
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+      },
+    },
+    ...THEME_OPTIONS.map((option) => {
+      const Icon = option.icon;
+      return {
+        id: `theme:${option.value}`,
+        label: `主题：${option.label}`,
+        keywords: "theme 主题",
+        icon: <Icon />,
+        run: () => setThemePreference(option.value),
+      };
+    }),
+  ];
 
   const handleSearchKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -1227,11 +1302,26 @@ const ConversationSidebar = memo(function ConversationSidebar(
                     ? "bg-sidebar-hover text-chat-text"
                     : "text-chat-text-soft"
                 )}
-                aria-label="搜索会话（⌘K）"
-                aria-keyshortcuts="Meta+K Control+K"
-                title="搜索会话 ⌘K"
+                aria-label="搜索会话"
+                title="搜索会话"
               >
                 <Search className="h-[18px] w-[18px]" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaletteOpen(true)}
+                {...chromeHoverProps("command-palette")}
+                className={cn(
+                  "inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors",
+                  hoveredChromeKey === "command-palette"
+                    ? "bg-sidebar-hover text-chat-text"
+                    : "text-chat-text-soft"
+                )}
+                aria-label="命令面板（⌘K）"
+                aria-keyshortcuts="Meta+K Control+K"
+                title="命令面板 ⌘K"
+              >
+                <Keyboard className="h-[18px] w-[18px]" />
               </button>
             </>
           ) : null}
@@ -1259,6 +1349,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
           <button
             type="button"
             onClick={handleNewChat}
+            aria-keyshortcuts="Meta+Shift+O Control+Shift+O"
             {...chromeHoverProps("new-chat")}
             className={cn(
               "flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-ui-base font-medium transition-colors",
@@ -1293,12 +1384,10 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 }}
                 onKeyDown={handleSearchKeyDown}
                 onEscape={closeSearch}
-                placeholder="搜索会话… ⌘K"
+                placeholder="搜索会话…"
                 aria-label="搜索会话"
-                aria-keyshortcuts="Meta+K Control+K"
                 resultCount={searching ? filteredSessions.length : undefined}
                 tabIndex={searchOpen ? 0 : -1}
-                className="py-2"
               />
             </div>
           </div>
@@ -1569,6 +1658,21 @@ const ConversationSidebar = memo(function ConversationSidebar(
           </div>
         </>
       )}
+      <CommandPalette
+        open={paletteOpen}
+        onOpenChange={handlePaletteOpenChange}
+        commands={paletteCommands}
+        recentSessions={recentSessions}
+        searchResults={searchResults}
+        searchLoading={searchLoading}
+        searchError={searchError}
+        onSearchSessions={onSearchSessions}
+        onSelectSession={handleSelectSession}
+      />
+      <KeyboardShortcutsDialog
+        open={shortcutsOpen}
+        onOpenChange={setShortcutsOpen}
+      />
     </div>
   );
 });

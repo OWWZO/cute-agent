@@ -854,7 +854,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                             }
                             value={editor.responsesPath}
                             disabled={editorLocked}
-                            className="h-10 font-mono text-ui-caption"
+                            className="font-mono text-ui-caption"
                             placeholder="/responses"
                             onChange={(e) =>
                               patchEditor({ responsesPath: e.target.value })
@@ -943,7 +943,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                           }
                           value={editor.modelName}
                           disabled={editorLocked}
-                          className="h-10 font-mono text-ui-caption"
+                          className="font-mono text-ui-caption"
                           placeholder="gpt-4o / claude-3-5-sonnet"
                           onChange={(e) =>
                             patchEditor({
@@ -968,7 +968,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                           }
                           value={editor.modelId}
                           disabled
-                          className="h-10 bg-surface-sunken font-mono text-ui-caption text-text-muted"
+                          className="bg-surface-sunken font-mono text-ui-caption text-text-muted"
                         />
                       </Field>
                       <Field
@@ -979,7 +979,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                           type="password"
                           value={editor.apiKey}
                           disabled={editorLocked}
-                          className="h-10 font-mono text-ui-caption"
+                          className="font-mono text-ui-caption"
                           placeholder="sk-…"
                           onChange={(e) =>
                             patchEditor({ apiKey: e.target.value })
@@ -990,7 +990,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                         <Input
                           value={editor.completionsPath}
                           disabled={editorLocked}
-                          className="h-10 font-mono text-ui-caption"
+                          className="font-mono text-ui-caption"
                           onChange={(e) =>
                             patchEditor({ completionsPath: e.target.value })
                           }
@@ -1000,7 +1000,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                         <Input
                           value={editor.modelType}
                           disabled={editorLocked}
-                          className="h-10 text-ui-caption"
+                          className="text-ui-caption"
                           placeholder="openai / deepseek / claude"
                           onChange={(e) =>
                             patchEditor({ modelType: e.target.value })
@@ -1047,7 +1047,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                           type="number"
                           value={editor.contextWindow ?? ""}
                           disabled={editorLocked}
-                          className="h-10 text-ui-caption"
+                          className="text-ui-caption"
                           placeholder="如 128000"
                           onChange={(e) => {
                             const raw = e.target.value.trim();

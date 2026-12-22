@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { InlineError } from "@/components/ui/alert";
 import {
   PromptInput,
@@ -99,6 +105,21 @@ export function shouldHandleComposerEnter(event: {
   shiftKey: boolean;
 }): boolean {
   return event.key === "Enter" && !event.shiftKey;
+}
+
+/** 在光标 / 选区处插入换行，返回新值与插入后光标位置（受长度上限约束）。 */
+export function insertComposerNewline(
+  value: string,
+  selectionStart: number,
+  selectionEnd: number,
+  maxChars: number = MAX_QUERY_CHARS
+): { value: string; caret: number } {
+  const start = Math.max(0, Math.min(selectionStart, value.length));
+  const end = Math.max(start, Math.min(selectionEnd, value.length));
+  const nextValue = (
+    value.slice(0, start) + "\n" + value.slice(end)
+  ).slice(0, maxChars);
+  return { value: nextValue, caret: Math.min(start + 1, nextValue.length) };
 }
 
 const GeneralInput: CuteType.FC<Props> = (props) => {
@@ -260,6 +281,27 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
     questionRef.current = nextDraft;
     setQuestion((previous) => (previous === nextDraft ? previous : nextDraft));
   }, [draftValue]);
+
+  // 输入栏随内容增高（Shift+Enter 换行 / 粘贴多行都算）：field-sizing
+  // 之外再显式量 scrollHeight 兜底，封顶 25vh 后内部滚动。CSS 的
+  // min-height 决定空输入高度，这里只写 height 不动 min-height。
+  const adjustTextareaHeight = useCallback(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    textarea.style.height = "auto";
+    const cap = Math.max(54, Math.floor(window.innerHeight * 0.25));
+    const nextHeight = Math.min(textarea.scrollHeight, cap);
+    textarea.style.height = `${nextHeight}px`;
+    textarea.style.overflowY =
+      textarea.scrollHeight > cap ? "auto" : "hidden";
+  }, []);
+  useLayoutEffect(() => {
+    adjustTextareaHeight();
+  }, [adjustTextareaHeight, question, size]);
+  useEffect(() => {
+    window.addEventListener("resize", adjustTextareaHeight);
+    return () => window.removeEventListener("resize", adjustTextareaHeight);
+  }, [adjustTextareaHeight]);
 
   useEffect(() => {
     const request = promptSelectionRequest;
@@ -571,28 +613,35 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
       }
     }
 
-    if (!shouldHandleComposerEnter(event)) return;
     if (tempData.current.compositing || event.nativeEvent.isComposing) return;
 
-    if (event.metaKey || event.ctrlKey) {
+    // Shift+Enter / Ctrl+Enter / Cmd+Enter 都显式在光标处插换行：不依赖
+    // textarea 原生行为（form 内可能被别处拦截），换行进 state 原样保留，
+    // 发送与气泡渲染（pre-wrap）都不会压成空格。
+    if (
+      event.key === "Enter" &&
+      (event.shiftKey || event.metaKey || event.ctrlKey)
+    ) {
       event.preventDefault();
       if (question.length >= MAX_QUERY_CHARS) {
         return;
       }
       const textarea = event.currentTarget;
-      const { selectionStart, selectionEnd } = textarea;
-      const nextValue = (
-        question.slice(0, selectionStart) + "\n" + question.slice(selectionEnd)
-      ).slice(0, MAX_QUERY_CHARS);
-      handleQuestionChange(nextValue);
+      const inserted = insertComposerNewline(
+        question,
+        textarea.selectionStart,
+        textarea.selectionEnd
+      );
+      handleQuestionChange(inserted.value);
       requestAnimationFrame(() => {
-        const caret = Math.min(selectionStart + 1, nextValue.length);
-        textarea.selectionStart = caret;
-        textarea.selectionEnd = caret;
+        textarea.selectionStart = inserted.caret;
+        textarea.selectionEnd = inserted.caret;
         textarea.focus();
       });
       return;
     }
+
+    if (!shouldHandleComposerEnter(event)) return;
 
     if (!canSubmit) {
       event.preventDefault();

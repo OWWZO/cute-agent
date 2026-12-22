@@ -96,7 +96,7 @@ export default function AgentProfilePicker({
             return (
               <DropdownMenuItem
                 key={agent.agentKey}
-                className="items-start gap-2.5 rounded-xl px-2 py-2.5 focus:bg-chat-surface-soft"
+                className="items-start gap-2.5 rounded-sm px-2 py-2.5 focus:bg-chat-surface-soft"
                 onSelect={() => onChange(agent.agentKey)}
               >
                 <span

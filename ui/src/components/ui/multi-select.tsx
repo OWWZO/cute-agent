@@ -72,7 +72,7 @@ export function MultiSelect({
           aria-expanded={open}
           disabled={disabled}
           className={cn(
-            "h-auto min-h-8 w-full justify-between gap-1 px-2 py-1 font-normal",
+            "h-auto min-h-10 w-full justify-between gap-1 rounded-md px-3.5 py-1 font-normal",
             className
           )}
         >

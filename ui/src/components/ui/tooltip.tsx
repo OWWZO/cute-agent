@@ -65,16 +65,32 @@ function TooltipContent({
 function SimpleTooltip({
   label,
   side = "top",
+  suppressed = false,
   children,
 }: {
   label: React.ReactNode
   side?: React.ComponentProps<typeof TooltipPrimitive.Content>["side"]
+  /**
+   * 触发器同时挂菜单时传菜单 open：菜单打开即收起 tooltip，且关闭后
+   * 焦点回到触发器 / 指针还停在上面时不立刻复活（受控 open 已落 false，
+   * 要等下一次 hover/focus 事件才再出），避免菜单关了 tooltip 还挂着。
+   */
+  suppressed?: boolean
   children: React.ReactElement
 }) {
+  const [open, setOpen] = React.useState(false)
+  React.useEffect(() => {
+    if (suppressed) setOpen(false)
+  }, [suppressed])
   if (label == null || label === "") return children
   return (
     <TooltipProvider>
-      <Tooltip>
+      <Tooltip
+        open={suppressed ? false : open}
+        onOpenChange={(next) => {
+          if (!suppressed) setOpen(next)
+        }}
+      >
         <TooltipTrigger asChild>{children}</TooltipTrigger>
         <TooltipContent side={side}>{label}</TooltipContent>
       </Tooltip>

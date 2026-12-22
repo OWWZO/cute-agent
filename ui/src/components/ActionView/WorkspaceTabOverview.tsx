@@ -119,7 +119,6 @@ export function WorkspaceTabOverview({
             value={query}
             onValueChange={setQuery}
             autoFocus
-            className="h-8"
           />
           <CommandList className="max-h-80">
             <CommandGroup heading="打开的标签页">
@@ -139,7 +138,7 @@ export function WorkspaceTabOverview({
                     }}
                     data-testid="workspace-tab-overview-row"
                     className={cn(
-                      "group/tab-row relative flex cursor-default select-none items-center gap-2 rounded-md px-2 py-1.5 text-ui-base outline-hidden",
+                      "group/tab-row relative flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-ui-base outline-hidden",
                       "data-[selected=true]:bg-selected data-[selected=true]:text-foreground",
                       active && "bg-selected text-foreground"
                     )}
@@ -202,7 +201,7 @@ export function WorkspaceTabOverview({
                 onCloseOther();
                 setOpen(false);
               }}
-              className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-ui-base text-foreground-subtle transition-colors hover:bg-surface-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+              className="flex w-full items-center rounded-sm px-2 py-1.5 text-left text-ui-base text-foreground-subtle transition-colors hover:bg-surface-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
             >
               关闭其他标签
             </button>
@@ -212,7 +211,7 @@ export function WorkspaceTabOverview({
                 onCloseAll();
                 setOpen(false);
               }}
-              className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-ui-base text-foreground-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
+              className="flex w-full items-center rounded-sm px-2 py-1.5 text-left text-ui-base text-foreground-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
             >
               关闭全部标签
             </button>

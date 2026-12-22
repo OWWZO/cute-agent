@@ -665,6 +665,9 @@ export type PromptInputTextareaProps = ComponentProps<
 
 export const PromptInputTextarea = ({
   onChange,
+  onKeyDown,
+  onCompositionStart,
+  onCompositionEnd,
   className,
   placeholder = "What would you like to know?",
   ...props
@@ -674,6 +677,11 @@ export const PromptInputTextarea = ({
   const [isComposing, setIsComposing] = useState(false);
 
   const handleKeyDown: KeyboardEventHandler<HTMLTextAreaElement> = (e) => {
+    // 调用方先处理（GeneralInput 的 Shift/Ctrl+Enter 插换行、占位符删除等）；
+    // 它 preventDefault 后内部状态机不再重复处理。此前 {...props} 排在
+    // onKeyDown 之后把内部处理整段覆盖，空文本退格删附件一直是死代码。
+    onKeyDown?.(e);
+    if (e.defaultPrevented) return;
     // Enter 提交、Shift+Enter 换行、IME composing 保持输入；空文本退格则删除
     // 最后一个附件，这是聊天输入框与普通 textarea 不同的交互状态机。
     if (e.key === "Enter") {
@@ -753,8 +761,14 @@ export const PromptInputTextarea = ({
     <InputGroupTextarea
       className={cn("field-sizing-content max-h-48 min-h-16", className)}
       name="message"
-      onCompositionEnd={() => setIsComposing(false)}
-      onCompositionStart={() => setIsComposing(true)}
+      onCompositionEnd={(e) => {
+        setIsComposing(false);
+        onCompositionEnd?.(e);
+      }}
+      onCompositionStart={(e) => {
+        setIsComposing(true);
+        onCompositionStart?.(e);
+      }}
       onKeyDown={handleKeyDown}
       onPaste={handlePaste}
       placeholder={placeholder}

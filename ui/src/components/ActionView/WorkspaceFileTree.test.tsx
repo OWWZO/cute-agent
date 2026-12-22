@@ -78,6 +78,21 @@ describe("WorkspaceFileTree 懒加载目录", () => {
     expect(expanded).toContain("report.md");
   });
 
+  it("tree 语义：tree/treeitem/group、aria-expanded/level 与 roving tabindex", () => {
+    const html = renderToStaticMarkup(
+      <WorkspaceFileTree nodes={directoryNodes} />
+    );
+    expect(html).toContain('role="tree"');
+    expect(html).toContain('role="group"');
+    expect(html).toContain('role="treeitem"');
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain('aria-level="1"');
+    expect(html).toContain('aria-level="2"');
+    // 整棵树只有一个 Tab 停靠点（首行），其余行 -1 靠方向键到达
+    expect(html.match(/tabindex="0"/g)).toHaveLength(1);
+    expect(html).toContain('tabindex="-1"');
+  });
+
   it("展示目录加载中、失败重试与截断提示", () => {
     const html = renderToStaticMarkup(
       <WorkspaceFileTree

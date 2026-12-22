@@ -51,7 +51,7 @@ function SearchField({
     <div className={cn("relative", wrapperClassName)}>
       <Search
         aria-hidden="true"
-        className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-foreground-subtlest"
+        className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-foreground-subtlest"
       />
       <input
         ref={setRef}
@@ -72,7 +72,9 @@ function SearchField({
           onKeyDown?.(event);
         }}
         className={cn(
-          "h-9 w-full rounded-lg border border-chat-border bg-chat-surface pl-8 pr-8 text-ui-caption text-chat-text outline-none transition-colors placeholder:text-chat-text-soft focus:border-chat-border-strong",
+          // 与 inputPrimitiveClassName 同高同圆角；px-3.5 不带进来，
+          // 左右内距由图标/清除钮位置单独定（cn 不合并 px 与 pl/pr）。
+          "h-10 rounded-md w-full border border-chat-border bg-chat-surface pl-[2.375rem] pr-9 text-ui-caption text-chat-text outline-none transition-colors placeholder:text-chat-text-soft focus:border-chat-border-strong",
           className
         )}
         {...props}

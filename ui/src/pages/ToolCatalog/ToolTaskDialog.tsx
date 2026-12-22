@@ -31,7 +31,7 @@ function fileNames(value: unknown): string[] {
 }
 
 function inputClassName(hasError = false): string {
-  const base = "mt-1 h-9 w-full min-w-0 rounded-md border bg-surface-raised px-3 text-ui-caption text-text outline-none";
+  const base = "mt-1 h-10 w-full min-w-0 rounded-md border bg-surface-raised px-3.5 text-ui-caption text-text outline-none";
   // 错误态：边框与聚焦环都转危险色，让用户直接定位到出错的字段，
   // 而不是只看到下方一行红字却不知道对应哪个输入框（DESIGN.md §9）。
   return hasError

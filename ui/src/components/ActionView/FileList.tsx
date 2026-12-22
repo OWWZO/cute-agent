@@ -239,7 +239,6 @@ const FileList: React.FC<{
             placeholder="搜索文件名或路径"
             aria-label="搜索文件"
             resultCount={searchText.trim() ? visibleFiles.length : undefined}
-            className="h-8"
           />
           <div className="flex flex-wrap gap-1">
             {FILE_TYPE_FILTERS.map((filter) => {

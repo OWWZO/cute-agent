@@ -1,4 +1,14 @@
-import { memo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { cn } from "@/lib/utils";
 import {
   ChevronDown,
@@ -31,7 +41,19 @@ type WorkspaceFileTreeProps = {
   onRetryDirectory?: (path: string) => void;
   truncated?: boolean;
   total?: number;
+  /** role="tree" 的无障碍标签。 */
+  ariaLabel?: string;
 };
+
+/**
+ * 文件树键盘模型（WAI-ARIA tree pattern）：整棵树只有一个 Tab 停靠点
+ * （roving tabindex），↑/↓ 在可见行间移动，→ 展开目录 / 进入首个子行，
+ * ← 收起目录 / 回到父行，Home/End 跳首尾，Enter/Space 走按钮原生点击。
+ */
+const TreeFocusContext = createContext<{
+  focusedPath: string | null;
+  setFocusedPath: (path: string) => void;
+}>({ focusedPath: null, setFocusedPath: () => {} });
 
 /** 单个目录一次最多渲染的行数；超出部分按「显示更多」分页，避免大目录一次铺满 DOM。 */
 const TREE_PAGE_SIZE = 50;
@@ -123,6 +145,9 @@ function TreeNodeRow({
   leading,
   name,
   trailing,
+  treePath,
+  treeKind,
+  expanded,
 }: {
   active?: boolean;
   depth: number;
@@ -131,10 +156,24 @@ function TreeNodeRow({
   leading: ReactNode;
   name: string;
   trailing: ReactNode;
+  treePath: string;
+  treeKind: "dir" | "file";
+  expanded?: boolean;
 }) {
+  const { focusedPath, setFocusedPath } = useContext(TreeFocusContext);
   return (
     <button
       type="button"
+      role="treeitem"
+      aria-level={depth + 1}
+      aria-expanded={treeKind === "dir" ? Boolean(expanded) : undefined}
+      aria-selected={active}
+      data-tree-path={treePath}
+      data-tree-kind={treeKind}
+      data-tree-level={depth + 1}
+      data-tree-expanded={treeKind === "dir" ? Boolean(expanded) : undefined}
+      tabIndex={focusedPath === treePath ? 0 : -1}
+      onFocus={() => setFocusedPath(treePath)}
       onClick={onClick}
       className={treeRowClass(active)}
       style={{ marginLeft: depth * 22 }}
@@ -187,6 +226,9 @@ const TreeNode = memo(function TreeNode({
       <div>
         <TreeNodeRow
           depth={depth}
+          treePath={node.path}
+          treeKind="dir"
+          expanded={isExpanded}
           title={sizeLabel ? `${node.name} · ${sizeLabel}` : node.name}
           onClick={() => {
             const nextExpanded = !isExpanded;
@@ -214,7 +256,7 @@ const TreeNode = memo(function TreeNode({
         />
         {isExpanded ? (
           <div className="cute-expand-enter">
-          <div className="mt-0.5 flex flex-col gap-0.5">
+          <div role="group" className="mt-0.5 flex flex-col gap-0.5">
             {visibleChildren.map((child) => (
               <TreeNode
                 key={child.path}
@@ -271,6 +313,8 @@ const TreeNode = memo(function TreeNode({
     <TreeNodeRow
       active={active}
       depth={depth}
+      treePath={node.path}
+      treeKind="file"
       title={
         node.file.missing
           ? node.file.missingReason || "内容不可读取"
@@ -309,8 +353,95 @@ const WorkspaceFileTree = memo(function WorkspaceFileTree(
     onRetryDirectory,
     truncated = false,
     total,
+    ariaLabel = "文件",
   } = props;
   const [visibleCount, setVisibleCount] = useState(TREE_PAGE_SIZE);
+  const [focusedPath, setFocusedPath] = useState<string | null>(
+    () => nodes[0]?.path ?? null
+  );
+  const treeRef = useRef<HTMLDivElement>(null);
+  // 列表换了（搜索过滤 / 切会话）且原聚焦行已不在树里时，把 Tab 停靠点
+  // 还给首行，避免整棵树没有 tabIndex=0 的行、键盘进不来。
+  useEffect(() => {
+    const exists = (list: WorkspaceTreeNode[]): boolean =>
+      list.some(
+        (node) =>
+          node.path === focusedPath ||
+          (node.kind === "dir" && exists(node.children))
+      );
+    if (!focusedPath || !exists(nodes)) {
+      setFocusedPath(nodes[0]?.path ?? null);
+    }
+  }, [focusedPath, nodes]);
+  const focusTreeItem = useCallback((item: HTMLElement | undefined) => {
+    if (!item) return;
+    setFocusedPath(item.dataset.treePath ?? null);
+    item.focus();
+  }, []);
+  const handleTreeKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      const current = (event.target as HTMLElement).closest<HTMLElement>(
+        '[role="treeitem"]'
+      );
+      if (!current || !treeRef.current) return;
+      const items = Array.from(
+        treeRef.current.querySelectorAll<HTMLElement>('[role="treeitem"]')
+      );
+      const index = items.indexOf(current);
+      if (index < 0) return;
+      const level = Number(current.dataset.treeLevel ?? 1);
+      const isDir = current.dataset.treeKind === "dir";
+      const isExpanded = current.dataset.treeExpanded === "true";
+      switch (event.key) {
+        case "ArrowDown":
+          event.preventDefault();
+          focusTreeItem(items[Math.min(index + 1, items.length - 1)]);
+          break;
+        case "ArrowUp":
+          event.preventDefault();
+          focusTreeItem(items[Math.max(index - 1, 0)]);
+          break;
+        case "Home":
+          event.preventDefault();
+          focusTreeItem(items[0]);
+          break;
+        case "End":
+          event.preventDefault();
+          focusTreeItem(items[items.length - 1]);
+          break;
+        case "ArrowRight":
+          event.preventDefault();
+          if (isDir && !isExpanded) {
+            current.click();
+          } else if (isDir) {
+            const firstChild = items[index + 1];
+            if (
+              firstChild &&
+              Number(firstChild.dataset.treeLevel ?? 1) > level
+            ) {
+              focusTreeItem(firstChild);
+            }
+          }
+          break;
+        case "ArrowLeft":
+          event.preventDefault();
+          if (isDir && isExpanded) {
+            current.click();
+          } else {
+            for (let i = index - 1; i >= 0; i -= 1) {
+              if (Number(items[i].dataset.treeLevel ?? 1) < level) {
+                focusTreeItem(items[i]);
+                break;
+              }
+            }
+          }
+          break;
+        default:
+          break;
+      }
+    },
+    [focusTreeItem]
+  );
   if (!nodes.length) {
     return (
       <div className="px-2 py-8 text-center text-ui-sm text-foreground-subtle">
@@ -320,7 +451,14 @@ const WorkspaceFileTree = memo(function WorkspaceFileTree(
   }
   const visibleNodes = nodes.slice(0, visibleCount);
   return (
-    <div className="flex flex-col gap-0.5">
+    <TreeFocusContext.Provider value={{ focusedPath, setFocusedPath }}>
+    <div
+      ref={treeRef}
+      role="tree"
+      aria-label={ariaLabel}
+      onKeyDown={handleTreeKeyDown}
+      className="flex flex-col gap-0.5"
+    >
       {visibleNodes.map((node) => (
         <TreeNode
           key={node.path}
@@ -345,6 +483,7 @@ const WorkspaceFileTree = memo(function WorkspaceFileTree(
         </div>
       ) : null}
     </div>
+    </TreeFocusContext.Provider>
   );
 });
 

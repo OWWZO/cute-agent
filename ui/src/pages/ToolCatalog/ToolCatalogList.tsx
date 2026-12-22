@@ -1,4 +1,5 @@
 import { SearchField } from "@/components/ui/search-field";
+import { handleTablistKeyDown } from "@/lib/tablistKeyboard";
 
 import type { ToolCatalogItem, ToolCategory } from "./toolCatalog";
 import type { ToolCatalogFilterCategory } from "./toolCatalogModel";
@@ -92,17 +93,26 @@ export default function ToolCatalogList({
           placeholder="搜索工具、功能或命令"
           aria-label="搜索工具"
           resultCount={query.trim() ? items.length : undefined}
-          className="h-10 rounded-md border-line bg-surface-raised focus-visible:border-action focus-visible:shadow-[var(--focus-ring)]"
+          className="border-line bg-surface-raised focus-visible:border-action focus-visible:shadow-[var(--focus-ring)]"
         />
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="工具分类">
-          {categories.map((entry) => (
+          {categories.map((entry, entryIndex) => (
             <button
               key={entry.value}
               type="button"
               role="tab"
               aria-selected={category === entry.value}
               data-active={category === entry.value}
+              tabIndex={category === entry.value ? 0 : -1}
               onClick={() => onCategoryChange(entry.value)}
+              onKeyDown={(event) =>
+                handleTablistKeyDown(event, {
+                  currentIndex: entryIndex,
+                  tabCount: categories.length,
+                  onSelect: (index) =>
+                    onCategoryChange(categories[index].value),
+                })
+              }
               className="workspace-admin-tab"
             >
               {entry.label}

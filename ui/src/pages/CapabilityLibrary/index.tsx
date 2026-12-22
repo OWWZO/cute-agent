@@ -5,6 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { confirm } from "@/components/ui/confirm-dialog";
 import { InlineError } from "@/components/ui/alert";
 import { focusFirstInvalidField, isFormDirty } from "@/lib/formGovernance";
+import { handleTablistKeyDown } from "@/lib/tablistKeyboard";
 import { toastDeletedWithUndo, toastErrorWithRetry } from "@/lib/toastActions";
 
 import WorkspaceAdminHeader from "@/components/WorkspaceAdminHeader";
@@ -613,7 +614,16 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 aria-selected={tab === "skills"}
                 data-active={tab === "skills"}
                 className="workspace-admin-tab"
+                tabIndex={tab === "skills" ? 0 : -1}
                 onClick={() => setTab("skills")}
+                onKeyDown={(event) =>
+                  handleTablistKeyDown(event, {
+                    currentIndex: 0,
+                    tabCount: 2,
+                    onSelect: (index) =>
+                      setTab(index === 0 ? "skills" : "mcp"),
+                  })
+                }
               >
                 <Puzzle className="h-3.5 w-3.5" />
                 技能{" "}
@@ -627,7 +637,16 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 aria-selected={tab === "mcp"}
                 data-active={tab === "mcp"}
                 className="workspace-admin-tab"
+                tabIndex={tab === "mcp" ? 0 : -1}
                 onClick={() => setTab("mcp")}
+                onKeyDown={(event) =>
+                  handleTablistKeyDown(event, {
+                    currentIndex: 1,
+                    tabCount: 2,
+                    onSelect: (index) =>
+                      setTab(index === 0 ? "skills" : "mcp"),
+                  })
+                }
               >
                 <Blocks className="h-3.5 w-3.5" />
                 MCP{" "}

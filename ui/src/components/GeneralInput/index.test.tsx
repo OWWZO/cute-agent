@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import GeneralInput, {
   ATTACHMENT_ACCEPT,
+  insertComposerNewline,
   MAX_QUERY_CHARS,
   shouldHandleComposerEnter,
 } from "./index";
@@ -20,6 +21,23 @@ describe("GeneralInput", () => {
     expect(
       shouldHandleComposerEnter({ key: "Enter", shiftKey: false })
     ).toBe(true);
+  });
+
+  it("Shift+Enter 在光标处插入换行且不压成空格", () => {
+    expect(insertComposerNewline("第一行第二行", 3, 3)).toEqual({
+      value: "第一行\n第二行",
+      caret: 4,
+    });
+    // 有选区时换行替换选区
+    expect(insertComposerNewline("abcdef", 2, 4)).toEqual({
+      value: "ab\nef",
+      caret: 3,
+    });
+    // 长度上限内截断，光标不越界
+    expect(insertComposerNewline("abcd", 4, 4, 4)).toEqual({
+      value: "abcd",
+      caret: 4,
+    });
   });
 
   it("上传按钮直接打开可多选的文件选择器", () => {

@@ -4,7 +4,8 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { copyToClipboard } from "@/utils";
 import { BookOpenText, History, Copy, CircleAlert, DatabaseZap, Download, ExternalLink, Globe, Link2, RefreshCcw, Search, SendHorizontal, Square, Trash2, UploadCloud, X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useDrawerFocusTrap } from "@/hooks/useDrawerFocusTrap";
 import type { KeyboardEvent, ReactNode } from "react";
 
 import MarkdownRenderer from "@/components/ActionPanel/MarkdownRenderer";
@@ -373,6 +374,8 @@ function FullContentPanel(props: {
     markdown,
     onClose,
   } = props;
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDrawerFocusTrap({ active: open, containerRef: panelRef, onClose });
 
   if (!open) {
     return null;
@@ -383,7 +386,14 @@ function FullContentPanel(props: {
     contentStatus === "PROCESSING" ? "正文生成中" : "正文暂不可用";
 
   return (
-    <div className="mrag-full-content-panel fixed inset-y-0 right-0 z-50 w-full max-w-[560px]">
+    <div
+      ref={panelRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="整篇正文"
+      tabIndex={-1}
+      className="mrag-full-content-panel fixed inset-y-0 right-0 z-50 w-full max-w-[560px] outline-none"
+    >
       <div className="flex h-full flex-col">
         <div className="mrag-drawer-header flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -495,6 +505,8 @@ function SideDrawer(props: {
     children,
     footer,
   } = props;
+  const drawerRef = useRef<HTMLElement>(null);
+  useDrawerFocusTrap({ active: open, containerRef: drawerRef, onClose });
 
   return (
     <>
@@ -513,6 +525,11 @@ function SideDrawer(props: {
         ) : null}
       </AnimatePresence>
       <aside
+        ref={drawerRef}
+        role="dialog"
+        aria-modal={open || undefined}
+        aria-label={title}
+        tabIndex={-1}
         aria-hidden={!open}
         inert={!open ? true : undefined}
         className={cn(
@@ -1059,7 +1076,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                   onCreateKnowledgeBaseNameChange(e.target.value)
                 }
                 placeholder="名称，如：产品知识源"
-                className="w-full rounded-xl border border-chat-border bg-chat-surface px-3 py-2 text-ui-caption text-chat-text outline-none transition placeholder:text-chat-text-soft focus:border-chat-accent/30"
+                className="h-10 w-full rounded-md border border-chat-border bg-chat-surface px-3.5 text-ui-caption text-chat-text outline-none transition placeholder:text-chat-text-soft focus:border-chat-accent/30"
               />
               <textarea
                 value={createKnowledgeBaseDesc}
@@ -1068,7 +1085,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                 }
                 rows={2}
                 placeholder="用途描述，可选"
-                className="w-full resize-none rounded-xl border border-chat-border bg-chat-surface px-3 py-2 text-ui-caption text-chat-text outline-none transition placeholder:text-chat-text-soft focus:border-chat-accent/30"
+                className="w-full resize-none rounded-md border border-chat-border bg-chat-surface px-3.5 py-2 text-ui-caption text-chat-text outline-none transition placeholder:text-chat-text-soft focus:border-chat-accent/30"
               />
               <div className="flex gap-2">
                 <ActionButton

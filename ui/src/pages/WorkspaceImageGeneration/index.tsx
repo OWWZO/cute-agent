@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { useDrawerFocusTrap } from "@/hooks/useDrawerFocusTrap";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { KeyboardEvent } from "react";
@@ -86,13 +87,33 @@ function ImagePreviewModal({
   src: string | null;
   onClose: () => void;
 }) {
+  const modalRef = useRef<HTMLDivElement>(null);
+  useDrawerFocusTrap({
+    active: Boolean(src),
+    containerRef: modalRef,
+    onClose,
+  });
+
   if (!src) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      ref={modalRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="图片预览"
+      tabIndex={-1}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 outline-none"
       onClick={onClose}
     >
+      <button
+        type="button"
+        aria-label="关闭预览"
+        onClick={onClose}
+        className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20"
+      >
+        <X className="h-4 w-4" />
+      </button>
       <img
         src={src}
         alt="预览"
@@ -150,6 +171,18 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const settingsRef = useRef<HTMLElement>(null);
+  const maskEditorRef = useRef<HTMLDivElement>(null);
+  useDrawerFocusTrap({
+    active: showSettings,
+    containerRef: settingsRef,
+    onClose: () => setShowSettings(false),
+  });
+  useDrawerFocusTrap({
+    active: Boolean(editingImage),
+    containerRef: maskEditorRef,
+    onClose: closeEditor,
+  });
   const isGenerating = messages.some(
     (m) => m.role === "assistant" && m.status === "loading"
   );
@@ -480,7 +513,14 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
             className="fixed inset-0 z-30 bg-[oklch(0.2_0.01_60/0.14)]"
             onClick={() => setShowSettings(false)}
           />
-          <aside className="fixed right-0 top-0 z-40 flex h-full w-full max-w-[340px] flex-col border-l border-line bg-surface-raised shadow-xl">
+          <aside
+            ref={settingsRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="生成设置"
+            tabIndex={-1}
+            className="fixed right-0 top-0 z-40 flex h-full w-full max-w-[340px] flex-col border-l border-line bg-surface-raised shadow-xl outline-none"
+          >
             <div className="flex items-center justify-between border-b border-line px-4 py-4">
               <div>
                 <div className="text-ui-base font-semibold text-text">生成设置</div>
@@ -504,7 +544,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                 <input
                   value={config.model}
                   onChange={(event) => updateConfig("model", event.target.value)}
-                  className="w-full rounded-md border border-line bg-surface-sunken px-3 py-2 font-mono text-sm text-text outline-none focus:border-action/30"
+                  className="h-10 w-full rounded-md border border-line bg-surface-sunken px-3.5 font-mono text-sm text-text outline-none focus:border-action/30"
                 />
               </label>
               <label className="block">
@@ -515,7 +555,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                   value={config.size}
                   onChange={(event) => updateConfig("size", event.target.value)}
                   placeholder="1024x1024"
-                  className="w-full rounded-md border border-line bg-surface-sunken px-3 py-2 text-sm text-text outline-none focus:border-action/30"
+                  className="h-10 w-full rounded-md border border-line bg-surface-sunken px-3.5 text-sm text-text outline-none focus:border-action/30"
                 />
               </label>
               <label className="block">
@@ -528,7 +568,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                   max={8}
                   value={config.n}
                   onChange={(event) => updateConfig("n", Number(event.target.value) || 1)}
-                  className="w-full rounded-md border border-line bg-surface-sunken px-3 py-2 text-sm text-text outline-none focus:border-action/30"
+                  className="h-10 w-full rounded-md border border-line bg-surface-sunken px-3.5 text-sm text-text outline-none focus:border-action/30"
                 />
               </label>
             </div>
@@ -538,7 +578,14 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
 
       {/* mask editor overlay */}
       {editingImage && (
-        <div className="fixed inset-0 z-40 flex flex-col bg-black/80">
+        <div
+          ref={maskEditorRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label="编辑图片"
+          tabIndex={-1}
+          className="fixed inset-0 z-40 flex flex-col bg-black/80 outline-none"
+        >
           <div className="flex items-center justify-between gap-4 bg-black/40 px-6 py-3 backdrop-blur-sm">
             <div className="flex items-center gap-3">
               <span className="text-ui-base font-normal text-white/90">

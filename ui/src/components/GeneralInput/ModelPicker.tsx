@@ -96,6 +96,7 @@ const ModelPicker: CuteType.FC<Props> = ({
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <SimpleTooltip
+        suppressed={open}
         label={
           isLoading
             ? "模型列表加载中"

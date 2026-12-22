@@ -13,6 +13,7 @@ import { askUserApi, dispatchAskUserResume } from "@/services/askUser";
 import type { AskUserHitlCardModel } from "@/conversation/render/hitlCardModel";
 import { type AskQuestion } from "./tools/askUserToolParse";
 import { cn } from "@/lib/utils";
+import { handleTablistKeyDown } from "@/lib/tablistKeyboard";
 import { TASK_STATUS } from "./taskStatus";
 
 type AskUserQuestionCardProps = {
@@ -278,7 +279,7 @@ const AskUserQuestionCard: FC<AskUserQuestionCardProps> = memo(({ model }) => {
         <>
           <div className="cute-ui-card__body">
             {total > 1 ? (
-              <div className="cute-question-card-steps" role="tablist">
+              <div className="cute-question-card-steps" role="tablist" aria-label="问题步骤">
                 {questions.map((q, i) => (
                   <button
                     key={`${q.question}-${i}`}
@@ -288,8 +289,18 @@ const AskUserQuestionCard: FC<AskUserQuestionCardProps> = memo(({ model }) => {
                       i === step && "is-active",
                       isQuestionAnswered(q) && "is-answered"
                     )}
+                    role="tab"
                     aria-selected={i === step}
+                    aria-label={`第 ${i + 1} 个问题`}
+                    tabIndex={i === step ? 0 : -1}
                     onClick={() => setStep(i)}
+                    onKeyDown={(event) =>
+                      handleTablistKeyDown(event, {
+                        currentIndex: i,
+                        tabCount: questions.length,
+                        onSelect: setStep,
+                      })
+                    }
                   >
                     {i + 1}
                   </button>
