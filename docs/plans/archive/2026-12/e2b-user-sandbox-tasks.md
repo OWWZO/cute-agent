@@ -1,5 +1,7 @@
 # 用户级 E2B 沙箱 — 任务清单
 
+> 2026-12-22 核查确认已实现（文档状态未回填），归档。
+
 实现 agent：严格按编号做。决策以 [e2b-user-sandbox-implementation-plan.md](./e2b-user-sandbox-implementation-plan.md) 为准。不要改 `workspace_write` 路径、ledger、ui。
 
 每条 **Verify** 通过才能勾完成、进入下一条。

@@ -73,7 +73,7 @@ Cute 是一个**工作台**，不是一个橱窗。界面本身就是能力的�
 | 权重 | 用途 |
 |---|---|
 | 400 | 正文、说明、次要信息 |
-| 500 | **仅限**侧栏导航、tab 等"常态强调"控件（工作台需要比营销页更多的中间态） |
+| 500 | **仅限**侧栏导航、segmented tab、主按钮（default/action 变体）等"常态强调"控件；欢迎页 48px 主标题按 §1.1 例外。行标题/字段标签 400，卡片/分区/弹窗标题 600（2026-12-22 字阶批收敛） |
 | 600 | 标题、强强调 |
 
 > 偏离说明：上游禁 500，但工作台的导航项需要比正文重、又比标题轻的中间态。保留 500 并限制使用范围，比强行二选一更可用。
@@ -535,6 +535,10 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
   back to solid elevated bg,
   contrast-more deepens separators and borders cards.
 - Typography: font-optical-sizing auto; zh line-height 1.7 / en 1.55;
+  `text-ui-xs`(10px) only for badges/shortcuts/corner labels — metadata is
+  `text-ui-sm`(12px) + label-2, section heads `text-ui-caption`/600.
+  ui primitives use `text-ui-*` only (native Tailwind sizes banned by
+  check:tokens); radius by role per ladder above (card 18, dialog 22, chip 8).
   page title 32/600/-0.02em, section title 17/600.
 - `--apple-label-3` (#86868b, ~3.5:1 on white) is for >=14px or decorative
   text only; small meta/hint text uses `--apple-label-2`.

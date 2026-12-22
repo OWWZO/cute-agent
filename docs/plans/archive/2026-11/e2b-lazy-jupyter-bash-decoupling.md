@@ -1,5 +1,7 @@
 # E2B Bash 与 Jupyter 解耦计划
 
+> 2026-12-22 核查确认已实现（文档状态未回填），归档。
+
 给实现 Agent 使用。目标是 Bash 和桌面能力不依赖 Jupyter；只有 Java `Code Execute` 执行 Python 时才按需启动 Jupyter。先验证 E2B 生命周期约束，再改同步链路。
 
 ## 已确认事实

@@ -29,7 +29,7 @@ superseded_by:
 - `domain/.../runtime/prompt/`：提示词段落、版本、PromptBundle。
 - `domain/.../runtime/llm/`：领域模型、调用入口、流式事件、失败分类。
 - `infrastructure/.../llm/springai/`：Spring AI 消息映射、responses continuation codec、供应商适配。
-- `docs/llm-fallback-timeout-handoff.md`：历史专题材料，作为线索而非最终契约。
+- `docs/plans/archive/2026-09/llm-fallback-timeout-handoff.md`：历史专题材料，作为线索而非最终契约。
 
 ## 主调用链
 

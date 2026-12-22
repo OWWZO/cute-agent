@@ -313,7 +313,7 @@
 - [`Elasticsearch-配置说明.md`](Elasticsearch-配置说明.md)
 - [`host-script-unified-js-tool-design.md`](host-script-unified-js-tool-design.md)
 - [`host-script-walkthrough.md`](host-script-walkthrough.md)
-- [`llm-fallback-timeout-handoff.md`](llm-fallback-timeout-handoff.md)
+- [`llm-fallback-timeout-handoff.md`](plans/archive/2026-09/llm-fallback-timeout-handoff.md)
 
 ## 历史计划与待归档
 
@@ -325,8 +325,8 @@
 - [`hitl-resume-restore-plan.md`](hitl-resume-restore-plan.md)
 - [`subagent-child-session-plan.md`](subagent-child-session-plan.md)
 - [`subagent-child-session-handover.md`](subagent-child-session-handover.md)
-- [`e2b-user-sandbox-implementation-plan.md`](e2b-user-sandbox-implementation-plan.md)
-- [`e2b-user-sandbox-tasks.md`](e2b-user-sandbox-tasks.md)
+- [`e2b-user-sandbox-implementation-plan.md`](plans/archive/2026-12/e2b-user-sandbox-implementation-plan.md)
+- [`e2b-user-sandbox-tasks.md`](plans/archive/2026-12/e2b-user-sandbox-tasks.md)
 - [`zcode-session-subscription-migration-plan.md`](zcode-session-subscription-migration-plan.md)
 - [`zcode-session-subscription-migration-survey.md`](zcode-session-subscription-migration-survey.md)
 - [`module-depth-review-2026-10-17.md`](module-depth-review-2026-10-17.md)

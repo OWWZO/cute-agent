@@ -1,5 +1,7 @@
 # code_execution 瘦身与 E2B Bash 并发改造计划
 
+> 2026-12-22 核查确认已实现（文档状态未回填），归档。
+
 给实现 Agent 使用。本计划合并两件事：
 
 1. `code_execution` 入参瘦身：删掉 7 个参数、`input/`、`output/`、`__last_source__.py`，只留 `intent`、`source`、`workspaceFile`、`timeoutSeconds`。

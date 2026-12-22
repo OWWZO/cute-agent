@@ -1,5 +1,7 @@
 # LLM Fallback / Stream Timeout 修复交接报告
 
+> 2026-12-22 核查确认已实现（文档状态未回填），归档。
+
 ## 1. 任务目标
 
 修复 Java 主链路中 LLM 超时、网络失败后的 fallback/retry 问题，覆盖以下两个现象：
