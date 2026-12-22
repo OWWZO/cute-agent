@@ -56,6 +56,7 @@ import org.wwz.ai.domain.agent.runtime.tool.common.shell.ExecCommandTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.shell.WriteStdinTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillViewTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillsSearchTool;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 import org.wwz.ai.domain.agent.runtime.tool.deferred.DeferredToolCatalog;
 import org.wwz.ai.domain.agent.runtime.tool.deferred.DeferredToolEntry;
 import org.wwz.ai.domain.agent.runtime.tool.deferred.LocalToolDeferralPolicy;
@@ -243,11 +244,11 @@ public class AgentToolCollectionFactory {
                 DeepSearchTool deepSearchTool = new DeepSearchTool();
                 toolCollection.addTool(deepSearchTool);
             }
-            if (matchesAny(agentToolList, "web_fetch", "WebFetch")) {
+            if (matchesAny(agentToolList, "web_fetch")) {
                 WebFetchTool webFetchTool = new WebFetchTool();
                 toolCollection.addTool(webFetchTool);
             }
-            if (matchesAny(agentToolList, "web_search", "WebSearch")) {
+            if (matchesAny(agentToolList, "web_search")) {
                 WebSearchTool webSearchTool = new WebSearchTool();
                 toolCollection.addTool(webSearchTool);
             }
@@ -256,7 +257,7 @@ public class AgentToolCollectionFactory {
                 codeExecutionTool.setSkillVirtualPaths(skillVirtualPaths);
                 toolCollection.addTool(codeExecutionTool);
             }
-            if (matchesAny(agentToolList, "image_generation", "image_generation_tool")) {
+            if (matchesAny(agentToolList, "image_generation")) {
                 // 未配置上游地址/密钥或工作区关闭时不要暴露工具，否则模型只会拿到一个必然失败的能力入口。
                 ImageGenerationProperties imageGeneration = runtimeDependencies.getOptionalImageGenerationProperties();
                 boolean configured = imageGeneration != null
@@ -502,6 +503,7 @@ public class AgentToolCollectionFactory {
         return Arrays.stream(value.split(","))
                 .map(String::trim)
                 .filter(item -> !item.isEmpty())
+                .map(ToolNameAliases::canonicalize)
                 .toList();
     }
 

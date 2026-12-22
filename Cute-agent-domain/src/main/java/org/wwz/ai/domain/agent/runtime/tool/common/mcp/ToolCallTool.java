@@ -33,7 +33,7 @@ public class ToolCallTool implements BaseTool {
     @Override
     public String getDescription() {
         return "Invoke a deferred local or MCP tool by name with the given arguments. "
-                + "Argument shape matches the tool's schema (see ToolDescribe). "
+                + "Argument shape matches the tool's schema (see tool_describe). "
                 + "Do not call deferred tool names as direct function calls.";
     }
 
@@ -71,7 +71,7 @@ public class ToolCallTool implements BaseTool {
             return collection.executeResolved(result.name(), result.arguments(), context);
         } catch (Exception e) {
             log.warn("ToolCall failed", e);
-            String msg = "ToolCall 失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            String msg = "tool_call 失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
             return ToolResultPayload.failureFrom(msg, null);
         }
     }

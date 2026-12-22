@@ -28,7 +28,7 @@ import java.util.Map;
  */
 public class AskUserQuestionTool implements BaseTool {
 
-    public static final String NAME = "AskUserQuestion";
+    public static final String NAME = "ask_user_question";
     static final int MIN_QUESTIONS = 1;
     static final int MAX_QUESTIONS = 4;
     static final int MIN_OPTIONS = 2;
@@ -101,7 +101,7 @@ public class AskUserQuestionTool implements BaseTool {
     public String getDescription() {
         return "向用户提出 1–4 个选择题以澄清需求、方案或偏好。"
                 + "每题 2–4 个选项；multiSelect=true 允许多选。"
-                + "不要用本工具问“计划可以吗？”（用 ExitPlanMode）。"
+                + "不要用本工具问“计划可以吗？”（用 exit_plan_mode）。"
                 + "调用后当前 run 会结束并等待用户回答；用户提交后由 continuation run 继续。"
                 + "本轮必须是唯一 tool call。仅主 Agent 可用。";
     }
@@ -173,10 +173,10 @@ public class AskUserQuestionTool implements BaseTool {
     @Override
     public Object execute(Object input, AgentContext context) {
         if (context == null) {
-            return fail("AskUserQuestion 未正确装配");
+            return fail("ask_user_question 未正确装配");
         }
         if (context.getRequestId() != null && context.getRequestId().contains(":sub:")) {
-            return fail("AskUserQuestion 不能在子 Agent 中使用");
+            return fail("ask_user_question 不能在子 Agent 中使用");
         }
 
         Map<String, Object> params = ToolArgs.mapStrict(input);

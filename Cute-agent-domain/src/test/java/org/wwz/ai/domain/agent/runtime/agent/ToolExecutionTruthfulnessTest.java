@@ -154,7 +154,7 @@ public class ToolExecutionTruthfulnessTest {
     public void webSearchTopLevel403StillFails() {
         ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
                 null,
-                "WebSearch",
+                "web_search",
                 ToolResultPayload.fromData(Map.of("tool", "web_search", "status", 403))
         );
 
@@ -226,11 +226,11 @@ public class ToolExecutionTruthfulnessTest {
     public void webFetchTopLevelOkFalseStillFails() {
         ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
                 null,
-                "WebFetch",
+                "web_fetch",
                 ToolResultPayload.fromData(Map.of(
                         "tool", "web_fetch",
                         "ok", Boolean.FALSE,
-                        "error", "WebFetch 失败：页面抓取失败"
+                        "error", "web_fetch 失败：页面抓取失败"
                 ))
         );
 
@@ -242,7 +242,7 @@ public class ToolExecutionTruthfulnessTest {
     public void webFetchTopLevelStatus403StillFails() {
         ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
                 null,
-                "WebFetch",
+                "web_fetch",
                 ToolResultPayload.fromData(Map.of("tool", "web_fetch", "status", 403))
         );
 
@@ -254,9 +254,9 @@ public class ToolExecutionTruthfulnessTest {
     public void webFetchFailurePayloadRemainsFailed() {
         ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
                 null,
-                "WebFetch",
+                "web_fetch",
                 ToolResultPayload.failureFrom(
-                        "WebFetch 失败：HTTP 502",
+                        "web_fetch 失败：HTTP 502",
                         Map.of("tool", "web_fetch", "message", "网页连接失败")
                 )
         );
@@ -323,13 +323,13 @@ public class ToolExecutionTruthfulnessTest {
 
     private static void assertSearchNotFailed(Map<String, Object> data) {
         ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
-                null, "WebSearch", ToolResultPayload.fromData(data));
+                null, "web_search", ToolResultPayload.fromData(data));
         Assert.assertNotEquals(Boolean.TRUE, normalized.getFailed());
     }
 
     private static void assertFetchNotFailed(Map<String, Object> data) {
         ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
-                null, "WebFetch", ToolResultPayload.fromData(data));
+                null, "web_fetch", ToolResultPayload.fromData(data));
         Assert.assertNotEquals(Boolean.TRUE, normalized.getFailed());
     }
 }

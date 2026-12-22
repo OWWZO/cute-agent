@@ -6,6 +6,7 @@ import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
 import org.wwz.ai.domain.agent.runtime.stream.AgentStreamAccumulator;
 import org.wwz.ai.domain.agent.ledger.model.replay.ProjectedReplayEvent;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ImageGenerationToolOutput;
+import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolOutputNames;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -13,13 +14,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * {@code image_generation_tool} 的历史回放投影器，恢复生成状态和图片 artifact 引用。
+ * {@code image_generation} 的历史回放投影器，恢复生成状态和图片 artifact 引用。
  */
 public class ImageGenerationToolInvocationProjector extends AbstractToolInvocationProjector {
 
     @Override
     public boolean supports(String toolName) {
-        return "image_generation_tool".equals(toolName) || "image_generation".equals(toolName);
+        return ToolOutputNames.IMAGE_GENERATION.equals(toolName);
     }
 
     @Override

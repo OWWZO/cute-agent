@@ -29,7 +29,7 @@ public class ListMcpResourceTemplatesToolTest {
 
         Assert.assertEquals(Boolean.FALSE, payload.getFailed());
         Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
-        Assert.assertEquals("ListMcpResourceTemplates", data.get("tool"));
+        Assert.assertEquals("list_mcp_resource_templates", data.get("tool"));
         Assert.assertEquals(1, data.get("count"));
         List<?> rows = (List<?>) data.get("resourceTemplates");
         Map<?, ?> row = (Map<?, ?>) rows.get(0);
@@ -99,7 +99,7 @@ public class ListMcpResourceTemplatesToolTest {
         ToolContract contract = tool.contract(null);
         Map<String, Object> params = tool.toParams();
 
-        Assert.assertEquals("ListMcpResourceTemplates", tool.getName());
+        Assert.assertEquals("list_mcp_resource_templates", tool.getName());
         Assert.assertTrue(contract.readOnly());
         Assert.assertEquals(ToolSideEffectScope.NETWORK, contract.sideEffectScope());
         Assert.assertEquals("object", params.get("type"));

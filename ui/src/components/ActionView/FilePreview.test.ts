@@ -6,7 +6,7 @@ function artifactItem(): WorkspaceItem {
   return {
     key: "row-1",
     toolCallId: "call-1",
-    toolName: "image_generation_tool",
+    toolName: "image_generation",
     status: "ok",
     inputText: '{"prompt":"猫"}',
     outputText: "",

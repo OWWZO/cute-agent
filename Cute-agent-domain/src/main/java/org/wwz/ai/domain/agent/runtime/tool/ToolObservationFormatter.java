@@ -18,6 +18,7 @@ import org.wwz.ai.domain.agent.runtime.tool.common.planmode.RequestDesktopContro
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.TaskToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillViewTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillsSearchTool;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 import org.wwz.ai.domain.agent.runtime.tool.data.DataQueryToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadTool;
 
@@ -85,7 +86,6 @@ public final class ToolObservationFormatter {
             Map.entry("image_ocr", ToolObservationFormatter::projectDocRead),
             Map.entry("data_analysis", ToolObservationFormatter::projectDataAnalysis),
             Map.entry("image_generation", ToolObservationFormatter::projectImageGeneration),
-            Map.entry("image_generation_tool", ToolObservationFormatter::projectImageGeneration),
             Map.entry(McpToolNames.LIST_MCP_RESOURCES, ToolObservationFormatter::projectListMcpResources),
             Map.entry(McpToolNames.LIST_MCP_RESOURCE_TEMPLATES, ToolObservationFormatter::projectListMcpResourceTemplates),
             Map.entry(McpToolNames.READ_MCP_RESOURCE, ToolObservationFormatter::projectReadMcpResource),
@@ -108,7 +108,6 @@ public final class ToolObservationFormatter {
             "image_ocr",
             DataQueryToolNames.RUN_SQL,
             "data_analysis", "image_generation",
-            "image_generation_tool",
             McpToolNames.LIST_MCP_RESOURCES, McpToolNames.LIST_MCP_RESOURCE_TEMPLATES, McpToolNames.READ_MCP_RESOURCE,
             AgentDispatchTool.NAME, TaskToolNames.SEND_MESSAGE, TaskToolNames.TASK_STOP,
             McpToolNames.TOOL_CALL,
@@ -123,7 +122,7 @@ public final class ToolObservationFormatter {
 
     /** 是否已为该工具登记模型可见投影器。外部 MCP / 动态工具不在静态契约内。 */
     public static boolean supports(String toolName) {
-        return toolName != null && PROJECTORS.containsKey(toolName);
+        return toolName != null && PROJECTORS.containsKey(ToolNameAliases.canonicalize(toolName));
     }
 
     /** 已登记投影器的本地工具名快照，用于覆盖契约自检。 */
@@ -158,11 +157,12 @@ public final class ToolObservationFormatter {
         if (toolName == null || llmData == null) {
             return null;
         }
-        Function<Map<?, ?>, String> projector = PROJECTORS.get(toolName);
+        String canonicalToolName = ToolNameAliases.canonicalize(toolName);
+        Function<Map<?, ?>, String> projector = PROJECTORS.get(canonicalToolName);
         if (projector == null) {
             return null;
         }
-        boolean stateAware = STATE_AWARE_TOOLS.contains(toolName);
+        boolean stateAware = STATE_AWARE_TOOLS.contains(canonicalToolName);
         if ((failed || Boolean.FALSE.equals(llmData instanceof Map<?, ?> map ? map.get("ok") : null))
                 && !stateAware) {
             return null;
@@ -1284,7 +1284,7 @@ public final class ToolObservationFormatter {
                 out.append(" (").append(agentType.strip()).append(')');
             }
             if (Boolean.TRUE.equals(row.get("canResume"))) {
-                out.append(" — resumable via SendMessage");
+                out.append(" — resumable via send_message");
             }
             String error = text(row.get("errorMsg"));
             if (StringUtils.isNotBlank(error)) {

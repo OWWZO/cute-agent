@@ -57,15 +57,15 @@ public class ToolSearchTool implements BaseTool {
         desc.append("Search ").append(total)
                 .append(" additional local/MCP tools that are loaded on demand. ")
                 .append("Returns name/source/description only (no parameter schema). ")
-                .append("If you already see the exact name below, skip ToolSearch and call ToolDescribe. ")
-                .append("Invoke deferred tools only via ToolCall. ")
+                .append("If you already see the exact name below, skip tool_search and call tool_describe. ")
+                .append("Invoke deferred tools only via tool_call. ")
                 .append("query is keywords or select:name1,name2. max_results default 5.");
         if (catalog != null && catalog.size() > 0) {
             String listing = catalog.formatListingForToolSearchDescription(context);
             if (StringUtils.isNotBlank(listing)) {
                 desc.append("\n\nEvery deferred capability is listed below. If a tool name appears here, ")
-                        .append("do NOT claim it is unavailable — load it with ToolDescribe ")
-                        .append("(skip ToolSearch when you already see the exact name).\n\n")
+                        .append("do NOT claim it is unavailable — load it with tool_describe ")
+                        .append("(skip tool_search when you already see the exact name).\n\n")
                         .append(listing);
             }
         }
@@ -133,13 +133,13 @@ public class ToolSearchTool implements BaseTool {
             if (matchRows.isEmpty() && catalog.size() > 0) {
                 fields.put("available_sources", catalog.availableSources());
                 fields.put("hint", "No lexical match was found, but the sources above are connected "
-                        + "and their tools remain available. Retry ToolSearch with the service name "
-                        + "plus a concrete action, or ToolDescribe if you already know the exact name.");
+                        + "and their tools remain available. Retry tool_search with the service name "
+                        + "plus a concrete action, or tool_describe if you already know the exact name.");
             }
             return ToolResultPayload.okData(McpToolNames.TOOL_SEARCH, fields);
         } catch (Exception e) {
             log.warn("ToolSearch failed", e);
-            String msg = "ToolSearch 失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            String msg = "tool_search 失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
             return ToolResultPayload.failureFrom(msg, null);
         }
     }

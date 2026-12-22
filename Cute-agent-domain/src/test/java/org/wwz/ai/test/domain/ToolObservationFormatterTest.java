@@ -691,12 +691,12 @@ public class ToolObservationFormatterTest {
         data.put("childSessionId", "sub_b968e75b");
         data.put("prompt", "secret prompt");
 
-        String projected = ToolObservationFormatter.format("Agent", data);
+        String projected = ToolObservationFormatter.format("agent", data);
 
         Assert.assertTrue(projected.startsWith("done"));
         // agentId 是续跑入口，必须带可执行的 SendMessage 提示。
         Assert.assertTrue(projected.contains("agentId: b968e75b"));
-        Assert.assertTrue(projected.contains("SendMessage with to: 'b968e75b'"));
+        Assert.assertTrue(projected.contains("send_message with to: 'b968e75b'"));
         Assert.assertTrue(projected.contains("subagent_tokens: 88"));
         Assert.assertTrue(projected.contains("tool_uses: 3"));
         Assert.assertTrue(projected.contains("duration_ms: 1200"));
@@ -936,7 +936,8 @@ public class ToolObservationFormatterTest {
         data.put("hint", "Use produced_files.url as image.url");
         data.put("produced_files", List.of(file));
 
-        String projected = ToolObservationFormatter.format("image_generation_tool", data);
+        String projected = ToolObservationFormatter.format("image_generation", data);
+        Assert.assertEquals(projected, ToolObservationFormatter.format("image_generation_tool", data));
 
         Assert.assertTrue(projected.contains("已生成海报"));
         Assert.assertTrue(projected.contains("poster.png"));

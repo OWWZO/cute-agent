@@ -56,7 +56,7 @@ import java.util.Map;
 @Slf4j
 public class WebSearchTool implements BaseTool {
 
-    public static final String TOOL_NAME = "WebSearch";
+    public static final String TOOL_NAME = "web_search";
 
     @Override
     public String getName() {
@@ -141,25 +141,25 @@ public class WebSearchTool implements BaseTool {
             // 长度 4 能绕过下面的 >=2 校验，把 "null" 当查询词发给 provider。
             String query = ToolArgs.str(params.get("query"));
             if (StringUtils.isBlank(query) || query.length() < 2) {
-                return failure("WebSearch 失败：query 至少 2 个字符");
+                return failure("web_search 失败：query 至少 2 个字符");
             }
 
             List<String> allowedDomains = readStringList(params.get("allowed_domains"));
             List<String> blockedDomains = readStringList(params.get("blocked_domains"));
             if (!allowedDomains.isEmpty() && !blockedDomains.isEmpty()) {
-                return failure("WebSearch 失败：不能同时指定 allowed_domains 与 blocked_domains");
+                return failure("web_search 失败：不能同时指定 allowed_domains 与 blocked_domains");
             }
             SearchDateRange dateRange;
             try {
                 dateRange = readDateRange(params);
             } catch (IllegalArgumentException e) {
-                return failure("WebSearch 失败：" + e.getMessage());
+                return failure("web_search 失败：" + e.getMessage());
             }
             boolean includeImages = readBoolean(params.get("include_images"));
 
             List<ProviderPlan> plans = resolveProviderPlans(requireWebSearchProperties(context), context);
             if (plans.isEmpty()) {
-                return failure("WebSearch 未配置。请配置 GPT/OpenAI（web_search.gpt_*）、Grok/xAI 或启用 Tavily keyless。");
+                return failure("web_search 未配置。请配置 GPT/OpenAI（web_search.gpt_*）、Grok/xAI 或启用 Tavily keyless。");
             }
             plans = prioritizeProviderPlans(plans, dateRange, includeImages);
             // 缺失 HTTP 端口是配置问题，不是某个 provider 的失败：提前抛，
@@ -198,12 +198,12 @@ public class WebSearchTool implements BaseTool {
                 double durationSeconds = (System.currentTimeMillis() - start) / 1000.0;
                 return buildSuccess(query, emptyProvider, emptyBundle, durationSeconds);
             }
-            String msg = "WebSearch 全部 provider 失败"
+            String msg = "web_search 全部 provider 失败"
                     + (lastError == null ? "" : "：" + lastError.getMessage());
             return failure(msg);
         } catch (Exception e) {
             log.error("{} WebSearch execute error, input={}", requestId(context), input, e);
-            return failure("WebSearch 执行失败：" + StringUtils.defaultIfBlank(e.getMessage(), e.getClass().getSimpleName()));
+            return failure("web_search 执行失败：" + StringUtils.defaultIfBlank(e.getMessage(), e.getClass().getSimpleName()));
         }
     }
 

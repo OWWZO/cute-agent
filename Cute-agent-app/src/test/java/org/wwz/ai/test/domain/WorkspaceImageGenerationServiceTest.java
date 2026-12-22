@@ -45,7 +45,7 @@ public class WorkspaceImageGenerationServiceTest {
             return ImageGenerationExecutionResult.builder()
                     .requestId(command.getRequestId())
                     .prompt(command.getPrompt())
-                    .mode(command.getMode())
+                    .mode(command.getFileNames().isEmpty() ? "images" : "edits")
                     .summary("生成完成")
                     .size(command.getSize())
                     .batchCount(command.getN())
@@ -97,7 +97,7 @@ public class WorkspaceImageGenerationServiceTest {
 
         Assert.assertNotNull(capturedCommand.get());
         Assert.assertEquals("req-100", capturedCommand.get().getRequestId());
-        Assert.assertEquals("edits", capturedCommand.get().getMode());
+        Assert.assertEquals(2, capturedCommand.get().getFileNames().size());
         Assert.assertEquals("生成一张海报", capturedCommand.get().getPrompt());
         Assert.assertEquals("poster", capturedCommand.get().getFileName());
         Assert.assertEquals("1024x1024", capturedCommand.get().getSize());
@@ -190,7 +190,7 @@ public class WorkspaceImageGenerationServiceTest {
                 .thenReturn(List.of(oldestRow));
         Mockito.when(toolOutputReader.readDirect("req-new", ImageGenerationBatchPersistenceServiceImpl.buildWorkspaceToolCallId("req-new")))
                 .thenReturn(java.util.Optional.of(ToolOutputView.builder()
-                        .toolName("image_generation_tool")
+                        .toolName("image_generation")
                         .requestId("req-new")
                         .requestSource(ExecutionLedgerConstants.REQUEST_SOURCE_WORKSPACE)
                         .toolCallId(ImageGenerationBatchPersistenceServiceImpl.buildWorkspaceToolCallId("req-new"))
@@ -212,7 +212,7 @@ public class WorkspaceImageGenerationServiceTest {
                         .build()));
         Mockito.when(toolOutputReader.readDirect("req-old", ImageGenerationBatchPersistenceServiceImpl.buildWorkspaceToolCallId("req-old")))
                 .thenReturn(java.util.Optional.of(ToolOutputView.builder()
-                        .toolName("image_generation_tool")
+                        .toolName("image_generation")
                         .requestId("req-old")
                         .requestSource(ExecutionLedgerConstants.REQUEST_SOURCE_WORKSPACE)
                         .toolCallId(ImageGenerationBatchPersistenceServiceImpl.buildWorkspaceToolCallId("req-old"))

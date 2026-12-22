@@ -57,7 +57,7 @@ public class UserQuestionYieldService {
         if (StringUtils.isBlank(toolCallId)) {
             // 没有 toolCallId 就无法补 waiting tool result，落库后 assistant.tool_calls
             // 会永远缺对应 tool 消息（网关 400 且不可续跑）；宁可失败让调用方重试或报错。
-            throw new IllegalStateException("无法定位 AskUserQuestion 的 toolCallId，拒绝落库不可续跑的问询");
+            throw new IllegalStateException("无法定位 ask_user_question 的 toolCallId，拒绝落库不可续跑的问询");
         }
         PendingYieldToolCalls.appendWaitingToolResult(
                 executor == null || executor.getMemory() == null ? null : executor.getMemory().getMessages(),
@@ -117,7 +117,7 @@ public class UserQuestionYieldService {
                 ExecutionLedgerConstants.STATUS_WAITING_INPUT,
                 null,
                 "WAITING_USER_INPUT",
-                mcpInput == null ? "等待用户回答 AskUserQuestion" : "等待用户提供 MCP 工具输入"
+                mcpInput == null ? "等待用户回答 ask_user_question" : "等待用户提供 MCP 工具输入"
         );
         afterCommitCardSender.send(agentContext, record.getQuestionId(), "ask_user_question", () -> AskUserQuestionObservationSupport.toClientPayload(record));
         log.info("{} yielded AskUserQuestion questionId={} toolCallId={}",

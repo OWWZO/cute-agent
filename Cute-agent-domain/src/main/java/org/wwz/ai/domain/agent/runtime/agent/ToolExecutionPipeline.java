@@ -408,13 +408,13 @@ final class ToolExecutionPipeline {
         String msg;
         if ("EXIT_PLAN_MODE".equals(violation)) {
             code = "EXIT_PLAN_MODE_MUST_BE_SOLE";
-            msg = "ExitPlanMode 必须是本轮唯一 tool call，不能与其他工具并行";
+            msg = "exit_plan_mode 必须是本轮唯一 tool call，不能与其他工具并行";
         } else if ("DESKTOP_CONTROL".equals(violation)) {
             code = "DESKTOP_CONTROL_MUST_BE_SOLE";
-            msg = "RequestDesktopControl 必须是本轮唯一 tool call，不能与其他工具并行";
+            msg = "request_desktop_control 必须是本轮唯一 tool call，不能与其他工具并行";
         } else {
             code = "ASK_USER_QUESTION_MUST_BE_SOLE";
-            msg = "AskUserQuestion 必须是本轮唯一 tool call，不能与其他工具并行";
+            msg = "ask_user_question 必须是本轮唯一 tool call，不能与其他工具并行";
         }
         Map<String, Integer> dispatchIndexMapping = buildDispatchIndexMapping(commands);
         // 拒绝也要走正常的预登记 + running 事件：否则前端只收到 finished 而没有对应 running，

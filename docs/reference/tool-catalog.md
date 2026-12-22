@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-22
 verified_commit: working-tree
 scope: runtime tools + mcp + skill + code mode
 source_zread:
@@ -12,11 +12,11 @@ supersedes:
 superseded_by:
 ---
 
-`TodoWrite` 的整表替换与持久化边界见 `docs/reference/session-todo-contract.md`。
+`todo_write` 的整表替换与持久化边界见 `docs/reference/session-todo-contract.md`。
 
 # Agent 工具目录
 
-WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/websearch-provider-routing-contract.md`。
+`web_search` 的 provider 顺序、凭证回退与结果契约见 `docs/reference/websearch-provider-routing-contract.md`。
 
 ## 它解决什么问题
 
@@ -49,7 +49,7 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 
 稳定工具清单来自 `application.yml`、`application-prod.yml`、配置类和环境变量；`application-dev.yml` 本地可能存在但未跟踪，不作为稳定证据源：
 
-`Agent, TodoWrite, TaskStop, AgentList, SendMessage, EnterPlanMode, ExitPlanMode, AskUserQuestion, ToolSearch, ToolDescribe, ToolCall, workspace_read, workspace_list, workspace_glob, workspace_grep, workspace_write, workspace_edit, code_mode, skill_view, skills_search, memory, session_search, image_ocr, canvas_publish, get_ui_components`
+`agent, todo_write, task_stop, agent_list, send_message, enter_plan_mode, exit_plan_mode, ask_user_question, tool_search, tool_describe, tool_call, list_mcp_resources, list_mcp_resource_templates, read_mcp_resource, workspace_read, workspace_list, workspace_glob, workspace_grep, workspace_write, workspace_edit, code_mode, skill_view, skills_search, memory, session_search, image_ocr, canvas_publish, get_ui_components`
 
 ## 工具族
 
@@ -57,41 +57,44 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 
 | 工具/族 | 代码入口 | 作用 |
 |---|---|---|
-| `Agent` | `common/AgentDispatchTool.java` | 派发子 Agent |
-| `TodoWrite` | `common/planmode/TodoWriteTool.java` | 整表替换会话任务清单；详见 `docs/reference/session-todo-contract.md` |
-| `TaskStop` | `common/planmode/TaskStopTool.java` | `agent_id` 停止自己的直接子 Agent；`session_id` 停止 shell 会话；两者二选一 |
-| `AgentList` | `common/planmode/AgentListTool.java` | 只读按需查询当前 Agent 的直接子 Agent；保留原参数/返回/逻辑 |
-| `SendMessage` | `common/planmode/SendMessageTool.java` | 给运行中的 Agent 排队/注入消息，或后台续跑已结束 Agent |
-| `EnterPlanMode` / `ExitPlanMode` | `common/planmode/` | 进入/退出计划模式 |
-| `AskUserQuestion` | `common/planmode/AskUserQuestionTool.java` | HITL 提问 |
-| `RequestDesktopControl` | `common/planmode/RequestDesktopControlTool.java` | 请求桌面控制 |
+| `agent` | `common/AgentDispatchTool.java` | 派发子 Agent |
+| `todo_write` | `common/planmode/TodoWriteTool.java` | 整表替换会话任务清单；详见 `docs/reference/session-todo-contract.md` |
+| `task_stop` | `common/planmode/TaskStopTool.java` | `oneOf` 约束 `agent_id`（直接子 Agent）或 `session_id`（shell 会话）恰好二选一 |
+| `agent_list` | `common/planmode/AgentListTool.java` | 只读按需查询当前 Agent 的直接子 Agent；保留原参数/返回/逻辑 |
+| `send_message` | `common/planmode/SendMessageTool.java` | 给运行中的 Agent 排队/注入消息，或后台续跑已结束 Agent |
+| `enter_plan_mode` / `exit_plan_mode` | `common/planmode/` | 进入/退出计划模式；`exit_plan_mode` 的 `plan` 必填 |
+| `ask_user_question` | `common/planmode/AskUserQuestionTool.java` | HITL 提问 |
+| `request_desktop_control` | `common/planmode/RequestDesktopControlTool.java` | 请求桌面控制 |
 
 ### Agent 派发与控制工具契约（ZCode 对齐）
 
+- **Agent 参数**：`description` 与 `prompt` 必填，空 `description` 直接失败，不再用类型或默认文案兜底；`subagent_type` 可选，有运行时 `SubAgentRegistry` 时由注册表动态生成稳定排序的 `enum`，省略时使用 `general-purpose`；`run_in_background` 可选。
 - **Agent 输出（模型可见）**：前台成功返回 `status: "completed"`、`content: [{ type: "text", text }]`、`totalToolUseCount`、`totalDurationMs`，有真实数据时附带 `totalTokens`；后台启动返回 `status: "async_launched"`、`isAsync: true`、`agentId`、`backgroundTaskId`、`childSessionId`。不再返回 `ok` / `tool` / `agentCreated` / `resumable` / `retryable` 或 `status: "running"`。
 - **后台 ACK 时机**：`SubAgentRunner.launch` 按 `run_in_background` 分叉到 `run` 或 `start`；后台 `start` 必须等子会话落库、身份绑定并广播 `subagent_start` 后才返回 `async_launched`。
 - **不写临时产物**：不创建 `cute-agents/<sessionId>/<agentId>/`，不写 `metadata.json` / `output.txt` / `task.output`，模型可见 JSON 与文本都不含 `outputFile` / `canReadOutputFile` / `output_file`；后台状态复用任务表、Session Inbox、SSE 和前端投影。
 - **模型可见文本**：前台对齐 ZCode `completed` 文本（正文、`agentId` 提示和 `<usage>`，空输出用 `(Subagent completed but returned no output.)`）；后台对齐 ZCode 无文件分支，以 `Async agent launched successfully.` 开头并明确要求简报后结束本轮。
-- **SendMessage**：`to` / `summary` / `message` 均必填；输出 `status`、`messageId`、`agentId`、`delivery`（`queued` / `steered` / `resumed_background`）、`message`，续跑时附 `taskId`；失败返回 `status: "failed"` 与 `error`。
-- **TaskStop**：模型 schema 接受 `agent_id` 或 `session_id`，两者必须二选一；不暴露 `recursive`，也不保留旧 `task_id` 别名。停止子 Agent 返回 `message`、`agentId`、`task_type`；停止 shell 返回 `message`、`sessionId`、`task_type=local_shell`。
-- **AgentList**：保留全部执行逻辑、参数与返回结构，仅在工具描述中说明“按需查询，不要为了等待后台结果反复轮询”；后台完成由通知独立承载。
-- **工具卡展示归类**：只有 `Agent` / `Task` 带真实派发身份（`agentId` 或 `childSessionId`）时才投影为 `display.kind=agent`；`AgentList` 走 `list`，`TaskStop` 走 `task_stop`；`SendMessage` 的 `queued` / `steered` / `resumed_background` / 失败统一投影为 `message`，由消息卡展示目标、摘要、正文与投递状态。
-- `skills_search` / `list_data_sources` / `recall_schema` / `ToolSearch` / `ListMcpResources` / `ListMcpResourceTemplates` / `session_search` / `get_ui_components` 投影为 `list`；`get_model_schema` 投影为 `schema`；`ToolDescribe` 投影为 `describe`；`memory` 投影为 `keyvalue`；`run_sql` 投影为 `table`；`ReadMcpResource` 投影为 `read`；`image_generation` / `image_generation_tool` / `image_ocr` / `canvas_publish` 投影为 `artifacts`。参数与原始 JSON 只进二级「调用详情」，对象参数按字段展示。
-- **Browser / 产物卡收敛**：`browser` / `agent_browser` 的 `args` 在投影层用 shell 引号规则拼成 CLI 命令；出参取 `stdout` / `stderr`，失败时优先解析 `detail.stderr` 中的 `error.message`，避免用户只看到 `opencli_execution_failed`；冷回放由 `BrowserToolInvocationProjector` 保留失败时的结构化 `tool_result`。图片生成卡只输出图片文件引用与预览 URL，前端在工具行下方渲染图片小窗，不显示“图片生成完成”文本；`image_generation_tool` 回放把 `artifactRefs` 挂在 `tool_result` 事件上，刷新后产物卡不会丢 URL；任务预览点击生图工具行时，目录未命中会回退到 display 文件 URL 直接显示图片，tab 标题使用 `toolLabel` 显示“生成图片”；OCR 卡只投影识别文本，调用详情只保留 `file_path`；`canvas_publish` 等带顶层 `fileName` / `relativePath` 的产物工具会回填 `fileRefs`，不再把整段 JSON 当结果。旧 `Bash` 历史记录也按 `exec_command` 展示。
-- `TodoWrite` 投影为 `todo`，`EnterPlanMode` 投影为 `plan_guidance`，`ExitPlanMode` 投影为 `plan`，`skill_view` 投影为 `skill`；`WebSearch` 投影为独立的 `web_search` 展示卡（折叠为「聚合检索「query」」+ 耗时，展开为站点标题 / 域名结果列表），`WebFetch` 投影为独立的 `web_fetch` 阅读卡（`阅读 <domain>` + 耗时，整段可点击新标签打开抓取 URL），`workspace_glob / workspace_grep / workspace_list` 仍投影为不可展开的 `search`。
+- **send_message**：`to` / `summary` / `message` 均必填；输出 `status`、`messageId`、`agentId`、`delivery`（`queued` / `steered` / `resumed_background`）、`message`，续跑时附 `taskId`；失败返回 `status: "failed"` 与 `error`。
+- **task_stop**：模型 schema 用 `oneOf` 表达 `agent_id` 与 `session_id` 恰好二选一，不增加 `not`，也不暴露 `recursive`；旧 `task_id` 只作为 deprecated 输入 alias 在执行入口接受并记录 WARN 日志，不进入模型 schema；执行层保留二选一防御判断。停止子 Agent 返回 `message`、`agentId`、`task_type`；停止 shell 返回 `message`、`sessionId`、`task_type=local_shell`。
+- **agent_list**：保留全部执行逻辑、参数与返回结构，仅在工具描述中说明“按需查询，不要为了等待后台结果反复轮询”；后台完成由通知独立承载。
+- **工具卡展示归类**：只有 `agent` / `task` 带真实派发身份（`agentId` 或 `childSessionId`）时才投影为 `display.kind=agent`；`agent_list` 走 `list`，`task_stop` 走 `task_stop`；`send_message` 的 `queued` / `steered` / `resumed_background` / 失败统一投影为 `message`，由消息卡展示目标、摘要、正文与投递状态。
+- `skills_search` / `list_data_sources` / `recall_schema` / `tool_search` / `list_mcp_resources` / `list_mcp_resource_templates` / `session_search` / `get_ui_components` 投影为 `list`；`get_model_schema` 投影为 `schema`；`tool_describe` 投影为 `describe`；`memory` 投影为 `keyvalue`；`run_sql` 投影为 `table`；`read_mcp_resource` 投影为 `read`；`image_generation` / `image_ocr` / `canvas_publish` 投影为 `artifacts`。参数与原始 JSON 只进二级「调用详情」，对象参数按字段展示。
+- **Browser / 产物卡收敛**：`browser` / `agent_browser` 的 `args` 在投影层用 shell 引号规则拼成 CLI 命令；出参取 `stdout` / `stderr`，失败时优先解析 `detail.stderr` 中的 `error.message`，避免用户只看到 `opencli_execution_failed`；冷回放由 `BrowserToolInvocationProjector` 保留失败时的结构化 `tool_result`。图片生成卡只输出图片文件引用与预览 URL，前端在工具行下方渲染图片小窗，不显示“图片生成完成”文本；`image_generation` 回放把 `artifactRefs` 挂在 `tool_result` 事件上，刷新后产物卡不会丢 URL；任务预览点击生图工具行时，目录未命中会回退到 display 文件 URL 直接显示图片，tab 标题使用 `toolLabel` 显示“生成图片”；OCR 卡只投影识别文本，调用详情只保留 `file_path`；`canvas_publish` 等带顶层 `fileName` / `relativePath` 的产物工具会回填 `fileRefs`，不再把整段 JSON 当结果。旧 `Bash` 历史记录也按 `exec_command` 展示。
+- `todo_write` 投影为 `todo`，`enter_plan_mode` 投影为 `plan_guidance`，`exit_plan_mode` 投影为 `plan`，`skill_view` 投影为 `skill`；`web_search` 投影为独立的 `web_search` 展示卡（折叠为「聚合检索「query」」+ 耗时，展开为站点标题 / 域名结果列表），`web_fetch` 投影为独立的 `web_fetch` 阅读卡（`阅读 <domain>` + 耗时，整段可点击新标签打开抓取 URL），`workspace_glob / workspace_grep / workspace_list` 仍投影为不可展开的 `search`。
 - **Agent 通知**：完成/失败/停止通知使用无 `output-file` 的 ZCode `task-notification` XML，`<task-id>` 写 agentId，`<usage>` 内嵌 `subagent_tokens` / `tool_uses` / `duration_ms`。
 
-`Agent` 的同轮并行派发、同树存活与树深上限、后台任务结算细节见 `docs/architecture/runtime/subagent-spawn.md`。
+`agent` 的同轮并行派发、同树存活与树深上限、后台任务结算细节见 `docs/architecture/runtime/subagent-spawn.md`。
 
 ### 工具发现与 MCP
 
 | 工具/族 | 代码入口 | 作用 |
 |---|---|---|
-| `ToolSearch` | `common/mcp/ToolSearchTool.java` | 搜索延迟工具/MCP 工具 |
-| `ToolDescribe` | `common/mcp/ToolDescribeTool.java` | 描述工具 schema |
-| `ToolCall` | `common/mcp/ToolCallTool.java` | 调用延迟工具；直连工具自动转发，账本/时间线用真实工具名 |
+| `tool_search` | `common/mcp/ToolSearchTool.java` | 搜索延迟工具/MCP 工具 |
+| `tool_describe` | `common/mcp/ToolDescribeTool.java` | 描述工具 schema |
+| `tool_call` | `common/mcp/ToolCallTool.java` | 调用延迟工具；直连工具自动转发，账本/时间线用真实工具名 |
 | MCP 工具 | `mcp/model/`、`McpRegistry.java`、`McpToolResultFormatter.java` | 外部 MCP server 工具；`CallToolResult` 转 `ToolResultPayload` 时保留全部 content 块与 `structuredContent` |
-| MCP resources | `common/mcp/ListMcpResourcesTool.java`、`ListMcpResourceTemplatesTool.java`、`ReadMcpResourceTool.java` | 资源列表、资源模板列表与读取；模板只提供 `uriTemplate`，模型填入参数生成具体 URI 后调用 `ReadMcpResource` |
+| MCP resources | `common/mcp/ListMcpResourcesTool.java`、`ListMcpResourceTemplatesTool.java`、`ReadMcpResourceTool.java` | `list_mcp_resources` 列资源、`list_mcp_resource_templates` 列模板、`read_mcp_resource` 读内容；模板只提供 `uriTemplate`，模型填入参数生成具体 URI 后调用 `read_mcp_resource` |
+
+**命名规则（2026-12-22）**：原生工具对外 canonical 名称统一为 snake_case（如 `agent`、`task_stop`、`web_search`、`image_generation`）；旧 PascalCase / `_tool` 名称只在入口和读取边界经 `ToolNameAliases` 归一化，不保留双注册、双 schema 或旧执行链路。外部 MCP 工具继续使用 `mcp__server__tool`，不参与原生工具改名。模型看到的工具列表和 schema 只含 canonical 名称。
 
 - **MCP 模型侧结果**：`McpToolExecutor.callTool` / `resumeTool` 返回 `ToolResultPayload`。`McpToolResultFormatter` 保留全部 `content` 块（文本原样、图片转 `ImageBlock`、音频占位、嵌入资源、`ResourceLink`），非空 `structuredContent` 追加为 `Structured content:` 段落，与文本同时保留；纯文本块用空行连接；错误结果标记失败并加 `MCP tool returned an error:` 前缀，失败路径不保留二进制。
 - **MCP 前端展示**：账本/前端 `toolResult` 只保存可读文本，不暴露图片 base64；`McpToolCall` 一级展示结果（compact 短文本直接显示，其余进入 ZCode 风格 `CodeBlock`，支持限高滚动、自动换行、复制，不按前 8 行截断），说明与参数收进二级“调用详情”。
@@ -192,10 +195,10 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 `hostExec*` 等包装字段，不把 JSON 信封直接展示给用户；`code_mode` 有主输出字段时
 只展示该字段，不再铺开外层诊断字段。
 
-Web 搜索卡：`WebSearch` 投影为 `display.kind=web_search`，字段为 `query`、`durationSec`、`hits[{title, url, domain, faviconUrl?, publishedDate?, imageUrls?}]`。前端 `WebSearchToolCall` 显示 `聚合检索「query」` 与耗时（展开后摘要仍常驻），展开后按左侧竖线导轨展示站点图标、带下划线的标题链接、灰色域名、有效发布时间短标签，以及最多 3 张 `imageUrls` 缩略图（点击新标签打开原图；未请求图片或无图时不显示图片墙）；不展示 `snippet`、`provider`、`reminder`、`author`、`timeFilter` 等原始字段，也不影响模型侧 observation。时间筛选与图片能力在模型侧 observation 顶层各显示一次（`Time filter` / `Image results`），每条结果展示 `Published`、有值时的 `Author` 与最多 6 条图片 URL；`ToolDisplayProjector` 只向卡片投影 `publishedDate/faviconUrl/imageUrls`。DeepSearch 投影为 `display.kind=deep_search`，携带 `query/stage/queries/chapters/sources/answer/chapterStreaming`；`report` 阶段保留累计 `queries/chapters/sources`，`ToolDisplayProjector` 递归展开嵌套 docs 来源，前端四段时间线（搜索方向、来源卡、章节进展、报告流式正文）均由 display 驱动。DeepSearch 来源卡片复用同一套站点图标回退与短日期标签，不展示 `author` / `timeFilter`；模型侧 DeepSearch observation 的 `## Sources` 在标题后附短年份，`unknown` 不伪造年份，报告文件名与落盘状态通过 `## Output File` 告知模型。
+Web 搜索卡：`web_search` 投影为 `display.kind=web_search`，字段为 `query`、`durationSec`、`hits[{title, url, domain, faviconUrl?, publishedDate?, imageUrls?}]`。前端 `WebSearchToolCall` 显示 `聚合检索「query」` 与耗时（展开后摘要仍常驻），展开后按左侧竖线导轨展示站点图标、带下划线的标题链接、灰色域名、有效发布时间短标签，以及最多 3 张 `imageUrls` 缩略图（点击新标签打开原图；未请求图片或无图时不显示图片墙）；不展示 `snippet`、`provider`、`reminder`、`author`、`timeFilter` 等原始字段，也不影响模型侧 observation。时间筛选与图片能力在模型侧 observation 顶层各显示一次（`Time filter` / `Image results`），每条结果展示 `Published`、有值时的 `Author` 与最多 6 条图片 URL；`ToolDisplayProjector` 只向卡片投影 `publishedDate/faviconUrl/imageUrls`。DeepSearch 投影为 `display.kind=deep_search`，携带 `query/stage/queries/chapters/sources/answer/chapterStreaming`；`report` 阶段保留累计 `queries/chapters/sources`，`ToolDisplayProjector` 递归展开嵌套 docs 来源，前端四段时间线（搜索方向、来源卡、章节进展、报告流式正文）均由 display 驱动。DeepSearch 来源卡片复用同一套站点图标回退与短日期标签，不展示 `author` / `timeFilter`；模型侧 DeepSearch observation 的 `## Sources` 在标题后附短年份，`unknown` 不伪造年份，报告文件名与落盘状态通过 `## Output File` 告知模型。
 站点图标优先使用搜索源返回的 `faviconUrl`（Tavily / Exa / Brave）；源未提供或直链加载失败时回退后端 `GET /api/agent/favicon?domain={domain}`：后端先试根路径、再解析首页 `<link rel="icon">` / `apple-touch-icon` 声明的真实路径，最后回退常见路径，并校验图片魔数与体积；同域名并发请求共享一次解析，成功缓存 24 小时并落盘（`cute.favicon-cache-dir`，默认 `data/favicon-cache`），失败内存缓存 10 分钟。仍拿不到图标时前端回退为域名首字母圆标。
 
-Web 抓取卡：`WebFetch` 投影为 `display.kind=web_fetch`，字段为 `url`、`domain`、`durationMs`。`url` 优先取结果里的最终 URL，回退到入参 `url / uri / target`；`domain` 由 URL 解析（转小写、去 `www.`、保留子域）；`durationMs` 取结果 `durationMs / duration_ms`。前端 `WebFetchToolCall` 展示外链图标 + `阅读 <domain>` + 外链图标，右侧显示耗时（`5800ms -> 5.8s`）；有 URL 时整段为 `<a target="_blank" rel="noopener noreferrer">`，点击直接打开抓取页面；不展示 `content`、`prompt` 等原始字段，失败时折叠行保留具体错误原因。
+Web 抓取卡：`web_fetch` 投影为 `display.kind=web_fetch`，字段为 `url`、`domain`、`durationMs`。`url` 优先取结果里的最终 URL，回退到入参 `url / uri / target`；`domain` 由 URL 解析（转小写、去 `www.`、保留子域）；`durationMs` 取结果 `durationMs / duration_ms`。前端 `WebFetchToolCall` 展示外链图标 + `阅读 <domain>` + 外链图标，右侧显示耗时（`5800ms -> 5.8s`）；有 URL 时整段为 `<a target="_blank" rel="noopener noreferrer">`，点击直接打开抓取页面；不展示 `content`、`prompt` 等原始字段，失败时折叠行保留具体错误原因。
 
 ### Skill
 
@@ -209,10 +212,11 @@ Web 抓取卡：`WebFetch` 投影为 `display.kind=web_fetch`，字段为 `url`�
 
 | 工具/族 | 代码入口 | 作用 |
 |---|---|---|
-| `WebSearchTool` | `common/WebSearchTool.java` | 多 provider 搜索；入参支持 `start_date/end_date` 精确日期（含边界，`start_date <= end_date`）与 `include_images`，域名过滤互斥；能力矩阵集中声明日期/图片/favicon/author/publishedDate；fallback 优先支持精确日期的 provider，`timeFilter` 如实标 `provider/query/unsupported`；去重优先 `canonicalUrl` 再 `normalizedUrl`；默认只返回 snippet 预览，不默认抓全文 |
+| `web_search` | `common/WebSearchTool.java` | 多 provider 搜索；入参支持 `start_date/end_date` 精确日期（含边界，`start_date <= end_date`）与 `include_images`，域名过滤互斥；能力矩阵集中声明日期/图片/favicon/author/publishedDate；fallback 优先支持精确日期的 provider，`timeFilter` 如实标 `provider/query/unsupported`；去重优先 `canonicalUrl` 再 `normalizedUrl`；默认只返回 snippet 预览，不默认抓全文 |
 | Web providers | `common/websearch/provider/` | AnySearch/Exa/LangSearch/Diffbot/Firecrawl/Brave/GPT/Grok/Tavily（Key / keyless）/DDGS/Exa MCP/Parallel MCP/Firecrawl Public |
 | Python search backend | `cute-tool/.../search_component/core/` | `/web_search` 与 DeepSearch 共用 Java 同序 provider；默认 auto 顺序回退 |
-| `WebFetchTool` | `common/WebFetchTool.java` | 网页抓取；JSON 按文本读取，HTML 下载失败或提取为空时按搜索优先级走 Exa/Tavily/Firecrawl/AnySearch/Diffbot/Tavily keyless/MCP/Jina 回退，PDF/Office/CSV 按对应格式子链回退；`autobots.autoagent.web_fetch.smart-extract=false` 时直接返回抓取正文，不再调用内部模型，工具入参只需要 `url` |
+| `web_fetch` | `common/WebFetchTool.java` | 网页抓取；JSON 按文本读取，HTML 下载失败或提取为空时按搜索优先级走 Exa/Tavily/Firecrawl/AnySearch/Diffbot/Tavily keyless/MCP/Jina 回退，PDF/Office/CSV 按对应格式子链回退；`autobots.autoagent.web_fetch.smart-extract=false` 时直接返回抓取正文，不再调用内部模型 |
+| `deep_search` | `common/DeepSearchTool.java` | 深度研究；`query` 与 `reportFileName` 均必填，`reportFileName` 可省略 `.md`，系统自动补全后总长度不超过 20 个字符（含 `.md`） |
 | `OutboundUrlGuard` | `domain/agent/security/OutboundUrlGuard.java` | SSRF 防护 |
 
 ### 文档与多模态
@@ -221,7 +225,7 @@ Web 抓取卡：`WebFetch` 投影为 `display.kind=web_fetch`，字段为 `url`�
 |---|---|---|
 | `image_ocr` | `common/docread/ImageOcrTool.java` | 图片 OCR |
 | 旧文档解析工具（PDF/Word/Excel 等，已退役） | — | 不再装配；文本与图片读取用 `workspace_read`，PDF/视频/notebook 仍后置，其余结构化文档由 `code_execution` / Skill 脚本处理 |
-| `ImageGenerationTool` | `common/ImageGenerationTool.java` | 图片生成 |
+| `image_generation` | `common/ImageGenerationTool.java` | 图片生成；模型入参无 `mode`，`fileNames` 非空即图生图、为空即文生图，`maskFileNames` 必须配合 `fileNames` |
 | docgen（已退役） | — | 由 `code_execution` / Skill 脚本生成文件替代，不再装配 |
 
 ### 数据与记忆
@@ -271,9 +275,10 @@ Java 负责只读 SQL 校验、JDBC 执行、CSV 落盘与 artifact 登记。`ru
 ## 修改检查清单
 
 - 新增工具时，先确定属于哪个工具族。
+- 工具名必须是 snake_case；旧名只允许登记到 `ToolNameAliases`，不得新增双注册或旧 schema。
 - 是否需要进入 PlanSolve 默认白名单？
 - 是否需要进入子 Agent 可见白名单？
-- 是否需要 ToolSearch / ToolDescribe 发现？
+- 是否需要 `tool_search` / `tool_describe` 发现？
 - **必须**补 `ToolObservationFormatter` 投影器：本地工具漏登记时 `ToolObservationCoverageTest` 会失败，工厂启动时也会 `log.warn`。外部 MCP / 动态工具不需要静态投影器，由 L0 信封剥离兜底。
 - **必须**确认工具卡展示走 `ToolDisplayProjector`：新增工具要么落到已有 display kind
 （`text/list/schema/describe/keyvalue/table/exec_command/write_stdin/code_execution/code_mode/host_cli/file_diff/read/browser/deep_search/agent/artifacts/mcp`），要么显式

@@ -6,7 +6,9 @@ import org.wwz.ai.domain.agent.runtime.tool.ToolArgs;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContractRegistry;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 import org.wwz.ai.domain.agent.runtime.tool.common.AgentDispatchTool;
+import org.wwz.ai.domain.agent.runtime.tool.common.planmode.AskUserQuestionTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.McpToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.TaskToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.data.DataQueryToolNames;
@@ -30,7 +32,7 @@ public final class PlanModeToolPolicy {
             TaskToolNames.TODO_WRITE,
             TaskToolNames.TASK_STOP,
             TaskToolNames.SEND_MESSAGE,
-            "AskUserQuestion",
+            AskUserQuestionTool.NAME,
             AgentDispatchTool.NAME,
             "workspace_read",
             "workspace_list",
@@ -68,7 +70,7 @@ public final class PlanModeToolPolicy {
             "canvas_publish",
             "image_generation",
             DataQueryToolNames.RUN_SQL,
-            "multimodalagent_tool"
+            "multimodal_agent"
     );
 
     private PlanModeToolPolicy() {
@@ -85,7 +87,7 @@ public final class PlanModeToolPolicy {
         if (state == null || !state.isPlanMode() || toolName == null) {
             return denyReason(state, toolName, args);
         }
-        String name = toolName.trim();
+        String name = ToolNameAliases.canonicalize(toolName);
         if (!McpToolNames.TOOL_CALL.equals(name)) {
             Boolean declared = declaredPlanModeDecision(context, name);
             if (Boolean.TRUE.equals(declared)) {
@@ -117,7 +119,7 @@ public final class PlanModeToolPolicy {
         if (state == null || !state.isPlanMode() || toolName == null) {
             return null;
         }
-        String name = toolName.trim();
+        String name = ToolNameAliases.canonicalize(toolName);
         if (McpToolNames.TOOL_CALL.equals(name)) {
             // ToolCall 本身只是转发器：真正是否有副作用取决于 arguments.name 指向的工具。
             // 必须递归同一门禁，否则任何写操作都能借 ToolCall 绕过 plan 期保护。
@@ -138,11 +140,11 @@ public final class PlanModeToolPolicy {
                 return null;
             }
             return "Plan mode: 只能写入会话计划文件（.cute/plan.md），禁止修改其它文件。"
-                    + " 请把计划写到 .cute/plan.md，或完成后调用 ExitPlanMode 请求用户批准。";
+                    + " 请把完整计划通过 exit_plan_mode 的 plan 参数提交，工具会写入 .cute/plan.md。";
         }
         if (MUTATING.contains(name)) {
             return "Plan mode: 禁止调用会修改系统状态的工具「" + name + "」。"
-                    + " 请只做只读探索、AskUserQuestion、写计划文件，或 ExitPlanMode。";
+                    + " 请只做只读探索、ask_user_question、写计划文件，或 exit_plan_mode。";
         }
         // MCP / 未知工具：默认允许只读类；把 camelCase / 分隔符归一后按整词拦，
         // 避免 runCommand 这类写法漏网，也避免 read_editor 这类只读命名被误伤。
@@ -175,10 +177,10 @@ public final class PlanModeToolPolicy {
         Map<String, Object> call = ToolArgs.map(args);
         String target = ToolArgs.str(call.get("name"));
         if (StringUtils.isBlank(target)) {
-            return "Plan mode: ToolCall 必须显式指定目标工具名（name），无法确认是否只读，已拒绝。";
+            return "Plan mode: tool_call 必须显式指定目标工具名（name），无法确认是否只读，已拒绝。";
         }
         if (McpToolNames.isBridge(target)) {
-            return "Plan mode: ToolCall 不能转而调用桥工具「" + target + "」。";
+            return "Plan mode: tool_call 不能转而调用桥工具「" + target + "」。";
         }
         return denyReason(state, target, ToolArgs.map(call.get("arguments")));
     }

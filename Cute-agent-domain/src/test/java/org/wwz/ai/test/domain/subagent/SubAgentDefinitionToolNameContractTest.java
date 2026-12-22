@@ -34,14 +34,14 @@ public class SubAgentDefinitionToolNameContractTest {
             "report_agent", Set.of(
                     "workspace_read", "workspace_list", "workspace_glob", "workspace_grep",
                     "workspace_write", "workspace_edit", "skill_view", "skills_search",
-                    "TodoWrite", "canvas_publish"),
+                    "todo_write", "canvas_publish"),
             "deep-search", Set.of(
                     "workspace_read", "workspace_list", "workspace_glob", "workspace_grep",
-                    "workspace_write", "workspace_edit", "deep_search", "WebFetch", "WebSearch",
+                    "workspace_write", "workspace_edit", "deep_search", "web_fetch", "web_search",
                     "skill_view", "skills_search"),
             "code-executor", Set.of(
                     "workspace_read", "workspace_write", "workspace_edit", "workspace_list",
-                    "workspace_glob", "workspace_grep", "code_execution", "TodoWrite",
+                    "workspace_glob", "workspace_grep", "code_execution", "todo_write",
                     "skill_view", "skills_search"),
             "doc-writer", Set.of(
                     "code_execution", "workspace_write", "workspace_edit", "workspace_glob",
@@ -51,11 +51,11 @@ public class SubAgentDefinitionToolNameContractTest {
                     "list_data_sources", "recall_schema", "get_model_schema", "run_sql",
                     "code_execution", "workspace_read",
                     "workspace_write", "workspace_edit", "workspace_list", "workspace_glob",
-                    "workspace_grep", "skill_view", "skills_search", "image_generation_tool",
-                    "TodoWrite"),
+                    "workspace_grep", "skill_view", "skills_search", "image_generation",
+                    "todo_write"),
             "data-query", Set.of(
                     "list_data_sources", "recall_schema", "get_model_schema", "run_sql",
-                    "workspace_read", "workspace_list", "TodoWrite")
+                    "workspace_read", "workspace_list", "todo_write")
     );
 
     @Test
@@ -101,7 +101,7 @@ public class SubAgentDefinitionToolNameContractTest {
                 toolPool(), definition("code-executor"), 3);
 
         Assert.assertFalse("满深度子 Agent 不应看到必然失败的 Agent 派发工具",
-                child.getToolMap().containsKey("Agent"));
+                child.getToolMap().containsKey("agent"));
         Assert.assertTrue(child.getToolMap().containsKey("code_execution"));
     }
 
@@ -128,9 +128,9 @@ public class SubAgentDefinitionToolNameContractTest {
         tools.put("workspace_edit", new StubTool("workspace_edit"));
         tools.put("code_execution", new StubTool("code_execution"));
         tools.put("deep_search", new StubTool("deep_search"));
-        tools.put("TodoWrite", new StubTool("TodoWrite"));
-        tools.put("WebFetch", new StubTool("WebFetch"));
-        tools.put("WebSearch", new StubTool("WebSearch"));
+        tools.put("todo_write", new StubTool("todo_write"));
+        tools.put("web_fetch", new StubTool("web_fetch"));
+        tools.put("web_search", new StubTool("web_search"));
         tools.put("code_execution", new StubTool("code_execution"));
         tools.put("workspace_write", new StubTool("workspace_write"));
         tools.put("workspace_edit", new StubTool("workspace_edit"));
@@ -141,7 +141,7 @@ public class SubAgentDefinitionToolNameContractTest {
         tools.put("recall_schema", new StubTool("recall_schema"));
         tools.put("get_model_schema", new StubTool("get_model_schema"));
         tools.put("run_sql", new StubTool("run_sql"));
-        tools.put("image_generation_tool", new StubTool("image_generation_tool"));
+        tools.put("image_generation", new StubTool("image_generation"));
         tools.put("image_ocr", new StubTool("image_ocr"));
         tools.values().forEach(pool::addTool);
         return pool;

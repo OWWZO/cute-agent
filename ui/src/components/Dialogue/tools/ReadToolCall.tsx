@@ -48,7 +48,7 @@ export const ReadToolCall = memo(function ReadToolCall({
   const status = model.status;
   const argStreaming = model.argsStreaming;
   const showArgStream = model.showArgStream;
-  const isMcpResource = normalizeToolName(name) === "readmcpresource";
+  const isMcpResource = normalizeToolName(name) === "read_mcp_resource";
   const snippet =
     showArgStream || status === "error" ? null : model.presentation.snippet;
   const filePath = snippet?.path || extractToolFilePath(arg);

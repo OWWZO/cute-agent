@@ -7,6 +7,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.McpToolNames;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -15,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * ToolCall 解析 / probe-validate。pipeline 与 ToolCallTool 共用，避免双执行。
+ * tool_call 解析 / probe-validate。pipeline 与 ToolCallTool 共用，避免双执行。
  */
 public final class DeferredToolCall {
 
@@ -24,12 +25,12 @@ public final class DeferredToolCall {
 
     public static Result resolve(ToolCollection collection, Object rawArgs) {
         Map<String, Object> args = coerceMap(rawArgs);
-        String name = String.valueOf(args.getOrDefault("name", "")).trim();
+        String name = ToolNameAliases.canonicalize(String.valueOf(args.getOrDefault("name", "")).trim());
         if (name.isEmpty() || "null".equals(name)) {
-            return Result.error(payload("ToolCall requires a 'name' argument"));
+            return Result.error(payload("tool_call requires a 'name' argument"));
         }
         if (McpToolNames.isBridge(name)) {
-            return Result.error(payload("ToolCall cannot invoke '" + name + "' (it is itself a bridge tool)"));
+            return Result.error(payload("tool_call cannot invoke '" + name + "' (it is itself a bridge tool)"));
         }
         // 直连工具已在 tools[] 里：直接转发，账本/时间线用真实工具名。
         // 只拒绝桥工具，不拦直连工具，否则模型把 workspace_read 包一层就必然失败。
@@ -42,14 +43,14 @@ public final class DeferredToolCall {
                 return Result.error(payload(e.getMessage()));
             }
             if (!(parsedDirectArgs instanceof Map<?, ?>)) {
-                return Result.error(payload("ToolCall 'arguments' must be an object"));
+                return Result.error(payload("tool_call 'arguments' must be an object"));
             }
             return Result.ok(name, coerceMap(parsedDirectArgs));
         }
         DeferredToolCatalog catalog = collection == null ? null : collection.getDeferredToolCatalog();
         if (catalog == null || !catalog.contains(name)) {
             return Result.error(payload("'" + name + "' is not a deferred tool in this collection. "
-                    + "If it already appears in tools[], call it directly; otherwise ToolSearch / ToolDescribe first."));
+                    + "If it already appears in tools[], call it directly; otherwise tool_search / tool_describe first."));
         }
         Object parsedArgs;
         try {
@@ -58,7 +59,7 @@ public final class DeferredToolCall {
             return Result.error(payload(e.getMessage()));
         }
         if (!(parsedArgs instanceof Map<?, ?>)) {
-            return Result.error(payload("ToolCall 'arguments' must be an object"));
+            return Result.error(payload("tool_call 'arguments' must be an object"));
         }
         Map<String, Object> underlyingArgs = coerceMap(parsedArgs);
         DeferredToolEntry tool = catalog.get(name);
@@ -109,7 +110,7 @@ public final class DeferredToolCall {
             try {
                 return JSON.parse(str);
             } catch (Exception e) {
-                throw new IllegalArgumentException("ToolCall 'arguments' is not valid JSON: " + e.getMessage());
+                throw new IllegalArgumentException("tool_call 'arguments' is not valid JSON: " + e.getMessage());
             }
         }
         return rawArgs;
@@ -138,12 +139,12 @@ public final class DeferredToolCall {
             if (missing.isEmpty()) {
                 return null;
             }
-            String message = "ToolCall to '" + name + "' is missing required argument(s): "
+            String message = "tool_call to '" + name + "' is missing required argument(s): "
                     + String.join(", ", missing) + ". The tool was NOT invoked.";
             Map<String, Object> fields = new LinkedHashMap<>();
             fields.put("error", message);
             fields.put("parameters", tool.getParameters());
-            fields.put("hint", "Retry ToolCall with 'arguments' matching the parameters schema above.");
+            fields.put("hint", "Retry tool_call with 'arguments' matching the parameters schema above.");
             return ToolResultPayload.failureFrom(message, fields);
         } catch (Exception ignored) {
             return null;

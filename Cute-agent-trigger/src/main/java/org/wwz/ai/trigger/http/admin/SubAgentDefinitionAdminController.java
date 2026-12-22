@@ -68,13 +68,13 @@ public class SubAgentDefinitionAdminController {
                  "workspace_edit",
                 // search / web
                 "deep_search",
-                "WebFetch",
-                "WebSearch",
+                "web_fetch",
+                "web_search",
                  // code / skill / media
                  "code_execution",
                  "skill_view",
                  "skills_search",
-                 "image_generation_tool",
+                 "image_generation",
                  "list_data_sources",
                  "recall_schema",
                  "get_model_schema",
@@ -83,11 +83,11 @@ public class SubAgentDefinitionAdminController {
                 "memory",
                 "session_search",
                 // plan mode / task
-                "TodoWrite",
-                "TaskStop",
-                "EnterPlanMode",
-                "ExitPlanMode",
-                "AskUserQuestion",
+                "todo_write",
+                "task_stop",
+                "enter_plan_mode",
+                "exit_plan_mode",
+                "ask_user_question",
                 // 保留的图片识别能力
                 "image_ocr",
                 // canvas

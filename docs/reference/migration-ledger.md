@@ -36,6 +36,7 @@ superseded_by:
   - `Cute-agent-app/src/main/resources/db/migrations/20261128_llm_invocation_failure_stage.sql`
   - `Cute-agent-app/src/main/resources/db/migrations/20261126_background_task_child_request_id.sql`
   - `Cute-agent-app/src/main/resources/db/migrations/20261221_ai_client_model_supports_image.sql`
+  - `Cute-agent-app/src/main/resources/db/migrations/20261222_tool_name_snake_case.sql`
 - 保护测试：
   - 迁移主要由集成测试和 schema 比对验证，具体测试见 `docs/reference/test-suite-map.md`
 
@@ -48,6 +49,7 @@ superseded_by:
 - LLM 诊断：`20261127_llm_invocation_stream_retry_diagnostics.sql`、`20261128_llm_invocation_failure_stage.sql`。
 - MCP / Responses：`20261123_mcp_runtime_columns.sql`、`20261123_default_responses_protocol.sql`。
 - 子 Agent 种子前向迁移：`20261124_remove_retired_tools.sql`；新库种子与老库回填的分工见 `docs/reference/subagent-definition-seed-migration-contract.md`。
+- 原生工具名统一：`20261222_tool_name_snake_case.sql` 把 `ai_agent_tool_invocation.tool_name` 与 `ai_agent_sub_agent_definition` 的 `allowed_tools_json` / `disallowed_tools_json` / `deferred_tools_json` 中的已知旧名迁移为 canonical snake_case；未知工具名和 `mcp__server__tool` 不动，重复执行为 no-op。
 - 工作区五工具契约：旧历史工具结果不迁移、不做兼容读；仅保留 `20261221_ai_client_model_supports_image.sql` 增加图片输入能力列（默认 0）。
 
 ## 2026-12-22 工作区五工具历史结果处置
@@ -60,6 +62,19 @@ superseded_by:
 `20261221_ai_client_model_supports_image.sql` 为 `ai_client_model` 增加
 `supports_image TINYINT NOT NULL DEFAULT 0`，同步更新 `schema.sql` 与管理台/DTO/Mapper；
 旧模型默认不支持图片输入，需要人工开启后再使用 `workspace_read` 读图。
+
+### 2026-12-22 原生工具名统一为 snake_case
+
+`Cute-agent-app/src/main/resources/db/migrations/20261222_tool_name_snake_case.sql`
+只迁移 `ToolNameAliases` 中登记的已知旧名（包括 `image_generation_tool` → `image_generation`、
+`multimodalagent_tool` → `multimodal_agent`）：
+
+- `ai_agent_tool_invocation.tool_name` 直接按映射更新；
+- `ai_agent_sub_agent_definition` 的 `allowed_tools_json`、`disallowed_tools_json`、
+  `deferred_tools_json` 仅替换数组中精确匹配旧名的字符串，未知值不猜、不改；
+- 外部 MCP 名称保持 `mcp__server__tool` 原样；
+- 脚本幂等，重复执行不产生额外变化。运行时读取边界仍保留 `ToolNameAliases` 兼容历史旧行，
+  新写入统一使用 canonical 名称。
 
 ## 默认值与不变量
 

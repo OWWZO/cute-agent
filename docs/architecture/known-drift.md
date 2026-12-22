@@ -56,6 +56,17 @@ superseded_by:
 > 与 ZCode 的有意差异见下方“工作区五工具与 ZCode 的有意差异”一行，不再把旧
 > `path/start_line/line_count/regex/case_sensitive/diff` 契约或 `UnifiedDiffBuilder` 当现状。
 
+> 2026-12-22 补充（工具命名与入参契约）：原生工具对外 canonical 名称已统一为 snake_case
+> （如 `agent`、`task_stop`、`web_search`、`image_generation`），旧 PascalCase / `_tool`
+> 名称只通过 `ToolNameAliases` 作为入口与读取边界 alias，不再有双注册、双 schema 或旧执行链路；
+> 模型看到的工具列表与 schema 只含 canonical 名称。外部 MCP 工具继续使用
+> `mcp__server__tool`，不参与改名。历史账本/子 Agent 配置中的旧名由
+> `20261222_tool_name_snake_case.sql` 迁移，未知值不动。`docs/plans/active/2026-12-15-tool-contract-quality-alignment-plan.md`
+> 中“本轮不重命名任何工具”只代表当时范围，后续命名统一以本轮计划
+> `docs/plans/active/2026-12-22-tool-contract-alignment-and-naming-plan.md` 为准。
+> 本轮也不统一模型可见输出 envelope：Agent / Web 工具仍保留各自业务字段，`ToolResultPayload`
+> 的成功/失败结构不变。
+
 ## 它解决什么问题
 
 这个项目里有些文档、图表、快照曾经有用，但不能直接当当前事实。本文集中列出它们，避免新人或 Agent 误用。
@@ -102,7 +113,7 @@ superseded_by:
 | 工具/思考事件的旧多层 `resultMap` 信封 | 已彻底移除（2026-12-10）：生产端 0 写入，读取端也不再遍历 `resultMap` 链 | 旧持久化帧不再兼容；专用卡新帧改用显式 `stage` | 读取统一走 `StreamPayloadResolver` 的扁平 `eventData` / `stage` / `toolResult`；新代码不得再新增 `resultMap` 深度猜测；退役记录见 `2026-12-09-resultmap-retirement-typed-stream-event-plan.md` |
 | `SubAgentsPanel` 旧注释与实现不一致（空名册整块返回 null） | 已修复（2026-12-14） | 仅凭旧注释会以为树按钮已常驻，实际展开轨迹前可能消失 | 以当前 `SubAgentsPanel.tsx` 为准：树按钮独立于 `items.length`；名册权威源为 `state.subagents` |
 | 旧文档里的 Agent 模型面字段 `ok` / `tool` / `agentCreated` / `resumable` / `retryable`、`status=running` / `status=rejected` 及旧中文 ACK 文案 | 已过期（2026-12-14） | 按旧字段实现会重新制造模型误判“后台已结束”或前端无法识别新回执 | 当前契约见 `docs/architecture/runtime/subagent-spawn.md` 与 `docs/reference/tool-catalog.md`：前台 `completed`、后台 `async_launched + isAsync + backgroundTaskId`；旧数据只读兼容 |
-| 旧 `TaskStop` 文档里的 `task_id` 主参数、`agent_id` + `recursive` 模型参数、旧 `SendMessage` 的 `ok/queued/resumed` 返回 | 已过期（2026-12-16，2026-12-21 兼容期修订） | 模型面按 `task_id` 会误导为内部任务行 ID，实际需要稳定寻址子 Agent；旧 `recursive` 不再扩大停止范围 | 当前 `TaskStop` 模型 schema 接受 `agent_id`（子 Agent 的 `agentId`）或 `session_id`（shell 会话），两者二选一；旧 `task_id` 仍作为 deprecated 兼容别名接受并记录 WARN 日志（schema 不暴露），不解析 `recursive`；停止操作在同一锁内查行+校验+落终态；`SendMessage` 输出 `status/messageId/agentId/delivery/message/taskId`，`AgentList` 保留但禁止轮询等待 |
+| 旧 `TaskStop` 文档里的 `task_id` 主参数、`agent_id` + `recursive` 模型参数、旧 `SendMessage` 的 `ok/queued/resumed` 返回 | 已过期（2026-12-16，2026-12-21 兼容期修订，2026-12-22 命名统一） | 模型面按 `task_id` 会误导为内部任务行 ID，实际需要稳定寻址子 Agent；旧 `recursive` 不再扩大停止范围 | 当前 `task_stop` 模型 schema 用 `oneOf` 约束 `agent_id`（子 Agent 的 `agentId`）或 `session_id`（shell 会话）恰好二选一（不加 `not`），旧 `task_id` 仅执行入口 deprecated alias 并记录 WARN 日志（schema 不暴露），不解析 `recursive`；停止操作在同一锁内查行+校验+落终态；`send_message` 输出 `status/messageId/agentId/delivery/message/taskId`，`agent_list` 保留但禁止轮询等待 |
 | 移植 ZCode 时可能引入的 `outputFile` / `canReadOutputFile` / `cute-agents/<session>/<agent>/` 临时产物 | 本仓库明确不移植 | 会与现有任务表/Inbox/SSE 形成第二套状态事实源并污染用户目录 | 不写 `metadata.json` / `output.txt` / `task.output`；后台状态只走 `ai_agent_background_task`、Session Inbox、SSE 与前端投影 |
 | `runKind=background_wake` / `resume_` 前缀推断轮次来源 | 新链路已退役（2026-12-14），仅保留旧数据只读兜底 | 按旧文档实现会重新引入前后端语义漂移 | 新链路只消费 `turn_origin` / `turnHeader.origin+originMeta` 与结构化 `turnId`；记录见 `2026-12-14-zcode-agent-roster-and-background-result-alignment-plan.md` |
 | `runtime/skills/bsk-browser/SKILL.md` 的 `tab select --tab-id` 写法 | 已修正（2026-12-13） | skill 与 CLI 参数模型相反，模型照写必然 `unknown option '--tab-id'` | 以 `Cute-BrowserStack/adapter-host/src/bsk-cli.ts:1574/2938` 为准：`--session` / `--tab-id` 是全局参数，必须放在子命令前；`tab select <id>` 收位置参数，`tab create` 用 `--url` |
@@ -118,6 +129,7 @@ superseded_by:
 | 把普通子 Agent 懒加载与单轮回放混为一谈 | 已澄清（2026-12-15） | 容易给普通主会话预取全部子 Agent 轨迹，或把单轮回放误改成只拉根轮 | 普通主会话只读自己的 `/rows`，`AgentDetailPanel` 仅在面板打开且非回放时订阅子会话；单轮 `/turns/{turnId}/replay` 仍由独立应用服务按需返回回放树，两者共享渲染但加载边界不同 |
 | 旧工具结果字段 `llmObservation` / `base64Image` / `imageMimeType`，以及账本列 `llm_oberserve` | 已替换（2026-12-16） | 按旧字段实现会继续把图片旁挂、丢正文或把二进制写进账本 | 当前模型可见结果是 `ModelContent` 有序内容块；工作记忆存 `content_blocks_json` 完整媒体，账本存 `model_content_json` 审计投影；历史会话数据不保留，迁移见 `db/migrations/20261216_tool_model_content_reset.sql` |
 | 工作区五工具与 ZCode 的有意差异（2026-12-22） | 已确认 | 误以为五工具与 ZCode 逐字节/全能力一致，或把旧字段继续带入新代码 | 保留工具名 `workspace_*`；工作区外宿主路径拒绝、写路径拒绝 symlink，但虚拟 `skills/...` 可读可写（映射全局技能库）；图片不做缩放/压缩/重编码，超 20MB 输入或 5MB base64 直接失败；diff 用 `java-diff-utils`，hunk tie-break 可能与 npm `diff` 不同；编码仅覆盖 UTF-8/UTF-16LE/GB2312/GBK/GB18030；`supportsImage` 默认 false；PDF/视频/notebook 解析、`gitDiff`、`perf` 后置 P7；Grep 主引擎为 Rust regex、Java fallback 为 `java.util.regex.Pattern`，lookahead/inline flag 能力不同，ripgrep `glob` 按空白/逗号拆分而 fallback 将整个字符串作为一个 pattern，context 有效时忽略 `-A/-B`；旧历史工具结果不迁移、不做兼容读，旧 Write/Edit/图片结果与旧 diff 不保证可恢复展示 |
+| 旧 PascalCase / `_tool` 原生工具名（2026-12-22） | 已统一为 canonical snake_case | 仍按旧名找模型 schema、看板白名单或双写两套注册，会与当前模型可见契约冲突 | 只保留 canonical 工具实例与 schema；旧名仅经 `ToolNameAliases` 在入口/读取边界兼容；历史账本与子 Agent 配置由 `20261222_tool_name_snake_case.sql` 迁移；MCP `mcp__server__tool` 不变；`2026-12-15` 计划中“不重命名”为历史范围 |
 
 ## 处理规则
 

@@ -135,7 +135,7 @@ public class RunSettlementWatchdog {
             case RuntimeBackgroundTask.STATUS_STOPPED -> base(row)
                     .status(ExecutionLedgerConstants.STATUS_STOPPED)
                     .errorCode("TASK_STOP")
-                    .errorMsg("被父 Agent 通过 TaskStop 停止")
+                    .errorMsg("被父 Agent 通过 task_stop 停止")
                     .build();
             case RuntimeBackgroundTask.STATUS_LOST -> base(row)
                     .status(ExecutionLedgerConstants.STATUS_FAILED)

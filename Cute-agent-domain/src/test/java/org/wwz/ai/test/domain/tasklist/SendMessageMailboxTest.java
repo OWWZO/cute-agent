@@ -127,6 +127,6 @@ public class SendMessageMailboxTest {
 
     @Test
     public void toolNameConstant() {
-        Assert.assertEquals("SendMessage", TaskToolNames.SEND_MESSAGE);
+        Assert.assertEquals("send_message", TaskToolNames.SEND_MESSAGE);
     }
 }

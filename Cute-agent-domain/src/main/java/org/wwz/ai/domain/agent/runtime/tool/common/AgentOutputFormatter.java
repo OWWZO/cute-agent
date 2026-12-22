@@ -106,7 +106,7 @@ public final class AgentOutputFormatter {
         String agentId = StringUtils.defaultString(text(data.get("agentId")));
         return childContent
                 + "\nagentId: " + agentId
-                + " (use SendMessage with to: '" + agentId + "' to continue this agent)"
+                + " (use send_message with to: '" + agentId + "' to continue this agent)"
                 + "\n<usage>" + String.join("\n", usageLines) + "</usage>";
     }
 
@@ -114,7 +114,7 @@ public final class AgentOutputFormatter {
         String agentId = StringUtils.defaultString(text(data.get("agentId")));
         return "Async agent launched successfully.\n"
                 + "agentId: " + agentId
-                + " (internal ID - do not mention to user. Use SendMessage with to: '"
+                + " (internal ID - do not mention to user. Use send_message with to: '"
                 + agentId + "' to continue this agent.)\n"
                 + "The agent is working in the background. You will be notified automatically when it completes.\n"
                 + LAUNCH_END_NO_FILE;

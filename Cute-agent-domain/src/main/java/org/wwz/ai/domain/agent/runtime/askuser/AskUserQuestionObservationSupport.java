@@ -20,7 +20,7 @@ public final class AskUserQuestionObservationSupport {
 
     public static String buildWaitingObservation(List<Map<String, Object>> questions, String questionId) {
         Map<String, Object> fields = new LinkedHashMap<>();
-        fields.put("message", "Waiting for user to answer AskUserQuestion.");
+        fields.put("message", "Waiting for user to answer ask_user_question.");
         fields.put("status", "waiting_user_input");
         fields.put("questions", questions == null ? List.of() : questions);
         fields.put("questionId", questionId);

@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-22
 verified_commit: 86e17304
 scope: deepsearch java tool + python tool + frontend cards
 source_zread:
@@ -22,7 +22,7 @@ superseded_by:
 
 Java 侧入口是 `DeepSearchTool.java`，负责阶段事件映射、结构化结果构建和文件命名策略。实际深度检索能力在 `cute-tool/cute_tool/tool/deepsearch.py`。前端 `deep_search` 事件由 `DeepSearchPreviewItem.tsx`、`utils/deepSearch.ts` 投影成搜索方向、来源、章节进展、报告流式正文等多阶段时间线，并在工作区展示报告产物。
 
-`deep_search` 的参数契约把 `query` 和 `reportFileName` 都设为必填。`reportFileName` 必须由模型显式提供，长度上限 20 个字符（含扩展名）；缺失、空白或超长时工具直接失败，不再自动生成 `深度搜索报告-<HHmmssSSS>.md` 默认名。执行入口用 `DeepSearchFileNamePolicy` 校验并归一化合法名称，Schema、AgentPrompt 和运行时校验保持同一语义。
+`deep_search` 的参数契约把 `query` 和 `reportFileName` 都设为必填。`reportFileName` 必须由模型显式提供，可省略 `.md` 扩展名，系统会自动补全；补全后总长度上限 20 个字符（含 `.md`，例如 `新能源汽车行业报告.md`）；缺失、空白或超长时工具直接失败，不再自动生成 `深度搜索报告-<HHmmssSSS>.md` 默认名。执行入口用 `DeepSearchFileNamePolicy` 校验并归一化合法名称，Schema、AgentPrompt 和运行时校验保持同一语义。
 
 Python 搜索默认使用 `USE_SEARCH_ENGINE=auto`，按与 Java WebSearch 相同的 provider 顺序回退；显式逗号列表才切换为多引擎并发。搜索 provider 与调度器分别在 `search_component/core/registry.py` 和 `search_component/core/router.py`。
 

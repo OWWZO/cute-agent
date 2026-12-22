@@ -67,10 +67,10 @@ describe("toolCatalogModel", () => {
           "code_execution",
           "workspace_write",
           "workspace_edit",
-          "Agent",
+          "agent",
           "Task",
           "Plan",
-          "ToolSearch",
+          "tool_search",
           "Memory",
         ].includes(command ?? "")
       )

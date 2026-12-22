@@ -87,20 +87,20 @@ public class AgentToolCollectionFactoryTest {
 
         ToolCollection toolCollection = factory.buildForReact(buildAgentContext(), buildAgentExecutionCommand("html"));
 
-        // code_interpreter 和 multimodalagent_tool 已从主 Agent 工具装配移除；code_execution 保留。
+        // code_interpreter 和 multimodal_agent 已从主 Agent 工具装配移除；code_execution 保留。
         Assert.assertFalse(toolCollection.getToolMap().containsKey("file_tool"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("code_interpreter"));
         Assert.assertTrue(toolCollection.getToolMap().containsKey("code_execution"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("report_tool"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("planning"));
         Assert.assertTrue(toolCollection.getToolMap().containsKey("deep_search"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("WebFetch"));
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("multimodalagent_tool"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("web_fetch"));
+        Assert.assertFalse(toolCollection.getToolMap().containsKey("multimodal_agent"));
          Assert.assertTrue(toolCollection.getToolMap().containsKey("skill_view"));
          Assert.assertTrue(toolCollection.getToolMap().containsKey("skills_search"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("skill_author"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("script_runner_tool"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("Agent"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("agent"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("SendUserMessage"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("Brief"));
         // workspace 未启用时不挂 shell 会话；启用 workspace + sandboxBash 时见 shouldRegisterBashWhenWorkspaceEnabled
@@ -108,16 +108,16 @@ public class AgentToolCollectionFactoryTest {
         Assert.assertFalse(toolCollection.getToolMap().containsKey("exec_command"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("write_stdin"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("PowerShell"));
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("WebSearch"));
+        Assert.assertFalse(toolCollection.getToolMap().containsKey("web_search"));
         // standard 模式 + FQ 命名：mcp__{server}__{tool}
         Assert.assertTrue(toolCollection.getMcpToolMap().keySet().stream()
                 .anyMatch(name -> name.endsWith("__remote_tool") || "remote_tool".equals(name)
                         || name.contains("remote_tool")));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("ListMcpResources"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("ListMcpResourceTemplates"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("ReadMcpResource"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("list_mcp_resources"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("list_mcp_resource_templates"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("read_mcp_resource"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("code_interpreter"));
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("multimodalagent_tool"));
+        Assert.assertFalse(toolCollection.getToolMap().containsKey("multimodal_agent"));
     }
 
     /**
@@ -475,8 +475,8 @@ public class AgentToolCollectionFactoryTest {
          Assert.assertFalse(toolCollection.getToolMap().containsKey("skills_search"));
          Assert.assertFalse(toolCollection.getToolMap().containsKey("script_runner_tool"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("file_tool"));
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("multimodalagent_tool"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("Agent"));
+        Assert.assertFalse(toolCollection.getToolMap().containsKey("multimodal_agent"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("agent"));
     }
 
     @Test
@@ -502,11 +502,11 @@ public class AgentToolCollectionFactoryTest {
 
         ToolCollection toolCollection = factory.buildForReact(buildAgentContext(), buildAgentExecutionCommand("html"));
 
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("multimodalagent_tool"));
+        Assert.assertFalse(toolCollection.getToolMap().containsKey("multimodal_agent"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("code_interpreter"));
         Assert.assertTrue(toolCollection.getToolMap().containsKey("code_execution"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("report_tool"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("Agent"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("agent"));
     }
 
     @Test

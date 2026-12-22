@@ -128,7 +128,7 @@ describe("sub-agent roster selectors", () => {
         childRequestId: "child-req-1",
       })
     );
-    expect(model.toolName).toBe("Agent");
+    expect(model.toolName).toBe("agent");
     expect(model.presentation.view.childSessionId).toBe("sub_agent-1");
     expect(model.presentation.view.childRequestId).toBe("child-req-1");
     expect(model.presentation.view.runInBackground).toBe(true);

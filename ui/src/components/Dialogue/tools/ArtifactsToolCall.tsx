@@ -25,7 +25,6 @@ type ArtifactsToolCallProps = {
 function artifactGlyph(toolName: string): ReactNode {
   switch (normalizeToolName(toolName)) {
     case "image_generation":
-    case "image_generation_tool":
     case "image_ocr":
       return <ImageIcon className="size-4 shrink-0" />;
     default:
@@ -34,8 +33,7 @@ function artifactGlyph(toolName: string): ReactNode {
 }
 
 function isImageGenerationTool(toolName: string): boolean {
-  const name = normalizeToolName(toolName);
-  return name === "image_generation" || name === "image_generation_tool";
+  return normalizeToolName(toolName) === "image_generation";
 }
 
 function isImageFile(file: ToolDisplayFile): boolean {

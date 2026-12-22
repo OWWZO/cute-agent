@@ -37,30 +37,30 @@ public final class PlanModePromptInjector {
             - NO business code/config/data edits. NO report/image/script side effects.
               - Read-only tools OK: workspace_read/list/glob/grep, skill_view/skills_search, and external search (web_search / deep_search / web_fetch). Reading is never restricted; only writes and local commands are.
               - Plan mode constrains only the main agent. Agent subagents keep their own tool pool and may search or write files.
-            - Clarify with AskUserQuestion when needed. NEVER use AskUserQuestion to ask "is the plan OK?" — that is ExitPlanMode's job.
-            - When the plan is ready, call ExitPlanMode (optionally pass plan text). The system will WAIT for user approval; you cannot self-approve.
+            - Clarify with ask_user_question when needed. NEVER use ask_user_question to ask "is the plan OK?" — that is exit_plan_mode's job.
+            - When the plan is ready, call exit_plan_mode with the complete plan Markdown in the required `plan` parameter. The tool writes `.cute/plan.md`; do not rely on the file as an implicit input. The system will WAIT for user approval; you cannot self-approve.
 
             ## Workflow
              1. Understand the request (read-only exploration; use an Agent subtask if helpful)
             2. Design approach and note critical files
-            3. AskUserQuestion only for real requirement ambiguities
-            4. Write the final plan to `.cute/plan.md`
-            5. ExitPlanMode for approval — then implement only after approval
+             3. ask_user_question only for real requirement ambiguities
+             4. Prepare the final plan Markdown
+             5. Call exit_plan_mode with the complete plan in `plan` — the tool writes `.cute/plan.md`; implement only after approval
 
             Pure Q&A with no implementation: you may answer in natural language without tools, still without editing files.
             """.formatted(PLAN_MODE_INSTRUCTIONS_MARKER);
 
     public static final String PLAN_MODE_SPARSE = """
             <system-reminder>
-            (%s) Plan mode still active. Read-only except plan file (.cute/plan.md). End turns with AskUserQuestion (clarifications) or ExitPlanMode (plan approval). Never self-approve. Never edit business files.
+            (%s) Plan mode still active. Read-only except plan file (.cute/plan.md). End turns with ask_user_question (clarifications) or exit_plan_mode (plan approval). Never self-approve. Never edit business files.
             </system-reminder>
             """.formatted(PLAN_MODE_SPARSE_MARKER);
 
     public static final String PLAN_MODE_EXIT = """
             <system-reminder>
             (%s) You have exited plan mode. You can now make edits, run tools, and implement.
-            If the existing todo list does not already reflect the approved plan, update it once with TodoWrite before implementation. Do not call TodoWrite repeatedly unless the task list changes.
-            The approved plan text is in the previous ExitPlanMode tool result (## Approved Plan).
+            If the existing todo list does not already reflect the approved plan, update it once with todo_write before implementation. Do not call todo_write repeatedly unless the task list changes.
+            The approved plan text is in the previous exit_plan_mode tool result (## Approved Plan).
             </system-reminder>
             """.formatted(PLAN_MODE_EXIT_MARKER);
 
@@ -137,8 +137,8 @@ public final class PlanModePromptInjector {
     public static String buildApprovedPlanToolResult(String planContent, String planFilePath, String restoredMode) {
         StringBuilder sb = new StringBuilder();
         sb.append("User has approved your plan. You can now start coding.\n");
-        sb.append("If the existing todo list does not already reflect the approved plan, update it once with TodoWrite before implementation.\n");
-        sb.append("Do not call TodoWrite repeatedly unless the task list changes.\n");
+        sb.append("If the existing todo list does not already reflect the approved plan, update it once with todo_write before implementation.\n");
+        sb.append("Do not call todo_write repeatedly unless the task list changes.\n");
         sb.append("Restored mode=").append(StringUtils.defaultIfBlank(restoredMode, "default")).append(".\n");
         if (StringUtils.isNotBlank(planFilePath)) {
             // 只展示相对/虚拟路径；任何绝对路径（含 Windows 盘符与规范化 UNC）都视为敏感，统一脱敏。
@@ -157,7 +157,7 @@ public final class PlanModePromptInjector {
     public static String buildRejectedPlanToolResult(String feedback) {
         return "User rejected the plan and remains in plan mode.\n"
                 + "Feedback: " + StringUtils.defaultIfBlank(feedback, "(none)") + "\n"
-                + "Please revise the plan based on the feedback and call ExitPlanMode again when ready.\n";
+                + "Please revise the plan based on the feedback and call exit_plan_mode again when ready.\n";
     }
 
     public static String ensurePlanSolveWithPlanModeGuidance(String systemPrompt) {

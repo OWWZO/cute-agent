@@ -4,6 +4,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentDefinition;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.TaskToolNames;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -48,7 +49,7 @@ public final class AgentToolDescriptionBuilder {
             }
         }
         out.append("\n\n")
-                .append("When using the Agent tool, specify a subagent_type parameter to select which agent type to use. ")
+                .append("When using the agent tool, you may optionally specify a subagent_type parameter to select which agent type to use. ")
                 .append("If omitted, the general-purpose agent is used.")
                 .append("\n\n")
                 .append("## When to use")
@@ -78,11 +79,16 @@ public final class AgentToolDescriptionBuilder {
         }
         Set<String> disallowed = definition.getDisallowedTools() == null
                 ? Set.of()
-                : definition.getDisallowedTools();
+                : canonicalize(definition.getDisallowedTools());
         List<String> tools = new ArrayList<>();
-        for (String name : new TreeSet<>(allowed)) {
-            if (StringUtils.isBlank(name)
-                    || "*".equals(name)
+        Set<String> canonicalAllowed = new TreeSet<>();
+        for (String name : allowed) {
+            if (StringUtils.isNotBlank(name)) {
+                canonicalAllowed.add(ToolNameAliases.canonicalize(name));
+            }
+        }
+        for (String name : canonicalAllowed) {
+            if ("*".equals(name)
                     || FORCED_DISALLOWED.contains(name)
                     || disallowed.contains(name)) {
                 continue;
@@ -90,5 +96,15 @@ public final class AgentToolDescriptionBuilder {
             tools.add(name);
         }
         return String.join(", ", tools);
+    }
+
+    private static Set<String> canonicalize(Collection<String> names) {
+        Set<String> result = new TreeSet<>();
+        for (String name : names) {
+            if (StringUtils.isNotBlank(name)) {
+                result.add(ToolNameAliases.canonicalize(name));
+            }
+        }
+        return result;
     }
 }

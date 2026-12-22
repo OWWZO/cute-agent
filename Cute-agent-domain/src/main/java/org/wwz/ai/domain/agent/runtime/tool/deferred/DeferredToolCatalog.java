@@ -173,7 +173,7 @@ public final class DeferredToolCatalog {
             groups.computeIfAbsent(sourceLabel(entry), key -> new ArrayList<>()).add(entry);
         }
         StringBuilder sb = new StringBuilder();
-        sb.append("Deferred tool catalog (call schemas via `ToolDescribe`, invoke via `ToolCall`):");
+        sb.append("Deferred tool catalog (call schemas via `tool_describe`, invoke via `tool_call`):");
         for (Map.Entry<String, List<DeferredToolEntry>> group : groups.entrySet()) {
             List<DeferredToolEntry> entries = group.getValue();
             entries.sort((a, b) -> String.CASE_INSENSITIVE_ORDER.compare(a.getName(), b.getName()));

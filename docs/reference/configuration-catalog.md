@@ -59,6 +59,7 @@ superseded_by:
 | `autobots.agent` | 主 Agent 配置 | 子 Agent session 模式 |
 | `autobots.agent.session-title` | `SessionTitleProperties` | 会话标题 AI 命名开关、专用模型、超时、最短输入与标题长度上限 |
 | `autobots.autoagent` | Agent 运行配置 | workspace、skill、compaction、web fetch |
+| `autobots.autoagent.plan-solve-main-tool-list` | `CuteConfig.planSolveMainToolList` | PlanSolve 主 Agent 默认工具白名单，必须使用 canonical snake_case 名称（如 `agent,todo_write,task_stop,agent_list,send_message,enter_plan_mode,exit_plan_mode,ask_user_question,tool_search,tool_describe,tool_call,list_mcp_resources,list_mcp_resource_templates,read_mcp_resource,...`）；旧 PascalCase / `_tool` 名称只在入口经 `ToolNameAliases` 兼容 |
 | `autobots.autoagent.web-fetch` | `WebFetchProperties` | WebFetch 智能提炼开关；`smart-extract=false` 时直接返回抓取正文，工具入参只需要 `url` |
 | `autobots.autoagent.web-search` | `WebSearchProperties` | WebSearch provider 模式与凭证；精确日期筛选、图片 URL、favicon/author/publishedDate 能力由代码内 provider 能力矩阵声明，没有新增配置开关；见 `docs/reference/websearch-provider-routing-contract.md` |
 | `autobots.autoagent.image-generation` | `ImageGenerationProperties` | 图片生成 OpenAI/Grok 上游；见 `docs/reference/file-and-image-tools.md` |
@@ -148,7 +149,8 @@ Shell 会话的 `yield_time_ms` 是观察窗口，不是完成判据；`E2B_FILE
 - `JdbcConnectionConfig` 的 dataAgent 连接池默认值：connectionTimeout=30s、validationTimeout=5s、idleTimeout=10m、maxLifetime=30m、keepAliveTime=5m；`keepAliveTime` 必须小于 `maxLifetime`，否则 Hikari 会禁用 keepalive 并输出告警。
 - compaction 开关包含 enabled、llm-enabled、micro-enabled、session-memory-enabled、mid-run-enabled 等多个维度。
 - `autobots.autoagent.web_fetch.smart-extract` 默认 `false`；WebFetch 默认不调用二次模型，`prompt` 从工具 schema 移除，结果 `content` 为页面抓取原文，且不再产生 `internalToolExtract` 账本行。生产配置可用 `WEB_FETCH_SMART_EXTRACT=true` 显式恢复模型提炼。
-- WebSearch 的时间范围与图片入参不通过配置开关降级：最终是否生效由 provider 能力矩阵写入结果顶层 `timeFilter` / `imageResult`，fallback 后也必须如实标 `mode=query/unsupported`。
+- `web_search` 的时间范围与图片入参不通过配置开关降级：最终是否生效由 provider 能力矩阵写入结果顶层 `timeFilter` / `imageResult`，fallback 后也必须如实标 `mode=query/unsupported`。
+- `plan-solve-main-tool-list` 与子 Agent 种子统一写 canonical snake_case；新增原生工具时不得在默认配置中使用 PascalCase 或 `_tool` 后缀。
 - auth secret 优先使用环境变量，refresh cookie secure 在开发环境默认 false。
 
 ## 修改检查清单

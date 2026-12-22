@@ -37,7 +37,6 @@ import java.util.Map;
 @Service
 public class WorkspaceImageGenerationServiceImpl implements IWorkspaceImageGenerationService {
 
-    private static final String MODE_IMAGES = "images";
     private static final String MODE_EDITS = "edits";
     private static final String DEFAULT_OUTPUT_NAME = "图片生成结果";
     private static final String DEFAULT_IMAGE_SIZE = "1024x1024";
@@ -63,8 +62,7 @@ public class WorkspaceImageGenerationServiceImpl implements IWorkspaceImageGener
         // 入口先统一图片、蒙版、模式和批次数，再交给领域内核执行，保证 HTTP 与 Agent 入口共享同一约束。
         List<String> sourceImages = normalizeSourceImages(command.getFileNames());
         List<String> maskImages = normalizeMaskImages(command.getMaskFileNames());
-        String mode = resolveMode(command.getMode(), sourceImages);
-        if (MODE_EDITS.equals(mode) && sourceImages.isEmpty()) {
+        if (MODE_EDITS.equals(StringUtils.trimToEmpty(command.getMode())) && sourceImages.isEmpty()) {
             throw new IllegalArgumentException("图生图模式至少需要一张参考图片");
         }
         if (maskImages.size() > sourceImages.size()) {
@@ -75,7 +73,6 @@ public class WorkspaceImageGenerationServiceImpl implements IWorkspaceImageGener
         ImageGenerationExecutionResult result = imageGenerationExecutionKernel.execute(ImageGenerationExecuteCommand.builder()
                 .requestId(requestId)
                 .prompt(command.getPrompt().trim())
-                .mode(mode)
                 .fileNames(sourceImages)
                 .maskFileNames(maskImages)
                 .fileName(resolveOutputFileName(command.getFileName()))
@@ -169,14 +166,6 @@ public class WorkspaceImageGenerationServiceImpl implements IWorkspaceImageGener
             normalized.add(maskFileName == null ? "" : maskFileName.trim());
         }
         return normalized;
-    }
-
-    private String resolveMode(String rawMode, List<String> sourceImages) {
-        String mode = StringUtils.trimToEmpty(rawMode);
-        if (MODE_IMAGES.equals(mode) || MODE_EDITS.equals(mode)) {
-            return mode;
-        }
-        return sourceImages.isEmpty() ? MODE_IMAGES : MODE_EDITS;
     }
 
     private int normalizeBatchSize(Integer rawBatchSize) {

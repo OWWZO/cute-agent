@@ -76,5 +76,5 @@ export function isPlanTask(item?: WorkspaceItem): boolean {
   if (!item) {
     return false;
   }
-  return item.display.kind === "plan" || resolveTaskToolName(item) === "exitplanmode";
+  return item.display.kind === "plan" || resolveTaskToolName(item) === "exit_plan_mode";
 }

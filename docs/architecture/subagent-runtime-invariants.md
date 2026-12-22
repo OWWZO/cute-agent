@@ -43,12 +43,12 @@ superseded_by:
 - 父 run 取消必须传到子 Agent。
 - 子 Agent 不继承长期记忆自动加载。
 - 子 Agent 禁用进入/退出 PlanMode、AskUser、DesktopControl、记忆写入、session_search。
-- `Agent` 工具描述中的 profile 工具清单与子 Agent 实际工具池共用同一策略：强制剔除 `EnterPlanMode` / `ExitPlanMode`，不展示也不装配。
+- `agent` 工具描述中的 profile 工具清单与子 Agent 实际工具池共用同一策略：强制剔除 `enter_plan_mode` / `exit_plan_mode`，不展示也不装配。
 - 达到深度上限后移除派发工具，防止继续分裂。
 - `UNRESOLVABLE` 的 session tool scope 必须 fail-closed，不能因定义被删而扩大权限。
 - 子事件必须按 parentToolUseId / toolCallId 精确挂载。
 - artifact 归属要保留根 session lineage。
-- 后台 `Agent` 只有等子会话落库、身份绑定并广播 `subagent_start` 后才返回 `async_launched`；后台 ACK 即父工具调用完成，终态由任务表/Inbox/SSE 独立承载。
+- 后台 `agent` 只有等子会话落库、身份绑定并广播 `subagent_start` 后才返回 `async_launched`；后台 ACK 即父工具调用完成，终态由任务表/Inbox/SSE 独立承载。
 - 不创建临时 Agent 产物目录或 `metadata.json` / `output.txt` / `task.output`；模型面不暴露 `outputFile` / `canReadOutputFile`。
 
 ## 已知偏差

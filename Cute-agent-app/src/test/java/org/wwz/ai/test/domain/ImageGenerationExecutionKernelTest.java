@@ -48,7 +48,6 @@ public class ImageGenerationExecutionKernelTest {
         ImageGenerationExecutionResult result = kernel.execute(ImageGenerationExecuteCommand.builder()
                 .requestId("req-kernel-001")
                 .prompt(" 生成海报 ")
-                .mode("images")
                 .size("")
                 .n(2)
                 .model("gpt-image-1")
@@ -56,6 +55,7 @@ public class ImageGenerationExecutionKernelTest {
 
         Assert.assertEquals("req-kernel-001", captured.get().getRequestId());
         Assert.assertEquals("生成海报", captured.get().getPrompt());
+        Assert.assertEquals("images", captured.get().getMode());
         Assert.assertEquals("1024x1024", captured.get().getSize());
         Assert.assertEquals("gpt-image-1", captured.get().getModel());
         Assert.assertEquals(Integer.valueOf(900), captured.get().getTimeoutSeconds());

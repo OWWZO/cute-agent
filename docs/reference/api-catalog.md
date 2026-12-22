@@ -82,7 +82,7 @@ superseded_by:
 |---|---|
 | POST /v1/shell/sessions | 启动 `exec_command` 会话；窗口内结束直接返回 `exited`，否则返回 `session_id` |
 | POST /v1/shell/sessions/{id}/input | 轮询输出、写 stdin、向 idle PTY 发送新命令 |
-| POST /v1/shell/sessions/{id}/terminate | 停止 shell 会话（`TaskStop` 使用） |
+| POST /v1/shell/sessions/{id}/terminate | 停止 shell 会话（`task_stop` 使用） |
 | GET /v1/shell/sessions/{id} 与 GET /v1/shell/sessions | 查询/列表，用于 UI、孤儿清理和 Java 重启认领 |
 | GET /v1/shell/completions/pending | 内部签名；待投递 completion（返回 `{seq, envelope}`，供 Java 30 秒低频补投） |
 | POST /v1/shell/completions/{seq}/ack | 内部签名；Java 补投成功后标记 `delivered` |

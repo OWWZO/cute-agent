@@ -51,9 +51,12 @@ superseded_by:
 
 ## Agent 生图工具契约
 
-`image_generation_tool` 与工作台 `WorkspaceImageGenerationServiceImpl` 共用执行内核，但入口约束不同：
+`image_generation`（旧名 `image_generation_tool` 仅作为入口 alias）与工作台 `WorkspaceImageGenerationServiceImpl` 共用执行内核，但入口约束不同：
 
-- 模型可见参数为 `prompt`（必填）、`fileName`（必填）、`mode`、`fileNames`、`maskFileNames`、`size`；不再暴露 `n`，每次调用固定生成 1 张。
+- 模型可见参数为 `prompt`（必填）、`fileName`（必填）、`fileNames`、`maskFileNames`、`size`；不再暴露 `mode`，也不再暴露 `n`，每次调用固定生成 1 张。
+- 模式由参考图唯一推导：`fileNames` 非空即图生图（`edits`），`fileNames` 为空即文生图（`images`）；不再要求模型选择模式，旧调用即使携带 `mode` 也不参与决策。
+- `maskFileNames` 只能配合 `fileNames` 使用：过滤空白后 `maskFileNames` 非空但 `fileNames` 为空时，在调用网关前直接失败并提示需要同时提供 `fileNames`。
+- 下游网关请求、执行结果、图片历史持久化和回放仍保留推导出的 `mode` 字段，不改表和回放协议。
 - `fileName` 是必填的工作区相对路径（如 `output/cat.png` 或 `output/cat`）：
   - 生成前先校验路径：拒绝绝对路径、盘符、`..`、NUL、Windows 非法文件名字符、以路径分隔符结尾，以及 `skills/` 虚拟技能目录。
   - 传给上游的文件名只取 basename，避免上传网关把目录分隔符替换成下划线；生成结果返回实际扩展名后，再拼回请求目录（例如 `output/cat` → `output/cat.png`）。
@@ -69,6 +72,7 @@ superseded_by:
 - `code_execution` / Skill 脚本产生的文件必须进入 workspace / artifact 体系。
 - 图片生成默认配置可能为空，工具不可用时应明确降级。
 - Agent 生图工具每次固定 1 张，不接受 `n`；需要多张时由模型多次调用并传不同 `fileName`。
+- 模型不传 `mode`；`fileNames` 非空 → 图生图，为空 → 文生图；`maskFileNames` 必须同时提供 `fileNames`。
 - Agent 生图工具落盘路径必须可证明位于当前会话工作区内，且不能占用 `skills/` 虚拟目录。
 - 浏览器视口截图按 `toolCallId` 生成唯一文件名（`browser-viewport-<toolCallId>.png`），避免同会话多次截图重名。
 - `code_execution` 提示词要求按任务取唯一产物名，不要反复使用 `chart.png`、`结果.xlsx` 这类通用名。

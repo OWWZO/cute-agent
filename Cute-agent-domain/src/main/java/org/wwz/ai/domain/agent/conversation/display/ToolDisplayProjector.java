@@ -4,6 +4,7 @@ import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.parser.Feature;
 import com.alibaba.fastjson.serializer.SerializerFeature;
 import org.apache.commons.lang3.StringUtils;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 
 import java.net.URI;
 import java.util.ArrayList;
@@ -60,38 +61,32 @@ public final class ToolDisplayProjector {
     private static final Set<String> SEARCH_TOOLS = Set.of(
             "workspace_glob", "workspace_grep", "workspace_list",
             "glob", "grep", "list", "ls",
-            "websearch", "web_search"
+            "web_search"
     );
     private static final Set<String> WEB_SEARCH_TOOLS = Set.of(
-            "websearch", "web_search"
+            "web_search"
     );
     private static final Set<String> WEB_FETCH_TOOLS = Set.of(
-            "webfetch", "web_fetch"
+            "web_fetch"
     );
     private static final Set<String> TODO_TOOLS = Set.of(
-            "todowrite", "todo_write", "update_plan"
+            "todo_write", "update_plan"
     );
-    private static final Set<String> TASK_STOP_TOOLS = Set.of("taskstop", "task_stop");
-    private static final Set<String> SEND_MESSAGE_TOOLS = Set.of("sendmessage", "send_message");
-    private static final Set<String> ENTER_PLAN_MODE_TOOLS = Set.of(
-            "enterplanmode", "enter_plan_mode"
-    );
-    private static final Set<String> EXIT_PLAN_MODE_TOOLS = Set.of(
-            "exitplanmode", "exit_plan_mode"
-    );
-    private static final Set<String> ASK_USER_TOOLS = Set.of(
-            "askuserquestion", "ask_user_question"
-    );
+    private static final Set<String> TASK_STOP_TOOLS = Set.of("task_stop");
+    private static final Set<String> SEND_MESSAGE_TOOLS = Set.of("send_message");
+    private static final Set<String> ENTER_PLAN_MODE_TOOLS = Set.of("enter_plan_mode");
+    private static final Set<String> EXIT_PLAN_MODE_TOOLS = Set.of("exit_plan_mode");
+    private static final Set<String> ASK_USER_TOOLS = Set.of("ask_user_question");
     private static final Set<String> SKILL_TOOLS = Set.of("skill_view", "skillview", "skill");
     private static final Set<String> ARTIFACT_TOOLS = Set.of(
-            "image_generation", "image_generation_tool", "image_ocr", "canvas_publish",
+            "image_generation", "image_ocr", "canvas_publish",
             "code_interpreter", "data_analysis", "document_generate"
     );
     private static final Set<String> AGENT_DISPATCH_TOOLS = Set.of("agent", "task");
     private static final Set<String> BROWSER_TOOLS = Set.of(
             "browser", "agent_browser", "code_mode.browser"
     );
-    private static final Set<String> AGENT_LIST_TOOLS = Set.of("agentlist");
+    private static final Set<String> AGENT_LIST_TOOLS = Set.of("agent_list");
     private static final Set<String> SKILL_SEARCH_TOOLS = Set.of("skills_search", "skillssearch");
     private static final Set<String> DATA_SOURCE_TOOLS = Set.of(
             "list_data_sources", "listdatasources"
@@ -103,19 +98,19 @@ public final class ToolDisplayProjector {
             "get_model_schema", "getmodelschema"
     );
     private static final Set<String> TOOL_SEARCH_TOOLS = Set.of(
-            "toolsearch", "tool_search"
+            "tool_search"
     );
     private static final Set<String> TOOL_DESCRIBE_TOOLS = Set.of(
-            "tooldescribe", "tool_describe"
+            "tool_describe"
     );
     private static final Set<String> MCP_RESOURCE_LIST_TOOLS = Set.of(
-            "listmcpresources", "list_mcp_resources"
+            "list_mcp_resources"
     );
     private static final Set<String> MCP_RESOURCE_TEMPLATE_LIST_TOOLS = Set.of(
-            "listmcpresourcetemplates", "list_mcp_resource_templates"
+            "list_mcp_resource_templates"
     );
     private static final Set<String> READ_MCP_RESOURCE_TOOLS = Set.of(
-            "readmcpresource", "read_mcp_resource"
+            "read_mcp_resource"
     );
     private static final Set<String> MEMORY_TOOLS = Set.of("memory");
     private static final Set<String> SESSION_SEARCH_TOOLS = Set.of(
@@ -2487,8 +2482,7 @@ public final class ToolDisplayProjector {
         if ("image_ocr".equals(normalized)) {
             detail = ocrResultText(result);
             parameters = ocrParameters(input);
-        } else if ("image_generation".equals(normalized)
-                || "image_generation_tool".equals(normalized)) {
+        } else if ("image_generation".equals(normalized)) {
             detail = null;
         } else {
             detail = artifactText(result.get("data"));
@@ -2501,9 +2495,7 @@ public final class ToolDisplayProjector {
         if ("image_ocr".equals(normalized)) {
             explicitSummary = "识别完成";
         }
-        if (("image_generation".equals(normalized)
-                || "image_generation_tool".equals(normalized))
-                && !files.isEmpty()) {
+        if ("image_generation".equals(normalized) && !files.isEmpty()) {
             explicitSummary = files.size() == 1
                     ? files.get(0).name()
                     : files.size() + " 张图片";
@@ -3355,6 +3347,7 @@ public final class ToolDisplayProjector {
     }
 
     private static String normalize(String toolName) {
-        return StringUtils.defaultString(toolName).trim().toLowerCase(Locale.ROOT);
+        return ToolNameAliases.canonicalize(StringUtils.defaultString(toolName))
+                .toLowerCase(Locale.ROOT);
     }
 }

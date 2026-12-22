@@ -145,7 +145,7 @@ describe("toolRegistry", () => {
 
   it("Agent 卡必须带真实派发身份，否则降级为普通工具卡", () => {
     const withIdentity = modelOf({
-      toolName: "SendMessage",
+      toolName: "send_message",
       status: "success",
       output: {
         text: "",
@@ -160,7 +160,7 @@ describe("toolRegistry", () => {
     expect(withIdentity.presentation.kind).toBe("agent");
 
     const withoutIdentity = modelOf({
-      toolName: "AgentList",
+      toolName: "agent_list",
       status: "success",
       inputText: "{}",
       output: {
@@ -391,7 +391,7 @@ describe("toolRegistry", () => {
         model: modelOf({
           // 用非 execute 工具：Bash 已改走 `$ 命令` + 吸底输出（见 Stage 5 用例），
           // 这里的意图是验证通用卡对 JSON 入参 / 出参的美化打印。
-          toolName: "WebFetch",
+          toolName: "web_fetch",
           status: "success",
           inputText: JSON.stringify({
             url: "https://example.test",
@@ -595,7 +595,7 @@ describe("Stage 5 · 卡内展开区", () => {
     const html = renderToStaticMarkup(
       expandedViewOf(
         modelOf({
-          toolName: "image_generation_tool",
+          toolName: "image_generation",
           status: "success",
           inputText: '{"prompt":"猫"}',
           output: {
@@ -1240,7 +1240,7 @@ describe("代码型工具 · 折叠摘要使用调用意图", () => {
 describe("ZCode 对齐 · 专用工具卡", () => {
   it("web_search 折叠显示聚合检索与耗时，展开显示站点结果列表", () => {
     const payload: ToolCallPayload = {
-      toolName: "WebSearch",
+      toolName: "web_search",
       status: "success",
       inputText: JSON.stringify({
         query: "中国人平均每天工作时间 韩国人 日本人 对比 2024 2025",
@@ -1310,7 +1310,7 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     const expanded = renderToStaticMarkup(
       expandedViewOf(
         modelOf({
-          toolName: "WebSearch",
+          toolName: "web_search",
           status: "success",
           inputText: JSON.stringify({ query: "无图搜索" }),
           output: {
@@ -1339,10 +1339,10 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     const html = renderToStaticMarkup(
       expandedViewOf(
         modelOf({
-          toolName: "WebSearch",
+          toolName: "web_search",
           status: "error",
           inputText: '{"query":"foo"}',
-          error: { message: "WebSearch 全部 provider 失败：timeout" },
+          error: { message: "web_search 全部 provider 失败：timeout" },
           output: {
             text: "",
             display: {
@@ -1354,14 +1354,14 @@ describe("ZCode 对齐 · 专用工具卡", () => {
         })
       )
     );
-    expect(html).toContain("WebSearch 全部 provider 失败：timeout");
+    expect(html).toContain("web_search 全部 provider 失败：timeout");
   });
 
   it("web_fetch 显示阅读域名与耗时，整行可点击跳转", () => {
     const html = renderToStaticMarkup(
       viewOf(
         modelOf({
-          toolName: "WebFetch",
+          toolName: "web_fetch",
           status: "success",
           inputText: JSON.stringify({
             url: "https://www.sgpjbg.com/baogao/123.html",
@@ -1395,10 +1395,10 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     const html = renderToStaticMarkup(
       viewOf(
         modelOf({
-          toolName: "WebFetch",
+          toolName: "web_fetch",
           status: "error",
           inputText: '{"url":"https://ai.info/zh/news/x"}',
-          error: { message: "WebFetch 失败：timeout" },
+          error: { message: "web_fetch 失败：timeout" },
           output: {
             text: "",
             display: {
@@ -1542,7 +1542,7 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     const html = renderToStaticMarkup(
       expandedViewOf(
         modelOf({
-          toolName: "TodoWrite",
+          toolName: "todo_write",
           status: "success",
           inputText: '{"todos":[{"content":"旧数据"}]}',
           output: {
@@ -1571,7 +1571,7 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     const html = renderToStaticMarkup(
       expandedViewOf(
         modelOf({
-          toolName: "TaskStop",
+          toolName: "task_stop",
           status: "success",
           output: {
             text: "stopped",
@@ -1597,7 +1597,7 @@ describe("ZCode 对齐 · 专用工具卡", () => {
 
   it("SendMessage 展示摘要、目标和正文", () => {
     const model = modelOf({
-      toolName: "SendMessage",
+      toolName: "send_message",
       status: "success",
       output: {
         text: "queued",
@@ -1631,7 +1631,7 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     const html = renderToStaticMarkup(
       expandedViewOf(
         modelOf({
-          toolName: "EnterPlanMode",
+          toolName: "enter_plan_mode",
           status: "success",
           output: {
             text: "",
@@ -1651,7 +1651,7 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     const html = renderToStaticMarkup(
       expandedViewOf(
         modelOf({
-          toolName: "ExitPlanMode",
+          toolName: "exit_plan_mode",
           status: "success",
           output: {
             text: "",
@@ -1675,7 +1675,7 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     const html = renderToStaticMarkup(
       expandedViewOf(
         modelOf({
-          toolName: "AskUserQuestion",
+          toolName: "ask_user_question",
           status: "success",
           output: {
             text: "",
@@ -1704,7 +1704,7 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     const html = renderToStaticMarkup(
       viewOf(
         modelOf({
-          toolName: "AskUserQuestion",
+          toolName: "ask_user_question",
           status: "success",
           output: {
             text: "",
@@ -1818,7 +1818,7 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     const html = renderToStaticMarkup(
       expandedViewOf(
         modelOf({
-          toolName: "AgentList",
+          toolName: "agent_list",
           status: "success",
           inputText: '{"query":"explore"}',
           output: {
@@ -1854,7 +1854,7 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     const html = renderToStaticMarkup(
       viewOf(
         modelOf({
-          toolName: "AgentList",
+          toolName: "agent_list",
           status: "success",
           output: {
             text: "",
@@ -1910,7 +1910,7 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     const html = renderToStaticMarkup(
       expandedViewOf(
         modelOf({
-          toolName: "ToolDescribe",
+          toolName: "tool_describe",
           status: "success",
           inputText: '{"name":"send_message"}',
           output: {
@@ -2034,7 +2034,7 @@ describe("ZCode 对齐 · 专用工具卡", () => {
 
   it("ReadMcpResource 渲染资源内容或错误提示，不展示 JSON 外壳", () => {
     const okModel = modelOf({
-      toolName: "ReadMcpResource",
+      toolName: "read_mcp_resource",
       status: "success",
       inputText: '{"server":"docs","uri":"file:///README.md"}',
       output: {
@@ -2047,7 +2047,7 @@ describe("ZCode 对齐 · 专用工具卡", () => {
       },
     });
     const failedModel = modelOf({
-      toolName: "ReadMcpResource",
+      toolName: "read_mcp_resource",
       status: "success",
       inputText: '{"server":"docs","uri":"file:///README.md"}',
       output: {

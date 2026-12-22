@@ -89,8 +89,8 @@ public class AgentPrompt {
 
     public static final String BACKGROUND_TASK_GUIDANCE = """
             # 后台任务
-            - 用 Agent 工具且 run_in_background=true 派发 Worker 后，完成结果会自动回传；可以继续做别的工作，不要轮询。
-            - 需要中途指导用 SendMessage（仅直接子 Agent）；取消用 TaskStop（默认只停目标）。
+            - 用 agent 工具且 run_in_background=true 派发 Worker 后，完成结果会自动回传；可以继续做别的工作，不要轮询。
+            - 需要中途指导用 send_message（仅直接子 Agent）；取消用 task_stop（默认只停目标）。
             - 本轮没有其它工作时直接结束即可；后台结果到达后系统会自动续跑。
             """;
 

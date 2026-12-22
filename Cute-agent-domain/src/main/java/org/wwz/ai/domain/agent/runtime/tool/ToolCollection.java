@@ -15,6 +15,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolInfo;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.McpToolNames;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 import org.wwz.ai.domain.agent.runtime.tool.deferred.DeferredToolCatalog;
 import org.wwz.ai.domain.agent.runtime.tool.deferred.DeferredToolEntry;
 import org.wwz.ai.domain.agent.runtime.tool.deferred.DeferredToolSource;
@@ -24,7 +25,6 @@ import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpToolExecutor;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -180,7 +180,7 @@ public class ToolCollection {
      * @param toolInput 工具输入参数，具体类型由工具约定（如 String / JSONObject）
      * @param context   本次调用上下文，可为 null
      * @return 工具执行结果；基础工具返回其 {@code execute} 结果，MCP 工具返回响应字符串；
-     *         延迟工具需经 ToolCall 调用，直接调用时返回提示字符串；白名单拒绝时返回拒绝文案；
+     *         延迟工具需经 tool_call 调用，直接调用时返回提示字符串；白名单拒绝时返回拒绝文案；
      *         未知工具返回结构化失败（{@code UNKNOWN_TOOL}）
      */
     public Object execute(String name, Object toolInput, AgentContext context) {
@@ -205,7 +205,7 @@ public class ToolCollection {
         }
         if (deferredToolCatalog != null && deferredToolCatalog.contains(executionName)
                 && (mcpToolMap == null || !mcpToolMap.containsKey(executionName))) {
-            String hint = "Error: Tool " + executionName + " is deferred. Invoke it via ToolCall "
+            String hint = "Error: Tool " + executionName + " is deferred. Invoke it via tool_call "
                     + "(name + arguments), not as a direct function call.";
             log.warn("requestId:{} {}", effective == null ? "unknown" : effective.getRequestId(), hint);
             return hint;
@@ -287,9 +287,9 @@ public class ToolCollection {
         return ToolResultPayload.failureFrom(message, detail);
     }
 
-    /** 精确名优先；只有归一化结果能唯一命中已注册工具时才改写。 */
+    /** 精确 canonical 名优先，其次只接受显式旧名 alias；不做大小写或拼写猜测。 */
     private String resolveExecutionName(String name, AgentContext effective) {
-        if (name == null || isRegisteredToolName(name)) {
+        if (name == null) {
             return name;
         }
         String trimmed = name.trim();
@@ -300,13 +300,13 @@ public class ToolCollection {
         if (isRegisteredToolName(withoutQuestion)) {
             return withoutQuestion;
         }
-        String lower = withoutQuestion.toLowerCase(Locale.ROOT);
-        String snake = toSnakeCase(withoutQuestion);
-        String resolved = findUniqueRegisteredNameIgnoringCase(lower, snake);
+        String resolved = ToolNameAliases.canonicalize(withoutQuestion);
         if (resolved != null) {
-            log.debug("requestId:{} normalized tool name from={} to={}",
-                    effective == null ? "unknown" : effective.getRequestId(), name, resolved);
-            return resolved;
+            if (isRegisteredToolName(resolved)) {
+                log.debug("requestId:{} normalized tool name from={} to={}",
+                        effective == null ? "unknown" : effective.getRequestId(), name, resolved);
+                return resolved;
+            }
         }
         return name;
     }
@@ -318,68 +318,6 @@ public class ToolCollection {
             result = result.substring(0, result.length() - 1).trim();
         }
         return result;
-    }
-
-    /** 多个注册名命中同一候选时视为歧义，不做自动纠正。 */
-    private String findUniqueRegisteredNameIgnoringCase(String... lowerCandidates) {
-        Set<String> matches = new LinkedHashSet<>();
-        for (String registered : registeredToolNames()) {
-            if (registered == null) {
-                continue;
-            }
-            String lowerRegistered = registered.toLowerCase(Locale.ROOT);
-            for (String candidate : lowerCandidates) {
-                if (candidate != null && lowerRegistered.equals(candidate)) {
-                    matches.add(registered);
-                    break;
-                }
-            }
-        }
-        return matches.size() == 1 ? matches.iterator().next() : null;
-    }
-
-    /**
-     * 把 CamelCase / PascalCase 转成 snake_case，供唯一匹配使用。
-     * 已有下划线、连字符和空格保持原样，不做删除。
-     */
-    private static String toSnakeCase(String value) {
-        StringBuilder result = new StringBuilder(value.length() + 8);
-        for (int i = 0; i < value.length(); i++) {
-            char current = value.charAt(i);
-            if (!Character.isUpperCase(current)) {
-                result.append(current);
-                continue;
-            }
-            boolean previousIsLowerOrDigit = i > 0
-                    && (Character.isLowerCase(value.charAt(i - 1))
-                    || Character.isDigit(value.charAt(i - 1)));
-            boolean previousIsUpper = i > 0 && Character.isUpperCase(value.charAt(i - 1));
-            boolean nextIsLower = i + 1 < value.length()
-                    && Character.isLowerCase(value.charAt(i + 1));
-            if (i > 0 && (previousIsLowerOrDigit || (previousIsUpper && nextIsLower))) {
-                result.append('_');
-            }
-            result.append(Character.toLowerCase(current));
-        }
-        return result.toString();
-    }
-
-    private Set<String> registeredToolNames() {
-        Set<String> names = new LinkedHashSet<>();
-        if (toolMap != null) {
-            names.addAll(toolMap.keySet());
-        }
-        if (mcpToolMap != null) {
-            names.addAll(mcpToolMap.keySet());
-        }
-        if (deferredToolCatalog != null) {
-            for (DeferredToolEntry entry : deferredToolCatalog.listAll()) {
-                if (entry != null && entry.getName() != null) {
-                    names.add(entry.getName());
-                }
-            }
-        }
-        return names;
     }
 
     private boolean isRegisteredToolName(String name) {

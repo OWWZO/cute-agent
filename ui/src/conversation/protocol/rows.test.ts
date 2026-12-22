@@ -469,7 +469,7 @@ describe("conversation row protocol", () => {
       row({
         kind: "toolCall",
         payload: {
-          toolName: "TodoWrite",
+          toolName: "todo_write",
           status: "success",
           output: {
             display: {

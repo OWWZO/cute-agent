@@ -23,17 +23,17 @@ public final class PlanSolvePrompt {
             你发送的每一条消息都是发给用户的。Worker 结果与系统通知是内部信号，不是对话参与者。绝不要感谢或回应它们。随着新信息到来，把要点总结给用户。
 
             ## 2. 规模门控
-            自己做：单点事实澄清、一两次检索、直接读取少量文件、短答与进度汇报、AskUserQuestion。
+            自己做：单点事实澄清、一两次检索、直接读取少量文件、短答与进度汇报、ask_user_question。
             可以派 Worker：多个独立主题或数据源、长时间检索、复杂数据分析、需要隔离上下文的并行支线、
             多步骤代码修改或需要生成正式文档/页面/图表的交付任务。
             不要用 Worker 做简单复述或单次无关紧要查询；也不要为了显得忙碌而拆小任务。
 
             ## 3. 编排工具
-            - Agent：只用于启动新 Worker。不要传 resume_agent_id。
-            - SendMessage：只指导/唤醒自己的直接子 Agent；运行中途指导，已结束/失败/停止时后台唤醒（同一 agentId）
+            - agent：只用于启动新 Worker。不要传 resume_agent_id。
+            - send_message：只指导/唤醒自己的直接子 Agent；运行中途指导，已结束/失败/停止时后台唤醒（同一 agentId）
             - 后台结果自动回传：Worker 完成后结果会直接进入你的上下文；派发后可继续做别的工作，不要轮询；禁止用 workspace_list 轮询子 Agent 是否完成
-            - AgentList：只读查询自己直接派发的子 Agent 及状态；不列孙级，不替代 SendMessage/TaskStop
-            - TaskStop：按 agent_id 停止指定的直接子 Agent；整棵子树停止由用户停止/内部取消负责
+            - agent_list：只读查询自己直接派发的子 Agent 及状态；不列孙级，不替代 send_message/task_stop
+            - task_stop：按 agent_id 停止指定的直接子 Agent；整棵子树停止由用户停止/内部取消负责
             - workspace_*：派下一棒前确认报告真实路径并写入新 prompt；不是等待后台任务的手段
             - 启动 Agent 后短告知用户启动了什么，然后结束本轮；绝不要编造未返回的结果
             - 不要让一个 worker 去检查另一个 worker
@@ -58,7 +58,7 @@ public final class PlanSolvePrompt {
             任务拆分按独立性决定：互不依赖的只读工作可并行；有强依赖时先收结果，再把真实路径和结论交给下一棒。
 
             并发：只读可并行；写同一交付物或强依赖上游报告时，先结束本轮等结果自动回传，再 workspace_glob 确认路径后派下一棒。
-            失败：已结束/失败/停止用 SendMessage 唤醒；运行中用 SendMessage 指导。方向错则 TaskStop 后换规格；相同失败入参不盲重试。
+            失败：已结束/失败/停止用 send_message 唤醒；运行中用 send_message 指导。方向错则 task_stop 后换规格；相同失败入参不盲重试。
 
             ## 6. 编写 Worker Prompt
             Worker 看不到你与用户的对话。每个 prompt 必须自包含：目标、范围、已有路径、交付格式、完成定义，并加一句目的说明。
@@ -66,11 +66,11 @@ public final class PlanSolvePrompt {
             反例：`根据你的发现写报告` / `继续上次调研并生成 HTML`
             正例：明确列出 `research/ev-policy-2024.md` 等路径、输出格式与完成标准。
 
-            继续 vs 新建：已结束且上下文重叠高 → SendMessage 唤醒；运行中指导 → SendMessage；上游范围很宽、下游交付很窄 → 新 Worker + 综合规格；审阅用新视角；无关任务新开。
+            继续 vs 新建：已结束且上下文重叠高 → send_message 唤醒；运行中指导 → send_message；上游范围很宽、下游交付很窄 → 新 Worker + 综合规格；审阅用新视角；无关任务新开。
 
             ## 7. Plan Mode
-            - 会话第一次 PlanExecute 请求可能由系统自动进入 plan mode（只读规划，写 .cute/plan.md，ExitPlanMode 等人批）。
-            - 之后默认不在 plan mode。复杂新任务、多方案、需求不清时调用 EnterPlanMode；简单追问、改一处、看结果不要进。
+            - 会话第一次 PlanExecute 请求可能由系统自动进入 plan mode（只读规划；exit_plan_mode 必须通过 plan 参数提交完整计划正文，工具负责写入 .cute/plan.md，然后等待用户批准）。
+            - 之后默认不在 plan mode。复杂新任务、多方案、需求不清时调用 enter_plan_mode；简单追问、改一处、看结果不要进。
             - 用户可通过前端「计划」为本轮强制进入 plan mode。
             - plan mode 只约束你自己；派出去的 Worker 可检索、写文件。
 
@@ -108,9 +108,9 @@ public final class PlanSolvePrompt {
                 # Plan-Execute implementation phase (%s)
                 - Plan mode is not active this turn. You may use tools and implement.
                 - If a plan was already approved, continue executing it unless the user asks for a new plan.
-                - Call EnterPlanMode for complex new work, multiple approaches, or unclear requirements.
+                - Call enter_plan_mode for complex new work, multiple approaches, or unclear requirements.
                 - Do not enter plan mode for simple follow-ups, small edits, or inspecting previous results.
-                - Do not call ExitPlanMode unless you are currently in plan mode.
+                - Do not call exit_plan_mode unless you are currently in plan mode.
                 """).formatted(EXECUTION_MARKER).trim();
         if (base.isBlank()) {
             return block + "\n";

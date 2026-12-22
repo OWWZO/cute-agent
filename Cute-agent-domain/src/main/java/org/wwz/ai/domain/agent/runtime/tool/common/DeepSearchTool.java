@@ -112,7 +112,7 @@ public class DeepSearchTool implements BaseTool {
         reportFileNameParam.put("maxLength", DeepSearchFileNamePolicy.MAX_REPORT_FILE_NAME_LENGTH);
         reportFileNameParam.put(
                 "description",
-                "最终研究报告文件名称，必填，且不超过20个字符（含扩展名），例如：新能源汽车行业报告.md");
+                "最终研究报告文件名称，必填；可省略 .md，系统会自动补全；补全后总长度不超过20个字符（含 .md），例如：新能源汽车行业报告.md");
         Map<String, Object> parameters = new HashMap<>();
         parameters.put("type", "object");
         Map<String, Object> properties = new HashMap<>();

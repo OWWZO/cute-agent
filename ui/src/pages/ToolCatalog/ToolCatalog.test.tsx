@@ -73,14 +73,14 @@ describe("ToolCatalog", () => {
   });
 
   it("filters list entries by category and case-insensitive keyword", () => {
-    const filtered = filterToolCatalog(TOOL_CATALOG, "research", "WEBSEARCH");
+    const filtered = filterToolCatalog(TOOL_CATALOG, "research", "WEB_SEARCH");
     expect(filtered.map((item) => item.id)).toEqual(["base-research"]);
 
     const searchHtml = renderToStaticMarkup(
       <ToolCatalogList
         items={filtered}
         category="research"
-        query="WEBSEARCH"
+        query="WEB_SEARCH"
         onCategoryChange={() => {}}
         onQueryChange={() => {}}
         onSelectTool={() => {}}
@@ -212,7 +212,7 @@ describe("ToolCatalog", () => {
 
   it("keeps the form callback failure observable so entered values remain in the form", async () => {
     const tool = getTool("base-research");
-    const search = getFunction(tool, "WebSearch");
+    const search = getFunction(tool, "web_search");
     const values = {
       query: "release notes",
       max_results: 5,

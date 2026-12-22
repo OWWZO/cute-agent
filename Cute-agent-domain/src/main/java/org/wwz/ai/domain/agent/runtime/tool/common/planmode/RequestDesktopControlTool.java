@@ -22,7 +22,7 @@ import java.util.Map;
 
 public class RequestDesktopControlTool implements BaseTool {
 
-    public static final String NAME = "RequestDesktopControl";
+    public static final String NAME = "request_desktop_control";
 
     @Override
     public String getName() {
@@ -62,15 +62,15 @@ public class RequestDesktopControlTool implements BaseTool {
     @Override
     public Object execute(Object input, AgentContext context) {
         if (context == null) {
-            return fail("RequestDesktopControl 未正确装配");
+            return fail("request_desktop_control 未正确装配");
         }
         if (context.isSubAgent()) {
-            return fail("RequestDesktopControl 不能在子 Agent 中使用");
+            return fail("request_desktop_control 不能在子 Agent 中使用");
         }
         try {
             context.requireRuntimeDependencies();
         } catch (IllegalStateException e) {
-            return fail("RequestDesktopControl 未正确装配");
+            return fail("request_desktop_control 未正确装配");
         }
         Map<String, Object> params = ToolArgs.mapStrict(input);
         String reason = params.get("reason") == null ? "" : String.valueOf(params.get("reason")).trim();

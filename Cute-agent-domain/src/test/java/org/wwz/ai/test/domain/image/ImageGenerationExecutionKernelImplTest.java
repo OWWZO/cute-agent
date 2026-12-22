@@ -49,4 +49,27 @@ public class ImageGenerationExecutionKernelImplTest {
 
         Assert.assertNull(captured.get().getModel());
     }
+
+    @Test
+    public void modeIsDerivedFromReferenceImages() {
+        AtomicReference<ImageGenerationGatewayRequest> captured = new AtomicReference<>();
+        ImageGenerationGatewayPort gateway = request -> {
+            captured.set(request);
+            return ImageGenerationGatewayResponse.builder().data("ok").build();
+        };
+        ImageGenerationExecutionKernelImpl kernel = new ImageGenerationExecutionKernelImpl(gateway);
+
+        kernel.execute(ImageGenerationExecuteCommand.builder()
+                .requestId("req-img-text")
+                .prompt("画一只猫")
+                .build());
+        Assert.assertEquals("images", captured.get().getMode());
+
+        kernel.execute(ImageGenerationExecuteCommand.builder()
+                .requestId("req-img-edit")
+                .prompt("改成橘猫")
+                .fileNames(java.util.List.of("cat.png"))
+                .build());
+        Assert.assertEquals("edits", captured.get().getMode());
+    }
 }

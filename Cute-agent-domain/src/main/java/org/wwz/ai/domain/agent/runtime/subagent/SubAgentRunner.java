@@ -483,7 +483,7 @@ public class SubAgentRunner {
         // 占位失败说明另一个实例仍持有该 agentId：本实例不启动子 Agent，
         // 但仍要落一条 FAILED 的 child run 并回传原因（否则调用方看到的是「什么都没发生」）。
         boolean claimed = SessionAgentMailboxHub.tryMarkActive(sessionKey, agentId);
-        String rejectionReason = claimed ? null : "子 Agent 正在启动或收尾，请稍后重试 SendMessage";
+        String rejectionReason = claimed ? null : "子 Agent 正在启动或收尾，请稍后重试 send_message";
         try {
             return runClaimed(parentContext, description, prompt, definition, agentId, childSessionId,
                     start, resume, cancellationOverride, parentToolUseId, childTools, logicalRunId, sessionKey,
@@ -638,7 +638,7 @@ public class SubAgentRunner {
             if (resume) {
                 if (isSubAgentStillRunning(parentContext, agentId, logicalRunId)) {
                     return failed(agentId, childSessionId, definition, description, prompt, start,
-                            "目标 agentId 仍有另一条运行中的任务，请等待其结束或先用 TaskStop 停止后再唤醒",
+                            "目标 agentId 仍有另一条运行中的任务，请等待其结束或先用 task_stop 停止后再唤醒",
                             null, false, childRequestId);
                 }
                 // 与首跑统一短 requestId；父 requestId 仅用于日志
@@ -747,7 +747,7 @@ public class SubAgentRunner {
                             .totalDurationMs(System.currentTimeMillis() - start)
                             .totalTokens(totalTokensOf(childContext))
                             .errorMsg("LLM think failed: " + reason
-                                    + "；请用 SendMessage(to=\"" + agentId + "\", message=…) 续跑"
+                                    + "；请用 send_message(to=\"" + agentId + "\", message=…) 续跑"
                                     + (memoryPersisted ? "" : "（注意：工作记忆未落库，resume 可能失败）"))
                             .memoryPersisted(memoryPersisted)
                             .build();
@@ -1435,10 +1435,10 @@ public class SubAgentRunner {
             sb.append(head.trim());
         }
         if (!memoryPersisted) {
-            sb.append("\n\n工作记忆未成功落库，当前无法通过 SendMessage 续跑；请重新调用 Agent。");
+            sb.append("\n\n工作记忆未成功落库，当前无法通过 send_message 续跑；请重新调用 agent。");
             return sb.toString();
         }
-        sb.append("\n\n请使用 SendMessage(to=\"")
+        sb.append("\n\n请使用 send_message(to=\"")
                 .append(StringUtils.defaultString(agentId))
                 .append("\", message=…) 唤醒该子 Agent 继续任务");
         sb.append("（工作记忆已保存）。");

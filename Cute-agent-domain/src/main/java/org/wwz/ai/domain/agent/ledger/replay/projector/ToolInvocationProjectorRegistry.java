@@ -6,6 +6,7 @@ import org.wwz.ai.domain.agent.ledger.model.ArtifactView;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
 import org.wwz.ai.domain.agent.runtime.stream.AgentStreamAccumulator;
 import org.wwz.ai.domain.agent.ledger.model.replay.ProjectedReplayEvent;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 
 import java.util.List;
 
@@ -43,7 +44,7 @@ public class ToolInvocationProjectorRegistry {
         if (!reuseCurrentTaskGroup && !supportsPlannerTaskGrouping(invocation)) {
             state.renewTaskId();
         }
-        String toolName = invocation == null ? null : invocation.getToolName();
+        String toolName = invocation == null ? null : ToolNameAliases.canonicalize(invocation.getToolName());
         ToolInvocationProjector matched = null;
         for (ToolInvocationProjector projector : projectors) {
             if (projector == null || !projector.supports(toolName)) {

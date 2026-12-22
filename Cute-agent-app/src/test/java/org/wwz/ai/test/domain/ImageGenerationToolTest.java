@@ -33,7 +33,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * image_generation_tool typed output 回归。
+ * image_generation typed output 回归。
  */
 public class ImageGenerationToolTest {
 
@@ -91,13 +91,14 @@ public class ImageGenerationToolTest {
         Map<?, ?> schemaProperties = (Map<?, ?>) tool.toParams().get("properties");
         Assert.assertFalse(schemaProperties.containsKey("model"));
         Assert.assertFalse(schemaProperties.containsKey("n"));
+        Assert.assertFalse(schemaProperties.containsKey("mode"));
         Assert.assertTrue(schemaProperties.containsKey("fileName"));
         Assert.assertEquals(List.of("prompt", "fileName"), tool.toParams().get("required"));
         ToolArtifactSource artifactSource = ToolArtifactSource.builder()
                 .sessionId(context.getSessionId())
                 .requestId(context.getRequestId())
                 .toolCallId("call-image-001")
-                .toolName("image_generation_tool")
+                .toolName("image_generation")
                 .build();
 
         ToolResultPayload payload;
@@ -130,7 +131,7 @@ public class ImageGenerationToolTest {
         Assert.assertTrue(printer.lastMessage() instanceof Map<?, ?>);
         Map<?, ?> fileMessage = (Map<?, ?>) printer.lastMessage();
         Assert.assertEquals("call-image-001", fileMessage.get("toolCallId"));
-        Assert.assertEquals("image_generation_tool", fileMessage.get("toolName"));
+        Assert.assertEquals("image_generation", fileMessage.get("toolName"));
         Assert.assertEquals(1, context.getVisibleArtifactFiles().size());
         Assert.assertEquals("poster.png", context.getVisibleArtifactFiles().get(0).getFileName());
         Assert.assertEquals("output/poster.png", context.getVisibleArtifactFiles().get(0).getRelativePath());
@@ -310,6 +311,35 @@ public class ImageGenerationToolTest {
     }
 
     @Test
+    public void shouldPassReferenceImagesToKernelForModeDerivation() throws Exception {
+        Assert.assertTrue(executeCapturing(List.of(), "req-image-mode-1", "session-image-mode-1", null)
+                .getFileNames().isEmpty());
+
+        Path workspace = Files.createTempDirectory("cute-image-mode-ws");
+        Files.writeString(workspace.resolve("cat.png"), "cat-bytes");
+        Assert.assertEquals(1,
+                executeCapturing(List.of("cat.png"), "req-image-mode-2", "session-image-mode-2",
+                        workspace.toString()).getFileNames().size());
+    }
+
+    @Test
+    public void shouldRejectMaskWithoutReferenceImagesBeforeCallingKernel() throws Exception {
+        Path workspace = Files.createTempDirectory("cute-image-mask-only-ws");
+        IImageGenerationExecutionKernel kernel = Mockito.mock(IImageGenerationExecutionKernel.class);
+        FileArtifactPort fileArtifactPort = Mockito.mock(FileArtifactPort.class);
+        JSONObject params = new JSONObject();
+        params.put("prompt", "修改图片");
+        params.put("fileName", "output/edited.png");
+        params.put("maskFileNames", List.of("mask.png"));
+
+        ExecutionOutcome outcome = executeWithFileArtifactPort(workspace, kernel, fileArtifactPort, params);
+
+        Assert.assertTrue(outcome.payload().getFailed());
+        Assert.assertTrue(String.valueOf(outcome.payload().getErrorMsg()).contains("maskFileNames"));
+        Mockito.verifyNoInteractions(kernel, fileArtifactPort);
+    }
+
+    @Test
     public void shouldReadWorkspaceRelativePathAsDataUrl() throws Exception {
         Path workspace = Files.createTempDirectory("cute-image-ws-root");
         Files.writeString(workspace.resolve("cat.png"), "cat-bytes");
@@ -423,7 +453,7 @@ public class ImageGenerationToolTest {
                 .sessionId(sessionId)
                 .requestId(requestId)
                 .toolCallId("call-" + requestId)
-                .toolName("image_generation_tool")
+                .toolName("image_generation")
                 .build());
         try {
             JSONObject params = new JSONObject();
@@ -465,7 +495,7 @@ public class ImageGenerationToolTest {
                 .sessionId(context.getSessionId())
                 .requestId(context.getRequestId())
                 .toolCallId("call-image-write")
-                .toolName("image_generation_tool")
+                .toolName("image_generation")
                 .build());
         try {
             ToolResultPayload payload = (ToolResultPayload) new ImageGenerationTool().execute(params, context);

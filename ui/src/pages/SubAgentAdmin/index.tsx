@@ -489,7 +489,7 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                         }
                         placeholder={
                           draft.toolPolicyMode === "custom"
-                            ? "选择进入 ToolSearch 的工具"
+                            ? "选择进入 tool_search 的工具"
                             : "切换为自定义后可配置"
                         }
                       />

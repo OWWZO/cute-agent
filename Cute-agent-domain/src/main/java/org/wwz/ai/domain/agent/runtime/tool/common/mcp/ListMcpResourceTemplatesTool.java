@@ -42,7 +42,7 @@ public class ListMcpResourceTemplatesTool implements BaseTool {
         return "列出已连接 MCP 服务器上的 resource URI 模板。"
                 + " 可选 server 过滤（mcpId 或 serverKey）。"
                 + " 模板本身没有内容；请按 uriTemplate 填入参数生成具体 URI，"
-                + "再使用 ReadMcpResource 读取对应资源。";
+                + "再使用 read_mcp_resource 读取对应资源。";
     }
 
     @Override
@@ -65,8 +65,8 @@ public class ListMcpResourceTemplatesTool implements BaseTool {
         try {
             McpToolExecutor executor = resolveExecutor(context);
             if (executor == null) {
-                return ToolResultPayload.failure("ListMcpResourceTemplates 失败：McpToolExecutor 不可用",
-                        "ListMcpResourceTemplates 失败：McpToolExecutor 不可用", null, "no executor");
+                return ToolResultPayload.failure("list_mcp_resource_templates 失败：McpToolExecutor 不可用",
+                        "list_mcp_resource_templates 失败：McpToolExecutor 不可用", null, "no executor");
             }
             Map<String, Object> args = ToolArgs.map(input);
             String server = stringArg(args, "server");
@@ -97,9 +97,9 @@ public class ListMcpResourceTemplatesTool implements BaseTool {
             }
             return ToolResultPayload.okData(McpToolNames.LIST_MCP_RESOURCE_TEMPLATES, fields);
         } catch (Exception e) {
-            log.warn("ListMcpResourceTemplates failed", e);
+            log.warn("list_mcp_resource_templates failed", e);
             // MCP 连接异常的 message 常含内部地址 / 端口 / token，对外只给通用文案，细节留在日志。
-            return ToolResultPayload.failureFrom("ListMcpResourceTemplates 失败：MCP 资源模板列表读取异常", null);
+            return ToolResultPayload.failureFrom("list_mcp_resource_templates 失败：MCP 资源模板列表读取异常", null);
         }
     }
 

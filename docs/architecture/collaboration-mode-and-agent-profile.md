@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-22
 verified_commit: working-tree
 scope: normal/cluster mode + agent profile selection
 source_zread:
@@ -26,9 +26,9 @@ cluster 模式固定协调者，普通模式允许选择 agent profile。已有 
 首轮请求未显式携带 `collaborationMode` 时，后端沿用会话已持久化的模式（只有新建会话才回落 `normal`），
 不能用 `NORMAL` 静默覆盖已有的 `cluster`；只有显式传入时才校验并更新会话模式。
 
-子 Agent 的 profile 同时决定 `Agent` 工具描述里的候选清单：`AgentToolDescriptionBuilder.describe(registry)`
+子 Agent 的 profile 同时决定 `agent` 工具描述里的候选清单：`AgentToolDescriptionBuilder.describe(registry)`
 按注册表输出 `- <agentType>: <whenToUse> (Tools: <effective tools>)`，`subagent_type` 省略时使用
-`general-purpose`。effective tools 会过滤显式 disallowed 工具，并强制剔除 `EnterPlanMode` / `ExitPlanMode`；
+`general-purpose`；`agent` schema 中 `subagent_type` 保持可选，并从注册表动态生成稳定排序的 enum；`description` 与 `prompt` 必填，空 `description` 直接失败。effective tools 会过滤显式 disallowed 工具，并强制剔除 `enter_plan_mode` / `exit_plan_mode`；
 子 Agent 工具池装配（`SubAgentToolFilter`）执行同一条 disallow 规则，避免工具描述与实际能力不一致。
 派发入口与前后台输出契约见 `docs/architecture/runtime/subagent-spawn.md`，工具契约见 `docs/reference/tool-catalog.md`。
 
@@ -59,7 +59,7 @@ cluster 模式固定协调者，普通模式允许选择 agent profile。已有 
 - 首轮未显式传 `collaborationMode` 时不得覆盖会话已存模式。
 - 默认值必须与前后端一致。
 - 不合法 profile 要 fail-closed，不能静默回退到高权限 Agent。
-- `Agent` 工具描述中的 profile 清单必须来自当前注册表，子 Agent 强制不能使用 `EnterPlanMode` / `ExitPlanMode`。
+- `agent` 工具描述中的 profile 清单必须来自当前注册表，子 Agent 强制不能使用 `enter_plan_mode` / `exit_plan_mode`。
 
 ## 已知偏差
 

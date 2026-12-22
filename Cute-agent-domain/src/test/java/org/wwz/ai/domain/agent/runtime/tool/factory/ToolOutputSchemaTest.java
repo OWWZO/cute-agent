@@ -57,14 +57,14 @@ public class ToolOutputSchemaTest {
             "workspace_grep",
             "exec_command",
             "write_stdin",
-            "WebSearch",
-            "WebFetch",
-            "TodoWrite",
-            "Agent",
-            "AgentList",
-            "TaskStop",
-            "SendMessage",
-            "AskUserQuestion",
+            "web_search",
+            "web_fetch",
+            "todo_write",
+            "agent",
+            "agent_list",
+            "task_stop",
+            "send_message",
+            "ask_user_question",
             "skill_view",
             "skills_search"
     );
@@ -126,38 +126,38 @@ public class ToolOutputSchemaTest {
                 "output", "done", "cursor", 4, "exit_code", 0,
                 "truncated", false, "timed_out", false, "backend", "e2b-pipe",
                 "pty", false, "cwd", "."));
-        assertMatches(tools, "WebSearch", map(
+        assertMatches(tools, "web_search", map(
                 "tool", "web_search", "ok", true, "query", "q", "provider", "exa", "durationSec", 0.5,
                 "hits", List.of(map("title", "t", "url", "https://example.com", "snippet", "s")),
                 "reminder", "Cite sources"));
-        assertMatches(tools, "WebFetch", map(
+        assertMatches(tools, "web_fetch", map(
                 "tool", "web_fetch", "ok", true, "url", "https://example.com", "status", 200,
                 "bytes", 100, "durationMs", 10, "prompt", "p", "fromCache", false,
                 "contentFormat", "markdown", "contentSource", "direct", "wordCount", 20,
                 "content", "hello", "degraded", false));
 
-        assertMatches(tools, "TodoWrite", map(
-                "tool", "TodoWrite", "ok", true, "message", "ok", "oldCount", 0, "newCount", 1,
+        assertMatches(tools, "todo_write", map(
+                "tool", "todo_write", "ok", true, "message", "ok", "oldCount", 0, "newCount", 1,
                 "tasks", List.of(map("id", "1", "subject", "s", "status", "pending",
                         "description", "d", "activeForm", "doing"))));
-        assertMatches(tools, "Agent", map(
+        assertMatches(tools, "agent", map(
                 "status", "completed", "agentId", "a1", "agentType", "general-purpose",
                 "description", "d", "prompt", "p", "content", List.of(map("type", "text", "text", "done")),
                 "totalToolUseCount", 2, "totalDurationMs", 100, "totalTokens", 50));
-        assertMatches(tools, "Agent", map(
+        assertMatches(tools, "agent", map(
                 "status", "async_launched", "isAsync", true, "agentId", "a1", "agentType", "general-purpose",
                 "description", "d", "prompt", "p", "childSessionId", "sub_a1", "backgroundTaskId", "a1"));
-        assertMatches(tools, "AgentList", map(
-                "tool", "AgentList", "ok", true, "callerAgentId", "main", "count", 1, "truncated", false,
+        assertMatches(tools, "agent_list", map(
+                "tool", "agent_list", "ok", true, "callerAgentId", "main", "count", 1, "truncated", false,
                 "agents", List.of(map("agentId", "a1", "status", "running", "childSessionId", "sub_a1",
                         "startedAtMs", 1, "canMessage", true, "canResume", false)),
                 "message", "list"));
-        assertMatches(tools, "TaskStop", map(
+        assertMatches(tools, "task_stop", map(
                 "message", "stopped", "agentId", "a1", "task_type", "local_agent"));
-        assertMatches(tools, "SendMessage", map(
+        assertMatches(tools, "send_message", map(
                 "status", "success", "messageId", "m1", "agentId", "a1", "delivery", "delivered",
                 "message", "hello"));
-        assertMatches(tools, "AskUserQuestion", map(
+        assertMatches(tools, "ask_user_question", map(
                 "questions", List.of(map("question", "q?", "header", "h",
                         "options", List.of(map("label", "l1", "description", "d1"),
                                 map("label", "l2", "description", "d2"))))));
