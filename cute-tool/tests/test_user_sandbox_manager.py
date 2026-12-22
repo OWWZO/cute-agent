@@ -1409,3 +1409,33 @@ def test_startup_scan_retries_after_compact_failure(tmp_path):
         assert sandbox.pause_calls == [True]
     finally:
         manager.shutdown()
+
+
+def test_acquire_owner_lock_wait_timeout(tmp_path):
+    clock = [100.0]
+    sandbox = _FakeSandbox()
+    manager = _make_manager(tmp_path / "sandbox.db", sandbox, clock)
+    lock = manager._owner_lock("user:one")
+    held = threading.Event()
+    release = threading.Event()
+
+    def hold_lock():
+        lock.acquire()
+        held.set()
+        release.wait(5)
+        lock.release()
+
+    holder = threading.Thread(target=hold_lock, daemon=True)
+    holder.start()
+    try:
+        assert held.wait(2)
+        started_at = time.monotonic()
+        with pytest.raises(SessionBusyError):
+            manager.acquire(
+                "user:one", ensure_desktop=False, wait_timeout_sec=0.2
+            )
+        assert time.monotonic() - started_at < 2.0
+    finally:
+        release.set()
+        holder.join(timeout=2)
+        manager.shutdown()

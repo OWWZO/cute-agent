@@ -126,6 +126,7 @@ public class ExecCommandTool implements BaseTool {
             }
             ShellStartRequest request = ShellStartRequest.builder()
                     .clientRequestId(UUID.randomUUID().toString())
+                    .sessionId("sh_" + UUID.randomUUID().toString().replace("-", ""))
                     .ownerKey(ShellToolSupport.requireOwner(context))
                     .scopeId(context.fileScopeId())
                     .command(command)

@@ -19,6 +19,7 @@ import org.wwz.ai.domain.agent.ledger.model.ToolInvocationFinishRecord;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.domain.agent.runtime.printer.Printer;
+import org.wwz.ai.domain.agent.runtime.tasklist.SessionBackgroundTaskHub;
 import org.wwz.ai.domain.agent.runtime.tasklist.StreamSettlePolicy;
 import org.wwz.ai.domain.agent.service.execute.support.ReactTurnCloseSupport;
 
@@ -54,6 +55,44 @@ public class AgentRunStopApplicationServiceTest {
             Assert.assertTrue("ledger 写失败仍必须关闭 run 的输出流", stream.completed);
             Assert.assertTrue("run 的内存终态仍应收口", context.control().isTurnClosed());
         } finally {
+            launchGate.shutdown();
+            StreamSettlePolicy.setDeferBackgroundSettle(previousDefer);
+        }
+    }
+
+    @Test
+    public void userStopClosesStreamEvenWhenBackgroundTaskRunning() {
+        // deferBackgroundSettle 只管正常完成留流；用户 stop 必须无条件关流，
+        // 不能被 backgroundRunning 挡住（shell 孤儿 run 停止无效的根因之一）。
+        boolean previousDefer = StreamSettlePolicy.deferBackgroundSettle();
+        StreamSettlePolicy.setDeferBackgroundSettle(true);
+        AgentRunLaunchGate launchGate = new AgentRunLaunchGate(0);
+        String sessionId = "sess-stop-bg";
+        String requestId = "req-stop-bg";
+        try {
+            SessionBackgroundTaskHub.evict(sessionId);
+            SessionBackgroundTaskHub.getOrCreate(sessionId, requestId, null)
+                    .registerShellSession("sh_bg", "sleep 60", sessionId, requestId, null);
+            Assert.assertTrue(SessionBackgroundTaskHub.hasRunning(sessionId, requestId));
+            ActiveAgentRunRegistry registry = new ActiveAgentRunRegistry();
+            ActiveAgentRunRegistry.ActiveRun run = registry.begin(
+                    requestId, sessionId, "user-1");
+            AgentContext context = AgentContext.builder()
+                    .requestId(requestId)
+                    .sessionId(sessionId)
+                    .userId("user-1")
+                    .build();
+            run.setAgentContext(context);
+            RecordingStream stream = new RecordingStream();
+            run.setStream(stream);
+
+            Map<String, Object> result = new AgentRunStopApplicationService(registry, launchGate)
+                    .stop(sessionId, requestId);
+
+            Assert.assertEquals(Boolean.TRUE, result.get("stopped"));
+            Assert.assertTrue("后台任务在飞时用户停止也必须关流", stream.completed);
+        } finally {
+            SessionBackgroundTaskHub.evict(sessionId);
             launchGate.shutdown();
             StreamSettlePolicy.setDeferBackgroundSettle(previousDefer);
         }

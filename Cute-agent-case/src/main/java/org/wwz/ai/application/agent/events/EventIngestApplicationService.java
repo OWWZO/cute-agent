@@ -304,6 +304,12 @@ public class EventIngestApplicationService {
         Integer exitCode = payload.getInteger("exitCode");
         String completionKind = payload.getString("completionKind");
         String output = StringUtils.defaultString(payload.getString("output"));
+        if (Boolean.TRUE.equals(payload.getBoolean("syncPending"))) {
+            // completion 先行、文件 settle 还在后台：明确告诉模型本地
+            // 工作区可能还没看到本条命令产出的文件，别立刻断言文件不存在。
+            output = output + "\n[workspace sync pending: files produced by this "
+                    + "command may not be synced back yet]";
+        }
         String syncWarning = payload.getString("syncWarning");
         RuntimeBackgroundTask settled = settleShellTask(
                 current, status, exitCode, output, syncWarning, completionKind);
@@ -319,7 +325,11 @@ public class EventIngestApplicationService {
                 .kind(SessionInboxItem.KIND_BACKGROUND_NOTIFICATION)
                 .visibility(SessionInboxItem.VISIBILITY_MODEL_ONLY)
                 .state(SessionInboxItem.STATE_PENDING)
-                .idempotencyKey("background:" + taskId)
+                // 同一 shell 会话多条后台命令各写一条 completion，幂等键
+                // 必须带 commandId/seq，否则第二条通知被 inbox 去重吞掉。
+                .idempotencyKey("background:" + taskId + ":"
+                        + StringUtils.defaultIfBlank(payload.getString("commandId"),
+                                String.valueOf(payload.get("seq"))))
                 .payloadJson(SessionInboxPayloads.backgroundNotification(notification))
                 .sourceRunId(parentRequestId)
                 .build());

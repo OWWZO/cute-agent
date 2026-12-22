@@ -91,6 +91,17 @@ _PROMPT_HOST_PREFIX_RE = re.compile(
 _PROMPT_PREFIXES = ("user@e2b:", "root@e2b:")
 _PTY_STARTUP_COMMAND = "stty -echo 2>/dev/null || true"
 _MAX_TRANSCRIPT_BYTES = 1024 * 1024
+# start bootstrap（acquire/orphan reconcile/workspace 同步/skills 推送/进程启动）
+# 总 deadline。Java start 超时 = yield + 45s，bootstrap 40s + yield(<=30s)
+# 保证 Python 先返回结构化错误，而不是 Java 先把 socket 掐断。
+_START_BOOTSTRAP_DEADLINE_SEC = 40.0
+# 下一条 start 等上一条异步 settle 的上限：等不到就带 syncPending 继续，
+# 不能让 settle 挂死把新命令也拖死。
+_PENDING_SETTLE_WAIT_SEC = 10.0
+# 同步响应短等 settle 的上限：settle 正常很快，等它保住「命令结束文件已
+# 同步回本地」的时序；挂住超过上限就带 syncPending 先返回。
+_SETTLE_SYNC_WAIT_SEC = 2.0
+_TERMINATE_TOMBSTONE_TTL_SEC = 600.0
 
 
 def _max_buffer_bytes() -> int:
@@ -381,6 +392,17 @@ class ShellSession:
     queue: Deque[PendingCommand] = field(default_factory=deque)
     background: bool = False
     completion_written: bool = False
+    # completion 门控按 command_id 判定，不再用会话级布尔：
+    # background_command_id = 已转后台、终态须靠 completion 通知的命令；
+    # sync_consumed_command_id = 终态已被同步响应消费、不再写 completion 的命令；
+    # completion_written_command_id = completion 已写过的命令（防重复）。
+    background_command_id: Optional[str] = None
+    sync_consumed_command_id: Optional[str] = None
+    completion_written_command_id: Optional[str] = None
+    # completion 已先行发出、工作区 settle 还在后台跑时为 True。
+    sync_pending: bool = False
+    settle_thread: Optional[threading.Thread] = field(default=None, repr=False)
+    settle_done: threading.Event = field(default_factory=threading.Event, repr=False)
     finishing: bool = False
     stop_requested: bool = False
     lock: threading.RLock = field(default_factory=threading.RLock)
@@ -398,8 +420,16 @@ class ShellSession:
     def __post_init__(self) -> None:
         self.cond = threading.Condition(self.lock)
         self.output_filter = _TerminalOutputFilter()
+        self.settle_done.set()
 
     def start_command(self, command_id: str, text: str) -> None:
+        # 每条新命令重置 completion 状态：旧实现 completion_written 是会话级
+        # 一次性开关，tty 首条命令写过后后续命令永远不再写 completion。
+        self.background = False
+        self.background_command_id = None
+        self.sync_consumed_command_id = None
+        self.completion_written = False
+        self.completion_written_command_id = None
         self.active_command_id = command_id
         self.command_text = text
         self.command_status = COMMAND_RUNNING
@@ -615,6 +645,10 @@ def _record_from_session(session: ShellSession) -> ShellSessionRecord:
         created_at=session.created_at,
         last_used_at=session.last_used_at,
         background=session.background,
+        completion_written=bool(
+            session.completion_written
+            and session.completion_written_command_id == session.active_command_id
+        ),
     )
 
 
@@ -629,6 +663,9 @@ class ShellSessionRegistry:
         self._completion_seq = 0
         self._lock = threading.RLock()
         self._ledger = ledger or ShellSessionLedger()
+        # 用户停止时 start 还在途、会话尚未创建：先记墓碑，bootstrap 随后
+        # 检查到就自清理，不把已停止的命令真正跑起来。
+        self._terminate_tombstones: Dict[str, Tuple[str, str, float]] = {}
 
     def put(self, session: ShellSession) -> None:
         with self._lock:
@@ -715,6 +752,32 @@ class ShellSessionRegistry:
                 exc,
             )
 
+    def mark_terminate_tombstone(
+        self, session_id: str, owner_key: str, scope_id: str
+    ) -> None:
+        with self._lock:
+            self._terminate_tombstones[session_id] = (
+                owner_key,
+                scope_id,
+                time.time() + _TERMINATE_TOMBSTONE_TTL_SEC,
+            )
+
+    def is_tombstoned(
+        self, session_id: str, owner_key: str, scope_id: str
+    ) -> bool:
+        with self._lock:
+            item = self._terminate_tombstones.get(session_id)
+            if item is None:
+                return False
+            if item[2] < time.time():
+                self._terminate_tombstones.pop(session_id, None)
+                return False
+            return item[0] == owner_key and item[1] == scope_id
+
+    def sessions_snapshot(self) -> List[ShellSession]:
+        with self._lock:
+            return list(self._sessions.values())
+
     def get(self, session_id: str) -> Optional[ShellSession]:
         with self._lock:
             return self._sessions.get(session_id)
@@ -776,15 +839,21 @@ class ShellSessionRegistry:
         *,
         kind: str,
         command_id: Optional[str] = None,
+        output: Optional[str] = None,
+        sync_pending: bool = False,
+        background: Optional[bool] = None,
+        status: Optional[str] = None,
+        command_status: Optional[str] = None,
     ) -> None:
-        if kind == "command":
-            output = bytes(
-                session.transcript[session.command_transcript_offset:]
-            ).decode("utf-8", errors="replace")
-        else:
-            output = bytes(session.transcript[-256 * 1024:]).decode(
-                "utf-8", errors="replace"
-            )
+        if output is None:
+            if kind == "command":
+                output = bytes(
+                    session.transcript[session.command_transcript_offset:]
+                ).decode("utf-8", errors="replace")
+            else:
+                output = bytes(session.transcript[-256 * 1024:]).decode(
+                    "utf-8", errors="replace"
+                )
         completed_at = time.time()
         item = {
             "seq": 0,
@@ -792,14 +861,15 @@ class ShellSessionRegistry:
             "commandId": command_id or session.active_command_id,
             "ownerKey": session.owner_key,
             "scopeId": session.scope_id,
-            "status": session.status,
+            "status": status or session.status,
             "exitCode": exit_code,
             "output": output,
             "syncWarning": session.sync_warning,
             "completedAt": completed_at,
-            "background": session.background,
+            "background": session.background if background is None else background,
             "completionKind": kind,
-            "commandStatus": session.command_status,
+            "commandStatus": command_status or session.command_status,
+            "syncPending": bool(sync_pending),
         }
         try:
             item["seq"] = self._ledger.append_completion(
@@ -807,13 +877,14 @@ class ShellSessionRegistry:
                 command_id=item["commandId"],
                 owner_key=session.owner_key,
                 scope_id=session.scope_id,
-                status=session.status,
+                status=status or session.status,
                 exit_code=exit_code,
                 output=output,
                 sync_warning=session.sync_warning,
                 completed_at=completed_at,
-                background=session.background,
+                background=session.background if background is None else background,
                 completion_kind=kind,
+                sync_pending=sync_pending,
             )
         except Exception as exc:
             logger.warning(
@@ -905,7 +976,9 @@ class ShellSessionService:
             body.owner_key, body.scope_id, body.client_request_id
         )
         if record is not None:
-            restored = self._restore_session(record)
+            restored = self._run_with_bootstrap_deadline(
+                lambda: self._restore_session(record), body
+            )
             response = self._response(restored, wait_ms=body.yield_time_ms)
             self._persist(restored)
             return response
@@ -916,6 +989,25 @@ class ShellSessionService:
                 status_code=429,
             )
 
+        session_id = (
+            require_valid_session_id(body.session_id)
+            if body.session_id
+            else "sh_" + uuid.uuid4().hex
+        )
+        if self.registry.is_tombstoned(session_id, body.owner_key, body.scope_id):
+            raise ShellSessionError(
+                "shell session was terminated before it started",
+                error_code="SHELL_SESSION_TERMINATED",
+                status_code=409,
+            )
+        clash = self.registry.get(session_id)
+        if clash is not None and clash.client_request_id != body.client_request_id:
+            raise ShellSessionError(
+                "shell session id already exists",
+                error_code="SHELL_SESSION_EXISTS",
+                status_code=409,
+            )
+
         workspace_root = Path(body.workspace_root).expanduser().resolve()
         workspace_root.mkdir(parents=True, exist_ok=True)
         lib_root = (
@@ -923,22 +1015,109 @@ class ShellSessionService:
             if body.skill_library_root and body.skill_library_root.strip()
             else None
         )
+        session = self._run_with_bootstrap_deadline(
+            lambda abandoned, deadline: self._bootstrap_new_session(
+                body, session_id, workspace_root, lib_root, abandoned, deadline
+            ),
+            body,
+            cancellable=True,
+        )
+        if self.registry.is_tombstoned(session_id, body.owner_key, body.scope_id):
+            self._kill_quietly(session)
+            self._release(session)
+            raise ShellSessionError(
+                "shell session was terminated before it started",
+                error_code="SHELL_SESSION_TERMINATED",
+                status_code=409,
+            )
+        self.registry.put(session)
+        self._start_reader(session)
+        self._start_timeout_timer(session)
+        self._wait_for_start(session, body.yield_time_ms)
+        if self._command_finished(session):
+            self._await_settle_short(session)
+        claim = None
+        with session.cond:
+            if self._command_finished(session):
+                self._mark_sync_consumed_locked(session)
+            else:
+                # yield 到期未结束：转后台，终态靠 completion 通知。
+                # 命令已 done 但还在 settle（tty syncing）时同样转后台并
+                # 立即写 completion，不等 settle。
+                self._mark_background_locked(session)
+                claim = self._claim_completion_locked(session)
+            response = self._response(
+                session, wait_ms=0, max_output_tokens=body.max_output_tokens
+            )
+        if claim is not None:
+            self._emit_completion(session, claim)
+        self._persist(session)
+        return response
+
+    def _run_with_bootstrap_deadline(self, fn, body, *, cancellable=False):
+        """bootstrap 串行段（锁/mirror/skills/远程快照）此前无总 deadline，
+        任一段挂住 start 就假活到 Java 660s 超时。这里给整段一个总预算：
+        超时返回结构化 SHELL_START_TIMEOUT，worker 随后在阶段边界自清理。
+        """
+        deadline = time.monotonic() + _START_BOOTSTRAP_DEADLINE_SEC
+        abandoned = threading.Event()
+        holder: Dict[str, Any] = {}
+
+        def run() -> None:
+            try:
+                holder["value"] = (
+                    fn(abandoned, deadline) if cancellable else fn()
+                )
+            except BaseException as exc:  # noqa: BLE001 - 原样透传给调用方
+                holder["error"] = exc
+
+        worker = threading.Thread(
+            target=run, name="shell-start-bootstrap", daemon=True
+        )
+        worker.start()
+        worker.join(timeout=max(0.01, deadline - time.monotonic()))
+        if worker.is_alive():
+            abandoned.set()
+            raise ShellSessionError(
+                "shell session bootstrap timed out after "
+                f"{_START_BOOTSTRAP_DEADLINE_SEC:.0f}s "
+                "(sandbox acquire / workspace sync / process start)",
+                error_code="SHELL_START_TIMEOUT",
+                status_code=504,
+            )
+        if "error" in holder:
+            raise holder["error"]
+        return holder["value"]
+
+    def _bootstrap_new_session(
+        self, body, session_id, workspace_root, lib_root, abandoned, deadline
+    ) -> ShellSession:
+        def check_abandoned(session: Optional[ShellSession] = None) -> None:
+            if abandoned.is_set() or self.registry.is_tombstoned(
+                session_id, body.owner_key, body.scope_id
+            ):
+                if session is not None:
+                    self._kill_quietly(session)
+                    self._release(session)
+                raise ShellSessionError(
+                    "shell session bootstrap abandoned "
+                    "(deadline exceeded or terminated while starting)",
+                    error_code="SHELL_START_TIMEOUT",
+                    status_code=504,
+                )
+
+        # 上一条命令的异步 settle 还没把文件同步回本地时，新会话的 mirror
+        # reconcile 会与它竞态；先短等，超时带 syncPending 继续而不是挂死。
+        self._wait_pending_settles(body.owner_key, body.scope_id, deadline)
+        check_abandoned()
         lease = self.manager.acquire(
             body.owner_key,
             timeout_sec=max(1, body.timeout_sec),
             ensure_desktop=False,
+            wait_timeout_sec=max(0.0, deadline - time.monotonic()),
         )
-        try:
-            self._reconcile_terminal_orphans(lease, body.owner_key)
-        except Exception as exc:
-            logger.warning(
-                "[shell_session] startup orphan reconcile failed owner={} err={}: {}",
-                body.owner_key,
-                type(exc).__name__,
-                exc,
-            )
         session = ShellSession(
-            session_id="sh_" + uuid.uuid4().hex,
+            session_id=session_id,
             client_request_id=body.client_request_id,
             owner_key=body.owner_key,
             scope_id=body.scope_id,
@@ -960,6 +1139,17 @@ class ShellSessionService:
             decoder=codecs.getincrementaldecoder("utf-8")(errors="replace"),
         )
         try:
+            check_abandoned(session)
+            try:
+                self._reconcile_terminal_orphans(lease, body.owner_key)
+            except Exception as exc:
+                logger.warning(
+                    "[shell_session] startup orphan reconcile failed owner={} err={}: {}",
+                    body.owner_key,
+                    type(exc).__name__,
+                    exc,
+                )
+            check_abandoned(session)
             session.workspace = _SessionWorkspace(
                 lease,
                 session.session_id,
@@ -969,28 +1159,207 @@ class ShellSessionService:
                 session.disabled_skill_names,
                 body.command,
             )
+            check_abandoned(session)
             remote_root = session_remote_root(session.session_id)
             if body.tty:
                 self._start_pty(session, body, remote_root)
             else:
                 self._start_pipe(session, body, remote_root)
+            check_abandoned(session)
+        except ShellSessionError as exc:
+            # check_abandoned 已自清理；其余结构化错误（如 cwd 越界）也要
+            # kill + release，不能把 lease 漏掉。
+            if exc.error_code != "SHELL_START_TIMEOUT":
+                self._kill_quietly(session)
+                self.manager.release(body.owner_key)
+            raise
         except Exception:
             self._kill_quietly(session)
             self.manager.release(body.owner_key)
             raise
+        return session
 
-        self.registry.put(session)
-        self._start_reader(session)
-        self._start_timeout_timer(session)
-        self._wait_for_start(session, body.yield_time_ms)
-        with session.cond:
-            if not self._command_finished(session):
-                session.background = True
-            response = self._response(
-                session, wait_ms=0, max_output_tokens=body.max_output_tokens
+    def _wait_pending_settles(
+        self, owner_key: str, scope_id: str, deadline: float
+    ) -> None:
+        wait_until = min(
+            deadline, time.monotonic() + _PENDING_SETTLE_WAIT_SEC
+        )
+        for other in self.registry.sessions_snapshot():
+            if other.owner_key != owner_key or other.scope_id != scope_id:
+                continue
+            thread = other.settle_thread
+            if not other.sync_pending or thread is None:
+                continue
+            remaining = wait_until - time.monotonic()
+            if remaining <= 0:
+                break
+            thread.join(timeout=remaining)
+            if other.sync_pending:
+                logger.warning(
+                    "[shell_session] pending settle still running session={}; "
+                    "continuing with syncPending",
+                    other.session_id,
+                )
+
+
+    # ── completion 门控 / settle 解耦 ──────────────────────────────────
+    @staticmethod
+    def _mark_background_locked(session: ShellSession) -> None:
+        if session.active_command_id:
+            session.background = True
+            session.background_command_id = session.active_command_id
+
+    @staticmethod
+    def _mark_sync_consumed_locked(session: ShellSession) -> None:
+        if session.active_command_id:
+            session.sync_consumed_command_id = session.active_command_id
+            if session.background_command_id == session.active_command_id:
+                session.background = False
+                session.background_command_id = None
+
+    def _claim_completion_locked(
+        self, session: ShellSession
+    ) -> Optional[Dict[str, Any]]:
+        """按 command_id 判定是否该写 completion；调用方须持有 session.cond。
+
+        只给「已转后台、未被同步响应消费、未写过」且命令已结束（done 或
+        会话终态）的命令写。输出在此刻快照，避免下一条命令改掉
+        transcript offset 后 completion 串话。
+        """
+        command_id = session.active_command_id
+        if not command_id:
+            return None
+        if session.background_command_id != command_id:
+            return None
+        if session.sync_consumed_command_id == command_id:
+            return None
+        if session.completion_written_command_id == command_id:
+            return None
+        terminal = session.status in {
+            STATUS_EXITED, STATUS_TERMINATED, STATUS_LOST
+        }
+        command_done = session.command_status == COMMAND_DONE
+        if not terminal and not command_done:
+            return None
+        if not terminal and not session.tty:
+            # pipe 会话命令 done 即将终态，等 _finish_session 写 session 级
+            # completion，不要抢先写 command 级把任务提前结算。
+            return None
+        session.completion_written = True
+        session.completion_written_command_id = command_id
+        if terminal:
+            output = bytes(session.transcript[-256 * 1024:]).decode(
+                "utf-8", errors="replace"
             )
+            return {
+                "kind": "session",
+                "command_id": command_id,
+                "exit_code": session.exit_code,
+                "output": output,
+                "status": session.status,
+                "command_status": session.command_status,
+                "sync_pending": session.sync_pending,
+            }
+        output = bytes(
+            session.transcript[session.command_transcript_offset:]
+        ).decode("utf-8", errors="replace")
+        return {
+            "kind": "command",
+            "command_id": command_id,
+            "exit_code": session.command_exit_code,
+            "output": output,
+            # 命令级 completion 的 status 语义是命令结束后的会话状态 idle，
+            # 即使此刻还在 settle（syncing）也如此，Java 侧按 idle/done 结算。
+            "status": STATUS_IDLE,
+            "command_status": session.command_status,
+            "sync_pending": session.sync_pending,
+        }
+
+    def _emit_completion(
+        self, session: ShellSession, claim: Dict[str, Any]
+    ) -> None:
+        self.registry.completion(
+            session,
+            claim["exit_code"],
+            kind=claim["kind"],
+            command_id=claim["command_id"],
+            output=claim["output"],
+            sync_pending=claim["sync_pending"],
+            # claim 只发生在后台命令上；emit 时同步 poll 可能已把
+            # session.background 清掉，payload 必须用 claim 时刻的事实。
+            background=True,
+            status=claim["status"],
+            command_status=claim["command_status"],
+        )
+
+    def _spawn_settle(self, session: ShellSession, kind: str) -> bool:
+        """settle 异步化：completion 先行，文件同步在后台跑并标 syncPending。
+
+        kind=command：settle 完回 idle 并处理排队命令；
+        kind=final：settle 完释放 lease。
+        """
+        if session.workspace is None:
+            session.sync_pending = False
+            session.settle_done.set()
+            return False
+        session.sync_pending = True
+        session.settle_done.clear()
+        thread = threading.Thread(
+            target=self._run_settle,
+            args=(session, kind),
+            name=f"shell-settle-{session.session_id[-8:]}",
+            daemon=True,
+        )
+        session.settle_thread = thread
+        thread.start()
+        return True
+
+    def _run_settle(self, session: ShellSession, kind: str) -> None:
+        warning = None
+        try:
+            if kind == "command":
+                warning = session.workspace.settle_command()
+            else:
+                warning = session.workspace.settle_final()
+        except Exception as exc:  # settle_* 内部已兜底，这里防线程静默死
+            warning = f"{type(exc).__name__}: {exc}"
+        process_queue = False
+        release = False
+        with session.cond:
+            session.sync_pending = False
+            if warning:
+                session.sync_warning = warning
+            if kind == "command" and session.status == STATUS_SYNCING:
+                session.status = STATUS_IDLE
+                if session.queue and not session.stop_requested:
+                    # 排队命令马上要跑，lease 继续持有，不先 release 再抢跑。
+                    process_queue = True
+                else:
+                    release = True
+            elif kind == "final":
+                release = True
         self._persist(session)
-        return response
+        if release:
+            self._release(session)
+        with session.cond:
+            session.cond.notify_all()
+        session.settle_done.set()
+        if process_queue:
+            try:
+                self._process_queue(session)
+            except Exception as exc:
+                logger.warning(
+                    "[shell_session] queued command start failed session={} err={}: {}",
+                    session.session_id,
+                    type(exc).__name__,
+                    exc,
+                )
+
+    @staticmethod
+    def _await_settle_short(session: ShellSession) -> None:
+        if session.sync_pending:
+            session.settle_done.wait(timeout=_SETTLE_SYNC_WAIT_SEC)
 
     def _persist(self, session: ShellSession) -> None:
         self.registry.save(session)
@@ -1046,6 +1415,12 @@ class ShellSessionService:
             lease_held=False,
             background=record.background,
             completion_written=record.completion_written,
+            background_command_id=(
+                record.active_command_id if record.background else None
+            ),
+            completion_written_command_id=(
+                record.active_command_id if record.completion_written else None
+            ),
         )
 
     def _restore_session(self, record: ShellSessionRecord) -> ShellSession:
@@ -1296,6 +1671,7 @@ class ShellSessionService:
         with session.cond:
             session.last_used_at = time.time()
             if session.status in {STATUS_EXITED, STATUS_TERMINATED, STATUS_LOST}:
+                self._mark_sync_consumed_locked(session)
                 response = self._response(
                     session,
                     wait_ms=0,
@@ -1336,6 +1712,13 @@ class ShellSessionService:
                     session.queue.append(pending)
                     session.active_command_id = pending.command_id
                     session.command_status = COMMAND_QUEUED
+                    # 排队命令的同步响应只是「已排队」，终态必须靠
+                    # completion 通知，先按后台登记。
+                    session.background = True
+                    session.background_command_id = pending.command_id
+                    session.completion_written = False
+                    session.completion_written_command_id = None
+                    session.sync_consumed_command_id = None
                 elif body.chars:
                     self._write_stdin(session, body.chars)
             else:
@@ -1357,14 +1740,27 @@ class ShellSessionService:
                 and not self._command_finished(session)
             ):
                 session.cond.wait(min(0.25, max(0.01, deadline - time.monotonic())))
-            response = self._response(
-                session,
-                wait_ms=0,
-                cursor=body.cursor,
-                max_output_tokens=body.max_output_tokens,
-            )
-            self._persist(session)
-            return response
+            claim = None
+            finished = self._command_finished(session)
+            if finished:
+                self._mark_sync_consumed_locked(session)
+            else:
+                # input yield 到期同样转后台：旧实现只在 start 置 background，
+                # tty 首条短命令后 write_stdin 发长命令永远没有 completion。
+                self._mark_background_locked(session)
+                claim = self._claim_completion_locked(session)
+        if finished:
+            self._await_settle_short(session)
+        if claim is not None:
+            self._emit_completion(session, claim)
+        response = self._response(
+            session,
+            wait_ms=0,
+            cursor=body.cursor,
+            max_output_tokens=body.max_output_tokens,
+        )
+        self._persist(session)
+        return response
 
     def _write_stdin(self, session: ShellSession, chars: str) -> None:
         data = chars.encode("utf-8")
@@ -1449,14 +1845,25 @@ class ShellSessionService:
         self._start_reader(session)
 
     def _send_pty_command(
-        self, session: ShellSession, command: str, *, raw: bool = False
+        self,
+        session: ShellSession,
+        command: str,
+        *,
+        raw: bool = False,
+        command_id: Optional[str] = None,
+        background: bool = False,
     ) -> str:
-        command_id = "cmd_" + uuid.uuid4().hex
+        command_id = command_id or "cmd_" + uuid.uuid4().hex
         if raw:
             # 只写原始输入，不建立新的逻辑命令（running_command 的 stdin 语义）。
             self._write_stdin(session, command)
             return session.active_command_id or command_id
         session.start_command(command_id, command)
+        if background:
+            # 排队命令提交时已按后台登记，真正开跑时保留该标记，
+            # 否则 start_command 的重置会把 completion 门控又关掉。
+            session.background = True
+            session.background_command_id = command_id
         session.status = STATUS_RUNNING_COMMAND
         session.command_status = COMMAND_RUNNING
         if session.workspace is not None:
@@ -1482,9 +1889,30 @@ class ShellSessionService:
     def terminate(
         self, session_id: str, body: ShellTerminateRequest
     ) -> ShellSessionResponse:
-        session = self._require_owned_session(
-            session_id, body.owner_key, body.scope_id
-        )
+        try:
+            session = self._require_owned_session(
+                session_id, body.owner_key, body.scope_id
+            )
+        except ShellSessionError as exc:
+            # 用户停止时 start 还在途、会话尚未创建：记墓碑让 bootstrap
+            # 自清理，而不是回 404 后命令照样跑起来。仅限 abort 路径，
+            # 普通 TaskStop 的 not-found 语义不变。
+            if (
+                exc.error_code == "SHELL_SESSION_NOT_FOUND"
+                and getattr(body, "reason", "") == "user_stop_abort"
+            ):
+                require_valid_session_id(session_id)
+                self.registry.mark_terminate_tombstone(
+                    session_id, body.owner_key, body.scope_id
+                )
+                return ShellSessionResponse(
+                    sessionId=session_id,
+                    status=STATUS_TERMINATED,
+                    commandStatus=COMMAND_DONE,
+                    backend="",
+                    cwd=".",
+                )
+            raise
         with session.cond:
             if session.status in {STATUS_EXITED, STATUS_TERMINATED}:
                 return self._response(session, wait_ms=0)
@@ -1704,10 +2132,11 @@ class ShellSessionService:
             session.cond.notify_all()
             self._persist(session)
 
-        # 同步期间不再读 PTY，命令级同步完成后回到 idle。
-        warning = session.workspace.settle_command() if session.workspace else None
-        should_complete = False
-        completed_command_id: Optional[str] = None
+        # completion 与 settle 解耦：先按 command_id 写 completion
+        # （payload 标 syncPending），settle 异步跑；旧实现 settle 挂住
+        # completion 就无限延迟。同步等待者仍等 idle（settle 完）才拿到
+        # 结果，yield 先到期则转后台并由 yield 到期路径补写 completion。
+        claim = None
         with session.cond:
             if (
                 generation != session.reader_generation
@@ -1715,24 +2144,24 @@ class ShellSessionService:
                 or session.status in {STATUS_EXITED, STATUS_TERMINATED, STATUS_LOST}
             ):
                 return
-            if warning:
-                session.sync_warning = warning
-            session.status = STATUS_IDLE
-            if session.background and not session.completion_written:
-                session.completion_written = True
-                completed_command_id = session.active_command_id
-                should_complete = True
-            self._release(session)
+            session.sync_pending = session.workspace is not None
+            if session.sync_pending:
+                # 必须在 notify 前清掉，否则同步等待者会看到旧的已完成事件
+                # 直接返回，settle/release 还没跑完。
+                session.settle_done.clear()
+            claim = self._claim_completion_locked(session)
             session.cond.notify_all()
             self._persist(session)
-        if should_complete:
-            self.registry.completion(
-                session,
-                session.command_exit_code,
-                kind="command",
-                command_id=completed_command_id,
-            )
-        self._process_queue(session)
+        if claim is not None:
+            self._emit_completion(session, claim)
+        if not self._spawn_settle(session, "command"):
+            with session.cond:
+                if session.status == STATUS_SYNCING:
+                    session.status = STATUS_IDLE
+                session.cond.notify_all()
+            self._persist(session)
+            self._release(session)
+            self._process_queue(session)
 
     def _process_queue(self, session: ShellSession) -> None:
         with session.cond:
@@ -1743,10 +2172,13 @@ class ShellSessionService:
             ):
                 return
             pending = session.queue.popleft()
-        self._send_pty_command(session, pending.text)
+        self._send_pty_command(
+            session, pending.text, command_id=pending.command_id, background=True
+        )
 
     # ── finish / response ──────────────────────────────────────────────
     def _finish_session(self, session: ShellSession, final_status: str) -> None:
+        claim = None
         with session.cond:
             if (
                 session.finishing
@@ -1756,22 +2188,19 @@ class ShellSessionService:
             session.finishing = True
             if session.timeout_timer is not None:
                 session.timeout_timer.cancel()
-            session.status = STATUS_EXITING
-            session.cond.notify_all()
-        warning = session.workspace.settle_final() if session.workspace else None
-        should_complete = False
-        with session.cond:
-            if warning:
-                session.sync_warning = warning
+            # 终态先行 + completion 先写，settle 异步：settle 挂住不再
+            # 挡住 completion 与同步等待者，payload/响应标 syncPending。
             session.status = final_status
-            if session.background and not session.completion_written:
-                session.completion_written = True
-                should_complete = True
+            session.sync_pending = session.workspace is not None
+            if session.sync_pending:
+                session.settle_done.clear()
+            claim = self._claim_completion_locked(session)
             session.cond.notify_all()
         self._persist(session)
-        self._release(session)
-        if should_complete:
-            self.registry.completion(session, session.exit_code, kind="session")
+        if claim is not None:
+            self._emit_completion(session, claim)
+        if not self._spawn_settle(session, "final"):
+            self._release(session)
 
     def _timeout_session(self, session: ShellSession) -> None:
         with session.cond:
@@ -1888,6 +2317,7 @@ class ShellSessionService:
                 pty=session.tty,
                 cwd=session.cwd,
                 syncWarning=session.sync_warning,
+                syncPending=session.sync_pending,
             )
 
 

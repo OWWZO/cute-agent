@@ -131,7 +131,8 @@ public class WriteStdinTool implements BaseTool {
                     .cursor(integerValue(raw.get("cursor")))
                     .build();
             ShellSessionResult result = backend.input(request, context);
-            updateBackgroundTask(context, sessionId, result);
+            updateBackgroundTask(context, sessionId,
+                    StringUtils.trimToEmpty(request.getChars()), result);
             return ToolResultPayload.fromData(
                     ShellToolSupport.resultData(TOOL_NAME, result));
         } catch (ShellSessionException e) {
@@ -160,8 +161,24 @@ public class WriteStdinTool implements BaseTool {
     }
 
     private void updateBackgroundTask(AgentContext context, String sessionId,
-                                      ShellSessionResult result) {
+                                      String chars, ShellSessionResult result) {
         if (!result.isFinished()) {
+            // input yield 到期命令转后台（典型：tty 首条短命令后第二条长命令）：
+            // 此前只在 exec_command 注册，write_stdin 不注册则 completion
+            // 到达时任务不存在、通知被丢。已在跑的任务不重复注册，避免
+            // 重置 startedAt / 复活已结算任务。
+            RuntimeBackgroundTaskRegistry registry = context.requireBackgroundTasks();
+            Optional<RuntimeBackgroundTask> existing = registry.get(sessionId);
+            if (existing.isEmpty()
+                    || !RuntimeBackgroundTask.STATUS_RUNNING.equals(existing.get().getStatus())) {
+                registry.registerShellSession(
+                        sessionId,
+                        StringUtils.defaultIfBlank(chars, "shell session " + sessionId),
+                        context.getSessionId(),
+                        context.getRequestId(),
+                        context.getCurrentToolArtifactSource() == null
+                                ? null : context.getCurrentToolArtifactSource().getToolCallId());
+            }
             return;
         }
         RuntimeBackgroundTaskRegistry registry = context.requireBackgroundTasks();

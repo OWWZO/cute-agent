@@ -8,6 +8,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.wwz.ai.domain.agent.adapter.port.RemoteHttpPort;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.cancel.RunCancellation;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.common.shell.ExecCommandTool;
@@ -18,6 +19,9 @@ import org.wwz.ai.domain.agent.runtime.tool.skill.SkillVirtualPaths;
 import org.wwz.ai.test.domain.support.CuteRuntimeTestSupport;
 
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 public class ExecCommandToolTest {
@@ -55,6 +59,67 @@ public class ExecCommandToolTest {
         Assert.assertEquals("sh_1", data.get("session_id"));
         RuntimeBackgroundTask task = context.requireBackgroundTasks().get("sh_1").orElseThrow();
         Assert.assertEquals(RuntimeBackgroundTask.TYPE_LOCAL_SHELL, task.getType());
+    }
+
+    @Test
+    public void userStopDuringStartCancelsCallAndTerminatesSession() throws Exception {
+        RunCancellation token = new RunCancellation();
+        AtomicBoolean callCancelled = new AtomicBoolean(false);
+        AtomicReference<String> terminateUrl = new AtomicReference<>();
+        AtomicReference<String> terminateBody = new AtomicReference<>();
+        CountDownLatch terminated = new CountDownLatch(1);
+        RemoteHttpPort port = request -> {
+            if (request.getUrl().endsWith("/terminate")) {
+                terminateUrl.set(request.getUrl());
+                terminateBody.set(request.getBody());
+                terminated.countDown();
+                return "{\"sessionId\":\"sh_x\",\"status\":\"terminated\"}";
+            }
+            // 模拟 OkHttp 适配器把 Call.cancel 挂到注册器上，然后用户点停止。
+            Assert.assertNotNull(request.getAbortHookRegistrar());
+            request.getAbortHookRegistrar().apply(() -> callCancelled.set(true));
+            token.cancel(RunCancellation.REASON_USER_STOP);
+            return """
+                    {"sessionId":"sh_x","commandId":"cmd_x","status":"running_command",
+                     "output":"","cursor":0,"backend":"e2b-pipe","pty":false}
+                    """;
+        };
+        AgentContext context = context(port);
+        context.control().bindCancellation(token);
+        SkillRuntimeOptions options = SkillRuntimeOptions.builder().enabled(false).build();
+        ExecCommandTool tool = new ExecCommandTool(options, new SkillVirtualPaths(options));
+
+        tool.execute(Map.of("command", "sleep 60", "yield_time_ms", 1000), context);
+
+        Assert.assertTrue("停止必须 cancel 在途 OkHttp call", callCancelled.get());
+        Assert.assertTrue("停止必须 terminate Python 会话",
+                terminated.await(2, TimeUnit.SECONDS));
+        Assert.assertTrue(terminateUrl.get().contains("/v1/shell/sessions/sh_"));
+        Assert.assertTrue(terminateBody.get().contains("user_stop_abort"));
+    }
+
+    @Test
+    public void writeStdinRegistersBackgroundTaskWhenCommandStillRunning() {
+        // tty 首条短命令同步完成不注册；第二条长命令 write_stdin yield 到期
+        // 转后台时必须注册，否则 completion 到达时任务不存在、通知被丢。
+        RemoteHttpPort port = request -> """
+                {"sessionId":"sh_tty_second","commandId":"cmd_second","status":"running_command",
+                 "commandStatus":"running","output":"working","cursor":7,
+                 "backend":"e2b-pty","pty":true,"syncPending":true}
+                """;
+        AgentContext context = context(port);
+        SkillRuntimeOptions options = SkillRuntimeOptions.builder().enabled(false).build();
+
+        ToolResultPayload payload = (ToolResultPayload) new WriteStdinTool(options).execute(
+                Map.of("session_id", "sh_tty_second", "chars", "sleep 60\n"), context);
+
+        Assert.assertFalse(Boolean.TRUE.equals(payload.getFailed()));
+        RuntimeBackgroundTask task = context.requireBackgroundTasks()
+                .get("sh_tty_second").orElseThrow();
+        Assert.assertEquals(RuntimeBackgroundTask.STATUS_RUNNING, task.getStatus());
+        Assert.assertEquals(RuntimeBackgroundTask.TYPE_LOCAL_SHELL, task.getType());
+        Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
+        Assert.assertEquals(Boolean.TRUE, data.get("sync_pending"));
     }
 
     @Test

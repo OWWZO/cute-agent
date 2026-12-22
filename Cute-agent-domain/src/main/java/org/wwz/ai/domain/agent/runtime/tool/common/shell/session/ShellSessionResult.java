@@ -23,6 +23,8 @@ public class ShellSessionResult {
     private String cwd;
     private String errorCode;
     private String syncWarning;
+    /** completion/终态已先行、工作区文件同步还在后台 settle。 */
+    private boolean syncPending;
 
     public boolean isTerminal() {
         return "exited".equals(status) || "terminated".equals(status) || "lost".equals(status);

@@ -124,6 +124,9 @@ public final class ShellToolSupport {
         if (StringUtils.isNotBlank(result.getSyncWarning())) {
             data.put("sync_warning", result.getSyncWarning());
         }
+        if (result.isSyncPending()) {
+            data.put("sync_pending", true);
+        }
         return data;
     }
 

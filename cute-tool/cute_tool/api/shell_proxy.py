@@ -11,7 +11,9 @@ from cute_tool.service_role import get_sandbox_base_url
 from cute_tool.util.middleware_util import RequestHandlerRoute
 
 router = APIRouter(route_class=RequestHandlerRoute)
-_TIMEOUT = httpx.Timeout(connect=60.0, read=660.0, write=60.0, pool=60.0)
+# start 总预算 = bootstrap deadline(40s) + yield(<=30s)；input = yield(<=30s)+余量。
+# 120s 覆盖两者并留余量，不再用 660s 把假活拖到 11 分钟。
+_TIMEOUT = httpx.Timeout(connect=60.0, read=120.0, write=60.0, pool=60.0)
 
 
 @router.api_route("/{path:path}", methods=["GET", "POST"])

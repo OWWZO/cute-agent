@@ -1,6 +1,7 @@
 package org.wwz.ai.infrastructure.adapter.port;
 
 import lombok.extern.slf4j.Slf4j;
+import okhttp3.Call;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -80,7 +81,18 @@ public class OkHttpRemoteHttpAdapter implements RemoteHttpPort {
         // URL 可能带 query 中的 token / 签名；日志与错误路径使用同一套脱敏。
         String loggedUrl = AgentBrowserCredentialRedactor.redact(request.getUrl(), null);
         log.info("remote_http.send method={} url={}", request.getMethod(), loggedUrl);
-        try (Response response = client.newCall(requestBuilder.build()).execute()) {
+        Call call = client.newCall(requestBuilder.build());
+        // 用户停止时协作式取消中断不了同步 socket 读，必须把 Call.cancel
+        // 挂到 run 取消令牌上，stop 才能真正打断在途请求。
+        Runnable unregisterAbort = null;
+        if (request.getAbortHookRegistrar() != null) {
+            try {
+                unregisterAbort = request.getAbortHookRegistrar().apply(call::cancel);
+            } catch (RuntimeException e) {
+                log.warn("remote_http abort hook registration failed url={}", loggedUrl);
+            }
+        }
+        try (Response response = call.execute()) {
             // 读取 body 与 headers 后再关闭 Response，避免把 OkHttp 的生命周期泄漏给领域 port 调用方。
             String responseBody = response.body() == null ? null : response.body().string();
             log.info("remote_http.done url={} status={} elapsed_ms={}",
@@ -99,6 +111,10 @@ public class OkHttpRemoteHttpAdapter implements RemoteHttpPort {
                     .body(responseBody)
                     .finalUrl(finalUrl)
                     .build();
+        } finally {
+            if (unregisterAbort != null) {
+                unregisterAbort.run();
+            }
         }
     }
 

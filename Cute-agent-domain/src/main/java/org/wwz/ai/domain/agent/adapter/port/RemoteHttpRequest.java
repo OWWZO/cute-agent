@@ -4,6 +4,7 @@ import lombok.Builder;
 import lombok.Value;
 
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * 远端 HTTP 请求描述。
@@ -71,4 +72,11 @@ public class RemoteHttpRequest {
      * <p>只允许来自受信任部署配置，不得透传用户输入；适配器应按部署策略校验代理 scheme 与 host。</p>
      */
     String proxy;
+
+    /**
+     * 可选的在途中断钩子注册器：适配器建好底层 Call 后把 cancel 动作交给
+     * 注册器（通常是 run 取消令牌的 registerAbort），返回注销句柄；
+     * 请求结束必须注销，避免后续取消误伤已完成请求。钩子必须非阻塞。
+     */
+    Function<Runnable, Runnable> abortHookRegistrar;
 }

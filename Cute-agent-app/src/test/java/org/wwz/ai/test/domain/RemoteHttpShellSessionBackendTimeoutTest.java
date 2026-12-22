@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public class RemoteHttpShellSessionBackendTimeoutTest {
 
     @Test
-    public void startUsesColdStartTimeoutBudget() {
+    public void startUsesYieldPlusBootstrapTimeoutBudget() {
         AtomicReference<RemoteHttpRequest> captured = new AtomicReference<>();
         RemoteHttpPort port = request -> {
             captured.set(request);
@@ -31,8 +31,12 @@ public class RemoteHttpShellSessionBackendTimeoutTest {
                 "yield_time_ms", 1000
         ), context(port));
 
-        Assert.assertEquals(Long.valueOf(660L), captured.get().getReadTimeoutSeconds());
-        Assert.assertEquals(Long.valueOf(660L), captured.get().getCallTimeoutSeconds());
+        // yield 1000ms + 45s bootstrap 预算，不再是 660s 假活窗口。
+        Assert.assertEquals(Long.valueOf(46L), captured.get().getReadTimeoutSeconds());
+        Assert.assertEquals(Long.valueOf(46L), captured.get().getCallTimeoutSeconds());
+        // Java 预生成 sessionId 并挂 abort 注册器，停止时能 cancel + terminate。
+        Assert.assertTrue(captured.get().getBody().contains("\"sessionId\":\"sh_"));
+        Assert.assertNotNull(captured.get().getAbortHookRegistrar());
     }
 
     private static AgentContext context(RemoteHttpPort port) {

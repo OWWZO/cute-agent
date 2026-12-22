@@ -166,7 +166,7 @@ class _FakeManager:
         self.sandbox = sandbox
         self.released = 0
 
-    def acquire(self, owner_key, timeout_sec=120, ensure_desktop=False):
+    def acquire(self, owner_key, timeout_sec=120, ensure_desktop=False, **kwargs):
         return _FakeLease(self.sandbox)
 
     def release(self, owner_key):
@@ -404,7 +404,7 @@ def test_second_tty_command_completion_output_is_isolated(monkeypatch):
     assert first[0]["completionKind"] == "command"
     assert "started:" in first[0]["output"]
 
-    # 同一会话后续命令不再重复发 completion（completion_written 已置位）。
+    # 第二条同步完成被同步响应消费，不写 completion（按 command_id 门控）。
     service.input(started.session_id, ShellInputRequest(
         ownerKey="visitor:test", scopeId="scope-1",
         chars="echo second\n", yieldTimeMs=2000,
@@ -571,7 +571,8 @@ def test_stale_command_id_is_rejected(monkeypatch):
 
 def test_shell_proxy_read_timeout_covers_sandbox_cold_start():
     assert shell_proxy._TIMEOUT.connect == 60.0
-    assert shell_proxy._TIMEOUT.read == 660.0
+    # bootstrap deadline 40s + yield 上限 30s，120s 覆盖且不再假活 11 分钟。
+    assert shell_proxy._TIMEOUT.read == 120.0
     assert shell_proxy._TIMEOUT.write == 60.0
     assert shell_proxy._TIMEOUT.pool == 60.0
 
@@ -787,3 +788,146 @@ def test_persisted_session_owner_mismatch_is_rejected(tmp_path, monkeypatch):
 
     assert error.value.error_code == "SHELL_SESSION_NOT_OWNED"
     sandbox.commands.handle.kill()
+
+
+def test_start_bootstrap_deadline_returns_structured_timeout(monkeypatch):
+    service = _service(monkeypatch, _FakePipeHandle(["hi\n"]))
+    entered = threading.Event()
+    release_acquire = threading.Event()
+
+    class _BlockingManager(_FakeManager):
+        def acquire(self, owner_key, timeout_sec=120, ensure_desktop=False, **kwargs):
+            entered.set()
+            release_acquire.wait(5)
+            return _FakeLease(self.sandbox)
+
+    service.manager = _BlockingManager(service.manager.sandbox)
+    monkeypatch.setattr(module, "_START_BOOTSTRAP_DEADLINE_SEC", 0.2)
+    started_at = time.monotonic()
+    with pytest.raises(module.ShellSessionError) as error:
+        service.start(_request())
+    elapsed = time.monotonic() - started_at
+    assert error.value.error_code == "SHELL_START_TIMEOUT"
+    assert error.value.status_code == 504
+    assert elapsed < 2.0
+    assert entered.is_set()
+    # worker 随后在阶段边界自清理并 release lease，不留孤儿会话。
+    release_acquire.set()
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline and service.manager.released < 1:
+        time.sleep(0.01)
+    assert service.manager.released >= 1
+    assert service.registry.list("visitor:test", "scope-1") == []
+
+
+def test_start_uses_caller_provided_session_id(monkeypatch):
+    service = _service(monkeypatch, _FakePipeHandle(["hi\n"]))
+    result = service.start(_request(sessionId="sh_caller_provided_1"))
+    assert result.session_id == "sh_caller_provided_1"
+
+
+def test_terminate_before_start_tombstones_session(monkeypatch):
+    service = _service(monkeypatch, _FakePipeHandle(["hi\n"]))
+    stopped = service.terminate("sh_not_created_yet", ShellTerminateRequest(
+        ownerKey="visitor:test", scopeId="scope-1", reason="user_stop_abort",
+    ))
+    assert stopped.status == "terminated"
+    with pytest.raises(module.ShellSessionError) as error:
+        service.start(_request(sessionId="sh_not_created_yet"))
+    assert error.value.error_code == "SHELL_SESSION_TERMINATED"
+    # 普通 TaskStop 的 not-found 语义不变。
+    with pytest.raises(module.ShellSessionError) as error:
+        service.terminate("sh_unknown_task_stop", ShellTerminateRequest(
+            ownerKey="visitor:test", scopeId="scope-1", reason="task_stop",
+        ))
+    assert error.value.error_code == "SHELL_SESSION_NOT_FOUND"
+
+
+def test_tty_short_first_then_long_second_writes_completion(monkeypatch):
+    pty = _SlowPty()
+    service = _service(monkeypatch, _FakePipeHandle([]), pty=pty)
+    started = service.start(_request(command="echo first", tty=True, yieldTimeMs=2000))
+    assert started.status == "idle"
+    assert service.registry.completions(0) == []
+
+    second = service.input(started.session_id, ShellInputRequest(
+        ownerKey="visitor:test", scopeId="scope-1",
+        chars="sleep 1\n", yieldTimeMs=250,
+    ))
+    assert second.status == "running_command"
+    assert second.command_id != started.command_id
+    rows = _wait_for_completions(service)
+    assert len(rows) == 1
+    assert rows[0]["commandId"] == second.command_id
+    assert rows[0]["completionKind"] == "command"
+    assert rows[0]["background"] is True
+
+
+def test_tty_two_background_commands_each_write_completion(monkeypatch):
+    pty = _SlowPty()
+    service = _service(monkeypatch, _FakePipeHandle([]), pty=pty)
+    started = service.start(_request(command="sleep 1", tty=True, yieldTimeMs=250))
+    first = _wait_for_completions(service, expected=1)
+    assert first[0]["commandId"] == started.command_id
+
+    second = service.input(started.session_id, ShellInputRequest(
+        ownerKey="visitor:test", scopeId="scope-1",
+        chars="sleep 2\n", yieldTimeMs=250,
+    ))
+    assert second.status == "running_command"
+    rows = _wait_for_completions(service, expected=2)
+    assert len(rows) == 2
+    assert rows[1]["commandId"] == second.command_id
+    assert rows[1]["commandId"] != rows[0]["commandId"]
+
+
+def test_completion_arrives_before_blocked_settle(monkeypatch):
+    settle_entered = threading.Event()
+    settle_release = threading.Event()
+
+    class _BlockingSettleWorkspace(_FakeWorkspace):
+        def settle_command(self):
+            settle_entered.set()
+            settle_release.wait(5)
+            return None
+
+    pty = _SlowPty()
+    service = _service(monkeypatch, _FakePipeHandle([]), pty=pty)
+    monkeypatch.setattr(module, "_SessionWorkspace", _BlockingSettleWorkspace)
+    started = service.start(_request(command="sleep 1", tty=True, yieldTimeMs=250))
+    assert started.status == "running_command"
+    rows = _wait_for_completions(service, timeout=3.0)
+    # settle 还堵着，completion 已先到且标 syncPending。
+    assert len(rows) == 1
+    assert rows[0]["syncPending"] is True
+    assert settle_entered.is_set()
+    settle_release.set()
+    finished = service.input(started.session_id, ShellInputRequest(
+        ownerKey="visitor:test", scopeId="scope-1", chars="", yieldTimeMs=2000,
+    ))
+    assert finished.status == "idle"
+    assert finished.sync_pending is False
+
+
+def test_final_completion_arrives_before_blocked_settle(monkeypatch):
+    settle_release = threading.Event()
+
+    class _BlockingFinalWorkspace(_FakeWorkspace):
+        def settle_final(self):
+            settle_release.wait(5)
+            return None
+
+    handle = _FakePipeHandle(["started\n"], block=True)
+    service = _service(monkeypatch, handle)
+    monkeypatch.setattr(module, "_SessionWorkspace", _BlockingFinalWorkspace)
+    started = service.start(_request(command="sleep 10", yieldTimeMs=250))
+    handle.send_stdin("continue\n")
+    rows = _wait_for_completions(service, timeout=3.0)
+    assert len(rows) == 1
+    assert rows[0]["status"] == "exited"
+    assert rows[0]["syncPending"] is True
+    # completion_written 已按当前命令持久化，重启恢复不会重写。
+    record = service.registry.record(started.session_id)
+    assert record.completion_written is True
+    assert record.background is True
+    settle_release.set()

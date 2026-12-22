@@ -433,6 +433,9 @@ class ShellStartRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     client_request_id: str = Field(alias="clientRequestId", min_length=1)
+    # Java 预生成 session_id：同步 start 在途被用户停止时，Java 才能在拿到
+    # start 响应前就 terminate 到这个会话；不传则由 Python 生成（兼容旧调用方）。
+    session_id: Optional[str] = Field(default=None, alias="sessionId")
     owner_key: str = Field(alias="ownerKey", min_length=1)
     scope_id: str = Field(alias="scopeId", min_length=1)
     command: str = Field(min_length=1)
@@ -497,6 +500,9 @@ class ShellSessionResponse(BaseModel):
     cwd: str = "."
     error_code: Optional[str] = Field(default=None, alias="errorCode")
     sync_warning: Optional[str] = Field(default=None, alias="syncWarning")
+    # completion 已先行发出、工作区文件同步还在后台 settle 时为 True；
+    # 此时本地工作区可能还没看到本条命令产出的文件。
+    sync_pending: bool = Field(default=False, alias="syncPending")
 
 
 class DesktopSessionOpenRequest(BaseModel):

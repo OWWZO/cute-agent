@@ -88,6 +88,7 @@ def build_envelope(item: Dict[str, Any]) -> Dict[str, Any]:
         "completedAt": completed_at,
         "background": bool(item.get("background")),
         "completionKind": item.get("completionKind") or "session",
+        "syncPending": bool(item.get("syncPending")),
         "commandStatus": item.get("commandStatus"),
     }
     exit_text = "unknown" if exit_code is None else str(exit_code)

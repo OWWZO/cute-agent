@@ -64,6 +64,7 @@ class SessionBusyError(RuntimeError):
     """同一会话已有命令正在执行。"""
 
     error_code = "SANDBOX_SESSION_BUSY"
+    status_code = 503
 
 
 class SandboxBindingLostError(RuntimeError):
@@ -264,10 +265,31 @@ class UserSandboxManager:
         timeout_sec: int = 120,
         *,
         ensure_desktop: bool = True,
+        wait_timeout_sec: Optional[float] = None,
     ) -> SandboxLease:
         owner = _normalize_owner(owner_key)
         lock = self._owner_lock(owner)
-        with lock:
+        # owner 锁此前无超时：同 owner 另一个调用卡住时 start 无限假活。
+        # 调用方给了总 deadline 就把剩余预算传进来，超时结构化失败而不是挂死。
+        if wait_timeout_sec is None:
+            lock.acquire()
+        elif not lock.acquire(timeout=max(0.0, float(wait_timeout_sec))):
+            raise SessionBusyError(
+                "sandbox owner lock busy; another call for this owner is still running"
+            )
+        try:
+            return self._acquire_locked(owner, timeout_sec, ensure_desktop=ensure_desktop)
+        finally:
+            lock.release()
+
+    def _acquire_locked(
+        self,
+        owner: str,
+        timeout_sec: int,
+        *,
+        ensure_desktop: bool,
+    ) -> SandboxLease:
+        if True:
             # 可取消 3 秒 debounce；禁止改写 hold_until（只有桌面 open 能刷新）
             self._pending_pause_at.pop(owner, None)
             row = self._load(owner)

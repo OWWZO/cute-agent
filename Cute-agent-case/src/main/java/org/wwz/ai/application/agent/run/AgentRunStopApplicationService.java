@@ -21,8 +21,6 @@ import org.wwz.ai.domain.agent.runtime.cancel.RunCanceller;
 import org.wwz.ai.domain.agent.runtime.cancel.RunCancellation;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
 import org.wwz.ai.domain.agent.runtime.printer.Printer;
-import org.wwz.ai.domain.agent.runtime.tasklist.SessionBackgroundTaskHub;
-import org.wwz.ai.domain.agent.runtime.tasklist.StreamSettlePolicy;
 import org.wwz.ai.domain.agent.service.execute.support.ReactTurnCloseSupport;
 import org.wwz.ai.application.agent.conversation.SessionProjectionService;
 
@@ -157,16 +155,15 @@ public class AgentRunStopApplicationService {
         }
 
         AgentMessageStream stream = run.getStream();
-        // 对齐 ZCode「账本权威、流可断」（默认）：停止即关流，后台子 Agent 终态只落账本；
-        // deferBackgroundSettle=true 时保持旧行为：后台在飞则留着流等 stream_settle。
-        boolean backgroundRunning = StreamSettlePolicy.deferBackgroundSettle()
-                && SessionBackgroundTaskHub.hasRunning(
-                        SessionBackgroundTaskHub.keyFor(run.getSessionId(), requestId));
+        // 用户主动停止无条件关流结算，不再被 backgroundRunning 挡住：
+        // deferBackgroundSettle 只管正常 root 完成时是否留流等后台推送，
+        // 不管用户 stop。关流只是传输层收口，后台子 Agent / shell 任务的
+        // 终态仍落账本 + inbox，不因关流被误杀或丢失。
         // ctx 还没有、账本也还没有可结算的 run 时，绝不能提前关流：
         // 关掉后 run 循环随后写出的停止结果就再也没有通道，活投影会永远停在
         // “工作中”。等 run 循环写账本、发 result 后由它自己 complete。
         boolean canCloseNow = ctx != null || launchStillPending || settledWithoutContext;
-        if (stream != null && canCloseNow && !backgroundRunning) {
+        if (stream != null && canCloseNow) {
             try {
                 stream.complete();
             } catch (Exception e) {

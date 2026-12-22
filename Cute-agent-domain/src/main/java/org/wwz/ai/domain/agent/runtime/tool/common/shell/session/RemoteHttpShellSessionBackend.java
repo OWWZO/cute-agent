@@ -4,6 +4,7 @@ import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.wwz.ai.domain.agent.adapter.port.RemoteHttpPort;
 import org.wwz.ai.domain.agent.adapter.port.RemoteHttpRequest;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
@@ -22,6 +23,9 @@ public class RemoteHttpShellSessionBackend implements ShellSessionBackend {
     public ShellSessionResult start(ShellStartRequest request, AgentContext context) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("clientRequestId", request.getClientRequestId());
+        if (StringUtils.isNotBlank(request.getSessionId())) {
+            body.put("sessionId", ShellSessionIds.requireValid(request.getSessionId()));
+        }
         body.put("ownerKey", request.getOwnerKey());
         body.put("scopeId", request.getScopeId());
         body.put("command", request.getCommand());
@@ -35,8 +39,12 @@ public class RemoteHttpShellSessionBackend implements ShellSessionBackend {
         body.put("yieldTimeMs", request.getYieldTimeMs());
         body.put("maxOutputTokens", request.getMaxOutputTokens());
         body.put("timeoutSec", request.getTimeoutSec());
+        // Python bootstrap 总 deadline 40s + yield 观察窗；Java 给 yield+45s，
+        // Python 先返回结构化 SHELL_START_TIMEOUT。旧 660s 让假活拖 11 分钟。
         return post(context, "/v1/shell/sessions",
-                JSON.toJSONString(body), 660_000L);
+                JSON.toJSONString(body), request.getYieldTimeMs() + 45_000L,
+                new AbortTarget(request.getSessionId(),
+                        request.getOwnerKey(), request.getScopeId()));
     }
 
     @Override
@@ -55,7 +63,8 @@ public class RemoteHttpShellSessionBackend implements ShellSessionBackend {
             body.put("cursor", request.getCursor());
         }
         return post(context, "/v1/shell/sessions/" + sessionId + "/input",
-                JSON.toJSONString(body), request.getYieldTimeMs() + 30_000L);
+                JSON.toJSONString(body), request.getYieldTimeMs() + 30_000L,
+                new AbortTarget(sessionId, request.getOwnerKey(), request.getScopeId()));
     }
 
     @Override
@@ -65,17 +74,60 @@ public class RemoteHttpShellSessionBackend implements ShellSessionBackend {
         body.put("ownerKey", request.getOwnerKey());
         body.put("scopeId", request.getScopeId());
         body.put("reason", StringUtils.defaultIfBlank(request.getReason(), "task_stop"));
+        // terminate 本身不挂 abort hook，避免停止时递归 terminate。
         return post(context, "/v1/shell/sessions/" + sessionId + "/terminate",
-                JSON.toJSONString(body), 30_000L);
+                JSON.toJSONString(body), 30_000L, null);
+    }
+
+    /** 在途同步调用被用户停止时要 terminate 的 Python 会话。 */
+    private record AbortTarget(String sessionId, String ownerKey, String scopeId) {
     }
 
     private ShellSessionResult post(AgentContext context, String path, String body,
-                                    long readTimeoutMs) {
+                                    long readTimeoutMs, AbortTarget abortTarget) {
+        Runnable unregisterAbort = null;
         try {
             CuteConfig config = context.getRuntimeDependencies().requireCuteConfig();
             String endpoint = SandboxRemoteEndpoint.toolUrl(
                     config.getCodeInterpreterUrl(), path);
-            String response = context.getRuntimeDependencies().requireRemoteHttpPort().execute(
+            RemoteHttpPort port = context.getRuntimeDependencies().requireRemoteHttpPort();
+            if (abortTarget != null && StringUtils.isNotBlank(abortTarget.sessionId())) {
+                // 停止语义：cancel OkHttp（经 abortHookRegistrar）+ terminate
+                // Python 会话。hook 必须非阻塞，terminate 投到守护线程；
+                // start 还在途、会话未创建时 Python 侧记墓碑自清理。
+                String terminateUrl = SandboxRemoteEndpoint.toolUrl(
+                        config.getCodeInterpreterUrl(),
+                        "/v1/shell/sessions/"
+                                + ShellSessionIds.requireValid(abortTarget.sessionId())
+                                + "/terminate");
+                Map<String, Object> terminateBody = new LinkedHashMap<>();
+                terminateBody.put("ownerKey", abortTarget.ownerKey());
+                terminateBody.put("scopeId", abortTarget.scopeId());
+                terminateBody.put("reason", "user_stop_abort");
+                String terminateJson = JSON.toJSONString(terminateBody);
+                unregisterAbort = context.registerRunAbort(() -> {
+                    Thread thread = new Thread(() -> {
+                        try {
+                            port.execute(RemoteHttpRequest.builder()
+                                    .method("POST")
+                                    .url(terminateUrl)
+                                    .headers(Map.of("Content-Type", "application/json"))
+                                    .body(terminateJson)
+                                    .connectTimeoutSeconds(10L)
+                                    .readTimeoutSeconds(10L)
+                                    .writeTimeoutSeconds(10L)
+                                    .callTimeoutSeconds(10L)
+                                    .build());
+                        } catch (Exception e) {
+                            log.warn("shell abort terminate failed sessionId={} error={}",
+                                    abortTarget.sessionId(), e.getClass().getSimpleName());
+                        }
+                    }, "shell-abort-terminate");
+                    thread.setDaemon(true);
+                    thread.start();
+                });
+            }
+            String response = port.execute(
                     RemoteHttpRequest.builder()
                             .method("POST")
                             .url(endpoint)
@@ -85,6 +137,8 @@ public class RemoteHttpShellSessionBackend implements ShellSessionBackend {
                             .readTimeoutSeconds(Math.max(30L, readTimeoutMs / 1000L))
                             .writeTimeoutSeconds(60L)
                             .callTimeoutSeconds(Math.max(30L, readTimeoutMs / 1000L))
+                            .abortHookRegistrar(
+                                    abortTarget == null ? null : context::registerRunAbort)
                             .build());
             JSONObject json = JSON.parseObject(response);
             if (json == null) {
@@ -104,12 +158,13 @@ public class RemoteHttpShellSessionBackend implements ShellSessionBackend {
                     .exitCode(json.getInteger("exitCode"))
                     .commandExitCode(json.getInteger("commandExitCode"))
                     .truncated(Boolean.TRUE.equals(json.getBoolean("truncated")))
-                      .bufferTruncated(Boolean.TRUE.equals(json.getBoolean("bufferTruncated")))
+                    .bufferTruncated(Boolean.TRUE.equals(json.getBoolean("bufferTruncated")))
                     .timedOut(Boolean.TRUE.equals(json.getBoolean("timedOut")))
                     .backend(json.getString("backend"))
                     .pty(Boolean.TRUE.equals(json.getBoolean("pty")))
                     .cwd(StringUtils.defaultIfBlank(json.getString("cwd"), "."))
                     .syncWarning(json.getString("syncWarning"))
+                    .syncPending(Boolean.TRUE.equals(json.getBoolean("syncPending")))
                     .build();
         } catch (ShellSessionException e) {
             throw e;
@@ -118,6 +173,10 @@ public class RemoteHttpShellSessionBackend implements ShellSessionBackend {
                     path, e.getClass().getSimpleName());
             throw new ShellSessionException(
                     "SHELL_BACKEND_UNAVAILABLE", "shell 会话请求失败: " + e.getMessage());
+        } finally {
+            if (unregisterAbort != null) {
+                unregisterAbort.run();
+            }
         }
     }
 }

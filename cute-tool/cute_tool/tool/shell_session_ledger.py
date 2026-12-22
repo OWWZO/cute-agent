@@ -156,6 +156,7 @@ class ShellSessionLedger:
                 completed_at REAL NOT NULL,
                 background INTEGER NOT NULL DEFAULT 0,
                 completion_kind TEXT NOT NULL DEFAULT 'session',
+                sync_pending INTEGER NOT NULL DEFAULT 0,
                 delivery_state TEXT NOT NULL DEFAULT 'pending',
                 attempts INTEGER NOT NULL DEFAULT 0,
                 last_error TEXT,
@@ -173,6 +174,7 @@ class ShellSessionLedger:
             ("idempotency_key", "TEXT"),
             ("background", "INTEGER NOT NULL DEFAULT 0"),
             ("completion_kind", "TEXT NOT NULL DEFAULT 'session'"),
+            ("sync_pending", "INTEGER NOT NULL DEFAULT 0"),
             # 历史行在迁移时视为已投递，避免升级后把过期 completion 回灌给 Java。
             ("delivery_state", "TEXT NOT NULL DEFAULT 'delivered'"),
             ("attempts", "INTEGER NOT NULL DEFAULT 0"),
@@ -386,6 +388,7 @@ class ShellSessionLedger:
         completed_at: float,
         background: bool = False,
         completion_kind: str = "session",
+        sync_pending: bool = False,
     ) -> int:
         with self._lock:
             conn = self._connection()
@@ -396,9 +399,9 @@ class ShellSessionLedger:
                     event_id,
                     session_id, command_id, owner_key, scope_id,
                     status, exit_code, output, sync_warning, completed_at,
-                    background, completion_kind, delivery_state, attempts,
-                    next_retry_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?)
+                    background, completion_kind, sync_pending,
+                    delivery_state, attempts, next_retry_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?)
                 """,
                 (
                     event_id,
@@ -413,6 +416,7 @@ class ShellSessionLedger:
                     completed_at,
                     int(bool(background)),
                     completion_kind,
+                    int(bool(sync_pending)),
                     completed_at,
                 ),
             )
@@ -625,6 +629,7 @@ class ShellSessionLedger:
             "completionKind": (
                 row["completion_kind"] if "completion_kind" in keys else "session"
             ),
+            "syncPending": bool(row["sync_pending"]) if "sync_pending" in keys else False,
             "deliveryState": row["delivery_state"] if "delivery_state" in keys else "delivered",
             "attempts": int(row["attempts"] or 0) if "attempts" in keys else 0,
             "lastError": row["last_error"] if "last_error" in keys else None,

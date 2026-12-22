@@ -9,6 +9,8 @@ import java.util.List;
 @Builder
 public class ShellStartRequest {
     private String clientRequestId;
+    /** Java 预生成：start 在途被停止时能先 terminate 到这个会话。 */
+    private String sessionId;
     private String ownerKey;
     private String scopeId;
     private String command;
