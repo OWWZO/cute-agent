@@ -69,6 +69,35 @@ public class DesktopControlResumeApplicationServiceTest {
         Assert.assertTrue(registry.find("resume-1").isEmpty());
     }
 
+    @Test
+    public void resumingDuplicateResumeIsIdempotentAccepted() {
+        DesktopControlRecord record = DesktopControlRecord.builder()
+                .controlId("control-1")
+                .resumeRequestId("resume-1")
+                .sessionId("session-1")
+                .userId("user-1")
+                .status(DesktopControlStatuses.RESUMING)
+                .build();
+        MemoryDesktopControlRepository repository = new MemoryDesktopControlRepository(record);
+        ConversationSessionAuthorizationService authorization =
+                new ConversationSessionAuthorizationService(null, null, null) {
+                    @Override
+                    public DialogueSession ensureInteractiveSessionAccessible(String userId, String sessionId) {
+                        return DialogueSession.builder().sessionId(sessionId).userId(userId).build();
+                    }
+                };
+        DesktopControlResumeApplicationService service = new DesktopControlResumeApplicationService(
+                repository, null, authorization, new ActiveAgentRunRegistry(), null,
+                new AgentRunLaunchGate(0), null, null, null);
+        setField(service, "dispatchExecutor", null);
+        setField(service, "handlerMap", Map.of());
+        UserRequestContext.bind("user-1");
+
+        Assert.assertTrue(service.resume("resume-1").isAccepted());
+        Assert.assertTrue(service.resume("resume-1").isAccepted());
+        Assert.assertEquals(DesktopControlStatuses.RESUMING, record.getStatus());
+    }
+
     private static void setField(Object target, String name, Object value) {
         try {
             var field = target.getClass().getDeclaredField(name);

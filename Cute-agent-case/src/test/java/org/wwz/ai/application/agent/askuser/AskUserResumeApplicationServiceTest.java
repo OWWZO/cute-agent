@@ -72,6 +72,21 @@ public class AskUserResumeApplicationServiceTest {
     }
 
     @Test
+    public void resumingDuplicateResumeIsIdempotentAccepted() {
+        UserQuestionRecord record = record("{}");
+        record.setStatus(UserQuestionStatuses.RESUMING);
+        MemoryQuestionRepository repository = new MemoryQuestionRepository(record);
+        AskUserResumeApplicationService service =
+                service(repository, new ActiveAgentRunRegistry(), null);
+        UserRequestContext.bind("user-1");
+
+        // 刷新/双击重复提交：两次都 accepted，不抛 409，状态不被改动。
+        Assert.assertTrue(service.resume("resume-1").isAccepted());
+        Assert.assertTrue(service.resume("resume-1").isAccepted());
+        Assert.assertEquals(UserQuestionStatuses.RESUMING, record.getStatus());
+    }
+
+    @Test
     public void mcpInputRoundTripsThroughHiddenResumeContext() {
         String argumentsJson = "{\"path\":\"a.txt\",\"content\":\"hello\"}";
         McpInput input = McpInput.builder()

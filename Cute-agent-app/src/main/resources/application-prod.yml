@@ -11,9 +11,17 @@ cute:
     allowed-root: "${CUTE_FILE_ARTIFACT_ALLOWED_ROOT:${WORKSPACE_ROOT:/data/skilloutput}}"
   opencli:
     enabled: true
+    # 2026-12-22 按 dev 同步：浏览器操作走 BSK 后端（复用用户浏览器登录态）。
+    backend: bsk
+    surface: bsk
     command: ${CUTE_OPENCLI_COMMAND:node}
     prefix-args:
       - ${CUTE_OPENCLI_MAIN:/opt/opencli/dist/src/main.js}
+    bsk-command: ${CUTE_OPENCLI_BSK_COMMAND:node}
+    bsk-prefix-args:
+      - ${CUTE_OPENCLI_BSK:/opt/opencli/dist/src/bsk-cli.bundle.mjs}
+    bsk-cli-path: ${CUTE_OPENCLI_BSK_CLI_PATH:}
+    bsk-relay-url: ${CUTE_OPENCLI_BSK_RELAY_URL:}
     extra-args:
       - -f
       - json
@@ -25,12 +33,16 @@ cute:
     allow:
       - twitter
       - rdt
+      - lark-cli
     default-timeout-ms: 120000
     max-timeout-ms: 300000
   # GraalJS Code Mode：同 JVM 执行 JS，编排 browser / host / workspace。
-  # 生产默认关闭；同 JVM 模式不是强沙箱，开启前需确认该安全边界可接受。
+  # 2026-12-22 按 dev 同步开启；同 JVM 模式不是强沙箱，该安全边界与 dev 一致。
   code-mode:
-    enabled: false
+    enabled: true
+    heap-check-interval-ms: 100
+    heap-trip-cooldown-ms: 30000
+    max-heap-used-ratio: 0.6
     default-timeout-ms: 180000
     max-timeout-ms: 540000
     max-source-chars: 262144
@@ -44,6 +56,9 @@ cute:
       allowed-output-prefixes:
         - outputs/
         - artifacts/
+      allowed-script-prefixes:
+        - scripts/
+        - jobs/
   browser-relay:
     enabled: true
     path: /api/agent/browser/relay
@@ -61,6 +76,17 @@ cute:
   # IM 渠道（specs/027-im-channel-qq）。默认开启；CUTE_CHANNEL_ENABLED=false 可整体关闭。
   channel:
     enabled: ${CUTE_CHANNEL_ENABLED:true}
+    max-bindings: 10
+    public-base-url: ${CUTE_CHANNEL_PUBLIC_BASE_URL:}
+    qqbot:
+      max-reconnect-attempts: 10
+      reconnect-backoff-seconds:
+        - 1
+        - 2
+        - 5
+        - 10
+        - 30
+      reply-window-seconds: 300
 
 #长期记忆 策展有界、单外部 Provider、无 curated 向量
 memory:
@@ -174,12 +200,14 @@ autobots:
   agent:
     # 子智能体独立会话流（BREAKING，默认关）。开启后子 Agent 事件写入子会话自己的投影流，
     # 父流只留 subagent_start / subagent_end；须与右侧子会话详情面板改造同发。
-    subagent-isolated-session: false
+    subagent-isolated-session: true
     background:
       auto-continuation: true
       auto-continuation-delay-ms: 500
     channel:
       terminal-push: true
+    session-title:
+      enabled: true
   execution:
     virtual-threads-enabled: true
     # 全局最多同时运行 30 个同步子 Agent
@@ -237,10 +265,18 @@ autobots:
     multimodalagent_url: "http://127.0.0.1:1601"
     web_fetch_proxy: "${PROXY:http://127.0.0.1:7890}"
     llm_proxy: "${PROXY:http://127.0.0.1:7890}"
+    openui:
+      autofix:
+        enabled: true
+        intent-enabled: true
+        timeout-seconds: 90
+        base-url: https://api.thesys.dev/v1/autofix
+        api-key: ${THESYS_API_KEY:}
     image_generation:
-      base_url: ""
-      api_key: ""
-      model: "gpt-image-2.5-flare"
+      # 2026-12-22 按 dev 同步混元生图通道；Key 走环境变量，不进仓库。
+      base_url: "https://agent-d9g68gshy7d2f40d6.api.tcloudbasegateway.com/v1/functions/aiProxy"
+      api_key: "${CUTE_IMAGE_GENERATION_API_KEY:}"
+      model: "hy-image-v3.5-preview"
 
       grok_base_url: ""
       grok_api_key: ""
@@ -262,7 +298,8 @@ autobots:
     agent-url: http://127.0.0.1:1601
     force-refresh: false
     es-config:
-      enable: true
+      # 2026-12-22 按 dev 同步关闭（dev 同一 ES 集群亦为关闭状态）。
+      enable: false
       host: my-elasticsearch-project-a93f93.es.us-central1.gcp.elastic.cloud:443
       scheme: https
       user:

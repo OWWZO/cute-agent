@@ -114,9 +114,10 @@ public class AskUserResumeApplicationService {
         if (UserQuestionStatuses.ANSWERED.equals(record.getStatus())) {
             return accepted(record);
         }
+        // 幂等：重复 resume（刷新/双击）时续跑已在飞，直接返回 accepted 让调用方挂观察，
+        // 不再抛 409（与 ANSWERED 分支同一语义，见 hitl-resume-restore-plan 3.5）。
         if (UserQuestionStatuses.RESUMING.equals(record.getStatus())) {
-            throw new AgentConcurrentRunException(
-                    "续跑已在进行中", record.getResumeRequestId(), record.getSessionId());
+            return accepted(record);
         }
         if (!UserQuestionStatuses.RESUME_PENDING.equals(record.getStatus())) {
             throw new IllegalStateException("问题状态不可 resume: " + record.getStatus());
@@ -124,6 +125,12 @@ public class AskUserResumeApplicationService {
 
         boolean claimed = userQuestionRepository.casClaimResume(resumeRequestId.trim(), userId);
         if (!claimed) {
+            // 并发重复请求输掉 CAS 竞争：对方已认领续跑，幂等返回 accepted，不抛 409。
+            var latest = userQuestionRepository.findByResumeRequestId(resumeRequestId.trim()).orElse(record);
+            if (UserQuestionStatuses.RESUMING.equals(latest.getStatus())
+                    || UserQuestionStatuses.ANSWERED.equals(latest.getStatus())) {
+                return accepted(latest);
+            }
             throw new AgentConcurrentRunException(
                     "claim 失败或续跑已被认领", record.getResumeRequestId(), record.getSessionId());
         }
