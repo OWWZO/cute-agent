@@ -15,6 +15,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme={isDark ? "dark" : "light"}
+      closeButton
       className="toaster group"
       toastOptions={{ classNames: { toast: "apple-material-toast" } }}
       icons={{

@@ -1,11 +1,12 @@
 import { cn } from "@/lib/utils";
-import { copyText, downloadFile } from "@/utils";
+import { copyToClipboard, downloadFile } from "@/utils";
 import { toast } from "sonner";
 import React, { memo, useMemo, useState } from "react";
 import ActionViewFrame from "./ActionViewFrame";
 import { FilePreviewSwitch } from "../ActionPanel";
 import { useBoolean, useMemoizedFn } from "ahooks";
 import { Spinner } from "@/components/ui/spinner";
+import { SearchField } from "@/components/ui/search-field";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -22,7 +23,6 @@ import {
   FileCode,
   FileIcon,
   Presentation,
-  Search,
 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
@@ -200,8 +200,11 @@ const FileList: React.FC<{
       const response = await fetch(fileItem.url);
       if (!response.ok) throw new Error("Network response was not ok");
       const data = await response.text();
-      copyText(data);
-      toast.success("复制成功");
+      const ok = await copyToClipboard(data);
+      if (ok) toast.success("复制成功");
+      else toast.error("复制失败，请手动复制");
+    } catch {
+      toast.error("读取文件失败，未复制");
     } finally {
       stopCopying();
     }
@@ -230,15 +233,14 @@ const FileList: React.FC<{
     return (
       <div className="flex h-full flex-col">
         <div className="flex flex-col gap-2 px-2 pt-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-foreground-subtlest" />
-            <input
-              value={searchText}
-              onChange={(event) => setSearchText(event.target.value)}
-              placeholder="搜索文件名或路径"
-              className="h-8 w-full rounded-lg border border-chat-border bg-chat-surface pl-8 pr-2.5 text-ui-caption text-chat-text outline-none transition-colors placeholder:text-chat-text-soft focus:border-chat-border-strong"
-            />
-          </div>
+          <SearchField
+            value={searchText}
+            onValueChange={setSearchText}
+            placeholder="搜索文件名或路径"
+            aria-label="搜索文件"
+            resultCount={searchText.trim() ? visibleFiles.length : undefined}
+            className="h-8"
+          />
           <div className="flex flex-wrap gap-1">
             {FILE_TYPE_FILTERS.map((filter) => {
               const active = filter.key === typeFilter;
@@ -269,10 +271,22 @@ const FileList: React.FC<{
               onSelectFile={(file) => setActiveItem(workspaceFileKey(file))}
             />
           ) : (
-            <div className="flex h-full items-center justify-center px-2">
-              <p className="text-center text-xs text-foreground-subtle">
+            <div className="flex h-full flex-col items-center justify-center gap-2 px-2">
+              <p className="text-center text-ui-sm text-foreground-subtle">
                 {hasActiveFilters ? "没有匹配的文件" : "暂无文件"}
               </p>
+              {hasActiveFilters ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchText("");
+                    setTypeFilter("all");
+                  }}
+                  className="rounded-md px-2 py-1 text-ui-sm font-normal text-chat-accent transition-colors hover:bg-fill-2"
+                >
+                  清除筛选
+                </button>
+              ) : null}
             </div>
           )}
         </div>

@@ -6,7 +6,8 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { copyText } from "@/utils";
+import { copyToClipboard } from "@/utils";
+import { toast } from "sonner";
 
 /**
  * 失败 / 停止状态词的富提示卡（对齐 ZCode `ToolLayout.tsx:240-293`）。
@@ -34,15 +35,20 @@ export function ToolFailureTip({ label, text }: { label: string; text: string })
       if (!text.trim()) {
         return;
       }
-      copyText(text);
-      setCopied(true);
-      if (resetTimerRef.current !== null) {
-        window.clearTimeout(resetTimerRef.current);
-      }
-      resetTimerRef.current = window.setTimeout(() => {
-        setCopied(false);
-        resetTimerRef.current = null;
-      }, 1500);
+      void copyToClipboard(text).then((ok) => {
+        if (!ok) {
+          toast.error("复制失败，请手动复制");
+          return;
+        }
+        setCopied(true);
+        if (resetTimerRef.current !== null) {
+          window.clearTimeout(resetTimerRef.current);
+        }
+        resetTimerRef.current = window.setTimeout(() => {
+          setCopied(false);
+          resetTimerRef.current = null;
+        }, 1500);
+      });
     },
     [text]
   );

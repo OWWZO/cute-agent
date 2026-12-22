@@ -11,6 +11,13 @@ import React, {
 } from "react";
 import { cn } from "@/lib/utils";
 import { SimpleTooltip } from "@/components/ui/tooltip";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import { AnimatePresence, motion } from "motion/react";
 import { DURATION, EASE_OUT, useMotionConfig } from "@/lib/motion";
 import {
@@ -28,7 +35,7 @@ import {
 import { useMemoizedFn } from "ahooks";
 import FileList from "./FileList";
 import { PlanView, PlanViewAction } from "../PlanView";
-import { copyText, downloadFile } from "@/utils";
+import { copyToClipboard, downloadFile } from "@/utils";
 import { toFilePreviewUrl } from "@/utils/fileUrl";
 import { toast } from "sonner";
 import { iconType } from "@/utils/constants";
@@ -1255,7 +1262,14 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
         }
         return;
       }
-      toast.error(message);
+      // 手动刷新失败给重试；watcher 路径已在上方 return，不打扰。
+      toast.error(message, {
+        duration: 8000,
+        action: {
+          label: "重试",
+          onClick: () => void refreshActiveFile("manual"),
+        },
+      });
     }
   });
 
@@ -1275,13 +1289,15 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     window.open(previewUrl, "_blank", "noopener,noreferrer");
   });
 
-  const handleCopyLink = useMemoizedFn(() => {
+  const handleCopyLink = useMemoizedFn(async () => {
     if (!downloadUrl) {
       toast.warning("暂无可复制链接");
       return;
     }
-    copyText(downloadUrl);
-    toast.success("链接已复制");
+    // 等剪贴板真结果再报成功：被拒时如实提示，不让用户粘到旧内容。
+    const ok = await copyToClipboard(downloadUrl);
+    if (ok) toast.success("链接已复制");
+    else toast.error("复制失败，请手动复制链接");
   });
 
   const selectedKind = resolveFileKind(selectedFile?.type, selectedFile?.name);
@@ -1402,8 +1418,9 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                   //   会把「徽章 + 标题 + 关闭按钮」挤到看不见标题，故下限抬到 110px。
                   // - 关闭按钮 `absolute right-1`，**不占 flex 流** → 标题宽度恒定
                   // - 中键关闭（ZCode 同款 auxclick 处理，避免浏览器自动滚动）
+                  <ContextMenu key={key}>
+                  <ContextMenuTrigger asChild>
                   <motion.span
-                    key={key}
                     layout={!reduce}
                     initial={{ opacity: 0, scale: 0.96 }}
                     animate={{ opacity: 1, scale: 1 }}
@@ -1475,6 +1492,26 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                       <X className="h-3 w-3" />
                     </button>
                   </motion.span>
+                  </ContextMenuTrigger>
+                  <ContextMenuContent className="w-44">
+                    <ContextMenuItem onSelect={() => closeTab(key)}>
+                      关闭标签
+                    </ContextMenuItem>
+                    <ContextMenuItem
+                      disabled={files.length < 2}
+                      onSelect={() => closeOtherTabs(key)}
+                    >
+                      关闭其他标签
+                    </ContextMenuItem>
+                    <ContextMenuSeparator />
+                    <ContextMenuItem
+                      variant="destructive"
+                      onSelect={() => closeAllTabs()}
+                    >
+                      关闭全部标签
+                    </ContextMenuItem>
+                  </ContextMenuContent>
+                  </ContextMenu>
                 );
               })}
               </AnimatePresence>

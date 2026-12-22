@@ -6,7 +6,8 @@ import {
   NotepadTextIcon,
 } from "lucide-react";
 import { OpenUiMarkdown } from "@/components/openui/OpenUiMarkdown";
-import { copyText } from "@/utils";
+import { copyToClipboard } from "@/utils";
+import { toast } from "sonner";
 
 type PlanPreviewCardProps = {
   markdown: string;
@@ -57,8 +58,12 @@ export function PlanPreviewCard({
     onOpenFull?.();
   };
 
-  const handleCopy = () => {
-    copyText(markdown);
+  const handleCopy = async () => {
+    const ok = await copyToClipboard(markdown);
+    if (!ok) {
+      toast.error("复制失败，请手动复制");
+      return;
+    }
     setCopiedMarkdown(markdown);
     window.setTimeout(() => setCopiedMarkdown(null), 1500);
   };

@@ -1,4 +1,4 @@
-import { Search } from "lucide-react";
+import { SearchField } from "@/components/ui/search-field";
 
 import type { ToolCatalogItem, ToolCategory } from "./toolCatalog";
 import type { ToolCatalogFilterCategory } from "./toolCatalogModel";
@@ -85,20 +85,15 @@ export default function ToolCatalogList({
   return (
     <div className="space-y-5">
       <section aria-label="工具筛选" className="space-y-3">
-        <label className="relative block max-w-xl">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-faint"
-          />
-          <input
-            type="search"
-            aria-label="搜索工具"
-            value={query}
-            onChange={(event) => onQueryChange(event.currentTarget.value)}
-            placeholder="搜索工具、功能或命令"
-            className="h-10 w-full rounded-md border border-line bg-surface-raised pl-9 pr-3 text-ui-caption text-text outline-none placeholder:text-text-muted focus-visible:border-action focus-visible:shadow-[var(--focus-ring)]"
-          />
-        </label>
+        <SearchField
+          wrapperClassName="max-w-xl"
+          value={query}
+          onValueChange={onQueryChange}
+          placeholder="搜索工具、功能或命令"
+          aria-label="搜索工具"
+          resultCount={query.trim() ? items.length : undefined}
+          className="h-10 rounded-md border-line bg-surface-raised focus-visible:border-action focus-visible:shadow-[var(--focus-ring)]"
+        />
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="工具分类">
           {categories.map((entry) => (
             <button
@@ -158,7 +153,21 @@ export default function ToolCatalogList({
             })}
           </div>
         ) : (
-          <div className="workspace-admin-dashed-empty">没有匹配的工具</div>
+          <div className="workspace-admin-dashed-empty">
+            <p>没有匹配的工具</p>
+            {query.trim() || category !== "all" ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onQueryChange("");
+                  onCategoryChange("all");
+                }}
+                className="mt-2 rounded-md px-2 py-1 text-ui-sm font-normal text-chat-accent transition-colors hover:bg-fill-2"
+              >
+                清除筛选
+              </button>
+            ) : null}
+          </div>
         )}
       </section>
     </div>

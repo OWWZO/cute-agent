@@ -17,6 +17,7 @@ import {
 import { motion, AnimatePresence } from "motion/react";
 import { DURATION, DURATION_PANEL, EASE_OUT, useEnterTransition } from "@/lib/motion";
 import { EmptyState } from "@/components/ui/empty-state";
+import { toast } from "sonner";
 import type {
   KnowledgeBase,
   KnowledgeBaseFile,
@@ -636,7 +637,10 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
   const handleCopyAnswer = async () => {
     if (!queryAnswer) return;
     const ok = await copyToClipboard(queryAnswer);
-    if (!ok) return;
+    if (!ok) {
+      toast.error("复制失败，请手动复制");
+      return;
+    }
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1600);
   };
@@ -745,6 +749,16 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                     icon={DatabaseZap}
                     title="先选一个知识源"
                     description="知识源决定 MRAG 的检索范围，选中后再导入文件或网页链接。"
+                    action={
+                    <Button
+                      type="button"
+                      variant="action-outline"
+                      size="sm"
+                      onClick={() => setIsLibraryOpen(true)}
+                    >
+                      选择知识源
+                    </Button>
+                  }
                   />
                 </div>
               )
@@ -879,7 +893,17 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                 <EmptyState
                   icon={UploadCloud}
                   title="先导入资料"
-                  description="打开右侧证据面板，上传文件或添加网页链接后再提问。"
+                  description="上传文件或添加网页链接后再提问。"
+                  action={
+                    <Button
+                      type="button"
+                      variant="action-outline"
+                      size="sm"
+                      onClick={() => setIsEvidenceOpen(true)}
+                    >
+                      打开证据与资料
+                    </Button>
+                  }
                 />
               </div>
             )}
@@ -1125,6 +1149,16 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
               icon={DatabaseZap}
               title="还没有知识库"
               description="创建一个知识库来开始管理文件"
+              action={
+                <Button
+                  type="button"
+                  variant="action-outline"
+                  size="sm"
+                  onClick={() => setIsCreateFormOpen(true)}
+                >
+                  新建知识库
+                </Button>
+              }
             />
           )}
         </div>
@@ -1208,6 +1242,19 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                 icon={DatabaseZap}
                 title="等待知识源"
                 description="选中知识源后，这里会显示可引用的文件和网页。"
+                action={
+                  <Button
+                    type="button"
+                    variant="action-outline"
+                    size="sm"
+                    onClick={() => {
+                      setIsEvidenceOpen(false);
+                      setIsLibraryOpen(true);
+                    }}
+                  >
+                    选择知识源
+                  </Button>
+                }
               />
             </div>
           ) : files.length ? (
@@ -1239,6 +1286,18 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                 icon={UploadCloud}
                 title="还没有资料"
                 description="上传文件或添加网页链接，回答才有依据。"
+                action={
+                  <Button
+                    type="button"
+                    variant="action-outline"
+                    size="sm"
+                    onClick={onUploadFiles}
+                    disabled={uploadingFiles}
+                    aria-busy={uploadingFiles || undefined}
+                  >
+                    上传文件
+                  </Button>
+                }
               />
             </div>
           )}

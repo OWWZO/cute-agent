@@ -1,6 +1,3 @@
-// 精确引入：`lodash` 整包会把全部工具函数拉进首屏 chunk，这里只用到 throttle。
-import throttle from "lodash/throttle";
-
 /**
  * 检查字符串是否为有效的 JSON
  */
@@ -109,10 +106,8 @@ function copyViaExecCommand(value: string): boolean {
   }
 }
 
-/** 节流版复制：给不需要结果反馈的调用点（连点、批量按钮）。 */
-export const copyText = throttle((text?: string | number) => {
-  void copyToClipboard(text);
-}, 1000);
+// 注：节流版 copyText 已删——它丢弃复制结果却被拿来报「复制成功」，
+ // 连点第二下还会被节流吞掉。有反馈的调用点一律 await copyToClipboard。
 
 /**
  * 阻止冒泡函数

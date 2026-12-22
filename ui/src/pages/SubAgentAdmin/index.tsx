@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { Bot, Plus, RefreshCcw, Trash2 } from "lucide-react";
 import {
@@ -11,6 +11,9 @@ import {
 import { MultiSelect } from "@/components/ui/multi-select";
 import { Switch } from "@/components/ui/switch";
 import { confirm } from "@/components/ui/confirm-dialog";
+import { InlineError } from "@/components/ui/alert";
+import { focusFirstInvalidField, isFormDirty } from "@/lib/formGovernance";
+import { toastDeletedWithUndo, toastErrorWithRetry } from "@/lib/toastActions";
 
 import WorkspaceAdminHeader from "@/components/WorkspaceAdminHeader";
 import { Button } from "@/components/ui/button";
@@ -76,6 +79,46 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
   const [saving, setSaving] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT());
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<"agentKey" | "whenToUse" | "systemPrompt", string>>
+  >({});
+  const formRef = useRef<HTMLElement>(null);
+  // dirty 快照：新建比空草稿，编辑比服务端记录派生草稿（刷新后自动对齐）。
+  const draftSnapshot = draft.isNew
+    ? EMPTY_DRAFT()
+    : (() => {
+        const hit = items.find((item) => item.agentKey === selectedKey);
+        return hit ? recordToDraft(hit) : null;
+      })();
+  const draftDirty = isFormDirty(draft, draftSnapshot);
+
+  const confirmDiscard = useCallback(
+    (onDiscard: () => void) => {
+      if (!draftDirty) {
+        onDiscard();
+        return;
+      }
+      confirm({
+        title: "放弃未保存修改？",
+        content: "当前子 Agent 定义有未保存的修改，继续将丢弃这些修改。",
+        okText: "放弃修改",
+        danger: true,
+        onOk: onDiscard,
+      });
+    },
+    [draftDirty]
+  );
+
+  const patchDraft = useCallback((patch: Partial<Draft>) => {
+    setDraft((d) => ({ ...d, ...patch }));
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      (Object.keys(patch) as Array<keyof typeof prev>).forEach((key) => {
+        delete next[key];
+      });
+      return next;
+    });
+  }, []);
   const refresh = useCallback(async () => {
     // 列表和工具目录并行加载；目录失败可降级为通配符，不阻断定义列表展示。
     setLoading(true);
@@ -122,8 +165,9 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
         return null;
       });
     } catch (error) {
-      toast.error(
+      toastErrorWithRetry(
         error instanceof Error ? error.message : "加载子 Agent 列表失败",
+        () => void refresh()
       );
     } finally {
       setLoading(false);
@@ -144,29 +188,37 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
   );
 
   const onNew = () => {
-    setSelectedKey(null);
-    setDraft(EMPTY_DRAFT());
+    confirmDiscard(() => {
+      setSelectedKey(null);
+      setDraft(EMPTY_DRAFT());
+      setFieldErrors({});
+    });
   };
 
   const onSelect = (key: string) => {
-    setSelectedKey(key);
-    const hit = items.find((item) => item.agentKey === key);
-    if (hit) {
-      setDraft(recordToDraft(hit));
-    }
+    if (key === selectedKey) return;
+    confirmDiscard(() => {
+      setSelectedKey(key);
+      const hit = items.find((item) => item.agentKey === key);
+      if (hit) {
+        setDraft(recordToDraft(hit));
+      }
+      setFieldErrors({});
+    });
   };
 
   const onSave = async () => {
     if (readOnly && !draft.isNew) {
       return;
     }
-    // 先校验最小可运行契约，再统一 trim 文本并把空数组转为未配置。
-    if (!draft.agentKey.trim()) {
-      toast.error("agentKey 不能为空");
-      return;
-    }
-    if (!draft.whenToUse.trim() || !draft.systemPrompt.trim()) {
-      toast.error("whenToUse 与 systemPrompt 必填");
+    // 先校验最小可运行契约：错误贴字段 + 聚焦首错，不再只弹 toast。
+    const errors: typeof fieldErrors = {};
+    if (!draft.agentKey.trim()) errors.agentKey = "agentKey 必填";
+    if (!draft.whenToUse.trim()) errors.whenToUse = "何时调用必填";
+    if (!draft.systemPrompt.trim()) errors.systemPrompt = "系统提示词必填";
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      focusFirstInvalidField(formRef.current);
       return;
     }
     setSaving(true);
@@ -205,7 +257,10 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
       await refresh();
       setSelectedKey(payload.agentKey);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "保存失败");
+      toastErrorWithRetry(
+        error instanceof Error ? error.message : "保存失败",
+        () => void onSave()
+      );
     } finally {
       setSaving(false);
     }
@@ -216,23 +271,48 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
     if (readOnly || !selectedKey || draft.isNew) {
       return;
     }
+    const deletingKey = selectedKey;
     confirm({
       title: "删除子 Agent",
-      content: `确认软删除「${selectedKey}」？主 Agent 将无法再调度该类型。`,
+      content: `确认软删除「${deletingKey}」？主 Agent 将无法再调度该类型。删除后可在提示里撤销。`,
       okText: "删除",
       danger: true,
-      onOk: async () => {
-        try {
-          await subAgentDefinitionAdminApi.remove(selectedKey);
-          toast.success("已删除并热加载");
-          setSelectedKey(null);
-          setDraft(EMPTY_DRAFT());
-          await refresh();
-        } catch (error) {
-          toast.error(
-            error instanceof Error ? error.message : "删除失败",
-          );
-        }
+      onOk: () => {
+        // 撤销窗口内不发删除请求：先本地移除，撤销原样恢复。
+        const prevItems = items;
+        const prevDraft = draft;
+        setItems(items.filter((item) => item.agentKey !== deletingKey));
+        setSelectedKey(null);
+        setDraft(EMPTY_DRAFT());
+        setFieldErrors({});
+        const restore = () => {
+          setItems(prevItems);
+          setSelectedKey(deletingKey);
+          setDraft(prevDraft);
+        };
+        let undone = false;
+        const timer = window.setTimeout(() => {
+          if (undone) return;
+          void (async () => {
+            try {
+              await subAgentDefinitionAdminApi.remove(deletingKey);
+              await refresh();
+            } catch (error) {
+              restore();
+              toastErrorWithRetry(
+                error instanceof Error
+                  ? error.message
+                  : "删除失败，已恢复该定义",
+                () => onDelete()
+              );
+            }
+          })();
+        }, 5000);
+        toastDeletedWithUndo("子 Agent 已删除", () => {
+          undone = true;
+          window.clearTimeout(timer);
+          restore();
+        });
       },
     });
   };
@@ -247,7 +327,10 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
       toast.success(`Registry 已重载，配置条数 ${count}`);
       await refresh();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "重载失败");
+      toastErrorWithRetry(
+        error instanceof Error ? error.message : "重载失败",
+        () => void onReload()
+      );
     }
   };
 
@@ -323,10 +406,24 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                 </div>
               </div>
 
-              <div className="workspace-admin-list">
+              <div className="workspace-admin-list" aria-busy={loading || undefined}>
                 {items.length === 0 && !loading ? (
                   <div className="workspace-admin-empty">
-                    暂无自定义子 Agent
+                    <p>暂无自定义子 Agent</p>
+                    <Button
+                      type="button"
+                      variant="action-outline"
+                      size="sm"
+                      className="mt-2"
+                      onClick={onNew}
+                    >
+                      <Plus className="h-4 w-4" />
+                      新建子 Agent
+                    </Button>
+                  </div>
+                ) : loading && items.length === 0 ? (
+                  <div className="workspace-admin-empty" role="status">
+                    加载中…
                   </div>
                 ) : null}
                 {items.map((item) => (
@@ -371,7 +468,7 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
               </div>
             </aside>
 
-            <section className="workspace-admin-panel">
+            <section className="workspace-admin-panel" ref={formRef}>
               <div className="workspace-admin-panel-head">
                 <div>
                   <div className="workspace-admin-panel-title">
@@ -379,6 +476,15 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                   </div>
                   <div className="workspace-admin-panel-subtitle">
                     角色定义会影响主 Agent 的调度描述与工具权限。
+                    {draftDirty ? (
+                      <span className="ml-2 inline-flex items-center gap-1 text-danger">
+                        <span
+                          aria-hidden="true"
+                          className="size-1.5 rounded-full bg-danger"
+                        />
+                        未保存
+                      </span>
+                    ) : null}
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -395,12 +501,21 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                   ) : null}
                   <Button
                     type="button"
-                    variant="action"
+                    variant={draftDirty ? "action" : "action-outline"}
                     onClick={() => void onSave()}
                     disabled={saving || draftLocked}
+                    aria-busy={saving || undefined}
+                    aria-label={
+                      draftDirty ? "保存定义（有未保存修改）" : "保存定义"
+                    }
                   >
                     {saving ? (
                       <Spinner className="h-4 w-4" />
+                    ) : draftDirty ? (
+                      <span
+                        aria-hidden="true"
+                        className="size-1.5 rounded-full bg-current"
+                      />
                     ) : null}
                     保存定义
                   </Button>
@@ -418,17 +533,29 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                         agentKey（subagent_type）
                       </span>
                       <Input
+                        id="sub-agent-agent-key"
+                        aria-invalid={Boolean(fieldErrors.agentKey) || undefined}
+                        aria-describedby={
+                          fieldErrors.agentKey
+                            ? "sub-agent-agent-key-error"
+                            : undefined
+                        }
                         value={draft.agentKey}
                         disabled={!draft.isNew || saving}
                         onChange={(e) =>
-                          setDraft((d) => ({
-                            ...d,
-                            agentKey: e.target.value
-                          }))
+                          patchDraft({ agentKey: e.target.value })
                         }
                         placeholder="如 code-reviewer"
                         className="font-mono"
                       />
+                      {fieldErrors.agentKey ? (
+                        <InlineError
+                          id="sub-agent-agent-key-error"
+                          className="mt-1.5 block text-ui-sm text-danger"
+                        >
+                          {fieldErrors.agentKey}
+                        </InlineError>
+                      ) : null}
                     </label>
                     <label>
                       <span className="workspace-admin-field-label">
@@ -438,10 +565,7 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                         value={draft.displayName || ""}
                         disabled={draftLocked || saving}
                         onChange={(e) =>
-                          setDraft((d) => ({
-                            ...d,
-                            displayName: e.target.value,
-                          }))
+                          patchDraft({ displayName: e.target.value })
                         }
                         placeholder="代码审查"
                       />
@@ -456,12 +580,11 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                         disabled={draftLocked || saving}
                         value={draft.toolPolicyMode || "inherit"}
                         onValueChange={(value) =>
-                          setDraft((d) => ({
-                            ...d,
+                          patchDraft({
                             toolPolicyMode: value as "inherit" | "custom",
                             deferredTools:
-                              value === "custom" ? d.deferredTools : [],
-                          }))
+                              value === "custom" ? draft.deferredTools : [],
+                          })
                         }
                       >
                         <SelectTrigger className="w-full">
@@ -482,10 +605,7 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                         value={draft.deferredTools || []}
                         disabled={draftLocked || saving || draft.toolPolicyMode !== "custom"}
                         onChange={(value) =>
-                          setDraft((d) => ({
-                            ...d,
-                            deferredTools: value,
-                          }))
+                          patchDraft({ deferredTools: value })
                         }
                         placeholder={
                           draft.toolPolicyMode === "custom"
@@ -504,37 +624,63 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                   <div className="grid gap-4">
                     <label>
                       <span className="workspace-admin-field-label">
-                        whenToUse（主 Agent 何时调用）
+                        何时调用（主 Agent 何时调用它）
                       </span>
                       <Input
+                        id="sub-agent-when-to-use"
+                        aria-invalid={Boolean(fieldErrors.whenToUse) || undefined}
+                        aria-describedby={
+                          fieldErrors.whenToUse
+                            ? "sub-agent-when-to-use-error"
+                            : undefined
+                        }
                         value={draft.whenToUse}
                         disabled={draftLocked || saving}
                         onChange={(e) =>
-                          setDraft((d) => ({
-                            ...d,
-                            whenToUse: e.target.value
-                          }))
+                          patchDraft({ whenToUse: e.target.value })
                         }
                         placeholder="只读代码审查、安全与可维护性建议"
                       />
+                      {fieldErrors.whenToUse ? (
+                        <InlineError
+                          id="sub-agent-when-to-use-error"
+                          className="mt-1.5 block text-ui-sm text-danger"
+                        >
+                          {fieldErrors.whenToUse}
+                        </InlineError>
+                      ) : null}
                     </label>
                     <label>
                       <span className="workspace-admin-field-label">
-                        systemPrompt
+                        系统提示词（systemPrompt）
                       </span>
                       <Textarea
+                        id="sub-agent-system-prompt"
+                        aria-invalid={
+                          Boolean(fieldErrors.systemPrompt) || undefined
+                        }
+                        aria-describedby={
+                          fieldErrors.systemPrompt
+                            ? "sub-agent-system-prompt-error"
+                            : undefined
+                        }
                         value={draft.systemPrompt}
                         disabled={draftLocked || saving}
                         rows={10}
                         onChange={(e) =>
-                          setDraft((d) => ({
-                            ...d,
-                            systemPrompt: e.target.value,
-                          }))
+                          patchDraft({ systemPrompt: e.target.value })
                         }
                         placeholder="子 Agent 系统提示词"
                         className="font-mono text-ui-sm"
                       />
+                      {fieldErrors.systemPrompt ? (
+                        <InlineError
+                          id="sub-agent-system-prompt-error"
+                          className="mt-1.5 block text-ui-sm text-danger"
+                        >
+                          {fieldErrors.systemPrompt}
+                        </InlineError>
+                      ) : null}
                     </label>
                   </div>
                 </div>
@@ -553,10 +699,7 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                         value={draft.allowedTools || []}
                         disabled={draftLocked || saving}
                         onChange={(value) =>
-                          setDraft((d) => ({
-                            ...d,
-                            allowedTools: value,
-                          }))
+                          patchDraft({ allowedTools: value })
                         }
                         placeholder="选择工具"
                       />
@@ -570,10 +713,7 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                         value={draft.disallowedTools || []}
                         disabled={draftLocked || saving}
                         onChange={(value) =>
-                          setDraft((d) => ({
-                            ...d,
-                            disallowedTools: value,
-                          }))
+                          patchDraft({ disallowedTools: value })
                         }
                         placeholder="可选"
                       />
@@ -596,10 +736,9 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                         disabled={draftLocked || saving}
                         onChange={(e) => {
                           const raw = e.target.value;
-                          setDraft((d) => ({
-                            ...d,
+                          patchDraft({
                             maxSteps: raw === "" ? null : Number(raw),
-                          }));
+                          });
                         }}
                         placeholder="默认沿用 React 配置"
                       />
@@ -609,10 +748,7 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                         checked={(draft.status ?? 1) === 1}
                         disabled={draftLocked || saving}
                         onChange={(checked) =>
-                          setDraft((d) => ({
-                            ...d,
-                            status: checked ? 1 : 0
-                          }))
+                          patchDraft({ status: checked ? 1 : 0 })
                         }
                       />
                       <span>

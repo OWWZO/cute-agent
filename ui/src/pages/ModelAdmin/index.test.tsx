@@ -86,9 +86,9 @@ describe("ModelAdmin", () => {
     expect(html).toContain("新增模型");
     expect(html).toContain("已接入模型");
     expect(html).toContain("0 个配置");
-    expect(html).toContain("暂无模型，点击右上角「新增模型」");
+    expect(html).toContain("暂无模型");
     // 未选中模型时右侧是选择提示，不渲染连接配置表单
-    expect(html).toContain("选择左侧模型，或点击「新增模型」");
+    expect(html).toContain("选择左侧模型，或新增一个模型");
     expect(html).not.toContain("保存模型");
     expect(html).not.toContain("测试连接");
   });
@@ -100,7 +100,7 @@ describe("ModelAdmin", () => {
 
     expect(html).toContain("模型配置");
     expect(html).toContain("已接入模型");
-    expect(html).toContain("暂无模型，点击右上角「新增模型」");
+    expect(html).toContain("暂无模型");
   });
 
   it("非 embedded 时保留返回首页入口，embedded 时隐藏", () => {

@@ -43,23 +43,6 @@ export function FeaturedConversationDetailView(
     conversation && (conversation.runCount ?? 0) > 0
   );
 
-  if (props.loading) {
-    return (
-      <div className="flex h-full w-full items-center justify-center bg-chat-bg px-6">
-        <Spinner className="size-8" aria-label="加载中" />
-      </div>
-    );
-  }
-
-  if (!props.detail) {
-    return (
-      <div className="flex h-full w-full items-center justify-center bg-chat-bg px-6">
-        <EmptyState title="未找到对应的精品对话" />
-      </div>
-    );
-  }
-
-  const detail = props.detail;
   const backClassName =
     "inline-flex h-9 items-center gap-2 rounded-full border border-chat-border bg-chat-surface px-3.5 text-ui-caption font-normal text-chat-text-soft shadow-sm transition hover:text-chat-text";
 
@@ -67,7 +50,7 @@ export function FeaturedConversationDetailView(
     props.embedded && props.onBack ? (
       <button type="button" onClick={props.onBack} className={backClassName}>
         <ArrowLeft className="h-4 w-4" />
-        <span>返回</span>
+        <span>返回精品对话</span>
       </button>
     ) : (
       <Link
@@ -77,9 +60,34 @@ export function FeaturedConversationDetailView(
         className={backClassName}
       >
         <ArrowLeft className="h-4 w-4" />
-        <span>返回</span>
+        <span>返回精品对话</span>
       </Link>
     );
+
+  if (props.loading) {
+    return (
+      <div
+        aria-busy="true"
+        className="flex h-full w-full items-center justify-center bg-chat-bg px-6"
+      >
+        <Spinner className="size-8" aria-label="加载中" />
+      </div>
+    );
+  }
+
+  if (!props.detail) {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-chat-bg px-6">
+        <EmptyState
+          title="未找到对应的精品对话"
+          description="这条精品对话可能已被下线或链接有误。"
+          action={backControl}
+        />
+      </div>
+    );
+  }
+
+  const detail = props.detail;
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-chat-bg text-chat-text">

@@ -3,6 +3,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { Blocks, FileText, FileArchive, Link2, Plus, Pencil, Puzzle, RefreshCcw, Trash2, Upload } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { confirm } from "@/components/ui/confirm-dialog";
+import { InlineError } from "@/components/ui/alert";
+import { focusFirstInvalidField, isFormDirty } from "@/lib/formGovernance";
+import { toastDeletedWithUndo, toastErrorWithRetry } from "@/lib/toastActions";
 
 import WorkspaceAdminHeader from "@/components/WorkspaceAdminHeader";
 import { Button } from "@/components/ui/button";
@@ -116,6 +119,25 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
   // mcp form
   const [mcpOpen, setMcpOpen] = useState(false);
   const [mcpForm, setMcpForm] = useState<McpRecord>(createDefaultMcpForm);
+  const [mcpSnapshot, setMcpSnapshot] = useState<McpRecord | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<"pasteContent" | "importUrl" | "mcpId" | "mcpName", string>>
+  >({});
+  const pasteDirty = Boolean(pasteName || pasteDesc || pasteContent);
+  const mcpDirty = mcpOpen && isFormDirty(mcpForm, mcpSnapshot);
+  const confirmDiscard = (dirty: boolean, onDiscard: () => void) => {
+    if (!dirty) {
+      onDiscard();
+      return;
+    }
+    confirm({
+      title: "放弃未保存修改？",
+      content: "当前表单有未保存的修改，继续将丢弃这些修改。",
+      okText: "放弃修改",
+      danger: true,
+      onOk: onDiscard,
+    });
+  };
   const mcpFormLocked = readOnly && mcpForm.id != null;
   const [promptOpen, setPromptOpen] = useState(false);
   const [promptMcpId, setPromptMcpId] = useState("");
@@ -248,7 +270,10 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
       setZipPreview(null);
       await refresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "上传失败");
+      toastErrorWithRetry(
+        e instanceof Error ? e.message : "上传失败",
+        () => void onUploadZip()
+      );
     } finally {
       setSaving(false);
     }
@@ -256,7 +281,11 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
 
   const onPasteCreate = async () => {
     if (!pasteContent.trim()) {
-      toast.error("请粘贴 SKILL.md 正文");
+      setFieldErrors((prev) => ({
+        ...prev,
+        pasteContent: "SKILL.md 正文必填",
+      }));
+      focusFirstInvalidField();
       return;
     }
     setSaving(true);
@@ -282,7 +311,10 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
       setPasteContent("");
       await refresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "创建失败");
+      toastErrorWithRetry(
+        e instanceof Error ? e.message : "创建失败",
+        () => void onPasteCreate()
+      );
     } finally {
       setSaving(false);
     }
@@ -290,7 +322,8 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
 
   const onImportUrl = async () => {
     if (!importUrl.trim()) {
-      toast.error("请填写 URL");
+      setFieldErrors((prev) => ({ ...prev, importUrl: "URL 必填" }));
+      focusFirstInvalidField();
       return;
     }
     setSaving(true);
@@ -305,7 +338,10 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
       setImportUrl("");
       await refresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "导入失败");
+      toastErrorWithRetry(
+        e instanceof Error ? e.message : "导入失败",
+        () => void onImportUrl()
+      );
     } finally {
       setSaving(false);
     }
@@ -317,19 +353,53 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
     }
     confirm({
       title: "删除技能",
-      content: `确认删除「${name}」？将移除 skill 目录下的文件夹。`,
+      content: `确认删除「${name}」？将移除 skill 目录下的文件夹。删除后可在提示里撤销。`,
       danger: true,
-      onOk: async () => {
-        await skillAdminApi.remove(name);
-        toast.success("已删除");
-        await refresh();
+      onOk: () => {
+        const prevSkills = skills;
+        const nextSkills = skills.filter((skill) => skill.name !== name);
+        setSkills(nextSkills);
+        if (capabilityCache?.readOnly === readOnly) {
+          capabilityCache = { ...capabilityCache, skills: nextSkills };
+        }
+        const restore = () => {
+          setSkills(prevSkills);
+          if (capabilityCache?.readOnly === readOnly) {
+            capabilityCache = { ...capabilityCache, skills: prevSkills };
+          }
+        };
+        let undone = false;
+        const timer = window.setTimeout(() => {
+          if (undone) return;
+          void (async () => {
+            try {
+              await skillAdminApi.remove(name);
+              await refresh();
+            } catch (error) {
+              restore();
+              toastErrorWithRetry(
+                error instanceof Error ? error.message : "删除失败，已恢复该技能",
+                () => onDeleteSkill(name)
+              );
+            }
+          })();
+        }, 5000);
+        toastDeletedWithUndo("技能已删除", () => {
+          undone = true;
+          window.clearTimeout(timer);
+          restore();
+        });
       },
     });
   };
 
   const onSaveMcp = async () => {
-    if (!mcpForm.mcpId.trim() || !mcpForm.mcpName.trim()) {
-      toast.error("mcpId 与名称必填");
+    const mcpErrors: typeof fieldErrors = {};
+    if (!mcpForm.mcpId.trim()) mcpErrors.mcpId = "mcpId 必填";
+    if (!mcpForm.mcpName.trim()) mcpErrors.mcpName = "名称必填";
+    setFieldErrors((prev) => ({ ...prev, ...mcpErrors }));
+    if (Object.keys(mcpErrors).length > 0) {
+      focusFirstInvalidField();
       return;
     }
     setSaving(true);
@@ -349,7 +419,10 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
       setMcpOpen(false);
       await refresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "保存失败");
+      toastErrorWithRetry(
+        e instanceof Error ? e.message : "保存失败",
+        () => void onSaveMcp()
+      );
     } finally {
       setSaving(false);
     }
@@ -361,12 +434,42 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
     }
     confirm({
       title: "删除 MCP",
-      content: `确认删除「${mcpId}」？`,
+      content: `确认删除「${mcpId}」？删除后可在提示里撤销。`,
       danger: true,
-      onOk: async () => {
-        await mcpAdminApi.remove(mcpId);
-        toast.success("已删除");
-        await refresh();
+      onOk: () => {
+        const prevMcps = mcps;
+        const nextMcps = mcps.filter((mcp) => mcp.mcpId !== mcpId);
+        setMcps(nextMcps);
+        if (capabilityCache?.readOnly === readOnly) {
+          capabilityCache = { ...capabilityCache, mcps: nextMcps };
+        }
+        const restore = () => {
+          setMcps(prevMcps);
+          if (capabilityCache?.readOnly === readOnly) {
+            capabilityCache = { ...capabilityCache, mcps: prevMcps };
+          }
+        };
+        let undone = false;
+        const timer = window.setTimeout(() => {
+          if (undone) return;
+          void (async () => {
+            try {
+              await mcpAdminApi.remove(mcpId);
+              await refresh();
+            } catch (error) {
+              restore();
+              toastErrorWithRetry(
+                error instanceof Error ? error.message : "删除失败，已恢复该 MCP",
+                () => onDeleteMcp(mcpId)
+              );
+            }
+          })();
+        }, 5000);
+        toastDeletedWithUndo("MCP 已删除", () => {
+          undone = true;
+          window.clearTimeout(timer);
+          restore();
+        });
       },
     });
   };
@@ -573,7 +676,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                   </Button>
                 </div>
               </div>
-              <div className="workspace-admin-resource-grid p-3">
+              <div className="workspace-admin-resource-grid p-3" aria-busy={loading || undefined}>
                 {loading && skills.length === 0 ? (
                   <CapabilitySkeletonRows />
                 ) : null}
@@ -619,9 +722,23 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 ))}
                 {!loading && !loadError && skills.length === 0 ? (
                   <div className="workspace-admin-dashed-empty">
-                    {readOnly
-                      ? "暂无可查看的技能。"
-                      : "暂无技能。上传 zip（含 SKILL.md）或粘贴正文创建。"}
+                    <p>
+                      {readOnly
+                        ? "暂无可查看的技能。"
+                        : "暂无技能。上传 zip（含 SKILL.md）或粘贴正文创建。"}
+                    </p>
+                    {!readOnly ? (
+                      <Button
+                        type="button"
+                        variant="action-outline"
+                        size="sm"
+                        className="mt-2"
+                        onClick={() => setPasteOpen(true)}
+                      >
+                        <Plus className="h-4 w-4" />
+                        粘贴新建技能
+                      </Button>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
@@ -643,7 +760,10 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                   type="button"
                   variant="action"
                   onClick={() => {
-                    setMcpForm(createDefaultMcpForm());
+                    const emptyMcp = createDefaultMcpForm();
+                    setMcpForm(emptyMcp);
+                    setMcpSnapshot(emptyMcp);
+                    setFieldErrors({});
                     setMcpOpen(true);
                   }}
                 >
@@ -651,7 +771,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                   添加 MCP
                 </Button>
               </div>
-              <div className="workspace-admin-resource-grid p-3">
+              <div className="workspace-admin-resource-grid p-3" aria-busy={loading || undefined}>
                 {loading && mcps.length === 0 ? (
                   <CapabilitySkeletonRows />
                 ) : null}
@@ -713,6 +833,8 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                             size="icon-sm"
                             onClick={() => {
                               setMcpForm({ ...m });
+                              setMcpSnapshot({ ...m });
+                              setFieldErrors({});
                               setMcpOpen(true);
                             }}
                             disabled={readOnly}
@@ -742,9 +864,29 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 ))}
                 {!loading && !loadError && mcps.length === 0 ? (
                   <div className="workspace-admin-dashed-empty">
-                    {readOnly
-                      ? "暂无可查看的 MCP。"
-                      : "暂无 MCP。添加 streamable_http、sse 或 stdio 连接器。"}
+                    <p>
+                      {readOnly
+                        ? "暂无可查看的 MCP。"
+                        : "暂无 MCP。添加 streamable_http、sse 或 stdio 连接器。"}
+                    </p>
+                    {!readOnly ? (
+                      <Button
+                        type="button"
+                        variant="action-outline"
+                        size="sm"
+                        className="mt-2"
+                        onClick={() => {
+                          const emptyMcp = createDefaultMcpForm();
+                          setMcpForm(emptyMcp);
+                          setMcpSnapshot(emptyMcp);
+                          setFieldErrors({});
+                          setMcpOpen(true);
+                        }}
+                      >
+                        <Plus className="h-4 w-4" />
+                        添加 MCP
+                      </Button>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
@@ -837,7 +979,20 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
       </Dialog>
 
       {/* paste */}
-      <Dialog open={pasteOpen} onOpenChange={setPasteOpen}>
+      <Dialog
+        open={pasteOpen}
+        onOpenChange={(open) => {
+          if (open) setPasteOpen(true);
+          else
+            confirmDiscard(pasteDirty, () => {
+              setPasteOpen(false);
+              setPasteName("");
+              setPasteDesc("");
+              setPasteContent("");
+              setFieldErrors({});
+            });
+        }}
+      >
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>粘贴新建技能</DialogTitle>
@@ -863,20 +1018,46 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
             <label className="text-ui-caption">
               SKILL.md 正文
               <Textarea
+                id="capability-paste-content"
+                aria-invalid={Boolean(fieldErrors.pasteContent) || undefined}
+                aria-describedby={
+                  fieldErrors.pasteContent
+                    ? "capability-paste-content-error"
+                    : undefined
+                }
                 className="mt-1 min-h-[200px] font-mono text-ui-sm"
                 value={pasteContent}
-                onChange={(e) => setPasteContent(e.target.value)}
+                onChange={(e) => {
+                  setPasteContent(e.target.value);
+                  setFieldErrors((prev) => ({ ...prev, pasteContent: undefined }));
+                }}
                 placeholder={
                   "---\nname: demo\ndescription: …\n---\n\n# 手册正文"
                 }
               />
+              {fieldErrors.pasteContent ? (
+                <InlineError
+                  id="capability-paste-content-error"
+                  className="mt-1.5 block text-ui-sm text-danger"
+                >
+                  {fieldErrors.pasteContent}
+                </InlineError>
+              ) : null}
             </label>
           </div>
           <DialogFooter>
             <Button
               type="button"
               variant="outline"
-              onClick={() => setPasteOpen(false)}
+              onClick={() =>
+                confirmDiscard(pasteDirty, () => {
+                  setPasteOpen(false);
+                  setPasteName("");
+                  setPasteDesc("");
+                  setPasteContent("");
+                  setFieldErrors({});
+                })
+              }
             >
               取消
             </Button>
@@ -884,6 +1065,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
               type="button"
               variant="action"
               disabled={saving}
+              aria-busy={saving || undefined}
               onClick={() => void onPasteCreate()}
             >
               创建
@@ -893,7 +1075,18 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
       </Dialog>
 
       {/* url import */}
-      <Dialog open={urlOpen} onOpenChange={setUrlOpen}>
+      <Dialog
+        open={urlOpen}
+        onOpenChange={(open) => {
+          if (open) setUrlOpen(true);
+          else
+            confirmDiscard(Boolean(importUrl.trim()), () => {
+              setUrlOpen(false);
+              setImportUrl("");
+              setFieldErrors({});
+            });
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>在线导入</DialogTitle>
@@ -902,15 +1095,37 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
             支持 zip 直链，或 raw SKILL.md 文本 URL。
           </p>
           <Input
+            id="capability-import-url"
+            aria-invalid={Boolean(fieldErrors.importUrl) || undefined}
+            aria-describedby={
+              fieldErrors.importUrl ? "capability-import-url-error" : undefined
+            }
             value={importUrl}
-            onChange={(e) => setImportUrl(e.target.value)}
+            onChange={(e) => {
+              setImportUrl(e.target.value);
+              setFieldErrors((prev) => ({ ...prev, importUrl: undefined }));
+            }}
             placeholder="https://…/skill.zip 或 …/SKILL.md"
           />
+          {fieldErrors.importUrl ? (
+            <InlineError
+              id="capability-import-url-error"
+              className="mt-1.5 block text-ui-sm text-danger"
+            >
+              {fieldErrors.importUrl}
+            </InlineError>
+          ) : null}
           <DialogFooter>
             <Button
               type="button"
               variant="outline"
-              onClick={() => setUrlOpen(false)}
+              onClick={() =>
+                confirmDiscard(Boolean(importUrl.trim()), () => {
+                  setUrlOpen(false);
+                  setImportUrl("");
+                  setFieldErrors({});
+                })
+              }
             >
               取消
             </Button>
@@ -918,6 +1133,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
               type="button"
               variant="action"
               disabled={saving}
+              aria-busy={saving || undefined}
               onClick={() => void onImportUrl()}
             >
               导入
@@ -1069,7 +1285,18 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={mcpOpen} onOpenChange={setMcpOpen}>
+      <Dialog
+        open={mcpOpen}
+        onOpenChange={(open) => {
+          if (open) setMcpOpen(true);
+          else
+            confirmDiscard(mcpDirty, () => {
+              setMcpOpen(false);
+              setMcpSnapshot(null);
+              setFieldErrors({});
+            });
+        }}
+      >
         <DialogContent className="max-w-lg overflow-hidden">
           <DialogHeader>
             <DialogTitle>
@@ -1082,30 +1309,52 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
             <label className="text-ui-caption">
               mcpId
               <Input
+                id="capability-mcp-id"
+                aria-invalid={Boolean(fieldErrors.mcpId) || undefined}
+                aria-describedby={
+                  fieldErrors.mcpId ? "capability-mcp-id-error" : undefined
+                }
                 className="mt-1 font-mono"
                 value={mcpForm.mcpId}
                 disabled={mcpFormLocked || mcps.some((m) => m.mcpId === mcpForm.mcpId && !!m.id)}
-                onChange={(e) =>
-                  setMcpForm((f) => ({
-                    ...f,
-                    mcpId: e.target.value
-                  }))
-                }
+                onChange={(e) => {
+                  setMcpForm((f) => ({ ...f, mcpId: e.target.value }));
+                  setFieldErrors((prev) => ({ ...prev, mcpId: undefined }));
+                }}
               />
+              {fieldErrors.mcpId ? (
+                <InlineError
+                  id="capability-mcp-id-error"
+                  className="mt-1.5 block text-ui-sm text-danger"
+                >
+                  {fieldErrors.mcpId}
+                </InlineError>
+              ) : null}
             </label>
             <label className="text-ui-caption">
               名称
               <Input
+                id="capability-mcp-name"
+                aria-invalid={Boolean(fieldErrors.mcpName) || undefined}
+                aria-describedby={
+                  fieldErrors.mcpName ? "capability-mcp-name-error" : undefined
+                }
                 className="mt-1"
                 value={mcpForm.mcpName}
                 disabled={mcpFormLocked}
-                onChange={(e) =>
-                  setMcpForm((f) => ({
-                    ...f,
-                    mcpName: e.target.value
-                  }))
-                }
+                onChange={(e) => {
+                  setMcpForm((f) => ({ ...f, mcpName: e.target.value }));
+                  setFieldErrors((prev) => ({ ...prev, mcpName: undefined }));
+                }}
               />
+              {fieldErrors.mcpName ? (
+                <InlineError
+                  id="capability-mcp-name-error"
+                  className="mt-1.5 block text-ui-sm text-danger"
+                >
+                  {fieldErrors.mcpName}
+                </InlineError>
+              ) : null}
             </label>
             <label className="text-ui-caption">
               传输类型
@@ -1228,14 +1477,21 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
             <Button
               type="button"
               variant="outline"
-              onClick={() => setMcpOpen(false)}
+              onClick={() =>
+                confirmDiscard(mcpDirty, () => {
+                  setMcpOpen(false);
+                  setMcpSnapshot(null);
+                  setFieldErrors({});
+                })
+              }
             >
               取消
             </Button>
             <Button
               type="button"
-              variant="action"
+              variant={mcpDirty ? "action" : "action-outline"}
               disabled={saving || mcpFormLocked}
+              aria-busy={saving || undefined}
               onClick={() => void onSaveMcp()}
             >
               保存

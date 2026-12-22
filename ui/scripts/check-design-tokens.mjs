@@ -255,6 +255,59 @@ const scanFile = async (file) => {
   return violations;
 };
 
+/**
+ * 计数门禁（2026-12-22 表单治理批）：四类存量只降不升。
+ * 基线是落地当天的实测值；改小了就把基线一并改小，禁止调大。
+ * - fontMedium：font-medium 类 + CSS font-weight:500（防绕过类名计数）
+ * - xsLabel3：text-ui-xs(10px) 与 label-3 弱色同行（DESIGN §16 明文禁止新增）
+ * - rounded2xl：rounded-2xl(22px dialog 档) 串档使用
+ * - maxWOffLadder：容器阶梯（760/920/1180/1400 或 --container-*）外的 max-w
+ */
+const COUNT_BASELINES = {
+  fontMedium: 21,
+  xsLabel3: 0,
+  rounded2xl: 1,
+  maxWOffLadder: 77,
+};
+
+const countDebt = async (files) => {
+  const counts = { fontMedium: 0, xsLabel3: 0, rounded2xl: 0, maxWOffLadder: 0 };
+  for (const file of files) {
+    const name = rel(file);
+    if (name.endsWith(".test.ts") || name.endsWith(".test.tsx")) continue;
+    if (name === "global.css" || isSkipped(name)) continue;
+    // 先剥块注释：注释里引用类名（如 composer 例外说明）不算存量。
+    const text = (await readFile(file, "utf8")).replace(/\/\*[\s\S]*?\*\//g, "");
+    const lines = text.split("\n");
+    for (const line of lines) {
+      const code = line.trim();
+      if (code.startsWith("//") || code.startsWith("*") || code.startsWith("/*")) {
+        continue;
+      }
+      counts.fontMedium += [...line.matchAll(/\bfont-medium\b/g)].length;
+      counts.fontMedium += [...line.matchAll(/font-weight:\s*500\b/g)].length;
+      if (
+        line.includes("text-ui-xs") &&
+        /text-chat-text-muted|text-foreground-subtlest|text-text-faint|label-3|apple-label-3/.test(line)
+      ) {
+        counts.xsLabel3 += 1;
+      }
+      counts.rounded2xl += [...line.matchAll(/\brounded-2xl\b/g)].length;
+      for (const hit of line.matchAll(/max-w-\[([^\]]+)\]/g)) {
+        const value = hit[1];
+        if (value.includes("var(--container")) continue;
+        const px = value.match(/^(\d+)px$/);
+        if (px && ["760", "920", "1180", "1400"].includes(px[1])) continue;
+        counts.maxWOffLadder += 1;
+      }
+      counts.maxWOffLadder += [
+        ...line.matchAll(/\bmax-w-(?:xs|sm|md|lg|xl|2xl|3xl|4xl|5xl|6xl|7xl)\b/g),
+      ].length;
+    }
+  }
+  return counts;
+};
+
 const main = async () => {
   const files = await walk(ROOT);
   const violations = [];
@@ -291,8 +344,26 @@ const main = async () => {
     }
   });
 
+  const counts = await countDebt(files);
+  for (const [key, baseline] of Object.entries(COUNT_BASELINES)) {
+    if (counts[key] > baseline) {
+      violations.push({
+        file: "(计数门禁)",
+        line: 0,
+        text: `${key} ${counts[key]} > 基线 ${baseline}`,
+        hint: "存量只降不升：改掉新增处，或先清存量再把基线改小（禁止调大基线）",
+      });
+    }
+  }
+
   if (violations.length === 0) {
-    console.log(`✓ design tokens: 0 violations (${scanned} files scanned)`);
+    console.log(
+      `✓ design tokens: 0 violations (${scanned} files scanned; ` +
+        `counts fontMedium=${counts.fontMedium}/${COUNT_BASELINES.fontMedium} ` +
+        `xsLabel3=${counts.xsLabel3}/${COUNT_BASELINES.xsLabel3} ` +
+        `rounded2xl=${counts.rounded2xl}/${COUNT_BASELINES.rounded2xl} ` +
+        `maxWOffLadder=${counts.maxWOffLadder}/${COUNT_BASELINES.maxWOffLadder})`
+    );
     return;
   }
 

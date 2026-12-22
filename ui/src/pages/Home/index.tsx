@@ -30,6 +30,7 @@ import {
   setSessionId,
 } from "@/utils";
 import { toast } from "sonner";
+import { toastDeletedWithUndo, toastErrorWithRetry } from "@/lib/toastActions";
 import { confirm } from "@/components/ui/confirm-dialog";
 import {
   conversationHistoryApi,
@@ -1201,12 +1202,13 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
         patchSessionPinned(session.sessionId, result.pinnedAt);
       } catch (error) {
         patchSessionPinned(session.sessionId, previousPinnedAt);
-        toast.error(
+        toastErrorWithRetry(
           error instanceof Error
             ? error.message
             : nextPinned
               ? "置顶失败，请稍后重试"
-              : "取消置顶失败，请稍后重试"
+              : "取消置顶失败，请稍后重试",
+          () => void handlePinSession(session)
         );
       }
     },
@@ -1250,21 +1252,16 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
               })
               .catch((error) => {
                 restoreAll();
-                toast.error(
-                  error instanceof Error ? error.message : "删除失败，已恢复该会话"
+                toastErrorWithRetry(
+                  error instanceof Error ? error.message : "删除失败，已恢复该会话",
+                  () => handleDeleteSession(session)
                 );
               });
           }, 5000);
-          toast("会话已删除", {
-            duration: 5000,
-            action: {
-              label: "撤销",
-              onClick: () => {
-                undone = true;
-                clearTimeout(timer);
-                restoreAll();
-              },
-            },
+          toastDeletedWithUndo("会话已删除", () => {
+            undone = true;
+            clearTimeout(timer);
+            restoreAll();
           });
         },
       });

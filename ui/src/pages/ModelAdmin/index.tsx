@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { Check, Cpu, Info, Plus, Trash2, Zap } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { confirm } from "@/components/ui/confirm-dialog";
+import { InlineError } from "@/components/ui/alert";
+import { focusFirstInvalidField, isFormDirty } from "@/lib/formGovernance";
+import { toastDeletedWithUndo, toastErrorWithRetry } from "@/lib/toastActions";
 
 import WorkspaceAdminHeader from "@/components/WorkspaceAdminHeader";
 import { Badge } from "@/components/ui/badge";
@@ -121,18 +124,42 @@ function toEditor(model: LlmModelRecord, api?: LlmApiRecord): EditorState {
   };
 }
 
+type ModelFieldErrors = Partial<
+  Record<"modelId" | "modelName" | "baseUrl" | "apiKey" | "responsesPath", string>
+>;
+
+/** 校验文案用界面标签名，不用内部字段名；错误贴字段渲染并聚焦首错。 */
+function validateModelForm(
+  state: EditorState,
+  requireApiKey: boolean
+): ModelFieldErrors {
+  const errors: ModelFieldErrors = {};
+  if (!state.modelName.trim()) errors.modelName = "模型标识（上游 model）必填";
+  if (!state.modelId.trim()) errors.modelId = "模型 ID 必填";
+  if (!state.baseUrl.trim()) errors.baseUrl = "Base URL 必填";
+  if (requireApiKey && !state.apiKey.trim()) errors.apiKey = "API Key 必填";
+  if (state.apiMode === "responses" && !state.responsesPath.trim()) {
+    errors.responsesPath = "Responses 路径必填";
+  }
+  return errors;
+}
+
 function Field({
   label,
   hint,
   children,
   className,
   required,
+  error,
+  errorId,
 }: {
   label: string;
   hint?: string;
   children: React.ReactNode;
   className?: string;
   required?: boolean;
+  error?: string;
+  errorId?: string;
 }) {
   return (
     <label className={cn("block", className)}>
@@ -143,7 +170,13 @@ function Field({
         ) : null}
       </span>
       {children}
-      {hint ? <span className="workspace-admin-field-hint mt-1.5">{hint}</span> : null}
+      {error ? (
+        <InlineError id={errorId} className="mt-1.5 block text-ui-sm text-danger">
+          {error}
+        </InlineError>
+      ) : hint ? (
+        <span className="workspace-admin-field-hint mt-1.5">{hint}</span>
+      ) : null}
     </label>
   );
 }
@@ -169,6 +202,32 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [addForm, setAddForm] = useState<EditorState>(() => EMPTY_EDITOR());
+  // dirty 防护：与已保存/打开时快照比对，切换/关闭前确认，保存钮高亮。
+  const [editorSnapshot, setEditorSnapshot] = useState<EditorState | null>(null);
+  const [addSnapshot, setAddSnapshot] = useState<EditorState | null>(null);
+  const [editorErrors, setEditorErrors] = useState<ModelFieldErrors>({});
+  const [addErrors, setAddErrors] = useState<ModelFieldErrors>({});
+  const editorFormRef = useRef<HTMLDivElement>(null);
+  const addFormRef = useRef<HTMLDivElement>(null);
+  const editorDirty = isFormDirty(editor, editorSnapshot);
+  const addDirty = addOpen && isFormDirty(addForm, addSnapshot);
+
+  const confirmDiscard = useCallback(
+    (dirty: boolean, onDiscard: () => void) => {
+      if (!dirty) {
+        onDiscard();
+        return;
+      }
+      confirm({
+        title: "放弃未保存修改？",
+        content: "当前表单有未保存的修改，继续将丢弃这些修改。",
+        okText: "放弃修改",
+        danger: true,
+        onOk: onDiscard,
+      });
+    },
+    []
+  );
   const { reduce } = useMotionConfig();
 
   const apiMap = useMemo(() => {
@@ -183,7 +242,11 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
   );
 
   const refresh = useCallback(
-    async (keepId?: string, preferredModelId?: string) => {
+    async (
+      keepId?: string,
+      preferredModelId?: string,
+      preserveEditor = false
+    ) => {
       setLoading(true);
       try {
         let nextModels: LlmModelRecord[];
@@ -229,17 +292,23 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
         } else if (nextModels[0]) {
           prefer = modelKey(nextModels[0]);
         }
-        setSelectedId(prefer);
-        if (prefer) {
-          const hit = nextModels.find((m) => modelKey(m) === prefer);
-          const api = hit && !readOnly
-            ? nextApis.find((a) => a.apiId === hit.apiId)
-            : undefined;
-          setEditor(hit ? toEditor(hit, api) : null);
-        } else {
-          setEditor(null);
+        if (!preserveEditor) {
+          setSelectedId(prefer);
+          if (prefer) {
+            const hit = nextModels.find((m) => modelKey(m) === prefer);
+            const api = hit && !readOnly
+              ? nextApis.find((a) => a.apiId === hit.apiId)
+              : undefined;
+            const nextEditor = hit ? toEditor(hit, api) : null;
+            setEditor(nextEditor);
+            setEditorSnapshot(nextEditor);
+            setEditorErrors({});
+          } else {
+            setEditor(null);
+            setEditorSnapshot(null);
+          }
+          setTestResult(null);
         }
-        setTestResult(null);
         setLoadError(null);
       } catch (error) {
         setLoadError(
@@ -257,10 +326,16 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
   }, [refresh]);
 
   const select = (modelId: string) => {
-    setSelectedId(modelId);
-    setTestResult(null);
-    const hit = models.find((m) => modelKey(m) === modelId);
-    setEditor(hit ? toEditor(hit, apiMap.get(hit.apiId)) : null);
+    if (modelId === selectedId) return;
+    confirmDiscard(editorDirty, () => {
+      setSelectedId(modelId);
+      setTestResult(null);
+      const hit = models.find((m) => modelKey(m) === modelId);
+      const nextEditor = hit ? toEditor(hit, apiMap.get(hit.apiId)) : null;
+      setEditor(nextEditor);
+      setEditorSnapshot(nextEditor);
+      setEditorErrors({});
+    });
   };
 
   const patchEditor = (patch: Partial<EditorState>) => {
@@ -272,6 +347,24 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
         }
         : prev,
     );
+    setEditorErrors((prev) => {
+      const next = { ...prev };
+      (Object.keys(patch) as Array<keyof ModelFieldErrors>).forEach((key) => {
+        delete next[key];
+      });
+      return next;
+    });
+  };
+
+  const patchAdd = (patch: Partial<EditorState>) => {
+    setAddForm((prev) => ({ ...prev, ...patch }));
+    setAddErrors((prev) => {
+      const next = { ...prev };
+      (Object.keys(patch) as Array<keyof ModelFieldErrors>).forEach((key) => {
+        delete next[key];
+      });
+      return next;
+    });
   };
 
   const applyProvider = (target: "editor" | "add", providerId: string) => {
@@ -287,11 +380,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
       completionsPath: preset.completionsPath,
     };
     if (target === "editor") patchEditor(patch);
-    else
-      setAddForm((f) => ({
-        ...f,
-        ...patch,
-      }));
+    else patchAdd(patch);
   };
 
   const toPayload = (state: EditorState): LlmModelUpsertPayload => ({
@@ -319,16 +408,10 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
 
   const onSave = async () => {
     if (!editor || readOnly) return;
-    if (!editor.modelId.trim() || !editor.modelName.trim()) {
-      toast.error("模型 ID 与上游模型名必填");
-      return;
-    }
-    if (!editor.baseUrl.trim()) {
-      toast.error("Base URL 必填");
-      return;
-    }
-    if (editor.apiMode === "responses" && !editor.responsesPath.trim()) {
-      toast.error("Responses 模式下 Responses 路径必填");
+    const errors = validateModelForm(editor, false);
+    setEditorErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      focusFirstInvalidField(editorFormRef.current);
       return;
     }
     setSaving(true);
@@ -340,23 +423,20 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
       toast.success("模型已保存，下一轮对话生效");
       await refresh(editor.id == null ? undefined : String(editor.id));
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "保存失败");
+      toastErrorWithRetry(
+        error instanceof Error ? error.message : "保存失败",
+        () => void onSave()
+      );
     } finally {
       setSaving(false);
     }
   };
 
   const onAdd = async () => {
-    if (!addForm.modelId.trim() || !addForm.modelName.trim()) {
-      toast.error("模型 ID 与上游模型名必填");
-      return;
-    }
-    if (!addForm.baseUrl.trim() || !addForm.apiKey.trim()) {
-      toast.error("Base URL 与 API Key 必填");
-      return;
-    }
-    if (addForm.apiMode === "responses" && !addForm.responsesPath.trim()) {
-      toast.error("Responses 模式下 Responses 路径必填");
+    const errors = validateModelForm(addForm, true);
+    setAddErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      focusFirstInvalidField(addFormRef.current);
       return;
     }
     setSaving(true);
@@ -373,9 +453,14 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
       toast.success("已新增模型，可直接在对话中选用");
       setAddOpen(false);
       setAddForm(EMPTY_EDITOR());
+      setAddSnapshot(null);
+      setAddErrors({});
       await refresh(undefined, payload.modelId);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "新增失败");
+      toastErrorWithRetry(
+        error instanceof Error ? error.message : "新增失败",
+        () => void onAdd()
+      );
     } finally {
       setSaving(false);
     }
@@ -388,28 +473,66 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
     const modelId = model.id;
     confirm({
       title: "删除模型",
-      content: `确认删除「${model.modelId}」配置 #${model.id}？若无其它模型共用其 API，将一并删除凭据配置。`,
+      content: `确认删除「${model.modelId}」配置 #${model.id}？删除后可在提示里撤销；若无其它模型共用其 API，将一并删除凭据配置。`,
       okText: "删除",
       danger: true,
-      onOk: async () => {
-        try {
-          const apiId = model.apiId;
-          await llmModelAdminApi.deleteModel(modelId);
-          if (apiId) {
-            const stillUsed = models.some(
-              (m) => m.apiId === apiId && m.id !== model.id,
-            );
-            if (!stillUsed) {
-              await llmModelAdminApi.deleteApi(apiId).catch(() => undefined);
-            }
-          }
-          toast.success("已删除");
-          await refresh();
-        } catch (error) {
-          toast.error(
-            error instanceof Error ? error.message : "删除失败",
-          );
+      onOk: () => {
+        // 撤销窗口内不发删除请求：先本地移除，点撤销原样恢复，
+        // 窗口结束才真删，失败整体恢复并给重试。
+        const prevModels = models;
+        const prevSelectedId = selectedId;
+        const prevEditor = editor;
+        const prevSnapshot = editorSnapshot;
+        const remaining = models.filter((m) => m.id !== modelId);
+        setModels(remaining);
+        if (selectedId === modelKey(model)) {
+          const next = remaining[0];
+          setSelectedId(next ? modelKey(next) : "");
+          const nextEditor = next
+            ? toEditor(next, apiMap.get(next.apiId))
+            : null;
+          setEditor(nextEditor);
+          setEditorSnapshot(nextEditor);
+          setEditorErrors({});
         }
+        const restore = () => {
+          setModels(prevModels);
+          setSelectedId(prevSelectedId);
+          setEditor(prevEditor);
+          setEditorSnapshot(prevSnapshot);
+        };
+        let undone = false;
+        const timer = window.setTimeout(() => {
+          if (undone) return;
+          void (async () => {
+            try {
+              const apiId = model.apiId;
+              await llmModelAdminApi.deleteModel(modelId);
+              if (apiId) {
+                const stillUsed = prevModels.some(
+                  (m) => m.apiId === apiId && m.id !== model.id,
+                );
+                if (!stillUsed) {
+                  await llmModelAdminApi.deleteApi(apiId).catch(() => undefined);
+                }
+              }
+              await refresh(undefined, undefined, editorDirty);
+            } catch (error) {
+              restore();
+              toastErrorWithRetry(
+                error instanceof Error
+                  ? error.message
+                  : "删除失败，已恢复该模型",
+                () => onDelete(model)
+              );
+            }
+          })();
+        }, 5000);
+        toastDeletedWithUndo("模型已删除", () => {
+          undone = true;
+          window.clearTimeout(timer);
+          restore();
+        });
       },
     });
   };
@@ -452,7 +575,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
       if (!result.ok) {
         toast.warning(result.error || "Responses 探测失败");
       }
-      await refresh(String(editor.id));
+      await refresh(String(editor.id), undefined, editorDirty);
     } catch (error) {
       setTestResult({
         ok: false,
@@ -481,7 +604,10 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
             type="button"
             variant="action"
             onClick={() => {
-              setAddForm(EMPTY_EDITOR());
+              const empty = EMPTY_EDITOR();
+              setAddForm(empty);
+              setAddSnapshot(empty);
+              setAddErrors({});
               setAddOpen(true);
             }}
           >
@@ -514,8 +640,11 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                 type="button"
                 variant="action-outline"
                 size="sm"
-                onClick={() => void refresh()}
+                onClick={() =>
+                  confirmDiscard(editorDirty, () => void refresh())
+                }
                 disabled={loading}
+                aria-busy={loading || undefined}
               >
                 重试
               </Button>
@@ -533,11 +662,11 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                   </div>
                 </div>
               </div>
-              <div className="workspace-admin-list">
+              <div className="workspace-admin-list" aria-busy={loading || undefined}>
                 {loading && models.length === 0 ? (
                   <div className="workspace-admin-empty">
                     <Spinner className="mr-2 h-4 w-4" />
-                    加载中…
+                    <span role="status">加载中…</span>
                   </div>
                 ) : null}
                 {models.map((m) => {
@@ -625,14 +754,30 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                 })}
                 {!loading && !loadError && models.length === 0 ? (
                   <div className="workspace-admin-empty">
-                    暂无模型，点击右上角「新增模型」
+                    <p>暂无模型</p>
+                    <Button
+                      type="button"
+                      variant="action-outline"
+                      size="sm"
+                      className="mt-2"
+                      onClick={() => {
+                        const empty = EMPTY_EDITOR();
+                        setAddForm(empty);
+                        setAddSnapshot(empty);
+                        setAddErrors({});
+                        setAddOpen(true);
+                      }}
+                    >
+                      <Plus className="size-[15px]" />
+                      新增模型
+                    </Button>
                   </div>
                 ) : null}
               </div>
             </aside>
 
             {editor && selected ? (
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1" ref={editorFormRef}>
                 <section aria-label="连接配置">
                   <div className="flex flex-row items-center justify-between gap-2.5 border-b border-line px-1 py-3.5">
                     <div>
@@ -641,6 +786,15 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                       </div>
                       <div className="workspace-admin-panel-subtitle">
                         {editor.modelId} · 修改后下一轮对话生效
+                        {editorDirty ? (
+                          <span className="ml-2 inline-flex items-center gap-1 text-danger">
+                            <span
+                              aria-hidden="true"
+                              className="size-1.5 rounded-full bg-danger"
+                            />
+                            未保存
+                          </span>
+                        ) : null}
                       </div>
                     </div>
                     <div className="flex items-center gap-2.5">
@@ -685,8 +839,19 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                         </select>
                       </Field>
                       {editor.apiMode === "responses" ? (
-                        <Field label="Responses 路径">
+                        <Field
+                          label="Responses 路径"
+                          error={editorErrors.responsesPath}
+                          errorId="model-editor-responses-path-error"
+                        >
                           <Input
+                            id="model-editor-responses-path"
+                            aria-invalid={Boolean(editorErrors.responsesPath) || undefined}
+                            aria-describedby={
+                              editorErrors.responsesPath
+                                ? "model-editor-responses-path-error"
+                                : undefined
+                            }
                             value={editor.responsesPath}
                             disabled={editorLocked}
                             className="h-10 font-mono text-ui-caption"
@@ -730,6 +895,8 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                     <div className="mt-4">
                       <Field
                         label="Base URL"
+                        error={editorErrors.baseUrl}
+                        errorId="model-editor-base-url-error"
                         hint={
                           editor.providerId !== "custom"
                             ? "由所选服务商预设；改成「自定义」可手填代理地址"
@@ -737,6 +904,13 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                         }
                       >
                         <Input
+                          id="model-editor-base-url"
+                          aria-invalid={Boolean(editorErrors.baseUrl) || undefined}
+                          aria-describedby={
+                            editorErrors.baseUrl
+                              ? "model-editor-base-url-error"
+                              : undefined
+                          }
                           value={editor.baseUrl}
                           readOnly={editorLocked || editor.providerId !== "custom"}
                           className={cn(
@@ -756,8 +930,17 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                         label="模型标识（上游 model）"
                         className="sm:col-span-2"
                         hint="与厂商文档逐字一致，如 grok-4.5 / gpt-4o"
+                        error={editorErrors.modelName}
+                        errorId="model-editor-model-name-error"
                       >
                         <Input
+                          id="model-editor-model-name"
+                          aria-invalid={Boolean(editorErrors.modelName) || undefined}
+                          aria-describedby={
+                            editorErrors.modelName
+                              ? "model-editor-model-name-error"
+                              : undefined
+                          }
                           value={editor.modelName}
                           disabled={editorLocked}
                           className="h-10 font-mono text-ui-caption"
@@ -770,8 +953,19 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                           }
                         />
                       </Field>
-                      <Field label="模型 ID（业务主键，对话引用）">
+                      <Field
+                        label="模型 ID（业务主键，对话引用）"
+                        error={editorErrors.modelId}
+                        errorId="model-editor-model-id-error"
+                      >
                         <Input
+                          id="model-editor-model-id"
+                          aria-invalid={Boolean(editorErrors.modelId) || undefined}
+                          aria-describedby={
+                            editorErrors.modelId
+                              ? "model-editor-model-id-error"
+                              : undefined
+                          }
                           value={editor.modelId}
                           disabled
                           className="h-10 bg-surface-sunken font-mono text-ui-caption text-text-muted"
@@ -909,18 +1103,44 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                     ) : null}
                     <Button
                       type="button"
-                      variant="action" className="ml-auto"
+                      variant={editorDirty ? "action" : "action-outline"}
+                      className="ml-auto"
                       disabled={saving || editorLocked}
+                      aria-busy={saving || undefined}
+                      aria-label={
+                        editorDirty ? "保存模型（有未保存修改）" : "保存模型"
+                      }
                       onClick={() => void onSave()}
                     >
+                      {editorDirty && !saving ? (
+                        <span
+                          aria-hidden="true"
+                          className="size-1.5 rounded-full bg-current"
+                        />
+                      ) : null}
                       {saving ? "保存中…" : "保存模型"}
                     </Button>
                   </div>
                 </section>
               </div>
             ) : (
-              <div className="workspace-admin-panel flex min-h-[280px] items-center justify-center border-dashed bg-surface p-12 text-center">
-                选择左侧模型，或点击「新增模型」
+              <div className="workspace-admin-panel flex min-h-[280px] flex-col items-center justify-center gap-3 border-dashed bg-surface p-12 text-center">
+                <p>选择左侧模型，或新增一个模型</p>
+                <Button
+                  type="button"
+                  variant="action-outline"
+                  size="sm"
+                  onClick={() => {
+                    const empty = EMPTY_EDITOR();
+                    setAddForm(empty);
+                    setAddSnapshot(empty);
+                    setAddErrors({});
+                    setAddOpen(true);
+                  }}
+                >
+                  <Plus className="size-[15px]" />
+                  新增模型
+                </Button>
               </div>
             )}
           </div>
@@ -928,12 +1148,26 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
       </div>
 
       {/* 新增模型 Dialog（对齐参考 openFormModal） */}
-      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+      <Dialog
+        open={addOpen}
+        onOpenChange={(open) => {
+          if (open) {
+            setAddOpen(true);
+            return;
+          }
+          confirmDiscard(addDirty, () => {
+            setAddOpen(false);
+            setAddForm(EMPTY_EDITOR());
+            setAddSnapshot(null);
+            setAddErrors({});
+          });
+        }}
+      >
         <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>新增模型</DialogTitle>
           </DialogHeader>
-          <div className="grid gap-4 py-2">
+          <div className="grid gap-4 py-2" ref={addFormRef}>
             <Field
               label="接口协议"
               hint="Responses 需填写真实路径，创建后到详情执行探测"
@@ -942,10 +1176,9 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                 className="workspace-admin-select"
                 value={addForm.apiMode}
                 onChange={(e) =>
-                  setAddForm((f) => ({
-                    ...f,
+                  patchAdd({
                     apiMode: e.target.value as EditorState["apiMode"],
-                  }))
+                  })
                 }
               >
                 <option value="responses">Responses</option>
@@ -965,8 +1198,18 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                 ))}
               </select>
             </Field>
-            <Field label="Base URL" required>
+            <Field
+              label="Base URL"
+              required
+              error={addErrors.baseUrl}
+              errorId="model-add-base-url-error"
+            >
               <Input
+                id="model-add-base-url"
+                aria-invalid={Boolean(addErrors.baseUrl) || undefined}
+                aria-describedby={
+                  addErrors.baseUrl ? "model-add-base-url-error" : undefined
+                }
                 value={addForm.baseUrl}
                 readOnly={addForm.providerId !== "custom"}
                 className={cn(
@@ -974,67 +1217,92 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                   addForm.providerId !== "custom" &&
                     "bg-surface-sunken",
                 )}
-                onChange={(e) =>
-                  setAddForm((f) => ({
-                    ...f,
-                    baseUrl: e.target.value,
-                  }))
-                }
+                onChange={(e) => patchAdd({ baseUrl: e.target.value })}
               />
             </Field>
-            <Field label="模型标识（上游 model）" required>
+            <Field
+              label="模型标识（上游 model）"
+              required
+              error={addErrors.modelName}
+              errorId="model-add-model-name-error"
+            >
               <Input
+                id="model-add-model-name"
+                aria-invalid={Boolean(addErrors.modelName) || undefined}
+                aria-describedby={
+                  addErrors.modelName ? "model-add-model-name-error" : undefined
+                }
                 value={addForm.modelName}
                 className="font-mono text-ui-caption"
                 placeholder="与厂商文档逐字一致"
                 onChange={(e) => {
                   const modelName = e.target.value;
-                  setAddForm((f) => ({
-                    ...f,
+                  patchAdd({
                     modelName,
-                    modelId: f.modelId || modelName,
-                  }));
+                    modelId: addForm.modelId || modelName,
+                  });
                 }}
               />
             </Field>
-            <Field label="模型 ID" required>
+            <Field
+              label="模型 ID"
+              required
+              error={addErrors.modelId}
+              errorId="model-add-model-id-error"
+            >
               <Input
+                id="model-add-model-id"
+                aria-invalid={Boolean(addErrors.modelId) || undefined}
+                aria-describedby={
+                  addErrors.modelId ? "model-add-model-id-error" : undefined
+                }
                 value={addForm.modelId}
                 className="font-mono text-ui-caption"
                 placeholder="业务主键，对话可引用"
-                onChange={(e) =>
-                  setAddForm((f) => ({
-                    ...f,
-                    modelId: e.target.value,
-                  }))
-                }
+                onChange={(e) => patchAdd({ modelId: e.target.value })}
               />
             </Field>
-            <Field label="API Key" required>
+            <Field
+              label="API Key"
+              required
+              error={addErrors.apiKey}
+              errorId="model-add-api-key-error"
+            >
               <Input
+                id="model-add-api-key"
+                aria-invalid={Boolean(addErrors.apiKey) || undefined}
+                aria-describedby={
+                  addErrors.apiKey ? "model-add-api-key-error" : undefined
+                }
                 type="password"
                 value={addForm.apiKey}
                 className="font-mono text-ui-caption"
                 placeholder="sk-…"
                 onChange={(e) =>
-                  setAddForm((f) => ({
-                    ...f,
-                    apiKey: e.target.value,
-                  }))
+                  patchAdd({ apiKey: e.target.value })
                 }
               />
             </Field>
             {addForm.apiMode === "responses" ? (
-              <Field label="Responses 路径" required>
+              <Field
+                label="Responses 路径"
+                required
+                error={addErrors.responsesPath}
+                errorId="model-add-responses-path-error"
+              >
                 <Input
+                  id="model-add-responses-path"
+                  aria-invalid={Boolean(addErrors.responsesPath) || undefined}
+                  aria-describedby={
+                    addErrors.responsesPath
+                      ? "model-add-responses-path-error"
+                      : undefined
+                  }
                   value={addForm.responsesPath}
                   className="font-mono text-ui-caption"
                   placeholder="/responses"
                   onChange={(e) =>
-                    setAddForm((f) => ({
-                      ...f,
-                      responsesPath: e.target.value,
-                    }))
+                    patchAdd({ responsesPath: e.target.value })
                   }
                 />
               </Field>
@@ -1043,12 +1311,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
               <Checkbox
                 checked={addForm.isFallback}
                 disabled={readOnly}
-                onCheckedChange={(checked) =>
-                  setAddForm((f) => ({
-                    ...f,
-                    isFallback: checked === true,
-                  }))
-                }
+                onCheckedChange={(checked) => patchAdd({ isFallback: checked === true })}
               >
                 备用模型
               </Checkbox>
@@ -1060,12 +1323,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
               <Checkbox
                 checked={addForm.supportsImage === 1}
                 disabled={readOnly}
-                onCheckedChange={(checked) =>
-                  setAddForm((f) => ({
-                    ...f,
-                    supportsImage: checked === true ? 1 : 0,
-                  }))
-                }
+                onCheckedChange={(checked) => patchAdd({ supportsImage: checked === true ? 1 : 0 })}
               >
                 支持图片输入
               </Checkbox>
@@ -1077,12 +1335,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
               <Input
                 value={addForm.completionsPath}
                 className="font-mono text-ui-caption"
-                onChange={(e) =>
-                  setAddForm((f) => ({
-                    ...f,
-                    completionsPath: e.target.value,
-                  }))
-                }
+                onChange={(e) => patchAdd({ completionsPath: e.target.value })}
               />
             </Field>
           </div>
@@ -1090,14 +1343,22 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
             <Button
               type="button"
               variant="outline"
-              onClick={() => setAddOpen(false)}
+              onClick={() =>
+                confirmDiscard(addDirty, () => {
+                  setAddOpen(false);
+                  setAddForm(EMPTY_EDITOR());
+                  setAddSnapshot(null);
+                  setAddErrors({});
+                })
+              }
             >
               取消
             </Button>
             <Button
               type="button"
-              variant="action"
+              variant={addDirty ? "action" : "action-outline"}
               disabled={saving}
+              aria-busy={saving || undefined}
               onClick={() => void onAdd()}
             >
               {saving ? "提交中…" : "创建"}

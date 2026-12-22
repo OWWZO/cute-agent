@@ -27,8 +27,10 @@ import {
   Network,
   Monitor,
   Moon,
+  Pencil,
   Pin,
   Sun,
+  Trash2,
 } from "lucide-react";
 import {
   setThemePreference,
@@ -44,12 +46,20 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SimpleTooltip } from "@/components/ui/tooltip";
+import { SearchField } from "@/components/ui/search-field";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import { Link } from "react-router-dom";
 import type { ConversationSessionItem } from "@/services/agentConversation";
 import type { SessionTreeNode } from "@/utils/sessionTree";
 import type { AuthUser } from "@/stores/auth";
 import { ROUTES } from "@/router/routes";
 import { toast } from "sonner";
+import { toastErrorWithRetry } from "@/lib/toastActions";
 import TaskFileSidebar, { type WorkspaceFileItem } from "@/components/ActionView/TaskFileSidebar";
 
 import ConversationSessionActionMenu from "./ConversationSessionActionMenu";
@@ -509,6 +519,8 @@ const ConversationSidebar = memo(function ConversationSidebar(
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
+  // 搜索键盘导航高亮下标：方向键移动、回车打开高亮（无高亮开第一条）。
+  const [searchHighlightIndex, setSearchHighlightIndex] = useState(0);
   const [hoveredSessionId, setHoveredSessionId] = useState<string | null>(null);
   // 导航 / 新建 / 搜索等侧栏 chrome 的 hover 与会话行同源走 JS 状态，
   // 不用被 @media (hover: hover) 门控的 CSS hover: 变体。
@@ -539,6 +551,9 @@ const ConversationSidebar = memo(function ConversationSidebar(
 
   const searching = Boolean(searchQuery.trim());
   const filteredSessions = searching ? (searchResults ?? []) : recentSessions;
+  useEffect(() => {
+    setSearchHighlightIndex(0);
+  }, [searchQuery]);
   // 搜索态不分组（结果按相关性/时间混排，组头会误导）；常态按日期分组，
   // 组头作为普通行进虚拟列表，估高/钉住逻辑统一走 rows。
   const listRows: SidebarListRow<ConversationSessionItem>[] = searching
@@ -643,23 +658,63 @@ const ConversationSidebar = memo(function ConversationSidebar(
     if (searchOpen) searchInputRef.current?.focus();
   }, [searchOpen]);
 
+  // Cmd/Ctrl+K：打开侧栏搜索并聚焦全选（placeholder 标 ⌘K 让它可发现）。
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        event.key.toLowerCase() === "k"
+      ) {
+        // 弹窗打开时不抢焦点到侧栏搜索。
+        if (document.querySelector('[role="dialog"], [role="alertdialog"]')) {
+          return;
+        }
+        event.preventDefault();
+        setSearchOpen(true);
+        requestAnimationFrame(() => {
+          searchInputRef.current?.focus();
+          searchInputRef.current?.select();
+        });
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const handleSearchKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
-      if (event.key === "Escape") {
-        setSearchOpen(false);
-        clearSearch();
+      if (event.nativeEvent.isComposing) return;
+      if (event.key === "Enter") {
+        const target =
+          filteredSessions[searchHighlightIndex] ?? filteredSessions[0];
+        if (target) {
+          event.preventDefault();
+          onSelectSession(target);
+        }
+        return;
+      }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        if (filteredSessions.length === 0) return;
+        event.preventDefault();
+        const delta = event.key === "ArrowDown" ? 1 : -1;
+        const next =
+          (searchHighlightIndex + delta + filteredSessions.length) %
+          filteredSessions.length;
+        setSearchHighlightIndex(next);
+        const target = filteredSessions[next];
+        setHoveredSessionId(target.sessionId);
+        setFocusedSessionId(target.sessionId);
+        requestAnimationFrame(() => {
+          recentSessionsListRef.current
+            ?.querySelector<HTMLElement>(
+              `[data-session-id="${CSS.escape(target.sessionId)}"]`
+            )
+            ?.scrollIntoView({ block: "nearest" });
+        });
       }
     },
-    [clearSearch]
-  );
-
-  const handleSearchChange = useCallback(
-    (event: React.ChangeEvent<HTMLInputElement>) => {
-      const nextQuery = event.target.value;
-      setSearchQuery(nextQuery);
-      onSearchSessions(nextQuery);
-    },
-    [onSearchSessions]
+    [filteredSessions, onSelectSession, searchHighlightIndex]
   );
 
   const handleRecentSessionsScroll = useCallback(() => {
@@ -745,12 +800,24 @@ const ConversationSidebar = memo(function ConversationSidebar(
     });
   }, [onRenameSession]);
 
+  const restoreRenameFocus = useCallback((sessionId: string) => {
+    requestAnimationFrame(() => {
+      recentSessionsListRef.current
+        ?.querySelector<HTMLElement>(
+          `[data-session-id="${CSS.escape(sessionId)}"] [data-session-row-button]`
+        )
+        ?.focus();
+    });
+  }, []);
+
   const cancelRename = useCallback(() => {
     if (renameSubmittingRef.current) {
       return;
     }
+    const sessionId = renaming?.sessionId;
     setRenaming(null);
-  }, []);
+    if (sessionId) restoreRenameFocus(sessionId);
+  }, [renaming, restoreRenameFocus]);
 
   const commitRename = useCallback(
     async (source: "enter" | "blur" = "enter") => {
@@ -768,10 +835,9 @@ const ConversationSidebar = memo(function ConversationSidebar(
         return;
       }
       if (nextTitle === originalTitle.trim()) {
-        if (source === "enter") {
-          toast.warning("标题未修改");
-        }
+        // 无操作不训人：直接退出编辑态，焦点归还该行。
         setRenaming(null);
+        if (source === "enter") restoreRenameFocus(sessionId);
         return;
       }
       if (!onRenameSession) {
@@ -782,14 +848,16 @@ const ConversationSidebar = memo(function ConversationSidebar(
       renameSubmittingRef.current = true;
       setRenameSubmitting(true);
       // 先关编辑框，让乐观标题直接上行；失败再带着草稿重新打开。
+      // 标题变化本身可见，不再弹成功 toast。
       setRenaming(null);
+      if (source === "enter") restoreRenameFocus(sessionId);
       try {
         await onRenameSession(sessionId, nextTitle);
-        toast.success("已重命名");
       } catch (error) {
         console.error("重命名会话失败", error);
-        toast.error(
-          error instanceof Error ? error.message : "重命名失败，请稍后重试"
+        toastErrorWithRetry(
+          error instanceof Error ? error.message : "重命名失败，请稍后重试",
+          () => void commitRename("enter")
         );
         setRenaming({ sessionId, originalTitle, draft: nextTitle });
       } finally {
@@ -797,7 +865,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
         setRenameSubmitting(false);
       }
     },
-    [onRenameSession, renaming]
+    [onRenameSession, renaming, restoreRenameFocus]
   );
 
 
@@ -832,9 +900,11 @@ const ConversationSidebar = memo(function ConversationSidebar(
       />
     );
 
+    const canManageFeatured = canFeatureConversationSession(session);
     return (
+      <ContextMenu key={session.sessionId}>
+      <ContextMenuTrigger asChild>
       <div
-        key={session.sessionId}
         data-session-id={session.sessionId}
         className="relative"
         onMouseEnter={() => setHoveredSessionId(session.sessionId)}
@@ -901,6 +971,8 @@ const ConversationSidebar = memo(function ConversationSidebar(
               disabled={renameSubmitting}
               maxLength={80}
               aria-label="重命名会话"
+              onFocus={(e) => e.currentTarget.select()}
+              onContextMenu={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
               onMouseDown={(e) => e.stopPropagation()}
               onChange={(e) => {
@@ -931,12 +1003,26 @@ const ConversationSidebar = memo(function ConversationSidebar(
               }}
               className="min-w-0 flex-1 rounded border border-chat-border bg-chat-surface px-1.5 py-0.5 text-ui-base font-normal text-chat-text outline-none focus:border-chat-accent"
             />
+              {renaming.draft.length >= 72 ? (
+                <span
+                  aria-live="polite"
+                  className="shrink-0 text-ui-sm tabular-nums text-chat-text-soft"
+                >
+                  {renaming.draft.length}/80
+                </span>
+              ) : null}
             </>
           ) : (
             <button
               type="button"
+              data-session-row-button
               aria-current={isActive ? "true" : undefined}
               onClick={() => onSelectSession(session)}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                startRename(session);
+              }}
+              title="双击重命名"
               className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 self-stretch text-left"
             >
               {statusDotNode}
@@ -1037,6 +1123,44 @@ const ConversationSidebar = memo(function ConversationSidebar(
         ) : null}
 
       </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent
+        className="w-44"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <ContextMenuItem
+          disabled={!canManageFeatured}
+          onSelect={() => handleManageFeatured(session)}
+        >
+          <Star className="h-3.5 w-3.5" />
+          <span className="flex min-w-0 flex-col">
+            <span>设为精品</span>
+            {!canManageFeatured ? (
+              <span className="text-ui-sm leading-tight text-chat-text-soft">
+                {session.bindingId
+                  ? "QQ 会话不能设为精品"
+                  : "请先让该会话至少产生一轮内容，再设为精品"}
+              </span>
+            ) : null}
+          </span>
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => startRename(session)}>
+          <Pencil className="h-3.5 w-3.5" />
+          <span>重命名</span>
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => handlePinSession(session)}>
+          <Pin className="h-3.5 w-3.5" />
+          <span>{session.pinnedAt ? "取消置顶" : "置顶"}</span>
+        </ContextMenuItem>
+        <ContextMenuItem
+          variant="destructive"
+          onSelect={() => handleDeleteSession(session)}
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+          <span>删除</span>
+        </ContextMenuItem>
+      </ContextMenuContent>
+      </ContextMenu>
     );
   };
 
@@ -1071,7 +1195,9 @@ const ConversationSidebar = memo(function ConversationSidebar(
                     ? "bg-sidebar-hover text-chat-text"
                     : "text-chat-text-soft"
                 )}
-                aria-label="搜索"
+                aria-label="搜索会话（⌘K）"
+                aria-keyshortcuts="Meta+K Control+K"
+                title="搜索会话 ⌘K"
               >
                 <Search className="h-[18px] w-[18px]" />
               </button>
@@ -1125,30 +1251,26 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 !searchOpen && "pointer-events-none"
               )}
             >
-              <div className="relative mt-2">
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  value={searchQuery}
-                  onChange={handleSearchChange}
-                  onKeyDown={handleSearchKeyDown}
-                  placeholder="搜索会话..."
-                  tabIndex={searchOpen ? 0 : -1}
-                  className="w-full rounded-lg border border-chat-border bg-chat-surface px-2 py-2 pr-8 text-ui-caption text-chat-text outline-none transition-colors placeholder:text-chat-text-soft focus:border-chat-border-strong"
-                />
-                {searchQuery ? (
-                  <button
-                    type="button"
-                    onClick={clearSearch}
-                    tabIndex={searchOpen ? 0 : -1}
-                    aria-label="清除搜索"
-                    // 28px 热区，图标仍 14px。
-                    className="absolute right-0.5 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center text-chat-text-muted hover:text-chat-text"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                ) : null}
-              </div>
+              <SearchField
+                wrapperClassName="mt-2"
+                inputRef={searchInputRef}
+                value={searchQuery}
+                onValueChange={(nextQuery) => {
+                  setSearchQuery(nextQuery);
+                  onSearchSessions(nextQuery);
+                }}
+                onKeyDown={handleSearchKeyDown}
+                onEscape={() => {
+                  setSearchOpen(false);
+                  clearSearch();
+                }}
+                placeholder="搜索会话… ⌘K"
+                aria-label="搜索会话"
+                aria-keyshortcuts="Meta+K Control+K"
+                resultCount={searching ? filteredSessions.length : undefined}
+                tabIndex={searchOpen ? 0 : -1}
+                className="py-2"
+              />
             </div>
           </div>
         </div>
@@ -1203,7 +1325,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 会话
               </span>
               {(recentSessionsLoading || (searching && searchLoading)) && (
-                <span className="text-ui-sm text-chat-text-soft">
+                <span role="status" className="text-ui-sm text-chat-text-soft">
                   加载中...
                 </span>
               )}
@@ -1239,7 +1361,16 @@ const ConversationSidebar = memo(function ConversationSidebar(
               onWheel={handleRecentSessionsWheel}
               onFocusCapture={handleListFocusCapture}
               onBlurCapture={handleListBlurCapture}
-              className="flex-1 overflow-y-auto scrollbar-thin"
+              aria-busy={
+                recentSessionsLoading || (searching && searchLoading) || undefined
+              }
+              className={cn(
+                "flex-1 overflow-y-auto scrollbar-thin transition-opacity",
+                // 搜索中旧结果降透明，避免把上一轮结果当新结果点错。
+                searching && searchLoading && filteredSessions.length > 0
+                  ? "opacity-60"
+                  : "opacity-100"
+              )}
             >
               {searching && searchError && !searchLoading && filteredSessions.length === 0 ? (
                 <div className="px-2 py-4 text-center text-ui-sm text-chat-text-soft">
@@ -1265,7 +1396,26 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 </div>
               ) : filteredSessions.length === 0 && !recentSessionsLoading ? (
                 <div className="px-2 py-4 text-center text-ui-sm text-chat-text-soft">
-                  {searching && !searchLoading ? "未找到匹配的会话" : "暂无会话"}
+                  <p>
+                    {searching && !searchLoading ? "未找到匹配的会话" : "暂无会话"}
+                  </p>
+                  {searching && !searchLoading ? (
+                    <button
+                      type="button"
+                      onClick={clearSearch}
+                      className="mt-2 rounded-md px-2 py-1 font-normal text-chat-accent transition-colors hover:bg-fill-2"
+                    >
+                      清除搜索
+                    </button>
+                  ) : !searching ? (
+                    <button
+                      type="button"
+                      onClick={onNewChat}
+                      className="mt-2 rounded-md px-2 py-1 font-normal text-chat-accent transition-colors hover:bg-fill-2"
+                    >
+                      新建任务
+                    </button>
+                  ) : null}
                 </div>
               ) : filteredSessions.length ? (
                 virtualized ? (

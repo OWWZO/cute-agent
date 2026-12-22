@@ -11,6 +11,7 @@ import {
   mapMragError,
 } from "@/services/mragWorkspace";
 import { toast } from "sonner";
+import { toastDeletedWithUndo, toastErrorWithRetry } from "@/lib/toastActions";
 import {
   MRAG_FILE_POLL_INTERVAL_MS,
   MRAG_FILE_REFRESH_DELAY_MS,
@@ -206,27 +207,51 @@ export function useKnowledgeBaseFiles(
 
       confirm({
         title: "确认删除这条资料吗？",
-        content: "删除后会移除对应的文件记录和已写入的向量数据。",
+        content:
+          "删除后会移除对应的文件记录和已写入的向量数据。删除后可在提示里撤销。",
         okText: "确认删除",
         cancelText: "取消",
         danger: true,
-        async onOk() {
-          // 删除成功后先关闭当前详情，再刷新列表；这样详情不会短暂显示已删除
-          // 文件，刷新失败时也不会把旧抽屉误当作仍然有效。
-          await deleteKnowledgeBaseFiles(toolBaseUrl, {
-            kbId: selectedKnowledgeBaseId,
-            fileIds: [fileId],
-          });
-          toast.success("资料已删除");
+        onOk() {
+          // 撤销窗口内不发删除请求：先本地移除，撤销原样恢复，
+          // 窗口结束才真删并刷新，失败恢复并给重试。
+          const prevFiles = files;
+          setFiles(files.filter((file) => file.id !== fileId));
           if (activeFullContentFileId === fileId) {
             resetFullContentState();
           }
-          await refreshFiles(selectedKnowledgeBaseId, { silent: true });
+          let undone = false;
+          const timer = window.setTimeout(() => {
+            if (undone) return;
+            void (async () => {
+              try {
+                await deleteKnowledgeBaseFiles(toolBaseUrl, {
+                  kbId: selectedKnowledgeBaseId,
+                  fileIds: [fileId],
+                });
+                await refreshFiles(selectedKnowledgeBaseId, { silent: true });
+              } catch (error) {
+                setFiles(prevFiles);
+                toastErrorWithRetry(
+                  error instanceof Error
+                    ? error.message
+                    : "删除失败，已恢复该资料",
+                  () => handleDeleteFile(fileId)
+                );
+              }
+            })();
+          }, 5000);
+          toastDeletedWithUndo("资料已删除", () => {
+            undone = true;
+            window.clearTimeout(timer);
+            setFiles(prevFiles);
+          });
         },
       });
     },
     [
       activeFullContentFileId,
+      files,
       refreshFiles,
       resetFullContentState,
       selectedKnowledgeBaseId,

@@ -85,10 +85,12 @@ export function FeaturedConversationsView(
             </button>
           </div>
         ) : null}
-        {hasCards && !props.loading ? (
+        {hasCards ? (
           <div className="mb-5 flex items-center justify-between gap-3 text-ui-sm text-chat-text-soft">
             <span className="tabular-nums">共 {totalFeaturedCount} 个案例</span>
-            <span>点击卡片查看完整回放</span>
+            <span role={props.loading ? "status" : undefined}>
+              {props.loading ? "加载中…" : "点击卡片查看完整回放"}
+            </span>
           </div>
         ) : null}
 
@@ -108,13 +110,20 @@ export function FeaturedConversationsView(
               }
             />
           </div>
-        ) : props.loading ? (
-          <div className="flex min-h-[360px] items-center justify-center rounded-xl bg-chat-surface">
+        ) : props.loading && !hasCards ? (
+          <div
+            aria-busy="true"
+            className="flex min-h-[360px] items-center justify-center rounded-xl bg-chat-surface"
+          >
             <Spinner className="size-8" aria-label="加载中" />
           </div>
         ) : hasCards ? (
           <>
-            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            {/* 翻页保留旧卡片只降透明，不整块换 spinner 丢上下文。 */}
+            <div
+              aria-busy={props.loading || undefined}
+              className={`grid gap-5 transition-opacity sm:grid-cols-2 xl:grid-cols-3 ${props.loading ? "opacity-60" : "opacity-100"}`}
+            >
               {props.page.list.map((card) => (
                 <FeaturedConversationCard
                   key={card.featuredId}
@@ -175,7 +184,19 @@ export function FeaturedConversationsView(
           </>
         ) : (
           <div className="rounded-xl bg-chat-surface/70 py-20">
-            <EmptyState title="暂无已发布的精品对话" />
+            <EmptyState
+              title="暂无已发布的精品对话"
+              description="管理员发布精品对话后会出现在这里。"
+              action={
+                <Link
+                  to={ROUTES.HOME}
+                  className="inline-flex h-9 items-center gap-2 rounded-full bg-primary px-4 text-ui-caption font-normal text-primary-foreground transition-colors hover:bg-primary/80"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  返回首页
+                </Link>
+              }
+            />
           </div>
         )}
       </div>
