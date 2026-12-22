@@ -40,10 +40,15 @@ def _error(
     code = error_code or getattr(exc, "error_code", None) or "SHELL_SESSION_FAILED"
     status = getattr(exc, "status_code", None) or status_code
     logger.warning("[shell] error_code={} failed: {}", code, exc)
-    return JSONResponse(
-        status_code=status,
-        content={"code": status, "message": str(exc), "errorCode": code},
-    )
+    content = {"code": status, "message": str(exc), "errorCode": code}
+    # bootstrap 超时带卡住的阶段名与 attempt，调用方不用解析文案。
+    stage = getattr(exc, "stage", None)
+    if stage:
+        content["stage"] = stage
+    attempt = getattr(exc, "attempt", None)
+    if attempt:
+        content["attempt"] = attempt
+    return JSONResponse(status_code=status, content=content)
 
 
 def _auth_error(exc: InternalAuthError) -> JSONResponse:

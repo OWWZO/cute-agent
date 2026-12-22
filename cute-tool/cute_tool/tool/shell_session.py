@@ -16,6 +16,7 @@ import threading
 import time
 import uuid
 from collections import deque
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Deque, Dict, List, Optional, Tuple
@@ -91,10 +92,19 @@ _PROMPT_HOST_PREFIX_RE = re.compile(
 _PROMPT_PREFIXES = ("user@e2b:", "root@e2b:")
 _PTY_STARTUP_COMMAND = "stty -echo 2>/dev/null || true"
 _MAX_TRANSCRIPT_BYTES = 1024 * 1024
-# start bootstrap（acquire/orphan reconcile/workspace 同步/skills 推送/进程启动）
-# 总 deadline。Java start 超时 = yield + 45s，bootstrap 40s + yield(<=30s)
-# 保证 Python 先返回结构化错误，而不是 Java 先把 socket 掐断。
+# start bootstrap（settle 等待/acquire/orphan reconcile/workspace 同步/
+# skills 推送/进程启动）单次 attempt 的总 deadline。冷恢复（E2B 暂停沙箱
+# FS-only compact 后首条命令）可能超过 40s：第一次超时不直接失败，等旧
+# worker 在阶段边界自清理并释放 owner 锁后，用同一 session_id /
+# client_request_id 自动重试一次，吃已被唤醒的热沙箱。
+# 总预算：40（attempt1）+ 30（等旧 worker 清理上限）+ 40（attempt2）
+# = 110s bootstrap + yield(<=30s) + settle 短等(2s)。Java start 超时
+# = yield + 120s，shell_proxy read = 160s，保证 Python 先返回结构化
+# 错误，而不是 Java/proxy 先把 socket 掐断。不要把单次 deadline 无脑
+# 放宽：重试的语义是放弃冷 worker、第二次吃热沙箱。
 _START_BOOTSTRAP_DEADLINE_SEC = 40.0
+_BOOTSTRAP_CLEANUP_WAIT_SEC = 30.0
+_BOOTSTRAP_MAX_ATTEMPTS = 2
 # 下一条 start 等上一条异步 settle 的上限：等不到就带 syncPending 继续，
 # 不能让 settle 挂死把新命令也拖死。
 _PENDING_SETTLE_WAIT_SEC = 10.0
@@ -120,10 +130,122 @@ _SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 class ShellSessionError(RuntimeError):
     status_code = 400
 
-    def __init__(self, message: str, *, error_code: str, status_code: int = 400):
+    def __init__(
+        self,
+        message: str,
+        *,
+        error_code: str,
+        status_code: int = 400,
+        stage: Optional[str] = None,
+        attempt: Optional[int] = None,
+    ):
         super().__init__(message)
         self.error_code = error_code
         self.status_code = status_code
+        # bootstrap 超时时卡住的阶段名（settle/acquire/sync/start/restore）
+        # 与 attempt 序号，HTTP 层原样透传到错误响应字段。
+        self.stage = stage
+        self.attempt = attempt
+
+
+class _BootstrapStages:
+    """bootstrap 分段计时：worker 线程写、调用方超时时读快照定段。"""
+
+    def __init__(
+        self,
+        *,
+        session_id: str,
+        client_request_id: str,
+        attempt: int,
+        initial_stage: Optional[str] = None,
+    ) -> None:
+        self.session_id = session_id
+        self.client_request_id = client_request_id
+        self.attempt = attempt
+        self._lock = threading.Lock()
+        self._started_at = time.monotonic()
+        self._current: Optional[str] = None
+        self._current_started_at = self._started_at
+        self._completed: Dict[str, float] = {}
+        if initial_stage:
+            self._begin(initial_stage)
+
+    def _begin(self, stage: str) -> None:
+        with self._lock:
+            self._current = stage
+            self._current_started_at = time.monotonic()
+        logger.debug(
+            "[shell_session] bootstrap stage begin session={} attempt={} stage={}",
+            self.session_id,
+            self.attempt,
+            stage,
+        )
+
+    @contextmanager
+    def stage(self, stage: str):
+        self._begin(stage)
+        started_at = time.monotonic()
+        try:
+            yield
+        except BaseException:
+            elapsed = time.monotonic() - started_at
+            with self._lock:
+                self._completed[stage] = elapsed
+            logger.warning(
+                "[shell_session] bootstrap stage failed session={} attempt={} "
+                "stage={} elapsed_ms={} total_ms={}",
+                self.session_id,
+                self.attempt,
+                stage,
+                int(elapsed * 1000),
+                int((time.monotonic() - self._started_at) * 1000),
+            )
+            raise
+        elapsed = time.monotonic() - started_at
+        with self._lock:
+            self._completed[stage] = elapsed
+            if self._current == stage:
+                self._current = None
+        logger.info(
+            "[shell_session] bootstrap stage done session={} attempt={} "
+            "stage={} elapsed_ms={} total_ms={}",
+            self.session_id,
+            self.attempt,
+            stage,
+            int(elapsed * 1000),
+            int((time.monotonic() - self._started_at) * 1000),
+        )
+
+    def snapshot(self) -> Dict[str, Any]:
+        now = time.monotonic()
+        with self._lock:
+            return {
+                "stage": self._current or "unknown",
+                "stage_elapsed_sec": max(0.0, now - self._current_started_at)
+                if self._current
+                else 0.0,
+                "total_elapsed_sec": max(0.0, now - self._started_at),
+                "completed": dict(self._completed),
+            }
+
+    def summary(self) -> str:
+        snap = self.snapshot()
+        parts = [
+            f"{name}={int(elapsed * 1000)}ms"
+            for name, elapsed in snap["completed"].items()
+        ]
+        return " ".join(parts) if parts else "no-stage-completed"
+
+
+class _BootstrapTimeout(Exception):
+    """单次 bootstrap attempt 超时；携带旧 worker 供重试前确认其已退出。"""
+
+    def __init__(self, worker, holder, tracker, snapshot):
+        super().__init__("bootstrap attempt timed out")
+        self.worker = worker
+        self.holder = holder
+        self.tracker = tracker
+        self.snapshot = snapshot
 
 
 def require_valid_session_id(session_id: str) -> str:
@@ -977,7 +1099,14 @@ class ShellSessionService:
         )
         if record is not None:
             restored = self._run_with_bootstrap_deadline(
-                lambda: self._restore_session(record), body
+                lambda: self._restore_session(record),
+                body,
+                tracker=_BootstrapStages(
+                    session_id=record.session_id,
+                    client_request_id=body.client_request_id,
+                    attempt=1,
+                    initial_stage="restore",
+                ),
             )
             response = self._response(restored, wait_ms=body.yield_time_ms)
             self._persist(restored)
@@ -1015,12 +1144,8 @@ class ShellSessionService:
             if body.skill_library_root and body.skill_library_root.strip()
             else None
         )
-        session = self._run_with_bootstrap_deadline(
-            lambda abandoned, deadline: self._bootstrap_new_session(
-                body, session_id, workspace_root, lib_root, abandoned, deadline
-            ),
-            body,
-            cancellable=True,
+        session = self._bootstrap_with_retry(
+            body, session_id, workspace_root, lib_root
         )
         if self.registry.is_tombstoned(session_id, body.owner_key, body.scope_id):
             self._kill_quietly(session)
@@ -1054,11 +1179,156 @@ class ShellSessionService:
         self._persist(session)
         return response
 
-    def _run_with_bootstrap_deadline(self, fn, body, *, cancellable=False):
+    def _bootstrap_timeout_error(
+        self, tracker: _BootstrapStages, snapshot: Dict[str, Any], note: str = ""
+    ) -> ShellSessionError:
+        message = (
+            "shell session bootstrap timed out after "
+            f"{_START_BOOTSTRAP_DEADLINE_SEC:.0f}s at stage={snapshot['stage']} "
+            f"(stage_elapsed={snapshot['stage_elapsed_sec']:.1f}s "
+            f"total_elapsed={snapshot['total_elapsed_sec']:.1f}s "
+            f"attempt={tracker.attempt}/{_BOOTSTRAP_MAX_ATTEMPTS} "
+            f"completed=[{tracker.summary()}])"
+        )
+        if note:
+            message += f"; {note}"
+        return ShellSessionError(
+            message,
+            error_code="SHELL_START_TIMEOUT",
+            status_code=504,
+            stage=str(snapshot["stage"]),
+            attempt=tracker.attempt,
+        )
+
+    def _bootstrap_with_retry(
+        self, body, session_id, workspace_root, lib_root
+    ) -> ShellSession:
+        """bootstrap 超时自动重试一次（同 session_id/client_request_id）。
+
+        重试前必须等旧 worker 线程退出：它在阶段边界 check_abandoned
+        自清理（kill 进程 + manager.release 释放 owner 锁/in_flight），
+        确认退出才不会与重试竞态双跑。旧 worker 若在清理等待内其实
+        已成功建好会话，直接采用其结果，不再重跑。清理等待超时则
+        不重试，返回带阶段名的结构化 504。
+        """
+        for attempt in range(1, _BOOTSTRAP_MAX_ATTEMPTS + 1):
+            tracker = _BootstrapStages(
+                session_id=session_id,
+                client_request_id=body.client_request_id,
+                attempt=attempt,
+            )
+            try:
+                return self._run_with_bootstrap_deadline(
+                    lambda abandoned, deadline, tracker=tracker: (
+                        self._bootstrap_new_session(
+                            body,
+                            session_id,
+                            workspace_root,
+                            lib_root,
+                            abandoned,
+                            deadline,
+                            tracker,
+                        )
+                    ),
+                    body,
+                    cancellable=True,
+                    tracker=tracker,
+                )
+            except _BootstrapTimeout as timeout:
+                if attempt >= _BOOTSTRAP_MAX_ATTEMPTS:
+                    raise self._bootstrap_timeout_error(
+                        tracker, timeout.snapshot
+                    ) from None
+                logger.warning(
+                    "[shell_session] bootstrap attempt timed out session={} "
+                    "client_request={} attempt={} stage={} "
+                    "stage_elapsed_ms={} total_ms={} completed=[{}]; "
+                    "waiting up to {:.0f}s for old worker cleanup before retry",
+                    session_id,
+                    body.client_request_id,
+                    attempt,
+                    timeout.snapshot["stage"],
+                    int(timeout.snapshot["stage_elapsed_sec"] * 1000),
+                    int(timeout.snapshot["total_elapsed_sec"] * 1000),
+                    tracker.summary(),
+                    _BOOTSTRAP_CLEANUP_WAIT_SEC,
+                )
+                timeout.worker.join(timeout=_BOOTSTRAP_CLEANUP_WAIT_SEC)
+                if timeout.worker.is_alive():
+                    logger.warning(
+                        "[shell_session] bootstrap retry skipped session={} "
+                        "attempt={}: old worker still running after {:.0f}s "
+                        "cleanup wait, stage={}",
+                        session_id,
+                        attempt,
+                        _BOOTSTRAP_CLEANUP_WAIT_SEC,
+                        tracker.snapshot()["stage"],
+                    )
+                    raise self._bootstrap_timeout_error(
+                        tracker,
+                        tracker.snapshot(),
+                        note=(
+                            "retry skipped: previous bootstrap worker still "
+                            f"running after {_BOOTSTRAP_CLEANUP_WAIT_SEC:.0f}s "
+                            "cleanup wait"
+                        ),
+                    ) from None
+                if "value" in timeout.holder:
+                    # deadline 后、abandoned 检查前其实已建好：采用结果，
+                    # 避免重复 acquire/起进程。
+                    logger.info(
+                        "[shell_session] bootstrap late success adopted "
+                        "session={} attempt={} completed=[{}]",
+                        session_id,
+                        attempt,
+                        tracker.summary(),
+                    )
+                    return timeout.holder["value"]
+                worker_error = timeout.holder.get("error")
+                if worker_error is not None and not (
+                    isinstance(worker_error, ShellSessionError)
+                    and worker_error.error_code == "SHELL_START_TIMEOUT"
+                ):
+                    # 旧 worker 的真实错误（如绑定丢失）优先于超时文案。
+                    raise worker_error
+                if self.registry.is_tombstoned(
+                    session_id, body.owner_key, body.scope_id
+                ):
+                    # 用户已停止：abandoned 与墓碑同为 SHELL_START_TIMEOUT，
+                    # 不能靠重试把已停止的命令复活。
+                    raise ShellSessionError(
+                        "shell session was terminated before it started",
+                        error_code="SHELL_SESSION_TERMINATED",
+                        status_code=409,
+                    ) from None
+                logger.warning(
+                    "[shell_session] bootstrap retrying session={} "
+                    "client_request={} attempt={}->{} after stage={} timeout; "
+                    "old worker exited and released owner lock",
+                    session_id,
+                    body.client_request_id,
+                    attempt,
+                    attempt + 1,
+                    timeout.snapshot["stage"],
+                )
+        raise AssertionError("unreachable")  # pragma: no cover
+
+    def _run_with_bootstrap_deadline(
+        self, fn, body, *, cancellable=False, tracker=None
+    ):
         """bootstrap 串行段（锁/mirror/skills/远程快照）此前无总 deadline，
         任一段挂住 start 就假活到 Java 660s 超时。这里给整段一个总预算：
-        超时返回结构化 SHELL_START_TIMEOUT，worker 随后在阶段边界自清理。
+        超时返回结构化 SHELL_START_TIMEOUT（带卡住的阶段名），worker
+        随后在阶段边界自清理。cancellable 路径抛 _BootstrapTimeout，
+        由 _bootstrap_with_retry 决定是否重试一次。
         """
+        if tracker is None:
+            tracker = _BootstrapStages(
+                session_id=getattr(body, "session_id", "") or "unknown",
+                client_request_id=body.client_request_id,
+                attempt=1,
+                initial_stage="restore",
+            )
         deadline = time.monotonic() + _START_BOOTSTRAP_DEADLINE_SEC
         abandoned = threading.Event()
         holder: Dict[str, Any] = {}
@@ -1078,19 +1348,36 @@ class ShellSessionService:
         worker.join(timeout=max(0.01, deadline - time.monotonic()))
         if worker.is_alive():
             abandoned.set()
-            raise ShellSessionError(
-                "shell session bootstrap timed out after "
-                f"{_START_BOOTSTRAP_DEADLINE_SEC:.0f}s "
-                "(sandbox acquire / workspace sync / process start)",
-                error_code="SHELL_START_TIMEOUT",
-                status_code=504,
+            snapshot = tracker.snapshot()
+            logger.warning(
+                "[shell_session] bootstrap deadline exceeded session={} "
+                "attempt={} stage={} stage_elapsed_ms={} total_ms={} "
+                "completed=[{}]",
+                tracker.session_id,
+                tracker.attempt,
+                snapshot["stage"],
+                int(snapshot["stage_elapsed_sec"] * 1000),
+                int(snapshot["total_elapsed_sec"] * 1000),
+                tracker.summary(),
             )
+            if cancellable:
+                raise _BootstrapTimeout(worker, holder, tracker, snapshot)
+            raise self._bootstrap_timeout_error(tracker, snapshot)
         if "error" in holder:
             raise holder["error"]
+        logger.info(
+            "[shell_session] bootstrap done session={} attempt={} "
+            "total_ms={} stages=[{}]",
+            tracker.session_id,
+            tracker.attempt,
+            int(tracker.snapshot()["total_elapsed_sec"] * 1000),
+            tracker.summary(),
+        )
         return holder["value"]
 
     def _bootstrap_new_session(
-        self, body, session_id, workspace_root, lib_root, abandoned, deadline
+        self, body, session_id, workspace_root, lib_root, abandoned, deadline,
+        tracker: _BootstrapStages,
     ) -> ShellSession:
         def check_abandoned(session: Optional[ShellSession] = None) -> None:
             if abandoned.is_set() or self.registry.is_tombstoned(
@@ -1099,23 +1386,29 @@ class ShellSessionService:
                 if session is not None:
                     self._kill_quietly(session)
                     self._release(session)
+                snap = tracker.snapshot()
                 raise ShellSessionError(
                     "shell session bootstrap abandoned "
-                    "(deadline exceeded or terminated while starting)",
+                    "(deadline exceeded or terminated while starting) "
+                    f"at stage={snap['stage']} attempt={tracker.attempt}",
                     error_code="SHELL_START_TIMEOUT",
                     status_code=504,
+                    stage=str(snap["stage"]),
+                    attempt=tracker.attempt,
                 )
 
         # 上一条命令的异步 settle 还没把文件同步回本地时，新会话的 mirror
         # reconcile 会与它竞态；先短等，超时带 syncPending 继续而不是挂死。
-        self._wait_pending_settles(body.owner_key, body.scope_id, deadline)
-        check_abandoned()
-        lease = self.manager.acquire(
-            body.owner_key,
-            timeout_sec=max(1, body.timeout_sec),
-            ensure_desktop=False,
-            wait_timeout_sec=max(0.0, deadline - time.monotonic()),
-        )
+        with tracker.stage("settle"):
+            self._wait_pending_settles(body.owner_key, body.scope_id, deadline)
+            check_abandoned()
+        with tracker.stage("acquire"):
+            lease = self.manager.acquire(
+                body.owner_key,
+                timeout_sec=max(1, body.timeout_sec),
+                ensure_desktop=False,
+                wait_timeout_sec=max(0.0, deadline - time.monotonic()),
+            )
         session = ShellSession(
             session_id=session_id,
             client_request_id=body.client_request_id,
@@ -1139,33 +1432,35 @@ class ShellSessionService:
             decoder=codecs.getincrementaldecoder("utf-8")(errors="replace"),
         )
         try:
-            check_abandoned(session)
-            try:
-                self._reconcile_terminal_orphans(lease, body.owner_key)
-            except Exception as exc:
-                logger.warning(
-                    "[shell_session] startup orphan reconcile failed owner={} err={}: {}",
+            with tracker.stage("sync"):
+                check_abandoned(session)
+                try:
+                    self._reconcile_terminal_orphans(lease, body.owner_key)
+                except Exception as exc:
+                    logger.warning(
+                        "[shell_session] startup orphan reconcile failed owner={} err={}: {}",
+                        body.owner_key,
+                        type(exc).__name__,
+                        exc,
+                    )
+                check_abandoned(session)
+                session.workspace = _SessionWorkspace(
+                    lease,
+                    session.session_id,
                     body.owner_key,
-                    type(exc).__name__,
-                    exc,
+                    workspace_root,
+                    lib_root,
+                    session.disabled_skill_names,
+                    body.command,
                 )
-            check_abandoned(session)
-            session.workspace = _SessionWorkspace(
-                lease,
-                session.session_id,
-                body.owner_key,
-                workspace_root,
-                lib_root,
-                session.disabled_skill_names,
-                body.command,
-            )
-            check_abandoned(session)
-            remote_root = session_remote_root(session.session_id)
-            if body.tty:
-                self._start_pty(session, body, remote_root)
-            else:
-                self._start_pipe(session, body, remote_root)
-            check_abandoned(session)
+                check_abandoned(session)
+            with tracker.stage("start"):
+                remote_root = session_remote_root(session.session_id)
+                if body.tty:
+                    self._start_pty(session, body, remote_root)
+                else:
+                    self._start_pipe(session, body, remote_root)
+                check_abandoned(session)
         except ShellSessionError as exc:
             # check_abandoned 已自清理；其余结构化错误（如 cwd 越界）也要
             # kill + release，不能把 lease 漏掉。

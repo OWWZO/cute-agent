@@ -571,8 +571,20 @@ def test_stale_command_id_is_rejected(monkeypatch):
 
 def test_shell_proxy_read_timeout_covers_sandbox_cold_start():
     assert shell_proxy._TIMEOUT.connect == 60.0
-    # bootstrap deadline 40s + yield 上限 30s，120s 覆盖且不再假活 11 分钟。
-    assert shell_proxy._TIMEOUT.read == 120.0
+    # bootstrap 两次 attempt 40+30(等旧 worker 清理)+40=110s + yield
+    # 上限 30s + settle 短等 2s = 142s；proxy read 160s 覆盖且留余量，
+    # Java start 超时 yield+120s（最大 150s）同样晚于 Python 结构化
+    # 错误。不再假活 11 分钟。
+    assert module._START_BOOTSTRAP_DEADLINE_SEC == 40.0
+    assert module._BOOTSTRAP_CLEANUP_WAIT_SEC == 30.0
+    assert module._BOOTSTRAP_MAX_ATTEMPTS == 2
+    worst_python = (
+        module._START_BOOTSTRAP_DEADLINE_SEC * module._BOOTSTRAP_MAX_ATTEMPTS
+        + module._BOOTSTRAP_CLEANUP_WAIT_SEC
+        + 30.0
+        + module._SETTLE_SYNC_WAIT_SEC
+    )
+    assert worst_python < shell_proxy._TIMEOUT.read == 160.0
     assert shell_proxy._TIMEOUT.write == 60.0
     assert shell_proxy._TIMEOUT.pool == 60.0
 
@@ -791,26 +803,36 @@ def test_persisted_session_owner_mismatch_is_rejected(tmp_path, monkeypatch):
 
 
 def test_start_bootstrap_deadline_returns_structured_timeout(monkeypatch):
+    # 旧 worker 还卡在 acquire（owner 锁未释放）时不许重试双跑：
+    # 清理等待超时后返回带阶段名的结构化 504，acquire 只调一次。
     service = _service(monkeypatch, _FakePipeHandle(["hi\n"]))
     entered = threading.Event()
     release_acquire = threading.Event()
+    acquire_calls = []
 
     class _BlockingManager(_FakeManager):
         def acquire(self, owner_key, timeout_sec=120, ensure_desktop=False, **kwargs):
+            acquire_calls.append(owner_key)
             entered.set()
             release_acquire.wait(5)
             return _FakeLease(self.sandbox)
 
     service.manager = _BlockingManager(service.manager.sandbox)
     monkeypatch.setattr(module, "_START_BOOTSTRAP_DEADLINE_SEC", 0.2)
+    monkeypatch.setattr(module, "_BOOTSTRAP_CLEANUP_WAIT_SEC", 0.3)
     started_at = time.monotonic()
     with pytest.raises(module.ShellSessionError) as error:
         service.start(_request())
     elapsed = time.monotonic() - started_at
     assert error.value.error_code == "SHELL_START_TIMEOUT"
     assert error.value.status_code == 504
+    assert error.value.stage == "acquire"
+    assert error.value.attempt == 1
+    assert "stage=acquire" in str(error.value)
+    assert "retry skipped" in str(error.value)
     assert elapsed < 2.0
     assert entered.is_set()
+    assert len(acquire_calls) == 1
     # worker 随后在阶段边界自清理并 release lease，不留孤儿会话。
     release_acquire.set()
     deadline = time.monotonic() + 2.0
@@ -818,6 +840,134 @@ def test_start_bootstrap_deadline_returns_structured_timeout(monkeypatch):
         time.sleep(0.01)
     assert service.manager.released >= 1
     assert service.registry.list("visitor:test", "scope-1") == []
+
+
+def test_start_bootstrap_timeout_retries_once_after_old_worker_releases(monkeypatch):
+    # 冷恢复模拟：第一次 acquire 慢过 deadline，旧 worker 在阶段边界
+    # 自清理 release 后，同 session_id/client_request_id 重试吃热沙箱成功。
+    service = _service(monkeypatch, _FakePipeHandle(["hi\n"]))
+    events = []
+
+    class _ColdThenHotManager(_FakeManager):
+        def acquire(self, owner_key, timeout_sec=120, ensure_desktop=False, **kwargs):
+            events.append("acquire")
+            if len([e for e in events if e == "acquire"]) == 1:
+                time.sleep(0.5)
+            return _FakeLease(self.sandbox)
+
+        def release(self, owner_key):
+            events.append("release")
+            super().release(owner_key)
+
+    service.manager = _ColdThenHotManager(service.manager.sandbox)
+    monkeypatch.setattr(module, "_START_BOOTSTRAP_DEADLINE_SEC", 0.2)
+    monkeypatch.setattr(module, "_BOOTSTRAP_CLEANUP_WAIT_SEC", 2.0)
+    result = service.start(_request(sessionId="sh_cold_retry_1"))
+
+    assert result.session_id == "sh_cold_retry_1"
+    assert result.status == "exited"
+    assert "hi" in result.output
+    # 两次 acquire，且旧 worker 的 release 严格先于第二次 acquire。
+    assert events.count("acquire") == 2
+    assert events.index("release") < len(events) - 1 - events[::-1].index("acquire")
+    existing = service.registry.find_by_client_request(
+        "visitor:test", "scope-1", "client-1"
+    )
+    assert existing is not None
+    assert existing.session_id == "sh_cold_retry_1"
+
+
+def test_start_bootstrap_second_attempt_timeout_reports_stage(monkeypatch):
+    service = _service(monkeypatch, _FakePipeHandle(["hi\n"]))
+    acquire_calls = []
+
+    class _AlwaysSlowManager(_FakeManager):
+        def acquire(self, owner_key, timeout_sec=120, ensure_desktop=False, **kwargs):
+            acquire_calls.append(owner_key)
+            time.sleep(0.5)
+            return _FakeLease(self.sandbox)
+
+    service.manager = _AlwaysSlowManager(service.manager.sandbox)
+    monkeypatch.setattr(module, "_START_BOOTSTRAP_DEADLINE_SEC", 0.2)
+    monkeypatch.setattr(module, "_BOOTSTRAP_CLEANUP_WAIT_SEC", 2.0)
+    started_at = time.monotonic()
+    with pytest.raises(module.ShellSessionError) as error:
+        service.start(_request())
+    elapsed = time.monotonic() - started_at
+    assert error.value.error_code == "SHELL_START_TIMEOUT"
+    assert error.value.stage == "acquire"
+    assert error.value.attempt == 2
+    assert "attempt=2/2" in str(error.value)
+    assert len(acquire_calls) == 2
+    assert elapsed < 2.0
+    # 第二个 worker 随后自清理，两个 lease 都 release，不留孤儿。
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline and service.manager.released < 2:
+        time.sleep(0.01)
+    assert service.manager.released >= 2
+    assert service.registry.list("visitor:test", "scope-1") == []
+
+
+def test_start_bootstrap_sync_stage_timeout_is_named(monkeypatch):
+    service = _service(monkeypatch, _FakePipeHandle(["hi\n"]))
+    release_sync = threading.Event()
+
+    class _BlockingWorkspace(_FakeWorkspace):
+        def __init__(self, *args, **kwargs):
+            release_sync.wait(5)
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(module, "_SessionWorkspace", _BlockingWorkspace)
+    monkeypatch.setattr(module, "_START_BOOTSTRAP_DEADLINE_SEC", 0.2)
+    monkeypatch.setattr(module, "_BOOTSTRAP_CLEANUP_WAIT_SEC", 0.3)
+    with pytest.raises(module.ShellSessionError) as error:
+        service.start(_request())
+    assert error.value.error_code == "SHELL_START_TIMEOUT"
+    assert error.value.stage == "sync"
+    assert "stage=sync" in str(error.value)
+    assert "acquire=" in str(error.value)
+    release_sync.set()
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline and service.manager.released < 1:
+        time.sleep(0.01)
+    assert service.manager.released >= 1
+
+
+def test_bootstrap_stage_timing_is_logged(monkeypatch):
+    service = _service(monkeypatch, _FakePipeHandle(["hi\n"]))
+    lines = []
+    handler_id = module.logger.add(
+        lambda message: lines.append(str(message)), level="INFO"
+    )
+    try:
+        result = service.start(_request())
+    finally:
+        module.logger.remove(handler_id)
+    assert result.status == "exited"
+    joined = "\n".join(lines)
+    for stage in ("settle", "acquire", "sync", "start"):
+        assert "bootstrap stage done" in joined
+        assert f"stage={stage}" in joined
+    assert "bootstrap done" in joined
+    assert "elapsed_ms=" in joined
+
+
+def test_shell_routes_error_carries_bootstrap_stage():
+    import json
+
+    exc = module.ShellSessionError(
+        "shell session bootstrap timed out after 40s at stage=sync",
+        error_code="SHELL_START_TIMEOUT",
+        status_code=504,
+        stage="sync",
+        attempt=2,
+    )
+    response = shell_routes._error(exc)
+    body = json.loads(response.body.decode("utf-8"))
+    assert response.status_code == 504
+    assert body["errorCode"] == "SHELL_START_TIMEOUT"
+    assert body["stage"] == "sync"
+    assert body["attempt"] == 2
 
 
 def test_start_uses_caller_provided_session_id(monkeypatch):

@@ -39,10 +39,14 @@ public class RemoteHttpShellSessionBackend implements ShellSessionBackend {
         body.put("yieldTimeMs", request.getYieldTimeMs());
         body.put("maxOutputTokens", request.getMaxOutputTokens());
         body.put("timeoutSec", request.getTimeoutSec());
-        // Python bootstrap 总 deadline 40s + yield 观察窗；Java 给 yield+45s，
-        // Python 先返回结构化 SHELL_START_TIMEOUT。旧 660s 让假活拖 11 分钟。
+        // Python bootstrap：单次 attempt deadline 40s，超时等旧 worker
+        // 清理释放 owner 锁（上限 30s）后同 clientRequestId 自动重试
+        // 一次（再 40s），bootstrap 最坏 110s；再加 yield 观察窗与
+        // settle 短等 2s。Java 给 yield+120s（110+2+8 余量），保证
+        // Python 先返回带阶段名的结构化 SHELL_START_TIMEOUT，而不是
+        // Java 先掐 socket。旧 660s 让假活拖 11 分钟，不要改回去。
         return post(context, "/v1/shell/sessions",
-                JSON.toJSONString(body), request.getYieldTimeMs() + 45_000L,
+                JSON.toJSONString(body), request.getYieldTimeMs() + 120_000L,
                 new AbortTarget(request.getSessionId(),
                         request.getOwnerKey(), request.getScopeId()));
     }

@@ -31,9 +31,12 @@ public class RemoteHttpShellSessionBackendTimeoutTest {
                 "yield_time_ms", 1000
         ), context(port));
 
-        // yield 1000ms + 45s bootstrap 预算，不再是 660s 假活窗口。
-        Assert.assertEquals(Long.valueOf(46L), captured.get().getReadTimeoutSeconds());
-        Assert.assertEquals(Long.valueOf(46L), captured.get().getCallTimeoutSeconds());
+        // yield 1000ms + 120s：Python bootstrap 两次 attempt
+        // （40s + 等旧 worker 清理 30s + 重试 40s = 110s）+ settle
+        // 短等 2s + 8s 余量。Java 必须晚于 Python 的结构化
+        // SHELL_START_TIMEOUT，不能先掐 socket；也不再是 660s 假活窗口。
+        Assert.assertEquals(Long.valueOf(121L), captured.get().getReadTimeoutSeconds());
+        Assert.assertEquals(Long.valueOf(121L), captured.get().getCallTimeoutSeconds());
         // Java 预生成 sessionId 并挂 abort 注册器，停止时能 cancel + terminate。
         Assert.assertTrue(captured.get().getBody().contains("\"sessionId\":\"sh_"));
         Assert.assertNotNull(captured.get().getAbortHookRegistrar());
