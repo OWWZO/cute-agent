@@ -139,7 +139,11 @@ type ToolRowProps = {
   trailing?: ReactNode;
   children?: ReactNode;
   onToggle?: () => void;
-  onOpenWorkspace?: () => void;
+  /**
+   * 行头点击打开右侧工作区。返回 `false` 表示这个工具没有右侧预览
+   * 内容、没有打开，行头回退为展开详情；返回 void / true 视为已打开。
+   */
+  onOpenWorkspace?: () => boolean | void;
   /** 根节点上的稳定测试/身份属性；E2E 不再按可见文字猜 DOM。 */
   rootData?: Record<string, string | undefined>;
 };
@@ -210,8 +214,9 @@ export function ToolRow({
   }, [open, shouldRenderContent]);
 
   const handleHeadClick = () => {
-    if (onOpenWorkspace) {
-      onOpenWorkspace();
+    // 打开工作区优先；宿主明确说没打开（无预览内容）时回退展开，
+    // 不能让行头变成点了没反应的死点击。
+    if (onOpenWorkspace && onOpenWorkspace() !== false) {
       return;
     }
     if (expandable) {

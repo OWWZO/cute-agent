@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 
+import type { WorkspaceItem } from "@/conversation/render/workspaceItem";
 import {
   hasWorkspaceSurface,
   isWorkspaceTaskContentReady,
   resolveAutoFollowTabKind,
+  resolveTaskPrimaryFile,
   resolveTaskWorkspaceTarget,
+  resolveWorkspaceTabReport,
   shouldAutoFollowWorkspaceTask,
   shouldCollapseWorkspaceAfterIntent,
 } from "./workspaceTabSentinel";
@@ -306,5 +309,171 @@ describe("shouldCollapseWorkspaceAfterIntent", () => {
     expect(
       shouldCollapseWorkspaceAfterIntent({ ...base, reportedTabCount: 2 })
     ).toBe(false);
+  });
+});
+
+describe("resolveWorkspaceTabReport：只认消费后的上报", () => {
+  it("intent 未消费时的旧 count 上报不采信（点两下才打开的竞态）", () => {
+    expect(
+      resolveWorkspaceTabReport({
+        awaitingSeq: 3,
+        pendingIntentSeq: 3,
+        consumedIntentSeq: 0,
+      })
+    ).toBe("pending");
+  });
+
+  it("消费后的上报采信并结束等待", () => {
+    expect(
+      resolveWorkspaceTabReport({
+        awaitingSeq: 3,
+        pendingIntentSeq: 0,
+        consumedIntentSeq: 3,
+      })
+    ).toBe("consumed");
+  });
+
+  it("过期序号的上报整份忽略，不覆盖已采信的 count", () => {
+    // 新 intent（序号 4）已写入，旧 intent（序号 3）的消费上报迟到。
+    expect(
+      resolveWorkspaceTabReport({
+        awaitingSeq: 4,
+        pendingIntentSeq: 0,
+        consumedIntentSeq: 3,
+      })
+    ).toBe("stale");
+    expect(
+      resolveWorkspaceTabReport({
+        awaitingSeq: 4,
+        pendingIntentSeq: 3,
+        consumedIntentSeq: 0,
+      })
+    ).toBe("stale");
+    // 等待中却没有任何序号：是 intent 写入前的旧上报。
+    expect(
+      resolveWorkspaceTabReport({
+        awaitingSeq: 4,
+        pendingIntentSeq: 0,
+        consumedIntentSeq: 0,
+      })
+    ).toBe("stale");
+  });
+
+  it("没在等 intent 时的普通上报照常采信", () => {
+    expect(
+      resolveWorkspaceTabReport({
+        awaitingSeq: 0,
+        pendingIntentSeq: 0,
+        consumedIntentSeq: 0,
+      })
+    ).toBe("untagged");
+    // 等待已结束后的关 tab 上报仍带最近消费序号，照常采信。
+    expect(
+      resolveWorkspaceTabReport({
+        awaitingSeq: 0,
+        pendingIntentSeq: 0,
+        consumedIntentSeq: 3,
+      })
+    ).toBe("consumed");
+  });
+});
+
+describe("resolveTaskPrimaryFile：主产物归一", () => {
+  const catalogFile = (relativePath: string): CHAT.TFile => ({
+    name: relativePath.split("/").pop() || relativePath,
+    relativePath,
+    url: `https://files.test/${relativePath}`,
+    type: relativePath.split(".").pop() || "",
+    size: 1,
+  });
+  const item = (partial: Partial<WorkspaceItem>): WorkspaceItem =>
+    ({
+      key: "row-1",
+      toolCallId: "tc-1",
+      toolName: "image_generation",
+      status: "ok",
+      inputText: "",
+      outputText: "",
+      output: [],
+      display: { kind: "text" },
+      errorMessage: "",
+      truncated: false,
+      kind: "artifacts",
+      files: [],
+      ...partial,
+    }) as WorkspaceItem;
+
+  it("artifacts 绝对路径经 catalog 归一成相对路径身份", () => {
+    const primary = resolveTaskPrimaryFile({
+      item: item({
+        files: [{ name: "cat.jpg", path: "/workspace/output/cat.jpg" }],
+      }),
+      catalogFiles: [catalogFile("output/cat.jpg")],
+    });
+    expect(primary.file?.relativePath).toBe("output/cat.jpg");
+    expect(primary.primaryFileKey).toBe("output/cat.jpg");
+  });
+
+  it("artifacts catalog 未命中时不开文件 tab，但 primaryFileKey 照常记录", () => {
+    const primary = resolveTaskPrimaryFile({
+      item: item({
+        files: [{ name: "cat.jpg", path: "output/cat.jpg" }],
+      }),
+      catalogFiles: [],
+    });
+    expect(primary.file).toBeUndefined();
+    expect(primary.primaryFileKey).toBe("output/cat.jpg");
+  });
+
+  it("table 的 CSV 是主产物身份（任务 tab 仍是主视图）", () => {
+    const primary = resolveTaskPrimaryFile({
+      item: item({
+        toolName: "run_sql",
+        kind: "table",
+        display: {
+          kind: "table",
+          columns: [{ name: "id" }],
+          rows: [["1"]],
+          file: { name: "query.csv", path: "output/query.csv" },
+        },
+      }),
+      catalogFiles: [catalogFile("output/query.csv")],
+    });
+    expect(primary.primaryFileKey).toBe("output/query.csv");
+    expect(
+      resolveTaskWorkspaceTarget({
+        toolName: "run_sql",
+        hasPrimaryFile: Boolean(primary.file),
+      })
+    ).toBe("task");
+  });
+
+  it("deep_search 只有最终报告认主产物，过程阶段不认", () => {
+    const reportFile = catalogFile("reports/research.md");
+    const report = resolveTaskPrimaryFile({
+      item: item({
+        toolName: "deep_search",
+        kind: "deep_search",
+        display: { kind: "deep_search", stage: "report", answer: "结论" },
+      }),
+      catalogFiles: [reportFile],
+      deepSearchReportFile: reportFile,
+    });
+    expect(report.primaryFileKey).toBe("reports/research.md");
+    expect(report.deepSearchStage).toBe("report");
+
+    const searching = resolveTaskPrimaryFile({
+      item: item({
+        toolName: "deep_search",
+        kind: "deep_search",
+        status: "running",
+        display: { kind: "deep_search", stage: "search", query: "问题" },
+      }),
+      catalogFiles: [reportFile],
+      deepSearchReportFile: reportFile,
+    });
+    expect(searching.file).toBeUndefined();
+    expect(searching.primaryFileKey).toBeUndefined();
+    expect(searching.deepSearchStage).toBe("search");
   });
 });

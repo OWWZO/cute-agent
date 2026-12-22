@@ -21,7 +21,7 @@ type SessionPaneProps = {
   onOpenToolCard?: (
     model: ToolCardModel,
     options?: ToolCardOpenOptions
-  ) => void;
+  ) => boolean | void;
   onOpenAgent?: (
     ref: ToolPreviewRef,
     model: ToolCardModel

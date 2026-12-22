@@ -1,3 +1,10 @@
+import type { WorkspaceItem } from "@/conversation/render/workspaceItem";
+import {
+  findWorkspaceFileByPath,
+  workspaceFileKey,
+} from "@/components/ActionView/workspaceFiles";
+import { normalizeToolDisplayFile } from "@/utils/taskArtifacts";
+
 /**
  * 工作区是否可以安全占位。
  *
@@ -92,12 +99,54 @@ export function isWorkspaceTaskContentReady(params: {
 }
 
 /**
+ * ActionView 的一次 tab 数上报该如何被宿主采信。
+ *
+ * 上报必须带 intent 序号，否则无法区分「intent 消费前、tab 还没开出来时
+ * 的旧 count」和「消费后的真实 count」：旧 count=0 若在 awaiting 被清掉
+ * 之后才被采信，收起闸门会把刚打开的面板收起，用户看到第一次点击
+ * 没反应、点第二下才打开。
+ *
+ * - `pending`：上报生成时 intent 还没被消费，count 是消费前的旧值，
+ *   宿主不得采信、不得清 awaiting；
+ * - `consumed`：上报生成时该序号的 intent 已被消费，count 是消费后的
+ *   真实值，宿主采信并清 awaiting；
+ * - `stale`：序号比正在等待的 intent 还旧（或等待中却没有任何序号），
+ *   是过期上报，宿主整份忽略；
+ * - `untagged`：从未写过 intent 时的普通上报（初始挂载等），采信。
+ */
+export type WorkspaceTabReportVerdict =
+  | "pending"
+  | "consumed"
+  | "stale"
+  | "untagged";
+
+export function resolveWorkspaceTabReport(params: {
+  /** 宿主正在等待消费后上报的 intent 序号；0 表示没有在等。 */
+  awaitingSeq: number;
+  /** 上报生成时 ActionView 仍挂着的 pending intent 序号；无则 0。 */
+  pendingIntentSeq: number;
+  /** 上报生成时 ActionView 最近已消费的 intent 序号；无则 0。 */
+  consumedIntentSeq: number;
+}): WorkspaceTabReportVerdict {
+  const { awaitingSeq, pendingIntentSeq, consumedIntentSeq } = params;
+  if (pendingIntentSeq > 0) {
+    return pendingIntentSeq >= awaitingSeq ? "pending" : "stale";
+  }
+  if (consumedIntentSeq > 0) {
+    return consumedIntentSeq >= awaitingSeq ? "consumed" : "stale";
+  }
+  return awaitingSeq > 0 ? "stale" : "untagged";
+}
+
+/**
  * intent 被消费后，工作区是否应清掉粘性打开标志并收起。
  *
  * 必须等 ActionView 在 intent 消费之后上报过一次真实 tab 数
  * （`awaitingTabReport` 为 false 且 `reportedTabCount` 非 null）才判定，
- * 否则会在 tab 还没上报时误收刚打开的面板。tab 为 0 或只剩工作区首页
- * 都算没有内容；用户显式打开的首页除外。
+ * 否则会在 tab 还没上报时误收刚打开的面板。宿主只采信带消费序号的
+ * 上报（见 `resolveWorkspaceTabReport`），所以这里读到的 count 必然是
+ * 消费后的真实值。tab 为 0 或只剩工作区首页都算没有内容；用户显式
+ * 打开的首页除外。
  */
 export function shouldCollapseWorkspaceAfterIntent(params: {
   hasPendingOpenIntent: boolean;
@@ -164,4 +213,107 @@ export function resolveTaskWorkspaceTarget(params: {
   hasPrimaryFile: boolean;
 }): "file" | "task" {
   return resolveAutoFollowTabKind(params);
+}
+
+/** 任务主产物的解析结果：能开文件 tab 的文件对象 + 跨类型去重身份。 */
+export type TaskPrimaryFile = {
+  /** 可直接开文件 tab 的产物；catalog 未命中且没有可读 URL 时为 undefined。 */
+  file?: CHAT.TFile;
+  /**
+   * 主产物身份，口径与文件 tab 的 `workspaceFileKey` 一致：优先 catalog
+   * 命中文件的 key；catalog 未命中时退回工具声明路径的归一结果，与点
+   * 产物图片走 `normalizeToolDisplayFile` 得到的相对路径同口径。
+   */
+  primaryFileKey?: string;
+  /** deep_search 阶段（display 未给时按运行态推导）；非深搜为 undefined。 */
+  deepSearchStage?: string;
+};
+
+/**
+ * 解析一个任务的主产物：点击工具卡与流式自动跟随共用。
+ *
+ * - artifacts 类（生图 / canvas_publish / 文件生成）：`item.files[0]`；
+ * - table 类（run_sql 问数）：`display.file` 的 CSV，它是面板内下载
+ *   产物，任务 tab 仍是主视图（见 `resolveTaskWorkspaceTarget`），但
+ *   身份要记录，否则再开 CSV 文件 tab 会与任务 tab 重复；
+ * - deep_search：只有最终 `report` 阶段以报告文件为主体，过程阶段
+ *   不认主产物，避免内部检索文件抢占过程面板；报告文件由宿主按
+ *   rowId 匹配后传入（`deepSearchReportFile`）。
+ *
+ * 路径可能是绝对路径，必须经 `findWorkspaceFileByPath` 在会话产物
+ * catalog 里归一成相对路径身份，不能直接拿原始 path 当 key。
+ */
+export function resolveTaskPrimaryFile(params: {
+  item: WorkspaceItem;
+  catalogFiles: CHAT.TFile[];
+  deepSearchReportFile?: CHAT.TFile;
+}): TaskPrimaryFile {
+  const { item, catalogFiles, deepSearchReportFile } = params;
+  const display = item.display;
+  const deepSearchStage =
+    display.kind === "deep_search"
+      ? display.stage || (item.status === "running" ? "extend" : "report")
+      : undefined;
+
+  if (display.kind === "deep_search") {
+    if (deepSearchStage !== "report" || !deepSearchReportFile) {
+      return { deepSearchStage };
+    }
+    const catalogHit = findWorkspaceFileByPath(
+      catalogFiles,
+      deepSearchReportFile.relativePath ||
+        deepSearchReportFile.originFileName ||
+        deepSearchReportFile.name
+    ) as CHAT.TFile | undefined;
+    const file =
+      catalogHit && !catalogHit.missing ? catalogHit : deepSearchReportFile;
+    return {
+      file,
+      primaryFileKey: workspaceFileKey(file) || undefined,
+      deepSearchStage,
+    };
+  }
+
+  const declaredPath =
+    item.files[0]?.path ||
+    item.files[0]?.name ||
+    (display.kind === "table"
+      ? display.file?.relativePath || display.file?.path || display.file?.name
+      : undefined);
+  if (!declaredPath) {
+    return { deepSearchStage };
+  }
+
+  const catalogHit = findWorkspaceFileByPath(catalogFiles, declaredPath) as
+    | CHAT.TFile
+    | undefined;
+  if (catalogHit && !catalogHit.missing) {
+    return {
+      file: catalogHit,
+      primaryFileKey: workspaceFileKey(catalogHit) || undefined,
+      deepSearchStage,
+    };
+  }
+
+  // catalog 还没追上：table 的 display.file 自带可读 URL，可以直接开
+  // 文件 tab；artifacts 的 item.files 已剥掉 URL，只能先开任务 tab，
+  // 但 primaryFileKey 必须照常记录，之后点产物图片开出的文件 tab
+  // 才能靠 upsertWorkspaceTab 顶替它，而不是并存两个。
+  const fallbackFile =
+    display.kind === "table" && display.file?.url
+      ? normalizeToolDisplayFile(display.file) ?? undefined
+      : undefined;
+  return {
+    file: fallbackFile,
+    primaryFileKey:
+      (fallbackFile
+        ? workspaceFileKey(fallbackFile)
+        : workspaceFileKey({
+            relativePath: declaredPath,
+            name: declaredPath,
+            url: "",
+            downloadUrl: "",
+          })) || undefined,
+    deepSearchStage,
+  };
 }

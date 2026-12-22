@@ -11,7 +11,7 @@ type TableToolCallProps = {
   model: ToolCardModel;
   stackPosition?: ToolRowStackPosition;
   defaultExpanded?: boolean;
-  onOpenWorkspace?: () => void;
+  onOpenWorkspace?: () => boolean | void;
 };
 
 export const TableToolCall = memo(function TableToolCall({

@@ -5,7 +5,7 @@ import { ToolOutputBlock } from "./ToolOutputBlock";
 
 type ExitPlanModeToolCallProps = {
   model: ToolCardModel;
-  onOpenWorkspace?: () => void;
+  onOpenWorkspace?: () => boolean | void;
 };
 
 export const ExitPlanModeToolCall = memo(function ExitPlanModeToolCall({

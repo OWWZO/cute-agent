@@ -45,7 +45,7 @@ type GenericToolCallProps = {
   model: ToolCardModel;
   stackPosition?: ToolRowStackPosition;
   defaultExpanded?: boolean;
-  onOpenWorkspace?: () => void;
+  onOpenWorkspace?: () => boolean | void;
 };
 
 /**
@@ -59,6 +59,7 @@ export const GenericToolCall = memo(function GenericToolCall({
   model,
   stackPosition = "single",
   defaultExpanded,
+  onOpenWorkspace,
 }: GenericToolCallProps) {
   const name = model.toolName;
   const arg = model.inputText;
@@ -164,6 +165,7 @@ export const GenericToolCall = memo(function GenericToolCall({
         setUserToggled(true);
         setOpen((v) => !v);
       }}
+      onOpenWorkspace={onOpenWorkspace}
     >
       <ToolOutputBlock lines={output} errorText={errorText || undefined} />
       <ToolCallDetails

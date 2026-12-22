@@ -45,7 +45,7 @@ export type ToolCallViewProps = {
    */
   streaming?: boolean;
   /** 通用工具卡上的「打开工作区」入口（canvas / artifacts 预览）。 */
-  onOpenWorkspace?: () => void;
+  onOpenWorkspace?: () => boolean | void;
   /** 产物卡里的图片 / 文件小窗点击后打开预览。 */
   onOpenFile?: CHAT.OpenFileHandler;
   onOpenToolDiff?: OpenToolPreviewHandler;

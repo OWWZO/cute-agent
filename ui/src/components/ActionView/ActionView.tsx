@@ -240,6 +240,12 @@ type ActionViewProps = {
   className?: string;
   /** 会话级文件清单：侧栏文件 catalog 的唯一来源。 */
   files?: CHAT.TFile[];
+  /**
+   * 父级当前 pending 意图的序号（无 pending 时 0）。tab 数上报回带
+   * pending / 已消费序号，宿主据此只采信消费后的上报，不被消费前
+   * 的旧 count 误导收起刚打开的面板。
+   */
+  pendingIntentSeq?: number;
   /** 父级待打开文件（ActionView 未挂载时 changeFile 会先写入这里） */
   pendingPreviewFile?: CHAT.TFile;
   onPendingPreviewFileConsumed?: () => void;
@@ -298,7 +304,11 @@ type ActionViewProps = {
    * tab 数量变化（含初始挂载与 pending 意图被消费后）。宿主据此在 intent
    * 消费后确认真实 tab 数：为 0 或只剩首页时清粘性打开标志并收起。
    */
-  onTabsChange?: (count: number, onlyHomeTab: boolean) => void;
+  onTabsChange?: (
+    count: number,
+    onlyHomeTab: boolean,
+    report: { pendingIntentSeq: number; consumedIntentSeq: number }
+  ) => void;
   /**
    * 自动跟随打开的工作区不自动补工作区首页：关掉最后一个内容 tab 就归零，
    * 由宿主收起面板，而不是留一张首页占着右侧。
@@ -320,6 +330,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     plan,
     isFocusMode,
     onToggleFocusMode,
+    pendingIntentSeq = 0,
     pendingPreviewFile,
     onPendingPreviewFileConsumed,
     pendingSourceTab,
@@ -898,17 +909,39 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
   // tab 数量上报宿主：数量变化、只剩首页状态变化、pending 意图被消费后都上报，
   // 宿主等这份确认再决定是否收起（防 intent 刚消费、tab 未上报的竞态误收）。
   //
+  // 上报必须带 intent 序号：消费 effect 与上报 effect 在同一次提交里
+  // 先后运行，上报闭包里的 openTabs 还是消费前的旧值（通常 0）。把
+  // 「这份 count 生成时 pending 序号是多少 / 最近消费了哪个序号」
+  // 一起报给宿主，宿主才能只采信消费后的 count；否则旧 0 会把刚
+  // 打开的面板收起，表现为工具卡点两下才打开。
+  //
   // 宿主可能每轮渲染都传新的回调，所以用 ref 固定住，避免每次父级重渲染
   // 都重复上报同一个数字。
   const onTabsChangeRef = useRef(onTabsChange);
   useEffect(() => {
     onTabsChangeRef.current = onTabsChange;
   }, [onTabsChange]);
+  const lastPendingIntentSeqRef = useRef(0);
+  useEffect(() => {
+    if (pendingIntentSeq > 0) {
+      lastPendingIntentSeqRef.current = pendingIntentSeq;
+    }
+  }, [pendingIntentSeq]);
   const onlyHomeTab =
     openTabs.length === 1 && isWorkspaceHomeTab(openTabs[0]);
   useEffect(() => {
-    onTabsChangeRef.current?.(openTabs.length, onlyHomeTab);
-  }, [hasPendingWorkspaceTab, onlyHomeTab, openTabs.length]);
+    onTabsChangeRef.current?.(openTabs.length, onlyHomeTab, {
+      pendingIntentSeq: hasPendingWorkspaceTab ? pendingIntentSeq : 0,
+      consumedIntentSeq: hasPendingWorkspaceTab
+        ? 0
+        : lastPendingIntentSeqRef.current,
+    });
+  }, [
+    hasPendingWorkspaceTab,
+    onlyHomeTab,
+    openTabs.length,
+    pendingIntentSeq,
+  ]);
 
   useEffect(() => {
     rememberWorkspaceTabState(workspaceStateKey, {

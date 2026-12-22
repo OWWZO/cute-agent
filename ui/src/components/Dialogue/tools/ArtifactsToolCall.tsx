@@ -18,7 +18,7 @@ type ArtifactsToolCallProps = {
   model: ToolCardModel;
   stackPosition?: ToolRowStackPosition;
   defaultExpanded?: boolean;
-  onOpenWorkspace?: () => void;
+  onOpenWorkspace?: () => boolean | void;
   onOpenFile?: CHAT.OpenFileHandler;
 };
 

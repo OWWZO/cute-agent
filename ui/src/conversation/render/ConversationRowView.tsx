@@ -45,7 +45,7 @@ type ConversationRowViewProps = {
   onOpenToolCard?: (
     model: ToolCardModel,
     options?: ToolCardOpenOptions
-  ) => void;
+  ) => boolean | void;
   onOpenAgent?: (
     ref: ToolPreviewRef,
     model: ToolCardModel
@@ -134,7 +134,7 @@ function PlanApprovalTimelineCard({
   onOpenToolCard?: (
     model: ToolCardModel,
     options?: ToolCardOpenOptions
-  ) => void;
+  ) => boolean | void;
 }) {
   const markdown = (hitl.editedPlanContent || hitl.planContent).trim();
   if (!markdown) {

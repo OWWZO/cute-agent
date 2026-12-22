@@ -81,7 +81,7 @@ type AgentDetailPanelProps = {
   onOpenTaskCard?: (
     model: ToolCardModel,
     options?: ToolCardOpenOptions
-  ) => void;
+  ) => boolean | void;
   changeFile?: CHAT.OpenFileHandler;
   sessionArtifactFiles?: CHAT.TFile[];
   onOpenToolDiff?: OpenToolPreviewHandler;

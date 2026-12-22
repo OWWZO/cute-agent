@@ -165,6 +165,31 @@ const navItems: NavItem[] = [
   },
 ];
 
+/**
+ * 侧栏行 / 导航项的底色判定。
+ *
+ * Tailwind v4 的 `hover:` 变体被 `@media (hover: hover)` 门控，环境
+ * 报告 hover:none 时 CSS :hover 整条不生效，但 JS mouseenter 照常
+ * 触发 —— 于是出现「… 按钮出来了、行底色没变化」。所以底色改由
+ * JS hover 状态驱动条件类，与 … 按钮同源；选中态层级最高，hover
+ * 不覆盖选中底色。
+ */
+export function sidebarRowStateClassName(params: {
+  isActive: boolean;
+  isHovered: boolean;
+  /** 选中底色是否由行本身承担；会话行由滑动的选中块承担时为 false。 */
+  selectedOnRow?: boolean;
+}): string {
+  if (params.isActive) {
+    return params.selectedOnRow === false
+      ? "text-chat-text"
+      : "bg-sidebar-selected text-chat-text";
+  }
+  return params.isHovered
+    ? "bg-sidebar-hover text-chat-text"
+    : "text-chat-text";
+}
+
 type SidebarPanel = "sessions" | "task-files";
 
 type SessionTreeBranchProps = {
@@ -182,6 +207,7 @@ function SessionTreeBranch({
   sessionTree,
   onSelectSession,
 }: SessionTreeBranchProps) {
+  const [childHovered, setChildHovered] = useState(false);
   const child = node.session;
   const childActive = child.sessionId === selectedSessionId;
   const childOpen = sessionTree.isExpanded(child.sessionId);
@@ -228,11 +254,16 @@ function SessionTreeBranch({
         <button
           type="button"
           onClick={() => onSelectSession(child)}
+          onMouseEnter={() => setChildHovered(true)}
+          onMouseLeave={() => setChildHovered(false)}
           className={cn(
             "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-1 text-left transition-colors",
-            childActive
-              ? "bg-sidebar-selected text-chat-text"
-              : "text-chat-text-soft hover:bg-sidebar-hover hover:text-chat-text"
+            childActive || childHovered
+              ? sidebarRowStateClassName({
+                  isActive: childActive,
+                  isHovered: childHovered,
+                })
+              : "text-chat-text-soft"
           )}
           title={child.title || child.sessionId}
         >
@@ -291,6 +322,7 @@ const THEME_OPTIONS: { value: ThemePreference; label: string; icon: typeof Sun }
  * 已废弃；选择经 lib/theme 显式落盘，刷新保持。
  */
 function ThemeToggleButton() {
+  const [hovered, setHovered] = useState(false);
   const pref = useThemePreference();
   const current =
     THEME_OPTIONS.find((option) => option.value === pref) ?? THEME_OPTIONS[0];
@@ -300,7 +332,14 @@ function ThemeToggleButton() {
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-chat-text-muted transition-colors hover:bg-sidebar-hover hover:text-chat-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-ring)] dark:hover:bg-white/10"
+          onMouseEnter={() => setHovered(true)}
+          onMouseLeave={() => setHovered(false)}
+          className={cn(
+            "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--apple-ring)]",
+            hovered
+              ? "bg-sidebar-hover text-chat-text"
+              : "text-chat-text-muted"
+          )}
           aria-label={`主题：${current.label}，点击选择`}
           title={`主题：${current.label}`}
         >
@@ -335,6 +374,7 @@ function AccountSummary(props: {
   onLogout: () => void;
 }) {
   const { user, onLogout } = props;
+  const [logoutHovered, setLogoutHovered] = useState(false);
   if (!user) {
     return (
       <div className="flex items-center justify-between px-2.5">
@@ -372,7 +412,14 @@ function AccountSummary(props: {
       <button
         type="button"
         onClick={onLogout}
-        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-chat-text-muted transition-colors hover:bg-sidebar-hover hover:text-chat-text"
+        onMouseEnter={() => setLogoutHovered(true)}
+        onMouseLeave={() => setLogoutHovered(false)}
+        className={cn(
+          "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors",
+          logoutHovered
+            ? "bg-sidebar-hover text-chat-text"
+            : "text-chat-text-muted"
+        )}
         aria-label="退出登录"
       >
         <LogOut className="h-4 w-4" />
@@ -451,6 +498,16 @@ const ConversationSidebar = memo(function ConversationSidebar(
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [hoveredSessionId, setHoveredSessionId] = useState<string | null>(null);
+  // 导航 / 新建 / 搜索等侧栏 chrome 的 hover 与会话行同源走 JS 状态，
+  // 不用被 @media (hover: hover) 门控的 CSS hover: 变体。
+  const [hoveredChromeKey, setHoveredChromeKey] = useState<string | null>(
+    null
+  );
+  const chromeHoverProps = (key: string) => ({
+    onMouseEnter: () => setHoveredChromeKey(key),
+    onMouseLeave: () =>
+      setHoveredChromeKey((previous) => (previous === key ? null : previous)),
+  });
   const [focusedSessionId, setFocusedSessionId] = useState<string | null>(null);
   const [, setScrollElement] = useState<HTMLDivElement | null>(null);
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(
@@ -775,9 +832,14 @@ const ConversationSidebar = memo(function ConversationSidebar(
             // 标题优先占满行宽：更多/Agent 树按钮是悬停覆盖层，不常驻占位，
             // 否则标题在 280px 侧栏里只剩一半宽度就开始截断。
             "group relative z-[1] flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left transition-colors",
-            isActive
-              ? "text-chat-text"
-              : "text-chat-text hover:bg-sidebar-hover active:bg-fill-2"
+            // 选中底色由上方滑动块承担，行本身只在非选中 hover 时上底色，
+            // 与 … 按钮共用 isHovered，选中层级不被 hover 覆盖。
+            sidebarRowStateClassName({
+              isActive,
+              isHovered,
+              selectedOnRow: false,
+            }),
+            !isActive && "active:bg-fill-2"
           )}
         >
           {/* 展开箭头：点它拉子会话，点行本身仍是切换会话。
@@ -994,7 +1056,13 @@ const ConversationSidebar = memo(function ConversationSidebar(
               <button
                 type="button"
                 onClick={handleSearchToggle}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-chat-text-soft transition-colors hover:bg-sidebar-hover hover:text-chat-text"
+                {...chromeHoverProps("search")}
+                className={cn(
+                  "inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors",
+                  hoveredChromeKey === "search"
+                    ? "bg-sidebar-hover text-chat-text"
+                    : "text-chat-text-soft"
+                )}
                 aria-label="搜索"
               >
                 <Search className="h-[18px] w-[18px]" />
@@ -1005,7 +1073,13 @@ const ConversationSidebar = memo(function ConversationSidebar(
             <button
               type="button"
               onClick={onRequestClose}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-chat-text-soft transition-colors hover:bg-sidebar-hover hover:text-chat-text lg:hidden"
+              {...chromeHoverProps("close-sidebar")}
+              className={cn(
+                "inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors lg:hidden",
+                hoveredChromeKey === "close-sidebar"
+                  ? "bg-sidebar-hover text-chat-text"
+                  : "text-chat-text-soft"
+              )}
               aria-label="关闭侧边栏"
             >
               <X className="h-[18px] w-[18px]" />
@@ -1019,7 +1093,14 @@ const ConversationSidebar = memo(function ConversationSidebar(
           <button
             type="button"
             onClick={onNewChat}
-            className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-ui-base font-medium text-chat-text transition-colors hover:bg-sidebar-hover"
+            {...chromeHoverProps("new-chat")}
+            className={cn(
+              "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-ui-base font-medium transition-colors",
+              sidebarRowStateClassName({
+                isActive: false,
+                isHovered: hoveredChromeKey === "new-chat",
+              })
+            )}
           >
             <SquarePen className="h-[18px] w-[18px]" />
             <span>新建任务</span>
@@ -1084,11 +1165,13 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   key={item.key}
                   type="button"
                   onClick={() => onChangeView(item.key)}
+                  {...chromeHoverProps(`nav:${item.key}`)}
                   className={cn(
                     "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-ui-base font-medium transition-colors",
-                    isActive
-                      ? "bg-sidebar-selected text-chat-text"
-                      : "text-chat-text hover:bg-sidebar-hover"
+                    sidebarRowStateClassName({
+                      isActive,
+                      isHovered: hoveredChromeKey === `nav:${item.key}`,
+                    })
                   )}
                 >
                   <Icon className="h-[18px] w-[18px] shrink-0" />
@@ -1199,10 +1282,14 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 type="button"
                 onClick={() => onOpenTaskFiles?.()}
                 disabled={activeView !== "chat"}
+                {...chromeHoverProps("task-files")}
                 className={cn(
                   "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-ui-base font-medium transition-colors",
                   activeView === "chat"
-                    ? "text-chat-text hover:bg-sidebar-hover"
+                    ? sidebarRowStateClassName({
+                        isActive: false,
+                        isHovered: hoveredChromeKey === "task-files",
+                      })
                     : "cursor-not-allowed text-chat-text-muted opacity-50"
                 )}
               >

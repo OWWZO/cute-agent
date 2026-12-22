@@ -2,7 +2,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
-import ConversationSidebar from "./ConversationSidebar";
+import ConversationSidebar, {
+  sidebarRowStateClassName,
+} from "./ConversationSidebar";
 
 const baseSession = {
   sessionId: "session-tree-1",
@@ -246,5 +248,35 @@ describe("ConversationSidebar 日期分组与状态圆点", () => {
     expect(html).toContain("更早");
     expect(html).toContain("会话状态：已完成");
     expect(html.match(/新建任务/g) ?? []).toHaveLength(1);
+  });
+});
+
+describe("ConversationSidebar hover 底色走 JS 状态", () => {
+  it("非选中 hover 上底色，选中态层级不被 hover 覆盖", () => {
+    expect(
+      sidebarRowStateClassName({ isActive: false, isHovered: true })
+    ).toContain("bg-sidebar-hover");
+    expect(
+      sidebarRowStateClassName({ isActive: false, isHovered: false })
+    ).not.toContain("bg-sidebar-hover");
+    expect(
+      sidebarRowStateClassName({ isActive: true, isHovered: true })
+    ).toContain("bg-sidebar-selected");
+    expect(
+      sidebarRowStateClassName({ isActive: true, isHovered: true })
+    ).not.toContain("bg-sidebar-hover");
+    // 会话行选中底色由滑动块承担，行本身 hover 也不上底色。
+    expect(
+      sidebarRowStateClassName({
+        isActive: true,
+        isHovered: true,
+        selectedOnRow: false,
+      })
+    ).not.toContain("bg-sidebar-");
+  });
+
+  it("渲染产物不再依赖被 @media (hover: hover) 门控的 CSS hover 底色", () => {
+    const html = renderSidebarWithSessions(makeSessions(3));
+    expect(html).not.toContain("hover:bg-sidebar-hover");
   });
 });

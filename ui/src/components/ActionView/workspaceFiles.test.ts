@@ -504,6 +504,41 @@ describe("upsertWorkspaceTab：同一个文件只留一个预览 tab", () => {
     expect(workspaceTabKey(next[0])).toBe("task:t-1");
   });
 
+  it.each([
+    ["artifacts 生图", "output/cat_on_moon.jpg"],
+    ["table 问数 CSV", "output/query.csv"],
+    ["deep_search 最终报告", "reports/research.md"],
+    ["终答 Markdown 图片", "output/final.png"],
+  ])(
+    "%s：任务 tab 与文件 tab 两种打开顺序都只剩一个",
+    (_label, relativePath) => {
+      const fileFor = (): WorkspaceTab =>
+        ({
+          name: relativePath.split("/").pop(),
+          type: relativePath.split(".").pop(),
+          url: `https://files.test/${relativePath}`,
+          relativePath,
+          openedAt: 1,
+        }) as unknown as WorkspaceTab;
+
+      const taskFirst = upsertWorkspaceTab(
+        [taskTab("t-primary", relativePath)],
+        fileFor()
+      );
+      expect(taskFirst).toHaveLength(1);
+      expect(isTaskTab(taskFirst[0])).toBe(false);
+      expect(workspaceTabKey(taskFirst[0])).toBe(relativePath);
+
+      const fileFirst = upsertWorkspaceTab(
+        [fileFor()],
+        taskTab("t-primary", relativePath)
+      );
+      expect(fileFirst).toHaveLength(1);
+      expect(isTaskTab(fileFirst[0])).toBe(true);
+      expect(tabPreviewFileKey(fileFirst[0])).toBe(relativePath);
+    }
+  );
+
   it("预览别的文件的任务 tab 与文件 tab 并存", () => {
     expect(
       upsertWorkspaceTab([taskTab("t-2", "out/other.html")], fileTab(1))
