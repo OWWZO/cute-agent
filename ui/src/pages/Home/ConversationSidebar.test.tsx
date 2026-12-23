@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
 import ConversationSidebar, {
+  applyWaitingTitleBadge,
   sidebarRowStateClassName,
 } from "./ConversationSidebar";
 
@@ -56,6 +57,15 @@ function hasNestedButton(html: string): boolean {
   return false;
 }
 
+describe("applyWaitingTitleBadge", () => {
+  it("prefixes the waiting count and restores the base title at zero", () => {
+    expect(applyWaitingTitleBadge("Cute", 2)).toBe("(2) Cute");
+    expect(applyWaitingTitleBadge("(2) Cute", 3)).toBe("(3) Cute");
+    expect(applyWaitingTitleBadge("(3) Cute", 0)).toBe("Cute");
+    expect(applyWaitingTitleBadge("Cute", 0)).toBe("Cute");
+  });
+});
+
 describe("ConversationSidebar", () => {
   it("renders the featured conversations navigation entry", () => {
     const html = renderToStaticMarkup(
@@ -85,6 +95,14 @@ describe("ConversationSidebar", () => {
     expect(html).toContain("子 Agent");
     expect(html).toContain("工具");
     expect(html).toContain("查看当前会话的文件");
+  });
+
+  it("marks WAITING_INPUT sessions with an orange dot, badge and count", () => {
+    const html = renderSidebarWithSession({ status: "WAITING_INPUT" });
+
+    expect(html).toContain("会话状态：待处理");
+    expect(html).toContain("bg-warning");
+    expect(html).toContain("1 待处理");
   });
 
   it("renders task file panel with back action", () => {

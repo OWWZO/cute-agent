@@ -122,6 +122,14 @@ function sessionStatusDot(session: ConversationSessionItem): {
           "border-transparent bg-chat-accent animate-pulse shadow-[0_0_0_3px_var(--apple-accent-soft)]",
         label: "运行中",
       };
+    case "WAITING_INPUT":
+    case "WAITING":
+      // 待审批/待回答比运行中更需要人：橙点 + 行尾标签，不再落 default 透明点。
+      return {
+        className:
+          "border-transparent bg-warning animate-pulse shadow-[0_0_0_3px_var(--apple-warning-soft)]",
+        label: "待处理",
+      };
     case "FAILED":
     case "ERROR":
       return { className: "border-transparent bg-danger", label: "运行失败" };
@@ -135,6 +143,20 @@ function sessionStatusDot(session: ConversationSessionItem): {
     default:
       return { className: "border-transparent bg-transparent", label: "空闲" };
   }
+}
+
+/**
+ * document.title 待处理角标：`(2) Cute`。先剥掉旧角标再拼，
+ * 计数归零时恢复原标题；纯函数方便单测，effect 只负责落到 document。
+ */
+export function applyWaitingTitleBadge(title: string, count: number): string {
+  const base = title.replace(/^\(\d+\)\s*/, "");
+  return count > 0 ? `(${count}) ${base}` : base;
+}
+
+export function isWaitingSession(session: ConversationSessionItem): boolean {
+  const status = (session.status || "").toUpperCase();
+  return status === "WAITING_INPUT" || status === "WAITING";
 }
 
 const navItems: NavItem[] = [
@@ -598,9 +620,25 @@ const ConversationSidebar = memo(function ConversationSidebar(
 
   const searching = Boolean(searchQuery.trim());
   const filteredSessions = searching ? (searchResults ?? []) : recentSessions;
-  const runningSessionCount = filteredSessions.filter(
+  // 计数用未过滤全集：搜索过滤不该让运行/待处理数字跟着变。
+  // 只统计已加载的会话，分页未加载部分不在计数内。
+  const runningSessionCount = recentSessions.filter(
     (session) => (session.status || "").toUpperCase() === "RUNNING"
   ).length;
+  const waitingSessions = recentSessions.filter(isWaitingSession);
+  const waitingSessionCount = waitingSessions.length;
+  useEffect(() => {
+    if (typeof document === "undefined") {
+      return;
+    }
+    document.title = applyWaitingTitleBadge(
+      document.title,
+      waitingSessionCount
+    );
+    return () => {
+      document.title = applyWaitingTitleBadge(document.title, 0);
+    };
+  }, [waitingSessionCount]);
   useEffect(() => {
     setSearchHighlightIndex(0);
   }, [searchQuery]);
@@ -1184,6 +1222,11 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   />
                 </span>
               </SimpleTooltip>
+              {isWaitingSession(session) ? (
+                <span className="shrink-0 rounded-full bg-warning-soft px-1.5 py-0.5 text-ui-xs font-normal text-warning">
+                  待处理
+                </span>
+              ) : null}
               {session.pinnedAt ? (
                 <Pin
                   className="h-3 w-3 shrink-0 text-chat-text-muted"
@@ -1501,6 +1544,22 @@ const ConversationSidebar = memo(function ConversationSidebar(
                     <span className="size-1.5 animate-pulse rounded-full bg-chat-accent" aria-hidden />
                     {runningSessionCount} 运行中
                   </span>
+                ) : null}
+                {waitingSessionCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const first = waitingSessions[0];
+                      if (first) {
+                        handleSelectSession(first);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2 py-1 text-ui-xs text-warning tabular-nums transition-colors hover:bg-warning-soft/80"
+                    aria-label={`${waitingSessionCount} 个会话待处理，点击打开第一个`}
+                  >
+                    <span className="size-1.5 animate-pulse rounded-full bg-warning" aria-hidden />
+                    {waitingSessionCount} 待处理
+                  </button>
                 ) : null}
               </span>
               {(recentSessionsLoading || (searching && searchLoading)) &&
