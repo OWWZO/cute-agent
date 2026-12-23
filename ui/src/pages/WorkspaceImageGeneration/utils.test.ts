@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { findImageInText, hasCanvasDrawing } from "./utils";
+import {
+  findImageInText,
+  hasCanvasDrawing,
+  mergeResultImagesByRecency,
+  parseImageCreatedAt,
+} from "./utils";
 
 describe("hasCanvasDrawing", () => {
   it("零尺寸画布返回 false，不读取像素", () => {
@@ -83,5 +88,93 @@ describe("findImageInText", () => {
     );
 
     expect(result).toEqual({ dataUrl: `data:image/gif;base64,${base64}` });
+  });
+});
+
+describe("parseImageCreatedAt", () => {
+  it("毫秒数原样，秒级数字与纯数字字符串补成毫秒", () => {
+    expect(parseImageCreatedAt(1_766_000_000_000)).toBe(1_766_000_000_000);
+    expect(parseImageCreatedAt(1_766_000_000)).toBe(1_766_000_000_000);
+    expect(parseImageCreatedAt("1766000000")).toBe(1_766_000_000_000);
+  });
+
+  it("解析后端 LocalDateTime 字符串（空格分隔也认）", () => {
+    expect(parseImageCreatedAt("2026-12-22T10:00:00Z")).toBe(
+      Date.UTC(2026, 11, 22, 10, 0, 0)
+    );
+    expect(parseImageCreatedAt("2026-12-22 10:00:00")).toBe(
+      new Date(2026, 11, 22, 10, 0, 0).getTime()
+    );
+  });
+
+  it("缺失或非法时间返回 null", () => {
+    expect(parseImageCreatedAt(null)).toBeNull();
+    expect(parseImageCreatedAt(undefined)).toBeNull();
+    expect(parseImageCreatedAt("")).toBeNull();
+    expect(parseImageCreatedAt("not-a-date")).toBeNull();
+    expect(parseImageCreatedAt(Number.NaN)).toBeNull();
+  });
+});
+
+describe("mergeResultImagesByRecency", () => {
+  it("会话旧→新与历史合并后整体按 createdAt 降序，新图在最前", () => {
+    const session = [
+      { url: "a.png", createdAt: Date.UTC(2026, 11, 22, 9) },
+      { url: "b.png", createdAt: Date.UTC(2026, 11, 22, 11) },
+    ];
+    const history = [
+      { url: "c.png", createdAt: "2026-12-22T10:00:00Z" },
+      { url: "d.png", createdAt: "2026-12-22T08:00:00Z" },
+    ];
+
+    expect(
+      mergeResultImagesByRecency(session, history).map((item) => item.url)
+    ).toEqual(["b.png", "c.png", "a.png", "d.png"]);
+    // 纯函数：入参顺序不动。
+    expect(session.map((item) => item.url)).toEqual(["a.png", "b.png"]);
+    expect(history.map((item) => item.url)).toEqual(["c.png", "d.png"]);
+  });
+
+  it("同 url 去重保留时间最新的一份，并按该时间排序", () => {
+    const session = [
+      { url: "same.png", label: "会话版", createdAt: Date.UTC(2026, 11, 22, 9) },
+      { url: "mid.png", label: "中间", createdAt: Date.UTC(2026, 11, 22, 10) },
+    ];
+    const history = [
+      { url: "same.png", label: "历史版", createdAt: "2026-12-22T11:00:00Z" },
+    ];
+
+    const merged = mergeResultImagesByRecency(session, history);
+
+    expect(merged.map((item) => item.url)).toEqual(["same.png", "mid.png"]);
+    expect(merged[0].label).toBe("历史版");
+  });
+
+  it("同 url 时间相同保留先传入的（会话优先）", () => {
+    const merged = mergeResultImagesByRecency(
+      [{ url: "same.png", label: "会话版", createdAt: 1_766_000_000_000 }],
+      [{ url: "same.png", label: "历史版", createdAt: "1766000000000" }]
+    );
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0].label).toBe("会话版");
+  });
+
+  it("同时间保持传入顺序，时间缺失或非法的沉底且保持顺序", () => {
+    const merged = mergeResultImagesByRecency(
+      [
+        { url: "batch-1.png", createdAt: "2026-12-22T10:00:00Z" },
+        { url: "batch-2.png", createdAt: "2026-12-22T10:00:00Z" },
+        { url: "no-time.png", createdAt: null },
+      ],
+      [{ url: "bad-time.png", createdAt: "not-a-date" }]
+    );
+
+    expect(merged.map((item) => item.url)).toEqual([
+      "batch-1.png",
+      "batch-2.png",
+      "no-time.png",
+      "bad-time.png",
+    ]);
   });
 });

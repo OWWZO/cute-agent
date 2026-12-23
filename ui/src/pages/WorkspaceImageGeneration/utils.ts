@@ -251,3 +251,82 @@ export function resolveDownloadUrl(fileInfo: ToolFileInfo): string {
   );
 }
 
+
+export type TimestampedResultImage = {
+  url: string;
+  createdAt?: number | string | null;
+};
+
+function normalizeEpoch(value: number): number {
+  // 秒级时间戳（10 位量级）补成毫秒；毫秒级原样。
+  return Math.abs(value) < 10_000_000_000 ? value * 1000 : value;
+}
+
+/**
+ * 统一生图时间戳到毫秒：会话消息是 Date.now() 毫秒数，历史批次是后端
+ * LocalDateTime 序列化字符串（无时区，按本地时间解析，与会话同一时钟）。
+ * 纯数字字符串与秒级数字一并归一；缺失或解析不了返回 null。
+ */
+export function parseImageCreatedAt(
+  value: number | string | null | undefined
+): number | null {
+  if (value == null) {
+    return null;
+  }
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? normalizeEpoch(value) : null;
+  }
+  const raw = value.trim();
+  if (!raw) {
+    return null;
+  }
+  if (/^-?\d+(\.\d+)?$/.test(raw)) {
+    return normalizeEpoch(Number(raw));
+  }
+  const parsed = Date.parse(raw.replace(/^(\d{4}-\d{2}-\d{2}) (\d)/, "$1T$2"));
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+/**
+ * 合并会话新图与历史图：按 url 去重（同一张图保留时间最新的一份，
+ * 时间相同保留先传入的，即会话优先），再按 createdAt 降序——
+ * 会话消息本身是旧→新，直接拼接会把刚生成的新图压到后面。
+ * 时间缺失或解析不了的沉底，同时间保持传入顺序。不改动入参。
+ */
+export function mergeResultImagesByRecency<
+  T extends ReadonlyArray<readonly TimestampedResultImage[]>,
+>(...groups: T): Array<T[number][number]> {
+  const byUrl = new Map<
+    string,
+    { item: T[number][number]; time: number | null; order: number }
+  >();
+  let order = 0;
+  for (const group of groups) {
+    for (const item of group) {
+      const time = parseImageCreatedAt(item.createdAt);
+      const existing = byUrl.get(item.url);
+      if (
+        !existing ||
+        (time ?? Number.NEGATIVE_INFINITY) >
+          (existing.time ?? Number.NEGATIVE_INFINITY)
+      ) {
+        byUrl.set(item.url, { item, time, order: existing?.order ?? order });
+      }
+      order += 1;
+    }
+  }
+  return [...byUrl.values()]
+    .sort((a, b) => {
+      if (a.time == null && b.time == null) {
+        return a.order - b.order;
+      }
+      if (a.time == null) {
+        return 1;
+      }
+      if (b.time == null) {
+        return -1;
+      }
+      return b.time - a.time || a.order - b.order;
+    })
+    .map(({ item }) => item);
+}

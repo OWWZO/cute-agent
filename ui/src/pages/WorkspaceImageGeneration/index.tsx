@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { DURATION, EASE_OUT, prefersReducedMotion } from "@/lib/motion";
-import { FadeImage } from "@/components/ui/fade-image";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { useDrawerFocusTrap } from "@/hooks/useDrawerFocusTrap";
 import { Alert } from "@/components/ui/alert";
@@ -13,7 +12,6 @@ import {
   ArrowLeft,
   ArrowUp,
   Brush,
-  Download,
   Eraser,
   Paperclip,
   RefreshCcw,
@@ -26,10 +24,11 @@ import {
 
 
 import {
-  checkerboardStyle,
+  mergeResultImagesByRecency,
   resolveDownloadUrl,
   resolvePreviewUrl,
 } from "./utils";
+import { ResultImageCard } from "./ResultImageCard";
 import { useImageGenerationConfig } from "./useImageGenerationConfig";
 import { useImageGenerationHistory } from "./useImageGenerationHistory";
 import { useImageEditor } from "./useImageEditor";
@@ -37,51 +36,6 @@ import { useImageGenerationSession } from "./useImageGenerationSession";
 
 interface WorkspaceImageGenerationProps {
   embedded?: boolean;
-}
-
-function ResultImageCard({
-  url,
-  label,
-  downloadUrl,
-  onPreview,
-}: {
-  url: string;
-  label: string;
-  downloadUrl?: string;
-  onPreview: (url: string) => void;
-}) {
-  return (
-    <div className="group relative aspect-square overflow-hidden rounded-xl bg-surface-sunken shadow-sm">
-      <button
-        type="button"
-        onClick={() => onPreview(url)}
-        className="absolute inset-0 z-10 h-full w-full cursor-zoom-in"
-        aria-label={`预览 ${label}`}
-      />
-      <div className="h-full w-full" style={checkerboardStyle}>
-        <FadeImage
-          src={url}
-          alt={label}
-          loading="lazy"
-          className="pointer-events-none h-full w-full object-cover transition duration-[var(--duration-slow)] group-hover:scale-[1.03]"
-        />
-      </div>
-      {downloadUrl ? (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-end p-2 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
-          <a
-            href={downloadUrl}
-            target="_blank"
-            rel="noreferrer"
-            onClick={(event) => event.stopPropagation()}
-            className="pointer-events-auto inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface-raised/95 text-text shadow-sm"
-            aria-label="下载图片"
-          >
-            <Download className="h-3.5 w-3.5" />
-          </a>
-        </div>
-      ) : null}
-    </div>
-  );
 }
 
 /**
@@ -288,15 +242,12 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
     [historyBatches]
   );
 
-  const myImages = useMemo(() => {
-    const seen = new Set<string>();
-    const merged = [...sessionImages, ...historyImages];
-    return merged.filter((item) => {
-      if (seen.has(item.url)) return false;
-      seen.add(item.url);
-      return true;
-    });
-  }, [historyImages, sessionImages]);
+  // 会话消息是旧→新、历史是新→旧，合并后统一按 createdAt 降序去重，
+  // 否则刚生成的新图会被压在旧会话图后面。
+  const myImages = useMemo(
+    () => mergeResultImagesByRecency(sessionImages, historyImages),
+    [historyImages, sessionImages]
+  );
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
