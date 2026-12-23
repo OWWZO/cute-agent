@@ -1,5 +1,5 @@
 import { FC, memo, useMemo } from "react";
-import { ListIcon } from "lucide-react";
+import { CheckIcon, CircleDotIcon } from "lucide-react";
 import type { SessionTaskCardModel } from "@/conversation/render/sessionTaskCardModel";
 import { diffSessionTaskTransitions } from "./sessionTaskModel";
 
@@ -44,7 +44,11 @@ const SessionTaskList: FC<SessionTaskListProps> = memo(({ model }) => {
           key={item.id}
           className="flex min-w-0 items-center gap-2 text-ui-base leading-6 text-chat-text-muted"
         >
-          <ListIcon className="size-3.5 shrink-0 opacity-70" strokeWidth={1.75} />
+          {item.kind === "completed" ? (
+            <span className="cute-task-check-in inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-[var(--apple-success)] text-white"><CheckIcon className="size-3" strokeWidth={2.5} /></span>
+          ) : (
+            <CircleDotIcon className="size-4 shrink-0 text-chat-accent" />
+          )}
           <span className="min-w-0 truncate">
             {KIND_LABELS[item.kind] ?? item.kind}
             <span className="text-chat-text-soft">「{item.label}」</span>

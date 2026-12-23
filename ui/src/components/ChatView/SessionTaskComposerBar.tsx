@@ -78,6 +78,7 @@ const SessionTaskComposerBar: FC<SessionTaskComposerBarProps> = memo(
 
     const { tasks, total, completed, inProgress } = displaySnapshot;
     const activeTask = tasks.find((task) => task.status === "in_progress");
+    const progressPercent = total > 0 ? Math.round((completed / total) * 100) : 0;
     const summary = `${completed}/${total} 完成${
       inProgress > 0 ? ` · ${inProgress} 进行中` : ""
     }`;
@@ -127,6 +128,15 @@ const SessionTaskComposerBar: FC<SessionTaskComposerBarProps> = memo(
             ].join(" ")}
           />
         </button>
+        {/* 真实进度：只来自任务快照 completed/total，不猜百分比。 */}
+        <div className="px-3 pb-2.5" aria-label={`计划进度 ${completed}/${total}`}>
+          <div className="h-1 overflow-hidden rounded-full bg-chat-surface-muted">
+            <div
+              className="h-full rounded-full bg-chat-accent transition-[width] duration-[var(--duration-slow)] ease-out motion-reduce:transition-none"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+        </div>
 
         {open ? (
           <div className="cute-expand-enter">
@@ -137,7 +147,7 @@ const SessionTaskComposerBar: FC<SessionTaskComposerBarProps> = memo(
             {tasks.map((task: SessionTask) => (
               <li
                 key={task.id}
-                className="flex items-start gap-2 rounded-xl bg-chat-surface-soft/50 px-2.5 py-1.5"
+                className={`flex items-start gap-2 rounded-xl px-2.5 py-1.5 transition-colors ${task.status === "in_progress" ? "bg-chat-surface-muted border border-chat-border/40" : "bg-chat-surface-soft/50"}`}
               >
                 <StatusIcon status={task.status} />
                 <div className="min-w-0 flex-1">
