@@ -1,4 +1,15 @@
-import { BotIcon, CheckIcon, ChevronDownIcon, NetworkIcon } from "lucide-react";
+import type { CSSProperties } from "react";
+import {
+  BotIcon,
+  ChartColumnIcon,
+  CheckIcon,
+  ChevronsUpDownIcon,
+  CodeXmlIcon,
+  FileTextIcon,
+  NetworkIcon,
+  SparklesIcon,
+  type LucideIcon,
+} from "lucide-react";
 
 import {
   DropdownMenu,
@@ -27,6 +38,35 @@ type Props = {
   onChange: (agentKey: string) => void;
 };
 
+/**
+ * 智能体语义图标 + Apple 系统色。
+ * 像 iOS 设置里的彩色图标块：一眼分清谁是谁，而不是四个一模一样的机器人。
+ * 未知智能体回退中性灰 Bot，不编造语义。
+ */
+function agentVisual(agent: AgentProfileOption | null): {
+  Icon: LucideIcon;
+  color: string;
+} {
+  const key = `${agent?.agentKey ?? ""} ${agent?.displayName ?? ""}`.toLowerCase();
+  if (/general|通用/.test(key))
+    return { Icon: SparklesIcon, color: "var(--apple-system-blue)" };
+  if (/data|数据|分析/.test(key))
+    return { Icon: ChartColumnIcon, color: "var(--apple-system-purple)" };
+  if (/code|代码|编程|开发/.test(key))
+    return { Icon: CodeXmlIcon, color: "var(--apple-system-orange)" };
+  if (/doc|文档|报告|写作|report/.test(key))
+    return { Icon: FileTextIcon, color: "var(--apple-system-teal)" };
+  return { Icon: BotIcon, color: "var(--apple-system-gray)" };
+}
+
+function tileStyle(color: string): CSSProperties {
+  return {
+    color,
+    backgroundColor: `color-mix(in srgb, ${color} 14%, transparent)`,
+    boxShadow: `inset 0 0 0 0.5px color-mix(in srgb, ${color} 18%, transparent)`,
+  };
+}
+
 export default function AgentProfilePicker({
   agents,
   value,
@@ -53,6 +93,9 @@ export default function AgentProfilePicker({
     : loading
       ? "加载智能体…"
       : selected?.displayName || "选择智能体";
+  const { Icon: TriggerIcon, color: triggerColor } = isCluster
+    ? { Icon: NetworkIcon, color: "var(--apple-system-indigo)" }
+    : agentVisual(selected);
 
   return (
     <div className="flex min-w-0 items-center gap-2">
@@ -61,69 +104,82 @@ export default function AgentProfilePicker({
           <button
             type="button"
             disabled={disabled || isCluster || loading || agents.length === 0}
-            className="group inline-flex h-9 min-w-0 max-w-[280px] select-none items-center gap-2 rounded-full border border-black/[0.07] bg-white/70 py-1 pl-1 pr-3 text-ui-caption font-normal text-chat-text shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(0,0,0,0.04),0_12px_32px_-14px_rgba(0,0,0,0.28)] backdrop-blur-xl backdrop-saturate-150 backdrop-saturate-150 transition-[background-color,box-shadow,transform] duration-[var(--duration-base)] ease-out hover:bg-white/85 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(0,0,0,0.05),0_16px_38px_-14px_rgba(0,0,0,0.3)] active:scale-[0.98] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none motion-reduce:active:scale-100 dark:border-white/10 dark:bg-white/[0.07] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_1px_2px_rgba(0,0,0,0.4),0_16px_40px_-16px_rgba(0,0,0,0.8)] dark:hover:bg-white/[0.1] dark:hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_1px_3px_rgba(0,0,0,0.45),0_18px_44px_-16px_rgba(0,0,0,0.85)]"
+            className="group inline-flex h-9 min-w-0 max-w-[240px] select-none items-center gap-2 rounded-full border border-[var(--apple-separator)] bg-[var(--apple-material)] py-1 pl-1 pr-2.5 text-ui-caption font-normal text-chat-text shadow-[var(--apple-shadow-card)] backdrop-blur-xl backdrop-saturate-150 transition-[background-color,box-shadow,transform] duration-[var(--duration-feedback)] ease-out hover:bg-[var(--apple-material-menu)] active:scale-[0.98] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] data-[state=open]:bg-[var(--apple-material-menu)] disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none motion-reduce:active:scale-100"
             data-testid="agent-profile-picker"
             title={isCluster ? "集群模式由通用协调者执行" : selected?.whenToUse}
             aria-label={`当前智能体：${triggerText}`}
           >
-            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-action-soft text-chat-accent shadow-[inset_0_0_0_1px_rgba(255,255,255,0.55)] dark:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)]">
-              {isCluster ? (
-                <NetworkIcon className="size-4" strokeWidth={1.8} />
-              ) : (
-                <BotIcon className="size-4" strokeWidth={1.8} />
-              )}
+            <span
+              className="grid size-7 shrink-0 place-items-center rounded-[8px]"
+              style={tileStyle(triggerColor)}
+            >
+              <TriggerIcon className="size-4" strokeWidth={1.9} />
             </span>
-            <span className="hidden shrink-0 text-ui-sm text-chat-text-soft sm:inline">
-              当前智能体
-            </span>
-            <span className="hidden h-3.5 w-px shrink-0 bg-black/10 sm:block dark:bg-white/15" />
             <span className="min-w-0 truncate">{triggerText}</span>
             {!isCluster ? (
-              <ChevronDownIcon className="size-3.5 shrink-0 text-chat-text-muted transition-transform duration-[var(--duration-base)] group-data-[state=open]:rotate-180" />
+              <ChevronsUpDownIcon className="size-3.5 shrink-0 text-chat-text-muted transition-transform duration-[var(--duration-feedback)] group-data-[state=open]:rotate-180" />
             ) : null}
           </button>
         </DropdownMenuTrigger>
+        {/*
+          菜单材质/圆角/阴影/来源感展开动画全部继承 DropdownMenuContent 的
+          apple-material-menu（毛玻璃 saturate 180% + blur 20px、14px 圆角、
+          rim + panel 阴影、从触发器 origin 缩放淡入），这里只给宽度与内边距，
+          不再覆盖成实色面。
+        */}
         <DropdownMenuContent
           align="start"
-          sideOffset={8}
-          className="w-[300px] rounded-lg border border-black/[0.06] bg-chat-surface/95 p-1.5 shadow-[0_24px_60px_-18px_rgba(0,0,0,0.3),0_2px_8px_rgba(0,0,0,0.06)] ring-0 backdrop-blur-xl backdrop-saturate-150 dark:border-white/10"
+          sideOffset={6}
+          className="w-[320px] max-w-[calc(100vw-24px)] p-1.5"
         >
-          <DropdownMenuLabel className="px-2 pb-1.5 pt-2 text-ui-sm font-semibold text-chat-text-soft">
+          <DropdownMenuLabel className="px-2.5 pb-1 pt-2 text-ui-sm font-semibold text-chat-text-muted">
             选择智能体
           </DropdownMenuLabel>
           {agents.map((agent) => {
             const active = agent.agentKey === selected?.agentKey;
+            const { Icon, color } = agentVisual(agent);
             return (
               <DropdownMenuItem
                 key={agent.agentKey}
-                className="items-start gap-2.5 rounded-sm px-2 py-2.5 focus:bg-chat-surface-soft"
+                aria-current={active || undefined}
+                className={cn(
+                  "items-center gap-3 rounded-[8px] px-2.5 py-2.5",
+                  active
+                    ? "bg-action-soft focus:bg-action-soft"
+                    : "focus:bg-fill-2"
+                )}
                 onSelect={() => onChange(agent.agentKey)}
               >
                 <span
-                  className={cn(
-                    "mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-chat-surface-soft text-chat-text-soft",
-                    active &&
-                      "bg-action-soft text-chat-accent"
-                  )}
+                  className="grid size-8 shrink-0 place-items-center rounded-[8px]"
+                  style={tileStyle(color)}
                 >
-                  <BotIcon className="size-3.5" strokeWidth={1.8} />
+                  <Icon className="size-[18px]" strokeWidth={1.9} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-ui-caption font-normal">
+                  <span
+                    className={cn(
+                      "block truncate text-ui-base leading-5",
+                      active ? "font-semibold" : "font-normal"
+                    )}
+                  >
                     {agent.displayName}
                   </span>
                   {agent.whenToUse ? (
-                    <span className="mt-0.5 line-clamp-2 block text-ui-sm leading-4 text-chat-text-soft">
+                    <span className="mt-0.5 line-clamp-2 block text-ui-sm leading-[1.45] text-chat-text-soft">
                       {agent.whenToUse}
                     </span>
                   ) : null}
                 </span>
-                <CheckIcon
-                  className={cn(
-                    "mt-1 size-4 shrink-0 text-chat-accent",
-                    !active && "opacity-0"
-                  )}
-                />
+                <span className="grid w-5 shrink-0 place-items-center">
+                  <CheckIcon
+                    strokeWidth={2.5}
+                    className={cn(
+                      "size-4 text-chat-accent transition-[opacity,transform] duration-[var(--duration-feedback)]",
+                      active ? "scale-100 opacity-100" : "scale-75 opacity-0"
+                    )}
+                  />
+                </span>
               </DropdownMenuItem>
             );
           })}
