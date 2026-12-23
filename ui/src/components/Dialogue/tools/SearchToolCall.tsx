@@ -36,12 +36,8 @@ export const SearchToolCall = memo(function SearchToolCall({
   const items = display?.items;
   const hasItems = items !== undefined;
   // 有条目 / 入参 / 出参 / 错误才给展开入口；纯摘要行不留一个点开是空的箭头。
-  const expandable = Boolean(
-    hasItems ||
-      model.inputText.trim() ||
-      model.outputText.trim() ||
-      model.errorMessage.trim()
-  );
+  // 2026-12-23 王定版：Glob/Grep/List 调用详情不展示，只留一行摘要；失败仍可展开看错误。
+  const expandable = isError && Boolean(model.errorMessage.trim() || model.outputText.trim());
   const [open, setOpen] = useToolCardOpen(
     model.rowId,
     Boolean(defaultExpanded && expandable)

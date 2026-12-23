@@ -136,7 +136,6 @@ const ReplayDisclosure: FC<ReplayDisclosureProps> = (props) => {
     status: rawStatus,
     durationMs,
     summary,
-    hasToolFailure = false,
     loading,
     replayAvailable,
     replayLoaded,
@@ -182,10 +181,8 @@ const ReplayDisclosure: FC<ReplayDisclosureProps> = (props) => {
         : statusMeta.label;
   // 王定版口径：工具失败被终答吸收、run 本身 SUCCESS 时标「已工作」但带失败提示，
   // 不改 run 状态判定；FAILED 本身已是「执行失败」，不重复追加。
-  const label =
-    hasToolFailure && status === "SUCCESS"
-      ? `${baseLabel} · 有工具失败`
-      : baseLabel;
+  // 2026-12-23 王定版：标题不带「有工具失败」，失败细节展开过程区可见。
+  const label = baseLabel;
   const isLoading = replayLoading || requestPending;
 
   const handleRequest = () => {

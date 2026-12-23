@@ -92,7 +92,8 @@ describe("ReplayDisclosure", () => {
       hasToolFailure: true,
     });
 
-    expect(html).toContain("已工作 7 秒 · 有工具失败");
+    expect(html).toContain("已工作 7 秒");
+    expect(html).not.toContain("有工具失败");
   });
 
   it("FAILED 本身已是执行失败，不重复追加工具失败提示", () => {

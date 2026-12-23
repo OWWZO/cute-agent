@@ -396,13 +396,13 @@
 }
 
 .cute-diff-row.is-added {
-  background: color-mix(in srgb, var(--apple-success-soft) 14%, transparent);
-  box-shadow: inset 3px 0 0 var(--apple-success-soft);
+  background: color-mix(in srgb, var(--apple-success) 16%, transparent);
+  box-shadow: inset 3px 0 0 var(--apple-success);
 }
 
 .cute-diff-row.is-removed {
-  background: color-mix(in srgb, var(--apple-danger-soft) 14%, transparent);
-  box-shadow: inset 3px 0 0 var(--apple-danger-soft);
+  background: color-mix(in srgb, var(--apple-danger) 16%, transparent);
+  box-shadow: inset 3px 0 0 var(--apple-danger);
 }
 
 .cute-diff-gutter {
@@ -436,15 +436,15 @@
 }
 
 .cute-diff-row.is-added .cute-diff-gutter {
-  background: color-mix(in srgb, var(--apple-success-soft) 18%, var(--apple-bg-pearl));
-  box-shadow: inset 3px 0 0 var(--apple-success-soft);
-  color: var(--apple-success-soft);
+  background: color-mix(in srgb, var(--apple-success) 24%, var(--apple-bg-pearl));
+  box-shadow: inset 3px 0 0 var(--apple-success);
+  color: var(--apple-success);
 }
 
 .cute-diff-row.is-removed .cute-diff-gutter {
-  background: color-mix(in srgb, var(--apple-danger-soft) 18%, var(--apple-bg-pearl));
-  box-shadow: inset 3px 0 0 var(--apple-danger-soft);
-  color: var(--apple-danger-soft);
+  background: color-mix(in srgb, var(--apple-danger) 24%, var(--apple-bg-pearl));
+  box-shadow: inset 3px 0 0 var(--apple-danger);
+  color: var(--apple-danger);
 }
 
 .cute-diff-code {

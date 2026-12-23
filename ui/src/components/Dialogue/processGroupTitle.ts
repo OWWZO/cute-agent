@@ -25,20 +25,11 @@ export function buildGroupTitle(
  * 工具数来自 toolCall 行，总时长来自轮 durationMs；全无数据返回 undefined，
  * 调用方回退原状态文案，不编数字。
  */
-export function buildProcessSummary(input: {
+export function buildProcessSummary(_input: {
   thinkingMs?: number;
   toolCount: number;
   totalMs?: number;
 }): string | undefined {
-  const parts: string[] = [];
-  const seconds = (ms?: number) =>
-    typeof ms === "number" && Number.isFinite(ms) && ms > 0
-      ? Math.max(1, Math.round(ms / 1000))
-      : undefined;
-  const thinking = seconds(input.thinkingMs);
-  if (thinking !== undefined) parts.push(`思考 ${thinking}s`);
-  if (input.toolCount > 0) parts.push(`${input.toolCount} 工具`);
-  const total = seconds(input.totalMs);
-  if (total !== undefined) parts.push(`共 ${total}s`);
-  return parts.length >= 2 ? parts.join(" · ") : undefined;
+  // 2026-12-23 王定版：过程行不再报工具计数/总秒数，只留状态文案「已工作 X」。
+  return undefined;
 }
