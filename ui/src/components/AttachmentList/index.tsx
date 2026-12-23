@@ -230,7 +230,7 @@ const AttachmentList: CuteType.FC<Props> = (props) => {
           <>
             <button
               type="button"
-              className="group flex w-full items-center gap-3 rounded-xl bg-card px-4 py-3.5 text-left shadow-sm transition-[background-color,box-shadow] duration-[var(--duration-base)] ease-out hover:bg-surface-hover hover:shadow-md focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] active:scale-[0.995] motion-reduce:transition-none motion-reduce:active:scale-100"
+              className="cute-delivery-in group flex w-full items-center gap-3 rounded-xl bg-card px-4 py-3.5 text-left shadow-sm transition-[background-color,box-shadow] duration-[var(--duration-base)] ease-out hover:bg-surface-hover hover:shadow-md focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] active:scale-[0.995] motion-reduce:transition-none motion-reduce:active:scale-100"
               onClick={() => review?.(primary)}
             >
               <FileThumb
@@ -260,7 +260,8 @@ const AttachmentList: CuteType.FC<Props> = (props) => {
                     <button
                       key={`${file.resourceKey || file.name}-${index}`}
                       type="button"
-                      className="flex min-w-0 max-w-[calc(33.33%-6px)] flex-[1_1_140px] items-center gap-2 rounded-xl border border-card-border bg-surface px-2.5 py-2 text-left transition-colors hover:bg-surface-hover"
+                      className="cute-delivery-in flex min-w-0 max-w-[calc(33.33%-6px)] flex-[1_1_140px] items-center gap-2 rounded-xl border border-card-border bg-surface px-2.5 py-2 text-left transition-colors hover:bg-surface-hover"
+                      style={{ animationDelay: `${Math.min(index + 1, 8) * 40}ms` }}
                       onClick={() => review?.(file)}
                       title={file.name}
                     >

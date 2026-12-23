@@ -787,3 +787,8 @@
   .cute-input-flat textarea.cute-composer-textarea { transition: none; }
   .cute-send-icon-in { animation: none; }
 }
+
+/* P1 交付成果入场：文件卡轻微 stagger，只解释完成状态。 */
+.cute-delivery-in { animation: cute-delivery-in var(--duration-message) var(--ease-spring) both; }
+@keyframes cute-delivery-in { from { opacity:0; transform: translateY(6px); } to { opacity:1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .cute-delivery-in { animation: none; } }
