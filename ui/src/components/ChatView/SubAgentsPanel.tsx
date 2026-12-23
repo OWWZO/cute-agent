@@ -2,6 +2,8 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BotIcon,
   GitBranchIcon,
+  LayoutGridIcon,
+  ListIcon,
   Minimize2Icon,
   PanelRightIcon,
   SquareIcon,
@@ -23,6 +25,7 @@ import {
 } from "@/utils/chat/subAgentRoster";
 import {
   formatSubAgentTokens,
+  resolveClusterTotals,
   resolveSubAgentStateLabel,
   resolveSubAgentsCountLabel,
   resolveSubAgentTimingLabel,
@@ -161,6 +164,82 @@ function AgentRow({
 }
 
 /**
+ * 集群卡片：一眼看清每个子 Agent 的状态/摘要/耗时/用量，
+ * 数据全部来自名册真实字段，耗时随 now 跳动（真实 startedAt 推导）。
+ */
+function AgentClusterCard({
+  item,
+  now,
+  onOpen,
+  onStop,
+  stopping,
+}: {
+  item: SubAgentRosterItem;
+  now: number;
+  onOpen: (item: SubAgentRosterItem) => void;
+  onStop?: (item: SubAgentRosterItem) => void;
+  stopping?: boolean;
+}) {
+  const stateLabel = item.attention
+    ? "待处理"
+    : resolveSubAgentStateLabel(item.state);
+  const summaryLine = subAgentSummaryFirstLine(item.summary);
+  const tokenLabel = formatSubAgentTokens(item.totalTokens);
+  const elapsedLabel = resolveSubAgentTimingLabel(item, now);
+  return (
+    <div
+      className={cn(
+        "flex min-w-0 flex-col gap-1 rounded-[11px] border border-line bg-surface px-2.5 py-2",
+        item.attention && "border-warning/50 bg-warning-soft",
+        item.state === "fail" && "border-danger/40"
+      )}
+      data-testid="sub-agent-cluster-card"
+      data-state={item.state}
+    >
+      <div className="flex items-center gap-1.5">
+        <span
+          aria-hidden="true"
+          className={cn(
+            "size-1.5 shrink-0 rounded-full",
+            item.state === "run" && !item.attention && "bg-status-running-text animate-pulse",
+            item.attention && "bg-warning animate-pulse",
+            item.state === "done" && "bg-status-success-text",
+            item.state === "fail" && "bg-status-failed-text",
+            item.state === "stopped" && "bg-status-neutral-text"
+          )}
+        />
+        <button
+          type="button"
+          className="min-w-0 flex-1 truncate text-left text-ui-base text-foreground"
+          onClick={() => onOpen(item)}
+        >
+          {item.name}
+        </button>
+        {item.state === "run" && onStop ? (
+          <button
+            type="button"
+            aria-label={`停止子 Agent：${item.name}`}
+            disabled={stopping}
+            onClick={() => onStop(item)}
+            className="flex size-6 shrink-0 items-center justify-center rounded-md text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground disabled:opacity-50"
+          >
+            {stopping ? <Spinner className="size-3.5" /> : <SquareIcon className="size-3.5" />}
+          </button>
+        ) : null}
+      </div>
+      {summaryLine ? (
+        <p className="line-clamp-2 text-ui-sm leading-4 text-foreground-subtle">
+          {summaryLine}
+        </p>
+      ) : null}
+      <p className="text-ui-sm tabular-nums text-foreground-subtle">
+        {[stateLabel, elapsedLabel, tokenLabel].filter(Boolean).join(" · ")}
+      </p>
+    </div>
+  );
+}
+
+/**
  * 面板体（标题 + 名册列表）。单独导出是因为 Popover 内容走 Portal，
  * SSR / 单测里渲染不到；面板体本身是纯渲染，可直接断言名册展示。
  */
@@ -175,6 +254,7 @@ export function SubAgentsPanelBody({
   stoppingIds,
   onOpenDirectory,
   onClose,
+  initialViewMode,
 }: {
   items: SubAgentRosterItem[];
   countLabel: string;
@@ -186,7 +266,14 @@ export function SubAgentsPanelBody({
   stoppingIds?: ReadonlySet<string>;
   onOpenDirectory?: () => void;
   onClose: () => void;
+  /** 初始视图（单测/上层指定）；缺省列表，集群视图由标题栏切换。 */
+  initialViewMode?: "list" | "cluster";
 }) {
+  const [viewMode, setViewMode] = useState<"list" | "cluster">(
+    initialViewMode ?? "list"
+  );
+  const totals = resolveClusterTotals(items);
+  const totalTokenLabel = formatSubAgentTokens(totals.totalTokens);
   return (
     <>
       <div className="flex items-center gap-1.5 px-3.5 pb-1 pt-2.5">
@@ -196,6 +283,26 @@ export function SubAgentsPanelBody({
         <span className="shrink-0 text-ui-base font-semibold text-foreground-subtle tabular-nums">
           {countLabel}
         </span>
+        <SimpleTooltip
+          label={viewMode === "cluster" ? "切换为列表视图" : "切换为集群视图"}
+          side="bottom"
+        >
+          <button
+            type="button"
+            className="flex size-7 items-center justify-center rounded-md text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
+            aria-label={viewMode === "cluster" ? "切换为列表视图" : "切换为集群视图"}
+            aria-pressed={viewMode === "cluster"}
+            onClick={() =>
+              setViewMode((mode) => (mode === "cluster" ? "list" : "cluster"))
+            }
+          >
+            {viewMode === "cluster" ? (
+              <ListIcon className="size-4" />
+            ) : (
+              <LayoutGridIcon className="size-4" />
+            )}
+          </button>
+        </SimpleTooltip>
         <SimpleTooltip label="在右侧打开会话树" side="bottom">
           <button
             type="button"
@@ -236,16 +343,42 @@ export function SubAgentsPanelBody({
             ) : null}
           </div>
         ) : null}
-        {items.map((item) => (
-          <AgentRow
-            key={item.id}
-            item={item}
-            now={now}
-            onOpen={onOpenItem}
-            onStop={onStopItem}
-            stopping={stoppingIds?.has(item.id)}
-          />
-        ))}
+        {viewMode === "cluster" ? (
+          <div data-testid="sub-agents-cluster" className="flex flex-col gap-2 px-1.5 pb-1">
+            <div className="flex items-center gap-2 text-ui-sm text-foreground-subtle">
+              <span className="flex size-5 items-center justify-center rounded-full bg-chat-surface-muted">
+                <BotIcon className="size-3.5" aria-hidden="true" />
+              </span>
+              <span className="tabular-nums">
+                主 Agent 派发 {items.length} 个
+                {totalTokenLabel ? ` · 合计 ${totalTokenLabel}` : ""}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {items.map((item) => (
+                <AgentClusterCard
+                  key={item.id}
+                  item={item}
+                  now={now}
+                  onOpen={onOpenItem}
+                  onStop={onStopItem}
+                  stopping={stoppingIds?.has(item.id)}
+                />
+              ))}
+            </div>
+          </div>
+        ) : (
+          items.map((item) => (
+            <AgentRow
+              key={item.id}
+              item={item}
+              now={now}
+              onOpen={onOpenItem}
+              onStop={onStopItem}
+              stopping={stoppingIds?.has(item.id)}
+            />
+          ))
+        )}
       </div>
     </>
   );

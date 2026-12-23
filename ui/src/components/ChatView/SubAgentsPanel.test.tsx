@@ -15,6 +15,7 @@ import {
   formatSubAgentElapsed,
   formatSubAgentRelativeTime,
   formatSubAgentTokens,
+  resolveClusterTotals,
   resolveSubAgentsCountLabel,
   resolveSubAgentTimingLabel,
   subAgentSummaryFirstLine,
@@ -101,12 +102,14 @@ function renderPanelBody({
   onOpenDirectory,
   onRetryRoster,
   onStopItem,
+  initialViewMode,
 }: {
   turns?: TurnRenderUnit[];
   subagents?: SubAgentProjection;
   onOpenDirectory?: () => void;
   onRetryRoster?: () => void;
   onStopItem?: () => void;
+  initialViewMode?: "list" | "cluster";
 }): string {
   const items = mergeSubAgentProjection(
     collectSubAgentRoster(turns, "s1"),
@@ -122,6 +125,7 @@ function renderPanelBody({
       onRetryRoster,
       onOpenItem: () => {},
       onStopItem,
+      initialViewMode,
       onOpenDirectory,
       onClose: () => {},
     })
@@ -408,5 +412,41 @@ describe("sub agent row details", () => {
     expect(html).toContain("运行中 · 已扫完 40 个文件");
     expect(html).toContain("12.3k token");
     expect(html).toContain("停止子 Agent：扫描仓库");
+  });
+});
+
+describe("agent cluster view", () => {
+  it("totals only count real reported tokens", () => {
+    expect(
+      resolveClusterTotals([
+        { state: "run", totalTokens: 1000 },
+        { state: "run", attention: "waiting" },
+        { state: "fail", totalTokens: 500 },
+        { state: "done" },
+      ])
+    ).toEqual({ running: 1, waiting: 1, failed: 1, done: 1, totalTokens: 1500 });
+  });
+
+  it("cluster mode renders cards with summary, state and totals", () => {
+    const html = renderPanelBody({
+      turns: turnsWithAgent({
+        toolCallId: "tc-cluster",
+        agentId: "agent-cluster",
+        childSessionId: "sub_cluster",
+        description: "扫描仓库",
+        agentName: "general-purpose",
+        subAgentPhase: "running",
+        summary: "已扫完 40 个文件",
+        totalTokens: 12_340,
+      }),
+      initialViewMode: "cluster",
+      onStopItem: () => {},
+    });
+    expect(html).toContain("sub-agents-cluster");
+    expect(html).toContain("sub-agent-cluster-card");
+    expect(html).toContain("主 Agent 派发 1 个");
+    expect(html).toContain("合计 12.3k token");
+    expect(html).toContain("已扫完 40 个文件");
+    expect(html).toContain("切换为列表视图");
   });
 });

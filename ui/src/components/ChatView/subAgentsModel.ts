@@ -154,3 +154,22 @@ export function resolveSubAgentsCountLabel(
   ].filter(Boolean);
   return parts.length ? parts.join(" · ") : `${items.length} 个智能体`;
 }
+
+/** 集群汇总：只统计真实字段，token 只累加有上报的条目。 */
+export function resolveClusterTotals(
+  items: readonly { state: string; attention?: string; totalTokens?: number }[]
+): { running: number; waiting: number; failed: number; done: number; totalTokens: number } {
+  return {
+    running: items.filter((i) => i.state === "run" && !i.attention).length,
+    waiting: items.filter((i) => i.attention).length,
+    failed: items.filter((i) => i.state === "fail").length,
+    done: items.filter((i) => i.state === "done" || i.state === "stopped").length,
+    totalTokens: items.reduce(
+      (sum, i) =>
+        typeof i.totalTokens === "number" && i.totalTokens > 0
+          ? sum + i.totalTokens
+          : sum,
+      0
+    ),
+  };
+}
