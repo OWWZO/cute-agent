@@ -44,6 +44,8 @@ export type ToolCallViewProps = {
    * （对齐 ZCode `streamingEntranceActive`）；历史回放 / 完成后重挂不播。
    */
   streaming?: boolean;
+  /** 工具行所属会话；send_message 据此广播真实发送事件给集群树。 */
+  sessionId?: string;
   /** 通用工具卡上的「打开工作区」入口（canvas / artifacts 预览）。 */
   onOpenWorkspace?: () => boolean | void;
   /** 产物卡里的图片 / 文件小窗点击后打开预览。 */
@@ -149,7 +151,13 @@ export function ToolCallView(props: ToolCallViewProps) {
   } else if (kind === "task_stop") {
     content = <TaskStopToolCall {...props} />;
   } else if (kind === "message") {
-    content = <SendMessageToolCall {...props} />;
+    content = (
+      <SendMessageToolCall
+        {...props}
+        sessionId={props.sessionId}
+        streaming={props.streaming}
+      />
+    );
   } else if (kind === "plan_guidance") {
     content = <EnterPlanModeToolCall {...props} />;
   } else if (kind === "plan") {

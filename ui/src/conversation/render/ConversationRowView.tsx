@@ -306,6 +306,7 @@ export const ConversationRowView = memo(function ConversationRowView({
         model={toolCardModel}
         previewRef={previewRef}
         stackPosition={stackPosition}
+        sessionId={sessionId}
         streaming={streaming && row.status === "RUNNING"}
         onOpenWorkspace={
           onOpenToolCard ? () => onOpenToolCard(toolCardModel) : undefined

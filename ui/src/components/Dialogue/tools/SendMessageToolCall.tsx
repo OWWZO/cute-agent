@@ -1,6 +1,7 @@
-import { memo } from "react";
+import { memo, useEffect, useRef } from "react";
 import { SendIcon } from "lucide-react";
 import type { ToolCardModel } from "@/conversation/render/toolCardModel";
+import { dispatchAgentMessageSent } from "@/events/sessionEvents";
 import { ToolDetailField } from "./ToolDetailField";
 import { ToolRow, type ToolRowStackPosition } from "./ToolRow";
 import { useToolCardOpen } from "./useToolCardOpen";
@@ -9,12 +10,18 @@ type SendMessageToolCallProps = {
   model: ToolCardModel;
   stackPosition?: ToolRowStackPosition;
   defaultExpanded?: boolean;
+  /** 工具行所属会话（发送方）；缺失时不广播消息事件。 */
+  sessionId?: string;
+  /** 当前对话正在流式输出；历史回放不广播，避免旧消息在树上重演。 */
+  streaming?: boolean;
 };
 
 export const SendMessageToolCall = memo(function SendMessageToolCall({
   model,
   stackPosition = "single",
   defaultExpanded,
+  sessionId,
+  streaming,
 }: SendMessageToolCallProps) {
   const display = model.display.kind === "message" ? model.display : null;
   const isRunning = model.status === "running";
@@ -34,6 +41,29 @@ export const SendMessageToolCall = memo(function SendMessageToolCall({
     model.rowId,
     Boolean(defaultExpanded && hasDetails)
   );
+
+  // 真实发送事件：流式中首次观察到这条 send_message 且未失败，才广播给
+  // 集群树画光点。只确认「已发送」，不声称对方已读/已处理；失败不广播，
+  // 历史回放（非流式）不广播，同一行只广播一次。
+  const broadcastRef = useRef(false);
+  const toAgentId = display?.to;
+  useEffect(() => {
+    if (
+      broadcastRef.current ||
+      !streaming ||
+      !sessionId ||
+      !toAgentId ||
+      isFailed
+    ) {
+      return;
+    }
+    broadcastRef.current = true;
+    dispatchAgentMessageSent({
+      fromSessionId: sessionId,
+      toAgentId,
+      rowId: model.rowId,
+    });
+  }, [streaming, sessionId, toAgentId, isFailed, model.rowId]);
 
   if (!display) {
     return null;
