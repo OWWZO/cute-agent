@@ -33,10 +33,22 @@ export function ExecuteOutput({
   const hasStreamed = useRef(running);
   const [frozenLength, setFrozenLength] = useState<number | null>(null);
   const previousTextRef = useRef(text);
+  // 内容级流入：记住上次已呈现的长度，新到的真实输出单独淡入，
+  // 旧输出不重播。文本被替换（非追加）时整段视为新块。
+  const presentedLengthRef = useRef(0);
 
   // 冻结只记录可见前缀长度，不再复制整段命令输出。
   const following = frozenLength === null;
   const display = frozenLength === null ? text : text.slice(0, frozenLength);
+  const chunkStart =
+    presentedLengthRef.current <= display.length
+      ? presentedLengthRef.current
+      : 0;
+  const settledText = display.slice(0, chunkStart);
+  const freshText = display.slice(chunkStart);
+  useLayoutEffect(() => {
+    presentedLengthRef.current = display.length;
+  }, [display]);
 
   useLayoutEffect(() => {
     const previousText = previousTextRef.current;
@@ -92,7 +104,18 @@ export function ExecuteOutput({
           error ? "text-destructive" : "text-foreground-subtle"
         )}
       >
-        {display}
+        {settledText}
+        {freshText ? (
+          <span
+            key={chunkStart}
+            className={running ? "cute-stream-chunk-in" : undefined}
+          >
+            {freshText}
+          </span>
+        ) : null}
+        {running ? (
+          <span className="cute-terminal-cursor" aria-hidden />
+        ) : null}
       </pre>
     </ScrollFadeViewport>
   );

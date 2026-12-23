@@ -29,6 +29,11 @@ import {
   looksLikeJson,
 } from "./mcpToolName";
 import { useToolCardOpen } from "./useToolCardOpen";
+import {
+  McpNodeLink,
+  TOOL_CONTENT_IN_CLASS,
+  toolStaggerStyle,
+} from "./ToolContentMotion";
 
 type McpToolCallProps = {
   model: ToolCardModel;
@@ -106,9 +111,24 @@ export const McpToolCall = memo(function McpToolCall({
       }}
     >
       <div className="mb-2 space-y-3 py-1" data-testid="mcp-expanded-content">
+        <McpNodeLink
+          serverLabel={serverLabel}
+          toolLabel={toolLabel}
+          status={
+            model.status === "running"
+              ? "running"
+              : model.status === "ok"
+                ? "ok"
+                : isError
+                  ? "error"
+                  : "other"
+          }
+          progressPercent={progressPercent}
+        />
         {hasProgress ? (
           <p
-            className="break-words cute-tool-detail px-3 py-3 text-ui-base text-foreground-subtle"
+            className={`break-words cute-tool-detail px-3 py-3 text-ui-base text-foreground-subtle ${TOOL_CONTENT_IN_CLASS}`}
+            style={toolStaggerStyle(1)}
             data-testid="mcp-progress-surface"
           >
             {progressText || "处理中"}

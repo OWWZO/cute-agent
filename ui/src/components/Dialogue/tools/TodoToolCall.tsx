@@ -9,6 +9,11 @@ import { cn } from "@/lib/utils";
 import type { ToolCardModel } from "@/conversation/render/toolCardModel";
 import { ToolRow, type ToolRowStackPosition } from "./ToolRow";
 import { useToolCardOpen } from "./useToolCardOpen";
+import { FlipMetricValue } from "./FlipMetricValue";
+import {
+  TOOL_CONTENT_IN_CLASS,
+  toolStaggerStyle,
+} from "./ToolContentMotion";
 
 type TodoToolCallProps = {
   model: ToolCardModel;
@@ -19,7 +24,7 @@ type TodoToolCallProps = {
 const stepTextClass = {
   pending: "text-foreground-subtle",
   in_progress: "text-foreground",
-  completed: "text-foreground-subtlest line-through",
+  completed: "text-foreground-subtlest",
 } as const;
 
 function TodoStatusIcon({
@@ -36,7 +41,13 @@ function TodoStatusIcon({
       <CircleIcon className="size-3.5 shrink-0 text-foreground-subtlest" />
     );
   return (
-    <span key={status} className="cute-icon-swap shrink-0">
+    <span
+      key={status}
+      className={cn(
+        "cute-icon-swap shrink-0",
+        status === "completed" && "cute-todo-check-pop"
+      )}
+    >
       {icon}
     </span>
   );
@@ -74,8 +85,12 @@ export const TodoToolCall = memo(function TodoToolCall({
       arg={activeStep?.title || model.toolName || "当前任务"}
       secondary={
         steps.length > 0 ? (
-          <span className="shrink-0 font-mono text-ui-base text-foreground-subtlest">
-            {completedCount}/{steps.length}
+          <span
+            className="inline-flex shrink-0 items-center font-mono text-ui-base text-foreground-subtlest"
+            role="text"
+            aria-label={`已完成 ${completedCount}/${steps.length}`}
+          >
+            <FlipMetricValue value={String(completedCount)} />/{steps.length}
           </span>
         ) : undefined
       }
@@ -97,12 +112,18 @@ export const TodoToolCall = memo(function TodoToolCall({
         {steps.map((step, index) => (
           <div
             key={step.id || `${step.title}-${index}`}
-            className="flex min-w-0 items-center gap-2 py-1"
+            className={cn(
+              "cute-todo-row flex min-w-0 items-center gap-2 px-2 py-1",
+              step.status === "in_progress" && "is-in-progress",
+              TOOL_CONTENT_IN_CLASS
+            )}
+            style={toolStaggerStyle(index)}
           >
             <TodoStatusIcon status={step.status} />
             <span
               className={cn(
-                "min-w-0 break-words text-ui-base",
+                "cute-todo-title min-w-0 break-words text-ui-base",
+                step.status === "completed" && "is-completed",
                 stepTextClass[step.status]
               )}
             >

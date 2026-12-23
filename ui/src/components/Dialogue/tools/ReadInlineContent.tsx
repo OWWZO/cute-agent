@@ -76,6 +76,7 @@ export const ReadInlineContent = memo(function ReadInlineContent({
           wrapLongLines={wrapLongLines}
           fontSizePx={DEFAULT_CODE_PREVIEW_SETTINGS.fontSizePx}
           className="is-read"
+          animateRows
           renderLineContent={(parts, index) =>
             renderTokenizedLine(parts, tokens, index)
           }

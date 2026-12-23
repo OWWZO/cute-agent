@@ -10,6 +10,11 @@ import {
   type ToolRowStatus,
 } from "./ToolRow";
 import { useToolCardOpen } from "./useToolCardOpen";
+import {
+  BrowserThumb,
+  TOOL_CONTENT_IN_CLASS,
+  toolStaggerStyle,
+} from "./ToolContentMotion";
 
 type BrowserDisplay = Extract<ToolDisplay, { kind: "browser" }>;
 
@@ -83,6 +88,9 @@ export const BrowserToolCall = memo(function BrowserToolCall({
   const isRunning = model.status === "running";
   const isError = model.status === "error";
   const steps = display?.steps ?? [];
+  const stepsDone = steps.filter(
+    (step) => stepStatus(step.status ?? "") === "ok"
+  ).length;
   const outputText = isError
     ? meta.errorText
     : meta.output || (display?.url ? `当前页面：${display.url}` : "");
@@ -111,6 +119,13 @@ export const BrowserToolCall = memo(function BrowserToolCall({
       }}
     >
       <div className="mb-2 space-y-3 cute-tool-detail px-3 py-3">
+        <BrowserThumb
+          pageTitle={display?.title?.trim() || undefined}
+          url={display?.url?.trim() || undefined}
+          stepsTotal={steps.length}
+          stepsDone={stepsDone}
+          running={isRunning}
+        />
         {meta.command ? (
           <div className="flex items-start gap-2 text-ui-caption text-foreground">
             <span className="shrink-0 text-foreground-subtle">$</span>
@@ -129,8 +144,12 @@ export const BrowserToolCall = memo(function BrowserToolCall({
         {steps.length > 0 ? (
           <div className="border-t border-border pt-2">
             {steps.map((step, index) => (
-              <ToolRow
+              <div
                 key={`${step.goal ?? ""}-${index}`}
+                className={TOOL_CONTENT_IN_CLASS}
+                style={toolStaggerStyle(index)}
+              >
+              <ToolRow
                 status={stepStatus(step.status ?? "")}
                 icon={<ToolIcon type="browser" className="size-4" />}
                 name=""
@@ -147,6 +166,7 @@ export const BrowserToolCall = memo(function BrowserToolCall({
                         : "middle"
                 }
               />
+              </div>
             ))}
           </div>
         ) : null}

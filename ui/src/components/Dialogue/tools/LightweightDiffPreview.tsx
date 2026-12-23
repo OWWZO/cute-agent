@@ -1,4 +1,8 @@
 import { useMemo, type ReactNode } from "react";
+import {
+  TOOL_CONTENT_IN_CLASS,
+  toolStaggerStyle,
+} from "./ToolContentMotion";
 import { cn } from "@/lib/utils";
 import {
   parseLightweightDiffRows,
@@ -28,6 +32,11 @@ type LightweightDiffPreviewProps = {
    * 增删只由行底色、3px 状态条和行号着色表达。
    */
   renderLineContent?: (line: LightweightDiffLineParts, index: number) => ReactNode;
+  /**
+   * 内容级逐行入场：每行按序号依次淡入，增删行额外扫高亮。
+   * 只在内联卡（read 片段 / edit diff）开启；右侧大预览不逐行播。
+   */
+  animateRows?: boolean;
   className?: string;
 };
 
@@ -46,6 +55,7 @@ export function LightweightDiffPreview({
   firstLineNumber = 1,
   lineNumbers,
   renderLineContent,
+  animateRows = false,
   className,
 }: LightweightDiffPreviewProps) {
   // lines 由上游 useMemo 稳定传入；这里再按引用缓存解析结果，
@@ -86,7 +96,12 @@ export function LightweightDiffPreview({
           }
           return (
             <div
-              className={cn("cute-diff-row", `is-${parts.kind}`)}
+              className={cn(
+                "cute-diff-row",
+                `is-${parts.kind}`,
+                animateRows && TOOL_CONTENT_IN_CLASS
+              )}
+              style={animateRows ? toolStaggerStyle(index) : undefined}
               key={`${index}-${parts.raw}`}
             >
               {showLineNumbers ? (

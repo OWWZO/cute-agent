@@ -4,6 +4,11 @@ import type { ToolCardModel } from "@/conversation/render/toolCardModel";
 import { SearchSiteIcon } from "@/components/SearchSiteIcon";
 import { ToolRow, type ToolRowStackPosition } from "./ToolRow";
 import { useToolCardOpen } from "./useToolCardOpen";
+import { FlipMetricValue } from "./FlipMetricValue";
+import {
+  TOOL_CONTENT_IN_CLASS,
+  toolStaggerStyle,
+} from "./ToolContentMotion";
 
 type WebSearchToolCallProps = {
   model: ToolCardModel;
@@ -76,6 +81,18 @@ export const WebSearchToolCall = memo(function WebSearchToolCall({
       icon={<SearchIcon className="size-4 shrink-0" />}
       name=""
       arg={summary}
+      chipNode={
+        hits.length > 0 ? (
+          <span
+            className="cute-search-count"
+            data-testid="web-search-result-count"
+            role="text"
+            aria-label={`共 ${hits.length} 条结果`}
+          >
+            <FlipMetricValue value={String(hits.length)} /> 条
+          </span>
+        ) : undefined
+      }
       animateSummary={isRunning}
       statusTitle={isError ? failureText : undefined}
       trailing={duration || undefined}
@@ -110,7 +127,8 @@ export const WebSearchToolCall = memo(function WebSearchToolCall({
             return (
               <li
                 key={`${url || title}-${index}`}
-                className="flex min-w-0 items-start gap-2.5"
+                className={`flex min-w-0 items-start gap-2.5 ${TOOL_CONTENT_IN_CLASS}`}
+                style={toolStaggerStyle(index)}
               >
                 <span className="mt-1">
                   <SearchSiteIcon domain={domain} faviconUrl={hit.faviconUrl} />

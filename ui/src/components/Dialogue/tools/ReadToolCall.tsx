@@ -7,6 +7,7 @@ import { ToolFileChip } from "./ToolFileChip";
 import { ToolOutputBlock } from "./ToolOutputBlock";
 import { ToolArgStreamCard } from "./ToolArgStreamCard";
 import { ReadInlineContent } from "./ReadInlineContent";
+import { ReadLineDashes } from "./ToolContentMotion";
 import {
   extractToolFilePath,
   normalizeToolName,
@@ -65,6 +66,10 @@ export const ReadToolCall = memo(function ReadToolCall({
       ? null
       : model.presentation.notice;
   const [open, setOpen] = useToolCardOpen(model.rowId, false);
+  // 内容级形态：运行中短横线依次亮起；拿到真实片段后定格并报真实行数。
+  const snippetLineCount = snippet
+    ? snippet.content.replace(/\r\n/g, "\n").replace(/\n$/, "").split("\n").length
+    : undefined;
   const errorBody =
     status === "error" ? readError || "工具执行失败，未返回错误详情" : "";
 
@@ -109,6 +114,14 @@ export const ReadToolCall = memo(function ReadToolCall({
       argNode={
         filePath && !isMcpResource ? (
           <ToolFileChip path={filePath} onOpen={openFile} />
+        ) : undefined
+      }
+      chipNode={
+        status === "running" || snippet ? (
+          <ReadLineDashes
+            running={status === "running"}
+            lineCount={snippetLineCount}
+          />
         ) : undefined
       }
       secondary={

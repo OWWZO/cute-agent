@@ -268,6 +268,9 @@ export const TerminalToolCall = memo(function TerminalToolCall({
               )}
             >
               {meta.code}
+              {isRunning && !outputText ? (
+                <span className="cute-terminal-cursor" aria-hidden />
+              ) : null}
             </pre>
           </div>
         ) : null}

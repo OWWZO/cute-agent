@@ -1355,3 +1355,453 @@
 @media (prefers-reduced-motion: reduce) {
   .cute-tool-row.is-running .cute-tool-row-glyph { animation: none !important; }
 }
+
+/* ===== 工具内容级动效 =====
+   图标级动效（上方 P1）只动行头图形；这里动的是内容本身：
+   逐行/逐条入场、diff 高亮扫过、真实计数翻页、节点激活、传递光点。
+   动画只表达真实数据（行数/条数/百分比/步骤数），不造假进度。
+   延迟序号由 ToolContentMotion.toolStaggerStyle 注入 --tool-stagger-i（封顶 14）。 */
+
+/* 逐行 / 逐条入场：淡入 + 轻微上移，按序号依次出现 */
+.cute-tool-content-in {
+  animation: cute-tool-content-in var(--duration-base) var(--ease-out) both;
+  animation-delay: calc(var(--tool-stagger-i, 0) * 28ms);
+}
+@keyframes cute-tool-content-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* diff / read 行入场：与逐条入场同节拍；增删行额外扫一层高亮再落定 */
+.cute-diff-row.cute-tool-content-in.is-added {
+  animation-name: cute-tool-content-in, cute-diff-added-flash;
+  animation-duration: var(--duration-base), 900ms;
+  animation-timing-function: var(--ease-out), var(--ease-out);
+  animation-delay: calc(var(--tool-stagger-i, 0) * 28ms), calc(var(--tool-stagger-i, 0) * 28ms);
+  animation-fill-mode: both, both;
+}
+.cute-diff-row.cute-tool-content-in.is-removed {
+  animation-name: cute-tool-content-in, cute-diff-removed-flash;
+  animation-duration: var(--duration-base), 900ms;
+  animation-timing-function: var(--ease-out), var(--ease-out);
+  animation-delay: calc(var(--tool-stagger-i, 0) * 28ms), calc(var(--tool-stagger-i, 0) * 28ms);
+  animation-fill-mode: both, both;
+}
+@keyframes cute-diff-added-flash {
+  0% { background: color-mix(in srgb, var(--apple-success) 38%, transparent); }
+  100% { background: color-mix(in srgb, var(--apple-success) 16%, transparent); }
+}
+@keyframes cute-diff-removed-flash {
+  0% { background: color-mix(in srgb, var(--apple-danger) 38%, transparent); }
+  100% { background: color-mix(in srgb, var(--apple-danger) 16%, transparent); }
+}
+
+/* Read：短横线依次亮起（代表正在读的行），定格后旁显真实行数 */
+.cute-read-dashes {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+.cute-read-dash {
+  width: 10px;
+  height: 3px;
+  border-radius: var(--radius-full);
+  background: var(--apple-label-3);
+  opacity: 0.45;
+}
+.cute-read-dashes.is-running .cute-read-dash {
+  animation: cute-read-dash-wave 1.2s var(--ease-out) infinite;
+  animation-delay: calc(var(--tool-stagger-i, 0) * 160ms);
+}
+@keyframes cute-read-dash-wave {
+  0%, 100% { opacity: 0.3; transform: scaleX(0.7); }
+  40% { opacity: 1; transform: scaleX(1.15); background: var(--apple-accent); }
+}
+.cute-read-line-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-ui-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--apple-label-3);
+  white-space: nowrap;
+}
+
+/* Terminal / 入参流：新流入的真实输出块淡入，运行中尾随闪烁光标 */
+.cute-stream-chunk-in {
+  animation: cute-stream-chunk-in var(--duration-base) var(--ease-out) both;
+}
+@keyframes cute-stream-chunk-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.cute-terminal-cursor {
+  display: inline-block;
+  width: 7px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: var(--apple-accent);
+  animation: cute-terminal-cursor-blink 1.1s steps(2, end) infinite;
+}
+@keyframes cute-terminal-cursor-blink {
+  0%, 55% { opacity: 1; }
+  56%, 100% { opacity: 0; }
+}
+
+/* 入参流逐行出现：每行独立入场，Write 的 content 逐行长出来 */
+.cute-tool-stream-line {
+  display: block;
+  min-height: 1lh;
+}
+
+/* MCP 节点激活：server → tool，连线光点流动，目标节点呼吸/定格 */
+.cute-mcp-nodes {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.cute-mcp-node {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 45%;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--radius-full);
+  font-family: var(--font-mono);
+  font-size: var(--text-ui-sm);
+  color: var(--apple-label-2);
+}
+.cute-mcp-node-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cute-mcp-node-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: var(--radius-full);
+  background: var(--apple-label-3);
+}
+.cute-mcp-node.is-tool.is-running {
+  border-color: color-mix(in srgb, var(--apple-accent) 55%, transparent);
+  color: var(--apple-label);
+}
+.cute-mcp-node.is-tool.is-running .cute-mcp-node-dot {
+  background: var(--apple-accent);
+  animation: cute-mcp-node-pulse 1.4s var(--ease-out) infinite;
+}
+.cute-mcp-node.is-tool.is-ok .cute-mcp-node-dot { background: var(--apple-success); }
+.cute-mcp-node.is-tool.is-error .cute-mcp-node-dot { background: var(--apple-danger); }
+@keyframes cute-mcp-node-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.75; }
+  50% { transform: scale(1.45); opacity: 1; }
+}
+.cute-mcp-link {
+  position: relative;
+  flex: 0 1 44px;
+  min-width: 24px;
+  height: 2px;
+  border-radius: var(--radius-full);
+  background: var(--apple-separator);
+  overflow: visible;
+}
+.cute-mcp-link-pulse {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  background: var(--apple-accent);
+  opacity: 0;
+  transform: translate(-50%, -50%);
+}
+.cute-mcp-link.is-running .cute-mcp-link-pulse {
+  animation: cute-mcp-link-travel 1.4s var(--ease-out) infinite;
+}
+@keyframes cute-mcp-link-travel {
+  0% { left: 0; opacity: 0; }
+  18% { opacity: 1; }
+  82% { opacity: 1; }
+  100% { left: 100%; opacity: 0; }
+}
+.cute-mcp-progress {
+  flex: 1 1 100%;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--apple-bg-grouped);
+  overflow: hidden;
+}
+.cute-mcp-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--apple-accent);
+  transition: width var(--duration-base) var(--ease-out);
+}
+
+/* 浏览器缩略：迷你窗口 + 真实标题/URL/步骤点 */
+.cute-browser-thumb {
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-md);
+  background: var(--apple-bg-elevated-2);
+  overflow: hidden;
+  animation: cute-tool-content-in var(--duration-base) var(--ease-out) both;
+}
+.cute-browser-thumb-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  background: var(--apple-bg-grouped);
+  border-bottom: 1px solid var(--apple-separator);
+}
+.cute-browser-thumb-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: var(--radius-full);
+  opacity: 0.75;
+}
+.cute-browser-thumb-dot.is-red { background: var(--apple-system-red); }
+.cute-browser-thumb-dot.is-yellow { background: var(--apple-warning); }
+.cute-browser-thumb-dot.is-green { background: var(--apple-success); }
+.cute-browser-thumb-url {
+  min-width: 0;
+  margin-left: var(--space-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--text-ui-sm);
+  color: var(--apple-label-2);
+}
+.cute-browser-thumb.is-running .cute-browser-thumb-url {
+  animation: cute-browser-url-shimmer 1.8s var(--ease-out) infinite;
+}
+@keyframes cute-browser-url-shimmer {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+.cute-browser-thumb-title {
+  padding: var(--space-2) var(--space-3) 0;
+  font-size: var(--text-ui-base);
+  font-weight: var(--weight-medium);
+  color: var(--apple-label);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cute-browser-thumb-steps {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+}
+.cute-browser-thumb-step {
+  width: 14px;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--apple-separator);
+  animation: cute-tool-content-in var(--duration-base) var(--ease-out) both;
+  animation-delay: calc(var(--tool-stagger-i, 0) * 60ms);
+}
+.cute-browser-thumb-step.is-done { background: var(--apple-success); }
+.cute-browser-thumb-step.is-active {
+  background: var(--apple-accent);
+  animation: cute-browser-step-active 1.2s var(--ease-out) infinite;
+}
+@keyframes cute-browser-step-active {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+.cute-browser-thumb-step-count {
+  display: inline-flex;
+  align-items: center;
+  margin-left: var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-ui-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--apple-label-3);
+}
+
+/* Skill 展开：技能名 chip 自左展开，参数/输出段依次入场 */
+.cute-skill-unfold {
+  transform-origin: left center;
+  animation: cute-skill-unfold var(--duration-dropdown) var(--ease-spring) both;
+}
+@keyframes cute-skill-unfold {
+  from { opacity: 0; transform: scaleX(0.72) translateX(-4px); }
+  to { opacity: 1; transform: scaleX(1) translateX(0); }
+}
+
+/* Todo：打勾弹入 + 删除线扫过 + 下一项（进行中）高亮滑入 */
+.cute-todo-row {
+  border-radius: var(--apple-radius-sm);
+  transition: background-color var(--duration-base) var(--ease-out);
+}
+.cute-todo-row.is-in-progress {
+  background: color-mix(in srgb, var(--apple-accent) 9%, transparent);
+}
+.cute-todo-check-pop {
+  display: inline-flex;
+  animation: cute-todo-check-pop var(--duration-dropdown) var(--ease-spring) both;
+}
+@keyframes cute-todo-check-pop {
+  0% { transform: scale(0.4); opacity: 0; }
+  60% { transform: scale(1.25); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.cute-todo-title {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 0 58%;
+  background-size: 0% 1px;
+  transition: background-size var(--duration-dropdown) var(--ease-out);
+}
+.cute-todo-title.is-completed {
+  background-size: 100% 1px;
+}
+
+/* SubAgent 分离：子智能体名自父行滑出分支，实时进度行交叉淡入 */
+.cute-subagent-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  animation: cute-subagent-branch-in var(--duration-dropdown) var(--ease-spring) both;
+}
+.cute-subagent-branch::before {
+  content: "";
+  width: 12px;
+  height: 8px;
+  flex: none;
+  border-left: 1.5px solid var(--apple-label-3);
+  border-bottom: 1.5px solid var(--apple-label-3);
+  border-bottom-left-radius: 6px;
+  opacity: 0.7;
+}
+@keyframes cute-subagent-branch-in {
+  from { opacity: 0; transform: translateX(-10px) scale(0.94); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+.cute-subagent-live {
+  animation: cute-stream-chunk-in var(--duration-base) var(--ease-out) both;
+}
+
+/* SendMessage 传递：光点沿轨道滑向目标，成功停目标端、失败停起点 */
+.cute-message-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  width: 40px;
+  height: 10px;
+}
+.cute-message-track-line {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 50%;
+  height: 2px;
+  transform: translateY(-50%);
+  border-radius: var(--radius-full);
+  background: var(--apple-separator);
+}
+.cute-message-track-dot {
+  position: absolute;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--apple-label-3);
+  transform: translateY(-50%);
+}
+.cute-message-track-dot.is-from { left: 0; }
+.cute-message-track-dot.is-to { right: 0; }
+.cute-message-track-pulse {
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  background: var(--apple-accent);
+  transform: translate(-50%, -50%);
+  opacity: 0;
+}
+.cute-message-track.is-running .cute-message-track-pulse {
+  animation: cute-message-travel 1.3s var(--ease-out) infinite;
+}
+.cute-message-track.is-ok .cute-message-track-pulse {
+  left: calc(100% - 3px);
+  opacity: 1;
+  background: var(--apple-success);
+}
+.cute-message-track.is-ok .cute-message-track-dot.is-to { background: var(--apple-success); }
+.cute-message-track.is-error .cute-message-track-pulse {
+  left: 3px;
+  opacity: 1;
+  background: var(--apple-danger);
+}
+@keyframes cute-message-travel {
+  0% { left: 3px; opacity: 0; }
+  16% { opacity: 1; }
+  84% { opacity: 1; }
+  100% { left: calc(100% - 3px); opacity: 0; }
+}
+
+/* 搜索计数：结果逐条到达时数字翻页（FlipMetricValue），容器不跳宽 */
+.cute-search-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-ui-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--apple-label-3);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cute-tool-content-in,
+  .cute-diff-row.cute-tool-content-in.is-added,
+  .cute-diff-row.cute-tool-content-in.is-removed,
+  .cute-read-dashes.is-running .cute-read-dash,
+  .cute-stream-chunk-in,
+  .cute-terminal-cursor,
+  .cute-mcp-node.is-tool.is-running .cute-mcp-node-dot,
+  .cute-mcp-link.is-running .cute-mcp-link-pulse,
+  .cute-browser-thumb,
+  .cute-browser-thumb.is-running .cute-browser-thumb-url,
+  .cute-browser-thumb-step,
+  .cute-browser-thumb-step.is-active,
+  .cute-skill-unfold,
+  .cute-todo-check-pop,
+  .cute-subagent-branch,
+  .cute-subagent-live,
+  .cute-message-track.is-running .cute-message-track-pulse {
+    animation: none !important;
+  }
+  .cute-mcp-progress-fill,
+  .cute-todo-row,
+  .cute-todo-title {
+    transition: none;
+  }
+  /* 传递光点静止时仍要落在语义位置：运行中停轨道中段，不消失 */
+  .cute-message-track.is-running .cute-message-track-pulse {
+    left: 50%;
+    opacity: 1;
+  }
+  .cute-mcp-link.is-running .cute-mcp-link-pulse {
+    left: 50%;
+    opacity: 1;
+  }
+}

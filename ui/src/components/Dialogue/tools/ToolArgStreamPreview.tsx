@@ -2,6 +2,10 @@ import { useEffect, useMemo, useRef } from "react";
 import { useStreamingText } from "@/hooks/useStreamingText";
 import { cn } from "@/lib/utils";
 import { StreamingCursor } from "@/components/StreamingCursor";
+import {
+  TOOL_CONTENT_IN_CLASS,
+  toolStaggerStyle,
+} from "./ToolContentMotion";
 
 type ToolArgStreamPreviewProps = {
   /** 后端累计入参（argumentsText），可能尚未形成合法 JSON */
@@ -41,6 +45,9 @@ export function ToolArgStreamPreview({
   prominent = true,
 }: ToolArgStreamPreviewProps) {
   const scrollerRef = useRef<HTMLPreElement | null>(null);
+  // 首帧已有的行逐条入场；流式中新到的行立即出现（只淡入不延迟），
+  // 否则新行要等 stagger 延迟才可见，追赶感会被动画拖住。
+  const initialLineCountRef = useRef<number | null>(null);
   const autoScrollFrameRef = useRef(0);
   const displayed = useStreamingText(text || "", streaming);
   const visibleText = useMemo(() => {
@@ -98,9 +105,29 @@ export function ToolArgStreamPreview({
         className="cute-tool-stream-preview-body"
         aria-live="polite"
       >
-        {/* 结束后以最终入参为准：追赶中的 displayed 可能还停在半截旧文本。 */}
-        {streaming ? displayed : visibleText}
-        {streaming ? <StreamingCursor /> : null}
+        {/* 逐行出现：真实入参按行渲染，新到的行依次淡入（Write 的
+            content 就是这样一行行长出来的）；结束后以最终入参为准。 */}
+        {(streaming ? displayed : visibleText)
+          .split("\n")
+          .map((line, index, lines) => {
+            if (initialLineCountRef.current === null) {
+              initialLineCountRef.current = lines.length;
+            }
+            return (
+            <span
+              key={index}
+              className={`cute-tool-stream-line ${TOOL_CONTENT_IN_CLASS}`}
+              style={toolStaggerStyle(
+                index < initialLineCountRef.current ? index : 0
+              )}
+            >
+              {line}
+              {streaming && index === lines.length - 1 ? (
+                <StreamingCursor />
+              ) : null}
+            </span>
+            );
+          })}
       </pre>
       {truncated ? (
         <div className="cute-tool-stream-preview-truncated" role="status">

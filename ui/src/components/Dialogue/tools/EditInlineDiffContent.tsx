@@ -90,6 +90,7 @@ export const EditInlineDiffContent = memo(function EditInlineDiffContent({
           showLineNumbers={DEFAULT_CODE_PREVIEW_SETTINGS.showLineNumbers}
           wrapLongLines={wrapLongLines}
           fontSizePx={DEFAULT_CODE_PREVIEW_SETTINGS.fontSizePx}
+          animateRows
           renderLineContent={(parts, index) =>
             renderTokenizedLine(parts, tokens, index)
           }

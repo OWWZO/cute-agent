@@ -5,6 +5,11 @@ import { dispatchAgentMessageSent } from "@/events/sessionEvents";
 import { ToolDetailField } from "./ToolDetailField";
 import { ToolRow, type ToolRowStackPosition } from "./ToolRow";
 import { useToolCardOpen } from "./useToolCardOpen";
+import {
+  MessageTrack,
+  TOOL_CONTENT_IN_CLASS,
+  toolStaggerStyle,
+} from "./ToolContentMotion";
 
 type SendMessageToolCallProps = {
   model: ToolCardModel;
@@ -77,7 +82,12 @@ export const SendMessageToolCall = memo(function SendMessageToolCall({
       arg={display.summary || model.toolName || "send_message"}
       secondary={
         display.to ? (
-          <span className="inline-flex min-w-0 items-center gap-1">
+          <span className="inline-flex min-w-0 items-center gap-2">
+            <MessageTrack
+              status={
+                isFailed ? "error" : isRunning ? "running" : "ok"
+              }
+            />
             <span className="shrink-0">给</span>
             <code className="min-w-0 truncate font-mono">{display.to}</code>
           </span>
@@ -96,13 +106,19 @@ export const SendMessageToolCall = memo(function SendMessageToolCall({
       <div className="cute-tool-detail px-3 py-3">
         <dl className="space-y-3">
           {display.to ? (
-            <ToolDetailField label="目标子智能体" value={display.to} mono />
+            <div className={TOOL_CONTENT_IN_CLASS} style={toolStaggerStyle(0)}>
+              <ToolDetailField label="目标子智能体" value={display.to} mono />
+            </div>
           ) : null}
           {display.summary ? (
-            <ToolDetailField label="摘要" value={display.summary} />
+            <div className={TOOL_CONTENT_IN_CLASS} style={toolStaggerStyle(1)}>
+              <ToolDetailField label="摘要" value={display.summary} />
+            </div>
           ) : null}
           {display.message ? (
-            <ToolDetailField label="消息正文" value={display.message} />
+            <div className={TOOL_CONTENT_IN_CLASS} style={toolStaggerStyle(2)}>
+              <ToolDetailField label="消息正文" value={display.message} />
+            </div>
           ) : null}
         </dl>
       </div>

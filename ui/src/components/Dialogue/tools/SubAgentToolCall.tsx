@@ -114,8 +114,11 @@ export const SubAgentToolCall = memo(function SubAgentToolCall({
       name={toolLabel("task")}
       kindDetail={
         agentName && agentColor ? (
-          <span className={cn("cute-agent-name", `is-${agentColor}`)}>
-            {agentName}
+          // 分离形态：子智能体名带着分支线自父行滑出，表示已分叉出去独立跑。
+          <span className="cute-subagent-branch">
+            <span className={cn("cute-agent-name", `is-${agentColor}`)}>
+              {agentName}
+            </span>
           </span>
         ) : undefined
       }
@@ -127,7 +130,12 @@ export const SubAgentToolCall = memo(function SubAgentToolCall({
       }
       secondary={
         secondaryText ? (
-          <span className="cute-tool-row-secondary">{secondaryText}</span>
+          <span
+            key={secondaryText}
+            className="cute-tool-row-secondary cute-subagent-live"
+          >
+            {secondaryText}
+          </span>
         ) : undefined
       }
       chip={backgroundChip}

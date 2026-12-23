@@ -6,6 +6,11 @@ import { ToolCallDetails } from "./ToolCallDetails";
 import { ToolOutputBlock } from "./ToolOutputBlock";
 import { formatToolDuration, toolLabel } from "./toolMeta";
 import { useToolCardOpen } from "./useToolCardOpen";
+import { FlipMetricValue } from "./FlipMetricValue";
+import {
+  TOOL_CONTENT_IN_CLASS,
+  toolStaggerStyle,
+} from "./ToolContentMotion";
 
 type SearchToolCallProps = {
   model: ToolCardModel;
@@ -70,6 +75,18 @@ export const SearchToolCall = memo(function SearchToolCall({
       icon={<SearchIcon className="size-4 shrink-0" />}
       name={toolLabel(model.toolName)}
       arg={arg}
+      chipNode={
+        hasItems && totalCount != null && totalCount > 0 ? (
+          <span
+            className="cute-search-count"
+            data-testid="search-result-count"
+            role="text"
+            aria-label={`共 ${totalCount} 条结果`}
+          >
+            <FlipMetricValue value={String(totalCount)} /> 条
+          </span>
+        ) : undefined
+      }
       animateSummary={isRunning}
       statusTitle={isError ? failureText : undefined}
       trailing={duration || undefined}
@@ -94,7 +111,8 @@ export const SearchToolCall = memo(function SearchToolCall({
               {items.map((item, index) => (
                 <li
                   key={`${index}-${item.path ?? ""}-${item.line ?? ""}`}
-                  className="flex min-w-0 items-baseline gap-2 py-0.5"
+                  className={`flex min-w-0 items-baseline gap-2 py-0.5 ${TOOL_CONTENT_IN_CLASS}`}
+                  style={toolStaggerStyle(index)}
                 >
                   {item.type ? (
                     <span className="shrink-0 text-ui-sm text-foreground-subtle">

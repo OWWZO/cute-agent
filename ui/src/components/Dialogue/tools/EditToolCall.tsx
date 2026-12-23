@@ -124,7 +124,11 @@ export const EditToolCall = memo(function EditToolCall({
   // ZCode 的 edit 卡没有文本 chip，变更信息全部由 diffCount 承担。
   const streamChip = showArgStream ? formatToolStreamChip(arg, arg) : "";
   const chipNode = diffStats ? (
-    <ToolDiffCount added={diffStats.added} removed={diffStats.removed} />
+    <ToolDiffCount
+      added={diffStats.added}
+      removed={diffStats.removed}
+      animateInitial
+    />
   ) : undefined;
 
   // 默认折叠：入参流分支提前 return 自己的预览面板、不看 `open`，所以不能拿

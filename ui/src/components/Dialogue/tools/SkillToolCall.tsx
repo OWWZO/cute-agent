@@ -3,6 +3,10 @@ import { WandSparkles } from "lucide-react";
 import type { ToolCardModel } from "@/conversation/render/toolCardModel";
 import { ToolRow, type ToolRowStackPosition } from "./ToolRow";
 import { useToolCardOpen } from "./useToolCardOpen";
+import {
+  TOOL_CONTENT_IN_CLASS,
+  toolStaggerStyle,
+} from "./ToolContentMotion";
 
 type SkillToolCallProps = {
   model: ToolCardModel;
@@ -59,12 +63,15 @@ export const SkillToolCall = memo(function SkillToolCall({
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2 text-ui-base text-foreground">
             <span className="text-foreground-subtle">技能</span>
-            <code className="rounded-md bg-surface px-2 py-1 font-mono text-ui-base text-foreground">
+            <code className="cute-skill-unfold rounded-md bg-surface px-2 py-1 font-mono text-ui-base text-foreground">
               {skillName}
             </code>
           </div>
           {skillArgs ? (
-            <div className="flex items-start gap-2 font-mono text-ui-base text-foreground">
+            <div
+              className={`flex items-start gap-2 font-mono text-ui-base text-foreground ${TOOL_CONTENT_IN_CLASS}`}
+              style={toolStaggerStyle(1)}
+            >
               <span className="shrink-0 text-foreground-subtle">参数</span>
               <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words text-foreground-subtle">
                 {skillArgs}
@@ -74,7 +81,10 @@ export const SkillToolCall = memo(function SkillToolCall({
         </div>
 
         {detailText ? (
-          <pre className="max-h-[6.25rem] overflow-auto whitespace-pre-wrap break-words font-mono text-ui-base text-foreground-subtle">
+          <pre
+            className={`max-h-[6.25rem] overflow-auto whitespace-pre-wrap break-words font-mono text-ui-base text-foreground-subtle ${TOOL_CONTENT_IN_CLASS}`}
+            style={toolStaggerStyle(2)}
+          >
             {detailText}
           </pre>
         ) : !isRunning ? (
