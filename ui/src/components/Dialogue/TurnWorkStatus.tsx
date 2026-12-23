@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FC } from "react";
 import { formatWorkDuration, parseTimestampMs } from "@/lib/workDuration";
-import { AnimatedOrb } from "@/components/chat/AnimatedOrb";
+import { TriDotMark, type TriDotPhase } from "@/components/ui/TriDotMark";
 
 export type TurnStageRow = {
   kind: string;
@@ -60,6 +60,43 @@ export function resolveTurnStageLabel(options: {
   return "工作中";
 }
 
+/** 规划类工具：运行中即「规划成列」，与普通执行路径区分。 */
+const PLANNING_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "todo_write",
+  "enter_plan_mode",
+  "exit_plan_mode",
+]);
+
+/**
+ * 三圆点队形阶段，与 resolveTurnStageLabel 同源推导（同一批真实行）：
+ * 等待 > 协作（子 Agent）> 规划（todo/计划工具）> 执行（工具/生成回复）
+ * > 思考 > 连接（尚无任何事件行）。不假轮换，队形只随真实事件变形。
+ */
+export function resolveTurnPhase(options: {
+  rows: readonly TurnStageRow[];
+  status?: string;
+  conclusionStreaming?: boolean;
+}): TriDotPhase {
+  if (options.status === "WAITING_INPUT") return "waiting";
+  const running = options.rows.filter(
+    (row) => (row.status || "").toUpperCase() === "RUNNING"
+  );
+  if (running.some((row) => row.kind === "hitl")) return "waiting";
+  if (running.some((row) => row.kind === "subagent")) return "collaborating";
+  const runningTools = running.filter((row) => row.kind === "toolCall");
+  if (
+    runningTools.some((row) =>
+      PLANNING_TOOL_NAMES.has((row.toolName || "").trim())
+    )
+  ) {
+    return "planning";
+  }
+  if (runningTools.length > 0) return "executing";
+  if (running.some((row) => row.kind === "reasoning")) return "thinking";
+  if (options.conclusionStreaming) return "executing";
+  return options.rows.length === 0 ? "connecting" : "thinking";
+}
+
 /** 最近一次真实事件时间（行 updatedAt 最大值），无可解析时间返回 undefined。 */
 export function resolveLastActivityMs(
   rows: readonly TurnStageRow[]
@@ -107,6 +144,8 @@ export function formatIdleEventHint(
 type TurnWorkStatusProps = {
   /** 具体阶段文案（思考中/调用工具中/生成回复中），缺省「工作中」。 */
   stage?: string;
+  /** 三圆点队形阶段（resolveTurnPhase 推导），缺省思考呼吸。 */
+  phase?: TriDotPhase;
   /** 本轮开始时间戳（毫秒字符串或 ISO 串），来自 `chat.startedAt`。 */
   startedAt?: string;
   className?: string;
@@ -131,7 +170,8 @@ const TICK_MS = 1000;
  *
  * 对齐 ZCode `AssistantHistoryStatus` 的 running 分支：
  * - 文案用 `chat.history.workingFor`（`工作中 {duration}`），完成态才是「已工作」；
- * - **没有状态图标、也没有 spinner**，活跃感来自每秒跳动的秒数；
+ * - 状态标识是三圆点品牌标记（队形随真实阶段变形），没有 spinner，
+ *   活跃感来自队形与每秒跳动的秒数；
  * - running 时该轮的过程区默认展开，所以 ZCode 此时**不渲染右侧箭头**，
  *   这里同样不渲染（箭头只在「已完成且可折叠」时出现，见 `ReplayDisclosure`）。
  *
@@ -140,6 +180,7 @@ const TICK_MS = 1000;
  */
 const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
   stage = "工作中",
+  phase = "thinking",
   startedAt,
   className,
   connectionInterrupted = false,
@@ -212,11 +253,13 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
         onClick={() => setExpanded((v) => !v)}
         className={`inline-flex max-w-full items-center gap-2 rounded-full border px-3 py-1 text-ui-lg text-foreground-subtle shadow-xs backdrop-blur transition-[background-color,border-color,transform] duration-[var(--duration-feedback)] ease-out active:scale-[0.98] motion-reduce:transition-none ${toneClass}`}
       >
-        {connectionInterrupted ? null : (
-          <span data-testid="turn-work-status-orb" aria-hidden="true">
-            <AnimatedOrb size={24} />
-          </span>
-        )}
+        {/* 断连时三点收拢为连接队形，与停表文案一起如实表达，不假活。 */}
+        <span data-testid="turn-work-status-mark" aria-hidden="true">
+          <TriDotMark
+            phase={connectionInterrupted ? "connecting" : phase}
+            size={24}
+          />
+        </span>
         <span className="truncate tabular-nums">
           {connectionInterrupted ? (
             `连接中断，计时暂停 ${duration}`

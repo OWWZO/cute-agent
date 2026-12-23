@@ -33,7 +33,7 @@ import youtubeIcon from "@/assets/brands/youtube.svg";
 import FeaturedConversationCard from "@/components/FeaturedConversationCard";
 import GeneralInput from "@/components/GeneralInput";
 import { composerLayoutId } from "@/components/GeneralInput/composerLayout";
-import { AnimatedOrb } from "@/components/chat/AnimatedOrb";
+import { TriDotMark } from "@/components/ui/TriDotMark";
 import { KeyboardTypewriter } from "@/components/ai-elements/keyboard-typewriter";
 import type { FeaturedConversationCard as FeaturedConversationCardModel } from "@/services/featuredConversation";
 import { DURATION, DURATION_QUICK, SPRING_GENTLE, SPRING_SOFT, useMotionConfig } from "@/lib/motion";
@@ -164,7 +164,7 @@ function WelcomeView(props: {
             <div className="orb-intro mx-auto mb-3 flex justify-center">
               <div className="cute-orb-breathe">
                 <div className="transition-transform duration-[var(--duration-base)] ease-out hover:scale-[1.04] motion-reduce:transition-none motion-reduce:hover:scale-100">
-                  <AnimatedOrb size={44} />
+                  <TriDotMark phase="idle" size={44} />
                 </div>
               </div>
             </div>

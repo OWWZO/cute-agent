@@ -16,6 +16,7 @@ import { MessageToolbar } from "@/components/Dialogue/MessageToolbar";
 import ReplayDisclosure from "@/components/Dialogue/ReplayDisclosure";
 import TurnWorkStatus, {
   resolveLastActivityMs,
+  resolveTurnPhase,
   resolveTurnStageLabel,
 } from "@/components/Dialogue/TurnWorkStatus";
 import { UserPromptContexts } from "@/components/Dialogue/UserPromptContexts";
@@ -530,6 +531,16 @@ export const ConversationTurnView = memo(function ConversationTurnView({
                     ? row.payload.description || row.payload.agentName
                     : undefined,
                 updatedAt: row.updatedAt,
+              })),
+              status: unit.status,
+              conclusionStreaming,
+            })}
+            phase={resolveTurnPhase({
+              rows: unit.rows.map((row) => ({
+                kind: row.kind,
+                status: row.status,
+                toolName:
+                  row.kind === "toolCall" ? row.payload.toolName : undefined,
               })),
               status: unit.status,
               conclusionStreaming,

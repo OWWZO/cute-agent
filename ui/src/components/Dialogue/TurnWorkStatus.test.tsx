@@ -3,15 +3,15 @@ import { describe, expect, it } from "vitest";
 import TurnWorkStatus from "./TurnWorkStatus";
 
 describe("TurnWorkStatus", () => {
-  it("运行中统一显示品牌球体和工作时长", () => {
+  it("运行中统一显示三圆点品牌标识和工作时长", () => {
     const html = renderToStaticMarkup(
       <TurnWorkStatus startedAt="2026-11-28T00:00:00.000Z" />
     );
 
     expect(html).toContain("turn-work-status");
-    expect(html).toContain("turn-work-status-orb");
+    expect(html).toContain("turn-work-status-mark");
     expect(html).toContain("工作中");
-    expect(html).toContain("cute-orb-hue");
+    expect(html).toContain("ui-tri-dot--thinking");
   });
 
   it("连接中断时停表并明示，不再假活", () => {
@@ -23,7 +23,9 @@ describe("TurnWorkStatus", () => {
     );
 
     expect(html).toContain("连接中断，计时暂停");
-    expect(html).not.toContain("turn-work-status-orb");
+    // 断连时三点收拢为连接队形，不再用运行队形假活。
+    expect(html).toContain("ui-tri-dot--connecting");
+    expect(html).not.toContain("ui-tri-dot--thinking");
     expect(html).not.toContain("工作中");
   });
 
@@ -47,6 +49,7 @@ import {
   formatIdleEventHint,
   isStaleIdle,
   resolveLastActivityMs,
+  resolveTurnPhase,
   resolveTurnStageLabel,
 } from "./TurnWorkStatus";
 
@@ -142,5 +145,48 @@ describe("stale idle upgrade", () => {
     expect(isStaleIdle(last, last + 59_000)).toBe(false);
     expect(isStaleIdle(last, last + 60_000)).toBe(true);
     expect(isStaleIdle(undefined, last)).toBe(false);
+  });
+});
+
+describe("resolveTurnPhase", () => {
+  it("队形只随真实事件行变形", () => {
+    expect(resolveTurnPhase({ rows: [] })).toBe("connecting");
+    expect(
+      resolveTurnPhase({ rows: [{ kind: "reasoning", status: "RUNNING" }] })
+    ).toBe("thinking");
+    expect(
+      resolveTurnPhase({
+        rows: [{ kind: "toolCall", status: "RUNNING", toolName: "todo_write" }],
+      })
+    ).toBe("planning");
+    expect(
+      resolveTurnPhase({
+        rows: [{ kind: "toolCall", status: "RUNNING", toolName: "Bash" }],
+      })
+    ).toBe("executing");
+    expect(
+      resolveTurnPhase({ rows: [{ kind: "subagent", status: "RUNNING" }] })
+    ).toBe("collaborating");
+    expect(
+      resolveTurnPhase({ rows: [{ kind: "hitl", status: "RUNNING" }] })
+    ).toBe("waiting");
+    expect(resolveTurnPhase({ rows: [], status: "WAITING_INPUT" })).toBe(
+      "waiting"
+    );
+    expect(resolveTurnPhase({ rows: [], conclusionStreaming: true })).toBe(
+      "executing"
+    );
+  });
+
+  it("等待优先于协作与执行", () => {
+    expect(
+      resolveTurnPhase({
+        rows: [
+          { kind: "subagent", status: "RUNNING" },
+          { kind: "toolCall", status: "RUNNING", toolName: "Bash" },
+          { kind: "hitl", status: "RUNNING" },
+        ],
+      })
+    ).toBe("waiting");
   });
 });
