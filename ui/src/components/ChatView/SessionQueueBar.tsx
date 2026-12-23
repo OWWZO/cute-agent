@@ -1,4 +1,4 @@
-import { FC, memo, useId, useRef, useState } from "react";
+import { FC, memo, useEffect, useId, useRef, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { ChevronDownIcon, PencilIcon, PlayIcon, RotateCcwIcon, Rows3Icon, XIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -15,6 +15,41 @@ type SessionQueueBarProps = {
   onEdit?: (text: string) => void;
 };
 
+export function formatQueueWaited(createdAt: string, nowMs: number): string {
+  const startMs = Date.parse(createdAt);
+  if (!Number.isFinite(startMs) || nowMs <= startMs) {
+    return "";
+  }
+  const minutes = Math.floor((nowMs - startMs) / 60_000);
+  if (minutes < 1) return "已等不到 1 分钟";
+  if (minutes < 60) return `已等 ${minutes} 分钟`;
+  return `已等 ${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分钟`;
+}
+
+const PAUSE_REASON_LABEL: Record<string, string> = {
+  stopped: "任务已停止，等待你继续",
+  user_stopped: "任务已停止，等待你继续",
+  held: "已暂停，等待你继续",
+  paused: "自动投递已暂停",
+};
+
+export function resolveQueuePauseReason(queue: {
+  pauseReason: string | null;
+  autoDrain: boolean;
+  heldCount: number;
+}): string {
+  if (queue.pauseReason) {
+    return PAUSE_REASON_LABEL[queue.pauseReason] || queue.pauseReason;
+  }
+  if (queue.heldCount > 0) {
+    return "已暂停，等待你继续";
+  }
+  if (!queue.autoDrain) {
+    return "自动投递已暂停";
+  }
+  return "";
+}
+
 const STATE_LABEL: Record<string, string> = {
   PENDING: "排队中",
   CLAIMED: "正在接入 Agent",
@@ -26,6 +61,11 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
   const [open, setOpen] = useState(false);
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
   const [resuming, setResuming] = useState(false);
+  const [pendingCancelIds, setPendingCancelIds] = useState<ReadonlySet<string>>(
+    () => new Set()
+  );
+  const cancelTimersRef = useRef<Map<string, number>>(new Map());
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const listId = useId();
   const reduce = prefersReducedMotion();
   const items = queue?.items ?? [];
@@ -48,15 +88,27 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
   ]
     .filter(Boolean)
     .join(" · ");
+  const pauseReason = resolveQueuePauseReason({
+    pauseReason: queue?.pauseReason ?? null,
+    autoDrain: queue?.autoDrain ?? true,
+    heldCount: held,
+  });
+  const headResumeItemId =
+    displayItems.find((item) => item.canResume)?.itemId ?? null;
+  useEffect(() => {
+    if (!items.length) {
+      return;
+    }
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [items.length]);
   const previewText = displayItems
     .map((item) => item.preview?.trim())
     .filter(Boolean)
     .join("；");
 
-  const cancel = async (itemId: string) => {
-    if (busyItemId) {
-      return;
-    }
+  const executeCancel = async (itemId: string) => {
     setBusyItemId(itemId);
     try {
       const data = await sessionInboxApi.cancel(sessionId, itemId);
@@ -66,10 +118,51 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
         toast.warning(String(data?.message || "无法取消该消息"));
       }
     } catch (error) {
-      toastErrorWithRetry(error instanceof Error ? error.message : "取消失败", () => void cancel(itemId));
+      toastErrorWithRetry(error instanceof Error ? error.message : "取消失败", () => void executeCancel(itemId));
     } finally {
       setBusyItemId(null);
+      setPendingCancelIds((previous) => {
+        const next = new Set(previous);
+        next.delete(itemId);
+        return next;
+      });
     }
+  };
+
+  /**
+   * 取消先延迟 5 秒再真正发请求，窗口内可撤销（服务端没有 un-cancel 接口，
+   * 不能先取消再假装能恢复）。
+   */
+  const cancel = (itemId: string) => {
+    if (busyItemId || pendingCancelIds.has(itemId)) {
+      return;
+    }
+    setPendingCancelIds((previous) => new Set(previous).add(itemId));
+    const timer = window.setTimeout(() => {
+      cancelTimersRef.current.delete(itemId);
+      void executeCancel(itemId);
+    }, 5_000);
+    cancelTimersRef.current.set(itemId, timer);
+    toast("将在 5 秒后取消这条排队消息", {
+      duration: 5_000,
+      action: {
+        label: "撤销",
+        onClick: () => undoCancel(itemId),
+      },
+    });
+  };
+
+  const undoCancel = (itemId: string) => {
+    const timer = cancelTimersRef.current.get(itemId);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      cancelTimersRef.current.delete(itemId);
+    }
+    setPendingCancelIds((previous) => {
+      const next = new Set(previous);
+      next.delete(itemId);
+      return next;
+    });
   };
 
   const resume = async () => {
@@ -165,6 +258,11 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
           >
             {previewText || "消息将在当前步骤结束后接入"}
           </div>
+          {pauseReason ? (
+            <div className="mt-1 text-ui-sm text-chat-text-soft">
+              {pauseReason}
+            </div>
+          ) : null}
         </div>
         <ChevronDownIcon
           className={`size-4 shrink-0 text-chat-text-soft transition-transform duration-[var(--duration-feedback)] ${
@@ -176,7 +274,7 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
         <div className="cute-expand-enter">
         <div id={listId} className="border-t border-chat-border/60">
           <AnimatePresence initial={false} mode="popLayout">
-          {displayItems.map((item) => (
+          {displayItems.map((item, index) => (
             <motion.div
               key={item.itemId}
               layout
@@ -191,9 +289,23 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
               </span>
               <span className="min-w-0 flex-1 break-words text-chat-text">
                 {item.preview || "（空消息）"}
-                {item.state === "FAILED" && item.lastErrorMsg ? (
-                  <span className="mt-0.5 block text-chat-text-soft">
-                    {item.lastErrorMsg}
+                <span className="mt-1 block text-chat-text-soft">
+                  {[
+                    `第 ${index + 1} 位`,
+                    formatQueueWaited(item.createdAt, nowMs),
+                    item.attemptCount > 0
+                      ? `第 ${item.attemptCount} 次尝试`
+                      : "",
+                    pendingCancelIds.has(item.itemId) ? "取消中，可撤销" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+                {item.state === "FAILED" && (item.lastErrorMsg || item.lastErrorCode) ? (
+                  <span className="mt-1 block text-chat-text-soft">
+                    {[item.lastErrorMsg, item.lastErrorCode]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </span>
                 ) : null}
               </span>
@@ -201,8 +313,8 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
                 <button
                   type="button"
                   onClick={() => void retry(item.itemId)}
-                  disabled={busyItemId === item.itemId}
-                  className="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-chat-text-soft transition-colors hover:bg-chat-surface-soft disabled:opacity-50"
+                  disabled={Boolean(busyItemId)}
+                  className="flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-chat-text-soft transition-colors hover:bg-chat-surface-soft disabled:opacity-50"
                 >
                   {busyItemId === item.itemId ? (
                     <Spinner className="size-3" />
@@ -212,12 +324,12 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
                   重试
                 </button>
               ) : null}
-              {item.canResume ? (
+              {item.canResume && item.itemId === headResumeItemId ? (
                 <button
                   type="button"
                   onClick={() => void resume()}
-                  disabled={resuming}
-                  className="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-chat-text-soft transition-colors hover:bg-chat-surface-soft disabled:opacity-50"
+                  disabled={resuming || Boolean(busyItemId)}
+                  className="flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-chat-text-soft transition-colors hover:bg-chat-surface-soft disabled:opacity-50"
                 >
                   {resuming ? (
                     <Spinner className="size-3" />
@@ -231,8 +343,8 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
                 <button
                   type="button"
                   onClick={() => void edit(item.itemId)}
-                  disabled={busyItemId === item.itemId}
-                  className="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-chat-text-soft transition-colors hover:bg-chat-surface-soft disabled:opacity-50"
+                  disabled={Boolean(busyItemId)}
+                  className="flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-chat-text-soft transition-colors hover:bg-chat-surface-soft disabled:opacity-50"
                 >
                   {busyItemId === item.itemId ? (
                     <Spinner className="size-3" />
@@ -245,16 +357,20 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
               {item.canCancel ? (
                 <button
                   type="button"
-                  onClick={() => void cancel(item.itemId)}
-                  disabled={busyItemId === item.itemId}
-                  className="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-chat-text-soft transition-colors hover:bg-chat-surface-soft disabled:opacity-50"
+                  onClick={() =>
+                    pendingCancelIds.has(item.itemId)
+                      ? undoCancel(item.itemId)
+                      : cancel(item.itemId)
+                  }
+                  disabled={Boolean(busyItemId)}
+                  className="flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-chat-text-soft transition-colors hover:bg-chat-surface-soft disabled:opacity-50"
                 >
                   {busyItemId === item.itemId ? (
                     <Spinner className="size-3" />
                   ) : (
                     <XIcon className="size-3" />
                   )}
-                  取消
+                  {pendingCancelIds.has(item.itemId) ? "撤销取消" : "取消"}
                 </button>
               ) : null}
             </motion.div>

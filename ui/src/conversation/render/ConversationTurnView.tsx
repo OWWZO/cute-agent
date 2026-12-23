@@ -93,6 +93,10 @@ type ConversationTurnViewProps = {
   onRetryFailedTurn?: () => void;
   /** 带已完成结果继续：发一条新消息让 Agent 基于已有结果接着做。 */
   onContinueFailedTurn?: () => void;
+  /** 当前轮长时间无新进展时露出的停止/注入（只对可停的当前轮传）。 */
+  onStopRun?: () => void;
+  stopping?: boolean;
+  onInjectFocus?: () => void;
 };
 
 function text(value: unknown): string {
@@ -321,6 +325,9 @@ export const ConversationTurnView = memo(function ConversationTurnView({
   failureReason,
   onRetryFailedTurn,
   onContinueFailedTurn,
+  onStopRun,
+  stopping,
+  onInjectFocus,
 }: ConversationTurnViewProps) {
   const files = useMemo(() => attachmentFiles(unit), [unit]);
   const replayMode = Boolean(replayInstanceId);
@@ -530,6 +537,9 @@ export const ConversationTurnView = memo(function ConversationTurnView({
             lastActivityMs={resolveLastActivityMs(unit.rows)}
             startedAt={unit.startedAt}
             connectionInterrupted={connectionInterrupted}
+            onStop={onStopRun}
+            stopping={stopping}
+            onInjectFocus={onInjectFocus}
           />
         </div>
       ) : (

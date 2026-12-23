@@ -45,6 +45,7 @@ describe("TurnWorkStatus", () => {
 
 import {
   formatIdleEventHint,
+  isStaleIdle,
   resolveLastActivityMs,
   resolveTurnStageLabel,
 } from "./TurnWorkStatus";
@@ -91,7 +92,7 @@ describe("dynamic timeline stage", () => {
           { kind: "toolCall", status: "RUNNING", toolName: "Bash" },
         ],
       })
-    ).toBe("调用工具中 · Bash（已完成 1 步）");
+    ).toBe("正在运行 Bash（已完成 1 步）");
     expect(
       resolveTurnStageLabel({
         rows: [
@@ -130,5 +131,16 @@ describe("dynamic timeline stage", () => {
     expect(formatIdleEventHint(last, last! + 29_000)).toBe("");
     expect(formatIdleEventHint(last, last! + 45_000)).toBe("已 45 秒无新事件");
     expect(formatIdleEventHint(undefined, Date.now())).toBe("");
+  });
+});
+
+describe("stale idle upgrade", () => {
+  it("30s hints no new event, 60s upgrades to no progress", () => {
+    const last = Date.parse("2026-12-23T12:00:00.000Z");
+    expect(formatIdleEventHint(last, last + 45_000)).toBe("已 45 秒无新事件");
+    expect(formatIdleEventHint(last, last + 65_000)).toBe("已 65 秒无新进展");
+    expect(isStaleIdle(last, last + 59_000)).toBe(false);
+    expect(isStaleIdle(last, last + 60_000)).toBe(true);
+    expect(isStaleIdle(undefined, last)).toBe(false);
   });
 });

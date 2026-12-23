@@ -77,6 +77,8 @@ type Props = {
   collaborationLocked?: boolean;
   onCollaborationModeChange?: (mode: CollaborationMode) => void;
   send: (p: CHAT.TInputInfo) => void;
+  /** 指导已送达后留痕（时间线指导行）。 */
+  onGuidanceSent?: (text: string) => void;
   /** 外部回填（Undo 上一轮 user query） */
   draftMessage?: string | null;
   onDraftConsumed?: () => void;
@@ -168,6 +170,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
     collaborationLocked = false,
     onCollaborationModeChange,
     send,
+    onGuidanceSent,
     draftMessage = null,
     onDraftConsumed,
     draftValue = "",
@@ -202,6 +205,49 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
   const [forcePlanMode, setForcePlanMode] = useState(false);
   /** 发送成功脉冲序号：只在真实 send/inject 后递增，驱动发送键一次 morph。 */
   const [sentPulse, setSentPulse] = useState(0);
+  /**
+   * busy 时的投递方式：立即指导走 inject；本轮后排队保存在本机
+   * （服务端没有强制排队/附件排队接口），本轮结束自动发送。
+   */
+  const [deliveryMode, setDeliveryMode] = useState<"guide" | "queue">("guide");
+  const [queuedMessage, setQueuedMessage] = useState<{
+    text: string;
+    payload: CHAT.TInputInfo;
+    queuedAt: number;
+  } | null>(() => {
+    try {
+      const raw = window.sessionStorage.getItem(
+        `cute-queued-message:${sessionId}`
+      );
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as {
+        text?: string;
+        payload?: CHAT.TInputInfo;
+        queuedAt?: number;
+      };
+      if (!parsed.text || !parsed.payload?.message) return null;
+      if (Date.now() - (parsed.queuedAt || 0) > 30 * 60 * 1000) {
+        window.sessionStorage.removeItem(`cute-queued-message:${sessionId}`);
+        return null;
+      }
+      return {
+        text: parsed.text,
+        payload: parsed.payload,
+        queuedAt: parsed.queuedAt || Date.now(),
+      };
+    } catch {
+      return null;
+    }
+  });
+  const prevBusyRef = useRef(busy);
+  const clearQueuedMessage = useCallback(() => {
+    setQueuedMessage(null);
+    try {
+      window.sessionStorage.removeItem(`cute-queued-message:${sessionId}`);
+    } catch {
+      // sessionStorage 不可用时只清内存态。
+    }
+  }, [sessionId]);
   const tempData = useRef<{ compositing?: boolean }>({});
   const inputShellRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -278,14 +324,20 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
     !hasUploadingAttachment &&
     !hasFailedAttachment &&
     assetValidation.valid;
-  const canSubmit = canSend || canInject;
-  const injectAssetBlocked =
-    busy && Boolean(onInject) && hasAnyAsset && assetValidation.valid;
-  const submitBlockMessage =
-    assetValidation.issues[0]?.message ||
-    (injectAssetBlocked
-      ? "任务进行中暂不支持发送附件，请等待本轮结束后发送"
-      : null);
+  const effectiveDeliveryMode: "guide" | "queue" = hasAnyAsset
+    ? "queue"
+    : deliveryMode;
+  const canQueue =
+    busy &&
+    Boolean(question.trim()) &&
+    !disabled &&
+    !hasUploadingAttachment &&
+    !hasFailedAttachment &&
+    assetValidation.valid &&
+    !queuedMessage;
+  const canSubmit =
+    canSend || (effectiveDeliveryMode === "queue" ? canQueue : canInject);
+  const submitBlockMessage = assetValidation.issues[0]?.message || null;
   // 发送钮禁用原因：tooltip 直接说清卡在哪，不让用户对着灰按钮猜。
   const submitBlockReason = canSubmit
     ? null
@@ -305,6 +357,17 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
     showBtn,
     collaborationMode,
   });
+
+  useEffect(() => {
+    const wasBusy = prevBusyRef.current;
+    prevBusyRef.current = busy;
+    if (wasBusy && !busy && queuedMessage) {
+      const payload = queuedMessage.payload;
+      clearQueuedMessage();
+      send(payload);
+      toast.success("排队消息已发送");
+    }
+  }, [busy, clearQueuedMessage, queuedMessage, send]);
 
   useEffect(() => {
     const nextDraft = draftValue.slice(0, MAX_QUERY_CHARS);
@@ -533,9 +596,45 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
     // **尾块不参与正文的 8000 截断** —— 正文先截断，再拼接（与 ZCode 一致）。
     const messageWithContexts = serializeComposerPromptContexts(trimmed, promptContexts.contexts);
 
-    if (busy && onInject) {
-      if (submittedHasAsset) {
-        toast.warning("任务进行中暂不支持发送附件，请等待本轮结束后发送");
+    if (busy) {
+      if (effectiveDeliveryMode === "queue" || submittedHasAsset) {
+        if (queuedMessage) {
+          toast.warning("已有排队消息，先取消或等它发送后再排队");
+          return;
+        }
+        const payload = buildSubmitPayload({
+          question: messageWithContexts,
+          collaborationMode,
+          agentKey,
+          uploadedFiles: submittedFiles,
+          model: selectedModel || undefined,
+          thinking: supportsThinking ? thinking : undefined,
+          thinkingEffort:
+            supportsThinking && thinking ? thinkingEffort : undefined,
+          forcePlanMode: false,
+        });
+        const queued = { text: trimmed, payload, queuedAt: Date.now() };
+        setQueuedMessage(queued);
+        try {
+          window.sessionStorage.setItem(
+            `cute-queued-message:${sessionId}`,
+            JSON.stringify(queued)
+          );
+        } catch {
+          // 存不下也保留内存态，本轮结束照样自动发送。
+        }
+        applyQuestion("");
+        setForcePlanMode(false);
+        clearAttachmentUploads();
+        promptContexts.clear();
+        toast.success(
+          submittedHasAsset
+            ? "带附件的消息已排队，本轮结束后自动发送（保存在本机）"
+            : "已排队，本轮结束后自动发送（保存在本机）"
+        );
+        return;
+      }
+      if (!onInject) {
         return;
       }
       // ACK 前不清输入：注入失败/held 时原文还留在框里，用户改完可重发。
@@ -544,15 +643,13 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
           return;
         }
         setSentPulse((v) => v + 1);
+        onGuidanceSent?.(trimmed);
         if (questionRef.current.trim() === trimmed) {
           applyQuestion("");
         }
         setForcePlanMode(false);
         promptContexts.clear();
       });
-      return;
-    }
-    if (busy) {
       return;
     }
 
@@ -761,6 +858,82 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
               })}
               value={question}
             />
+            {queuedMessage ? (
+              <div
+                className="mx-3 mb-1 flex flex-wrap items-center gap-2 rounded-lg bg-hover/70 px-3 py-2"
+                data-testid="composer-queued-message"
+              >
+                <span className="min-w-0 flex-1 truncate text-ui-sm text-foreground">
+                  已排队（本机保存）：{queuedMessage.text}
+                </span>
+                <span className="text-ui-sm text-foreground-subtle">
+                  {busy ? "本轮结束后自动发送" : "本轮已结束"}
+                </span>
+                {!busy ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const payload = queuedMessage.payload;
+                      clearQueuedMessage();
+                      send(payload);
+                    }}
+                    className="rounded-full bg-brand px-3 py-1 text-ui-sm text-foreground-inverse transition-colors hover:bg-brand/80"
+                  >
+                    立即发送
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={clearQueuedMessage}
+                  className="rounded-full px-2 py-1 text-ui-sm text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
+                >
+                  取消排队
+                </button>
+              </div>
+            ) : null}
+            {busy ? (
+              <div
+                className="flex flex-wrap items-center gap-2 px-3 pb-1"
+                data-testid="composer-delivery-mode"
+                role="group"
+                aria-label="发送方式"
+              >
+                <div className="flex items-center rounded-full border border-border p-1">
+                  <button
+                    type="button"
+                    aria-pressed={effectiveDeliveryMode === "guide"}
+                    disabled={hasAnyAsset || !onInject}
+                    onClick={() => setDeliveryMode("guide")}
+                    className={
+                      effectiveDeliveryMode === "guide"
+                        ? "rounded-full bg-brand px-3 py-1 text-ui-sm text-foreground-inverse disabled:opacity-50"
+                        : "rounded-full px-3 py-1 text-ui-sm text-foreground-subtle transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                    }
+                  >
+                    立即指导
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={effectiveDeliveryMode === "queue"}
+                    onClick={() => setDeliveryMode("queue")}
+                    className={
+                      effectiveDeliveryMode === "queue"
+                        ? "rounded-full bg-brand px-3 py-1 text-ui-sm text-foreground-inverse"
+                        : "rounded-full px-3 py-1 text-ui-sm text-foreground-subtle transition-colors hover:text-foreground"
+                    }
+                  >
+                    本轮后排队
+                  </button>
+                </div>
+                <span className="text-ui-sm text-foreground-subtle">
+                  {hasAnyAsset
+                    ? "带附件默认排队，本轮结束后发送"
+                    : effectiveDeliveryMode === "guide"
+                      ? "发送后立即作为指导送达当前任务"
+                      : "保存在本机，本轮结束后自动发送"}
+                </span>
+              </div>
+            ) : null}
             {submitBlockMessage ? (
               <InlineError className="px-3 pb-1 text-ui-sm text-danger">
                 {submitBlockMessage}

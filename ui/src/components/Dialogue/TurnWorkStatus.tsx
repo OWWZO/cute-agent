@@ -51,7 +51,7 @@ export function resolveTurnStageLabel(options: {
   }
   if (runningTools.length === 1) {
     const name = runningTools[0].toolName?.trim();
-    return name ? `调用工具中 · ${name}${doneSuffix}` : `调用工具中${doneSuffix}`;
+    return name ? `正在运行 ${name}${doneSuffix}` : `调用工具中${doneSuffix}`;
   }
   if (running.some((row) => row.kind === "reasoning")) {
     return `思考中${doneSuffix}`;
@@ -76,6 +76,17 @@ export function resolveLastActivityMs(
 
 /** 无新事件超过该阈值才提示，避免正常工具执行期间刷存在感。 */
 export const IDLE_EVENT_HINT_MS = 30_000;
+/** 超过该阈值升级为「无新进展」并露出停止/注入入口。 */
+export const STALE_IDLE_MS = 60_000;
+
+export function isStaleIdle(
+  lastActivityMs: number | undefined,
+  nowMs: number
+): boolean {
+  return (
+    lastActivityMs !== undefined && nowMs - lastActivityMs >= STALE_IDLE_MS
+  );
+}
 
 export function formatIdleEventHint(
   lastActivityMs: number | undefined,
@@ -85,9 +96,12 @@ export function formatIdleEventHint(
   const idleMs = nowMs - lastActivityMs;
   if (idleMs < IDLE_EVENT_HINT_MS) return "";
   const seconds = Math.floor(idleMs / 1000);
-  return seconds < 60
-    ? `已 ${seconds} 秒无新事件`
-    : `已 ${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒无新事件`;
+  if (idleMs >= STALE_IDLE_MS) {
+    return seconds < 120
+      ? `已 ${seconds} 秒无新进展`
+      : `已 ${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒无新进展`;
+  }
+  return `已 ${seconds} 秒无新事件`;
 }
 
 type TurnWorkStatusProps = {
@@ -103,6 +117,11 @@ type TurnWorkStatusProps = {
   connectionInterrupted?: boolean;
   /** 最近一次真实事件时间戳 ms；长时间无事件时如实提示，不造假进度。 */
   lastActivityMs?: number;
+  /** 超 60 秒无新进展时露出的停止入口（调用方确认当前轮可停才传）。 */
+  onStop?: () => void;
+  stopping?: boolean;
+  /** 超 60 秒无新进展时露出的注入入口（聚焦输入框写指导）。 */
+  onInjectFocus?: () => void;
 };
 
 const TICK_MS = 1000;
@@ -125,6 +144,9 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
   className,
   connectionInterrupted = false,
   lastActivityMs,
+  onStop,
+  stopping = false,
+  onInjectFocus,
 }) => {
   const startMs = useMemo(() => parseTimestampMs(startedAt), [startedAt]);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -160,6 +182,10 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
     : formatIdleEventHint(lastActivityMs, effectiveNowMs);
 
   const waiting = stage.includes("等待");
+  const stale =
+    !connectionInterrupted &&
+    !waiting &&
+    isStaleIdle(lastActivityMs, effectiveNowMs);
   const toneClass = connectionInterrupted
     ? "border-destructive/30 bg-destructive/5"
     : waiting
@@ -209,6 +235,33 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
         </span>
         <span aria-hidden="true" className={`text-ui-sm transition-transform duration-[var(--duration-feedback)] ${expanded ? "rotate-180" : ""}`}>⌄</span>
       </button>
+      {stale && (onStop || onInjectFocus) ? (
+        <div className="mt-1 flex flex-wrap items-center gap-2" data-testid="turn-stale-actions">
+          <span className="text-ui-sm text-foreground-subtle">
+            长时间没有新进展，可以注入指导或停止本轮
+          </span>
+          {onInjectFocus ? (
+            <button
+              type="button"
+              onClick={onInjectFocus}
+              className="rounded-full border border-border px-3 py-1 text-ui-sm text-foreground transition-colors hover:bg-hover"
+            >
+              注入指导
+            </button>
+          ) : null}
+          {onStop ? (
+            <button
+              type="button"
+              disabled={stopping}
+              onClick={onStop}
+              aria-busy={stopping || undefined}
+              className="rounded-full px-3 py-1 text-ui-sm text-destructive transition-colors hover:bg-destructive hover:text-destructive-foreground disabled:cursor-wait disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:text-destructive"
+            >
+              {stopping ? "停止中…" : "停止"}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {expanded ? (
         <div className="cute-stage-in ml-3 mt-1 text-ui-sm text-foreground-subtle">
           {connectionInterrupted ? "连接恢复后将以服务端快照为准" : waiting ? "需要你的处理后才会继续" : idleHint || "状态来自真实执行事件"}

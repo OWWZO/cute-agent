@@ -808,6 +808,26 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const [dockQueueText, setDockQueueText] = useState("");
   const [dockQueueSending, setDockQueueSending] = useState(false);
   const [hitlNowMs, setHitlNowMs] = useState(() => Date.now());
+  /** 已送达指导的本地留痕（注入内容不进 canonical 时间线，这里补回执）。 */
+  const [guidanceLines, setGuidanceLines] = useState<
+    Array<{ id: number; sessionId: string; text: string; at: number }>
+  >([]);
+  const [guidanceOpen, setGuidanceOpen] = useState(false);
+  const guidanceIdRef = useRef(0);
+  const addGuidanceLine = useMemoizedFn((text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    guidanceIdRef.current += 1;
+    const id = guidanceIdRef.current;
+    setGuidanceLines((previous) =>
+      [
+        ...previous.filter(
+          (line) => line.sessionId === conversation.sessionId
+        ),
+        { id, sessionId: conversation.sessionId, text: trimmed, at: Date.now() },
+      ].slice(-5)
+    );
+  });
   const inputDraftRef = useRef(inputDraft);
   inputDraftRef.current = inputDraft;
   /**
@@ -1571,6 +1591,30 @@ const ChatView: CuteType.FC<Props> = (props) => {
       return;
     }
     void stopActiveRun();
+  });
+  /** 长时间无新进展时「注入指导」：聚焦当前可写输入（dock 排队输入或主输入框）。 */
+  const focusInjectInput = useMemoizedFn(() => {
+    const dockTextarea = document.querySelector<HTMLTextAreaElement>(
+      '[data-testid="hitl-dock-control-bar"] textarea'
+    );
+    if (dockTextarea) {
+      dockTextarea.focus();
+      return;
+    }
+    if (hitlDockSlot !== "composer") {
+      setDockQueueOpen(true);
+      window.requestAnimationFrame(() => {
+        document
+          .querySelector<HTMLTextAreaElement>(
+            '[data-testid="hitl-dock-control-bar"] textarea'
+          )
+          ?.focus();
+      });
+      return;
+    }
+    document
+      .querySelector<HTMLTextAreaElement>('[data-composer-dock="true"] textarea')
+      ?.focus();
   });
   const requestAutoSubmitMessage = useMemoizedFn((text: string) => {
     setAutoSubmitMessage({
@@ -2382,6 +2426,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
           setDockQueueText("");
           setDockQueueOpen(false);
         } else if (outcome === true) {
+          addGuidanceLine(text);
           setDockQueueText("");
           setDockQueueOpen(false);
           toast.success("已送达 Agent");
@@ -2400,6 +2445,48 @@ const ChatView: CuteType.FC<Props> = (props) => {
   /** Composer 堆栈：任务条常驻；pending HITL 替换 Composer，但 dock 下常驻控制条保留停止/排队。 */
   const renderComposerStack = (inputKey: string) => (
     <>
+      {guidanceLines.some(
+        (line) => line.sessionId === conversation.sessionId
+      ) ? (
+        <div className="mb-2 px-1" data-testid="guidance-lines">
+          <button
+            type="button"
+            aria-expanded={guidanceOpen}
+            onClick={() => setGuidanceOpen((value) => !value)}
+            className="text-ui-sm text-foreground-subtle transition-colors hover:text-foreground"
+          >
+            已发送指导{" "}
+            {
+              guidanceLines.filter(
+                (line) => line.sessionId === conversation.sessionId
+              ).length
+            }{" "}
+            条{guidanceOpen ? " · 收起" : " · 展开"}
+          </button>
+          {guidanceOpen ? (
+            <ul className="mt-1 space-y-1">
+              {guidanceLines
+                .filter((line) => line.sessionId === conversation.sessionId)
+                .map((line) => (
+                  <li
+                    key={line.id}
+                    className="flex items-baseline gap-2 text-ui-sm text-foreground-subtle"
+                  >
+                    <span className="shrink-0 tabular-nums">
+                      {new Date(line.at).toLocaleTimeString([], {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                    <span className="min-w-0 flex-1 break-words text-foreground">
+                      {line.text}
+                    </span>
+                  </li>
+                ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
       <SessionQueueBar
         sessionId={conversation.sessionId}
         queue={mainProjection.sessionState?.queue}
@@ -2535,6 +2622,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
                   }
                 : undefined
             }
+            onGuidanceSent={addGuidanceLine}
             draftMessage={composerDraft}
             onDraftConsumed={clearComposerDraft}
             draftValue={inputDraft}
@@ -2798,6 +2886,17 @@ const ChatView: CuteType.FC<Props> = (props) => {
           turn.key === lastTurnKey &&
           turn.unit.status === "FAILED"
             ? handleContinueFailedTurn
+            : undefined
+        }
+        onStopRun={
+          !readOnly && authoritativeCanStop && turn.key === lastTurnKey
+            ? stopAuthoritativeRun
+            : undefined
+        }
+        stopping={stopping}
+        onInjectFocus={
+          !readOnly && authoritativeCanStop && turn.key === lastTurnKey
+            ? focusInjectInput
             : undefined
         }
         onReview={
