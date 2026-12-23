@@ -146,7 +146,8 @@ function AgentTreeNode({
           "absolute flex items-center justify-center rounded-full border shadow-sm",
           "border-chat-border bg-chat-surface",
           active && "border-chat-accent",
-          selected && "ring-2 ring-chat-accent-soft",
+          selected &&
+            "border-chat-accent shadow-[0_0_0_3px_color-mix(in_srgb,var(--apple-accent)_18%,transparent)]",
           dimmed && "opacity-50 hover:opacity-100 focus-visible:opacity-100"
         )}
         style={{
