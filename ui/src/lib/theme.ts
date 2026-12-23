@@ -3,6 +3,18 @@ import { useSyncExternalStore } from "react";
 export type ThemePreference = "system" | "light" | "dark";
 
 const STORAGE_KEY = "cute:theme";
+/** 与 lib/motion.ts DURATION.theme / global.css --duration-theme 同值（250ms）。
+ * 不 import motion.ts：那会把 motion/react 拉进主题模块的全部消费者。 */
+const THEME_TRANSITION_MS = 250;
+let themeSwitchTimer: ReturnType<typeof setTimeout> | null = null;
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
 const listeners = new Set<() => void>();
 let preference: ThemePreference = readStored();
 let media: MediaQueryList | null = null;
@@ -22,25 +34,31 @@ export function resolveDark(pref: ThemePreference): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
-/** 同时翻 dark class（Tailwind/token）与 data-theme（OpenUI/github-markdown）。 */
-export function applyTheme(pref: ThemePreference = preference) {
+/** 同时翻 dark class（Tailwind/token）与 data-theme（OpenUI/github-markdown）。
+ * animate=true 且实际明暗变化时挂临时 data-theme-switching：global.css
+ * 在该类期间给全站 background/color/border 250ms 交叉过渡，整屏同节奏
+ * 翻色；过渡结束摘类恢复各组件自己的 transition。首屏 init 不动画，
+ * reduced-motion 直接瞬切。 */
+export function applyTheme(
+  pref: ThemePreference = preference,
+  animate = false
+) {
   if (typeof document === "undefined") return;
   const dark = resolveDark(pref);
   const root = document.documentElement;
   if (!root) return;
   const changed = root.classList.contains("dark") !== dark;
-  // 切换帧禁用全部 transition：整屏同帧翻色，不出现按钮渐变、表面瞬切
-  if (changed) root.dataset.themeSwitching = "true";
+  const crossfade = changed && animate && !prefersReducedMotion();
+  if (crossfade) root.dataset.themeSwitching = "true";
   root.classList.toggle("dark", dark);
   root.dataset.theme = dark ? "dark" : "light";
   root.style.colorScheme = dark ? "dark" : "light";
-  if (changed) {
-    const clear = () => { delete root.dataset.themeSwitching; };
-    if (typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(() => requestAnimationFrame(clear));
-    } else {
-      setTimeout(clear, 0);
-    }
+  if (crossfade) {
+    if (themeSwitchTimer) clearTimeout(themeSwitchTimer);
+    themeSwitchTimer = setTimeout(() => {
+      delete root.dataset.themeSwitching;
+      themeSwitchTimer = null;
+    }, THEME_TRANSITION_MS + 50);
   }
 }
 
@@ -51,7 +69,7 @@ export function setThemePreference(next: ThemePreference) {
     // 不靠「键缺失 = 跟随系统」的隐含约定。
     window.localStorage.setItem(STORAGE_KEY, next);
   } catch { /* 隐私模式下仅本次会话生效 */ }
-  applyTheme(next);
+  applyTheme(next, true);
   listeners.forEach((fn) => fn());
 }
 
@@ -71,7 +89,7 @@ export function initTheme() {
   if (!media && typeof window !== "undefined" && typeof window.matchMedia === "function") {
     media = window.matchMedia("(prefers-color-scheme: dark)");
     media.addEventListener("change", () => {
-      if (preference === "system") applyTheme("system");
+      if (preference === "system") applyTheme("system", true);
     });
   }
 }

@@ -31,6 +31,9 @@ const MIRROR: Record<keyof typeof DURATION, string> = {
   quick: "duration-quick",
   intro: "duration-intro",
   reduced: "duration-reduced",
+  theme: "duration-theme",
+  digit: "duration-digit",
+  imageReveal: "duration-image-reveal",
 };
 
 function cssDurationMs(name: string): number {

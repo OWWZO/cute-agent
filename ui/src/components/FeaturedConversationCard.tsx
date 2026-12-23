@@ -153,7 +153,7 @@ export default function FeaturedConversationCard(
             <FadeImage
               src={card.coverUrl}
               alt={card.title}
-              className="h-full w-full object-cover transition duration-[var(--duration-slow)] group-hover:scale-[1.04]"
+              className="h-full w-full object-cover group-hover:scale-[1.04]"
             />
           ) : (
             <div className="flex h-full items-end p-3">
@@ -199,7 +199,7 @@ export default function FeaturedConversationCard(
           <FadeImage
             src={card.coverUrl}
             alt={card.title}
-            className="h-full w-full object-cover transition duration-[var(--duration-slow)] group-hover:scale-[1.03]"
+            className="h-full w-full object-cover group-hover:scale-[1.03]"
           />
         ) : null}
       </div>

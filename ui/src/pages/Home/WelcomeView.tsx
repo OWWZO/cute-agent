@@ -138,7 +138,8 @@ function WelcomeView(props: {
     <div className="h-full w-full overflow-y-auto px-6 md:px-12 lg:px-16">
       <div
         className={cn(
-          "mx-auto flex min-h-full w-full max-w-[var(--container-content)] flex-col items-center py-8 lg:py-10",
+          // 底部安全区：内容不贴视口底边，带 home indicator 的设备再叠 inset。
+          "mx-auto flex min-h-full w-full max-w-[var(--container-content)] flex-col items-center pt-8 pb-[calc(2rem+env(safe-area-inset-bottom))] lg:pt-10 lg:pb-[calc(2.5rem+env(safe-area-inset-bottom))]",
           hasFeaturedCards ? "justify-start" : "justify-center"
         )}
       >
@@ -146,12 +147,20 @@ function WelcomeView(props: {
           className={cn(
             "flex w-full flex-col items-center",
             // 欢迎态主视觉整体下移，避免标题和输入区过于贴近顶部。
-            hasFeaturedCards ? "pt-10 md:pt-12 lg:pt-16" : "pt-12 md:pt-16 lg:pt-20"
+            // 无精品卡时整组 justify-center 居中，顶部只留小垫高，
+            // 光学中心略高于几何中心；有精品卡时顶部留白收一档。
+            hasFeaturedCards ? "pt-6 md:pt-8 lg:pt-10" : "pt-4 md:pt-6 lg:pt-8"
           )}
         >
-          <div className="mb-8 text-center lg:mb-10">
-            <div className="orb-intro mx-auto mb-5 flex justify-center">
-              <AnimatedOrb size={88} />
+          <div className="mb-6 text-center lg:mb-8">
+            {/* 品牌球 44px 与标题成组（P2）：欢迎页无运行状态，空闲呼吸
+                微光 + hover 微放大传「活着」；reduced 时静态（chat-shell.css）。 */}
+            <div className="orb-intro mx-auto mb-3 flex justify-center">
+              <div className="cute-orb-breathe">
+                <div className="transition-transform duration-[var(--duration-base)] ease-out hover:scale-[1.04] motion-reduce:transition-none motion-reduce:hover:scale-100">
+                  <AnimatedOrb size={44} />
+                </div>
+              </div>
             </div>
             <h1 className="text-blur-intro mb-3 font-sans text-display-md font-medium leading-[1.08] text-chat-text md:text-display-2xl lg:text-display-4xl">
               <KeyboardTypewriter
@@ -231,7 +240,7 @@ function WelcomeView(props: {
                   <button
                     key={item.id}
                     type="button"
-                    className="group flex min-h-[40px] w-full min-w-0 items-center gap-2.5 border-b border-chat-border/50 px-1 py-2 text-left text-ui-caption font-normal leading-5 text-chat-text transition-[background-color,transform] duration-[var(--duration-press)] ease-out hover:bg-hover active:scale-[0.99] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
+                    className="group flex min-h-11 w-full min-w-0 items-center gap-2.5 border-b border-chat-border/50 px-1 py-2 text-left text-ui-caption font-normal leading-5 text-chat-text transition-[background-color,transform] duration-[var(--duration-press)] ease-out hover:bg-hover active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]"
                     onClick={() => props.onSendQuestion(item)}
                   >
                     {brandIcon ? (
@@ -250,7 +259,7 @@ function WelcomeView(props: {
                     )}
                     <span className="min-w-0 flex-1 truncate">{item.label}</span>
                     <ArrowUpRight
-                      className="size-3.5 shrink-0 text-chat-text-soft opacity-0 transition-opacity duration-[var(--duration-press)] ease-out group-hover:opacity-100 group-focus-visible:opacity-100"
+                      className="size-3.5 shrink-0 text-chat-text-soft opacity-0 transition-[opacity,transform] duration-[var(--duration-press)] ease-out group-hover:translate-x-0.5 group-hover:opacity-100 group-focus-visible:translate-x-0.5 group-focus-visible:opacity-100 motion-reduce:transition-opacity motion-reduce:group-hover:translate-x-0"
                       aria-hidden="true"
                     />
                   </button>

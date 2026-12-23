@@ -12,7 +12,8 @@ html:focus-within {
     scroll-behavior: auto !important;
   }
 
-.tab-content-enter {
+.tab-content-enter,
+  .cute-view-enter {
     animation: none !important;
     /* reduced：颜色过渡停，只留 opacity，时长走唯一 reduced token。 */
     transition-property: opacity !important;
@@ -126,12 +127,14 @@ html:focus-within {
   );
 }
 
-/* Tab 内容切换：160ms 纯淡入。旧版恒定向右滑 260ms 与切换方向无关，
-   向左切 tab 时方向是反的；淡入无方向问题，也更跟手。
+/* 视图切换共享转场（P2）：160ms 淡入 + translateY(4px) 上移，
+   tab 内容与复盘详情（cute-view-enter）同一套。旧版恒定向右滑
+   260ms 与切换方向无关；上移无方向问题，也更跟手。
    fill 用 backwards 不用 both（2026-12-23）：both 的 forwards 填充让
    动画结束后合成层常驻，子像素抗锯齿丢失，中文标题发糊粘连；
    backwards 只在播放前/中填充，播完回到自然 opacity:1 并释放图层。 */
-.tab-content-enter {
+.tab-content-enter,
+.cute-view-enter {
   animation: tabContentEnter var(--duration-feedback) var(--ease-out) backwards;
 }
 
@@ -158,9 +161,11 @@ html:focus-within {
 @keyframes tabContentEnter {
   from {
     opacity: 0;
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
+    transform: translateY(0);
   }
 }
 

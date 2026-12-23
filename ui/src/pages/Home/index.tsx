@@ -143,7 +143,7 @@ const WorkspaceContent: CuteType.FC<{
   viewKey: string;
   children: ReactNode;
 }> = ({ viewKey, children }) => (
-  // 9 个非对话视图切换统一 160ms 纯淡入（tab-content-enter，
+  // 9 个非对话视图切换统一 160ms 淡入上移（tab-content-enter，
   // reduced 时由 motion-utilities 收口为短淡入/无动画）。
   <div key={viewKey} className="tab-content-enter h-full min-h-0">
     <Suspense fallback={<WorkspaceLoading />}>{children}</Suspense>

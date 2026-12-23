@@ -770,6 +770,9 @@ body {
   --duration-quick: 180ms;
   --duration-intro: 500ms;
   --duration-reduced: 120ms;
+  --duration-theme: 250ms;
+  --duration-digit: 300ms;
+  --duration-image-reveal: 600ms;
 }
 /* Material classes owned by ui components (no data-slot patch selectors).
    Radius ladder: dialog 22 / card 18 / popover-menu 14 / input 11 / chip 8 / pill. */
@@ -1114,11 +1117,23 @@ body:lang(zh), :lang(zh) body { line-height: 1.7; }
 /* 状态反馈微动画（2026-12-22 去盒+动画批）：图标交叉淡入、勾选、
    composer 上方条进场、列表展开、主题切换整屏一致。时长全走 token。 */
 @layer components {
-  /* 主题切换一帧内禁用全部 transition，避免按钮渐变、表面瞬切的斑驳 */
+  /* 主题切换（P2）：临时类期间全站只过渡颜色三件套 250ms，整屏同节奏
+     交叉淡入，不再一帧瞬切；transform/opacity 等既有 transition 在这
+     250ms 内被覆盖暂停，避免与颜色过渡打架，类移除后自动恢复。
+     reduced 时 theme.ts 不挂此类（瞬切），这里再兜一层媒体查询。 */
   html[data-theme-switching="true"] *,
   html[data-theme-switching="true"] *::before,
   html[data-theme-switching="true"] *::after {
-    transition: none !important;
+    transition: background-color var(--duration-theme) var(--ease-out),
+      color var(--duration-theme) var(--ease-out),
+      border-color var(--duration-theme) var(--ease-out) !important;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html[data-theme-switching="true"] *,
+    html[data-theme-switching="true"] *::before,
+    html[data-theme-switching="true"] *::after {
+      transition: none !important;
+    }
   }
   .cute-icon-swap {
     display: inline-flex;
@@ -1151,14 +1166,23 @@ body:lang(zh), :lang(zh) body { line-height: 1.7; }
     from { opacity: 0; transform: translateY(6px) scale(0.985); }
     to { opacity: 1; transform: translateY(0) scale(1); }
   }
-  /* 图片加载完成淡入：src 到位前透明，onLoad 后切到不透明。
-     调用方负责 loaded 态（data-loaded），这里只管过渡本身。 */
+  /* 图片 blur-up 渐显（P2）：src 到位前透明 + blur(20px) + scale(1.02)，
+     onLoad 后 600ms 收敛到清晰原尺寸；占位底色由外层容器给。
+     调用方负责 loaded 态（data-loaded），这里只管过渡本身。
+     调用方不要再叠 Tailwind transition 类，会盖掉这套过渡（hover
+     scale 仍可叠，靠本规则的 transform 过渡驱动）。 */
   .cute-img-fade {
     opacity: 0;
-    transition: opacity var(--duration-base) var(--ease-out);
+    filter: blur(20px);
+    transform: scale(1.02);
+    transition: opacity var(--duration-image-reveal) var(--ease-out),
+      filter var(--duration-image-reveal) var(--ease-out),
+      transform var(--duration-image-reveal) var(--ease-out);
   }
   .cute-img-fade[data-loaded="true"] {
     opacity: 1;
+    filter: blur(0);
+    transform: scale(1);
   }
   /* 不确定进度（生图生成中占位）：一条短杠在轨道里往返，
      只表达「在工作」不伪造百分比。 */
@@ -1214,6 +1238,9 @@ body:lang(zh), :lang(zh) body { line-height: 1.7; }
       animation: none;
     }
     .cute-img-fade {
+      /* reduced：不做 blur/scale，只留短淡入直达。 */
+      filter: none;
+      transform: none;
       transition: opacity var(--duration-reduced) ease;
     }
     .cute-progress-indeterminate {

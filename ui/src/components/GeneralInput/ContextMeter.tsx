@@ -155,7 +155,12 @@ export default function ContextMeter({ usage, contextWindow }: Props) {
                   />
                 </svg>
                 <span className="text-ui-sm tabular-nums text-foreground-subtle">
-                  {formatPercent(max > 0 ? used / max : 0)}
+                  {/* 百分比与弹层 Token 数同走 300ms 数字滚动（P2），
+                      方向按 used 增减；reduced 时 Roll 内部静态直达。 */}
+                  <Roll
+                    text={formatPercent(max > 0 ? used / max : 0)}
+                    up={up}
+                  />
                 </span>
               </button>
             </PopoverTrigger>

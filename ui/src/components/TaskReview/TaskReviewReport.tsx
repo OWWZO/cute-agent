@@ -31,6 +31,7 @@ import {
 import { NarrativeReportPanel } from "./NarrativeReportPanel";
 import { ToolOutputBlock } from "@/components/Dialogue/tools/ToolOutputBlock";
 import { ToolParametersBlock } from "@/components/Dialogue/tools/ToolParametersBlock";
+import { FlipMetricValue } from "@/components/Dialogue/tools/FlipMetricValue";
 
 const CONCLUSION_LABELS: Record<string, string> = {
   completed: "完成",
@@ -155,7 +156,9 @@ function Metric({
         {label}
       </div>
       <div className="mt-1.5 truncate text-ui-xl font-semibold text-chat-text">
-        {value}
+        {/* 复盘指标（耗时/Token/调用数）进场 300ms 逐字滚动（P2），
+            与上下文数字同一档；reduced 时 FlipMetricValue 静态直达。 */}
+        <FlipMetricValue value={value} animateInitial />
       </div>
     </div>
   );
@@ -732,7 +735,8 @@ export function TaskReviewReport({ job }: { job: TaskReviewJob }) {
   };
 
   return (
-    <div className="space-y-4">
+    // 复盘详情进入：与视图切换同一套淡入上移（cute-view-enter）。
+    <div className="cute-view-enter space-y-4">
       {job.scope === "tree" ? (
         <section className="rounded-xl border border-chat-border bg-chat-surface px-4 py-3.5">
           <div className="flex items-center gap-2 text-ui-sm font-semibold text-chat-text">

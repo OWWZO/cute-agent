@@ -95,7 +95,7 @@ export function ResultImageCardView({
               onLoadFailed();
             }
           }}
-          className="pointer-events-none h-full w-full object-cover transition duration-[var(--duration-slow)] group-hover:scale-[1.03]"
+          className="pointer-events-none h-full w-full object-cover group-hover:scale-[1.03]"
         />
       </div>
       {prompt?.trim() ? (

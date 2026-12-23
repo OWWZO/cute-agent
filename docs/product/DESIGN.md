@@ -287,7 +287,7 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 | `SPRING_SNAPPY` | 卡片浮起、hover/按压反馈 |
 | `SPRING_GENTLE` | 面板展开、欢迎页主视觉 |
 | `DURATION_QUICK` / `DURATION_MESSAGE` / `DURATION_PANEL` / `DURATION_MODAL` | 纯透明度/旋转/进场（无位移，弹簧无从回弹） |
-| `DURATION` 刻度 | press 100 / fast 140 / layerExit 150 / feedback·tooltip 160 / quick 180 / base 200 / dropdown 220 / message 260 / panel·slow 320 / modal 380 / intro 500 / reduced 120（ms） |
+| `DURATION` 刻度 | press 100 / fast 140 / layerExit 150 / feedback·tooltip 160 / quick 180 / base 200 / dropdown 220 / message 260 / panel·slow 320 / modal 380 / intro 500 / reduced 120 / theme 250 / digit 300 / imageReveal 600（ms） |
 
 **禁止**散写：`duration-[160ms]`、`duration-200`（Tailwind 内置档位不在刻度上）、`ease-[cubic-bezier(...)]`、`transition={{ duration: 0.18 }}`、CSS 里裸写 `transition: … 200ms`。门禁 `pnpm check:tokens` 拦截前四类。登记特例只有三处：ContextMeter 数字滚动预设（`DIGIT_ROLL_TRANSITION`，仍在 motion.ts）、ContextMeter 分段占比 morph 820ms（数据形变）、MoonSpinner 帧动画。
 

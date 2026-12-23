@@ -197,6 +197,25 @@
   opacity: 0;
 }
 
+/* 品牌球空闲呼吸（P2）：scale 1↔1.03 + 微光阴影，2.4s 一轮。
+   只动 transform/box-shadow，不碰球内 hue/orbit 动画；reduced 静态。 */
+@keyframes orb-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: drop-shadow(0 6px 16px rgba(94, 92, 230, 0.18));
+  }
+  50% {
+    transform: scale(1.03);
+    filter: drop-shadow(0 8px 22px rgba(94, 92, 230, 0.3));
+  }
+}
+
+.cute-orb-breathe {
+  animation: orb-breathe 2.4s ease-in-out infinite;
+  border-radius: 9999px;
+}
+
 @keyframes text-blur-intro {
   0% {
     filter: blur(6px);
@@ -218,6 +237,7 @@
 @media (prefers-reduced-motion: reduce) {
   .user-message-enter,
   .orb-intro,
+  .cute-orb-breathe,
   .text-blur-intro,
   .cute-orb-hue,
   .cute-orb-hue-inner,

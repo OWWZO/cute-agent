@@ -39,8 +39,8 @@ async function loadTheme(
   };
   vi.stubGlobal("window", {
     localStorage: storage,
-    matchMedia: () => ({
-      matches: systemDark,
+    matchMedia: (query: string) => ({
+      matches: query.includes("prefers-reduced-motion") ? false : systemDark,
       addEventListener: () => undefined,
     }),
   });
@@ -94,5 +94,27 @@ describe("theme", () => {
     mod.toggleThemePreference();
     expect(root.classList.contains("dark")).toBe(false);
     expect(storage.map.get(STORAGE_KEY)).toBe("light");
+  });
+
+  it("切换时挂临时交叉过渡类，250ms 后摘除；首屏 init 不挂", async () => {
+    vi.useFakeTimers();
+    try {
+      const storage = createStorage({ [STORAGE_KEY]: "light" });
+      const { mod, root } = await loadTheme(storage, false);
+      mod.initTheme();
+      expect(root.dataset.themeSwitching).toBeUndefined();
+      mod.setThemePreference("dark");
+      expect(root.dataset.themeSwitching).toBe("true");
+      vi.advanceTimersByTime(300);
+      expect(root.dataset.themeSwitching).toBeUndefined();
+      // 明暗未变的偏好切换不挂类（system 且系统亮色 → light 无视觉变化）
+      mod.setThemePreference("light");
+      expect(root.dataset.themeSwitching).toBe("true");
+      vi.advanceTimersByTime(300);
+      mod.setThemePreference("system");
+      expect(root.dataset.themeSwitching).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
