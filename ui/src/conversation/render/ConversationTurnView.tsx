@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { ChevronRight, Sparkles } from "lucide-react";
+import { ChevronRight, Play, RotateCcw, Sparkles } from "lucide-react";
 
 import AttachmentList from "@/components/AttachmentList";
 import { Message, MessageContent } from "@/components/ai-elements/message";
@@ -82,6 +82,16 @@ type ConversationTurnViewProps = {
    * 一旦行里带上提示词，就以行为准。
    */
   fallbackUserText?: string;
+  /**
+   * 会话级失败原因（服务端 `control.lastError`）。
+   * 只在最后一轮且 control.phase === "failed" 时由调用方传入，
+   * 历史失败轮不冒充当前原因。
+   */
+  failureReason?: string | null;
+  /** 重试本轮：重新发送上一条问题（走正常发送路径，不是服务端续跑）。 */
+  onRetryFailedTurn?: () => void;
+  /** 带已完成结果继续：发一条新消息让 Agent 基于已有结果接着做。 */
+  onContinueFailedTurn?: () => void;
 };
 
 function text(value: unknown): string {
@@ -307,6 +317,9 @@ export const ConversationTurnView = memo(function ConversationTurnView({
   onOpenWorkspaceFiles,
   defaultToolGroupsOpen = false,
   fallbackUserText,
+  failureReason,
+  onRetryFailedTurn,
+  onContinueFailedTurn,
 }: ConversationTurnViewProps) {
   const files = useMemo(() => attachmentFiles(unit), [unit]);
   const replayMode = Boolean(replayInstanceId);
@@ -321,9 +334,14 @@ export const ConversationTurnView = memo(function ConversationTurnView({
     [conclusionRow, unit.rows]
   );
   const notice = outcomeNotice(unit, conclusionRow);
+  const turnFailed = unit.outcome === "failed" || unit.status === "FAILED";
   const showConclusion =
     Boolean(finalRow) &&
-    !(finalRow && isMissingAnswerText(assistantTextOf(finalRow)) && Boolean(notice));
+    !(
+      finalRow &&
+      isMissingAnswerText(assistantTextOf(finalRow)) &&
+      (Boolean(notice) || turnFailed)
+    );
   const processRows = useMemo(
     () => (finalRow ? unit.rows.filter((row) => row !== finalRow) : unit.rows),
     [finalRow, unit.rows]
@@ -667,6 +685,51 @@ export const ConversationTurnView = memo(function ConversationTurnView({
             }
             replayActive={replayMode}
           />
+        </div>
+      ) : null}
+      {turnFailed ? (
+        <div
+          className="timeline-segment-enter mt-3 w-full rounded-xl border border-line bg-surface px-4 py-3"
+          data-testid="turn-failure-card"
+          data-turn-outcome="failed"
+          role="alert"
+        >
+          <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <span
+              aria-hidden="true"
+              className="size-[7px] shrink-0 rounded-full bg-danger"
+            />
+            本轮执行失败
+          </div>
+          <p className="mt-1.5 whitespace-pre-wrap break-words text-sm text-muted-foreground">
+            {failureReason?.trim()
+              ? failureReason.trim()
+              : "这一轮没有正常完成，已完成的步骤保留在上方。"}
+          </p>
+          {onRetryFailedTurn || onContinueFailedTurn ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {onRetryFailedTurn ? (
+                <button
+                  type="button"
+                  onClick={onRetryFailedTurn}
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-chat-surface-muted px-3 py-1.5 text-ui-sm text-foreground transition-colors hover:bg-hover"
+                >
+                  <RotateCcw className="size-3.5" aria-hidden="true" />
+                  重试本轮
+                </button>
+              ) : null}
+              {onContinueFailedTurn ? (
+                <button
+                  type="button"
+                  onClick={onContinueFailedTurn}
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 py-1.5 text-ui-sm text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
+                >
+                  <Play className="size-3.5" aria-hidden="true" />
+                  带已完成结果继续
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
       {notice ? (

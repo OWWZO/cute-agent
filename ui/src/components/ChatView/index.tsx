@@ -2186,6 +2186,62 @@ const ChatView: CuteType.FC<Props> = (props) => {
     };
   });
 
+  /**
+   * 失败卡的下一步。没有服务端「重跑本轮」接口，所以两条都走正常发送路径：
+   * 重试 = 原问题（带原附件）重新发一轮；继续 = 发一条新消息，
+   * 让 Agent 基于已完成的结果接着做。只对最后一轮开放，避免拿历史轮冒充当前任务。
+   */
+  const handleRetryFailedTurn = useMemoizedFn(() => {
+    if (readOnly || loading || sessionBusy) {
+      return;
+    }
+    const lastTurn = mainProjection.turns[mainProjection.turns.length - 1];
+    const query =
+      lastTurn?.userInput?.kind === "userInput"
+        ? lastTurn.userInput.payload.text ?? ""
+        : "";
+    if (!query.trim()) {
+      toast.warning("找不到上一条问题，无法重试本轮");
+      return;
+    }
+    const attachments =
+      lastTurn?.userInput?.kind === "userInput"
+        ? lastTurn.userInput.payload.attachments
+        : undefined;
+    const files: CHAT.TFile[] = (Array.isArray(attachments) ? attachments : [])
+      .filter(
+        (item) =>
+          item &&
+          typeof item === "object" &&
+          (typeof item.name === "string" || typeof item.url === "string")
+      )
+      .map((item) => ({
+        name: item.name || item.url || "",
+        url: item.url || "",
+        type: item.type || "",
+        size: typeof item.size === "number" ? item.size : 0,
+        previewUrl: item.previewUrl || undefined,
+        downloadUrl: item.downloadUrl || undefined,
+        mimeType: item.type || null,
+        relativePath: item.relativePath || undefined,
+      }));
+    sendMessage({
+      ...buildMessageInput(query),
+      files: files.length ? files : undefined,
+    });
+  });
+
+  const handleContinueFailedTurn = useMemoizedFn(() => {
+    if (readOnly || loading || sessionBusy) {
+      return;
+    }
+    sendMessage(
+      buildMessageInput(
+        "上一轮执行失败了。请基于已经完成的结果继续完成刚才的任务，不要重复已经做完的步骤；如果信息不足，先说明卡在哪里。"
+      )
+    );
+  });
+
   /** Composer 堆栈：任务条常驻；pending HITL 替换 Composer（后台子 Agent 入口在右上角面板 + 输入框徽标） */
   const renderComposerStack = (inputKey: string) => (
     <>
@@ -2405,6 +2461,33 @@ const ChatView: CuteType.FC<Props> = (props) => {
         fallbackUserText={
           loading && turn.key === lastTurnKey
             ? resolvePendingTurnQuery(pendingSubmitQuery, "")
+            : undefined
+        }
+        failureReason={
+          turn.key === lastTurnKey &&
+          turn.unit.status === "FAILED" &&
+          authoritativeControl?.phase === "failed"
+            ? authoritativeControl.lastError
+            : undefined
+        }
+        onRetryFailedTurn={
+          !replayActiveForTurn &&
+          !readOnly &&
+          !loading &&
+          !sessionBusy &&
+          turn.key === lastTurnKey &&
+          turn.unit.status === "FAILED"
+            ? handleRetryFailedTurn
+            : undefined
+        }
+        onContinueFailedTurn={
+          !replayActiveForTurn &&
+          !readOnly &&
+          !loading &&
+          !sessionBusy &&
+          turn.key === lastTurnKey &&
+          turn.unit.status === "FAILED"
+            ? handleContinueFailedTurn
             : undefined
         }
         onReview={

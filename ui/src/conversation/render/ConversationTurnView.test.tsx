@@ -495,6 +495,67 @@ describe("ConversationTurnView", () => {
     expect(html).toContain('data-turn-outcome="incomplete"');
   });
 
+  it("shows a failure card with the server reason and recovery actions", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:req-1:header",
+        kind: "turnHeader",
+        orderKey: 1,
+        status: "FAILED",
+        payload: {
+          title: "跑脚本",
+          state: "FAILED",
+          runOutcome: "failed",
+          startedAt: "2026-12-08T09:00:00Z",
+        },
+      }),
+      row({
+        rowId: "turn:req-1",
+        kind: "userInput",
+        orderKey: 2,
+        payload: { text: "跑一下脚本" },
+      }),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView
+        unit={turn}
+        sessionId="session-1"
+        failureReason="模型服务超时（504）"
+        onRetryFailedTurn={vi.fn()}
+        onContinueFailedTurn={vi.fn()}
+      />
+    );
+
+    expect(html).toContain('data-testid="turn-failure-card"');
+    expect(html).toContain("本轮执行失败");
+    expect(html).toContain("模型服务超时（504）");
+    expect(html).toContain("重试本轮");
+    expect(html).toContain("带已完成结果继续");
+  });
+
+  it("shows a generic failure card without actions when no reason is known", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:req-1:header",
+        kind: "turnHeader",
+        orderKey: 1,
+        status: "FAILED",
+        payload: {
+          state: "FAILED",
+          runOutcome: "failed",
+          startedAt: "2026-12-08T09:00:00Z",
+        },
+      }),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={turn} sessionId="session-1" />
+    );
+
+    expect(html).toContain('data-testid="turn-failure-card"');
+    expect(html).toContain("已完成的步骤保留在上方");
+    expect(html).not.toContain("重试本轮");
+  });
+
   it("only the last run final is moved to the conclusion slot", () => {
     const [turn] = buildTurnRenderUnits([
       row({
