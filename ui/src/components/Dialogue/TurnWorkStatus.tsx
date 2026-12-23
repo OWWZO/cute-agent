@@ -2,11 +2,20 @@ import { useEffect, useMemo, useState, type FC } from "react";
 import { formatWorkDuration, parseTimestampMs } from "@/lib/workDuration";
 import { AnimatedOrb } from "@/components/chat/AnimatedOrb";
 
-export type TurnStageRow = { kind: string; status?: string };
+export type TurnStageRow = {
+  kind: string;
+  status?: string;
+  /** 工具名（toolCall 行真实 payload），有才展示。 */
+  toolName?: string;
+  /** 子 Agent 名称/描述（subagent 行真实 payload），有才展示。 */
+  agentLabel?: string;
+  updatedAt?: string;
+};
 
 /**
- * 阶段文案从真实行状态推导，不假轮换：有工具在跑说调用工具，
- * 思考行在跑说思考中，终答流式中说生成回复，其余工作中。
+ * 阶段文案从真实行状态推导，不假轮换、不编百分比：
+ * 等待确认 > 子 Agent > 并行/单个工具（带真实工具名）> 思考 > 生成回复。
+ * 已完成步数只数真实终态工具行。
  */
 export function resolveTurnStageLabel(options: {
   rows: readonly TurnStageRow[];
@@ -17,10 +26,68 @@ export function resolveTurnStageLabel(options: {
   const running = options.rows.filter(
     (row) => (row.status || "").toUpperCase() === "RUNNING"
   );
-  if (running.some((row) => row.kind === "toolCall")) return "调用工具中";
-  if (running.some((row) => row.kind === "reasoning")) return "思考中";
+  const doneTools = options.rows.filter(
+    (row) =>
+      row.kind === "toolCall" &&
+      ["SUCCESS", "COMPLETED", "FAILED", "ERROR"].includes(
+        (row.status || "").toUpperCase()
+      )
+  ).length;
+  const doneSuffix = doneTools > 0 ? `（已完成 ${doneTools} 步）` : "";
+  if (running.some((row) => row.kind === "hitl")) return "等待确认";
+  const runningAgents = running.filter((row) => row.kind === "subagent");
+  if (runningAgents.length > 1) {
+    return `${runningAgents.length} 个子 Agent 运行中${doneSuffix}`;
+  }
+  if (runningAgents.length === 1) {
+    const label = runningAgents[0].agentLabel?.trim();
+    return label
+      ? `子 Agent 运行中 · ${label}${doneSuffix}`
+      : `子 Agent 运行中${doneSuffix}`;
+  }
+  const runningTools = running.filter((row) => row.kind === "toolCall");
+  if (runningTools.length > 1) {
+    return `${runningTools.length} 个工具并行中${doneSuffix}`;
+  }
+  if (runningTools.length === 1) {
+    const name = runningTools[0].toolName?.trim();
+    return name ? `调用工具中 · ${name}${doneSuffix}` : `调用工具中${doneSuffix}`;
+  }
+  if (running.some((row) => row.kind === "reasoning")) {
+    return `思考中${doneSuffix}`;
+  }
   if (options.conclusionStreaming) return "生成回复中";
   return "工作中";
+}
+
+/** 最近一次真实事件时间（行 updatedAt 最大值），无可解析时间返回 undefined。 */
+export function resolveLastActivityMs(
+  rows: readonly TurnStageRow[]
+): number | undefined {
+  let latest: number | undefined;
+  for (const row of rows) {
+    const ms = parseTimestampMs(row.updatedAt);
+    if (ms !== undefined && (latest === undefined || ms > latest)) {
+      latest = ms;
+    }
+  }
+  return latest;
+}
+
+/** 无新事件超过该阈值才提示，避免正常工具执行期间刷存在感。 */
+export const IDLE_EVENT_HINT_MS = 30_000;
+
+export function formatIdleEventHint(
+  lastActivityMs: number | undefined,
+  nowMs: number
+): string {
+  if (lastActivityMs === undefined) return "";
+  const idleMs = nowMs - lastActivityMs;
+  if (idleMs < IDLE_EVENT_HINT_MS) return "";
+  const seconds = Math.floor(idleMs / 1000);
+  return seconds < 60
+    ? `已 ${seconds} 秒无新事件`
+    : `已 ${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒无新事件`;
 }
 
 type TurnWorkStatusProps = {
@@ -34,6 +101,8 @@ type TurnWorkStatusProps = {
    * 服务端可能仍在跑或已终态，恢复连接拿到快照后才继续/收口。
    */
   connectionInterrupted?: boolean;
+  /** 最近一次真实事件时间戳 ms；长时间无事件时如实提示，不造假进度。 */
+  lastActivityMs?: number;
 };
 
 const TICK_MS = 1000;
@@ -55,6 +124,7 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
   startedAt,
   className,
   connectionInterrupted = false,
+  lastActivityMs,
 }) => {
   const startMs = useMemo(() => parseTimestampMs(startedAt), [startedAt]);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -84,6 +154,9 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
     ? frozenNowMs ?? nowMs
     : nowMs;
   const duration = formatWorkDuration(Math.max(0, effectiveNowMs - startMs));
+  const idleHint = connectionInterrupted
+    ? ""
+    : formatIdleEventHint(lastActivityMs, effectiveNowMs);
 
   return (
     // 分隔线与内边距都在外层容器上，与 `ReplayDisclosure` 保持同一套骨架
@@ -115,6 +188,9 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
                 {stage}
               </span>{" "}
               {duration}
+              {idleHint ? (
+                <span className="text-foreground-subtle"> · {idleHint}</span>
+              ) : null}
             </>
           )}
         </span>

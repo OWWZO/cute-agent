@@ -43,7 +43,11 @@ describe("TurnWorkStatus", () => {
   });
 });
 
-import { resolveTurnStageLabel } from "./TurnWorkStatus";
+import {
+  formatIdleEventHint,
+  resolveLastActivityMs,
+  resolveTurnStageLabel,
+} from "./TurnWorkStatus";
 
 describe("resolveTurnStageLabel", () => {
   it("从真实行状态推导阶段文案", () => {
@@ -75,5 +79,56 @@ describe("resolveTurnStageLabel", () => {
     );
     expect(html).toContain("调用工具中");
     expect(html).toContain("cute-stage-in");
+  });
+});
+
+describe("dynamic timeline stage", () => {
+  it("names the real running tool and counts finished steps", () => {
+    expect(
+      resolveTurnStageLabel({
+        rows: [
+          { kind: "toolCall", status: "SUCCESS", toolName: "Read" },
+          { kind: "toolCall", status: "RUNNING", toolName: "Bash" },
+        ],
+      })
+    ).toBe("调用工具中 · Bash（已完成 1 步）");
+    expect(
+      resolveTurnStageLabel({
+        rows: [
+          { kind: "toolCall", status: "RUNNING", toolName: "Read" },
+          { kind: "toolCall", status: "RUNNING", toolName: "Grep" },
+        ],
+      })
+    ).toBe("2 个工具并行中");
+  });
+
+  it("surfaces waiting confirmation and sub agents first", () => {
+    expect(
+      resolveTurnStageLabel({
+        rows: [
+          { kind: "toolCall", status: "RUNNING", toolName: "Bash" },
+          { kind: "hitl", status: "RUNNING" },
+        ],
+      })
+    ).toBe("等待确认");
+    expect(
+      resolveTurnStageLabel({
+        rows: [
+          { kind: "subagent", status: "RUNNING", agentLabel: "扫描仓库" },
+        ],
+      })
+    ).toBe("子 Agent 运行中 · 扫描仓库");
+  });
+
+  it("idle hint only after 30s without a real event", () => {
+    const rows = [
+      { kind: "toolCall", status: "RUNNING", updatedAt: "2026-12-23T12:00:00.000Z" },
+      { kind: "reasoning", status: "SUCCESS", updatedAt: "2026-12-23T12:00:10.000Z" },
+    ];
+    const last = resolveLastActivityMs(rows);
+    expect(last).toBe(Date.parse("2026-12-23T12:00:10.000Z"));
+    expect(formatIdleEventHint(last, last! + 29_000)).toBe("");
+    expect(formatIdleEventHint(last, last! + 45_000)).toBe("已 45 秒无新事件");
+    expect(formatIdleEventHint(undefined, Date.now())).toBe("");
   });
 });

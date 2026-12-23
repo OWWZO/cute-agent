@@ -15,6 +15,7 @@ import ConclusionSection from "@/components/Dialogue/ConclusionSection";
 import { MessageToolbar } from "@/components/Dialogue/MessageToolbar";
 import ReplayDisclosure from "@/components/Dialogue/ReplayDisclosure";
 import TurnWorkStatus, {
+  resolveLastActivityMs,
   resolveTurnStageLabel,
 } from "@/components/Dialogue/TurnWorkStatus";
 import { UserPromptContexts } from "@/components/Dialogue/UserPromptContexts";
@@ -512,10 +513,21 @@ export const ConversationTurnView = memo(function ConversationTurnView({
         <div className="mt-2 w-full">
           <TurnWorkStatus
             stage={resolveTurnStageLabel({
-              rows: unit.rows,
+              rows: unit.rows.map((row) => ({
+                kind: row.kind,
+                status: row.status,
+                toolName:
+                  row.kind === "toolCall" ? row.payload.toolName : undefined,
+                agentLabel:
+                  row.kind === "subagent"
+                    ? row.payload.description || row.payload.agentName
+                    : undefined,
+                updatedAt: row.updatedAt,
+              })),
               status: unit.status,
               conclusionStreaming,
             })}
+            lastActivityMs={resolveLastActivityMs(unit.rows)}
             startedAt={unit.startedAt}
             connectionInterrupted={connectionInterrupted}
           />
