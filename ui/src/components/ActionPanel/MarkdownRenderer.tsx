@@ -1,4 +1,5 @@
 import ReactMarkdown from 'react-markdown';
+import { StreamingCursor } from "@/components/StreamingCursor";
 import type { ExtraProps } from 'react-markdown';
 import gfm from 'remark-gfm';
 import { cloneElement, isValidElement, memo, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
@@ -400,11 +401,9 @@ const MarkdownRenderer: CuteType.FC<{
         />
       ))}
       {streamingCursor ? (
-        <span
-          aria-hidden="true"
-          data-testid="streaming-cursor"
-          className="ai-stream-cursor"
-        />
+        <span data-testid="streaming-cursor">
+          <StreamingCursor />
+        </span>
       ) : null}
     </div>
   );

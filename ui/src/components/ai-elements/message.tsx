@@ -14,9 +14,10 @@ import {
   XIcon,
 } from "lucide-react";
 import type { ComponentProps, HTMLAttributes } from "react";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef } from "react";
 import MarkdownRenderer from "@/components/ActionPanel/MarkdownRenderer";
-import { motion, useReducedMotion, useSpring, useMotionValue } from "motion/react";
+import { useStreamingText } from "@/hooks/useStreamingText";
+import { StreamingCursor } from "@/components/StreamingCursor";
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
   from: UIMessage["role"];
@@ -131,80 +132,8 @@ const toSourceText = (children: MessageResponseProps["children"]): string => {
   return "";
 };
 
-const useStreamingText = (text: string, isStreaming: boolean) => {
-  const [displayedText, setDisplayedText] = useState(text);
-  const displayedRef = useRef(text);
-  const targetRef = useRef(text);
-  const frameRef = useRef<number | null>(null);
-  const lastUpdateRef = useRef<number>(0);
-  const lastTargetChangeRef = useRef<number>(0);
-
-  useEffect(() => {
-    targetRef.current = text;
-    lastTargetChangeRef.current = performance.now();
-
-    if (!isStreaming) {
-      displayedRef.current = text;
-      setDisplayedText(text);
-      if (frameRef.current) {
-        cancelAnimationFrame(frameRef.current);
-        frameRef.current = null;
-      }
-      return;
-    }
-
-    if (displayedRef.current.length > text.length) {
-      displayedRef.current = text;
-      setDisplayedText(text);
-    }
-
-    const tick = (timestamp: number) => {
-      // 将流式节奏放慢一些，给后端抖动留出前端缓冲，减少“一下快一下停”的卡顿感。
-      const frameInterval = 32;
-      if (timestamp - lastUpdateRef.current < frameInterval) {
-        frameRef.current = requestAnimationFrame(tick);
-        return;
-      }
-      lastUpdateRef.current = timestamp;
-
-      const currentValue = displayedRef.current;
-      const targetValue = targetRef.current;
-
-      if (currentValue === targetValue) {
-        frameRef.current = null;
-        return;
-      }
-
-      const remaining = targetValue.length - currentValue.length;
-      const keepBuffer =
-        remaining > 6 && timestamp - lastTargetChangeRef.current < 180
-          ? Math.min(18, Math.max(4, Math.floor(remaining * 0.35)))
-          : 0;
-      const readyChars = Math.max(1, remaining - keepBuffer);
-      // 小步消费增量文本，避免前端瞬间追平后又因后端延迟出现明显停顿。
-      const chunkSize =
-        readyChars > 24 ? 3 : readyChars > 8 ? 2 : 1;
-      const nextValue = targetValue.slice(0, currentValue.length + chunkSize);
-
-      displayedRef.current = nextValue;
-      setDisplayedText(nextValue);
-      frameRef.current = requestAnimationFrame(tick);
-    };
-
-    if (!frameRef.current) {
-      frameRef.current = requestAnimationFrame(tick);
-    }
-
-    return () => {
-      if (frameRef.current) {
-        cancelAnimationFrame(frameRef.current);
-        frameRef.current = null;
-      }
-    };
-  }, [isStreaming, text]);
-
-  return displayedText;
-};
+// 逐字追赶统一走 hooks/useStreamingText（终答/思考/工具入参同一节拍与对齐规则），
+// 本文件不再自带第二份实现，避免两处节奏与 reduced-motion 行为漂移。
 
 const SCROLL_THRESHOLD = 80;
 const SCROLL_THROTTLE_MS = 80;
@@ -297,39 +226,6 @@ const useNearBottomAutoScroll = (
 
   return containerRef;
 };
-
-// 流式光标组件
-const StreamingCursor = memo(() => {
-  const reduceMotion = !!useReducedMotion();
-  const opacity = useMotionValue(1);
-  const smoothOpacity = useSpring(opacity, {
-    stiffness: 300,
-    damping: 30,
-  });
-
-  useEffect(() => {
-    // reduced：光标静态常亮，不跑闪烁 interval。
-    if (reduceMotion) {
-      opacity.set(1);
-      return;
-    }
-    const interval = setInterval(() => {
-      opacity.set(opacity.get() === 1 ? 0.3 : 1);
-    }, 530);
-
-    return () => clearInterval(interval);
-  }, [opacity, reduceMotion]);
-
-  return (
-    <motion.span
-      aria-hidden
-      className="ai-stream-cursor"
-      style={{ opacity: smoothOpacity }}
-    />
-  );
-});
-
-StreamingCursor.displayName = "StreamingCursor";
 
 export const MessageResponse = memo(
   ({

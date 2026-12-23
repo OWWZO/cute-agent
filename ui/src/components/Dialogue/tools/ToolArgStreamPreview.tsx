@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useStreamingText } from "@/hooks/useStreamingText";
 import { cn } from "@/lib/utils";
+import { StreamingCursor } from "@/components/StreamingCursor";
 
 type ToolArgStreamPreviewProps = {
   /** 后端累计入参（argumentsText），可能尚未形成合法 JSON */
@@ -99,11 +100,7 @@ export function ToolArgStreamPreview({
       >
         {/* 结束后以最终入参为准：追赶中的 displayed 可能还停在半截旧文本。 */}
         {streaming ? displayed : visibleText}
-        {streaming ? (
-          <span className="cute-tool-stream-preview-cursor" aria-hidden>
-            ▍
-          </span>
-        ) : null}
+        {streaming ? <StreamingCursor /> : null}
       </pre>
       {truncated ? (
         <div className="cute-tool-stream-preview-truncated" role="status">
