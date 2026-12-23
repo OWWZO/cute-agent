@@ -23,6 +23,7 @@ import {
   LogOut,
   Wrench,
   ChevronRight,
+  ChevronsUpDown,
   ClipboardCheck,
   Keyboard,
   Network,
@@ -41,9 +42,11 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SimpleTooltip } from "@/components/ui/tooltip";
@@ -114,7 +117,8 @@ function sessionStatusDot(session: ConversationSessionItem): {
   switch ((session.status || "").toUpperCase()) {
     case "RUNNING":
       return {
-        className: "border-transparent bg-chat-accent animate-pulse",
+        className:
+          "border-transparent bg-chat-accent animate-pulse shadow-[0_0_0_3px_var(--apple-accent-soft)]",
         label: "运行中",
       };
     case "FAILED":
@@ -122,12 +126,13 @@ function sessionStatusDot(session: ConversationSessionItem): {
       return { className: "border-transparent bg-danger", label: "运行失败" };
     case "SUCCESS":
     case "COMPLETED":
-      return { className: "border-chat-text-muted", label: "已完成" };
+      // 已完成去噪：保留等宽槽位与 aria 标签，视觉上不再每行一个空心点。
+      return { className: "border-transparent bg-transparent", label: "已完成" };
     case "CANCELLED":
     case "STOPPED":
-      return { className: "border-chat-text-muted", label: "已停止" };
+      return { className: "border-transparent bg-transparent", label: "已停止" };
     default:
-      return { className: "border-chat-text-muted", label: "空闲" };
+      return { className: "border-transparent bg-transparent", label: "空闲" };
   }
 }
 
@@ -392,7 +397,8 @@ function AccountSummary(props: {
   onLogout: () => void;
 }) {
   const { user, onLogout } = props;
-  const [logoutHovered, setLogoutHovered] = useState(false);
+  const [rowHovered, setRowHovered] = useState(false);
+  const themePref = useThemePreference();
   if (!user) {
     return (
       <div className="flex items-center justify-between px-0">
@@ -411,38 +417,67 @@ function AccountSummary(props: {
   const displayName =
     user.nickname?.trim() || user.username?.trim() || account || "用户";
 
+  // 底部用户区收成一行：头像 + 名称 + chevron，主题与退出进同一菜单，
+  // 不再两个图标按钮与名称平级抢层级。
   return (
-    <div className="flex min-w-0 items-center gap-2.5 px-2 py-1.5">
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-chat-accent text-ui-sm font-semibold text-text-on-accent">
-        {displayName.slice(0, 1).toUpperCase()}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-ui-caption font-semibold text-chat-text">
-          {displayName}
-        </div>
-        {account && account !== displayName ? (
-          <div className="truncate text-ui-sm text-chat-text-soft">
-            {account}
-          </div>
-        ) : null}
-      </div>
-      <ThemeToggleButton />
-      <button
-        type="button"
-        onClick={onLogout}
-        onMouseEnter={() => setLogoutHovered(true)}
-        onMouseLeave={() => setLogoutHovered(false)}
-        className={cn(
-          "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors",
-          logoutHovered
-            ? "bg-sidebar-hover text-chat-text"
-            : "text-chat-text-muted"
-        )}
-        aria-label="退出登录"
-      >
-        <LogOut className="h-4 w-4" />
-      </button>
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          onMouseEnter={() => setRowHovered(true)}
+          onMouseLeave={() => setRowHovered(false)}
+          aria-label={`账户：${displayName}，打开账户菜单`}
+          className={cn(
+            "flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1 text-left transition-colors focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]",
+            rowHovered ? "bg-sidebar-hover" : "bg-transparent"
+          )}
+        >
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-chat-accent text-ui-sm font-semibold text-text-on-accent">
+            {displayName.slice(0, 1).toUpperCase()}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-ui-caption font-semibold text-chat-text">
+              {displayName}
+            </span>
+            {account && account !== displayName ? (
+              <span className="block truncate text-ui-sm text-chat-text-soft">
+                {account}
+              </span>
+            ) : null}
+          </span>
+          <ChevronsUpDown
+            className="h-4 w-4 shrink-0 text-chat-text-muted"
+            aria-hidden
+          />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" side="top" sideOffset={8} className="w-52">
+        <DropdownMenuLabel className="truncate">{displayName}</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>主题</DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={themePref}
+          onValueChange={(value) =>
+            setThemePreference(value as ThemePreference)
+          }
+        >
+          {THEME_OPTIONS.map((option) => {
+            const OptionIcon = option.icon;
+            return (
+              <DropdownMenuRadioItem key={option.value} value={option.value}>
+                <OptionIcon className="h-4 w-4" />
+                {option.label}
+              </DropdownMenuRadioItem>
+            );
+          })}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onSelect={onLogout}>
+          <LogOut className="h-4 w-4" />
+          退出登录
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -562,6 +597,9 @@ const ConversationSidebar = memo(function ConversationSidebar(
 
   const searching = Boolean(searchQuery.trim());
   const filteredSessions = searching ? (searchResults ?? []) : recentSessions;
+  const runningSessionCount = filteredSessions.filter(
+    (session) => (session.status || "").toUpperCase() === "RUNNING"
+  ).length;
   useEffect(() => {
     setSearchHighlightIndex(0);
   }, [searchQuery]);
@@ -1128,9 +1166,8 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 "flex min-w-0 flex-1 cursor-pointer items-center gap-2 self-stretch text-left",
                 // … / Agent 树是绝对定位覆盖层：标题预留其宽度再截断，
                 // 不让文字钻到按钮底下重叠。
-                canExpand
-                  ? "pr-[52px]"
-                  : (isHovered || isExpanded) && "pr-7"
+                // 操作图标预留固定槽位：hover 前后标题截断点不变，不跳动。
+                canExpand ? "pr-[52px]" : "pr-7"
               )}
             >
               {statusDotNode}
@@ -1164,7 +1201,12 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 onOpenAgentTree?.(session);
               }}
               // 视觉 20px，透明热区扩到 28px。
-              className="absolute right-8 top-1/2 z-[2] flex size-5 -translate-y-1/2 items-center justify-center rounded-md bg-chat-surface-muted text-chat-text-muted transition-colors before:absolute before:-inset-1 before:content-[''] hover:text-chat-text"
+              className={cn(
+                "absolute right-8 top-1/2 z-[2] flex size-5 -translate-y-1/2 items-center justify-center rounded-md bg-chat-surface-muted text-chat-text-muted transition-[opacity,transform,color] duration-[var(--duration-feedback)] before:absolute before:-inset-1 before:content-[''] hover:text-chat-text focus-visible:opacity-100",
+                isHovered || isActive
+                  ? "translate-x-0 opacity-100"
+                  : "pointer-events-none translate-x-1 opacity-0 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:translate-x-0 [@media(hover:none)]:opacity-100"
+              )}
             >
               <Network className="h-3.5 w-3.5" />
             </button>
@@ -1177,10 +1219,10 @@ const ConversationSidebar = memo(function ConversationSidebar(
           ) : null}
           <span
             className={cn(
-              "absolute right-1 top-1/2 z-[2] -translate-y-1/2 transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
-              isHovered || isExpanded
-                ? "opacity-100"
-                : "pointer-events-none opacity-0"
+              "absolute right-1 top-1/2 z-[2] -translate-y-1/2 transition-[opacity,transform] duration-[var(--duration-feedback)] focus-within:pointer-events-auto focus-within:translate-x-0 focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:translate-x-0 [@media(hover:none)]:opacity-100",
+              isHovered || isExpanded || isActive
+                ? "translate-x-0 opacity-100"
+                : "pointer-events-none translate-x-1 opacity-0"
             )}
           >
             <ConversationSessionActionMenu
@@ -1289,7 +1331,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
     // 侧栏用 --chat-nav 实色：它是与内容区并列的结构面，不是浮层。
     // 半透明 + 模糊只在真正浮起的层（移动端抽屉遮罩）上才有意义；
     // 侧栏套材质会因 --page-gradient 是纯白而糊成一片，丢掉与主区的层次。
-    <div className="flex h-full w-full min-w-0 flex-col overflow-x-hidden border-r border-chat-border bg-chat-nav">
+    <div className="flex h-full w-full min-w-0 flex-col overflow-x-hidden border-r-[0.5px] border-chat-border bg-chat-nav">
       {/* 顶部操作区 — Manus 侧栏风格 */}
       <div className="flex h-14 shrink-0 items-center justify-between px-4">
         <div className="text-ui-xl font-semibold tracking-[-0.02em] text-chat-text">
@@ -1448,8 +1490,17 @@ const ConversationSidebar = memo(function ConversationSidebar(
           {/* 最近会话 */}
           <div className="flex min-h-0 flex-1 flex-col px-2 pt-3">
             <div className="mb-1.5 flex items-center justify-between px-2">
-              <span className="text-ui-sm font-normal text-chat-text-soft">
+              <span className="flex items-center gap-2 text-ui-sm font-normal text-chat-text-soft">
                 会话
+                {runningSessionCount > 0 ? (
+                  <span
+                    role="status"
+                    className="inline-flex items-center gap-1 rounded-full bg-chat-accent-soft px-2 py-1 text-ui-xs text-chat-accent tabular-nums"
+                  >
+                    <span className="size-1.5 animate-pulse rounded-full bg-chat-accent" aria-hidden />
+                    {runningSessionCount} 运行中
+                  </span>
+                ) : null}
               </span>
               {(recentSessionsLoading || (searching && searchLoading)) && (
                 <span role="status" className="text-ui-sm text-chat-text-soft">
@@ -1492,7 +1543,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 recentSessionsLoading || (searching && searchLoading) || undefined
               }
               className={cn(
-                "min-w-0 flex-1 overflow-x-hidden overflow-y-auto scrollbar-thin transition-opacity",
+                "cute-overlay-scrollbar min-w-0 flex-1 overflow-x-hidden overflow-y-auto scrollbar-thin transition-opacity",
                 // 搜索中旧结果降透明，避免把上一轮结果当新结果点错。
                 searching && searchLoading && filteredSessions.length > 0
                   ? "opacity-60"
@@ -1576,8 +1627,9 @@ const ConversationSidebar = memo(function ConversationSidebar(
                           }}
                         >
                           {row.kind === "header" ? (
-                            <div className="flex h-8 items-end px-2 pb-1 text-ui-sm font-normal text-chat-text-soft">
-                              {row.label}
+                            <div className="flex h-full items-end gap-2 px-2 pb-2 text-ui-sm font-normal text-chat-text-soft">
+                              <span>{row.label}</span>
+                              <span className="tabular-nums text-chat-text-muted">{row.count}</span>
                             </div>
                           ) : (
                             renderSessionRow(row.session, true)
@@ -1598,9 +1650,10 @@ const ConversationSidebar = memo(function ConversationSidebar(
                           animate={{ opacity: 1 }}
                           exit={{ opacity: 0 }}
                           transition={reduce ? { duration: 0 } : SPRING_SOFT}
-                          className="flex h-8 items-end px-2 pb-1 text-ui-sm font-normal text-chat-text-soft"
+                          className="flex h-10 items-end gap-2 px-2 pb-2 text-ui-sm font-normal text-chat-text-soft"
                         >
-                          {row.label}
+                          <span>{row.label}</span>
+                          <span className="tabular-nums text-chat-text-muted">{row.count}</span>
                         </motion.div>
                       ) : (
                         <motion.div

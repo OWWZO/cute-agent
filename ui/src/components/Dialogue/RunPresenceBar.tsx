@@ -19,7 +19,10 @@ const RunPresenceBar: FC<RunPresenceBarProps> = ({ hint, compact = false }) => {
         role="status"
         aria-live="polite"
       >
-        <span className="thinking-shimmer truncate font-normal tracking-[0.02em]">
+        <span
+          key={text}
+          className="cute-stage-in thinking-shimmer truncate font-normal tracking-[0.02em]"
+        >
           {text}
         </span>
       </div>
@@ -34,7 +37,10 @@ const RunPresenceBar: FC<RunPresenceBarProps> = ({ hint, compact = false }) => {
     >
       <AnimatedOrb size={28} />
       <div className="min-w-0">
-        <div className="thinking-shimmer text-ui-lg font-normal tracking-[0.02em] text-chat-text-soft">
+        <div
+          key={text}
+          className="cute-stage-in thinking-shimmer text-ui-lg font-normal tracking-[0.02em] text-chat-text-soft"
+        >
           {text}
         </div>
       </div>

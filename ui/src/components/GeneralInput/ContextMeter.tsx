@@ -105,8 +105,9 @@ export default function ContextMeter({ usage, contextWindow }: Props) {
     previousTarget.current = target;
   }
 
-  const triggerWidth = 56;
   const triggerSegments = barKinds.filter((kind) => kind.tokens > 0);
+  const usedRatio = max > 0 ? Math.min(1, Math.max(0, used / max)) : 0;
+  const ringCircumference = 2 * Math.PI * 7;
 
   return (
     <div className="ctx-shell">
@@ -119,20 +120,40 @@ export default function ContextMeter({ usage, contextWindow }: Props) {
                 className="ctx-trigger"
                 aria-label={`上下文 ${formatTokenCount(used)}，共 ${formatTokenCount(max)}，已用 ${formatPercent(max > 0 ? used / max : 0)}`}
               >
-                <span className="ctx-trigger-track">
-                  {triggerSegments.map((kind, index) => (
-                    <span
-                      key={kind.id}
-                      className="ctx-trigger-seg"
-                      data-kind={kind.id}
-                      data-first={index === 0 || undefined}
-                      data-last={index === triggerSegments.length - 1 || undefined}
-                      style={{
-                        width: `${(kind.tokens / max) * triggerWidth}px`,
-                      }}
-                    />
-                  ))}
-                </span>
+                {/* 环形进度（P0）：触发器只留环 + 百分比，分段明细在弹层里。 */}
+                <svg
+                  className="ctx-ring"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 18 18"
+                  aria-hidden="true"
+                  data-segments={triggerSegments.length}
+                >
+                  <circle
+                    cx="9"
+                    cy="9"
+                    r="7"
+                    fill="none"
+                    stroke="var(--apple-fill)"
+                    strokeWidth="2.5"
+                  />
+                  <circle
+                    cx="9"
+                    cy="9"
+                    r="7"
+                    fill="none"
+                    stroke="var(--apple-accent)"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeDasharray={ringCircumference}
+                    strokeDashoffset={ringCircumference * (1 - usedRatio)}
+                    transform="rotate(-90 9 9)"
+                    style={{
+                      transition:
+                        "stroke-dashoffset var(--duration-base) var(--ease-out)",
+                    }}
+                  />
+                </svg>
                 <span className="text-ui-sm tabular-nums text-foreground-subtle">
                   {formatPercent(max > 0 ? used / max : 0)}
                 </span>

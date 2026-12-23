@@ -5,9 +5,42 @@ import {
   WORKSPACE_RESIZE_START_EVENT,
 } from "@/utils/workspaceResize";
 
-const DEFAULT_LEFT_WIDTH = 50;
 export const MIN_LEFT_WIDTH = 24;
-export const MAX_LEFT_WIDTH = 56;
+export const MAX_LEFT_WIDTH = 68;
+
+/** 工作区默认目标宽（P0：360–420px，不再默认占半屏）。 */
+export const WORKSPACE_DEFAULT_WIDTH_PX = 400;
+const SIDEBAR_WIDTH_PX = 280;
+export const WORKSPACE_LEFT_WIDTH_STORAGE_KEY =
+  "cute.workspace.leftWidthPct";
+
+/**
+ * 无记忆值时的默认对话列百分比：按视口扣侧栏后让工作区约 400px，
+ * 窄屏退回 50/50（工作区 min 24% 与对话 320px 下限继续兜底）。
+ */
+export function resolveDefaultLeftWidth(viewportWidth: number): number {
+  const container = viewportWidth - SIDEBAR_WIDTH_PX;
+  if (!Number.isFinite(container) || container <= 800) return 50;
+  const left = ((container - WORKSPACE_DEFAULT_WIDTH_PX) / container) * 100;
+  return Math.max(50, Math.min(MAX_LEFT_WIDTH, left));
+}
+
+function readInitialLeftWidth(): number {
+  if (typeof window === "undefined") return 50;
+  try {
+    const stored = Number(
+      window.localStorage.getItem(WORKSPACE_LEFT_WIDTH_STORAGE_KEY)
+    );
+    if (Number.isFinite(stored) && stored > MIN_LEFT_WIDTH) {
+      return Math.max(MIN_LEFT_WIDTH, Math.min(MAX_LEFT_WIDTH, stored));
+    }
+  } catch {
+    // localStorage 不可用（隐私模式等）时走视口默认，不阻断布局。
+  }
+  return resolveDefaultLeftWidth(window.innerWidth);
+}
+
+const DEFAULT_LEFT_WIDTH = readInitialLeftWidth();
 
 /**
  * 对话列像素下限。纯百分比下限在 1024-1280 宽（扣侧栏后容器约
@@ -106,6 +139,17 @@ export function useWorkspacePanels() {
   /** 拖拽结束：提交最终宽度，清掉拖拽态标记，并让图表重新量一次容器。 */
   const notifyResizeEnd = useCallback(() => {
     const next = leftPanelWidthRef.current;
+    // 拖拽宽度记忆：沉浸模式的 24% 是程序化宽度，不覆盖用户拖出来的值。
+    if (next > MIN_LEFT_WIDTH && typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(
+          WORKSPACE_LEFT_WIDTH_STORAGE_KEY,
+          String(next)
+        );
+      } catch {
+        // 写失败只丢记忆，不影响本次布局。
+      }
+    }
     setLeftPanelWidth((previous) => (previous === next ? previous : next));
     workspaceRef.current?.removeAttribute("data-workspace-resizing");
     document.dispatchEvent(new Event(WORKSPACE_RESIZE_END_EVENT));

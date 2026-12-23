@@ -24,9 +24,13 @@
   transition: border-color var(--duration-feedback) var(--ease-out), box-shadow var(--duration-feedback) var(--ease-out);
 }
 
+/* 焦点环收细（P0）：1px accent 边 + 3px 18% 光晕 + 阴影浮起一档，
+   不再用全站 40% 的粗 ring 把输入框糊成一团蓝。 */
 .cute-input-flat:focus-within {
   border-color: var(--apple-accent);
-  box-shadow: var(--shadow-sm), var(--p-focus-ring);
+  box-shadow:
+    var(--shadow-md),
+    0 0 0 3px color-mix(in oklab, var(--apple-accent) 18%, transparent);
 }
 }
 
@@ -219,6 +223,20 @@
       opacity: 0;
       transform: translateX(24px);
     }
+  }
+}
+
+/* 顶栏毛玻璃（P0）：saturate + blur 的 material，与浮层同一套。 */
+.cute-chat-header {
+  background: var(--apple-material);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .cute-chat-header {
+    background: var(--apple-bg-elevated);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 
@@ -593,6 +611,17 @@
   overflow: visible;
 }
 
+/* 工具条视觉分组分隔线：按钮全展开不收纳（王定版），只用间距与
+   hairline 把「附件/浏览器」「模式」「模型」三组分开。 */
+.cute-composer-group-sep {
+  width: 1px;
+  height: 20px;
+  margin-inline: 4px;
+  flex: none;
+  align-self: center;
+  background: var(--apple-separator);
+}
+
 /* 窄 composer（约 <560px）：计划 / 集群 / 思考只留图标，功能入口不丢，
    浏览器与模型名保留文字（状态与当前模型需要可读）。 */
 @container (max-width: 560px) {
@@ -625,7 +654,6 @@
   color: var(--apple-label);
 }
 
-.cute-input-flat .cute-composer-stop,
 .cute-input-flat .cute-send-btn {
   flex: none;
   box-sizing: border-box;
@@ -668,6 +696,33 @@
   opacity: 1;
 }
 
+/* 发送键由禁用转可用时弹一下（scale 弹簧）：disabled 摘掉的瞬间
+   animation 才开始适用，天然只播一次。 */
+.cute-input-flat .cute-send-btn:not(:disabled) {
+  animation: cute-send-ready var(--duration-feedback) var(--ease-spring);
+}
+@keyframes cute-send-ready {
+  from { transform: scale(0.85); }
+  60% { transform: scale(1.06); }
+  to { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cute-input-flat .cute-send-btn:not(:disabled) {
+    animation: none;
+  }
+}
+
+/* 停止键带文字 pill：与发送圆钮不等大并排，一眼分清主次。 */
+.cute-input-flat .cute-composer-stop {
+  flex: none;
+  box-sizing: border-box;
+  width: auto;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding-inline: 10px;
+}
+
 .cute-composer-attachment-chip {
   min-height: 30px;
 }
@@ -702,10 +757,13 @@
     margin-left: auto;
   }
 
-.cute-input-flat .cute-composer-stop,
   .cute-input-flat .cute-send-btn {
     width: 36px;
     min-width: 36px;
+    height: 36px;
+    min-height: 36px;
+  }
+  .cute-input-flat .cute-composer-stop {
     height: 36px;
     min-height: 36px;
   }

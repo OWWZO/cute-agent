@@ -14,7 +14,9 @@ import { Message, MessageContent } from "@/components/ai-elements/message";
 import ConclusionSection from "@/components/Dialogue/ConclusionSection";
 import { MessageToolbar } from "@/components/Dialogue/MessageToolbar";
 import ReplayDisclosure from "@/components/Dialogue/ReplayDisclosure";
-import TurnWorkStatus from "@/components/Dialogue/TurnWorkStatus";
+import TurnWorkStatus, {
+  resolveTurnStageLabel,
+} from "@/components/Dialogue/TurnWorkStatus";
 import { UserPromptContexts } from "@/components/Dialogue/UserPromptContexts";
 import { buildGroupTitle } from "@/components/Dialogue/processGroupTitle";
 import {
@@ -371,6 +373,18 @@ export const ConversationTurnView = memo(function ConversationTurnView({
     hiddenTrajectory ||
     (needsTrajectoryProbe && Boolean(onLoadTrajectory));
   const [trajectoryLoading, setTrajectoryLoading] = useState(false);
+  // 完成落定：只在「本组件亲眼见过 RUNNING → 终态」边沿播一次，
+  // 历史轮首屏/虚拟列表重挂载不重播。
+  const wasRunningRef = useRef(unit.status === "RUNNING");
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (unit.status === "RUNNING") {
+      wasRunningRef.current = true;
+    } else if (wasRunningRef.current) {
+      wasRunningRef.current = false;
+      setSettled(true);
+    }
+  }, [unit.status]);
   const [processHeadRef, pinProcessScroll] =
     usePinScrollOnToggle<HTMLDivElement>();
   const trajectoryRequestedRef = useRef(false);
@@ -475,6 +489,11 @@ export const ConversationTurnView = memo(function ConversationTurnView({
       {unit.status === "RUNNING" && unit.startedAt ? (
         <div className="mt-2 w-full">
           <TurnWorkStatus
+            stage={resolveTurnStageLabel({
+              rows: unit.rows,
+              status: unit.status,
+              conclusionStreaming,
+            })}
             startedAt={unit.startedAt}
             connectionInterrupted={connectionInterrupted}
           />
@@ -493,6 +512,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
             open={processOpen}
             onToggle={canToggleProcess ? handleProcessToggle : undefined}
             replayLoading={replayLoading || trajectoryLoading}
+            settle={settled}
           />
         </div>
       )}

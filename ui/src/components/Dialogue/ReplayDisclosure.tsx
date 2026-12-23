@@ -124,6 +124,8 @@ type ReplayDisclosureProps = {
    * 不传则退化为纯回放入口。
    */
   onToggle?: (open: boolean) => void;
+  /** 刚由运行态落定到终态：播一次 fade + translateY 落定动画。 */
+  settle?: boolean;
 };
 
 const ReplayDisclosure: FC<ReplayDisclosureProps> = (props) => {
@@ -139,6 +141,7 @@ const ReplayDisclosure: FC<ReplayDisclosureProps> = (props) => {
     replayLoading = false,
     open = false,
     onToggle,
+    settle = false,
   } = props;
   const [requestPending, setRequestPending] = useState(false);
   const [openAfterHydrate, setOpenAfterHydrate] = useState(false);
@@ -216,7 +219,7 @@ const ReplayDisclosure: FC<ReplayDisclosureProps> = (props) => {
   return (
     // 分隔线挂在外层容器上（ZCode `AssistantHistoryStatus` 同款）：`pb-2` 也在外层，
     // 按钮本身只负责文字 + 箭头，不参与分隔线绘制。
-    <div className="flex w-full border-b border-border/50 pb-2">
+    <div className={cn("flex w-full border-b border-border/50 pb-2", settle && "cute-stage-in")}>
       <button
         type="button"
         data-testid="replay-disclosure"

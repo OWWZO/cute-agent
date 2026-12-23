@@ -102,7 +102,7 @@ export function CommandPalette(props: CommandPaletteProps) {
           placeholder="搜索命令或会话…"
           aria-label="搜索命令或会话"
         />
-        <CommandList className="max-h-96">
+        <CommandList>
           {visibleCommands.length > 0 ? (
             <CommandGroup heading="命令">
               {visibleCommands.map((command) => (
@@ -118,9 +118,9 @@ export function CommandPalette(props: CommandPaletteProps) {
                   <span className="min-w-0 flex-1 truncate">
                     {command.label}
                   </span>
-                  {command.shortcut ? (
-                    <CommandShortcut>{command.shortcut}</CommandShortcut>
-                  ) : null}
+                  <CommandShortcut>
+                    {command.shortcut ? `${command.shortcut} · ` : ""}命令
+                  </CommandShortcut>
                 </CommandItem>
               ))}
             </CommandGroup>
@@ -143,9 +143,9 @@ export function CommandPalette(props: CommandPaletteProps) {
                   <span className="min-w-0 flex-1 truncate">
                     {session.title || "未命名会话"}
                   </span>
-                  {session.pinnedAt ? (
-                    <CommandShortcut>置顶</CommandShortcut>
-                  ) : null}
+                  <CommandShortcut>
+                    {session.pinnedAt ? "置顶 · " : ""}会话
+                  </CommandShortcut>
                 </CommandItem>
               ))}
             </CommandGroup>

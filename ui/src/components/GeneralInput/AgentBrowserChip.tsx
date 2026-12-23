@@ -75,8 +75,8 @@ export default function AgentBrowserChip({ disabled }: Props) {
     ? new Date(status.lastUsedAt).toLocaleString("zh-CN")
     : null;
   const title = status?.exists
-    ? `Agent 浏览器已启动${lastUsedAt ? `，最近使用：${lastUsedAt}` : ""}`
-    : "打开当前用户的 Agent 浏览器";
+    ? `Agent 专用浏览器已启动（独立环境，不用你的登录态）${lastUsedAt ? `，最近使用：${lastUsedAt}` : ""}`
+    : "打开 Agent 专用浏览器（独立环境，不用你的登录态）";
 
   return (
     <div className="flex shrink-0 items-center gap-0.5">

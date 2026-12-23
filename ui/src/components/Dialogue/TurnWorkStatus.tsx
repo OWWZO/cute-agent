@@ -2,7 +2,30 @@ import { useEffect, useMemo, useState, type FC } from "react";
 import { formatWorkDuration, parseTimestampMs } from "@/lib/workDuration";
 import { AnimatedOrb } from "@/components/chat/AnimatedOrb";
 
+export type TurnStageRow = { kind: string; status?: string };
+
+/**
+ * 阶段文案从真实行状态推导，不假轮换：有工具在跑说调用工具，
+ * 思考行在跑说思考中，终答流式中说生成回复，其余工作中。
+ */
+export function resolveTurnStageLabel(options: {
+  rows: readonly TurnStageRow[];
+  status?: string;
+  conclusionStreaming?: boolean;
+}): string {
+  if (options.status === "WAITING_INPUT") return "等待输入";
+  const running = options.rows.filter(
+    (row) => (row.status || "").toUpperCase() === "RUNNING"
+  );
+  if (running.some((row) => row.kind === "toolCall")) return "调用工具中";
+  if (running.some((row) => row.kind === "reasoning")) return "思考中";
+  if (options.conclusionStreaming) return "生成回复中";
+  return "工作中";
+}
+
 type TurnWorkStatusProps = {
+  /** 具体阶段文案（思考中/调用工具中/生成回复中），缺省「工作中」。 */
+  stage?: string;
   /** 本轮开始时间戳（毫秒字符串或 ISO 串），来自 `chat.startedAt`。 */
   startedAt?: string;
   className?: string;
@@ -28,6 +51,7 @@ const TICK_MS = 1000;
  * （`lib/workDuration.ts`），所以「运行中」与「已完成」的数字口径一致。
  */
 const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
+  stage = "工作中",
   startedAt,
   className,
   connectionInterrupted = false,
@@ -82,9 +106,17 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
           </span>
         )}
         <span className="truncate tabular-nums">
-          {connectionInterrupted
-            ? `连接中断，计时暂停 ${duration}`
-            : `工作中 ${duration}`}
+          {connectionInterrupted ? (
+            `连接中断，计时暂停 ${duration}`
+          ) : (
+            <>
+              {/* 阶段切换 200ms 交叉淡入：key 变化重播进入动画。 */}
+              <span key={stage} className="cute-stage-in inline-block">
+                {stage}
+              </span>{" "}
+              {duration}
+            </>
+          )}
         </span>
       </span>
     </div>

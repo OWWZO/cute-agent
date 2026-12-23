@@ -4,7 +4,7 @@ import { SPRING_SOFT, useMotionConfig } from "@/lib/motion";
 import { SearchField } from "@/components/ui/search-field";
 import { HighlightText } from "@/components/ui/highlight-text";
 import { Spinner } from "@/components/ui/spinner";
-import { Blocks, FileText, FileArchive, Link2, Plus, Pencil, Puzzle, RefreshCcw, Trash2, Upload } from "lucide-react";
+import { Blocks, FileText, FileArchive, Link2, MoreHorizontal, Plus, Pencil, Puzzle, RefreshCcw, Trash2, Upload } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { confirm } from "@/components/ui/confirm-dialog";
 import { InlineError } from "@/components/ui/alert";
@@ -39,6 +39,12 @@ import {
 } from "@/services/skillAdmin";
 import { toast } from "sonner";
 import { SimpleTooltip } from "@/components/ui/tooltip";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { isAdminUser, useAuth } from "@/stores/auth";
 
 type Props = { embedded?: boolean };
@@ -98,6 +104,10 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
   const readOnly = !isAdminUser(auth.user);
   const [tab, setTab] = useState("skills");
   const [query, setQuery] = useState("");
+  const [mcpStatusFilter, setMcpStatusFilter] = useState<
+    "all" | "enabled" | "disabled"
+  >("all");
+  const [togglingMcpId, setTogglingMcpId] = useState<string | null>(null);
   const { reduce } = useMotionConfig();
   const cached =
     capabilityCache?.readOnly === readOnly ? capabilityCache : null;
@@ -119,13 +129,16 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
   }, [skills, query]);
   const filteredMcps = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return mcps;
-    return mcps.filter((m) =>
-      [m.mcpName, m.mcpId, m.transportType].some((field) =>
+    return mcps.filter((m) => {
+      const enabled = (m.status ?? 1) === 1;
+      if (mcpStatusFilter === "enabled" && !enabled) return false;
+      if (mcpStatusFilter === "disabled" && enabled) return false;
+      if (!q) return true;
+      return [m.mcpName, m.mcpId, m.transportType].some((field) =>
         field?.toLowerCase().includes(q)
-      )
-    );
-  }, [mcps, query]);
+      );
+    });
+  }, [mcps, query, mcpStatusFilter]);
 
   // skill dialogs
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -448,6 +461,30 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
     }
   };
 
+  // 卡片右上启用开关走与编辑表单相同的真实 update 接口（status 1/0），
+  // 乐观更新、失败回滚；技能包无启用字段，不造假开关。
+  const onToggleMcpStatus = async (mcp: McpRecord, enabled: boolean) => {
+    if (readOnly || togglingMcpId) return;
+    const prevMcps = mcps;
+    const nextMcps = mcps.map((item) =>
+      item.mcpId === mcp.mcpId ? { ...item, status: enabled ? 1 : 0 } : item
+    );
+    setMcps(nextMcps);
+    setTogglingMcpId(mcp.mcpId);
+    try {
+      await mcpAdminApi.update({ ...mcp, status: enabled ? 1 : 0 });
+      toast.success(enabled ? "MCP 已启用" : "MCP 已停用");
+    } catch (error) {
+      setMcps(prevMcps);
+      toastErrorWithRetry(
+        error instanceof Error ? error.message : "切换启用状态失败，已恢复",
+        () => void onToggleMcpStatus(mcp, enabled)
+      );
+    } finally {
+      setTogglingMcpId(null);
+    }
+  };
+
   const onDeleteMcp = (mcpId: string) => {
     if (readOnly) {
       return;
@@ -615,9 +652,9 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
               </Button>
             </div>
           ) : null}
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="mb-4 flex flex-wrap items-center gap-3">
             <div
-              className="workspace-admin-tabs"
+              className="workspace-admin-tabs min-w-0 flex-1 sm:w-80 sm:flex-none"
               role="tablist"
               aria-label="能力类型"
             >
@@ -626,7 +663,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 role="tab"
                 aria-selected={tab === "skills"}
                 data-active={tab === "skills"}
-                className="workspace-admin-tab workspace-admin-tab-slider"
+                className="workspace-admin-tab workspace-admin-tab-slider min-w-0 flex-1 justify-center whitespace-nowrap"
                 tabIndex={tab === "skills" ? 0 : -1}
                 onClick={() => setTab("skills")}
                 onKeyDown={(event) =>
@@ -659,7 +696,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 role="tab"
                 aria-selected={tab === "mcp"}
                 data-active={tab === "mcp"}
-                className="workspace-admin-tab workspace-admin-tab-slider"
+                className="workspace-admin-tab workspace-admin-tab-slider min-w-0 flex-1 justify-center whitespace-nowrap"
                 tabIndex={tab === "mcp" ? 0 : -1}
                 onClick={() => setTab("mcp")}
                 onKeyDown={(event) =>
@@ -688,6 +725,33 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 </span>
               </button>
             </div>
+            <div className="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto">
+            {tab === "mcp" ? (
+              <div
+                className="workspace-admin-tabs"
+                role="group"
+                aria-label="按启用状态筛选"
+              >
+                {(
+                  [
+                    ["all", "全部"],
+                    ["enabled", "已启用"],
+                    ["disabled", "已停用"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    data-active={mcpStatusFilter === value}
+                    aria-pressed={mcpStatusFilter === value}
+                    className="workspace-admin-tab whitespace-nowrap"
+                    onClick={() => setMcpStatusFilter(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <SearchField
               value={query}
               onValueChange={setQuery}
@@ -698,6 +762,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
               }
               wrapperClassName="w-[280px] max-w-full"
             />
+            </div>
           </div>
 
           {tab === "skills" ? (
@@ -761,28 +826,41 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                             query={query}
                           />
                         </div>
-                        {s.source ? (
-                          <div className="workspace-admin-resource-detail">
-                            来源：{s.source}
-                          </div>
-                        ) : null}
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <span className="rounded-full bg-chat-surface-muted px-2 py-1 text-ui-xs text-chat-text-soft">
+                            技能包
+                          </span>
+                          {s.source ? (
+                            <span className="max-w-full truncate rounded-full bg-chat-surface-muted px-2 py-1 text-ui-xs text-chat-text-soft">
+                              来源：{s.source}
+                            </span>
+                          ) : null}
+                        </div>
                       </div>
                     </div>
-                    <SimpleTooltip
-                      label={readOnly ? "管理员可删除技能" : "删除技能"}
-                    >
-                      <span className="inline-flex">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
                         <Button
                           type="button"
-                          variant="ghost" size="icon-sm" className="text-chat-text-muted hover:text-danger"
-                          onClick={() => onDeleteSkill(s.name)}
+                          variant="ghost"
+                          size="icon-sm"
+                          className="shrink-0 text-chat-text-muted"
+                          aria-label={`技能 ${s.name} 的更多操作`}
+                        >
+                          <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-44">
+                        <DropdownMenuItem
+                          variant="destructive"
                           disabled={readOnly}
-                          aria-label={`删除技能 ${s.name}`}
+                          onSelect={() => onDeleteSkill(s.name)}
                         >
                           <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </span>
-                    </SimpleTooltip>
+                          {readOnly ? "管理员可删除技能" : "删除技能"}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
                 ))}
                 {!loading && query.trim() && filteredSkills.length === 0 && skills.length > 0 ? (
@@ -879,19 +957,46 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                             {m.transportConfig}
                           </div>
                         ) : null}
-                        <div
-                          className="workspace-admin-status mt-2"
-                          data-disabled={(m.status ?? 1) !== 1}
-                        >
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <span className="rounded-full bg-chat-surface-muted px-2 py-1 text-ui-xs text-chat-text-soft">
+                            MCP 连接器
+                          </span>
+                          <span className="rounded-full bg-chat-surface-muted px-2 py-1 text-ui-xs text-chat-text-soft">
+                            {m.transportType}
+                          </span>
                           <span
-                            className="workspace-admin-status-dot"
-                            aria-hidden="true"
-                          />
-                          {(m.status ?? 1) === 1 ? "已启用" : "已停用"}
+                            className={
+                              (m.status ?? 1) === 1
+                                ? "rounded-full bg-success/10 px-2 py-1 text-ui-xs text-success-text"
+                                : "rounded-full bg-chat-surface-muted px-2 py-1 text-ui-xs text-chat-text-soft"
+                            }
+                          >
+                            {(m.status ?? 1) === 1 ? "已启用" : "已停用"}
+                          </span>
                         </div>
                       </div>
                     </div>
-                    <div className="workspace-admin-resource-actions">
+                    <div className="workspace-admin-resource-actions items-center">
+                      <SimpleTooltip
+                        label={
+                          readOnly
+                            ? "管理员可切换启用状态"
+                            : (m.status ?? 1) === 1
+                              ? "停用 MCP"
+                              : "启用 MCP"
+                        }
+                      >
+                        <span className="inline-flex items-center">
+                          <Switch
+                            checked={(m.status ?? 1) === 1}
+                            disabled={readOnly || togglingMcpId === m.mcpId}
+                            onCheckedChange={(checked) =>
+                              void onToggleMcpStatus(m, checked)
+                            }
+                            aria-label={`${(m.status ?? 1) === 1 ? "停用" : "启用"} MCP ${m.mcpId}`}
+                          />
+                        </span>
+                      </SimpleTooltip>
                       <SimpleTooltip label="Prompts 与 Completion">
                         <Button
                           type="button"
@@ -924,21 +1029,29 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                           </Button>
                         </span>
                       </SimpleTooltip>
-                      <SimpleTooltip
-                        label={readOnly ? "管理员可删除 MCP" : "删除 MCP"}
-                      >
-                        <span className="inline-flex">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
                           <Button
                             type="button"
-                            variant="ghost" size="icon-sm" className="text-chat-text-muted hover:text-danger"
-                            onClick={() => onDeleteMcp(m.mcpId)}
+                            variant="ghost"
+                            size="icon-sm"
+                            className="text-chat-text-muted"
+                            aria-label={`MCP ${m.mcpId} 的更多操作`}
+                          >
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-44">
+                          <DropdownMenuItem
+                            variant="destructive"
                             disabled={readOnly}
-                            aria-label={`删除 MCP ${m.mcpId}`}
+                            onSelect={() => onDeleteMcp(m.mcpId)}
                           >
                             <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </span>
-                      </SimpleTooltip>
+                            {readOnly ? "管理员可删除 MCP" : "删除 MCP"}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </div>
                 ))}
@@ -1352,7 +1465,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 </Button>
               </div>
               {completionValues.length ? (
-                <div className="mt-2 flex flex-wrap gap-1.5">
+                <div className="mt-2 flex flex-wrap gap-2">
                   {completionValues.map((value) => (
                     <Button variant="outline" size="xs"
                       key={value}

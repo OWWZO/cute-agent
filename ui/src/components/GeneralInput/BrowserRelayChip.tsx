@@ -143,9 +143,9 @@ export default function BrowserRelayChip({ disabled }: Props) {
 
   const connected = Boolean(status.connected);
   const origin = pairing?.relayUrl ? resolveRelayOrigin(pairing.relayUrl) : "";
-  let buttonTitle = "连接本机 Chrome/Edge";
+  let buttonTitle = "我的浏览器：连接本机 Chrome/Edge（复用你的登录态）";
   if (connected) {
-    buttonTitle = status.tabTitle || status.tabUrl || "浏览器已连接";
+    buttonTitle = `我的浏览器已连接：${status.tabTitle || status.tabUrl || "当前标签页"}`;
   } else if (pairing) {
     buttonTitle = `等待扩展连接；配对码 ${pairing.code}，服务地址 ${origin}`;
   }

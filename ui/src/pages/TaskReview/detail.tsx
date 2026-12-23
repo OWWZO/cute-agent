@@ -105,16 +105,40 @@ export default function TaskReviewDetailPage() {
               <ArrowLeft className="size-4" />
               复盘记录
             </Button>
-            <h1 className="truncate text-display-md font-semibold leading-tight">
+            <h1 className="truncate text-display-sm font-semibold leading-tight">
               {job?.title || "任务复盘"}
             </h1>
             <p className="mt-2 truncate text-ui-sm text-chat-text-soft">
-              {job
-                ? [scopeLabel, job.requestIds?.join(" / ")]
-                    .filter(Boolean)
-                    .join(" · ") || "正在读取任务"
-                : "正在读取任务"}
+              {job ? scopeLabel || "正在读取任务" : "正在读取任务"}
             </p>
+            {job ? (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {[
+                  typeof job.fast.metrics.riskScore === "number"
+                    ? `风险分 ${job.fast.metrics.riskScore}`
+                    : null,
+                  job.fast.execution.toolCount != null
+                    ? `${job.fast.execution.toolCount} 次工具`
+                    : null,
+                  job.fast.execution.failedToolCount
+                    ? `${job.fast.execution.failedToolCount} 次工具失败`
+                    : null,
+                  job.fast.execution.totalTokens
+                    ? `${new Intl.NumberFormat("zh-CN").format(job.fast.execution.totalTokens)} Token`
+                    : null,
+                  job.model || null,
+                ]
+                  .filter(Boolean)
+                  .map((metric) => (
+                    <span
+                      key={metric as string}
+                      className="rounded-full bg-chat-surface-soft px-3 py-1 text-ui-sm tabular-nums text-chat-text-soft"
+                    >
+                      {metric}
+                    </span>
+                  ))}
+              </div>
+            ) : null}
           </div>
           <Button variant="plain" size="sm"
             type="button"
@@ -154,7 +178,7 @@ export default function TaskReviewDetailPage() {
               {job.progress.map((item) => (
                 <span
                   key={item.stage}
-                  className="rounded-full bg-chat-surface-soft px-2.5 py-1 text-ui-xs font-normal text-chat-text-soft"
+                  className="rounded-full bg-chat-surface-soft px-3 py-1 text-ui-xs font-normal text-chat-text-soft"
                 >
                   {STAGE_LABELS[item.stage] || item.stage} ·{" "}
                   {STAGE_STATUS_LABELS[item.status] || item.status}

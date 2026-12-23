@@ -478,6 +478,30 @@ body {
   }
 }
 
+/* Overlay scrollbar（侧栏会话列表）：静止时 thumb 不可见、hover/键盘
+   焦点进入列表才显，避免常驻滚动条在窄侧栏里抢视觉。轨道宽度不变，
+   内容不因 thumb 出现而横跳。 */
+.cute-overlay-scrollbar {
+  scrollbar-color: transparent transparent;
+}
+.cute-overlay-scrollbar:hover,
+.cute-overlay-scrollbar:focus-within {
+  scrollbar-color: var(--apple-separator) transparent;
+}
+.cute-overlay-scrollbar::-webkit-scrollbar-thumb {
+  background: transparent;
+  background-clip: padding-box;
+}
+.cute-overlay-scrollbar:hover::-webkit-scrollbar-thumb,
+.cute-overlay-scrollbar:focus-within::-webkit-scrollbar-thumb {
+  background: var(--apple-separator);
+  background-clip: padding-box;
+}
+.cute-overlay-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklab, var(--apple-label-3) 70%, transparent);
+  background-clip: padding-box;
+}
+
 .chat-fade-bottom {
   mask-image: none;
   -webkit-mask-image: none;
@@ -634,12 +658,12 @@ body {
 }
 .dark {
   --apple-label: #f5f5f7;
-  --apple-label-2: #a1a1a6;
-  --apple-label-3: #98989f;
+  --apple-label-2: rgba(255, 255, 255, 0.64); /* 次级文字 ≥60% 白 */
+  --apple-label-3: rgba(255, 255, 255, 0.6);
   --apple-label-4: #636366;
-  --apple-bg: #141416;
-  --apple-bg-grouped: #232325;
-  --apple-bg-elevated: #232325;
+  --apple-bg: #1c1c1e; /* 主区 */
+  --apple-bg-grouped: #242426;
+  --apple-bg-elevated: #2c2c2e; /* 卡片 */
   --apple-bg-pearl: #1c1c1e;
   --apple-fill: rgba(120, 120, 128, 0.32);
   --apple-fill-2: rgba(120, 120, 128, 0.24);
@@ -648,7 +672,7 @@ body {
   --apple-separator-strong: rgba(255, 255, 255, 0.22);
   --apple-accent: #0a84ff;
   --apple-accent-hover: #409cff;
-  --apple-accent-soft: rgba(10, 132, 255, 0.16);
+  --apple-accent-soft: rgba(10, 132, 255, 0.18);
   --apple-accent-bd: rgba(10, 132, 255, 0.4);
   --apple-success: #30d158;
   --apple-success-text: #66bb7a; /* 降饱和绿字，避免 #30d158 在暗底上刺眼；填充/开关保留原色 */
@@ -658,13 +682,13 @@ body {
   --apple-warning-bd: rgba(255, 159, 10, 0.4);
   --apple-danger: #ff453a;
   --apple-danger-soft: rgba(255, 69, 58, 0.16);
-  --apple-sidebar: #1a1a1c;
-  --apple-sidebar-hover: rgba(255, 255, 255, 0.11);
-  --apple-sidebar-selected: rgba(255, 255, 255, 0.17);
+  --apple-sidebar: #242426; /* 侧栏 */
+  --apple-sidebar-hover: rgba(255, 255, 255, 0.08);
+  --apple-sidebar-selected: rgba(10, 132, 255, 0.18); /* 选中 accent 18% 底 */
   --apple-switch-on: #30d158;
   --apple-switch-off: #39393d;
   --apple-switch-thumb: #ffffff;
-  --apple-bg-elevated-2: #343437;
+  --apple-bg-elevated-2: #2c2c2e;
   --apple-surface-muted: #3a3a3c;
   --apple-hover: rgba(255, 255, 255, 0.07);
   --apple-hover-surface: #343437;
@@ -825,6 +849,29 @@ body {
 @starting-style {
   .apple-dialog-enter { opacity: 0; transform: translate(-50%, -50%) scale(0.97); }
 }
+/* 命令面板进入：scale .98 + translateY(-8px) 弹簧（高频召唤层，
+   比普通 dialog 的 380ms 更跟手；关闭走下方 150ms 反向退出，Esc 可中断）。 */
+.cute-command-dialog {
+  transition: opacity var(--duration-dropdown) var(--ease-spring),
+    transform var(--duration-dropdown) var(--ease-spring);
+}
+@starting-style {
+  .cute-command-dialog {
+    opacity: 0;
+    transform: translate(-50%, -8px) scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cute-command-dialog {
+    transition: opacity var(--duration-reduced) ease;
+  }
+  @starting-style {
+    .cute-command-dialog {
+      transform: translate(-50%, 0);
+    }
+  }
+}
+
 /* 退出短于进场：380ms 进场、150ms 退出（与浮层 layerExit 同档），
    命令面板等高频开/关不再粘。遮罩同步。 */
 .apple-dialog-enter[data-state="closed"],

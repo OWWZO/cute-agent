@@ -154,6 +154,7 @@ export default function ComposerFooter({
 
         <BrowserRelayChip disabled={disabled} />
         <AgentBrowserChip disabled={disabled} />
+        <span className="cute-composer-group-sep" aria-hidden="true" />
         <SubAgentsChip
           count={subAgentCount}
           runningCount={subAgentRunningCount}
@@ -232,6 +233,7 @@ export default function ComposerFooter({
           </span>
         </SimpleTooltip>
 
+        <span className="cute-composer-group-sep" aria-hidden="true" />
         {/* 思考是逐轮控制、只看当前模型是否支持，不被 showBtn 门控：会话页 showBtn=false 时切到支持思考的
             模型也必须能开（与模型选择器不进高级工具条同一理由）。 */}
         <ThinkingToggle
@@ -268,7 +270,7 @@ export default function ComposerFooter({
             <TooltipTrigger asChild>
               <button
                 type="button"
-                className="cute-composer-stop group relative flex size-8 max-sm:size-9 items-center justify-center rounded-full border border-transparent p-0 text-destructive transition-[background-color,border-color,color,transform] duration-[var(--duration-feedback)] hover:bg-destructive hover:text-destructive-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-destructive/30 active:scale-[0.97]"
+                className="cute-composer-stop group relative flex h-8 max-sm:h-9 items-center justify-center gap-2 rounded-full border border-transparent px-3 text-ui-caption text-destructive transition-[background-color,border-color,color,transform] duration-[var(--duration-feedback)] hover:bg-destructive hover:text-destructive-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-destructive/30 active:scale-[0.97]"
                 onClick={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
@@ -277,7 +279,8 @@ export default function ComposerFooter({
                 aria-label="停止生成"
                 data-testid="composer-stop"
               >
-                <span className="cute-icon-swap block size-2.5 rounded-xs bg-current" />
+                <span className="cute-icon-swap block size-2.5 shrink-0 rounded-xs bg-current" />
+                <span>停止</span>
               </button>
             </TooltipTrigger>
             <TooltipContent className={AI_CHAT_FLOATING_CLASS} side="top">

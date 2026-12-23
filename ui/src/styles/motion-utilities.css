@@ -135,6 +135,26 @@ html:focus-within {
   animation: tabContentEnter var(--duration-feedback) var(--ease-out) backwards;
 }
 
+/* 运行态阶段文案交叉淡入（200ms = --duration-base）。 */
+.cute-stage-in {
+  animation: cuteStageIn var(--duration-base) var(--ease-out) backwards;
+}
+@keyframes cuteStageIn {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cute-stage-in {
+    animation: none;
+  }
+}
+
 @keyframes tabContentEnter {
   from {
     opacity: 0;

@@ -141,6 +141,17 @@ const WorkspaceHomePanel = memo(function WorkspaceHomePanel({
             <p className="mt-1.5 text-ui-sm leading-6 text-foreground-subtle">
               对话生成的文件和预览会出现在这里；任务与子智能体仍可从对话中的卡片打开。
             </p>
+            <ul className="mt-4 space-y-1.5 text-left text-ui-sm text-foreground-subtle">
+              {[
+                "让 Cute 生成一份报告，文件会出现在这里",
+                "改完代码后，在这里查看变更与预览",
+                "上传附件后，可从这里打开查看",
+              ].map((example) => (
+                <li key={example} className="rounded-lg bg-surface-sunken px-3 py-2">
+                  {example}
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       )}

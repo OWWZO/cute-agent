@@ -7,6 +7,7 @@ import {
   sessionIndexById,
   shouldVirtualizeSidebarList,
   SIDEBAR_CHILD_ROW_HEIGHT_PX,
+  SIDEBAR_GROUP_HEADER_HEIGHT_PX,
   SIDEBAR_ROW_PITCH_PX,
   SIDEBAR_VIRTUALIZE_THRESHOLD,
 } from "./sidebarVirtualList";
@@ -115,5 +116,20 @@ describe("groupSidebarSessions", () => {
     expect(rows.map((r) => (r.kind === "header" ? r.label : r.session.sessionId))).toEqual([
       "置顶", "pinned-old", "今天", "today",
     ]);
+  });
+});
+
+describe("group header count", () => {
+  it("组头带数量且分组高度 40", () => {
+    const now = new Date(2026, 11, 23, 12);
+    const rows = groupSidebarSessions(
+      [
+        { sessionId: "a", lastActiveAt: new Date(2026, 11, 23, 9).toISOString() },
+        { sessionId: "b", lastActiveAt: new Date(2026, 11, 23, 8).toISOString() },
+      ],
+      now
+    );
+    expect(rows[0]).toMatchObject({ kind: "header", count: 2 });
+    expect(SIDEBAR_GROUP_HEADER_HEIGHT_PX).toBe(40);
   });
 });

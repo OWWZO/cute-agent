@@ -122,6 +122,25 @@ export function insertComposerNewline(
   return { value: nextValue, caret: Math.min(start + 1, nextValue.length) };
 }
 
+/** placeholder 随上下文：运行中/计划/集群各说清下一步会发生什么。 */
+export function resolveComposerPlaceholder(options: {
+  placeholder: string;
+  busy: boolean;
+  hasInject: boolean;
+  forcePlanMode: boolean;
+  collaborationMode: string;
+}): string {
+  if (options.busy) {
+    return options.hasInject
+      ? "任务进行中，可发送指导…"
+      : "任务进行中，等待本轮完成…";
+  }
+  if (options.forcePlanMode) return "描述任务，Cute 会先给出计划…";
+  if (options.collaborationMode === "cluster")
+    return "描述任务，集群将协作完成…";
+  return options.placeholder;
+}
+
 const GeneralInput: CuteType.FC<Props> = (props) => {
   const {
     sessionId,
@@ -706,7 +725,13 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
                 tempData.current.compositing = true;
               }}
               onKeyDown={handleKeyDown}
-              placeholder={placeholder}
+              placeholder={resolveComposerPlaceholder({
+                placeholder,
+                busy,
+                hasInject: Boolean(onInject),
+                forcePlanMode,
+                collaborationMode,
+              })}
               value={question}
             />
             {submitBlockMessage ? (

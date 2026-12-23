@@ -82,8 +82,8 @@ export function sessionIndexById(
   return index >= 0 ? index : null;
 }
 
-/** 日期分组组头高：h-8（32px，与子行同档）+ 行间距。 */
-export const SIDEBAR_GROUP_HEADER_HEIGHT_PX = 32;
+/** 日期分组组头高：组间 16px 留白 + 11pt 组名 + 组名下 6px（P0 分组间距）。 */
+export const SIDEBAR_GROUP_HEADER_HEIGHT_PX = 40;
 
 export type SidebarSessionGroupKey = "pinned" | "today" | "yesterday" | "last7" | "earlier";
 
@@ -96,7 +96,7 @@ export const SIDEBAR_SESSION_GROUP_LABELS: Record<SidebarSessionGroupKey, string
 };
 
 export type SidebarListRow<T extends { sessionId: string }> =
-  | { kind: "header"; key: string; label: string }
+  | { kind: "header"; key: string; label: string; count: number }
   | { kind: "session"; key: string; session: T };
 
 /**
@@ -123,13 +123,23 @@ export function groupSidebarSessions<
     if (diffDays <= 7) return "last7";
     return "earlier";
   };
+  const counts = new Map<SidebarSessionGroupKey, number>();
+  for (const session of sessions) {
+    const group = groupOf(session);
+    counts.set(group, (counts.get(group) ?? 0) + 1);
+  }
   const rows: SidebarListRow<T>[] = [];
   let current: SidebarSessionGroupKey | null = null;
   for (const session of sessions) {
     const group = groupOf(session);
     if (group !== current) {
       current = group;
-      rows.push({ kind: "header", key: `group-${group}`, label: SIDEBAR_SESSION_GROUP_LABELS[group] });
+      rows.push({
+        kind: "header",
+        key: `group-${group}`,
+        label: SIDEBAR_SESSION_GROUP_LABELS[group],
+        count: counts.get(group) ?? 0,
+      });
     }
     rows.push({ kind: "session", key: session.sessionId, session });
   }

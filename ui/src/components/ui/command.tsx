@@ -54,7 +54,10 @@ function CommandDialog({
       </DialogHeader>
       <DialogContent
         className={cn(
-          "top-1/3 translate-y-0 overflow-hidden rounded-[22px]! p-0",
+          // 命令面板（P0）：顶部距视口约 18%、宽 640、容器级焦点光晕，
+          // 打开 scale .98 + translateY(-8px) 弹簧进入（apple-dialog-enter
+          // 的 keyframe 覆盖见 global.css .cute-command-dialog）。
+          "cute-command-dialog top-[18%] w-[min(640px,calc(100%-2rem))] translate-y-0 overflow-hidden rounded-[22px]! p-0 shadow-[var(--apple-rim),var(--apple-shadow-overlay),0_0_0_3px_color-mix(in_oklab,var(--apple-accent)_18%,transparent)] sm:max-w-none",
           className
         )}
         showCloseButton={showCloseButton}
@@ -75,7 +78,7 @@ function CommandInput({
         <CommandPrimitive.Input
           data-slot="command-input"
           className={cn(
-            "w-full text-ui-base outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
+            "w-full text-ui-base outline-none focus:outline-none focus-visible:shadow-none disabled:cursor-not-allowed disabled:opacity-50",
             className
           )}
           {...props}
@@ -96,7 +99,8 @@ function CommandList({
     <CommandPrimitive.List
       data-slot="command-list"
       className={cn(
-        "no-scrollbar max-h-72 scroll-py-1 overflow-x-hidden overflow-y-auto outline-none",
+        // 列表高度取整行倍数（行约 36px × 9 + 组头），底部渐隐提示可滚。
+        "no-scrollbar max-h-[360px] scroll-py-1 overflow-x-hidden overflow-y-auto outline-none [mask-image:linear-gradient(to_bottom,black_calc(100%-24px),transparent)]",
         className
       )}
       {...props}

@@ -5,6 +5,7 @@ import GeneralInput, {
   ATTACHMENT_ACCEPT,
   insertComposerNewline,
   MAX_QUERY_CHARS,
+  resolveComposerPlaceholder,
   shouldHandleComposerEnter,
 } from "./index";
 
@@ -164,5 +165,27 @@ describe("GeneralInput", () => {
     );
 
     expect(html).toContain("计划");
+  });
+});
+
+
+describe("resolveComposerPlaceholder", () => {
+  const base = {
+    placeholder: "希望 Cute 为你做哪些任务呢？",
+    busy: false,
+    hasInject: true,
+    forcePlanMode: false,
+    collaborationMode: "normal",
+  };
+  it("placeholder 随上下文切换", () => {
+    expect(resolveComposerPlaceholder(base)).toBe(base.placeholder);
+    expect(resolveComposerPlaceholder({ ...base, busy: true })).toContain("发送指导");
+    expect(
+      resolveComposerPlaceholder({ ...base, busy: true, hasInject: false })
+    ).toContain("等待本轮完成");
+    expect(resolveComposerPlaceholder({ ...base, forcePlanMode: true })).toContain("计划");
+    expect(
+      resolveComposerPlaceholder({ ...base, collaborationMode: "cluster" })
+    ).toContain("集群");
   });
 });

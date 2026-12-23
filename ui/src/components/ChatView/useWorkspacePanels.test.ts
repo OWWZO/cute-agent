@@ -5,6 +5,7 @@ import {
   CHAT_PANEL_MIN_SIZE,
   clampWorkspaceLeftWidth,
   panelPercent,
+  resolveDefaultLeftWidth,
   resolveWorkspacePanelLayout,
 } from "./useWorkspacePanels";
 
@@ -12,7 +13,7 @@ describe("workspace panel width calculation", () => {
   it("clamps widths to the supported desktop range", () => {
     expect(clampWorkspaceLeftWidth(10)).toBe(24);
     expect(clampWorkspaceLeftWidth(42)).toBe(42);
-    expect(clampWorkspaceLeftWidth(80)).toBe(56);
+    expect(clampWorkspaceLeftWidth(80)).toBe(68);
   });
 
   // react-resizable-panels 把裸数字解释为像素（24 = 24px），只有字符串才是百分比。
@@ -30,7 +31,15 @@ describe("workspace panel width calculation", () => {
   });
 
   it("keeps the panel default size a static percentage", () => {
-    expect(CHAT_PANEL_DEFAULT_SIZE).toBe("50%");
+    expect(CHAT_PANEL_DEFAULT_SIZE).toMatch(/^\d+(\.\d+)?%$/);
+  });
+
+  it("默认工作区约 400px：宽屏对话列占比随视口放大，窄屏退回 50/50", () => {
+    // 1440 视口扣 280 侧栏 = 1160 容器，工作区 400 → 对话约 65.5%
+    expect(resolveDefaultLeftWidth(1440)).toBeCloseTo(65.5, 0);
+    expect(resolveDefaultLeftWidth(1280)).toBeCloseTo(60, 0);
+    expect(resolveDefaultLeftWidth(1024)).toBe(50);
+    expect(resolveDefaultLeftWidth(2560)).toBe(68);
   });
 
   it("collapses the workspace to zero width instead of redistributing it", () => {

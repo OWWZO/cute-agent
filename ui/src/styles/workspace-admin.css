@@ -485,6 +485,9 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 32px;
+  /* grouped 底（P0）：整组一张底、行间 separator，不再每行漂在页面底上。 */
+  background: var(--apple-bg-grouped);
+  border-radius: var(--radius-lg);
 }
 
 .workspace-admin-resource-row {

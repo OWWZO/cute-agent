@@ -11,6 +11,7 @@ import { Alert } from "@/components/ui/alert";
 import { ArrowLeft, Check, ChevronRight, ClipboardCheck, Clock3, Coins, GitBranch, Play, Sparkles, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { SearchField } from "@/components/ui/search-field";
 import {
   conversationHistoryApi,
   type ConversationRunSummary,
@@ -55,10 +56,74 @@ function formatTime(value?: string | null) {
   }).format(date);
 }
 
+export const REVIEW_STATUS_LABELS: Record<string, string> = {
+  COMPLETED: "已完成",
+  SUCCESS: "已完成",
+  PARTIAL: "部分完成",
+  FAILED: "失败",
+  CANCELLED: "已取消",
+  RUNNING: "进行中",
+  DEEP_RUNNING: "深度复盘中",
+  WAITING_INPUT: "等待输入",
+  TIMEOUT: "已超时",
+};
+
+export function reviewStatusLabel(status?: string | null): string {
+  const normalized = String(status || "").toUpperCase();
+  return REVIEW_STATUS_LABELS[normalized] || status || "未知";
+}
+
+/** 历史列表项分数防御读取：字段缺失返回 null，不编造分数。 */
+export function reviewHistoryScore(
+  item: Record<string, unknown>
+): number | null {
+  const candidates = [
+    item.score,
+    item.weightedScore,
+    item.riskScore,
+    (item.completion as { score?: unknown } | undefined)?.score,
+    (item.fast as { metrics?: { riskScore?: unknown } } | undefined)?.metrics
+      ?.riskScore,
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === "number" && Number.isFinite(candidate)) {
+      return candidate <= 1 ? Math.round(candidate * 100) : Math.round(candidate);
+    }
+  }
+  return null;
+}
+
+function ScoreRing({ score }: { score: number }) {
+  const circumference = 2 * Math.PI * 15;
+  const ratio = Math.min(1, Math.max(0, score / 100));
+  return (
+    <span
+      className="relative flex size-10 shrink-0 items-center justify-center"
+      role="img"
+      aria-label={`分数 ${score}`}
+    >
+      <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
+        <circle cx="20" cy="20" r="15" fill="none" stroke="var(--apple-fill)" strokeWidth="3.5" />
+        <circle
+          cx="20" cy="20" r="15" fill="none"
+          stroke="var(--apple-accent)" strokeWidth="3.5" strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - ratio)}
+          transform="rotate(-90 20 20)"
+        />
+      </svg>
+      <span className="absolute text-ui-sm font-semibold tabular-nums">{score}</span>
+    </span>
+  );
+}
+
 function statusTone(status?: string | null) {
   const normalized = String(status || "").toUpperCase();
-  if (normalized === "SUCCESS") {
+  if (normalized === "SUCCESS" || normalized === "COMPLETED") {
     return "bg-success/10 text-success-text";
+  }
+  if (normalized === "PARTIAL") {
+    return "bg-warning/10 text-warning";
   }
   if (ACTIVE_STATUSES.has(normalized)) {
     return "bg-chat-accent/10 text-chat-accent";
@@ -124,14 +189,14 @@ function ReviewTurnRow({
               {index === 0 ? "第 1 个请求" : `第 ${index + 1} 个请求`}
             </span>
             <span
-              className={`rounded-full px-2 py-0.5 text-ui-xs font-normal ${statusTone(
+              className={`rounded-full px-2 py-1 text-ui-xs font-normal ${statusTone(
                 turn.status
               )}`}
             >
-              {turn.status || "UNKNOWN"}
+              {reviewStatusLabel(turn.status)}
             </span>
             {turn.requestIds.length > 1 ? (
-              <span className="rounded-full bg-chat-surface/80 px-2 py-0.5 text-ui-xs text-chat-text-soft border border-chat-border">
+              <span className="rounded-full bg-chat-surface/80 px-2 py-1 text-ui-xs text-chat-text-soft border border-chat-border">
                 含 {turn.requestIds.length} 个执行 Run
               </span>
             ) : null}
@@ -180,6 +245,8 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
 
   const [history, setHistory] = useState<Array<Record<string, unknown>>>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyQuery, setHistoryQuery] = useState("");
+  const [historyStatusFilter, setHistoryStatusFilter] = useState("all");
   const [sessionRuns, setSessionRuns] = useState<ConversationRunSummary[]>([]);
   const [sessionTitle, setSessionTitle] = useState("");
   const [sessionModel, setSessionModel] = useState<string | null>(null);
@@ -199,6 +266,28 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
   const previousSessionIdRef = useRef("");
 
   const turns = useMemo(() => groupReviewTurns(sessionRuns), [sessionRuns]);
+  const visibleHistory = useMemo(() => {
+    const q = historyQuery.trim().toLowerCase();
+    const seen = new Set<string>();
+    return history
+      .map((item) => {
+        const signature = `${String(item.title || "")}|${Array.isArray(item.requestIds) ? item.requestIds.join(",") : ""}`;
+        const isRerun = signature !== "|" && seen.has(signature);
+        seen.add(signature);
+        return { item, isRerun };
+      })
+      .filter(({ item }) => {
+        if (
+          historyStatusFilter !== "all" &&
+          String(item.status || "").toLowerCase() !== historyStatusFilter
+        )
+          return false;
+        if (!q) return true;
+        const completion = item.completion as { summary?: string } | undefined;
+        return [item.title, completion?.summary, item.model, item.status]
+          .some((field) => String(field || "").toLowerCase().includes(q));
+      });
+  }, [history, historyQuery, historyStatusFilter]);
   const selectedTurn = useMemo(
     () => findReviewTurn(turns, selectedRequestIds),
     [selectedRequestIds, turns]
@@ -417,11 +506,75 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
               </div>
             ) : history.length ? (
               <div className="px-2.5 py-2.5">
-                {history.map((item, index) => {
+                <div className="mb-2 flex flex-wrap items-center gap-2 px-2 pt-1">
+                  <SearchField
+                    value={historyQuery}
+                    onValueChange={setHistoryQuery}
+                    placeholder="搜索复盘记录"
+                    aria-label="搜索复盘记录"
+                    resultCount={visibleHistory.length}
+                    wrapperClassName="w-[260px] max-w-full"
+                  />
+                  <div className="flex items-center gap-1" role="group" aria-label="按状态筛选">
+                    {(
+                      [
+                        ["all", "全部"],
+                        ["completed", "已完成"],
+                        ["partial", "部分完成"],
+                        ["failed", "失败"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={historyStatusFilter === value}
+                        onClick={() => setHistoryStatusFilter(value)}
+                        className={`rounded-full px-3 py-1 text-ui-sm transition-colors ${
+                          historyStatusFilter === value
+                            ? "bg-chat-accent-soft text-chat-accent"
+                            : "text-chat-text-soft hover:bg-chat-surface-soft"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {visibleHistory.length === 0 ? (
+                  <div className="px-4 py-10 text-center text-ui-sm text-chat-text-soft">
+                    没有匹配的复盘记录
+                  </div>
+                ) : null}
+                {visibleHistory.map(({ item, isRerun }, index) => {
                   const jobId = String(item.jobId || "");
                   const completion = item.completion as
                     | { conclusion?: string; summary?: string }
                     | undefined;
+                  const score = reviewHistoryScore(item);
+                  const requestCount = Array.isArray(item.requestIds)
+                    ? item.requestIds.length
+                    : null;
+                  const subline = [
+                    formatTime(
+                      typeof item.createdAt === "string"
+                        ? item.createdAt
+                        : typeof item.updatedAt === "string"
+                          ? item.updatedAt
+                          : null
+                    ) !== "—"
+                      ? formatTime(
+                          typeof item.createdAt === "string"
+                            ? item.createdAt
+                            : (item.updatedAt as string)
+                        )
+                      : null,
+                    typeof item.model === "string" && item.model
+                      ? item.model
+                      : null,
+                    requestCount ? `${requestCount} 个 Run` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
                   return (
                     <button
                       key={jobId}
@@ -433,21 +586,41 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                         navigate(`${ROUTES.TASK_REVIEW}/${encodeURIComponent(jobId)}`)
                       }
                     >
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-chat-surface-soft text-chat-text-soft group-hover:bg-chat-surface">
-                        <ClipboardCheck className="size-[18px]" />
-                      </span>
+                      {score !== null ? (
+                        <ScoreRing score={score} />
+                      ) : (
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-chat-surface-soft text-chat-text-soft group-hover:bg-chat-surface">
+                          <ClipboardCheck className="size-[18px]" />
+                        </span>
+                      )}
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="truncate text-ui-base font-normal">
-                            {String(item.title || jobId)}
+                          <span className="min-w-0 truncate text-ui-base font-normal">
+                            {String(
+                              item.title || completion?.summary || "未命名复盘"
+                            )}
                           </span>
-                          <span className="rounded-full bg-chat-surface-muted px-2 py-0.5 text-ui-xs text-chat-text-soft">
-                            {String(item.status || "unknown")}
+                          <span
+                            className={`rounded-full px-2 py-1 text-ui-xs ${statusTone(
+                              String(item.status || "")
+                            )}`}
+                          >
+                            {reviewStatusLabel(String(item.status || ""))}
                           </span>
+                          {isRerun ? (
+                            <span className="rounded-full bg-warning/10 px-2 py-1 text-ui-xs text-warning">
+                              重跑
+                            </span>
+                          ) : null}
                         </div>
                         <div className="mt-1 line-clamp-1 text-ui-sm text-chat-text-soft">
                           {completion?.summary || "查看本次任务复盘"}
                         </div>
+                        {subline ? (
+                          <div className="mt-1 truncate text-ui-sm tabular-nums text-chat-text-muted">
+                            {subline}
+                          </div>
+                        ) : null}
                       </div>
                       <ChevronRight className="size-4 shrink-0 text-chat-text-muted transition-transform group-hover:translate-x-0.5" />
                     </button>
@@ -597,7 +770,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                               {run.requestId}
                             </span>
                             <span
-                              className={`shrink-0 rounded-full px-2 py-0.5 text-ui-xs ${statusTone(
+                              className={`shrink-0 rounded-full px-2 py-1 text-ui-xs ${statusTone(
                                 run.status
                               )}`}
                             >
