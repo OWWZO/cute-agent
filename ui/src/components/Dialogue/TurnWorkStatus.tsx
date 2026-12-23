@@ -129,6 +129,7 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
   const startMs = useMemo(() => parseTimestampMs(startedAt), [startedAt]);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [frozenNowMs, setFrozenNowMs] = useState<number | null>(null);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     if (startMs === undefined) {
@@ -158,12 +159,18 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
     ? ""
     : formatIdleEventHint(lastActivityMs, effectiveNowMs);
 
+  const waiting = stage.includes("等待");
+  const toneClass = connectionInterrupted
+    ? "border-destructive/30 bg-destructive/5"
+    : waiting
+      ? "border-[var(--apple-warning)]/40 bg-[var(--apple-warning)]/10"
+      : "border-border/60 bg-surface/70";
   return (
     // 分隔线与内边距都在外层容器上，与 `ReplayDisclosure` 保持同一套骨架
     // （ZCode `AssistantHistoryStatus` 同款），两种状态切换时不会跳版。
     <div
       className={[
-        "flex w-full border-b border-border/50 pb-2",
+        "flex w-full flex-col items-start border-b border-border/50 pb-2",
         className || "",
       ]
         .filter(Boolean)
@@ -172,7 +179,13 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
       aria-live="off"
       data-testid="turn-work-status"
     >
-      <span className="inline-flex max-w-full items-center gap-2 text-ui-lg text-foreground-subtle">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-label={expanded ? "收起任务状态详情" : "展开任务状态详情"}
+        onClick={() => setExpanded((v) => !v)}
+        className={`inline-flex max-w-full items-center gap-2 rounded-full border px-3 py-1 text-ui-lg text-foreground-subtle shadow-xs backdrop-blur transition-[background-color,border-color,transform] duration-[var(--duration-feedback)] ease-out active:scale-[0.98] motion-reduce:transition-none ${toneClass}`}
+      >
         {connectionInterrupted ? null : (
           <span data-testid="turn-work-status-orb" aria-hidden="true">
             <AnimatedOrb size={24} />
@@ -194,7 +207,14 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
             </>
           )}
         </span>
-      </span>
+        <span aria-hidden="true" className={`text-ui-sm transition-transform duration-[var(--duration-feedback)] ${expanded ? "rotate-180" : ""}`}>⌄</span>
+      </button>
+      {expanded ? (
+        <div className="cute-stage-in ml-3 mt-1 text-ui-sm text-foreground-subtle">
+          {connectionInterrupted ? "连接恢复后将以服务端快照为准" : waiting ? "需要你的处理后才会继续" : idleHint || "状态来自真实执行事件"}
+          {" · 已用时 "}{duration}
+        </div>
+      ) : null}
     </div>
   );
 };
