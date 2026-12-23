@@ -804,9 +804,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const lastAutoOpenedDesktopControlRef = useRef("");
   const [composerDraft, setComposerDraft] = useState<string | null>(null);
   const [selectedHitlIdentity, setSelectedHitlIdentity] = useState<string | null>(null);
-  const [dockQueueOpen, setDockQueueOpen] = useState(false);
-  const [dockQueueText, setDockQueueText] = useState("");
-  const [dockQueueSending, setDockQueueSending] = useState(false);
   const [hitlNowMs, setHitlNowMs] = useState(() => Date.now());
   /** 已送达指导的本地留痕（注入内容不进 canonical 时间线，这里补回执）。 */
   const [guidanceLines, setGuidanceLines] = useState<
@@ -1621,24 +1618,9 @@ const ChatView: CuteType.FC<Props> = (props) => {
     }
     void stopActiveRun();
   });
-  /** 长时间无新进展时「注入指导」：聚焦当前可写输入（dock 排队输入或主输入框）。 */
+  /** 长时间无新进展时「注入指导」：聚焦主输入框；审批期间不允许发消息，不聚焦。 */
   const focusInjectInput = useMemoizedFn(() => {
-    const dockTextarea = document.querySelector<HTMLTextAreaElement>(
-      '[data-testid="hitl-dock-control-bar"] textarea'
-    );
-    if (dockTextarea) {
-      dockTextarea.focus();
-      return;
-    }
     if (hitlDockSlot !== "composer") {
-      setDockQueueOpen(true);
-      window.requestAnimationFrame(() => {
-        document
-          .querySelector<HTMLTextAreaElement>(
-            '[data-testid="hitl-dock-control-bar"] textarea'
-          )
-          ?.focus();
-      });
       return;
     }
     document
@@ -2437,41 +2419,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     );
   });
 
-  /**
-   * HITL dock 下的排队输入：等待拍板期间也能先写下一条。
-   * 能注入就走 inject（失败/held 保留原文），否则走正常发送由服务端裁决。
-   */
-  const sendDockQueueMessage = useMemoizedFn(async () => {
-    const text = dockQueueText.trim();
-    if (!text || dockQueueSending) {
-      return;
-    }
-    setDockQueueSending(true);
-    try {
-      if (authoritativeCanStop) {
-        const outcome = await injectActiveRun(text);
-        if (outcome === "new_run") {
-          sendMessage(buildMessageInput(text));
-          setDockQueueText("");
-          setDockQueueOpen(false);
-        } else if (outcome === true) {
-          addGuidanceLine(text);
-          setDockQueueText("");
-          setDockQueueOpen(false);
-          toast.success("已送达 Agent");
-        }
-        // false / held：原文保留在折叠输入里，不丢。
-      } else {
-        sendMessage(buildMessageInput(text));
-        setDockQueueText("");
-        setDockQueueOpen(false);
-      }
-    } finally {
-      setDockQueueSending(false);
-    }
-  });
-
-  /** Composer 堆栈：任务条常驻；pending HITL 替换 Composer，但 dock 下常驻控制条保留停止/排队。 */
+  /** Composer 堆栈：任务条常驻；pending HITL 替换 Composer，审批期间不允许发消息。 */
   const renderComposerStack = (inputKey: string) => (
     <>
       {guidanceLines.some(
@@ -2678,70 +2626,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
           />
         </>
       )}
-      {hitlDockSlot !== "composer" ? (
-        <div
-          className="mt-1 rounded-xl border border-border/60 bg-popover/80 px-3 py-2"
-          data-testid="hitl-dock-control-bar"
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            {authoritativeCanStop ? (
-              <button
-                type="button"
-                disabled={stopping}
-                onClick={stopAuthoritativeRun}
-                aria-label={stopping ? "停止中" : "停止生成"}
-                aria-busy={stopping || undefined}
-                data-testid="hitl-dock-stop"
-                className="flex h-8 items-center gap-2 rounded-full px-3 text-ui-caption text-destructive transition-colors hover:bg-destructive hover:text-destructive-foreground disabled:cursor-wait disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:text-destructive"
-              >
-                <span className="block size-2.5 shrink-0 rounded-xs bg-current" />
-                <span>{stopping ? "停止中…" : "停止"}</span>
-              </button>
-            ) : null}
-            <button
-              type="button"
-              aria-expanded={dockQueueOpen}
-              onClick={() => setDockQueueOpen((value) => !value)}
-              className="rounded-full px-3 py-1 text-ui-base text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
-            >
-              {dockQueueOpen ? "收起排队输入" : "排队一条消息"}
-            </button>
-            <span className="text-ui-sm text-foreground-subtle">
-              等待处理期间也能停止，或先写下一条
-            </span>
-          </div>
-          {dockQueueOpen ? (
-            <div className="mt-2 flex items-end gap-2">
-              <textarea
-                rows={2}
-                value={dockQueueText}
-                onChange={(event) => setDockQueueText(event.target.value)}
-                onKeyDown={(event) => {
-                  if (
-                    event.key === "Enter" &&
-                    !event.shiftKey &&
-                    !event.nativeEvent.isComposing
-                  ) {
-                    event.preventDefault();
-                    void sendDockQueueMessage();
-                  }
-                }}
-                placeholder="写下一条，发送后由服务端排队或作为指导送达…"
-                aria-label="排队一条消息"
-                className="min-h-10 w-full min-w-0 flex-1 resize-none rounded-lg border border-border bg-transparent px-3 py-2 text-ui-base text-foreground outline-none placeholder:text-foreground-subtle focus-visible:shadow-[var(--focus-ring)]"
-              />
-              <button
-                type="button"
-                disabled={!dockQueueText.trim() || dockQueueSending}
-                onClick={() => void sendDockQueueMessage()}
-                className="shrink-0 rounded-full bg-brand px-3 py-2 text-ui-base text-foreground-inverse transition-colors hover:bg-brand/80 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {dockQueueSending ? "发送中…" : "发送"}
-              </button>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
     </>
   );
 
@@ -2918,13 +2802,13 @@ const ChatView: CuteType.FC<Props> = (props) => {
             : undefined
         }
         onStopRun={
-          !readOnly && authoritativeCanStop && turn.key === lastTurnKey
+          !readOnly && authoritativeCanStop && hitlDockSlot === "composer" && turn.key === lastTurnKey
             ? stopAuthoritativeRun
             : undefined
         }
         stopping={stopping}
         onInjectFocus={
-          !readOnly && authoritativeCanStop && turn.key === lastTurnKey
+          !readOnly && authoritativeCanStop && hitlDockSlot === "composer" && turn.key === lastTurnKey
             ? focusInjectInput
             : undefined
         }
