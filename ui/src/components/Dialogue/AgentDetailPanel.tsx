@@ -384,11 +384,11 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
               {phaseLabel}
             </span>
             {sub.subagentType ? <span>{sub.subagentType}</span> : null}
-            {nestedCount > 0 ? <span>{nestedCount} tools</span> : null}
+            {nestedCount > 0 ? <span>{nestedCount} 次工具调用</span> : null}
             {duration ? <span>{duration}</span> : null}
             {sub.runInBackground ? (
               <span className="rounded border border-line px-1.5 py-0.5 text-ui-xs uppercase tracking-wide">
-                background
+                后台运行
               </span>
             ) : null}
             {childSessionId ? (
@@ -396,10 +396,17 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
                 className="rounded border border-line px-1.5 py-0.5 text-ui-xs uppercase tracking-wide"
                 title={`子会话 ${childSessionId}`}
               >
-                session
+                独立会话
               </span>
             ) : null}
           </div>
+          {(duration || nestedCount > 0 || sub.subagentType) ? (
+            <dl className="mt-2 grid grid-cols-3 gap-2 text-ui-sm">
+              {sub.subagentType ? (<div className="rounded-lg bg-surface-sunken px-2 py-2"><dt className="text-text-muted">类型</dt><dd className="truncate text-text">{sub.subagentType}</dd></div>) : null}
+              {duration ? (<div className="rounded-lg bg-surface-sunken px-2 py-2"><dt className="text-text-muted">执行时长</dt><dd className="text-text tabular-nums">{duration}</dd></div>) : null}
+              {nestedCount > 0 ? (<div className="rounded-lg bg-surface-sunken px-2 py-2"><dt className="text-text-muted">工具调用</dt><dd className="text-text tabular-nums">{nestedCount} 次</dd></div>) : null}
+            </dl>
+          ) : null}
         </div>
         {embedded ? null : (
           <button
