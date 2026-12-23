@@ -36,7 +36,7 @@ public class CodeExecutionTool implements BaseTool {
 
     private SkillVirtualPaths skillVirtualPaths;
 
-    /** 与 bash 共用 skill 库；由工厂注入，缺省时退化为不推送 skill。 */
+    /** 与 exec_command 共用 skill 库；由工厂注入，缺省时退化为不推送 skill。 */
     public void setSkillVirtualPaths(SkillVirtualPaths skillVirtualPaths) {
         this.skillVirtualPaths = skillVirtualPaths;
     }

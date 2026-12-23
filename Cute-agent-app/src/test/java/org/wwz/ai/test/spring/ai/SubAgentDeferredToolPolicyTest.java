@@ -32,7 +32,7 @@ public class SubAgentDeferredToolPolicyTest {
 
         Assert.assertFalse(child.getToolMap().containsKey("local_document_tool"));
         Assert.assertTrue(child.getToolMap().containsKey("workspace_read"));
-        Assert.assertTrue(child.getToolMap().containsKey("ToolSearch"));
+        Assert.assertTrue(child.getToolMap().containsKey("tool_search"));
         Assert.assertTrue(child.getDeferredToolCatalog().contains("local_document_tool"));
         Assert.assertEquals("cute", child.getDeferredToolCatalog()
                 .get("local_document_tool").getSourceName());
@@ -50,7 +50,7 @@ public class SubAgentDeferredToolPolicyTest {
                 .build());
 
         Assert.assertTrue(child.getDeferredToolCatalog().contains("local_document_tool"));
-        Assert.assertTrue(child.getToolMap().containsKey("ToolCall"));
+        Assert.assertTrue(child.getToolMap().containsKey("tool_call"));
     }
 
     @Test

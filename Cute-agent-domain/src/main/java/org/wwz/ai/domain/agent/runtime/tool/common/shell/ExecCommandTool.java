@@ -63,7 +63,7 @@ public class ExecCommandTool implements BaseTool {
                 + "之后用 write_stdin 轮询输出、写入 stdin 或继续输入命令；用 task_stop 停止会话。"
                 + "exec_command 总是创建新会话，不会复用已有会话。"
                 + "cwd 为当前会话工作区下的相对路径；skills/ 位于该目录下。"
-                + "tty=true 时启动持久 bash，可用 write_stdin 连续执行命令（cd、环境变量保留）；"
+                + "tty=true 时启动持久 shell（bash），可用 write_stdin 连续执行命令（cd、环境变量保留）；"
                 + "tty=false 适合一次性构建、测试和需要 stdin 的脚本。"
                 + "想并行执行多条命令时请开多个会话，不要往正在运行的前台命令里塞新命令。"
                 + ToolCallIntentSchema.descriptionSuffix();
@@ -79,7 +79,7 @@ public class ExecCommandTool implements BaseTool {
         cwd.put("description", "工作目录（相对会话工作区），默认 .");
         Map<String, Object> tty = new LinkedHashMap<>();
         tty.put("type", "boolean");
-        tty.put("description", "true 启动持久交互 bash；false（默认）启动一次性命令会话");
+        tty.put("description", "true 启动持久交互 shell（bash）；false（默认）启动一次性命令会话");
         Map<String, Object> yield = new LinkedHashMap<>();
         yield.put("type", "integer");
         yield.put("description", "首次返回前最多观察的毫秒数，默认 10000，范围 250-30000");
@@ -88,7 +88,7 @@ public class ExecCommandTool implements BaseTool {
         maxOutput.put("description", "本次返回的最大输出 token 数，默认 10000");
         Map<String, Object> timeout = new LinkedHashMap<>();
         timeout.put("type", "integer");
-        timeout.put("description", "会话级最长运行秒数，默认取 bash 上限");
+        timeout.put("description", "会话级最长运行秒数，默认取 exec_command 上限");
 
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put(ToolCallIntentSchema.FIELD, ToolCallIntentSchema.property());

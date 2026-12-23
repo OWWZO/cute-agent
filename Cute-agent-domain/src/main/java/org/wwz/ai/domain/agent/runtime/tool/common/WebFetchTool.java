@@ -861,7 +861,7 @@ public class WebFetchTool implements BaseTool {
                     "content_type_unsupported",
                     false,
                     false,
-                    documentBashHint(detectedType)
+                    documentExecHint(detectedType)
             );
         }
 
@@ -870,11 +870,11 @@ public class WebFetchTool implements BaseTool {
                     "document_provider_failed",
                     false,
                     false,
-                    documentBashHint(detectedType)
+                    documentExecHint(detectedType)
             );
         }
 
-        private static String documentBashHint(String detectedType) {
+        private static String documentExecHint(String detectedType) {
             String type = StringUtils.defaultString(detectedType)
                     .trim()
                     .toLowerCase(Locale.ROOT);

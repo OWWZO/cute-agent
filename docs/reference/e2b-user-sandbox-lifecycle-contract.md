@@ -76,7 +76,7 @@ effective_timeout = max(300, exec_timeout + 120, timeout_floor, E2B_TIMEOUT_SEC)
 - **校验与原子替换**：有 `expected_size` 时必须校验实际字节数，有 `expected_hash` 时必须校验 SHA-256；校验通过后 `os.replace` 原子替换目标文件，失败或中途异常删除临时文件且保留旧文件。Windows 目标被占用时按既有退避重试。
 - **统一调用点**：`apply_remote_changes`、`_recover_remote_changes`、`download_changed_files`、skill 下载和 manifest 缺失时的远端/本地比较都走流式下载或流式摘要，不再整文件读取；skill 下载同时校验远端 `size` 与 `sha256`。
 
-上传完成后必须重新快照远端，确认本次上传的普通业务文件确实可见；如果上传接口成功但快照仍为空，同步必须以 `WORKSPACE_SYNC_FAILED` 失败关闭，不能保存“本地有 baseline、远端为空”的完整状态。远端快照从多个受管理文件突然整体变空时，视为挂载或沙箱故障信号，不得据此回删整个本地 baseline；单文件的正常远端删除仍按原语义执行。verifier 侧只接受 workspace 内 e2b-sync.json 清单登记过的文件作为删除证明，清单缺失、损坏或未覆盖的文件必须保留 baseline，并记录到 `baseline-deletion-guard.txt`。
+上传完成后必须重新快照远端，确认本次上传的普通业务文件确实可见；如果上传接口成功但快照仍为空，同步必须以 `WORKSPACE_SYNC_FAILED` 失败关闭，不能保存“本地有 baseline、远端为空”的完整状态。远端快照从多个受管理文件突然整体变空时，无法区分合法删光与挂载/沙箱故障：第一次只降级为 `partial` + `pendingRetry`（本地保留、baseline 不动、pending 落盘，提示再跑一条命令确认），连续第二次空快照（下一次命令的 reconcile 或再次 apply）才确认删光并回删本地，中途远端恢复非空则取消待确认删除；不得再以 `WORKSPACE_SYNC_FAILED` 失败关闭整树空快照，否则合法删光无逃生通道。单文件的正常远端删除仍按原语义执行。verifier 侧只接受 workspace 内 e2b-sync.json 清单登记过的文件作为删除证明，清单缺失、损坏或未覆盖的文件必须保留 baseline，并记录到 `baseline-deletion-guard.txt`。
 
 `workspaceSync.uploaded` 必须汇总同一次调用中 reconcile 与 apply 两个阶段的上传结果，并按路径去重。首次 baseline 上传即使 apply 阶段没有新增文件，也不能显示 `uploaded=[]`。
 

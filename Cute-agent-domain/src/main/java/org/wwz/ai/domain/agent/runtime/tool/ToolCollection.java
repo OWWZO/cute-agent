@@ -399,7 +399,7 @@ public class ToolCollection {
             return null;
         }
         String deny = "LTM fork denied non-whitelisted tool: " + toolName
-                + ". Only curator-allowed tools (memory / skill workspace / bash) may run.";
+                + ". Only curator-allowed tools (memory / skill workspace / exec_command) may run.";
         log.warn("requestId:{} {}",
                 effective.getRequestId() == null ? "unknown" : effective.getRequestId(),
                 deny);

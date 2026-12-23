@@ -43,7 +43,7 @@ public class DeferredLocalToolCallTest {
         Assert.assertTrue(((Map<?, ?>) described.get("parameters")).containsKey("required"));
 
         Assert.assertTrue(String.valueOf(collection.execute(
-                "local_document_tool", Map.of("title", "x"), null)).contains("ToolCall"));
+                "local_document_tool", Map.of("title", "x"), null)).contains("tool_call"));
 
         Map<String, Object> call = new LinkedHashMap<>();
         call.put("name", "local_document_tool");

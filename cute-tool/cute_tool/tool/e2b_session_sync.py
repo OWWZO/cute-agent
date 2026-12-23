@@ -138,6 +138,11 @@ class SyncState:
     remote: Dict[str, Tuple[int, int]] = field(default_factory=dict)
     failed: Dict[str, FailedSyncEntry] = field(default_factory=dict)
     last_run_id: str = ""
+    # 远端整树空快照待确认：第一次只记 pending 不删本地，连续第二次仍空才确认
+    # 合法删光；中途远端恢复非空则取消。必须落盘，跨调用（下一次命令的
+    # reconcile / apply）才能计数。
+    pending_empty_remote_count: int = 0
+    pending_empty_remote_files: List[str] = field(default_factory=list)
 
     @property
     def files(self) -> Dict[str, FileFingerprint]:
@@ -197,7 +202,7 @@ class SyncResult:
         # 调用方把成功执行判成失败并丢弃产物。冲突与提示必须分开。
         if self.conflicts:
             status = "conflict"
-        elif self.warnings:
+        elif self.warnings or self.pending_retry:
             status = "partial"
         else:
             status = "ok"
@@ -413,6 +418,21 @@ def load_sync_state(workspace: Path) -> tuple[SyncState, bool, str]:
         except (TypeError, ValueError):
             continue
 
+    pending_empty = raw.get("pendingEmptyRemote")
+    if not isinstance(pending_empty, dict):
+        pending_empty = {}
+    try:
+        pending_empty_count = max(0, int(pending_empty.get("count") or 0))
+    except (TypeError, ValueError):
+        pending_empty_count = 0
+    pending_empty_files = [
+        _normalise_rel(rel)
+        for rel in (pending_empty.get("files") or [])
+        if _normalise_rel(rel)
+    ]
+    if not pending_empty_files:
+        pending_empty_count = 0
+
     state = SyncState(
         version=int(raw.get("version") or 1),
         workspace_scope_id=str(raw.get("workspaceScopeId") or raw.get("workspace_scope_id") or ""),
@@ -423,6 +443,8 @@ def load_sync_state(workspace: Path) -> tuple[SyncState, bool, str]:
         remote=remote,
         failed=failed,
         last_run_id=str(raw.get("lastRunId") or raw.get("last_run_id") or ""),
+        pending_empty_remote_count=pending_empty_count,
+        pending_empty_remote_files=pending_empty_files,
     )
     return state, True, ""
 
@@ -464,6 +486,10 @@ def save_manifest(workspace: Path, manifest: SyncState) -> None:
             for rel, item in sorted(manifest.failed.items())
         },
         "lastRunId": manifest.last_run_id,
+        "pendingEmptyRemote": {
+            "count": manifest.pending_empty_remote_count,
+            "files": list(manifest.pending_empty_remote_files),
+        },
     }
     # 并发调用各自写自己的临时文件，最后原子替换；Windows 上目标被读时可能短暂占用。
     fd, temp_name = tempfile.mkstemp(
@@ -501,6 +527,7 @@ def merge_manifest(
     failed: Optional[Dict[str, FailedSyncEntry]] = None,
     drop_failed: Iterable[str] = (),
     scope: Optional[SyncState] = None,
+    pending_empty_remote: Optional[Tuple[int, Iterable[str]]] = None,
 ) -> SyncState:
     """锁内重读-合并-保存，避免并行 reconcile 用旧快照互相覆盖。
 
@@ -536,6 +563,14 @@ def merge_manifest(
             state.failed.update(failed)
         for rel in drop_failed:
             state.failed.pop(rel, None)
+        if pending_empty_remote is not None:
+            count, files = pending_empty_remote
+            state.pending_empty_remote_files = [
+                _normalise_rel(rel) for rel in files if _normalise_rel(rel)
+            ]
+            state.pending_empty_remote_count = (
+                max(0, int(count)) if state.pending_empty_remote_files else 0
+            )
         for rel in pending_retry:
             # 回传失败的文件保留旧基线，下一轮仍会被识别为“远端有变化”并重试。
             if expected_remote is not None and rel in expected_remote:
@@ -1225,6 +1260,44 @@ class SessionWorkspaceMirror:
         local_current = local_before
         remote_current = remote_before
 
+        # 上一轮 apply 记下的整树空快照待确认：本轮 reconcile 的远端快照就是
+        # 第二次检查。仍空 = 合法删光确认（下面 recover 正常删本地）；
+        # 已恢复非空 = 瞬时故障，取消待确认删除；删除同步被并发延后时保留
+        # pending 且不把待删文件回推远端（回推会把删除意图抹掉）。
+        push_exclude: set[str] = set()
+        if usable and state.pending_empty_remote_count > 0:
+            pending_files = list(state.pending_empty_remote_files)
+            managed_remote_before = [
+                rel for rel in remote_before if _reverse_managed(rel)
+            ]
+            if managed_remote_before:
+                result.warnings.append(
+                    "remote workspace snapshot recovered (no longer empty); "
+                    f"cancelled pending full-tree deletion for "
+                    f"{len(pending_files)} managed files"
+                )
+                state.pending_empty_remote_count = 0
+                state.pending_empty_remote_files = []
+            elif result.deletion_sync_enabled:
+                result.warnings.append(
+                    "remote workspace snapshot stayed empty on 2 consecutive "
+                    f"checks; confirmed full-tree deletion of "
+                    f"{len(pending_files)} managed files and applying it locally"
+                )
+                state.pending_empty_remote_count = 0
+                state.pending_empty_remote_files = []
+            else:
+                push_exclude = set(pending_files)
+                result.pending_retry.extend(pending_files)
+                result.warnings.append(
+                    "remote workspace snapshot is still empty "
+                    f"({len(pending_files)} managed files missing, check 1/2) "
+                    "but deletion sync is deferred by concurrent calls; local "
+                    "files kept as pending_retry. Run one more command after "
+                    "the concurrent calls finish to confirm the deletion, or "
+                    "the files reappearing cancels it."
+                )
+
         if usable:
             self._recover_remote_changes(state, local_before, remote_before, result)
             if result.downloaded or result.deleted_local:
@@ -1246,6 +1319,8 @@ class SessionWorkspaceMirror:
             state.local = {}
             state.remote = {}
             state.failed = {}
+            state.pending_empty_remote_count = 0
+            state.pending_empty_remote_files = []
         if result.deletion_sync_enabled is False and not baseline_rebuilt:
             # 跨 scope / 显式禁用时保留旧基线，避免下一次调用把缺失项当成删除意图。
             for rel, fingerprint in previous_local.items():
@@ -1256,7 +1331,9 @@ class SessionWorkspaceMirror:
                     remote_current[rel] = signature
 
         try:
-            self._push_local_changes(state, local_current, remote_current, result)
+            self._push_local_changes(
+                state, local_current, remote_current, result, exclude=push_exclude
+            )
         except WorkspaceSyncError:
             # 推送失败也不能丢隔离记录，否则坏文件下一轮又全速重试。
             try:
@@ -1320,6 +1397,10 @@ class SessionWorkspaceMirror:
             failed=dict(state.failed),
             drop_failed=[rel for rel in previous_failed if rel not in state.failed],
             scope=state,
+            pending_empty_remote=(
+                state.pending_empty_remote_count,
+                list(state.pending_empty_remote_files),
+            ),
         )
         self._state = state
         self._reconciled = True
@@ -1360,24 +1441,74 @@ class SessionWorkspaceMirror:
         local_after = self._snapshot_local(result)
         managed_before = [rel for rel in before if _reverse_managed(rel)]
         managed_after = [rel for rel in after_remote if _reverse_managed(rel)]
+        pending_files = list(self._state.pending_empty_remote_files)
+        pending_count = self._state.pending_empty_remote_count
+        # 并发延后时 before 快照可能已经是空的，此时以落盘的 pending 清单
+        # 为准判断整树空；普通路径以执行前快照为准。
+        full_tree_candidates = sorted(
+            set(managed_before) | (set(pending_files) if pending_count else set())
+        )
+        confirmed_full_tree_delete: set[str] = set()
         if (
             result.deletion_sync_enabled
-            and len(managed_before) > 1
+            and len(full_tree_candidates) > 1
             and not managed_after
             and local_before
             and local_after
         ):
             # 远端整棵树突然不可见时，无法区分“用户删光了文件”和
-            # “挂载/沙箱快照故障”。这里必须失败关闭，不能把本地 baseline 全删。
-            result.conflicts.append(
-                _conflict(
-                    "",
-                    "WORKSPACE_SYNC_FAILED",
-                    "remote workspace snapshot became empty after execution; "
-                    "refusing to infer a full-tree deletion",
-                )
+            # “挂载/沙箱快照故障”。第一次只降级为 partial + pending_retry：
+            # 本地文件保留、baseline 不动、pending 落盘；连续第二次空快照
+            # （下一次命令的 reconcile 或再次 apply）才确认合法删光；
+            # 中途远端恢复非空则取消。不能再用 WORKSPACE_SYNC_FAILED
+            # 失败关闭——合法删光会永远卡死、没有逃生通道。
+            same_pending = pending_count > 0 and set(pending_files) == set(
+                full_tree_candidates
             )
-            return result
+            if same_pending:
+                confirmed_full_tree_delete = set(full_tree_candidates)
+                result.warnings.append(
+                    "remote workspace snapshot stayed empty on 2 consecutive "
+                    f"checks; confirmed full-tree deletion of "
+                    f"{len(full_tree_candidates)} managed files and applying "
+                    "it locally"
+                )
+                self._state.pending_empty_remote_count = 0
+                self._state.pending_empty_remote_files = []
+            else:
+                self._state.pending_empty_remote_count = 1
+                self._state.pending_empty_remote_files = list(full_tree_candidates)
+                result.pending_retry.extend(full_tree_candidates)
+                result.warnings.append(
+                    "remote workspace snapshot became empty after execution "
+                    f"({len(full_tree_candidates)} managed files missing, "
+                    "check 1/2); local files kept and marked pending_retry "
+                    "instead of inferring a full-tree deletion. If you "
+                    "intentionally deleted everything, run one more command "
+                    "(for example `true`) in this workspace to confirm the "
+                    "deletion; if this was a transient sandbox/mount fault, "
+                    "the files reappearing on the next run cancels the "
+                    "pending deletion."
+                )
+                try:
+                    merge_manifest(
+                        self.workspace,
+                        pending_empty_remote=(1, list(full_tree_candidates)),
+                    )
+                except Exception:
+                    # 落盘失败时内存态仍保留计数；下一次 reconcile 的空
+                    # 快照本身也会走 recover 删除，不会永久卡死。
+                    pass
+                return result
+        elif pending_count > 0 and managed_after:
+            # 瞬时空快照恢复：取消待确认删除，本地文件原样保留。
+            result.warnings.append(
+                "remote workspace snapshot recovered (no longer empty); "
+                f"cancelled pending full-tree deletion for "
+                f"{len(pending_files)} managed files"
+            )
+            self._state.pending_empty_remote_count = 0
+            self._state.pending_empty_remote_files = []
 
         for rel, signature in sorted(after_remote.items()):
             if before.get(rel) == signature:
@@ -1437,7 +1568,9 @@ class SessionWorkspaceMirror:
                     self._state, result, rel, exc, signature, label="download pending"
                 )
 
-        for rel in sorted(set(before) - set(after_remote)):
+        for rel in sorted(
+            (set(before) - set(after_remote)) | confirmed_full_tree_delete
+        ):
             if not _is_safe_remote_relative_path(rel):
                 raise WorkspaceSyncError(
                     "WORKSPACE_PATH_REJECTED",
@@ -1494,6 +1627,10 @@ class SessionWorkspaceMirror:
                     drop_failed=[
                         rel for rel in previous_failed if rel not in self._state.failed
                     ],
+                    pending_empty_remote=(
+                        self._state.pending_empty_remote_count,
+                        list(self._state.pending_empty_remote_files),
+                    ),
                 )
             except Exception:
                 pass
@@ -1521,6 +1658,9 @@ class SessionWorkspaceMirror:
             for rel, signature in previous_remote.items():
                 if rel not in state.remote and not rel.startswith(f"{SKILLS_DIR}/"):
                     state.remote[rel] = signature
+        if not final_local:
+            state.pending_empty_remote_count = 0
+            state.pending_empty_remote_files = []
         state = merge_manifest(
             self.workspace,
             local=dict(state.local),
@@ -1537,6 +1677,10 @@ class SessionWorkspaceMirror:
             failed=dict(state.failed),
             drop_failed=[rel for rel in previous_failed if rel not in state.failed],
             scope=state,
+            pending_empty_remote=(
+                state.pending_empty_remote_count,
+                list(state.pending_empty_remote_files),
+            ),
         )
         self._baseline_local = final_local
         self._baseline_remote = after_remote
@@ -1733,10 +1877,15 @@ class SessionWorkspaceMirror:
         local: Dict[str, FileFingerprint],
         remote: Dict[str, Tuple[int, int]],
         result: SyncResult,
+        exclude: set[str] | None = None,
     ) -> None:
         batch: list[dict[str, Any]] = []
         staged: Dict[str, FileFingerprint] = {}
         for rel, fingerprint in sorted(local.items()):
+            if exclude and rel in exclude:
+                # 整树空快照待确认期间不回推：回推会抹掉删除意图，
+                # 也会掩盖挂载/沙箱故障信号。
+                continue
             if (
                 rel in state.local
                 and _same_fingerprint(state.local[rel], fingerprint)

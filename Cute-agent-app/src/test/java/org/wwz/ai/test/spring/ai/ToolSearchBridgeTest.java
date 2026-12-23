@@ -9,6 +9,7 @@ import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolInfo;
 import org.wwz.ai.domain.agent.runtime.llm.LlmToolCallbackProvider;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentDefinition;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentToolFilter;
+import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.McpToolNames;
@@ -116,8 +117,8 @@ public class ToolSearchBridgeTest {
         String second = search.getDescription(fx.context);
         Assert.assertEquals(first, second);
         Assert.assertTrue(first.contains("mcp__demo__remote_tool"));
-        Assert.assertTrue(first.contains("ToolDescribe"));
-        Assert.assertTrue(first.contains("ToolCall"));
+        Assert.assertTrue(first.contains("tool_describe"));
+        Assert.assertTrue(first.contains("tool_call"));
         Assert.assertFalse(first.contains("<available-deferred-tools>"));
     }
 
@@ -161,6 +162,123 @@ public class ToolSearchBridgeTest {
                 .build());
          Assert.assertTrue(child.getDeferredToolCatalog() == null || child.getDeferredToolCatalog().size() == 0);
         Assert.assertFalse(child.getToolMap().containsKey(McpToolNames.TOOL_CALL));
+    }
+
+
+    @Test
+    public void shellSynonymsPointToAlreadyLoadedExecCommand() {
+        Fixture fx = fixture();
+        addEagerShellTools(fx);
+        for (String query : List.of("shell", "bash", "terminal", "run a shell command")) {
+            Map<String, Object> data = executeSearch(fx, query);
+            Assert.assertEquals(query, List.of(), data.get("matches"));
+            List<?> alreadyLoaded = (List<?>) data.get("already_loaded_matches");
+            Assert.assertNotNull(query, alreadyLoaded);
+            Assert.assertFalse(query, alreadyLoaded.isEmpty());
+            Map<?, ?> row = (Map<?, ?>) alreadyLoaded.get(0);
+            Assert.assertEquals(query, "exec_command", row.get("name"));
+            Assert.assertEquals(query, "eager_local", row.get("source"));
+            String hint = String.valueOf(data.get("hint"));
+            Assert.assertTrue(query, hint.contains("already loaded"));
+            Assert.assertTrue(query, hint.contains("Call it directly"));
+            Assert.assertFalse(query, data.containsKey("available_sources"));
+        }
+    }
+
+    @Test
+    public void pythonSynonymPointsToAlreadyLoadedCodeExecution() {
+        Fixture fx = fixture();
+        addEagerShellTools(fx);
+        Map<String, Object> data = executeSearch(fx, "python");
+        Assert.assertEquals(List.of(), data.get("matches"));
+        List<?> alreadyLoaded = (List<?>) data.get("already_loaded_matches");
+        Assert.assertNotNull(alreadyLoaded);
+        Assert.assertEquals("code_execution", ((Map<?, ?>) alreadyLoaded.get(0)).get("name"));
+        Assert.assertTrue(String.valueOf(data.get("hint")).contains("code_execution"));
+    }
+
+    @Test
+    public void selectEagerNamePointsToAlreadyLoaded() {
+        Fixture fx = fixture();
+        addEagerShellTools(fx);
+        Map<String, Object> data = executeSearch(fx, "select:exec_command");
+        Assert.assertEquals(List.of(), data.get("matches"));
+        List<?> alreadyLoaded = (List<?>) data.get("already_loaded_matches");
+        Assert.assertNotNull(alreadyLoaded);
+        Assert.assertEquals(1, alreadyLoaded.size());
+        Assert.assertEquals("exec_command", ((Map<?, ?>) alreadyLoaded.get(0)).get("name"));
+    }
+
+    @Test
+    public void deferredMatchDoesNotAddAlreadyLoaded() {
+        Fixture fx = fixture();
+        addEagerShellTools(fx);
+        Map<String, Object> data = executeSearch(fx, "select:mcp__demo__remote_tool");
+        Assert.assertEquals(1, ((List<?>) data.get("matches")).size());
+        Assert.assertFalse(data.containsKey("already_loaded_matches"));
+    }
+
+    @Test
+    public void unknownQueryHintExplainsEagerToolsAreNotInCatalog() {
+        Fixture fx = fixture();
+        addEagerShellTools(fx);
+        Map<String, Object> data = executeSearch(fx, "zzzzqqqq");
+        Assert.assertEquals(List.of(), data.get("matches"));
+        Assert.assertFalse(data.containsKey("already_loaded_matches"));
+        String hint = String.valueOf(data.get("hint"));
+        Assert.assertTrue(hint.contains("exec_command"));
+        Assert.assertTrue(hint.contains("not in this catalog"));
+    }
+
+    @Test
+    public void emptyCatalogStillPointsToAlreadyLoadedEagerTool() {
+        Fixture fx = fixture();
+        fx.collection.setDeferredToolCatalog(DeferredToolCatalog.empty());
+        addEagerShellTools(fx);
+        Map<String, Object> data = executeSearch(fx, "shell");
+        Assert.assertEquals(0, data.get("total_available"));
+        List<?> alreadyLoaded = (List<?>) data.get("already_loaded_matches");
+        Assert.assertNotNull(alreadyLoaded);
+        Assert.assertEquals("exec_command", ((Map<?, ?>) alreadyLoaded.get(0)).get("name"));
+    }
+
+    @Test
+    public void descriptionExplainsEagerToolsAreNotSearchableHere() {
+        Fixture fx = fixture();
+        String description = new ToolSearchTool().getDescription(fx.context);
+        Assert.assertTrue(description.contains("exec_command"));
+        Assert.assertTrue(description.contains("code_execution"));
+        Assert.assertTrue(description.contains("NOT in this deferred catalog"));
+        Assert.assertTrue(description.contains("called directly by name"));
+    }
+
+    private static void addEagerShellTools(Fixture fx) {
+        fx.collection.addTool(eagerTool("exec_command", "在远端沙箱启动 shell 会话"));
+        fx.collection.addTool(eagerTool("code_execution", "直接在受控 Python 沙箱执行源码"));
+    }
+
+    private static BaseTool eagerTool(String name, String description) {
+        return new BaseTool() {
+            @Override
+            public String getName() {
+                return name;
+            }
+
+            @Override
+            public String getDescription() {
+                return description;
+            }
+
+            @Override
+            public Map<String, Object> toParams() {
+                return Map.of("type", "object", "properties", Map.of());
+            }
+
+            @Override
+            public Object execute(Object input, AgentContext context) {
+                return "ok";
+            }
+        };
     }
 
     @SuppressWarnings("unchecked")

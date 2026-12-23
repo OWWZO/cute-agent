@@ -88,7 +88,7 @@ superseded_by:
 
 | 工具/族 | 代码入口 | 作用 |
 |---|---|---|
-| `tool_search` | `common/mcp/ToolSearchTool.java` | 搜索延迟工具/MCP 工具 |
+| `tool_search` | `common/mcp/ToolSearchTool.java` | 搜索延迟工具/MCP 工具；eager 工具（如 `exec_command`/`code_execution`）不在延迟目录，0 匹配时回查 eager 名/描述与同义词（shell/bash/terminal→`exec_command`、python→`code_execution`），命中返回 `already_loaded_matches` 提示直接按名调用 |
 | `tool_describe` | `common/mcp/ToolDescribeTool.java` | 描述工具 schema |
 | `tool_call` | `common/mcp/ToolCallTool.java` | 调用延迟工具；直连工具自动转发，账本/时间线用真实工具名 |
 | MCP 工具 | `mcp/model/`、`McpRegistry.java`、`McpToolResultFormatter.java` | 外部 MCP server 工具；`CallToolResult` 转 `ToolResultPayload` 时保留全部 content 块与 `structuredContent` |

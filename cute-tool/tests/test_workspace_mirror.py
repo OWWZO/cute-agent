@@ -517,15 +517,112 @@ def test_empty_remote_snapshot_does_not_delete_entire_local_baseline(tmp_path):
     before = mirror.snapshot_remote()
     assert set(before) == set(baseline_files)
 
-    # 远端在一次执行后突然枚举为空：这可能是挂载/沙箱故障，不能据此推断
-    # 用户删除了整个 baseline。
+    # 远端在一次执行后突然枚举为空：这可能是挂载/沙箱故障，第一次不能据此
+    # 推断用户删除了整个 baseline。降级为 partial + pending_retry（不再
+    # WORKSPACE_SYNC_FAILED 失败关闭），本地保留，pending 落盘等第二次确认。
     sandbox.files.store.clear()
     result = mirror.apply_remote_changes(before)
 
     assert result.deleted_local == []
-    assert result.error_code() == "WORKSPACE_SYNC_FAILED"
+    assert result.conflicts == []
+    assert sorted(result.pending_retry) == sorted(baseline_files)
+    payload = result.to_workspace_sync()
+    assert payload["status"] == "partial"
+    assert sorted(payload["pendingRetry"]) == sorted(baseline_files)
+    assert "errorCode" not in payload
+    warning = " ".join(result.warnings)
+    assert "3 managed files missing" in warning
+    assert "check 1/2" in warning
+    assert "run one more command" in warning
     for rel, content in baseline_files.items():
         assert (workspace / rel).read_text(encoding="utf-8") == content
+    state = load_sync_state(workspace)[0]
+    assert state.pending_empty_remote_count == 1
+    assert sorted(state.pending_empty_remote_files) == sorted(baseline_files)
+
+
+def _baseline_workspace(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    baseline_files = {
+        "AUTHORS": "authors",
+        "django/__init__.py": "VERSION = 1\n",
+        "tests/runtests.py": "def main():\n    return 0\n",
+    }
+    for rel, content in baseline_files.items():
+        target = workspace / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+    sandbox = _FakeSandbox()
+    mirror = _mirror(workspace, sandbox)
+    mirror.reconcile()
+    before = mirror.snapshot_remote()
+    assert set(before) == set(baseline_files)
+    return workspace, baseline_files, sandbox, mirror, before
+
+
+def test_legit_full_tree_delete_confirmed_on_second_empty_apply(tmp_path):
+    workspace, baseline_files, sandbox, mirror, before = _baseline_workspace(tmp_path)
+
+    # 用户合法删光远端：第一次空快照只挂 pending，本地不删。
+    sandbox.files.store.clear()
+    first = mirror.apply_remote_changes(before)
+    assert first.deleted_local == []
+    assert sorted(first.pending_retry) == sorted(baseline_files)
+    for rel in baseline_files:
+        assert (workspace / rel).is_file()
+
+    # 连续第二次空快照确认删光：本地 baseline 全部删除，pending 清除。
+    second = mirror.apply_remote_changes(before)
+    assert sorted(second.deleted_local) == sorted(baseline_files)
+    assert second.conflicts == []
+    assert "2 consecutive" in " ".join(second.warnings)
+    for rel in baseline_files:
+        assert not (workspace / rel).exists()
+    state = load_sync_state(workspace)[0]
+    assert state.pending_empty_remote_count == 0
+    assert state.pending_empty_remote_files == []
+
+
+def test_legit_full_tree_delete_confirmed_on_next_reconcile(tmp_path):
+    workspace, baseline_files, sandbox, mirror, before = _baseline_workspace(tmp_path)
+
+    sandbox.files.store.clear()
+    first = mirror.apply_remote_changes(before)
+    assert first.deleted_local == []
+
+    # 下一次命令的 reconcile 是第二次空快照检查：确认删光，不回推复活。
+    result = _mirror(workspace, sandbox).reconcile()
+    assert sorted(result.deleted_local) == sorted(baseline_files)
+    assert result.uploaded == []
+    assert "2 consecutive" in " ".join(result.warnings)
+    for rel in baseline_files:
+        assert not (workspace / rel).exists()
+    assert sandbox.files.store == {}
+    state = load_sync_state(workspace)[0]
+    assert state.pending_empty_remote_count == 0
+
+
+def test_transient_empty_snapshot_recovers_and_cancels_pending(tmp_path):
+    workspace, baseline_files, sandbox, mirror, before = _baseline_workspace(tmp_path)
+    remote_copy = dict(sandbox.files.store)
+
+    # 瞬时故障：远端枚举为空，第一次只挂 pending。
+    sandbox.files.store.clear()
+    first = mirror.apply_remote_changes(before)
+    assert first.deleted_local == []
+    assert sorted(first.pending_retry) == sorted(baseline_files)
+
+    # 远端恢复：下一次 reconcile 看到文件回来，取消待确认删除，本地原样。
+    sandbox.files.store.update(remote_copy)
+    result = _mirror(workspace, sandbox).reconcile()
+    assert result.deleted_local == []
+    assert "cancelled pending full-tree deletion" in " ".join(result.warnings)
+    for rel, content in baseline_files.items():
+        assert (workspace / rel).read_text(encoding="utf-8") == content
+    state = load_sync_state(workspace)[0]
+    assert state.pending_empty_remote_count == 0
+    assert state.pending_empty_remote_files == []
 
 
 def test_reconcile_fails_when_uploaded_baseline_is_not_visible_remotely(tmp_path):

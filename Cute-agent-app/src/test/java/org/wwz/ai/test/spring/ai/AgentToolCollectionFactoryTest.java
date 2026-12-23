@@ -259,9 +259,9 @@ public class AgentToolCollectionFactoryTest {
         AgentContext ctx = buildAgentContext();
         ToolCollection toolCollection = factory.buildForReact(ctx, buildAgentExecutionCommand("html"));
 
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("ToolSearch"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("ToolDescribe"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("ToolCall"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("tool_search"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("tool_describe"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("tool_call"));
         Assert.assertTrue(toolCollection.getMcpToolMap().containsKey("mcp__demo__always_tool"));
         Assert.assertFalse(toolCollection.getMcpToolMap().containsKey("mcp__demo__remote_tool"));
          Assert.assertNotNull(toolCollection.getDeferredToolCatalog());
@@ -286,9 +286,9 @@ public class AgentToolCollectionFactoryTest {
                 disabledWorkspaceOptions()
         );
         ToolCollection toolCollection = factory.buildForReact(buildAgentContext(), buildAgentExecutionCommand("html"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("ToolSearch"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("ToolDescribe"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("ToolCall"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("tool_search"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("tool_describe"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("tool_call"));
         Assert.assertTrue(toolCollection.getDeferredToolCatalog().contains("deep_search"));
     }
 
@@ -311,7 +311,7 @@ public class AgentToolCollectionFactoryTest {
         Assert.assertTrue(toolCollection.getToolMap().containsKey("deep_search"));
         Assert.assertTrue(toolCollection.getDeferredToolCatalog() == null
                 || !toolCollection.getDeferredToolCatalog().contains("deep_search"));
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("ToolSearch"));
+        Assert.assertFalse(toolCollection.getToolMap().containsKey("tool_search"));
     }
 
     @Test
@@ -338,9 +338,9 @@ public class AgentToolCollectionFactoryTest {
         Assert.assertFalse(toolCollection.getToolMap().containsKey("data_analysis"));
         Assert.assertTrue(toolCollection.getDeferredToolCatalog() == null
                 || !toolCollection.getDeferredToolCatalog().contains("data_analysis"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("ToolSearch"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("ToolDescribe"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("ToolCall"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("tool_search"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("tool_describe"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("tool_call"));
     }
 
     @Test
