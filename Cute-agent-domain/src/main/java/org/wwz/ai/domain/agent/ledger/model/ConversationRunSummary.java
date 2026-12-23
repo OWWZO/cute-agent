@@ -55,6 +55,9 @@ public class ConversationRunSummary {
 
     private Integer artifactCount;
 
+    /** 本 Run 的 Token 总量（run 表 {@code total_tokens_total} 列）。 */
+    private Integer totalTokens;
+
     private LocalDateTime startedAt;
 
     private LocalDateTime finishedAt;

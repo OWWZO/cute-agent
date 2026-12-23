@@ -14,6 +14,7 @@ export type ReviewTurn = {
   llmCallCount: number;
   toolCallCount: number;
   artifactCount: number;
+  totalTokens: number;
 };
 
 function normalizeStatus(value?: string | null) {
@@ -64,6 +65,10 @@ function buildTurn(runs: ConversationRunSummary[]): ReviewTurn {
       (total, run) => total + (Number(run.artifactCount) || 0),
       0
     ),
+    totalTokens: runs.reduce(
+      (total, run) => total + (Number(run.totalTokens) || 0),
+      0
+    ),
   };
 }
 
@@ -85,11 +90,20 @@ export function groupReviewTurns(
 }
 
 export function canReviewTurn(turn: ReviewTurn | null | undefined) {
-  return Boolean(
-    turn &&
-      turn.requestIds.length > 0 &&
-      turn.runs.every((run) => !ACTIVE_STATUSES.has(normalizeStatus(run.status)))
-  );
+  if (!turn || turn.requestIds.length === 0 || turn.runs.length === 0) {
+    return false;
+  }
+  // 审批让步的 Run 会停在 WAITING_INPUT，批准后同轮续跑 Run 接续完成；
+  // 只要同轮末 Run 已终态，中间的 WAITING_INPUT 不再阻塞复盘。
+  // WAITING_INPUT 为末 Run（或单独一轮）说明仍在等输入，继续阻塞；
+  // 任一 Run 还在 RUNNING 同样阻塞。
+  if (
+    turn.runs.some((run) => normalizeStatus(run.status) === "RUNNING")
+  ) {
+    return false;
+  }
+  const last = turn.runs[turn.runs.length - 1];
+  return !ACTIVE_STATUSES.has(normalizeStatus(last?.status));
 }
 
 export function findReviewTurn(

@@ -644,6 +644,7 @@ public class ConversationHistoryReplayService {
                 .llmCallCount(run.getLlmCallCount())
                 .toolCallCount(run.getToolCallCount())
                 .artifactCount(run.getArtifactCount())
+                .totalTokens(run.getTotalTokensTotal())
                 .startedAt(run.getStartedAt())
                 .finishedAt(run.getFinishedAt())
                 .durationMs(run.getDurationMs())

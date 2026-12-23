@@ -152,6 +152,9 @@ function ReviewTurnRow({
               <Wrench className="size-3" />
               {formatNumber(turn.toolCallCount)} 次工具
             </span>
+            {turn.totalTokens > 0 ? (
+              <span>{formatNumber(turn.totalTokens)} Token</span>
+            ) : null}
             <span>{formatTime(turn.startedAt)}</span>
           </div>
         </div>

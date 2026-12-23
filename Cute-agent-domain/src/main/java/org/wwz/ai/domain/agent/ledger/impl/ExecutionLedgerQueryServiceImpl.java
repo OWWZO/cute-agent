@@ -971,6 +971,7 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
                 .id(run.getId())
                 .runUid(run.getRunUid())
                 .requestId(run.getRequestId())
+                .turnId(run.getTurnId())
                 .sessionId(run.getSessionId())
                 .userId(run.getUserId())
                 .entryAgent(run.getEntryAgent())

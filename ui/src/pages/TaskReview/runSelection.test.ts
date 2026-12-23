@@ -69,6 +69,34 @@ describe("task review run selection", () => {
     );
   });
 
+  it("allows review when a waiting run was resumed to completion in the same turn", () => {
+    const [turn] = groupReviewTurns([
+      run("req-1", "WAITING_INPUT", "任务", {
+        turnId: "req-1",
+        totalTokens: 100,
+      }),
+      run("req-2", "SUCCESS", "", { turnId: "req-1", totalTokens: 50 }),
+    ]);
+    expect(turn.requestIds).toEqual(["req-1", "req-2"]);
+    expect(turn.totalTokens).toBe(150);
+    expect(canReviewTurn(turn)).toBe(true);
+  });
+
+  it("blocks review when the only run is waiting for input", () => {
+    const [turn] = groupReviewTurns([
+      run("req-1", "WAITING_INPUT", "任务", { turnId: "req-1" }),
+    ]);
+    expect(canReviewTurn(turn)).toBe(false);
+  });
+
+  it("blocks review when the resumed run is still running", () => {
+    const [turn] = groupReviewTurns([
+      run("req-1", "WAITING_INPUT", "任务", { turnId: "req-1" }),
+      run("req-2", "RUNNING", "", { turnId: "req-1" }),
+    ]);
+    expect(canReviewTurn(turn)).toBe(false);
+  });
+
   it("blocks a turn while any run is still active", () => {
     const [turn] = groupReviewTurns([
       run("req-1", "SUCCESS", "任务"),

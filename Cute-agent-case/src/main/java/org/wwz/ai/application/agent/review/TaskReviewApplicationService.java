@@ -233,7 +233,7 @@ public class TaskReviewApplicationService {
         }
 
         List<ExecutionRunDetail> details = new ArrayList<>();
-        List<String> blockers = new ArrayList<>();
+        List<DialogueRunView> summaries = new ArrayList<>();
         for (String requestId : orderedIds) {
             DialogueRunView summary = executionLedgerQueryService.queryRunSummary(userId, requestId);
             if (summary == null) {
@@ -242,16 +242,14 @@ public class TaskReviewApplicationService {
             if (!sessionId.equals(summary.getSessionId())) {
                 throw new IllegalArgumentException("Run 不属于当前会话: " + requestId);
             }
-            if (!isTerminal(summary.getStatus())) {
-                blockers.add("Run 尚未结束: " + requestId);
-            }
+            summaries.add(summary);
             ExecutionRunDetail detail = executionLedgerQueryService.queryRunDetail(requestId);
             if (detail == null) {
                 throw new IllegalArgumentException("Run 明细不存在: " + requestId);
             }
             details.add(detail);
         }
-        return new ReviewLoad(session, List.copyOf(orderedIds), details, blockers);
+        return new ReviewLoad(session, List.copyOf(orderedIds), details, blockers(summaries));
     }
 
     private Map<String, Object> runSummary(ExecutionRunDetail detail) {
@@ -311,6 +309,47 @@ public class TaskReviewApplicationService {
                 .filter(StringUtils::isNotBlank)
                 .distinct()
                 .count();
+    }
+
+    /**
+     * 按轮次归并判断阻塞：审批让步的 Run 停在 WAITING_INPUT，批准后同
+     * turnId 的续跑 Run 接续完成；只要同轮末 Run 已终态，中间的
+     * WAITING_INPUT 不阻塞。WAITING_INPUT 为同轮末 Run（或单独一轮）、
+     * 后继 turnId 不一致、或仍有 RUNNING 时继续阻塞。
+     */
+    private List<String> blockers(List<DialogueRunView> summaries) {
+        List<String> blockers = new ArrayList<>();
+        for (int index = 0; index < summaries.size(); index++) {
+            DialogueRunView summary = summaries.get(index);
+            if (isTerminal(summary.getStatus())) {
+                continue;
+            }
+            if (isSupersededWaiting(summaries, index)) {
+                continue;
+            }
+            blockers.add("Run 尚未结束: " + summary.getRequestId());
+        }
+        return blockers;
+    }
+
+    private boolean isSupersededWaiting(List<DialogueRunView> summaries, int index) {
+        DialogueRunView summary = summaries.get(index);
+        if (!Integer.valueOf(ExecutionLedgerConstants.STATUS_WAITING_INPUT)
+                .equals(summary.getStatus())) {
+            return false;
+        }
+        String turnId = StringUtils.trimToEmpty(summary.getTurnId());
+        if (turnId.isEmpty()) {
+            return false;
+        }
+        int lastSameTurnIndex = index;
+        for (int candidate = index + 1; candidate < summaries.size(); candidate++) {
+            if (turnId.equals(StringUtils.trimToEmpty(summaries.get(candidate).getTurnId()))) {
+                lastSameTurnIndex = candidate;
+            }
+        }
+        return lastSameTurnIndex > index
+                && isTerminal(summaries.get(lastSameTurnIndex).getStatus());
     }
 
     private boolean isTerminal(Integer status) {

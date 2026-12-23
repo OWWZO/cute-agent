@@ -151,6 +151,7 @@ export interface ConversationRunSummary {
   llmCallCount?: number;
   toolCallCount?: number;
   artifactCount?: number;
+  totalTokens?: number | null;
   startedAt?: string;
   finishedAt?: string;
   durationMs?: number | null;

@@ -36,6 +36,69 @@ public class TaskReviewApplicationServiceTest {
     }
 
     @Test
+    public void preflightAllowsWaitingRunResumedToCompletionInSameTurn() {
+        Fixture fixture = new Fixture(ExecutionLedgerConstants.STATUS_WAITING_INPUT);
+        fixture.addRun("req-2", ExecutionLedgerConstants.STATUS_SUCCESS, "req-1", 50);
+
+        Map<String, Object> result = fixture.service.preflight(
+                "user-1",
+                "session-1",
+                List.of("req-1", "req-2")
+        );
+
+        Assert.assertEquals(true, result.get("canReview"));
+        Assert.assertEquals(0, ((List<?>) result.get("blockers")).size());
+        Assert.assertEquals(
+                150,
+                ((Map<?, ?>) result.get("aggregate")).get("totalTokens")
+        );
+    }
+
+    @Test
+    public void preflightBlocksWaitingRunWithoutContinuation() {
+        Fixture fixture = new Fixture(ExecutionLedgerConstants.STATUS_WAITING_INPUT);
+
+        Map<String, Object> result = fixture.service.preflight(
+                "user-1",
+                "session-1",
+                List.of("req-1")
+        );
+
+        Assert.assertEquals(false, result.get("canReview"));
+        Assert.assertEquals(1, ((List<?>) result.get("blockers")).size());
+    }
+
+    @Test
+    public void preflightBlocksWaitingRunWhoseContinuationIsRunning() {
+        Fixture fixture = new Fixture(ExecutionLedgerConstants.STATUS_WAITING_INPUT);
+        fixture.addRun("req-2", ExecutionLedgerConstants.STATUS_RUNNING, "req-1", 0);
+
+        Map<String, Object> result = fixture.service.preflight(
+                "user-1",
+                "session-1",
+                List.of("req-1", "req-2")
+        );
+
+        Assert.assertEquals(false, result.get("canReview"));
+        Assert.assertFalse(((List<?>) result.get("blockers")).isEmpty());
+    }
+
+    @Test
+    public void preflightBlocksWaitingRunWhenSuccessorHasDifferentTurnId() {
+        Fixture fixture = new Fixture(ExecutionLedgerConstants.STATUS_WAITING_INPUT);
+        fixture.addRun("req-2", ExecutionLedgerConstants.STATUS_SUCCESS, "req-2", 50);
+
+        Map<String, Object> result = fixture.service.preflight(
+                "user-1",
+                "session-1",
+                List.of("req-1", "req-2")
+        );
+
+        Assert.assertEquals(false, result.get("canReview"));
+        Assert.assertEquals(1, ((List<?>) result.get("blockers")).size());
+    }
+
+    @Test
     public void exportBundleContainsSanitizedRun() {
         Fixture fixture = new Fixture(ExecutionLedgerConstants.STATUS_SUCCESS);
 
@@ -141,6 +204,7 @@ public class TaskReviewApplicationServiceTest {
 
     private static final class Fixture {
         private final TaskReviewApplicationService service;
+        private final ExecutionLedgerQueryService ledger;
 
         private Fixture(int status) {
             this(status, 3);
@@ -156,6 +220,8 @@ public class TaskReviewApplicationServiceTest {
             DialogueRunView run = DialogueRunView.builder()
                     .id(1L)
                     .requestId("req-1")
+                    .turnId("req-1")
+                    .totalTokensTotal(100)
                     .sessionId("session-1")
                     .userId("user-1")
                     .status(status)
@@ -244,12 +310,32 @@ public class TaskReviewApplicationServiceTest {
                             .interfaceUrl("/chat/completions")
                             .build())
             );
+            this.ledger = ledger;
             this.service = new TaskReviewApplicationService(
                     authorization,
                     ledger,
                     new TaskReviewTraceExportService(),
                     llmModelCatalog
             );
+        }
+
+        private void addRun(String requestId, int status, String turnId, int totalTokens) {
+            DialogueRunView run = DialogueRunView.builder()
+                    .id(2L)
+                    .requestId(requestId)
+                    .turnId(turnId)
+                    .totalTokensTotal(totalTokens)
+                    .sessionId("session-1")
+                    .userId("user-1")
+                    .status(status)
+                    .entryAgent("react")
+                    .build();
+            ExecutionRunDetail detail = ExecutionRunDetail.builder()
+                    .run(run)
+                    .conversation(List.of())
+                    .build();
+            Mockito.when(ledger.queryRunSummary("user-1", requestId)).thenReturn(run);
+            Mockito.when(ledger.queryRunDetail(requestId)).thenReturn(detail);
         }
     }
 }
