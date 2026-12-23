@@ -101,7 +101,7 @@ export const PlanSection: FC<PlanSectionProps> = memo(({
             <p className="text-ui-caption font-semibold uppercase tracking-[0.12em] text-chat-text-soft">
               研究路线
             </p>
-            <p className="font-sans text-ui-lg font-semibold leading-snug tracking-[-0.02em] text-chat-text">
+            <p className="font-sans text-ui-lg font-semibold leading-snug text-chat-text">
               {plan.title}
             </p>
           </div>

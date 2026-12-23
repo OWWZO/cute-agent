@@ -64,7 +64,10 @@ const MOTION_HARDCODED = [
  * 允许的任意值：Display 轨标题（≥20px），它们不属于界面字号刻度（见 DESIGN.md §1.1）。
  * 禁止的：
  *   - 界面字号区间的任意值（10–19px）→ 用 text-ui-xs/sm/caption/base/lg
- *   - `tracking-tight`（-0.025em）→ 与规范的 -0.02em 冲突，必须显式写
+ *   - `tracking-tight`（-0.025em）/ `tracking-[-0.02em]` /
+ *     `letter-spacing: -0.02em` → 中文标题字距归零（2026-12-23：
+ *     -0.02em 是拉丁/SF Pro 收紧量，套雅黑中文粘连重叠）；纯拉丁
+ *     Logo/数字才可保留并在 ALLOW 登记，小标题 -0.01em 不受影响
  */
 const TYPO_HARDCODED = [
   {
@@ -82,7 +85,15 @@ const TYPO_HARDCODED = [
   },
   {
     re: /\btracking-tight\b/g,
-    hint: "tracking-tight(-0.025em) → tracking-[-0.02em]（规范统一值）",
+    hint: "tracking-tight(-0.025em) → 中文标题字距归零（删掉负 tracking）；纯拉丁/数字例外在 ALLOW 登记",
+  },
+  {
+    re: /\btracking-\[-0\.(?:02|025|03|04|05)em\]/g,
+    hint: "tracking-[-0.02em] → 中文标题字距归零（删掉负 tracking，见 DESIGN.md §1.1）；纯拉丁 Logo/数字例外在 ALLOW 登记",
+  },
+  {
+    re: /letter-spacing:\s*-0\.(?:02|025|03|04|05)em/g,
+    hint: "letter-spacing:-0.02em → 中文标题字距归零（见 DESIGN.md §1.1）；纯拉丁/数字例外在 ALLOW 登记",
   },
 ];
 
@@ -119,6 +130,11 @@ const SKIP_PATH = [
  * 品牌色是设计资产的一部分，不是随手硬编码。
  */
 const ALLOW = [
+  {
+    file: "pages/Home/ConversationSidebar.tsx",
+    reason: "侧栏「Cute」是纯拉丁 Logo，保留 -0.02em 收紧；同文件中文标题不得借道",
+    match: /tracking-\[-0\.02em\]/,
+  },
   {
     file: "lib/appleTokens.ts",
     reason: "canvas/chart 代码读 --apple-* token 的非 DOM 回退值，与 global.css 明色 token 同值",

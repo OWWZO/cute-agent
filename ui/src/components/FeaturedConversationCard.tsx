@@ -166,7 +166,7 @@ export default function FeaturedConversationCard(
 
         <div className="min-w-0 flex-1 py-0.5">
           <div className="flex items-start justify-between gap-3">
-            <h3 className="line-clamp-1 text-ui-lg font-semibold tracking-[-0.02em] text-chat-text">
+            <h3 className="line-clamp-1 text-ui-lg font-semibold text-chat-text">
               {card.title}
             </h3>
             <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-chat-text-muted opacity-0 transition group-hover:opacity-100" />
@@ -207,7 +207,7 @@ export default function FeaturedConversationCard(
       <div className="flex flex-1 flex-col gap-3 p-5">
         <div className="space-y-2">
           <div className="flex items-start justify-between gap-2">
-            <h3 className="line-clamp-2 text-ui-lg font-semibold leading-snug tracking-[-0.02em] text-chat-text">
+            <h3 className="line-clamp-2 text-ui-lg font-semibold leading-snug text-chat-text">
               {card.title}
             </h3>
             <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-chat-text-muted opacity-0 transition group-hover:opacity-100" />

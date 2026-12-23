@@ -387,7 +387,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
               <ClipboardCheck className="size-4" />
               任务复盘
             </div>
-            <h1 className="mt-2 text-display-md font-semibold leading-none tracking-[-0.02em]">
+            <h1 className="mt-2 text-display-md font-semibold leading-none">
               {isSessionFlow ? "选择要复盘的请求" : "复盘记录"}
             </h1>
             <p className="mt-3 max-w-2xl text-ui-base leading-6 text-chat-text-soft">
@@ -473,7 +473,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                 <div className="text-ui-caption font-semibold uppercase tracking-[0.08em] text-chat-text-soft">
                   会话请求
                 </div>
-                <h2 className="mt-2 text-display-sm font-semibold tracking-[-0.02em]">
+                <h2 className="mt-2 text-display-sm font-semibold">
                   {sessionTitle || preflight?.title || "当前会话"}
                 </h2>
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -559,7 +559,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                 ) : preflight ? (
                   <>
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-ui-xl font-semibold tracking-[-0.02em]">
+                      <h2 className="text-ui-xl font-semibold">
                         复盘这一轮
                       </h2>
                       <span

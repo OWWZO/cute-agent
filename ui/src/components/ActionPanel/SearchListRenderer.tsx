@@ -212,7 +212,7 @@ const SearchListRenderer: CuteType.FC<SearchListRendererProps> = React.memo(({
           <p className="font-sans text-ui-caption font-semibold uppercase tracking-[0.12em] text-chat-text-soft">
             {eyebrow}
           </p>
-          <p className="mt-0.5 text-[length:var(--content-font-size)] font-normal tracking-[-0.02em] text-chat-text">
+          <p className="mt-0.5 text-[length:var(--content-font-size)] font-normal text-chat-text">
             {title}
           </p>
         </div>

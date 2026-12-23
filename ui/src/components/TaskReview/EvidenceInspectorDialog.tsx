@@ -208,7 +208,7 @@ export function EvidenceInspectorDialog({
               <span className="flex size-8 items-center justify-center rounded-full bg-chat-accent-soft text-chat-accent">
                 <Wrench className="size-4" />
               </span>
-              <DialogTitle className="text-ui-xl font-semibold tracking-[-0.02em] text-chat-text">
+              <DialogTitle className="text-ui-xl font-semibold text-chat-text">
                 工具证据
               </DialogTitle>
               {headerTool ? (

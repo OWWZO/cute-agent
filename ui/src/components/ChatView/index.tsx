@@ -2287,7 +2287,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
       />
       {headerStatus ? (
         <div
-          className="thinking-shimmer truncate text-ui-base font-semibold tracking-[-0.02em] text-foreground-subtle"
+          className="thinking-shimmer truncate text-ui-base font-semibold text-foreground-subtle"
           role="status"
           aria-live="polite"
         >

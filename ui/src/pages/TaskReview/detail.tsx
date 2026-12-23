@@ -105,7 +105,7 @@ export default function TaskReviewDetailPage() {
               <ArrowLeft className="size-4" />
               复盘记录
             </Button>
-            <h1 className="truncate text-display-md font-semibold leading-tight tracking-[-0.02em]">
+            <h1 className="truncate text-display-md font-semibold leading-tight">
               {job?.title || "任务复盘"}
             </h1>
             <p className="mt-2 truncate text-ui-sm text-chat-text-soft">

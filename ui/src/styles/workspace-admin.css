@@ -90,7 +90,8 @@
   margin: 0;
   color: var(--apple-label);
   font: 600 32px/1.15 var(--font-ui);
-  letter-spacing: -0.02em;
+  /* 中文页面标题字距归零，理由见 global.css h1-h3（2026-12-23）。 */
+  letter-spacing: 0;
 }
 
 .workspace-admin-description {

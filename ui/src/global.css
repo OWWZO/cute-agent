@@ -892,13 +892,19 @@ body {
       box-shadow var(--duration-feedback) var(--ease-out-quart),
       transform var(--duration-press) ease-out;
   }
-  button:not(:disabled):active,
+  /* 侧栏会话行（data-session-row-button）排除按压缩放：整行中文标题
+     跟着 scale 会糊字形重叠，按压反馈由行底色 active:bg-fill-2 承担。 */
+  button:not(:disabled):not([data-session-row-button]):active,
   [role="button"]:active,
   [role="tab"]:active {
     transform: scale(0.97);
   }
+  /* 中文标题字距归零（2026-12-23）：-0.02em 是拉丁/SF Pro 大标题的
+     收紧量，套到雅黑中文会让字形粘连重叠。页面 lang=zh-CN，标题默认
+     中文；纯拉丁 Logo/数字在组件里显式 tracking-[-0.02em] 保留
+     （门禁 ALLOW 登记），小标题 -0.01em 一档不受影响。 */
   h1, h2, h3 {
-    letter-spacing: -0.02em;
+    letter-spacing: 0;
     font-weight: 600;
   }
   /* 粗指针（触屏）统一放大热区到 44px：桌面指针优先的 28px 下限 /

@@ -38,24 +38,27 @@ Cute 是一个**工作台**，不是一个橱窗。界面本身就是能力的�
 
 上游最值得抄的是**字距纪律**，与产品类型无关，是纯字体工艺。
 
-### 1.1 展示轨 — 负字距
+### 1.1 展示轨 — 中文标题字距归零（2026-12-23 修订）
 
-大字号标题用负字距收紧。这是"Apple tight"质感的来源。
-
-**统一值：`tracking-[-0.02em]`。禁止使用 Tailwind 内置的 `tracking-tight`（-0.025em）**——
-两套并存会导致同类标题观感不一致。
+大字号标题用负字距收紧是拉丁/SF Pro 的字体工艺；`-0.02em` 套到雅黑中文
+会让字形粘连重叠（2026-12-23 实测，global.css h1–h3 与生图大标题）。
+页面 `lang=zh-CN`、标题默认中文，**中文标题字距一律归零**；纯拉丁
+Logo/数字（如侧栏「Cute」、DataChat 数值）才可保留 `-0.02em`，
+并在 `check-design-tokens.mjs` 的 ALLOW 登记。禁止 Tailwind 内置
+`tracking-tight`（-0.025em），门禁一并拦截 `tracking-[-0.02em]` 与
+CSS `letter-spacing: -0.02em`。
 
 | 场景 | 字号 | 字距 | 权重 |
 |---|---|---|---|
-| 欢迎页主标题 | 48px | `-0.02em` | 500 |
-| 工作区标题 / 页面 H1 | 32–36px | `-0.02em` | 600 |
-| 分区标题 H2 | 22px | `-0.02em` | 600 |
+| 欢迎页主标题 | 48px | `0` | 500 |
+| 工作区标题 / 页面 H1 | 32–36px | `0` | 600 |
+| 分区标题 H2 | 22px | `0` | 600 |
 | 会话标题 | 15–16px | `-0.01em` | 600 |
-| `font-semibold` 的 14–18px 强调文字 | — | `-0.02em` | 600 |
+| `font-semibold` 的 14–18px 强调文字 | — | `0`（小标题可 `-0.01em`） | 600 |
 
 **规则**：
 
-- ≥ 19px 的标题必须收字距
+- ≥ 19px 的中文标题字距必须为 0，不得收字距
 - 禁止在 ≤ 14px 的**正文**上使用负字距（会糊）
 - **`font-mono` 一律不收**——等宽字体收紧会破坏字符对齐
 - `text-ui-sm`(12px) 及以下的正文不收
@@ -337,7 +340,7 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 | 维度 | 实测 | 规范要求 | 差距 |
 |---|---|---|---|
 | **字号刻度** | ✅ 已收敛 | 走 `text-ui-*` 刻度 | **已完成**：209 处任意值归并（11px→10/12、13/12/14/10/16/18px→对应刻度、15px→`--content-font-size`） |
-| **负字距** | ✅ 已系统化 | 统一 `tracking-[-0.02em]` | **已完成**：14 处 `tracking-tight` 归一；`font-mono` 与 12px 正文按规则排除 |
+| **负字距** | ✅ 已系统化 | 中文标题归零，拉丁/数字才 `-0.02em` | **2026-12-23 修订**：原统一 `tracking-[-0.02em]` 套雅黑中文粘连，全仓中文标题已归零、门禁拦截回潮，Logo/数字例外登记 |
 | **Display 轨刻度** | ✅ 已建立 | 标题字号走 `text-display-*` | **已完成**：7 档（22/32/36/40/42/44/48px），10 处使用；与界面刻度分离，不随 `--ui-font-size` 缩放 |
 | **单一强调色** | ✅ 已达成 | 唯一交互色 | 唯一源头是 `--color-action`；`--brand`/`--icon-blue`/`--accent-primary` 直接使用 **0 处** |
 | **状态色误用** | ✅ 复查完成 | 状态色只表状态 | 5 处 danger hover 全为删除操作的危险态，**合法**；无 success 色误用 |
@@ -404,7 +407,7 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 
 | 项 | 理由 |
 |---|---|
-| **排版双轨制**（Display 负字距 / Text 字距≈0） | 与产品类型无关，纯字体工艺 |
+| **排版双轨制**（Display 字距纪律 / Text 字距≈0） | 纯字体工艺，但负字距只适用于拉丁，中文标题归零（§1.1，2026-12-23） |
 | **单一强调色纪律**（一个蓝管所有交互） | 直接压住"每个模块一个色"的常见病 |
 | **无边框、靠表面色差分层** | 工作台同样受用，比一堆 1px 边框干净（但保留可交互边框，见 §3.2） |
 | **`{token.refs}` 写法 + Known Gaps 章节** | 这套方法论比具体内容值钱 |
@@ -539,7 +542,7 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
   `text-ui-sm`(12px) + label-2, section heads `text-ui-caption`/600.
   ui primitives use `text-ui-*` only (native Tailwind sizes banned by
   check:tokens); radius by role per ladder above (card 18, dialog 22, chip 8).
-  page title 32/600/-0.02em, section title 17/600.
+  page title 32/600/letter-spacing 0 for zh (-0.02em Latin logo/numeric only), section title 17/600.
 - `--apple-label-3` (#86868b, ~3.5:1 on white) is for >=14px or decorative
   text only; small meta/hint text uses `--apple-label-2`.
 - Auth page uses main `components/ui` button/input/label; Liquid Glass is

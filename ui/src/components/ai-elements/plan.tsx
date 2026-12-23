@@ -98,7 +98,7 @@ export const PlanTitle = ({ children, className, ...props }: PlanTitleProps) => 
   return (
     <CardTitle
       className={cn(
-        "text-[length:var(--content-font-size)] font-semibold leading-snug tracking-[-0.02em] text-chat-text",
+        "text-[length:var(--content-font-size)] font-semibold leading-snug text-chat-text",
         className
       )}
       data-slot="plan-title"

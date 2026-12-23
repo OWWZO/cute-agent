@@ -265,6 +265,7 @@ function SessionTreeBranch({
         )}
         <button
           type="button"
+          data-session-row-button
           aria-current={childActive ? "true" : undefined}
           onClick={() => onSelectSession(child)}
           onMouseEnter={() => setChildHovered(true)}

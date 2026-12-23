@@ -122,7 +122,7 @@ function Panel({
     >
       <div className="flex items-start justify-between gap-4 px-5 pb-3 pt-5 sm:px-7 sm:pt-7">
         <div>
-          <h2 className="flex items-center gap-2 text-ui-xl font-semibold tracking-[-0.02em] text-chat-text">
+          <h2 className="flex items-center gap-2 text-ui-xl font-semibold text-chat-text">
             {icon}
             {title}
           </h2>
@@ -154,7 +154,7 @@ function Metric({
         {icon}
         {label}
       </div>
-      <div className="mt-1.5 truncate text-ui-xl font-semibold tracking-[-0.02em] text-chat-text">
+      <div className="mt-1.5 truncate text-ui-xl font-semibold text-chat-text">
         {value}
       </div>
     </div>
@@ -764,7 +764,7 @@ export function TaskReviewReport({ job }: { job: TaskReviewJob }) {
               </span>
             ) : null}
           </div>
-          <h1 className="mt-4 max-w-3xl text-display-sm font-semibold leading-[1.25] tracking-[-0.02em] text-chat-text sm:text-display-md">
+          <h1 className="mt-4 max-w-3xl text-display-sm font-semibold leading-[1.25] text-chat-text sm:text-display-md">
             {completion.summary}
           </h1>
           <div className="mt-6 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">

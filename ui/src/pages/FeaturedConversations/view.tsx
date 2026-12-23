@@ -49,7 +49,7 @@ export function FeaturedConversationsView(
               <Sparkles className="h-3.5 w-3.5" />
               {PUBLIC_CASES_LABEL}
             </div>
-            <h1 className="text-display-lg font-semibold tracking-[-0.02em] text-chat-text sm:text-display-2xl">
+            <h1 className="text-display-lg font-semibold text-chat-text sm:text-display-2xl">
               {FEATURED_CONVERSATIONS_TITLE}
             </h1>
             <p className="mt-2 max-w-[48ch] text-ui-base leading-7 text-chat-text-muted">

@@ -891,7 +891,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                 <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-chat-surface-soft text-chat-text-muted">
                   <Search className="h-5 w-5" />
                 </div>
-                <h2 className="mt-5 text-display-sm font-semibold tracking-[-0.02em] text-chat-text">
+                <h2 className="mt-5 text-display-sm font-semibold text-chat-text">
                   输入问题，开始检索
                 </h2>
                 <p className="mt-2 max-w-[42ch] text-ui-base leading-7 text-chat-text-muted">

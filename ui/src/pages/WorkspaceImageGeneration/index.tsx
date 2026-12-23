@@ -290,7 +290,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[var(--container-content)] px-5 pb-16 pt-14 sm:px-8 sm:pt-16">
-          <h1 className="text-display-xl font-semibold tracking-[-0.02em] text-text sm:text-display-3xl">
+          <h1 className="text-display-xl font-semibold text-text sm:text-display-3xl">
             生图
           </h1>
           <p className="mt-2 text-ui-caption text-text-muted">
@@ -450,7 +450,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
           {myImages.length > 0 || isGenerating ? (
             <section className="mt-12">
               <div className="mb-4 flex items-center justify-between gap-3">
-                <h2 className="text-ui-xl font-semibold tracking-[-0.02em] text-text">
+                <h2 className="text-ui-xl font-semibold text-text">
                   我的图片
                 </h2>
                 <Button variant="plain" size="sm"

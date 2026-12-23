@@ -63,7 +63,7 @@ export function NarrativeReportPanel({
               <BookOpenText className="size-4" />
               Agent 综合复盘报告
             </div>
-            <h2 className="mt-2 text-display-sm font-semibold leading-[1.32] tracking-[-0.02em] text-chat-text">
+            <h2 className="mt-2 text-display-sm font-semibold leading-[1.32] text-chat-text">
               {narrative.headline}
             </h2>
           </div>
@@ -105,7 +105,7 @@ export function NarrativeReportPanel({
           <section className="mb-7">
             <div className="mb-3 flex flex-wrap items-end justify-between gap-2 px-1">
               <div>
-                <h3 className="text-ui-xl font-semibold tracking-[-0.02em] text-chat-text">
+                <h3 className="text-ui-xl font-semibold text-chat-text">
                   开发者行动项
                 </h3>
                 <p className="mt-1 text-ui-sm leading-5 text-chat-text-soft">
