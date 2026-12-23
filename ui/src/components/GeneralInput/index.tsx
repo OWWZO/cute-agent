@@ -63,7 +63,13 @@ type Props = {
    * 任务进行中注入指导（控制面，不开新 run）。
    * 提供后 busy 时仍可输入并发送，走 inject 而非 send。
    */
-  onInject?: (text: string) => void | Promise<void>;
+  /**
+   * 返回 false/"held" 表示没送达：输入框保留原文，不清空。
+   * 返回 true/undefined/"new_run" 视为已接手（new_run 由调用方改走正常发送）。
+   */
+  onInject?: (
+    text: string
+  ) => void | boolean | "new_run" | "held" | Promise<void | boolean | "new_run" | "held">;
   size: string;
   product?: CHAT.Product;
   collaborationMode?: CollaborationMode;
@@ -532,11 +538,18 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
         toast.warning("任务进行中暂不支持发送附件，请等待本轮结束后发送");
         return;
       }
-      void Promise.resolve(onInject(messageWithContexts));
-      setSentPulse((v) => v + 1);
-      applyQuestion("");
-      setForcePlanMode(false);
-      promptContexts.clear();
+      // ACK 前不清输入：注入失败/held 时原文还留在框里，用户改完可重发。
+      void Promise.resolve(onInject(messageWithContexts)).then((outcome) => {
+        if (outcome === false || outcome === "held") {
+          return;
+        }
+        setSentPulse((v) => v + 1);
+        if (questionRef.current.trim() === trimmed) {
+          applyQuestion("");
+        }
+        setForcePlanMode(false);
+        promptContexts.clear();
+      });
       return;
     }
     if (busy) {

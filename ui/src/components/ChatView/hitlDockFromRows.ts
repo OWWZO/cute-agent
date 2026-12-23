@@ -23,6 +23,8 @@ export type HitlDockFromRows = {
   slot: HitlDockSlot;
   /** 行里出现过的全部 HITL 卡片，按发生顺序；供计划条复用同一份事实。 */
   models: HitlCardModel[];
+  /** 全部仍在等待用户的 HITL（按发生顺序），dock 头计数/切换用。 */
+  pendingModels: HitlCardModel[];
   desktopModel?: DesktopHitlCardModel;
   askModel?: AskUserHitlCardModel;
   approvalModel?: PlanApprovalHitlCardModel;
@@ -83,6 +85,13 @@ export function resolveHitlDockFromRows(
     }
   }
 
+  const pendingModels = models.filter((model) => {
+    const statePending = pendingRowIds
+      ? pendingRowIds.has(model.rowId)
+      : undefined;
+    return statePending === undefined ? model.pending : statePending;
+  });
+
   const slot: HitlDockSlot = desktopModel
     ? "desktop"
     : askModel
@@ -94,6 +103,7 @@ export function resolveHitlDockFromRows(
   return {
     slot,
     models,
+    pendingModels,
     desktopModel,
     askModel,
     approvalModel,

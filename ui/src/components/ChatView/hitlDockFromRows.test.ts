@@ -207,3 +207,43 @@ describe("hitlDockFromRows", () => {
     expect(settled.slot).toBe("composer");
   });
 });
+
+describe("hitlDockFromRows pendingModels", () => {
+  it("lists every pending interaction for count and switching", () => {
+    const dock = resolveHitlDockFromRows([
+      turn([
+        row(
+          {
+            interactionType: "ask_user_question",
+            questionId: "q-1",
+            hitlStatus: "pending",
+          },
+          { rowId: "hitl:q1", createdAt: "2026-12-23T10:00:00Z" }
+        ),
+        row(
+          {
+            interactionType: "plan_approval",
+            approvalId: "pa-1",
+            planContent: "1. step",
+            hitlStatus: "pending",
+          },
+          { rowId: "hitl:pa1", createdAt: "2026-12-23T10:01:00Z" }
+        ),
+        row(
+          {
+            interactionType: "ask_user_question",
+            questionId: "q-done",
+            hitlStatus: "answered",
+            resolved: true,
+          },
+          { rowId: "hitl:done", status: "COMPLETED" }
+        ),
+      ]),
+    ]);
+    expect(dock.pendingModels.map((model) => model.kind)).toEqual([
+      "ask_user",
+      "plan_approval",
+    ]);
+    expect(dock.pendingModels[0].createdAt).toBe("2026-12-23T10:00:00Z");
+  });
+});

@@ -11,6 +11,7 @@ function approvalModel(
     kind: "plan_approval",
     rowId: "hitl:pa-1",
     identity: "plan_approval:pa-1",
+    createdAt: "2026-12-23T10:00:00Z",
     pending: true,
     settled: false,
     approvalId: "pa-1",

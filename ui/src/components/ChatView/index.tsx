@@ -149,6 +149,24 @@ import { resolveConversationDisplayTitle } from "@/utils/conversationTitle";
 import { toolLabel } from "@/components/Dialogue/tools/toolMeta";
 import { resolveDeepSearchReport } from "@/utils/deepSearchReport";
 
+const HITL_KIND_LABEL: Record<string, string> = {
+  ask_user: "提问",
+  plan_approval: "计划审批",
+  desktop_control: "桌面操作",
+};
+
+function formatHitlWaiting(createdAt: string, nowMs: number): string {
+  const startMs = Date.parse(createdAt);
+  if (!Number.isFinite(startMs) || nowMs <= startMs) {
+    return "";
+  }
+  const seconds = Math.floor((nowMs - startMs) / 1000);
+  if (seconds < 60) return `已等待 ${seconds} 秒`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `已等待 ${minutes} 分钟`;
+  return `已等待 ${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分钟`;
+}
+
 type ChatViewApi = {
   openFile: (file: CHAT.TFile) => void;
 };
@@ -785,6 +803,38 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const autoOpenedAgentRef = useRef("");
   const lastAutoOpenedDesktopControlRef = useRef("");
   const [composerDraft, setComposerDraft] = useState<string | null>(null);
+  const [selectedHitlIdentity, setSelectedHitlIdentity] = useState<string | null>(null);
+  const [dockQueueOpen, setDockQueueOpen] = useState(false);
+  const [dockQueueText, setDockQueueText] = useState("");
+  const [dockQueueSending, setDockQueueSending] = useState(false);
+  const [hitlNowMs, setHitlNowMs] = useState(() => Date.now());
+  const inputDraftRef = useRef(inputDraft);
+  inputDraftRef.current = inputDraft;
+  /**
+   * 没发出去的消息回填输入框；已有草稿时不覆盖，给恢复按钮让用户拍板。
+   */
+  const handleRestoreDraft = useMemoizedFn((text: string, reason: string) => {
+    const trimmed = (text || "").trim();
+    if (!trimmed) {
+      toast.warning(reason);
+      return;
+    }
+    if (!inputDraftRef.current.trim()) {
+      setComposerDraft(trimmed);
+      onInputDraftChange?.(trimmed);
+      toast.warning(reason);
+      return;
+    }
+    toast.warning(reason, {
+      action: {
+        label: "恢复到输入框",
+        onClick: () => {
+          setComposerDraft(trimmed);
+          onInputDraftChange?.(trimmed);
+        },
+      },
+    });
+  });
   const lastTurnKeyRef = useRef("");
   const [autoSubmitMessage, setAutoSubmitMessage] = useState<{
     id: number;
@@ -851,6 +901,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
     stopActiveRun,
     stopping,
     injectActiveRun,
+    pendingRoutingChoice,
+    resolveRoutingChoice,
     sendMessage,
   } = useConversationStream({
     conversation,
@@ -877,6 +929,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     onSessionTitleChanged,
     canonicalRunSettled,
     canonicalRunStatus,
+    onRestoreDraft: handleRestoreDraft,
     canonicalRequestIds: projectedTurnRequestIds.at(-1),
   });
 
@@ -1836,9 +1889,42 @@ const ChatView: CuteType.FC<Props> = (props) => {
         : null,
     [mainProjection.sessionState, mainProjection.turns, mainRowsMode]
   );
-  const hitlDockSlot = rowHitlDock?.slot ?? "composer";
-  const pendingAskModel = rowHitlDock?.askModel;
-  const pendingDesktopModel = rowHitlDock?.desktopModel;
+  const pendingHitlModels = rowHitlDock?.pendingModels ?? [];
+  const selectedHitlModel =
+    pendingHitlModels.find(
+      (model) => model.identity === selectedHitlIdentity
+    ) ?? null;
+  const effectiveHitlModel =
+    selectedHitlModel ??
+    rowHitlDock?.desktopModel ??
+    rowHitlDock?.askModel ??
+    rowHitlDock?.approvalModel ??
+    null;
+  const hitlDockSlot = effectiveHitlModel
+    ? effectiveHitlModel.kind === "desktop_control"
+      ? "desktop"
+      : effectiveHitlModel.kind === "ask_user"
+        ? "ask"
+        : "approval"
+    : "composer";
+  const pendingAskModel =
+    effectiveHitlModel?.kind === "ask_user" ? effectiveHitlModel : undefined;
+  const pendingDesktopModel =
+    effectiveHitlModel?.kind === "desktop_control"
+      ? effectiveHitlModel
+      : undefined;
+  const effectiveApprovalModel =
+    effectiveHitlModel?.kind === "plan_approval"
+      ? effectiveHitlModel
+      : rowHitlDock?.approvalModel;
+  useEffect(() => {
+    if (!pendingHitlModels.length) {
+      return;
+    }
+    setHitlNowMs(Date.now());
+    const timer = window.setInterval(() => setHitlNowMs(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, [pendingHitlModels.length]);
   const pendingDesktopStreamUrl = pendingDesktopModel?.streamUrl || "";
   const pendingDesktopPreviewKey = pendingDesktopStreamUrl
     ? pendingDesktopModel?.identity || pendingDesktopStreamUrl
@@ -2278,7 +2364,40 @@ const ChatView: CuteType.FC<Props> = (props) => {
     );
   });
 
-  /** Composer 堆栈：任务条常驻；pending HITL 替换 Composer（后台子 Agent 入口在右上角面板 + 输入框徽标） */
+  /**
+   * HITL dock 下的排队输入：等待拍板期间也能先写下一条。
+   * 能注入就走 inject（失败/held 保留原文），否则走正常发送由服务端裁决。
+   */
+  const sendDockQueueMessage = useMemoizedFn(async () => {
+    const text = dockQueueText.trim();
+    if (!text || dockQueueSending) {
+      return;
+    }
+    setDockQueueSending(true);
+    try {
+      if (authoritativeCanStop) {
+        const outcome = await injectActiveRun(text);
+        if (outcome === "new_run") {
+          sendMessage(buildMessageInput(text));
+          setDockQueueText("");
+          setDockQueueOpen(false);
+        } else if (outcome === true) {
+          setDockQueueText("");
+          setDockQueueOpen(false);
+          toast.success("已送达 Agent");
+        }
+        // false / held：原文保留在折叠输入里，不丢。
+      } else {
+        sendMessage(buildMessageInput(text));
+        setDockQueueText("");
+        setDockQueueOpen(false);
+      }
+    } finally {
+      setDockQueueSending(false);
+    }
+  });
+
+  /** Composer 堆栈：任务条常驻；pending HITL 替换 Composer，但 dock 下常驻控制条保留停止/排队。 */
   const renderComposerStack = (inputKey: string) => (
     <>
       <SessionQueueBar
@@ -2293,6 +2412,81 @@ const ChatView: CuteType.FC<Props> = (props) => {
         turns={mainProjection.turns}
         sessionTasks={conversation.sessionTasks}
       />
+      {pendingRoutingChoice ? (
+        <div
+          className="mb-2 rounded-xl border border-border bg-popover px-3 py-2"
+          data-testid="routing-choice-bar"
+          role="alertdialog"
+          aria-label="队列里还有已暂停的消息"
+        >
+          <p className="text-ui-base text-foreground">
+            队列里还有 {pendingRoutingChoice.queueSize} 条已暂停的消息，发送前请选择如何处理。
+          </p>
+          <p className="mt-1 line-clamp-2 text-ui-sm text-foreground-subtle">
+            待发送：{pendingRoutingChoice.messagePreview}
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => resolveRoutingChoice("keep")}
+              className="rounded-full bg-brand px-3 py-1 text-ui-base text-foreground-inverse transition-colors hover:bg-brand/80"
+            >
+              保留并发送
+            </button>
+            <button
+              type="button"
+              onClick={() => resolveRoutingChoice("clear")}
+              className="rounded-full border border-destructive/40 px-3 py-1 text-ui-base text-destructive transition-colors hover:bg-destructive hover:text-destructive-foreground"
+            >
+              清空已暂停消息后发送
+            </button>
+            <button
+              type="button"
+              onClick={() => resolveRoutingChoice("cancel")}
+              className="rounded-full px-3 py-1 text-ui-base text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
+            >
+              取消发送
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {effectiveHitlModel ? (
+        <div
+          className="mb-1 flex flex-wrap items-center gap-2 px-1"
+          data-testid="hitl-dock-header"
+        >
+          <span className="text-ui-sm font-semibold text-foreground">
+            {pendingHitlModels.length > 1
+              ? `还有 ${pendingHitlModels.length} 个待处理`
+              : "待处理"}
+          </span>
+          {formatHitlWaiting(effectiveHitlModel.createdAt, hitlNowMs) ? (
+            <span className="text-ui-sm tabular-nums text-foreground-subtle">
+              {formatHitlWaiting(effectiveHitlModel.createdAt, hitlNowMs)}
+            </span>
+          ) : null}
+          {pendingHitlModels.length > 1
+            ? pendingHitlModels.map((model, index) => (
+                <button
+                  key={model.identity}
+                  type="button"
+                  aria-pressed={model.identity === effectiveHitlModel.identity}
+                  onClick={() => setSelectedHitlIdentity(model.identity)}
+                  className={
+                    model.identity === effectiveHitlModel.identity
+                      ? "rounded-full bg-brand px-2 py-1 text-ui-sm text-foreground-inverse"
+                      : "rounded-full border border-border px-2 py-1 text-ui-sm text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
+                  }
+                >
+                  {index + 1}. {HITL_KIND_LABEL[model.kind] || model.kind}
+                  {formatHitlWaiting(model.createdAt, hitlNowMs)
+                    ? ` · ${formatHitlWaiting(model.createdAt, hitlNowMs).replace("已等待 ", "")}`
+                    : ""}
+                </button>
+              ))
+            : null}
+        </div>
+      ) : null}
       {hitlDockSlot === "desktop" && pendingDesktopModel ? (
         <div className="mb-1" data-testid="hitl-dock-desktop">
           <DesktopControlCard model={pendingDesktopModel} />
@@ -2304,7 +2498,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
       ) : hitlDockSlot === "approval" ? (
         <div className="mb-1" data-testid="hitl-dock-approval">
           <PlanComposerBar
-            approval={rowHitlDock?.approvalModel}
+            approval={effectiveApprovalModel}
             structuredPlan={plan}
             loading={loading}
           />
@@ -2312,7 +2506,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
       ) : (
         <>
           <PlanComposerBar
-            approval={rowHitlDock?.approvalModel}
+            approval={effectiveApprovalModel}
             structuredPlan={plan}
             loading={loading}
           />
@@ -2331,12 +2525,13 @@ const ChatView: CuteType.FC<Props> = (props) => {
             stopping={stopping}
             onInject={
               authoritativeCanStop
-                ? (text) => {
-                    void injectActiveRun(text).then((outcome) => {
-                      if (outcome === "new_run") {
-                        sendMessage(buildMessageInput(text));
-                      }
-                    });
+                ? async (text) => {
+                    const outcome = await injectActiveRun(text);
+                    if (outcome === "new_run") {
+                      sendMessage(buildMessageInput(text));
+                      return true;
+                    }
+                    return outcome;
                   }
                 : undefined
             }
@@ -2366,6 +2561,70 @@ const ChatView: CuteType.FC<Props> = (props) => {
           />
         </>
       )}
+      {hitlDockSlot !== "composer" ? (
+        <div
+          className="mt-1 rounded-xl border border-border/60 bg-popover/80 px-3 py-2"
+          data-testid="hitl-dock-control-bar"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            {authoritativeCanStop ? (
+              <button
+                type="button"
+                disabled={stopping}
+                onClick={stopAuthoritativeRun}
+                aria-label={stopping ? "停止中" : "停止生成"}
+                aria-busy={stopping || undefined}
+                data-testid="hitl-dock-stop"
+                className="flex h-8 items-center gap-2 rounded-full px-3 text-ui-caption text-destructive transition-colors hover:bg-destructive hover:text-destructive-foreground disabled:cursor-wait disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:text-destructive"
+              >
+                <span className="block size-2.5 shrink-0 rounded-xs bg-current" />
+                <span>{stopping ? "停止中…" : "停止"}</span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              aria-expanded={dockQueueOpen}
+              onClick={() => setDockQueueOpen((value) => !value)}
+              className="rounded-full px-3 py-1 text-ui-base text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
+            >
+              {dockQueueOpen ? "收起排队输入" : "排队一条消息"}
+            </button>
+            <span className="text-ui-sm text-foreground-subtle">
+              等待处理期间也能停止，或先写下一条
+            </span>
+          </div>
+          {dockQueueOpen ? (
+            <div className="mt-2 flex items-end gap-2">
+              <textarea
+                rows={2}
+                value={dockQueueText}
+                onChange={(event) => setDockQueueText(event.target.value)}
+                onKeyDown={(event) => {
+                  if (
+                    event.key === "Enter" &&
+                    !event.shiftKey &&
+                    !event.nativeEvent.isComposing
+                  ) {
+                    event.preventDefault();
+                    void sendDockQueueMessage();
+                  }
+                }}
+                placeholder="写下一条，发送后由服务端排队或作为指导送达…"
+                aria-label="排队一条消息"
+                className="min-h-10 w-full min-w-0 flex-1 resize-none rounded-lg border border-border bg-transparent px-3 py-2 text-ui-base text-foreground outline-none placeholder:text-foreground-subtle focus-visible:shadow-[var(--focus-ring)]"
+              />
+              <button
+                type="button"
+                disabled={!dockQueueText.trim() || dockQueueSending}
+                onClick={() => void sendDockQueueMessage()}
+                className="shrink-0 rounded-full bg-brand px-3 py-2 text-ui-base text-foreground-inverse transition-colors hover:bg-brand/80 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {dockQueueSending ? "发送中…" : "发送"}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </>
   );
 

@@ -10,6 +10,8 @@ export type AskUserHitlCardModel = {
   kind: "ask_user";
   rowId: string;
   identity: string;
+  /** 行创建时间（ISO），供 dock 显示已等待时长。 */
+  createdAt: string;
   pending: boolean;
   settled: boolean;
   questionId: string;
@@ -27,6 +29,8 @@ export type PlanApprovalHitlCardModel = {
   kind: "plan_approval";
   rowId: string;
   identity: string;
+  /** 行创建时间（ISO），供 dock 显示已等待时长。 */
+  createdAt: string;
   pending: boolean;
   settled: boolean;
   approvalId: string;
@@ -44,6 +48,8 @@ export type DesktopHitlCardModel = {
   kind: "desktop_control";
   rowId: string;
   identity: string;
+  /** 行创建时间（ISO），供 dock 显示已等待时长。 */
+  createdAt: string;
   pending: boolean;
   settled: boolean;
   controlId: string;
@@ -114,6 +120,7 @@ export function toHitlCardModel(row: HitlRow): HitlCardModel {
       kind: "plan_approval",
       rowId: row.rowId,
       identity: `${interactionType}:${approvalId}`,
+      createdAt: row.createdAt,
       pending,
       settled,
       approvalId,
@@ -137,6 +144,7 @@ export function toHitlCardModel(row: HitlRow): HitlCardModel {
       kind: "desktop_control",
       rowId: row.rowId,
       identity: `${interactionType}:${controlId}`,
+      createdAt: row.createdAt,
       pending,
       settled,
       controlId,
@@ -162,6 +170,7 @@ export function toHitlCardModel(row: HitlRow): HitlCardModel {
     kind: "ask_user",
     rowId: row.rowId,
     identity: `${interactionType}:${questionId}`,
+      createdAt: row.createdAt,
     pending,
     settled,
     questionId,

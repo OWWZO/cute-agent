@@ -105,6 +105,11 @@ type UseConversationStreamOptions = {
   canonicalRunSettled?: boolean;
   /** canonical 轮次终态；用于收口 loading 与本地 active run。 */
   canonicalRunStatus?: CHAT.RunStatus;
+  /**
+   * 消息没发出去（held/失败）时把原文交回输入框，别让用户重打。
+   * 调用方决定直接回填还是给恢复按钮（已有草稿时不能覆盖）。
+   */
+  onRestoreDraft?: (text: string, reason: string) => void;
   /** canonical 已收口轮次包含的 requestId，用于身份级防串轮。 */
   canonicalRequestIds?: readonly string[];
 };
@@ -121,6 +126,15 @@ type UseConversationStreamResult = {
   stopping: boolean;
   /** 向进行中的 run 注入用户指导（不开新 SSE） */
   injectActiveRun: (text: string, clientMessageId?: string) => Promise<boolean | "new_run" | "held">;
+  /**
+   * 停止后队列还有 HELD 消息、发送前要用户拍板时的常驻选择状态。
+   * 不用瞬时 toast：过期就丢输入、破坏性清空也不该挤在 toast 里。
+   */
+  pendingRoutingChoice: {
+    queueSize: number;
+    messagePreview: string;
+  } | null;
+  resolveRoutingChoice: (action: "clear" | "keep" | "cancel") => void;
 };
 
 const CONCURRENT_RUN_HINT =
@@ -159,6 +173,7 @@ export function useConversationStream(
     onSessionTitleChanged,
     canonicalRunSettled = false,
     canonicalRunStatus,
+    onRestoreDraft,
     canonicalRequestIds,
   } = options;
 
@@ -168,6 +183,12 @@ export function useConversationStream(
   const stoppingRef = useRef(false);
   const stoppingTimerRef = useRef<number | undefined>(undefined);
   const [pendingSubmissions, setPendingSubmissions] = useState<Record<string, string>>({});
+  const [pendingRoutingChoice, setPendingRoutingChoice] = useState<{
+    inputInfo: CHAT.TInputInfo;
+    heldIds: string[];
+    queueSize: number;
+    sessionId: string;
+  } | null>(null);
   /** 首条消息被服务端接受后自增，触发常驻控制流重新评估建连时机。 */
   const conversationIdRef = useRef(conversation.id);
   const conversationRef = useRef(conversation);
@@ -764,54 +785,13 @@ export function useConversationStream(
           .sessions[baseConversation.sessionId]?.state?.queue.items
           .filter((item) => item.state === "HELD")
           .map((item) => item.itemId) ?? [];
-      toast("队列里还有已暂停的消息", {
-        description: `共 ${routing.queueSize} 条。发送前请选择如何处理。`,
-        duration: 15000,
-        action: {
-          label: "清空后发送",
-          onClick: () => {
-            void (async () => {
-              try {
-                for (const itemId of heldIds) {
-                  const result = await sessionInboxApi.cancel(
-                    baseConversation.sessionId,
-                    itemId
-                  );
-                  if (result?.accepted === false) {
-                    throw new Error(result.message || "清空队列失败");
-                  }
-                }
-              } catch (error) {
-                toast.error(
-                  error instanceof Error ? error.message : "清空队列失败"
-                );
-                return;
-              }
-              sendMessage(inputInfo, injectRetryDepth, undefined, "clear");
-            })();
-          },
-        },
-        cancel: {
-          label: "保留并发送",
-          onClick: () => {
-            void (async () => {
-              try {
-                const result = await sessionInboxApi.resume(
-                  baseConversation.sessionId
-                );
-                if (result?.accepted === false) {
-                  throw new Error(result.message || "恢复队列失败");
-                }
-              } catch (error) {
-                toast.error(
-                  error instanceof Error ? error.message : "恢复队列失败"
-                );
-                return;
-              }
-              sendMessage(inputInfo, injectRetryDepth, undefined, "keep");
-            })();
-          },
-        },
+      // 常驻选择条（ChatView 渲染）：消息先扣在这里，用户不选就一直等，
+      // 不会像 15 秒 toast 那样过期丢输入。
+      setPendingRoutingChoice({
+        inputInfo,
+        heldIds,
+        queueSize: routing.queueSize,
+        sessionId: baseConversation.sessionId,
       });
       return;
     }
@@ -938,7 +918,7 @@ export function useConversationStream(
             false
           );
           rollbackBeforeStreamOpened();
-          toast.warning(HELD_MESSAGE_HINT);
+          onRestoreDraft?.(message, HELD_MESSAGE_HINT);
           return;
         }
         pendingCommandRegistry.resolveAccepted(
@@ -1024,7 +1004,7 @@ export function useConversationStream(
                 false
               );
               rollbackBeforeStreamOpened();
-              toast.warning(HELD_MESSAGE_HINT);
+              onRestoreDraft?.(message, HELD_MESSAGE_HINT);
               return;
             }
             if (data && data.accepted === true) {
@@ -1051,23 +1031,20 @@ export function useConversationStream(
             console.warn("concurrent run inject fallback failed", injectError);
           }
           rollbackBeforeStreamOpened();
-          toast.warning(messageText || CONCURRENT_RUN_HINT);
+          onRestoreDraft?.(message, messageText || CONCURRENT_RUN_HINT);
           return;
         }
-        if (concurrent) {
-          settleOptimisticCommand(
-            baseConversation.sessionId,
-            commandId,
-            false
-          );
-          toast.warning(messageText || CONCURRENT_RUN_HINT);
-        } else {
-          settleOptimisticCommand(
-            baseConversation.sessionId,
-            commandId,
-            false
-          );
-        }
+        settleOptimisticCommand(
+          baseConversation.sessionId,
+          commandId,
+          false
+        );
+        onRestoreDraft?.(
+          message,
+          concurrent
+            ? messageText || CONCURRENT_RUN_HINT
+            : "消息发送失败，已恢复到输入框"
+        );
         failBeforeStreamOpened();
         return;
       }
@@ -1177,6 +1154,47 @@ export function useConversationStream(
     }
   });
 
+  const resolveRoutingChoice = useMemoizedFn(
+    (action: "clear" | "keep" | "cancel") => {
+      const choice = pendingRoutingChoice;
+      if (!choice) {
+        return;
+      }
+      setPendingRoutingChoice(null);
+      if (action === "cancel") {
+        onRestoreDraft?.(choice.inputInfo.message, "已取消发送，消息已恢复到输入框");
+        return;
+      }
+      void (async () => {
+        try {
+          if (action === "clear") {
+            for (const itemId of choice.heldIds) {
+              const result = await sessionInboxApi.cancel(
+                choice.sessionId,
+                itemId
+              );
+              if (result?.accepted === false) {
+                throw new Error(result.message || "清空队列失败");
+              }
+            }
+          } else {
+            const result = await sessionInboxApi.resume(choice.sessionId);
+            if (result?.accepted === false) {
+              throw new Error(result.message || "恢复队列失败");
+            }
+          }
+        } catch (error) {
+          onRestoreDraft?.(
+            choice.inputInfo.message,
+            error instanceof Error ? error.message : "处理队列失败，消息已恢复到输入框"
+          );
+          return;
+        }
+        sendMessage(choice.inputInfo, 0, undefined, action);
+      })();
+    }
+  );
+
   return {
     activeRunState,
     setActiveRunState,
@@ -1186,5 +1204,12 @@ export function useConversationStream(
     stopActiveRun,
     stopping,
     injectActiveRun,
+    pendingRoutingChoice: pendingRoutingChoice
+      ? {
+          queueSize: pendingRoutingChoice.queueSize,
+          messagePreview: pendingRoutingChoice.inputInfo.message,
+        }
+      : null,
+    resolveRoutingChoice,
   };
 }
