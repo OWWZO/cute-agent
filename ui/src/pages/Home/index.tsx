@@ -348,6 +348,26 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     "sessions"
   );
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  // 桌面侧栏图标栏（P2）：双栏工作区时收成 64px 给内容让宽；
+  // 偏好落 localStorage，移动抽屉永远展开、不读这个状态。
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("cute-sidebar-collapsed") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleSidebarCollapsed = useCallback(() => {
+    setSidebarCollapsed((previous) => {
+      const next = !previous;
+      try {
+        window.localStorage.setItem("cute-sidebar-collapsed", next ? "1" : "0");
+      } catch {
+        // 隐私模式写不进也只影响下次恢复，不挡本次切换。
+      }
+      return next;
+    });
+  }, []);
   const [workspaceImmersive, setWorkspaceImmersive] = useState(false);
   const [workspaceTaskFiles, setWorkspaceTaskFiles] = useState<CHAT.TFile[]>([]);
   const [selectedTaskFileKey, setSelectedTaskFileKey] = useState("");
@@ -1684,10 +1704,16 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
           className={
             workspaceImmersive
               ? "cute-immersive-sidebar w-0 min-w-0 overflow-hidden opacity-0 pointer-events-none transition-[width,opacity] duration-[var(--duration-slow)]"
-              : "cute-immersive-sidebar hidden h-full w-[var(--apple-sidebar-width)] shrink-0 transition-[width,opacity] duration-[var(--duration-slow)] lg:block"
+              : sidebarCollapsed
+                ? "cute-immersive-sidebar hidden h-full w-16 shrink-0 transition-[width,opacity] duration-[var(--duration-slow)] lg:block"
+                : "cute-immersive-sidebar hidden h-full w-[var(--apple-sidebar-width)] shrink-0 transition-[width,opacity] duration-[var(--duration-slow)] lg:block"
           }
         >
-          <ConversationSidebar {...sidebarSharedProps} />
+          <ConversationSidebar
+            {...sidebarSharedProps}
+            collapsed={sidebarCollapsed}
+            onToggleCollapsed={toggleSidebarCollapsed}
+          />
         </div>
 
         <AnimatePresence>

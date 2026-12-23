@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { formatTabRelativeTime, rankTabSearch, scoreTabSearch } from "./workspaceTabsModel";
+import {
+  formatTabRelativeTime,
+  presentWorkspaceTabCategories,
+  rankTabSearch,
+  scoreTabSearch,
+  workspaceTabCategory,
+} from "./workspaceTabsModel";
 
 const NOW = Date.parse("2026-01-01T12:00:00Z");
 
@@ -89,5 +95,29 @@ describe("formatTabRelativeTime", () => {
   it("时间戳缺失或非法时返回空串（调用方据此不渲染这一段）", () => {
     expect(formatTabRelativeTime(undefined, NOW)).toBe("");
     expect(formatTabRelativeTime(Number.NaN, NOW)).toBe("");
+  });
+});
+
+describe("workspaceTabCategory", () => {
+  it("集群/文件/浏览器三类，缺省 kind 是文件", () => {
+    expect(workspaceTabCategory("agent")).toBe("cluster");
+    expect(workspaceTabCategory("session-tree")).toBe("cluster");
+    expect(workspaceTabCategory("session")).toBe("cluster");
+    expect(workspaceTabCategory("task")).toBe("cluster");
+    expect(workspaceTabCategory("desktop")).toBe("browser");
+    expect(workspaceTabCategory("source")).toBe("files");
+    expect(workspaceTabCategory("workspace-home")).toBe("files");
+    expect(workspaceTabCategory(undefined)).toBe("files");
+  });
+
+  it("分段只保留真有 tab 的类并计数，顺序固定", () => {
+    expect(presentWorkspaceTabCategories(["agent", undefined, "task"])).toEqual([
+      { key: "cluster", label: "集群", count: 2 },
+      { key: "files", label: "文件", count: 1 },
+    ]);
+    expect(presentWorkspaceTabCategories([undefined])).toEqual([
+      { key: "files", label: "文件", count: 1 },
+    ]);
+    expect(presentWorkspaceTabCategories([])).toEqual([]);
   });
 });

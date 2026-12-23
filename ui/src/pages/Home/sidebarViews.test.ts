@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { buildHomeViewPath, isSidebarView, readViewFromSearch } from "./sidebarViews";
+import {
+  buildHomeViewPath,
+  isSidebarView,
+  readViewFromSearch,
+  SIDEBAR_NAV_GROUPS,
+  SIDEBAR_VIEWS,
+} from "./sidebarViews";
 
 describe("sidebarViews", () => {
   it("reads a known view from query", () => {
@@ -23,6 +29,17 @@ describe("sidebarViews", () => {
     expect(isSidebarView("channels")).toBe(true);
     expect(isSidebarView("unknown")).toBe(false);
     expect(isSidebarView(null)).toBe(false);
+  });
+
+  it("groups every view exactly once, workspace first", () => {
+    const grouped = SIDEBAR_NAV_GROUPS.flatMap((group) => [...group.views]);
+    expect([...grouped].sort()).toEqual([...SIDEBAR_VIEWS].sort());
+    expect(new Set(grouped).size).toBe(grouped.length);
+    expect(SIDEBAR_NAV_GROUPS.map((group) => group.label)).toEqual([
+      "工作空间",
+      "智能体",
+      "会话",
+    ]);
   });
 
   it("round-trips the channels view", () => {

@@ -112,6 +112,11 @@ import {
   type WorkspaceTabViewMode,
 } from "./workspaceTabStateCache";
 import { mergeFileTabWithCatalog } from "./fileTabFreshness";
+import {
+  presentWorkspaceTabCategories,
+  workspaceTabCategory,
+  type WorkspaceTabCategory,
+} from "./workspaceTabsModel";
 import { useWorkspaceFilePreviewWatch } from "./useWorkspaceFilePreviewWatch";
 
 // ZCode PreviewPane.tsx:1596-1605 —— 头部操作一律 ghost 图标按钮：rounded-lg、
@@ -377,6 +382,11 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
   const [selectedKey, setSelectedKey] = useState<string>(
     () => readWorkspaceTabState(workspaceStateKey).selectedKey
   );
+  // 面包屑下钻目标（P2）：点父级目录 → 打开文件总览并展开到该目录。
+  const [homeFocusPath, setHomeFocusPath] = useState<{
+    path: string;
+    nonce: number;
+  } | null>(null);
   const [reloadGeneration, setReloadGeneration] = useState(0);
   /**
    * 手动 stat 得到的版本覆盖。
@@ -1151,6 +1161,25 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
    * 没有 tab 时由工作区首页兜底，不再产生空白面板。
    */
   const paneMode = resolveWorkspacePaneMode(selectedTab);
+  // Contextual 分段（P2）：只有同时开着两类以上 tab 时才出现，
+  // 点段跳到该类最近打开的 tab；tab 条本身不重排、不隐藏。
+  const tabCategories = presentWorkspaceTabCategories(
+    files.map((tab) => (tab as { kind?: string }).kind)
+  );
+  const activeTabCategory = selectedTab
+    ? workspaceTabCategory((selectedTab as { kind?: string }).kind)
+    : null;
+  const jumpToTabCategory = (category: WorkspaceTabCategory) => {
+    const target = [...files]
+      .reverse()
+      .find(
+        (tab) =>
+          workspaceTabCategory((tab as { kind?: string }).kind) === category
+      );
+    if (target) {
+      selectTab(workspaceTabKey(target));
+    }
+  };
   const rawPreviewUrl = toFilePreviewUrl(
     selectedFile?.previewUrl || selectedFile?.url || ""
   );
@@ -1362,6 +1391,34 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
           ZCode `AnimatedSidePanePanel.tsx:946` 的 TabsList 是
           `border-b border-border/50 bg-transparent` —— **半透明分隔线 + 无底色**。
           全量 `border-border` 配 `bg-surface/30` 会把这一行画成一条明显的横杠。 */}
+      {tabCategories.length > 1 ? (
+        <div
+          role="group"
+          aria-label="工作区分类"
+          className="flex shrink-0 items-center gap-1 px-3 pt-2"
+          data-testid="workspace-tab-categories"
+        >
+          {tabCategories.map((category) => (
+            <button
+              key={category.key}
+              type="button"
+              aria-pressed={activeTabCategory === category.key}
+              onClick={() => jumpToTabCategory(category.key)}
+              className={cn(
+                "inline-flex h-7 items-center gap-1 rounded-lg px-2 text-ui-sm transition-colors",
+                activeTabCategory === category.key
+                  ? "bg-selected text-foreground"
+                  : "text-foreground-subtle hover:bg-surface-hover hover:text-foreground"
+              )}
+            >
+              {category.label}
+              <span className="tabular-nums text-foreground-subtle">
+                {category.count}
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className="cute-workspace-toolbar flex h-10 shrink-0 items-center px-3">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           {/* 最左固定位：返回上一个标签页。关闭标签后的相邻落点不会写入历史。 */}
@@ -1598,6 +1655,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
       >
         {paneMode === "workspace-home" || paneMode === "empty" ? (
           <WorkspaceHomePanel
+            focusPath={homeFocusPath}
             files={catalog}
             sessionId={workspaceSessionId || workspaceStateKey}
             active={active}
@@ -1664,7 +1722,24 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
               <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto text-ui-base text-foreground-subtle [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {fileCrumb.parents.map((segment, index) => (
                   <Fragment key={`${segment}-${index}`}>
-                    <span className="shrink-0">{segment}</span>
+                    <button
+                      type="button"
+                      className="shrink-0 rounded-sm px-1 transition-colors hover:bg-surface-hover hover:text-foreground"
+                      aria-label={`在文件总览中打开目录 ${fileCrumb.parents
+                        .slice(0, index + 1)
+                        .join("/")}`}
+                      onClick={() => {
+                        setHomeFocusPath({
+                          path: fileCrumb.parents
+                            .slice(0, index + 1)
+                            .join("/"),
+                          nonce: Date.now(),
+                        });
+                        openWorkspaceHomeInTab();
+                      }}
+                    >
+                      {segment}
+                    </button>
                     <ChevronRightIcon className="size-3.5 shrink-0 text-foreground-subtlest" />
                   </Fragment>
                 ))}

@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react";
+import { memo, useEffect, useMemo } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { FolderTree } from "lucide-react";
 
@@ -14,6 +14,8 @@ type WorkspaceHomePanelProps = {
   files?: WorkspaceFileItem[];
   sessionId?: string;
   active?: boolean;
+  /** 面包屑下钻目标目录；nonce 变化即重新定位（同目录重复点也生效）。 */
+  focusPath?: { path: string; nonce: number } | null;
   onOpenFile: (file: WorkspaceFileItem) => void;
 };
 
@@ -21,6 +23,7 @@ const WorkspaceHomePanel = memo(function WorkspaceHomePanel({
   files = [],
   sessionId,
   active = true,
+  focusPath,
   onOpenFile,
 }: WorkspaceHomePanelProps) {
   const browser = useWorkspaceDirectoryBrowser({
@@ -28,6 +31,13 @@ const WorkspaceHomePanel = memo(function WorkspaceHomePanel({
     enabled: Boolean(sessionId) && active,
   });
   const fallbackTree = useMemo(() => buildWorkspaceTree(files), [files]);
+  useEffect(() => {
+    if (focusPath && sessionId) {
+      browser.revealDirectory(focusPath.path);
+    }
+    // 只认 nonce：同目录重复下钻也要重新展开（用户可能手动收起过）。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusPath?.nonce, sessionId]);
   const useDirectoryBrowser = Boolean(sessionId);
   const tree = useDirectoryBrowser ? browser.nodes : fallbackTree;
   const hasItems = tree.length > 0;

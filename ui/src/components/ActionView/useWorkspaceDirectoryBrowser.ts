@@ -373,6 +373,33 @@ export function useWorkspaceDirectoryBrowser(params: {
     [ensureDirectory, setExpandedPaths]
   );
 
+  /**
+   * 面包屑下钻（P2）：把目标目录的每一级祖先展开并确保已加载，
+   * 文件树直接定位到该目录；空路径只保证根已加载。
+   */
+  const revealDirectory = useCallback(
+    (rawPath: string) => {
+      const path = normalizeDirectoryPath(rawPath);
+      void ensureDirectory("");
+      if (!path) {
+        return;
+      }
+      const parts = path.split("/").filter(Boolean);
+      const prefixes = parts.map((_, index) =>
+        parts.slice(0, index + 1).join("/")
+      );
+      setExpandedPaths((prev) => {
+        const next = new Set(prev);
+        for (const prefix of prefixes) next.add(prefix);
+        return next.size === prev.size ? prev : next;
+      });
+      for (const prefix of prefixes) {
+        void ensureDirectory(prefix);
+      }
+    },
+    [ensureDirectory, setExpandedPaths]
+  );
+
   const watchedDirectoryPaths = useMemo(
     () => new Set(["", ...expandedPaths]),
     [expandedPaths]
@@ -463,6 +490,7 @@ export function useWorkspaceDirectoryBrowser(params: {
     rootTruncated: rootLayer?.truncated ?? false,
     rootTotal: rootLayer?.total ?? 0,
     ensureDirectory,
+    revealDirectory,
     refreshDirectory,
     refreshLoadedDirectories,
   };

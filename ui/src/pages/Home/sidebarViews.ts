@@ -22,6 +22,34 @@ export const SIDEBAR_VIEWS = [
 
 export type SidebarView = (typeof SIDEBAR_VIEWS)[number];
 
+/**
+ * 导航按使用频率分组（P2）：高频工作空间在前，智能体配置居中，
+ * 会话复盘类靠后、与下方会话列表同区。分组只决定侧栏排布，
+ * view 枚举与 URL 换算不变；新增 view 必须落进且只落进一组
+ * （sidebarViews.test 全覆盖断言防漏）。
+ */
+export const SIDEBAR_NAV_GROUPS = [
+  {
+    key: "workspace",
+    label: "工作空间",
+    views: ["chat", "mrag", "image-generation", "featured"],
+  },
+  {
+    key: "agents",
+    label: "智能体",
+    views: ["sub-agents", "models", "capabilities", "tools", "channels"],
+  },
+  {
+    key: "sessions",
+    label: "会话",
+    views: ["task-review"],
+  },
+] as const satisfies readonly {
+  key: string;
+  label: string;
+  views: readonly SidebarView[];
+}[];
+
 const VIEW_QUERY_KEY = "view";
 const DEFAULT_SIDEBAR_VIEW: SidebarView = "chat";
 

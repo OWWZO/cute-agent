@@ -108,3 +108,51 @@ export function formatTabRelativeTime(
   }
   return `${Math.floor(hours / 24)} 天`;
 }
+
+/**
+ * 工作区 Contextual 分段（P2）：tab 按「在看什么」归三类——
+ * 集群（子智能体/会话树/会话轨迹/任务）、文件（产物/source/总览）、
+ * 浏览器（桌面实时预览）。当前没有终端 tab 类型，不造空段；
+ * 以后真有终端 tab 时在这里加一类即可。
+ * kind 缺省即产物文件（WorkspaceFileItem 的 kind 可省略）。
+ */
+export type WorkspaceTabCategory = "cluster" | "files" | "browser";
+
+export const WORKSPACE_TAB_CATEGORIES: readonly {
+  key: WorkspaceTabCategory;
+  label: string;
+}[] = [
+  { key: "cluster", label: "集群" },
+  { key: "files", label: "文件" },
+  { key: "browser", label: "浏览器" },
+];
+
+export function workspaceTabCategory(
+  kind: string | undefined
+): WorkspaceTabCategory {
+  switch (kind) {
+    case "agent":
+    case "session-tree":
+    case "session":
+    case "task":
+      return "cluster";
+    case "desktop":
+      return "browser";
+    default:
+      return "files";
+  }
+}
+
+/** 只保留真有 tab 的段（Contextual：单类时整条分段不出现）。 */
+export function presentWorkspaceTabCategories(
+  kinds: readonly (string | undefined)[]
+): { key: WorkspaceTabCategory; label: string; count: number }[] {
+  const counts = new Map<WorkspaceTabCategory, number>();
+  for (const kind of kinds) {
+    const category = workspaceTabCategory(kind);
+    counts.set(category, (counts.get(category) ?? 0) + 1);
+  }
+  return WORKSPACE_TAB_CATEGORIES.filter((c) => counts.has(c.key)).map(
+    (c) => ({ ...c, count: counts.get(c.key) ?? 0 })
+  );
+}

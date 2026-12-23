@@ -29,6 +29,8 @@ import {
   Network,
   Monitor,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   Pin,
   Sun,
@@ -75,7 +77,7 @@ import {
   resolveGlobalShortcut,
 } from "./KeyboardShortcuts";
 import { canFeatureConversationSession } from "./featuredConversationAdminModel";
-import type { SidebarView } from "./sidebarViews";
+import { SIDEBAR_NAV_GROUPS, type SidebarView } from "./sidebarViews";
 import { useSessionTree, type SessionTreeApi } from "./useSessionTree";
 import {
   estimateSidebarRowSize,
@@ -111,7 +113,7 @@ function channelBadgeLabel(session: ConversationSessionItem) {
  * mergeRecentSessions 实时合并、跨标签页靠 index-changed 刷新列表）。
  * 选中态只靠行底色表达，圆点不再兼任选中指示。
  */
-function sessionStatusDot(session: ConversationSessionItem): {
+export function sessionStatusDot(session: ConversationSessionItem): {
   className: string;
   label: string;
 } {
@@ -211,6 +213,8 @@ const navItems: NavItem[] = [
     icon: ClipboardCheck,
   },
 ];
+
+const navItemByKey = new Map(navItems.map((item) => [item.key, item]));
 
 /**
  * 侧栏行 / 导航项的底色判定。
@@ -536,6 +540,9 @@ type ConversationSidebarProps = {
   onSelectTaskFile?: (file: WorkspaceFileItem) => void;
   onRefreshTaskFiles?: () => void;
   onRequestClose?: () => void;
+  /** 桌面图标栏模式（64px）：只留图标 + 真实状态点，移动抽屉不传。 */
+  collapsed?: boolean;
+  onToggleCollapsed?: () => void;
   onLogout: () => void;
   onOpenAgentTree?: (session: ConversationSessionItem) => void;
   onRenameSession?: (sessionId: string, title: string) => Promise<void> | void;
@@ -576,6 +583,8 @@ const ConversationSidebar = memo(function ConversationSidebar(
     onSelectTaskFile,
     onRefreshTaskFiles,
     onRequestClose,
+    collapsed = false,
+    onToggleCollapsed,
     onOpenAgentTree,
     onRenameSession,
     onPinSession,
@@ -1371,6 +1380,169 @@ const ConversationSidebar = memo(function ConversationSidebar(
     !reduce && "transition-[grid-template-rows,opacity] duration-[var(--duration-dropdown)] ease-[var(--ease-out)]"
   );
 
+  // 图标栏（P2）：双栏工作区时把侧栏收成 64px，只留高频入口与
+  // 会话真实状态点；灰底与展开态同源（bg-chat-nav 实色结构面）。
+  // 搜索/命令面板仍可达：搜索先展开再开搜索框，⌘K 不受影响。
+  if (collapsed && onToggleCollapsed && !isTaskFilesPanel) {
+    const railBtn = (key: string, active: boolean) =>
+      cn(
+        "relative inline-flex size-10 items-center justify-center rounded-lg transition-colors",
+        sidebarRowStateClassName({
+          isActive: active,
+          isHovered: hoveredChromeKey === key,
+        })
+      );
+    return (
+      <div
+        className="flex h-full w-full min-w-0 flex-col items-center overflow-x-hidden overflow-y-auto border-r-[0.5px] border-chat-border bg-chat-nav py-2 scrollbar-thin"
+        data-sidebar-collapsed="true"
+      >
+        <SimpleTooltip label="展开侧栏" side="right">
+          <button
+            type="button"
+            onClick={onToggleCollapsed}
+            {...chromeHoverProps("expand-sidebar")}
+            className={railBtn("expand-sidebar", false)}
+            aria-label="展开侧栏"
+            aria-expanded={false}
+          >
+            <PanelLeftOpen className="h-[18px] w-[18px]" />
+          </button>
+        </SimpleTooltip>
+        <SimpleTooltip label="新建任务" side="right">
+          <button
+            type="button"
+            onClick={handleNewChat}
+            {...chromeHoverProps("rail-new-chat")}
+            className={railBtn("rail-new-chat", false)}
+            aria-label="新建任务"
+          >
+            <SquarePen className="h-[18px] w-[18px]" />
+          </button>
+        </SimpleTooltip>
+        <SimpleTooltip label="搜索会话" side="right">
+          <button
+            type="button"
+            onClick={() => {
+              onToggleCollapsed();
+              handleSearchToggle();
+            }}
+            {...chromeHoverProps("rail-search")}
+            className={railBtn("rail-search", false)}
+            aria-label="搜索会话"
+          >
+            <Search className="h-[18px] w-[18px]" />
+          </button>
+        </SimpleTooltip>
+        <div className="my-2 h-px w-6 bg-chat-border" aria-hidden />
+        <nav aria-label="主导航" className="flex flex-col items-center gap-1">
+          {SIDEBAR_NAV_GROUPS.map((group) => (
+            <div
+              key={group.key}
+              role="group"
+              aria-label={group.label}
+              className="flex flex-col items-center gap-1"
+            >
+              {group.views.map((view) => {
+                const item = navItemByKey.get(view);
+                if (!item) return null;
+                const Icon = item.icon;
+                return (
+                  <SimpleTooltip key={view} label={item.label} side="right">
+                    <button
+                      type="button"
+                      onClick={() => handleChangeView(view)}
+                      {...chromeHoverProps(`rail-nav:${view}`)}
+                      className={railBtn(
+                        `rail-nav:${view}`,
+                        activeView === view
+                      )}
+                      aria-label={item.label}
+                      aria-current={activeView === view ? "page" : undefined}
+                    >
+                      <Icon className="h-[18px] w-[18px]" />
+                    </button>
+                  </SimpleTooltip>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+        <div className="my-2 h-px w-6 bg-chat-border" aria-hidden />
+        <div
+          className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto scrollbar-thin"
+          aria-label="最近会话状态"
+        >
+          {recentSessions.slice(0, 12).map((session) => {
+            const dot = sessionStatusDot(session);
+            const title = session.title?.trim() || "未命名会话";
+            return (
+              <SimpleTooltip
+                key={session.sessionId}
+                label={`${title} · ${dot.label}`}
+                side="right"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleSelectSession(session)}
+                  {...chromeHoverProps(`rail-session:${session.sessionId}`)}
+                  className={cn(
+                    "inline-flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors",
+                    sidebarRowStateClassName({
+                      isActive: session.sessionId === selectedSessionId,
+                      isHovered:
+                        hoveredChromeKey ===
+                        `rail-session:${session.sessionId}`,
+                    })
+                  )}
+                  aria-label={`${title}，${dot.label}`}
+                >
+                  <span
+                    className={cn(
+                      "size-2 rounded-full border",
+                      dot.className,
+                      // 展开态已完成去噪成透明点；图标栏没有标题，
+                      // 状态点是唯一信息，空闲/完成也要看得见。
+                      dot.className.includes("bg-transparent") &&
+                        "bg-chat-text-muted/50"
+                    )}
+                    aria-hidden
+                  />
+                </button>
+              </SimpleTooltip>
+            );
+          })}
+        </div>
+        <SimpleTooltip label="退出登录" side="right">
+          <button
+            type="button"
+            onClick={onLogout}
+            {...chromeHoverProps("rail-logout")}
+            className={railBtn("rail-logout", false)}
+            aria-label="退出登录"
+          >
+            <LogOut className="h-[18px] w-[18px]" />
+          </button>
+        </SimpleTooltip>
+        <CommandPalette
+          open={paletteOpen}
+          onOpenChange={handlePaletteOpenChange}
+          commands={paletteCommands}
+          recentSessions={recentSessions}
+          searchResults={searchResults}
+          searchLoading={searchLoading}
+          searchError={searchError}
+          onSearchSessions={onSearchSessions}
+          onSelectSession={handleSelectSession}
+        />
+        <KeyboardShortcutsDialog
+          open={shortcutsOpen}
+          onOpenChange={setShortcutsOpen}
+        />
+      </div>
+    );
+  }
+
   return (
     // 侧栏用 --chat-nav 实色：它是与内容区并列的结构面，不是浮层。
     // 半透明 + 模糊只在真正浮起的层（移动端抽屉遮罩）上才有意义；
@@ -1382,6 +1554,25 @@ const ConversationSidebar = memo(function ConversationSidebar(
           Cute
         </div>
         <div className="flex items-center gap-0.5">
+          {onToggleCollapsed ? (
+            <SimpleTooltip label="收起侧栏">
+              <button
+                type="button"
+                onClick={onToggleCollapsed}
+                {...chromeHoverProps("collapse-sidebar")}
+                className={cn(
+                  "inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors",
+                  hoveredChromeKey === "collapse-sidebar"
+                    ? "bg-sidebar-hover text-chat-text"
+                    : "text-chat-text-soft"
+                )}
+                aria-label="收起侧栏"
+                aria-expanded={true}
+              >
+                <PanelLeftClose className="h-[18px] w-[18px]" />
+              </button>
+            </SimpleTooltip>
+          ) : null}
           {!isTaskFilesPanel ? (
             <>
               <SimpleTooltip label="搜索会话">
@@ -1504,32 +1695,45 @@ const ConversationSidebar = memo(function ConversationSidebar(
         </div>
       ) : (
         <>
-          {/* 导航区：两列网格。10 项单列占 360px，矮窗口下会话列表
-              只剩 1-3 条；两列 5 行省约 190px 还给会话列表。 */}
-          <div className="grid shrink-0 grid-cols-2 gap-0.5 px-2 py-1">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeView === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => handleChangeView(item.key)}
-                  {...chromeHoverProps(`nav:${item.key}`)}
-                  className={cn(
-                    "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-ui-caption font-medium transition-colors",
-                    sidebarRowStateClassName({
-                      isActive,
-                      isHovered: hoveredChromeKey === `nav:${item.key}`,
-                    })
-                  )}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span className="min-w-0 truncate">{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          {/* 导航区（P2）：按频率分组（工作空间/智能体/会话），
+              组内仍两列网格省纵向空间还给会话列表；组头只做
+              扫读锚点，不可点、不折叠。 */}
+          <nav aria-label="主导航" className="shrink-0 px-2 py-1">
+            {SIDEBAR_NAV_GROUPS.map((group) => (
+              <div key={group.key} role="group" aria-label={group.label}>
+                <div className="px-2 pb-1 pt-2 text-ui-sm font-normal text-chat-text-soft">
+                  {group.label}
+                </div>
+                <div className="grid grid-cols-2 gap-0.5">
+                  {group.views.map((view) => {
+                    const item = navItemByKey.get(view);
+                    if (!item) return null;
+                    const Icon = item.icon;
+                    const isActive = activeView === view;
+                    return (
+                      <button
+                        key={view}
+                        type="button"
+                        onClick={() => handleChangeView(view)}
+                        {...chromeHoverProps(`nav:${view}`)}
+                        className={cn(
+                          "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-ui-caption font-medium transition-colors",
+                          sidebarRowStateClassName({
+                            isActive,
+                            isHovered: hoveredChromeKey === `nav:${view}`,
+                          })
+                        )}
+                        aria-current={isActive ? "page" : undefined}
+                      >
+                        <Icon className="h-4 w-4 shrink-0" />
+                        <span className="min-w-0 truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </nav>
 
           {/* 最近会话 */}
           <div className="flex min-h-0 flex-1 flex-col px-2 pt-3">
