@@ -272,6 +272,12 @@ type Props = {
   onOpenTaskFiles?: () => void;
   /** 沉浸模式变化：Home 用来收起/展开左侧会话栏 */
   onFocusModeChange?: (immersive: boolean) => void;
+  /**
+   * 首发 FLIP 窗口内的 shared layout 身份（Home 按 sessionId 下发，
+   * 窗口结束即收回）。为空时底部输入框不参与 layout 动画，日常
+   * 拖拽工作区 / 输入增高不被弹簧追赶。
+   */
+  composerFlipLayoutId?: string;
 };
 
 type TaskTabLiveState = {
@@ -614,6 +620,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     onRegisterApi,
     onOpenTaskFiles,
     onFocusModeChange,
+    composerFlipLayoutId,
   } = props;
 
   const isClusterConversation = conversation.collaborationMode === "cluster";
@@ -1962,6 +1969,28 @@ const ChatView: CuteType.FC<Props> = (props) => {
         ? "ask"
         : "approval"
     : "composer";
+  // 首发 FLIP 落点后把焦点交给底部输入框，空间连续也包括键盘连续：
+  // 欢迎页 textarea 随退场卸载，不接焦点用户打字会落到 body。
+  // 审批 / 提问 / 桌面操作占 dock 时不抢焦点（审批期间不许发消息的
+  // 既有逻辑不变），且每个 flip 只接一次，之后不跟用户抢。
+  const composerFlipFocusRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!composerFlipLayoutId || readOnly) {
+      return;
+    }
+    if (composerFlipFocusRef.current === composerFlipLayoutId) {
+      return;
+    }
+    composerFlipFocusRef.current = composerFlipLayoutId;
+    if (hitlDockSlot !== "composer") {
+      return;
+    }
+    document
+      .querySelector<HTMLTextAreaElement>(
+        '[data-composer-dock="true"] textarea'
+      )
+      ?.focus({ preventScroll: true });
+  }, [composerFlipLayoutId, hitlDockSlot, readOnly]);
   const pendingAskModel =
     effectiveHitlModel?.kind === "ask_user" ? effectiveHitlModel : undefined;
   const pendingDesktopModel =
@@ -2574,6 +2603,16 @@ const ChatView: CuteType.FC<Props> = (props) => {
             structuredPlan={plan}
             loading={loading}
           />
+          {/* Shared Layout lead：首发窗口内与欢迎页居中输入框同
+              layoutId，位置 + 尺寸一起 morph 到 dock；窗口外
+              layoutId 为 undefined，完全不参与 layout 动画。工具栏
+              按钮保持全展开，本层不收拢任何按钮。 */}
+          <motion.div
+            layout={composerFlipLayoutId ? true : undefined}
+            layoutId={composerFlipLayoutId}
+            transition={{ layout: SPRING_GENTLE }}
+            data-composer-layout-id={composerFlipLayoutId}
+          >
           <GeneralInput
             key={inputKey}
             sessionId={conversation.sessionId}
@@ -2624,6 +2663,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
               })
             }
           />
+          </motion.div>
         </>
       )}
     </>
@@ -3188,15 +3228,20 @@ const ChatView: CuteType.FC<Props> = (props) => {
 
               {!readOnly ? (
                 <motion.div
-                  // 从欢迎页切到对话页时，composer 从下方轻轻就位：
-                  // 两页的输入区宽高与位置本就接近，弹簧收尾让过渡读作
-                  // 「同一个输入框沉到页脚」，而不是「换了一屏」。
+                  // 首发 FLIP 时 dock 本身不再做入场位移：输入框由
+                  // shared layout 从欢迎页居中位置沉到这里，dock 再
+                  // 叠一层 y/opacity 只会让落点发飘。非首发进入
+                  // （打开历史会话）保留原来的下方轻轻就位。
                   // reduced-motion 由 CSS 的 motion-reduce 兜底（见 className），
                   // 不在这里读 hook，避免测试环境的 motion mock 缺 useReducedMotion。
-                  initial={{
-                    y: 12,
-                    opacity: 0,
-                  }}
+                  initial={
+                    composerFlipLayoutId
+                      ? false
+                      : {
+                          y: 12,
+                          opacity: 0,
+                        }
+                  }
                   animate={{
                     y: 0,
                     opacity: 1,

@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { Menu } from "lucide-react";
 import ChatView from "@/components/ChatView";
 import Loading from "@/components/ActionPanel/Loading";
@@ -105,6 +105,10 @@ import {
   type SidebarView,
 } from "./sidebarViews";
 import WelcomeView from "./WelcomeView";
+import {
+  COMPOSER_FLIP_WINDOW_MS,
+  resolveComposerFlipLayoutId,
+} from "@/components/GeneralInput/composerLayout";
 import ConversationSidebar from "./ConversationSidebar";
 import AgentTreeDialog from "./AgentTreeDialog";
 import {
@@ -149,6 +153,25 @@ const WorkspaceContent: CuteType.FC<{
     <Suspense fallback={<WorkspaceLoading />}>{children}</Suspense>
   </div>
 );
+
+/**
+ * 退场视图的输入隔离：欢迎页 ↔ 对话页交叉淡入期间两棵树短暂共存，
+ * 退场那棵必须立刻 inert + 移出无障碍树，否则旧输入框还能接收
+ * 键盘并把消息提交到旧会话（旧版 mode="wait" 靠先卸载躲开这一点，
+ * 但那也让 shared layout 无从交叉）。useIsPresent 在退场开始时翻转。
+ */
+const PresenceInert: CuteType.FC<{ children: ReactNode }> = ({ children }) => {
+  const isPresent = useIsPresent();
+  return (
+    <div
+      className="h-full min-h-0 w-full"
+      inert={!isPresent ? true : undefined}
+      aria-hidden={!isPresent || undefined}
+    >
+      {children}
+    </div>
+  );
+};
 
 const EMPTY_INPUT: CHAT.TInputInfo = {
   message: "",
@@ -451,6 +474,22 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   }, []);
   const [featuredEntryId, setFeaturedEntryId] = useState("");
   const [inputInfo, setInputInfo] = useState<CHAT.TInputInfo>(EMPTY_INPUT);
+  /**
+   * 首发 FLIP 的会话：欢迎页提交首条消息时记下，Chat 侧据此在短
+   * 窗口内给底部输入框挂与欢迎页相同的 layoutId；窗口结束收回。
+   */
+  const [composerFlipSessionId, setComposerFlipSessionId] = useState<
+    string | null
+  >(null);
+  useEffect(() => {
+    if (!composerFlipSessionId) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setComposerFlipSessionId(null);
+    }, COMPOSER_FLIP_WINDOW_MS);
+    return () => window.clearTimeout(timer);
+  }, [composerFlipSessionId]);
   const [agentProfiles, setAgentProfiles] = useState<AgentProfileOption[]>([
     GENERAL_AGENT_PROFILE,
   ]);
@@ -697,38 +736,55 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       hasConversationContent(currentConversation) ||
       inputInfo.message.length > 0);
   const { reduce: reduceMotion } = useMotionConfig();
+  const composerFlipLayoutId = resolveComposerFlipLayoutId(
+    composerFlipSessionId,
+    currentConversation.sessionId,
+    reduceMotion
+  );
   /**
-   * 欢迎页 ↔ 对话页的整屏切换。
+   * 欢迎页 ↔ 对话页的整屏切换：真交叉淡入 + 输入框 Shared Layout。
    *
-   * 不做真交叉淡入：欢迎态靠外层容器滚动（绝对定位叠层会打断滚动高度），
-   * 且旧视图输入框只要还挂载就可能接收下一次输入并提交到旧会话。
-   * 退场零时长、进场 180ms 淡入上浮，总时长约 180ms —— 旧版
-   * mode="wait" 出 220 + 进 220 ≈ 440ms，高频切换明显拖沓。
+   * 两视图绝对定位叠层共存 180ms：标题/推荐淡出、消息淡入的同时，
+   * 同 sessionId 的输入框靠 layoutId 从居中平滑沉到对话页底部，
+   * 空间连续。退场树由 PresenceInert 立刻 inert，旧输入框收不到
+   * 键盘、不会把消息提交到旧会话；欢迎页滚动在 WelcomeView 内部，
+   * 叠层不打断滚动高度。进出都压在 180ms 一档，高频切换不拖沓，
+   * 输入框的弹簧行程可以略长于整屏淡入。
+   * 首发时对话页只淡入不带 y 位移，避免祖先 transform 让 FLIP
+   * 落点发飘；打开历史会话仍保留原来的淡入上浮。
    */
   const viewMotion = reduceMotion
     ? {
         initial: { opacity: 0 },
         animate: { opacity: 1 },
-        exit: { opacity: 0, transition: { duration: 0 } },
+        exit: {
+          opacity: 0,
+          transition: { duration: DURATION.reduced, ease: EASE_OUT },
+        },
         transition: { duration: DURATION.reduced, ease: EASE_OUT },
       }
     : {
         initial: { opacity: 0, y: 6 },
         animate: { opacity: 1, y: 0 },
-        exit: { opacity: 0, transition: { duration: 0 } },
+        exit: { opacity: 0, transition: DURATION_QUICK },
         transition: DURATION_QUICK,
       };
-  const chatViewMotion = {
-    ...viewMotion,
-    exit: { opacity: 0, transition: { duration: 0 } },
-  };
+  const chatViewMotion =
+    !reduceMotion && composerFlipLayoutId
+      ? {
+          initial: { opacity: 0 },
+          animate: { opacity: 1 },
+          exit: { opacity: 0, transition: DURATION_QUICK },
+          transition: DURATION_QUICK,
+        }
+      : viewMotion;
 
   // 欢迎态 chat 是唯一需要外层滚动的视图，其余视图（含机器人/复盘）
   // 都由页面内部滚动，避免枚举漏项造成双滚动。
   const contentContainerClassName =
     activeView === "chat" && !canRenderChatView
-      ? "min-h-0 flex-1 overflow-auto"
-      : "min-h-0 flex-1 overflow-hidden";
+      ? "relative min-h-0 flex-1 overflow-auto"
+      : "relative min-h-0 flex-1 overflow-hidden";
 
   useEffect(() => {
     // Session data loads after the app has completed its silent cookie refresh.
@@ -1391,6 +1447,9 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
         mainAgentKey: nextMeta.mainAgentKey,
       };
 
+      // 首发 FLIP：与下面的已提交/inputInfo 同批 setState，ChatView
+      // 首帧挂载时底部输入框就带上与欢迎页相同的 layoutId。
+      setComposerFlipSessionId(target.sessionId || null);
       updateCurrentConversationMeta(nextMeta);
       setToolTaskFilesBySession((previous) =>
         setConversationPendingFiles(previous, target.sessionId, [])
@@ -1864,14 +1923,16 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                 <LazyChannelAdmin embedded />
               </WorkspaceContent>
             ) : (
-              <AnimatePresence mode="wait" initial={false}>
+              <AnimatePresence initial={false}>
                 {canRenderChatView ? (
                   <motion.div
                     key="chat"
-                    className="relative h-full min-h-0 w-full"
+                    className="absolute inset-0 z-10 h-full min-h-0 w-full"
                     {...chatViewMotion}
                   >
+                    <PresenceInert>
                     <ChatView
+                      composerFlipLayoutId={composerFlipLayoutId}
                       inputInfo={inputInfo}
                       inputDraft={currentInputDraft}
                       onInputDraftChange={updateCurrentInputDraft}
@@ -1890,6 +1951,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                       onOpenTaskFiles={handleOpenTaskFiles}
                       onFocusModeChange={setWorkspaceImmersive}
                     />
+                    </PresenceInert>
                     {sessionSwitchPending ? (
                       <Loading
                         loading
@@ -1903,9 +1965,10 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                 ) : (
                   <motion.div
                     key="welcome"
-                    className="h-full min-h-0 w-full"
+                    className="absolute inset-0 z-0 h-full min-h-0 w-full"
                     {...viewMotion}
                   >
+                    <PresenceInert>
                     <WelcomeView
                       currentConversation={currentConversation}
                       inputDraft={currentInputDraft}
@@ -1929,6 +1992,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                       }
                       onOpenFeaturedDetail={handleOpenFeaturedDetail}
                     />
+                    </PresenceInert>
                   </motion.div>
                 )}
               </AnimatePresence>

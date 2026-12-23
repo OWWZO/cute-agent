@@ -32,6 +32,7 @@ import youtubeIcon from "@/assets/brands/youtube.svg";
 
 import FeaturedConversationCard from "@/components/FeaturedConversationCard";
 import GeneralInput from "@/components/GeneralInput";
+import { composerLayoutId } from "@/components/GeneralInput/composerLayout";
 import { AnimatedOrb } from "@/components/chat/AnimatedOrb";
 import { KeyboardTypewriter } from "@/components/ai-elements/keyboard-typewriter";
 import type { FeaturedConversationCard as FeaturedConversationCardModel } from "@/services/featuredConversation";
@@ -135,7 +136,12 @@ function WelcomeView(props: {
     : { ...SPRING_SOFT };
 
   return (
-    <div className="h-full w-full overflow-y-auto px-6 md:px-12 lg:px-16">
+    // layoutScroll：本容器是欢迎页的滚动祖先，登记后 composer 的
+    // shared layout 测量会扣除滚动偏移，首发 FLIP 落点才准。
+    <motion.div
+      layoutScroll
+      className="h-full w-full overflow-y-auto px-6 md:px-12 lg:px-16"
+    >
       <div
         className={cn(
           // 底部安全区：内容不贴视口底边，带 home indicator 的设备再叠 inset。
@@ -294,7 +300,23 @@ function WelcomeView(props: {
             }
             className="mb-8 w-full max-w-[var(--container-composer)] lg:mb-10"
           >
-            <div className="w-full">
+            {/* Shared Layout 身份：与对话页底部输入框同 sessionId 同
+                layoutId，首发时同一输入框平滑沉到底部。欢迎侧只动画
+                位置（layout="position"），打字增高 / 分类切换不缩放
+                扭曲按钮；尺寸 morph 交给 Chat 侧的 lead 元素。 */}
+            <motion.div
+              layout="position"
+              layoutId={
+                reduce
+                  ? undefined
+                  : composerLayoutId(props.currentConversation.sessionId)
+              }
+              transition={{ layout: SPRING_GENTLE }}
+              className="w-full"
+              data-composer-layout-id={composerLayoutId(
+                props.currentConversation.sessionId
+              )}
+            >
               <GeneralInput
                 key={`welcome-input-${props.currentConversation.sessionId}`}
                 sessionId={props.currentConversation.sessionId}
@@ -317,7 +339,7 @@ function WelcomeView(props: {
                 promptSelectionRequest={props.suggestedPromptSelection}
                 send={props.onSend}
               />
-            </div>
+            </motion.div>
           </motion.div>
         </div>
 
@@ -378,7 +400,7 @@ function WelcomeView(props: {
           </motion.section>
         ) : null}
       </div>
-    </div>
+    </motion.div>
   );
 }
 

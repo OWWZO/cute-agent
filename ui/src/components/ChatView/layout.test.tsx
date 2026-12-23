@@ -10,13 +10,35 @@ const controlState = vi.hoisted(() => ({
   stop: vi.fn(),
 }));
 
-vi.mock("motion/react", () => ({
-  motion: {
-    div: ({ children, ...props }: any) => <div {...props}>{children}</div>,
-    span: ({ children, ...props }: any) => <span {...props}>{children}</span>,
-  },
-  AnimatePresence: ({ children }: any) => <>{children}</>,
-}));
+vi.mock("motion/react", () => {
+  // motion 专有 prop 不透传到 DOM，避免 React 未知属性警告淹没真失败。
+  const stripMotionProps = (props: any) => {
+    const next = { ...props };
+    for (const key of [
+      "layout",
+      "layoutId",
+      "layoutScroll",
+      "initial",
+      "animate",
+      "exit",
+      "transition",
+    ]) {
+      delete next[key];
+    }
+    return next;
+  };
+  return {
+    motion: {
+      div: ({ children, ...props }: any) => (
+        <div {...stripMotionProps(props)}>{children}</div>
+      ),
+      span: ({ children, ...props }: any) => (
+        <span {...stripMotionProps(props)}>{children}</span>
+      ),
+    },
+    AnimatePresence: ({ children }: any) => <>{children}</>,
+  };
+});
 
 vi.mock("@/utils/querySSE", () => ({default: vi.fn(),}));
 
@@ -393,6 +415,31 @@ describe("ChatView layout", () => {
     expect(html).toContain('data-general-input="true"');
     expect(html).toContain('aria-label="展开工作区"');
     expect(html).not.toContain("sticky bottom-0");
+  });
+
+  it("首发 FLIP 窗口内底部输入框带 shared layout 身份，窗口外不带", () => {
+    const flipHtml = renderToStaticMarkup(
+      <ChatView
+        inputInfo={{ message: "", collaborationMode: "normal" }}
+        product={PRODUCT}
+        conversation={createConversation()}
+        composerFlipLayoutId="composer-session-control"
+        onConversationChange={vi.fn()}
+      />
+    );
+    expect(flipHtml).toContain(
+      'data-composer-layout-id="composer-session-control"'
+    );
+
+    const plainHtml = renderToStaticMarkup(
+      <ChatView
+        inputInfo={{ message: "", collaborationMode: "normal" }}
+        product={PRODUCT}
+        conversation={createConversation()}
+        onConversationChange={vi.fn()}
+      />
+    );
+    expect(plainHtml).not.toContain("data-composer-layout-id");
   });
 
   it("new conversation hides the session files entry until content exists", () => {

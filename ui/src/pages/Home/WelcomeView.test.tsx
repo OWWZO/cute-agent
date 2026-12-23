@@ -54,6 +54,8 @@ describe("WelcomeView featured cards", () => {
       </MemoryRouter>
     );
 
+    // 欢迎页输入框带 shared layout 身份，首发时与对话页底部输入框同 id。
+    expect(html).toContain('data-composer-layout-id="composer-session-1"');
     expect(html).toContain("精品对话");
     expect(html).toContain("查看全部");
     expect(html).toContain("精品案例");
