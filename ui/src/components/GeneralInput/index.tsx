@@ -191,6 +191,8 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
       : "high"
   );
   const [forcePlanMode, setForcePlanMode] = useState(false);
+  /** 发送成功脉冲序号：只在真实 send/inject 后递增，驱动发送键一次 morph。 */
+  const [sentPulse, setSentPulse] = useState(0);
   const tempData = useRef<{ compositing?: boolean }>({});
   const inputShellRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -528,6 +530,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
         return;
       }
       void Promise.resolve(onInject(messageWithContexts));
+      setSentPulse((v) => v + 1);
       applyQuestion("");
       setForcePlanMode(false);
       promptContexts.clear();
@@ -550,6 +553,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
       })
     );
 
+    setSentPulse((v) => v + 1);
     applyQuestion("");
     setForcePlanMode(false);
     clearAttachmentUploads();
@@ -787,6 +791,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
             canSubmit={canSubmit}
             submitBlockReason={submitBlockReason}
             hasInject={Boolean(onInject)}
+            sentPulse={sentPulse}
             onStop={onStop}
             subAgentCount={subAgentCount}
             subAgentRunningCount={subAgentRunningCount}

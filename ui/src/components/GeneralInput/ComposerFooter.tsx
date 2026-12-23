@@ -54,6 +54,8 @@ export type ComposerFooterProps = {
   subAgentCount: number;
   subAgentRunningCount: number;
   onOpenSubAgents?: () => void;
+  /** 真实发送成功序号，变化时发送键播一次 morph。 */
+  sentPulse?: number;
 };
 
 const toolBtnClassName = (active?: boolean, disabled?: boolean) =>
@@ -92,6 +94,7 @@ export default function ComposerFooter({
   subAgentCount,
   subAgentRunningCount,
   onOpenSubAgents,
+  sentPulse = 0,
 }: ComposerFooterProps) {
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [thinkingMenuOpen, setThinkingMenuOpen] = useState(false);
@@ -107,6 +110,7 @@ export default function ComposerFooter({
             <span className="inline-flex">
             <PromptInputSubmit
               aria-label={busy && hasInject ? "发送指导" : "发送"}
+              data-sent-pulse={sentPulse}
               className={cn(
                 "cute-send-btn relative flex size-8 max-sm:size-9 items-center justify-center rounded-full border-0 p-0 shadow-none transition-opacity",
                 "bg-primary text-primary-foreground hover:bg-primary/80",
@@ -115,7 +119,9 @@ export default function ComposerFooter({
               disabled={!canSubmit}
               variant="ghost"
             >
-              <ArrowUpIcon className="cute-icon-swap size-[15px] stroke-[2.25]" />
+              <span key={`${busy && hasInject ? "inject" : "send"}-${sentPulse}`} className="cute-send-icon-in inline-flex">
+                <ArrowUpIcon className="cute-icon-swap size-[15px] stroke-[2.25]" />
+              </span>
             </PromptInputSubmit>
             </span>
           </TooltipTrigger>

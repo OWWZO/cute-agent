@@ -769,3 +769,21 @@
   }
 }
 }
+
+/* P1 Prompt 发送交互：高度平滑、发送图标 morph、按压回弹。
+   按钮全展开不收拢（王定版）不变。 */
+.cute-input-flat textarea.cute-composer-textarea {
+  transition: height var(--duration-feedback) var(--ease-out);
+}
+.cute-send-icon-in { animation: cute-send-icon-in var(--duration-feedback) var(--ease-spring); }
+@keyframes cute-send-icon-in {
+  from { opacity: 0; transform: translateY(4px) scale(.8); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.cute-input-flat .cute-send-btn:active:not(:disabled) { transform: scale(.92); }
+.cute-input-flat .cute-composer-tool:active:not(:disabled),
+.cute-input-flat .cute-composer-icon-button:active:not(:disabled) { transform: scale(.96); }
+@media (prefers-reduced-motion: reduce) {
+  .cute-input-flat textarea.cute-composer-textarea { transition: none; }
+  .cute-send-icon-in { animation: none; }
+}
