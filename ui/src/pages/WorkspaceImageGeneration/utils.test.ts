@@ -5,6 +5,7 @@ import {
   hasCanvasDrawing,
   mergeResultImagesByRecency,
   parseImageCreatedAt,
+  ratioForSize,
 } from "./utils";
 
 describe("hasCanvasDrawing", () => {
@@ -176,5 +177,14 @@ describe("mergeResultImagesByRecency", () => {
       "no-time.png",
       "bad-time.png",
     ]);
+  });
+});
+
+describe("ratioForSize", () => {
+  it("比例映射的 size 能反查，未知 size 不冒充比例", () => {
+    expect(ratioForSize("1024x1024")).toBe("1:1");
+    expect(ratioForSize("768x1024")).toBe("3:4");
+    expect(ratioForSize("1536x864")).toBe("16:9");
+    expect(ratioForSize("512x512")).toBeNull();
   });
 });

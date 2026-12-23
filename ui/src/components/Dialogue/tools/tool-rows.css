@@ -705,6 +705,19 @@
   background: var(--apple-separator);
 }
 
+/* P1 状态色条：展开详情左侧 2px，成功绿 / 失败红（运行中等状态保持中性导轨） */
+.cute-tool-row.is-ok .cute-tool-row-body-pad::before,
+.cute-tool-row.is-error .cute-tool-row-body-pad::before {
+  width: 2px;
+  border-radius: var(--radius-full);
+}
+.cute-tool-row.is-ok .cute-tool-row-body-pad::before {
+  background: color-mix(in srgb, var(--apple-success) 72%, transparent);
+}
+.cute-tool-row.is-error .cute-tool-row-body-pad::before {
+  background: var(--apple-danger);
+}
+
 .cute-tool-row-body-pad {
   min-height: 0;
   overflow: hidden;

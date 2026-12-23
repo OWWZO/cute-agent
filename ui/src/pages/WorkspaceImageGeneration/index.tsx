@@ -24,7 +24,9 @@ import {
 
 
 import {
+  IMAGE_RATIO_OPTIONS,
   mergeResultImagesByRecency,
+  ratioForSize,
   resolveDownloadUrl,
   resolvePreviewUrl,
 } from "./utils";
@@ -179,6 +181,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
   });
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const promptInputRef = useRef<HTMLInputElement>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const settingsRef = useRef<HTMLElement>(null);
@@ -256,6 +259,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
     }
   };
 
+  // 参数行：比例分段直写 config.size（后端真支持），模型胶囊点开设置；风格无后端参数，不做假 chips。
   return (
     <div className="relative flex h-full flex-col bg-cute-bg text-text">
       {/* top actions */}
@@ -324,6 +328,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                 }}
               />
               <input
+                ref={promptInputRef}
                 value={prompt}
                 onChange={(event) => setPrompt(event.target.value)}
                 onKeyDown={handleKeyDown}
@@ -357,6 +362,54 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                   )}
                 </Button>
               </div>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2 px-1">
+              <div
+                role="radiogroup"
+                aria-label="图片比例"
+                className="inline-flex items-center gap-1 rounded-full bg-surface-sunken p-1"
+              >
+                {IMAGE_RATIO_OPTIONS.map((option) => {
+                  const active = ratioForSize(config.size) === option.ratio;
+                  return (
+                    <button
+                      key={option.ratio}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => updateConfig("size", option.size)}
+                      className={cn(
+                        "inline-flex items-center gap-2 rounded-full px-3 py-1 text-ui-sm transition-colors",
+                        active
+                          ? "bg-surface-raised text-text shadow-sm"
+                          : "text-text-muted hover:text-text"
+                      )}
+                    >
+                      <span
+                        aria-hidden
+                        className={cn(
+                          "rounded-[5px] border",
+                          option.shapeClassName,
+                          active ? "border-action" : "border-text-muted"
+                        )}
+                      />
+                      {option.ratio}
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSettings(true)}
+                className="inline-flex max-w-full items-center gap-1 rounded-full bg-surface-sunken px-3 py-1 text-ui-sm text-text-muted transition-colors hover:text-text"
+                aria-label={`当前模型 ${config.model}，点击打开生成设置`}
+              >
+                <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                <span className="truncate">{config.model}</span>
+                <span aria-hidden>·</span>
+                <span className="shrink-0 tabular-nums">{config.size}</span>
+              </button>
             </div>
 
             {images.length > 0 ? (
@@ -481,7 +534,20 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                         url={img.url}
                         label={img.label}
                         downloadUrl={img.downloadUrl}
+                        prompt={img.prompt}
                         onPreview={setPreviewImage}
+                        onRegenerate={
+                          img.prompt?.trim()
+                            ? () => {
+                                setPrompt(img.prompt);
+                                promptInputRef.current?.focus();
+                                promptInputRef.current?.scrollIntoView({
+                                  behavior: "smooth",
+                                  block: "center",
+                                });
+                              }
+                            : undefined
+                        }
                       />
                     ))}
                   </div>

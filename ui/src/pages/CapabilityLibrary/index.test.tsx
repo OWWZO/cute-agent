@@ -103,7 +103,7 @@ describe("CapabilityLibrary", () => {
     expect(html).toContain("在线导入");
     expect(html).toContain('aria-label="刷新能力库"');
     // 首帧是骨架而不是空状态：数据没回来前不闪「暂无技能」
-    expect(html).toContain("animate-pulse");
+    expect(html).toContain("cute-skeleton");
     expect(html).not.toContain("暂无技能。上传 zip");
   });
 
@@ -114,7 +114,7 @@ describe("CapabilityLibrary", () => {
 
     expect(html).toContain("查看当前可用的技能包与 MCP 连接器。");
     expect(html).toContain("查看已注册技能的名称、说明和来源。");
-    expect(html).toContain("animate-pulse");
+    expect(html).toContain("cute-skeleton");
     expect(html).not.toContain("暂无可查看的技能。");
     expect(html).not.toContain("暂无技能。上传 zip");
   });

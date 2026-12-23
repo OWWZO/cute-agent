@@ -15,7 +15,7 @@ export function ToolDetailField({
       <dd
         className={
           mono
-            ? "whitespace-pre-wrap break-words font-mono text-ui-base text-foreground"
+            ? "whitespace-pre-wrap break-words font-mono text-ui-sm leading-5 text-foreground"
             : "whitespace-pre-wrap break-words text-ui-base leading-5 text-foreground"
         }
       >

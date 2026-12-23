@@ -167,13 +167,36 @@
   white-space: pre-wrap;
   word-break: break-word;
   margin: 0;
-  max-height: 240px;
+  /* P1 限高：展开默认 160px，展开全部后 .is-expanded 解除；滚动不穿透到页面 */
+  max-height: 160px;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   /* 正文可选中复制，点击不再折叠（agency） */
   cursor: text;
   user-select: text;
+}
+
+.cute-thinking-live.is-expanded {
+  max-height: none;
+}
+
+/* 限高渐隐：底部 32px 淡出提示还有内容（流式跟随底部时不加，免遮最新行） */
+.cute-thinking-live.is-faded {
+  mask-image: linear-gradient(to bottom, black calc(100% - 32px), transparent);
+  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 32px), transparent);
+}
+
+.cute-thinking-expand-all {
+  margin-top: 4px;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  color: var(--apple-accent);
+  font-size: var(--text-ui-sm);
+  line-height: 1.5;
+}
+.cute-thinking-expand-all:hover {
+  background: var(--apple-fill-2);
 }
 
 /* Kimi exclusive detail panels (diff / agent) */

@@ -1,9 +1,11 @@
-import { ChevronDownIcon, Cpu } from "lucide-react";
+import { ChevronDownIcon, Cpu, Settings2 } from "lucide-react";
 
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -55,15 +57,38 @@ export function displayModelName(raw: string): string {
  * 菜单副标题：modelId 剥前缀后若只剩 group 这类分组占位、或与标题
  * 重复，就不再展示，只留思考/上下文信息（原始 id 在 title 里核对）。
  */
+/** 上下文写成人话：1000000 → 1M、1500000 → 1.5M、128000 → 128k。 */
+export function formatContextWindow(contextWindow?: number | null): string {
+  if (!contextWindow || contextWindow <= 0) return "";
+  if (contextWindow >= 1_000_000) {
+    const millions = contextWindow / 1_000_000;
+    return `${Number.isInteger(millions) ? millions : millions.toFixed(1)}M`;
+  }
+  if (contextWindow >= 1000) return `${Math.round(contextWindow / 1000)}k`;
+  return String(contextWindow);
+}
+
+/**
+ * 能力标签只认目录真字段：supportsImage → 视觉、supportsThinking → 思考、
+ * contextWindow ≥128k → 长上下文。目录没有工具字段，不造「工具」标签。
+ */
+export function modelCapabilityTags(model: CatalogModelRecord): string[] {
+  const tags: string[] = [];
+  if (model.supportsImage) tags.push("视觉");
+  if (model.supportsThinking) tags.push("思考");
+  if (model.contextWindow && model.contextWindow >= 128_000) {
+    tags.push("长上下文");
+  }
+  return tags;
+}
+
 export function modelMenuSubtitle(model: CatalogModelRecord): string {
   const title = displayModelName(model.modelName || model.modelId);
   const idPart = displayModelName(model.modelId);
   const parts: string[] = [];
   if (idPart && idPart !== "group" && idPart !== title) parts.push(idPart);
-  if (model.supportsThinking) parts.push("思考");
-  if (model.contextWindow) {
-    parts.push(`${(model.contextWindow / 1000).toFixed(0)}k`);
-  }
+  const context = formatContextWindow(model.contextWindow);
+  if (context) parts.push(`上下文 ${context}`);
   return parts.join(" · ");
 }
 
@@ -133,7 +158,7 @@ const ModelPicker: CuteType.FC<Props> = ({
         align="start"
         side="bottom"
         sideOffset={10}
-        className="w-[240px] p-1"
+        className="cute-model-menu w-[300px] p-1"
       >
         <DropdownMenuLabel className="px-2 pb-1 pt-1.5 text-ui-sm font-semibold text-foreground-subtle">
           模型
@@ -170,22 +195,41 @@ const ModelPicker: CuteType.FC<Props> = ({
               key={m.modelId}
               value={m.modelId}
               textValue={displayModelName(m.modelName || m.modelId)}
-              className="items-center gap-2 rounded-[10px] py-2 pl-2 data-[state=checked]:bg-hover"
+              className="items-start gap-2 rounded-[10px] py-2 pl-2 pr-9 data-[state=checked]:bg-hover [&_[data-slot=dropdown-menu-radio-item-indicator]]:top-3"
             >
               <span className="min-w-0 flex-1">
-                <span className="block text-ui-base font-normal text-foreground">
-                  {displayModelName(m.modelName || m.modelId)}
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate text-ui-base font-normal text-foreground">
+                    {displayModelName(m.modelName || m.modelId)}
+                  </span>
+                  {modelCapabilityTags(m).map((tag) => (
+                    <span
+                      key={tag}
+                      className="shrink-0 rounded-full bg-fill-2 px-2 text-ui-xs leading-5 text-foreground-subtle"
+                    >
+                      {tag}
+                    </span>
+                  ))}
                 </span>
-                <span
-                  className="mt-0.5 block text-ui-sm leading-4 text-foreground-subtle"
-                  title={m.modelId}
-                >
-                  {modelMenuSubtitle(m)}
-                </span>
+                {modelMenuSubtitle(m) ? (
+                  <span
+                    className="mt-0.5 block truncate text-ui-sm leading-4 text-foreground-subtle"
+                    title={m.modelId}
+                  >
+                    {modelMenuSubtitle(m)}
+                  </span>
+                ) : null}
               </span>
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild className="rounded-[8px] px-2 py-2 text-ui-sm text-foreground-subtle">
+          <a href="/?view=models">
+            <Settings2 className="size-3.5" aria-hidden />
+            管理模型
+          </a>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

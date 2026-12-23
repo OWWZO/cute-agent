@@ -18,7 +18,11 @@ import TurnWorkStatus, {
   resolveTurnStageLabel,
 } from "@/components/Dialogue/TurnWorkStatus";
 import { UserPromptContexts } from "@/components/Dialogue/UserPromptContexts";
-import { buildGroupTitle } from "@/components/Dialogue/processGroupTitle";
+import {
+  buildGroupTitle,
+  buildProcessSummary,
+} from "@/components/Dialogue/processGroupTitle";
+import { parseTimestampMs } from "@/lib/workDuration";
 import {
   parseSummaryArtifactKeys,
   stripSummaryArtifactSection,
@@ -504,6 +508,20 @@ export const ConversationTurnView = memo(function ConversationTurnView({
             requestId={unit.turnId}
             status={turnRunStatus}
             durationMs={unit.durationMs}
+            summary={buildProcessSummary({
+              thinkingMs: unit.rows
+                .filter((row) => row.kind === "reasoning")
+                .reduce((sum, row) => {
+                  const start = parseTimestampMs(row.createdAt);
+                  const end = parseTimestampMs(row.updatedAt);
+                  return start !== undefined && end !== undefined && end > start
+                    ? sum + (end - start)
+                    : sum;
+                }, 0),
+              toolCount: unit.rows.filter((row) => row.kind === "toolCall")
+                .length,
+              totalMs: unit.durationMs,
+            })}
             hasToolFailure={unit.hasToolFailure}
             loading={false}
             replayAvailable

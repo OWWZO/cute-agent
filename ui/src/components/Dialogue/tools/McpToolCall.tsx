@@ -226,7 +226,7 @@ export const McpToolCall = memo(function McpToolCall({
                       <ToolParametersView value={parametersJson} />
                     ) : (
                       <div className="max-h-72 overflow-auto cute-tool-detail px-3 py-3">
-                        <pre className="whitespace-pre-wrap break-words font-mono text-ui-base text-foreground-subtle">
+                        <pre className="whitespace-pre-wrap break-words font-mono text-ui-sm leading-5 text-foreground-subtle">
                           {typeof parameters === "string"
                             ? parameters
                             : JSON.stringify(parameters, null, 2)}

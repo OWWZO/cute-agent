@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import { ResultImageCardView } from "./ResultImageCard";
 
-function renderCard(loadFailed: boolean) {
+function renderCard(
+  loadFailed: boolean,
+  extra: { prompt?: string; onRegenerate?: () => void } = {}
+) {
   return renderToStaticMarkup(
     <ResultImageCardView
       url="https://example.com/images/lost.png"
@@ -12,6 +15,7 @@ function renderCard(loadFailed: boolean) {
       onPreview={vi.fn()}
       loadFailed={loadFailed}
       onLoadFailed={vi.fn()}
+      {...extra}
     />
   );
 }
@@ -42,5 +46,19 @@ describe("ResultImageCardView", () => {
     expect(html).not.toContain("<a ");
     expect(html).not.toContain("下载图片");
     expect(html).not.toContain("download=1");
+  });
+
+  it("正常图底部只留提示词摘要，hover 动作含放大与下载", () => {
+    const html = renderCard(false, { prompt: "一只奶蛙在月亮上" });
+    expect(html).toContain("一只奶蛙在月亮上");
+    expect(html).toContain('aria-label="放大预览"');
+    expect(html).toContain("cute-frosted-button");
+  });
+
+  it("过期卡有原提示词时给重新生成，无删除假动作", () => {
+    const html = renderCard(true, { onRegenerate: vi.fn() });
+    expect(html).toContain("重新生成");
+    expect(html).not.toContain("删除");
+    expect(html).not.toContain('aria-label="下载图片"');
   });
 });

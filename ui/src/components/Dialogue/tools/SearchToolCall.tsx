@@ -57,9 +57,10 @@ export const SearchToolCall = memo(function SearchToolCall({
     model.errorMessage || model.outputText || display.query || "";
   const duration = formatToolDuration(model.durationMs, true);
   const totalCount = display.totalCount ?? items?.length;
+  // 无匹配只在空块里说一次，标题行不再重复同一句。
   const summary = hasItems
     ? totalCount === 0
-      ? "无匹配结果"
+      ? null
       : display.mode === "list"
         ? `共 ${totalCount} 个条目`
         : display.matchCount != null && display.matchCount !== totalCount

@@ -234,10 +234,16 @@
   margin-bottom: 0;
 }
 
-.workspace-admin-list-item:hover,
-.workspace-admin-list-item[data-active="true"] {
+.workspace-admin-list-item:hover {
   border-color: var(--apple-separator);
   background: var(--apple-bg-elevated-2);
+}
+
+/* P1 选中态：accent 浅底 + 2px 左色条，不只靠边框 */
+.workspace-admin-list-item[data-active="true"] {
+  border-color: transparent;
+  background: var(--apple-accent-soft);
+  box-shadow: inset 2px 0 0 var(--apple-accent);
 }
 
 .workspace-admin-list-item:focus-visible {
@@ -331,6 +337,25 @@
 
 .workspace-admin-form-section + .workspace-admin-form-section {
   margin-top: 32px;
+}
+
+/* P1 分组卡片：连接/能力/参数各一张分组底卡，标题在卡内 */
+.workspace-admin-form-card {
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--radius-xl);
+  background: var(--apple-bg-grouped);
+  padding: 16px;
+}
+
+/* P1 sticky 保存栏：长表单滚到底也够得着保存，毛玻璃浮在内容上 */
+.workspace-admin-sticky-save {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  border-top: 1px solid var(--apple-separator);
+  background: var(--apple-material-popover);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
 }
 
 .workspace-admin-form-section-title {

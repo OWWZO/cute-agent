@@ -4,6 +4,7 @@ import { SPRING_SOFT, useMotionConfig } from "@/lib/motion";
 import { SearchField } from "@/components/ui/search-field";
 import { HighlightText } from "@/components/ui/highlight-text";
 import { Spinner } from "@/components/ui/spinner";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Blocks, FileText, FileArchive, Link2, MoreHorizontal, Plus, Pencil, Puzzle, RefreshCcw, Trash2, Upload } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { confirm } from "@/components/ui/confirm-dialog";
@@ -59,7 +60,10 @@ let capabilityCache: {
   mcps: McpRecord[];
 } | null = null;
 
-/** 首屏骨架行：数据回来前占住列表高度，避免空白后整页跳动。 */
+/**
+ * 首屏骨架行（P1 同构）：图标 + 两行文本 + 标签行，与真实资源卡同尺寸，
+ * 数据回来直接替换不跳版。shimmer 1.2s 走 Skeleton 原语。
+ */
 function CapabilitySkeletonRows() {
   return (
     <>
@@ -70,13 +74,14 @@ function CapabilitySkeletonRows() {
           aria-hidden="true"
         >
           <div className="workspace-admin-resource-main">
-            <span className="workspace-admin-resource-icon animate-pulse" />
+            <Skeleton className="workspace-admin-resource-icon shrink-0" />
             <div className="min-w-0 flex-1">
-              <div
-                className="h-3.5 animate-pulse rounded bg-[var(--apple-fill)]"
-                style={{ width: `${width}%` }}
-              />
-              <div className="mt-2 h-3 w-11/12 animate-pulse rounded bg-[var(--apple-fill-2)]" />
+              <Skeleton className="h-3.5" style={{ width: `${width}%` }} />
+              <Skeleton className="mt-2 h-3 w-11/12" />
+              <div className="mt-2 flex gap-2">
+                <Skeleton className="h-5 w-14 rounded-full" />
+                <Skeleton className="h-5 w-20 rounded-full" />
+              </div>
             </div>
           </div>
         </div>
@@ -615,7 +620,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
             disabled={loading}
             aria-label="刷新能力库"
           >
-            {loading ? (
+            {loading && (skills.length > 0 || mcps.length > 0) ? (
               <Spinner className="h-4 w-4" />
             ) : (
               <RefreshCcw className="h-4 w-4" />

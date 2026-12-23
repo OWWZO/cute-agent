@@ -698,13 +698,14 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                       {active ? (
                         <motion.div
                           layoutId={reduce ? undefined : "model-admin-active"}
-                          className="pointer-events-none absolute inset-0 rounded-[var(--apple-radius-sm)] border border-line bg-surface-raised"
+                          className="pointer-events-none absolute inset-0 rounded-[var(--apple-radius-sm)] bg-[var(--apple-accent-soft)] shadow-[inset_2px_0_0_var(--apple-accent)]"
                           transition={reduce ? { duration: 0 } : SPRING_SOFT}
                           aria-hidden="true"
                         />
                       ) : null}
                       <button
                         type="button"
+                        data-active={active}
                         className={cn(
                           "workspace-admin-list-item relative z-[1]",
                           active && "font-normal",
@@ -722,34 +723,33 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                           />
                           <span className="workspace-admin-list-item-title">
                             <HighlightText
-                              text={
-                                isFallback
-                                  ? m.modelName
-                                  : m.modelUsage && m.modelUsage !== "default"
-                                    ? m.modelUsage
-                                    : m.modelName
-                              }
+                              text={m.modelName || "未设置模型标识"}
                               query={query}
                             />
                           </span>
                           <Badge
                             variant="secondary"
-                            className="ml-auto text-ui-sm"
+                            className="ml-auto shrink-0 text-ui-sm"
                           >
                             {isFallback
                               ? "备用"
-                              : apiMap.get(m.apiId)?.apiMode === "responses"
-                                ? "Responses"
-                                : "Chat"}
+                              : !m.modelUsage || m.modelUsage === "default"
+                                ? "默认"
+                                : m.modelUsage}
                           </Badge>
                         </div>
                         <div className="workspace-admin-list-item-meta pl-3.5">
                           <span className="workspace-admin-list-item-code">
-                              #{m.id ?? "—"} ·{" "}
-                              <HighlightText
-                                text={m.modelName || "未设置模型标识"}
-                                query={query}
-                              />
+                            {PROVIDER_PRESETS.find(
+                              (preset) =>
+                                preset.id ===
+                                matchProviderId(apiMap.get(m.apiId)?.baseUrl)
+                            )?.label ?? "自定义"}
+                            {" · "}
+                            <HighlightText text={m.modelId} query={query} />
+                            {apiMap.get(m.apiId)?.apiMode
+                              ? ` · ${apiMap.get(m.apiId)?.apiMode === "responses" ? "Responses" : "Chat"}`
+                              : ""}
                           </span>
                         </div>
                       </button>
@@ -857,7 +857,9 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                     </div>
                   </div>
 
-                  <div className="px-1 py-5">
+                  <div className="space-y-4 px-1 py-5">
+                    <section className="workspace-admin-form-card" aria-label="连接">
+                      <div className="workspace-admin-form-section-title">连接</div>
                     <div className="grid grid-cols-1 gap-4 gap-x-4 sm:grid-cols-2">
                       <Field
                         label="接口协议"
@@ -964,7 +966,82 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                       </Field>
                     </div>
 
-                    <div className="mt-4 grid grid-cols-1 gap-4 gap-x-4 sm:grid-cols-2">
+                    <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <Field
+                        label="API Key"
+                        hint="脱敏显示；要轮换 key 请重新输入明文后保存"
+                      >
+                        <Input
+                          type="password"
+                          value={editor.apiKey}
+                          disabled={editorLocked}
+                          className="font-mono text-ui-caption"
+                          placeholder="sk-…"
+                          onChange={(e) =>
+                            patchEditor({ apiKey: e.target.value })
+                          }
+                        />
+                      </Field>
+                      <Field label="Completions 路径">
+                        <Input
+                          value={editor.completionsPath}
+                          disabled={editorLocked}
+                          className="font-mono text-ui-caption"
+                          onChange={(e) =>
+                            patchEditor({ completionsPath: e.target.value })
+                          }
+                        />
+                      </Field>
+                    </div>
+                    </section>
+                    <section className="workspace-admin-form-card" aria-label="能力">
+                      <div className="workspace-admin-form-section-title">能力</div>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div className="flex items-center gap-2 pt-5">
+                        <Switch
+                          checked={editor.supportsThinking === 1}
+                          disabled={editorLocked}
+                          onChange={(checked) =>
+                            patchEditor({ supportsThinking: checked ? 1 : 0 })
+                          }
+                        />
+                        <span className="text-ui-caption text-text">
+                          支持深度思考
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 pt-5">
+                        <Switch
+                          checked={editor.supportsImage === 1}
+                          disabled={editorLocked}
+                          onChange={(checked) =>
+                            patchEditor({ supportsImage: checked ? 1 : 0 })
+                          }
+                        />
+                        <span className="text-ui-caption text-text">
+                          支持图片输入
+                        </span>
+                      </div>
+                      <Field label="上下文窗口（token）">
+                        <Input
+                          type="number"
+                          value={editor.contextWindow ?? ""}
+                          disabled={editorLocked}
+                          className="text-ui-caption"
+                          placeholder="如 128000"
+                          onChange={(e) => {
+                            const raw = e.target.value.trim();
+                            patchEditor({
+                              contextWindow:
+                                raw === "" ? null : Number(raw) || null,
+                            });
+                          }}
+                        />
+                      </Field>
+                    </div>
+                    </section>
+                    <section className="workspace-admin-form-card" aria-label="参数">
+                      <div className="workspace-admin-form-section-title">参数</div>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <Field
                         label="模型标识（上游 model）"
                         className="sm:col-span-2"
@@ -1010,31 +1087,6 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                           className="bg-surface-sunken font-mono text-ui-caption text-text-muted"
                         />
                       </Field>
-                      <Field
-                        label="API Key"
-                        hint="脱敏显示；要轮换 key 请重新输入明文后保存"
-                      >
-                        <Input
-                          type="password"
-                          value={editor.apiKey}
-                          disabled={editorLocked}
-                          className="font-mono text-ui-caption"
-                          placeholder="sk-…"
-                          onChange={(e) =>
-                            patchEditor({ apiKey: e.target.value })
-                          }
-                        />
-                      </Field>
-                      <Field label="Completions 路径">
-                        <Input
-                          value={editor.completionsPath}
-                          disabled={editorLocked}
-                          className="font-mono text-ui-caption"
-                          onChange={(e) =>
-                            patchEditor({ completionsPath: e.target.value })
-                          }
-                        />
-                      </Field>
                       <Field label="模型类型">
                         <Input
                           value={editor.modelType}
@@ -1047,30 +1099,6 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                         />
                       </Field>
                       <div className="flex items-center gap-2 pt-5">
-                        <Switch
-                          checked={editor.supportsThinking === 1}
-                          disabled={editorLocked}
-                          onChange={(checked) =>
-                            patchEditor({ supportsThinking: checked ? 1 : 0 })
-                          }
-                        />
-                        <span className="text-ui-caption text-text">
-                          支持深度思考
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 pt-5">
-                        <Switch
-                          checked={editor.supportsImage === 1}
-                          disabled={editorLocked}
-                          onChange={(checked) =>
-                            patchEditor({ supportsImage: checked ? 1 : 0 })
-                          }
-                        />
-                        <span className="text-ui-caption text-text">
-                          支持图片输入
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 pt-5">
                         <Checkbox
                           checked={editor.isFallback}
                           disabled={editorLocked}
@@ -1081,26 +1109,11 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                           备用模型
                         </Checkbox>
                       </div>
-                      <Field label="上下文窗口（token）">
-                        <Input
-                          type="number"
-                          value={editor.contextWindow ?? ""}
-                          disabled={editorLocked}
-                          className="text-ui-caption"
-                          placeholder="如 128000"
-                          onChange={(e) => {
-                            const raw = e.target.value.trim();
-                            patchEditor({
-                              contextWindow:
-                                raw === "" ? null : Number(raw) || null,
-                            });
-                          }}
-                        />
-                      </Field>
                     </div>
+                    </section>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3 border-t border-line px-1 py-3.5">
+                  <div className="workspace-admin-sticky-save flex flex-wrap items-center gap-3 px-1 py-3">
                     {editor.apiMode === "responses" ? (
                       <Button
                         type="button"
@@ -1144,10 +1157,10 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                       type="button"
                       variant={editorDirty ? "action" : "action-outline"}
                       className="ml-auto"
-                      disabled={saving || editorLocked}
+                      disabled={saving || editorLocked || !editorDirty}
                       aria-busy={saving || undefined}
                       aria-label={
-                        editorDirty ? "保存模型（有未保存修改）" : "保存模型"
+                        editorDirty ? "保存模型（有未保存修改）" : "保存模型（无修改）"
                       }
                       onClick={() => void onSave()}
                     >

@@ -18,3 +18,27 @@ export function buildGroupTitle(
   }
   return `执行了 ${stepCount} 个步骤`;
 }
+
+/**
+ * 过程行汇总（P1）：思考 Xs · N 工具 · 共 Ys。
+ * 只写有真实数据的段：思考时长来自 reasoning 行起止时间戳，
+ * 工具数来自 toolCall 行，总时长来自轮 durationMs；全无数据返回 undefined，
+ * 调用方回退原状态文案，不编数字。
+ */
+export function buildProcessSummary(input: {
+  thinkingMs?: number;
+  toolCount: number;
+  totalMs?: number;
+}): string | undefined {
+  const parts: string[] = [];
+  const seconds = (ms?: number) =>
+    typeof ms === "number" && Number.isFinite(ms) && ms > 0
+      ? Math.max(1, Math.round(ms / 1000))
+      : undefined;
+  const thinking = seconds(input.thinkingMs);
+  if (thinking !== undefined) parts.push(`思考 ${thinking}s`);
+  if (input.toolCount > 0) parts.push(`${input.toolCount} 工具`);
+  const total = seconds(input.totalMs);
+  if (total !== undefined) parts.push(`共 ${total}s`);
+  return parts.length >= 2 ? parts.join(" · ") : undefined;
+}

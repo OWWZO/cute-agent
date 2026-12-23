@@ -52,6 +52,7 @@ import {
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { SearchField } from "@/components/ui/search-field";
 import { HighlightText } from "@/components/ui/highlight-text";
+import { SessionRowSkeleton } from "@/components/ui/skeleton";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -1502,11 +1503,12 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   </span>
                 ) : null}
               </span>
-              {(recentSessionsLoading || (searching && searchLoading)) && (
+              {(recentSessionsLoading || (searching && searchLoading)) &&
+              filteredSessions.length > 0 ? (
                 <span role="status" className="text-ui-sm text-chat-text-soft">
                   加载中...
                 </span>
-              )}
+              ) : null}
             </div>
 
             {searching && searchError && filteredSessions.length > 0 ? (
@@ -1572,6 +1574,9 @@ const ConversationSidebar = memo(function ConversationSidebar(
                     重试
                   </button>
                 </div>
+              ) : filteredSessions.length === 0 &&
+                (recentSessionsLoading || (searching && searchLoading)) ? (
+                <SessionRowSkeleton />
               ) : filteredSessions.length === 0 && !recentSessionsLoading ? (
                 <div className="px-2 py-4 text-center text-ui-sm text-chat-text-soft">
                   <p>
@@ -1673,12 +1678,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 )
               ) : null}
               {!searching && recentSessionsLoadingMore ? (
-                <div
-                  role="status"
-                  className="px-2 py-2 text-center text-ui-sm text-chat-text-soft"
-                >
-                  加载中...
-                </div>
+                <SessionRowSkeleton count={2} />
               ) : null}
             </div>
           </div>

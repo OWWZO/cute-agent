@@ -725,7 +725,8 @@ describe("ConversationTurnView", () => {
     );
 
     expect(html).toContain('data-testid="replay-disclosure"');
-    expect(html).toContain("已工作 1 分 5 秒");
+    // P1 过程行汇总：有工具数与总时长时写「N 工具 · 共 Ys」
+    expect(html).toContain("1 工具 · 共 65s");
   });
 
   it("hides file-list-only artifact rows that duplicate the tool card", () => {

@@ -28,6 +28,20 @@ const MIME_EXTENSION_MAP: Record<string, string> = {
 
 export const IMAGE_GENERATION_STORAGE_KEY = "workspace-image-generation:config";
 
+/**
+ * 比例 → size 映射（P1）：后端 generate 接口真支持 size 参数并透传上游，
+ * 比例分段只改 config.size，不造假控件。风格无后端参数，不做风格 chips。
+ */
+export const IMAGE_RATIO_OPTIONS = [
+  { ratio: "1:1", size: "1024x1024", shapeClassName: "h-3.5 w-3.5" },
+  { ratio: "3:4", size: "768x1024", shapeClassName: "h-4 w-3" },
+  { ratio: "16:9", size: "1536x864", shapeClassName: "h-2.5 w-4" },
+] as const;
+
+export function ratioForSize(size: string): string | null {
+  return IMAGE_RATIO_OPTIONS.find((option) => option.size === size)?.ratio ?? null;
+}
+
 export const checkerboardStyle = {
   backgroundImage:
     "linear-gradient(45deg, #f5f5f7 25%, transparent 25%), linear-gradient(-45deg, #f5f5f7 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #f5f5f7 75%), linear-gradient(-45deg, transparent 75%, #f5f5f7 75%)",

@@ -789,6 +789,13 @@ body {
   border-radius: var(--radius-2xl);
   box-shadow: var(--apple-rim), var(--apple-shadow-overlay);
 }
+/* 毛玻璃圆钮（生图卡 hover 动作）：材质走 popover token，不散写 backdrop-blur 类 */
+.cute-frosted-button {
+  background: var(--apple-material-popover);
+  -webkit-backdrop-filter: saturate(180%) blur(16px);
+  backdrop-filter: saturate(180%) blur(16px);
+  border: 1px solid var(--apple-separator);
+}
 .apple-overlay-scrim {
   background: rgba(0, 0, 0, 0.28);
   -webkit-backdrop-filter: blur(6px);
@@ -811,6 +818,21 @@ body {
 .apple-layer-enter {
   transition: opacity var(--duration-dropdown) var(--ease-spring),
     transform var(--duration-dropdown) var(--ease-spring);
+}
+/* 模型菜单（P1）：origin 已由 Radix 变量对准触发器，进场 scale .96 +
+   translateY(4px)，时长走 --duration-quick(180ms) 弹簧曲线。 */
+.cute-model-menu.apple-layer-enter {
+  transition-duration: var(--duration-quick);
+}
+@starting-style {
+  .cute-model-menu.apple-layer-enter[data-side="bottom"] {
+    opacity: 0;
+    transform: scale(0.96) translateY(4px);
+  }
+  .cute-model-menu.apple-layer-enter[data-side="top"] {
+    opacity: 0;
+    transform: scale(0.96) translateY(-4px);
+  }
 }
 @starting-style {
   .apple-layer-enter { opacity: 0; transform: scale(0.97) translateY(-4px); }
@@ -1142,6 +1164,25 @@ body:lang(zh), :lang(zh) body { line-height: 1.7; }
      只表达「在工作」不伪造百分比。 */
   .cute-progress-indeterminate {
     animation: cute-progress-indeterminate 1.4s var(--ease-in-out) infinite;
+  }
+  /* 骨架 shimmer（P1）：1.2s 一轮，与卡片同构占位；骨架与 spinner 不同时出现。 */
+  .cute-skeleton {
+    border-radius: var(--radius-sm);
+    background: linear-gradient(
+      100deg,
+      var(--apple-fill-2) 40%,
+      var(--apple-fill) 50%,
+      var(--apple-fill-2) 60%
+    );
+    background-size: 220% 100%;
+    animation: cute-skeleton-shimmer 1.2s linear infinite;
+  }
+  @keyframes cute-skeleton-shimmer {
+    from { background-position: 120% 0; }
+    to { background-position: -120% 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cute-skeleton { animation: none; }
   }
   @keyframes cute-progress-indeterminate {
     from { transform: translateX(-100%); }

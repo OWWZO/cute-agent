@@ -99,7 +99,7 @@ export function ToolParametersView({ value }: { value: unknown }) {
   if (typeof value === "string") {
     return (
       <div className="cute-tool-detail max-h-72 overflow-auto px-3 py-2">
-        <pre className="whitespace-pre-wrap break-words font-mono text-ui-base text-foreground-subtle">
+        <pre className="whitespace-pre-wrap break-words font-mono text-ui-sm leading-5 text-foreground-subtle">
           {value}
         </pre>
       </div>
@@ -202,7 +202,7 @@ export function ToolCallDetails({
                 <ToolCopyButton text={rawResult ?? ""} label="原始结果" />
               </div>
               <div className="cute-tool-detail max-h-72 overflow-auto px-3 py-2">
-                <pre className="whitespace-pre-wrap break-words font-mono text-ui-base text-foreground-subtle">
+                <pre className="whitespace-pre-wrap break-words font-mono text-ui-sm leading-5 text-foreground-subtle">
                   {rawResult}
                 </pre>
               </div>

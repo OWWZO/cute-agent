@@ -161,11 +161,12 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
       ]);
       setItems(Array.isArray(list) ? list : []);
       setCatalog(Array.isArray(tools) && tools.length ? tools : ["*"]);
+      // 默认选中第一个已有定义，进页面就能看/改，不停在空白新建表单。
       setSelectedKey((prev) => {
         if (prev && list?.some((item) => item.agentKey === prev)) {
           return prev;
         }
-        return null;
+        return list?.[0]?.agentKey ?? null;
       });
     } catch (error) {
       const message =
@@ -445,8 +446,20 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                     data-active={selectedKey === item.agentKey}
                     className="workspace-admin-list-item"
                   >
-                    <span className="workspace-admin-list-item-title">
-                      {item.displayName || item.agentKey}
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className={
+                          selectedKey === item.agentKey
+                            ? "flex size-7 shrink-0 scale-105 items-center justify-center rounded-full bg-[var(--apple-accent-soft)] text-ui-sm font-semibold text-action shadow-[0_0_0_2px_var(--apple-accent)] transition-transform"
+                            : "flex size-7 shrink-0 items-center justify-center rounded-full bg-fill-2 text-ui-sm font-semibold text-chat-text-soft transition-transform"
+                        }
+                      >
+                        {(item.displayName || item.agentKey).slice(0, 1).toUpperCase()}
+                      </span>
+                      <span className="workspace-admin-list-item-title min-w-0 truncate">
+                        {item.displayName || item.agentKey}
+                      </span>
                     </span>
                     <span className="workspace-admin-list-item-meta">
                       <span className="workspace-admin-list-item-code">
@@ -468,6 +481,14 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
               </div>
 
               <div className="workspace-admin-footer">
+                <Button
+                  type="button"
+                  variant="action" className="w-full"
+                  onClick={onNew}
+                >
+                  <Plus className="h-4 w-4" />
+                  新建子 Agent
+                </Button>
                 <Button
                   type="button"
                   variant="action-outline" className="w-full"
@@ -510,26 +531,7 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                       删除
                     </Button>
                   ) : null}
-                  <Button
-                    type="button"
-                    variant={draftDirty ? "action" : "action-outline"}
-                    onClick={() => void onSave()}
-                    disabled={saving || draftLocked}
-                    aria-busy={saving || undefined}
-                    aria-label={
-                      draftDirty ? "保存定义（有未保存修改）" : "保存定义"
-                    }
-                  >
-                    {saving ? (
-                      <Spinner className="h-4 w-4" />
-                    ) : draftDirty ? (
-                      <span
-                        aria-hidden="true"
-                        className="size-1.5 rounded-full bg-current"
-                      />
-                    ) : null}
-                    保存定义
-                  </Button>
+
                 </div>
               </div>
 
@@ -556,8 +558,8 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                         onChange={(e) =>
                           patchDraft({ agentKey: e.target.value })
                         }
-                        placeholder="如 code-reviewer"
-                        className="font-mono"
+                        placeholder="例：code-reviewer"
+                        className="font-mono placeholder:text-foreground-subtlest"
                       />
                       {fieldErrors.agentKey ? (
                         <InlineError
@@ -578,7 +580,8 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                         onChange={(e) =>
                           patchDraft({ displayName: e.target.value })
                         }
-                        placeholder="代码审查"
+                        placeholder="例：代码审查"
+                        className="placeholder:text-foreground-subtlest"
                       />
                     </label>
                   </div>
@@ -650,7 +653,8 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                         onChange={(e) =>
                           patchDraft({ whenToUse: e.target.value })
                         }
-                        placeholder="只读代码审查、安全与可维护性建议"
+                        placeholder="例：只读代码审查、安全与可维护性建议"
+                        className="placeholder:text-foreground-subtlest"
                       />
                       {fieldErrors.whenToUse ? (
                         <InlineError
@@ -681,8 +685,8 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                         onChange={(e) =>
                           patchDraft({ systemPrompt: e.target.value })
                         }
-                        placeholder="子 Agent 系统提示词"
-                        className="font-mono text-ui-sm"
+                        placeholder="例：你是代码审查子 Agent，只读分析并给出建议"
+                        className="font-mono text-ui-sm placeholder:text-foreground-subtlest"
                       />
                       {fieldErrors.systemPrompt ? (
                         <InlineError
@@ -751,7 +755,8 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                             maxSteps: raw === "" ? null : Number(raw),
                           });
                         }}
-                        placeholder="默认沿用 React 配置"
+                        placeholder="例：10，留空默认沿用 React 配置"
+                        className="placeholder:text-foreground-subtlest"
                       />
                     </label>
                     <label className="flex items-center gap-3 self-end pb-2">
@@ -773,6 +778,32 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                     </label>
                   </div>
                 </div>
+              </div>
+              <div className="workspace-admin-sticky-save flex flex-wrap items-center gap-3 px-1 py-3">
+                <span className="text-ui-sm text-chat-text-soft" role="status">
+                  {draftDirty ? "有未保存修改" : "已保存"}
+                </span>
+                <Button
+                  type="button"
+                  variant={draftDirty ? "action" : "action-outline"}
+                  className="ml-auto"
+                  onClick={() => void onSave()}
+                  disabled={saving || draftLocked || !draftDirty}
+                  aria-busy={saving || undefined}
+                  aria-label={
+                    draftDirty ? "保存定义（有未保存修改）" : "保存定义（无修改）"
+                  }
+                >
+                  {saving ? (
+                    <Spinner className="h-4 w-4" />
+                  ) : draftDirty ? (
+                    <span
+                      aria-hidden="true"
+                      className="size-1.5 rounded-full bg-current"
+                    />
+                  ) : null}
+                  保存定义
+                </Button>
               </div>
             </section>
           </div>

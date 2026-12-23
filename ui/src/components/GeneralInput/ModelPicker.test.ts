@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   displayModelName,
+  formatContextWindow,
+  modelCapabilityTags,
   modelMenuSubtitle,
   selectedModelRadioValue,
 } from "./ModelPicker";
@@ -22,7 +24,7 @@ describe("modelMenuSubtitle", () => {
         modelName: "group/hy",
         contextWindow: 1_000_000,
       })
-    ).toBe("1000k");
+    ).toBe("上下文 1M");
   });
 
   it("id 与标题重复时不重复展示，保留思考与上下文", () => {
@@ -33,7 +35,7 @@ describe("modelMenuSubtitle", () => {
         supportsThinking: 1,
         contextWindow: 1_000_000,
       })
-    ).toBe("思考 · 1000k");
+    ).toBe("上下文 1M");
   });
 });
 
@@ -50,5 +52,27 @@ describe("selectedModelRadioValue", () => {
 
   it("未命中目录时原样返回，不冒充第一项", () => {
     expect(selectedModelRadioValue(models, "unknown")).toBe("unknown");
+  });
+});
+
+describe("formatContextWindow / modelCapabilityTags", () => {
+  it("上下文 1M 格式，不写 1000k", () => {
+    expect(formatContextWindow(1_000_000)).toBe("1M");
+    expect(formatContextWindow(1_500_000)).toBe("1.5M");
+    expect(formatContextWindow(128_000)).toBe("128k");
+    expect(formatContextWindow(null)).toBe("");
+  });
+
+  it("能力标签只认真字段，无工具字段不造标签", () => {
+    expect(
+      modelCapabilityTags({
+        modelId: "m",
+        modelName: "m",
+        supportsImage: 1,
+        supportsThinking: 1,
+        contextWindow: 200_000,
+      })
+    ).toEqual(["视觉", "思考", "长上下文"]);
+    expect(modelCapabilityTags({ modelId: "m", modelName: "m" })).toEqual([]);
   });
 });

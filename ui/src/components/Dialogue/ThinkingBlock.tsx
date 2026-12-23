@@ -238,6 +238,14 @@ export const ThinkingBlock = memo(function ThinkingBlock({
   const [shouldRenderContent, setShouldRenderContent] = useState(() =>
     Boolean(streaming) || !autoCollapseOnStreamEnd
   );
+  // P1 限高：展开默认 160px 渐隐，内容真溢出才给「展开全部」。
+  const [expandedAll, setExpandedAll] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el || !open) return;
+    setOverflowing(el.scrollHeight > 160 + 1);
+  }, [text, open, expandedAll]);
 
   useEffect(() => {
     const wasStreaming = wasStreamingRef.current;
@@ -490,12 +498,26 @@ export const ThinkingBlock = memo(function ThinkingBlock({
             <div className="cute-thinking-indent pt-1">
               <pre
                 ref={bodyRef}
-                className="cute-thinking-live"
+                className={cn(
+                  "cute-thinking-live",
+                  expandedAll && "is-expanded",
+                  overflowing && !expandedAll && !streaming && "is-faded"
+                )}
                 onScroll={handleBodyScroll}
                 onWheel={(event) => handleBodyWheel(event.deltaY)}
               >
                 {text}
               </pre>
+              {overflowing || expandedAll ? (
+                <button
+                  type="button"
+                  className="cute-thinking-expand-all"
+                  aria-expanded={expandedAll}
+                  onClick={() => setExpandedAll((value) => !value)}
+                >
+                  {expandedAll ? "收起思考" : "展开全部"}
+                </button>
+              ) : null}
             </div>
           ) : null}
         </CollapsibleContent>

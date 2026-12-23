@@ -4,7 +4,7 @@ import type { ToolCardModel } from "@/conversation/render/toolCardModel";
 import type { ToolDisplay } from "@/conversation/protocol/rows";
 import { cn } from "@/lib/utils";
 import { ExecuteOutput } from "./ExecuteOutput";
-import { toolCallIntent } from "./toolMeta";
+import { formatToolDuration, toolCallIntent } from "./toolMeta";
 import { ToolRow, type ToolRowStackPosition } from "./ToolRow";
 import { useToolCardOpen } from "./useToolCardOpen";
 
@@ -30,6 +30,7 @@ type TerminalMeta = {
   multiline: boolean;
   outcomeUnknown: boolean;
   outputIncomplete: boolean;
+  exitCode?: number | null;
 };
 
 function isTerminalDisplay(display: ToolDisplay): display is TerminalDisplay {
@@ -98,6 +99,7 @@ function baseTerminalMeta(display: TerminalDisplay): TerminalMeta {
         outcomeUnknown:
           display.status === "exited" && display.exitCode == null,
         outputIncomplete: display.bufferTruncated === true,
+        exitCode: display.exitCode,
       };
     }
     case "write_stdin": {
@@ -179,6 +181,7 @@ function baseTerminalMeta(display: TerminalDisplay): TerminalMeta {
         multiline: false,
         outcomeUnknown: display.exitCode == null && display.status !== "running",
         outputIncomplete: false,
+        exitCode: display.exitCode,
       };
     }
   }
@@ -223,6 +226,14 @@ export const TerminalToolCall = memo(function TerminalToolCall({
       name={meta.label}
       kindDetail={meta.detail}
       arg={meta.summary}
+      trailing={
+        [
+          formatToolDuration(model.durationMs, true),
+          meta.exitCode != null ? `退出码 ${meta.exitCode}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ") || undefined
+      }
       animateSummary={isRunning}
       statusTitle={
         isError
@@ -252,7 +263,7 @@ export const TerminalToolCall = memo(function TerminalToolCall({
             </span>
             <pre
               className={cn(
-                "block min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-words font-mono",
+                "block min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-words font-mono text-ui-sm leading-5",
                 meta.multiline ? "max-h-[10lh]" : "max-h-[3.75rem]"
               )}
             >
