@@ -74,15 +74,15 @@ function formatNumber(value?: number | null) {
 
 function conclusionTone(conclusion?: string) {
   if (conclusion === "completed") {
-    return "bg-success/10 text-success-text ring-success/20";
+    return "bg-success/10 text-success-text border-success/20";
   }
   if (conclusion === "partial") {
-    return "bg-warning/10 text-warning ring-warning/20";
+    return "bg-warning/10 text-warning border-warning/20";
   }
   if (conclusion === "incomplete") {
-    return "bg-danger/10 text-danger ring-danger/20";
+    return "bg-danger/10 text-danger border-danger/20";
   }
-  return "bg-chat-surface-muted text-chat-text-soft ring-chat-border";
+  return "bg-chat-surface-muted text-chat-text-soft border-chat-border";
 }
 
 function stepStatusTone(status?: string) {
@@ -116,7 +116,7 @@ function Panel({
   return (
     <section
       className={cn(
-        "overflow-hidden rounded-3xl border border-chat-border bg-chat-surface/85 shadow-lg backdrop-blur-xl",
+        "overflow-hidden rounded-xl border border-chat-border bg-chat-surface shadow-sm",
         className
       )}
     >
@@ -149,7 +149,7 @@ function Metric({
   value: string;
 }) {
   return (
-    <div className="min-w-0 rounded-xl bg-chat-surface-soft px-3.5 py-3">
+    <div className="min-w-0 rounded-lg bg-chat-surface-soft px-3.5 py-3">
       <div className="flex items-center gap-1.5 text-ui-sm font-normal text-chat-text-soft">
         {icon}
         {label}
@@ -170,7 +170,7 @@ function EvidenceButton({
 }) {
   if (!evidenceRef.startsWith("tool:")) {
     return (
-      <code className="rounded-md bg-chat-surface/80 px-1.5 py-1 text-ui-xs text-chat-text-soft ring-1 ring-chat-border">
+      <code className="rounded-sm bg-chat-surface/80 px-1.5 py-1 text-ui-xs text-chat-text-soft border border-chat-border">
         {evidenceRef}
       </code>
     );
@@ -180,7 +180,7 @@ function EvidenceButton({
       type="button"
       onClick={() => onOpenEvidence(evidenceRef)}
       title="查看工具调用"
-      className="inline-flex max-w-full items-center gap-1 truncate rounded-full bg-chat-surface/80 px-2 py-1 font-mono text-ui-sm text-chat-text-soft ring-1 ring-chat-border transition hover:text-chat-accent hover:ring-chat-accent/20"
+      className="inline-flex max-w-full items-center gap-1 truncate rounded-full bg-chat-surface/80 px-2 py-1 font-mono text-ui-sm text-chat-text-soft border border-chat-border transition hover:text-chat-accent hover:border-chat-accent/20"
     >
       <span className="truncate">{evidenceRef}</span>
       <span aria-hidden="true">›</span>
@@ -197,7 +197,7 @@ function FindingCard({
 }) {
   const evidence = finding.evidence || [];
   return (
-    <div className="rounded-xl bg-chat-surface-soft/80 p-3.5">
+    <div className="rounded-lg bg-chat-surface-soft/80 p-3.5">
       <div className="flex items-start gap-2.5">
         <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
         <div className="min-w-0 flex-1">
@@ -205,7 +205,7 @@ function FindingCard({
             <span className="text-ui-base font-normal text-chat-text">
               {finding.title}
             </span>
-            <span className="rounded-full bg-chat-surface/80 px-2 py-0.5 text-ui-xs font-normal text-chat-text-soft ring-1 ring-chat-border">
+            <span className="rounded-full bg-chat-surface/80 px-2 py-0.5 text-ui-xs font-normal text-chat-text-soft border border-chat-border">
               {SEVERITY_LABELS[finding.severity] || finding.severity}
             </span>
             {finding.runRequestId ? (
@@ -235,7 +235,7 @@ function FindingCard({
                 {evidence.map((item, index) => (
                   <div
                     key={`${item.kind || "evidence"}-${index}`}
-                    className="rounded-xl bg-chat-surface/75 p-2.5 ring-1 ring-chat-border"
+                    className="rounded-lg bg-chat-surface/75 p-2.5 border border-chat-border"
                   >
                     <div className="font-normal text-chat-text">
                       {item.kind || "证据"} {item.id || ""}
@@ -258,18 +258,18 @@ function FindingCard({
 
 function attributionTone(layer: string) {
   if (layer === "MODEL_DECISION" || layer === "MODEL_ARGUMENT") {
-    return "bg-chat-accent-soft text-chat-accent ring-chat-accent/15";
+    return "bg-chat-accent-soft text-chat-accent border-chat-accent/15";
   }
   if (layer === "HARNESS_CONTRACT" || layer === "HARNESS_RUNTIME") {
-    return "bg-warning/10 text-warning ring-warning/15";
+    return "bg-warning/10 text-warning border-warning/15";
   }
   if (layer === "ENVIRONMENT") {
-    return "bg-warning/10 text-warning ring-warning/15";
+    return "bg-warning/10 text-warning border-warning/15";
   }
   if (layer === "USER_ACTION") {
-    return "bg-chat-surface-muted text-chat-text-soft ring-chat-border";
+    return "bg-chat-surface-muted text-chat-text-soft border-chat-border";
   }
-  return "bg-danger/10 text-danger ring-danger/10";
+  return "bg-danger/10 text-danger border-danger/10";
 }
 
 function FailureAttributionSection({
@@ -319,7 +319,7 @@ function FailureAttributionSection({
                 <span
                   key={layer}
                   className={cn(
-                    "rounded-full px-2.5 py-1 text-ui-sm font-normal ring-1",
+                    "rounded-full px-2.5 py-1 text-ui-sm font-normal border",
                     attributionTone(layer)
                   )}
                 >
@@ -333,7 +333,7 @@ function FailureAttributionSection({
             {attributions.map((attribution) => (
               <div
                 key={attribution.attributionId}
-                className="rounded-xl bg-chat-surface-soft/75 p-4 ring-1 ring-chat-border/60"
+                className="rounded-lg bg-chat-surface-soft/75 p-4 border border-chat-border/60"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-ui-base font-semibold text-chat-text">
@@ -341,7 +341,7 @@ function FailureAttributionSection({
                   </span>
                   <span
                     className={cn(
-                      "rounded-full px-2 py-0.5 text-ui-xs font-normal ring-1",
+                      "rounded-full px-2 py-0.5 text-ui-xs font-normal border",
                       attributionTone(String(attribution.primaryLayer))
                     )}
                   >
@@ -358,7 +358,7 @@ function FailureAttributionSection({
                   >
                     {attribution.recovered ? "已恢复" : "未恢复"}
                   </span>
-                  <span className="rounded-full bg-chat-surface/75 px-2 py-0.5 text-ui-xs text-chat-text-soft ring-1 ring-chat-border">
+                  <span className="rounded-full bg-chat-surface/75 px-2 py-0.5 text-ui-xs text-chat-text-soft border border-chat-border">
                     {attribution.source === "deterministic+judge"
                       ? "事实 + AI 复核"
                       : attribution.source === "judge"
@@ -388,7 +388,7 @@ function FailureAttributionSection({
                     {attribution.contributingLayers.map((layer) => (
                       <span
                         key={layer}
-                        className="rounded-md bg-chat-surface/80 px-1.5 py-0.5 ring-1 ring-chat-border"
+                        className="rounded-sm bg-chat-surface/80 px-1.5 py-0.5 border border-chat-border"
                       >
                         {FAILURE_LAYER_LABELS[layer] || layer}
                       </span>
@@ -410,7 +410,7 @@ function FailureAttributionSection({
             ))}
           </div>
         ) : (
-          <div className="flex items-center gap-2 rounded-xl bg-success/10 p-3.5 text-ui-caption text-success-text">
+          <div className="flex items-center gap-2 rounded-lg bg-success/10 p-3.5 text-ui-caption text-success-text">
             <CheckCircle2 className="size-4" />
             没有记录失败工具调用，因此没有生成责任归因。
           </div>
@@ -458,7 +458,7 @@ function QualitySection({
             {quality.dimensions.map((dimension) => (
               <div
                 key={dimension.id}
-                className="rounded-xl bg-chat-surface-soft/75 p-4"
+                className="rounded-lg bg-chat-surface-soft/75 p-4"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-ui-base font-normal text-chat-text">
@@ -471,7 +471,7 @@ function QualitySection({
                         ? "bg-danger/10 text-danger"
                         : dimension.level === "high"
                           ? "bg-success/10 text-success-text"
-                          : "bg-chat-surface/80 text-chat-text-soft ring-1 ring-chat-border"
+                          : "bg-chat-surface/80 text-chat-text-soft border border-chat-border"
                     )}
                   >
                     {dimension.evidenceValid === false
@@ -495,7 +495,7 @@ function QualitySection({
                       {dimension.evidence.map((item, index) => (
                         <p
                           key={`${item.kind || "dimension"}-${index}`}
-                          className="whitespace-pre-wrap break-words rounded-xl bg-chat-surface/75 p-2.5 ring-1 ring-chat-border"
+                          className="whitespace-pre-wrap break-words rounded-lg bg-chat-surface/75 p-2.5 border border-chat-border"
                         >
                           {item.quote || item.id || item.kind}
                         </p>
@@ -522,7 +522,7 @@ function QualitySection({
           </div>
         ) : null}
         {quality.suggestions?.length ? (
-          <div className="rounded-xl bg-chat-surface-soft/75 p-4">
+          <div className="rounded-lg bg-chat-surface-soft/75 p-4">
             <div className="flex items-center gap-2 text-ui-caption font-semibold text-chat-text">
               <ListChecks className="size-4" />
               改进建议
@@ -540,7 +540,7 @@ function QualitySection({
           </div>
         ) : null}
         {quality.error?.message ? (
-          <div className="flex items-start gap-2 rounded-xl bg-warning/10 p-3.5 text-ui-caption leading-5 text-warning">
+          <div className="flex items-start gap-2 rounded-lg bg-warning/10 p-3.5 text-ui-caption leading-5 text-warning">
             <CircleHelp className="mt-0.5 size-4 shrink-0" />
             <span>{quality.error.message}</span>
           </div>
@@ -563,7 +563,7 @@ type TaskReviewTool = NonNullable<
 
 function AssistantTimelineRow({ step }: { step: TaskReviewStep }) {
   return (
-    <div className="flex gap-3 rounded-xl bg-chat-surface/70 px-3.5 py-3 ring-1 ring-chat-border">
+    <div className="flex gap-3 rounded-lg bg-chat-surface/70 px-3.5 py-3 border border-chat-border">
       <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-chat-accent-soft text-chat-accent">
         <Sparkles className="size-3.5" />
       </span>
@@ -597,10 +597,10 @@ function ToolTimelineRow({
     <div
       id={`tool-${tool.toolCallId || tool.id}`}
       className={cn(
-        "rounded-xl p-3.5 ring-1",
+        "rounded-lg p-3.5 border",
         tool.failed
-          ? "bg-danger/10 ring-danger/10"
-          : "bg-chat-surface-soft/80 ring-chat-border/60"
+          ? "bg-danger/10 border-danger/10"
+          : "bg-chat-surface-soft/80 border-chat-border/60"
       )}
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -616,7 +616,7 @@ function ToolTimelineRow({
           {RUN_STATUS_LABELS[tool.status as keyof typeof RUN_STATUS_LABELS] || tool.status}
         </span>
         {tool.argumentBrief ? (
-          <code className="min-w-0 max-w-full truncate rounded-md bg-chat-surface/80 px-1.5 py-0.5 text-ui-xs text-chat-text-soft ring-1 ring-chat-border">
+          <code className="min-w-0 max-w-full truncate rounded-sm bg-chat-surface/80 px-1.5 py-0.5 text-ui-xs text-chat-text-soft border border-chat-border">
             {tool.argumentBrief}
           </code>
         ) : null}
@@ -628,7 +628,7 @@ function ToolTimelineRow({
         <button
           type="button"
           onClick={() => onOpenEvidence(evidenceRef)}
-          className="rounded-full bg-chat-surface/80 px-2 py-0.5 text-ui-sm font-normal text-chat-text-soft ring-1 ring-chat-border transition hover:text-chat-accent"
+          className="rounded-full bg-chat-surface/80 px-2 py-0.5 text-ui-sm font-normal text-chat-text-soft border border-chat-border transition hover:text-chat-accent"
         >
           完整证据
         </button>
@@ -734,7 +734,7 @@ export function TaskReviewReport({ job }: { job: TaskReviewJob }) {
   return (
     <div className="space-y-4">
       {job.scope === "tree" ? (
-        <section className="rounded-3xl border border-chat-border bg-chat-surface/75 px-4 py-3.5">
+        <section className="rounded-xl border border-chat-border bg-chat-surface px-4 py-3.5">
           <div className="flex items-center gap-2 text-ui-sm font-semibold text-chat-text">
             <GitBranch className="size-4" />
             已按整棵 Agent 树复盘
@@ -744,12 +744,12 @@ export function TaskReviewReport({ job }: { job: TaskReviewJob }) {
           </p>
         </section>
       ) : null}
-      <section className="overflow-hidden rounded-3xl border border-chat-border bg-chat-surface/90 shadow-xl backdrop-blur-xl">
+      <section className="overflow-hidden rounded-xl border border-chat-border bg-chat-surface shadow-sm">
         <div className="px-5 pb-5 pt-6 sm:px-8 sm:pb-8 sm:pt-8">
           <div className="flex flex-wrap items-center gap-2.5">
             <span
               className={cn(
-                "rounded-full px-3 py-1 text-ui-sm font-semibold ring-1",
+                "rounded-full px-3 py-1 text-ui-sm font-semibold border",
                 conclusionTone(completion.conclusion)
               )}
             >
@@ -812,13 +812,13 @@ export function TaskReviewReport({ job }: { job: TaskReviewJob }) {
               ))}
             </div>
           ) : (
-            <div className="flex items-center gap-2 rounded-xl bg-success/10 p-3.5 text-ui-caption text-success-text">
+            <div className="flex items-center gap-2 rounded-lg bg-success/10 p-3.5 text-ui-caption text-success-text">
               <CheckCircle2 className="size-4" />
               没有发现确定性异常。
             </div>
           )}
           {fast.limitations.length ? (
-            <div className="rounded-xl bg-chat-surface-soft/75 p-3.5 text-ui-caption leading-5 text-chat-text-soft">
+            <div className="rounded-lg bg-chat-surface-soft/75 p-3.5 text-ui-caption leading-5 text-chat-text-soft">
               <div className="font-normal text-chat-text">证据限制</div>
               <ul className="mt-1.5 list-disc space-y-1 pl-5">
                 {fast.limitations.map((item) => <li key={item}>{item}</li>)}

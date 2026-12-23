@@ -78,7 +78,7 @@ function Panel({
 }) {
   return (
     <section
-      className={`rounded-3xl border border-chat-border bg-chat-surface/85 shadow-lg backdrop-blur-xl ${className}`}
+      className={`rounded-xl border border-chat-border bg-chat-surface shadow-sm ${className}`}
     >
       {children}
     </section>
@@ -102,10 +102,10 @@ function ReviewTurnRow({
       type="button"
       disabled={!reviewable}
       onClick={onSelect}
-      className={`w-full rounded-xl border px-3.5 py-3.5 text-left transition ${
+      className={`w-full rounded-lg border px-3.5 py-3.5 text-left transition ${
         selected
           ? "border-chat-accent/20 bg-chat-accent-soft/70"
-          : "border-transparent bg-chat-surface-soft/75 hover:border-chat-border hover:bg-chat-surface"
+          : "bg-chat-surface-soft/75 hover:border-chat-border hover:bg-chat-surface"
       } ${reviewable ? "" : "cursor-not-allowed opacity-55"}`}
     >
       <div className="flex items-start gap-3">
@@ -113,7 +113,7 @@ function ReviewTurnRow({
           className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full text-ui-sm font-semibold ${
             selected
               ? "bg-chat-accent text-text-on-accent"
-              : "bg-chat-surface text-chat-text-soft ring-1 ring-chat-border"
+              : "bg-chat-surface text-chat-text-soft border border-chat-border"
           }`}
         >
           {selected ? <Check className="size-3.5" /> : index + 1}
@@ -131,7 +131,7 @@ function ReviewTurnRow({
               {turn.status || "UNKNOWN"}
             </span>
             {turn.requestIds.length > 1 ? (
-              <span className="rounded-full bg-chat-surface/80 px-2 py-0.5 text-ui-xs text-chat-text-soft ring-1 ring-chat-border">
+              <span className="rounded-full bg-chat-surface/80 px-2 py-0.5 text-ui-xs text-chat-text-soft border border-chat-border">
                 含 {turn.requestIds.length} 个执行 Run
               </span>
             ) : null}
@@ -375,7 +375,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
             {embedded ? null : (<Button variant="plain" size="sm"
               type="button"
               onClick={() => navigate(ROUTES.HOME)}
-              className="mb-5 inline-flex h-9 items-center gap-1.5 rounded-full bg-chat-surface/65 px-3 text-ui-caption font-normal text-chat-text-soft shadow-xs ring-1 ring-chat-border transition hover:bg-chat-surface hover:text-chat-text"
+              className="mb-5 inline-flex h-9 items-center gap-1.5 rounded-full bg-chat-surface/65 px-3 text-ui-caption font-normal text-chat-text-soft shadow-xs border border-chat-border transition hover:bg-chat-surface hover:text-chat-text"
             >
               <ArrowLeft className="size-4" />
               返回对话
@@ -393,14 +393,14 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                 : "查看已经生成的任务体检和 AI 深度复盘。"}
             </p>
           </div>
-          <div className="hidden items-center gap-2 rounded-full bg-chat-surface/60 px-3 py-1.5 text-ui-sm font-normal text-chat-text-soft ring-1 ring-chat-border sm:flex">
+          <div className="hidden items-center gap-2 rounded-full bg-chat-surface/60 px-3 py-1.5 text-ui-sm font-normal text-chat-text-soft border border-chat-border sm:flex">
             <Sparkles className="size-3.5 text-chat-accent" />
             确定性事实 + AI 建议
           </div>
         </header>
 
         {error ? (
-          <Alert variant="destructive" className="border-transparent mb-4 rounded-xl bg-danger/10 px-4 py-3 text-ui-caption leading-5 text-danger ring-1 ring-danger/15">
+          <Alert variant="destructive" className="mb-4 rounded-lg bg-danger/10 px-4 py-3 text-ui-caption leading-5 text-danger border border-danger/15">
             {error}
           </Alert>
         ) : null}
@@ -423,14 +423,14 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                     <button
                       key={jobId}
                       type="button"
-                      className={`group flex w-full items-center gap-3 rounded-xl px-3.5 py-3.5 text-left transition hover:bg-chat-surface-soft ${
+                      className={`group flex w-full items-center gap-3 rounded-lg px-3.5 py-3.5 text-left transition hover:bg-chat-surface-soft ${
                         index ? "mt-0.5" : ""
                       }`}
                       onClick={() =>
                         navigate(`${ROUTES.TASK_REVIEW}/${encodeURIComponent(jobId)}`)
                       }
                     >
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-chat-surface-soft text-chat-text-soft group-hover:bg-chat-surface">
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-chat-surface-soft text-chat-text-soft group-hover:bg-chat-surface">
                         <ClipboardCheck className="size-[18px]" />
                       </span>
                       <div className="min-w-0 flex-1">
@@ -491,7 +491,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
               </div>
               <div className="mx-3 mb-3 space-y-2 sm:mx-4 sm:mb-4">
                 {sessionLoading ? (
-                  <div className="flex items-center gap-2.5 rounded-xl bg-chat-surface-soft/70 px-4 py-6 text-ui-caption text-chat-text-soft">
+                  <div className="flex items-center gap-2.5 rounded-lg bg-chat-surface-soft/70 px-4 py-6 text-ui-caption text-chat-text-soft">
                     <Spinner className="size-4" />
                     正在读取会话中的请求
                   </div>
@@ -511,7 +511,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                     />
                   ))
                 ) : (
-                  <div className="rounded-xl bg-chat-surface-soft/70 px-4 py-6 text-ui-caption text-chat-text-soft">
+                  <div className="rounded-lg bg-chat-surface-soft/70 px-4 py-6 text-ui-caption text-chat-text-soft">
                     当前会话还没有可复盘的执行请求。
                   </div>
                 )}
@@ -587,7 +587,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                       {preflight.runs.map((run) => (
                         <div
                           key={run.requestId}
-                          className="rounded-xl bg-chat-surface-soft/75 px-3 py-2.5"
+                          className="rounded-lg bg-chat-surface-soft/75 px-3 py-2.5"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="truncate text-ui-sm font-normal text-chat-text">
@@ -610,7 +610,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                       ))}
                     </div>
                     {preflight.blockers.length ? (
-                      <div className="mt-3 rounded-xl bg-warning/10 px-3.5 py-3 text-ui-sm leading-5 text-warning">
+                      <div className="mt-3 rounded-lg bg-warning/10 px-3.5 py-3 text-ui-sm leading-5 text-warning">
                         {preflight.blockers.join("；")}
                       </div>
                     ) : null}
@@ -620,7 +620,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                         <button
                           type="button"
                           onClick={() => setReviewScope("run")}
-                          className={`rounded-xl border px-3 py-2.5 text-left text-ui-sm transition ${
+                          className={`rounded-lg border px-3 py-2.5 text-left text-ui-sm transition ${
                             reviewScope === "run"
                               ? "border-chat-accent/30 bg-chat-accent-soft text-chat-text"
                               : "border-chat-border bg-chat-surface/75 text-chat-text-soft"
@@ -634,7 +634,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                         <button
                           type="button"
                           onClick={() => setReviewScope("tree")}
-                          className={`inline-flex items-start gap-1.5 rounded-xl border px-3 py-2.5 text-left text-ui-sm transition ${
+                          className={`inline-flex items-start gap-1.5 rounded-lg border px-3 py-2.5 text-left text-ui-sm transition ${
                             reviewScope === "tree"
                               ? "border-chat-accent/30 bg-chat-accent-soft text-chat-text"
                               : "border-chat-border bg-chat-surface/75 text-chat-text-soft"
@@ -656,7 +656,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                         value={criteria}
                         onChange={(event) => setCriteria(event.target.value)}
                         placeholder="例如：生成 report.md；报告中包含 3 条结论；不要修改原始文件。"
-                        className="min-h-28 rounded-md border-chat-border bg-chat-surface-soft/70 text-ui-caption leading-5 shadow-none focus-visible:shadow-[var(--focus-ring)]"
+                        className="min-h-28 rounded-sm border-chat-border bg-chat-surface-soft/70 text-ui-caption leading-5 shadow-none focus-visible:shadow-[var(--focus-ring)]"
                       />
                     </label>
                     <Button

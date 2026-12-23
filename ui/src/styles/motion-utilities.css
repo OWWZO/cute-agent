@@ -32,6 +32,11 @@ html:focus-within {
     animation: none !important;
   }
 
+  /* Collapsible reduced：高度动画停，状态瞬时到达（WAAPI 侧同样不启动）。 */
+  .cute-collapsible-content {
+    animation: none !important;
+  }
+
 /* 浮层（下拉 / popover / 对话框 / tooltip）只保留淡入淡出：
      清除 tw-animate-css 的缩放与位移变量，让 animate-in/out 退化为纯透明度变化。
      enter 与 exit 使用不同变量名，需分别清除。 */
@@ -156,5 +161,50 @@ html:focus-within {
   --normal-text: var(--apple-label);
   --normal-border: var(--apple-separator);
   --border-radius: var(--radius);
+}
+
+/*
+ * Collapsible 统一高度动画（2026-12-23 ④批）：规则挂在 ui/collapsible
+ * 原语自带的类上，全站使用处同一套，修掉此前只有 .agent-step-timeline
+ * 后代与 .chat-process-collapse 有动画、Plan 等处瞬切的作用域洞。
+ * keyframes 不带 fill forwards（open 态）：播完回到 height:auto，
+ * 流式内容继续长高不被 --radix-collapsible-content-height 锁死。
+ * 中途反向的可打断接管在 ui/collapsible.tsx 用 WAAPI 从当前高度过渡。
+ * 时长走 --duration-* 镜像 token（真相源 lib/motion.ts DURATION）。
+ */
+.cute-collapsible-content {
+  overflow: hidden;
+}
+
+.cute-collapsible-content[data-state="open"] {
+  animation: cuteCollapsibleOpen var(--duration-dropdown) var(--ease-spring);
+}
+
+.cute-collapsible-content[data-state="closed"] {
+  height: 0;
+  opacity: 0;
+  animation: cuteCollapsibleClose var(--duration-base) var(--ease-spring) forwards;
+}
+
+@keyframes cuteCollapsibleOpen {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+}
+
+@keyframes cuteCollapsibleClose {
+  from {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
 }
 }

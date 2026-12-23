@@ -26,10 +26,10 @@ const SCOPE_LABELS: Record<string, string> = {
 
 function priorityTone(priority: string) {
   if (priority === "P0")
-    return "bg-danger/10 text-danger ring-danger/15";
+    return "bg-danger/10 text-danger border-danger/15";
   if (priority === "P1")
-    return "bg-warning/10 text-warning ring-warning/15";
-  return "bg-chat-surface-muted text-chat-text-soft ring-chat-border";
+    return "bg-warning/10 text-warning border-warning/15";
+  return "bg-chat-surface-muted text-chat-text-soft border-chat-border";
 }
 
 export function DeveloperActionCard({
@@ -69,10 +69,8 @@ export function DeveloperActionCard({
   return (
     <article
       className={cn(
-        "overflow-hidden rounded-3xl border bg-chat-surface/78 ring-1",
-        needsEvidence
-          ? "border-warning/15 ring-warning/5"
-          : "border-chat-border ring-chat-border/60"
+        "overflow-hidden rounded-xl border bg-chat-surface",
+        needsEvidence ? "border-warning/15" : "border-chat-border"
       )}
     >
       <button
@@ -98,7 +96,7 @@ export function DeveloperActionCard({
           <span className="flex flex-wrap items-center gap-2">
             <span
               className={cn(
-                "rounded-full px-2 py-0.5 text-ui-xs font-semibold ring-1",
+                "rounded-full px-2 py-0.5 text-ui-xs font-semibold border",
                 priorityTone(action.priority)
               )}
             >
@@ -137,7 +135,7 @@ export function DeveloperActionCard({
         <div className="border-t border-chat-border px-4 pb-4 pt-4">
           {problem ? (
             <div className="grid gap-2 md:grid-cols-3">
-              <div className="rounded-xl bg-chat-surface-soft px-3.5 py-3">
+              <div className="rounded-lg bg-chat-surface-soft px-3.5 py-3">
                 <div className="text-ui-sm font-normal text-chat-text-soft">
                   观测现象
                 </div>
@@ -145,7 +143,7 @@ export function DeveloperActionCard({
                   {problem.observed}
                 </p>
               </div>
-              <div className="rounded-xl bg-chat-surface-soft px-3.5 py-3">
+              <div className="rounded-lg bg-chat-surface-soft px-3.5 py-3">
                 <div className="text-ui-sm font-normal text-chat-text-soft">
                   期望行为
                 </div>
@@ -153,7 +151,7 @@ export function DeveloperActionCard({
                   {problem.expected}
                 </p>
               </div>
-              <div className="rounded-xl bg-chat-surface-soft px-3.5 py-3">
+              <div className="rounded-lg bg-chat-surface-soft px-3.5 py-3">
                 <div className="text-ui-sm font-normal text-chat-text-soft">
                   影响
                 </div>
@@ -165,7 +163,7 @@ export function DeveloperActionCard({
           ) : null}
 
           <div className="mt-4 grid gap-3 lg:grid-cols-2">
-            <section className="rounded-xl bg-chat-surface-soft/75 p-3.5">
+            <section className="rounded-lg bg-chat-surface-soft/75 p-3.5">
               <h4 className="flex items-center gap-1.5 text-ui-sm font-semibold text-chat-text">
                 <FlaskConical className="size-3.5" />
                 最小复现
@@ -176,13 +174,13 @@ export function DeveloperActionCard({
                 ))}
               </ol>
               {reproduction?.expectedFailure ? (
-                <p className="mt-2 rounded-xl bg-chat-surface/70 px-2.5 py-2 text-ui-sm leading-4 text-chat-text-soft">
+                <p className="mt-2 rounded-lg bg-chat-surface/70 px-2.5 py-2 text-ui-sm leading-4 text-chat-text-soft">
                   预期失败：{reproduction.expectedFailure}
                 </p>
               ) : null}
             </section>
 
-            <section className="rounded-xl bg-chat-surface-soft/75 p-3.5">
+            <section className="rounded-lg bg-chat-surface-soft/75 p-3.5">
               <h4 className="flex items-center gap-1.5 text-ui-sm font-semibold text-chat-text">
                 <Code2 className="size-3.5" />
                 根因假设
@@ -196,7 +194,7 @@ export function DeveloperActionCard({
             </section>
           </div>
 
-          <section className="mt-3 rounded-xl bg-chat-surface-soft/75 p-3.5">
+          <section className="mt-3 rounded-lg bg-chat-surface-soft/75 p-3.5">
             <h4 className="flex items-center gap-1.5 text-ui-sm font-semibold text-chat-text">
               <Wrench className="size-3.5" />
               修复步骤
@@ -204,7 +202,7 @@ export function DeveloperActionCard({
             <div className="mt-2 space-y-2">
               {(action.fixPlan || []).map((item) => (
                 <div key={`${item.order}-${item.summary}`} className="flex gap-2.5">
-                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-chat-surface/80 text-ui-xs font-semibold text-chat-text-soft ring-1 ring-chat-border">
+                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-chat-surface/80 text-ui-xs font-semibold text-chat-text-soft border border-chat-border">
                     {item.order}
                   </span>
                   <p className="text-ui-sm leading-5 text-chat-text-soft">
@@ -219,7 +217,7 @@ export function DeveloperActionCard({
           </section>
 
           <div className="mt-3 grid gap-3 md:grid-cols-2">
-            <section className="rounded-xl bg-chat-surface-soft/75 p-3.5">
+            <section className="rounded-lg bg-chat-surface-soft/75 p-3.5">
               <h4 className="flex items-center gap-1.5 text-ui-sm font-semibold text-chat-text">
                 <ListChecks className="size-3.5" />
                 测试与验收
@@ -248,7 +246,7 @@ export function DeveloperActionCard({
               </div>
             </section>
 
-            <section className="rounded-xl bg-chat-surface-soft/75 p-3.5">
+            <section className="rounded-lg bg-chat-surface-soft/75 p-3.5">
               <h4 className="text-ui-sm font-semibold text-chat-text">
                 关联证据
               </h4>
@@ -258,7 +256,7 @@ export function DeveloperActionCard({
                     key={ref}
                     type="button"
                     onClick={() => onOpenEvidence(ref)}
-                    className="max-w-full truncate rounded-full bg-chat-surface/80 px-2.5 py-1 font-mono text-ui-sm text-chat-text-soft ring-1 ring-chat-border transition hover:text-chat-accent"
+                    className="max-w-full truncate rounded-full bg-chat-surface/80 px-2.5 py-1 font-mono text-ui-sm text-chat-text-soft border border-chat-border transition hover:text-chat-accent"
                   >
                     {ref}
                   </button>
@@ -284,7 +282,7 @@ export function DeveloperActionCard({
             <button
               type="button"
               onClick={() => setPromptOpen((value) => !value)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-chat-surface/80 px-3 py-2 text-ui-sm font-normal text-chat-text-soft ring-1 ring-chat-border transition hover:text-chat-accent"
+              className="inline-flex items-center gap-1.5 rounded-full bg-chat-surface/80 px-3 py-2 text-ui-sm font-normal text-chat-text-soft border border-chat-border transition hover:text-chat-accent"
             >
               <Code2 className="size-3.5" />
               {promptOpen ? "收起完整 Prompt" : "展开完整 Prompt"}
@@ -292,7 +290,7 @@ export function DeveloperActionCard({
           </div>
 
           {promptOpen ? (
-            <pre className="mt-3 max-h-[48vh] overflow-auto whitespace-pre-wrap break-words rounded-xl bg-[var(--apple-code-bg)] p-4 font-mono text-ui-caption leading-5 text-[var(--apple-code-fg)]">
+            <pre className="mt-3 max-h-[48vh] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[var(--apple-code-bg)] p-4 font-mono text-ui-caption leading-5 text-[var(--apple-code-fg)]">
               {action.agentPrompt || "当前没有生成可复制的修复任务。"}
             </pre>
           ) : null}

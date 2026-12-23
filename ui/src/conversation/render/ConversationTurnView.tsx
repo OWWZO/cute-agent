@@ -498,7 +498,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
       )}
       {blocks.length ? (
         <Collapsible open={processOpen} onOpenChange={setProcessOpen}>
-          <CollapsibleContent className="chat-process-collapse">
+          <CollapsibleContent>
             <div className="agent-step-timeline mt-5 flex w-full flex-col gap-1">
           {blocks.map((block) => {
             if (block.type === "row") {

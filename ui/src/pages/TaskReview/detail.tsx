@@ -100,7 +100,7 @@ export default function TaskReviewDetailPage() {
             <Button variant="plain" size="sm"
               type="button"
               onClick={() => navigate('/?view=task-review')}
-              className="mb-5 inline-flex h-9 items-center gap-1.5 rounded-full bg-chat-surface/65 px-3 text-ui-caption font-normal text-chat-text-soft shadow-xs ring-1 ring-chat-border transition hover:bg-chat-surface hover:text-chat-text"
+              className="mb-5 inline-flex h-9 items-center gap-1.5 rounded-full bg-chat-surface/65 px-3 text-ui-caption font-normal text-chat-text-soft shadow-xs border border-chat-border transition hover:bg-chat-surface hover:text-chat-text"
             >
               <ArrowLeft className="size-4" />
               复盘记录
@@ -120,7 +120,7 @@ export default function TaskReviewDetailPage() {
             type="button"
             onClick={() => void refresh()}
             disabled={refreshing}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-chat-surface/65 px-3 text-ui-sm font-normal text-chat-text-soft shadow-xs ring-1 ring-chat-border transition hover:bg-chat-surface hover:text-chat-text disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-chat-surface/65 px-3 text-ui-sm font-normal text-chat-text-soft shadow-xs border border-chat-border transition hover:bg-chat-surface hover:text-chat-text disabled:opacity-50"
           >
             <RefreshCw className={refreshing ? "size-3.5 animate-spin" : "size-3.5"} />
             刷新
@@ -128,13 +128,13 @@ export default function TaskReviewDetailPage() {
         </header>
 
         {error ? (
-          <Alert variant="destructive" className="border-transparent mb-4 rounded-xl bg-danger/10 px-4 py-3 text-ui-caption leading-5 text-danger ring-1 ring-danger/15">
+          <Alert variant="destructive" className="mb-4 rounded-lg bg-danger/10 px-4 py-3 text-ui-caption leading-5 text-danger border border-danger/15">
             {error}
           </Alert>
         ) : null}
 
         {!job && !error ? (
-          <section className="rounded-3xl border border-chat-border bg-chat-surface/85 shadow-lg backdrop-blur-xl">
+          <section className="rounded-xl border border-chat-border bg-chat-surface shadow-sm">
             <div className="flex items-center gap-2.5 px-6 py-7 text-ui-caption text-chat-text-soft">
               <Spinner className="size-4" />
               正在读取复盘结果
@@ -143,7 +143,7 @@ export default function TaskReviewDetailPage() {
         ) : null}
 
         {job && !TERMINAL.has(job.status) ? (
-          <section className="mb-4 rounded-3xl border border-chat-border bg-chat-surface/75 px-4 py-4 shadow-md backdrop-blur-xl sm:px-5">
+          <section className="mb-4 rounded-xl border border-chat-border bg-chat-surface px-4 py-4 shadow-sm sm:px-5">
             <div className="flex items-center gap-2 text-ui-caption font-normal">
               <Spinner className="size-4 text-chat-accent" />
               {job.status === "deep_running"

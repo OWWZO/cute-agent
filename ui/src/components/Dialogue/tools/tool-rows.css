@@ -23,64 +23,10 @@
 }
 
 /*
- * Collapsible open/close must NOT permanently lock height to
- * --radix-collapsible-content-height: streaming reasoning/tool rows grow after open.
- * Keyframes without animation-fill-mode:forwards so open state ends as height:auto.
+ * Collapsible 高度动画已统一到 ui/collapsible 原语 + motion-utilities.css
+ * 的 .cute-collapsible-content（2026-12-23 ④批），此处不再按
+ * .agent-step-timeline 作用域单独维护，避免 Plan 等处瞬切的作用域洞。
  */
-.agent-step-timeline [data-slot="collapsible-content"] {
-  overflow: hidden;
-}
-
-.agent-step-timeline [data-slot="collapsible-content"][data-state="open"] {
-  animation: timelineCollapseOpen var(--duration-dropdown) var(--ease-spring);
-}
-
-.agent-step-timeline [data-slot="collapsible-content"][data-state="closed"] {
-  height: 0;
-  opacity: 0;
-  animation: timelineCollapseClose var(--duration-base) var(--ease-spring) forwards;
-}
-
-@keyframes timelineCollapseOpen {
-  from {
-    height: 0;
-    opacity: 0;
-  }
-  to {
-    height: var(--radix-collapsible-content-height);
-    opacity: 1;
-  }
-}
-
-@keyframes timelineCollapseClose {
-  from {
-    height: var(--radix-collapsible-content-height);
-    opacity: 1;
-  }
-  to {
-    height: 0;
-    opacity: 0;
-  }
-}
-
-/*
- * 轮次过程区（`AgentStepTimeline`）的展开/折叠，由「已工作 X」状态条控制。
- * 复用上面那套 keyframes，但作用域**不能**挂在 `.agent-step-timeline` 下 ——
- * 本容器是它的**父级**，不在那个后代选择器的范围内。
- */
-.chat-process-collapse {
-  overflow: hidden;
-}
-
-.chat-process-collapse[data-state="open"] {
-  animation: timelineCollapseOpen var(--duration-dropdown) var(--ease-spring);
-}
-
-.chat-process-collapse[data-state="closed"] {
-  height: 0;
-  opacity: 0;
-  animation: timelineCollapseClose var(--duration-base) var(--ease-spring) forwards;
-}
 
 .timeline-segment-enter {
   animation: timelineSegmentEnter var(--duration-dropdown) var(--ease-spring) both;

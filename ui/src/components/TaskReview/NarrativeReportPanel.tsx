@@ -55,7 +55,7 @@ export function NarrativeReportPanel({
   const displayMarkdown = withoutDeveloperActionsSection(narrative.markdown);
 
   return (
-    <section className="overflow-hidden rounded-3xl border border-chat-border bg-chat-surface/88 shadow-lg backdrop-blur-xl">
+    <section className="overflow-hidden rounded-xl border border-chat-border bg-chat-surface shadow-sm">
       <div className="border-b border-chat-border bg-[linear-gradient(135deg,var(--apple-bg-elevated),var(--apple-bg-grouped))] px-5 py-5 sm:px-7 sm:py-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-3xl">
@@ -74,7 +74,7 @@ export function NarrativeReportPanel({
             <button
               type="button"
               onClick={() => void downloadReport()}
-              className="inline-flex items-center gap-1.5 rounded-full bg-chat-surface/80 px-2.5 py-1 text-ui-sm font-normal text-chat-text-soft ring-1 ring-chat-border transition hover:bg-chat-surface hover:text-chat-accent"
+              className="inline-flex items-center gap-1.5 rounded-full bg-chat-surface/80 px-2.5 py-1 text-ui-sm font-normal text-chat-text-soft border border-chat-border transition hover:bg-chat-surface hover:text-chat-accent"
             >
               <Download className="size-3.5" />
               下载报告
@@ -86,7 +86,7 @@ export function NarrativeReportPanel({
             {narrative.executiveSummary.map((item, index) => (
               <div
                 key={`${item}-${index}`}
-                className="flex items-start gap-2.5 rounded-xl bg-chat-surface/75 px-3.5 py-3 text-ui-caption leading-5 text-chat-text-soft ring-1 ring-chat-border"
+                className="flex items-start gap-2.5 rounded-lg bg-chat-surface/75 px-3.5 py-3 text-ui-caption leading-5 text-chat-text-soft border border-chat-border"
               >
                 {index === 0 ? (
                   <Route className="mt-0.5 size-4 shrink-0 text-chat-accent" />
@@ -112,7 +112,7 @@ export function NarrativeReportPanel({
                   按具体工具、失败类型和错误签名聚合，可直接复制给 Coding Agent。
                 </p>
               </div>
-              <span className="rounded-full bg-chat-surface/75 px-2.5 py-1 text-ui-xs font-normal text-chat-text-soft ring-1 ring-chat-border">
+              <span className="rounded-full bg-chat-surface/75 px-2.5 py-1 text-ui-xs font-normal text-chat-text-soft border border-chat-border">
                 {narrative.developerActions.length} 项
               </span>
             </div>
@@ -132,12 +132,12 @@ export function NarrativeReportPanel({
         />
 
         {narrative.status === "fact_only" ? (
-          <div className="mt-6 flex items-start gap-2 rounded-xl bg-warning/10 px-3.5 py-3 text-ui-sm leading-5 text-warning">
+          <div className="mt-6 flex items-start gap-2 rounded-lg bg-warning/10 px-3.5 py-3 text-ui-sm leading-5 text-warning">
             <CircleHelp className="mt-0.5 size-4 shrink-0" />
             当前报告只使用确定性事实生成；AI 质量评分或叙事校验未完成。
           </div>
         ) : (
-          <div className="mt-6 flex items-start gap-2 rounded-xl bg-success/10 px-3.5 py-3 text-ui-sm leading-5 text-success-text">
+          <div className="mt-6 flex items-start gap-2 rounded-lg bg-success/10 px-3.5 py-3 text-ui-sm leading-5 text-success-text">
             <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
             报告叙事基于已验证评分与确定性归因生成，不进入官方评分。
           </div>
