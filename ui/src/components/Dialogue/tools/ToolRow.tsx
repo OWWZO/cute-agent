@@ -18,6 +18,27 @@ import { ToolFailureTip } from "./ToolFailureTip";
 
 export type ToolRowStackPosition = "single" | "first" | "middle" | "last";
 
+/** 工具类别 → 专属运行动效（语义动画：看图形就知道在干什么）。 */
+export type ToolMotionKind =
+  | "read" | "write" | "edit" | "search" | "browser" | "terminal"
+  | "mcp" | "skill" | "todo" | "subagent" | "message" | "generic";
+
+export function resolveToolMotionKind(name: string): ToolMotionKind {
+  const n = name.toLowerCase();
+  if (/子|subagent|agent/.test(n)) return "subagent";
+  if (/消息|sendmessage|send_message/.test(n)) return "message";
+  if (/任务|todo|计划|plan/.test(n)) return "todo";
+  if (/技能|skill/.test(n)) return "skill";
+  if (/mcp/.test(n)) return "mcp";
+  if (/浏览器|browser|网页|web|抓取|fetch/.test(n)) return "browser";
+  if (/终端|terminal|shell|命令|exec|bash|运行/.test(n)) return "terminal";
+  if (/搜索|search|grep|glob|查找/.test(n)) return "search";
+  if (/编辑|edit|修改|patch/.test(n)) return "edit";
+  if (/写入|write|创建|生成文件/.test(n)) return "write";
+  if (/读取|read|查看|列出|list/.test(n)) return "read";
+  return "generic";
+}
+
 export type ToolRowStatus =
   | "running"
   | "approval"
@@ -248,6 +269,7 @@ export function ToolRow({
         stackPosition === "last" && "is-stack-last"
       )}
       {...rootData}
+      data-tool-motion={resolveToolMotionKind(name)}
     >
       <div className="cute-tool-row-head">
         {headInteractive ? (
