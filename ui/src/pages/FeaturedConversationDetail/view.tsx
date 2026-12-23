@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ArrowLeft } from "lucide-react";
@@ -22,6 +23,8 @@ type FeaturedConversationDetailViewProps = {
   onBack?: () => void;
 };
 
+const noopConversationChange = () => {};
+
 const UNAVAILABLE_REASON_LABELS: Record<string, string> = {
   session_history_missing: "这条精品对话的历史记录已不存在",
   session_history_empty: "这条精品对话暂时没有可展示的内容",
@@ -35,9 +38,22 @@ function resolveUnavailableReason(detail: FeaturedConversationDetail) {
 export function FeaturedConversationDetailView(
   props: FeaturedConversationDetailViewProps
 ) {
-  const conversation = props.detail?.history
-    ? toConversationHistory(props.detail.history)
-    : null;
+  const history = props.detail?.history;
+  const conversation = useMemo(
+    () => (history ? toConversationHistory(history) : null),
+    [history]
+  );
+  const inputInfo = useMemo(
+    () => ({
+      message: "",
+      collaborationMode:
+        conversation?.collaborationMode === "cluster"
+          ? ("cluster" as const)
+          : ("normal" as const),
+      agentKey: conversation?.mainAgentKey ?? null,
+    }),
+    [conversation]
+  );
   const { projection, projectionFailed: failed = false } = props;
   const hasRenderableContent = Boolean(
     conversation && (conversation.runCount ?? 0) > 0
@@ -115,18 +131,13 @@ export function FeaturedConversationDetailView(
         <div className="min-h-0 flex-1 overflow-hidden">
           {/* 精品详情直接复用真实历史会话视图，只关闭输入能力，并尽量把空间留给对话正文。 */}
           <ChatView
-            inputInfo={{
-              message: "",
-              collaborationMode:
-                conversation?.collaborationMode === "cluster" ? "cluster" : "normal",
-              agentKey: conversation?.mainAgentKey ?? null,
-            }}
+            inputInfo={inputInfo}
             product={undefined}
             conversation={conversation!}
             featuredId={props.featuredId ?? detail.featuredId}
             readOnlyProjection={projection ?? undefined}
             readOnly
-            onConversationChange={() => {}}
+            onConversationChange={noopConversationChange}
           />
         </div>
       )}

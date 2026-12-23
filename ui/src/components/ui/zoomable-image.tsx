@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { FadeImage } from "@/components/ui/fade-image";
+import { FadeImage, isImageSrcLoaded, markImageSrcLoaded } from "@/components/ui/fade-image";
 import { cn } from "@/lib/utils";
 
 interface ZoomableImageProps {
@@ -33,7 +33,7 @@ export function ZoomableImage({
 }: ZoomableImageProps) {
   const [open, setOpen] = useState(false);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
-  const loaded = loadedSrc === src;
+  const loaded = loadedSrc === src || isImageSrcLoaded(src);
 
   return (
     <>
@@ -53,8 +53,8 @@ export function ZoomableImage({
           decoding="async"
           width={width}
           height={height}
-          onLoad={() => setLoadedSrc(src)}
-          onError={() => setLoadedSrc(src)}
+          onLoad={() => { markImageSrcLoaded(src); setLoadedSrc(src); }}
+          onError={() => { markImageSrcLoaded(src); setLoadedSrc(src); }}
           style={{
             // 无宽高信息时加载前先占 4:3 占位，避免图片到位时整段对话跳动
             // 并干扰贴底滚动 / 虚拟列表测高；加载后恢复自然尺寸。

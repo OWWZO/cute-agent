@@ -1434,8 +1434,9 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     );
     expect(findHtml).toContain("搜索");
     expect(findHtml).toContain("Controller");
-    expect(findHtml).toContain("cute-tool-row-toggle");
-    expect(findHtml).toContain("found Controller");
+    // Glob/Grep/List 详情不展示：无展开钮、无出参正文
+    expect(findHtml).not.toContain("cute-tool-row-toggle");
+    expect(findHtml).not.toContain("found Controller");
 
     const listHtml = renderToStaticMarkup(
       viewOf(
@@ -1480,14 +1481,10 @@ describe("ZCode 对齐 · 专用工具卡", () => {
       )
     );
 
-    expect(html).toContain("src/A.java");
-    expect(html).toContain(":12");
-    expect(html).toContain("public class AController {");
-    expect(html).toContain("共 60 条");
-    expect(html).toContain("仅显示前 2 条，共 60 条");
-    // 原始 JSON 不在主层级：详情默认折叠，静态渲染不出现 numFiles 原文
+    expect(html).toContain("Controller");
+    expect(html).not.toContain("src/A.java");
     expect(html).not.toContain("numFiles");
-    expect(html).toContain("调用详情");
+    expect(html).not.toContain("调用详情");
   });
 
   it("search 空 items 显示无匹配，list 条目带类型与大小", () => {
@@ -1509,7 +1506,8 @@ describe("ZCode 对齐 · 专用工具卡", () => {
         })
       )
     );
-    expect(emptyHtml).toContain("无匹配结果");
+    expect(emptyHtml).not.toContain("无匹配结果");
+    expect(emptyHtml).not.toContain("cute-tool-row-toggle");
 
     const listHtml = renderToStaticMarkup(
       expandedViewOf(
@@ -1532,10 +1530,8 @@ describe("ZCode 对齐 · 专用工具卡", () => {
         })
       )
     );
-    expect(listHtml).toContain("共 2 个条目");
-    expect(listHtml).toContain("目录");
-    expect(listHtml).toContain("app.ts");
-    expect(listHtml).toContain("1.2 KB");
+    expect(listHtml).not.toContain("app.ts");
+    expect(listHtml).not.toContain("cute-tool-row-toggle");
   });
 
   it("todo 展示当前步骤、完成计数和步骤列表", () => {
