@@ -242,6 +242,8 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
     [rawRequestIds]
   );
   const isSessionFlow = Boolean(sessionId);
+  // 从消息工具栏直达：这一轮已选好，复盘面板作主栏，请求列表降为侧栏。
+  const isDirectReview = isSessionFlow && initialRequestIds.length > 0;
 
   const [history, setHistory] = useState<Array<Record<string, unknown>>>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -477,7 +479,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
               任务复盘
             </div>
             <h1 className="mt-2 text-display-md font-semibold leading-none">
-              {isSessionFlow ? "选择要复盘的请求" : "复盘记录"}
+              {isDirectReview ? "复盘这一轮" : isSessionFlow ? "选择要复盘的请求" : "复盘记录"}
             </h1>
             <p className="mt-3 max-w-2xl text-ui-base leading-6 text-chat-text-soft">
               {isSessionFlow
@@ -641,7 +643,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
           </Panel>
         ) : (
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-            <Panel>
+            <Panel className={isDirectReview ? "lg:order-2" : undefined}>
               <div className="px-5 pb-4 pt-6 sm:px-7">
                 <div className="text-ui-caption font-semibold uppercase tracking-[0.08em] text-chat-text-soft">
                   会话请求
@@ -667,9 +669,10 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
               </div>
               <div className="mx-3 mb-3 space-y-2 sm:mx-4 sm:mb-4">
                 {sessionLoading ? (
-                  <div className="flex items-center gap-2.5 rounded-lg bg-chat-surface-soft/70 px-4 py-6 text-ui-caption text-chat-text-soft">
-                    <Spinner className="size-4" />
-                    正在读取会话中的请求
+                  <div className="space-y-2" aria-label="正在读取会话中的请求">
+                    {[0, 1, 2].map((i) => (
+                      <div key={i} className="h-[76px] animate-pulse rounded-lg bg-chat-surface-soft/70" />
+                    ))}
                   </div>
                 ) : turns.length ? (
                   turns.map((turn, index) => (
@@ -710,7 +713,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
               </div>
             </Panel>
 
-            <Panel>
+            <Panel className={isDirectReview ? "lg:order-1" : undefined}>
               <div className="p-5 sm:p-6">
                 {!selectedRequestIds.length ? (
                   <div className="py-8 text-center">
@@ -725,9 +728,11 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                     </p>
                   </div>
                 ) : preflightLoading ? (
-                  <div className="flex items-center gap-2.5 py-8 text-ui-caption text-chat-text-soft">
-                    <Spinner className="size-4" />
-                    正在读取所选请求
+                  <div className="space-y-3 py-2" aria-label="正在读取所选请求">
+                    <div className="h-6 w-32 animate-pulse rounded bg-chat-surface-soft" />
+                    <div className="h-4 w-full animate-pulse rounded bg-chat-surface-soft/70" />
+                    <div className="h-16 w-full animate-pulse rounded-lg bg-chat-surface-soft/70" />
+                    <div className="h-11 w-full animate-pulse rounded-full bg-chat-surface-soft" />
                   </div>
                 ) : preflight ? (
                   <>

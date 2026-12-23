@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { motion } from "motion/react";
+import { useNavigate } from "react-router-dom";
 import { Spinner } from "@/components/ui/spinner";
 import { SPRING_GENTLE } from "@/lib/motion";
 import GeneralInput from "@/components/GeneralInput";
@@ -771,6 +772,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     notifyResizeEnd,
   } = useWorkspacePanels();
   const canOpenConversationFiles = mainProjection.turns.length > 0;
+  const navigate = useNavigate();
   const openTaskReview = useMemoizedFn(
     (sessionId: string, requestIds: string[]) => {
       if (!sessionId) return;
@@ -778,9 +780,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
       if (requestIds.length) {
         params.set("requestIds", requestIds.join(","));
       }
-      if (typeof window !== "undefined") {
-        window.location.assign(`/?view=task-review&${params.toString()}`);
-      }
+      // SPA 内跳转：整页刷新会重下 Home+复盘两块 chunk，看起来像一直加载。
+      navigate(`/?view=task-review&${params.toString()}`);
     }
   );
 

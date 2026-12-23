@@ -70,7 +70,7 @@ export const MessageToolbar: FC<MessageToolbarProps> = ({
         </MessageAction>
       ) : null}
       {onReview ? (
-        <MessageAction tooltip="复盘这次任务" onClick={onReview}>
+        <MessageAction tooltip="复盘这次任务" onClick={onReview} onMouseEnter={() => void import("@/pages/TaskReview")} onFocus={() => void import("@/pages/TaskReview")}>
           <ClipboardCheckIcon className="size-4" />
         </MessageAction>
       ) : null}
