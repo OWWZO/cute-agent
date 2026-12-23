@@ -44,6 +44,31 @@ export function anchoredScrollTop(
   return previousScrollTop + Math.max(0, nextScrollHeight - previousScrollHeight);
 }
 
+/**
+ * 用 virtualizer 的位置数据（start/size）算视口顶部第一可见行，
+ * 不量 DOM：滚动帧零 querySelectorAll / getBoundingClientRect。
+ * rows.start 已含 scrollMargin：行在内容中的 Y 就是 start，
+ * 视口顶的内容 Y 是 scrollTop，两者直接可比（headerHeight 仅作口径说明）。
+ */
+export function firstVisibleVirtualRow(
+  rows: readonly { index: number; start: number; size: number }[],
+  scrollTop: number,
+  headerHeight: number
+): { index: number; /** 行顶相对视口顶偏移（px，可为负） */ top: number } | null {
+  void headerHeight;
+  const viewportTop = scrollTop;
+  let found: { index: number; top: number } | null = null;
+  for (const row of rows) {
+    if (row.start + row.size <= viewportTop) {
+      continue;
+    }
+    if (found === null || row.index < found.index) {
+      found = { index: row.index, top: row.start - viewportTop };
+    }
+  }
+  return found;
+}
+
 /** 在已挂载的虚拟行里选出视口顶部真正可见的第一行。 */
 export function firstVisibleRowIndex(
   rows: readonly { index: number; bottom: number }[],
@@ -80,9 +105,27 @@ function settlePrependAnchor<T>(
 ): void {
   const containerTop = element.getBoundingClientRect().top;
   let left = attempts;
+  let cancelled = false;
+  // 用户在校正期间主动滚动/触摸：立刻让位，不和用户抢滚动位置。
+  const cancel = () => {
+    cancelled = true;
+    cleanup();
+  };
+  const cleanup = () => {
+    element.removeEventListener("wheel", cancel);
+    element.removeEventListener("touchstart", cancel);
+    element.removeEventListener("pointerdown", cancel);
+  };
+  element.addEventListener("wheel", cancel, { passive: true });
+  element.addEventListener("touchstart", cancel, { passive: true });
+  element.addEventListener("pointerdown", cancel);
   const settle = () => {
+    if (cancelled) {
+      return;
+    }
     const index = items.findIndex((item) => getKey(item) === anchorKey);
     if (index < 0) {
+      cleanup();
       return;
     }
     const node = element.querySelector<HTMLElement>(`[data-index="${index}"]`);
@@ -91,6 +134,7 @@ function settlePrependAnchor<T>(
     } else {
       const delta = node.getBoundingClientRect().top - containerTop - anchorTop;
       if (Math.abs(delta) < 1) {
+        cleanup();
         onStable?.();
         return;
       }
@@ -99,6 +143,8 @@ function settlePrependAnchor<T>(
     }
     if (--left > 0) {
       requestAnimationFrame(settle);
+    } else {
+      cleanup();
     }
   };
   requestAnimationFrame(settle);
@@ -248,7 +294,13 @@ export function VirtualizedTurnList<T>({
       setHeaderHeight(0);
       return;
     }
-    const update = () => setHeaderHeight(header.getBoundingClientRect().height);
+    const update = () => {
+      const next = header.getBoundingClientRect().height;
+      // 同值不 setState：ResizeObserver 高频回调不拖整表重渲染。
+      setHeaderHeight((previous) =>
+        Math.abs(previous - next) < 0.5 ? previous : next
+      );
+    };
     update();
     if (typeof ResizeObserver === "undefined") {
       return;
@@ -345,28 +397,20 @@ export function VirtualizedTurnList<T>({
     if (!element || !metrics) {
       return;
     }
-    const containerTop = element.getBoundingClientRect().top;
-    const mounted = [
-      ...element.querySelectorAll<HTMLElement>("[data-index]"),
-    ].map((node) => ({
-      index: Number(node.getAttribute("data-index")),
-      bottom: node.getBoundingClientRect().bottom - containerTop,
-    }));
-    const visibleIndex = firstVisibleRowIndex(mounted, 0);
-    const visibleItem = visibleIndex === null ? undefined : itemsRef.current[visibleIndex];
-    const visibleNode =
-      visibleIndex === null
-        ? null
-        : element.querySelector<HTMLElement>(`[data-index="${visibleIndex}"]`);
+    // 位置来自 virtualizer 已算好的 start/size，滚动帧不量 DOM。
+    const visible = firstVisibleVirtualRow(
+      virtualizer.getVirtualItems(),
+      element.scrollTop,
+      headerHeight
+    );
+    const visibleItem =
+      visible === null ? undefined : itemsRef.current[visible.index];
     metrics.scrollTop = element.scrollTop;
     metrics.scrollHeight = element.scrollHeight;
     metrics.visibleKey =
       visibleItem === undefined ? null : getScopedItemKey(visibleItem);
-    metrics.visibleTop =
-      visibleNode === null
-        ? null
-        : visibleNode.getBoundingClientRect().top - containerTop;
-  }, [getScopedItemKey]);
+    metrics.visibleTop = visible === null ? null : visible.top;
+  }, [getScopedItemKey, headerHeight, virtualizer]);
 
   // 用户滚动时持续更新锚点；只在行变化时记录会拿到打开会话那一刻的旧位置。
   useEffect(() => {

@@ -4,6 +4,7 @@ import {
   anchoredScrollTop,
   deliverViewerReady,
   firstVisibleRowIndex,
+  firstVisibleVirtualRow,
   shouldPreserveScrollOnPrepend,
   virtualRowOffset,
 } from "./VirtualizedTurnList";
@@ -48,5 +49,23 @@ describe("load older scroll anchor", () => {
     ];
     expect(firstVisibleRowIndex(mounted, 0)).toBe(12);
     expect(firstVisibleRowIndex([{ index: 3, bottom: -1 }], 0)).toBeNull();
+  });
+});
+
+describe("scroll stability", () => {
+  it("finds first visible row from virtual positions without DOM", () => {
+    const rows = [
+      { index: 4, start: 0, size: 300 },
+      { index: 5, start: 300, size: 300 },
+      { index: 6, start: 600, size: 400 },
+    ];
+    // start 已含 header margin：scrollTop 650 落在第 6 行内 50px。
+    expect(firstVisibleVirtualRow(rows, 650, 100)).toEqual({
+      index: 6,
+      top: -50,
+    });
+    expect(firstVisibleVirtualRow(rows, 0, 0)).toEqual({ index: 4, top: 0 });
+    expect(firstVisibleVirtualRow(rows, 2000, 0)).toBeNull();
+    expect(firstVisibleVirtualRow([], 0, 0)).toBeNull();
   });
 });
