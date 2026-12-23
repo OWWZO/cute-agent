@@ -64,6 +64,7 @@
 ## 产品与设计
 
 - [`product/PRODUCT.md`](product/PRODUCT.md)
+- [产品审视、20 项功能建议与演进路线](product/product-evolution-review.md)（讨论稿，含两份架构提案的阅读入口）
 - [`product/DESIGN.md`](product/DESIGN.md)
 - [`product/capability-map.md`](product/capability-map.md)：用户能力到代码入口的地图
 - [`product/glossary.md`](product/glossary.md)：项目术语表
@@ -289,6 +290,9 @@
 - [`rfcs/0001-execution-ledger-as-source-of-truth.md`](rfcs/0001-execution-ledger-as-source-of-truth.md)
 - [`rfcs/0002-child-session-replay-boundary.md`](rfcs/0002-child-session-replay-boundary.md)
 - [`rfcs/0003-dual-llm-protocol-fail-closed.md`](rfcs/0003-dual-llm-protocol-fail-closed.md)
+- [0005 · 平台目标架构与分阶段演进](rfcs/0005-agent-platform-target-architecture.md)（提案）
+- [0006 · Java Agent、Python 文件服务与算力沙箱共享工作区](rfcs/0006-shared-sandbox-workspace.md)（提案）
+- [0007 · 分层工作区、算力池与版本化执行架构](rfcs/0007-layered-workspace-and-sandbox-architecture.md)（提案）
 
 ## 计划
 

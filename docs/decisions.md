@@ -16,6 +16,12 @@ superseded_by:
 
 > 这里是决策入口，不替代 `docs/rfcs/` 的长篇方案。每条决策必须有证据路径；被替代时写清替代者。
 
+## 待验证提案
+
+- 2026-12-23 [0005 · 平台目标架构](rfcs/0005-agent-platform-target-architecture.md) 讨论控制与执行分离、执行权和故障恢复。状态为 `proposed`。
+- 2026-12-23 [0006 · 跨机共享工作区](rfcs/0006-shared-sandbox-workspace.md) 讨论文件服务和沙箱共享持久目录的条件及试验。状态为 `proposed`。
+- 2026-12-23 [0007 · 分层工作区、算力池与版本化执行架构](rfcs/0007-layered-workspace-and-sandbox-architecture.md) 讨论本地临时盘、统一 Workspace Service、沙箱调度和快照提交。状态为 `proposed`。
+
 ## 证据基线
 
 - 代码基线：`86e17304`

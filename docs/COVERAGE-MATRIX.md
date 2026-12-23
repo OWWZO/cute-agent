@@ -13,6 +13,17 @@
 - `未覆盖`：没有稳定文档入口。
 - `生成物/无需逐项`：构建产物、缓存、依赖目录、fixture 数据，不应逐文件写文档。
 
+## 产品演进与待验证架构
+
+以下仅记录讨论与验证范围，当前可用能力仍以 [功能矩阵](product/feature-matrix.md) 为准。
+
+| 讨论范围 | 状态 | 入口 |
+|---|---|---|
+| 用户场景、功能优先级、工程风险、验收与运营指标 | 讨论稿 | [产品审视与路线](product/product-evolution-review.md) |
+| Java 控制与执行角色、业务归属、跨节点调度和恢复 | 提案 | [平台目标架构](rfcs/0005-agent-platform-target-architecture.md) |
+| Python 文件服务、算力沙箱、共享存储和版本发布 | 提案 | [共享工作区](rfcs/0006-shared-sandbox-workspace.md) |
+| 本地 SSD、Workspace Service、算力池和版本快照 | 提案 | [分层工作区架构](rfcs/0007-layered-workspace-and-sandbox-architecture.md) |
+
 ## 主干架构
 
 | 代码/功能区域 | 入口 | 覆盖 | 主文档 |
