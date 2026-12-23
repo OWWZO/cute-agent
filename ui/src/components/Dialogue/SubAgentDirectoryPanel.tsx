@@ -1,11 +1,16 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 
 import { AgentTreeCanvas } from "@/components/agentTree/AgentTreeCanvas";
 import { layoutAgentTree } from "@/components/agentTree/agentTreeLayout";
 import { cn } from "@/lib/utils";
 import { SimpleTooltip } from "@/components/ui/tooltip";
-import { subscribeSessionRunSubmitted } from "@/events/sessionEvents";
+import {
+  subscribeAgentMessageSent,
+  subscribeSessionRunSubmitted,
+  subscribeSessionRunWake,
+} from "@/events/sessionEvents";
+import { isActiveSessionStatus } from "@/utils/sessionStatus";
 import { conversationHistoryApi } from "@/services/agentConversation";
 import type {
   ConversationSessionItem,
@@ -236,13 +241,53 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
     setReloadToken((token) => token + 1);
   }), []);
 
+  // 子 Agent 完成/唤醒与 send_message 都会改变树形与状态：真实事件触发
+  // 增量刷新，分裂/回传/光点动画才有新旧两帧可 diff。
   useEffect(() => {
+    if (!sessionId) return;
+    const reload = () => setReloadToken((token) => token + 1);
+    const offWake = subscribeSessionRunWake((detail) => {
+      if (detail.sessionId === sessionId) reload();
+    });
+    const offMessage = subscribeAgentMessageSent((detail) => {
+      if (detail.fromSessionId === sessionId) reload();
+    });
+    return () => {
+      offWake();
+      offMessage();
+    };
+  }, [sessionId]);
+
+  // 有节点运行中时低频轮询真实状态（完成回传靠状态迁移触发）；
+  // 全部终态即停，不做无谓请求。
+  const hasActiveNode = state.rows.some((row) =>
+    isActiveSessionStatus(row.status)
+  );
+  useEffect(() => {
+    if (!sessionId || view !== "tree" || !hasActiveNode) return;
+    const timer = window.setInterval(() => {
+      setReloadToken((token) => token + 1);
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [hasActiveNode, sessionId, view]);
+
+  const previousSessionIdRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (previousSessionIdRef.current !== sessionId) {
+      previousSessionIdRef.current = sessionId;
+      setState({ loading: Boolean(sessionId), error: null, rows: [] });
+    }
     if (!sessionId) {
       setState({ loading: false, error: null, rows: [] });
       return;
     }
     let alive = true;
-    setState({ loading: true, error: null, rows: [] });
+    // 增量刷新保留旧行：整树闪空会卸载画布，分裂/回传动画无从 diff。
+    setState((previous) => ({
+      loading: previous.rows.length === 0,
+      error: null,
+      rows: previous.rows,
+    }));
     conversationHistoryApi
       .getSessionTree(sessionId, 200)
       .then((rows) => {
@@ -252,11 +297,11 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
       })
       .catch((error) => {
         if (alive) {
-          setState({
+          setState((previous) => ({
             loading: false,
             error: error instanceof Error ? error.message : "加载会话树失败",
-            rows: [],
-          });
+            rows: previous.rows,
+          }));
         }
       });
     return () => {
@@ -323,7 +368,7 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
       <div className="min-h-0 flex-1 overflow-hidden">
         {view === "tree" ? (
           <>
-            {state.error ? (
+            {state.error && state.rows.length === 0 ? (
               <div className="px-3 py-4 text-ui-sm text-foreground-subtle">
                 <div>{state.error}</div>
                 <button
@@ -336,11 +381,11 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
               </div>
             ) : null}
 
-            {!state.error && state.loading ? (
+            {state.loading && state.rows.length === 0 ? (
               <div className="cute-detail-panel-empty">正在加载会话树...</div>
             ) : null}
 
-            {!state.error && !state.loading ? (
+            {state.rows.length > 0 || (!state.error && !state.loading) ? (
               <AgentSessionTree
                 rows={state.rows}
                 currentSessionId={sessionId}

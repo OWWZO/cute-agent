@@ -15,7 +15,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  subscribeAgentMessageSent,
+  subscribeSessionRunWake,
+} from "@/events/sessionEvents";
 import { cn } from "@/lib/utils";
+import { isActiveSessionStatus } from "@/utils/sessionStatus";
 import { conversationHistoryApi } from "@/services/agentConversation";
 import type { ConversationSessionItem } from "@/services/agentConversation";
 import { buildSessionTree, type SessionTreeNode } from "@/utils/sessionTree";
@@ -57,13 +62,19 @@ export default function AgentTreeDialog({
     rows: [],
   });
   const treeStateRef = useRef<AgentTreeState>(treeState);
+  const retryRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     if (!open || !sessionId) {
       return;
     }
     let alive = true;
-    treeStateRef.current = { loading: true, error: null, rows: [] };
+    // 增量刷新保留旧行，避免画布卸载后分裂/回传动画无从 diff。
+    treeStateRef.current = {
+      loading: treeStateRef.current.rows.length === 0,
+      error: null,
+      rows: treeStateRef.current.rows,
+    };
     setTreeState(treeStateRef.current);
     conversationHistoryApi
       .getSessionTree(sessionId)
@@ -81,7 +92,7 @@ export default function AgentTreeDialog({
         treeStateRef.current = {
           loading: false,
           error: error instanceof Error ? error.message : "加载 Agent 树失败",
-          rows: [],
+          rows: treeStateRef.current.rows,
         };
         setTreeState(treeStateRef.current);
       });
@@ -89,6 +100,37 @@ export default function AgentTreeDialog({
       alive = false;
     };
   }, [open, sessionId]);
+
+  // 打开期间有节点运行中时低频轮询真实状态；wake/消息事件即时刷新。
+  const [liveToken, setLiveToken] = useState(0);
+  const hasActiveNode = treeState.rows.some((row) =>
+    isActiveSessionStatus(row.status)
+  );
+  useEffect(() => {
+    if (!open || !sessionId || !hasActiveNode) return;
+    const timer = window.setInterval(
+      () => setLiveToken((token) => token + 1),
+      4000
+    );
+    return () => window.clearInterval(timer);
+  }, [hasActiveNode, open, sessionId]);
+  useEffect(() => {
+    if (!open || !sessionId) return;
+    const reload = () => setLiveToken((token) => token + 1);
+    const offWake = subscribeSessionRunWake((detail) => {
+      if (detail.sessionId === sessionId) reload();
+    });
+    const offMessage = subscribeAgentMessageSent((detail) => {
+      if (detail.fromSessionId === sessionId) reload();
+    });
+    return () => {
+      offWake();
+      offMessage();
+    };
+  }, [open, sessionId]);
+  useEffect(() => {
+    if (liveToken > 0) retryRef.current();
+  }, [liveToken]);
 
   const root = useMemo(() => {
     if (!session) {
@@ -115,7 +157,11 @@ export default function AgentTreeDialog({
 
   const retry = () => {
     if (!sessionId) return;
-    treeStateRef.current = { loading: true, error: null, rows: [] };
+    treeStateRef.current = {
+      loading: treeStateRef.current.rows.length === 0,
+      error: null,
+      rows: treeStateRef.current.rows,
+    };
     setTreeState(treeStateRef.current);
     conversationHistoryApi
       .getSessionTree(sessionId)
@@ -127,11 +173,12 @@ export default function AgentTreeDialog({
         treeStateRef.current = {
           loading: false,
           error: error instanceof Error ? error.message : "加载 Agent 树失败",
-          rows: [],
+          rows: treeStateRef.current.rows,
         };
         setTreeState(treeStateRef.current);
       });
   };
+  retryRef.current = retry;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -166,7 +213,7 @@ export default function AgentTreeDialog({
         </DialogHeader>
 
         <div className="relative min-h-0 flex-1">
-          {treeState.error ? (
+          {treeState.error && treeState.rows.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center gap-3 text-ui-sm text-chat-text-soft">
               <span>{treeState.error}</span>
               <Button variant="outline" size="sm" onClick={retry}>
@@ -175,14 +222,14 @@ export default function AgentTreeDialog({
             </div>
           ) : null}
 
-          {!treeState.error && treeState.loading ? (
+          {treeState.loading && treeState.rows.length === 0 ? (
             <div className="flex h-full items-center justify-center gap-2 text-ui-sm text-chat-text-soft">
               <RefreshCw className="size-3.5 animate-spin" />
               正在加载 Agent 树...
             </div>
           ) : null}
 
-          {!treeState.error && !treeState.loading && layout ? (
+          {layout && (treeState.rows.length > 0 || (!treeState.error && !treeState.loading)) ? (
             <>
               <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-2 px-4 py-2 text-ui-sm text-chat-text-soft">
                 <GitBranch className="size-3" />
