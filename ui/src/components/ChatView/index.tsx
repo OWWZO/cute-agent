@@ -813,6 +813,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
     Array<{ id: number; sessionId: string; text: string; at: number }>
   >([]);
   const [guidanceOpen, setGuidanceOpen] = useState(false);
+  const [disconnectSinceMs, setDisconnectSinceMs] = useState<number | null>(null);
+  const [reconnectCount, setReconnectCount] = useState(0);
+  const [disconnectNowMs, setDisconnectNowMs] = useState(() => Date.now());
+  const prevConnectionRef = useRef<string>("idle");
   const guidanceIdRef = useRef(0);
   const addGuidanceLine = useMemoizedFn((text: string) => {
     const trimmed = text.trim();
@@ -828,6 +832,31 @@ const ChatView: CuteType.FC<Props> = (props) => {
       ].slice(-5)
     );
   });
+  useEffect(() => {
+    const connection = mainProjection.connection;
+    const previous = prevConnectionRef.current;
+    prevConnectionRef.current = connection;
+    if (connection === "reconnecting" || connection === "error") {
+      setDisconnectSinceMs((value) => value ?? Date.now());
+      setDisconnectNowMs(Date.now());
+      if (previous !== "reconnecting" && previous !== "error") {
+        setReconnectCount((value) => value + 1);
+      }
+    } else if (connection === "live" || connection === "idle") {
+      setDisconnectSinceMs(null);
+      setReconnectCount(0);
+    }
+  }, [mainProjection.connection]);
+  useEffect(() => {
+    if (disconnectSinceMs === null) {
+      return;
+    }
+    const timer = window.setInterval(
+      () => setDisconnectNowMs(Date.now()),
+      1_000
+    );
+    return () => window.clearInterval(timer);
+  }, [disconnectSinceMs]);
   const inputDraftRef = useRef(inputDraft);
   inputDraftRef.current = inputDraft;
   /**
@@ -3197,6 +3226,46 @@ const ChatView: CuteType.FC<Props> = (props) => {
                 </div>
               ) : null}
             </div>
+
+            {disconnectSinceMs !== null ? (
+              <div
+                className={cn(
+                  "shrink-0 pb-2",
+                  hasWorkspaceLayout
+                    ? isFocusMode
+                      ? "px-3"
+                      : "px-5"
+                    : "mx-auto w-full max-w-[calc(var(--container-composer)+2rem)] px-4"
+                )}
+              >
+                <div
+                  className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2"
+                  data-testid="connection-banner"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <span className="min-w-0 flex-1 text-ui-sm tabular-nums text-foreground">
+                    连接已断开{" "}
+                    {Math.max(
+                      0,
+                      Math.floor((disconnectNowMs - disconnectSinceMs) / 1000)
+                    )}{" "}
+                    秒
+                    {reconnectCount > 0
+                      ? ` · 第 ${reconnectCount} 次重连`
+                      : ""}
+                    {" · 显示的是上次内容"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={mainProjection.reload}
+                    className="shrink-0 rounded-full border border-border bg-popover px-3 py-1 text-ui-sm text-foreground transition-colors hover:bg-hover"
+                  >
+                    立即重试
+                  </button>
+                </div>
+              </div>
+            ) : null}
 
             <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
               <Conversation

@@ -63,21 +63,51 @@ export const SessionPane = memo(function SessionPane({
     if (!projection.ready || projection.connection === "connecting") {
       return <div className="cute-detail-panel-empty">正在加载会话轨迹…</div>;
     }
-    if (projection.connection === "reconnecting") {
-      return <div className="cute-detail-panel-empty">正在重新连接会话轨迹…</div>;
-    }
-    if (projection.error) {
+    if (projection.connection === "reconnecting" || projection.error) {
       return (
         <div className="cute-detail-panel-empty">
-          会话轨迹读取失败：{projection.error}
+          <p>
+            {projection.connection === "reconnecting"
+              ? "正在重新连接会话轨迹…"
+              : `会话轨迹读取失败：${projection.error}`}
+          </p>
+          <button
+            type="button"
+            onClick={projection.reload}
+            className="mt-2 rounded-full border border-border px-3 py-1 text-ui-sm text-foreground transition-colors hover:bg-hover"
+          >
+            立即重试
+          </button>
         </div>
       );
     }
     return <div className="cute-detail-panel-empty">{emptyHint}</div>;
   }
 
+  const connectionInterrupted =
+    projection.connection === "reconnecting" ||
+    projection.connection === "error";
+
   return (
     <div className="flex flex-col">
+      {connectionInterrupted ? (
+        <div
+          className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2"
+          data-testid="session-pane-disconnected"
+          role="status"
+        >
+          <span className="min-w-0 flex-1 text-ui-sm text-foreground">
+            连接中断，显示的是上次内容，恢复后以服务端快照为准
+          </span>
+          <button
+            type="button"
+            onClick={projection.reload}
+            className="shrink-0 rounded-full border border-border px-3 py-1 text-ui-sm text-foreground transition-colors hover:bg-hover"
+          >
+            立即重试
+          </button>
+        </div>
+      ) : null}
       {projection.hasOlder ? (
         <div className="flex justify-center py-1">
           <button
@@ -102,10 +132,7 @@ export const SessionPane = memo(function SessionPane({
         sessionId={sessionId}
         turns={projection.turns}
         streaming={projection.streaming}
-        connectionInterrupted={
-          projection.connection === "error" ||
-          projection.connection === "reconnecting"
-        }
+        connectionInterrupted={connectionInterrupted}
         sessionArtifactFiles={sessionArtifactFiles}
         onChangeFile={onChangeFile}
         onOpenToolCard={onOpenToolCard}
