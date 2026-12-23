@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { conversationReplayApi } from "@/services/conversationReplay";
+import { createFrameCoalescer } from "@/lib/motion";
 
 import type { SessionProjectionState } from "../data/conversationProjectionStore";
 import type { ConversationProjectionView } from "../data/useConversationProjection";
@@ -360,7 +361,7 @@ export function useTurnReplay(sessionId: string) {
    * 时间轨 seek（P2）：投影从零重放到目标时刻（事件是增量 upsert，
    * 不能只回退下标）；播放中 seek 继续播，暂停/完成态 seek 落到暂停。
    */
-  const seek = useCallback(
+  const seekNow = useCallback(
     (targetMs: number) => {
       const timeline = timelineRef.current;
       const bundle = bundleRef.current;
@@ -418,14 +419,28 @@ export function useTurnReplay(sessionId: string) {
     [currentElapsedMs, updateState]
   );
 
+  // 进度条拖动是急速事件：seek 要从零重放投影，逐个 input 事件
+  // 全跑会卡；合并到一帧一次（P2 动效性能），跳异常走立即通道。
+  const seekCoalescerRef = useRef<ReturnType<
+    typeof createFrameCoalescer<number>
+  > | null>(null);
+  if (!seekCoalescerRef.current) {
+    seekCoalescerRef.current = createFrameCoalescer<number>((targetMs) =>
+      seekNow(targetMs)
+    );
+  }
+  const seek = useCallback((targetMs: number) => {
+    seekCoalescerRef.current?.schedule(targetMs);
+  }, []);
+
   const jumpToNextAnomaly = useCallback(() => {
     const timeline = timelineRef.current;
     if (!timeline) return;
     const marker = nextAnomalyMarker(timeline.markers, currentElapsedMs());
     if (marker) {
-      seek(marker.atMs);
+      seekNow(marker.atMs);
     }
-  }, [currentElapsedMs, seek]);
+  }, [currentElapsedMs, seekNow]);
 
   const close = useCallback(() => {
     generationRef.current += 1;
@@ -464,6 +479,24 @@ export function useTurnReplay(sessionId: string) {
     },
     [stopTimer]
   );
+
+  // 后台停时钟（P2）：切走时把已播折算进 accumulated 并停 interval，
+  // 回来从原地继续——不空转 32ms 定时器，也不跳过一段没看的回放。
+  useEffect(() => {
+    const onVisibility = () => {
+      if (stateRef.current.status !== "playing") return;
+      if (document.hidden) {
+        accumulatedMsRef.current = currentElapsedMs();
+        stopTimer();
+      } else {
+        startedAtMsRef.current = Date.now();
+        startTimer();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () =>
+      document.removeEventListener("visibilitychange", onVisibility);
+  }, [currentElapsedMs, startTimer, stopTimer]);
 
   const projectionViews = useMemo(() => {
     const views: Record<string, ConversationProjectionView> = {};

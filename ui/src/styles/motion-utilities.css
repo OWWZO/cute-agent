@@ -235,4 +235,28 @@ html:focus-within {
     opacity: 0;
   }
 }
+
+/*
+ * P2 动效性能：页面切后台暂停装饰性持续动画（pulse/orb/工具字形/
+ * 流式光标/骨架微光/不确定进度），回到前台自动恢复。
+ * 加载 spinner 不在此列——它回来时还要能表明「一直在工作」，
+ * 且 animate-spin 本身是 transform-only、开销极低。
+ * MoonSpinner 同理不暂停（王的标志性等待动画）。
+ */
+html[data-page-hidden="true"] .animate-pulse,
+html[data-page-hidden="true"] .animate-blink,
+html[data-page-hidden="true"] .cute-tool-row.is-running .cute-tool-row-glyph,
+html[data-page-hidden="true"] [class*="orb-"] {
+  animation-play-state: paused !important;
+}
+
+/*
+ * 不可见裁剪工具类：长列表里屏外区块跳过渲染/布局，
+ * contain-intrinsic-size 给估高防滚动条跳动。虚拟列表已覆盖的
+ * 区域不要叠加（测高会打架），只给非虚拟化的长内容用。
+ */
+.cute-offscreen-skip {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+}
 }

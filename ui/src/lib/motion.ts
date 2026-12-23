@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useReducedMotion, type Transition } from "motion/react";
 
 /**
@@ -230,3 +230,98 @@ export const DIGIT_STAGGER_SECONDS = 0.03;
 /** 列表进场交错延迟：步进与封顶都从这里取，组件不散写。 */
 export const staggerDelay = (index: number, step = 0.04, cap = 0.24) =>
   Math.min(index * step, cap);
+
+/**
+ * 动效性能专项（P2）：后台停持续动画 + 急速事件合并。
+ *
+ * 审计结论（2026-12-23 静态计数）：transition-all 已清零、reduced
+ * 由 MotionConfig + motion-utilities 双兜底；真缺口是页面切后台后
+ * 装饰性无限动画（pulse/orb/工具字形/光标）与 JS 时钟还在空转，
+ * 以及高频事件（滚动/拖拽/流式）逐个触发渲染。
+ * - 页面可见性：installPageVisibilityGate 在 <html> 上打
+ *   data-page-hidden，motion-utilities.css 据此暂停装饰动画；
+ *   JS 侧用 usePageVisible 停自己的循环。
+ * - 急速事件合并：createFrameCoalescer 把一帧内的多次 schedule
+ *   合成一次回调（只保留最后一个值），滚动/拖拽/resize 共用。
+ */
+export function isPageVisible(): boolean {
+  return typeof document === "undefined" || !document.hidden;
+}
+
+export function installPageVisibilityGate(): () => void {
+  if (
+    typeof document === "undefined" ||
+    !document.documentElement ||
+    typeof document.addEventListener !== "function"
+  ) {
+    return () => undefined;
+  }
+  const apply = () => {
+    document.documentElement.dataset.pageHidden = document.hidden
+      ? "true"
+      : "false";
+  };
+  apply();
+  document.addEventListener("visibilitychange", apply);
+  return () => document.removeEventListener("visibilitychange", apply);
+}
+
+export function usePageVisible(): boolean {
+  const [visible, setVisible] = useState(isPageVisible);
+  useEffect(() => {
+    const onChange = () => setVisible(isPageVisible());
+    document.addEventListener("visibilitychange", onChange);
+    return () => document.removeEventListener("visibilitychange", onChange);
+  }, []);
+  return visible;
+}
+
+/** 无限循环动画是否该跑：reduced 或后台都停（状态靠文案/图标表达）。 */
+export function shouldRunLoop(reduce: boolean, visible: boolean): boolean {
+  return !reduce && visible;
+}
+
+export type FrameCoalescer<T> = {
+  schedule: (value: T) => void;
+  cancel: () => void;
+  /** 立即执行待合并的值（手势结束时收尾用），无待办则无-op。 */
+  flush: () => void;
+};
+
+export function createFrameCoalescer<T>(
+  callback: (value: T) => void,
+  raf: (cb: () => void) => number = (cb) => requestAnimationFrame(cb),
+  caf: (id: number) => void = (id) => cancelAnimationFrame(id)
+): FrameCoalescer<T> {
+  let frameId: number | null = null;
+  let pending: { value: T } | null = null;
+  const run = () => {
+    frameId = null;
+    if (!pending) return;
+    const { value } = pending;
+    pending = null;
+    callback(value);
+  };
+  return {
+    schedule(value) {
+      pending = { value };
+      if (frameId === null) {
+        frameId = raf(run);
+      }
+    },
+    cancel() {
+      pending = null;
+      if (frameId !== null) {
+        caf(frameId);
+        frameId = null;
+      }
+    },
+    flush() {
+      if (frameId !== null) {
+        caf(frameId);
+        frameId = null;
+      }
+      run();
+    },
+  };
+}
