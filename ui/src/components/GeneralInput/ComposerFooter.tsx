@@ -51,6 +51,8 @@ export type ComposerFooterProps = {
   submitBlockReason?: string | null;
   hasInject: boolean;
   onStop?: () => void;
+  /** 已点停止、终态未落定。 */
+  stopping?: boolean;
   subAgentCount: number;
   subAgentRunningCount: number;
   onOpenSubAgents?: () => void;
@@ -91,6 +93,7 @@ export default function ComposerFooter({
   submitBlockReason,
   hasInject,
   onStop,
+  stopping = false,
   subAgentCount,
   subAgentRunningCount,
   onOpenSubAgents,
@@ -276,21 +279,25 @@ export default function ComposerFooter({
             <TooltipTrigger asChild>
               <button
                 type="button"
-                className="cute-composer-stop group relative flex h-8 max-sm:h-9 items-center justify-center gap-2 rounded-full border border-transparent px-3 text-ui-caption text-destructive transition-[background-color,border-color,color,transform] duration-[var(--duration-feedback)] hover:bg-destructive hover:text-destructive-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-destructive/30 active:scale-[0.97]"
+                disabled={stopping}
+                className="cute-composer-stop group relative flex h-8 max-sm:h-9 items-center justify-center gap-2 rounded-full border border-transparent px-3 text-ui-caption text-destructive transition-[background-color,border-color,color,transform] duration-[var(--duration-feedback)] hover:bg-destructive hover:text-destructive-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-destructive/30 active:scale-[0.97] disabled:cursor-wait disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:text-destructive"
                 onClick={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
-                  onStop();
+                  if (!stopping) {
+                    onStop();
+                  }
                 }}
-                aria-label="停止生成"
+                aria-label={stopping ? "停止中" : "停止生成"}
+                aria-busy={stopping || undefined}
                 data-testid="composer-stop"
               >
                 <span className="cute-icon-swap block size-2.5 shrink-0 rounded-xs bg-current" />
-                <span>停止</span>
+                <span>{stopping ? "停止中…" : "停止"}</span>
               </button>
             </TooltipTrigger>
             <TooltipContent className={AI_CHAT_FLOATING_CLASS} side="top">
-              停止生成
+              {stopping ? "正在停止，等待任务落定" : "停止生成（Esc）"}
             </TooltipContent>
           </Tooltip>
         ) : null}

@@ -57,6 +57,8 @@ type Props = {
   busy?: boolean;
   /** 任务进行中点击发送区停止本轮 */
   onStop?: () => void;
+  /** 已点停止、终态未落定：按钮禁用显示「停止中…」，Esc 不重复触发。 */
+  stopping?: boolean;
   /**
    * 任务进行中注入指导（控制面，不开新 run）。
    * 提供后 busy 时仍可输入并发送，走 inject 而非 send。
@@ -152,6 +154,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
     contextUsage = null,
     busy = false,
     onStop,
+    stopping = false,
     onInject,
     size,
     collaborationMode = "normal",
@@ -638,6 +641,13 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
 
     if (tempData.current.compositing || event.nativeEvent.isComposing) return;
 
+    // 输入框聚焦时 Esc 停止当前任务（与停止 pill 同一入口）。
+    if (event.key === "Escape" && busy && onStop && !stopping) {
+      event.preventDefault();
+      onStop();
+      return;
+    }
+
     // Shift+Enter / Ctrl+Enter / Cmd+Enter 都显式在光标处插换行：不依赖
     // textarea 原生行为（form 内可能被别处拦截），换行进 state 原样保留，
     // 发送与气泡渲染（pre-wrap）都不会压成空格。
@@ -793,6 +803,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
             hasInject={Boolean(onInject)}
             sentPulse={sentPulse}
             onStop={onStop}
+            stopping={stopping}
             subAgentCount={subAgentCount}
             subAgentRunningCount={subAgentRunningCount}
             onOpenSubAgents={onOpenSubAgents}

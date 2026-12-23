@@ -34,7 +34,7 @@ describe("PlanComposerBar approval guard", () => {
 });
 
 describe("PlanComposerBar ZCode approval dialog", () => {
-  it("renders the ZCode elicitation prompt without duplicating plan body", () => {
+  it("renders the elicitation prompt with an embedded plan summary", () => {
     const html = renderToStaticMarkup(
       <PlanComposerBar approval={approvalModel()} />
     );
@@ -44,7 +44,8 @@ describe("PlanComposerBar ZCode approval dialog", () => {
     expect(html).toContain("批准");
     expect(html).toContain("退出计划模式并开始实施。");
     expect(html).toContain("输入你的回答...");
-    expect(html).toContain("忽略");
+    expect(html).toContain("拒绝并退出");
+    expect(html).not.toContain(">忽略<");
     expect(html).toContain("提交");
     expect(html).not.toContain("计划正文");
   });
@@ -63,5 +64,28 @@ describe("PlanComposerBar ZCode approval dialog", () => {
     );
 
     expect(html).toBe("");
+  });
+});
+
+describe("PlanComposerBar embedded summary", () => {
+  it("shows step/file counts and first steps inside the approval bar", () => {
+    const html = renderToStaticMarkup(
+      <PlanComposerBar
+        approval={approvalModel({
+          planContent: [
+            "## 计划",
+            "1. 修改 src/components/ChatView/index.tsx",
+            "2. 更新 ui/src/lib/motion.ts",
+            "- 跑单测",
+            "- 验收",
+          ].join("\n"),
+        })}
+      />
+    );
+    expect(html).toContain("共 4 步");
+    expect(html).toContain("涉及 3 个文件");
+    expect(html).toContain("修改 src/components/ChatView/index.tsx");
+    expect(html).toContain("展开全部 4 步");
+    expect(html).toContain("Esc 只收起，不会拒绝");
   });
 });

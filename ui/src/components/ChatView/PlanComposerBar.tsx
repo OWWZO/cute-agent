@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   buildComposerPlanModel,
+  summarizePlanContent,
   type ComposerPlanModel,
   type StructuredPlan,
 } from "./planComposerModel";
@@ -76,6 +77,7 @@ const PlanComposerBarInner: FC<{
   loading?: boolean;
 }> = memo(({ model, loading }) => {
   const [minimized, setMinimized] = useState(false);
+  const [summaryExpanded, setSummaryExpanded] = useState(false);
   const [customAnswer, setCustomAnswer] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
@@ -83,8 +85,15 @@ const PlanComposerBarInner: FC<{
 
   useEffect(() => {
     setLocalStatus(model.status);
+  }, [model.status]);
+
+  // 只在换了一份待审批计划时清输入：流式更新 planContent/status
+  // 不能把正在打的修改意见冲掉。
+  useEffect(() => {
     setCustomAnswer("");
-  }, [model.approvalId, model.planContent, model.source, model.status]);
+    setMinimized(false);
+    setSummaryExpanded(false);
+  }, [model.approvalId]);
 
   const status = localStatus || model.status || "pending";
   const isApprovalSkin = model.source === "plan_approval";
@@ -177,11 +186,11 @@ const PlanComposerBarInner: FC<{
 
   const submit = async () => {
     const feedback = customAnswer.trim();
-    if (feedback) {
-      await reject(feedback, feedback);
-    } else {
-      await reject("Reject and Exit");
+    if (!feedback) {
+      // 空提交不是拒绝：拒绝必须点明示的「拒绝并退出」。
+      return;
     }
+    await reject(feedback, feedback);
   };
 
   const handleAnswerKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -190,14 +199,46 @@ const PlanComposerBarInner: FC<{
       event.preventDefault();
       void submit();
     } else if (event.key === "Escape") {
+      // Esc 只收起审批条，绝不等于拒绝；输入内容保留。
       event.preventDefault();
-      void reject("Reject and Exit");
+      setMinimized(true);
     }
   };
 
   if (isApprovalSkin) {
     if (status !== "pending") {
       return null;
+    }
+    const summary = summarizePlanContent(model.planContent, model.planFilePath);
+    const summaryParts = [
+      summary.stepCount > 0 ? `共 ${summary.stepCount} 步` : "",
+      summary.fileCount > 0 ? `涉及 ${summary.fileCount} 个文件` : "",
+      model.planFilePath ? model.planFilePath : "",
+    ].filter(Boolean);
+    if (minimized) {
+      return (
+        <div className="w-full shrink-0">
+          <div className="cute-approval-pop cute-approval-dock flex w-full items-center gap-3 rounded-[18px] border border-border bg-popover px-3 py-2">
+            <span className="min-w-0 flex-1 truncate text-ui-base text-foreground">
+              实施计划待审批
+              {summaryParts.length ? (
+                <span className="text-foreground-subtle">
+                  {" · "}
+                  {summaryParts.join(" · ")}
+                </span>
+              ) : null}
+            </span>
+            <Button
+              type="button"
+              size="lg"
+              variant="outline"
+              onClick={() => setMinimized(false)}
+            >
+              展开审批
+            </Button>
+          </div>
+        </div>
+      );
     }
     return (
       <div className="w-full shrink-0">
@@ -216,6 +257,40 @@ const PlanComposerBarInner: FC<{
                 </span>
               </div>
             </div>
+
+            {summaryParts.length || summary.previewSteps.length ? (
+              <div className="rounded-xl bg-hover/60 px-3 py-2">
+                {summaryParts.length ? (
+                  <p className="text-ui-base text-foreground-subtle">
+                    {summaryParts.join(" · ")}
+                  </p>
+                ) : null}
+                {summary.previewSteps.length ? (
+                  <ol className="mt-1 list-decimal space-y-1 pl-5 text-ui-base leading-normal text-foreground">
+                    {(summaryExpanded
+                      ? summary.steps
+                      : summary.previewSteps
+                    ).map((step, index) => (
+                      <li key={`${index}-${step}`} className="break-words">
+                        {step}
+                      </li>
+                    ))}
+                  </ol>
+                ) : null}
+                {summary.steps.length > summary.previewSteps.length ? (
+                  <button
+                    type="button"
+                    aria-expanded={summaryExpanded}
+                    onClick={() => setSummaryExpanded((value) => !value)}
+                    className="mt-1 text-ui-base text-foreground-subtle underline-offset-2 hover:underline"
+                  >
+                    {summaryExpanded
+                      ? "收起步骤"
+                      : `展开全部 ${summary.stepCount} 步`}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
 
             <div
               role="listbox"
@@ -266,7 +341,7 @@ const PlanComposerBarInner: FC<{
               <p className="flex min-w-0 flex-1 items-center gap-2 text-ui-base text-foreground-subtle max-sm:basis-full">
                 <InfoIcon className="size-4 shrink-0 text-foreground" />
                 <span className="min-w-0">
-                  选择“批准”开始实施，或输入修改意见后提交
+                  选择“批准”开始实施，或输入修改意见后提交；Esc 只收起，不会拒绝
                 </span>
               </p>
               <div className="flex shrink-0 items-center gap-2">
@@ -280,12 +355,12 @@ const PlanComposerBarInner: FC<{
                   {pendingAction === "Reject and Exit" ? (
                     <Spinner className="size-3.5" />
                   ) : null}
-                  忽略
+                  拒绝并退出
                 </Button>
                 <Button
                   type="button"
                   size="lg"
-                  disabled={submitting}
+                  disabled={submitting || !customAnswer.trim()}
                   onClick={() => void submit()}
                   className="bg-brand text-foreground-inverse hover:bg-brand/80"
                 >

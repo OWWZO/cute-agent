@@ -849,6 +849,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     loading: streamLoading,
     pendingSubmitText,
     stopActiveRun,
+    stopping,
     injectActiveRun,
     sendMessage,
   } = useConversationStream({
@@ -2327,6 +2328,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
             busy={sessionBusy}
             disabled={false}
             onStop={authoritativeCanStop ? stopAuthoritativeRun : undefined}
+            stopping={stopping}
             onInject={
               authoritativeCanStop
                 ? (text) => {

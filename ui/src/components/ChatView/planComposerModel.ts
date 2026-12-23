@@ -53,6 +53,7 @@ export function composerPlanFromApproval(
     source: "plan_approval",
     title: "实现计划",
     planContent: approval.planContent,
+    planFilePath: approval.planFilePath || undefined,
     approvalId: approval.approvalId || undefined,
     status: approval.status,
     approved: approval.approved,
@@ -98,4 +99,49 @@ export function buildComposerPlanModel(params: {
     composerPlanFromApproval(params.approval) ??
     composerPlanFromStructured(params.structuredPlan)
   );
+}
+
+export type PlanContentSummary = {
+  stepCount: number;
+  fileCount: number;
+  /** 前几步原文（已去掉列表标记），供审批条内嵌预览。 */
+  previewSteps: string[];
+  /** 全部步骤原文，展开时展示。 */
+  steps: string[];
+};
+
+const PLAN_STEP_LINE =
+  /^\s*(?:[-*+]\s+(?:\[[ xX~]\]\s*)?|\d+[.)、]\s+)(.+)$/;
+const PLAN_FILE_PATH =
+  /(?:[\w.-]+\/)+[\w.-]+\.[A-Za-z0-9]{1,10}\b/g;
+
+/**
+ * 从计划正文里提取审批摘要：只数真实写出的步骤行与文件路径，
+ * 不编造步骤数。正文没有列表时 stepCount 为 0，调用方只展示已有信息。
+ */
+export function summarizePlanContent(
+  planContent: string,
+  planFilePath?: string
+): PlanContentSummary {
+  const steps: string[] = [];
+  for (const line of (planContent || "").split(/\r?\n/)) {
+    const match = PLAN_STEP_LINE.exec(line);
+    const text = match?.[1]?.trim();
+    if (text) {
+      steps.push(text);
+    }
+  }
+  const files = new Set<string>();
+  for (const match of (planContent || "").matchAll(PLAN_FILE_PATH)) {
+    files.add(match[0]);
+  }
+  if (planFilePath?.trim()) {
+    files.add(planFilePath.trim());
+  }
+  return {
+    stepCount: steps.length,
+    fileCount: files.size,
+    previewSteps: steps.slice(0, 3),
+    steps,
+  };
 }

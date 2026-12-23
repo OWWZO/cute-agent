@@ -117,6 +117,8 @@ type UseConversationStreamResult = {
   pendingSubmitText: (requestId: string) => string;
   sendMessage: (inputInfo: CHAT.TInputInfo) => void;
   stopActiveRun: () => Promise<void>;
+  /** 已点停止、终态还没落定：停止按钮禁用并显示「停止中…」。 */
+  stopping: boolean;
   /** 向进行中的 run 注入用户指导（不开新 SSE） */
   injectActiveRun: (text: string, clientMessageId?: string) => Promise<boolean | "new_run" | "held">;
 };
@@ -162,6 +164,9 @@ export function useConversationStream(
 
   const [activeRunState, setActiveRunState] = useState<ActiveRunState>();
   const [loading, setLoading] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const stoppingRef = useRef(false);
+  const stoppingTimerRef = useRef<number | undefined>(undefined);
   const [pendingSubmissions, setPendingSubmissions] = useState<Record<string, string>>({});
   /** 首条消息被服务端接受后自增，触发常驻控制流重新评估建连时机。 */
   const conversationIdRef = useRef(conversation.id);
@@ -289,6 +294,12 @@ export function useConversationStream(
   useEffect(() => {
     if (canonicalRunSettled) {
       setLoading(false);
+      stoppingRef.current = false;
+      setStopping(false);
+      if (stoppingTimerRef.current !== undefined) {
+        window.clearTimeout(stoppingTimerRef.current);
+        stoppingTimerRef.current = undefined;
+      }
     }
   }, [canonicalRunSettled]);
 
@@ -351,6 +362,8 @@ export function useConversationStream(
     setActiveRunState(undefined);
     activeRequestIdRef.current = null;
     setLoading(false);
+    stoppingRef.current = false;
+    setStopping(false);
   }, [conversation.id]);
 
   /**
@@ -1065,13 +1078,38 @@ export function useConversationStream(
   const stopActiveRun = useMemoizedFn(async () => {
     const activeConversation = conversationRef.current;
     const requestId = resolveActiveRequestId();
-    if (!requestId) {
+    if (!requestId || stoppingRef.current) {
       return;
     }
+    stoppingRef.current = true;
+    setStopping(true);
+    // 终态迟迟不落定就明说未生效并恢复按钮，不能让「停止中…」永久挂着，
+    // 也不能假装已经停了。
+    if (stoppingTimerRef.current !== undefined) {
+      window.clearTimeout(stoppingTimerRef.current);
+    }
+    stoppingTimerRef.current = window.setTimeout(() => {
+      stoppingTimerRef.current = undefined;
+      if (!stoppingRef.current) {
+        return;
+      }
+      stoppingRef.current = false;
+      setStopping(false);
+      toast.warning("停止未生效，任务可能仍在运行，可再次点击停止");
+      resyncSessionConnection(activeConversation.sessionId);
+    }, 12_000);
+    const clearStopping = () => {
+      stoppingRef.current = false;
+      setStopping(false);
+      if (stoppingTimerRef.current !== undefined) {
+        window.clearTimeout(stoppingTimerRef.current);
+        stoppingTimerRef.current = undefined;
+      }
+    };
     // 停止异常/未生效时不能只 resync 就走：账本可能已经终态（stream failed
     // 后停止、或停止其实已生效但响应丢了），拉一次 canonical 快照收口；
     // 快照仍 RUNNING 才 resync 等实时流，不伪造终态。
-    const settleFromSnapshotOrResync = async () => {
+    const settleFromSnapshotOrResync = async (): Promise<boolean> => {
       try {
         const settled = await applyTerminalRunStatus(
           activeConversation.id,
@@ -1079,12 +1117,13 @@ export function useConversationStream(
           requestId
         );
         if (settled) {
-          return;
+          return true;
         }
       } catch (snapshotError) {
         console.warn("stop snapshot settle failed", snapshotError);
       }
       resyncSessionConnection(activeConversation.sessionId);
+      return false;
     };
     try {
       const { agentRunApi } = await import("@/services/agentRun");
@@ -1093,7 +1132,15 @@ export function useConversationStream(
         requestId,
       });
       if (stopResult?.stopped === false) {
-        await settleFromSnapshotOrResync();
+        const settledFromSnapshot = await settleFromSnapshotOrResync();
+        if (settledFromSnapshot) {
+          clearStopping();
+          return;
+        }
+        if (stoppingRef.current) {
+          clearStopping();
+          toast.warning("停止未生效，任务可能仍在运行，可再次点击停止");
+        }
         return;
       }
       useConversationProjectionStore
@@ -1101,7 +1148,15 @@ export function useConversationStream(
         .markOptimisticInterrupted(activeConversation.sessionId, requestId);
     } catch (error) {
       console.warn("stop run failed", error);
-      await settleFromSnapshotOrResync();
+      const settledFromSnapshot = await settleFromSnapshotOrResync();
+      if (settledFromSnapshot) {
+        clearStopping();
+        return;
+      }
+      if (stoppingRef.current) {
+        clearStopping();
+        toast.warning("停止请求失败，任务可能仍在运行，可再次点击停止");
+      }
       return;
     }
     setLoading(false);
@@ -1113,7 +1168,11 @@ export function useConversationStream(
       activeConversation.sessionId,
       requestId
     );
-    if (!settled) {
+    if (settled) {
+      clearStopping();
+    } else {
+      // 已接受停止但终态还没落账：保持「停止中…」等 canonical 收口，
+      // 超时由上面的定时器明说未生效。
       resyncSessionConnection(activeConversation.sessionId);
     }
   });
@@ -1125,6 +1184,7 @@ export function useConversationStream(
     pendingSubmitText,
     sendMessage,
     stopActiveRun,
+    stopping,
     injectActiveRun,
   };
 }
