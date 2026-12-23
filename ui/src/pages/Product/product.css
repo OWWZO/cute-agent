@@ -1,0 +1,359 @@
+@layer skin {
+  .product {
+    --bar: 64px;
+    --gutter: clamp(20px, 6vw, 96px);
+    --chapter: clamp(76px, 9vw, 152px);
+    --paper: var(--apple-on-accent);
+    --ink: var(--apple-label);
+    --secondary-copy: var(--apple-label-2);
+    --canvas: var(--apple-bg-grouped);
+    --link: var(--apple-accent-hover);
+    --night: color-mix(in srgb, var(--ink) 24%, black);
+    position: relative;
+    height: 100%;
+    overflow: hidden auto;
+    color-scheme: light;
+    color: var(--ink);
+    background: var(--paper);
+    text-align: center;
+    text-wrap: balance;
+    font-size: 1rem;
+  }
+
+  .dark .product {
+    --ink: var(--apple-bg);
+    --secondary-copy: color-mix(in srgb, var(--ink) 65%, var(--paper));
+    --canvas: var(--apple-label);
+    --link: color-mix(in srgb, var(--apple-accent) 78%, var(--ink));
+  }
+
+  .product :is(a, button) {
+    color: inherit;
+    cursor: pointer;
+    text-decoration: none;
+    transition: color var(--duration-base), background-color var(--duration-base), transform var(--duration-base);
+  }
+  .product :is(a, button):focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  .product :is(a, button):active { transform: scale(.97); }
+  .product section { scroll-margin-top: var(--bar); outline: none; }
+  .product h2 { font-size: clamp(1.75rem, 4vw, 4rem); font-weight: 600; line-height: 1.2; }
+  .product h2 + p, .product-description p, .product-intro p {
+    color: var(--secondary-copy);
+    margin-top: 1em;
+    font-size: clamp(1rem, 1.5vw, 1.375rem);
+  }
+  .product-width { width: min(1160px, 100% - 2 * var(--gutter)); margin-inline: auto; }
+  .product header {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: color-mix(in srgb, var(--paper) 85%, transparent);
+    backdrop-filter: saturate(160%) blur(20px);
+    border-bottom: 1px solid var(--apple-divider);
+  }
+  .product-bar, .product footer { display: flex; align-items: center; justify-content: space-between; height: var(--bar); }
+  .product-bar { font-size: .875rem; }
+  .product-brand, .product-entry, .product-actions, .product-actions button, .product-cases a {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+  }
+  .product-brand { font-size: 1.625rem; font-weight: 700; line-height: 1; }
+  .product-orb {
+    display: inline-block;
+    width: 1.08em;
+    aspect-ratio: 1;
+    background: url("/images/cute-wave.webp") 49.35% 46% / 378% auto;
+    border-radius: var(--radius-full);
+  }
+  .product nav { display: flex; gap: clamp(22px, 3vw, 50px); }
+  .product nav button, .product footer button { min-height: 44px; }
+  .product nav button:hover, .product footer button:hover { color: var(--link); }
+  .product-menu { display: none; }
+  .product .product-entry {
+    padding: .73em 1.65em;
+    background: color-mix(in srgb, var(--apple-accent) 42%, var(--link));
+    color: var(--paper);
+    border-radius: var(--radius-full);
+    line-height: 1.35;
+  }
+  .product-bar .product-entry { padding: .58em 1.18em; gap: 4px; }
+  .product .product-entry:hover { background: var(--link); }
+
+  .product-hero {
+    min-height: calc(100svh - var(--bar) - 1px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(36px, 6svh, 108px) 0 44px;
+    position: relative;
+  }
+  .product-overview { position: relative; background: var(--paper); }
+  .product-intro {
+    z-index: 1;
+    padding-inline: 16px;
+    transition: opacity var(--duration-slow) var(--ease-out), transform var(--duration-slow) var(--ease-out);
+  }
+  .product-intro-hidden { opacity: 0; transform: translateY(-24px); pointer-events: none; }
+  .product h1 {
+    font-size: clamp(2rem, min(6.1vw, 10svh), 6.5rem);
+    line-height: 1.15;
+    font-weight: 700;
+    text-indent: .5em;
+  }
+  .product-intro p { margin-top: .85em; font-size: clamp(1.125rem, min(1.65vw, 2.8svh), 1.625rem); }
+  .product-actions {
+    margin-top: clamp(22px, 3.6svh, 38px);
+    gap: 30px;
+    font-size: clamp(1rem, 1.23vw, 1.1875rem);
+  }
+  .product-actions button, .product-cases a { color: var(--link); min-height: 44px; }
+  .product-actions button:hover, .product-cases a:hover { text-decoration: underline; }
+  .product-wave {
+    --wave-size: clamp(300px, min(34vw, 48svh), 700px);
+    position: relative;
+    width: 100%;
+    margin-top: clamp(12px, 2svh, 32px);
+    height: var(--wave-size);
+  }
+  .product-silk {
+    display: grid;
+    height: 100%;
+    grid-template-columns: 1fr var(--wave-size) 1fr;
+    min-width: calc(3 * var(--wave-size));
+    position: relative;
+    left: 50%;
+    translate: -50% 0;
+    mask-image: linear-gradient(transparent, black 9% 94%, transparent);
+  }
+  .product-silk::before, .product-silk::after, .product-silk > div {
+    content: "";
+    background: url("/images/cute-wave.webp") center / 300% 100% no-repeat;
+  }
+  .product-silk::before { background-position: left; }
+  .product-silk::after { background-position: right; }
+  .product-origin {
+    position: absolute;
+    top: 9.4%;
+    left: 50%;
+    margin-left: calc(var(--wave-size) * -.413);
+    width: calc(var(--wave-size) * .798);
+    aspect-ratio: 1;
+    z-index: 2;
+    pointer-events: none;
+  }
+  .product-flight {
+    display: block;
+    width: 100%;
+    pointer-events: auto;
+    background-size: 376% auto;
+    overflow: hidden;
+  }
+  .product-flight > div {
+    height: 100%;
+    box-shadow: inset 0 0 20px color-mix(in srgb, var(--paper) 32%, transparent);
+    border-radius: inherit;
+  }
+  .product-down {
+    position: absolute;
+    bottom: 10px;
+    padding: 12px;
+    color: var(--secondary-copy);
+    transition: opacity var(--duration-base) var(--ease-out), transform var(--duration-base) var(--ease-out);
+  }
+  .product-down-hidden { opacity: 0; pointer-events: none; }
+  .product-down:hover { transform: translateY(3px); }
+
+  .product-demo, .product-showcase, .product-end { background: var(--canvas); }
+  @media (min-width: 821px) and (min-height: 760px) and (prefers-reduced-motion: no-preference) {
+    .product-overview { height: 185svh; }
+    .product-hero { position: sticky; top: var(--bar); height: calc(100svh - var(--bar) - 1px); min-height: 0; }
+    .product-demo { position: relative; z-index: 2; }
+    .product-team { position: relative; z-index: 2; }
+  }
+  .product-stage { padding: var(--chapter) var(--gutter); }
+  .product-window {
+    max-width: 980px;
+    margin: clamp(32px, 5svh, 60px) auto;
+    text-align: left;
+    background: var(--paper);
+    border-radius: var(--radius-2xl);
+    box-shadow: var(--shadow-xl);
+    overflow: hidden;
+    font-size: clamp(.875rem, 1.2vw, 1.0625rem);
+  }
+  .product-toolbar {
+    display: flex;
+    align-items: center;
+    gap: .6em;
+    padding: 1em 1.5em;
+    border-bottom: 1px solid var(--apple-separator);
+    font-weight: 600;
+  }
+  .product-toolbar small { margin-left: auto; font-weight: 400; color: var(--secondary-copy); }
+  .product-work { display: grid; grid-template-columns: 36% 64%; }
+  .product-chat { padding: 10% 8%; }
+  .product-chat p { background: var(--canvas); border-radius: var(--radius-lg); padding: 1em; margin-bottom: 1.5em; }
+  .product-chat div { display: flex; align-items: center; gap: .7em; padding: .45em; color: var(--secondary-copy); }
+  .product-chat [data-current="true"] { color: var(--link); font-weight: 600; }
+  .product-chat svg { width: 1.15em; }
+  .product-preview { background: linear-gradient(135deg, var(--canvas), var(--apple-accent-soft)); padding: 6%; text-align: center; align-content: center; }
+  .product-preview > small { display: block; margin-top: 1.4em; color: var(--secondary-copy); }
+  .product-document, .product-art {
+    aspect-ratio: 16 / 9;
+    background: var(--paper);
+    overflow: hidden;
+    box-shadow: var(--shadow-md);
+    border-radius: var(--radius-sm);
+    container-type: inline-size;
+    text-align: left;
+    align-content: center;
+  }
+  .product-quote, .product-slide, .product-brief {
+    height: 100%;
+    align-content: center;
+    padding: 7%;
+    font-size: 3cqw;
+  }
+  .product-quote p, .product-slide p, .product-brief strong { display: block; margin-top: .7em; font-size: 4.6cqw; font-weight: 600; }
+  .product-slide { background: url("/images/night-ride.webp") center / cover; color: var(--paper); }
+  .product-slide p { font-size: 6.8cqw; line-height: 1.22; }
+  .product-document table { width: 88%; margin: auto; font-size: 3cqw; }
+  .product-document caption { text-align: left; font-weight: 600; font-size: 4cqw; margin-bottom: .5em; }
+  .product-document th, .product-document td { padding: .48em; border-bottom: 1px solid var(--apple-separator); }
+  .product-document th { color: var(--link); background: var(--apple-accent-soft); }
+  .product-steps { display: inline-flex; padding: 4px; border-radius: var(--radius-full); background: var(--apple-fill-2); }
+  .product-steps button, .product-categories button { padding: .65em 1.4em; border-radius: var(--radius-full); }
+  .product-steps button[aria-pressed="true"] { background: var(--paper); box-shadow: var(--shadow-sm); }
+  @media (min-width: 821px) and (min-height: 760px) and (prefers-reduced-motion: no-preference) {
+    .product-demo { height: 205svh; }
+    .product-stage { position: sticky; top: var(--bar); height: calc(100svh - var(--bar)); padding-block: 0; align-content: center; }
+    .product-stage h2 { font-size: min(4vw, 6svh); }
+    .product-window { max-width: min(980px, 113svh); }
+  }
+
+  .product-team {
+    padding: clamp(64px, 6vw, 104px) var(--gutter);
+    color: var(--paper);
+    background: radial-gradient(ellipse 45% 45% at 50% 54%, var(--apple-accent-soft), transparent), var(--night);
+  }
+  .product-team p { color: color-mix(in srgb, var(--paper) 75%, transparent); }
+  .product-network { width: min(100%, 700px); margin: 40px auto 24px; }
+  .product-network .product-orb { display: block; width: clamp(78px, 8vw, 116px); margin: auto; box-shadow: 0 0 80px var(--apple-accent-bd); }
+  .product-network > svg { width: 100%; height: clamp(58px, 7vw, 92px); color: color-mix(in srgb, var(--paper) 25%, transparent); }
+  .product-network > div { display: flex; justify-content: space-around; }
+  .product-network button { display: grid; justify-items: center; gap: 14px; }
+  .product-network button svg {
+    box-sizing: content-box;
+    padding: 18px;
+    border-radius: var(--radius-full);
+    background: var(--night);
+    border: 1px solid var(--secondary-copy);
+  }
+  .product-network button[aria-pressed="true"] svg {
+    background: var(--apple-accent-soft);
+    border-color: var(--apple-accent);
+    box-shadow: 0 0 32px var(--apple-accent-bd);
+  }
+  .product-network button:hover { transform: translateY(-3px); }
+
+  .product-showcase, .product-cases, .product-end { padding-block: var(--chapter); }
+  .product-showcase, .product-cases { text-align: left; }
+  .product-categories { display: flex; gap: 8px; margin-block: 36px; }
+  .product-categories button { background: var(--paper); }
+  .product-categories button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  .product-gallery, .product-cases { display: grid; grid-template-columns: 62% 38%; align-items: center; }
+  .product-gallery { background: var(--paper); border-radius: var(--radius-3xl); overflow: hidden; }
+  .product-art { box-shadow: none; border-radius: 0; }
+  .product-art img { width: 100%; height: 100%; object-fit: cover; }
+  .product-chart { background: var(--night); color: var(--paper); height: 100%; padding: 6%; font-size: 3cqw; }
+  .product-chart > div { display: flex; height: 92%; justify-content: space-between; font-size: 2.5cqw; }
+  .product-chart > div > div { display: flex; flex-direction: column; align-items: center; justify-content: end; gap: .3em; }
+  .product-chart span { width: 7cqw; background: linear-gradient(var(--paper), var(--apple-accent)); border-radius: var(--radius-sm); }
+  .product-brief { background: linear-gradient(135deg, var(--paper), var(--apple-accent-soft)); }
+  .product-brief strong { font-size: 6cqw; margin-bottom: .5em; }
+  .product-description { padding: 10%; }
+  .product-description small { color: var(--secondary-copy); }
+  .product-description h3 { margin-top: .5em; font-size: clamp(1.3rem, 2.2vw, 2rem); font-weight: 600; }
+  .product-description p { font-size: clamp(.94rem, 1.2vw, 1.125rem); }
+  .product-description > div { display: flex; gap: 12px; margin-top: 2em; }
+  .product-description button, .product-stack svg { background: var(--canvas); padding: 10px; border-radius: var(--radius-full); }
+  .product-description button:hover { background: var(--apple-fill); }
+  .product-cases { grid-template-columns: 55% 40%; gap: 5%; }
+  .product-cases h2 { font-size: clamp(1.7rem, 3.2vw, 3.2rem); }
+  .product-cases a { margin-top: 1.25em; }
+  .product-stack { position: relative; aspect-ratio: 1.65; }
+  .product-stack img {
+    width: 82%;
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-lg);
+    transition: transform var(--duration-panel) var(--ease-out);
+  }
+  .product-stack img:first-child { position: absolute; transform: rotate(-9deg) translate(-6%, -12%); }
+  .product-stack img:nth-child(2) { transform: rotate(7deg) translate(6%, 10%); }
+  .product-stack:hover img:nth-child(2) { transform: rotate(10deg) translate(10%, 16%); }
+  .product-stack svg { position: absolute; bottom: 0; right: 0; width: 48px; height: 48px; color: var(--ink); box-shadow: var(--shadow-md); }
+  .product-end .product-orb { width: 74px; }
+  .product-end h2 { margin: 30px 0; }
+  .product footer { font-size: .875rem; color: var(--secondary-copy); }
+
+  @media (max-width: 820px) {
+    .product { --bar: 56px; }
+    .product-menu { display: grid; place-items: center; width: 44px; height: 44px; order: 1; margin-right: -10px; }
+    .product-bar .product-entry { margin-left: auto; margin-right: 8px; font-size: .8125rem; }
+    .product-brand { font-size: 1.35rem; }
+    .product nav { display: none; }
+    .product nav[data-open="true"] {
+      position: absolute;
+      inset: 100% 0 auto;
+      display: grid;
+      gap: 0;
+      padding: 12px var(--gutter) 24px;
+      background: var(--paper);
+      box-shadow: var(--shadow-lg);
+    }
+    .product nav button { text-align: left; font-size: 1.1rem; }
+    .product h1 { font-size: clamp(1.875rem, 9vw, 3.5rem); text-indent: 0; }
+    .product-intro p span { display: block; }
+    .product-wave { --wave-size: clamp(265px, 72vw, 380px); margin-top: 42px; }
+    .product-gallery, .product-cases { grid-template-columns: 100%; gap: 0; }
+    .product-description { padding: 24px; }
+    .product-categories { margin-block: 24px; justify-content: space-between; gap: 0; }
+    .product-categories button, .product-steps button { padding: .8em .6em; font-size: clamp(.75rem, 3.4vw, .9375rem); }
+    .product-steps button { padding-inline: 1.25em; }
+    .product-stack { width: 85%; margin: 52px auto 0; }
+    .product-network { margin-top: 40px; }
+    .product-team p:last-child { min-height: 3.2em; }
+  }
+  @media (max-width: 620px) {
+    .product-work { display: block; }
+    .product-chat { padding: 16px; }
+    .product-chat p { margin-bottom: 0; }
+    .product-chat div { display: none; }
+    .product-preview { padding: 4%; }
+    .product-window { margin-block: 24px; }
+    .product-hero { padding-top: 54px; }
+    .product-actions { gap: 22px; }
+    .product-network button svg { padding: 14px; }
+    .product-team h2 { max-width: 9em; margin-inline: auto; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .product-intro > * { animation: product-reveal var(--duration-intro) var(--ease-out) both; }
+    .product-intro > :nth-child(2) { animation-delay: var(--duration-press); }
+    .product-intro > :nth-child(3) { animation-delay: calc(var(--duration-press) * 2); }
+    .product-art, .product-team p:last-child { animation: product-reveal var(--duration-intro) var(--ease-out); }
+    @keyframes product-reveal {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .product :is(button, a, .product-stack img) { transition: none; }
+    .product .product-stack:hover img:nth-child(2) { transform: rotate(7deg) translate(6%, 10%); }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .product header { background: var(--paper); backdrop-filter: none; }
+  }
+}

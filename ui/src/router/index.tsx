@@ -10,10 +10,18 @@ import Layout from '@/layout/index';
 // barrel / 深层 re-export 上重现。
 import Loading from '@/components/ActionPanel/Loading';
 import { ROUTES } from './routes';
+import { useAuthStore } from '@/stores/auth';
 import RequireAuth from './RequireAuth';
 
 // 使用 React.lazy 懒加载组件
 const Home = React.lazy(() => import('@/pages/Home'));
+const Product = React.lazy(() => import('@/pages/Product'));
+function HomeEntry() {
+  const anonymous = useAuthStore(state => state.status === 'anonymous');
+  const { search, hash } = useLocation();
+  if (anonymous && !search && !hash) return <Product />;
+  return <RequireAuth />;
+}
 const FeaturedConversations = React.lazy(
   () => import('@/pages/FeaturedConversations')
 );
@@ -75,6 +83,22 @@ const router = createBrowserRouter([
     element: <Layout />,
     children: [
       {
+        path: ROUTES.PRODUCT,
+        element: (
+          <Suspense fallback={<Loading loading branded className="h-full" />}>
+            <Product />
+          </Suspense>
+        ),
+      },
+      {
+        element: (
+          <Suspense fallback={<Loading loading branded className="h-full" />}>
+            <HomeEntry />
+          </Suspense>
+        ),
+        children: [{ index: true, element: <Home /> }],
+      },
+      {
         path: ROUTES.LOGIN,
         element: (
           <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
@@ -101,14 +125,6 @@ const router = createBrowserRouter([
       {
         element: <RequireAuth />,
         children: [
-          {
-            index: true,
-            element: (
-              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
-                <Home />
-              </Suspense>
-            ),
-          },
           {
             path: ROUTES.FEATURED_CONVERSATION_DETAIL,
             element: (
