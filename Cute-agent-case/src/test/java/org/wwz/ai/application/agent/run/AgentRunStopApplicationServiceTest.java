@@ -61,6 +61,66 @@ public class AgentRunStopApplicationServiceTest {
     }
 
     @Test
+    public void stopChildCancelsOnlyThatChildRun() {
+        AgentRunLaunchGate launchGate = new AgentRunLaunchGate(0);
+        try {
+            ActiveAgentRunRegistry registry = new ActiveAgentRunRegistry();
+            ActiveAgentRunRegistry.ActiveRun parent = registry.begin(
+                    "req-parent", "sess-parent", "user-1");
+            parent.setAgentContext(AgentContext.builder()
+                    .requestId("req-parent")
+                    .sessionId("sess-parent")
+                    .userId("user-1")
+                    .build());
+            ActiveAgentRunRegistry.ActiveRun child = registry.begin(
+                    "req-child", "sub_child", "user-1");
+            AgentContext childContext = AgentContext.builder()
+                    .requestId("req-child")
+                    .sessionId("sub_child")
+                    .userId("user-1")
+                    .build();
+            childContext.setTreeIdentity("sess-parent", 1, null, null);
+            child.setAgentContext(childContext);
+
+            Map<String, Object> result = new AgentRunStopApplicationService(registry, launchGate)
+                    .stopChild("sess-parent", "sub_child", "req-child", "child");
+
+            Assert.assertEquals(Boolean.TRUE, result.get("stopped"));
+            Assert.assertTrue("子 run 取消令牌必须被置位",
+                    child.getCancellation().isCancelled());
+            Assert.assertFalse("父 run 不得被连带取消",
+                    parent.getCancellation().isCancelled());
+        } finally {
+            launchGate.shutdown();
+        }
+    }
+
+    @Test
+    public void stopChildRejectsChildFromAnotherTree() {
+        AgentRunLaunchGate launchGate = new AgentRunLaunchGate(0);
+        try {
+            ActiveAgentRunRegistry registry = new ActiveAgentRunRegistry();
+            ActiveAgentRunRegistry.ActiveRun child = registry.begin(
+                    "req-foreign-child", "sub_foreign", "user-2");
+            AgentContext childContext = AgentContext.builder()
+                    .requestId("req-foreign-child")
+                    .sessionId("sub_foreign")
+                    .userId("user-2")
+                    .build();
+            childContext.setTreeIdentity("sess-other", 1, null, null);
+            child.setAgentContext(childContext);
+
+            Map<String, Object> result = new AgentRunStopApplicationService(registry, launchGate)
+                    .stopChild("sess-parent", "sub_foreign", "req-foreign-child", "foreign");
+
+            Assert.assertEquals(Boolean.FALSE, result.get("stopped"));
+            Assert.assertFalse(child.getCancellation().isCancelled());
+        } finally {
+            launchGate.shutdown();
+        }
+    }
+
+    @Test
     public void userStopClosesStreamEvenWhenBackgroundTaskRunning() {
         // deferBackgroundSettle 只管正常完成留流；用户 stop 必须无条件关流，
         // 不能被 backgroundRunning 挡住（shell 孤儿 run 停止无效的根因之一）。

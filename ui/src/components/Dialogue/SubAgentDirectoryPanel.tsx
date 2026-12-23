@@ -4,6 +4,7 @@ import { RefreshCw } from "lucide-react";
 import { AgentTreeCanvas } from "@/components/agentTree/AgentTreeCanvas";
 import { layoutAgentTree } from "@/components/agentTree/agentTreeLayout";
 import { cn } from "@/lib/utils";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { subscribeSessionRunSubmitted } from "@/events/sessionEvents";
 import { conversationHistoryApi } from "@/services/agentConversation";
 import type {
@@ -107,7 +108,7 @@ function DirectoryEntryRow({
           : entry.status === "waiting" || entry.status === "blocked"
             ? "bg-status-pending-text"
             : "bg-status-running-text";
-  return (
+  const row = (
     <button
       type="button"
       disabled={!openable}
@@ -134,12 +135,32 @@ function DirectoryEntryRow({
           {entry.title || entry.agentId || entry.childSessionId || "子 Agent"}
         </span>
         <span className="truncate text-ui-sm text-foreground-subtle">
-          {[entry.subagentType, entry.childSessionId]
+          {[
+            entry.status === "waiting" || entry.status === "blocked"
+              ? "待处理"
+              : entry.status === "failed" || entry.status === "lost"
+                ? "失败"
+                : entry.status === "success"
+                  ? "已完成"
+                  : entry.status === "cancelled"
+                    ? "已停止"
+                    : "运行中",
+            entry.summary?.split(/\r?\n/).find((line) => line.trim())?.trim(),
+            entry.subagentType,
+          ]
             .filter(Boolean)
-            .join(" · ") || entry.status}
+            .join(" · ")}
         </span>
       </span>
     </button>
+  );
+  // 原始 childSessionId 不进主界面，只在 tooltip 里供排障核对。
+  return entry.childSessionId ? (
+    <SimpleTooltip label={entry.childSessionId} side="left">
+      {row}
+    </SimpleTooltip>
+  ) : (
+    row
   );
 }
 

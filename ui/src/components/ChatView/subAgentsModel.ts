@@ -110,3 +110,47 @@ export function resolveSubAgentStateLabel(
 ): string {
   return AGENT_STATE_LABELS[state];
 }
+
+/** token 量级文案：有真实用量才展示，未知/为零返回空串不编造。 */
+export function formatSubAgentTokens(totalTokens?: number): string {
+  if (typeof totalTokens !== "number" || !Number.isFinite(totalTokens) || totalTokens <= 0) {
+    return "";
+  }
+  if (totalTokens < 1000) {
+    return `${Math.round(totalTokens)} token`;
+  }
+  const kilo = totalTokens / 1000;
+  return `${kilo >= 100 ? Math.round(kilo) : kilo.toFixed(1)}k token`;
+}
+
+/** 摘要首行：去掉 markdown 标记符号，空摘要返回空串。 */
+export function subAgentSummaryFirstLine(summary?: string): string {
+  if (!summary) {
+    return "";
+  }
+  const first = summary
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find(Boolean);
+  return first ? first.replace(/^[#>*\-\s]+/, "").trim() : "";
+}
+
+/**
+ * 胶囊/面板计数：待处理与失败不能被「N 运行」藏住。
+ * 全结束时回落总数文案。
+ */
+export function resolveSubAgentsCountLabel(
+  items: readonly { state: string; attention?: string }[]
+): string {
+  const waiting = items.filter((item) => item.attention).length;
+  const failed = items.filter((item) => item.state === "fail").length;
+  const running = items.filter(
+    (item) => item.state === "run" && !item.attention
+  ).length;
+  const parts = [
+    waiting > 0 ? `${waiting} 待处理` : "",
+    failed > 0 ? `${failed} 失败` : "",
+    running > 0 ? `${running} 运行` : "",
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : `${items.length} 个智能体`;
+}

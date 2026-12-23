@@ -14,7 +14,10 @@ import {
 import {
   formatSubAgentElapsed,
   formatSubAgentRelativeTime,
+  formatSubAgentTokens,
+  resolveSubAgentsCountLabel,
   resolveSubAgentTimingLabel,
+  subAgentSummaryFirstLine,
   type AgentsPanelVariant,
 } from "./subAgentsModel";
 import type { ConversationRow } from "@/conversation/protocol/rows";
@@ -97,27 +100,28 @@ function renderPanelBody({
   subagents,
   onOpenDirectory,
   onRetryRoster,
+  onStopItem,
 }: {
   turns?: TurnRenderUnit[];
   subagents?: SubAgentProjection;
   onOpenDirectory?: () => void;
   onRetryRoster?: () => void;
+  onStopItem?: () => void;
 }): string {
   const items = mergeSubAgentProjection(
     collectSubAgentRoster(turns, "s1"),
     subagents,
     "s1"
   );
-  const runningCount = items.filter((item) => item.state === "run").length;
   return renderToStaticMarkup(
     createElement(SubAgentsPanelBody, {
       items,
-      countLabel:
-        runningCount > 0 ? `${runningCount} 运行` : `${items.length} 个智能体`,
+      countLabel: resolveSubAgentsCountLabel(items),
       now: Date.now(),
       degraded: subagents?.degraded,
       onRetryRoster,
       onOpenItem: () => {},
+      onStopItem,
       onOpenDirectory,
       onClose: () => {},
     })
@@ -355,5 +359,54 @@ describe("SubAgentsPanel", () => {
   it("不移植停止按钮（与 ZCode 的有意差异）", () => {
     const html = renderPanelBody({ turns: backgroundAgentTurns() });
     expect(html).not.toContain("停止");
+  });
+});
+
+describe("sub agent row details", () => {
+  it("formats tokens only when a real usage value exists", () => {
+    expect(formatSubAgentTokens(undefined)).toBe("");
+    expect(formatSubAgentTokens(0)).toBe("");
+    expect(formatSubAgentTokens(850)).toBe("850 token");
+    expect(formatSubAgentTokens(12_340)).toBe("12.3k token");
+    expect(formatSubAgentTokens(250_000)).toBe("250k token");
+  });
+
+  it("takes the first summary line without markdown markers", () => {
+    expect(subAgentSummaryFirstLine("## 已完成扫描\n第二行")).toBe("已完成扫描");
+    expect(subAgentSummaryFirstLine("")).toBe("");
+    expect(subAgentSummaryFirstLine(undefined)).toBe("");
+  });
+
+  it("count label surfaces waiting and failed instead of hiding them", () => {
+    expect(
+      resolveSubAgentsCountLabel([
+        { state: "run", attention: "waiting" },
+        { state: "fail" },
+        { state: "run" },
+        { state: "done" },
+      ])
+    ).toBe("1 待处理 · 1 失败 · 1 运行");
+    expect(resolveSubAgentsCountLabel([{ state: "done" }])).toBe("1 个智能体");
+  });
+
+  it("row shows state, summary first line, tokens and a stop button", () => {
+    const html = renderPanelBody({
+      turns: turnsWithAgent({
+        toolCallId: "tc-detail",
+        agentId: "agent-detail",
+        childSessionId: "sub_detail",
+        childRequestId: "req-detail",
+        description: "扫描仓库",
+        agentName: "general-purpose",
+        subAgentPhase: "running",
+        summary: "已扫完 40 个文件\n继续中",
+        totalTokens: 12_340,
+      }),
+      onStopItem: () => {},
+    });
+
+    expect(html).toContain("运行中 · 已扫完 40 个文件");
+    expect(html).toContain("12.3k token");
+    expect(html).toContain("停止子 Agent：扫描仓库");
   });
 });

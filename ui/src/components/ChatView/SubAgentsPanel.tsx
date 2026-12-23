@@ -4,7 +4,10 @@ import {
   GitBranchIcon,
   Minimize2Icon,
   PanelRightIcon,
+  SquareIcon,
 } from "lucide-react";
+import { toast } from "sonner";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import {
   Popover,
@@ -19,7 +22,11 @@ import {
   type SubAgentRosterItem,
 } from "@/utils/chat/subAgentRoster";
 import {
+  formatSubAgentTokens,
+  resolveSubAgentStateLabel,
+  resolveSubAgentsCountLabel,
   resolveSubAgentTimingLabel,
+  subAgentSummaryFirstLine,
   useNowTicker,
   type AgentsPanelVariant,
 } from "./subAgentsModel";
@@ -51,64 +58,105 @@ function AgentRow({
   item,
   now,
   onOpen,
+  onStop,
+  stopping,
 }: {
   item: SubAgentRosterItem;
   now: number;
   onOpen: (item: SubAgentRosterItem) => void;
+  /** 单独停止这个子 Agent；不传则不显示停止按钮（不造假入口）。 */
+  onStop?: (item: SubAgentRosterItem) => void;
+  stopping?: boolean;
 }) {
   const running = item.state === "run";
   const failed = item.state === "fail";
   const stopped = item.state === "stopped";
   const elapsedLabel = resolveSubAgentTimingLabel(item, now);
+  const stateLabel = item.attention
+    ? "待处理"
+    : resolveSubAgentStateLabel(item.state);
+  const summaryLine = subAgentSummaryFirstLine(item.summary);
+  const tokenLabel = formatSubAgentTokens(item.totalTokens);
+  const detailLine = [stateLabel, summaryLine, elapsedLabel]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
-    <button
-      type="button"
-      className="flex w-full items-start gap-2 rounded-[10px] px-2.5 py-2 text-left transition-colors hover:bg-hover"
-      onClick={() => onOpen(item)}
+    <div
+      className="group flex w-full items-start gap-1 rounded-[10px] pr-1 transition-colors hover:bg-hover"
       data-testid="sub-agent-row"
       data-state={item.state}
     >
-      <span
-        className={cn(
-          "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full",
-          running && "bg-status-running-bg",
-          item.state === "done" && "bg-status-success-bg",
-          failed && "bg-status-failed-bg",
-          stopped && "bg-status-neutral-bg"
-        )}
-        aria-hidden="true"
+      <button
+        type="button"
+        className="flex min-w-0 flex-1 items-start gap-2 px-2.5 py-2 text-left"
+        onClick={() => onOpen(item)}
       >
         <span
           className={cn(
-            "size-1.5 rounded-full",
-            running && "bg-status-running-text",
-            item.state === "done" && "bg-status-success-text",
-            failed && "bg-status-failed-text",
-            stopped && "bg-status-neutral-text"
+            "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full",
+            running && !item.attention && "bg-status-running-bg",
+            item.attention && "bg-warning-soft",
+            item.state === "done" && "bg-status-success-bg",
+            failed && "bg-status-failed-bg",
+            stopped && "bg-status-neutral-bg"
           )}
-        />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span
-          className={cn(
-            "line-clamp-2 text-ui-base leading-5",
-            item.state === "done"
-              ? "text-status-success-text"
-              : failed
-                ? "text-status-failed-text"
-                : stopped
-                  ? "text-foreground-subtle"
-                  : "text-foreground"
-          )}
+          aria-hidden="true"
         >
-          {item.name}
+          <span
+            className={cn(
+              "size-1.5 rounded-full",
+              running && !item.attention && "bg-status-running-text",
+              item.attention && "bg-warning animate-pulse",
+              item.state === "done" && "bg-status-success-text",
+              failed && "bg-status-failed-text",
+              stopped && "bg-status-neutral-text"
+            )}
+          />
         </span>
-        <span className="text-ui-sm leading-4 tabular-nums text-foreground-subtle">
-          {elapsedLabel}
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span
+            className={cn(
+              "line-clamp-2 text-ui-base leading-5",
+              item.state === "done"
+                ? "text-status-success-text"
+                : failed
+                  ? "text-status-failed-text"
+                  : stopped
+                    ? "text-foreground-subtle"
+                    : "text-foreground"
+            )}
+          >
+            {item.name}
+          </span>
+          <span className="line-clamp-1 text-ui-sm leading-4 tabular-nums text-foreground-subtle">
+            {detailLine}
+          </span>
         </span>
-      </span>
-    </button>
+        {tokenLabel ? (
+          <span className="mt-0.5 shrink-0 text-ui-sm tabular-nums text-foreground-subtle">
+            {tokenLabel}
+          </span>
+        ) : null}
+      </button>
+      {running && onStop ? (
+        <SimpleTooltip label="停止这个子 Agent" side="left">
+          <button
+            type="button"
+            aria-label={`停止子 Agent：${item.name}`}
+            disabled={stopping}
+            onClick={() => onStop(item)}
+            className="mt-1.5 flex size-7 shrink-0 items-center justify-center rounded-md text-foreground-subtle opacity-0 transition-[opacity,color] hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-50 [@media(hover:none)]:opacity-100"
+          >
+            {stopping ? (
+              <Spinner className="size-3.5" />
+            ) : (
+              <SquareIcon className="size-3.5" />
+            )}
+          </button>
+        </SimpleTooltip>
+      ) : null}
+    </div>
   );
 }
 
@@ -123,6 +171,8 @@ export function SubAgentsPanelBody({
   degraded,
   onRetryRoster,
   onOpenItem,
+  onStopItem,
+  stoppingIds,
   onOpenDirectory,
   onClose,
 }: {
@@ -132,6 +182,8 @@ export function SubAgentsPanelBody({
   degraded?: boolean;
   onRetryRoster?: () => void;
   onOpenItem: (item: SubAgentRosterItem) => void;
+  onStopItem?: (item: SubAgentRosterItem) => void;
+  stoppingIds?: ReadonlySet<string>;
   onOpenDirectory?: () => void;
   onClose: () => void;
 }) {
@@ -185,7 +237,14 @@ export function SubAgentsPanelBody({
           </div>
         ) : null}
         {items.map((item) => (
-          <AgentRow key={item.id} item={item} now={now} onOpen={onOpenItem} />
+          <AgentRow
+            key={item.id}
+            item={item}
+            now={now}
+            onOpen={onOpenItem}
+            onStop={onStopItem}
+            stopping={stoppingIds?.has(item.id)}
+          />
         ))}
       </div>
     </>
@@ -253,7 +312,50 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
   );
 
   const expanded = variant === "panel" || (variant === "auto" && isWide);
-  const countLabel = runningCount > 0 ? `${runningCount} 运行` : `${items.length} 个智能体`;
+  const countLabel = resolveSubAgentsCountLabel(items);
+  const [stoppingIds, setStoppingIds] = useState<ReadonlySet<string>>(
+    () => new Set()
+  );
+
+  /**
+   * 单停：走后端 stop-child（AGENT scope，只取消这一个子 run）。
+   * 没有 childSessionId/childRequestId 的条目定位不到子 run，不显示按钮。
+   */
+  const handleStop = useCallback(
+    async (item: SubAgentRosterItem) => {
+      if (!hostSessionId || (!item.childSessionId && !item.childRequestId)) {
+        return;
+      }
+      setStoppingIds((previous) => new Set(previous).add(item.id));
+      try {
+        const { agentRunApi } = await import("@/services/agentRun");
+        const data = await agentRunApi.stopChild({
+          sessionId: hostSessionId,
+          childSessionId: item.childSessionId,
+          childRequestId: item.childRequestId,
+          agentId: item.backgroundTaskId,
+        });
+        if (data?.stopped === true) {
+          toast.success("已请求停止该子 Agent");
+        } else {
+          toast.warning(
+            typeof data?.message === "string"
+              ? data.message
+              : "停止失败，该子 Agent 可能已结束"
+          );
+        }
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "停止失败");
+      } finally {
+        setStoppingIds((previous) => {
+          const next = new Set(previous);
+          next.delete(item.id);
+          return next;
+        });
+      }
+    },
+    [hostSessionId]
+  );
 
   const handleOpen = useCallback(
     (item: SubAgentRosterItem) => {
@@ -287,7 +389,10 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
               type="button"
               className={cn(
                 "flex h-8 items-center gap-1.5 rounded-full px-2.5 text-ui-base font-normal transition-colors hover:bg-hover",
-                runningCount > 0 ? "text-foreground" : "text-foreground-subtle"
+                runningCount > 0 ||
+                items.some((item) => item.attention || item.state === "fail")
+                  ? "text-foreground"
+                  : "text-foreground-subtle"
               )}
               aria-label={`智能体 · ${countLabel}`}
               data-testid="sub-agents-pill"
@@ -322,6 +427,10 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
               degraded={subagents?.degraded}
               onRetryRoster={onRetryRoster}
               onOpenItem={handleOpen}
+              onStopItem={
+                hostSessionId ? (item) => void handleStop(item) : undefined
+              }
+              stoppingIds={stoppingIds}
               onOpenDirectory={onOpenDirectory}
               onClose={closePanel}
             />

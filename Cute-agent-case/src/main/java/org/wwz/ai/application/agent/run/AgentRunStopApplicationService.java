@@ -20,6 +20,9 @@ import org.wwz.ai.domain.agent.runtime.cancel.CancelScope;
 import org.wwz.ai.domain.agent.runtime.cancel.RunCanceller;
 import org.wwz.ai.domain.agent.runtime.cancel.RunCancellation;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
+import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
+import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTaskRegistry;
+import org.wwz.ai.domain.agent.runtime.tasklist.SessionBackgroundTaskHub;
 import org.wwz.ai.domain.agent.runtime.printer.Printer;
 import org.wwz.ai.domain.agent.service.execute.support.ReactTurnCloseSupport;
 import org.wwz.ai.application.agent.conversation.SessionProjectionService;
@@ -175,6 +178,116 @@ public class AgentRunStopApplicationService {
         result.put("firstCancel", first);
         result.put("message", first ? "已请求停止" : "run 已在停止中");
         return result;
+    }
+
+    /**
+     * 单独停止一个子 Agent，不连带父 run 与同树其他子 Agent。
+     *
+     * <p>子 run 在 {@code SubAgentRunner.registerChildRun} 注册进
+     * {@link ActiveAgentRunRegistry} 并绑定子上下文，所以能按 childRequestId /
+     * childSessionId 定位并以 AGENT scope 取消（ROOT scope 会扩到整棵树）。
+     * 归属校验：子 run 的树根必须等于调用方声明的父会话，防拿 child id 停别人会话。
+     * 后台子 Agent 还要停掉后台任务行，否则父侧 TaskOutput / 完成通知会一直等。
+     * 同步子 Agent 没有后台任务行，取消令牌即全部。</p>
+     */
+    public Map<String, Object> stopChild(String parentSessionId,
+                                         String childSessionId,
+                                         String childRequestId,
+                                         String agentId) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("sessionId", parentSessionId);
+        result.put("childSessionId", childSessionId);
+        result.put("childRequestId", childRequestId);
+        if (StringUtils.isBlank(parentSessionId)
+                || (StringUtils.isBlank(childSessionId)
+                && StringUtils.isBlank(childRequestId)
+                && StringUtils.isBlank(agentId))) {
+            result.put("stopped", false);
+            result.put("message", "sessionId 与子 Agent 标识不能为空");
+            return result;
+        }
+
+        Optional<ActiveAgentRunRegistry.ActiveRun> found =
+                StringUtils.isNotBlank(childRequestId)
+                        ? activeAgentRunRegistry.find(childRequestId)
+                        : activeAgentRunRegistry.findBySessionId(childSessionId);
+        if (found.isEmpty()) {
+            // 子 run 不在活跃表：可能刚结束，也可能只剩后台任务行。
+            // 后台任务行属于父会话 registry，停掉它仍是真停止（取消钩子在行上）。
+            boolean backgroundStopped = stopBackgroundTask(
+                    parentSessionId, childSessionId, agentId) != null;
+            result.put("stopped", backgroundStopped);
+            result.put("message", backgroundStopped
+                    ? "已请求停止该子 Agent"
+                    : "未找到进行中的子 Agent（可能已结束）");
+            return result;
+        }
+
+        ActiveAgentRunRegistry.ActiveRun run = found.get();
+        if (StringUtils.isNotBlank(childSessionId)
+                && !childSessionId.equals(run.getSessionId())) {
+            result.put("stopped", false);
+            result.put("message", "childSessionId 与子 run 不匹配");
+            return result;
+        }
+        String rootSessionId = activeAgentRunRegistry.resolveRootSessionId(run);
+        if (!parentSessionId.equals(rootSessionId)) {
+            result.put("stopped", false);
+            result.put("message", "该子 Agent 不属于当前会话");
+            return result;
+        }
+
+        String backgroundTaskId = stopBackgroundTask(
+                parentSessionId, run.getSessionId(), agentId);
+        boolean first;
+        if (runCanceller != null) {
+            CancelResult cancelResult = runCanceller.cancel(CancelRequest.builder()
+                    .scope(CancelScope.AGENT)
+                    .reason(CancelReason.TASK_STOP)
+                    .sessionId(run.getSessionId())
+                    .requestId(run.getRequestId())
+                    .agentId(agentId)
+                    .taskId(backgroundTaskId)
+                    .build());
+            first = cancelResult.cancelled();
+        } else {
+            first = activeAgentRunRegistry.cancel(
+                    run.getRequestId(), RunCancellation.REASON_TASK_STOP);
+        }
+        result.put("stopped", true);
+        result.put("firstCancel", first);
+        result.put("childSessionId", run.getSessionId());
+        result.put("childRequestId", run.getRequestId());
+        result.put("message", first ? "已请求停止该子 Agent" : "该子 Agent 已在停止中");
+        return result;
+    }
+
+    /**
+     * 停掉父会话后台任务表里对应的子 Agent 行，返回 taskId（没有则 null）。
+     * 只 peek 不创建 registry：查不到说明不是后台子 Agent 或已清理，不该有副作用。
+     */
+    private String stopBackgroundTask(String parentSessionId,
+                                      String childSessionId,
+                                      String agentId) {
+        RuntimeBackgroundTaskRegistry registry =
+                SessionBackgroundTaskHub.peek(parentSessionId);
+        if (registry == null) {
+            return null;
+        }
+        Optional<RuntimeBackgroundTask> task = Optional.empty();
+        if (StringUtils.isNotBlank(childSessionId)) {
+            task = registry.findActiveByChildSessionId(childSessionId);
+        }
+        if (task.isEmpty() && StringUtils.isNotBlank(agentId)) {
+            task = registry.findLatestByAgentId(agentId)
+                    .filter(item -> RuntimeBackgroundTask.STATUS_RUNNING
+                            .equals(item.getStatus()));
+        }
+        if (task.isEmpty()) {
+            return null;
+        }
+        registry.stopIfRunning(task.get().getId());
+        return task.get().getId();
     }
 
     private LedgerStopResult settleStoppedRunFromLedger(String sessionId, String requestId) {

@@ -18,6 +18,8 @@ import {
 export type SubAgentRosterItem = DockTaskItem & {
   /** 条目所属宿主会话；点击下钻时作为回放/预览的来源会话。 */
   hostSessionId: string;
+  /** 运行中但在等输入/被阻塞：比普通运行更需要人，排序与计数单独露出。 */
+  attention?: "waiting" | "blocked";
   /** 父卡身份：宿主按它在 canonical 行里回找实时卡。 */
   toolCallId: string;
   childRequestId?: string;
@@ -52,6 +54,21 @@ function rosterState(
     default:
       return "done";
   }
+}
+
+/**
+ * 名册排序：待处理 > 失败 > 运行 > 已结束，同档保持出现顺序（稳定排序）。
+ * 需要人介入的排最前，扫一眼就知道先点哪个。
+ */
+export function sortSubAgentRoster(
+  items: SubAgentRosterItem[]
+): SubAgentRosterItem[] {
+  const rank = (item: SubAgentRosterItem) =>
+    item.attention ? 0 : item.state === "fail" ? 1 : item.state === "run" ? 2 : 3;
+  return items
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => rank(a.item) - rank(b.item) || a.index - b.index)
+    .map(({ item }) => item);
 }
 
 /**
@@ -99,6 +116,12 @@ export function mergeSubAgentProjection(
         name: runningEntry?.title?.trim() || existing.name,
         meta: existing.meta ?? runningEntry?.subagentType,
         state: nextState,
+        summary: existing.summary ?? runningEntry?.summary ?? undefined,
+        attention:
+          runningEntry?.status === "waiting" ||
+          runningEntry?.status === "blocked"
+            ? runningEntry.status
+            : undefined,
         ...(startedAtMs != null ? { startedAtMs } : {}),
       });
       continue;
@@ -115,14 +138,18 @@ export function mergeSubAgentProjection(
       state: runningEntry ? "run" : "done",
       timing: "",
       meta: runningEntry?.subagentType,
+      summary: runningEntry?.summary ?? undefined,
+      attention:
+        runningEntry?.status === "waiting" ||
+        runningEntry?.status === "blocked"
+          ? runningEntry.status
+          : undefined,
       childSessionId: childId,
       ...(startedAtMs != null ? { startedAtMs } : {}),
       hostSessionId,
     });
   }
-  return merged.sort(
-    (left, right) => Number(right.state === "run") - Number(left.state === "run")
-  );
+  return sortSubAgentRoster(merged);
 }
 
 /**
@@ -175,9 +202,7 @@ export function collectSubAgentRoster(
       });
     }
   }
-  return items.sort(
-    (left, right) => Number(right.state === "run") - Number(left.state === "run")
-  );
+  return sortSubAgentRoster(items);
 }
 
 /** 名册里的运行中条目 */

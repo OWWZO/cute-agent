@@ -87,6 +87,54 @@ public class AgentRunController {
         }
     }
 
+    /**
+     * 单独停止一个子 Agent（不连带父 run）。归属在服务层按树根校验，
+     * 这里先校验调用方对父会话的访问权，与 /stop 同口径。
+     */
+    @PostMapping("/stop-child")
+    public Response<Map<String, Object>> stopChild(@RequestBody AgentRunStopReqVO req) {
+        try {
+            if (req == null || StringUtils.isBlank(req.getSessionId())) {
+                return Response.<Map<String, Object>>builder()
+                        .code(ResponseCode.ILLEGAL_PARAMETER.getCode())
+                        .info("sessionId 不能为空")
+                        .build();
+            }
+            if (StringUtils.isBlank(req.getChildSessionId())
+                    && StringUtils.isBlank(req.getChildRequestId())
+                    && StringUtils.isBlank(req.getAgentId())) {
+                return Response.<Map<String, Object>>builder()
+                        .code(ResponseCode.ILLEGAL_PARAMETER.getCode())
+                        .info("子 Agent 标识不能为空")
+                        .build();
+            }
+            conversationSessionAuthorizationService.ensureExistingSessionAccessible(
+                    UserRequestContext.requireUserId(),
+                    req.getSessionId()
+            );
+            Map<String, Object> data = agentRunStopApplicationService.stopChild(
+                    req.getSessionId(),
+                    req.getChildSessionId(),
+                    req.getChildRequestId(),
+                    req.getAgentId());
+            return Response.<Map<String, Object>>builder()
+                    .code(ResponseCode.SUCCESS.getCode())
+                    .info(ResponseCode.SUCCESS.getInfo())
+                    .data(data)
+                    .build();
+        } catch (SessionOwnershipDeniedException e) {
+            return Response.<Map<String, Object>>builder()
+                    .code(ResponseCode.FORBIDDEN.getCode())
+                    .info(e.getMessage())
+                    .build();
+        } catch (Exception e) {
+            return Response.<Map<String, Object>>builder()
+                    .code(ResponseCode.UN_ERROR.getCode())
+                    .info(e.getMessage())
+                    .build();
+        }
+    }
+
     @PostMapping("/inject")
     public Response<Map<String, Object>> inject(
             @RequestBody AgentRunInjectReqVO req,

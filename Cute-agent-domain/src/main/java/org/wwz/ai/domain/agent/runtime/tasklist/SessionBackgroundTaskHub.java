@@ -118,6 +118,18 @@ public final class SessionBackgroundTaskHub {
     }
 
     /** 当前 session 是否仍有 running 后台任务（用于延迟关闭主 SSE） */
+    /**
+     * 只读已存在的 registry，不创建。
+     * 停止子 Agent 这类「查不到就不该有副作用」的入口用它，
+     * 避免 getOrCreate 用空 persistence 建出影子 registry 挡住后续 hydrate。
+     */
+    public static RuntimeBackgroundTaskRegistry peek(String sessionId) {
+        if (StringUtils.isBlank(sessionId)) {
+            return null;
+        }
+        return BY_SESSION.get(keyFor(sessionId));
+    }
+
     public static boolean hasRunning(String sessionId) {
         String key = keyFor(sessionId);
         RuntimeBackgroundTaskRegistry registry = BY_SESSION.get(key);

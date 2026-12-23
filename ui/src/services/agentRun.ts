@@ -197,6 +197,17 @@ export async function reconcileAgentCommands(
 }
 
 export const agentRunApi = {
+  /** 单独停止一个子 Agent（后端按树根校验归属，不连带父 run）。 */
+  stopChild: (payload: {
+    sessionId: string;
+    childSessionId?: string;
+    childRequestId?: string;
+    agentId?: string;
+  }) =>
+    api.post<Record<string, unknown>>(
+      `${AGENT_RUN_API_PREFIX}/stop-child`,
+      payload
+    ) as unknown as Promise<Record<string, unknown>>,
   stop: (payload: { sessionId?: string; requestId: string }) =>
     api.post<Record<string, unknown>>(`${AGENT_RUN_API_PREFIX}/stop`, payload) as unknown as Promise<
       Record<string, unknown>
