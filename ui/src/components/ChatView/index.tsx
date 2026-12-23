@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { motion } from "motion/react";
 import { Spinner } from "@/components/ui/spinner";
@@ -44,7 +45,11 @@ import { useWorkspaceTabIntents } from "./workspaceTabIntents";
 import { MoonSpinner } from "@/components/ui/MoonSpinner";
 import SessionTaskComposerBar from "./SessionTaskComposerBar";
 import SessionQueueBar from "./SessionQueueBar";
-import { VirtualizedTurnList, type VirtualTurnPosition } from "./VirtualizedTurnList";
+import { VirtualizedTurnList } from "./VirtualizedTurnList";
+import {
+  createVirtualTurnRowsStore,
+  type VirtualTurnRowsStore,
+} from "./virtualTurnRowsStore";
 import SubAgentsPanel from "./SubAgentsPanel";
 import type { AgentsPanelVariant } from "./subAgentsModel";
 import {
@@ -537,6 +542,36 @@ export const AgentPreviewTab = memo(function AgentPreviewTab({
     />
   );
 });
+
+/**
+ * 导航轨包装：虚拟行位置走外部 store，只有这里订阅重渲染，
+ * ChatView 根部不再被滚动帧的位置上报拖着整页重渲染。
+ */
+function TurnNavigatorWithVirtualRows({
+  store,
+  turns,
+  onJumpToIndex,
+  onBeforeJump,
+}: {
+  store: VirtualTurnRowsStore;
+  turns: readonly TurnRenderUnit[];
+  onJumpToIndex: (index: number) => void;
+  onBeforeJump: () => void;
+}) {
+  const virtualRows = useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+    store.getSnapshot
+  );
+  return (
+    <ConversationTurnNavigator
+      turns={turns}
+      virtualRows={virtualRows}
+      onJumpToIndex={onJumpToIndex}
+      onBeforeJump={onBeforeJump}
+    />
+  );
+}
 
 const ChatView: CuteType.FC<Props> = (props) => {
   const {
@@ -2385,9 +2420,16 @@ const ChatView: CuteType.FC<Props> = (props) => {
    *
    * 导航轨要按行位置算活跃项、跳到指定轮次，而离屏行没有 DOM，只能靠这两个桥接。
    */
-  const [virtualTurnRows, setVirtualTurnRows] = useState<
-    readonly VirtualTurnPosition[]
-  >([]);
+  const virtualTurnRowsStoreRef = useRef<VirtualTurnRowsStore | null>(null);
+  if (virtualTurnRowsStoreRef.current === null) {
+    virtualTurnRowsStoreRef.current = createVirtualTurnRowsStore();
+  }
+  const virtualTurnRowsStore = virtualTurnRowsStoreRef.current;
+  const handleVirtualItemsChange = useMemoizedFn(
+    (rows: readonly { index: number; start: number; size: number }[]) => {
+      virtualTurnRowsStore.set(rows);
+    }
+  );
   const virtualizerScrollRef = useRef<((index: number) => void) | null>(null);
 
   const handleVirtualizerReady = useMemoizedFn(
@@ -2587,7 +2629,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
           sessionKey={sessionKey}
           getItemKey={getTurnKey}
           headerSlot={loadMoreSlot}
-          onVirtualItemsChange={setVirtualTurnRows}
+          onVirtualItemsChange={handleVirtualItemsChange}
+          preservePrependAnchor={mainProjection.hasOlder}
           onReady={handleVirtualizerReady}
            renderItem={(turn) => renderTurn(turn, lastTurnKey)}
           liveTail={
@@ -2814,9 +2857,9 @@ const ChatView: CuteType.FC<Props> = (props) => {
                 <ConversationScrollButton />
               </Conversation>
 
-              <ConversationTurnNavigator
+              <TurnNavigatorWithVirtualRows
+                store={virtualTurnRowsStore}
                 turns={navigatorTurns}
-                virtualRows={virtualTurnRows}
                 onJumpToIndex={jumpToTurnIndex}
                 onBeforeJump={() =>
                   conversationContextRef.current?.stopScroll()

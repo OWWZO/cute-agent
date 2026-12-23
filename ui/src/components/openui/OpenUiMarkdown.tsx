@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ActionEvent, OpenUIError, ParseResult } from '@openuidev/react-lang';
 
 import MarkdownRenderer from '@/components/ActionPanel/MarkdownRenderer';
+import { useStreamingText } from '@/hooks/useStreamingText';
 import {
   normalizeOpenUiProgram,
   normalizeOpenUiUnicodeSyntax,
@@ -68,11 +69,13 @@ export function OpenUiMarkdown({
     <>
       {segments.map((segment, index) => {
         if (segment.type === 'markdown') {
+          const segmentStreaming =
+            streaming && index === segments.length - 1;
           return (
-            <MarkdownRenderer
+            <StreamingMarkdownSegment
               key={`md-${segmentIdentity}-${index}`}
-              markDownContent={segment.text}
-              isStreaming={streaming && index === segments.length - 1}
+              text={segment.text}
+              streaming={segmentStreaming}
               artifactFiles={artifactFiles}
               className={className}
               sessionId={sessionId}
@@ -93,6 +96,38 @@ export function OpenUiMarkdown({
         );
       })}
     </>
+  );
+}
+
+/**
+ * 终答/正文的 markdown 段走逐字追赶 + 内联光标，避免 SSE 突发整段蹦字。
+ * 只套最后一段 markdown（正在增长的那段）；OpenUI 程序段不套，
+ * 截断的 DSL 逐字揭示只会让界面反复重排。积压超阈值 hook 内部直接对齐。
+ */
+function StreamingMarkdownSegment({
+  text,
+  streaming,
+  artifactFiles,
+  className,
+  sessionId,
+}: {
+  text: string;
+  streaming: boolean;
+  artifactFiles?: CHAT.TFile[];
+  className?: string;
+  sessionId?: string;
+}) {
+  const displayed = useStreamingText(text, streaming);
+  const catchingUp = displayed.length < text.length;
+  return (
+    <MarkdownRenderer
+      markDownContent={displayed}
+      isStreaming={streaming || catchingUp}
+      streamingCursor={streaming || catchingUp}
+      artifactFiles={artifactFiles}
+      className={className}
+      sessionId={sessionId}
+    />
   );
 }
 

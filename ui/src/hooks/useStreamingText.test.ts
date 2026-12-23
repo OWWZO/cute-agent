@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { resolveStreamingChunkSize } from "./useStreamingText";
+import {
+  resolveStreamingChunkSize,
+  shouldSnapStreamingText,
+} from "./useStreamingText";
 
 describe("resolveStreamingChunkSize", () => {
   it("never returns less than one character", () => {
@@ -24,5 +27,21 @@ describe("resolveStreamingChunkSize", () => {
       expect(chunk).toBeGreaterThanOrEqual(previous);
       previous = chunk;
     }
+  });
+});
+
+describe("shouldSnapStreamingText", () => {
+  it("snaps when nothing is displayed yet or text was rewritten", () => {
+    expect(shouldSnapStreamingText("", "全文")).toBe(true);
+    expect(shouldSnapStreamingText("旧文本", "新文本")).toBe(true);
+    expect(shouldSnapStreamingText("相同", "相同")).toBe(true);
+  });
+
+  it("catches up a small backlog instead of jumping", () => {
+    expect(shouldSnapStreamingText("已经显示", "已经显示的后续")).toBe(false);
+  });
+
+  it("snaps a huge backlog", () => {
+    expect(shouldSnapStreamingText("a", `a${"b".repeat(2001)}`)).toBe(true);
   });
 });

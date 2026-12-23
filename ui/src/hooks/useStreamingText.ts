@@ -13,6 +13,34 @@ export function resolveStreamingChunkSize(readyChars: number): number {
 }
 
 /**
+ * 是否直接对齐全文而不是逐字追赶：
+ * - 还没显示过任何字（历史轮挂载/终态一次性到达）不演打字机；
+ * - 前缀对不上（换消息/重连改写）不对齐会拼出乱序文本；
+ * - 积压超过上限（切后台回来/突发整段）追赶只会让文字长时间落后。
+ * 其余情况即使流已结束也把剩余一小段追完，避免终态瞬间整段蹦字。
+ */
+export function shouldSnapStreamingText(
+  displayed: string,
+  target: string
+): boolean {
+  if (!displayed || displayed === target) {
+    return true;
+  }
+  if (!target.startsWith(displayed)) {
+    return true;
+  }
+  return target.length - displayed.length > STREAM_TEXT_BACKLOG_SNAP_CHARS;
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+/**
  * 与终答 MessageResponse 同款：把后端累计文本缓成前端逐字/小步追赶，
  * 避免 SSE 节流导致「整段蹦字」。
  */
@@ -28,9 +56,12 @@ export function useStreamingText(text: string, isStreaming: boolean): string {
     targetRef.current = text;
     lastTargetChangeRef.current = performance.now();
 
-    if (!isStreaming) {
-      displayedRef.current = text;
-      setDisplayedText(text);
+    if (prefersReducedMotion() || shouldSnapStreamingText(displayedRef.current, text)) {
+      // 已追平且文本没变时不重复 setState，避免无谓重渲染。
+      if (displayedRef.current !== text) {
+        displayedRef.current = text;
+        setDisplayedText(text);
+      }
       if (frameRef.current) {
         cancelAnimationFrame(frameRef.current);
         frameRef.current = null;
@@ -77,7 +108,9 @@ export function useStreamingText(text: string, isStreaming: boolean): string {
       }
 
       const keepBuffer =
-        remaining > 6 && timestamp - lastTargetChangeRef.current < 180
+        isStreaming &&
+        remaining > 6 &&
+        timestamp - lastTargetChangeRef.current < 180
           ? Math.min(24, Math.max(4, Math.floor(remaining * 0.35)))
           : 0;
       const readyChars = Math.max(1, remaining - keepBuffer);

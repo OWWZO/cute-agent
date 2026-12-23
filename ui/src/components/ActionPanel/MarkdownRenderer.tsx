@@ -5,7 +5,11 @@ import { cloneElement, isValidElement, memo, useEffect, useMemo, useRef, useStat
 import { EmptyState } from '@/components/ui/empty-state';
 import { cn } from '@/lib/utils';
 import { usePanelContext } from './PanelProvider';
-import { containsMath, loadMathPlugins, type MathPlugins } from '@/lib/lazy/math';
+import {
+  containsMathIncremental,
+  loadMathPlugins,
+  type MathPlugins,
+} from '@/lib/lazy/math';
 import { createCodeBlock } from './MarkdownCodeBlock';
 import {
   MarkdownFileCard,
@@ -204,6 +208,8 @@ const MarkdownRenderer: CuteType.FC<{
   sessionId?: string;
   /** 视觉密度；compact 供思考块等次要内容使用 */
   density?: "default" | "compact";
+  /** 流式光标：内联在最后一行末尾（段落尾时），由调用方决定是否显示。 */
+  streamingCursor?: boolean;
 }> = (props) => {
   const isDark = useIsDarkTheme();
   const {
@@ -215,6 +221,7 @@ const MarkdownRenderer: CuteType.FC<{
     rewriteBareRefs = true,
     sessionId,
     density = "default",
+    streamingCursor = false,
   } = props;
   // Agent 输出按合法 Markdown 原样渲染；仅把相对文件名替换成产物 URL。
   // 同一份内容 / 文件集在父组件重渲染时不重复扫描全文。
@@ -231,7 +238,19 @@ const MarkdownRenderer: CuteType.FC<{
   const lastScrollAtRef = useRef<number>(0);
 
   // 数学公式按需加载：只有内容里出现 `$...$` / `$$...$$` 时才拉取 katex（含样式）。
-  const hasMath = useMemo(() => containsMath(normalizedContent), [normalizedContent]);
+  // 流式时每帧全文扫 $ 是 O(n^2) 累计：前缀已确认无公式时只扫新增尾部，
+  // 已确认有公式直接命中（见 containsMathIncremental 的边界处理）。
+  const mathScanRef = useRef<{ content: string; hasMath: boolean } | null>(
+    null
+  );
+  const hasMath = useMemo(() => {
+    const result = containsMathIncremental(
+      mathScanRef.current,
+      normalizedContent
+    );
+    mathScanRef.current = { content: normalizedContent, hasMath: result };
+    return result;
+  }, [normalizedContent]);
   const [mathPlugins, setMathPlugins] = useState<MathPlugins | null>(null);
   const [mathLoadFailed, setMathLoadFailed] = useState(false);
   const [mathLoadAttempt, setMathLoadAttempt] = useState(0);
@@ -330,11 +349,20 @@ const MarkdownRenderer: CuteType.FC<{
     );
   }
 
+  // 光标内联只对「最后一块是普通段落」成立：列表/表格/代码块尾巴
+  // 把段落改 inline 会压坏布局，那种情况光标退回块后独立一行。
+  const lastBlock = (blocks[blocks.length - 1] ?? "").trimStart();
+  const inlineCursorTail =
+    streamingCursor &&
+    lastBlock.length > 0 &&
+    !/^(#{1,6}\s|[-*+]\s|\d+[.)]\s|>|```|~~~|\||---)/.test(lastBlock);
+
   return (
     <div
       className={cn(
         'w-full markdown-body cute-markdown',
         density === 'compact' && 'cute-markdown-compact',
+        inlineCursorTail && 'cute-streaming-inline-tail',
         className
       )}
       data-theme={isDark ? "dark" : "light"}
@@ -371,6 +399,13 @@ const MarkdownRenderer: CuteType.FC<{
           }
         />
       ))}
+      {streamingCursor ? (
+        <span
+          aria-hidden="true"
+          data-testid="streaming-cursor"
+          className="ai-stream-cursor"
+        />
+      ) : null}
     </div>
   );
 };
@@ -385,5 +420,6 @@ export default memo(
     prevProps.baseUrl === nextProps.baseUrl &&
     prevProps.rewriteBareRefs === nextProps.rewriteBareRefs &&
     prevProps.sessionId === nextProps.sessionId &&
-    prevProps.density === nextProps.density
+    prevProps.density === nextProps.density &&
+    prevProps.streamingCursor === nextProps.streamingCursor
 );

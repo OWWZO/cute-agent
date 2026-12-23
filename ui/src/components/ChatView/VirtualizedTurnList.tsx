@@ -167,6 +167,12 @@ export interface VirtualizedTurnListProps<T> {
    * 必须让 virtualizer 先把它纳入窗口再滚。
    */
   onReady?: (api: { scrollToIndex: (index: number) => void }) => void;
+  /**
+   * 是否需要为「顶部插入更早记录」持续采集滚动锚点。
+   * 没有更早记录时关掉：滚动帧不再 querySelectorAll + 逐行量 rect，
+   * 锚点采集是纯浪费。默认开，保持旧行为。
+   */
+  preservePrependAnchor?: boolean;
 }
 
 /**
@@ -192,6 +198,7 @@ export function VirtualizedTurnList<T>({
   headerSlot,
   onVirtualItemsChange,
   onReady,
+  preservePrependAnchor = true,
 }: VirtualizedTurnListProps<T>) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const headerSlotRef = useRef<HTMLDivElement | null>(null);
@@ -363,7 +370,7 @@ export function VirtualizedTurnList<T>({
 
   // 用户滚动时持续更新锚点；只在行变化时记录会拿到打开会话那一刻的旧位置。
   useEffect(() => {
-    if (!scrollElement) {
+    if (!scrollElement || !preservePrependAnchor) {
       return;
     }
     let frame = 0;
@@ -383,7 +390,7 @@ export function VirtualizedTurnList<T>({
         cancelAnimationFrame(frame);
       }
     };
-  }, [scrollElement, captureLiveScrollMetrics]);
+  }, [scrollElement, captureLiveScrollMetrics, preservePrependAnchor]);
 
   /**
    * 顶部加载更早记录时保持视口锚点：先记录上一帧视口顶部真实可见的行，
@@ -435,13 +442,16 @@ export function VirtualizedTurnList<T>({
     metrics.firstKey = firstKey;
     metrics.count = items.length;
     scrollMetricsRef.current = metrics;
-    captureLiveScrollMetrics();
+    if (preservePrependAnchor) {
+      captureLiveScrollMetrics();
+    }
   }, [
     items,
     getScopedItemKey,
     scrollElement,
     virtualizer,
     captureLiveScrollMetrics,
+    preservePrependAnchor,
   ]);
 
   const virtualRows = virtualizer.getVirtualItems();

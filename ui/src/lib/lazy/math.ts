@@ -40,3 +40,30 @@ export function containsMath(content: string): boolean {
   // 行内 $...$：开头不能是空白，结尾不能是空白
   return /(^|[^\\$])\$(?!\s)[^$\n]*?[^\s$]\$(?!\$)/.test(content);
 }
+
+/**
+ * 流式增量版 containsMath：内容只在尾部增长时不重扫全文。
+ *
+ * - 上一帧已确认有公式且新内容以它为前缀 → 仍有公式，零扫描；
+ * - 上一帧全文没有 `$` → 公式只能出现在新增尾部，只扫尾部；
+ * - 上一帧有未配对的 `$`（金额/半截公式）→ 公式可能跨帧配对，退回全扫，
+ *   这种情况少且全扫结果与 containsMath 完全一致，不漏判。
+ */
+export function containsMathIncremental(
+  previous: { content: string; hasMath: boolean } | null,
+  content: string
+): boolean {
+  if (
+    previous &&
+    content.length >= previous.content.length &&
+    content.startsWith(previous.content)
+  ) {
+    if (previous.hasMath) {
+      return true;
+    }
+    if (!previous.content.includes("$")) {
+      return containsMath(content.slice(previous.content.length));
+    }
+  }
+  return containsMath(content);
+}

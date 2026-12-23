@@ -527,6 +527,12 @@
   will-change: opacity;
 }
 
+/* 流式光标内联进最后一行：最后一段落改 inline，光标 span 紧随其后流动。
+   只在 MarkdownRenderer 确认尾巴是普通段落时加这个类。 */
+.cute-streaming-inline-tail > p:last-of-type {
+  display: inline;
+}
+
 @keyframes ai-stream-caret {
   0%,
   100% {
