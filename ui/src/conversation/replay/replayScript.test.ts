@@ -4,6 +4,7 @@ import type { ConversationRow, ConversationSnapshot } from "../protocol/rows";
 import {
   REPLAY_CHILD_START_OFFSET_MS,
   buildReplayTimeline,
+  nextAnomalyMarker,
   splitReplayText,
 } from "./replayScript";
 import { normalizeTurnReplayBundle } from "./types";
@@ -363,5 +364,45 @@ describe("turn replay script", () => {
     expect(childFinal?.kind === "final" && childFinal.snapshot.rows).toEqual(
       childRows
     );
+  });
+
+  it("时间轨标记区分异常/等待/派发/工具，真实耗时与演示节奏分开", () => {
+    const { bundle } = replayFixture();
+    // 把工具行改成失败终态，验证异常标记只认真实状态。
+    const toolRow = bundle.root.rows.find((r) => r.kind === "toolCall");
+    if (toolRow) {
+      (toolRow as { status: string }).status = "FAILED";
+    }
+    const timeline = buildReplayTimeline(bundle);
+    const kinds = timeline.markers.map((marker) => marker.kind);
+    expect(kinds).toContain("anomaly");
+    expect(kinds).toContain("waiting");
+    expect(kinds).toContain("subagent");
+    // 标记带真实 createdAt，位置在演示时钟内且有序。
+    for (const marker of timeline.markers) {
+      expect(marker.realAt).toBe("2026-12-14T10:00:00.000Z");
+      expect(marker.atMs).toBeGreaterThanOrEqual(0);
+      expect(marker.atMs).toBeLessThanOrEqual(timeline.durationMs);
+    }
+    const atList = timeline.markers.map((marker) => marker.atMs);
+    expect(atList).toEqual([...atList].sort((a, b) => a - b));
+    // fixture 头部 activeMs=60000 是真实耗时，不等于演示 durationMs。
+    expect(timeline.realDurationMs).toBe(60000);
+    expect(timeline.durationMs).not.toBe(60000);
+    const next = nextAnomalyMarker(timeline.markers, -1);
+    expect(next?.kind === "anomaly" || next?.kind === "waiting").toBe(true);
+    expect(nextAnomalyMarker(timeline.markers, timeline.durationMs)).toBeNull();
+  });
+
+  it("真实耗时未记录时为 null，不拿演示节奏冒充", () => {
+    const { bundle } = replayFixture();
+    const header = bundle.root.rows.find((r) => r.kind === "turnHeader");
+    if (header && header.kind === "turnHeader") {
+      delete header.payload.activeMs;
+      delete header.payload.durationMs;
+      delete header.payload.startedAt;
+      delete header.payload.endedAt;
+    }
+    expect(buildReplayTimeline(bundle).realDurationMs).toBeNull();
   });
 });

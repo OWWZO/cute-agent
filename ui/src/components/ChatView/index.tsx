@@ -2477,6 +2477,13 @@ const ChatView: CuteType.FC<Props> = (props) => {
           onRestart={turnReplay.restart}
           onSkip={turnReplay.skip}
           onClose={turnReplay.close}
+          speed={turnReplay.speed}
+          markers={turnReplay.markers}
+          realDurationMs={turnReplay.realDurationMs}
+          hasNextAnomaly={turnReplay.hasNextAnomaly}
+          onSeek={turnReplay.seek}
+          onSpeedChange={turnReplay.setSpeed}
+          onJumpToNextAnomaly={turnReplay.jumpToNextAnomaly}
         />
       ) : undefined;
     return (

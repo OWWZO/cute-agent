@@ -5,9 +5,11 @@ import { conversationReplayApi } from "@/services/conversationReplay";
 import type { SessionProjectionState } from "../data/conversationProjectionStore";
 import type { ConversationProjectionView } from "../data/useConversationProjection";
 import {
+  type ReplayMarker,
   type ReplayTimeline,
   type ReplayTimelineEvent,
   buildReplayTimeline,
+  nextAnomalyMarker,
 } from "./replayScript";
 import {
   applyReplayEventToState,
@@ -32,6 +34,10 @@ type ReplayState = {
   projections: Record<string, SessionProjectionState>;
   elapsedMs: number;
   durationMs: number;
+  /** 演示倍速（只影响演示时钟，不冒充真实耗时）。 */
+  speed: number;
+  markers: ReplayMarker[];
+  realDurationMs: number | null;
   error: string | null;
   missingSessionIds: string[];
 };
@@ -45,6 +51,9 @@ const INITIAL_STATE: ReplayState = {
   projections: {},
   elapsedMs: 0,
   durationMs: 0,
+  speed: 1,
+  markers: [],
+  realDurationMs: null,
   error: null,
   missingSessionIds: [],
 };
@@ -94,6 +103,7 @@ export function useTurnReplay(sessionId: string) {
   const projectionsRef = useRef<Record<string, SessionProjectionState>>({});
   const eventIndexRef = useRef(0);
   const accumulatedMsRef = useRef(0);
+  const speedRef = useRef(1);
   const startedAtMsRef = useRef(0);
   const lastElapsedPushRef = useRef(0);
   const viewCacheRef = useRef(
@@ -116,15 +126,25 @@ export function useTurnReplay(sessionId: string) {
     }
   }, []);
 
+  const currentElapsedMs = useCallback(() => {
+    const timeline = timelineRef.current;
+    if (!timeline) return accumulatedMsRef.current;
+    if (stateRef.current.status !== "playing") {
+      return accumulatedMsRef.current;
+    }
+    return Math.min(
+      timeline.durationMs,
+      accumulatedMsRef.current +
+        Math.max(0, Date.now() - startedAtMsRef.current) * speedRef.current
+    );
+  }, []);
+
   const runClockTick = useCallback(() => {
     const timeline = timelineRef.current;
     if (!timeline) {
       return;
     }
-    const elapsed = Math.min(
-      timeline.durationMs,
-      accumulatedMsRef.current + Math.max(0, Date.now() - startedAtMsRef.current)
-    );
+    const elapsed = currentElapsedMs();
     const result = applyEventsToProjections(
       projectionsRef.current,
       eventIndexRef.current,
@@ -154,7 +174,7 @@ export function useTurnReplay(sessionId: string) {
       accumulatedMsRef.current = timeline.durationMs;
       stopTimer();
     }
-  }, [stopTimer, updateState]);
+  }, [currentElapsedMs, stopTimer, updateState]);
 
   const startTimer = useCallback(() => {
     stopTimer();
@@ -193,6 +213,9 @@ export function useTurnReplay(sessionId: string) {
         projections: applied.projections,
         elapsedMs: 0,
         durationMs: timeline.durationMs,
+        speed: speedRef.current,
+        markers: timeline.markers,
+        realDurationMs: timeline.realDurationMs,
         error: null,
         missingSessionIds: bundle.meta.missingSubSessionIds,
       }));
@@ -282,10 +305,7 @@ export function useTurnReplay(sessionId: string) {
     if (!timeline || stateRef.current.status !== "playing") {
       return;
     }
-    const elapsed = Math.min(
-      timeline.durationMs,
-      accumulatedMsRef.current + Math.max(0, Date.now() - startedAtMsRef.current)
-    );
+    const elapsed = currentElapsedMs();
     accumulatedMsRef.current = elapsed;
     stopTimer();
     const result = applyEventsToProjections(
@@ -302,7 +322,7 @@ export function useTurnReplay(sessionId: string) {
       elapsedMs: elapsed,
       projections: result.projections,
     }));
-  }, [stopTimer, updateState]);
+  }, [currentElapsedMs, stopTimer, updateState]);
 
   const resume = useCallback(() => {
     if (stateRef.current.status !== "paused") {
@@ -335,6 +355,77 @@ export function useTurnReplay(sessionId: string) {
       projections: result.projections,
     }));
   }, [stopTimer, updateState]);
+
+  /**
+   * 时间轨 seek（P2）：投影从零重放到目标时刻（事件是增量 upsert，
+   * 不能只回退下标）；播放中 seek 继续播，暂停/完成态 seek 落到暂停。
+   */
+  const seek = useCallback(
+    (targetMs: number) => {
+      const timeline = timelineRef.current;
+      const bundle = bundleRef.current;
+      const instanceId = stateRef.current.instanceId;
+      if (!timeline || !bundle || !instanceId) return;
+      const target = Math.max(0, Math.min(timeline.durationMs, targetMs));
+      const initial: Record<string, SessionProjectionState> = {};
+      for (const nodeSessionId of timeline.sessionIds) {
+        initial[nodeSessionId] = createReplaySessionState(
+          nodeSessionId,
+          instanceId
+        );
+      }
+      const applied = applyEventsToProjections(
+        initial,
+        0,
+        timeline.events,
+        target
+      );
+      projectionsRef.current = applied.projections;
+      eventIndexRef.current = applied.nextIndex;
+      accumulatedMsRef.current = target;
+      startedAtMsRef.current = Date.now();
+      const wasPlaying = stateRef.current.status === "playing";
+      const finished = target >= timeline.durationMs;
+      if (wasPlaying && !finished) {
+        startTimer();
+      } else {
+        stopTimer();
+      }
+      updateState((previous) => ({
+        ...previous,
+        projections: applied.projections,
+        elapsedMs: target,
+        status: finished ? "completed" : wasPlaying ? "playing" : "paused",
+      }));
+    },
+    [startTimer, stopTimer, updateState]
+  );
+
+  const setSpeed = useCallback(
+    (nextSpeed: number) => {
+      if (!(nextSpeed > 0)) return;
+      // 先把已播部分按旧倍速折算进 accumulated，再换倍速，
+      // 否则切换瞬间进度会跳。
+      accumulatedMsRef.current = currentElapsedMs();
+      startedAtMsRef.current = Date.now();
+      speedRef.current = nextSpeed;
+      updateState((previous) => ({
+        ...previous,
+        speed: nextSpeed,
+        elapsedMs: accumulatedMsRef.current,
+      }));
+    },
+    [currentElapsedMs, updateState]
+  );
+
+  const jumpToNextAnomaly = useCallback(() => {
+    const timeline = timelineRef.current;
+    if (!timeline) return;
+    const marker = nextAnomalyMarker(timeline.markers, currentElapsedMs());
+    if (marker) {
+      seek(marker.atMs);
+    }
+  }, [currentElapsedMs, seek]);
 
   const close = useCallback(() => {
     generationRef.current += 1;
@@ -501,6 +592,12 @@ export function useTurnReplay(sessionId: string) {
     error: state.error,
     elapsedMs: state.elapsedMs,
     durationMs: state.durationMs,
+    speed: state.speed,
+    markers: state.markers,
+    realDurationMs: state.realDurationMs,
+    hasNextAnomaly: Boolean(
+      nextAnomalyMarker(state.markers, state.elapsedMs)
+    ),
     active: contextValue.active,
     rootProjection: sessionId ? projectionViews[sessionId] : undefined,
     contextValue,
@@ -509,6 +606,9 @@ export function useTurnReplay(sessionId: string) {
     resume,
     restart,
     skip,
+    seek,
+    setSpeed,
+    jumpToNextAnomaly,
     close,
   };
 }
