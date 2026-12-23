@@ -261,9 +261,8 @@ export function useImageGenerationSession(
       ) {
         const batchResults = await runImageBatchRequests({
           prompt: currentPrompt,
-          model: config.model.trim(),
           size: config.size.trim(),
-          n: config.n,
+          n: 1,
           plans: effectiveImages.map((item, index) => ({
             key: String(index + 1),
             fileNames: [sourceImageDataUrls[index]],
@@ -305,9 +304,8 @@ export function useImageGenerationSession(
         requestId: createLocalId("image"),
         prompt: currentPrompt,
         mode: requestMode,
-        model: config.model.trim(),
         size: config.size.trim(),
-        n: config.n,
+        n: 1,
         fileNames: requestMode === "edits" ? sourceImageDataUrls : [],
         maskFileNames: requestMode === "edits" ? maskFileNames : [],
         fileName: buildOutputName(currentPrompt),

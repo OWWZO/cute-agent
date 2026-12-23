@@ -15,7 +15,6 @@ import {
   Eraser,
   Paperclip,
   RefreshCcw,
-  Settings,
   Sparkles,
   Trash2,
   UploadCloud,
@@ -183,14 +182,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
   const fileInputRef = useRef<HTMLInputElement>(null);
   const promptInputRef = useRef<HTMLInputElement>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
-  const [showSettings, setShowSettings] = useState(false);
-  const settingsRef = useRef<HTMLElement>(null);
   const maskEditorRef = useRef<HTMLDivElement>(null);
-  useDrawerFocusTrap({
-    active: showSettings,
-    containerRef: settingsRef,
-    onClose: () => setShowSettings(false),
-  });
   useDrawerFocusTrap({
     active: Boolean(editingImage),
     containerRef: maskEditorRef,
@@ -275,21 +267,6 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
             <ArrowLeft className="h-4 w-4" />
           </Link>
         ) : null}
-        <SimpleTooltip label="设置">
-        <Button variant="plain" size="icon"
-          type="button"
-          aria-label="设置"
-          onClick={() => setShowSettings((v) => !v)}
-          className={cn(
-            "flex h-9 w-9 items-center justify-center rounded-full border bg-surface-raised shadow-xs transition",
-            showSettings
-              ? "border-action/30 text-action"
-              : "border-line text-text-muted hover:text-text"
-          )}
-        >
-          <Settings className="h-4 w-4" />
-        </Button>
-        </SimpleTooltip>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -303,7 +280,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
 
           {/* capsule composer */}
           <div className="mt-6">
-            <div className="flex items-center gap-2 rounded-full border border-line bg-surface-raised px-2 py-1.5 shadow-md">
+            <div className="flex items-center gap-2 rounded-full border border-line bg-surface-raised px-2 py-1.5 shadow-md transition focus-within:border-action/40 focus-within:shadow-[0_0_0_3px_var(--apple-accent-soft)]">
               <SimpleTooltip label="上传参考图">
                 <Button variant="ghost" size="icon"
                   type="button"
@@ -335,7 +312,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                 placeholder={
                   images.length > 0 ? "描述如何修改这些图片..." : "描述新图片"
                 }
-                className="min-w-0 flex-1 border-none bg-transparent py-2.5 text-[length:var(--content-font-size)] text-text outline-none placeholder:text-text-muted"
+                className="min-w-0 flex-1 border-none bg-transparent py-2.5 text-[length:var(--content-font-size)] text-text outline-none focus-visible:shadow-none placeholder:text-text-muted"
               />
               <div className="flex shrink-0 items-center gap-1.5 pr-0.5">
                 {messages.length > 0 ? (
@@ -399,17 +376,6 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                   );
                 })}
               </div>
-              <button
-                type="button"
-                onClick={() => setShowSettings(true)}
-                className="inline-flex max-w-full items-center gap-1 rounded-full bg-surface-sunken px-3 py-1 text-ui-sm text-text-muted transition-colors hover:text-text"
-                aria-label={`当前模型 ${config.model}，点击打开生成设置`}
-              >
-                <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                <span className="truncate">{config.model}</span>
-                <span aria-hidden>·</span>
-                <span className="shrink-0 tabular-nums">{config.size}</span>
-              </button>
             </div>
 
             {images.length > 0 ? (
@@ -574,89 +540,6 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
         </div>
       </div>
 
-      {/* settings panel */}
-      <>
-          <button
-            type="button"
-            aria-label="关闭设置"
-            aria-hidden={!showSettings}
-            tabIndex={showSettings ? 0 : -1}
-            className={cn(
-              "fixed inset-0 z-30 bg-[oklch(0.2_0.01_60/0.14)] transition-opacity ease-out motion-reduce:transition-none",
-              showSettings
-                ? "opacity-100 duration-[var(--duration-slow)]"
-                : "pointer-events-none opacity-0 duration-[var(--duration-panel-close)]"
-            )}
-            onClick={() => setShowSettings(false)}
-          />
-          <aside
-            ref={settingsRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label="生成设置"
-            aria-hidden={!showSettings}
-            inert={!showSettings ? true : undefined}
-            tabIndex={-1}
-            className={cn(
-              "fixed right-0 top-0 z-40 flex h-full w-full max-w-[340px] flex-col border-l border-line bg-surface-raised shadow-xl outline-none transition-transform ease-out motion-reduce:transition-none",
-              showSettings
-                ? "translate-x-0 duration-[var(--duration-slow)]"
-                : "pointer-events-none translate-x-full duration-[var(--duration-panel-close)]"
-            )}
-          >
-            <div className="flex items-center justify-between border-b border-line px-4 py-4">
-              <div>
-                <div className="text-ui-base font-semibold text-text">生成设置</div>
-                <div className="mt-0.5 text-ui-sm text-text-muted">
-                  模型与输出参数
-                </div>
-              </div>
-              <Button variant="ghost" size="icon-sm"
-                type="button"
-                onClick={() => setShowSettings(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-md text-text-muted hover:bg-surface-sunken"
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-            <div className="space-y-4 overflow-y-auto p-4">
-              <label className="block">
-                <span className="mb-1 block text-ui-sm font-normal text-text-muted">
-                  Model
-                </span>
-                <input
-                  value={config.model}
-                  onChange={(event) => updateConfig("model", event.target.value)}
-                  className="h-10 w-full rounded-md border border-line bg-surface-sunken px-3.5 font-mono text-sm text-text outline-none focus:border-action/30"
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-ui-sm font-normal text-text-muted">
-                  Size
-                </span>
-                <input
-                  value={config.size}
-                  onChange={(event) => updateConfig("size", event.target.value)}
-                  placeholder="1024x1024"
-                  className="h-10 w-full rounded-md border border-line bg-surface-sunken px-3.5 text-sm text-text outline-none focus:border-action/30"
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-ui-sm font-normal text-text-muted">
-                  数量 n
-                </span>
-                <input
-                  type="number"
-                  min={1}
-                  max={8}
-                  value={config.n}
-                  onChange={(event) => updateConfig("n", Number(event.target.value) || 1)}
-                  className="h-10 w-full rounded-md border border-line bg-surface-sunken px-3.5 text-sm text-text outline-none focus:border-action/30"
-                />
-              </label>
-            </div>
-          </aside>
-      </>
 
       {/* mask editor overlay */}
       {editingImage && (

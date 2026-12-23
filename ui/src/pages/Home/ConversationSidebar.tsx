@@ -1054,7 +1054,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
         {isActive ? (
           <motion.div
             layoutId={reduce || virtualized ? undefined : "sidebar-active"}
-            className="pointer-events-none absolute inset-0 rounded-lg bg-sidebar-selected"
+            className="pointer-events-none absolute inset-x-0 top-0 h-9 rounded-lg bg-sidebar-selected"
             // 选中块在列表间「滑」过去而不是淡入淡出：弹簧给位移一点
             // 轻微回弹，手感接近原生列表选择器。reduced 时仍渲染高亮，
             // 只是瞬时切换，不做可感知位移。

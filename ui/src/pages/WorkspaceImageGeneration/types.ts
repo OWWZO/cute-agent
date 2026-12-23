@@ -32,10 +32,8 @@ export type ImageGenerationToolResponse = {
  * 等凭据字段，也不要把整个对象直接写入日志。
  */
 export type GenerationConfig = {
-  model: string;
   mode: RequestMode;
   size: string;
-  n: number;
   batchMode: boolean;
 };
 

@@ -44,8 +44,8 @@ describe("image generation config", () => {
     expect(getItem).toHaveBeenCalledWith(IMAGE_GENERATION_STORAGE_KEY);
     expect(config).not.toHaveProperty("apiKey");
     expect(config).not.toHaveProperty("baseUrl");
-    expect(config.model).toBe("gpt-image-2");
-    expect(config.n).toBe(2);
+    expect(config).not.toHaveProperty("model");
+    expect(config).not.toHaveProperty("n");
     expect(config.batchMode).toBe(false);
   });
 });
