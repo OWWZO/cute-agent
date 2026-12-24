@@ -817,7 +817,7 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
             }
         }
         return McpSchema.CallToolResult.builder(contents)
-                .isError(result.isError())
+                .isError(Boolean.TRUE.equals(result.isError()))
                 .structuredContent(result.structuredContent())
                 .build();
     }

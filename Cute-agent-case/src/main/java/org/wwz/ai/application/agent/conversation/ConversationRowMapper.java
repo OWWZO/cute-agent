@@ -232,6 +232,11 @@ public final class ConversationRowMapper {
                 || (fileListOnly != null && "true".equalsIgnoreCase(String.valueOf(fileListOnly)))) {
             return true;
         }
+        if (Boolean.FALSE.equals(fileListOnly)
+                || (fileListOnly != null && "false".equalsIgnoreCase(String.valueOf(fileListOnly)))) {
+            // 显式 fileListOnly=false 是可渲染产物，不能因为挂在工具卡下被收口误丢。
+            return false;
+        }
         String parentToolCallId = parentToolCallId(row.getParentRowId());
         if (parentToolCallId != null && toolCallIds.contains(parentToolCallId)) {
             return true;
@@ -473,10 +478,13 @@ public final class ConversationRowMapper {
      */
     private static boolean isLegacyIndexOnlyFileEvent(Map<String, Object> eventData) {
         StreamPayloadResolver.Resolved resolved = StreamPayloadResolver.resolve(eventData);
-        if (StringUtils.isNotBlank(resolved.text("toolCallId"))) {
-            // 有工具身份说明这条产物能由父工具卡承接，等 mapRun 的统一收口处理。
+        if (resolved.flattened().containsKey("fileListOnly")) {
+            // 新事件显式声明是否只进文件目录：true 由 isFileListOnly 处理，
+            // false 是可渲染产物，都不再走旧工具名兜底。
             return false;
         }
+        // 与 mapRun 收口口径一致：旧数据里 legacy 工具的 file 事件是执行细节，
+        // 实时路径也不能另起一张文件卡（否则刷新前后行集合不一致）。
         return isLegacyIndexOnlyToolName(resolved.text("toolName"));
     }
 
