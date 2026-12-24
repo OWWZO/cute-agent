@@ -491,14 +491,42 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
     scrollToFollowTarget(false);
   });
 
+  // 自动跟随只属于「正在生长」的内容：流式 Markdown、研究进行中、
+  // 章节总结流式中。已完成的章节/来源是阅读材料，点开必须从顶部读起——
+  // 旧逻辑对所有面板无条件滚底，章节总结被滚过去、第一眼只剩来源列表。
+  const shouldFollowContent =
+    panelView.type === "deep-search-progress" ||
+    (panelView.type === "markdown" && panelView.isStreaming) ||
+    (panelView.type === "deep-search-chapter" &&
+      Boolean(panelView.model.isStreaming));
+  const panelIdentity = `${panelView.type}:${item?.key ?? ""}:${chapterId ?? ""}`;
+  const lastPanelIdentityRef = useRef(panelIdentity);
+
   useEffect(() => {
-    if (!item || !shouldAutoFollowRef.current) return;
-    scrollToFollowTarget(true);
+    if (!item) return;
+    if (shouldFollowContent) {
+      if (shouldAutoFollowRef.current) {
+        scrollToFollowTarget(true);
+      }
+      return;
+    }
+    // 换了一个阅读对象（新章节/新工具）才回顶部；
+    // 同一对象内容更新不打断正在读的位置。
+    if (lastPanelIdentityRef.current !== panelIdentity) {
+      lastPanelIdentityRef.current = panelIdentity;
+      cancelAutoScrollFrame();
+      if (ref.current) {
+        ref.current.scrollTop = 0;
+      }
+    }
   }, [
     scrollToFollowTarget,
+    cancelAutoScrollFrame,
     item,
     item?.key,
     item?.outputText,
+    shouldFollowContent,
+    panelIdentity,
   ]);
 
   useEffect(() => {

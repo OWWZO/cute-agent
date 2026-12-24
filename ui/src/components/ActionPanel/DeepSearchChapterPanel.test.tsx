@@ -72,6 +72,9 @@ describe("DeepSearchChapterPanel", () => {
 
     expect(html).not.toContain("研究过程");
     expect(html).toContain("章节总结");
+    // 总结优先：标题与总结在来源之前，点开先读结论。
+    expect(html.indexOf("第一章")).toBeLessThan(html.indexOf("章节总结"));
+    expect(html.indexOf("章节总结")).toBeLessThan(html.indexOf("暂无本章来源"));
   });
 
   it("未知停止原因原样显示，不崩溃", () => {

@@ -129,7 +129,7 @@ export const DeepSearchPreviewItem = memo(function DeepSearchPreviewItem({
     >
       {/* 组头：研究是什么、几章、到哪一步——一行说清，不占一张卡 */}
       <div className="flex items-baseline gap-2 px-1 pb-1.5">
-        <span className="text-ui-sm font-normal text-chat-text-soft">
+        <span className="shrink-0 whitespace-nowrap text-ui-sm font-normal text-chat-text-soft">
           深度研究
         </span>
         <span className="min-w-0 truncate text-ui-sm text-chat-text-muted">
