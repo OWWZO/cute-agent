@@ -1,0 +1,58 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const read = (rel: string) =>
+  readFileSync(resolve(import.meta.dirname, rel), "utf8");
+
+const globalCss = read("../global.css");
+
+/** 抽出全部 @starting-style 块体（括号配平），供进场契约断言。 */
+function startingStyleBlocks(css: string): string[] {
+  const blocks: string[] = [];
+  let from = 0;
+  for (;;) {
+    const start = css.indexOf("@starting-style", from);
+    if (start === -1) return blocks;
+    const open = css.indexOf("{", start);
+    let depth = 0;
+    let end = open;
+    for (; end < css.length; end += 1) {
+      if (css[end] === "{") depth += 1;
+      else if (css[end] === "}") {
+        depth -= 1;
+        if (depth === 0) break;
+      }
+    }
+    blocks.push(css.slice(open, end + 1));
+    from = end + 1;
+  }
+}
+
+describe("浮层进场契约（动效批1）", () => {
+  it("starting-style 禁止 translate(-50%)：居中已由 TW4 独立 translate 属性承担，重复写会双倍位移", () => {
+    const blocks = startingStyleBlocks(globalCss);
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const block of blocks) {
+      expect(block).not.toContain("translate(-50%");
+    }
+  });
+
+  it("Dialog 进场只 scale(.97)，命令面板 translateY(-8px) scale(.98)", () => {
+    expect(globalCss).toContain(
+      ".apple-dialog-enter { opacity: 0; transform: scale(0.97); }"
+    );
+    expect(globalCss).toContain("transform: translateY(-8px) scale(0.98);");
+  });
+
+  it("Dialog/AlertDialog 退出 zoom 与进场同档 .97，不再 .95", () => {
+    for (const rel of [
+      "../components/ui/dialog.tsx",
+      "../components/ui/alert-dialog.tsx",
+    ]) {
+      const source = read(rel);
+      expect(source, rel).toContain("data-closed:zoom-out-97");
+      expect(source, rel).not.toContain("zoom-out-95");
+    }
+  });
+});

@@ -871,8 +871,10 @@ body {
   transition: opacity var(--duration-modal) var(--ease-spring),
     transform var(--duration-modal) var(--ease-spring);
 }
+/* 居中位移由 TW4 独立 translate 属性承担（-translate-x-1/2 -translate-y-1/2），
+   starting-style 的 transform 只写 scale，重复 translate(-50%,-50%) 会双倍位移。 */
 @starting-style {
-  .apple-dialog-enter { opacity: 0; transform: translate(-50%, -50%) scale(0.97); }
+  .apple-dialog-enter { opacity: 0; transform: scale(0.97); }
 }
 /* 命令面板进入：scale .98 + translateY(-8px) 弹簧（高频召唤层，
    比普通 dialog 的 380ms 更跟手；关闭走下方 150ms 反向退出，Esc 可中断）。 */
@@ -883,7 +885,7 @@ body {
 @starting-style {
   .cute-command-dialog {
     opacity: 0;
-    transform: translate(-50%, -8px) scale(0.98);
+    transform: translateY(-8px) scale(0.98);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -892,7 +894,7 @@ body {
   }
   @starting-style {
     .cute-command-dialog {
-      transform: translate(-50%, 0);
+      transform: none;
     }
   }
 }
