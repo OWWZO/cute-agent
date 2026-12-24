@@ -17,8 +17,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.Map;
-import java.awt.image.BufferedImage;
-import javax.imageio.ImageIO;
 import java.io.ByteArrayOutputStream;
 
 /**
@@ -142,9 +140,13 @@ public class WorkspaceReadImageLimitTest {
 
     @Test
     public void passesGifAndWebpThroughUnchanged() throws Exception {
-        BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
+        // 手工 1x1 GIF89a 字节：ImageIO.write("gif") 会命中 classpath 上
+        // jai-imageio 的 GIF writer，对 1x1 ARGB 图在 PaletteBuilder 里 NPE，
+        // 且是否命中取决于 SPI 注册顺序（flaky）。夹具字节与 webp 部分同理手工构造。
+        byte[] gifRaw = Base64.getDecoder().decode(
+                "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7");
         ByteArrayOutputStream gifBytes = new ByteArrayOutputStream();
-        Assert.assertTrue(ImageIO.write(image, "gif", gifBytes));
+        gifBytes.write(gifRaw);
         Files.write(workspaceRoot.resolve("tiny.gif"), gifBytes.toByteArray());
         ToolResultPayload gif = (ToolResultPayload) readTool.execute(
                 Map.of("file_path", "tiny.gif"), agentContext);

@@ -61,12 +61,18 @@ public class WorkspacePathsTest {
     }
 
     @Test
-    public void shouldPreferMonorepoWhenParentAlsoHasCuteTool() {
+    public void shouldPreferMonorepoWhenParentAlsoHasCuteTool() throws Exception {
+        // 用临时目录搭出「上级目录也有 cute-tool、其下 Cute-agent 才是
+        // monorepo」的布局，不依赖本机 checkout/worktree 的真实目录结构
+        // （Orca worktree 的父目录下没有 cute-tool，旧写法必然误判）。
+        Path parent = Files.createTempDirectory("cute-ws-parent");
+        Files.createDirectories(parent.resolve("cute-tool"));
+        Path monorepo = parent.resolve("Cute-agent");
+        Files.createDirectories(monorepo.resolve("cute-tool"));
+        Files.createDirectories(monorepo.resolve("Cute-agent-app"));
+
         String previous = System.getProperty("user.dir");
         try {
-            Path monorepo = WorkspacePaths.resolveRepoRoot();
-            Path parent = monorepo.getParent();
-            Assert.assertNotNull(parent);
             System.setProperty("user.dir", parent.toString());
             Path resolved = WorkspacePaths.resolveRepoRoot();
             Assert.assertEquals(monorepo.normalize(), resolved.normalize());

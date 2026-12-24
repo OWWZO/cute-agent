@@ -173,6 +173,15 @@ public class ConversationTurnReplayApplicationServiceTest {
 
         private void sessionRuns(String sessionId, List<DialogueRunView> runs) {
             Mockito.when(ledger.querySessionRuns(sessionId, 0, 200)).thenReturn(runs);
+            // findTurnRuns 已改为按 turnId 定向读取（df957cc27），
+            // fixture 需同步 stub，否则冷读回放拿不到任何 run。
+            Map<String, List<DialogueRunView>> byTurn = new LinkedHashMap<>();
+            for (DialogueRunView run : runs) {
+                byTurn.computeIfAbsent(run.getTurnId(), key -> new ArrayList<>()).add(run);
+            }
+            byTurn.forEach((turnId, turnRuns) -> Mockito
+                    .when(ledger.queryRunsByTurnId(sessionId, turnId))
+                    .thenReturn(turnRuns));
         }
 
         private void replay(DialogueRunView run, List<TimelineItemView> items) {

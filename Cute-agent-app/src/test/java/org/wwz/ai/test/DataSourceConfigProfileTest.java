@@ -35,7 +35,7 @@ public class DataSourceConfigProfileTest {
                 .run(
                         "--spring.main.banner-mode=off",
                         "--spring.profiles.active=custom",
-                        "--spring.config.location=classpath:/application-test.yml"
+                        "--spring.config.location=optional:classpath:/application-test.yml"
                 )) {
             Assert.isTrue(!context.containsBean("mysqlDataSource"), "mysqlDataSource 不应在缺失 mysql 配置时创建");
         }

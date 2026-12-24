@@ -46,7 +46,7 @@ public class SendMessageResumeTest {
         ToolResultPayload payload = (ToolResultPayload) tool.execute(input, dispatchContext);
 
         Assert.assertTrue(Boolean.TRUE.equals(payload.getFailed()));
-        Assert.assertTrue(payload.getToolResult().contains("SendMessage"));
+        Assert.assertTrue(payload.getToolResult().contains("send_message"));
         Assert.assertEquals(0, runner.runCount.get());
     }
 

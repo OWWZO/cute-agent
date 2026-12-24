@@ -87,7 +87,7 @@ public class EventIngestApplicationServiceTest {
         verify(inbox, times(1)).offer(inboxCaptor.capture());
         Assert.assertEquals(SessionInboxItem.KIND_BACKGROUND_NOTIFICATION,
                 inboxCaptor.getValue().getKind());
-        Assert.assertEquals("background:" + taskId, inboxCaptor.getValue().getIdempotencyKey());
+        Assert.assertEquals("background:" + taskId + ":cmd-evt-shell-1", inboxCaptor.getValue().getIdempotencyKey());
         Assert.assertTrue(inboxCaptor.getValue().getPayloadJson().contains("all green"));
 
         ArgumentCaptor<BackgroundTaskCompletionEvent> wakeCaptor =
@@ -693,6 +693,7 @@ public class EventIngestApplicationServiceTest {
                 .summary("shell completed")
                 .payloadJson("{\"sessionId\":\"" + taskId + "\",\"status\":\"" + status
                         + "\",\"background\":" + background
+                        + ",\"commandId\":\"cmd-\" + eventId
                         + ",\"exitCode\":" + exitCode + ",\"output\":\"" + output.replace("\n", "\\n") + "\"}")
                 .trustLevel(InboundEvent.TRUST_INTERNAL)
                 .deliveryMode(InboundEvent.DELIVERY_WAKE_NOW)

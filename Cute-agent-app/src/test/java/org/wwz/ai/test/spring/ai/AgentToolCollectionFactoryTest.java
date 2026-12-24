@@ -154,10 +154,10 @@ public class AgentToolCollectionFactoryTest {
         Assert.assertFalse("定义外的工具不得进入子会话",
                 toolCollection.getToolMap().containsKey("code_execution"));
         Assert.assertTrue("直聊子会话也必须能继续派发下级",
-                toolCollection.getToolMap().containsKey("Agent"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("TaskStop"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("AgentList"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("SendMessage"));
+                toolCollection.getToolMap().containsKey("agent"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("task_stop"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("agent_list"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("send_message"));
     }
 
     @Test
@@ -194,7 +194,7 @@ public class AgentToolCollectionFactoryTest {
 
         Assert.assertTrue(toolCollection.getToolMap().containsKey("deep_search"));
         Assert.assertFalse("达到最大深度后不能再拿到 Agent 派发工具",
-                toolCollection.getToolMap().containsKey("Agent"));
+                toolCollection.getToolMap().containsKey("agent"));
     }
 
     @Test
@@ -538,7 +538,7 @@ public class AgentToolCollectionFactoryTest {
         Mockito.when(mcpToolExecutor.discoverConfiguredTools()).thenReturn(List.of());
 
         CuteConfig cuteConfig = buildCuteConfig();
-        cuteConfig.setPlanSolveMainToolList("Agent,TodoWrite");
+        cuteConfig.setPlanSolveMainToolList("agent,todo_write");
         AgentToolCollectionFactory factory = newFactory(
                 cuteConfig,
                 mcpToolExecutor,
@@ -552,9 +552,9 @@ public class AgentToolCollectionFactoryTest {
         ToolCollection main = factory.filterForPlanSolveMain(full);
 
         Assert.assertTrue(full.getToolMap().containsKey("deep_search"));
-        Assert.assertTrue(full.getToolMap().containsKey("Agent"));
-        Assert.assertTrue(main.getToolMap().containsKey("Agent"));
-        Assert.assertTrue(main.getToolMap().containsKey("TodoWrite"));
+        Assert.assertTrue(full.getToolMap().containsKey("agent"));
+        Assert.assertTrue(main.getToolMap().containsKey("agent"));
+        Assert.assertTrue(main.getToolMap().containsKey("todo_write"));
         Assert.assertFalse(main.getToolMap().containsKey("deep_search"));
         Assert.assertFalse(main.getToolMap().containsKey("web_search"));
     }
@@ -562,13 +562,19 @@ public class AgentToolCollectionFactoryTest {
     @Test
     public void deployedPlanSolveMainToolListIncludesSendMessage() throws Exception {
         for (String profile : List.of("application-dev.yml", "application-prod.yml")) {
-            String yaml = new String(new ClassPathResource(profile).getInputStream().readAllBytes(),
+            ClassPathResource resource = new ClassPathResource(profile);
+            if (!resource.exists()) {
+                // application-dev.yml 是 gitignored 本地配置，CI 干净环境没有；
+                // 本地存在时仍校验，缺失时只校验入库的 prod 配置。
+                continue;
+            }
+            String yaml = new String(resource.getInputStream().readAllBytes(),
                     StandardCharsets.UTF_8);
             int idx = yaml.indexOf("plan-solve-main-tool-list:");
             Assert.assertTrue(profile + " missing plan-solve-main-tool-list", idx >= 0);
             int end = yaml.indexOf('\n', idx);
             String line = end < 0 ? yaml.substring(idx) : yaml.substring(idx, end);
-            Assert.assertTrue(profile + " missing SendMessage", line.contains("SendMessage"));
+            Assert.assertTrue(profile + " missing send_message", line.contains("send_message"));
             // code_mode 是主 Agent 的编排工具：白名单漏了它，开关打开也调用不到
             Assert.assertTrue(profile + " missing code_mode", line.contains("code_mode"));
         }
@@ -602,8 +608,8 @@ public class AgentToolCollectionFactoryTest {
         ToolCollection toolCollection = factory.buildForReact(buildAgentContext(), buildAgentExecutionCommand("html"));
 
         Assert.assertTrue(toolCollection.getToolMap().containsKey("code_execution"));
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("WebFetch"));
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("WebSearch"));
+        Assert.assertFalse(toolCollection.getToolMap().containsKey("web_fetch"));
+        Assert.assertFalse(toolCollection.getToolMap().containsKey("web_search"));
     }
 
     /**
@@ -665,8 +671,8 @@ public class AgentToolCollectionFactoryTest {
         String defaults = colon < 0 ? "" : fallback.substring(colon + 1, fallback.length() - 1);
         Assert.assertTrue("@Value 兜底白名单缺少 code_mode",
                 Arrays.asList(defaults.split(",")).contains("code_mode"));
-        Assert.assertTrue("@Value 兜底白名单缺少 ListMcpResourceTemplates",
-                Arrays.asList(defaults.split(",")).contains("ListMcpResourceTemplates"));
+        Assert.assertTrue("@Value 兜底白名单缺少 list_mcp_resource_templates",
+                Arrays.asList(defaults.split(",")).contains("list_mcp_resource_templates"));
     }
 
     private AgentContext buildAgentContextWithCodeMode(boolean enabled, CodeModeExecutorPort executorPort) {
@@ -1034,12 +1040,12 @@ public class AgentToolCollectionFactoryTest {
 
         // 白名单为空时，所有「按组装配」的工具都不应出现
         Assert.assertFalse(toolCollection.getToolMap().containsKey("deep_search"));
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("WebFetch"));
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("WebSearch"));
+        Assert.assertFalse(toolCollection.getToolMap().containsKey("web_fetch"));
+        Assert.assertFalse(toolCollection.getToolMap().containsKey("web_search"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("code_execution"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("image_ocr"));
         // 但常驻能力仍在：MCP 元工具与子 Agent 派发不受白名单控制
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("Agent"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("agent"));
     }
 
     private ToolCollection buildForReactWith(CuteConfig cuteConfig) {

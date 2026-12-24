@@ -2,13 +2,12 @@ package org.wwz.ai.test;
 
 import lombok.extern.slf4j.Slf4j;
 import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.junit4.SpringRunner;
 
+/**
+ * 纯打印型实验记录，不使用任何 Spring Bean；此前挂 @SpringBootTest
+ * 只会让它在无本地 dev 配置的环境（CI）因上下文加载失败而变红。
+ */
 @Slf4j
-@RunWith(SpringRunner.class)
-@SpringBootTest
 public class ApiTest {
 
     @Test

@@ -172,6 +172,14 @@ public class ReplayProjectorBeanTopologyTest {
             return Mockito.mock(SessionTitleApplicationService.class);
         }
 
+        /** 会话置顶/删除服务（controller 新增的 @Resource 依赖，cee26c176）。 */
+        @Bean
+        public org.wwz.ai.application.agent.conversation.ConversationSessionManagementApplicationService
+                conversationSessionManagementApplicationService() {
+            return Mockito.mock(
+                    org.wwz.ai.application.agent.conversation.ConversationSessionManagementApplicationService.class);
+        }
+
         /**
          * 会话切换 bootstrap 服务（controller 的 @Resource 依赖）。
          * 本测试只验证装配拓扑，不跑 bootstrap 逻辑，故用 mock。

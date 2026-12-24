@@ -1,0 +1,4 @@
+# ConfigProfileLoadingTest 夹具：模拟真实 application.yml 的默认 profile 声明。
+spring:
+  profiles:
+    default: dev

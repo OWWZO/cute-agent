@@ -1,0 +1,9 @@
+# ConfigProfileLoadingTest 夹具：模拟 gitignored 的 application-dev.yml
+# 提供 mysql 数据源属性（假值，只验证配置链装配，不连库）。
+spring:
+  datasource:
+    mysql:
+      driver-class-name: com.mysql.cj.jdbc.Driver
+      url: jdbc:mysql://127.0.0.1:3306/config_profile_probe
+      username: probe
+      password: probe

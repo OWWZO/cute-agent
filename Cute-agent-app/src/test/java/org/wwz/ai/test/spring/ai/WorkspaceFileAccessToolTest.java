@@ -253,15 +253,15 @@ public class WorkspaceFileAccessToolTest {
         WorkspaceGrepTool grepTool = new WorkspaceGrepTool(workspaceService, options);
         WorkspaceListTool listTool = new WorkspaceListTool(workspaceService, options);
 
-        Assert.assertEquals("read_invalid_path", errorCode(readTool.execute(
+        Assert.assertEquals("read_symlink_refused", errorCode(readTool.execute(
                 Map.of("file_path", "escape-link/secret.txt"), agentContext)));
-        Assert.assertEquals("read_invalid_path", errorCode(readTool.execute(
+        Assert.assertEquals("read_symlink_refused", errorCode(readTool.execute(
                 Map.of("file_path", "escape-link/missing.txt"), agentContext)));
-        Assert.assertEquals("glob_invalid_path", errorCode(globTool.execute(
+        Assert.assertEquals("glob_symlink_refused", errorCode(globTool.execute(
                 Map.of("path", "escape-link", "pattern", "*.txt"), agentContext)));
-        Assert.assertEquals("grep_invalid_path", errorCode(grepTool.execute(
+        Assert.assertEquals("grep_symlink_refused", errorCode(grepTool.execute(
                 Map.of("path", "escape-link", "pattern", "secret"), agentContext)));
-        Assert.assertEquals("list_invalid_path", errorCode(listTool.execute(
+        Assert.assertEquals("list_symlink_refused", errorCode(listTool.execute(
                 Map.of("path", "escape-link"), agentContext)));
     }
 

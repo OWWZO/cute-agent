@@ -391,7 +391,7 @@ public class ConversationRowMapperTest {
     }
 
     @Test
-    public void agentListQueryStaysGenericToolCard() {
+    public void agentListQueryRendersListToolCard() {
         Map<String, Object> task = resultMap("tool_result", null);
         task.put("toolName", "AgentList");
         task.put("toolCallId", "call-agent-list");
@@ -410,7 +410,9 @@ public class ConversationRowMapperTest {
         Assert.assertEquals(1, rows.size());
         ConversationRow row = rows.get(0);
         Assert.assertEquals(ConversationRowKind.TOOL_CALL, row.getKind());
-        Assert.assertEquals("text", displayKind(row));
+        // agent_list 已有专属 list 展示卡（ToolDisplayProjector.AGENT_LIST_TOOLS），
+        // 不再是通用 text 卡；旧名 AgentList 经别名归一后同样命中。
+        Assert.assertEquals("list", displayKind(row));
         Assert.assertNull(row.getPayload().get("childSessionId"));
     }
 
