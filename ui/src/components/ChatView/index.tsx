@@ -12,6 +12,7 @@ import {
 import { motion } from "motion/react";
 import { Spinner } from "@/components/ui/spinner";
 import { SPRING_GENTLE } from "@/lib/motion";
+import { useDoneHold } from "@/hooks/useDoneHold";
 import GeneralInput from "@/components/GeneralInput";
 import { registerOpenUiSendMessageHandler } from "@/components/openui/openUiActionBridge";
 import ActionView, {
@@ -2388,6 +2389,9 @@ const ChatView: CuteType.FC<Props> = (props) => {
     return "正在推进任务…";
   }, [loading, waitingUserInput]);
 
+  // 运行结束绿停一拍：状态点不从橙直接瞬灭回灰。
+  const headerDoneHold = useDoneHold(Boolean(headerStatus));
+
   const headerTitle = useMemo(() => {
     const title = resolveConversationDisplayTitle(conversation).trim();
     if (title && title !== "新对话") {
@@ -2704,7 +2708,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
       <span
         className={cn(
           "cute-status-dot shrink-0",
-          headerStatus && "is-running"
+          headerStatus && "is-running",
+          !headerStatus && headerDoneHold && "is-done"
         )}
         aria-hidden="true"
       />

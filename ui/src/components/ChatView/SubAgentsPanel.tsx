@@ -97,7 +97,7 @@ function AgentRow({
       >
         <span
           className={cn(
-            "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full",
+            "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full transition-[background-color,box-shadow] duration-[var(--duration-base)] ease-out motion-reduce:transition-none",
             running && !item.attention && "bg-status-running-bg",
             item.attention && "bg-warning-soft",
             item.state === "done" && "bg-status-success-bg",
@@ -108,8 +108,9 @@ function AgentRow({
         >
           <span
             className={cn(
-              "size-1.5 rounded-full",
-              running && !item.attention && "bg-status-running-text",
+              "size-1.5 rounded-full transition-[background-color,box-shadow] duration-[var(--duration-base)] ease-out motion-reduce:transition-none",
+              running && !item.attention && "bg-status-running-text shadow-[0_0_0_3px_var(--apple-accent-soft)]",
+              item.state === "done" && "shadow-[0_0_0_3px_var(--apple-success-soft)]",
               item.attention && "bg-warning animate-pulse",
               item.state === "done" && "bg-status-success-text",
               failed && "bg-status-failed-text",
@@ -120,7 +121,7 @@ function AgentRow({
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span
             className={cn(
-              "line-clamp-2 text-ui-base leading-5",
+              "line-clamp-2 text-ui-base leading-5 transition-colors duration-[var(--duration-base)] ease-out motion-reduce:transition-none",
               item.state === "done"
                 ? "text-status-success-text"
                 : failed
@@ -200,10 +201,10 @@ function AgentClusterCard({
         <span
           aria-hidden="true"
           className={cn(
-            "size-1.5 shrink-0 rounded-full",
-            item.state === "run" && !item.attention && "bg-status-running-text animate-pulse",
-            item.attention && "bg-warning animate-pulse",
-            item.state === "done" && "bg-status-success-text",
+            "size-1.5 shrink-0 rounded-full transition-[background-color,box-shadow] duration-[var(--duration-base)] ease-out motion-reduce:transition-none",
+            item.state === "run" && !item.attention && "bg-status-running-text animate-pulse shadow-[0_0_0_3px_var(--apple-accent-soft)]",
+            item.attention && "bg-warning animate-pulse shadow-[0_0_0_3px_var(--apple-warning-soft)]",
+            item.state === "done" && "bg-status-success-text shadow-[0_0_0_3px_var(--apple-success-soft)]",
             item.state === "fail" && "bg-status-failed-text",
             item.state === "stopped" && "bg-status-neutral-text"
           )}

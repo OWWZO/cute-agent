@@ -6,6 +6,7 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { SPRING_SOFT, useMotionConfig } from "@/lib/motion";
+import { useDoneHold } from "@/hooks/useDoneHold";
 import {
   Blocks,
   Bot,
@@ -143,6 +144,52 @@ export function sessionStatusDot(session: ConversationSessionItem): {
     default:
       return { className: "border-transparent bg-transparent", label: "空闲" };
   }
+}
+
+/**
+ * 状态点渲染：颜色/shadow 走 base 档过渡不瞬灭；刚从运行/待处理
+ * 落到已完成时绿停一拍再淡回透明（展开态）/灰（图标栏）。
+ * 首屏直接是完成态不闪绿（useDoneHold 只认 true→false 跳变）。
+ */
+function SessionStatusDot({
+  session,
+  variant,
+}: {
+  session: ConversationSessionItem;
+  variant: "row" | "rail";
+}) {
+  const status = (session.status || "").toUpperCase();
+  const active =
+    status === "RUNNING" || status === "WAITING_INPUT" || status === "WAITING";
+  const doneHold = useDoneHold(active);
+  const dot = sessionStatusDot(session);
+  const showDone =
+    doneHold && (status === "SUCCESS" || status === "COMPLETED");
+  const className = cn(
+    variant === "row"
+      ? "size-2.5 shrink-0 rounded-full border-[1.5px]"
+      : "size-2 rounded-full border",
+    "transition-[background-color,border-color,box-shadow] duration-[var(--duration-base)] ease-out motion-reduce:transition-none",
+    showDone
+      ? "border-transparent bg-success shadow-[0_0_0_3px_var(--apple-success-soft)]"
+      : dot.className,
+    // 展开态已完成去噪成透明点；图标栏没有标题，状态点是唯一
+    // 信息，空闲/完成也要看得见（绿停一拍期间不叠灰）。
+    variant === "rail" &&
+      !showDone &&
+      dot.className.includes("bg-transparent") &&
+      "bg-chat-text-muted/50"
+  );
+  if (variant === "rail") {
+    return <span className={className} aria-hidden />;
+  }
+  return (
+    <span
+      role="img"
+      aria-label={`会话状态：${dot.label}`}
+      className={className}
+    />
+  );
 }
 
 /**
@@ -1007,22 +1054,12 @@ const ConversationSidebar = memo(function ConversationSidebar(
     // 只有明确知道有子会话时才展示箭头。本地新建但尚未落库的会话、
     // 以及旧接口没带计数时都不能让用户点进一个不存在的树。
     const canExpand = (session.subSessionCount ?? 0) > 0;
-    const statusDot = sessionStatusDot(session);
     const channelBadge = session.bindingId ? (
       <span className="shrink-0 rounded bg-chat-surface-muted px-1.5 py-0.5 text-ui-xs font-normal text-chat-text-soft">
         {channelBadgeLabel(session)}
       </span>
     ) : null;
-    const statusDotNode = (
-      <span
-        role="img"
-        aria-label={`会话状态：${statusDot.label}`}
-        className={cn(
-          "size-2.5 shrink-0 rounded-full border-[1.5px]",
-          statusDot.className
-        )}
-      />
-    );
+    const statusDotNode = <SessionStatusDot session={session} variant="row" />;
 
     const canManageFeatured = canFeatureConversationSession(session);
     return (
@@ -1421,17 +1458,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   )}
                   aria-label={`${title}，${dot.label}`}
                 >
-                  <span
-                    className={cn(
-                      "size-2 rounded-full border",
-                      dot.className,
-                      // 展开态已完成去噪成透明点；图标栏没有标题，
-                      // 状态点是唯一信息，空闲/完成也要看得见。
-                      dot.className.includes("bg-transparent") &&
-                        "bg-chat-text-muted/50"
-                    )}
-                    aria-hidden
-                  />
+                  <SessionStatusDot session={session} variant="rail" />
                 </button>
               </SimpleTooltip>
             );

@@ -52,17 +52,35 @@
 }
 
 @layer skin {
-/* 状态灯走语义状态色（DESIGN.md：running 用 --color-warning，不用品牌蓝）。 */
+/* 状态灯走语义状态色（DESIGN.md：running 用 --color-warning，不用品牌蓝）。
+   完成不瞬灭：颜色与光晕走 base 档过渡，is-done 绿停一拍再淡回灰。 */
 .cute-status-dot {
   width: 7px;
   height: 7px;
   border-radius: var(--radius-full);
   background: var(--apple-separator-strong);
+  box-shadow: 0 0 0 3px transparent;
+  transition:
+    background-color var(--duration-base) var(--ease-out),
+    box-shadow var(--duration-base) var(--ease-out),
+    opacity var(--duration-base) var(--ease-out);
 }
 
 .cute-status-dot.is-running {
   background: var(--apple-warning);
+  box-shadow: 0 0 0 3px var(--apple-warning-soft);
   /* 静态状态灯：循环预算只留工具圆点+光标 */
+}
+
+.cute-status-dot.is-done {
+  background: var(--apple-success);
+  box-shadow: 0 0 0 3px var(--apple-success-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cute-status-dot {
+    transition: opacity var(--duration-reduced) ease;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
