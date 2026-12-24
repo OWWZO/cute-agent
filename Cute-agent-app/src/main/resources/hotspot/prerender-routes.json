@@ -1,0 +1,26 @@
+{
+  "routes": [
+    "/hotspot",
+    "/hotspot/all",
+    "/hotspot/hot",
+    "/hotspot/stories",
+    "/hotspot/daily",
+    "/hotspot/weekly",
+    "/hotspot/monthly",
+    "/hotspot/topics",
+    "/hotspot/about",
+    "/hotspot/terms",
+    "/hotspot/privacy",
+    "/hotspot/changelog",
+    "/hotspot/agent"
+  ],
+  "dynamicRoutes": [
+    "/hotspot/items/{id}",
+    "/hotspot/story/{publicId}",
+    "/hotspot/topics/{slug}",
+    "/hotspot/daily/{key}",
+    "/hotspot/weekly/{key}",
+    "/hotspot/monthly/{key}"
+  ],
+  "maxDynamicPerKind": 100
+}

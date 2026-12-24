@@ -90,6 +90,8 @@ Thumbs.db
 !/Cute-agent-app/src/main/resources/db/**
 !/Cute-agent-app/src/main/resources/mybatis/
 !/Cute-agent-app/src/main/resources/mybatis/**
+!/Cute-agent-app/src/main/resources/hotspot/
+!/Cute-agent-app/src/main/resources/hotspot/**
 /mcp-server-csdn/mcp-server-csdn/src/main/resources/application.yml
 /mcp-server-csdn/data/log/
 /cute-tool/cookies.json
