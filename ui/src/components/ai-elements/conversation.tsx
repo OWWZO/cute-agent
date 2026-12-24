@@ -10,6 +10,7 @@ import type {
 } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom";
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import {
   MANUAL_EXPAND_EVENT,
   registerStickScroller,
@@ -119,6 +120,7 @@ export const ConversationScrollButton = ({
 }: ConversationScrollButtonProps) => {
   const { isAtBottom, scrollToBottom, scrollRef, contentRef } =
     useStickToBottomContext();
+  const reduceMotion = usePrefersReducedMotion();
   const [suppressedBaseline, setSuppressedBaseline] = useState<number | null>(
     null
   );
@@ -175,8 +177,9 @@ export const ConversationScrollButton = ({
   const hidden = isNewMessagePillHidden({ isAtBottom, suppressedBaseline });
 
   const handleScrollToBottom = useCallback(() => {
-    scrollToBottom();
-  }, [scrollToBottom]);
+    // reduced：瞬时到底，不播贴底弹簧的长距离滑动。
+    scrollToBottom(reduceMotion ? "instant" : undefined);
+  }, [reduceMotion, scrollToBottom]);
 
   return (
     <button

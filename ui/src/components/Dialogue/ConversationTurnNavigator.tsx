@@ -10,8 +10,11 @@ import {
   buildNavigatorItems,
   resolveActiveItemIndex,
   resolveCurrentTurnIndex,
+  resolveTurnJumpMode,
   type VirtualRowPosition,
 } from "@/lib/conversationNavigator";
+import { DURATION, EASE_OUT } from "@/lib/motion";
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import type { TurnRenderUnit } from "@/conversation/render/buildTurnRenderUnits";
 import { TurnNavigatorMarks } from "./TurnNavigatorMarks";
 import { cn } from "@/lib/utils";
@@ -90,6 +93,7 @@ const ConversationTurnNavigator: FC<ConversationTurnNavigatorProps> = ({
    * 只有**读者自己滚动**才解除；程序化跳转产生的 scroll 不算。
    */
   const pinnedIndexRef = useRef<number | null>(null);
+  const reduceMotion = usePrefersReducedMotion();
   const items = useMemo(() => buildNavigatorItems(turns), [turns]);
   /** 会话历史是异步到达的：不足 2 条时 nav 仍要渲染（见下），只是不出刻度。 */
   const hasEnoughItems = items.length >= 2;
@@ -132,6 +136,7 @@ const ConversationTurnNavigator: FC<ConversationTurnNavigatorProps> = ({
    *
    * 用 rAF 而不是只靠 `scrollend`：虚拟列表的 `scrollToIndex` 是瞬时的，
    * 事件可能在监听器挂上之前就已结束；轮询对瞬时与平滑两种跳转都成立。
+   * 近处 smooth / 远处瞬移淡入（动效批6），smooth 起步有 150ms 宽限。
    */
   const watchJumpSettle = useCallback(() => {
     const scroller = resolveScroller();
@@ -142,9 +147,17 @@ const ConversationTurnNavigator: FC<ConversationTurnNavigatorProps> = ({
     cancelJumpWatch();
     let lastOffset = scroller.scrollTop;
     let stableFrames = 0;
+    let moved = false;
+    const startedAt = performance.now();
     const step = () => {
       const offset = scroller.scrollTop;
-      stableFrames = Math.abs(offset - lastOffset) < 1 ? stableFrames + 1 : 0;
+      if (Math.abs(offset - lastOffset) >= 1) {
+        moved = true;
+        stableFrames = 0;
+      } else if (moved || performance.now() - startedAt > 150) {
+        // smooth 跳转头几帧 scrollTop 还没动，不能误判已落地。
+        stableFrames += 1;
+      }
       lastOffset = offset;
       if (stableFrames >= 2) {
         finishJump();
@@ -153,7 +166,7 @@ const ConversationTurnNavigator: FC<ConversationTurnNavigatorProps> = ({
       settleRafRef.current = requestAnimationFrame(step);
     };
     settleRafRef.current = requestAnimationFrame(step);
-    settleTimerRef.current = setTimeout(finishJump, 900);
+    settleTimerRef.current = setTimeout(finishJump, 1400);
   }, [cancelJumpWatch, finishJump, resolveScroller]);
 
   // 卸载时清掉未完成的跳转检测，避免对已卸载组件 setState。
@@ -356,15 +369,27 @@ const ConversationTurnNavigator: FC<ConversationTurnNavigatorProps> = ({
       if (!target) {
         return;
       }
-      const reduceMotion =
-        typeof window !== "undefined" &&
-        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      // DOM 回退路径与虚拟路径同一口径：近 smooth、远瞬移 + 淡入。
+      const scroller = resolveScroller();
+      const mode = resolveTurnJumpMode({
+        distancePx:
+          target.getBoundingClientRect().top -
+          (scroller?.getBoundingClientRect().top ?? 0),
+        viewportHeightPx: scroller?.clientHeight ?? window.innerHeight,
+        reduceMotion,
+      });
       target.scrollIntoView({
-        behavior: reduceMotion ? "auto" : "smooth",
+        behavior: mode === "smooth" ? "smooth" : "auto",
         block: "start",
       });
+      if (mode === "instant-fade" && typeof target.animate === "function") {
+        target.animate([{ opacity: 0.35 }, { opacity: 1 }], {
+          duration: (reduceMotion ? DURATION.reduced : DURATION.base) * 1000,
+          easing: `cubic-bezier(${EASE_OUT.join(", ")})`,
+        });
+      }
     },
-    [onBeforeJump, onJumpToIndex, watchJumpSettle]
+    [onBeforeJump, onJumpToIndex, reduceMotion, resolveScroller, watchJumpSettle]
   );
 
   // nav 无条件渲染（ref 必须始终挂载，宽度测量才有效）；不足 2 条时不渲染刻度

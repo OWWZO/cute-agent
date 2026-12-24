@@ -12,6 +12,7 @@ import {
   buildPreviewText,
   resolvePointerRow,
   resolveTickScale,
+  resolveTurnJumpMode,
 } from "./conversationNavigator";
 import type { TurnRenderUnit } from "@/conversation/render/buildTurnRenderUnits";
 import type { ConversationRow } from "@/conversation/protocol/rows";
@@ -232,5 +233,14 @@ describe("resolvePointerRow", () => {
     const atTop = resolvePointerRow(clientY, 100, 0, rowHeight);
     const scrolled = resolvePointerRow(clientY, 100, rowHeight, rowHeight);
     expect(scrolled - atTop).toBe(1);
+  });
+});
+
+describe("resolveTurnJumpMode（动效批6）", () => {
+  it("1.5 屏内 smooth，超过瞬移淡入，reduced 一律瞬移", () => {
+    expect(resolveTurnJumpMode({ distancePx: 900, viewportHeightPx: 800, reduceMotion: false })).toBe("smooth");
+    expect(resolveTurnJumpMode({ distancePx: 1200, viewportHeightPx: 800, reduceMotion: false })).toBe("smooth");
+    expect(resolveTurnJumpMode({ distancePx: -5000, viewportHeightPx: 800, reduceMotion: false })).toBe("instant-fade");
+    expect(resolveTurnJumpMode({ distancePx: 100, viewportHeightPx: 800, reduceMotion: true })).toBe("instant-fade");
   });
 });

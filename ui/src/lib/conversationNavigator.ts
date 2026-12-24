@@ -282,3 +282,25 @@ export function resolveCurrentTurnIndex(
   return Math.max(0, rows[0].index - 1);
 }
 
+
+/** 轮次跳转近/远分界：1.5 屏内平滑滚过去，超过瞬移 + 淡入。 */
+export const TURN_JUMP_SMOOTH_MAX_VIEWPORTS = 1.5;
+
+export type TurnJumpMode = "smooth" | "instant-fade";
+
+/**
+ * 轮次导航跳转方式（动效批6）：近处 smooth 保留空间感；远处 smooth
+ * 要滚过几十屏、虚拟行逐行挂载既慢又晕，改瞬移后淡入落点。
+ * reduced 一律瞬移（淡入时长由调用方收敛到 reduced 档）。
+ */
+export function resolveTurnJumpMode(input: {
+  distancePx: number;
+  viewportHeightPx: number;
+  reduceMotion: boolean;
+}): TurnJumpMode {
+  if (input.reduceMotion) return "instant-fade";
+  const viewport = Math.max(1, input.viewportHeightPx);
+  return Math.abs(input.distancePx) <= viewport * TURN_JUMP_SMOOTH_MAX_VIEWPORTS
+    ? "smooth"
+    : "instant-fade";
+}

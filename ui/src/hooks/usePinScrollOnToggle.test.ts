@@ -5,6 +5,7 @@ import {
   computePinScrollDelta,
   distanceToBottom,
   interpolatePinTarget,
+  isPinCancelKey,
   pickScrollerIndex,
   resolvePinTargetTop,
   shouldCompensateBelow,
@@ -201,5 +202,16 @@ describe("pickScrollerIndex", () => {
   it("没有任何候选时返回 -1", () => {
     expect(pickScrollerIndex([candidate({}), candidate({})])).toBe(-1);
     expect(pickScrollerIndex([])).toBe(-1);
+  });
+});
+
+describe("isPinCancelKey（动效批6）", () => {
+  it("滚动键取消 pin，Tab 与打字不取消", () => {
+    for (const key of ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]) {
+      expect(isPinCancelKey(key)).toBe(true);
+    }
+    for (const key of ["Tab", "Enter", "a", "Escape"]) {
+      expect(isPinCancelKey(key)).toBe(false);
+    }
   });
 });

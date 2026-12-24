@@ -6,6 +6,9 @@ import {
   DEFAULT_ROW_HEIGHT_ESTIMATE_PX,
   TimelineRowHeightCache,
 } from "@/lib/timelineRowHeightCache";
+import { resolveTurnJumpMode } from "@/lib/conversationNavigator";
+import { DURATION, EASE_OUT } from "@/lib/motion";
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 
 /** 视口外预渲染的行数。8 与 ZCode `ROW_OVERSCAN` 一致。 */
 const ROW_OVERSCAN = 8;
@@ -247,6 +250,8 @@ export function VirtualizedTurnList<T>({
   preservePrependAnchor = true,
 }: VirtualizedTurnListProps<T>) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const reduceMotion = usePrefersReducedMotion();
+  const jumpFadeRef = useRef<Animation | null>(null);
   const headerSlotRef = useRef<HTMLDivElement | null>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
   const heightCacheRef = useRef(new TimelineRowHeightCache());
@@ -517,11 +522,40 @@ export function VirtualizedTurnList<T>({
   }, [virtualRows, totalSize]);
 
   // 对外暴露「滚到第 N 行」。onReady 晚到时也必须重新交付句柄。
+  // 轮次导航（动效批6）：近处 smooth 保留空间感，远处瞬移 + 内容
+  // 淡入落点（smooth 滚几十屏会逐行挂载虚拟行、又慢又晕）；
+  // reduced 一律瞬移、淡入收敛到 reduced 档。
   useEffect(() => {
     deliverViewerReady(onReady, (index) => {
-      virtualizer.scrollToIndex(index, { align: "start" });
+      const element = scrollElementRef.current;
+      const targetOffset = virtualizer.getOffsetForIndex(index, "start")?.[0];
+      const mode = resolveTurnJumpMode({
+        distancePx:
+          element && targetOffset !== undefined
+            ? targetOffset - element.scrollTop
+            : Number.POSITIVE_INFINITY,
+        viewportHeightPx: element?.clientHeight ?? 0,
+        reduceMotion,
+      });
+      if (mode === "smooth") {
+        virtualizer.scrollToIndex(index, { align: "start", behavior: "smooth" });
+        return;
+      }
+      virtualizer.scrollToIndex(index, { align: "start", behavior: "auto" });
+      const content = scrollRef.current;
+      if (content && typeof content.animate === "function") {
+        jumpFadeRef.current?.cancel();
+        jumpFadeRef.current = content.animate(
+          [{ opacity: 0.35 }, { opacity: 1 }],
+          {
+            duration:
+              (reduceMotion ? DURATION.reduced : DURATION.base) * 1000,
+            easing: `cubic-bezier(${EASE_OUT.join(", ")})`,
+          }
+        );
+      }
     });
-  }, [onReady, virtualizer]);
+  }, [onReady, reduceMotion, virtualizer]);
 
   /**
    * 还没拿到滚动容器时（首帧、SSR、无 DOM 环境）**全量渲染**。

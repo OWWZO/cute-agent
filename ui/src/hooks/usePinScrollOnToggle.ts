@@ -21,7 +21,7 @@ import { useCallback, useEffect, useRef } from "react";
  *    目标位置改为视口顶部留白，逐帧插值滑过去，保证看到展开开头。
  * 3. 折叠同样钉标题。动画结束时若仍贴在底部（小展开/折叠后被钳回
  *    底部），重新 `scrollToBottom` 恢复贴底跟随，避免误报「有新消息」。
- * 4. 用户滚轮 / 触摸 / 按下指针即取消钉住，控制权立刻还给用户；
+ * 4. 用户滚轮 / 触摸 / 按下指针 / 按滚动键即取消钉住，控制权立刻还给用户；
  *    同一滚动容器上新的 toggle 会顶掉旧的 pin，不会两处打架。
  * 5. `mode: "below"` 给自动折叠用（如思考流流式结束自动收起）：
  *    标题已在视口上方、用户在读下方内容时，按内容高度变化量反向
@@ -196,7 +196,36 @@ export function registerStickScroller(
   };
 }
 
+/**
+ * 滚动键集合：用户按这些键就是要自己滚，pin 立刻让位（与轮次导航
+ * 解除钉住同一集合）。Tab / 输入类按键不取消。
+ */
+export const PIN_CANCEL_KEYS = [
+  "ArrowUp",
+  "ArrowDown",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+  " ",
+] as const;
+
+export function isPinCancelKey(key: string): boolean {
+  return (PIN_CANCEL_KEYS as readonly string[]).includes(key);
+}
+
+/**
+ * scroller 缓存（动效批6）：findScroller 要逐祖先读 computed style，
+ * 同一标题反复展开/收起不必每次重走。缓存命中仍校验连接与包含
+ * 关系，DOM 搬家后自动失效重找。
+ */
+const scrollerCacheByElement = new WeakMap<HTMLElement, HTMLElement>();
+
 function findScroller(el: HTMLElement): HTMLElement | null {
+  const cached = scrollerCacheByElement.get(el);
+  if (cached && cached.isConnected && cached.contains(el)) {
+    return cached;
+  }
   const elements: HTMLElement[] = [];
   const candidates: ScrollerCandidate[] = [];
   let node: HTMLElement | null = el.parentElement;
@@ -212,13 +241,19 @@ function findScroller(el: HTMLElement): HTMLElement | null {
   }
   const index = pickScrollerIndex(candidates);
   if (index >= 0) {
+    scrollerCacheByElement.set(el, elements[index]);
     return elements[index];
   }
   const scrolling = document.scrollingElement;
-  return scrolling instanceof HTMLElement &&
+  const fallback =
+    scrolling instanceof HTMLElement &&
     scrolling.scrollHeight > scrolling.clientHeight + 1
-    ? scrolling
-    : null;
+      ? scrolling
+      : null;
+  if (fallback) {
+    scrollerCacheByElement.set(el, fallback);
+  }
+  return fallback;
 }
 
 function prefersReducedMotion(): boolean {
@@ -315,6 +350,7 @@ export function usePinScrollOnToggle<T extends HTMLElement>() {
       scroller.removeEventListener("wheel", cancelByUser);
       scroller.removeEventListener("touchstart", cancelByUser);
       scroller.removeEventListener("pointerdown", cancelByUser);
+      scroller.removeEventListener("keydown", cancelByKey);
       if (activePinByScroller.get(scroller) === token) {
         activePinByScroller.delete(scroller);
       }
@@ -326,6 +362,11 @@ export function usePinScrollOnToggle<T extends HTMLElement>() {
       cancelled = true;
       cleanup();
     };
+    const cancelByKey = (event: KeyboardEvent) => {
+      if (isPinCancelKey(event.key)) {
+        cancelByUser();
+      }
+    };
     cancelRef.current = cleanup;
     // 用户一上手滚动就立刻让位，不和用户抢 scrollTop。
     scroller.addEventListener("wheel", cancelByUser, { passive: true });
@@ -333,6 +374,9 @@ export function usePinScrollOnToggle<T extends HTMLElement>() {
     scroller.addEventListener("pointerdown", cancelByUser, {
       passive: true,
     });
+    // 键盘滚动同样让位：只听滚动键，Tab/打字不打断 pin。
+    // keydown 在焦点元素上冒泡到 scroller 即可收到。
+    scroller.addEventListener("keydown", cancelByKey);
 
     const tick = () => {
       frame = null;
