@@ -32,7 +32,7 @@ COPY --from=opencli-build /opt/opencli/package.json /opt/opencli/package.json
 COPY --from=opencli-build /opt/opencli/node_modules /opt/opencli/node_modules
 RUN mkdir -p /app/data/log /data/skilloutput
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends python3 python3-pip \
+    && apt-get install -y --no-install-recommends python3 python3-pip default-mysql-client \
     && python3 -m pip install --no-cache-dir --break-system-packages \
         twitter-cli==0.8.6 rdt-cli==0.4.1 \
     && rm -rf /var/lib/apt/lists/*

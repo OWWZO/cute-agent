@@ -1,0 +1,82 @@
+# AI热点（AIHOT Java 移植）生产部署：单个 Java 进程 + MySQL 8.4 + Nginx。
+# 部署步骤见 docs/guides/how-to/deploy-aihot-linux.md。
+name: aihot
+
+x-db-url: &db-url "jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-ai-agent-station}?useUnicode=true&characterEncoding=utf8&autoReconnect=true&zeroDateTimeBehavior=convertToNull&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true"
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    command:
+      # 默认 128MB 缓冲池会让 ngram 全文相关度退化，热点搜索依赖它。
+      - --innodb-buffer-pool-size=1G
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-ai-agent-station}
+      MYSQL_USER: ${MYSQL_USER:-cute}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+      TZ: Asia/Shanghai
+    volumes:
+      - mysql-data:/var/lib/mysql
+      # 首次启动自动建表；schema.sql 已包含 49 张 hotspot_* 表与 3 条 ngram 全文索引。
+      - ../../Cute-agent-app/src/main/resources/db/schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  app:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      target: backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      # application-prod.yml 把业务库写死在 127.0.0.1，容器内必须用环境变量覆盖。
+      SPRING_DATASOURCE_MYSQL_URL: *db-url
+      SPRING_DATASOURCE_MYSQL_USERNAME: ${MYSQL_USER:-cute}
+      SPRING_DATASOURCE_MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+      SPRING_DATASOURCE_QUERY_URL: *db-url
+      SPRING_DATASOURCE_QUERY_HOST: mysql
+      SPRING_DATASOURCE_QUERY_PORT: "3306"
+      SPRING_DATASOURCE_QUERY_SCHEMA: ${MYSQL_DATABASE:-ai-agent-station}
+      SPRING_DATASOURCE_QUERY_USERNAME: ${MYSQL_USER:-cute}
+      SPRING_DATASOURCE_QUERY_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+      HOTSPOT_DB_URL: *db-url
+      HOTSPOT_DB_USERNAME: ${MYSQL_USER:-cute}
+      HOTSPOT_DB_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+      HOTSPOT_BACKUP_DIR: /data/hotspot/backups
+    volumes:
+      # media / l0 / prerender / backups 全部落在同一个卷，备份与恢复只搬这一个目录。
+      - hotspot-data:/data/hotspot
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      target: frontend
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-3000}:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      # 预渲染快照由 app 写入，web 只读挂载后按目录直接返回。
+      - hotspot-data:/srv/hotspot:ro
+    depends_on:
+      - app
+
+volumes:
+  mysql-data:
+  hotspot-data:
