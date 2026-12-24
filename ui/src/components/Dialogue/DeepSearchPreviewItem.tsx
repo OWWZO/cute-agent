@@ -99,7 +99,7 @@ export const DeepSearchPreviewItem = memo(function DeepSearchPreviewItem({
         data-testid="deep-search-tool-card"
       >
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-hover text-chat-text-muted">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-hover text-chat-text-muted">
             {view.loading ? (
               <Spinner className="size-4" />
             ) : view.stage === "report" ? (

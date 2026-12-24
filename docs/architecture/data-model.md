@@ -97,10 +97,12 @@ ai_agent_session_inbox     ← 后台任务唤醒与结算
 | `20261127_llm_invocation_stream_retry_diagnostics.sql` | 流式重试诊断字段 |
 | `20261128_llm_invocation_failure_stage.sql` | LLM 调用增 `failure_stage` |
 | `20261208_data_query_atomic_tools.sql` | `chat_model_schema` 增口径字段（`metric_formula` / `aggregation` / `default_filter` / `is_time_field`），新建 `chat_model_relation` |
+| `20261224_cuteui_repair_intent.sql` | 新建 `ai_agent_cuteui_repair_intent`，保存 JS 修复意图供重放 |
 
 ## 已知差异
 
 - `ai_agent_openui_repair_intent`：有 Mapper，`schema.sql` 无 DDL，依赖迁移。
+- `ai_agent_cuteui_repair_intent`：有 Mapper，`schema.sql` 无 DDL，依赖迁移 `db/migrations/20261224_cuteui_repair_intent.sql`。
 - `ai_agent_visitor_identity`：已 RENAME 为 `user_account`。
 - `chat_model_info` / `chat_model_schema` / `chat_model_relation`：注解式 Mapper 覆盖，无 XML。
 - `sales_data`：仅 `data.sql` 灌数，无 Mapper。

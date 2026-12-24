@@ -71,6 +71,7 @@ describe("theme", () => {
     mod.initTheme();
     expect(root.classList.contains("dark")).toBe(true);
     expect(root.dataset.theme).toBe("dark");
+    expect(root.dataset.openuiTheme).toBe("dark");
   });
 
   it("跟随系统时按系统明暗解析", async () => {
@@ -90,9 +91,11 @@ describe("theme", () => {
     expect(root.classList.contains("dark")).toBe(false);
     mod.toggleThemePreference();
     expect(root.classList.contains("dark")).toBe(true);
+    expect(root.dataset.openuiTheme).toBe("dark");
     expect(storage.map.get(STORAGE_KEY)).toBe("dark");
     mod.toggleThemePreference();
     expect(root.classList.contains("dark")).toBe(false);
+    expect(root.dataset.openuiTheme).toBe("light");
     expect(storage.map.get(STORAGE_KEY)).toBe("light");
   });
 

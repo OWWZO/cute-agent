@@ -14,6 +14,14 @@ superseded_by:
 
 # 测试地图
 
+JS 智能界面（cute-ui，施工中）补充（2026-12-24）：
+`ui/src/lib/cuteui/*.test.ts(x)` 与 `ui/src/components/cuteui/*.test.tsx` 保护围栏流式切分、
+残缺编译、编译调度、QuickJS 沙箱回滚、LRU 恢复、同消息 `useValue` 广播、注册表适配、
+真实 DOM 中文输入法、宿主动作白名单与 SEARCH/REPLACE 修复；
+`ui/src/services/cuteUiRepair.test.ts` 保护新 `/api/agent/cuteui/repair` 请求；
+`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/cuteui/CuteUiIntentRepairTest.java`
+保护后端 JS 修复提示词、补丁解析和降级。
+
 热点（AIHOT 移植）B1 基础补充（2026-12-23）：
 `Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotMigrationSqlTest.java`
 保护三条热点迁移、49 张 `hotspot_*` 表、3 条 `ft_hotspot_search_*` ngram 索引以及
@@ -368,6 +376,18 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 | `ui/src/lib/openui/repairIntent.test.ts` | OpenUI SEARCH/REPLACE 块执行约束 | `docs/reference/openui-intent-repair-contract.md` |
 | `ui/src/components/openui/openUiDisplay.test.ts` | OpenUI 流式渐进渲染、最终安全帧保留与修复后切换 | `docs/architecture/openui-protocol.md`、`docs/reference/openui-intent-repair-contract.md` |
 | `ui/src/components/openui/OpenUiMarkdown.test.tsx` | OpenUI 流式半截程序不退回准备界面，最终坏程序才显示占位 | `docs/architecture/openui-protocol.md` |
+| `ui/src/components/cuteui/CuteUiMarkdown.test.tsx` | cute-ui 围栏完整链路：编译、沙箱、点击、跨块 useValue、宿主动作、编译/运行修复 | `docs/architecture/frontend-architecture.md` |
+| `ui/src/components/cuteui/ViewTree.ime.test.tsx` | 中文输入法组字期间重渲染不丢字、不丢焦点，结束后再回沙箱 | `docs/architecture/frontend-architecture.md` |
+| `ui/src/lib/cuteui/runtime/sandbox.test.ts`、`block-runtime.test.ts` | 沙箱预算、失败回滚、最后有效版可交互、LRU 快照恢复 | `docs/architecture/frontend-architecture.md` |
+| `ui/src/lib/cuteui/bridge.test.ts` | gestureId、8KB、http/https 与来源标记防护 | `docs/architecture/frontend-architecture.md` |
+| `ui/src/lib/cuteui/runtime/sandbox.test.ts`、`ui/src/services/cuteUiRepair.test.ts` | 同名组件不覆盖 JS 内置对象；修复意图保存/重放 | `docs/architecture/cute-ui-runtime.md` |
+| `evals/cuteui/cases.json`、`ui/scripts/cuteui-eval.mjs` | 30 题固定夹具验收与真实模型输出入口（语义断言、多步交互、跨块 blocks、真实组件 props 校验） | `docs/architecture/cute-ui-runtime.md` |
+| `ui/src/lib/cuteui/catalog.test.ts`、`component-port.test.ts`、`component-smoke.test.tsx` | 组件注册表、旧库覆盖、目录生成与全组件 SSR 冒烟 | `docs/architecture/cute-ui-runtime.md` |
+| `ui/src/lib/cuteui/components/legacy-chart.test.ts` | 旧图表 Series 普通 JSON 到 legacy element 形状的适配 | `docs/architecture/cute-ui-runtime.md` |
+| `ui/scripts/cuteui-browser-acceptance.mjs`、`ui/accept-cuteui.html` | Chrome 真实渲染 110 组件、CDP 中文组字、核心控件与扩展交互矩阵 | `docs/architecture/cute-ui-runtime.md` |
+| `ui/scripts/cuteui-model-gallery.mjs`、`ui/accept-cuteui-model.html`、`ui/src/lib/cuteui/model-gallery.tsx` | 真实浏览器人工验收页：30 题模型输出走生产 `CuteUiMarkdown` 链路，`--auto` 无头冒烟与逐题截图 | `docs/architecture/cute-ui-runtime.md` |
+| `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/cuteui/CuteUiProtocolPromptTest.java`、`CuteUiComponentToolTest.java` | JS 协议提示词互斥注入、目录工具按会话协议选择 | `docs/architecture/cute-ui-runtime.md` |
+| `Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/agent/CuteUiRepairControllerTest.java`、`Cute-agent-app/src/test/java/org/wwz/ai/test/infrastructure/CuteUiRepairIntentRepositoryTest.java` | JS 修复意图校验、批量落库与重放查询 | `docs/architecture/cute-ui-runtime.md` |
 | `ui/src/components/openui/openUiValidation.test.ts` | OpenUI 校验分级：运行时系列、稀疏行、游离语句不判死；字面量非数字仍拦截 | `docs/architecture/openui-protocol.md` |
 | `ui/src/conversation/render/ConversationRowView.test.tsx` | 正文渲染入口不按 `phase` 分叉，过程行与终答共享 OpenUI 渲染器 | `docs/architecture/openui-protocol.md`、`docs/architecture/timeline-render-contract.md` |
 | `ui/src/conversation/render/toolCardModel.test.ts` | 工具卡单一适配器：分流规则、扁平字段解析、read 快照、deep_search 视图、canonical 行映射与 raw 兜底 | `docs/architecture/timeline-render-contract.md` |

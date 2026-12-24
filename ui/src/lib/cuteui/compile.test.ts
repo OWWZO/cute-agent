@@ -1,0 +1,172 @@
+import { describe, expect, it } from 'vitest';
+import { CompileCache, compileSource } from './compile';
+
+const FULL = `function Block() {
+  const [range, setRange] = useState('7d');
+  const [picked, setPicked] = useState(null);
+  const rows = [
+    { day: '周一', views: 4200, likes: 310 },
+    { day: '周二', views: 5100, likes: 420 },
+    { day: '周三', views: 3900, likes: 280 },
+  ];
+  const total = rows.reduce((sum, row) => sum + row.views, 0);
+  return (
+    <Stack gap={12}>
+      <Heading>本周数据</Heading>
+      <Row gap={12}>
+        <MetricCard title="总浏览" value={total} delta={12} />
+        <MetricCard title="点赞" value={1020} delta={7} />
+      </Row>
+      <Slider min={0} max={100} value={50} onChange={(value) => setRange(value)} />
+      <Table columns={['日期', '浏览', '点赞']} rows={rows} />
+      {picked && <Text>已选择：{picked}</Text>}
+    </Stack>
+  );
+}
+`;
+
+describe('compileSource', () => {
+  it('compiles a complete component to h() calls', () => {
+    const outcome = compileSource(FULL);
+    expect(outcome.status).toBe('complete');
+    expect(outcome.code).toContain('h(Stack');
+    expect(outcome.code).not.toContain('<Stack');
+    expect(outcome.diagnostics).toHaveLength(0);
+  });
+
+  it('rejects a block over the source-size budget', () => {
+    const outcome = compileSource(`function Block() { return <Text>${'x'.repeat(33_000)}</Text>; }`);
+    expect(outcome.status).toBe('error');
+    expect(outcome.diagnostics[0]?.errorType).toBe('limit');
+  });
+
+  it('keeps the last closed subtree while an element is still being typed', () => {
+    const outcome = compileSource(
+      'function Block() { return (<Stack><Card>x</Card><Button>正在输入',
+    );
+    expect(outcome.status).toBe('partial');
+    expect(outcome.code).toContain('h(Stack');
+    expect(outcome.code).toContain('h(Card');
+    expect(outcome.code).not.toContain('Button');
+  });
+
+  it('closes parent tags when the last child just finished', () => {
+    const outcome = compileSource(
+      'function Block() { return (<Stack><Card>x</Card>',
+    );
+    expect(outcome.status).toBe('partial');
+    expect(outcome.code).toContain('h(Stack');
+    expect(outcome.code).toContain('h(Card');
+  });
+
+  it('treats truncation inside an attribute string as not finished', () => {
+    const outcome = compileSource('function Block() { return (<Stack><Card title="abc');
+    expect(['incomplete', 'partial']).toContain(outcome.status);
+    expect(outcome.status).not.toBe('error');
+    expect(outcome.diagnostics).toHaveLength(0);
+  });
+
+  it('treats truncation inside a JSX expression as not finished', () => {
+    const outcome = compileSource('function Block() { return (<Stack><Card>{foo.');
+    expect(['incomplete', 'partial']).toContain(outcome.status);
+    expect(outcome.status).not.toBe('error');
+  });
+
+  it('treats truncation inside a string literal as not finished', () => {
+    const outcome = compileSource('function Block() { const x = "abc');
+    expect(['incomplete', 'partial']).toContain(outcome.status);
+    expect(outcome.status).not.toBe('error');
+  });
+
+  it('reports mismatched closing tags as syntax errors, not incomplete', () => {
+    const outcome = compileSource('function Block() { return <Stack><Card>hi</Stack> }');
+    expect(outcome.status).toBe('error');
+    expect(outcome.diagnostics.some((d) => d.errorType === 'syntax')).toBe(true);
+  });
+
+  it('reports real syntax errors in the middle of the code', () => {
+    const outcome = compileSource(
+      'function Block() { const x = ; return <Stack/> }',
+    );
+    expect(outcome.status).toBe('error');
+    const diagnostic = outcome.diagnostics.find((d) => d.errorType === 'syntax');
+    expect(diagnostic).toBeDefined();
+    expect(diagnostic!.line).toBeGreaterThan(0);
+  });
+
+  it('turns a still-incomplete block into a diagnostic once generation ends', () => {
+    const outcome = compileSource('function Block() { return (<Stack><Card', { final: true });
+    expect(outcome.status).toBe('error');
+    expect(outcome.diagnostics.some((d) => d.errorType === 'incomplete')).toBe(true);
+  });
+
+  it('emits banned-api diagnostics for forbidden identifiers', () => {
+    const outcome = compileSource(
+      'function Block() { const data = fetch("/api"); return <Stack />; }',
+    );
+    expect(outcome.status).toBe('error');
+    expect(outcome.code).toBeNull();
+    const banned = outcome.diagnostics.filter((d) => d.errorType === 'banned-api');
+    expect(banned.some((d) => d.message.includes('fetch'))).toBe(true);
+  });
+
+  it('emits a banned-api diagnostic for Tailwind className', () => {
+    const outcome = compileSource(
+      'function Block() { return <div className="p-4">x</div>; }',
+    );
+    const banned = outcome.diagnostics.filter((d) => d.errorType === 'banned-api');
+    expect(banned.some((d) => d.message.includes('className'))).toBe(true);
+  });
+
+  it('does not flag banned words that only appear inside strings', () => {
+    const outcome = compileSource(
+      'function Block() { return <Text>{"fetch 和 window 只是文字"}</Text>; }',
+    );
+    expect(outcome.status).toBe('complete');
+    expect(outcome.diagnostics).toHaveLength(0);
+  });
+});
+
+describe('truncation sample set', () => {
+  it('classifies 50+ truncated prefixes as unfinished, never as syntax errors', () => {
+    const step = Math.max(1, Math.floor(FULL.length / 80));
+    let count = 0;
+    for (let end = 1; end <= FULL.length; end += step) {
+      const prefix = FULL.slice(0, end);
+      const outcome = compileSource(prefix);
+      expect(
+        ['complete', 'partial', 'incomplete'],
+        `end=${end} tail=${JSON.stringify(prefix.slice(-30))}`,
+      ).toContain(outcome.status);
+      count++;
+    }
+    expect(count).toBeGreaterThanOrEqual(50);
+  });
+});
+
+describe('CompileCache', () => {
+  it('reuses the transform result while only the incomplete tail keeps growing', () => {
+    const cache = new CompileCache();
+    const first = cache.compile('b0', 'function Block() { return (<Stack><Card>x</Card><Button>Cl');
+    const transformsAfterFirst = cache.transformCache.transforms;
+    const second = cache.compile('b0', 'function Block() { return (<Stack><Card>x</Card><Button>Cli');
+    expect(first.status).toBe('partial');
+    expect(second.status).toBe('partial');
+    expect(cache.transformCache.transforms).toBe(transformsAfterFirst);
+  });
+
+  it('returns the same outcome for identical source without touching the cache', () => {
+    const cache = new CompileCache();
+    const first = cache.compile('b0', FULL);
+    const second = cache.compile('b0', FULL);
+    expect(second).toBe(first);
+  });
+
+  it('releases per-block state on drop', () => {
+    const cache = new CompileCache();
+    cache.compile('b0', FULL);
+    expect(cache.size).toBe(1);
+    cache.drop('b0');
+    expect(cache.size).toBe(0);
+  });
+});

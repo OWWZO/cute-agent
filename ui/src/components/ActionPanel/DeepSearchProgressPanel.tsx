@@ -41,7 +41,7 @@ const DeepSearchProgressPanel = memo(function DeepSearchProgressPanel({
     <div className="mx-auto flex h-full w-full max-w-2xl flex-col gap-4 px-1 pb-8 pt-2">
       <section>
         <div className="flex items-start gap-3">
-          <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-chat-surface-muted text-chat-text-muted">
+          <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-[11px] bg-chat-surface-muted text-chat-text-muted">
             <Spinner className="h-5 w-5" strokeWidth={1.75} />
           </div>
           <div className="min-w-0 flex-1">

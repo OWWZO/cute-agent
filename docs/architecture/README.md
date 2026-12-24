@@ -84,6 +84,7 @@ infrastructure: ExecutionLedgerWriteRepository → MyBatis Mapper → MySQL
 | 差异 | 事实 |
 |------|------|
 | `ai_agent_openui_repair_intent` | 有 Mapper，schema.sql 无 DDL（迁移 `db/migrations/20261018`） |
+| `ai_agent_cuteui_repair_intent` | 有 Mapper，schema.sql 无 DDL（迁移 `db/migrations/20261224`） |
 | `ai_agent_visitor_identity` | 已 `RENAME TO user_account`（迁移 `db/migrations/20261005`） |
 | `chat_model_info` / `chat_model_schema` / `chat_model_relation` | 由注解式 Mapper 覆盖，无 XML |
 | `sales_data` | 仅 `data.sql` 灌数，无 Mapper |

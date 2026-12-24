@@ -1,0 +1,726 @@
+/* eslint-disable react-refresh/only-export-components */
+import { Children, useEffect, useId, type ReactNode } from 'react';
+import { z } from 'zod/v4';
+import {
+  defineComponent,
+  type ComponentView,
+  type RegisteredComponent,
+} from '../registry';
+
+const optionSchema = z.union([
+  z.string(),
+  z.object({
+    value: z.string(),
+    label: z.string(),
+    description: z.string().optional(),
+  }),
+]);
+
+type OptionInput =
+  | string
+  | {
+      value: string;
+      label: string;
+      description?: string;
+    };
+
+interface Choice {
+  value: string;
+  label: string;
+  description?: string;
+}
+
+function toChoices(options: readonly OptionInput[]): Choice[] {
+  return options.map((option) =>
+    typeof option === 'string'
+      ? { value: option, label: option }
+      : option,
+  );
+}
+
+function Field({
+  label,
+  hint,
+  children,
+}: {
+  label?: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="iui-field">
+      {label ? <span className="iui-label">{label}</span> : null}
+      {children}
+      {hint ? <span className="iui-caption">{hint}</span> : null}
+    </div>
+  );
+}
+
+const FormControl = defineComponent({
+  name: 'FormControl',
+  description: '表单字段容器：标签 + 控件 + 可选说明',
+  props: z.object({
+    label: z.string().optional(),
+    hint: z.string().optional(),
+  }),
+  component: ({ props, children }) => (
+    <Field label={props.label} hint={props.hint}>
+      {children}
+    </Field>
+  ),
+});
+
+const SegmentedControl = defineComponent({
+  name: 'SegmentedControl',
+  description: '分段选择；options 为选项，点击触发 onChange({ value })',
+  props: z.object({
+    value: z.string().optional(),
+    options: z.array(optionSchema),
+    block: z.boolean().optional(),
+  }),
+  events: ['onChange'],
+  component: ({ props, on }) => {
+    const choices = toChoices(props.options);
+    const value = props.value ?? choices[0]?.value ?? '';
+    return (
+      <div
+        className={['iui-segmented', props.block ? 'iui-block' : '']
+          .filter(Boolean)
+          .join(' ')}
+        role="radiogroup"
+      >
+        {choices.map((choice) => (
+          <button
+            key={choice.value}
+            type="button"
+            role="radio"
+            aria-checked={choice.value === value}
+            className={choice.value === value ? 'is-selected' : undefined}
+            onClick={() => on('onChange', { value: choice.value })}
+          >
+            {choice.label}
+          </button>
+        ))}
+      </div>
+    );
+  },
+});
+
+const radioGroupProps = z.object({
+  value: z.string().optional(),
+  options: z.array(optionSchema),
+  label: z.string().optional(),
+  variant: z.enum(['list', 'pills', 'cards']).optional(),
+});
+
+function RadioGroupView({
+  props,
+  on,
+}: ComponentView<z.infer<typeof radioGroupProps>>) {
+  const name = useId();
+  const choices = toChoices(props.options);
+  const variant = props.variant ?? 'list';
+  return (
+    <fieldset className={`iui-radio-group iui-radio-${variant}`}>
+      {props.label ? <legend className="iui-label">{props.label}</legend> : null}
+      <div>
+        {choices.map((choice) => {
+          const selected = choice.value === (props.value ?? '');
+          return (
+            <label
+              key={choice.value}
+              className={[
+                variant === 'list' ? 'iui-check' : 'iui-choice',
+                selected ? 'is-selected' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+            >
+              <input
+                type="radio"
+                name={name}
+                checked={selected}
+                onChange={() => on('onChange', { value: choice.value })}
+              />
+              <span className="iui-choice-text">
+                <span>{choice.label}</span>
+                {choice.description ? (
+                  <span className="iui-choice-description">{choice.description}</span>
+                ) : null}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+const RadioGroup = defineComponent({
+  name: 'RadioGroup',
+  description: '单选组；options 支持字符串或 {value,label,description}，选择触发 onChange({ value })',
+  props: radioGroupProps,
+  events: ['onChange'],
+  component: (view) => <RadioGroupView {...view} />,
+});
+
+function toggleChoice(selected: readonly string[], value: string): string[] {
+  return selected.includes(value)
+    ? selected.filter((item) => item !== value)
+    : [...selected, value];
+}
+
+const CheckBoxGroup = defineComponent({
+  name: 'CheckBoxGroup',
+  description: '多选复选框组；value 为已选值数组，切换触发 onChange({ values })',
+  props: z.object({
+    value: z.array(z.string()).optional(),
+    options: z.array(optionSchema),
+    label: z.string().optional(),
+  }),
+  events: ['onChange'],
+  component: ({ props, on }) => {
+    const selected = props.value ?? [];
+    return (
+      <fieldset className="iui-radio-group">
+        {props.label ? <legend className="iui-label">{props.label}</legend> : null}
+        <div>
+          {toChoices(props.options).map((choice) => (
+            <label key={choice.value} className="iui-check">
+              <input
+                type="checkbox"
+                checked={selected.includes(choice.value)}
+                onChange={() =>
+                  on('onChange', {
+                    values: toggleChoice(selected, choice.value),
+                  })
+                }
+              />
+              <span className="iui-choice-text">
+                <span>{choice.label}</span>
+                {choice.description ? (
+                  <span className="iui-choice-description">{choice.description}</span>
+                ) : null}
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    );
+  },
+});
+
+const SwitchGroup = defineComponent({
+  name: 'SwitchGroup',
+  description: '一组开关；value 为已开启值数组，切换触发 onChange({ values })',
+  props: z.object({
+    value: z.array(z.string()).optional(),
+    options: z.array(optionSchema),
+    label: z.string().optional(),
+  }),
+  events: ['onChange'],
+  component: ({ props, on }) => {
+    const selected = props.value ?? [];
+    return (
+      <fieldset className="iui-radio-group">
+        {props.label ? <legend className="iui-label">{props.label}</legend> : null}
+        <div>
+          {toChoices(props.options).map((choice) => (
+            <label key={choice.value} className="iui-check">
+              <input
+                type="checkbox"
+                role="switch"
+                checked={selected.includes(choice.value)}
+                onChange={() =>
+                  on('onChange', {
+                    values: toggleChoice(selected, choice.value),
+                  })
+                }
+              />
+              <span className="iui-choice-text">
+                <span>{choice.label}</span>
+                {choice.description ? (
+                  <span className="iui-choice-description">{choice.description}</span>
+                ) : null}
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    );
+  },
+});
+
+const Chips = defineComponent({
+  name: 'Chips',
+  description: '标签式选择；multiple 为 true 时 value 用字符串数组，否则用字符串',
+  props: z.object({
+    value: z.union([z.string(), z.array(z.string())]).optional(),
+    options: z.array(optionSchema),
+    multiple: z.boolean().optional(),
+    label: z.string().optional(),
+  }),
+  events: ['onChange'],
+  component: ({ props, on }) => {
+    const multiple = props.multiple === true;
+    const selected = Array.isArray(props.value)
+      ? props.value
+      : props.value
+        ? [props.value]
+        : [];
+    return (
+      <Field label={props.label}>
+        <div className="cute-chip-row" role={multiple ? 'group' : 'radiogroup'}>
+          {toChoices(props.options).map((choice) => {
+            const active = selected.includes(choice.value);
+            return (
+              <button
+                key={choice.value}
+                type="button"
+                role={multiple ? 'checkbox' : 'radio'}
+                aria-checked={active}
+                className={`cute-chip${active ? ' is-selected' : ''}`}
+                onClick={() => {
+                  if (multiple) {
+                    on('onChange', {
+                      value: toggleChoice(selected, choice.value),
+                    });
+                  } else {
+                    on('onChange', { value: choice.value });
+                  }
+                }}
+              >
+                {choice.label}
+              </button>
+            );
+          })}
+        </div>
+      </Field>
+    );
+  },
+});
+
+const OptionCards = defineComponent({
+  name: 'OptionCards',
+  description: '卡片式选择；multiple 为 true 时 value 用字符串数组，否则用字符串',
+  props: z.object({
+    value: z.union([z.string(), z.array(z.string())]).optional(),
+    options: z.array(optionSchema),
+    multiple: z.boolean().optional(),
+    label: z.string().optional(),
+  }),
+  events: ['onChange'],
+  component: ({ props, on }) => {
+    const multiple = props.multiple === true;
+    const selected = Array.isArray(props.value)
+      ? props.value
+      : props.value
+        ? [props.value]
+        : [];
+    return (
+      <fieldset className="iui-radio-group">
+        {props.label ? <legend className="iui-label">{props.label}</legend> : null}
+        <div className="cute-option-grid">
+          {toChoices(props.options).map((choice) => {
+            const active = selected.includes(choice.value);
+            return (
+              <button
+                key={choice.value}
+                type="button"
+                role={multiple ? 'checkbox' : 'radio'}
+                aria-checked={active}
+                className={`cute-option-card${active ? ' is-selected' : ''}`}
+                onClick={() => {
+                  if (multiple) {
+                    on('onChange', {
+                      value: toggleChoice(selected, choice.value),
+                    });
+                  } else {
+                    on('onChange', { value: choice.value });
+                  }
+                }}
+              >
+                <span>{choice.label}</span>
+                {choice.description ? (
+                  <span className="iui-choice-description">{choice.description}</span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+    );
+  },
+});
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+const DatePicker = defineComponent({
+  name: 'DatePicker',
+  description: '日期选择；日期格式 YYYY-MM-DD，选择触发 onChange({ value })',
+  props: z.object({
+    value: z.string().optional(),
+    label: z.string().optional(),
+    min: z.string().optional(),
+    max: z.string().optional(),
+  }),
+  events: ['onChange'],
+  component: ({ props, on }) => (
+    <Field label={props.label}>
+      <input
+        className="iui-input iui-date"
+        type="date"
+        value={props.value && DATE.test(props.value) ? props.value : ''}
+        min={props.min && DATE.test(props.min) ? props.min : undefined}
+        max={props.max && DATE.test(props.max) ? props.max : undefined}
+        onChange={(event) => on('onChange', { value: event.target.value })}
+      />
+    </Field>
+  ),
+});
+
+const Tabs = defineComponent({
+  name: 'Tabs',
+  description: '标签页；items 为标签，children 按顺序对应每个标签内容，切换触发 onChange({ value })',
+  props: z.object({
+    value: z.string().optional(),
+    items: z.array(optionSchema),
+  }),
+  events: ['onChange'],
+  component: ({ props, children, on }) => {
+    const items = toChoices(props.items);
+    const value = props.value ?? items[0]?.value ?? '';
+    const index = Math.max(0, items.findIndex((item) => item.value === value));
+    const panels = Children.toArray(children);
+    return (
+      <div className="cute-tabs">
+        <div className="cute-tab-list" role="tablist">
+          {items.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              role="tab"
+              aria-selected={item.value === value}
+              className={item.value === value ? 'is-selected' : undefined}
+              onClick={() => on('onChange', { value: item.value })}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <div className="cute-tab-panel" role="tabpanel">
+          {panels[index] ?? null}
+        </div>
+      </div>
+    );
+  },
+});
+
+const Accordion = defineComponent({
+  name: 'Accordion',
+  description: '折叠面板；items 为标题，children 按顺序对应内容，value 为展开值数组',
+  props: z.object({
+    value: z.array(z.string()).optional(),
+    items: z.array(optionSchema),
+    multiple: z.boolean().optional(),
+  }),
+  events: ['onChange'],
+  component: ({ props, children, on }) => {
+    const items = toChoices(props.items);
+    const open = props.value ?? [];
+    const panels = Children.toArray(children);
+    return (
+      <div className="cute-accordion">
+        {items.map((item, index) => {
+          const expanded = open.includes(item.value);
+          return (
+            <section key={item.value} className="cute-accordion-item">
+              <button
+                type="button"
+                className="cute-accordion-trigger"
+                aria-expanded={expanded}
+                onClick={() => {
+                  const next = expanded
+                    ? open.filter((value) => value !== item.value)
+                    : props.multiple
+                      ? [...open, item.value]
+                      : [item.value];
+                  on('onChange', { value: next });
+                }}
+              >
+                <span>{item.label}</span>
+                <span aria-hidden>{expanded ? '−' : '+'}</span>
+              </button>
+              {expanded ? (
+                <div className="cute-accordion-content">{panels[index] ?? null}</div>
+              ) : null}
+            </section>
+          );
+        })}
+      </div>
+    );
+  },
+});
+
+const Steps = defineComponent({
+  name: 'Steps',
+  description: '步骤条；items 为 {title, details}，current 为当前步骤序号（从 1 开始）',
+  props: z.object({
+    items: z.array(
+      z.object({
+        title: z.string(),
+        details: z.string().optional(),
+      }),
+    ),
+    current: z.number().optional(),
+  }),
+  component: ({ props }) => {
+    const current = props.current ?? 1;
+    return (
+      <ol className="cute-steps">
+        {props.items.map((item, index) => {
+          const step = index + 1;
+          const state = step < current ? 'done' : step === current ? 'current' : 'todo';
+          return (
+            <li key={`${step}-${item.title}`} className={`cute-step is-${state}`}>
+              <span className="cute-step-index">{step}</span>
+              <span className="cute-step-text">
+                <strong>{item.title}</strong>
+                {item.details ? <span>{item.details}</span> : null}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    );
+  },
+});
+
+const modalProps = z.object({
+  title: z.string(),
+  open: z.boolean().optional(),
+  size: z.enum(['sm', 'md', 'lg']).optional(),
+  closeOnBackdrop: z.boolean().optional(),
+});
+
+function ModalView({
+  props,
+  children,
+  on,
+}: ComponentView<z.infer<typeof modalProps>>) {
+  useEffect(() => {
+    if (!props.open) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') on('onClose', {});
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [props.open, on]);
+
+  if (!props.open) return null;
+  return (
+    <div
+      className="cute-modal-backdrop"
+      onClick={(event) => {
+        if (
+          props.closeOnBackdrop !== false &&
+          event.target === event.currentTarget
+        ) {
+          on('onClose', {});
+        }
+      }}
+    >
+      <div
+        className={`cute-modal cute-modal-${props.size ?? 'md'}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={props.title}
+      >
+        <div className="cute-modal-head">
+          <strong>{props.title}</strong>
+          <button
+            type="button"
+            className="cute-modal-close"
+            aria-label="关闭"
+            onClick={() => on('onClose', {})}
+          >
+            ×
+          </button>
+        </div>
+        <div className="cute-modal-body">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+const Modal = defineComponent({
+  name: 'Modal',
+  description: '弹窗；open 为 true 时显示，关闭按钮、遮罩或 Escape 触发 onClose',
+  props: modalProps,
+  events: ['onClose'],
+  component: (view) => <ModalView {...view} />,
+});
+
+const tableCell = z.union([z.string(), z.number()]);
+
+const EditableTable = defineComponent({
+  name: 'EditableTable',
+  description: '可编辑表格；columns 为列定义，rows 为按 key 组织的行对象，编辑触发 onChange({ rows })',
+  props: z.object({
+    columns: z.array(
+      z.object({
+        key: z.string(),
+        label: z.string(),
+        type: z.enum(['text', 'number', 'date', 'url', 'select']).optional(),
+        options: z.array(optionSchema).optional(),
+        width: z.number().optional(),
+      }),
+    ),
+    rows: z.array(z.record(z.string(), tableCell)).optional(),
+  }),
+  events: ['onChange'],
+  component: ({ props, on }) => {
+    const rows = props.rows ?? [];
+    const update = (
+      rowIndex: number,
+      key: string,
+      value: string | number,
+    ) => {
+      on('onChange', {
+        rows: rows.map((row, index) =>
+          index === rowIndex ? { ...row, [key]: value } : row,
+        ),
+      });
+    };
+    return (
+      <div className="iui-table-scroll">
+        <table className="iui-table cute-editable-table">
+          <thead>
+            <tr>
+              {props.columns.map((column) => (
+                <th key={column.key} style={{ width: column.width }}>
+                  {column.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, rowIndex) => (
+              <tr key={rowIndex}>
+                {props.columns.map((column) => {
+                  const value = row[column.key] ?? '';
+                  const type = column.type ?? 'text';
+                  if (type === 'select') {
+                    return (
+                      <td key={column.key}>
+                        <select
+                          className="iui-input cute-table-input"
+                          value={String(value)}
+                          onChange={(event) =>
+                            update(rowIndex, column.key, event.target.value)
+                          }
+                        >
+                          {(column.options ?? []).map((option) => {
+                            const choice = toChoices([option])[0];
+                            return (
+                              <option key={choice.value} value={choice.value}>
+                                {choice.label}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </td>
+                    );
+                  }
+                  return (
+                    <td key={column.key}>
+                      <input
+                        className="iui-input cute-table-input"
+                        type={type === 'number' ? 'number' : type}
+                        value={String(value)}
+                        onChange={(event) => {
+                          const next = event.target.value;
+                          update(
+                            rowIndex,
+                            column.key,
+                            type === 'number' && next !== ''
+                              ? Number(next)
+                              : next,
+                          );
+                        }}
+                      />
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  },
+});
+
+const Callout = defineComponent({
+  name: 'Callout',
+  description: '提示条；variant 控制语气，可带标题和说明',
+  props: z.object({
+    variant: z.enum(['info', 'success', 'warning', 'danger', 'neutral']).optional(),
+    title: z.string().optional(),
+    description: z.string().optional(),
+  }),
+  component: ({ props, children }) => (
+    <div className={`cute-callout is-${props.variant ?? 'neutral'}`} role="note">
+      {props.title ? <strong>{props.title}</strong> : null}
+      {props.description ? <span>{props.description}</span> : null}
+      {children}
+    </div>
+  ),
+});
+
+const Separator = defineComponent({
+  name: 'Separator',
+  description: '分隔线；orientation 为 horizontal 或 vertical',
+  props: z.object({
+    orientation: z.enum(['horizontal', 'vertical']).optional(),
+  }),
+  component: ({ props }) =>
+    props.orientation === 'vertical' ? (
+      <span className="cute-separator-vertical" role="separator" aria-orientation="vertical" />
+    ) : (
+      <hr className="iui-divider" />
+    ),
+});
+
+const Tag = defineComponent({
+  name: 'Tag',
+  description: '小标签；variant 控制颜色',
+  props: z.object({
+    text: z.string(),
+    variant: z.enum(['neutral', 'info', 'success', 'warning', 'danger']).optional(),
+  }),
+  component: ({ props }) => (
+    <span className={`iui-badge iui-badge-${props.variant ?? 'neutral'}`}>
+      {props.text}
+    </span>
+  ),
+});
+
+export const interactiveComponents: RegisteredComponent[] = [
+  FormControl,
+  SegmentedControl,
+  RadioGroup,
+  CheckBoxGroup,
+  SwitchGroup,
+  Chips,
+  OptionCards,
+  DatePicker,
+  Tabs,
+  Accordion,
+  Steps,
+  Modal,
+  EditableTable,
+  Callout,
+  Separator,
+  Tag,
+];

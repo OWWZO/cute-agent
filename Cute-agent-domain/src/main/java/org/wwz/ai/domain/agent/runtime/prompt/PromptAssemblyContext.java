@@ -52,7 +52,7 @@ public class PromptAssemblyContext {
     private boolean includeAgentDispatchGuidance = false;
 
     @Builder.Default
-    private boolean includeOpenUiProtocol = false;
+    private UiProtocolMode uiProtocol = UiProtocolMode.NONE;
 
     public boolean isCoordinator() {
         return role == AgentExecutionRole.COORDINATOR;

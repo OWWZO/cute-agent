@@ -1,0 +1,505 @@
+export type JsxMode = 'code' | 'jsxTag' | 'jsxChildren';
+
+export interface OpenBracket {
+  ch: '(' | '[' | '{';
+  index: number;
+  jsxExpr: boolean;
+  returnMode: JsxMode | null;
+}
+
+export interface OpenElement {
+  tag: string;
+  start: number;
+  parentMode: JsxMode;
+  /** 是否已经包含完整闭合的子元素（用于区分“刚开始写的元素”和“只差父级收尾”） */
+  closedChild: boolean;
+}
+
+export interface ScanState {
+  mode: JsxMode;
+  brackets: OpenBracket[];
+  jsxStack: OpenElement[];
+  /** 代码区里出现过的标识符（已跳字符串/注释/属性名），供禁用 API 检测使用 */
+  identifiers: Array<{ name: string; index: number }>;
+  /** JSX 上出现的 className 属性位置 */
+  classNameAttributes: number[];
+  /** 正在写、还没出现 `>` 的开标签 / 收标签起点 */
+  partialTagStart: number | null;
+  unterminated: { kind: 'string' | 'template' | 'comment'; start: number } | null;
+  mismatch: { expected: string; actual: string; index: number } | null;
+}
+
+const IDENT_START = /[A-Za-z_$]/;
+const WORD_CHAR = /[\w$]/;
+const TAG_CHAR = /[\w$.-]/;
+
+function isIdentStart(ch: string | undefined): boolean {
+  return ch !== undefined && IDENT_START.test(ch);
+}
+
+function closerOf(ch: '(' | '[' | '{'): string {
+  return ch === '(' ? ')' : ch === '[' ? ']' : '}';
+}
+
+/** 跳过字符串；返回结束位置（闭引号之后），未闭合返回 -1。 */
+function skipQuoted(src: string, start: number): number {
+  const quote = src[start];
+  let i = start + 1;
+  while (i < src.length) {
+    const ch = src[i];
+    if (ch === '\\') {
+      i += 2;
+      continue;
+    }
+    if (ch === quote) return i + 1;
+    if (ch === '\n') return -1;
+    i++;
+  }
+  return -1;
+}
+
+/** 从 `{` 开始跳到配对 `}` 之后；处理字符串/模板/注释。 */
+function skipBraced(src: string, braceStart: number): number {
+  let depth = 0;
+  let i = braceStart;
+  while (i < src.length) {
+    const ch = src[i];
+    if (ch === '"' || ch === "'") {
+      const end = skipQuoted(src, i);
+      if (end === -1) return -1;
+      i = end;
+      continue;
+    }
+    if (ch === '`') {
+      const end = skipTemplate(src, i);
+      if (end === -1) return -1;
+      i = end;
+      continue;
+    }
+    if (ch === '/' && src[i + 1] === '/') {
+      const nl = src.indexOf('\n', i);
+      i = nl === -1 ? src.length : nl + 1;
+      continue;
+    }
+    if (ch === '/' && src[i + 1] === '*') {
+      const end = src.indexOf('*/', i + 2);
+      if (end === -1) return -1;
+      i = end + 2;
+      continue;
+    }
+    if (ch === '{') depth++;
+    if (ch === '}') {
+      depth--;
+      if (depth === 0) return i + 1;
+    }
+    i++;
+  }
+  return -1;
+}
+
+/** 跳过模板字符串（含 ${...} 嵌套）；未闭合返回 -1。 */
+function skipTemplate(src: string, start: number): number {
+  let i = start + 1;
+  while (i < src.length) {
+    const ch = src[i];
+    if (ch === '\\') {
+      i += 2;
+      continue;
+    }
+    if (ch === '`') return i + 1;
+    if (ch === '$' && src[i + 1] === '{') {
+      const end = skipBraced(src, i + 1);
+      if (end === -1) return -1;
+      i = end;
+      continue;
+    }
+    i++;
+  }
+  return -1;
+}
+
+function looksLikeJsxStart(
+  src: string,
+  i: number,
+  prevSig: string,
+  prevWord: string,
+): boolean {
+  const next = src[i + 1];
+  if (!(isIdentStart(next) || next === '>')) return false;
+  if (prevWord === 'return' || prevWord === 'default' || prevWord === 'case' || prevWord === 'yield') {
+    return true;
+  }
+  return prevSig === '' || '(=,:?{[;&|!>'.includes(prevSig);
+}
+
+function readTagHead(src: string, start: number): { tag: string; next: number } | null {
+  const i = start + 1;
+  if (src[i] === '>') return { tag: '', next: i };
+  if (!isIdentStart(src[i])) return null;
+  let j = i;
+  while (j < src.length && TAG_CHAR.test(src[j])) j++;
+  const tag = src.slice(i, j);
+  const after = src[j];
+  if (after !== undefined && !/[\s/>]/.test(after)) return null;
+  return { tag, next: j };
+}
+
+function nextNonSpaceChar(src: string, from: number): string {
+  for (let i = from; i < src.length; i++) {
+    if (!/\s/.test(src[i])) return src[i];
+  }
+  return '';
+}
+
+interface PendingTag {
+  tag: string;
+  start: number;
+  parentMode: JsxMode;
+}
+
+/**
+ * 对残缺的 JS/JSX 源码做一次结构扫描：
+ * 记录当前处于代码 / JSX 开标签 / JSX 子节点哪种模式，以及所有尚未闭合的括号和元素。
+ */
+export function scanSource(src: string): ScanState {
+  const brackets: OpenBracket[] = [];
+  const jsxStack: OpenElement[] = [];
+  const identifiers: ScanState['identifiers'] = [];
+  const classNameAttributes: number[] = [];
+  const pendingTags: PendingTag[] = [];
+  let mode: JsxMode = 'code';
+  let partialTagStart: number | null = null;
+  let unterminated: ScanState['unterminated'] = null;
+  let mismatch: ScanState['mismatch'] = null;
+  let prevSig = '';
+  let prevWord = '';
+  let i = 0;
+  const n = src.length;
+
+  while (i < n) {
+    const ch = src[i];
+
+    if (mode === 'code') {
+      if (/\s/.test(ch)) {
+        i++;
+        continue;
+      }
+      if (ch === '/' && src[i + 1] === '/') {
+        const nl = src.indexOf('\n', i);
+        i = nl === -1 ? n : nl + 1;
+        continue;
+      }
+      if (ch === '/' && src[i + 1] === '*') {
+        const end = src.indexOf('*/', i + 2);
+        if (end === -1) {
+          unterminated = { kind: 'comment', start: i };
+          break;
+        }
+        i = end + 2;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        const end = skipQuoted(src, i);
+        if (end === -1) {
+          unterminated = { kind: 'string', start: i };
+          break;
+        }
+        i = end;
+        prevSig = '"';
+        prevWord = '';
+        continue;
+      }
+      if (ch === '`') {
+        const end = skipTemplate(src, i);
+        if (end === -1) {
+          unterminated = { kind: 'template', start: i };
+          break;
+        }
+        i = end;
+        prevSig = '"';
+        prevWord = '';
+        continue;
+      }
+      if (ch === '(' || ch === '[' || ch === '{') {
+        brackets.push({ ch, index: i, jsxExpr: false, returnMode: null });
+        prevSig = ch;
+        prevWord = '';
+        i++;
+        continue;
+      }
+      if (ch === ')' || ch === ']' || ch === '}') {
+        const top = brackets[brackets.length - 1];
+        if (!top || closerOf(top.ch) !== ch) {
+          mismatch = {
+            expected: top ? closerOf(top.ch) : ch,
+            actual: ch,
+            index: i,
+          };
+          break;
+        }
+        brackets.pop();
+        if (top.jsxExpr && top.returnMode) mode = top.returnMode;
+        prevSig = ch;
+        prevWord = '';
+        i++;
+        continue;
+      }
+      if (ch === '<' && looksLikeJsxStart(src, i, prevSig, prevWord)) {
+        const head = readTagHead(src, i);
+        if (head) {
+          pendingTags.push({ tag: head.tag, start: i, parentMode: 'code' });
+          mode = 'jsxTag';
+          i = head.next;
+          prevSig = '';
+          prevWord = '';
+          continue;
+        }
+      }
+      if (WORD_CHAR.test(ch)) {
+        const before = prevSig;
+        let j = i;
+        while (j < n && WORD_CHAR.test(src[j])) j++;
+        const word = src.slice(i, j);
+        prevWord = word;
+        prevSig = src[j - 1];
+        const isObjectKey =
+          (before === '{' || before === ',') && nextNonSpaceChar(src, j) === ':';
+        if (isIdentStart(word[0]) && before !== '.' && !isObjectKey) {
+          identifiers.push({ name: word, index: i });
+        }
+        i = j;
+        continue;
+      }
+      prevSig = ch;
+      prevWord = '';
+      i++;
+      continue;
+    }
+
+    if (mode === 'jsxTag') {
+      if (/\s/.test(ch)) {
+        i++;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        const end = skipQuoted(src, i);
+        if (end === -1) {
+          unterminated = { kind: 'string', start: i };
+          break;
+        }
+        i = end;
+        continue;
+      }
+      if (ch === '{') {
+        brackets.push({ ch: '{', index: i, jsxExpr: true, returnMode: 'jsxTag' });
+        mode = 'code';
+        prevSig = '{';
+        prevWord = '';
+        i++;
+        continue;
+      }
+      if (ch === '>') {
+        const pending = pendingTags.pop();
+        if (!pending) {
+          i++;
+          continue;
+        }
+        let k = i - 1;
+        while (k > 0 && /\s/.test(src[k])) k--;
+        const selfClosing = src[k] === '/';
+        if (selfClosing) {
+          const parent = jsxStack[jsxStack.length - 1];
+          if (parent && pending.parentMode === 'jsxChildren') parent.closedChild = true;
+          mode = pending.parentMode;
+        } else {
+          jsxStack.push({
+            tag: pending.tag,
+            start: pending.start,
+            parentMode: pending.parentMode,
+            closedChild: false,
+          });
+          mode = 'jsxChildren';
+        }
+        i++;
+        continue;
+      }
+      if (isIdentStart(ch)) {
+        let j = i;
+        while (j < n && TAG_CHAR.test(src[j])) j++;
+        if (src.slice(i, j) === 'className') {
+          classNameAttributes.push(i);
+        }
+        i = j;
+        continue;
+      }
+      i++;
+      continue;
+    }
+
+    // mode === 'jsxChildren'
+    if (ch === '<') {
+      if (src[i + 1] === '/') {
+        const gt = src.indexOf('>', i + 2);
+        if (gt === -1) {
+          partialTagStart = i;
+          break;
+        }
+        const rawName = src.slice(i + 2, gt).trim();
+        const top = jsxStack[jsxStack.length - 1];
+        if (!top || top.tag !== rawName) {
+          mismatch = {
+            expected: top ? top.tag : '',
+            actual: rawName,
+            index: i,
+          };
+          break;
+        }
+        jsxStack.pop();
+        const parent = jsxStack[jsxStack.length - 1];
+        if (parent) parent.closedChild = true;
+        mode = top.parentMode;
+        i = gt + 1;
+        continue;
+      }
+      const head = readTagHead(src, i);
+      if (head) {
+        pendingTags.push({ tag: head.tag, start: i, parentMode: 'jsxChildren' });
+        mode = 'jsxTag';
+        i = head.next;
+        continue;
+      }
+      i++;
+      continue;
+    }
+
+    if (ch === '{') {
+      brackets.push({ ch: '{', index: i, jsxExpr: true, returnMode: 'jsxChildren' });
+      mode = 'code';
+      prevSig = '{';
+      prevWord = '';
+      i++;
+      continue;
+    }
+    i++;
+  }
+
+  const pendingTop = pendingTags[pendingTags.length - 1];
+  if (pendingTop && partialTagStart === null) {
+    partialTagStart = pendingTop.start;
+  }
+
+  return {
+    mode,
+    brackets,
+    jsxStack,
+    identifiers,
+    classNameAttributes,
+    partialTagStart,
+    unterminated,
+    mismatch,
+  };
+}
+
+/** 去掉尾部悬空的操作符/逗号，避免拼出 `foo(1,)`、`a +}` 这类非法补全。 */
+export function trimDangling(text: string): string {
+  let out = text.replace(/\s+$/, '');
+  for (let k = 0; k < 8; k++) {
+    const before = out;
+    if (out.endsWith('=>')) {
+      out = out.slice(0, -2).replace(/\s+$/, '');
+      continue;
+    }
+    out = out.replace(/[,\s]+$/, '');
+    out = out.replace(/[+\-*/%&|^!?=:.]+$/, '');
+    out = out.replace(/\s+$/, '');
+    if (out === before) break;
+  }
+  return out;
+}
+
+function statementBoundary(src: string, pos: number): number {
+  for (let i = pos - 1; i >= 0; i--) {
+    const ch = src[i];
+    if (ch === '\n' || ch === ';' || ch === '{' || ch === '}') return i + 1;
+  }
+  return 0;
+}
+
+function cutFor(src: string, scan: ScanState): number | null {
+  if (scan.partialTagStart !== null) return scan.partialTagStart;
+  if (scan.unterminated) {
+    for (let k = scan.brackets.length - 1; k >= 0; k--) {
+      if (scan.brackets[k].jsxExpr) return scan.brackets[k].index;
+    }
+    return statementBoundary(src, scan.unterminated.start);
+  }
+  const innermost = scan.brackets[scan.brackets.length - 1];
+  if (innermost) return innermost.index;
+  if (scan.jsxStack.length > 0) return scan.jsxStack[scan.jsxStack.length - 1].start;
+  return null;
+}
+
+function tryClose(src: string, scan: ScanState): string | null {
+  if (scan.partialTagStart !== null || scan.unterminated) return null;
+
+  let state = scan;
+  let base = src;
+  const insideJsxExpr = state.brackets.some((b) => b.jsxExpr);
+
+  // 正在写的元素（还没有任何完整子元素）整块丢掉；只给父级补闭合
+  if (!insideJsxExpr && state.mode === 'jsxChildren' && state.jsxStack.length > 0) {
+    const top = state.jsxStack[state.jsxStack.length - 1];
+    if (!top.closedChild) {
+      base = src.slice(0, top.start);
+      const rescan = scanSource(base);
+      if (rescan.mismatch) return null;
+      state = rescan;
+    }
+  }
+
+  // 括号与 JSX 元素按“谁开得更晚谁先关”合并排序；
+  // 单独分开拼会把 return (...) 的右括号排到 </Stack> 后面。
+  const closers: Array<{ position: number; text: string }> = [];
+  for (const bracket of state.brackets) {
+    closers.push({ position: bracket.index, text: closerOf(bracket.ch) });
+  }
+  for (const element of state.jsxStack) {
+    closers.push({
+      position: element.start,
+      text: element.tag ? `</${element.tag}>` : '</>',
+    });
+  }
+  if (closers.length === 0) return null;
+  closers.sort((a, b) => b.position - a.position);
+  return trimDangling(base) + closers.map((closer) => closer.text).join('');
+}
+
+function hasClosedJsx(source: string): boolean {
+  return /<\/[A-Za-z>]|\/>/.test(source);
+}
+
+/**
+ * 由完整到更残缺依次产出可编译候选：
+ * 1) 优先“丢掉正在写的子元素 + 补父级闭合标签”；
+ * 2) 若不合法，再往回砍一层继续尝试。
+ */
+export function* completionCandidates(source: string): Generator<string> {
+  const originalHasJsx = /<[A-Za-z>]/.test(source);
+  let current = source;
+
+  for (let depth = 0; depth < 16 && current.trim(); depth++) {
+    const scan = scanSource(current);
+    if (scan.mismatch) return;
+
+    const closed = tryClose(current, scan);
+    if (closed && closed !== current && (!originalHasJsx || hasClosedJsx(closed))) {
+      yield closed;
+    }
+
+    const cut = cutFor(current, scan);
+    if (cut === null || cut <= 0) return;
+    const next = trimDangling(current.slice(0, cut));
+    if (!next || next.length >= current.length) return;
+    current = next;
+  }
+}

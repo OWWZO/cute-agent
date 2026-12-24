@@ -34,7 +34,8 @@ export function resolveDark(pref: ThemePreference): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
-/** 同时翻 dark class（Tailwind/token）与 data-theme（OpenUI/github-markdown）。
+/** 同时翻 dark class（Tailwind/token）、data-theme（自研组件）与
+ * data-openui-theme（旧 OpenUI 组件）。
  * animate=true 且实际明暗变化时整屏 250ms 交叉过渡：优先 View
  * Transitions 快照（合成器播放），不支持时挂临时 data-theme-switching
  * 给全站颜色 transition 兜底。首屏 init 不动画，reduced-motion 瞬切。 */
@@ -51,6 +52,7 @@ export function applyTheme(
   const flip = () => {
     root.classList.toggle("dark", dark);
     root.dataset.theme = dark ? "dark" : "light";
+    root.dataset.openuiTheme = dark ? "dark" : "light";
     root.style.colorScheme = dark ? "dark" : "light";
   };
   if (crossfade) {

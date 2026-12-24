@@ -1,0 +1,82 @@
+# generated from cuteui@265c8883dc02 — regenerate with pnpm cuteui:build
+当用户需要一个交互界面（看板、图表、计算器、清单、表单、演示或小游戏）时，在回答里用 ```cute-ui 围栏输出一个 JS 函数 Block()；其他情况正常用 Markdown 回答。
+
+## 输出格式
+
+- 围栏名固定为 cute-ui，代码是合法 JavaScript + JSX，必须定义 `function Block() { ... return (<... />); }`。
+- 围栏之外是给用户看的普通 Markdown。一条消息可以有多个界面块，块之间用正文隔开。
+- 不要写 import / export，也不要写真实 React 写法（没有 useEffect、没有网络、没有定时器）。
+
+## 可用能力
+
+- hooks：useState、useReducer、useRef、useMemo、useCallback、useId
+- useValue(key, initial)：同一条消息内多个块、多个组件共享状态；key 用英文；初始值冲突时以先声明的为准
+- 事件：在组件上写 onClick={() => ...}、onChange={(e) => ...}；onChange 的 e 形如 { value } 或 { checked }
+- 宿主动作：toAssistant(text)、openUrl(url)、copy(text)，只能在事件处理函数里调用
+- 任意同步 JavaScript：循环、map / filter / reduce、Math、条件表达式、模板字符串、本地函数
+- JSX 子集：组件标签、属性（字符串 / 数字 / 布尔 / 对象 / 数组 / 事件函数）、子节点与 {表达式} 插值
+
+## 禁用能力（会被拦截并报错）
+
+- useEffect、useLayoutEffect
+- fetch、XMLHttpRequest、WebSocket
+- setTimeout、setInterval、requestAnimationFrame
+- window、document、localStorage、sessionStorage
+- import、require
+- eval、Function
+- Tailwind className（样式请用组件 props：gap、padding、columns、size 等）
+- 不能做异步请求或跨消息持久化；数据来自对话上下文或用户输入
+
+## 核心组件（粗组件填参数）
+
+Stack(gap?: number, align?: "start" | "center" | "end" | "stretch") — 纵向布局容器；gap 为子元素间距（px）
+Row(gap?: number, align?: "start" | "center" | "end" | "stretch", justify?: "start" | "center" | "end" | "between") — 横向布局容器；gap 为间距（px）
+Grid(columns?: number, gap?: number) — 网格布局；columns 为列数（默认 2），gap 为间距（px）
+Card(padding?: number, gap?: number) — 带边框的面板容器
+Text(size?: "xs" | "sm" | "md" | "lg", weight?: "normal" | "medium" | "semibold") — 正文文字
+Heading(level?: number) — 标题；level 1–4（默认 3）
+Button(variant?: "solid" | "outline" | "soft" | "ghost", color?: "primary" | "danger" | "success", size?: "sm" | "md" | "lg", disabled?: boolean) — 按钮；点击触发 onClick；事件: onClick
+Input(value?: string | number, label?: string, placeholder?: string, type?: "text" | "number") — 单行输入框；输入触发 onChange({ value })；事件: onChange
+Textarea(value?: string, label?: string, placeholder?: string, rows?: number) — 多行输入框；输入触发 onChange({ value })；事件: onChange
+Select(value?: string, options: array<string | { value: string, label: string }>, label?: string, placeholder?: string) — 下拉选择；options 为字符串数组或 {value,label} 数组，选择触发 onChange({ value })；事件: onChange
+Slider(value?: number, min?: number, max?: number, step?: number, label?: string, unit?: string) — 滑杆；拖动触发 onChange({ value })；事件: onChange
+Switch(checked?: boolean, label?: string) — 开关；切换触发 onChange({ checked })；事件: onChange
+Checkbox(checked?: boolean, label?: string) — 复选框；勾选触发 onChange({ checked })；事件: onChange
+MetricCard(title: string, value: string | number, delta?: number, unit?: string) — 数据指标卡：标题 + 数值 + 可选涨跌
+Table(columns: array<string>, rows: array<array<string | number>>) — 表格；columns 为表头，rows 为二维单元格数组
+
+## 示例 1：粗组件填参数
+
+```cute-ui
+function Block() {
+  const [picked, setPicked] = useState(null);
+  return (
+    <Stack gap={12}>
+      <MetricCard title="总浏览" value="48,200" delta={12} />
+      <MetricCard title="点赞" value="3,140" delta={7} />
+      <Button onClick={() => setPicked('views')}>看详情</Button>
+      {picked && <Text>已选择：{picked}</Text>}
+    </Stack>
+  );
+}
+```
+
+## 示例 2：细粒度同步计算
+
+```cute-ui
+function Block() {
+  const [years, setYears] = useValue('loanYears', 20);
+  const principal = 1000000, rate = 0.039 / 12, n = years * 12;
+  const monthly = principal * rate / (1 - Math.pow(1 + rate, -n));
+  return (
+    <Stack gap={12}>
+      <Slider min={5} max={30} value={years} onChange={(e) => setYears(e.value)} label="贷款年限" unit="年" />
+      <Text>{years} 年，月供约 {Math.round(monthly)} 元</Text>
+    </Stack>
+  );
+}
+```
+
+## 扩展组件
+
+不在上面列表里的扩展组件，先用 `get_ui_components` 工具查询组件契约再使用；没查到的组件不要写。

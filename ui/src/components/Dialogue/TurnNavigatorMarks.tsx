@@ -437,7 +437,7 @@ export const TurnNavigatorMarks: FC<{
       className={cn(
         "pointer-events-auto absolute right-0 top-1/2 max-h-[calc(100%-2rem)] -translate-y-1/2 overflow-y-auto rounded-xl border border-transparent",
         expanded
-          ? "w-[280px] border-chat-border bg-chat-surface/98 shadow-lg backdrop-blur-xl"
+          ? "w-[280px] border-chat-border bg-chat-surface/98 shadow-lg"
           : "w-9 bg-chat-surface/72"
       )}
     >

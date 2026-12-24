@@ -86,6 +86,7 @@
 - [`architecture/auth-and-authorization.md`](architecture/auth-and-authorization.md)：认证、资源 owner 与外部访问安全
 - [`architecture/llm-invocation-and-prompt.md`](architecture/llm-invocation-and-prompt.md)：模型调用、Prompt 与失败恢复
 - [`architecture/openui-protocol.md`](architecture/openui-protocol.md)：OpenUI / GenUI 协议与修复
+- [`architecture/cute-ui-runtime.md`](architecture/cute-ui-runtime.md)：Cute UI JS 运行时、组件注册、诊断与 Autofix 契约
 - [`architecture/evaluation-gates-and-benchmarks.md`](architecture/evaluation-gates-and-benchmarks.md)：评测门禁与 Benchmark 契约
 - [`architecture/workspace-and-artifacts.md`](architecture/workspace-and-artifacts.md)：工作区、产物与预览体系
 - [`architecture/ledger-reconciliation.md`](architecture/ledger-reconciliation.md)：孤儿运行对账与启动恢复

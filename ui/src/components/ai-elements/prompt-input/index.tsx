@@ -631,7 +631,7 @@ export const PromptInput = ({
         ref={formRef}
         {...props}
       >
-        <InputGroup className="overflow-hidden border-0 bg-transparent shadow-none backdrop-blur-none hover:bg-transparent focus-within:bg-transparent">
+        <InputGroup className="overflow-hidden border-0 bg-transparent shadow-none hover:bg-transparent focus-within:bg-transparent">
           {children}
         </InputGroup>
         {dragActive ? (

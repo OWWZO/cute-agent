@@ -68,7 +68,7 @@ export default function ReadingControls({ compact = false }: { compact?: boolean
           aria-label="切换深浅色主题"
           value={theme}
           onChange={(event) => setTheme(event.target.value as HotspotTheme)}
-          className="h-8 appearance-none rounded-full border border-card-border bg-surface pl-7 pr-2 text-ui-caption text-foreground-subtle outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-action"
+          className="h-8 appearance-none rounded-full border border-card-border bg-surface pl-7 pr-2 text-ui-caption text-foreground-subtle outline-none hover:text-foreground focus-visible:shadow-[var(--focus-ring)]"
         >
           {Object.entries(THEME_LABELS).map(([value, label]) => (
             <option key={value} value={value}>
@@ -87,7 +87,7 @@ export default function ReadingControls({ compact = false }: { compact?: boolean
             aria-label="切换阅读字体"
             value={font}
             onChange={(event) => setFont(event.target.value as HotspotFont)}
-            className="h-8 appearance-none rounded-full border border-card-border bg-surface pl-7 pr-2 text-ui-caption text-foreground-subtle outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-action"
+            className="h-8 appearance-none rounded-full border border-card-border bg-surface pl-7 pr-2 text-ui-caption text-foreground-subtle outline-none hover:text-foreground focus-visible:shadow-[var(--focus-ring)]"
           >
             {Object.entries(FONT_LABELS).map(([value, label]) => (
               <option key={value} value={value}>

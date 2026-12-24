@@ -111,6 +111,12 @@ autobots:
     # 生产由 application-prod.yml 显式覆盖为 false。
     subagent-isolated-session: true
   autoagent:
+    # UI 协议开关：默认走 JS 链路 cuteui；回滚旧 OpenUI 时设 CUTE_UI_PROTOCOL=openui。
+    ui-protocol: ${CUTE_UI_PROTOCOL:cuteui}
+    cuteui:
+      repair:
+        # JS 修复会调用模型；默认关闭，需要自动修复时设 CUTE_UI_REPAIR_ENABLED=true。
+        enabled: ${CUTE_UI_REPAIR_ENABLED:false}
     # 单次 LLM 工具调用业务超时，单位秒；10 分钟响应建议至少配置为 1200
     llm-timeout-seconds: 1200
 

@@ -1,6 +1,7 @@
 package org.wwz.ai.domain.agent.runtime.prompt;
 
 import org.apache.commons.lang3.StringUtils;
+import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentDefinition;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
@@ -69,9 +70,12 @@ public final class PromptAssembler {
         add(sections, names, "benchmarkContract", effective.getBenchmarkContract());
 
         String systemPrompt = join(sections);
-        if (effective.isIncludeOpenUiProtocol()) {
+        if (effective.getUiProtocol() == UiProtocolMode.OPENUI) {
             systemPrompt = AgentPrompt.ensureOpenUiProtocol(systemPrompt);
             names.add("openUiProtocol");
+        } else if (effective.getUiProtocol() == UiProtocolMode.CUTEUI) {
+            systemPrompt = AgentPrompt.ensureCuteUiProtocol(systemPrompt);
+            names.add("cuteUiProtocol");
         }
         String hash = sha256(systemPrompt);
         String version = VERSION_PREFIX + ":" + hash.substring(0, 12);
@@ -133,6 +137,7 @@ public final class PromptAssembler {
                 .includeBackgroundTaskGuidance(agentDispatchAvailable)
                 .includeParallelToolGuidance(multipleTools)
                 .includeWorkspaceGuidance(workspaceAvailable)
+                .uiProtocol(role == AgentExecutionRole.WORKER ? UiProtocolMode.NONE : configuredUiProtocol(context))
                 .includeUserFacingReplyContract(true);
     }
 
@@ -150,10 +155,15 @@ public final class PromptAssembler {
         if (role == AgentExecutionRole.COORDINATOR) {
             builder.includeAgentDispatchGuidance(true);
         }
-        if (role == AgentExecutionRole.MAIN || role == AgentExecutionRole.COORDINATOR) {
-            builder.includeOpenUiProtocol(true);
-        }
         return assemble(builder.build());
+    }
+
+    private static UiProtocolMode configuredUiProtocol(AgentContext context) {
+        if (context == null || context.getRuntimeDependencies() == null) {
+            return UiProtocolMode.OPENUI;
+        }
+        CuteConfig config = context.getRuntimeDependencies().getCuteConfig();
+        return config == null ? UiProtocolMode.OPENUI : config.getUiProtocolMode();
     }
 
     /**
