@@ -1217,13 +1217,6 @@ body:lang(zh), :lang(zh) body { line-height: 1.7; }
     from { opacity: 0; transform: translateY(-2px); }
     to { opacity: 1; transform: translateY(0); }
   }
-  .cute-checkbox-indicator {
-    animation: cute-check-in var(--duration-fast) var(--ease-spring);
-  }
-  @keyframes cute-check-in {
-    from { opacity: 0; transform: scale(0.5); }
-    to { opacity: 1; transform: scale(1); }
-  }
   .cute-composer-bar-enter {
     animation: cute-composer-bar-in var(--duration-quick) var(--ease-out) both;
   }
@@ -1308,7 +1301,6 @@ body:lang(zh), :lang(zh) body { line-height: 1.7; }
     .cute-icon-swap,
     .cute-count-pop,
     .cute-inline-error-in,
-    .cute-checkbox-indicator,
     .cute-composer-bar-enter,
     .cute-approval-pop {
       animation: none;

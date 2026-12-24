@@ -287,4 +287,34 @@ html[data-page-hidden="true"] [class*="orb-"] {
   content-visibility: auto;
   contain-intrinsic-size: auto 240px;
 }
+/*
+ * Switch thumb 按压拉伸（iOS 手感）：按下时 thumb 沿轨道方向拉长，
+ * checked 态锚定右缘（translate 同步回收拉长量，右缘不溢出轨道）。
+ * default 22→28px，sm 12→16px；松手 spring 回弹到圆点。
+ */
+.cute-switch:active:not(:disabled)[data-size="default"] .cute-switch-thumb {
+  width: 28px;
+}
+.cute-switch:active:not(:disabled)[data-size="default"][data-state="checked"]
+  .cute-switch-thumb {
+  transform: translateX(calc(100% - 14px));
+}
+.cute-switch:active:not(:disabled)[data-size="sm"] .cute-switch-thumb {
+  width: 16px;
+}
+.cute-switch:active:not(:disabled)[data-size="sm"][data-state="checked"]
+  .cute-switch-thumb {
+  transform: translateX(calc(100% - 10px));
+}
+@media (prefers-reduced-motion: reduce) {
+  .cute-switch:active:not(:disabled)[data-size="default"] .cute-switch-thumb {
+    width: 22px;
+  }
+  .cute-switch:active:not(:disabled)[data-size="sm"] .cute-switch-thumb {
+    width: 12px;
+  }
+  .cute-switch:active:not(:disabled)[data-state="checked"] .cute-switch-thumb {
+    transform: translateX(calc(100% - 2px));
+  }
+}
 }
