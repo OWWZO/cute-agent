@@ -30,7 +30,7 @@ export const DURATION = {
   reduced: 0.12,
   /** P2：主题切换整屏颜色交叉过渡（临时 data-theme-switching 类驱动）。 */
   theme: 0.25,
-  /** P2：关键数字滚动（上下文百分比/Token/复盘指标）统一一档。 */
+  /** P2：关键数字滚动（上下文大面板 Token/复盘指标）统一一档；角标不翻滚。 */
   digit: 0.3,
   /** P2：图片 blur-up 渐显（blur 20→0 + scale 1.02→1），登记特例档。 */
   imageReveal: 0.6,
@@ -221,19 +221,19 @@ export const FLIP_TRANSITION: Transition = {
 };
 
 /**
- * ContextMeter 数字滚动：带轻微过冲的专用节奏（数值翻转要读得出方向），
- * 时长走 DURATION.digit（300ms，P2 与复盘指标/百分比统一）；reduced
- * 时组件直接渲染静态数字，不走这套预设。
+ * ContextMeter 大面板数字滚动（问题 4）：只留 transform/opacity 的
+ * 平稳翻转——去过冲曲线、去逐位交错、去 blur；时长走 DURATION.digit
+ * （300ms，与复盘指标统一），曲线收敛到语义 EASE_OUT。角标不翻滚
+ * （tabular-nums 瞬换）；reduced 时组件直接渲染静态数字。
  */
 export const DIGIT_ROLL_TRANSITION: Transition = {
   duration: DURATION.digit,
-  ease: [0.34, 1.45, 0.64, 1],
+  ease: EASE_OUT,
 };
 export const DIGIT_EXIT_TRANSITION: Transition = {
   duration: DURATION.feedback,
   ease: EASE_OUT,
 };
-export const DIGIT_STAGGER_SECONDS = 0.03;
 
 /** 列表进场交错延迟：步进与封顶都从这里取，组件不散写。 */
 export const staggerDelay = (index: number, step = 0.04, cap = 0.24) =>

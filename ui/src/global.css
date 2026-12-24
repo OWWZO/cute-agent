@@ -935,17 +935,42 @@ body {
 @starting-style {
   .apple-dialog-enter { opacity: 0; transform: scale(0.97); }
 }
-/* 命令面板进入：scale .98 + translateY(-8px) 弹簧（高频召唤层，
-   比普通 dialog 的 380ms 更跟手；关闭走下方 150ms 反向退出，Esc 可中断）。 */
+/* 命令面板（问题 9，高频召唤）：去位移、去缩放，进场只极短淡入
+   （fast 档），退出 layer-exit 克制收尾；保活挂载时关闭态靠
+   opacity/visibility 隐藏，列表不重建。animation:none 压掉
+   DialogContent 的 data-closed zoom-out，退出也不缩放。 */
 .cute-command-dialog {
-  transition: opacity var(--duration-dropdown) var(--ease-spring),
-    transform var(--duration-dropdown) var(--ease-spring);
+  animation: none;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+/* 双类抬特异性，压过下方 .apple-dialog-enter[data-state="closed"] 的 transition-duration */
+.cute-command-dialog.apple-dialog-enter[data-state="closed"] {
+  opacity: 0;
+  visibility: hidden;
+  /* Radix DismissableLayer 给打开态写内联 pointer-events:auto，
+     保活关闭态必须压过它。 */
+  pointer-events: none !important;
+  transition: opacity var(--duration-layer-exit) var(--ease-out),
+    visibility 0s linear var(--duration-layer-exit);
 }
 @starting-style {
   .cute-command-dialog {
     opacity: 0;
-    transform: translateY(-8px) scale(0.98);
   }
+}
+/* 命令面板遮罩与面板同语言：极短淡入、克制退出，不走 modal 380ms。 */
+.cute-command-overlay {
+  animation: none;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+.cute-command-overlay.apple-dialog-overlay[data-state="closed"] {
+  opacity: 0;
+  visibility: hidden;
+  /* Radix DismissableLayer 给打开态写内联 pointer-events:auto，
+     保活关闭态必须压过它。 */
+  pointer-events: none !important;
+  transition: opacity var(--duration-layer-exit) var(--ease-out),
+    visibility 0s linear var(--duration-layer-exit);
 }
 /* 退出短于进场：380ms 进场、150ms 退出（与浮层 layerExit 同档），
    命令面板等高频开/关不再粘。遮罩同步。 */

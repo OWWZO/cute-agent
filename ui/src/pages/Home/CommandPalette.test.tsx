@@ -45,3 +45,21 @@ describe("CommandPalette sessions 模式", () => {
     expect(filterPaletteCommands(commands, "")).toHaveLength(2);
   });
 });
+
+describe("CommandPalette 保活与焦点（问题 9）", () => {
+  it("未打开且未预载时不挂载列表", () => {
+    const html = renderToStaticMarkup(
+      <CommandPalette
+        open={false}
+        onOpenChange={() => {}}
+        commands={[{ id: "new-chat", label: "新建任务", run: () => {} }]}
+        recentSessions={[session]}
+        searchResults={null}
+        searchLoading={false}
+        onSearchSessions={() => {}}
+        onSelectSession={() => {}}
+      />
+    );
+    expect(html).toBe("");
+  });
+});

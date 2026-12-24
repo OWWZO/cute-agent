@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FC } from "react";
+import { useEffect, useMemo, useRef, useState, type FC } from "react";
 import { formatWorkDuration, parseTimestampMs } from "@/lib/workDuration";
 import { AnimatedOrb } from "@/components/chat/AnimatedOrb";
 
@@ -13,19 +13,37 @@ export type TurnStageRow = {
 };
 
 /**
+ * 阶段四档（问题 3 文案驻留）：只有档位切换才配淡入，计数与
+ * 工具名不配整段重播动画。working 是尚无行产出时的兜底档，
+ * 文案仍是「工作中」，不改既有口径。
+ */
+export type TurnStagePhase =
+  | "waiting"
+  | "thinking"
+  | "tools"
+  | "reply"
+  | "working";
+
+export interface TurnStage {
+  phase: TurnStagePhase;
+  /** 主文案：阶段名，或工具档下的真实工具名/并行计数。 */
+  headline: string;
+  /** 已完成真实终态工具步数，单独 tabular-nums 静更，不进 headline。 */
+  doneTools: number;
+  /** 单个真实工具名（有才有）；驻留合并只对它生效。 */
+  toolName?: string;
+}
+
+/**
  * 阶段文案从真实行状态推导，不假轮换、不编百分比：
  * 等待确认 > 子 Agent > 并行/单个工具（带真实工具名）> 思考 > 生成回复。
  * 已完成步数只数真实终态工具行。
  */
-export function resolveTurnStageLabel(options: {
+export function resolveTurnStage(options: {
   rows: readonly TurnStageRow[];
   status?: string;
   conclusionStreaming?: boolean;
-}): string {
-  if (options.status === "WAITING_INPUT") return "等待输入";
-  const running = options.rows.filter(
-    (row) => (row.status || "").toUpperCase() === "RUNNING"
-  );
+}): TurnStage {
   const doneTools = options.rows.filter(
     (row) =>
       row.kind === "toolCall" &&
@@ -33,31 +51,276 @@ export function resolveTurnStageLabel(options: {
         (row.status || "").toUpperCase()
       )
   ).length;
-  const doneSuffix = doneTools > 0 ? `（已完成 ${doneTools} 步）` : "";
-  if (running.some((row) => row.kind === "hitl")) return "等待确认";
+  if (options.status === "WAITING_INPUT") {
+    return { phase: "waiting", headline: "等待输入", doneTools };
+  }
+  const running = options.rows.filter(
+    (row) => (row.status || "").toUpperCase() === "RUNNING"
+  );
+  if (running.some((row) => row.kind === "hitl")) {
+    return { phase: "waiting", headline: "等待确认", doneTools };
+  }
   const runningAgents = running.filter((row) => row.kind === "subagent");
   if (runningAgents.length > 1) {
-    return `${runningAgents.length} 个子 Agent 运行中${doneSuffix}`;
+    return {
+      phase: "tools",
+      headline: `${runningAgents.length} 个子 Agent 运行中`,
+      doneTools,
+    };
   }
   if (runningAgents.length === 1) {
     const label = runningAgents[0].agentLabel?.trim();
-    return label
-      ? `子 Agent 运行中 · ${label}${doneSuffix}`
-      : `子 Agent 运行中${doneSuffix}`;
+    return {
+      phase: "tools",
+      headline: label ? `子 Agent 运行中 · ${label}` : "子 Agent 运行中",
+      doneTools,
+    };
   }
   const runningTools = running.filter((row) => row.kind === "toolCall");
   if (runningTools.length > 1) {
-    return `${runningTools.length} 个工具并行中${doneSuffix}`;
+    return {
+      phase: "tools",
+      headline: `${runningTools.length} 个工具并行中`,
+      doneTools,
+    };
   }
   if (runningTools.length === 1) {
     const name = runningTools[0].toolName?.trim();
-    return name ? `正在运行 ${name}${doneSuffix}` : `调用工具中${doneSuffix}`;
+    return name
+      ? {
+          phase: "tools",
+          headline: `正在运行 ${name}`,
+          doneTools,
+          toolName: name,
+        }
+      : { phase: "tools", headline: "调用工具中", doneTools };
   }
   if (running.some((row) => row.kind === "reasoning")) {
-    return `思考中${doneSuffix}`;
+    return { phase: "thinking", headline: "思考中", doneTools };
   }
-  if (options.conclusionStreaming) return "生成回复中";
-  return "工作中";
+  if (options.conclusionStreaming) {
+    return { phase: "reply", headline: "生成回复中", doneTools };
+  }
+  return { phase: "working", headline: "工作中", doneTools };
+}
+
+/** 兼容旧调用方的整串文案：计数后缀口径与改造前一致。 */
+export function resolveTurnStageLabel(options: {
+  rows: readonly TurnStageRow[];
+  status?: string;
+  conclusionStreaming?: boolean;
+}): string {
+  const stage = resolveTurnStage(options);
+  const showDone =
+    stage.doneTools > 0 &&
+    (stage.phase === "tools" || stage.phase === "thinking");
+  return showDone
+    ? `${stage.headline}（已完成 ${stage.doneTools} 步）`
+    : stage.headline;
+}
+
+/** 工具名最小驻留：600ms 内连续切换不逐个点名，合并计数。 */
+export const STAGE_DETAIL_DWELL_MS = 600;
+
+export function mergedStepLabel(stepCount: number): string {
+  return `正在执行 ${stepCount} 个步骤`;
+}
+
+export interface StageDwellState {
+  phase: TurnStagePhase;
+  /** 当前屏幕上显示的主文案（可能是合并计数）。 */
+  displayed: string;
+  /** 最新真实主文案，驻留到期后落到它。 */
+  latest: string;
+  /** displayed 开始显示的时刻 ms。 */
+  shownAt: number;
+  /** 本驻留窗口内真实到达的步骤数（含窗口首个）。 */
+  stepCount: number;
+  merged: boolean;
+  /** 最新文案是否单个工具名（可合并）；计数类文案只驻留不合并。 */
+  latestMergeable: boolean;
+  /** 当前 displayed 是否单个工具名。 */
+  displayedMergeable: boolean;
+  /** 工具档驻留未满时挂起的下一档（working/thinking），到期才切。 */
+  pendingPhase?: TurnStagePhase;
+}
+
+function freshDwell(stage: TurnStage, now: number): StageDwellState {
+  return {
+    phase: stage.phase,
+    displayed: stage.headline,
+    latest: stage.headline,
+    shownAt: now,
+    stepCount: 1,
+    merged: false,
+    latestMergeable: Boolean(stage.toolName),
+    displayedMergeable: Boolean(stage.toolName),
+  };
+}
+
+/**
+ * 驻留状态机（纯函数，now 注入便于单测）：
+ * - 档位切换立即落定（淡入由渲染层 key=phase 承担）；
+ * - 同档工具名在 600ms 内连续切换：合并为「正在执行 N 个步骤」，
+ *   N 是窗口内真实到达的步骤数，窗口内后续切换只静默更新计数；
+ * - 并行/子 Agent 等计数类文案不合并成步骤数，只驻留后静默换字；
+ * - 驻留到期（flushAt）落到最新真实文案。
+ */
+export function advanceStageDwell(
+  previous: StageDwellState | null,
+  stage: TurnStage,
+  now: number
+): { state: StageDwellState; flushAt: number | null } {
+  if (!previous) {
+    return { state: freshDwell(stage, now), flushAt: null };
+  }
+  if (previous.phase !== stage.phase) {
+    // 工具名闪现治理：工具档显示未满 600ms 就切回工作/思考档时，
+    // 先驻留满 600ms 再切，避免工具名一闪而过；生成回复与等待
+    // 确认是用户要立刻知道的状态，永远立即落定。
+    if (
+      previous.phase === "tools" &&
+      (stage.phase === "working" || stage.phase === "thinking") &&
+      now - previous.shownAt < STAGE_DETAIL_DWELL_MS
+    ) {
+      return {
+        state: {
+          ...previous,
+          latest: stage.headline,
+          latestMergeable: false,
+          pendingPhase: stage.phase,
+        },
+        flushAt: previous.shownAt + STAGE_DETAIL_DWELL_MS,
+      };
+    }
+    return { state: freshDwell(stage, now), flushAt: null };
+  }
+  if (stage.headline === previous.latest) {
+    return {
+      state: previous,
+      flushAt: previous.merged || previous.latest !== previous.displayed
+        ? previous.shownAt + STAGE_DETAIL_DWELL_MS
+        : null,
+    };
+  }
+  const mergeable = Boolean(stage.toolName);
+  const elapsed = now - previous.shownAt;
+  if (elapsed >= STAGE_DETAIL_DWELL_MS) {
+    return { state: freshDwell(stage, now), flushAt: null };
+  }
+  if (previous.merged) {
+    const stepCount = previous.stepCount + 1;
+    return {
+      state: {
+        ...previous,
+        pendingPhase: undefined,
+        latest: stage.headline,
+        stepCount,
+        displayed: mergedStepLabel(stepCount),
+        latestMergeable: mergeable,
+      },
+      flushAt: previous.shownAt + STAGE_DETAIL_DWELL_MS,
+    };
+  }
+  if (mergeable && previous.displayedMergeable) {
+    const stepCount = previous.stepCount + 1;
+    return {
+      state: {
+        ...previous,
+        pendingPhase: undefined,
+        latest: stage.headline,
+        stepCount,
+        merged: true,
+        displayed: mergedStepLabel(stepCount),
+        shownAt: now,
+        latestMergeable: mergeable,
+      },
+      flushAt: now + STAGE_DETAIL_DWELL_MS,
+    };
+  }
+  // 计数类文案：驻留当前显示，到期静默换到最新，不编步骤数。
+  return {
+    state: {
+      ...previous,
+      pendingPhase: undefined,
+      latest: stage.headline,
+      latestMergeable: mergeable,
+    },
+    flushAt: previous.shownAt + STAGE_DETAIL_DWELL_MS,
+  };
+}
+
+/** 驻留到期：落到最新真实文案，窗口重置。未到期原样返回。 */
+export function flushStageDwell(
+  state: StageDwellState,
+  now: number
+): StageDwellState {
+  if (now - state.shownAt < STAGE_DETAIL_DWELL_MS) return state;
+  if (
+    !state.merged &&
+    !state.pendingPhase &&
+    state.latest === state.displayed
+  ) {
+    return state;
+  }
+  return {
+    phase: state.pendingPhase ?? state.phase,
+    displayed: state.latest,
+    latest: state.latest,
+    shownAt: now,
+    stepCount: 1,
+    merged: false,
+    latestMergeable: state.latestMergeable,
+    displayedMergeable: state.latestMergeable,
+  };
+}
+
+/** 把结构化阶段喂给驻留状态机，返回当前应显示的主文案与档位。 */
+function useStageHeadline(stage: TurnStage): {
+  headline: string;
+  phase: TurnStagePhase;
+} {
+  const [dwell, setDwell] = useState<StageDwellState>(() =>
+    freshDwell(stage, Date.now())
+  );
+  const dwellRef = useRef(dwell);
+  const timerRef = useRef<number | null>(null);
+  const { phase, headline, toolName } = stage;
+  useEffect(() => {
+    const { state, flushAt } = advanceStageDwell(
+      dwellRef.current,
+      { phase, headline, doneTools: 0, toolName },
+      Date.now()
+    );
+    dwellRef.current = state;
+    setDwell(state);
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (flushAt !== null) {
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        const flushed = flushStageDwell(dwellRef.current, Date.now());
+        dwellRef.current = flushed;
+        setDwell(flushed);
+      }, Math.max(0, flushAt - Date.now()));
+    }
+  }, [phase, headline, toolName]);
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    },
+    []
+  );
+  // 档位刚切换、effect 未同步前直接显示新档文案，避免旧文案
+  // 顶着新 key 淡入一帧；工具档驻留挂起期间仍显示工具文案。
+  if (dwell.phase === phase || dwell.pendingPhase === phase) {
+    return { headline: dwell.displayed, phase: dwell.phase };
+  }
+  return { headline, phase };
 }
 
 /** 最近一次真实事件时间（行 updatedAt 最大值），无可解析时间返回 undefined。 */
@@ -105,7 +368,9 @@ export function formatIdleEventHint(
 }
 
 type TurnWorkStatusProps = {
-  /** 具体阶段文案（思考中/调用工具中/生成回复中），缺省「工作中」。 */
+  /** 结构化阶段（四档 + 主文案 + 计数），优先于 stage 整串。 */
+  stageInfo?: TurnStage;
+  /** 具体阶段文案整串（兼容旧调用），缺省「工作中」。 */
   stage?: string;
   /** 本轮开始时间戳（毫秒字符串或 ISO 串），来自 `chat.startedAt`。 */
   startedAt?: string;
@@ -140,6 +405,7 @@ const TICK_MS = 1000;
  * （`lib/workDuration.ts`），所以「运行中」与「已完成」的数字口径一致。
  */
 const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
+  stageInfo,
   stage = "工作中",
   startedAt,
   className,
@@ -149,6 +415,12 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
   stopping = false,
   onInjectFocus,
 }) => {
+  const resolvedStage: TurnStage = stageInfo ?? {
+    phase: "working",
+    headline: stage,
+    doneTools: 0,
+  };
+  const { headline, phase: displayPhase } = useStageHeadline(resolvedStage);
   const startMs = useMemo(() => parseTimestampMs(startedAt), [startedAt]);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [frozenNowMs, setFrozenNowMs] = useState<number | null>(null);
@@ -181,7 +453,7 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
     ? ""
     : formatIdleEventHint(lastActivityMs, effectiveNowMs);
 
-  const waiting = stage.includes("等待");
+  const waiting = resolvedStage.phase === "waiting";
   const stale =
     !connectionInterrupted &&
     !waiting &&
@@ -211,11 +483,23 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
             `连接中断，计时暂停 ${duration}`
           ) : (
             <>
-              {/* 固定容器（问题 3）：不再 key={stage} 整段重播——计数/工具名
-                  变化只静默换字，cute-stage-in 只在状态行挂载时播一次。
-                  工具名 600ms 驻留合并属批次 C，本批不越界。 */}
-              <span className="cute-stage-in inline-block">{stage}</span>{" "}
-              {duration}
+              {/* 固定容器（问题 3）：只有四档阶段切换才淡入
+                  （key=phase），计数 tabular-nums 静更，工具名走
+                  600ms 驻留合并，不逐个点名、不整段重播。 */}
+              <span
+                key={displayPhase}
+                className="cute-stage-fade inline-block"
+              >
+                {headline}
+              </span>
+              {resolvedStage.doneTools > 0 &&
+              (resolvedStage.phase === "tools" ||
+                resolvedStage.phase === "thinking") ? (
+                <span className="tabular-nums">
+                  （已完成 {resolvedStage.doneTools} 步）
+                </span>
+              ) : null}{" "}
+              <span className="tabular-nums">{duration}</span>
               {idleHint ? (
                 <span className="text-foreground-subtle"> · {idleHint}</span>
               ) : null}

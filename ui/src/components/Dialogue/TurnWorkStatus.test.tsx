@@ -82,7 +82,7 @@ describe("resolveTurnStageLabel", () => {
       />
     );
     expect(html).toContain("调用工具中");
-    expect(html).toContain("cute-stage-in");
+    expect(html).toContain("cute-stage-fade");
   });
 });
 
@@ -145,5 +145,136 @@ describe("stale idle upgrade", () => {
     expect(isStaleIdle(last, last + 59_000)).toBe(false);
     expect(isStaleIdle(last, last + 60_000)).toBe(true);
     expect(isStaleIdle(undefined, last)).toBe(false);
+  });
+});
+
+import {
+  advanceStageDwell,
+  flushStageDwell,
+  resolveTurnStage,
+  STAGE_DETAIL_DWELL_MS,
+  type TurnStage,
+} from "./TurnWorkStatus";
+
+describe("阶段文案驻留（问题 3）", () => {
+  const tool = (name: string): TurnStage => ({
+    phase: "tools",
+    headline: `正在运行 ${name}`,
+    doneTools: 0,
+    toolName: name,
+  });
+
+  it("结构化阶段：四档 + 计数分离", () => {
+    const stage = resolveTurnStage({
+      rows: [
+        { kind: "toolCall", status: "SUCCESS", toolName: "Read" },
+        { kind: "toolCall", status: "RUNNING", toolName: "Bash" },
+      ],
+    });
+    expect(stage).toEqual({
+      phase: "tools",
+      headline: "正在运行 Bash",
+      doneTools: 1,
+      toolName: "Bash",
+    });
+    expect(
+      resolveTurnStage({ rows: [{ kind: "reasoning", status: "RUNNING" }] })
+        .phase
+    ).toBe("thinking");
+    expect(resolveTurnStage({ rows: [], conclusionStreaming: true }).phase).toBe(
+      "reply"
+    );
+  });
+
+  it("600ms 内连续切换工具名合并计数，不逐个点名", () => {
+    let { state, flushAt } = advanceStageDwell(null, tool("Read"), 0);
+    expect(state.displayed).toBe("正在运行 Read");
+    ({ state, flushAt } = advanceStageDwell(state, tool("Grep"), 200));
+    expect(state.displayed).toBe("正在执行 2 个步骤");
+    expect(flushAt).toBe(200 + STAGE_DETAIL_DWELL_MS);
+    ({ state, flushAt } = advanceStageDwell(state, tool("Bash"), 400));
+    expect(state.displayed).toBe("正在执行 3 个步骤");
+    // 驻留未到期不落字，到期落到最新真实工具名。
+    expect(flushStageDwell(state, 700).displayed).toBe("正在执行 3 个步骤");
+    expect(flushStageDwell(state, 800).displayed).toBe("正在运行 Bash");
+  });
+
+  it("驻留期满后的切换直接显示新工具名", () => {
+    const { state } = advanceStageDwell(null, tool("Read"), 0);
+    const next = advanceStageDwell(state, tool("Grep"), STAGE_DETAIL_DWELL_MS);
+    expect(next.state.displayed).toBe("正在运行 Grep");
+    expect(next.flushAt).toBeNull();
+  });
+
+  it("档位切换立即落定，不被驻留拖住", () => {
+    let { state } = advanceStageDwell(null, tool("Read"), 0);
+    ({ state } = advanceStageDwell(state, tool("Grep"), 100));
+    expect(state.displayed).toBe("正在执行 2 个步骤");
+    const reply = advanceStageDwell(
+      state,
+      { phase: "reply", headline: "生成回复中", doneTools: 2 },
+      200
+    );
+    expect(reply.state.displayed).toBe("生成回复中");
+    expect(reply.flushAt).toBeNull();
+  });
+
+  it("并行计数类文案只驻留不合并成步骤数", () => {
+    const parallel = (count: number): TurnStage => ({
+      phase: "tools",
+      headline: `${count} 个工具并行中`,
+      doneTools: 0,
+    });
+    let { state } = advanceStageDwell(null, parallel(2), 0);
+    const held = advanceStageDwell(state, parallel(3), 200);
+    state = held.state;
+    expect(state.displayed).toBe("2 个工具并行中");
+    expect(held.flushAt).toBe(STAGE_DETAIL_DWELL_MS);
+    expect(flushStageDwell(state, STAGE_DETAIL_DWELL_MS).displayed).toBe(
+      "3 个工具并行中"
+    );
+  });
+});
+
+describe("工具名闪现驻留", () => {
+  it("工具档未满 600ms 切回工作档先驻留，到期再切", () => {
+    const toolStage: TurnStage = {
+      phase: "tools",
+      headline: "正在运行 workspace_list",
+      doneTools: 0,
+      toolName: "workspace_list",
+    };
+    const { state } = advanceStageDwell(null, toolStage, 0);
+    const held = advanceStageDwell(
+      state,
+      { phase: "working", headline: "工作中", doneTools: 1 },
+      97
+    );
+    expect(held.state.displayed).toBe("正在运行 workspace_list");
+    expect(held.state.phase).toBe("tools");
+    expect(held.flushAt).toBe(STAGE_DETAIL_DWELL_MS);
+    const flushed = flushStageDwell(held.state, STAGE_DETAIL_DWELL_MS);
+    expect(flushed.displayed).toBe("工作中");
+    expect(flushed.phase).toBe("working");
+  });
+
+  it("生成回复不被工具驻留拖住", () => {
+    const { state } = advanceStageDwell(
+      null,
+      {
+        phase: "tools",
+        headline: "正在运行 Bash",
+        doneTools: 0,
+        toolName: "Bash",
+      },
+      0
+    );
+    const reply = advanceStageDwell(
+      state,
+      { phase: "reply", headline: "生成回复中", doneTools: 1 },
+      100
+    );
+    expect(reply.state.displayed).toBe("生成回复中");
+    expect(reply.flushAt).toBeNull();
   });
 });

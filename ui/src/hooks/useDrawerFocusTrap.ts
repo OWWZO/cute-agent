@@ -81,7 +81,9 @@ export function useDrawerFocusTrap(params: {
       if (trapStack[trapStack.length - 1] !== entry) return;
       // 容器外另有模态弹窗（Radix portal）时，它在最上层，让它处理。
       const externalDialog = Array.from(
-        document.querySelectorAll('[role="dialog"], [role="alertdialog"]')
+        document.querySelectorAll(
+          '[role="dialog"]:not([data-state="closed"]), [role="alertdialog"]:not([data-state="closed"])'
+        )
       ).some((dialog) => !container.contains(dialog));
       if (externalDialog) return;
 

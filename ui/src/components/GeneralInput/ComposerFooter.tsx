@@ -356,11 +356,8 @@ export default function ComposerFooter({
             </span>
           </span>
         ) : null}
-        <ContextMeter
-          usage={contextUsage}
-          contextWindow={contextWindow}
-          animateDigits={busy}
-        />
+        {/* 角标数字 tabular-nums 瞬换（问题 4），不再随运行态翻滚。 */}
+        <ContextMeter usage={contextUsage} contextWindow={contextWindow} />
         <span
           className="cute-composer-primary-slot"
           data-mode={primarySlotMode}

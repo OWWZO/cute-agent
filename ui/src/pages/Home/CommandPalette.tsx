@@ -1,4 +1,13 @@
-import { useState, type ReactNode } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { MessageSquare } from "lucide-react";
 
 import {
@@ -19,6 +28,11 @@ import type { ConversationSessionItem } from "@/services/agentConversation";
  * - sessions 模式（侧栏放大镜）：只搜会话，不再在侧栏里就地展开搜索栏，
  *   侧栏列表保持常态分组不被过滤顶动。
  * 两者共用同一条 onSearchSessions 链路。
+ *
+ * 高频开关降噪（问题 9）：首次打开（或空闲预载）后保活挂载，
+ * Ctrl+K 连按只切显隐与焦点，不重建 CommandDialog 与整份列表；
+ * 进场去位移只极短淡入（global.css .cute-command-dialog）；
+ * 焦点显式记录/归还，不靠 Radix 焦点栈在连续打断时猜。
  */
 
 export interface PaletteCommand {
@@ -58,7 +72,51 @@ export interface CommandPaletteProps {
   onSearchSessions: (query: string) => void;
   onRetrySearch?: () => void;
   onSelectSession: (session: ConversationSessionItem) => void;
+  /** 空闲时预载保活（命令面板实例用），首次 Ctrl+K 不付建列表成本。 */
+  preload?: boolean;
 }
+
+/** 列表项 memo：保活期间父级重渲染不逐项重建 DOM/图标。 */
+const PaletteCommandItem = memo(function PaletteCommandItem({
+  command,
+  onSelect,
+}: {
+  command: PaletteCommand;
+  onSelect: (command: PaletteCommand) => void;
+}) {
+  return (
+    <CommandItem value={command.id} onSelect={() => onSelect(command)}>
+      {command.icon}
+      <span className="min-w-0 flex-1 truncate">{command.label}</span>
+      <CommandShortcut>
+        {command.shortcut ? `${command.shortcut} · ` : ""}命令
+      </CommandShortcut>
+    </CommandItem>
+  );
+});
+
+const PaletteSessionItem = memo(function PaletteSessionItem({
+  session,
+  onSelect,
+}: {
+  session: ConversationSessionItem;
+  onSelect: (session: ConversationSessionItem) => void;
+}) {
+  return (
+    <CommandItem
+      value={`session:${session.sessionId}`}
+      onSelect={() => onSelect(session)}
+    >
+      <MessageSquare />
+      <span className="min-w-0 flex-1 truncate">
+        {session.title || "未命名会话"}
+      </span>
+      <CommandShortcut>
+        {session.pinnedAt ? "置顶 · " : ""}会话
+      </CommandShortcut>
+    </CommandItem>
+  );
+});
 
 export function CommandPalette(props: CommandPaletteProps) {
   const {
@@ -73,34 +131,152 @@ export function CommandPalette(props: CommandPaletteProps) {
     onSearchSessions,
     onRetrySearch,
     onSelectSession,
+    preload = false,
   } = props;
   const sessionsOnly = mode === "sessions";
   const [query, setQuery] = useState("");
-  const searching = Boolean(query.trim());
-  const visibleCommands = sessionsOnly
-    ? []
-    : filterPaletteCommands(commands, query);
-  const visibleSessions = searching
-    ? (searchResults ?? [])
-    : recentSessions.slice(0, sessionsOnly ? 12 : 8);
-  const hasAnything = visibleCommands.length > 0 || visibleSessions.length > 0;
+  // 保活：打开过一次就常驻（关闭态 inert + visibility 隐藏），
+  // 连续开关复用同一份列表 DOM，不每次重建。
+  const [mounted, setMounted] = useState(open);
+  useEffect(() => {
+    if (open) setMounted(true);
+  }, [open]);
+  useEffect(() => {
+    if (!preload || mounted) return;
+    let cancelled = false;
+    const warm = () => {
+      if (!cancelled) setMounted(true);
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      const idleId = window.requestIdleCallback(warm, { timeout: 2000 });
+      return () => {
+        cancelled = true;
+        window.cancelIdleCallback(idleId);
+      };
+    }
+    const timer = window.setTimeout(warm, 800);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [preload, mounted]);
 
-  const close = () => {
+  const searching = Boolean(query.trim());
+  const visibleCommands = useMemo(
+    () => (sessionsOnly ? [] : filterPaletteCommands(commands, query)),
+    [sessionsOnly, commands, query]
+  );
+  const visibleSessions = useMemo(
+    () =>
+      searching
+        ? (searchResults ?? [])
+        : recentSessions.slice(0, sessionsOnly ? 12 : 8),
+    [searching, searchResults, recentSessions, sessionsOnly]
+  );
+  const hasAnything = visibleCommands.length > 0 || visibleSessions.length > 0;
+  // cmdk 选中值受控：保活重开时重置到首项，不停在上次的选中/滚动位置。
+  const [value, setValue] = useState("");
+  const firstValue =
+    visibleCommands[0]?.id ??
+    (visibleSessions[0] ? `session:${visibleSessions[0].sessionId}` : "");
+  const firstValueRef = useRef(firstValue);
+  firstValueRef.current = firstValue;
+
+  const close = useCallback(() => {
     setQuery("");
     onOpenChange(false);
-  };
+  }, [onOpenChange]);
+
+  const handleSelectCommand = useCallback(
+    (command: PaletteCommand) => {
+      close();
+      command.run();
+    },
+    [close]
+  );
+  const handleSelectSession = useCallback(
+    (session: ConversationSessionItem) => {
+      close();
+      onSelectSession(session);
+    },
+    [close, onSelectSession]
+  );
+
+  // 显式焦点归还：打开前记录 activeElement（layout effect 先于
+  // Radix 的 passive autofocus 执行，记录到的还是触发元素；
+  // 连续打断重开时焦点在面板内，不覆盖最初的归还目标）。
+  // 关闭后一帧归还；若命令已把焦点带去别处（新弹窗/输入框），不抢。
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const openRef = useRef(open);
+  openRef.current = open;
+  useLayoutEffect(() => {
+    if (open) {
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLElement &&
+        active !== document.body &&
+        !active.closest(".cute-command-dialog")
+      ) {
+        returnFocusRef.current = active;
+      }
+      // 保活重开时 autoFocus 不再触发，显式把焦点送进搜索框，
+      // ↑↓/Enter/Esc 键盘路径每次都成立。
+      setValue(firstValueRef.current);
+      const frame = requestAnimationFrame(() => {
+        if (!openRef.current) return;
+        const dialog = document.querySelector(
+          '.cute-command-dialog[data-state="open"]'
+        );
+        const list = dialog?.querySelector<HTMLElement>("[cmdk-list]");
+        if (list) list.scrollTop = 0;
+        const input = dialog?.querySelector<HTMLElement>("[cmdk-input]");
+        if (input && document.activeElement !== input) {
+          input.focus({ preventScroll: true });
+        }
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+    const target = returnFocusRef.current;
+    if (!target) return;
+    const frame = requestAnimationFrame(() => {
+      if (openRef.current || !target.isConnected) return;
+      const active = document.activeElement;
+      const focusLost =
+        !active ||
+        active === document.body ||
+        (active instanceof HTMLElement &&
+          Boolean(active.closest(".cute-command-dialog")));
+      if (focusLost) {
+        target.focus({ preventScroll: true });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
+
+  if (!mounted && !open) {
+    return null;
+  }
 
   return (
     <CommandDialog
       open={open}
+      forceMount
       onOpenChange={(next) => {
         if (!next) setQuery("");
         onOpenChange(next);
       }}
+      // 焦点归还由上面的显式记录承担，关掉 Radix 的自动归还，
+      // 连续快速开关时两套栈不打架、最终落点确定。
+      onCloseAutoFocus={(event) => event.preventDefault()}
       title={sessionsOnly ? "搜索会话" : "命令面板"}
       description={sessionsOnly ? "搜索并打开会话" : "搜索命令或会话"}
     >
-      <Command shouldFilter={false} className="rounded-[22px]!">
+      <Command
+        shouldFilter={false}
+        value={value}
+        onValueChange={setValue}
+        className="rounded-[22px]!"
+      >
         <CommandInput
           autoFocus
           value={query}
@@ -115,22 +291,11 @@ export function CommandPalette(props: CommandPaletteProps) {
           {visibleCommands.length > 0 ? (
             <CommandGroup heading="命令">
               {visibleCommands.map((command) => (
-                <CommandItem
+                <PaletteCommandItem
                   key={command.id}
-                  value={command.id}
-                  onSelect={() => {
-                    close();
-                    command.run();
-                  }}
-                >
-                  {command.icon}
-                  <span className="min-w-0 flex-1 truncate">
-                    {command.label}
-                  </span>
-                  <CommandShortcut>
-                    {command.shortcut ? `${command.shortcut} · ` : ""}命令
-                  </CommandShortcut>
-                </CommandItem>
+                  command={command}
+                  onSelect={handleSelectCommand}
+                />
               ))}
             </CommandGroup>
           ) : null}
@@ -140,22 +305,11 @@ export function CommandPalette(props: CommandPaletteProps) {
           {visibleSessions.length > 0 ? (
             <CommandGroup heading={searching ? "搜索结果" : "最近会话"}>
               {visibleSessions.map((session) => (
-                <CommandItem
+                <PaletteSessionItem
                   key={session.sessionId}
-                  value={`session:${session.sessionId}`}
-                  onSelect={() => {
-                    close();
-                    onSelectSession(session);
-                  }}
-                >
-                  <MessageSquare />
-                  <span className="min-w-0 flex-1 truncate">
-                    {session.title || "未命名会话"}
-                  </span>
-                  <CommandShortcut>
-                    {session.pinnedAt ? "置顶 · " : ""}会话
-                  </CommandShortcut>
-                </CommandItem>
+                  session={session}
+                  onSelect={handleSelectSession}
+                />
               ))}
             </CommandGroup>
           ) : null}

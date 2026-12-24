@@ -215,6 +215,27 @@ button[class~="transition-colors"] {
   }
 }
 
+/*
+ * 阶段名淡入（问题 3）：只有四档阶段切换才播，纯 opacity 无位移，
+ * 时长走微交互档 feedback；计数/工具名变化不挂这个类、静默换字。
+ */
+.cute-stage-fade {
+  animation: cuteStageFade var(--duration-feedback) var(--ease-out) backwards;
+}
+@keyframes cuteStageFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cute-stage-fade {
+    animation: none;
+  }
+}
+
 @keyframes tabContentEnter {
   from {
     opacity: 0;

@@ -19,7 +19,7 @@ const RunPresenceBar: FC<RunPresenceBarProps> = ({ hint, compact = false }) => {
         role="status"
         aria-live="polite"
       >
-        <span className="cute-stage-in truncate font-normal tracking-[0.02em]">
+        <span className="cute-stage-fade truncate font-normal tracking-[0.02em]">
           {text}
         </span>
       </div>
@@ -34,7 +34,7 @@ const RunPresenceBar: FC<RunPresenceBarProps> = ({ hint, compact = false }) => {
     >
       <AnimatedOrb size={28} />
       <div className="min-w-0">
-        <div className="cute-stage-in text-ui-lg font-normal tracking-[0.02em] text-chat-text-soft">
+        <div className="cute-stage-fade text-ui-lg font-normal tracking-[0.02em] text-chat-text-soft">
           {text}
         </div>
       </div>

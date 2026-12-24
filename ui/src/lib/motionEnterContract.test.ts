@@ -38,11 +38,20 @@ describe("浮层进场契约（动效批1）", () => {
     }
   });
 
-  it("Dialog 进场只 scale(.97)，命令面板 translateY(-8px) scale(.98)", () => {
+  it("Dialog 进场只 scale(.97)，命令面板去位移只极短淡入（问题 9）", () => {
     expect(globalCss).toContain(
       ".apple-dialog-enter { opacity: 0; transform: scale(0.97); }"
     );
-    expect(globalCss).toContain("transform: translateY(-8px) scale(0.98);");
+    // 高频召唤不位移不缩放：进场 fast 淡入、退出 layer-exit，
+    // 保活关闭态 visibility 隐藏，列表不重建。
+    expect(globalCss).not.toContain("translateY(-8px) scale(0.98)");
+    expect(globalCss).toContain(
+      "transition: opacity var(--duration-fast) var(--ease-out);"
+    );
+    expect(globalCss).toContain(
+      ".cute-command-dialog.apple-dialog-enter[data-state=\"closed\"]"
+    );
+    expect(globalCss).toContain(".cute-command-overlay");
   });
 
   it("reduced 进场收口在无 layer 区，只 opacity 120ms，不被进场 transition 压掉", () => {

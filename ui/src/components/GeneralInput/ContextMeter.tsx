@@ -1,9 +1,14 @@
-import { useRef, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   DIGIT_EXIT_TRANSITION,
   DIGIT_ROLL_TRANSITION,
-  DIGIT_STAGGER_SECONDS,
   useMotionConfig,
 } from "@/lib/motion";
 
@@ -28,26 +33,40 @@ import {
 type Props = {
   usage?: ContextMeterView | null;
   contextWindow?: number | null;
-  /**
-   * 角标数字是否允许翻滚：只在账本运行态期间为 true（与顶栏/停止按钮
-   * 同一派生，问题 2）。终答落账同帧翻假，角标数字静默落定，不再
-   * 在运行态撤下后还翻 0.8 秒。点开的大面板不受此限（批次 C 再收角标）。
-   */
-  animateDigits?: boolean;
 };
 
-function Roll({
-  text,
-  up,
-  animate = true,
-}: {
-  text: string;
-  up: boolean;
-  animate?: boolean;
-}) {
+/**
+ * 分段 morph（820ms 登记特例）只在面板打开与占比显著变化时播：
+ * 任一段占比变化达到该阈值（百分点）才算显著，流式 token 的小步
+ * 增长直接落定，不随每次更新重播形变（问题 4）。
+ */
+export const CONTEXT_MORPH_SIGNIFICANT_DELTA = 0.03;
+const CONTEXT_MORPH_MS = 820;
+
+export function hasSignificantShareChange(
+  previous: readonly number[],
+  next: readonly number[]
+): boolean {
+  const length = Math.max(previous.length, next.length);
+  for (let index = 0; index < length; index += 1) {
+    if (
+      Math.abs((next[index] ?? 0) - (previous[index] ?? 0)) >=
+      CONTEXT_MORPH_SIGNIFICANT_DELTA
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 大面板数字滚动（低频、主动查看才播）：只动 transform/opacity，
+ * 无 blur（走 paint）、无过冲、无逐位交错延迟（问题 4）。
+ * 角标不用 Roll——tabular-nums 瞬换，不在余光里翻。
+ */
+function Roll({ text, up }: { text: string; up: boolean }) {
   const { reduce } = useMotionConfig();
-  // reduced 或运行态已收口：数字直接静态呈现，不滚动、不模糊、不交错。
-  if (reduce || !animate) {
+  if (reduce) {
     return (
       <span className="ctx-roll" aria-hidden="true">
         {text}
@@ -72,13 +91,10 @@ function Roll({
               <motion.span
                 key={char}
                 className="ctx-digit"
-                initial={{ y: up ? "0.18em" : "-0.18em", opacity: 0, filter: "blur(2px)" }}
-                animate={{ y: "0em", opacity: 1, filter: "blur(0px)" }}
-                exit={{ opacity: 0, filter: "blur(2px)", transition: DIGIT_EXIT_TRANSITION }}
-                transition={{
-                  ...DIGIT_ROLL_TRANSITION,
-                  delay: index * DIGIT_STAGGER_SECONDS,
-                }}
+                initial={{ y: up ? "0.18em" : "-0.18em", opacity: 0 }}
+                animate={{ y: "0em", opacity: 1 }}
+                exit={{ opacity: 0, transition: DIGIT_EXIT_TRANSITION }}
+                transition={DIGIT_ROLL_TRANSITION}
               >
                 {char}
               </motion.span>
@@ -101,13 +117,33 @@ function segmentCorners(first: boolean, last: boolean): CSSProperties {
   };
 }
 
-export default function ContextMeter({
-  usage,
-  contextWindow,
-  animateDigits = true,
-}: Props) {
+export default function ContextMeter({ usage, contextWindow }: Props) {
   const [compact, setCompact] = useState(false);
   const [hot, setHot] = useState<string | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [morphing, setMorphing] = useState(false);
+  // 打开首帧分段等分作 morph 起点，下一帧落到真实占比，
+  // 820ms 形变才真的播出来；之后小步更新不再重播。
+  const [morphSeed, setMorphSeed] = useState(false);
+  const morphTimerRef = useRef<number | null>(null);
+  const startMorph = useCallback(() => {
+    setMorphing(true);
+    if (morphTimerRef.current !== null) {
+      window.clearTimeout(morphTimerRef.current);
+    }
+    morphTimerRef.current = window.setTimeout(() => {
+      morphTimerRef.current = null;
+      setMorphing(false);
+    }, CONTEXT_MORPH_MS);
+  }, []);
+  useEffect(
+    () => () => {
+      if (morphTimerRef.current !== null) {
+        window.clearTimeout(morphTimerRef.current);
+      }
+    },
+    []
+  );
 
   const { max, used, kinds, barKinds, roomTokens } = resolveContextMeterModel(
     usage,
@@ -125,11 +161,37 @@ export default function ContextMeter({
 
   const triggerSegments = barKinds.filter((kind) => kind.tokens > 0);
   const usedRatio = max > 0 ? Math.min(1, Math.max(0, used / max)) : 0;
+  // 分段占比快照：面板开着时只有显著变化才重新打开 morph 窗口，
+  // 小步 token 增长静默落定（CSS 侧无 data-morph 时 flex-grow 无过渡）。
+  const segmentShares = barKinds.map((kind) =>
+    max > 0 ? kind.tokens / max : 0
+  );
+  const previousSharesRef = useRef(segmentShares);
+  const sharesKey = segmentShares.join(",");
+  useEffect(() => {
+    const previous = previousSharesRef.current;
+    previousSharesRef.current = segmentShares;
+    if (panelOpen && hasSignificantShareChange(previous, segmentShares)) {
+      startMorph();
+    }
+    // segmentShares 每次渲染都是新数组，用 sharesKey 做值比较触发。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharesKey, panelOpen, startMorph]);
   const ringCircumference = 2 * Math.PI * 7;
 
   return (
     <div className="ctx-shell">
-      <Popover>
+      <Popover
+        open={panelOpen}
+        onOpenChange={(next) => {
+          setPanelOpen(next);
+          if (next) {
+            setMorphSeed(true);
+            startMorph();
+            requestAnimationFrame(() => setMorphSeed(false));
+          }
+        }}
+      >
         <Tooltip>
           <TooltipTrigger asChild>
             <PopoverTrigger asChild>
@@ -167,20 +229,16 @@ export default function ContextMeter({
                     strokeDashoffset={ringCircumference * (1 - usedRatio)}
                     transform="rotate(-90 9 9)"
                     style={{
-                      transition: animateDigits
-                        ? "stroke-dashoffset var(--duration-base) var(--ease-out)"
-                        : "none",
+                      transition:
+                        "stroke-dashoffset var(--duration-base) var(--ease-out)",
                     }}
                   />
                 </svg>
+                {/* 角标（问题 4）：tabular-nums 瞬换数值，不逐字翻滚、
+                    不 blur、不过冲、不交错——运行中余光不被抢。
+                    翻滚质感只留点开后的大面板。 */}
                 <span className="text-ui-sm tabular-nums text-foreground-subtle">
-                  {/* 百分比与弹层 Token 数同走 300ms 数字滚动（P2），
-                      方向按 used 增减；reduced 时 Roll 内部静态直达。 */}
-                  <Roll
-                    text={formatPercent(max > 0 ? used / max : 0)}
-                    up={up}
-                    animate={animateDigits}
-                  />
+                  {formatPercent(max > 0 ? used / max : 0)}
                 </span>
               </button>
             </PopoverTrigger>
@@ -199,6 +257,7 @@ export default function ContextMeter({
           <div
             className="ctx"
             data-hot={hot || undefined}
+            data-morph={morphing || undefined}
             onPointerLeave={() => setHot(null)}
           >
         <div className="ctx-head">
@@ -208,6 +267,8 @@ export default function ContextMeter({
             className="ctx-act"
             data-quiet={compact || undefined}
             onClick={() => {
+              // 压缩/还原是占比的显著变化，明确播一次 morph。
+              startMorph();
               setCompact((value) => !value);
             }}
           >
@@ -235,7 +296,7 @@ export default function ContextMeter({
               data-kind={kind.id}
               data-dim={hot !== null && hot !== kind.id || undefined}
               style={{
-                flexGrow: Math.max(kind.tokens, 0.01),
+                flexGrow: morphSeed ? 1 : Math.max(kind.tokens, 0.01),
                 ...segmentCorners(index === 0, false),
               } as CSSProperties}
               onPointerEnter={() => setHot(kind.id)}
@@ -244,7 +305,7 @@ export default function ContextMeter({
           <i
             className="ctx-seg ctx-seg-room"
             style={{
-              flexGrow: Math.max(roomTokens, 0.01),
+              flexGrow: morphSeed ? 1 : Math.max(roomTokens, 0.01),
               ...segmentCorners(false, true),
             }}
             data-dim={hot !== null || undefined}

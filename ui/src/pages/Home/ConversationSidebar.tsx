@@ -1,4 +1,4 @@
-import { memo, useState, useCallback, useEffect, useRef } from "react";
+import { memo, useState, useCallback, useEffect, useMemo, useRef } from "react";
 import {
   defaultRangeExtractor,
   useVirtualizer,
@@ -858,7 +858,9 @@ const ConversationSidebar = memo(function ConversationSidebar(
         !searchPaletteOpen &&
         !shortcutsOpen &&
         Boolean(
-          document.querySelector('[role="dialog"], [role="alertdialog"]')
+          document.querySelector(
+            '[role="dialog"]:not([data-state="closed"]), [role="alertdialog"]:not([data-state="closed"])'
+          )
         );
       if (otherDialogOpen) return;
       if (action === "palette") {
@@ -883,51 +885,56 @@ const ConversationSidebar = memo(function ConversationSidebar(
     shortcutsOpen,
   ]);
 
-  const paletteCommands: PaletteCommand[] = [
-    {
-      id: "new-chat",
-      label: "新建任务",
-      keywords: "new chat 新建会话",
-      shortcut: "⌘⇧O",
-      icon: <SquarePen />,
-      run: handleNewChat,
-    },
-    {
-      id: "keyboard-shortcuts",
-      label: "键盘快捷键",
-      keywords: "shortcuts 快捷键 help",
-      shortcut: "⌘/",
-      icon: <Keyboard />,
-      run: () => setShortcutsOpen(true),
-    },
-    ...navItems.map((item) => {
-      const Icon = item.icon;
-      return {
-        id: `view:${item.key}`,
-        label: `切换到${item.label}`,
-        keywords: item.key,
-        icon: <Icon />,
-        run: () => handleChangeView(item.key),
-      };
-    }),
-    {
-      id: "sidebar-search",
-      label: "搜索会话",
-      keywords: "search 搜索",
-      icon: <Search />,
-      run: openSearchPalette,
-    },
-    ...THEME_OPTIONS.map((option) => {
-      const Icon = option.icon;
-      return {
-        id: `theme:${option.value}`,
-        label: `主题：${option.label}`,
-        keywords: "theme 主题",
-        icon: <Icon />,
-        run: () => setThemePreference(option.value),
-      };
-    }),
-  ];
+  // 命令数组 memo：保活的命令面板列表项靠引用稳定跳过重渲染，
+  // 侧栏其它状态变化不重建整份命令列表（问题 9）。
+  const paletteCommands: PaletteCommand[] = useMemo(
+    () => [
+      {
+        id: "new-chat",
+        label: "新建任务",
+        keywords: "new chat 新建会话",
+        shortcut: "⌘⇧O",
+        icon: <SquarePen />,
+        run: handleNewChat,
+      },
+      {
+        id: "keyboard-shortcuts",
+        label: "键盘快捷键",
+        keywords: "shortcuts 快捷键 help",
+        shortcut: "⌘/",
+        icon: <Keyboard />,
+        run: () => setShortcutsOpen(true),
+      },
+      ...navItems.map((item) => {
+        const Icon = item.icon;
+        return {
+          id: `view:${item.key}`,
+          label: `切换到${item.label}`,
+          keywords: item.key,
+          icon: <Icon />,
+          run: () => handleChangeView(item.key),
+        };
+      }),
+      {
+        id: "sidebar-search",
+        label: "搜索会话",
+        keywords: "search 搜索",
+        icon: <Search />,
+        run: openSearchPalette,
+      },
+      ...THEME_OPTIONS.map((option) => {
+        const Icon = option.icon;
+        return {
+          id: `theme:${option.value}`,
+          label: `主题：${option.label}`,
+          keywords: "theme 主题",
+          icon: <Icon />,
+          run: () => setThemePreference(option.value),
+        };
+      }),
+    ],
+    [handleChangeView, handleNewChat, openSearchPalette]
+  );
 
   const handleRecentSessionsScroll = useCallback(() => {
     const element = recentSessionsListRef.current;
@@ -1928,6 +1935,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
   const overlays = (
     <>
       <CommandPalette
+        preload
         open={paletteOpen}
         onOpenChange={handlePaletteOpenChange}
         commands={paletteCommands}

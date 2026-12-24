@@ -16,7 +16,7 @@ import { MessageToolbar } from "@/components/Dialogue/MessageToolbar";
 import ReplayDisclosure from "@/components/Dialogue/ReplayDisclosure";
 import TurnWorkStatus, {
   resolveLastActivityMs,
-  resolveTurnStageLabel,
+  resolveTurnStage,
 } from "@/components/Dialogue/TurnWorkStatus";
 import { UserPromptContexts } from "@/components/Dialogue/UserPromptContexts";
 import {
@@ -469,9 +469,9 @@ export const ConversationTurnView = memo(function ConversationTurnView({
   // live tail memo 隔离（动效批次 A，问题 1 低风险项）：阶段文案与
   // 最近活动时间只随行集合变化重算，不在每次增量渲染时重扫全行；
   // 终答产物键同理，避免 ConclusionSection 的 memo 被新数组打穿。
-  const turnStageLabel = useMemo(
+  const turnStage = useMemo(
     () =>
-      resolveTurnStageLabel({
+      resolveTurnStage({
         rows: unit.rows.map((row) => ({
           kind: row.kind,
           status: row.status,
@@ -552,7 +552,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
       {unit.status === "RUNNING" && unit.startedAt ? (
         <div className="mt-2 w-full">
           <TurnWorkStatus
-            stage={turnStageLabel}
+            stageInfo={turnStage}
             lastActivityMs={lastActivityMs}
             startedAt={unit.startedAt}
             connectionInterrupted={connectionInterrupted}
