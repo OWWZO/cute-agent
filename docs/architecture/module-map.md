@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-23
 verified_commit: 86e17304
 scope: Java 多模块 + ui + cute-tool + db
 source_zread: 2026-11-29-111909
@@ -61,6 +61,38 @@ superseded_by:
 依赖方向：`app → trigger → case → domain → types`；`infrastructure` 反向实现领域端口。
 
 注意：Maven `groupId = cn.bugstack.ai`，Java 包根是 `org.wwz.ai.*`；`case` 模块包名是 `org.wwz.ai.application.*`，不是 `org.wwz.ai.case.*`。
+
+### 热点业务域（AIHOT 移植，B1 基础 + B2 内容生产 + B3 公开出口 + B4 公开阅读站 + B5 后台管理与运维恢复）
+
+热点业务域按现有 DDD 分层放在各模块的 `hotspot` 包下，不新建独立 Maven 模块：
+
+| 层 | 包 | 职责 |
+|---|---|---|
+| `types` | `org.wwz.ai.types.hotspot` | 配置、错误码、线协议枚举 |
+| `domain` | `org.wwz.ai.domain.hotspot` | 领域模型、公开读取规则、时间/报告规则、端口 |
+| `case` | `org.wwz.ai.application.hotspot` | 队列分发、回执预算、发布投影、审计设置、启动校验、信源采集、内容处理、事件归组、热榜与报告编排、公开查询/精选同步/RSS/Agent/MCP/发现文件编排、站点查询与预渲染任务、公开反馈提交校验/限流/截图编排、后台信源/运行/内容/归组/预算/模型/评测/反馈编排、告警、通知投递、备份清理和搜索引擎推送 |
+| `infrastructure` | `org.wwz.ai.infrastructure.hotspot` | MySQL Mapper/PO、队列、Caffeine/L0 响应缓存、模型与 embedding 适配器、六类信源适配器、正文抽取与 SSRF 出站校验、图片代理与分享图、站点公开查询适配器、FULLTEXT ngram 搜索、Playwright 预渲染、反馈限流状态/封禁/记录适配器、后台聚合查询与乐观更新、mysqldump/保留策略/推送状态/Webhook 适配器 |
+| `trigger` | `org.wwz.ai.trigger.http.hotspot` | 公开/后台 HTTP 入口（含 `/api/hotspot/site/**` 站点 API、`/api/hotspot/site/feedback` 与 `/api/hotspot/admin/**` 后台）与统一 Problem JSON、ETag/304、CORS、缓存头响应 |
+| `api` | `org.wwz.ai.api.hotspot` | HTTP 请求/响应 DTO |
+| `app` | `org.wwz.ai.config.hotspot` | 独立数据源、事务、调度与 worker 装配 |
+
+- 公开读路径（`HotspotPublicationService`）只依赖 `HotspotPublicationRepository`，启动校验会反射检查它不持有模型/embedding 网关字段。
+- B2 内容生产链路为“六类信源 → 资料判重/正文抽取/翻译 → 预筛/双评分/写作 → 事实与事件归组/综述/热度 → 日报/周报/月报”；读者读取不触发模型调用，抓取、模型调用、归组、热榜和报告由同一 Java 进程内的后台 worker 线程执行。
+- B3 公开出口为 `/api/hotspot/v1/**`、`/api/hotspot/feed*.xml`、`/api/hotspot/v1/agent/**`、`/api/hotspot/mcp`、`/api/hotspot/sitemap.xml`/`llms.txt`/`robots.txt`/`openapi-v1.json`、签名图片代理与 OG 图；HTTP/MCP/Agent/RSS 共用 `HotspotPublicQueryRepository` 的公开投影与撤回/仅摘要规则。
+- B4 公开阅读站为 `/api/hotspot/site/**` 与前端 `/hotspot/**` 页面；所有站点读取都走 `HotspotPublicQueryRepository` 公开投影，不触发模型调用、归组或报告生成。
+- B5 运营后台为 `/api/hotspot/admin/**` 与前端 `/workspace/hotspot/**`；复用现有 JWT + `ADMIN` 角色，覆盖信源、运行队列、内容全链路、人工纠正、预算、模型、评测和反馈。写操作在同一 `hotspotTransactionManager` 事务内落业务数据与审计；人工覆盖先写 `hotspot_editorial_override` 再重建公开投影，重跑/重分组按 `requestId` 幂等。
+- B6 读者个性化与反馈：前端本地状态与主题/字体、收藏页和反馈页；后端 `POST /api/hotspot/site/feedback` 匿名提交，按 `(IP, UA 家族)` HMAC 与网络 HMAC 做每小时 3 条/20 次限流、自动封禁 1 小时和永久封禁，同内容重试返回同一 ID；截图按真实文件头识别、可解码校验并写入 `hotspot.media.cache-dir/feedback/`，后台复用 `HotspotAdminFeedbackService`。
+- B5 运维恢复与 `scripts/hotspot/fake-openai/` 假模型：`HotspotAlertService` 扫描信源失败、停更、心跳、队列积压和预算耗尽；`HotspotDeliveryService` + 飞书/钉钉/日志适配器按 `(target_key, dedupe_key)` 幂等并抢短租约；`HotspotBackupJob`/`HotspotCleanupService` 负责 14 天备份与保留期清理；`HotspotDiscoveryPushService` 维护 IndexNow 指纹水位与百度配额状态；`HotspotAdminOperationsController` 暴露运维总览和受审计的手动操作。假模型服务支持确定性 chat/embedding、429/500/timeout/`accept_then_timeout` 与请求日志，供对拍和故障恢复测试复用。
+- 站点搜索使用 `hotspot_search_document` 的 MySQL FULLTEXT ngram 索引，按标题 ×3、摘要 ×2、正文 ×1 加权排序；`HotspotSearchService` 限制 4 并发 + 8 排队，超限返回 `503` + `Retry-After`。
+- SEO 预渲染由后台 worker 每小时 :15 执行 `HotspotPrerenderJob`，Playwright Java 把公开路由写入 `hotspot.prerender.output-dir`；失败时保留旧快照与 SPA 回退。
+- 公开响应缓存是 `HotspotResponseCache`（Caffeine + 可选 L0 磁盘快照）和 `HotspotReadCache`；每条缓存保存绝对 `expiresAt`，读取只重算剩余 TTL，不延长寿命；`hotspot_cache_version` 每 1 秒轮询并清理对应 scope。
+- 热点使用独立 Hikari 连接池与 `hotspotTransactionManager`；主库 `mysqlDataSource`、`sqlSessionFactory`、`sqlSessionTemplate` 标 `@Primary`，默认 `transactionManager` 交给 Spring Boot 基于主库数据源装配，避免双数据源启动时 Bean 歧义或误用热点事务。
+- Java 端固定单进程：API 与 worker 同进程运行，worker 通过后台调度线程消费队列、回收租约；HTTP 请求路径只读数据库/缓存，不触发模型调用。`HotspotCacheVersionPoller` 仅读版本表并失效本地缓存。
+- 读缓存不使用 Redis；多实例部署依靠 MySQL `hotspot_cache_version` 收敛本地缓存。
+- `/api/hotspot/**` 非 admin 路径匿名放行，`/api/hotspot/admin/**` 走现有管理员鉴权；`/api/hotspot/ingest/items` 使用独立 Bearer 令牌、限流与事件记录，MCP 由控制器内校验 Host/Origin/请求体上限。
+- 前端公开阅读站位于 `ui/src/pages/Hotspot/Public/`，路由 `/hotspot/**` 匿名访问，包含首页、全部动态、条目详情/原文、热点榜、事件、日报/周报/月报、主题、静态页与 Agent 接入页。
+- 前端运营后台位于 `ui/src/pages/Hotspot/Admin/`，路由 `/workspace/hotspot/**` 由 `RequireAdmin` 保护，包含 Sources、Runs、Content、Settings 四页。
+- Phase 9 效果对拍与验收：`Cute-agent-app/src/test/resources/hotspot/golden/` 固化 `golden-v1` 黄金样本（精选 120 条、关系 120 对、热度 Top 20、4 期日报、24 条公开出口），`GoldenSampleFixtureTest` 与 `HotspotCalibrationParityTest` 守卫样本结构与阈值/提示词/信源一致；`HotspotQualityEvalCli` 复用生产评分/归组逻辑调用真实模型，`HotspotRelationJudge` 提供与 AIHOT `group-pair` 一致的 pair judge，`scripts/hotspot/compare.ps1` 比较四份报告，`scripts/hotspot/load-public.js` 是 k6 公开读压测脚本。2026-12-24 真实模型实跑：精选一致率 `0.952` 通过 SC-002；关系 macro-F1 `0.899` vs AIHOT `0.898`（差 `-0.001`）、同事件 precision 双方 `0.964`，通过 SC-003。
 
 ### 会话读路径职责（2026-12-15）
 

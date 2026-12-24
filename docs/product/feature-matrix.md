@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-23
 verified_commit: 86e17304
 scope: product capability inventory
 source_zread:
@@ -72,6 +72,56 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 | 工作记忆 | 会话上下文压缩、session search | `WorkingMemoryCompactor.java` | `memory-system.md` |
 | 长期记忆 | 可选 OpenViking / Holographic provider | `memory/openviking/`、`memory/holographic/` | `memory-system.md` |
 | DeepSearch | 搜索、章节总结、报告生成；`reportFileName` 必填并由模型显式提供（最长 20 字符）。大纲可为 search action 生成精确日期，章节 `date_scope` 作为硬边界由 reviewer 与 light reflection 继承；不请求图片；WebFetch 只补缺失的 `publishedDate/author/faviconUrl`、不覆盖 `timeFilter`，超范围来源保留并标 `dateScopeMatch`；多阶段时间线展示并行搜索方向、来源卡、章节进展与报告流式正文，`report` 阶段保留累计 `queries/results/chapters` 且来源递归展开；observation 通过 `## Output File` 告知 `reportFileName/reportSaved`，已落盘时模型直接引用工作区报告；报告产物到达后右侧预览自动切到报告并刷新会话文件清单；报告观测 Sources 标题后附短年份，来源卡片展示 favicon 与短日期 | `DeepSearchTool.java`、`deepsearch.py`、`DeepSearchPreviewItem.tsx`、`SearchListRenderer.tsx`、`ChatView/index.tsx` | `deep-research.md`、`deepsearch-iterative-evidence-contract.md`、`timeline-render-contract.md` |
+
+## 热点资讯（AIHOT 移植）
+
+| 功能 | 用户可见表现 | 代码入口 | 主文档 |
+|---|---|---|---|
+| 热点公开出口 | 匿名获取精选、热点、事件、报告；支持公开 API、RSS、MCP、Agent Markdown、sitemap/llms.txt/OpenAPI 和图片/分享图出口；撤回与仅摘要状态在全部出口保持一致 | `HotspotV1Controller.java`、`HotspotFeedController.java`、`HotspotAgentController.java`、`HotspotMcpController.java`、`HotspotDiscoveryController.java`、`HotspotPublicQueryRepositoryAdapter.java` | `architecture/module-map.md`、`reference/api-catalog.md` |
+| 热点公开阅读站 | 匿名浏览首页、全部动态、搜索、条目详情/原文/Markdown 导出、热点榜、事件归档/详情、日报/周报/月报、主题与静态页；提供移动端导航并沿用现有设计系统 | `ui/src/pages/Hotspot/Public/`、`ui/src/router/index.tsx`、`ui/src/services/hotspot/publicApi.ts` | `architecture/frontend-architecture.md`、`reference/api-catalog.md` |
+| 热点读者个性化与反馈 | 收藏、已读筛选、深浅色/阅读字体（仅热点作用域）、最近搜索、反馈草稿与截图提交；公开反馈接口匿名限流/封禁，后台可处理与审计 | `ui/src/pages/Hotspot/Public/readingStore.ts`、`ReadingControls.tsx`、`Starred/index.tsx`、`Feedback/index.tsx`、`HotspotFeedbackController.java`、`HotspotFeedbackService.java` | `reference/api-catalog.md`、`architecture/frontend-architecture.md`、`reference/database-schema.md` |
+| 站点 API 与搜索 | `/api/hotspot/site/**` 提供时间线、池子、条目、事件、报告、主题、可用性与搜索；搜索按标题 ×3、摘要 ×2、正文 ×1 加权，过载返回 503 + Retry-After | `HotspotSiteController.java`、`HotspotSiteQueryService.java`、`HotspotStoryQueryService.java`、`HotspotReportQueryService.java`、`HotspotTopicService.java`、`HotspotSearchRepository.java` | `reference/api-catalog.md` |
+| SEO 预渲染 | worker 定时用 Playwright Java 输出公开页面 HTML 快照，失败保留旧快照与 SPA 回退 | `HotspotPrerenderService.java`、`HotspotPrerenderJob.java`、`hotspot/prerender-routes.json` | `reference/configuration-catalog.md` |
+| Agent 接入页 | 打开 `/hotspot/agent` 查看 MCP、RSS、公开 API、Agent Markdown 地址与可直接复制的示例，无需登录 | `ui/src/pages/Hotspot/Public/AgentConnect/index.tsx`、`ui/src/router/index.tsx` | `architecture/frontend-architecture.md` |
+| 热点运营后台 | 管理员查看信源与抓取记录、运行总览/队列积压/失败任务、内容全链路、预算/模型/通知目标；支持试抓、立即抓取、重试、批量重排队、人工改分/标题/摘要/可见性/SEO、归组纠正、事件合并和综述重写 | `ui/src/pages/Hotspot/Admin/`、`ui/src/services/hotspot/adminApi.ts`、`Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/hotspot/admin/` | `reference/api-catalog.md`、`architecture/frontend-architecture.md` |
+| 热点后台权限与审计 | 匿名访问后台返回 401，非管理员返回 403；每个写操作要求理由并写审计，版本冲突返回 409，相同重跑/重分组 `requestId` 不重复入队 | `RequireAdmin.tsx`、`AuthenticationFilter.java`、`HotspotAuditService.java`、`HotspotAdminRepositoryAdapter.java` | `reference/api-catalog.md`、`reference/test-suite-map.md` |
+| 热点运维与故障恢复 | 后台查看告警、心跳、队列和推送状态；手动备份/清理、触发 IndexNow/百度推送；通知按目标+去重键幂等；进程重启、MySQL 短暂不可用、模型 429/500/超时和结果不明回执可恢复且不重复付费 | `HotspotAdminOperationsService.java`、`HotspotAlertService.java`、`HotspotDeliveryService.java`、`HotspotBackupService.java`、`HotspotCleanupService.java`、`HotspotDiscoveryPushService.java`、`scripts/hotspot/fake-openai/server.mjs` | `reference/api-catalog.md`、`reference/configuration-catalog.md`、`reference/database-schema.md`、`reference/test-suite-map.md` |
+| SelectBench 评测 | 导入评测运行和逐案例结果，按模型查看 gold/decision/score/relevance，用于精选与关系判断质量对比；原版后台不内置评测执行器，运行由脚本产出后导入 | `HotspotEvaluationService.java`、`HotspotAdminEvaluationController.java` | `reference/api-catalog.md` |
+
+## 热点需求与成功标准证据（Phase 9）
+
+对照 `specs/033-aihot-java-port/spec.md`，需求按簇给出代码入口与保护测试；
+真实模型精选/关系对拍已完成；其余实时对拍与压测见文末“未完成验收”。
+
+| 需求 | 代表证据 | 状态 |
+|---|---|---|
+| FR-001～FR-007 六类信源、分级门槛、回填与游标、SSRF、推送令牌、后台信源管理 | `SourceAdaptersTest`、`SourceConfigValidatorTest`、`SecurityHardeningTest`、`HotspotAdminContractTest`、`ContentProductionFlowTest` | 已实现 |
+| FR-008～FR-011 身份判重、正文抽取、媒体元数据、修订不覆盖 | `ContentPipelineTest`、`ContentProductionFlowTest`、`HotspotMigrationSqlTest` | 已实现 |
+| FR-012～FR-019 预筛、双评分、结构化事实、中文写作与翻译、反幻觉、按步骤配模型、分析留痕、SelectBench | `ContentPipelineTest`、`HotspotCalibrationParityTest`、`HotspotAdminCorrectionFlowTest`、`HotspotEvaluationService` | 已实现 |
+| FR-020～FR-027 事件四分类、向量+文字+硬冲突、灰区模型仲裁、综述与时间线、人工覆盖优先、撤回传播、48 小时半衰期热度、社区信号去重 | `GroupingPolicyTest`、`HotspotAdminCorrectionFlowTest`、`PublicOutletsConsistencyTest`、`HotspotHeatService`、`GoldenSampleFixtureTest` | 已实现 |
+| FR-028～FR-031 日报规则编排、周月报汇编、北京时间周期与补刊、空期跳过 | `daily-reports.json` 黄金样本、`HotspotReportQueryService`、`HotspotReportJob` | 已实现 |
+| FR-032～FR-041 公开读取统一规则、v1 API、RSS、MCP、Agent Markdown/llms/sitemap、匿名只读、零模型调用、ngram 搜索、搜索隔离与 503 | `PublicContractsTest`、`PublicOutletsConsistencyTest`、`PublicReadNoModelCallTest`、`HotspotSiteContractTest`、`HotspotMcpProtocolTest` | 已实现 |
+| FR-042～FR-046 后台全链路诊断、人工更正审计、预算熔断、回执不重发、任务队列幂等与优雅停机 | `HotspotAdminContractTest`、`HotspotAdminSecurityTest`、`BudgetConcurrencyTest`、`ReceiptRecoveryTest`、`JobQueueRecoveryTest`、`GracefulShutdownTest` | 已实现 |
+| FR-047～FR-051 告警、飞书/钉钉通知、反馈限流封禁、备份清理与推送、缓存语义与失效 | `NotificationDeliveryTest`、`FeedbackFlowTest`、`CleanupRetentionTest`、`PublicCacheInvalidationTest`、`FaultRecoveryFlowTest` | 已实现 |
+| FR-052～FR-056 公开页面全集、深浅色/字体/收藏/阅读组/移动端、SEO 元数据、并入现有前端、示范信源与可调配置 | `ui/src/pages/Hotspot/`、`accessibility.test.tsx`、`readingStore.test.ts`、`HotspotPrerenderJobTest` | 已实现（预渲染需镜像内装浏览器） |
+| FR-057～FR-060 效果对拍、只迁代码配置信源、范围限定开源仓、读者匿名与后台管理员 | `HotspotCalibrationParityTest`、`GoldenSampleFixtureTest`、`HotspotQualityEvalCli`、`HotspotRelationJudge`、`HotspotAuthBoundaryTest`、`HotspotAdminSecurityTest` | 已实现；精选/关系已实跑，SC-002/SC-003 通过 |
+
+| 成功标准 | 证据 | 状态 |
+|---|---|---|
+| SC-001 用户可见能力全部有入口 | `feature-matrix.md` 本表、前端 `pnpm build` 通过 | 满足 |
+| SC-002 精选一致率 ≥ 95% | `HotspotQualityEvalCli` 实跑 120 条：AIHOT vs Java 一致率 `0.952` | 满足 |
+| SC-003 关系 macro-F1 差 ≤ 0.03 | `HotspotQualityEvalCli` 实跑 120 对：AIHOT `0.898` vs Java `0.899`，差 `-0.001`；同事件 precision 双方 `0.964` | 满足 |
+| SC-004 热度 Top 20 重合 ≥ 90% | `heat-top20.json` 黄金样本 | 待实时对拍 |
+| SC-005 日报规则编排一致 | 4 期日报黄金样本 + 规则型编排（不调模型） | 规则已固化，待实时对拍 |
+| SC-006 出口字段/排序/分页/撤回/缓存兼容 | `PublicContractsTest`、`PublicOutletsConsistencyTest`、`HotspotSiteContractTest` | 满足 |
+| SC-007 缓存命中 p95 < 100ms 等性能目标 | `scripts/hotspot/load-public.js` k6 脚本（含搜索 503 场景） | 脚本就绪，待实跑 |
+| SC-008 不重复计费、预算生效 | `BudgetConcurrencyTest`、`IdempotencyTest`、`ReceiptRecoveryTest` | 满足 |
+| SC-009 进程终止后 10 分钟内回收 | `JobQueueRecoveryTest`、`FaultRecoveryFlowTest`、`GracefulShutdownTest` | 满足 |
+| SC-010 人工更正/撤回 5 分钟内全出口生效 | `PublicCacheInvalidationTest`、`HotspotAdminCorrectionFlowTest`、`PublicOutletsConsistencyTest` | 满足 |
+| SC-011 桌面/移动端关键路径可用 + SEO 元数据 | 前端 2157 项测试与 `pnpm build` 通过、`accessibility.test.tsx` | 代码侧满足，截图验收未做 |
+| SC-012 文档与代码同步、检查无失败 | `scripts/check-docs.ps1`：`failures: 0`、`broken links: 0` | 满足 |
+
+**未完成验收**：SC-004/005 的真实模型对拍尚未实跑；SC-007 压测脚本已就绪但未完成真实内容量验收；SC-011 截图验收待补。
 
 ## 文件与多模态
 
