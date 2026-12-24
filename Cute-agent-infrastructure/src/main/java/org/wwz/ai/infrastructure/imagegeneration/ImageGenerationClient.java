@@ -49,8 +49,8 @@ public class ImageGenerationClient {
     private static final int MIN_SIZE_EDGE = 256;
     private static final int MAX_SIZE_EDGE = 4096;
     private static final int SIZE_ALIGNMENT = 8;
-    private static final long MAX_INPUT_FILE_BYTES = 4L * 1024 * 1024;
-    private static final long MAX_TOTAL_INPUT_BYTES = 8L * 1024 * 1024;
+    private static final long MAX_INPUT_FILE_BYTES = 20L * 1024 * 1024;
+    private static final long MAX_TOTAL_INPUT_BYTES = 30L * 1024 * 1024;
     private static final long MAX_RESPONSE_BYTES = 25L * 1024 * 1024;
     public static final long DEFAULT_TIMEOUT_SECONDS = 900L;
     public static final long MAX_TIMEOUT_SECONDS = 1800L;
@@ -124,6 +124,9 @@ public class ImageGenerationClient {
         notes.add("size=" + size);
         notes.add("model=" + model);
 
+        if (isCloudBaseAiProxy()) {
+            return generateWithCloudBase(request, mode, model, size, n, notes);
+        }
         if (isGrokModel(model)) {
             return generateWithGrok(request, mode, model, size, n, notes);
         }
@@ -137,6 +140,155 @@ public class ImageGenerationClient {
                     maskImages.isEmpty() ? null : maskImages.get(0), notes);
         }
         return multiReference(request, model, size, sourceImages, notes);
+    }
+
+
+    /** CloudBase aiProxy 云函数端点（action 协议，非 OpenAI images 协议）。 */
+    private boolean isCloudBaseAiProxy() {
+        String base = baseUrl == null ? "" : baseUrl.toLowerCase(Locale.ROOT);
+        return base.contains("tcloudbasegateway.com") && base.contains("/v1/functions/");
+    }
+
+    private GenerationResult generateWithCloudBase(GenerationRequest request,
+                                                   String mode,
+                                                   String model,
+                                                   String size,
+                                                   int n,
+                                                   List<String> notes) {
+        notes.add("channel=cloudbase-aiproxy");
+        // 图生图/多图参考：参考图以 imageUrls 透传 aiProxy（公网 URL 直传，本地图转 Base64）。
+        List<String> imageUrls = cloudBaseReferenceImages(request, mode);
+        if (!imageUrls.isEmpty()) {
+            notes.add("referenceImages=" + imageUrls.size());
+        }
+        String prompt = request.getPrompt().trim();
+        List<GeneratedImage> images = new ArrayList<>();
+        List<String> errors = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            JSONObject body = new JSONObject();
+            body.put("action", "generateImage");
+            body.put("prompt", prompt);
+            body.put("size", size);
+            if (!imageUrls.isEmpty()) {
+                body.put("imageUrls", imageUrls);
+            }
+            CallResult call = callWithRetry(buildJsonRequest(baseUrl, body, apiKey), false, notes);
+            if (!call.success()) {
+                errors.add("#" + (i + 1) + " HTTP " + call.status + ": " + call.errorDetail());
+                continue;
+            }
+            JSONObject json;
+            try {
+                json = JSON.parseObject(call.body);
+            } catch (Exception e) {
+                errors.add("#" + (i + 1) + " aiProxy 返回非 JSON");
+                continue;
+            }
+            String url = json == null ? null : json.getString("url");
+            if (json != null && Boolean.TRUE.equals(json.getBoolean("ok")) && StringUtils.hasText(url)) {
+                images.add(GeneratedImage.fromUrl(url));
+                if (json.getInteger("width") != null && json.getInteger("height") != null) {
+                    notes.add("actualSize=" + json.getInteger("width") + "x" + json.getInteger("height"));
+                }
+            } else {
+                String detail = json == null ? call.errorDetail()
+                        : firstNonBlank(json.getString("message"), json.getString("code"), call.errorDetail());
+                errors.add("#" + (i + 1) + " aiProxy 生图失败: " + detail);
+            }
+        }
+        if (images.isEmpty()) {
+            throw new IllegalStateException(errors.isEmpty() ? "CloudBase 生图失败" : String.join("; ", errors));
+        }
+        return GenerationResult.builder()
+                .mode(mode)
+                .model(model)
+                .size(size)
+                .usedFallback(false)
+                .images(images)
+                .notes(notes)
+                .build();
+    }
+
+
+    /**
+     * CloudBase 图生图参考图：公网 http(s) URL 直传；data URL、本地 preview/download
+     * 等云函数够不着的引用先物化为字节再转 Base64 data URL。aiProxy 上限 20 张。
+     * 蒙版 aiProxy 无对应参数，明确报错而不是静默忽略。
+     */
+    private List<String> cloudBaseReferenceImages(GenerationRequest request, String mode) {
+        if (!CollectionUtils.isEmpty(request.getMaskFileNames())) {
+            throw new IllegalStateException("CloudBase aiProxy 生图不支持蒙版（maskFileNames）");
+        }
+        if ("images".equals(mode)) {
+            return List.of();
+        }
+        List<String> references = request.getFileNames();
+        if (CollectionUtils.isEmpty(references)) {
+            throw new IllegalArgumentException("图生图模式至少需要一张参考图片");
+        }
+        if (references.size() > 20) {
+            throw new IllegalArgumentException("参考图最多 20 张");
+        }
+        List<String> imageUrls = new ArrayList<>();
+        long total = 0L;
+        for (int i = 0; i < references.size(); i++) {
+            String label = "fileNames[" + i + "]";
+            String normalized = normalizeReference(references.get(i), request.getRequestId());
+            if (!StringUtils.hasText(normalized)) {
+                throw new IllegalArgumentException(label + " 为空");
+            }
+            if (isPublicHttpUrl(normalized)) {
+                imageUrls.add(normalized);
+                continue;
+            }
+            LoadedImage image = loadImageReference(references.get(i), label, request.getRequestId());
+            total += image.getBytes().length;
+            if (total > MAX_TOTAL_INPUT_BYTES) {
+                throw new IllegalArgumentException(
+                        "参考图累计超过 " + (MAX_TOTAL_INPUT_BYTES / 1024 / 1024) + "MB 上限");
+            }
+            imageUrls.add(toDataUrl(image));
+        }
+        return imageUrls;
+    }
+
+    /** 云函数能直接抓取的公网 URL：排除本机/内网地址与本地文件服务 preview/download 路径。 */
+    private boolean isPublicHttpUrl(String url) {
+        String lower = url.toLowerCase(Locale.ROOT);
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
+            return false;
+        }
+        if (lower.contains("/preview/") || lower.contains("/download/")) {
+            return false;
+        }
+        String host = lower.replaceFirst("^https?://", "").split("[/:?#]", 2)[0];
+        if (host.equals("localhost") || host.startsWith("127.") || host.startsWith("192.168.")
+                || host.startsWith("10.") || host.equals("::1")) {
+            return false;
+        }
+        if (host.startsWith("172.")) {
+            String[] parts = host.split("\\.");
+            if (parts.length > 1) {
+                try {
+                    int second = Integer.parseInt(parts[1]);
+                    if (second >= 16 && second <= 31) {
+                        return false;
+                    }
+                } catch (NumberFormatException ignored) {
+                    // 非 IP 主机名按公网处理
+                }
+            }
+        }
+        return true;
+    }
+
+    private String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (StringUtils.hasText(value)) {
+                return value;
+            }
+        }
+        return "";
     }
 
     private GenerationResult generateTextToImage(GenerationRequest request,
