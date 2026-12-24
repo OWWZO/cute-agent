@@ -304,6 +304,18 @@ describe("ConversationSidebar 虚拟化", () => {
     expect(renderedRows.length).toBeGreaterThan(0);
   });
 
+  it("虚拟化选中高亮是容器内单块，不再每行挂块", () => {
+    const html = renderSidebarWithSessions(
+      makeSessions(200),
+      "session-virtual-3"
+    );
+
+    expect(
+      html.match(/data-sidebar-virtual-active="true"/g) ?? []
+    ).toHaveLength(1);
+    expect(html).toContain("bg-sidebar-selected");
+  });
+
   it("选中行在窗口外也被钉住渲染，选中态不丢", () => {
     const html = renderSidebarWithSessions(
       makeSessions(200),

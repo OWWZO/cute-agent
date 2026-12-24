@@ -778,6 +778,16 @@ const ConversationSidebar = memo(function ConversationSidebar(
     initialRect: { width: 0, height: 600 },
   });
 
+  // 虚拟容器内的选中高亮单块：选中行被 pin 进虚拟窗口（见
+  // pinnedIndexes），据其 start 定位，选中切换时单块在容器内滑动，
+  // 不再每行各挂一块静态底色。
+  const virtualItems = virtualized
+    ? sessionVirtualizer.getVirtualItems()
+    : [];
+  const selectedVirtualItem = virtualItems.find(
+    (item) => item.index === rowIndexBySessionId(selectedSessionId)
+  );
+
   const handleListFocusCapture = useCallback(
     (event: React.FocusEvent<HTMLDivElement>) => {
       const row = (event.target as HTMLElement).closest?.("[data-session-id]");
@@ -1099,13 +1109,14 @@ const ConversationSidebar = memo(function ConversationSidebar(
         onMouseEnter={() => setHoveredSessionId(session.sessionId)}
         onMouseLeave={() => setHoveredSessionId(null)}
       >
-        {isActive ? (
+        {isActive && !virtualized ? (
           <motion.div
-            layoutId={reduce || virtualized ? undefined : "sidebar-active"}
+            layoutId={reduce ? undefined : "sidebar-active"}
             className="pointer-events-none absolute inset-x-0 top-0 h-9 rounded-lg bg-sidebar-selected"
             // 选中块在列表间「滑」过去而不是淡入淡出：弹簧给位移一点
             // 轻微回弹，手感接近原生列表选择器。reduced 时仍渲染高亮，
-            // 只是瞬时切换，不做可感知位移。
+            // 只是瞬时切换，不做可感知位移。虚拟化时改由虚拟容器内
+            // 的单块承担（见 selectedVirtualItem），行内不再挂块。
             transition={reduce ? { duration: 0 } : SPRING_SOFT}
           />
         ) : null}
@@ -1773,21 +1784,42 @@ const ConversationSidebar = memo(function ConversationSidebar(
                     className="relative w-full"
                     style={{ height: sessionVirtualizer.getTotalSize() }}
                   >
-                    {sessionVirtualizer.getVirtualItems().map((virtualRow) => {
+                    {selectedVirtualItem ? (
+                      <motion.div
+                        data-sidebar-virtual-active="true"
+                        aria-hidden
+                        className="pointer-events-none absolute inset-x-0 top-0 h-9 rounded-lg bg-sidebar-selected"
+                        initial={false}
+                        animate={{ y: selectedVirtualItem.start }}
+                        transition={
+                          reduce ? { duration: 0 } : SPRING_SOFT
+                        }
+                      />
+                    ) : null}
+                    {virtualItems.map((virtualRow) => {
                       const row = listRows[virtualRow.index];
                       if (!row) {
                         return null;
                       }
                       return (
-                        <div
+                        // 可见行 FLIP：置顶/删除/插入让 start 变化时，
+                        // 已挂载的行 animate 到新位置而不是瞬移；
+                        // initial={false} 让滚动新挂载的行直接落在
+                        // 目标位，不从别处飞入。删除行本身随虚拟
+                        // 窗口卸载，其余行滑上来补位。
+                        <motion.div
                           key={virtualRow.key}
                           data-index={virtualRow.index}
                           ref={(element) => {
                             sessionVirtualizer.measureElement(element);
                           }}
                           className="absolute left-0 top-0 w-full"
+                          initial={false}
+                          animate={{ y: virtualRow.start }}
+                          transition={
+                            reduce ? { duration: 0 } : SPRING_SOFT
+                          }
                           style={{
-                            transform: `translateY(${virtualRow.start}px)`,
                             paddingBottom: SIDEBAR_ROW_GAP_PX,
                             // 开菜单的行保持挂载（虚拟化 pin），
                             // 触发器不能随滚动卸载导致菜单锚点丢失
@@ -1806,7 +1838,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                           ) : (
                             renderSessionRow(row.session, true)
                           )}
-                        </div>
+                        </motion.div>
                       );
                     })}
                   </div>
