@@ -155,7 +155,7 @@ Agent Window 的窗口/会话行为由浏览器扩展读取 `chrome.storage.loca
 | `hotspot.fetch.proxy-url` | 空字符串 | 信源抓取可选 HTTP 代理 |
 | `hotspot.fetch.connect-timeout-seconds` / `read-timeout-seconds` / `max-bytes` | `10` / `25` / `16 MiB` | 抓取连接、读取超时和响应体积上限 |
 | `hotspot.startup.validate` | `false` | 启动时校验迁移表、ngram 索引、worker 配置与公开读路径 |
-| `hotspot.seed.enabled` | `false` | 首次启动导入示范信源且不覆盖已有信源 |
+| `hotspot.seed.enabled` | `false`（开发配置 `application-dev.yml` 为 `true`） | 首次启动导入示范信源且不覆盖已有信源 |
 | `hotspot.prerender.enabled` | `false` | 是否由后台 worker 线程执行公开页面预渲染；默认关闭 |
 | `hotspot.prerender.output-dir` | `./runtime/hotspot/prerender` | 预渲染 HTML 快照输出目录；Nginx 回退到 SPA `index.html` |
 | `hotspot.prerender.timeout-seconds` | `30` | 单页渲染超时 |

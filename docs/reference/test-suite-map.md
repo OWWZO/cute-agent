@@ -62,6 +62,9 @@ JS 智能界面（cute-ui，施工中）补充（2026-12-24）：
 使用真实 MySQL 8.4 验证归组未完成不占精选席位、`selection_adds_value=false` 时退出精选、
 人工明确选中可覆盖自动判断，以及未通过内容分析的资料不会成为精选候选。
 
+热点工作台入口补充（2026-12-24）：
+`ui/src/pages/Home/ConversationSidebar.test.tsx` 保护工作台侧栏渲染「AI热点」入口且链接到 `/hotspot`。
+
 热点（AIHOT 移植）B3 公开出口补充（2026-12-23）：
 `Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/hotspot/HotspotPublicApiContractTest.java`
 覆盖公开 API v1 的字段、排序、游标分页、Problem JSON、ETag/304 与 selected 同步；
