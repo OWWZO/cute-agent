@@ -1,0 +1,49 @@
+/* 热点公共站与热点后台的阅读字体与无障碍范围；主题色沿用全局 --apple-* 令牌。 */
+
+.hotspot-scope[data-hotspot-font="system"] {
+  --hotspot-reading-font: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei UI",
+    "Noto Sans CJK SC", sans-serif;
+}
+
+.hotspot-scope[data-hotspot-font="sans"] {
+  --hotspot-reading-font: var(--font-ui);
+}
+
+.hotspot-scope[data-hotspot-font="serif"] {
+  --hotspot-reading-font: "Songti SC", "SimSun", "Noto Serif CJK SC", Georgia, serif;
+}
+
+.hotspot-scope {
+  font-family: var(--hotspot-reading-font, var(--font-ui));
+}
+
+.hotspot-reading {
+  font-family: var(--hotspot-reading-font, var(--font-ui));
+}
+
+.hotspot-skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  z-index: 100;
+  border-radius: 9999px;
+  background: var(--apple-accent);
+  color: var(--apple-inverse);
+  padding: 8px 16px;
+  font-size: 13px;
+}
+
+.hotspot-skip-link:focus {
+  left: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hotspot-scope *,
+  .hotspot-scope *::before,
+  .hotspot-scope *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

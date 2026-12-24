@@ -129,6 +129,10 @@ export default defineConfig(({ command, mode }) => {
           target: env.SERVICE_BASE_URL,
           changeOrigin: true,
         },
+        '/api/hotspot': {
+          target: env.SERVICE_BASE_URL,
+          changeOrigin: true,
+        },
         '/tool': createToolProxyConfig(env.CUTE_TOOL_BASE_URL),
         '/eval-api': {
           target: env.CUTE_EVAL_API_BASE_URL || 'http://127.0.0.1:8765',
