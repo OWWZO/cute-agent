@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * UI 存量债务计数门禁（2026-12-23 ⑤批门禁扩围）。
  *
@@ -22,6 +21,9 @@
  * 否则 token 层定义的动画会被误判。
  *
  * 用法：node scripts/check-ui-debt.mjs [--print]
+ * 无 shebang：本文件被 check-ui-debt.test.mjs 直接 import 测计数口径，
+ * vitest transform 不剥 shebang 会 SyntaxError；调用恒经 node 执行，
+ * shebang 本就用不上，勿加回。
  *   --print 只打印当前计数（调基线前实测用），不做门禁判定。
  * 退出码 1 表示某指标超过基线。
  */

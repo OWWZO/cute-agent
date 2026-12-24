@@ -13,6 +13,16 @@ import {
 } from "./toolCatalogModel";
 import { submitToolTask } from "./toolTaskSubmission";
 
+// 本文件多处直调组件函数取元素树（如 ToolCatalogList({...}) 找卡片 onClick），
+// 不经 React 渲染器。ToolCatalogList 顶层用了 usePrefersReducedMotion 与
+// useListItemMotion（后者内部也只调前者），直调会因 dispatcher 为 null 抛
+// Invalid hook call。把叶子 hook mock 成纯函数（返回 false 与 node 环境
+// 无 matchMedia 时的真实返回值一致），其余渲染与断言保持原样。
+vi.mock("@/hooks/usePrefersReducedMotion", () => ({
+  usePrefersReducedMotion: () => false,
+  default: () => false,
+}));
+
 type TestElementProps = {
   children?: ReactNode;
   onClick?: () => void;

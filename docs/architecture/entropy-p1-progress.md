@@ -67,3 +67,61 @@
   `/ui/docs/` 样本仍被忽略。
 - 入库文件数与主仓库一致：specs 236、openspec 180（不入库清单为空）。
 - 提交后 `git status` 干净。
+
+## 批次B：vitest 存量红清零
+
+P0 摸底口径为 2361 用例 2 failed；本批在基线 `4128d779b` 实跑全量
+（`pnpm install --frozen-lockfile` 后 `pnpm test`，ui/.env 从主仓库
+只读复制、gitignored 未入库）为：Test Files 3 failed / 311 passed（314），
+Tests 2 failed / 2364 passed（2366），另有 1 个 suite 整体加载失败
+（其 4 条用例未计入总数）。逐个处置如下，无 skip、无删/放宽断言。
+
+### 1. `scripts/check-ui-debt.test.mjs` suite 加载失败（真 bug，修被测代码）
+
+- 现象：`SyntaxError: Invalid or unexpected token`，4 条计数口径用例
+  一条都没跑。`node --check` 两文件均通过。
+- 根因：被测模块 `scripts/check-ui-debt.mjs` 首行是
+  `#!/usr/bin/env node`，vitest transform 不剥 shebang，import 即语法错。
+- 处置：删 shebang 并在文件头注明勿加回。依据：该脚本全部调用恒为
+  `node scripts/check-ui-debt.mjs`（package.json 的 check:tokens /
+  check:debt，仓内无直接执行引用），shebang 本就用不上。
+  同目录 audit-css-cascade / check-design-tokens 仍有 shebang，
+  但无测试 import 它们，本批不动；日后给它们加 import 型测试须同样去 shebang。
+
+### 2. `ToolCatalog.test.tsx`「opens a tool detail from a list card」（测试过期，修测试）
+
+- 现象：`TypeError: Cannot read properties of null (reading 'useState')`，
+  栈在 `usePrefersReducedMotion` ← `ToolCatalogList`。
+- 根因：该用例直调 `ToolCatalogList({...})` 取元素树找卡片 onClick，
+  不经 React 渲染器；组件后来（359876495「reduced 非响应式读取换 hook」
+  等动效批）顶层加了 `usePrefersReducedMotion` 与 `useListItemMotion`
+  两个 hook，直调时 dispatcher 为 null。组件现行契约无误，是测试写法过期。
+- 处置：测试文件 mock 叶子 hook `@/hooks/usePrefersReducedMotion`
+  为纯函数返回 false（与 node 环境无 matchMedia 时真实返回值一致；
+  `useListItemMotion` 内部也只调它）。原断言（卡片存在、点击回调
+  收到该工具）一字未改。
+
+### 3. `src/main.test.ts`「挂载应用到 #root」（环境/时序 flaky，修测试隔离）
+
+- 现象：全量并行跑超时 5000ms（5013ms），单跑约 1115ms 通过。
+- 根因：用例只 mock 了 App 与 react-dom/client，`import('./main')`
+  仍静态拉入口全部副作用依赖：lib/motion（→ motion/react）、
+  lib/theme、disableDevtools 及 6 个样式表（经 Tailwind 插件 transform，
+  是耗时大头）。并行负载下 import 超过默认超时，与挂载逻辑无关。
+- 处置：mock 上述副作用依赖与样式表为空模块，并新增断言
+  `initTheme` / `installPageVisibilityGate` 各被调用 1 次
+  （入口契约只增不减）；createRoot/render 原断言不变。
+  单跑耗时 1115ms → 30ms，不再对并行负载敏感，未改超时值。
+
+### 验证（本批改动后实跑）
+
+- 全量 vitest：Test Files 314 passed（314）；
+  Tests 2370 passed / 0 failed / 0 skipped（2370，
+  含恢复计入的 check-ui-debt 4 条）。批次E 可将 CI vitest 转阻塞。
+- `pnpm lint`：0 errors / 125 warnings（存量 warning，
+  改动三文件无新增）。
+- `npx tsc -b`：退出码 0。
+- `pnpm check:tokens`：通过，计数与基线持平
+  （design tokens 0 violations；ui debt 七项均等于基线），
+  未抬任何基线。
+- lockfile 未变动（frozen-lockfile 安装）。
