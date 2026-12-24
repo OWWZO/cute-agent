@@ -116,9 +116,10 @@ class ModelNotFoundFallbackGuardTest(unittest.IsolatedAsyncioTestCase):
 
 
 @unittest.skipUnless(
-    os.getenv("RUN_LIVE_GROK_TEST", "").strip().lower() in {"1", "true", "yes"}
-    or bool((os.getenv("OPENAI_API_KEY") or "").strip()),
-    "需要 OPENAI_API_KEY；默认有 key 即跑 live 探测",
+    os.getenv("RUN_LIVE_GROK_TEST", "").strip().lower() in {"1", "true", "yes"},
+    "live 探测需真调外部模型：显式设 RUN_LIVE_GROK_TEST=1 且备好 "
+    "OPENAI_API_KEY/OPENAI_BASE_URL 后运行（登记见 "
+    "docs/architecture/entropy-p1-progress.md 批次D）",
 )
 class GrokLiveProbeTest(unittest.TestCase):
     """
@@ -203,9 +204,10 @@ class GrokLiveProbeTest(unittest.TestCase):
 
 
 @unittest.skipUnless(
-    os.getenv("RUN_LIVE_GROK_TEST", "").strip().lower() in {"1", "true", "yes"}
-    or bool((os.getenv("OPENAI_API_KEY") or "").strip()),
-    "需要 OPENAI_API_KEY",
+    os.getenv("RUN_LIVE_GROK_TEST", "").strip().lower() in {"1", "true", "yes"},
+    "live 探测需真调外部模型：显式设 RUN_LIVE_GROK_TEST=1 且备好 "
+    "OPENAI_API_KEY/OPENAI_BASE_URL 后运行（登记见 "
+    "docs/architecture/entropy-p1-progress.md 批次D）",
 )
 class GrokAskLlmLiveTest(unittest.IsolatedAsyncioTestCase):
     """走完整 ask_llm 路径，观察是否仍是 grok-4.5 且无换模。"""

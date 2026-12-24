@@ -9,9 +9,12 @@ from cute_tool.tool.python_sandbox_executor import (
 )
 
 
+# ignore_cleanup_errors: Windows 下 runner 子进程退出后
+# 临时目录偶发被系统短暂锁定（WinError 32），清理失败不
+# 应判用例失败；断言口径不变，CI ubuntu 无此问题。
 class PythonSandboxExecutorTest(unittest.TestCase):
     def test_should_keep_python_state_and_report_output_files(self):
-        with tempfile.TemporaryDirectory() as workspace:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as workspace:
             workspace_root = Path(workspace)
             output_dir = workspace_root / "output"
             output_dir.mkdir()
@@ -44,7 +47,7 @@ class PythonSandboxExecutorTest(unittest.TestCase):
                 executor.close()
 
     def test_should_keep_produced_file_when_code_fails_after_writing(self):
-        with tempfile.TemporaryDirectory() as workspace:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as workspace:
             workspace_root = Path(workspace)
             output_dir = workspace_root / "output"
             output_dir.mkdir()
@@ -74,7 +77,7 @@ class PythonSandboxExecutorTest(unittest.TestCase):
                 executor.close()
 
     def test_should_use_workspace_root_as_process_cwd_for_workspace_profile(self):
-        with tempfile.TemporaryDirectory() as workspace:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as workspace:
             workspace_root = Path(workspace)
             output_dir = workspace_root / "output"
             output_dir.mkdir()
@@ -104,7 +107,7 @@ class PythonSandboxExecutorTest(unittest.TestCase):
                 executor.close()
 
     def test_should_use_workspace_root_as_process_cwd_for_analysis_profile(self):
-        with tempfile.TemporaryDirectory() as workspace:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as workspace:
             workspace_root = Path(workspace)
             output_dir = workspace_root / "output"
             output_dir.mkdir()
@@ -134,7 +137,7 @@ class PythonSandboxExecutorTest(unittest.TestCase):
                 executor.close()
 
     def test_should_harvest_workspace_root_files_and_skip_input(self):
-        with tempfile.TemporaryDirectory() as workspace:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as workspace:
             workspace_root = Path(workspace)
             output_dir = workspace_root / "output"
             output_dir.mkdir()
@@ -169,7 +172,7 @@ class PythonSandboxExecutorTest(unittest.TestCase):
                 executor.close()
 
     def test_should_roundtrip_non_ascii_code_and_stdout(self):
-        with tempfile.TemporaryDirectory() as workspace:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as workspace:
             workspace_root = Path(workspace)
             output_dir = workspace_root / "output"
             output_dir.mkdir()
@@ -191,7 +194,7 @@ class PythonSandboxExecutorTest(unittest.TestCase):
                 executor.close()
 
     def test_should_sanitize_surrogate_stdout_without_crashing_protocol(self):
-        with tempfile.TemporaryDirectory() as workspace:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as workspace:
             workspace_root = Path(workspace)
             output_dir = workspace_root / "output"
             output_dir.mkdir()
@@ -213,7 +216,7 @@ class PythonSandboxExecutorTest(unittest.TestCase):
                 executor.close()
 
     def test_should_inject_file_and_main_name(self):
-        with tempfile.TemporaryDirectory() as workspace:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as workspace:
             workspace_root = Path(workspace)
             output_dir = workspace_root / "output"
             output_dir.mkdir()
@@ -240,7 +243,7 @@ class PythonSandboxExecutorTest(unittest.TestCase):
                 executor.close()
 
     def test_should_rewrite_ndarray_ptp_for_numpy2(self):
-        with tempfile.TemporaryDirectory() as workspace:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as workspace:
             workspace_root = Path(workspace)
             output_dir = workspace_root / "output"
             output_dir.mkdir()

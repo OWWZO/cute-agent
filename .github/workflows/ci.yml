@@ -145,17 +145,11 @@ jobs:
           cache-dependency-glob: cute-tool/uv.lock
       - name: Install dependencies
         run: uv sync --frozen --group dev
-      # 报告模式：deselect 口径与 cute-tool/tests/BASELINE.md 一致
-      # （4 项要真调外部模型/Qdrant）；--continue-on-collection-errors
-      # 是因为存量有 2 个测试文件 import 已不存在的
-      # cute_tool.tool.docread._recovery，不加会整套中断收集。
-      # 存量 9 failed + 2 collection errors 清零且 CI 连续一周
-      # 全绿后删 continue-on-error 转阻塞。
+      # P1 批次D 已清零存量红：无 deselect、无 collection error
+      # 豁免，环境依赖用例在测试内显式 skip 并登记（见
+      # docs/architecture/entropy-p1-progress.md 批次D 登记表）。
+      # 仍保留报告模式：CI 连续一周全绿后删 continue-on-error
+      # 转阻塞（批次E）。
       - name: Pytest (report-only)
         continue-on-error: true
-        run: >-
-          uv run --no-sync python -m pytest -q -p no:cacheprovider tests/ --continue-on-collection-errors
-          --deselect tests/test_grok_channel.py::GrokLiveProbeTest::test_live_grok_channel
-          --deselect tests/test_grok_channel.py::GrokAskLlmLiveTest::test_live_ask_llm_report_model
-          --deselect tests/test_mrag_image_retriever.py
-          --deselect tests/test_mrag_eval_trace.py
+        run: uv run --no-sync python -m pytest -q -p no:cacheprovider tests/
