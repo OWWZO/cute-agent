@@ -273,9 +273,9 @@ class GetE2BProxyTest(unittest.TestCase):
 
     def test_desktop_launcher_does_not_depend_on_opencli_cli(self):
         template_dir = Path(__file__).resolve().parents[1] / "scripts" / "e2b_template"
-        launcher = (template_dir / "ensure_desktop_chromium.sh").read_text()
-        desktop_start = (template_dir / "desktop_start_command.sh").read_text()
-        template = (template_dir / "template.py").read_text()
+        launcher = (template_dir / "ensure_desktop_chromium.sh").read_text(encoding="utf-8")
+        desktop_start = (template_dir / "desktop_start_command.sh").read_text(encoding="utf-8")
+        template = (template_dir / "template.py").read_text(encoding="utf-8")
 
         self.assertIn("nohup /usr/bin/chromium", launcher)
         self.assertIn('--user-data-dir="$profile"', launcher)
