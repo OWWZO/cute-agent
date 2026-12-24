@@ -1,0 +1,16 @@
+{
+  "protocolVersion": "1.0",
+  "rowId": "future:fixture:1",
+  "entityId": "future:fixture:1",
+  "sessionId": "session-fixture",
+  "runId": "run-fixture",
+  "turnId": "turn-fixture",
+  "kind": "futureRowKind",
+  "status": "COMPLETED",
+  "orderKey": 20,
+  "createdAt": "2026-12-01T10:00:00.000Z",
+  "updatedAt": "2026-12-01T10:00:01.000Z",
+  "payload": {
+    "message": "unknown kinds must render as systemNotice"
+  }
+}

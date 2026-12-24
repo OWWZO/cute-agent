@@ -1,0 +1,359 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cute-agent.local/schemas/conversation-rows-v1.schema.json",
+  "title": "ConversationRow",
+  "description": "Wire row for Agent conversation projection v1. Execution Ledger remains the only business source of truth.",
+  "x-knownKinds": [
+    "turnHeader",
+    "userInput",
+    "assistantText",
+    "reasoning",
+    "toolCall",
+    "artifact",
+    "plan",
+    "hitl",
+    "subagent",
+    "systemNotice"
+  ],
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "protocolVersion",
+    "rowId",
+    "entityId",
+    "sessionId",
+    "runId",
+    "turnId",
+    "kind",
+    "status",
+    "orderKey",
+    "createdAt",
+    "updatedAt",
+    "payload"
+  ],
+  "properties": {
+    "protocolVersion": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "rowId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "entityId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "sessionId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "runId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "turnId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "assistantResponseId": {
+      "type": ["string", "null"]
+    },
+    "kind": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Known values are listed in x-knownKinds. Unknown values must pass envelope validation and render as systemNotice fallback."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "RUNNING",
+        "WAITING_INPUT",
+        "COMPLETED",
+        "FAILED",
+        "CANCELLED"
+      ]
+    },
+    "orderKey": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "parentRowId": {
+      "type": ["string", "null"]
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "kind": { "const": "turnHeader" } },
+        "required": ["kind"]
+      },
+      "then": {
+        "properties": {
+          "payload": { "$ref": "#/$defs/TurnHeaderPayload" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "kind": { "const": "userInput" } },
+        "required": ["kind"]
+      },
+      "then": {
+        "properties": {
+          "payload": { "$ref": "#/$defs/UserInputPayload" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "kind": { "const": "assistantText" } },
+        "required": ["kind"]
+      },
+      "then": {
+        "properties": {
+          "payload": { "$ref": "#/$defs/AssistantTextPayload" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "kind": { "const": "reasoning" } },
+        "required": ["kind"]
+      },
+      "then": {
+        "properties": {
+          "payload": { "$ref": "#/$defs/ReasoningPayload" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "kind": { "const": "toolCall" } },
+        "required": ["kind"]
+      },
+      "then": {
+        "properties": {
+          "payload": { "$ref": "#/$defs/ToolCallPayload" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "kind": { "const": "artifact" } },
+        "required": ["kind"]
+      },
+      "then": {
+        "properties": {
+          "payload": { "$ref": "#/$defs/ArtifactPayload" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "kind": { "const": "plan" } },
+        "required": ["kind"]
+      },
+      "then": {
+        "properties": {
+          "payload": { "$ref": "#/$defs/PlanPayload" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "kind": { "const": "hitl" } },
+        "required": ["kind"]
+      },
+      "then": {
+        "properties": {
+          "payload": { "$ref": "#/$defs/HitlPayload" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "kind": { "const": "subagent" } },
+        "required": ["kind"]
+      },
+      "then": {
+        "properties": {
+          "payload": { "$ref": "#/$defs/SubagentPayload" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "kind": { "const": "systemNotice" } },
+        "required": ["kind"]
+      },
+      "then": {
+        "properties": {
+          "payload": { "$ref": "#/$defs/SystemNoticePayload" }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "TurnHeaderPayload": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["title", "startedAt", "status"],
+      "properties": {
+        "title": { "type": "string" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "status": {
+          "type": "string",
+          "enum": ["running", "waiting_input", "completed", "failed", "cancelled"]
+        }
+      }
+    },
+    "UserInputPayload": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["text", "attachments", "accepted"],
+      "properties": {
+        "text": { "type": "string" },
+        "attachments": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "accepted": { "type": "boolean" },
+        "clientCommandId": { "type": ["string", "null"] }
+      }
+    },
+    "AssistantTextPayload": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["text", "phase"],
+      "properties": {
+        "text": { "type": "string" },
+        "phase": { "type": "string", "enum": ["intermediate", "final"] },
+        "format": { "type": "string", "enum": ["markdown", "text"] }
+      }
+    },
+    "ReasoningPayload": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["text"],
+      "properties": {
+        "text": { "type": "string" }
+      }
+    },
+    "ToolCallPayload": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["toolName", "displayName", "input"],
+      "properties": {
+        "toolName": { "type": "string" },
+        "displayName": { "type": "string" },
+        "input": { "type": "object" },
+        "output": {},
+        "error": { "type": ["string", "null"] },
+        "artifacts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ArtifactRef" }
+        },
+        "durationMs": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "ArtifactPayload": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["path", "title", "mime", "previewKind"],
+      "properties": {
+        "path": { "type": "string" },
+        "title": { "type": "string" },
+        "mime": { "type": "string" },
+        "previewKind": { "type": "string" },
+        "size": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "PlanPayload": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["planId", "title", "steps"],
+      "properties": {
+        "planId": { "type": "string" },
+        "title": { "type": "string" },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": ["stepId", "title", "status"],
+            "properties": {
+              "stepId": { "type": "string" },
+              "title": { "type": "string" },
+              "status": { "type": "string" }
+            }
+          }
+        },
+        "currentStep": { "type": ["string", "null"] }
+      }
+    },
+    "HitlPayload": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["interactionId", "interactionType", "prompt"],
+      "properties": {
+        "interactionId": { "type": "string" },
+        "interactionType": { "type": "string" },
+        "prompt": { "type": "string" },
+        "options": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "resolved": { "type": "boolean" }
+      }
+    },
+    "SubagentPayload": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["childSessionId", "agentName", "summary", "state"],
+      "properties": {
+        "childSessionId": { "type": "string" },
+        "childRequestId": { "type": ["string", "null"] },
+        "agentName": { "type": "string" },
+        "summary": { "type": "string" },
+        "state": {
+          "type": "string",
+          "enum": ["running", "completed", "failed", "cancelled"]
+        }
+      }
+    },
+    "SystemNoticePayload": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["level", "message"],
+      "properties": {
+        "level": { "type": "string", "enum": ["info", "warning", "error"] },
+        "message": { "type": "string" },
+        "code": { "type": ["string", "null"] }
+      }
+    },
+    "ArtifactRef": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["artifactId", "path", "title"],
+      "properties": {
+        "artifactId": { "type": "string" },
+        "path": { "type": "string" },
+        "title": { "type": "string" }
+      }
+    }
+  }
+}

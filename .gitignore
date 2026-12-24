@@ -62,15 +62,13 @@ Thumbs.db
 *.tmp
 *.swp
 
-# 本地 Agent / Spec 工作流资产不纳入版本控制
+# 本地 Agent 工作流资产不纳入版本控制（specs/ 与 openspec/ 已于 2026-12-24 架构降熵 P1 入库，不再忽略）
 /.agents/
 /.claude/
 /.codex/
 /.specify/
 /.omo/
 /PROMPT_CONTEXT_MEMORY_REARCH.md
-/specs/
-/openspec/
 
 # 敏感配置与本地运行文件不纳入版本控制
 /mcp-server-csdn/

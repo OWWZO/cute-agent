@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cute-agent.local/schemas/timeline-event.schema.json",
+  "title": "AgentTimelineEvent",
+  "type": "object",
+  "required": [
+    "protocolVersion",
+    "eventType",
+    "eventId",
+    "runId",
+    "seq"
+  ],
+  "properties": {
+    "protocolVersion": { "const": "2" },
+    "eventType": {
+      "enum": [
+        "item.delta",
+        "item.upserted",
+        "item.completed",
+        "run.completed",
+        "run.failed",
+        "run.stopped",
+        "run.wake",
+        "run.wake_failed",
+        "stream.heartbeat",
+        "stream.follow_pending",
+        "stream.follow_idle",
+        "stream.closed"
+      ]
+    },
+    "eventId": { "type": "string" },
+    "runId": { "type": "string" },
+    "sessionId": { "type": "string" },
+    "seq": { "type": "integer", "minimum": 0 },
+    "itemId": { "type": "string" },
+    "parentItemId": { "type": ["string", "null"] },
+    "agentId": { "type": ["string", "null"] },
+    "kind": {
+      "enum": [
+        "ASSISTANT_MESSAGE",
+        "REASONING",
+        "TOOL_CALL",
+        "ARTIFACT",
+        "PLAN",
+        "HITL",
+        "SUBAGENT",
+        "SYSTEM_NOTICE"
+      ]
+    },
+    "phase": {
+      "enum": ["INTERMEDIATE", "SUMMARY", "FINAL"]
+    },
+    "status": { "type": "string" },
+    "itemStatus": {
+      "enum": ["RUNNING", "WAITING_INPUT", "COMPLETED", "FAILED", "CANCELLED"]
+    },
+    "orderKey": { "type": "integer", "minimum": 0 },
+    "subOrder": { "type": "integer", "minimum": 0 },
+    "delta": { "type": ["string", "null"] },
+    "payload": { "type": ["object", "null"] },
+    "errorMsg": { "type": ["string", "null"] },
+    "response": { "type": ["string", "null"] },
+    "responseAll": { "type": ["string", "null"] },
+    "finished": { "type": "boolean" },
+    "useTimes": { "type": "integer", "minimum": 0 },
+    "useTokens": { "type": "integer", "minimum": 0 },
+    "resultMap": { "type": ["object", "null"] },
+    "responseType": { "type": ["string", "null"] },
+    "traceId": { "type": ["string", "null"] },
+    "reqId": { "type": ["string", "null"] },
+    "encrypted": { "type": "boolean" },
+    "query": { "type": ["string", "null"] },
+    "messages": {
+      "type": ["array", "null"],
+      "items": { "type": "string" }
+    },
+    "packageType": { "type": ["string", "null"] },
+    "eventSeq": { "type": "integer", "minimum": 0 },
+    "retryMs": { "type": ["integer", "null"], "minimum": 0 }
+  },
+  "additionalProperties": false
+}
