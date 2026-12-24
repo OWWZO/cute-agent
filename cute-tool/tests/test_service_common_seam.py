@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
-"""docread/_service_common 共享协议层回归。
+"""docread service 共享协议层回归。
 
 固化"单文件上传失败不阻塞其余、errors 仅 warn 模式产出"的契约。
+原 docread/_service_common 已随文档工具退役删除（838568e44），
+等价实现收敛为 docread/service.py 的私有函数，断言口径不变。
 """
 import asyncio
 import os
@@ -9,13 +11,23 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from cute_tool.tool.docread._service_common import (
-    MAX_JSON_CHARS,
-    fail_payload,
-    ok_payload,
-    strip_internal,
-    truncate_payload,
-    workspace_root,
+from cute_tool.tool.docread.service import (
+    _MAX_JSON_CHARS as MAX_JSON_CHARS,
+)
+from cute_tool.tool.docread.service import (
+    _fail as fail_payload,
+)
+from cute_tool.tool.docread.service import (
+    _ok as ok_payload,
+)
+from cute_tool.tool.docread.service import (
+    _strip_internal as strip_internal,
+)
+from cute_tool.tool.docread.service import (
+    _truncate as truncate_payload,
+)
+from cute_tool.tool.docread.service import (
+    _workspace as workspace_root,
 )
 from cute_tool.util.artifacts import upload_artifacts
 

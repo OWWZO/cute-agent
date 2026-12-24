@@ -41,8 +41,9 @@ class ServiceRoleRoutingTest(unittest.TestCase):
 
         router = build_api_router()
         paths = {getattr(r, "path", None) for r in router.routes}
-        # 反代挂在 /v1 + /tool + /bash
-        self.assertTrue(any(p and p.endswith("/bash") for p in paths), paths)
+        # bash 单发端点已由 shell session 路由取代：api 角色反代
+        # /v1/shell/{path:path}，sandbox 工具反代 /v1/tool/code_execution。
+        self.assertIn("/v1/shell/{path:path}", paths)
         self.assertTrue(any(p and p.endswith("/code_execution") for p in paths), paths)
         self.assertEqual("http://127.0.0.1:1602", get_sandbox_base_url())
 
@@ -52,7 +53,7 @@ class ServiceRoleRoutingTest(unittest.TestCase):
 
         router = build_api_router()
         paths = sorted(p for p in (getattr(r, "path", None) for r in router.routes) if p)
-        self.assertTrue(any(p.endswith("/bash") for p in paths), paths)
+        self.assertTrue(any(p.startswith("/v1/shell/") for p in paths), paths)
         self.assertTrue(any(p.endswith("/code_execution") for p in paths), paths)
         self.assertFalse(any("file_tool" in p for p in paths), paths)
 

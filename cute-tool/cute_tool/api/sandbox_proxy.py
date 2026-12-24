@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""API 角色：把 bash / code_execution / desktop_session 反代到 sandbox 单进程。"""
+"""API 角色：把 code_execution / desktop_session 反代到 sandbox 单进程（shell 反代在 shell_proxy）。"""
 
 from __future__ import annotations
 

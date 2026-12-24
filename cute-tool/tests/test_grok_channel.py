@@ -64,6 +64,9 @@ class ModelNotFoundFallbackGuardTest(unittest.IsolatedAsyncioTestCase):
                 {
                     "OPENAI_BASE_URL": "https://compatible-provider.example/v1/chat/completions",
                     "OPENAI_API_KEY": "test-key",
+                    # 钉死重试次数：默认 LLM_MAX_RETRIES=2 即总尝试 3 次，
+                    # 本用例只验证不换模型，次数口径不随 .env 漂移。
+                    "LLM_MAX_RETRIES": "1",
                     "OPENAI_COMPAT_ALLOW_LITELLM_FALLBACK": "false",
                     "OPENAI_COMPAT_FALLBACK_MODEL": "gpt-4",
                     "OPENAI_FALLBACK_MODEL": "gpt-4",

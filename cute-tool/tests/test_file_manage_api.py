@@ -60,17 +60,26 @@ class FileManageApiTest(unittest.TestCase):
 
         try:
             file_info = SimpleNamespace(file_path=file_path)
+            # 现行解析顺序：相对路径 file_id → 后缀精确/唯一匹配 →
+            # basename file_id → legacy file_id。前三步全部缺失，
+            # 只让 legacy 命中，真正覆盖历史算法回退。
             with patch(
                 "cute_tool.api.file_manage.FileInfoOp.get_by_file_id",
-                new=AsyncMock(side_effect=[None, file_info]),
-            ) as get_by_file_id:
+                new=AsyncMock(side_effect=[None, None, file_info]),
+            ) as get_by_file_id, patch(
+                "cute_tool.api.file_manage.FileInfoOp.get_by_request_id_and_filename",
+                new=AsyncMock(return_value=None),
+            ), patch(
+                "cute_tool.api.file_manage.FileInfoOp.find_by_request_id_and_filename_suffix",
+                new=AsyncMock(return_value=[]),
+            ):
                 response = self.client.get(
                     "/v1/file_tool/preview/session-002/colbymchenry/legacy.md"
                 )
 
             self.assertEqual(200, response.status_code)
             self.assertEqual("# 历史文件", response.text.strip())
-            self.assertEqual(2, get_by_file_id.await_count)
+            self.assertEqual(3, get_by_file_id.await_count)
         finally:
             if os.path.exists(file_path):
                 os.remove(file_path)

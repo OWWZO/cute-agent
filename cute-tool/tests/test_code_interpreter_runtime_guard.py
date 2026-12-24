@@ -50,10 +50,16 @@ class CodeInterpreterRuntimeGuardTest(unittest.TestCase):
         self.env_patcher.stop()
 
     def test_guard_should_normalize_relative_output_write_for_pathlib(self):
+        # 现行契约：相对路径落工作区根（与 executor cwd 一致，产物按
+        # workspace 快照采集）；output/ 子目录靠 build_output_path 显式
+        # 构造。中文文件名与 ASCII 同口径，旧 BASELINE 的"中文名交互"
+        # 归因不成立。
         with activate_runtime_io_guard(self.policy):
             Path("分析结果.txt").write_text("ok", encoding="utf-8")
 
-        self.assertTrue(Path(self.output_dir).joinpath("分析结果.txt").exists())
+        written = Path(self.workspace_root).joinpath("分析结果.txt")
+        self.assertTrue(written.exists())
+        self.assertEqual("ok", written.read_text(encoding="utf-8"))
 
     def test_guard_should_normalize_relative_input_read_for_pandas(self):
         with activate_runtime_io_guard(self.policy):

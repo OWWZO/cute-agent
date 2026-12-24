@@ -33,6 +33,7 @@ class _FakeSession:
     def __init__(self, response):
         self.response = response
         self.posts = []
+        self.gets = []
 
     async def __aenter__(self):
         return self
@@ -43,6 +44,12 @@ class _FakeSession:
     def post(self, url, **kwargs):
         self.posts.append((url, kwargs))
         return self.response
+
+    def get(self, url, **kwargs):
+        # upload_file_by_path 成功后会 verify_uploaded_file 读回
+        # download/preview 链接（614bfbc28），假会话需支持 GET。
+        self.gets.append((url, kwargs))
+        return _FakeResponse(200, "ok")
 
 
 class _TimeoutSession(_FakeSession):
@@ -149,6 +156,12 @@ class FileUtilUploadTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(str(source.resolve()), kwargs["json"]["localPath"])
         self.assertEqual("nested/report.txt", result["relativePath"])
         self.assertEqual(expected_size, result["fileSize"])
+        # 读回校验：download 与 preview 两个不同链接各 GET 一次。
+        self.assertEqual(
+            ["http://file-service/download/report.txt",
+             "http://file-service/preview/report.txt"],
+            [url for url, _ in session.gets],
+        )
 
     async def test_external_file_should_still_upload_content(self):
         with tempfile.TemporaryDirectory(prefix="file-util-root-") as storage_root:
@@ -191,6 +204,11 @@ class FileUtilUploadTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(url.endswith("/upload_file_data"))
         self.assertLessEqual(kwargs["timeout"].total, 60)
         self.assertEqual("report.txt", result["relativePath"])
+        self.assertEqual(
+            ["http://file-service/download/report.txt",
+             "http://file-service/preview/report.txt"],
+            [url for url, _ in session.gets],
+        )
 
     async def test_shared_file_registration_should_report_http_error(self):
         with tempfile.TemporaryDirectory(prefix="file-util-shared-error-") as storage_root:
