@@ -156,3 +156,15 @@ export function presentWorkspaceTabCategories(
     (c) => ({ ...c, count: counts.get(c.key) ?? 0 })
   );
 }
+
+/**
+ * 分类筛选（真筛选，不是跳转）：filter 为 null 时全部可见；
+ * 选了某类就只留该类 tab，顺序保持打开顺序不变。
+ */
+export function filterWorkspaceTabsByCategory<T extends { kind?: string }>(
+  tabs: readonly T[],
+  filter: WorkspaceTabCategory | null
+): T[] {
+  if (!filter) return [...tabs];
+  return tabs.filter((tab) => workspaceTabCategory(tab.kind) === filter);
+}

@@ -50,7 +50,7 @@ describe("DeepSearchPreviewItem", () => {
     expect(html).not.toContain("来源一");
   });
 
-  it("每个章节是一张独立工具卡，只显示标题和状态", () => {
+  it("章节收进一个分组列表，只显示标题和一行状态", () => {
     const html = renderItem({
       stage: "report",
       query: "OpenAI 动态",
@@ -81,7 +81,9 @@ describe("DeepSearchPreviewItem", () => {
       ],
     });
 
+    expect(html).toContain('data-testid="deep-search-chapter-group"');
     expect(html).toContain('data-testid="deep-search-chapter-card"');
+    expect(html).toContain("深度研究");
     expect(html).toContain("第一章");
     expect(html).toContain("已完成");
     expect(html).toContain("点击在右侧查看");

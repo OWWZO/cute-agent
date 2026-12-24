@@ -3,7 +3,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { motion } from "motion/react";
 import { ExternalLink, Search } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
 import { SearchSiteIcon } from "@/components/SearchSiteIcon";
 import { cn } from "@/lib/utils";
 import { jumpUrl } from "@/utils";
@@ -84,9 +83,9 @@ const SearchListItemComponent: CuteType.FC<SearchListItem & { index: number }> =
         }}
         transition={enterTransition}
         className={cn(
-          "group rounded-xl border border-chat-border/50 bg-chat-surface px-4 py-4 transition-colors duration-[var(--duration-base)]",
+          "group bg-chat-surface px-4 py-3.5 transition-colors duration-[var(--duration-base)]",
           clickable
-            ? "cursor-pointer hover:bg-chat-surface-soft"
+            ? "cursor-pointer hover:bg-chat-surface-soft active:bg-chat-surface-muted"
             : "cursor-default"
         )}
         onClick={() => {
@@ -108,7 +107,7 @@ const SearchListItemComponent: CuteType.FC<SearchListItem & { index: number }> =
       >
         <div className="flex gap-3.5">
           <div
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-chat-border/40 bg-chat-surface-muted text-chat-text-muted"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-chat-surface-muted text-chat-text-muted"
             aria-hidden
           >
             {kind === "query" ? (
@@ -122,16 +121,16 @@ const SearchListItemComponent: CuteType.FC<SearchListItem & { index: number }> =
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <h3 className="text-[length:var(--content-font-size)] font-semibold leading-snug tracking-[-0.01em] text-chat-text transition-colors duration-[var(--duration-base)] group-hover:text-chat-text">
+            <h3 className="text-ui-base font-normal leading-snug text-chat-text">
               {name || "未命名来源"}
             </h3>
             {snippet ? (
-              <p className="mt-2 line-clamp-3 text-ui-caption leading-relaxed text-chat-text-soft">
+              <p className="mt-1 line-clamp-2 text-ui-sm leading-relaxed text-chat-text-soft">
                 {snippet}
               </p>
             ) : null}
             {host ? (
-              <div className="mt-3 flex items-center gap-1.5 font-mono text-ui-sm text-chat-text-soft">
+              <div className="mt-1.5 flex items-center gap-1.5 text-ui-sm text-chat-text-muted">
                 <ExternalLink className="h-3 w-3 shrink-0 opacity-70" strokeWidth={2} />
                 <span className="truncate">{host}</span>
                 {dateLabel ? (
@@ -183,7 +182,7 @@ const SearchListRenderer: CuteType.FC<SearchListRendererProps> = React.memo(({
   if (!list?.length) {
     return (
       <div className="mx-auto flex w-full max-w-xl flex-col items-center justify-center px-4 py-16 text-center">
-        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-lg border border-chat-border/50 bg-chat-surface text-chat-text-muted">
+        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-chat-surface-muted text-chat-text-muted">
           {loading ? (
             <Spinner className="h-6 w-6" strokeWidth={1.5} />
           ) : (
@@ -200,30 +199,18 @@ const SearchListRenderer: CuteType.FC<SearchListRendererProps> = React.memo(({
 
   return (
     <div className={cn("mx-auto w-full max-w-2xl px-1 pb-8 pt-2", className)}>
-      <div className="mb-6 flex flex-wrap items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-chat-border/50 bg-chat-surface-muted text-chat-text-muted">
-          {loading ? (
-            <Spinner className="h-5 w-5" strokeWidth={1.75} />
-          ) : (
-            <Search className="h-5 w-5" strokeWidth={1.75} />
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="font-sans text-ui-caption font-semibold uppercase tracking-[0.12em] text-chat-text-soft">
-            {eyebrow}
-          </p>
-          <p className="mt-0.5 text-[length:var(--content-font-size)] font-normal text-chat-text">
-            {title}
-          </p>
-        </div>
+      <div className="mb-2 flex items-baseline gap-2 px-1">
+        <p className="text-ui-sm font-normal text-chat-text-soft">{title}</p>
+        <span className="text-ui-sm text-chat-text-muted">{eyebrow}</span>
+        {loading ? <Spinner className="size-3.5 shrink-0 self-center" /> : null}
         {resolvedSubtitle ? (
-          <Badge variant="secondary" className="h-6 shrink-0 px-2.5 text-ui-sm font-normal">
+          <span className="ml-auto shrink-0 text-ui-sm tabular-nums text-chat-text-muted">
             {resolvedSubtitle}
-          </Badge>
+          </span>
         ) : null}
       </div>
 
-      <div className="flex flex-col gap-3">
+      <div className="divide-y divide-chat-border/40 overflow-hidden rounded-xl border border-chat-border/50">
         {list.map((item, index) => (
           <SearchListItemComponent
             key={`${item.url || item.name}#${index}`}

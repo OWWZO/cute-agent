@@ -35,9 +35,9 @@ const DeepSearchProgressPanel = memo(function DeepSearchProgressPanel({
   const fallbackQuery = query?.trim();
   return (
     <div className="mx-auto flex h-full w-full max-w-2xl flex-col gap-4 px-1 pb-8 pt-2">
-      <section className="rounded-xl border border-chat-border/50 bg-chat-surface px-4 py-4">
+      <section>
         <div className="flex items-start gap-3">
-          <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-chat-border/40 bg-chat-surface-muted text-chat-text-muted">
+          <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-chat-surface-muted text-chat-text-muted">
             <Spinner className="h-5 w-5" strokeWidth={1.75} />
           </div>
           <div className="min-w-0 flex-1">
@@ -53,15 +53,16 @@ const DeepSearchProgressPanel = memo(function DeepSearchProgressPanel({
           </div>
         </div>
         {items.length > 0 ? (
-          <div className="mt-4 flex flex-col gap-2">
-            <div className="flex items-center gap-1.5 text-ui-sm font-normal text-chat-text-soft">
+          <div className="mt-6">
+            <div className="mb-2 flex items-center gap-1.5 px-1 text-ui-sm font-normal text-chat-text-soft">
               <ListTree className="size-3.5" />
               <span>检索方向</span>
             </div>
+            <div className="divide-y divide-chat-border/40 overflow-hidden rounded-xl border border-chat-border/50 bg-chat-surface">
             {items.map((item, index) => (
               <div
                 key={`${item}-${index}`}
-                className="flex min-w-0 items-center gap-2 rounded-xl border border-chat-border/40 bg-chat-surface-soft px-3 py-2"
+                className="flex min-w-0 items-center gap-2.5 px-3.5 py-2.5"
               >
                 <Spinner className="size-3.5 shrink-0 text-chat-text-muted" />
                 <span className="min-w-0 flex-1 truncate text-ui-sm text-chat-text">
@@ -69,6 +70,7 @@ const DeepSearchProgressPanel = memo(function DeepSearchProgressPanel({
                 </span>
               </div>
             ))}
+            </div>
           </div>
         ) : null}
       </section>

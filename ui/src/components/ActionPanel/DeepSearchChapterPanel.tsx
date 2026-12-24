@@ -1,11 +1,6 @@
 import { memo, useEffect, useState } from "react";
-import {
-  BookOpenText,
-  ChevronRightIcon,
-  ListTree,
-  SearchIcon,
-  SparklesIcon,
-} from "lucide-react";
+import { ChevronRightIcon, SearchIcon } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
 import MarkdownRenderer from "./MarkdownRenderer";
 import { Expandable } from "@/components/ui/expandable";
 import { cn } from "@/lib/utils";
@@ -21,7 +16,12 @@ type DeepSearchChapterPanelProps = {
 };
 
 /**
- * 章节工作区：上方该章检索来源列表，下方章节总结。
+ * 章节工作区（右侧预览）。
+ *
+ * 信息顺序按用户点开它的目的排：先看结论——标题与章节总结在最上，
+ * 像一篇文章直接读；检索来源是佐证、研究过程是审计轨迹，
+ * 都降为下方次级分组，不再把总结埋在来源和迭代卡下面。
+ * 形态去盒：总结不套卡中卡，来源/过程用分组列表 hairline 分隔。
  */
 const DeepSearchChapterPanelComponent: CuteType.FC<DeepSearchChapterPanelProps> = ({ model }) => {
   const orderLabel =
@@ -60,89 +60,81 @@ const DeepSearchChapterPanelComponent: CuteType.FC<DeepSearchChapterPanelProps> 
   };
   const stopLabel = deepSearchStopReasonLabel(model.stopReason);
 
+  const metaParts = [
+    model.sources.length ? `${model.sources.length} 条来源` : "",
+    iterations.length ? `已迭代 ${iterations.length} 轮` : "",
+    stopLabel,
+  ].filter(Boolean);
+
   return (
-    <div className="mx-auto flex h-full w-full max-w-2xl flex-col gap-6 px-1 pb-8 pt-2">
-      <section>
-        <div className="mb-3 flex items-center gap-2 px-1">
-          <ListTree
-            className="h-4 w-4 text-chat-text-muted"
-            strokeWidth={1.75}
-          />
-          <p className="text-ui-sm font-normal text-chat-text-soft">
-            本章检索来源
+    <div className="mx-auto flex h-full w-full max-w-2xl flex-col gap-8 px-1 pb-10 pt-3">
+      {/* 文章头 + 总结：点开章节第一眼就是结论 */}
+      <article>
+        <p className="text-ui-caption font-semibold uppercase tracking-[0.12em] text-chat-text-soft">
+          {orderLabel}
+        </p>
+        <h3 className="mt-1.5 text-ui-lg font-semibold leading-snug text-chat-text">
+          {model.title}
+        </h3>
+        {metaParts.length ? (
+          <p className="mt-2 text-ui-sm tabular-nums text-chat-text-muted">
+            {metaParts.join(" · ")}
           </p>
+        ) : null}
+        <div className="mt-5">
+          {model.summary ? (
+            <MarkdownRenderer
+              markDownContent={model.summary}
+              isStreaming={Boolean(model.isStreaming)}
+            />
+          ) : (
+            <div className="flex items-center gap-2.5 text-ui-sm text-chat-text-soft">
+              <Spinner className="size-4 shrink-0" />
+              <span>章节总结生成中，来源已在下方列出。</span>
+            </div>
+          )}
         </div>
+      </article>
+
+      {/* 佐证：本章来源（分组列表，见 SearchListRenderer） */}
+      <section aria-label="本章检索来源">
         <SearchListRenderer
           list={model.sources}
           eyebrow="章节来源"
           title="网页与文档"
           emptyTitle="暂无本章来源"
           emptyDescription="该章节还没有可展示的检索结果。"
+          className="px-0 pb-0 pt-0"
         />
       </section>
 
+      {/* 审计轨迹：研究过程默认只展开最新一轮 */}
       {iterations.length > 0 ? (
-        <section>
-          <div className="mb-3 flex items-center gap-2 px-1">
-            <SparklesIcon
-              className="h-4 w-4 text-chat-text-muted"
-              strokeWidth={1.75}
-            />
+        <section aria-label="研究过程">
+          <div className="mb-2 flex items-baseline gap-2 px-1">
             <p className="text-ui-sm font-normal text-chat-text-soft">
               研究过程
             </p>
-            <span className="rounded-full border border-chat-border/40 bg-chat-surface-muted px-2 py-0.5 text-ui-xs text-chat-text-soft">
-              已迭代 {iterations.length} 轮
+            <span className="text-ui-sm tabular-nums text-chat-text-muted">
+              {iterations.length} 轮迭代
             </span>
           </div>
-          <ol className="flex flex-col gap-2">
-            {iterations.map((iteration) => (
+          <ol className="overflow-hidden rounded-xl border border-chat-border/50 bg-chat-surface">
+            {iterations.map((iteration, index) => (
               <IterationItem
                 key={iteration.round}
                 iteration={iteration}
                 expanded={openRounds.has(iteration.round)}
+                first={index === 0}
                 onToggle={() => toggleRound(iteration.round)}
               />
             ))}
           </ol>
-          {stopLabel ? (
-            <p className="mt-2 px-1 text-ui-sm text-chat-text-soft">
-              {stopLabel}
-            </p>
-          ) : null}
         </section>
       ) : null}
-
-      <section className="rounded-xl border border-chat-border/50 bg-chat-surface px-4 py-4">
-        <div className="mb-3 flex items-start gap-3">
-          <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-chat-border/40 bg-chat-surface-muted text-chat-text-muted">
-            <BookOpenText className="h-5 w-5" strokeWidth={1.75} />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-ui-caption font-semibold uppercase tracking-[0.12em] text-chat-text-soft">
-              {orderLabel}
-            </p>
-            <h3 className="mt-1 text-ui-lg font-semibold leading-snug tracking-[-0.01em] text-chat-text">
-              {model.title}
-            </h3>
-          </div>
-        </div>
-        {model.summary ? (
-          <div className="rounded-xl bg-chat-surface-soft px-3 py-2">
-            <MarkdownRenderer
-              markDownContent={model.summary}
-              isStreaming={Boolean(model.isStreaming)}
-            />
-          </div>
-        ) : (
-          <p className="text-ui-caption leading-relaxed text-chat-text-soft">
-            章节总结生成中，可先查看上方检索来源。
-          </p>
-        )}
-      </section>
     </div>
   );
-};
+}
 
 function iterationSummary(iteration: DeepSearchIterationView): string {
   const parts: string[] = [];
@@ -171,17 +163,19 @@ function iterationSummary(iteration: DeepSearchIterationView): string {
 function IterationItem({
   iteration,
   expanded,
+  first,
   onToggle,
 }: {
   iteration: DeepSearchIterationView;
   expanded: boolean;
+  first: boolean;
   onToggle: () => void;
 }) {
   return (
-    <li className="overflow-hidden rounded-xl border border-chat-border/50 bg-chat-surface">
+    <li className={first ? "" : "border-t border-chat-border/40"}>
       <button
         type="button"
-        className="flex w-full items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-chat-surface-muted"
+        className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left transition-colors hover:bg-chat-surface-muted"
         onClick={onToggle}
         aria-expanded={expanded}
       >
@@ -199,7 +193,7 @@ function IterationItem({
         </span>
       </button>
       <Expandable open={expanded}>
-        <div className="flex flex-col gap-3 border-t border-chat-border/40 px-3 py-3">
+        <div className="flex flex-col gap-3 px-3.5 pb-3.5 pl-9">
           {iteration.gaps.length ? (
             <div>
               <p className="text-ui-sm font-normal text-chat-text-soft">
@@ -261,7 +255,7 @@ function IterationItem({
                 {iteration.ops.map((op, index) => (
                   <li
                     key={`${iteration.round}-op-${index}`}
-                    className="rounded-xl bg-chat-surface-soft px-2.5 py-2 text-ui-sm text-chat-text-soft"
+                    className="rounded-[10px] bg-chat-surface-soft px-2.5 py-2 text-ui-sm text-chat-text-soft"
                   >
                     <p className="font-normal text-chat-text">
                       {op.action === "delete" ? "删除" : "替换"}

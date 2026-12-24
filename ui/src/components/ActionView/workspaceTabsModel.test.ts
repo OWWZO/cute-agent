@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  filterWorkspaceTabsByCategory,
   formatTabRelativeTime,
   presentWorkspaceTabCategories,
   rankTabSearch,
@@ -119,5 +120,12 @@ describe("workspaceTabCategory", () => {
       { key: "files", label: "文件", count: 1 },
     ]);
     expect(presentWorkspaceTabCategories([])).toEqual([]);
+  });
+  it("真筛选：只留所选类、保序，null 全部可见", () => {
+    const tabs = [{ kind: undefined }, { kind: "task" }, { kind: "agent" }, { kind: "desktop" }];
+    expect(filterWorkspaceTabsByCategory(tabs, "cluster")).toEqual([{ kind: "task" }, { kind: "agent" }]);
+    expect(filterWorkspaceTabsByCategory(tabs, "files")).toEqual([{ kind: undefined }]);
+    expect(filterWorkspaceTabsByCategory(tabs, null)).toEqual(tabs);
+    expect(filterWorkspaceTabsByCategory(tabs, "browser")).toEqual([{ kind: "desktop" }]);
   });
 });

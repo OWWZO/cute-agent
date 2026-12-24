@@ -119,6 +119,7 @@ import {
 } from "./workspaceTabStateCache";
 import { mergeFileTabWithCatalog } from "./fileTabFreshness";
 import {
+  filterWorkspaceTabsByCategory,
   presentWorkspaceTabCategories,
   workspaceTabCategory,
   type WorkspaceTabCategory,
@@ -422,6 +423,14 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
   });
   /** 当前 tab 的前台切换历史；返回按钮只消费这一份。 */
   const [backStack, setBackStack] = useState<string[]>([]);
+  /**
+   * 分类筛选（全部 / 集群 / 文件 / 浏览器）：真筛选 tab 条，
+   * 不是旧版「点段跳到该类最近 tab」。null = 全部。
+   * 筛选只决定 tab 条露哪些，内容区仍由选中 tab 决定；
+   * 选中 tab 被筛掉时自动落到该类最近打开的 tab（见下方 effect）。
+   */
+  const [tabCategoryFilter, setTabCategoryFilter] =
+    useState<WorkspaceTabCategory | null>(null);
 
   /**
    * 文件预览头部的插槽节点（给 renderer 用 portal 挂「预览专属」按钮）。
@@ -482,6 +491,16 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     });
   }, [openTabs, catalogMap]);
 
+  /** 筛选后 tab 条实际露出的 tab；键盘导航与渲染都以它为准。 */
+  const visibleFiles = useMemo(
+    () =>
+      filterWorkspaceTabsByCategory(
+        files as (WorkspaceTab & { kind?: string })[],
+        tabCategoryFilter
+      ) as WorkspaceTab[],
+    [files, tabCategoryFilter]
+  );
+
   const openTabKeys = useMemo(
     () => new Set(openTabs.map((tab) => workspaceTabKey(tab))),
     [openTabs]
@@ -508,6 +527,19 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
   const selectTab = useMemoizedFn((key: string) => {
     setBackStack((prev) => pushTabHistory(prev, currentTabKey, key));
     setSelectedKey(key);
+    // 从筛选外打开/激活一个 tab（点工具卡、标签页列表）时，
+    // 若它不在当前筛选类里，筛选自动回到「全部」——
+    // 不能出现内容已切换、tab 条里却找不到当前 tab 的状态。
+    if (tabCategoryFilter) {
+      const target = openTabs.find((tab) => workspaceTabKey(tab) === key);
+      if (
+        target &&
+        workspaceTabCategory((target as { kind?: string }).kind) !==
+          tabCategoryFilter
+      ) {
+        setTabCategoryFilter(null);
+      }
+    }
   });
 
   /**
@@ -733,8 +765,9 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     const currentIndex = Number(tabEl.dataset.workspaceTabIndex);
     if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
-      const closingKey = workspaceTabKey(files[currentIndex]);
-      const neighbor = files[currentIndex + 1] || files[currentIndex - 1];
+      const closingKey = workspaceTabKey(visibleFiles[currentIndex]);
+      const neighbor =
+        visibleFiles[currentIndex + 1] || visibleFiles[currentIndex - 1];
       closeTab(closingKey);
       if (neighbor) {
         const neighborKey = workspaceTabKey(neighbor);
@@ -751,11 +784,11 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     const nextIndex = resolveWorkspaceTabKeyboardIndex(
       event.key,
       currentIndex,
-      files.length
+      visibleFiles.length
     );
     if (nextIndex === null) return;
     event.preventDefault();
-    selectTab(workspaceTabKey(files[nextIndex]));
+    selectTab(workspaceTabKey(visibleFiles[nextIndex]));
     tabsRef.current
       ?.querySelector<HTMLElement>(
         `[role="tab"][data-workspace-tab-index="${nextIndex}"]`
@@ -1036,6 +1069,32 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     setBackStack((prev) => pruneTabHistory(prev, openTabKeys));
   }, [openTabKeys]);
 
+  // 筛选不变量：所选类已无 tab（关光了）→ 回到全部；
+  // 选中 tab 不在筛选内（关闭落点/返回落到了别类）→ 落到该类最近 tab。
+  // 外部打开新 tab 走 selectTab，会先把筛选清掉，不会被这里弹回。
+  useEffect(() => {
+    if (!tabCategoryFilter) return;
+    const inCategory = files.filter(
+      (tab) =>
+        workspaceTabCategory((tab as { kind?: string }).kind) ===
+        tabCategoryFilter
+    );
+    if (!inCategory.length) {
+      setTabCategoryFilter(null);
+      return;
+    }
+    const selected = files.find(
+      (tab) => workspaceTabKey(tab) === currentTabKey
+    );
+    if (
+      selected &&
+      workspaceTabCategory((selected as { kind?: string }).kind) !==
+        tabCategoryFilter
+    ) {
+      setSelectedKey(workspaceTabKey(inCategory[inCategory.length - 1]));
+    }
+  }, [tabCategoryFilter, files, currentTabKey]);
+
   useEffect(() => {
     setViewMode("preview");
   }, [selectedKey]);
@@ -1166,23 +1225,35 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
    * 没有 tab 时由工作区首页兜底，不再产生空白面板。
    */
   const paneMode = resolveWorkspacePaneMode(selectedTab);
-  // Contextual 分段（P2）：只有同时开着两类以上 tab 时才出现，
-  // 点段跳到该类最近打开的 tab；tab 条本身不重排、不隐藏。
+  // 分类筛选：只有同时开着两类以上 tab 时才出现分段控件；
+  // 点段真筛选下方 tab 条（旧版只跳转、不筛选，用户预期落空）。
   const tabCategories = presentWorkspaceTabCategories(
     files.map((tab) => (tab as { kind?: string }).kind)
   );
-  const activeTabCategory = selectedTab
-    ? workspaceTabCategory((selectedTab as { kind?: string }).kind)
-    : null;
-  const jumpToTabCategory = (category: WorkspaceTabCategory) => {
-    const target = [...files]
-      .reverse()
-      .find(
-        (tab) =>
-          workspaceTabCategory((tab as { kind?: string }).kind) === category
-      );
-    if (target) {
-      selectTab(workspaceTabKey(target));
+  const applyTabCategoryFilter = (
+    category: WorkspaceTabCategory | null
+  ) => {
+    setTabCategoryFilter(category);
+    if (!category) return;
+    // 当前选中不在该类时，落到该类最近打开的 tab，
+    // 让内容区与筛出的 tab 条始终对得上。
+    const selectedCategory = selectedTab
+      ? workspaceTabCategory((selectedTab as { kind?: string }).kind)
+      : null;
+    if (selectedCategory !== category) {
+      const target = [...files]
+        .reverse()
+        .find(
+          (tab) =>
+            workspaceTabCategory((tab as { kind?: string }).kind) ===
+            category
+        );
+      if (target) {
+        setBackStack((prev) =>
+          pushTabHistory(prev, currentTabKey, workspaceTabKey(target))
+        );
+        setSelectedKey(workspaceTabKey(target));
+      }
     }
   };
   const rawPreviewUrl = toFilePreviewUrl(
@@ -1369,7 +1440,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     selectedKind === "pdf" ? iconType.pdf : undefined;
   const activeTabIndex = Math.max(
     0,
-    files.findIndex(
+    visibleFiles.findIndex(
       (tab) => workspaceTabKey(tab) === workspaceTabKey(selectedTab || files[0])
     )
   );
@@ -1395,31 +1466,56 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
           `border-b border-border/50 bg-transparent` —— **半透明分隔线 + 无底色**。
           全量 `border-border` 配 `bg-surface/30` 会把这一行画成一条明显的横杠。 */}
       {tabCategories.length > 1 ? (
-        <div
-          role="group"
-          aria-label="工作区分类"
-          className="flex shrink-0 items-center gap-1 px-3 pt-2"
-          data-testid="workspace-tab-categories"
-        >
-          {tabCategories.map((category) => (
-            <button
-              key={category.key}
-              type="button"
-              aria-pressed={activeTabCategory === category.key}
-              onClick={() => jumpToTabCategory(category.key)}
-              className={cn(
-                "inline-flex h-7 items-center gap-1 rounded-lg px-2 text-ui-sm transition-colors",
-                activeTabCategory === category.key
-                  ? "bg-selected text-foreground"
-                  : "text-foreground-subtle hover:bg-surface-hover hover:text-foreground"
-              )}
-            >
-              {category.label}
-              <span className="tabular-nums text-foreground-subtle">
-                {category.count}
-              </span>
-            </button>
-          ))}
+        <div className="flex shrink-0 items-center px-3 pt-2.5">
+          {/* Apple segmented control：灰轨道 + 滑动白块，一眼是「筛选」。
+              段：全部 + 真有 tab 的类（带计数）；点段真筛选下方 tab 条。 */}
+          <div
+            role="group"
+            aria-label="筛选工作区标签"
+            data-testid="workspace-tab-categories"
+            className="inline-flex items-center gap-0.5 rounded-[10px] bg-surface-hover p-0.5"
+          >
+            {[
+              { key: null as WorkspaceTabCategory | null, label: "全部", count: files.length },
+              ...tabCategories,
+            ].map((category) => {
+              const selected = tabCategoryFilter === category.key;
+              return (
+                <button
+                  key={category.key ?? "all"}
+                  type="button"
+                  aria-pressed={selected}
+                  data-testid={`workspace-tab-filter-${category.key ?? "all"}`}
+                  onClick={() => applyTabCategoryFilter(category.key)}
+                  className={cn(
+                    "relative inline-flex h-6 items-center gap-1 rounded-lg px-2.5 text-ui-sm transition-colors",
+                    selected
+                      ? "text-foreground"
+                      : "text-foreground-subtle hover:text-foreground"
+                  )}
+                >
+                  {selected ? (
+                    <motion.span
+                      aria-hidden
+                      layoutId={
+                        reduce
+                          ? undefined
+                          : `workspace-tab-filter-${tabIdPrefix}`
+                      }
+                      transition={{
+                        layout: reduce ? { duration: 0 } : SPRING_SOFT,
+                      }}
+                      className="absolute inset-0 rounded-lg bg-surface-raised shadow-sm"
+                    />
+                  ) : null}
+                  <span className="relative z-[1]">{category.label}</span>
+                  <span className="relative z-[1] tabular-nums text-foreground-subtle">
+                    {category.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       ) : null}
       <div className="cute-workspace-toolbar flex h-10 shrink-0 items-center px-3">
@@ -1463,7 +1559,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
               {/* 没有「动态」按钮了：旧的动态跟随模式（`panelMode: "follow"`）已删掉，
                   点工具卡现在开一个真实的「任务预览 tab」，和文件 tab 同一条 tab 栏。 */}
               <AnimatePresence initial={false} mode="popLayout">
-              {files.map((tab, tabIndex) => {
+              {visibleFiles.map((tab, tabIndex) => {
                 const key = workspaceTabKey(tab);
                 const active = key === workspaceTabKey(selectedTab || files[0]);
                 // 图标 / 标题 / diff 徽章统一由 workspaceTabDisplay 解析 —— 与
