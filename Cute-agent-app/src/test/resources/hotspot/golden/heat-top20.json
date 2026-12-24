@@ -1,0 +1,1191 @@
+{
+  "ruleVersion": "heat-v1-48h-halflife24h",
+  "computedAt": "2026-12-20T12:00:00+08:00",
+  "windowHours": 48,
+  "halfLifeHours": 24,
+  "trendLookbackHours": 6,
+  "minParticipants": 2,
+  "notes": "每个独立参与者在一个 48 小时窗口内只计一次，按来源时间指数衰减，半衰期 24 小时；heat 为读者侧 10 分制一位小数。",
+  "entries": [
+    {
+      "rank": 1,
+      "storyId": 1,
+      "publicId": "story-001",
+      "title": "OpenAI 发布 GPT-5.4，API 降价 40%",
+      "expected": {
+        "heat": 81.4,
+        "participantCount": 11,
+        "sourceCount": 11,
+        "recent6h": 3,
+        "trendPct": 0.271
+      },
+      "evidence": [
+        {
+          "sourceId": "golden-src-01",
+          "sourceName": "OpenAI 官方博客",
+          "participantKey": "participant:1:1",
+          "kind": "editorial",
+          "tier": "T1",
+          "observedAt": "2026-12-20T03:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-02",
+          "sourceName": "Golden Source 02",
+          "participantKey": "participant:1:2",
+          "kind": "editorial",
+          "tier": "T1_5",
+          "observedAt": "2026-12-20T01:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-03",
+          "sourceName": "Golden Source 03",
+          "participantKey": "participant:1:3",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T23:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-04",
+          "sourceName": "Golden Source 04",
+          "participantKey": "participant:1:4",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T21:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-05",
+          "sourceName": "Golden Source 05",
+          "participantKey": "participant:1:5",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T19:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-06",
+          "sourceName": "Golden Source 06",
+          "participantKey": "participant:1:6",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T17:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-07",
+          "sourceName": "Golden Source 07",
+          "participantKey": "participant:1:7",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T15:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-08",
+          "sourceName": "Golden Source 08",
+          "participantKey": "participant:1:8",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T13:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-09",
+          "sourceName": "Golden Source 09",
+          "participantKey": "participant:1:9",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T11:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-10",
+          "sourceName": "Golden Source 10",
+          "participantKey": "participant:1:10",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T09:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-11",
+          "sourceName": "Golden Source 11",
+          "participantKey": "participant:1:11",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T07:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "rank": 2,
+      "storyId": 2,
+      "publicId": "story-002",
+      "title": "Anthropic 发布 Claude Opus 4.5",
+      "expected": {
+        "heat": 68.2,
+        "participantCount": 9,
+        "sourceCount": 9,
+        "recent6h": 2,
+        "trendPct": 0.151
+      },
+      "evidence": [
+        {
+          "sourceId": "golden-src-01",
+          "sourceName": "OpenAI 官方博客",
+          "participantKey": "participant:2:1",
+          "kind": "editorial",
+          "tier": "T1",
+          "observedAt": "2026-12-20T02:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-02",
+          "sourceName": "Golden Source 02",
+          "participantKey": "participant:2:2",
+          "kind": "editorial",
+          "tier": "T1_5",
+          "observedAt": "2026-12-20T00:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-03",
+          "sourceName": "Golden Source 03",
+          "participantKey": "participant:2:3",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T22:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-04",
+          "sourceName": "Golden Source 04",
+          "participantKey": "participant:2:4",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T20:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-05",
+          "sourceName": "Golden Source 05",
+          "participantKey": "participant:2:5",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T18:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-06",
+          "sourceName": "Golden Source 06",
+          "participantKey": "participant:2:6",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T16:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-07",
+          "sourceName": "Golden Source 07",
+          "participantKey": "participant:2:7",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T14:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-08",
+          "sourceName": "Golden Source 08",
+          "participantKey": "participant:2:8",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T12:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-09",
+          "sourceName": "Golden Source 09",
+          "participantKey": "participant:2:9",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T10:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "rank": 3,
+      "storyId": 4,
+      "publicId": "story-004",
+      "title": "Google 发布 Gemini 3 Ultra",
+      "expected": {
+        "heat": 66.6,
+        "participantCount": 8,
+        "sourceCount": 8,
+        "recent6h": 4,
+        "trendPct": 0.833
+      },
+      "evidence": [
+        {
+          "sourceId": "golden-src-01",
+          "sourceName": "OpenAI 官方博客",
+          "participantKey": "participant:4:1",
+          "kind": "editorial",
+          "tier": "T1",
+          "observedAt": "2026-12-20T02:30:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-02",
+          "sourceName": "Golden Source 02",
+          "participantKey": "participant:4:2",
+          "kind": "editorial",
+          "tier": "T1_5",
+          "observedAt": "2026-12-20T01:04:17.142Z"
+        },
+        {
+          "sourceId": "golden-src-03",
+          "sourceName": "Golden Source 03",
+          "participantKey": "participant:4:3",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T23:38:34.285Z"
+        },
+        {
+          "sourceId": "golden-src-04",
+          "sourceName": "Golden Source 04",
+          "participantKey": "participant:4:4",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T22:12:51.428Z"
+        },
+        {
+          "sourceId": "golden-src-05",
+          "sourceName": "Golden Source 05",
+          "participantKey": "participant:4:5",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T20:47:08.571Z"
+        },
+        {
+          "sourceId": "golden-src-06",
+          "sourceName": "Golden Source 06",
+          "participantKey": "participant:4:6",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T19:21:25.714Z"
+        },
+        {
+          "sourceId": "golden-src-07",
+          "sourceName": "Golden Source 07",
+          "participantKey": "participant:4:7",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T17:55:42.857Z"
+        },
+        {
+          "sourceId": "golden-src-08",
+          "sourceName": "Golden Source 08",
+          "participantKey": "participant:4:8",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T16:30:00.000Z"
+        }
+      ]
+    },
+    {
+      "rank": 4,
+      "storyId": 3,
+      "publicId": "story-003",
+      "title": "DeepSeek 开源 V4 权重",
+      "expected": {
+        "heat": 66.4,
+        "participantCount": 10,
+        "sourceCount": 10,
+        "recent6h": 2,
+        "trendPct": 0.145
+      },
+      "evidence": [
+        {
+          "sourceId": "golden-src-01",
+          "sourceName": "OpenAI 官方博客",
+          "participantKey": "participant:3:1",
+          "kind": "editorial",
+          "tier": "T1",
+          "observedAt": "2026-12-20T01:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-02",
+          "sourceName": "Golden Source 02",
+          "participantKey": "participant:3:2",
+          "kind": "editorial",
+          "tier": "T1_5",
+          "observedAt": "2026-12-19T22:20:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-03",
+          "sourceName": "Golden Source 03",
+          "participantKey": "participant:3:3",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T19:40:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-04",
+          "sourceName": "Golden Source 04",
+          "participantKey": "participant:3:4",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T17:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-05",
+          "sourceName": "Golden Source 05",
+          "participantKey": "participant:3:5",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T14:20:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-06",
+          "sourceName": "Golden Source 06",
+          "participantKey": "participant:3:6",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T11:40:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-07",
+          "sourceName": "Golden Source 07",
+          "participantKey": "participant:3:7",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T09:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-08",
+          "sourceName": "Golden Source 08",
+          "participantKey": "participant:3:8",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T06:20:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-09",
+          "sourceName": "Golden Source 09",
+          "participantKey": "participant:3:9",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T03:40:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-10",
+          "sourceName": "Golden Source 10",
+          "participantKey": "participant:3:10",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T01:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "rank": 5,
+      "storyId": 6,
+      "publicId": "story-006",
+      "title": "NVIDIA 发布 Blackwell Ultra",
+      "expected": {
+        "heat": 63.9,
+        "participantCount": 8,
+        "sourceCount": 8,
+        "recent6h": 3,
+        "trendPct": 0.455
+      },
+      "evidence": [
+        {
+          "sourceId": "golden-src-01",
+          "sourceName": "OpenAI 官方博客",
+          "participantKey": "participant:6:1",
+          "kind": "editorial",
+          "tier": "T1",
+          "observedAt": "2026-12-20T02:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-02",
+          "sourceName": "Golden Source 02",
+          "participantKey": "participant:6:2",
+          "kind": "editorial",
+          "tier": "T1_5",
+          "observedAt": "2026-12-20T00:17:08.571Z"
+        },
+        {
+          "sourceId": "golden-src-03",
+          "sourceName": "Golden Source 03",
+          "participantKey": "participant:6:3",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T22:34:17.142Z"
+        },
+        {
+          "sourceId": "golden-src-04",
+          "sourceName": "Golden Source 04",
+          "participantKey": "participant:6:4",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T20:51:25.714Z"
+        },
+        {
+          "sourceId": "golden-src-05",
+          "sourceName": "Golden Source 05",
+          "participantKey": "participant:6:5",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T19:08:34.285Z"
+        },
+        {
+          "sourceId": "golden-src-06",
+          "sourceName": "Golden Source 06",
+          "participantKey": "participant:6:6",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T17:25:42.857Z"
+        },
+        {
+          "sourceId": "golden-src-07",
+          "sourceName": "Golden Source 07",
+          "participantKey": "participant:6:7",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T15:42:51.428Z"
+        },
+        {
+          "sourceId": "golden-src-08",
+          "sourceName": "Golden Source 08",
+          "participantKey": "participant:6:8",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T14:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "rank": 6,
+      "storyId": 5,
+      "publicId": "story-005",
+      "title": "阿里开源 Qwen4-235B",
+      "expected": {
+        "heat": 48.8,
+        "participantCount": 7,
+        "sourceCount": 7,
+        "recent6h": 1,
+        "trendPct": 0.029
+      },
+      "evidence": [
+        {
+          "sourceId": "golden-src-01",
+          "sourceName": "OpenAI 官方博客",
+          "participantKey": "participant:5:1",
+          "kind": "editorial",
+          "tier": "T1",
+          "observedAt": "2026-12-20T00:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-02",
+          "sourceName": "Golden Source 02",
+          "participantKey": "participant:5:2",
+          "kind": "editorial",
+          "tier": "T1_5",
+          "observedAt": "2026-12-19T21:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-03",
+          "sourceName": "Golden Source 03",
+          "participantKey": "participant:5:3",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T18:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-04",
+          "sourceName": "Golden Source 04",
+          "participantKey": "participant:5:4",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T15:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-05",
+          "sourceName": "Golden Source 05",
+          "participantKey": "participant:5:5",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T12:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-06",
+          "sourceName": "Golden Source 06",
+          "participantKey": "participant:5:6",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T09:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-07",
+          "sourceName": "Golden Source 07",
+          "participantKey": "participant:5:7",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T06:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "rank": 7,
+      "storyId": 7,
+      "publicId": "story-007",
+      "title": "OpenAI 扩大 Stargate 5GW 算力",
+      "expected": {
+        "heat": 45.4,
+        "participantCount": 6,
+        "sourceCount": 6,
+        "recent6h": 2,
+        "trendPct": 0.375
+      },
+      "evidence": [
+        {
+          "sourceId": "golden-src-01",
+          "sourceName": "OpenAI 官方博客",
+          "participantKey": "participant:7:1",
+          "kind": "editorial",
+          "tier": "T1",
+          "observedAt": "2026-12-20T01:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-02",
+          "sourceName": "Golden Source 02",
+          "participantKey": "participant:7:2",
+          "kind": "editorial",
+          "tier": "T1_5",
+          "observedAt": "2026-12-19T22:12:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-03",
+          "sourceName": "Golden Source 03",
+          "participantKey": "participant:7:3",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T19:24:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-04",
+          "sourceName": "Golden Source 04",
+          "participantKey": "participant:7:4",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T16:36:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-05",
+          "sourceName": "Golden Source 05",
+          "participantKey": "participant:7:5",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T13:48:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-06",
+          "sourceName": "Golden Source 06",
+          "participantKey": "participant:7:6",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T11:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "rank": 8,
+      "storyId": 8,
+      "publicId": "story-008",
+      "title": "Anthropic 完成 100 亿美元融资",
+      "expected": {
+        "heat": 42.9,
+        "participantCount": 7,
+        "sourceCount": 7,
+        "recent6h": 1,
+        "trendPct": 0.053
+      },
+      "evidence": [
+        {
+          "sourceId": "golden-src-01",
+          "sourceName": "OpenAI 官方博客",
+          "participantKey": "participant:8:1",
+          "kind": "editorial",
+          "tier": "T1",
+          "observedAt": "2026-12-19T23:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-02",
+          "sourceName": "Golden Source 02",
+          "participantKey": "participant:8:2",
+          "kind": "editorial",
+          "tier": "T1_5",
+          "observedAt": "2026-12-19T18:40:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-03",
+          "sourceName": "Golden Source 03",
+          "participantKey": "participant:8:3",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T14:20:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-04",
+          "sourceName": "Golden Source 04",
+          "participantKey": "participant:8:4",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T10:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-05",
+          "sourceName": "Golden Source 05",
+          "participantKey": "participant:8:5",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T05:40:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-06",
+          "sourceName": "Golden Source 06",
+          "participantKey": "participant:8:6",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T01:20:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-07",
+          "sourceName": "Golden Source 07",
+          "participantKey": "participant:8:7",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-18T21:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "rank": 9,
+      "storyId": 9,
+      "publicId": "story-009",
+      "title": "字节发布豆包 3.0",
+      "expected": {
+        "heat": 39.8,
+        "participantCount": 6,
+        "sourceCount": 6,
+        "recent6h": 1,
+        "trendPct": 0.083
+      },
+      "evidence": [
+        {
+          "sourceId": "golden-src-01",
+          "sourceName": "OpenAI 官方博客",
+          "participantKey": "participant:9:1",
+          "kind": "editorial",
+          "tier": "T1",
+          "observedAt": "2026-12-20T00:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-02",
+          "sourceName": "Golden Source 02",
+          "participantKey": "participant:9:2",
+          "kind": "editorial",
+          "tier": "T1_5",
+          "observedAt": "2026-12-19T19:36:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-03",
+          "sourceName": "Golden Source 03",
+          "participantKey": "participant:9:3",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T15:12:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-04",
+          "sourceName": "Golden Source 04",
+          "participantKey": "participant:9:4",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T10:48:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-05",
+          "sourceName": "Golden Source 05",
+          "participantKey": "participant:9:5",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T06:24:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-06",
+          "sourceName": "Golden Source 06",
+          "participantKey": "participant:9:6",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T02:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "rank": 10,
+      "storyId": 10,
+      "publicId": "story-010",
+      "title": "Meta 开源 Llama Guard 4",
+      "expected": {
+        "heat": 31.2,
+        "participantCount": 5,
+        "sourceCount": 5,
+        "recent6h": 0,
+        "trendPct": -0.159
+      },
+      "evidence": [
+        {
+          "sourceId": "golden-src-01",
+          "sourceName": "OpenAI 官方博客",
+          "participantKey": "participant:10:1",
+          "kind": "editorial",
+          "tier": "T1",
+          "observedAt": "2026-12-19T21:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-02",
+          "sourceName": "Golden Source 02",
+          "participantKey": "participant:10:2",
+          "kind": "editorial",
+          "tier": "T1_5",
+          "observedAt": "2026-12-19T16:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-03",
+          "sourceName": "Golden Source 03",
+          "participantKey": "participant:10:3",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T11:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-04",
+          "sourceName": "Golden Source 04",
+          "participantKey": "participant:10:4",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T06:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-05",
+          "sourceName": "Golden Source 05",
+          "participantKey": "participant:10:5",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T01:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "rank": 11,
+      "storyId": 12,
+      "publicId": "story-012",
+      "title": "SWE-bench 2.0 发布",
+      "expected": {
+        "heat": 27.3,
+        "participantCount": 5,
+        "sourceCount": 5,
+        "recent6h": 0,
+        "trendPct": -0.159
+      },
+      "evidence": [
+        {
+          "sourceId": "golden-src-01",
+          "sourceName": "OpenAI 官方博客",
+          "participantKey": "participant:12:1",
+          "kind": "editorial",
+          "tier": "T1",
+          "observedAt": "2026-12-19T18:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-02",
+          "sourceName": "Golden Source 02",
+          "participantKey": "participant:12:2",
+          "kind": "editorial",
+          "tier": "T1_5",
+          "observedAt": "2026-12-19T12:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-03",
+          "sourceName": "Golden Source 03",
+          "participantKey": "participant:12:3",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T06:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-04",
+          "sourceName": "Golden Source 04",
+          "participantKey": "participant:12:4",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T00:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-05",
+          "sourceName": "Golden Source 05",
+          "participantKey": "participant:12:5",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-18T18:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "rank": 12,
+      "storyId": 11,
+      "publicId": "story-011",
+      "title": "苹果开放端侧基础模型 API",
+      "expected": {
+        "heat": 24.2,
+        "participantCount": 4,
+        "sourceCount": 4,
+        "recent6h": 0,
+        "trendPct": -0.159
+      },
+      "evidence": [
+        {
+          "sourceId": "golden-src-01",
+          "sourceName": "OpenAI 官方博客",
+          "participantKey": "participant:11:1",
+          "kind": "editorial",
+          "tier": "T1",
+          "observedAt": "2026-12-19T19:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-02",
+          "sourceName": "Golden Source 02",
+          "participantKey": "participant:11:2",
+          "kind": "editorial",
+          "tier": "T1_5",
+          "observedAt": "2026-12-19T13:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-03",
+          "sourceName": "Golden Source 03",
+          "participantKey": "participant:11:3",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T07:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-04",
+          "sourceName": "Golden Source 04",
+          "participantKey": "participant:11:4",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T01:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "rank": 13,
+      "storyId": 14,
+      "publicId": "story-014",
+      "title": "百度开源文心 ERNIE 6 权重",
+      "expected": {
+        "heat": 22.8,
+        "participantCount": 4,
+        "sourceCount": 4,
+        "recent6h": 0,
+        "trendPct": -0.159
+      },
+      "evidence": [
+        {
+          "sourceId": "golden-src-01",
+          "sourceName": "OpenAI 官方博客",
+          "participantKey": "participant:14:1",
+          "kind": "editorial",
+          "tier": "T1",
+          "observedAt": "2026-12-19T16:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-02",
+          "sourceName": "Golden Source 02",
+          "participantKey": "participant:14:2",
+          "kind": "editorial",
+          "tier": "T1_5",
+          "observedAt": "2026-12-19T10:40:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-03",
+          "sourceName": "Golden Source 03",
+          "participantKey": "participant:14:3",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T05:20:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-04",
+          "sourceName": "Golden Source 04",
+          "participantKey": "participant:14:4",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T00:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "rank": 14,
+      "storyId": 13,
+      "publicId": "story-013",
+      "title": "Cloudflare 推出按次抓取付费",
+      "expected": {
+        "heat": 20.5,
+        "participantCount": 4,
+        "sourceCount": 4,
+        "recent6h": 0,
+        "trendPct": -0.159
+      },
+      "evidence": [
+        {
+          "sourceId": "golden-src-01",
+          "sourceName": "OpenAI 官方博客",
+          "participantKey": "participant:13:1",
+          "kind": "editorial",
+          "tier": "T1",
+          "observedAt": "2026-12-19T14:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-02",
+          "sourceName": "Golden Source 02",
+          "participantKey": "participant:13:2",
+          "kind": "editorial",
+          "tier": "T1_5",
+          "observedAt": "2026-12-19T07:20:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-03",
+          "sourceName": "Golden Source 03",
+          "participantKey": "participant:13:3",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-19T00:40:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-04",
+          "sourceName": "Golden Source 04",
+          "participantKey": "participant:13:4",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-18T18:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "rank": 15,
+      "storyId": 15,
+      "publicId": "story-015",
+      "title": "腾讯混元开源 3D 生成模型 Hunyuan3D-3.0",
+      "expected": {
+        "heat": 14.9,
+        "participantCount": 3,
+        "sourceCount": 3,
+        "recent6h": 0,
+        "trendPct": -0.159
+      },
+      "evidence": [
+        {
+          "sourceId": "golden-src-01",
+          "sourceName": "OpenAI 官方博客",
+          "participantKey": "participant:15:1",
+          "kind": "editorial",
+          "tier": "T1",
+          "observedAt": "2026-12-19T12:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-02",
+          "sourceName": "Golden Source 02",
+          "participantKey": "participant:15:2",
+          "kind": "editorial",
+          "tier": "T1_5",
+          "observedAt": "2026-12-19T03:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-03",
+          "sourceName": "Golden Source 03",
+          "participantKey": "participant:15:3",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-18T18:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "rank": 16,
+      "storyId": 16,
+      "publicId": "story-016",
+      "title": "月之暗面发布 Kimi K3",
+      "expected": {
+        "heat": 14.8,
+        "participantCount": 3,
+        "sourceCount": 3,
+        "recent6h": 0,
+        "trendPct": -0.159
+      },
+      "evidence": [
+        {
+          "sourceId": "golden-src-01",
+          "sourceName": "OpenAI 官方博客",
+          "participantKey": "participant:16:1",
+          "kind": "editorial",
+          "tier": "T1",
+          "observedAt": "2026-12-19T10:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-02",
+          "sourceName": "Golden Source 02",
+          "participantKey": "participant:16:2",
+          "kind": "editorial",
+          "tier": "T1_5",
+          "observedAt": "2026-12-19T03:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-03",
+          "sourceName": "Golden Source 03",
+          "participantKey": "participant:16:3",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-18T20:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "rank": 17,
+      "storyId": 17,
+      "publicId": "story-017",
+      "title": "xAI launches Grok 5",
+      "expected": {
+        "heat": 12.2,
+        "participantCount": 3,
+        "sourceCount": 3,
+        "recent6h": 0,
+        "trendPct": -0.159
+      },
+      "evidence": [
+        {
+          "sourceId": "golden-src-01",
+          "sourceName": "OpenAI 官方博客",
+          "participantKey": "participant:17:1",
+          "kind": "editorial",
+          "tier": "T1",
+          "observedAt": "2026-12-19T06:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-02",
+          "sourceName": "Golden Source 02",
+          "participantKey": "participant:17:2",
+          "kind": "editorial",
+          "tier": "T1_5",
+          "observedAt": "2026-12-18T20:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-03",
+          "sourceName": "Golden Source 03",
+          "participantKey": "participant:17:3",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-18T10:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "rank": 18,
+      "storyId": 18,
+      "publicId": "story-018",
+      "title": "Mistral releases Large 3 and its weights",
+      "expected": {
+        "heat": 11.4,
+        "participantCount": 3,
+        "sourceCount": 3,
+        "recent6h": 0,
+        "trendPct": -0.159
+      },
+      "evidence": [
+        {
+          "sourceId": "golden-src-01",
+          "sourceName": "OpenAI 官方博客",
+          "participantKey": "participant:18:1",
+          "kind": "editorial",
+          "tier": "T1",
+          "observedAt": "2026-12-19T02:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-02",
+          "sourceName": "Golden Source 02",
+          "participantKey": "participant:18:2",
+          "kind": "editorial",
+          "tier": "T1_5",
+          "observedAt": "2026-12-18T18:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-03",
+          "sourceName": "Golden Source 03",
+          "participantKey": "participant:18:3",
+          "kind": "signal",
+          "tier": "T2",
+          "observedAt": "2026-12-18T10:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "rank": 19,
+      "storyId": 19,
+      "publicId": "story-019",
+      "title": "智谱发布 GLM-6 开源模型",
+      "expected": {
+        "heat": 8.9,
+        "participantCount": 2,
+        "sourceCount": 2,
+        "recent6h": 0,
+        "trendPct": -0.159
+      },
+      "evidence": [
+        {
+          "sourceId": "golden-src-01",
+          "sourceName": "OpenAI 官方博客",
+          "participantKey": "participant:19:1",
+          "kind": "editorial",
+          "tier": "T1",
+          "observedAt": "2026-12-19T08:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-02",
+          "sourceName": "Golden Source 02",
+          "participantKey": "participant:19:2",
+          "kind": "editorial",
+          "tier": "T1_5",
+          "observedAt": "2026-12-18T14:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "rank": 20,
+      "storyId": 20,
+      "publicId": "story-020",
+      "title": "OpenAI 与 Oracle 签 200 亿美元算力协议",
+      "expected": {
+        "heat": 6.4,
+        "participantCount": 2,
+        "sourceCount": 2,
+        "recent6h": 0,
+        "trendPct": -0.159
+      },
+      "evidence": [
+        {
+          "sourceId": "golden-src-01",
+          "sourceName": "OpenAI 官方博客",
+          "participantKey": "participant:20:1",
+          "kind": "editorial",
+          "tier": "T1",
+          "observedAt": "2026-12-18T18:00:00.000Z"
+        },
+        {
+          "sourceId": "golden-src-02",
+          "sourceName": "Golden Source 02",
+          "participantKey": "participant:20:2",
+          "kind": "editorial",
+          "tier": "T1_5",
+          "observedAt": "2026-12-18T06:00:00.000Z"
+        }
+      ]
+    }
+  ]
+}

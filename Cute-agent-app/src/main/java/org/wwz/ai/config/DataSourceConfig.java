@@ -56,6 +56,7 @@ public class DataSourceConfig {
     }
 
     @Bean("sqlSessionFactory")
+    @Primary
     public SqlSessionFactory sqlSessionFactory(@Qualifier("mysqlDataSource") DataSource mysqlDataSource) throws Exception {
         // 使用 MyBatis-Plus 的 SqlSessionFactory，确保 BaseMapper 通用方法能正确注入
         MybatisSqlSessionFactoryBean sqlSessionFactoryBean = new MybatisSqlSessionFactoryBean();
@@ -87,6 +88,7 @@ public class DataSourceConfig {
     }
 
     @Bean("sqlSessionTemplate")
+    @Primary
     public SqlSessionTemplate sqlSessionTemplate(@Qualifier("sqlSessionFactory") SqlSessionFactory sqlSessionFactory) {
         return new SqlSessionTemplate(sqlSessionFactory);
     }

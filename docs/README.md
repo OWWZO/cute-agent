@@ -155,6 +155,7 @@
 - [`guides/how-to/local-setup.md`](guides/how-to/local-setup.md)
 - [`guides/how-to/run-a-single-test.md`](guides/how-to/run-a-single-test.md)
 - [`guides/how-to/regenerate-architecture-diagrams.md`](guides/how-to/regenerate-architecture-diagrams.md)
+- [`guides/how-to/deploy-aihot-linux.md`](guides/how-to/deploy-aihot-linux.md)：AI热点 Linux 生产部署
 - [`guides/runbooks/README.md`](guides/runbooks/README.md)
 - [`guides/runbooks/migrate-subagent-file-scope.md`](guides/runbooks/migrate-subagent-file-scope.md)：子会话产物迁移到主会话
 - [`guides/runbooks/replay-missing-events.md`](guides/runbooks/replay-missing-events.md)
@@ -321,7 +322,7 @@
 
 ## 历史计划与待归档
 
-- [`agent-plans/`](agent-plans/)
+- [`plans/archive/`](plans/archive/)
 - [`zcode-tool-ui/README.md`](zcode-tool-ui/README.md)
 - [`zcode-ui-polish/PLAN.md`](zcode-ui-polish/PLAN.md)
 - [`plans/archive/2026-11/async-subagent-result-auto-continuation-plan.md`](plans/archive/2026-11/async-subagent-result-auto-continuation-plan.md)

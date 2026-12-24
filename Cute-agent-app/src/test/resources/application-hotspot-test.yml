@@ -1,0 +1,28 @@
+hotspot:
+  site-url: http://127.0.0.1:3000
+  site-name: AI热点
+  ingest-token: test-ingest-token
+  worker:
+    poll-interval-ms: 100
+    lease-seconds: 30
+    batch-size: 5
+  cache:
+    ttl-seconds: 5
+    stale-seconds: 30
+    version-poll-interval-ms: 200
+    max-entries: 1000
+    l0-enabled: false
+    l0-dir: ./target/hotspot-test/l0
+  media:
+    cache-dir: ./target/hotspot-test/media
+    ttl-days: 1
+    max-total-bytes: 1048576
+    upstream-budget-per-day: 10
+    sign-secret: test-hotspot-img-proxy-secret
+  mcp-allowed-hosts:
+    - localhost
+    - 127.0.0.1
+  budget:
+    per-minute: 5
+    per-hour: 20
+    per-day: 50

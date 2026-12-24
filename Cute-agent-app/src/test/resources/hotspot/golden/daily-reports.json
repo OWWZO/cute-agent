@@ -1,0 +1,493 @@
+{
+  "ruleVersion": "rule-v1",
+  "notes": "日报窗口为北京时间前一日 08:00 到当日 08:00；同一事件只占一条；7 天内已报事实不重复，只有新事实才跟进；每个信源最多 2 条主文。",
+  "issues": [
+    {
+      "date": "2026-12-16",
+      "windowStart": "2026-12-15T08:00:00+08:00",
+      "windowEnd": "2026-12-16T08:00:00+08:00",
+      "candidates": [
+        {
+          "id": "r-1201",
+          "storyId": 101,
+          "title": "OpenAI 发布 GPT-5.4，API 降价 40%",
+          "summary": "GPT-5.4 发布并降价。",
+          "sourceId": "openai",
+          "sourceName": "OpenAI",
+          "sourceTier": "T1",
+          "firstParty": true,
+          "category": "ai-models",
+          "tags": [
+            "模型发布"
+          ],
+          "score": 94,
+          "selected": true,
+          "publishedAt": "2026-12-15T09:00:00+08:00",
+          "factKey": "gpt54-release",
+          "newFact": true
+        },
+        {
+          "id": "r-1202",
+          "storyId": 101,
+          "title": "GPT-5.4 正式上线，上下文提升至 512K",
+          "summary": "媒体报道同一发布。",
+          "sourceId": "techdaily",
+          "sourceName": "TechDaily",
+          "sourceTier": "T2",
+          "firstParty": false,
+          "category": "ai-models",
+          "tags": [
+            "模型发布"
+          ],
+          "score": 88,
+          "selected": true,
+          "publishedAt": "2026-12-15T10:30:00+08:00",
+          "factKey": "gpt54-release",
+          "newFact": true
+        },
+        {
+          "id": "r-1203",
+          "storyId": 102,
+          "title": "Anthropic 发布 Claude Opus 4.5",
+          "summary": "Claude Opus 4.5 面向长程 Agent。",
+          "sourceId": "anthropic",
+          "sourceName": "Anthropic",
+          "sourceTier": "T1",
+          "firstParty": true,
+          "category": "ai-models",
+          "tags": [
+            "模型发布"
+          ],
+          "score": 91,
+          "selected": true,
+          "publishedAt": "2026-12-15T11:00:00+08:00",
+          "factKey": "opus45-release",
+          "newFact": true
+        },
+        {
+          "id": "r-1204",
+          "storyId": 103,
+          "title": "DeepSeek 开源 V4 权重",
+          "summary": "DeepSeek V4 以 MIT 协议开放。",
+          "sourceId": "deepseek",
+          "sourceName": "DeepSeek",
+          "sourceTier": "T1",
+          "firstParty": true,
+          "category": "ai-models",
+          "tags": [
+            "开源/仓库"
+          ],
+          "score": 90,
+          "selected": true,
+          "publishedAt": "2026-12-15T12:00:00+08:00",
+          "factKey": "deepseek-v4",
+          "newFact": true
+        },
+        {
+          "id": "r-1205",
+          "storyId": 104,
+          "title": "EU AI Act 高风险条款生效",
+          "summary": "高风险 AI 义务正式生效。",
+          "sourceId": "reuters",
+          "sourceName": "Reuters",
+          "sourceTier": "T2",
+          "firstParty": false,
+          "category": "industry",
+          "tags": [
+            "政策/监管"
+          ],
+          "score": 85,
+          "selected": true,
+          "publishedAt": "2026-12-15T14:00:00+08:00",
+          "factKey": "eu-ai-act",
+          "newFact": true
+        },
+        {
+          "id": "r-1206",
+          "storyId": 105,
+          "title": "OpenAI 发布 GPT-5.4 发布会实录",
+          "summary": "发布会实录。",
+          "sourceId": "openai",
+          "sourceName": "OpenAI",
+          "sourceTier": "T1",
+          "firstParty": true,
+          "category": "ai-models",
+          "tags": [
+            "模型发布"
+          ],
+          "score": 70,
+          "selected": true,
+          "publishedAt": "2026-12-15T16:00:00+08:00",
+          "factKey": "gpt54-release",
+          "newFact": false
+        },
+        {
+          "id": "r-1207",
+          "storyId": 106,
+          "title": "ChatGPT 修复设置页错别字",
+          "summary": "小型修复。",
+          "sourceId": "openai",
+          "sourceName": "OpenAI",
+          "sourceTier": "T1",
+          "firstParty": true,
+          "category": "ai-products",
+          "tags": [
+            "产品更新"
+          ],
+          "score": 20,
+          "selected": false,
+          "publishedAt": "2026-12-15T17:00:00+08:00",
+          "factKey": "typo",
+          "newFact": true
+        }
+      ],
+      "expected": {
+        "leadItemId": "r-1201",
+        "mainEntryIds": [
+          "r-1201",
+          "r-1203",
+          "r-1204",
+          "r-1205"
+        ],
+        "flashEntryIds": [],
+        "highlights": [
+          "r-1203",
+          "r-1204",
+          "r-1205"
+        ],
+        "sectionKeys": [
+          "ai-models",
+          "industry"
+        ],
+        "followUpStoryIds": [],
+        "repeatsSuppressed": 2
+      }
+    },
+    {
+      "date": "2026-12-17",
+      "windowStart": "2026-12-16T08:00:00+08:00",
+      "windowEnd": "2026-12-17T08:00:00+08:00",
+      "candidates": [
+        {
+          "id": "r-1208",
+          "storyId": 107,
+          "title": "NVIDIA 发布 Blackwell Ultra",
+          "summary": "Blackwell Ultra 发布。",
+          "sourceId": "nvidia",
+          "sourceName": "NVIDIA",
+          "sourceTier": "T1",
+          "firstParty": true,
+          "category": "ai-products",
+          "tags": [
+            "产品更新"
+          ],
+          "score": 92,
+          "selected": true,
+          "publishedAt": "2026-12-16T09:00:00+08:00",
+          "factKey": "blackwell-ultra",
+          "newFact": true
+        },
+        {
+          "id": "r-1209",
+          "storyId": 108,
+          "title": "NVIDIA Blackwell Ultra 规格披露",
+          "summary": "同一发布规格。",
+          "sourceId": "hardware",
+          "sourceName": "Hardware Today",
+          "sourceTier": "T2",
+          "firstParty": false,
+          "category": "ai-products",
+          "tags": [
+            "产品更新"
+          ],
+          "score": 82,
+          "selected": true,
+          "publishedAt": "2026-12-16T10:00:00+08:00",
+          "factKey": "blackwell-ultra",
+          "newFact": true
+        },
+        {
+          "id": "r-1210",
+          "storyId": 109,
+          "title": "Apple 开放端侧基础模型 API",
+          "summary": "Apple 开放端侧模型 API。",
+          "sourceId": "apple",
+          "sourceName": "Apple",
+          "sourceTier": "T1",
+          "firstParty": true,
+          "category": "ai-products",
+          "tags": [
+            "产品更新"
+          ],
+          "score": 89,
+          "selected": true,
+          "publishedAt": "2026-12-16T11:00:00+08:00",
+          "factKey": "apple-fm",
+          "newFact": true
+        },
+        {
+          "id": "r-1211",
+          "storyId": 110,
+          "title": "Meta 开源 Llama Guard 4",
+          "summary": "Llama Guard 4 开源。",
+          "sourceId": "meta",
+          "sourceName": "Meta AI",
+          "sourceTier": "T1",
+          "firstParty": true,
+          "category": "ai-models",
+          "tags": [
+            "模型发布"
+          ],
+          "score": 87,
+          "selected": true,
+          "publishedAt": "2026-12-16T12:00:00+08:00",
+          "factKey": "guard4",
+          "newFact": true
+        },
+        {
+          "id": "r-1212",
+          "storyId": 111,
+          "title": "Cloudflare 推出按次抓取付费",
+          "summary": "Cloudflare 允许对 AI 爬虫按次收费。",
+          "sourceId": "cloudflare",
+          "sourceName": "Cloudflare",
+          "sourceTier": "T1",
+          "firstParty": true,
+          "category": "ai-products",
+          "tags": [
+            "产品更新"
+          ],
+          "score": 86,
+          "selected": true,
+          "publishedAt": "2026-12-16T13:00:00+08:00",
+          "factKey": "paycrawl",
+          "newFact": true
+        },
+        {
+          "id": "r-1213",
+          "storyId": 112,
+          "title": "SWE-bench 2.0 发布",
+          "summary": "SWE-bench 2.0 增加隐藏测试集。",
+          "sourceId": "swebench",
+          "sourceName": "SWE-bench",
+          "sourceTier": "T2",
+          "firstParty": false,
+          "category": "paper",
+          "tags": [
+            "评测/基准"
+          ],
+          "score": 84,
+          "selected": true,
+          "publishedAt": "2026-12-16T14:00:00+08:00",
+          "factKey": "swebench2",
+          "newFact": true
+        },
+        {
+          "id": "r-1214",
+          "storyId": 113,
+          "title": "Cloudflare 推出按次抓取付费（转载）",
+          "summary": "转载同一消息。",
+          "sourceId": "cloudflare",
+          "sourceName": "Cloudflare",
+          "sourceTier": "T1",
+          "firstParty": true,
+          "category": "ai-products",
+          "tags": [
+            "产品更新"
+          ],
+          "score": 60,
+          "selected": true,
+          "publishedAt": "2026-12-16T15:00:00+08:00",
+          "factKey": "paycrawl",
+          "newFact": true
+        }
+      ],
+      "expected": {
+        "leadItemId": "r-1208",
+        "mainEntryIds": [
+          "r-1208",
+          "r-1210",
+          "r-1211",
+          "r-1212",
+          "r-1213",
+          "r-1209"
+        ],
+        "flashEntryIds": [],
+        "highlights": [
+          "r-1210",
+          "r-1211",
+          "r-1212"
+        ],
+        "sectionKeys": [
+          "ai-models",
+          "ai-products",
+          "paper"
+        ],
+        "followUpStoryIds": [],
+        "repeatsSuppressed": 2
+      }
+    },
+    {
+      "date": "2026-12-18",
+      "windowStart": "2026-12-17T08:00:00+08:00",
+      "windowEnd": "2026-12-18T08:00:00+08:00",
+      "candidates": [
+        {
+          "id": "r-1215",
+          "storyId": 107,
+          "title": "NVIDIA Blackwell Ultra 出货延期",
+          "summary": "Blackwell Ultra 出货延至明年一季度。",
+          "sourceId": "theinformation",
+          "sourceName": "The Information",
+          "sourceTier": "T2",
+          "firstParty": false,
+          "category": "industry",
+          "tags": [
+            "行业动态"
+          ],
+          "score": 88,
+          "selected": true,
+          "publishedAt": "2026-12-17T09:00:00+08:00",
+          "factKey": "blackwell-delay",
+          "newFact": true,
+          "followUpOf": "r-1208"
+        },
+        {
+          "id": "r-1216",
+          "storyId": 114,
+          "title": "字节发布豆包 3.0",
+          "summary": "豆包 3.0 支持 256K 上下文。",
+          "sourceId": "bytedance",
+          "sourceName": "字节跳动 Seed",
+          "sourceTier": "T1",
+          "firstParty": true,
+          "category": "ai-models",
+          "tags": [
+            "模型发布"
+          ],
+          "score": 93,
+          "selected": true,
+          "publishedAt": "2026-12-17T10:00:00+08:00",
+          "factKey": "doubao3",
+          "newFact": true
+        },
+        {
+          "id": "r-1217",
+          "storyId": 115,
+          "title": "OpenAI 扩大 Stargate 5GW 算力",
+          "summary": "OpenAI 新增 5GW 数据中心容量。",
+          "sourceId": "openai",
+          "sourceName": "OpenAI",
+          "sourceTier": "T1",
+          "firstParty": true,
+          "category": "industry",
+          "tags": [
+            "行业动态"
+          ],
+          "score": 90,
+          "selected": true,
+          "publishedAt": "2026-12-17T11:00:00+08:00",
+          "factKey": "stargate-5gw",
+          "newFact": true
+        },
+        {
+          "id": "r-1218",
+          "storyId": 116,
+          "title": "OpenAI 发布 GPT-5.4（重复报道）",
+          "summary": "重复 12-16 已报事实。",
+          "sourceId": "techdaily",
+          "sourceName": "TechDaily",
+          "sourceTier": "T2",
+          "firstParty": false,
+          "category": "ai-models",
+          "tags": [
+            "模型发布"
+          ],
+          "score": 80,
+          "selected": true,
+          "publishedAt": "2026-12-17T12:00:00+08:00",
+          "factKey": "gpt54-release",
+          "newFact": false
+        },
+        {
+          "id": "r-1219",
+          "storyId": 117,
+          "title": "阿里开源 Qwen4-235B",
+          "summary": "Qwen4-235B 开源。",
+          "sourceId": "qwen",
+          "sourceName": "通义千问",
+          "sourceTier": "T1",
+          "firstParty": true,
+          "category": "ai-models",
+          "tags": [
+            "模型发布"
+          ],
+          "score": 88,
+          "selected": true,
+          "publishedAt": "2026-12-17T13:00:00+08:00",
+          "factKey": "qwen4",
+          "newFact": true
+        },
+        {
+          "id": "r-1220",
+          "storyId": 118,
+          "title": "OpenAI 任命新任首席财务官",
+          "summary": "OpenAI 宣布新任 CFO。",
+          "sourceId": "reuters",
+          "sourceName": "Reuters",
+          "sourceTier": "T2",
+          "firstParty": false,
+          "category": "industry",
+          "tags": [
+            "行业动态"
+          ],
+          "score": 82,
+          "selected": true,
+          "publishedAt": "2026-12-17T14:00:00+08:00",
+          "factKey": "openai-cfo",
+          "newFact": true
+        }
+      ],
+      "expected": {
+        "leadItemId": "r-1216",
+        "mainEntryIds": [
+          "r-1216",
+          "r-1217",
+          "r-1215",
+          "r-1219",
+          "r-1220"
+        ],
+        "flashEntryIds": [],
+        "highlights": [
+          "r-1217",
+          "r-1215",
+          "r-1219"
+        ],
+        "sectionKeys": [
+          "ai-models",
+          "industry"
+        ],
+        "followUpStoryIds": [
+          107
+        ],
+        "repeatsSuppressed": 1
+      }
+    },
+    {
+      "date": "2026-12-19",
+      "windowStart": "2026-12-18T08:00:00+08:00",
+      "windowEnd": "2026-12-19T08:00:00+08:00",
+      "candidates": [],
+      "expected": {
+        "emptyDay": true,
+        "leadTitle": "今日安静，无大事发生",
+        "mainEntryIds": [],
+        "flashEntryIds": [],
+        "highlights": [],
+        "sectionKeys": [],
+        "followUpStoryIds": [],
+        "repeatsSuppressed": 0
+      }
+    }
+  ]
+}

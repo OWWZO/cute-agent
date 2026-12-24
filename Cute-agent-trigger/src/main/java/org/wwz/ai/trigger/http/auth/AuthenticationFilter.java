@@ -65,7 +65,10 @@ public final class AuthenticationFilter extends OncePerRequestFilter {
                 || "/api/agent/favicon".equals(path)
                 || path.startsWith("/internal/")
                 // 外部 WebHook 由来源适配器各自验签（GitHub / 通用 HMAC），不使用用户登录态。
-                || path.startsWith("/external/webhooks/");
+                || path.startsWith("/external/webhooks/")
+                // 热点公开站、RSS、MCP、图片、ingest 均由控制器自行校验或匿名可读；
+                // 只有 /api/hotspot/admin/** 继续走登录态与 ADMIN 角色校验。
+                || (path.startsWith("/api/hotspot/") && !isHotspotAdminPath(path));
     }
 
     @Override
@@ -109,7 +112,11 @@ public final class AuthenticationFilter extends OncePerRequestFilter {
     }
 
     private boolean isAdminPath(String path) {
-        return path.startsWith("/api/v1/admin/");
+        return path.startsWith("/api/v1/admin/") || isHotspotAdminPath(path);
+    }
+
+    private boolean isHotspotAdminPath(String path) {
+        return "/api/hotspot/admin".equals(path) || path.startsWith("/api/hotspot/admin/");
     }
 
     private void writeUnauthorized(HttpServletResponse response) throws IOException {

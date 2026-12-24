@@ -13,6 +13,39 @@ export const ROUTES = {
   WORKSPACE_CAPABILITIES: "/workspace/capabilities",
   TASK_REVIEW: "/task-review",
   TASK_REVIEW_DETAIL: "/task-review/:jobId",
+  HOTSPOT: "/hotspot",
+  HOTSPOT_ALL: "/hotspot/all",
+  HOTSPOT_SEARCH_BUSY: "/hotspot/search-busy",
+  HOTSPOT_ALL_SEARCH_BUSY: "/hotspot/all/search-busy",
+  HOTSPOT_ITEM_DETAIL: "/hotspot/items/:id",
+  HOTSPOT_ITEM_ORIGINAL: "/hotspot/items/:id/original",
+  HOTSPOT_HOT: "/hotspot/hot",
+  HOTSPOT_STORIES: "/hotspot/stories",
+  HOTSPOT_STORIES_PAGE: "/hotspot/stories/page/:page",
+  HOTSPOT_STORY_DETAIL: "/hotspot/story/:publicId",
+  HOTSPOT_DAILY: "/hotspot/daily",
+  HOTSPOT_DAILY_ARCHIVE: "/hotspot/daily/archive",
+  HOTSPOT_DAILY_DETAIL: "/hotspot/daily/:key",
+  HOTSPOT_WEEKLY: "/hotspot/weekly",
+  HOTSPOT_WEEKLY_DETAIL: "/hotspot/weekly/:key",
+  HOTSPOT_MONTHLY: "/hotspot/monthly",
+  HOTSPOT_MONTHLY_DETAIL: "/hotspot/monthly/:key",
+  HOTSPOT_TOPICS: "/hotspot/topics",
+  HOTSPOT_TOPIC: "/hotspot/topics/:slug",
+  HOTSPOT_TOPIC_PAGE: "/hotspot/topics/:slug/page/:page",
+  HOTSPOT_STARRED: "/hotspot/starred",
+  HOTSPOT_AGENT: "/hotspot/agent",
+  HOTSPOT_ABOUT: "/hotspot/about",
+  HOTSPOT_FEEDBACK: "/hotspot/feedback",
+  HOTSPOT_MORE: "/hotspot/more",
+  HOTSPOT_CHANGELOG: "/hotspot/changelog",
+  HOTSPOT_TERMS: "/hotspot/terms",
+  HOTSPOT_PRIVACY: "/hotspot/privacy",
+  WORKSPACE_HOTSPOT: "/workspace/hotspot",
+  WORKSPACE_HOTSPOT_SOURCES: "/workspace/hotspot/sources",
+  WORKSPACE_HOTSPOT_RUNS: "/workspace/hotspot/runs",
+  WORKSPACE_HOTSPOT_CONTENT: "/workspace/hotspot/content",
+  WORKSPACE_HOTSPOT_SETTINGS: "/workspace/hotspot/settings",
   OPENUI_DEMO: "/openui-demo",
   NOT_FOUND: "*",
 } as const;
@@ -75,4 +108,22 @@ export function buildFeaturedConversationDetailPath(featuredId: string) {
     ":featuredId",
     encodeURIComponent(featuredId)
   );
+}
+
+export function buildHotspotItemPath(id: string) {
+  return ROUTES.HOTSPOT_ITEM_DETAIL.replace(":id", encodeURIComponent(id));
+}
+
+export function buildHotspotStoryPath(publicId: string) {
+  return ROUTES.HOTSPOT_STORY_DETAIL.replace(":publicId", encodeURIComponent(publicId));
+}
+
+export function buildHotspotTopicPath(slug: string, page?: number) {
+  if (page && page > 1) {
+    return ROUTES.HOTSPOT_TOPIC_PAGE.replace(":slug", encodeURIComponent(slug)).replace(
+      ":page",
+      String(page)
+    );
+  }
+  return ROUTES.HOTSPOT_TOPIC.replace(":slug", encodeURIComponent(slug));
 }

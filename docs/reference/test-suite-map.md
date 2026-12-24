@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-23
 verified_commit: working-tree
 scope: java + ui + python eval tests
 source_zread:
@@ -13,6 +13,149 @@ superseded_by:
 ---
 
 # 测试地图
+
+热点（AIHOT 移植）B1 基础补充（2026-12-23）：
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotMigrationSqlTest.java`
+保护三条热点迁移、49 张 `hotspot_*` 表、3 条 `ft_hotspot_search_*` ngram 索引以及
+`schema.sql` 快照一致性；
+`Cute-agent-domain/src/test/java/org/wwz/ai/domain/hotspot/publication/PublicationPolicyTest.java`
+保护公开可见性、人工覆盖、全文许可、分发与 `suppress_original` 不变量；
+`Cute-agent-case/src/test/java/org/wwz/ai/application/hotspot/job/HotspotJobDispatcherTest.java`
+保护队列成功、失败重试、死信和重复 handler 拒绝；
+`Cute-agent-case/src/test/java/org/wwz/ai/application/hotspot/provider/HotspotBudgetServiceTest.java`、
+`Cute-agent-case/src/test/java/org/wwz/ai/application/hotspot/provider/HotspotReceiptServiceTest.java` 与
+`Cute-agent-case/src/test/java/org/wwz/ai/application/hotspot/operations/HotspotStartupValidatorTest.java`
+保护预算耗尽、回执重放/失败/不明放行、缺表/缺 ngram/worker 配置门禁；
+`Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/hotspot/cache/HotspotReadCacheTest.java`
+与 `Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/hotspot/dao/typehandler/JsonValueTypeHandlerTest.java`
+保护 Caffeine 失效和 JSON 标量/对象转换；
+`Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/auth/HotspotAuthBoundaryTest.java`
+保护公开热点路径匿名放行与 admin 路径鉴权边界。
+
+热点（AIHOT 移植）B2 内容生产补充（2026-12-23）：
+`Cute-agent-domain/src/test/java/org/wwz/ai/domain/hotspot/source/SourceConfigValidatorTest.java`
+保护六类信源配置键、可替换类型与重复身份；
+`Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/hotspot/source/SourceAdaptersTest.java`
+保护 RSS/WebList/JsonList/X/MP/External 适配器、条件请求、付费回执接入与 SSRF 白名单；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/ContentPipelineTest.java`
+保护身份判重、正文抽取清洗、翻译、预筛、双评分、写作和反幻觉；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/GroupingPolicyTest.java`
+保护中英文签名、向量编码、阈值灰区、硬冲突 Union-Find 和人工覆盖；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/ContentProductionFlowTest.java`
+使用 Testcontainers MySQL 8.4 验证采集→分析→归组→综述→日报完整链路；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/SourceBudgetIntegrationTest.java`
+验证付费来源/模型失败、预算耗尽与回执幂等重放不重复扣费。
+
+热点 B2 精选新增信息判断补充（2026-12-24）：
+`Cute-agent-case/src/test/java/org/wwz/ai/application/hotspot/events/HotspotSelectionValueServiceTest.java`
+保护精选池为空时零成本放行、同事实已有精选卡时直接放行、60 天精选召回与向量/词法双通道打分、
+历史资料按原文时间归档、深度原文触发条件，以及缺字段或超长理由的模型输出直接拒绝；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotSelectionGateTest.java`
+使用真实 MySQL 8.4 验证归组未完成不占精选席位、`selection_adds_value=false` 时退出精选、
+人工明确选中可覆盖自动判断，以及未通过内容分析的资料不会成为精选候选。
+
+热点（AIHOT 移植）B3 公开出口补充（2026-12-23）：
+`Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/hotspot/HotspotPublicApiContractTest.java`
+覆盖公开 API v1 的字段、排序、游标分页、Problem JSON、ETag/304 与 selected 同步；
+`Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/hotspot/HotspotPublicOutletsContractTest.java`
+覆盖 RSS、Agent Markdown、`llms.txt`、sitemap、`robots.txt`、OpenAPI 与共享可见性；
+`Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/hotspot/HotspotMcpProtocolTest.java`
+覆盖 MCP `initialize` / `tools/list` / `tools/call` / `server/discover`、Host/Origin、批量拒绝、请求体上限、订阅拒绝与 `no-store`；
+`Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/hotspot/HotspotMediaContractTest.java`
+覆盖图片代理签名/撤回/Range/格式降级、OG 图与缓存失效；
+`Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/hotspot/PublicOutletTestFixture.java`
+是无数据库公开读取层测试夹具。
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/PublicOutletsConsistencyTest.java`
+使用 Testcontainers MySQL 8.4 验证撤回与仅摘要状态在 API、RSS、MCP、Agent Markdown、sitemap、OG 和日报中的一致性；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/PublicCacheInvalidationTest.java`
+验证 `hotspot_cache_version` 变更后缓存秒级失效且不延长绝对过期时间。
+前端 Agent 接入页为 `ui/src/pages/Hotspot/Public/AgentConnect/index.tsx`（`/hotspot/agent`），当前由 `pnpm exec tsc -b` 与 `pnpm check:tokens` 验证；`ui/src/router/routes.test.ts` 保护热点路由常量与动态路径编码。
+
+热点（AIHOT 移植）B4 公开阅读站补充（2026-12-23）：
+`Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/hotspot/HotspotSiteContractTest.java`
+覆盖站点 API 的字段、排序、分页、404/410、307/308、缓存头、弱 ETag/304、Markdown 导出与搜索过载；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/PublicReadingFlowTest.java`
+使用 Testcontainers MySQL 8.4 验证匿名读者从首页到搜索、详情、事件、报告、主题与空状态的完整阅读链路；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/PublicReadNoModelCallTest.java`
+验证全部站点 API 请求期间模型/embedding 网关调用次数为 0，并反射检查公开读取类不持有模型依赖；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotContextWiringTest.java`
+保护双数据源并存时主库 `SqlSessionFactory`/`SqlSessionTemplate` 的 `@Primary` 装配，以及多构造器信源适配器能被 Spring 正常实例化；
+`Cute-agent-case/src/test/java/org/wwz/ai/application/hotspot/operations/HotspotPrerenderJobTest.java`
+验证预渲染任务委托与失败保留 SPA 回退；
+前端 `ui/src/pages/Hotspot/Public/` 的 `Home.test.tsx`、`All.test.tsx`、`ItemDetail.test.tsx`、`StoryDetail.test.tsx`、`ReportDetail.test.tsx` 保护公开页面渲染与链接，当前由 `pnpm exec tsc -b`、`pnpm exec vitest run src/pages/Hotspot/Public` 与 `pnpm check:tokens` 验证。
+`HotspotMySqlTestSupport` 使用 `Cute-agent-app/src/test/resources/hotspot-mysql/my.cnf` 覆盖 Testcontainers 默认的 16MB 缓冲池配置，避免 MySQL 8.4 全文相关度在极小缓冲池下异常。
+
+热点（AIHOT 移植）B5 后台管理补充（2026-12-23）：
+`Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/hotspot/HotspotAdminContractTest.java`
+覆盖后台接口的 `Response<T>` 包装、分页、版本冲突 409、参数错误 400、任务重试、预算修改和模型切换；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotAdminSecurityTest.java`
+使用 Testcontainers MySQL 8.4 验证匿名 401、非管理员 403、管理员写操作审计、过期版本冲突与有历史资料的信源禁止删除；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotAdminCorrectionFlowTest.java`
+使用 Testcontainers MySQL 8.4 验证人工标题/摘要/分数覆盖不会被自动分析回写、公开投影/搜索/RSS/MCP/日报引用同步、仅摘要与撤回传播、人工归组优先、detach 清理成员关系，以及重跑/重分组同一 `requestId` 只入队一次；
+`ui/src/pages/Hotspot/Admin/Admin.test.tsx` 保护 Sources/Runs/Content/Settings 的只读/编辑状态、冲突提示与 `RequireAdmin` 权限分支；`ui/src/router/routes.test.ts` 保护后台路由常量。
+
+热点（AIHOT 移植）B5 运维与故障恢复补充（2026-12-23）：
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/JobQueueRecoveryTest.java`
+保护 MySQL 任务队列的优先级、`(queue, dedupe_key)` 幂等、`SKIP LOCKED`、租约回收、退避和所有权栅栏；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/ProviderCircuitBreakerTest.java`
+与 `Cute-agent-app/src/test/java/org/wwz/ai/hotspot/BudgetConcurrencyTest.java`
+保护失败分类、熔断探测、服务商暂停以及并发预算占位和失败回执计数；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/ReceiptRecoveryTest.java`
+保护 pending 收敛 unknown、unknown 满 30 分钟仅自动放行一次和二次 unknown 不再自动重发；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/PublicReadDegradationTest.java`
+验证 MySQL 短暂不可用时返回 stale/L0 快照或 503，恢复后自动回到正常读且不触发模型调用；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/IdempotencyTest.java`
+验证重复 ingest、重复任务投递、重复归组和重复回执不增加资料、事件或费用；
+`Cute-agent-case/src/test/java/org/wwz/ai/application/hotspot/operations/HotspotAlertServiceTest.java`
+保护信源失败、停更、心跳、积压、预算告警及首次发生时间持久化；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/NotificationDeliveryTest.java`
+与 `Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/hotspot/notify/WebhookNotifierTest.java`
+保护通知 `(target_key, dedupe_key)` 幂等、短租约、unknown 不重发及飞书/钉钉签名请求；
+`Cute-agent-case/src/test/java/org/wwz/ai/application/hotspot/operations/HotspotBackupServiceTest.java`
+与 `Cute-agent-app/src/test/java/org/wwz/ai/hotspot/CleanupRetentionTest.java`
+保护逻辑备份、媒体/预渲染清单、14 天本地保留以及各类历史数据保留期；
+`Cute-agent-case/src/test/java/org/wwz/ai/application/hotspot/operations/HotspotDiscoveryPushServiceTest.java`
+与 `Cute-agent-app/src/test/java/org/wwz/ai/hotspot/OperationsRecoveryTest.java`
+保护 IndexNow 指纹水位、百度基线/配额状态、备份可恢复、清理和通知幂等；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/FaultRecoveryFlowTest.java`
+使用真实 MySQL 8.4 与 `scripts/hotspot/fake-openai/server.mjs`
+覆盖进程崩溃后的租约/回执恢复、MySQL 短暂不可用、模型 429/500/超时、
+`accept_then_timeout` 结果不明回执和重复投递不重复付费；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/GracefulShutdownTest.java`
+验证停机排空已领取任务、未完成任务回到可领取状态且旧 worker 不能重复完成副作用。
+
+热点（AIHOT 移植）B6 读者个性化与反馈（2026-12-23）：
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/FeedbackFlowTest.java`
+使用真实 MySQL 8.4 与 `MockMvc` 覆盖匿名 multipart 提交、截图落盘、HMAC 来源不落 IP、
+同内容重试幂等、每小时 3 条/20 次限流与自动封禁、永久封禁 403、后台状态更新/封禁/无痕删除与审计；
+前端 `ui/src/pages/Hotspot/Public/readingStore.test.ts` 覆盖收藏、已读、主题、字体、最近搜索、
+草稿、导入导出校验与损坏存储回退；`ui/src/pages/Hotspot/Public/Feedback/Feedback.test.tsx`
+覆盖表单/截图校验、multipart 提交、429/403/网络错误提示；`ui/src/pages/Hotspot/Public/accessibility.test.tsx`
+覆盖跳转链接、语义地标、aria 属性、移动端底部导航与热点作用域内的深色/字体切换。
+
+热点（AIHOT 移植）Phase 9 效果对拍、安全与契约验收（2026-12-23）：
+`Cute-agent-app/src/test/resources/hotspot/golden/` 固化 `golden-v1` 黄金样本（精选 120 条、关系 120 对、热度 Top 20、4 期日报、24 条公开出口），生成与版本约定见同目录 `README.md`，校准记录见 `CALIBRATION.md`；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/GoldenSampleFixtureTest.java`
+校验样本规模、关系四分类均衡、日期合法、热度参与者和公开出口覆盖；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotCalibrationParityTest.java`
+锁定精选阈值、归组阈值、热度参数、35 个提示词、`topics.json` 与 18 个信源与参照版本一致；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/SecurityHardeningTest.java`
+覆盖 SSRF 内网拦截、XSS 清洗、图片代理签名篡改/过期/坏模式、反馈截图魔数与完整解码及 8 MiB 上限、ingest 令牌/413/429、MCP Host(421)/Origin(403)/超大包(413)/GET(405)、后台匿名 401/普通用户 403/管理员 200；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/PublicContractsTest.java`
+汇总公开 API v1 参数校验/游标分页/ETag 304/合并 308 跳转/405、站点 API、RSS、Agent Markdown、MCP 与撤回后全部出口同步消失（撤回返回 410）。
+`scripts/hotspot/build-golden.mjs` 确定性重生成黄金样本；`scripts/hotspot/compare.ps1` 以离线夹具与 AIHOT Docker 两种模式比较精选一致率、关系 macro-F1、热度 Top 20、日报规则、公开出口与模型调用隔离；`scripts/hotspot/load-public.js` 是 k6 公开读压测脚本（缓存命中/未命中、搜索 50 QPS、搜索过载 503）。真实模型精选/关系对拍已实跑（见下）；其余对拍与压测待补。
+
+`spec.md` FR-001～FR-060 与 SC-001～SC-012 的逐簇证据映射见 `docs/product/feature-matrix.md` 的“热点需求与成功标准证据（Phase 9）”一节；SC-002、SC-003 已满足，SC-004/005/007 仍缺实跑结果。
+
+真实模型质量对拍 runner（2026-12-24）：
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotQualityEvalCli.java` 与 `HotspotQualityEvalTest.java`
+在测试作用域复用 `HotspotScoringService`、`HotspotRelationJudge` 和行业提示词，读取 `MAGPIE_API_KEY` / `HOTSPOT_EVAL_*`，输出与 AIHOT `eval-selection` / `eval-relations` 兼容的报告；未设置 `HOTSPOT_QUALITY_EVAL=true` 时自动跳过，不进入默认回归。`HOTSPOT_EVAL_ONLY=relations` 或 `selection` 可只重跑单项。
+`Cute-agent-case/src/main/java/org/wwz/ai/application/hotspot/events/HotspotRelationJudge.java` 按 AIHOT `group-pair` 的提示词、`pairUser` 输入格式和 JSON 字段实现 pair judge，
+`Cute-agent-case/src/test/java/org/wwz/ai/application/hotspot/events/HotspotRelationJudgeTest.java` 锁定输入格式、请求参数和非法输出拒绝。
+`group/hy`、4096 推理预算下实跑 120 条精选 + 120 对关系：
+精选一致率 `0.952`（通过 SC-002）；关系 macro-F1 AIHOT `0.898` vs Java `0.899`（差 `-0.001`），同事件 precision 双方 `0.964`（通过 SC-003）。
+双方各 2 条模型输出错误（AIHOT：`rel-035`、`rel-049`；Java：`rel-070`、`rel-088`），其余 118 条中 115 条判定完全一致，差异只来自推理模型输出波动。
+`scripts/hotspot/compare.ps1` 已修正关系 per-class precision/recall 的分子分母口径（macro-F1 不受影响）。
 
 工具入参契约补充（2026-12-15）：
 `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/contract/ToolInputSchemaValidatorTest.java`

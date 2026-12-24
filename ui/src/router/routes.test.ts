@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeReturnUrl, ROUTES } from "./routes";
+import {
+  buildHotspotItemPath,
+  buildHotspotStoryPath,
+  buildHotspotTopicPath,
+  normalizeReturnUrl,
+  ROUTES,
+} from "./routes";
 
 describe("normalizeReturnUrl", () => {
   it("保留普通站内路径、查询参数和 hash", () => {
@@ -19,5 +25,20 @@ describe("normalizeReturnUrl", () => {
     "/%0A/evil.example",
   ])("拒绝可被 URL 解析器规范化为外站的返回地址：%s", (value) => {
     expect(normalizeReturnUrl(value)).toBe(ROUTES.HOME);
+  });
+});
+
+describe("hotspot routes", () => {
+  it("公开与后台路由挂在独立前缀下", () => {
+    expect(ROUTES.HOTSPOT).toBe("/hotspot");
+    expect(ROUTES.WORKSPACE_HOTSPOT_SOURCES).toBe("/workspace/hotspot/sources");
+    expect(ROUTES.WORKSPACE_HOTSPOT_SETTINGS).toBe("/workspace/hotspot/settings");
+  });
+
+  it("动态路径会编码参数", () => {
+    expect(buildHotspotItemPath("a/b c")).toBe("/hotspot/items/a%2Fb%20c");
+    expect(buildHotspotStoryPath("story-1")).toBe("/hotspot/story/story-1");
+    expect(buildHotspotTopicPath("open ai", 2)).toBe("/hotspot/topics/open%20ai/page/2");
+    expect(buildHotspotTopicPath("open ai")).toBe("/hotspot/topics/open%20ai");
   });
 });

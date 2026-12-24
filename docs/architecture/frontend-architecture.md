@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-23
 verified_commit: working-tree
 scope: ui/src + services + hooks + timeline
 source_zread:
@@ -34,6 +34,8 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 
 - `ui/src/router/`：路由与登录守卫。
 - `ui/src/pages/`：页面级组合，主要是 `Home`、`WorkspaceMRag`、`TaskReview`、管理页；精品对话管理状态已抽到 `ui/src/pages/Home/useFeaturedAdmin.ts`。
+- `ui/src/pages/Hotspot/Public/`：热点公开阅读站与 Agent 接入页，注册为匿名公开路由 `/hotspot/**`；`PublicLayout` 提供顶部导航、搜索入口、站点标识“AI热点”、移动端抽屉/底部导航、跳转链接与焦点管理，不套工作台侧栏。页面覆盖首页、全部动态、条目详情/原文、热点榜、事件归档/详情、日报/周报/月报、主题、收藏、反馈、关于/条款/隐私/更新日志/更多；`readingStore.ts`（Zustand + localStorage）保存 `hotspot:favorites`、`hotspot:read`、`hotspot:theme`、`hotspot:font`、`hotspot:recent-searches`、`hotspot:feedback-draft`，`ReadingControls.tsx` + `styles/hotspot.css` 只把深浅色和阅读字体作用在 `.hotspot-scope`（公共页与热点后台）；首页和全部动态接入只看未读、收藏、已读标记和最近搜索；`publicApi.ts`/`types.ts` 统一处理 Problem JSON、404/410、搜索 503 与反馈 multipart 提交，`seo.ts` 输出标题/描述/canonical/OG/Twitter/JSON-LD/robots 元数据。
+- `ui/src/pages/Hotspot/Admin/`：热点运营后台，注册在受保护路由 `/workspace/hotspot/**`，由 `ui/src/router/RequireAdmin.tsx` 校验 `ADMIN` 角色。`AdminLayout` 提供 Sources、Runs、Content、Settings 导航；`adminApi.ts` 复用现有 access token、401 刷新、`Response<T>` 解包与 401/403/409 错误提示。页面覆盖信源管理、运行队列诊断、内容全链路与人工纠正、预算/模型/通知/二维码设置。
 - Home 的会话文件缓存、实时事件合并与 250ms 对账已抽到 `ui/src/pages/Home/useSessionWorkspaceFiles.ts`。
 - `ui/src/components/ChatView/`：主对话提交、观察流、前台状态判断、HITL 交互。
 - `ui/src/components/Dialogue/`：时间线渲染、工具卡、子智能体卡、最终答案区。

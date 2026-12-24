@@ -1059,3 +1059,722 @@ CREATE TABLE IF NOT EXISTS ai_agent_channel_identity (
     UNIQUE KEY uk_channel_identity (binding_id, platform, platform_user_id, deleted),
     KEY idx_channel_identity_user (user_id, deleted)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IM 平台用户到内部身份的映射';
+
+-- =============================================================================
+-- Hotspot (AI热点) schema snapshot — mirrors db/migrations/2026122*_hotspot_*.sql
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS hotspot_source (
+    id                  VARCHAR(128)  NOT NULL,
+    name                VARCHAR(255)  NOT NULL,
+    kind                VARCHAR(32)   NOT NULL,
+    config              JSON          NOT NULL,
+    tags                JSON          NOT NULL,
+    owner_entity_id     VARCHAR(128)  NULL,
+    tier                VARCHAR(16)   NOT NULL DEFAULT 'T2',
+    selection_class     VARCHAR(64)   NULL,
+    participation_mode  VARCHAR(32)   NOT NULL DEFAULT 'editorial',
+    signal_group_id     VARCHAR(128)  NULL,
+    uses                JSON          NULL,
+    interval_minutes    INT           NOT NULL DEFAULT 30,
+    site_fulltext       TINYINT(1)    NOT NULL DEFAULT 1,
+    syndicate_fulltext  TINYINT(1)    NOT NULL DEFAULT 0,
+    enabled             TINYINT(1)    NOT NULL DEFAULT 1,
+    health              VARCHAR(16)   NOT NULL DEFAULT 'unknown',
+    fail_count          INT           NOT NULL DEFAULT 0,
+    last_fetch_at       DATETIME(3)   NULL,
+    last_ok_at          DATETIME(3)   NULL,
+    last_error          TEXT          NULL,
+    `cursor`            JSON          NULL,
+    next_fetch_at       DATETIME(3)   NULL,
+    icon_url            VARCHAR(2048) NULL,
+    icon_checked_at     DATETIME(3)   NULL,
+    created_at          DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at          DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    KEY idx_hotspot_source_due (enabled, next_fetch_at),
+    KEY idx_hotspot_source_kind (kind)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='热点信源';
+
+CREATE TABLE IF NOT EXISTS hotspot_fetch_run (
+    id            BIGINT        NOT NULL AUTO_INCREMENT,
+    source_id     VARCHAR(128)  NOT NULL,
+    started_at    DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    finished_at   DATETIME(3)   NULL,
+    status        VARCHAR(16)   NOT NULL DEFAULT 'running',
+    found_count   INT           NOT NULL DEFAULT 0,
+    new_count     INT           NOT NULL DEFAULT 0,
+    error         TEXT          NULL,
+    detail        JSON          NULL,
+    PRIMARY KEY (id),
+    KEY idx_hotspot_fetch_run_source (source_id, started_at DESC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='热点抓取记录';
+
+CREATE TABLE IF NOT EXISTS hotspot_article (
+    id                      VARCHAR(80)   NOT NULL,
+    source_id               VARCHAR(128)  NOT NULL,
+    identity_key            VARCHAR(255)  NOT NULL,
+    url                     VARCHAR(2048) NOT NULL,
+    title                   VARCHAR(1024) NOT NULL,
+    author                  VARCHAR(255)  NULL,
+    language                VARCHAR(16)   NULL,
+    published_at            DATETIME(3)   NULL,
+    published_at_claim      DATETIME(3)   NULL,
+    publication_time        DATETIME(3)   NULL,
+    discovered_at           DATETIME(3)   NOT NULL,
+    source_updated_at       DATETIME(3)   NULL,
+    timeline_at             DATETIME(3)   NOT NULL,
+    backfill                TINYINT(1)    NOT NULL DEFAULT 0,
+    backfill_reason         VARCHAR(255)  NULL,
+    revision                INT           NOT NULL DEFAULT 1,
+    content_hash            CHAR(64)      NULL,
+    excerpt                 TEXT          NULL,
+    body_text               LONGTEXT      NULL,
+    body_html               LONGTEXT      NULL,
+    body_status             VARCHAR(16)   NOT NULL DEFAULT 'pending',
+    media                   JSON          NOT NULL,
+    x_post                  JSON          NULL,
+    x_article               JSON          NULL,
+    raw                     JSON          NULL,
+    cover                   JSON          NULL,
+    grouped_at              DATETIME(3)   NULL,
+    processing_state        VARCHAR(16)   NOT NULL DEFAULT 'new',
+    processing_error        TEXT          NULL,
+    processing_queued_at    DATETIME(3)   NULL,
+    processing_attempts     INT           NOT NULL DEFAULT 0,
+    processing_retry_at     DATETIME(3)   NULL,
+    processing_attempt_tag  VARCHAR(64)   NULL,
+    grouping_status         VARCHAR(16)   NOT NULL DEFAULT 'pending',
+    grouping_receipt_id     BIGINT        NULL,
+    grouping_error          TEXT          NULL,
+    selection_adds_value    TINYINT(1)    NULL,
+    selection_value_reason  TEXT          NULL,
+    created_at              DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at              DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_hotspot_article_identity (identity_key),
+    KEY idx_hotspot_article_source_discovered (source_id, discovered_at DESC),
+    KEY idx_hotspot_article_discovered (discovered_at DESC),
+    KEY idx_hotspot_article_source_published (source_id, published_at),
+    KEY idx_hotspot_article_processing (processing_state, processing_retry_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='热点资料';
+
+CREATE TABLE IF NOT EXISTS hotspot_article_revision (
+    article_id    VARCHAR(80)   NOT NULL,
+    revision      INT           NOT NULL,
+    content_hash  CHAR(64)      NULL,
+    title         VARCHAR(1024) NOT NULL,
+    body_text     LONGTEXT      NULL,
+    created_at    DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (article_id, revision)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='资料修订';
+
+CREATE TABLE IF NOT EXISTS hotspot_article_discovery (
+    article_id    VARCHAR(80)   NOT NULL,
+    source_id     VARCHAR(128)  NOT NULL,
+    via           VARCHAR(64)   NOT NULL,
+    discovered_at DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (article_id, source_id, via)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='资料发现记录';
+
+CREATE TABLE IF NOT EXISTS hotspot_translation (
+    article_id  VARCHAR(80)  NOT NULL,
+    lang        VARCHAR(16)  NOT NULL DEFAULT 'zh',
+    revision    INT          NOT NULL,
+    title       VARCHAR(1024) NULL,
+    body_html   LONGTEXT     NULL,
+    body_text   LONGTEXT     NULL,
+    complete    TINYINT(1)   NOT NULL DEFAULT 1,
+    origin      VARCHAR(16)  NOT NULL DEFAULT 'model',
+    PRIMARY KEY (article_id, lang)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='资料翻译';
+
+CREATE TABLE IF NOT EXISTS hotspot_translation_attempt (
+    article_id  VARCHAR(80)  NOT NULL,
+    revision    INT          NOT NULL,
+    attempts    INT          NOT NULL DEFAULT 0,
+    outcome     VARCHAR(16)  NOT NULL,
+    reason      TEXT         NULL,
+    updated_at  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (article_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='翻译尝试';
+
+CREATE TABLE IF NOT EXISTS hotspot_quote_translation (
+    tweet_id    VARCHAR(128) NOT NULL,
+    text_hash   CHAR(64)     NOT NULL,
+    text_zh     LONGTEXT     NULL,
+    origin      VARCHAR(16)  NOT NULL,
+    created_at  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (tweet_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='引用帖共享译文';
+
+CREATE TABLE IF NOT EXISTS hotspot_analysis (
+    id              BIGINT        NOT NULL AUTO_INCREMENT,
+    article_id      VARCHAR(80)   NOT NULL,
+    input_revision  INT           NOT NULL,
+    origin          VARCHAR(16)   NOT NULL,
+    model           VARCHAR(128)  NULL,
+    prompt_version  LONGTEXT      NULL,
+    receipt_ids     JSON          NULL,
+    relevance       VARCHAR(16)   NULL,
+    category        VARCHAR(64)   NULL,
+    tags            JSON          NOT NULL,
+    subjects        JSON          NOT NULL,
+    title_zh        VARCHAR(1024) NULL,
+    summary_zh      TEXT          NULL,
+    reason_zh       TEXT          NULL,
+    score           DECIMAL(5,2)  NULL,
+    selected        TINYINT(1)    NULL,
+    output          JSON          NULL,
+    created_at      DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    KEY idx_hotspot_analysis_article (article_id, id DESC),
+    KEY idx_hotspot_analysis_revision (article_id, input_revision, id DESC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='资料分析';
+
+CREATE TABLE IF NOT EXISTS hotspot_editorial_override (
+    article_id  VARCHAR(80)  NOT NULL,
+    fields      JSON         NOT NULL,
+    visibility  VARCHAR(16)  NULL,
+    reason      TEXT         NULL,
+    version     INT          NOT NULL DEFAULT 1,
+    updated_by  VARCHAR(128) NULL,
+    updated_at  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (article_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='人工编辑覆盖';
+
+CREATE TABLE IF NOT EXISTS hotspot_publication (
+    article_id          VARCHAR(80)   NOT NULL,
+    analysis_id         BIGINT        NULL,
+    revision            INT           NOT NULL DEFAULT 1,
+    visibility          VARCHAR(16)   NOT NULL DEFAULT 'public',
+    eligible            TINYINT(1)    NOT NULL DEFAULT 0,
+    selected            TINYINT(1)    NOT NULL DEFAULT 0,
+    seat                TINYINT(1)    NOT NULL DEFAULT 0,
+    selection_candidate TINYINT(1)    NOT NULL DEFAULT 0,
+    title               VARCHAR(1024) NOT NULL,
+    original_title      VARCHAR(1024) NULL,
+    summary             TEXT          NULL,
+    reason              TEXT          NULL,
+    category            VARCHAR(64)   NULL,
+    tags                JSON          NOT NULL,
+    score               DECIMAL(5,2)  NULL,
+    source_id           VARCHAR(128)  NOT NULL,
+    channel             VARCHAR(16)   NOT NULL,
+    first_party         TINYINT(1)    NOT NULL DEFAULT 0,
+    url                 VARCHAR(2048) NOT NULL,
+    published_at        DATETIME(3)   NULL,
+    discovered_at       DATETIME(3)   NOT NULL,
+    timeline_at         DATETIME(3)   NOT NULL,
+    sort_at             DATETIME(3)   NOT NULL,
+    backfill            TINYINT(1)    NOT NULL DEFAULT 0,
+    selected_ready_at   DATETIME(3)   NULL,
+    visible_after       DATETIME(3)   NULL,
+    body_mode           VARCHAR(16)   NOT NULL DEFAULT 'summary',
+    suppress_original   TINYINT(1)    NOT NULL DEFAULT 0,
+    stripped_images     JSON          NULL,
+    syndicate           TINYINT(1)    NOT NULL DEFAULT 0,
+    indexable           TINYINT(1)    NOT NULL DEFAULT 0,
+    seo_indexed_at      DATETIME(3)   NULL,
+    seo_excluded_at     DATETIME(3)   NULL,
+    story_id            BIGINT        NULL,
+    fact_id             BIGINT        NULL,
+    search_text         TEXT          NOT NULL,
+    updated_at          DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (article_id),
+    KEY idx_hotspot_publication_timeline (timeline_at DESC, article_id),
+    KEY idx_hotspot_publication_sort (sort_at DESC, article_id),
+    KEY idx_hotspot_publication_visible (visible_after),
+    KEY idx_hotspot_publication_story (story_id),
+    KEY idx_hotspot_publication_fact (fact_id),
+    KEY idx_hotspot_publication_tags ((CAST(tags AS CHAR(64) ARRAY)))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='唯一公开投影';
+
+CREATE TABLE IF NOT EXISTS hotspot_selected_ledger (
+    seq         BIGINT       NOT NULL,
+    article_id  VARCHAR(80)  NOT NULL,
+    op          VARCHAR(16)  NOT NULL,
+    changed_at  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    payload     JSON         NULL,
+    PRIMARY KEY (seq),
+    KEY idx_hotspot_selected_ledger_article (article_id, seq DESC),
+    KEY idx_hotspot_selected_ledger_changed (changed_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='精选同步账本';
+
+CREATE TABLE IF NOT EXISTS hotspot_selected_state (
+    article_id    VARCHAR(80) NOT NULL,
+    in_set        TINYINT(1)  NOT NULL,
+    payload_hash  CHAR(64)    NULL,
+    last_seq      BIGINT      NOT NULL,
+    PRIMARY KEY (article_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='精选当前状态';
+
+CREATE TABLE IF NOT EXISTS hotspot_search_document (
+    article_id   VARCHAR(80)   NOT NULL,
+    title        VARCHAR(1024) NOT NULL,
+    summary      TEXT          NULL,
+    body_text    LONGTEXT      NULL,
+    search_text  TEXT          NOT NULL,
+    updated_at   DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (article_id),
+    FULLTEXT KEY ft_hotspot_search_title (title) WITH PARSER ngram,
+    FULLTEXT KEY ft_hotspot_search_summary (summary) WITH PARSER ngram,
+    FULLTEXT KEY ft_hotspot_search_body (body_text) WITH PARSER ngram
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='热点搜索文档';
+
+CREATE TABLE IF NOT EXISTS hotspot_cache_version (
+    scope       VARCHAR(64) NOT NULL,
+    version     BIGINT      NOT NULL DEFAULT 0,
+    updated_at  DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (scope)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='跨进程缓存失效版本';
+
+INSERT IGNORE INTO hotspot_cache_version (scope, version) VALUES
+    ('all', 0), ('lists', 0), ('stories', 0), ('reports', 0), ('sources', 0), ('settings', 0);
+
+CREATE TABLE IF NOT EXISTS hotspot_embedding (
+    kind        VARCHAR(16)   NOT NULL,
+    ref_id      VARCHAR(128)  NOT NULL,
+    model       VARCHAR(128)  NOT NULL,
+    text_hash   CHAR(64)      NOT NULL,
+    vec_i8      VARBINARY(260) NULL,
+    created_at  DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (kind, ref_id, model),
+    KEY idx_hotspot_embedding_created (kind, created_at),
+    KEY idx_hotspot_embedding_hash (text_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='256维int8向量';
+
+CREATE TABLE IF NOT EXISTS hotspot_grouping_decision (
+    id          BIGINT        NOT NULL AUTO_INCREMENT,
+    article_id  VARCHAR(80)   NOT NULL,
+    fact_id     BIGINT        NULL,
+    story_id    BIGINT        NULL,
+    verdict     VARCHAR(32)   NOT NULL,
+    candidates  JSON          NULL,
+    receipt_id  BIGINT        NULL,
+    created_at  DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    KEY idx_hotspot_grouping_decision_article (article_id, id DESC),
+    KEY idx_hotspot_grouping_decision_fact (fact_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='归组判定';
+
+CREATE TABLE IF NOT EXISTS hotspot_grouping_override (
+    article_id  VARCHAR(80)  NOT NULL,
+    mode        VARCHAR(32)  NOT NULL,
+    reason      TEXT         NULL,
+    actor       VARCHAR(128) NULL,
+    created_at  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (article_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='人工归组覆盖';
+
+CREATE TABLE IF NOT EXISTS hotspot_fact (
+    id           BIGINT        NOT NULL AUTO_INCREMENT,
+    public_id    CHAR(36)      NOT NULL,
+    story_id     BIGINT        NULL,
+    title        VARCHAR(1024) NOT NULL,
+    subject      VARCHAR(512)  NULL,
+    action       VARCHAR(512)  NULL,
+    object       VARCHAR(512)  NULL,
+    conditions   TEXT          NULL,
+    occurred_at  DATETIME(3)   NULL,
+    manual       TINYINT(1)    NOT NULL DEFAULT 0,
+    created_at   DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at   DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_hotspot_fact_public_id (public_id),
+    KEY idx_hotspot_fact_story (story_id),
+    KEY idx_hotspot_fact_created (created_at DESC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='事实';
+
+CREATE TABLE IF NOT EXISTS hotspot_fact_article (
+    fact_id     BIGINT       NOT NULL,
+    article_id  VARCHAR(80)  NOT NULL,
+    role        VARCHAR(16)  NOT NULL,
+    evidence    JSON         NULL,
+    manual      TINYINT(1)   NOT NULL DEFAULT 0,
+    created_at  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (fact_id, article_id),
+    KEY idx_hotspot_fact_article_article (article_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='事实与资料关系';
+
+CREATE TABLE IF NOT EXISTS hotspot_story (
+    id                 BIGINT        NOT NULL AUTO_INCREMENT,
+    public_id          CHAR(36)      NOT NULL,
+    title              VARCHAR(1024) NOT NULL,
+    first_report_at    DATETIME(3)   NULL,
+    latest_at          DATETIME(3)   NOT NULL,
+    digest             LONGTEXT      NULL,
+    digest_updated_at  DATETIME(3)   NULL,
+    digest_version     INT           NOT NULL DEFAULT 0,
+    summary            TEXT          NULL,
+    merged_into        BIGINT        NULL,
+    version            INT           NOT NULL DEFAULT 1,
+    origin             VARCHAR(16)   NOT NULL,
+    created_at         DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at         DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_hotspot_story_public_id (public_id),
+    KEY idx_hotspot_story_latest (latest_at DESC),
+    KEY idx_hotspot_story_merged (merged_into, latest_at DESC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='事件';
+
+CREATE TABLE IF NOT EXISTS hotspot_story_alias (
+    public_id   CHAR(36)     NOT NULL,
+    story_id    BIGINT       NOT NULL,
+    created_at  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (public_id),
+    KEY idx_hotspot_story_alias_story (story_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='事件旧公开ID别名';
+
+CREATE TABLE IF NOT EXISTS hotspot_story_link (
+    story_id    BIGINT       NOT NULL,
+    other_id    BIGINT       NOT NULL,
+    relation    VARCHAR(16)  NOT NULL,
+    created_at  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (story_id, other_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='事件关联';
+
+CREATE TABLE IF NOT EXISTS hotspot_story_digest (
+    story_id    BIGINT       NOT NULL,
+    version     INT          NOT NULL,
+    digest      LONGTEXT     NULL,
+    receipt_id  BIGINT       NULL,
+    article_ids JSON         NULL,
+    inputs_hash CHAR(64)     NULL,
+    created_at  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (story_id, version)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='事件综述历史';
+
+CREATE TABLE IF NOT EXISTS hotspot_story_signal (
+    story_id        BIGINT       NOT NULL,
+    article_id      VARCHAR(80)  NOT NULL,
+    participant_key VARCHAR(255) NOT NULL,
+    source_id       VARCHAR(128) NULL,
+    kind            VARCHAR(16)  NOT NULL,
+    observed_at     DATETIME(3)  NOT NULL,
+    PRIMARY KEY (story_id, article_id),
+    KEY idx_hotspot_story_signal_observed (observed_at DESC),
+    KEY idx_hotspot_story_signal_story_observed (story_id, observed_at DESC),
+    KEY idx_hotspot_story_signal_article (article_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='事件热度信号';
+
+CREATE TABLE IF NOT EXISTS hotspot_hot_ranking (
+    id            BIGINT       NOT NULL AUTO_INCREMENT,
+    computed_at   DATETIME(3)  NOT NULL,
+    rule_version  VARCHAR(64)  NOT NULL,
+    entries       JSON         NOT NULL,
+    evidence      JSON         NULL,
+    published     TINYINT(1)   NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    KEY idx_hotspot_hot_ranking_computed (computed_at DESC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='预计算热点榜';
+
+CREATE TABLE IF NOT EXISTS hotspot_story_heat_hourly (
+    story_id      BIGINT        NOT NULL,
+    `hour`        DATETIME(3)   NOT NULL,
+    heat          DECIMAL(18,4) NOT NULL DEFAULT 0,
+    participants  INT           NOT NULL DEFAULT 0,
+    cohort        VARCHAR(64)   NULL,
+    complete      TINYINT(1)    NOT NULL DEFAULT 0,
+    PRIMARY KEY (story_id, `hour`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='事件每小时热度';
+
+CREATE TABLE IF NOT EXISTS hotspot_report (
+    id            BIGINT       NOT NULL AUTO_INCREMENT,
+    kind          VARCHAR(16)  NOT NULL,
+    `key`         VARCHAR(32)  NOT NULL,
+    window_start  DATETIME(3)  NOT NULL,
+    window_end    DATETIME(3)  NOT NULL,
+    content       JSON         NOT NULL,
+    generated_at  DATETIME(3)  NULL,
+    issue_number  INT          NULL,
+    revision      INT          NOT NULL DEFAULT 1,
+    created_at    DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at    DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_hotspot_report_kind_key (kind, `key`),
+    UNIQUE KEY uk_hotspot_report_kind_issue (kind, issue_number)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='日报/周报/月报';
+
+CREATE TABLE IF NOT EXISTS hotspot_report_revision (
+    report_id     BIGINT       NOT NULL,
+    revision      INT          NOT NULL,
+    content       JSON         NOT NULL,
+    generated_at  DATETIME(3)  NULL,
+    reason        TEXT         NULL,
+    PRIMARY KEY (report_id, revision)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='报告修订';
+
+CREATE TABLE IF NOT EXISTS hotspot_receipt (
+    id           BIGINT        NOT NULL AUTO_INCREMENT,
+    logical_key  VARCHAR(255)  NOT NULL,
+    service      VARCHAR(64)   NOT NULL,
+    model        VARCHAR(128)  NULL,
+    purpose      VARCHAR(64)   NOT NULL,
+    subject      VARCHAR(255)  NULL,
+    status       VARCHAR(16)   NOT NULL,
+    request      JSON          NULL,
+    response     JSON          NULL,
+    request_id   VARCHAR(128)  NULL,
+    `usage`      JSON          NULL,
+    cost         DECIMAL(14,6) NULL,
+    currency     VARCHAR(8)    NULL,
+    cost_basis   VARCHAR(16)   NULL,
+    error        TEXT          NULL,
+    attempts     INT           NOT NULL DEFAULT 0,
+    created_at   DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    received_at  DATETIME(3)   NULL,
+    completed_at DATETIME(3)   NULL,
+    updated_at   DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_hotspot_receipt_logical_key (logical_key),
+    KEY idx_hotspot_receipt_service_time (service, created_at),
+    KEY idx_hotspot_receipt_subject (subject),
+    KEY idx_hotspot_receipt_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='付费调用回执';
+
+CREATE TABLE IF NOT EXISTS hotspot_receipt_attempt (
+    id             BIGINT        NOT NULL AUTO_INCREMENT,
+    receipt_id     BIGINT        NOT NULL,
+    attempt        INT           NOT NULL,
+    service        VARCHAR(64)   NOT NULL,
+    model          VARCHAR(128)  NULL,
+    origin         VARCHAR(16)   NOT NULL DEFAULT 'live',
+    status         VARCHAR(16)   NOT NULL DEFAULT 'pending',
+    request_id     VARCHAR(128)  NULL,
+    `usage`        JSON          NULL,
+    cost           DECIMAL(14,6) NULL,
+    currency       VARCHAR(8)    NULL,
+    cost_basis     VARCHAR(16)   NULL,
+    latency_ms     INT           NULL,
+    error          TEXT          NULL,
+    started_at     DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    finished_at    DATETIME(3)   NULL,
+    auto_released  TINYINT(1)    NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_hotspot_receipt_attempt (receipt_id, attempt),
+    KEY idx_hotspot_receipt_attempt_service (service, started_at),
+    KEY idx_hotspot_receipt_attempt_started (started_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='付费调用尝试账本';
+
+CREATE TABLE IF NOT EXISTS hotspot_budget (
+    service     VARCHAR(64)  NOT NULL,
+    per_minute  INT          NOT NULL,
+    per_hour    INT          NOT NULL,
+    per_day     INT          NOT NULL,
+    note        TEXT         NULL,
+    updated_at  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (service)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='服务预算';
+
+CREATE TABLE IF NOT EXISTS hotspot_notify_target (
+    `key`        VARCHAR(64)  NOT NULL,
+    purpose      VARCHAR(16)  NOT NULL,
+    kind         VARCHAR(32)  NOT NULL,
+    enabled      TINYINT(1)   NOT NULL DEFAULT 0,
+    enabled_at   DATETIME(3)  NULL,
+    config_ref   VARCHAR(255) NULL,
+    note         TEXT         NULL,
+    updated_at   DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (`key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='通知目标';
+
+CREATE TABLE IF NOT EXISTS hotspot_delivery (
+    id            BIGINT        NOT NULL AUTO_INCREMENT,
+    target_key    VARCHAR(64)   NOT NULL,
+    subject_kind  VARCHAR(32)   NOT NULL,
+    subject_id    VARCHAR(128)  NOT NULL,
+    dedupe_key    VARCHAR(255)  NOT NULL,
+    status        VARCHAR(16)   NOT NULL,
+    attempts      INT           NOT NULL DEFAULT 0,
+    payload       JSON          NULL,
+    response      TEXT          NULL,
+    created_at    DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    sent_at       DATETIME(3)   NULL,
+    updated_at    DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_hotspot_delivery_dedupe (target_key, dedupe_key),
+    KEY idx_hotspot_delivery_status (status, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='通知投递';
+
+CREATE TABLE IF NOT EXISTS hotspot_delivery_lease (
+    lease_key   VARCHAR(128) NOT NULL,
+    holder      VARCHAR(128) NOT NULL,
+    expires_at  DATETIME(3)  NOT NULL,
+    PRIMARY KEY (lease_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='通知投递短租约';
+
+CREATE TABLE IF NOT EXISTS hotspot_audit_log (
+    id          BIGINT       NOT NULL AUTO_INCREMENT,
+    actor       VARCHAR(128) NOT NULL,
+    action      VARCHAR(64)  NOT NULL,
+    subject     VARCHAR(255) NOT NULL,
+    reason      TEXT         NULL,
+    `before`    JSON         NULL,
+    `after`     JSON         NULL,
+    request_id  VARCHAR(128) NULL,
+    created_at  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    KEY idx_hotspot_audit_subject (subject, created_at DESC),
+    KEY idx_hotspot_audit_created (created_at DESC, action)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='后台审计';
+
+CREATE TABLE IF NOT EXISTS hotspot_feedback (
+    id              BIGINT        NOT NULL AUTO_INCREMENT,
+    content         TEXT          NOT NULL,
+    email           VARCHAR(255)  NULL,
+    page_url        VARCHAR(2048) NULL,
+    surface_id      VARCHAR(128)  NULL,
+    kind            VARCHAR(32)   NOT NULL,
+    idea            TEXT          NULL,
+    screenshot_key  VARCHAR(255)  NULL,
+    source_hash     CHAR(64)      NOT NULL,
+    status          VARCHAR(16)   NOT NULL DEFAULT 'new',
+    note            TEXT          NULL,
+    forwarded_at    DATETIME(3)   NULL,
+    forward_error   TEXT          NULL,
+    created_at      DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at      DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    KEY idx_hotspot_feedback_surface (surface_id, status),
+    KEY idx_hotspot_feedback_created (created_at DESC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='读者反馈';
+
+CREATE TABLE IF NOT EXISTS hotspot_feedback_ban (
+    source_hash  CHAR(64)     NOT NULL,
+    reason       TEXT         NULL,
+    created_by   VARCHAR(128) NULL,
+    created_at   DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    expires_at   DATETIME(3)  NULL,
+    PRIMARY KEY (source_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='反馈封禁';
+
+CREATE TABLE IF NOT EXISTS hotspot_feedback_submission_state (
+    source_hash  CHAR(64)     NOT NULL,
+    attempts     JSON         NULL,
+    submissions  JSON         NULL,
+    expires_at   DATETIME(3)  NOT NULL,
+    PRIMARY KEY (source_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='反馈提交限流状态';
+
+CREATE TABLE IF NOT EXISTS hotspot_ingest_event (
+    id          BIGINT       NOT NULL AUTO_INCREMENT,
+    client      VARCHAR(128) NOT NULL,
+    kind        VARCHAR(64)  NOT NULL,
+    status      VARCHAR(32)  NOT NULL,
+    summary     JSON         NULL,
+    error       TEXT         NULL,
+    created_at  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    KEY idx_hotspot_ingest_event_client (client, created_at DESC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='外部推送事件';
+
+CREATE TABLE IF NOT EXISTS hotspot_setting (
+    `key`       VARCHAR(128) NOT NULL,
+    `value`     JSON         NOT NULL,
+    updated_by  VARCHAR(128) NULL,
+    updated_at  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (`key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='站点设置';
+
+CREATE TABLE IF NOT EXISTS hotspot_job_run (
+    id           BIGINT       NOT NULL AUTO_INCREMENT,
+    job          VARCHAR(64)  NOT NULL,
+    started_at   DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    finished_at  DATETIME(3)  NULL,
+    status       VARCHAR(16)  NOT NULL,
+    detail       JSON         NULL,
+    error        TEXT         NULL,
+    PRIMARY KEY (id),
+    KEY idx_hotspot_job_run_job (job, started_at DESC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='定时任务运行记录';
+
+CREATE TABLE IF NOT EXISTS hotspot_selectbench_run (
+    id              BIGINT       NOT NULL AUTO_INCREMENT,
+    label           VARCHAR(255) NULL,
+    `split`         VARCHAR(64)  NULL,
+    sample_size     INT          NULL,
+    seed            BIGINT       NULL,
+    prompt_version  LONGTEXT     NULL,
+    models          JSON         NULL,
+    summary         JSON         NULL,
+    created_at      DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    imported_by     VARCHAR(128) NULL,
+    PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='SelectBench运行';
+
+CREATE TABLE IF NOT EXISTS hotspot_selectbench_result (
+    run_id      BIGINT       NOT NULL,
+    model       VARCHAR(128) NOT NULL,
+    case_id     VARCHAR(128) NOT NULL,
+    title       VARCHAR(1024) NULL,
+    stratum     VARCHAR(64)  NULL,
+    gold        VARCHAR(16)  NOT NULL,
+    decision    VARCHAR(32)  NULL,
+    score       DECIMAL(5,2) NULL,
+    relevance   VARCHAR(16)  NULL,
+    category    VARCHAR(64)  NULL,
+    reason      TEXT         NULL,
+    receipt_id  BIGINT       NULL,
+    error       TEXT         NULL,
+    PRIMARY KEY (run_id, model, case_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='SelectBench逐案例结果';
+
+CREATE TABLE IF NOT EXISTS hotspot_english_copy (
+    zh_hash     CHAR(64)   NOT NULL,
+    zh          TEXT       NOT NULL,
+    kind        VARCHAR(16) NOT NULL,
+    en          LONGTEXT   NULL,
+    original_of CHAR(64)   NULL,
+    failures    INT        NOT NULL DEFAULT 0,
+    held_by     BIGINT     NULL,
+    updated_at  DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (zh_hash),
+    KEY idx_hotspot_english_copy_kind (kind),
+    KEY idx_hotspot_english_copy_updated (updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='英文文案缓存';
+
+CREATE TABLE IF NOT EXISTS hotspot_discovery_push_state (
+    `key`       VARCHAR(128) NOT NULL,
+    `value`     JSON         NOT NULL,
+    updated_at  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (`key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='发现文件推送状态';
+
+CREATE TABLE IF NOT EXISTS hotspot_media_revocation (
+    url_hash    CHAR(64)    NOT NULL,
+    expires_at  DATETIME(3) NOT NULL,
+    PRIMARY KEY (url_hash),
+    KEY idx_hotspot_media_revocation_expires (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='图片撤回拒绝列表';
+
+CREATE TABLE IF NOT EXISTS hotspot_media_display (
+    url_hash    CHAR(64)     NOT NULL,
+    article_id  VARCHAR(80)  NOT NULL,
+    url         TEXT         NOT NULL,
+    PRIMARY KEY (url_hash, article_id),
+    KEY idx_hotspot_media_display_article (article_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='公开文章展示的媒体';
+
+CREATE TABLE IF NOT EXISTS hotspot_job (
+    id                BIGINT       NOT NULL AUTO_INCREMENT,
+    queue             VARCHAR(64)  NOT NULL,
+    dedupe_key        VARCHAR(255) NULL,
+    payload           JSON         NULL,
+    priority          INT          NOT NULL DEFAULT 0,
+    status            VARCHAR(16)  NOT NULL DEFAULT 'pending',
+    attempts          INT          NOT NULL DEFAULT 0,
+    max_attempts      INT          NOT NULL DEFAULT 5,
+    available_at      DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    locked_at         DATETIME(3)  NULL,
+    locked_by         VARCHAR(128) NULL,
+    lease_expires_at  DATETIME(3)  NULL,
+    last_error        TEXT         NULL,
+    created_at        DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at        DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    finished_at       DATETIME(3)  NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_hotspot_job_dedupe (queue, dedupe_key),
+    KEY idx_hotspot_job_claim (queue, status, priority DESC, available_at ASC, id ASC),
+    KEY idx_hotspot_job_lease (status, lease_expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='MySQL任务队列';

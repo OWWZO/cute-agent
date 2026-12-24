@@ -24,6 +24,17 @@
     virtual:
       enabled: false
 
+  task:
+    scheduling:
+      # 单进程内热点轮询、租约回收、缓存版本轮询与定时任务共用调度池；
+      # 默认 1 个线程会让长任务阻塞其他后台任务，因此显式配置。
+      pool:
+        size: ${SPRING_TASK_SCHEDULING_POOL_SIZE:8}
+      shutdown:
+        # 优雅停机先由 HotspotWorkerLifecycle 停止领取并排空；调度池不得提前 shutdownNow 中断在途任务。
+        await-termination: true
+        await-termination-period: ${SPRING_TASK_SCHEDULING_SHUTDOWN_AWAIT:35s}
+
   servlet:
     multipart:
       enabled: true

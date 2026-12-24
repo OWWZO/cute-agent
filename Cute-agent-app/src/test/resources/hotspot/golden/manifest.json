@@ -1,0 +1,54 @@
+{
+  "version": "golden-v1",
+  "generatedAt": "2026-12-23T12:00:00+08:00",
+  "siteName": "AI热点",
+  "industry": "ai",
+  "sourceReference": "AIHOT-main (open-source repository at D:\\aihot\\AIHOT-main)",
+  "labelReviewStatus": "ai-drafted-pending-user-spot-check",
+  "counts": {
+    "selection": 120,
+    "selectionByDecision": {
+      "select": 55,
+      "reject": 50,
+      "either": 15
+    },
+    "relations": 120,
+    "relationsByClass": {
+      "SAME_OCCURRENCE": 30,
+      "SAME_STORY": 30,
+      "UNRELATED": 30,
+      "ROUNDUP": 30
+    },
+    "heatTop20": 20,
+    "dailyReportIssues": 4,
+    "publicOutlets": 24
+  },
+  "thresholdsAtCapture": {
+    "selection": {
+      "T1": 60,
+      "T1_5": 65,
+      "T2": 76,
+      "ecosystem": 70,
+      "leaderboard": 76,
+      "understandFloor": 50,
+      "browseFloor": 40
+    },
+    "grouping": {
+      "factAutoCos": 0.878,
+      "factGrayCos": 0.79,
+      "storyGrayCos": 0.754
+    },
+    "heat": {
+      "windowHours": 48,
+      "halfLifeHours": 24,
+      "minParticipants": 2
+    }
+  },
+  "files": {
+    "selection": "selection.jsonl",
+    "relations": "relations.jsonl",
+    "heat": "heat-top20.json",
+    "dailyReports": "daily-reports.json",
+    "publicOutlets": "public-outlets.json"
+  }
+}

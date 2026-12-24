@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 verified_commit: working-tree
 scope: application yml + configuration properties
 source_zread:
@@ -72,6 +72,7 @@ superseded_by:
 | `memory.ltm` | `LtmProperties` | 长期记忆 provider |
 | `thread.pool.executor.config` | `ThreadPoolConfigProperties` | 线程池 |
 | `auth.jwt` / `auth.refresh-cookie` | JwtSecretProvider/AuthController | 认证 |
+| `hotspot.*` | `HotspotProperties` | 热点业务域数据源、worker、缓存、媒体、预算和启动门禁 |
 
 cute-tool 侧补充：`MRAG_IMAGE_INDEX_MODE` 控制 `multimodal` / `text_proxy`；`SOP_COLLECTION_NAME`、`SOP_QDRANT_ENABLE`、`QDRANT_*`、`EMBEDDING_URL` / `TEXT_EMBEDDING_*` 控制 SOP 工作台和召回。详见 `docs/reference/mrag-workspace-contract.md` 与 `docs/reference/sop-workspace-and-recall-contract.md`。
 
@@ -118,6 +119,71 @@ Agent Window 的窗口/会话行为由浏览器扩展读取 `chrome.storage.loca
 | `CUTE_COMPLETION_MAX_ATTEMPTS` | `10` | Python completion Outbox 最大投递次数；401/403/409 等前置条件错误不计入，超过上限才进入 `dead` |
 
 `cute.events.timestamp-window-seconds`（默认 300）同时约束内部 ingest 与 completion 控制面签名的时间窗；两边密钥必须一致，否则 completion 补投会持续 401。
+
+### 热点业务域配置（2026-12-23）
+
+热点（AIHOT 移植）使用独立配置前缀 `hotspot.*`，绑定类为
+`Cute-agent-types/src/main/java/org/wwz/ai/types/hotspot/config/HotspotProperties.java`。
+本地默认值见 `application-dev.yml`，生产占位见 `application-prod.yml`。热点 worker 与 API 同进程运行，
+由后台调度线程消费队列，不再提供独立 worker 进程配置。调度池由
+`spring.task.scheduling.pool.size` 控制（默认 8，环境变量 `SPRING_TASK_SCHEDULING_POOL_SIZE`），
+避免轮询、租约回收、缓存版本检查与定时任务在单线程上互相阻塞。
+
+| 配置项 | 默认值 / 说明 | 作用 |
+|---|---|---|
+| `hotspot.datasource.url` / `username` / `password` | 独立 Hikari 连接池 | 热点库连接；不引入 PostgreSQL 或 Redis |
+| `hotspot.datasource.maximum-pool-size` / `minimum-idle` | `16` / `4` | 热点连接池大小 |
+| `hotspot.site-url` / `site-name` | `http://127.0.0.1:3000` / `AI热点` | 站点地址与对外名称 |
+| `hotspot.ingest-token` | 空字符串 | 外部推送接口 Bearer 令牌；生产必须配置 |
+| `hotspot.ingest-rate-limit-per-minute` | `10` | `/api/hotspot/ingest/items` 的单客户端每分钟请求上限 |
+| `hotspot.feedback-hash-secret` | 空字符串 | 读者反馈来源/网络/邮箱 HMAC 密钥（`HOTSPOT_FEEDBACK_HASH_SECRET`）；为空时回退开发默认值，生产必须配置 |
+| `hotspot.worker.poll-interval-ms` / `lease-seconds` / `batch-size` | `1000` / `120` / `10` | 队列轮询、租约与批处理 |
+| `hotspot.worker.graceful-shutdown-seconds` | `30` | 应用优雅停机时后台任务等待 |
+| `hotspot.worker.heartbeat-interval-ms` | `30000` | 单进程 `api/worker/scheduler` 角色心跳写入间隔 |
+| `hotspot.worker.lease-recovery-interval-ms` | `15000` | 过期任务租约回收与死信收敛间隔 |
+| `hotspot.recovery.interval-ms` | `600000` | `pending` 回执收敛与 `unknown` 自动放行扫描间隔 |
+| `spring.task.scheduling.pool.size` | `8` | 单进程内容器调度线程数，热点后台任务共用 |
+| `hotspot.cache.ttl-seconds` / `stale-seconds` / `version-poll-interval-ms` | `30` / `300` / `1000` | Caffeine fresh、stale-while-revalidate 与版本轮询 |
+| `hotspot.cache.max-entries` | `20000` | 进程内缓存最大条目数 |
+| `hotspot.cache.l0-enabled` / `l0-dir` | `false` / `./runtime/hotspot/l0` | 可选磁盘 L0 缓存；不是 Redis |
+| `hotspot.media.cache-dir` / `ttl-days` / `max-total-bytes` / `upstream-budget-per-day` | `./runtime/hotspot/media`、`7`、4 GiB、`1000` | 媒体缓存与上游预算 |
+| `hotspot.media.sign-secret` | 空字符串 | 图片代理 URL 的 HMAC 签名密钥；生产必须配置，缺失时签发出的图片地址不可用 |
+| `hotspot.mcp-allowed-hosts` | `localhost`、`127.0.0.1` | MCP 出口允许的主机 |
+| `hotspot.budget.per-minute` / `per-hour` / `per-day` | `60` / `600` / `5000` | 付费调用滚动预算；`0` 表示停用该服务 |
+| `hotspot.fetch.private-hosts` | 空列表 | 显式允许访问的私网信源主机；支持精确主机和通配前缀 |
+| `hotspot.fetch.proxy-url` | 空字符串 | 信源抓取可选 HTTP 代理 |
+| `hotspot.fetch.connect-timeout-seconds` / `read-timeout-seconds` / `max-bytes` | `10` / `25` / `16 MiB` | 抓取连接、读取超时和响应体积上限 |
+| `hotspot.startup.validate` | `false` | 启动时校验迁移表、ngram 索引、worker 配置与公开读路径 |
+| `hotspot.seed.enabled` | `false` | 首次启动导入示范信源且不覆盖已有信源 |
+| `hotspot.prerender.enabled` | `false` | 是否由后台 worker 线程执行公开页面预渲染；默认关闭 |
+| `hotspot.prerender.output-dir` | `./runtime/hotspot/prerender` | 预渲染 HTML 快照输出目录；Nginx 回退到 SPA `index.html` |
+| `hotspot.prerender.timeout-seconds` | `30` | 单页渲染超时 |
+| `hotspot.prerender.max-dynamic-per-kind` | `100` | 每类动态页最多预渲染数量 |
+| `hotspot.alert.interval-ms` | `600000` | 运维告警扫描间隔；覆盖信源失败、停更、心跳、积压和预算耗尽 |
+| `hotspot.cleanup.cron` | `0 15 3 * * *` | 每日保留期清理 cron |
+| `hotspot.notify.feishu-enabled` / `dingtalk-enabled` | `false` / `false` | 飞书、钉钉通知渠道开关；默认关闭，日志渠道始终可用 |
+| `hotspot.notify.dingtalk-secret` | 空字符串 | 钉钉机器人加签密钥 |
+| `hotspot.backup.enabled` | `false` | 是否启用每日备份调度 |
+| `hotspot.backup.dir` | `./runtime/hotspot/backups` | 逻辑备份、媒体和预渲染清单输出目录 |
+| `hotspot.backup.retention-days` | `14` | 本地备份保留天数 |
+| `hotspot.backup.mysqldump-command` | `mysqldump` | 数据库逻辑备份命令 |
+| `hotspot.backup.cron` | `0 30 3 * * *` | 每日备份 cron |
+| `hotspot.discovery-push.index-now-enabled` | `false` | IndexNow 推送总开关，后台 `operations/push` 可覆盖 |
+| `hotspot.discovery-push.index-now-key` | 空字符串 | IndexNow 32 位十六进制校验 key |
+| `hotspot.discovery-push.index-now-endpoint` | `https://api.indexnow.org/indexnow` | IndexNow 提交地址 |
+| `hotspot.discovery-push.baidu-push-enabled` | `false` | 百度推送总开关，后台可覆盖 |
+| `hotspot.discovery-push.baidu-push-token` | 空字符串 | 百度搜索资源平台推送 token |
+| `hotspot.discovery-push.baidu-endpoint` | `http://data.zz.baidu.com/urls` | 百度普通收录提交地址 |
+
+热点独立 Hikari 连接池统一执行 `SET time_zone = '+00:00'`，事务隔离级别为
+`TRANSACTION_READ_COMMITTED`，用于避免队列领取、预算行锁和回执重放之间的间隙锁竞争。
+
+热点真实模型质量对拍 runner（测试作用域，不进入生产配置）读取以下环境变量：
+`HOTSPOT_QUALITY_EVAL=true` 显式开启，`MAGPIE_API_KEY` 或 `HOTSPOT_EVAL_API_KEY` 提供密钥，
+`HOTSPOT_EVAL_BASE_URL` 默认 `http://127.0.0.1:3425/v1`，`HOTSPOT_EVAL_MODEL` 默认 `group/hy`，
+`HOTSPOT_EVAL_REASONING_TOKENS` 默认 `4096`，`HOTSPOT_EVAL_ONLY` 默认 `all`（可选 `selection` / `relations`），
+`HOTSPOT_EVAL_OUT` 默认 `target/hotspot-eval`。
+AIHOT 侧需同步设置 `LLM_REASONING_TOKENS=4096`，否则推理模型会把默认输出预算耗尽。
 
 ### run 级预算与结算心跳
 

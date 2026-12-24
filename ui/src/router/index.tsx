@@ -12,6 +12,7 @@ import Loading from '@/components/ActionPanel/Loading';
 import { ROUTES } from './routes';
 import { useAuthStore } from '@/stores/auth';
 import RequireAuth from './RequireAuth';
+import RequireAdmin from './RequireAdmin';
 
 // 使用 React.lazy 懒加载组件
 const Home = React.lazy(() => import('@/pages/Home'));
@@ -31,6 +32,84 @@ const FeaturedConversationDetail = React.lazy(
 const NotFound = React.lazy(() => import('@/components/NotFound'));
 const AuthPage = React.lazy(() => import('@/pages/Auth'));
 const OpenUiDemo = React.lazy(() => import('@/pages/OpenUiDemo'));
+const HotspotAgentConnect = React.lazy(
+  () => import('@/pages/Hotspot/Public/AgentConnect')
+);
+const HotspotPublicLayout = React.lazy(
+  () => import('@/pages/Hotspot/Public/PublicLayout')
+);
+const HotspotHome = React.lazy(
+  () => import('@/pages/Hotspot/Public/Home')
+);
+const HotspotAll = React.lazy(
+  () => import('@/pages/Hotspot/Public/All')
+);
+const HotspotSearchBusy = React.lazy(
+  () => import('@/pages/Hotspot/Public/SearchBusy')
+);
+const HotspotItemDetail = React.lazy(
+  () => import('@/pages/Hotspot/Public/ItemDetail')
+);
+const HotspotHot = React.lazy(
+  () => import('@/pages/Hotspot/Public/Hot')
+);
+const HotspotStories = React.lazy(
+  () => import('@/pages/Hotspot/Public/Stories')
+);
+const HotspotStoryDetail = React.lazy(
+  () => import('@/pages/Hotspot/Public/StoryDetail')
+);
+const HotspotReportLatest = React.lazy(
+  () => import('@/pages/Hotspot/Public/ReportLatest')
+);
+const HotspotReportArchive = React.lazy(
+  () => import('@/pages/Hotspot/Public/ReportArchive')
+);
+const HotspotReportDetail = React.lazy(
+  () => import('@/pages/Hotspot/Public/ReportDetail')
+);
+const HotspotTopics = React.lazy(
+  () => import('@/pages/Hotspot/Public/Topics')
+);
+const HotspotTopic = React.lazy(
+  () => import('@/pages/Hotspot/Public/Topic')
+);
+const HotspotStarred = React.lazy(
+  () => import('@/pages/Hotspot/Public/Starred')
+);
+const HotspotFeedback = React.lazy(
+  () => import('@/pages/Hotspot/Public/Feedback')
+);
+const HotspotAbout = React.lazy(() =>
+  import('@/pages/Hotspot/Public/StaticPages').then((m) => ({ default: m.AboutPage }))
+);
+const HotspotTerms = React.lazy(() =>
+  import('@/pages/Hotspot/Public/StaticPages').then((m) => ({ default: m.TermsPage }))
+);
+const HotspotPrivacy = React.lazy(() =>
+  import('@/pages/Hotspot/Public/StaticPages').then((m) => ({ default: m.PrivacyPage }))
+);
+const HotspotChangelog = React.lazy(() =>
+  import('@/pages/Hotspot/Public/StaticPages').then((m) => ({ default: m.ChangelogPage }))
+);
+const HotspotMore = React.lazy(() =>
+  import('@/pages/Hotspot/Public/StaticPages').then((m) => ({ default: m.MorePage }))
+);
+const HotspotAdminLayout = React.lazy(
+  () => import('@/pages/Hotspot/Admin/AdminLayout')
+);
+const HotspotAdminSources = React.lazy(
+  () => import('@/pages/Hotspot/Admin/Sources')
+);
+const HotspotAdminRuns = React.lazy(
+  () => import('@/pages/Hotspot/Admin/Runs')
+);
+const HotspotAdminContent = React.lazy(
+  () => import('@/pages/Hotspot/Admin/Content')
+);
+const HotspotAdminSettings = React.lazy(
+  () => import('@/pages/Hotspot/Admin/Settings')
+);
 function TaskReviewRedirect() {
   const location = useLocation();
   const params = new URLSearchParams(location.search);
@@ -123,6 +202,240 @@ const router = createBrowserRouter([
         ),
       },
       {
+        path: ROUTES.HOTSPOT_AGENT,
+        element: (
+          <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+            <HotspotAgentConnect />
+          </Suspense>
+        ),
+      },
+      {
+        path: ROUTES.HOTSPOT,
+        element: (
+          <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+            <HotspotPublicLayout />
+          </Suspense>
+        ),
+        children: [
+          {
+            index: true,
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotHome />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'all',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotAll />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'all/search-busy',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotSearchBusy />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'search-busy',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotSearchBusy />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'items/:id',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotItemDetail />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'items/:id/original',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotItemDetail original />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'hot',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotHot />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'stories',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotStories />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'stories/page/:page',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotStories />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'story/:publicId',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotStoryDetail />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'daily',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotReportLatest kind="daily" />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'daily/archive',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotReportArchive />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'daily/:key',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotReportDetail kind="daily" />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'weekly',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotReportLatest kind="weekly" />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'weekly/:key',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotReportDetail kind="weekly" />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'monthly',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotReportLatest kind="monthly" />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'monthly/:key',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotReportDetail kind="monthly" />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'topics',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotTopics />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'topics/:slug',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotTopic />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'topics/:slug/page/:page',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotTopic />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'starred',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotStarred />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'feedback',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotFeedback />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'about',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotAbout />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'terms',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotTerms />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'privacy',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotPrivacy />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'changelog',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotChangelog />
+              </Suspense>
+            ),
+          },
+          {
+            path: 'more',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotMore />
+              </Suspense>
+            ),
+          },
+        ],
+      },
+      {
         element: <RequireAuth />,
         children: [
           {
@@ -175,6 +488,57 @@ const router = createBrowserRouter([
                 <TaskReviewDetail />
               </Suspense>
             ),
+          },
+        ],
+      },
+      {
+        element: <RequireAdmin />,
+        children: [
+          {
+            path: ROUTES.WORKSPACE_HOTSPOT,
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotAdminLayout />
+              </Suspense>
+            ),
+            children: [
+              {
+                index: true,
+                element: <Navigate to={ROUTES.WORKSPACE_HOTSPOT_SOURCES} replace />,
+              },
+              {
+                path: 'sources',
+                element: (
+                  <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                    <HotspotAdminSources />
+                  </Suspense>
+                ),
+              },
+              {
+                path: 'runs',
+                element: (
+                  <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                    <HotspotAdminRuns />
+                  </Suspense>
+                ),
+              },
+              {
+                path: 'content',
+                element: (
+                  <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                    <HotspotAdminContent />
+                  </Suspense>
+                ),
+              },
+              {
+                path: 'settings',
+                element: (
+                  <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                    <HotspotAdminSettings />
+                  </Suspense>
+                ),
+              },
+            ],
           },
         ],
       },
