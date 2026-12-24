@@ -22,6 +22,15 @@ export type TurnReplayContextValue = {
   turnRunIds: Record<string, readonly string[]>;
   projections: Record<string, ConversationProjectionView>;
   missingSessionIds: ReadonlySet<string>;
+  /** Demo-clock start (dispatch + offset) per session in the replay tree. */
+  childStartAtMs?: Record<string, number>;
+  /**
+   * Seek the shared replay clock back to just before a child session was
+   * dispatched and keep playing, so opening a sub-agent card late still
+   * streams its trajectory instead of showing the final state. No-op when
+   * the clock has not reached the dispatch yet.
+   */
+  seekToChildStart?: (childSessionId: string) => void;
 };
 
 export const TurnReplayContext =

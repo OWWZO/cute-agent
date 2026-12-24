@@ -145,12 +145,25 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
   const replayHostRunIds = replayHostSessionId
     ? replayContext?.turnRunIds[replayHostSessionId] ?? []
     : [];
+  // Legacy tabs stored the child's own requestId as sourceRequestId;
+  // accept it when it matches the child session's replay turn/run ids,
+  // otherwise the panel falls back to the live (already finished) child.
+  const replayChildTurnId =
+    replayContext?.active && childSessionId
+      ? replayContext.turnIds[childSessionId] ?? ""
+      : "";
+  const replayChildRunIds =
+    replayContext?.active && childSessionId
+      ? replayContext.turnRunIds[childSessionId] ?? []
+      : [];
   const replayHostTurnMatches =
     !sourceRequestId ||
     replayHostTurnId === sourceRequestId ||
-    replayHostRunIds.includes(sourceRequestId);
+    replayHostRunIds.includes(sourceRequestId) ||
+    replayChildTurnId === sourceRequestId ||
+    replayChildRunIds.includes(sourceRequestId);
   const replayHostActive = Boolean(
-    replayHostTurnId &&
+    (replayHostTurnId || replayChildTurnId) &&
       replayHostTurnMatches &&
       (replayContext?.projections[replayHostSessionId] ||
         replayContext?.projections[childSessionId] ||
@@ -169,6 +182,21 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
     liveTraceEnabled
   );
   const projection = replayChildProjection ?? previewProjection ?? liveProjection;
+  // Opening this panel during replay after the dispatch point: rewind the
+  // shared clock to the dispatch moment once per replay instance so the
+  // child trajectory streams instead of landing on its final state.
+  const replaySeekKeyRef = useRef("");
+  useEffect(() => {
+    if (!panelOpen || !replayHostActive || !childSessionId) {
+      return;
+    }
+    const key = `${replayContext?.instanceId ?? ""}:${childSessionId}`;
+    if (replaySeekKeyRef.current === key) {
+      return;
+    }
+    replaySeekKeyRef.current = key;
+    replayContext?.seekToChildStart?.(childSessionId);
+  }, [panelOpen, replayHostActive, childSessionId, replayContext]);
   // 身份只有两种真实状态：还在建立（运行中）或账本里确实没有独立会话。
   // “主会话行里找不到卡”不再参与判定，嵌套 tab 因此不会误报。
   const childSessionIdentityPending =

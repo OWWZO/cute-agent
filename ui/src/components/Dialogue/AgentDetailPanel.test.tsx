@@ -574,4 +574,56 @@ describe("AgentDetailPanel turn replay projection", () => {
     expect(html).toContain("实时子会话回复");
     expect(html).not.toContain("回放子会话回复");
   });
+
+  it("legacy sourceRequestId holding childRequestId still uses replay projection", async () => {
+    vi.stubEnv("VITE_SUBAGENT_CHILD_SESSION", "1");
+    vi.resetModules();
+    await mockProjection(rowsView([]));
+    const { AgentDetailPanel: Panel } = await import("./AgentDetailPanel");
+    const { TurnReplayContext } = await import(
+      "@/conversation/replay/TurnReplayContext"
+    );
+    const childRows = [
+      row({
+        rowId: "llm:child-final",
+        sessionId: "sub_agent-1",
+        turnId: "child-turn",
+        runId: "child-req-1",
+        orderKey: 2,
+        payload: { text: "replay child answer", phase: "final" },
+      }),
+    ];
+    const html = renderToStaticMarkup(
+      <TurnReplayContext.Provider
+        value={{
+          active: true,
+          status: "completed",
+          instanceId: "replay-1",
+          rootSessionId: "s1",
+          turnId: "r1",
+          turnIds: { s1: "r1", "sub_agent-1": "child-turn" },
+          turnRunIds: { s1: ["r1"], "sub_agent-1": ["child-req-1"] },
+          projections: {
+            s1: projection({ sessionId: "s1", ready: true }),
+            "sub_agent-1": projection({
+              sessionId: "sub_agent-1",
+              rows: childRows,
+              turns: buildTurnRenderUnits(childRows),
+              ready: true,
+              hasRows: true,
+            }),
+          },
+          missingSessionIds: new Set(),
+        }}
+      >
+        <Panel
+          {...agentProps(childSessionPayload)}
+          hostSessionId="s1"
+          sourceRequestId="child-req-1"
+          onClose={vi.fn()}
+        />
+      </TurnReplayContext.Provider>
+    );
+    expect(html).toContain("replay child answer");
+  });
 });

@@ -269,6 +269,10 @@ describe("turn replay script", () => {
           (subagentStart?.atMs ?? 0) + REPLAY_CHILD_START_OFFSET_MS
       )
     ).toBe(true);
+    expect(timeline.childStartAtMs["session-root"]).toBe(0);
+    expect(timeline.childStartAtMs["session-child"]).toBe(
+      (subagentStart?.atMs ?? 0) + REPLAY_CHILD_START_OFFSET_MS
+    );
 
     const toolRows = rootEvents
       .filter(

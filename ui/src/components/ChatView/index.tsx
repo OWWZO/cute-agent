@@ -467,11 +467,24 @@ export const AgentPreviewTab = memo(function AgentPreviewTab({
     replayContext?.active && sourceSessionId
       ? replayContext.turnRunIds[sourceSessionId] ?? []
       : [];
+  // Legacy tabs stored childRequestId as sourceRequestId; accept a match
+  // against the child session's own replay turn/run ids as well.
+  const tabChildSessionId = tabIdentity.childSessionId || "";
+  const replayChildTurnId =
+    replayContext?.active && tabChildSessionId
+      ? replayContext.turnIds[tabChildSessionId]
+      : undefined;
+  const replayChildRunIds =
+    replayContext?.active && tabChildSessionId
+      ? replayContext.turnRunIds[tabChildSessionId] ?? []
+      : [];
   const replaySourceMatches = Boolean(
     replaySourceTurnId &&
       (!tabSourceRequestId ||
         replaySourceTurnId === tabSourceRequestId ||
-        replaySourceRunIds.includes(tabSourceRequestId))
+        replaySourceRunIds.includes(tabSourceRequestId) ||
+        replayChildTurnId === tabSourceRequestId ||
+        replayChildRunIds.includes(tabSourceRequestId))
   );
   const replaySourceProjection =
     replaySourceMatches && sourceSessionId
@@ -536,7 +549,7 @@ export const AgentPreviewTab = memo(function AgentPreviewTab({
       scrollRestoreKey={tab.key}
       scrollScope={scrollScope}
       sessionArtifactFiles={sessionArtifactFiles}
-      hostSessionId={currentSessionId}
+      hostSessionId={sourceSessionId || currentSessionId}
       sourceRequestId={tabSourceRequestId}
       onOpenTaskCard={onChangeTask}
       changeFile={onChangeFile}
@@ -550,8 +563,15 @@ export const AgentPreviewTab = memo(function AgentPreviewTab({
           previewKind: "agent",
           ...buildAgentPreviewIdentity({
             ref,
-            sessionId: sourceSessionId,
-            requestId: tabSourceRequestId,
+            // Nested card: its host is this panel's child session, not the
+            // outer source session; sourceRequestId is that host's replay
+            // turn when replaying, never the grandchild's requestId.
+            sessionId: resolvedIdentity.childSessionId || sourceSessionId,
+            requestId: replayContext?.active
+              ? replayContext.turnIds[
+                  resolvedIdentity.childSessionId || sourceSessionId
+                ]
+              : undefined,
             // 从子会话面板里继续点孙 Agent 时，当前宿主是子会话，
             // 优先使用当前 tab 解析出的 childSessionId，其次才是来源会话；
             // fallback 用错会让新 tab 回外层主会话扫卡，最终表现成“历史身份缺失”。
@@ -1168,7 +1188,12 @@ const ChatView: CuteType.FC<Props> = (props) => {
       const openIdentity = buildAgentPreviewIdentity({
         ref,
         sessionId: conversation.sessionId,
-        requestId: ref.childRequestId,
+        // sourceRequestId identifies the host turn that dispatched the
+        // card. Storing ref.childRequestId here made replay matching fail
+        // and the panel fell back to the finished live child session.
+        requestId:
+          identityOverride?.sourceRequestId ||
+          (turnReplay.active ? turnReplay.turnId ?? undefined : undefined),
         fallbackSessionId: conversation.sessionId,
       });
       const display = agentModel.presentation.view;
@@ -1190,6 +1215,11 @@ const ChatView: CuteType.FC<Props> = (props) => {
           fallbackModel: agentModel,
         },
       });
+      if (origin === "explicit" && ref.childSessionId) {
+        // Clicking a sub-agent card during replay rewinds the shared
+        // clock to its dispatch point so the panel streams the child.
+        turnReplay.seekToChildStart(ref.childSessionId);
+      }
       openRightWorkspace(origin);
       setActiveRunState({
         status: canonicalRunStatus,

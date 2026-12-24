@@ -63,6 +63,8 @@ export type ReplayTimeline = {
    * 与演示节奏 durationMs 是两回事；数据没记就是 null，不估算。
    */
   realDurationMs: number | null;
+  /** Demo-clock start per session (root = 0, child = dispatch + offset). */
+  childStartAtMs: Record<string, number>;
 };
 
 export type ReplayMarkerKind = "anomaly" | "waiting" | "subagent" | "tool";
@@ -419,6 +421,7 @@ export function buildReplayTimeline(bundle: TurnReplayBundle): ReplayTimeline {
   const events: ReplayTimelineEvent[] = [];
   const sessionIds: string[] = [];
   const scheduled = new Set<string>();
+  const childStartAtMs: Record<string, number> = {};
   let order = 0;
   let durationMs = 0;
 
@@ -427,6 +430,7 @@ export function buildReplayTimeline(bundle: TurnReplayBundle): ReplayTimeline {
       return;
     }
     scheduled.add(node.sessionId);
+    childStartAtMs[node.sessionId] = startAtMs;
     sessionIds.push(node.sessionId);
     const steps = buildSessionSteps(node);
     const childrenBySession = new Map(
@@ -483,5 +487,6 @@ export function buildReplayTimeline(bundle: TurnReplayBundle): ReplayTimeline {
     sessionIds,
     markers: collectMarkers(events),
     realDurationMs: realDurationOf(bundle),
+    childStartAtMs,
   };
 }

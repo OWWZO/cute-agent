@@ -6,6 +6,7 @@ import { createFrameCoalescer } from "@/lib/motion";
 import type { SessionProjectionState } from "../data/conversationProjectionStore";
 import type { ConversationProjectionView } from "../data/useConversationProjection";
 import {
+  REPLAY_CHILD_START_OFFSET_MS,
   type ReplayMarker,
   type ReplayTimeline,
   type ReplayTimelineEvent,
@@ -41,6 +42,7 @@ type ReplayState = {
   realDurationMs: number | null;
   error: string | null;
   missingSessionIds: string[];
+  childStartAtMs: Record<string, number>;
 };
 
 const INITIAL_STATE: ReplayState = {
@@ -57,6 +59,7 @@ const INITIAL_STATE: ReplayState = {
   realDurationMs: null,
   error: null,
   missingSessionIds: [],
+  childStartAtMs: {},
 };
 
 const CLOCK_TICK_MS = 32;
@@ -219,6 +222,7 @@ export function useTurnReplay(sessionId: string) {
         realDurationMs: timeline.realDurationMs,
         error: null,
         missingSessionIds: bundle.meta.missingSubSessionIds,
+        childStartAtMs: timeline.childStartAtMs,
       }));
       startTimer();
     },
@@ -362,7 +366,7 @@ export function useTurnReplay(sessionId: string) {
    * 不能只回退下标）；播放中 seek 继续播，暂停/完成态 seek 落到暂停。
    */
   const seekNow = useCallback(
-    (targetMs: number) => {
+    (targetMs: number, forcePlay = false) => {
       const timeline = timelineRef.current;
       const bundle = bundleRef.current;
       const instanceId = stateRef.current.instanceId;
@@ -385,7 +389,8 @@ export function useTurnReplay(sessionId: string) {
       eventIndexRef.current = applied.nextIndex;
       accumulatedMsRef.current = target;
       startedAtMsRef.current = Date.now();
-      const wasPlaying = stateRef.current.status === "playing";
+      const wasPlaying =
+        forcePlay || stateRef.current.status === "playing";
       const finished = target >= timeline.durationMs;
       if (wasPlaying && !finished) {
         startTimer();
@@ -432,6 +437,35 @@ export function useTurnReplay(sessionId: string) {
   const seek = useCallback((targetMs: number) => {
     seekCoalescerRef.current?.schedule(targetMs);
   }, []);
+
+  /**
+   * Opening a sub-agent card during replay: if the shared clock already
+   * passed the dispatch point, the child has (partly) played in the
+   * background and the panel would show its final state. Seek back to the
+   * dispatch moment and keep playing so main and child stream together.
+   * Before the dispatch point there is nothing to rewind.
+   */
+  const seekToChildStart = useCallback(
+    (childSessionId: string) => {
+      const timeline = timelineRef.current;
+      if (!timeline || !childSessionId) {
+        return;
+      }
+      const status = stateRef.current.status;
+      if (status !== "playing" && status !== "paused" && status !== "completed") {
+        return;
+      }
+      const childStart = timeline.childStartAtMs[childSessionId];
+      if (childStart === undefined || currentElapsedMs() <= childStart) {
+        return;
+      }
+      seekNow(
+        Math.max(0, childStart - REPLAY_CHILD_START_OFFSET_MS),
+        true
+      );
+    },
+    [currentElapsedMs, seekNow]
+  );
 
   const jumpToNextAnomaly = useCallback(() => {
     const timeline = timelineRef.current;
@@ -603,6 +637,8 @@ export function useTurnReplay(sessionId: string) {
       turnRunIds: replayTurnRunIds,
       projections: projectionViews,
       missingSessionIds,
+      childStartAtMs: state.childStartAtMs,
+      seekToChildStart,
     }),
     [
       sessionMatches,
@@ -613,7 +649,9 @@ export function useTurnReplay(sessionId: string) {
       projectionViews,
       replayTurnIds,
       replayTurnRunIds,
+      seekToChildStart,
       sessionId,
+      state.childStartAtMs,
       state.status,
     ]
   );
@@ -640,6 +678,7 @@ export function useTurnReplay(sessionId: string) {
     restart,
     skip,
     seek,
+    seekToChildStart,
     setSpeed,
     jumpToNextAnomaly,
     close,
