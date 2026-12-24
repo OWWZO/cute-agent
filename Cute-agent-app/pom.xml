@@ -198,24 +198,9 @@
                     <includes>
                         <include>**/*Test.java</include>
                     </includes>
-                    <excludes>
-                        <!-- 默认回归仅执行可离线复现的测试，以下用例依赖外部模型、MCP 或独立服务环境 -->
-                        <exclude>**/org/wwz/ai/test/ElkBlacklistDataTest.java</exclude>
-                        <exclude>**/org/wwz/ai/test/domain/AgentTest.java</exclude>
-                        <exclude>**/org/wwz/ai/test/domain/AutoAgentTest.java</exclude>
-                        <exclude>**/org/wwz/ai/test/domain/FlowAgentExecuteTest.java</exclude>
-                        <exclude>**/org/wwz/ai/test/prompt/DynamicAutoAgentTest.java</exclude>
-                        <exclude>**/org/wwz/ai/test/prompt/TraePromptTest.java</exclude>
-                        <exclude>**/org/wwz/ai/test/spring/ai/AiAgentMCPESTest.java</exclude>
-                        <exclude>**/org/wwz/ai/test/spring/ai/AiAgentStepTest.java</exclude>
-                        <exclude>**/org/wwz/ai/test/spring/ai/AiAgentTest.java</exclude>
-                        <exclude>**/org/wwz/ai/test/spring/ai/AiSearchMCPTest.java</exclude>
-                        <exclude>**/org/wwz/ai/test/spring/ai/AutoAgentTest.java</exclude>
-                        <exclude>**/org/wwz/ai/test/spring/ai/DynamicRateLimitQueryTest.java</exclude>
-                        <exclude>**/org/wwz/ai/test/spring/ai/FlowAgentMCPTest.java</exclude>
-                        <exclude>**/org/wwz/ai/test/spring/ai/FlowAgentTest.java</exclude>
-                        <exclude>**/org/wwz/ai/test/spring/ai/OpenAiTest.java</exclude>
-                    </excludes>
+                    <!-- 环境依赖测试统一用类级 @Ignore("原因+恢复条件") 隔离并登记在
+                         docs/architecture/entropy-p1-progress.md 批次C 登记表，
+                         不再用 surefire excludes（无说明且含已删除类的僵尸条目）。 -->
                 </configuration>
             </plugin>
             <plugin>

@@ -1,6 +1,7 @@
 package org.wwz.ai.test;
 
 import lombok.extern.slf4j.Slf4j;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -27,6 +28,7 @@ import java.util.concurrent.ThreadLocalRandom;
 @Slf4j
 @RunWith(SpringRunner.class)
 @SpringBootTest
+@Ignore("环境依赖隔离（架构降熵 P1 批次C 登记）：@SpringBootTest 手工指标生成脚本（写 /tmp 文件并循环 sleep），不是断言型测试，CI 干净环境无此配置/服务、上下文无法加载；恢复条件：备齐本地 dev 配置与依赖服务后移除 @Ignore 单独运行，或改造成自带 fixture 的集成测试")
 public class PrometheusMetricsGeneratorTest {
 
     // 指标文件路径

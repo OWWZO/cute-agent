@@ -7,6 +7,7 @@ import io.modelcontextprotocol.client.transport.ServerParameters;
 import io.modelcontextprotocol.client.transport.StdioClientTransport;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.Before;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -32,6 +33,7 @@ import java.util.regex.Pattern;
 @Slf4j
 @RunWith(SpringRunner.class)
 @SpringBootTest
+@Ignore("环境依赖隔离（架构降熵 P1 批次C 登记）：@SpringBootTest 需本地 dev 配置 + 真实 MySQL/限流数据，CI 干净环境无此配置/服务、上下文无法加载；恢复条件：备齐本地 dev 配置与依赖服务后移除 @Ignore 单独运行，或改造成自带 fixture 的集成测试")
 public class DynamicRateLimitQueryTest {
 
     private ChatModel chatModel;

@@ -2,6 +2,7 @@ package org.wwz.ai.test.domain;
 
 import org.apache.commons.lang3.StringUtils;
 import org.junit.Assume;
+import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -25,6 +26,7 @@ import jakarta.annotation.Resource;
 @SpringBootTest(properties = {
         "autobots.autoagent.run-settlement.watchdog-enabled=false"
 })
+@Ignore("环境依赖隔离（架构降熵 P1 批次C 登记）：@SpringBootTest 一次性存量修复入口，需本地 dev 配置 + 真实账本库，且必须显式传 -Drepair.runIds，CI 干净环境无此配置/服务、上下文无法加载；恢复条件：备齐本地 dev 配置与依赖服务后移除 @Ignore 单独运行，或改造成自带 fixture 的集成测试")
 public class HistoricalRunRepairTest {
 
     @Resource
