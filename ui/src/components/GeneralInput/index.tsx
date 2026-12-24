@@ -835,7 +835,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
             <PromptInputTextarea
               ref={textareaRef}
               className={cn(
-                "cute-composer-textarea text-ui-lg leading-[1.5] text-foreground placeholder:text-foreground-subtle placeholder:opacity-100",
+                "cute-composer-textarea text-left text-ui-lg leading-[1.5] text-foreground placeholder:text-foreground-subtle placeholder:opacity-100",
                 size === "big"
                   ? "cute-composer-textarea-big min-h-[76px] pt-3.5"
                   : "cute-composer-textarea-medium min-h-[54px] pt-3"
