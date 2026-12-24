@@ -1,6 +1,53 @@
 server:
   port: 8100
 
+hotspot:
+  datasource:
+    url: ${HOTSPOT_DB_URL:jdbc:mysql://127.0.0.1:3306/ai-agent-station?useUnicode=true&characterEncoding=utf8&autoReconnect=true&zeroDateTimeBehavior=convertToNull&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true}
+    username: ${HOTSPOT_DB_USERNAME:root}
+    password: ${HOTSPOT_DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    maximum-pool-size: ${HOTSPOT_DB_MAX_POOL_SIZE:25}
+    minimum-idle: ${HOTSPOT_DB_MIN_IDLE:8}
+  site-url: ${HOTSPOT_SITE_URL:https://hotspot.example.com}
+  site-name: AI热点
+  ingest-token: ${HOTSPOT_INGEST_TOKEN:}
+  feedback-hash-secret: ${HOTSPOT_FEEDBACK_HASH_SECRET:}
+  worker:
+    poll-interval-ms: ${HOTSPOT_WORKER_POLL_INTERVAL_MS:1000}
+    lease-seconds: ${HOTSPOT_WORKER_LEASE_SECONDS:120}
+    batch-size: ${HOTSPOT_WORKER_BATCH_SIZE:10}
+    graceful-shutdown-seconds: ${HOTSPOT_WORKER_GRACEFUL_SHUTDOWN_SECONDS:30}
+  cache:
+    ttl-seconds: ${HOTSPOT_CACHE_TTL_SECONDS:30}
+    stale-seconds: ${HOTSPOT_CACHE_STALE_SECONDS:300}
+    version-poll-interval-ms: ${HOTSPOT_CACHE_VERSION_POLL_MS:1000}
+    max-entries: ${HOTSPOT_CACHE_MAX_ENTRIES:20000}
+    l0-enabled: ${HOTSPOT_CACHE_L0_ENABLED:true}
+    l0-dir: ${HOTSPOT_CACHE_L0_DIR:/data/hotspot/l0}
+  media:
+    cache-dir: ${HOTSPOT_MEDIA_CACHE_DIR:/data/hotspot/media}
+    ttl-days: ${HOTSPOT_MEDIA_TTL_DAYS:7}
+    max-total-bytes: ${HOTSPOT_MEDIA_MAX_TOTAL_BYTES:4294967296}
+    upstream-budget-per-day: ${HOTSPOT_MEDIA_UPSTREAM_BUDGET_PER_DAY:1000}
+    sign-secret: ${HOTSPOT_IMG_PROXY_SIGN_SECRET:}
+  mcp-allowed-hosts:
+    - ${HOTSPOT_MCP_ALLOWED_HOST:hotspot.example.com}
+  budget:
+    per-minute: ${HOTSPOT_BUDGET_PER_MINUTE:60}
+    per-hour: ${HOTSPOT_BUDGET_PER_HOUR:600}
+    per-day: ${HOTSPOT_BUDGET_PER_DAY:5000}
+  prerender:
+    enabled: ${HOTSPOT_PRERENDER_ENABLED:false}
+    output-dir: ${HOTSPOT_PRERENDER_OUTPUT_DIR:/data/hotspot/prerender}
+    timeout-seconds: ${HOTSPOT_PRERENDER_TIMEOUT_SECONDS:30}
+    max-dynamic-per-kind: ${HOTSPOT_PRERENDER_MAX_DYNAMIC_PER_KIND:100}
+  backup:
+    enabled: ${HOTSPOT_BACKUP_ENABLED:false}
+    dir: ${HOTSPOT_BACKUP_DIR:/data/hotspot/backups}
+    retention-days: ${HOTSPOT_BACKUP_RETENTION_DAYS:14}
+    cron: ${HOTSPOT_BACKUP_CRON:0 30 3 * * *}
+
 cute:
   # 本地文件产物物化模式：
   #   register = 后端与文件服务共享 workspace 目录（docker-compose 的 cute-data 卷），零拷贝登记；
