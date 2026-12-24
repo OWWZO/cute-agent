@@ -74,4 +74,20 @@ public final class HotspotJson {
         }
         return JSON.parseObject(JSON.toJSONString(payload));
     }
+
+    /**
+     * 读取可能以 JSON 对象、Map 或 JSON 字符串保存的字段。
+     */
+    public static JSONObject object(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof JSONObject json) {
+            return json;
+        }
+        if (value instanceof String text) {
+            return text.isBlank() ? null : JSON.parseObject(text);
+        }
+        return JSON.parseObject(JSON.toJSONString(value));
+    }
 }
