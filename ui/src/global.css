@@ -813,6 +813,30 @@ body {
   box-shadow: var(--apple-rim), var(--apple-shadow-panel);
   color: var(--apple-label);
 }
+/* Toast transition 对齐浮层档：Sonner 默认 transform/opacity/height 400ms
+   无曲线，与全站 dropdown 220ms spring 脱节。Sonner 样式无 layer 注入，
+   这里同为无 layer 并叠加 toaster 属性提高特异性；swiping 排除在外保留
+   Sonner 的 transition:none（跟手），reduced 时 Sonner 自带
+   transition:none !important 仍生效。 */
+[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast]:not([data-swiping="true"]) {
+  transition:
+    transform var(--duration-dropdown) var(--ease-spring),
+    opacity var(--duration-dropdown) var(--ease-spring),
+    height var(--duration-dropdown) var(--ease-spring),
+    box-shadow var(--duration-base) var(--ease-out);
+}
+[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-removed="true"][data-front="false"][data-swipe-out="false"][data-expanded="false"] {
+  transition:
+    transform var(--duration-dropdown) var(--ease-spring),
+    opacity var(--duration-dropdown) var(--ease-spring);
+}
+[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast]
+  > *:not([data-close-button]):not([data-button]) {
+  transition: opacity var(--duration-dropdown) var(--ease-spring);
+}
 /* Interruptible spring enter for summoned layers (transition, not keyframes);
    exit keeps a short animate-out so Radix Presence can finish it.
    起始位移按 data-side 朝向触发器：菜单在下方（bottom）就从上方 4px 处
@@ -822,19 +846,21 @@ body {
   transition: opacity var(--duration-dropdown) var(--ease-spring),
     transform var(--duration-dropdown) var(--ease-spring);
 }
-/* 模型菜单（P1）：origin 已由 Radix 变量对准触发器，进场 scale .96 +
-   translateY(4px)，时长走 --duration-quick(180ms) 弹簧曲线。 */
+/* 模型菜单（P1）：origin 已由 Radix 变量对准触发器，进场 scale .96，
+   时长走 --duration-quick(180ms) 弹簧曲线。起始位移朝触发器一侧
+   （菜单在下方从上方 -4px 落下、在上方从下方 +4px 升起），与
+   .apple-layer-enter 同向；此前 bottom/top 写反，菜单背离触发器飘入。 */
 .cute-model-menu.apple-layer-enter {
   transition-duration: var(--duration-quick);
 }
 @starting-style {
   .cute-model-menu.apple-layer-enter[data-side="bottom"] {
     opacity: 0;
-    transform: scale(0.96) translateY(4px);
+    transform: scale(0.96) translateY(-4px);
   }
   .cute-model-menu.apple-layer-enter[data-side="top"] {
     opacity: 0;
-    transform: scale(0.96) translateY(-4px);
+    transform: scale(0.96) translateY(4px);
   }
 }
 @starting-style {

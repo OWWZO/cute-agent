@@ -118,6 +118,24 @@ describe("浮层进场契约（动效批1）", () => {
     );
   });
 
+  it("模型菜单起始方向朝触发器（bottom -4px / top +4px），与浮层同向", () => {
+    expect(globalCss).toContain(
+      '.cute-model-menu.apple-layer-enter[data-side="bottom"] {\n    opacity: 0;\n    transform: scale(0.96) translateY(-4px);'
+    );
+    expect(globalCss).toContain(
+      '.cute-model-menu.apple-layer-enter[data-side="top"] {\n    opacity: 0;\n    transform: scale(0.96) translateY(4px);'
+    );
+  });
+
+  it("Toast transition 对齐 dropdown 220ms spring，swiping 不受影响", () => {
+    expect(globalCss).toContain(
+      '[data-sonner-toast]:not([data-swiping="true"])'
+    );
+    expect(globalCss).toContain(
+      "transform var(--duration-dropdown) var(--ease-spring),\n    opacity var(--duration-dropdown) var(--ease-spring),\n    height var(--duration-dropdown) var(--ease-spring),"
+    );
+  });
+
   it("Dialog/AlertDialog 退出 zoom 与进场同档 .97，不再 .95", () => {
     for (const rel of [
       "../components/ui/dialog.tsx",
