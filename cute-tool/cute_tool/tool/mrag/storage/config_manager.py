@@ -29,7 +29,9 @@ class VectorStoreConfig:
         self.text_collection = os.getenv("TEXT_COLLECTION")
         self.image_collection = os.getenv("IMAGE_COLLECTION")
         self.page_collection = os.getenv("PAGE_COLLECTION")
-        self.text_dimension = int(os.getenv("TEXT_EMBEDDING_DIMENSION"))
+        self.text_dimension = self._read_int_env(
+            "TEXT_EMBEDDING_DIMENSION", required=True
+        )
         self.image_dimension = self._read_int_env(
             "IMAGE_EMBEDDING_DIMENSION",
             required=self.image_vector_enabled,

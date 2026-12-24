@@ -199,7 +199,11 @@ def get_image_embedding_model() -> ImageEmbedding:
     if not is_multimodal_image_index_enabled():
         return DisabledImageEmbedding()
 
-    image_embedding_type = os.getenv("IMAGE_EMBEDDING_TYPE")
+    # 未配置时与 .env_template 口径一致默认 dashscope：multimodal 是
+    # MRAG_IMAGE_INDEX_MODE 的默认值，干净环境（无 .env）下构造
+    # ImageRetriever/AgenticRAG 不应因缺省类型直接抛错；显式填了
+    # 不支持的类型仍报错，避免拼写错误被静默吞掉。
+    image_embedding_type = (os.getenv("IMAGE_EMBEDDING_TYPE") or "dashscope").strip().lower()
     if image_embedding_type == "dashscope":
         return QwenVLEmbedding()
     else:

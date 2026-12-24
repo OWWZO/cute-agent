@@ -63,7 +63,9 @@ class OpenAITextEmbedding(TextEmbedding):
 
 def get_text_embedding_model() -> TextEmbedding:
     """获取文本embedding模型"""
-    embedding_type = (os.getenv("TEXT_EMBEDDING_TYPE") or "").strip().lower()
+    # 未配置时与 .env_template 一致默认 openai（当前唯一实现），
+    # 干净环境构造 TextRetriever 不应因缺省类型抛错；显式填错仍报错。
+    embedding_type = (os.getenv("TEXT_EMBEDDING_TYPE") or "openai").strip().lower()
     if embedding_type in {"openai", "openai_compatible", "openai-compatible"}:
         return OpenAITextEmbedding()
     else:

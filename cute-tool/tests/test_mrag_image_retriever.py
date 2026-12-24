@@ -8,6 +8,30 @@ from cute_tool.tool.mrag.retrieval.image_retriever import ImageRetriever
 from cute_tool.tool.mrag.retrieval.retriever import BaseRetriever
 
 
+# 干净环境（CI 无 .env）夹具：构造 ImageRetriever/BaseRetriever/AgenticRAG
+# 会读向量维度与召回阈值，缺省值与 .env_template 一致；真实向量库/模型
+# 在各用例里已被 Mock 替换，不连外部服务。
+_ENV_PATCHER = patch.dict(
+    "os.environ",
+    {
+        "TEXT_EMBEDDING_DIMENSION": "1024",
+        "IMAGE_EMBEDDING_DIMENSION": "1024",
+        "RETRIEVAL_TEXT_THRESHOLD": "0.7",
+        "RETRIEVAL_IMAGE_THRESHOLD": "0.6",
+        "RETRIEVAL_PAGE_THRESHOLD": "0.35",
+    },
+    clear=False,
+)
+
+
+def setUpModule():
+    _ENV_PATCHER.start()
+
+
+def tearDownModule():
+    _ENV_PATCHER.stop()
+
+
 class QwenVLEmbeddingConfigTest(unittest.TestCase):
 
     def test_should_normalize_dashscope_multimodal_embedding_base_url(self):

@@ -6,6 +6,30 @@ from cute_tool.tool.mrag.generation import PromptManager
 from cute_tool.tool.mrag.query.aigent import AgenticRAG
 
 
+# 干净环境（CI 无 .env）夹具：构造 ImageRetriever/BaseRetriever/AgenticRAG
+# 会读向量维度与召回阈值，缺省值与 .env_template 一致；真实向量库/模型
+# 在各用例里已被 Mock 替换，不连外部服务。
+_ENV_PATCHER = patch.dict(
+    "os.environ",
+    {
+        "TEXT_EMBEDDING_DIMENSION": "1024",
+        "IMAGE_EMBEDDING_DIMENSION": "1024",
+        "RETRIEVAL_TEXT_THRESHOLD": "0.7",
+        "RETRIEVAL_IMAGE_THRESHOLD": "0.6",
+        "RETRIEVAL_PAGE_THRESHOLD": "0.35",
+    },
+    clear=False,
+)
+
+
+def setUpModule():
+    _ENV_PATCHER.start()
+
+
+def tearDownModule():
+    _ENV_PATCHER.stop()
+
+
 class AgenticRagEvalTraceTest(unittest.TestCase):
 
     def test_should_expose_citation_url_in_ref_context_for_model(self):
@@ -148,7 +172,15 @@ class AgenticRagEvalTraceTest(unittest.TestCase):
         ) as collect_trace:
             result = list(agent.run("今天天气怎么样"))
 
-        self.assertEqual(["直接回答"], result)
+        # run() 现行契约：先 yield stage 事件 dict，答案 chunk 原样透传，
+        # 最后 final 事件收尾；简单问题不进检索 trace。
+        self.assertEqual(
+            ["task", "route", "answer", "final"],
+            [item["stage"] for item in result if isinstance(item, dict)],
+        )
+        self.assertIn("直接回答", result)
+        self.assertEqual("simple_llm", result[-1]["meta"]["mode"])
+        self.assertTrue(result[-1]["isFinal"])
         llm_answer.assert_called_once_with("今天天气怎么样")
         collect_trace.assert_not_called()
 
@@ -174,7 +206,13 @@ class AgenticRagEvalTraceTest(unittest.TestCase):
         ) as collect_trace:
             result = list(agent.run("这张图里是什么", image_urls=["http://img"]))
 
-        self.assertEqual(["图片直答"], result)
+        self.assertEqual(
+            ["task", "route", "answer", "final"],
+            [item["stage"] for item in result if isinstance(item, dict)],
+        )
+        self.assertIn("图片直答", result)
+        self.assertEqual("simple_vlm", result[-1]["meta"]["mode"])
+        self.assertTrue(result[-1]["isFinal"])
         vlm_answer.assert_called_once_with("这张图里是什么", ["http://img"])
         collect_trace.assert_not_called()
 
