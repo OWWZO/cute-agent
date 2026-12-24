@@ -1207,7 +1207,15 @@ body:lang(zh), :lang(zh) body { line-height: 1.7; }
 /* 状态反馈微动画（2026-12-22 去盒+动画批）：图标交叉淡入、勾选、
    composer 上方条进场、列表展开、主题切换整屏一致。时长全走 token。 */
 @layer components {
-  /* 主题切换（P2）：临时类期间全站只过渡颜色三件套 250ms，整屏同节奏
+  /* 主题切换主路径：View Transitions 快照交叉淡入 250ms，合成器
+     播放、与主线程长任务无关（theme.ts 优先走此路）。 */
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: var(--duration-theme);
+    animation-timing-function: var(--ease-out);
+  }
+  /* 主题切换兜底（无 View Transitions）：临时类期间全站只过渡颜色
+     三件套 250ms，整屏同节奏
      交叉淡入，不再一帧瞬切；transform/opacity 等既有 transition 在这
      250ms 内被覆盖暂停，避免与颜色过渡打架，类移除后自动恢复。
      reduced 时 theme.ts 不挂此类（瞬切），这里再兜一层媒体查询。 */

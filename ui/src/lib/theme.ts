@@ -35,10 +35,9 @@ export function resolveDark(pref: ThemePreference): boolean {
 }
 
 /** 同时翻 dark class（Tailwind/token）与 data-theme（OpenUI/github-markdown）。
- * animate=true 且实际明暗变化时挂临时 data-theme-switching：global.css
- * 在该类期间给全站 background/color/border 250ms 交叉过渡，整屏同节奏
- * 翻色；过渡结束摘类恢复各组件自己的 transition。首屏 init 不动画，
- * reduced-motion 直接瞬切。 */
+ * animate=true 且实际明暗变化时整屏 250ms 交叉过渡：优先 View
+ * Transitions 快照（合成器播放），不支持时挂临时 data-theme-switching
+ * 给全站颜色 transition 兜底。首屏 init 不动画，reduced-motion 瞬切。 */
 export function applyTheme(
   pref: ThemePreference = preference,
   animate = false
@@ -49,10 +48,38 @@ export function applyTheme(
   if (!root) return;
   const changed = root.classList.contains("dark") !== dark;
   const crossfade = changed && animate && !prefersReducedMotion();
-  if (crossfade) root.dataset.themeSwitching = "true";
-  root.classList.toggle("dark", dark);
-  root.dataset.theme = dark ? "dark" : "light";
-  root.style.colorScheme = dark ? "dark" : "light";
+  const flip = () => {
+    root.classList.toggle("dark", dark);
+    root.dataset.theme = dark ? "dark" : "light";
+    root.style.colorScheme = dark ? "dark" : "light";
+  };
+  if (crossfade) {
+    const startViewTransition = (
+      document as Document & {
+        startViewTransition?: (callback: () => void) => unknown;
+      }
+    ).startViewTransition;
+    if (typeof startViewTransition === "function") {
+      // View Transitions 快照交叉淡入（global.css 定 250ms）：合成器
+      // 播放，不给全站 * 挂颜色 transition。旧路径在重页面每帧
+      // style/paint 100-300ms（ego 实测 longtask 313ms 起），250ms
+      // 过渡被长任务吃成单帧瞬切；快照路径与主线程忙闲无关。
+      if (themeSwitchTimer) {
+        clearTimeout(themeSwitchTimer);
+        themeSwitchTimer = null;
+        delete root.dataset.themeSwitching;
+      }
+      startViewTransition.call(document, flip);
+      return;
+    }
+    // 无 View Transitions 的浏览器走临时类全站过渡：先挂类并强制
+    // 一次 style flush，让 transition-property 先进入 before-change
+    // style，再翻色，避免挂类与翻色的整站 recalc 挤在同一长任务、
+    // 过渡起点被推迟到时间线已走完。
+    root.dataset.themeSwitching = "true";
+    void root.offsetWidth;
+  }
+  flip();
   if (crossfade) {
     if (themeSwitchTimer) clearTimeout(themeSwitchTimer);
     themeSwitchTimer = setTimeout(() => {

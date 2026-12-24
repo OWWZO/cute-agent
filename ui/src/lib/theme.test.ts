@@ -96,6 +96,24 @@ describe("theme", () => {
     expect(storage.map.get(STORAGE_KEY)).toBe("light");
   });
 
+  it("支持 View Transitions 时走快照交叉淡入，不挂全站过渡类", async () => {
+    const storage = createStorage({ [STORAGE_KEY]: "light" });
+    const { mod, root } = await loadTheme(storage, false);
+    mod.initTheme();
+    let vtCalls = 0;
+    vi.stubGlobal("document", {
+      documentElement: root,
+      startViewTransition: (callback: () => void) => {
+        vtCalls += 1;
+        callback();
+      },
+    });
+    mod.setThemePreference("dark");
+    expect(vtCalls).toBe(1);
+    expect(root.classList.contains("dark")).toBe(true);
+    expect(root.dataset.themeSwitching).toBeUndefined();
+  });
+
   it("切换时挂临时交叉过渡类，250ms 后摘除；首屏 init 不挂", async () => {
     vi.useFakeTimers();
     try {

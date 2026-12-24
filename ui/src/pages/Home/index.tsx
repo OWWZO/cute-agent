@@ -1779,14 +1779,17 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
           className={
             // 宽度过渡与侧栏内双层交叉淡入同节奏：ease-drawer 曲线，
             // 关（收缩/沉浸）走 panelClose 一档、开走 slow 一档；
-            // 内层固定宽裁剪，宽度动画不挤压内容重排。任务文件面板
+            // 内层固定宽裁剪，宽度动画不挤压内容重排；外层 layout/paint
+            // containment + will-change 把逐帧重排/重绘隔离在侧栏层内，
+            // 不与主区同层抢帧（重页面下宽度动画被长任务吃成跳变）。
+            // 任务文件面板
             // 不进图标栏（与 ConversationSidebar 的 effectiveCollapsed
             // 同口径），外层保持完整宽。
             workspaceImmersive
-              ? "cute-immersive-sidebar w-0 min-w-0 overflow-hidden opacity-0 pointer-events-none transition-[width,opacity] duration-[var(--duration-panel-close)] ease-[var(--ease-drawer)]"
+              ? "cute-immersive-sidebar w-0 min-w-0 overflow-hidden opacity-0 pointer-events-none [contain:layout_paint] will-change-[width] transition-[width,opacity] duration-[var(--duration-panel-close)] ease-[var(--ease-drawer)]"
               : sidebarCollapsed && sidebarPanel !== "task-files"
-                ? "cute-immersive-sidebar hidden h-full w-16 shrink-0 overflow-hidden transition-[width,opacity] duration-[var(--duration-panel-close)] ease-[var(--ease-drawer)] lg:block"
-                : "cute-immersive-sidebar hidden h-full w-[var(--apple-sidebar-width)] shrink-0 overflow-hidden transition-[width,opacity] duration-[var(--duration-slow)] ease-[var(--ease-drawer)] lg:block"
+                ? "cute-immersive-sidebar hidden h-full w-16 shrink-0 overflow-hidden [contain:layout_paint] will-change-[width] transition-[width,opacity] duration-[var(--duration-panel-close)] ease-[var(--ease-drawer)] lg:block"
+                : "cute-immersive-sidebar hidden h-full w-[var(--apple-sidebar-width)] shrink-0 overflow-hidden [contain:layout_paint] will-change-[width] transition-[width,opacity] duration-[var(--duration-slow)] ease-[var(--ease-drawer)] lg:block"
           }
         >
           <ConversationSidebar
