@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GitBranch, RefreshCw } from "lucide-react";
+import { SpinningIcon } from "@/components/ui/spinner";
 
 import { AgentTreeCanvas } from "@/components/agentTree/AgentTreeCanvas";
 import {
@@ -22,7 +23,6 @@ import {
   subscribeAgentMessageSent,
   subscribeSessionRunWake,
 } from "@/events/sessionEvents";
-import { cn } from "@/lib/utils";
 import { isActiveSessionStatus } from "@/utils/sessionStatus";
 import { conversationHistoryApi } from "@/services/agentConversation";
 import type { ConversationSessionItem } from "@/services/agentConversation";
@@ -217,7 +217,7 @@ export default function AgentTreeDialog({
               onClick={retry}
               disabled={!sessionId}
             >
-              <RefreshCw className={cn("size-3.5", treeState.loading && "animate-spin")} />
+              <SpinningIcon spinning={treeState.loading}><RefreshCw className="size-3.5" /></SpinningIcon>
               刷新
             </Button>
           </div>
@@ -235,7 +235,7 @@ export default function AgentTreeDialog({
 
           {treeState.loading && treeState.rows.length === 0 ? (
             <div className="flex h-full items-center justify-center gap-2 text-ui-sm text-chat-text-soft">
-              <RefreshCw className="size-3.5 animate-spin" />
+              <SpinningIcon spinning><RefreshCw className="size-3.5" /></SpinningIcon>
               正在加载 Agent 树...
             </div>
           ) : null}

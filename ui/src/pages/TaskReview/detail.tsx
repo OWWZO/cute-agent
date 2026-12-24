@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Spinner } from "@/components/ui/spinner";
+import { Spinner, SpinningIcon } from "@/components/ui/spinner";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
@@ -153,7 +153,7 @@ export default function TaskReviewDetailPage() {
             disabled={refreshing}
             className="inline-flex h-9 items-center gap-1.5 rounded-full bg-chat-surface/65 px-3 text-ui-sm font-normal text-chat-text-soft shadow-xs border border-chat-border transition hover:bg-chat-surface hover:text-chat-text disabled:opacity-50"
           >
-            <RefreshCw className={refreshing ? "size-3.5 animate-spin" : "size-3.5"} />
+            <SpinningIcon spinning={refreshing}><RefreshCw className="size-3.5" /></SpinningIcon>
             刷新
           </Button>
         </header>

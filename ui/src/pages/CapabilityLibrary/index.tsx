@@ -620,11 +620,16 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
             disabled={loading}
             aria-label="刷新能力库"
           >
-            {loading && (skills.length > 0 || mcps.length > 0) ? (
-              <Spinner className="h-4 w-4" />
-            ) : (
-              <RefreshCcw className="h-4 w-4" />
-            )}
+            <span
+              key={loading && (skills.length > 0 || mcps.length > 0) ? "loading" : "idle"}
+              className="cute-icon-swap"
+            >
+              {loading && (skills.length > 0 || mcps.length > 0) ? (
+                <Spinner className="h-4 w-4" />
+              ) : (
+                <RefreshCcw className="h-4 w-4" />
+              )}
+            </span>
             <span className="hidden sm:inline">刷新</span>
           </Button>
         }

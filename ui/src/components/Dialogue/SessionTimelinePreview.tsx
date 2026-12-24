@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
+import { SpinningIcon } from "@/components/ui/spinner";
 
 import type { OpenToolPreviewHandler } from "@/components/Dialogue/tools/toolPreviewSource";
 import SessionComposer from "./SessionComposer";
@@ -134,12 +135,9 @@ export const SessionTimelinePreview = memo(function SessionTimelinePreview({
           title="刷新会话轨迹"
           onClick={() => projection.reload()}
         >
-          <RefreshCw
-            className={cn(
-              "size-4",
-              projection.connection === "connecting" && "animate-spin"
-            )}
-          />
+          <SpinningIcon spinning={projection.connection === "connecting"}>
+            <RefreshCw className="size-4" />
+          </SpinningIcon>
         </button>
       </div>
 

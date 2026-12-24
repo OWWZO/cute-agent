@@ -20,6 +20,7 @@ import {
   UploadCloud,
   X,
 } from "lucide-react";
+import { SpinningIcon } from "@/components/ui/spinner";
 
 
 import {
@@ -477,9 +478,9 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                   onClick={() => void loadHistory(1, true)}
                   className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-raised px-3 py-1.5 text-ui-sm font-normal text-text-muted transition hover:text-text"
                 >
-                  <RefreshCcw
-                    className={cn("h-3.5 w-3.5", historyLoading && "animate-spin")}
-                  />
+                  <SpinningIcon spinning={historyLoading}>
+                    <RefreshCcw className="h-3.5 w-3.5" />
+                  </SpinningIcon>
                   刷新
                 </Button>
               </div>
@@ -524,12 +525,9 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                       disabled={historyLoadingMore}
                       className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-raised px-3 py-2.5 text-ui-caption font-normal text-text-muted transition hover:text-text disabled:opacity-60"
                     >
-                      <RefreshCcw
-                        className={cn(
-                          "h-3.5 w-3.5",
-                          historyLoadingMore && "animate-spin"
-                        )}
-                      />
+                      <SpinningIcon spinning={historyLoadingMore}>
+                        <RefreshCcw className="h-3.5 w-3.5" />
+                      </SpinningIcon>
                       {historyLoadingMore ? "加载中..." : "加载更多"}
                     </Button>
                   ) : null}

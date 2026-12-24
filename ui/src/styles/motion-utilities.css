@@ -317,4 +317,28 @@ html[data-page-hidden="true"] [class*="orb-"] {
     transform: translateX(calc(100% - 2px));
   }
 }
+/*
+ * Spinner 延迟淡入：150ms（--duration-layer-exit）内完成的请求
+ * 不闪 spinner；超过则 feedback 档淡入。旋转与淡入双动画，
+ * skin 层覆盖 animate-spin 的单动画。MoonSpinner 不在此列。
+ */
+.cute-spinner {
+  animation:
+    cute-spin 1s linear infinite,
+    cute-spinner-in var(--duration-feedback) var(--ease-out)
+      var(--duration-layer-exit) both;
+}
+@keyframes cute-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes cute-spinner-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* reduced：不延迟不淡入，旋转保留（唯一工作反馈）。 */
+  .cute-spinner {
+    animation: cute-spin 1s linear infinite;
+  }
+}
 }

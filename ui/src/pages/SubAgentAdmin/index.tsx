@@ -384,11 +384,13 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                     aria-label="刷新子 Agent 列表"
                     title="刷新列表"
                   >
-                    {loading ? (
-                      <Spinner className="h-4 w-4" />
-                    ) : (
-                      <RefreshCcw className="h-4 w-4" />
-                    )}
+                    <span key={loading ? "loading" : "idle"} className="cute-icon-swap">
+                      {loading ? (
+                        <Spinner className="h-4 w-4" />
+                      ) : (
+                        <RefreshCcw className="h-4 w-4" />
+                      )}
+                    </span>
                   </Button>
                   <Button
                     type="button"

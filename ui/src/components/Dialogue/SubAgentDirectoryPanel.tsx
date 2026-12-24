@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
+import { SpinningIcon } from "@/components/ui/spinner";
 
 import { AgentTreeCanvas } from "@/components/agentTree/AgentTreeCanvas";
 import { layoutAgentTree } from "@/components/agentTree/agentTreeLayout";
@@ -355,13 +356,11 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
           }}
           className="flex size-6 items-center justify-center rounded-full text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
         >
-          <RefreshCw
-            className={cn(
-              "size-3.5",
-              (view === "tree" ? state.loading : directory.loading) &&
-                "animate-spin"
-            )}
-          />
+          <SpinningIcon
+            spinning={view === "tree" ? state.loading : directory.loading}
+          >
+            <RefreshCw className="size-3.5" />
+          </SpinningIcon>
         </button>
       </div>
 

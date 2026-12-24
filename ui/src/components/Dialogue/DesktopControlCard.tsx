@@ -1,5 +1,5 @@
 import { FC, memo, useState } from "react";
-import { Spinner } from "@/components/ui/spinner";
+import { SpinnerSlot } from "@/components/ui/spinner";
 import { MonitorIcon, PanelRightOpen } from "lucide-react";
 import { toast } from "sonner";
 import { toastErrorWithRetry } from "@/lib/toastActions";
@@ -93,7 +93,7 @@ const DesktopControlCard: FC<DesktopControlCardProps> = memo(({ model }) => {
             disabled={!fields.controlId || busy || done}
             onClick={() => void complete()}
           >
-            {busy ? <Spinner className="h-3.5 w-3.5" /> : null}
+            <SpinnerSlot pending={busy} />
             {done ? "已完成" : "我已完成"}
           </button>
         </div>

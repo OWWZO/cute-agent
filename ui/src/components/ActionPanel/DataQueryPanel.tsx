@@ -13,6 +13,7 @@ import {
   resolveDataQueryViewModel,
   type DataQueryPhaseView,
 } from "./dataQueryModel";
+import { SpinningIcon } from "@/components/ui/spinner";
 
 const PHASE_ICONS = {
   pending: Circle,
@@ -37,12 +38,9 @@ function PhaseTimeline({ phases }: { phases: DataQueryPhaseView[] }) {
               phase.status === "failed" && "text-danger"
             )}
           >
-            <Icon
-              className={cn(
-                "h-4 w-4 shrink-0",
-                phase.status === "running" && "animate-spin"
-              )}
-            />
+            <SpinningIcon spinning={phase.status === "running"}>
+              <Icon className="h-4 w-4 shrink-0" />
+            </SpinningIcon>
             <span>{phase.label}</span>
           </li>
         );

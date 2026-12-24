@@ -9,7 +9,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Spinner } from "@/components/ui/spinner";
+import { SpinnerSlot } from "@/components/ui/spinner";
 
 export interface ConfirmOptions {
   title: string;
@@ -154,6 +154,7 @@ export function ConfirmDialogHost() {
             </AlertDialogCancel>
           )}
           <AlertDialogAction
+            className="min-w-[88px]"
             variant={current.danger ? "destructive" : "default"}
             disabled={current.pending}
             aria-busy={current.pending || undefined}
@@ -162,7 +163,7 @@ export function ConfirmDialogHost() {
               void submitConfirm();
             }}
           >
-            {current.pending ? <Spinner className="size-4" /> : null}
+            <SpinnerSlot pending={current.pending} />
             {current.okText ?? "确定"}
           </AlertDialogAction>
         </AlertDialogFooter>

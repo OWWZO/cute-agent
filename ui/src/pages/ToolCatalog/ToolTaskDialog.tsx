@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
-import { Spinner } from "@/components/ui/spinner";
+import { SpinnerSlot } from "@/components/ui/spinner";
 import { InlineError } from "@/components/ui/alert";
 import { ArrowLeft } from "lucide-react";
 
@@ -309,8 +309,8 @@ export default function ToolTaskDialog({
           <InlineError className="text-ui-caption text-danger">{submitError}</InlineError>
         ) : null}
         <div className="flex justify-end border-t border-line pt-4">
-          <Button type="submit" variant="action" disabled={submitting}>
-            {submitting ? <Spinner aria-hidden="true" className="h-4 w-4" /> : null}
+          <Button type="submit" variant="action" disabled={submitting} className="min-w-[116px]">
+            <SpinnerSlot pending={submitting} />
             {submitting ? "正在填入…" : "开始任务"}
           </Button>
         </div>

@@ -1,7 +1,7 @@
 import { FC, memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { DURATION, EASE_OUT, prefersReducedMotion } from "@/lib/motion";
-import { Spinner } from "@/components/ui/spinner";
+import { Spinner, SpinnerSlot } from "@/components/ui/spinner";
 import { ChevronUpIcon, InfoIcon, MinusIcon } from "lucide-react";
 import { toast } from "sonner";
 import { toastErrorWithRetry } from "@/lib/toastActions";
@@ -316,9 +316,7 @@ const PlanComposerBarInner: FC<{
                     退出计划模式并开始实施。
                   </span>
                 </span>
-                {pendingAction === "approvePlan" ? (
-                  <Spinner className="size-4 shrink-0 text-foreground-subtle" />
-                ) : null}
+                <SpinnerSlot pending={pendingAction === "approvePlan"} />
               </button>
 
               <div className="flex w-full cursor-text items-center gap-3 rounded-xl px-3 py-2 transition-colors hover:bg-hover focus-within:bg-hover">
@@ -352,9 +350,7 @@ const PlanComposerBarInner: FC<{
                   disabled={submitting}
                   onClick={() => void reject("Reject and Exit")}
                 >
-                  {pendingAction === "Reject and Exit" ? (
-                    <Spinner className="size-3.5" />
-                  ) : null}
+                  <SpinnerSlot pending={pendingAction === "Reject and Exit"} />
                   拒绝并退出
                 </Button>
                 <Button
@@ -364,9 +360,9 @@ const PlanComposerBarInner: FC<{
                   onClick={() => void submit()}
                   className="bg-brand text-foreground-inverse hover:bg-brand/80"
                 >
-                  {submitting && pendingAction !== "approvePlan" ? (
-                    <Spinner className="size-3.5" />
-                  ) : null}
+                  <SpinnerSlot
+                    pending={submitting && pendingAction !== "approvePlan"}
+                  />
                   提交
                 </Button>
               </div>
