@@ -569,6 +569,8 @@
   width: 100%;
   /* 随内容增高（JS 量 scrollHeight 兜底），封顶 25vh 后内部滚动 */
   field-sizing: content;
+  min-width: 100%;
+  text-align: left;
   max-height: 25vh;
   margin: 0 0 6px;
   padding: 14px var(--space-3) 0;

@@ -831,7 +831,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
               onRemoveConversationSelection={promptContexts.removeConversationSelection}
             />
 
-            <div className="relative">
+            <div className="relative w-full min-w-0 flex-1">
             <PromptInputTextarea
               ref={textareaRef}
               className={cn(
