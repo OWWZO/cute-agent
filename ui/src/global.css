@@ -1209,6 +1209,14 @@ body:lang(zh), :lang(zh) body { line-height: 1.7; }
     from { opacity: 0.4; transform: translateY(2px) scale(0.9); }
     to { opacity: 1; transform: translateY(0) scale(1); }
   }
+  /* 行级错误入场：淡入 + 2px 下落，不整行瞬现顶版面。 */
+  .cute-inline-error-in {
+    animation: cute-inline-error-in var(--duration-feedback) var(--ease-out);
+  }
+  @keyframes cute-inline-error-in {
+    from { opacity: 0; transform: translateY(-2px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
   .cute-checkbox-indicator {
     animation: cute-check-in var(--duration-fast) var(--ease-spring);
   }
@@ -1299,6 +1307,7 @@ body:lang(zh), :lang(zh) body { line-height: 1.7; }
   @media (prefers-reduced-motion: reduce) {
     .cute-icon-swap,
     .cute-count-pop,
+    .cute-inline-error-in,
     .cute-checkbox-indicator,
     .cute-composer-bar-enter,
     .cute-approval-pop {

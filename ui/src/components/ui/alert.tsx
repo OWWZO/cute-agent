@@ -85,7 +85,7 @@ function InlineError({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="inline-error"
       role="alert"
-      className={cn("text-ui-base text-destructive", className)}
+      className={cn("cute-inline-error-in text-ui-base text-destructive", className)}
       {...props}
     />
   )

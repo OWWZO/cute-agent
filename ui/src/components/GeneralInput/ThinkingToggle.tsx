@@ -1,4 +1,8 @@
+import { useEffect } from "react";
 import { Lightbulb } from "lucide-react";
+import { useDelayedUnmount } from "@/hooks/useDelayedUnmount";
+import { DURATION } from "@/lib/motion";
+import { cn } from "@/lib/utils";
 
 import {
   DropdownMenu,
@@ -74,32 +78,56 @@ const ThinkingToggle: CuteType.FC<Props> = ({
   onOpenChange,
   triggerClassName,
 }) => {
-  if (!supported) return null;
+  // 模型切到不支持思考时不瞬灭：横向收缩退出交代去向，菜单同步关闭。
+  const presence = useDelayedUnmount(supported, DURATION.dropdown * 1000);
+  useEffect(() => {
+    if (!supported && open) {
+      onOpenChange(false);
+    }
+  }, [supported, open, onOpenChange]);
+  if (!presence.mounted) return null;
 
   const label = thinking
     ? OPTIONS.find((o) => o.key === effort)?.label ?? "开"
     : null;
 
   return (
-    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+    <span
+      className="cute-presence-x"
+      data-present={!presence.leaving}
+      aria-hidden={presence.leaving || undefined}
+    >
+      <span className="cute-presence-x-inner">
+    <DropdownMenu open={open && !presence.leaving} onOpenChange={onOpenChange}>
       <SimpleTooltip label={thinking ? `深度思考：${label}` : "开启深度思考"}>
         <span className="inline-flex">
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              disabled={disabled}
+              disabled={disabled || presence.leaving}
+              tabIndex={presence.leaving ? -1 : undefined}
               className={
                 triggerClassName
                   ? triggerClassName(thinking, disabled)
                   : DEFAULT_TRIGGER_CLASS
               }
             >
-              <Lightbulb className="size-3.5 shrink-0" />
-              {label ? (
-                <span className="text-ui-sm font-normal">{label}</span>
-              ) : (
-                <span className="cute-composer-tool-label truncate">思考</span>
-              )}
+              <Lightbulb
+                className={cn(
+                  "size-3.5 shrink-0 transition-transform duration-[var(--duration-feedback)] ease-out motion-reduce:transition-none",
+                  thinking && "scale-110"
+                )}
+              />
+              <span
+                key={label ?? "思考"}
+                className="cute-stage-in whitespace-nowrap"
+              >
+                {label ? (
+                  <span className="text-ui-sm font-normal">{label}</span>
+                ) : (
+                  <span className="cute-composer-tool-label truncate">思考</span>
+                )}
+              </span>
             </button>
           </DropdownMenuTrigger>
         </span>
@@ -136,6 +164,8 @@ const ThinkingToggle: CuteType.FC<Props> = ({
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+      </span>
+    </span>
   );
 };
 

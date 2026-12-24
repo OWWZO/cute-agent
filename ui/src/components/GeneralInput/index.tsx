@@ -831,6 +831,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
               onRemoveConversationSelection={promptContexts.removeConversationSelection}
             />
 
+            <div className="relative">
             <PromptInputTextarea
               ref={textareaRef}
               className={cn(
@@ -858,6 +859,23 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
               })}
               value={question}
             />
+            {/* 字数计数绝对定位预留槽：80% 后淡入，不顶高输入框；
+                颜色随接近上限过渡，数字等宽不跳。 */}
+            <div
+              aria-hidden={question.length < Math.floor(MAX_QUERY_CHARS * 0.8)}
+              className={cn(
+                "pointer-events-none absolute bottom-1 right-3 rounded-full bg-surface/90 px-1.5 py-0.5 text-ui-sm tabular-nums transition-[opacity,color] duration-[var(--duration-feedback)] ease-out motion-reduce:transition-none",
+                question.length >= Math.floor(MAX_QUERY_CHARS * 0.8)
+                  ? "opacity-100"
+                  : "opacity-0",
+                question.length >= MAX_QUERY_CHARS
+                  ? "text-destructive"
+                  : "text-foreground-subtlest"
+              )}
+            >
+              {question.length}/{MAX_QUERY_CHARS}
+            </div>
+            </div>
             {queuedMessage ? (
               <div
                 className="mx-3 mb-1 flex flex-wrap items-center gap-2 rounded-lg bg-hover/70 px-3 py-2"
@@ -895,18 +913,6 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
               <InlineError className="px-3 pb-1 text-ui-sm text-danger">
                 {submitBlockMessage}
               </InlineError>
-            ) : null}
-            {question.length >= Math.floor(MAX_QUERY_CHARS * 0.8) ? (
-              <div
-                className={cn(
-                  "px-3 pb-1 text-right text-ui-sm tabular-nums",
-                  question.length >= MAX_QUERY_CHARS
-                    ? "text-destructive"
-                    : "text-foreground-subtlest"
-                )}
-              >
-                {question.length}/{MAX_QUERY_CHARS}
-              </div>
             ) : null}
           </PromptInputBody>
 
