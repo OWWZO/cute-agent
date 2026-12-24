@@ -14,10 +14,11 @@ import {
 import type { ConversationSessionItem } from "@/services/agentConversation";
 
 /**
- * 命令面板（⌘K）：CommandDialog 此前是死代码，⌘K 只聚焦侧栏内联搜索。
- * 现在面板承载真实命令（新建任务 / 切视图 / 主题 / 快捷键说明）与会话
- * 搜索（复用侧栏同一条 onSearchSessions 链路）；侧栏内联搜索保留，
- * 点放大镜仍是原来的就地过滤，互不破坏。
+ * 居中模态面板（背景变暗、毛玻璃材质，与键盘图标的命令面板同一语言）：
+ * - commands 模式（⌘K / 键盘图标）：真实命令 + 会话搜索；
+ * - sessions 模式（侧栏放大镜）：只搜会话，不再在侧栏里就地展开搜索栏，
+ *   侧栏列表保持常态分组不被过滤顶动。
+ * 两者共用同一条 onSearchSessions 链路。
  */
 
 export interface PaletteCommand {
@@ -44,6 +45,8 @@ export function filterPaletteCommands(
 }
 
 export interface CommandPaletteProps {
+  /** commands=命令+会话；sessions=只搜会话（放大镜入口）。 */
+  mode?: "commands" | "sessions";
   open: boolean;
   onOpenChange: (open: boolean) => void;
   commands: readonly PaletteCommand[];
@@ -51,13 +54,15 @@ export interface CommandPaletteProps {
   searchResults: readonly ConversationSessionItem[] | null;
   searchLoading: boolean;
   searchError?: string | null;
-  /** 与侧栏内联搜索共用：输入即搜，关闭时由调用方恢复内联搜索词。 */
+  /** 输入即搜；关闭时由调用方清空搜索词恢复常态列表。 */
   onSearchSessions: (query: string) => void;
+  onRetrySearch?: () => void;
   onSelectSession: (session: ConversationSessionItem) => void;
 }
 
 export function CommandPalette(props: CommandPaletteProps) {
   const {
+    mode = "commands",
     open,
     onOpenChange,
     commands,
@@ -66,14 +71,18 @@ export function CommandPalette(props: CommandPaletteProps) {
     searchLoading,
     searchError,
     onSearchSessions,
+    onRetrySearch,
     onSelectSession,
   } = props;
+  const sessionsOnly = mode === "sessions";
   const [query, setQuery] = useState("");
   const searching = Boolean(query.trim());
-  const visibleCommands = filterPaletteCommands(commands, query);
+  const visibleCommands = sessionsOnly
+    ? []
+    : filterPaletteCommands(commands, query);
   const visibleSessions = searching
     ? (searchResults ?? [])
-    : recentSessions.slice(0, 8);
+    : recentSessions.slice(0, sessionsOnly ? 12 : 8);
   const hasAnything = visibleCommands.length > 0 || visibleSessions.length > 0;
 
   const close = () => {
@@ -88,8 +97,8 @@ export function CommandPalette(props: CommandPaletteProps) {
         if (!next) setQuery("");
         onOpenChange(next);
       }}
-      title="命令面板"
-      description="搜索命令或会话"
+      title={sessionsOnly ? "搜索会话" : "命令面板"}
+      description={sessionsOnly ? "搜索并打开会话" : "搜索命令或会话"}
     >
       <Command shouldFilter={false} className="rounded-[22px]!">
         <CommandInput
@@ -99,8 +108,8 @@ export function CommandPalette(props: CommandPaletteProps) {
             setQuery(next);
             onSearchSessions(next);
           }}
-          placeholder="搜索命令或会话…"
-          aria-label="搜索命令或会话"
+          placeholder={sessionsOnly ? "搜索会话…" : "搜索命令或会话…"}
+          aria-label={sessionsOnly ? "搜索会话" : "搜索命令或会话"}
         />
         <CommandList>
           {visibleCommands.length > 0 ? (
@@ -160,8 +169,19 @@ export function CommandPalette(props: CommandPaletteProps) {
                 : searching && searchError
                   ? `搜索失败：${searchError}`
                   : searching
-                    ? "没有匹配的命令或会话"
+                    ? sessionsOnly
+                      ? "没有匹配的会话"
+                      : "没有匹配的命令或会话"
                     : "暂无会话"}
+              {searching && searchError && onRetrySearch ? (
+                <button
+                  type="button"
+                  onClick={onRetrySearch}
+                  className="mt-2 block w-full font-normal text-chat-accent"
+                >
+                  重试
+                </button>
+              ) : null}
             </div>
           ) : null}
         </CommandList>

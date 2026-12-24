@@ -1,0 +1,47 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import { CommandPalette, filterPaletteCommands } from "./CommandPalette";
+
+const session = {
+  sessionId: "s1",
+  title: "搜索目标会话",
+  status: "SUCCESS",
+  latestQueryText: "q",
+  runCount: 1,
+  finishedRunCount: 1,
+  failedRunCount: 0,
+  startedAt: "2026-01-01T00:00:00",
+  lastActiveAt: "2026-01-01T00:00:00",
+};
+
+describe("CommandPalette sessions 模式", () => {
+  it("只搜会话：不展示命令，标题与占位都是搜索会话", () => {
+    const html = renderToStaticMarkup(
+      <CommandPalette
+        mode="sessions"
+        open
+        onOpenChange={() => {}}
+        commands={[
+          { id: "new-chat", label: "新建任务", run: () => {} },
+        ]}
+        recentSessions={[session]}
+        searchResults={null}
+        searchLoading={false}
+        onSearchSessions={() => {}}
+        onSelectSession={() => {}}
+      />
+    );
+    expect(html).toContain("搜索会话");
+    expect(html).not.toContain("新建任务");
+  });
+
+  it("filterPaletteCommands 按标签与关键词过滤", () => {
+    const commands = [
+      { id: "a", label: "新建任务", keywords: "new", run: () => {} },
+      { id: "b", label: "主题", keywords: "theme", run: () => {} },
+    ];
+    expect(filterPaletteCommands(commands, "theme")).toHaveLength(1);
+    expect(filterPaletteCommands(commands, "")).toHaveLength(2);
+  });
+});

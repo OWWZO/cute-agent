@@ -52,8 +52,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SimpleTooltip } from "@/components/ui/tooltip";
-import { SearchField } from "@/components/ui/search-field";
-import { HighlightText } from "@/components/ui/highlight-text";
 import { SessionRowSkeleton } from "@/components/ui/skeleton";
 import {
   ContextMenu,
@@ -592,13 +590,11 @@ const ConversationSidebar = memo(function ConversationSidebar(
     onLogout,
   } = props;
 
-  const [searchOpen, setSearchOpen] = useState(false);
+  // 会话搜索是居中模态（与命令面板同语言：背景变暗 + 毛玻璃），
+  // 不再在侧栏里就地展开搜索栏顶动列表。
+  const [searchPaletteOpen, setSearchPaletteOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  // 搜索键盘导航高亮下标：方向键移动、回车打开高亮（无高亮开第一条）。
-  const [searchHighlightIndex, setSearchHighlightIndex] = useState(0);
   const [hoveredSessionId, setHoveredSessionId] = useState<string | null>(null);
   // 导航 / 新建 / 搜索等侧栏 chrome 的 hover 与会话行同源走 JS 状态，
   // 不用被 @media (hover: hover) 门控的 CSS hover: 变体。
@@ -627,9 +623,8 @@ const ConversationSidebar = memo(function ConversationSidebar(
   const lastWheelLoadAtRef = useRef(0);
   const { reduce } = useMotionConfig();
 
-  const searching = Boolean(searchQuery.trim());
-  const filteredSessions = searching ? (searchResults ?? []) : recentSessions;
-  // 计数用未过滤全集：搜索过滤不该让运行/待处理数字跟着变。
+  // 搜索结果只进模态面板，侧栏列表永远是常态全集。
+  const filteredSessions = recentSessions;
   // 只统计已加载的会话，分页未加载部分不在计数内。
   const runningSessionCount = recentSessions.filter(
     (session) => (session.status || "").toUpperCase() === "RUNNING"
@@ -648,18 +643,10 @@ const ConversationSidebar = memo(function ConversationSidebar(
       document.title = applyWaitingTitleBadge(document.title, 0);
     };
   }, [waitingSessionCount]);
-  useEffect(() => {
-    setSearchHighlightIndex(0);
-  }, [searchQuery]);
-  // 搜索态不分组（结果按相关性/时间混排，组头会误导）；常态按日期分组，
-  // 组头作为普通行进虚拟列表，估高/钉住逻辑统一走 rows。
-  const listRows: SidebarListRow<ConversationSessionItem>[] = searching
-    ? filteredSessions.map((session) => ({
-        kind: "session" as const,
-        key: session.sessionId,
-        session,
-      }))
-    : groupSidebarSessions(filteredSessions);
+  // 常态按日期分组，组头作为普通行进虚拟列表，
+  // 估高/钉住逻辑统一走 rows。
+  const listRows: SidebarListRow<ConversationSessionItem>[] =
+    groupSidebarSessions(filteredSessions);
   const rowIndexBySessionId = (sessionId?: string | null) => {
     if (!sessionId) return null;
     const index = listRows.findIndex(
@@ -736,61 +723,47 @@ const ConversationSidebar = memo(function ConversationSidebar(
     []
   );
 
-  const handleSearchToggle = useCallback(() => {
-    setSearchOpen((prev) => !prev);
-    if (searchOpen) {
-      setSearchQuery("");
-      onSearchSessions("");
-    }
-  }, [onSearchSessions, searchOpen]);
+  const openSearchPalette = useCallback(() => {
+    setSearchPaletteOpen(true);
+  }, []);
+  const handleSearchPaletteOpenChange = useCallback(
+    (next: boolean) => {
+      setSearchPaletteOpen(next);
+      if (!next) {
+        // 关模态即清搜索词，搜索结果不泄漏到下次打开。
+        onSearchSessions("");
+      }
+    },
+    [onSearchSessions]
+  );
 
-  const clearSearch = useCallback(() => {
-    setSearchQuery("");
-    onSearchSessions("");
-  }, [onSearchSessions]);
-
-  // 搜索态不跨动作常驻：切视图 / 新建 / 打开会话后都收起并清空，
-  // 否则回到对话页仍顶着旧查询与过滤结果（状态泄漏）。
-  const closeSearch = useCallback(() => {
-    setSearchOpen(false);
-    clearSearch();
-  }, [clearSearch]);
   const handleChangeView = useCallback(
     (view: SidebarView) => {
-      closeSearch();
       onChangeView(view);
     },
-    [closeSearch, onChangeView]
+    [onChangeView]
   );
   const handleNewChat = useCallback(() => {
-    closeSearch();
     onNewChat();
-  }, [closeSearch, onNewChat]);
+  }, [onNewChat]);
   const handleSelectSession = useCallback(
     (targetSession: ConversationSessionItem) => {
-      closeSearch();
       onSelectSession(targetSession);
     },
-    [closeSearch, onSelectSession]
+    [onSelectSession]
   );
 
-  // 搜索框常驻挂载只靠 grid 行高收起，autoFocus 只在挂载时生效，
-  // 打开时必须显式聚焦，否则键盘输入落不到搜索框。
-  useEffect(() => {
-    if (searchOpen) searchInputRef.current?.focus();
-  }, [searchOpen]);
-
   // 全局快捷键最小集：⌘K 命令面板 / ⌘⇧O 新建 / ⌘/ 与 ? 说明。
-  // 面板与侧栏内联搜索共用 onSearchSessions，关闭面板时恢复内联搜索词，
-  // 两条搜索链路互不串状态。其他弹窗打开时不抢键。
+  // 命令面板与会话搜索模态共用 onSearchSessions，关闭时清空搜索词。
+  // 其他弹窗打开时不抢键。
   const handlePaletteOpenChange = useCallback(
     (next: boolean) => {
       setPaletteOpen(next);
       if (!next) {
-        onSearchSessions(searchQuery);
+        onSearchSessions("");
       }
     },
-    [onSearchSessions, searchQuery]
+    [onSearchSessions]
   );
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -798,6 +771,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
       if (!action) return;
       const otherDialogOpen =
         !paletteOpen &&
+        !searchPaletteOpen &&
         !shortcutsOpen &&
         Boolean(
           document.querySelector('[role="dialog"], [role="alertdialog"]')
@@ -807,7 +781,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
         event.preventDefault();
         handlePaletteOpenChange(!paletteOpen);
       } else if (action === "new-chat") {
-        if (paletteOpen || shortcutsOpen) return;
+        if (paletteOpen || searchPaletteOpen || shortcutsOpen) return;
         event.preventDefault();
         handleNewChat();
       } else {
@@ -817,7 +791,13 @@ const ConversationSidebar = memo(function ConversationSidebar(
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleNewChat, handlePaletteOpenChange, paletteOpen, shortcutsOpen]);
+  }, [
+    handleNewChat,
+    handlePaletteOpenChange,
+    paletteOpen,
+    searchPaletteOpen,
+    shortcutsOpen,
+  ]);
 
   const paletteCommands: PaletteCommand[] = [
     {
@@ -848,16 +828,10 @@ const ConversationSidebar = memo(function ConversationSidebar(
     }),
     {
       id: "sidebar-search",
-      label: "在侧栏搜索会话",
+      label: "搜索会话",
       keywords: "search 搜索",
       icon: <Search />,
-      run: () => {
-        setSearchOpen(true);
-        requestAnimationFrame(() => {
-          searchInputRef.current?.focus();
-          searchInputRef.current?.select();
-        });
-      },
+      run: openSearchPalette,
     },
     ...THEME_OPTIONS.map((option) => {
       const Icon = option.icon;
@@ -871,46 +845,10 @@ const ConversationSidebar = memo(function ConversationSidebar(
     }),
   ];
 
-  const handleSearchKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLInputElement>) => {
-      if (event.nativeEvent.isComposing) return;
-      if (event.key === "Enter") {
-        const target =
-          filteredSessions[searchHighlightIndex] ?? filteredSessions[0];
-        if (target) {
-          event.preventDefault();
-          handleSelectSession(target);
-        }
-        return;
-      }
-      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        if (filteredSessions.length === 0) return;
-        event.preventDefault();
-        const delta = event.key === "ArrowDown" ? 1 : -1;
-        const next =
-          (searchHighlightIndex + delta + filteredSessions.length) %
-          filteredSessions.length;
-        setSearchHighlightIndex(next);
-        const target = filteredSessions[next];
-        setHoveredSessionId(target.sessionId);
-        setFocusedSessionId(target.sessionId);
-        requestAnimationFrame(() => {
-          recentSessionsListRef.current
-            ?.querySelector<HTMLElement>(
-              `[data-session-id="${CSS.escape(target.sessionId)}"]`
-            )
-            ?.scrollIntoView({ block: "nearest" });
-        });
-      }
-    },
-    [filteredSessions, handleSelectSession, searchHighlightIndex]
-  );
-
   const handleRecentSessionsScroll = useCallback(() => {
     const element = recentSessionsListRef.current;
     if (
       !element ||
-      searching ||
       !recentSessionsHasMore ||
       recentSessionsLoadingMore
     ) {
@@ -924,7 +862,6 @@ const ConversationSidebar = memo(function ConversationSidebar(
     onLoadMoreRecentSessions,
     recentSessionsHasMore,
     recentSessionsLoadingMore,
-    searching,
   ]);
 
   const handleRecentSessionsWheel = useCallback(
@@ -932,7 +869,6 @@ const ConversationSidebar = memo(function ConversationSidebar(
       const element = event.currentTarget;
       if (
         event.deltaY <= 0 ||
-        searching ||
         !recentSessionsHasMore ||
         recentSessionsLoadingMore ||
         element.scrollHeight - element.scrollTop - element.clientHeight > 80
@@ -946,7 +882,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
       lastWheelLoadAtRef.current = now;
       onLoadMoreRecentSessions();
     },
-    [onLoadMoreRecentSessions, recentSessionsHasMore, recentSessionsLoadingMore, searching]
+    [onLoadMoreRecentSessions, recentSessionsHasMore, recentSessionsLoadingMore]
   );
 
   const handlePinSession = useCallback(
@@ -1225,10 +1161,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 side="right"
               >
                 <span className="min-w-0 flex-1 truncate text-ui-base font-normal">
-                  <HighlightText
-                    text={session.title || "未命名会话"}
-                    query={searching ? searchQuery : ""}
-                  />
+                  {session.title || "未命名会话"}
                 </span>
               </SimpleTooltip>
               {isWaitingSession(session) ? (
@@ -1374,15 +1307,9 @@ const ConversationSidebar = memo(function ConversationSidebar(
 
   const isTaskFilesPanel =
     canOpenTaskFiles && sidebarPanel === "task-files";
-  const searchPanelClassName = cn(
-    "grid",
-    searchOpen ? "grid-rows-[minmax(0,1fr)] opacity-100" : "grid-rows-[minmax(0,0fr)] opacity-0",
-    !reduce && "transition-[grid-template-rows,opacity] duration-[var(--duration-dropdown)] ease-[var(--ease-out)]"
-  );
-
   // 图标栏（P2）：双栏工作区时把侧栏收成 64px，只留高频入口与
   // 会话真实状态点；灰底与展开态同源（bg-chat-nav 实色结构面）。
-  // 搜索/命令面板仍可达：搜索先展开再开搜索框，⌘K 不受影响。
+  // 搜索/命令面板仍可达：放大镜直接开居中搜索模态，不必先展开侧栏。
   if (collapsed && onToggleCollapsed && !isTaskFilesPanel) {
     const railBtn = (key: string, active: boolean) =>
       cn(
@@ -1423,10 +1350,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
         <SimpleTooltip label="搜索会话" side="right">
           <button
             type="button"
-            onClick={() => {
-              onToggleCollapsed();
-              handleSearchToggle();
-            }}
+            onClick={openSearchPalette}
             {...chromeHoverProps("rail-search")}
             className={railBtn("rail-search", false)}
             aria-label="搜索会话"
@@ -1535,6 +1459,19 @@ const ConversationSidebar = memo(function ConversationSidebar(
           onSearchSessions={onSearchSessions}
           onSelectSession={handleSelectSession}
         />
+        <CommandPalette
+          mode="sessions"
+          open={searchPaletteOpen}
+          onOpenChange={handleSearchPaletteOpenChange}
+          commands={paletteCommands}
+          recentSessions={recentSessions}
+          searchResults={searchResults}
+          searchLoading={searchLoading}
+          searchError={searchError}
+          onSearchSessions={onSearchSessions}
+          onRetrySearch={onRetrySearch}
+          onSelectSession={handleSelectSession}
+        />
         <KeyboardShortcutsDialog
           open={shortcutsOpen}
           onOpenChange={setShortcutsOpen}
@@ -1578,7 +1515,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
               <SimpleTooltip label="搜索会话">
               <button
                 type="button"
-                onClick={handleSearchToggle}
+                onClick={openSearchPalette}
                 {...chromeHoverProps("search")}
                 className={cn(
                   "inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors",
@@ -1648,34 +1585,6 @@ const ConversationSidebar = memo(function ConversationSidebar(
             <span>新建任务</span>
           </button>
 
-          <div className={searchPanelClassName}>
-            <div
-              // 收起时只是 grid 行高 0 + 透明，输入框/清除钮仍可聚焦：
-              // inert + aria-hidden 一并移出 Tab 序与无障碍树。
-              inert={!searchOpen ? true : undefined}
-              aria-hidden={!searchOpen || undefined}
-              className={cn(
-                "min-h-0 overflow-hidden",
-                !searchOpen && "pointer-events-none"
-              )}
-            >
-              <SearchField
-                wrapperClassName="mt-2"
-                inputRef={searchInputRef}
-                value={searchQuery}
-                onValueChange={(nextQuery) => {
-                  setSearchQuery(nextQuery);
-                  onSearchSessions(nextQuery);
-                }}
-                onKeyDown={handleSearchKeyDown}
-                onEscape={closeSearch}
-                placeholder="搜索会话…"
-                aria-label="搜索会话"
-                resultCount={searching ? filteredSessions.length : undefined}
-                tabIndex={searchOpen ? 0 : -1}
-              />
-            </div>
-          </div>
         </div>
       ) : null}
 
@@ -1766,27 +1675,14 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   </button>
                 ) : null}
               </span>
-              {(recentSessionsLoading || (searching && searchLoading)) &&
-              filteredSessions.length > 0 ? (
+              {recentSessionsLoading && filteredSessions.length > 0 ? (
                 <span role="status" className="text-ui-sm text-chat-text-soft">
                   加载中...
                 </span>
               ) : null}
             </div>
 
-            {searching && searchError && filteredSessions.length > 0 ? (
-              <div className="mb-1.5 flex items-center justify-between gap-2 rounded-md bg-fill-2 px-2 py-1.5 text-ui-sm text-chat-text-soft">
-                <span className="min-w-0 truncate">搜索失败，显示的是上次结果</span>
-                <button
-                  type="button"
-                  onClick={() => onRetrySearch?.()}
-                  className="shrink-0 font-normal text-chat-accent"
-                >
-                  重试
-                </button>
-              </div>
-            ) : null}
-            {!searching && recentSessionsError && filteredSessions.length > 0 ? (
+            {recentSessionsError && filteredSessions.length > 0 ? (
               <div className="mb-1.5 flex items-center justify-between gap-2 rounded-md bg-fill-2 px-2 py-1.5 text-ui-sm text-chat-text-soft">
                 <span className="min-w-0 truncate">列表刷新失败，显示的是上次结果</span>
                 <button
@@ -1804,29 +1700,10 @@ const ConversationSidebar = memo(function ConversationSidebar(
               onWheel={handleRecentSessionsWheel}
               onFocusCapture={handleListFocusCapture}
               onBlurCapture={handleListBlurCapture}
-              aria-busy={
-                recentSessionsLoading || (searching && searchLoading) || undefined
-              }
-              className={cn(
-                "cute-overlay-scrollbar min-w-0 flex-1 overflow-x-hidden overflow-y-auto scrollbar-thin transition-opacity",
-                // 搜索中旧结果降透明，避免把上一轮结果当新结果点错。
-                searching && searchLoading && filteredSessions.length > 0
-                  ? "opacity-60"
-                  : "opacity-100"
-              )}
+              aria-busy={recentSessionsLoading || undefined}
+              className="cute-overlay-scrollbar min-w-0 flex-1 overflow-x-hidden overflow-y-auto scrollbar-thin"
             >
-              {searching && searchError && !searchLoading && filteredSessions.length === 0 ? (
-                <div className="px-2 py-4 text-center text-ui-sm text-chat-text-soft">
-                  <p>搜索失败：{searchError}</p>
-                  <button
-                    type="button"
-                    onClick={() => onRetrySearch?.()}
-                    className="mt-2 rounded-md px-2 py-1 font-normal text-chat-accent transition-colors hover:bg-fill-2"
-                  >
-                    重试
-                  </button>
-                </div>
-              ) : !searching && recentSessionsError && filteredSessions.length === 0 && !recentSessionsLoading ? (
+              {recentSessionsError && filteredSessions.length === 0 && !recentSessionsLoading ? (
                 <div className="px-2 py-4 text-center text-ui-sm text-chat-text-soft">
                   <p>会话列表加载失败：{recentSessionsError}</p>
                   <button
@@ -1837,31 +1714,18 @@ const ConversationSidebar = memo(function ConversationSidebar(
                     重试
                   </button>
                 </div>
-              ) : filteredSessions.length === 0 &&
-                (recentSessionsLoading || (searching && searchLoading)) ? (
+              ) : filteredSessions.length === 0 && recentSessionsLoading ? (
                 <SessionRowSkeleton />
               ) : filteredSessions.length === 0 && !recentSessionsLoading ? (
                 <div className="px-2 py-4 text-center text-ui-sm text-chat-text-soft">
-                  <p>
-                    {searching && !searchLoading ? "未找到匹配的会话" : "暂无会话"}
-                  </p>
-                  {searching && !searchLoading ? (
-                    <button
-                      type="button"
-                      onClick={clearSearch}
-                      className="mt-2 rounded-md px-2 py-1 font-normal text-chat-accent transition-colors hover:bg-fill-2"
-                    >
-                      清除搜索
-                    </button>
-                  ) : !searching ? (
-                    <button
-                      type="button"
-                      onClick={handleNewChat}
-                      className="mt-2 rounded-md px-2 py-1 font-normal text-chat-accent transition-colors hover:bg-fill-2"
-                    >
-                      新建任务
-                    </button>
-                  ) : null}
+                  <p>暂无会话</p>
+                  <button
+                    type="button"
+                    onClick={handleNewChat}
+                    className="mt-2 rounded-md px-2 py-1 font-normal text-chat-accent transition-colors hover:bg-fill-2"
+                  >
+                    新建任务
+                  </button>
                 </div>
               ) : filteredSessions.length ? (
                 virtualized ? (
@@ -1940,7 +1804,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   </div>
                 )
               ) : null}
-              {!searching && recentSessionsLoadingMore ? (
+              {recentSessionsLoadingMore ? (
                 <SessionRowSkeleton count={2} />
               ) : null}
             </div>
@@ -1991,6 +1855,19 @@ const ConversationSidebar = memo(function ConversationSidebar(
         searchLoading={searchLoading}
         searchError={searchError}
         onSearchSessions={onSearchSessions}
+        onSelectSession={handleSelectSession}
+      />
+      <CommandPalette
+        mode="sessions"
+        open={searchPaletteOpen}
+        onOpenChange={handleSearchPaletteOpenChange}
+        commands={paletteCommands}
+        recentSessions={recentSessions}
+        searchResults={searchResults}
+        searchLoading={searchLoading}
+        searchError={searchError}
+        onSearchSessions={onSearchSessions}
+        onRetrySearch={onRetrySearch}
         onSelectSession={handleSelectSession}
       />
       <KeyboardShortcutsDialog
