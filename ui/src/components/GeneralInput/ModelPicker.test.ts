@@ -1,11 +1,33 @@
 import { describe, expect, it } from "vitest";
 import {
   displayModelName,
+  isPlainLeftClick,
   formatContextWindow,
   modelCapabilityTags,
   modelMenuSubtitle,
   selectedModelRadioValue,
 } from "./ModelPicker";
+
+describe("isPlainLeftClick", () => {
+  const base = {
+    button: 0,
+    metaKey: false,
+    ctrlKey: false,
+    shiftKey: false,
+    altKey: false,
+  };
+
+  it("普通左键走 SPA 内跳转，不整页刷新", () => {
+    expect(isPlainLeftClick(base)).toBe(true);
+  });
+
+  it("中键与修饰键点击保留浏览器默认（新标签打开）", () => {
+    expect(isPlainLeftClick({ ...base, button: 1 })).toBe(false);
+    expect(isPlainLeftClick({ ...base, metaKey: true })).toBe(false);
+    expect(isPlainLeftClick({ ...base, ctrlKey: true })).toBe(false);
+    expect(isPlainLeftClick({ ...base, shiftKey: true })).toBe(false);
+  });
+});
 
 describe("displayModelName", () => {
   it("剥掉分组/供应商前缀，保留模型本体", () => {

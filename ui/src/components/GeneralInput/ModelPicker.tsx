@@ -92,6 +92,28 @@ export function modelMenuSubtitle(model: CatalogModelRecord): string {
   return parts.join(" · ");
 }
 
+/**
+ * 「管理模型」是站内视图切换（/?view=models），不是外链：普通左键走
+ * pushState + popstate 让 React Router / Home 直接切视图，不整页刷新
+ * 重下全部 chunk（dev 下尤其慢，看起来像莫名跳转后一直加载）。
+ * 中键 / Cmd / Ctrl / Shift 点击保留浏览器默认（新标签打开）。
+ */
+export function isPlainLeftClick(event: {
+  button: number;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+}): boolean {
+  return (
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.shiftKey &&
+    !event.altKey
+  );
+}
+
 const ModelPicker: CuteType.FC<Props> = ({
   models,
   value,
@@ -225,7 +247,23 @@ const ModelPicker: CuteType.FC<Props> = ({
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild className="rounded-[8px] px-2 py-2 text-ui-sm text-foreground-subtle">
-          <a href="/?view=models">
+          <a
+            href="/?view=models"
+            onMouseEnter={() => {
+              // 悬停即预载模型管理 chunk，点击时直接切视图不等待下载。
+              void import("@/pages/ModelAdmin").catch(() => undefined);
+            }}
+            onFocus={() => {
+              void import("@/pages/ModelAdmin").catch(() => undefined);
+            }}
+            onClick={(event) => {
+              if (!isPlainLeftClick(event)) return;
+              event.preventDefault();
+              onOpenChange(false);
+              window.history.pushState(null, "", "/?view=models");
+              window.dispatchEvent(new PopStateEvent("popstate"));
+            }}
+          >
             <Settings2 className="size-3.5" aria-hidden />
             管理模型
           </a>

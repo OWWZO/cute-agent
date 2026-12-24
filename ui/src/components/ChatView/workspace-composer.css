@@ -657,6 +657,17 @@
   color: var(--apple-label);
 }
 
+/* 选中态（集群模式 / 计划，aria-pressed=true）必须蓝底白字。
+   上面 .cute-composer-tool 的透明底与 hover 灰底特异性高于 Tailwind
+   的 bg-brand 工具类，选中时会被压成灰色看不出开了；这里在同一层
+   按 aria-pressed 明确给 accent 底，hover 也不回灰。 */
+/* 锁定禁用时也保留蓝底（靠 opacity 变淡），否则已有会话看不出当前模式。 */
+.cute-input-flat .cute-composer-tool[aria-pressed="true"],
+.cute-input-flat .cute-composer-tool[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--apple-accent);
+  color: var(--apple-on-accent);
+}
+
 .cute-input-flat .cute-send-btn {
   flex: none;
   box-sizing: border-box;

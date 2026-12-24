@@ -38,6 +38,22 @@ describe("collapsed workspace layout", () => {
   });
 });
 
+describe("composer pressed tool", () => {
+  it("集群/计划选中态（aria-pressed）蓝底白字，不被透明底与 hover 灰底压掉", () => {
+    const pressed = layoutCss.indexOf(
+      '.cute-composer-tool[aria-pressed="true"]'
+    );
+    expect(pressed).toBeGreaterThan(-1);
+    // 必须排在 hover 灰底规则之后，选中时 hover 也不回灰
+    expect(pressed).toBeGreaterThan(
+      layoutCss.indexOf(".cute-composer-tool:hover:not(:disabled)")
+    );
+    const block = layoutCss.slice(pressed, pressed + 400);
+    expect(block).toContain("background: var(--apple-accent)");
+    expect(block).toContain("color: var(--apple-on-accent)");
+  });
+});
+
 describe("composer focus ring", () => {
   it("input-group ring override lives in the skin layer, not components", () => {
     const override = layoutCss.indexOf(
