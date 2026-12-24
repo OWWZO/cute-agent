@@ -14,6 +14,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { Spinner } from "@/components/ui/spinner";
+import { useDelayedUnmount } from "@/hooks/useDelayedUnmount";
+import { DURATION } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { CatalogModelRecord } from "@/services/catalog";
 import type { CollaborationMode } from "@/utils/agentMode";
@@ -115,50 +118,104 @@ export default function ComposerFooter({
     showBtn,
     collaborationMode,
   });
-  const renderSubmitControl = () => {
-    if (!busy || hasInject) {
-      return (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span className="inline-flex">
-            <PromptInputSubmit
-              aria-label={busy && hasInject ? "发送指导" : "发送"}
-              data-sent-pulse={sentPulse}
+  // 发送↔停止同槽：busy 且不能注入时停止键接管发送槽，槽宽 FLIP
+  // 过渡（32↔80），两键交叉淡入；busy 且可注入时两键并排（116）。
+  // 退出中的键保留挂载播完淡出再卸载，不瞬灭、右组不跳。
+  const showStop = busy && Boolean(onStop);
+  const showSend = !busy || hasInject;
+  const stopPresence = useDelayedUnmount(
+    showStop,
+    DURATION.dropdown * 1000
+  );
+  const sendPresence = useDelayedUnmount(
+    showSend,
+    DURATION.dropdown * 1000
+  );
+  const deliveryPresence = useDelayedUnmount(
+    busy,
+    DURATION.dropdown * 1000
+  );
+  const primarySlotMode =
+    showStop && showSend ? "both" : showStop ? "stop" : "send";
+
+  const renderSendControl = () => (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex">
+        <PromptInputSubmit
+          aria-label={busy && hasInject ? "发送指导" : "发送"}
+          aria-hidden={sendPresence.leaving || undefined}
+          tabIndex={sendPresence.leaving ? -1 : undefined}
+          data-sent-pulse={sentPulse}
+          className={cn(
+            "cute-send-btn relative flex size-8 max-sm:size-9 items-center justify-center rounded-full border-0 p-0 shadow-none",
+            "bg-primary text-primary-foreground hover:bg-primary/80",
+            "disabled:cursor-not-allowed"
+          )}
+          disabled={!canSubmit || sendPresence.leaving}
+          variant="ghost"
+        >
+          <span key={`${busy && hasInject ? "inject" : "send"}-${sentPulse}`} className="cute-send-icon-in inline-flex">
+            <ArrowUpIcon className="cute-icon-swap size-[15px] stroke-[2.25]" />
+          </span>
+        </PromptInputSubmit>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className={AI_CHAT_FLOATING_CLASS} side="top">
+        {!canSubmit && submitBlockReason
+          ? submitBlockReason
+          : busy && hasInject
+            ? "发送指导（注入当前任务）"
+            : "发送"}
+      </TooltipContent>
+    </Tooltip>
+  );
+
+  const renderStopControl = () => (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          disabled={stopping || stopPresence.leaving}
+          className="cute-composer-stop group relative flex h-8 w-20 max-sm:h-9 items-center justify-center gap-2 rounded-full border border-transparent px-3 text-ui-caption text-destructive hover:bg-destructive hover:text-destructive-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-destructive/30 active:scale-[0.97] disabled:cursor-wait disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:text-destructive"
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!stopping) {
+              onStop?.();
+            }
+          }}
+          aria-label={stopping ? "停止中" : "停止生成"}
+          aria-hidden={stopPresence.leaving || undefined}
+          aria-busy={stopping || undefined}
+          tabIndex={stopPresence.leaving ? -1 : undefined}
+          data-testid="composer-stop"
+        >
+          {/* 方块↔Spinner 同槽定宽交叉淡入：停止中按钮宽度不变。 */}
+          <span className="relative block size-2.5 shrink-0" aria-hidden="true">
+            <span
               className={cn(
-                "cute-send-btn relative flex size-8 max-sm:size-9 items-center justify-center rounded-full border-0 p-0 shadow-none transition-opacity",
-                "bg-primary text-primary-foreground hover:bg-primary/80",
-                "disabled:cursor-not-allowed"
+                "absolute inset-0 rounded-xs bg-current transition-[opacity,transform] duration-[var(--duration-fast)] ease-out motion-reduce:transition-none",
+                stopping ? "scale-[0.8] opacity-0" : "scale-100 opacity-100"
               )}
-              disabled={!canSubmit}
-              variant="ghost"
-            >
-              <span key={`${busy && hasInject ? "inject" : "send"}-${sentPulse}`} className="cute-send-icon-in inline-flex">
-                <ArrowUpIcon className="cute-icon-swap size-[15px] stroke-[2.25]" />
-              </span>
-            </PromptInputSubmit>
-            </span>
-          </TooltipTrigger>
-          <TooltipContent className={AI_CHAT_FLOATING_CLASS} side="top">
-            {!canSubmit && submitBlockReason
-              ? submitBlockReason
-              : busy && hasInject
-                ? "发送指导（注入当前任务）"
-                : "发送"}
-          </TooltipContent>
-        </Tooltip>
-      );
-    }
-    return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className="sr-only">任务进行中</span>
-        </TooltipTrigger>
-        <TooltipContent className={AI_CHAT_FLOATING_CLASS} side="top">
-          任务进行中
-        </TooltipContent>
-      </Tooltip>
-    );
-  };
+            />
+            {stopping ? (
+              <Spinner className="absolute inset-0 size-full" />
+            ) : null}
+          </span>
+          <span
+            key={stopping ? "stopping" : "stop"}
+            className="cute-icon-swap whitespace-nowrap"
+          >
+            {stopping ? "停止中" : "停止"}
+          </span>
+        </button>
+      </TooltipTrigger>
+      <TooltipContent className={AI_CHAT_FLOATING_CLASS} side="top">
+        {stopping ? "正在停止，等待任务落定" : "停止生成（Esc）"}
+      </TooltipContent>
+    </Tooltip>
+  );
 
   return (
     <PromptInputFooter className="cute-composer-footer items-center justify-between">
@@ -283,43 +340,50 @@ export default function ComposerFooter({
       </PromptInputTools>
 
       <PromptInputTools className="cute-composer-tools cute-composer-tools-right ml-auto shrink-0 items-center self-end">
-        {busy ? (
-          <DeliveryModePicker
-            mode={deliveryMode}
-            onChange={onDeliveryModeChange}
-            guideDisabledReason={deliveryGuideDisabledReason}
-            disabled={disabled}
-          />
+        {deliveryPresence.mounted ? (
+          <span
+            className="cute-presence-x"
+            data-present={!deliveryPresence.leaving}
+            aria-hidden={deliveryPresence.leaving || undefined}
+          >
+            <span className="cute-presence-x-inner">
+              <DeliveryModePicker
+                mode={deliveryMode}
+                onChange={onDeliveryModeChange}
+                guideDisabledReason={deliveryGuideDisabledReason}
+                disabled={disabled || deliveryPresence.leaving}
+              />
+            </span>
+          </span>
         ) : null}
         <ContextMeter usage={contextUsage} contextWindow={contextWindow} />
-        {busy && onStop ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                disabled={stopping}
-                className="cute-composer-stop group relative flex h-8 max-sm:h-9 items-center justify-center gap-2 rounded-full border border-transparent px-3 text-ui-caption text-destructive transition-[background-color,border-color,color,transform] duration-[var(--duration-feedback)] hover:bg-destructive hover:text-destructive-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-destructive/30 active:scale-[0.97] disabled:cursor-wait disabled:opacity-60 disabled:hover:bg-transparent disabled:hover:text-destructive"
-                onClick={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  if (!stopping) {
-                    onStop();
-                  }
-                }}
-                aria-label={stopping ? "停止中" : "停止生成"}
-                aria-busy={stopping || undefined}
-                data-testid="composer-stop"
-              >
-                <span className="cute-icon-swap block size-2.5 shrink-0 rounded-xs bg-current" />
-                <span>{stopping ? "停止中…" : "停止"}</span>
-              </button>
-            </TooltipTrigger>
-            <TooltipContent className={AI_CHAT_FLOATING_CLASS} side="top">
-              {stopping ? "正在停止，等待任务落定" : "停止生成（Esc）"}
-            </TooltipContent>
-          </Tooltip>
-        ) : null}
-        {renderSubmitControl()}
+        <span
+          className="cute-composer-primary-slot"
+          data-mode={primarySlotMode}
+        >
+          {stopPresence.mounted ? (
+            <span
+              className={cn(
+                "cute-composer-slot-item cute-composer-slot-stop",
+                stopPresence.leaving && "is-leaving"
+              )}
+            >
+              {renderStopControl()}
+            </span>
+          ) : null}
+          {sendPresence.mounted ? (
+            <span
+              className={cn(
+                "cute-composer-slot-item cute-composer-slot-send",
+                sendPresence.leaving && "is-leaving"
+              )}
+            >
+              {renderSendControl()}
+            </span>
+          ) : (
+            <span className="sr-only">任务进行中</span>
+          )}
+        </span>
       </PromptInputTools>
     </PromptInputFooter>
   );

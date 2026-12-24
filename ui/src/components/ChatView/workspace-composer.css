@@ -726,15 +726,93 @@
   }
 }
 
-/* 停止键带文字 pill：与发送圆钮不等大并排，一眼分清主次。 */
+/* 停止键带文字 pill：定宽 80px（停止/停止中同宽，方块换 Spinner
+   不撑宽）；过渡补齐 opacity，transform 走 press 档与发送键一致。 */
 .cute-input-flat .cute-composer-stop {
   flex: none;
   box-sizing: border-box;
-  width: auto;
-  min-width: 32px;
+  width: 80px;
+  min-width: 80px;
   height: 32px;
   min-height: 32px;
   padding-inline: 10px;
+  transition:
+    background-color var(--duration-feedback) var(--ease-out),
+    border-color var(--duration-feedback) var(--ease-out),
+    color var(--duration-feedback) var(--ease-out),
+    opacity var(--duration-feedback) var(--ease-out),
+    box-shadow var(--duration-feedback) var(--ease-out),
+    transform var(--duration-press) var(--ease-out);
+}
+
+/* 发送↔停止同槽：槽宽 FLIP 过渡（send 32 / stop 80 / both 116），
+   两键绝对定位右对齐交叉淡入，右组其余成员只随槽宽平滑让位。 */
+.cute-composer-primary-slot {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  transition: width var(--duration-dropdown) var(--ease-spring);
+}
+.cute-composer-primary-slot[data-mode="stop"] { width: 80px; }
+.cute-composer-primary-slot[data-mode="both"] { width: 116px; }
+.cute-composer-slot-item {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity var(--duration-feedback) var(--ease-out),
+    transform var(--duration-dropdown) var(--ease-spring);
+}
+.cute-composer-primary-slot[data-mode="both"] .cute-composer-slot-stop {
+  transform: translateX(-36px);
+}
+.cute-composer-slot-item.is-leaving {
+  opacity: 0;
+  transform: scale(0.92);
+  pointer-events: none;
+}
+.cute-composer-primary-slot[data-mode="both"]
+  .cute-composer-slot-stop.is-leaving {
+  transform: translateX(-36px) scale(0.92);
+}
+
+/* Chip 横向进出场：grid 0fr↔1fr 收缩宽度 + 淡入，工具条成员平滑
+   让位而不是瞬跳；内层 overflow hidden 裁掉收缩中的内容。 */
+.cute-presence-x {
+  display: grid;
+  grid-template-columns: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-columns var(--duration-dropdown) var(--ease-spring),
+    opacity var(--duration-feedback) var(--ease-out);
+}
+.cute-presence-x[data-present="false"] {
+  grid-template-columns: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+.cute-presence-x-inner {
+  min-width: 0;
+  overflow: hidden;
+}
+@starting-style {
+  .cute-presence-x[data-present="true"] {
+    grid-template-columns: 0fr;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cute-composer-primary-slot,
+  .cute-presence-x {
+    transition: opacity var(--duration-reduced) ease;
+  }
+  .cute-composer-slot-item {
+    transition: opacity var(--duration-reduced) ease;
+  }
 }
 
 .cute-composer-attachment-chip {
@@ -778,8 +856,23 @@
     min-height: 36px;
   }
   .cute-input-flat .cute-composer-stop {
+    width: 84px;
+    min-width: 84px;
     height: 36px;
     min-height: 36px;
+  }
+  .cute-composer-primary-slot {
+    width: 36px;
+    height: 36px;
+  }
+  .cute-composer-primary-slot[data-mode="stop"] { width: 84px; }
+  .cute-composer-primary-slot[data-mode="both"] { width: 124px; }
+  .cute-composer-primary-slot[data-mode="both"] .cute-composer-slot-stop {
+    transform: translateX(-40px);
+  }
+  .cute-composer-primary-slot[data-mode="both"]
+    .cute-composer-slot-stop.is-leaving {
+    transform: translateX(-40px) scale(0.92);
   }
 }
 }
