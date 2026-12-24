@@ -179,6 +179,22 @@ button[class~="transition-colors"] {
   to { opacity: 1; }
 }
 
+/*
+ * Loading 延迟淡入（动效批5）：delay 走 layer-exit 150ms，
+ * 150ms 内完成的加载不闪；淡入 feedback 160ms。
+ * backwards 填充让延迟期保持 opacity:0。
+ */
+.cute-loading-enter {
+  animation: cuteEmptyEnterReduced var(--duration-feedback) var(--ease-out)
+    var(--duration-layer-exit) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* reduced：不延迟，只留 reduced 120ms 纯 opacity。 */
+  .cute-loading-enter {
+    animation: cuteEmptyEnterReduced var(--duration-reduced) ease backwards;
+  }
+}
+
 /* 运行态阶段文案交叉淡入（200ms = --duration-base）。 */
 .cute-stage-in {
   animation: cuteStageIn var(--duration-base) var(--ease-out) backwards;

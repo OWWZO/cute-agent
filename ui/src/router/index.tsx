@@ -137,6 +137,23 @@ if (typeof window !== 'undefined') {
   }
 }
 
+
+/**
+ * 路由级视图进场（动效批5）：叶子路由统一 tab-content-enter
+ * （feedback 160ms fade + translateY(4px)，reduced 收口见
+ * motion-utilities）。key 用 pathname：同路由参数变化也重播进场。
+ * 布局路由（Home/HotspotPublicLayout/HotspotAdminLayout）不包——
+ * 包了会在子路由切换时连布局一起重挂；Home 内视图已有自己的进场。
+ */
+function RouteEnter({ children }: { children: React.ReactNode }) {
+  const { pathname } = useLocation();
+  return (
+    <div key={pathname} className="tab-content-enter h-full min-h-0">
+      {children}
+    </div>
+  );
+}
+
 const TaskReviewDetail = React.lazy(
   () => import('@/pages/TaskReview/detail')
 );
@@ -148,7 +165,9 @@ const openUiDemoRoutes = import.meta.env.DEV
       path: ROUTES.OPENUI_DEMO,
       element: (
         <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+          <RouteEnter>
           <OpenUiDemo />
+          </RouteEnter>
         </Suspense>
       ),
     },
@@ -165,7 +184,9 @@ const router = createBrowserRouter([
         path: ROUTES.PRODUCT,
         element: (
           <Suspense fallback={<Loading loading branded className="h-full" />}>
+            <RouteEnter>
             <Product />
+            </RouteEnter>
           </Suspense>
         ),
       },
@@ -181,7 +202,9 @@ const router = createBrowserRouter([
         path: ROUTES.LOGIN,
         element: (
           <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+            <RouteEnter>
             <AuthPage mode="login" />
+            </RouteEnter>
           </Suspense>
         ),
       },
@@ -189,7 +212,9 @@ const router = createBrowserRouter([
         path: ROUTES.REGISTER,
         element: (
           <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+            <RouteEnter>
             <AuthPage mode="register" />
+            </RouteEnter>
           </Suspense>
         ),
       },
@@ -197,7 +222,9 @@ const router = createBrowserRouter([
         path: ROUTES.FEATURED_CONVERSATIONS,
         element: (
           <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+            <RouteEnter>
             <FeaturedConversations />
+            </RouteEnter>
           </Suspense>
         ),
       },
@@ -205,7 +232,9 @@ const router = createBrowserRouter([
         path: ROUTES.HOTSPOT_AGENT,
         element: (
           <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+            <RouteEnter>
             <HotspotAgentConnect />
+            </RouteEnter>
           </Suspense>
         ),
       },
@@ -221,7 +250,9 @@ const router = createBrowserRouter([
             index: true,
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotHome />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -229,7 +260,9 @@ const router = createBrowserRouter([
             path: 'all',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotAll />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -237,7 +270,9 @@ const router = createBrowserRouter([
             path: 'all/search-busy',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotSearchBusy />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -245,7 +280,9 @@ const router = createBrowserRouter([
             path: 'search-busy',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotSearchBusy />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -253,7 +290,9 @@ const router = createBrowserRouter([
             path: 'items/:id',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotItemDetail />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -261,7 +300,9 @@ const router = createBrowserRouter([
             path: 'items/:id/original',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotItemDetail original />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -269,7 +310,9 @@ const router = createBrowserRouter([
             path: 'hot',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotHot />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -277,7 +320,9 @@ const router = createBrowserRouter([
             path: 'stories',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotStories />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -285,7 +330,9 @@ const router = createBrowserRouter([
             path: 'stories/page/:page',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotStories />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -293,7 +340,9 @@ const router = createBrowserRouter([
             path: 'story/:publicId',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotStoryDetail />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -301,7 +350,9 @@ const router = createBrowserRouter([
             path: 'daily',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotReportLatest kind="daily" />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -309,7 +360,9 @@ const router = createBrowserRouter([
             path: 'daily/archive',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotReportArchive />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -317,7 +370,9 @@ const router = createBrowserRouter([
             path: 'daily/:key',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotReportDetail kind="daily" />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -325,7 +380,9 @@ const router = createBrowserRouter([
             path: 'weekly',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotReportLatest kind="weekly" />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -333,7 +390,9 @@ const router = createBrowserRouter([
             path: 'weekly/:key',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotReportDetail kind="weekly" />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -341,7 +400,9 @@ const router = createBrowserRouter([
             path: 'monthly',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotReportLatest kind="monthly" />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -349,7 +410,9 @@ const router = createBrowserRouter([
             path: 'monthly/:key',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotReportDetail kind="monthly" />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -357,7 +420,9 @@ const router = createBrowserRouter([
             path: 'topics',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotTopics />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -365,7 +430,9 @@ const router = createBrowserRouter([
             path: 'topics/:slug',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotTopic />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -373,7 +440,9 @@ const router = createBrowserRouter([
             path: 'topics/:slug/page/:page',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotTopic />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -381,7 +450,9 @@ const router = createBrowserRouter([
             path: 'starred',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotStarred />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -389,7 +460,9 @@ const router = createBrowserRouter([
             path: 'feedback',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotFeedback />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -397,7 +470,9 @@ const router = createBrowserRouter([
             path: 'about',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotAbout />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -405,7 +480,9 @@ const router = createBrowserRouter([
             path: 'terms',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotTerms />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -413,7 +490,9 @@ const router = createBrowserRouter([
             path: 'privacy',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotPrivacy />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -421,7 +500,9 @@ const router = createBrowserRouter([
             path: 'changelog',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotChangelog />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -429,7 +510,9 @@ const router = createBrowserRouter([
             path: 'more',
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <HotspotMore />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -442,7 +525,9 @@ const router = createBrowserRouter([
             path: ROUTES.FEATURED_CONVERSATION_DETAIL,
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <FeaturedConversationDetail />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -485,7 +570,9 @@ const router = createBrowserRouter([
             path: ROUTES.TASK_REVIEW_DETAIL,
             element: (
               <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <RouteEnter>
                 <TaskReviewDetail />
+                </RouteEnter>
               </Suspense>
             ),
           },
@@ -510,7 +597,9 @@ const router = createBrowserRouter([
                 path: 'sources',
                 element: (
                   <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                    <RouteEnter>
                     <HotspotAdminSources />
+                    </RouteEnter>
                   </Suspense>
                 ),
               },
@@ -518,7 +607,9 @@ const router = createBrowserRouter([
                 path: 'runs',
                 element: (
                   <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                    <RouteEnter>
                     <HotspotAdminRuns />
+                    </RouteEnter>
                   </Suspense>
                 ),
               },
@@ -526,7 +617,9 @@ const router = createBrowserRouter([
                 path: 'content',
                 element: (
                   <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                    <RouteEnter>
                     <HotspotAdminContent />
+                    </RouteEnter>
                   </Suspense>
                 ),
               },
@@ -534,7 +627,9 @@ const router = createBrowserRouter([
                 path: 'settings',
                 element: (
                   <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                    <RouteEnter>
                     <HotspotAdminSettings />
+                    </RouteEnter>
                   </Suspense>
                 ),
               },
@@ -546,7 +641,9 @@ const router = createBrowserRouter([
         path: ROUTES.NOT_FOUND,
         element: (
           <Suspense fallback={<Loading loading={true} branded className="h-full"/>}>
+            <RouteEnter>
             <NotFound />
+            </RouteEnter>
           </Suspense>
         ),
       },

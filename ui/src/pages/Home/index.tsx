@@ -1974,15 +1974,48 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                       onFocusModeChange={setWorkspaceImmersive}
                     />
                     </PresenceInert>
-                    {sessionSwitchPending ? (
-                      <Loading
-                        loading
-                        branded
-                        className="absolute inset-0 z-30 h-full bg-cute-bg"
-                      >
-                        正在切换会话…
-                      </Loading>
-                    ) : null}
+                    <AnimatePresence initial={false}>
+                      {sessionSwitchPending ? (
+                        <motion.div
+                          key="session-switch-overlay"
+                          className="absolute inset-0 z-30 h-full bg-cute-bg"
+                          initial={{ opacity: 1 }}
+                          animate={{ opacity: 1 }}
+                          exit={{ opacity: 0 }}
+                          transition={{
+                            duration: reduceMotion
+                              ? DURATION.reduced
+                              : DURATION.feedback,
+                            ease: EASE_OUT,
+                          }}
+                        >
+                          {/* 实色遮罩立即盖住旧会话防露帧；品牌球+文案
+                              延迟 120ms（reduced token）才淡入，快切不闪。
+                              Loading 自带延迟关掉，避免叠成 270ms。 */}
+                          <motion.div
+                            className="h-full"
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            transition={{
+                              duration: reduceMotion
+                                ? DURATION.reduced
+                                : DURATION.feedback,
+                              delay: reduceMotion ? 0 : DURATION.reduced,
+                              ease: EASE_OUT,
+                            }}
+                          >
+                            <Loading
+                              loading
+                              branded
+                              delayedEnter={false}
+                              className="h-full"
+                            >
+                              正在切换会话…
+                            </Loading>
+                          </motion.div>
+                        </motion.div>
+                      ) : null}
+                    </AnimatePresence>
                   </motion.div>
                 ) : (
                   <motion.div
