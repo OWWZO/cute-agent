@@ -426,7 +426,7 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 
 | 功能域 | 代表测试 | 保护重点 |
 |---|---|---|
-| 路由 | `router/routes.test.ts` | 路由与懒加载 |
+| 路由 | `router/routes.test.ts`、`pages/Product/Product.test.tsx` | 路由与懒加载；匿名 `/` 展示首页边界、展示页文案与演示/作品控件、登录/已登录入口地址 |
 | 流式状态 | `components/ChatView/layout.test.tsx` | loading、HITL dock、只读外壳、运行态收口 |
 | 聊天投影 | `conversation/render/buildTurnRenderUnits.test.ts` | 轮次聚合、续跑身份、终态收口 |
 | 历史回放 | `conversation/replay/replayProjection.test.ts` | replay 事件到 canonical 行、RUNNING 保护 |

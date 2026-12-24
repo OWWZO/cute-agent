@@ -6,7 +6,18 @@ import {
   buildHotspotTopicPath,
   normalizeReturnUrl,
   ROUTES,
+  shouldShowProductHome,
 } from "./routes";
+
+describe("shouldShowProductHome", () => {
+  it("仅在未登录且无工作区查询参数时展示产品首页", () => {
+    expect(shouldShowProductHome("anonymous", "", "")).toBe(true);
+    expect(shouldShowProductHome("authenticated", "", "")).toBe(false);
+    expect(shouldShowProductHome("initializing", "", "")).toBe(false);
+    expect(shouldShowProductHome("anonymous", "?view=models", "")).toBe(false);
+    expect(shouldShowProductHome("anonymous", "", "#featured")).toBe(false);
+  });
+});
 
 describe("normalizeReturnUrl", () => {
   it("保留普通站内路径、查询参数和 hash", () => {

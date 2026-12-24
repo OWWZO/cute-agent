@@ -9,7 +9,7 @@ import Layout from '@/layout/index';
 // barrel 已删除，但这里的直接 import 习惯保留 —— 同样的坑会在任何新的
 // barrel / 深层 re-export 上重现。
 import Loading from '@/components/ActionPanel/Loading';
-import { ROUTES } from './routes';
+import { ROUTES, shouldShowProductHome } from './routes';
 import { useAuthStore } from '@/stores/auth';
 import RequireAuth from './RequireAuth';
 import RequireAdmin from './RequireAdmin';
@@ -18,9 +18,9 @@ import RequireAdmin from './RequireAdmin';
 const Home = React.lazy(() => import('@/pages/Home'));
 const Product = React.lazy(() => import('@/pages/Product'));
 function HomeEntry() {
-  const anonymous = useAuthStore(state => state.status === 'anonymous');
+  const status = useAuthStore(state => state.status);
   const { search, hash } = useLocation();
-  if (anonymous && !search && !hash) return <Product />;
+  if (shouldShowProductHome(status, search, hash)) return <Product />;
   return <RequireAuth />;
 }
 const FeaturedConversations = React.lazy(

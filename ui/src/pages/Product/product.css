@@ -94,9 +94,7 @@
   .product-intro {
     z-index: 1;
     padding-inline: 16px;
-    transition: opacity var(--duration-slow) var(--ease-out), transform var(--duration-slow) var(--ease-out);
   }
-  .product-intro-hidden { opacity: 0; transform: translateY(-24px); pointer-events: none; }
   .product h1 {
     font-size: clamp(2rem, min(6.1vw, 10svh), 6.5rem);
     line-height: 1.15;
@@ -118,13 +116,17 @@
     margin-top: clamp(12px, 2svh, 32px);
     height: var(--wave-size);
   }
+  .product-wave-clip { position: absolute; inset: 0; overflow: hidden; }
   .product-silk {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 100%;
     display: grid;
     height: 100%;
     grid-template-columns: 1fr var(--wave-size) 1fr;
     min-width: calc(3 * var(--wave-size));
     position: relative;
-    left: 50%;
     translate: -50% 0;
     mask-image: linear-gradient(transparent, black 9% 94%, transparent);
   }
@@ -161,18 +163,10 @@
     bottom: 10px;
     padding: 12px;
     color: var(--secondary-copy);
-    transition: opacity var(--duration-base) var(--ease-out), transform var(--duration-base) var(--ease-out);
   }
-  .product-down-hidden { opacity: 0; pointer-events: none; }
   .product-down:hover { transform: translateY(3px); }
 
   .product-demo, .product-showcase, .product-end { background: var(--canvas); }
-  @media (min-width: 821px) and (min-height: 760px) and (prefers-reduced-motion: no-preference) {
-    .product-overview { height: 185svh; }
-    .product-hero { position: sticky; top: var(--bar); height: calc(100svh - var(--bar) - 1px); min-height: 0; }
-    .product-demo { position: relative; z-index: 2; }
-    .product-team { position: relative; z-index: 2; }
-  }
   .product-stage { padding: var(--chapter) var(--gutter); }
   .product-window {
     max-width: 980px;

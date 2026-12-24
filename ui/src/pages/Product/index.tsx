@@ -1,12 +1,13 @@
 import { useRef, useState } from "react";
 import { ArrowUpRight, ChevronDown, CirclePlay, Menu, X } from "lucide-react";
-import { useMotionValueEvent, useReducedMotion, useScroll } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import { Link } from "react-router-dom";
 
-import { ROUTES, buildLoginPath } from "@/router/routes";
 import { useAuthStore } from "@/stores/auth";
 import { TaskDemo, Team } from "./TaskDemo";
-import { BrandWave, useProductPinned } from "./BrandWave";
+import { BrandWave } from "./BrandWave";
+import { buildProductEntry } from "./entry";
+import { useProductFlight } from "./useProductFlight";
 import { Showcase } from "./Showcase";
 import "./product.css";
 
@@ -20,18 +21,12 @@ const sections = [
 
 export default function Product() {
   const signedIn = useAuthStore(state => state.status === "authenticated");
-  const entry = signedIn ? ROUTES.HOME : buildLoginPath(ROUTES.HOME);
+  const entry = buildProductEntry(signedIn);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const container = useRef<HTMLDivElement>(null);
-  const overview = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
-  const pinned = useProductPinned();
-  const { scrollYProgress: storyProgress } = useScroll({ container, target: overview, offset: ["start start", "end end"] });
-  const [heroVisible, setHeroVisible] = useState(true);
-  useMotionValueEvent(storyProgress, "change", value => {
-    if (pinned) setHeroVisible(value < 0.12);
-  });
+  const flight = useProductFlight();
 
   function jumpTo(id: string) {
     setMenuOpen(false);
@@ -66,9 +61,9 @@ export default function Product() {
         </div>
       </header>
       <main onClick={() => setMenuOpen(false)}>
-        <div ref={overview} className="product-overview">
+        <div className="product-overview">
         <section id="overview" className="product-hero" tabIndex={-1}>
-          <div className={`product-intro${pinned && !heroVisible ? " product-intro-hidden" : ""}`}>
+          <div className="product-intro">
             <h1>让想法，成为结果。</h1>
             <p>Cute，你的 AI 工作台。<span>调研、分析、创作，一气呵成。</span></p>
             <div className="product-actions">
@@ -76,9 +71,8 @@ export default function Product() {
               <button onClick={() => jumpTo("demo")}>观看演示 <CirclePlay size={21} strokeWidth={1.7} /></button>
             </div>
           </div>
-          <BrandWave container={container} pinned={pinned} />
-          <button className={`product-down${pinned && !heroVisible ? " product-down-hidden" : ""}`}
-            aria-label="向下探索" tabIndex={pinned && !heroVisible ? -1 : 0}
+          <BrandWave container={container} animated={flight} />
+          <button className="product-down" aria-label="向下探索"
             onClick={() => jumpTo("demo")}><ChevronDown /></button>
         </section>
         </div>
