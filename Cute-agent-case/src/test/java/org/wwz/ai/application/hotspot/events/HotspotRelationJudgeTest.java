@@ -23,7 +23,7 @@ public class HotspotRelationJudgeTest {
 
     @Test
     public void pairUserMatchesReferenceFormat() {
-        HotspotRelationJudge.ReportView a = new HotspotRelationJudge.ReportView(
+        HotspotReportView a = new HotspotReportView(
                 "OpenAI 发布 GPT-5.4，API 降价 40%",
                 "OpenAI 官方博客",
                 true,
@@ -34,7 +34,7 @@ public class HotspotRelationJudgeTest {
                 null,
                 null,
                 null);
-        HotspotRelationJudge.ReportView b = new HotspotRelationJudge.ReportView(
+        HotspotReportView b = new HotspotReportView(
                 "GPT-5.4 正式发布：上下文 512K，API 降价四成",
                 "TechDaily",
                 false,
@@ -64,7 +64,7 @@ public class HotspotRelationJudgeTest {
 
     @Test
     public void pairUserIncludesFrameAndDateOnlyTime() {
-        HotspotRelationJudge.ReportView a = new HotspotRelationJudge.ReportView(
+        HotspotReportView a = new HotspotReportView(
                 "标题",
                 "来源",
                 false,
@@ -73,7 +73,7 @@ public class HotspotRelationJudgeTest {
                 null,
                 "single",
                 null,
-                new HotspotRelationJudge.Frame("OpenAI", "发布", "GPT-5.4", "2026-12-01"),
+                new HotspotReportView.Frame("OpenAI", "发布", "GPT-5.4", "2026-12-01"),
                 null);
 
         String user = HotspotRelationJudge.pairUser(a, a);
@@ -92,7 +92,7 @@ public class HotspotRelationJudgeTest {
                         + "\"difference\":\"后续进展\",\"confidence\":0.86}")
                 .build());
         HotspotRelationJudge judge = new HotspotRelationJudge(port, INDUSTRY);
-        HotspotRelationJudge.ReportView report = new HotspotRelationJudge.ReportView(
+        HotspotReportView report = new HotspotReportView(
                 "标题", "来源", false, Instant.parse("2026-12-01T01:00:00Z"), null,
                 "摘要", null, null, null, null);
 
@@ -119,10 +119,11 @@ public class HotspotRelationJudgeTest {
                 .content("{\"relation\":\"MAYBE\",\"confidence\":0.5}")
                 .build());
         HotspotRelationJudge judge = new HotspotRelationJudge(port, INDUSTRY);
-        HotspotRelationJudge.ReportView report = new HotspotRelationJudge.ReportView(
+        HotspotReportView report = new HotspotReportView(
                 "标题", "来源", false, null, null, null, null, null, null, null);
 
         Assert.assertThrows(IllegalStateException.class,
                 () -> judge.judgePair("relation-gold:rel-001", report, report));
     }
 }
+

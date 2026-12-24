@@ -5,6 +5,7 @@ import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import org.wwz.ai.application.hotspot.editorial.HotspotScoringService;
 import org.wwz.ai.application.hotspot.events.HotspotRelationJudge;
+import org.wwz.ai.application.hotspot.events.HotspotReportView;
 import org.wwz.ai.application.hotspot.support.HotspotJson;
 import org.wwz.ai.config.hotspot.HotspotIndustryPackLoader;
 import org.wwz.ai.domain.hotspot.industry.HotspotIndustryPack;
@@ -206,9 +207,9 @@ public final class HotspotQualityEvalCli {
         }
     }
 
-    private static HotspotRelationJudge.ReportView reportView(JSONObject raw) {
+    private static HotspotReportView reportView(JSONObject raw) {
         JSONObject frame = raw.getJSONObject("frame");
-        return new HotspotRelationJudge.ReportView(
+        return new HotspotReportView(
                 raw.getString("title"),
                 raw.getString("source"),
                 raw.getBooleanValue("firstParty"),
@@ -217,7 +218,7 @@ public final class HotspotQualityEvalCli {
                 raw.getString("summary"),
                 raw.getString("scope"),
                 raw.getString("conditions"),
-                frame == null ? null : new HotspotRelationJudge.Frame(
+                frame == null ? null : new HotspotReportView.Frame(
                         frame.getString("subject"),
                         frame.getString("action"),
                         frame.getString("object"),
@@ -491,3 +492,4 @@ public final class HotspotQualityEvalCli {
         }
     }
 }
+
