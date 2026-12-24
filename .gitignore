@@ -140,3 +140,4 @@ Thumbs.db
 /.smoke/
 /$null
 /test.bustub
+docs/dev-ops/ubuntu/server-bundle/deploy.env
