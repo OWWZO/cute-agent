@@ -3,7 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { GroupImperativeHandle } from "react-resizable-panels";
 
-import ChatWorkspaceLayout from "./ChatWorkspaceLayout";
+import ChatWorkspaceLayout, {
+  sheetDragDisplacement,
+  sheetDragVelocity,
+  sheetReboundDurationMs,
+} from "./ChatWorkspaceLayout";
 
 function renderLayout(
   overrides: Partial<ComponentProps<typeof ChatWorkspaceLayout>> = {}
@@ -68,5 +72,33 @@ describe("ChatWorkspaceLayout", () => {
     expect(html).toContain("inert");
     expect(html).toContain('aria-hidden="true"');
     expect(html).toContain('data-open="false"');
+  });
+});
+
+describe("移动 sheet 拖拽（动效批6）", () => {
+  it("下拖 1:1 跟手，上拖橡皮筋渐近上限", () => {
+    expect(sheetDragDisplacement(60)).toBe(60);
+    expect(sheetDragDisplacement(0)).toBe(0);
+    expect(sheetDragDisplacement(-48)).toBe(-24);
+    expect(sheetDragDisplacement(-480)).toBeGreaterThan(-48);
+    expect(sheetDragDisplacement(-480)).toBeLessThan(-40);
+  });
+
+  it("速度只看最近 100ms 窗口，早期慢拖不稀释末尾下甩", () => {
+    const samples = [
+      { y: 0, t: 0 },
+      { y: 10, t: 900 },
+      { y: 70, t: 1000 },
+    ];
+    expect(sheetDragVelocity(samples)).toBeCloseTo(0.6);
+    expect(sheetDragVelocity([{ y: 0, t: 0 }])).toBe(0);
+    expect(sheetDragVelocity([{ y: 0, t: 5 }, { y: 9, t: 5 }])).toBe(0);
+  });
+
+  it("回弹时长按距离缩放并封顶 panel 档", () => {
+    expect(sheetReboundDurationMs(0)).toBe(140);
+    expect(sheetReboundDurationMs(80)).toBe(216);
+    expect(sheetReboundDurationMs(-80)).toBe(216);
+    expect(sheetReboundDurationMs(400)).toBe(320);
   });
 });

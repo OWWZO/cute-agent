@@ -1,7 +1,6 @@
 import {
   useEffect,
   useRef,
-  useState,
   useSyncExternalStore,
   type ComponentProps,
   type KeyboardEvent,
@@ -17,6 +16,7 @@ import {
 } from "react-resizable-panels";
 
 import { cn } from "@/lib/utils";
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import {
   CHAT_PANEL_DEFAULT_SIZE,
   CHAT_PANEL_MIN_SIZE,
@@ -35,6 +35,37 @@ function subscribeMobileSheet(onChange: () => void) {
 
 function isMobileSheetViewport() {
   return window.matchMedia(MOBILE_SHEET_QUERY).matches;
+}
+
+/** 上拖橡皮筋上限（px）：越拉阻力越大，位移渐近此值，不硬钳。 */
+export const SHEET_RUBBER_BAND_LIMIT_PX = 48;
+/** 松手速度只看最近这个窗口（ms），全程平均会把末尾甩动稀释掉。 */
+export const SHEET_VELOCITY_WINDOW_MS = 100;
+
+/** 拖拽位移：下拖 1:1 跟手，上拖橡皮筋（渐近上限）。 */
+export function sheetDragDisplacement(dy: number): number {
+  if (dy >= 0) return dy;
+  const pull = -dy;
+  return -SHEET_RUBBER_BAND_LIMIT_PX * (1 - 1 / (1 + pull / SHEET_RUBBER_BAND_LIMIT_PX));
+}
+
+/** 最近 100ms 窗口内的下甩速度（px/ms）；样本不足或时间为 0 返回 0。 */
+export function sheetDragVelocity(
+  samples: readonly { y: number; t: number }[]
+): number {
+  if (samples.length < 2) return 0;
+  const last = samples[samples.length - 1];
+  const windowStart = last.t - SHEET_VELOCITY_WINDOW_MS;
+  const first = samples.find((sample) => sample.t >= windowStart) ?? last;
+  const dt = last.t - first.t;
+  return dt > 0 ? (last.y - first.y) / dt : 0;
+}
+
+/** 回弹时长按距离缩放：贴近原位短促回、拉得远给足行程，封顶 panel 档。 */
+export function sheetReboundDurationMs(displacement: number): number {
+  return Math.round(
+    Math.min(320, Math.max(140, 120 + Math.abs(displacement) * 1.2))
+  );
 }
 
 const FOCUSABLE_SELECTOR =
@@ -81,11 +112,30 @@ export default function ChatWorkspaceLayout({
   const workspacePanelRef = useRef<HTMLDivElement | null>(null);
   const sheetWasOpenRef = useRef(false);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
-  // grabber 拖拽位移（px，仅向下）；null = 未在拖。经 CSS 变量喂给内层
-  // sheet，外层 Panel 一旦 transform 会成为 fixed 内层的包含块、位置跳变。
-  const [sheetDragY, setSheetDragY] = useState<number | null>(null);
-  const sheetDragRef = useRef<{ startY: number; startAt: number; moved: boolean } | null>(null);
+  // grabber 拖拽：位移只写 ref + 外层 Panel 的 CSS 变量（内层 sheet
+  // 继承），不进 state —— pointermove 每帧 setState 会整棵对话树重渲染。
+  // 外层 Panel 一旦 transform 会成为 fixed 内层的包含块、位置跳变，
+  // 所以变量喂内层、transform 只在内层。
+  const reduceMotion = usePrefersReducedMotion();
+  const sheetDragRef = useRef<{
+    startY: number;
+    moved: boolean;
+    samples: { y: number; t: number }[];
+  } | null>(null);
+  const sheetReboundTimerRef = useRef<number | null>(null);
   const suppressGrabberClickRef = useRef(false);
+
+  const writeSheetDrag = (displacement: number | null) => {
+    const panel = workspacePanelRef.current;
+    if (!panel) return;
+    if (displacement === null) {
+      panel.removeAttribute("data-sheet-dragging");
+      panel.style.setProperty("--cute-sheet-drag-y", "0px");
+    } else {
+      panel.setAttribute("data-sheet-dragging", "true");
+      panel.style.setProperty("--cute-sheet-drag-y", `${displacement}px`);
+    }
+  };
 
   // sheet 打开时把焦点移入面板、关闭时归还打开前的元素；只响应
   // 关→开 / 开→关的边沿，首帧就开着（恢复会话）不抢焦点。
@@ -142,34 +192,77 @@ export default function ChatWorkspaceLayout({
   };
 
   const handleGrabberPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
+    if (sheetReboundTimerRef.current !== null) {
+      window.clearTimeout(sheetReboundTimerRef.current);
+      sheetReboundTimerRef.current = null;
+    }
+    workspacePanelRef.current?.style.removeProperty(
+      "--cute-sheet-rebound-duration"
+    );
     sheetDragRef.current = {
       startY: event.clientY,
-      startAt: performance.now(),
       moved: false,
+      samples: [{ y: event.clientY, t: performance.now() }],
     };
     event.currentTarget.setPointerCapture(event.pointerId);
-    setSheetDragY(0);
+    writeSheetDrag(0);
   };
   const handleGrabberPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
     const drag = sheetDragRef.current;
     if (!drag) return;
-    const dy = Math.max(0, event.clientY - drag.startY);
-    if (dy > 4) drag.moved = true;
-    setSheetDragY(dy);
+    const now = performance.now();
+    drag.samples.push({ y: event.clientY, t: now });
+    // 只留速度窗口内的样本（留一个窗口外的锚点给 find 兜底即可）。
+    while (
+      drag.samples.length > 2 &&
+      drag.samples[1].t < now - SHEET_VELOCITY_WINDOW_MS
+    ) {
+      drag.samples.shift();
+    }
+    const dy = event.clientY - drag.startY;
+    if (Math.abs(dy) > 4) drag.moved = true;
+    writeSheetDrag(sheetDragDisplacement(dy));
   };
-  const handleGrabberPointerUp = (event: PointerEvent<HTMLButtonElement>) => {
+  const handleGrabberPointerUp = (
+    event: PointerEvent<HTMLButtonElement>,
+    cancelled = false
+  ) => {
     const drag = sheetDragRef.current;
     sheetDragRef.current = null;
-    setSheetDragY(null);
-    if (!drag) return;
-    const dy = Math.max(0, event.clientY - drag.startY);
-    const velocity = dy / Math.max(1, performance.now() - drag.startAt);
-    // 拖过 80px 或快速下甩即关闭，否则回弹；拖过的 click 必须吞掉，
+    if (!drag) {
+      writeSheetDrag(null);
+      return;
+    }
+    const dy = event.clientY - drag.startY;
+    const displacement = sheetDragDisplacement(dy);
+    drag.samples.push({ y: event.clientY, t: performance.now() });
+    const velocity = sheetDragVelocity(drag.samples);
+    // 拖过 80px 或最近 100ms 快速下甩即关闭，否则按距离回弹；
+    // pointercancel 不是用户甩关，只回弹。拖过的 click 必须吞掉，
     // 不然回弹后 click 又把 sheet 关掉。
     suppressGrabberClickRef.current = drag.moved;
-    if (dy > 80 || velocity > 0.5) {
+    if (!cancelled && (dy > 80 || velocity > 0.5)) {
+      writeSheetDrag(null);
       onCloseMobileWorkspace();
+      return;
     }
+    const panel = workspacePanelRef.current;
+    if (panel && !reduceMotion && displacement !== 0) {
+      // 回弹时长经变量喂内层 transition，播完摘掉恢复 panel 档，
+      // 免得下次打开也借用这次的回弹时长。
+      const reboundMs = sheetReboundDurationMs(displacement);
+      panel.style.setProperty(
+        "--cute-sheet-rebound-duration",
+        `${reboundMs}ms`
+      );
+      sheetReboundTimerRef.current = window.setTimeout(() => {
+        sheetReboundTimerRef.current = null;
+        panel.style.removeProperty("--cute-sheet-rebound-duration");
+      }, reboundMs + 50);
+    }
+    // reduced：拖拽中跟手（CSS 拖拽态覆盖 transform:none），
+    // 松手摘拖拽态即瞬时归位，不播回弹。
+    writeSheetDrag(null);
   };
   // 还没有任何需要保活的工作区时保留最初的轻量单栏结构。
   if (!workspaceKeepAliveMounted) {
@@ -284,15 +377,9 @@ export default function ChatWorkspaceLayout({
       <Panel
         id="workspace"
         elementRef={workspacePanelRef}
-        style={
-          {
-            overflow: "hidden",
-            "--cute-sheet-drag-y": `${sheetDragY ?? 0}px`,
-          } as ComponentProps<typeof Panel>["style"]
-        }
+        style={{ overflow: "hidden" }}
         className="cute-workspace-panel relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--workspace-panel-radius)] bg-background"
         data-workspace-collapsed={hasWorkspaceLayout ? "false" : "true"}
-        data-sheet-dragging={sheetDragY !== null ? "true" : undefined}
         // 关闭态面板仍挂载保活：inert + aria-hidden 让它退出键盘与无障碍树，
         // 否则 Tab 会落进看不见的工作区。
         inert={hasWorkspaceLayout ? undefined : true}
@@ -315,7 +402,7 @@ export default function ChatWorkspaceLayout({
           onPointerDown={handleGrabberPointerDown}
           onPointerMove={handleGrabberPointerMove}
           onPointerUp={handleGrabberPointerUp}
-          onPointerCancel={handleGrabberPointerUp}
+          onPointerCancel={(event) => handleGrabberPointerUp(event, true)}
           onClick={() => {
             if (suppressGrabberClickRef.current) {
               suppressGrabberClickRef.current = false;

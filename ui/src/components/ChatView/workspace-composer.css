@@ -424,11 +424,12 @@
     box-shadow: 0 -12px 36px rgb(15 23 42 / 0.16);
     opacity: 1;
     visibility: visible;
-    /* 拖拽位移经 CSS 变量注入（组件写在外层 Panel 上），松手归零回弹。 */
+    /* 拖拽位移经 CSS 变量注入（组件写在外层 Panel 上、ref 直写不重渲染），
+       松手归零回弹，回弹时长按距离经变量缩放（缺省 panel 档）。 */
     transform: translateY(var(--cute-sheet-drag-y, 0px));
     transition:
       opacity var(--duration-panel) var(--ease-out),
-      transform var(--duration-panel) var(--ease-drawer),
+      transform var(--cute-sheet-rebound-duration, var(--duration-panel)) var(--ease-drawer),
       visibility 0s linear 0s;
   }
 
@@ -507,6 +508,13 @@
     transition:
       opacity var(--duration-reduced) var(--ease-out),
       visibility 0s linear var(--duration-reduced);
+  }
+
+  /* reduced 拖拽保留跟手：位移是用户手指的直接映射，不是装饰动画；
+     松手摘拖拽态后 transform:none 瞬时归位，不播回弹。 */
+#workspace[data-sheet-dragging="true"] .cute-workspace-panel {
+    transform: translateY(var(--cute-sheet-drag-y, 0px));
+    transition: none;
   }
 
 .cute-workspace-scrim {
