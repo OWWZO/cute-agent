@@ -5,7 +5,7 @@ import "./TriDotMark.css";
 /**
  * 三圆点品牌标识：Cute 的运行阶段靠三颗圆点的队形表达，不靠转圈。
  *
- * 队形与真实运行阶段一一对应（阶段推导见 TurnWorkStatus.resolveTurnPhase，
+ * 队形与真实运行阶段一一对应（阶段推导见 TurnWorkStatus，
  * 只吃真实事件行，不假轮换、不编进度）：
  * - connecting    连接聚合：三点向中心收拢（建连/重连/尚无事件）
  * - thinking      思考呼吸：三角簇错峰呼吸
