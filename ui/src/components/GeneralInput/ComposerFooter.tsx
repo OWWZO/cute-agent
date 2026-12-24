@@ -356,7 +356,11 @@ export default function ComposerFooter({
             </span>
           </span>
         ) : null}
-        <ContextMeter usage={contextUsage} contextWindow={contextWindow} />
+        <ContextMeter
+          usage={contextUsage}
+          contextWindow={contextWindow}
+          animateDigits={busy}
+        />
         <span
           className="cute-composer-primary-slot"
           data-mode={primarySlotMode}

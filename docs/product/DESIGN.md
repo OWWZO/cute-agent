@@ -300,6 +300,9 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 - 只动 composite 属性（`transform` / `opacity`），避免 layout/paint
 - 高密度控件（tab、列表项）**不加**弹簧延迟——那会让操作显得拖沓
 - 同屏同时运动的元素不超过 2 组
+- 运行态声部分工（2026-12-24 动效批次 A 定版）：主声部只有轮次状态行（AnimatedOrb + 阶段名 + 计时，唯一持续运动 + 文案更新处）；次声部侧栏运行点只留静态状态色、不脉冲，计数 tabular-nums 静更；顶栏只留静态状态点 + 会话标题，不再 shimmer 文案重复播报（「正在推进任务…」保留为读屏 status 标签，等待用户仍明示文案）；ContextMeter 角标翻滚只在运行态期间，收口同帧静默落定
+- 月相单点规则：MoonSpinner 只在首帧无任何轮次内容时单点出现，承担品牌等待感；一旦有轮次内容，中段撤下、不与「工作中」并列。月相本身不删、不换普通 Spinner
+- 「这一轮在不在跑」唯一事实源：账本 run 非终态派生（`resolveRunPresenceActive`），顶栏/轮次行/月相/停止按钮/发送↔停止/ContextMeter 同源，终答落账同一帧收口；`control.canStop` 只决定停止/注入可用性，不参与运行判定；阶段文案固定容器，计数/工具名变化不整段重播动画
 
 ---
 

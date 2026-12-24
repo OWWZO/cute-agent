@@ -6,6 +6,7 @@ import {
   type CachedTurnRenderUnit,
   isTurnRunSettled,
   resolveCanonicalRunSettled,
+  resolveRunPresenceActive,
 } from "./buildTurnRenderUnits";
 
 function row(overrides: Record<string, unknown> = {}): ConversationRow {
@@ -375,19 +376,84 @@ describe("resolveCanonicalRunSettled", () => {
     expect(
       resolveCanonicalRunSettled({
         ready: true,
-        canStop: false,
         lastTurn: { status: "COMPLETED", runStatus: "COMPLETED" },
       })
     ).toBe(true);
   });
 
-  it("stays running while the server still allows stop", () => {
+  it("does not wait for control.canStop to flip after the final answer lands", () => {
+    // 动效审计问题 2：终答已落账、canStop 快照迟到时运行态必须同帧收口，
+    // 收口判定里根本不再有 canStop 这个输入。
     expect(
       resolveCanonicalRunSettled({
         ready: true,
-        canStop: true,
+        lastTurn: { status: "FAILED", runStatus: "FAILED" },
+      })
+    ).toBe(true);
+    expect(
+      resolveCanonicalRunSettled({
+        ready: false,
         lastTurn: { status: "COMPLETED", runStatus: "COMPLETED" },
       })
     ).toBe(false);
+  });
+});
+
+describe("resolveRunPresenceActive", () => {
+  const base = {
+    canStop: false,
+    hasControlSnapshot: true,
+    streamLoading: false,
+    hasPendingSubmit: false,
+  };
+
+  it("terminal ledger turn wins over lagging canStop/streamLoading snapshots", () => {
+    expect(
+      resolveRunPresenceActive({
+        ...base,
+        canStop: true,
+        streamLoading: true,
+        lastTurn: { status: "COMPLETED", runStatus: "COMPLETED" },
+      })
+    ).toBe(false);
+  });
+
+  it("running or waiting ledger turn is active even before canStop arrives", () => {
+    expect(
+      resolveRunPresenceActive({
+        ...base,
+        lastTurn: { status: "RUNNING", runStatus: "RUNNING" },
+      })
+    ).toBe(true);
+    expect(
+      resolveRunPresenceActive({
+        ...base,
+        lastTurn: { status: "WAITING_INPUT", runStatus: "WAITING_INPUT" },
+      })
+    ).toBe(true);
+  });
+
+  it("pending submit is active before the ledger reconciles, even over a settled turn", () => {
+    expect(
+      resolveRunPresenceActive({
+        ...base,
+        hasPendingSubmit: true,
+        lastTurn: { status: "COMPLETED", runStatus: "COMPLETED" },
+      })
+    ).toBe(true);
+  });
+
+  it("falls back to control/stream only when there is no turn yet", () => {
+    expect(resolveRunPresenceActive({ ...base, canStop: true })).toBe(true);
+    // 有 control 快照且 canStop=false：迟到的 streamLoading 不拉回 busy。
+    expect(resolveRunPresenceActive({ ...base, streamLoading: true })).toBe(false);
+    expect(
+      resolveRunPresenceActive({
+        ...base,
+        hasControlSnapshot: false,
+        streamLoading: true,
+      })
+    ).toBe(true);
+    expect(resolveRunPresenceActive(base)).toBe(false);
   });
 });

@@ -119,9 +119,11 @@ export function sessionStatusDot(session: ConversationSessionItem): {
 } {
   switch ((session.status || "").toUpperCase()) {
     case "RUNNING":
+      // 次声部（问题 3）：侧栏只留静态状态色，不脉冲——同屏持续运动
+      // 只留轮次状态行主声部。计数变化同样不动画（tabular-nums 静更）。
       return {
         className:
-          "border-transparent bg-chat-accent animate-pulse shadow-[0_0_0_3px_var(--apple-accent-soft)]",
+          "border-transparent bg-chat-accent shadow-[0_0_0_3px_var(--apple-accent-soft)]",
         label: "运行中",
       };
     case "WAITING_INPUT":
@@ -129,7 +131,7 @@ export function sessionStatusDot(session: ConversationSessionItem): {
       // 待审批/待回答比运行中更需要人：橙点 + 行尾标签，不再落 default 透明点。
       return {
         className:
-          "border-transparent bg-warning animate-pulse shadow-[0_0_0_3px_var(--apple-warning-soft)]",
+          "border-transparent bg-warning shadow-[0_0_0_3px_var(--apple-warning-soft)]",
         label: "待处理",
       };
     case "FAILED":
@@ -1705,7 +1707,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                     role="status"
                     className="inline-flex items-center gap-1 rounded-full bg-chat-accent-soft px-2 py-1 text-ui-xs text-chat-accent tabular-nums"
                   >
-                    <span className="size-1.5 animate-pulse rounded-full bg-chat-accent" aria-hidden />
+                    <span className="size-1.5 rounded-full bg-chat-accent" aria-hidden />
                     {runningSessionCount} 运行中
                   </span>
                 ) : null}
@@ -1721,7 +1723,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                     className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2 py-1 text-ui-xs text-warning tabular-nums transition-colors hover:bg-warning-soft/80"
                     aria-label={`${waitingSessionCount} 个会话待处理，点击打开第一个`}
                   >
-                    <span className="size-1.5 animate-pulse rounded-full bg-warning" aria-hidden />
+                    <span className="size-1.5 rounded-full bg-warning" aria-hidden />
                     {waitingSessionCount} 待处理
                   </button>
                 ) : null}

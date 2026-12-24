@@ -141,6 +141,7 @@ import { TurnReplayControls } from "@/conversation/replay/TurnReplayControls";
 import { useTurnReplay } from "@/conversation/replay/useTurnReplay";
 import {
   resolveCanonicalRunSettled,
+  resolveRunPresenceActive,
   type TurnRenderUnit,
 } from "@/conversation/render/buildTurnRenderUnits";
 import {
@@ -700,10 +701,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
     lastProjectedTurn?.runId || projectedTurnRequestIds.at(-1)?.[0] || "";
   // 收口必须看账本 run 状态：工具轮之间“当前行都完成”只是展示态，
   // 不是 run 结束，否则停止按钮会在每段助手正文结束时闪没。
-  // 收口只认 canonical 快照：服务端还能停时，当前行都完成也不能提前收口。
+  // 收口只认 canonical 轮次终态，不再等 control.canStop 快照翻假——
+  // canStop 迟到正是终答已出、运行态还挂约 0.8 秒的窗口（问题 2）。
   const canonicalRunSettled = resolveCanonicalRunSettled({
     ready: mainProjection.ready,
-    canStop: mainProjection.sessionState?.control.canStop === true,
     lastTurn: lastProjectedTurn,
   });
   /**
@@ -1016,6 +1017,22 @@ const ChatView: CuteType.FC<Props> = (props) => {
   });
 
   const pendingSubmitQuery = pendingSubmitText(activeMainRequestId).trim();
+
+  /**
+   * 用户可见运行态的唯一事实源（动效批次 A）：顶栏状态点、轮次状态行、
+   * 月相、停止按钮、发送↔停止、ContextMeter 翻滚全部只认
+   * `runPresenceActive`，禁止再直连 streamLoading / canStop 快照。
+   * 终答落账的同一帧这里翻假，各声部同帧收口。streamLoading 只保留
+   * 给工作区自动跟随等流生命周期副作用，不再冒充展示事实。
+   */
+  const runPresenceActive = resolveRunPresenceActive({
+    lastTurn: lastProjectedTurn,
+    canStop: mainProjection.sessionState?.control.canStop === true,
+    hasControlSnapshot: Boolean(mainProjection.sessionState?.control),
+    streamLoading,
+    hasPendingSubmit: pendingSubmitQuery.length > 0,
+  });
+  const loading = runPresenceActive;
 
   const requestReplay = useCallback(
     async (requestId: string) => {
@@ -1534,8 +1551,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
     setComposerDraft(null);
   });
 
-  const loading = streamLoading;
-
   const currentProduct = useMemo(() => {
     return getProductByType(conversation.productType || product?.type);
   }, [conversation.productType, product?.type]);
@@ -1651,15 +1666,17 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const conversationContextRef = useRef<StickToBottomContext | null>(null);
 
   /**
-   * 控制态只认服务端会话快照：`control.canStop` 是停止按钮、busy 和注入的
-   * 唯一权威。`isParentLoopLive` 继续服务展示态，但不能参与控制路径，
-   * 否则中间正文一出现就会把仍在运行的 run 判成结束。
+   * busy 只认账本派生 `runPresenceActive`；`control.canStop` 降级为
+   * 「停止/注入此刻可不可用」的可用性信号。canStop 快照迟到（终答后
+   * 仍为 true）时停止按钮必须先随账本终态撤下，不能反过来把 busy
+   * 拉回运行态（动效审计问题 2）。
    */
   const authoritativeControl = mainProjection.sessionState?.control;
   const authoritativeCanStop = authoritativeControl?.canStop === true;
-  const sessionBusy = authoritativeControl ? authoritativeCanStop : loading;
+  const sessionBusy = runPresenceActive;
+  const canStopRun = runPresenceActive && authoritativeCanStop;
   const stopAuthoritativeRun = useMemoizedFn(() => {
-    if (!authoritativeCanStop) {
+    if (!canStopRun) {
       return;
     }
     void stopActiveRun();
@@ -2388,19 +2405,14 @@ const ChatView: CuteType.FC<Props> = (props) => {
       </SimpleTooltip>
     ) : null;
 
-  // 顶栏优先展示运行状态；空闲时回到会话标题，让工作区始终有明确上下文。
-  const headerStatus = useMemo(() => {
-    if (waitingUserInput) {
-      return "需要你的帮助";
-    }
-    if (!loading) {
-      return "";
-    }
-    return "正在推进任务…";
-  }, [loading, waitingUserInput]);
+  // 顶栏声部收敛（问题 3，保守取舍）：运行中只留静态状态点 + 会话标题，
+  // 不再用 shimmer 文案与轮次状态行重复播报同一件事；「正在推进任务…」
+  // 保留为读屏 status 标签，信息不丢。等待用户是不同事实，仍明示文案。
+  const headerWaiting = waitingUserInput;
+  const headerRunning = loading && !waitingUserInput;
 
   // 运行结束绿停一拍：状态点不从橙直接瞬灭回灰。
-  const headerDoneHold = useDoneHold(Boolean(headerStatus));
+  const headerDoneHold = useDoneHold(loading);
 
   const headerTitle = useMemo(() => {
     const title = resolveConversationDisplayTitle(conversation).trim();
@@ -2690,10 +2702,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
             size="medium"
             busy={sessionBusy}
             disabled={false}
-            onStop={authoritativeCanStop ? stopAuthoritativeRun : undefined}
+            onStop={canStopRun ? stopAuthoritativeRun : undefined}
             stopping={stopping}
             onInject={
-              authoritativeCanStop
+              canStopRun
                 ? async (text) => {
                     const outcome = await injectActiveRun(text);
                     if (outcome === "new_run") {
@@ -2738,22 +2750,24 @@ const ChatView: CuteType.FC<Props> = (props) => {
   );
 
   const renderHeaderStatus = (opts?: { showModeBadge?: boolean; badge?: string }) => (
-    <div className="flex min-w-0 items-center gap-2.5">
+    <div
+      className="flex min-w-0 items-center gap-2.5"
+      role={headerRunning || headerWaiting ? "status" : undefined}
+      aria-label={
+        headerRunning ? "正在推进任务…" : headerWaiting ? "需要你的帮助" : undefined
+      }
+    >
       <span
         className={cn(
           "cute-status-dot shrink-0",
-          headerStatus && "is-running",
-          !headerStatus && headerDoneHold && "is-done"
+          (headerRunning || headerWaiting) && "is-running",
+          !loading && headerDoneHold && "is-done"
         )}
         aria-hidden="true"
       />
-      {headerStatus ? (
-        <div
-          className="thinking-shimmer truncate text-ui-base font-semibold text-foreground-subtle"
-          role="status"
-          aria-live="polite"
-        >
-          {headerStatus}
+      {headerWaiting ? (
+        <div className="truncate text-ui-base font-semibold text-foreground-subtle">
+          需要你的帮助
         </div>
       ) : (
         <div className="min-w-0 truncate text-ui-base font-semibold text-foreground">
@@ -2911,13 +2925,13 @@ const ChatView: CuteType.FC<Props> = (props) => {
             : undefined
         }
         onStopRun={
-          !readOnly && authoritativeCanStop && hitlDockSlot === "composer" && turn.key === lastTurnKey
+          !readOnly && canStopRun && hitlDockSlot === "composer" && turn.key === lastTurnKey
             ? stopAuthoritativeRun
             : undefined
         }
         stopping={stopping}
         onInjectFocus={
-          !readOnly && authoritativeCanStop && hitlDockSlot === "composer" && turn.key === lastTurnKey
+          !readOnly && canStopRun && hitlDockSlot === "composer" && turn.key === lastTurnKey
             ? focusInjectInput
             : undefined
         }
@@ -2955,12 +2969,15 @@ const ChatView: CuteType.FC<Props> = (props) => {
               : "这个会话还没有可展示的工作轨迹";
       return (
         <>
-          {streamLoading ? null : (
+          {loading ? null : (
             <div className="flex min-h-[200px] items-center justify-center px-4 py-10 text-ui-sm text-foreground-subtle">
               {emptyText}
             </div>
           )}
-          {streamLoading ? (
+          {/* 月相单点规则（问题 3）：只在首帧无任何轮次内容时出现，
+              承担品牌等待感；一旦有轮次，中段只留轮次状态行主声部。
+              MoonSpinner 本身不删不换（§0.1）。 */}
+          {loading ? (
             <div
               className="mt-3 flex items-center gap-2 pl-1 text-text-muted"
               role="status"
@@ -3006,7 +3023,16 @@ const ChatView: CuteType.FC<Props> = (props) => {
      * 调整，是流式卡顿的主因。它常驻挂载在虚拟区之后即可。
      */
     const lastTurn = transcriptTurns[transcriptTurns.length - 1];
-    const liveTurn = streamLoading && lastTurn ? lastTurn : undefined;
+    // live tail 只认账本非终态的最后一轮：终答落账同帧回到虚拟列表，
+    // 不被 streamLoading 快照迟到拖住；新提交未对账时上一轮终态轮
+    // 也不冒充 live tail 反复重挂。
+    const liveTurn =
+      loading &&
+      lastTurn &&
+      (lastTurn.unit.status === "RUNNING" ||
+        lastTurn.unit.status === "WAITING_INPUT")
+        ? lastTurn
+        : undefined;
     const virtualTurns = liveTurn
       ? transcriptTurns.slice(0, -1)
       : transcriptTurns;
@@ -3033,15 +3059,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
             ) : null
           }
         />
-        {streamLoading ? (
-          <div
-            className="mt-3 flex items-center gap-2 pl-1 text-text-muted"
-            role="status"
-            aria-live="polite"
-          >
-            <MoonSpinner label="正在等待回复…" />
-          </div>
-        ) : null}
       </>
     );
   };

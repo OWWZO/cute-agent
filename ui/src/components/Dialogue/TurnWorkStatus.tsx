@@ -211,10 +211,10 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
             `连接中断，计时暂停 ${duration}`
           ) : (
             <>
-              {/* 阶段切换 200ms 交叉淡入：key 变化重播进入动画。 */}
-              <span key={stage} className="cute-stage-in inline-block">
-                {stage}
-              </span>{" "}
+              {/* 固定容器（问题 3）：不再 key={stage} 整段重播——计数/工具名
+                  变化只静默换字，cute-stage-in 只在状态行挂载时播一次。
+                  工具名 600ms 驻留合并属批次 C，本批不越界。 */}
+              <span className="cute-stage-in inline-block">{stage}</span>{" "}
               {duration}
               {idleHint ? (
                 <span className="text-foreground-subtle"> · {idleHint}</span>

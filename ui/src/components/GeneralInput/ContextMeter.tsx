@@ -28,12 +28,26 @@ import {
 type Props = {
   usage?: ContextMeterView | null;
   contextWindow?: number | null;
+  /**
+   * 角标数字是否允许翻滚：只在账本运行态期间为 true（与顶栏/停止按钮
+   * 同一派生，问题 2）。终答落账同帧翻假，角标数字静默落定，不再
+   * 在运行态撤下后还翻 0.8 秒。点开的大面板不受此限（批次 C 再收角标）。
+   */
+  animateDigits?: boolean;
 };
 
-function Roll({ text, up }: { text: string; up: boolean }) {
+function Roll({
+  text,
+  up,
+  animate = true,
+}: {
+  text: string;
+  up: boolean;
+  animate?: boolean;
+}) {
   const { reduce } = useMotionConfig();
-  // reduced：数字直接静态呈现，不滚动、不模糊、不交错。
-  if (reduce) {
+  // reduced 或运行态已收口：数字直接静态呈现，不滚动、不模糊、不交错。
+  if (reduce || !animate) {
     return (
       <span className="ctx-roll" aria-hidden="true">
         {text}
@@ -87,7 +101,11 @@ function segmentCorners(first: boolean, last: boolean): CSSProperties {
   };
 }
 
-export default function ContextMeter({ usage, contextWindow }: Props) {
+export default function ContextMeter({
+  usage,
+  contextWindow,
+  animateDigits = true,
+}: Props) {
   const [compact, setCompact] = useState(false);
   const [hot, setHot] = useState<string | null>(null);
 
@@ -149,8 +167,9 @@ export default function ContextMeter({ usage, contextWindow }: Props) {
                     strokeDashoffset={ringCircumference * (1 - usedRatio)}
                     transform="rotate(-90 9 9)"
                     style={{
-                      transition:
-                        "stroke-dashoffset var(--duration-base) var(--ease-out)",
+                      transition: animateDigits
+                        ? "stroke-dashoffset var(--duration-base) var(--ease-out)"
+                        : "none",
                     }}
                   />
                 </svg>
@@ -160,6 +179,7 @@ export default function ContextMeter({ usage, contextWindow }: Props) {
                   <Roll
                     text={formatPercent(max > 0 ? used / max : 0)}
                     up={up}
+                    animate={animateDigits}
                   />
                 </span>
               </button>

@@ -141,17 +141,64 @@ export function isTurnRunSettled(
 }
 
 /**
- * 运行态唯一收口：canonical 快照就绪、服务端不再允许停止、最后一轮已终态。
+ * 运行态唯一收口：canonical 快照就绪且最后一轮已终态。
  *
- * <p>不读取任何旧控制壳；后台唤醒 notice 丢失时，
- * 只要快照收敛到这里，加载球也必须落下。</p>
+ * <p>不再要求 `control.canStop` 先翻假：终答行落账与 control 快照是两帧，
+ * canStop 迟到约 0.8 秒时界面还在说「正在推进」、留着停止按钮（动效审计
+ * 问题 2）。账本 run 终态本身就是权威事实，canStop 只决定停止/注入按钮
+ * 此刻可不可用，不参与「这一轮在不在跑」的判断。</p>
  */
 export function resolveCanonicalRunSettled(options: {
   ready: boolean;
-  canStop: boolean;
   lastTurn?: Pick<TurnRenderUnit, "status" | "runStatus">;
 }): boolean {
-  return options.ready && !options.canStop && isTurnRunSettled(options.lastTurn);
+  return options.ready && isTurnRunSettled(options.lastTurn);
+}
+
+/**
+ * 用户可见的「这一轮在不在跑」唯一派生（动效批次 A，问题 2/3）。
+ *
+ * <p>顶栏状态点、轮次状态行、月相、停止按钮、发送↔停止互换、
+ * ContextMeter 翻滚全部只认这一份，不再各自直连 `streamLoading` /
+ * `control.canStop` 快照——两套状态源交接的窗口期就是终答已出、
+ * 运行态还挂着的根因。判定顺序：</p>
+ * <ul>
+ *   <li>本地已提交、账本还没对账（pending submit）→ 在跑，这是提交
+ *       动作本身的事实，不是前端猜终态；</li>
+ *   <li>最后一轮账本终态 → 不在跑，哪怕 canStop / streamLoading
+ *       快照还没跟上（同一帧收口）；</li>
+ *   <li>最后一轮 RUNNING / WAITING_INPUT → 在跑（等待确认与运行的
+ *       区分由调用方另行表达，审批界面不变）；</li>
+ *   <li>还没有任何轮次（首发/恢复）→ 有 control 快照时只认 canStop
+ *       （canStop=false 时不许被迟到的 streamLoading 拉回 busy）；
+ *       连快照都没有时才退回 streamLoading。</li>
+ * </ul>
+ */
+export function resolveRunPresenceActive(options: {
+  lastTurn?: Pick<TurnRenderUnit, "status" | "runStatus">;
+  canStop: boolean;
+  hasControlSnapshot: boolean;
+  streamLoading: boolean;
+  hasPendingSubmit: boolean;
+}): boolean {
+  if (options.hasPendingSubmit) {
+    return true;
+  }
+  if (options.lastTurn) {
+    if (isTurnRunSettled(options.lastTurn)) {
+      return false;
+    }
+    if (
+      options.lastTurn.status === "RUNNING" ||
+      options.lastTurn.status === "WAITING_INPUT"
+    ) {
+      return true;
+    }
+    return options.canStop;
+  }
+  return options.hasControlSnapshot
+    ? options.canStop
+    : options.streamLoading;
 }
 
 export type CachedTurnRenderUnit = {
