@@ -1978,11 +1978,13 @@ const ConversationSidebar = memo(function ConversationSidebar(
 
   // 双层交叉淡入：完整栏固定宽靠左裁剪、图标栏固定 64px，两层
   // opacity 互换；关（收缩）走 panelClose 一档、开走 slow 一档，
-  // 曲线统一 ease-drawer，与 Home 外层宽度过渡同节奏。非激活层
-  // inert + aria-hidden + pointer-events-none，不抢焦点与点击。
+  // 曲线统一 ease-drawer。动效批次 D 后 Home 外层宽度瞬时到位
+  // （主区不逐帧重排），过渡感只由这层交叉淡入承担；reduced
+  // 下淡入也停，瞬时切换。非激活层 inert + aria-hidden +
+  // pointer-events-none，不抢焦点与点击。
   const layerClassName = (active: boolean) =>
     cn(
-      "absolute inset-y-0 left-0 transition-opacity ease-[var(--ease-drawer)]",
+      "absolute inset-y-0 left-0 transition-opacity ease-[var(--ease-drawer)] motion-reduce:transition-none",
       effectiveCollapsed
         ? "duration-[var(--duration-panel-close)]"
         : "duration-[var(--duration-slow)]",

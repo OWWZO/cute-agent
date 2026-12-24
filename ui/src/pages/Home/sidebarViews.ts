@@ -70,3 +70,24 @@ export const buildHomeViewPath = (view: SidebarView): string => {
   const searchParams = new URLSearchParams({ [VIEW_QUERY_KEY]: view });
   return `${ROUTES.HOME}?${searchParams.toString()}`;
 };
+
+/**
+ * 工作区视图保活上限（动效批次 D）：已访问视图保留挂载切插槽，
+ * 保滚动与内部状态；只留 N 个，超限淘汰最早挂载者（卸载），
+ * 避免 9 个视图的定时器/监听/内存无限累积。对话视图不在此列，
+ * 由 Home 常驻插槽单独保活。
+ * 顺序必须稳定：回访不重排——重排会移动插槽 DOM 节点，
+ * 浏览器随即重置其后代滚动位置，保活就白做了（ego 实测）。
+ */
+export const MAX_KEPT_WORKSPACE_VIEWS = 4;
+
+export function nextKeptWorkspaceViews(
+  kept: readonly SidebarView[],
+  view: SidebarView,
+  max: number = MAX_KEPT_WORKSPACE_VIEWS
+): SidebarView[] {
+  if (view === DEFAULT_SIDEBAR_VIEW || kept.includes(view)) {
+    return [...kept];
+  }
+  return [...kept, view].slice(-max);
+}

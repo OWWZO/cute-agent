@@ -57,28 +57,44 @@ function CardShell(props: {
   className: string;
   children: ReactNode;
 }) {
-  // 嵌入场景由调用方接管选择，独立页面则使用新窗口路由跳转。
-  if (props.onSelect) {
-    return (
-      <button
-        type="button"
-        onClick={props.onSelect}
-        className={props.className}
-      >
-        {props.children}
-      </button>
-    );
-  }
-
-  return (
+  // 动效批次 D：卡片默认当前页连续打开（来源与去处不断开，返回保
+  // 滚动）；Ctrl/⌘+点击走浏览器原生新窗口，右上角小图标显式新窗口。
+  // 小图标必须是主链接的兄弟节点——嵌套 <a> 不合法。
+  const newWindowLink = (
     <Link
       to={props.href}
       target="_blank"
       rel="noreferrer"
-      className={props.className}
+      aria-label="在新窗口打开"
+      className="absolute right-2 top-2 z-10 inline-flex size-7 items-center justify-center rounded-full bg-chat-surface/85 text-chat-text-soft opacity-0 shadow-sm backdrop-blur-sm transition-[opacity,color] duration-[var(--duration-feedback)] hover:text-chat-text focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-70"
     >
-      {props.children}
+      <ArrowUpRight className="h-4 w-4" aria-hidden />
     </Link>
+  );
+
+  // 嵌入场景由调用方接管选择（同页切详情），独立页面当前页路由跳转。
+  if (props.onSelect) {
+    return (
+      <div className="group relative h-full w-full">
+        <button
+          type="button"
+          onClick={props.onSelect}
+          className={props.className}
+        >
+          {props.children}
+        </button>
+        {newWindowLink}
+      </div>
+    );
+  }
+
+  return (
+    <div className="group relative h-full w-full">
+      <Link to={props.href} className={props.className}>
+        {props.children}
+      </Link>
+      {newWindowLink}
+    </div>
   );
 }
 
@@ -144,7 +160,7 @@ export default function FeaturedConversationCard(
       <CardShell
         href={href}
         onSelect={handleSelect}
-        className="group flex w-full items-stretch gap-4 rounded-xl bg-chat-surface p-3 text-left shadow-sm transition-[transform,background-color] duration-[var(--duration-base)] ease-out hover:bg-chat-surface-soft/50 hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:translate-none motion-reduce:active:scale-100 sm:gap-5 sm:p-4"
+        className="flex h-full w-full items-stretch gap-4 rounded-xl bg-chat-surface p-3 text-left shadow-sm transition-[transform,background-color] duration-[var(--duration-base)] ease-out hover:bg-chat-surface-soft/50 hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:translate-none motion-reduce:active:scale-100 sm:gap-5 sm:p-4"
       >
         <div
           className={`relative h-20 w-20 shrink-0 overflow-hidden rounded-md sm:h-24 sm:w-28 ${PLACEHOLDER_GRADIENT}`}
@@ -166,10 +182,9 @@ export default function FeaturedConversationCard(
 
         <div className="min-w-0 flex-1 py-0.5">
           <div className="flex items-start justify-between gap-3">
-            <h3 className="line-clamp-1 text-ui-lg font-semibold text-chat-text">
+            <h3 className="line-clamp-1 pr-8 text-ui-lg font-semibold text-chat-text">
               {card.title}
             </h3>
-            <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-chat-text-muted opacity-0 transition group-hover:opacity-100" />
           </div>
           {showSummary ? (
             <p className="mt-1.5 line-clamp-2 text-ui-caption leading-6 text-chat-text-soft">
@@ -192,7 +207,7 @@ export default function FeaturedConversationCard(
     <CardShell
       href={href}
       onSelect={handleSelect}
-      className={`group flex h-full w-full flex-col overflow-hidden rounded-xl bg-chat-surface text-left transition-[box-shadow,transform] duration-[var(--duration-base)] ease-out hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:translate-none motion-reduce:active:scale-100 ${surfaceClass}`}
+      className={`flex h-full w-full flex-col overflow-hidden rounded-xl bg-chat-surface text-left transition-[box-shadow,transform] duration-[var(--duration-base)] ease-out hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:translate-none motion-reduce:active:scale-100 ${surfaceClass}`}
     >
       <div className={`relative aspect-[16/5] overflow-hidden ${PLACEHOLDER_GRADIENT}`}>
         {card.coverUrl ? (
@@ -207,10 +222,9 @@ export default function FeaturedConversationCard(
       <div className="flex flex-1 flex-col gap-3 p-5">
         <div className="space-y-2">
           <div className="flex items-start justify-between gap-2">
-            <h3 className="line-clamp-2 text-ui-lg font-semibold leading-snug text-chat-text">
+            <h3 className="line-clamp-2 pr-8 text-ui-lg font-semibold leading-snug text-chat-text">
               {card.title}
             </h3>
-            <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-chat-text-muted opacity-0 transition group-hover:opacity-100" />
           </div>
           {showSummary ? (
             <p className="line-clamp-3 text-ui-caption leading-6 text-chat-text-soft">

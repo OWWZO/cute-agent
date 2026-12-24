@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -10,7 +10,10 @@ import {
 import { setAuthSession } from "@/stores/auth";
 import { normalizeReturnUrl, ROUTES } from "@/router/routes";
 
+import Loading from "@/components/ActionPanel/Loading";
+import { InlineError } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { SpinnerSlot } from "@/components/ui/spinner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import "./liquid-glass.css";
@@ -37,12 +40,23 @@ export default function LiquidGlassAuth({ mode }: LiquidGlassAuthProps) {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  // 登录成功到首页 chunk 到位之间的挂起态：覆盖层明确反馈，
+  // 不停留在旧表单装没反应（动效批次 D）。
+  const [isEntering, setIsEntering] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const isRegister = mode === "register";
   const returnUrl = normalizeReturnUrl(searchParams.get("returnUrl"));
+
+  // 注册成功跳登录是同组件换 mode，挂起/加载态必须复位，
+  // 否则登录表单按钮会卡在「登录中」。
+  useEffect(() => {
+    setIsLoading(false);
+    setIsEntering(false);
+    setErrorMessage("");
+  }, [mode]);
 
   const inputClassName =
     "h-11 border-white/40 bg-white/10 placeholder:text-card-foreground/50 text-card-foreground focus-visible:bg-white/15";
@@ -58,6 +72,15 @@ export default function LiquidGlassAuth({ mode }: LiquidGlassAuthProps) {
 
     setIsLoading(true);
 
+    // 成功离开登录页：先亮覆盖层并预载 Home chunk 再跳转，
+    // URL 变化与画面变化之间不再有旧表单停留窗口；预载失败
+    // 也照常跳，路由 Suspense 的品牌 Loading 兜底。
+    const enterApp = async () => {
+      setIsEntering(true);
+      await import("@/pages/Home").catch(() => undefined);
+      navigate(returnUrl, { replace: true });
+    };
+
     try {
       if (isRegister) {
         const payload: RegisterPayload = {
@@ -69,7 +92,7 @@ export default function LiquidGlassAuth({ mode }: LiquidGlassAuthProps) {
         if (session?.accessToken) {
           setAuthSession(session.accessToken, session.user ?? null);
           await loadCurrentUser().catch(() => undefined);
-          navigate(returnUrl, { replace: true });
+          await enterApp();
           return;
         }
         navigate(buildAuthPath(ROUTES.LOGIN, returnUrl, true), {
@@ -80,8 +103,9 @@ export default function LiquidGlassAuth({ mode }: LiquidGlassAuthProps) {
 
       await authApi.login({ loginName: loginName.trim(), password });
       await loadCurrentUser().catch(() => undefined);
-      navigate(returnUrl, { replace: true });
+      await enterApp();
     } catch (error) {
+      setIsEntering(false);
       setErrorMessage(getErrorMessage(error));
     } finally {
       setIsLoading(false);
@@ -152,16 +176,9 @@ export default function LiquidGlassAuth({ mode }: LiquidGlassAuthProps) {
           ) : null}
 
           {errorMessage ? (
-            <div
-              className="rounded-xl px-4 py-3 text-sm font-sans"
-              style={{
-                background: "rgba(185, 28, 28, 0.22)",
-                border: "1px solid rgba(255, 255, 255, 0.5)",
-                color: "oklch(0.3 0.12 25)",
-              }}
-            >
+            <InlineError className="rounded-xl border border-destructive/25 bg-destructive/10 px-4 py-3 font-sans">
               {errorMessage}
-            </div>
+            </InlineError>
           ) : null}
 
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -250,15 +267,19 @@ export default function LiquidGlassAuth({ mode }: LiquidGlassAuthProps) {
               type="submit"
               size="lg"
               className="w-full font-semibold"
-              disabled={isLoading}
+              disabled={isLoading || isEntering}
+              aria-busy={isLoading || isEntering || undefined}
             >
-              {isLoading
-                ? isRegister
-                  ? "提交中..."
-                  : "登录中..."
-                : isRegister
-                  ? "创建账号"
-                  : "登 录"}
+              <SpinnerSlot pending={isLoading || isEntering} />
+              {isEntering
+                ? "正在进入..."
+                : isLoading
+                  ? isRegister
+                    ? "提交中..."
+                    : "登录中..."
+                  : isRegister
+                    ? "创建账号"
+                    : "登 录"}
             </Button>
           </form>
 
@@ -275,6 +296,14 @@ export default function LiquidGlassAuth({ mode }: LiquidGlassAuthProps) {
           </div>
         </div>
       </div>
+
+      {isEntering ? (
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-background/60 backdrop-blur-sm">
+          <Loading loading branded delayedEnter={false} className="h-full">
+            正在进入 Cute…
+          </Loading>
+        </div>
+      ) : null}
     </div>
   );
 }

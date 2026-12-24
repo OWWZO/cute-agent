@@ -101,6 +101,7 @@ import { useRecentSessions } from "./useRecentSessions";
 import { useChannelSessionWatcher } from "./useChannelSessionWatcher";
 import { resolveChannelWatcherBindingId } from "./channelWatcherBinding";
 import {
+  nextKeptWorkspaceViews,
   readViewFromSearch,
   type SidebarView,
 } from "./sidebarViews";
@@ -144,16 +145,38 @@ const WorkspaceLoading: CuteType.FC = () => (
   <Loading loading branded className="h-full min-h-[240px]" />
 );
 
+/**
+ * 工作区视图插槽（动效批次 D）：已访问视图保活挂载，切换只切
+ * 插槽可见性（visibility，不用 display:none——后者会重启 CSS
+ * 动画并丢滚动），滚动与内部状态原样保留；非激活插槽 inert +
+ * aria-hidden + pointer-events-none，不抢焦点/点击/读屏。
+ * 进场淡入上移只在首次挂载播一次，播完摘掉 class，之后瞬切
+ * 不重播（reduced 由 motion-utilities 收口）。
+ */
 const WorkspaceContent: CuteType.FC<{
   viewKey: string;
+  active: boolean;
   children: ReactNode;
-}> = ({ viewKey, children }) => (
-  // 9 个非对话视图切换统一 160ms 淡入上移（tab-content-enter，
-  // reduced 时由 motion-utilities 收口为短淡入/无动画）。
-  <div key={viewKey} className="tab-content-enter h-full min-h-0">
-    <Suspense fallback={<WorkspaceLoading />}>{children}</Suspense>
-  </div>
-);
+}> = ({ viewKey, active, children }) => {
+  const [entered, setEntered] = useState(false);
+  return (
+    <div
+      data-workspace-slot={viewKey}
+      inert={!active ? true : undefined}
+      aria-hidden={!active || undefined}
+      onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget) {
+          setEntered(true);
+        }
+      }}
+      className={`absolute inset-0 h-full min-h-0 ${
+        active ? "visible z-10" : "invisible pointer-events-none z-0"
+      } ${entered ? "" : "tab-content-enter"}`}
+    >
+      <Suspense fallback={<WorkspaceLoading />}>{children}</Suspense>
+    </div>
+  );
+};
 
 /**
  * 退场视图的输入隔离：欢迎页 ↔ 对话页交叉淡入期间两棵树短暂共存，
@@ -368,6 +391,20 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     },
     [setSearchParams]
   );
+  // 已访问工作区视图保活（LRU 上限见 sidebarViews）：切视图只切
+  // 插槽，不整树重挂。首帧深链 ?view= 直接进保活集。
+  const [keptWorkspaceViews, setKeptWorkspaceViews] = useState<
+    SidebarView[]
+  >(() => (activeView === "chat" ? [] : [activeView]));
+  useEffect(() => {
+    setKeptWorkspaceViews((previous) =>
+      nextKeptWorkspaceViews(previous, activeView)
+    );
+  }, [activeView]);
+  const renderedWorkspaceViews =
+    activeView === "chat" || keptWorkspaceViews.includes(activeView)
+      ? keptWorkspaceViews
+      : [...keptWorkspaceViews, activeView];
   const [sidebarPanel, setSidebarPanel] = useState<"sessions" | "task-files">(
     "sessions"
   );
@@ -746,11 +783,24 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     [localRecentConversations, recentSessions]
   );
 
-  const canRenderChatView =
-    activeView === "chat" &&
-    (currentSessionCommitted ||
-      hasConversationContent(currentConversation) ||
-      inputInfo.message.length > 0);
+  // 对话插槽常驻保活（批次 D）：欢迎/对话的二选一不再看 activeView，
+  // 切去工作区视图时对话树不卸载、不翻回欢迎页，滚动与流状态保留；
+  // canRenderChatView 只管对话页激活时的外层装饰（Agent 选择器等）。
+  const hasChatViewContent =
+    currentSessionCommitted ||
+    hasConversationContent(currentConversation) ||
+    inputInfo.message.length > 0;
+  const canRenderChatView = activeView === "chat" && hasChatViewContent;
+  // 欢迎页外层滚动容器在切去工作区时 overflow 变 hidden，scrollTop
+  // 可能被钳掉；离开时记下、回来恢复（批次 D 保滚动）。
+  const contentScrollRef = useRef<HTMLDivElement>(null);
+  const welcomeScrollTopRef = useRef(0);
+  const welcomeActive = activeView === "chat" && !hasChatViewContent;
+  useEffect(() => {
+    if (welcomeActive && contentScrollRef.current) {
+      contentScrollRef.current.scrollTop = welcomeScrollTopRef.current;
+    }
+  }, [welcomeActive]);
   const { reduce: reduceMotion } = useMotionConfig();
   const composerFlipLayoutId = resolveComposerFlipLayoutId(
     composerFlipSessionId,
@@ -1695,6 +1745,43 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     [auth.status, navigate, setActiveView]
   );
 
+  const renderWorkspaceView = (view: SidebarView) => {
+    switch (view) {
+      case "mrag":
+        return <LazyWorkspaceMRag embedded />;
+      case "image-generation":
+        return (
+          <LazyWorkspaceImageGeneration
+            embedded
+            active={activeView === "image-generation"}
+          />
+        );
+      case "sub-agents":
+        return <LazySubAgentAdmin embedded />;
+      case "models":
+        return <LazyModelAdmin embedded />;
+      case "capabilities":
+        return <LazyCapabilityLibrary embedded />;
+      case "tools":
+        return (
+          <LazyToolCatalog embedded onStartToolTask={handleStartToolTask} />
+        );
+      case "featured":
+        return (
+          <LazyFeaturedConversations
+            embedded
+            initialFeaturedId={featuredEntryId}
+          />
+        );
+      case "task-review":
+        return <LazyTaskReview embedded />;
+      case "channels":
+        return <LazyChannelAdmin embedded />;
+      default:
+        return null;
+    }
+  };
+
   const sidebarSharedProps = useMemo(
     () => ({
       activeView,
@@ -1777,19 +1864,16 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
           inert={workspaceImmersive ? true : undefined}
           aria-hidden={workspaceImmersive || undefined}
           className={
-            // 宽度过渡与侧栏内双层交叉淡入同节奏：ease-drawer 曲线，
-            // 关（收缩/沉浸）走 panelClose 一档、开走 slow 一档；
-            // 内层固定宽裁剪，宽度动画不挤压内容重排；外层 layout/paint
-            // containment + will-change 把逐帧重排/重绘隔离在侧栏层内，
-            // 不与主区同层抢帧（重页面下宽度动画被长任务吃成跳变）。
-            // 任务文件面板
-            // 不进图标栏（与 ConversationSidebar 的 effectiveCollapsed
-            // 同口径），外层保持完整宽。
+            // 动效批次 D（问题 8 方案 1）：宽度瞬时到位，主区只重排
+            // 一次，不再逐帧跟随 width 动画；过渡感由侧栏内双层
+            // 交叉淡入（opacity）承担。沉浸模式同理只淡出。
+            // 任务文件面板不进图标栏（与 ConversationSidebar 的
+            // effectiveCollapsed 同口径），外层保持完整宽。
             workspaceImmersive
-              ? "cute-immersive-sidebar w-0 min-w-0 overflow-hidden opacity-0 pointer-events-none [contain:layout_paint] will-change-[width] transition-[width,opacity] duration-[var(--duration-panel-close)] ease-[var(--ease-drawer)]"
+              ? "cute-immersive-sidebar w-0 min-w-0 overflow-hidden opacity-0 pointer-events-none [contain:layout_paint] transition-opacity duration-[var(--duration-panel-close)] ease-[var(--ease-drawer)] motion-reduce:transition-none"
               : sidebarCollapsed && sidebarPanel !== "task-files"
-                ? "cute-immersive-sidebar hidden h-full w-16 shrink-0 overflow-hidden [contain:layout_paint] will-change-[width] transition-[width,opacity] duration-[var(--duration-panel-close)] ease-[var(--ease-drawer)] lg:block"
-                : "cute-immersive-sidebar hidden h-full w-[var(--apple-sidebar-width)] shrink-0 overflow-hidden [contain:layout_paint] will-change-[width] transition-[width,opacity] duration-[var(--duration-slow)] ease-[var(--ease-drawer)] lg:block"
+                ? "cute-immersive-sidebar hidden h-full w-16 shrink-0 overflow-hidden [contain:layout_paint] lg:block"
+                : "cute-immersive-sidebar hidden h-full w-[var(--apple-sidebar-width)] shrink-0 overflow-hidden [contain:layout_paint] lg:block"
           }
         >
           <ConversationSidebar
@@ -1904,52 +1988,30 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
               </div>
             </div>
           ) : null}
-          <div className={contentContainerClassName}>
-            {activeView === "mrag" ? (
-              <WorkspaceContent viewKey={activeView}>
-                <LazyWorkspaceMRag embedded />
-              </WorkspaceContent>
-            ) : activeView === "image-generation" ? (
-              <WorkspaceContent viewKey={activeView}>
-                <LazyWorkspaceImageGeneration embedded />
-              </WorkspaceContent>
-            ) : activeView === "sub-agents" ? (
-              <WorkspaceContent viewKey={activeView}>
-                <LazySubAgentAdmin embedded />
-              </WorkspaceContent>
-            ) : activeView === "models" ? (
-              <WorkspaceContent viewKey={activeView}>
-                <LazyModelAdmin embedded />
-              </WorkspaceContent>
-            ) : activeView === "capabilities" ? (
-              <WorkspaceContent viewKey={activeView}>
-                <LazyCapabilityLibrary embedded />
-              </WorkspaceContent>
-            ) : activeView === "tools" ? (
-              <WorkspaceContent viewKey={activeView}>
-                <LazyToolCatalog
-                  embedded
-                  onStartToolTask={handleStartToolTask}
-                />
-              </WorkspaceContent>
-            ) : activeView === "featured" ? (
-              <WorkspaceContent viewKey={activeView}>
-                <LazyFeaturedConversations
-                  embedded
-                  initialFeaturedId={featuredEntryId}
-                />
-              </WorkspaceContent>
-            ) : activeView === "task-review" ? (
-              <WorkspaceContent viewKey={activeView}>
-                <LazyTaskReview embedded />
-              </WorkspaceContent>
-            ) : activeView === "channels" ? (
-              <WorkspaceContent viewKey={activeView}>
-                <LazyChannelAdmin embedded />
-              </WorkspaceContent>
-            ) : (
+          <div
+            ref={contentScrollRef}
+            onScroll={() => {
+              if (welcomeActive && contentScrollRef.current) {
+                welcomeScrollTopRef.current =
+                  contentScrollRef.current.scrollTop;
+              }
+            }}
+            className={contentContainerClassName}
+          >
+            {/* 对话插槽常驻保活（批次 D）：切工作区视图只隐藏，
+                不卸载对话/欢迎树，滚动、草稿与流状态保留。 */}
+            <div
+              data-workspace-slot="chat"
+              inert={activeView !== "chat" ? true : undefined}
+              aria-hidden={activeView !== "chat" || undefined}
+              className={`absolute inset-0 h-full min-h-0 ${
+                activeView === "chat"
+                  ? "visible z-10"
+                  : "invisible pointer-events-none z-0"
+              }`}
+            >
               <AnimatePresence initial={false}>
-                {canRenderChatView ? (
+                {hasChatViewContent ? (
                   <motion.div
                     key="chat"
                     className="absolute inset-0 z-10 h-full min-h-0 w-full"
@@ -2060,7 +2122,16 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                   </motion.div>
                 )}
               </AnimatePresence>
-            )}
+            </div>
+            {renderedWorkspaceViews.map((view) => (
+              <WorkspaceContent
+                key={view}
+                viewKey={view}
+                active={activeView === view}
+              >
+                {renderWorkspaceView(view)}
+              </WorkspaceContent>
+            ))}
           </div>
         </div>
       </div>

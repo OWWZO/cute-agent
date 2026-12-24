@@ -9,7 +9,7 @@ import Layout from '@/layout/index';
 // barrel 已删除，但这里的直接 import 习惯保留 —— 同样的坑会在任何新的
 // barrel / 深层 re-export 上重现。
 import Loading from '@/components/ActionPanel/Loading';
-import { ROUTES, shouldShowProductHome } from './routes';
+import { ROUTES, shouldPlayRouteEnter, shouldShowProductHome } from './routes';
 import { useAuthStore } from '@/stores/auth';
 import RequireAuth from './RequireAuth';
 import RequireAdmin from './RequireAdmin';
@@ -139,16 +139,24 @@ if (typeof window !== 'undefined') {
 
 
 /**
- * 路由级视图进场（动效批5）：叶子路由统一 tab-content-enter
- * （feedback 160ms fade + translateY(4px)，reduced 收口见
- * motion-utilities）。key 用 pathname：同路由参数变化也重播进场。
- * 布局路由（Home/HotspotPublicLayout/HotspotAdminLayout）不包——
- * 包了会在子路由切换时连布局一起重挂；Home 内视图已有自己的进场。
+ * 路由级视图进场（动效批5，批次 D 修订）：叶子路由统一
+ * tab-content-enter（feedback 160ms fade + translateY(4px)，
+ * reduced 收口见 motion-utilities），但只在真正首次进入该路径时
+ * 播；不再用 key={pathname} 整树重挂——返回已访问路径瞬切，
+ * 不重播上浮、不销毁插槽状态。布局路由（Home/HotspotPublicLayout/
+ * HotspotAdminLayout）不包——包了会在子路由切换时连布局一起重挂；
+ * Home 内视图已有自己的进场与保活插槽。
  */
+const enteredRoutePaths = new Set<string>();
 function RouteEnter({ children }: { children: React.ReactNode }) {
   const { pathname } = useLocation();
+  const [playEnter] = React.useState(() =>
+    shouldPlayRouteEnter(pathname, enteredRoutePaths)
+  );
   return (
-    <div key={pathname} className="tab-content-enter h-full min-h-0">
+    <div
+      className={`${playEnter ? "tab-content-enter " : ""}h-full min-h-0`}
+    >
       {children}
     </div>
   );

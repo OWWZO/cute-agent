@@ -9,6 +9,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ArrowLeft, Sparkles } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 
 import FeaturedConversationCard from "@/components/FeaturedConversationCard";
@@ -37,11 +38,46 @@ export function FeaturedConversationsView(
   props: FeaturedConversationsViewProps
 ) {
   const hasCards = props.page.list.length > 0;
+  // 动效批次 D：详情返回后列表滚动位置保留。独立页与嵌入页分开记，
+  // 按页码分键；滚动时写入 sessionStorage，卡片到位后只恢复一次。
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const restoredKeyRef = useRef<string | null>(null);
+  const scrollStorageKey = `cute:featured-scroll:${props.embedded ? "embedded" : "standalone"}:${props.pageNo}`;
+  useEffect(() => {
+    if (!hasCards || restoredKeyRef.current === scrollStorageKey) {
+      return;
+    }
+    restoredKeyRef.current = scrollStorageKey;
+    try {
+      const saved = Number(
+        window.sessionStorage.getItem(scrollStorageKey) ?? 0
+      );
+      if (saved > 0 && scrollRef.current) {
+        scrollRef.current.scrollTop = saved;
+      }
+    } catch {
+      // sessionStorage 不可用只丢滚动恢复，不挡列表本身。
+    }
+  }, [hasCards, scrollStorageKey]);
+  const handleScroll = () => {
+    try {
+      window.sessionStorage.setItem(
+        scrollStorageKey,
+        String(scrollRef.current?.scrollTop ?? 0)
+      );
+    } catch {
+      // 同上：写不进不影响浏览。
+    }
+  };
   const totalFeaturedCount = props.page.total || props.page.list.length;
   const totalPages = Math.ceil(props.page.total / props.pageSize);
 
   return (
-    <div className="h-full w-full overflow-y-auto bg-chat-surface-soft text-chat-text">
+    <div
+      ref={scrollRef}
+      onScroll={handleScroll}
+      className="h-full w-full overflow-y-auto bg-chat-surface-soft text-chat-text"
+    >
       <div className="mx-auto w-full max-w-[var(--container-content)] px-5 pb-20 pt-10 sm:px-8 sm:pt-16">
         <div className="mb-10 flex items-start justify-between gap-4">
           <div className="min-w-0">
@@ -60,8 +96,6 @@ export function FeaturedConversationsView(
           {!props.embedded ? (
             <Link
               to={ROUTES.HOME}
-              target="_blank"
-              rel="noreferrer"
               className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-chat-surface-soft px-3.5 text-ui-caption font-normal text-chat-text-soft transition-colors hover:text-chat-text"
             >
               <ArrowLeft className="h-4 w-4" />

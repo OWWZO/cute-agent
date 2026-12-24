@@ -131,3 +131,15 @@ export function buildHotspotTopicPath(slug: string, page?: number) {
   }
   return ROUTES.HOTSPOT_TOPIC.replace(":slug", encodeURIComponent(slug));
 }
+
+/**
+ * 路由进场淡入只在真正首次进入该路径时播（动效批次 D）。
+ * 返回已访问路径不再重播上浮；seen 由调用方持有（模块级 Set）。
+ */
+export function shouldPlayRouteEnter(pathname: string, seen: Set<string>) {
+  if (seen.has(pathname)) {
+    return false;
+  }
+  seen.add(pathname);
+  return true;
+}

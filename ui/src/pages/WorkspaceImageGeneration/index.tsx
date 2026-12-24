@@ -39,6 +39,8 @@ import { useImageGenerationSession } from "./useImageGenerationSession";
 
 interface WorkspaceImageGenerationProps {
   embedded?: boolean;
+  /** 保活插槽是否激活（批次 D）；非激活时不接管全局 paste。 */
+  active?: boolean;
 }
 
 /**
@@ -137,7 +139,7 @@ function ImagePreviewModal({
   );
 }
 
-const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({embedded,}) => {
+const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({embedded, active = true,}) => {
   const { config, updateConfig } = useImageGenerationConfig();
   const {
     historyBatches,
@@ -165,7 +167,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
     buildMaskCompositeDataUrls,
     setBrushSize,
     setToolMode,
-  } = useImageEditor();
+  } = useImageEditor(active);
   const {
     prompt,
     setPrompt,

@@ -89,7 +89,7 @@ export async function resolveLoadedEditorImages(
 /**
  * 图片编辑器相关状态和画布副作用集中在这里，避免页面继续堆叠 DOM/Canvas 细节。
  */
-export function useImageEditor() {
+export function useImageEditor(active = true) {
   const [images, setImages] = useState<EditorImageItem[]>([]);
   const [editingImageId, setEditingImageId] = useState<string | null>(null);
   const [brushSize, setBrushSize] = useState(32);
@@ -143,6 +143,11 @@ export function useImageEditor() {
   }, []);
 
   useEffect(() => {
+    // 动效批次 D 保活后生图视图切走不卸载：全局 paste 只在视图
+    // 激活时接管，否则会劫持对话等其它视图的图片粘贴。
+    if (!active) {
+      return;
+    }
     const handlePaste = (event: ClipboardEvent) => {
       const clipboardItems = event.clipboardData?.items;
       if (!clipboardItems?.length) {
@@ -169,7 +174,7 @@ export function useImageEditor() {
 
     document.addEventListener("paste", handlePaste);
     return () => document.removeEventListener("paste", handlePaste);
-  }, [addFiles]);
+  }, [active, addFiles]);
 
   useEffect(() => {
     if (!editingImage) {

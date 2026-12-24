@@ -14,6 +14,21 @@ function hasFiles(event: DragEvent) {
 }
 
 /**
+ * 输入框是否真的在屏上（动效批次 D 保活后对话切走不卸载，
+ * 插槽 visibility:hidden + inert）。隐藏时 document 兜底必须
+ * 放行，否则在其它视图拖文件会被隐藏的输入框收走/拦下。
+ */
+function isFormVisible(form: HTMLFormElement | null) {
+  if (!form) {
+    return false;
+  }
+  if (typeof form.checkVisibility === "function") {
+    return form.checkVisibility({ visibilityProperty: true });
+  }
+  return form.offsetParent !== null;
+}
+
+/**
  * 文件拖拽：输入框内拖入给可视反馈（dragActive），框外松手由 document
  * 兜底 preventDefault —— 否则浏览器会直接打开文件顶掉当前会话页。
  * dragenter/leave 用计数防子元素间移动闪烁。
@@ -78,12 +93,12 @@ export function usePromptInputDrop(options: UsePromptInputDropOptions) {
   useEffect(() => {
     // document 兜底：globalDrop 时框外也收文件；否则只拦默认打开并提示落点。
     const onDragOver = (event: DragEvent) => {
-      if (hasFiles(event)) {
+      if (hasFiles(event) && isFormVisible(formRef.current)) {
         event.preventDefault();
       }
     };
     const onDrop = (event: DragEvent) => {
-      if (!hasFiles(event)) return;
+      if (!hasFiles(event) || !isFormVisible(formRef.current)) return;
       event.preventDefault();
       setDragActive(false);
       const form = formRef.current;

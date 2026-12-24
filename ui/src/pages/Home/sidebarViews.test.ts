@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildHomeViewPath,
   isSidebarView,
+  nextKeptWorkspaceViews,
   readViewFromSearch,
   SIDEBAR_NAV_GROUPS,
   SIDEBAR_VIEWS,
@@ -40,6 +41,22 @@ describe("sidebarViews", () => {
       "智能体",
       "会话",
     ]);
+  });
+
+  it("keeps visited workspace views in stable order, chat excluded", () => {
+    let kept = nextKeptWorkspaceViews([], "mrag");
+    kept = nextKeptWorkspaceViews(kept, "image-generation");
+    kept = nextKeptWorkspaceViews(kept, "models");
+    // 回访不重排：重排移动 DOM 节点会重置滚动（ego 实测）
+    kept = nextKeptWorkspaceViews(kept, "mrag");
+    expect(kept).toEqual(["mrag", "image-generation", "models"]);
+    kept = nextKeptWorkspaceViews(kept, "chat");
+    expect(kept).toEqual(["mrag", "image-generation", "models"]);
+    // 超上限淘汰最早挂载者
+    kept = nextKeptWorkspaceViews(kept, "tools");
+    kept = nextKeptWorkspaceViews(kept, "featured");
+    expect(kept).toEqual(["image-generation", "models", "tools", "featured"]);
+    expect(kept).not.toContain("mrag");
   });
 
   it("round-trips the channels view", () => {

@@ -6,6 +6,7 @@ import {
   buildHotspotTopicPath,
   normalizeReturnUrl,
   ROUTES,
+  shouldPlayRouteEnter,
   shouldShowProductHome,
 } from "./routes";
 
@@ -51,5 +52,15 @@ describe("hotspot routes", () => {
     expect(buildHotspotStoryPath("story-1")).toBe("/hotspot/story/story-1");
     expect(buildHotspotTopicPath("open ai", 2)).toBe("/hotspot/topics/open%20ai/page/2");
     expect(buildHotspotTopicPath("open ai")).toBe("/hotspot/topics/open%20ai");
+  });
+});
+
+describe("shouldPlayRouteEnter", () => {
+  it("同一路径只首次播进场，返回不重播", () => {
+    const seen = new Set<string>();
+    expect(shouldPlayRouteEnter("/featured-conversations", seen)).toBe(true);
+    expect(shouldPlayRouteEnter("/featured-conversations", seen)).toBe(false);
+    expect(shouldPlayRouteEnter("/login", seen)).toBe(true);
+    expect(shouldPlayRouteEnter("/login", seen)).toBe(false);
   });
 });
