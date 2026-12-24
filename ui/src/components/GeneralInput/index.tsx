@@ -44,6 +44,12 @@ import { serializeComposerPromptContexts } from "@/lib/promptContexts";
 import ComposerFooter from "./ComposerFooter";
 import { shouldShowPlanToggle } from "./composerMode";
 import { useComposerModelCatalog } from "./useComposerModelCatalog";
+import {
+  createFrameCoalescer,
+  DURATION,
+  EASE_SPRING_CSS,
+} from "@/lib/motion";
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 
 type Props = {
   sessionId: string;
@@ -110,6 +116,26 @@ export const ATTACHMENT_ACCEPT = "";
 
 /** 单条 query 最大字符数（前端硬限制） */
 export const MAX_QUERY_CHARS = 8000;
+
+/**
+ * 输入框高度大跳变才播 WAAPI 过渡（动效批6）：粘贴多行 / 发送清空 /
+ * 草稿回填这类跨多行变化平滑长高收高；单行增减（打字换行）保持
+ * 瞬时跟手，动画只会让光标行慢半拍。40px ≈ 一行半。
+ */
+export const TEXTAREA_HEIGHT_ANIMATE_MIN_DELTA_PX = 40;
+
+export function shouldAnimateTextareaHeight(input: {
+  previousHeight: number;
+  nextHeight: number;
+  reduceMotion: boolean;
+}): boolean {
+  return (
+    !input.reduceMotion &&
+    input.previousHeight > 0 &&
+    Math.abs(input.nextHeight - input.previousHeight) >
+      TEXTAREA_HEIGHT_ANIMATE_MIN_DELTA_PX
+  );
+}
 
 export function shouldHandleComposerEnter(event: {
   key: string;
@@ -252,6 +278,9 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
   const tempData = useRef<{ compositing?: boolean }>({});
   const inputShellRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const reduceMotion = usePrefersReducedMotion();
+  const textareaHeightAnimRef = useRef<Animation | null>(null);
+  const textareaAdjustedRef = useRef(false);
   const promptAttachmentsRef = useRef<PromptInputAttachmentsHandle | null>(null);
   const appliedPromptRequestRef = useRef<number | null>(null);
   const appliedAutoSubmitRef = useRef<number | null>(null);
@@ -382,19 +411,59 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
   const adjustTextareaHeight = useCallback(() => {
     const textarea = textareaRef.current;
     if (!textarea) return;
+    // 先量当前呈现高度（含 WAAPI 进行中的中间值），再取消旧动画
+    // 同步落新高度 —— 同一帧内完成，打字接管不闪跳。
+    const previousHeight = textarea.getBoundingClientRect().height;
+    textareaHeightAnimRef.current?.cancel();
+    textareaHeightAnimRef.current = null;
     textarea.style.height = "auto";
     const cap = Math.max(54, Math.floor(window.innerHeight * 0.25));
     const nextHeight = Math.min(textarea.scrollHeight, cap);
     textarea.style.height = `${nextHeight}px`;
     textarea.style.overflowY =
       textarea.scrollHeight > cap ? "auto" : "hidden";
-  }, []);
+    const isFirstAdjust = !textareaAdjustedRef.current;
+    textareaAdjustedRef.current = true;
+    if (
+      isFirstAdjust ||
+      typeof textarea.animate !== "function" ||
+      !shouldAnimateTextareaHeight({
+        previousHeight,
+        nextHeight,
+        reduceMotion,
+      })
+    ) {
+      return;
+    }
+    const animation = textarea.animate(
+      [{ height: `${previousHeight}px` }, { height: `${nextHeight}px` }],
+      {
+        duration: DURATION.dropdown * 1000,
+        easing: EASE_SPRING_CSS,
+      }
+    );
+    textareaHeightAnimRef.current = animation;
+    animation.onfinish = () => {
+      if (textareaHeightAnimRef.current === animation) {
+        textareaHeightAnimRef.current = null;
+      }
+    };
+  }, [reduceMotion]);
   useLayoutEffect(() => {
     adjustTextareaHeight();
   }, [adjustTextareaHeight, question, size]);
   useEffect(() => {
-    window.addEventListener("resize", adjustTextareaHeight);
-    return () => window.removeEventListener("resize", adjustTextareaHeight);
+    // resize 高频连发（拖窗口边）：frame coalescer 合并到每帧一次，
+    // 不逐事件量 scrollHeight 强制布局。
+    const coalescer = createFrameCoalescer<void>(() =>
+      adjustTextareaHeight()
+    );
+    const onResize = () => coalescer.schedule(undefined);
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      coalescer.cancel();
+    };
   }, [adjustTextareaHeight]);
 
   useEffect(() => {

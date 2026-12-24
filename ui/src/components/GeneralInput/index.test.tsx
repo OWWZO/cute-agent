@@ -6,6 +6,7 @@ import GeneralInput, {
   insertComposerNewline,
   MAX_QUERY_CHARS,
   resolveComposerPlaceholder,
+  shouldAnimateTextareaHeight,
   shouldHandleComposerEnter,
 } from "./index";
 
@@ -187,5 +188,15 @@ describe("resolveComposerPlaceholder", () => {
     expect(
       resolveComposerPlaceholder({ ...base, collaborationMode: "cluster" })
     ).toContain("集群");
+  });
+});
+
+describe("shouldAnimateTextareaHeight（动效批6）", () => {
+  it("单行增减瞬时跟手，大跳变才过渡，reduced 不过渡", () => {
+    expect(shouldAnimateTextareaHeight({ previousHeight: 54, nextHeight: 78, reduceMotion: false })).toBe(false);
+    expect(shouldAnimateTextareaHeight({ previousHeight: 54, nextHeight: 180, reduceMotion: false })).toBe(true);
+    expect(shouldAnimateTextareaHeight({ previousHeight: 180, nextHeight: 54, reduceMotion: false })).toBe(true);
+    expect(shouldAnimateTextareaHeight({ previousHeight: 54, nextHeight: 180, reduceMotion: true })).toBe(false);
+    expect(shouldAnimateTextareaHeight({ previousHeight: 0, nextHeight: 180, reduceMotion: false })).toBe(false);
   });
 });
