@@ -96,6 +96,15 @@ describe("浮层进场契约（动效批1）", () => {
     expect(sidebar).not.toContain("transition-[opacity,transform");
   });
 
+  it("Select animate-none 只挂 open 态，退出 animate-out 不被杀", () => {
+    const source = read("../components/ui/select.tsx");
+    expect(source).toContain(
+      "data-[state=open]:data-[align-trigger=true]:animate-none"
+    );
+    expect(source).not.toContain(" data-[align-trigger=true]:animate-none");
+    expect(source).toContain("data-closed:animate-out");
+  });
+
   it("Dialog/AlertDialog 退出 zoom 与进场同档 .97，不再 .95", () => {
     for (const rel of [
       "../components/ui/dialog.tsx",

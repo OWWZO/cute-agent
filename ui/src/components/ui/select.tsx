@@ -62,12 +62,15 @@ function SelectContent({
   sideOffset = 4,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
+  // item-aligned 打开时不播 animate-in（位置由 Radix 对齐触发器），但
+  // animate-none 只能挂 open 态：无条件挂会连 closed 的 animate-out
+  // 一起杀掉，Select 退出瞬消失。
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content
         data-slot="select-content"
         data-align-trigger={position === "item-aligned"}
-        className={cn("relative z-50 max-h-(--radix-select-content-available-height) min-w-36 origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto apple-material-menu text-popover-foreground duration-[var(--duration-dropdown)] ease-[var(--ease-out)] data-[align-trigger=true]:animate-none apple-layer-enter data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95", className )}
+        className={cn("relative z-50 max-h-(--radix-select-content-available-height) min-w-36 origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto apple-material-menu text-popover-foreground duration-[var(--duration-dropdown)] ease-[var(--ease-out)] data-[state=open]:data-[align-trigger=true]:animate-none apple-layer-enter data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95", className )}
         position={position}
         align={align}
         sideOffset={sideOffset}
