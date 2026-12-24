@@ -61,6 +61,34 @@ html:focus-within {
   }
 }
 
+/*
+ * transition-colors 覆盖全局按压的一处修复：utilities 层的 transition-colors
+ * 把 transition-property 整个换成颜色族，@layer base 全局按钮过渡里的
+ * transform/opacity/box-shadow 被挤掉，按压缩放（active scale .97）瞬跳、
+ * 焦点环 box-shadow 也无过渡。skin 层排在 utilities 之后，只给带
+ * transition-colors 的 button 把三件套补回：颜色族/opacity/box-shadow
+ * 保持 feedback 档，transform 走 press 100ms。自定义 transition-[...]
+ * 列表的按钮不在此列；带显式 duration-* 的按钮颜色时长统一到 feedback 档。
+ */
+button[class~="transition-colors"] {
+  transition:
+    color var(--duration-feedback) var(--ease-out-quart),
+    background-color var(--duration-feedback) var(--ease-out-quart),
+    border-color var(--duration-feedback) var(--ease-out-quart),
+    text-decoration-color var(--duration-feedback) var(--ease-out-quart),
+    fill var(--duration-feedback) var(--ease-out-quart),
+    stroke var(--duration-feedback) var(--ease-out-quart),
+    opacity var(--duration-feedback) var(--ease-out-quart),
+    box-shadow var(--duration-feedback) var(--ease-out-quart),
+    transform var(--duration-press) ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button[class~="transition-colors"] {
+    transition: opacity var(--duration-reduced) ease;
+  }
+}
+
 /* Cursor blink used by typewriter hero effect */
 @keyframes blink {
   0%,

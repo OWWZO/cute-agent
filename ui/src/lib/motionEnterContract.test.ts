@@ -105,6 +105,19 @@ describe("浮层进场契约（动效批1）", () => {
     expect(source).toContain("data-closed:animate-out");
   });
 
+  it("skin 层给 transition-colors 按钮兜底按压过渡（transform press 100ms）", () => {
+    const css = read("../styles/motion-utilities.css");
+    expect(css).toContain('button[class~="transition-colors"]');
+    expect(css).toContain("transform var(--duration-press) ease-out;");
+    expect(css).toContain(
+      "box-shadow var(--duration-feedback) var(--ease-out-quart),"
+    );
+    // 兜底必须在 @layer skin 内（排在 utilities 之后才压得过 transition-colors）
+    expect(css.indexOf('button[class~="transition-colors"]')).toBeGreaterThan(
+      css.indexOf("@layer skin {")
+    );
+  });
+
   it("Dialog/AlertDialog 退出 zoom 与进场同档 .97，不再 .95", () => {
     for (const rel of [
       "../components/ui/dialog.tsx",
