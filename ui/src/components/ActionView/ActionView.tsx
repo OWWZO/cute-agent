@@ -19,7 +19,13 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { AnimatePresence, motion } from "motion/react";
-import { DURATION, EASE_OUT, useMotionConfig } from "@/lib/motion";
+import {
+  DURATION,
+  EASE_OUT,
+  SPRING_SOFT,
+  useMotionConfig,
+} from "@/lib/motion";
+import { useActiveTabScrollIntoView } from "@/hooks/useActiveTabScroll";
 import {
   ArrowLeft,
   ChevronRightIcon,
@@ -376,6 +382,12 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
 
   const planRef = useRef<PlanViewAction>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
+  const { reduce } = useMotionConfig();
+  // 指示器 layoutId 按实例隔离：多个工作区面板并存时不串飞。
+  const tabIndicatorLayoutId = `workspace-tab-indicator-${useId().replace(
+    /[^a-zA-Z0-9_-]/g,
+    ""
+  )}`;
   const [openTabs, setOpenTabs] = useState<WorkspaceTab[]>(
     () => readWorkspaceTabState(workspaceStateKey).tabs
   );
@@ -1066,21 +1078,14 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
    *
    * tab 采用 ZCode 的等宽收缩（156px → 60px）后，tab 多起来时新打开的 tab 可能
    * 直接落在视野外 —— ZCode 侧栏 tab 少、没遇到这个问题，这里必须补上。
-   * 只做「刚好露出 + 8px 余量」，不做居中，避免每次点击都大幅跳动。
+   * smooth 滚入（reduced 瞬时）、落定校正见 useActiveTabScrollIntoView。
    */
-  useEffect(() => {
-    const strip = tabsRef.current;
-    if (!strip) return;
-    const active = strip.querySelector<HTMLElement>('[data-active="true"]');
-    if (!active) return;
-    const stripRect = strip.getBoundingClientRect();
-    const tabRect = active.getBoundingClientRect();
-    if (tabRect.left < stripRect.left) {
-      strip.scrollLeft -= stripRect.left - tabRect.left + 8;
-    } else if (tabRect.right > stripRect.right) {
-      strip.scrollLeft += tabRect.right - stripRect.right + 8;
-    }
-  }, [selectedKey, files.length]);
+  useActiveTabScrollIntoView(
+    tabsRef,
+    `${currentTabKey}:${files.length}`,
+    reduce,
+    '[data-active="true"]'
+  );
 
   useImperativeHandle(ref, () => {
     // 暴露给 ChatView 的命令只改变 ActionView 自己的视图状态，不把文件目录
@@ -1369,8 +1374,6 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     )
   );
 
-  const { reduce } = useMotionConfig();
-
   return (
     <motion.div
       className={cn(
@@ -1483,8 +1486,21 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.96 }}
                     transition={{
-                      duration: reduce ? DURATION.reduced : DURATION.quick,
-                      ease: EASE_OUT,
+                      // layout（开/关 tab 时其余 tab 让位）走弹簧；
+                      // 进出场的 opacity/scale 仍是短 ease。
+                      layout: reduce ? { duration: 0 } : SPRING_SOFT,
+                      opacity: {
+                        duration: reduce
+                          ? DURATION.reduced
+                          : DURATION.quick,
+                        ease: EASE_OUT,
+                      },
+                      scale: {
+                        duration: reduce
+                          ? DURATION.reduced
+                          : DURATION.quick,
+                        ease: EASE_OUT,
+                      },
                     }}
                     data-active={active ? "true" : undefined}
                     onAuxClick={(event) => {
@@ -1499,11 +1515,29 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                       // 也不会因为 hover 时 X 浮出而重新截断。
                       "cute-workspace-tab group relative flex h-7 max-w-[156px] min-w-[110px] flex-[0_1_9.75rem] items-center overflow-hidden rounded-sm border border-transparent pl-2 pr-5 transition-colors",
                       active
-                        ? "bg-selected text-foreground"
+                        ? "text-foreground"
                         : "text-foreground-subtle hover:bg-surface-hover hover:text-foreground"
                     )}
                   >
+                    {active ? (
+                      // 滑动指示器：选中底色是单块 layoutId 滑块，
+                      // 在 tab 间滑过去而不是各 tab 底色瞬切。
+                      <motion.span
+                        aria-hidden
+                        data-workspace-tab-indicator="true"
+                        layoutId={
+                          reduce ? undefined : tabIndicatorLayoutId
+                        }
+                        transition={{
+                          layout: reduce
+                            ? { duration: 0 }
+                            : SPRING_SOFT,
+                        }}
+                        className="absolute inset-0 rounded-sm bg-selected"
+                      />
+                    ) : null}
                     <TabTitleTooltip
+                      className="relative z-[1]"
                       label={display.title}
                       role="tab"
                       id={workspaceTabId(tabIndex)}
@@ -1523,7 +1557,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                       </span>
                     </TabTitleTooltip>
                     {display.diffBadge ? (
-                      <span className="shrink-0 pl-1 text-ui-sm tabular-nums text-foreground-subtle">
+                      <span className="relative z-[1] shrink-0 pl-1 text-ui-sm tabular-nums text-foreground-subtle">
                         {display.diffBadge}
                       </span>
                     ) : null}
@@ -1536,7 +1570,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                         closeTab(key);
                       }}
                       className={cn(
-                        "absolute right-1 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm text-foreground-subtle transition-opacity before:absolute before:-inset-1 before:content-[''] hover:bg-surface-hover hover:text-foreground",
+                        "absolute right-1 top-1/2 z-[1] flex size-5 -translate-y-1/2 items-center justify-center rounded-sm text-foreground-subtle transition-opacity before:absolute before:-inset-1 before:content-[''] hover:bg-surface-hover hover:text-foreground",
                         // active 的 tab 常显关闭按钮；其余 hover / 键盘聚焦时才浮出
                         active
                           ? "opacity-100"

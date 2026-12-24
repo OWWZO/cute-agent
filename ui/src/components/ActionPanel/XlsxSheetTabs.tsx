@@ -1,5 +1,8 @@
-import { useId, type KeyboardEvent } from "react";
+import { useId, useRef, type KeyboardEvent } from "react";
 import type { XlsxViewerController } from "@extend-ai/react-xlsx";
+import { motion } from "motion/react";
+import { SPRING_SOFT, useMotionConfig } from "@/lib/motion";
+import { useActiveTabScrollIntoView } from "@/hooks/useActiveTabScroll";
 import { cn } from "@/lib/utils";
 
 /**
@@ -64,6 +67,16 @@ export function focusSheetTab(
 export function XlsxSheetTabs({ controller, label, panelId }: XlsxSheetTabsProps) {
   const { activeTabIndex, setActiveTabIndex, tabs } = controller;
   const idPrefix = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const stripRef = useRef<HTMLDivElement>(null);
+  const { reduce } = useMotionConfig();
+  // 与工作区 tab 同口径：激活 sheet smooth 滚入（reduced 瞬时）、
+  // 落定校正；指示器 layoutId 按实例隔离，多预览并存不串飞。
+  useActiveTabScrollIntoView(
+    stripRef,
+    `${activeTabIndex}:${tabs.length}`,
+    reduce,
+    '[role="tab"][aria-selected="true"]'
+  );
 
   if (tabs.length <= 1) {
     return null;
@@ -92,6 +105,7 @@ export function XlsxSheetTabs({ controller, label, panelId }: XlsxSheetTabsProps
 
   return (
     <div
+      ref={stripRef}
       aria-label={label}
       className="flex min-h-0 shrink-0 gap-1 overflow-x-auto border-b border-chat-border bg-chat-surface-soft px-2 py-1"
       role="tablist"
@@ -103,9 +117,9 @@ export function XlsxSheetTabs({ controller, label, panelId }: XlsxSheetTabsProps
             aria-controls={panelId}
             aria-selected={isActive}
             className={cn(
-              "h-7 max-w-48 shrink-0 truncate rounded-md px-2 text-ui-sm transition-colors",
+              "relative h-7 max-w-48 shrink-0 rounded-md px-2 text-ui-sm transition-colors",
               isActive
-                ? "bg-chat-surface-muted font-medium text-chat-text"
+                ? "font-medium text-chat-text"
                 : "text-chat-text-soft hover:bg-chat-surface-muted hover:text-chat-text"
             )}
             id={`${idPrefix}-tab-${tabIndex}`}
@@ -117,7 +131,23 @@ export function XlsxSheetTabs({ controller, label, panelId }: XlsxSheetTabsProps
             title={tab.name}
             type="button"
           >
-            {tab.name}
+            {isActive ? (
+              // 滑动指示器：与工作区 tab 同款单块 layoutId 滑块。
+              <motion.span
+                aria-hidden
+                data-xlsx-tab-indicator="true"
+                layoutId={
+                  reduce
+                    ? undefined
+                    : `xlsx-sheet-tab-indicator-${idPrefix}`
+                }
+                transition={{
+                  layout: reduce ? { duration: 0 } : SPRING_SOFT,
+                }}
+                className="absolute inset-0 rounded-md bg-chat-surface-muted"
+              />
+            ) : null}
+            <span className="relative z-[1] block truncate">{tab.name}</span>
           </button>
         );
       })}
