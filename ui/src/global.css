@@ -941,7 +941,8 @@ body {
   .apple-dialog-enter,
   .cute-command-dialog,
   .cute-model-menu.apple-layer-enter,
-  [data-slot="tooltip-content"].apple-layer-enter,
+  /* 双类抬特异性对齐 tooltip 的 transition-duration 变体，不新增 data-slot 选择器 */
+  .apple-layer-enter.apple-layer-enter,
   .apple-layer-enter[data-state="closed"],
   .apple-dialog-enter[data-state="closed"],
   .cute-agent-tree-dialog.apple-dialog-enter {
