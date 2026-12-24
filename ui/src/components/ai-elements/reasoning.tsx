@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 import { ChevronRightIcon } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, ReactNode, RefObject } from "react";
 import {
   createContext,
   memo,
@@ -22,12 +22,15 @@ import { motion } from "motion/react";
 import { DURATION_QUICK, useEnterTransition } from "@/lib/motion";
 import { MessageResponse } from "./message";
 import { normalizeThinkingText } from "@/utils/markdown";
+import { usePinScrollOnToggle } from "@/hooks/usePinScrollOnToggle";
 
 type ReasoningContextValue = {
   isStreaming: boolean;
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
   duration: number | undefined;
+  /** 展开/收起时钉住触发行位置（pinScroll 锚点）。 */
+  headRef: RefObject<HTMLButtonElement | null>;
 };
 
 const ReasoningContext = createContext<ReasoningContextValue | null>(null);
@@ -95,7 +98,11 @@ export const Reasoning = memo(
       wasStreaming.current = isStreaming;
     }, [isStreaming, setIsOpen]);
 
+    const [headRef, pinScroll] =
+      usePinScrollOnToggle<HTMLButtonElement>();
     const handleOpenChange = (newOpen: boolean) => {
+      // 手动展开/收起钉住标题；流式自动开合走 setIsOpen 直达，不钉。
+      pinScroll({ expanding: newOpen });
       setIsOpen(newOpen);
     };
 
@@ -106,8 +113,9 @@ export const Reasoning = memo(
         isOpen,
         setIsOpen,
         duration,
+        headRef,
       }),
-      [isStreaming, isOpen, setIsOpen, duration]
+      [isStreaming, isOpen, setIsOpen, duration, headRef]
     );
 
     return (
@@ -156,11 +164,12 @@ const defaultGetThinkingMessage = (isStreaming: boolean, duration?: number) => {
 
 export const ReasoningTrigger = memo(
   ({ className, children, getThinkingMessage = defaultGetThinkingMessage, ...props }: ReasoningTriggerProps) => {
-    const { isStreaming, isOpen, duration } = useReasoning();
+    const { isStreaming, isOpen, duration, headRef } = useReasoning();
     const chevronTransition = useEnterTransition(DURATION_QUICK);
 
     return (
       <CollapsibleTrigger
+        ref={headRef}
         className={cn(
           "flex w-full items-center gap-2 rounded-md p-1.5 -m-1.5 text-ui-caption text-muted-foreground/88 transition-colors hover:bg-muted/25 hover:text-foreground/82",
           className

@@ -61,6 +61,12 @@ const resolvePlanStepTone = (status?: string) => {
   }
 };
 
+/**
+ * 步骤入场只首次：时间线虚拟列表滚动重挂载时，已见过的步骤
+ * 不再重播交错入场。模块级集合跨挂载保留，上限防无限增长。
+ */
+const seenPlanStepKeys = new Set<string>();
+
 export const PlanSection: FC<PlanSectionProps> = memo(({
   plan,
   versionLabel,
@@ -140,14 +146,26 @@ export const PlanSection: FC<PlanSectionProps> = memo(({
           const status = plan.stepStatus[index];
           const tone = resolvePlanStepTone(status);
           const stepDetail = resolvePlanStepDetail(plan, index);
+          const stepKey = `${plan.title}:${stage}-${index}`;
+          const firstEntrance = !seenPlanStepKeys.has(stepKey);
+          if (firstEntrance) {
+            if (seenPlanStepKeys.size > 500) {
+              seenPlanStepKeys.clear();
+            }
+            seenPlanStepKeys.add(stepKey);
+          }
 
           return (
             <motion.div
               key={`${stage}-${index}`}
-              initial={{
-                opacity: 0,
-                x: -6
-              }}
+              initial={
+                firstEntrance
+                  ? {
+                      opacity: 0,
+                      x: -6
+                    }
+                  : false
+              }
               animate={{
                 opacity: 1,
                 x: 0

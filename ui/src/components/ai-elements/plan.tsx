@@ -14,12 +14,15 @@ import {
 } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 import { ChevronDown } from "lucide-react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, RefObject } from "react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Shimmer } from "./shimmer";
+import { usePinScrollOnToggle } from "@/hooks/usePinScrollOnToggle";
 
 type PlanContextValue = {
   isStreaming: boolean;
+  /** 展开/收起时钉住触发按钮位置（pinScroll 锚点）。 */
+  headRef: RefObject<HTMLButtonElement | null>;
 };
 
 const PlanContext = createContext<PlanContextValue | null>(null);
@@ -55,10 +58,22 @@ export const Plan = ({
   className,
   isStreaming = false,
   children,
+  onOpenChange,
   ...props
-}: PlanProps) => (
-  <PlanContext.Provider value={{ isStreaming }}>
-    <Collapsible asChild data-slot="plan" {...props}>
+}: PlanProps) => {
+  const [headRef, pinScroll] = usePinScrollOnToggle<HTMLButtonElement>();
+  return (
+  <PlanContext.Provider value={{ isStreaming, headRef }}>
+    <Collapsible
+      asChild
+      data-slot="plan"
+      onOpenChange={(next) => {
+        // 手动展开/收起钉住标题，贴底时不被展开内容顶出视口。
+        pinScroll({ expanding: next });
+        onOpenChange?.(next);
+      }}
+      {...props}
+    >
       <Card
         className={cn(
           "gap-0 rounded-xl border-0 bg-chat-surface-soft/92 py-0 text-chat-text shadow-sm ring-0",
@@ -69,7 +84,8 @@ export const Plan = ({
       </Card>
     </Collapsible>
   </PlanContext.Provider>
-);
+  );
+};
 
 export type PlanHeaderProps = ComponentProps<typeof CardHeader>;
 
@@ -129,9 +145,12 @@ export const PlanContent = ({ className, ...props }: PlanContentProps) => (
 
 export type PlanTriggerProps = ComponentProps<typeof CollapsibleTrigger>;
 
-export const PlanTrigger = ({ className, ...props }: PlanTriggerProps) => (
+export const PlanTrigger = ({ className, ...props }: PlanTriggerProps) => {
+  const { headRef } = usePlan();
+  return (
   <CollapsibleTrigger asChild>
     <Button
+      ref={headRef}
       className={cn(
         "size-9 shrink-0 rounded-full text-chat-text-soft transition-colors hover:bg-chat-surface-muted data-[state=open]:bg-chat-surface-muted/80 [&_svg]:transition-transform data-[state=open]:[&_svg]:rotate-180",
         className
@@ -145,4 +164,5 @@ export const PlanTrigger = ({ className, ...props }: PlanTriggerProps) => (
       <span className="sr-only">展开或收起任务进度</span>
     </Button>
   </CollapsibleTrigger>
-);
+  );
+};

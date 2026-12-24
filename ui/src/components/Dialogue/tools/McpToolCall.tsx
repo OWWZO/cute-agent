@@ -29,6 +29,7 @@ import {
   looksLikeJson,
 } from "./mcpToolName";
 import { useToolCardOpen } from "./useToolCardOpen";
+import { usePinScrollOnToggle } from "@/hooks/usePinScrollOnToggle";
 import {
   McpNodeLink,
   TOOL_CONTENT_IN_CLASS,
@@ -78,6 +79,8 @@ export const McpToolCall = memo(function McpToolCall({
     Boolean(defaultExpanded && expandable)
   );
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsHeadRef, pinDetailsScroll] =
+    usePinScrollOnToggle<HTMLButtonElement>();
 
   const parametersJson = useMemo(
     () => parseToolJson(parameters),
@@ -208,10 +211,15 @@ export const McpToolCall = memo(function McpToolCall({
           <Collapsible
             className="group/details"
             open={detailsOpen}
-            onOpenChange={setDetailsOpen}
+            onOpenChange={(next) => {
+              // 调用详情展开/收起钉住触发行，贴底时标题不被顶走。
+              pinDetailsScroll({ expanding: next });
+              setDetailsOpen(next);
+            }}
           >
             <CollapsibleTrigger asChild>
               <button
+                ref={detailsHeadRef}
                 type="button"
                 className="-ml-2 inline-flex items-center gap-1 rounded-md px-2 py-1 text-ui-sm text-foreground-subtle transition-colors hover:text-foreground"
                 data-testid="mcp-call-details-trigger"

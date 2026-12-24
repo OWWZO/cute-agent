@@ -1,4 +1,4 @@
-import { useImperativeHandle, useMemo, useState } from "react";
+import { useImperativeHandle, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { ListOrdered } from "lucide-react";
 
@@ -29,6 +29,9 @@ const PlanView: CuteType.FC<{
   const { stages, stepStatus, steps } = plan || {};
 
   const [open, setOpen] = useState(false);
+  // 步骤入场只首次：Collapsible 收起卸载内容，重开重挂载时
+  // 已见过的步骤不再重播交错入场，新步骤仍有首次入场。
+  const seenStepKeysRef = useRef<Set<string>>(new Set());
 
   useImperativeHandle(ref, () => ({
     openPlanView: () => setOpen(true),
@@ -119,11 +122,16 @@ const PlanView: CuteType.FC<{
               const status = stepStatus?.[index];
               const active = status === "in_progress";
               const done = status === "completed";
+              const stepKey = `${name}-${index}`;
+              const firstEntrance = !seenStepKeysRef.current.has(stepKey);
+              if (firstEntrance) {
+                seenStepKeysRef.current.add(stepKey);
+              }
 
               return (
                 <motion.div
-                  key={`${name}-${index}`}
-                  initial={fade.initial}
+                  key={stepKey}
+                  initial={firstEntrance ? fade.initial : false}
                   animate={fade.animate}
                   transition={{
                     delay: reduce ? 0 : Math.min(index * 0.05, 0.2),
