@@ -668,8 +668,25 @@ const ConversationSidebar = memo(function ConversationSidebar(
   const renameSubmittingRef = useRef(false);
   const sessionTree = useSessionTree(sessionTreeRevision);
   const recentSessionsListRef = useRef<HTMLDivElement>(null);
+  // 收缩/展开交叉淡入期间完整栏保持挂载（固定宽裁剪），scrollTop
+  // 本就不会丢；仍显式保存/恢复，兜住任务文件面板切换等卸载路径，
+  // 展开回来落在离开时的位置而不是列表顶部。
+  const savedListScrollTopRef = useRef(0);
   const lastWheelLoadAtRef = useRef(0);
   const { reduce } = useMotionConfig();
+  // 展开回来时把会话列表 scrollTop 恢复到收缩前的位置（双层常驻时
+  // 本就未丢，这里兜住面板切换等卸载路径的显式恢复）。
+  const previousCollapsedRef = useRef(collapsed);
+  useEffect(() => {
+    const wasCollapsed = previousCollapsedRef.current;
+    previousCollapsedRef.current = collapsed;
+    if (wasCollapsed && !collapsed) {
+      const element = recentSessionsListRef.current;
+      if (element && savedListScrollTopRef.current > 0) {
+        element.scrollTop = savedListScrollTopRef.current;
+      }
+    }
+  }, [collapsed]);
 
   // 搜索结果只进模态面板，侧栏列表永远是常态全集。
   const filteredSessions = recentSessions;
@@ -713,7 +730,14 @@ const ConversationSidebar = memo(function ConversationSidebar(
     []
   );
   const handleListRef = useCallback((element: HTMLDivElement | null) => {
+    if (!element && recentSessionsListRef.current) {
+      savedListScrollTopRef.current =
+        recentSessionsListRef.current.scrollTop;
+    }
     recentSessionsListRef.current = element;
+    if (element && savedListScrollTopRef.current > 0) {
+      element.scrollTop = savedListScrollTopRef.current;
+    }
     // 触发一次重渲染，让 virtualizer 在容器挂载后拿到滚动元素
     setScrollElement(element);
   }, []);
@@ -895,6 +919,9 @@ const ConversationSidebar = memo(function ConversationSidebar(
 
   const handleRecentSessionsScroll = useCallback(() => {
     const element = recentSessionsListRef.current;
+    if (element) {
+      savedListScrollTopRef.current = element.scrollTop;
+    }
     if (
       !element ||
       !recentSessionsHasMore ||
@@ -1348,7 +1375,12 @@ const ConversationSidebar = memo(function ConversationSidebar(
   // 图标栏（P2）：双栏工作区时把侧栏收成 64px，只留高频入口与
   // 会话真实状态点；灰底与展开态同源（bg-chat-nav 实色结构面）。
   // 搜索/命令面板仍可达：放大镜直接开居中搜索模态，不必先展开侧栏。
-  if (collapsed && onToggleCollapsed && !isTaskFilesPanel) {
+  const effectiveCollapsed =
+    collapsed && !!onToggleCollapsed && !isTaskFilesPanel;
+  // 收缩/展开：图标栏与完整栏双层常驻交叉淡入（见下方 return），
+  // 这里只备好图标栏内容，不再提前 return 换树——换树会让列表卸载、
+  // scrollTop 归零，宽度动画期间内容还会被挤压重排。
+  const railContent = onToggleCollapsed ? (() => {
     const railBtn = (key: string, active: boolean) =>
       cn(
         "relative inline-flex size-10 items-center justify-center rounded-lg transition-colors",
@@ -1359,7 +1391,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
       );
     return (
       <div
-        className="flex h-full w-full min-w-0 flex-col items-center overflow-x-hidden overflow-y-auto border-r-[0.5px] border-chat-border bg-chat-nav py-2 scrollbar-thin"
+        className="flex h-full w-16 min-w-0 flex-col items-center overflow-x-hidden overflow-y-auto bg-chat-nav py-2 scrollbar-thin"
         data-sidebar-collapsed="true"
       >
         <SimpleTooltip label="展开侧栏" side="right">
@@ -1476,43 +1508,23 @@ const ConversationSidebar = memo(function ConversationSidebar(
             <LogOut className="h-[18px] w-[18px]" />
           </button>
         </SimpleTooltip>
-        <CommandPalette
-          open={paletteOpen}
-          onOpenChange={handlePaletteOpenChange}
-          commands={paletteCommands}
-          recentSessions={recentSessions}
-          searchResults={searchResults}
-          searchLoading={searchLoading}
-          searchError={searchError}
-          onSearchSessions={onSearchSessions}
-          onSelectSession={handleSelectSession}
-        />
-        <CommandPalette
-          mode="sessions"
-          open={searchPaletteOpen}
-          onOpenChange={handleSearchPaletteOpenChange}
-          commands={paletteCommands}
-          recentSessions={recentSessions}
-          searchResults={searchResults}
-          searchLoading={searchLoading}
-          searchError={searchError}
-          onSearchSessions={onSearchSessions}
-          onRetrySearch={onRetrySearch}
-          onSelectSession={handleSelectSession}
-        />
-        <KeyboardShortcutsDialog
-          open={shortcutsOpen}
-          onOpenChange={setShortcutsOpen}
-        />
       </div>
     );
-  }
+  })() : null;
 
-  return (
+  const fullContent = (
     // 侧栏用 --chat-nav 实色：它是与内容区并列的结构面，不是浮层。
     // 半透明 + 模糊只在真正浮起的层（移动端抽屉遮罩）上才有意义；
     // 侧栏套材质会因 --page-gradient 是纯白而糊成一片，丢掉与主区的层次。
-    <div className="flex h-full w-full min-w-0 flex-col overflow-x-hidden border-r-[0.5px] border-chat-border bg-chat-nav">
+    <div
+      className={cn(
+        "flex h-full min-w-0 flex-col overflow-x-hidden bg-chat-nav",
+        // 内层固定宽：外层宽度动画只裁剪不挤压，标题/行宽不重排。
+        onToggleCollapsed
+          ? "w-[var(--apple-sidebar-width)] shrink-0"
+          : "w-full border-r-[0.5px] border-chat-border"
+      )}
+    >
       {/* 顶部操作区 — Manus 侧栏风格 */}
       <div className="flex h-14 shrink-0 items-center justify-between px-4">
         <div className="text-ui-xl font-semibold tracking-[-0.02em] text-chat-text">
@@ -1874,6 +1886,13 @@ const ConversationSidebar = memo(function ConversationSidebar(
           </div>
         </>
       )}
+    </div>
+  );
+
+  // 搜索/命令面板与快捷键说明只挂一份，在双层之外：交叉淡入不复制
+  // 模态，图标栏与完整栏的入口都打开同一份。
+  const overlays = (
+    <>
       <CommandPalette
         open={paletteOpen}
         onOpenChange={handlePaletteOpenChange}
@@ -1902,6 +1921,50 @@ const ConversationSidebar = memo(function ConversationSidebar(
         open={shortcutsOpen}
         onOpenChange={setShortcutsOpen}
       />
+    </>
+  );
+
+  if (!onToggleCollapsed) {
+    // 移动抽屉没有图标栏：单层完整栏，与改造前一致。
+    return (
+      <>
+        {fullContent}
+        {overlays}
+      </>
+    );
+  }
+
+  // 双层交叉淡入：完整栏固定宽靠左裁剪、图标栏固定 64px，两层
+  // opacity 互换；关（收缩）走 panelClose 一档、开走 slow 一档，
+  // 曲线统一 ease-drawer，与 Home 外层宽度过渡同节奏。非激活层
+  // inert + aria-hidden + pointer-events-none，不抢焦点与点击。
+  const layerClassName = (active: boolean) =>
+    cn(
+      "absolute inset-y-0 left-0 transition-opacity ease-[var(--ease-drawer)]",
+      effectiveCollapsed
+        ? "duration-[var(--duration-panel-close)]"
+        : "duration-[var(--duration-slow)]",
+      active ? "opacity-100" : "pointer-events-none opacity-0"
+    );
+  return (
+    <div className="relative h-full w-full min-w-0 overflow-hidden border-r-[0.5px] border-chat-border bg-chat-nav">
+      <div
+        className={layerClassName(!effectiveCollapsed)}
+        inert={effectiveCollapsed ? true : undefined}
+        aria-hidden={effectiveCollapsed || undefined}
+        data-sidebar-layer="full"
+      >
+        {fullContent}
+      </div>
+      <div
+        className={layerClassName(effectiveCollapsed)}
+        inert={!effectiveCollapsed ? true : undefined}
+        aria-hidden={!effectiveCollapsed || undefined}
+        data-sidebar-layer="rail"
+      >
+        {railContent}
+      </div>
+      {overlays}
     </div>
   );
 });

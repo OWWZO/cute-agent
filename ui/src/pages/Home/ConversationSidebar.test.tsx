@@ -243,6 +243,44 @@ function renderSidebarWithSessions(
   );
 }
 
+describe("ConversationSidebar 收缩/展开双层", () => {
+  it("桌面双层常驻交叉淡入：完整栏固定宽裁剪、非激活层 inert", () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <ConversationSidebar
+          activeView="chat"
+          recentSessions={makeSessions(3)}
+          recentSessionsLoading={false}
+          recentSessionsLoadingMore={false}
+          recentSessionsHasMore={false}
+          searchResults={null}
+          searchLoading={false}
+          onSearchSessions={() => {}}
+          canOpenTaskFiles
+          user={null}
+          collapsed
+          onToggleCollapsed={() => {}}
+          onNewChat={() => {}}
+          onSelectSession={() => {}}
+          onLoadMoreRecentSessions={() => {}}
+          onChangeView={() => {}}
+          onManageFeaturedConversation={() => {}}
+          onLogout={() => {}}
+        />
+      </MemoryRouter>
+    );
+
+    // 图标栏与完整栏同时在 DOM（交叉淡入 + 列表不卸载保 scrollTop），
+    // 完整栏内层固定宽、收缩走 panelClose + ease-drawer。
+    expect(html).toContain('data-sidebar-layer="full"');
+    expect(html).toContain('data-sidebar-layer="rail"');
+    expect(html).toContain("w-[var(--apple-sidebar-width)]");
+    expect(html).toContain("duration-[var(--duration-panel-close)]");
+    expect(html).toContain("ease-[var(--ease-drawer)]");
+    expect(html).toContain('aria-hidden="true"');
+  });
+});
+
 describe("ConversationSidebar 虚拟化", () => {
   it("会话少时全量渲染，行为与改造前一致", () => {
     const html = renderSidebarWithSessions(makeSessions(3));
