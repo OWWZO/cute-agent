@@ -1,0 +1,19 @@
+{
+  "thresholds": {
+    "T1": 60,
+    "T1_5": 65,
+    "T2": 76
+  },
+  "classes": {
+    "ecosystem": {
+      "label": "生态与基础设施",
+      "threshold": 70
+    },
+    "leaderboard": {
+      "label": "评测榜单",
+      "threshold": 76
+    }
+  },
+  "understandFloor": 50,
+  "browseFloor": 40
+}
