@@ -1,4 +1,5 @@
-# 主构建 CI —— 架构降熵 P0 批次1（2026-12-24）
+# 主构建 CI —— 架构降熵 P0 批次1（2026-12-24）建，
+# P1 批次E（2026-12-24）三路全量测试转阻塞
 #
 # 背景：此前 push master / 改 ui、cute-tool 的 PR 不触发任何构建 workflow，
 # lint / typecheck / token 门禁 / BoundaryTest / 全量测试全靠自觉跑，
@@ -9,13 +10,19 @@
 # - 阻塞：前端 check:tokens / audit:css:check / lint / tsc / build，
 #   Java BoundaryTest。落地前已把冲红的 token/debt/css 基线重置到实测值
 #   并给 ESLint 存量 error 生成 suppressions 基线，上述检查本地全绿。
-# - 报告模式（continue-on-error，只报告不拦合并）：三套全量测试。
-#   存量失败（本地实测）：vitest 2/2361、Java 18 failures + 43 errors / 3940
-#   （app 模块多为缺 application-dev.yml / 本地 MySQL 的环境型 error）、
-#   cute-tool pytest 826 passed / 9 failed / 2 collection errors
-#   （tests/BASELINE.md 的 6 failed / 304 passed 已过期，套件已长大）。
-#   转阻塞条件：对应套件存量失败清零（或环境型失败被显式 exclude/deselect
-#   并登记理由）且在 CI 上连续一周全绿后，删掉该 step 的 continue-on-error。
+# - 全量测试（P1 批次E，2026-12-24 转阻塞）：vitest / Java 全量 /
+#   cute-tool pytest 三路存量红已在 P1 批次B/C/D 清零并本地实跑全绿
+#   （vitest 2370 passed/0 failed；Java 3923 run/0F/0E/15 skipped，
+#   含 13 类 @Ignore 环境隔离登记；pytest 868 passed/5 skipped/0 failed），
+#   本批删掉三路的 continue-on-error，任一路红即拦合并。
+#   首跑已知风险（本地 Windows 验证覆盖不到、CI ubuntu 才会暴露）：
+#   * hotspot 22 个 MySQL testcontainers 类本地无 Docker 未真跑，
+#     CI ubuntu 有 Docker 会真跑，首跑若红单独处置；
+#   * pytest POSIX 权限位用例（test_e2b_session_sync_security）
+#     Windows 跳过、ubuntu 真跑；
+#   * Windows/Ubuntu 路径分隔符与文件锁语义差异（本地文件锁类
+#     flaky 在 ubuntu 不适用，反之亦然）。
+#   首跑若红是预期报警、单独处置，不要退回报告模式。
 name: ci
 
 on:
@@ -67,11 +74,11 @@ jobs:
         env:
           # 本地实测 build 峰值约 3.8GB（terser 压缩），显式给足堆。
           NODE_OPTIONS: --max-old-space-size=4096
-      # 报告模式：存量 2 个失败（main.test.ts 超时、ToolCatalog useState
-      # 为 null）清零且 CI 连续一周全绿后删 continue-on-error 转阻塞。
-      - name: Unit tests (vitest, report-only)
+      # P1 批次B 清零存量红（2370 passed/0 failed/0 skipped），
+      # 批次E 转阻塞。if: !cancelled() 保留：前置门禁红时仍跑完
+      # 收集全量结果，但本步红会拦合并。
+      - name: Unit tests (vitest)
         if: ${{ !cancelled() }}
-        continue-on-error: true
         run: pnpm test
 
   java:
@@ -97,14 +104,15 @@ jobs:
           "-Dsurefire.failIfNoSpecifiedTests=false"
           "-Dskip.tests=false"
           "-DskipTests=false"
-      # 报告模式：failure.ignore 让 reactor 跑完所有模块收集全量结果
-      # （否则 domain 一红下游模块全被 ban）；末尾脚本汇总 surefire 报告，
-      # 有 failure/error 时本步变红（但 continue-on-error 不拦合并）。
-      # 存量失败清零（环境型失败显式 exclude 并登记）且 CI 连续一周
-      # 全绿后删 continue-on-error 转阻塞。
-      - name: Full test suite (report-only)
+      # P1 批次C 清零存量红（3923 run/0F/0E/15 skipped，13 类环境
+      # 依赖 @Ignore 登记见 docs/architecture/entropy-p1-progress.md），
+      # 批次E 转阻塞。failure.ignore 保留：让 reactor 跑完所有模块
+      # 收集全量结果（否则 domain 一红下游模块全被 ban）；末尾脚本
+      # 汇总 surefire 报告，有 failure/error 时本步变红并拦合并。
+      # 首跑风险：hotspot 22 个 MySQL testcontainers 类本地无 Docker
+      # 未真跑，CI ubuntu 有 Docker 会真跑，首跑若红单独处置。
+      - name: Full test suite
         if: ${{ !cancelled() }}
-        continue-on-error: true
         run: |
           mvn -B -ntp test \
             "-Dskip.tests=false" \
@@ -145,11 +153,10 @@ jobs:
           cache-dependency-glob: cute-tool/uv.lock
       - name: Install dependencies
         run: uv sync --frozen --group dev
-      # P1 批次D 已清零存量红：无 deselect、无 collection error
-      # 豁免，环境依赖用例在测试内显式 skip 并登记（见
-      # docs/architecture/entropy-p1-progress.md 批次D 登记表）。
-      # 仍保留报告模式：CI 连续一周全绿后删 continue-on-error
-      # 转阻塞（批次E）。
-      - name: Pytest (report-only)
-        continue-on-error: true
+      # P1 批次D 已清零存量红（868 passed/5 skipped/0 failed）：
+      # 无 deselect、无 collection error 豁免，环境依赖用例在测试内
+      # 显式 skip 并登记（见 docs/architecture/entropy-p1-progress.md
+      # 批次D 登记表）；批次E 转阻塞。首跑风险：POSIX 权限位用例
+      # Windows 跳过、ubuntu 真跑；路径/文件锁语义与本地不同。
+      - name: Pytest
         run: uv run --no-sync python -m pytest -q -p no:cacheprovider tests/

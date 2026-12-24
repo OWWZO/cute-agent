@@ -353,3 +353,88 @@ cute-tool 存量红已清零（登记隔离除外），达到转阻塞的代码�
 `continue-on-error`（批次E）。注意本地验证为 Windows，
 CI ubuntu 上 POSIX 权限位用例会真跑、Windows 文件锁 flaky
 不适用，首跑结果以 CI 为准。
+## 批次E：CI 三路全量测试转阻塞
+
+三路存量红已在批次B/C/D 清零并本地实跑全绿，本批删掉
+`.github/workflows/ci.yml` 中 vitest、Java 全量、pytest 三个
+step 的 `continue-on-error`（及 step 名里的 report-only），
+任一路红即拦合并。原定「CI 连续一周全绿再转」的一周观察期
+不再等待：目标是先达到可转阻塞状态，首跑若红是预期报警、
+单独处置，不退回报告模式。
+
+保留不变的收集全量结果机制：vitest/Java 两步的
+`if: ${{ !cancelled() }}`（前置门禁红仍跑完）、Java 全量的
+`-Dmaven.test.failure.ignore=true` + 末尾 surefire 汇总脚本
+（有 failure/error 本步变红）、surefire 报告 artifact 上传。
+
+命令与本地验证口径核对（本批逐条核）：
+
+- Java：Boundary 与全量两步均带双参数
+  `-Dskip.tests=false -DskipTests=false`，与批次C 本地全量
+  口径一致；仓库无 mvnw，CI 用 ubuntu runner 自带 mvn +
+  setup-java 的 maven 缓存（P0 既有设计）。
+- vitest：`pnpm test`（= `vitest run` 全量），与批次B 口径一致。
+- pytest：`uv run --no-sync python -m pytest -q
+  -p no:cacheprovider tests/`，无 deselect、无
+  `--continue-on-collection-errors`（批次D 已删，本批复查确认），
+  与批次D 本地口径一致（本地多带 `-rs` 只影响 skip 原因展示）。
+- 版本对齐：Java 21 = 根 pom `java.version`/
+  `maven.compiler.release` 21；Node 24 与 ui `@types/node ^24`
+  对齐（package.json 无 engines/packageManager 声明）；
+  pnpm 10 读 lockfileVersion 9.0 的 `ui/pnpm-lock.yaml`，
+  `--frozen-lockfile` 安装；Python 由 cute-tool
+  `.python-version` 钉 3.11，满足 pyproject
+  `requires-python >=3.11,<4.0`，uv 缓存键为 `cute-tool/uv.lock`。
+- YAML 语法：PyYAML 解析通过，三 job 结构完整、无残留
+  `continue-on-error`。
+
+### 首跑已知风险（本地 Windows 验证覆盖不到）
+
+- hotspot 22 个 MySQL testcontainers 类：本地无 Docker 未真跑
+  （Assume 门控，Tests run 0），CI ubuntu 有 Docker 会真跑，
+  是 Java 路首跑最大的未知数，红了单独处置。
+- pytest POSIX 权限位用例
+  （`test_e2b_session_sync_security`）：Windows 跳过、
+  ubuntu 真跑。
+- Windows/Ubuntu 路径分隔符与文件锁语义差异：本地文件锁类
+  flaky（如批次D 的 WinError 32）在 ubuntu 不适用，
+  反之 ubuntu 专属的路径/权限问题本地也测不到。
+
+## P1 汇总（批次A–E）
+
+基线 master `285130a51`，分支 `OWWZO/arch-entropy-p1`，
+各批独立提交、未 push、未合并 master。
+
+| 批次 | 内容 | 提交 |
+|---|---|---|
+| A | specs（236 文件）与 openspec（180 文件）两套入库 + 分工说明 | `653b78f18`、`4128d779b` |
+| B | vitest 存量红清零（shebang 真 bug、ToolCatalog/main.test 过期与 flaky） | `407db2294` |
+| C | Java 存量红清零（4 处真 bug、过期测试对齐、夹具化、13 类 @Ignore 隔离登记、删 15 条 surefire exclude） | `b7507933a`、`f290ad5eb`、`740604aa3`、`9e5c17524`、`476bf8457`、`6d385cc07` |
+| D | cute-tool pytest 存量红清零（MRAG 缺省真 bug、过期测试对齐、MRAG 夹具化、live opt-in 隔离、CI 去 deselect） | `ab84ff33a`、`1de05cf1e`、`696536260`、`f02daef15` |
+| E | CI 三路全量测试转阻塞 + 本汇总 | 本批提交 |
+
+三路最终数字（本地实跑，2026-12-24）：
+
+- vitest：2370 passed / 0 failed / 0 skipped。
+- Java 全量：3923 run / 0 failures / 0 errors / 15 skipped。
+- cute-tool pytest：868 passed / 5 skipped / 0 failed。
+
+隔离登记总数：Java 13 类类级 `@Ignore`（surefire 计 13
+skipped，另 `BskServeSessionTest` 既有 Assume 跳过 2 条，
+合计 15）；pytest 5 skipped（grok live 2、MRAG VLM smoke 1、
+E2B 桌面诊断 1、POSIX 权限位 1，均为显式 opt-in/平台门控）；
+vitest 0 skip。三路均无 CI deselect/exclude 藏测试。
+
+未验证项：
+
+- CI 首跑结果（本分支未 push，workflow 尚未在 GitHub 上跑过）。
+- hotspot 22 个 MySQL testcontainers 类在有 Docker 环境的
+  真跑结果（本地无 Docker，见批次C 登记）。
+- pytest POSIX 权限位用例在 ubuntu 的真跑结果。
+
+合并后待王定：
+
+- push 时机（push master 或开 PR 即激活转阻塞后的 CI，
+  首跑红按上面风险清单单独处置）。
+- worktree `arch-entropy-p1` 与分支 `OWWZO/arch-entropy-p1`
+  合并后的去留。
