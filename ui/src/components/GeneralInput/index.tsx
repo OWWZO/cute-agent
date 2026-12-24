@@ -18,7 +18,6 @@ import {
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { Clock3, Zap } from "lucide-react";
 import {
   resolveAdjacentPromptPlaceholder,
   type PromptSelectionRequest,
@@ -892,63 +891,6 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
                 </button>
               </div>
             ) : null}
-            {busy ? (
-              <div
-                className="flex flex-wrap items-center gap-2 px-3 pb-1"
-                data-testid="composer-delivery-mode"
-                role="group"
-                aria-label="发送方式"
-              >
-                <div className="relative flex w-[200px] items-center rounded-full bg-surface-sunken p-[2px]">
-                  <span
-                    aria-hidden
-                    className="absolute inset-y-[2px] left-[2px] w-[calc(50%-2px)] rounded-full bg-surface-raised shadow-[0_1px_4px_rgba(0,0,0,0.12),0_0_0_0.5px_rgba(0,0,0,0.04)] transition-transform duration-[var(--duration-base)] [transition-timing-function:cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
-                    style={{
-                      transform:
-                        effectiveDeliveryMode === "queue"
-                          ? "translateX(100%)"
-                          : "translateX(0)",
-                    }}
-                  />
-                  <button
-                    type="button"
-                    aria-pressed={effectiveDeliveryMode === "guide"}
-                    disabled={hasAnyAsset || !onInject}
-                    onClick={() => setDeliveryMode("guide")}
-                    className={cn(
-                      "relative z-10 flex flex-1 items-center justify-center gap-1 rounded-full px-3 py-1 text-ui-sm transition-colors duration-[var(--duration-base)] disabled:cursor-not-allowed disabled:opacity-40",
-                      effectiveDeliveryMode === "guide"
-                        ? "font-semibold text-foreground"
-                        : "text-foreground-subtle hover:text-foreground"
-                    )}
-                  >
-                    <Zap className="size-3.5" strokeWidth={2} />
-                    立即指导
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={effectiveDeliveryMode === "queue"}
-                    onClick={() => setDeliveryMode("queue")}
-                    className={cn(
-                      "relative z-10 flex flex-1 items-center justify-center gap-1 rounded-full px-3 py-1 text-ui-sm transition-colors duration-[var(--duration-base)]",
-                      effectiveDeliveryMode === "queue"
-                        ? "font-semibold text-foreground"
-                        : "text-foreground-subtle hover:text-foreground"
-                    )}
-                  >
-                    <Clock3 className="size-3.5" strokeWidth={2} />
-                    本轮后排队
-                  </button>
-                </div>
-                <span className="text-ui-sm text-foreground-subtle">
-                  {hasAnyAsset
-                    ? "带附件默认排队，本轮结束后发送"
-                    : effectiveDeliveryMode === "guide"
-                      ? "发送后立即作为指导送达当前任务"
-                      : "保存在本机，本轮结束后自动发送"}
-                </span>
-              </div>
-            ) : null}
             {submitBlockMessage ? (
               <InlineError className="px-3 pb-1 text-ui-sm text-danger">
                 {submitBlockMessage}
@@ -1008,6 +950,15 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
             subAgentCount={subAgentCount}
             subAgentRunningCount={subAgentRunningCount}
             onOpenSubAgents={onOpenSubAgents}
+            deliveryMode={effectiveDeliveryMode}
+            onDeliveryModeChange={setDeliveryMode}
+            deliveryGuideDisabledReason={
+              hasAnyAsset
+                ? "带附件默认排队，本轮结束后发送"
+                : !onInject
+                  ? "当前任务不支持立即指导"
+                  : null
+            }
           />
         </PromptInput>
       </div>

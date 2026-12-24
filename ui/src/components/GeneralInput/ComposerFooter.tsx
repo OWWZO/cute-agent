@@ -21,6 +21,9 @@ import AgentBrowserChip from "./AgentBrowserChip";
 import BrowserRelayChip from "./BrowserRelayChip";
 import { shouldShowPlanToggle } from "./composerMode";
 import ContextMeter, { type ContextMeterView } from "./ContextMeter";
+import DeliveryModePicker, {
+  type DeliveryMode,
+} from "./DeliveryModePicker";
 import ModelPicker from "./ModelPicker";
 import SubAgentsChip from "./SubAgentsChip";
 import ThinkingToggle, { type ThinkingEffort } from "./ThinkingToggle";
@@ -58,6 +61,10 @@ export type ComposerFooterProps = {
   onOpenSubAgents?: () => void;
   /** 真实发送成功序号，变化时发送键播一次 morph。 */
   sentPulse?: number;
+  /** busy 时发送方式（立即指导 / 本轮后排队），选择器在右侧发送键旁。 */
+  deliveryMode: DeliveryMode;
+  onDeliveryModeChange: (mode: DeliveryMode) => void;
+  deliveryGuideDisabledReason?: string | null;
 };
 
 const toolBtnClassName = (active?: boolean, disabled?: boolean) =>
@@ -98,6 +105,9 @@ export default function ComposerFooter({
   subAgentRunningCount,
   onOpenSubAgents,
   sentPulse = 0,
+  deliveryMode,
+  onDeliveryModeChange,
+  deliveryGuideDisabledReason,
 }: ComposerFooterProps) {
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [thinkingMenuOpen, setThinkingMenuOpen] = useState(false);
@@ -273,6 +283,14 @@ export default function ComposerFooter({
       </PromptInputTools>
 
       <PromptInputTools className="cute-composer-tools cute-composer-tools-right ml-auto shrink-0 items-center self-end">
+        {busy ? (
+          <DeliveryModePicker
+            mode={deliveryMode}
+            onChange={onDeliveryModeChange}
+            guideDisabledReason={deliveryGuideDisabledReason}
+            disabled={disabled}
+          />
+        ) : null}
         <ContextMeter usage={contextUsage} contextWindow={contextWindow} />
         {busy && onStop ? (
           <Tooltip>
