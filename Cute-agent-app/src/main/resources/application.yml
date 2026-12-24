@@ -55,6 +55,11 @@ management:
         include: health,info,metrics,prometheus
 
 cute:
+  tool:
+    # Java -> cute-tool 全局 HMAC 共享密钥（Python 侧同名环境变量）；
+    # 未配时回退 cute.events.internal-secret，两者都空则不签名，
+    # cute-tool 侧仅放行 loopback。容器/跨机部署必配。
+    shared-secret: "${CUTE_TOOL_SHARED_SECRET:}"
   file-artifact:
     local-file-mode: register
     allowed-root: "{repoRoot}/cute-tool/skilloutput"

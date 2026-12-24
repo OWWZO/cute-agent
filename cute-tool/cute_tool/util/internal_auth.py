@@ -33,6 +33,23 @@ class InternalAuthError(RuntimeError):
 
 
 def get_internal_secret() -> str:
+    """shell completion 控制面密钥：与全局共享密钥同源，避免两套签名头打架。
+
+    优先 CUTE_TOOL_SHARED_SECRET，未配时回退既有 CUTE_INTERNAL_EVENT_SECRET，
+    这样只配了旧变量的部署升级后全局鉴权自动生效、Java 侧也用同一回退。
+    """
+    return get_shared_secret()
+
+
+def get_shared_secret() -> str:
+    """Java -> cute-tool 全局共享密钥（CUTE_TOOL_SHARED_SECRET）。
+
+    未配时回退 CUTE_INTERNAL_EVENT_SECRET（既有内部事件共享密钥）；
+    两者都空表示未配置鉴权，此时中间件只放行 loopback 来源。
+    """
+    shared = (os.getenv("CUTE_TOOL_SHARED_SECRET") or "").strip()
+    if shared:
+        return shared
     return (os.getenv("CUTE_INTERNAL_EVENT_SECRET") or "").strip()
 
 
@@ -142,3 +159,196 @@ def require_internal_signature(
             "internal signature verification failed",
             401,
         )
+
+HEADER_BODY_MODE = "X-Cute-Body-Mode"
+BODY_MODE_UNSIGNED = "unsigned"
+
+# 浏览器直连的文件预览/下载（UI 以 <img>/链接形式加载，无法带签名头）；
+# 路径含 session 作用域，仅 GET 只读。残余风险见架构降熵 P0 批次3 汇报。
+_EXEMPT_GET_PREFIXES = ("/v1/file_tool/download/", "/v1/file_tool/preview/")
+
+
+def build_signed_headers(
+    method: str,
+    path_with_query: str,
+    body: bytes = b"",
+    *,
+    secret: str | None = None,
+    unsigned_body: bool = False,
+) -> dict[str, str]:
+    """为 Python 内部自调用（oss_utils / init_db）生成签名头；未配密钥返回空。"""
+    import uuid
+
+    resolved = get_shared_secret() if secret is None else secret.strip()
+    if not resolved:
+        return {}
+    timestamp = str(int(time.time()))
+    nonce = uuid.uuid4().hex
+    signature = compute_signature(
+        resolved,
+        method,
+        path_with_query,
+        timestamp,
+        nonce,
+        b"" if unsigned_body else body,
+    )
+    headers = {
+        HEADER_TIMESTAMP: timestamp,
+        HEADER_NONCE: nonce,
+        HEADER_SIGNATURE: signature,
+    }
+    if unsigned_body:
+        headers[HEADER_BODY_MODE] = BODY_MODE_UNSIGNED
+    return headers
+
+
+def is_loopback_host(host: str | None) -> bool:
+    if not host:
+        return False
+    normalized = host.strip().strip("[]").lower()
+    if normalized == "localhost":
+        return True
+    import ipaddress
+
+    try:
+        return ipaddress.ip_address(normalized).is_loopback
+    except ValueError:
+        return False
+
+
+class CuteToolAuthMiddleware:
+    """cute-tool 全局 HMAC 鉴权（纯 ASGI，避免 BaseHTTPMiddleware 缓冲流式上传）。
+
+    - 配置了共享密钥：所有请求强制验签（loopback 不豁免，防本机其他进程冒用；
+      Java 侧拦截器统一签名，联调链路不受影响）。
+    - 未配置密钥：只放行 loopback 来源，非 loopback 403；启动时另有告警日志。
+    - 豁免：/health（探针）、OPTIONS（CORS 预检不执行工具）、
+      GET 文件 preview/download（浏览器直连，见 _EXEMPT_GET_PREFIXES）。
+    - multipart / X-Cute-Body-Mode: unsigned 的流式 body 无法在发送前预签
+      body hash，签名只绑定 method+path+timestamp+nonce（body 完整性不覆盖，
+      仍须持有密钥才能伪造）；其余请求签名绑定完整 body。
+    - nonce 去重为进程内存储：多 worker 时跨 worker 重放窗口为时间窗（300s），
+      与既有 shell completion 鉴权同一限制。
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        method = str(scope.get("method") or "").upper()
+        path = str(scope.get("path") or "")
+        if self._is_exempt(method, path):
+            await self.app(scope, receive, send)
+            return
+        secret = get_shared_secret()
+        if not secret:
+            client = scope.get("client") or (None, None)
+            if is_loopback_host(client[0] if client else None):
+                await self.app(scope, receive, send)
+            else:
+                logger.warning(
+                    "[cute-tool-auth] rejected non-loopback request without "
+                    "configured secret method={} path={} client={}",
+                    method, path, client[0] if client else None,
+                )
+                await self._reject(
+                    send, 403, "CUTE_TOOL_AUTH_NOT_CONFIGURED",
+                    "cute-tool shared secret is not configured; "
+                    "only loopback clients are allowed",
+                )
+            return
+        headers = {
+            key.decode("latin-1").lower(): value.decode("latin-1")
+            for key, value in scope.get("headers") or []
+        }
+        query = (scope.get("query_string") or b"").decode("latin-1")
+        path_with_query = f"{path}?{query}" if query else path
+        unsigned_body = (
+            headers.get(HEADER_BODY_MODE.lower()) == BODY_MODE_UNSIGNED
+            or headers.get("content-type", "").lower().startswith("multipart/form-data")
+        )
+        if unsigned_body:
+            verified = verify_signature(
+                secret, method, path_with_query,
+                headers.get(HEADER_TIMESTAMP.lower()),
+                headers.get(HEADER_NONCE.lower()),
+                headers.get(HEADER_SIGNATURE.lower()),
+                b"", get_timestamp_window_seconds(),
+            )
+            if not verified:
+                await self._reject_unauthorized(send, method, path_with_query)
+                return
+            scope["cute_tool_auth_verified"] = True
+            await self.app(scope, receive, send)
+            return
+        body, replay_receive = await self._buffer_body(receive)
+        verified = verify_signature(
+            secret, method, path_with_query,
+            headers.get(HEADER_TIMESTAMP.lower()),
+            headers.get(HEADER_NONCE.lower()),
+            headers.get(HEADER_SIGNATURE.lower()),
+            body, get_timestamp_window_seconds(),
+        )
+        if not verified:
+            await self._reject_unauthorized(send, method, path_with_query)
+            return
+        # 路由层（如 shell completion）据此跳过二次验签，避免 nonce 被判重放。
+        scope["cute_tool_auth_verified"] = True
+        await self.app(scope, replay_receive, send)
+
+    @staticmethod
+    def _is_exempt(method: str, path: str) -> bool:
+        if path == "/health" or method == "OPTIONS":
+            return True
+        return method == "GET" and path.startswith(_EXEMPT_GET_PREFIXES)
+
+    @staticmethod
+    async def _buffer_body(receive):
+        chunks: list[bytes] = []
+        while True:
+            message = await receive()
+            if message.get("type") == "http.disconnect":
+                break
+            chunks.append(message.get("body") or b"")
+            if not message.get("more_body"):
+                break
+        body = b"".join(chunks)
+        sent = False
+
+        async def replay_receive():
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            return {"type": "http.disconnect"}
+
+        return body, replay_receive
+
+    async def _reject_unauthorized(self, send, method: str, path_with_query: str):
+        logger.warning(
+            "[cute-tool-auth] rejected method={} path={}", method, path_with_query
+        )
+        await self._reject(
+            send, 401, "CUTE_TOOL_AUTH_FAILED",
+            "cute-tool signature verification failed",
+        )
+
+    @staticmethod
+    async def _reject(send, status: int, error_code: str, message: str):
+        import json
+
+        payload = json.dumps(
+            {"code": status, "message": message, "errorCode": error_code}
+        ).encode("utf-8")
+        await send({
+            "type": "http.response.start",
+            "status": status,
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(payload)).encode("ascii")),
+            ],
+        })
+        await send({"type": "http.response.body", "body": payload})

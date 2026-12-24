@@ -8,6 +8,7 @@ import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.wwz.ai.application.agent.events.EventIngestApplicationService;
 import org.wwz.ai.domain.agent.adapter.port.RemoteHttpRequest;
@@ -37,6 +38,10 @@ public class ShellCompletionWatcher {
     private final CuteRuntimeDependencies dependencies;
     private final EventIngestApplicationService eventIngestService;
     private final EventGatewayProperties properties;
+
+    /** cute-tool 全局共享密钥；与 Python 侧同一优先级：shared 优先、internal 回退。 */
+    @Value("${cute.tool.shared-secret:}")
+    private String cuteToolSharedSecret;
 
     private volatile boolean running = true;
     private Thread worker;
@@ -78,7 +83,9 @@ public class ShellCompletionWatcher {
                 || dependencies.getRemoteHttpPort() == null) {
             return;
         }
-        String secret = properties.getInternalSecret();
+        String secret = StringUtils.isNotBlank(cuteToolSharedSecret)
+                ? cuteToolSharedSecret.trim()
+                : properties.getInternalSecret();
         if (StringUtils.isBlank(secret)) {
             log.debug("shell completion sweep skipped: internal secret is not configured");
             return;

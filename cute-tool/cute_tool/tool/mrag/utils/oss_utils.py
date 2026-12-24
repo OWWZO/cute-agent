@@ -244,12 +244,18 @@ def upload_local_storage(file_path: str, file_id: str=None):
         with open(local_file_path, "rb") as f:
             data = {"requestId": uuid.uuid4().hex}
 
+            from cute_tool.util.internal_auth import build_signed_headers
+
             response = requests.post(
                 "http://127.0.0.1:1601/v1/file_tool/upload_file_data",
                 files={
                     "file": (file_name, f, content_type)
                 },
-                data=data
+                data=data,
+                # multipart 流式 body 无法预签 hash，按 unsigned-body 协议签名。
+                headers=build_signed_headers(
+                    "POST", "/v1/file_tool/upload_file_data", unsigned_body=True
+                ),
             )
         if response.status_code != 200:
             raise Exception(f"Failed to upload file: {response.text}")

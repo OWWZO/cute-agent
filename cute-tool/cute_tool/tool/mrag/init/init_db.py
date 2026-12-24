@@ -2,6 +2,8 @@
 """本地开发用：通过 HTTP 创建/删除知识库、灌文件等初始化脚本。"""
 import os
 
+import json
+
 import dotenv
 import requests
 
@@ -11,6 +13,16 @@ from cute_tool.tool.mrag.utils.oss_utils import upload_local_storage
 dotenv.load_dotenv()
 
 base_url = "http://127.0.0.1:1601"
+
+
+def _signed_post(path: str, body: dict):
+    """带 cute-tool 共享密钥签名发请求（未配密钥时无签名头，仅 loopback 可用）。"""
+    from cute_tool.util.internal_auth import build_signed_headers
+
+    payload = json.dumps(body).encode("utf-8")
+    headers = {"Content-Type": "application/json"}
+    headers.update(build_signed_headers("POST", path, payload))
+    return requests.post(f"{base_url}{path}", data=payload, headers=headers, timeout=300)
 
 
 def create_knowledge_base(kb_id: str):
@@ -24,7 +36,7 @@ def create_knowledge_base(kb_id: str):
         "kb_desc": "本地多模态知识库"
     }
 
-    response = requests.post(f"{base_url}/v1/documents/create_knowledge_base", json=body, timeout=300)
+    response = _signed_post("/v1/documents/create_knowledge_base", body)
     if response.status_code == 200:
         print("创建知识库成功")
     else:
@@ -37,7 +49,7 @@ def delete_knowledge_base(kb_id: str):
         "kb_id": kb_id
     }
 
-    response = requests.post(f"{base_url}/v1/documents/delete_knowledge_base", json=body, timeout=300)
+    response = _signed_post("/v1/documents/delete_knowledge_base", body)
     if response.status_code == 200:
         print("删除知识库成功")
     else:
@@ -53,7 +65,7 @@ def submit_add_file_task(file_url: str, file_name: str, kb_id: str = None):
         }]
     }
 
-    response = requests.post(f"{base_url}/v1/documents/add_files", json=body, timeout=300)
+    response = _signed_post("/v1/documents/add_files", body)
     if response.status_code == 200:
         print("提交文件成功")
     else:

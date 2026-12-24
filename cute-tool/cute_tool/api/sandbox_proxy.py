@@ -43,6 +43,13 @@ async def proxy_sandbox_tool(request: Request) -> Response:
     headers = {
         "content-type": request.headers.get("content-type") or "application/json",
     }
+    # 签名头原样透传：sandbox 进程用同一共享密钥独立验签（路径/body 不变），
+    # 不透传会把已验签请求降级成匿名请求被 sandbox 拒绝。
+    for key in (
+        "x-cute-timestamp", "x-cute-nonce", "x-cute-signature", "x-cute-body-mode",
+    ):
+        if key in request.headers:
+            headers[key] = request.headers[key]
     # 透传可选追踪头
     for key in ("x-request-id", "x-session-id"):
         if key in request.headers:

@@ -72,7 +72,7 @@ try {
     Write-Host "Starting api on :$apiPort (workers=$apiWorkersText) ..."
     $env:CUTE_TOOL_ROLE = "api"
     $apiProcess = Start-Process -FilePath $pythonExe -ArgumentList @(
-        "server.py", "--host", "0.0.0.0", "--port", "$apiPort", "--workers", $apiWorkersText, "--role", "api"
+        "server.py", "--host", $(if ($env:CUTE_TOOL_HOST) { $env:CUTE_TOOL_HOST } else { "127.0.0.1" }), "--port", "$apiPort", "--workers", $apiWorkersText, "--role", "api"
     ) -WorkingDirectory $projectRoot -NoNewWindow -PassThru
     Wait-Process -Id $apiProcess.Id
 }
