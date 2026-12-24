@@ -125,3 +125,140 @@ Tests 2 failed / 2364 passed（2366），另有 1 个 suite 整体加载失败
   （design tokens 0 violations；ui debt 七项均等于基线），
   未抬任何基线。
 - lockfile 未变动（frozen-lockfile 安装）。
+
+## 批次C：Java 存量红清零
+
+判定标准以「CI 干净环境能跑」为准：CI 无 `application-dev.yml`、
+无本地 MySQL，依赖本地配置/服务的测试不靠复制配置跑绿，
+要么夹具化、要么显式隔离登记。
+
+### 初始清单（2026-12-24 实跑，干净环境）
+
+全量 `mvn test -Dskip.tests=false -DskipTests=false`：
+Tests run 3946，Failures 18，Errors 43，Skipped 2，红类 21 个
+（domain 1819/1F、case 382/5F+1E、trigger 188 绿、
+infrastructure 219/1E、app 1338/12F+41E）。
+
+### 真 bug（修 prod，4 处）
+
+1. hotspot 资源 JSON 被 `.gitignore` 的 resources 通配误杀未入库，
+   `HotspotIndustryPackLoader` 构造即抛错，连带全部
+   `@SpringBootTest` 上下文加载失败。主仓库 master 已有同修
+   `22e9bb87d`，cherry-pick 为 `b7507933a`（43 文件入库 +
+   gitignore 白名单），与 master 内容一致、后续合并无冲突。
+2. `ConversationRowMapper` 产物行收口两处：显式
+   `fileListOnly=false` 的产物行被工具卡收口误丢；
+   legacy 文件事件带 toolCallId 被放行渲染，与回放口径不一致。
+3. `McpRegistry.toClassicResult` 对 modern 结果可空的
+   `isError` 直接透传，classic builder 要求非空而抛错，
+   改 `Boolean.TRUE.equals(...)`。
+4. `ToolSchemaNormalizer` 把 oneOf/anyOf/allOf 组合 schema
+   （task_stop 二选一）误报为不完整 object schema：
+   组合分支里只有 required 的节点不再补 type/properties，
+   顶层组合 schema 缺 required 补空数组但不告警。
+
+### 测试过期（修测试，依据现行契约）
+
+- `ToolContractCoverageTest` 基线整份重生成：workspace 四工具
+  schema 自基线提交后已演进、task_stop 随规范化口径变化，
+  5 条 hash 更新、其余 28 条不变。
+- `ConversationRowMapperTest`：agent_list 现有专属 list 卡，
+  displayKind 期望 text→list。
+- `ConversationTurnReplayApplicationServiceTest` fixture 同步
+  现行读取路径（queryRunsByTurnId 定向读、queryRunSummary
+  按 requestId 反查轮次、queryRecentSessionRuns 兜底）。
+- `EventIngestApplicationServiceTest`：幂等键已带 commandId
+  防多条 completion 互吞，夹具与断言同步。
+- `SendMessageResumeTest`：断言文案对齐现行 send_message。
+- `AgentToolCollectionFactoryTest`：旧 PascalCase 工具名全量
+  canonical 化（agent/task_stop/agent_list/send_message 等）；
+  读 dev yml 校验白名单的方法在配置缺失时跳过该 profile
+  （本地存在仍校验）。
+- `WorkspaceFileAccessToolTest`：symlink 拒绝错误码已细化为
+  `*_symlink_refused`，断言同步。
+- `ReplayProjectorBeanTopologyTest`：补 controller 新增依赖的
+  mock bean。
+- `WorkspaceReadImageLimitTest`：GIF 夹具改手工 1x1 GIF89a
+  字节，避开 jai-imageio GIF writer 对 1x1 ARGB 的 NPE
+  （是否命中取决于 SPI 注册顺序，flaky 根因）。
+- `ChannelBindingQrServiceTest` 竞态 flaky：服务先落
+  COMPLETED 再起连接激活，等待条件补齐激活回调/error/
+  重试次数，记录器改线程安全集合；断言未改。
+
+### 环境依赖夹具化（不隔离、真跑）
+
+- `ApiTest`：纯打印实验不用任何 Bean，去掉 @SpringBootTest。
+- `ConfigProfileLoadingTest`：改自带夹具配置链
+  （test resources 下 config-profile-probe，假数据源属性
+  只验装配不连库）。
+- `DataSourceConfigProfileTest`：配置位置改 optional，
+  无 mysql 属性时本就不建数据源 bean。
+- `WorkspacePathsTest`：改临时目录搭 monorepo 布局，
+  不再依赖真实 checkout 目录结构。
+
+### 环境隔离登记表（统一口径：类级 @Ignore）
+
+全仓测试为 JUnit4，隔离用类级 `@Ignore("原因+恢复条件")`
+（surefire 计 skipped），不用 surefire exclude 藏测试。
+以下 13 类均为 `@SpringBootTest`，CI 干净环境无 dev 配置与
+依赖服务、上下文无法加载。恢复条件统一为：备齐本地 dev 配置
+与依赖服务后移除 @Ignore 单独运行，或改造成自带 fixture 的
+集成测试。
+
+| 测试类 | 环境依赖 |
+|---|---|
+| dao/AiClientApiDaoTest | 真实 MySQL ai_client_api 表增删改查 |
+| dao/AiClientModelDaoTest | 真实 MySQL ai_client_model 表 |
+| dao/AiClientToolMcpConfigDaoTest | 真实 MySQL ai_client_tool_mcp 表 |
+| domain/HistoricalRunRepairTest | 一次性存量修复，需真实账本库 + 显式 -Drepair.runIds |
+| PrometheusMetricsGeneratorTest | 手工指标生成脚本，写 /tmp 文件循环 sleep，非断言型 |
+| ElkBlacklistDataTest | ELK/外部数据 |
+| prompt/DynamicAutoAgentTest | 真实 LLM/MCP 跑完整 Agent |
+| prompt/TraePromptTest | 真实 LLM/MCP 跑完整 Agent |
+| spring/ai/AiAgentMCPESTest | LLM/MCP/ES |
+| spring/ai/AiAgentStepTest | 真实 LLM |
+| spring/ai/AiSearchMCPTest | 搜索 MCP |
+| spring/ai/DynamicRateLimitQueryTest | MySQL/限流数据 |
+| spring/ai/OpenAiTest | OpenAI/向量服务 |
+
+另登记两组既有门控（本批未改机制）：
+
+- hotspot 22 个 MySQL testcontainers 类
+  （`org.wwz.ai.hotspot.*Test`，经 HotspotMySqlTestSupport
+  以 Assume 门控 Docker 可用性）：本地无 Docker 时
+  Tests run 0；CI ubuntu 有 Docker 会真跑，**本地未验证**，
+  结果以 CI 首跑为准。
+- `BskServeSessionTest` 既有 Assume 跳过 2 条，保持不动。
+
+surefire exclude 处置：`Cute-agent-app/pom.xml` 原 15 条
+exclude 全部删除——8 条存活类转上表 @Ignore 登记；
+7 条指向已删除类的僵尸条目直接删（domain/AgentTest、
+domain/AutoAgentTest、domain/FlowAgentExecuteTest、
+spring/ai/AiAgentTest、spring/ai/AutoAgentTest、
+spring/ai/FlowAgentMCPTest、spring/ai/FlowAgentTest）；
+pom 内留注释说明隔离口径与本登记表位置。不再有无说明 exclude。
+
+### 验证（本批改动后实跑，2026-12-24）
+
+- 全量 `mvn -B -ntp clean test -Dskip.tests=false
+  -DskipTests=false`：BUILD SUCCESS。
+  Tests run 3923，Failures 0，Errors 0，Skipped 15
+  （13 个 @Ignore 类各计 1 + BskServeSessionTest 2）。
+  分模块：domain 1819、case 382、trigger 188、
+  infrastructure 219（S2）、app 1315（S13），均 0F/0E。
+- 守卫（CI 同口径 `-Dtest=*BoundaryTest,DddArchitectureGuardTest`）：
+  BUILD SUCCESS，0F/0E。本批未触碰守卫白名单相关代码，
+  白名单无增减。
+- 提交：`b7507933a`（hotspot 资源 cherry-pick）、
+  `f290ad5eb`（真 bug 批）、`740604aa3`（过期测试对齐）、
+  `9e5c17524`（schema 误报与 flaky 收尾）、
+  `476bf8457`（环境隔离登记）。未 push、未合并 master。
+
+### CI 转阻塞剩余条件
+
+Java 存量红已清零（登记隔离除外），达到转阻塞的代码条件。
+剩余：push 后 CI 连续一周全绿再删 ci.yml 的
+`continue-on-error`（批次E）。注意 CI 上 hotspot 22 类
+MySQL testcontainers 会真跑、本地未验证，首跑若红需单独处置；
+AgentToolCollectionFactoryTest 的 dev 白名单校验在 CI
+无 dev yml 时跳过该 profile，属预期行为。
