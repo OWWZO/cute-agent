@@ -321,6 +321,9 @@ const scanFile = async (file) => {
 /**
  * 计数门禁（2026-12-22 表单治理批）：四类存量只降不升。
  * 基线是落地当天的实测值；改小了就把基线一并改小，禁止调大。
+ * 例外：2026-12-24 架构降熵 P0 批次1（主 CI 门禁）曾把 nativeTitle
+ * 126→155 重置到当日实测值承认回潮；同日动效批次 E 已清到 110，
+ * 合并基线取更低的 110，此后只许改小，禁止再调大。
  * - fontMedium：font-medium 类 + CSS font-weight:500（防绕过类名计数）
  * - xsLabel3：text-ui-xs(10px) 与 label-3 弱色同行（DESIGN §16 明文禁止新增）
  * - rounded2xl：rounded-2xl(22px dialog 档) 串档使用

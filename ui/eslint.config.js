@@ -7,7 +7,7 @@ import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
   {
-    ignores: ['dist', 'build', 'coverage', 'node_modules', '*.min.js'],
+    ignores: ['dist', 'dist-doc', 'docs', 'build', 'coverage', 'node_modules', '*.min.js'],
   },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
@@ -61,6 +61,82 @@ export default tseslint.config(
     ],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
+    },
+  },
+  {
+    // 架构边界（降熵 P0 批次4）：禁止反向边 components/services→pages、
+    // types/utils→services。静态 import 用 no-restricted-imports，动态
+    // import() 与 inline import() 类型用 no-restricted-syntax 补齐，
+    // 否则 hover 预取、类型引用都能绕过。存量 utils→services（17 条边、
+    // 10 文件，与 services→utils 15 条构成双向环，拆环要动 request/origin/
+    // authTransport 分层）登记在 eslint-suppressions.json，只许减少：
+    // 清掉存量后跑 `pnpm exec eslint . --prune-suppressions` 收缩基线，
+    // 新增同类 import 会让 lint 变红。页面预载走 @/router/preload，
+    // 共享类型下沉到 services/*Types 或 types/，不要再反向引用。
+    files: [
+      'src/components/**/*.{ts,tsx}',
+      'src/services/**/*.{ts,tsx}',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/pages', '@/pages/**', '**/pages', '**/pages/**'],
+              message:
+                'components/services 不得 import pages（反向边）。页面预载走 @/router/preload，共享类型下沉到 services/*Types 或 types/。',
+            },
+          ],
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "ImportExpression[source.value=/(^|[/])pages([/]|$)/]",
+          message:
+            'components/services 不得动态 import pages（反向边）。页面预载走 @/router/preload。',
+        },
+        {
+          selector: "TSImportType > Literal[value=/(^|[/])pages([/]|$)/]",
+          message:
+            'components/services 不得用 inline import() 类型引用 pages（反向边）。共享类型下沉到 services/*Types 或 types/。',
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/types/**/*.{ts,tsx}', 'src/utils/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '@/services',
+                '@/services/**',
+                '**/services',
+                '**/services/**',
+              ],
+              message:
+                'types/utils 不得 import services（反向边）。共享类型放 types/，纯函数与请求基础设施的拆环见 suppressions 存量清单。',
+            },
+          ],
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "ImportExpression[source.value=/(^|[/])services([/]|$)/]",
+          message: 'types/utils 不得动态 import services（反向边）。',
+        },
+        {
+          selector: "TSImportType > Literal[value=/(^|[/])services([/]|$)/]",
+          message:
+            'types/utils 不得用 inline import() 类型引用 services（反向边）。共享类型放 types/。',
+        },
+      ],
     },
   },
   eslintConfigPrettier,

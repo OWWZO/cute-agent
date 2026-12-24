@@ -17,6 +17,7 @@ from fastapi import FastAPI
 from loguru import logger
 from starlette.middleware.cors import CORSMiddleware
 
+from cute_tool.util.internal_auth import CuteToolAuthMiddleware, get_shared_secret
 from cute_tool.util.middleware_util import (
     UnknownException,
     HTTPProcessTimeMiddleware,
@@ -90,6 +91,15 @@ def register_middleware(app: FastAPI):
         allow_credentials=True,
     )
     app.add_middleware(HTTPProcessTimeMiddleware)
+    # 最后添加 = 最外层：未授权请求在进入 CORS/业务中间件前就被拒绝。
+    app.add_middleware(CuteToolAuthMiddleware)
+    if not get_shared_secret():
+        logger.warning(
+            "[cute-tool-auth] CUTE_TOOL_SHARED_SECRET 未配置（且无 "
+            "CUTE_INTERNAL_EVENT_SECRET 回退）：仅放行 loopback 来源，"
+            "非 loopback 请求将被拒绝。生产/容器部署请配置共享密钥，"
+            "Java 侧同名环境变量。"
+        )
 
 
 def register_router(app: FastAPI):
@@ -146,7 +156,12 @@ def resolve_worker_count(
 
 if __name__ == "__main__":
     parser = OptionParser()
-    parser.add_option("--host", dest="host", type="string", default="0.0.0.0")
+    # 默认只绑 loopback；容器/跨机部署经 CUTE_TOOL_HOST 显式覆盖（如 0.0.0.0），
+    # 且此时必须配置 CUTE_TOOL_SHARED_SECRET，否则非 loopback 请求会被鉴权拒绝。
+    parser.add_option(
+        "--host", dest="host", type="string",
+        default=os.getenv("CUTE_TOOL_HOST") or "127.0.0.1",
+    )
     parser.add_option("--port", dest="port", type="int", default=1601)
     parser.add_option("--workers", dest="workers", type="int", default=3)
     parser.add_option(

@@ -114,6 +114,7 @@ Agent Window 的窗口/会话行为由浏览器扩展读取 `chrome.storage.loca
 | `E2B_SANDBOX_DB_PATH` | 回退 `SQLITE_DB_PATH` 或 `autobots.db` | SQLite 账本位置；同时保存 `e2b_shell_session` / `e2b_shell_completion` |
 | `CUTE_JAVA_INGEST_URL` | 空（关闭主动回调） | Python 回调 Java 的基地址，如 `http://127.0.0.1:8100`；留空时只靠 Java 30 秒低频补投 |
 | `CUTE_INTERNAL_EVENT_SECRET` | 空（拒绝所有内部事件） | Python 与 Java 共享的内部 HMAC 密钥；同时用于 `/internal/events/ingest` 与 shell completion 控制面签名。Java 读 `cute.events.internal-secret` |
+| `CUTE_TOOL_SHARED_SECRET` | 空（cute-tool 仅放行 loopback） | Java -> cute-tool 全局 HMAC 共享密钥，Java/Python 同名环境变量；未配时两侧均回退 `CUTE_INTERNAL_EVENT_SECRET`。Java 读 `cute.tool.shared-secret`。cute-tool 默认绑 `127.0.0.1`（`CUTE_TOOL_HOST` 覆盖），`/health` 与 GET 文件 preview/download 豁免签名 |
 | `CUTE_GITHUB_WEBHOOK_SECRET` | 空（拒绝 GitHub WebHook） | GitHub WebHook 验签密钥，对应 `cute.events.github-secret` |
 | `CUTE_GENERIC_WEBHOOK_SECRET` | 空（拒绝通用 WebHook） | 通用 HMAC WebHook 密钥，对应 `cute.events.generic-secret` |
 | `CUTE_COMPLETION_MAX_ATTEMPTS` | `10` | Python completion Outbox 最大投递次数；401/403/409 等前置条件错误不计入，超过上限才进入 `dead` |

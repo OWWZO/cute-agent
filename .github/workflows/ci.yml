@@ -1,0 +1,161 @@
+# 主构建 CI —— 架构降熵 P0 批次1（2026-12-24）
+#
+# 背景：此前 push master / 改 ui、cute-tool 的 PR 不触发任何构建 workflow，
+# lint / typecheck / token 门禁 / BoundaryTest / 全量测试全靠自觉跑，
+# 前端 token/debt/css 基线已被后续批次冲红且无人拦截（见
+# docs 侧《Cute架构降熵分析总报告-2026-12-24》P0-1）。
+#
+# 阻塞口径（本批落地时本地实测，基线 2b106d8a8）：
+# - 阻塞：前端 check:tokens / audit:css:check / lint / tsc / build，
+#   Java BoundaryTest。落地前已把冲红的 token/debt/css 基线重置到实测值
+#   并给 ESLint 存量 error 生成 suppressions 基线，上述检查本地全绿。
+# - 报告模式（continue-on-error，只报告不拦合并）：三套全量测试。
+#   存量失败（本地实测）：vitest 2/2361、Java 18 failures + 43 errors / 3940
+#   （app 模块多为缺 application-dev.yml / 本地 MySQL 的环境型 error）、
+#   cute-tool pytest 826 passed / 9 failed / 2 collection errors
+#   （tests/BASELINE.md 的 6 failed / 304 passed 已过期，套件已长大）。
+#   转阻塞条件：对应套件存量失败清零（或环境型失败被显式 exclude/deselect
+#   并登记理由）且在 CI 上连续一周全绿后，删掉该 step 的 continue-on-error。
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  frontend:
+    name: frontend (ui)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Design token / UI debt gate
+        run: pnpm check:tokens
+      - name: CSS cascade audit gate
+        run: pnpm audit:css:check
+      # 存量 23 个 error 已登记在 ui/eslint-suppressions.json（只压 error，
+      # 125 个 warning 仍可见）；新增 error 会让本步变红。清掉存量后用
+      # `pnpm exec eslint . --prune-suppressions` 收缩基线。
+      - name: Lint
+        run: pnpm lint
+      - name: Typecheck
+        run: pnpm exec tsc -b
+      - name: Build
+        run: pnpm build
+        env:
+          # 本地实测 build 峰值约 3.8GB（terser 压缩），显式给足堆。
+          NODE_OPTIONS: --max-old-space-size=4096
+      # 报告模式：存量 2 个失败（main.test.ts 超时、ToolCatalog useState
+      # 为 null）清零且 CI 连续一周全绿后删 continue-on-error 转阻塞。
+      - name: Unit tests (vitest, report-only)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: pnpm test
+
+  java:
+    name: java (maven)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      # 根 pom 默认 skip.tests=true、app 模块 skipTests=true、domain 硬编码
+      # false，两个属性都要显式关掉才真跑。BoundaryTest 是架构守卫，
+      # 本地实测 37 个全绿，直接阻塞（顺带完成全模块 test-compile）。
+      # DddArchitectureGuardTest 不匹配 *BoundaryTest 模式，批次4 起显式列入，
+      # 否则三条白名单守卫（trigger/domain、case/api、domain/Spring）进不了 CI。
+      - name: Boundary tests
+        run: >-
+          mvn -B -ntp test
+          "-Dtest=*BoundaryTest,DddArchitectureGuardTest"
+          "-Dsurefire.failIfNoSpecifiedTests=false"
+          "-Dskip.tests=false"
+          "-DskipTests=false"
+      # 报告模式：failure.ignore 让 reactor 跑完所有模块收集全量结果
+      # （否则 domain 一红下游模块全被 ban）；末尾脚本汇总 surefire 报告，
+      # 有 failure/error 时本步变红（但 continue-on-error 不拦合并）。
+      # 存量失败清零（环境型失败显式 exclude 并登记）且 CI 连续一周
+      # 全绿后删 continue-on-error 转阻塞。
+      - name: Full test suite (report-only)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          mvn -B -ntp test \
+            "-Dskip.tests=false" \
+            "-DskipTests=false" \
+            "-Dmaven.test.failure.ignore=true"
+          python3 - <<'PY'
+          import glob, re, sys
+          total = [0, 0, 0, 0]
+          for path in glob.glob("*/target/surefire-reports/*.txt"):
+              text = open(path, encoding="utf-8", errors="ignore").read()
+              m = re.search(r"Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipped: (\d+)", text)
+              if m:
+                  total = [a + int(b) for a, b in zip(total, m.groups())]
+          print(f"surefire total: run={total[0]} failures={total[1]} errors={total[2]} skipped={total[3]}")
+          sys.exit(1 if total[1] + total[2] > 0 else 0)
+          PY
+      - name: Upload surefire reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: "*/target/surefire-reports/*.txt"
+          if-no-files-found: ignore
+          retention-days: 7
+
+  cute-tool:
+    name: cute-tool (pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: cute-tool
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@f0ec1fc3b38f5e7cd731bb6ce540c5af426746bb # v6.1.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: cute-tool/uv.lock
+      - name: Install dependencies
+        run: uv sync --frozen --group dev
+      # 报告模式：deselect 口径与 cute-tool/tests/BASELINE.md 一致
+      # （4 项要真调外部模型/Qdrant）；--continue-on-collection-errors
+      # 是因为存量有 2 个测试文件 import 已不存在的
+      # cute_tool.tool.docread._recovery，不加会整套中断收集。
+      # 存量 9 failed + 2 collection errors 清零且 CI 连续一周
+      # 全绿后删 continue-on-error 转阻塞。
+      - name: Pytest (report-only)
+        continue-on-error: true
+        run: >-
+          uv run --no-sync python -m pytest -q -p no:cacheprovider tests/ --continue-on-collection-errors
+          --deselect tests/test_grok_channel.py::GrokLiveProbeTest::test_live_grok_channel
+          --deselect tests/test_grok_channel.py::GrokAskLlmLiveTest::test_live_ask_llm_report_model
+          --deselect tests/test_mrag_image_retriever.py
+          --deselect tests/test_mrag_eval_trace.py

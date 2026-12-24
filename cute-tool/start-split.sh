@@ -30,5 +30,5 @@ echo "Starting api on :${API_PORT} (workers=${API_WORKERS}) ..."
 CUTE_TOOL_ROLE=api \
 CUTE_TOOL_WORKERS="${API_WORKERS}" \
 CUTE_TOOL_PORT="${API_PORT}" \
-CUTE_TOOL_HOST=0.0.0.0 \
+CUTE_TOOL_HOST="${CUTE_TOOL_HOST:-127.0.0.1}" \
   bash ./start.sh

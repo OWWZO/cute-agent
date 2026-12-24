@@ -21,6 +21,7 @@ import {
   CopyFeedbackIcon,
 } from "@/components/CopyFeedbackIcon";
 import { copyToClipboard } from "@/utils";
+import { preloadWorkspaceView } from "@/router/preload";
 export type MessageToolbarProps = {
   response?: string;
   /** Kimi 式：撤销本轮并回填输入框 */
@@ -73,7 +74,7 @@ export const MessageToolbar: FC<MessageToolbarProps> = ({
         </MessageAction>
       ) : null}
       {onReview ? (
-        <MessageAction tooltip="复盘这次任务" onClick={onReview} onMouseEnter={() => void import("@/pages/TaskReview")} onFocus={() => void import("@/pages/TaskReview")}>
+        <MessageAction tooltip="复盘这次任务" onClick={onReview} onMouseEnter={() => void preloadWorkspaceView("task-review")} onFocus={() => void preloadWorkspaceView("task-review")}>
           <ClipboardCheckIcon className="size-4" />
         </MessageAction>
       ) : null}

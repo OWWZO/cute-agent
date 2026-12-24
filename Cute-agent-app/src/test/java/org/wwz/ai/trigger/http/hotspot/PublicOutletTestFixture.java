@@ -30,6 +30,12 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 不依赖数据库的公开读取层夹具，用于控制器/协议契约测试。
+ * <p>
+ * 架构降熵 P0 批次4：本夹具与使用它的 5 个热点契约测试从 trigger 模块
+ * 迁到 app（组装根）。原因是 HotspotMediaContractTest 要装配 infrastructure
+ * 的 ImageProxyService/OgImageRenderer 真实现，留在 trigger 就必须保留
+ * trigger 对 infrastructure 的 test 依赖；跨 trigger/case/infrastructure
+ * 的契约测试本就属于组装根模块，包名保持不变以减小迁移 diff。
  */
 public class PublicOutletTestFixture implements HotspotPublicQueryRepository {
 

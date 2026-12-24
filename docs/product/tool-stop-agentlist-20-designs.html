@@ -1,0 +1,1784 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TaskStop × AgentList · 20 种苹果风呈现方案</title>
+<style>
+  :root{
+    --bg:#f5f5f7;
+    --surface:#ffffff;
+    --soft:#f7f7f8;
+    --soft2:#f1f1f3;
+    --ink:#1d1d1f;
+    --ink2:#6e6e73;
+    --ink3:#8e8e93;
+    --line:rgba(0,0,0,.08);
+    --line2:rgba(0,0,0,.14);
+    --accent:#1783ff;
+    --accent-hover:#0f6fe0;
+    --accent-soft:#e8f3ff;
+    --accent-bd:#cfe6ff;
+    --green:#0e7a38;
+    --green-soft:#e7f6ee;
+    --green-bd:#c8e9d6;
+    --red:#c0392b;
+    --red-soft:#fbeaea;
+    --red-bd:#f0cfca;
+    --amber:#a9610a;
+    --amber-soft:#fbf1e0;
+    --amber-bd:#f0d9b8;
+    --shadow-xs:0 1px 2px rgba(0,0,0,.03);
+    --shadow-sm:0 1px 2px rgba(0,0,0,.035),0 10px 26px -22px rgba(0,0,0,.32);
+    --shadow-md:0 2px 8px rgba(0,0,0,.05),0 20px 40px -26px rgba(0,0,0,.38);
+    --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","PingFang SC","Microsoft YaHei",sans-serif;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    --r-sm:8px;
+    --r-md:12px;
+    --r-lg:16px;
+    --r-xl:22px;
+  }
+  html[data-theme="dark"]{
+    --bg:#0b0b0c;
+    --surface:#151517;
+    --soft:#1c1c1f;
+    --soft2:#242428;
+    --ink:#f5f5f7;
+    --ink2:#a1a1a6;
+    --ink3:#8e8e93;
+    --line:rgba(255,255,255,.09);
+    --line2:rgba(255,255,255,.16);
+    --accent:#58a6ff;
+    --accent-hover:#7bb8ff;
+    --accent-soft:#10243a;
+    --accent-bd:#1c3b5c;
+    --green:#64d28b;
+    --green-soft:#12301f;
+    --green-bd:#1e4a30;
+    --red:#ff7a6e;
+    --red-soft:#341713;
+    --red-bd:#58251e;
+    --amber:#e7ae5c;
+    --amber-soft:#2e2314;
+    --amber-bd:#4d3a1d;
+    --shadow-xs:0 1px 2px rgba(0,0,0,.35);
+    --shadow-sm:0 1px 2px rgba(0,0,0,.35),0 12px 28px -20px rgba(0,0,0,.85);
+    --shadow-md:0 2px 10px rgba(0,0,0,.45),0 24px 50px -28px rgba(0,0,0,.95);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth; scroll-padding-top:78px}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:var(--sans); font-size:14px; line-height:1.55;
+    -webkit-font-smoothing:antialiased; letter-spacing:0;
+  }
+  button{font-family:inherit; color:inherit}
+  ::selection{background:var(--accent-soft)}
+  code,.mono{font-family:var(--mono); letter-spacing:0}
+  .num{font-variant-numeric:tabular-nums}
+  .i{width:16px; height:16px; flex:none; display:block}
+  .muted{color:var(--ink3)}
+  .soft{color:var(--ink2)}
+  .grow{flex:1; min-width:0}
+  .ok-text{color:var(--green); display:inline-flex; align-items:center; gap:4px}
+  .ok-text .i{width:13px; height:13px}
+  .accent-text{color:var(--accent)}
+  .mono-id{font-family:var(--mono); font-size:11px; color:var(--ink3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+
+  /* ---------- topbar ---------- */
+  .topbar{
+    position:sticky; top:0; z-index:50; height:56px; padding:0 24px;
+    display:flex; align-items:center; gap:12px;
+    background:color-mix(in srgb,var(--bg) 88%,transparent);
+    backdrop-filter:saturate(180%) blur(20px);
+    -webkit-backdrop-filter:saturate(180%) blur(20px);
+    border-bottom:1px solid var(--line);
+  }
+  .brand{display:flex; align-items:center; gap:9px; font-size:13px; font-weight:600; letter-spacing:-.01em; white-space:nowrap}
+  .brand-mark{
+    width:24px; height:24px; border-radius:7px; background:var(--accent); color:#fff;
+    display:grid; place-items:center; box-shadow:0 3px 10px color-mix(in srgb,var(--accent) 28%,transparent);
+  }
+  .brand-mark .i{width:13px; height:13px}
+  .topbar .sep{width:1px; height:18px; background:var(--line2)}
+  .topbar .crumb{font-size:12.5px; color:var(--ink3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .top-actions{margin-left:auto; display:flex; align-items:center; gap:8px}
+  .tbtn{
+    height:30px; padding:0 11px; border-radius:9px; border:1px solid var(--line);
+    background:var(--surface); color:var(--ink2); font-size:12px; cursor:pointer;
+    display:inline-flex; align-items:center; gap:6px; transition:.16s;
+  }
+  .tbtn:hover{color:var(--ink); border-color:var(--line2); background:var(--soft)}
+  .tbtn .i{width:14px; height:14px}
+  .tbtn.icon-only{width:30px; padding:0; justify-content:center}
+
+  /* ---------- hero ---------- */
+  .hero{max-width:1240px; margin:0 auto; padding:54px 24px 28px}
+  .eyebrow{font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--ink3); font-weight:600}
+  .hero h1{font-size:42px; line-height:1.1; letter-spacing:-.025em; font-weight:600; margin:13px 0 14px; max-width:900px}
+  .hero h1 em{font-style:normal; color:var(--ink2)}
+  .hero p.lead{font-size:15.5px; line-height:1.7; color:var(--ink2); max-width:760px; margin:0}
+  .hero-badges{display:flex; flex-wrap:wrap; gap:7px; margin-top:20px}
+  .hero-badge{
+    height:27px; padding:0 10px; border-radius:999px; background:var(--surface); border:1px solid var(--line);
+    display:inline-flex; align-items:center; gap:6px; font-size:11.5px; color:var(--ink2);
+  }
+  .hero-badge .i{width:13px; height:13px; color:var(--ink3)}
+  .hero-badge b{font-weight:600; color:var(--ink)}
+
+  /* ---------- field model ---------- */
+  .field-model{max-width:1240px; margin:0 auto; padding:0 24px 32px}
+  .model-card{
+    background:var(--surface); border:1px solid var(--line); border-radius:var(--r-xl);
+    box-shadow:var(--shadow-sm); padding:22px;
+  }
+  .model-head{display:flex; align-items:flex-start; gap:14px; margin-bottom:16px}
+  .model-head .kicker{font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--accent); font-weight:600}
+  .model-head h2{font-size:20px; line-height:1.25; letter-spacing:-.02em; margin:4px 0 4px; font-weight:600}
+  .model-head p{margin:0; font-size:12.5px; color:var(--ink2)}
+  .model-grid{display:grid; grid-template-columns:1fr 1fr 0.85fr; gap:12px}
+  .model-col{background:var(--soft); border:1px solid var(--line); border-radius:14px; padding:14px}
+  .model-col h3{font-size:12.5px; margin:0 0 10px; font-weight:600; display:flex; align-items:center; gap:7px}
+  .model-col h3 .i{width:15px; height:15px; color:var(--ink2)}
+  .model-list{margin:0; padding:0; list-style:none; display:grid; gap:7px}
+  .model-list li{display:flex; gap:7px; align-items:flex-start; font-size:12px; color:var(--ink2); line-height:1.45}
+  .model-list li .i{width:13px; height:13px; margin-top:2px; color:var(--green)}
+  .model-list li.drop .i{color:var(--ink3)}
+  .model-list li b{color:var(--ink); font-weight:500}
+  .model-note{margin-top:12px; font-size:11.5px; color:var(--ink3)}
+
+  /* ---------- workspace ---------- */
+  .workspace{max-width:1320px; margin:0 auto; padding:0 24px 110px; display:grid; grid-template-columns:214px minmax(0,1fr); gap:36px}
+  .sidebar{position:sticky; top:78px; align-self:start; max-height:calc(100vh - 96px); overflow:auto; padding-bottom:20px}
+  .sidebar::-webkit-scrollbar{width:0}
+  .side-title{font-size:10.5px; letter-spacing:.12em; text-transform:uppercase; color:var(--ink3); font-weight:600; margin:0 0 9px 9px}
+  .nav-group{margin-bottom:18px}
+  .nav-item{
+    display:flex; align-items:center; gap:8px; padding:6px 9px; border-radius:8px;
+    color:var(--ink2); text-decoration:none; font-size:12px; line-height:1.35; transition:.14s;
+  }
+  .nav-item:hover{background:var(--surface); color:var(--ink)}
+  .nav-item.active{background:var(--surface); color:var(--ink); box-shadow:var(--shadow-xs); font-weight:500}
+  .nav-item .idx{font-size:10px; color:var(--ink3); font-variant-numeric:tabular-nums; width:17px; flex:none}
+  .nav-item.active .idx{color:var(--accent)}
+  .nav-item .label{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+
+  .main{min-width:0}
+  .filter-bar{
+    display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:18px;
+    padding:6px; background:var(--surface); border:1px solid var(--line); border-radius:12px; width:fit-content;
+    box-shadow:var(--shadow-xs);
+  }
+  .filter-btn{
+    height:28px; padding:0 10px; border-radius:8px; border:0; background:transparent;
+    font-size:11.5px; color:var(--ink2); cursor:pointer; white-space:nowrap;
+  }
+  .filter-btn:hover{color:var(--ink); background:var(--soft)}
+  .filter-btn.active{background:var(--ink); color:var(--surface); font-weight:500}
+
+  /* ---------- scheme section ---------- */
+  .scheme{
+    background:var(--surface); border:1px solid var(--line); border-radius:var(--r-xl);
+    box-shadow:var(--shadow-sm); padding:22px; margin-bottom:22px; scroll-margin-top:78px;
+  }
+  .scheme.hidden{display:none}
+  .scheme-head{display:flex; align-items:flex-start; gap:12px; margin-bottom:6px}
+  .scheme-num{
+    width:30px; height:30px; border-radius:9px; background:var(--soft2); color:var(--ink2);
+    display:grid; place-items:center; font-size:11.5px; font-weight:600; font-variant-numeric:tabular-nums; flex:none;
+  }
+  .scheme-title-wrap{min-width:0; flex:1}
+  .scheme-title-line{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+  .scheme-title{font-size:19px; line-height:1.25; letter-spacing:-.02em; font-weight:600; margin:0}
+  .scheme-en{font-size:11px; color:var(--ink3); letter-spacing:.02em}
+  .scheme-desc{font-size:12.5px; color:var(--ink2); margin:5px 0 0; line-height:1.55}
+  .scheme-tags{display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end}
+  .tag{
+    height:22px; padding:0 8px; border-radius:999px; background:var(--soft); border:1px solid var(--line);
+    display:inline-flex; align-items:center; font-size:10.5px; color:var(--ink3); white-space:nowrap;
+  }
+  .tag.best{background:var(--accent-soft); border-color:var(--accent-bd); color:var(--accent); font-weight:500}
+
+  .demo-stage{
+    display:grid; grid-template-columns:1fr 1fr; gap:14px;
+    background:var(--soft); border:1px solid var(--line); border-radius:var(--r-lg);
+    padding:16px; margin-top:16px;
+  }
+  .demo-col{min-width:0}
+  .demo-caption{
+    display:flex; align-items:center; gap:6px; margin:0 0 8px 2px;
+    font-size:10.5px; color:var(--ink3); font-weight:500; letter-spacing:.02em;
+  }
+  .demo-caption .i{width:12px; height:12px}
+
+  .scheme-notes{
+    display:grid; grid-template-columns:1fr 1fr 1.15fr; gap:10px; margin-top:14px;
+  }
+  .note-box{background:var(--soft); border:1px solid var(--line); border-radius:11px; padding:10px 11px}
+  .note-k{font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--ink3); font-weight:600; margin-bottom:3px}
+  .note-v{font-size:11.5px; line-height:1.5; color:var(--ink2)}
+  .note-v b{color:var(--ink); font-weight:500}
+
+  .raw-drawer{margin-top:12px; border-top:1px solid var(--line); padding-top:10px}
+  .raw-drawer summary{
+    cursor:pointer; list-style:none; font-size:11.5px; color:var(--ink3);
+    display:flex; align-items:center; gap:6px; user-select:none;
+  }
+  .raw-drawer summary::-webkit-details-marker{display:none}
+  .raw-drawer summary .i{width:13px; height:13px; transition:transform .16s}
+  .raw-drawer[open] summary .i{transform:rotate(90deg)}
+  .raw-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px}
+  .raw-block{background:var(--soft); border:1px solid var(--line); border-radius:11px; overflow:hidden}
+  .raw-block-title{font-size:10.5px; color:var(--ink3); padding:8px 10px; border-bottom:1px solid var(--line); font-weight:500}
+  .raw-block pre{margin:0; padding:10px 11px; overflow:auto; max-height:190px; font-family:var(--mono); font-size:10.5px; line-height:1.55; color:var(--ink2); white-space:pre-wrap; word-break:break-word}
+
+  /* ---------- shared tool primitives ---------- */
+  .tool-card{
+    background:var(--surface); border:1px solid var(--line); border-radius:14px;
+    box-shadow:var(--shadow-sm); padding:16px; min-height:100%;
+  }
+  .tool-kicker{font-size:10.5px; letter-spacing:.1em; text-transform:uppercase; color:var(--ink3); font-weight:600}
+  .tool-headline{display:flex; align-items:center; gap:10px}
+  .tool-headline .tool-name{font-size:13.5px; font-weight:600; letter-spacing:-.01em; line-height:1.25}
+  .tool-ico{
+    width:32px; height:32px; border-radius:10px; display:grid; place-items:center; flex:none;
+  }
+  .tool-ico .i{width:16px; height:16px}
+  .tool-ico.stop-ico{background:var(--amber-soft); color:var(--amber); border:1px solid var(--amber-bd)}
+  .tool-ico.list-ico{background:var(--accent-soft); color:var(--accent); border:1px solid var(--accent-bd)}
+  .pill{
+    height:23px; padding:0 8px; border-radius:999px; display:inline-flex; align-items:center; gap:5px;
+    font-size:11px; font-weight:500; white-space:nowrap; flex:none; border:1px solid transparent;
+  }
+  .pill .dot{width:5px; height:5px; border-radius:50%; background:currentColor; flex:none}
+  .pill.running{background:var(--accent-soft); border-color:var(--accent-bd); color:var(--accent)}
+  .pill.ok{background:var(--green-soft); border-color:var(--green-bd); color:var(--green)}
+  .pill.stopped{background:var(--amber-soft); border-color:var(--amber-bd); color:var(--amber)}
+  .pill.neutral{background:var(--soft2); border-color:var(--line); color:var(--ink2)}
+  .pill.failed{background:var(--red-soft); border-color:var(--red-bd); color:var(--red)}
+  .soft-tag{
+    height:22px; padding:0 8px; border-radius:7px; display:inline-flex; align-items:center; gap:4px;
+    background:var(--soft2); border:1px solid var(--line); font-size:11px; color:var(--ink2); white-space:nowrap;
+  }
+  .count-badge{
+    min-width:24px; height:24px; padding:0 7px; border-radius:999px; background:var(--accent-soft);
+    color:var(--accent); border:1px solid var(--accent-bd); display:inline-flex; align-items:center; justify-content:center;
+    font-size:11.5px; font-weight:600; font-variant-numeric:tabular-nums;
+  }
+  .id-chip{
+    display:inline-flex; align-items:center; gap:3px; height:24px; padding:0 3px 0 7px;
+    background:var(--soft); border:1px solid var(--line); border-radius:7px; max-width:100%;
+  }
+  .id-chip code{font-size:10.5px; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .copy{
+    width:19px; height:19px; border:0; background:transparent; border-radius:5px; padding:0;
+    display:grid; place-items:center; color:var(--ink3); cursor:pointer; flex:none;
+  }
+  .copy:hover{background:var(--soft2); color:var(--ink)}
+  .copy .i{width:11px; height:11px}
+  .link-btn{
+    border:0; background:transparent; padding:0; color:var(--accent); font-size:11px; font-weight:500;
+    display:inline-flex; align-items:center; gap:3px; cursor:pointer; white-space:nowrap;
+  }
+  .link-btn:hover{color:var(--accent-hover)}
+  .link-btn .i{width:12px; height:12px}
+  .status-orb{width:7px; height:7px; border-radius:50%; flex:none; background:var(--ink3)}
+  .status-orb.running{background:var(--accent); box-shadow:0 0 0 3px var(--accent-soft)}
+  .status-orb.stopped{background:var(--amber); box-shadow:0 0 0 3px var(--amber-soft)}
+  .status-orb.ok{background:var(--green); box-shadow:0 0 0 3px var(--green-soft)}
+  .agent-name{font-size:12.5px; font-weight:500; line-height:1.35}
+  .kv{display:flex; align-items:center; justify-content:space-between; gap:14px; padding:10px 14px; border-top:1px solid var(--line); font-size:12px}
+  .kv:first-child{border-top:0}
+  .kv .k{color:var(--ink2); white-space:nowrap}
+  .kv .v{display:flex; align-items:center; justify-content:flex-end; gap:5px; min-width:0; text-align:right}
+  .kv.compact{padding:6px 0; border-top:0; font-size:11.5px}
+  .agent-line{display:flex; align-items:center; gap:8px; min-width:0}
+
+  /* ---------- 01 Inspector ---------- */
+  .inspector{padding:0; overflow:hidden}
+  .ins-head{display:flex; align-items:center; gap:10px; padding:14px 15px}
+  .ins-title{font-size:14px; font-weight:600; letter-spacing:-.01em; margin-top:1px}
+  .ins-body{border-top:1px solid var(--line)}
+  .ins-foot{display:flex; justify-content:space-between; gap:10px; padding:9px 15px; background:var(--soft); border-top:1px solid var(--line); font-size:10.5px; color:var(--ink3)}
+  .subhead{display:flex; align-items:center; justify-content:space-between; padding:10px 15px 4px; font-size:11px; color:var(--ink2); font-weight:500}
+  .ins-agent{display:flex; align-items:center; gap:8px; padding:10px 15px 14px}
+
+  /* ---------- 02 Outcome ---------- */
+  .outcome-top{display:flex; align-items:center; gap:12px}
+  .hero-ico{width:44px; height:44px; border-radius:14px; display:grid; place-items:center; flex:none}
+  .hero-ico .i{width:21px; height:21px}
+  .hero-ico.stopped{background:var(--amber-soft); color:var(--amber); border:1px solid var(--amber-bd)}
+  .hero-ico.running{background:var(--accent-soft); color:var(--accent); border:1px solid var(--accent-bd)}
+  .outcome-title{font-size:20px; line-height:1.2; letter-spacing:-.02em; font-weight:600; margin:3px 0 0}
+  .big-num{font-size:28px; line-height:1; letter-spacing:-.03em; font-variant-numeric:tabular-nums}
+  .outcome-target{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:14px; padding:10px 12px; border-radius:11px; background:var(--soft); border:1px solid var(--line)}
+  .outcome-target .lbl{font-size:11.5px; color:var(--ink2)}
+  .outcome-foot{display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-top:12px; font-size:11.5px; color:var(--ink3)}
+  .outcome-foot b{color:var(--ink2); font-weight:500}
+  .outcome-child{display:flex; align-items:center; gap:9px; margin-top:14px; padding:11px 12px; border:1px solid var(--line); border-radius:11px; background:var(--soft)}
+
+  /* ---------- 03 Receipt ---------- */
+  .receipt-head{display:flex; align-items:flex-start; justify-content:space-between; gap:10px; padding-bottom:11px; border-bottom:1px dashed var(--line2)}
+  .receipt-title{font-size:15px; font-weight:600; letter-spacing:-.01em; margin-top:2px}
+  .receipt-meta{display:flex; justify-content:space-between; gap:10px; padding:11px 0; font-size:11.5px; color:var(--ink2)}
+  .receipt-meta b{font-family:var(--mono); font-size:10.5px; font-weight:500; color:var(--ink)}
+  .receipt-line{display:flex; justify-content:space-between; gap:10px; padding:7px 0; font-size:11.5px; color:var(--ink2)}
+  .receipt-line > :last-child{color:var(--ink)}
+  .receipt-divider{height:1px; background:var(--line); margin:5px 0 9px}
+  .receipt-item{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:6px 0}
+  .item-name{font-size:12.5px; font-weight:500}
+  .receipt-total{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:9px; padding-top:11px; border-top:1px solid var(--line); font-size:12px}
+  .receipt-total span{color:var(--ink2)}
+  .receipt-total strong{font-weight:600; font-variant-numeric:tabular-nums}
+
+  /* ---------- 04 Prose ---------- */
+  .prose{margin:9px 0 0; font-size:17px; line-height:1.62; letter-spacing:-.012em}
+  .prose strong{font-weight:600; font-variant-numeric:tabular-nums}
+  .inline-entity{
+    display:inline-flex; align-items:center; gap:5px; padding:2px 7px; margin:0 2px;
+    border-radius:7px; background:var(--soft2); border:1px solid var(--line); font-size:13px; vertical-align:baseline;
+  }
+  .inline-entity .i{width:13px; height:13px; color:var(--ink2)}
+  .inline-entity code{font-size:11px; color:var(--ink2)}
+  .prose-meta{display:flex; flex-wrap:wrap; gap:6px; margin-top:14px}
+  .prose-child{display:flex; align-items:center; gap:9px; margin-top:14px; padding:10px 11px; border-radius:11px; background:var(--soft); border:1px solid var(--line)}
+  .hint-line{display:flex; align-items:center; gap:6px; margin:11px 0 0; font-size:11px; color:var(--ink3)}
+  .hint-line .i{width:12px; height:12px}
+
+  /* ---------- 05 Timeline ---------- */
+  .timeline-demo{position:relative; padding-left:28px}
+  .timeline-demo::before{content:""; position:absolute; left:9px; top:12px; bottom:12px; width:1px; background:var(--line2)}
+  .tl-item{position:relative; margin-bottom:12px}
+  .tl-item:last-child{margin-bottom:0}
+  .tl-node{
+    position:absolute; left:-28px; top:1px; width:19px; height:19px; border-radius:50%;
+    background:var(--surface); border:1px solid var(--line2); display:grid; place-items:center; color:var(--ink2);
+  }
+  .tl-node .i{width:10px; height:10px}
+  .tl-node.small{width:11px; height:11px; left:-24px; top:5px; background:var(--accent); border-color:var(--surface)}
+  .tl-label{font-size:11px; color:var(--ink3); font-weight:500; margin-bottom:6px}
+  .tl-card{padding:13px}
+
+  /* ---------- 06 Lineage ---------- */
+  .lineage{display:flex; align-items:stretch; gap:7px; margin-top:10px}
+  .node-card{flex:1; min-width:0; background:var(--soft); border:1px solid var(--line); border-radius:11px; padding:11px}
+  .node-cap{font-size:10px; color:var(--ink3); margin-bottom:4px; font-weight:500}
+  .node-title{font-size:12.5px; font-weight:600; display:flex; align-items:center; gap:5px; line-height:1.3}
+  .node-title .i{width:13px; height:13px; color:var(--ink2)}
+  .node-sub{font-size:10.5px; color:var(--ink3); margin-top:3px}
+  .node-card .pill{margin-top:7px}
+  .connector{width:26px; flex:none; display:flex; align-items:center; justify-content:center; color:var(--ink3); position:relative}
+  .connector::before{content:""; position:absolute; left:0; right:0; top:50%; height:1px; background:var(--line2)}
+  .connector .i{width:13px; height:13px; position:relative; background:var(--surface); padding:1px; border-radius:4px}
+  .lineage-foot{display:flex; justify-content:space-between; gap:8px; align-items:center; margin-top:11px; font-size:10.5px; color:var(--ink3)}
+
+  /* ---------- 07 Table ---------- */
+  .table-toolbar{display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:8px}
+  .table-title{font-size:14px; font-weight:600; letter-spacing:-.01em; margin-top:2px}
+  .toolbar-tags{display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end}
+  .data-table{width:100%; border-collapse:collapse; table-layout:auto}
+  .data-table th{font-size:10.5px; color:var(--ink3); font-weight:500; text-align:left; padding:6px 7px; border-bottom:1px solid var(--line); white-space:nowrap}
+  .data-table td{padding:10px 7px; border-top:1px solid var(--line); font-size:11.5px; vertical-align:middle}
+  .data-table tr:first-child td{border-top:0}
+  .table-foot{display:flex; justify-content:space-between; gap:8px; margin-top:10px; padding-top:9px; border-top:1px solid var(--line); font-size:10.5px; color:var(--ink3)}
+
+  /* ---------- 08 Segmented ---------- */
+  .seg-head{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px}
+  .segmented{display:inline-flex; gap:2px; padding:2px; background:var(--soft2); border-radius:8px; flex:none}
+  .segmented button{height:24px; padding:0 9px; border:0; border-radius:6px; background:transparent; color:var(--ink3); font-size:10.5px; cursor:pointer}
+  .segmented button.active{background:var(--surface); color:var(--ink); box-shadow:var(--shadow-xs); font-weight:500}
+  .tab-panel{display:none}
+  .tab-panel.active{display:block}
+  .code-panel{
+    margin:0; padding:11px; border-radius:10px; background:#171717; color:rgba(255,255,255,.9);
+    font-family:var(--mono); font-size:10.5px; line-height:1.6; overflow:auto; max-height:210px; white-space:pre-wrap; word-break:break-word;
+  }
+  .overview-box{border:1px solid var(--line); border-radius:11px; overflow:hidden}
+  .overview-box .kv{padding:9px 11px}
+
+  /* ---------- 09 Chips ---------- */
+  .chips-head{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px}
+  .chip-flow{display:flex; flex-wrap:wrap; gap:6px}
+  .field-chip{
+    display:inline-flex; align-items:center; gap:5px; min-height:27px; padding:2px 9px; border-radius:999px;
+    background:var(--soft); border:1px solid var(--line); font-size:11px; color:var(--ink2);
+  }
+  .field-chip .chip-k{color:var(--ink3)}
+  .field-chip b{color:var(--ink); font-weight:500}
+  .field-chip .id-chip{height:21px; padding-left:5px; border:0; background:var(--soft2)}
+  .field-chip .copy{width:17px; height:17px}
+  .chip-agent-row{display:flex; align-items:center; gap:7px; flex-wrap:wrap; padding:9px 10px; border-radius:11px; background:var(--soft); border:1px solid var(--line); margin-bottom:9px}
+  .secondary-chips{margin-top:9px}
+
+  /* ---------- 10 Profile ---------- */
+  .profile-top{display:flex; align-items:center; gap:11px}
+  .avatar-tile{width:46px; height:46px; border-radius:14px; display:grid; place-items:center; flex:none}
+  .avatar-tile .i{width:20px; height:20px}
+  .avatar-tile.stopped{background:var(--amber-soft); color:var(--amber); border:1px solid var(--amber-bd)}
+  .avatar-tile.running{background:var(--accent-soft); color:var(--accent); border:1px solid var(--accent-bd)}
+  .profile-name{font-size:15px; font-weight:600; letter-spacing:-.01em; margin-top:1px}
+  .meta-grid{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:13px}
+  .meta-box{background:var(--soft); border:1px solid var(--line); border-radius:10px; padding:9px 10px; min-width:0}
+  .meta-k{font-size:10px; color:var(--ink3); margin-bottom:2px}
+  .meta-v{font-size:11.5px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .profile-foot{display:flex; justify-content:space-between; gap:8px; margin-top:11px; font-size:10.5px; color:var(--ink3)}
+
+  /* ---------- 11 Floating ---------- */
+  .floating-stage{
+    position:relative; min-height:286px; border-radius:14px; overflow:hidden;
+    background:linear-gradient(180deg,var(--soft) 0%,var(--soft2) 100%); border:1px solid var(--line); padding:16px;
+  }
+  .fake-chat{display:grid; gap:8px; opacity:.65}
+  .fake-bubble{height:11px; border-radius:6px; background:var(--surface); border:1px solid var(--line)}
+  .fake-bubble.w70{width:70%}
+  .fake-bubble.w45{width:45%}
+  .fake-bubble.w85{width:85%}
+  .fake-bubble.right{margin-left:auto; background:var(--accent-soft); border-color:var(--accent-bd)}
+  .floating-panel{
+    position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(90%,350px);
+    background:color-mix(in srgb,var(--surface) 88%,transparent);
+    backdrop-filter:blur(18px) saturate(180%); -webkit-backdrop-filter:blur(18px) saturate(180%);
+    border:1px solid var(--line2); border-radius:16px; box-shadow:var(--shadow-md); padding:13px;
+  }
+  .floating-panel .tool-headline{margin-bottom:9px}
+  .floating-panel .kv{padding:8px 0}
+  .float-foot{display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:8px; padding-top:9px; border-top:1px solid var(--line); font-size:10.5px; color:var(--ink3)}
+
+  /* ---------- 12 Command Bar ---------- */
+  .cmd-bar{
+    display:flex; align-items:center; gap:9px; padding:10px 11px; border:1px solid var(--line);
+    border-radius:12px; background:var(--surface); cursor:pointer; box-shadow:var(--shadow-xs);
+  }
+  .cmd-bar:hover{border-color:var(--line2)}
+  .cmd-bar .tool-ico{width:28px; height:28px; border-radius:8px}
+  .cmd-bar .tool-ico .i{width:14px; height:14px}
+  .cmd-kicker{font-size:11.5px; font-weight:600; white-space:nowrap}
+  .cmd-summary{font-size:11.5px; color:var(--ink2); flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .cmd-summary code{font-size:10.5px; color:var(--ink3)}
+  .cmd-bar .chev{width:14px; height:14px; color:var(--ink3); transition:transform .16s}
+  .cmd-wrap.is-open .cmd-bar .chev{transform:rotate(180deg)}
+  .cmd-detail{display:none; margin-top:8px; padding:4px 11px; background:var(--soft); border:1px solid var(--line); border-radius:12px}
+  .cmd-wrap.is-open .cmd-detail{display:block}
+
+  /* ---------- 13 Disclosure ---------- */
+  details.acc{border:1px solid var(--line); border-radius:12px; background:var(--surface); overflow:hidden}
+  details.acc + details.acc{margin-top:7px}
+  details.acc summary{
+    list-style:none; cursor:pointer; padding:10px 12px; display:flex; align-items:center; gap:8px;
+    font-size:12px; font-weight:500; user-select:none;
+  }
+  details.acc summary::-webkit-details-marker{display:none}
+  details.acc summary > .i:first-child{width:14px; height:14px; color:var(--ink2)}
+  details.acc summary .chev{width:14px; height:14px; color:var(--ink3); transition:transform .16s}
+  details.acc[open] summary .chev{transform:rotate(180deg)}
+  .acc-body{padding:8px 12px 11px; border-top:1px solid var(--line); font-size:11.5px; color:var(--ink2)}
+  .acc-body .kv{padding:6px 0; font-size:11.5px}
+
+  /* ---------- 14 Metric ---------- */
+  .metric-strip{display:grid; grid-template-columns:repeat(3,1fr); gap:7px; margin-top:12px}
+  .metric-tile{background:var(--soft); border:1px solid var(--line); border-radius:11px; padding:10px}
+  .metric-val{font-size:17px; line-height:1.15; font-weight:600; letter-spacing:-.02em; font-variant-numeric:tabular-nums; white-space:nowrap}
+  .metric-lbl{font-size:10px; color:var(--ink3); margin-top:3px}
+  .metric-row{display:flex; align-items:center; gap:8px; margin-top:11px; padding-top:11px; border-top:1px solid var(--line); min-width:0}
+  .metric-foot{display:flex; justify-content:space-between; gap:8px; margin-top:10px; font-size:10.5px; color:var(--ink3)}
+
+  /* ---------- 15 Ring ---------- */
+  .ring-layout{display:flex; align-items:center; gap:15px; margin-top:10px}
+  .ring{width:88px; height:88px; flex:none; position:relative}
+  .ring svg{width:100%; height:100%; transform:rotate(-90deg)}
+  .ring circle{fill:none; stroke-width:8}
+  .ring-track{stroke:var(--soft2)}
+  .ring-fill{stroke:var(--accent); stroke-linecap:round}
+  .ring-fill.stopped{stroke:var(--amber)}
+  .ring-center{position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center}
+  .ring-center .i{width:22px; height:22px; color:var(--amber)}
+  .ring-num{font-size:22px; line-height:1; font-weight:600; letter-spacing:-.02em; font-variant-numeric:tabular-nums}
+  .ring-cap{font-size:9.5px; color:var(--ink3); margin-top:2px}
+  .ring-facts{flex:1; min-width:0; display:grid; gap:7px}
+  .ring-title{font-size:13.5px; font-weight:600; letter-spacing:-.01em; margin-bottom:2px}
+  .fact{display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:11px; color:var(--ink3)}
+  .fact b{color:var(--ink); font-weight:500}
+
+  /* ---------- 16 Kanban ---------- */
+  .kanban{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px}
+  .kanban-col{background:var(--soft); border:1px solid var(--line); border-radius:11px; padding:9px; min-height:124px}
+  .kanban-head{display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:7px; font-size:10.5px; color:var(--ink2); font-weight:500}
+  .kanban-head b{font-variant-numeric:tabular-nums; color:var(--ink3); font-weight:500}
+  .kanban-item{background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:9px; box-shadow:var(--shadow-xs)}
+  .kanban-item .pill{margin-top:7px}
+  .kanban-foot{display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:8px}
+  .kanban-empty{display:grid; place-items:center; min-height:76px; font-size:10.5px; color:var(--ink3); text-align:center; padding:8px}
+
+  /* ---------- 17 Terminal Lite ---------- */
+  .term-card{background:var(--surface); border:1px solid var(--line); border-radius:12px; overflow:hidden; box-shadow:var(--shadow-sm); min-height:100%}
+  .term-head{display:flex; align-items:center; gap:8px; padding:9px 11px; background:var(--soft); border-bottom:1px solid var(--line)}
+  .term-dots{display:inline-flex; gap:4px; margin-right:2px}
+  .term-dots i{width:6px; height:6px; border-radius:50%; background:var(--line2); display:block}
+  .term-title{font-family:var(--mono); font-size:11px; font-weight:500; flex:1}
+  .term-body{padding:11px 12px; font-family:var(--mono); font-size:11px; line-height:1.75}
+  .term-row{display:grid; grid-template-columns:64px 1fr; gap:9px; align-items:start}
+  .term-key{color:var(--ink3)}
+  .term-val{color:var(--ink); word-break:break-word; min-width:0}
+  .term-val .muted{font-size:10px}
+  .term-agent{display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap}
+
+  /* ---------- 18 Stacked ---------- */
+  .stack{position:relative; padding:0 7px 7px 0}
+  .stack-back{position:absolute; inset:7px 0 0 7px; border-radius:14px; background:var(--soft2); border:1px solid var(--line)}
+  .stack-front{position:relative; background:var(--surface); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow-sm); padding:13px}
+  .stack-line{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:10px; padding-top:10px; border-top:1px solid var(--line); font-size:11.5px; color:var(--ink2)}
+  .stack-line > :last-child{color:var(--ink)}
+  .stack-note{margin-top:10px; padding-left:8px; font-size:10px; color:var(--ink3)}
+
+  /* ---------- 19 Flow ---------- */
+  .flow{display:flex; align-items:stretch; gap:6px; margin-top:11px}
+  .flow-step{flex:1; min-width:0; background:var(--soft); border:1px solid var(--line); border-radius:11px; padding:10px}
+  .flow-step.result{background:var(--surface)}
+  .flow-label{font-size:9.5px; color:var(--ink3); margin-bottom:4px; font-weight:500}
+  .flow-title{font-size:11.5px; font-weight:600; display:flex; align-items:center; gap:4px; line-height:1.35}
+  .flow-title .i{width:12px; height:12px; color:var(--ink2)}
+  .flow-sub{font-size:10px; color:var(--ink3); margin-top:4px}
+  .flow-sub .pill{height:20px; font-size:10px; padding:0 6px}
+  .flow-arrow{width:15px; flex:none; display:grid; place-items:center; color:var(--ink3)}
+  .flow-arrow .i{width:13px; height:13px}
+  .flow-child{display:flex; align-items:center; gap:8px; margin-top:11px; padding:9px 10px; border:1px solid var(--line); border-radius:10px; background:var(--soft)}
+
+  /* ---------- 20 Inline ---------- */
+  .state-caption{font-size:9.5px; letter-spacing:.08em; text-transform:uppercase; color:var(--ink3); font-weight:600; margin:0 0 5px 2px}
+  .state-caption + .inline-mini{margin-bottom:10px}
+  .inline-mini{border:1px solid var(--line); border-radius:12px; background:var(--surface); overflow:hidden; box-shadow:var(--shadow-xs)}
+  .inline-row{display:flex; align-items:center; gap:8px; padding:9px 11px; font-size:11.5px; min-width:0}
+  .inline-row .tool-ico{width:24px; height:24px; border-radius:7px}
+  .inline-row .tool-ico .i{width:12px; height:12px}
+  .inline-kicker{font-size:11.5px; font-weight:600; white-space:nowrap}
+  .inline-summary{flex:1; min-width:0; color:var(--ink2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .inline-summary code{font-size:10px; color:var(--ink3)}
+  .inline-row > .i:last-child{width:13px; height:13px; color:var(--ink3)}
+  .status-dot{width:6px; height:6px; border-radius:50%; flex:none}
+  .status-dot.stopped{background:var(--amber)}
+  .status-dot.running{background:var(--accent)}
+  .inline-expanded{border-top:1px solid var(--line); background:var(--soft); padding:5px 11px 9px}
+
+  /* ---------- responsive ---------- */
+  @media (max-width: 1020px){
+    .workspace{grid-template-columns:1fr; gap:18px}
+    .sidebar{display:none}
+    .model-grid{grid-template-columns:1fr 1fr}
+    .model-col:last-child{grid-column:1/-1}
+  }
+  @media (max-width: 760px){
+    .topbar{padding:0 14px}
+    .topbar .crumb,.topbar .sep{display:none}
+    .hero{padding:38px 16px 22px}
+    .hero h1{font-size:32px}
+    .field-model{padding:0 16px 24px}
+    .workspace{padding:0 16px 70px}
+    .model-grid,.demo-stage,.raw-grid,.scheme-notes{grid-template-columns:1fr}
+    .scheme{padding:16px}
+    .scheme-head{flex-wrap:wrap}
+    .scheme-tags{justify-content:flex-start; width:100%; padding-left:42px}
+    .demo-stage{padding:12px}
+    .lineage{flex-wrap:wrap}
+    .connector{width:100%; height:18px}
+    .connector::before{left:50%; right:auto; top:0; bottom:0; width:1px; height:auto}
+    .flow{flex-wrap:wrap}
+    .flow-step{min-width:calc(50% - 12px)}
+    .flow-arrow{display:none}
+    .metric-strip{grid-template-columns:1fr 1fr}
+    .metric-strip .metric-tile:last-child{grid-column:1/-1}
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" id="brandMark"></span>
+      <span>Cute Agent</span>
+    </div>
+    <span class="sep"></span>
+    <span class="crumb">设计预览 · TaskStop × AgentList · 20 案</span>
+    <div class="top-actions">
+      <button class="tbtn icon-only" id="themeToggle" type="button" aria-label="切换深浅色" title="切换深浅色"></button>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="eyebrow">Apple-style workbench · Tool cards</div>
+    <h1>同一个工具，<br /><em>20 种更懂人的呈现方式。</em></h1>
+    <p class="lead">
+      先把字段收敛，再谈样式。下面 20 个方案共用同一套精简字段模型，只在信息层级、扫描路径和交互密度上做不同取舍。
+      每个方案都同时给出 <b>TaskStop</b> 与 <b>AgentList</b> 的真实效果，方便横向比较。
+    </p>
+    <div class="hero-badges">
+      <span class="hero-badge"><span id="badgeSpark"></span><b>推荐优先看</b> 02 · 07 · 13 · 20</span>
+      <span class="hero-badge"><span id="badgeLayers"></span>统一：白色表面 + 单一蓝色强调</span>
+      <span class="hero-badge"><span id="badgeInfo"></span>原始 JSON 全部退到二级层</span>
+    </div>
+  </section>
+
+  <section class="field-model">
+    <div class="model-card">
+      <div class="model-head">
+        <div>
+          <div class="kicker">Field decision</div>
+          <h2>前端只展示用户做判断需要的字段</h2>
+          <p>默认层回答“发生了什么、对象是谁、现在什么状态”；开发调试信息收进“原始数据”。</p>
+        </div>
+      </div>
+      <div class="model-grid">
+        <div class="model-col">
+          <h3><span id="modelStopIcon"></span>TaskStop 保留</h3>
+          <ul class="model-list">
+            <li><span class="ok"></span><span><b>目标 Agent</b>：短 ID，可一键复制完整值</span></li>
+            <li><span class="ok"></span><span><b>结果状态</b>：已停止 / 停止失败</span></li>
+            <li><span class="ok"></span><span><b>任务类型</b>：本地 Agent</span></li>
+            <li><span class="ok"></span><span><b>失败原因</b>：仅失败时出现</span></li>
+            <li class="drop"><span class="ok"></span><span>隐藏：重复的 <b>message</b>、原始 <b>task_type</b> 键</span></li>
+          </ul>
+        </div>
+        <div class="model-col">
+          <h3><span id="modelListIcon"></span>AgentList 保留</h3>
+          <ul class="model-list">
+            <li><span class="ok"></span><span><b>子 Agent 列表</b>：身份、状态、子会话入口</span></li>
+            <li><span class="ok"></span><span><b>数量与截断提示</b>：有几个、是否还有更多</span></li>
+            <li><span class="ok"></span><span><b>当前调用方</b>：作为次要上下文</span></li>
+            <li><span class="ok"></span><span><b>查询条件</b>：含已结束 / 上限 20，放二级层</span></li>
+            <li class="drop"><span class="ok"></span><span>隐藏：重复的 <b>count</b>、说明性 <b>message</b>、原始参数键</span></li>
+          </ul>
+        </div>
+        <div class="model-col">
+          <h3><span id="modelRuleIcon"></span>统一原则</h3>
+          <ul class="model-list">
+            <li><span class="ok"></span><span>默认层只放人话，不放 JSON 语法</span></li>
+            <li><span class="ok"></span><span>状态用语义色，其他一律中性色</span></li>
+            <li><span class="ok"></span><span>能折叠的绝不铺开，能合并的绝不重复</span></li>
+            <li><span class="ok"></span><span>原始数据始终可查，但不抢主视线</span></li>
+          </ul>
+          <div class="model-note">下面的方案都遵循这套字段边界，只改变表达方式。</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="workspace">
+    <aside class="sidebar" id="sidebar" aria-label="方案导航"></aside>
+    <main class="main">
+      <div class="filter-bar" id="filterBar" role="tablist" aria-label="按类别筛选">
+        <button class="filter-btn active" data-family="all" type="button">全部 20</button>
+        <button class="filter-btn" data-family="organize" type="button">信息组织</button>
+        <button class="filter-btn" data-family="result" type="button">关系与清单</button>
+        <button class="filter-btn" data-family="interactive" type="button">交互形态</button>
+        <button class="filter-btn" data-family="visual" type="button">视觉表达</button>
+      </div>
+      <div id="schemes"></div>
+    </main>
+  </div>
+
+<script>
+  const DATA = {
+    stop: {
+      agentId: "4d05a62468604d9c",
+      shortId: "4d05…4d9c",
+      type: "本地 Agent",
+      rawType: "local_agent",
+      message: "Successfully stopped task: 4d05a62468604d9c (local_agent)",
+      status: "已停止"
+    },
+    list: {
+      callerId: "session-1797504058156-5364",
+      callerShort: "session-…5364",
+      count: 1,
+      limit: 20,
+      includeTerminal: true,
+      truncated: false,
+      message: "只列出当前 Agent 直接派发的子 Agent；唤醒用 SendMessage，停止用 TaskStop。",
+      child: {
+        agentId: "4d05a62468604d9c",
+        shortId: "4d05…4d9c",
+        childSessionId: "sub_4d05a62468604d9c",
+        childSessionShort: "sub_4d05…4d9c",
+        phase: "running",
+        phaseLabel: "运行中"
+      }
+    }
+  };
+
+  const RAW_STOP_INPUT = `{
+  "agent_id": "4d05a62468604d9c"
+}`;
+  const RAW_STOP_OUTPUT = `{
+  "agentId": "4d05a62468604d9c",
+  "message": "Successfully stopped task: 4d05a62468604d9c (local_agent)",
+  "task_type": "local_agent"
+}`;
+  const RAW_LIST_INPUT = `{
+  "includeTerminal": true,
+  "limit": 20
+}`;
+  const RAW_LIST_OUTPUT = `{
+  "callerAgentId": "session-1797504058156-5364",
+  "count": 1,
+  "truncated": false,
+  "message": "只列出当前 Agent 直接派发的子 Agent；唤醒用 SendMessage，停止用 TaskStop。",
+  "agents": [
+    {
+      "phase": "running",
+      "childSessionId": "sub_4d05a62468604d9c",
+      "agentId": "4d05a62468604d9c"
+    }
+  ]
+}`;
+
+  const ICONS = {
+    wrench: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
+    stop: '<rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1" fill="currentColor" stroke="none"/>',
+    bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M8 3v2M16 3v2M9 13h.01M15 13h.01M9 17h6"/>',
+    list: '<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/>',
+    copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    chevronDown: '<path d="m6 9 6 6 6-6"/>',
+    chevronRight: '<path d="m9 18 6-6-6-6"/>',
+    arrowRight: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    terminal: '<path d="m4 17 6-5-6-5M12 19h8"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+    external: '<path d="M14 4h6v6M20 4l-9 9M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/>',
+    layers: '<path d="m12 2 9 5-9 5-9-5 9-5zM3 12l9 5 9-5M3 17l9 5 9-5"/>',
+    sparkles: '<path d="m12 3 1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3zM19 15l.8 1.9 1.9.8-1.9.8L19 21l-.8-2.5-1.9-.8 1.9-.8L19 15z"/>',
+    circle: '<circle cx="12" cy="12" r="9"/>',
+    shield: '<path d="M12 3 5 6v5c0 4.4 2.9 8.4 7 10 4.1-1.6 7-5.6 7-10V6l-7-3z"/><path d="m9 12 2 2 4-4"/>'
+  };
+
+  const esc = (value) => String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+  const ico = (name, cls = "") =>
+    `<svg class="i ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
+
+  const pill = (kind, label, dot = true) =>
+    `<span class="pill ${kind}">${dot ? '<span class="dot"></span>' : ""}${label}</span>`;
+
+  const idChip = (fullId, display, label = "复制 ID") =>
+    `<span class="id-chip"><code title="${esc(fullId)}">${esc(display)}</code><button class="copy" type="button" data-copy="${esc(fullId)}" aria-label="${label}" title="${label}">${ico("copy")}</button></span>`;
+
+  const stopIcon = `<span class="tool-ico stop-ico">${ico("stop")}</span>`;
+  const listIcon = `<span class="tool-ico list-ico">${ico("bot")}</span>`;
+  const childRow = (withLink = true) => `
+    <span class="status-orb running"></span>
+    <div class="grow">
+      <div class="agent-name">本地 Agent</div>
+      <div class="mono-id">${DATA.list.child.agentId}</div>
+    </div>
+    ${pill("running", "运行中")}
+    ${withLink ? `<button class="link-btn" type="button">子会话 ${ico("arrowRight")}</button>` : ""}
+  `;
+
+  const rawDrawer = () => `
+    <details class="raw-drawer">
+      <summary>${ico("chevronRight")} 查看被收起的原始 JSON</summary>
+      <div class="raw-grid">
+        <div class="raw-block">
+          <div class="raw-block-title">TaskStop · 输入 / 输出</div>
+          <pre>${esc(RAW_STOP_INPUT)}\n\n${esc(RAW_STOP_OUTPUT)}</pre>
+        </div>
+        <div class="raw-block">
+          <div class="raw-block-title">AgentList · 输入 / 输出</div>
+          <pre>${esc(RAW_LIST_INPUT)}\n\n${esc(RAW_LIST_OUTPUT)}</pre>
+        </div>
+      </div>
+    </details>
+  `;
+
+  function s01() {
+    return {
+      stop: `
+        <div class="tool-card inspector">
+          <div class="ins-head">
+            ${stopIcon}
+            <div class="grow"><div class="tool-kicker">TaskStop</div><div class="ins-title">已停止本地 Agent</div></div>
+            ${pill("stopped", "已停止")}
+          </div>
+          <div class="ins-body">
+            <div class="kv"><span class="k">目标 Agent</span><span class="v">${idChip(DATA.stop.agentId, DATA.stop.shortId)}</span></div>
+            <div class="kv"><span class="k">任务类型</span><span class="v"><span class="soft-tag">本地 Agent</span></span></div>
+            <div class="kv"><span class="k">执行结果</span><span class="v ok-text">${ico("check")} 停止成功</span></div>
+          </div>
+          <div class="ins-foot"><span>重复的返回信息已合并</span><span>原始数据按需查看</span></div>
+        </div>
+      `,
+      list: `
+        <div class="tool-card inspector">
+          <div class="ins-head">
+            ${listIcon}
+            <div class="grow"><div class="tool-kicker">AgentList</div><div class="ins-title">直接子 Agent</div></div>
+            <span class="count-badge">1</span>
+          </div>
+          <div class="ins-body">
+            <div class="kv"><span class="k">当前调用方</span><span class="v">${idChip(DATA.list.callerId, DATA.list.callerShort, "复制调用方 ID")}</span></div>
+            <div class="kv"><span class="k">查询范围</span><span class="v"><span class="soft-tag">含已结束</span><span class="soft-tag">上限 20</span></span></div>
+          </div>
+          <div class="subhead"><span>子 Agent</span><span class="muted">1 个 · 未截断</span></div>
+          <div class="ins-agent agent-line">
+            ${childRow()}
+          </div>
+        </div>
+      `
+    };
+  }
+
+  function s02() {
+    return {
+      stop: `
+        <div class="tool-card">
+          <div class="outcome-top">
+            <span class="hero-ico stopped">${ico("stop")}</span>
+            <div class="grow"><div class="tool-kicker">TaskStop</div><h3 class="outcome-title">本地 Agent 已停止</h3></div>
+            ${pill("ok", "成功")}
+          </div>
+          <div class="outcome-target"><span class="lbl">目标 Agent</span>${idChip(DATA.stop.agentId, DATA.stop.shortId)}</div>
+          <div class="outcome-foot"><span>任务类型 <b>本地 Agent</b></span><span>结果 <b>停止成功</b></span></div>
+        </div>
+      `,
+      list: `
+        <div class="tool-card">
+          <div class="outcome-top">
+            <span class="hero-ico running">${ico("bot")}</span>
+            <div class="grow"><div class="tool-kicker">AgentList</div><h3 class="outcome-title"><span class="big-num">1</span> 个直接子 Agent</h3></div>
+            ${pill("running", "1 运行中")}
+          </div>
+          <div class="outcome-child agent-line">${childRow()}</div>
+          <div class="outcome-foot"><span>调用方 <b>${DATA.list.callerShort}</b></span><span>含已结束 · 上限 20</span></div>
+        </div>
+      `
+    };
+  }
+
+  function s03() {
+    return {
+      stop: `
+        <div class="tool-card">
+          <div class="receipt-head">
+            <div><div class="tool-kicker">TaskStop</div><div class="receipt-title">停止回执</div></div>
+            ${pill("stopped", "已停止")}
+          </div>
+          <div class="receipt-meta"><span>目标对象</span><b>${DATA.stop.agentId}</b></div>
+          <div class="receipt-line"><span>任务类型</span><span>本地 Agent</span></div>
+          <div class="receipt-line"><span>执行结果</span><span class="ok-text">${ico("check")} 停止成功</span></div>
+          <div class="receipt-total"><span>操作状态</span><strong>已完成</strong></div>
+        </div>
+      `,
+      list: `
+        <div class="tool-card">
+          <div class="receipt-head">
+            <div><div class="tool-kicker">AgentList</div><div class="receipt-title">子 Agent 清单</div></div>
+            <span class="soft-tag">共 1 项</span>
+          </div>
+          <div class="receipt-line"><span>当前调用方</span><span class="mono">${DATA.list.callerShort}</span></div>
+          <div class="receipt-line"><span>查询范围</span><span>含已结束 · 上限 20</span></div>
+          <div class="receipt-divider"></div>
+          <div class="receipt-item">
+            <div><div class="item-name">本地 Agent</div><div class="mono-id">${DATA.list.child.agentId}</div></div>
+            ${pill("running", "运行中")}
+          </div>
+          <div class="receipt-total"><span>显示结果</span><strong>1 个 · 未截断</strong></div>
+        </div>
+      `
+    };
+  }
+
+  function s04() {
+    return {
+      stop: `
+        <div class="tool-card">
+          <div class="tool-kicker">TaskStop</div>
+          <p class="prose">已停止 <span class="inline-entity">${ico("bot")} 本地 Agent <code>${DATA.stop.shortId}</code></span>，操作已生效。</p>
+          <div class="prose-meta">
+            <span class="soft-tag">目标 ${idChip(DATA.stop.agentId, DATA.stop.shortId)}</span>
+            <span class="soft-tag">本地 Agent</span>
+            ${pill("ok", "停止成功")}
+          </div>
+        </div>
+      `,
+      list: `
+        <div class="tool-card">
+          <div class="tool-kicker">AgentList</div>
+          <p class="prose">当前 Agent 直接派发了 <strong>1</strong> 个子 Agent，其中 <strong>1</strong> 个正在运行。</p>
+          <div class="prose-child agent-line">${childRow()}</div>
+          <p class="hint-line">${ico("info")} 唤醒用 SendMessage，停止用 TaskStop。</p>
+        </div>
+      `
+    };
+  }
+
+  function s05() {
+    return {
+      stop: `
+        <div class="timeline-demo">
+          <div class="tl-item">
+            <span class="tl-node">${ico("stop")}</span>
+            <div class="tl-label">停止任务</div>
+            <div class="tool-card tl-card">
+              <div class="agent-line">
+                <span class="status-orb stopped"></span>
+                <div class="grow"><div class="agent-name">本地 Agent 已停止</div><div class="mono-id">${DATA.stop.agentId}</div></div>
+                ${pill("stopped", "已停止")}
+              </div>
+              <div class="outcome-foot"><span>任务类型 <b>本地 Agent</b></span><span class="ok-text">${ico("check")} 停止成功</span></div>
+            </div>
+          </div>
+        </div>
+      `,
+      list: `
+        <div class="timeline-demo">
+          <div class="tl-item">
+            <span class="tl-node">${ico("list")}</span>
+            <div class="tl-label">查询直接子 Agent</div>
+            <div class="tool-card tl-card">
+              <div class="agent-line">
+                <span class="status-orb running"></span>
+                <div class="grow"><div class="agent-name">共 1 个 · 1 个运行中</div><div class="mono-id">调用方 ${DATA.list.callerShort}</div></div>
+                <span class="soft-tag">未截断</span>
+              </div>
+            </div>
+          </div>
+          <div class="tl-item">
+            <span class="tl-node small"></span>
+            <div class="tl-label">子 Agent</div>
+            <div class="tool-card tl-card">
+              <div class="agent-line">
+                <span class="status-orb running"></span>
+                <div class="grow"><div class="agent-name">本地 Agent</div><div class="mono-id">${DATA.list.child.agentId}</div></div>
+                ${pill("running", "运行中")}
+                <button class="link-btn" type="button">子会话 ${ico("arrowRight")}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `
+    };
+  }
+
+  function s06() {
+    return {
+      stop: `
+        <div class="tool-card">
+          <div class="tool-kicker">TaskStop</div>
+          <div class="lineage">
+            <div class="node-card">
+              <div class="node-cap">动作</div>
+              <div class="node-title">${ico("stop")} 停止任务</div>
+              <div class="node-sub">指令已执行</div>
+            </div>
+            <div class="connector">${ico("arrowRight")}</div>
+            <div class="node-card">
+              <div class="node-cap">目标</div>
+              <div class="node-title">本地 Agent</div>
+              <div class="mono-id">${DATA.stop.shortId}</div>
+              ${pill("stopped", "已停止")}
+            </div>
+          </div>
+        </div>
+      `,
+      list: `
+        <div class="tool-card">
+          <div class="tool-kicker">AgentList</div>
+          <div class="lineage">
+            <div class="node-card">
+              <div class="node-cap">当前 Agent</div>
+              <div class="node-title">调用方</div>
+              <div class="mono-id">${DATA.list.callerShort}</div>
+            </div>
+            <div class="connector">${ico("arrowRight")}</div>
+            <div class="node-card">
+              <div class="node-cap">直接派发 · 1 个</div>
+              <div class="node-title">本地 Agent</div>
+              <div class="mono-id">${DATA.list.child.shortId}</div>
+              ${pill("running", "运行中")}
+            </div>
+          </div>
+          <div class="lineage-foot"><span>含已结束 · 上限 20 · 未截断</span><button class="link-btn" type="button">打开子会话 ${ico("arrowRight")}</button></div>
+        </div>
+      `
+    };
+  }
+
+  function s07() {
+    return {
+      stop: `
+        <div class="tool-card">
+          <div class="table-toolbar">
+            <div><div class="tool-kicker">TaskStop</div><div class="table-title">操作记录</div></div>
+            <span class="soft-tag">1 条</span>
+          </div>
+          <table class="data-table">
+            <thead><tr><th>操作</th><th>目标 Agent</th><th>类型</th><th>结果</th></tr></thead>
+            <tbody>
+              <tr>
+                <td>停止任务</td>
+                <td>${idChip(DATA.stop.agentId, DATA.stop.shortId)}</td>
+                <td>本地 Agent</td>
+                <td>${pill("stopped", "已停止")}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      `,
+      list: `
+        <div class="tool-card">
+          <div class="table-toolbar">
+            <div><div class="tool-kicker">AgentList</div><div class="table-title">直接子 Agent</div></div>
+            <div class="toolbar-tags"><span class="soft-tag">含已结束</span><span class="soft-tag">1 个</span></div>
+          </div>
+          <table class="data-table">
+            <thead><tr><th>Agent</th><th>状态</th><th>子会话</th></tr></thead>
+            <tbody>
+              <tr>
+                <td><div class="agent-name">本地 Agent</div><div class="mono-id">${DATA.list.child.agentId}</div></td>
+                <td>${pill("running", "运行中")}</td>
+                <td><button class="link-btn" type="button">${DATA.list.child.childSessionShort} ${ico("external")}</button></td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="table-foot"><span>调用方 ${DATA.list.callerShort}</span><span>未截断</span></div>
+        </div>
+      `
+    };
+  }
+
+  function s08() {
+    return {
+      stop: `
+        <div class="tool-card">
+          <div class="seg-head">
+            <div class="tool-headline">${stopIcon}<div><div class="tool-kicker">TaskStop</div><div class="tool-name">停止本地 Agent</div></div></div>
+            <div class="segmented" role="tablist" aria-label="TaskStop 视图">
+              <button class="active" type="button" data-tab-group="s08-stop" data-tab="overview">概览</button>
+              <button type="button" data-tab-group="s08-stop" data-tab="raw">原始数据</button>
+            </div>
+          </div>
+          <div class="tab-panel active" data-tab-panel="s08-stop-overview">
+            <div class="overview-box">
+              <div class="kv"><span class="k">目标 Agent</span><span class="v">${idChip(DATA.stop.agentId, DATA.stop.shortId)}</span></div>
+              <div class="kv"><span class="k">任务类型</span><span class="v">本地 Agent</span></div>
+              <div class="kv"><span class="k">结果</span><span class="v ok-text">${ico("check")} 已停止</span></div>
+            </div>
+          </div>
+          <div class="tab-panel" data-tab-panel="s08-stop-raw">
+            <pre class="code-panel">${esc(RAW_STOP_OUTPUT)}</pre>
+          </div>
+        </div>
+      `,
+      list: `
+        <div class="tool-card">
+          <div class="seg-head">
+            <div class="tool-headline">${listIcon}<div><div class="tool-kicker">AgentList</div><div class="tool-name">直接子 Agent</div></div></div>
+            <div class="segmented" role="tablist" aria-label="AgentList 视图">
+              <button class="active" type="button" data-tab-group="s08-list" data-tab="overview">概览</button>
+              <button type="button" data-tab-group="s08-list" data-tab="raw">原始数据</button>
+            </div>
+          </div>
+          <div class="tab-panel active" data-tab-panel="s08-list-overview">
+            <div class="overview-box">
+              <div class="kv"><span class="k">当前调用方</span><span class="v">${DATA.list.callerShort}</span></div>
+              <div class="kv"><span class="k">查询范围</span><span class="v">含已结束 · 上限 20</span></div>
+            </div>
+            <div class="prose-child agent-line" style="margin-top:9px">${childRow()}</div>
+          </div>
+          <div class="tab-panel" data-tab-panel="s08-list-raw">
+            <pre class="code-panel">${esc(RAW_LIST_OUTPUT)}</pre>
+          </div>
+        </div>
+      `
+    };
+  }
+
+  function s09() {
+    return {
+      stop: `
+        <div class="tool-card">
+          <div class="chips-head"><span class="tool-kicker">TaskStop</span>${pill("stopped", "已停止")}</div>
+          <div class="chip-flow">
+            <span class="field-chip"><span class="chip-k">目标</span>${idChip(DATA.stop.agentId, DATA.stop.shortId)}</span>
+            <span class="field-chip"><span class="chip-k">类型</span><b>本地 Agent</b></span>
+            <span class="field-chip"><span class="chip-k">结果</span><b class="ok-text">成功</b></span>
+          </div>
+        </div>
+      `,
+      list: `
+        <div class="tool-card">
+          <div class="chips-head"><span class="tool-kicker">AgentList</span><span class="field-chip"><b>1</b> 个子 Agent</span></div>
+          <div class="chip-agent-row">
+            <span class="status-orb running"></span>
+            <span class="agent-name">本地 Agent</span>
+            <span class="mono-id">${DATA.list.child.shortId}</span>
+            ${pill("running", "运行中")}
+            <button class="link-btn" type="button">子会话 ${ico("arrowRight")}</button>
+          </div>
+          <div class="chip-flow secondary-chips">
+            <span class="field-chip"><span class="chip-k">调用方</span>${DATA.list.callerShort}</span>
+            <span class="field-chip"><span class="chip-k">范围</span>含已结束</span>
+            <span class="field-chip"><span class="chip-k">上限</span>20</span>
+          </div>
+        </div>
+      `
+    };
+  }
+
+  function s10() {
+    return {
+      stop: `
+        <div class="tool-card">
+          <div class="profile-top">
+            <div class="avatar-tile stopped">${ico("stop")}</div>
+            <div class="grow"><div class="tool-kicker">TaskStop · 目标档案</div><div class="profile-name">本地 Agent</div><div class="mono-id">${DATA.stop.agentId}</div></div>
+            ${pill("stopped", "已停止")}
+          </div>
+          <div class="meta-grid">
+            <div class="meta-box"><div class="meta-k">任务类型</div><div class="meta-v">本地 Agent</div></div>
+            <div class="meta-box"><div class="meta-k">执行结果</div><div class="meta-v ok-text">${ico("check")} 停止成功</div></div>
+          </div>
+        </div>
+      `,
+      list: `
+        <div class="tool-card">
+          <div class="profile-top">
+            <div class="avatar-tile running">${ico("bot")}</div>
+            <div class="grow"><div class="tool-kicker">AgentList · 直接子 Agent</div><div class="profile-name">本地 Agent</div><div class="mono-id">${DATA.list.child.agentId}</div></div>
+            ${pill("running", "运行中")}
+          </div>
+          <div class="meta-grid">
+            <div class="meta-box"><div class="meta-k">当前调用方</div><div class="meta-v mono">${DATA.list.callerShort}</div></div>
+            <div class="meta-box"><div class="meta-k">子会话</div><div class="meta-v"><button class="link-btn" type="button">${DATA.list.child.childSessionShort} ${ico("external")}</button></div></div>
+          </div>
+          <div class="profile-foot"><span>1 个子 Agent · 含已结束 · 上限 20</span><span>未截断</span></div>
+        </div>
+      `
+    };
+  }
+
+  function s11() {
+    const stageBg = `
+      <div class="fake-chat" aria-hidden="true">
+        <div class="fake-bubble w70"></div>
+        <div class="fake-bubble right w45"></div>
+        <div class="fake-bubble w85"></div>
+        <div class="fake-bubble w70"></div>
+        <div class="fake-bubble right w45"></div>
+        <div class="fake-bubble w85"></div>
+        <div class="fake-bubble w70"></div>
+      </div>
+    `;
+    return {
+      stop: `
+        <div class="floating-stage">
+          ${stageBg}
+          <div class="floating-panel">
+            <div class="tool-headline">${stopIcon}<div class="grow"><div class="tool-kicker">TaskStop</div><div class="tool-name">本地 Agent 已停止</div></div>${pill("stopped", "已停止")}</div>
+            <div class="kv"><span class="k">目标 Agent</span><span class="v">${idChip(DATA.stop.agentId, DATA.stop.shortId)}</span></div>
+            <div class="kv"><span class="k">任务类型</span><span class="v">本地 Agent</span></div>
+            <div class="float-foot"><span class="ok-text">${ico("check")} 停止成功</span><span>原始数据已收起</span></div>
+          </div>
+        </div>
+      `,
+      list: `
+        <div class="floating-stage">
+          ${stageBg}
+          <div class="floating-panel">
+            <div class="tool-headline">${listIcon}<div class="grow"><div class="tool-kicker">AgentList</div><div class="tool-name">1 个直接子 Agent</div></div><span class="count-badge">1</span></div>
+            <div class="agent-line" style="padding:9px 0">
+              <span class="status-orb running"></span>
+              <div class="grow"><div class="agent-name">本地 Agent</div><div class="mono-id">${DATA.list.child.agentId}</div></div>
+              ${pill("running", "运行中")}
+            </div>
+            <div class="float-foot"><span>调用方 ${DATA.list.callerShort}</span><button class="link-btn" type="button">子会话 ${ico("arrowRight")}</button></div>
+          </div>
+        </div>
+      `
+    };
+  }
+
+  function s12() {
+    return {
+      stop: `
+        <div class="cmd-wrap is-open" data-cmd>
+          <div class="cmd-bar" data-cmd-toggle role="button" tabindex="0" aria-expanded="true">
+            ${stopIcon}
+            <span class="cmd-kicker">TaskStop</span>
+            <span class="cmd-summary">已停止本地 Agent <code>${DATA.stop.shortId}</code></span>
+            ${pill("stopped", "已停止")}
+            ${ico("chevronDown", "chev")}
+          </div>
+          <div class="cmd-detail">
+            <div class="kv compact"><span class="k">目标 Agent</span><span class="v">${idChip(DATA.stop.agentId, DATA.stop.shortId)}</span></div>
+            <div class="kv compact"><span class="k">任务类型</span><span class="v">本地 Agent</span></div>
+            <div class="kv compact"><span class="k">结果</span><span class="v ok-text">${ico("check")} 停止成功</span></div>
+          </div>
+        </div>
+      `,
+      list: `
+        <div class="cmd-wrap is-open" data-cmd>
+          <div class="cmd-bar" data-cmd-toggle role="button" tabindex="0" aria-expanded="true">
+            ${listIcon}
+            <span class="cmd-kicker">AgentList</span>
+            <span class="cmd-summary">1 个直接子 Agent · 1 个运行中</span>
+            ${pill("running", "1 运行中")}
+            ${ico("chevronDown", "chev")}
+          </div>
+          <div class="cmd-detail">
+            <div class="kv compact"><span class="k">子 Agent</span><span class="v">本地 Agent · ${DATA.list.child.shortId}</span></div>
+            <div class="kv compact"><span class="k">调用方</span><span class="v">${DATA.list.callerShort}</span></div>
+            <div class="kv compact"><span class="k">查询</span><span class="v">含已结束 · 上限 20 · 未截断</span></div>
+          </div>
+        </div>
+      `
+    };
+  }
+
+  function s13() {
+    return {
+      stop: `
+        <div>
+          <details class="acc" open>
+            <summary>${ico("check")} 动作结果 <span class="grow"></span>${pill("stopped", "已停止")}${ico("chevronDown", "chev")}</summary>
+            <div class="acc-body">
+              <div class="kv"><span class="k">目标 Agent</span><span class="v">${idChip(DATA.stop.agentId, DATA.stop.shortId)}</span></div>
+              <div class="kv"><span class="k">任务类型</span><span class="v">本地 Agent</span></div>
+              <div class="kv"><span class="k">执行结果</span><span class="v ok-text">${ico("check")} 停止成功</span></div>
+            </div>
+          </details>
+          <details class="acc">
+            <summary>${ico("terminal")} 原始参数 <span class="grow"></span><span class="muted">1 个字段</span>${ico("chevronDown", "chev")}</summary>
+            <div class="acc-body"><div class="kv"><span class="k">agent_id</span><span class="v"><code>${DATA.stop.agentId}</code></span></div></div>
+          </details>
+        </div>
+      `,
+      list: `
+        <div>
+          <details class="acc" open>
+            <summary>${ico("bot")} 子 Agent <span class="grow"></span><span class="count-badge">1</span>${ico("chevronDown", "chev")}</summary>
+            <div class="acc-body">
+              <div class="agent-line">
+                <span class="status-orb running"></span>
+                <div class="grow"><div class="agent-name">本地 Agent</div><div class="mono-id">${DATA.list.child.agentId}</div></div>
+                ${pill("running", "运行中")}
+                <button class="link-btn" type="button">子会话 ${ico("arrowRight")}</button>
+              </div>
+            </div>
+          </details>
+          <details class="acc">
+            <summary>${ico("layers")} 查询条件 <span class="grow"></span><span class="muted">含已结束 · 上限 20</span>${ico("chevronDown", "chev")}</summary>
+            <div class="acc-body"><div class="kv"><span class="k">当前调用方</span><span class="v">${DATA.list.callerShort}</span></div><div class="kv"><span class="k">结果</span><span class="v">1 个 · 未截断</span></div></div>
+          </details>
+          <details class="acc">
+            <summary>${ico("info")} 工具说明 <span class="grow"></span>${ico("chevronDown", "chev")}</summary>
+            <div class="acc-body">${DATA.list.message}</div>
+          </details>
+        </div>
+      `
+    };
+  }
+
+  function s14() {
+    return {
+      stop: `
+        <div class="tool-card">
+          <div class="tool-headline">${stopIcon}<div class="grow"><div class="tool-kicker">TaskStop</div><div class="tool-name">执行概览</div></div>${pill("stopped", "已停止")}</div>
+          <div class="metric-strip">
+            <div class="metric-tile"><div class="metric-val">已停止</div><div class="metric-lbl">结果状态</div></div>
+            <div class="metric-tile"><div class="metric-val">本地</div><div class="metric-lbl">任务类型</div></div>
+            <div class="metric-tile"><div class="metric-val">1</div><div class="metric-lbl">目标 Agent</div></div>
+          </div>
+          <div class="metric-row">${idChip(DATA.stop.agentId, DATA.stop.shortId)}<span class="grow"></span><span class="ok-text">${ico("check")} 停止成功</span></div>
+        </div>
+      `,
+      list: `
+        <div class="tool-card">
+          <div class="tool-headline">${listIcon}<div class="grow"><div class="tool-kicker">AgentList</div><div class="tool-name">子 Agent 概览</div></div><span class="soft-tag">未截断</span></div>
+          <div class="metric-strip">
+            <div class="metric-tile"><div class="metric-val">1</div><div class="metric-lbl">直接子 Agent</div></div>
+            <div class="metric-tile"><div class="metric-val accent-text">1</div><div class="metric-lbl">运行中</div></div>
+            <div class="metric-tile"><div class="metric-val">0</div><div class="metric-lbl">已结束</div></div>
+          </div>
+          <div class="metric-row agent-line">
+            <span class="status-orb running"></span>
+            <div class="grow"><div class="agent-name">本地 Agent</div><div class="mono-id">${DATA.list.child.agentId}</div></div>
+            ${pill("running", "运行中")}
+          </div>
+          <div class="metric-foot"><span>调用方 ${DATA.list.callerShort}</span><span>含已结束 · 上限 20</span></div>
+        </div>
+      `
+    };
+  }
+
+  function s15() {
+    return {
+      stop: `
+        <div class="tool-card">
+          <div class="tool-kicker">TaskStop</div>
+          <div class="ring-layout">
+            <div class="ring">
+              <svg viewBox="0 0 100 100" aria-hidden="true">
+                <circle class="ring-track" cx="50" cy="50" r="42"></circle>
+                <circle class="ring-fill stopped" cx="50" cy="50" r="42" stroke-dasharray="264" stroke-dashoffset="0"></circle>
+              </svg>
+              <div class="ring-center">${ico("stop")}</div>
+            </div>
+            <div class="ring-facts">
+              <div class="ring-title">本地 Agent 已停止</div>
+              <div class="fact"><span>目标</span>${idChip(DATA.stop.agentId, DATA.stop.shortId)}</div>
+              <div class="fact"><span>类型</span><b>本地 Agent</b></div>
+              <div class="fact"><span>结果</span><b class="ok-text">停止成功</b></div>
+            </div>
+          </div>
+        </div>
+      `,
+      list: `
+        <div class="tool-card">
+          <div class="tool-kicker">AgentList</div>
+          <div class="ring-layout">
+            <div class="ring">
+              <svg viewBox="0 0 100 100" aria-hidden="true">
+                <circle class="ring-track" cx="50" cy="50" r="42"></circle>
+                <circle class="ring-fill" cx="50" cy="50" r="42" stroke-dasharray="264" stroke-dashoffset="0"></circle>
+              </svg>
+              <div class="ring-center"><div class="ring-num">1</div><div class="ring-cap">子 Agent</div></div>
+            </div>
+            <div class="ring-facts">
+              <div class="ring-title">1 个正在运行</div>
+              <div class="fact"><span>已结束</span><b>0 个</b></div>
+              <div class="fact"><span>显示范围</span><b>1 / 20</b></div>
+              <div class="fact"><span>截断</span><b>否</b></div>
+            </div>
+          </div>
+          <div class="metric-row agent-line" style="margin-top:10px">
+            <span class="status-orb running"></span>
+            <div class="grow"><div class="agent-name">本地 Agent</div><div class="mono-id">${DATA.list.child.agentId}</div></div>
+            ${pill("running", "运行中")}
+          </div>
+        </div>
+      `
+    };
+  }
+
+  function s16() {
+    return {
+      stop: `
+        <div class="tool-card">
+          <div class="tool-headline">${stopIcon}<div class="grow"><div class="tool-kicker">TaskStop</div><div class="tool-name">状态变化</div></div></div>
+          <div class="kanban">
+            <div class="kanban-col">
+              <div class="kanban-head"><span>已停止</span><b>1</b></div>
+              <div class="kanban-item">
+                <div class="agent-name">本地 Agent</div>
+                <div class="mono-id">${DATA.stop.shortId}</div>
+                ${pill("stopped", "已停止")}
+              </div>
+            </div>
+            <div class="kanban-col">
+              <div class="kanban-head"><span>运行中</span><b>0</b></div>
+              <div class="kanban-empty">暂无运行中的目标</div>
+            </div>
+          </div>
+          <div class="metric-foot"><span>任务类型 本地 Agent</span><span class="ok-text">${ico("check")} 停止成功</span></div>
+        </div>
+      `,
+      list: `
+        <div class="tool-card">
+          <div class="tool-headline">${listIcon}<div class="grow"><div class="tool-kicker">AgentList</div><div class="tool-name">子 Agent 看板</div></div><span class="soft-tag">含已结束</span></div>
+          <div class="kanban">
+            <div class="kanban-col">
+              <div class="kanban-head"><span>运行中</span><b>1</b></div>
+              <div class="kanban-item">
+                <div class="agent-name">本地 Agent</div>
+                <div class="mono-id">${DATA.list.child.shortId}</div>
+                <div class="kanban-foot">${pill("running", "运行中")}<button class="link-btn" type="button">子会话 ${ico("arrowRight")}</button></div>
+              </div>
+            </div>
+            <div class="kanban-col">
+              <div class="kanban-head"><span>已结束</span><b>0</b></div>
+              <div class="kanban-empty">暂无已结束的子 Agent</div>
+            </div>
+          </div>
+          <div class="metric-foot"><span>调用方 ${DATA.list.callerShort}</span><span>上限 20 · 未截断</span></div>
+        </div>
+      `
+    };
+  }
+
+  function s17() {
+    return {
+      stop: `
+        <div class="term-card">
+          <div class="term-head">
+            <span class="term-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="term-title">TaskStop</span>
+            ${pill("stopped", "已停止")}
+          </div>
+          <div class="term-body">
+            <div class="term-row"><span class="term-key">目标</span><span class="term-val">${DATA.stop.agentId}</span></div>
+            <div class="term-row"><span class="term-key">类型</span><span class="term-val">本地 Agent <span class="muted">(${DATA.stop.rawType})</span></span></div>
+            <div class="term-row"><span class="term-key">结果</span><span class="term-val ok-text">✓ 停止成功</span></div>
+          </div>
+        </div>
+      `,
+      list: `
+        <div class="term-card">
+          <div class="term-head">
+            <span class="term-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="term-title">AgentList</span>
+            <span class="soft-tag">1 个</span>
+          </div>
+          <div class="term-body">
+            <div class="term-row"><span class="term-key">调用方</span><span class="term-val">${DATA.list.callerShort}</span></div>
+            <div class="term-row"><span class="term-key">范围</span><span class="term-val">含已结束 · 上限 20</span></div>
+            <div class="term-row"><span class="term-key">agents</span><span class="term-val term-agent"><span class="status-orb running"></span>本地 Agent · ${DATA.list.child.shortId} · 运行中 <button class="link-btn" type="button">子会话 ${ico("arrowRight")}</button></span></div>
+            <div class="term-row"><span class="term-key">截断</span><span class="term-val">否</span></div>
+          </div>
+        </div>
+      `
+    };
+  }
+
+  function s18() {
+    return {
+      stop: `
+        <div class="stack">
+          <div class="stack-back" aria-hidden="true"></div>
+          <div class="stack-front">
+            <div class="tool-headline">${stopIcon}<div class="grow"><div class="tool-kicker">TaskStop</div><div class="tool-name">停止结果</div></div>${pill("stopped", "已停止")}</div>
+            <div class="stack-line"><span>目标 Agent</span>${idChip(DATA.stop.agentId, DATA.stop.shortId)}</div>
+            <div class="stack-line"><span>任务类型</span><span>本地 Agent</span></div>
+            <div class="stack-line"><span>执行结果</span><span class="ok-text">${ico("check")} 停止成功</span></div>
+          </div>
+          <div class="stack-note">底层：原始参数与返回值已折叠</div>
+        </div>
+      `,
+      list: `
+        <div class="stack">
+          <div class="stack-back" aria-hidden="true"></div>
+          <div class="stack-front">
+            <div class="tool-headline">${listIcon}<div class="grow"><div class="tool-kicker">AgentList</div><div class="tool-name">子 Agent 清单</div></div><span class="count-badge">1</span></div>
+            <div class="stack-line agent-line">
+              <span class="status-orb running"></span>
+              <span class="agent-name">本地 Agent</span>
+              <span class="mono-id grow">${DATA.list.child.shortId}</span>
+              ${pill("running", "运行中")}
+            </div>
+            <div class="stack-line"><span>当前调用方</span><span class="mono">${DATA.list.callerShort}</span></div>
+          </div>
+          <div class="stack-note">底层：查询条件（含已结束 · 上限 20）已折叠</div>
+        </div>
+      `
+    };
+  }
+
+  function s19() {
+    return {
+      stop: `
+        <div class="tool-card">
+          <div class="tool-kicker">TaskStop · 动作链</div>
+          <div class="flow">
+            <div class="flow-step"><div class="flow-label">指令</div><div class="flow-title">${ico("stop")} 停止任务</div></div>
+            <div class="flow-arrow">${ico("arrowRight")}</div>
+            <div class="flow-step"><div class="flow-label">目标</div><div class="flow-title">本地 Agent</div><div class="flow-sub">${DATA.stop.shortId}</div></div>
+            <div class="flow-arrow">${ico("arrowRight")}</div>
+            <div class="flow-step result"><div class="flow-label">结果</div><div class="flow-title">${ico("check")} 已停止</div><div class="flow-sub">执行成功</div></div>
+          </div>
+        </div>
+      `,
+      list: `
+        <div class="tool-card">
+          <div class="tool-kicker">AgentList · 查询链</div>
+          <div class="flow">
+            <div class="flow-step"><div class="flow-label">调用方</div><div class="flow-title">当前 Agent</div><div class="flow-sub">${DATA.list.callerShort}</div></div>
+            <div class="flow-arrow">${ico("arrowRight")}</div>
+            <div class="flow-step"><div class="flow-label">查询</div><div class="flow-title">直接子 Agent</div><div class="flow-sub">含已结束 · 上限 20</div></div>
+            <div class="flow-arrow">${ico("arrowRight")}</div>
+            <div class="flow-step result"><div class="flow-label">返回</div><div class="flow-title">1 个</div><div class="flow-sub">${pill("running", "1 运行中")}</div></div>
+          </div>
+          <div class="flow-child agent-line">${childRow()}</div>
+        </div>
+      `
+    };
+  }
+
+  function s20() {
+    return {
+      stop: `
+        <div>
+          <div class="state-caption">收起态 · 时间线里只占一行</div>
+          <div class="inline-mini">
+            <div class="inline-row">
+              ${stopIcon}
+              <span class="inline-kicker">TaskStop</span>
+              <span class="inline-summary">已停止本地 Agent <code>${DATA.stop.shortId}</code></span>
+              <span class="status-dot stopped"></span>
+              ${ico("chevronRight")}
+            </div>
+          </div>
+          <div class="state-caption">展开态</div>
+          <div class="inline-mini">
+            <div class="inline-row">
+              ${stopIcon}
+              <span class="inline-kicker">TaskStop</span>
+              <span class="inline-summary">已停止本地 Agent <code>${DATA.stop.shortId}</code></span>
+              ${pill("stopped", "已停止")}
+              ${ico("chevronDown")}
+            </div>
+            <div class="inline-expanded">
+              <div class="kv compact"><span class="k">目标 Agent</span><span class="v">${idChip(DATA.stop.agentId, DATA.stop.shortId)}</span></div>
+              <div class="kv compact"><span class="k">任务类型</span><span class="v">本地 Agent</span></div>
+            </div>
+          </div>
+        </div>
+      `,
+      list: `
+        <div>
+          <div class="state-caption">收起态 · 不打断对话流</div>
+          <div class="inline-mini">
+            <div class="inline-row">
+              ${listIcon}
+              <span class="inline-kicker">AgentList</span>
+              <span class="inline-summary">1 个直接子 Agent（1 运行中）</span>
+              <span class="status-dot running"></span>
+              ${ico("chevronRight")}
+            </div>
+          </div>
+          <div class="state-caption">展开态</div>
+          <div class="inline-mini">
+            <div class="inline-row">
+              ${listIcon}
+              <span class="inline-kicker">AgentList</span>
+              <span class="inline-summary">1 个直接子 Agent（1 运行中）</span>
+              ${ico("chevronDown")}
+            </div>
+            <div class="inline-expanded">
+              <div class="agent-line" style="margin-bottom:4px">${childRow()}</div>
+              <div class="kv compact"><span class="k">调用方</span><span class="v">${DATA.list.callerShort}</span></div>
+              <div class="kv compact"><span class="k">查询</span><span class="v">含已结束 · 上限 20</span></div>
+            </div>
+          </div>
+        </div>
+      `
+    };
+  }
+
+  const SCHEMES = [
+    { id: "01", family: "organize", name: "属性检查器", en: "Inspector", desc: "像系统设置一样，用清晰的键值行把对象、类型、状态排好；最稳，也最容易复用。", tags: ["默认展开", "稳定"], render: s01 },
+    { id: "02", family: "organize", name: "结论先行", en: "Outcome First", desc: "第一眼先给结果：“已停止”或“1 个子 Agent”，对象和细节退到第二层。", tags: ["推荐", "扫读快"], best: true, render: s02 },
+    { id: "03", family: "organize", name: "动作收据", en: "Receipt", desc: "把一次调用呈现成轻量回执：对象、结果、汇总一眼对账，适合有明确终态的工具。", tags: ["终态感", "轻仪式"], render: s03 },
+    { id: "04", family: "organize", name: "自然语言摘要", en: "Prose First", desc: "先读一句人话，再把可验证的字段放在下面；对非技术用户最友好。", tags: ["人话优先", "叙事"], render: s04 },
+    { id: "05", family: "organize", name: "时间线节点", en: "Timeline", desc: "沿着对话执行轨迹展开，每个节点只承担一个动作，子 Agent 作为下一级分支出现。", tags: ["对话流", "有上下文"], render: s05 },
+
+    { id: "06", family: "result", name: "关系拓扑", en: "Lineage", desc: "直接画出“谁调用谁 / 谁被停止”，AgentList 的父子关系比 JSON 一眼清楚。", tags: ["关系型", "AgentList 强"], render: s06 },
+    { id: "07", family: "result", name: "紧凑数据表", en: "Table", desc: "用真正的表格承载列表，适合多子 Agent；每行只保留身份、状态和入口。", tags: ["推荐", "高密度"], best: true, render: s07 },
+    { id: "08", family: "result", name: "分段检查器", en: "Segmented", desc: "默认看“概览”，需要时切到“原始数据”；把开发者信息放进独立视图，而不是堆在正文里。", tags: ["渐进披露", "可调试"], render: s08 },
+    { id: "09", family: "result", name: "字段胶囊", en: "Chips", desc: "把字段压缩成一排可扫读的胶囊，高度最省；适合紧凑消息和移动端。", tags: ["紧凑", "移动友好"], render: s09 },
+    { id: "10", family: "result", name: "角色档案卡", en: "Profile", desc: "把 Agent 当“同事”而不是一条日志：头像、身份、状态、关联入口组成档案。", tags: ["对象感", "亲和"], render: s10 },
+
+    { id: "11", family: "interactive", name: "悬浮检查浮层", en: "Floating Inspector", desc: "点击 ID 后浮在对话上方，背景轻微虚化；只给真浮层用毛玻璃，不污染结构面。", tags: ["真浮层", "按需查看"], render: s11 },
+    { id: "12", family: "interactive", name: "命令条 + 详情", en: "Command Bar", desc: "默认只占一行，点开才显示结构化详情；适合工具调用很频繁的会话。", tags: ["一行态", "可展开"], render: s12 },
+    { id: "13", family: "interactive", name: "折叠分组", en: "Disclosure", desc: "把结果、查询条件、工具说明拆成可展开的小节，默认只开最重要的那一节。", tags: ["推荐", "渐进披露"], best: true, render: s13 },
+    { id: "14", family: "interactive", name: "指标带", en: "Metric Strip", desc: "先用 2–3 个数字卡讲清总量与状态，再给列表；AgentList 多子 Agent 时尤其清楚。", tags: ["总览感", "多 Agent"], render: s14 },
+    { id: "15", family: "interactive", name: "环形概览", en: "Ring Summary", desc: "用一个克制的环形图强调“1 个运行中”或“已停止”，旁边放关键事实，不堆仪表盘。", tags: ["视觉锚点", "轻量"], render: s15 },
+
+    { id: "16", family: "visual", name: "迷你看板", en: "Mini Kanban", desc: "按运行中 / 已结束分栏，状态迁移一眼可见；适合子 Agent 数量变多后的浏览。", tags: ["状态分组", "可扩展"], render: s16 },
+    { id: "17", family: "visual", name: "轻量终端", en: "Terminal Lite", desc: "保留一点开发者熟悉的对齐感，但用中文标签和语义色翻译，不做黑底大代码块。", tags: ["开发者友好", "对齐"], render: s17 },
+    { id: "18", family: "visual", name: "层叠卡片", en: "Stacked", desc: "把原始参数压在底层、结果放在上层，暗示“还有更多信息，但不打扰你”。", tags: ["层级感", "收起态"], render: s18 },
+    { id: "19", family: "visual", name: "动作流", en: "Action Flow", desc: "用“调用方 → 查询 → 返回”或“指令 → 目标 → 结果”三步讲清一次调用。", tags: ["心智模型", "流程"], render: s19 },
+    { id: "20", family: "visual", name: "极简行内", en: "Inline Minimal", desc: "默认只留一行摘要，展开后才是字段；最适合高密度时间线和长对话。", tags: ["推荐", "最省空间"], best: true, render: s20 }
+  ];
+
+  const FAMILY_LABELS = {
+    organize: "信息组织",
+    result: "关系与清单",
+    interactive: "交互形态",
+    visual: "视觉表达"
+  };
+
+  function renderNav() {
+    const sidebar = document.getElementById("sidebar");
+    const groups = ["organize", "result", "interactive", "visual"];
+    sidebar.innerHTML = groups.map((family) => `
+      <div class="nav-group" data-nav-group="${family}">
+        <div class="side-title">${FAMILY_LABELS[family]}</div>
+        ${SCHEMES.filter((s) => s.family === family).map((s) => `
+          <a class="nav-item" href="#scheme-${s.id}" data-nav-id="${s.id}">
+            <span class="idx">${s.id}</span>
+            <span class="label">${s.name}</span>
+          </a>
+        `).join("")}
+      </div>
+    `).join("");
+  }
+
+  function renderSchemes() {
+    const root = document.getElementById("schemes");
+    root.innerHTML = SCHEMES.map((scheme) => {
+      const demo = scheme.render();
+      return `
+        <section class="scheme" id="scheme-${scheme.id}" data-family="${scheme.family}" data-scheme-id="${scheme.id}">
+          <div class="scheme-head">
+            <span class="scheme-num">${scheme.id}</span>
+            <div class="scheme-title-wrap">
+              <div class="scheme-title-line">
+                <h2 class="scheme-title">${scheme.name}</h2>
+                <span class="scheme-en">${scheme.en}</span>
+              </div>
+              <p class="scheme-desc">${scheme.desc}</p>
+            </div>
+            <div class="scheme-tags">
+              ${scheme.tags.map((tag) => `<span class="tag ${scheme.best && tag === "推荐" ? "best" : ""}">${tag}</span>`).join("")}
+            </div>
+          </div>
+          <div class="demo-stage">
+            <div class="demo-col">
+              <div class="demo-caption">${ico("stop")} TaskStop · 停止任务</div>
+              ${demo.stop}
+            </div>
+            <div class="demo-col">
+              <div class="demo-caption">${ico("bot")} AgentList · 直接子 Agent</div>
+              ${demo.list}
+            </div>
+          </div>
+          <div class="scheme-notes">
+            <div class="note-box"><div class="note-k">默认展示</div><div class="note-v"><b>人话结果 + 对象身份 + 当前状态</b>，不出现 JSON 括号</div></div>
+            <div class="note-box"><div class="note-k">二级信息</div><div class="note-v">查询条件、调用方、原始 message 收进详情或折叠区</div></div>
+            <div class="note-box"><div class="note-k">适合场景</div><div class="note-v">${scheme.family === "organize" ? "常规对话流、需要一眼看懂结果" : scheme.family === "result" ? "多子 Agent、需要快速定位与进入子会话" : scheme.family === "interactive" ? "高频调用、需要按需展开详情" : "特定视觉偏好或高密度工作台"}</div></div>
+          </div>
+          ${rawDrawer()}
+        </section>
+      `;
+    }).join("");
+  }
+
+  function initIcons() {
+    document.getElementById("brandMark").innerHTML = ico("wrench");
+    document.getElementById("badgeSpark").innerHTML = ico("sparkles");
+    document.getElementById("badgeLayers").innerHTML = ico("layers");
+    document.getElementById("badgeInfo").innerHTML = ico("info");
+    document.getElementById("modelStopIcon").innerHTML = ico("stop");
+    document.getElementById("modelListIcon").innerHTML = ico("bot");
+    document.getElementById("modelRuleIcon").innerHTML = ico("shield");
+    updateThemeIcon();
+  }
+
+  function updateThemeIcon() {
+    const dark = document.documentElement.getAttribute("data-theme") === "dark";
+    document.getElementById("themeToggle").innerHTML = ico(dark ? "sun" : "moon");
+  }
+
+  function toggleTheme() {
+    const root = document.documentElement;
+    root.setAttribute("data-theme", root.getAttribute("data-theme") === "dark" ? "light" : "dark");
+    updateThemeIcon();
+  }
+
+  async function copyText(text, button) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const input = document.createElement("textarea");
+        input.value = text;
+        input.style.position = "fixed";
+        input.style.opacity = "0";
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand("copy");
+        input.remove();
+      }
+      const old = button.innerHTML;
+      button.innerHTML = ico("check");
+      button.title = "已复制";
+      window.setTimeout(() => {
+        button.innerHTML = old;
+        button.title = "复制 ID";
+      }, 1200);
+    } catch {
+      button.title = "复制失败，请手动选择";
+    }
+  }
+
+  function initInteractions() {
+    document.addEventListener("click", (event) => {
+      const copyButton = event.target.closest("[data-copy]");
+      if (copyButton) {
+        copyText(copyButton.getAttribute("data-copy"), copyButton);
+        return;
+      }
+
+      const tabButton = event.target.closest("[data-tab-group]");
+      if (tabButton) {
+        const group = tabButton.getAttribute("data-tab-group");
+        const tab = tabButton.getAttribute("data-tab");
+        document.querySelectorAll(`[data-tab-group="${group}"]`).forEach((button) => {
+          button.classList.toggle("active", button === tabButton);
+        });
+        document.querySelectorAll(`[data-tab-panel^="${group}-"]`).forEach((panel) => {
+          panel.classList.toggle("active", panel.getAttribute("data-tab-panel") === `${group}-${tab}`);
+        });
+        return;
+      }
+
+      const cmdToggle = event.target.closest("[data-cmd-toggle]");
+      if (cmdToggle) {
+        const wrap = cmdToggle.closest("[data-cmd]");
+        const open = wrap.classList.toggle("is-open");
+        cmdToggle.setAttribute("aria-expanded", String(open));
+        return;
+      }
+
+      const filterButton = event.target.closest("[data-family]");
+      if (filterButton && filterButton.classList.contains("filter-btn")) {
+        const family = filterButton.getAttribute("data-family");
+        document.querySelectorAll(".filter-btn").forEach((button) => {
+          button.classList.toggle("active", button === filterButton);
+        });
+        document.querySelectorAll(".scheme").forEach((section) => {
+          section.classList.toggle("hidden", family !== "all" && section.getAttribute("data-family") !== family);
+        });
+        document.querySelectorAll(".nav-group").forEach((group) => {
+          group.style.display = family === "all" || group.getAttribute("data-nav-group") === family ? "" : "none";
+        });
+      }
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      const cmdToggle = event.target.closest("[data-cmd-toggle]");
+      if (cmdToggle) {
+        event.preventDefault();
+        cmdToggle.click();
+      }
+    });
+
+    document.getElementById("themeToggle").addEventListener("click", toggleTheme);
+  }
+
+  function initScrollSpy() {
+    const navItems = Array.from(document.querySelectorAll("[data-nav-id]"));
+    const sections = Array.from(document.querySelectorAll(".scheme"));
+    if (!("IntersectionObserver" in window)) return;
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        const id = entry.target.getAttribute("data-scheme-id");
+        navItems.forEach((item) => item.classList.toggle("active", item.getAttribute("data-nav-id") === id));
+      });
+    }, { rootMargin: "-15% 0px -72% 0px", threshold: 0 });
+    sections.forEach((section) => observer.observe(section));
+  }
+
+  initIcons();
+  renderNav();
+  renderSchemes();
+  initInteractions();
+  initScrollSpy();
+</script>
+</body>
+</html>

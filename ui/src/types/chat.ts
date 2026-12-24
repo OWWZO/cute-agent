@@ -127,7 +127,7 @@ declare global {
       sessionId: string;
       title: string;
       /** 标题来源：default / first_input / generated / delegated / custom */
-      titleSource?: import("@/services/agentConversation").SessionTitleSource | null;
+      titleSource?: import("@/types/conversationSession").SessionTitleSource | null;
       productType: string;
       collaborationMode: import("@/utils/agentMode").CollaborationMode;
       /** 普通模式绑定的 Agent；集群模式为空。 */
@@ -150,12 +150,12 @@ declare global {
       failedRunCount?: number;
       subSessionCount?: number;
       /** 刷新/切换会话时从后端恢复的 Todo 当前状态。 */
-      sessionTasks?: import("@/services/agentConversation").ConversationSessionTaskSnapshot | null;
+      sessionTasks?: import("@/types/conversationSession").ConversationSessionTaskSnapshot | null;
     };
 
-    export type ConversationSessionItem = import("@/services/agentConversation").ConversationSessionItem;
-    export type ConversationHistoryPage = import("@/services/agentConversation").ConversationHistoryPage;
-    export type ConversationRunSummary = import("@/services/agentConversation").ConversationRunSummary;
-    export type ConversationSessionTaskSnapshot = import("@/services/agentConversation").ConversationSessionTaskSnapshot;
+    export type ConversationSessionItem = import("@/types/conversationSession").ConversationSessionItem;
+    export type ConversationHistoryPage = import("@/types/conversationSession").ConversationHistoryPage;
+    export type ConversationRunSummary = import("@/types/conversationSession").ConversationRunSummary;
+    export type ConversationSessionTaskSnapshot = import("@/types/conversationSession").ConversationSessionTaskSnapshot;
   }
 }

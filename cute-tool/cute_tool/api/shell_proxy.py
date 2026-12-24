@@ -27,7 +27,9 @@ async def proxy_shell(path: str, request: Request) -> Response:
         "content-type": request.headers.get("content-type") or "application/json"
     }
     # 内部签名头必须原样透传，否则 API 角色会把带签名的控制面请求降级成匿名请求。
-    for name in ("x-cute-timestamp", "x-cute-nonce", "x-cute-signature"):
+    for name in (
+        "x-cute-timestamp", "x-cute-nonce", "x-cute-signature", "x-cute-body-mode",
+    ):
         value = request.headers.get(name)
         if value:
             headers[name] = value

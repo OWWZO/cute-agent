@@ -56,7 +56,7 @@ mkdir -p "$FILE_SAVE_PATH"
 
 # 运行Python服务器
 python server.py \
-  --host "${CUTE_TOOL_HOST:-0.0.0.0}" \
+  --host "${CUTE_TOOL_HOST:-127.0.0.1}" \
   --port "${CUTE_TOOL_PORT:-1601}" \
   --workers "${CUTE_TOOL_WORKERS:-3}" \
   --role "${CUTE_TOOL_ROLE:-all}"

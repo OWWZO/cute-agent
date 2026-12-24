@@ -64,6 +64,10 @@ def _auth_error(exc: InternalAuthError) -> JSONResponse:
 
 
 async def _require_internal(request: Request) -> None:
+    # 全局鉴权中间件已验签时跳过二次校验，否则同一 nonce 会被判重放。
+    # 无中间件的装配（如单测直挂 router）仍走这里的独立校验。
+    if request.scope.get("cute_tool_auth_verified"):
+        return
     body = await request.body()
     require_internal_signature(
         request,

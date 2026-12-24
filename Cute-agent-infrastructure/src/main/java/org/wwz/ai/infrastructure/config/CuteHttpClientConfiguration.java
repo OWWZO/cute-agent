@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.wwz.ai.infrastructure.http.CuteToolAuthInterceptor;
 
 import java.util.concurrent.TimeUnit;
 
@@ -42,10 +43,16 @@ public class CuteHttpClientConfiguration {
     @Bean
     public OkHttpClient cuteHttpClient(ConnectionPool connectionPool,
                                           Dispatcher dispatcher,
-                                          ObjectProvider<MeterRegistry> meterRegistryProvider) {
+                                          ObjectProvider<MeterRegistry> meterRegistryProvider,
+                                          @Value("${cute.tool.shared-secret:}") String cuteToolSharedSecret,
+                                          @Value("${cute.events.internal-secret:}") String internalSecret) {
         OkHttpClient.Builder builder = new OkHttpClient.Builder()
                 .connectionPool(connectionPool)
-                .dispatcher(dispatcher);
+                .dispatcher(dispatcher)
+                // cute-tool 全局 HMAC 签名：只签 cute-tool 路径前缀，
+                // 外部 API 请求不受影响；未配密钥时拦截器自动不签名。
+                .addNetworkInterceptor(
+                        new CuteToolAuthInterceptor(cuteToolSharedSecret, internalSecret));
         MeterRegistry meterRegistry = meterRegistryProvider.getIfAvailable();
         if (meterRegistry != null) {
             builder.eventListenerFactory(CuteHttpObservationEventListener.factory(meterRegistry));
