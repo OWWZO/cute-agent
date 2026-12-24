@@ -36,6 +36,21 @@ describe("collapsed workspace layout", () => {
     expect(layoutCss).toContain(".cute-workspace-grabber");
     expect(layoutCss).toContain("--cute-sheet-drag-y");
   });
+
+  it("移动 sheet/scrim 关闭统一 panelClose + ease-drawer（动效批6）", () => {
+    const scrimClose = layoutCss.slice(
+      layoutCss.indexOf('.cute-workspace-scrim[data-open="false"]')
+    );
+    expect(scrimClose).toContain(
+      "opacity var(--duration-panel-close) var(--ease-drawer)"
+    );
+    const sheetClose = layoutCss.slice(
+      layoutCss.indexOf('#workspace[data-workspace-collapsed="true"]')
+    );
+    expect(sheetClose).toContain(
+      "transform var(--duration-panel-close) var(--ease-drawer)"
+    );
+  });
 });
 
 describe("composer pressed tool", () => {

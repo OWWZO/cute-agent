@@ -17,7 +17,7 @@ import MarkdownRenderer from "@/components/ActionPanel/MarkdownRenderer";
 import WorkspaceAdminHeader from "@/components/WorkspaceAdminHeader";
 import "@/styles/workspace-mrag.css";
 import { motion, AnimatePresence } from "motion/react";
-import { DURATION, DURATION_PANEL, EASE_OUT, useEnterTransition } from "@/lib/motion";
+import { DURATION, DURATION_PANEL, EASE_SPRING, useEnterTransition } from "@/lib/motion";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ContentSwap, useListItemMotion } from "@/components/ui/content-swap";
@@ -555,7 +555,7 @@ function SideDrawer(props: {
             aria-label="关闭面板"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={{ opacity: 0, transition: { duration: DURATION.dropdown, ease: EASE_OUT } }}
+            exit={{ opacity: 0, transition: { duration: DURATION.panelClose, ease: EASE_SPRING } }}
             transition={DURATION_PANEL}
             className="mrag-drawer-scrim fixed inset-0 z-40"
             onClick={onClose}

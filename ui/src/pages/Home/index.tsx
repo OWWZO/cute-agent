@@ -14,7 +14,7 @@ import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { Menu } from "lucide-react";
 import ChatView from "@/components/ChatView";
 import Loading from "@/components/ActionPanel/Loading";
-import { DURATION, DURATION_QUICK, EASE_OUT, SPRING_GENTLE, useMotionConfig } from "@/lib/motion";
+import { DURATION, DURATION_QUICK, EASE_OUT, EASE_SPRING, SPRING_GENTLE, useMotionConfig } from "@/lib/motion";
 import {
   GENERIC_TASK_PRODUCT,
   getProductByType,
@@ -1815,8 +1815,9 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                 exit={{
                   opacity: 0,
                   transition: {
-                    duration: reduceMotion ? DURATION.reduced : DURATION.dropdown,
-                    ease: EASE_OUT,
+                    // 侧栏抽屉关闭统一 panelClose + ease-drawer（动效批6）
+                    duration: reduceMotion ? DURATION.reduced : DURATION.panelClose,
+                    ease: reduceMotion ? EASE_OUT : EASE_SPRING,
                   },
                 }}
                 transition={{
@@ -1835,7 +1836,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                     ? { opacity: 0 }
                     : {
                         x: "-100%",
-                        transition: { duration: DURATION.dropdown, ease: EASE_OUT },
+                        transition: { duration: DURATION.panelClose, ease: EASE_SPRING },
                       }
                 }
                 transition={

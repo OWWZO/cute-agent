@@ -374,9 +374,10 @@
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
+    /* 关闭统一 panelClose 220ms + ease-drawer（动效批6），与 sheet 同步。 */
     transition:
-      opacity var(--duration-panel) var(--ease-out),
-      visibility 0s linear var(--duration-panel);
+      opacity var(--duration-panel-close) var(--ease-drawer),
+      visibility 0s linear var(--duration-panel-close);
   }
 
 .cute-workspace-grabber {
@@ -439,16 +440,17 @@
   }
 
   /* 关闭态只靠 visibility/opacity/transform 收起 —— 不再被外层
-     display:none 压死，--duration-panel 下滑退出能完整播完。 */
+     display:none 压死，下滑退出能完整播完。关闭统一 panelClose
+     220ms + ease-drawer（动效批6），打开仍 panel 320ms。 */
 #workspace[data-workspace-collapsed="true"] .cute-workspace-panel {
     visibility: hidden;
     opacity: 0;
     pointer-events: none;
     transform: translateY(100%);
     transition:
-      opacity var(--duration-panel) var(--ease-out),
-      transform var(--duration-panel) var(--ease-drawer),
-      visibility 0s linear var(--duration-panel);
+      opacity var(--duration-panel-close) var(--ease-drawer),
+      transform var(--duration-panel-close) var(--ease-drawer),
+      visibility 0s linear var(--duration-panel-close);
   }
 
 .cute-chat-workspace-layout[data-chat-read-only="true"]
