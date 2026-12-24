@@ -11,6 +11,7 @@ import {
   Blocks,
   Bot,
   Cpu,
+  Flame,
   SquarePen,
   Search,
   MoreHorizontal,
@@ -1481,6 +1482,16 @@ const ConversationSidebar = memo(function ConversationSidebar(
               })}
             </div>
           ))}
+          <SimpleTooltip label="AI热点" side="right">
+            <Link
+              to={ROUTES.HOTSPOT}
+              {...chromeHoverProps("rail-nav:hotspot")}
+              className={railBtn("rail-nav:hotspot", false)}
+              aria-label="AI热点"
+            >
+              <Flame className="h-[18px] w-[18px]" />
+            </Link>
+          </SimpleTooltip>
         </nav>
         <div className="my-2 h-px w-6 bg-chat-border" aria-hidden />
         <div
@@ -1699,6 +1710,22 @@ const ConversationSidebar = memo(function ConversationSidebar(
                       </button>
                     );
                   })}
+                  {group.key === "workspace" ? (
+                    <Link
+                      to={ROUTES.HOTSPOT}
+                      {...chromeHoverProps("nav:hotspot")}
+                      className={cn(
+                        "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-ui-caption font-medium transition-colors",
+                        sidebarRowStateClassName({
+                          isActive: false,
+                          isHovered: hoveredChromeKey === "nav:hotspot",
+                        })
+                      )}
+                    >
+                      <Flame className="h-4 w-4 shrink-0" />
+                      <span className="min-w-0 truncate">AI热点</span>
+                    </Link>
+                  ) : null}
                 </div>
               </div>
             ))}

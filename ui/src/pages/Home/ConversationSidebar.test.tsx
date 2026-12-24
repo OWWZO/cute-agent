@@ -94,6 +94,8 @@ describe("ConversationSidebar", () => {
     expect(html).toContain("精品对话");
     expect(html).toContain("子 Agent");
     expect(html).toContain("工具");
+    expect(html).toContain("AI热点");
+    expect(html).toContain('href="/hotspot"');
     expect(html).toContain("查看当前会话的文件");
   });
 
