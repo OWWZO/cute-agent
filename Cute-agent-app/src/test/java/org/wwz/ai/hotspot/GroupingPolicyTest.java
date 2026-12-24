@@ -4,6 +4,8 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.wwz.ai.application.hotspot.events.HotspotGroupingService;
+import org.wwz.ai.application.hotspot.events.HotspotSelectionValueService;
+import org.wwz.ai.application.hotspot.publication.HotspotPublicationService;
 import org.wwz.ai.domain.hotspot.content.HotspotContentRepository;
 import org.wwz.ai.domain.hotspot.events.CanonicalSignature;
 import org.wwz.ai.domain.hotspot.events.ConflictLevel;
@@ -145,7 +147,9 @@ public class GroupingPolicyTest {
         HotspotPublicationRepository publications = Mockito.mock(HotspotPublicationRepository.class);
         HotspotGroupingService service = new HotspotGroupingService(events, content, publications,
                 Mockito.mock(HotspotEditorialIndexPort.class), Mockito.mock(HotspotModelPort.class),
-                Mockito.mock(HotspotEmbeddingPort.class), HotspotIndustryPack.builder().build());
+                Mockito.mock(HotspotEmbeddingPort.class), HotspotIndustryPack.builder().build(),
+                Mockito.mock(HotspotSelectionValueService.class),
+                Mockito.mock(HotspotPublicationService.class));
         Article article = Article.builder()
                 .id("a1")
                 .sourceId("s1")

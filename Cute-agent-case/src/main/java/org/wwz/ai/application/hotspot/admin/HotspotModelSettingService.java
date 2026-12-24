@@ -47,6 +47,9 @@ public class HotspotModelSettingService {
         if (value.startsWith("group")) {
             return "grouping";
         }
+        if (value.startsWith("selection_value")) {
+            return "grouping";
+        }
         if (value.startsWith("story_digest")) {
             return "digest";
         }

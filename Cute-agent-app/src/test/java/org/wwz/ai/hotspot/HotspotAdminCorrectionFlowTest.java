@@ -24,6 +24,7 @@ import org.wwz.ai.application.hotspot.admin.HotspotGroupingCorrectionService;
 import org.wwz.ai.application.hotspot.admin.HotspotSettingService;
 import org.wwz.ai.application.hotspot.agent.HotspotAgentAnswerService;
 import org.wwz.ai.application.hotspot.events.HotspotGroupingService;
+import org.wwz.ai.application.hotspot.events.HotspotSelectionValueService;
 import org.wwz.ai.application.hotspot.feed.HotspotFeedService;
 import org.wwz.ai.application.hotspot.mcp.HotspotMcpToolService;
 import org.wwz.ai.application.hotspot.publication.HotspotPublicationService;
@@ -55,6 +56,7 @@ import org.wwz.ai.infrastructure.hotspot.dao.publication.HotspotPublicationMappe
 import org.wwz.ai.infrastructure.hotspot.dao.publication.HotspotSearchDocumentMapper;
 import org.wwz.ai.infrastructure.hotspot.dao.source.HotspotSourceMapper;
 import org.wwz.ai.infrastructure.hotspot.events.HotspotEventRepositoryAdapter;
+import org.wwz.ai.infrastructure.hotspot.events.HotspotSelectionRecallAdapter;
 import org.wwz.ai.infrastructure.hotspot.job.HotspotJobQueue;
 import org.wwz.ai.infrastructure.hotspot.publication.HotspotPublicQueryRepositoryAdapter;
 import org.wwz.ai.infrastructure.hotspot.publication.HotspotPublicationRepositoryAdapter;
@@ -186,7 +188,13 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
                 adminRepository, eventRepository, contentRepository, publications,
                 auditService, queue);
         groupingService = new HotspotGroupingService(eventRepository, contentRepository,
-                publications, null, null, null, null);
+                publications, null, null, null, pack,
+                new HotspotSelectionValueService(new HotspotSelectionRecallAdapter(dataSource),
+                        request -> {
+                            throw new IllegalStateException("unexpected model call");
+                        },
+                        (embeddingModel, texts) -> null, pack),
+                publicationService);
         events = eventRepository;
 
         publicationService.rebuild("item-1");

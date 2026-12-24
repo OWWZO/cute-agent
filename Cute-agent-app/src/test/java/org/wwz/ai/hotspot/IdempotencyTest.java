@@ -13,9 +13,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.DockerClientFactory;
 import org.wwz.ai.application.hotspot.content.HotspotArticleUpsertService;
 import org.wwz.ai.application.hotspot.events.HotspotGroupingService;
+import org.wwz.ai.application.hotspot.events.HotspotSelectionValueService;
 import org.wwz.ai.application.hotspot.ingest.HotspotIngestService;
 import org.wwz.ai.application.hotspot.provider.HotspotBudgetService;
 import org.wwz.ai.application.hotspot.provider.HotspotReceiptService;
+import org.wwz.ai.application.hotspot.publication.HotspotPublicationService;
 import org.wwz.ai.config.hotspot.HotspotIndustryPackLoader;
 import org.wwz.ai.domain.hotspot.events.HotspotEditorialIndexPort;
 import org.wwz.ai.domain.hotspot.industry.HotspotIndustryPack;
@@ -41,6 +43,7 @@ import org.wwz.ai.infrastructure.hotspot.dao.source.HotspotFetchRunMapper;
 import org.wwz.ai.infrastructure.hotspot.dao.source.HotspotSourceMapper;
 import org.wwz.ai.infrastructure.hotspot.events.ActiveEditorialIndex;
 import org.wwz.ai.infrastructure.hotspot.events.HotspotEventRepositoryAdapter;
+import org.wwz.ai.infrastructure.hotspot.events.HotspotSelectionRecallAdapter;
 import org.wwz.ai.infrastructure.hotspot.job.HotspotJobQueue;
 import org.wwz.ai.infrastructure.hotspot.provider.HotspotReceiptRepositoryAdapter;
 import org.wwz.ai.infrastructure.hotspot.publication.HotspotPublicationRepositoryAdapter;
@@ -137,7 +140,10 @@ public class IdempotencyTest extends HotspotMySqlTestSupport {
                 .build();
         groupingService = new HotspotGroupingService(eventRepository, contentRepository,
                 publicationRepository, index, Mockito.mock(HotspotModelPort.class),
-                embedding, industryPack);
+                embedding, industryPack,
+                new HotspotSelectionValueService(new HotspotSelectionRecallAdapter(dataSource),
+                        Mockito.mock(HotspotModelPort.class), embedding, industryPack),
+                new HotspotPublicationService(publicationRepository));
     }
 
     @AfterClass

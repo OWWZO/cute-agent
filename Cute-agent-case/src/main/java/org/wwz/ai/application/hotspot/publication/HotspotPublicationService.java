@@ -1,11 +1,11 @@
 package org.wwz.ai.application.hotspot.publication;
 
-import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.wwz.ai.application.hotspot.support.HotspotJson;
 import org.wwz.ai.domain.hotspot.model.Analysis;
 import org.wwz.ai.domain.hotspot.model.Article;
 import org.wwz.ai.domain.hotspot.model.EditorialOverride;
@@ -14,8 +14,10 @@ import org.wwz.ai.domain.hotspot.model.Source;
 import org.wwz.ai.domain.hotspot.publication.PublicationPolicy;
 import org.wwz.ai.domain.hotspot.publication.port.HotspotPublicationRepository;
 import org.wwz.ai.types.hotspot.enums.BodyMode;
+import org.wwz.ai.types.hotspot.enums.GroupingStatus;
 import org.wwz.ai.types.hotspot.enums.PublicationChannel;
 import org.wwz.ai.types.hotspot.enums.Relevance;
+import org.wwz.ai.types.hotspot.enums.Tier;
 import org.wwz.ai.types.hotspot.enums.Visibility;
 import org.wwz.ai.types.hotspot.exception.HotspotErrorCode;
 import org.wwz.ai.types.hotspot.exception.HotspotException;
@@ -24,7 +26,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 /**
  * 从资料、分析、人工覆盖重建唯一公开投影，并同步搜索文档与缓存版本。
@@ -67,8 +68,15 @@ public class HotspotPublicationService {
                 && hasTitleAndSummary
                 && visibility != Visibility.WITHDRAWN;
         Boolean selectedOverride = booleanField(fields, "selected");
-        boolean selected = eligible && (selectedOverride != null
-                ? selectedOverride : Boolean.TRUE.equals(analysis.getSelected()));
+        boolean judgedSelected = selectedOverride != null
+                ? selectedOverride : Boolean.TRUE.equals(analysis == null ? null : analysis.getSelected());
+        boolean selectionCandidate = eligible && judgedSelected
+                && (source == null || source.getTier() != Tier.EXCLUDE_MP);
+        boolean groupingComplete = article.getGroupingStatus() == GroupingStatus.COMPLETE;
+        // 精选候选要等归组和新增信息判断都落定；人工明确选中可覆盖模型判断。
+        boolean selected = selectionCandidate && groupingComplete
+                && (Boolean.TRUE.equals(selectedOverride)
+                || !Boolean.FALSE.equals(article.getSelectionAddsValue()));
         boolean suppressOriginal = Boolean.TRUE.equals(booleanField(fields, "suppressOriginal"));
         String bodyMode = suppressOriginal
                 ? BodyMode.SUMMARY.value()
@@ -87,7 +95,7 @@ public class HotspotPublicationService {
                 .eligible(eligible)
                 .selected(selected)
                 .seat(selected)
-                .selectionCandidate(selected)
+                .selectionCandidate(selectionCandidate)
                 .title(title)
                 .originalTitle(article.getTitle())
                 .summary(summary)
@@ -145,21 +153,7 @@ public class HotspotPublicationService {
         if (override == null || override.getFields() == null) {
             return null;
         }
-        Object fields = override.getFields();
-        if (fields instanceof JSONObject object) {
-            return object;
-        }
-        if (fields instanceof Map<?, ?> map) {
-            JSONObject object = new JSONObject();
-            for (Map.Entry<?, ?> entry : map.entrySet()) {
-                object.put(String.valueOf(entry.getKey()), entry.getValue());
-            }
-            return object;
-        }
-        if (fields instanceof String text) {
-            return JSON.parseObject(text);
-        }
-        return JSON.parseObject(JSON.toJSONString(fields));
+        return HotspotJson.object(override.getFields());
     }
 
     private static String textField(JSONObject fields, String key, String fallback) {

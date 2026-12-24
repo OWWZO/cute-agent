@@ -4,6 +4,7 @@ import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import org.springframework.stereotype.Service;
 import org.wwz.ai.application.hotspot.support.HotspotJson;
+import org.wwz.ai.application.hotspot.publication.HotspotPublicationService;
 import org.wwz.ai.domain.hotspot.content.HotspotContentRepository;
 import org.wwz.ai.domain.hotspot.events.ActionClass;
 import org.wwz.ai.domain.hotspot.events.CanonicalSignature;
@@ -60,6 +61,9 @@ public class HotspotGroupingService {
 
     private static final String DEFAULT_EMBEDDING_MODEL = "default";
     private static final ZoneId BEIJING = ZoneId.of("Asia/Shanghai");
+    /** 分析未通过的资料不会成为读者可见的精选。 */
+    private static final HotspotSelectionValueService.Selection NOT_PASSED =
+            new HotspotSelectionValueService.Selection(false, "未通过内容分析", null);
 
     private final HotspotEventRepository events;
     private final HotspotContentRepository content;
@@ -68,6 +72,8 @@ public class HotspotGroupingService {
     private final HotspotModelPort modelPort;
     private final HotspotEmbeddingPort embeddingPort;
     private final HotspotIndustryPack industry;
+    private final HotspotSelectionValueService selectionValue;
+    private final HotspotPublicationService publicationService;
 
     public HotspotGroupingService(HotspotEventRepository events,
                                   HotspotContentRepository content,
@@ -75,7 +81,9 @@ public class HotspotGroupingService {
                                   HotspotEditorialIndexPort index,
                                   HotspotModelPort modelPort,
                                   HotspotEmbeddingPort embeddingPort,
-                                  HotspotIndustryPack industry) {
+                                  HotspotIndustryPack industry,
+                                  HotspotSelectionValueService selectionValue,
+                                  HotspotPublicationService publicationService) {
         this.events = events;
         this.content = content;
         this.publications = publications;
@@ -83,6 +91,8 @@ public class HotspotGroupingService {
         this.modelPort = modelPort;
         this.embeddingPort = embeddingPort;
         this.industry = industry;
+        this.selectionValue = selectionValue;
+        this.publicationService = publicationService;
     }
 
     public ProcessResult process(String articleId) {
@@ -94,79 +104,97 @@ public class HotspotGroupingService {
         if (source == null || source.getParticipationMode() != ParticipationMode.EDITORIAL) {
             return processSignal(article, source);
         }
+        ProcessResult result;
         try {
-            Analysis analysis = content.findLatestAnalysis(articleId).orElse(null);
-            Instant now = Instant.now();
-            var override = events.findGroupingOverride(articleId);
-            if (override.isPresent() && "standalone".equalsIgnoreCase(override.get().mode())) {
-                events.deleteAutomaticMembership(articleId);
-                events.deleteStorySignalsByArticle(articleId);
-                events.updatePublicationGrouping(articleId, null, null);
-                markArticle(article, GroupingStatus.COMPLETE, null, now);
-                return new ProcessResult(null, null, "standalone");
-            }
-            var manual = events.findManualMembership(articleId);
-            if (manual.isPresent()) {
-                FactRecord fact = events.findFact(manual.get().factId()).orElse(null);
-                Long storyId = fact == null ? null : fact.storyId();
-                events.updatePublicationGrouping(articleId, manual.get().factId(), storyId);
-                markArticle(article, GroupingStatus.COMPLETE, null, now);
-                return new ProcessResult(manual.get().factId(), storyId, "manual");
-            }
-            if (analysis == null || analysis.getRelevance() == Relevance.BLOCK) {
-                events.deleteAutomaticMembership(articleId);
-                events.deleteStorySignalsByArticle(articleId);
-                events.updatePublicationGrouping(articleId, null, null);
-                markArticle(article, GroupingStatus.COMPLETE, null, now);
-                return new ProcessResult(null, null, "skipped");
-            }
-            JSONObject output = HotspotJson.payload(analysis.getOutput());
-            if ("composite".equalsIgnoreCase(output.getString("scope"))) {
-                events.deleteAutomaticMembership(articleId);
-                events.deleteStorySignalsByArticle(articleId);
-                events.updatePublicationGrouping(articleId, null, null);
-                events.saveGroupingDecision(new GroupingDecisionRecord(articleId, null, null,
-                        "roundup", List.of(), null, now));
-                markArticle(article, GroupingStatus.COMPLETE, null, now);
-                return new ProcessResult(null, null, "roundup");
-            }
-
-            List<Long> previousStories = events.listDecisionStoryIds(articleId);
-            events.deleteAutomaticMembership(articleId);
-            events.deleteStorySignalsByArticle(articleId);
-            CanonicalSignature signature = signature(article, analysis, source, null);
-            Embedding embedding = embed(article, analysis);
-            if (embedding.vector() != null) {
-                events.saveEmbedding("article", articleId, DEFAULT_EMBEDDING_MODEL,
-                        HotspotJson.sha256(embedding.text()), embedding.encoded(), now);
-            }
-            FactAttachOutcome factOutcome = attachFact(article, analysis, signature,
-                    embedding.vector(), now);
-            if (factOutcome.attachedFactId() == null) {
-                events.updatePublicationGrouping(articleId, null, null);
-                markArticle(article, GroupingStatus.COMPLETE, null, now);
-                return new ProcessResult(null, null, "standalone");
-            }
-            recordMembership(article, analysis, source, factOutcome.attachedFactId(), now);
-            StoryAttachOutcome storyOutcome = attachStory(article, analysis, signature,
-                    embedding.vector(), factOutcome, now);
-            events.updatePublicationGrouping(articleId, factOutcome.attachedFactId(),
-                    storyOutcome.storyId());
-            recordEditorialSignal(storyOutcome.storyId(), article, source, now);
-            IndexedFact indexed = indexFact(factOutcome.attachedFactId(), storyOutcome.storyId(),
-                    analysis, signature, embedding.vector(), article, now);
-            if (indexed != null) {
-                index.upsert(indexed);
-                refreshFactMembers(factOutcome.attachedFactId(), storyOutcome.storyId(), now);
-            }
-            mergeEmptiedStories(previousStories, storyOutcome.storyId(), articleId, now);
-            markArticle(article, GroupingStatus.COMPLETE, null, now);
-            return new ProcessResult(factOutcome.attachedFactId(), storyOutcome.storyId(),
-                    factOutcome.created() ? "new-fact" : "merged-fact");
+            result = processEditorial(article, source);
         } catch (RuntimeException e) {
-            markArticle(article, GroupingStatus.FAILED, e.getMessage(), Instant.now());
+            markArticle(article, GroupingStatus.FAILED, e.getMessage(), Instant.now(), null);
+            publicationService.rebuild(articleId);
             throw e;
         }
+        publicationService.rebuild(articleId);
+        return result;
+    }
+
+    private ProcessResult processEditorial(Article article, Source source) {
+        String articleId = article.getId();
+        Analysis analysis = content.findLatestAnalysis(articleId).orElse(null);
+        Instant now = Instant.now();
+        var override = events.findGroupingOverride(articleId);
+        if (override.isPresent() && "standalone".equalsIgnoreCase(override.get().mode())) {
+            events.deleteAutomaticMembership(articleId);
+            events.deleteStorySignalsByArticle(articleId);
+            events.updatePublicationGrouping(articleId, null, null);
+            markArticle(article, GroupingStatus.COMPLETE, null, now,
+                    HotspotSelectionValueService.MANUAL_SELECTION);
+            return new ProcessResult(null, null, "standalone");
+        }
+        var manual = events.findManualMembership(articleId);
+        if (manual.isPresent()) {
+            FactRecord fact = events.findFact(manual.get().factId()).orElse(null);
+            Long storyId = fact == null ? null : fact.storyId();
+            events.updatePublicationGrouping(articleId, manual.get().factId(), storyId);
+            markArticle(article, GroupingStatus.COMPLETE, null, now,
+                    HotspotSelectionValueService.MANUAL_SELECTION);
+            return new ProcessResult(manual.get().factId(), storyId, "manual");
+        }
+        // 只有通过内容分析的资料才可能进入精选，其余一律记为“无新增价值”。
+        if (analysis == null || analysis.getRelevance() != Relevance.PASS) {
+            events.deleteAutomaticMembership(articleId);
+            events.deleteStorySignalsByArticle(articleId);
+            events.updatePublicationGrouping(articleId, null, null);
+            markArticle(article, GroupingStatus.COMPLETE, null, now, NOT_PASSED);
+            return new ProcessResult(null, null, "skipped");
+        }
+        JSONObject output = HotspotJson.payload(analysis.getOutput());
+        if ("composite".equalsIgnoreCase(output.getString("scope"))) {
+            events.deleteAutomaticMembership(articleId);
+            events.deleteStorySignalsByArticle(articleId);
+            events.updatePublicationGrouping(articleId, null, null);
+            events.saveGroupingDecision(new GroupingDecisionRecord(articleId, null, null,
+                    "roundup", List.of(), null, now));
+            HotspotSelectionValueService.Selection selection = selectionValue.evaluate(article, analysis,
+                    source, publications.findOverride(articleId).orElse(null), null);
+            markArticle(article, GroupingStatus.COMPLETE, null, now, selection);
+            return new ProcessResult(null, null, "roundup");
+        }
+
+        List<Long> previousStories = events.listDecisionStoryIds(articleId);
+        events.deleteAutomaticMembership(articleId);
+        events.deleteStorySignalsByArticle(articleId);
+        CanonicalSignature signature = signature(article, analysis, source, null);
+        Embedding embedding = embed(article, analysis);
+        if (embedding.vector() != null) {
+            events.saveEmbedding("article", articleId, DEFAULT_EMBEDDING_MODEL,
+                    HotspotJson.sha256(embedding.text()), embedding.encoded(), now);
+        }
+        FactAttachOutcome factOutcome = attachFact(article, analysis, signature,
+                embedding.vector(), now);
+        if (factOutcome.attachedFactId() == null) {
+            events.updatePublicationGrouping(articleId, null, null);
+            markArticle(article, GroupingStatus.COMPLETE, null, now, null);
+            return new ProcessResult(null, null, "standalone");
+        }
+        recordMembership(article, analysis, source, factOutcome.attachedFactId(), now);
+        StoryAttachOutcome storyOutcome = attachStory(article, analysis, signature,
+                embedding.vector(), factOutcome, now);
+        events.updatePublicationGrouping(articleId, factOutcome.attachedFactId(),
+                storyOutcome.storyId());
+        recordEditorialSignal(storyOutcome.storyId(), article, source, now);
+        IndexedFact indexed = indexFact(factOutcome.attachedFactId(), storyOutcome.storyId(),
+                analysis, signature, embedding.vector(), article, now);
+        if (indexed != null) {
+            index.upsert(indexed);
+            refreshFactMembers(factOutcome.attachedFactId(), storyOutcome.storyId(), now);
+        }
+        mergeEmptiedStories(previousStories, storyOutcome.storyId(), articleId, now);
+        Long ownFactId = HotspotSelectionValueService.isHistorical(article)
+                ? null : factOutcome.attachedFactId();
+        HotspotSelectionValueService.Selection selection = selectionValue.evaluate(article, analysis,
+                source, publications.findOverride(articleId).orElse(null), ownFactId);
+        markArticle(article, GroupingStatus.COMPLETE, null, now, selection);
+        return new ProcessResult(factOutcome.attachedFactId(), storyOutcome.storyId(),
+                factOutcome.created() ? "new-fact" : "merged-fact");
     }
 
     private ProcessResult processSignal(Article article, Source source) {
@@ -176,7 +204,7 @@ public class HotspotGroupingService {
             events.deleteStorySignalsByArticle(article.getId());
             if (source == null || source.getParticipationMode() == ParticipationMode.ISOLATED
                     || (analysis != null && analysis.getRelevance() == Relevance.BLOCK)) {
-                markArticle(article, GroupingStatus.COMPLETE, null, now);
+                markArticle(article, GroupingStatus.COMPLETE, null, now, null);
                 return new ProcessResult(null, null, "signal-skipped");
             }
             CanonicalSignature signature = signature(article, analysis, source, null);
@@ -209,13 +237,13 @@ public class HotspotGroupingService {
                 events.saveStorySignal(new StorySignalRecord(best.getStoryId(), article.getId(),
                         participantKey(source), source.getId(), "signal",
                         article.getTimelineAt() == null ? now : article.getTimelineAt()));
-                markArticle(article, GroupingStatus.COMPLETE, null, now);
+                markArticle(article, GroupingStatus.COMPLETE, null, now, null);
                 return new ProcessResult(best.getFactId(), best.getStoryId(), "signal");
             }
-            markArticle(article, GroupingStatus.COMPLETE, null, now);
+            markArticle(article, GroupingStatus.COMPLETE, null, now, null);
             return new ProcessResult(null, null, "signal-unmatched");
         } catch (RuntimeException e) {
-            markArticle(article, GroupingStatus.FAILED, e.getMessage(), Instant.now());
+            markArticle(article, GroupingStatus.FAILED, e.getMessage(), Instant.now(), null);
             throw e;
         }
     }
@@ -859,11 +887,19 @@ public class HotspotGroupingService {
         }
     }
 
-    private void markArticle(Article article, GroupingStatus status, String error, Instant now) {
+    /**
+     * 归组完成时一并落精选新增信息结论；不传结论表示保留原值。
+     */
+    private void markArticle(Article article, GroupingStatus status, String error, Instant now,
+                             HotspotSelectionValueService.Selection selection) {
         content.updateArticle(copy(article)
                 .groupingStatus(status)
                 .groupingError(HotspotJson.truncate(error, 2000))
                 .groupedAt(status == GroupingStatus.COMPLETE ? now : article.getGroupedAt())
+                .selectionAddsValue(selection == null
+                        ? article.getSelectionAddsValue() : selection.addsValue())
+                .selectionValueReason(selection == null
+                        ? article.getSelectionValueReason() : selection.reason())
                 .updatedAt(now)
                 .build());
     }

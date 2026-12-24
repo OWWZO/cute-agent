@@ -16,6 +16,7 @@ import org.wwz.ai.application.hotspot.editorial.HotspotWritingService;
 import org.wwz.ai.application.hotspot.events.HotspotDigestGate;
 import org.wwz.ai.application.hotspot.events.HotspotDigestService;
 import org.wwz.ai.application.hotspot.events.HotspotGroupingService;
+import org.wwz.ai.application.hotspot.events.HotspotSelectionValueService;
 import org.wwz.ai.application.hotspot.events.HotspotRelatedStoryService;
 import org.wwz.ai.application.hotspot.job.AnalyzeJobHandler;
 import org.wwz.ai.application.hotspot.job.DigestJobHandler;
@@ -57,6 +58,7 @@ import org.wwz.ai.infrastructure.hotspot.dao.source.HotspotFetchRunMapper;
 import org.wwz.ai.infrastructure.hotspot.dao.source.HotspotSourceMapper;
 import org.wwz.ai.infrastructure.hotspot.events.ActiveEditorialIndex;
 import org.wwz.ai.infrastructure.hotspot.events.HotspotEventRepositoryAdapter;
+import org.wwz.ai.infrastructure.hotspot.events.HotspotSelectionRecallAdapter;
 import org.wwz.ai.infrastructure.hotspot.publication.HotspotPublicationRepositoryAdapter;
 import org.wwz.ai.infrastructure.hotspot.reports.HotspotReportRepositoryAdapter;
 import org.wwz.ai.infrastructure.hotspot.source.HotspotSourceRepositoryAdapter;
@@ -169,8 +171,10 @@ public class ContentProductionFlowTest extends HotspotMySqlTestSupport {
                 new HotspotWritingService(model, pack),
                 publicationService, queue, pack);
         HotspotEditorialIndexPort index = indexAdaptor();
+        HotspotSelectionValueService selectionValue = new HotspotSelectionValueService(
+                new HotspotSelectionRecallAdapter(dataSource), model, embedding, pack);
         HotspotGroupingService grouping = new HotspotGroupingService(events, content, publications,
-                index, model, embedding, pack);
+                index, model, embedding, pack, selectionValue, publicationService);
         HotspotDigestService digest = new HotspotDigestService(events, model, pack);
         HotspotDigestGate gate = new HotspotDigestGate(events, queue);
         HotspotRelatedStoryService related = new HotspotRelatedStoryService(events);
@@ -265,6 +269,7 @@ public class ContentProductionFlowTest extends HotspotMySqlTestSupport {
                          "editorialJudgment":"重要发布"}
                         """;
                 case "group_gray" -> "{\"decisions\":[]}";
+                case "selection_value" -> "{\"addsValue\":true,\"reason\":\"提供了新的发布细节\"}";
                 case "story_digest" -> """
                         {"title":"OpenAI 发布 GPT-5.2",
                          "digest":"OpenAI 发布 GPT-5.2，支持更长上下文和工具调用，官方已在 API 开放。"}
