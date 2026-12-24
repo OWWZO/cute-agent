@@ -262,3 +262,94 @@ Java 存量红已清零（登记隔离除外），达到转阻塞的代码条件
 MySQL testcontainers 会真跑、本地未验证，首跑若红需单独处置；
 AgentToolCollectionFactoryTest 的 dev 白名单校验在 CI
 无 dev yml 时跳过该 profile，属预期行为。
+
+## 批次D：cute-tool pytest 存量红清零
+
+判定标准以「CI 干净环境能跑」为准：ubuntu、无 `.env`、无本地
+服务。本地验证同口径：worktree 内 `uv sync --frozen --group dev`
+独立 `.venv`，不复制主仓库 `.env`，进程环境密钥类变量清掉后跑。
+
+### 初始清单（2026-12-24 实跑）
+
+CI 旧口径（带 4 条 deselect + `--continue-on-collection-errors`）：
+840 passed / 7 failed / 2 collection errors / 3 skipped /
+17 deselected。被 deselect 的两文件（test_mrag_image_retriever、
+test_mrag_eval_trace，共 15 条）单独跑为 9 failed / 6 passed；
+grok 两条 live 在无 key 时自跳过、本地有 `.env` 时真调外部模型。
+
+### 真 bug（修 prod）
+
+- MRAG embedding 类型无缺省：`MRAG_IMAGE_INDEX_MODE` 默认
+  multimodal，但 `IMAGE_EMBEDDING_TYPE`/`TEXT_EMBEDDING_TYPE`
+  未配置时构造 ImageRetriever/TextRetriever/AgenticRAG 直接抛
+  ValueError。与 `.env_template` 对齐默认 dashscope/openai
+  （显式填错仍报错）。`VectorStoreConfig` 文本维度缺失改走
+  `_read_int_env` 给明确 ValueError，不再 `int(None)` TypeError。
+
+### 测试过期（修测试，依据现行契约）
+
+- `test_service_common_seam`：`docread/_service_common` 已随文档
+  工具退役删除（838568e44），改指向 `docread/service.py` 等价
+  私有函数，断言不变。
+- `test_recovery_encoding`：`recover_doc_tool_args` 同批退役且无
+  等价物，删除过期测试文件（2 个 collection error 清零）。
+- `test_service_role_routing`：bash 单发端点已由 shell session
+  路由取代，断言改 `/v1/shell` 反代与 sandbox shell 路由；
+  sandbox_routes/sandbox_proxy 过期 docstring 同步修正。
+- `test_file_util_upload`：上传成功后新增读回校验（614bfbc28），
+  假会话补 GET 并断言 download/preview 各读回一次。
+- `test_file_manage_api`：legacy 回退补 mock 后缀精确/唯一匹配
+  两步，前三步全缺失只让 legacy 命中。
+- `test_grok_channel`：钉死 `LLM_MAX_RETRIES=1`，重试次数不随
+  `.env` 漂移（默认 2 即总尝试 3 次）。
+- `test_code_interpreter_runtime_guard`：相对写落工作区根是现行
+  契约（executor cwd、产物 workspace 快照采集同口径，output/
+  靠 build_output_path 显式构造），断言改工作区根并校验内容；
+  中文文件名与 ASCII 同口径，旧 BASELINE 归因不成立。
+- `test_mrag_eval_trace` 两条简单问题用例：断言对齐
+  `AgenticRAG.run()` 现行 stage 事件契约（task/route/answer/
+  final + 答案 chunk 透传）。
+
+### 环境依赖夹具化（不隔离、真跑）
+
+- `test_mrag_image_retriever` / `test_mrag_eval_trace`：此前整
+  文件 deselect。改为 `setUpModule` 注入 `.env_template` 口径
+  向量维度/召回阈值夹具真跑（向量库与模型在用例内已 Mock，
+  不连 Qdrant/外部模型），15 条全绿。
+- `test_python_sandbox_executor`：Windows 临时目录清理偶发
+  WinError 32 flaky，`ignore_cleanup_errors=True` 只容错清理。
+
+### 环境隔离登记表（统一口径：测试内显式 skip + opt-in 门控）
+
+不用 CI deselect 藏测试。恢复条件均为显式设 opt-in 变量并备好
+对应外部服务/凭据后单独运行。
+
+| 用例 | 环境依赖 | 恢复条件 |
+|---|---|---|
+| test_grok_channel GrokLiveProbeTest / GrokAskLlmLiveTest | 真调 grok 兼容接口 | `RUN_LIVE_GROK_TEST=1` + OPENAI_API_KEY/BASE_URL（本批由「有 key 即跑」改显式 opt-in） |
+| test_mrag_vlm VLMEnvSmokeTest | 真实 VLM 联调 | `RUN_MRAG_VLM_SMOKE_TEST=1`（既有门控） |
+| test_e2b_desktop_startup_diagnostics | 真实 E2B 桌面沙箱 | `RUN_E2B_DESKTOP_DIAGNOSTIC=1` + E2B_API_KEY（既有门控） |
+| test_e2b_session_sync_security POSIX 权限位 | POSIX 文件权限 | CI ubuntu 真跑，Windows 跳过（既有 skipIf） |
+
+ci.yml cute-tool job 已删除 4 条 deselect 与
+`--continue-on-collection-errors`；`continue-on-error` 保留，
+CI 连续一周全绿后批次E 转阻塞。`tests/BASELINE.md` 已按新
+口径重写。
+
+### 验证（本批改动后实跑，2026-12-24）
+
+全量 `python -m pytest -q -p no:cacheprovider -rs tests/`
+（干净环境口径）：**868 passed / 5 skipped / 0 failed /
+0 errors**，68 subtests passed。5 skipped 与上表一致；
+P0 鉴权 `test_cute_tool_auth.py` 12 条在全量内绿。
+提交：`ab84ff33a`（MRAG 缺省与夹具化）、`1de05cf1e`
+（过期测试对齐）、`696536260`（live opt-in + CI 去 deselect）。
+未 push、未合并 master。
+
+### CI 转阻塞剩余条件
+
+cute-tool 存量红已清零（登记隔离除外），达到转阻塞的代码条件。
+剩余：push 后 CI 连续一周全绿再删 ci.yml 的
+`continue-on-error`（批次E）。注意本地验证为 Windows，
+CI ubuntu 上 POSIX 权限位用例会真跑、Windows 文件锁 flaky
+不适用，首跑结果以 CI 为准。
