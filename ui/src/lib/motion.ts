@@ -325,3 +325,32 @@ export function createFrameCoalescer<T>(
     },
   };
 }
+
+/**
+ * 展开/高度类过渡的弹簧近似曲线（CSS --ease-spring 的 JS 镜像）。
+ * WAAPI（Collapsible 接管、思考展开全部、dock 高度）与 motion 预设
+ * 共用这一份，组件里禁止再散写 cubic-bezier(0.32, 0.72, 0, 1)。
+ */
+export const EASE_SPRING = [0.32, 0.72, 0, 1] as const;
+export const EASE_SPRING_CSS = "cubic-bezier(0.32, 0.72, 0, 1)";
+
+/**
+ * 展开速度连续：反向/打断时时长按剩余距离占全程的比例缩放，
+ * 而不是每次都跑满一档——中途反向只走剩下的路，速度不跳变。
+ * fullHeight<=0 或距离为 0 时返回 0（无动画）；最短保留 40ms，
+ * 避免贴近终点反向时动画短到像瞬切。
+ */
+export function proportionalExpandDurationMs(input: {
+  baseMs: number;
+  fromHeight: number;
+  targetHeight: number;
+  fullHeight: number;
+}): number {
+  const { baseMs, fromHeight, targetHeight, fullHeight } = input;
+  const distance = Math.abs(targetHeight - fromHeight);
+  if (!(baseMs > 0) || !(fullHeight > 0) || distance <= 0.5) {
+    return 0;
+  }
+  const ratio = Math.min(1, distance / fullHeight);
+  return Math.max(40, Math.round(baseMs * ratio));
+}
