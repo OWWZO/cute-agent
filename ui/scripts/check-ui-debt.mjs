@@ -9,9 +9,16 @@
  *     focus ring 等语义例外也在内，靠只降不升防回涨）
  *   - transitionAll：transition-all（已清零，防新增）
  *   - backdropBlur：backdrop-blur 毛玻璃（浮层材质例外在内，防扩散到卡片）
- *   - rounded3xl：rounded-3xl=26px，圆角阶梯 dialog22/卡片18/菜单14/
- *     输入11/chip8 之外，串档使用
- *   - halfSpacing：p-3.5 / gap-1.5 等半档间距
+ *   - rounded3xl：rounded-3xl，圆角阶梯 dialog22/卡片18/菜单14/
+ *     输入11/chip8 之外，串档使用。例外登记（2026-12-24 王批准）：
+ *     Hotspot 阅读站（pages/Hotspot/Public/）是阅读型页面，
+ *     超大卡片/整页容器用大圆角，登记为正式例外不计数；
+ *     例外外新增仍计数。
+ *   - halfSpacing：p-3.5 / gap-1.5 等半档间距。不查绝对存量
+ *     （2026-12-24 王批准改查增量：半档是 Tailwind 正常刻度，
+ *     绝对计数惩罚项目长大）；只查本次变更相对基线 ref 的净增量，
+ *     净增 > 0 才红。基线 ref 由 UI_DEBT_BASE_REF / --base= 指定，
+ *     缺省 HEAD（查未提交变更）；CI 传 PR base / push before。
  *   - arbitraryRoundedOffLadder：rounded-[Npx] 且 N 不在阶梯
  *     {5,8,11,14,18,22,26} 内
  *   - deadKeyframes：@keyframes 定义了但全 src 无引用
@@ -25,7 +32,9 @@
  *   --print 只打印当前计数（调基线前实测用），不做门禁判定。
  * 退出码 1 表示某指标超过基线。
  */
+import { execFile } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
+import { promisify } from "node:util";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -42,33 +51,63 @@ const SKIP_PATH = [
 ];
 
 /**
- * 基线：2026-12-24 架构降熵 P0 批次1（主 CI 门禁）重置到当日实测值。
- * 此前基线（2026-12-23 ⑤批）已被后续动效批次冲红且无 CI 拦截，
- * 本次重置承认回潮：ringAll 62→66、backdropBlur 12→14、rounded3xl 2→12、
- * halfSpacing 544→629、arbitraryRoundedOffLadder 5→10
- * （transitionAll 0、deadKeyframes 1 未变）。重置后只许改小，禁止再调大。
+ * 基线：2026-12-24 按王批准清回 2026-12-23 ⑤批旧基线，
+ * 不再重置承认回潮（架构降熵 P0 的重置值 ring66/backdrop14/
+ * rounded3xl12/arb10 已撤销）：
+ *   - ringAll 66→59（删 3 处无操作 ring-0，ReadingControls
+ *     焦点环改走 --focus-ring token，低于旧基线 62）
+ *   - backdropBlur 14→12（删 backdrop-blur-none 与 /98 底色上
+ *     无意义的 blur，回到旧基线 12）
+ *   - rounded3xl 12→2（Hotspot 阅读站 10 处登记例外，
+ *     例外外存量 2 回到旧基线 2）
+ *   - arbitraryRoundedOffLadder 10→5（5 处 rounded-[10px]
+ *     收敛到阶梯 11px，回到旧基线 5）
+ *   - halfSpacing 绝对基线 629 撤销，改查增量（见文件头）
+ * 清掉存量后把基线一并改小，禁止调大。
  */
 export const BASELINES = {
-  ringAll: 66,
+  ringAll: 59,
   transitionAll: 0,
-  backdropBlur: 14,
-  rounded3xl: 12,
-  halfSpacing: 629,
-  arbitraryRoundedOffLadder: 10,
+  backdropBlur: 12,
+  rounded3xl: 2,
+  arbitraryRoundedOffLadder: 5,
   deadKeyframes: 1,
 };
+
+/** rounded-3xl 登记例外前缀（相对 src/）：Hotspot 阅读站大圆角。 */
+export const ROUNDED_3XL_EXEMPT_PREFIXES = ["pages/Hotspot/Public/"];
 
 const HINTS = {
   ringAll: "分隔改 hairline border，状态色改 border-*/bg tint；focus ring 走 --focus-ring token",
   transitionAll: "改 transition-colors / transition-transform 等具名过渡",
   backdropBlur: "毛玻璃只留浮层材质；卡片/区块改实色面 + hairline（open canvas）",
   rounded3xl: "圆角阶梯 dialog22(rounded-[22px]) / 卡片18(rounded-xl) / 菜单14(rounded-lg) / 输入11(rounded-md) / chip8(rounded-sm)",
-  halfSpacing: "间距收敛到整档（p-3/p-4、gap-1/gap-2），半档只留存量",
+  halfSpacing: "本次变更半档间距净增：新代码用整档（p-3/p-4、gap-1/gap-2），或在同变更里清掉等量存量半档",
   arbitraryRoundedOffLadder: "任意值圆角改阶梯档位 {5,8,11,14,18,22,26}px 对应的 rounded-* 类",
   deadKeyframes: "删掉无引用的 @keyframes，或把引用接回去",
 };
 
 const RADIUS_LADDER = new Set([5, 8, 11, 14, 18, 22, 26]);
+
+const HALF_SPACING_RE =
+  /\b(?:p|m|gap|space-[xy]|inset|top|bottom|left|right)[trblxy]?-(?:0\.5|1\.5|2\.5|3\.5)\b/g;
+
+const countHalfSpacing = (line) => [...line.matchAll(HALF_SPACING_RE)].length;
+
+/**
+ * 半档间距增量：解析 git diff 文本，新增行计数减删除行计数。
+ * 净增 > 0 才算回潮；搬移代码（增删等量）不误报。纯函数供单测。
+ */
+export function countHalfSpacingDelta(diffText) {
+  let added = 0;
+  let removed = 0;
+  for (const line of diffText.split("\n")) {
+    if (line.startsWith("+++") || line.startsWith("---")) continue;
+    if (line.startsWith("+")) added += countHalfSpacing(line.slice(1));
+    else if (line.startsWith("-")) removed += countHalfSpacing(line.slice(1));
+  }
+  return { added, removed, net: added - removed };
+}
 
 /** 单文件文本（已剥块注释、逐行去注释行后）的指标计数，纯函数供单测。 */
 export function countMetricsInText(text) {
@@ -88,11 +127,7 @@ export function countMetricsInText(text) {
     counts.transitionAll += [...line.matchAll(/\btransition-all\b/g)].length;
     counts.backdropBlur += [...line.matchAll(/backdrop-blur/g)].length;
     counts.rounded3xl += [...line.matchAll(/\brounded-3xl\b/g)].length;
-    counts.halfSpacing += [
-      ...line.matchAll(
-        /\b(?:p|m|gap|space-[xy]|inset|top|bottom|left|right)[trblxy]?-(?:0\.5|1\.5|2\.5|3\.5)\b/g
-      ),
-    ].length;
+    counts.halfSpacing += countHalfSpacing(line);
     for (const hit of line.matchAll(/rounded-\[(\d+)px\]/g)) {
       if (!RADIUS_LADDER.has(Number(hit[1]))) {
         counts.arbitraryRoundedOffLadder += 1;
@@ -140,6 +175,7 @@ export async function collectCounts() {
     halfSpacing: 0,
     arbitraryRoundedOffLadder: 0,
     deadKeyframes: 0,
+    rounded3xlExempt: 0,
   };
   const cssTexts = [];
   const allTexts = [];
@@ -152,33 +188,102 @@ export async function collectCounts() {
     if (name === "global.css") continue;
     if (SKIP_PATH.some((prefix) => name.startsWith(prefix))) continue;
     const counts = countMetricsInText(text);
-    for (const key of Object.keys(counts)) totals[key] += counts[key];
+    const roundedExempt = ROUNDED_3XL_EXEMPT_PREFIXES.some((prefix) =>
+      name.startsWith(prefix)
+    );
+    for (const key of Object.keys(counts)) {
+      if (key === "rounded3xl" && roundedExempt) {
+        totals.rounded3xlExempt += counts[key];
+      } else {
+        totals[key] += counts[key];
+      }
+    }
   }
   totals.deadKeyframes = findDeadKeyframes(cssTexts, allTexts).length;
   return totals;
 }
 
+const execFileAsync = promisify(execFile);
+
+/**
+ * 半档间距增量实测：git diff <base> -- src 的增删行 + 未跟踪新文件
+ * 全量计入新增。base 无效（如 push 首提交 before 全零）回退 HEAD；
+ * 不在 git 仓库时返回 null 跳过增量检查（绝对指标照常查）。
+ */
+export async function collectHalfSpacingDelta() {
+  const uiRoot = path.resolve(import.meta.dirname, "..");
+  const argBase = process.argv
+    .find((arg) => arg.startsWith("--base="))
+    ?.slice("--base=".length);
+  let base = argBase || process.env.UI_DEBT_BASE_REF || "HEAD";
+  const git = (args) =>
+    execFileAsync("git", args, { cwd: uiRoot, maxBuffer: 64 * 1024 * 1024 });
+  try {
+    await git(["rev-parse", "--verify", "--quiet", `${base}^{commit}`]);
+  } catch {
+    base = "HEAD";
+  }
+  try {
+    const { stdout: diff } = await git([
+      "diff",
+      "--unified=0",
+      base,
+      "--",
+      "src",
+    ]);
+    const delta = countHalfSpacingDelta(diff);
+    const { stdout: untracked } = await git([
+      "ls-files",
+      "--others",
+      "--exclude-standard",
+      "--",
+      "src",
+    ]);
+    for (const file of untracked.split("\n").filter(Boolean)) {
+      if (!EXT.has(path.extname(file))) continue;
+      if (file.endsWith(".test.ts") || file.endsWith(".test.tsx")) continue;
+      const text = await readFile(path.join(uiRoot, file), "utf8");
+      delta.added += countMetricsInText(text).halfSpacing;
+    }
+    delta.net = delta.added - delta.removed;
+    return { ...delta, base };
+  } catch {
+    return null;
+  }
+}
+
 const main = async () => {
   const counts = await collectCounts();
+  const halfDelta = await collectHalfSpacingDelta();
   if (process.argv.includes("--print")) {
-    console.log(JSON.stringify(counts, null, 2));
+    console.log(JSON.stringify({ ...counts, halfSpacingDelta: halfDelta }, null, 2));
     return;
   }
   const over = Object.entries(BASELINES).filter(
     ([key, baseline]) => counts[key] > baseline
   );
-  if (over.length === 0) {
+  const halfOver = halfDelta !== null && halfDelta.net > 0;
+  if (over.length === 0 && !halfOver) {
     console.log(
       "✓ ui debt: counts " +
         Object.entries(BASELINES)
           .map(([key, baseline]) => `${key}=${counts[key]}/${baseline}`)
-          .join(" ")
+          .join(" ") +
+        ` rounded3xlExempt=${counts.rounded3xlExempt}` +
+        (halfDelta
+          ? ` halfSpacingDelta=${halfDelta.net} (base=${halfDelta.base})`
+          : " halfSpacingDelta=skipped")
     );
     return;
   }
-  console.error(`✗ ui debt: ${over.length} 项指标超过基线（存量只降不升）\n`);
+  console.error(`✗ ui debt: ${over.length} 项指标超过基线${halfOver ? " + 半档间距增量回潮" : ""}（存量只降不升）\n`);
   for (const [key, baseline] of over) {
     console.error(`  ${key} ${counts[key]} > 基线 ${baseline}\n      → ${HINTS[key]}`);
+  }
+  if (halfOver) {
+    console.error(
+      `  halfSpacing 本次变更净增 ${halfDelta.net}（新增 ${halfDelta.added} - 删除 ${halfDelta.removed}，base=${halfDelta.base}）\n      → ${HINTS.halfSpacing}`
+    );
   }
   console.error(
     "\n修复：改掉新增处；若是清存量后计数变小，把 scripts/check-ui-debt.mjs 的基线改小（禁止调大）。"

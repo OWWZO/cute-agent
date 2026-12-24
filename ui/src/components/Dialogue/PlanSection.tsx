@@ -96,7 +96,7 @@ export const PlanSection: FC<PlanSectionProps> = memo(({
         y: 0
       }}
       transition={enterTransition(reduce)}
-      className="overflow-hidden rounded-xl bg-chat-surface-soft/60 px-4 py-4 ring-0"
+      className="overflow-hidden rounded-xl bg-chat-surface-soft/60 px-4 py-4"
     >
       <div className="mb-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">

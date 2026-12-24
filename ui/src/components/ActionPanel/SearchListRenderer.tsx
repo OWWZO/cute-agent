@@ -107,7 +107,7 @@ const SearchListItemComponent: CuteType.FC<SearchListItem & { index: number }> =
       >
         <div className="flex gap-3.5">
           <div
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-chat-surface-muted text-chat-text-muted"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] bg-chat-surface-muted text-chat-text-muted"
             aria-hidden
           >
             {kind === "query" ? (

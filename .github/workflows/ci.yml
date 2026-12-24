@@ -41,6 +41,9 @@ jobs:
         working-directory: ui
     steps:
       - uses: actions/checkout@v4
+        with:
+          # UI 债半档间距查增量需要 PR base / push before 提交在本地
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
         with:
           version: 10
@@ -53,6 +56,9 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Design token / UI debt gate
         run: pnpm check:tokens
+        env:
+          # halfSpacing 改查增量：相对 PR base / push before 的净增
+          UI_DEBT_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
       - name: CSS cascade audit gate
         run: pnpm audit:css:check
       # 存量 23 个 error 已登记在 ui/eslint-suppressions.json（只压 error，

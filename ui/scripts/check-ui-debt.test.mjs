@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   BASELINES,
+  ROUNDED_3XL_EXEMPT_PREFIXES,
+  countHalfSpacingDelta,
   countMetricsInText,
   findDeadKeyframes,
 } from "./check-ui-debt.mjs";
@@ -45,18 +47,43 @@ describe("check-ui-debt 计数口径", () => {
     expect(findDeadKeyframes([css], [css])).toEqual(["dead"]);
   });
 
-  it("基线七项齐全且 transitionAll 已清零冻结", () => {
+  it("绝对基线六项齐全，halfSpacing 不再查绝对存量", () => {
     expect(Object.keys(BASELINES).sort()).toEqual(
       [
         "arbitraryRoundedOffLadder",
         "backdropBlur",
         "deadKeyframes",
-        "halfSpacing",
         "ringAll",
         "rounded3xl",
         "transitionAll",
       ].sort()
     );
     expect(BASELINES.transitionAll).toBe(0);
+    // 2026-12-24 清回旧基线后冻结：只许改小，禁止重置调大
+    expect(BASELINES.ringAll).toBeLessThanOrEqual(62);
+    expect(BASELINES.backdropBlur).toBeLessThanOrEqual(12);
+    expect(BASELINES.rounded3xl).toBeLessThanOrEqual(2);
+    expect(BASELINES.arbitraryRoundedOffLadder).toBeLessThanOrEqual(5);
+  });
+
+  it("Hotspot 阅读站大圆角登记为例外前缀", () => {
+    expect(ROUNDED_3XL_EXEMPT_PREFIXES).toEqual(["pages/Hotspot/Public/"]);
+  });
+
+  it("半档间距只查增量：净增才算回潮，搬移等量不误报", () => {
+    const diff = [
+      "+++ b/ui/src/a.tsx",
+      "--- a/ui/src/a.tsx",
+      '+className="p-1.5 gap-2.5"',
+      '-className="mt-0.5"',
+      " context p-3.5 不计数",
+    ].join("\n");
+    expect(countHalfSpacingDelta(diff)).toEqual({
+      added: 2,
+      removed: 1,
+      net: 1,
+    });
+    const move = ['+className="p-1.5"', '-className="p-1.5"'].join("\n");
+    expect(countHalfSpacingDelta(move).net).toBe(0);
   });
 });
