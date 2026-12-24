@@ -8,9 +8,13 @@ import type {
   MouseEvent as ReactMouseEvent,
   MouseEventHandler,
 } from "react";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom";
-import { registerStickScroller } from "@/hooks/usePinScrollOnToggle";
+import {
+  MANUAL_EXPAND_EVENT,
+  registerStickScroller,
+  type ManualExpandDetail,
+} from "@/hooks/usePinScrollOnToggle";
 
 export type ConversationProps = ComponentProps<typeof StickToBottom>;
 
@@ -96,13 +100,79 @@ export function invokeConversationScrollClick(
   scrollToBottom();
 }
 
+/** Content growth past this after a manual expand counts as new content. */
+export const NEW_CONTENT_GROWTH_PX = 24;
+
+export function isNewMessagePillHidden(input: {
+  isAtBottom: boolean;
+  /** null: not suppressed; -1: expand animating; >=0: settled scrollHeight. */
+  suppressedBaseline: number | null;
+}): boolean {
+  return input.isAtBottom || input.suppressedBaseline !== null;
+}
+
 export const ConversationScrollButton = ({
   className,
   label = "有新消息",
   onClick,
   ...props
 }: ConversationScrollButtonProps) => {
-  const { isAtBottom, scrollToBottom } = useStickToBottomContext();
+  const { isAtBottom, scrollToBottom, scrollRef, contentRef } =
+    useStickToBottomContext();
+  const [suppressedBaseline, setSuppressedBaseline] = useState<number | null>(
+    null
+  );
+
+  // A manual expand from the bottom is not a new message: hide the pill
+  // until genuinely new content grows past the settled height, the user
+  // scrolls on their own, or they are back at the bottom.
+  useEffect(() => {
+    const onManualExpand = (event: Event) => {
+      const detail = (event as CustomEvent<ManualExpandDetail>).detail;
+      if (!detail || detail.scroller !== scrollRef.current) return;
+      setSuppressedBaseline(detail.phase === "start" ? -1 : detail.scrollHeight);
+    };
+    const onUserScroll = (event: Event) => {
+      const scroller = scrollRef.current;
+      if (
+        scroller &&
+        event.target instanceof Node &&
+        scroller.contains(event.target)
+      ) {
+        setSuppressedBaseline(null);
+      }
+    };
+    document.addEventListener(MANUAL_EXPAND_EVENT, onManualExpand);
+    document.addEventListener("wheel", onUserScroll, { passive: true });
+    document.addEventListener("touchstart", onUserScroll, { passive: true });
+    return () => {
+      document.removeEventListener(MANUAL_EXPAND_EVENT, onManualExpand);
+      document.removeEventListener("wheel", onUserScroll);
+      document.removeEventListener("touchstart", onUserScroll);
+    };
+  }, [scrollRef]);
+
+  useEffect(() => {
+    if (isAtBottom) {
+      setSuppressedBaseline(null);
+    }
+  }, [isAtBottom]);
+
+  useEffect(() => {
+    if (suppressedBaseline === null || suppressedBaseline < 0) return;
+    const content = contentRef.current;
+    const scroller = scrollRef.current;
+    if (!content || !scroller || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (scroller.scrollHeight > suppressedBaseline + NEW_CONTENT_GROWTH_PX) {
+        setSuppressedBaseline(null);
+      }
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [contentRef, scrollRef, suppressedBaseline]);
+
+  const hidden = isNewMessagePillHidden({ isAtBottom, suppressedBaseline });
 
   const handleScrollToBottom = useCallback(() => {
     scrollToBottom();
@@ -112,11 +182,11 @@ export const ConversationScrollButton = ({
     <button
       {...props}
       type="button"
-      aria-hidden={isAtBottom || undefined}
-      tabIndex={isAtBottom ? -1 : undefined}
+      aria-hidden={hidden || undefined}
+      tabIndex={hidden ? -1 : undefined}
       className={cn(
         "cute-new-message-pill absolute bottom-4 left-1/2 z-10 -translate-x-1/2 transition-[opacity,transform,visibility] duration-[var(--duration-layer-exit)] ease-out motion-reduce:transition-opacity",
-        isAtBottom &&
+        hidden &&
           "pointer-events-none invisible translate-y-1.5 opacity-0",
         className
       )}

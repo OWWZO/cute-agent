@@ -42,6 +42,16 @@ export const PIN_RELOCK_DISTANCE_PX = 2;
 /** 自动折叠补偿的最小离底距离：贴底时交给贴底逻辑，不补偿。 */
 export const PIN_BELOW_MIN_DISTANCE_PX = 4;
 
+/** Broadcast when a manual expand starts/settles near the bottom. */
+export const MANUAL_EXPAND_EVENT = "cute:manual-expand";
+export type ManualExpandDetail = {
+  scroller: HTMLElement;
+  phase: "start" | "settled";
+  scrollHeight: number;
+};
+/** Expanding while this close to the bottom is not a new message. */
+export const PIN_NEAR_BOTTOM_PX = 48;
+
 export type PinScrollOptions = {
   /** 本次 toggle 是展开还是收起；只有展开才触发方案 B 阈值滑动。 */
   expanding?: boolean;
@@ -255,6 +265,22 @@ export function usePinScrollOnToggle<T extends HTMLElement>() {
     cancelRef.current?.();
 
     const controls = stickControlsByScroller.get(scroller);
+    // Expanding from the bottom pushes the final answer below the fold;
+    // that is the user's own toggle, not a new message, so the pill
+    // must not appear for it. Broadcast start/settled for the button.
+    const suppressNewMessagePill =
+      mode === "title" &&
+      expanding &&
+      distanceToBottom(scroller) <= PIN_NEAR_BOTTOM_PX;
+    const broadcastManualExpand = (phase: "start" | "settled") => {
+      if (!suppressNewMessagePill || typeof document === "undefined") return;
+      document.dispatchEvent(
+        new CustomEvent<ManualExpandDetail>(MANUAL_EXPAND_EVENT, {
+          detail: { scroller, phase, scrollHeight: scroller.scrollHeight },
+        })
+      );
+    };
+    broadcastManualExpand("start");
     if (mode === "title") {
       // 先解除贴底，否则动画期间贴底逻辑逐帧把标题往上顶，
       // 与下面的钉住补偿互相打架。
@@ -345,6 +371,7 @@ export function usePinScrollOnToggle<T extends HTMLElement>() {
         return;
       }
       cleanup();
+      broadcastManualExpand("settled");
       // 小展开 / 折叠后仍贴在底部：恢复贴底跟随，
       // 否则「有新消息」按钮会误报、流式输出也不再跟滚。
       if (

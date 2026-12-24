@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   AGENT_TREE_NODE_HEIGHT,
   AGENT_TREE_NODE_WIDTH,
+  agentTreeDialogSize,
   layoutAgentTree,
 } from "./agentTreeLayout";
 import type { SessionTreeNode } from "@/utils/sessionTree";
@@ -89,5 +90,24 @@ describe("layoutAgentTree", () => {
       "child-1",
       "child-2",
     ]);
+  });
+});
+
+describe("agentTreeDialogSize", () => {
+  it("shrinks the dialog for a shallow tree instead of 88vh", () => {
+    const layout = layoutAgentTree(
+      node("root", [node("a", [], 1), node("b", [], 1), node("c", [], 1)])
+    );
+    const size = agentTreeDialogSize(layout);
+    expect(size.height).toBe(360);
+    expect(size.width).toBeLessThan(900);
+  });
+
+  it("caps deep or wide trees at the previous maximum", () => {
+    expect(agentTreeDialogSize({ width: 4000, height: 3000 })).toEqual({
+      width: 1500,
+      height: 860,
+    });
+    expect(agentTreeDialogSize(null)).toEqual({ width: 1100, height: 560 });
   });
 });

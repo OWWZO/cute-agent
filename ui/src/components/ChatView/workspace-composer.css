@@ -34,7 +34,10 @@
 }
 }
 
-@layer components {
+@layer skin {
+/* skin layer is declared after Tailwind utilities, so this beats the
+   InputGroup ring-3/ring-ring utility; in the components layer it lost and
+   stacked a second saturated ring inside the composer focus halo. */
 .cute-input-flat [data-slot="input-group"],
   .cute-input-flat [data-slot="input-group"]:hover,
   .cute-input-flat [data-slot="input-group"]:focus-within {
@@ -555,7 +558,7 @@
   border-radius: 0;
   background: transparent;
   color: var(--apple-label-3);
-  caret-color: var(--apple-label);
+  caret-color: var(--apple-accent);
   font-family: var(--font-ui);
   font-size: 15px;
   line-height: 1.5;

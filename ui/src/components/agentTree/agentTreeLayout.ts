@@ -33,6 +33,24 @@ export type AgentTreeLayout = {
 };
 
 /**
+ * Dialog size follows the tree instead of always taking 88vh x 1500px:
+ * a two-level tree in a near-fullscreen dialog leaves most of the canvas
+ * empty below the nodes. Header + hint row + canvas padding + zoom
+ * controls account for the fixed chrome added around the layout box.
+ */
+export function agentTreeDialogSize(
+  layout: Pick<AgentTreeLayout, "width" | "height"> | null
+): { width: number; height: number } {
+  if (!layout) {
+    return { width: 1100, height: 560 };
+  }
+  return {
+    width: Math.min(1500, Math.max(760, layout.width + 128)),
+    height: Math.min(860, Math.max(360, layout.height + 160)),
+  };
+}
+
+/**
  * 把会话树排成根在上、子节点向下的多叉树。
  *
  * 叶子节点按顺序占用横向槽位，父节点居中在首尾子节点的中间，

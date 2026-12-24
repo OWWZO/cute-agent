@@ -37,3 +37,15 @@ describe("collapsed workspace layout", () => {
     expect(layoutCss).toContain("--cute-sheet-drag-y");
   });
 });
+
+describe("composer focus ring", () => {
+  it("input-group ring override lives in the skin layer, not components", () => {
+    const override = layoutCss.indexOf(
+      '.cute-input-flat [data-slot="input-group"],'
+    );
+    expect(override).toBeGreaterThan(-1);
+    const layerBefore = layoutCss.lastIndexOf("@layer", override);
+    expect(layoutCss.slice(layerBefore, override)).toContain("@layer skin");
+    expect(layoutCss).toContain("caret-color: var(--apple-accent)");
+  });
+});
