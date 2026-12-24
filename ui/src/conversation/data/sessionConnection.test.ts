@@ -346,7 +346,7 @@ describe("session connection leases", () => {
     calls[0]?.config.handleMessage(delta(4, "a"));
     calls[0]?.config.handleMessage(delta(5, "b"));
 
-    // 未到合并窗口前不提交。
+    // 未到帧合并窗口前不提交（rAF/兜底定时器均未触发）。
     expect(session("session-1")?.seq).toBe(3);
 
     vi.advanceTimersByTime(16);
@@ -355,6 +355,64 @@ describe("session connection leases", () => {
     expect(rowText(session("session-1")?.rowsById["llm:1"])).toBe(
       "helloab"
     );
+  });
+
+  it("flushes terminal deltas immediately without frame coalescing", () => {
+    vi.useFakeTimers();
+    acquireSessionConnection("session-1", 8);
+    calls[0]?.config.handleMessage({
+      protocolVersion: "3.0",
+      frameType: "snapshot",
+      topic: "conversation",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 3,
+      sentAt: "2026-12-09T10:00:00.000Z",
+      payload: {
+        sessionId: "session-1",
+        logEpoch: "epoch-1",
+        seq: 3,
+        watermark: 3,
+        status: "RUNNING",
+        rows: [
+          {
+            rowId: "llm:1",
+            kind: "assistantText",
+            status: "RUNNING",
+            orderKey: 10,
+            payload: { text: "hello" },
+          },
+        ],
+        hasOlder: false,
+      },
+    });
+
+    // 普通增量先入队合并；终态增量到达时整队立即提交，终答与运行态
+    // 收口同一帧，不等 rAF 窗口。
+    calls[0]?.config.handleMessage({
+      protocolVersion: "3.0",
+      frameType: "delta",
+      topic: "conversation",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 4,
+      sentAt: "2026-12-09T10:00:01.000Z",
+      payload: { op: "appendText", rowId: "llm:1", text: "!" },
+    });
+    expect(session("session-1")?.seq).toBe(3);
+
+    calls[0]?.config.handleMessage({
+      protocolVersion: "3.0",
+      frameType: "delta",
+      topic: "conversation",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 5,
+      sentAt: "2026-12-09T10:00:01.000Z",
+      payload: { op: "updateStatus", rowId: "llm:1", status: "COMPLETED" },
+    });
+    expect(session("session-1")?.seq).toBe(5);
+    expect(rowText(session("session-1")?.rowsById["llm:1"])).toBe("hello!");
   });
 
   it("reconnects with a fresh snapshot when a delta sequence is missed", () => {

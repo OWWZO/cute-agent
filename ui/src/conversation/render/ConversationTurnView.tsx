@@ -466,6 +466,39 @@ export const ConversationTurnView = memo(function ConversationTurnView({
   const conclusionStreaming =
     replayLoading ||
     (streamingActive && turnRunning && finalRow?.status === "RUNNING");
+  // live tail memo 隔离（动效批次 A，问题 1 低风险项）：阶段文案与
+  // 最近活动时间只随行集合变化重算，不在每次增量渲染时重扫全行；
+  // 终答产物键同理，避免 ConclusionSection 的 memo 被新数组打穿。
+  const turnStageLabel = useMemo(
+    () =>
+      resolveTurnStageLabel({
+        rows: unit.rows.map((row) => ({
+          kind: row.kind,
+          status: row.status,
+          toolName:
+            row.kind === "toolCall" ? row.payload.toolName : undefined,
+          agentLabel:
+            row.kind === "subagent"
+              ? row.payload.description || row.payload.agentName
+              : undefined,
+          updatedAt: row.updatedAt,
+        })),
+        status: unit.status,
+        conclusionStreaming,
+      }),
+    [conclusionStreaming, unit.rows, unit.status]
+  );
+  const lastActivityMs = useMemo(
+    () => resolveLastActivityMs(unit.rows),
+    [unit.rows]
+  );
+  const finalArtifactKeys = useMemo(
+    () =>
+      finalRow
+        ? parseSummaryArtifactKeys(text(finalRow.payload?.text))
+        : [],
+    [finalRow]
+  );
   const handleReview = useCallback(() => {
     if (!onReview || !sessionId || !requestIds.length) {
       return;
@@ -519,22 +552,8 @@ export const ConversationTurnView = memo(function ConversationTurnView({
       {unit.status === "RUNNING" && unit.startedAt ? (
         <div className="mt-2 w-full">
           <TurnWorkStatus
-            stage={resolveTurnStageLabel({
-              rows: unit.rows.map((row) => ({
-                kind: row.kind,
-                status: row.status,
-                toolName:
-                  row.kind === "toolCall" ? row.payload.toolName : undefined,
-                agentLabel:
-                  row.kind === "subagent"
-                    ? row.payload.description || row.payload.agentName
-                    : undefined,
-                updatedAt: row.updatedAt,
-              })),
-              status: unit.status,
-              conclusionStreaming,
-            })}
-            lastActivityMs={resolveLastActivityMs(unit.rows)}
+            stage={turnStageLabel}
+            lastActivityMs={lastActivityMs}
             startedAt={unit.startedAt}
             connectionInterrupted={connectionInterrupted}
             onStop={onStopRun}
@@ -691,9 +710,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
             streaming={conclusionStreaming}
             sessionId={sessionId}
             messageId={finalRow.assistantResponseId ?? finalRow.rowId}
-            artifactKeys={parseSummaryArtifactKeys(
-              text(finalRow.payload?.text)
-            )}
+            artifactKeys={finalArtifactKeys}
             changeFile={onChangeFile}
             sessionArtifactFiles={sessionArtifactFiles}
             onOpenWorkspaceFiles={onOpenWorkspaceFiles}

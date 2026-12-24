@@ -35,6 +35,10 @@ import {
   type ConversationProjectionProgress,
   subscribeConversationProjectionProgress,
 } from "./conversationProjectionSync";
+import {
+  createFrameCoalescer,
+  type FrameCoalescer,
+} from "@/lib/motion";
 import { emitSessionNotice } from "./sessionNoticeBus";
 import { emitSessionSnapshot } from "./sessionSnapshotBus";
 import {
@@ -54,8 +58,11 @@ export const SESSION_CONNECTION_KEEP_WARM_MS = 5_000;
  */
 export const SESSION_CONNECTION_IDLE_TIMEOUT_MS = 30_000;
 
-/** 增量合并窗口：同一帧内的多个 token 只提交一次 store。 */
-const DELTA_FLUSH_MS = 16;
+/**
+ * 增量帧合并兜底：正常以 rAF 为界（一帧内多个 token 只提交一次 store），
+ * 后台标签页 rAF 暂停时靠这个上限兜底，避免队列攒到超限被迫重取快照。
+ */
+const DELTA_FLUSH_FALLBACK_MS = 100;
 /** 后台标签页会被节流；队列必须有界，超限直接重取快照。 */
 const PENDING_DELTA_MAX = 240;
 
@@ -85,7 +92,8 @@ type SessionConnectionEntry = {
     frame: ConversationFrame;
     delta: ConversationDelta;
   }>;
-  flushTimer: ReturnType<typeof setTimeout> | undefined;
+  deltaCoalescer: FrameCoalescer<void>;
+  flushFallbackTimer: ReturnType<typeof setTimeout> | undefined;
   /** 同一会话跨标签页选主；null 表示还没建立。 */
   leadership: SessionStreamLeadership | null;
   /** follower 等不到快照时的探测次数。 */
@@ -273,14 +281,18 @@ function applyRestSnapshot(
 
 function clearPendingDeltas(entry: SessionConnectionEntry): void {
   entry.pendingDeltas = [];
-  if (entry.flushTimer !== undefined) {
-    clearTimeout(entry.flushTimer);
-    entry.flushTimer = undefined;
+  entry.deltaCoalescer.cancel();
+  if (entry.flushFallbackTimer !== undefined) {
+    clearTimeout(entry.flushFallbackTimer);
+    entry.flushFallbackTimer = undefined;
   }
 }
 
 function flushPendingDeltas(entry: SessionConnectionEntry): void {
-  entry.flushTimer = undefined;
+  if (entry.flushFallbackTimer !== undefined) {
+    clearTimeout(entry.flushFallbackTimer);
+    entry.flushFallbackTimer = undefined;
+  }
   if (entries.get(entry.sessionId) !== entry) {
     return;
   }
@@ -294,8 +306,30 @@ function flushPendingDeltas(entry: SessionConnectionEntry): void {
   }
 }
 
+const TERMINAL_DELTA_STATUSES: ReadonlySet<string> = new Set([
+  "COMPLETED",
+  "FAILED",
+  "CANCELLED",
+]);
+
 /**
- * 增量先入队，16ms 内合并成一次 store 提交。
+ * 终态增量不走帧合并：终答/失败/停止落账必须与运行态收口同一帧，
+ * 不能被合并窗口多拖一帧（动效批次 A，问题 1/2）。即时反馈不合并，
+ * 只有普通流式增量（appendText 等）按帧合并。
+ */
+function isTerminalDelta(delta: ConversationDelta): boolean {
+  if (delta.op === "updateStatus") {
+    return TERMINAL_DELTA_STATUSES.has(String(delta.status || ""));
+  }
+  if (delta.op === "upsertRow" && delta.row?.kind === "turnHeader") {
+    return TERMINAL_DELTA_STATUSES.has(String(delta.row.status || ""));
+  }
+  return false;
+}
+
+/**
+ * 增量先入队，按帧（rAF）合并成一次 store 提交：同一帧内多次增量
+ * 只渲染一次，不引入额外延迟感；后台 rAF 暂停时 100ms 兜底 flush。
  *
  * <p>序号不连续必须在入队时就发现：否则一个跳号帧会先在队列里等一个
  * 渲染周期，错误状态被多画一帧。跳号与队列超限都直接 restart，
@@ -320,11 +354,18 @@ function enqueueDelta(
     restart(entry);
     return;
   }
-  if (entry.flushTimer === undefined) {
-    entry.flushTimer = setTimeout(
-      () => flushPendingDeltas(entry),
-      DELTA_FLUSH_MS
-    );
+  if (isTerminalDelta(delta)) {
+    entry.deltaCoalescer.cancel();
+    flushPendingDeltas(entry);
+    return;
+  }
+  entry.deltaCoalescer.schedule(undefined);
+  if (entry.flushFallbackTimer === undefined) {
+    entry.flushFallbackTimer = setTimeout(() => {
+      entry.flushFallbackTimer = undefined;
+      entry.deltaCoalescer.cancel();
+      flushPendingDeltas(entry);
+    }, DELTA_FLUSH_FALLBACK_MS);
   }
 }
 
@@ -657,11 +698,16 @@ export function acquireSessionConnection(
       lastFrameAt: null,
       listeners: [],
       pendingDeltas: [],
-      flushTimer: undefined,
+      // 占位后立刻绑定真实 entry：coalescer 回调需要 entry 本身。
+      deltaCoalescer: createFrameCoalescer<void>(() => undefined),
+      flushFallbackTimer: undefined,
       leadership: null,
       followerProbeAttempt: 0,
       followerProbeTimer: undefined,
     };
+    created.deltaCoalescer = createFrameCoalescer<void>(() =>
+      flushPendingDeltas(created)
+    );
     entries.set(sessionId, created);
     store().setSessionActive(sessionId, true);
     if (typeof window !== "undefined") {

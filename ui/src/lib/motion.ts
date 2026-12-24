@@ -298,8 +298,16 @@ export type FrameCoalescer<T> = {
 
 export function createFrameCoalescer<T>(
   callback: (value: T) => void,
-  raf: (cb: () => void) => number = (cb) => requestAnimationFrame(cb),
-  caf: (id: number) => void = (id) => cancelAnimationFrame(id)
+  raf: (cb: () => void) => number = (cb) =>
+    typeof requestAnimationFrame === "function"
+      ? requestAnimationFrame(cb)
+      : (setTimeout(cb, 16) as unknown as number),
+  caf: (id: number) => void = (id) => {
+    if (typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(id);
+    }
+    clearTimeout(id);
+  }
 ): FrameCoalescer<T> {
   let frameId: number | null = null;
   let pending: { value: T } | null = null;

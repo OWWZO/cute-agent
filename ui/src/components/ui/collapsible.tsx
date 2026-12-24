@@ -78,6 +78,11 @@ function CollapsibleContent({
   React.useEffect(() => {
     const el = nodeRef.current
     if (!el || typeof MutationObserver === "undefined") return
+    // reduced-motion 真停（动效批次 A，问题 1）：不只是动画时长压到
+    // 瞬时——测量/重排副作用一并停，不装 Mutation/Resize 观察器、
+    // 不读 scrollHeight。展开收起走 CSS reduced 规则瞬时到达。
+    // 双套高度动画单路径化属批次 B，本批不动动画路径本身。
+    if (prefersReducedMotion()) return
 
     let prevState = el.dataset.state
     let animation: Animation | null = null

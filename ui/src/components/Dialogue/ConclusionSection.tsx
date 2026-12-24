@@ -1,4 +1,4 @@
-import { FC, useMemo } from "react";
+import { memo, useMemo } from "react";
 import AttachmentList from "@/components/AttachmentList";
 import { Message, MessageContent } from "@/components/ai-elements/message";
 import { OpenUiMarkdown } from "@/components/openui/OpenUiMarkdown";
@@ -8,7 +8,7 @@ import {
   shouldShowWorkspaceFilesEntry,
 } from "./contentHelpers";
 
-export const ConclusionSection: FC<{
+function ConclusionSectionInner(props: {
   /** 终答正文（已剥离 $$$ 产物段）。 */
   content: string;
   /** 终答是否仍在流式输出。 */
@@ -23,7 +23,8 @@ export const ConclusionSection: FC<{
   onReview?: () => void;
   onReplay?: () => void;
   replayActive?: boolean;
-}> = ({
+}) {
+  const {
   content,
   streaming = false,
   sessionId,
@@ -35,7 +36,7 @@ export const ConclusionSection: FC<{
   onReview,
   onReplay,
   replayActive = false,
-}) => {
+  } = props;
   const summaryText = content.trim();
   const summary = summaryText || "任务已完成";
   const attachmentFiles = useMemo(
@@ -96,6 +97,6 @@ export const ConclusionSection: FC<{
   );
 };
 
-ConclusionSection.displayName = "ConclusionSection";
+export const ConclusionSection = memo(ConclusionSectionInner);
 
 export default ConclusionSection;
