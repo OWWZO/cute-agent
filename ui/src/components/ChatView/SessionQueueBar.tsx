@@ -1,5 +1,6 @@
 import { FC, memo, useEffect, useId, useRef, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
+import { Expandable } from "@/components/ui/expandable";
 import { ChevronDownIcon, PencilIcon, PlayIcon, RotateCcwIcon, Rows3Icon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import { toastErrorWithRetry } from "@/lib/toastActions";
@@ -270,8 +271,7 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
           }`}
         />
       </button>
-      {open ? (
-        <div className="cute-expand-enter">
+      <Expandable open={open}>
         <div id={listId} className="border-t border-chat-border/60">
           <AnimatePresence initial={false} mode="popLayout">
           {displayItems.map((item, index) => (
@@ -377,8 +377,7 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
           ))}
           </AnimatePresence>
         </div>
-        </div>
-      ) : null}
+      </Expandable>
         </motion.div>
       ) : null}
     </AnimatePresence>

@@ -16,6 +16,15 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { usePinScrollOnToggle } from "@/hooks/usePinScrollOnToggle";
+import {
+  DURATION,
+  EASE_SPRING_CSS,
+  prefersReducedMotion,
+  proportionalExpandDurationMs,
+} from "@/lib/motion";
+
+/** 思考限高（与 thinking-detail.css .cute-thinking-live max-height 同值）。 */
+const THINKING_COLLAPSED_HEIGHT_PX = 160;
 
 type ThinkingBlockProps = {
   text: string;
@@ -240,6 +249,7 @@ export const ThinkingBlock = memo(function ThinkingBlock({
   );
   // P1 限高：展开默认 160px 渐隐，内容真溢出才给「展开全部」。
   const [expandedAll, setExpandedAll] = useState(false);
+  const expandAllAnimationRef = useRef<Animation | null>(null);
   const [overflowing, setOverflowing] = useState(false);
   useEffect(() => {
     const el = bodyRef.current;
@@ -378,6 +388,60 @@ export const ThinkingBlock = memo(function ThinkingBlock({
    * 部分版本的 `composeEventHandlers` 会检查 `defaultPrevented` 并跳过 toggle。
    * 折叠本身交给 Radix（`onOpenChange`），这里不重复 toggle。
    */
+  /**
+   * 展开全部 / 收起思考：WAAPI 从当前高度过渡到 scrollHeight / 160px
+   * 限高（动效批3），不再 max-height 瞬切顶版面；pinScroll 把标题
+   * 钉在原位，贴底时展开内容不会把标题顶出视口。收起时先用内联
+   * max-height:none 顶住 CSS 限高，动画播完再清掉落回 160px。
+   * reduced-motion 直接瞬时切换。
+   */
+  const toggleExpandedAll = useCallback(() => {
+    const el = bodyRef.current;
+    const next = !expandedAll;
+    pinScroll({ expanding: next });
+    if (!el || prefersReducedMotion() || typeof el.animate !== "function") {
+      setExpandedAll(next);
+      return;
+    }
+    const fromHeight = el.getBoundingClientRect().height;
+    const targetHeight = next
+      ? el.scrollHeight
+      : THINKING_COLLAPSED_HEIGHT_PX;
+    expandAllAnimationRef.current?.cancel();
+    expandAllAnimationRef.current = null;
+    const duration = proportionalExpandDurationMs({
+      baseMs: (next ? DURATION.dropdown : DURATION.base) * 1000,
+      fromHeight,
+      targetHeight,
+      fullHeight: Math.max(el.scrollHeight, fromHeight),
+    });
+    if (duration <= 0) {
+      setExpandedAll(next);
+      return;
+    }
+    if (!next) {
+      el.style.maxHeight = "none";
+    }
+    const animation = el.animate(
+      [{ height: `${fromHeight}px` }, { height: `${targetHeight}px` }],
+      { duration, easing: EASE_SPRING_CSS }
+    );
+    expandAllAnimationRef.current = animation;
+    animation.onfinish = () => {
+      if (expandAllAnimationRef.current !== animation) return;
+      expandAllAnimationRef.current = null;
+      el.style.maxHeight = "";
+    };
+    setExpandedAll(next);
+  }, [expandedAll, pinScroll]);
+
+  useEffect(
+    () => () => {
+      expandAllAnimationRef.current?.cancel();
+    },
+    []
+  );
+
   const handleTriggerClick: MouseEventHandler = (event) => {
     event.stopPropagation();
   };
@@ -513,7 +577,7 @@ export const ThinkingBlock = memo(function ThinkingBlock({
                   type="button"
                   className="cute-thinking-expand-all"
                   aria-expanded={expandedAll}
-                  onClick={() => setExpandedAll((value) => !value)}
+                  onClick={toggleExpandedAll}
                 >
                   {expandedAll ? "收起思考" : "展开全部"}
                 </button>

@@ -1,13 +1,14 @@
 import { memo, useEffect, useState } from "react";
 import {
   BookOpenText,
-  ChevronDownIcon,
   ChevronRightIcon,
   ListTree,
   SearchIcon,
   SparklesIcon,
 } from "lucide-react";
 import MarkdownRenderer from "./MarkdownRenderer";
+import { Expandable } from "@/components/ui/expandable";
+import { cn } from "@/lib/utils";
 import SearchListRenderer from "./SearchListRenderer";
 import type {
   DeepSearchChapterWorkspaceModel,
@@ -184,11 +185,12 @@ function IterationItem({
         onClick={onToggle}
         aria-expanded={expanded}
       >
-        {expanded ? (
-          <ChevronDownIcon className="size-4 shrink-0 text-chat-text-muted" />
-        ) : (
-          <ChevronRightIcon className="size-4 shrink-0 text-chat-text-muted" />
-        )}
+        <ChevronRightIcon
+          className={cn(
+            "size-4 shrink-0 text-chat-text-muted transition-transform duration-[var(--duration-feedback)]",
+            expanded && "rotate-90"
+          )}
+        />
         <span className="shrink-0 text-ui-sm font-normal text-chat-text">
           第 {iteration.round} 轮
         </span>
@@ -196,7 +198,7 @@ function IterationItem({
           {iterationSummary(iteration)}
         </span>
       </button>
-      {expanded ? (
+      <Expandable open={expanded}>
         <div className="flex flex-col gap-3 border-t border-chat-border/40 px-3 py-3">
           {iteration.gaps.length ? (
             <div>
@@ -281,7 +283,7 @@ function IterationItem({
             </div>
           ) : null}
         </div>
-      ) : null}
+      </Expandable>
     </li>
   );
 }

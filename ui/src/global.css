@@ -1279,24 +1279,6 @@ body:lang(zh), :lang(zh) body { line-height: 1.7; }
     from { transform: translateX(-100%); }
     to { transform: translateX(300%); }
   }
-  /* 条件渲染的展开列表：挂载即 grid-rows 0fr->1fr，可打断的高度展开 */
-  .cute-expand-enter {
-    display: grid;
-    grid-template-rows: 1fr;
-    opacity: 1;
-    transition: grid-template-rows var(--duration-quick) var(--ease-out),
-      opacity var(--duration-quick) var(--ease-out);
-  }
-  .cute-expand-enter > * {
-    min-height: 0;
-    overflow: hidden;
-  }
-  @starting-style {
-    .cute-expand-enter {
-      grid-template-rows: 0fr;
-      opacity: 0;
-    }
-  }
   @media (prefers-reduced-motion: reduce) {
     .cute-icon-swap,
     .cute-count-pop,
@@ -1313,9 +1295,6 @@ body:lang(zh), :lang(zh) body { line-height: 1.7; }
     }
     .cute-progress-indeterminate {
       animation: none;
-    }
-    .cute-expand-enter {
-      transition: opacity var(--duration-reduced) ease;
     }
   }
 }

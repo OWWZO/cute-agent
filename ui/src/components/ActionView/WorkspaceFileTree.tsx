@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { cn } from "@/lib/utils";
+import { Expandable } from "@/components/ui/expandable";
 import {
   ChevronDown,
   ChevronRight,
@@ -254,8 +255,7 @@ const TreeNode = memo(function TreeNode({
             </>
           }
         />
-        {isExpanded ? (
-          <div className="cute-expand-enter">
+        <Expandable open={isExpanded}>
           <div role="group" className="mt-0.5 flex flex-col gap-0.5">
             {visibleChildren.map((child) => (
               <TreeNode
@@ -301,8 +301,7 @@ const TreeNode = memo(function TreeNode({
               onMore={() => setVisibleCount((prev) => prev + TREE_PAGE_SIZE)}
             />
           </div>
-          </div>
-        ) : null}
+        </Expandable>
       </div>
     );
   }

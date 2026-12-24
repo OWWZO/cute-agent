@@ -1,6 +1,7 @@
 import { FC, memo, useId, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { DURATION, EASE_OUT, prefersReducedMotion } from "@/lib/motion";
+import { Expandable } from "@/components/ui/expandable";
 import {
   CheckCircle2Icon,
   ChevronDownIcon,
@@ -138,8 +139,7 @@ const SessionTaskComposerBar: FC<SessionTaskComposerBarProps> = memo(
           </div>
         </div>
 
-        {open ? (
-          <div className="cute-expand-enter">
+        <Expandable open={open}>
           <ul
             id={listId}
             className="flex flex-col gap-1 border-t border-chat-border/30 px-3 py-2.5"
@@ -170,8 +170,7 @@ const SessionTaskComposerBar: FC<SessionTaskComposerBarProps> = memo(
               </li>
             ))}
           </ul>
-          </div>
-        ) : null}
+        </Expandable>
           </motion.div>
         ) : null}
       </AnimatePresence>

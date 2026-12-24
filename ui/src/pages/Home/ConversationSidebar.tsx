@@ -53,6 +53,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SimpleTooltip } from "@/components/ui/tooltip";
+import { Expandable } from "@/components/ui/expandable";
 import { SessionRowSkeleton } from "@/components/ui/skeleton";
 import {
   ContextMenu,
@@ -371,7 +372,7 @@ function SessionTreeBranch({
         </button>
       </div>
 
-      {childOpen && canExpand ? (
+      <Expandable open={childOpen && canExpand}>
         <div
           className="relative border-l border-chat-border pl-2"
           style={{ marginLeft: 6 + depth * 2 }}
@@ -397,7 +398,7 @@ function SessionTreeBranch({
             ))
           )}
         </div>
-      ) : null}
+      </Expandable>
     </div>
   );
 }
@@ -1275,7 +1276,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
 
         {/* 子会话分支：一条竖线 + 每个子节点一根横线连到父行，
             与「主会话延伸出子会话」的树形直觉一致。 */}
-        {treeOpen && canExpand ? (
+        <Expandable open={treeOpen && canExpand}>
           <div className="relative ml-[18px] border-l border-chat-border pl-2">
             {treeLoading ? (
               <div className="px-2 py-1.5 text-ui-sm text-chat-text-soft">
@@ -1298,7 +1299,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
               ))
             )}
           </div>
-        ) : null}
+        </Expandable>
 
       </div>
       </ContextMenuTrigger>

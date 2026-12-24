@@ -11,6 +11,7 @@ import {
 } from "react";
 import { motion } from "motion/react";
 import { Spinner } from "@/components/ui/spinner";
+import { Expandable } from "@/components/ui/expandable";
 import { SPRING_GENTLE } from "@/lib/motion";
 import { useDoneHold } from "@/hooks/useDoneHold";
 import GeneralInput from "@/components/GeneralInput";
@@ -2503,7 +2504,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
             }{" "}
             条{guidanceOpen ? " · 收起" : " · 展开"}
           </button>
-          {guidanceOpen ? (
+          <Expandable open={guidanceOpen}>
             <ul className="mt-1 space-y-1">
               {guidanceLines
                 .filter((line) => line.sessionId === conversation.sessionId)
@@ -2524,7 +2525,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
                   </li>
                 ))}
             </ul>
-          ) : null}
+          </Expandable>
         </div>
       ) : null}
       <SessionQueueBar
