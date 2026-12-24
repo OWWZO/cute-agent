@@ -76,11 +76,6 @@
             <artifactId>spring-test</artifactId>
             <scope>test</scope>
         </dependency>
-        <dependency>
-            <groupId>cn.bugstack.ai</groupId>
-            <artifactId>Cute-agent-infrastructure</artifactId>
-            <scope>test</scope>
-        </dependency>
     </dependencies>
 
     <build>

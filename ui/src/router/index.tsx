@@ -13,6 +13,7 @@ import { ROUTES, shouldPlayRouteEnter, shouldShowProductHome } from './routes';
 import { useAuthStore } from '@/stores/auth';
 import RequireAuth from './RequireAuth';
 import RequireAdmin from './RequireAdmin';
+import { workspaceViewLoaders } from './preload';
 
 // 使用 React.lazy 懒加载组件
 const Home = React.lazy(() => import('@/pages/Home'));
@@ -118,18 +119,7 @@ function TaskReviewRedirect() {
 }
 // 深链预载：`?view=capabilities` 这类地址要先下 Home 块、渲染后才开始下
 // 视图块，两段串行是首屏慢的主因。路由模块加载时就按 URL 里的 view
-// 并行预载对应视图块（与 Home 内的 lazy 同一 import 说明符，同一 chunk）。
-const workspaceViewLoaders: Record<string, () => Promise<unknown>> = {
-  mrag: () => import('@/pages/WorkspaceMRag'),
-  'image-generation': () => import('@/pages/WorkspaceImageGeneration'),
-  'sub-agents': () => import('@/pages/SubAgentAdmin'),
-  models: () => import('@/pages/ModelAdmin'),
-  capabilities: () => import('@/pages/CapabilityLibrary'),
-  tools: () => import('@/pages/ToolCatalog'),
-  featured: () => import('@/pages/FeaturedConversations'),
-  channels: () => import('@/pages/ChannelAdmin'),
-  'task-review': () => import('@/pages/TaskReview'),
-};
+// 并行预载对应视图块（登记表在 ./preload，与 Home 内的 lazy 同一 chunk）。
 if (typeof window !== 'undefined') {
   const initialView = new URLSearchParams(window.location.search).get('view');
   if (initialView && workspaceViewLoaders[initialView]) {

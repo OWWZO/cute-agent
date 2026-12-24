@@ -39,6 +39,56 @@
       "count": 2
     }
   },
+  "src/utils/askUserRestore.ts": {
+    "no-restricted-imports": {
+      "count": 1
+    }
+  },
+  "src/utils/conversationHistory.ts": {
+    "no-restricted-imports": {
+      "count": 1
+    }
+  },
+  "src/utils/conversationTitle.ts": {
+    "no-restricted-imports": {
+      "count": 1
+    }
+  },
+  "src/utils/desktopControlRestore.ts": {
+    "no-restricted-imports": {
+      "count": 1
+    }
+  },
+  "src/utils/hitlRestore.ts": {
+    "no-restricted-imports": {
+      "count": 3
+    }
+  },
+  "src/utils/planApprovalRestore.ts": {
+    "no-restricted-imports": {
+      "count": 1
+    }
+  },
+  "src/utils/querySSE.ts": {
+    "no-restricted-imports": {
+      "count": 4
+    }
+  },
+  "src/utils/request.ts": {
+    "no-restricted-imports": {
+      "count": 3
+    }
+  },
+  "src/utils/sessionTree.test.ts": {
+    "no-restricted-imports": {
+      "count": 1
+    }
+  },
+  "src/utils/sessionTree.ts": {
+    "no-restricted-imports": {
+      "count": 1
+    }
+  },
   "vite.config.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1

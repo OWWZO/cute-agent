@@ -13,7 +13,7 @@ import type {
   MRagSessionSummary,
   MRagTurn,
   UploadDocumentResult,
-} from "@/pages/WorkspaceMRag/types";
+} from "@/services/mragWorkspaceTypes";
 import { normalizeFileUrlForBrowser } from "@/utils/fileUrl";
 import {
   normalizeToolBaseUrl,

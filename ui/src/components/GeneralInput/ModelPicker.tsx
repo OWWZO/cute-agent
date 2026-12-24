@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import type { CatalogModelRecord } from "@/services/catalog";
+import { preloadWorkspaceView } from "@/router/preload";
 
 type Props = {
   models: CatalogModelRecord[];
@@ -251,10 +252,10 @@ const ModelPicker: CuteType.FC<Props> = ({
             href="/?view=models"
             onMouseEnter={() => {
               // 悬停即预载模型管理 chunk，点击时直接切视图不等待下载。
-              void import("@/pages/ModelAdmin").catch(() => undefined);
+              void preloadWorkspaceView("models").catch(() => undefined);
             }}
             onFocus={() => {
-              void import("@/pages/ModelAdmin").catch(() => undefined);
+              void preloadWorkspaceView("models").catch(() => undefined);
             }}
             onClick={(event) => {
               if (!isPlainLeftClick(event)) return;

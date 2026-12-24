@@ -88,10 +88,12 @@ jobs:
       # 根 pom 默认 skip.tests=true、app 模块 skipTests=true、domain 硬编码
       # false，两个属性都要显式关掉才真跑。BoundaryTest 是架构守卫，
       # 本地实测 37 个全绿，直接阻塞（顺带完成全模块 test-compile）。
+      # DddArchitectureGuardTest 不匹配 *BoundaryTest 模式，批次4 起显式列入，
+      # 否则三条白名单守卫（trigger/domain、case/api、domain/Spring）进不了 CI。
       - name: Boundary tests
         run: >-
           mvn -B -ntp test
-          "-Dtest=*BoundaryTest"
+          "-Dtest=*BoundaryTest,DddArchitectureGuardTest"
           "-Dsurefire.failIfNoSpecifiedTests=false"
           "-Dskip.tests=false"
           "-DskipTests=false"

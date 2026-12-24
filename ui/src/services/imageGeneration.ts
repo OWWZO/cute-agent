@@ -2,7 +2,7 @@ import api from "./index";
 import type {
   ImageGenerationHistoryPage,
   ImageGenerationToolResponse,
-} from "@/pages/WorkspaceImageGeneration/types";
+} from "@/services/imageGenerationTypes";
 
 const IMAGE_GENERATION_REQUEST_TIMEOUT_MS = 330_000;
 
