@@ -5,6 +5,7 @@ import { SearchField } from "@/components/ui/search-field";
 import { HighlightText } from "@/components/ui/highlight-text";
 import { Spinner } from "@/components/ui/spinner";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ContentSwap } from "@/components/ui/content-swap";
 import { Blocks, FileText, FileArchive, Link2, MoreHorizontal, Plus, Pencil, Puzzle, RefreshCcw, Trash2, Upload } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { confirm } from "@/components/ui/confirm-dialog";
@@ -813,6 +814,15 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                   </Button>
                 </div>
               </div>
+              <ContentSwap
+                stateKey={
+                  loading && skills.length === 0
+                    ? "skeleton"
+                    : !loading && filteredSkills.length === 0
+                      ? "empty"
+                      : "content"
+                }
+              >
               <div className="workspace-admin-resource-grid p-3" aria-busy={loading || undefined}>
                 {loading && skills.length === 0 ? (
                   <CapabilitySkeletonRows />
@@ -874,7 +884,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                   </div>
                 ))}
                 {!loading && query.trim() && filteredSkills.length === 0 && skills.length > 0 ? (
-                  <div className="workspace-admin-dashed-empty">
+                  <div className="workspace-admin-dashed-empty cute-empty-enter">
                     <p>没有匹配「{query.trim()}」的技能。</p>
                     <Button
                       type="button"
@@ -888,7 +898,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                   </div>
                 ) : null}
                 {!loading && !loadError && skills.length === 0 ? (
-                  <div className="workspace-admin-dashed-empty">
+                  <div className="workspace-admin-dashed-empty cute-empty-enter">
                     <p>
                       {readOnly
                         ? "暂无可查看的技能。"
@@ -909,6 +919,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                   </div>
                 ) : null}
               </div>
+              </ContentSwap>
             </section>
           ) : (
             <section className="workspace-admin-section">
@@ -938,6 +949,15 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                   添加 MCP
                 </Button>
               </div>
+              <ContentSwap
+                stateKey={
+                  loading && mcps.length === 0
+                    ? "skeleton"
+                    : !loading && filteredMcps.length === 0
+                      ? "empty"
+                      : "content"
+                }
+              >
               <div className="workspace-admin-resource-grid p-3" aria-busy={loading || undefined}>
                 {loading && mcps.length === 0 ? (
                   <CapabilitySkeletonRows />
@@ -1066,7 +1086,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                   </div>
                 ))}
                 {!loading && query.trim() && filteredMcps.length === 0 && mcps.length > 0 ? (
-                  <div className="workspace-admin-dashed-empty">
+                  <div className="workspace-admin-dashed-empty cute-empty-enter">
                     <p>没有匹配「{query.trim()}」的 MCP。</p>
                     <Button
                       type="button"
@@ -1080,7 +1100,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                   </div>
                 ) : null}
                 {!loading && !loadError && mcps.length === 0 ? (
-                  <div className="workspace-admin-dashed-empty">
+                  <div className="workspace-admin-dashed-empty cute-empty-enter">
                     <p>
                       {readOnly
                         ? "暂无可查看的 MCP。"
@@ -1107,6 +1127,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                   </div>
                 ) : null}
               </div>
+              </ContentSwap>
             </section>
           )}
         </div>

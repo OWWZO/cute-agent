@@ -162,8 +162,21 @@ button[class~="transition-colors"] {
    动画结束后合成层常驻，子像素抗锯齿丢失，中文标题发糊粘连；
    backwards 只在播放前/中填充，播完回到自然 opacity:1 并释放图层。 */
 .tab-content-enter,
-.cute-view-enter {
+.cute-view-enter,
+/* 空态内置进场（动效批5）：与视图进场同一套 fade + translateY(4px)
+   feedback 160ms，reduced 时收口为 opacity 120ms。 */
+.cute-empty-enter {
   animation: tabContentEnter var(--duration-feedback) var(--ease-out) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* reduced：去位移，只留 reduced 120ms 纯 opacity 淡入。 */
+  .cute-empty-enter {
+    animation: cuteEmptyEnterReduced var(--duration-reduced) ease backwards;
+  }
+}
+@keyframes cuteEmptyEnterReduced {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 /* 运行态阶段文案交叉淡入（200ms = --duration-base）。 */

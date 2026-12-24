@@ -12,6 +12,8 @@ import { Check, ChevronRight, ClipboardCheck, Clock3, Coins, GitBranch, Play, Sp
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { SearchField } from "@/components/ui/search-field";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ContentSwap } from "@/components/ui/content-swap";
 import {
   conversationHistoryApi,
   type ConversationRunSummary,
@@ -512,10 +514,27 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
 
         {!isSessionFlow ? (
           <Panel>
+            <ContentSwap
+              stateKey={
+                historyLoading
+                  ? "skeleton"
+                  : history.length
+                    ? "content"
+                    : "empty"
+              }
+            >
             {historyLoading ? (
-              <div className="flex items-center gap-2.5 px-6 py-7 text-ui-caption text-chat-text-soft">
-                <Spinner className="size-4" />
-                正在读取复盘记录
+              <div
+                role="status"
+                aria-label="正在读取复盘记录"
+                className="space-y-2 px-6 py-6"
+              >
+                {[72, 56, 64].map((width, index) => (
+                  <div key={index} aria-hidden="true" className="py-1">
+                    <Skeleton className="h-3.5" style={{ width: `${width}%` }} />
+                    <Skeleton className="mt-2 h-3 w-2/3" />
+                  </div>
+                ))}
               </div>
             ) : history.length ? (
               <div className="px-2.5 py-2.5">
@@ -641,7 +660,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                 })}
               </div>
             ) : (
-              <div className="px-6 py-16 text-center">
+              <div className="cute-empty-enter px-6 py-16 text-center">
                 <div className="mx-auto flex size-12 items-center justify-center rounded-lg bg-chat-surface-soft text-chat-text-muted">
                   <ClipboardCheck className="size-5" />
                 </div>
@@ -651,6 +670,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                 </p>
               </div>
             )}
+            </ContentSwap>
           </Panel>
         ) : (
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -679,10 +699,19 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                 </div>
               </div>
               <div className="mx-3 mb-3 space-y-2 sm:mx-4 sm:mb-4">
+                <ContentSwap
+                  stateKey={
+                    sessionLoading
+                      ? "skeleton"
+                      : turns.length
+                        ? "content"
+                        : "empty"
+                  }
+                >
                 {sessionLoading ? (
-                  <div className="space-y-2" aria-label="正在读取会话中的请求">
+                  <div className="space-y-2" role="status" aria-label="正在读取会话中的请求">
                     {[0, 1, 2].map((i) => (
-                      <div key={i} className="h-[76px] animate-pulse rounded-lg bg-chat-surface-soft/70" />
+                      <Skeleton key={i} className="h-[76px] rounded-lg" />
                     ))}
                   </div>
                 ) : turns.length ? (
@@ -701,10 +730,11 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                     />
                   ))
                 ) : (
-                  <div className="rounded-lg bg-chat-surface-soft/70 px-4 py-6 text-ui-caption text-chat-text-soft">
+                  <div className="cute-empty-enter rounded-lg bg-chat-surface-soft/70 px-4 py-6 text-ui-caption text-chat-text-soft">
                     当前会话还没有可复盘的执行请求。
                   </div>
                 )}
+                </ContentSwap>
                 {hasMore ? (
                   <Button
                     type="button"
@@ -726,8 +756,19 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
 
             <Panel className={isDirectReview ? "lg:order-1" : undefined}>
               <div className="p-5 sm:p-6">
+                <ContentSwap
+                  stateKey={
+                    !selectedRequestIds.length
+                      ? "empty"
+                      : preflightLoading
+                        ? "skeleton"
+                        : preflight
+                          ? "content"
+                          : "empty"
+                  }
+                >
                 {!selectedRequestIds.length ? (
-                  <div className="py-8 text-center">
+                  <div className="cute-empty-enter py-8 text-center">
                     <div className="mx-auto flex size-12 items-center justify-center rounded-lg bg-chat-surface-soft text-chat-text-muted">
                       <ClipboardCheck className="size-5" />
                     </div>
@@ -739,11 +780,11 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                     </p>
                   </div>
                 ) : preflightLoading ? (
-                  <div className="space-y-3 py-2" aria-label="正在读取所选请求">
-                    <div className="h-6 w-32 animate-pulse rounded bg-chat-surface-soft" />
-                    <div className="h-4 w-full animate-pulse rounded bg-chat-surface-soft/70" />
-                    <div className="h-16 w-full animate-pulse rounded-lg bg-chat-surface-soft/70" />
-                    <div className="h-11 w-full animate-pulse rounded-full bg-chat-surface-soft" />
+                  <div className="space-y-3 py-2" role="status" aria-label="正在读取所选请求">
+                    <Skeleton className="h-6 w-32 rounded" />
+                    <Skeleton className="h-4 w-full rounded" />
+                    <Skeleton className="h-16 w-full rounded-lg" />
+                    <Skeleton className="h-11 w-full rounded-full" />
                   </div>
                 ) : preflight ? (
                   <>
@@ -868,10 +909,11 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
                     </p>
                   </>
                 ) : (
-                  <div className="py-8 text-center text-ui-caption text-chat-text-soft">
+                  <div className="cute-empty-enter py-8 text-center text-ui-caption text-chat-text-soft">
                     无法读取所选请求的复盘信息。
                   </div>
                 )}
+                </ContentSwap>
               </div>
             </Panel>
           </div>

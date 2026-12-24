@@ -49,7 +49,7 @@ function EmptyState({
     <div
       data-slot="empty-state"
       className={cn(
-        "flex flex-col items-center justify-center text-center",
+        "cute-empty-enter flex flex-col items-center justify-center text-center",
         styles.root,
         className
       )}

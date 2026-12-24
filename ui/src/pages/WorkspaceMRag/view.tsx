@@ -23,6 +23,8 @@ import {
 import { motion, AnimatePresence } from "motion/react";
 import { DURATION, DURATION_PANEL, EASE_OUT, useEnterTransition } from "@/lib/motion";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ContentSwap } from "@/components/ui/content-swap";
 import { toastErrorOnce } from "@/lib/toastActions";
 import type {
   KnowledgeBase,
@@ -166,11 +168,35 @@ function ActionButton(props: {
   );
 }
 
+/** 中央区骨架：文档行占位与回答同构，shimmer 走 Skeleton 原语，不再叠 spinner。 */
 function CenteredLoading(props: { label: string }) {
   return (
-    <div className="flex min-h-[48vh] items-center justify-center text-ui-caption text-chat-text-soft">
-      <Spinner className="mr-2 h-4 w-4" />
-      {props.label}
+    <div
+      role="status"
+      aria-label={props.label}
+      className="flex min-h-[48vh] flex-col justify-center gap-3"
+    >
+      {[64, 92, 84, 48].map((width, index) => (
+        <Skeleton
+          key={index}
+          className={index === 0 ? "h-6" : "h-4"}
+          style={{ width: `${width}%` }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** 抽屉列表骨架行：知识源/资料/历史共用。 */
+function DrawerSkeletonRows(props: { label: string }) {
+  return (
+    <div role="status" aria-label={props.label} className="space-y-2 py-2">
+      {[72, 56, 64].map((width, index) => (
+        <div key={index} aria-hidden="true" className="px-2 py-2">
+          <Skeleton className="h-3.5" style={{ width: `${width}%` }} />
+          <Skeleton className="mt-2 h-3 w-2/3" />
+        </div>
+      ))}
     </div>
   );
 }
@@ -766,6 +792,23 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
           避免流式过程文本和最终 Markdown 在主视图重复渲染。 */}
         <div className="relative min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-[var(--container-reading)] px-5 pb-44 pt-8 sm:px-8 sm:pt-10">
+            <ContentSwap
+              stateKey={
+                !selectedKnowledgeBase
+                  ? knowledgeBasesLoading
+                    ? "skeleton"
+                    : "empty"
+                  : queryAnswer || queryError || querying
+                    ? "answer"
+                    : hasSessionTurns
+                      ? "turns"
+                      : filesLoading && files.length === 0
+                        ? "skeleton"
+                        : files.length
+                          ? "ready"
+                          : "empty"
+              }
+            >
             {!selectedKnowledgeBase ? (
               knowledgeBasesLoading ? (
                 <CenteredLoading label="正在加载知识源..." />
@@ -921,6 +964,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                 />
               </div>
             )}
+            </ContentSwap>
           </div>
         </div>
 
@@ -1030,9 +1074,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
           </Alert>
         ) : null}
         {sessionsLoading ? (
-          <div className="py-6 text-center text-ui-sm text-chat-text-soft">
-            加载中...
-          </div>
+          <DrawerSkeletonRows label="正在加载历史对话" />
         ) : sessions.length === 0 ? (
           <div className="py-6 text-center text-ui-sm text-chat-text-soft">
             暂无历史对话
@@ -1157,10 +1199,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
               ))}
             </StaggerContainer>
           ) : knowledgeBasesLoading ? (
-            <div className="flex items-center justify-center py-8 text-ui-caption text-chat-text-soft">
-              <Spinner className="mr-2 h-4 w-4" />
-              正在加载...
-            </div>
+            <DrawerSkeletonRows label="正在加载知识源" />
           ) : (
             <EmptyState
               icon={DatabaseZap}
@@ -1293,10 +1332,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
               ))}
             </StaggerContainer>
           ) : filesLoading ? (
-            <div className="flex items-center justify-center py-12 text-ui-caption text-chat-text-soft">
-              <Spinner className="mr-2 h-4 w-4" />
-              正在刷新文件...
-            </div>
+            <DrawerSkeletonRows label="正在刷新文件" />
           ) : (
             <div className="flex h-full items-center justify-center py-12">
               <EmptyState

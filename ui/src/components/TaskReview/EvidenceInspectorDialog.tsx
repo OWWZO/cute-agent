@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Alert } from "@/components/ui/alert";
 import { AlertTriangle, ArrowRight, CheckCircle2, Clock3, Copy, Download, FileJson, RotateCcw, Wrench, X } from "lucide-react";
 import { toast } from "sonner";
@@ -273,8 +274,8 @@ export function EvidenceInspectorDialog({
                 正在从已保存的 Trace 读取完整入参和出参…
               </div>
               <div className="grid gap-3 lg:grid-cols-2">
-                <div className="h-64 animate-pulse rounded-lg bg-chat-surface-soft" />
-                <div className="h-64 animate-pulse rounded-lg bg-chat-surface-soft" />
+                <Skeleton className="h-64 rounded-lg" />
+                <Skeleton className="h-64 rounded-lg" />
               </div>
             </div>
           ) : null}

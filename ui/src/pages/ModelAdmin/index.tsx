@@ -34,6 +34,8 @@ import { SimpleTooltip } from "@/components/ui/tooltip";
 import { SearchField } from "@/components/ui/search-field";
 import { HighlightText } from "@/components/ui/highlight-text";
 import { motion } from "motion/react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ContentSwap } from "@/components/ui/content-swap";
 import { SPRING_SOFT, useMotionConfig } from "@/lib/motion";
 
 import { matchProviderId, PROVIDER_PRESETS, type ProviderPreset } from "./meta";
@@ -187,6 +189,21 @@ type ModelAdminProps = {
   /** 嵌在 Home 主布局内时隐藏返回/工作台切换，只保留标题与新增 */
   embedded?: boolean;
 };
+
+
+/** 模型列表骨架行：与列表项同构（状态点 + 标题 + 次级行），shimmer 走 Skeleton 原语。 */
+function ModelSkeletonRows() {
+  return (
+    <div role="status" aria-label="模型列表加载中" className="space-y-1 p-1">
+      {[72, 56, 64, 48].map((width, index) => (
+        <div key={index} aria-hidden="true" className="px-2 py-2">
+          <Skeleton className="h-3.5" style={{ width: `${width}%` }} />
+          <Skeleton className="mt-2 h-3 w-2/3" />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
   const auth = useAuth();
@@ -679,11 +696,17 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                 wrapperClassName="mb-2"
               />
               <div className="workspace-admin-list" aria-busy={loading || undefined}>
+              <ContentSwap
+                stateKey={
+                  loading && models.length === 0
+                    ? "skeleton"
+                    : !loading && filteredModels.length === 0
+                      ? "empty"
+                      : "content"
+                }
+              >
                 {loading && models.length === 0 ? (
-                  <div className="workspace-admin-empty">
-                    <Spinner className="mr-2 h-4 w-4" />
-                    <span role="status">加载中…</span>
-                  </div>
+                  <ModelSkeletonRows />
                 ) : null}
                 {filteredModels.map((m) => {
                   const active = modelKey(m) === selectedId;
@@ -778,7 +801,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                   );
                 })}
                 {!loading && query.trim() && filteredModels.length === 0 && models.length > 0 ? (
-                  <div className="workspace-admin-empty">
+                  <div className="workspace-admin-empty cute-empty-enter">
                     <p>没有匹配「{query.trim()}」的模型</p>
                     <Button
                       type="button"
@@ -792,7 +815,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                   </div>
                 ) : null}
                 {!loading && !loadError && models.length === 0 ? (
-                  <div className="workspace-admin-empty">
+                  <div className="workspace-admin-empty cute-empty-enter">
                     <p>暂无模型</p>
                     <Button
                       type="button"
@@ -812,6 +835,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                     </Button>
                   </div>
                 ) : null}
+              </ContentSwap>
               </div>
             </aside>
 
