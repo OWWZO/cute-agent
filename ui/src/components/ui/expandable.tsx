@@ -2,7 +2,8 @@
 
 import * as React from "react"
 
-import { DURATION, prefersReducedMotion } from "@/lib/motion"
+import { DURATION } from "@/lib/motion"
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion"
 import { cn } from "@/lib/utils"
 
 /**
@@ -32,6 +33,7 @@ export function Expandable({
   innerClassName?: string
   children: React.ReactNode
 } & Omit<React.HTMLAttributes<HTMLDivElement>, "children">) {
+  const reduce = usePrefersReducedMotion()
   const [mounted, setMounted] = React.useState(open)
   const [entered, setEntered] = React.useState(open)
   const unmountTimerRef = React.useRef<number | null>(null)
@@ -59,7 +61,7 @@ export function Expandable({
     }
     setEntered(false)
     const delay =
-      (prefersReducedMotion() ? DURATION.reduced : DURATION.base) * 1000
+      (reduce ? DURATION.reduced : DURATION.base) * 1000
     unmountTimerRef.current = window.setTimeout(() => {
       unmountTimerRef.current = null
       setMounted(false)
@@ -70,13 +72,12 @@ export function Expandable({
         unmountTimerRef.current = null
       }
     }
-  }, [open])
+  }, [open, reduce])
 
   if (!mounted) {
     return null
   }
 
-  const reduce = prefersReducedMotion()
   return (
     <div
       data-slot="expandable"

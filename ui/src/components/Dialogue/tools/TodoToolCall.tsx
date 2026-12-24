@@ -43,9 +43,11 @@ function TodoStatusIcon({
   return (
     <span
       key={status}
+      // completed 只挂 check-pop 一个 animation：此前与 cute-icon-swap
+      // 双挂，skin 层 check-pop 覆盖 icon-swap，后者是死代码（动效批6）。
       className={cn(
-        "cute-icon-swap shrink-0",
-        status === "completed" && "cute-todo-check-pop"
+        "shrink-0",
+        status === "completed" ? "cute-todo-check-pop" : "cute-icon-swap"
       )}
     >
       {icon}

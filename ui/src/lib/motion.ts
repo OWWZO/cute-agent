@@ -64,9 +64,17 @@ export const DURATION_PANEL: Transition = {
   ease: EASE_OUT,
 };
 
-/** 呼吸脉冲：流式进行中的无限循环节奏（reduced 时由调用方改用短时长或关闭）。 */
+/**
+ * 循环节拍（动效批6）：全站装饰性无限循环时长对齐 1.4s 的整数倍
+ * （1.4 / 2.8），多行同屏时节拍同相、不互相打架。CSS 镜像
+ * --loop-beat（global.css）。AnimatedOrb / MoonSpinner 是品牌
+ * 动画，不在此列；spinner 旋转与光标 blink 保持 1s 通行节奏。
+ */
+export const LOOP_BEAT_SECONDS = 1.4;
+
+/** 呼吸脉冲：流式进行中的无限循环节奏（2 拍，reduced 时由调用方关闭）。 */
 export const PULSE_LOOP: Transition = {
-  duration: 2,
+  duration: LOOP_BEAT_SECONDS * 2,
   repeat: Number.POSITIVE_INFINITY,
   ease: "easeInOut",
 };

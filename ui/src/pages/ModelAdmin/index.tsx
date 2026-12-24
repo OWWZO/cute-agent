@@ -35,7 +35,7 @@ import { SearchField } from "@/components/ui/search-field";
 import { HighlightText } from "@/components/ui/highlight-text";
 import { AnimatePresence, motion } from "motion/react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ContentSwap, listItemMotion } from "@/components/ui/content-swap";
+import { ContentSwap, useListItemMotion } from "@/components/ui/content-swap";
 import { SPRING_SOFT, useMotionConfig } from "@/lib/motion";
 
 import { matchProviderId, PROVIDER_PRESETS, type ProviderPreset } from "./meta";
@@ -259,7 +259,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
     []
   );
   const { reduce } = useMotionConfig();
-  const listItem = listItemMotion();
+  const listItem = useListItemMotion();
 
   const apiMap = useMemo(() => {
     const map = new Map<string, LlmApiRecord>();

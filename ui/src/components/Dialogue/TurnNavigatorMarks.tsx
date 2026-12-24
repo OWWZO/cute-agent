@@ -19,6 +19,7 @@ import {
   resolveTickScale,
 } from "@/lib/conversationNavigator";
 import { cn } from "@/lib/utils";
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 
 const OPEN_DELAY_MS = 80;
 const CLOSE_DELAY_MS = 120;
@@ -47,19 +48,6 @@ function useTickRowHeight(): number {
     return () => query.removeEventListener("change", sync);
   }, []);
   return rowHeight;
-}
-
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    if (typeof window === "undefined" || !window.matchMedia) return;
-    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const sync = () => setReduced(query.matches);
-    sync();
-    query.addEventListener("change", sync);
-    return () => query.removeEventListener("change", sync);
-  }, []);
-  return reduced;
 }
 
 /**

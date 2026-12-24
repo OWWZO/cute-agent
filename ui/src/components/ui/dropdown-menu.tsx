@@ -82,7 +82,7 @@ function DropdownMenuItemIndicator({ slot }: { slot: string }) {
       data-slot={slot}
     >
       <DropdownMenuPrimitive.ItemIndicator>
-        <CheckIcon />
+        <CheckIcon className="cute-check-in" />
       </DropdownMenuPrimitive.ItemIndicator>
     </span>
   )

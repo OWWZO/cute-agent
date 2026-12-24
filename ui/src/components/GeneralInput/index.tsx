@@ -624,6 +624,28 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
     [applyQuestion, attachmentUploads, removeAttachmentUpload]
   );
 
+  /**
+   * 提交失败 shake（动效批6）：只在 handleSubmit 真正拦下提交时播
+   * （校验不过 / 附件未就绪 / 排队冲突 / 注入被 held），打字期错误
+   * 不抖。幅度 4px 两来回，reduced 关。WAAPI 不进 state。
+   */
+  const shakeComposer = useCallback(() => {
+    const shell = inputShellRef.current;
+    if (reduceMotion || !shell || typeof shell.animate !== "function") {
+      return;
+    }
+    shell.animate(
+      [
+        { transform: "translateX(0)" },
+        { transform: "translateX(-4px)" },
+        { transform: "translateX(4px)" },
+        { transform: "translateX(-4px)" },
+        { transform: "translateX(0)" },
+      ],
+      { duration: DURATION.quick * 1000, easing: "ease-in-out" }
+    );
+  }, [reduceMotion]);
+
   const handleSubmit = ({ text }: { text: string; files: unknown[] }) => {
     const trimmed = text.trim().slice(0, MAX_QUERY_CHARS);
     const submittedValidation = validateAssetBindings(trimmed, assetBindings);
@@ -659,6 +681,10 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
       if (submittedValidation.issues[0]) {
         toast.warning(submittedValidation.issues[0].message);
       }
+      // 空提交不抖（没出错，只是没内容）；其余拦下都是提交失败。
+      if (trimmed) {
+        shakeComposer();
+      }
       return;
     }
 
@@ -670,6 +696,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
       if (effectiveDeliveryMode === "queue" || submittedHasAsset) {
         if (queuedMessage) {
           toast.warning("已有排队消息，先取消或等它发送后再排队");
+          shakeComposer();
           return;
         }
         const payload = buildSubmitPayload({
@@ -710,6 +737,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
       // ACK 前不清输入：注入失败/held 时原文还留在框里，用户改完可重发。
       void Promise.resolve(onInject(messageWithContexts)).then((outcome) => {
         if (outcome === false || outcome === "held") {
+          shakeComposer();
           return;
         }
         setSentPulse((v) => v + 1);

@@ -1,6 +1,6 @@
 import { Bot, RefreshCw, Unlink } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { listItemMotion } from "@/components/ui/content-swap";
+import { useListItemMotion } from "@/components/ui/content-swap";
 import { Spinner } from "@/components/ui/spinner";
 import { InlineError } from "@/components/ui/alert";
 import WorkspaceAdminHeader from "@/components/WorkspaceAdminHeader";
@@ -46,7 +46,7 @@ export default function ChannelAdmin({ embedded }: ChannelAdminProps) {
   } = useChannelBindings();
 
   const binding = mine?.binding ?? null;
-  const listItem = listItemMotion();
+  const listItem = useListItemMotion();
 
   const handleUnbind = () => {
     confirm({

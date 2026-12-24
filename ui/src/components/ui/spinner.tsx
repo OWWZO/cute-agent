@@ -2,6 +2,7 @@ import * as React from "react";
 import { LoaderCircleIcon } from "lucide-react";
 
 import { DURATION } from "@/lib/motion";
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { cn } from "@/lib/utils";
 
 /**
@@ -72,15 +73,13 @@ function SpinningIcon({
 }) {
   const ref = React.useRef<HTMLSpanElement>(null);
   const animationRef = React.useRef<Animation | null>(null);
+  const reduce = usePrefersReducedMotion();
 
   React.useEffect(() => {
     const el = ref.current;
     if (!el || typeof el.animate !== "function") {
       return;
     }
-    const reduce =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (spinning) {
       if (reduce) {
         return;
@@ -117,7 +116,7 @@ function SpinningIcon({
         easing: "cubic-bezier(0.25, 1, 0.5, 1)",
       }
     );
-  }, [spinning]);
+  }, [reduce, spinning]);
 
   React.useEffect(
     () => () => {

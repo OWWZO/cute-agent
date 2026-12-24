@@ -25,14 +25,22 @@ function getCharacterWidthClass(character: string) {
   return "w-[0.7em]";
 }
 
+/**
+ * 槽位键按距右端位置算（动效批6 右对齐槽位）：9→10 时个位槽身份
+ * 不变、新十位槽从左侧进入，而不是全体左对齐重排翻页。
+ */
+export function flipSlotKey(index: number, length: number): number {
+  return index - length;
+}
+
 function MetricCharacter({
   character,
-  index,
+  slotKey,
   reducedMotion,
   animateInitial,
 }: {
   character: string;
-  index: number;
+  slotKey: number;
   reducedMotion: boolean;
   animateInitial: boolean;
 }) {
@@ -63,7 +71,7 @@ function MetricCharacter({
     >
       <AnimatePresence initial={animateInitial}>
         <motion.span
-          key={`${index}-${character}`}
+          key={`${slotKey}-${character}`}
           className="absolute inset-0 flex items-center justify-center leading-none"
           initial={{
             rotateX: -90,
@@ -105,7 +113,7 @@ export function FlipMetricValue({
     <span
       aria-label={value}
       className={cn(
-        "inline-flex max-w-full items-center overflow-hidden whitespace-nowrap align-middle leading-none",
+        "inline-flex max-w-full items-center justify-end overflow-hidden whitespace-nowrap align-middle leading-none",
         className
       )}
       role="text"
@@ -113,9 +121,9 @@ export function FlipMetricValue({
     >
       {characters.map((character, index) => (
         <MetricCharacter
-          key={index}
+          key={flipSlotKey(index, characters.length)}
           character={character}
-          index={index}
+          slotKey={flipSlotKey(index, characters.length)}
           reducedMotion={reducedMotion}
           animateInitial={animateInitial}
         />

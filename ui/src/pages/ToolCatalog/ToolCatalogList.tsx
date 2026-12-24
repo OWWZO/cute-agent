@@ -1,8 +1,9 @@
 import { AnimatePresence, motion } from "motion/react";
-import { listItemMotion } from "@/components/ui/content-swap";
+import { useListItemMotion } from "@/components/ui/content-swap";
 import { SearchField } from "@/components/ui/search-field";
 import { HighlightText } from "@/components/ui/highlight-text";
-import { SPRING_SOFT, prefersReducedMotion } from "@/lib/motion";
+import { SPRING_SOFT } from "@/lib/motion";
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { handleTablistKeyDown } from "@/lib/tablistKeyboard";
 
 import type { ToolCatalogItem, ToolCategory } from "./toolCatalog";
@@ -87,8 +88,8 @@ export default function ToolCatalogList({
   onQueryChange,
   onSelectTool,
 }: ToolCatalogListProps) {
-  const reduce = prefersReducedMotion();
-  const listItem = listItemMotion();
+  const reduce = usePrefersReducedMotion();
+  const listItem = useListItemMotion();
   return (
     <div className="space-y-5">
       <section aria-label="工具筛选" className="space-y-3">

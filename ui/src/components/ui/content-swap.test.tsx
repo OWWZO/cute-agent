@@ -31,7 +31,7 @@ describe("ContentSwap（动效批5 共享 swap）", () => {
   });
 
   it("列表增删 props：layout position + stagger 封顶走 staggerDelay", () => {
-    expect(source).toContain("listItemMotion");
+    expect(source).toContain("useListItemMotion");
     expect(source).toContain('"position"');
     expect(source).toContain("staggerDelay(index)");
   });

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { DURATION, EASE_OUT, prefersReducedMotion } from "@/lib/motion";
+import { DURATION, EASE_OUT } from "@/lib/motion";
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { useDrawerFocusTrap } from "@/hooks/useDrawerFocusTrap";
 import { Alert } from "@/components/ui/alert";
@@ -82,7 +83,7 @@ function ImagePreviewModal({
   onClose: () => void;
 }) {
   const modalRef = useRef<HTMLDivElement>(null);
-  const reduce = prefersReducedMotion();
+  const reduce = usePrefersReducedMotion();
   useDrawerFocusTrap({
     active: Boolean(src),
     containerRef: modalRef,
@@ -190,7 +191,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
     lastEditingImageRef.current = editingImage;
   }
   const editorImage = editingImage ?? lastEditingImageRef.current;
-  const reduceMotion = prefersReducedMotion();
+  const reduceMotion = usePrefersReducedMotion();
   useDrawerFocusTrap({
     active: Boolean(editingImage),
     containerRef: maskEditorRef,

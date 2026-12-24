@@ -33,7 +33,7 @@ describe("Expandable 共享展开容器（动效批3）", () => {
     expect(source).toContain("var(--duration-dropdown)");
     expect(source).toContain("var(--duration-base)");
     expect(source).toContain("var(--ease-spring)");
-    expect(source).toContain("prefersReducedMotion()");
+    expect(source).toContain("usePrefersReducedMotion()");
     expect(source).toContain("DURATION.reduced");
     expect(source).toContain("setMounted(false)");
     expect(source).toContain("inert");

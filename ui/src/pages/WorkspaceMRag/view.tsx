@@ -20,7 +20,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { DURATION, DURATION_PANEL, EASE_OUT, useEnterTransition } from "@/lib/motion";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ContentSwap, listItemMotion } from "@/components/ui/content-swap";
+import { ContentSwap, useListItemMotion } from "@/components/ui/content-swap";
 import { toastErrorOnce } from "@/lib/toastActions";
 import type {
   KnowledgeBase,
@@ -621,7 +621,7 @@ function SideDrawer(props: {
 export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
   const panelEnterTransition = useEnterTransition(DURATION_PANEL);
   const messageEnterTransition = useEnterTransition();
-  const listItem = listItemMotion();
+  const listItem = useListItemMotion();
   const {
     embedded,
     knowledgeBases,

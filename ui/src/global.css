@@ -773,6 +773,8 @@ body {
   --duration-theme: 250ms;
   --duration-digit: 300ms;
   --duration-image-reveal: 600ms;
+  /* 循环节拍镜像：lib/motion.ts LOOP_BEAT_SECONDS，循环时长取其整数倍。 */
+  --loop-beat: 1.4s;
 }
 /* Material classes owned by ui components (no data-slot patch selectors).
    Radius ladder: dialog 22 / card 18 / popover-menu 14 / input 11 / chip 8 / pill. */
@@ -836,6 +838,37 @@ body {
   [data-sonner-toast]
   > *:not([data-close-button]):not([data-button]) {
   transition: opacity var(--duration-dropdown) var(--ease-spring);
+}
+/* toast error 图标 pop（动效批6）：只有 error 图标弹一下定位错误，
+   success/warning 不抢戏；reduced 关。 */
+[data-sonner-toast][data-type="error"] [data-icon] {
+  animation: cute-toast-error-pop var(--duration-quick) var(--ease-spring);
+}
+@keyframes cute-toast-error-pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  60% { transform: scale(1.18); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-sonner-toast][data-type="error"] [data-icon] {
+    animation: none;
+  }
+}
+/* 菜单对勾 check-in（动效批6）：下拉/选择菜单勾选指示器与任务清单
+   完成勾共用同一弹入，选中态出现有落点而不是瞬现。 */
+.cute-check-in,
+.cute-task-check-in {
+  animation: cute-check-in var(--duration-fast) var(--ease-spring);
+}
+@keyframes cute-check-in {
+  from { opacity: 0; transform: scale(0.5); }
+  to { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cute-check-in,
+  .cute-task-check-in {
+    animation: none;
+  }
 }
 /* Interruptible spring enter for summoned layers (transition, not keyframes);
    exit keeps a short animate-out so Radix Presence can finish it.
@@ -1183,7 +1216,8 @@ body:lang(zh), :lang(zh) body { line-height: 1.7; }
   html[data-theme-switching="true"] *::after {
     transition: background-color var(--duration-theme) var(--ease-out),
       color var(--duration-theme) var(--ease-out),
-      border-color var(--duration-theme) var(--ease-out) !important;
+      border-color var(--duration-theme) var(--ease-out),
+      box-shadow var(--duration-theme) var(--ease-out) !important;
   }
   @media (prefers-reduced-motion: reduce) {
     html[data-theme-switching="true"] *,
@@ -1254,9 +1288,9 @@ body:lang(zh), :lang(zh) body { line-height: 1.7; }
   /* 不确定进度（生图生成中占位）：一条短杠在轨道里往返，
      只表达「在工作」不伪造百分比。 */
   .cute-progress-indeterminate {
-    animation: cute-progress-indeterminate 1.4s var(--ease-in-out) infinite;
+    animation: cute-progress-indeterminate var(--loop-beat) var(--ease-in-out) infinite;
   }
-  /* 骨架 shimmer（P1）：1.2s 一轮，与卡片同构占位；骨架与 spinner 不同时出现。 */
+  /* 骨架 shimmer（P1）：循环节拍 1.4s 一轮，与卡片同构占位；骨架与 spinner 不同时出现。 */
   .cute-skeleton {
     border-radius: var(--radius-sm);
     background: linear-gradient(
@@ -1266,7 +1300,7 @@ body:lang(zh), :lang(zh) body { line-height: 1.7; }
       var(--apple-fill-2) 60%
     );
     background-size: 220% 100%;
-    animation: cute-skeleton-shimmer 1.2s linear infinite;
+    animation: cute-skeleton-shimmer var(--loop-beat) linear infinite;
   }
   @keyframes cute-skeleton-shimmer {
     from { background-position: 120% 0; }

@@ -514,7 +514,7 @@
   margin: 0.5rem 0 0.25rem;
 }
 
-/* 正文流式光标：单一定义，脉冲放缓到 1.1s 不抢阅读 */
+/* 正文流式光标：单一定义，脉冲对齐循环节拍 1.4s 不抢阅读 */
 .ai-stream-cursor {
   display: inline-block;
   width: 2px;
@@ -522,7 +522,7 @@
   margin-left: 2px;
   border-radius: var(--radius-full);
   background: var(--apple-accent);
-  animation: ai-stream-caret 1.1s ease-in-out infinite;
+  animation: ai-stream-caret var(--loop-beat) ease-in-out infinite;
   vertical-align: middle;
   will-change: opacity;
 }

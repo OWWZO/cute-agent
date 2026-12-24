@@ -5,7 +5,7 @@ import { SearchField } from "@/components/ui/search-field";
 import { HighlightText } from "@/components/ui/highlight-text";
 import { Spinner } from "@/components/ui/spinner";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ContentSwap, listItemMotion } from "@/components/ui/content-swap";
+import { ContentSwap, useListItemMotion } from "@/components/ui/content-swap";
 import { Blocks, FileText, FileArchive, Link2, MoreHorizontal, Plus, Pencil, Puzzle, RefreshCcw, Trash2, Upload } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { confirm } from "@/components/ui/confirm-dialog";
@@ -115,7 +115,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
   >("all");
   const [togglingMcpId, setTogglingMcpId] = useState<string | null>(null);
   const { reduce } = useMotionConfig();
-  const listItem = listItemMotion();
+  const listItem = useListItemMotion();
   const cached =
     capabilityCache?.readOnly === readOnly ? capabilityCache : null;
   const [skills, setSkills] = useState<SkillRow[]>(cached?.skills ?? []);

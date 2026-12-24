@@ -21,7 +21,7 @@ const ShimmerComponent = ({
   children,
   as: Component = "span",
   className,
-  duration = 2,
+  duration = 2.8, // 循环节拍 1.4s 的 2 倍（动效批6）
   spread = 2,
 }: TextShimmerProps) => {
   const shouldReduceMotion = useReducedMotion();

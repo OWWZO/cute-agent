@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { AnimatePresence, motion } from "motion/react";
-import { listItemMotion } from "@/components/ui/content-swap";
+import { useListItemMotion } from "@/components/ui/content-swap";
 import { Bot, Plus, RefreshCcw, Trash2 } from "lucide-react";
 import {
   Select,
@@ -73,7 +73,7 @@ type SubAgentAdminProps = {
 const selectedDraftKey = (record: SubAgentDefinitionRecord) => record.agentKey;
 
 const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
-  const listItem = listItemMotion();
+  const listItem = useListItemMotion();
   const auth = useAuth();
   const readOnly = !isAdminUser(auth.user);
   const [items, setItems] = useState<SubAgentDefinitionRecord[]>([]);
