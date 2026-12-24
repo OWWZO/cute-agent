@@ -17,6 +17,16 @@ import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 import org.wwz.ai.infrastructure.http.ProxySupport;
 
+import javax.imageio.IIOImage;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageOutputStream;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.Proxy;
@@ -52,6 +62,9 @@ public class ImageGenerationClient {
     private static final long MAX_INPUT_FILE_BYTES = 20L * 1024 * 1024;
     private static final long MAX_TOTAL_INPUT_BYTES = 30L * 1024 * 1024;
     private static final long MAX_RESPONSE_BYTES = 25L * 1024 * 1024;
+    /** 参考图发往 edits 前的压缩上限：长边与单张字节数，超限转 JPEG。 */
+    static final int REFERENCE_MAX_EDGE = 1024;
+    static final long REFERENCE_COMPRESS_THRESHOLD_BYTES = 512L * 1024;
     public static final long DEFAULT_TIMEOUT_SECONDS = 900L;
     public static final long MAX_TIMEOUT_SECONDS = 1800L;
     private static final Set<Integer> RETRYABLE_STATUS = Set.of(
@@ -135,6 +148,17 @@ public class ImageGenerationClient {
         }
         List<LoadedImage> sourceImages = loadReferenceImages(request.getFileNames(), "fileNames", request.getRequestId());
         List<LoadedImage> maskImages = loadOptionalMaskImages(request.getMaskFileNames(), sourceImages.size(), request.getRequestId(), totalBytes(sourceImages));
+        // 参考图原图直发时，多图大体积会让上游断连接（Magpie/Luna 实测两张 PNG 合计
+        // 3.5MB 必挂 502）；发 edits 前统一压到长边 1024 转 JPEG，蒙版同步缩到同尺寸保 alpha。
+        long referenceBytesBefore = totalBytes(sourceImages);
+        sourceImages = sourceImages.stream().map(ImageGenerationClient::compressReferenceImage).toList();
+        long referenceBytesAfter = totalBytes(sourceImages);
+        if (referenceBytesAfter < referenceBytesBefore) {
+            notes.add("reference_images_compressed=" + referenceBytesBefore + "->" + referenceBytesAfter);
+        }
+        if (sourceImages.size() == 1 && !maskImages.isEmpty()) {
+            maskImages = List.of(resizeMaskTo(maskImages.get(0), sourceImages.get(0)));
+        }
         if (sourceImages.size() == 1) {
             return editSingleImage(request, model, size, n, sourceImages.get(0),
                     maskImages.isEmpty() ? null : maskImages.get(0), notes);
@@ -1115,6 +1139,102 @@ public class ImageGenerationClient {
                 .build();
     }
 
+    /**
+     * 参考图自动压缩：长边超过 {@link #REFERENCE_MAX_EDGE} 或体积超过阈值时，
+     * 等比缩到长边上限并转 JPEG（透明底铺白）。小图原样返回；解码失败
+     * （如 ImageIO 不支持的格式）或压完反而更大时也原样返回，不阻断生图。
+     */
+    static LoadedImage compressReferenceImage(LoadedImage image) {
+        try {
+            BufferedImage source = ImageIO.read(new ByteArrayInputStream(image.getBytes()));
+            if (source == null) {
+                return image;
+            }
+            int longEdge = Math.max(source.getWidth(), source.getHeight());
+            if (longEdge <= REFERENCE_MAX_EDGE
+                    && image.getBytes().length <= REFERENCE_COMPRESS_THRESHOLD_BYTES) {
+                return image;
+            }
+            double scale = Math.min(1.0, (double) REFERENCE_MAX_EDGE / longEdge);
+            int width = Math.max(1, (int) Math.round(source.getWidth() * scale));
+            int height = Math.max(1, (int) Math.round(source.getHeight() * scale));
+            BufferedImage target = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+            Graphics2D graphics = target.createGraphics();
+            try {
+                graphics.setColor(Color.WHITE);
+                graphics.fillRect(0, 0, width, height);
+                graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                        RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                graphics.drawImage(source, 0, 0, width, height, null);
+            } finally {
+                graphics.dispose();
+            }
+            byte[] jpeg = writeJpeg(target, 0.85f);
+            if (jpeg.length >= image.getBytes().length && longEdge <= REFERENCE_MAX_EDGE) {
+                return image;
+            }
+            return new LoadedImage(replaceExtension(image.getFileName(), ".jpg"), "image/jpeg", jpeg);
+        } catch (Exception ignored) {
+            return image;
+        }
+    }
+
+    /** 蒙版跟随压缩后的源图尺寸等比缩放，保持 PNG 与 alpha 通道。 */
+    static LoadedImage resizeMaskTo(LoadedImage mask, LoadedImage sourceImage) {
+        try {
+            BufferedImage source = ImageIO.read(new ByteArrayInputStream(sourceImage.getBytes()));
+            BufferedImage maskImage = ImageIO.read(new ByteArrayInputStream(mask.getBytes()));
+            if (source == null || maskImage == null
+                    || (maskImage.getWidth() == source.getWidth()
+                    && maskImage.getHeight() == source.getHeight())) {
+                return mask;
+            }
+            BufferedImage target = new BufferedImage(
+                    source.getWidth(), source.getHeight(), BufferedImage.TYPE_INT_ARGB);
+            Graphics2D graphics = target.createGraphics();
+            try {
+                graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                        RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                graphics.drawImage(maskImage, 0, 0, source.getWidth(), source.getHeight(), null);
+            } finally {
+                graphics.dispose();
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            if (!ImageIO.write(target, "png", out)) {
+                return mask;
+            }
+            return new LoadedImage(replaceExtension(mask.getFileName(), ".png"), "image/png", out.toByteArray());
+        } catch (Exception ignored) {
+            return mask;
+        }
+    }
+
+    private static byte[] writeJpeg(BufferedImage image, float quality) throws IOException {
+        ImageWriter writer = ImageIO.getImageWritersByFormatName("jpg").next();
+        try {
+            ImageWriteParam param = writer.getDefaultWriteParam();
+            param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+            param.setCompressionQuality(quality);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try (ImageOutputStream imageOut = ImageIO.createImageOutputStream(out)) {
+                writer.setOutput(imageOut);
+                writer.write(null, new IIOImage(image, null, null), param);
+            }
+            return out.toByteArray();
+        } finally {
+            writer.dispose();
+        }
+    }
+
+    private static String replaceExtension(String fileName, String extension) {
+        String name = StringUtils.hasText(fileName) ? fileName.trim() : "reference";
+        int dot = name.lastIndexOf('.');
+        if (dot > 0) {
+            name = name.substring(0, dot);
+        }
+        return name + extension;
+    }
+
     private String toDataUrl(LoadedImage image) {
         return "data:" + image.getMimeType() + ";base64," + Base64.getEncoder().encodeToString(image.getBytes());
     }
@@ -1275,7 +1395,8 @@ public class ImageGenerationClient {
     }
 
     @Data
-    private static class LoadedImage {
+    /** 包内可见：供压缩单测构造参考图。 */
+    static class LoadedImage {
         private final String fileName;
         private final String mimeType;
         private final byte[] bytes;
