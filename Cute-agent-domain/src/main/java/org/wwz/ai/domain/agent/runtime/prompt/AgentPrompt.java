@@ -2,6 +2,7 @@ package org.wwz.ai.domain.agent.runtime.prompt;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.wwz.ai.domain.agent.runtime.cuteui.CuteUiResources;
 import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiResources;
 
 /**
@@ -16,6 +17,7 @@ public class AgentPrompt {
 
     public static final String USER_FACING_REPLY_CONTRACT_MARKER = "USER_FACING_REPLY_CONTRACT_V6";
     public static final String OPENUI_PROTOCOL_MARKER = "OPENUI_PROTOCOL_V1";
+    public static final String CUTEUI_PROTOCOL_MARKER = "CUTEUI_PROTOCOL_V1";
 
     /**
      * 主路径终答：面向用户。
@@ -235,7 +237,7 @@ public class AgentPrompt {
     public static String composePlanSolveSystemPrompt() {
         return PromptAssembler.assemble(PromptAssemblyContext.builder()
                 .role(AgentExecutionRole.COORDINATOR)
-                .includeOpenUiProtocol(true)
+                .uiProtocol(UiProtocolMode.OPENUI)
                 .build()).systemPrompt();
     }
 
@@ -266,6 +268,30 @@ public class AgentPrompt {
             return endsWithNewline(base);
         }
         return appendBlock(base, "# 可选输出通道：openui 智能界面 (" + OPENUI_PROTOCOL_MARKER + ")\n\n" + body);
+    }
+
+    /**
+     * 追加 cute-ui JS 输出通道；与 openui-lang 协议互斥，由会话协议模式选择。
+     */
+    public static String ensureCuteUiProtocol(String systemPrompt) {
+        String base = normalizeNewlines(systemPrompt);
+        if (base.contains(CUTEUI_PROTOCOL_MARKER)) {
+            return endsWithNewline(base);
+        }
+        String resident;
+        try {
+            resident = CuteUiResources.residentPrompt();
+        } catch (IllegalStateException e) {
+            log.warn("cute-ui 常驻提示词加载失败，本轮不注入界面通道: {}", e.getMessage());
+            return endsWithNewline(base);
+        }
+        String body = String.join("\n", resident.replace("\r\n", "\n").lines()
+                .filter(line -> !line.startsWith("# generated from"))
+                .toList()).trim();
+        if (body.isBlank()) {
+            return endsWithNewline(base);
+        }
+        return appendBlock(base, "# 可选输出通道：cute-ui 智能界面 (" + CUTEUI_PROTOCOL_MARKER + ")\n\n" + body);
     }
 
     public static String ensureUserFacingReplyContract(String systemPrompt) {

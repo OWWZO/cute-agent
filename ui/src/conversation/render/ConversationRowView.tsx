@@ -1,7 +1,7 @@
 import { memo, useMemo } from "react";
 import { FileText, TerminalSquare } from "lucide-react";
 
-import { OpenUiMarkdown } from "@/components/openui/OpenUiMarkdown";
+import { CuteUiMarkdown } from "@/components/cuteui/CuteUiMarkdown";
 import { ThinkingBlock } from "@/components/Dialogue/ThinkingBlock";
 import { DeepSearchPreviewItem } from "@/components/Dialogue/DeepSearchPreviewItem";
 import { PlanSection } from "@/components/Dialogue/PlanSection";
@@ -224,7 +224,7 @@ export const ConversationRowView = memo(function ConversationRowView({
           className="timeline-assistant-reply mt-0.5 mb-2 w-full max-w-[94%] px-1"
           data-conversation-row={row.rowId}
         >
-          <OpenUiMarkdown
+          <CuteUiMarkdown
             content={content}
             streaming={streaming && row.status === "RUNNING"}
             className="chat-markdown cute-markdown"
@@ -243,7 +243,7 @@ export const ConversationRowView = memo(function ConversationRowView({
         )}
         data-conversation-row={row.rowId}
       >
-        <OpenUiMarkdown
+        <CuteUiMarkdown
           content={content}
           streaming={streaming && row.status === "RUNNING"}
           artifactFiles={sessionArtifactFiles}

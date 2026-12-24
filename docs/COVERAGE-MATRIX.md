@@ -71,6 +71,7 @@
 |---|---|---|
 | LLM 调用、Prompt、失败分类 | 已覆盖 | `docs/architecture/llm-invocation-and-prompt.md` |
 | OpenUI / GenUI / Autofix | 已覆盖 | `docs/architecture/openui-protocol.md` |
+| Cute UI JS 运行时 / 组件目录 / Autofix | 已覆盖 | `docs/architecture/cute-ui-runtime.md` |
 | 评测门禁与 Benchmark | 已覆盖 | `docs/architecture/evaluation-gates-and-benchmarks.md` |
 | QQ Bot / 渠道接入 | 已覆盖 | `docs/reference/channel-integration.md` |
 | Workspace、产物与预览 | 已覆盖 | `docs/architecture/workspace-and-artifacts.md` |

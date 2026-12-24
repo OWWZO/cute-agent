@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.util.StringUtils;
 import org.wwz.ai.domain.agent.runtime.llm.LLMSettings;
+import org.wwz.ai.domain.agent.runtime.prompt.UiProtocolMode;
 import org.wwz.ai.domain.agent.runtime.tasklist.StreamSettlePolicy;
 
 import java.util.HashMap;
@@ -23,6 +24,13 @@ import java.util.Map;
 @Getter
 @Configuration
 public class CuteConfig {
+
+    private UiProtocolMode uiProtocolMode = UiProtocolMode.OPENUI;
+
+    @Value("${autobots.autoagent.ui-protocol:openui}")
+    public void setUiProtocol(String value) {
+        this.uiProtocolMode = UiProtocolMode.parse(value);
+    }
 
     @Value("${autobots.autoagent.planner.model_name:}")
     private String plannerModelName;

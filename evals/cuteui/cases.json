@@ -1,0 +1,272 @@
+[
+  {
+    "id": "form-basic",
+    "category": "表单回灌",
+    "prompt": "做一个姓名回灌表单：输入框修改后，下面的文字同步显示当前姓名。",
+    "acceptance": ["能渲染输入框", "修改输入后文字同步更新"],
+    "fixture": "function Block() { const [name, setName] = useState('王'); return <Stack><Input value={name} label=\"姓名\" onChange={(e) => setName(e.value)} /><Text>{name}</Text></Stack>; }",
+    "expect": { "tags": ["Input", "Text"] },
+    "interaction": { "event": "onChange", "payload": { "value": "李" }, "text": "李" }
+  },
+  {
+    "id": "form-select",
+    "category": "表单回灌",
+    "prompt": "做一个下拉选择：默认选中 A，选择后显示当前选择。",
+    "acceptance": ["Select 可渲染", "选项切换后文本更新"],
+    "fixture": "function Block() { const [value, setValue] = useState('A'); return <Stack><Select value={value} options={['A', 'B']} label=\"选项\" onChange={(e) => setValue(e.value)} /><Text>{value}</Text></Stack>; }",
+    "expect": { "tags": ["Select", "Text"], "text": ["A"] },
+    "interaction": { "event": "onChange", "payload": { "value": "B" }, "text": "B" }
+  },
+  {
+    "id": "form-switch",
+    "category": "表单回灌",
+    "prompt": "做一个开关：打开显示“已开启”，关闭显示“已关闭”。",
+    "acceptance": ["Switch 可渲染", "切换后文本更新"],
+    "fixture": "function Block() { const [checked, setChecked] = useState(false); return <Stack><Switch checked={checked} label=\"启用\" onChange={(e) => setChecked(e.checked)} /><Text>{checked ? '已开启' : '已关闭'}</Text></Stack>; }",
+    "expect": { "tags": ["Switch", "Text"], "text": ["已关闭"] },
+    "interaction": { "event": "onChange", "payload": { "checked": true }, "text": "已开启" }
+  },
+  {
+    "id": "form-textarea",
+    "category": "表单回灌",
+    "prompt": "做一个备注框，默认填入“请补充说明”，输入时显示字数。",
+    "acceptance": ["Textarea 可渲染", "输入变化后字数更新"],
+    "fixture": "function Block() { const [text, setText] = useState('请补充说明'); return <Stack><Textarea value={text} label=\"备注\" onChange={(e) => setText(e.value)} /><Text>{text.length} 字</Text></Stack>; }",
+    "expect": { "tags": ["Textarea", "Text"], "textPatterns": ["5\\s*字|字数[：:]\\s*5"] },
+    "interaction": { "event": "onChange", "payload": { "value": "你好" }, "textPattern": "2\\s*字|字数[：:]\\s*2" }
+  },
+  {
+    "id": "dashboard-metrics",
+    "category": "数据看板",
+    "prompt": "本周数据看板：总浏览 48200，点赞 3140。",
+    "acceptance": ["两个指标卡渲染", "数值和标题正确"],
+    "fixture": "function Block() { return <Row><MetricCard title=\"总浏览\" value=\"48,200\" delta={12} /><MetricCard title=\"点赞\" value=\"3,140\" delta={7} /></Row>; }",
+    "expect": { "tags": ["MetricCard"], "text": ["总浏览", "点赞"], "textPatterns": ["48,?200", "3,?140"] }
+  },
+  {
+    "id": "dashboard-table",
+    "category": "数据看板",
+    "prompt": "做一张日报表格，列出周一 4200、周二 5100、周三 3900。",
+    "acceptance": ["Table 渲染", "三行数据完整"],
+    "fixture": "function Block() { return <Table columns={['日期', '浏览']} rows={[['周一', 4200], ['周二', 5100], ['周三', 3900]]} />; }",
+    "expect": { "tags": ["Table"], "text": ["周一", "5100"] }
+  },
+  {
+    "id": "dashboard-grid",
+    "category": "数据看板",
+    "prompt": "用两列网格展示两个指标卡。",
+    "acceptance": ["Grid 两列", "两个 Card/MetricCard 渲染"],
+    "fixture": "function Block() { return <Grid columns={2}><Card><MetricCard title=\"新增\" value={120} /></Card><Card><MetricCard title=\"留存\" value=\"86%\" /></Card></Grid>; }",
+    "expect": { "tags": ["Grid", "MetricCard"], "propValues": { "columns": 2 }, "minCounts": { "MetricCard": 2 } }
+  },
+  {
+    "id": "dashboard-callout",
+    "category": "数据看板",
+    "prompt": "做一条数据异常提示，标题“注意”，说明“昨日数据延迟”。",
+    "acceptance": ["Callout 渲染", "标题和说明正确"],
+    "fixture": "function Block() { return <Stack><Heading>数据概览</Heading><Callout title=\"注意\" description=\"昨日数据延迟\" variant=\"warning\" /></Stack>; }",
+    "expect": { "tags": ["Callout"], "text": ["注意", "昨日数据延迟"] }
+  },
+  {
+    "id": "slider-loan",
+    "category": "滑杆模拟",
+    "prompt": "做房贷月供模拟：本金 100 万，年利率 3.9%，滑杆调整 5 到 30 年。",
+    "acceptance": ["Slider 可渲染", "月供随年限计算"],
+    "fixture": "function Block() { const [years, setYears] = useState(20); const principal = 1000000, rate = 0.039 / 12, n = years * 12; const monthly = principal * rate / (1 - Math.pow(1 + rate, -n)); return <Stack><Slider min={5} max={30} value={years} onChange={(e) => setYears(e.value)} label=\"贷款年限\" /><Text>{years} 年，月供约 {Math.round(monthly)} 元</Text></Stack>; }",
+    "expect": { "tags": ["Slider"], "propValues": { "min": 5, "max": 30 } },
+    "interaction": { "event": "onChange", "payload": { "value": 10 }, "textPattern": "10\\s*年[\\s\\S]*10077|10077[\\s\\S]*10\\s*年" }
+  },
+  {
+    "id": "slider-bmi",
+    "category": "滑杆模拟",
+    "prompt": "做 BMI 模拟器：身高滑杆 150 到 200，体重固定 70，显示 BMI。",
+    "acceptance": ["身高滑杆可调", "BMI 显示数值"],
+    "fixture": "function Block() { const [height, setHeight] = useState(175); const bmi = 70 / Math.pow(height / 100, 2); return <Stack><Slider min={150} max={200} value={height} onChange={(e) => setHeight(e.value)} label=\"身高 cm\" /><MetricCard title=\"BMI\" value={bmi.toFixed(1)} /></Stack>; }",
+    "expect": { "tags": ["Slider"], "text": ["BMI"] },
+    "interaction": { "event": "onChange", "payload": { "value": 180 }, "textPattern": "21\\.6" }
+  },
+  {
+    "id": "slider-budget",
+    "category": "滑杆模拟",
+    "prompt": "做预算滑杆：500 到 5000，步长 500，显示预算金额。",
+    "acceptance": ["Slider 范围正确", "金额随滑杆变化"],
+    "fixture": "function Block() { const [budget, setBudget] = useState(2000); return <Stack><Slider min={500} max={5000} step={500} value={budget} onChange={(e) => setBudget(e.value)} label=\"预算\" /><MetricCard title=\"当前预算\" value={budget} /></Stack>; }",
+    "expect": { "tags": ["Slider"], "propValues": { "min": 500, "max": 5000, "step": 500 } },
+    "interaction": { "event": "onChange", "payload": { "value": 3500 }, "text": "3500" }
+  },
+  {
+    "id": "calc-add",
+    "category": "计算器",
+    "prompt": "做两个整数相加的计算器，默认 1 和 2，显示结果。",
+    "acceptance": ["两个输入框", "结果等于两数之和"],
+    "fixture": "function Block() { const [a, setA] = useState(1); const [b, setB] = useState(2); return <Stack><Input value={a} label=\"第一个数\" onChange={(e) => setA(Number(e.value))} /><Input value={b} label=\"第二个数\" onChange={(e) => setB(Number(e.value))} /><Text>结果：{a + b}</Text></Stack>; }",
+    "expect": { "tags": ["Input", "Text"], "textPatterns": ["(结果|和|=)[\\s\\S]{0,8}3"] }
+  },
+  {
+    "id": "calc-discount",
+    "category": "计算器",
+    "prompt": "做折扣计算器：原价 200，折扣 8 折，显示折后价。",
+    "acceptance": ["价格与折扣输入存在", "折后价正确"],
+    "fixture": "function Block() { const [price, setPrice] = useState(200); const [discount, setDiscount] = useState(0.8); return <Stack><Input value={price} label=\"原价\" onChange={(e) => setPrice(Number(e.value))} /><Input value={discount} label=\"折扣\" onChange={(e) => setDiscount(Number(e.value))} /><Text>折后价：{price * discount}</Text></Stack>; }",
+    "expect": { "tags": ["Input", "Text"], "textPatterns": ["折后价[\\s\\S]{0,24}160"] }
+  },
+  {
+    "id": "calc-unit",
+    "category": "计算器",
+    "prompt": "做单位换算：数量滑杆 1 到 100，单位可选米/千米，显示换算结果。",
+    "acceptance": ["滑杆和下拉框存在", "单位切换改变结果"],
+    "fixture": "function Block() { const [amount, setAmount] = useState(10); const [unit, setUnit] = useState('米'); const result = unit === '米' ? amount : amount * 1000; return <Stack><Slider min={1} max={100} value={amount} onChange={(e) => setAmount(e.value)} /><Select value={unit} options={['米', '千米']} onChange={(e) => setUnit(e.value)} /><Text>{amount} {unit} = {result} 米</Text></Stack>; }",
+    "expect": { "tags": ["Slider", "Select", "Text"], "propValues": { "min": 1, "max": 100 } },
+    "interaction": {
+      "steps": [
+        { "tag": "Slider", "event": "onChange", "payload": { "value": 10 } },
+        { "tag": "Select", "event": "onChange", "payload": { "value": "千米" } }
+      ],
+      "text": "10 千米 = 10000 米"
+    }
+  },
+  {
+    "id": "cards-list",
+    "category": "卡片列表",
+    "prompt": "做三张内容卡片：产品、增长、风险。",
+    "acceptance": ["三张 Card 渲染", "标题完整"],
+    "fixture": "function Block() { return <Stack><Card><Heading>产品</Heading><Text>稳定迭代</Text></Card><Card><Heading>增长</Heading><Text>持续增长</Text></Card><Card><Heading>风险</Heading><Text>关注成本</Text></Card></Stack>; }",
+    "expect": { "tags": ["Card"], "text": ["产品", "增长", "风险"] }
+  },
+  {
+    "id": "cards-tags",
+    "category": "卡片列表",
+    "prompt": "用标签列出三个关键词：效率、稳定、可解释。",
+    "acceptance": ["Tag 渲染", "三个关键词存在"],
+    "fixture": "function Block() { return <Row><Tag text=\"效率\" /><Tag text=\"稳定\" variant=\"success\" /><Tag text=\"可解释\" variant=\"info\" /></Row>; }",
+    "expect": { "tagsAny": [["Tag", "TagBlock"]], "text": ["效率", "稳定", "可解释"] }
+  },
+  {
+    "id": "cards-carousel",
+    "category": "卡片列表",
+    "prompt": "做横向卡片轮播，两张卡片：方案 A、方案 B。",
+    "acceptance": ["Carousel 渲染", "两张卡片存在"],
+    "fixture": "function Block() { return <Carousel itemWidth={220}><Card><Heading>方案 A</Heading><Text>成本低</Text></Card><Card><Heading>方案 B</Heading><Text>速度快</Text></Card></Carousel>; }",
+    "expect": { "tags": ["Carousel", "Card"], "text": ["方案 A", "方案 B"] }
+  },
+  {
+    "id": "cards-accordion",
+    "category": "卡片列表",
+    "prompt": "做折叠面板：第一项默认展开，内容是“说明一”。",
+    "acceptance": ["Accordion 渲染", "默认展开内容存在"],
+    "fixture": "function Block() { return <Accordion value={['a']} items={[{ value: 'a', label: '第一项' }, { value: 'b', label: '第二项' }]}><Text>说明一</Text><Text>说明二</Text></Accordion>; }",
+    "expect": { "tags": ["Accordion", "Text"], "text": ["第一项", "说明一"] }
+  },
+  {
+    "id": "chart-bar",
+    "category": "图表",
+    "prompt": "用柱状图展示两个月销售额：1 月 120，2 月 180。",
+    "acceptance": ["Chart bar 渲染", "图表无错误提示"],
+    "fixture": "function Block() { return <Chart type=\"bar\" data={[{ month: '1月', sales: 120 }, { month: '2月', sales: 180 }]} x=\"month\" series={['sales']} />; }",
+    "expect": { "tagsAny": [["Chart", "BarChart"]], "propsAny": [["data", "series"]] }
+  },
+  {
+    "id": "chart-line",
+    "category": "图表",
+    "prompt": "用折线图展示三日访问量：10、20、30。",
+    "acceptance": ["Chart line 渲染", "图表无错误提示"],
+    "fixture": "function Block() { return <Chart type=\"line\" data={[{ day: '1', views: 10 }, { day: '2', views: 20 }, { day: '3', views: 30 }]} x=\"day\" series={['views']} />; }",
+    "expect": { "tagsAny": [["Chart", "LineChart"]], "propsAny": [["data", "series"]] }
+  },
+  {
+    "id": "chart-pie",
+    "category": "图表",
+    "prompt": "用饼图展示 A、B、C 三项占比 3、2、1。",
+    "acceptance": ["PieChart 渲染", "三个标签存在"],
+    "fixture": "function Block() { return <PieChart labels={['A', 'B', 'C']} values={[3, 2, 1]} variant=\"donut\" />; }",
+    "expect": { "tags": ["PieChart"], "props": ["labels", "values"] }
+  },
+  {
+    "id": "chart-scatter",
+    "category": "图表",
+    "prompt": "用散点图展示三个点：(1,2)、(2,3)、(3,5)。",
+    "acceptance": ["Chart scatter 渲染", "数据点数量正确"],
+    "fixture": "function Block() { return <Chart type=\"scatter\" data={[{ x: 1, y: 2 }, { x: 2, y: 3 }, { x: 3, y: 5 }]} x=\"x\" series={['y']} />; }",
+    "expect": { "tagsAny": [["Chart", "ScatterChart"]], "propsAny": [["data", "datasets"]] }
+  },
+  {
+    "id": "map-place",
+    "category": "地图/找图",
+    "prompt": "在地图上标出上海外滩和北京故宫两个地点。",
+    "acceptance": ["Map 渲染", "两个地点标记存在"],
+    "fixture": "function Block() { return <Map markers={[{ label: '上海外滩', lat: 31.2400, lng: 121.4900, icon: '📍' }, { label: '北京故宫', lat: 39.9163, lng: 116.3972, icon: '📍' }]} height={320} />; }",
+    "expect": { "tags": ["Map"], "props": ["markers"] }
+  },
+  {
+    "id": "search-image",
+    "category": "地图/找图",
+    "prompt": "找一张上海外滩的照片并显示。",
+    "acceptance": ["SearchImage 渲染", "query 正确"],
+    "fixture": "function Block() { return <SearchImage query=\"The Bund Shanghai\" aspectRatio={16 / 9} radius=\"lg\" />; }",
+    "expect": { "tags": ["SearchImage"], "props": ["query"] }
+  },
+  {
+    "id": "cross-block-counter",
+    "category": "跨块联动",
+    "prompt": "同一回答里放两个界面块：第一个按钮让计数加一，第二个块实时显示同一个计数。",
+    "acceptance": ["两个块都渲染", "点击第一个块后第二个块同步更新"],
+    "fixtureBlocks": [
+      "function Block() { const [n, setN] = useValue('sharedCounter', 0); return <Button onClick={() => setN(n + 1)}>加一</Button>; }",
+      "function Block() { const [n] = useValue('sharedCounter', 0); return <Text>{n}</Text>; }"
+    ],
+    "expect": { "blocks": [{ "tags": ["Button"] }, { "tags": ["Text"], "text": ["0"] }] },
+    "interaction": { "block": 0, "event": "onClick", "payload": {}, "targetBlock": 1, "text": "1" }
+  },
+  {
+    "id": "cross-block-switch",
+    "category": "跨块联动",
+    "prompt": "同一回答里放两个界面块：第一个开关控制主题，第二个块显示当前主题。",
+    "acceptance": ["两个块都渲染", "开关变化同步到第二个块"],
+    "fixtureBlocks": [
+      "function Block() { const [on, setOn] = useValue('themeEnabled', false); return <Switch checked={on} label=\"主题\" onChange={(e) => setOn(e.checked)} />; }",
+      "function Block() { const [on] = useValue('themeEnabled', false); return <Text>{on ? '暗色' : '亮色'}</Text>; }"
+    ],
+    "expect": { "blocks": [{ "tags": ["Switch"] }, { "tags": ["Text"], "textPatterns": ["亮色|浅色"] }] },
+    "interaction": { "block": 0, "event": "onChange", "payload": { "checked": true }, "targetBlock": 1, "textPattern": "暗色|深色" }
+  },
+  {
+    "id": "table-editable",
+    "category": "表格",
+    "prompt": "做一个可编辑表格，两列：名称、数量，默认两行。",
+    "acceptance": ["EditableTable 渲染", "列和行存在"],
+    "fixture": "function Block() { return <EditableTable columns={[{ key: 'name', label: '名称' }, { key: 'count', label: '数量' }]} rows={[{ name: 'A', count: 1 }, { name: 'B', count: 2 }]} />; }",
+    "expect": { "tags": ["EditableTable"], "props": ["columns", "rows"] }
+  },
+  {
+    "id": "game-counter",
+    "category": "小游戏",
+    "prompt": "做一个小游戏计分器，点击按钮分数加一。",
+    "acceptance": ["按钮可点击", "分数增加"],
+    "fixture": "function Block() { const [score, setScore] = useState(0); return <Stack><Text>分数：{score}</Text><Button onClick={() => setScore(score + 1)}>得分</Button></Stack>; }",
+    "expect": { "tags": ["Button"], "tagsAny": [["Text", "MetricCard"]], "textPatterns": ["分数[：:\\s]*0"] },
+    "interaction": { "event": "onClick", "payload": {}, "textPattern": "分数[：:\\s]*1" }
+  },
+  {
+    "id": "game-guess",
+    "category": "小游戏",
+    "prompt": "做猜数字小游戏：输入数字，点击检查，提示太大/太小/正确。",
+    "acceptance": ["输入和按钮存在", "点击后出现提示"],
+    "fixture": "function Block() { const [value, setValue] = useState(''); const [tip, setTip] = useState(''); function check() { const n = Number(value); if (!Number.isFinite(n)) { setTip('请输入数字'); return; } setTip(n === 7 ? '正确' : n > 7 ? '太大' : '太小'); } return <Stack><Input value={value} label=\"猜数字\" onChange={(e) => setValue(e.value)} /><Button onClick={check}>检查</Button><Text>{tip}</Text></Stack>; }",
+    "expect": { "tags": ["Input", "Button", "Text"] },
+    "interaction": {
+      "steps": [
+        { "tag": "Input", "event": "onChange", "payload": { "value": "50" } },
+        { "tag": "Button", "event": "onClick", "payload": {} }
+      ],
+      "textPattern": "太大|太小|正确"
+    }
+  },
+  {
+    "id": "timer-host",
+    "category": "宿主能力",
+    "prompt": "做一个 30 秒倒计时组件。",
+    "acceptance": ["Timer 渲染", "初始秒数正确"],
+    "fixture": "function Block() { return <Timer seconds={30} label=\"专注计时\" />; }",
+    "expect": { "tags": ["Timer"], "propValues": { "seconds": 30 } }
+  }
+]

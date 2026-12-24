@@ -1,0 +1,380 @@
+// @vitest-environment jsdom
+
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  registerGenUiActionAdapters,
+  resetGenUiActionAdapters,
+} from '@/components/genui/genUiActionBus';
+import { CuteUiMarkdown } from './CuteUiMarkdown';
+
+const repairCuteUiSource = vi.hoisted(() => vi.fn());
+const loadCuteUiRepairIntents = vi.hoisted(() => vi.fn());
+const saveCuteUiRepairIntents = vi.hoisted(() => vi.fn());
+
+vi.mock('@/components/openui/OpenUiMarkdown', () => ({
+  OpenUiMarkdown: ({ content }: { content: string }) => (
+    <div data-testid="markdown">{content}</div>
+  ),
+}));
+
+vi.mock('@/lib/openui/loadOpenUiStyles', () => ({
+  loadOpenUiStyles: async () => undefined,
+}));
+
+vi.mock('@/lib/cuteui/compile-client', async () => {
+  const { compileSource } = await import('@/lib/cuteui/compile');
+  const scheduler = {
+    request: async (_blockId: string, source: string, final: boolean) =>
+      compileSource(source, { final }),
+    drop: () => undefined,
+  };
+  return { getSharedCompileScheduler: () => scheduler };
+});
+
+vi.mock('@/lib/cuteui/runtime/shared-pool', async () => {
+  const { BlockRuntimePool, createInProcessTransport } = await import(
+    '@/lib/cuteui/runtime/block-runtime'
+  );
+  const pool = new BlockRuntimePool(() => createInProcessTransport(), 6);
+  return { getSharedRuntimePool: () => pool };
+});
+
+vi.mock('@/services/cuteUiRepair', () => ({
+  repairCuteUiSource,
+  loadCuteUiRepairIntents,
+  saveCuteUiRepairIntents,
+}));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+async function waitFor(assertion: () => void) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    try {
+      assertion();
+      return;
+    } catch {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+    }
+  }
+  assertion();
+}
+
+afterEach(() => {
+  document.body.innerHTML = '';
+  resetGenUiActionAdapters();
+});
+
+beforeEach(() => {
+  repairCuteUiSource.mockReset();
+  repairCuteUiSource.mockResolvedValue({ status: 'disabled', blocks: [] });
+  loadCuteUiRepairIntents.mockReset();
+  loadCuteUiRepairIntents.mockResolvedValue([]);
+  saveCuteUiRepairIntents.mockReset();
+  saveCuteUiRepairIntents.mockResolvedValue(false);
+});
+
+describe('CuteUiMarkdown', () => {
+  it('caps ui blocks at eight per message with a visible fallback', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const block = '```cute-ui\nfunction Block() { return <Text>界面</Text>; }\n```\n\n';
+
+    await act(async () => {
+      root.render(
+        <CuteUiMarkdown
+          content={block.repeat(9)}
+          sessionId="session-limit"
+          messageId="message-limit"
+        />,
+      );
+    });
+
+    await waitFor(() => {
+      expect(container.textContent).toContain('最多显示 8 个智能界面块');
+      expect(container.textContent).toContain('已省略其余 1 个');
+      expect(container.querySelectorAll('.cute-ui-block')).toHaveLength(8);
+    });
+    await act(async () => root.unmount());
+  });
+
+  it('compiles, runs and interacts with a cute-ui fence end to end', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const content = `前面的说明
+
+\`\`\`cute-ui
+function Block() {
+  const [n, setN] = useState(0);
+  return (
+    <Stack>
+      <Text>{n}</Text>
+      <Button onClick={() => setN(n + 1)}>加一</Button>
+    </Stack>
+  );
+}
+\`\`\`
+`;
+
+    await act(async () => {
+      root.render(
+        <CuteUiMarkdown
+          content={content}
+          sessionId="session-1"
+          messageId="message-1"
+        />,
+      );
+    });
+
+    await waitFor(() => {
+      expect(container.querySelector('button')?.textContent).toBe('加一');
+      expect(container.textContent).toContain('0');
+    });
+
+    await act(async () => {
+      container
+        .querySelector('button')!
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await waitFor(() => {
+      expect(container.textContent).toContain('1');
+    });
+
+    await act(async () => root.unmount());
+  });
+
+  it('shares useValue across two blocks in the same message', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const content = `\`\`\`cute-ui
+function Block() {
+  const [n, setN] = useValue('sharedCounter', 0);
+  return <Button onClick={() => setN(n + 1)}>加一</Button>;
+}
+\`\`\`
+
+\`\`\`cute-ui
+function Block() {
+  const [n] = useValue('sharedCounter', 0);
+  return <Text>{n}</Text>;
+}
+\`\`\`
+`;
+
+    await act(async () => {
+      root.render(
+        <CuteUiMarkdown
+          content={content}
+          sessionId="session-1"
+          messageId="message-shared"
+        />,
+      );
+    });
+
+    await waitFor(() => {
+      const blocks = container.querySelectorAll('.cute-ui-block');
+      expect(blocks).toHaveLength(2);
+      expect(blocks[1]?.textContent).toContain('0');
+    });
+
+    await act(async () => {
+      container
+        .querySelector('button')!
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await waitFor(() => {
+      const blocks = container.querySelectorAll('.cute-ui-block');
+      expect(blocks[1]?.textContent).toContain('1');
+    });
+
+    await act(async () => root.unmount());
+  });
+
+  it('runs host actions only after the user clicks', async () => {
+    const sendMessage = vi.fn();
+    registerGenUiActionAdapters({ sendMessage });
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const content = `\`\`\`cute-ui
+function Block() {
+  toAssistant('渲染时不应该发送');
+  return <Button onClick={() => toAssistant('展开详情')}>展开</Button>;
+}
+\`\`\`
+`;
+
+    await act(async () => {
+      root.render(
+        <CuteUiMarkdown
+          content={content}
+          sessionId="session-action"
+          messageId="message-action"
+        />,
+      );
+    });
+    await waitFor(() => {
+      expect(container.querySelector('button')?.textContent).toBe('展开');
+    });
+    expect(sendMessage).not.toHaveBeenCalled();
+
+    await act(async () => {
+      container
+        .querySelector('button')!
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await waitFor(() => {
+      expect(sendMessage).toHaveBeenCalledWith(
+        { content: '来自智能界面：\n展开详情' },
+        expect.objectContaining({ sessionId: 'session-action', messageId: 'message-action' }),
+      );
+    });
+
+    await act(async () => root.unmount());
+  });
+
+  it('asks the backend for a JS patch after a compile error and reruns it', async () => {
+    repairCuteUiSource.mockResolvedValue({
+      status: 'intent_ok',
+      blocks: [
+        {
+          searchText: 'useEffect(() => {}, []);',
+          replaceText: 'const ready = true;',
+        },
+      ],
+    });
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const content = `\`\`\`cute-ui
+function Block() {
+  useEffect(() => {}, []);
+  return <Button>修复完成</Button>;
+}
+\`\`\`
+`;
+
+    await act(async () => {
+      root.render(
+        <CuteUiMarkdown
+          content={content}
+          sessionId="session-repair"
+          messageId="message-repair"
+        />,
+      );
+    });
+    await waitFor(() => {
+      expect(container.querySelector('button')?.textContent).toBe('修复完成');
+    });
+    expect(repairCuteUiSource).toHaveBeenCalledWith(
+      expect.stringContaining('useEffect'),
+      expect.arrayContaining([
+        expect.objectContaining({ phase: 'compile', errorType: 'banned-api' }),
+      ]),
+      expect.any(Object),
+    );
+    await waitFor(() => {
+      expect(saveCuteUiRepairIntents).toHaveBeenCalledWith(
+        'session-repair',
+        'message-repair',
+        expect.stringMatching(/^[0-9a-f]{64}$/),
+        expect.arrayContaining([
+          expect.objectContaining({ searchText: 'useEffect(() => {}, []);' }),
+        ]),
+        undefined,
+      );
+    });
+
+    await act(async () => root.unmount());
+  });
+
+  it('replays saved repair intents without calling the repair model again', async () => {
+    loadCuteUiRepairIntents.mockResolvedValue([
+      {
+        searchText: 'useEffect(() => {}, []);',
+        replaceText: 'const ready = true;',
+      },
+    ]);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const content = `\`\`\`cute-ui
+function Block() {
+  useEffect(() => {}, []);
+  return <Button>重放成功</Button>;
+}
+\`\`\`
+`;
+
+    await act(async () => {
+      root.render(
+        <CuteUiMarkdown
+          content={content}
+          sessionId="session-replay"
+          messageId="message-replay"
+        />,
+      );
+    });
+    await waitFor(() => {
+      expect(container.querySelector('button')?.textContent).toBe('重放成功');
+    });
+    expect(loadCuteUiRepairIntents).toHaveBeenCalledWith(
+      'session-replay',
+      'message-replay',
+      expect.stringMatching(/^[0-9a-f]{64}$/),
+      expect.any(AbortSignal),
+    );
+    expect(repairCuteUiSource).not.toHaveBeenCalled();
+
+    await act(async () => root.unmount());
+  });
+
+  it('repairs a sandbox runtime error and keeps the fallback visible meanwhile', async () => {
+    repairCuteUiSource.mockResolvedValue({
+      status: 'intent_ok',
+      blocks: [
+        {
+          searchText: "throw new Error('boom');",
+          replaceText: "return <Button>运行正常</Button>;",
+        },
+      ],
+    });
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const content = `\`\`\`cute-ui
+function Block() {
+  throw new Error('boom');
+}
+\`\`\`
+`;
+
+    await act(async () => {
+      root.render(
+        <CuteUiMarkdown
+          content={content}
+          sessionId="session-runtime-repair"
+          messageId="message-runtime-repair"
+        />,
+      );
+    });
+    await waitFor(() => {
+      expect(container.querySelector('button')?.textContent).toBe('运行正常');
+    });
+    expect(repairCuteUiSource).toHaveBeenCalledWith(
+      expect.stringContaining("throw new Error('boom')"),
+      expect.arrayContaining([
+        expect.objectContaining({ phase: 'runtime', errorType: 'runtime' }),
+      ]),
+      expect.any(Object),
+    );
+
+    await act(async () => root.unmount());
+  });
+});

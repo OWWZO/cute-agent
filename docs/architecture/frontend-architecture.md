@@ -357,6 +357,24 @@ sequence`，`RESYNC` 表示整目录重拉；后端按物理目录去重，同�
 - 工作区目录按层加载；隐藏/后台工作区实例与未打开的会话切换不得触发全树扫描。
 - 文件树/预览的新鲜度只由文件系统 watcher 驱动，Agent 文件事件不能作为失效源。
 
+### JS 智能界面（cute-ui，施工中）
+
+- 助手正文的新围栏是 `cute-ui`，入口为 `CuteUiMarkdown`。它只切分新围栏；其余文本继续交给旧 Markdown/OpenUI 渲染器，因此旧消息仍可显示，旧 DSL 链路暂未删除。
+- 流式链路：围栏扫描 → 懒加载编译 Worker（Sucrase）→ QuickJS Worker（32MiB 堆 / 512KiB 栈 / 500ms）→ `ViewNode` 视图树 → 注册表 Zod 校验 → React 宿主组件。编译、运行、交互都在浏览器侧，后端不执行模型代码。
+- 同消息多块由 `MessageRuntime` 协调：`useValue` 变化广播给其它块，块身份由“消息身份 + 顺序号”组成，流式增长时不变。
+- 新版本试跑失败时，`SandboxSession` 恢复上一版 hook 状态和代码，`BlockController` 保留最后有效视图；LRU 淘汰前保存状态快照和上次有效代码，恢复后仍可交互。
+- `Input` / `Textarea` 在中文输入法 composition 期间使用本地草稿，结束后才回沙箱；视图更新不会重建正在组字的 DOM 节点。
+- 宿主动作桥 `lib/cuteui/bridge.ts` 只允许用户事件触发 `toAssistant` / `openUrl` / `copy`，payload 上限 8KB，`openUrl` 仅 http/https。
+- 编译/运行时诊断可走新接口 `POST /api/agent/cuteui/repair`（默认关闭），后端返回最多 3 个 SEARCH/REPLACE 块，前端最多修 2 轮且总预算 45 秒；失败保留最后有效版或显示诊断与原始代码，不白屏。
+- 当前注册表 110 个组件；旧 OpenUI 的 111 个顶层名称由注册组件、`TextArea → Textarea` 改名和子组件形状清单覆盖。`pnpm cuteui:build` 生成三份目录并同步后端资源；切换前仍保留旧链路，默认不切换。
+- 施工期设置 `CUTE_UI_PROTOCOL=cuteui` 后提示词与 `get_ui_components` 目录一起切到 JS 协议；`get_ui_components` 也按会话提示词标记选择目录，避免会话串线。
+- 单块源码上限 32768 字符、单消息最多 8 个界面块；超出时降级提示，不执行超限块。
+- 修复意图按 `sessionId + messageId + 原始源码 SHA-256` 落库；消息重开先重放意图，不再重复调模型。接口为 `/api/agent/cuteui/repair/intents`。
+- 组件标签在沙箱前转成字符串标签，`Math`、`Map` 这类同名组件不会覆盖 JS 内置对象。
+- 5 个读取 `Series` 的旧图表组件在适配层把普通 JS `series` 对象转为旧实现要求的 element 节点；直接传普通 JSON 不再渲染空图。
+- `applyTheme` 同步 `dark` class、`data-theme` 与 `data-openui-theme`，旧官方组件使用的 `--openui-*` 变量才会跟随应用内手动暗色切换。
+- 浏览器验收用 `pnpm cuteui:accept`：真实 Chrome 跑 CDP 中文组字、7 类核心控件交互、20 个扩展交互矩阵和 110 个组件的亮/暗渲染。
+
 ## 已知偏差
 
 - `ui/src/pages/ToolCatalog/openCliCatalog.generated.ts` 是生成物，不应人工维护。

@@ -1,7 +1,7 @@
 import { FC, useMemo } from "react";
 import AttachmentList from "@/components/AttachmentList";
 import { Message, MessageContent } from "@/components/ai-elements/message";
-import { OpenUiMarkdown } from "@/components/openui/OpenUiMarkdown";
+import { CuteUiMarkdown } from "@/components/cuteui/CuteUiMarkdown";
 import { MessageToolbar } from "./MessageToolbar";
 import {
   pickFeaturedDeliveryFiles,
@@ -57,7 +57,7 @@ export const ConclusionSection: FC<{
     <div className="mt-5">
       <Message from="assistant" className="min-w-0 w-full">
         <MessageContent>
-          <OpenUiMarkdown
+          <CuteUiMarkdown
             content={summary}
             streaming={streaming}
             artifactFiles={sessionArtifactFiles}

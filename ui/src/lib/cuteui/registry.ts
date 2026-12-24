@@ -1,0 +1,177 @@
+import type { ReactNode } from 'react';
+import { z } from 'zod/v4';
+
+/** 注册层传给组件实现的东西：校验后的 props、children、以及事件回发函数 */
+export interface ComponentView<P> {
+  props: P;
+  children: ReactNode;
+  /** 触发某个事件（如 'onClick'），payload 会送回沙箱里的 handler */
+  on: (eventName: string, payload?: unknown) => void;
+}
+
+export interface DefineComponentOptions<P extends Record<string, unknown>> {
+  name: string;
+  description: string;
+  props: z.ZodType<P>;
+  /** 声明该组件会触发的事件名，如 ['onClick']；提示词与校验共用 */
+  events?: string[];
+  /** 组件目录分组；同一批移植的组件共用，缺省归入「其他」 */
+  group?: string;
+  component: (view: ComponentView<P>) => ReactNode;
+}
+
+export interface RegisteredComponent {
+  name: string;
+  description: string;
+  props: z.ZodType;
+  events: string[];
+  /** 组件目录分组；缺省归入「其他」 */
+  group?: string;
+  component: (view: ComponentView<Record<string, unknown>>) => ReactNode;
+}
+
+export function defineComponent<P extends Record<string, unknown>>(
+  options: DefineComponentOptions<P>,
+): RegisteredComponent {
+  return {
+    name: options.name,
+    description: options.description,
+    props: options.props,
+    events: options.events ?? [],
+    group: options.group,
+    component: (view) => options.component(view as ComponentView<P>),
+  };
+}
+
+/** 给一批组件统一打上目录分组，避免逐个组件重复声明 */
+export function withGroup(
+  group: string,
+  components: RegisteredComponent[],
+): RegisteredComponent[] {
+  return components.map((component) => ({ ...component, group }));
+}
+
+export type ValidateResult =
+  | { ok: true; value: Record<string, unknown> }
+  | { ok: false; issues: string[] };
+
+/** 组件注册表：既是渲染时的查找表，也是提示词组件目录的唯一数据源。 */
+export class ComponentRegistry {
+  private components = new Map<string, RegisteredComponent>();
+
+  register(component: RegisteredComponent): this {
+    if (this.components.has(component.name)) {
+      throw new Error(`组件重复注册: ${component.name}`);
+    }
+    this.components.set(component.name, component);
+    return this;
+  }
+
+  get(name: string): RegisteredComponent | undefined {
+    return this.components.get(name);
+  }
+
+  has(name: string): boolean {
+    return this.components.has(name);
+  }
+
+  names(): string[] {
+    return [...this.components.keys()];
+  }
+
+  list(): RegisteredComponent[] {
+    return [...this.components.values()];
+  }
+
+  validate(name: string, props: Record<string, unknown>): ValidateResult {
+    const component = this.components.get(name);
+    if (!component) {
+      return { ok: false, issues: [`未知组件: ${name}`] };
+    }
+    const parsed = component.props.safeParse(props);
+    if (parsed.success) {
+      return { ok: true, value: parsed.data as Record<string, unknown> };
+    }
+    return {
+      ok: false,
+      issues: parsed.error.issues.map(
+        (issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`,
+      ),
+    };
+  }
+}
+
+function jsonTypeOf(schema: Record<string, unknown>, depth = 0): string {
+  if (Array.isArray(schema.enum)) {
+    return schema.enum.map((value) => JSON.stringify(value)).join(' | ');
+  }
+  if (typeof schema.const === 'string' || typeof schema.const === 'number') {
+    return JSON.stringify(schema.const);
+  }
+  if (schema.anyOf || schema.oneOf) {
+    const variants = (schema.anyOf ?? schema.oneOf) as Record<string, unknown>[];
+    return variants.map((variant) => jsonTypeOf(variant, depth)).join(' | ');
+  }
+  const type = schema.type;
+  if (Array.isArray(type)) return type.join(' | ');
+  if (type === 'array') {
+    const items = schema.items as Record<string, unknown> | undefined;
+    if (!items || depth >= 3) return 'array';
+    return `array<${jsonTypeOf(items, depth + 1)}>`;
+  }
+  if (type === 'object') {
+    const properties = schema.properties as Record<string, Record<string, unknown>> | undefined;
+    if (properties && depth < 4) {
+      const required = new Set<string>((schema.required as string[] | undefined) ?? []);
+      const fields = Object.entries(properties).map(
+        ([key, value]) => `${key}${required.has(key) ? '' : '?'}: ${jsonTypeOf(value, depth + 1)}`,
+      );
+      if (fields.length > 0) return `{ ${fields.join(', ')} }`;
+    }
+    const additional = schema.additionalProperties as Record<string, unknown> | undefined;
+    if (additional && typeof additional === 'object' && depth < 4) {
+      return `Record<string, ${jsonTypeOf(additional, depth + 1)}>`;
+    }
+    return 'object';
+  }
+  if (typeof type === 'string') return type;
+  return 'any';
+}
+
+/** 把 Zod schema 转成提示词里的一行签名，如：`MetricCard(title: string, value: string, delta?: number)` */
+export function formatComponentSignature(component: RegisteredComponent): string {
+  const jsonSchema = z.toJSONSchema(component.props, { io: 'input' }) as Record<string, unknown>;
+  const properties = (jsonSchema.properties ?? {}) as Record<string, Record<string, unknown>>;
+  const required = new Set<string>((jsonSchema.required as string[] | undefined) ?? []);
+  const args = Object.entries(properties).map(
+    ([key, schema]) => `${key}${required.has(key) ? '' : '?'}: ${jsonTypeOf(schema)}`,
+  ).filter((signature) => !signature.startsWith('children'));
+  const events = component.events.length > 0 ? `；事件: ${component.events.join(', ')}` : '';
+  return `${component.name}(${args.join(', ')}) — ${component.description}${events}`;
+}
+
+export function buildComponentCatalog(registry: ComponentRegistry): string {
+  return registry
+    .list()
+    .map((component) => formatComponentSignature(component))
+    .join('\n');
+}
+
+/** 组件签名，去掉描述，供组件索引这类紧凑目录使用 */
+export function compactComponentSignature(component: RegisteredComponent): string {
+  return formatComponentSignature(component).split(' — ')[0];
+}
+
+/** 按目录分组，保持注册顺序 */
+export function groupComponents(
+  registry: ComponentRegistry,
+): Map<string, RegisteredComponent[]> {
+  const groups = new Map<string, RegisteredComponent[]>();
+  for (const component of registry.list()) {
+    const name = component.group ?? '其他';
+    const list = groups.get(name);
+    if (list) list.push(component);
+    else groups.set(name, [component]);
+  }
+  return groups;
+}

@@ -894,7 +894,6 @@ public abstract class BaseAgent {
                 AgentExecutionRole.COORDINATOR, null, null)
                 .workerCatalog(effectiveWorkerCatalog)
                 .includeAgentDispatchGuidance(true)
-                .includeOpenUiProtocol(true)
                 .build();
         applyPromptBundle(PromptAssembler.assemble(assembly));
     }
