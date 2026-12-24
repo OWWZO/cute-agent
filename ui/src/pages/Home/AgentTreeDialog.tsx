@@ -188,7 +188,7 @@ export default function AgentTreeDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="flex max-w-[min(96vw,1500px)] flex-col gap-0 overflow-hidden rounded-3xl p-0 shadow-xl transition-[width,height] duration-[var(--duration-panel)] motion-reduce:transition-none sm:max-w-[min(96vw,1500px)]"
+        className="cute-agent-tree-dialog flex max-w-[min(96vw,1500px)] flex-col gap-0 overflow-hidden rounded-3xl p-0 shadow-xl sm:max-w-[min(96vw,1500px)]"
         style={{
           width: `min(calc(100vw - 2rem), ${dialogSize.width}px)`,
           height: `min(88vh, ${dialogSize.height}px)`,

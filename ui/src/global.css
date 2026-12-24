@@ -888,17 +888,6 @@ body {
     transform: translateY(-8px) scale(0.98);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .cute-command-dialog {
-    transition: opacity var(--duration-reduced) ease;
-  }
-  @starting-style {
-    .cute-command-dialog {
-      transform: none;
-    }
-  }
-}
-
 /* 退出短于进场：380ms 进场、150ms 退出（与浮层 layerExit 同档），
    命令面板等高频开/关不再粘。遮罩同步。 */
 .apple-dialog-enter[data-state="closed"],
@@ -906,6 +895,50 @@ body {
   --tw-duration: var(--duration-layer-exit);
   animation-duration: var(--duration-layer-exit);
   transition-duration: var(--duration-layer-exit);
+}
+/* Agent 树弹窗尺寸随树收缩：width/height 与 dialog 进场并入同一 transition。
+   此前写在 utilities 的 transition-[width,height] 被无 layer 的
+   .apple-dialog-enter 压掉，尺寸实际瞬跳、只有 opacity/transform 在过渡。 */
+.cute-agent-tree-dialog.apple-dialog-enter {
+  transition: opacity var(--duration-modal) var(--ease-spring),
+    transform var(--duration-modal) var(--ease-spring),
+    width var(--duration-panel) var(--ease-spring),
+    height var(--duration-panel) var(--ease-spring);
+}
+/* reduced-motion 进场收口必须与进场规则同为无 layer：此前写在 @layer base，
+   被无 layer 的 .apple-layer-enter/.apple-dialog-enter transition 压掉，
+   reduced 下仍缩放位移。浮层/dialog/命令面板只留 opacity 120ms，
+   Agent 树 width/height 同步瞬时到达。选择器特异性对齐各进场变体
+   （model-menu/tooltip/closed/data-side），否则变体规则仍会压过收口。 */
+@media (prefers-reduced-motion: reduce) {
+  .apple-layer-enter,
+  .apple-dialog-enter,
+  .cute-command-dialog,
+  .cute-model-menu.apple-layer-enter,
+  [data-slot="tooltip-content"].apple-layer-enter,
+  .apple-layer-enter[data-state="closed"],
+  .apple-dialog-enter[data-state="closed"],
+  .cute-agent-tree-dialog.apple-dialog-enter {
+    transition: opacity var(--duration-reduced) ease;
+  }
+  .apple-layer-enter[data-state="closed"],
+  .apple-dialog-enter[data-state="closed"],
+  .apple-dialog-overlay,
+  .apple-dialog-overlay[data-state="closed"] {
+    --tw-duration: var(--duration-reduced);
+    animation-duration: var(--duration-reduced);
+  }
+  @starting-style {
+    .apple-layer-enter,
+    .apple-layer-enter[data-side],
+    .cute-model-menu.apple-layer-enter[data-side="bottom"],
+    .cute-model-menu.apple-layer-enter[data-side="top"],
+    .apple-dialog-enter,
+    .cute-command-dialog {
+      opacity: 0;
+      transform: none;
+    }
+  }
 }
 .apple-material {
   background: var(--apple-material);
@@ -1022,13 +1055,8 @@ body {
     [role="tab"]:active {
       transform: none;
     }
-    .apple-layer-enter, .apple-dialog-enter {
-      transition: opacity var(--duration-reduced) ease;
-      transform: none;
-    }
-    @starting-style {
-      .apple-layer-enter { opacity: 0; transform: none; }
-    }
+    /* 浮层/dialog 的 reduced 进场收口在上方无 layer 区（与进场规则同层级），
+       写在这里会被无 layer 的 transition 压掉，不要再搬回来。 */
   }
 }
 @media (prefers-reduced-transparency: reduce) {

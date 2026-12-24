@@ -45,6 +45,32 @@ describe("浮层进场契约（动效批1）", () => {
     expect(globalCss).toContain("transform: translateY(-8px) scale(0.98);");
   });
 
+  it("reduced 进场收口在无 layer 区，只 opacity 120ms，不被进场 transition 压掉", () => {
+    const reducedAt = globalCss.indexOf(
+      ".cute-agent-tree-dialog.apple-dialog-enter {\n    transition: opacity var(--duration-reduced) ease;"
+    );
+    expect(reducedAt).toBeGreaterThan(-1);
+    // 收口块必须出现在 @layer base 之前（无 layer 区），且 starting 变体特异性对齐
+    expect(reducedAt).toBeLessThan(globalCss.indexOf("@layer base {\n  /* Native"));
+    expect(globalCss).toContain(
+      '.cute-model-menu.apple-layer-enter[data-side="bottom"],'
+    );
+    expect(globalCss).toContain(".apple-layer-enter[data-side],");
+    // @layer base 内不再留浮层 reduced 规则
+    const baseLayer = globalCss.slice(
+      globalCss.indexOf("@layer base {\n  /* Native")
+    );
+    expect(baseLayer).not.toContain(".apple-layer-enter, .apple-dialog-enter");
+  });
+
+  it("AgentTreeDialog width/height 过渡并入 dialog transition，reduced 瞬时到达", () => {
+    const source = read("../pages/Home/AgentTreeDialog.tsx");
+    expect(source).toContain("cute-agent-tree-dialog");
+    expect(source).not.toContain("transition-[width,height]");
+    expect(globalCss).toContain("width var(--duration-panel) var(--ease-spring),");
+    expect(globalCss).toContain("height var(--duration-panel) var(--ease-spring);");
+  });
+
   it("Dialog/AlertDialog 退出 zoom 与进场同档 .97，不再 .95", () => {
     for (const rel of [
       "../components/ui/dialog.tsx",
