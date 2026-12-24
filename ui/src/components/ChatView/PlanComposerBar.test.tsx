@@ -64,7 +64,10 @@ describe("PlanComposerBar ZCode approval dialog", () => {
       />
     );
 
-    expect(html).toBe("");
+    // dock 高度容器常驻（进出高度过渡的前提），但审批 UI 必须消失。
+    expect(html).not.toContain("需要权限");
+    expect(html).not.toContain("批准");
+    expect(html).toContain('data-content-key="empty"');
   });
 });
 

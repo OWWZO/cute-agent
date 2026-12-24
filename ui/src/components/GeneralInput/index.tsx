@@ -6,6 +6,7 @@ import React, {
   useState,
 } from "react";
 import { InlineError } from "@/components/ui/alert";
+import { HeightTransition } from "@/components/ui/height-transition";
 import {
   PromptInput,
   type PromptInputAttachmentsHandle,
@@ -811,6 +812,9 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
           onSubmit={handleSubmit}
         >
           <PromptInputBody>
+            {/* 附件区容器高度过渡：chip 增减/换行时输入框平滑长高，
+                不瞬跳顶版面（dock 高度容器，底边锚定）。 */}
+            <HeightTransition contentKey="attachments" animateHeightChanges>
             <PromptInputAttachments className="cute-composer-attachments px-3 pt-2.5 pb-0">
               {(file) => (
                 <UploadAttachmentChip
@@ -822,6 +826,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
                 />
               )}
             </PromptInputAttachments>
+            </HeightTransition>
 
             <PromptContextChips
               className="px-3 pt-2 pb-0"

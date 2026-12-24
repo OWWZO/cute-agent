@@ -1,7 +1,6 @@
 import { FC, memo, useId, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { DURATION, EASE_OUT, prefersReducedMotion } from "@/lib/motion";
 import { Expandable } from "@/components/ui/expandable";
+import { HeightTransition } from "@/components/ui/height-transition";
 import {
   CheckCircle2Icon,
   ChevronDownIcon,
@@ -63,7 +62,6 @@ const SessionTaskComposerBar: FC<SessionTaskComposerBarProps> = memo(
     );
     const [open, setOpen] = useState(false);
     const listId = useId();
-    const reduce = prefersReducedMotion();
     // 退场冻结最后一帧快照，避免任务清空后条先变空白。
     const lastSnapshotRef = useRef(snapshot);
     if (snapshot?.tasks.length) {
@@ -73,26 +71,26 @@ const SessionTaskComposerBar: FC<SessionTaskComposerBarProps> = memo(
       ? snapshot
       : lastSnapshotRef.current;
 
-    if (!displaySnapshot?.tasks.length) {
-      return null;
-    }
-
-    const { tasks, total, completed, inProgress } = displaySnapshot;
+    const { tasks, total, completed, inProgress } = displaySnapshot ?? {
+      tasks: [],
+      total: 0,
+      completed: 0,
+      inProgress: 0,
+    };
     const activeTask = tasks.find((task) => task.status === "in_progress");
     const progressPercent = total > 0 ? Math.round((completed / total) * 100) : 0;
     const summary = `${completed}/${total} 完成${
       inProgress > 0 ? ` · ${inProgress} 进行中` : ""
     }`;
 
+    // dock 高度容器：条进出高度过渡底边锚定，退场留快照交叉淡出。
     return (
-      <AnimatePresence initial={false}>
+      <HeightTransition
+        contentKey={snapshot?.tasks.length ? "task-bar" : "empty"}
+      >
         {snapshot?.tasks.length ? (
-          <motion.div
-            key="session-task-bar"
-            className="cute-composer-bar-enter mb-2 overflow-hidden rounded-xl bg-chat-surface/95 shadow-sm"
-            exit={{ opacity: 0, y: reduce ? 0 : -4 }}
-            transition={{ duration: reduce ? 0 : DURATION.layerExit, ease: EASE_OUT }}
-          >
+          <div className="pb-2">
+          <div className="overflow-hidden rounded-xl bg-chat-surface/95 shadow-sm">
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
@@ -171,9 +169,10 @@ const SessionTaskComposerBar: FC<SessionTaskComposerBarProps> = memo(
             ))}
           </ul>
         </Expandable>
-          </motion.div>
+          </div>
+          </div>
         ) : null}
-      </AnimatePresence>
+      </HeightTransition>
     );
   }
 );

@@ -12,6 +12,7 @@ import {
 import { motion } from "motion/react";
 import { Spinner } from "@/components/ui/spinner";
 import { Expandable } from "@/components/ui/expandable";
+import { HeightTransition } from "@/components/ui/height-transition";
 import { SPRING_GENTLE } from "@/lib/motion";
 import { useDoneHold } from "@/hooks/useDoneHold";
 import GeneralInput from "@/components/GeneralInput";
@@ -2578,6 +2579,18 @@ const ChatView: CuteType.FC<Props> = (props) => {
           </div>
         </div>
       ) : null}
+      {/* HITL 与 composer 互换：高度过渡底边锚定 + 交叉淡入。
+          审批时 composer 立刻卸载不许发消息，旧 composer 不留
+          快照（keepExiting 拒绝），只过渡高度并淡入 HITL。 */}
+      <HeightTransition
+        contentKey={
+          hitlDockSlot === "composer"
+            ? "composer"
+            : `${hitlDockSlot}:${effectiveHitlModel?.identity ?? ""}`
+        }
+        keepExiting={(previousKey) => previousKey !== "composer"}
+      >
+      <>
       {effectiveHitlModel ? (
         <div
           className="mb-1 flex flex-wrap items-center gap-2 px-1"
@@ -2701,6 +2714,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
           </motion.div>
         </>
       )}
+      </>
+      </HeightTransition>
     </>
   );
 

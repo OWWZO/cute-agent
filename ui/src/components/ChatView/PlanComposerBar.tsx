@@ -1,6 +1,5 @@
 import { FC, memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { DURATION, EASE_OUT, prefersReducedMotion } from "@/lib/motion";
+import { HeightTransition } from "@/components/ui/height-transition";
 import { Spinner, SpinnerSlot } from "@/components/ui/spinner";
 import { ChevronUpIcon, InfoIcon, MinusIcon } from "lucide-react";
 import { toast } from "sonner";
@@ -48,7 +47,6 @@ const PlanComposerBar: FC<PlanComposerBarProps> = memo(
       [approval, structuredPlan]
     );
 
-    const reduce = prefersReducedMotion();
     // 退场冻结最后一个模型，避免审批结束瞬间先空白再消失。
     const lastModelRef = useRef(model);
     if (model) {
@@ -56,18 +54,20 @@ const PlanComposerBar: FC<PlanComposerBarProps> = memo(
     }
     const displayModel = model ?? lastModelRef.current;
 
+    // dock 高度容器：计划条进出/换一份计划时高度过渡 + 交叉淡入，
+    // 退场快照 inert 不可点，审批按钮不会在淡出期间被误触。
     return (
-      <AnimatePresence initial={false}>
+      <HeightTransition
+        contentKey={
+          model && displayModel
+            ? `plan:${displayModel.source}:${displayModel.approvalId || ""}`
+            : "empty"
+        }
+      >
         {model && displayModel ? (
-          <motion.div
-            key={displayModel.approvalId || displayModel.source}
-            exit={{ opacity: 0, y: reduce ? 0 : -4 }}
-            transition={{ duration: reduce ? 0 : DURATION.layerExit, ease: EASE_OUT }}
-          >
-            <PlanComposerBarInner model={displayModel} loading={loading} />
-          </motion.div>
+          <PlanComposerBarInner model={displayModel} loading={loading} />
         ) : null}
-      </AnimatePresence>
+      </HeightTransition>
     );
   }
 );
@@ -375,7 +375,8 @@ const PlanComposerBarInner: FC<{
 
   // structured_plan：轻量折叠条，不伪装审批卡
   return (
-    <div className="cute-composer-bar-enter mb-2 overflow-hidden rounded-[18px] border border-card-border bg-card">
+    <div className="pb-2">
+    <div className="overflow-hidden rounded-[18px] border border-card-border bg-card">
       <button
         type="button"
         onClick={() => setMinimized((v) => !v)}
@@ -407,6 +408,7 @@ const PlanComposerBarInner: FC<{
           </pre>
         </div>
       ) : null}
+    </div>
     </div>
   );
 });

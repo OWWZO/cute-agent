@@ -1,11 +1,12 @@
 import { FC, memo, useEffect, useId, useRef, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { Expandable } from "@/components/ui/expandable";
+import { HeightTransition } from "@/components/ui/height-transition";
 import { ChevronDownIcon, PencilIcon, PlayIcon, RotateCcwIcon, Rows3Icon, XIcon } from "lucide-react";
 import { toast } from "sonner";
 import { toastErrorWithRetry } from "@/lib/toastActions";
 import { AnimatePresence, motion } from "motion/react";
-import { DURATION, EASE_OUT, prefersReducedMotion } from "@/lib/motion";
+import { DURATION, EASE_OUT } from "@/lib/motion";
 
 import type { ConversationSessionState } from "@/conversation/protocol/rows";
 import { sessionInboxApi } from "@/services/sessionInbox";
@@ -68,7 +69,6 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
   const cancelTimersRef = useRef<Map<string, number>>(new Map());
   const [nowMs, setNowMs] = useState(() => Date.now());
   const listId = useId();
-  const reduce = prefersReducedMotion();
   const items = queue?.items ?? [];
   // 退场时冻结最后一帧内容，避免队列清空后条先变空白再消失。
   const lastItemsRef = useRef(items);
@@ -224,15 +224,12 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
     }
   };
 
+  // dock 高度容器：条进出高度过渡底边锚定，退场留快照交叉淡出。
   return (
-    <AnimatePresence initial={false}>
+    <HeightTransition contentKey={items.length ? "queue-bar" : "empty"}>
       {items.length ? (
-        <motion.div
-          key="session-queue-bar"
-          className="cute-composer-bar-enter mb-2 overflow-hidden rounded-xl bg-chat-surface/95 shadow-sm"
-          exit={{ opacity: 0, y: reduce ? 0 : -4 }}
-          transition={{ duration: reduce ? 0 : DURATION.layerExit, ease: EASE_OUT }}
-        >
+        <div className="pb-2">
+        <div className="overflow-hidden rounded-xl bg-chat-surface/95 shadow-sm">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
@@ -378,9 +375,10 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
           </AnimatePresence>
         </div>
       </Expandable>
-        </motion.div>
+        </div>
+        </div>
       ) : null}
-    </AnimatePresence>
+    </HeightTransition>
   );
 });
 
