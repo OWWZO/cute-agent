@@ -1,7 +1,21 @@
-import { useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FadeImage, isImageSrcLoaded, markImageSrcLoaded } from "@/components/ui/fade-image";
 import { cn } from "@/lib/utils";
+
+
+/**
+ * 放大进出场的 transform-origin：对准缩略图中心。
+ * 入参是缩略图中心（视口坐标）与 Dialog 内容盒，返回相对内容盒
+ * 左上角的 px 原点；内容盒居中放大时，视觉上从缩略图位置长出来、
+ * 关闭时缩回原处，而不是永远从屏幕中心缩放。
+ */
+export function zoomTransformOrigin(
+  thumbCenter: { x: number; y: number },
+  contentRect: { left: number; top: number }
+): string {
+  return `${thumbCenter.x - contentRect.left}px ${thumbCenter.y - contentRect.top}px`;
+}
 
 interface ZoomableImageProps {
   src: string;
@@ -32,16 +46,25 @@ export function ZoomableImage({
   maskText = "点击放大",
 }: ZoomableImageProps) {
   const [open, setOpen] = useState(false);
+  const thumbRef = useRef<HTMLButtonElement>(null);
+  const thumbCenterRef = useRef<{ x: number; y: number } | null>(null);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const loaded = loadedSrc === src || isImageSrcLoaded(src);
 
   return (
     <>
       <button
+        ref={thumbRef}
         type="button"
         className={cn("group relative block cursor-zoom-in", className)}
         style={style}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          const rect = thumbRef.current?.getBoundingClientRect();
+          thumbCenterRef.current = rect
+            ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+            : null;
+          setOpen(true);
+        }}
         aria-label={maskText || alt}
       >
         {/* 宽度由外层 button 的 style 决定（Retina 素材要按物理像素折算），
@@ -80,7 +103,19 @@ export function ZoomableImage({
       </button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="w-fit max-w-[96vw] place-items-center border-0 bg-transparent p-0 shadow-none sm:max-w-[96vw]">
+        <DialogContent
+          ref={(node: HTMLDivElement | null) => {
+            // 挂载即测（首帧绘制前）：把进出场缩放原点对准缩略图中心。
+            const center = thumbCenterRef.current;
+            if (node && center) {
+              node.style.transformOrigin = zoomTransformOrigin(
+                center,
+                node.getBoundingClientRect()
+              );
+            }
+          }}
+          className="w-fit max-w-[96vw] place-items-center border-0 bg-transparent p-0 shadow-none sm:max-w-[96vw]"
+        >
           <DialogTitle className="sr-only">{alt}</DialogTitle>
           <FadeImage
             src={src}

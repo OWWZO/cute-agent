@@ -110,7 +110,7 @@ function ImagePreviewModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: reduce ? 0 : DURATION.layerExit, ease: EASE_OUT }}
+          transition={{ duration: reduce ? DURATION.reduced : DURATION.dropdown, ease: EASE_OUT }}
         >
       <button
         type="button"
@@ -128,7 +128,7 @@ function ImagePreviewModal({
             initial={{ opacity: 0, scale: reduce ? 1 : 0.98 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: reduce ? 1 : 0.98 }}
-            transition={{ duration: reduce ? 0 : DURATION.layerExit, ease: EASE_OUT }}
+            transition={{ duration: reduce ? DURATION.reduced : DURATION.dropdown, ease: EASE_OUT }}
           />
         </motion.div>
       ) : null}
@@ -184,6 +184,13 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
   const promptInputRef = useRef<HTMLInputElement>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const maskEditorRef = useRef<HTMLDivElement>(null);
+  // 编辑器退场冻结最后一张图，避免关闭瞬间先空白（与预览弹窗同法）。
+  const lastEditingImageRef = useRef(editingImage);
+  if (editingImage) {
+    lastEditingImageRef.current = editingImage;
+  }
+  const editorImage = editingImage ?? lastEditingImageRef.current;
+  const reduceMotion = prefersReducedMotion();
   useDrawerFocusTrap({
     active: Boolean(editingImage),
     containerRef: maskEditorRef,
@@ -539,23 +546,33 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
       </div>
 
 
-      {/* mask editor overlay */}
-      {editingImage && (
-        <div
+      {/* mask editor overlay：进出场 fade + 内容微缩放，
+          dropdown 220ms；reduced 只 opacity 120ms。 */}
+      <AnimatePresence initial={false}>
+      {editingImage && editorImage && (
+        <motion.div
+          key="mask-editor"
           ref={maskEditorRef}
           role="dialog"
           aria-modal="true"
           aria-label="编辑图片"
           tabIndex={-1}
           className="fixed inset-0 z-40 flex flex-col bg-black/80 outline-none"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{
+            duration: reduceMotion ? DURATION.reduced : DURATION.dropdown,
+            ease: EASE_OUT,
+          }}
         >
           <div className="flex items-center justify-between gap-4 bg-black/40 px-6 py-3 backdrop-blur-sm">
             <div className="flex items-center gap-3">
               <span className="text-ui-base font-normal text-white/90">
-                编辑 #{images.findIndex((i) => i.id === editingImage.id) + 1}
+                编辑 #{images.findIndex((i) => i.id === editorImage.id) + 1}
               </span>
               <span className="text-ui-sm text-white/50">
-                {editingImage.naturalWidth}×{editingImage.naturalHeight}
+                {editorImage.naturalWidth}×{editorImage.naturalHeight}
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -579,10 +596,19 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
           </div>
 
           <div className="flex flex-1 items-center justify-center overflow-auto p-6">
-            <div className="relative inline-block">
+            <motion.div
+              className="relative inline-block"
+              initial={{ opacity: 0, scale: reduceMotion ? 1 : 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: reduceMotion ? 1 : 0.98 }}
+              transition={{
+                duration: reduceMotion ? DURATION.reduced : DURATION.dropdown,
+                ease: EASE_OUT,
+              }}
+            >
               <img
                 ref={editorImageRef}
-                src={editingImage.objectUrl}
+                src={editorImage.objectUrl}
                 alt="编辑中"
                 draggable={false}
                 onLoad={refreshEditorLayout}
@@ -592,7 +618,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                 ref={maskCanvasRef}
                 className="absolute inset-0 cursor-crosshair rounded-md touch-none"
               />
-            </div>
+            </motion.div>
           </div>
 
           <div className="flex items-center justify-center gap-4 bg-black/40 px-6 py-3 backdrop-blur-sm">
@@ -639,8 +665,9 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
               <span className="min-w-[2ch] font-mono text-white">{brushSize}</span>
             </div>
           </div>
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       <ImagePreviewModal src={previewImage} onClose={() => setPreviewImage(null)} />
     </div>
