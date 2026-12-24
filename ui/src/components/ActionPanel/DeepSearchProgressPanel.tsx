@@ -1,6 +1,9 @@
 import { memo } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { ListTree } from "lucide-react";
+import { DeepSearchStageRail } from "@/components/DeepSearchProcess";
 import { Spinner } from "@/components/ui/spinner";
+import { DURATION, EASE_OUT, staggerDelay } from "@/lib/motion";
 import type { ToolDisplay } from "@/conversation/protocol/rows";
 
 type DeepSearchStage = NonNullable<
@@ -31,6 +34,7 @@ const DeepSearchProgressPanel = memo(function DeepSearchProgressPanel({
   query,
   queries,
 }: DeepSearchProgressPanelProps) {
+  const reduce = !!useReducedMotion();
   const items = [...new Set((queries ?? []).filter((item) => item.trim()))];
   const fallbackQuery = query?.trim();
   return (
@@ -52,23 +56,36 @@ const DeepSearchProgressPanel = memo(function DeepSearchProgressPanel({
             </p>
           </div>
         </div>
+        <div className="mt-5">
+          <DeepSearchStageRail stage={stage ?? "extend"} loading />
+        </div>
         {items.length > 0 ? (
           <div className="mt-6">
             <div className="mb-2 flex items-center gap-1.5 px-1 text-ui-sm font-normal text-chat-text-soft">
               <ListTree className="size-3.5" />
               <span>检索方向</span>
+              <span className="tabular-nums text-chat-text-muted">
+                {items.length} 个并行
+              </span>
             </div>
             <div className="divide-y divide-chat-border/40 overflow-hidden rounded-xl border border-chat-border/50 bg-chat-surface">
             {items.map((item, index) => (
-              <div
+              <motion.div
                 key={`${item}-${index}`}
+                initial={reduce ? false : { opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: reduce ? 0 : DURATION.base,
+                  delay: reduce ? 0 : staggerDelay(index),
+                  ease: EASE_OUT,
+                }}
                 className="flex min-w-0 items-center gap-2.5 px-3.5 py-2.5"
               >
                 <Spinner className="size-3.5 shrink-0 text-chat-text-muted" />
                 <span className="min-w-0 flex-1 truncate text-ui-sm text-chat-text">
                   {item}
                 </span>
-              </div>
+              </motion.div>
             ))}
             </div>
           </div>

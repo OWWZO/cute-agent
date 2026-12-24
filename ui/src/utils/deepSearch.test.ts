@@ -6,6 +6,8 @@ import {
   buildDeepSearchChapterWorkspaceModel,
   buildDeepSearchExtendMarkdown,
   buildDeepSearchResultItems,
+  deepSearchChapterIterationStats,
+  deepSearchDomainStats,
   formatDeepSearchQueryText,
   resolveDeepSearchActionText,
   resolveDeepSearchStage,
@@ -398,5 +400,43 @@ describe("deepSearch utils", () => {
       url: "https://example.com/a",
       publishedDate: "2026-12-18",
     });
+  });
+  it("域名统计按首次出现顺序并计数，非法 URL 跳过", () => {
+    expect(
+      deepSearchDomainStats([
+        "https://www.reuters.com/a",
+        "https://bloomberg.com/b",
+        "https://reuters.com/c",
+        "not a url ::",
+        "",
+      ])
+    ).toEqual([
+      { host: "reuters.com", count: 2 },
+      { host: "bloomberg.com", count: 1 },
+    ]);
+  });
+
+  it("章节迭代计数去重新增与筛除，无迭代时为 0 不编数", () => {
+    expect(
+      deepSearchChapterIterationStats({ title: "章" })
+    ).toEqual({ rounds: 0, addedSources: 0, droppedSources: 0 });
+    expect(
+      deepSearchChapterIterationStats({
+        title: "章",
+        iterations: [
+          {
+            round: 1,
+            gaps: [],
+            queries: [],
+            addedSources: [
+              { id: "s1", title: "甲", url: "https://a.com/1" },
+              { id: "s1", title: "甲", url: "https://a.com/1" },
+            ],
+            droppedSourceIds: ["x", "x"],
+            ops: [],
+          },
+        ],
+      })
+    ).toEqual({ rounds: 1, addedSources: 1, droppedSources: 1 });
   });
 });

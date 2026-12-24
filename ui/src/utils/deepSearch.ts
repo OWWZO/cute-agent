@@ -626,3 +626,64 @@ export function buildDeepSearchChapterWorkspaceModel(
       typeof task.summaryVersion === "number" ? task.summaryVersion : undefined,
   };
 }
+
+/** 来源 URL → 站点统计（按首次出现顺序，新站点追加在尾部便于亮起动画）。 */
+export function deepSearchDomainStats(
+  urls: string[]
+): { host: string; count: number }[] {
+  const order: string[] = [];
+  const counts = new Map<string, number>();
+  for (const raw of urls) {
+    const url = String(raw || "").trim();
+    if (!url) {
+      continue;
+    }
+    let host = "";
+    try {
+      host = new URL(url.startsWith("http") ? url : `https://${url}`).hostname
+        .replace(/^www\./, "")
+        .toLowerCase();
+    } catch {
+      host = "";
+    }
+    if (!host) {
+      continue;
+    }
+    if (!counts.has(host)) {
+      order.push(host);
+    }
+    counts.set(host, (counts.get(host) ?? 0) + 1);
+  }
+  return order.map((host) => ({ host, count: counts.get(host) ?? 0 }));
+}
+
+/**
+ * 章节迭代的真实计数：轮数、迭代新增来源（按 id/url 去重）、
+ * 筛除来源（droppedSourceIds 去重）。没有迭代数据时全为 0，
+ * 界面据此不展示，不拿总数冒充单章来源数。
+ */
+export function deepSearchChapterIterationStats(
+  chapter: DeepSearchChapterView
+): { rounds: number; addedSources: number; droppedSources: number } {
+  const iterations = chapter.iterations ?? [];
+  const added = new Set<string>();
+  const dropped = new Set<string>();
+  for (const iteration of iterations) {
+    for (const source of iteration.addedSources ?? []) {
+      const key = source.id || source.url;
+      if (key) {
+        added.add(key);
+      }
+    }
+    for (const id of iteration.droppedSourceIds ?? []) {
+      if (id) {
+        dropped.add(id);
+      }
+    }
+  }
+  return {
+    rounds: iterations.length,
+    addedSources: added.size,
+    droppedSources: dropped.size,
+  };
+}

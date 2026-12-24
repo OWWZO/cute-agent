@@ -48,6 +48,11 @@ describe("DeepSearchPreviewItem", () => {
     expect(html).not.toContain('data-testid="deep-search-timeline-summary"');
     expect(html).not.toContain("方向一");
     expect(html).not.toContain("来源一");
+    // 过程可视化只露站点域名与真实计数，不内联来源标题/正文
+    expect(html).toContain('data-testid="deep-search-stage-rail"');
+    expect(html).toContain('data-testid="deep-search-domains"');
+    expect(html).toContain("example.com");
+    expect(html).toContain("并行检索");
   });
 
   it("章节收进一个分组列表，只显示标题和一行状态", () => {
@@ -117,8 +122,11 @@ describe("DeepSearchPreviewItem", () => {
               sufficient: false,
               gaps: ["缺少数据"],
               queries: ["补搜"],
-              addedSources: [],
-              droppedSourceIds: [],
+              addedSources: [
+                { id: "s1", title: "来源甲", url: "https://a.example.com/1" },
+                { id: "s2", title: "来源乙", url: "https://b.example.com/2" },
+              ],
+              droppedSourceIds: ["old-1"],
               ops: [],
             },
             {
@@ -135,7 +143,11 @@ describe("DeepSearchPreviewItem", () => {
       ],
     });
 
-    expect(html).toContain("已迭代 2 轮");
+    expect(html).toContain("迭代 2 轮");
     expect(html).toContain("达到轮次上限");
+    expect(html).toContain("迭代新增 2 条来源");
+    expect(html).toContain("筛除 1 条");
+    expect(html).toContain('role="progressbar"');
+    expect(html).toContain('aria-valuenow="100"');
   });
 });
