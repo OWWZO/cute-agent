@@ -33,7 +33,7 @@ html:focus-within {
     animation: none !important;
   }
 
-  /* Collapsible reduced：高度动画停，状态瞬时到达（WAAPI 侧同样不启动）。 */
+  /* Collapsible reduced：高度动画停，状态瞬时到达（WAAPI 侧同样不启动、不装观察器）。 */
   .cute-collapsible-content {
     animation: none !important;
   }
@@ -249,48 +249,21 @@ button[class~="transition-colors"] {
 }
 
 /*
- * Collapsible 统一高度动画（2026-12-23 ④批）：规则挂在 ui/collapsible
- * 原语自带的类上，全站使用处同一套，修掉此前只有 .agent-step-timeline
- * 后代与 .chat-process-collapse 有动画、Plan 等处瞬切的作用域洞。
- * keyframes 不带 fill forwards（open 态）：播完回到 height:auto，
- * 流式内容继续长高不被 --radix-collapsible-content-height 锁死。
- * 中途反向的可打断接管在 ui/collapsible.tsx 用 WAAPI 从当前高度过渡。
- * 时长走 --duration-* 镜像 token（真相源 lib/motion.ts DURATION）。
+ * Collapsible 高度动画单路径（动效批次 B，问题 5）：CSS 高度
+ * keyframes 已删，展开/收起只由 ui/collapsible.tsx 的一条 WAAPI
+ * 动画播（时长/曲线取 lib/motion.ts DURATION/EASE_SPRING_CSS，
+ * 与 Expandable 同角色）。这里只留静态规则：overflow 裁剪 +
+ * closed 落定态 0 高（消费方 forceMount 时收起后保持收起，
+ * WAAPI 收起动画在级联上压过静态 0 高从当前高度过渡到 0）。
+ * open 态不设高度，播完回 height:auto，流式长高直接跟随。
  */
 .cute-collapsible-content {
   overflow: hidden;
 }
 
-.cute-collapsible-content[data-state="open"] {
-  animation: cuteCollapsibleOpen var(--duration-dropdown) var(--ease-spring);
-}
-
 .cute-collapsible-content[data-state="closed"] {
   height: 0;
   opacity: 0;
-  animation: cuteCollapsibleClose var(--duration-base) var(--ease-spring) forwards;
-}
-
-@keyframes cuteCollapsibleOpen {
-  from {
-    height: 0;
-    opacity: 0;
-  }
-  to {
-    height: var(--radix-collapsible-content-height);
-    opacity: 1;
-  }
-}
-
-@keyframes cuteCollapsibleClose {
-  from {
-    height: var(--radix-collapsible-content-height);
-    opacity: 1;
-  }
-  to {
-    height: 0;
-    opacity: 0;
-  }
 }
 
 /*
