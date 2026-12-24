@@ -8,6 +8,8 @@ coverage/
 *.log
 .env
 .env.*
+!.env.example
+!.env.*.example
 
 ### IntelliJ IDEA ###
 .idea/modules.xml
@@ -66,19 +68,15 @@ Thumbs.db
 /.codex/
 /.specify/
 /.omo/
-/CLAUDE.md
-/AGENTS.md
 /PROMPT_CONTEXT_MEMORY_REARCH.md
 /specs/
 /openspec/
-/docs/
 
 # 敏感配置与本地运行文件不纳入版本控制
 /mcp-server-csdn/
 /Cute-agent-app/src/main/resources/*
 /Cute-agent-app/src/main/resources/application-dev.yml
 /Cute-agent-app/src/main/resources/application-test.yml
-/Cute-agent-app/src/main/resources/application-eval.yml
 /Cute-agent-app/src/main/resources/application-prod.yml.local
 /Cute-agent-app/src/main/resources/application-prod-local.yml
 
