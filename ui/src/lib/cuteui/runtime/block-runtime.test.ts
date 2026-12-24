@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import type { SandboxRender } from '../protocol';
+import { BlockController, BlockRuntimePool, type BlockTransport } from './block-runtime';
+
+function emptyRender(): SandboxRender {
+  return { view: { tag: 'Stack', props: {}, children: [] }, actions: [], diagnostics: [], collisions: [] };
+}
+
+class FakeTransport implements BlockTransport {
+  restored: string | null = null;
+  disposed = false;
+  loads: string[] = [];
+
+  constructor(private readonly id: number) {}
+
+  async load(code: string): Promise<SandboxRender> {
+    this.loads.push(code);
+    return emptyRender();
+  }
+  async dispatch(): Promise<SandboxRender> {
+    return emptyRender();
+  }
+  async applyShared(): Promise<SandboxRender> {
+    return emptyRender();
+  }
+  async snapshot(): Promise<string> {
+    return `snapshot-${this.id}`;
+  }
+  async restore(snapshot: string): Promise<void> {
+    this.restored = snapshot;
+  }
+  async dispose(): Promise<void> {
+    this.disposed = true;
+  }
+}
+
+describe('BlockRuntimePool', () => {
+  it('evicts the least recently used block and restores it on return', async () => {
+    const created: FakeTransport[] = [];
+    let clock = 0;
+    const pool = new BlockRuntimePool(
+      () => {
+        const transport = new FakeTransport(created.length + 1);
+        created.push(transport);
+        return transport;
+      },
+      2,
+      () => ++clock,
+    );
+
+    await pool.load('b1', 'code1', 'h1');
+    await pool.load('b2', 'code2', 'h2');
+    await pool.load('b3', 'code3', 'h3');
+
+    expect(pool.activeCount).toBe(2);
+    expect(created[0].disposed).toBe(true);
+    expect(created[1].disposed).toBe(false);
+
+    await pool.load('b1', 'code1', 'h1');
+    expect(created).toHaveLength(4);
+    expect(created[3].restored).toBe('snapshot-1');
+    expect(created[3].loads).toEqual(['code1', 'code1']);
+    expect(pool.activeCount).toBe(2);
+  });
+
+  it('reuses the same transport for repeated calls on the same block', async () => {
+    const created: FakeTransport[] = [];
+    const pool = new BlockRuntimePool(() => {
+      const transport = new FakeTransport(created.length + 1);
+      created.push(transport);
+      return transport;
+    }, 6);
+
+    await pool.load('b1', 'code1', 'h1');
+    await pool.dispatch('b1', 'handler', {}, 'h1');
+    await pool.load('b1', 'code2', 'h2');
+    expect(created).toHaveLength(1);
+    expect(created[0].loads).toEqual(['code1', 'code2']);
+  });
+
+  it('drop disposes the transport and forgets its snapshot', async () => {
+    const created: FakeTransport[] = [];
+    const pool = new BlockRuntimePool(() => {
+      const transport = new FakeTransport(created.length + 1);
+      created.push(transport);
+      return transport;
+    }, 1);
+
+    await pool.load('b1', 'code1', 'h1');
+    await pool.load('b2', 'code2', 'h2');
+    await pool.drop('b1');
+    await pool.load('b1', 'code1', 'h1');
+    expect(created[2].restored).toBeNull();
+  });
+});
+
+describe('BlockController', () => {
+  it('keeps the last valid view when a newer version fails', async () => {
+    let nextRender: SandboxRender = emptyRender();
+    const transport: BlockTransport = {
+      load: async () => nextRender,
+      dispatch: async () => nextRender,
+      applyShared: async () => nextRender,
+      snapshot: async () => '{}',
+      restore: async () => undefined,
+      dispose: async () => undefined,
+    };
+    const pool = new BlockRuntimePool(() => transport, 2);
+    const controller = new BlockController(pool, 'b1');
+
+    const first = await controller.publish('code1', 'h1');
+    expect(first).toEqual({ published: true, version: 1 });
+    const goodView = controller.view;
+
+    nextRender = {
+      view: null,
+      actions: [],
+      diagnostics: [{ phase: 'runtime', errorType: 'runtime', message: 'boom' }],
+      collisions: [],
+    };
+    const failed = await controller.publish('code2', 'h2');
+    expect(failed).toEqual({ published: false, version: 1 });
+    expect(controller.view).toBe(goodView);
+    expect(controller.diagnostics[0].message).toBe('boom');
+
+    nextRender = emptyRender();
+    const recovered = await controller.publish('code3', 'h3');
+    expect(recovered).toEqual({ published: true, version: 2 });
+  });
+});

@@ -11,6 +11,7 @@ import org.wwz.ai.application.agent.conversation.SessionTitleApplicationService;
 import org.wwz.ai.application.agent.query.mapper.AgentExecutionCommandMapper;
 import org.wwz.ai.domain.agent.adapter.port.BackgroundTaskCompletionEvent;
 import org.wwz.ai.domain.agent.adapter.port.BackgroundTaskWakePort;
+import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerWriteRepository;
 import org.wwz.ai.domain.agent.ledger.AgentExecutionRecorder;
@@ -64,6 +65,52 @@ public class GptQueryApplicationServiceTest {
         Assert.assertTrue(result.isAccepted());
         // 幂等命中不能注册/派发第二轮；注册表为空即证明没有走 begin + scheduleDispatch。
         Assert.assertTrue(registry.find("request-1").isEmpty());
+    }
+
+    @Test
+    public void promptBindingMigratesLegacyUiProtocolSnapshot() throws Exception {
+        GptQueryApplicationService service = new GptQueryApplicationService();
+        IExecutionLedgerWriteRepository writeRepository =
+                Mockito.mock(IExecutionLedgerWriteRepository.class);
+        SubAgentRegistry subAgentRegistry = Mockito.mock(SubAgentRegistry.class);
+        Mockito.when(subAgentRegistry.find("general-purpose")).thenReturn(Optional.of(
+                SubAgentDefinition.builder()
+                        .agentType("general-purpose")
+                        .systemPrompt("通用助手")
+                        .allowedTools(Set.of("*"))
+                        .build()));
+        CuteConfig config = new CuteConfig();
+        config.setUiProtocol("cuteui");
+        setField(service, "executionLedgerWriteRepository", writeRepository);
+        setField(service, "subAgentRegistry", subAgentRegistry);
+        setField(service, "cuteConfig", config);
+
+        DialogueSession session = DialogueSession.builder()
+                .sessionId("session-protocol")
+                .userId("user-1")
+                .sessionKind("conversation")
+                .runCount(1)
+                .collaborationMode("normal")
+                .promptSnapshot("base\n" + AgentPrompt.OPENUI_PROTOCOL_MARKER)
+                .promptVersion("v1")
+                .promptHash("hash")
+                .build();
+        AgentExecutionCommand request = AgentExecutionCommand.builder().build();
+
+        Method method = GptQueryApplicationService.class.getDeclaredMethod(
+                "applyPromptBinding", DialogueSession.class, AgentExecutionCommand.class);
+        method.setAccessible(true);
+        method.invoke(service, session, request);
+
+        Assert.assertTrue(request.getPromptSnapshot().contains(AgentPrompt.CUTEUI_PROTOCOL_MARKER));
+        Assert.assertFalse(request.getPromptSnapshot().contains(AgentPrompt.OPENUI_PROTOCOL_MARKER));
+        Mockito.verify(writeRepository).updateSessionRuntimeBinding(
+                Mockito.eq("session-protocol"),
+                Mockito.eq("general-purpose"),
+                Mockito.eq("normal"),
+                Mockito.anyString(),
+                Mockito.anyString(),
+                Mockito.contains(AgentPrompt.CUTEUI_PROTOCOL_MARKER));
     }
 
     @Test

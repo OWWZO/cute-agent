@@ -1,7 +1,10 @@
 package org.wwz.ai.domain.agent.runtime.tool.common.openui;
 
 import lombok.extern.slf4j.Slf4j;
+import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.cuteui.CuteUiResources;
+import org.wwz.ai.domain.agent.runtime.prompt.UiProtocolMode;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
@@ -26,7 +29,7 @@ import java.util.Map;
 public class GetUiComponentsTool implements BaseTool {
 
     public static final String ALREADY_LOADED_OBSERVATION =
-            "本会话已加载过 OpenUI 组件目录，内容未变化，请复用之前的目录。";
+            "本会话已加载过 UI 组件目录，内容未变化，请复用之前的目录。";
 
     private final OpenUiCatalogLoadStateStore loadStateStore;
 
@@ -50,7 +53,7 @@ public class GetUiComponentsTool implements BaseTool {
 
     @Override
     public String getDescription() {
-        return "Index the openui-lang components and @functions beyond the core set in your system prompt. "
+        return "Index the interactive UI components beyond the core set in your system prompt. "
                 + "Call it with no arguments to get a compact index (name + one-line signature). "
                 + "If one signature is enough, write the program directly. "
                 + "For full definitions pass { names: [...] }, { category: \"<group>\" } or { query: \"...\" }. "
@@ -85,11 +88,14 @@ public class GetUiComponentsTool implements BaseTool {
         String query = text(params.get("query"));
         String category = text(params.get("category"));
         List<String> names = stringList(params.get("names"));
+        UiProtocolMode mode = protocolMode(context);
         try {
             if (query == null && category == null && names.isEmpty()) {
-                return indexPayload(context);
+                return indexPayload(context, mode);
             }
-            String catalog = OpenUiResources.componentsCatalog();
+            String catalog = mode == UiProtocolMode.CUTEUI
+                    ? CuteUiResources.componentsCatalog()
+                    : OpenUiResources.componentsCatalog();
             String subset = select(catalog, query, category, names);
             if (subset.isBlank()) {
                 return ToolResultPayload.failureFrom(
@@ -105,9 +111,11 @@ public class GetUiComponentsTool implements BaseTool {
         }
     }
 
-    private Object indexPayload(AgentContext context) {
+    private Object indexPayload(AgentContext context, UiProtocolMode mode) {
         // 纯文本索引：llmData 是 String 时序列化器原样返回，保留换行，模型读起来和提示词一致。
-        String index = OpenUiResources.componentsIndex();
+        String index = mode == UiProtocolMode.CUTEUI
+                ? CuteUiResources.componentsIndex()
+                : OpenUiResources.componentsIndex();
         if (context == null) {
             return fullPayload(index);
         }
@@ -119,6 +127,20 @@ public class GetUiComponentsTool implements BaseTool {
         context.setLoadedOpenUiCatalogVersion(version);
         loadStateStore.persist(context, version);
         return fullPayload(index);
+    }
+
+    private static UiProtocolMode protocolMode(AgentContext context) {
+        if (context == null) {
+            return UiProtocolMode.OPENUI;
+        }
+        UiProtocolMode configured = UiProtocolMode.OPENUI;
+        if (context.getRuntimeDependencies() != null) {
+            CuteConfig config = context.getRuntimeDependencies().getCuteConfig();
+            if (config != null) {
+                configured = config.getUiProtocolMode();
+            }
+        }
+        return UiProtocolMode.fromPrompt(context.getResolvedSystemPrompt(), configured);
     }
 
     /**

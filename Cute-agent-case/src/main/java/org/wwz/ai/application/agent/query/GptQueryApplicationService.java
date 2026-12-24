@@ -19,6 +19,7 @@ import org.wwz.ai.application.agent.authorization.SessionOwnershipDeniedExceptio
 import org.wwz.ai.application.agent.conversation.SessionTitleApplicationService;
 import org.wwz.ai.application.agent.query.mapper.AgentExecutionCommandMapper;
 import org.wwz.ai.domain.agent.adapter.port.BackgroundTaskWakePort;
+import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.ledger.AgentExecutionRecorder;
 import org.wwz.ai.domain.agent.ledger.ExecutionLedgerRunSupport;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
@@ -44,6 +45,7 @@ import org.wwz.ai.domain.agent.runtime.prompt.AgentExecutionRole;
 import org.wwz.ai.domain.agent.runtime.prompt.PromptAssembler;
 import org.wwz.ai.domain.agent.runtime.prompt.PromptAssemblyContext;
 import org.wwz.ai.domain.agent.runtime.prompt.PromptBundle;
+import org.wwz.ai.domain.agent.runtime.prompt.UiProtocolMode;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentDefinition;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
 import org.wwz.ai.types.agent.config.AgentExecutorNames;
@@ -71,6 +73,9 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
 
     @Resource
     private LlmModelCatalog llmModelCatalog;
+
+    @Resource
+    private CuteConfig cuteConfig;
 
     @Resource
     private IAgentDispatchService agentDispatchService;
@@ -463,7 +468,10 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
         String snapshot = StringUtils.trimToNull(session.getPromptSnapshot());
         String version = session.getPromptVersion();
         String hash = session.getPromptHash();
-        if (snapshot == null) {
+        UiProtocolMode configuredUiProtocol = configuredUiProtocol();
+        boolean protocolChanged =
+                !subAgent && UiProtocolMode.protocolChanged(snapshot, configuredUiProtocol);
+        if (snapshot == null || protocolChanged) {
             SubAgentDefinition definition = effectiveMode.isCluster() || subAgentRegistry == null
                     ? null
                     : subAgentRegistry.require(agentKey);
@@ -478,7 +486,7 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
                             ? PromptAssembler.formatWorkerCatalog(subAgentRegistry.list())
                             : null)
                     .includeAgentDispatchGuidance(true)
-                    .includeOpenUiProtocol(!subAgent)
+                    .uiProtocol(subAgent ? UiProtocolMode.NONE : configuredUiProtocol)
                     .includeMemoryGuidance(false)
                     .build());
             snapshot = bundle.systemPrompt();
@@ -499,6 +507,10 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
         request.setAgentType(effectiveMode.isCluster() && !subAgent
                 ? AgentType.PLAN_SOLVE.getValue()
                 : AgentType.REACT.getValue());
+    }
+
+    private UiProtocolMode configuredUiProtocol() {
+        return cuteConfig == null ? UiProtocolMode.OPENUI : cuteConfig.getUiProtocolMode();
     }
 
     /**

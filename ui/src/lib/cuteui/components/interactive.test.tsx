@@ -1,0 +1,146 @@
+// @vitest-environment jsdom
+
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ViewTree } from '@/components/cuteui/ViewTree';
+import type { JsonValue, ViewNode } from '@/lib/cuteui/protocol';
+import { componentRegistry } from '../component-registry';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+function setInputValue(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    'value',
+  )?.set;
+  setter?.call(input, value);
+}
+
+async function mount(node: ViewNode, onEvent = vi.fn<(id: string, event: JsonValue) => void>()) {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(<ViewTree node={node} onEvent={onEvent} />);
+  });
+  return {
+    container,
+    onEvent,
+    async rerender(next: ViewNode) {
+      await act(async () => {
+        root.render(<ViewTree node={next} onEvent={onEvent} />);
+      });
+    },
+    async unmount() {
+      await act(async () => root.unmount());
+    },
+  };
+}
+
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+describe('interactive cute-ui components', () => {
+  it('registers the interactive form and layout batch', () => {
+    expect(componentRegistry.names()).toEqual(
+      expect.arrayContaining([
+        'FormControl',
+        'RadioGroup',
+        'CheckBoxGroup',
+        'DatePicker',
+        'Tabs',
+        'Accordion',
+        'Modal',
+        'EditableTable',
+      ]),
+    );
+  });
+
+  it('renders only the selected tab panel', () => {
+    const node: ViewNode = {
+      tag: 'Tabs',
+      props: { value: 'a', items: [{ value: 'a', label: '第一页' }, { value: 'b', label: '第二页' }] },
+      children: [
+        { tag: 'Text', props: {}, children: ['内容 A'] },
+        { tag: 'Text', props: {}, children: ['内容 B'] },
+      ],
+    };
+    const html = renderToStaticMarkup(<ViewTree node={node} />);
+    expect(html).toContain('内容 A');
+    expect(html).not.toContain('内容 B');
+  });
+
+  it('sends the selected tab value back to the sandbox', async () => {
+    const view = await mount({
+      tag: 'Tabs',
+      props: { value: 'a', items: [{ value: 'a', label: '第一页' }, { value: 'b', label: '第二页' }] },
+      children: [
+        { tag: 'Text', props: {}, children: ['A'] },
+        { tag: 'Text', props: {}, children: ['B'] },
+      ],
+      handlers: { onChange: 'h:tabs:onChange' },
+    });
+    const second = [...view.container.querySelectorAll('button')].find(
+      (button) => button.textContent === '第二页',
+    );
+    await act(async () => second?.click());
+    expect(view.onEvent).toHaveBeenCalledWith('h:tabs:onChange', { value: 'b' });
+    await view.unmount();
+  });
+
+  it('toggles multiple checkbox values', async () => {
+    const view = await mount({
+      tag: 'CheckBoxGroup',
+      props: {
+        value: ['a'],
+        options: [
+          { value: 'a', label: '甲' },
+          { value: 'b', label: '乙' },
+        ],
+      },
+      children: [],
+      handlers: { onChange: 'h:check:onChange' },
+    });
+    const inputs = [...view.container.querySelectorAll<HTMLInputElement>('input')];
+    await act(async () => inputs[1].click());
+    expect(view.onEvent).toHaveBeenCalledWith('h:check:onChange', { values: ['a', 'b'] });
+    await view.unmount();
+  });
+
+  it('emits updated editable table rows', async () => {
+    const view = await mount({
+      tag: 'EditableTable',
+      props: {
+        columns: [{ key: 'name', label: '名称', type: 'text' }],
+        rows: [{ name: '旧值' }],
+      },
+      children: [],
+      handlers: { onChange: 'h:table:onChange' },
+    });
+    const input = view.container.querySelector<HTMLInputElement>('input')!;
+    await act(async () => {
+      setInputValue(input, '新值');
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, data: '新值' }));
+    });
+    expect(view.onEvent).toHaveBeenCalledWith('h:table:onChange', {
+      rows: [{ name: '新值' }],
+    });
+    await view.unmount();
+  });
+
+  it('closes an open modal from its close button', async () => {
+    const view = await mount({
+      tag: 'Modal',
+      props: { title: '编辑资料', open: true },
+      children: [{ tag: 'Text', props: {}, children: ['弹窗内容'] }],
+      handlers: { onClose: 'h:modal:onClose' },
+    });
+    expect(view.container.textContent).toContain('编辑资料');
+    await act(async () => view.container.querySelector<HTMLButtonElement>('button')?.click());
+    expect(view.onEvent).toHaveBeenCalledWith('h:modal:onClose', {});
+    await view.unmount();
+  });
+});

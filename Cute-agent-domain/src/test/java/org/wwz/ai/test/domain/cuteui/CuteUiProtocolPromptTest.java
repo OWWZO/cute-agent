@@ -1,0 +1,76 @@
+package org.wwz.ai.test.domain.cuteui;
+
+import org.junit.Assert;
+import org.junit.Test;
+import org.wwz.ai.domain.agent.runtime.cuteui.CuteUiResources;
+import org.wwz.ai.domain.agent.runtime.prompt.AgentPrompt;
+import org.wwz.ai.domain.agent.runtime.prompt.PromptAssembler;
+import org.wwz.ai.domain.agent.runtime.prompt.PromptAssemblyContext;
+import org.wwz.ai.domain.agent.runtime.prompt.UiProtocolMode;
+
+public class CuteUiProtocolPromptTest {
+
+    @Test
+    public void cuteUiPromptIsInjectedOnlyWhenSelected() {
+        String prompt = PromptAssembler.assemble(PromptAssemblyContext.builder()
+                .uiProtocol(UiProtocolMode.CUTEUI)
+                .build()).systemPrompt();
+
+        Assert.assertTrue(prompt.contains(AgentPrompt.CUTEUI_PROTOCOL_MARKER));
+        Assert.assertFalse(prompt.contains(AgentPrompt.OPENUI_PROTOCOL_MARKER));
+        Assert.assertTrue(prompt.contains("```cute-ui"));
+        Assert.assertTrue(prompt.contains("function Block()"));
+        Assert.assertTrue(prompt.contains("get_ui_components"));
+        Assert.assertFalse(prompt.contains("# generated from cuteui@"));
+    }
+
+    @Test
+    public void cuteUiProtocolInjectionIsIdempotent() {
+        String once = AgentPrompt.ensureCuteUiProtocol("base prompt");
+        String twice = AgentPrompt.ensureCuteUiProtocol(once);
+
+        Assert.assertEquals(once, twice);
+        Assert.assertEquals(1, countOccurrences(twice, AgentPrompt.CUTEUI_PROTOCOL_MARKER));
+    }
+
+    @Test
+    public void residentPromptKeepsExtendedComponentsOutOfSystemContext() {
+        String resident = CuteUiResources.residentPrompt();
+        String index = CuteUiResources.componentsIndex();
+        String catalog = CuteUiResources.componentsCatalog();
+
+        Assert.assertTrue(resident.contains("MetricCard("));
+        Assert.assertFalse(resident.contains("\nSegmentedControl("));
+        Assert.assertTrue(index.contains("SegmentedControl("));
+        Assert.assertTrue(catalog.contains("SegmentedControl("));
+    }
+
+    @Test
+    public void protocolModeParsesConfigAndSessionMarker() {
+        Assert.assertEquals(UiProtocolMode.OPENUI, UiProtocolMode.parse("openui"));
+        Assert.assertEquals(UiProtocolMode.CUTEUI, UiProtocolMode.parse("cute-ui"));
+        Assert.assertEquals(UiProtocolMode.NONE, UiProtocolMode.parse("none"));
+        Assert.assertEquals(
+                UiProtocolMode.CUTEUI,
+                UiProtocolMode.fromPrompt(AgentPrompt.CUTEUI_PROTOCOL_MARKER, UiProtocolMode.OPENUI));
+        Assert.assertEquals(
+                UiProtocolMode.OPENUI,
+                UiProtocolMode.fromPrompt("plain", UiProtocolMode.OPENUI));
+        Assert.assertTrue(UiProtocolMode.protocolChanged(
+                AgentPrompt.OPENUI_PROTOCOL_MARKER, UiProtocolMode.CUTEUI));
+        Assert.assertTrue(UiProtocolMode.protocolChanged(
+                AgentPrompt.CUTEUI_PROTOCOL_MARKER, UiProtocolMode.OPENUI));
+        Assert.assertFalse(UiProtocolMode.protocolChanged(
+                "plain prompt", UiProtocolMode.CUTEUI));
+    }
+
+    private static int countOccurrences(String text, String needle) {
+        int count = 0;
+        int from = 0;
+        while ((from = text.indexOf(needle, from)) >= 0) {
+            count++;
+            from += needle.length();
+        }
+        return count;
+    }
+}
