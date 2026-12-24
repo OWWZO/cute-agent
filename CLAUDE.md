@@ -287,6 +287,12 @@ To run excluded tests individually, use `-Dtest=ClassName` with `-DskipTests=fal
 - Active development plans live in `docs/plans/active/`; completed or superseded plans live in `docs/plans/archive/`
 - Formal documentation starts at `docs/README.md`; before starting a task, follow `docs/AGENT-DOC-ENTRY.md`
 
+### specs/ 与 openspec/ 分工（两套都留、一起用，2026-12-24 架构降熵 P1 入库）
+
+- `specs/`：spec-kit 编号功能规格（`NNN-短横线描述/`，编号只增不改、不复用，索引见 `specs/README.md`），承载历史与新功能的完整规格（spec/plan/tasks/contracts 等），是已落地特性契约的真相源。
+- `openspec/`：变更提案流程，`openspec/changes/` 放未完成变更的提案（proposal/design/tasks，归档在 `changes/archive/`），`openspec/specs/` 为归档后的能力规格（当前为空，归档时填充）；`openspec/config.yaml` 为其配置。
+- 判据一句话：新需求若是独立功能、需要编号规格全套文档走 `specs/`，若是对已有能力的增量变更提案先走 `openspec/changes/`、落地归档后再沉淀为规格；两者不合并、不互相替代。
+
 ---
 
 ## Current Active Work
