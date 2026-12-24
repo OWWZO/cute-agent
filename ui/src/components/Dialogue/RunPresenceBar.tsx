@@ -1,21 +1,15 @@
 import type { FC } from "react";
-import { TriDotMark, type TriDotPhase } from "@/components/ui/TriDotMark";
+import { AnimatedOrb } from "@/components/chat/AnimatedOrb";
 
 type RunPresenceBarProps = {
   hint: string;
   compact?: boolean;
-  /** 三圆点队形阶段，缺省思考呼吸；调用方按真实状态传入。 */
-  phase?: TriDotPhase;
 };
 
 /**
  * 流式运行时的轻量存在感条：告诉用户 Agent 当前在哪一步，而不是只转圈。
  */
-const RunPresenceBar: FC<RunPresenceBarProps> = ({
-  hint,
-  compact = false,
-  phase = "thinking",
-}) => {
+const RunPresenceBar: FC<RunPresenceBarProps> = ({ hint, compact = false }) => {
   const text = hint.trim() || "处理中…";
 
   if (compact) {
@@ -25,7 +19,6 @@ const RunPresenceBar: FC<RunPresenceBarProps> = ({
         role="status"
         aria-live="polite"
       >
-        <TriDotMark phase={phase} size={18} />
         <span
           key={text}
           className="cute-stage-in thinking-shimmer truncate font-normal tracking-[0.02em]"
@@ -42,7 +35,7 @@ const RunPresenceBar: FC<RunPresenceBarProps> = ({
       role="status"
       aria-live="polite"
     >
-      <TriDotMark phase={phase} size={28} />
+      <AnimatedOrb size={28} />
       <div className="min-w-0">
         <div
           key={text}

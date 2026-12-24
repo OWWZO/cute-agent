@@ -10,11 +10,7 @@ type ThinkingMessageProps = {
  * tip 用于临时 status 文案（如“正在制定计划…”）。
  */
 const ThinkingMessage: FC<ThinkingMessageProps> = ({ tip }) => (
-  <RunPresenceBar
-    hint={tip?.trim() ? tip : "正在理解问题…"}
-    // tip 是真实 status 文案：明示制定计划时三点成列，其余思考呼吸。
-    phase={tip?.includes("计划") ? "planning" : "thinking"}
-  />
+  <RunPresenceBar hint={tip?.trim() ? tip : "正在理解问题…"} />
 );
 
 export default ThinkingMessage;

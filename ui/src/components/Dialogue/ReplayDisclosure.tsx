@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type FC } from "react";
 import { Spinner } from "@/components/ui/spinner";
-import { TriDotMark } from "@/components/ui/TriDotMark";
 import { ChevronRight } from "lucide-react";
 import { formatWorkDuration } from "@/lib/workDuration";
 import { cn } from "@/lib/utils";
@@ -12,9 +11,9 @@ export type ReplayRequestHandler = (
 /**
  * 状态文案表。
  *
- * 对齐 ZCode `AssistantHistoryStatus` 的文案口径（`已工作 30 分 48 秒` /
- * `已停止`），右侧跟展开箭头；成功终态与等待回答额外带三圆点品牌标记
- * （完成聚合勾 / 等待橙停），与运行态同一标识收口。
+ * 对齐 ZCode `AssistantHistoryStatus`：**这一行没有任何状态图标**，
+ * 只用文字表达状态（`已工作 30 分 48 秒` / `已停止`），右侧跟一个 16px 的
+ * 展开箭头。ZCode 的 `chat.history.*` 文案里也只有文字，没有 icon 位。
  */
 type ReplayStatusMeta = {
   label: string;
@@ -238,11 +237,6 @@ const ReplayDisclosure: FC<ReplayDisclosureProps> = (props) => {
         data-process-open={collapsible ? String(open) : undefined}
         className="group/history-message inline-flex max-w-full items-center gap-2 text-left text-ui-lg text-foreground-subtle focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] disabled:cursor-wait disabled:opacity-60"
       >
-        {status === "SUCCESS" ? (
-          <TriDotMark phase="done" size={18} />
-        ) : status === "WAITING_INPUT" ? (
-          <TriDotMark phase="waiting" size={18} />
-        ) : null}
         <span className="truncate tabular-nums">{label}</span>
         {isLoading ? (
           <Spinner
