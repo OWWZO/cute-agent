@@ -1,4 +1,6 @@
 import { Bot, RefreshCw, Unlink } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { listItemMotion } from "@/components/ui/content-swap";
 import { Spinner } from "@/components/ui/spinner";
 import { InlineError } from "@/components/ui/alert";
 import WorkspaceAdminHeader from "@/components/WorkspaceAdminHeader";
@@ -44,6 +46,7 @@ export default function ChannelAdmin({ embedded }: ChannelAdminProps) {
   } = useChannelBindings();
 
   const binding = mine?.binding ?? null;
+  const listItem = listItemMotion();
 
   const handleUnbind = () => {
     confirm({
@@ -68,13 +71,14 @@ export default function ChannelAdmin({ embedded }: ChannelAdminProps) {
       <div className="workspace-admin-body">
         <div className="workspace-admin-body-inner">
         <div className="mx-auto w-full max-w-[var(--container-reading)] space-y-4">
+          <AnimatePresence initial={false} mode="popLayout">
           {loading && !mine ? (
-            <div className="flex items-center gap-2 text-ui-base text-text-muted">
+            <motion.div key="loading" {...listItem()} className="flex items-center gap-2 text-ui-base text-text-muted">
               <Spinner className="size-4" />
               加载中…
-            </div>
+            </motion.div>
           ) : loadError && !mine ? (
-            <div className="rounded-xl border border-line bg-surface-raised">
+            <motion.div key="error" {...listItem()} className="rounded-xl border border-line bg-surface-raised">
               <EmptyState
                 icon={Bot}
                 title="绑定状态加载失败"
@@ -89,9 +93,9 @@ export default function ChannelAdmin({ embedded }: ChannelAdminProps) {
                   </Button>
                 }
               />
-            </div>
+            </motion.div>
           ) : binding ? (
-            <div className="rounded-xl border border-line bg-surface-raised p-5">
+            <motion.div key={`binding-${binding.appId}`} {...listItem()} className="rounded-xl border border-line bg-surface-raised p-5">
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
@@ -135,9 +139,9 @@ export default function ChannelAdmin({ embedded }: ChannelAdminProps) {
                 </div>
               </div>
 
-            </div>
+            </motion.div>
           ) : (
-            <div className="rounded-xl border border-line bg-surface-raised">
+            <motion.div key="empty" {...listItem()} className="rounded-xl border border-line bg-surface-raised">
               <EmptyState
                 icon={Bot}
                 title="还没有绑定机器人"
@@ -146,8 +150,9 @@ export default function ChannelAdmin({ embedded }: ChannelAdminProps) {
                   <Button onClick={() => void startBind()}>扫码绑定</Button>
                 }
               />
-            </div>
+            </motion.div>
           )}
+          </AnimatePresence>
         </div>
         </div>
       </div>

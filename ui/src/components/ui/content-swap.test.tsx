@@ -29,4 +29,10 @@ describe("ContentSwap（动效批5 共享 swap）", () => {
     expect(source).toContain("DURATION.reduced");
     expect(source).toContain("y: reduce ? 0 : 4");
   });
+
+  it("列表增删 props：layout position + stagger 封顶走 staggerDelay", () => {
+    expect(source).toContain("listItemMotion");
+    expect(source).toContain('"position"');
+    expect(source).toContain("staggerDelay(index)");
+  });
 });

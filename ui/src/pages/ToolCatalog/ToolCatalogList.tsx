@@ -1,4 +1,5 @@
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
+import { listItemMotion } from "@/components/ui/content-swap";
 import { SearchField } from "@/components/ui/search-field";
 import { HighlightText } from "@/components/ui/highlight-text";
 import { SPRING_SOFT, prefersReducedMotion } from "@/lib/motion";
@@ -87,6 +88,7 @@ export default function ToolCatalogList({
   onSelectTool,
 }: ToolCatalogListProps) {
   const reduce = prefersReducedMotion();
+  const listItem = listItemMotion();
   return (
     <div className="space-y-5">
       <section aria-label="工具筛选" className="space-y-3">
@@ -140,11 +142,13 @@ export default function ToolCatalogList({
         </div>
         {items.length > 0 ? (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,250px),1fr))] gap-3">
+            <AnimatePresence initial={false} mode="popLayout">
             {items.map((tool) => {
               const Icon = getToolCatalogIcon(tool.iconKey);
               return (
-                <button
+                <motion.button
                   key={tool.id}
+                  {...listItem()}
                   type="button"
                   aria-label={`打开工具 ${tool.title}${tool.requiresLogin === false ? "，无需登录" : ""}`}
                   onClick={() => onSelectTool(tool)}
@@ -170,12 +174,13 @@ export default function ToolCatalogList({
                     <span>{categoryLabels[tool.category]}</span>
                     <span>{getToolFunctionCount(tool)} 项功能</span>
                   </span>
-                </button>
+                </motion.button>
               );
             })}
+            </AnimatePresence>
           </div>
         ) : (
-          <div className="workspace-admin-dashed-empty">
+          <div className="workspace-admin-dashed-empty cute-empty-enter">
             <p>没有匹配的工具</p>
             {query.trim() || category !== "all" ? (
               <button

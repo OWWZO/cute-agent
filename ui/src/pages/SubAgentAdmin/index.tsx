@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
+import { AnimatePresence, motion } from "motion/react";
+import { listItemMotion } from "@/components/ui/content-swap";
 import { Bot, Plus, RefreshCcw, Trash2 } from "lucide-react";
 import {
   Select,
@@ -71,6 +73,7 @@ type SubAgentAdminProps = {
 const selectedDraftKey = (record: SubAgentDefinitionRecord) => record.agentKey;
 
 const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
+  const listItem = listItemMotion();
   const auth = useAuth();
   const readOnly = !isAdminUser(auth.user);
   const [items, setItems] = useState<SubAgentDefinitionRecord[]>([]);
@@ -407,7 +410,7 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
 
               <div className="workspace-admin-list" aria-busy={loading || undefined}>
                 {items.length === 0 && !loading && loadError ? (
-                  <div className="workspace-admin-empty" role="alert">
+                  <div className="workspace-admin-empty cute-empty-enter" role="alert">
                     <p>子 Agent 列表加载失败</p>
                     <p className="mt-1 text-ui-sm text-text-muted">{loadError}</p>
                     <Button
@@ -422,7 +425,7 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                     </Button>
                   </div>
                 ) : items.length === 0 && !loading ? (
-                  <div className="workspace-admin-empty">
+                  <div className="workspace-admin-empty cute-empty-enter">
                     <p>暂无自定义子 Agent</p>
                     <Button
                       type="button"
@@ -436,13 +439,15 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                     </Button>
                   </div>
                 ) : loading && items.length === 0 ? (
-                  <div className="workspace-admin-empty" role="status">
+                  <div className="workspace-admin-empty cute-empty-enter" role="status">
                     加载中…
                   </div>
                 ) : null}
+                <AnimatePresence initial={false} mode="popLayout">
                 {items.map((item) => (
-                  <button
+                  <motion.button
                     key={item.agentKey}
+                    {...listItem()}
                     type="button"
                     onClick={() => onSelect(item.agentKey)}
                     data-active={selectedKey === item.agentKey}
@@ -478,8 +483,9 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                         {item.status === 0 ? "禁用" : "启用"}
                       </span>
                     </span>
-                  </button>
+                  </motion.button>
                 ))}
+                </AnimatePresence>
               </div>
 
               <div className="workspace-admin-footer">

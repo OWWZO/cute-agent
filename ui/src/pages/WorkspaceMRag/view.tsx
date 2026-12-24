@@ -16,15 +16,11 @@ import type { KeyboardEvent, ReactNode } from "react";
 import MarkdownRenderer from "@/components/ActionPanel/MarkdownRenderer";
 import WorkspaceAdminHeader from "@/components/WorkspaceAdminHeader";
 import "@/styles/workspace-mrag.css";
-import {
-  StaggerContainer,
-  StaggerItem,
-} from "@/components/ai-elements/animated-message";
 import { motion, AnimatePresence } from "motion/react";
 import { DURATION, DURATION_PANEL, EASE_OUT, useEnterTransition } from "@/lib/motion";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ContentSwap } from "@/components/ui/content-swap";
+import { ContentSwap, listItemMotion } from "@/components/ui/content-swap";
 import { toastErrorOnce } from "@/lib/toastActions";
 import type {
   KnowledgeBase,
@@ -625,6 +621,7 @@ function SideDrawer(props: {
 export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
   const panelEnterTransition = useEnterTransition(DURATION_PANEL);
   const messageEnterTransition = useEnterTransition();
+  const listItem = listItemMotion();
   const {
     embedded,
     knowledgeBases,
@@ -1081,9 +1078,11 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
           </div>
         ) : (
           <div className="space-y-2">
-            {sessions.map((session) => (
-              <button
+            <AnimatePresence initial={false} mode="popLayout">
+            {sessions.map((session, index) => (
+              <motion.button
                 key={session.sessionId}
+                {...listItem(index)}
                 type="button"
                 onClick={() => onSelectSession(session.sessionId)}
                 className={cn(
@@ -1098,8 +1097,9 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                 <div className="mt-1 line-clamp-2 text-ui-sm leading-5 text-chat-text-soft">
                   {session.latestQuestion || "暂无问题"}
                 </div>
-              </button>
+              </motion.button>
             ))}
+            </AnimatePresence>
           </div>
         )}
       </SideDrawer>
@@ -1179,14 +1179,12 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
           ) : null}
 
           {knowledgeBases.length ? (
-            // key 用列表长度而非固定值：知识库增删后重挂一次，让 stagger
-            // 入场动画重新播放。子项各自用 kb.id 做 key，不受此影响。
-            <StaggerContainer
-              key={`kbs-${knowledgeBases.length}`}
-              staggerDelay={0.03}
-            >
-              {knowledgeBases.map((kb) => (
-                <StaggerItem key={kb.id}>
+            // key 稳定（kb.id）：增删只动增删项，不整表重挂重播；
+            // stagger 延迟经 listItem 封顶 0.24s。
+            <div>
+              <AnimatePresence initial={false} mode="popLayout">
+              {knowledgeBases.map((kb, index) => (
+                <motion.div key={kb.id} {...listItem(index)}>
                   <KnowledgeBaseItem
                     knowledgeBase={kb}
                     selected={kb.id === selectedKnowledgeBaseId}
@@ -1195,9 +1193,10 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                       setIsLibraryOpen(false);
                     }}
                   />
-                </StaggerItem>
+                </motion.div>
               ))}
-            </StaggerContainer>
+              </AnimatePresence>
+            </div>
           ) : knowledgeBasesLoading ? (
             <DrawerSkeletonRows label="正在加载知识源" />
           ) : (
@@ -1314,12 +1313,10 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
               />
             </div>
           ) : files.length ? (
-            <StaggerContainer
-              key={`files-${selectedKnowledgeBaseId}`}
-              staggerDelay={0.04}
-            >
-              {files.map((file) => (
-                <StaggerItem key={file.id}>
+            <div>
+              <AnimatePresence initial={false} mode="popLayout">
+              {files.map((file, index) => (
+                <motion.div key={file.id} {...listItem(index)}>
                   <FileRecordRow
                     file={file}
                     fullContentActive={
@@ -1328,9 +1325,10 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                     onOpenFullContent={onOpenFullContent}
                     onDelete={onDeleteFile}
                   />
-                </StaggerItem>
+                </motion.div>
               ))}
-            </StaggerContainer>
+              </AnimatePresence>
+            </div>
           ) : filesLoading ? (
             <DrawerSkeletonRows label="正在刷新文件" />
           ) : (

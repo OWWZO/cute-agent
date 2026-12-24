@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { SPRING_SOFT, useMotionConfig } from "@/lib/motion";
 import { SearchField } from "@/components/ui/search-field";
 import { HighlightText } from "@/components/ui/highlight-text";
 import { Spinner } from "@/components/ui/spinner";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ContentSwap } from "@/components/ui/content-swap";
+import { ContentSwap, listItemMotion } from "@/components/ui/content-swap";
 import { Blocks, FileText, FileArchive, Link2, MoreHorizontal, Plus, Pencil, Puzzle, RefreshCcw, Trash2, Upload } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { confirm } from "@/components/ui/confirm-dialog";
@@ -115,6 +115,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
   >("all");
   const [togglingMcpId, setTogglingMcpId] = useState<string | null>(null);
   const { reduce } = useMotionConfig();
+  const listItem = listItemMotion();
   const cached =
     capabilityCache?.readOnly === readOnly ? capabilityCache : null;
   const [skills, setSkills] = useState<SkillRow[]>(cached?.skills ?? []);
@@ -827,8 +828,9 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 {loading && skills.length === 0 ? (
                   <CapabilitySkeletonRows />
                 ) : null}
+                <AnimatePresence initial={false} mode="popLayout">
                 {filteredSkills.map((s) => (
-                  <div key={s.name} className="workspace-admin-resource-row">
+                  <motion.div key={s.name} {...listItem()} className="workspace-admin-resource-row">
                     <div className="workspace-admin-resource-main">
                       <span
                         className="workspace-admin-resource-icon"
@@ -881,8 +883,9 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
-                  </div>
+                  </motion.div>
                 ))}
+                </AnimatePresence>
                 {!loading && query.trim() && filteredSkills.length === 0 && skills.length > 0 ? (
                   <div className="workspace-admin-dashed-empty cute-empty-enter">
                     <p>没有匹配「{query.trim()}」的技能。</p>
@@ -962,8 +965,9 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 {loading && mcps.length === 0 ? (
                   <CapabilitySkeletonRows />
                 ) : null}
+                <AnimatePresence initial={false} mode="popLayout">
                 {filteredMcps.map((m) => (
-                  <div key={m.mcpId} className="workspace-admin-resource-row">
+                  <motion.div key={m.mcpId} {...listItem()} className="workspace-admin-resource-row">
                     <div className="workspace-admin-resource-main">
                       <span
                         className="workspace-admin-resource-icon"
@@ -1083,8 +1087,9 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </div>
-                  </div>
+                  </motion.div>
                 ))}
+                </AnimatePresence>
                 {!loading && query.trim() && filteredMcps.length === 0 && mcps.length > 0 ? (
                   <div className="workspace-admin-dashed-empty cute-empty-enter">
                     <p>没有匹配「{query.trim()}」的 MCP。</p>

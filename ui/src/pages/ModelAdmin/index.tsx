@@ -33,9 +33,9 @@ import { toast } from "sonner";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { SearchField } from "@/components/ui/search-field";
 import { HighlightText } from "@/components/ui/highlight-text";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ContentSwap } from "@/components/ui/content-swap";
+import { ContentSwap, listItemMotion } from "@/components/ui/content-swap";
 import { SPRING_SOFT, useMotionConfig } from "@/lib/motion";
 
 import { matchProviderId, PROVIDER_PRESETS, type ProviderPreset } from "./meta";
@@ -259,6 +259,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
     []
   );
   const { reduce } = useMotionConfig();
+  const listItem = listItemMotion();
 
   const apiMap = useMemo(() => {
     const map = new Map<string, LlmApiRecord>();
@@ -708,13 +709,15 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                 {loading && models.length === 0 ? (
                   <ModelSkeletonRows />
                 ) : null}
+                <AnimatePresence initial={false} mode="popLayout">
                 {filteredModels.map((m) => {
                   const active = modelKey(m) === selectedId;
                   const enabled = (m.status ?? 1) === 1;
                   const isFallback = isFallbackModelUsage(m.modelUsage);
                   return (
-                    <div
+                    <motion.div
                       key={modelKey(m)}
+                      {...listItem()}
                       data-active={active}
                       className="workspace-admin-model-item"
                     >
@@ -797,9 +800,10 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                           </Button>
                         </span>
                       </SimpleTooltip>
-                    </div>
+                    </motion.div>
                   );
                 })}
+                </AnimatePresence>
                 {!loading && query.trim() && filteredModels.length === 0 && models.length > 0 ? (
                   <div className="workspace-admin-empty cute-empty-enter">
                     <p>没有匹配「{query.trim()}」的模型</p>

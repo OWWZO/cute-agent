@@ -347,14 +347,19 @@ export function PromptInputAttachments({
   ...props
 }: PromptInputAttachmentsProps) {
   const attachments = usePromptInputAttachments();
+  const empty = attachments.files.length === 0;
 
-  if (!attachments.files.length) {
-    return null;
-  }
-
+  // 容器常驻（动效批5）：空时不卸载、高度归零，外层
+  // HeightTransition 才能测到 0↔一行 的高度变化双向过渡；
+  // 旧版 return null 让首个附件出现/末个移除时高度瞬跳。
   return (
     <div
-      className={cn("flex flex-wrap items-center gap-2 p-3 w-full", className)}
+      aria-hidden={empty || undefined}
+      className={cn(
+        "flex flex-wrap items-center gap-2 p-3 w-full",
+        className,
+        empty && "h-0 overflow-hidden p-0"
+      )}
       {...props}
     >
       <AnimatePresence initial={false} mode="popLayout">

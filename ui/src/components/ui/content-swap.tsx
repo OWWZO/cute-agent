@@ -3,7 +3,7 @@
 import * as React from "react"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
-import { DURATION, EASE_OUT } from "@/lib/motion"
+import { DURATION, EASE_OUT, prefersReducedMotion, staggerDelay } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 
 /**
@@ -48,4 +48,30 @@ export function ContentSwap({
       </AnimatePresence>
     </div>
   )
+}
+
+/**
+ * 管理列表增删动效（动效批5）：AnimatePresence mode="popLayout"
+ * 的子项统一 props——layout FLIP 补位 + fade/translateY(4px)
+ * 进出，feedback 160ms；reduced 去位移与 layout，只 opacity 120ms。
+ * 用法：const listItem = listItemMotion(); 子项 {...listItem()}，
+ * 需要交错进场时传 index，延迟经 staggerDelay 封顶 0.24s。
+ * 容器侧固定 <AnimatePresence initial={false} mode="popLayout">：
+ * 首帧不播（页面进场已承担），只播增删。
+ */
+export function listItemMotion() {
+  // 非 hook：有测试直调组件函数渲染，hook 在那条路径会炸；
+  // reduced 读 matchMedia 即可，进场时判定一次足够。
+  const reduce = prefersReducedMotion()
+  return (index?: number) => ({
+    layout: reduce ? (false as const) : ("position" as const),
+    initial: { opacity: 0, y: reduce ? 0 : 4 },
+    animate: { opacity: 1, y: 0 },
+    exit: { opacity: 0, y: reduce ? 0 : -4 },
+    transition: {
+      duration: reduce ? DURATION.reduced : DURATION.feedback,
+      delay: reduce || index === undefined ? 0 : staggerDelay(index),
+      ease: EASE_OUT,
+    },
+  })
 }
