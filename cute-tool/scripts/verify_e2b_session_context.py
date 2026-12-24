@@ -1,6 +1,6 @@
 """真实 E2B 沙箱验证：会话级 code context 隔离。
 
-对应 docs/plans/active/2026-11-25-e2b-session-context-isolation-plan.md 第一步。
+对应 docs/plans/archive/2026-11/2026-11-25-e2b-session-context-isolation-plan.md 第一步。
 只创建临时沙箱，不触碰业务代码和线上会话；结束时 kill 沙箱。
 """
 
