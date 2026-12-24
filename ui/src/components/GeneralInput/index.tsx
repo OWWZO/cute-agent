@@ -18,6 +18,7 @@ import {
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { Clock3, Zap } from "lucide-react";
 import {
   resolveAdjacentPromptPlaceholder,
   type PromptSelectionRequest,
@@ -898,30 +899,44 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
                 role="group"
                 aria-label="发送方式"
               >
-                <div className="flex items-center rounded-full border border-border p-1">
+                <div className="relative flex w-[200px] items-center rounded-full bg-surface-sunken p-[2px]">
+                  <span
+                    aria-hidden
+                    className="absolute inset-y-[2px] left-[2px] w-[calc(50%-2px)] rounded-full bg-surface-raised shadow-[0_1px_4px_rgba(0,0,0,0.12),0_0_0_0.5px_rgba(0,0,0,0.04)] transition-transform duration-[var(--duration-base)] [transition-timing-function:cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
+                    style={{
+                      transform:
+                        effectiveDeliveryMode === "queue"
+                          ? "translateX(100%)"
+                          : "translateX(0)",
+                    }}
+                  />
                   <button
                     type="button"
                     aria-pressed={effectiveDeliveryMode === "guide"}
                     disabled={hasAnyAsset || !onInject}
                     onClick={() => setDeliveryMode("guide")}
-                    className={
+                    className={cn(
+                      "relative z-10 flex flex-1 items-center justify-center gap-1 rounded-full px-3 py-1 text-ui-sm transition-colors duration-[var(--duration-base)] disabled:cursor-not-allowed disabled:opacity-40",
                       effectiveDeliveryMode === "guide"
-                        ? "rounded-full bg-brand px-3 py-1 text-ui-sm text-foreground-inverse disabled:opacity-50"
-                        : "rounded-full px-3 py-1 text-ui-sm text-foreground-subtle transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
-                    }
+                        ? "font-semibold text-foreground"
+                        : "text-foreground-subtle hover:text-foreground"
+                    )}
                   >
+                    <Zap className="size-3.5" strokeWidth={2} />
                     立即指导
                   </button>
                   <button
                     type="button"
                     aria-pressed={effectiveDeliveryMode === "queue"}
                     onClick={() => setDeliveryMode("queue")}
-                    className={
+                    className={cn(
+                      "relative z-10 flex flex-1 items-center justify-center gap-1 rounded-full px-3 py-1 text-ui-sm transition-colors duration-[var(--duration-base)]",
                       effectiveDeliveryMode === "queue"
-                        ? "rounded-full bg-brand px-3 py-1 text-ui-sm text-foreground-inverse"
-                        : "rounded-full px-3 py-1 text-ui-sm text-foreground-subtle transition-colors hover:text-foreground"
-                    }
+                        ? "font-semibold text-foreground"
+                        : "text-foreground-subtle hover:text-foreground"
+                    )}
                   >
+                    <Clock3 className="size-3.5" strokeWidth={2} />
                     本轮后排队
                   </button>
                 </div>
