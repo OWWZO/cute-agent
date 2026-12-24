@@ -175,14 +175,8 @@ export const McpToolCall = memo(function McpToolCall({
                   </span>
                 </CodeBlockTitle>
                 <CodeBlockActions>
-                  <CodeBlockWrapButton
-                    aria-label="自动换行"
-                    title="自动换行"
-                  />
-                  <CodeBlockCopyButton
-                    aria-label="复制结果"
-                    title="复制结果"
-                  />
+                  <CodeBlockWrapButton aria-label="自动换行" />
+                  <CodeBlockCopyButton aria-label="复制结果" />
                 </CodeBlockActions>
               </CodeBlockHeader>
             </CodeBlock>

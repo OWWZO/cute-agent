@@ -1,4 +1,5 @@
 import { ExternalLink, Monitor, X } from "lucide-react";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { resolveDesktopPreviewUrl } from "./desktopPreviewUrl";
 
 type DesktopPreviewPanelProps = {
@@ -33,25 +34,27 @@ const DesktopPreviewPanel: CuteType.FC<DesktopPreviewPanelProps> = ({
           </h2>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <a
-            href={safeStreamUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={iconButtonClass}
-            title="在新窗口打开桌面"
-            aria-label="在新窗口打开桌面"
-          >
-            <ExternalLink className="h-4 w-4" aria-hidden="true" />
-          </a>
-          <button
-            type="button"
-            onClick={onClose}
-            className={iconButtonClass}
-            title="关闭桌面预览"
-            aria-label="关闭桌面预览"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+          <SimpleTooltip label="在新窗口打开桌面">
+            <a
+              href={safeStreamUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={iconButtonClass}
+              aria-label="在新窗口打开桌面"
+            >
+              <ExternalLink className="h-4 w-4" aria-hidden="true" />
+            </a>
+          </SimpleTooltip>
+          <SimpleTooltip label="关闭桌面预览">
+            <button
+              type="button"
+              onClick={onClose}
+              className={iconButtonClass}
+              aria-label="关闭桌面预览"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </SimpleTooltip>
         </div>
       </header>
       <div className="min-h-0 flex-1 bg-black">

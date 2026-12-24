@@ -1,4 +1,5 @@
 import { memo, useMemo } from "react";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { Maximize2 } from "lucide-react";
 import type { BundledLanguage } from "shiki";
 import { useCodePreviewWrap } from "@/hooks/useCodePreviewWrap";
@@ -54,10 +55,10 @@ export const ReadInlineContent = memo(function ReadInlineContent({
   return (
     <div className="cute-inline-diff-shell">
       {onExpand ? (
+        <SimpleTooltip label="在右侧展开这段内容">
         <button
           type="button"
           className="cute-inline-diff-expand"
-          title="在右侧展开这段内容"
           aria-label="在右侧展开这段内容"
           onClick={(event) => {
             event.stopPropagation();
@@ -66,6 +67,7 @@ export const ReadInlineContent = memo(function ReadInlineContent({
         >
           <Maximize2 className="size-3.5" />
         </button>
+        </SimpleTooltip>
       ) : null}
       <div className="cute-inline-diff" data-testid="read-inline-content">
         <LightweightDiffPreview

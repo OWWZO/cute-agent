@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { Globe } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -152,6 +153,8 @@ export default function BrowserRelayChip({ disabled }: Props) {
 
   return (
     <div className="flex shrink-0 items-center gap-1">
+      <SimpleTooltip label={buttonTitle}>
+      <span className="inline-flex min-w-0">
       <button
         type="button"
         disabled={disabled || busy}
@@ -160,7 +163,6 @@ export default function BrowserRelayChip({ disabled }: Props) {
           connected &&
             "bg-[var(--apple-accent-soft)] text-[var(--apple-accent)] hover:bg-[var(--apple-accent-soft)]"
         )}
-        title={buttonTitle}
         aria-label={connected ? "浏览器已连接，点击断开" : "连接浏览器"}
         onClick={connected ? onDisconnect : onConnect}
       >
@@ -173,10 +175,14 @@ export default function BrowserRelayChip({ disabled }: Props) {
           />
         ) : null}
       </button>
+      </span>
+      </SimpleTooltip>
       {pairing && !connected ? (
-        <span className="truncate text-ui-sm text-foreground-subtle" title={`扩展弹窗输入配对码；服务地址 ${origin}`}>
-          码 {pairing.code}
-        </span>
+        <SimpleTooltip label={`扩展弹窗输入配对码；服务地址 ${origin}`}>
+          <span className="truncate text-ui-sm text-foreground-subtle">
+            码 {pairing.code}
+          </span>
+        </SimpleTooltip>
       ) : null}
     </div>
   );

@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { InlineError } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useBoolean } from "ahooks";
@@ -222,6 +223,7 @@ const HTMLRenderer: CuteType.FC<HTMLRendererProps> = memo((props) => {
     if (!htmlUrl && !htmlContent) return null;
     const inHeader = Boolean(headerSlot);
     return (
+      <SimpleTooltip label={isPicking ? "取消网页元素选择（Esc）" : "选择网页元素加入聊天"}>
       <Button
         aria-label={isPicking ? "取消网页元素选择" : "选择网页元素加入聊天"}
         aria-pressed={isPicking}
@@ -231,12 +233,12 @@ const HTMLRenderer: CuteType.FC<HTMLRendererProps> = memo((props) => {
         )}
         onClick={() => void togglePicking()}
         size="icon-sm"
-        title={isPicking ? "取消网页元素选择（Esc）" : "选择网页元素加入聊天"}
         type="button"
         variant="ghost"
       >
         <MousePointerClick className="size-3.5" />
       </Button>
+      </SimpleTooltip>
     );
   }, [headerSlot, showToolBar, htmlUrl, htmlContent, isPicking, togglePicking]);
 

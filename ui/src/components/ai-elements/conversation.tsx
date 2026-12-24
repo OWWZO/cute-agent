@@ -13,6 +13,7 @@ import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import {
   MANUAL_EXPAND_EVENT,
+  isPinCancelKey,
   registerStickScroller,
   type ManualExpandDetail,
 } from "@/hooks/usePinScrollOnToggle";
@@ -144,13 +145,21 @@ export const ConversationScrollButton = ({
         setSuppressedBaseline(null);
       }
     };
+    // Keyboard scrolling is user scroll too: without this, expanding at
+    // the bottom then paging up kept the pill suppressed until new
+    // content grew (batch E appendix, third path check).
+    const onUserKeyScroll = (event: KeyboardEvent) => {
+      if (isPinCancelKey(event.key)) onUserScroll(event);
+    };
     document.addEventListener(MANUAL_EXPAND_EVENT, onManualExpand);
     document.addEventListener("wheel", onUserScroll, { passive: true });
     document.addEventListener("touchstart", onUserScroll, { passive: true });
+    document.addEventListener("keydown", onUserKeyScroll);
     return () => {
       document.removeEventListener(MANUAL_EXPAND_EVENT, onManualExpand);
       document.removeEventListener("wheel", onUserScroll);
       document.removeEventListener("touchstart", onUserScroll);
+      document.removeEventListener("keydown", onUserKeyScroll);
     };
   }, [scrollRef]);
 

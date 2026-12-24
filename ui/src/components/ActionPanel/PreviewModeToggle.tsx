@@ -1,4 +1,5 @@
 import { Code2, Eye, type LucideIcon } from "lucide-react";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 export type PreviewViewMode = "preview" | "source";
@@ -40,12 +41,11 @@ export function PreviewModeToggle(props: PreviewModeToggleProps) {
       {items.map(({ key, label, Icon }) => {
         const active = mode === key;
         return (
+          <SimpleTooltip key={key} label={label}>
           <button
-            key={key}
             type="button"
             aria-pressed={active}
             aria-label={label}
-            title={label}
             onClick={() => {
               if (!active) onChange(key);
             }}
@@ -59,6 +59,7 @@ export function PreviewModeToggle(props: PreviewModeToggleProps) {
             <Icon className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">{label}</span>
           </button>
+          </SimpleTooltip>
         );
       })}
     </div>

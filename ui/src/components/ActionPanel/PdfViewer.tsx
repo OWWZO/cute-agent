@@ -18,6 +18,7 @@ import {
   Scaling,
 } from "lucide-react";
 import { Document, Page, pdfjs } from "react-pdf";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { InlineError } from "@/components/ui/alert";
 import "react-pdf/dist/Page/TextLayer.css";
 import pdfWorkerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -385,11 +386,12 @@ interface ToolbarButtonProps {
 
 function ToolbarButton({ label, active, disabled, onClick, children }: ToolbarButtonProps) {
   return (
+    <SimpleTooltip label={label}>
+    <span className="inline-flex">
     <Button
       type="button"
       variant="ghost"
       size="icon"
-      title={label}
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
@@ -400,6 +402,8 @@ function ToolbarButton({ label, active, disabled, onClick, children }: ToolbarBu
     >
       {children}
     </Button>
+    </span>
+    </SimpleTooltip>
   );
 }
 
@@ -826,7 +830,6 @@ export function PdfViewer({
               type="button"
               variant="ghost"
               size="icon"
-              title={mergedLabels.more}
               aria-label={mergedLabels.more}
               className="text-foreground-subtle hover:text-foreground"
             >

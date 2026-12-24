@@ -1371,26 +1371,26 @@
 /* 逐行 / 逐条入场：淡入 + 轻微上移，按序号依次出现 */
 .cute-tool-content-in {
   animation: cute-tool-content-in var(--duration-base) var(--ease-out) both;
-  animation-delay: calc(var(--tool-stagger-i, 0) * 28ms);
+  animation-delay: calc(var(--tool-stagger-i, 0) * var(--stagger-step));
 }
 @keyframes cute-tool-content-in {
   from { opacity: 0; transform: translateY(3px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* diff / read 行入场：与逐条入场同节拍；增删行额外扫一层高亮再落定 */
+/* diff / read 行入场：与逐条入场同节拍；增删行高亮 feedback 档落定到状态色（批次 E：900ms 闪烁降微交互角色，不再抢戏） */
 .cute-diff-row.cute-tool-content-in.is-added {
   animation-name: cute-tool-content-in, cute-diff-added-flash;
-  animation-duration: var(--duration-base), 900ms;
+  animation-duration: var(--duration-base), var(--duration-feedback);
   animation-timing-function: var(--ease-out), var(--ease-out);
-  animation-delay: calc(var(--tool-stagger-i, 0) * 28ms), calc(var(--tool-stagger-i, 0) * 28ms);
+  animation-delay: calc(var(--tool-stagger-i, 0) * var(--stagger-step)), calc(var(--tool-stagger-i, 0) * var(--stagger-step));
   animation-fill-mode: both, both;
 }
 .cute-diff-row.cute-tool-content-in.is-removed {
   animation-name: cute-tool-content-in, cute-diff-removed-flash;
-  animation-duration: var(--duration-base), 900ms;
+  animation-duration: var(--duration-base), var(--duration-feedback);
   animation-timing-function: var(--ease-out), var(--ease-out);
-  animation-delay: calc(var(--tool-stagger-i, 0) * 28ms), calc(var(--tool-stagger-i, 0) * 28ms);
+  animation-delay: calc(var(--tool-stagger-i, 0) * var(--stagger-step)), calc(var(--tool-stagger-i, 0) * var(--stagger-step));
   animation-fill-mode: both, both;
 }
 @keyframes cute-diff-added-flash {
@@ -1418,7 +1418,7 @@
 }
 .cute-read-dashes.is-running .cute-read-dash {
   animation: cute-read-dash-wave var(--loop-beat) var(--ease-out) infinite;
-  animation-delay: calc(var(--tool-stagger-i, 0) * 160ms);
+  animation-delay: calc(var(--tool-stagger-i, 0) * var(--duration-feedback));
 }
 @keyframes cute-read-dash-wave {
   0%, 100% { opacity: 0.3; transform: scaleX(0.7); }
@@ -1617,7 +1617,7 @@
   border-radius: var(--radius-full);
   background: var(--apple-separator);
   animation: cute-tool-content-in var(--duration-base) var(--ease-out) both;
-  animation-delay: calc(var(--tool-stagger-i, 0) * 60ms);
+  animation-delay: calc(var(--tool-stagger-i, 0) * var(--stagger-step-wide));
 }
 .cute-browser-thumb-step.is-done { background: var(--apple-success); }
 .cute-browser-thumb-step.is-active {

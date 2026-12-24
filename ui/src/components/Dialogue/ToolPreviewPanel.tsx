@@ -1,4 +1,5 @@
 import { Fragment, memo, useMemo } from "react";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { ArrowLeft, ChevronRight, Info, X } from "lucide-react";
 import { useRequest } from "ahooks";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -319,25 +320,27 @@ export const ToolPreviewPanel = memo(function ToolPreviewPanel({
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
           {onBack ? (
+            <SimpleTooltip label="返回子 Agent">
+              <button
+                type="button"
+                className={headerIconBtnClass}
+                aria-label="返回子 Agent"
+                onClick={onBack}
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+              </button>
+            </SimpleTooltip>
+          ) : null}
+          <SimpleTooltip label="关闭">
             <button
               type="button"
               className={headerIconBtnClass}
-              title="返回子 Agent"
-              aria-label="返回子 Agent"
-              onClick={onBack}
+              aria-label="关闭"
+              onClick={onClose}
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
+              <X className="h-3.5 w-3.5" />
             </button>
-          ) : null}
-          <button
-            type="button"
-            className={headerIconBtnClass}
-            title="关闭"
-            aria-label="关闭"
-            onClick={onClose}
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
+          </SimpleTooltip>
         </div>
       </div>
       <div className="cute-detail-panel-body">{body}</div>

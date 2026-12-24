@@ -99,7 +99,6 @@ export function WorkspaceTabOverview({
           type="button"
           className="flex size-7 items-center justify-center rounded-lg text-foreground-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
           aria-label="标签页列表"
-          title="标签页列表"
           data-testid="workspace-tab-overview-trigger"
         >
           <ChevronsDownIcon className="size-4" />

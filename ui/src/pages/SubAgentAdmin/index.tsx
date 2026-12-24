@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { Spinner } from "@/components/ui/spinner";
 import { AnimatePresence, motion } from "motion/react";
 import { useListItemMotion } from "@/components/ui/content-swap";
@@ -378,6 +379,8 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                   </div>
                 </div>
                 <div className="flex gap-1">
+                  <SimpleTooltip label="刷新列表">
+                  <span className="inline-flex">
                   <Button
                     type="button"
                     variant="ghost"
@@ -385,7 +388,6 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                     onClick={() => void refresh()}
                     disabled={loading}
                     aria-label="刷新子 Agent 列表"
-                    title="刷新列表"
                   >
                     <span key={loading ? "loading" : "idle"} className="cute-icon-swap">
                       {loading ? (
@@ -395,16 +397,19 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                       )}
                     </span>
                   </Button>
+                  </span>
+                  </SimpleTooltip>
+                  <SimpleTooltip label="新建子 Agent">
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon-sm"
                     onClick={onNew}
                     aria-label="新建子 Agent"
-                    title="新建子 Agent"
                   >
                     <Plus className="h-4 w-4" />
                   </Button>
+                  </SimpleTooltip>
                 </div>
               </div>
 

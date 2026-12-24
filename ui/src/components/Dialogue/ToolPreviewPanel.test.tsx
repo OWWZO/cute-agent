@@ -18,7 +18,9 @@ describe("ToolPreviewPanel navigation", () => {
     );
 
     expect(html).toContain('aria-label="返回子 Agent"');
-    expect(html).toContain('title="返回子 Agent"');
+    // 批次 E：原生 title 换统一 SimpleTooltip，不再输出 title 属性
+    expect(html).not.toContain('title="返回子 Agent"');
+    expect(html).toContain('data-slot="tooltip-trigger"');
   });
 
   it("does not render a back button for a standalone tool detail", () => {

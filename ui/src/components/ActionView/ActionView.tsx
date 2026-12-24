@@ -1657,6 +1657,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                         {display.diffBadge}
                       </span>
                     ) : null}
+                    <SimpleTooltip label="关闭标签页">
                     <button
                       type="button"
                       onPointerDown={(event) => event.stopPropagation()}
@@ -1672,12 +1673,12 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                           ? "opacity-100"
                           : "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100"
                       )}
-                      title="关闭标签页"
                       aria-label={`关闭 ${display.title}`}
                       tabIndex={-1}
                     >
                       <X className="h-3 w-3" />
                     </button>
+                    </SimpleTooltip>
                   </motion.span>
                   </ContextMenuTrigger>
                   <ContextMenuContent className="w-44">

@@ -9,6 +9,7 @@ import {
   pickScrollerIndex,
   resolvePinTargetTop,
   shouldCompensateBelow,
+  shouldSuppressNewMessagePill,
   type ScrollerCandidate,
 } from "./usePinScrollOnToggle";
 
@@ -213,5 +214,46 @@ describe("isPinCancelKey（动效批6）", () => {
     for (const key of ["Tab", "Enter", "a", "Escape"]) {
       expect(isPinCancelKey(key)).toBe(false);
     }
+  });
+});
+
+describe("shouldSuppressNewMessagePill（附条：有新消息误报）", () => {
+  it("贴底展开抑制 pill，含 49-70px 的 isAtBottom 区间", () => {
+    for (const distanceToBottomPx of [0, 48, 60, 70]) {
+      expect(
+        shouldSuppressNewMessagePill({
+          mode: "title",
+          expanding: true,
+          distanceToBottomPx,
+        })
+      ).toBe(true);
+    }
+  });
+
+  it("非贴底展开历史不抑制（pill 本已可见，真新消息信号不被吞）", () => {
+    expect(
+      shouldSuppressNewMessagePill({
+        mode: "title",
+        expanding: true,
+        distanceToBottomPx: 400,
+      })
+    ).toBe(false);
+  });
+
+  it("收起与自动折叠（below）不抑制", () => {
+    expect(
+      shouldSuppressNewMessagePill({
+        mode: "title",
+        expanding: false,
+        distanceToBottomPx: 0,
+      })
+    ).toBe(false);
+    expect(
+      shouldSuppressNewMessagePill({
+        mode: "below",
+        expanding: true,
+        distanceToBottomPx: 0,
+      })
+    ).toBe(false);
   });
 });

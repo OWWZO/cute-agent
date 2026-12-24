@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SimpleTooltip } from "@/components/ui/tooltip";
 
 import {
   Dialog,
@@ -86,17 +87,18 @@ export const MarkdownFileCard: CuteType.FC<{
   const kind = resolveFilePreviewKind({ name, url: href });
   const Icon = FILE_CARD_ICON_BY_KIND[kind] || FileText;
   return (
-    <a
-      className="markdown-file-card my-1 inline-flex max-w-full items-center gap-2 rounded-lg border border-chat-border bg-chat-surface-muted px-3 py-2 text-ui-sm text-chat-text transition-colors hover:bg-chat-surface"
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      title={name}
-    >
-      <Icon className="h-4 w-4 shrink-0 text-chat-text-muted" />
-      <span className="min-w-0 flex-1 truncate">{name}</span>
-      <ExternalLink className="h-3.5 w-3.5 shrink-0 text-chat-text-muted" />
-    </a>
+    <SimpleTooltip label={name}>
+      <a
+        className="markdown-file-card my-1 inline-flex max-w-full items-center gap-2 rounded-lg border border-chat-border bg-chat-surface-muted px-3 py-2 text-ui-sm text-chat-text transition-colors hover:bg-chat-surface"
+        href={href}
+        target="_blank"
+        rel="noreferrer"
+      >
+        <Icon className="h-4 w-4 shrink-0 text-chat-text-muted" />
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+        <ExternalLink className="h-3.5 w-3.5 shrink-0 text-chat-text-muted" />
+      </a>
+    </SimpleTooltip>
   );
 };
 
@@ -164,15 +166,16 @@ export const MarkdownMediaPlayer: CuteType.FC<{
     <>
       <div className="markdown-media-player-wrap">
         {renderMedia(false)}
-        <button
-          type="button"
-          className="markdown-media-expand-btn"
-          title="放大预览"
-          aria-label="放大预览"
-          onClick={() => setOpen(true)}
-        >
-          <Expand className="h-3.5 w-3.5" />
-        </button>
+        <SimpleTooltip label="放大预览">
+          <button
+            type="button"
+            className="markdown-media-expand-btn"
+            aria-label="放大预览"
+            onClick={() => setOpen(true)}
+          >
+            <Expand className="h-3.5 w-3.5" />
+          </button>
+        </SimpleTooltip>
       </div>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent

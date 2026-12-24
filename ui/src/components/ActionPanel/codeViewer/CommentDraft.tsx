@@ -66,10 +66,10 @@ export function CommentDraft({
         rows={3}
       />
       <div className="mt-2 flex items-center justify-end gap-2">
-        <Button type="button" variant="ghost" size="sm" title={cancelLabel} aria-label={cancelLabel} onClick={onCancel}>
+        <Button type="button" variant="ghost" size="sm" aria-label={cancelLabel} onClick={onCancel}>
           {cancelLabel}
         </Button>
-        <Button type="button" size="sm" title={submitLabel} aria-label={submitLabel} onClick={onSubmit}>
+        <Button type="button" size="sm" aria-label={submitLabel} onClick={onSubmit}>
           {submitLabel}
         </Button>
       </div>

@@ -1,4 +1,5 @@
 import { WrapText } from "lucide-react";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 interface CodeWrapToggleProps {
@@ -21,11 +22,11 @@ export function CodeWrapToggle(props: CodeWrapToggleProps) {
   const label = wrap ? "自动换行：已开启" : "自动换行：已关闭";
 
   return (
+    <SimpleTooltip label={label}>
     <button
       type="button"
       aria-pressed={wrap}
       aria-label="自动换行"
-      title={label}
       onClick={onToggle}
       className={cn(
         "inline-flex h-7 w-7 items-center justify-center rounded-md border border-chat-border/60 shadow-sm backdrop-blur transition-colors",
@@ -37,6 +38,7 @@ export function CodeWrapToggle(props: CodeWrapToggleProps) {
     >
       <WrapText className="h-3.5 w-3.5" />
     </button>
+    </SimpleTooltip>
   );
 }
 

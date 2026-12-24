@@ -1,4 +1,5 @@
 import { memo, useMemo } from "react";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { Maximize2 } from "lucide-react";
 import type { BundledLanguage } from "shiki";
 import { useCodePreviewWrap } from "@/hooks/useCodePreviewWrap";
@@ -70,10 +71,10 @@ export const EditInlineDiffContent = memo(function EditInlineDiffContent({
   return (
     <div className="cute-inline-diff-shell">
       {onExpand ? (
+        <SimpleTooltip label="在右侧展开差异">
         <button
           type="button"
           className="cute-inline-diff-expand"
-          title="在右侧展开差异"
           aria-label="在右侧展开差异"
           onClick={(event) => {
             event.stopPropagation();
@@ -82,6 +83,7 @@ export const EditInlineDiffContent = memo(function EditInlineDiffContent({
         >
           <Maximize2 className="size-3.5" />
         </button>
+        </SimpleTooltip>
       ) : null}
       <div className="cute-inline-diff" data-testid="edit-inline-diff">
         <LightweightDiffPreview

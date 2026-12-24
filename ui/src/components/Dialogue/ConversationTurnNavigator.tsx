@@ -13,7 +13,7 @@ import {
   resolveTurnJumpMode,
   type VirtualRowPosition,
 } from "@/lib/conversationNavigator";
-import { DURATION, EASE_OUT } from "@/lib/motion";
+import { DURATION, EASE_OUT_CSS } from "@/lib/motion";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import type { TurnRenderUnit } from "@/conversation/render/buildTurnRenderUnits";
 import { TurnNavigatorMarks } from "./TurnNavigatorMarks";
@@ -385,7 +385,7 @@ const ConversationTurnNavigator: FC<ConversationTurnNavigatorProps> = ({
       if (mode === "instant-fade" && typeof target.animate === "function") {
         target.animate([{ opacity: 0.35 }, { opacity: 1 }], {
           duration: (reduceMotion ? DURATION.reduced : DURATION.base) * 1000,
-          easing: `cubic-bezier(${EASE_OUT.join(", ")})`,
+          easing: EASE_OUT_CSS,
         });
       }
     },

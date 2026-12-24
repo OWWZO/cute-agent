@@ -1,6 +1,8 @@
 import { ChevronRight, ImageIcon, X } from "lucide-react";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { isImageFileLike } from "@/utils/taskArtifacts";
 import { cn } from "@/lib/utils";
+import { staggerDelay } from "@/lib/motion";
 import {
   FILE_KIND_TONE,
   type FileKind,
@@ -257,13 +259,15 @@ const AttachmentList: CuteType.FC<Props> = (props) => {
                 {rest.map((file, index) => {
                   const kind = resolveKind(file);
                   return (
-                    <button
+                    <SimpleTooltip
                       key={`${file.resourceKey || file.name}-${index}`}
+                      label={file.name}
+                    >
+                    <button
                       type="button"
                       className="cute-delivery-in flex min-w-0 max-w-[calc(33.33%-6px)] flex-[1_1_140px] items-center gap-2 rounded-xl border border-card-border bg-surface px-2.5 py-2 text-left transition-colors hover:bg-surface-hover"
-                      style={{ animationDelay: `${Math.min(index + 1, 8) * 40}ms` }}
+                      style={{ animationDelay: `${staggerDelay(index + 1)}s` }}
                       onClick={() => review?.(file)}
-                      title={file.name}
                     >
                       <FileThumb
                         file={file}
@@ -280,6 +284,7 @@ const AttachmentList: CuteType.FC<Props> = (props) => {
                         subtitleClassName="mt-0.5 text-ui-sm text-foreground-subtle"
                       />
                     </button>
+                    </SimpleTooltip>
                   );
                 })}
               </div>

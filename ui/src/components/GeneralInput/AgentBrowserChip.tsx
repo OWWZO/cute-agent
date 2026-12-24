@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { Cloud, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -80,6 +81,8 @@ export default function AgentBrowserChip({ disabled }: Props) {
 
   return (
     <div className="flex shrink-0 items-center gap-0.5">
+      <SimpleTooltip label={title}>
+      <span className="inline-flex min-w-0">
       <button
         type="button"
         disabled={disabled || busy}
@@ -87,25 +90,27 @@ export default function AgentBrowserChip({ disabled }: Props) {
           "inline-flex h-8 max-w-[170px] min-w-0 items-center gap-1 rounded-md px-2 text-ui-sm text-foreground hover:bg-hover",
           status?.exists && "text-success-text hover:text-success-text-text"
         )}
-        title={title}
         onClick={() => void openLiveView()}
       >
         <Cloud className="size-3.5 shrink-0" />
         <span className="truncate">{status?.exists ? "Agent 浏览器" : "启动 Agent 浏览器"}</span>
       </button>
+      </span>
+      </SimpleTooltip>
       {status?.exists ? (
-        <>
-          <button
-            type="button"
-            aria-label="重置 Agent 浏览器"
-            disabled={disabled || busy}
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-foreground hover:bg-hover disabled:opacity-45"
-            title="重置 Agent 浏览器并清除页面状态"
-            onClick={() => void reset()}
-          >
-            <RotateCcw className="size-3.5" />
-          </button>
-        </>
+        <SimpleTooltip label="重置 Agent 浏览器并清除页面状态">
+          <span className="inline-flex">
+            <button
+              type="button"
+              aria-label="重置 Agent 浏览器"
+              disabled={disabled || busy}
+              className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-foreground hover:bg-hover disabled:opacity-45"
+              onClick={() => void reset()}
+            >
+              <RotateCcw className="size-3.5" />
+            </button>
+          </span>
+        </SimpleTooltip>
       ) : null}
     </div>
   );

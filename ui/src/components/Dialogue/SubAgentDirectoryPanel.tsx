@@ -346,10 +346,10 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
             </button>
           </div>
         </div>
+        <SimpleTooltip label="刷新会话树">
         <button
           type="button"
           aria-label="刷新会话树"
-          title="刷新会话树"
           onClick={() => {
             setReloadToken((token) => token + 1);
             directory.refresh();
@@ -362,6 +362,7 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
             <RefreshCw className="size-3.5" />
           </SpinningIcon>
         </button>
+        </SimpleTooltip>
       </div>
 
       <div className="min-h-0 flex-1 overflow-hidden">

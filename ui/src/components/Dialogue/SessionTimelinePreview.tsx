@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useState } from "react";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { RefreshCw } from "lucide-react";
 import { SpinningIcon } from "@/components/ui/spinner";
 
@@ -120,25 +121,25 @@ export const SessionTimelinePreview = memo(function SessionTimelinePreview({
                 {statusLabel}
               </span>
             ) : null}
-            <span
-              className="rounded border border-line px-1.5 py-0.5 text-ui-xs"
-              title={`会话 ${sessionId}`}
-            >
-              session
-            </span>
+            <SimpleTooltip label={`会话 ${sessionId}`}>
+              <span className="rounded border border-line px-1.5 py-0.5 text-ui-xs">
+                session
+              </span>
+            </SimpleTooltip>
           </div>
         </div>
+        <SimpleTooltip label="刷新会话轨迹">
         <button
           type="button"
           className="flex size-7 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-sunken hover:text-text"
           aria-label="刷新会话轨迹"
-          title="刷新会话轨迹"
           onClick={() => projection.reload()}
         >
           <SpinningIcon spinning={projection.connection === "connecting"}>
             <RefreshCw className="size-4" />
           </SpinningIcon>
         </button>
+        </SimpleTooltip>
       </div>
 
       <div

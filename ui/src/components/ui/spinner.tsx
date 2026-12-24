@@ -1,7 +1,7 @@
 import * as React from "react";
 import { LoaderCircleIcon } from "lucide-react";
 
-import { DURATION } from "@/lib/motion";
+import { DURATION, EASE_OUT_CSS, SPIN_LOOP_MS } from "@/lib/motion";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { cn } from "@/lib/utils";
 
@@ -87,7 +87,7 @@ function SpinningIcon({
       animationRef.current?.cancel();
       animationRef.current = el.animate(
         [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }],
-        { duration: 1000, iterations: Number.POSITIVE_INFINITY, easing: "linear" }
+        { duration: SPIN_LOOP_MS, iterations: Number.POSITIVE_INFINITY, easing: "linear" }
       );
       return;
     }
@@ -97,7 +97,7 @@ function SpinningIcon({
       return;
     }
     const currentMs = Number(running.currentTime ?? 0);
-    const angle = ((currentMs % 1000) / 1000) * 360;
+    const angle = ((currentMs % SPIN_LOOP_MS) / SPIN_LOOP_MS) * 360;
     running.cancel();
     if (reduce || angle === 0) {
       return;
@@ -113,7 +113,7 @@ function SpinningIcon({
           DURATION.press * 1000,
           (remaining / 360) * DURATION.feedback * 1000
         ),
-        easing: "cubic-bezier(0.25, 1, 0.5, 1)",
+        easing: EASE_OUT_CSS,
       }
     );
   }, [reduce, spinning]);

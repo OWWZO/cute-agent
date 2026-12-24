@@ -7,7 +7,7 @@ import {
   TimelineRowHeightCache,
 } from "@/lib/timelineRowHeightCache";
 import { resolveTurnJumpMode } from "@/lib/conversationNavigator";
-import { DURATION, EASE_OUT } from "@/lib/motion";
+import { DURATION, EASE_OUT_CSS } from "@/lib/motion";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 
 /** 视口外预渲染的行数。8 与 ZCode `ROW_OVERSCAN` 一致。 */
@@ -550,7 +550,7 @@ export function VirtualizedTurnList<T>({
           {
             duration:
               (reduceMotion ? DURATION.reduced : DURATION.base) * 1000,
-            easing: `cubic-bezier(${EASE_OUT.join(", ")})`,
+            easing: EASE_OUT_CSS,
           }
         );
       }

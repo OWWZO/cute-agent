@@ -172,7 +172,7 @@
      变化的 morph 窗口（data-morph）内播，曲线收敛到语义
      --ease-in-out，不再私造 cubic-bezier；reduced 时下方停掉。 */
   .ctx[data-morph] .ctx-seg {
-    transition: flex-grow 820ms var(--ease-in-out), opacity var(--duration-dropdown) ease;
+    transition: flex-grow var(--duration-morph) var(--ease-in-out), opacity var(--duration-dropdown) ease;
   }
 
   .ctx-seg[data-kind="sys"] { background: var(--k-sys); }

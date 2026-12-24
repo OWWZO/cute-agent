@@ -16,7 +16,7 @@
 }
 
 .user-message-enter {
-  animation: user-message-enter var(--duration-base) var(--ease-out, cubic-bezier(0.25, 1, 0.5, 1)) both;
+  animation: user-message-enter var(--duration-base) var(--ease-out) both;
 }
 
 /* User bubble — 对齐 ZCode v4/ConversationRowView.tsx:1249
@@ -193,7 +193,7 @@
 }
 
 .orb-intro {
-  animation: orb-intro var(--duration-intro) var(--ease-out, cubic-bezier(0.25, 1, 0.5, 1)) forwards;
+  animation: orb-intro var(--duration-intro) var(--ease-out) forwards;
   opacity: 0;
 }
 
@@ -230,7 +230,7 @@
 }
 
 .text-blur-intro {
-  animation: text-blur-intro var(--duration-slow) var(--ease-out, cubic-bezier(0.25, 1, 0.5, 1)) both;
+  animation: text-blur-intro var(--duration-slow) var(--ease-out) both;
   opacity: 0;
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { Spinner } from "@/components/ui/spinner";
 import {
   Command,
@@ -622,7 +623,6 @@ export const PromptInput = ({
         multiple={multiple}
         onChange={handleChange}
         ref={inputRef}
-        title="Upload files"
         type="file"
       />
       <form
@@ -859,16 +859,19 @@ export const PromptInputAddAttachmentsButton = ({
   const attachments = usePromptInputAttachments();
 
   return (
-    <PromptInputButton
-      aria-label={label}
-      className={className}
-      disabled={disabled}
-      title={label}
-      onClick={() => attachments.openFileDialog()}
-      {...props}
-    >
-      <PlusIcon className="size-4" />
-    </PromptInputButton>
+    <SimpleTooltip label={label}>
+      <span className="inline-flex">
+        <PromptInputButton
+          aria-label={label}
+          className={className}
+          disabled={disabled}
+          onClick={() => attachments.openFileDialog()}
+          {...props}
+        >
+          <PlusIcon className="size-4" />
+        </PromptInputButton>
+      </span>
+    </SimpleTooltip>
   );
 };
 

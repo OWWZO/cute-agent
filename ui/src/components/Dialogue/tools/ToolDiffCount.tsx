@@ -14,7 +14,7 @@ function DiffCount({
 }) {
   const text = `${sign}${value}`;
   return (
-    <span aria-label={text} className={className} role="text" title={text}>
+    <span aria-label={text} className={className} role="text">
       {sign}
       <FlipMetricValue value={String(value)} animateInitial={animateInitial} />
     </span>

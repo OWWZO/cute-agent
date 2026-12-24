@@ -49,8 +49,27 @@ export type ManualExpandDetail = {
   phase: "start" | "settled";
   scrollHeight: number;
 };
-/** Expanding while this close to the bottom is not a new message. */
-export const PIN_NEAR_BOTTOM_PX = 48;
+/**
+ * Expanding while this close to the bottom is not a new message.
+ * Must cover use-stick-to-bottom's isAtBottom offset (70px): with a
+ * smaller value, expanding at 49-70px from the bottom (pill hidden,
+ * isAtBottom true) grew the content past the offset and the pill
+ * appeared as a false "new message" (batch E appendix reproduction).
+ */
+export const PIN_NEAR_BOTTOM_PX = 70;
+
+/** Manual expand near the bottom suppresses the new-message pill. */
+export function shouldSuppressNewMessagePill(input: {
+  mode: "title" | "below";
+  expanding: boolean;
+  distanceToBottomPx: number;
+}): boolean {
+  return (
+    input.mode === "title" &&
+    input.expanding &&
+    input.distanceToBottomPx <= PIN_NEAR_BOTTOM_PX
+  );
+}
 
 export type PinScrollOptions = {
   /** 本次 toggle 是展开还是收起；只有展开才触发方案 B 阈值滑动。 */
@@ -303,10 +322,11 @@ export function usePinScrollOnToggle<T extends HTMLElement>() {
     // Expanding from the bottom pushes the final answer below the fold;
     // that is the user's own toggle, not a new message, so the pill
     // must not appear for it. Broadcast start/settled for the button.
-    const suppressNewMessagePill =
-      mode === "title" &&
-      expanding &&
-      distanceToBottom(scroller) <= PIN_NEAR_BOTTOM_PX;
+    const suppressNewMessagePill = shouldSuppressNewMessagePill({
+      mode,
+      expanding,
+      distanceToBottomPx: distanceToBottom(scroller),
+    });
     const broadcastManualExpand = (phase: "start" | "settled") => {
       if (!suppressNewMessagePill || typeof document === "undefined") return;
       document.dispatchEvent(

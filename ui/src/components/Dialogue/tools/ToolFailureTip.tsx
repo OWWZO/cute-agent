@@ -68,7 +68,6 @@ export function ToolFailureTip({ label, text }: { label: string; text: string })
             type="button"
             className="cute-tool-fail-tip-copy"
             aria-label={copied ? "已复制错误信息" : "复制错误信息"}
-            title={copied ? "已复制" : "复制"}
             onClick={handleCopy}
           >
             <CopyFeedbackIcon copied={copied} className="size-3" />

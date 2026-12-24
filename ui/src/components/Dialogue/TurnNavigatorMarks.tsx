@@ -25,7 +25,6 @@ const OPEN_DELAY_MS = 80;
 const CLOSE_DELAY_MS = 120;
 const HORIZONTAL_RESET_PX = 2;
 const TOUCH_MOUSE_IGNORE_MS = 50;
-const EASE_TICK = "cubic-bezier(0.23, 1, 0.32, 1)";
 
 export type NavigatorItem = {
   key: string;
@@ -497,16 +496,16 @@ export const TurnNavigatorMarks: FC<{
               <span
                 aria-hidden="true"
                 className={cn(
-                  "block h-0.5 w-6 shrink-0 origin-right rounded-full",
+                  "block h-px w-5 shrink-0 origin-right rounded-full",
                   isLit ? "bg-chat-accent" : "bg-chat-text-soft"
                 )}
                 style={{
                   transform: `scaleX(${scale})`,
-                  opacity: isLit ? 1 : 0.65,
+                  opacity: isLit ? 1 : 0.45,
                   transition:
                     instant || reducedMotion
                       ? "none"
-                      : `transform 160ms ${EASE_TICK}, opacity 160ms ${EASE_TICK}, background-color 160ms ${EASE_TICK}`,
+                      : "transform var(--duration-feedback) var(--ease-out), opacity var(--duration-feedback) var(--ease-out), background-color var(--duration-feedback) var(--ease-out)",
                 }}
               />
             </a>

@@ -53,7 +53,6 @@ export function ToolCopyButton({
       type="button"
       className={cn("cute-tool-copy", copied && "is-copied", className)}
       aria-label={copied ? `已复制${label}` : `复制${label}`}
-      title={copied ? "已复制" : `复制${label}`}
       onClick={() => void handleCopy()}
     >
       <CopyFeedbackIcon copied={copied} className="size-3.5" />

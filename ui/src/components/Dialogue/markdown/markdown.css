@@ -490,7 +490,7 @@
   background: oklch(0% 0 0 / 0.55);
   color: var(--apple-on-accent);
   cursor: pointer;
-  transition: background 0.15s ease, transform 0.15s ease;
+  transition: background var(--duration-layer-exit) var(--ease-out), transform var(--duration-layer-exit) var(--ease-out);
 }
 
 .chat-dialogue .chat-markdown .markdown-media-expand-btn:hover,

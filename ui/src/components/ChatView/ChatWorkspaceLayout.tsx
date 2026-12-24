@@ -359,7 +359,6 @@ export default function ChatWorkspaceLayout({
             // hover / 键盘焦点 / 拖拽中点亮（拖拽态由容器 data-workspace-resizing 驱动）
             "hover:after:opacity-100 focus-visible:after:opacity-100 [[data-workspace-resizing=true]_&]:after:opacity-100"
           )}
-          title="拖拽调整左右区域宽度"
         />
       ) : null}
 

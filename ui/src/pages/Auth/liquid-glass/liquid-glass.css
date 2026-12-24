@@ -23,7 +23,7 @@
 /* ---- 源项目 @layer utilities（原样迁移，作用域限定） ---- */
 
 .liquid-glass-scope .hover-lift {
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform var(--duration-base) var(--ease-out), box-shadow var(--duration-base) var(--ease-out);
 }
 
 .liquid-glass-scope .hover-lift:hover {
@@ -46,7 +46,7 @@
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.3);
   transform: translate(-50%, -50%) scale(0);
-  transition: transform 0.6s;
+  transition: transform var(--duration-slow) var(--ease-out);
   pointer-events: none;
 }
 

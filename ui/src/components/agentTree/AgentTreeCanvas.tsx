@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { Bot, GitBranch, Minus, Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -7,7 +8,7 @@ import {
   type AgentMessageSentDetail,
 } from "@/events/sessionEvents";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
-import { DURATION } from "@/lib/motion";
+import { DURATION, EASE_OUT_CSS } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { ConversationSessionItem } from "@/services/agentConversation";
 import {
@@ -132,7 +133,7 @@ function AgentTreeNode({
     transform: settled ? undefined : initialTransform,
     opacity: settled ? undefined : enterFrom ? 0 : undefined,
     transition: animateIn
-      ? `transform ${DURATION.panel}s cubic-bezier(0.25, 1, 0.5, 1) ${enterFrom?.delayMs ?? 0}ms, opacity ${DURATION.base}s ease-out ${enterFrom?.delayMs ?? 0}ms`
+      ? `transform ${DURATION.panel}s ${EASE_OUT_CSS} ${enterFrom?.delayMs ?? 0}ms, opacity ${DURATION.base}s ease-out ${enterFrom?.delayMs ?? 0}ms`
       : undefined,
   };
 
@@ -199,9 +200,9 @@ function AgentTreeNode({
         </span>
       ) : null}
       {completedChildren > 0 ? (
+        <SimpleTooltip label={`已完成回传的子 Agent：${completedChildren}`}>
         <span
           data-testid="agent-tree-completed-count"
-          title={`已完成回传的子 Agent：${completedChildren}`}
           className={cn(
             "absolute -top-2 left-2 rounded-full px-1.5 py-0.5 text-ui-xs font-normal tabular-nums text-white transition-transform duration-[var(--duration-feedback)]",
             "bg-[var(--apple-status-success-text)]",
@@ -210,6 +211,7 @@ function AgentTreeNode({
         >
           ✓ {completedChildren}
         </span>
+        </SimpleTooltip>
       ) : null}
 
       <span className="flex min-w-0 items-center gap-1.5">
@@ -291,7 +293,7 @@ function AgentTreeEdgeView({
         drawIn
           ? {
               strokeDashoffset: drawn ? 0 : 1,
-              transition: `stroke-dashoffset ${DURATION.panel}s cubic-bezier(0.25, 1, 0.5, 1) ${enterDelayMs}ms`,
+              transition: `stroke-dashoffset ${DURATION.panel}s ${EASE_OUT_CSS} ${enterDelayMs}ms`,
             }
           : undefined
       }
@@ -715,7 +717,7 @@ export function AgentTreeCanvas({
               transformOrigin: "top left",
               transition: reducedMotion
                 ? undefined
-                : `transform ${DURATION.base}s cubic-bezier(0.25, 1, 0.5, 1)`,
+                : `transform ${DURATION.base}s ${EASE_OUT_CSS}`,
             }}
           >
             <AgentTreeGraph
@@ -742,14 +744,16 @@ export function AgentTreeCanvas({
         >
           <Minus />
         </Button>
-        <button
-          type="button"
-          title="适应宽度"
-          onClick={() => setAutoFit(true)}
-          className="min-w-11 rounded-full px-1 text-ui-sm tabular-nums text-chat-text-soft transition-colors hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
-        >
-          {Math.round(zoom * 100)}%
-        </button>
+        <SimpleTooltip label="适应宽度">
+          <button
+            type="button"
+            aria-label="适应宽度"
+            onClick={() => setAutoFit(true)}
+            className="min-w-11 rounded-full px-1 text-ui-sm tabular-nums text-chat-text-soft transition-colors hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+        </SimpleTooltip>
         <Button
           variant="ghost"
           size="icon-xs"

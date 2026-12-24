@@ -34,7 +34,15 @@ export const DURATION = {
   digit: 0.3,
   /** P2：图片 blur-up 渐显（blur 20→0 + scale 1.02→1），登记特例档。 */
   imageReveal: 0.6,
+  /** 品牌/特殊状态：ContextMeter 分段占比 morph（数据形变，批次 E 入册）。 */
+  morph: 0.82,
 } as const;
+
+/** EASE_OUT 的 CSS 字符串镜像（WAAPI/内联 transition 用，禁止组件散写曲线）。 */
+export const EASE_OUT_CSS = "cubic-bezier(0.25, 1, 0.5, 1)";
+
+/** spinner 旋转 / 光标 blink 的 1s 通行节奏（CSS 镜像 --loop-spin）。 */
+export const SPIN_LOOP_MS = 1000;
 
 /**
  * 纯透明度/旋转类过渡的完整 transition 预设。

@@ -45,8 +45,21 @@ const MOTION_HARDCODED = [
     hint: "duration-[160ms] → duration-[var(--duration-base)]",
   },
   {
-    re: /\bease-\[\s*cubic-bezier\([^\]]*\)\s*\]/g,
-    hint: "ease-[cubic-bezier(...)] → ease-[var(--ease-out)] 或 motion.ts 预设",
+    // 批次 E 扩围：私造曲线全形态（CSS/WAAPI/内联字符串/Tailwind 任意值），
+    // 唯一真相源 motion.ts 的 EASE_* 与 global.css --ease-*（ALLOW 登记）。
+    re: /cubic-bezier\(/g,
+    hint: "私造 cubic-bezier → var(--ease-out)/var(--ease-spring) 或 motion.ts EASE_OUT_CSS/EASE_SPRING_CSS",
+  },
+  {
+    // 批次 E 扩围：字符串/模板字面量里的裸时长（如 `transform 160ms …`、
+    // "160ms"）。数据驱动的 ${delayMs}ms / ${DURATION.base}s 不含字面数字，不拦。
+    re: /["'`][^"'`\n]*?(?<![\w.-])\d+(?:\.\d+)?m?s\b/g,
+    hint: "字符串模板裸时长 → var(--duration-*) 或 motion.ts DURATION 派生",
+  },
+  {
+    // 批次 E 扩围：模板交错步进字面量（如 `${i * 40}ms`）。
+    re: /\*\s*\d+(?:\.\d+)?\s*\}\s*m?s\b/g,
+    hint: "模板交错步进字面量 → motion.ts staggerDelay() 或 --stagger-step token",
   },
   {
     re: /\bduration-\d+\b/g,
@@ -130,6 +143,21 @@ const SKIP_PATH = [
  * 品牌色是设计资产的一部分，不是随手硬编码。
  */
 const ALLOW = [
+  {
+    file: "lib/motion.ts",
+    reason: "动效曲线真相源：EASE_OUT_CSS/EASE_SPRING_CSS 定义处，组件只许引用",
+    match: /cubic-bezier\(/,
+  },
+  {
+    file: "components/chat/chat-shell.css",
+    reason: "AnimatedOrb 品牌球循环（hue/orbit/breathe 各周期错相），品牌特殊状态登记",
+    match: /animation: orb-(?:hue-rotate|orbit-\d|breathe) /,
+  },
+  {
+    file: "styles/hotspot.css",
+    reason: "reduced-motion 熔断：0.01ms 是近瞬时停动画的通行写法，不是时长角色",
+    match: /0\.01ms/,
+  },
   {
     file: "pages/Home/ConversationSidebar.tsx",
     reason: "侧栏「Cute」是纯拉丁 Logo，保留 -0.02em 收紧；同文件中文标题不得借道",
@@ -230,7 +258,13 @@ const scanFile = async (file) => {
   if (isSkipped(name)) return null;
 
   const violations = [];
-  const lines = (await readFile(file, "utf8")).split("\n");
+  const rawText = await readFile(file, "utf8");
+  // CSS 块注释里引用时长（如「900ms 闪烁」说明）不是声明：剥注释保行号，
+  // 否则批次 E 的 CSS 裸毫秒规则会误伤文档。TS 侧不剥（字符串里可能含 /*）。
+  const text = name.endsWith(".css")
+    ? rawText.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
+    : rawText;
+  const lines = text.split("\n");
   lines.forEach((line, i) => {
     if (isAllowed(name, line)) return;
     // 注释里常引用第三方库源码片段（如 `background-color:#0000`），
@@ -248,6 +282,19 @@ const scanFile = async (file) => {
     collect(HEX_RE);
     collect(CN_IMPORT.re, CN_IMPORT.hint);
     for (const rule of MOTION_HARDCODED) collect(rule.re, rule.hint);
+    // 批次 E 扩围：CSS 裸毫秒/秒（transition/animation/delay/calc 步进全形态）。
+    // 0s/0ms 是 visibility 切换的通行写法放行；token 定义在 global.css（已跳过）。
+    if (name.endsWith(".css")) {
+      for (const hit of line.matchAll(/(?<![\w.-])(\d+(?:\.\d+)?)(ms|s)\b/g)) {
+        if (Number(hit[1]) === 0) continue;
+        violations.push({
+          file: name,
+          line: i + 1,
+          text: hit[0],
+          hint: "CSS 裸时长 → var(--duration-*) / var(--stagger-step) / var(--loop-*)（时长真相源 lib/motion.ts）",
+        });
+      }
+    }
     for (const rule of TYPO_HARDCODED) collect(rule.re, rule.hint);
     // 字阶批（2026-12-22）：ui 原语禁止 Tailwind 原生字号档，它们不随
     // --ui-font-size 旋钮缩放；一律换 text-ui-*（xs=10 仅徽章/快捷键）。
@@ -279,7 +326,8 @@ const scanFile = async (file) => {
  * - rounded2xl：rounded-2xl(22px dialog 档) 串档使用
  * - maxWOffLadder：容器阶梯（760/920/1180/1400 或 --container-*）外的 max-w
  * - nativeTitle：JSX title= 属性（原生 title 与组件 title prop 混计，
- *   2026-12-22 对称降噪批从 171 降到 126 后冻结；新增提示走
+ *   2026-12-22 对称降噪批从 171 降到 126 后冻结，2026-12-24 动效
+ *   批次 E 换 SimpleTooltip/删冗余从 155 降到 110；新增提示走
  *   SimpleTooltip，组件 prop 的 title 也计入以防借道回涨）
  */
 const COUNT_BASELINES = {
@@ -287,7 +335,7 @@ const COUNT_BASELINES = {
   xsLabel3: 0,
   rounded2xl: 1,
   maxWOffLadder: 77,
-  nativeTitle: 126,
+  nativeTitle: 110,
 };
 
 const countDebt = async (files) => {

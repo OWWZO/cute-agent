@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { ArrowRightIcon, NotepadTextIcon } from "lucide-react";
 import {
   COPY_FEEDBACK_MS,
@@ -84,18 +85,17 @@ export function PlanPreviewCard({
           </h3>
         </div>
         {planFilePath ? (
-          <code
-            className="min-w-0 truncate text-ui-sm text-foreground-subtle"
-            title={planFilePath}
-          >
-            {planFileLabel(planFilePath)}
-          </code>
+          <SimpleTooltip label={planFilePath}>
+            <code className="min-w-0 truncate text-ui-sm text-foreground-subtle">
+              {planFileLabel(planFilePath)}
+            </code>
+          </SimpleTooltip>
         ) : null}
         <div className="ml-auto flex shrink-0 items-center gap-1">
+          <SimpleTooltip label={copied ? "已复制" : "复制"}>
           <button
             type="button"
             aria-label={copied ? "已复制计划" : "复制计划"}
-            title={copied ? "已复制" : "复制"}
             className="inline-flex size-7 items-center justify-center rounded-md text-foreground-subtle transition-colors hover:bg-surface hover:text-foreground"
             onClick={(event) => {
               event.stopPropagation();
@@ -104,6 +104,7 @@ export function PlanPreviewCard({
           >
             <CopyFeedbackIcon copied={copied} className="size-3.5" />
           </button>
+          </SimpleTooltip>
         </div>
       </header>
       <div className="relative overflow-hidden">

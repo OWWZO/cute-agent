@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { WrapTextIcon } from "lucide-react";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import {
   COPY_FEEDBACK_MS,
   CopyFeedbackIcon,
@@ -264,6 +265,7 @@ export const CodeBlockWrapButton = ({
   const label = ariaLabel ?? title ?? "自动换行";
 
   return (
+    <SimpleTooltip label={title ?? label}>
     <Button
       aria-label={label}
       aria-pressed={wrapLongLines}
@@ -275,13 +277,13 @@ export const CodeBlockWrapButton = ({
         }
       }}
       size="icon-sm"
-      title={title ?? label}
       type="button"
       variant="ghost"
       {...props}
     >
       {children ?? <WrapTextIcon className="size-3.5" />}
     </Button>
+    </SimpleTooltip>
   );
 };
 
@@ -327,6 +329,7 @@ export const CodeBlockCopyButton = ({
 
 
   return (
+    <SimpleTooltip label={title ?? label}>
     <Button
       aria-label={label}
       className={cn("shrink-0", className)}
@@ -337,12 +340,12 @@ export const CodeBlockCopyButton = ({
         }
       }}
       size="icon-sm"
-      title={title ?? label}
       type="button"
       variant="ghost"
       {...props}
     >
       {children ?? <CopyFeedbackIcon copied={isCopied} className="size-3.5" />}
     </Button>
+    </SimpleTooltip>
   );
 };

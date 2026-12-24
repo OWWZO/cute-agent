@@ -1,4 +1,5 @@
 import React from "react";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { Spinner } from "@/components/ui/spinner";
 import { AlertCircleIcon, CheckIcon, FileIcon, RefreshCwIcon, XIcon } from "lucide-react";
 
@@ -116,25 +117,27 @@ const UploadAttachmentChip = React.memo(function UploadAttachmentChip(props: {
         </div>
       </div>
       {isError ? (
+        <SimpleTooltip label="重试上传">
         <button
           type="button"
           aria-label="重试上传"
-          title="重试上传"
           className="cute-icon-swap relative flex size-5 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors before:absolute before:-inset-1 before:content-[''] hover:bg-hover hover:text-text active:[&>svg]:rotate-180 [&>svg]:transition-transform [&>svg]:duration-[var(--duration-feedback)]"
           onClick={retryAttachment}
         >
           <RefreshCwIcon className="size-3" />
         </button>
+        </SimpleTooltip>
       ) : null}
+      <SimpleTooltip label="移除附件">
       <button
         type="button"
         aria-label="移除附件"
-        title="移除附件"
         className="relative flex size-5 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors before:absolute before:-inset-1 before:content-[''] hover:bg-hover hover:text-text"
         onClick={removeAttachment}
       >
         <XIcon className="size-3" />
       </button>
+      </SimpleTooltip>
     </div>
   );
 });

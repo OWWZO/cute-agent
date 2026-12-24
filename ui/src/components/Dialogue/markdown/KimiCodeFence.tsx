@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { WrapText } from "lucide-react";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import {
   COPY_FEEDBACK_MS,
   CopyFeedbackIcon,
@@ -65,16 +66,17 @@ function FenceChrome({
     >
       <div className="cute-code-fence-bar">
         <span className="cute-code-fence-lang">{lang}</span>
-        <button
-          type="button"
-          className="cute-code-fence-wrap"
-          aria-label="自动换行"
-          aria-pressed={wrap}
-          title={wrap ? "自动换行：已开启" : "自动换行：已关闭"}
-          onClick={toggleWrap}
-        >
-          <WrapText className="size-3.5" />
-        </button>
+        <SimpleTooltip label={wrap ? "自动换行：已开启" : "自动换行：已关闭"}>
+          <button
+            type="button"
+            className="cute-code-fence-wrap"
+            aria-label="自动换行"
+            aria-pressed={wrap}
+            onClick={toggleWrap}
+          >
+            <WrapText className="size-3.5" />
+          </button>
+        </SimpleTooltip>
         <button
           type="button"
           className="cute-code-fence-copy"

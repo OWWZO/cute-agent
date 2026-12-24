@@ -773,6 +773,12 @@ body {
   --duration-theme: 250ms;
   --duration-digit: 300ms;
   --duration-image-reveal: 600ms;
+  --duration-morph: 820ms;
+  /* 交错步进（非时长角色）：工具内容逐行入场 / 浏览器步骤逐个亮起。 */
+  --stagger-step: 28ms;
+  --stagger-step-wide: 60ms;
+  /* spinner 旋转 / 光标 blink 的 1s 通行节奏（motion.ts SPIN_LOOP_MS）。 */
+  --loop-spin: 1s;
   /* 循环节拍镜像：lib/motion.ts LOOP_BEAT_SECONDS，循环时长取其整数倍。 */
   --loop-beat: 1.4s;
 }

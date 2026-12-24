@@ -37,7 +37,6 @@ export function CodeCommentAnnotation({
             variant="ghost"
             size="sm"
             className="text-chat-text-soft hover:text-chat-text"
-            title={labels.deleteComment}
             aria-label={labels.deleteComment}
             onClick={() => onDelete(comment.id)}
           >
