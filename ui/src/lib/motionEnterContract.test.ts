@@ -71,6 +71,31 @@ describe("浮层进场契约（动效批1）", () => {
     expect(globalCss).toContain("height var(--duration-panel) var(--ease-spring);");
   });
 
+  it("TW4 独立 translate 属性必须单列进 transition（抽屉/pill/侧栏行操作钮）", () => {
+    const mrag = read("../pages/WorkspaceMRag/view.tsx");
+    expect(mrag).toContain("transition-[translate,opacity]");
+    expect(mrag).not.toContain("transition-[transform,opacity]");
+    // 抽屉关闭走 panelClose 档，不借 dropdown
+    expect(mrag).toContain("duration-[var(--duration-panel-close)]");
+
+    const conversation = read("../components/ai-elements/conversation.tsx");
+    expect(conversation).toContain(
+      "transition-[opacity,translate,transform,visibility]"
+    );
+
+    const pillCss = read("../components/Dialogue/thinking-detail.css");
+    expect(pillCss).toContain(
+      "translate var(--duration-dropdown) var(--ease-spring),"
+    );
+    // visibility 同列 transition：隐藏延迟到淡出结束才翻转
+    expect(pillCss).toContain("visibility var(--duration-dropdown) linear,");
+
+    const sidebar = read("../pages/Home/ConversationSidebar.tsx");
+    expect(sidebar).toContain("transition-[opacity,translate,transform,color]");
+    expect(sidebar).toContain("transition-[opacity,translate,transform]");
+    expect(sidebar).not.toContain("transition-[opacity,transform");
+  });
+
   it("Dialog/AlertDialog 退出 zoom 与进场同档 .97，不再 .95", () => {
     for (const rel of [
       "../components/ui/dialog.tsx",

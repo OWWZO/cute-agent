@@ -308,9 +308,14 @@ button:focus-visible .cute-replay-chevron {
   font: 400 var(--apple-text-sm) / 1 var(--font-ui);
   box-shadow: var(--apple-rim), var(--apple-shadow-panel);
   cursor: pointer;
+  /* TW4 的 -translate-x-1/2 / translate-y-1.5 走独立 translate 属性，
+     transition 必须单列 translate，只写 transform 时显隐位移瞬跳；
+     visibility 同列：隐藏等淡出完才翻转（离散插值），显示立即可见。 */
   transition:
     opacity var(--duration-dropdown) var(--ease-spring),
+    translate var(--duration-dropdown) var(--ease-spring),
     transform var(--duration-dropdown) var(--ease-spring),
+    visibility var(--duration-dropdown) linear,
     border-color var(--duration-base) var(--ease-out);
 }
 
@@ -352,10 +357,15 @@ button:focus-visible .cute-replay-chevron {
 
 
 @media (prefers-reduced-motion: reduce) {
-  .cute-new-message-pill,
   .cute-replay-chevron,
   .cute-thinking-chevron {
     transition: opacity var(--duration-reduced) ease;
+  }
+
+  .cute-new-message-pill {
+    transition:
+      opacity var(--duration-reduced) ease,
+      visibility var(--duration-reduced) linear;
   }
 
   .cute-new-message-pill:active,

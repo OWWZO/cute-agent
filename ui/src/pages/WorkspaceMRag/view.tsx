@@ -545,8 +545,8 @@ function SideDrawer(props: {
         aria-hidden={!open}
         inert={!open ? true : undefined}
         className={cn(
-          "mrag-drawer fixed inset-y-0 z-50 flex w-full max-w-[360px] flex-col transition-[transform,opacity] ease-[var(--ease-drawer)]",
-          open ? "duration-[var(--duration-slow)]" : "duration-[var(--duration-dropdown)]",
+          "mrag-drawer fixed inset-y-0 z-50 flex w-full max-w-[360px] flex-col transition-[translate,opacity] ease-[var(--ease-drawer)]",
+          open ? "duration-[var(--duration-slow)]" : "duration-[var(--duration-panel-close)]",
           side === "left" ? "left-0 border-r" : "right-0 border-l",
           open
             ? "translate-x-0 opacity-100"

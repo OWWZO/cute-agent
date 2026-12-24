@@ -1255,7 +1255,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
               }}
               // 视觉 20px，透明热区扩到 28px。
               className={cn(
-                "absolute right-8 top-1/2 z-[2] flex size-5 -translate-y-1/2 items-center justify-center rounded-md bg-chat-surface-muted text-chat-text-muted transition-[opacity,transform,color] duration-[var(--duration-feedback)] before:absolute before:-inset-1 before:content-[''] hover:text-chat-text focus-visible:opacity-100",
+                "absolute right-8 top-1/2 z-[2] flex size-5 -translate-y-1/2 items-center justify-center rounded-md bg-chat-surface-muted text-chat-text-muted transition-[opacity,translate,transform,color] duration-[var(--duration-feedback)] before:absolute before:-inset-1 before:content-[''] hover:text-chat-text focus-visible:opacity-100",
                 isHovered || isActive
                   ? "translate-x-0 opacity-100"
                   : "pointer-events-none translate-x-1 opacity-0 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:translate-x-0 [@media(hover:none)]:opacity-100"
@@ -1272,7 +1272,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
           ) : null}
           <span
             className={cn(
-              "absolute right-1 top-1/2 z-[2] -translate-y-1/2 transition-[opacity,transform] duration-[var(--duration-feedback)] focus-within:pointer-events-auto focus-within:translate-x-0 focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:translate-x-0 [@media(hover:none)]:opacity-100",
+              "absolute right-1 top-1/2 z-[2] -translate-y-1/2 transition-[opacity,translate,transform] duration-[var(--duration-feedback)] focus-within:pointer-events-auto focus-within:translate-x-0 focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:translate-x-0 [@media(hover:none)]:opacity-100",
               isHovered || isExpanded || isActive
                 ? "translate-x-0 opacity-100"
                 : "pointer-events-none translate-x-1 opacity-0"

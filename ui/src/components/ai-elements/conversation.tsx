@@ -185,7 +185,7 @@ export const ConversationScrollButton = ({
       aria-hidden={hidden || undefined}
       tabIndex={hidden ? -1 : undefined}
       className={cn(
-        "cute-new-message-pill absolute bottom-4 left-1/2 z-10 -translate-x-1/2 transition-[opacity,transform,visibility] duration-[var(--duration-layer-exit)] ease-out motion-reduce:transition-opacity",
+        "cute-new-message-pill absolute bottom-4 left-1/2 z-10 -translate-x-1/2 transition-[opacity,translate,transform,visibility] duration-[var(--duration-layer-exit)] ease-out motion-reduce:transition-opacity",
         hidden &&
           "pointer-events-none invisible translate-y-1.5 opacity-0",
         className
