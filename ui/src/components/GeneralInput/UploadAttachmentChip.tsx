@@ -73,7 +73,7 @@ const UploadAttachmentChip = React.memo(function UploadAttachmentChip(props: {
   };
 
   return (
-    <div className="cute-composer-attachment-chip group flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-line bg-surface-raised px-1.5 py-1 text-ui-sm shadow-none transition-colors hover:border-line-strong">
+    <div className="cute-composer-attachment-chip cute-stage-in group flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-line bg-surface-raised px-1.5 py-1 text-ui-sm shadow-none transition-colors hover:border-line-strong">
       <div className="flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-sunken">
         {isImage ? (
           <img
@@ -95,12 +95,22 @@ const UploadAttachmentChip = React.memo(function UploadAttachmentChip(props: {
             isError ? "text-danger" : "text-text-muted"
           )}
         >
-          {isUploading ? (
-            <Spinner className="size-2.5" />
-          ) : null}
-          {isSuccess ? <CheckIcon className="size-3 text-action" /> : null}
-          {isError ? <AlertCircleIcon className="size-3" /> : null}
-          <span className="truncate">
+          {/* 状态图标定宽槽交叉淡入：上传中→成功/失败不顶版。 */}
+          <span className="relative block size-3 shrink-0" aria-hidden="true">
+            {isUploading ? (
+              <Spinner className="absolute inset-0 size-full" />
+            ) : null}
+            {isSuccess ? (
+              <CheckIcon className="cute-icon-swap absolute inset-0 size-full text-action" />
+            ) : null}
+            {isError ? (
+              <AlertCircleIcon className="cute-icon-swap absolute inset-0 size-full" />
+            ) : null}
+          </span>
+          <span
+            key={props.uploadState?.status ?? "none"}
+            className="cute-stage-in truncate"
+          >
             {resolveUploadStatusLabel(props.uploadState)}
           </span>
         </div>
@@ -110,7 +120,7 @@ const UploadAttachmentChip = React.memo(function UploadAttachmentChip(props: {
           type="button"
           aria-label="重试上传"
           title="重试上传"
-          className="relative flex size-5 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors before:absolute before:-inset-1 before:content-[''] hover:bg-hover hover:text-text"
+          className="cute-icon-swap relative flex size-5 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors before:absolute before:-inset-1 before:content-[''] hover:bg-hover hover:text-text active:[&>svg]:rotate-180 [&>svg]:transition-transform [&>svg]:duration-[var(--duration-feedback)]"
           onClick={retryAttachment}
         >
           <RefreshCwIcon className="size-3" />

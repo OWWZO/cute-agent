@@ -648,7 +648,9 @@ const PptxViewer: React.FC<{ data: ArrayBuffer; className?: string }> = ({
                     "text-foreground hover:bg-hover disabled:pointer-events-none disabled:opacity-40"
                   )}
                 >
-                  {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                  <span key={copied ? "copied" : "copy"} className="cute-icon-swap">
+                    {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                  </span>
                   {copied ? "已复制" : "复制文本"}
                 </button>
               </div>

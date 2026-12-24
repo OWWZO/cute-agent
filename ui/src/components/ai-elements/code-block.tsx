@@ -11,7 +11,10 @@ import {
   type ReactNode,
 } from "react";
 import { WrapTextIcon } from "lucide-react";
-import { CopyFeedbackIcon } from "@/components/CopyFeedbackIcon";
+import {
+  COPY_FEEDBACK_MS,
+  CopyFeedbackIcon,
+} from "@/components/CopyFeedbackIcon";
 import type { ThemedToken } from "shiki";
 import { Button } from "@/components/ui/button";
 import { useIsDarkTheme } from "@/hooks/useIsDarkTheme";
@@ -293,7 +296,7 @@ export const CodeBlockCopyButton = ({
   onCopy,
   onError,
   title,
-  timeout = 2000,
+  timeout = COPY_FEEDBACK_MS,
   children,
   className,
   onClick,

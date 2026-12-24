@@ -1,10 +1,14 @@
 import { cn } from "@/lib/utils";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { Spinner } from "@/components/ui/spinner";
+import {
+  COPY_FEEDBACK_MS,
+  CopyFeedbackIcon,
+} from "@/components/CopyFeedbackIcon";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { copyToClipboard } from "@/utils";
-import { BookOpenText, History, Copy, CircleAlert, DatabaseZap, Download, ExternalLink, Globe, Link2, RefreshCcw, Search, SendHorizontal, Square, Trash2, UploadCloud, X } from "lucide-react";
+import { BookOpenText, History, CircleAlert, DatabaseZap, Download, ExternalLink, Globe, Link2, RefreshCcw, Search, SendHorizontal, Square, Trash2, UploadCloud, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useDrawerFocusTrap } from "@/hooks/useDrawerFocusTrap";
 import type { KeyboardEvent, ReactNode } from "react";
@@ -671,7 +675,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
       return;
     }
     setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
+    window.setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
   };
 
   const handleSubmit = () => {
@@ -815,7 +819,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                           className="flex h-8 w-8 items-center justify-center rounded-lg transition hover:bg-chat-surface-soft hover:text-chat-text"
                           aria-label={copied ? "已复制" : "复制回答"}
                         >
-                          <Copy className="h-4 w-4" />
+                          <CopyFeedbackIcon copied={copied} className="size-4" />
                         </Button>
                         </SimpleTooltip>
                       </div>

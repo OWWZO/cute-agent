@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckIcon, CopyIcon } from "lucide-react";
+import {
+  COPY_FEEDBACK_MS,
+  CopyFeedbackIcon,
+} from "@/components/CopyFeedbackIcon";
 import {
   Tooltip,
   TooltipContent,
@@ -47,7 +50,7 @@ export function ToolFailureTip({ label, text }: { label: string; text: string })
         resetTimerRef.current = window.setTimeout(() => {
           setCopied(false);
           resetTimerRef.current = null;
-        }, 1500);
+        }, COPY_FEEDBACK_MS);
       });
     },
     [text]
@@ -68,7 +71,7 @@ export function ToolFailureTip({ label, text }: { label: string; text: string })
             title={copied ? "已复制" : "复制"}
             onClick={handleCopy}
           >
-            {copied ? <CheckIcon className="size-3" /> : <CopyIcon className="size-3" />}
+            <CopyFeedbackIcon copied={copied} className="size-3" />
           </button>
         </TooltipContent>
       </Tooltip>

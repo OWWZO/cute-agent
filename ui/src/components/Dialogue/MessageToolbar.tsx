@@ -16,7 +16,10 @@ import {
   RotateCcwIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { CopyFeedbackIcon } from "@/components/CopyFeedbackIcon";
+import {
+  COPY_FEEDBACK_MS,
+  CopyFeedbackIcon,
+} from "@/components/CopyFeedbackIcon";
 import { copyToClipboard } from "@/utils";
 export type MessageToolbarProps = {
   response?: string;
@@ -49,7 +52,7 @@ export const MessageToolbar: FC<MessageToolbarProps> = ({
     void copyToClipboard(response).then((ok) => {
       if (!ok) return;
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
     });
   }, [response]);
 

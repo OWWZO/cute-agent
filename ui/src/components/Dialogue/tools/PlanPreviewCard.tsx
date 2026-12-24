@@ -1,10 +1,9 @@
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
+import { ArrowRightIcon, NotepadTextIcon } from "lucide-react";
 import {
-  ArrowRightIcon,
-  CheckIcon,
-  CopyIcon,
-  NotepadTextIcon,
-} from "lucide-react";
+  COPY_FEEDBACK_MS,
+  CopyFeedbackIcon,
+} from "@/components/CopyFeedbackIcon";
 import { OpenUiMarkdown } from "@/components/openui/OpenUiMarkdown";
 import { copyToClipboard } from "@/utils";
 import { toastErrorOnce } from "@/lib/toastActions";
@@ -65,7 +64,7 @@ export function PlanPreviewCard({
       return;
     }
     setCopiedMarkdown(markdown);
-    window.setTimeout(() => setCopiedMarkdown(null), 1500);
+    window.setTimeout(() => setCopiedMarkdown(null), COPY_FEEDBACK_MS);
   };
 
   return (
@@ -103,11 +102,7 @@ export function PlanPreviewCard({
               handleCopy();
             }}
           >
-            {copied ? (
-              <CheckIcon className="size-3.5" />
-            ) : (
-              <CopyIcon className="size-3.5" />
-            )}
+            <CopyFeedbackIcon copied={copied} className="size-3.5" />
           </button>
         </div>
       </header>

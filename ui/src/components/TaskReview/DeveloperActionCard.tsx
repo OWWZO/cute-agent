@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { toastErrorOnce } from "@/lib/toastActions";
 import type { TaskReviewDeveloperAction } from "@/services/taskReview";
 import { cn } from "@/lib/utils";
+import { COPY_FEEDBACK_MS } from "@/components/CopyFeedbackIcon";
 
 const SCOPE_LABELS: Record<string, string> = {
   PRODUCT_RUNTIME: "产品运行时",
@@ -60,7 +61,7 @@ export function DeveloperActionCard({
       await navigator.clipboard.writeText(action.agentPrompt);
       setCopied(true);
       toast.success("修复任务已复制");
-      window.setTimeout(() => setCopied(false), 1600);
+      window.setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
     } catch {
       toastErrorOnce("复制失败，请展开 Prompt 后手动选择");
     }
@@ -272,11 +273,13 @@ export function DeveloperActionCard({
               disabled={!action.agentPrompt}
               className="inline-flex items-center gap-1.5 rounded-full bg-chat-text px-3 py-2 text-ui-sm font-normal text-chat-surface transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {copied ? (
-                <Check className="size-3.5" />
-              ) : (
-                <ClipboardCopy className="size-3.5" />
-              )}
+              <span key={copied ? "copied" : "copy"} className="cute-icon-swap">
+                {copied ? (
+                  <Check className="size-3.5" />
+                ) : (
+                  <ClipboardCopy className="size-3.5" />
+                )}
+              </span>
               {copied ? "已复制" : "复制修复任务"}
             </button>
             <button

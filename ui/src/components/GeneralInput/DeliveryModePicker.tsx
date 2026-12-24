@@ -76,13 +76,23 @@ export default function DeliveryModePicker({
               data-testid="composer-delivery-mode"
               aria-label={`发送方式：${current.label}，点击切换`}
               className={cn(
-                "cute-composer-tool inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-surface-sunken px-3 text-ui-base font-normal text-foreground transition-colors hover:bg-hover",
+                // 定宽：立即指导/本轮后排队切换不撑宽右组。
+                "cute-composer-tool inline-flex h-8 w-[132px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-surface-sunken px-3 text-ui-base font-normal text-foreground transition-colors hover:bg-hover",
                 "disabled:cursor-not-allowed disabled:opacity-45"
               )}
             >
-              <CurrentIcon className="size-3.5 shrink-0" strokeWidth={2} />
-              <span className="whitespace-nowrap">{current.label}</span>
-              <ChevronDownIcon className="size-3.5 shrink-0 text-foreground-subtle" />
+              <span key={mode} className="cute-icon-swap shrink-0">
+                <CurrentIcon className="size-3.5" strokeWidth={2} />
+              </span>
+              <span key={current.label} className="cute-stage-in whitespace-nowrap">
+                {current.label}
+              </span>
+              <ChevronDownIcon
+                className={cn(
+                  "size-3.5 shrink-0 text-foreground-subtle transition-transform duration-[var(--duration-feedback)] ease-out motion-reduce:transition-none",
+                  open && "rotate-180"
+                )}
+              />
             </button>
           </DropdownMenuTrigger>
         </span>

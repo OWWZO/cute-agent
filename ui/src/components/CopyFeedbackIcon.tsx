@@ -1,6 +1,9 @@
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+/** 复制成功反馈停留时长：全站复制按钮统一一档，不再 1400~2000 各写。 */
+export const COPY_FEEDBACK_MS = 1600;
+
 /**
  * 复制成功图标交叉淡入（140ms）：复制/对勾同槽叠放，靠 opacity+scale
  * 切换，不瞬切、不占位跳动。各复制按钮共用，避免五处各写一遍。

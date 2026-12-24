@@ -1200,6 +1200,15 @@ body:lang(zh), :lang(zh) body { line-height: 1.7; }
     from { opacity: 0; transform: scale(0.8); }
     to { opacity: 1; transform: scale(1); }
   }
+  /* 计数变化 pop：数字 key 变化时轻弹一档，只解释「变了」不抢戏。 */
+  .cute-count-pop {
+    display: inline-block;
+    animation: cute-count-pop var(--duration-feedback) var(--ease-spring);
+  }
+  @keyframes cute-count-pop {
+    from { opacity: 0.4; transform: translateY(2px) scale(0.9); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
   .cute-checkbox-indicator {
     animation: cute-check-in var(--duration-fast) var(--ease-spring);
   }
@@ -1289,6 +1298,7 @@ body:lang(zh), :lang(zh) body { line-height: 1.7; }
   }
   @media (prefers-reduced-motion: reduce) {
     .cute-icon-swap,
+    .cute-count-pop,
     .cute-checkbox-indicator,
     .cute-composer-bar-enter,
     .cute-approval-pop {

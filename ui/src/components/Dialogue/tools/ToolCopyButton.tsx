@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { CopyFeedbackIcon } from "@/components/CopyFeedbackIcon";
+import {
+  COPY_FEEDBACK_MS,
+  CopyFeedbackIcon,
+} from "@/components/CopyFeedbackIcon";
 import { cn } from "@/lib/utils";
 
 /**
@@ -38,7 +41,7 @@ export function ToolCopyButton({
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
     }
-    timerRef.current = window.setTimeout(() => setCopied(false), 1600);
+    timerRef.current = window.setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
   };
 
   if (!text) {

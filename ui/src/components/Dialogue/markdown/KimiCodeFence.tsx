@@ -6,7 +6,10 @@ import {
   type ReactNode,
 } from "react";
 import { WrapText } from "lucide-react";
-import { CopyFeedbackIcon } from "@/components/CopyFeedbackIcon";
+import {
+  COPY_FEEDBACK_MS,
+  CopyFeedbackIcon,
+} from "@/components/CopyFeedbackIcon";
 import { useCodePreviewWrap } from "@/hooks/useCodePreviewWrap";
 import { cn } from "@/lib/utils";
 import type { ThemedToken } from "shiki";
@@ -52,7 +55,7 @@ function FenceChrome({
     const ok = await copyToClipboard(code);
     if (!ok) return;
     setCopied(true);
-    window.setTimeout(() => setCopied(false), 1400);
+    window.setTimeout(() => setCopied(false), COPY_FEEDBACK_MS);
   }, [code]);
 
   return (

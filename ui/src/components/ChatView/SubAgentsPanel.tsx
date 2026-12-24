@@ -152,11 +152,13 @@ function AgentRow({
             onClick={() => onStop(item)}
             className="mt-1.5 flex size-7 shrink-0 items-center justify-center rounded-md text-foreground-subtle opacity-0 transition-[opacity,color] hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-50 [@media(hover:none)]:opacity-100"
           >
-            {stopping ? (
-              <Spinner className="size-3.5" />
-            ) : (
-              <SquareIcon className="size-3.5" />
-            )}
+            <span key={stopping ? "stopping" : "stop"} className="cute-icon-swap">
+              {stopping ? (
+                <Spinner className="size-3.5" />
+              ) : (
+                <SquareIcon className="size-3.5" />
+              )}
+            </span>
           </button>
         </SimpleTooltip>
       ) : null}
@@ -224,7 +226,9 @@ function AgentClusterCard({
             onClick={() => onStop(item)}
             className="flex size-6 shrink-0 items-center justify-center rounded-md text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground disabled:opacity-50"
           >
-            {stopping ? <Spinner className="size-3.5" /> : <SquareIcon className="size-3.5" />}
+            <span key={stopping ? "stopping" : "stop"} className="cute-icon-swap">
+              {stopping ? <Spinner className="size-3.5" /> : <SquareIcon className="size-3.5" />}
+            </span>
           </button>
         ) : null}
       </div>
@@ -281,7 +285,10 @@ export function SubAgentsPanelBody({
         <span className="min-w-0 flex-1 truncate text-ui-base font-semibold text-foreground-subtle">
           智能体
         </span>
-        <span className="shrink-0 text-ui-base font-semibold text-foreground-subtle tabular-nums">
+        <span
+          key={countLabel}
+          className="cute-count-pop shrink-0 text-ui-base font-semibold text-foreground-subtle tabular-nums"
+        >
           {countLabel}
         </span>
         <SimpleTooltip
@@ -297,11 +304,13 @@ export function SubAgentsPanelBody({
               setViewMode((mode) => (mode === "cluster" ? "list" : "cluster"))
             }
           >
-            {viewMode === "cluster" ? (
-              <ListIcon className="size-4" />
-            ) : (
-              <LayoutGridIcon className="size-4" />
-            )}
+            <span key={viewMode} className="cute-icon-swap">
+              {viewMode === "cluster" ? (
+                <ListIcon className="size-4" />
+              ) : (
+                <LayoutGridIcon className="size-4" />
+              )}
+            </span>
           </button>
         </SimpleTooltip>
         <SimpleTooltip label="在右侧打开会话树" side="bottom">
@@ -532,7 +541,7 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
               data-testid="sub-agents-pill"
             >
               <BotIcon className="size-4 shrink-0" />
-              <span className="tabular-nums">{countLabel}</span>
+              <span key={countLabel} className="cute-count-pop tabular-nums">{countLabel}</span>
             </button>
           </PopoverTrigger>
           <PopoverContent
