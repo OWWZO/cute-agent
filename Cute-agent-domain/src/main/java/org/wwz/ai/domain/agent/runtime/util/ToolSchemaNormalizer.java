@@ -106,6 +106,10 @@ public final class ToolSchemaNormalizer {
      */
     @SuppressWarnings("unchecked")
     private static boolean sanitizeSchemaNode(Object node, boolean root) {
+        return sanitizeSchemaNode(node, root, false);
+    }
+
+    private static boolean sanitizeSchemaNode(Object node, boolean root, boolean inComposition) {
         boolean completedObjectSchema = false;
         if (node instanceof Map<?, ?> mapNode) {
             Map<String, Object> schemaMap = (Map<String, Object>) mapNode;
@@ -117,8 +121,12 @@ public final class ToolSchemaNormalizer {
                 completedObjectSchema = true;
             } else {
                 Object type = schemaMap.get("type");
-                boolean objectSchema = "object".equals(type)
-                        || (type == null && (root || schemaMap.containsKey("properties") || schemaMap.containsKey("required")));
+                // oneOf/anyOf/allOf 分支里只有 required 的节点（如 task_stop 二选一）
+                // 不是独立 object schema，不补 type/properties、也不误报不完整。
+                boolean compositionBranch = inComposition && type == null
+                        && !schemaMap.containsKey("properties");
+                boolean objectSchema = !compositionBranch && ("object".equals(type)
+                        || (type == null && (root || schemaMap.containsKey("properties") || schemaMap.containsKey("required"))));
 
                 if (objectSchema) {
                     if (!Objects.equals("object", type)) {
@@ -135,20 +143,30 @@ public final class ToolSchemaNormalizer {
                     Object required = schemaMap.get("required");
                     if (!(required instanceof List<?>)) {
                         schemaMap.put("required", new ArrayList<String>());
-                        completedObjectSchema = true;
+                        // oneOf/anyOf/allOf 组合 schema 的必填由组合分支表达
+                        // （如 task_stop 二选一），不是不完整 schema，不误报。
+                        boolean composition = schemaMap.get("oneOf") instanceof List<?>
+                                || schemaMap.get("anyOf") instanceof List<?>
+                                || schemaMap.get("allOf") instanceof List<?>;
+                        if (!composition) {
+                            completedObjectSchema = true;
+                        }
                     }
                 }
             }
 
-            for (Object value : schemaMap.values()) {
-                completedObjectSchema |= sanitizeSchemaNode(value, false);
+            for (Map.Entry<String, Object> entry : schemaMap.entrySet()) {
+                String key = entry.getKey();
+                boolean childInComposition = "oneOf".equals(key)
+                        || "anyOf".equals(key) || "allOf".equals(key);
+                completedObjectSchema |= sanitizeSchemaNode(entry.getValue(), false, childInComposition);
             }
             return completedObjectSchema;
         }
 
         if (node instanceof List<?> listNode) {
             for (Object value : listNode) {
-                completedObjectSchema |= sanitizeSchemaNode(value, false);
+                completedObjectSchema |= sanitizeSchemaNode(value, false, inComposition);
             }
         }
         return completedObjectSchema;

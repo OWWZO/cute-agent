@@ -693,7 +693,7 @@ public class EventIngestApplicationServiceTest {
                 .summary("shell completed")
                 .payloadJson("{\"sessionId\":\"" + taskId + "\",\"status\":\"" + status
                         + "\",\"background\":" + background
-                        + ",\"commandId\":\"cmd-\" + eventId
+                        + ",\"commandId\":\"cmd-" + eventId + "\""
                         + ",\"exitCode\":" + exitCode + ",\"output\":\"" + output.replace("\n", "\\n") + "\"}")
                 .trustLevel(InboundEvent.TRUST_INTERNAL)
                 .deliveryMode(InboundEvent.DELIVERY_WAKE_NOW)

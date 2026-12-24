@@ -182,6 +182,15 @@ public class ConversationTurnReplayApplicationServiceTest {
             byTurn.forEach((turnId, turnRuns) -> Mockito
                     .when(ledger.queryRunsByTurnId(sessionId, turnId))
                     .thenReturn(turnRuns));
+            // 子会话冷读按 requestId 反查所属轮次（resolveTurnIdForRequest），
+            // 并以最近 run 兜底定位；fixture 同步 stub 这两条读取路径。
+            for (DialogueRunView run : runs) {
+                Mockito.when(ledger.queryRunSummary(run.getRequestId())).thenReturn(run);
+            }
+            if (!runs.isEmpty()) {
+                Mockito.when(ledger.queryRecentSessionRuns(sessionId, 1))
+                        .thenReturn(List.of(runs.get(runs.size() - 1)));
+            }
         }
 
         private void replay(DialogueRunView run, List<TimelineItemView> items) {

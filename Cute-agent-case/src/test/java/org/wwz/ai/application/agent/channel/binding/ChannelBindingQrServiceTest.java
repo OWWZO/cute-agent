@@ -6,6 +6,7 @@ import org.wwz.ai.domain.agent.channel.port.ChannelQrGateway;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
@@ -45,7 +46,8 @@ public class ChannelBindingQrServiceTest {
 
     private static final class RecordingListener
             implements ChannelActivationListener {
-        private final List<Long> activated = new ArrayList<>();
+        // 调度线程写、测试线程读，必须线程安全。
+        private final List<Long> activated = new CopyOnWriteArrayList<>();
 
         @Override
         public void onActivated(Long bindingId, String ownerUserId) {
@@ -65,8 +67,11 @@ public class ChannelBindingQrServiceTest {
             assertEquals("task-1", view.taskId());
 
             // 轮询由 2 秒调度驱动，最多等 6 秒。
+            // 服务先落 COMPLETED 再起连接激活，等待条件必须同时覆盖激活回调，
+            // 否则测试线程可能在激活前观察到终态（竞态 flaky）。
             long deadline = System.currentTimeMillis() + 6_000;
-            while (service.poll(view.taskId()).bindingId() == null
+            while ((service.poll(view.taskId()).bindingId() == null
+                    || listener.activated.isEmpty())
                     && System.currentTimeMillis() < deadline) {
                 Thread.sleep(100);
             }
@@ -93,8 +98,10 @@ public class ChannelBindingQrServiceTest {
         try {
             ChannelBindingQrService.QrView view = service.createQr("owner-flaky");
 
+            // 终态先落、激活失败提示后写，等待条件须覆盖 error 出现。
             long deadline = System.currentTimeMillis() + 6_000;
-            while ("PENDING".equals(service.poll(view.taskId()).status())
+            while (("PENDING".equals(service.poll(view.taskId()).status())
+                    || service.poll(view.taskId()).error() == null)
                     && System.currentTimeMillis() < deadline) {
                 Thread.sleep(100);
             }
@@ -129,7 +136,8 @@ public class ChannelBindingQrServiceTest {
                 Thread.sleep(100);
             }
             // 首轮激活失败后错误提示会短暂出现，等重试成功再断言。
-            while (service.poll(view.taskId()).error() != null
+            // error 初始即为 null，必须同时等重试真的发生过。
+            while ((attempts.get() < 2 || service.poll(view.taskId()).error() != null)
                     && System.currentTimeMillis() < deadline) {
                 Thread.sleep(100);
             }

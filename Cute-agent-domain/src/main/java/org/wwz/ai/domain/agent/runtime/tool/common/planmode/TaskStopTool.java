@@ -79,9 +79,6 @@ public class TaskStopTool implements BaseTool {
         Map<String, Object> parameters = new LinkedHashMap<>();
         parameters.put("type", "object");
         parameters.put("properties", properties);
-        // 二选一必填由 oneOf 表达；顶层 required 显式给空数组，
-        // 避免 schema 规范化把本工具误报为不完整 object schema。
-        parameters.put("required", List.of());
         parameters.put("oneOf", List.of(
                 Map.of("required", List.of("agent_id")),
                 Map.of("required", List.of("session_id"))));
