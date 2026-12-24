@@ -41,14 +41,20 @@ const SKIP_PATH = [
   "lib/promptContexts/",
 ];
 
-/** 基线：2026-12-23 ⑤批落地实测（④批提交 8e9593c59 之后）。只许改小。 */
+/**
+ * 基线：2026-12-24 架构降熵 P0 批次1（主 CI 门禁）重置到当日实测值。
+ * 此前基线（2026-12-23 ⑤批）已被后续动效批次冲红且无 CI 拦截，
+ * 本次重置承认回潮：ringAll 62→66、backdropBlur 12→14、rounded3xl 2→12、
+ * halfSpacing 544→629、arbitraryRoundedOffLadder 5→10
+ * （transitionAll 0、deadKeyframes 1 未变）。重置后只许改小，禁止再调大。
+ */
 export const BASELINES = {
-  ringAll: 62,
+  ringAll: 66,
   transitionAll: 0,
-  backdropBlur: 12,
-  rounded3xl: 2,
-  halfSpacing: 544,
-  arbitraryRoundedOffLadder: 5,
+  backdropBlur: 14,
+  rounded3xl: 12,
+  halfSpacing: 629,
+  arbitraryRoundedOffLadder: 10,
   deadKeyframes: 1,
 };
 

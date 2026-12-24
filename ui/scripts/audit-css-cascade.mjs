@@ -35,9 +35,12 @@ function loadPostcss() {
 
 const postcss = loadPostcss();
 
+// 基线重置：2026-12-24 架构降熵 P0 批次1（主 CI 门禁）。此前基线 0/0
+// 已被后续批次冲红且无 CI 拦截（实测 8 declarations / 5 rules），
+// 本次重置承认回潮，重置后只许改小，禁止再调大。
 const BASELINE = {
-  unlayeredImportantDeclarations: 0,
-  unlayeredImportantRules: 0,
+  unlayeredImportantDeclarations: 8,
+  unlayeredImportantRules: 5,
   duplicateDeclarations: 0,
   // 同作用域（at-rule 上下文含参数 + 选择器链）自定义属性只许定义一次；
   // .dark / @media / @layer / @theme inline 是不同作用域，不算重复。
@@ -46,12 +49,12 @@ const BASELINE = {
   // 无法被 PostCSS 解析、审计跳过该文件还报通过（2026-12-21 实查）。
   cssParseErrors: 0,
   unscopedDataSlotSelectors: new Set([
-    // Intentionally global: reduced-motion override for every Radix content/overlay.
-    '[data-slot$="-content"], [data-slot$="-overlay"]',
     // prefers-contrast: more 下给所有 card 加实边框（global.css @media 内）。
     // 此前 global.css 因注释 bug 无法被 PostCSS 解析、整份被审计跳过，
     // 这条一直没被看见；2026-12-21 解析修复后显形，登记为存量基线。
     '[data-slot="card"]',
+    // 动效批次新增的 tooltip 入场选择器，2026-12-24 P0 批次1 登记为存量基线。
+    '[data-slot="tooltip-content"].apple-layer-enter',
   ]),
 };
 

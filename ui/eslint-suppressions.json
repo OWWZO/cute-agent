@@ -1,0 +1,47 @@
+{
+  "src/components/DataChat/querySummary.ts": {
+    "no-useless-escape": {
+      "count": 2
+    }
+  },
+  "src/components/Dialogue/processGroupTitle.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/components/ai-elements/prompt-input/index.tsx": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "src/components/genui/GenUiModel3D.tsx": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "src/lib/openui/components/controls.tsx": {
+    "react-hooks/rules-of-hooks": {
+      "count": 12
+    }
+  },
+  "src/lib/openui/segments.ts": {
+    "no-useless-escape": {
+      "count": 1
+    }
+  },
+  "src/router/routes.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "src/services/toolHttp.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "vite.config.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  }
+}

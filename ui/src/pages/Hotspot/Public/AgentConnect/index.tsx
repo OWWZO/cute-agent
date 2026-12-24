@@ -456,7 +456,7 @@ export default function HotspotAgentConnectPage() {
             <span className="size-1.5 rounded-full bg-chat-accent" aria-hidden="true" />
             匿名只读 · 无需 API Key
           </span>
-          <h1 className="mt-4 text-3xl font-semibold tracking-[-0.02em] text-chat-text sm:text-4xl">
+          <h1 className="mt-4 text-3xl font-semibold text-chat-text sm:text-4xl">
             把 AI热点接进你的 Agent
           </h1>
           <p className="mt-3 max-w-[760px] text-ui-lg leading-8 text-chat-text-soft">

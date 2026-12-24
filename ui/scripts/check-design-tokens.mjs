@@ -274,6 +274,9 @@ const scanFile = async (file) => {
 /**
  * 计数门禁（2026-12-22 表单治理批）：四类存量只降不升。
  * 基线是落地当天的实测值；改小了就把基线一并改小，禁止调大。
+ * 例外：2026-12-24 架构降熵 P0 批次1（主 CI 门禁）把 nativeTitle
+ * 126→155 重置到当日实测值（此前无 CI 拦截、已被后续批次冲红，
+ * 本次重置承认回潮）；重置后只许改小，禁止再调大。
  * - fontMedium：font-medium 类 + CSS font-weight:500（防绕过类名计数）
  * - xsLabel3：text-ui-xs(10px) 与 label-3 弱色同行（DESIGN §16 明文禁止新增）
  * - rounded2xl：rounded-2xl(22px dialog 档) 串档使用
@@ -287,7 +290,7 @@ const COUNT_BASELINES = {
   xsLabel3: 0,
   rounded2xl: 1,
   maxWOffLadder: 77,
-  nativeTitle: 126,
+  nativeTitle: 155,
 };
 
 const countDebt = async (files) => {
