@@ -8,7 +8,7 @@ import {
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Spinner } from "@/components/ui/spinner";
 import { Alert } from "@/components/ui/alert";
-import { ArrowLeft, Check, ChevronRight, ClipboardCheck, Clock3, Coins, GitBranch, Play, Sparkles, Wrench } from "lucide-react";
+import { Check, ChevronRight, ClipboardCheck, Clock3, Coins, GitBranch, Play, Sparkles, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { SearchField } from "@/components/ui/search-field";
@@ -23,6 +23,8 @@ import {
   type TaskReviewPreflight,
 } from "@/services/taskReview";
 import { ROUTES } from "@/router/routes";
+import { TaskReviewBackButton } from "./TaskReviewBackButton";
+import { goBackOrFallback } from "./backNavigation";
 import { formatDurationCompact } from "@/lib/formatDuration";
 import {
   canReviewTurn,
@@ -266,6 +268,21 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
   const [reviewScope, setReviewScope] = useState<"run" | "tree">("run");
   const [error, setError] = useState("");
   const previousSessionIdRef = useRef("");
+  // ChatView enters the embedded session flow via pushState (state === null);
+  // remember that on mount so back returns to the conversation even after
+  // selectTurn replaces the entry. Sidebar entry has no sessionId and Home
+  // switched views with replace, so back falls back to the chat view.
+  const fromChatPushStateRef = useRef(
+    typeof window !== "undefined" && window.history.state === null
+  );
+  const handleBack = () => {
+    goBackOrFallback(navigate, {
+      fromChatPushState: embedded && isSessionFlow && fromChatPushStateRef.current,
+      backToChatMarker: false,
+      preferHistoryBack: !embedded || isSessionFlow,
+      fallbackPath: ROUTES.HOME,
+    });
+  };
 
   const turns = useMemo(() => groupReviewTurns(sessionRuns), [sessionRuns]);
   const visibleHistory = useMemo(() => {
@@ -453,6 +470,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
       });
       navigate(`${ROUTES.TASK_REVIEW}/${encodeURIComponent(job.jobId)}`, {
         replace: true,
+        state: { cuteTaskReviewBackToChat: embedded },
       });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "创建复盘任务失败");
@@ -466,14 +484,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
       <div className="relative mx-auto w-full max-w-[var(--container-content)] px-4 pb-16 pt-7 sm:px-6 sm:pt-10">
         <header className="mb-7 flex flex-wrap items-start justify-between gap-4 px-1">
           <div>
-            {embedded ? null : (<Button variant="plain" size="sm"
-              type="button"
-              onClick={() => navigate(ROUTES.HOME)}
-              className="mb-5 inline-flex h-9 items-center gap-1.5 rounded-full bg-chat-surface/65 px-3 text-ui-caption font-normal text-chat-text-soft shadow-xs border border-chat-border transition hover:bg-chat-surface hover:text-chat-text"
-            >
-              <ArrowLeft className="size-4" />
-              返回对话
-            </Button>)}
+            <TaskReviewBackButton onBack={handleBack} />
             <div className="flex items-center gap-2 text-ui-sm font-normal text-chat-text-soft">
               <ClipboardCheck className="size-4" />
               任务复盘

@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, RefreshCw } from "lucide-react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { RefreshCw } from "lucide-react";
 import { TaskReviewReport } from "@/components/TaskReview/TaskReviewReport";
 import { getTaskReviewJob, type TaskReviewJob } from "@/services/taskReview";
+import { TaskReviewBackButton } from "./TaskReviewBackButton";
+import { goBackOrFallback } from "./backNavigation";
 
 const TERMINAL = new Set(["completed", "partial", "failed", "cancelled"]);
 const POLL_INTERVAL_MS = 1000;
@@ -33,6 +35,18 @@ const STAGE_STATUS_LABELS: Record<string, string> = {
 export default function TaskReviewDetailPage() {
   const { jobId = "" } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const handleBack = () => {
+    goBackOrFallback(navigate, {
+      fromChatPushState: false,
+      backToChatMarker: Boolean(
+        (location.state as { cuteTaskReviewBackToChat?: unknown } | null)
+          ?.cuteTaskReviewBackToChat
+      ),
+      preferHistoryBack: true,
+      fallbackPath: "/?view=task-review",
+    });
+  };
   const [job, setJob] = useState<TaskReviewJob | null>(null);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -97,14 +111,7 @@ export default function TaskReviewDetailPage() {
       <div className="relative mx-auto w-full max-w-[var(--container-content)] px-4 pb-16 pt-7 sm:px-6 sm:pt-10">
         <header className="mb-7 flex flex-wrap items-start justify-between gap-4 px-1">
           <div className="min-w-0">
-            <Button variant="plain" size="sm"
-              type="button"
-              onClick={() => navigate('/?view=task-review')}
-              className="mb-5 inline-flex h-9 items-center gap-1.5 rounded-full bg-chat-surface/65 px-3 text-ui-caption font-normal text-chat-text-soft shadow-xs border border-chat-border transition hover:bg-chat-surface hover:text-chat-text"
-            >
-              <ArrowLeft className="size-4" />
-              复盘记录
-            </Button>
+            <TaskReviewBackButton onBack={handleBack} />
             <h1 className="truncate text-display-sm font-semibold leading-tight">
               {job?.title || "任务复盘"}
             </h1>
