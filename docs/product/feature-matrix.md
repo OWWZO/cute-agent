@@ -98,7 +98,7 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 | FR-001～FR-007 六类信源、分级门槛、回填与游标、SSRF、推送令牌、后台信源管理 | `SourceAdaptersTest`、`SourceConfigValidatorTest`、`SecurityHardeningTest`、`HotspotAdminContractTest`、`ContentProductionFlowTest` | 已实现 |
 | FR-008～FR-011 身份判重、正文抽取、媒体元数据、修订不覆盖 | `ContentPipelineTest`、`ContentProductionFlowTest`、`HotspotMigrationSqlTest` | 已实现 |
 | FR-012～FR-019 预筛、双评分、结构化事实、中文写作与翻译、反幻觉、按步骤配模型、分析留痕、SelectBench | `ContentPipelineTest`、`HotspotCalibrationParityTest`、`HotspotAdminCorrectionFlowTest`、`HotspotEvaluationService` | 已实现 |
-| FR-020～FR-027 事件四分类、向量+文字+硬冲突、灰区模型仲裁、综述与时间线、人工覆盖优先、撤回传播、48 小时半衰期热度、社区信号去重 | `GroupingPolicyTest`、`HotspotAdminCorrectionFlowTest`、`PublicOutletsConsistencyTest`、`HotspotHeatService`、`GoldenSampleFixtureTest` | 已实现 |
+| FR-020～FR-027 事件四分类、向量+文字+硬冲突、灰区模型仲裁、综述与时间线、人工覆盖优先、撤回传播、48 小时半衰期热度、社区信号去重、精选新增信息判断 | `GroupingPolicyTest`、`HotspotAdminCorrectionFlowTest`、`PublicOutletsConsistencyTest`、`HotspotHeatService`、`GoldenSampleFixtureTest`、`HotspotSelectionValueServiceTest`、`HotspotSelectionGateTest` | 已实现 |
 | FR-028～FR-031 日报规则编排、周月报汇编、北京时间周期与补刊、空期跳过 | `daily-reports.json` 黄金样本、`HotspotReportQueryService`、`HotspotReportJob` | 已实现 |
 | FR-032～FR-041 公开读取统一规则、v1 API、RSS、MCP、Agent Markdown/llms/sitemap、匿名只读、零模型调用、ngram 搜索、搜索隔离与 503 | `PublicContractsTest`、`PublicOutletsConsistencyTest`、`PublicReadNoModelCallTest`、`HotspotSiteContractTest`、`HotspotMcpProtocolTest` | 已实现 |
 | FR-042～FR-046 后台全链路诊断、人工更正审计、预算熔断、回执不重发、任务队列幂等与优雅停机 | `HotspotAdminContractTest`、`HotspotAdminSecurityTest`、`BudgetConcurrencyTest`、`ReceiptRecoveryTest`、`JobQueueRecoveryTest`、`GracefulShutdownTest` | 已实现 |

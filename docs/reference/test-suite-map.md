@@ -46,6 +46,14 @@ superseded_by:
 `Cute-agent-app/src/test/java/org/wwz/ai/hotspot/SourceBudgetIntegrationTest.java`
 验证付费来源/模型失败、预算耗尽与回执幂等重放不重复扣费。
 
+热点 B2 精选新增信息判断补充（2026-12-24）：
+`Cute-agent-case/src/test/java/org/wwz/ai/application/hotspot/events/HotspotSelectionValueServiceTest.java`
+保护精选池为空时零成本放行、同事实已有精选卡时直接放行、60 天精选召回与向量/词法双通道打分、
+历史资料按原文时间归档、深度原文触发条件，以及缺字段或超长理由的模型输出直接拒绝；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotSelectionGateTest.java`
+使用真实 MySQL 8.4 验证归组未完成不占精选席位、`selection_adds_value=false` 时退出精选、
+人工明确选中可覆盖自动判断，以及未通过内容分析的资料不会成为精选候选。
+
 热点（AIHOT 移植）B3 公开出口补充（2026-12-23）：
 `Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/hotspot/HotspotPublicApiContractTest.java`
 覆盖公开 API v1 的字段、排序、游标分页、Problem JSON、ETag/304 与 selected 同步；
