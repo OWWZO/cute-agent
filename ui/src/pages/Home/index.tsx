@@ -108,6 +108,7 @@ import WelcomeView from "./WelcomeView";
 import {
   COMPOSER_FLIP_WINDOW_MS,
   resolveComposerFlipLayoutId,
+  resolveWelcomeComposerFlipLayoutId,
 } from "@/components/GeneralInput/composerLayout";
 import ConversationSidebar from "./ConversationSidebar";
 import AgentTreeDialog from "./AgentTreeDialog";
@@ -481,12 +482,27 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   const [composerFlipSessionId, setComposerFlipSessionId] = useState<
     string | null
   >(null);
+  // 已完成首发 FLIP 的会话：欢迎侧据此解除武装，只在首发窗口内挂
+  // layoutId。窗口正常由 Chat 侧 onLayoutAnimationComplete 结束，
+  // 定时器只兜底动画未触发（如无欢迎侧快照）的情况。
+  const [completedComposerFlipSessionId, setCompletedComposerFlipSessionId] =
+    useState<string | null>(null);
+  const handleComposerFlipComplete = useCallback((sessionId: string) => {
+    setCompletedComposerFlipSessionId(sessionId);
+    setComposerFlipSessionId((previous) =>
+      previous === sessionId ? null : previous
+    );
+  }, []);
   useEffect(() => {
     if (!composerFlipSessionId) {
       return;
     }
+    const flipSessionId = composerFlipSessionId;
     const timer = window.setTimeout(() => {
-      setComposerFlipSessionId(null);
+      setCompletedComposerFlipSessionId(flipSessionId);
+      setComposerFlipSessionId((previous) =>
+        previous === flipSessionId ? null : previous
+      );
     }, COMPOSER_FLIP_WINDOW_MS);
     return () => window.clearTimeout(timer);
   }, [composerFlipSessionId]);
@@ -1938,6 +1954,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                     <PresenceInert>
                     <ChatView
                       composerFlipLayoutId={composerFlipLayoutId}
+                      onComposerFlipComplete={handleComposerFlipComplete}
                       inputInfo={inputInfo}
                       inputDraft={currentInputDraft}
                       onInputDraftChange={updateCurrentInputDraft}
@@ -1975,6 +1992,11 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                   >
                     <PresenceInert>
                     <WelcomeView
+                      composerFlipLayoutId={resolveWelcomeComposerFlipLayoutId(
+                        currentConversation.sessionId,
+                        completedComposerFlipSessionId,
+                        reduceMotion
+                      )}
                       currentConversation={currentConversation}
                       inputDraft={currentInputDraft}
                       initialFiles={getConversationPendingFiles(

@@ -32,7 +32,6 @@ import youtubeIcon from "@/assets/brands/youtube.svg";
 
 import FeaturedConversationCard from "@/components/FeaturedConversationCard";
 import GeneralInput from "@/components/GeneralInput";
-import { composerLayoutId } from "@/components/GeneralInput/composerLayout";
 import { AnimatedOrb } from "@/components/chat/AnimatedOrb";
 import { KeyboardTypewriter } from "@/components/ai-elements/keyboard-typewriter";
 import type { FeaturedConversationCard as FeaturedConversationCardModel } from "@/services/featuredConversation";
@@ -107,6 +106,11 @@ function WelcomeView(props: {
   onCloseVideo: () => void;
   onOpenFeaturedConversations?: () => void;
   onOpenFeaturedDetail?: (featuredId: string) => void;
+  /**
+   * 首发 FLIP 窗口内才下发的 shared layout 身份（Home 按会话武装，
+   * FLIP 完成过的会话不再下发）；为空时欢迎输入框不参与 layout。
+   */
+  composerFlipLayoutId?: string;
 }) {
   const suggestedQuestions = useMemo(
     () => suggestedQuestionsByProductType[props.product.type] ?? [],
@@ -300,22 +304,16 @@ function WelcomeView(props: {
             }
             className="mb-8 w-full max-w-[var(--container-composer)] lg:mb-10"
           >
-            {/* Shared Layout 身份：与对话页底部输入框同 sessionId 同
-                layoutId，首发时同一输入框平滑沉到底部。欢迎侧只动画
-                位置（layout="position"），打字增高 / 分类切换不缩放
-                扭曲按钮；尺寸 morph 交给 Chat 侧的 lead 元素。 */}
+            {/* Shared Layout 身份：仅首发窗口内武装（Home 下发），
+                与对话页底部输入框同 layoutId，首发时同一输入框平滑
+                沉到底部。两侧都只动画位置（layout="position"），
+                打字增高 / 分类切换不缩放扭曲按钮。 */}
             <motion.div
-              layout="position"
-              layoutId={
-                reduce
-                  ? undefined
-                  : composerLayoutId(props.currentConversation.sessionId)
-              }
+              layout={props.composerFlipLayoutId ? "position" : undefined}
+              layoutId={props.composerFlipLayoutId}
               transition={{ layout: SPRING_GENTLE }}
               className="w-full"
-              data-composer-layout-id={composerLayoutId(
-                props.currentConversation.sessionId
-              )}
+              data-composer-layout-id={props.composerFlipLayoutId}
             >
               <GeneralInput
                 key={`welcome-input-${props.currentConversation.sessionId}`}

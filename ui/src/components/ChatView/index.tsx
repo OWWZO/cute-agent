@@ -281,6 +281,11 @@ type Props = {
    * 拖拽工作区 / 输入增高不被弹簧追赶。
    */
   composerFlipLayoutId?: string;
+  /**
+   * 首发 FLIP 落定回调：layout 动画完成即通知 Home 结束窗口
+   * （摘 layoutId），不再等定时器。参数为完成 FLIP 的会话 id。
+   */
+  onComposerFlipComplete?: (sessionId: string) => void;
 };
 
 type TaskTabLiveState = {
@@ -644,6 +649,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     onOpenTaskFiles,
     onFocusModeChange,
     composerFlipLayoutId,
+    onComposerFlipComplete,
   } = props;
 
   const isClusterConversation = conversation.collaborationMode === "cluster";
@@ -2007,6 +2013,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
   // 审批 / 提问 / 桌面操作占 dock 时不抢焦点（审批期间不许发消息的
   // 既有逻辑不变），且每个 flip 只接一次，之后不跟用户抢。
   const composerFlipFocusRef = useRef<string | null>(null);
+  // 同一 FLIP 只回调一次落定，窗口内后续 layout 变化不重复通知。
+  const composerFlipCompletedRef = useRef<string | null>(null);
   useEffect(() => {
     if (!composerFlipLayoutId || readOnly) {
       return;
@@ -2652,14 +2660,24 @@ const ChatView: CuteType.FC<Props> = (props) => {
             loading={loading}
           />
           {/* Shared Layout lead：首发窗口内与欢迎页居中输入框同
-              layoutId，位置 + 尺寸一起 morph 到 dock；窗口外
-              layoutId 为 undefined，完全不参与 layout 动画。工具栏
-              按钮保持全展开，本层不收拢任何按钮。 */}
+              layoutId，两侧都只动画位置（layout="position"）沉到
+              dock，不做尺寸 morph 拉伸；落定即回调 Home 结束窗口。
+              窗口外 layoutId 为 undefined，完全不参与 layout 动画。
+              工具栏按钮保持全展开，本层不收拢任何按钮。 */}
           <motion.div
-            layout={composerFlipLayoutId ? true : undefined}
+            layout={composerFlipLayoutId ? "position" : undefined}
             layoutId={composerFlipLayoutId}
             transition={{ layout: SPRING_GENTLE }}
             data-composer-layout-id={composerFlipLayoutId}
+            onLayoutAnimationComplete={() => {
+              if (
+                composerFlipLayoutId &&
+                composerFlipCompletedRef.current !== composerFlipLayoutId
+              ) {
+                composerFlipCompletedRef.current = composerFlipLayoutId;
+                onComposerFlipComplete?.(conversation.sessionId);
+              }
+            }}
           >
           <GeneralInput
             key={inputKey}
