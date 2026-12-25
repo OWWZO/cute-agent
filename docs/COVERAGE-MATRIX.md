@@ -52,7 +52,7 @@
 | 热点（AIHOT 移植）基础、内容生产、公开出口、公开阅读站与后台管理 | `hotspot` 包、49 张表、队列/回执/缓存/鉴权、六类信源采集、内容处理、事件归组、热榜与日报/周报/月报、公开 API、RSS、MCP、Agent Markdown、发现文件、媒体出口、站点 API、公开阅读页面、收藏/已读/主题字体、公开反馈与后台处理、FULLTEXT ngram 搜索、预渲染与 `/workspace/hotspot/**` 运营后台 | 部分覆盖（B1 基础 + B2 内容生产 + B3 公开出口 + B4 公开阅读站 + B5 后台管理 + B6 读者个性化与反馈） | `docs/reference/database-schema.md`、`docs/reference/configuration-catalog.md`、`docs/architecture/module-map.md`、`docs/reference/api-catalog.md`、`docs/reference/test-suite-map.md`、`docs/architecture/frontend-architecture.md` |
 | 热点运维、告警、备份与故障恢复 | 告警扫描、通知幂等租约、每日备份与保留期清理、IndexNow/百度推送状态、后台运维接口、本地假模型故障注入 | 已覆盖（B5 运维恢复） | `docs/reference/api-catalog.md`、`docs/reference/configuration-catalog.md`、`docs/reference/database-schema.md`、`docs/architecture/module-map.md`、`docs/reference/test-suite-map.md` |
 | 热点效果对拍、压测与安全验收 | `Cute-agent-app/src/test/resources/hotspot/golden/` 黄金样本、`HotspotQualityEvalCli` 真实模型 runner、`HotspotRelationJudge` pair judge、`scripts/hotspot/compare.ps1` 对拍、`scripts/hotspot/load-public.js` k6 压测、`SecurityHardeningTest`、`PublicContractsTest` | 部分覆盖（真实模型精选/关系已实跑：SC-002、SC-003 通过；其余对拍与压测待补） | `docs/reference/test-suite-map.md`、`docs/reference/api-catalog.md`、`docs/architecture/module-map.md` |
-| 热点 Linux 生产部署 | `deploy/hotspot/docker-compose.yml`（单 Java 进程 + MySQL 8.4 + Nginx）、`deploy/hotspot/nginx.conf`、`deploy/hotspot/env.example` | 已覆盖（T160 产物，待 T162 Linux 实机验证） | `docs/guides/how-to/deploy-aihot-linux.md`、`docs/reference/configuration-catalog.md` |
+| 热点 Linux 生产部署 | `deploy/hotspot/docker-compose.yml`（单 Java 进程 + MySQL 8.4 + Nginx）、`deploy/hotspot/nginx.conf`、`deploy/hotspot/env.example` | 已覆盖（T160 产物，待 T162 Linux 实机验证） | `specs/033-aihot-java-port/quickstart.md` 第 8 节、`docs/reference/configuration-catalog.md` |
 
 ## 全量目录层
 

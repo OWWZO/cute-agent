@@ -91,44 +91,12 @@ mvn spring-boot:run
 
 ### DDD Layered Modules
 
-The project follows DDD layered architecture (inspired by 扳手工程 `xfg-wrench-bom`):
+Use the [module map](docs/architecture/module-map.md) for the complete dependency matrix. Maven dependencies point from the importing module to the module it compiles against.
 
-```
-                     ┌─────────────────┐
-                     │  trigger        │  HTTP Controllers, Jobs, VO
-                     │  (入口适配层)    │
-                     └────────┬────────┘
-                              │ depends on
-                     ┌────────▼────────┐
-                     │  api            │  DTO contracts, service interfaces
-                     │  (接口契约层)    │
-                     └────────┬────────┘
-                              │ depends on
-                     ┌────────▼────────┐
-                     │  case           │  Application orchestration,
-                     │  (应用编排层)    │  dispatch/execute/armory/task
-                     └────────┬────────┘
-                              │ depends on
-                     ┌────────▼────────┐
-                     │  domain         │  Core business logic, entities,
-                     │  (领域层)        │  value objects, domain services,
-                     │                 │  runtime / ledger / memory / rag
-                     └────────┬────────┘
-                              │ depends on
-                     ┌────────▼────────┐
-                     │  infrastructure │  DAO, repository impl, gateways
-                     │  (基础设施层)    │  MyBatis-Plus, external APIs
-                     └────────┬────────┘
-                              │ depends on
-                     ┌────────▼────────┐
-                     │  types          │  Constants, enums, exceptions,
-                     │  (基础类型层)    │  task scheduling interfaces
-                     └─────────────────┘
-                              ▲
-                              │ (all modules depend on types)
-```
-
-**Dependency direction:** `app` -> `trigger` -> `case` -> `domain` -> `infrastructure`; `api` and `types` are shared across layers. `app` is the assembly module that pulls everything together and contains the Spring Boot main class.
+- `app` assembles `trigger`, `case` and `infrastructure`.
+- `trigger` adapts external protocols and calls `case`. Application services coordinate work through `domain`.
+- `domain` defines the ports. `infrastructure` depends on `domain` and implements those ports. Keep adapter implementations out of domain imports.
+- `api` and `types` are leaf modules. Check the importing module's POM and DddArchitectureGuardTest before introducing a dependency.
 
 ### Module Startup Class
 

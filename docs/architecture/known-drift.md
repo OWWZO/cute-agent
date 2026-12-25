@@ -89,7 +89,7 @@ superseded_by:
 
 | 对象 | 状态 | 风险 | 处理方式 |
 |---|---|---|---|
-| 根 CLAUDE.md 模块依赖方向 | 待同步 | 入口写成 domain 依赖 infrastructure，容易引入反向引用 | 以各模块 pom.xml 和 [模块地图](module-map.md) 为准，infrastructure 依赖 domain 并实现其端口 |
+| 根 CLAUDE.md 模块依赖方向 | 已同步 | 旧图把 infrastructure 与 domain 的编译依赖画反 | 根指引改为引用[模块地图](module-map.md)，依赖方向以各模块 pom.xml 为准 |
 | `docs/zread/2026-11-29-111909` | 一次性初稿归档 | 内容来自 README 引导和模型理解，未逐条核代码 | 只当能力线索；正式文档需重核并写 `verified_commit` |
 | 旧 `file_context` 清单文档与测试指针 | 已退役 | 仍按 `SessionFileContextFormatter` / `turnFileContext` 描述当前链路会误导模型注入顺序 | 改读正文 asset token 协议；历史测试指针从 `test-suite-map.md` 移除 |
 | 项目内 `.zread/wiki/` | 已删除 | 旧路径已不存在 | 不再读取；正式保留位置为 `docs/zread/` |
