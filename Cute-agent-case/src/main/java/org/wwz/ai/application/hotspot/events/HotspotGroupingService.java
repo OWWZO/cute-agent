@@ -473,6 +473,15 @@ public class HotspotGroupingService {
                     .orElse(null);
             long factId = primary == null ? plan.mergeFactIds().get(0) : primary.getFactId();
             Long storyId = primary == null ? null : primary.getStoryId();
+            for (Long otherId : plan.mergeFactIds()) {
+                if (otherId == null || otherId == factId) {
+                    continue;
+                }
+                if (events.mergeFactInto(otherId, factId,
+                        "自动归并同一事实（最后一篇 " + article.getId() + "）") && index != null) {
+                    index.removeFact(otherId);
+                }
+            }
             events.saveGroupingDecision(new GroupingDecisionRecord(article.getId(), factId,
                     storyId, "AUTO_MERGE", candidates, null, now));
             return new FactAttachOutcome(factId, null, false, storyId);
@@ -937,6 +946,11 @@ public class HotspotGroupingService {
             }
             Story old = events.findStoryById(oldStoryId).orElse(null);
             if (old == null || old.getMergedInto() != null) {
+                continue;
+            }
+            Story current = events.findStoryById(currentStoryId).orElse(null);
+            if (old.getOrigin() == StoryOrigin.MANUAL
+                    || (current != null && current.getOrigin() == StoryOrigin.MANUAL)) {
                 continue;
             }
             if (events.countStoryEvidence(oldStoryId) > 0) {
