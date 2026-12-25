@@ -12,6 +12,7 @@ export interface CuteUiBlockProps {
   /** 编译产物（JSX 已转成 h(...) 调用） */
   code: string;
   sourceHash: string;
+  final: boolean;
   pool?: BlockRuntimePool;
   runtime?: MessageRuntime;
   sessionId?: string;
@@ -33,6 +34,7 @@ export function CuteUiBlock({
   blockId,
   code,
   sourceHash,
+  final,
   pool,
   runtime,
   sessionId,
@@ -159,7 +161,7 @@ export function CuteUiBlock({
   );
 
   if (!view) {
-    if (diagnosticMessages.length === 0) return null;
+    if (diagnosticMessages.length === 0 || !final) return null;
     return (
       <div
         className="my-3 rounded-lg border border-warning-bd bg-warning-soft p-3 text-ui-sm text-warning"

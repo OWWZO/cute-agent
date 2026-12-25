@@ -490,6 +490,49 @@ function Block() {
     await act(async () => root.unmount());
   });
 
+  it('does not flash a final error while the streaming fence is still open', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const openContent = `\`\`\`cute-ui
+function Block() {
+  useEffect(() => {}, []);
+  return <Button>稍后出现</Button>;
+}
+`;
+
+    await act(async () => {
+      root.render(
+        <CuteUiMarkdown
+          content={openContent}
+          streaming
+          sessionId="session-streaming"
+          messageId="message-streaming"
+        />,
+      );
+    });
+    await waitFor(() => {
+      expect(container.textContent).toContain('正在准备界面');
+      expect(container.textContent).not.toContain('界面暂时无法显示');
+    });
+
+    await act(async () => {
+      root.render(
+        <CuteUiMarkdown
+          content={`${openContent}\`\`\`\n`}
+          sessionId="session-streaming"
+          messageId="message-streaming"
+        />,
+      );
+    });
+    await waitFor(() => {
+      expect(container.querySelector('[data-cute-error="message"]')).not.toBeNull();
+      expect(container.textContent).toContain('自动修复未启用');
+    });
+
+    await act(async () => root.unmount());
+  });
+
   it('shows an explicit failure when backend repair is disabled', async () => {
     repairCuteUiSource.mockResolvedValue({ status: 'disabled', blocks: [] });
     const container = document.createElement('div');

@@ -54,6 +54,62 @@ describe('repairCuteUiSource', () => {
     expect(result.message).toContain('offline');
   });
 
+  it('coalesces identical repairs while they are in flight', async () => {
+    let finish!: (value: unknown) => void;
+    fetchMock.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const diagnostics = [
+      { phase: 'runtime' as const, errorType: 'runtime', message: 'boom' },
+    ];
+
+    const first = repairCuteUiSource('function Block() { throw 1; }', diagnostics);
+    const second = repairCuteUiSource('function Block() { throw 1; }', diagnostics);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    finish({
+      ok: true,
+      json: async () => ({ status: 'intent_ok', blocks: [] }),
+    });
+    await expect(first).resolves.toMatchObject({ status: 'intent_ok' });
+    await expect(second).resolves.toMatchObject({ status: 'intent_ok' });
+  });
+
+  it('runs at most two distinct repairs concurrently', async () => {
+    const pending: Array<(value: unknown) => void> = [];
+    fetchMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          pending.push(resolve);
+        }),
+    );
+
+    const first = repairCuteUiSource('function Block() { return 1; }', []);
+    const second = repairCuteUiSource('function Block() { return 2; }', []);
+    const third = repairCuteUiSource('function Block() { return 3; }', []);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    pending[0]({
+      ok: true,
+      json: async () => ({ status: 'intent_ok', blocks: [] }),
+    });
+    await first;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    pending[1]({
+      ok: true,
+      json: async () => ({ status: 'intent_ok', blocks: [] }),
+    });
+    pending[2]({
+      ok: true,
+      json: async () => ({ status: 'intent_ok', blocks: [] }),
+    });
+    await Promise.all([second, third]);
+  });
+
   it('saves accepted repair intents under the original program hash', async () => {
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ saved: true }) });
 

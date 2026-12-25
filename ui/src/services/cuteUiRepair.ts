@@ -1,4 +1,5 @@
 import { DEVICE_ID } from '@/lib/deviceId';
+import { fnv1a } from '@/lib/cuteui/hash';
 import { getAccessToken } from '@/stores/auth';
 import { resolveServiceBaseUrl } from '@/utils/origin';
 
@@ -36,6 +37,11 @@ const REPAIR_PATH = '/api/agent/cuteui/repair';
 const INTENTS_PATH = `${REPAIR_PATH}/intents`;
 const REPAIR_TIMEOUT_MS = 30_000;
 const INTENTS_TIMEOUT_MS = 15_000;
+const MAX_CONCURRENT_REPAIRS = 2;
+
+const inFlightRepairs = new Map<string, Promise<CuteUiRepairResponse>>();
+const repairQueue: Array<() => void> = [];
+let activeRepairs = 0;
 
 function authHeaders(): Record<string, string> {
   const token = getAccessToken();
@@ -51,16 +57,68 @@ function resolveBaseUrl(): string {
   return resolveServiceBaseUrl(configured);
 }
 
-/** 请求后端修复 JS 源码；失败返回 error，由界面降级而不是抛异常。 */
-export async function repairCuteUiSource(
+function errorResponse(message: string): CuteUiRepairResponse {
+  return { status: 'error', blocks: [], message };
+}
+
+function enqueueRepair(
+  task: () => Promise<CuteUiRepairResponse>,
+): Promise<CuteUiRepairResponse> {
+  return new Promise((resolve, reject) => {
+    const start = () => {
+      activeRepairs += 1;
+      void task()
+        .then(resolve, reject)
+        .finally(() => {
+          activeRepairs -= 1;
+          repairQueue.shift()?.();
+        });
+    };
+    if (activeRepairs < MAX_CONCURRENT_REPAIRS) start();
+    else repairQueue.push(start);
+  });
+}
+
+function repairKey(
   source: string,
   diagnostics: CuteUiRepairDiagnostic[],
-  options: { feedback?: string; signal?: AbortSignal } = {},
+  feedback?: string,
+): string {
+  return [
+    fnv1a(source),
+    fnv1a(JSON.stringify(diagnostics)),
+    fnv1a(feedback ?? ''),
+  ].join(':');
+}
+
+function waitForRepair(
+  promise: Promise<CuteUiRepairResponse>,
+  signal?: AbortSignal,
+): Promise<CuteUiRepairResponse> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.resolve(errorResponse('修复请求已取消'));
+  return new Promise((resolve) => {
+    const onAbort = () => resolve(errorResponse('修复请求已取消'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    void promise.then(
+      (response) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(response);
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(errorResponse(error instanceof Error ? error.message : String(error)));
+      },
+    );
+  });
+}
+
+async function requestRepair(
+  source: string,
+  diagnostics: CuteUiRepairDiagnostic[],
+  feedback?: string,
 ): Promise<CuteUiRepairResponse> {
   const controller = new AbortController();
-  const abort = () => controller.abort(options.signal?.reason);
-  if (options.signal?.aborted) abort();
-  else options.signal?.addEventListener('abort', abort, { once: true });
   const timer = setTimeout(() => controller.abort(new Error('timeout')), REPAIR_TIMEOUT_MS);
 
   try {
@@ -72,7 +130,7 @@ export async function repairCuteUiSource(
       body: JSON.stringify({
         source,
         diagnostics,
-        feedback: options.feedback ?? null,
+        feedback: feedback ?? null,
       }),
     });
     if (!response.ok) {
@@ -83,17 +141,35 @@ export async function repairCuteUiSource(
     return {
       status: 'error',
       blocks: [],
-      message:
-        controller.signal.aborted && !options.signal?.aborted
-          ? '修复请求超时'
-          : error instanceof Error
-            ? error.message
-            : String(error),
+      message: controller.signal.aborted
+        ? '修复请求超时'
+        : error instanceof Error
+          ? error.message
+          : String(error),
     };
   } finally {
     clearTimeout(timer);
-    options.signal?.removeEventListener('abort', abort);
   }
+}
+
+/** 请求后端修复 JS 源码；失败返回 error，由界面降级而不是抛异常。 */
+export async function repairCuteUiSource(
+  source: string,
+  diagnostics: CuteUiRepairDiagnostic[],
+  options: { feedback?: string; signal?: AbortSignal } = {},
+): Promise<CuteUiRepairResponse> {
+  if (options.signal?.aborted) return errorResponse('修复请求已取消');
+  const key = repairKey(source, diagnostics, options.feedback);
+  let shared = inFlightRepairs.get(key);
+  if (!shared) {
+    shared = enqueueRepair(() => requestRepair(source, diagnostics, options.feedback));
+    inFlightRepairs.set(key, shared);
+    const cleanup = () => {
+      if (inFlightRepairs.get(key) === shared) inFlightRepairs.delete(key);
+    };
+    void shared.then(cleanup, cleanup);
+  }
+  return waitForRepair(shared, options.signal);
 }
 
 async function intentRequest<T>(

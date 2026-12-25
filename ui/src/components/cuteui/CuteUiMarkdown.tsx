@@ -272,6 +272,7 @@ function SourceBlock({
           blockId={blockId}
           code={compiled.code}
           sourceHash={compiled.sourceHash}
+          final={final}
           runtime={runtime}
           sessionId={sessionId}
           messageId={messageId}
@@ -319,6 +320,14 @@ function SourceBlock({
     return (
       <div className="my-3 text-xs text-chat-text-soft" aria-live="polite">
         {repairing ? '界面有问题，正在自动修复…' : '正在准备界面…'}
+      </div>
+    );
+  }
+
+  if (!final) {
+    return (
+      <div className="my-3 text-xs text-chat-text-soft" aria-live="polite">
+        正在准备界面…
       </div>
     );
   }

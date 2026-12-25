@@ -36,6 +36,7 @@ async function handle(message: RuntimeWorkerRequest): Promise<void> {
     }
     const current = await session(message.type === 'load' ? message.tags : undefined);
     if (message.type === 'load') {
+      current.declareTags(message.tags);
       const result = current.load(message.code, message.sourceHash);
       scope.postMessage({ id: message.id, type: 'loaded', result });
       return;

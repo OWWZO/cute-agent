@@ -21,6 +21,18 @@ describe('SandboxSession', () => {
     session.dispose();
   });
 
+  it('refreshes registry tags when the host adds a component later', async () => {
+    const session = await SandboxSession.create({ tags: ['Stack'] });
+    expect(session.load(`function Block() { return h(FormControl, null); }`).view).toBeNull();
+
+    session.declareTags(['Stack', 'FormControl']);
+    const render = session.load(`function Block() { return h(FormControl, null); }`);
+
+    expect(render.diagnostics).toEqual([]);
+    expect(render.view?.tag).toBe('FormControl');
+    session.dispose();
+  });
+
   it('keeps JS builtins when a component shares their name', async () => {
     const session = await SandboxSession.create({ tags: ['Math', 'Map', 'Stack', 'Text'] });
     const render = session.load(compiled(`function Block() {
