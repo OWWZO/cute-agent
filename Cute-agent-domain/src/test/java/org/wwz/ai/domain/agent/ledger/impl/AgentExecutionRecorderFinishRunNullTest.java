@@ -5,8 +5,11 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerWriteRepository;
+import org.wwz.ai.domain.agent.ledger.BootIdProvider;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
+import org.wwz.ai.domain.agent.ledger.timeline.TimelineProjectionWriter;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.tooloutput.ToolOutputWriter;
@@ -31,9 +34,10 @@ import org.mockito.ArgumentMatchers;
  */
 public class AgentExecutionRecorderFinishRunNullTest {
 
+    private final IExecutionLedgerReadRepository readRepository = mock(IExecutionLedgerReadRepository.class);
     private final IExecutionLedgerWriteRepository repository = mock(IExecutionLedgerWriteRepository.class);
     private final AgentExecutionRecorderImpl recorder =
-            new AgentExecutionRecorderImpl(repository, mock(ToolOutputWriter.class));
+            new AgentExecutionRecorderImpl(readRepository, repository, mock(ToolOutputWriter.class));
 
     @Test
     public void nullStatusShouldBeRejectedBeforeAnyWrite() {
@@ -50,7 +54,7 @@ public class AgentExecutionRecorderFinishRunNullTest {
             assertTrue(expected.getMessage().contains("status"));
         }
 
-        verify(repository, never()).queryRunByRequestId(anyString());
+        verify(readRepository, never()).queryRunByRequestId(anyString());
         verify(repository, never()).updateRunFinish(any());
     }
 
@@ -85,7 +89,8 @@ public class AgentExecutionRecorderFinishRunNullTest {
         stubRun("session-1");
         ProviderContinuationStateCleaner cleaner = mock(ProviderContinuationStateCleaner.class);
         AgentExecutionRecorderImpl recorderWithCleaner = new AgentExecutionRecorderImpl(
-                repository, mock(ToolOutputWriter.class), null, cleaner);
+                readRepository, repository, mock(ToolOutputWriter.class),
+                (TimelineProjectionWriter) null, cleaner, (BootIdProvider) null);
 
         recorderWithCleaner.finishRun(successRecord());
 
@@ -97,7 +102,8 @@ public class AgentExecutionRecorderFinishRunNullTest {
         stubRun("session-1");
         ProviderContinuationStateCleaner cleaner = mock(ProviderContinuationStateCleaner.class);
         AgentExecutionRecorderImpl recorderWithCleaner = new AgentExecutionRecorderImpl(
-                repository, mock(ToolOutputWriter.class), null, cleaner);
+                readRepository, repository, mock(ToolOutputWriter.class),
+                (TimelineProjectionWriter) null, cleaner, (BootIdProvider) null);
 
         recorderWithCleaner.finishRun(DialogueRunFinishRecord.builder()
                 .runId(1L)
@@ -114,10 +120,10 @@ public class AgentExecutionRecorderFinishRunNullTest {
                 .requestId("req-1")
                 .sessionId(sessionId)
                 .build();
-        when(repository.queryRunByRequestId("req-1")).thenReturn(run);
-        when(repository.queryLlmInvocationsByRunId(1L)).thenReturn(List.of());
-        when(repository.queryToolInvocationsByRunId(1L)).thenReturn(List.of());
-        when(repository.queryArtifactsByRunId(1L)).thenReturn(List.of());
+        when(readRepository.queryRunByRequestId("req-1")).thenReturn(run);
+        when(readRepository.queryLlmInvocationsByRunId(1L)).thenReturn(List.of());
+        when(readRepository.queryToolInvocationsByRunId(1L)).thenReturn(List.of());
+        when(readRepository.queryArtifactsByRunId(1L)).thenReturn(List.of());
         when(repository.updateRunFinish(any(DialogueRun.class))).thenReturn(1);
     }
 

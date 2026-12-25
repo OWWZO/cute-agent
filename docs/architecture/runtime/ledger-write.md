@@ -59,6 +59,13 @@ AgentExecutionRecorder
 
 写入对象包括 Session、Run、LLM Invocation、Tool Invocation、Artifact 和 Timeline Item。
 
+### 读写仓储职责
+
+- `IExecutionLedgerReadRepository` 独占按 `requestId` 查 run、按 `runId` 查 LLM / tool / artifact 的查询端口；`ExecutionLedgerReadRepository` 直接转发到相同 DAO。
+- `AgentExecutionRecorderImpl`、`WorkingMemoryReplayService` 和 `DefaultRunSettlementService` 的上述读取都走读端口；写端口负责相应更新、插入，并保留不同语义的查询和锁定能力。
+- 按 `runId` 查 run 仍由写仓储提供，工作记忆回放沿用该调用；分页和撤销行锁仍按各自原有契约执行。
+- Recorder 的幂等创建与读端口共用 DAO 和当前事务，已存在 run 的会话归属校验与终态写入流程不变。
+
 ### Run 身份创建与交接
 
 - 普通用户轮次由准入阶段（`GptQueryApplicationService.persistAcceptedRun()`）作为唯一创建者创建 run，
@@ -81,8 +88,8 @@ AgentExecutionRecorder
 |---|---|---|
 | 领域写入聚合 | `AgentExecutionRecorderImpl.java` | 统一处理 run / llm / tool / artifact 事实写入 |
 | 运行收口 | `ExecutionLedgerRunSupport.java` | `finishRun()` 在终态时汇总 session 计数与状态 |
-| 端口隔离 | `IExecutionLedgerWriteRepository.java` | domain 只依赖端口，不依赖 Mapper |
-| 基础设施实现 | `ExecutionLedgerWriteRepository.java` | 端口到 MyBatis / MySQL 的适配 |
+| 端口隔离 | `IExecutionLedgerReadRepository.java` / `IExecutionLedgerWriteRepository.java` | domain 只依赖端口；四类查询只在读端口声明 |
+| 基础设施实现 | `ExecutionLedgerReadRepository.java` / `ExecutionLedgerWriteRepository.java` | 读写端口分别适配 MyBatis / MySQL，查询不在写实现重复声明 |
 | 历史回放 | `ConversationHistoryReplayService.java` | 从 Ledger 读取事实生成历史视图 |
 | Timeline 投影 | `TimelineItemProjection.java` | 把执行事实投影成时间线 item |
 

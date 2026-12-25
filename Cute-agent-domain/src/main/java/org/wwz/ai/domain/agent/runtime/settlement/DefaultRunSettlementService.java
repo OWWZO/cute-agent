@@ -107,7 +107,7 @@ public class DefaultRunSettlementService implements RunSettlementService {
 
     private DialogueRun resolveRun(SettlementRequest request) {
         if (StringUtils.isNotBlank(request.requestId())) {
-            DialogueRun run = writeRepository.queryRunByRequestId(request.requestId());
+            DialogueRun run = readRepository.queryRunByRequestId(request.requestId());
             if (run != null) {
                 return run;
             }
@@ -146,7 +146,7 @@ public class DefaultRunSettlementService implements RunSettlementService {
     private void closeRunningInvocations(Long runId, SettlementRequest request, LocalDateTime now) {
         String errorMsg = StringUtils.firstNonBlank(request.errorMsg(), request.errorCode());
         try {
-            List<ToolInvocation> tools = writeRepository.queryToolInvocationsByRunId(runId);
+            List<ToolInvocation> tools = readRepository.queryToolInvocationsByRunId(runId);
             if (tools != null) {
                 for (ToolInvocation tool : tools) {
                     if (tool == null || !isRunning(tool.getStatus())) {
@@ -162,7 +162,7 @@ public class DefaultRunSettlementService implements RunSettlementService {
             log.warn("settlement close tool invocations failed runId={}", runId, e);
         }
         try {
-            List<LlmInvocation> invocations = writeRepository.queryLlmInvocationsByRunId(runId);
+            List<LlmInvocation> invocations = readRepository.queryLlmInvocationsByRunId(runId);
             if (invocations != null) {
                 for (LlmInvocation invocation : invocations) {
                     if (invocation == null || !isRunning(invocation.getStatus())) {

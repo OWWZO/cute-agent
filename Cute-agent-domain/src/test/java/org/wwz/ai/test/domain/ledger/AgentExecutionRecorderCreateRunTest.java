@@ -7,6 +7,7 @@ import org.mockito.ArgumentCaptor;
 import org.wwz.ai.domain.agent.ledger.AgentExecutionRecorder;
 import org.wwz.ai.domain.agent.ledger.ExecutionLedgerRunSupport;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerWriteRepository;
+import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
 import org.wwz.ai.domain.agent.ledger.impl.AgentExecutionRecorderImpl;
@@ -31,9 +32,10 @@ import static org.mockito.Mockito.when;
  */
 public class AgentExecutionRecorderCreateRunTest {
 
+    private final IExecutionLedgerReadRepository readRepository = mock(IExecutionLedgerReadRepository.class);
     private final IExecutionLedgerWriteRepository repository = mock(IExecutionLedgerWriteRepository.class);
     private final AgentExecutionRecorderImpl recorder =
-            new AgentExecutionRecorderImpl(repository, mock(ToolOutputWriter.class));
+            new AgentExecutionRecorderImpl(readRepository, repository, mock(ToolOutputWriter.class));
     private final AtomicLong nextRunId = new AtomicLong(100L);
 
     @Before
@@ -104,7 +106,7 @@ public class AgentExecutionRecorderCreateRunTest {
                 .requestId("req-4")
                 .sessionId("s4")
                 .build();
-        when(repository.queryRunByRequestId("req-4")).thenReturn(accepted);
+        when(readRepository.queryRunByRequestId("req-4")).thenReturn(accepted);
 
         Long runId = recorder.createRun(DialogueRunStartRecord.builder()
                 .requestId("req-4")
@@ -119,7 +121,7 @@ public class AgentExecutionRecorderCreateRunTest {
 
     @Test
     public void sameRequestIdInAnotherSessionIsRejected() {
-        when(repository.queryRunByRequestId("req-5")).thenReturn(DialogueRun.builder()
+        when(readRepository.queryRunByRequestId("req-5")).thenReturn(DialogueRun.builder()
                 .id(12L)
                 .requestId("req-5")
                 .sessionId("other")
@@ -226,7 +228,7 @@ public class AgentExecutionRecorderCreateRunTest {
             run.setId(null);
             return 1;
         }).when(repository).insertRun(any());
-        when(repository.queryRunByRequestId("req-10")).thenReturn(null);
+        when(readRepository.queryRunByRequestId("req-10")).thenReturn(null);
 
         Long runId = recorder.createRun(DialogueRunStartRecord.builder()
                 .requestId("req-10")
@@ -246,7 +248,7 @@ public class AgentExecutionRecorderCreateRunTest {
             run.setId(null);
             return 1;
         }).when(repository).insertRun(any());
-        when(repository.queryRunByRequestId("req-11")).thenReturn(null, DialogueRun.builder()
+        when(readRepository.queryRunByRequestId("req-11")).thenReturn(null, DialogueRun.builder()
                 .id(21L)
                 .requestId("req-11")
                 .sessionId("s11")
@@ -265,7 +267,7 @@ public class AgentExecutionRecorderCreateRunTest {
     public void concurrentDuplicateInsertReusesSameSessionRunWithoutCountingAgain() {
         doThrow(new IllegalStateException("duplicate key"))
                 .when(repository).insertRun(any());
-        when(repository.queryRunByRequestId("req-12")).thenReturn(null, DialogueRun.builder()
+        when(readRepository.queryRunByRequestId("req-12")).thenReturn(null, DialogueRun.builder()
                 .id(22L)
                 .requestId("req-12")
                 .sessionId("s12")

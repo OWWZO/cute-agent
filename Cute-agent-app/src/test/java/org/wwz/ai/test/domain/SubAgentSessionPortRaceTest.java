@@ -75,26 +75,6 @@ public class SubAgentSessionPortRaceTest {
         }
 
         @Override
-        public org.wwz.ai.domain.agent.ledger.entity.DialogueRun queryRunByRequestId(String requestId) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public List<org.wwz.ai.domain.agent.ledger.entity.LlmInvocation> queryLlmInvocationsByRunId(Long runId) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public List<org.wwz.ai.domain.agent.ledger.entity.ToolInvocation> queryToolInvocationsByRunId(Long runId) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public List<org.wwz.ai.domain.agent.ledger.entity.ArtifactRecord> queryArtifactsByRunId(Long runId) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
         public int updateRunFinish(org.wwz.ai.domain.agent.ledger.entity.DialogueRun run) {
             throw new UnsupportedOperationException();
         }

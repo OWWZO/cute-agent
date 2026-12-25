@@ -9,6 +9,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerWriteRepository;
 import org.wwz.ai.domain.agent.conversation.TurnOrigin;
 import org.wwz.ai.domain.agent.ledger.BootIdProvider;
@@ -65,6 +66,7 @@ import java.util.concurrent.atomic.LongAdder;
 @Service
 public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
 
+    private final IExecutionLedgerReadRepository executionLedgerReadRepository;
     private final IExecutionLedgerWriteRepository executionLedgerWriteRepository;
     private final ToolOutputWriter toolOutputWriter;
     private final TimelineProjectionWriter timelineProjectionWriter;
@@ -74,30 +76,21 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
     private final Map<String, LongAdder> successCounters = new ConcurrentHashMap<>();
     private final Map<String, LongAdder> failureCounters = new ConcurrentHashMap<>();
 
-    public AgentExecutionRecorderImpl(IExecutionLedgerWriteRepository executionLedgerWriteRepository,
+    public AgentExecutionRecorderImpl(IExecutionLedgerReadRepository executionLedgerReadRepository,
+                                      IExecutionLedgerWriteRepository executionLedgerWriteRepository,
                                       ToolOutputWriter toolOutputWriter) {
-        this(executionLedgerWriteRepository, toolOutputWriter, (TimelineProjectionWriter) null, null, null);
+        this(executionLedgerReadRepository, executionLedgerWriteRepository,
+                toolOutputWriter, (TimelineProjectionWriter) null,
+                (ProviderContinuationStateCleaner) null, (BootIdProvider) null);
     }
 
-    public AgentExecutionRecorderImpl(IExecutionLedgerWriteRepository executionLedgerWriteRepository,
-                                      ToolOutputWriter toolOutputWriter,
-                                      TimelineProjectionWriter timelineProjectionWriter) {
-        this(executionLedgerWriteRepository, toolOutputWriter, timelineProjectionWriter, null, null);
-    }
-
-    public AgentExecutionRecorderImpl(IExecutionLedgerWriteRepository executionLedgerWriteRepository,
-                                      ToolOutputWriter toolOutputWriter,
-                                      TimelineProjectionWriter timelineProjectionWriter,
-                                      ProviderContinuationStateCleaner providerContinuationStateCleaner) {
-        this(executionLedgerWriteRepository, toolOutputWriter, timelineProjectionWriter,
-                providerContinuationStateCleaner, null);
-    }
-
-    public AgentExecutionRecorderImpl(IExecutionLedgerWriteRepository executionLedgerWriteRepository,
+    public AgentExecutionRecorderImpl(IExecutionLedgerReadRepository executionLedgerReadRepository,
+                                      IExecutionLedgerWriteRepository executionLedgerWriteRepository,
                                       ToolOutputWriter toolOutputWriter,
                                       TimelineProjectionWriter timelineProjectionWriter,
                                       ProviderContinuationStateCleaner providerContinuationStateCleaner,
                                       BootIdProvider bootIdProvider) {
+        this.executionLedgerReadRepository = executionLedgerReadRepository;
         this.executionLedgerWriteRepository = executionLedgerWriteRepository;
         this.toolOutputWriter = toolOutputWriter;
         this.timelineProjectionWriter = timelineProjectionWriter;
@@ -106,11 +99,13 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
     }
 
     @Autowired
-    public AgentExecutionRecorderImpl(IExecutionLedgerWriteRepository executionLedgerWriteRepository,
+    public AgentExecutionRecorderImpl(IExecutionLedgerReadRepository executionLedgerReadRepository,
+                                      IExecutionLedgerWriteRepository executionLedgerWriteRepository,
                                       ToolOutputWriter toolOutputWriter,
                                       ObjectProvider<TimelineProjectionWriter> timelineProjectionWriterProvider,
                                       ObjectProvider<ProviderContinuationStateCleaner> providerContinuationStateCleanerProvider,
                                       ObjectProvider<BootIdProvider> bootIdProviderProvider) {
+        this.executionLedgerReadRepository = executionLedgerReadRepository;
         this.executionLedgerWriteRepository = executionLedgerWriteRepository;
         this.toolOutputWriter = toolOutputWriter;
         this.timelineProjectionWriter = timelineProjectionWriterProvider == null
@@ -140,7 +135,7 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
         // 不插入第二条、不再累加 run_count；跨会话复用明确失败。
         DialogueRun accepted;
         try {
-            accepted = executionLedgerWriteRepository.queryRunByRequestId(record.getRequestId());
+            accepted = executionLedgerReadRepository.queryRunByRequestId(record.getRequestId());
         } catch (Exception e) {
             markFailure("createRun", record.getRequestId(), null, null, e);
             return null;
@@ -276,7 +271,7 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
 
     private DialogueRun queryRunByRequestIdQuietly(String requestId) {
         try {
-            return executionLedgerWriteRepository.queryRunByRequestId(requestId);
+            return executionLedgerReadRepository.queryRunByRequestId(requestId);
         } catch (Exception queryError) {
             log.warn("createRun lookup after insert failure failed, requestId={}", requestId, queryError);
             return null;
@@ -319,15 +314,17 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
         }
         try {
             // run 结束时重新读取所有子事实再汇总计数，避免并发写入期间依赖创建阶段的过期快照。
-            DialogueRun existing = executionLedgerWriteRepository.queryRunByRequestId(record.getRequestId());
+            DialogueRun existing = executionLedgerReadRepository.queryRunByRequestId(record.getRequestId());
             if (existing == null) {
                 log.warn("finishRun skipped: run not found, requestId={}, runId={}",
                         record.getRequestId(), record.getRunId());
                 return;
             }
-            List<LlmInvocation> llmInvocations = executionLedgerWriteRepository.queryLlmInvocationsByRunId(existing.getId());
-            List<ToolInvocation> toolInvocations = executionLedgerWriteRepository.queryToolInvocationsByRunId(existing.getId());
-            List<ArtifactRecord> artifacts = executionLedgerWriteRepository.queryArtifactsByRunId(existing.getId());
+            List<LlmInvocation> llmInvocations =
+                    executionLedgerReadRepository.queryLlmInvocationsByRunId(existing.getId());
+            List<ToolInvocation> toolInvocations =
+                    executionLedgerReadRepository.queryToolInvocationsByRunId(existing.getId());
+            List<ArtifactRecord> artifacts = executionLedgerReadRepository.queryArtifactsByRunId(existing.getId());
             LocalDateTime finishedAt = defaultNow(record.getFinishedAt());
             // 终态统计从子事实实时汇总，避免并发调用过程中依赖可能过期的计数器。
             DialogueRun updateEntity = DialogueRun.builder()
@@ -996,7 +993,7 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
                 if (!runByRequestId.containsKey(persisted.getRequestId())) {
                     runByRequestId.put(
                             persisted.getRequestId(),
-                            executionLedgerWriteRepository.queryRunByRequestId(persisted.getRequestId()));
+                            executionLedgerReadRepository.queryRunByRequestId(persisted.getRequestId()));
                 }
                 run = runByRequestId.get(persisted.getRequestId());
             }

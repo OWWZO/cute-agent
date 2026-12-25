@@ -87,6 +87,7 @@ Cute Phase 1 之后，本模块不再承载 legacy HTTP controller，也不再�
 - legacy `/1/**`、`/data/**` controller 已迁到 `ai-agent-station-study-trigger`
 - `ReplayProjectorAutoConfiguration`、`DataAgentInitRunner`、`Es7HighLevelClientConfig` 已迁到 `ai-agent-station-study-app`
 - execution ledger 只在本模块定义 `IExecutionLedgerReadRepository`、`IExecutionLedgerWriteRepository` 端口，由 `infrastructure` 提供生产实现
+- run / LLM / tool / artifact 查询统一经 `IExecutionLedgerReadRepository`；写端口只保留写操作与按 `runId` 读取 run、分页、撤销锁等不同语义能力
 - `CuteConfig` 仍是过渡态共享配置契约，本期仅允许通过测试和文档锁边界，不做物理迁移
 
 ### Cute Phase 2A 边界

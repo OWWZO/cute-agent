@@ -122,9 +122,12 @@ public final class ExecutionLedgerFixtureFactory {
                 null
         );
         AgentExecutionRecorder recorder = new AgentExecutionRecorderImpl(
+                readRepository,
                 writeRepository,
                 toolOutputWriter,
-                new LedgerTimelineProjectionWriter(timelineItemRepository, writeRepository)
+                new LedgerTimelineProjectionWriter(timelineItemRepository, writeRepository),
+                null,
+                null
         );
         return new LedgerTestContext(
                 store, recorder, queryService, replayService,

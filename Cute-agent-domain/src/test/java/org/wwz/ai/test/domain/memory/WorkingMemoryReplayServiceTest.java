@@ -3,6 +3,7 @@ package org.wwz.ai.test.domain.memory;
 import org.junit.Assert;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
+import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerWriteRepository;
 import org.wwz.ai.domain.agent.ledger.entity.ArtifactRecord;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
@@ -32,19 +33,20 @@ public class WorkingMemoryReplayServiceTest {
 
     @Test
     public void replaysUserAssistantAndToolMessagesFromLedger() {
-        IExecutionLedgerWriteRepository ledger = mock(IExecutionLedgerWriteRepository.class);
+        IExecutionLedgerReadRepository readRepository = mock(IExecutionLedgerReadRepository.class);
+        IExecutionLedgerWriteRepository writeRepository = mock(IExecutionLedgerWriteRepository.class);
         SessionWorkingMemoryService workingMemory = mock(SessionWorkingMemoryService.class);
         when(workingMemory.hasMessagesForRun(5L)).thenReturn(false);
-        when(ledger.queryRunById(5L)).thenReturn(DialogueRun.builder()
+        when(writeRepository.queryRunById(5L)).thenReturn(DialogueRun.builder()
                 .id(5L).requestId("req-5").sessionId("s1")
                 .entryAgent("sub_agent").queryText("研究一下").build());
-        when(ledger.queryLlmInvocationsByRunId(5L)).thenReturn(List.of(
+        when(readRepository.queryLlmInvocationsByRunId(5L)).thenReturn(List.of(
                 LlmInvocation.builder()
                         .id(51L).runId(5L).status(2)
                         .responseText("我先查资料")
                         .reasoningContent("thinking")
                         .build()));
-        when(ledger.queryToolInvocationsByRunId(5L)).thenReturn(List.of(
+        when(readRepository.queryToolInvocationsByRunId(5L)).thenReturn(List.of(
                 ToolInvocation.builder()
                         .id(61L).runId(5L).llmInvocationId(51L)
                         .toolCallId("call-1").toolName("workspace_read")
@@ -56,7 +58,8 @@ public class WorkingMemoryReplayServiceTest {
                 eq("s1"), eq("main"), eq("req-5:run:5"), eq(5L), eq("sub_agent"), any()))
                 .thenReturn(true);
 
-        WorkingMemoryReplayService service = new WorkingMemoryReplayService(ledger, workingMemory);
+        WorkingMemoryReplayService service =
+                new WorkingMemoryReplayService(readRepository, writeRepository, workingMemory);
         Assert.assertTrue(service.replayIfMissing("s1", "main", "req-5", 5L, "sub_agent"));
 
         @SuppressWarnings("unchecked")
@@ -72,35 +75,41 @@ public class WorkingMemoryReplayServiceTest {
         Assert.assertEquals("call-1", messages.get(1).getToolCalls().get(0).getId());
         Assert.assertEquals(RoleType.TOOL, messages.get(2).getRole());
         Assert.assertEquals("文件内容", messages.get(2).getContent());
+        verify(writeRepository).queryRunById(5L);
+        verify(readRepository).queryLlmInvocationsByRunId(5L);
+        verify(readRepository).queryToolInvocationsByRunId(5L);
     }
 
     @Test
     public void skipsReplayWhenIncrementalRowsAlreadyExist() {
-        IExecutionLedgerWriteRepository ledger = mock(IExecutionLedgerWriteRepository.class);
+        IExecutionLedgerReadRepository readRepository = mock(IExecutionLedgerReadRepository.class);
+        IExecutionLedgerWriteRepository writeRepository = mock(IExecutionLedgerWriteRepository.class);
         SessionWorkingMemoryService workingMemory = mock(SessionWorkingMemoryService.class);
         when(workingMemory.hasMessagesForRun(5L)).thenReturn(true);
 
-        WorkingMemoryReplayService service = new WorkingMemoryReplayService(ledger, workingMemory);
+        WorkingMemoryReplayService service =
+                new WorkingMemoryReplayService(readRepository, writeRepository, workingMemory);
         Assert.assertFalse(service.replayIfMissing("s1", "main", "req-5", 5L, "sub_agent"));
 
-        verify(ledger, never()).queryRunById(anyLong());
+        verify(writeRepository, never()).queryRunById(anyLong());
         verify(workingMemory, never()).appendTurnMessages(
                 anyString(), anyString(), anyString(), anyLong(), anyString(), any());
     }
 
     @Test
     public void replaysExpandedAssetTokensFromInputArtifacts() {
-        IExecutionLedgerWriteRepository ledger = mock(IExecutionLedgerWriteRepository.class);
+        IExecutionLedgerReadRepository readRepository = mock(IExecutionLedgerReadRepository.class);
+        IExecutionLedgerWriteRepository writeRepository = mock(IExecutionLedgerWriteRepository.class);
         SessionWorkingMemoryService workingMemory = mock(SessionWorkingMemoryService.class);
         when(workingMemory.hasMessagesForRun(5L)).thenReturn(false);
-        when(ledger.queryRunById(5L)).thenReturn(DialogueRun.builder()
+        when(writeRepository.queryRunById(5L)).thenReturn(DialogueRun.builder()
                 .id(5L).requestId("req-5").sessionId("s1")
                 .entryAgent("react")
                 .queryText("首页 [Image #1] 改成苹果风")
                 .build());
-        when(ledger.queryLlmInvocationsByRunId(5L)).thenReturn(List.of(
+        when(readRepository.queryLlmInvocationsByRunId(5L)).thenReturn(List.of(
                 LlmInvocation.builder().id(51L).runId(5L).status(2).responseText("收到").build()));
-        when(ledger.queryArtifactsByRunId(5L)).thenReturn(List.of(
+        when(readRepository.queryArtifactsByRunId(5L)).thenReturn(List.of(
                 ArtifactRecord.builder()
                         .runId(5L)
                         .artifactRole("input")
@@ -114,7 +123,8 @@ public class WorkingMemoryReplayServiceTest {
                 eq("s1"), eq("main"), eq("req-5:run:5"), eq(5L), eq("react"), any()))
                 .thenReturn(true);
 
-        WorkingMemoryReplayService service = new WorkingMemoryReplayService(ledger, workingMemory);
+        WorkingMemoryReplayService service =
+                new WorkingMemoryReplayService(readRepository, writeRepository, workingMemory);
         Assert.assertTrue(service.replayIfMissing("s1", "main", "req-5", 5L, "react"));
 
         @SuppressWarnings("unchecked")
@@ -125,19 +135,22 @@ public class WorkingMemoryReplayServiceTest {
         Assert.assertEquals("首页 [asset:1 kind=image name=\"home.png\" "
                 + "path=\"attachments/home.png\" mime=\"image/png\" size=327680] 改成苹果风",
                 userContent);
+        verify(readRepository).queryArtifactsByRunId(5L);
     }
 
     @Test
     public void skipsReplayWhenSessionHasNewerRun() {
-        IExecutionLedgerWriteRepository ledger = mock(IExecutionLedgerWriteRepository.class);
+        IExecutionLedgerReadRepository readRepository = mock(IExecutionLedgerReadRepository.class);
+        IExecutionLedgerWriteRepository writeRepository = mock(IExecutionLedgerWriteRepository.class);
         SessionWorkingMemoryService workingMemory = mock(SessionWorkingMemoryService.class);
         when(workingMemory.hasMessagesForRun(5L)).thenReturn(false);
-        when(ledger.queryRunById(5L)).thenReturn(DialogueRun.builder()
+        when(writeRepository.queryRunById(5L)).thenReturn(DialogueRun.builder()
                 .id(5L).requestId("req-5").sessionId("s1").queryText("旧问题").build());
-        when(ledger.queryRunsBySessionId("s1", 50)).thenReturn(List.of(
+        when(writeRepository.queryRunsBySessionId("s1", 50)).thenReturn(List.of(
                 DialogueRunView.builder().id(6L).requestId("req-6").sessionId("s1").status(1).build()));
 
-        WorkingMemoryReplayService service = new WorkingMemoryReplayService(ledger, workingMemory);
+        WorkingMemoryReplayService service =
+                new WorkingMemoryReplayService(readRepository, writeRepository, workingMemory);
         Assert.assertFalse(service.replayIfMissing("s1", "main", "req-5", 5L, "react"));
 
         verify(workingMemory, never()).appendTurnMessages(
