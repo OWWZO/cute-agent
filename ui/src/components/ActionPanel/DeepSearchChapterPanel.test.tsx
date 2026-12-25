@@ -62,7 +62,7 @@ describe("DeepSearchChapterPanel", () => {
     expect(html).not.toContain("旧缺口");
   });
 
-  it("没有迭代时只渲染来源与章节总结", () => {
+  it("没有迭代时只渲染章节总结，无来源不渲染来源入口", () => {
     const html = renderPanel({
       title: "第一章",
       summary: "章节总结",
@@ -72,9 +72,32 @@ describe("DeepSearchChapterPanel", () => {
 
     expect(html).not.toContain("研究过程");
     expect(html).toContain("章节总结");
-    // 总结优先：标题与总结在来源之前，点开先读结论。
+    expect(html).not.toContain("deep-search-sources-button");
+    // 来源不再以列表段堆在总结下面。
+    expect(html).not.toContain("章节来源");
+    expect(html).not.toContain("暂无本章来源");
     expect(html.indexOf("第一章")).toBeLessThan(html.indexOf("章节总结"));
-    expect(html.indexOf("章节总结")).toBeLessThan(html.indexOf("暂无本章来源"));
+  });
+
+  it("有来源时右上角渲染来源入口，不在正文下方列来源", () => {
+    const html = renderPanel({
+      title: "第一章",
+      summary: "章节总结",
+      sources: [
+        {
+          name: "统计公报",
+          pageContent: "摘要",
+          url: "https://example.com/a",
+        },
+      ],
+      order: 1,
+    });
+
+    expect(html).toContain("deep-search-sources-button");
+    expect(html).toContain("来源 · 1");
+    // 侧边栏关闭态不渲染条目，来源标题不出现在章节正文里。
+    expect(html).not.toContain("统计公报");
+    expect(html).not.toContain("章节来源");
   });
 
   it("未知停止原因原样显示，不崩溃", () => {

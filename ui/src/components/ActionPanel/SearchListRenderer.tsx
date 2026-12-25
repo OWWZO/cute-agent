@@ -10,17 +10,9 @@ import { isSafeBrowserUrl } from "@/utils/fileUrl";
 import { useToolEntranceAnimation } from "@/components/Dialogue/tools/useToolEntranceAnimation";
 import { staggerDelay, useEnterTransition } from "@/lib/motion";
 
-import type { SearchListItem } from "./type";
+import { hostnameFromUrl } from "@/utils/hostname";
 
-function hostnameFromUrl(url: string): string {
-  if (!url) return "";
-  try {
-    const u = new URL(url.startsWith("http") ? url : `https://${url}`);
-    return u.hostname.replace(/^www\./, "");
-  } catch {
-    return url.replace(/^https?:\/\//, "").split("/")[0] || url;
-  }
-}
+import type { SearchListItem } from "./type";
 
 function normalizeSnippet(text: string, title: string): string {
   const t = text?.trim() || "";

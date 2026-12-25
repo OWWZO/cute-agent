@@ -18,6 +18,8 @@ import WordRenderer from "./WordRenderer";
 import SearchListRenderer from "./SearchListRenderer";
 import DeepSearchChapterPanel from "./DeepSearchChapterPanel";
 import DeepSearchProgressPanel from "./DeepSearchProgressPanel";
+import DeepSearchSourcesDrawer from "./DeepSearchSourcesDrawer";
+import type { SearchListItem } from "./type";
 import DataQueryPanel from "./DataQueryPanel";
 import DocumentFallback from "./DocumentFallback";
 import { PanelItemType } from "./type";
@@ -66,13 +68,20 @@ const StreamingMarkdownWrapper = memo(
     content,
     isStreaming,
     artifactFiles,
+    sources,
   }: {
     content: string;
     isStreaming: boolean;
     artifactFiles?: CHAT.TFile[];
+    sources?: SearchListItem[];
   }) => {
     return (
       <div className="chat-dialogue flex min-h-full flex-col">
+        {/* 引用入口：sticky 在滚动区右上角占一行，正文在其下开始不被遮；
+            无来源时组件不渲染，普通 Markdown 零变化。 */}
+        {sources?.length ? (
+          <DeepSearchSourcesDrawer sources={sources} className="pt-3" />
+        ) : null}
         <MarkdownRenderer
           markDownContent={content}
           isStreaming={isStreaming}
@@ -91,7 +100,8 @@ const StreamingMarkdownWrapper = memo(
     return (
       prevProps.content === nextProps.content &&
       prevProps.isStreaming === nextProps.isStreaming &&
-      prevProps.artifactFiles === nextProps.artifactFiles
+      prevProps.artifactFiles === nextProps.artifactFiles &&
+      prevProps.sources === nextProps.sources
     );
   }
 );
@@ -348,6 +358,7 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
             content={panelView.content}
             isStreaming={panelView.isStreaming}
             artifactFiles={artifactFiles}
+            sources={panelView.sources}
           />
         );
       default:

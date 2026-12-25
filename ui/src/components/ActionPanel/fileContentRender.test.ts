@@ -161,6 +161,7 @@ describe("ActionPanel file content rendering", () => {
       type: "markdown",
       content: "最终章节合并总结",
       isStreaming: false,
+      sources: [],
     });
   });
 
@@ -181,10 +182,47 @@ describe("ActionPanel file content rendering", () => {
       { status: "running" }
     );
 
+    // 正文优先展示，引用随 sources 走右上角来源侧边栏。
     expect(panelViewOf(item)).toEqual({
       type: "markdown",
       content: "第一段报告",
       isStreaming: true,
+      sources: [
+        {
+          name: "来源 A",
+          pageContent: "摘要 A",
+          url: "https://example.com/a",
+        },
+      ],
+    });
+  });
+
+  it("deep_search 报告尾部参考文献段剥离，引用进 sources", () => {
+    const item = workspaceItem({
+      kind: "deep_search",
+      stage: "report",
+      answer:
+        "报告正文[1]。\n\n## 参考文献\n\n1. [来源 A](https://example.com/a)",
+      sources: [
+        {
+          title: "来源 A",
+          link: "https://example.com/a",
+          summary: "摘要 A",
+        },
+      ],
+    });
+
+    expect(panelViewOf(item)).toEqual({
+      type: "markdown",
+      content: "报告正文[1]。",
+      isStreaming: false,
+      sources: [
+        {
+          name: "来源 A",
+          pageContent: "摘要 A",
+          url: "https://example.com/a",
+        },
+      ],
     });
   });
 

@@ -4,7 +4,7 @@ import { Spinner } from "@/components/ui/spinner";
 import MarkdownRenderer from "./MarkdownRenderer";
 import { Expandable } from "@/components/ui/expandable";
 import { cn } from "@/lib/utils";
-import SearchListRenderer from "./SearchListRenderer";
+import DeepSearchSourcesDrawer from "./DeepSearchSourcesDrawer";
 import type {
   DeepSearchChapterWorkspaceModel,
   DeepSearchIterationView,
@@ -19,9 +19,9 @@ type DeepSearchChapterPanelProps = {
  * 章节工作区（右侧预览）。
  *
  * 信息顺序按用户点开它的目的排：先看结论——标题与章节总结在最上，
- * 像一篇文章直接读；检索来源是佐证、研究过程是审计轨迹，
- * 都降为下方次级分组，不再把总结埋在来源和迭代卡下面。
- * 形态去盒：总结不套卡中卡，来源/过程用分组列表 hairline 分隔。
+ * 像一篇文章直接读；检索来源走右上角「来源」侧边栏（与报告页一致），
+ * 研究过程是审计轨迹，降为下方次级分组。
+ * 形态去盒：总结不套卡中卡，过程用分组列表 hairline 分隔。
  */
 const DeepSearchChapterPanelComponent: CuteType.FC<DeepSearchChapterPanelProps> = ({ model }) => {
   const orderLabel =
@@ -67,7 +67,10 @@ const DeepSearchChapterPanelComponent: CuteType.FC<DeepSearchChapterPanelProps> 
   ].filter(Boolean);
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-2xl flex-col gap-8 px-1 pb-10 pt-3">
+    <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col gap-8 px-1 pb-10 pt-3">
+      {/* 引用入口 sticky 右上角；-mb 抵消一部分分组间距，贴近标题行。
+          min-h-full 让容器随内容长高，sticky 才能跟完整页。 */}
+      <DeepSearchSourcesDrawer sources={model.sources} className="-mb-5" />
       {/* 文章头 + 总结：点开章节第一眼就是结论 */}
       <article>
         <p className="text-ui-caption font-semibold uppercase tracking-[0.12em] text-chat-text-soft">
@@ -90,23 +93,11 @@ const DeepSearchChapterPanelComponent: CuteType.FC<DeepSearchChapterPanelProps> 
           ) : (
             <div className="flex items-center gap-2.5 text-ui-sm text-chat-text-soft">
               <Spinner className="size-4 shrink-0" />
-              <span>章节总结生成中，来源已在下方列出。</span>
+              <span>章节总结生成中，来源可点右上角「来源」查看。</span>
             </div>
           )}
         </div>
       </article>
-
-      {/* 佐证：本章来源（分组列表，见 SearchListRenderer） */}
-      <section aria-label="本章检索来源">
-        <SearchListRenderer
-          list={model.sources}
-          eyebrow="章节来源"
-          title="网页与文档"
-          emptyTitle="暂无本章来源"
-          emptyDescription="该章节还没有可展示的检索结果。"
-          className="px-0 pb-0 pt-0"
-        />
-      </section>
 
       {/* 审计轨迹：研究过程默认只展开最新一轮 */}
       {iterations.length > 0 ? (

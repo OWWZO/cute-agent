@@ -11,6 +11,7 @@ import { resolveFilePreviewKind } from "@/lib/filePreview/kinds";
 import type { WorkspaceItem } from "@/conversation/render/workspaceItem";
 import type { PanelItemModel } from "./panelItemModel";
 import type { SearchListItem } from "./type";
+import { extractDeepSearchCitations } from "@/utils/deepSearchCitations";
 
 export interface PanelResolverMessageTypes {
   useCode?: boolean;
@@ -93,6 +94,8 @@ type MarkdownPanelView = {
   type: "markdown";
   content: string;
   isStreaming: boolean;
+  /** Deep Research 报告引用：走右上角来源侧边栏，不再堆在正文尾部。 */
+  sources?: SearchListItem[];
 };
 
 type EmptyPanelView = {
@@ -196,10 +199,12 @@ export function resolvePanelView(params: ResolvePanelViewParams): PanelView {
     }
     if (display.stage === "report") {
       if (answer.trim()) {
+        const citations = extractDeepSearchCitations(answer, sources);
         return {
           type: "markdown",
-          content: answer,
+          content: citations.content,
           isStreaming: !isFinal,
+          sources: citations.sources,
         };
       }
       if (chapters.length > 0) {
@@ -247,7 +252,13 @@ export function resolvePanelView(params: ResolvePanelViewParams): PanelView {
       return { type: "search", searchList: sources };
     }
     if (answer.trim()) {
-      return { type: "markdown", content: answer, isStreaming: !isFinal };
+      const citations = extractDeepSearchCitations(answer, sources);
+      return {
+        type: "markdown",
+        content: citations.content,
+        isStreaming: !isFinal,
+        sources: citations.sources,
+      };
     }
     return {
       type: "deep-search-progress",
