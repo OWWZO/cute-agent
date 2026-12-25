@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -46,7 +48,7 @@ describe("CommandPalette sessions 模式", () => {
   });
 });
 
-describe("CommandPalette 保活与焦点（问题 9）", () => {
+describe("CommandPalette 挂载与焦点（问题 9）", () => {
   it("未打开且未预载时不挂载列表", () => {
     const html = renderToStaticMarkup(
       <CommandPalette
@@ -61,5 +63,18 @@ describe("CommandPalette 保活与焦点（问题 9）", () => {
       />
     );
     expect(html).toBe("");
+  });
+
+  it("禁止 forceMount 保活：Radix modal Content 常驻会锁 body pointer-events 整页点不了", () => {
+    const read = (rel: string) =>
+      readFileSync(resolve(import.meta.dirname, rel), "utf8");
+    // 只查 JSX/props 用法，注释里提及 forceMount 警告不算。
+    for (const source of [
+      read("./CommandPalette.tsx"),
+      read("../../components/ui/command.tsx"),
+      read("../../components/ui/dialog.tsx"),
+    ]) {
+      expect(source).not.toMatch(/forceMount\s*[=}]|forceMount\?:/);
+    }
   });
 });

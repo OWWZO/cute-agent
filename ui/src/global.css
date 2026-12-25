@@ -942,8 +942,8 @@ body {
   .apple-dialog-enter { opacity: 0; transform: scale(0.97); }
 }
 /* 命令面板（问题 9，高频召唤）：去位移、去缩放，进场只极短淡入
-   （fast 档），退出 layer-exit 克制收尾；保活挂载时关闭态靠
-   opacity/visibility 隐藏，列表不重建。animation:none 压掉
+   （fast 档），退出 layer-exit 克制收尾；关闭态靠
+   opacity/visibility 隐藏后卸载。animation:none 压掉
    DialogContent 的 data-closed zoom-out，退出也不缩放。 */
 .cute-command-dialog {
   animation: none;
@@ -954,7 +954,7 @@ body {
   opacity: 0;
   visibility: hidden;
   /* Radix DismissableLayer 给打开态写内联 pointer-events:auto，
-     保活关闭态必须压过它。 */
+     退出态必须压过它。 */
   pointer-events: none !important;
   transition: opacity var(--duration-layer-exit) var(--ease-out),
     visibility 0s linear var(--duration-layer-exit);
@@ -973,7 +973,7 @@ body {
   opacity: 0;
   visibility: hidden;
   /* Radix DismissableLayer 给打开态写内联 pointer-events:auto，
-     保活关闭态必须压过它。 */
+     退出态必须压过它。 */
   pointer-events: none !important;
   transition: opacity var(--duration-layer-exit) var(--ease-out),
     visibility 0s linear var(--duration-layer-exit);
