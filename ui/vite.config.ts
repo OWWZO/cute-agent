@@ -117,7 +117,10 @@ export default defineConfig(({ command, mode }) => {
       // 想排除 mermaid 会直接坏掉：它的依赖 @braintree/sanitize-url 是 CJS，排除后浏览器报
       // `does not provide an export named 'sanitizeUrl'`，图渲染不出来。
       // 冷启动是一次性的（改 vite.config.ts / 装依赖才会重来），之后热启动页面加载仅 479ms。
-      exclude: ['clsx', 'nanoid', 'tailwind-merge'],
+      // quickjs-emscripten 必须排除预打包：emscripten 用 import.meta.url 相对定位
+      // emscripten-module.wasm，预打包后 wasm 不在 chunk 旁，dev 下会拿到 SPA 的
+      // index.html 导致 WebAssembly.instantiate 失败、智能界面卡片静默空白。
+      exclude: ['clsx', 'nanoid', 'tailwind-merge', 'quickjs-emscripten'],
     },
     server: {
       // 修改为监听所有接口，而不是特定主机名
