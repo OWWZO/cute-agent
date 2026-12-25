@@ -51,20 +51,19 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
-  forceMount,
   overlayClassName,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
-  /** 保活挂载（命令面板高频开关不重建列表）；关闭态隐藏由调用方 CSS 承担。 */
-  forceMount?: true
   overlayClassName?: string
 }) {
+  // 不要给 modal Dialog 加 forceMount 保活：Radix Content 挂载即
+  // 锁 body pointer-events 并 hideOthers，关闭态常驻会让整页
+  // 鼠标点不了（2026-12-25 命令面板实机事故）。关闭即卸载。
   return (
-    <DialogPortal forceMount={forceMount}>
-      <DialogOverlay forceMount={forceMount} className={overlayClassName} />
+    <DialogPortal>
+      <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Content
-        forceMount={forceMount}
         data-slot="dialog-content"
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 apple-material-popover apple-dialog-enter p-5 text-ui-base text-popover-foreground duration-[var(--duration-modal)] ease-[var(--ease-out)] outline-none sm:max-w-sm data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-97",

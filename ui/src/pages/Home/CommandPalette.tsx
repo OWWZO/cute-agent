@@ -29,10 +29,15 @@ import type { ConversationSessionItem } from "@/services/agentConversation";
  *   侧栏列表保持常态分组不被过滤顶动。
  * 两者共用同一条 onSearchSessions 链路。
  *
- * 高频开关降噪（问题 9）：首次打开（或空闲预载）后保活挂载，
- * Ctrl+K 连按只切显隐与焦点，不重建 CommandDialog 与整份列表；
- * 进场去位移只极短淡入（global.css .cute-command-dialog）；
- * 焦点显式记录/归还，不靠 Radix 焦点栈在连续打断时猜。
+ * 高频开关降噪（问题 9）：进场去位移只极短淡入
+ * （global.css .cute-command-dialog）；焦点显式记录/归还，
+ * 不靠 Radix 焦点栈在连续打断时猜。
+ *
+ * 注意：不要给 CommandDialog 加 forceMount 保活。Radix modal
+ * Content 只要挂载就把 body pointer-events 设为 none 并
+ * hideOthers（DismissableLayer 只在卸载时恢复），关闭态保活
+ * 会让整页鼠标点不了、滚不动（2026-12-25 实机实证）。
+ * 关闭即卸载，列表每次打开重建（命令 + 最近会话，成本低）。
  */
 
 export interface PaletteCommand {
@@ -72,11 +77,11 @@ export interface CommandPaletteProps {
   onSearchSessions: (query: string) => void;
   onRetrySearch?: () => void;
   onSelectSession: (session: ConversationSessionItem) => void;
-  /** 空闲时预载保活（命令面板实例用），首次 Ctrl+K 不付建列表成本。 */
+  /** 空闲时预载组件壳（命令面板实例用）；弹窗内容关闭即卸载。 */
   preload?: boolean;
 }
 
-/** 列表项 memo：保活期间父级重渲染不逐项重建 DOM/图标。 */
+/** 列表项 memo：父级重渲染不逐项重建 DOM/图标。 */
 const PaletteCommandItem = memo(function PaletteCommandItem({
   command,
   onSelect,
@@ -135,8 +140,8 @@ export function CommandPalette(props: CommandPaletteProps) {
   } = props;
   const sessionsOnly = mode === "sessions";
   const [query, setQuery] = useState("");
-  // 保活：打开过一次就常驻（关闭态 inert + visibility 隐藏），
-  // 连续开关复用同一份列表 DOM，不每次重建。
+  // 挂载门：未打开且未预载时连壳都不挂；打开后壳常驻，
+  // 但 Dialog 内容关闭即卸载（见文件头 forceMount 警告）。
   const [mounted, setMounted] = useState(open);
   useEffect(() => {
     if (open) setMounted(true);
@@ -174,7 +179,7 @@ export function CommandPalette(props: CommandPaletteProps) {
     [searching, searchResults, recentSessions, sessionsOnly]
   );
   const hasAnything = visibleCommands.length > 0 || visibleSessions.length > 0;
-  // cmdk 选中值受控：保活重开时重置到首项，不停在上次的选中/滚动位置。
+  // cmdk 选中值受控：重开时重置到首项，不停在上次的选中/滚动位置。
   const [value, setValue] = useState("");
   const firstValue =
     visibleCommands[0]?.id ??
@@ -219,7 +224,7 @@ export function CommandPalette(props: CommandPaletteProps) {
       ) {
         returnFocusRef.current = active;
       }
-      // 保活重开时 autoFocus 不再触发，显式把焦点送进搜索框，
+      // 显式把焦点送进搜索框，
       // ↑↓/Enter/Esc 键盘路径每次都成立。
       setValue(firstValueRef.current);
       const frame = requestAnimationFrame(() => {
@@ -260,7 +265,6 @@ export function CommandPalette(props: CommandPaletteProps) {
   return (
     <CommandDialog
       open={open}
-      forceMount
       onOpenChange={(next) => {
         if (!next) setQuery("");
         onOpenChange(next);

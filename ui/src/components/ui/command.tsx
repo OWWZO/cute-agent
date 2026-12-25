@@ -40,7 +40,6 @@ function CommandDialog({
   className,
   showCloseButton = false,
   open,
-  forceMount,
   onCloseAutoFocus,
   onOpenAutoFocus,
   ...props
@@ -49,8 +48,6 @@ function CommandDialog({
   description?: string
   className?: string
   showCloseButton?: boolean
-  /** 保活挂载：高频 Ctrl+K 开关不重建整份列表（问题 9）。 */
-  forceMount?: true
   onCloseAutoFocus?: React.ComponentProps<typeof DialogContent>["onCloseAutoFocus"]
   onOpenAutoFocus?: React.ComponentProps<typeof DialogContent>["onOpenAutoFocus"]
 }) {
@@ -61,13 +58,9 @@ function CommandDialog({
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
       <DialogContent
-        forceMount={forceMount}
         overlayClassName="cute-command-overlay"
         onCloseAutoFocus={onCloseAutoFocus}
         onOpenAutoFocus={onOpenAutoFocus}
-        // 保活关闭态退出键盘与无障碍树（隐藏样式见 global.css）。
-        inert={forceMount && !open ? true : undefined}
-        aria-hidden={forceMount && !open ? true : undefined}
         className={cn(
           // 命令面板：顶部距视口约 18%、宽 640、容器级焦点光晕。
           // 高频召唤去位移（问题 9）：进场只极短淡入、退出克制，
