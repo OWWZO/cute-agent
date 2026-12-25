@@ -25,6 +25,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
 @Component
@@ -168,6 +169,42 @@ public class HotspotContentRepositoryAdapter
                 "SELECT COUNT(*) FROM hotspot_analysis WHERE created_at >= ? AND created_at < ?",
                 Integer.class, utc(start), utc(end));
         return count == null ? 0 : count;
+    }
+
+    @Override
+    public List<PendingGrouping> listPendingGrouping(Instant createdBefore, int limit) {
+        return jdbc.query("""
+                SELECT a.id, s.participation_mode
+                FROM hotspot_article a
+                JOIN hotspot_source s ON s.id = a.source_id
+                WHERE a.grouping_status = 'pending' AND a.created_at < ?
+                  AND (
+                    (s.participation_mode = 'editorial' AND a.processing_state = 'analyzed' AND EXISTS (
+                        SELECT 1 FROM hotspot_analysis an
+                        WHERE an.article_id = a.id AND an.input_revision = a.revision AND an.relevance = 'pass'))
+                    OR (s.participation_mode = 'hot_signal' AND a.processing_state = 'skipped'
+                        AND (a.backfill = 0 OR (a.published_at IS NOT NULL
+                             AND TIMESTAMPDIFF(SECOND, a.published_at, a.discovered_at) <= 172800)))
+                  )
+                ORDER BY a.created_at, a.id
+                LIMIT ?
+                """, (rs, rowNum) -> new PendingGrouping(rs.getString(1),
+                !"editorial".equalsIgnoreCase(rs.getString(2))), utc(createdBefore), limit);
+    }
+
+    @Override
+    public List<String> listUnpublishedAnalyzedEditorial(Instant updatedBefore, int limit) {
+        return jdbc.query("""
+                SELECT a.id FROM hotspot_article a
+                JOIN hotspot_source s ON s.id = a.source_id
+                JOIN hotspot_analysis an ON an.article_id = a.id AND an.input_revision = a.revision
+                WHERE a.grouping_status = 'pending' AND a.processing_state = 'analyzed'
+                  AND s.participation_mode = 'editorial' AND an.relevance = 'pass'
+                  AND a.updated_at < ?
+                  AND NOT EXISTS (SELECT 1 FROM hotspot_publication p WHERE p.article_id = a.id)
+                ORDER BY an.selected DESC, a.updated_at, a.id
+                LIMIT ?
+                """, (rs, rowNum) -> rs.getString(1), utc(updatedBefore), limit);
     }
 
     @Override

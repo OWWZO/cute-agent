@@ -88,6 +88,10 @@ public interface HotspotEventRepository {
 
     List<StorySignalRecord> listStorySignalsSince(Instant since);
 
+    List<String> listUnattachedSignalArticleIds(Instant since, int limit);
+
+    List<String> listUnattachedSignalReplies(String tweetId, Instant since);
+
     Optional<StoryDigestRecord> findLatestStoryDigest(long storyId);
 
     void insertStoryDigest(StoryDigestRecord digest);

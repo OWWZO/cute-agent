@@ -165,6 +165,48 @@ public class ImageProxyService implements HotspotImageProxyPort {
                 contentRange, "bytes", "valid", null);
     }
 
+    @Override
+    public void prepare(String url, String mode, Instant now) {
+        if (isBlank(url) || !url.matches("(?i)^https?://.+")) {
+            return;
+        }
+        String rendition = isBlank(mode) ? "card" : mode.trim();
+        if (rendition.endsWith("-avif")) {
+            rendition = rendition.substring(0, rendition.length() - 5);
+        }
+        if (!MODES.contains(rendition)) {
+            return;
+        }
+        String urlHash = sha256Hex(url);
+        Instant at = now == null ? Instant.now() : now;
+        if (mediaRepository != null && mediaRepository.isRevoked(urlHash, at)) {
+            return;
+        }
+        String cacheKey = cacheKey(url, rendition);
+        if (readCache(cacheKey, at) != null) {
+            return;
+        }
+        if (!allowUpstreamBudget(at)) {
+            return;
+        }
+        try {
+            FetchedMedia upstream = fetcher.fetch(url);
+            if (upstream == null || upstream.body() == null
+                    || upstream.body().length > MAX_UPSTREAM_BYTES) {
+                return;
+            }
+            String sourceType = detectContentType(upstream.contentType(), upstream.body());
+            if (!"gif-video".equals(rendition) && !"x-video".equals(rendition)
+                    && !isSupportedImage(sourceType, upstream.body())) {
+                return;
+            }
+            PreparedBytes rendered = render(upstream.body(), sourceType, rendition);
+            writeCache(cacheKey, rendered.bytes(), rendered.contentType());
+        } catch (RuntimeException | IOException e) {
+            log.warn("Hotspot media prepare failed for {}: {}", urlHash, e.getMessage());
+        }
+    }
+
     public Verification verify(String url, String mode, String exp, String sig, long nowEpoch) {
         if (isBlank(url) || isBlank(mode) || isBlank(exp) || isBlank(sig)) {
             return new Verification(false, 400, "missing", "invalid", null, null);

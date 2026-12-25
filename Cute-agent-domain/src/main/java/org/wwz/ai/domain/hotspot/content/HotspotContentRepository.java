@@ -4,6 +4,7 @@ import org.wwz.ai.domain.hotspot.model.Analysis;
 import org.wwz.ai.domain.hotspot.model.Article;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 public interface HotspotContentRepository {
@@ -26,4 +27,11 @@ public interface HotspotContentRepository {
     void insertAnalysis(Analysis analysis);
 
     int countJudgedBetween(Instant start, Instant end);
+
+    List<PendingGrouping> listPendingGrouping(Instant createdBefore, int limit);
+
+    List<String> listUnpublishedAnalyzedEditorial(Instant updatedBefore, int limit);
+
+    record PendingGrouping(String articleId, boolean signal) {
+    }
 }

@@ -74,6 +74,10 @@ public class HotspotSelectedSyncService {
         if (newlySelected && queue != null) {
             queue.enqueue(HotspotQueues.NOTIFY_SELECTED, "notify:" + articleId + ":" + seq,
                     Map.of("articleId", articleId), 2, 3, Instant.now());
+            if (!found.get().isSuppressOriginal()) {
+                queue.enqueue(HotspotQueues.MEDIA_PREPARE, "media:" + articleId,
+                        Map.of("articleId", articleId), 2, 3, Instant.now());
+            }
         }
     }
 

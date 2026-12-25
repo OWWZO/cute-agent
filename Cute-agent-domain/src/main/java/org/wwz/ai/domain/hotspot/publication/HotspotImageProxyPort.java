@@ -6,6 +6,8 @@ public interface HotspotImageProxyPort {
 
     ProxyResponse proxy(ProxyRequest request);
 
+    void prepare(String url, String mode, Instant now);
+
     record ProxyRequest(String url, String mode, String exp, String sig, String range,
                         boolean head, Instant now) {
     }

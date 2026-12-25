@@ -590,6 +590,55 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     }
 
     @Override
+    public List<String> listUnattachedSignalArticleIds(Instant since, int limit) {
+        return jdbc.query("""
+                SELECT a.id FROM hotspot_article a
+                JOIN hotspot_source s ON s.id = a.source_id
+                WHERE s.participation_mode = 'hot_signal'
+                  AND a.grouping_status = 'complete'
+                  AND a.discovered_at > ?
+                  AND COALESCE(a.published_at, a.discovered_at) > ?
+                  AND NOT EXISTS (SELECT 1 FROM hotspot_story_signal ss WHERE ss.article_id = a.id)
+                  AND NOT EXISTS (SELECT 1 FROM hotspot_grouping_override o WHERE o.article_id = a.id)
+                  AND COALESCE((SELECT d.verdict FROM hotspot_grouping_decision d
+                                WHERE d.article_id = a.id ORDER BY d.id DESC LIMIT 1),
+                               'signal-unmatched') = 'signal-unmatched'
+                ORDER BY a.discovered_at DESC
+                LIMIT ?
+                """, (rs, rowNum) -> rs.getString(1), utc(since), utc(since), limit);
+    }
+
+    @Override
+    public List<String> listUnattachedSignalReplies(String tweetId, Instant since) {
+        if (tweetId == null || tweetId.isBlank()) {
+            return List.of();
+        }
+        String statusLike = "%/status/" + tweetId + "%";
+        String statusesLike = "%/statuses/" + tweetId + "%";
+        return jdbc.query("""
+                SELECT a.id FROM hotspot_article a
+                JOIN hotspot_source s ON s.id = a.source_id
+                WHERE s.participation_mode = 'hot_signal'
+                  AND a.grouping_status = 'complete'
+                  AND a.discovered_at > ?
+                  AND COALESCE(a.published_at, a.discovered_at) > ?
+                  AND NOT EXISTS (SELECT 1 FROM hotspot_story_signal ss WHERE ss.article_id = a.id)
+                  AND NOT EXISTS (SELECT 1 FROM hotspot_grouping_override o WHERE o.article_id = a.id)
+                  AND COALESCE((SELECT d.verdict FROM hotspot_grouping_decision d
+                                WHERE d.article_id = a.id ORDER BY d.id DESC LIMIT 1),
+                               'signal-unmatched') = 'signal-unmatched'
+                  AND (
+                      JSON_UNQUOTE(JSON_EXTRACT(a.x_post, '$.replyTo')) = ?
+                      OR JSON_UNQUOTE(JSON_EXTRACT(a.x_post, '$.quoted.tweetId')) = ?
+                      OR JSON_UNQUOTE(JSON_EXTRACT(a.x_post, '$.quoted.url')) LIKE ?
+                      OR JSON_UNQUOTE(JSON_EXTRACT(a.x_post, '$.quoted.url')) LIKE ?
+                  )
+                ORDER BY a.discovered_at DESC
+                """, (rs, rowNum) -> rs.getString(1), utc(since), utc(since),
+                tweetId, tweetId, statusLike, statusesLike);
+    }
+
+    @Override
     public Optional<StoryDigestRecord> findLatestStoryDigest(long storyId) {
         var rows = jdbc.query("""
                 SELECT story_id, version, digest, receipt_id, article_ids, inputs_hash, created_at

@@ -2,9 +2,11 @@ package org.wwz.ai.application.hotspot.events;
 
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.wwz.ai.application.hotspot.support.HotspotJson;
 import org.wwz.ai.application.hotspot.publication.HotspotPublicationService;
+import org.wwz.ai.application.hotspot.job.HotspotQueues;
 import org.wwz.ai.domain.hotspot.content.HotspotContentRepository;
 import org.wwz.ai.domain.hotspot.events.ActionClass;
 import org.wwz.ai.domain.hotspot.events.CanonicalSignature;
@@ -27,6 +29,7 @@ import org.wwz.ai.domain.hotspot.events.Int8VectorCodec;
 import org.wwz.ai.domain.hotspot.events.SignatureInput;
 import org.wwz.ai.domain.hotspot.events.TextSignature;
 import org.wwz.ai.domain.hotspot.industry.HotspotIndustryPack;
+import org.wwz.ai.domain.hotspot.job.port.HotspotJobQueuePort;
 import org.wwz.ai.domain.hotspot.model.Analysis;
 import org.wwz.ai.domain.hotspot.model.Article;
 import org.wwz.ai.domain.hotspot.model.Publication;
@@ -80,6 +83,7 @@ public class HotspotGroupingService {
     private final HotspotIndustryPack industry;
     private final HotspotSelectionValueService selectionValue;
     private final HotspotPublicationService publicationService;
+    private HotspotJobQueuePort queue;
     private final Map<String, ReentrantLock> articleLocks = new ConcurrentHashMap<>();
 
     public HotspotGroupingService(HotspotEventRepository events,
@@ -100,6 +104,75 @@ public class HotspotGroupingService {
         this.industry = industry;
         this.selectionValue = selectionValue;
         this.publicationService = publicationService;
+    }
+
+    @Autowired(required = false)
+    public void setQueue(HotspotJobQueuePort queue) {
+        this.queue = queue;
+    }
+
+    /**
+     * 新事实或证据升级后，把 48 小时内仍未挂接、文字签名相近的讨论帖重新入队。
+     */
+    public int rematchSignals(long factId, String excludeArticleId) {
+        if (queue == null || index == null) {
+            return 0;
+        }
+        Instant now = Instant.now();
+        IndexedFact fact = index.activeFacts(now).stream()
+                .filter(candidate -> candidate.getFactId() == factId)
+                .findFirst().orElse(null);
+        if (fact == null || fact.getSignature() == null) {
+            return 0;
+        }
+        List<String> candidates = events.listUnattachedSignalArticleIds(
+                now.minus(Duration.ofHours(48)), 500);
+        int enqueued = 0;
+        for (String id : candidates) {
+            if (id.equals(excludeArticleId)) {
+                continue;
+            }
+            Article candidate = content.findArticleById(id).orElse(null);
+            if (candidate == null) {
+                continue;
+            }
+            Source candidateSource = publications.findSource(candidate.getSourceId()).orElse(null);
+            if (candidateSource == null) {
+                continue;
+            }
+            Analysis candidateAnalysis = content.findLatestAnalysis(id).orElse(null);
+            CanonicalSignature candidateSig = signature(candidate, candidateAnalysis, candidateSource, null);
+            if (TextSignature.bilingualSim(candidateSig, fact.getSignature()) < 0.34d) {
+                continue;
+            }
+            enqueueSignal(id, "rematch:" + id + ":" + factId);
+            enqueued++;
+        }
+        return enqueued;
+    }
+
+    /**
+     * 新挂接的 X 帖被回复或引用时，唤醒 48 小时内尚未挂接的讨论帖。
+     */
+    public int reclaimSignalReplies(String tweetId, String excludeArticleId) {
+        if (queue == null || tweetId == null || tweetId.isBlank()) {
+            return 0;
+        }
+        int enqueued = 0;
+        for (String id : events.listUnattachedSignalReplies(
+                tweetId, Instant.now().minus(Duration.ofHours(48)))) {
+            if (id.equals(excludeArticleId)) {
+                continue;
+            }
+            enqueueSignal(id, "reclaim:" + id + ":" + tweetId);
+            enqueued++;
+        }
+        return enqueued;
+    }
+
+    private void enqueueSignal(String articleId, String dedupeKey) {
+        queue.enqueue(HotspotQueues.EVENTS_GROUP_SIGNAL, dedupeKey,
+                Map.of("articleId", articleId, "signalOnly", true), 1, 3, Instant.now());
     }
 
     public ProcessResult process(String articleId) {
