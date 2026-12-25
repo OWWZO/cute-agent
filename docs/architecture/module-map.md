@@ -5,7 +5,7 @@ status: active
 owner: wwz
 created: 2026-11-29
 last_reviewed: 2026-12-23
-verified_commit: 86e17304
+verified_commit: working-tree
 scope: Java 多模块 + ui + cute-tool + db
 source_zread: 2026-11-29-111909
 supersedes:
@@ -90,7 +90,7 @@ superseded_by:
 - B5 运维恢复与 `scripts/hotspot/fake-openai/` 假模型：`HotspotAlertService` 扫描信源失败、停更、心跳、队列积压和预算耗尽；`HotspotDeliveryService` + 飞书/钉钉/日志适配器按 `(target_key, dedupe_key)` 幂等并抢短租约；`HotspotBackupJob`/`HotspotCleanupService` 负责 14 天备份与保留期清理；`HotspotDiscoveryPushService` 维护 IndexNow 指纹水位与百度配额状态；`HotspotAdminOperationsController` 暴露运维总览和受审计的手动操作。假模型服务支持确定性 chat/embedding、429/500/timeout/`accept_then_timeout` 与请求日志，供对拍和故障恢复测试复用。
 - 站点搜索使用 `hotspot_search_document` 的 MySQL FULLTEXT ngram 索引，按标题 ×3、摘要 ×2、正文 ×1 加权排序；`HotspotSearchService` 限制 4 并发 + 8 排队，超限返回 `503` + `Retry-After`。
 - SEO 预渲染由后台 worker 每小时 :15 执行 `HotspotPrerenderJob`，Playwright Java 把公开路由写入 `hotspot.prerender.output-dir`；失败时保留旧快照与 SPA 回退。
-- 公开响应缓存是 `HotspotResponseCache`（Caffeine + 可选 L0 磁盘快照）和 `HotspotReadCache`；每条缓存保存绝对 `expiresAt`，读取只重算剩余 TTL，不延长寿命；`hotspot_cache_version` 每 1 秒轮询并清理对应 scope。
+- 公开响应缓存是 `HotspotResponseCache`（Caffeine + 可选 L0 磁盘快照）和 `HotspotReadCache`；每条缓存保存绝对 `expiresAt`，读取只重算剩余 TTL，不延长寿命；`hotspot_cache_version` 每 1 秒轮询并清理对应 scope，轮询只更新内存版本表。L0 快照随响应保存相关版本号并在读取时校验，不扫描目录；同版本重启可复用，版本变化后旧快照不能恢复。改版前没有版本号的快照在首次版本同步后失效。
 - 热点使用独立 Hikari 连接池与 `hotspotTransactionManager`；主库 `mysqlDataSource`、`sqlSessionFactory`、`sqlSessionTemplate` 标 `@Primary`，默认 `transactionManager` 交给 Spring Boot 基于主库数据源装配，避免双数据源启动时 Bean 歧义或误用热点事务。
 - Java 端固定单进程：API 与 worker 同进程运行，worker 通过后台调度线程消费队列、回收租约；HTTP 请求路径只读数据库/缓存，不触发模型调用。`HotspotCacheVersionPoller` 仅读版本表并失效本地缓存。
 - 读缓存不使用 Redis；多实例部署依靠 MySQL `hotspot_cache_version` 收敛本地缓存。

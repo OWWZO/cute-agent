@@ -85,6 +85,11 @@ JS 智能界面（cute-ui，施工中）补充（2026-12-25）：
 验证 `hotspot_cache_version` 变更后缓存秒级失效且不延长绝对过期时间。
 前端 Agent 接入页为 `ui/src/pages/Hotspot/Public/AgentConnect/index.tsx`（`/hotspot/agent`），当前由 `pnpm exec tsc -b` 与 `pnpm check:tokens` 验证；`ui/src/router/routes.test.ts` 保护热点路由常量与动态路径编码。
 
+### 热点 L0 快照版本失效
+
+`Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/hotspot/cache/HotspotResponseCacheTest.java`
+使用同一临时目录和不同缓存实例，保护发布版本变化后旧 L0 快照不复活、同版本重启复用、范围与 `all` 失效、首次轮询前已恢复到内存的条目校验、无版本旧快照拒绝、损坏版本元数据拒绝、过期降级窗口以及 L0 关闭语义。
+
 热点（AIHOT 移植）B4 公开阅读站补充（2026-12-23）：
 `Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/hotspot/HotspotSiteContractTest.java`
 覆盖站点 API 的字段、排序、分页、404/410、307/308、缓存头、弱 ETag/304、Markdown 导出与搜索过载；
