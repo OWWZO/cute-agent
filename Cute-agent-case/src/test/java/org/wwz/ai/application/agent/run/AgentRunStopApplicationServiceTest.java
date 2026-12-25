@@ -132,7 +132,7 @@ public class AgentRunStopApplicationServiceTest {
         try {
             SessionBackgroundTaskHub.evict(sessionId);
             SessionBackgroundTaskHub.getOrCreate(sessionId, requestId, null)
-                    .registerShellSession("sh_bg", "sleep 60", sessionId, requestId, null);
+                    .registerShellSession("sh_bg", "sleep 60", sessionId, requestId, null, sessionId, sessionId, 0);
             Assert.assertTrue(SessionBackgroundTaskHub.hasRunning(sessionId, requestId));
             ActiveAgentRunRegistry registry = new ActiveAgentRunRegistry();
             ActiveAgentRunRegistry.ActiveRun run = registry.begin(

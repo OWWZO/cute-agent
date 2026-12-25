@@ -59,6 +59,43 @@ public class ExecCommandToolTest {
         Assert.assertEquals("sh_1", data.get("session_id"));
         RuntimeBackgroundTask task = context.requireBackgroundTasks().get("sh_1").orElseThrow();
         Assert.assertEquals(RuntimeBackgroundTask.TYPE_LOCAL_SHELL, task.getType());
+        // 主 Agent 派的 shell 归主 Agent 名下，收尾查账才能查到它还在跑。
+        Assert.assertEquals("session-shell", task.getOwnerAgentId());
+        Assert.assertEquals("session-shell", task.getParentAgentId());
+        Assert.assertTrue(context.requireBackgroundTasks()
+                .listRunningOwnedBy("session-shell").stream()
+                .anyMatch(t -> "sh_1".equals(t.getId())));
+    }
+
+    @Test
+    public void subAgentShellTaskIsOwnedBySubAgent() {
+        // 中间子 Agent A 后台跑 shell：任务必须记在 A 名下，
+        // 否则 A 写最终回复时查不到未完 shell、会抢先回传主 Agent。
+        RemoteHttpPort port = request -> """
+                {"sessionId":"sh_sub","commandId":"cmd_sub","status":"running",
+                 "output":"working","cursor":7,"backend":"e2b-pipe","pty":false}
+                """;
+        AgentContext context = context(port);
+        context.setSubAgentIdentity("agent-a", "general-purpose", "sub_agent-a", "tool-1");
+        context.setTreeIdentity("session-root", 1, "session-root", "task-a");
+        SkillRuntimeOptions options = SkillRuntimeOptions.builder().enabled(false).build();
+        ExecCommandTool tool = new ExecCommandTool(options, new SkillVirtualPaths(options));
+
+        ToolResultPayload payload = (ToolResultPayload) tool.execute(Map.of(
+                "command", "sleep 60",
+                "yield_time_ms", 1000
+        ), context);
+
+        Assert.assertFalse(Boolean.TRUE.equals(payload.getFailed()));
+        RuntimeBackgroundTask task = context.requireBackgroundTasks().get("sh_sub").orElseThrow();
+        Assert.assertEquals(RuntimeBackgroundTask.TYPE_LOCAL_SHELL, task.getType());
+        Assert.assertEquals("agent-a", task.getOwnerAgentId());
+        Assert.assertEquals("agent-a", task.getParentAgentId());
+        Assert.assertEquals("session-root", task.getRootSessionId());
+        Assert.assertEquals(Integer.valueOf(1), task.getDelegationDepth());
+        Assert.assertTrue(context.requireBackgroundTasks()
+                .listRunningOwnedBy("agent-a").stream()
+                .anyMatch(t -> "sh_sub".equals(t.getId())));
     }
 
     @Test
@@ -130,7 +167,7 @@ public class ExecCommandToolTest {
                 """;
         AgentContext context = context(port);
         context.requireBackgroundTasks().registerShellSession(
-                "sh_2", "echo done", context.getSessionId(), context.getRequestId(), null);
+                "sh_2", "echo done", context.getSessionId(), context.getRequestId(), null, context.getSessionId(), context.getSessionId(), 0);
         SkillRuntimeOptions options = SkillRuntimeOptions.builder().enabled(false).build();
 
         ToolResultPayload payload = (ToolResultPayload) new WriteStdinTool(options).execute(
@@ -150,7 +187,7 @@ public class ExecCommandToolTest {
                 """;
         AgentContext context = context(port);
         context.requireBackgroundTasks().registerShellSession(
-                "sh_tty_poll", "pytest", context.getSessionId(), context.getRequestId(), null);
+                "sh_tty_poll", "pytest", context.getSessionId(), context.getRequestId(), null, context.getSessionId(), context.getSessionId(), 0);
         SkillRuntimeOptions options = SkillRuntimeOptions.builder().enabled(false).build();
 
         ToolResultPayload payload = (ToolResultPayload) new WriteStdinTool(options).execute(
@@ -190,7 +227,7 @@ public class ExecCommandToolTest {
                 """;
         AgentContext context = context(port);
         context.requireBackgroundTasks().registerShellSession(
-                "sh_2b", "false", context.getSessionId(), context.getRequestId(), null);
+                "sh_2b", "false", context.getSessionId(), context.getRequestId(), null, context.getSessionId(), context.getSessionId(), 0);
         SkillRuntimeOptions options = SkillRuntimeOptions.builder().enabled(false).build();
 
         ToolResultPayload payload = (ToolResultPayload) new WriteStdinTool(options).execute(
@@ -253,7 +290,7 @@ public class ExecCommandToolTest {
                 """;
         AgentContext context = context(port);
         context.requireBackgroundTasks().registerShellSession(
-                "sh_3", "bash", context.getSessionId(), context.getRequestId(), null);
+                "sh_3", "bash", context.getSessionId(), context.getRequestId(), null, context.getSessionId(), context.getSessionId(), 0);
 
         ToolResultPayload payload = (ToolResultPayload) new TaskStopTool().execute(
                 Map.of("session_id", "sh_3"), context);

@@ -107,7 +107,10 @@ public class RuntimeBackgroundTaskRegistry {
                                                       String command,
                                                       String parentSessionId,
                                                       String parentRequestId,
-                                                      String parentToolUseId) {
+                                                      String parentToolUseId,
+                                                      String ownerAgentId,
+                                                      String rootSessionId,
+                                                      Integer delegationDepth) {
         RuntimeBackgroundTask task = RuntimeBackgroundTask.builder()
                 .id(sessionId)
                 .type(RuntimeBackgroundTask.TYPE_LOCAL_SHELL)
@@ -118,6 +121,13 @@ public class RuntimeBackgroundTaskRegistry {
                 .parentSessionId(parentSessionId)
                 .parentRequestId(parentRequestId)
                 .parentToolUseId(parentToolUseId)
+                // owner 必须填创建者：父 Agent 收尾按 owner 查未完后台任务，
+                // 缺了它 shell 还在跑父 Agent 也查不到、会抢先回传上一级。
+                .parentAgentId(ownerAgentId)
+                .ownerAgentId(ownerAgentId)
+                .rootSessionId(rootSessionId)
+                .delegationDepth(delegationDepth)
+                .phase(RuntimeBackgroundTask.PHASE_RUNNING)
                 .cancellation(new RunCancellation())
                 .build();
         tasks.put(sessionId, task);

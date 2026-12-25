@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.subagent.SubAgentOwnershipResolver;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCallIntentSchema;
@@ -166,7 +167,10 @@ public class ExecCommandTool implements BaseTool {
                 context.getSessionId(),
                 context.getRequestId(),
                 context.getCurrentToolArtifactSource() == null
-                        ? null : context.getCurrentToolArtifactSource().getToolCallId());
+                        ? null : context.getCurrentToolArtifactSource().getToolCallId(),
+                SubAgentOwnershipResolver.currentAgentId(context),
+                StringUtils.defaultIfBlank(context.getRootSessionId(), context.getSessionId()),
+                context.getDelegationDepth());
         log.info("registered shell session task id={} type={}", task.getId(), task.getType());
     }
 }

@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.subagent.SubAgentOwnershipResolver;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentResult;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTaskRegistry;
@@ -177,7 +178,10 @@ public class WriteStdinTool implements BaseTool {
                         context.getSessionId(),
                         context.getRequestId(),
                         context.getCurrentToolArtifactSource() == null
-                                ? null : context.getCurrentToolArtifactSource().getToolCallId());
+                                ? null : context.getCurrentToolArtifactSource().getToolCallId(),
+                        SubAgentOwnershipResolver.currentAgentId(context),
+                        StringUtils.defaultIfBlank(context.getRootSessionId(), context.getSessionId()),
+                        context.getDelegationDepth());
             }
             return;
         }
