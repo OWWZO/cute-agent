@@ -50,7 +50,7 @@ scope: Java 七模块、ui、cute-tool、浏览器接入、评测与工程门禁
 ### 依赖与工程规范
 
 - Java 主源码按 import 统计，trigger 引用 domain 涉及 41 个文件，case 引用 api 涉及 10 个文件，均为热点业务，domain 引用 Spring 涉及 73 个文件。最后一项中有 67 个文件使用 stereotype。按业务职责逐组迁移，避免把所有装配集中搬到 app 形成新的冲突点。
-- [架构守卫](../../../Cute-agent-app/src/test/java/org/wwz/ai/test/domain/DddArchitectureGuardTest.java) 第 295 行起按 import 扫描。domain/runtime 工具类 StringUtil.java 第 150、180 行直接使用全限定名称调用 Spring StringUtils.hasText。单独统计这个类，避免混淆 73 个 import 文件的口径。先验证空值和空白字符语义，再删依赖、补检查。
+- [架构守卫](../../../Cute-agent-app/src/test/java/org/wwz/ai/test/domain/DddArchitectureGuardTest.java) 覆盖导入、静态导入和全限定名，扫描时忽略注释与字符串；三条存量白名单继续只许减少。`StringUtil.java` 的 `abbreviate` 与 `firstNonBlank` 已改用 `String.isBlank()` 保持 `hasText` 语义，不再直接调用 Spring。CI 的 Boundary tests 步骤显式执行 `DddArchitectureGuardTest`。
 - 以源码文件为节点，对 Java 显式导入的项目顶级类计算互相可达的集合，排除只在注释中使用的类名后，得到 6 组候选环。最大组 28 个文件，覆盖 runtime 24、memory 3、ledger 1。AgentContext 持有工具集合，ToolCollection 又保留默认 AgentContext。扫描依赖类名，常量内联、同包调用、内部类、反射和动态装配需要另核。不能据此认定启动时存在 Bean 循环。
 - 两个已核对的小环值得优先拆。LtmMemoryGuard 读取 MemoryTool 的名字，后者再调用守卫。ToolObservationFormatter 读取 SkillViewTool.NAME，后者再调用格式化器。先查已有工具元数据和命名定义，消掉规则对工具实现的反向引用。对仅由注释产生的 ChannelTarget 对 ChannelAdapter 的文档引用，排除该候选环。
 - 基于 TypeScript 语法树解析 src 内 .ts/.tsx 静态导入、导出和字面量动态加载，排除声明文件和显式纯类型语句，按相对路径与 @/ 解析。693 个文件、2,013 条引用记录。只看静态边有 3 文件请求环和 2 文件组件环，加入异步加载后还有 16 文件互相可达，经过 router/preload.ts。动态预加载保留独立口径。以上仅覆盖源码依赖，需在构建产物核实打包行为。
@@ -88,7 +88,7 @@ scope: Java 七模块、ui、cute-tool、浏览器接入、评测与工程门禁
 
 | 顺序 | 独立批次 | 行为基线及完成标准 |
 | --- | --- | --- |
-| A1 | Java 依赖检查 | 用 import、全限定名、注释、字符串、删除白名单条目做正反例。处理 StringUtil 的存量调用，证明新增真实依赖被拦。CI 对实际执行的守卫类有证据 |
+| A1 | Java 依赖检查（已完成） | 定向测试覆盖 import、static import、全限定名、注释/字符串排除与包名前缀边界；三条白名单仍要求违规文件集合完全相等，不能新增且必须清除过期项。StringUtil 两处 `hasText` 调用已移除，CI 显式执行守卫类。 |
 | A2 | 前端请求依赖 | 迁移所有设备标识消费者，删除旧可变字段与旧引用。HTTP、SSE、上传头一致，lint 例外随调用减少，静态三文件环消失 |
 | A3 | 入站失败响应 | 先补续问失败契约，再统一两个入口的映射并删除两处私有拼装。旧协议、新协议、重试字段、冲突响应均通过 |
 | A4 | 热点失效场景 | 在临时目录复用快照做跨实例复现，核对主工作区并行修改。若复现成立，完成失效修正与只读站点回归。保留无故障时 TTL 与降级窗口 |

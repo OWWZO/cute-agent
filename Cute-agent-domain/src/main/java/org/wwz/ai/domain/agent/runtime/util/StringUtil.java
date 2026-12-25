@@ -147,7 +147,7 @@ public class StringUtil {
      * @return 截断后的文本，若输入为 null/空则返回空串
      */
     public static String abbreviate(String text, int maxLength, boolean normalize) {
-        if (!org.springframework.util.StringUtils.hasText(text)) {
+        if (text == null || text.isBlank()) {
             return "";
         }
         if (maxLength <= 0) {
@@ -177,7 +177,7 @@ public class StringUtil {
      */
     public static String firstNonBlank(String... values) {
         for (String value : values) {
-            if (org.springframework.util.StringUtils.hasText(value)) {
+            if (value != null && !value.isBlank()) {
                 return value.trim();
             }
         }
