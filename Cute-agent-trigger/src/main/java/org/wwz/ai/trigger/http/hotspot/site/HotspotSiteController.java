@@ -101,7 +101,7 @@ public class HotspotSiteController {
         String key = "site:timeline:" + String.join("|", safe(q.get("channel")),
                 safe(q.get("category")), safe(q.get("tag")), safe(q.get("cursor")),
                 String.valueOf(limit));
-        return responder.json(request, cache("lists", key, 60, 60, 60, false),
+        return responder.json(request, listCache(q, key),
                 "site-timeline", () -> siteQuery.timeline(q.get("channel"), q.get("category"),
                         q.get("tag"), q.get("cursor"), limit), false);
     }
@@ -113,7 +113,7 @@ public class HotspotSiteController {
         String key = "site:pool:" + String.join("|", safe(q.get("channel")),
                 safe(q.get("category")), safe(q.get("tag")), safe(q.get("q")),
                 safe(q.get("tab")), String.valueOf(page));
-        return responder.json(request, cache("lists", key, 60, 60, 60, false),
+        return responder.json(request, listCache(q, key),
                 "site-pool", () -> siteQuery.pool(q.get("channel"), q.get("category"),
                         q.get("tag"), q.get("q"), q.get("tab"), page), false);
     }
@@ -420,6 +420,17 @@ public class HotspotSiteController {
             }
         }
         return List.copyOf(out);
+    }
+
+    /**
+     * 列表读的缓存策略：页面「刷新」按钮带 refresh=1 时绕开服务端 60 秒缓存真重查，
+     * 否则点刷新拿到的是同一份缓存快照，看起来像没生效。
+     */
+    private static CacheSpec listCache(Map<String, String> q, String key) {
+        if ("1".equals(q.get("refresh"))) {
+            return CacheSpec.none();
+        }
+        return cache("lists", key, 60, 60, 60, false);
     }
 
     private static CacheSpec cache(String scope, String key, int ttl, int maxAge,

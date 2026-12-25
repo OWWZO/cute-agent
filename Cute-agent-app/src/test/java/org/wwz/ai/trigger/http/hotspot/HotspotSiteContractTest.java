@@ -140,6 +140,20 @@ public class HotspotSiteContractTest {
 
         MockHttpServletResponse ignored = get("/api/hotspot/site/pool?unknown=1");
         Assert.assertEquals(200, ignored.getStatus());
+
+        // 分类（渠道）筛选必须真过滤：夹具条目全是 news，channel=x 应为 0 条。
+        JsonNode allPool = json(get("/api/hotspot/site/pool"));
+        JsonNode newsPool = json(get("/api/hotspot/site/pool?channel=news"));
+        JsonNode xPool = json(get("/api/hotspot/site/pool?channel=x"));
+        Assert.assertEquals("news", newsPool.path("filters").path("channel").asText());
+        Assert.assertEquals(allPool.path("total").asInt(), newsPool.path("total").asInt());
+        Assert.assertEquals(0, xPool.path("total").asInt());
+        Assert.assertEquals(0, xPool.path("items").size());
+
+        // 页面刷新按钮带 refresh=1：绕开服务端缓存，响应 no-store。
+        MockHttpServletResponse refreshed = get("/api/hotspot/site/pool?channel=news&refresh=1");
+        Assert.assertEquals(200, refreshed.getStatus());
+        Assert.assertTrue(refreshed.getHeader(HttpHeaders.CACHE_CONTROL).contains("no-store"));
     }
 
     @Test

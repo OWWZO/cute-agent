@@ -48,10 +48,15 @@ function query(params: Record<string, string | number | null | undefined>): stri
   return text ? `?${text}` : "";
 }
 
-async function request<T>(path: string, signal?: AbortSignal): Promise<T> {
+async function request<T>(
+  path: string,
+  signal?: AbortSignal,
+  init?: { cache?: RequestCache }
+): Promise<T> {
   const response = await fetch(`${BASE}${path}`, {
     headers: { Accept: "application/json" },
     signal,
+    cache: init?.cache,
   });
   if (!response.ok) {
     throw await toApiError(response);
@@ -95,8 +100,14 @@ export const hotspotPublicApi = {
   stats: (signal?: AbortSignal) => request<SiteStats>("/stats", signal),
   timeline: (
     params: { channel?: string; category?: string; tag?: string; cursor?: string; limit?: number },
-    signal?: AbortSignal
-  ) => request<TimelineResponse>(`/timeline${query(params)}`, signal),
+    signal?: AbortSignal,
+    opts?: { refresh?: boolean }
+  ) =>
+    request<TimelineResponse>(
+      `/timeline${query({ ...params, refresh: opts?.refresh ? 1 : undefined })}`,
+      signal,
+      opts?.refresh ? { cache: "no-store" } : undefined
+    ),
   pool: (
     params: {
       channel?: string;
@@ -106,8 +117,14 @@ export const hotspotPublicApi = {
       tab?: string;
       page?: number;
     },
-    signal?: AbortSignal
-  ) => request<PoolResponse>(`/pool${query(params)}`, signal),
+    signal?: AbortSignal,
+    opts?: { refresh?: boolean }
+  ) =>
+    request<PoolResponse>(
+      `/pool${query({ ...params, refresh: opts?.refresh ? 1 : undefined })}`,
+      signal,
+      opts?.refresh ? { cache: "no-store" } : undefined
+    ),
   item: (id: string, original = false, signal?: AbortSignal) =>
     request<SiteItemDetail>(
       `/items/${encodeURIComponent(id)}${original ? "/original" : ""}`,

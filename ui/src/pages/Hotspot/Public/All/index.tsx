@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Clock, Search, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, RefreshCw, Search, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ROUTES } from "@/router/routes";
@@ -51,7 +51,7 @@ export default function All() {
   }, [q]);
 
   const load = useCallback(
-    async (signal?: AbortSignal) => {
+    async (signal?: AbortSignal, refresh = false) => {
       setLoading(true);
       setError(null);
       try {
@@ -62,7 +62,8 @@ export default function All() {
             tab,
             page,
           },
-          signal
+          signal,
+          { refresh }
         );
         setData(payload);
       } catch (err) {
@@ -176,6 +177,7 @@ export default function All() {
               <button
                 key={item.value}
                 type="button"
+                aria-pressed={channel === item.value}
                 onClick={() => updateParams({ channel: item.value === "all" ? undefined : item.value, page: undefined })}
                 className={
                   channel === item.value
@@ -226,6 +228,15 @@ export default function All() {
             }
           >
             只看未读
+          </button>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void load(undefined, true)}
+            className="flex items-center gap-1 rounded-full bg-muted px-3 py-1 text-ui-sm text-foreground-subtle hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <RefreshCw className={loading ? "size-3.5 animate-spin" : "size-3.5"} />
+            刷新
           </button>
         </div>
       </div>
@@ -283,6 +294,9 @@ export function PoolResults({
     <>
       <div className="flex flex-wrap items-center justify-between gap-2 text-ui-sm text-foreground-subtle">
         <div className="flex flex-wrap items-center gap-2">
+          <Pill tone="accent">
+            {CHANNELS.find((item) => item.value === data.filters.channel)?.label ?? "全部"}
+          </Pill>
           <span>共 {data.total} 条</span>
           <span>·</span>
           <span>今天 {data.todayCount} 条</span>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, Flame, Search } from "lucide-react";
+import { ArrowRight, Flame, RefreshCw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ROUTES, buildHotspotStoryPath } from "@/router/routes";
@@ -34,11 +34,11 @@ export default function Home() {
   const toggleFavorite = useHotspotReadingStore((state) => state.toggleFavorite);
   const markRead = useHotspotReadingStore((state) => state.markRead);
 
-  const load = useCallback(async (signal?: AbortSignal) => {
+  const load = useCallback(async (signal?: AbortSignal, refresh = false) => {
     setLoading(true);
     setError(null);
     try {
-      const payload = await hotspotPublicApi.timeline({ limit: 20 }, signal);
+      const payload = await hotspotPublicApi.timeline({ limit: 20 }, signal, { refresh });
       setData(payload);
     } catch (err) {
       if (signal?.aborted) {
@@ -137,6 +137,8 @@ export default function Home() {
           favoriteIds={new Set(favorites.map((entry) => entry.id))}
           unreadOnly={unreadOnly}
           onToggleUnreadOnly={() => setUnreadOnly((value) => !value)}
+          onRefresh={() => void load(undefined, true)}
+          refreshing={loading}
           onToggleFavorite={(item) =>
             toggleFavorite({ id: item.id, title: item.title, sourceName: item.source.name })
           }
@@ -153,6 +155,8 @@ export function HomeContent({
   favoriteIds,
   unreadOnly = false,
   onToggleUnreadOnly,
+  onRefresh,
+  refreshing = false,
   onToggleFavorite,
   onOpen,
 }: {
@@ -161,6 +165,8 @@ export function HomeContent({
   favoriteIds?: ReadonlySet<string>;
   unreadOnly?: boolean;
   onToggleUnreadOnly?: () => void;
+  onRefresh?: () => void;
+  refreshing?: boolean;
   onToggleFavorite?: (item: TimelineResponse["cards"][number]["item"]) => void;
   onOpen?: (item: TimelineResponse["cards"][number]["item"]) => void;
 }) {
@@ -234,6 +240,17 @@ export function HomeContent({
                     }
                   >
                     只看未读
+                  </button>
+                ) : null}
+                {onRefresh ? (
+                  <button
+                    type="button"
+                    disabled={refreshing}
+                    onClick={onRefresh}
+                    className="flex items-center gap-1 rounded-full bg-muted px-3 py-1 text-ui-sm text-foreground-subtle hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <RefreshCw className={refreshing ? "size-3.5 animate-spin" : "size-3.5"} />
+                    刷新
                   </button>
                 ) : null}
                 <Link
