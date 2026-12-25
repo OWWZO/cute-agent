@@ -10,6 +10,7 @@ import org.wwz.ai.domain.agent.runtime.enums.RoleType;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.common.MemoryTool;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 
 import java.util.List;
 import java.util.Map;
@@ -75,7 +76,7 @@ public class LtmForkParityTest {
         Object bashOk = tools.execute("exec_command", Map.of("command", "echo hi"), ctx);
         Assert.assertFalse(String.valueOf(bashOk).contains("denied non-whitelisted tool"));
 
-        Object memoryResult = tools.execute(MemoryTool.TOOL_NAME, Map.of(
+        Object memoryResult = tools.execute(ToolNameAliases.MEMORY, Map.of(
                 "action", "add",
                 "target", "user",
                 "content", "prefers concise"), ctx);
@@ -91,7 +92,7 @@ public class LtmForkParityTest {
         ToolCollection copy = LtmAgentForkSupport.copyParentToolsForFork(parent, child);
         Assert.assertNotNull(copy.getTool("workspace_read"));
         Assert.assertNotNull(copy.getTool("WebSearch"));
-        Assert.assertNotNull(copy.getTool(MemoryTool.TOOL_NAME));
+        Assert.assertNotNull(copy.getTool(ToolNameAliases.MEMORY));
     }
 
     private static final class StubTool implements BaseTool {

@@ -18,6 +18,7 @@ import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.common.MemoryTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.SessionSearchTool;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 import org.wwz.ai.infrastructure.memory.InMemoryCuratedMemoryStore;
 
 import java.util.Map;
@@ -78,7 +79,7 @@ public class SkipMemoryGuardTest {
         parent.addTool(new StubTool("viking_memory"));
 
         ToolCollection child = SubAgentToolFilter.filter(parent, defWithAllowAll());
-        Assert.assertNull(child.getToolMap().get(MemoryTool.TOOL_NAME));
+        Assert.assertNull(child.getToolMap().get(ToolNameAliases.MEMORY));
         Assert.assertNull(child.getToolMap().get("fact_store"));
         Assert.assertNull(child.getToolMap().get("viking_memory"));
         Assert.assertNull(child.getToolMap().get(SessionSearchTool.TOOL_NAME));
