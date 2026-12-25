@@ -38,6 +38,20 @@ export const PRELUDE_SOURCE = `(function () {
     return inst;
   }
 
+  function childPath(base, child, index) {
+    if (
+      child &&
+      typeof child === 'object' &&
+      !Array.isArray(child) &&
+      child.props &&
+      child.props.key !== undefined &&
+      child.props.key !== null
+    ) {
+      return base + '.k:' + encodeURIComponent(String(child.props.key));
+    }
+    return base + '.' + index;
+  }
+
   function requireCurrent(name) {
     if (!current) throw new Error(name + ' can only be called while rendering');
     return current;
@@ -54,10 +68,13 @@ export const PRELUDE_SOURCE = `(function () {
   }
 
   function makeSharedSetter(entry, key) {
-    var set = makeSetter(entry);
     return function (next) {
-      set(next);
-      sharedDirty[key] = entry.value;
+      var value = typeof next === 'function' ? next(entry.value) : next;
+      if (!Object.is(value, entry.value)) {
+        entry.value = value;
+        stateChanged = true;
+        sharedDirty[key] = value;
+      }
     };
   }
 
@@ -213,7 +230,7 @@ export const PRELUDE_SOURCE = `(function () {
     if (Array.isArray(node)) {
       var list = [];
       for (var i = 0; i < node.length; i++) {
-        var item = serialize(node[i], path + '.' + i, depth);
+        var item = serialize(node[i], childPath(path, node[i], i), depth);
         if (item === null) continue;
         if (Array.isArray(item)) list = list.concat(item);
         else list.push(item);
@@ -252,7 +269,11 @@ export const PRELUDE_SOURCE = `(function () {
     }
     var children = [];
     for (var c = 0; c < node.children.length; c++) {
-      var child = serialize(node.children[c], path + '.' + c, depth + 1);
+      var child = serialize(
+        node.children[c],
+        childPath(path, node.children[c], c),
+        depth + 1
+      );
       if (child === null) continue;
       if (Array.isArray(child)) children = children.concat(child);
       else children.push(child);
@@ -265,6 +286,7 @@ export const PRELUDE_SOURCE = `(function () {
 
   function render() {
     stateChanged = false;
+    handlers = Object.create(null);
     var root = serialize({ type: Block, props: {}, children: [] }, 'root', 0);
     var warnings = collisions.slice();
     collisions.length = 0;

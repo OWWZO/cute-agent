@@ -59,4 +59,11 @@ describe('componentRegistry', () => {
     expect(prompt).toContain('BarChart(');
     expect(prompt).toContain('SearchImage(');
   });
+
+  it('keeps Tabs, Form and Chart in the resident prompt', () => {
+    const prompt = buildCuteUiPrompt();
+    expect(prompt).toContain('Tabs(');
+    expect(prompt).toContain('Form(');
+    expect(prompt).toContain('Chart(');
+  });
 });

@@ -22,7 +22,7 @@ function Block() {
 - fetch / XMLHttpRequest / WebSocket：删除请求，只使用对话上下文已有数据。
 - setTimeout / setInterval：删除定时器；倒计时等交互交给宿主组件事件。
 - import / require / eval / Function / window / document / localStorage：全部删除，改用 props、state 和组件事件。
-- className / Tailwind：改成组件已有 props（gap、padding、size、variant 等）。
+- 不要修 className / style：组件未声明的属性会被忽略，不影响渲染时无需处理。
 - props 类型错误：按诊断改成字符串、数字、布尔或对应数组；必填项缺失时补合理默认值。
 - 语法错误或闭合标签错配：只修最小片段，保留其余代码。
 - 未知组件：优先替换为语义最接近的核心组件，或改为普通布局组件组合。

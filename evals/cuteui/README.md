@@ -101,3 +101,23 @@ pnpm cuteui:gallery --auto
   （`report-group-hy.json`、`model-gallery-report.json`）。
 - 该结果是**单轮**确定性断言 + 无头浏览器冒烟，不等于人工在浏览器里逐题体验过；
   3 轮重复评测、人工视觉/输入法验收仍需补做。
+
+## 2026-12-25 十类代表界面（magpie `group/hy`）
+
+- 输出文件：`.eval-runs/cuteui/model-outputs-group-hy.json`；原始回复、工具调用与用量在
+  `.eval-runs/cuteui/model-outputs-group-hy.meta.json`。
+- 题目：表单回灌、嵌套数据看板、滑杆月供、计算器、折叠卡片、图表、地图、
+  跨块 `useValue`、可编辑表格、小游戏，共 10 题。
+- 模型通过 `get_ui_components` 工具查询扩展组件；`cards-accordion` 与 `map-place`
+  实际调用了工具，其余题直接使用常驻组件或自建等价布局。
+- 结果：10 题编译 10/10、沙箱渲染 10/10、真实组件校验渲染 10/10；
+  `pnpm cuteui:gallery --auto` 真实 Chrome 10/10、无诊断、无横向溢出，截图写入
+  `.eval-runs/cuteui/model-screens/`。
+- 逐张截图检查：表单、嵌套看板、滑杆计算、计算器、折叠卡片、图表、地图、
+  跨块联动、表格和小游戏均正常显示，未出现仿冒登录/支付界面或错误降级。
+- 模型选型差异：`table-editable` 选择了 `Grid + Input` 自建表格，而不是
+  `EditableTable`；`slider-loan` 的固定交互断言因文案/默认值口径未命中。
+  这两项不是渲染或交互崩溃。
+- 仍需人工确认：Windows 微软拼音在真实 Chrome/Edge 中对 `Input`、`Textarea`、
+  `EditableTable` 的组字、候选词、删除、粘贴与提交。验收页：
+  `/accept-cuteui.html?suite=ime`。

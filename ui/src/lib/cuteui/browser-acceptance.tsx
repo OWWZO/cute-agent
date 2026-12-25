@@ -363,6 +363,8 @@ function ComponentsAudit({
 
 function ImeHarness() {
   const [value, setValue] = useState('');
+  const [textarea, setTextarea] = useState('');
+  const [tableRow, setTableRow] = useState('旧值');
   const [revision, setRevision] = useState(0);
   const inputRef = useRef<HTMLDivElement>(null);
   const events = useRef<string[]>([]);
@@ -396,22 +398,64 @@ function ImeHarness() {
 
   return (
     <main className="cuteui-ime-harness">
-      <div ref={inputRef}>
+      <div data-ime-field="input">
+        <div ref={inputRef}>
+          <ViewTree
+            node={{
+              tag: 'Input',
+              props: { value, label: '中文输入', placeholder: '请输入' },
+              children: [],
+              handlers: { onChange: 'ime-change' },
+            }}
+            onEvent={(_, payload) => {
+              if (isRecord(payload) && typeof payload.value === 'string') {
+                setValue(payload.value);
+              }
+            }}
+          />
+        </div>
+        <output id="committed">{value}</output>
+      </div>
+      <div data-ime-field="textarea">
         <ViewTree
           node={{
-            tag: 'Input',
-            props: { value, label: '中文输入', placeholder: '请输入' },
+            tag: 'Textarea',
+            props: { value: textarea, label: '多行中文输入', placeholder: '请输入' },
             children: [],
-            handlers: { onChange: 'ime-change' },
+            handlers: { onChange: 'ime-textarea-change' },
           }}
           onEvent={(_, payload) => {
             if (isRecord(payload) && typeof payload.value === 'string') {
-              setValue(payload.value);
+              setTextarea(payload.value);
             }
           }}
         />
+        <output id="committed-textarea">{textarea}</output>
       </div>
-      <output id="committed">{value}</output>
+      <div data-ime-field="editable-table">
+        <ViewTree
+          node={{
+            tag: 'EditableTable',
+            props: {
+              columns: [{ key: 'name', label: '中文输入' }],
+              rows: [{ name: tableRow }],
+            },
+            children: [],
+            handlers: { onChange: 'ime-table-change' },
+          }}
+          onEvent={(_, payload) => {
+            if (
+              isRecord(payload) &&
+              Array.isArray(payload.rows) &&
+              isRecord(payload.rows[0]) &&
+              typeof payload.rows[0].name === 'string'
+            ) {
+              setTableRow(payload.rows[0].name);
+            }
+          }}
+        />
+        <output id="committed-table">{tableRow}</output>
+      </div>
       <output id="revision">{revision}</output>
       <button id="force-rerender" type="button" onClick={() => setRevision((next) => next + 1)}>
         重渲染

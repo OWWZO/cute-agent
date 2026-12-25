@@ -452,12 +452,14 @@ const MetricCard = defineComponent({
 
 const Table = defineComponent({
   name: 'Table',
-  description: '表格；columns 为表头，rows 为二维单元格数组',
+  description:
+    '表格；columns 为表头，rows 为二维单元格数组；点击某行触发 onItemClick({ index, row })',
   props: z.object({
     columns: z.array(z.string()),
     rows: z.array(z.array(z.union([z.string(), z.number()]))),
   }),
-  component: ({ props }) => (
+  events: ['onItemClick'],
+  component: ({ props, on }) => (
     <div className="iui-table-scroll">
       <table className="iui-table">
         <thead>
@@ -469,7 +471,10 @@ const Table = defineComponent({
         </thead>
         <tbody>
           {props.rows.map((row, rowIndex) => (
-            <tr key={rowIndex}>
+            <tr
+              key={rowIndex}
+              onClick={() => on('onItemClick', { index: rowIndex, row })}
+            >
               {row.map((cell, cellIndex) => (
                 <td key={cellIndex}>{cell}</td>
               ))}

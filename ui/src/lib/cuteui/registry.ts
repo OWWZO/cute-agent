@@ -6,7 +6,11 @@ export interface ComponentView<P> {
   props: P;
   children: ReactNode;
   /** 触发某个事件（如 'onClick'），payload 会送回沙箱里的 handler */
-  on: (eventName: string, payload?: unknown) => void;
+  on: (
+    eventName: string,
+    payload?: unknown,
+    source?: 'user' | 'synthetic',
+  ) => void;
 }
 
 export interface DefineComponentOptions<P extends Record<string, unknown>> {
@@ -15,6 +19,8 @@ export interface DefineComponentOptions<P extends Record<string, unknown>> {
   props: z.ZodType<P>;
   /** 声明该组件会触发的事件名，如 ['onClick']；提示词与校验共用 */
   events?: string[];
+  /** 可选的结构校验：children 数量不满足契约时返回问题描述 */
+  checkChildren?: (childCount: number, props: P) => string[];
   /** 组件目录分组；同一批移植的组件共用，缺省归入「其他」 */
   group?: string;
   component: (view: ComponentView<P>) => ReactNode;
@@ -25,6 +31,7 @@ export interface RegisteredComponent {
   description: string;
   props: z.ZodType;
   events: string[];
+  checkChildren?: (childCount: number, props: Record<string, unknown>) => string[];
   /** 组件目录分组；缺省归入「其他」 */
   group?: string;
   component: (view: ComponentView<Record<string, unknown>>) => ReactNode;
@@ -38,6 +45,10 @@ export function defineComponent<P extends Record<string, unknown>>(
     description: options.description,
     props: options.props,
     events: options.events ?? [],
+    checkChildren: options.checkChildren
+      ? (childCount, props) =>
+          options.checkChildren!(childCount, props as P)
+      : undefined,
     group: options.group,
     component: (view) => options.component(view as ComponentView<P>),
   };

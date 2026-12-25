@@ -234,7 +234,11 @@ function TimerView({
   on,
 }: {
   props: z.infer<typeof timerProps>;
-  on: (eventName: string, payload?: unknown) => void;
+  on: (
+    eventName: string,
+    payload?: unknown,
+    source?: 'user' | 'synthetic',
+  ) => void;
 }) {
   const initial = Math.max(0, Math.floor(props.seconds));
   const [left, setLeft] = useState(initial);
@@ -249,7 +253,7 @@ function TimerView({
     const timer = window.setTimeout(() => {
       const next = Math.max(0, left - 1);
       setLeft(next);
-      on('onChange', { seconds: next });
+      on('onChange', { seconds: next }, 'synthetic');
       if (next === 0) setRunning(false);
     }, 1000);
     return () => window.clearTimeout(timer);

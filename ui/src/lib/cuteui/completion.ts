@@ -21,8 +21,6 @@ export interface ScanState {
   jsxStack: OpenElement[];
   /** 代码区里出现过的标识符（已跳字符串/注释/属性名），供禁用 API 检测使用 */
   identifiers: Array<{ name: string; index: number }>;
-  /** JSX 上出现的 className 属性位置 */
-  classNameAttributes: number[];
   /** 正在写、还没出现 `>` 的开标签 / 收标签起点 */
   partialTagStart: number | null;
   unterminated: { kind: 'string' | 'template' | 'comment'; start: number } | null;
@@ -165,7 +163,6 @@ export function scanSource(src: string): ScanState {
   const brackets: OpenBracket[] = [];
   const jsxStack: OpenElement[] = [];
   const identifiers: ScanState['identifiers'] = [];
-  const classNameAttributes: number[] = [];
   const pendingTags: PendingTag[] = [];
   let mode: JsxMode = 'code';
   let partialTagStart: number | null = null;
@@ -326,9 +323,6 @@ export function scanSource(src: string): ScanState {
       if (isIdentStart(ch)) {
         let j = i;
         while (j < n && TAG_CHAR.test(src[j])) j++;
-        if (src.slice(i, j) === 'className') {
-          classNameAttributes.push(i);
-        }
         i = j;
         continue;
       }
@@ -393,7 +387,6 @@ export function scanSource(src: string): ScanState {
     brackets,
     jsxStack,
     identifiers,
-    classNameAttributes,
     partialTagStart,
     unterminated,
     mismatch,

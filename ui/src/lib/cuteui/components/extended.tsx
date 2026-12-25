@@ -2,21 +2,20 @@ import { openuiLibrary } from '@openuidev/react-ui/genui-lib';
 import { z } from 'zod/v4';
 import { defineComponent, withGroup, type RegisteredComponent } from '../registry';
 import { adaptLegacyComponent } from './legacy-adapter';
-import { Box, Col, Divider, Spacer } from '@/lib/openui/components/layout';
+import { Divider, Spacer } from '@/lib/openui/components/layout';
 import { Badge, Caption, Label, Link, Markdown, Title } from '@/lib/openui/components/text';
-import { Code, Flashcard, MathBlock, Quote, YouTube } from '@/lib/openui/components/extra';
-import { Chart } from '@/lib/openui/components/chart';
+import { Code, MathBlock, Quote, YouTube } from '@/lib/openui/components/extra';
+import { Chart, ChartElement } from '@/lib/openui/components/chart';
+import { chartProps } from '@/lib/openui/components/chartData';
 import { Icon, SearchImage } from '@/lib/openui/components/media';
 import {
   Circle,
   Ellipse,
-  G,
   Line,
   Path,
   Polygon,
   Polyline,
   Rect,
-  Svg,
   SvgText,
 } from '@/lib/openui/components/svg';
 import { extraChartComponents } from '@/lib/openui/components/charts-extra';
@@ -24,7 +23,9 @@ import { interactiveComponents } from './interactive';
 import { collectionComponents } from './collections';
 import { hostComponents } from './host';
 import { chartComponents } from './charts';
+import { chartClickRenderers, CHART_EVENT_HINT } from './chart-events';
 import { normalizeLegacyChartProps } from './legacy-chart';
+import { Box, Col, Flashcard, G, Svg } from './children-components';
 
 const Form = defineComponent({
   name: 'Form',
@@ -34,6 +35,16 @@ const Form = defineComponent({
     <form className="iui-form" onSubmit={(event) => event.preventDefault()}>
       {children}
     </form>
+  ),
+});
+
+const ChartWithEvents = defineComponent({
+  name: 'Chart',
+  description: `${Chart.description}；点击数据项触发 onItemClick：分类图 { index, category, row }，饼图 { index, category, value }，散点 { seriesIndex, pointIndex, seriesName, x, y, z? }`,
+  props: chartProps,
+  events: ['onItemClick'],
+  component: ({ props, on }) => (
+    <ChartElement props={props} onItem={(payload) => on('onItemClick', payload)} />
   ),
 });
 
@@ -73,9 +84,9 @@ const LEGACY_SERIES_CHART_NAMES = new Set([
   'HorizontalBarChart',
 ]);
 
-const localComponents = [
-  Box,
-  Col,
+const registeredLocalComponents = [Box, Col, Svg, G, Flashcard];
+
+const legacyLocalComponents = [
   Divider,
   Spacer,
   Title,
@@ -84,7 +95,6 @@ const localComponents = [
   Badge,
   Link,
   Markdown,
-  Svg,
   Circle,
   Ellipse,
   Rect,
@@ -92,33 +102,41 @@ const localComponents = [
   Path,
   Polyline,
   Polygon,
-  G,
   SvgText,
   Code,
   Quote,
-  Chart,
   Icon,
   MathBlock,
   YouTube,
-  Flashcard,
   SearchImage,
   ...extraChartComponents,
 ];
 
-const officialComponents = OFFICIAL_VISUAL_NAMES.map((name) =>
-  adaptLegacyComponent(openuiLibrary.components[name], {
-    normalizeProps: LEGACY_SERIES_CHART_NAMES.has(name)
-      ? normalizeLegacyChartProps
+const officialComponents = OFFICIAL_VISUAL_NAMES.map((name) => {
+  const definition = openuiLibrary.components[name] as { description?: string };
+  const render = (chartClickRenderers as Partial<typeof chartClickRenderers>)[name];
+  return adaptLegacyComponent(openuiLibrary.components[name], {
+    events: render ? ['onItemClick'] : [],
+    render,
+    description: render
+      ? `${definition.description ?? ''}；${CHART_EVENT_HINT}`
       : undefined,
-  }),
-);
+    normalizeProps:
+      LEGACY_SERIES_CHART_NAMES.has(name) && !render
+        ? normalizeLegacyChartProps
+        : undefined,
+  });
+});
 
 /** 第二批组件：复用现有纯 React 实现，不引入 OpenUI 的 DSL 状态与动作上下文。 */
 export const extendedComponents: RegisteredComponent[] = [
   ...withGroup('表单与交互', [Form, ...interactiveComponents]),
   ...withGroup('列表与卡片', collectionComponents),
   ...withGroup('宿主能力', hostComponents),
-  ...withGroup('图表', chartComponents),
-  ...withGroup('布局与内容', localComponents.map((component) => adaptLegacyComponent(component))),
+  ...withGroup('图表', [...chartComponents, ChartWithEvents]),
+  ...withGroup('布局与内容', [
+    ...registeredLocalComponents,
+    ...legacyLocalComponents.map((component) => adaptLegacyComponent(component)),
+  ]),
   ...withGroup('内容与数据展示', officialComponents),
 ];

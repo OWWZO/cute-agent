@@ -56,7 +56,11 @@ export function CuteUiBlock({
   const [runtimeDiagnostics, setRuntimeDiagnostics] = useState<SandboxDiagnostic[]>([]);
   const [actionDiagnostics, setActionDiagnostics] = useState<string[]>([]);
   const coalescerRef = useRef<ReturnType<
-    typeof createFrameCoalescer<{ handlerId: string; event: JsonValue }>
+    typeof createFrameCoalescer<{
+      handlerId: string;
+      event: JsonValue;
+      source?: 'user' | 'synthetic';
+    }>
   > | null>(null);
 
   const sync = useCallback(() => {
@@ -81,7 +85,11 @@ export function CuteUiBlock({
     onDiagnosticsRef.current?.([...runtimeDiagnostics, ...validationDiagnostics]);
   }, [runtimeDiagnostics, validationDiagnostics]);
 
-  const runEvent = useCallback((handlerId: string, event: JsonValue) => {
+  const runEvent = useCallback((
+    handlerId: string,
+    event: JsonValue,
+    source: 'user' | 'synthetic' = 'user',
+  ) => {
     void runtimeRef.current
       .dispatch(blockId, handlerId, event, sourceHashRef.current)
       .then(async (updates) => {
@@ -89,7 +97,7 @@ export function CuteUiBlock({
         const update = updates.find((item) => item.blockId === blockId);
         if (!update?.actions?.length) return;
         const outcomes = await dispatchCuteUiActions(update.actions, {
-          gestureId: nextGestureId(),
+          gestureId: source === 'user' ? nextGestureId() : '',
           sessionId,
           messageId,
         });
@@ -101,15 +109,26 @@ export function CuteUiBlock({
   }, [blockId, messageId, sessionId, sync]);
 
   if (!coalescerRef.current) {
-    coalescerRef.current = createFrameCoalescer(({ handlerId, event }) => {
-      runEvent(handlerId, event);
+    coalescerRef.current = createFrameCoalescer(({ handlerId, event, source }) => {
+      runEvent(handlerId, event, source);
     });
   }
 
   useEffect(() => {
     sync();
-    return activeRuntime.subscribe(blockId, sync);
+    const unsubscribe = activeRuntime.subscribe(blockId, sync);
+    return () => {
+      unsubscribe();
+      void activeRuntime.release(blockId);
+    };
   }, [activeRuntime, blockId, sync]);
+
+  useEffect(() => {
+    if (runtime) return undefined;
+    return () => {
+      void fallbackRuntimeRef.current?.dispose();
+    };
+  }, [runtime]);
 
   useEffect(() => {
     let cancelled = false;
@@ -123,12 +142,16 @@ export function CuteUiBlock({
 
   useEffect(() => () => coalescerRef.current?.cancel(), []);
 
-  const handleEvent = (handlerId: string, event: JsonValue) => {
+  const handleEvent = (
+    handlerId: string,
+    event: JsonValue,
+    source: 'user' | 'synthetic' = 'user',
+  ) => {
     if (handlerId.endsWith(':onChange')) {
-      coalescerRef.current!.push({ handlerId, event });
+      coalescerRef.current!.push({ handlerId, event, source });
       return;
     }
-    runEvent(handlerId, event);
+    runEvent(handlerId, event, source);
   };
 
   const diagnosticMessages = [...runtimeDiagnostics, ...validationDiagnostics].map(

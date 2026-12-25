@@ -3,7 +3,11 @@ import type { JsonValue, ViewNode } from '@/lib/cuteui/protocol';
 import { componentRegistry } from '@/lib/cuteui/component-registry';
 import type { ComponentRegistry, RegisteredComponent } from '@/lib/cuteui/registry';
 
-export type ViewEventHandler = (handlerId: string, event: JsonValue) => void;
+export type ViewEventHandler = (
+  handlerId: string,
+  event: JsonValue,
+  source?: 'user' | 'synthetic',
+) => void;
 
 export interface ViewDiagnostic {
   errorType: 'props' | 'unknown-component';
@@ -24,6 +28,11 @@ export function checkViewNode(
   const validated = registry.validate(node.tag, node.props);
   if (!validated.ok) {
     return { ok: false, unknown: false, tag: node.tag, issues: validated.issues };
+  }
+  const childIssues =
+    component.checkChildren?.(node.children.length, validated.value) ?? [];
+  if (childIssues.length > 0) {
+    return { ok: false, unknown: false, tag: node.tag, issues: childIssues };
   }
   return { ok: true, component, props: validated.value };
 }
@@ -47,7 +56,7 @@ export function collectViewDiagnostics(
         for (const issue of check.issues) {
           diagnostics.push({
             errorType: 'props',
-            message: `${current.tag} props 校验失败: ${issue}`,
+            message: `${current.tag} 校验失败: ${issue}`,
           });
         }
       }
@@ -81,9 +90,13 @@ export function ViewTree({ node, onEvent, registry = componentRegistry, onDiagno
       onDiagnostic={onDiagnostic}
     />
   ));
-  const fire = (eventName: string) => (payload: JsonValue) => {
+  const fire = (
+    eventName: string,
+  ) => (payload: JsonValue, source?: 'user' | 'synthetic') => {
     const handlerId = node.handlers?.[eventName];
-    if (handlerId && onEvent) onEvent(handlerId, payload);
+    if (!handlerId || !onEvent) return;
+    if (source === 'synthetic') onEvent(handlerId, payload, source);
+    else onEvent(handlerId, payload);
   };
 
   const check = checkViewNode(node, registry);
@@ -97,7 +110,7 @@ export function ViewTree({ node, onEvent, registry = componentRegistry, onDiagno
       );
     }
     for (const issue of check.issues) {
-      onDiagnostic?.(`${node.tag} props 校验失败: ${issue}`);
+      onDiagnostic?.(`${node.tag} 校验失败: ${issue}`);
     }
     return <div data-cute-invalid={node.tag}>{children}</div>;
   }
@@ -107,8 +120,8 @@ export function ViewTree({ node, onEvent, registry = componentRegistry, onDiagno
       {check.component.component({
         props: check.props,
         children,
-        on: (eventName, payload) =>
-          fire(eventName)((payload ?? {}) as JsonValue),
+        on: (eventName, payload, source) =>
+          fire(eventName)((payload ?? {}) as JsonValue, source),
       })}
     </>
   );

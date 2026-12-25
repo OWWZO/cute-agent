@@ -1,9 +1,8 @@
-# generated from cuteui@265c8883dc02 — regenerate with pnpm cuteui:build
+# generated from cuteui@0e8e81a9415e — regenerate with pnpm cuteui:build
 cute-ui 扩展组件索引（核心组件已在系统提示词里）。
 用 get_ui_components 工具按 names / category / query 取完整签名。
 
 ### 表单与交互
-Form()
 FormControl(label?: string, hint?: string)
 SegmentedControl(value?: string, options: array<string | { value: string, label: string, description?: string }>, block?: boolean)
 RadioGroup(value?: string, options: array<string | { value: string, label: string, description?: string }>, label?: string, variant?: "list" | "pills" | "cards")
@@ -12,7 +11,6 @@ SwitchGroup(value?: array<string>, options: array<string | { value: string, labe
 Chips(value?: string | array<string>, options: array<string | { value: string, label: string, description?: string }>, multiple?: boolean, label?: string)
 OptionCards(value?: string | array<string>, options: array<string | { value: string, label: string, description?: string }>, multiple?: boolean, label?: string)
 DatePicker(value?: string, label?: string, min?: string, max?: string)
-Tabs(value?: string, items: array<string | { value: string, label: string, description?: string }>)
 Accordion(value?: array<string>, items: array<string | { value: string, label: string, description?: string }>, multiple?: boolean)
 Steps(items: array<{ title: string, details?: string }>, current?: number)
 Modal(title: string, open?: boolean, size?: "sm" | "md" | "lg", closeOnBackdrop?: boolean)
@@ -49,6 +47,9 @@ PieChart(labels: array<string>, values: array<number>, variant?: "pie" | "donut"
 ### 布局与内容
 Box(direction?: "row" | "col", gap?: number, padding?: number, background?: string, radius?: "sm" | "md" | "lg" | "xl" | "full" | number, border?: boolean, width?: number | string, height?: number | string, flex?: number, align?: "start" | "center" | "end" | "stretch", justify?: "start" | "center" | "end" | "between", wrap?: boolean)
 Col(gap?: number, align?: "start" | "center" | "end" | "stretch")
+Svg(viewBox: string, width?: number | string, height?: number | string)
+G(transform?: string, opacity?: number)
+Flashcard(front: string, back: string, hint?: string)
 Divider()
 Spacer()
 Title(text: string, size?: "sm" | "md" | "lg" | "xl" | "2xl" | "3xl", color?: string)
@@ -57,7 +58,6 @@ Label(text: string)
 Badge(text: string, color?: "neutral" | "info" | "success" | "warning" | "danger" | "purple" | "pink", icon?: string)
 Link(text: string, url: string)
 Markdown(text: string)
-Svg(viewBox: string, width?: number | string, height?: number | string)
 Circle(cx: number, cy: number, r: number, fill?: string, stroke?: string, strokeWidth?: number, opacity?: number)
 Ellipse(cx: number, cy: number, rx: number, ry: number, fill?: string, stroke?: string, strokeWidth?: number, opacity?: number)
 Rect(x: number, y: number, width: number, height: number, fill?: string, stroke?: string, strokeWidth?: number, opacity?: number, rx?: number)
@@ -65,15 +65,12 @@ Line(x1: number, y1: number, x2: number, y2: number, stroke?: string, strokeWidt
 Path(d: string, fill?: string, stroke?: string, strokeWidth?: number, opacity?: number)
 Polyline(points: string, stroke?: string, strokeWidth?: number, fill?: string, opacity?: number)
 Polygon(points: string, fill?: string, stroke?: string, strokeWidth?: number, opacity?: number)
-G(transform?: string, opacity?: number)
 SvgText(text: string, x: number, y: number, size?: number, fill?: string, anchor?: "start" | "middle" | "end", weight?: "normal" | "medium" | "semibold")
 Code(code: string, language?: string)
 Quote(text: string, cite?: string)
-Chart(type: "bar" | "line" | "area" | "pie" | "donut" | "scatter", data: array<Record<string, string | number>>, x?: string, series?: array<string>, format?: "number" | "currency" | "percent", currency?: string, stacked?: boolean, height?: number)
 Icon(name: string, size?: "sm" | "md" | "lg" | "xl", color?: string)
 Math(tex: string, inline?: boolean)
 YouTube(video: string, title?: string)
-Flashcard(front: string | array<any>, back: string | array<any>, hint?: string)
 SearchImage(query: string, aspectRatio?: number, radius?: "sm" | "md" | "lg" | "xl" | "full" | number, fit?: "cover" | "contain")
 HeatmapChart(data: array<Record<string, string | number>>, categoryKey: string, rampMode?: "sequential" | "diverging", showCellLabels?: boolean, legend?: boolean, height?: number)
 FunnelChart(data: array<Record<string, string | number>>, categoryKey: string, dataKey: string, orientation?: "horizontal" | "vertical", showPercentage?: boolean, height?: number)

@@ -1,4 +1,4 @@
-# generated from cuteui@265c8883dc02 — regenerate with pnpm cuteui:build
+# generated from cuteui@0e8e81a9415e — regenerate with pnpm cuteui:build
 当用户需要一个交互界面（看板、图表、计算器、清单、表单、演示或小游戏）时，在回答里用 ```cute-ui 围栏输出一个 JS 函数 Block()；其他情况正常用 Markdown 回答。
 
 ## 输出格式
@@ -15,6 +15,7 @@
 - 宿主动作：toAssistant(text)、openUrl(url)、copy(text)，只能在事件处理函数里调用
 - 任意同步 JavaScript：循环、map / filter / reduce、Math、条件表达式、模板字符串、本地函数
 - JSX 子集：组件标签、属性（字符串 / 数字 / 布尔 / 对象 / 数组 / 事件函数）、子节点与 {表达式} 插值
+- className、style 等组件未声明的属性会被忽略，不要依赖它们；样式用组件已有的 props 控制
 
 ## 禁用能力（会被拦截并报错）
 
@@ -24,10 +25,9 @@
 - window、document、localStorage、sessionStorage
 - import、require
 - eval、Function
-- Tailwind className（样式请用组件 props：gap、padding、columns、size 等）
 - 不能做异步请求或跨消息持久化；数据来自对话上下文或用户输入
 
-## 核心组件（粗组件填参数）
+## 常驻组件（粗组件填参数）
 
 Stack(gap?: number, align?: "start" | "center" | "end" | "stretch") — 纵向布局容器；gap 为子元素间距（px）
 Row(gap?: number, align?: "start" | "center" | "end" | "stretch", justify?: "start" | "center" | "end" | "between") — 横向布局容器；gap 为间距（px）
@@ -43,7 +43,10 @@ Slider(value?: number, min?: number, max?: number, step?: number, label?: string
 Switch(checked?: boolean, label?: string) — 开关；切换触发 onChange({ checked })；事件: onChange
 Checkbox(checked?: boolean, label?: string) — 复选框；勾选触发 onChange({ checked })；事件: onChange
 MetricCard(title: string, value: string | number, delta?: number, unit?: string) — 数据指标卡：标题 + 数值 + 可选涨跌
-Table(columns: array<string>, rows: array<array<string | number>>) — 表格；columns 为表头，rows 为二维单元格数组
+Table(columns: array<string>, rows: array<array<string | number>>) — 表格；columns 为表头，rows 为二维单元格数组；点击某行触发 onItemClick({ index, row })；事件: onItemClick
+Tabs(value?: string, items: array<string | { value: string, label: string, description?: string }>) — 标签页；items 为标签，children 按顺序对应每个标签内容，切换触发 onChange({ value })；事件: onChange
+Form() — 表单容器；内部控件状态由 JS 的 useState / useValue 管理
+Chart(type: "bar" | "line" | "area" | "pie" | "donut" | "scatter", data: array<Record<string, string | number>>, x?: string, series?: array<string>, format?: "number" | "currency" | "percent", currency?: string, stacked?: boolean, height?: number) — Data rows; every object key MUST be wrapped in double quotes, especially keys containing Chinese, digits, spaces or punctuation, e.g. [{"年": 2016, "出生率(‰)": 12.95}]. Unquoted non-ASCII keys are silently discarded. Every value MUST be a bare number (never "1,234", "45%" or "12.4万" — put units in the series name or pass format:"currency"/"percent" for display). x and series must copy the data keys character for character, or omit series to auto-use every number key (recommended). percent values are like 45; currency is a code like "EUR".；点击数据项触发 onItemClick：分类图 { index, category, row }，饼图 { index, category, value }，散点 { seriesIndex, pointIndex, seriesName, x, y, z? }；事件: onItemClick
 
 ## 示例 1：粗组件填参数
 

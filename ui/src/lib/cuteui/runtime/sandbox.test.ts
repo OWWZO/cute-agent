@@ -117,6 +117,40 @@ function Block() {
     session.dispose();
   });
 
+  it('keeps child state attached to list keys after reordering', async () => {
+    const session = await SandboxSession.create();
+    const render = session.load(
+      compiled(`function ItemRow(props) {
+  const [value, setValue] = useState(props.id);
+  return <Input value={value} onChange={(e) => setValue(e.value)} />;
+}
+function Block() {
+  const [ids, setIds] = useState(['a', 'b']);
+  return (
+    <Stack>
+      {ids.map((id) => <ItemRow key={id} id={id} />)}
+      <Button onClick={() => setIds(['b', 'a'])}>换序</Button>
+    </Stack>
+  );
+}`),
+    );
+    expect(render.diagnostics).toEqual([]);
+    const first = render.view!;
+    expect(childNode(first, 0).props.value).toBe('a');
+    expect(childNode(first, 1).props.value).toBe('b');
+
+    const edited = session.dispatch(childNode(first, 1).handlers!.onChange, {
+      value: 'B!',
+    });
+    expect(childNode(edited.view!, 0).props.value).toBe('a');
+    expect(childNode(edited.view!, 1).props.value).toBe('B!');
+
+    const reordered = session.dispatch(childNode(edited.view!, 2).handlers!.onClick, {});
+    expect(childNode(reordered.view!, 0).props.value).toBe('B!');
+    expect(childNode(reordered.view!, 1).props.value).toBe('a');
+    session.dispose();
+  });
+
   it('warns when two components declare the same useValue key with initial values', async () => {
     const session = await SandboxSession.create();
     const render = session.load(

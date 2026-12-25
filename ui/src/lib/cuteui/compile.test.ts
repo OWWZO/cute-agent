@@ -110,12 +110,12 @@ describe('compileSource', () => {
     expect(banned.some((d) => d.message.includes('fetch'))).toBe(true);
   });
 
-  it('emits a banned-api diagnostic for Tailwind className', () => {
+  it('silently drops className instead of failing compilation', () => {
     const outcome = compileSource(
-      'function Block() { return <div className="p-4">x</div>; }',
+      'function Block() { return <Text className="p-4">x</Text>; }',
     );
-    const banned = outcome.diagnostics.filter((d) => d.errorType === 'banned-api');
-    expect(banned.some((d) => d.message.includes('className'))).toBe(true);
+    expect(outcome.status).toBe('complete');
+    expect(outcome.diagnostics).toEqual([]);
   });
 
   it('does not flag banned words that only appear inside strings', () => {

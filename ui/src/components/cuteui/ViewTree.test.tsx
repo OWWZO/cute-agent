@@ -62,4 +62,38 @@ describe('ViewTree', () => {
     expect(diagnostics.some((item) => item.message.includes('MetricCard'))).toBe(true);
     expect(diagnostics.some((item) => item.message.includes('Nope'))).toBe(true);
   });
+
+  it('reports a diagnostic when Tabs children do not match items', () => {
+    const node: ViewNode = {
+      tag: 'Tabs',
+      props: {
+        value: 'a',
+        items: [
+          { value: 'a', label: '第一页' },
+          { value: 'b', label: '第二页' },
+        ],
+      },
+      children: [{ tag: 'Text', props: {}, children: ['只有一个面板'] }],
+    };
+    const messages: string[] = [];
+    const html = renderToStaticMarkup(
+      <ViewTree node={node} onDiagnostic={(message) => messages.push(message)} />,
+    );
+    expect(html).toContain('data-cute-invalid="Tabs"');
+    expect(messages.some((message) => message.includes('children 数量'))).toBe(true);
+  });
+
+  it('silently drops unknown props such as className and style', () => {
+    const node: ViewNode = {
+      tag: 'Text',
+      props: { className: 'mt-4', style: { color: 'red' } },
+      children: ['正常渲染'],
+    };
+    const messages: string[] = [];
+    const html = renderToStaticMarkup(
+      <ViewTree node={node} onDiagnostic={(message) => messages.push(message)} />,
+    );
+    expect(html).toContain('正常渲染');
+    expect(messages).toEqual([]);
+  });
 });

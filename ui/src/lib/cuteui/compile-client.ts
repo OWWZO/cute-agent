@@ -153,10 +153,10 @@ export class CompileScheduler {
             {
               blockId,
               phase: 'compile',
-              errorType: 'syntax',
+              errorType: 'infrastructure',
               line: 1,
               column: 1,
-              message: `编译 Worker 异常: ${message}`,
+              message: `编译服务不可用: ${message}`,
               snippet: source.slice(0, 80),
               sourceHash,
             },
@@ -172,37 +172,135 @@ export interface WorkerCompileTransport {
   dispose: () => void;
 }
 
-/** 浏览器端用：懒加载编译 Worker（首次出现 UI 块时才创建）。 */
-export function createWorkerTransport(): WorkerCompileTransport {
-  const worker = new Worker(new URL('./compile.worker.ts', import.meta.url), {
+export interface CompileWorkerLike {
+  onmessage: ((event: MessageEvent<CompileWorkerResponse>) => void) | null;
+  onerror: ((event: ErrorEvent) => void) | null;
+  onmessageerror: ((event: MessageEvent) => void) | null;
+  postMessage: (message: CompileWorkerRequest) => void;
+  terminate: () => void;
+}
+
+interface PendingCompile {
+  blockId: string;
+  source: string;
+  final: boolean;
+  resolve: (outcome: CompileOutcome) => void;
+  reject: (error: Error) => void;
+}
+
+export interface WorkerCompileTransportOptions {
+  createWorker?: () => CompileWorkerLike;
+  loadFallback?: () => Promise<CompileTransport>;
+}
+
+function createBrowserCompileWorker(): CompileWorkerLike {
+  return new Worker(new URL('./compile.worker.ts', import.meta.url), {
     type: 'module',
-  });
-  const pending = new Map<
-    number,
-    { resolve: (outcome: CompileOutcome) => void; reject: (error: Error) => void }
-  >();
+  }) as unknown as CompileWorkerLike;
+}
+
+async function loadMainThreadTransport(): Promise<CompileTransport> {
+  const { CompileCache } = await import('./compile');
+  const cache = new CompileCache();
+  return (blockId, source, final) =>
+    Promise.resolve(cache.compile(blockId, source, final));
+}
+
+/**
+ * 浏览器端用：优先编译 Worker。
+ * Worker 创建失败或运行报错时，懒加载主线程编译器兜底；失败状态在本传输实例内保持，
+ * 同一会话后续块不再重复创建 Worker。
+ */
+export function createWorkerTransport(
+  options: WorkerCompileTransportOptions = {},
+): WorkerCompileTransport {
+  const createWorker = options.createWorker ?? createBrowserCompileWorker;
+  const loadFallback = options.loadFallback ?? loadMainThreadTransport;
+  const pending = new Map<number, PendingCompile>();
+  let worker: CompileWorkerLike | null = null;
+  let workerFailed = false;
+  let disposed = false;
+  let fallbackPromise: Promise<CompileTransport> | null = null;
   let seq = 0;
 
-  worker.onmessage = (event: MessageEvent<CompileWorkerResponse>) => {
-    const message = event.data;
-    if (message.type !== 'compiled') return;
-    const entry = pending.get(message.id);
-    if (!entry) return;
-    pending.delete(message.id);
-    entry.resolve(message.outcome);
+  const fallback = () => {
+    fallbackPromise ??= loadFallback();
+    return fallbackPromise;
   };
 
-  worker.onerror = (event) => {
-    const error = new Error(event.message || 'compile worker error');
-    for (const entry of pending.values()) entry.reject(error);
+  const runFallback: CompileTransport = async (blockId, source, final) => {
+    const transport = await fallback();
+    return transport(blockId, source, final);
+  };
+
+  const failWorker = (error: Error) => {
+    if (workerFailed) return;
+    workerFailed = true;
+    const failedWorker = worker;
+    worker = null;
+    try {
+      failedWorker?.terminate();
+    } catch {
+      // Worker 已不可用时终止失败无需继续处理，当前请求仍走主线程兜底。
+    }
+    const entries = [...pending.values()];
     pending.clear();
+    for (const entry of entries) {
+      void runFallback(entry.blockId, entry.source, entry.final).then(
+        entry.resolve,
+        (fallbackError: unknown) => {
+          const message =
+            fallbackError instanceof Error
+              ? fallbackError.message
+              : String(fallbackError);
+          entry.reject(new Error(`${error.message}; 主线程编译也失败: ${message}`));
+        },
+      );
+    }
+  };
+
+  const ensureWorker = (): CompileWorkerLike | null => {
+    if (disposed || workerFailed) return null;
+    if (worker) return worker;
+    try {
+      const created = createWorker();
+      created.onmessage = (event) => {
+        const message = event.data;
+        if (message.type !== 'compiled') return;
+        const entry = pending.get(message.id);
+        if (!entry) return;
+        pending.delete(message.id);
+        entry.resolve(message.outcome);
+      };
+      created.onerror = (event) => {
+        failWorker(new Error(event.message || 'compile worker error'));
+      };
+      created.onmessageerror = () => {
+        failWorker(new Error('compile worker message error'));
+      };
+      worker = created;
+      return created;
+    } catch {
+      workerFailed = true;
+      return null;
+    }
   };
 
   return {
-    transport: (blockId, source, final) =>
-      new Promise<CompileOutcome>((resolve, reject) => {
+    transport: (blockId, source, final) => {
+      if (disposed) {
+        return Promise.reject(new Error('编译服务已关闭'));
+      }
+      if (workerFailed) {
+        return runFallback(blockId, source, final);
+      }
+      const currentWorker = ensureWorker();
+      if (!currentWorker) {
+        return runFallback(blockId, source, final);
+      }
+      return new Promise<CompileOutcome>((resolve, reject) => {
         const id = ++seq;
-        pending.set(id, { resolve, reject });
+        pending.set(id, { blockId, source, final, resolve, reject });
         const request: CompileWorkerRequest = {
           type: 'compile',
           id,
@@ -210,11 +308,25 @@ export function createWorkerTransport(): WorkerCompileTransport {
           source,
           final,
         };
-        worker.postMessage(request);
-      }),
+        try {
+          currentWorker.postMessage(request);
+        } catch (error) {
+          failWorker(
+            error instanceof Error ? error : new Error(String(error)),
+          );
+        }
+      });
+    },
     dispose: () => {
-      worker.terminate();
-      const error = new Error('compile worker disposed');
+      disposed = true;
+      workerFailed = true;
+      try {
+        worker?.terminate();
+      } catch {
+        // 已终止的 Worker 无需重复处理。
+      }
+      worker = null;
+      const error = new Error('编译服务已关闭');
       for (const entry of pending.values()) entry.reject(error);
       pending.clear();
     },

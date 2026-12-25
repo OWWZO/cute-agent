@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { CompileScheduler, closedSignature } from './compile-client';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  CompileScheduler,
+  closedSignature,
+  createWorkerTransport,
+  type CompileWorkerLike,
+} from './compile-client';
 import type { CompileOutcome } from './types';
 
 function fakeClock() {
@@ -36,6 +41,45 @@ const outcome = (status: CompileOutcome['status']): CompileOutcome => ({
   diagnostics: [],
   sourceHash: 'x',
 });
+
+function fakeWorker() {
+  let onmessage: CompileWorkerLike['onmessage'] = null;
+  let onerror: CompileWorkerLike['onerror'] = null;
+  const posted: number[] = [];
+  const worker: CompileWorkerLike = {
+    onmessage: null,
+    onerror: null,
+    onmessageerror: null,
+    postMessage: (message) => {
+      if (message.type === 'compile') posted.push(message.id);
+    },
+    terminate: vi.fn(),
+  };
+  Object.defineProperty(worker, 'onmessage', {
+    get: () => onmessage,
+    set: (value) => {
+      onmessage = value;
+    },
+  });
+  Object.defineProperty(worker, 'onerror', {
+    get: () => onerror,
+    set: (value) => {
+      onerror = value;
+    },
+  });
+  return {
+    worker,
+    posted,
+    complete(id: number, value: CompileOutcome) {
+      onmessage?.({
+        data: { type: 'compiled', id, blockId: 'b0', outcome: value },
+      } as MessageEvent);
+    },
+    fail(message: string) {
+      onerror?.({ message } as ErrorEvent);
+    },
+  };
+}
 
 describe('CompileScheduler', () => {
   it('does not compile on every token; trailing edge picks up the latest source', async () => {
@@ -135,5 +179,93 @@ describe('closedSignature', () => {
   it('counts closed and self-closed elements', () => {
     expect(closedSignature('<Stack><Card /></Stack>')).toBe(2);
     expect(closedSignature('<Stack><Card>')).toBe(0);
+  });
+});
+
+describe('createWorkerTransport', () => {
+  it('正常路径只使用 Worker，不加载主线程编译器', async () => {
+    const fake = fakeWorker();
+    const loadFallback = vi.fn(async () => async () => outcome('complete'));
+    const transport = createWorkerTransport({
+      createWorker: () => fake.worker,
+      loadFallback,
+    });
+
+    const result = transport.transport('b0', 'source', true);
+    fake.complete(1, outcome('complete'));
+
+    await expect(result).resolves.toEqual(outcome('complete'));
+    expect(loadFallback).not.toHaveBeenCalled();
+    transport.dispose();
+  });
+
+  it('Worker 运行报错时重试当前请求，后续块直接走主线程兜底', async () => {
+    const fake = fakeWorker();
+    const fallback = vi.fn(async () => outcome('complete'));
+    const loadFallback = vi.fn(async () => fallback);
+    const transport = createWorkerTransport({
+      createWorker: () => fake.worker,
+      loadFallback,
+    });
+
+    const first = transport.transport('b0', 'source', true);
+    fake.fail('worker crashed');
+
+    await expect(first).resolves.toEqual(outcome('complete'));
+    await expect(transport.transport('b1', 'source', true)).resolves.toEqual(
+      outcome('complete'),
+    );
+    expect(loadFallback).toHaveBeenCalledTimes(1);
+    expect(fallback).toHaveBeenCalledTimes(2);
+    expect(fake.posted).toEqual([1]);
+    expect(fake.worker.terminate).toHaveBeenCalledTimes(1);
+    transport.dispose();
+  });
+
+  it('Worker 创建失败时直接使用主线程兜底', async () => {
+    const fallback = vi.fn(async () => outcome('complete'));
+    const transport = createWorkerTransport({
+      createWorker: () => {
+        throw new Error('worker unavailable');
+      },
+      loadFallback: async () => fallback,
+    });
+
+    await expect(transport.transport('b0', 'source', true)).resolves.toEqual(
+      outcome('complete'),
+    );
+    expect(fallback).toHaveBeenCalledTimes(1);
+    transport.dispose();
+  });
+
+  it('Worker 与主线程兜底都失败时给出基础设施错误', async () => {
+    const fake = fakeWorker();
+    const transport = createWorkerTransport({
+      createWorker: () => fake.worker,
+      loadFallback: async () => async () => {
+        throw new Error('fallback unavailable');
+      },
+    });
+
+    const result = transport.transport('b0', 'source', true);
+    fake.fail('worker crashed');
+
+    await expect(result).rejects.toThrow('主线程编译也失败');
+    transport.dispose();
+  });
+});
+
+describe('CompileScheduler infrastructure errors', () => {
+  it('传输层完全不可用时产出 infrastructure 诊断，而不是伪装成语法错误', async () => {
+    const scheduler = new CompileScheduler({
+      transport: async () => {
+        throw new Error('compile unavailable');
+      },
+    });
+
+    const result = await scheduler.request('b0', 'source', true);
+
+    expect(result.status).toBe('error');
+    expect(result.diagnostics[0]?.errorType).toBe('infrastructure');
   });
 });

@@ -1,11 +1,13 @@
-import { coreRegistry } from './components/core';
+import { cuteUiResidentRegistry } from './component-registry';
 import { buildComponentCatalog, type ComponentRegistry } from './registry';
 
 /**
  * JS 链路常驻提示词 v1：
- * 围栏格式、JSX 子集、可用 hooks / useValue、禁用清单、15 个核心组件契约（由注册表生成）、粗/细示例。
+ * 围栏格式、JSX 子集、可用 hooks / useValue、禁用清单、常驻组件契约（由注册表生成）、粗/细示例。
  */
-export function buildCuteUiPrompt(registry: ComponentRegistry = coreRegistry): string {
+export function buildCuteUiPrompt(
+  registry: ComponentRegistry = cuteUiResidentRegistry,
+): string {
   const catalog = buildComponentCatalog(registry);
   return `当用户需要一个交互界面（看板、图表、计算器、清单、表单、演示或小游戏）时，在回答里用 \`\`\`cute-ui 围栏输出一个 JS 函数 Block()；其他情况正常用 Markdown 回答。
 
@@ -23,6 +25,7 @@ export function buildCuteUiPrompt(registry: ComponentRegistry = coreRegistry): s
 - 宿主动作：toAssistant(text)、openUrl(url)、copy(text)，只能在事件处理函数里调用
 - 任意同步 JavaScript：循环、map / filter / reduce、Math、条件表达式、模板字符串、本地函数
 - JSX 子集：组件标签、属性（字符串 / 数字 / 布尔 / 对象 / 数组 / 事件函数）、子节点与 {表达式} 插值
+- className、style 等组件未声明的属性会被忽略，不要依赖它们；样式用组件已有的 props 控制
 
 ## 禁用能力（会被拦截并报错）
 
@@ -32,10 +35,9 @@ export function buildCuteUiPrompt(registry: ComponentRegistry = coreRegistry): s
 - window、document、localStorage、sessionStorage
 - import、require
 - eval、Function
-- Tailwind className（样式请用组件 props：gap、padding、columns、size 等）
 - 不能做异步请求或跨消息持久化；数据来自对话上下文或用户输入
 
-## 核心组件（粗组件填参数）
+## 常驻组件（粗组件填参数）
 
 ${catalog}
 

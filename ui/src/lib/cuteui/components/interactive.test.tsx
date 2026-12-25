@@ -143,4 +143,26 @@ describe('interactive cute-ui components', () => {
     expect(view.onEvent).toHaveBeenCalledWith('h:modal:onClose', {});
     await view.unmount();
   });
+
+  it('sends the clicked table row back to the sandbox', async () => {
+    const view = await mount({
+      tag: 'Table',
+      props: {
+        columns: ['名称', '数量'],
+        rows: [
+          ['苹果', 3],
+          ['香蕉', 5],
+        ],
+      },
+      children: [],
+      handlers: { onItemClick: 'h:table:onItemClick' },
+    });
+    const rows = view.container.querySelectorAll('tbody tr');
+    await act(async () => (rows[1] as HTMLElement).click());
+    expect(view.onEvent).toHaveBeenCalledWith('h:table:onItemClick', {
+      index: 1,
+      row: ['香蕉', 5],
+    });
+    await view.unmount();
+  });
 });

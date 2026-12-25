@@ -13,4 +13,17 @@ for (const component of extendedComponents) {
   }
 }
 
+const RESIDENT_EXTENSION_NAMES = ['Tabs', 'Form', 'Chart'];
+
+export const CUTE_UI_RESIDENT_NAMES = [
+  ...coreRegistry.names(),
+  ...RESIDENT_EXTENSION_NAMES,
+];
+
+export const cuteUiResidentRegistry = new ComponentRegistry();
+for (const name of CUTE_UI_RESIDENT_NAMES) {
+  const component = componentRegistry.get(name);
+  if (component) cuteUiResidentRegistry.register(component);
+}
+
 export const CUTE_UI_TAGS = componentRegistry.names();

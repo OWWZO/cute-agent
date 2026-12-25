@@ -209,6 +209,8 @@ function ModelGalleryApp() {
 async function main(): Promise<void> {
   const root = document.getElementById('root');
   if (!root) throw new Error('root element missing');
+  const result = document.getElementById('result');
+  if (result) result.style.display = 'none';
   await Promise.all([loadOpenUiStyles(), loadCuteUiStyles()]);
   createRoot(root).render(<ModelGalleryApp />);
 }

@@ -387,6 +387,10 @@ const Tabs = defineComponent({
     items: z.array(optionSchema),
   }),
   events: ['onChange'],
+  checkChildren: (count, props) =>
+    count === props.items.length
+      ? []
+      : [`children 数量(${count})与 items 数量(${props.items.length})不一致`],
   component: ({ props, children, on }) => {
     const items = toChoices(props.items);
     const value = props.value ?? items[0]?.value ?? '';
@@ -425,6 +429,10 @@ const Accordion = defineComponent({
     multiple: z.boolean().optional(),
   }),
   events: ['onChange'],
+  checkChildren: (count, props) =>
+    count === props.items.length
+      ? []
+      : [`children 数量(${count})与 items 数量(${props.items.length})不一致`],
   component: ({ props, children, on }) => {
     const items = toChoices(props.items);
     const open = props.value ?? [];

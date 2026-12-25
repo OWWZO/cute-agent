@@ -74,10 +74,6 @@ export function bannedApiDiagnostics(
       hits.push(identifier);
     }
   }
-  for (const index of scan.classNameAttributes) {
-    hits.push({ name: 'className', index });
-  }
-
   hits.sort((a, b) => a.index - b.index);
   return hits.map((hit) => {
     const { line, column } = lineColumnAt(source, hit.index);
@@ -87,10 +83,7 @@ export function bannedApiDiagnostics(
       errorType: 'banned-api' as const,
       line,
       column,
-      message:
-        hit.name === 'className'
-          ? '不使用 Tailwind className，请用组件 props 控制样式'
-          : `禁用 API: ${hit.name}`,
+      message: `禁用 API: ${hit.name}`,
       snippet: source.slice(hit.index, hit.index + 60).split('\n')[0],
       sourceHash,
     };

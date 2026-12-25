@@ -18,6 +18,7 @@ export class MessageRuntime {
   private controllers = new Map<string, BlockController>();
   private listeners = new Map<string, Set<RuntimeListener>>();
   private shared = new Map<string, JsonValue>();
+  private disposed = false;
 
   constructor(private readonly pool: BlockRuntimePool) {}
 
@@ -52,8 +53,10 @@ export class MessageRuntime {
     code: string,
     sourceHash: string,
   ): Promise<MessageRuntimeUpdate[]> {
+    if (this.disposed) return [];
     const controller = this.controller(blockId);
     let result = await controller.publish(code, sourceHash);
+    if (this.disposed) return [];
     const updates: MessageRuntimeUpdate[] = [{ blockId, ...result }];
 
     if (result.published) {
@@ -62,6 +65,7 @@ export class MessageRuntime {
       );
       if (existing.length > 0) {
         result = await controller.applyShared(existing);
+        if (this.disposed) return [];
         updates.push({ blockId, ...result });
       }
 
@@ -74,7 +78,9 @@ export class MessageRuntime {
 
       this.notify(blockId);
       if (seeded.length > 0) {
-        updates.push(...(await this.broadcast(blockId, seeded)));
+        const broadcasted = await this.broadcast(blockId, seeded);
+        if (this.disposed) return [];
+        updates.push(...broadcasted);
       }
     }
 
@@ -87,8 +93,10 @@ export class MessageRuntime {
     event: JsonValue,
     sourceHash: string,
   ): Promise<MessageRuntimeUpdate[]> {
+    if (this.disposed) return [];
     const controller = this.controller(blockId);
     const result = await controller.dispatch(handlerId, event, sourceHash);
+    if (this.disposed) return [];
     const updates: MessageRuntimeUpdate[] = [
       { blockId, ...result, actions: controller.actions.slice() },
     ];
@@ -98,8 +106,29 @@ export class MessageRuntime {
     for (const update of changed) this.shared.set(update.key, update.value);
 
     this.notify(blockId);
-    updates.push(...(await this.broadcast(blockId, changed)));
+    const broadcasted = await this.broadcast(blockId, changed);
+    if (this.disposed) return [];
+    updates.push(...broadcasted);
     return updates;
+  }
+
+  async release(blockId: string): Promise<void> {
+    this.controllers.delete(blockId);
+    this.listeners.delete(blockId);
+    await this.pool.drop(blockId);
+  }
+
+  async dispose(): Promise<void> {
+    if (this.disposed) return;
+    this.disposed = true;
+    const ids = new Set([
+      ...this.controllers.keys(),
+      ...this.listeners.keys(),
+    ]);
+    this.controllers.clear();
+    this.listeners.clear();
+    this.shared.clear();
+    await Promise.all([...ids].map((blockId) => this.pool.drop(blockId)));
   }
 
   private async broadcast(
@@ -108,8 +137,10 @@ export class MessageRuntime {
   ): Promise<MessageRuntimeUpdate[]> {
     const results: MessageRuntimeUpdate[] = [];
     for (const other of this.controllers.values()) {
+      if (this.disposed) break;
       if (other.blockId === sourceBlockId || !other.initialized) continue;
       const applied = await other.applyShared(updates);
+      if (this.disposed) break;
       results.push({ blockId: other.blockId, ...applied });
       if (applied.published) this.notify(other.blockId);
     }

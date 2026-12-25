@@ -18,9 +18,11 @@ const pieProps = z.object({
  */
 const PieChart = defineComponent({
   name: 'PieChart',
-  description: '饼图/环形图；labels 与 values 等长，逐个对应一个扇区',
+  description:
+    '饼图/环形图；labels 与 values 等长，逐个对应一个扇区；点击扇区触发 onItemClick({ index, category, value })',
   props: pieProps,
-  component: ({ props }) => {
+  events: ['onItemClick'],
+  component: ({ props, on }) => {
     const rows = props.labels.map((label, index) => ({
       category: label,
       value: Math.max(0, Number(props.values[index] ?? 0) || 0),
@@ -37,6 +39,13 @@ const PieChart = defineComponent({
           customPalette={PALETTE}
           height={Math.min(480, Math.max(140, props.height ?? 240))}
           isAnimationActive={false}
+          onClick={(row, index) =>
+            on('onItemClick', {
+              index,
+              category: row.category,
+              value: row.value,
+            })
+          }
         />
       </figure>
     );

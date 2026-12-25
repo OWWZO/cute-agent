@@ -1,11 +1,10 @@
 /* eslint-disable react-refresh/only-export-components */
 import type { ReactNode } from 'react';
-import { z, type ZodType } from 'zod/v4';
+import type { ZodType } from 'zod/v4';
 import type { ComponentView, RegisteredComponent } from '../registry';
 
 interface LegacyRenderContext {
   props: Record<string, unknown>;
-  renderNode: (node: unknown) => ReactNode;
   statementId: string;
 }
 
@@ -19,17 +18,14 @@ interface LegacyComponentDefinition {
 function LegacyView({
   definition,
   props,
-  children,
 }: {
   definition: LegacyComponentDefinition;
   props: Record<string, unknown>;
-  children: ReactNode;
 }) {
   return (
     <>
       {definition.component({
         props,
-        renderNode: () => children,
         statementId: '',
       })}
     </>
@@ -48,34 +44,29 @@ function CustomLegacyView({
 
 /**
  * 复用旧组件库里不依赖 OpenUI 运行时上下文的纯 React 实现。
- * 子节点已经由 JS 链路渲染成 ReactNode，这里只补齐旧组件签名里的 renderNode。
+ * 依赖 renderNode 的组件必须先改成显式 children 或数据 props，不在适配层兜底。
  */
 export function adaptLegacyComponent(
   input: unknown,
   options: {
     events?: string[];
+    description?: string;
     render?: (view: ComponentView<Record<string, unknown>>) => ReactNode;
     normalizeProps?: (props: Record<string, unknown>) => Record<string, unknown>;
   } = {},
 ): RegisteredComponent {
   const definition = input as LegacyComponentDefinition;
-  const propsSchema =
-    definition.props instanceof z.ZodObject &&
-    Object.prototype.hasOwnProperty.call(definition.props.shape, 'children')
-      ? definition.props.extend({ children: z.unknown().optional() })
-      : definition.props;
   return {
     name: definition.name,
-    description: definition.description ?? '',
-    props: propsSchema,
+    description: options.description ?? definition.description ?? '',
+    props: definition.props,
     events: options.events ?? [],
     component: options.render
       ? (view) => <CustomLegacyView render={options.render!} view={view} />
-      : ({ props, children }) => (
+      : ({ props }) => (
           <LegacyView
             definition={definition}
             props={options.normalizeProps ? options.normalizeProps(props) : props}
-            children={children}
           />
         ),
   };

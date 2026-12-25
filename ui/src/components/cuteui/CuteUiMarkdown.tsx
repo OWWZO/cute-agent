@@ -150,7 +150,15 @@ function SourceBlock({
 
   useEffect(() => {
     if (!final || repairCountRef.current >= 2) return;
-    if (diagnostics.some((diagnostic) => diagnostic.errorType === 'limit')) return;
+    if (
+      diagnostics.some(
+        (diagnostic) =>
+          diagnostic.errorType === 'limit' ||
+          diagnostic.errorType === 'infrastructure',
+      )
+    ) {
+      return;
+    }
     const combined = [
       ...compileDiagnosticsForRepair(diagnostics),
       ...runtimeDiagnosticsForRepair(runtimeDiagnostics),
@@ -168,6 +176,7 @@ function SourceBlock({
       MAX_CUTEUI_REPAIR_BUDGET_MS,
     );
     setRepairing(true);
+    let active = true;
     const run = async () => {
       let feedback: string | undefined;
       while (repairCountRef.current < 2 && !controller.signal.aborted) {
@@ -208,11 +217,14 @@ function SourceBlock({
           : '补丁没有改变源码';
       }
     };
-    void run().finally(() => {
-      window.clearTimeout(budgetTimer);
-      if (!controller.signal.aborted) setRepairing(false);
-    });
+    void run()
+      .catch(() => undefined)
+      .finally(() => {
+        window.clearTimeout(budgetTimer);
+        if (active) setRepairing(false);
+      });
     return () => {
+      active = false;
       window.clearTimeout(budgetTimer);
       controller.abort();
       setRepairing(false);
@@ -303,6 +315,9 @@ export function CuteUiMarkdown({
     };
   }
   const runtime = runtimeRef.current.runtime;
+  useEffect(() => () => {
+    void runtime.dispose();
+  }, [runtime]);
   const totalUiBlocks = segments.filter((segment) => segment.kind === 'ui').length;
   let uiSeen = 0;
 

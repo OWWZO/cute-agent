@@ -48,6 +48,7 @@ interface PoolSlot {
   blockId: string;
   transport: BlockTransport;
   lastUsed: number;
+  activeUses: number;
   code?: string;
   sourceHash?: string;
 }
@@ -65,11 +66,16 @@ interface PoolSnapshot {
 export class BlockRuntimePool {
   private slots = new Map<string, PoolSlot>();
   private snapshots = new Map<string, PoolSnapshot>();
+  private queues = new Map<string, Promise<void>>();
+  private slotMutation: Promise<void> = Promise.resolve();
+  private slotWaiters: Array<() => void> = [];
+  private releaseEpoch = 0;
 
   constructor(
     private readonly createTransport: () => BlockTransport,
     private readonly maxActive = 6,
     private readonly now: () => number = () => Date.now(),
+    private readonly maxSnapshots = 32,
   ) {}
 
   get activeCount(): number {
@@ -80,14 +86,24 @@ export class BlockRuntimePool {
     return this.slots.has(blockId);
   }
 
+  get snapshotCount(): number {
+    return this.snapshots.size;
+  }
+
   async load(blockId: string, code: string, sourceHash: string): Promise<SandboxRender> {
-    const slot = await this.ensure(blockId);
-    const result = await slot.transport.load(code, sourceHash);
-    if (result.view) {
-      slot.code = code;
-      slot.sourceHash = sourceHash;
-    }
-    return result;
+    return this.enqueue(blockId, async () => {
+      const slot = await this.acquire(blockId);
+      try {
+        const result = await slot.transport.load(code, sourceHash);
+        if (result.view) {
+          slot.code = code;
+          slot.sourceHash = sourceHash;
+        }
+        return result;
+      } finally {
+        this.release(slot);
+      }
+    });
   }
 
   async dispatch(
@@ -96,8 +112,14 @@ export class BlockRuntimePool {
     event: JsonValue,
     sourceHash: string,
   ): Promise<SandboxRender> {
-    const slot = await this.ensure(blockId);
-    return slot.transport.dispatch(handlerId, event, sourceHash);
+    return this.enqueue(blockId, async () => {
+      const slot = await this.acquire(blockId);
+      try {
+        return await slot.transport.dispatch(handlerId, event, sourceHash);
+      } finally {
+        this.release(slot);
+      }
+    });
   }
 
   async applyShared(
@@ -105,69 +127,156 @@ export class BlockRuntimePool {
     updates: SharedUpdate[],
     sourceHash: string,
   ): Promise<SandboxRender> {
-    const slot = await this.ensure(blockId);
-    return slot.transport.applyShared(updates, sourceHash);
+    return this.enqueue(blockId, async () => {
+      const slot = await this.acquire(blockId);
+      try {
+        return await slot.transport.applyShared(updates, sourceHash);
+      } finally {
+        this.release(slot);
+      }
+    });
   }
 
   /** 显式销毁某块（块被删除或滚出消息时调用） */
   async drop(blockId: string): Promise<void> {
-    const slot = this.slots.get(blockId);
-    this.snapshots.delete(blockId);
-    if (!slot) return;
-    this.slots.delete(blockId);
-    await slot.transport.dispose();
+    await this.enqueue(blockId, async () => {
+      const slot = this.slots.get(blockId);
+      this.snapshots.delete(blockId);
+      if (!slot) return;
+      this.slots.delete(blockId);
+      await slot.transport.dispose();
+    });
   }
 
   async disposeAll(): Promise<void> {
-    const ids = [...this.slots.keys()];
-    await Promise.all(ids.map((id) => this.drop(id)));
+    const ids = new Set([
+      ...this.slots.keys(),
+      ...this.snapshots.keys(),
+      ...this.queues.keys(),
+    ]);
+    await Promise.all([...ids].map((id) => this.drop(id)));
   }
 
-  private async ensure(blockId: string): Promise<PoolSlot> {
-    const existing = this.slots.get(blockId);
-    if (existing) {
-      existing.lastUsed = this.now();
-      return existing;
-    }
+  private enqueue<T>(blockId: string, task: () => Promise<T>): Promise<T> {
+    const previous = this.queues.get(blockId) ?? Promise.resolve();
+    const result = previous.then(task, task);
+    const tail = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.queues.set(blockId, tail);
+    void tail.then(() => {
+      if (this.queues.get(blockId) === tail) this.queues.delete(blockId);
+    });
+    return result;
+  }
 
-    if (this.slots.size >= this.maxActive) {
-      const victim = [...this.slots.values()].sort((a, b) => a.lastUsed - b.lastUsed)[0];
-      this.slots.delete(victim.blockId);
-      try {
-        const snapshot = await victim.transport.snapshot();
-        this.snapshots.set(victim.blockId, {
-          state: snapshot,
-          code: victim.code,
-          sourceHash: victim.sourceHash,
-        });
-      } catch {
-        this.snapshots.delete(victim.blockId);
-      }
-      await victim.transport.dispose();
-    }
+  private mutateSlots<T>(task: () => Promise<T>): Promise<T> {
+    const result = this.slotMutation.then(task, task);
+    this.slotMutation = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
 
-    const transport = this.createTransport();
-    const restored = this.snapshots.get(blockId);
-    if (restored !== undefined) {
-      this.snapshots.delete(blockId);
-      await transport.restore(restored.state);
+  private async acquire(blockId: string): Promise<PoolSlot> {
+    for (;;) {
+      const acquired = await this.mutateSlots(async (): Promise<
+        { slot: PoolSlot } | { epoch: number }
+      > => {
+        const existing = this.slots.get(blockId);
+        if (existing) {
+          existing.lastUsed = this.now();
+          existing.activeUses += 1;
+          return { slot: existing };
+        }
+
+        const atCapacity = this.slots.size >= this.maxActive;
+        const victim = atCapacity ? this.leastRecentlyUsedVictim() : undefined;
+        if (atCapacity && !victim) {
+          return { epoch: this.releaseEpoch };
+        }
+        if (victim) {
+          this.slots.delete(victim.blockId);
+          try {
+            const snapshot = await victim.transport.snapshot();
+            this.saveSnapshot(victim.blockId, {
+              state: snapshot,
+              code: victim.code,
+              sourceHash: victim.sourceHash,
+            });
+          } catch {
+            this.snapshots.delete(victim.blockId);
+          }
+          await victim.transport.dispose();
+        }
+
+        const transport = this.createTransport();
+        const restored = this.snapshots.get(blockId);
+        try {
+          if (restored !== undefined) {
+            this.snapshots.delete(blockId);
+            await transport.restore(restored.state);
+          }
+          const slot: PoolSlot = {
+            blockId,
+            transport,
+            lastUsed: this.now(),
+            activeUses: 1,
+            code: restored?.code,
+            sourceHash: restored?.sourceHash,
+          };
+          if (restored?.code) {
+            const reloaded = await transport.load(restored.code, restored.sourceHash ?? '');
+            if (!reloaded.view) {
+              slot.code = undefined;
+              slot.sourceHash = undefined;
+            }
+          }
+          this.slots.set(blockId, slot);
+          return { slot };
+        } catch (error) {
+          await transport.dispose().catch(() => undefined);
+          throw error;
+        }
+      });
+
+      if ('slot' in acquired) return acquired.slot;
+      await new Promise<void>((resolve) => {
+        const wake = () => resolve();
+        this.slotWaiters.push(wake);
+        if (this.releaseEpoch !== acquired.epoch) {
+          const index = this.slotWaiters.indexOf(wake);
+          if (index >= 0) this.slotWaiters.splice(index, 1);
+          resolve();
+        }
+      });
     }
-    const slot: PoolSlot = {
-      blockId,
-      transport,
-      lastUsed: this.now(),
-      code: restored?.code,
-      sourceHash: restored?.sourceHash,
-    };
-    if (restored?.code) {
-      const reloaded = await transport.load(restored.code, restored.sourceHash ?? '');
-      if (!reloaded.view) {
-        slot.code = undefined;
-        slot.sourceHash = undefined;
-      }
+  }
+
+  private leastRecentlyUsedVictim(): PoolSlot | undefined {
+    return [...this.slots.values()]
+      .filter((slot) => slot.activeUses === 0)
+      .sort((a, b) => a.lastUsed - b.lastUsed)[0];
+  }
+
+  private release(slot: PoolSlot): void {
+    slot.activeUses = Math.max(0, slot.activeUses - 1);
+    if (slot.activeUses > 0) return;
+    this.releaseEpoch += 1;
+    const waiters = this.slotWaiters.splice(0);
+    for (const wake of waiters) wake();
+  }
+
+  private saveSnapshot(blockId: string, snapshot: PoolSnapshot): void {
+    this.snapshots.delete(blockId);
+    this.snapshots.set(blockId, snapshot);
+    while (this.snapshots.size > this.maxSnapshots) {
+      const oldest = this.snapshots.keys().next().value as string | undefined;
+      if (oldest === undefined) break;
+      this.snapshots.delete(oldest);
     }
-    this.slots.set(blockId, slot);
-    return slot;
   }
 }
 

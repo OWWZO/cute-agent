@@ -37,7 +37,11 @@ vi.mock('@/lib/cuteui/runtime/shared-pool', async () => {
   const { BlockRuntimePool, createInProcessTransport } = await import(
     '@/lib/cuteui/runtime/block-runtime'
   );
-  const pool = new BlockRuntimePool(() => createInProcessTransport(), 6);
+  const { CUTE_UI_TAGS } = await import('@/lib/cuteui/component-registry');
+  const pool = new BlockRuntimePool(
+    () => createInProcessTransport({ tags: CUTE_UI_TAGS }),
+    6,
+  );
   return { getSharedRuntimePool: () => pool };
 });
 
@@ -66,6 +70,7 @@ async function waitFor(assertion: () => void) {
 afterEach(() => {
   document.body.innerHTML = '';
   resetGenUiActionAdapters();
+  vi.useRealTimers();
 });
 
 beforeEach(() => {
@@ -236,6 +241,113 @@ function Block() {
       );
     });
 
+    await act(async () => root.unmount());
+  });
+
+  it('does not let automatic timer ticks trigger host actions', async () => {
+    const sendMessage = vi.fn();
+    registerGenUiActionAdapters({ sendMessage });
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const content = `\`\`\`cute-ui
+function Block() {
+  return <Timer seconds={1} onChange={() => toAssistant('计时结束')} />;
+}
+\`\`\`
+`;
+
+    await act(async () => {
+      root.render(
+        <CuteUiMarkdown
+          content={content}
+          sessionId="session-timer"
+          messageId="message-timer"
+        />,
+      );
+    });
+    await waitFor(() => {
+      expect(container.textContent).toContain('开始');
+    });
+
+    await act(async () => {
+      container
+        .querySelectorAll('button')[0]
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 1100));
+    });
+    expect(sendMessage).not.toHaveBeenCalled();
+
+    await act(async () => {
+      container
+        .querySelectorAll('button')[1]
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await waitFor(() => {
+      expect(sendMessage).toHaveBeenCalledWith(
+        { content: '来自智能界面：\n计时结束' },
+        expect.objectContaining({
+          sessionId: 'session-timer',
+          messageId: 'message-timer',
+        }),
+      );
+    });
+
+    await act(async () => root.unmount());
+  });
+
+  it('leaves the repairing state after the repair budget expires', async () => {
+    repairCuteUiSource.mockImplementation(
+      (_code: string, _diagnostics: unknown, options: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          options.signal.addEventListener(
+            'abort',
+            () => reject(new DOMException('Aborted', 'AbortError')),
+            { once: true },
+          );
+        }),
+    );
+    vi.useFakeTimers();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const content = `\`\`\`cute-ui
+function Block() {
+  useEffect(() => {}, []);
+  return <Button>不会出现</Button>;
+}
+\`\`\`
+`;
+
+    await act(async () => {
+      root.render(
+        <CuteUiMarkdown
+          content={content}
+          sessionId="session-timeout"
+          messageId="message-timeout"
+        />,
+      );
+    });
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      await act(async () => {
+        await Promise.resolve();
+      });
+    }
+    expect(container.textContent).toContain('正在自动修复');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(45_001);
+    });
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      await act(async () => {
+        await Promise.resolve();
+      });
+    }
+
+    expect(container.textContent).toContain('界面暂时无法显示');
+    expect(container.textContent).not.toContain('正在自动修复');
     await act(async () => root.unmount());
   });
 

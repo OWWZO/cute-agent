@@ -26,7 +26,13 @@ const PALETTE = Array.from({ length: 6 }, (_, i) => `var(--iui-chart-${i + 1})`)
  * 渲染交给官方图表组件，模型侧契约仍然是 `Chart(type, data, x, series, ...)`。
  * 数值清洗、series 纠偏、中文键兜底都在 chartData 里先做完，官方组件只收干净数字。
  */
-function ChartBody({ spec }: { spec: ChartSpec }) {
+function ChartBody({
+  spec,
+  onItem,
+}: {
+  spec: ChartSpec;
+  onItem?: (payload: Record<string, unknown>) => void;
+}) {
   const common = {
     customPalette: PALETTE,
     height: spec.height,
@@ -44,6 +50,12 @@ function ChartBody({ spec }: { spec: ChartSpec }) {
         format={spec.pieFormat}
         legend
         {...common}
+        onClick={
+          onItem
+            ? (row, index) =>
+                onItem({ index, category: row.category, value: row.value })
+            : undefined
+        }
       />
     );
   }
@@ -58,6 +70,19 @@ function ChartBody({ spec }: { spec: ChartSpec }) {
         yAxisLabel={spec.unit}
         legend
         {...common}
+        onClick={
+          onItem
+            ? (point, datasetName, datasetIndex, pointIndex) =>
+                onItem({
+                  seriesIndex: datasetIndex,
+                  pointIndex,
+                  seriesName: datasetName,
+                  x: point.x,
+                  y: point.y,
+                  ...(typeof point.z === "number" ? { z: point.z } : {}),
+                })
+            : undefined
+        }
       />
     );
   }
@@ -72,6 +97,16 @@ function ChartBody({ spec }: { spec: ChartSpec }) {
         xAxisLabel={spec.x}
         yAxisLabel={spec.unit}
         {...common}
+        onClick={
+          onItem
+            ? (row, index) =>
+                onItem({
+                  index,
+                  category: String(row[CATEGORY_KEY] ?? ""),
+                  row,
+                })
+            : undefined
+        }
       />
     );
   }
@@ -86,6 +121,16 @@ function ChartBody({ spec }: { spec: ChartSpec }) {
         xAxisLabel={spec.x}
         yAxisLabel={spec.unit}
         {...common}
+        onClick={
+          onItem
+            ? (row, index) =>
+                onItem({
+                  index,
+                  category: String(row[CATEGORY_KEY] ?? ""),
+                  row,
+                })
+            : undefined
+        }
       />
     );
   }
@@ -98,6 +143,16 @@ function ChartBody({ spec }: { spec: ChartSpec }) {
       xAxisLabel={spec.x}
       yAxisLabel={spec.unit}
       {...common}
+      onClick={
+        onItem
+          ? (row, index) =>
+              onItem({
+                index,
+                category: String(row[CATEGORY_KEY] ?? ""),
+                row,
+              })
+          : undefined
+      }
     />
   );
 }
@@ -107,18 +162,29 @@ export const Chart = defineComponent({
   props: chartProps,
   description: 'Data rows; every object key MUST be wrapped in double quotes, especially keys containing Chinese, digits, spaces or punctuation, e.g. [{"年": 2016, "出生率(‰)": 12.95}]. Unquoted non-ASCII keys are silently discarded. Every value MUST be a bare number (never "1,234", "45%" or "12.4万" — put units in the series name or pass format:"currency"/"percent" for display). x and series must copy the data keys character for character, or omit series to auto-use every number key (recommended). percent values are like 45; currency is a code like "EUR".',
   component: function ChartView({ props }) {
-    const spec = toSpec(props);
-    const issue = chartRenderIssue(spec);
-    return (
-      <figure className="iui-chart">
-        {issue ? (
-          <div className="iui-chart-error" role="alert">
-            {issue}
-          </div>
-        ) : (
-          spec && <ChartBody spec={spec} />
-        )}
-      </figure>
-    );
+    return <ChartElement props={props} />;
   },
 });
+
+/** 纯 React 渲染体：旧 DSL 与 JS 链路共用，JS 链路额外传入 onItem 接点击事件。 */
+export function ChartElement({
+  props,
+  onItem,
+}: {
+  props: Parameters<typeof toSpec>[0];
+  onItem?: (payload: Record<string, unknown>) => void;
+}) {
+  const spec = toSpec(props);
+  const issue = chartRenderIssue(spec);
+  return (
+    <figure className="iui-chart">
+      {issue ? (
+        <div className="iui-chart-error" role="alert">
+          {issue}
+        </div>
+      ) : (
+        spec && <ChartBody spec={spec} onItem={onItem} />
+      )}
+    </figure>
+  );
+}

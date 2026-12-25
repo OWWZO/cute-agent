@@ -60,7 +60,7 @@ function buildGalleryData() {
   return {
     model: modelName,
     generatedAt: new Date().toISOString(),
-    cases: cases.map((item) => {
+    cases: cases.flatMap((item) => {
       const output = outputs[item.id];
       let blocks = [];
       if (typeof output === 'string') blocks = [output];
@@ -69,17 +69,18 @@ function buildGalleryData() {
       blocks = blocks.filter(
         (block) => typeof block === 'string' && block.trim().length > 0,
       );
+      if (blocks.length === 0) return [];
       const content = blocks
         .map((block) => `\`\`\`cute-ui\n${block.replace(/\r\n/g, '\n').trimEnd()}\n\`\`\``)
         .join('\n\n');
-      return {
+      return [{
         id: item.id,
         category: item.category,
         prompt: item.prompt,
         acceptance: item.acceptance ?? [],
         blocks,
         content,
-      };
+      }];
     }),
   };
 }
@@ -177,6 +178,7 @@ async function runAuto(server, baseUrl) {
     browserPath(),
     [
       '--headless=new',
+      '--disable-features=AutofillAiWalletPrivatePasses,AutofillAmbientAutofill',
       '--disable-gpu',
       '--no-sandbox',
       '--remote-debugging-port=0',

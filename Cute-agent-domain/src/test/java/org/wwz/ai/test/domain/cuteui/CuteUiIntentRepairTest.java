@@ -125,4 +125,28 @@ public class CuteUiIntentRepairTest {
         Assert.assertEquals(first, second);
         Mockito.verify(completionPort, Mockito.times(1)).complete(Mockito.any());
     }
+
+    @Test
+    public void shouldReturnErrorWhenModelCallTimesOut() {
+        Mockito.when(modelCatalog.resolve(Mockito.anyString())).thenReturn(Optional.of(settings()));
+        Mockito.when(completionPort.complete(Mockito.any())).thenAnswer(invocation -> {
+            try {
+                Thread.sleep(5_000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return null;
+            }
+            return LlmResponse.builder().content("too late").build();
+        });
+        CuteUiAutofixService service =
+                new CuteUiAutofixService(completionPort, modelCatalog, true, 50);
+
+        long startedAt = System.nanoTime();
+        CuteUiRepairResult result = service.fixWithIntent(BROKEN, List.of(), null);
+        long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
+
+        Assert.assertEquals(CuteUiRepairResult.ERROR, result.status());
+        Assert.assertTrue(result.message().contains("超时"));
+        Assert.assertTrue(elapsedMs < 1_000);
+    }
 }

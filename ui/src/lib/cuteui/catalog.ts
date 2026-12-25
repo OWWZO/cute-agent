@@ -1,5 +1,4 @@
-import { coreRegistry } from './components/core';
-import { componentRegistry } from './component-registry';
+import { componentRegistry, CUTE_UI_RESIDENT_NAMES } from './component-registry';
 import { buildCuteUiPrompt } from './prompt';
 import {
   compactComponentSignature,
@@ -8,13 +7,13 @@ import {
 } from './registry';
 
 /** 常驻提示词里已经给出的组件，扩展目录里不重复。 */
-const coreNames = new Set(coreRegistry.names());
+const residentNames = new Set(CUTE_UI_RESIDENT_NAMES);
 
 function extensionGroups() {
   return [...groupComponents(componentRegistry)]
     .map(
       ([group, components]) =>
-        [group, components.filter((component) => !coreNames.has(component.name))] as const,
+        [group, components.filter((component) => !residentNames.has(component.name))] as const,
     )
     .filter(([, components]) => components.length > 0);
 }

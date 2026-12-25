@@ -1,9 +1,8 @@
-# generated from cuteui@265c8883dc02 — regenerate with pnpm cuteui:build
+# generated from cuteui@0e8e81a9415e — regenerate with pnpm cuteui:build
 cute-ui 扩展组件完整契约（核心组件已在系统提示词里）。
 签名里的 ? 表示可选；props 用 JSX 属性传入。
 
 ### 表单与交互
-Form() — 表单容器；内部控件状态由 JS 的 useState / useValue 管理
 FormControl(label?: string, hint?: string) — 表单字段容器：标签 + 控件 + 可选说明
 SegmentedControl(value?: string, options: array<string | { value: string, label: string, description?: string }>, block?: boolean) — 分段选择；options 为选项，点击触发 onChange({ value })；事件: onChange
 RadioGroup(value?: string, options: array<string | { value: string, label: string, description?: string }>, label?: string, variant?: "list" | "pills" | "cards") — 单选组；options 支持字符串或 {value,label,description}，选择触发 onChange({ value })；事件: onChange
@@ -12,7 +11,6 @@ SwitchGroup(value?: array<string>, options: array<string | { value: string, labe
 Chips(value?: string | array<string>, options: array<string | { value: string, label: string, description?: string }>, multiple?: boolean, label?: string) — 标签式选择；multiple 为 true 时 value 用字符串数组，否则用字符串；事件: onChange
 OptionCards(value?: string | array<string>, options: array<string | { value: string, label: string, description?: string }>, multiple?: boolean, label?: string) — 卡片式选择；multiple 为 true 时 value 用字符串数组，否则用字符串；事件: onChange
 DatePicker(value?: string, label?: string, min?: string, max?: string) — 日期选择；日期格式 YYYY-MM-DD，选择触发 onChange({ value })；事件: onChange
-Tabs(value?: string, items: array<string | { value: string, label: string, description?: string }>) — 标签页；items 为标签，children 按顺序对应每个标签内容，切换触发 onChange({ value })；事件: onChange
 Accordion(value?: array<string>, items: array<string | { value: string, label: string, description?: string }>, multiple?: boolean) — 折叠面板；items 为标题，children 按顺序对应内容，value 为展开值数组；事件: onChange
 Steps(items: array<{ title: string, details?: string }>, current?: number) — 步骤条；items 为 {title, details}，current 为当前步骤序号（从 1 开始）
 Modal(title: string, open?: boolean, size?: "sm" | "md" | "lg", closeOnBackdrop?: boolean) — 弹窗；open 为 true 时显示，关闭按钮、遮罩或 Escape 触发 onClose；事件: onClose
@@ -44,11 +42,14 @@ Timer(seconds: number, label?: string) — 倒计时；seconds 为初始秒数�
 Celebration(when: boolean) — 条件从 false 变为 true 时撒彩带，如节点完成时
 
 ### 图表
-PieChart(labels: array<string>, values: array<number>, variant?: "pie" | "donut", format?: "number" | "percent", height?: number) — 饼图/环形图；labels 与 values 等长，逐个对应一个扇区
+PieChart(labels: array<string>, values: array<number>, variant?: "pie" | "donut", format?: "number" | "percent", height?: number) — 饼图/环形图；labels 与 values 等长，逐个对应一个扇区；点击扇区触发 onItemClick({ index, category, value })；事件: onItemClick
 
 ### 布局与内容
-Box(direction?: "row" | "col", gap?: number, padding?: number, background?: string, radius?: "sm" | "md" | "lg" | "xl" | "full" | number, border?: boolean, width?: number | string, height?: number | string, flex?: number, align?: "start" | "center" | "end" | "stretch", justify?: "start" | "center" | "end" | "between", wrap?: boolean) — Flex container, a column by default. radius also clips the content.
-Col(gap?: number, align?: "start" | "center" | "end" | "stretch") — Vertical layout. Without gap it spaces blocks like an article.
+Box(direction?: "row" | "col", gap?: number, padding?: number, background?: string, radius?: "sm" | "md" | "lg" | "xl" | "full" | number, border?: boolean, width?: number | string, height?: number | string, flex?: number, align?: "start" | "center" | "end" | "stretch", justify?: "start" | "center" | "end" | "between", wrap?: boolean) — Flex 容器，默认纵向；radius 会同时裁剪内容
+Col(gap?: number, align?: "start" | "center" | "end" | "stretch") — 纵向布局；不设置 gap 时按文章块间距排布
+Svg(viewBox: string, width?: number | string, height?: number | string) — SVG 画布；viewBox 必填，内部放 Circle、Rect、Path、G 等图形
+G(transform?: string, opacity?: number) — SVG 分组；transform 支持 rotate、translate、scale 等变换
+Flashcard(front: string, back: string, hint?: string) — 点击翻面的记忆卡；front 与 back 都是纯文本
 Divider() — 
 Spacer() — Fills the free space in a Row.
 Title(text: string, size?: "sm" | "md" | "lg" | "xl" | "2xl" | "3xl", color?: string) — Heading; md for a card title, lg for a section, 2xl for a big number.
@@ -57,7 +58,6 @@ Label(text: string) — Field or group label.
 Badge(text: string, color?: "neutral" | "info" | "success" | "warning" | "danger" | "purple" | "pink", icon?: string) — Pill tag; icon is an optional leading lucide name.
 Link(text: string, url: string) — Opens an http(s) URL in a new tab.
 Markdown(text: string) — Prose with headings, lists, quotes, code and tables.
-Svg(viewBox: string, width?: number | string, height?: number | string) — A drawing for steps, parts, mechanisms, diagrams and layouts. Scales to its width; its shapes take expressions, so state can move them.
 Circle(cx: number, cy: number, r: number, fill?: string, stroke?: string, strokeWidth?: number, opacity?: number) — 
 Ellipse(cx: number, cy: number, rx: number, ry: number, fill?: string, stroke?: string, strokeWidth?: number, opacity?: number) — 
 Rect(x: number, y: number, width: number, height: number, fill?: string, stroke?: string, strokeWidth?: number, opacity?: number, rx?: number) — 
@@ -65,15 +65,12 @@ Line(x1: number, y1: number, x2: number, y2: number, stroke?: string, strokeWidt
 Path(d: string, fill?: string, stroke?: string, strokeWidth?: number, opacity?: number) — 
 Polyline(points: string, stroke?: string, strokeWidth?: number, fill?: string, opacity?: number) — points like "0,0 10,5 20,0".
 Polygon(points: string, fill?: string, stroke?: string, strokeWidth?: number, opacity?: number) — 
-G(transform?: string, opacity?: number) — Group; transform like "rotate(30 50 50)" or "translate(10 0)".
 SvgText(text: string, x: number, y: number, size?: number, fill?: string, anchor?: "start" | "middle" | "end", weight?: "normal" | "medium" | "semibold") — 
 Code(code: string, language?: string) — Code block with a copy button.
 Quote(text: string, cite?: string) — A quotation or a callout with a side rule; cite names the source.
-Chart(type: "bar" | "line" | "area" | "pie" | "donut" | "scatter", data: array<Record<string, string | number>>, x?: string, series?: array<string>, format?: "number" | "currency" | "percent", currency?: string, stacked?: boolean, height?: number) — Data rows; every object key MUST be wrapped in double quotes, especially keys containing Chinese, digits, spaces or punctuation, e.g. [{"年": 2016, "出生率(‰)": 12.95}]. Unquoted non-ASCII keys are silently discarded. Every value MUST be a bare number (never "1,234", "45%" or "12.4万" — put units in the series name or pass format:"currency"/"percent" for display). x and series must copy the data keys character for character, or omit series to auto-use every number key (recommended). percent values are like 45; currency is a code like "EUR".
 Icon(name: string, size?: "sm" | "md" | "lg" | "xl", color?: string) — Lucide icon by name, e.g. "map-pin".
 Math(tex: string, inline?: boolean) — LaTeX formula, e.g. Math("E = mc^2"); inline true to sit in a Text list.
 YouTube(video: string, title?: string) — Embedded YouTube video by id or URL. Only a video you know exists.
-Flashcard(front: string | array<any>, back: string | array<any>, hint?: string) — Card that flips between front and back when tapped. Put several in a Carousel or Grid.
 SearchImage(query: string, aspectRatio?: number, radius?: "sm" | "md" | "lg" | "xl" | "full" | number, fit?: "cover" | "contain") — A real photo the app finds for query; it needs no URL and no tool. Name the exact thing in 2 to 4 words: "Belém Tower Lisbon", "iPhone 17", "pastel de nata". Use one for every place, dish, product or thing with a look.
 HeatmapChart(data: array<Record<string, string | number>>, categoryKey: string, rampMode?: "sequential" | "diverging", showCellLabels?: boolean, legend?: boolean, height?: number) — Grid of values: categoryKey names the COLUMN label, every other key becomes a ROW. Use for hour×day, region×month or any matrix. Every object key MUST be wrapped in double quotes, especially Chinese keys. Every value MUST be a bare number (never "1,234" or "45%").
 FunnelChart(data: array<Record<string, string | number>>, categoryKey: string, dataKey: string, orientation?: "horizontal" | "vertical", showPercentage?: boolean, height?: number) — Funnel stages, widest first: categoryKey is the stage name, dataKey the count. Every object key MUST be wrapped in double quotes, especially Chinese keys. Every value MUST be a bare number (never "1,234" or "45%").
@@ -92,14 +89,14 @@ ImageBlock(src: string, alt?: string) — Image block with loading state
 ImageGallery(images: array<{ src: string, alt?: string, details?: string }>) — Gallery grid of images with modal preview
 CodeBlock(language: string, codeString: string) — Syntax-highlighted code block
 InlineHeader(heading: string, description?: string) — Compact section heading with an optional one-line description, for use inside cards.
-BarChart(labels: array<string>, series: array<{ category: string, values: array<number | null> }>, variant?: "grouped" | "stacked", xLabel?: string, yLabel?: string, height?: number) — Vertical bars; use for comparing values across categories with one or more series
-LineChart(labels: array<string>, series: array<{ category: string, values: array<number | null> }>, variant?: "linear" | "natural" | "step", xLabel?: string, yLabel?: string, height?: number) — Lines over categories; use for trends and continuous data over time
-AreaChart(labels: array<string>, series: array<{ category: string, values: array<number | null> }>, variant?: "linear" | "natural" | "step", xLabel?: string, yLabel?: string, height?: number) — Filled area under lines; use for cumulative totals or volume trends over time
-RadarChart(labels: array<string>, series: array<{ category: string, values: array<number | null> }>) — Spider/web chart; use for comparing multiple variables across one or more entities
-HorizontalBarChart(labels: array<string>, series: array<{ category: string, values: array<number | null> }>, variant?: "grouped" | "stacked", xLabel?: string, yLabel?: string) — Horizontal bars; prefer when category labels are long or for ranked lists
-RadialChart(labels: array<string>, values: array<number>) — Radial bars; use plucked arrays: RadialChart(data.categories, data.values)
+BarChart(labels: array<string>, series: array<{ category: string, values: array<number | null> }>, variant?: "grouped" | "stacked", xLabel?: string, yLabel?: string, height?: number) — Vertical bars; use for comparing values across categories with one or more series；点击数据项触发 onItemClick：分类图 { index, category, row }，径向/饼图 { index, category, value }，散点 { seriesIndex, pointIndex, seriesName, x, y, z? }；事件: onItemClick
+LineChart(labels: array<string>, series: array<{ category: string, values: array<number | null> }>, variant?: "linear" | "natural" | "step", xLabel?: string, yLabel?: string, height?: number) — Lines over categories; use for trends and continuous data over time；点击数据项触发 onItemClick：分类图 { index, category, row }，径向/饼图 { index, category, value }，散点 { seriesIndex, pointIndex, seriesName, x, y, z? }；事件: onItemClick
+AreaChart(labels: array<string>, series: array<{ category: string, values: array<number | null> }>, variant?: "linear" | "natural" | "step", xLabel?: string, yLabel?: string, height?: number) — Filled area under lines; use for cumulative totals or volume trends over time；点击数据项触发 onItemClick：分类图 { index, category, row }，径向/饼图 { index, category, value }，散点 { seriesIndex, pointIndex, seriesName, x, y, z? }；事件: onItemClick
+RadarChart(labels: array<string>, series: array<{ category: string, values: array<number | null> }>) — Spider/web chart; use for comparing multiple variables across one or more entities；点击数据项触发 onItemClick：分类图 { index, category, row }，径向/饼图 { index, category, value }，散点 { seriesIndex, pointIndex, seriesName, x, y, z? }；事件: onItemClick
+HorizontalBarChart(labels: array<string>, series: array<{ category: string, values: array<number | null> }>, variant?: "grouped" | "stacked", xLabel?: string, yLabel?: string) — Horizontal bars; prefer when category labels are long or for ranked lists；点击数据项触发 onItemClick：分类图 { index, category, row }，径向/饼图 { index, category, value }，散点 { seriesIndex, pointIndex, seriesName, x, y, z? }；事件: onItemClick
+RadialChart(labels: array<string>, values: array<number>) — Radial bars; use plucked arrays: RadialChart(data.categories, data.values)；点击数据项触发 onItemClick：分类图 { index, category, row }，径向/饼图 { index, category, value }，散点 { seriesIndex, pointIndex, seriesName, x, y, z? }；事件: onItemClick
 SingleStackedBarChart(labels: array<string>, values: array<number>) — Single horizontal stacked bar; use plucked arrays: SingleStackedBarChart(data.categories, data.values)
-ScatterChart(datasets: array<{ name: string, points: array<{ x: number, y: number, z?: number }> }>, xLabel?: string, yLabel?: string) — X/Y scatter plot; use for correlations, distributions, and clustering
+ScatterChart(datasets: array<{ name: string, points: array<{ x: number, y: number, z?: number }> }>, xLabel?: string, yLabel?: string) — X/Y scatter plot; use for correlations, distributions, and clustering；点击数据项触发 onItemClick：分类图 { index, category, row }，径向/饼图 { index, category, value }，散点 { seriesIndex, pointIndex, seriesName, x, y, z? }；事件: onItemClick
 TagBlock(tags: array<string>, size?: "sm" | "md" | "lg") — tags is an array of strings; optional size sm | md | lg
 EntityList(rows?: array<{ left: string, right: string, rightVariant?: "text" | "number" }>, size?: "small" | "default", header?: { left: string, right: string, rightVariant?: "text" | "number" }, footer?: { left: string, right: string, rightVariant?: "text" | "number" }) — Two-column key/value rows (left label, right value). size 'default' supports optional header and footer rows; rightVariant 'number' uses tabular numbers.
 BoldText(variant?: "text" | "number", value: string, subtext?: string, subtextVariant?: "text" | "number" | "metric", size?: "xs" | "sm" | "md" | "lg") — Emphasized (bold) text line with optional subtext. variant 'number' uses tabular number styling; subtextVariant 'metric' colors a leading +/- subtext green/red.

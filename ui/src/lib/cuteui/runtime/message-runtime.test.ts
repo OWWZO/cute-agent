@@ -66,4 +66,48 @@ describe('MessageRuntime', () => {
     expect((runtime.controller('a').view as ViewNode).children).toEqual(['first']);
     expect((runtime.controller('b').view as ViewNode).children).toEqual(['first']);
   });
+
+  it('disposes workers and clears shared state with the message runtime', async () => {
+    const pool = new BlockRuntimePool(() => createInProcessTransport(), 6);
+    const runtime = new MessageRuntime(pool);
+    const code = compiled(`function Block() {
+  const [v] = useValue('disposable', 1);
+  return <Text>{v}</Text>;
+}`);
+
+    await runtime.publish('a', code, 'ha');
+    expect(pool.has('a')).toBe(true);
+    expect(runtime.getShared('disposable')).toBe(1);
+
+    await runtime.dispose();
+
+    expect(pool.has('a')).toBe(false);
+    expect(runtime.getShared('disposable')).toBeUndefined();
+    expect(await runtime.publish('a', code, 'ha')).toEqual([]);
+  });
+
+  it('does not rebroadcast useValue when the next value is unchanged', async () => {
+    const pool = new BlockRuntimePool(() => createInProcessTransport(), 6);
+    const runtime = new MessageRuntime(pool);
+    const a = compiled(`function Block() {
+  const [v, setV] = useValue('same', 1);
+  return <Button onClick={() => setV(1)}>{v}</Button>;
+}`);
+    const b = compiled(`function Block() {
+  const [v] = useValue('same', 1);
+  return <Text>{v}</Text>;
+}`);
+    await runtime.publish('a', a, 'ha');
+    await runtime.publish('b', b, 'hb');
+    let notified = 0;
+    runtime.subscribe('b', () => {
+      notified += 1;
+    });
+
+    const view = runtime.controller('a').view as ViewNode;
+    const updates = await runtime.dispatch('a', view.handlers!.onClick, {}, 'ha');
+
+    expect(updates.map((update) => update.blockId)).toEqual(['a']);
+    expect(notified).toBe(0);
+  });
 });

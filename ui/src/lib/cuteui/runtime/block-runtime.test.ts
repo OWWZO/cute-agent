@@ -92,6 +92,60 @@ describe('BlockRuntimePool', () => {
     await pool.load('b1', 'code1', 'h1');
     expect(created[2].restored).toBeNull();
   });
+
+  it('serializes concurrent operations for the same block', async () => {
+    const created: FakeTransport[] = [];
+    let releaseRestore: (() => void) | undefined;
+    const pool = new BlockRuntimePool(() => {
+      const transport = new FakeTransport(created.length + 1);
+      if (created.length === 2) {
+        transport.restore = async (snapshot: string) => {
+          transport.restored = snapshot;
+          await new Promise<void>((resolve) => {
+            releaseRestore = resolve;
+          });
+        };
+      }
+      created.push(transport);
+      return transport;
+    }, 1);
+
+    await pool.load('b1', 'code1', 'h1');
+    await pool.load('b2', 'code2', 'h2');
+    const first = pool.load('b1', 'code1', 'h1');
+    const second = pool.dispatch('b1', 'handler', {}, 'h1');
+    for (let attempt = 0; attempt < 20 && !releaseRestore; attempt += 1) {
+      await Promise.resolve();
+    }
+    expect(created).toHaveLength(3);
+    releaseRestore?.();
+    await Promise.all([first, second]);
+
+    expect(created).toHaveLength(3);
+    expect(created[2].loads).toEqual(['code1', 'code1']);
+  });
+
+  it('caps retained snapshots with LRU eviction', async () => {
+    let clock = 0;
+    const pool = new BlockRuntimePool(
+      () => {
+        const transport = new FakeTransport(clock + 1);
+        transport.snapshot = async () => {
+          return `snapshot-${transport.loads.length}-${++clock}`;
+        };
+        return transport;
+      },
+      1,
+      () => ++clock,
+      3,
+    );
+
+    for (let index = 0; index < 6; index += 1) {
+      await pool.load(`b${index}`, `code${index}`, `h${index}`);
+    }
+
+    expect(pool.snapshotCount).toBe(3);
+  });
 });
 
 describe('BlockController', () => {

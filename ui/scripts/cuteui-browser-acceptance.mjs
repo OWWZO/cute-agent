@@ -78,7 +78,7 @@ class Cdp {
   }
 }
 
-async function waitForTitle(cdp, expected, timeout = 45000) {
+async function waitForTitle(cdp, expected, timeout = 120000) {
   const started = Date.now();
   while (Date.now() - started < timeout) {
     const title = await cdp.evaluate('document.title');
@@ -250,6 +250,7 @@ async function main() {
     browserPath(),
     [
       '--headless=new',
+      '--disable-features=AutofillAiWalletPrivatePasses,AutofillAmbientAutofill',
       '--disable-gpu',
       '--no-sandbox',
       '--remote-debugging-port=0',

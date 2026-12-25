@@ -2,6 +2,7 @@ package org.wwz.ai.domain.agent.runtime.cuteui;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.wwz.ai.domain.agent.runtime.enums.RoleType;
@@ -20,6 +21,12 @@ import java.util.Collections;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * cute-ui JS 修复：前端给源码与诊断，后端只生成最小 SEARCH/REPLACE 补丁。
@@ -32,10 +39,14 @@ public class CuteUiAutofixService {
     private static final int MAX_DIAGNOSTICS = 8;
     private static final int MAX_FEEDBACK_CHARS = 1_000;
     private static final int MAX_CACHE_ENTRIES = 128;
+    private static final long DEFAULT_TIMEOUT_MS = 35_000L;
+    private static final ExecutorService TIMEOUT_EXECUTOR =
+            Executors.newVirtualThreadPerTaskExecutor();
 
     private final LlmCompletionPort completionPort;
     private final LlmModelCatalog modelCatalog;
     private final boolean enabled;
+    private final long timeoutMs;
     private final Map<String, CuteUiRepairResult> cache = Collections.synchronizedMap(
             new LinkedHashMap<>(16, 0.75f, true) {
                 @Override
@@ -44,13 +55,23 @@ public class CuteUiAutofixService {
                 }
             });
 
+    @Autowired
     public CuteUiAutofixService(
             LlmCompletionPort completionPort,
             LlmModelCatalog modelCatalog,
             @Value("${autobots.autoagent.cuteui.repair.enabled:false}") boolean enabled) {
+        this(completionPort, modelCatalog, enabled, DEFAULT_TIMEOUT_MS);
+    }
+
+    public CuteUiAutofixService(
+            LlmCompletionPort completionPort,
+            LlmModelCatalog modelCatalog,
+            boolean enabled,
+            long timeoutMs) {
         this.completionPort = completionPort;
         this.modelCatalog = modelCatalog;
         this.enabled = enabled;
+        this.timeoutMs = timeoutMs;
     }
 
     public boolean isAvailable() {
@@ -101,7 +122,7 @@ public class CuteUiAutofixService {
 
         LlmResponse response;
         try {
-            response = completionPort.complete(request);
+            response = completeWithTimeout(request);
         } catch (Exception e) {
             log.warn("cute-ui 修复请求失败: {}", e.getMessage());
             return CuteUiRepairResult.error("请求失败: " + e.getMessage());
@@ -116,6 +137,26 @@ public class CuteUiAutofixService {
                 : CuteUiRepairResult.ok(blocks, settings.getModel());
         cache.put(cacheKey, result);
         return result;
+    }
+
+    private LlmResponse completeWithTimeout(LlmRequest request) {
+        Future<LlmResponse> future = TIMEOUT_EXECUTOR.submit(() -> completionPort.complete(request));
+        try {
+            return future.get(timeoutMs, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            future.cancel(true);
+            throw new IllegalStateException("修复模型超时(" + timeoutMs + "ms)", e);
+        } catch (InterruptedException e) {
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("修复请求被中断", e);
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause() == null ? e : e.getCause();
+            if (cause instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
+            throw new IllegalStateException(cause.getMessage(), cause);
+        }
     }
 
     String buildUserPrompt(

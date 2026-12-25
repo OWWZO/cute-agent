@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-25
 verified_commit: working-tree
 scope: java + ui + python eval tests
 source_zread:
@@ -14,13 +14,16 @@ superseded_by:
 
 # 测试地图
 
-JS 智能界面（cute-ui，施工中）补充（2026-12-24）：
+JS 智能界面（cute-ui，施工中）补充（2026-12-25）：
 `ui/src/lib/cuteui/*.test.ts(x)` 与 `ui/src/components/cuteui/*.test.tsx` 保护围栏流式切分、
 残缺编译、编译调度、QuickJS 沙箱回滚、LRU 恢复、同消息 `useValue` 广播、注册表适配、
-真实 DOM 中文输入法、宿主动作白名单与 SEARCH/REPLACE 修复；
+真实 DOM 中文输入法、宿主动作白名单、Timer 自动 tick 拒绝宿主动作、按 key 保持列表状态、
+块卸载回收与并发池操作，以及 SEARCH/REPLACE 修复；
 `ui/src/services/cuteUiRepair.test.ts` 保护新 `/api/agent/cuteui/repair` 请求；
 `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/cuteui/CuteUiIntentRepairTest.java`
-保护后端 JS 修复提示词、补丁解析和降级。
+保护后端 JS 修复提示词、补丁解析、模型超时和降级；
+`Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/agent/CuteUiRepairControllerTest.java`
+保护修复请求、意图落库和重放查询的大小上限。
 
 热点（AIHOT 移植）B1 基础补充（2026-12-23）：
 `Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotMigrationSqlTest.java`
@@ -154,9 +157,9 @@ JS 智能界面（cute-ui，施工中）补充（2026-12-24）：
 覆盖 SSRF 内网拦截、XSS 清洗、图片代理签名篡改/过期/坏模式、反馈截图魔数与完整解码及 8 MiB 上限、ingest 令牌/413/429、MCP Host(421)/Origin(403)/超大包(413)/GET(405)、后台匿名 401/普通用户 403/管理员 200；
 `Cute-agent-app/src/test/java/org/wwz/ai/hotspot/PublicContractsTest.java`
 汇总公开 API v1 参数校验/游标分页/ETag 304/合并 308 跳转/405、站点 API、RSS、Agent Markdown、MCP 与撤回后全部出口同步消失（撤回返回 410）。
-`scripts/hotspot/build-golden.mjs` 确定性重生成黄金样本；`scripts/hotspot/compare.ps1` 以离线夹具与 AIHOT Docker 两种模式比较精选一致率、关系 macro-F1、热度 Top 20、日报规则、公开出口与模型调用隔离；`scripts/hotspot/load-public.js` 是 k6 公开读压测脚本（缓存命中/未命中、搜索 50 QPS、搜索过载 503）。真实模型精选/关系对拍已实跑（见下）；其余对拍与压测待补。
+`scripts/hotspot/build-golden.mjs` 确定性重生成黄金样本；`scripts/hotspot/compare.ps1` 以离线夹具与 AIHOT Docker 两种模式比较精选一致率、关系 macro-F1、热度 Top 20、日报规则、公开出口与模型调用隔离；`scripts/hotspot/load-public.js` 是 k6 公开读压测脚本（缓存命中/未命中、搜索 50 QPS、搜索过载 503）。真实模型精选/关系对拍有历史实跑记录但报告产物未入库（见下）；其余对拍与压测待补。
 
-`spec.md` FR-001～FR-060 与 SC-001～SC-012 的逐簇证据映射见 `docs/product/feature-matrix.md` 的“热点需求与成功标准证据（Phase 9）”一节；SC-002、SC-003 已满足，SC-004/005/007 仍缺实跑结果。
+`spec.md` FR-001～FR-060 与 SC-001～SC-012 的逐簇证据映射见 `docs/product/feature-matrix.md` 的“热点需求与成功标准证据（Phase 9）”一节；SC-002、SC-003 只有历史记录且报告产物未入库、标签待人工抽检，SC-004/005/007 仍缺实跑结果。
 
 真实模型质量对拍 runner（2026-12-24）：
 `Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotQualityEvalCli.java` 与 `HotspotQualityEvalTest.java`
@@ -164,9 +167,28 @@ JS 智能界面（cute-ui，施工中）补充（2026-12-24）：
 `Cute-agent-case/src/main/java/org/wwz/ai/application/hotspot/events/HotspotRelationJudge.java` 按 AIHOT `group-pair` 的提示词、`pairUser` 输入格式和 JSON 字段实现 pair judge，
 `Cute-agent-case/src/test/java/org/wwz/ai/application/hotspot/events/HotspotRelationJudgeTest.java` 锁定输入格式、请求参数和非法输出拒绝。
 `group/hy`、4096 推理预算下实跑 120 条精选 + 120 对关系：
-精选一致率 `0.952`（通过 SC-002）；关系 macro-F1 AIHOT `0.898` vs Java `0.899`（差 `-0.001`），同事件 precision 双方 `0.964`（通过 SC-003）。
+历史记录：精选一致率 `0.952`；关系 macro-F1 AIHOT `0.898` vs Java `0.899`（差 `-0.001`），同事件 precision 双方 `0.964`。报告产物未入库，需复跑后确认 SC-002/SC-003。
 双方各 2 条模型输出错误（AIHOT：`rel-035`、`rel-049`；Java：`rel-070`、`rel-088`），其余 118 条中 115 条判定完全一致，差异只来自推理模型输出波动。
 `scripts/hotspot/compare.ps1` 已修正关系 per-class precision/recall 的分子分母口径（macro-F1 不受影响）。
+
+热点（AIHOT 移植）向量契约与归组主链对齐（2026-12-25）：
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/GroupingPolicyTest.java`
+新增 72h 自动 / 96h 灰区窗口、无向量稀疏灰区、多签名 complete-link 阻断、多事实兼容目标、讨论帖无向量灰区与讨论帖自动合并 margin 用例；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotSignalGroupingTest.java`
+覆盖讨论帖灰区接受/拒绝、高置信自动不调模型与无向量必走灰区；
+`Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/hotspot/provider/HotspotEmbeddingGatewayTest.java`
+覆盖请求携带 `model`/`dimensions`、拒绝 1024 维返回、显式模型覆盖与 `dimensions=0` 不传维度并接受模型默认维度；
+`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/dataagent/EmbeddingServiceProxyTest.java`
+与 `cute-tool/tests/test_embedding_proxy.py`
+覆盖 embedding 代理的 `model`/`dimensions` 透传、未设置时不发送以及单次覆盖。
+
+热点归组与发布投影修复补充（2026-12-25）：
+`ActiveEditorialIndex` 的 `upsert` 立即重算 story core、冷启动过滤 `mention`/历史回填/`bodyHead=300`/`firstParty=T1`；
+`HotspotGroupingService` 按文章串行锁并在提交前校验修订、预算/上游/限流/繁忙/停机异常保持 `pending`、
+历史稿不建事件、`unsupported` 不提供身份、`composite` 记录 `mention`、灰区校验决策完整与 `withinFactSpan`、
+召回上限 24 事实/16 事件、讨论帖参与来源键去掉 owner 回退；
+`HotspotPublicationService` 对齐 `bodyMode`/`syndicate`/`indexable`/`visibleAfter`/`firstParty`；
+`notify.selected` 接入精选账本，`publication.republish-source` 注册 handler。
 
 工具入参契约补充（2026-12-15）：
 `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/contract/ToolInputSchemaValidatorTest.java`
@@ -379,18 +401,20 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 | `ui/src/lib/openui/repairIntent.test.ts` | OpenUI SEARCH/REPLACE 块执行约束 | `docs/reference/openui-intent-repair-contract.md` |
 | `ui/src/components/openui/openUiDisplay.test.ts` | OpenUI 流式渐进渲染、最终安全帧保留与修复后切换 | `docs/architecture/openui-protocol.md`、`docs/reference/openui-intent-repair-contract.md` |
 | `ui/src/components/openui/OpenUiMarkdown.test.tsx` | OpenUI 流式半截程序不退回准备界面，最终坏程序才显示占位 | `docs/architecture/openui-protocol.md` |
-| `ui/src/components/cuteui/CuteUiMarkdown.test.tsx` | cute-ui 围栏完整链路：编译、沙箱、点击、跨块 useValue、宿主动作、编译/运行修复 | `docs/architecture/frontend-architecture.md` |
+| `ui/src/components/cuteui/CuteUiMarkdown.test.tsx` | cute-ui 围栏完整链路：编译、沙箱、点击、跨块 useValue、宿主动作、Timer 合成事件不提交、修复超时降级 | `docs/architecture/cute-ui-runtime.md` |
 | `ui/src/components/cuteui/ViewTree.ime.test.tsx` | 中文输入法组字期间重渲染不丢字、不丢焦点，结束后再回沙箱 | `docs/architecture/frontend-architecture.md` |
-| `ui/src/lib/cuteui/runtime/sandbox.test.ts`、`block-runtime.test.ts` | 沙箱预算、失败回滚、最后有效版可交互、LRU 快照恢复 | `docs/architecture/frontend-architecture.md` |
+| `ui/src/lib/cuteui/runtime/sandbox.test.ts`、`block-runtime.test.ts`、`message-runtime.test.ts` | 沙箱预算、失败回滚、按 key 保持子组件状态、LRU 快照恢复与上限、并发操作去重、消息卸载回收 | `docs/architecture/cute-ui-runtime.md` |
+| `ui/src/lib/cuteui/compile-client.test.ts` | 编译调度、Worker 正常路径、Worker 失败后当前请求重试与后续块走主线程兜底、基础设施诊断 | `docs/architecture/cute-ui-runtime.md` |
 | `ui/src/lib/cuteui/bridge.test.ts` | gestureId、8KB、http/https 与来源标记防护 | `docs/architecture/frontend-architecture.md` |
 | `ui/src/lib/cuteui/runtime/sandbox.test.ts`、`ui/src/services/cuteUiRepair.test.ts` | 同名组件不覆盖 JS 内置对象；修复意图保存/重放 | `docs/architecture/cute-ui-runtime.md` |
 | `evals/cuteui/cases.json`、`ui/scripts/cuteui-eval.mjs` | 30 题固定夹具验收与真实模型输出入口（语义断言、多步交互、跨块 blocks、真实组件 props 校验） | `docs/architecture/cute-ui-runtime.md` |
 | `ui/src/lib/cuteui/catalog.test.ts`、`component-port.test.ts`、`component-smoke.test.tsx` | 组件注册表、旧库覆盖、目录生成与全组件 SSR 冒烟 | `docs/architecture/cute-ui-runtime.md` |
 | `ui/src/lib/cuteui/components/legacy-chart.test.ts` | 旧图表 Series 普通 JSON 到 legacy element 形状的适配 | `docs/architecture/cute-ui-runtime.md` |
+| `ui/src/lib/cuteui/components/children-components.test.tsx` | `Box`/`Col`/`Svg`/`G` 直接渲染 children、`Flashcard` 字符串契约、旧组件适配器不再提供 `renderNode` | `docs/architecture/cute-ui-runtime.md` |
 | `ui/scripts/cuteui-browser-acceptance.mjs`、`ui/accept-cuteui.html` | Chrome 真实渲染 110 组件、CDP 中文组字、核心控件与扩展交互矩阵 | `docs/architecture/cute-ui-runtime.md` |
-| `ui/scripts/cuteui-model-gallery.mjs`、`ui/accept-cuteui-model.html`、`ui/src/lib/cuteui/model-gallery.tsx` | 真实浏览器人工验收页：30 题模型输出走生产 `CuteUiMarkdown` 链路，`--auto` 无头冒烟与逐题截图 | `docs/architecture/cute-ui-runtime.md` |
+| `ui/scripts/cuteui-model-gallery.mjs`、`ui/accept-cuteui-model.html`、`ui/src/lib/cuteui/model-gallery.tsx` | 真实浏览器人工验收页：只展示本次有模型输出的题目，走生产 `CuteUiMarkdown` 链路，`--auto` 无头冒烟与逐题截图 | `docs/architecture/cute-ui-runtime.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/cuteui/CuteUiProtocolPromptTest.java`、`CuteUiComponentToolTest.java` | JS 协议提示词互斥注入、目录工具按会话协议选择 | `docs/architecture/cute-ui-runtime.md` |
-| `Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/agent/CuteUiRepairControllerTest.java`、`Cute-agent-app/src/test/java/org/wwz/ai/test/infrastructure/CuteUiRepairIntentRepositoryTest.java` | JS 修复意图校验、批量落库与重放查询 | `docs/architecture/cute-ui-runtime.md` |
+| `Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/agent/CuteUiRepairControllerTest.java`、`Cute-agent-app/src/test/java/org/wwz/ai/test/infrastructure/CuteUiRepairIntentRepositoryTest.java` | JS 修复意图校验、请求/落库/查询上限、批量落库与重放查询 | `docs/architecture/cute-ui-runtime.md` |
 | `ui/src/components/openui/openUiValidation.test.ts` | OpenUI 校验分级：运行时系列、稀疏行、游离语句不判死；字面量非数字仍拦截 | `docs/architecture/openui-protocol.md` |
 | `ui/src/conversation/render/ConversationRowView.test.tsx` | 正文渲染入口不按 `phase` 分叉，过程行与终答共享 OpenUI 渲染器 | `docs/architecture/openui-protocol.md`、`docs/architecture/timeline-render-contract.md` |
 | `ui/src/conversation/render/toolCardModel.test.ts` | 工具卡单一适配器：分流规则、扁平字段解析、read 快照、deep_search 视图、canonical 行映射与 raw 兜底 | `docs/architecture/timeline-render-contract.md` |
