@@ -1,11 +1,15 @@
 package org.wwz.ai.trigger.http.agent.mapper;
 
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
+import org.wwz.ai.api.response.Response;
 import org.wwz.ai.application.agent.ingress.AgentIngressMode;
 import org.wwz.ai.application.agent.ingress.AgentIngressProtocol;
 import org.wwz.ai.application.agent.ingress.AgentIngressResult;
 import org.wwz.ai.application.agent.ingress.AgentIngressStatus;
+import org.wwz.ai.types.enums.ResponseCode;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -67,6 +71,20 @@ public class AgentIngressHttpMapper {
         data.put("wakeScheduled", result.isWakeScheduled());
         putIfNotNull(data, "message", result.getMessage());
         return data;
+    }
+
+    public ResponseEntity<Response<Map<String, Object>>> injectFailedResponse(AgentIngressResult result) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("accepted", false);
+        data.put("mode", AgentIngressMode.INJECT_FAILED.value());
+        data.put("activeRequestId", result.getActiveRequestId());
+        data.put("retryable", true);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Response.<Map<String, Object>>builder()
+                        .code(ResponseCode.UN_ERROR.getCode())
+                        .info(result.getMessage())
+                        .data(data)
+                        .build());
     }
 
     public boolean isProtocolV1(Integer protocolVersion) {
