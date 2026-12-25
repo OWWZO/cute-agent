@@ -4,7 +4,6 @@ import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.util.CollectionUtils;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactSource;
 import org.wwz.ai.domain.agent.runtime.artifact.WorkspaceRelativePath;
@@ -125,7 +124,7 @@ public class ImageGenerationTool implements BaseTool {
     private void appendGeneratedArtifacts(ImageGenerationExecutionResult result, ToolArtifactSource artifactSource, AgentContext context) {
         // artifact registry 是 ledger 可追踪文件引用的入口；这里登记的是生成结果，
         // 不是模型原始 URL，后续历史回放和前端预览都依赖这一稳定引用。
-        if (result == null || CollectionUtils.isEmpty(result.getFiles())) {
+        if (!hasFiles(result)) {
             return;
         }
         for (WorkspaceImageFile fileInfo : result.getFiles()) {
@@ -145,7 +144,7 @@ public class ImageGenerationTool implements BaseTool {
     private void emitFileMessage(ImageGenerationExecutionResult result, ToolArtifactSource artifactSource, AgentContext context) {
         // SSE 文件事件服务于当前轮即时展示，不能替代 artifact 持久化；因此即使
         // 前端事件发送失败，typed tool result 仍由 execute 的返回值负责闭环。
-        if (result == null || CollectionUtils.isEmpty(result.getFiles())) {
+        if (!hasFiles(result)) {
             return;
         }
         Map<String, Object> resultMap = new HashMap<>();
@@ -334,7 +333,7 @@ public class ImageGenerationTool implements BaseTool {
     }
 
     private WorkspaceImageFile firstGeneratedFile(ImageGenerationExecutionResult result) {
-        if (result == null || CollectionUtils.isEmpty(result.getFiles())) {
+        if (!hasFiles(result)) {
             return null;
         }
         for (WorkspaceImageFile file : result.getFiles()) {
@@ -431,7 +430,7 @@ public class ImageGenerationTool implements BaseTool {
         if (result.getBatchCount() != null) {
             data.put("batchCount", result.getBatchCount());
         }
-        if (!CollectionUtils.isEmpty(result.getFiles())) {
+        if (hasFiles(result)) {
             List<Map<String, Object>> produced = new ArrayList<>();
             for (WorkspaceImageFile file : result.getFiles()) {
                 if (file == null) {
@@ -463,7 +462,7 @@ public class ImageGenerationTool implements BaseTool {
         if (base != null) {
             blocks.addAll(base.blocks());
         }
-        if (!CollectionUtils.isEmpty(result.getFiles())) {
+        if (hasFiles(result)) {
             for (WorkspaceImageFile file : result.getFiles()) {
                 if (file == null) {
                     continue;
@@ -497,7 +496,7 @@ public class ImageGenerationTool implements BaseTool {
 
     private String normalizeSummary(ImageGenerationExecutionResult result) {
         String summary = result == null ? null : StringUtils.trimToNull(result.getSummary());
-        if (result != null && !CollectionUtils.isEmpty(result.getFiles())) {
+        if (hasFiles(result)) {
             String fileNames = result.getFiles().stream()
                     .map(WorkspaceImageFile::getFileName)
                     .filter(StringUtils::isNotBlank)
@@ -507,6 +506,10 @@ public class ImageGenerationTool implements BaseTool {
             }
         }
         return StringUtils.defaultIfBlank(summary, "image_generation 执行完成");
+    }
+
+    private boolean hasFiles(ImageGenerationExecutionResult result) {
+        return result != null && result.getFiles() != null && !result.getFiles().isEmpty();
     }
 
     private Map<String, Object> buildStringParam(String description) {

@@ -3,7 +3,6 @@ package org.wwz.ai.domain.agent.runtime.tool.common;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.util.StringUtils;
 import org.wwz.ai.domain.agent.adapter.port.RemoteStreamListener;
 import org.wwz.ai.domain.agent.adapter.port.RemoteStreamRequest;
 import org.wwz.ai.domain.agent.adapter.port.RemoteStreamSession;
@@ -98,12 +97,12 @@ public class MultiModalAgent implements BaseTool {
         try {
             Map<String, Object> params = (Map<String, Object>) input;
             String question = params.get("question") == null ? "" : String.valueOf(params.get("question")).trim();
-            if (!StringUtils.hasText(question)) {
+            if (!hasText(question)) {
                 return buildFailurePayload("multimodal_agent 执行失败：question 不能为空。");
             }
 
             CuteConfig cuteConfig = agentContext.requireRuntimeDependencies().requireCuteConfig();
-            if (!StringUtils.hasText(cuteConfig.getMultiModalAgentUrl())) {
+            if (!hasText(cuteConfig.getMultiModalAgentUrl())) {
                 return buildFailurePayload("multimodal_agent 执行失败：未配置 multimodalagent_url。");
             }
 
@@ -243,7 +242,7 @@ public class MultiModalAgent implements BaseTool {
         private void consume(String data) {
             // 心跳、空包和 [DONE] 不改变业务状态；解析异常只丢弃当前 chunk，
             // 让后续合法事件仍有机会完成本次请求。
-            if (!StringUtils.hasText(data) || "[DONE]".equals(data) || data.startsWith("heartbeat")) {
+            if (!hasText(data) || "[DONE]".equals(data) || data.startsWith("heartbeat")) {
                 return;
             }
             if (finalSent) {
@@ -313,7 +312,7 @@ public class MultiModalAgent implements BaseTool {
         }
 
         // 细粒度 stage 事件：过程走 knowledge，答案 token 仍累加 fullContent，final 仅推答案 markdown
-        if (StringUtils.hasText(streamResponse.getStage())) {
+        if (hasText(streamResponse.getStage())) {
             return handleStageEvent(agentContext, streamResponse, messageId, digitalEmployee, incrementalBuffer,
                     fullContent, artifactSource);
         }
@@ -335,7 +334,7 @@ public class MultiModalAgent implements BaseTool {
 
         appendContent(agentContext, streamResponse.getData(), incrementalBuffer, fullContent);
         if (Boolean.TRUE.equals(streamResponse.getIsFinal())
-                && !StringUtils.hasText(streamResponse.getStage())) {
+                && !hasText(streamResponse.getStage())) {
             flushIncrementalKnowledge(agentContext, messageId, digitalEmployee, incrementalBuffer);
             emitFinalMarkdown(agentContext, messageId, digitalEmployee, fullContent.toString(), artifactSource);
             return true;
@@ -363,7 +362,7 @@ public class MultiModalAgent implements BaseTool {
 
         if ("error".equalsIgnoreCase(stage)) {
             flushIncrementalKnowledge(agentContext, messageId, digitalEmployee, incrementalBuffer);
-            String message = StringUtils.hasText(data) ? data : "MRAG 检索失败";
+            String message = hasText(data) ? data : "MRAG 检索失败";
             if (fullContent.length() == 0) {
                 fullContent.append(message);
             }
@@ -374,7 +373,7 @@ public class MultiModalAgent implements BaseTool {
         if ("final".equalsIgnoreCase(stage) || Boolean.TRUE.equals(streamResponse.getIsFinal())) {
             flushIncrementalKnowledge(agentContext, messageId, digitalEmployee, incrementalBuffer);
             // final.data 通常为空，答案真相在 fullContent（token 累加）
-            if (StringUtils.hasText(data) && fullContent.length() == 0) {
+            if (hasText(data) && fullContent.length() == 0) {
                 fullContent.append(data);
             }
             emitFinalMarkdown(agentContext, messageId, digitalEmployee, fullContent.toString(), artifactSource);
@@ -383,21 +382,21 @@ public class MultiModalAgent implements BaseTool {
 
         if ("answer".equalsIgnoreCase(stage)) {
             // 「# 生成答案」标题进过程区，不进入答案正文
-            if (StringUtils.hasText(data)) {
+            if (hasText(data)) {
                 emitProcessKnowledge(agentContext, messageId, digitalEmployee, data);
             }
             return false;
         }
 
         // task/route/retrieve_round/summarize/plan_next/merge/rerank …
-        if (StringUtils.hasText(data)) {
+        if (hasText(data)) {
             emitProcessKnowledge(agentContext, messageId, digitalEmployee, data);
         }
         return false;
     }
 
     private void emitProcessKnowledge(AgentContext agentContext, String messageId, String digitalEmployee, String markdown) {
-        if (!StringUtils.hasText(markdown)) {
+        if (!hasText(markdown)) {
             return;
         }
         MultiModalAgentResponse response = MultiModalAgentResponse.builder()
@@ -454,7 +453,7 @@ public class MultiModalAgent implements BaseTool {
                                    ToolArtifactSource artifactSource) {
         // 最终 Markdown 同时推送给前端并登记为 artifact，toolCallId 由当前上下文
         // 绑定，保证实时卡片与持久化产物关联到同一次工具调用。
-        if (!StringUtils.hasText(markdownContent)) {
+        if (!hasText(markdownContent)) {
             return;
         }
 
@@ -480,14 +479,14 @@ public class MultiModalAgent implements BaseTool {
     }
 
     private void uploadMarkdownArtifact(AgentContext agentContext, String markdownContent, ToolArtifactSource artifactSource) {
-        String baseName = StringUtils.hasText(agentContext.getQuery())
+        String baseName = hasText(agentContext.getQuery())
                 ? StringUtil.abbreviate(agentContext.getQuery(), 20, true)
                 : "多模态检索结果";
-        if (!StringUtils.hasText(baseName)) {
+        if (!hasText(baseName)) {
             baseName = "多模态检索结果";
         }
         String fileName = StringUtil.removeSpecialChars(baseName + "的多模态检索结果.md");
-        if (!StringUtils.hasText(fileName)) {
+        if (!hasText(fileName)) {
             fileName = "多模态检索结果.md";
         }
 
@@ -549,6 +548,10 @@ public class MultiModalAgent implements BaseTool {
         return artifactSource == null
                 ? List.of()
                 : ToolArtifactFileInfo.fromToolCall(agentContext, artifactSource.getToolCallId());
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 
 }

@@ -133,8 +133,8 @@ public class DddArchitectureGuardTest {
             "Cute-agent-case/src/main/java/org/wwz/ai/application/hotspot/publication/HotspotV1QueryService.java"
     );
 
-    // 存量白名单（2026-12-24 实查 73 文件）：domain import Spring
-    // （stereotype/beans/transaction 为主）。domain pom 仍依赖 spring，
+    // domain 现存 71 文件 import Spring（stereotype/beans/transaction 为主）。
+    // domain pom 仍依赖 spring，
     // 本规则只管 import 层；新增文件不得加入，清理一个删一个。
     private static final Set<String> DOMAIN_SPRING_IMPORT_WHITELIST = Set.of(
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/conversation/SessionTitleGenerator.java",
@@ -178,8 +178,6 @@ public class DddArchitectureGuardTest {
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/subagent/SubAgentRegistry.java",
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/subagent/SubAgentRunner.java",
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/subagent/SubAgentSessionToolScope.java",
-            "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/ImageGenerationTool.java",
-            "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/MultiModalAgent.java",
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/openui/OpenUiCatalogLoadStateStore.java",
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/factory/AgentToolCollectionFactory.java",
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/skill/DefaultSkillLoader.java",
