@@ -313,6 +313,7 @@ before(() => {
 const launch = async () => {
   chrome = spawn(CHROME, [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${join(tmp, 'profile')}`,
+    '--disable-features=AutofillAiWalletPrivatePasses,AutofillAmbientAutofill',
     '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--mute-audio',
     '--force-device-scale-factor=1', `--window-size=${DESKTOP},900`, 'about:blank',
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
