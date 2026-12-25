@@ -444,3 +444,9 @@
     transition: background 0.15s, color 0.15s, border-color 0.15s;
   }
 }
+
+/* 笛卡尔图表顶部留白，避免图例/Y 轴顶格文字被容器上沿裁切 */
+.iui-chart-frame {
+  padding-top: 14px;
+  min-width: 0;
+}

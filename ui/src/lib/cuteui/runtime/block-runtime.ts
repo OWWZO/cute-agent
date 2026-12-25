@@ -137,7 +137,31 @@ export class BlockRuntimePool {
     });
   }
 
-  /** 显式销毁某块（块被删除或滚出消息时调用） */
+  /**
+   * 停放某块：销毁 Worker 但保留状态快照（LRU 上限内）。
+   * 消息组件卸载/重挂（发下一条消息、列表回收）时走这里，
+   * 同 blockId 重新发布时恢复表单等 useState/useValue，不被清空。
+   */
+  async park(blockId: string): Promise<void> {
+    await this.enqueue(blockId, async () => {
+      const slot = this.slots.get(blockId);
+      if (!slot) return;
+      this.slots.delete(blockId);
+      try {
+        const snapshot = await slot.transport.snapshot();
+        this.saveSnapshot(blockId, {
+          state: snapshot,
+          code: slot.code,
+          sourceHash: slot.sourceHash,
+        });
+      } catch {
+        this.snapshots.delete(blockId);
+      }
+      await slot.transport.dispose();
+    });
+  }
+
+  /** 显式销毁某块并忘掉快照（块被真正删除时调用） */
   async drop(blockId: string): Promise<void> {
     await this.enqueue(blockId, async () => {
       const slot = this.slots.get(blockId);

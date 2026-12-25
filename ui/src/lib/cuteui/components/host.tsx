@@ -13,6 +13,7 @@ import {
   boundsOf,
   createPinElement,
   lngLat,
+  markerOffsets,
   pinEmoji,
 } from '@/lib/openui/components/map/map-utils';
 import {
@@ -139,7 +140,11 @@ function MapView({
         markers.current.delete(key);
       }
     }
+    const offsets = markerOffsets(
+      places.map((place) => [place.lat, place.lng] as [number, number]),
+    );
     places.forEach((place, order) => {
+      const [offsetX, offsetY] = offsets[order];
       let marker = markers.current.get(place.label);
       if (!marker) {
         const pin = createPinElement(() => on('onSelect', { label: place.label }));
@@ -147,12 +152,13 @@ function MapView({
         pin.pin.textContent = icon ?? String(order + 1);
         pin.pin.classList.toggle('is-numbered', !icon);
         pin.label.textContent = place.label;
-        marker = new lib.Marker({ element: pin.element, anchor: 'top', offset: [0, -17] })
+        marker = new lib.Marker({ element: pin.element, anchor: 'top', offset: [offsetX, -17 + offsetY] })
           .setLngLat(lngLat([place.lat, place.lng]))
           .addTo(map.current!);
         markers.current.set(place.label, marker);
       } else {
         marker.setLngLat(lngLat([place.lat, place.lng]));
+        marker.setOffset([offsetX, -17 + offsetY]);
       }
     });
     if (places.length > 0) {

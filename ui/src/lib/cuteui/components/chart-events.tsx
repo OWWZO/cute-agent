@@ -17,6 +17,17 @@ type CategoryRow = Record<string, string | number | null>;
 
 const CATEGORY_KEY = 'category';
 
+/**
+ * 底层图表默认柱宽上限只有 16px，分类少时柱子细得像线；放宽到 56px，
+ * 分类多时仍由 band 宽度决定，不会挤爆。
+ */
+export const MAX_BAR_WIDTH = 56;
+
+/** 顶部留白：图例/Y 轴顶格文字贴着容器上沿会被裁，统一给笛卡尔图垫一层。 */
+function framed(chart: ReactNode): ReactNode {
+  return <div className="iui-chart-frame">{chart}</div>;
+}
+
 function seriesRows(labels: string[], series: SeriesItem[]): CategoryRow[] {
   return labels.map((label, index) => {
     const row: CategoryRow = { [CATEGORY_KEY]: label };
@@ -42,10 +53,11 @@ function rowPayload(row: CategoryRow, index: number): JsonValue {
   };
 }
 
-const horizontalBar = (view: ChartView): ReactNode => (
+const horizontalBar = (view: ChartView): ReactNode => framed(
   <HorizontalBarChart
     data={pickRows(view)}
     categoryKey={CATEGORY_KEY}
+    maxBarWidth={MAX_BAR_WIDTH}
     variant={view.props.variant as 'grouped' | 'stacked' | undefined}
     xAxisLabel={view.props.xLabel as string | undefined}
     yAxisLabel={view.props.yLabel as string | undefined}
@@ -114,10 +126,11 @@ const radial = ({ props, on }: ChartView): ReactNode => {
 
 /** 图表单项点击：底层 @openuidev/react-ui 已提供 onClick，这里只负责转成沙箱事件。 */
 export const chartClickRenderers: Record<string, (view: ChartView) => ReactNode> = {
-  BarChart: (view) => (
+  BarChart: (view) => framed(
     <BarChartCondensed
       data={pickRows(view)}
       categoryKey={CATEGORY_KEY}
+      maxBarWidth={MAX_BAR_WIDTH}
       variant={view.props.variant as 'grouped' | 'stacked' | undefined}
       xAxisLabel={view.props.xLabel as string | undefined}
       yAxisLabel={view.props.yLabel as string | undefined}
@@ -126,7 +139,7 @@ export const chartClickRenderers: Record<string, (view: ChartView) => ReactNode>
       onClick={(row, index) => view.on('onItemClick', rowPayload(row, index))}
     />
   ),
-  LineChart: (view) => (
+  LineChart: (view) => framed(
     <LineChartCondensed
       data={pickRows(view)}
       categoryKey={CATEGORY_KEY}
@@ -138,7 +151,7 @@ export const chartClickRenderers: Record<string, (view: ChartView) => ReactNode>
       onClick={(row, index) => view.on('onItemClick', rowPayload(row, index))}
     />
   ),
-  AreaChart: (view) => (
+  AreaChart: (view) => framed(
     <AreaChartCondensed
       data={pickRows(view)}
       categoryKey={CATEGORY_KEY}

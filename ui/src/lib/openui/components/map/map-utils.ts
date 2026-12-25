@@ -60,3 +60,55 @@ export function createPinElement(onSelect: () => void) {
   element.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(); } });
   return { element, pin, label };
 }
+
+/**
+ * 标记防重叠偏移（像素，叠加到基础 offset 上）：
+ * 按 fitBounds 后的归一化坐标把靠得太近的点聚成一簇，簇内沿圆周扇形散开，
+ * 避免相邻地点的编号 pin 与标签互相盖住。孤立点偏移为 [0, 0]。
+ */
+export function markerOffsets(points: LatLng[]): Array<[number, number]> {
+  const offsets: Array<[number, number]> = points.map(() => [0, 0]);
+  if (points.length < 2) return offsets;
+  const lats = points.map((p) => p[0]);
+  const lngs = points.map((p) => p[1]);
+  const spanLat = Math.max(...lats) - Math.min(...lats);
+  const spanLng = Math.max(...lngs) - Math.min(...lngs);
+  const normalized = points.map(([lat, lng]) => ({
+    x: spanLng > 0 ? (lng - Math.min(...lngs)) / spanLng : 0,
+    y: spanLat > 0 ? (lat - Math.min(...lats)) / spanLat : 0,
+  }));
+  // pin 宽 34px、标签在下方：归一化距离小于约一个 pin 占位即视为重叠。
+  const parent = points.map((_, index) => index);
+  const find = (index: number): number => {
+    let rootIndex = index;
+    while (parent[rootIndex] !== rootIndex) rootIndex = parent[rootIndex];
+    parent[index] = rootIndex;
+    return rootIndex;
+  };
+  for (let i = 0; i < points.length; i += 1) {
+    for (let j = i + 1; j < points.length; j += 1) {
+      const dx = Math.abs(normalized[i].x - normalized[j].x);
+      const dy = Math.abs(normalized[i].y - normalized[j].y);
+      if (dx < 0.09 && dy < 0.14) {
+        parent[find(j)] = find(i);
+      }
+    }
+  }
+  const clusters = new Map<number, number[]>();
+  points.forEach((_, index) => {
+    const key = find(index);
+    clusters.set(key, [...(clusters.get(key) ?? []), index]);
+  });
+  for (const cluster of clusters.values()) {
+    if (cluster.length < 2) continue;
+    const radius = Math.min(48, 30 + (cluster.length - 2) * 7);
+    cluster.forEach((pointIndex, order) => {
+      const angle = -Math.PI / 2 + (order * 2 * Math.PI) / cluster.length;
+      offsets[pointIndex] = [
+        Math.round(Math.cos(angle) * radius),
+        Math.round(Math.sin(angle) * radius),
+      ];
+    });
+  }
+  return offsets;
+}

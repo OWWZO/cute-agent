@@ -86,6 +86,35 @@ describe('MessageRuntime', () => {
     expect(await runtime.publish('a', code, 'ha')).toEqual([]);
   });
 
+  it('keeps form state when the message remounts after a new message', async () => {
+    const pool = new BlockRuntimePool(() => createInProcessTransport(), 6);
+    const code = compiled(`function Block() {
+  const [name, setName] = useState('');
+  return (
+    <Stack>
+      <Text>{name || 'empty'}</Text>
+      <Button onClick={() => setName('王小明')}>fill</Button>
+    </Stack>
+  );
+}`);
+    const first = new MessageRuntime(pool);
+    await first.publish('form', code, 'hform');
+    const view = first.controller('form').view as ViewNode;
+    const handlerId = (view.children[1] as ViewNode).handlers!.onClick;
+    await first.dispatch('form', handlerId, {}, 'hform');
+    expect(
+      ((first.controller('form').view as ViewNode).children[0] as ViewNode).children,
+    ).toEqual(['王小明']);
+
+    // 发下一条消息导致旧消息组件卸载重挂：新 runtime、同 blockId 重新发布。
+    await first.dispose();
+    const second = new MessageRuntime(pool);
+    await second.publish('form', code, 'hform');
+    expect(
+      ((second.controller('form').view as ViewNode).children[0] as ViewNode).children,
+    ).toEqual(['王小明']);
+  });
+
   it('does not rebroadcast useValue when the next value is unchanged', async () => {
     const pool = new BlockRuntimePool(() => createInProcessTransport(), 6);
     const runtime = new MessageRuntime(pool);

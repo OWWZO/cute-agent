@@ -93,6 +93,25 @@ describe('BlockRuntimePool', () => {
     expect(created[2].restored).toBeNull();
   });
 
+  it('park disposes the worker but restores state on return', async () => {
+    const created: FakeTransport[] = [];
+    const pool = new BlockRuntimePool(() => {
+      const transport = new FakeTransport(created.length + 1);
+      created.push(transport);
+      return transport;
+    }, 6);
+
+    await pool.load('b1', 'code1', 'h1');
+    await pool.park('b1');
+    expect(pool.has('b1')).toBe(false);
+    expect(created[0].disposed).toBe(true);
+    expect(pool.snapshotCount).toBe(1);
+
+    await pool.load('b1', 'code1', 'h1');
+    expect(created).toHaveLength(2);
+    expect(created[1].restored).toBe('snapshot-1');
+  });
+
   it('serializes concurrent operations for the same block', async () => {
     const created: FakeTransport[] = [];
     let releaseRestore: (() => void) | undefined;

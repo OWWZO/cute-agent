@@ -115,7 +115,8 @@ export class MessageRuntime {
   async release(blockId: string): Promise<void> {
     this.controllers.delete(blockId);
     this.listeners.delete(blockId);
-    await this.pool.drop(blockId);
+    // 停放而非销毁：组件重挂时按 blockId 恢复状态，表单值不因新消息被清空。
+    await this.pool.park(blockId);
   }
 
   async dispose(): Promise<void> {
@@ -128,7 +129,7 @@ export class MessageRuntime {
     this.controllers.clear();
     this.listeners.clear();
     this.shared.clear();
-    await Promise.all([...ids].map((blockId) => this.pool.drop(blockId)));
+    await Promise.all([...ids].map((blockId) => this.pool.park(blockId)));
   }
 
   private async broadcast(
