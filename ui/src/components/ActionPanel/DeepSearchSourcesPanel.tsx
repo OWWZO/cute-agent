@@ -375,7 +375,7 @@ function SourceItem({
 }
 
 /**
- * 研究活动时间线：拆解问题 → 每章（搜索 → 证据审查 → 编辑总结）→ 报告。
+ * 研究活动时间线：拆解问题 → 每章（证据审查 → 按建议补搜 → 编辑总结，与后端 Review→Search→Edit 一致）→ 报告。
  * 节点全部由真实字段驱动：queries、addedSources、gaps、ops、stopReason；
  * 没有的数据不出现，不编造耗时与进度。
  */
@@ -521,19 +521,6 @@ function IterationTimeline({
 
   return (
     <>
-      {showSearch ? (
-        <TimelineNode
-          icon={<Search className="size-3" strokeWidth={2} />}
-          heading={`第 ${iteration.round} 轮 · 搜索`}
-        >
-          {iteration.queries.length ? (
-            <QueryList queries={iteration.queries} />
-          ) : null}
-          {iteration.addedSources.length ? (
-            <DomainChips sources={iteration.addedSources} />
-          ) : null}
-        </TimelineNode>
-      ) : null}
       {showReview ? (
         <TimelineNode
           icon={<ListChecks className="size-3" strokeWidth={2} />}
@@ -555,6 +542,19 @@ function IterationTimeline({
                 <li key={`${iteration.round}-gap-${index}`}>{gap}</li>
               ))}
             </ul>
+          ) : null}
+        </TimelineNode>
+      ) : null}
+      {showSearch ? (
+        <TimelineNode
+          icon={<Search className="size-3" strokeWidth={2} />}
+          heading={`第 ${iteration.round} 轮 · 按建议补搜`}
+        >
+          {iteration.queries.length ? (
+            <QueryList queries={iteration.queries} />
+          ) : null}
+          {iteration.addedSources.length ? (
+            <DomainChips sources={iteration.addedSources} />
           ) : null}
         </TimelineNode>
       ) : null}

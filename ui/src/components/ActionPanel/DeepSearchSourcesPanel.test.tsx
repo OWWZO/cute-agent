@@ -252,7 +252,7 @@ describe("DeepSearchSplitLayout", () => {
     expect(text).toContain("Agent 长期记忆工业界方案");
     expect(text).toContain("OpenAI memory dreaming");
     expect(text).toContain("第 1 章 · 记忆架构");
-    expect(text).toContain("第 1 轮 · 搜索");
+    expect(text).toContain("第 1 轮 · 按建议补搜");
     expect(text).toContain("2025 年产量");
     expect(text).toContain("第 1 轮 · 证据审查");
     expect(text).toContain("发现 1 个缺口");
@@ -262,6 +262,13 @@ describe("DeepSearchSplitLayout", () => {
     expect(text).toContain("已改写为 v2");
     expect(text).toContain("补充数据");
     expect(text).toContain("报告已生成");
+    // 节点顺序与后端真实流程一致：Review → Search → Edit。
+    expect(text.indexOf("第 1 轮 · 证据审查")).toBeLessThan(
+      text.indexOf("第 1 轮 · 按建议补搜")
+    );
+    expect(text.indexOf("第 1 轮 · 按建议补搜")).toBeLessThan(
+      text.indexOf("第 1 轮 · 编辑总结")
+    );
     // 无真实耗时字段，活动页签不编造时长。
     expect(text).not.toMatch(/活动\s*·\s*\d+m/);
   });
