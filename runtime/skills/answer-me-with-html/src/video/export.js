@@ -47,6 +47,7 @@ export async function exportMp4(htmlFile, mp4File, { wav, env = process.env, onP
   const tmp = mkdtempSync(join(tmpdir(), 'am-export-'));
   const chrome = spawn(chromePath, [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${join(tmp, 'profile')}`,
+    '--disable-features=AutofillAiWalletPrivatePasses,AutofillAmbientAutofill',
     '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--mute-audio',
     '--force-device-scale-factor=1', '--window-size=1920,1080', 'about:blank',
   ], { stdio: ['ignore', 'ignore', 'pipe'] });

@@ -6028,6 +6028,7 @@ async function exportMp4(htmlFile, mp4File, { wav: wav2, env = process.env, onPr
   const tmp = mkdtempSync2(join3(tmpdir2(), "am-export-"));
   const chrome = spawn2(chromePath, [
     "--headless=new",
+    "--disable-features=AutofillAiWalletPrivatePasses,AutofillAmbientAutofill",
     "--remote-debugging-port=0",
     `--user-data-dir=${join3(tmp, "profile")}`,
     "--no-first-run",

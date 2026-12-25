@@ -177,6 +177,7 @@ async function runAuto(server, baseUrl) {
     browserPath(),
     [
       '--headless=new',
+      '--disable-features=AutofillAiWalletPrivatePasses,AutofillAmbientAutofill',
       '--disable-gpu',
       '--no-sandbox',
       '--remote-debugging-port=0',

@@ -250,6 +250,7 @@ async function main() {
     browserPath(),
     [
       '--headless=new',
+      '--disable-features=AutofillAiWalletPrivatePasses,AutofillAmbientAutofill',
       '--disable-gpu',
       '--no-sandbox',
       '--remote-debugging-port=0',
