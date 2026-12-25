@@ -1,6 +1,6 @@
 import { fetchEventSource, EventSourceMessage } from '@microsoft/fetch-event-source';
 
-import { getDeviceId } from '@/services/agentConversation';
+import { DEVICE_ID } from '@/lib/deviceId';
 import { AGENT_QUERY_SUBMIT_URL } from '@/services/agentRun';
 import { refreshAccessToken } from '@/services/authTransport';
 import { emitAuthSessionExpired } from '@/services/authSessionExpired';
@@ -21,7 +21,7 @@ const SSE_HEADERS: Record<string, string> = {
   'Content-Type': 'application/json',
   'Cache-Control': 'no-cache',
   'Accept': 'text/event-stream',
-  'X-Device-Id': getDeviceId(),
+  'X-Device-Id': DEVICE_ID,
 };
 
 interface SSEConfig<TMessage = unknown> {

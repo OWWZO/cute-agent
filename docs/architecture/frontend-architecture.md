@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-25
 verified_commit: working-tree
 scope: ui/src + services + hooks + timeline
 source_zread:
@@ -31,6 +31,10 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 - 提交用户消息：`ui/src/services/agentRun.ts` 的 `submitAcceptedCommand` 走 ingress 协议，带 `X-Device-Id`、ingress version、`Authorization`。409 表示已有 run，会把消息改投为指导。
 - 会话观察流：`buildAgentSessionStreamUrl` 按 `sessionId + lastEventSeq` 订阅会话级事件，负责跨 run 的连续观察。
 - 会话行流：`buildConversationRowsStreamUrl` 按 `sessionId + tailRuns` 订阅服务端组装好的 canonical 行。
+
+`X-Device-Id` 的固定值由无业务依赖的 `ui/src/lib/deviceId.ts` 唯一提供。HTTP 拦截器、
+SSE、Agent 提交、文件下载、修复请求和 Task Review 请求直接读取该常量；请求基础设施不再
+依赖会话服务。普通 HTTP 上传仍由 `request.ts` 移除 JSON Content-Type 并设置 multipart timeout。
 
 ## 模块边界
 
@@ -60,7 +64,7 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
     `replayProjection.ts` 本地投影、`useTurnReplay.ts` 播放状态机与
     `TurnReplayContext.tsx` 子会话注入）；不复制渲染组件。
   子 Agent 面板、左侧/右侧会话轨迹与主会话全部走同一条行渲染链路，没有回退分支。
-- `ui/src/services/`：HTTP 与 SSE 入口，包含鉴权刷新、设备 ID、可信 origin 校验。
+- `ui/src/services/`：HTTP 与 SSE 入口，包含鉴权刷新和可信 origin 校验；设备标识定义在 `ui/src/lib/deviceId.ts`。
 - `ui/src/conversation/render/buildTurnRenderUnits.ts` 与
   `ui/src/utils/conversationHistory.ts`：轮次投影与历史元数据。
 - `ui/src/utils/timeline/`：canonical timeline 的状态、终态判断与合并辅助。

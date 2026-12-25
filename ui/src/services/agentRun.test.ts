@@ -1,14 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getDeviceIdMock, getAccessTokenMock, refreshAccessTokenMock } = vi.hoisted(() => ({
-  getDeviceIdMock: vi.fn(() => "device-1"),
+const { getAccessTokenMock, refreshAccessTokenMock } = vi.hoisted(() => ({
   getAccessTokenMock: vi.fn<() => string | null>(() => "access-token-1"),
   refreshAccessTokenMock: vi.fn(),
 }));
 
-vi.mock("@/services/agentConversation", () => ({
-  getDeviceId: getDeviceIdMock,
-}));
+vi.mock("@/lib/deviceId", () => ({ DEVICE_ID: "device-1" }));
 
 vi.mock("@/utils/origin", () => ({
   resolveServiceBaseUrl: (url: string) => url || "http://localhost",
@@ -115,6 +112,7 @@ describe("agentRun submit/observe", () => {
       expect.objectContaining({
         headers: expect.objectContaining({
           Authorization: "Bearer access-token-1",
+          "X-Device-Id": "device-1",
           [AGENT_INGRESS_VERSION_HEADER]: "1",
         }),
       })

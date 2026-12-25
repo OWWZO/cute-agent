@@ -29,6 +29,7 @@ describe("querySSE", () => {
       headers: Record<string, string>;
     };
     expect(firstOptions.headers.Authorization).toBe("Bearer access-token-1");
+    expect(firstOptions.headers["X-Device-Id"]).toBe("device-default");
 
     setAuthSession("access-token-2", null);
     querySSE(createConfig());
