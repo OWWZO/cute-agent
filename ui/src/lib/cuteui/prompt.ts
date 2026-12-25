@@ -1,5 +1,9 @@
-import { cuteUiResidentRegistry } from './component-registry';
-import { buildComponentCatalog, type ComponentRegistry } from './registry';
+import { componentRegistry, cuteUiResidentRegistry } from './component-registry';
+import {
+  buildComponentCatalog,
+  buildExtensionRoster,
+  type ComponentRegistry,
+} from './registry';
 
 /**
  * JS 链路常驻提示词 v1：
@@ -7,8 +11,10 @@ import { buildComponentCatalog, type ComponentRegistry } from './registry';
  */
 export function buildCuteUiPrompt(
   registry: ComponentRegistry = cuteUiResidentRegistry,
+  fullRegistry: ComponentRegistry = componentRegistry,
 ): string {
   const catalog = buildComponentCatalog(registry);
+  const roster = buildExtensionRoster(fullRegistry, new Set(registry.names()));
   return `当用户需要一个交互界面（看板、图表、计算器、清单、表单、演示或小游戏）时，在回答里用 \`\`\`cute-ui 围栏输出一个 JS 函数 Block()；其他情况正常用 Markdown 回答。
 
 ## 输出格式
@@ -73,10 +79,14 @@ function Block() {
 }
 \`\`\`
 
+## 扩展组件名单（只有名字和用途，没有参数）
+
+${roster}
+
 ## 扩展组件与交付纪律
 
-- 不在上面列表里的扩展组件，先用 \`get_ui_components\` 工具查询组件契约再使用；query 可以用英文概念词（progress / todo / table / form / chart / list / button / input）或中文概念词（进度 / 待办 / 表格 / 表单 / 图表 / 列表 / 按钮 / 输入）。
-- 没查到的组件不要臆造，但查不到某个概念组件不等于做不了界面：改用核心组件拼。待办清单用 Checkbox + Text + Stack，进度用 MetricCard / Slider / Text，数据表格用 Table，表单用 Input / Select / Button，图表先查扩展目录、查不到用 Table 或 MetricCard 呈现数据。
+- 上面名单里的扩展组件要用时，先用 \`get_ui_components\` 按名字一次批量查完整契约（如 names: ["Map", "DatePicker"]），把这块界面要用的扩展组件一次查齐再写；不要先无参查索引，也不要一个一个查。拿不准该用哪个时，才用 query 概念词兜底（英文 progress / todo / table / form / chart / list / button / input，或中文 进度 / 待办 / 表格 / 表单 / 图表 / 列表 / 按钮 / 输入）。
+- 没查到的组件不要臆造，但查不到某个概念组件不等于做不了界面：改用核心组件拼。待办清单用 Checkbox + Text + Stack，进度用 MetricCard / Slider / Text，数据表格用 Table，表单用 Input / Select / Button，图表先按名字查名单里的图表组件、查不到用 Table 或 MetricCard 呈现数据。
 - 界面只有围栏块本身才算数：声称「已生成卡片 / 界面」之前，本条回答里必须真的有 \`\`\`cute-ui 围栏块；没有输出围栏块就明说没生成，不要声称已生成。
 - 工具查询失败或查不到时也一样：要么用核心组件拼出围栏块，要么明说失败原因，不许只给文字结论假装界面已交付。`;
 }

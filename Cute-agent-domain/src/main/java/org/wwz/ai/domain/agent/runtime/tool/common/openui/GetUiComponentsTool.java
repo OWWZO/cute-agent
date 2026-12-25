@@ -25,9 +25,9 @@ import java.util.Set;
 /**
  * openui-lang 扩展组件目录查询工具。
  *
- * <p>常驻提示词里只有 15 个核心组件；需要 Map、Svg、HtmlView 这类扩展组件时，
- * 先调本工具拿索引（组件名 + 一行签名），需要完整签名再按 names/query/category 取子集。
- * 只读，无副作用。</p>
+ * <p>常驻提示词里有核心组件的完整契约，扩展组件只列名字、分组和一句用途；
+ * 需要 Map、Svg、HtmlView 这类扩展组件时，按 names 一次批量取完整契约
+ * （query/category 同样直达完整定义），无参索引只作兜底浏览。只读，无副作用。</p>
  *
  * <p>查询匹配（2026-12-25 修复三类卡片全灭）：模型天然用英文概念词
  * （progress/todo/input…）或中文概念词（进度/待办/输入…）查目录，而目录是
@@ -187,10 +187,12 @@ public class GetUiComponentsTool implements BaseTool {
 
     @Override
     public String getDescription() {
-        return "Index the interactive UI components beyond the core set in your system prompt. "
-                + "Call it with no arguments to get a compact index (name + one-line signature). "
-                + "If one signature is enough, write the program directly. "
-                + "For full definitions pass { names: [...] }, { category: \"<group>\" } or { query: \"...\" }. "
+        return "Get full contracts (params, events, children) for the interactive UI components "
+                + "beyond the core set in your system prompt. Their names, groups and purposes are "
+                + "already listed in your system prompt: pick the ones you need and call ONCE with "
+                + "{ names: [...] } batching every component for the block. { query: \"...\" } and "
+                + "{ category: \"<group>\" } also return full definitions directly. Call with no "
+                + "arguments only as a fallback to browse the index. "
                 + "Read-only, no side effects. Repeated no-argument calls return only an already-loaded notice.";
     }
 

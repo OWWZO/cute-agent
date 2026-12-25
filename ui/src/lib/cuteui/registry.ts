@@ -173,6 +173,56 @@ export function compactComponentSignature(component: RegisteredComponent): strin
   return formatComponentSignature(component).split(' — ')[0];
 }
 
+/**
+ * 名单里的一句用途：取描述的第一个分句并限长。
+ * 描述原文是给完整契约看的（带 props 细节和事件形状），名单只需要能选对组件。
+ */
+export function shortComponentPurpose(component: RegisteredComponent): string {
+  let purpose = component.description.split(/[；。：:;.]/)[0].trim();
+  if (purpose.length > 32) {
+    const cut = purpose.slice(0, 32);
+    const boundary = Math.max(
+      cut.lastIndexOf(' '),
+      cut.lastIndexOf('，'),
+      cut.lastIndexOf(','),
+    );
+    purpose = (boundary > 10 ? cut.slice(0, boundary) : cut).trim();
+  }
+  // 截断会留下悬空的介词/冠词和半截括号，名单里看着像没写完，逐个剥掉。
+  let previous = '';
+  while (purpose !== previous) {
+    previous = purpose;
+    purpose = purpose
+      .replace(/\s*\([^)]*$/, '')
+      .replace(/[\s,，、;；:：]+$/, '')
+      .replace(/\s+(e|a|an|the|for|with|in|of|or|and|to|by|new)$/i, '')
+      .trim();
+  }
+  return purpose;
+}
+
+/**
+ * 扩展组件名单：一组一行，只有名字 + 一句用途，没有参数。
+ * 常驻进系统提示词，让模型开局就知道有哪些零件；参数仍按需用
+ * get_ui_components 按名字一次批量查，不把完整目录塞进每一轮对话。
+ */
+export function buildExtensionRoster(
+  registry: ComponentRegistry,
+  residentNames: ReadonlySet<string>,
+): string {
+  const lines: string[] = [];
+  for (const [group, components] of groupComponents(registry)) {
+    const extension = components.filter((component) => !residentNames.has(component.name));
+    if (extension.length === 0) continue;
+    const entries = extension.map((component) => {
+      const purpose = shortComponentPurpose(component);
+      return purpose ? `${component.name} ${purpose}` : component.name;
+    });
+    lines.push(`${group}：${entries.join('、')}`);
+  }
+  return lines.join('\n');
+}
+
 /** 按目录分组，保持注册顺序 */
 export function groupComponents(
   registry: ComponentRegistry,
