@@ -221,6 +221,12 @@ export type BuildTurnRenderUnitsOptions = {
    * 必须靠 session 作用域隔离，避免把上一个会话的轮次对象串过来。
    */
   namespace?: string;
+  /**
+   * 调用方保证 rows 已按 compareConversationRows 排序（store 的
+   * sortedRows / 乐观行合并后仍有序）。为 true 时跳过内部全量 sort；
+   * 默认 false 保持旧行为（内部排序），测试与零散调用不受影响。
+   */
+  rowsSorted?: boolean;
 };
 
 function fallbackRevision(unit: TurnRenderUnit): string {
@@ -241,8 +247,79 @@ export function buildTurnRenderUnits(
   rows: ConversationRow[],
   options: BuildTurnRenderUnitsOptions = {}
 ): TurnRenderUnit[] {
+  const ordered = options.rowsSorted ? rows : sortConversationRows(rows);
+  const cache = options.cache;
+  const revisions = options.revisions;
+  const namespace = options.namespace;
+
+  // 增量路径：有缓存 + 轮次版本号时，只收集并重建版本号变化的轮次，
+  // 未变化轮次直接复用缓存 unit（连行都不收集）。一趟扫描只做
+  // turnId 判定与顺序登记，成本与变化量相关而非与会话长度相关。
+  // 语义与全量路径一致：版本号没变的轮次本来就会复用缓存 unit。
+  if (cache && revisions) {
+    const order: string[] = [];
+    const dirtyRows = new Map<string, ConversationRow[]>();
+    const seenTurns = new Set<string>();
+    // 同轮行在排序后基本连续：记住上一行轮次，免每行 Set/Map 查找。
+    // 即使轮次交错出现，bucket 仍在 Map 里，语义不受影响。
+    let lastTurnId: string | null = null;
+    let lastBucket: ConversationRow[] | undefined;
+    for (const row of ordered) {
+      const turnId = row.turnId || row.runId || "turn:unknown";
+      if (turnId !== lastTurnId) {
+        lastTurnId = turnId;
+        if (!seenTurns.has(turnId)) {
+          seenTurns.add(turnId);
+          order.push(turnId);
+          const cacheKey = namespace ? `${namespace}\u0000${turnId}` : turnId;
+          const cached = cache.get(cacheKey);
+          const revision = revisions[turnId];
+          const clean =
+            cached !== undefined &&
+            revision !== undefined &&
+            cached.revision === `rev:${revision}`;
+          if (!clean) {
+            dirtyRows.set(turnId, []);
+          }
+        }
+        lastBucket = dirtyRows.get(turnId);
+      }
+      if (lastBucket) {
+        lastBucket.push(row);
+      }
+    }
+    const result = order.map((turnId) => {
+      const cacheKey = namespace ? `${namespace}\u0000${turnId}` : turnId;
+      const bucket = dirtyRows.get(turnId);
+      if (!bucket) {
+        return cache.get(cacheKey)!.unit;
+      }
+      const unit = buildSingleTurnUnit(turnId, bucket);
+      const revision =
+        revisions[turnId] !== undefined
+          ? `rev:${revisions[turnId]}`
+          : fallbackRevision(unit);
+      cache.set(cacheKey, { revision, unit });
+      return unit;
+    });
+    // 只有缓存比当前轮次多时才可能有已消失轮次要清理。
+    if (cache.size > order.length) {
+      const seenKeys = new Set(
+        order.map((turnId) =>
+          namespace ? `${namespace}\u0000${turnId}` : turnId
+        )
+      );
+      for (const cacheKey of cache.keys()) {
+        if (!seenKeys.has(cacheKey)) {
+          cache.delete(cacheKey);
+        }
+      }
+    }
+    return result;
+  }
+
   const units = new Map<string, TurnRenderUnit>();
-  for (const row of sortConversationRows(rows)) {
+  for (const row of ordered) {
     const turnId = row.turnId || row.runId || "turn:unknown";
     let unit = units.get(turnId);
     if (!unit) {
@@ -270,57 +347,12 @@ export function buildTurnRenderUnits(
     unit.rows.push(row);
   }
 
-  const built = [...units.values()].map((unit) => {
-    const header = headerPayload(unit.header);
-    const startedAt = header?.startedAt ?? unit.header?.createdAt;
-    const workSegments = readWorkSegments(header);
-    // 轮次状态只认服务端 turnHeader.state；旧数据缺字段时退回 header.status，
-    // 不再扫描 body 行猜“是否还在跑”。
-    let state = header?.state ?? unit.header?.status ?? "COMPLETED";
-    // 终态不被 RUNNING 轮头覆盖：轮头行已终态、末段也已终态时，
-    // payload 里迟到的 RUNNING 是旧快照，不能让计时重新假活。
-    // 续跑重开时末段是 RUNNING，不受此限。
-    const latestSegment = workSegments[workSegments.length - 1];
-    if (
-      state === "RUNNING" &&
-      unit.header &&
-      isRunSettledStatus(unit.header.status) &&
-      (!latestSegment || latestSegment.state !== "RUNNING")
-    ) {
-      state = unit.header.status;
-    }
-    // 工具失败信号以服务端轮头为准（summary 首屏没有工具行）；
-    // 旧轮头缺字段时用已加载的工具行兜底。
-    const hasToolFailure =
-      header?.hasToolFailure ??
-      unit.rows.some(
-        (row) =>
-          row.kind === "toolCall" &&
-          (row.status === "FAILED" ||
-            row.payload.status === "error" ||
-            Boolean(row.payload.error?.message))
-      );
-    return {
-      ...unit,
-      status: state,
-      runStatus: state,
-      outcome: payloadOutcome(header) ?? fallbackOutcome(state),
-      startedAt,
-      endedAt: header?.endedAt,
-      durationMs: header?.activeMs ?? header?.durationMs,
-      workSegments,
-      title: header?.title,
-      hasToolFailure,
-    };
-  });
+  const built = [...units.values()].map(finalizeTurnUnit);
 
-  const cache = options.cache;
   if (!cache) {
     return built;
   }
 
-  const revisions = options.revisions;
-  const namespace = options.namespace;
   const seen = new Set<string>();
   const stabilized = built.map((unit) => {
     const revision =
@@ -342,4 +374,78 @@ export function buildTurnRenderUnits(
     }
   }
   return stabilized;
+}
+
+/** 单轮分组 + 定稿（增量路径只对变化轮调用）。 */
+function buildSingleTurnUnit(
+  turnId: string,
+  rows: ConversationRow[]
+): TurnRenderUnit {
+  const unit: TurnRenderUnit = {
+    key: turnId,
+    turnId,
+    runId: rows[0]?.runId ?? "",
+    rows: [],
+    runStatus: "RUNNING",
+    status: "COMPLETED",
+    outcome: "running",
+    workSegments: [],
+  };
+  for (const row of rows) {
+    if (row.kind === "turnHeader") {
+      unit.header = row;
+      unit.runId = row.runId || unit.runId;
+      continue;
+    }
+    if (row.kind === "userInput") {
+      unit.userInput = row;
+      continue;
+    }
+    unit.rows.push(row);
+  }
+  return finalizeTurnUnit(unit);
+}
+
+function finalizeTurnUnit(unit: TurnRenderUnit): TurnRenderUnit {
+  const header = headerPayload(unit.header);
+  const startedAt = header?.startedAt ?? unit.header?.createdAt;
+  const workSegments = readWorkSegments(header);
+  // 轮次状态只认服务端 turnHeader.state；旧数据缺字段时退回 header.status，
+  // 不再扫描 body 行猜“是否还在跑”。
+  let state = header?.state ?? unit.header?.status ?? "COMPLETED";
+  // 终态不被 RUNNING 轮头覆盖：轮头行已终态、末段也已终态时，
+  // payload 里迟到的 RUNNING 是旧快照，不能让计时重新假活。
+  // 续跑重开时末段是 RUNNING，不受此限。
+  const latestSegment = workSegments[workSegments.length - 1];
+  if (
+    state === "RUNNING" &&
+    unit.header &&
+    isRunSettledStatus(unit.header.status) &&
+    (!latestSegment || latestSegment.state !== "RUNNING")
+  ) {
+    state = unit.header.status;
+  }
+  // 工具失败信号以服务端轮头为准（summary 首屏没有工具行）；
+  // 旧轮头缺字段时用已加载的工具行兜底。
+  const hasToolFailure =
+    header?.hasToolFailure ??
+    unit.rows.some(
+      (row) =>
+        row.kind === "toolCall" &&
+        (row.status === "FAILED" ||
+          row.payload.status === "error" ||
+          Boolean(row.payload.error?.message))
+    );
+  return {
+    ...unit,
+    status: state,
+    runStatus: state,
+    outcome: payloadOutcome(header) ?? fallbackOutcome(state),
+    startedAt,
+    endedAt: header?.endedAt,
+    durationMs: header?.activeMs ?? header?.durationMs,
+    workSegments,
+    title: header?.title,
+    hasToolFailure,
+  };
 }

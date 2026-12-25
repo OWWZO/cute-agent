@@ -6,6 +6,7 @@
  */
 
 import type { ConversationRow, ToolDisplay } from "../protocol/rows";
+import type { TurnRenderUnit } from "./buildTurnRenderUnits";
 import type { DeepSearchTimelineCardModel } from "@/types/deepSearch";
 import {
   toToolCardModel,
@@ -118,4 +119,35 @@ export function mergeWorkspaceItems(
     next.set(item.key, item);
   }
   return next;
+}
+
+/**
+ * 轮次 → 该轮工作区项缓存。未变化轮次 unit 引用稳定，流式每帧
+ * 只重组尾轮的项，其余轮次直接复用数组片段再拼接。
+ */
+const turnWorkspaceItemsCache = new WeakMap<
+  TurnRenderUnit,
+  WorkspaceItem[]
+>();
+
+export function workspaceItemsForTurns(
+  turns: readonly TurnRenderUnit[]
+): WorkspaceItem[] {
+  const items: WorkspaceItem[] = [];
+  for (const turn of turns) {
+    let turnItems = turnWorkspaceItemsCache.get(turn);
+    if (!turnItems) {
+      turnItems = [];
+      for (const row of turn.rows) {
+        if (row.kind === "toolCall" || row.kind === "subagent") {
+          turnItems.push(toWorkspaceItem(toToolCardModel(row)));
+        }
+      }
+      turnWorkspaceItemsCache.set(turn, turnItems);
+    }
+    for (const item of turnItems) {
+      items.push(item);
+    }
+  }
+  return items;
 }

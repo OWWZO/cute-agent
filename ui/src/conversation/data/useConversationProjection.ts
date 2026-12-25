@@ -9,7 +9,6 @@ import { normalizeConversationSnapshot } from "../protocol/snapshot";
 import {
   type ConversationRow,
   type ConversationSessionState,
-  compareConversationRows,
   isTerminalRowStatus,
 } from "../protocol/rows";
 import {
@@ -49,9 +48,7 @@ export type ConversationProjectionView = {
   loadTurnRows: (turnId: string) => Promise<void>;
 };
 
-function sortRows(rowsById: Record<string, ConversationRow>): ConversationRow[] {
-  return Object.values(rowsById).sort(compareConversationRows);
-}
+const EMPTY_ROWS: ConversationRow[] = [];
 
 /**
  * 订阅一个会话的展示行。
@@ -148,11 +145,9 @@ export function useConversationProjection(
       });
   }, [enabled, sessionId]);
 
-  const serverRows = useMemo(
-    () => (state ? sortRows(state.rowsById) : []),
-    [state]
-  );
-  const rows = useMemo(() => {
+  // store 已增量维护 sortedRows，这里零排序直接用。
+  const serverRows = state?.sortedRows ?? EMPTY_ROWS;
+  const { rows, streaming } = useMemo(() => {
     const provisional = buildOptimisticRows(
       Object.values(optimistic).filter(
         (command) => command.sessionId === sessionId
@@ -160,24 +155,26 @@ export function useConversationProjection(
       serverRows,
       sessionId
     );
-    return provisional.length
+    const merged = provisional.length
       ? [...serverRows, ...provisional].sort(
           (left, right) => left.orderKey - right.orderKey
         )
       : serverRows;
-  }, [optimistic, serverRows, sessionId]);
+    // 非终态计数由 store 增量维护；乐观行单独判（至多几行）。
+    const isStreaming =
+      (state?.nonTerminalRowCount ?? 0) > 0 ||
+      provisional.some((row) => !isTerminalRowStatus(row.status));
+    return { rows: merged, streaming: isStreaming };
+  }, [optimistic, serverRows, sessionId, state?.nonTerminalRowCount]);
   const turns = useMemo(
     () =>
       buildTurnRenderUnits(rows, {
         cache: turnCacheRef.current,
         revisions: state?.turnRevisions,
         namespace: sessionId,
+        rowsSorted: true,
       }),
     [rows, sessionId, state?.turnRevisions]
-  );
-  const streaming = useMemo(
-    () => rows.some((row) => !isTerminalRowStatus(row.status)),
-    [rows]
   );
   const reload = useCallback(() => {
     resyncSessionConnection(sessionId);

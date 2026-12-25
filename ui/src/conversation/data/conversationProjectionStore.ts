@@ -58,10 +58,24 @@ export type SessionProjectionState = {
   watermark: number;
   status: ConversationRowStatus;
   state: ConversationSessionState | null;
+  /**
+   * 行索引（store 内部可变结构）：增量直接原地更新，不再每帧整表克隆。
+   * 消费方不得用它的引用做 memo 依赖——变化信号是 session 对象本身
+   * 与 `sortedRows` 的新引用。行对象本身仍不可变，变化的行是新对象。
+   */
   rowsById: Record<string, ConversationRow>;
+  /**
+   * 按 compareConversationRows 排序的行数组，store 增量维护
+   * （二分定位替换/插入）。每次行变化提交都是新数组引用，
+   * 未变化的行对象引用稳定。消费方只读，不得原地修改。
+   */
+  sortedRows: ConversationRow[];
+  /** 非终态行数（增量维护），streaming 判定不再每帧全表 some。 */
+  nonTerminalRowCount: number;
   /**
    * 轮次版本号：只有该轮的行真正变化时才递增。
    * 前端渲染层用它判断能否复用上一帧的 TurnRenderUnit 对象。
+   * 与 rowsById 同为 store 内部可变索引，不作 memo 依赖。
    */
   turnRevisions: Record<string, number>;
   hasOlder: boolean;
@@ -143,6 +157,8 @@ export function createEmptySessionProjection(
     status: "COMPLETED",
     state: null,
     rowsById: {},
+    sortedRows: [],
+    nonTerminalRowCount: 0,
     turnRevisions: {},
     hasOlder: false,
     oldestCursor: null,
@@ -171,6 +187,24 @@ function turnIdOf(row: ConversationRow): string {
  * 服务端每次更新都会推进 updatedAt；这三个字段相同即可认为是同一行。
  * 复用对象是前端 memo 和轮次缓存能命中的前提。
  */
+function payloadShallowEqual(a: object, b: object): boolean {
+  if (a === b) {
+    return true;
+  }
+  const aRecord = a as Record<string, unknown>;
+  const bRecord = b as Record<string, unknown>;
+  const aKeys = Object.keys(aRecord);
+  if (aKeys.length !== Object.keys(bRecord).length) {
+    return false;
+  }
+  for (const key of aKeys) {
+    if (aRecord[key] !== bRecord[key]) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function reuseUnchangedRow(
   existing: ConversationRow | undefined,
   incoming: ConversationRow
@@ -182,8 +216,11 @@ function reuseUnchangedRow(
     existing.orderKey === incoming.orderKey &&
     existing.runId === incoming.runId &&
     // 续跑重开时行 status 被终态锁住、updatedAt 也可能同毫秒，
-    // 只比上面三个字段会把 payload 的 RUNNING 重开误判成未变化丢掉。
-    JSON.stringify(existing.payload) === JSON.stringify(incoming.payload)
+    // 只比上面字段会把 payload 的 RUNNING 重开误判成未变化丢掉。
+    // 先浅比（多数未变行 payload 字段是同一批原始值），浅比不过
+    // 再全文 stringify 兜底，避免快照重连时每行两次序列化大 payload。
+    (payloadShallowEqual(existing.payload, incoming.payload) ||
+      JSON.stringify(existing.payload) === JSON.stringify(incoming.payload))
   ) {
     return existing;
   }
@@ -193,10 +230,109 @@ function reuseUnchangedRow(
 export type ConversationDeltaWorkingState = {
   seq: number;
   rowsById: Record<string, ConversationRow>;
+  /** 本批提交要发布的新 sortedRows（调用方传入上一帧数组的浅拷贝）。 */
+  sortedRows: ConversationRow[];
+  nonTerminalRowCount: number;
   status: ConversationRowStatus;
   state: ConversationSessionState | null;
   turnRevisions: Record<string, number>;
 };
+
+function isNonTerminal(row: ConversationRow): boolean {
+  return !isTerminalRowStatus(row.status);
+}
+
+export function countNonTerminalRows(
+  rows: Iterable<ConversationRow>
+): number {
+  let count = 0;
+  for (const row of rows) {
+    if (isNonTerminal(row)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/** 二分找 row 在 sortedRows 中的下标；不存在返回 -1。 */
+function findSortedRowIndex(
+  sortedRows: ConversationRow[],
+  row: ConversationRow
+): number {
+  let low = 0;
+  let high = sortedRows.length - 1;
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    const cmp = compareConversationRows(sortedRows[mid], row);
+    if (cmp === 0) {
+      return sortedRows[mid].rowId === row.rowId ? mid : -1;
+    }
+    if (cmp < 0) {
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return -1;
+}
+
+/** 二分找插入点（保持 compareConversationRows 顺序）。 */
+function sortedInsertIndex(
+  sortedRows: ConversationRow[],
+  row: ConversationRow
+): number {
+  let low = 0;
+  let high = sortedRows.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (compareConversationRows(sortedRows[mid], row) < 0) {
+      low = mid + 1;
+    } else {
+      high = mid;
+    }
+  }
+  return low;
+}
+
+/**
+ * 把一行变化落到 sortedRows + 非终态计数上。
+ * existing 为 undefined 表示新增；next 为 undefined 表示删除。
+ */
+function applySortedRowChange(
+  working: Pick<
+    ConversationDeltaWorkingState,
+    "sortedRows" | "nonTerminalRowCount"
+  >,
+  existing: ConversationRow | undefined,
+  next: ConversationRow | undefined
+): void {
+  if (existing && isNonTerminal(existing)) {
+    working.nonTerminalRowCount -= 1;
+  }
+  if (next && isNonTerminal(next)) {
+    working.nonTerminalRowCount += 1;
+  }
+  if (existing && next && existing.orderKey === next.orderKey) {
+    const index = findSortedRowIndex(working.sortedRows, existing);
+    if (index >= 0) {
+      working.sortedRows[index] = next;
+      return;
+    }
+  }
+  if (existing) {
+    const index = findSortedRowIndex(working.sortedRows, existing);
+    if (index >= 0) {
+      working.sortedRows.splice(index, 1);
+    }
+  }
+  if (next) {
+    working.sortedRows.splice(
+      sortedInsertIndex(working.sortedRows, next),
+      0,
+      next
+    );
+  }
+}
 
 /**
  * 把一条增量落到可变工作副本上。
@@ -222,6 +358,7 @@ export function applyConversationDeltaWork(
     const merged = existing ? mergeRow(existing, row) : row;
     if (merged !== existing) {
       working.rowsById[row.rowId] = merged;
+      applySortedRowChange(working, existing, merged);
       working.turnRevisions[turnIdOf(merged)] = nextTurnRevision();
     }
     working.seq = frame.seq;
@@ -235,28 +372,21 @@ export function applyConversationDeltaWork(
     }
     if (existing.status && isTerminalRowStatus(existing.status)) {
       // 终态行拒绝追加；序号仍前进，避免把一条无害迟到帧当成断流。
-    } else if (delta.text) {
-      if (existing.kind === "assistantText") {
-        working.rowsById[existing.rowId] = {
-          ...existing,
-          updatedAt: frame.sentAt || existing.updatedAt,
-          payload: {
-            ...existing.payload,
-            text: String(existing.payload.text ?? "") + delta.text,
-          },
-        };
-        working.turnRevisions[turnIdOf(existing)] = nextTurnRevision();
-      } else if (existing.kind === "reasoning") {
-        working.rowsById[existing.rowId] = {
-          ...existing,
-          updatedAt: frame.sentAt || existing.updatedAt,
-          payload: {
-            ...existing.payload,
-            text: String(existing.payload.text ?? "") + delta.text,
-          },
-        };
-        working.turnRevisions[turnIdOf(existing)] = nextTurnRevision();
-      }
+    } else if (
+      delta.text &&
+      (existing.kind === "assistantText" || existing.kind === "reasoning")
+    ) {
+      const next = {
+        ...existing,
+        updatedAt: frame.sentAt || existing.updatedAt,
+        payload: {
+          ...existing.payload,
+          text: String(existing.payload.text ?? "") + delta.text,
+        },
+      } as ConversationRow;
+      working.rowsById[existing.rowId] = next;
+      applySortedRowChange(working, existing, next);
+      working.turnRevisions[turnIdOf(existing)] = nextTurnRevision();
     }
     working.seq = frame.seq;
     return true;
@@ -276,11 +406,13 @@ export function applyConversationDeltaWork(
         !isTerminalRowStatus(incoming)
       )
     ) {
-      working.rowsById[existing.rowId] = {
+      const next = {
         ...existing,
         status: incoming,
         updatedAt: frame.sentAt || existing.updatedAt,
       };
+      working.rowsById[existing.rowId] = next;
+      applySortedRowChange(working, existing, next);
       working.turnRevisions[turnIdOf(existing)] = nextTurnRevision();
       if (
         existing.rowId.startsWith("turn:") &&
@@ -304,6 +436,7 @@ export function applyConversationDeltaWork(
     const existing = working.rowsById[delta.rowId];
     delete working.rowsById[delta.rowId];
     if (existing) {
+      applySortedRowChange(working, existing, undefined);
       working.turnRevisions[turnIdOf(existing)] = nextTurnRevision();
     }
   }
@@ -418,12 +551,19 @@ function evictInactiveSessions(
   sessions: Record<string, SessionProjectionState>;
   evicted: string[];
 } {
+  // 每帧提交都会走到这里：先计数，未超限直接返回，不做 filter+sort。
+  let inactiveCount = 0;
+  for (const session of Object.values(sessions)) {
+    if (session.activeConsumers <= 0) {
+      inactiveCount += 1;
+    }
+  }
+  if (inactiveCount <= MAX_INACTIVE_SESSION_PROJECTIONS) {
+    return { sessions, evicted: [] };
+  }
   const inactive = Object.values(sessions)
     .filter((session) => session.activeConsumers <= 0)
     .sort((left, right) => left.lastAccessAt - right.lastAccessAt);
-  if (inactive.length <= MAX_INACTIVE_SESSION_PROJECTIONS) {
-    return { sessions, evicted: [] };
-  }
   const next = { ...sessions };
   const removeCount = inactive.length - MAX_INACTIVE_SESSION_PROJECTIONS;
   const evicted: string[] = [];
@@ -438,6 +578,17 @@ function pruneOptimisticCommands(
   optimistic: Record<string, OptimisticCommand>,
   evictedSessionIds: string[]
 ): Record<string, OptimisticCommand> {
+  if (evictedSessionIds.length === 0) {
+    let hasAny = false;
+    for (const commandId in optimistic) {
+      void commandId;
+      hasAny = true;
+      break;
+    }
+    if (!hasAny) {
+      return optimistic;
+    }
+  }
   const now = Date.now();
   const evicted = new Set(evictedSessionIds);
   const localPendingBySession = new Map<string, Set<string>>();
@@ -491,7 +642,8 @@ export const useConversationProjectionStore =
           return state;
         }
         const rowsById: Record<string, ConversationRow> = {};
-        const turnRevisions = { ...(current?.turnRevisions ?? {}) };
+        // turnRevisions 是 store 内部可变索引，原地递增即可，不整表克隆。
+        const turnRevisions = current?.turnRevisions ?? {};
         let minOrderKey = Number.POSITIVE_INFINITY;
         for (const raw of snapshot.rows) {
           const incoming = normalizeConversationRow(raw);
@@ -526,6 +678,7 @@ export const useConversationProjectionStore =
             oldestCursor = current.oldestCursor;
           }
         }
+        const snapshotSortedRows = sortedRows(rowsById);
         const eviction = evictInactiveSessions({
           ...state.sessions,
           [sessionId]: {
@@ -537,6 +690,8 @@ export const useConversationProjectionStore =
             status: snapshot.status,
             state: snapshot.state ?? null,
             rowsById,
+            sortedRows: snapshotSortedRows,
+            nonTerminalRowCount: countNonTerminalRows(snapshotSortedRows),
             turnRevisions,
             hasOlder: snapshot.hasOlder,
             oldestCursor,
@@ -550,7 +705,7 @@ export const useConversationProjectionStore =
             reconcileOptimisticCommands(
               state.optimistic,
               sessionId,
-              Object.values(rowsById),
+              snapshotSortedRows,
               snapshot.state ?? null
             ),
             eviction.evicted
@@ -581,12 +736,16 @@ export const useConversationProjectionStore =
       ) {
         return false;
       }
+      // rowsById / turnRevisions 原地更新（内部索引），sortedRows 浅拷贝
+      // 一份新数组发布变化；不再每帧整表克隆两个 Record。
       const working: ConversationDeltaWorkingState = {
         seq: current.seq,
-        rowsById: { ...current.rowsById },
+        rowsById: current.rowsById,
+        sortedRows: current.sortedRows.slice(),
+        nonTerminalRowCount: current.nonTerminalRowCount,
         status: current.status,
         state: current.state,
-        turnRevisions: { ...current.turnRevisions },
+        turnRevisions: current.turnRevisions,
       };
       if (!applyConversationDeltaWork(working, frame, delta)) {
         return false;
@@ -600,6 +759,8 @@ export const useConversationProjectionStore =
             seq: working.seq,
             watermark: Math.max(current.watermark, working.seq),
             rowsById: working.rowsById,
+            sortedRows: working.sortedRows,
+            nonTerminalRowCount: working.nonTerminalRowCount,
             status: working.status,
             state: working.state,
             turnRevisions: working.turnRevisions,
@@ -611,7 +772,7 @@ export const useConversationProjectionStore =
             reconcileOptimisticCommands(
               state.optimistic,
               sessionId,
-              Object.values(working.rowsById),
+              working.sortedRows,
               working.state
             ),
             eviction.evicted
@@ -637,13 +798,46 @@ export const useConversationProjectionStore =
       }
       const working: ConversationDeltaWorkingState = {
         seq: current.seq,
-        rowsById: { ...current.rowsById },
+        rowsById: current.rowsById,
+        sortedRows: current.sortedRows.slice(),
+        nonTerminalRowCount: current.nonTerminalRowCount,
         status: current.status,
         state: current.state,
-        turnRevisions: { ...current.turnRevisions },
+        turnRevisions: current.turnRevisions,
       };
-      let applied = 0;
+      // 同一批次内连续 appendText 到同一行先合并文本再落行：
+      // 原实现每条都拼一次全文（k 条 = k 次 O(正文) 拷贝 + k 个行对象），
+      // 中间状态本就不会被渲染。序号按条数推进，失败语义不变：
+      // 行不存在时整组失败、已应用前缀保留。
+      type MergedItem = {
+        frame: ConversationFrame;
+        delta: ConversationDelta;
+        seqSpan: number;
+      };
+      const mergedItems: MergedItem[] = [];
       for (const item of items) {
+        const previous = mergedItems[mergedItems.length - 1];
+        if (
+          previous &&
+          previous.delta.op === "appendText" &&
+          item.delta.op === "appendText" &&
+          previous.delta.rowId &&
+          previous.delta.rowId === item.delta.rowId &&
+          item.frame.seq === previous.frame.seq + previous.seqSpan &&
+          item.frame.logEpoch === previous.frame.logEpoch
+        ) {
+          previous.delta = {
+            ...previous.delta,
+            text: (previous.delta.text ?? "") + (item.delta.text ?? ""),
+          };
+          previous.frame = { ...previous.frame, sentAt: item.frame.sentAt };
+          previous.seqSpan += 1;
+          continue;
+        }
+        mergedItems.push({ frame: item.frame, delta: item.delta, seqSpan: 1 });
+      }
+      let applied = 0;
+      for (const item of mergedItems) {
         if (
           current.logEpoch &&
           item.frame.logEpoch &&
@@ -654,7 +848,8 @@ export const useConversationProjectionStore =
         if (!applyConversationDeltaWork(working, item.frame, item.delta)) {
           break;
         }
-        applied += 1;
+        working.seq += item.seqSpan - 1;
+        applied += item.seqSpan;
       }
       if (applied === 0) {
         return false;
@@ -668,6 +863,8 @@ export const useConversationProjectionStore =
             seq: working.seq,
             watermark: Math.max(current.watermark, working.seq),
             rowsById: working.rowsById,
+            sortedRows: working.sortedRows,
+            nonTerminalRowCount: working.nonTerminalRowCount,
             status: working.status,
             state: working.state,
             turnRevisions: working.turnRevisions,
@@ -679,7 +876,7 @@ export const useConversationProjectionStore =
             reconcileOptimisticCommands(
               state.optimistic,
               sessionId,
-              Object.values(working.rowsById),
+              working.sortedRows,
               working.state
             ),
             eviction.evicted
@@ -711,14 +908,40 @@ export const useConversationProjectionStore =
         if (!current) {
           return state;
         }
-        const rowsById = { ...current.rowsById };
-        const turnRevisions = { ...current.turnRevisions };
+        const rowsById = current.rowsById;
+        const turnRevisions = current.turnRevisions;
+        const added: ConversationRow[] = [];
         for (const raw of snapshot.rows) {
           const row = normalizeConversationRow(raw);
           // 同 rowId 以现有行为准：实时状态永远比历史页新。
           if (row && !rowsById[row.rowId]) {
             rowsById[row.rowId] = row;
+            added.push(row);
             turnRevisions[turnIdOf(row)] = nextTurnRevision();
+          }
+        }
+        // 更早页与现有行归并排序，不整表重排。
+        added.sort(compareConversationRows);
+        const mergedSorted: ConversationRow[] = [];
+        let existingIndex = 0;
+        let addedIndex = 0;
+        while (
+          existingIndex < current.sortedRows.length ||
+          addedIndex < added.length
+        ) {
+          if (
+            addedIndex >= added.length ||
+            (existingIndex < current.sortedRows.length &&
+              compareConversationRows(
+                current.sortedRows[existingIndex],
+                added[addedIndex]
+              ) <= 0)
+          ) {
+            mergedSorted.push(current.sortedRows[existingIndex]);
+            existingIndex += 1;
+          } else {
+            mergedSorted.push(added[addedIndex]);
+            addedIndex += 1;
           }
         }
         const eviction = evictInactiveSessions({
@@ -726,6 +949,9 @@ export const useConversationProjectionStore =
           [sessionId]: {
             ...current,
             rowsById,
+            sortedRows: mergedSorted,
+            nonTerminalRowCount:
+              current.nonTerminalRowCount + countNonTerminalRows(added),
             turnRevisions,
             hasOlder: snapshot.hasOlder,
             oldestCursor: snapshot.hasOlder
@@ -749,8 +975,12 @@ export const useConversationProjectionStore =
       if (!current) {
         return;
       }
-      const rowsById = { ...current.rowsById };
-      const turnRevisions = { ...current.turnRevisions };
+      const rowsById = current.rowsById;
+      const turnRevisions = current.turnRevisions;
+      const working = {
+        sortedRows: current.sortedRows.slice(),
+        nonTerminalRowCount: current.nonTerminalRowCount,
+      };
       let changed = false;
       for (const raw of incomingRows) {
         const incoming = normalizeConversationRow(raw);
@@ -765,6 +995,7 @@ export const useConversationProjectionStore =
           continue;
         }
         rowsById[row.rowId] = row;
+        applySortedRowChange(working, existing, row);
         turnRevisions[turnIdOf(row)] = nextTurnRevision();
         changed = true;
       }
@@ -777,6 +1008,8 @@ export const useConversationProjectionStore =
           [sessionId]: {
             ...current,
             rowsById,
+            sortedRows: working.sortedRows,
+            nonTerminalRowCount: working.nonTerminalRowCount,
             turnRevisions,
             lastAccessAt: nextAccessAt(),
           },
@@ -938,5 +1171,5 @@ export function selectSessionProjection(
 
 export function selectSessionRows(sessionId: string): ConversationRow[] {
   const state = useConversationProjectionStore.getState().sessions[sessionId];
-  return state ? sortedRows(state.rowsById) : [];
+  return state ? state.sortedRows : [];
 }

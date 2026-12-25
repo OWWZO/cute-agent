@@ -581,10 +581,8 @@ function buildStoreSnapshotFrame(sessionId: string): unknown | null {
   if (!session?.logEpoch) {
     return null;
   }
-  const rows = Object.values(session.rowsById).sort(
-    (left, right) =>
-      left.orderKey - right.orderKey || left.rowId.localeCompare(right.rowId)
-  );
+  // store 已增量维护排序，直接用（顺序与原 sort 一致）。
+  const rows = session.sortedRows;
   if (rows.length === 0) {
     return null;
   }

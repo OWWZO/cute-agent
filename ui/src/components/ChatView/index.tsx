@@ -32,6 +32,7 @@ import {
 import {
   mergeWorkspaceItems,
   toWorkspaceItem,
+  workspaceItemsForTurns,
   type WorkspaceItem,
 } from "@/conversation/render/workspaceItem";
 import {
@@ -731,18 +732,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
    *
    * <p>Agent tab、右侧面板、自动跟随、问数阶段都从这里取，不再有第二套任务树。</p>
    */
-  const workspaceItems = useMemo(() => {
-    const items: WorkspaceItem[] = [];
-    for (const turn of mainProjection.turns) {
-      for (const row of turn.rows) {
-        if (row.kind !== "toolCall" && row.kind !== "subagent") {
-          continue;
-        }
-        items.push(toWorkspaceItem(toToolCardModel(row)));
-      }
-    }
-    return items;
-  }, [mainProjection.turns]);
+  const workspaceItems = useMemo(
+    () => workspaceItemsForTurns(mainProjection.turns),
+    [mainProjection.turns]
+  );
   const workspaceStreamTask = workspaceItems.at(-1);
   /** 当前（最后一）轮的工具行 id：自动跟随只认本轮任务，旧轮不抢面板。 */
   const currentTurnTaskKeys = useMemo(() => {

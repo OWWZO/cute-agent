@@ -2,6 +2,7 @@ import {
   type ConversationDeltaWorkingState,
   type SessionProjectionState,
   applyConversationDeltaWork,
+  countNonTerminalRows,
   createEmptySessionProjection,
 } from "../data/conversationProjectionStore";
 import type { ConversationProjectionView } from "../data/useConversationProjection";
@@ -9,7 +10,6 @@ import type { ConversationFrame } from "../protocol/delta";
 import {
   type ConversationRow,
   compareConversationRows,
-  isTerminalRowStatus,
 } from "../protocol/rows";
 import { buildTurnRenderUnits } from "../render/buildTurnRenderUnits";
 import type { ReplayTimelineEvent } from "./replayScript";
@@ -43,6 +43,8 @@ export function applyReplayEventToState(
     const working: ConversationDeltaWorkingState = {
       seq: current.seq,
       rowsById: { ...current.rowsById },
+      sortedRows: current.sortedRows.slice(),
+      nonTerminalRowCount: current.nonTerminalRowCount,
       status: current.status,
       state: current.state,
       turnRevisions: { ...current.turnRevisions },
@@ -67,6 +69,8 @@ export function applyReplayEventToState(
       status: working.status,
       state: working.state,
       rowsById: working.rowsById,
+      sortedRows: working.sortedRows,
+      nonTerminalRowCount: working.nonTerminalRowCount,
       turnRevisions: working.turnRevisions,
       lastAccessAt: Date.now(),
     };
@@ -79,6 +83,7 @@ export function applyReplayEventToState(
     const turnId = row.turnId || row.runId || "turn:unknown";
     turnRevisions[turnId] = nextRevision(turnRevisions[turnId]);
   }
+  const sortedRows = Object.values(rowsById).sort(compareConversationRows);
   return {
     ...current,
     seq: current.seq + 1,
@@ -86,6 +91,8 @@ export function applyReplayEventToState(
     status: event.snapshot.status,
     state: event.snapshot.state ?? current.state,
     rowsById,
+    sortedRows,
+    nonTerminalRowCount: countNonTerminalRows(sortedRows),
     turnRevisions,
     latestRequestId:
       event.snapshot.latestRequestId ?? current.latestRequestId,
@@ -97,10 +104,11 @@ export function buildReplayProjectionView(
   sessionId: string,
   state: SessionProjectionState
 ): ConversationProjectionView {
-  const rows = Object.values(state.rowsById).sort(compareConversationRows);
+  const rows = state.sortedRows;
   const turns = buildTurnRenderUnits(rows, {
     revisions: state.turnRevisions,
     namespace: `replay:${sessionId}`,
+    rowsSorted: true,
   });
   return {
     sessionId,
@@ -110,7 +118,7 @@ export function buildReplayProjectionView(
     sessionState: state.state,
     ready: true,
     hasRows: rows.length > 0,
-    streaming: rows.some((row) => !isTerminalRowStatus(row.status)),
+    streaming: state.nonTerminalRowCount > 0,
     connection: "live",
     error: null,
     hasOlder: false,

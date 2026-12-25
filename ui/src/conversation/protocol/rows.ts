@@ -2010,9 +2010,19 @@ function normalizeBreakdown(value: unknown): ConversationContextUsageBreakdownIt
  * 未知 kind 降级为 systemNotice，并保留原始 kind 供排障；
  * 未知状态按 RUNNING 处理（宁可显示进行中，也不伪造成成功）。
  */
+/**
+ * 已归一化行品牌：快照先经 normalizeConversationSnapshot 逐行归一化，
+ * store 落行时再归一化一遍是纯浪费（长会话重连时数千行 × payload
+ * 深拷贝）。行对象不可变，品牌命中直接返回原对象。
+ */
+const normalizedRows = new WeakSet<object>();
+
 export function normalizeConversationRow(raw: unknown): ConversationRow | null {
   if (!raw || typeof raw !== "object") {
     return null;
+  }
+  if (normalizedRows.has(raw)) {
+    return raw as ConversationRow;
   }
   const source = raw as Record<string, unknown>;
   const rowId = typeof source.rowId === "string" ? source.rowId : "";
@@ -2048,7 +2058,9 @@ export function normalizeConversationRow(raw: unknown): ConversationRow | null {
     createdAt: typeof source.createdAt === "string" ? source.createdAt : "",
     updatedAt: typeof source.updatedAt === "string" ? source.updatedAt : "",
   };
-  return { ...base, kind, payload } as ConversationRow;
+  const row = { ...base, kind, payload } as ConversationRow;
+  normalizedRows.add(row);
+  return row;
 }
 
 /**
