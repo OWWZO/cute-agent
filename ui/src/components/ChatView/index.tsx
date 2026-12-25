@@ -2974,14 +2974,17 @@ const ChatView: CuteType.FC<Props> = (props) => {
               {emptyText}
             </div>
           )}
-          {/* 月相单点规则（问题 3）：只在首帧无任何轮次内容时出现，
-              承担品牌等待感；一旦有轮次，中段只留轮次状态行主声部。
-              MoonSpinner 本身不删不换（§0.1）。 */}
+          {/* 月相等待位（王指定个人印记，不删不换普通 Spinner）：
+              首帧无轮次时在这里出现；有轮次运行中时在轮次列表尾部
+              尾随出现（见下方 VirtualizedTurnList 之后），两分支互斥、
+              同一时刻只出现一处。2026-12-24 动效批次 A-1 曾把尾随
+              那处撤掉只留首帧，运行中月相消失，2026-12-25 恢复。 */}
           {loading ? (
             <div
               className="mt-3 flex items-center gap-2 pl-1 text-text-muted"
               role="status"
               aria-live="polite"
+              data-testid="moon-spinner-waiting"
             >
               <MoonSpinner label="正在等待回复…" />
             </div>
@@ -3059,6 +3062,21 @@ const ChatView: CuteType.FC<Props> = (props) => {
             ) : null
           }
         />
+        {/* 运行中月相等待位：工具执行/思考等待期间尾随在轮次列表
+            之后（历史形态，550f879a7 两处等待态之一）。轮次状态行
+            的 AnimatedOrb 平文行是品牌位、保持不动，月相不与之
+            互换；loading 认账本派生 runPresenceActive，终答落账
+            同帧撤下。 */}
+        {loading ? (
+          <div
+            className="mt-3 flex items-center gap-2 pl-1 text-text-muted"
+            role="status"
+            aria-live="polite"
+            data-testid="moon-spinner-waiting"
+          >
+            <MoonSpinner label="正在等待回复…" />
+          </div>
+        ) : null}
       </>
     );
   };
