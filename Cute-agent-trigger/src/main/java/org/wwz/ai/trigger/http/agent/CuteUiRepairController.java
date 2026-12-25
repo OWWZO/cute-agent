@@ -1,5 +1,7 @@
 package org.wwz.ai.trigger.http.agent;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,6 +24,8 @@ import java.util.Map;
 @RequestMapping("/api/agent/cuteui")
 public class CuteUiRepairController {
 
+    private static final Logger log = LoggerFactory.getLogger(CuteUiRepairController.class);
+
     private final CuteUiRepairApplicationService repairService;
 
     public CuteUiRepairController(CuteUiRepairApplicationService repairService) {
@@ -34,6 +38,9 @@ public class CuteUiRepairController {
         List<CuteUiRepairApplicationService.Diagnostic> diagnostics = parseDiagnostics(body == null ? null : body.get("diagnostics"));
         String feedback = body == null ? null : asString(body.get("feedback"));
         CuteUiRepairApplicationService.Result result = repairService.repair(source, diagnostics, feedback);
+        // 只记状态与诊断条数不记源码：修复是否真调用、是否 disabled 要能在日志里核对。
+        log.info("cuteui repair status={} diagnostics={} blocks={}",
+                result.status(), diagnostics.size(), result.blocks().size());
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("status", result.status());
