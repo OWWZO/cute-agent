@@ -63,7 +63,7 @@ Cute UI 让模型在回答里输出 `cute-ui` 围栏中的同步 JavaScript + JS
 ## JS Autofix
 
 - 入口：`POST /api/agent/cuteui/repair`，与旧 OpenUI 修复接口隔离。
-- 开关：`CUTE_UI_REPAIR_ENABLED=true`（默认关闭）。
+- 开关：`CUTE_UI_REPAIR_ENABLED`（默认开启，cute-ui 是默认主链路；关闭设 `false`，关闭时前端显式呈现「自动修复未启用」而不是静默吞掉失败）。
 - 前端只对可修复的编译/校验/运行时诊断发请求；单轮请求有超时，前端修复总预算 45 秒，最多 2 轮。
 - 后端对相同源码、诊断和反馈的内容做最多 128 条的 LRU 缓存，只缓存成功的修复结果。
 - 前端验收通过后把 SEARCH/REPLACE 意图写入 `ai_agent_cuteui_repair_intent`：

@@ -5,6 +5,13 @@ description: Build and review reliable openui-lang interactive interfaces. Use w
 
 # Reliable OpenUI Interfaces
 
+## Protocol first（协议先行）
+
+先看系统提示词里注入的是哪套界面协议，两套不要混用：
+
+- 系统提示词是 **cute-ui**（JS `function Block()` + ` ```cute-ui ` 围栏）时，本技能下面的 openui-lang 规则（`root = ...`、`$variable`、`@ToAssistant`、openui 标记行）**全部不适用**，不要输出 openui-lang 程序。只借用可靠性原则：每个控件必须有可见反馈、每个状态必须被渲染读取、提交必须带上表单值。输出必须是 ` ```cute-ui ` 围栏里的 JS `Block()`，组件契约以系统提示词核心组件 + `get_ui_components` 查询结果为准；查不到概念组件时用核心组件拼（待办 = Checkbox + Text，进度 = MetricCard / Slider），不要因为查不到就放弃输出界面块，更不要在没有输出围栏块时声称界面已生成。
+- 系统提示词是 **openui-lang** 时，才按下面的规则写。
+
 Design the interface around a small, explicit state model and verify every interactive control before presenting it.
 
 ## Core rules

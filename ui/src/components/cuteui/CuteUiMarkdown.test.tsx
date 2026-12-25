@@ -377,4 +377,88 @@ function Block() {
 
     await act(async () => root.unmount());
   });
+
+  it('shows an explicit failure when backend repair is disabled', async () => {
+    repairCuteUiSource.mockResolvedValue({ status: 'disabled', blocks: [] });
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const content = `\`\`\`cute-ui
+function Block() {
+  useEffect(() => {}, []);
+  return <Button>修不好</Button>;
+}
+\`\`\`
+`;
+
+    await act(async () => {
+      root.render(
+        <CuteUiMarkdown
+          content={content}
+          sessionId="session-repair-disabled"
+          messageId="message-repair-disabled"
+        />,
+      );
+    });
+    await waitFor(() => {
+      expect(container.textContent).toContain('自动修复未启用');
+      expect(container.querySelector('[data-cute-error="message"]')).not.toBeNull();
+    });
+    expect(repairCuteUiSource).toHaveBeenCalled();
+
+    await act(async () => root.unmount());
+  });
+
+  it('shows budget exhaustion after two unsuccessful repair attempts', async () => {
+    repairCuteUiSource.mockResolvedValue({ status: 'intent_empty', blocks: [] });
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const content = `\`\`\`cute-ui
+function Block() {
+  useEffect(() => {}, []);
+  return <Button>还是修不好</Button>;
+}
+\`\`\`
+`;
+
+    await act(async () => {
+      root.render(
+        <CuteUiMarkdown
+          content={content}
+          sessionId="session-repair-exhausted"
+          messageId="message-repair-exhausted"
+        />,
+      );
+    });
+    await waitFor(() => {
+      expect(container.textContent).toContain('修复预算已耗尽');
+    });
+    expect(repairCuteUiSource).toHaveBeenCalledTimes(2);
+
+    await act(async () => root.unmount());
+  });
+
+  it('shows an explicit failure for an empty final fence instead of preparing forever', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const content = '```cute-ui\n\n```\n';
+
+    await act(async () => {
+      root.render(
+        <CuteUiMarkdown
+          content={content}
+          sessionId="session-empty"
+          messageId="message-empty"
+        />,
+      );
+    });
+    await waitFor(() => {
+      expect(container.querySelector('[data-cute-error]')).not.toBeNull();
+      expect(container.textContent).not.toContain('正在准备界面');
+    });
+
+    await act(async () => root.unmount());
+  });
 });

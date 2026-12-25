@@ -81,6 +81,8 @@ function SourceBlock({
   const [runtimeDiagnostics, setRuntimeDiagnostics] = useState<SandboxDiagnostic[]>([]);
   const [patched, setPatched] = useState<{ base: string; source: string } | null>(null);
   const [repairing, setRepairing] = useState(false);
+  // 自动修复的终局失败原因（未启用/请求失败/预算耗尽）；失败必须显式呈现，不能被吞。
+  const [repairFailure, setRepairFailure] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
   const [replayCheckedFor, setReplayCheckedFor] = useState<string | null>(null);
   const repairCountRef = useRef(0);
@@ -97,6 +99,7 @@ function SourceBlock({
   useEffect(() => {
     repairCountRef.current = 0;
     attemptedRepairsRef.current.clear();
+    setRepairFailure(null);
     setPatched(null);
     setReplayCheckedFor(null);
     setRuntimeDiagnostics([]);
@@ -149,25 +152,35 @@ function SourceBlock({
   }, [blockId, workingCode, final, scheduler, code, replayCheckedFor, sessionId, messageId]);
 
   useEffect(() => {
-    if (!final || repairCountRef.current >= 2) return;
-    if (diagnostics.some((diagnostic) => diagnostic.errorType === 'limit')) return;
+    if (!final) return;
     const combined = [
       ...compileDiagnosticsForRepair(diagnostics),
       ...runtimeDiagnosticsForRepair(runtimeDiagnostics),
     ];
     if (combined.length === 0) return;
+    if (diagnostics.some((diagnostic) => diagnostic.errorType === 'limit')) {
+      setRepairFailure('界面源码超过上限，自动修复不处理这类问题');
+      return;
+    }
+    if (repairCountRef.current >= 2) {
+      setRepairFailure('自动修复已尝试 2 次仍未成功，修复预算已耗尽');
+      return;
+    }
     const repairKey = `${fnv1a(workingCode)}:${combined
       .map((diagnostic) => `${diagnostic.phase}:${diagnostic.errorType}:${diagnostic.message}`)
       .join('|')}`;
-    if (attemptedRepairsRef.current.has(repairKey)) return;
-    attemptedRepairsRef.current.add(repairKey);
+    const attemptedRepairs = attemptedRepairsRef.current;
+    if (attemptedRepairs.has(repairKey)) return;
+    attemptedRepairs.add(repairKey);
 
     const controller = new AbortController();
-    const budgetTimer = window.setTimeout(
-      () => controller.abort('repair budget exceeded'),
-      MAX_CUTEUI_REPAIR_BUDGET_MS,
-    );
+    let budgetExceeded = false;
+    const budgetTimer = window.setTimeout(() => {
+      budgetExceeded = true;
+      controller.abort('repair budget exceeded');
+    }, MAX_CUTEUI_REPAIR_BUDGET_MS);
     setRepairing(true);
+    setRepairFailure(null);
     const run = async () => {
       let feedback: string | undefined;
       while (repairCountRef.current < 2 && !controller.signal.aborted) {
@@ -176,8 +189,24 @@ function SourceBlock({
           feedback,
           signal: controller.signal,
         });
-        if (controller.signal.aborted) return;
-        if (response.status === 'disabled' || response.status === 'error') return;
+        if (controller.signal.aborted) {
+          if (budgetExceeded) {
+            setRepairFailure(
+              `自动修复超过 ${Math.round(MAX_CUTEUI_REPAIR_BUDGET_MS / 1000)} 秒预算，已停止修复`,
+            );
+          }
+          return;
+        }
+        if (response.status === 'disabled') {
+          setRepairFailure('自动修复未启用（后端 cuteui repair 开关关闭），界面未能自动修复');
+          return;
+        }
+        if (response.status === 'error') {
+          setRepairFailure(
+            `自动修复请求失败${response.message ? `：${response.message}` : ''}`,
+          );
+          return;
+        }
         if (response.status !== 'intent_ok' || response.blocks.length === 0) {
           feedback = response.message ?? '没有返回可用的 SEARCH/REPLACE 块';
           continue;
@@ -186,6 +215,7 @@ function SourceBlock({
         if (applied.failures.length === 0 && applied.source !== workingCode) {
           setDiagnostics([]);
           setRuntimeDiagnostics([]);
+          setRepairFailure(null);
           setPatched({ base: code, source: applied.source });
           if (sessionId && messageId) {
             void sha256Hex(code)
@@ -207,14 +237,22 @@ function SourceBlock({
           ? `补丁校验失败: ${applied.failures.map((failure) => `#${failure.index} ${failure.reason}`).join(', ')}`
           : '补丁没有改变源码';
       }
+      if (!controller.signal.aborted) {
+        setRepairFailure(
+          `自动修复已尝试 ${repairCountRef.current} 次仍未成功，修复预算已耗尽${feedback ? `（${feedback}）` : ''}`,
+        );
+      }
     };
     void run().finally(() => {
       window.clearTimeout(budgetTimer);
-      if (!controller.signal.aborted) setRepairing(false);
+      if (!controller.signal.aborted || budgetExceeded) setRepairing(false);
     });
     return () => {
       window.clearTimeout(budgetTimer);
       controller.abort();
+      // 本次尝试被依赖变化掐断时释放 key，让新一轮 effect 能重新发起修复，
+      // 而不是把「已尝试」标记留下来把修复永久吞掉。
+      attemptedRepairs.delete(repairKey);
       setRepairing(false);
     };
   }, [code, diagnostics, final, runtimeDiagnostics, workingCode, sessionId, messageId]);
@@ -239,6 +277,15 @@ function SourceBlock({
             </div>
           </details>
         ) : null}
+        {repairing || repairFailure ? (
+          <div
+            className="my-2 text-xs text-warning"
+            role="status"
+            data-cute-repair-status={repairing ? 'repairing' : 'failed'}
+          >
+            {repairing ? '界面有问题，正在自动修复…' : repairFailure}
+          </div>
+        ) : null}
       </>
     );
   }
@@ -246,6 +293,21 @@ function SourceBlock({
   if (!checked) return null;
 
   if (diagnostics.length === 0) {
+    // 已定版却没有编译产物也没有诊断（空围栏、调度被丢弃等）是确定失败，
+    // 不能永远停在「正在准备界面…」把失败吞掉。
+    if (final && !repairing) {
+      return (
+        <div
+          className="my-3 rounded-lg border border-warning-bd bg-warning-soft p-3"
+          role="alert"
+          data-cute-error="empty"
+        >
+          <div className="text-ui-sm text-warning">
+            {repairFailure ?? '界面暂时无法显示：没有生成可渲染的界面代码'}
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="my-3 text-xs text-chat-text-soft" aria-live="polite">
         {repairing ? '界面有问题，正在自动修复…' : '正在准备界面…'}
@@ -260,7 +322,9 @@ function SourceBlock({
       data-cute-error="message"
     >
       <div className="text-ui-sm text-warning">
-        {repairing ? '界面有问题，正在自动修复…' : '界面暂时无法显示'}
+        {repairing
+          ? '界面有问题，正在自动修复…'
+          : (repairFailure ?? '界面暂时无法显示')}
       </div>
       <details className="mt-2 text-xs text-chat-text-soft">
         <summary className="cursor-pointer select-none">查看诊断与原始代码</summary>

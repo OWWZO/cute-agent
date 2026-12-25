@@ -71,9 +71,12 @@ function Block() {
 }
 \`\`\`
 
-## 扩展组件
+## 扩展组件与交付纪律
 
-不在上面列表里的扩展组件，先用 \`get_ui_components\` 工具查询组件契约再使用；没查到的组件不要写。`;
+- 不在上面列表里的扩展组件，先用 \`get_ui_components\` 工具查询组件契约再使用；query 可以用英文概念词（progress / todo / table / form / chart / list / button / input）或中文概念词（进度 / 待办 / 表格 / 表单 / 图表 / 列表 / 按钮 / 输入）。
+- 没查到的组件不要臆造，但查不到某个概念组件不等于做不了界面：改用核心组件拼。待办清单用 Checkbox + Text + Stack，进度用 MetricCard / Slider / Text，数据表格用 Table，表单用 Input / Select / Button，图表先查扩展目录、查不到用 Table 或 MetricCard 呈现数据。
+- 界面只有围栏块本身才算数：声称「已生成卡片 / 界面」之前，本条回答里必须真的有 \`\`\`cute-ui 围栏块；没有输出围栏块就明说没生成，不要声称已生成。
+- 工具查询失败或查不到时也一样：要么用核心组件拼出围栏块，要么明说失败原因，不许只给文字结论假装界面已交付。`;
 }
 
 export const CUTEUI_PROMPT_V1 = buildCuteUiPrompt();
