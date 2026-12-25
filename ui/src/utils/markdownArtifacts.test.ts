@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  IncrementalMarkdownArtifactRewriter,
   isAbsoluteOrSpecialMarkdownUrl,
   normalizeMarkdownArtifactRef,
   resolveMarkdownArtifactHref,
@@ -585,5 +586,61 @@ describe("rewriteMarkdownArtifactRefs 性能", () => {
     const elapsed = performance.now() - startedAt;
 
     expect(elapsed).toBeLessThan(60);
+  });
+});
+
+describe("IncrementalMarkdownArtifactRewriter", () => {
+  it("逐段追加时与全量改写一致，且只改写尾部", () => {
+    const files = Array.from({ length: 20 }, (_, index) =>
+      sampleFile(
+        `report-${index}.md`,
+        `https://cdn.example.com/report-${index}.md`,
+        { relativePath: `out/report-${index}.md` }
+      )
+    );
+    const doc = Array.from({ length: 40 }, (_, i) =>
+      [
+        `## 小节 ${i}`,
+        "",
+        `正文引用 out/report-${i % 20}.md 与 [报告](out/report-${(i + 1) % 20}.md)，外链 https://example.com/${i}，行内代码 \`x${i}\`。`.repeat(2),
+        "",
+        "```ts",
+        `const v${i} = "out/report-0.md";`,
+        "```",
+        "",
+      ].join("\n")
+    ).join("\n");
+    const rewriter = new IncrementalMarkdownArtifactRewriter();
+    let content = "";
+    for (const chunk of doc.match(/[\s\S]{1,900}/g) ?? []) {
+      content += chunk;
+      expect(
+        rewriter.rewrite(content, files, undefined, { sessionId: "s1" })
+      ).toBe(
+        rewriteMarkdownArtifactRefs(content, files, undefined, {
+          sessionId: "s1",
+        })
+      );
+    }
+    expect(content.length).toBeGreaterThan(6000);
+    expect(rewriter.lastRewrittenChars).toBeLessThan(content.length / 2);
+  });
+
+  it("产物表变化时全量重算", () => {
+    const rewriter = new IncrementalMarkdownArtifactRewriter();
+    const content = "参见 out/report-0.md。\n\n".repeat(400);
+    const filesA = [
+      sampleFile("report-0.md", "https://cdn.example.com/a.md", {
+        relativePath: "out/report-0.md",
+      }),
+    ];
+    const filesB = [
+      sampleFile("report-0.md", "https://cdn.example.com/b.md", {
+        relativePath: "out/report-0.md",
+      }),
+    ];
+    expect(rewriter.rewrite(content, filesA)).toContain("a.md");
+    expect(rewriter.rewrite(content, filesB)).toContain("b.md");
+    expect(rewriter.lastRewrittenChars).toBe(content.length);
   });
 });

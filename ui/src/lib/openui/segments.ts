@@ -184,6 +184,31 @@ function splitLines(raw: string): { lines: string[]; trailingNewline: boolean } 
 }
 
 export function splitOpenUiSegments(raw: string): Segment[] {
+  // 快速路径：绝大多数回复没有 OpenUI 块。无 marker、无 openui 围栏、
+  // 末行也不是半截 marker/围栏时，整段就是一个 markdown segment，
+  // 不再逐行 split + 正则扫描全文（40KB 正文实测约 0.5ms/帧）。
+  // 语义与慢路径一致：去掉恰好一个尾随换行、剥 \r、纯空白返回 []。
+  if (
+    !raw.includes("openui:") &&
+    !/`{3,}\s*openui/i.test(raw)
+  ) {
+    const lastLineStart = raw.lastIndexOf("\n") + 1;
+    const lastLine = raw.slice(lastLineStart);
+    const trailingNewline = raw.endsWith("\n");
+    if (
+      trailingNewline ||
+      (!isTruncatedMarker(lastLine) && !isTruncatedFence(lastLine))
+    ) {
+      let text = trailingNewline ? raw.slice(0, -1) : raw;
+      if (text.includes("\r")) {
+        text = text
+          .split("\n")
+          .map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line))
+          .join("\n");
+      }
+      return text.trim() ? [{ type: "markdown", text }] : [];
+    }
+  }
   const source = normalizeOpenUiMarkers(normalizeOpenUiFences(raw));
   const { lines, trailingNewline } = splitLines(source);
   const out: Segment[] = [];

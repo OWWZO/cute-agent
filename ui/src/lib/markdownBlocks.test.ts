@@ -6,7 +6,9 @@ import gfm from "remark-gfm";
 import {
   buildMarkdownBlockContents,
   collectLinkDefinitions,
+  IncrementalMarkdownBlockSplitter,
   LinkDefinitionCache,
+  MarkdownBlockContentsCache,
   splitMarkdownBlocks,
   withLinkDefinitions,
 } from "@/lib/markdownBlocks";
@@ -198,6 +200,63 @@ describe("markdownBlocks", () => {
       expect(buildMarkdownBlockContents(blocks, defs)).toEqual(
         buildMarkdownBlockContents(blocks, defs)
       );
+    });
+  });
+
+  describe("IncrementalMarkdownBlockSplitter", () => {
+    const longDoc = Array.from({ length: 30 }, (_, i) =>
+      [
+        `## 小节 ${i}`,
+        "",
+        `第 ${i} 段正文，包含 **加粗** 与 [链接](https://example.com/${i})。`.repeat(3),
+        "",
+        "- 要点一",
+        "- 要点二",
+        "",
+        "```ts",
+        `const v${i} = ${i};`,
+        "```",
+        "",
+      ].join("\n")
+    ).join("\n");
+
+    it("逐段追加时与全量切分结果一致，且只重切尾部", () => {
+      const splitter = new IncrementalMarkdownBlockSplitter();
+      let content = "";
+      const chunks = longDoc.match(/[\s\S]{1,700}/g) ?? [];
+      for (const chunk of chunks) {
+        content += chunk;
+        expect(splitter.split(content)).toEqual(splitMarkdownBlocks(content));
+      }
+      // 全文远大于尾部保留量时，重切字符数应显著小于全文。
+      expect(content.length).toBeGreaterThan(5000);
+      expect(splitter.lastResplitChars).toBeLessThan(content.length / 2);
+    });
+
+    it("内容不是追加时回退全量切分", () => {
+      const splitter = new IncrementalMarkdownBlockSplitter();
+      splitter.split(longDoc);
+      const other = "# 另一篇\n\n完全不同的正文。";
+      expect(splitter.split(other)).toEqual(splitMarkdownBlocks(other));
+      expect(splitter.lastResplitChars).toBe(other.length);
+    });
+
+    it("相同内容重复调用返回同一数组", () => {
+      const splitter = new IncrementalMarkdownBlockSplitter();
+      const first = splitter.split(longDoc);
+      expect(splitter.split(longDoc)).toBe(first);
+    });
+  });
+
+  describe("MarkdownBlockContentsCache", () => {
+    it("块与 defs 未变时返回同一字符串引用", () => {
+      const cache = new MarkdownBlockContentsCache();
+      const blocks = ["参见 [文档][ref]。", "第二段"];
+      const defs = "[ref]: https://example.com";
+      const first = cache.build(blocks, defs);
+      const second = cache.build([blocks[0], "第二段追加"], defs);
+      expect(second[0]).toBe(first[0]);
+      expect(second[1]).not.toBe(first[1]);
     });
   });
 });

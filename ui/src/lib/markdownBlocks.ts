@@ -124,6 +124,140 @@ export function splitMarkdownBlocks(content: string): string[] {
   return parseMarkdownIntoBlocks(content);
 }
 
+/** 增量切块时尾部至少保留重切的字符数（覆盖跨块构造的回溯范围）。 */
+const INCREMENTAL_TAIL_CHARS = 2048;
+
+/**
+ * 计算每块在原文中的偏移。streamdown 的块是原文的精确子串且按序排列
+ * （含 "\n\n" 分隔块）；顺序查找 + 间隙只能是空白，任一不符返回 null，
+ * 调用方回退全量切分，不拿猜测的偏移冒险。
+ */
+function blockOffsets(
+  content: string,
+  blocks: readonly string[],
+  baseOffset: number
+): number[] | null {
+  const offsets: number[] = [];
+  let pos = 0;
+  for (const block of blocks) {
+    const index = content.indexOf(block, pos);
+    if (index < 0) {
+      return null;
+    }
+    if (content.slice(pos, index).trim() !== "") {
+      return null;
+    }
+    offsets.push(baseOffset + index);
+    pos = index + block.length;
+  }
+  if (content.slice(pos).trim() !== "") {
+    return null;
+  }
+  return offsets;
+}
+
+/**
+ * 流式增量切块器：内容只追加时，已落定块直接复用，只重切尾部。
+ *
+ * 全量 parseMarkdownIntoBlocks 是 O(全文)/帧（40KB 正文实测约 10ms/帧，
+ * 是流式帧预算的最大单项）。追加场景下前面的块不会被尾部改写，
+ * 唯一例外是跨块构造（未闭合 HTML pre/script/comment、列表/表格/
+ * setext 等把上一块并入尾块）：尾部至少保留最后 2 块且约 2KB 重切，
+ * 未闭合的 pre/script/style/textarea/comment 则从其起始块重切。
+ * 内容不是追加（换消息、产物表变化导致改写不同）时自动全量切分。
+ */
+export class IncrementalMarkdownBlockSplitter {
+  private prevContent = "";
+  private prevBlocks: string[] = [];
+  private prevOffsets: number[] = [];
+  /** 最近一次实际重切的字符数（测试用）。 */
+  lastResplitChars = 0;
+
+  split(content: string): string[] {
+    if (content === this.prevContent) {
+      this.lastResplitChars = 0;
+      return this.prevBlocks;
+    }
+    const canIncrement =
+      this.prevBlocks.length >= 4 &&
+      content.length > this.prevContent.length &&
+      content.startsWith(this.prevContent);
+    if (canIncrement) {
+      const incremental = this.splitIncremental(content);
+      if (incremental) {
+        return incremental;
+      }
+    }
+    return this.splitFull(content);
+  }
+
+  private splitFull(content: string): string[] {
+    const blocks = parseMarkdownIntoBlocks(content);
+    const offsets = blockOffsets(content, blocks, 0);
+    this.prevContent = content;
+    this.prevBlocks = blocks;
+    this.prevOffsets = offsets ?? [];
+    this.lastResplitChars = content.length;
+    return blocks;
+  }
+
+  private splitIncremental(content: string): string[] | null {
+    if (this.prevOffsets.length !== this.prevBlocks.length) {
+      return null;
+    }
+    // 重切起点：最后 2 块之前、且尾部约 INCREMENTAL_TAIL_CHARS 的块边界。
+    let keep = this.prevBlocks.length - 2;
+    const tailStartLimit = this.prevContent.length - INCREMENTAL_TAIL_CHARS;
+    while (keep > 0 && this.prevOffsets[keep] > tailStartLimit) {
+      keep -= 1;
+    }
+    // 未闭合的跨块 HTML 构造从其起始块重切。
+    const unclosedAt = unclosedHtmlConstructStart(this.prevContent);
+    if (unclosedAt >= 0) {
+      while (keep > 0 && this.prevOffsets[keep] > unclosedAt) {
+        keep -= 1;
+      }
+    }
+    if (keep <= 0) {
+      return null;
+    }
+    const tailOffset = this.prevOffsets[keep];
+    const tail = content.slice(tailOffset);
+    const tailBlocks = parseMarkdownIntoBlocks(tail);
+    const tailOffsets = blockOffsets(tail, tailBlocks, tailOffset);
+    if (!tailOffsets) {
+      return null;
+    }
+    const blocks = [...this.prevBlocks.slice(0, keep), ...tailBlocks];
+    const offsets = [...this.prevOffsets.slice(0, keep), ...tailOffsets];
+    this.prevContent = content;
+    this.prevBlocks = blocks;
+    this.prevOffsets = offsets;
+    this.lastResplitChars = tail.length;
+    return blocks;
+  }
+}
+
+/** 未闭合的 pre/script/style/textarea/comment 起始位置；没有返回 -1。 */
+function unclosedHtmlConstructStart(content: string): number {
+  const lower = content.toLowerCase();
+  let earliest = -1;
+  const constructs: Array<[string, string]> = [
+    ["<pre", "</pre>"],
+    ["<script", "</script>"],
+    ["<style", "</style>"],
+    ["<textarea", "</textarea>"],
+    ["<!--", "-->"],
+  ];
+  for (const [open, close] of constructs) {
+    const openAt = lower.lastIndexOf(open);
+    if (openAt >= 0 && lower.indexOf(close, openAt) < 0) {
+      earliest = earliest < 0 ? openAt : Math.min(earliest, openAt);
+    }
+  }
+  return earliest;
+}
+
 /**
  * 给单个块补上链接引用定义。
  *
@@ -158,5 +292,38 @@ export function buildMarkdownBlockContents(
   blocks: readonly string[],
   defs: string
 ): string[] {
+  if (!defs) {
+    return blocks.slice();
+  }
   return blocks.map((block) => withLinkDefinitions(block, defs));
+}
+
+/**
+ * 块内容身份缓存：defs 非空时 withLinkDefinitions 每帧给每块拼新字符串，
+ * 逐块 memo 的 content 比较永不相等、全部块每帧重解析。按下标缓存
+ * (block, defs) → content，块与 defs 都没变时返回同一字符串引用。
+ */
+export class MarkdownBlockContentsCache {
+  private entries: Array<{ block: string; defs: string; content: string }> =
+    [];
+
+  build(blocks: readonly string[], defs: string): string[] {
+    if (!defs) {
+      this.entries = [];
+      return blocks.slice();
+    }
+    const nextEntries: typeof this.entries = [];
+    const contents = blocks.map((block, index) => {
+      const previous = this.entries[index];
+      if (previous && previous.block === block && previous.defs === defs) {
+        nextEntries.push(previous);
+        return previous.content;
+      }
+      const content = withLinkDefinitions(block, defs);
+      nextEntries.push({ block, defs, content });
+      return content;
+    });
+    this.entries = nextEntries;
+    return contents;
+  }
 }

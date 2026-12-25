@@ -345,26 +345,69 @@ const PROTECTED_MARKDOWN_SEGMENT_PATTERN =
 const BARE_IMAGE_URL_PATTERN =
   /(https?:\/\/[^\s<>"'`\]()]+\.(?:png|jpe?g|gif|webp|avif|bmp|apng)(?:[?#][^\s<>"'`\]()]*)?)/gi;
 
+/** offset 是否落在 `[text](` 之后、`)` 之前的链接目标区（等价于原正则对前缀的判定）。 */
+function isInsideMarkdownLinkTarget(segment: string, offset: number): boolean {
+  const closeBracket = segment.lastIndexOf("](", offset);
+  if (closeBracket < 0) {
+    return false;
+  }
+  const parenAt = closeBracket + 1;
+  const closeParen = segment.indexOf(")", parenAt);
+  if (closeParen >= 0 && closeParen < offset) {
+    return false;
+  }
+  const openBracket = segment.lastIndexOf("[", closeBracket - 1);
+  if (openBracket < 0) {
+    return false;
+  }
+  return segment.lastIndexOf("]", closeBracket - 1) < openBracket;
+}
+
+/** offset 是否落在未闭合的 `<...` 标签内。 */
+function isInsideHtmlTag(segment: string, offset: number): boolean {
+  const openAt = segment.lastIndexOf("<", offset);
+  if (openAt < 0) {
+    return false;
+  }
+  const closeAt = segment.indexOf(">", openAt);
+  return closeAt < 0 || closeAt >= offset;
+}
+
 function rewriteBareImageUrls(segment: string): string {
-  return segment
-    .split(CODE_FENCE_SEGMENT_PATTERN)
+  if (!segment.includes("http")) {
+    return segment;
+  }
+  const parts = segment.includes("```")
+    ? segment.split(CODE_FENCE_SEGMENT_PATTERN)
+    : [segment];
+  return parts
     .map((fenceSegment) => {
       if (fenceSegment.startsWith("```")) {
         return fenceSegment;
       }
       BARE_IMAGE_URL_PATTERN.lastIndex = 0;
+      // 反引号奇偶增量计数：原实现每个命中都 slice 全文前缀再数 tick，
+      // 长正文里链接越多越接近 O(n²)。命中按序到达，只扫新增区间。
+      let scannedUpTo = 0;
+      let tickCount = 0;
       return fenceSegment.replace(BARE_IMAGE_URL_PATTERN, (full, url: string, ...args: unknown[]) => {
         const offsetMatch = args.find((value): value is number => typeof value === "number");
         const offset = offsetMatch ?? fenceSegment.indexOf(full);
-        const before = fenceSegment.slice(0, offset);
-        const inlineCodeTicks = before.match(/`/g)?.length ?? 0;
-        if (inlineCodeTicks % 2 === 1) {
+        for (
+          let tickAt = fenceSegment.indexOf("`", scannedUpTo);
+          tickAt >= 0 && tickAt < offset;
+          tickAt = fenceSegment.indexOf("`", tickAt + 1)
+        ) {
+          tickCount += 1;
+        }
+        scannedUpTo = Math.max(scannedUpTo, offset);
+        if (tickCount % 2 === 1) {
           return full;
         }
-        if (/!?\[[^\]]*]\([^)]*$/.test(before)) {
+        if (isInsideMarkdownLinkTarget(fenceSegment, offset)) {
           return full;
         }
-        if (/<[^>]*$/.test(before)) {
+        if (isInsideHtmlTag(fenceSegment, offset)) {
           return full;
         }
         return full.replace(url, `![](${url})`);
@@ -507,6 +550,18 @@ function rewriteBareWorkspaceFileRefs(
   if (!matcher) {
     return segment;
   }
+  // 裸文件名一个都不在正文里时跳过整趟 protected 分段扫描；
+  // includes 是 memchr 级扫描，比正则分段便宜一个量级。
+  let anyNeedle = false;
+  for (const needle of matcher.urlByNeedle.keys()) {
+    if (segment.includes(needle)) {
+      anyNeedle = true;
+      break;
+    }
+  }
+  if (!anyNeedle) {
+    return segment;
+  }
   return segment
     .split(PROTECTED_MARKDOWN_SEGMENT_PATTERN)
     .map((part) => {
@@ -553,13 +608,31 @@ export function rewriteMarkdownArtifactRefs(
   const urlLookup = index?.urlLookup ?? new Map<string, CHAT.TFile>();
   const rewriteBareRefs = options?.rewriteBareRefs !== false;
 
-  return source
-    .split(CODE_FENCE_SEGMENT_PATTERN)
+  // 快速路径：三趟改写都无命中可能时原样返回，不做全文正则分段。
+  // 流式长正文每帧都走这里，includes 预检比正则扫描便宜得多。
+  const mayRewriteLinks =
+    Boolean(files?.length || hasBaseUrl || sessionId) &&
+    source.includes("](");
+  const mayRewriteBareImages = source.includes("http");
+  const mayRewriteBareRefs =
+    rewriteBareRefs &&
+    matcher !== null &&
+    [...matcher.urlByNeedle.keys()].some((needle) =>
+      source.includes(needle)
+    );
+  if (!mayRewriteLinks && !mayRewriteBareImages && !mayRewriteBareRefs) {
+    return source;
+  }
+
+  const segments = source.includes("```")
+    ? source.split(CODE_FENCE_SEGMENT_PATTERN)
+    : [source];
+  return segments
     .map((segment) => {
       if (segment.startsWith("```")) {
         return segment;
       }
-      const withMarkdownLinks = files?.length || hasBaseUrl || sessionId
+      const withMarkdownLinks = mayRewriteLinks
         ? segment.replace(
             MARKDOWN_LINK_OR_IMAGE_PATTERN,
             (full, prefix: string, href: string, suffix: string) => {
@@ -577,12 +650,121 @@ export function rewriteMarkdownArtifactRefs(
             }
           )
         : segment;
-      const withLinks = withMarkdownLinks
-        ? rewriteBareImageUrls(withMarkdownLinks)
-        : withMarkdownLinks;
-      return rewriteBareRefs
+      const withLinks =
+        withMarkdownLinks && mayRewriteBareImages
+          ? rewriteBareImageUrls(withMarkdownLinks)
+          : withMarkdownLinks;
+      return mayRewriteBareRefs
         ? rewriteBareWorkspaceFileRefs(withLinks, matcher)
         : withLinks;
     })
     .join("");
+}
+
+/**
+ * 流式增量改写器：内容只追加时，已落定前缀的改写结果直接复用，
+ * 每帧只改写尾部约 2KB，不再对全文跑三趟正则（40KB 正文实测约 1ms/帧）。
+ *
+ * 落定边界选在空行处，且必须满足跨界构造守卫，否则本帧不推进落定点
+ * （尾部变大、结果仍正确）：
+ * - 反引号总数为偶数（裸图改写的行内代码奇偶判定不翻转）；
+ * - ``` 出现次数为偶数（围栏分段配对在边界处重置）；
+ * - 落定块内没有未闭合的 `[`（链接可能在尾部补完）；
+ * - 落定块内没有未闭合的 `<`（HTML 标签可能跨界）。
+ * 产物表 / baseUrl / sessionId / rewriteBareRefs 任一变化都全量重算。
+ */
+export class IncrementalMarkdownArtifactRewriter {
+  private prevContent = "";
+  private prevFiles: CHAT.TFile[] | null | undefined;
+  private prevKey = "";
+  private settledLength = 0;
+  private settledNormalized = "";
+  /** 最近一次实际改写的字符数（测试用）。 */
+  lastRewrittenChars = 0;
+
+  rewrite(
+    content: string,
+    files?: CHAT.TFile[] | null,
+    baseUrl?: string | null,
+    options?: { rewriteBareRefs?: boolean; sessionId?: string | null }
+  ): string {
+    const key = [
+      baseUrl ?? "",
+      options?.sessionId ?? "",
+      options?.rewriteBareRefs === false ? "0" : "1",
+    ].join("\u0000");
+    const appendOnly =
+      files === this.prevFiles &&
+      key === this.prevKey &&
+      content.length >= this.prevContent.length &&
+      content.startsWith(this.prevContent);
+    if (!appendOnly) {
+      this.prevFiles = files;
+      this.prevKey = key;
+      this.prevContent = content;
+      this.settledLength = 0;
+      this.settledNormalized = "";
+      this.lastRewrittenChars = content.length;
+      return rewriteMarkdownArtifactRefs(content, files, baseUrl, options);
+    }
+    this.prevContent = content;
+    if (content.length < 4096) {
+      this.lastRewrittenChars = content.length;
+      return rewriteMarkdownArtifactRefs(content, files, baseUrl, options);
+    }
+    // 推进落定点到尾部约 2KB 之前的最后一个空行边界。
+    const limit = content.length - 2048;
+    const boundary = content.lastIndexOf("\n\n", limit);
+    if (boundary > this.settledLength) {
+      const nextSettled = boundary + 2;
+      const chunk = content.slice(this.settledLength, nextSettled);
+      if (canSettleChunk(chunk)) {
+        this.settledNormalized += rewriteMarkdownArtifactRefs(
+          chunk,
+          files,
+          baseUrl,
+          options
+        );
+        this.settledLength = nextSettled;
+      }
+    }
+    const tail = content.slice(this.settledLength);
+    this.lastRewrittenChars = tail.length;
+    return (
+      this.settledNormalized +
+      rewriteMarkdownArtifactRefs(tail, files, baseUrl, options)
+    );
+  }
+}
+
+function canSettleChunk(chunk: string): boolean {
+  let ticks = 0;
+  for (
+    let at = chunk.indexOf("`");
+    at >= 0;
+    at = chunk.indexOf("`", at + 1)
+  ) {
+    ticks += 1;
+  }
+  if (ticks % 2 === 1) {
+    return false;
+  }
+  let fences = 0;
+  for (
+    let at = chunk.indexOf("```");
+    at >= 0;
+    at = chunk.indexOf("```", at + 3)
+  ) {
+    fences += 1;
+  }
+  if (fences % 2 === 1) {
+    return false;
+  }
+  if (chunk.lastIndexOf("[") > chunk.lastIndexOf("]")) {
+    return false;
+  }
+  if (chunk.lastIndexOf("<") > chunk.lastIndexOf(">")) {
+    return false;
+  }
+  return true;
 }

@@ -19,15 +19,15 @@ import {
 } from './MarkdownMedia';
 import {
   createMarkdownArtifactHrefResolver,
+  IncrementalMarkdownArtifactRewriter,
   resolveMarkdownMediaKind,
-  rewriteMarkdownArtifactRefs,
 } from '@/utils/markdownArtifacts';
 import { resolveFilePreviewKind } from '@/lib/filePreview/kinds';
 import { useIsDarkTheme } from "@/hooks/useIsDarkTheme";
 import {
-  buildMarkdownBlockContents,
+  IncrementalMarkdownBlockSplitter,
   LinkDefinitionCache,
-  splitMarkdownBlocks,
+  MarkdownBlockContentsCache,
 } from '@/lib/markdownBlocks';
 
 /** `ReactMarkdown` 的 props 形状：块级组件只取插件相关的三个字段。 */
@@ -226,12 +226,23 @@ const MarkdownRenderer: CuteType.FC<{
   } = props;
   // Agent 输出按合法 Markdown 原样渲染；仅把相对文件名替换成产物 URL。
   // 同一份内容 / 文件集在父组件重渲染时不重复扫描全文。
+  // 增量改写：流式追加时只改写尾部，已落定前缀复用（见 rewriter 守卫）。
+  const artifactRewriterRef =
+    useRef<IncrementalMarkdownArtifactRewriter | null>(null);
+  if (artifactRewriterRef.current === null) {
+    artifactRewriterRef.current = new IncrementalMarkdownArtifactRewriter();
+  }
   const normalizedContent = useMemo(
     () =>
-      rewriteMarkdownArtifactRefs(markDownContent || '', artifactFiles, baseUrl, {
-        rewriteBareRefs,
-        sessionId,
-      }),
+      artifactRewriterRef.current!.rewrite(
+        markDownContent || '',
+        artifactFiles,
+        baseUrl,
+        {
+          rewriteBareRefs,
+          sessionId,
+        }
+      ),
     [markDownContent, artifactFiles, baseUrl, rewriteBareRefs, sessionId]
   );
 
@@ -323,8 +334,16 @@ const MarkdownRenderer: CuteType.FC<{
    * 会退化成字面文本。所以要把收集到的定义追加回每个块 —— 定义段渲染为空，
    * 追加它不会有可见内容。脚注定义**不能**追加（会渲染出重复的脚注区）。
    */
+  // 增量切块：流式追加时只重切尾部约 2KB，不再每帧全文 parse
+  // （40KB 正文全量切块实测约 10ms/帧，是帧预算最大单项）。
+  const blockSplitterRef = useRef<IncrementalMarkdownBlockSplitter | null>(
+    null
+  );
+  if (blockSplitterRef.current === null) {
+    blockSplitterRef.current = new IncrementalMarkdownBlockSplitter();
+  }
   const blocks = useMemo(
-    () => splitMarkdownBlocks(normalizedContent),
+    () => blockSplitterRef.current!.split(normalizedContent),
     [normalizedContent]
   );
   const linkDefinitionCacheRef = useRef<LinkDefinitionCache | null>(null);
@@ -335,10 +354,16 @@ const MarkdownRenderer: CuteType.FC<{
     () => linkDefinitionCacheRef.current!.collect(blocks),
     [blocks]
   );
-  // 只在 blocks / linkDefs 变化时拼一次；否则内联 map 会让每块的 content
-  // 每次渲染都是新字符串，MarkdownBlock 的 memo 永远不命中。
+  // 块内容身份缓存：defs 非空时每帧拼新字符串会击穿逐块 memo，
+  // 缓存后未变块返回同一字符串引用。
+  const blockContentsCacheRef = useRef<MarkdownBlockContentsCache | null>(
+    null
+  );
+  if (blockContentsCacheRef.current === null) {
+    blockContentsCacheRef.current = new MarkdownBlockContentsCache();
+  }
   const blockContents = useMemo(
-    () => buildMarkdownBlockContents(blocks, linkDefs),
+    () => blockContentsCacheRef.current!.build(blocks, linkDefs),
     [blocks, linkDefs]
   );
 

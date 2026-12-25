@@ -27,6 +27,10 @@ export function cuteUiBlockId(index: number): string {
  * 只认 ```cute-ui 围栏，其它围栏（```js、```json 等）原样留在正文里。
  */
 export function splitCuteUiBlocks(markdown: string): CuteUiSegment[] {
+  // 快速路径：没有 cute-ui 围栏时整段是正文，不逐行扫描全文。
+  if (!markdown.includes('cute-ui')) {
+    return markdown ? [{ kind: 'text', text: markdown }] : [];
+  }
   const lines = markdown.match(/[^\n]*\n|[^\n]+$/g) ?? [];
   const segments: CuteUiSegment[] = [];
   let textBuffer = '';
@@ -81,6 +85,18 @@ export function splitCuteUiBlocks(markdown: string): CuteUiSegment[] {
  * 完整消息仍走 splitCuteUiBlocks，避免把普通文本里行首的反引号误吞。
  */
 export function splitStreamingCuteUiBlocks(markdown: string): CuteUiSegment[] {
+  // 快速路径：没有 cute-ui 且末行不是半截开围栏时整段是正文。
+  if (!markdown.includes('cute-ui')) {
+    const lastLine = markdown.slice(markdown.lastIndexOf('\n') + 1);
+    const trimmed = lastLine.trimStart();
+    const partialFence =
+      !/\r?\n$/.test(lastLine) &&
+      trimmed.startsWith('`') &&
+      '```cute-ui'.startsWith(trimmed);
+    if (!partialFence) {
+      return markdown ? [{ kind: 'text', text: markdown }] : [];
+    }
+  }
   const lines = markdown.match(/[^\n]*\n|[^\n]+$/g) ?? [];
   const segments: CuteUiSegment[] = [];
   let textBuffer = '';
