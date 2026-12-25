@@ -56,6 +56,21 @@ export function compileSource(source: string, options: CompileOptions = {}): Com
   const diagnostics: CompileDiagnostic[] = [];
 
   if (!source.trim()) {
+    // 流式中间态的空块先不报错；已定版仍是空块就是确定失败，
+    // 必须产诊断走显式失败 + Autofix，不能让界面永远停在「正在准备」。
+    if (final) {
+      diagnostics.push({
+        blockId,
+        phase: 'compile',
+        errorType: 'incomplete',
+        line: 1,
+        column: 1,
+        message: '界面代码为空：围栏里没有可渲染的 Block()',
+        snippet: '',
+        sourceHash,
+      });
+      return { status: 'error', code: null, diagnostics, sourceHash };
+    }
     return { status: 'incomplete', code: null, diagnostics, sourceHash };
   }
   if (source.length > MAX_CUTEUI_SOURCE_CHARS) {

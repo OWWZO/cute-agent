@@ -302,7 +302,11 @@ export class BlockController {
 
   async publish(code: string, sourceHash: string): Promise<{ published: boolean; version: number }> {
     this.sourceHash = sourceHash;
-    return this.apply(await this.pool.load(this.blockId, code, sourceHash));
+    try {
+      return this.apply(await this.pool.load(this.blockId, code, sourceHash));
+    } catch (error) {
+      return this.applyTransportError(error, sourceHash);
+    }
   }
 
   async dispatch(
@@ -310,7 +314,32 @@ export class BlockController {
     event: JsonValue,
     sourceHash: string,
   ): Promise<{ published: boolean; version: number }> {
-    return this.apply(await this.pool.dispatch(this.blockId, handlerId, event, sourceHash));
+    try {
+      return this.apply(await this.pool.dispatch(this.blockId, handlerId, event, sourceHash));
+    } catch (error) {
+      return this.applyTransportError(error, sourceHash);
+    }
+  }
+
+  /**
+   * 传输层/沙箱初始化失败（如 Worker 或 QuickJS WASM 加载失败）不能静默空白：
+   * 转成 runtime 诊断显式呈现，并触发上层 Autofix/失败文案。
+   */
+  private applyTransportError(
+    error: unknown,
+    sourceHash: string,
+  ): { published: boolean; version: number } {
+    const message = error instanceof Error ? error.message : String(error);
+    this.diagnostics = [
+      {
+        blockId: this.blockId,
+        phase: 'runtime',
+        errorType: 'runtime',
+        message: `界面运行时初始化失败：${message}`,
+        sourceHash,
+      },
+    ];
+    return { published: false, version: this.version };
   }
 
   /** 同消息其他块改了 useValue 后，把新值灌进来并重渲染 */
@@ -320,7 +349,11 @@ export class BlockController {
     if (!this.initialized) {
       return { published: false, version: this.version };
     }
-    return this.apply(await this.pool.applyShared(this.blockId, updates, this.sourceHash));
+    try {
+      return this.apply(await this.pool.applyShared(this.blockId, updates, this.sourceHash));
+    } catch (error) {
+      return this.applyTransportError(error, this.sourceHash);
+    }
   }
 
   private apply(result: SandboxRender): { published: boolean; version: number } {

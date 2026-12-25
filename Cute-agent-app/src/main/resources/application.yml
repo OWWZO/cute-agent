@@ -115,8 +115,9 @@ autobots:
     ui-protocol: ${CUTE_UI_PROTOCOL:cuteui}
     cuteui:
       repair:
-        # JS 修复会调用模型；默认关闭，需要自动修复时设 CUTE_UI_REPAIR_ENABLED=true。
-        enabled: ${CUTE_UI_REPAIR_ENABLED:false}
+        # JS 修复会调用模型；cute-ui 是默认主链路，修复默认开启，
+        # 否则编译/渲染失败只能显式报错、永远修不回来。关闭设 CUTE_UI_REPAIR_ENABLED=false。
+        enabled: ${CUTE_UI_REPAIR_ENABLED:true}
     # 单次 LLM 工具调用业务超时，单位秒；10 分钟响应建议至少配置为 1200
     llm-timeout-seconds: 1200
 

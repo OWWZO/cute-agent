@@ -13,10 +13,14 @@ import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * openui-lang 扩展组件目录查询工具。
@@ -24,12 +28,142 @@ import java.util.Map;
  * <p>常驻提示词里只有 15 个核心组件；需要 Map、Svg、HtmlView 这类扩展组件时，
  * 先调本工具拿索引（组件名 + 一行签名），需要完整签名再按 names/query/category 取子集。
  * 只读，无副作用。</p>
+ *
+ * <p>查询匹配（2026-12-25 修复三类卡片全灭）：模型天然用英文概念词
+ * （progress/todo/input…）或中文概念词（进度/待办/输入…）查目录，而目录是
+ * 「中文分组 + 英文组件名 + 中文描述」，且核心组件不在扩展目录里——旧实现只做
+ * 签名行子串匹配，progress/input/todo 必然查不到并以工具失败收场，模型随后放弃
+ * 输出界面块。因此匹配层补齐：核心组件签名并入可查范围、中英概念别名表、
+ * 分组名参与 query 匹配、category 中英模糊匹配；真查不到时返回结构化诊断
+ * （可用分组 + 建议 query + 全量索引入口 + 用核心组件拼装的指令），
+ * 作为正常搜索结果返回而不是工具失败，避免把模型逼进死路。</p>
  */
 @Slf4j
 public class GetUiComponentsTool implements BaseTool {
 
     public static final String ALREADY_LOADED_OBSERVATION =
             "本会话已加载过 UI 组件目录，内容未变化，请复用之前的目录。";
+
+    /** 单次查询最多回传的签名行数，防止 query='a' 这类宽泛词把整包目录塞回上下文。 */
+    private static final int MAX_MATCHED_LINES = 40;
+
+    private static final String CORE_GROUP_CUTEUI = "核心组件（已在系统提示词里）";
+    private static final String CORE_GROUP_OPENUI = "Core (already in system prompt)";
+
+    /**
+     * 中英概念词 → 组件名别名表。目标名在当前协议目录（扩展 + 核心）里不存在时
+     * 自动忽略，所以同一张表可同时服务 cute-ui 与 openui 两套目录
+     * （如 Textarea 只在 cute-ui 核心、TextArea 只在 openui 扩展）。
+     * 键为归一化形式：小写、去空格/连字符/下划线。
+     */
+    private static final Map<String, List<String>> CONCEPT_ALIASES = buildConceptAliases();
+
+    /** category 英文/中文概念词 → 分组名关键词（任一命中即整组返回）。 */
+    private static final Map<String, List<String>> CATEGORY_GROUP_KEYWORDS = Map.ofEntries(
+            Map.entry("form", List.of("表单", "Forms")),
+            Map.entry("forms", List.of("表单", "Forms")),
+            Map.entry("表单", List.of("表单", "Forms")),
+            Map.entry("chart", List.of("图表", "Charts")),
+            Map.entry("charts", List.of("图表", "Charts")),
+            Map.entry("图表", List.of("图表", "Charts")),
+            Map.entry("table", List.of("Tables", "数据展示")),
+            Map.entry("tables", List.of("Tables", "数据展示")),
+            Map.entry("表格", List.of("Tables", "数据展示")),
+            Map.entry("list", List.of("列表", "Data Display")),
+            Map.entry("card", List.of("卡片", "Cards")),
+            Map.entry("cards", List.of("卡片", "Cards")),
+            Map.entry("layout", List.of("布局", "Layout")),
+            Map.entry("布局", List.of("布局", "Layout")),
+            Map.entry("content", List.of("内容", "Content")),
+            Map.entry("内容", List.of("内容", "Content")),
+            Map.entry("host", List.of("宿主", "Extended")),
+            Map.entry("core", List.of("核心", "Core")),
+            Map.entry("核心", List.of("核心", "Core")));
+
+    private static Map<String, List<String>> buildConceptAliases() {
+        Map<String, List<String>> aliases = new LinkedHashMap<>();
+        // 进度类：目录里没有 Progress 组件，用步骤条/滑杆/指标卡/堆叠条拼。
+        putAlias(aliases, List.of("Steps", "Slider", "MetricCard", "SingleStackedBarChart", "RadialChart"),
+                "progress", "progressbar", "进度", "进度条", "完成度");
+        // 待办/清单类：复选框 + 列表拼。
+        putAlias(aliases, List.of("Checkbox", "CheckBoxGroup", "List", "ListBlock", "ListItem"),
+                "todo", "todos", "checklist", "tasklist", "tasks", "待办", "清单", "任务列表", "待办清单");
+        putAlias(aliases, List.of("Table", "EditableTable", "EntityList"),
+                "table", "datatable", "grid", "表格", "数据表", "数据表格");
+        putAlias(aliases, List.of("Form", "FormControl", "Input", "Textarea", "TextArea", "Select", "Button", "Buttons"),
+                "form", "表单", "填写", "录入");
+        putAlias(aliases, List.of("Chart", "BarChart", "LineChart", "PieChart", "AreaChart"),
+                "chart", "graph", "图表", "柱状图", "折线图", "饼图");
+        putAlias(aliases, List.of("List", "ListBlock", "ListItem", "EntityList"),
+                "list", "列表");
+        putAlias(aliases, List.of("Button", "Buttons", "IconButton"),
+                "button", "buttons", "按钮");
+        putAlias(aliases, List.of("Input", "Textarea", "TextArea", "FormControl"),
+                "input", "textfield", "textbox", "输入", "输入框", "文本框");
+        putAlias(aliases, List.of("Card", "MetricCard"),
+                "card", "卡片");
+        putAlias(aliases, List.of("Checkbox", "CheckBoxGroup"),
+                "checkbox", "check", "复选框", "勾选", "多选");
+        putAlias(aliases, List.of("RadioGroup", "SegmentedControl", "OptionCards"),
+                "radio", "单选");
+        putAlias(aliases, List.of("Select", "SegmentedControl", "Chips"),
+                "select", "dropdown", "下拉", "下拉框", "选择器");
+        putAlias(aliases, List.of("Slider"),
+                "slider", "range", "滑杆", "滑动条");
+        putAlias(aliases, List.of("Switch", "SwitchGroup"),
+                "switch", "toggle", "开关");
+        putAlias(aliases, List.of("DatePicker", "CalendarHeatmap"),
+                "date", "datepicker", "calendar", "日期", "日历", "日期选择");
+        putAlias(aliases, List.of("Tabs"),
+                "tab", "tabs", "标签页", "选项卡");
+        putAlias(aliases, List.of("Modal", "Popover"),
+                "modal", "dialog", "popup", "弹窗", "对话框");
+        putAlias(aliases, List.of("Steps"),
+                "step", "steps", "stepper", "步骤", "步骤条");
+        putAlias(aliases, List.of("Tag", "Badge", "TagBlock", "Chips"),
+                "tag", "badge", "标签", "徽标");
+        putAlias(aliases, List.of("Image", "ImageBlock", "ImageGallery", "SearchImage"),
+                "image", "picture", "photo", "图片", "图像");
+        putAlias(aliases, List.of("Map", "MapMarker"),
+                "map", "地图");
+        putAlias(aliases, List.of("Timer"),
+                "timer", "countdown", "计时", "倒计时", "计时器");
+        putAlias(aliases, List.of("Text", "TextContent", "Heading", "Title"),
+                "text", "文本", "文字");
+        putAlias(aliases, List.of("Heading", "Title", "CardHeader", "InlineHeader"),
+                "heading", "title", "标题");
+        putAlias(aliases, List.of("MetricCard", "BoldText", "MetricIndicatorInline"),
+                "metric", "kpi", "指标", "指标卡", "数据卡");
+        putAlias(aliases, List.of("Stack", "Row", "Grid", "Box", "Col"),
+                "layout", "布局", "排版");
+        putAlias(aliases, List.of("OptionCards", "RadioGroup", "Flashcard"),
+                "quiz", "question", "问答", "测验", "题目");
+        putAlias(aliases, List.of("Slider", "Input", "MetricCard", "Text"),
+                "calculator", "计算器", "计算");
+        putAlias(aliases, List.of("MetricCard", "Chart", "Card", "Grid"),
+                "dashboard", "看板", "仪表盘", "数据看板");
+        putAlias(aliases, List.of("ImageGallery", "Carousel"),
+                "gallery", "画廊", "图库");
+        putAlias(aliases, List.of("Carousel"),
+                "carousel", "轮播");
+        putAlias(aliases, List.of("Accordion"),
+                "accordion", "collapse", "折叠", "折叠面板");
+        putAlias(aliases, List.of("Input", "SearchImage"),
+                "search", "搜索", "查找");
+        putAlias(aliases, List.of("Callout", "TextCallout"),
+                "alert", "notice", "提示", "提示条", "警告");
+        putAlias(aliases, List.of("Code", "CodeBlock"),
+                "code", "代码");
+        putAlias(aliases, List.of("Separator", "Divider"),
+                "separator", "divider", "分隔线", "分割线");
+        return Map.copyOf(aliases);
+    }
+
+    private static void putAlias(Map<String, List<String>> aliases, List<String> targets, String... keys) {
+        for (String key : keys) {
+            aliases.put(normalize(key), targets);
+        }
+    }
 
     private final OpenUiCatalogLoadStateStore loadStateStore;
 
@@ -93,16 +227,12 @@ public class GetUiComponentsTool implements BaseTool {
             if (query == null && category == null && names.isEmpty()) {
                 return indexPayload(context, mode);
             }
-            String catalog = mode == UiProtocolMode.CUTEUI
-                    ? CuteUiResources.componentsCatalog()
-                    : OpenUiResources.componentsCatalog();
-            String subset = select(catalog, query, category, names);
+            List<Entry> entries = entries(mode);
+            String subset = select(entries, query, category, names);
             if (subset.isBlank()) {
-                return ToolResultPayload.failureFrom(
-                        "No components matched " + describeQuery(query, category, names)
-                                + ". Available groups: " + String.join(", ", groups(catalog))
-                                + ". Call get_ui_components() with no arguments for the full index.",
-                        null);
+                // 查不到是正常搜索结果，不是工具失败：给结构化诊断和下一步，
+                // 不让模型把「目录没这个词」误读成「界面做不了」。
+                return fullPayload(noMatchDiagnostic(entries, query, category, names));
             }
             return fullPayload(subset);
         } catch (IllegalStateException e) {
@@ -143,19 +273,26 @@ public class GetUiComponentsTool implements BaseTool {
         return UiProtocolMode.fromPrompt(context.getResolvedSystemPrompt(), configured);
     }
 
+    /** 一条可查的组件签名：所属段（Components/Functions）、分组、签名行、组件名。 */
+    private record Entry(String section, String group, String line, String name, boolean core, int order) {
+    }
+
     /**
-     * 从完整目录里筛出匹配项，并保留原有分组标题。
-     * <p>
-     * 目录是 {@code ## Components} / {@code ### Group} / 签名行三段结构；
-     * 这里只回传命中行，避免把整包重新塞回上下文。
-     * </p>
+     * 可查条目 = 扩展目录 + 常驻提示词里的核心组件签名。
+     * 核心组件不在扩展目录里，但模型按 input/button/table 查时要能拿到签名，
+     * 否则「查不到」会被误读成「没有这个组件」。
      */
-    private static String select(String catalog, String query, String category, List<String> names) {
+    private static List<Entry> entries(UiProtocolMode mode) {
+        boolean cuteUi = mode == UiProtocolMode.CUTEUI;
+        String catalog = cuteUi ? CuteUiResources.componentsCatalog() : OpenUiResources.componentsCatalog();
+        String resident = cuteUi ? CuteUiResources.residentPrompt() : OpenUiResources.residentPrompt();
+        String coreGroup = cuteUi ? CORE_GROUP_CUTEUI : CORE_GROUP_OPENUI;
+
+        List<Entry> entries = new ArrayList<>();
+        Set<String> seenNames = new LinkedHashSet<>();
+        int order = 0;
         String section = null;
         String group = null;
-        Map<String, List<String>> matched = new LinkedHashMap<>();
-        List<String> functions = new ArrayList<>();
-
         for (String rawLine : catalog.split("\n")) {
             String line = rawLine.strip();
             if (line.startsWith("## ")) {
@@ -167,46 +304,286 @@ public class GetUiComponentsTool implements BaseTool {
                 group = line.substring(4).strip();
                 continue;
             }
-            if (!isEntry(line) || !matches(line, group, query, category, names)) {
+            if (!isEntry(line)) {
                 continue;
             }
-            if ("Functions".equalsIgnoreCase(section)) {
-                functions.add(line);
+            String name = entryName(line);
+            if (!seenNames.add(name.toLowerCase(Locale.ROOT))) {
+                continue;
+            }
+            entries.add(new Entry(section, group == null ? "Components" : group, line, name, false, order++));
+        }
+        for (String rawLine : resident.split("\n")) {
+            String line = rawLine.strip();
+            if (!isEntry(line) || line.startsWith("@")) {
+                continue;
+            }
+            String name = entryName(line);
+            if (!seenNames.add(name.toLowerCase(Locale.ROOT))) {
+                continue;
+            }
+            entries.add(new Entry("Components", coreGroup, line, name, true, order++));
+        }
+        return entries;
+    }
+
+    /**
+     * 从条目里筛出匹配项并保留分组标题。匹配顺序不重要、结果按
+     * 「核心在前、目录原序」输出，模型先看到能直接拼装的核心组件。
+     */
+    private static String select(List<Entry> entries, String query, String category, List<String> names) {
+        Set<String> aliasTargets = new LinkedHashSet<>();
+        aliasTargets.addAll(aliasTargetsFor(query));
+        aliasTargets.addAll(aliasTargetsFor(category));
+        for (String name : names) {
+            aliasTargets.addAll(aliasTargetsFor(name));
+        }
+
+        List<Entry> matched = new ArrayList<>();
+        for (Entry entry : entries) {
+            if (matches(entry, query, category, names, aliasTargets)) {
+                matched.add(entry);
+            }
+        }
+        matched.sort(Comparator.comparing(Entry::core).reversed().thenComparingInt(Entry::order));
+        boolean truncated = matched.size() > MAX_MATCHED_LINES;
+        if (truncated) {
+            matched = matched.subList(0, MAX_MATCHED_LINES);
+        }
+
+        Map<String, List<String>> byGroup = new LinkedHashMap<>();
+        List<String> functions = new ArrayList<>();
+        for (Entry entry : matched) {
+            if ("Functions".equalsIgnoreCase(entry.section())) {
+                functions.add(entry.line());
             } else {
-                matched.computeIfAbsent(group == null ? "Components" : group, key -> new ArrayList<>())
-                        .add(line);
+                byGroup.computeIfAbsent(entry.group(), key -> new ArrayList<>()).add(entry.line());
             }
         }
 
         StringBuilder out = new StringBuilder();
-        for (Map.Entry<String, List<String>> entry : matched.entrySet()) {
-            out.append("### ").append(entry.getKey()).append('\n');
-            entry.getValue().forEach(line -> out.append(line).append('\n'));
+        for (Map.Entry<String, List<String>> groupEntry : byGroup.entrySet()) {
+            out.append("### ").append(groupEntry.getKey()).append('\n');
+            groupEntry.getValue().forEach(line -> out.append(line).append('\n'));
         }
         if (!functions.isEmpty()) {
             out.append("## Functions\n");
             functions.forEach(line -> out.append(line).append('\n'));
         }
+        if (truncated) {
+            out.append("（命中过多，只显示前 ").append(MAX_MATCHED_LINES)
+                    .append(" 条；请用更具体的 query 或 names 缩小范围。）\n");
+        }
         return out.toString().strip();
     }
 
-    private static boolean matches(String line,
-                                   String group,
+    private static boolean matches(Entry entry,
                                    String query,
                                    String category,
-                                   List<String> names) {
-        String name = entryName(line);
-        if (names.stream().anyMatch(candidate -> candidate.equalsIgnoreCase(name))) {
+                                   List<String> names,
+                                   Set<String> aliasTargets) {
+        if (aliasTargets.stream().anyMatch(target -> target.equalsIgnoreCase(entry.name()))) {
             return true;
         }
-        if (category != null && group != null && group.equalsIgnoreCase(category)) {
+        if (names.stream().anyMatch(candidate -> candidate.equalsIgnoreCase(entry.name()))) {
+            return true;
+        }
+        if (category != null && categoryMatchesGroup(category, entry.group())) {
             return true;
         }
         if (query != null) {
-            String lowerQuery = query.toLowerCase();
-            return name.toLowerCase().contains(lowerQuery) || line.toLowerCase().contains(lowerQuery);
+            String lowerQuery = query.toLowerCase(Locale.ROOT);
+            String lowerName = entry.name().toLowerCase(Locale.ROOT);
+            if (lowerName.contains(lowerQuery)) {
+                return true;
+            }
+            // 分组名参与匹配：query=图表/表单与交互/Charts 直接整组命中。
+            if (entry.group() != null && entry.group().toLowerCase(Locale.ROOT).contains(lowerQuery)) {
+                return true;
+            }
+            // 签名行（含中文描述）匹配；单字 query 太宽，只认组件名。
+            // 英文按词边界匹配，避免 form 误命中 format、list 误命中 *List props。
+            if (lowerQuery.length() >= 2 && lineMatches(entry.line(), lowerQuery)) {
+                return true;
+            }
+            // 多词 query（"progress bar" / "data table"）逐词再试一遍组件名。
+            for (String token : tokens(query)) {
+                if (token.length() >= 3 && lowerName.contains(token)) {
+                    return true;
+                }
+            }
         }
         return false;
+    }
+
+    private static boolean lineMatches(String line, String lowerQuery) {
+        String lowerLine = line.toLowerCase(Locale.ROOT);
+        if (isCjk(lowerQuery)) {
+            return lowerLine.contains(lowerQuery);
+        }
+        int from = 0;
+        while (true) {
+            int index = lowerLine.indexOf(lowerQuery, from);
+            if (index < 0) {
+                return false;
+            }
+            boolean leftOk = index == 0 || !Character.isLetter(lowerLine.charAt(index - 1));
+            int end = index + lowerQuery.length();
+            boolean rightOk = end >= lowerLine.length() || !Character.isLetter(lowerLine.charAt(end));
+            if (leftOk && rightOk) {
+                return true;
+            }
+            from = index + 1;
+        }
+    }
+
+    private static boolean categoryMatchesGroup(String category, String group) {
+        if (group == null) {
+            return false;
+        }
+        String normalizedCategory = normalize(category);
+        String normalizedGroup = normalize(group);
+        if (normalizedGroup.equals(normalizedCategory)
+                || normalizedGroup.contains(normalizedCategory)
+                || normalizedCategory.contains(normalizedGroup)) {
+            return true;
+        }
+        List<String> keywords = CATEGORY_GROUP_KEYWORDS.get(normalizedCategory);
+        if (keywords == null) {
+            return false;
+        }
+        return keywords.stream().anyMatch(keyword -> group.contains(keyword));
+    }
+
+    /**
+     * 概念别名展开：整词、逐词（英文）与中文子串三种形态都试。
+     * 英文只认整词相等，避免 table 误命中 tab；中文认子串，
+     * 让「待办清单」能命中「待办」。
+     */
+    private static Set<String> aliasTargetsFor(String raw) {
+        Set<String> targets = new LinkedHashSet<>();
+        if (raw == null || raw.isBlank()) {
+            return targets;
+        }
+        String normalized = normalize(raw);
+        addAlias(targets, normalized);
+        for (String token : tokens(raw)) {
+            addAlias(targets, token);
+            // 英文复数归一：charts/forms/tables 也要命中单数别名。
+            if (token.length() > 3 && token.endsWith("s")) {
+                addAlias(targets, token.substring(0, token.length() - 1));
+            }
+        }
+        for (Map.Entry<String, List<String>> alias : CONCEPT_ALIASES.entrySet()) {
+            String key = alias.getKey();
+            if (isCjk(key) && key.length() >= 2 && normalized.contains(key)) {
+                targets.addAll(alias.getValue());
+            }
+        }
+        return targets;
+    }
+
+    private static void addAlias(Set<String> targets, String key) {
+        List<String> hit = CONCEPT_ALIASES.get(key);
+        if (hit != null) {
+            targets.addAll(hit);
+        }
+    }
+
+    /** 查不到时的结构化诊断：分组、建议 query、最近似组件名、全量索引入口与拼装指令。 */
+    private static String noMatchDiagnostic(List<Entry> entries,
+                                            String query,
+                                            String category,
+                                            List<String> names) {
+        List<String> groups = new ArrayList<>();
+        for (Entry entry : entries) {
+            if (!groups.contains(entry.group())) {
+                groups.add(entry.group());
+            }
+        }
+        StringBuilder out = new StringBuilder();
+        out.append("NO_MATCH: No components matched ").append(describeQuery(query, category, names)).append(".\n");
+        out.append("Available groups: ").append(String.join(", ", groups)).append(".\n");
+        out.append("Suggested queries (English): progress, todo, table, form, chart, list, button, input, card, checkbox.\n");
+        out.append("Suggested queries (中文): 进度, 待办, 表格, 表单, 图表, 列表, 按钮, 输入, 卡片, 复选框.\n");
+        List<String> closest = closestNames(entries, query, names);
+        if (!closest.isEmpty()) {
+            out.append("Closest component names: ").append(String.join(", ", closest)).append(".\n");
+        }
+        out.append("Full index: call get_ui_components() with no arguments.\n");
+        out.append("Do not invent a component with this name, and do not give up on the interface: "
+                + "compose it from the core components already in your system prompt "
+                + "(Stack/Card/Text/Heading/Button/Input/Textarea/Select/Slider/Switch/Checkbox/Table/MetricCard) "
+                + "or query one of the suggested terms above, then still emit the interface block in this answer.");
+        return out.toString();
+    }
+
+    private static List<String> closestNames(List<Entry> entries, String query, List<String> names) {
+        List<String> probes = new ArrayList<>();
+        if (query != null) {
+            probes.add(normalize(query));
+            probes.addAll(tokens(query));
+        }
+        for (String name : names) {
+            probes.add(normalize(name));
+        }
+        record Scored(String name, int distance) {
+        }
+        List<Scored> scored = new ArrayList<>();
+        for (Entry entry : entries) {
+            String candidate = normalize(entry.name());
+            int best = Integer.MAX_VALUE;
+            for (String probe : probes) {
+                if (probe.isEmpty() || isCjk(probe)) {
+                    continue;
+                }
+                best = Math.min(best, editDistance(probe, candidate));
+            }
+            int threshold = Math.max(2, candidate.length() / 3);
+            if (best <= threshold) {
+                scored.add(new Scored(entry.name(), best));
+            }
+        }
+        scored.sort(Comparator.comparingInt(Scored::distance).thenComparing(Scored::name));
+        return scored.stream().limit(5).map(Scored::name).toList();
+    }
+
+    private static int editDistance(String a, String b) {
+        int[] previous = new int[b.length() + 1];
+        int[] current = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) {
+            previous[j] = j;
+        }
+        for (int i = 1; i <= a.length(); i++) {
+            current[0] = i;
+            for (int j = 1; j <= b.length(); j++) {
+                int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                current[j] = Math.min(Math.min(current[j - 1] + 1, previous[j] + 1), previous[j - 1] + cost);
+            }
+            int[] swap = previous;
+            previous = current;
+            current = swap;
+        }
+        return previous[b.length()];
+    }
+
+    /** 归一化：小写并去掉空格、连字符、下划线，让 "Progress Bar"/"progress-bar" 与 progressbar 同形。 */
+    private static String normalize(String raw) {
+        return raw.toLowerCase(Locale.ROOT).replaceAll("[\\s\\-_]+", "");
+    }
+
+    private static List<String> tokens(String raw) {
+        List<String> tokens = new ArrayList<>();
+        for (String part : raw.toLowerCase(Locale.ROOT).split("[^a-z0-9\\u4e00-\\u9fff]+")) {
+            if (!part.isBlank()) {
+                tokens.add(part);
+            }
+        }
+        return tokens;
+    }
+
+    private static boolean isCjk(String text) {
+        return text.codePoints().anyMatch(codePoint -> codePoint >= 0x4E00 && codePoint <= 0x9FFF);
     }
 
     private static boolean isEntry(String line) {
@@ -224,17 +601,6 @@ public class GetUiComponentsTool implements BaseTool {
     private static String entryName(String line) {
         int paren = line.indexOf('(');
         return paren <= 0 ? line : line.substring(0, paren);
-    }
-
-    private static List<String> groups(String catalog) {
-        List<String> groups = new ArrayList<>();
-        for (String rawLine : catalog.split("\n")) {
-            String line = rawLine.strip();
-            if (line.startsWith("### ")) {
-                groups.add(line.substring(4).strip());
-            }
-        }
-        return groups;
     }
 
     private static String describeQuery(String query, String category, List<String> names) {

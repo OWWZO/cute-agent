@@ -2,9 +2,6 @@ package org.wwz.ai.domain.agent.runtime.cuteui;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 import org.wwz.ai.domain.agent.runtime.enums.RoleType;
 import org.wwz.ai.domain.agent.runtime.llm.LlmCompletionPort;
 import org.wwz.ai.domain.agent.runtime.llm.LlmMessage;
@@ -30,9 +27,11 @@ import java.util.concurrent.TimeoutException;
 
 /**
  * cute-ui JS 修复：前端给源码与诊断，后端只生成最小 SEARCH/REPLACE 补丁。
+ *
+ * <p>domain 层不带 Spring 注解，bean 装配与开关注入在 app 层
+ * CuteUiRepairAutoConfiguration（DDD 守卫：domain 不得 import Spring）。</p>
  */
 @Slf4j
-@Component
 public class CuteUiAutofixService {
 
     public static final int MAX_SOURCE_CHARS = 32_768;
@@ -55,11 +54,10 @@ public class CuteUiAutofixService {
                 }
             });
 
-    @Autowired
     public CuteUiAutofixService(
             LlmCompletionPort completionPort,
             LlmModelCatalog modelCatalog,
-            @Value("${autobots.autoagent.cuteui.repair.enabled:false}") boolean enabled) {
+            boolean enabled) {
         this(completionPort, modelCatalog, enabled, DEFAULT_TIMEOUT_MS);
     }
 

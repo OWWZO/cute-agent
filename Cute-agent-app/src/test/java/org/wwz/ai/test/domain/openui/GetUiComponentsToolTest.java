@@ -93,12 +93,18 @@ public class GetUiComponentsToolTest {
     }
 
     @Test
-    public void shouldRejectUnknownQueryWithGroupList() {
+    public void shouldReturnDiagnosticForUnknownQuery() {
         ToolResultPayload result = (ToolResultPayload) new GetUiComponentsTool().execute(
                 Map.of("query", "no-such-component"), null);
 
-        Assert.assertEquals(Boolean.TRUE, result.getFailed());
-        Assert.assertTrue(result.getErrorMsg().contains("Available groups: Layout"));
+        // 查不到是正常搜索结果：结构化诊断而非工具失败，避免模型放弃输出界面。
+        Assert.assertEquals(Boolean.FALSE, result.getFailed());
+        String text = (String) result.getLlmData();
+        Assert.assertTrue(text.contains("NO_MATCH"));
+        Assert.assertTrue(text.contains("Available groups:"));
+        Assert.assertTrue(text.contains("Layout"));
+        Assert.assertTrue(text.contains("Suggested queries"));
+        Assert.assertTrue(text.contains("get_ui_components() with no arguments"));
     }
 
     @Test

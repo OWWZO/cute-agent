@@ -366,7 +366,7 @@ sequence`，`RESYNC` 表示整目录重拉；后端按物理目录去重，同�
 - 新版本试跑失败时，`SandboxSession` 恢复上一版 hook 状态和代码，`BlockController` 保留最后有效视图；LRU 淘汰前保存状态快照和上次有效代码，恢复后仍可交互。
 - `Input` / `Textarea` 在中文输入法 composition 期间使用本地草稿，结束后才回沙箱；视图更新不会重建正在组字的 DOM 节点。
 - 宿主动作桥 `lib/cuteui/bridge.ts` 只允许用户事件触发 `toAssistant` / `openUrl` / `copy`，payload 上限 8KB，`openUrl` 仅 http/https。
-- 编译/运行时诊断可走新接口 `POST /api/agent/cuteui/repair`（默认关闭），后端返回最多 3 个 SEARCH/REPLACE 块，前端最多修 2 轮且总预算 45 秒；失败保留最后有效版或显示诊断与原始代码，不白屏。
+- 编译/运行时诊断可走新接口 `POST /api/agent/cuteui/repair`（默认开启，`CUTE_UI_REPAIR_ENABLED=false` 关闭），后端返回最多 3 个 SEARCH/REPLACE 块，前端最多修 2 轮且总预算 45 秒；失败保留最后有效版或显示诊断与原始代码，不白屏。
 - 当前注册表 110 个组件；旧 OpenUI 的 111 个顶层名称由注册组件、`TextArea → Textarea` 改名和子组件形状清单覆盖。`pnpm cuteui:build` 生成三份目录并同步后端资源；切换前仍保留旧链路，默认不切换。
 - 施工期设置 `CUTE_UI_PROTOCOL=cuteui` 后提示词与 `get_ui_components` 目录一起切到 JS 协议；`get_ui_components` 也按会话提示词标记选择目录，避免会话串线。
 - 单块源码上限 32768 字符、单消息最多 8 个界面块；超出时降级提示，不执行超限块。

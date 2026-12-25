@@ -70,7 +70,7 @@ Cute UI 让模型在回答里输出 `cute-ui` 围栏中的同步 JavaScript + JS
 ## JS Autofix
 
 - 入口：`POST /api/agent/cuteui/repair`，与旧 OpenUI 修复接口隔离。
-- 开关：`CUTE_UI_REPAIR_ENABLED=true`（默认关闭）。
+- 开关：`CUTE_UI_REPAIR_ENABLED`（默认开启，cute-ui 是默认主链路；关闭设 `false`，关闭时前端显式呈现「自动修复未启用」而不是静默吞掉失败）。
 - 前端只对可修复的编译/校验/运行时诊断发请求；单轮请求有超时，前端修复总预算 45 秒，最多 2 轮。
 - `infrastructure`（编译服务不可用）与 `limit`（源码超限）不进入 Autofix；前者只提示界面暂时无法显示，后者要求拆分界面或缩短数据。
 - 后端对相同源码、诊断和反馈的内容做最多 128 条的 LRU 缓存，只缓存成功的修复结果。模型调用有 35 秒服务端硬超时，超时返回 `status=error`；`/repair` 限制源码 32768 字符、诊断 32 条、反馈 1000 字符，意图落库限制 16 块且每块 SEARCH/REPLACE 不超过 32768 字符，查询重放最多返回 32 块，超限直接返回 400。

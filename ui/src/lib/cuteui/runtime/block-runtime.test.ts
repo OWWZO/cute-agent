@@ -181,4 +181,28 @@ describe('BlockController', () => {
     const recovered = await controller.publish('code3', 'h3');
     expect(recovered).toEqual({ published: true, version: 2 });
   });
+
+  it('turns transport failures into explicit runtime diagnostics instead of silent blank', async () => {
+    const transport: BlockTransport = {
+      load: async () => {
+        throw new Error('wasm magic word mismatch');
+      },
+      dispatch: async () => {
+        throw new Error('worker gone');
+      },
+      applyShared: async () => emptyRender(),
+      snapshot: async () => '{}',
+      restore: async () => undefined,
+      dispose: async () => undefined,
+    };
+    const pool = new BlockRuntimePool(() => transport, 2);
+    const controller = new BlockController(pool, 'b1');
+
+    const failed = await controller.publish('code1', 'h1');
+    expect(failed).toEqual({ published: false, version: 0 });
+    expect(controller.view).toBeNull();
+    expect(controller.diagnostics).toHaveLength(1);
+    expect(controller.diagnostics[0].phase).toBe('runtime');
+    expect(controller.diagnostics[0].message).toContain('wasm magic word mismatch');
+  });
 });

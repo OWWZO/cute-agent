@@ -1,5 +1,7 @@
 package org.wwz.ai.trigger.http.agent;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -7,11 +9,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.wwz.ai.domain.agent.adapter.repository.ICuteUiRepairIntentRepository;
-import org.wwz.ai.domain.agent.runtime.cuteui.CuteUiAutofixService;
-import org.wwz.ai.domain.agent.runtime.cuteui.CuteUiDiagnostic;
-import org.wwz.ai.domain.agent.runtime.cuteui.CuteUiRepairBlock;
-import org.wwz.ai.domain.agent.runtime.cuteui.CuteUiRepairResult;
+import org.wwz.ai.application.agent.cuteui.CuteUiRepairApplicationService;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -20,6 +18,7 @@ import java.util.Map;
 
 /**
  * JS 界面修复入口；与旧 OpenUI DSL 修复接口隔离。
+ * 只依赖 case 应用服务，domain 类型不穿透到 HTTP 层（DDD 守卫）。
  */
 @RestController
 @RequestMapping("/api/agent/cuteui")
@@ -30,14 +29,12 @@ public class CuteUiRepairController {
     private static final int MAX_FEEDBACK_CHARS = 1_000;
     private static final int MAX_BLOCKS = 16;
     private static final int MAX_REPLAY_BLOCKS = 32;
+    private static final Logger log = LoggerFactory.getLogger(CuteUiRepairController.class);
 
-    private final CuteUiAutofixService autofixService;
-    private final ICuteUiRepairIntentRepository repairIntentRepository;
+    private final CuteUiRepairApplicationService repairService;
 
-    public CuteUiRepairController(CuteUiAutofixService autofixService,
-                                  ICuteUiRepairIntentRepository repairIntentRepository) {
-        this.autofixService = autofixService;
-        this.repairIntentRepository = repairIntentRepository;
+    public CuteUiRepairController(CuteUiRepairApplicationService repairService) {
+        this.repairService = repairService;
     }
 
     @PostMapping("/repair")
@@ -47,9 +44,12 @@ public class CuteUiRepairController {
             return ResponseEntity.badRequest().body(Map.of("message", validationError));
         }
         String source = body == null ? null : asString(body.get("source"));
-        List<CuteUiDiagnostic> diagnostics = parseDiagnostics(body == null ? null : body.get("diagnostics"));
+        List<CuteUiRepairApplicationService.Diagnostic> diagnostics = parseDiagnostics(body == null ? null : body.get("diagnostics"));
         String feedback = body == null ? null : asString(body.get("feedback"));
-        CuteUiRepairResult result = autofixService.fixWithIntent(source, diagnostics, feedback);
+        CuteUiRepairApplicationService.Result result = repairService.repair(source, diagnostics, feedback);
+        // 只记状态与诊断条数不记源码：修复是否真调用、是否 disabled 要能在日志里核对。
+        log.info("cuteui repair status={} diagnostics={} blocks={}",
+                result.status(), diagnostics.size(), result.blocks().size());
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("status", result.status());
@@ -80,12 +80,12 @@ public class CuteUiRepairController {
         if (validationError != null) {
             return ResponseEntity.badRequest().body(Map.of("message", validationError));
         }
-        List<CuteUiRepairBlock> blocks = parseBlocks(body == null ? null : body.get("blocks"));
+        List<CuteUiRepairApplicationService.Block> blocks = parseBlocks(body == null ? null : body.get("blocks"));
         if (blocks.isEmpty()) {
             return ResponseEntity.badRequest().body(Map.of("message", "blocks 为空，不落库"));
         }
         try {
-            repairIntentRepository.saveAll(sessionId, messageId, programHash, blocks, model);
+            repairService.saveIntents(sessionId, messageId, programHash, blocks, model);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         } catch (Exception e) {
@@ -104,12 +104,12 @@ public class CuteUiRepairController {
                     .body(Map.of("message", "sessionId/messageId 必填，programHash 须为 SHA-256"));
         }
         try {
-            List<CuteUiRepairBlock> intents =
-                    repairIntentRepository.listByProgram(sessionId, messageId, programHash);
+            List<CuteUiRepairApplicationService.Block> intents =
+                    repairService.listIntents(sessionId, messageId, programHash);
             int count = Math.min(intents.size(), MAX_REPLAY_BLOCKS);
             List<Map<String, Object>> blocks = new ArrayList<>(count);
             for (int i = 0; i < count; i++) {
-                CuteUiRepairBlock intent = intents.get(i);
+                CuteUiRepairApplicationService.Block intent = intents.get(i);
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("intentIndex", i);
                 item.put("searchText", intent.searchText());
@@ -122,18 +122,18 @@ public class CuteUiRepairController {
         }
     }
 
-    private static Map<String, Object> blockMap(CuteUiRepairBlock block) {
+    private static Map<String, Object> blockMap(CuteUiRepairApplicationService.Block block) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("searchText", block.searchText());
         out.put("replaceText", block.replaceText());
         return out;
     }
 
-    private static List<CuteUiRepairBlock> parseBlocks(Object raw) {
+    private static List<CuteUiRepairApplicationService.Block> parseBlocks(Object raw) {
         if (!(raw instanceof List<?> list)) {
             return List.of();
         }
-        List<CuteUiRepairBlock> blocks = new ArrayList<>(list.size());
+        List<CuteUiRepairApplicationService.Block> blocks = new ArrayList<>(list.size());
         for (Object item : list) {
             if (!(item instanceof Map<?, ?> map)) {
                 continue;
@@ -142,7 +142,7 @@ public class CuteUiRepairController {
             if (searchText == null || searchText.isBlank()) {
                 continue;
             }
-            blocks.add(new CuteUiRepairBlock(searchText, asString(map.get("replaceText"))));
+            blocks.add(new CuteUiRepairApplicationService.Block(searchText, asString(map.get("replaceText"))));
         }
         return blocks;
     }
@@ -185,25 +185,24 @@ public class CuteUiRepairController {
             if (isBlank(searchText) || replaceText == null) {
                 return "searchText/replaceText 必填";
             }
-            if (searchText.length() > CuteUiAutofixService.MAX_SOURCE_CHARS
-                    || replaceText.length() > CuteUiAutofixService.MAX_SOURCE_CHARS) {
-                return "searchText/replaceText 超过 "
-                        + CuteUiAutofixService.MAX_SOURCE_CHARS + " 字符";
+            if (searchText.length() > MAX_SOURCE_CHARS
+                    || replaceText.length() > MAX_SOURCE_CHARS) {
+                return "searchText/replaceText 超过 " + MAX_SOURCE_CHARS + " 字符";
             }
         }
         return null;
     }
 
-    private static List<CuteUiDiagnostic> parseDiagnostics(Object raw) {
+    private static List<CuteUiRepairApplicationService.Diagnostic> parseDiagnostics(Object raw) {
         if (!(raw instanceof List<?> list)) {
             return List.of();
         }
-        List<CuteUiDiagnostic> diagnostics = new ArrayList<>(list.size());
+        List<CuteUiRepairApplicationService.Diagnostic> diagnostics = new ArrayList<>(list.size());
         for (Object item : list) {
             if (!(item instanceof Map<?, ?> map)) {
                 continue;
             }
-            diagnostics.add(new CuteUiDiagnostic(
+            diagnostics.add(new CuteUiRepairApplicationService.Diagnostic(
                     asString(map.get("phase")),
                     asString(map.get("errorType")),
                     asInteger(map.get("line")),

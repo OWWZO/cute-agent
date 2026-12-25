@@ -4,9 +4,7 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.springframework.http.ResponseEntity;
-import org.wwz.ai.domain.agent.adapter.repository.ICuteUiRepairIntentRepository;
-import org.wwz.ai.domain.agent.runtime.cuteui.CuteUiAutofixService;
-import org.wwz.ai.domain.agent.runtime.cuteui.CuteUiRepairBlock;
+import org.wwz.ai.application.agent.cuteui.CuteUiRepairApplicationService;
 
 import java.util.List;
 import java.util.Map;
@@ -19,10 +17,9 @@ public class CuteUiRepairControllerTest {
 
     @Test
     public void savesValidIntentBlocks() {
-        ICuteUiRepairIntentRepository repository =
-                Mockito.mock(ICuteUiRepairIntentRepository.class);
-        CuteUiRepairController controller = new CuteUiRepairController(
-                Mockito.mock(CuteUiAutofixService.class), repository);
+        CuteUiRepairApplicationService service =
+                Mockito.mock(CuteUiRepairApplicationService.class);
+        CuteUiRepairController controller = new CuteUiRepairController(service);
 
         ResponseEntity<?> response = controller.saveIntents(Map.of(
                 "sessionId", "session-1",
@@ -34,19 +31,18 @@ public class CuteUiRepairControllerTest {
                         "replaceText", "new"))));
 
         Assert.assertEquals(200, response.getStatusCode().value());
-        Mockito.verify(repository).saveAll(
+        Mockito.verify(service).saveIntents(
                 "session-1",
                 "message-1",
                 HASH,
-                List.of(new CuteUiRepairBlock("old", "new")),
+                List.of(new CuteUiRepairApplicationService.Block("old", "new")),
                 "model-1");
     }
 
     @Test
     public void rejectsNonSha256ProgramKey() {
         CuteUiRepairController controller = new CuteUiRepairController(
-                Mockito.mock(CuteUiAutofixService.class),
-                Mockito.mock(ICuteUiRepairIntentRepository.class));
+                Mockito.mock(CuteUiRepairApplicationService.class));
 
         ResponseEntity<?> response = controller.saveIntents(Map.of(
                 "sessionId", "session-1",
@@ -59,12 +55,11 @@ public class CuteUiRepairControllerTest {
 
     @Test
     public void listsIntentBlocksInStoredOrder() {
-        ICuteUiRepairIntentRepository repository =
-                Mockito.mock(ICuteUiRepairIntentRepository.class);
-        Mockito.when(repository.listByProgram("session-1", "message-1", HASH))
-                .thenReturn(List.of(new CuteUiRepairBlock("old", "new")));
-        CuteUiRepairController controller = new CuteUiRepairController(
-                Mockito.mock(CuteUiAutofixService.class), repository);
+        CuteUiRepairApplicationService service =
+                Mockito.mock(CuteUiRepairApplicationService.class);
+        Mockito.when(service.listIntents("session-1", "message-1", HASH))
+                .thenReturn(List.of(new CuteUiRepairApplicationService.Block("old", "new")));
+        CuteUiRepairController controller = new CuteUiRepairController(service);
 
         ResponseEntity<?> response = controller.listIntents("session-1", "message-1", HASH);
 
@@ -76,10 +71,9 @@ public class CuteUiRepairControllerTest {
 
     @Test
     public void rejectsOversizedIntentRequestBeforePersisting() {
-        ICuteUiRepairIntentRepository repository =
-                Mockito.mock(ICuteUiRepairIntentRepository.class);
-        CuteUiRepairController controller = new CuteUiRepairController(
-                Mockito.mock(CuteUiAutofixService.class), repository);
+        CuteUiRepairApplicationService service =
+                Mockito.mock(CuteUiRepairApplicationService.class);
+        CuteUiRepairController controller = new CuteUiRepairController(service);
         List<Map<String, String>> blocks = new ArrayList<>();
         for (int i = 0; i < 17; i++) {
             blocks.add(Map.of("searchText", "old-" + i, "replaceText", "new-" + i));
@@ -92,31 +86,32 @@ public class CuteUiRepairControllerTest {
                 "blocks", blocks));
 
         Assert.assertEquals(400, response.getStatusCode().value());
-        Mockito.verifyNoInteractions(repository);
+        Mockito.verifyNoInteractions(service);
     }
 
     @Test
     public void rejectsOversizedSearchReplaceText() {
-        CuteUiRepairController controller = new CuteUiRepairController(
-                Mockito.mock(CuteUiAutofixService.class),
-                Mockito.mock(ICuteUiRepairIntentRepository.class));
+        CuteUiRepairApplicationService service =
+                Mockito.mock(CuteUiRepairApplicationService.class);
+        CuteUiRepairController controller = new CuteUiRepairController(service);
 
         ResponseEntity<?> response = controller.saveIntents(Map.of(
                 "sessionId", "session-1",
                 "messageId", "message-1",
                 "programHash", HASH,
                 "blocks", List.of(Map.of(
-                        "searchText", "x".repeat(CuteUiAutofixService.MAX_SOURCE_CHARS + 1),
+                        "searchText", "x".repeat(32_769),
                         "replaceText", "new"))));
 
         Assert.assertEquals(400, response.getStatusCode().value());
+        Mockito.verifyNoInteractions(service);
     }
 
     @Test
     public void rejectsOversizedRepairRequestBeforeCallingModel() {
-        CuteUiAutofixService service = Mockito.mock(CuteUiAutofixService.class);
-        CuteUiRepairController controller = new CuteUiRepairController(
-                service, Mockito.mock(ICuteUiRepairIntentRepository.class));
+        CuteUiRepairApplicationService service =
+                Mockito.mock(CuteUiRepairApplicationService.class);
+        CuteUiRepairController controller = new CuteUiRepairController(service);
         Map<String, Object> body = Map.of(
                 "source", "function Block() { return <Stack />; }",
                 "diagnostics", Collections.nCopies(33, Map.of("message", "bad")));
@@ -129,16 +124,15 @@ public class CuteUiRepairControllerTest {
 
     @Test
     public void capsRepairedIntentReplayAtThirtyTwoBlocks() {
-        ICuteUiRepairIntentRepository repository =
-                Mockito.mock(ICuteUiRepairIntentRepository.class);
-        List<CuteUiRepairBlock> stored = new ArrayList<>();
+        CuteUiRepairApplicationService service =
+                Mockito.mock(CuteUiRepairApplicationService.class);
+        List<CuteUiRepairApplicationService.Block> stored = new ArrayList<>();
         for (int i = 0; i < 33; i++) {
-            stored.add(new CuteUiRepairBlock("old-" + i, "new-" + i));
+            stored.add(new CuteUiRepairApplicationService.Block("old-" + i, "new-" + i));
         }
-        Mockito.when(repository.listByProgram("session-1", "message-1", HASH))
+        Mockito.when(service.listIntents("session-1", "message-1", HASH))
                 .thenReturn(stored);
-        CuteUiRepairController controller = new CuteUiRepairController(
-                Mockito.mock(CuteUiAutofixService.class), repository);
+        CuteUiRepairController controller = new CuteUiRepairController(service);
 
         ResponseEntity<?> response = controller.listIntents("session-1", "message-1", HASH);
 

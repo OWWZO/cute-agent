@@ -100,6 +100,18 @@ describe('compileSource', () => {
     expect(outcome.diagnostics.some((d) => d.errorType === 'incomplete')).toBe(true);
   });
 
+  it('reports an empty final block as an explicit failure, not forever-incomplete', () => {
+    const streaming = compileSource('   \n', { final: false });
+    expect(streaming.status).toBe('incomplete');
+    expect(streaming.diagnostics).toHaveLength(0);
+
+    const outcome = compileSource('   \n', { final: true });
+    expect(outcome.status).toBe('error');
+    expect(outcome.code).toBeNull();
+    expect(outcome.diagnostics).toHaveLength(1);
+    expect(outcome.diagnostics[0].message).toContain('界面代码为空');
+  });
+
   it('emits banned-api diagnostics for forbidden identifiers', () => {
     const outcome = compileSource(
       'function Block() { const data = fetch("/api"); return <Stack />; }',
