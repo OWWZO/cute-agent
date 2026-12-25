@@ -47,6 +47,7 @@ SSE、Agent 提交、文件下载、修复请求和 Task Review 请求直接读�
 - `ui/src/components/ChatView/`：主对话提交、观察流、前台状态判断、HITL 交互。
 - `ui/src/components/Dialogue/`：时间线渲染、工具卡、子智能体卡、最终答案区。
 - `ui/src/components/ActionPanel/`：右侧工作区，承载文件、HTML、PDF、PPTX、代码预览。
+  `ActionPanel.tsx` 内部直接从 `PanelProvider.tsx` 引用 context provider；`index.ts` 保留对外聚合导出。
 - `ui/src/hooks/`：会话时间线、流式文本等 hook。
 - `ui/src/conversation/`：服务端会话展示行的唯一消费链。
   - `protocol/`：wire v1 类型、未知 kind 降级、稳定排序、snapshot/delta 校验；

@@ -132,6 +132,7 @@ superseded_by:
 | 工作区五工具与 ZCode 的有意差异（2026-12-22） | 已确认 | 误以为五工具与 ZCode 逐字节/全能力一致，或把旧字段继续带入新代码 | 保留工具名 `workspace_*`；工作区外宿主路径拒绝、写路径拒绝 symlink，但虚拟 `skills/...` 可读可写（映射全局技能库）；图片不做缩放/压缩/重编码，超 20MB 输入或 5MB base64 直接失败；diff 用 `java-diff-utils`，hunk tie-break 可能与 npm `diff` 不同；编码仅覆盖 UTF-8/UTF-16LE/GB2312/GBK/GB18030；`supportsImage` 默认 false；PDF/视频/notebook 解析、`gitDiff`、`perf` 后置 P7；Grep 主引擎为 Rust regex、Java fallback 为 `java.util.regex.Pattern`，lookahead/inline flag 能力不同，ripgrep `glob` 按空白/逗号拆分而 fallback 将整个字符串作为一个 pattern，context 有效时忽略 `-A/-B`；旧历史工具结果不迁移、不做兼容读，旧 Write/Edit/图片结果与旧 diff 不保证可恢复展示 |
 | 旧 PascalCase / `_tool` 原生工具名（2026-12-22） | 已统一为 canonical snake_case | 仍按旧名找模型 schema、看板白名单或双写两套注册，会与当前模型可见契约冲突 | 只保留 canonical 工具实例与 schema；旧名仅经 `ToolNameAliases` 在入口/读取边界兼容；历史账本与子 Agent 配置由 `20261222_tool_name_snake_case.sql` 迁移；MCP `mcp__server__tool` 不变；`2026-12-15` 计划中“不重命名”为历史范围 |
 | 前端设备标识与请求客户端静态环（2026-12-25） | 已拆除 | `utils/request.ts` 经 `services/agentConversation.ts` 和 `services/index.ts` 回到自身，形成请求层反向依赖；会话服务还持有只返回固定默认值的可变字段 | 固定值集中在 `ui/src/lib/deviceId.ts`，所有 HTTP、SSE、上传及直接 fetch 消费者读取常量；删除 `getDeviceId` 与可变状态，lint 抑制计数同步减少 |
+| ActionPanel 内部 provider 引用环（2026-12-25） | 已拆除 | `components/ActionPanel/ActionPanel.tsx` 从目录聚合入口导入 `PanelProvider`，聚合入口又导入 `ActionPanel` | 内部直接引用 `./PanelProvider`；目录 `index.ts` 继续提供公开导出 |
 
 ## 处理规则
 

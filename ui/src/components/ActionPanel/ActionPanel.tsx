@@ -21,7 +21,7 @@ import DeepSearchProgressPanel from "./DeepSearchProgressPanel";
 import DataQueryPanel from "./DataQueryPanel";
 import DocumentFallback from "./DocumentFallback";
 import { PanelItemType } from "./type";
-import { PanelProvider } from ".";
+import PanelProvider from "./PanelProvider";
 import { useMemoizedFn } from "ahooks";
 import { resolvePanelView } from "./panelResolver";
 
