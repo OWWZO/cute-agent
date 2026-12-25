@@ -1,0 +1,8 @@
+# Orca worktree 安全版配置
+# 不共享 node_modules 等任何目录：并行 worktree 各装各的依赖（pnpm 全局 store 已共享），
+# 避免同时 install / vite 缓存互写 / 依赖版本不一致打架。
+# 私有配置文件复制见 .worktreeinclude。
+scripts:
+  setup: |
+    cd ui && pnpm install --frozen-lockfile
+setupAgentStartupPolicy: wait-for-setup

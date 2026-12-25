@@ -1,0 +1,6 @@
+# Orca 新 worktree 私有配置复制清单（安全版）
+# 以下文件被 gitignore、含本地密钥/配置，建 worktree 时从主检出复制一份私有的，
+# 不共享、不链接，避免并行 worktree 互相改配置打架。字面路径，无通配符。
+Cute-agent-app/src/main/resources/application-dev.yml
+ui/.env
+cute-tool/.env
