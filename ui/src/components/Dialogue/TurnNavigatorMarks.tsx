@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useRef,
@@ -60,7 +61,12 @@ export const TurnNavigatorMarks: FC<{
   activeIndex: number;
   isJumping?: boolean;
   onJump: (index: number) => void;
-}> = ({ items, activeIndex, isJumping = false, onJump }) => {
+}> = memo(function TurnNavigatorMarks({
+  items,
+  activeIndex,
+  isJumping = false,
+  onJump,
+}) {
   const rowHeight = useTickRowHeight();
   const reducedMotion = usePrefersReducedMotion();
   const railRef = useRef<HTMLDivElement | null>(null);
@@ -526,4 +532,4 @@ export const TurnNavigatorMarks: FC<{
       {/* 触屏首次点击只展开；这里保留空节点以确保 pointerup 能识别轨道内点击。 */}
     </div>
   );
-};
+});

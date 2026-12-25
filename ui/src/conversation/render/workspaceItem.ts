@@ -130,6 +130,13 @@ const turnWorkspaceItemsCache = new WeakMap<
   WorkspaceItem[]
 >();
 
+/**
+ * 上一次的工作区项数组。纯文本流式时工具项逐项不变，复用旧数组引用，
+ * 让下游 useMemo（任务 tab 合并、面板派生）在文本帧直接命中，
+ * 不再每帧对全部工具项重建 Map。
+ */
+let lastWorkspaceItems: WorkspaceItem[] = [];
+
 export function workspaceItemsForTurns(
   turns: readonly TurnRenderUnit[]
 ): WorkspaceItem[] {
@@ -149,5 +156,13 @@ export function workspaceItemsForTurns(
       items.push(item);
     }
   }
+  const previous = lastWorkspaceItems;
+  if (
+    previous.length === items.length &&
+    items.every((item, index) => item === previous[index])
+  ) {
+    return previous;
+  }
+  lastWorkspaceItems = items;
   return items;
 }

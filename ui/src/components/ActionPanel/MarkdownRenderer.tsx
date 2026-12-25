@@ -366,6 +366,21 @@ const MarkdownRenderer: CuteType.FC<{
     () => blockContentsCacheRef.current!.build(blocks, linkDefs),
     [blocks, linkDefs]
   );
+  /**
+   * 已落定块的 React 元素缓存。逐块 memo 只能跳过重解析，React 仍要
+   * 逐个克隆全部块的子树 fiber 做 reconcile（长正文数百块时是帧成本
+   * 大头）；元素对象本身复用时，React 对相同元素引用直接 bailout，
+   * 前缀块整棵子树不再逐帧遍历。
+   */
+  const blockElementsCacheRef = useRef<{
+    contents: string[];
+    elements: ReactElement[];
+    remarkPlugins: typeof remarkPlugins;
+    rehypePlugins: typeof rehypePlugins;
+    settledComponents: typeof settledComponents;
+    streamingComponents: typeof streamingComponents;
+    wasStreaming: boolean;
+  } | null>(null);
 
   if (!normalizedContent) {
     return (
@@ -382,6 +397,59 @@ const MarkdownRenderer: CuteType.FC<{
     streamingCursor &&
     lastBlock.length > 0 &&
     !/^(#{1,6}\s|[-*+]\s|\d+[.)]\s|>|```|~~~|\||---)/.test(lastBlock);
+
+  const blockElements = ((): ReactElement[] => {
+    const cache = blockElementsCacheRef.current;
+    let reusable = 0;
+    if (
+      cache &&
+      cache.remarkPlugins === remarkPlugins &&
+      cache.rehypePlugins === rehypePlugins &&
+      cache.settledComponents === settledComponents &&
+      cache.streamingComponents === streamingComponents
+    ) {
+      // 流式最后一块用 streamingComponents，永不复用；上一帧的最后一块
+      // 同理（它当时也是 streaming 元素，本帧要换 settled 补高亮）。
+      let limit = blockContents.length - (isStreaming ? 1 : 0);
+      if (cache.wasStreaming) {
+        limit = Math.min(limit, cache.contents.length - 1);
+      }
+      while (
+        reusable < limit &&
+        cache.contents[reusable] === blockContents[reusable]
+      ) {
+        reusable += 1;
+      }
+    }
+    const elements: ReactElement[] =
+      cache && reusable > 0 ? cache.elements.slice(0, reusable) : [];
+    for (let index = reusable; index < blockContents.length; index += 1) {
+      elements.push(
+        <MarkdownBlock
+          key={index}
+          content={blockContents[index]}
+          remarkPlugins={remarkPlugins}
+          rehypePlugins={rehypePlugins}
+          // 已落定的块要补上 shiki / Mermaid；只有正在增长的最后一块跳过。
+          components={
+            isStreaming && index === blockContents.length - 1
+              ? streamingComponents
+              : settledComponents
+          }
+        />
+      );
+    }
+    blockElementsCacheRef.current = {
+      contents: blockContents,
+      elements,
+      remarkPlugins,
+      rehypePlugins,
+      settledComponents,
+      streamingComponents,
+      wasStreaming: isStreaming,
+    };
+    return elements;
+  })();
 
   return (
     <div
@@ -411,20 +479,7 @@ const MarkdownRenderer: CuteType.FC<{
           </button>
         </div>
       ) : null}
-      {blockContents.map((content, index) => (
-        <MarkdownBlock
-          key={index}
-          content={content}
-          remarkPlugins={remarkPlugins}
-          rehypePlugins={rehypePlugins}
-          // 已落定的块要补上 shiki / Mermaid；只有正在增长的最后一块跳过。
-          components={
-            isStreaming && index === blockContents.length - 1
-              ? streamingComponents
-              : settledComponents
-          }
-        />
-      ))}
+      {blockElements}
       {streamingCursor ? (
         <span data-testid="streaming-cursor">
           <StreamingCursor />

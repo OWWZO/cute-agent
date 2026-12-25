@@ -167,6 +167,13 @@ function buildNavigatorItemUncached(
   };
 }
 
+/**
+ * 上一次的导航项数组。流式时尾轮 unit 每帧都是新对象、导航项随之新建，
+ * 但字段（key/预览）通常没变；字段相等就复用旧项对象，整表相等就复用
+ * 旧数组引用，让导航轨 memo 在纯文本流式期间直接命中、不再每帧重渲染。
+ */
+let lastNavigatorItems: ConversationNavigatorItem[] = [];
+
 export function buildNavigatorItems(
   turns: readonly TurnRenderUnit[]
 ): ConversationNavigatorItem[] {
@@ -177,6 +184,31 @@ export function buildNavigatorItems(
       items.push(item);
     }
   }
+  const previous = lastNavigatorItems;
+  if (previous.length === items.length) {
+    let identical = true;
+    for (let index = 0; index < items.length; index += 1) {
+      const item = items[index];
+      const prev = previous[index];
+      if (item === prev) {
+        continue;
+      }
+      if (
+        item.key === prev.key &&
+        item.requestId === prev.requestId &&
+        item.userPreview === prev.userPreview &&
+        item.assistantPreview === prev.assistantPreview
+      ) {
+        items[index] = prev;
+      } else {
+        identical = false;
+      }
+    }
+    if (identical) {
+      return previous;
+    }
+  }
+  lastNavigatorItems = items;
   return items;
 }
 
