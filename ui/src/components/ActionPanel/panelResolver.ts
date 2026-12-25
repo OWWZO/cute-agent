@@ -5,7 +5,11 @@
  * 不再解析旧任务的 `messageType` / `resultMap`。</p>
  */
 
-import type { DeepSearchChapterWorkspaceModel } from "@/types/deepSearch";
+import type {
+  DeepSearchActivityChapter,
+  DeepSearchActivityModel,
+  DeepSearchChapterWorkspaceModel,
+} from "@/types/deepSearch";
 import { normalizeDeepSearchIterations } from "@/utils/deepSearch";
 import { resolveFilePreviewKind } from "@/lib/filePreview/kinds";
 import type { WorkspaceItem } from "@/conversation/render/workspaceItem";
@@ -94,8 +98,10 @@ type MarkdownPanelView = {
   type: "markdown";
   content: string;
   isStreaming: boolean;
-  /** Deep Research 报告引用：走右上角来源侧边栏，不再堆在正文尾部。 */
+  /** Deep Research 报告引用：走右侧分栏的来源页，不再堆在正文尾部。 */
   sources?: SearchListItem[];
+  /** 活动时间线数据：分栏的活动页。 */
+  activity?: DeepSearchActivityModel;
 };
 
 type EmptyPanelView = {
@@ -173,6 +179,52 @@ export function resolvePanelView(params: ResolvePanelViewParams): PanelView {
       pageContent: source.summary || "",
     }));
     const chapters = display.chapters ?? [];
+    const activityChapters: DeepSearchActivityChapter[] = chapters.map(
+      (chapter, index) => ({
+        title: chapter.title || `第 ${index + 1} 章`,
+        order: index + 1,
+        hasSummary: Boolean(chapter.summary),
+        iterations: normalizeDeepSearchIterations(chapter.iterations),
+        stopReason: chapter.stopReason,
+        summaryVersion: chapter.summaryVersion,
+      })
+    );
+    const activity: DeepSearchActivityModel = {
+      query: display.query,
+      stage: display.stage,
+      queries: display.queries,
+      chapters: activityChapters,
+      reportState:
+        display.stage === "report"
+          ? answer.trim() && isFinal
+            ? "done"
+            : "generating"
+          : undefined,
+      isStreaming: !isFinal,
+    };
+    const chapterModel = (
+      chapter: (typeof chapters)[number],
+      index: number,
+      isStreaming: boolean
+    ): DeepSearchChapterWorkspaceModel => ({
+      chapterId: chapter.chapterId || "",
+      title: chapter.title || "",
+      summary: chapter.summary || "",
+      sources,
+      order: index + 1,
+      isStreaming,
+      iterations: activityChapters[index]?.iterations,
+      stopReason: chapter.stopReason,
+      summaryVersion: chapter.summaryVersion,
+      // 章节页活动时间线只含本章，不带全局规划与报告节点。
+      activity: {
+        stage: display.stage,
+        chapters: activityChapters[index]
+          ? [activityChapters[index]]
+          : [],
+        isStreaming,
+      },
+    });
     if (chapterId) {
       const chapter =
         chapters.find(
@@ -184,16 +236,11 @@ export function resolvePanelView(params: ResolvePanelViewParams): PanelView {
       if (chapter) {
         return {
           type: "deep-search-chapter",
-          model: {
-            chapterId: chapter.chapterId || "",
-            title: chapter.title || "",
-            summary: chapter.summary || "",
-            sources,
-            isStreaming: Boolean(display.chapterStreaming),
-            iterations: normalizeDeepSearchIterations(chapter.iterations),
-            stopReason: chapter.stopReason,
-            summaryVersion: chapter.summaryVersion,
-          } as unknown as DeepSearchChapterWorkspaceModel,
+          model: chapterModel(
+            chapter,
+            chapters.indexOf(chapter),
+            Boolean(display.chapterStreaming)
+          ),
         };
       }
     }
@@ -205,22 +252,18 @@ export function resolvePanelView(params: ResolvePanelViewParams): PanelView {
           content: citations.content,
           isStreaming: !isFinal,
           sources: citations.sources,
+          activity,
         };
       }
       if (chapters.length > 0) {
         const chapter = chapters[chapters.length - 1];
         return {
           type: "deep-search-chapter",
-          model: {
-            chapterId: chapter.chapterId || "",
-            title: chapter.title || "",
-            summary: chapter.summary || "",
-            sources,
-            isStreaming: Boolean(display.chapterStreaming),
-            iterations: normalizeDeepSearchIterations(chapter.iterations),
-            stopReason: chapter.stopReason,
-            summaryVersion: chapter.summaryVersion,
-          } as unknown as DeepSearchChapterWorkspaceModel,
+          model: chapterModel(
+            chapter,
+            chapters.length - 1,
+            Boolean(display.chapterStreaming)
+          ),
         };
       }
       return {
@@ -237,15 +280,7 @@ export function resolvePanelView(params: ResolvePanelViewParams): PanelView {
       const chapter = chapters[chapters.length - 1];
       return {
         type: "deep-search-chapter",
-        model: {
-          chapterId: chapter.chapterId || "",
-          title: chapter.title || "",
-          summary: chapter.summary || "",
-          sources,
-          iterations: normalizeDeepSearchIterations(chapter.iterations),
-          stopReason: chapter.stopReason,
-          summaryVersion: chapter.summaryVersion,
-        } as unknown as DeepSearchChapterWorkspaceModel,
+        model: chapterModel(chapter, chapters.length - 1, !isFinal),
       };
     }
     if (sources.length) {
@@ -258,6 +293,7 @@ export function resolvePanelView(params: ResolvePanelViewParams): PanelView {
         content: citations.content,
         isStreaming: !isFinal,
         sources: citations.sources,
+        activity,
       };
     }
     return {

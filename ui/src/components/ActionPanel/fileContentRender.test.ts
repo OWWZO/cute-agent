@@ -162,6 +162,14 @@ describe("ActionPanel file content rendering", () => {
       content: "最终章节合并总结",
       isStreaming: false,
       sources: [],
+      activity: {
+        query: undefined,
+        stage: "report",
+        queries: undefined,
+        chapters: [],
+        reportState: "done",
+        isStreaming: false,
+      },
     });
   });
 
@@ -182,7 +190,7 @@ describe("ActionPanel file content rendering", () => {
       { status: "running" }
     );
 
-    // 正文优先展示，引用随 sources 走右上角来源侧边栏。
+    // 正文优先展示，引用随 sources 走右侧分栏来源页。
     expect(panelViewOf(item)).toEqual({
       type: "markdown",
       content: "第一段报告",
@@ -194,6 +202,14 @@ describe("ActionPanel file content rendering", () => {
           url: "https://example.com/a",
         },
       ],
+      activity: {
+        query: undefined,
+        stage: "report",
+        queries: undefined,
+        chapters: [],
+        reportState: "generating",
+        isStreaming: true,
+      },
     });
   });
 
@@ -223,6 +239,14 @@ describe("ActionPanel file content rendering", () => {
           url: "https://example.com/a",
         },
       ],
+      activity: {
+        query: undefined,
+        stage: "report",
+        queries: undefined,
+        chapters: [],
+        reportState: "done",
+        isStreaming: false,
+      },
     });
   });
 
@@ -322,6 +346,39 @@ describe("ActionPanel file content rendering", () => {
       expect(view.model.title).toBe("第二章");
       expect(view.model.summary).toBe("第二章总结");
       expect(view.model.sources).toHaveLength(1);
+      expect(view.model.order).toBe(2);
+      // 章节页活动时间线只含本章，不带全局规划与报告节点。
+      expect(view.model.activity?.chapters).toHaveLength(1);
+      expect(view.model.activity?.chapters?.[0].title).toBe("第二章");
+      expect(view.model.activity?.query).toBeUndefined();
+      expect(view.model.activity?.reportState).toBeUndefined();
+    }
+  });
+
+  it("deep_search 报告视图带活动时间线数据（规划与全部章节）", () => {
+    const item = workspaceItem({
+      kind: "deep_search",
+      stage: "report",
+      query: "深度研究",
+      queries: ["方向一", "方向二"],
+      answer: "最终报告",
+      chapters: [
+        { chapterId: "C1", title: "第一章", summary: "第一章总结" },
+        { chapterId: "C2", title: "第二章", summary: "第二章总结" },
+      ],
+      sources: [],
+    });
+
+    const view = panelViewOf(item);
+    expect(view.type).toBe("markdown");
+    if (view.type === "markdown") {
+      expect(view.activity?.query).toBe("深度研究");
+      expect(view.activity?.queries).toEqual(["方向一", "方向二"]);
+      expect(view.activity?.reportState).toBe("done");
+      expect(view.activity?.chapters?.map((chapter) => chapter.title)).toEqual(
+        ["第一章", "第二章"]
+      );
+      expect(view.activity?.chapters?.[0].hasSummary).toBe(true);
     }
   });
 

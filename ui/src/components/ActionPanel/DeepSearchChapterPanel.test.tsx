@@ -9,7 +9,7 @@ function renderPanel(model: DeepSearchChapterWorkspaceModel) {
 }
 
 describe("DeepSearchChapterPanel", () => {
-  it("默认展开最新一轮，并渲染缺口、补搜与编辑片段", () => {
+  it("研究过程收进活动页，正文只剩总结与迭代计数", () => {
     const html = renderPanel({
       title: "第一章",
       summary: "章节总结",
@@ -50,16 +50,14 @@ describe("DeepSearchChapterPanel", () => {
       stopReason: "MAX_ROUNDS",
     });
 
-    expect(html).toContain("研究过程");
     expect(html).toContain("已迭代 2 轮");
-    expect(html).toContain("缺少 2025 年数据");
-    expect(html).toContain("2025 年产量");
-    expect(html).toContain("统计公报");
-    expect(html).toContain("补充数据");
     expect(html).toContain("达到轮次上限");
-    // 历史轮次默认折叠，只保留摘要行。
-    expect(html).toContain("第 1 轮");
-    expect(html).not.toContain("旧缺口");
+    // 迭代明细（缺口/补搜/编辑）不再堆在正文下方，走活动时间线。
+    expect(html).not.toContain("研究过程");
+    expect(html).not.toContain("缺少 2025 年数据");
+    expect(html).not.toContain("2025 年产量");
+    expect(html).not.toContain("统计公报");
+    expect(html).not.toContain("补充数据");
   });
 
   it("没有迭代时只渲染章节总结，无来源不渲染来源入口", () => {

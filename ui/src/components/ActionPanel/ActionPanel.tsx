@@ -18,7 +18,9 @@ import WordRenderer from "./WordRenderer";
 import SearchListRenderer from "./SearchListRenderer";
 import DeepSearchChapterPanel from "./DeepSearchChapterPanel";
 import DeepSearchProgressPanel from "./DeepSearchProgressPanel";
-import DeepSearchSourcesDrawer from "./DeepSearchSourcesDrawer";
+import DeepSearchSplitLayout from "./DeepSearchSourcesPanel";
+import { hasDeepSearchRailData } from "@/utils/deepSearchRail";
+import type { DeepSearchActivityModel } from "@/types/deepSearch";
 import type { SearchListItem } from "./type";
 import DataQueryPanel from "./DataQueryPanel";
 import DocumentFallback from "./DocumentFallback";
@@ -69,19 +71,18 @@ const StreamingMarkdownWrapper = memo(
     isStreaming,
     artifactFiles,
     sources,
+    activity,
+    scrollRef,
   }: {
     content: string;
     isStreaming: boolean;
     artifactFiles?: CHAT.TFile[];
     sources?: SearchListItem[];
+    activity?: DeepSearchActivityModel;
+    scrollRef?: React.RefObject<HTMLDivElement | null>;
   }) => {
-    return (
+    const body = (
       <div className="chat-dialogue flex min-h-full flex-col">
-        {/* 引用入口：sticky 在滚动区右上角占一行，正文在其下开始不被遮；
-            无来源时组件不渲染，普通 Markdown 零变化。 */}
-        {sources?.length ? (
-          <DeepSearchSourcesDrawer sources={sources} className="pt-3" />
-        ) : null}
         <MarkdownRenderer
           markDownContent={content}
           isStreaming={isStreaming}
@@ -95,13 +96,29 @@ const StreamingMarkdownWrapper = memo(
         />
       </div>
     );
+    // Deep Research 报告：正文 + 右侧「来源 / 活动」分栏，正文自有滚动；
+    // 无来源且无活动数据的普通 Markdown 保持原样零变化。
+    if (hasDeepSearchRailData(sources ?? [], activity)) {
+      return (
+        <DeepSearchSplitLayout
+          sources={sources ?? []}
+          activity={activity}
+          scrollRef={scrollRef}
+          bodyClassName="px-[clamp(24px,6%,64px)]"
+        >
+          {body}
+        </DeepSearchSplitLayout>
+      );
+    }
+    return body;
   },
   (prevProps, nextProps) => {
     return (
       prevProps.content === nextProps.content &&
       prevProps.isStreaming === nextProps.isStreaming &&
       prevProps.artifactFiles === nextProps.artifactFiles &&
-      prevProps.sources === nextProps.sources
+      prevProps.sources === nextProps.sources &&
+      prevProps.activity === nextProps.activity
     );
   }
 );
@@ -139,6 +156,15 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
     primaryFile,
     chapterId,
   ]);
+
+  // 分栏视图（Deep Research 报告/章节）正文自有滚动区，自动跟随要滚它，
+  // 不是根容器；根容器此时 overflow-hidden 只负责撑满高度。
+  const splitScrollRef = useRef<HTMLDivElement>(null);
+  const isSplitPreview =
+    (panelView.type === "markdown" &&
+      hasDeepSearchRailData(panelView.sources ?? [], panelView.activity)) ||
+    (panelView.type === "deep-search-chapter" &&
+      hasDeepSearchRailData(panelView.model.sources, panelView.model.activity));
 
   const panelNode = useMemo(() => {
     switch (panelView.type) {
@@ -197,7 +223,7 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
       case "deep-search-chapter":
         return (
           <ContentWrapper key="deep-search-chapter">
-            <DeepSearchChapterPanel model={panelView.model} />
+            <DeepSearchChapterPanel model={panelView.model} scrollRef={splitScrollRef} />
           </ContentWrapper>
         );
       case "deep-search-progress":
@@ -359,6 +385,8 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
             isStreaming={panelView.isStreaming}
             artifactFiles={artifactFiles}
             sources={panelView.sources}
+            activity={panelView.activity}
+            scrollRef={splitScrollRef}
           />
         );
       default:
@@ -391,8 +419,12 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
     }
   });
 
+  const getScrollElement = useMemoizedFn(() =>
+    isSplitPreview ? splitScrollRef.current : ref.current
+  );
+
   useEffect(() => {
-    const element = ref.current;
+    const element = getScrollElement();
     if (!element) return;
 
     const resumeFollowThreshold = 32;
@@ -443,7 +475,7 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
       element.removeEventListener("wheel", handleWheel);
       element.removeEventListener("scroll", updateAutoFollowState);
     };
-  }, [cancelAutoScrollFrame]);
+  }, [cancelAutoScrollFrame, getScrollElement, isSplitPreview]);
 
   const animateAutoScroll = useMemoizedFn(() => {
     if (autoScrollFrameRef.current !== null) {
@@ -453,7 +485,7 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
     const step = () => {
       autoScrollFrameRef.current = requestAnimationFrame(() => {
         autoScrollFrameRef.current = null;
-        const element = ref.current;
+        const element = getScrollElement();
         if (!element || !shouldAutoFollowRef.current) {
           programmaticScrollRef.current = false;
           return;
@@ -480,7 +512,7 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
   });
 
   const scrollToFollowTarget = useMemoizedFn((immediate = false) => {
-    const element = ref.current;
+    const element = getScrollElement();
     if (!element || !shouldAutoFollowRef.current) return;
 
     autoScrollTargetRef.current = Math.max(0, element.scrollHeight - element.clientHeight);
@@ -526,8 +558,9 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
     if (lastPanelIdentityRef.current !== panelIdentity) {
       lastPanelIdentityRef.current = panelIdentity;
       cancelAutoScrollFrame();
-      if (ref.current) {
-        ref.current.scrollTop = 0;
+      const element = getScrollElement();
+      if (element) {
+        element.scrollTop = 0;
       }
     }
   }, [
@@ -538,6 +571,7 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
     item?.outputText,
     shouldFollowContent,
     panelIdentity,
+    getScrollElement,
   ]);
 
   useEffect(() => {
@@ -561,11 +595,13 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
       <div
         className={cn(
           "w-full",
-          isImmersivePreview
-            ? "overflow-hidden px-1 sm:px-2"
-            : isDataQueryPreview
-              ? "overflow-hidden px-0"
-              : "overflow-auto px-16",
+          isSplitPreview
+            ? "h-full overflow-hidden px-0"
+            : isImmersivePreview
+              ? "overflow-hidden px-1 sm:px-2"
+              : isDataQueryPreview
+                ? "overflow-hidden px-0"
+                : "overflow-auto px-16",
           noPadding && "px-0",
           className
         )}

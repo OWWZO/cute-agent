@@ -75,6 +75,7 @@ export type DeepSearchTimelineCardModel = Omit<
 };
 
 export type DeepSearchChapterWorkspaceModel = {
+  chapterId?: string;
   title: string;
   summary: string;
   sources: DeepSearchCardItem[];
@@ -83,4 +84,34 @@ export type DeepSearchChapterWorkspaceModel = {
   iterations?: DeepSearchIterationView[];
   stopReason?: string;
   summaryVersion?: number;
+  /** 活动时间线数据；章节页只含本章。 */
+  activity?: DeepSearchActivityModel;
+};
+
+/**
+ * 活动时间线里的一章：只带渲染时间线需要的真实字段，
+ * 迭代明细复用 DeepSearchIterationView，不另抄一份类型。
+ */
+export type DeepSearchActivityChapter = {
+  title: string;
+  order?: number;
+  hasSummary?: boolean;
+  iterations?: DeepSearchIterationView[];
+  stopReason?: string;
+  summaryVersion?: number;
+};
+
+/**
+ * 「来源 / 活动」分栏里活动页的数据。
+ *
+ * 全部来自 deep_search display 的真实字段：没有耗时字段，
+ * 所以活动页签不显示时长；reportState 只在报告阶段给出。
+ */
+export type DeepSearchActivityModel = {
+  query?: string;
+  stage?: DeepSearchStage;
+  queries?: string[];
+  chapters?: DeepSearchActivityChapter[];
+  reportState?: "generating" | "done";
+  isStreaming?: boolean;
 };

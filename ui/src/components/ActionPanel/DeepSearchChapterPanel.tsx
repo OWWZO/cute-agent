@@ -1,64 +1,35 @@
-import { memo, useEffect, useState } from "react";
-import { ChevronRightIcon, SearchIcon } from "lucide-react";
+import { memo, type RefObject } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import MarkdownRenderer from "./MarkdownRenderer";
-import { Expandable } from "@/components/ui/expandable";
-import { cn } from "@/lib/utils";
-import DeepSearchSourcesDrawer from "./DeepSearchSourcesDrawer";
-import type {
-  DeepSearchChapterWorkspaceModel,
-  DeepSearchIterationView,
-} from "@/types/deepSearch";
+import DeepSearchSplitLayout from "./DeepSearchSourcesPanel";
+import { hasDeepSearchRailData } from "@/utils/deepSearchRail";
+import type { DeepSearchChapterWorkspaceModel } from "@/types/deepSearch";
 import { deepSearchStopReasonLabel } from "@/utils/deepSearch";
 
 type DeepSearchChapterPanelProps = {
   model: DeepSearchChapterWorkspaceModel;
+  /** 正文滚动容器 ref，宿主用它做流式自动跟随。 */
+  scrollRef?: RefObject<HTMLDivElement | null>;
 };
 
 /**
  * 章节工作区（右侧预览）。
  *
- * 信息顺序按用户点开它的目的排：先看结论——标题与章节总结在最上，
- * 像一篇文章直接读；检索来源走右上角「来源」侧边栏（与报告页一致），
- * 研究过程是审计轨迹，降为下方次级分组。
- * 形态去盒：总结不套卡中卡，过程用分组列表 hairline 分隔。
+ * 先看结论——标题与章节总结像一篇文章直接读；检索来源与研究过程
+ * （搜索 → 证据审查 → 编辑总结）收进右侧分栏的「来源 / 活动」双页签，
+ * 点右上角链条按钮在预览区内展开，不再堆在正文下面。
  */
-const DeepSearchChapterPanelComponent: CuteType.FC<DeepSearchChapterPanelProps> = ({ model }) => {
+const DeepSearchChapterPanelComponent: CuteType.FC<DeepSearchChapterPanelProps> = ({
+  model,
+  scrollRef,
+}) => {
   const orderLabel =
     typeof model.order === "number" && model.order > 0
       ? `第 ${model.order} 章`
       : "章节";
   const iterations = model.iterations ?? [];
-  const latestRound = iterations.length
-    ? iterations[iterations.length - 1].round
-    : 0;
-  const [openRounds, setOpenRounds] = useState<Set<number>>(
-    () => new Set(latestRound ? [latestRound] : [])
-  );
-  // 新轮次到达时自动展开最新一轮；用户手动收起后不会被历史轮次覆盖。
-  useEffect(() => {
-    if (!latestRound) {
-      return;
-    }
-    setOpenRounds((previous) => {
-      if (previous.has(latestRound)) {
-        return previous;
-      }
-      return new Set([...previous, latestRound]);
-    });
-  }, [latestRound]);
-  const toggleRound = (round: number) => {
-    setOpenRounds((previous) => {
-      const next = new Set(previous);
-      if (next.has(round)) {
-        next.delete(round);
-      } else {
-        next.add(round);
-      }
-      return next;
-    });
-  };
   const stopLabel = deepSearchStopReasonLabel(model.stopReason);
+  const hasRail = hasDeepSearchRailData(model.sources, model.activity);
 
   const metaParts = [
     model.sources.length ? `${model.sources.length} 条来源` : "",
@@ -66,12 +37,8 @@ const DeepSearchChapterPanelComponent: CuteType.FC<DeepSearchChapterPanelProps> 
     stopLabel,
   ].filter(Boolean);
 
-  return (
-    <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col gap-8 px-1 pb-10 pt-3">
-      {/* 引用入口 sticky 右上角；-mb 抵消一部分分组间距，贴近标题行。
-          min-h-full 让容器随内容长高，sticky 才能跟完整页。 */}
-      <DeepSearchSourcesDrawer sources={model.sources} className="-mb-5" />
-      {/* 文章头 + 总结：点开章节第一眼就是结论 */}
+  const article = (
+    <div className="mx-auto flex w-full max-w-2xl flex-col px-1 pb-10 pt-3">
       <article>
         <p className="text-ui-caption font-semibold uppercase tracking-[0.12em] text-chat-text-soft">
           {orderLabel}
@@ -93,185 +60,31 @@ const DeepSearchChapterPanelComponent: CuteType.FC<DeepSearchChapterPanelProps> 
           ) : (
             <div className="flex items-center gap-2.5 text-ui-sm text-chat-text-soft">
               <Spinner className="size-4 shrink-0" />
-              <span>章节总结生成中，来源可点右上角「来源」查看。</span>
+              <span>
+                章节总结生成中
+                {hasRail ? "，来源与活动可点右上角按钮查看。" : "。"}
+              </span>
             </div>
           )}
         </div>
       </article>
-
-      {/* 审计轨迹：研究过程默认只展开最新一轮 */}
-      {iterations.length > 0 ? (
-        <section aria-label="研究过程">
-          <div className="mb-2 flex items-baseline gap-2 px-1">
-            <p className="text-ui-sm font-normal text-chat-text-soft">
-              研究过程
-            </p>
-            <span className="text-ui-sm tabular-nums text-chat-text-muted">
-              {iterations.length} 轮迭代
-            </span>
-          </div>
-          <ol className="overflow-hidden rounded-xl border border-chat-border/50 bg-chat-surface">
-            {iterations.map((iteration, index) => (
-              <IterationItem
-                key={iteration.round}
-                iteration={iteration}
-                expanded={openRounds.has(iteration.round)}
-                first={index === 0}
-                onToggle={() => toggleRound(iteration.round)}
-              />
-            ))}
-          </ol>
-        </section>
-      ) : null}
     </div>
   );
-}
 
-function iterationSummary(iteration: DeepSearchIterationView): string {
-  const parts: string[] = [];
-  if (iteration.sufficient === true) {
-    parts.push("证据充分");
-  } else if (iteration.sufficient === false) {
-    parts.push(
-      iteration.gaps.length ? `发现 ${iteration.gaps.length} 个缺口` : "证据不足"
-    );
+  if (!hasRail) {
+    return article;
   }
-  if (iteration.queries.length) {
-    parts.push(`补搜 ${iteration.queries.length} 个方向`);
-  }
-  if (iteration.editApplied === true) {
-    parts.push(
-      typeof iteration.summaryVersion === "number"
-        ? `改写为 v${iteration.summaryVersion}`
-        : "已改写"
-    );
-  } else if (iteration.editApplied === false) {
-    parts.push("未改写");
-  }
-  return parts.join(" · ") || "本轮无新增动作";
-}
-
-function IterationItem({
-  iteration,
-  expanded,
-  first,
-  onToggle,
-}: {
-  iteration: DeepSearchIterationView;
-  expanded: boolean;
-  first: boolean;
-  onToggle: () => void;
-}) {
   return (
-    <li className={first ? "" : "border-t border-chat-border/40"}>
-      <button
-        type="button"
-        className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left transition-colors hover:bg-chat-surface-muted"
-        onClick={onToggle}
-        aria-expanded={expanded}
-      >
-        <ChevronRightIcon
-          className={cn(
-            "size-4 shrink-0 text-chat-text-muted transition-transform duration-[var(--duration-feedback)]",
-            expanded && "rotate-90"
-          )}
-        />
-        <span className="shrink-0 text-ui-sm font-normal text-chat-text">
-          第 {iteration.round} 轮
-        </span>
-        <span className="min-w-0 truncate text-ui-sm text-chat-text-soft">
-          {iterationSummary(iteration)}
-        </span>
-      </button>
-      <Expandable open={expanded}>
-        <div className="flex flex-col gap-3 px-3.5 pb-3.5 pl-9">
-          {iteration.gaps.length ? (
-            <div>
-              <p className="text-ui-sm font-normal text-chat-text-soft">
-                待补缺口
-              </p>
-              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-ui-sm text-chat-text-soft">
-                {iteration.gaps.map((gap, index) => (
-                  <li key={`${iteration.round}-gap-${index}`}>{gap}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {iteration.queries.length ? (
-            <div>
-              <p className="text-ui-sm font-normal text-chat-text-soft">
-                补搜方向
-              </p>
-              <ul className="mt-1 space-y-0.5 text-ui-sm text-chat-text-soft">
-                {iteration.queries.map((query, index) => (
-                  <li key={`${iteration.round}-query-${index}`} className="flex gap-1.5">
-                    <SearchIcon className="mt-0.5 size-3 shrink-0" />
-                    <span className="min-w-0 break-words">{query}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {iteration.addedSources.length ? (
-            <div>
-              <p className="text-ui-sm font-normal text-chat-text-soft">
-                新增来源
-              </p>
-              <ul className="mt-1 space-y-0.5 text-ui-sm text-chat-text-soft">
-                {iteration.addedSources.map((source, index) => (
-                  <li key={`${iteration.round}-source-${index}`} className="truncate">
-                    {source.url ? (
-                      <a
-                        href={source.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="hover:underline"
-                      >
-                        {source.title}
-                      </a>
-                    ) : (
-                      source.title
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {iteration.ops.length ? (
-            <div>
-              <p className="text-ui-sm font-normal text-chat-text-soft">
-                编辑操作
-              </p>
-              <ul className="mt-1 space-y-1.5">
-                {iteration.ops.map((op, index) => (
-                  <li
-                    key={`${iteration.round}-op-${index}`}
-                    className="rounded-[11px] bg-chat-surface-soft px-2.5 py-2 text-ui-sm text-chat-text-soft"
-                  >
-                    <p className="font-normal text-chat-text">
-                      {op.action === "delete" ? "删除" : "替换"}
-                      {op.reason ? ` · ${op.reason}` : ""}
-                    </p>
-                    {op.before ? (
-                      <p className="mt-1 line-clamp-3 whitespace-pre-wrap break-words opacity-80">
-                        原：{op.before}
-                      </p>
-                    ) : null}
-                    {op.after ? (
-                      <p className="mt-0.5 line-clamp-3 whitespace-pre-wrap break-words">
-                        新：{op.after}
-                      </p>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </div>
-      </Expandable>
-    </li>
+    <DeepSearchSplitLayout
+      sources={model.sources}
+      activity={model.activity}
+      scrollRef={scrollRef}
+      bodyClassName="px-[clamp(24px,6%,64px)]"
+    >
+      {article}
+    </DeepSearchSplitLayout>
   );
-}
+};
 
 const sameSources = (
   left: DeepSearchChapterWorkspaceModel["sources"],
@@ -346,6 +159,9 @@ const DeepSearchChapterPanel = memo(
       left.order === right.order &&
       left.isStreaming === right.isStreaming &&
       left.stopReason === right.stopReason &&
+      left.summaryVersion === right.summaryVersion &&
+      left.activity?.stage === right.activity?.stage &&
+      left.activity?.isStreaming === right.activity?.isStreaming &&
       sameIterations(left.iterations, right.iterations) &&
       sameSources(left.sources, right.sources)
     );
