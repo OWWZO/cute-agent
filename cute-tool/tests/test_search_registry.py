@@ -16,6 +16,7 @@ ALL_KEYS = {
     "ANYSEARCH_API_KEY": "anysearch",
     "LANGSEARCH_API_KEY": "langsearch",
     "DIFFBOT_API_KEY": "diffbot",
+    "KEENABLE_API_KEY": "keenable",
     "BRAVE_SEARCH_API_KEY": "brave",
     "GROK_API_KEY": "grok",
     "GROK_BASE_URL": "https://grok.example/v1",

@@ -143,6 +143,10 @@ autobots:
       grok_model: "grok-imagine-image-lite"
 
     web_fetch_url: "http://127.0.0.1:1601"
+    web_search:
+      # Keenable 备用搜索；Key 只经环境变量或本地 gitignored 配置注入，不写进仓库。
+      keenable_api_key: "${KEENABLE_API_KEY:}"
+      keenable_search_url: https://api.keenable.ai/v1/search
     web_fetch:
       # true：抓正文后再用内部模型按 prompt 提炼；false：直接把抓取正文作为工具结果返回
       smart-extract: false

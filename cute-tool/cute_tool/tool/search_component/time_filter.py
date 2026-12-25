@@ -58,6 +58,9 @@ PROVIDER_CAPABILITIES: dict[str, dict[str, Any]] = {
     "ddg": _cap("ddg", relative=True, author=False, published=False),
     "ddgs": _cap("ddgs", relative=True, author=False, published=False),
     "diffbot": _cap("diffbot"),
+    "keenable": _cap(
+        "keenable", exact=True, favicon=False, author=False, published=True
+    ),
     "anysearch": _cap("anysearch"),
     "grok": _cap("grok", author=False),
     "gpt": _cap("gpt", author=False),

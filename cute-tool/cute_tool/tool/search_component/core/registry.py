@@ -20,6 +20,7 @@ AUTO_PROVIDER_ORDER = (
     "anysearch",
     "langsearch",
     "diffbot",
+    "keenable",
     "tavily-keyless",
     "ddg",
     "exa-mcp",
@@ -135,6 +136,14 @@ def _diffbot_factory() -> SearchBase:
     return DiffbotSearchProvider()
 
 
+def _keenable_factory() -> SearchBase:
+    from cute_tool.tool.search_component.providers.keenable import (
+        KeenableSearchProvider,
+    )
+
+    return KeenableSearchProvider()
+
+
 def _brave_factory() -> SearchBase:
     from cute_tool.tool.search_component.providers.brave import (
         BraveSearchProvider,
@@ -207,6 +216,10 @@ PROVIDER_SPECS: dict[str, ProviderSpec] = {
     "diffbot": ProviderSpec(
         _diffbot_factory,
         requires_env=("DIFFBOT_API_KEY",),
+    ),
+    "keenable": ProviderSpec(
+        _keenable_factory,
+        requires_env=("KEENABLE_API_KEY",),
     ),
     "tavily-keyless": ProviderSpec(_tavily_keyless_factory, keyless=True),
     "ddg": ProviderSpec(

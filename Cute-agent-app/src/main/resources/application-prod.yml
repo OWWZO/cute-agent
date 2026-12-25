@@ -226,6 +226,8 @@ autobots.autoagent.web_search.langsearch_api_key: "${LANGSEARCH_API_KEY:}"
 autobots.autoagent.web_search.langsearch_search_url: https://api.langsearch.com/v1/web-search
 autobots.autoagent.web_search.diffbot_api_key: "${DIFFBOT_API_KEY:}"
 autobots.autoagent.web_search.diffbot_search_url: https://llm.diffbot.com/api/v1/web_search
+autobots.autoagent.web_search.keenable_api_key: "${KEENABLE_API_KEY:}"
+autobots.autoagent.web_search.keenable_search_url: https://api.keenable.ai/v1/search
 
 # Firecrawl：mode=firecrawl 或 auto 且配置了 key 时启用
 autobots.autoagent.web_search.firecrawl_api_key: "${FIRECRAWL_API_KEY:}"

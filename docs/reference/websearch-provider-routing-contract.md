@@ -53,22 +53,22 @@ superseded_by:
 
 `WebSearchProperties` 的 prefix 是 `autobots.autoagent.web-search`，yml 中可以写 `web_search`，relaxed binding 会归一化。
 
-`mode` 支持 `auto`、`grok`、`xai`、`gpt`、`openai`、`exa`、`anysearch`、`langsearch`、`diffbot`、`firecrawl`、`tavily`、`tavily-keyless`、`brave`、`ddgs`、`exa-mcp`、`parallel-mcp`、`firecrawl-public`、`disabled`。`auto` 按 Exa → Tavily Key → Firecrawl → AnySearch → LangSearch → Diffbot → Tavily keyless → DDGS → Exa MCP → Parallel MCP → Brave → Grok → GPT 顺序尝试；强制模式只尝试指定 provider。
+`mode` 支持 `auto`、`grok`、`xai`、`gpt`、`openai`、`exa`、`anysearch`、`langsearch`、`diffbot`、`keenable`、`firecrawl`、`tavily`、`tavily-keyless`、`brave`、`ddgs`、`exa-mcp`、`parallel-mcp`、`firecrawl-public`、`disabled`。`auto` 按 Exa → Tavily Key → Firecrawl → AnySearch → LangSearch → Diffbot → Keenable → Tavily keyless → DDGS → Exa MCP → Parallel MCP → Brave → Grok → GPT 顺序尝试；强制模式只尝试指定 provider。
 
 ## Python 对等实现
 
 `cute-tool` 不再维护独立的搜索顺序。`core/registry.py` 的 `AUTO_PROVIDER_ORDER` 与 Java 的 auto 顺序逐项一致：
 
 ```text
-exa → tavily → firecrawl → anysearch → langsearch → diffbot
+exa → tavily → firecrawl → anysearch → langsearch → diffbot → keenable
 → tavily-keyless → ddg → exa-mcp → parallel-mcp → brave → grok → gpt
 ```
 
 - `/v1/tool/web_search` 默认 `mode=auto`，用 `SearchRouter.fallback()` 顺序回退；`mode=ddgs` 只跑本地 DDGS；其他 provider 走显式模式。
-- `allowedDomains` / `blockedDomains` 不能同时指定；DDGS、Firecrawl、AnySearch、LangSearch、Diffbot、Brave 使用 site 查询语法，Tavily 和 Exa 优先使用原生域名字段。
+- `allowedDomains` / `blockedDomains` 不能同时指定；DDGS、Firecrawl、AnySearch、LangSearch、Diffbot、Brave 使用 site 查询语法，Tavily 和 Exa 优先使用原生域名字段，Keenable 单个白名单域名用原生 `site`、黑名单用原生 `exclude_domains`、多个白名单退回 site 查询语法。
 - 单个 provider 的异常、非 2xx、0 条结果都不会中断链路；全部为空返回空结果，全部失败返回统一错误。
 - DeepSearch 的 `USE_SEARCH_ENGINE=auto` 走与 `/web_search` 相同的顺序回退，并继续对命中结果抓取正文；显式逗号列表（如 `ddg,exa`）才使用 `fanout()` 并发。
-- WebFetch 的搜索侧抓取链复用同一优先级，只保留支持 URL 抓取的 provider：`exa → tavily → firecrawl → anysearch → diffbot → tavily-keyless → exa-mcp → parallel-mcp`；Jina Reader 不属于 auto 搜索链，固定作为最后的独立兜底。搜索顺序变化时需同步 `web_fetcher.py` 的 `URL_FETCH_PROVIDER_ORDER` 并由 `test_web_fetcher.py` 校验仍是 `AUTO_PROVIDER_ORDER` 的子序列。
+- WebFetch 的搜索侧抓取链复用同一优先级，只保留支持 URL 抓取的 provider：`exa → tavily → firecrawl → anysearch → diffbot → keenable → tavily-keyless → exa-mcp → parallel-mcp`；Jina Reader 不属于 auto 搜索链，固定作为最后的独立兜底。Java `WebFetchTool` 本身不抓网页、只委托 Python `/v1/tool/web_fetch`，因此 Keenable 抓取只接 Python `document_fetch/keenable_extract.py` 一处，Java web_fetch 与 DeepSearch fetch_url 自动受益；Office/CSV 路由不含 Keenable。搜索顺序变化时需同步 `web_fetcher.py` 的 `URL_FETCH_PROVIDER_ORDER` 并由 `test_web_fetcher.py` 校验仍是 `AUTO_PROVIDER_ORDER` 的子序列。
 - Java `DdgsSearchProvider` 显式发送 `"mode": "ddgs"`，避免 Java 的 DDGS 回退再次进入 Python auto 链形成嵌套回退。
 - Firecrawl Public 仍不进入 Python auto；它只在 Java 显式 `mode=firecrawl-public` 保留。
 
@@ -82,6 +82,8 @@ AnySearch 使用 `autobots.autoagent.web-search.anysearch-api-key`（推荐通�
 LangSearch 使用 `LANGSEARCH_API_KEY` 注入 `langsearch-api-key`，由 `LangSearchProvider.java` 发起 Web Search 请求并发送 `Authorization: Bearer <key>`，结果读取 `data.webPages.value[].name/url/snippet`。LangSearch 的免费额度按账户每日重置 token 额度计量，不等于无限使用。
 
 Diffbot 使用 `DIFFBOT_API_KEY` 注入 `diffbot-api-key`，由 `DiffbotSearchProvider.java` 发起带 `text` 和 `size` 参数的 Web Search 请求，发送 `Authorization: Bearer <key>`，结果读取 `search_results[].title/pageUrl/content`。Diffbot Free 额度由服务方账户计划控制，当前官方计划口径为每月有限 Web Search 次数。
+
+Keenable 使用 `KEENABLE_API_KEY` 注入 `keenable-api-key`（可选 `keenable-search-url`，默认 `https://api.keenable.ai/v1/search`），作为备用链排在其他有 Key 后端之后、keyless 之前。请求发送 `X-API-Key`，只提交官方字段 `query` / `max_results` / `snippet_max_length` / `site` / `exclude_domains` / `published_after` / `published_before`（未知参数返回 400），结果读取 `results[].title/url/snippet/published_at`；不提供图片与 favicon。抓取走 Python `POST https://api.keenable.ai/v1/fetch`（可选 `KEENABLE_FETCH_URL` 覆盖），单 URL、`content.max_chars=100000`，结果读 `results[0].content/title/favicon`；本机/内网/带凭据 URL 在发给 Keenable 前被拦截。
 
 Firecrawl 使用 `autobots.autoagent.web-search.firecrawl-api-key`（推荐通过环境变量
 `FIRECRAWL_API_KEY` 注入）和可选的 `firecrawl-search-url`（默认
@@ -107,7 +109,7 @@ WebSearch 模型入参只暴露精确日期，不暴露 `time_range` 等相对�
 - `include_images` 默认 `false`；为 `true` 时返回图片 URL，不下载图片二进制。
 - `allowed_domains` 与 `blocked_domains` 互斥；不支持原生域名过滤的 provider 转成 `site:` / `-site:` 查询语法。
 
-Provider 能力由 `SearchProviderCapabilities`（Java）与 `time_filter.py`（Python）的同一套能力表声明，覆盖精确日期范围、相对日期窗口、query 日期提示、图片、favicon、author、publishedDate。当前能力表声明精确日期原生支持：Tavily、Tavily keyless、Exa、Brave、Firecrawl；只看相对窗口：LangSearch、DDGS；其余走 query 日期提示或 `unsupported`。图片 URL 支持：Tavily、Tavily keyless、Exa、Firecrawl；其他 provider 返回 `imageResult.applied=false`。Firecrawl 等 provider 的日期与图片参数随账户和 endpoint 能力变化，失败时降级并如实写 `applied/mode`，不能把未生效能力标成原生生效。
+Provider 能力由 `SearchProviderCapabilities`（Java）与 `time_filter.py`（Python）的同一套能力表声明，覆盖精确日期范围、相对日期窗口、query 日期提示、图片、favicon、author、publishedDate。当前能力表声明精确日期原生支持：Tavily、Tavily keyless、Exa、Brave、Firecrawl、Keenable；只看相对窗口：LangSearch、DDGS；其余走 query 日期提示或 `unsupported`。图片 URL 支持：Tavily、Tavily keyless、Exa、Firecrawl；其他 provider 返回 `imageResult.applied=false`。Firecrawl 等 provider 的日期与图片参数随账户和 endpoint 能力变化，失败时降级并如实写 `applied/mode`，不能把未生效能力标成原生生效。
 
 `timeFilter` 描述最终产出结果的 provider，不是第一个尝试的 provider：
 

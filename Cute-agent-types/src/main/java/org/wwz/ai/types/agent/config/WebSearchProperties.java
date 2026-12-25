@@ -28,8 +28,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class WebSearchProperties {
 
     /**
-     * WebSearch 模式：auto | gpt | grok | exa | anysearch | langsearch | diffbot | firecrawl | tavily | tavily-keyless | brave | ddgs | exa-mcp | parallel-mcp | firecrawl-public | disabled。
-     * auto 时按 Exa、Tavily、Firecrawl、AnySearch、LangSearch、Diffbot 顺序尝试有 Key 后端，
+     * WebSearch 模式：auto | gpt | grok | exa | anysearch | langsearch | diffbot | keenable | firecrawl | tavily | tavily-keyless | brave | ddgs | exa-mcp | parallel-mcp | firecrawl-public | disabled。
+     * auto 时按 Exa、Tavily、Firecrawl、AnySearch、LangSearch、Diffbot、Keenable 顺序尝试有 Key 后端，
      * 再尝试 Tavily Keyless、DDGS、Exa MCP、Parallel MCP，最后回退 Brave/Grok/GPT。
      */
     @Builder.Default
@@ -84,6 +84,13 @@ public class WebSearchProperties {
 
     @Builder.Default
     private String diffbotSearchUrl = "https://llm.diffbot.com/api/v1/web_search";
+
+    /** Keenable 备用搜索；排在其他有 Key 后端之后、keyless 之前。 */
+    @Builder.Default
+    private String keenableApiKey = "";
+
+    @Builder.Default
+    private String keenableSearchUrl = "https://api.keenable.ai/v1/search";
 
     @Builder.Default
     private String firecrawlApiKey = "";

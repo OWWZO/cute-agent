@@ -6,6 +6,9 @@ from cute_tool.tool.document_fetch.diffbot_extract import DiffbotExtractFetcher
 from cute_tool.tool.document_fetch.exa_contents import ExaContentsFetcher
 from cute_tool.tool.document_fetch.firecrawl_scrape import FirecrawlScrapeFetcher
 from cute_tool.tool.document_fetch.jina_reader import JinaReaderFetcher
+from cute_tool.tool.document_fetch.keenable_extract import (
+    KeenableExtractFetcher,
+)
 from cute_tool.tool.document_fetch.mcp_fetch import (
     ExaMcpFetchFetcher,
     ParallelMcpFetchFetcher,
@@ -31,6 +34,7 @@ __all__ = [
     "ExaMcpFetchFetcher",
     "FirecrawlScrapeFetcher",
     "JinaReaderFetcher",
+    "KeenableExtractFetcher",
     "ParallelMcpFetchFetcher",
     "TavilyExtractFetcher",
     "classify_document_url",

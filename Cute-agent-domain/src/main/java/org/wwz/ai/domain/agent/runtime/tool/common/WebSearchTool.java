@@ -35,6 +35,7 @@ import org.wwz.ai.domain.agent.runtime.tool.common.websearch.provider.TavilySear
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.provider.KeylessMcpSearchProvider;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.provider.LangSearchProvider;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.provider.DiffbotSearchProvider;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.provider.KeenableSearchProvider;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -48,7 +49,7 @@ import java.util.Map;
 
 /**
  * Web 搜索工具。
- * auto 优先级：Exa → Tavily Key → Firecrawl → AnySearch → LangSearch → Diffbot → Tavily keyless → DDGS → Exa MCP → Parallel MCP → Brave → Grok → GPT。
+ * auto 优先级：Exa → Tavily Key → Firecrawl → AnySearch → LangSearch → Diffbot → Keenable → Tavily keyless → DDGS → Exa MCP → Parallel MCP → Brave → Grok → GPT。
  * <p>
  * 各 provider 的请求与响应解析在 {@code websearch.provider} 包；本类只负责
  * 配置解析、优先级编排、失败续试和结果序列化。
@@ -216,6 +217,7 @@ public class WebSearchTool implements BaseTool {
             case "anysearch" -> new AnySearchProvider(() -> context.requireRuntimeDependencies().requireRemoteHttpPort());
             case "langsearch" -> new LangSearchProvider(() -> context.requireRuntimeDependencies().requireRemoteHttpPort());
             case "diffbot" -> new DiffbotSearchProvider(() -> context.requireRuntimeDependencies().requireRemoteHttpPort());
+            case "keenable" -> new KeenableSearchProvider(() -> context.requireRuntimeDependencies().requireRemoteHttpPort());
             case "firecrawl" -> new FirecrawlSearchProvider(() -> context.requireRuntimeDependencies().requireRemoteHttpPort());
             case "firecrawl-public" -> new FirecrawlPublicMcpSearchProvider(() -> context.requireRuntimeDependencies().requireRemoteHttpPort());
             case "tavily", "tavily-keyless" -> new TavilySearchProvider(() -> context.requireRuntimeDependencies().requireRemoteHttpPort());
@@ -354,8 +356,8 @@ public class WebSearchTool implements BaseTool {
     }
 
     /**
-     * auto: exa → tavily → firecrawl → anysearch → langsearch → diffbot → tavily-keyless → ddgs → exa-mcp → parallel-mcp → brave → grok → gpt
-     * gpt / grok / exa / anysearch / langsearch / diffbot / firecrawl / tavily / tavily-keyless / ddgs / exa-mcp / parallel-mcp / firecrawl-public / brave / disabled 为强制模式
+     * auto: exa → tavily → firecrawl → anysearch → langsearch → diffbot → keenable → tavily-keyless → ddgs → exa-mcp → parallel-mcp → brave → grok → gpt
+     * gpt / grok / exa / anysearch / langsearch / diffbot / keenable / firecrawl / tavily / tavily-keyless / ddgs / exa-mcp / parallel-mcp / firecrawl-public / brave / disabled 为强制模式
      */
     private List<ProviderPlan> resolveProviderPlans(WebSearchProperties config, AgentContext context) {
         String mode = StringUtils.defaultIfBlank(config.getMode(), "auto").trim().toLowerCase(Locale.ROOT);
@@ -370,6 +372,7 @@ public class WebSearchTool implements BaseTool {
         ProviderPlan anysearch = resolveAnySearchPlan(config);
         ProviderPlan langsearch = resolveLangSearchPlan(config);
         ProviderPlan diffbot = resolveDiffbotPlan(config);
+        ProviderPlan keenable = resolveKeenablePlan(config);
         ProviderPlan firecrawl = resolveFirecrawlPlan(config);
         ProviderPlan tavily = resolveTavilyPlan(config);
         ProviderPlan tavilyKeyless = resolveTavilyKeylessPlan(config);
@@ -387,6 +390,7 @@ public class WebSearchTool implements BaseTool {
             case "anysearch" -> addIfPresent(plans, anysearch);
             case "langsearch" -> addIfPresent(plans, langsearch);
             case "diffbot" -> addIfPresent(plans, diffbot);
+            case "keenable" -> addIfPresent(plans, keenable);
             case "firecrawl" -> addIfPresent(plans, firecrawl);
             case "firecrawl-public" -> addIfPresent(plans, firecrawlPublic);
             case "tavily" -> addIfPresent(plans, tavily);
@@ -403,6 +407,7 @@ public class WebSearchTool implements BaseTool {
                 addIfPresent(plans, anysearch);
                 addIfPresent(plans, langsearch);
                 addIfPresent(plans, diffbot);
+                addIfPresent(plans, keenable);
                 if (config.isKeylessFallbackEnabled()) {
                     addIfPresent(plans, tavilyKeyless);
                     addIfPresent(plans, ddgs);
@@ -486,6 +491,14 @@ public class WebSearchTool implements BaseTool {
         String endpoint = StringUtils.defaultIfBlank(config.getDiffbotSearchUrl(),
                 "https://llm.diffbot.com/api/v1/web_search").trim();
         return new ProviderPlan("diffbot", new ProviderConfig(apiKey, endpoint, null, null));
+    }
+
+    private ProviderPlan resolveKeenablePlan(WebSearchProperties config) {
+        String apiKey = StringUtils.trimToNull(config.getKeenableApiKey());
+        if (apiKey == null) return null;
+        String endpoint = StringUtils.defaultIfBlank(config.getKeenableSearchUrl(),
+                "https://api.keenable.ai/v1/search").trim();
+        return new ProviderPlan("keenable", new ProviderConfig(apiKey, endpoint, null, null));
     }
 
     private ProviderPlan resolveTavilyPlan(WebSearchProperties config) {

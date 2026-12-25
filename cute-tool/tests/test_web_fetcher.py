@@ -40,6 +40,7 @@ _FALLBACK_FETCHER_CLASSES = (
     "FirecrawlScrapeFetcher",
     "AnySearchExtractFetcher",
     "DiffbotExtractFetcher",
+    "KeenableExtractFetcher",
     "ExaMcpFetchFetcher",
     "ParallelMcpFetchFetcher",
     "JinaReaderFetcher",
@@ -99,6 +100,7 @@ class WebFetcherTest(unittest.IsolatedAsyncioTestCase):
                 "firecrawl",
                 "anysearch",
                 "diffbot",
+                "keenable",
                 "tavily-keyless",
                 "exa-mcp",
                 "parallel-mcp",
@@ -182,6 +184,7 @@ class WebFetcherTest(unittest.IsolatedAsyncioTestCase):
                 "firecrawl",
                 "anysearch",
                 "diffbot",
+                "keenable",
                 "tavily-keyless",
                 "exa-mcp",
                 "parallel-mcp",
@@ -779,6 +782,7 @@ class WebFetcherTest(unittest.IsolatedAsyncioTestCase):
                 "firecrawl",
                 "anysearch",
                 "diffbot",
+                "keenable",
                 "tavily-keyless",
                 "exa-mcp",
                 "parallel-mcp",
@@ -925,6 +929,7 @@ class WebFetcherTest(unittest.IsolatedAsyncioTestCase):
                 "firecrawl",
                 "anysearch",
                 "diffbot",
+                "keenable",
                 "tavily-keyless",
                 "exa-mcp",
                 "parallel-mcp",
@@ -933,7 +938,7 @@ class WebFetcherTest(unittest.IsolatedAsyncioTestCase):
             ],
             raised.exception.details["providersTried"],
         )
-        self.assertEqual(10, len(raised.exception.details["attempts"]))
+        self.assertEqual(11, len(raised.exception.details["attempts"]))
         self.assertEqual(402, raised.exception.upstream_status)
 
     async def test_should_map_missing_provider_to_not_configured(self):
@@ -1008,6 +1013,7 @@ class WebFetcherTest(unittest.IsolatedAsyncioTestCase):
                 "firecrawl",
                 "anysearch",
                 "diffbot",
+                "keenable",
                 "tavily-keyless",
                 "exa-mcp",
                 "parallel-mcp",
