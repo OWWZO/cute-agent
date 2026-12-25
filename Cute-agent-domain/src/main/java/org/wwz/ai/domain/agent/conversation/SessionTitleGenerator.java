@@ -7,18 +7,15 @@ import org.wwz.ai.domain.agent.runtime.llm.LLMSettings;
 import org.wwz.ai.domain.agent.runtime.llm.LlmCompletionPort;
 import org.wwz.ai.domain.agent.runtime.llm.LlmModelCatalog;
 import org.wwz.ai.domain.agent.runtime.llm.LlmRequest;
-import org.wwz.ai.domain.agent.runtime.llm.LlmResponse;
 
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /**
- * 会话标题生成器：一次非流式调用，只返回清洗后的标题。
+ * 会话标题生成器：一次流式调用，只返回清洗后的标题。
  * <p>失败一律返回 empty，不向调用方抛业务异常；主对话不依赖标题结果。</p>
  */
 @Slf4j
@@ -33,8 +30,6 @@ public class SessionTitleGenerator {
 
     private final LlmCompletionPort completionPort;
     private final LlmModelCatalog modelCatalog;
-    /** 标题调用的硬超时靠虚拟线程承载，不占用主任务线程池。 */
-    private final ExecutorService timeoutExecutor = Executors.newVirtualThreadPerTaskExecutor();
 
     public SessionTitleGenerator(LlmCompletionPort completionPort, LlmModelCatalog modelCatalog) {
         this.completionPort = completionPort;
@@ -68,19 +63,19 @@ public class SessionTitleGenerator {
                 .messages(SessionTitlePrompt.messages(input))
                 .temperature(0.0)
                 .build();
-        LlmResponse response;
+        String output;
         try {
-            response = completeWithTimeout(request, timeoutMs);
+            output = streamContentWithTimeout(request, timeoutMs);
         } catch (RuntimeException e) {
             log.warn("session title generation failed: {}", e.getMessage());
             return Optional.empty();
         }
-        if (response == null || StringUtils.isBlank(response.getContent())) {
-            log.warn("session title generation returned empty content: model={}, finishReason={}",
-                    settings.getModel(), response == null ? null : response.getFinishReason());
+        if (StringUtils.isBlank(output)) {
+            log.warn("session title generation returned empty content: model={}",
+                    settings.getModel());
             return Optional.empty();
         }
-        return GeneratedTitleParser.parse(response.getContent(), maxTitleChars);
+        return GeneratedTitleParser.parse(output, maxTitleChars);
     }
 
     private LLMSettings withTitleBudget(LLMSettings settings) {
@@ -112,19 +107,33 @@ public class SessionTitleGenerator {
         return null;
     }
 
-    private LlmResponse completeWithTimeout(LlmRequest request, long timeoutMs) {
+    private String streamContentWithTimeout(LlmRequest request, long timeoutMs) {
         long effectiveTimeout = timeoutMs > 0 ? timeoutMs : 60_000L;
+        CompletableFuture<String> future = new CompletableFuture<>();
+        StringBuilder content = new StringBuilder();
+        LlmCompletionPort.StreamCall call = completionPort.stream(request);
+        call.subscribe(
+                event -> {
+                    if (event != null && event.getContent() != null) {
+                        content.append(event.getContent());
+                    }
+                },
+                future::completeExceptionally,
+                () -> future.complete(content.toString()));
         try {
-            return CompletableFuture.supplyAsync(() -> completionPort.complete(request), timeoutExecutor)
-                    .orTimeout(effectiveTimeout, TimeUnit.MILLISECONDS)
-                    .get();
+            return future.get(effectiveTimeout, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            call.cancel();
+            future.cancel(true);
+            throw new IllegalStateException("标题生成超时(" + effectiveTimeout + "ms)", e);
         } catch (InterruptedException e) {
+            call.cancel();
             Thread.currentThread().interrupt();
             throw new IllegalStateException("标题生成被中断", e);
         } catch (ExecutionException e) {
             Throwable cause = e.getCause() == null ? e : e.getCause();
-            if (cause instanceof TimeoutException) {
-                throw new IllegalStateException("标题生成超时(" + effectiveTimeout + "ms)", cause);
+            if (cause instanceof RuntimeException runtimeException) {
+                throw runtimeException;
             }
             throw new IllegalStateException("标题生成失败: " + cause.getMessage(), cause);
         }
