@@ -1,7 +1,7 @@
 import api from "./index";
 import { refreshAccessToken } from "./authTransport";
 import { resolveServiceBaseUrl } from "@/utils/origin";
-import { getDeviceId } from "@/services/agentConversation";
+import { DEVICE_ID } from "@/lib/deviceId";
 import { clearAuthSession, getAccessToken } from "@/stores/auth";
 import { emitAuthSessionExpired } from "@/services/authSessionExpired";
 import {
@@ -94,7 +94,7 @@ export async function submitAcceptedCommand(
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     Accept: "application/json",
-    "X-Device-Id": getDeviceId(),
+    "X-Device-Id": DEVICE_ID,
     [AGENT_INGRESS_VERSION_HEADER]: AGENT_INGRESS_VERSION,
   };
   const accessToken = getAccessToken();

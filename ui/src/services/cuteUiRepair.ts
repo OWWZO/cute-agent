@@ -1,4 +1,4 @@
-import { getDeviceId } from '@/services/agentConversation';
+import { DEVICE_ID } from '@/lib/deviceId';
 import { getAccessToken } from '@/stores/auth';
 import { resolveServiceBaseUrl } from '@/utils/origin';
 
@@ -41,7 +41,7 @@ function authHeaders(): Record<string, string> {
   const token = getAccessToken();
   return {
     'Content-Type': 'application/json',
-    'X-Device-Id': getDeviceId(),
+    'X-Device-Id': DEVICE_ID,
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 }

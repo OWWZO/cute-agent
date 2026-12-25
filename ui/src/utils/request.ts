@@ -6,7 +6,7 @@ import axios, {
   InternalAxiosRequestConfig,
 } from 'axios';
 import { toastErrorOnce } from '@/lib/toastActions';
-import { getDeviceId } from '@/services/agentConversation';
+import { DEVICE_ID } from '@/lib/deviceId';
 import { resolveServiceBaseUrl } from './origin';
 import { clearAuthSession, getAccessToken } from '@/stores/auth';
 import { refreshAccessToken } from '@/services/authTransport';
@@ -132,8 +132,8 @@ function retryAfterRefresh(
 // 请求拦截器
 request.interceptors.request.use(
   (config) => {
-    // 兼容仍然依赖设备标识的上传与流式接口
-    config.headers['X-Device-Id'] = getDeviceId();
+    // 普通 HTTP 请求统一携带设备标识
+    config.headers['X-Device-Id'] = DEVICE_ID;
     const accessToken = getAccessToken();
     if (accessToken) {
       config.headers.set('Authorization', `Bearer ${accessToken}`);

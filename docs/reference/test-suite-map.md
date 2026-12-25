@@ -488,6 +488,10 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 | 问数工作区 | `components/ActionPanel/dataQueryModel.test.ts`、`components/ChatView/workspaceTabSentinel.test.ts` | 阶段条、图表预览、失败/截断、CSV 产物仍走任务 tab |
 | 面板视图模型 | `components/ActionPanel/panelTaskModel.test.ts` | 终态抗迟到 running、桌面控制/知识引用/deep_search 字段摊平 |
 
+### A2 前端请求设备标识
+
+`ui/src/utils/request.test.ts` 保护 JSON HTTP 与 FormData 上传使用固定设备头，并检查上传仍清除 JSON Content-Type、延长 timeout；`ui/src/utils/querySSE.test.ts` 与 `ui/src/services/agentRun.test.ts` 保护 SSE 和 Agent 提交使用同一设备值。
+
 ## Python eval 测试地图
 
 | 功能域 | 目录 | 保护重点 |

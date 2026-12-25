@@ -1,5 +1,5 @@
 import request from "@/utils/request";
-import { getDeviceId } from "@/services/agentConversation";
+import { DEVICE_ID } from "@/lib/deviceId";
 import { resolveServiceBaseUrl } from "@/utils/origin";
 import { getAccessToken } from "@/stores/auth";
 
@@ -37,7 +37,7 @@ export const agentFileApi = {
       {
         credentials: "include",
         headers: {
-          "X-Device-Id": getDeviceId(),
+          "X-Device-Id": DEVICE_ID,
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
       }

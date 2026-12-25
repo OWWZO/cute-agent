@@ -71,12 +71,12 @@
   },
   "src/utils/querySSE.ts": {
     "no-restricted-imports": {
-      "count": 4
+      "count": 3
     }
   },
   "src/utils/request.ts": {
     "no-restricted-imports": {
-      "count": 3
+      "count": 2
     }
   },
   "src/utils/sessionTree.test.ts": {
