@@ -1462,7 +1462,7 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/conversation/GeneratedTitleParserTest.java`
   保护 `<think>` 清洗、fenced / 裸 JSON、纯文本首行、泛化标题拒绝与超长截断。
 - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/conversation/SessionTitleGeneratorTest.java`
-  保护配置模型 → 会话模型 → 默认模型的回退顺序、推理模型标题输出预算（8192，且不超过模型上限），以及失败返回 empty。
+  保护配置模型 → 会话模型 → 默认模型的回退顺序、流式标题调用（不走非流式 `complete`，超时取消底层流）、推理模型标题输出预算（8192，且不超过模型上限），以及失败返回 empty。
 - `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/SessionTitleApplicationServiceTest.java`
   保护首轮调度、`delegated/custom/generated` 跳过、后台唤醒/短输入跳过、
   `latest_request_id` 写回守卫和 `session_title` 通知。
