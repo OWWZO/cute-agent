@@ -73,7 +73,8 @@ Cute UI 让模型在回答里输出 `cute-ui` 围栏中的同步 JavaScript + JS
 - 开关：`CUTE_UI_REPAIR_ENABLED`（默认开启，cute-ui 是默认主链路；关闭设 `false`，关闭时前端显式呈现「自动修复未启用」而不是静默吞掉失败）。
 - 前端只对可修复的编译/校验/运行时诊断发请求；单轮请求有超时，前端修复总预算 45 秒，最多 2 轮。
 - `infrastructure`（编译服务不可用）与 `limit`（源码超限）不进入 Autofix；前者只提示界面暂时无法显示，后者要求拆分界面或缩短数据。
-- 后端对相同源码、诊断和反馈的内容做最多 128 条的 LRU 缓存，只缓存成功的修复结果。模型调用有 35 秒服务端硬超时，超时返回 `status=error`；`/repair` 限制源码 32768 字符、诊断 32 条、反馈 1000 字符，意图落库限制 16 块且每块 SEARCH/REPLACE 不超过 32768 字符，查询重放最多返回 32 块，超限直接返回 400。
+- 后端对相同源码、诊断和反馈的内容做最多 128 条的 LRU 缓存，只缓存成功的修复结果；同一修复 key 的并发请求共享一个 in-flight 结果，模型调用最多同时 4 路，超出直接返回“修复服务繁忙”而不是继续堆积 35 秒请求。修复模型调用必须走流式 `LlmCompletionPort.stream`：服务端订阅增量事件、累积正文后解析 SEARCH/REPLACE，不向浏览器转发增量，也不允许回退到非流式 `complete`；35 秒服务端硬超时会取消底层流并返回 `status=error`。模型输出和解析不再限制补丁块数，提示词按修复需要生成全部 SEARCH/REPLACE 块；`/repair` 限制源码 32768 字符、诊断 32 条、反馈 1000 字符，意图落库仍保留 16 块安全上限且每块不超过 32768 字符，查询重放最多返回 32 块，超限直接返回 400。
+- 前端修复请求按“源码哈希 + 诊断 + 反馈”做全局 single-flight，相同请求共享一个网络调用；不同修复最多同时 2 路，其余排队。Worker 每次 `load` 都把最新 `CUTE_UI_TAGS` 重新声明进沙箱，避免页面热更新后旧 Worker 缺少新组件标签；流式围栏未闭合时只显示“正在准备界面”，等代码定版后再展示运行时黄色错误。
 - 前端验收通过后把 SEARCH/REPLACE 意图写入 `ai_agent_cuteui_repair_intent`：
   - `POST /api/agent/cuteui/repair/intents`
   - `GET /api/agent/cuteui/repair/intents?sessionId=&messageId=&programHash=`
