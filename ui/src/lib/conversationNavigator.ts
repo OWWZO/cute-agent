@@ -107,38 +107,77 @@ function buildAssistantPreview(text: string): string {
   return buildPreviewText([normalized], { fallback: ASSISTANT_EMPTY_PREVIEW });
 }
 
+/**
+ * 轮次对象 → 导航项缓存。未变化轮次的 unit 引用稳定（轮次级身份缓存），
+ * 流式每帧只有尾轮是新对象；不缓存时每帧对全部轮次重跑上下文解析
+ * （parseComposerPromptContexts 三趟正则），200 轮时实测约 5.5ms/帧。
+ * turnId 为空时 key 依赖下标，不进缓存。
+ */
+const navigatorItemCache = new WeakMap<
+  TurnRenderUnit,
+  ConversationNavigatorItem | null
+>();
+
+function buildNavigatorItem(
+  turn: TurnRenderUnit,
+  index: number
+): ConversationNavigatorItem | null {
+  const cacheable = Boolean(turn.turnId);
+  if (cacheable) {
+    const cached = navigatorItemCache.get(turn);
+    if (cached !== undefined) {
+      return cached;
+    }
+  }
+  const item = buildNavigatorItemUncached(turn, index);
+  if (cacheable) {
+    navigatorItemCache.set(turn, item);
+  }
+  return item;
+}
+
+function buildNavigatorItemUncached(
+  turn: TurnRenderUnit,
+  index: number
+): ConversationNavigatorItem | null {
+  const rawQuery =
+    turn.userInput?.kind === "userInput" ? turn.userInput.payload.text : "";
+  const visibleQuery = parseComposerPromptContexts(rawQuery || "")
+    .visibleContent.trim();
+  if (!visibleQuery) {
+    return null;
+  }
+
+  const finalRow = finalAssistantRow(turn);
+  const assistantText =
+    finalRow?.kind === "assistantText" ? finalRow.payload.text || "" : "";
+  const assistantPreview = assistantText.trim()
+    ? buildAssistantPreview(assistantText)
+    : turn.status === "RUNNING"
+      ? ASSISTANT_RUNNING_PREVIEW
+      : ASSISTANT_EMPTY_PREVIEW;
+
+  return {
+    key: turn.turnId || `turn-${index}`,
+    requestId: turn.runId || turn.turnId,
+    userPreview: buildPreviewText([visibleQuery], {
+      fallback: USER_FALLBACK_PREVIEW,
+    }),
+    assistantPreview,
+  };
+}
+
 export function buildNavigatorItems(
   turns: readonly TurnRenderUnit[]
 ): ConversationNavigatorItem[] {
-  return turns.flatMap((turn, index) => {
-    const rawQuery =
-      turn.userInput?.kind === "userInput" ? turn.userInput.payload.text : "";
-    const visibleQuery = parseComposerPromptContexts(rawQuery || "")
-      .visibleContent.trim();
-    if (!visibleQuery) {
-      return [];
+  const items: ConversationNavigatorItem[] = [];
+  for (let index = 0; index < turns.length; index += 1) {
+    const item = buildNavigatorItem(turns[index], index);
+    if (item) {
+      items.push(item);
     }
-
-    const finalRow = finalAssistantRow(turn);
-    const assistantText =
-      finalRow?.kind === "assistantText" ? finalRow.payload.text || "" : "";
-    const assistantPreview = assistantText.trim()
-      ? buildAssistantPreview(assistantText)
-      : turn.status === "RUNNING"
-        ? ASSISTANT_RUNNING_PREVIEW
-        : ASSISTANT_EMPTY_PREVIEW;
-
-    return [
-      {
-        key: turn.turnId || `turn-${index}`,
-        requestId: turn.runId || turn.turnId,
-        userPreview: buildPreviewText([visibleQuery], {
-          fallback: USER_FALLBACK_PREVIEW,
-        }),
-        assistantPreview,
-      },
-    ];
-  });
+  }
+  return items;
 }
 
 /**

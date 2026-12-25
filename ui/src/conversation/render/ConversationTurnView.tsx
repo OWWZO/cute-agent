@@ -369,18 +369,27 @@ export const ConversationTurnView = memo(function ConversationTurnView({
     headerPayload(unit)?.originMeta?.workId
       ? headerPayload(unit)?.originMeta?.title
       : undefined;
-  const sessionTaskRows = useMemo(
-    () =>
-      unit.rows
-        .filter(
-          (
-            row
-          ): row is Extract<ConversationRow, { kind: "systemNotice" }> =>
-            row.kind === "systemNotice" &&
-            row.payload.messageType === "session_tasks"
-        ),
-    [unit.rows]
-  );
+  // 内容没变时保持数组引用：unit.rows 每帧是新数组，filter 出的新数组
+  // 会击穿尾轮全部 RowView 的 memo（sessionTaskRows 是它们的 prop）。
+  const sessionTaskRowsRef = useRef<ConversationRow[]>([]);
+  const sessionTaskRows = useMemo(() => {
+    const next = unit.rows.filter(
+      (
+        row
+      ): row is Extract<ConversationRow, { kind: "systemNotice" }> =>
+        row.kind === "systemNotice" &&
+        row.payload.messageType === "session_tasks"
+    );
+    const previous = sessionTaskRowsRef.current;
+    if (
+      previous.length === next.length &&
+      previous.every((row, index) => row === next[index])
+    ) {
+      return previous;
+    }
+    sessionTaskRowsRef.current = next;
+    return next;
+  }, [unit.rows]);
   const [processOpen, setProcessOpen] = useState(
     () =>
       unit.status === "RUNNING" ||

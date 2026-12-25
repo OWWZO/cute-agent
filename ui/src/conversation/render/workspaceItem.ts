@@ -55,7 +55,24 @@ function displayFiles(display: ToolDisplay): WorkspaceFileItem[] {
   }));
 }
 
+/**
+ * 模型 → 工作区项缓存。模型已按行缓存（引用稳定），这里再按模型引用
+ * 缓存一层，workspaceItems 每帧只剩数组组装；项对象身份稳定也让
+ * 下游 memo / mergeWorkspaceItems 不再每帧看到“新任务”。
+ */
+const workspaceItemCache = new WeakMap<ToolCardModel, WorkspaceItem>();
+
 export function toWorkspaceItem(model: ToolCardModel): WorkspaceItem {
+  const cached = workspaceItemCache.get(model);
+  if (cached) {
+    return cached;
+  }
+  const item = buildWorkspaceItem(model);
+  workspaceItemCache.set(model, item);
+  return item;
+}
+
+function buildWorkspaceItem(model: ToolCardModel): WorkspaceItem {
   return {
     key: model.rowId,
     toolCallId: model.toolCallId || model.rowId,

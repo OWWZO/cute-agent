@@ -680,25 +680,28 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const handleReplayTurn = useMemoizedFn((turnId: string) => {
     void turnReplay.start(turnId);
   });
-  const projectedTurnRequestIds = useMemo(
-    () =>
-      mainProjection.turns.map((unit) => {
-        const ids = new Set<string>();
-        if (unit.runId) {
-          ids.add(unit.runId);
-        }
-        for (const row of unit.rows) {
-          if (row.runId) {
-            ids.add(row.runId);
-          }
-        }
-        return [...ids];
-      }),
-    [mainProjection.turns]
-  );
   const lastProjectedTurn = mainProjection.turns.at(-1);
+  // 消费方只用最后一轮的 requestIds（canonicalRequestIds / 最新轮产物
+  // 跟随 / activeMainRequestId）；原实现每帧对全部轮次全部行建 Set，
+  // 长会话流式时是纯浪费。只算尾轮，语义不变。
+  const lastProjectedTurnRequestIds = useMemo(() => {
+    const unit = mainProjection.turns.at(-1);
+    if (!unit) {
+      return undefined;
+    }
+    const ids = new Set<string>();
+    if (unit.runId) {
+      ids.add(unit.runId);
+    }
+    for (const row of unit.rows) {
+      if (row.runId) {
+        ids.add(row.runId);
+      }
+    }
+    return [...ids];
+  }, [mainProjection.turns]);
   const activeMainRequestId =
-    lastProjectedTurn?.runId || projectedTurnRequestIds.at(-1)?.[0] || "";
+    lastProjectedTurn?.runId || lastProjectedTurnRequestIds?.[0] || "";
   // 收口必须看账本 run 状态：工具轮之间“当前行都完成”只是展示态，
   // 不是 run 结束，否则停止按钮会在每段助手正文结束时闪没。
   // 收口只认 canonical 轮次终态，不再等 control.canStop 快照翻假——
@@ -1013,7 +1016,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     canonicalRunSettled,
     canonicalRunStatus,
     onRestoreDraft: handleRestoreDraft,
-    canonicalRequestIds: projectedTurnRequestIds.at(-1),
+    canonicalRequestIds: lastProjectedTurnRequestIds,
   });
 
   const pendingSubmitQuery = pendingSubmitText(activeMainRequestId).trim();
@@ -1442,7 +1445,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     ) {
       return;
     }
-    const latestTurnRequestIds = projectedTurnRequestIds.at(-1) || [];
+    const latestTurnRequestIds = lastProjectedTurnRequestIds || [];
     const file = selectLatestTurnPreviewFile(
       sessionWorkspaceFiles,
       latestTurnRequestIds
@@ -1460,7 +1463,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     changeFile(file, "auto");
   }, [
     changeFile,
-    projectedTurnRequestIds,
+    lastProjectedTurnRequestIds,
     sessionWorkspaceFiles,
     streamLoading,
     userClosedWorkspaceRef,
@@ -1984,7 +1987,13 @@ const ChatView: CuteType.FC<Props> = (props) => {
     [pendingRowTurn, rowTranscriptTurns]
   );
   const transcriptTurns: RowTranscriptTurn[] = visibleRowTurns;
-  const navigatorTurns = visibleRowTurns.map((turn) => turn.unit);
+  // 裸 map 每帧新数组会让导航轨 items 每帧失效全量重建；memo 后
+  // 只有轮次集合真变化时才换引用（尾轮 unit 变化仍会换，导航项
+  // 本身已按 unit 缓存，见 buildNavigatorItems）。
+  const navigatorTurns = useMemo(
+    () => visibleRowTurns.map((turn) => turn.unit),
+    [visibleRowTurns]
+  );
   lastTurnKeyRef.current =
     transcriptTurns[transcriptTurns.length - 1]?.key || "";
   /**
@@ -2428,8 +2437,11 @@ const ChatView: CuteType.FC<Props> = (props) => {
   ]);
 
   const hasReviewEntry = useMemo(
-    () => projectedTurnRequestIds.some((ids) => ids.length > 0),
-    [projectedTurnRequestIds]
+    () =>
+      mainProjection.turns.some(
+        (unit) => unit.runId || unit.rows.some((row) => row.runId)
+      ),
+    [mainProjection.turns]
   );
 
   const buildMessageInput = useMemoizedFn((text: string): CHAT.TInputInfo => {

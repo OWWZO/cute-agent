@@ -186,16 +186,20 @@ function scheduleThinkingScrollToBottom(
 export function resolveStreamingSummary(text: string): string | undefined {
   // 只展示已经换行结束的完整行。若拿正在增长的末行做摘要，右侧文本会每个
   // token 都重新排版，折叠态看起来像闪烁/重叠。
-  const lastBreak = text.lastIndexOf("\n");
-  if (lastBreak <= 0) {
+  // 从尾部反向逐行扫描：只切最后几行，不再把整段思考 split 成上千行
+  // 字符串（流式每帧调用，思考越长浪费越大）。语义与全量 split 一致：
+  // 只认已经换行结束的完整行，跳过尾部空行。
+  let end = text.lastIndexOf("\n");
+  if (end <= 0) {
     return undefined;
   }
-  const completedLines = text.slice(0, lastBreak).split("\n");
-  for (let index = completedLines.length - 1; index >= 0; index -= 1) {
-    const line = completedLines[index].trim();
+  while (end > 0) {
+    const start = text.lastIndexOf("\n", end - 1) + 1;
+    const line = text.slice(start, end).trim();
     if (line) {
       return line;
     }
+    end = start - 1;
   }
   return undefined;
 }

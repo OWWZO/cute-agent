@@ -456,7 +456,14 @@ export function VirtualizedTurnList<T>({
     }
     const firstKey = items[0] === undefined ? "" : getScopedItemKey(items[0]);
     const previous = scrollMetricsRef.current;
-    if (previous && shouldPreserveScrollOnPrepend(
+    // 流式每帧 items 都是新数组，但首行与总数不变时不可能是 prepend：
+    // 先短路，避免每帧 items.some 全表扫 + 下方 capture 读 scrollHeight
+    // 强制同步布局，与 markdown 解析抢同一帧。
+    const prependCandidate =
+      previous !== null &&
+      previous.firstKey !== firstKey &&
+      items.length > previous.count;
+    if (previous && prependCandidate && shouldPreserveScrollOnPrepend(
       previous.firstKey,
       firstKey,
       previous.count,
@@ -488,10 +495,14 @@ export function VirtualizedTurnList<T>({
       visibleKey: null,
       visibleTop: null,
     };
+    const shapeChanged =
+      metrics.firstKey !== firstKey || metrics.count !== items.length;
     metrics.firstKey = firstKey;
     metrics.count = items.length;
     scrollMetricsRef.current = metrics;
-    if (preservePrependAnchor) {
+    // 锚点指标只在列表形状变化时刷新；用户滚动有独立的 rAF 采集，
+    // 流式正文增长（形状不变）不需要每帧读布局。
+    if (preservePrependAnchor && shapeChanged) {
       captureLiveScrollMetrics();
     }
   }, [

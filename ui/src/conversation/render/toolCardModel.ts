@@ -575,11 +575,32 @@ function fromSubagent(
   };
 }
 
+/**
+ * 行对象 → 工具卡模型缓存。
+ *
+ * 行是不可变对象：流式期间未变化的行引用稳定，变化的行是新对象。
+ * 按行引用缓存后，workspaceItems / 名册 / 行渲染每帧只重建真正变化的
+ * 那几行，不再对全部历史工具行重复 split 输出、stringify 入参、
+ * Date.parse 终态耗时（1000 工具行时这是每帧数 ms 的纯浪费）。
+ * WeakMap 随行对象回收，不需要手动失效；模型对象被多处共享，
+ * 调用方不得原地修改它（现有调用方只读）。
+ */
+const toolCardModelCache = new WeakMap<
+  Extract<ConversationRow, { kind: "toolCall" | "subagent" }>,
+  ToolCardModel
+>();
+
 /** canonical 行 → 工具卡视图模型（新链路唯一入口）。 */
 export function toToolCardModel(
   row: Extract<ConversationRow, { kind: "toolCall" | "subagent" }>
 ): ToolCardModel {
-  return row.kind === "subagent" ? fromSubagent(row) : fromToolCall(row);
+  const cached = toolCardModelCache.get(row);
+  if (cached) {
+    return cached;
+  }
+  const model = row.kind === "subagent" ? fromSubagent(row) : fromToolCall(row);
+  toolCardModelCache.set(row, model);
+  return model;
 }
 
 /**
