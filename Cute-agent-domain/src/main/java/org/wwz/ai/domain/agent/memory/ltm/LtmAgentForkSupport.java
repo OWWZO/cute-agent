@@ -16,6 +16,7 @@ import org.wwz.ai.domain.agent.runtime.printer.LogPrinter;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.common.MemoryTool;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -259,7 +260,7 @@ public final class LtmAgentForkSupport {
                 copy.setDeferredToolCatalog(parent.getDeferredToolCatalog());
             }
         }
-        if (copy.getTool(MemoryTool.TOOL_NAME) == null) {
+        if (copy.getTool(ToolNameAliases.MEMORY) == null) {
             MemoryTool memoryTool = new MemoryTool();
             copy.addTool(memoryTool);
         }

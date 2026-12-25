@@ -3,6 +3,7 @@ package org.wwz.ai.test.domain;
 import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.runtime.tool.ToolObservationFormatter;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadTool;
 
 import java.util.LinkedHashMap;
@@ -828,6 +829,18 @@ public class ToolObservationFormatterTest {
         Assert.assertFalse(projected.contains("\"used_chars\""));
         Assert.assertFalse(projected.contains("usage: 500/10000"));
         Assert.assertTrue(projected.contains("usage: 9500/10000"));
+    }
+
+    @Test
+    public void skillViewKeepsFileContentAndBinaryNoticeInObservation() {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("content", "  skill body\n");
+        data.put("file", "references/metrics.md");
+        data.put("is_binary", Boolean.TRUE);
+
+        String projected = ToolObservationFormatter.format(ToolNameAliases.SKILL_VIEW, data);
+
+        Assert.assertEquals("references/metrics.md\n\n  skill body\n[binary file]", projected);
     }
 
     @Test

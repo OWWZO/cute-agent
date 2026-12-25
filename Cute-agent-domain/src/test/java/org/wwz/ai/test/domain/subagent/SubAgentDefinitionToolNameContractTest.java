@@ -7,7 +7,7 @@ import org.wwz.ai.domain.agent.runtime.subagent.SubAgentToolFilter;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.common.canvas.CanvasToolNames;
-import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillViewTool;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillsSearchTool;
 
 import java.util.LinkedHashMap;
@@ -74,7 +74,7 @@ public class SubAgentDefinitionToolNameContractTest {
 
         // 曾经写成 skill_tool（代码里没有这个名字），导致所有类型静默丢失 skill 能力
         Assert.assertTrue("skill_view 未到达子 Agent",
-                child.getToolMap().containsKey(SkillViewTool.NAME));
+                child.getToolMap().containsKey(ToolNameAliases.SKILL_VIEW));
         Assert.assertTrue("skills_search 未到达子 Agent",
                 child.getToolMap().containsKey(SkillsSearchTool.NAME));
     }
@@ -117,7 +117,7 @@ public class SubAgentDefinitionToolNameContractTest {
     private static ToolCollection toolPool() {
         ToolCollection pool = new ToolCollection();
         Map<String, BaseTool> tools = new LinkedHashMap<>();
-        tools.put(SkillViewTool.NAME, new StubTool(SkillViewTool.NAME));
+        tools.put(ToolNameAliases.SKILL_VIEW, new StubTool(ToolNameAliases.SKILL_VIEW));
         tools.put(SkillsSearchTool.NAME, new StubTool(SkillsSearchTool.NAME));
         tools.put(CanvasToolNames.CANVAS_PUBLISH, new StubTool(CanvasToolNames.CANVAS_PUBLISH));
         tools.put("workspace_read", new StubTool("workspace_read"));

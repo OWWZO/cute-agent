@@ -9,6 +9,7 @@ import org.wwz.ai.domain.agent.runtime.tool.ToolObservationFormatter;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemas;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillCatalog;
@@ -45,7 +46,6 @@ import java.util.function.Supplier;
 @RequiredArgsConstructor
 public class SkillViewTool implements BaseTool {
 
-    public static final String NAME = "skill_view";
     public static final String DESCRIPTION =
             "加载指定 skill 的完整 SKILL.md 内容或其附属文件。如果不知道 skill 名称，先使用 skills_search。"
                     + "同一会话内重复加载同一内容时只返回已加载提示，请直接复用之前的读取结果。";
@@ -67,7 +67,7 @@ public class SkillViewTool implements BaseTool {
 
     @Override
     public String getName() {
-        return NAME;
+        return ToolNameAliases.SKILL_VIEW;
     }
 
     @Override
@@ -166,7 +166,7 @@ public class SkillViewTool implements BaseTool {
             content = skillRuntimeLayout.render(skillName, content);
         }
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("tool", NAME);
+        data.put("tool", ToolNameAliases.SKILL_VIEW);
         data.put("ok", Boolean.TRUE);
         data.put("name", skillName);
         data.put("id", descriptor.getRef() == null ? null : descriptor.getRef().id());
@@ -176,14 +176,14 @@ public class SkillViewTool implements BaseTool {
         data.put("availableScripts", buildScriptSummaries(descriptor, skillDir));
         data.put("content", content);
         ToolResultPayload payload = ToolResultPayload.fromData(data);
-        payload.setModelContent(ToolObservationFormatter.formatContent(NAME, data, false));
+        payload.setModelContent(ToolObservationFormatter.formatContent(ToolNameAliases.SKILL_VIEW, data, false));
         return payload;
     }
 
     private Object loadLinkedFile(SkillRef ref, String filePath) {
         SkillFile file = skillLoader.loadFile(ref, filePath);
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("tool", NAME);
+        data.put("tool", ToolNameAliases.SKILL_VIEW);
         data.put("ok", Boolean.TRUE);
         data.put("name", file.getName());
         data.put("file", file.getPath());
@@ -197,7 +197,7 @@ public class SkillViewTool implements BaseTool {
                     + file.getPath());
         }
         ToolResultPayload payload = ToolResultPayload.fromData(data);
-        payload.setModelContent(ToolObservationFormatter.formatContent(NAME, data, false));
+        payload.setModelContent(ToolObservationFormatter.formatContent(ToolNameAliases.SKILL_VIEW, data, false));
         return payload;
     }
 

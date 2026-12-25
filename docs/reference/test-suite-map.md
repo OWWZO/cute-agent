@@ -14,6 +14,15 @@ superseded_by:
 
 # 测试地图
 
+长期记忆工具名与禁写策略（2026-12-25）：
+`Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/memory/ltm/LtmForkParityWhitelistTest.java`
+保护子代理策展工具白名单和 memory 写入工具名统一读取 canonical 名称。
+
+Skill 观察文本投影（2026-12-25）：
+`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ToolObservationFormatterTest.java` 与
+`Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/factory/ToolObservationCoverageTest.java`
+保护 skill_view 的投影文本及所有已装配本地工具的投影覆盖；canonical 名称与工具实现共用 `ToolNameAliases`。
+
 JS 智能界面（cute-ui，施工中）补充（2026-12-25）：
 `ui/src/lib/cuteui/*.test.ts(x)` 与 `ui/src/components/cuteui/*.test.tsx` 保护围栏流式切分、
 残缺编译、编译调度、QuickJS 沙箱回滚、LRU 恢复、同消息 `useValue` 广播、注册表适配、

@@ -40,6 +40,7 @@ superseded_by:
 - 工具由 `AgentToolCollectionFactory` 按 ReAct / PlanSolve / 子 Agent 场景装配。
 - 配置中的 `plan-solve-main-tool-list` 给出主 PlanSolve Agent 默认工具白名单。
 - 子 Agent 使用 `SubAgentToolFilter` 和 `SubAgentSessionToolScope` 再过滤，不能继承父 Agent 全部工具。
+- canonical 工具名由 `ToolNameAliases` 集中声明；工具实现与策略读取同一名称，避免工具类和规则形成反向依赖。
 - 工具结果统一经 `ToolObservationFormatter` / `ToolObservationBudget` 处理成 `ModelContent` 有序内容块后进入模型；账本与前端继续拿完整 `tool_result`。
 - 模型可见内容块支持 `text` / `image` / `file` / `video` / `resource_link`；`workspace_read` 读图、浏览器截图和图片生成会显式构造媒体块，其余工具默认是单个文本块。
 - 每个本地工具仍必须登记文本投影器，新增工具必须同时登记投影器；媒体块由工具显式设置，不替代投影器覆盖契约。
@@ -204,7 +205,7 @@ Web 抓取卡：`web_fetch` 投影为 `display.kind=web_fetch`，字段为 `url`
 
 | 工具/族 | 代码入口 | 作用 |
 |---|---|---|
-| `skill_view` | `common/skill/SkillViewTool.java` | 查看 skill 内容 |
+| `skill_view` | `common/skill/SkillViewTool.java` | 查看 skill 内容；与观察文本投影共享 `ToolNameAliases.SKILL_VIEW` canonical 名称 |
 | `skills_search` | `common/skill/SkillsSearchTool.java` | 搜索 skill |
 | Skill loader | `tool/skill/` | 解析、校验、materialize、脚本发现 |
 
@@ -232,7 +233,7 @@ Web 抓取卡：`web_fetch` 投影为 `display.kind=web_fetch`，字段为 `url`
 
 | 工具/族 | 代码入口 | 作用 |
 |---|---|---|
-| `memory` | `common/MemoryTool.java` | 长期记忆工具入口 |
+| `memory` | `common/MemoryTool.java` | 长期记忆工具入口；skip_memory 拒写并从子 Agent 工具池过滤 |
 | `session_search` | `common/SessionSearchTool.java` | 会话记忆检索 |
 | `list_data_sources` | `data/ListDataSourcesTool.java` | 取数目录工具：分页列出可查询模型（编码、名称、描述、列数），默认不带列名；需要字段时走 `get_model_schema` |
 | `recall_schema` | `data/RecallSchemaTool.java` | 按自然语言问题召回相关模型与字段；只返回候选表、字段名、类型与模型总分，不生成 SQL，召回为空也不回退全量 schema |

@@ -52,7 +52,7 @@ scope: Java 七模块、ui、cute-tool、浏览器接入、评测与工程门禁
 - Java 主源码按 import 统计，trigger 引用 domain 涉及 41 个文件，case 引用 api 涉及 10 个文件，均为热点业务，domain 引用 Spring 涉及 73 个文件。最后一项中有 67 个文件使用 stereotype。按业务职责逐组迁移，避免把所有装配集中搬到 app 形成新的冲突点。
 - [架构守卫](../../../Cute-agent-app/src/test/java/org/wwz/ai/test/domain/DddArchitectureGuardTest.java) 第 295 行起按 import 扫描。domain/runtime 工具类 StringUtil.java 第 150、180 行直接使用全限定名称调用 Spring StringUtils.hasText。单独统计这个类，避免混淆 73 个 import 文件的口径。先验证空值和空白字符语义，再删依赖、补检查。
 - 以源码文件为节点，对 Java 显式导入的项目顶级类计算互相可达的集合，排除只在注释中使用的类名后，得到 6 组候选环。最大组 28 个文件，覆盖 runtime 24、memory 3、ledger 1。AgentContext 持有工具集合，ToolCollection 又保留默认 AgentContext。扫描依赖类名，常量内联、同包调用、内部类、反射和动态装配需要另核。不能据此认定启动时存在 Bean 循环。
-- 两个已核对的小环值得优先拆。LtmMemoryGuard 读取 MemoryTool 的名字，后者再调用守卫。ToolObservationFormatter 读取 SkillViewTool.NAME，后者再调用格式化器。先查已有工具元数据和命名定义，消掉规则对工具实现的反向引用。对仅由注释产生的 ChannelTarget 对 ChannelAdapter 的文档引用，排除该候选环。
+- 初始快照发现两个 Java 工具名小环。B2 已将 `memory` 与 `skill_view` 的 canonical 名称集中到 `ToolNameAliases`，移除 `LtmMemoryGuard` 对 `MemoryTool` 和 `ToolObservationFormatter` 对 `SkillViewTool` 的引用，保留原观察文本与禁写策略。对仅由注释产生的 ChannelTarget 对 ChannelAdapter 的文档引用，排除该候选环。
 - 基于 TypeScript 语法树解析 src 内 .ts/.tsx 静态导入、导出和字面量动态加载，排除声明文件和显式纯类型语句，按相对路径与 @/ 解析。693 个文件、2,013 条引用记录。只看静态边有 3 文件请求环和 2 文件组件环，加入异步加载后还有 16 文件互相可达，经过 router/preload.ts。动态预加载保留独立口径。以上仅覆盖源码依赖，需在构建产物核实打包行为。
 - 最近 200 个非合并提交，ConversationSidebar、ChatView、Home 入口各变动 30、26、19 次。变更频度用于安排文件所有者。生成的 openCliCatalog.generated.ts 约 1.25 万行，维护入口在生成流程。设计系统沿用现有 token、CSS 审计和基础组件，先验证同语义的重复控件，保留会话专用渲染与通用控件的差异。
 ### 重复规则、风险与需要保留的差异
