@@ -1,9 +1,15 @@
 package org.wwz.ai.test.domain;
 
+import com.sun.source.tree.CompilationUnitTree;
+import com.sun.source.tree.ImportTree;
+import com.sun.source.tree.MemberSelectTree;
+import com.sun.source.util.JavacTask;
+import com.sun.source.util.TreeScanner;
 import org.junit.Assert;
 import org.junit.Test;
 
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,6 +18,11 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
+import javax.tools.JavaCompiler;
+import javax.tools.JavaFileObject;
+import javax.tools.SimpleJavaFileObject;
+import javax.tools.StandardJavaFileManager;
+import javax.tools.ToolProvider;
 
 /**
  * 最终 DDD 静态守卫。
@@ -122,8 +133,8 @@ public class DddArchitectureGuardTest {
             "Cute-agent-case/src/main/java/org/wwz/ai/application/hotspot/publication/HotspotV1QueryService.java"
     );
 
-    // 存量白名单（2026-12-24 实查 73 文件）：domain import Spring
-    // （stereotype/beans/transaction 为主）。domain pom 仍依赖 spring，
+    // domain 现存 71 文件 import Spring（stereotype/beans/transaction 为主）。
+    // domain pom 仍依赖 spring，
     // 本规则只管 import 层；新增文件不得加入，清理一个删一个。
     private static final Set<String> DOMAIN_SPRING_IMPORT_WHITELIST = Set.of(
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/conversation/SessionTitleGenerator.java",
@@ -167,8 +178,6 @@ public class DddArchitectureGuardTest {
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/subagent/SubAgentRegistry.java",
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/subagent/SubAgentRunner.java",
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/subagent/SubAgentSessionToolScope.java",
-            "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/ImageGenerationTool.java",
-            "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/MultiModalAgent.java",
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/openui/OpenUiCatalogLoadStateStore.java",
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/factory/AgentToolCollectionFactory.java",
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/skill/DefaultSkillLoader.java",
@@ -238,6 +247,39 @@ public class DddArchitectureGuardTest {
     }
 
     @Test
+    public void packageReferenceScannerFindsImportsStaticImportsAndQualifiedNames() throws IOException {
+        String[] references = {
+                "import org.springframework.context.ApplicationContext; class Fixture {}",
+                "import static org.springframework.util.StringUtils.hasText; class Fixture {}",
+                "import org /* gap */ .\n springframework . context . ApplicationContext; class Fixture {}",
+                "class Fixture { boolean hasText = org .\n springframework /* gap */ . util.StringUtils.hasText(\"text\"); }"
+        };
+
+        for (String source : references) {
+            Assert.assertTrue(source, containsPackageReference(source, "org.springframework"));
+        }
+    }
+
+    @Test
+    public void packageReferenceScannerIgnoresCommentsAndStringLiterals() throws IOException {
+        String source = "// org.springframework.context.ApplicationContext\n"
+                + "/* import static org.springframework.util.StringUtils.hasText; */\n"
+                + "class Fixture { String name = \"org.springframework.context.ApplicationContext\"; }";
+        String textBlock = "class Fixture { String name = \"\"\"\n"
+                + "org.springframework.context.ApplicationContext\n\"\"\"; }";
+
+        Assert.assertFalse(containsPackageReference(source, "org.springframework"));
+        Assert.assertFalse(containsPackageReference(textBlock, "org.springframework"));
+    }
+
+    @Test
+    public void packageReferenceScannerRequiresPackageBoundary() throws IOException {
+        Assert.assertFalse(containsPackageReference(
+                "class Fixture { String name = org.springframeworkx.context.ApplicationContext.class.getName(); }",
+                "org.springframework"));
+    }
+
+    @Test
     public void triggerMustNotImplementLegacyApiAdminService() throws IOException {
         List<String> offenders = new ArrayList<>();
         try (Stream<Path> paths = Files.walk(TRIGGER)) {
@@ -295,31 +337,67 @@ public class DddArchitectureGuardTest {
     private Set<String> scanImportingFiles(Path root, String[] packagePrefixes) throws IOException {
         Set<String> offenders = new TreeSet<>();
         Path projectRoot = BoundaryTestPaths.projectRoot();
+        List<Path> javaFiles;
         try (Stream<Path> paths = Files.walk(root)) {
-            for (Path file : paths.filter(p -> p.toString().endsWith(".java")).toList()) {
-                for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
-                    String trimmed = line.trim();
-                    String imported = null;
-                    if (trimmed.startsWith("import static ")) {
-                        imported = trimmed.substring("import static ".length());
-                    } else if (trimmed.startsWith("import ")) {
-                        imported = trimmed.substring("import ".length());
-                    }
-                    if (imported == null) {
-                        continue;
-                    }
-                    for (String prefix : packagePrefixes) {
-                        if (imported.startsWith(prefix)
-                                && imported.length() > prefix.length()
-                                && (imported.charAt(prefix.length()) == '.'
-                                || imported.charAt(prefix.length()) == ';')) {
-                            offenders.add(projectRoot.relativize(file).toString().replace('\\', '/'));
-                        }
-                    }
+            javaFiles = paths.filter(path -> path.toString().endsWith(".java")).toList();
+        }
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        try (StandardJavaFileManager fileManager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
+            Iterable<? extends JavaFileObject> sourceFiles = fileManager.getJavaFileObjectsFromPaths(javaFiles);
+            JavacTask task = (JavacTask) compiler.getTask(null, fileManager, null,
+                    List.of("-proc:none"), null, sourceFiles);
+            for (CompilationUnitTree unit : task.parse()) {
+                Path sourceFile = Path.of(unit.getSourceFile().toUri());
+                if (hasPackageReference(unit, packagePrefixes)) {
+                    offenders.add(projectRoot.relativize(sourceFile).toString().replace('\\', '/'));
                 }
             }
         }
         return offenders;
+    }
+
+    private boolean containsPackageReference(String source, String packagePrefix) throws IOException {
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        JavaFileObject fixture = new SimpleJavaFileObject(URI.create("string:///Fixture.java"), JavaFileObject.Kind.SOURCE) {
+            @Override
+            public CharSequence getCharContent(boolean ignoreEncodingErrors) {
+                return source;
+            }
+        };
+        JavacTask task = (JavacTask) compiler.getTask(null, null, null,
+                List.of("-proc:none"), null, List.of(fixture));
+        for (CompilationUnitTree unit : task.parse()) {
+            if (hasPackageReference(unit, new String[]{packagePrefix})) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasPackageReference(CompilationUnitTree unit, String[] packagePrefixes) {
+        Set<String> references = new TreeSet<>();
+        new TreeScanner<Void, Void>() {
+            @Override
+            public Void visitImport(ImportTree node, Void unused) {
+                addMatchingPrefix(node.getQualifiedIdentifier().toString(), packagePrefixes, references);
+                return super.visitImport(node, unused);
+            }
+
+            @Override
+            public Void visitMemberSelect(MemberSelectTree node, Void unused) {
+                addMatchingPrefix(node.toString(), packagePrefixes, references);
+                return super.visitMemberSelect(node, unused);
+            }
+        }.scan(unit, null);
+        return !references.isEmpty();
+    }
+
+    private void addMatchingPrefix(String qualifiedName, String[] packagePrefixes, Set<String> references) {
+        for (String prefix : packagePrefixes) {
+            if (qualifiedName.equals(prefix) || qualifiedName.startsWith(prefix + ".")) {
+                references.add(qualifiedName);
+            }
+        }
     }
 
     private List<String> scanImports(Path root, String[] prefixes) throws IOException {

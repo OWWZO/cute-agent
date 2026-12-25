@@ -469,6 +469,22 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 | 认证安全 | `AuthenticationFilterTest.java`、`OutboundUrlGuardTest.java` | token、owner、SSRF |
 | Task Review | `TaskReviewApplicationServiceTest.java`、`TaskReviewTraceSanitizerTest.java` | 导出、脱敏、报告 |
 
+### Java 架构依赖守卫
+
+`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/DddArchitectureGuardTest.java` 保护 trigger→domain、case→api、domain→Spring 三条存量白名单只减规则；扫描普通导入、静态导入和全限定名，并忽略注释与字符串。domain→Spring 存量现为 71 个文件。
+
+### Java 字符串工具
+
+`Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/util/StringUtilTextTest.java` 保护 `abbreviate` 与 `firstNonBlank` 对 null、空串和纯空白文本的判断语义。
+
+### Java 图片生成工具
+
+`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ImageGenerationToolTest.java` 保护生成文件列表为 null 或空列表时保留“未返回文件”的失败结果，不登记文件引用或发送文件事件。
+
+### Java 多模态检索工具
+
+`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/MultiModalAgentToolTest.java` 保护 question 为 null 或纯空白时返回原有明确失败结果。
+
 ## 前端测试地图
 
 | 功能域 | 代表测试 | 保护重点 |

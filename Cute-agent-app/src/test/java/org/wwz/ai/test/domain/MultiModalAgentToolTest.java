@@ -123,6 +123,13 @@ public class MultiModalAgentToolTest {
 
         Assert.assertEquals("multimodal_agent 执行失败：question 不能为空。", payload.getToolResult());
         Assert.assertTrue(payload.getFailed());
+
+        JSONObject nullQuestion = new JSONObject();
+        ToolResultPayload nullQuestionPayload =
+                (ToolResultPayload) multiModalAgent.execute(nullQuestion, blankContext);
+
+        Assert.assertEquals("multimodal_agent 执行失败：question 不能为空。", nullQuestionPayload.getToolResult());
+        Assert.assertTrue(nullQuestionPayload.getFailed());
     }
 
     private CuteConfig buildConfig(String baseUrl) {

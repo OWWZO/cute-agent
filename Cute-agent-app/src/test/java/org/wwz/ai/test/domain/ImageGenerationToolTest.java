@@ -296,6 +296,39 @@ public class ImageGenerationToolTest {
     }
 
     @Test
+    public void shouldKeepMissingGeneratedFileFailureForNullAndEmptyLists() throws Exception {
+        Path workspace = Files.createTempDirectory("cute-image-empty-files-ws");
+        JSONObject params = new JSONObject();
+        params.put("prompt", "画一只猫");
+        params.put("fileName", "output/cat.png");
+
+        List<List<WorkspaceImageFile>> fileLists = new ArrayList<>();
+        fileLists.add(null);
+        fileLists.add(List.of());
+        for (List<WorkspaceImageFile> files : fileLists) {
+            IImageGenerationExecutionKernel kernel = Mockito.mock(IImageGenerationExecutionKernel.class);
+            Mockito.when(kernel.execute(Mockito.any(ImageGenerationExecuteCommand.class)))
+                    .thenReturn(ImageGenerationExecutionResult.builder()
+                            .summary("图片生成完成")
+                            .files(files)
+                            .build());
+            FileArtifactPort fileArtifactPort = Mockito.mock(FileArtifactPort.class);
+
+            ExecutionOutcome outcome = executeWithFileArtifactPort(workspace, kernel, fileArtifactPort, params);
+
+            Assert.assertTrue(outcome.payload().getFailed());
+            Assert.assertTrue(String.valueOf(outcome.payload().getErrorMsg()).contains("图片生成未返回文件"));
+            ImageGenerationToolOutput structuredOutput =
+                    (ImageGenerationToolOutput) outcome.payload().getStructuredOutput();
+            Assert.assertNotNull(structuredOutput);
+            Assert.assertTrue(structuredOutput.getFileRefs().isEmpty());
+            Assert.assertTrue(outcome.context().getVisibleArtifactFiles().isEmpty());
+            Assert.assertTrue(outcome.printer().messageTypes().isEmpty());
+            Mockito.verifyNoInteractions(fileArtifactPort);
+        }
+    }
+
+    @Test
     public void shouldRejectMissingFileNameBeforeCallingKernel() throws Exception {
         Path workspace = Files.createTempDirectory("cute-image-missing-name-ws");
         IImageGenerationExecutionKernel kernel = Mockito.mock(IImageGenerationExecutionKernel.class);
