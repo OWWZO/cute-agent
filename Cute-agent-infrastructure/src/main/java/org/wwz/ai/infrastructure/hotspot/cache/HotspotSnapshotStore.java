@@ -14,6 +14,8 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -65,7 +67,8 @@ public class HotspotSnapshotStore {
             byte[] body = bodyBase64 == null
                     ? new byte[0] : Base64.getDecoder().decode(bodyBase64);
             return Optional.of(new Snapshot(key, root.getString("scope"),
-                    root.getString("contentType"), root.getString("etag"), expiresAt, body));
+                    root.getString("contentType"), root.getString("etag"), expiresAt, body,
+                    readVersions(root)));
         } catch (Exception e) {
             log.warn("Hotspot L0 snapshot read failed for {}: {}", key, e.getMessage());
             return Optional.empty();
@@ -73,7 +76,7 @@ public class HotspotSnapshotStore {
     }
 
     public void write(String key, String scope, String contentType, String etag,
-                      Instant expiresAt, byte[] body) {
+                      Instant expiresAt, byte[] body, Map<String, Long> versions) {
         if (!enabled || expiresAt == null || !expiresAt.isAfter(Instant.now())) {
             return;
         }
@@ -85,6 +88,7 @@ public class HotspotSnapshotStore {
             root.put("etag", etag);
             root.put("expiresAt", expiresAt.toString());
             root.put("body", Base64.getEncoder().encodeToString(body == null ? new byte[0] : body));
+            root.put("versions", versions);
             Path target = file(key);
             Path temp = target.resolveSibling(target.getFileName() + ".tmp");
             Files.writeString(temp, root.toJSONString(), StandardCharsets.UTF_8);
@@ -106,6 +110,22 @@ public class HotspotSnapshotStore {
         }
     }
 
+    private static Map<String, Long> readVersions(JSONObject root) {
+        JSONObject versionObject = root.getJSONObject("versions");
+        if (versionObject == null) {
+            return null;
+        }
+        Map<String, Long> versions = new HashMap<>();
+        for (String scope : versionObject.keySet()) {
+            Object version = versionObject.get(scope);
+            if (!(version instanceof Number number)) {
+                throw new IllegalArgumentException("Invalid hotspot cache version for " + scope);
+            }
+            versions.put(scope, number.longValue());
+        }
+        return Map.copyOf(versions);
+    }
+
     private Path file(String key) {
         return directory.resolve(sha256(key) + ".json");
     }
@@ -121,6 +141,6 @@ public class HotspotSnapshotStore {
     }
 
     public record Snapshot(String key, String scope, String contentType, String etag,
-                           Instant expiresAt, byte[] body) {
+                           Instant expiresAt, byte[] body, Map<String, Long> versions) {
     }
 }

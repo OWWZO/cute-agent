@@ -8,6 +8,8 @@ import org.wwz.ai.types.hotspot.config.HotspotProperties;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -18,10 +20,12 @@ import java.util.concurrent.TimeUnit;
 @Component
 public class HotspotResponseCache implements HotspotResponseCachePort {
 
-    private final Cache<String, CachedResponse> cache;
+    private final Cache<String, CacheEntry> cache;
     private final HotspotSnapshotStore snapshots;
     private final ConcurrentHashMap<String, String> scopes = new ConcurrentHashMap<>();
     private final long staleSeconds;
+    private volatile Map<String, Long> versions = Map.of();
+    private volatile boolean versionsInitialized;
 
     public HotspotResponseCache(HotspotProperties properties, HotspotSnapshotStore snapshots) {
         this.snapshots = snapshots;
@@ -34,8 +38,14 @@ public class HotspotResponseCache implements HotspotResponseCachePort {
 
     @Override
     public Optional<CachedResponse> get(String key, Instant now) {
-        CachedResponse current = cache.getIfPresent(key);
-        if (current != null) {
+        CacheEntry entry = cache.getIfPresent(key);
+        if (entry != null && !matches(entry.response().scope(), entry.versions(),
+                entry.versioned())) {
+            invalidate(key);
+            entry = null;
+        }
+        if (entry != null) {
+            CachedResponse current = entry.response();
             if (current.expiresAt().isAfter(now)) {
                 return Optional.of(current);
             }
@@ -47,9 +57,12 @@ public class HotspotResponseCache implements HotspotResponseCachePort {
             return Optional.empty();
         }
         HotspotSnapshotStore.Snapshot value = snapshot.get();
+        if (!matches(value.scope(), value.versions(), value.versions() != null)) {
+            return Optional.empty();
+        }
         CachedResponse restored = new CachedResponse(value.key(), value.scope(),
                 value.body(), value.contentType(), value.etag(), value.expiresAt());
-        cache.put(key, restored);
+        cache.put(key, new CacheEntry(restored, value.versions(), value.versions() != null));
         if (value.scope() != null) {
             scopes.put(key, value.scope());
         }
@@ -59,13 +72,21 @@ public class HotspotResponseCache implements HotspotResponseCachePort {
     @Override
     public Optional<CachedResponse> getStale(String key, Instant now) {
         Instant earliest = now.minusSeconds(staleSeconds);
-        CachedResponse current = cache.getIfPresent(key);
+        CacheEntry entry = cache.getIfPresent(key);
+        if (entry != null && !matches(entry.response().scope(), entry.versions(),
+                entry.versioned())) {
+            invalidate(key);
+            entry = null;
+        }
+        CachedResponse current = entry == null ? null : entry.response();
         if (current != null && !current.expiresAt().isBefore(earliest)) {
             return Optional.of(current);
         }
-        return snapshots.readStale(key, now, staleSeconds).map(value -> new CachedResponse(
-                value.key(), value.scope(), value.body(), value.contentType(), value.etag(),
-                value.expiresAt()));
+        return snapshots.readStale(key, now, staleSeconds)
+                .filter(value -> matches(value.scope(), value.versions(),
+                        value.versions() != null))
+                .map(value -> new CachedResponse(value.key(), value.scope(), value.body(),
+                        value.contentType(), value.etag(), value.expiresAt()));
     }
 
     @Override
@@ -74,17 +95,20 @@ public class HotspotResponseCache implements HotspotResponseCachePort {
                 || !response.expiresAt().isAfter(Instant.now())) {
             return;
         }
-        cache.put(response.key(), response);
+        Map<String, Long> versionStamp = versionsInitialized
+                ? versionStampFor(response.scope()) : Map.of();
+        cache.put(response.key(), new CacheEntry(response, versionStamp, versionsInitialized));
         if (response.scope() != null) {
             scopes.put(response.key(), response.scope());
         }
         snapshots.write(response.key(), response.scope(), response.contentType(),
-                response.etag(), response.expiresAt(), response.body());
+                response.etag(), response.expiresAt(), response.body(), versionStamp);
     }
 
     @Override
     public long remainingTtlSeconds(String key, Instant now) {
-        CachedResponse response = cache.getIfPresent(key);
+        CacheEntry entry = cache.getIfPresent(key);
+        CachedResponse response = entry == null ? null : entry.response();
         if (response == null || !response.expiresAt().isAfter(now)) {
             return 0L;
         }
@@ -96,6 +120,19 @@ public class HotspotResponseCache implements HotspotResponseCachePort {
         cache.invalidate(key);
         scopes.remove(key);
         snapshots.delete(key);
+    }
+
+    public void updateVersions(Map<String, Long> currentVersions) {
+        versions = Map.copyOf(currentVersions);
+        if (!versionsInitialized) {
+            versionsInitialized = true;
+            for (Map.Entry<String, CacheEntry> entry : cache.asMap().entrySet()) {
+                CacheEntry cached = entry.getValue();
+                if (!matches(cached.response().scope(), cached.versions(), cached.versioned())) {
+                    invalidate(entry.getKey());
+                }
+            }
+        }
     }
 
     @Override
@@ -116,5 +153,23 @@ public class HotspotResponseCache implements HotspotResponseCachePort {
             }
             return false;
         });
+    }
+
+    private boolean matches(String scope, Map<String, Long> stamp, boolean versioned) {
+        return !versionsInitialized || versioned && stamp.equals(versionStampFor(scope));
+    }
+
+    private Map<String, Long> versionStampFor(String scope) {
+        if (scope == null || scope.isBlank() || "all".equals(scope)) {
+            return versions;
+        }
+        Map<String, Long> stamp = new HashMap<>();
+        stamp.put(scope, versions.getOrDefault(scope, 0L));
+        stamp.put("all", versions.getOrDefault("all", 0L));
+        return Map.copyOf(stamp);
+    }
+
+    private record CacheEntry(CachedResponse response, Map<String, Long> versions,
+                              boolean versioned) {
     }
 }
