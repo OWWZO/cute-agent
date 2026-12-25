@@ -298,6 +298,8 @@
 
 ## 计划
 
+- [架构降熵现状与迁移顺序](plans/active/2026-12-25-architecture-entropy-review.md)，涵盖依赖基线、状态归属、候选决策和分批验收。
+
 - [`plans/active/`](plans/active/)
 - [`plans/active/2026-11-29-documentation-depth-and-evidence-plan.md`](plans/active/2026-11-29-documentation-depth-and-evidence-plan.md)：文档深度化与证据化计划
 - [`plans/archive/`](plans/archive/)
