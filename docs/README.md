@@ -156,7 +156,7 @@
 - [`guides/how-to/local-setup.md`](guides/how-to/local-setup.md)
 - [`guides/how-to/run-a-single-test.md`](guides/how-to/run-a-single-test.md)
 - [`guides/how-to/regenerate-architecture-diagrams.md`](guides/how-to/regenerate-architecture-diagrams.md)
-- [`guides/how-to/deploy-aihot-linux.md`](guides/how-to/deploy-aihot-linux.md)：AI热点 Linux 生产部署
+- AI热点 Linux 部署见[部署要求](../specs/033-aihot-java-port/quickstart.md#8-linux--docker-部署)和 [Compose 模板](../deploy/hotspot/docker-compose.yml)。
 - [`guides/runbooks/README.md`](guides/runbooks/README.md)
 - [`guides/runbooks/migrate-subagent-file-scope.md`](guides/runbooks/migrate-subagent-file-scope.md)：子会话产物迁移到主会话
 - [`guides/runbooks/replay-missing-events.md`](guides/runbooks/replay-missing-events.md)
@@ -299,7 +299,7 @@
 ## 计划
 
 - [`plans/active/`](plans/active/)
-- [`plans/active/2026-11-29-documentation-depth-and-evidence-plan.md`](plans/active/2026-11-29-documentation-depth-and-evidence-plan.md)：文档深度化与证据化计划
+- [`plans/active/2026-11-29-documentation-depth-and-evidence-plan.md`](plans/archive/2026-11/2026-11-29-documentation-depth-and-evidence-plan.md)：文档深度化与证据化计划
 - [`plans/archive/`](plans/archive/)
 - [`plans/MIGRATION-MAP.md`](plans/MIGRATION-MAP.md)
 - [`plans/archive/superpowers/`](plans/archive/superpowers/)
@@ -328,13 +328,13 @@
 - [`zcode-ui-polish/PLAN.md`](zcode-ui-polish/PLAN.md)
 - [`plans/archive/2026-11/async-subagent-result-auto-continuation-plan.md`](plans/archive/2026-11/async-subagent-result-auto-continuation-plan.md)
 - [`plans/archive/2026-11/background-task-lost-recovery-plan.md`](plans/archive/2026-11/background-task-lost-recovery-plan.md)
-- [`hitl-resume-restore-plan.md`](hitl-resume-restore-plan.md)
+- [`hitl-resume-restore-plan.md`](plans/archive/2026-10/hitl-resume-restore-plan.md)
 - [`subagent-child-session-plan.md`](subagent-child-session-plan.md)
 - [`subagent-child-session-handover.md`](subagent-child-session-handover.md)
 - [`e2b-user-sandbox-implementation-plan.md`](plans/archive/2026-12/e2b-user-sandbox-implementation-plan.md)
 - [`e2b-user-sandbox-tasks.md`](plans/archive/2026-12/e2b-user-sandbox-tasks.md)
 - [`zcode-session-subscription-migration-plan.md`](plans/archive/2026-10/zcode-session-subscription-migration-plan.md)
-- [`zcode-session-subscription-migration-survey.md`](zcode-session-subscription-migration-survey.md)
+- [`zcode-session-subscription-migration-survey.md`](plans/archive/2026-10/zcode-session-subscription-migration-survey.md)
 - [`module-depth-review-2026-10-17.md`](module-depth-review-2026-10-17.md)
 
 ## 特性与变更
