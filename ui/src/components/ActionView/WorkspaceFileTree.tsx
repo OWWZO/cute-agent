@@ -11,6 +11,7 @@ import {
 } from "react";
 import { cn } from "@/lib/utils";
 import { Expandable } from "@/components/ui/expandable";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import {
   ChevronDown,
   ChevronRight,
@@ -141,7 +142,7 @@ const treeRowClass = (active: boolean) =>
 function TreeNodeRow({
   active = false,
   depth,
-  title,
+  tooltipLabel,
   onClick,
   leading,
   name,
@@ -152,7 +153,7 @@ function TreeNodeRow({
 }: {
   active?: boolean;
   depth: number;
-  title: string;
+  tooltipLabel: string;
   onClick: () => void;
   leading: ReactNode;
   name: string;
@@ -163,29 +164,30 @@ function TreeNodeRow({
 }) {
   const { focusedPath, setFocusedPath } = useContext(TreeFocusContext);
   return (
-    <button
-      type="button"
-      role="treeitem"
-      aria-level={depth + 1}
-      aria-expanded={treeKind === "dir" ? Boolean(expanded) : undefined}
-      aria-selected={active}
-      data-tree-path={treePath}
-      data-tree-kind={treeKind}
-      data-tree-level={depth + 1}
-      data-tree-expanded={treeKind === "dir" ? Boolean(expanded) : undefined}
-      tabIndex={focusedPath === treePath ? 0 : -1}
-      onFocus={() => setFocusedPath(treePath)}
-      onClick={onClick}
-      className={treeRowClass(active)}
-      style={{ marginLeft: depth * 22 }}
-      title={title}
-    >
-      <span className="flex size-4 shrink-0 items-center justify-center text-foreground-subtle">
-        {leading}
-      </span>
-      <span className="min-w-0 flex-1 truncate">{name}</span>
-      {trailing}
-    </button>
+    <SimpleTooltip label={tooltipLabel}>
+      <button
+        type="button"
+        role="treeitem"
+        aria-level={depth + 1}
+        aria-expanded={treeKind === "dir" ? Boolean(expanded) : undefined}
+        aria-selected={active}
+        data-tree-path={treePath}
+        data-tree-kind={treeKind}
+        data-tree-level={depth + 1}
+        data-tree-expanded={treeKind === "dir" ? Boolean(expanded) : undefined}
+        tabIndex={focusedPath === treePath ? 0 : -1}
+        onFocus={() => setFocusedPath(treePath)}
+        onClick={onClick}
+        className={treeRowClass(active)}
+        style={{ marginLeft: depth * 22 }}
+      >
+        <span className="flex size-4 shrink-0 items-center justify-center text-foreground-subtle">
+          {leading}
+        </span>
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+        {trailing}
+      </button>
+    </SimpleTooltip>
   );
 }
 
@@ -230,7 +232,7 @@ const TreeNode = memo(function TreeNode({
           treePath={node.path}
           treeKind="dir"
           expanded={isExpanded}
-          title={sizeLabel ? `${node.name} · ${sizeLabel}` : node.name}
+          tooltipLabel={sizeLabel ? `${node.name} · ${sizeLabel}` : node.name}
           onClick={() => {
             const nextExpanded = !isExpanded;
             if (!expandedPaths) {
@@ -314,7 +316,7 @@ const TreeNode = memo(function TreeNode({
       depth={depth}
       treePath={node.path}
       treeKind="file"
-      title={
+      tooltipLabel={
         node.file.missing
           ? node.file.missingReason || "内容不可读取"
           : `${node.name} · ${formatWorkspaceBytes(node.size)}`

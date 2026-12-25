@@ -200,8 +200,8 @@ function svgChild(component: RegisteredComponent): ViewNode | null {
       tag: 'Svg',
       props: { viewBox: '0 0 100 100', width: 140, height: 90 },
       children: [
-        { tag: 'Rect', props: { x: 8, y: 10, width: 84, height: 80, rx: 10, fill: '#dbeafe' }, children: [] },
-        { tag: 'Circle', props: { cx: 50, cy: 50, r: 24, fill: '#3b82f6' }, children: [] },
+        { tag: 'Rect', props: { x: 8, y: 10, width: 84, height: 80, rx: 10, fill: 'info', opacity: 0.15 }, children: [] },
+        { tag: 'Circle', props: { cx: 50, cy: 50, r: 24, fill: 'info' }, children: [] },
       ],
     };
   }
@@ -214,22 +214,22 @@ function svgChild(component: RegisteredComponent): ViewNode | null {
           tag: 'G',
           props: { opacity: 0.8 },
           children: [
-            { tag: 'Circle', props: { cx: 35, cy: 50, r: 22, fill: '#3b82f6' }, children: [] },
-            { tag: 'Rect', props: { x: 55, y: 28, width: 30, height: 44, rx: 6, fill: '#93c5fd' }, children: [] },
+            { tag: 'Circle', props: { cx: 35, cy: 50, r: 22, fill: 'info' }, children: [] },
+            { tag: 'Rect', props: { x: 55, y: 28, width: 30, height: 44, rx: 6, fill: 'info', opacity: 0.5 }, children: [] },
           ],
         },
       ],
     };
   }
   const shapes: Record<string, Record<string, JsonValue>> = {
-    Circle: { cx: 50, cy: 50, r: 28, fill: '#3b82f6' },
-    Ellipse: { cx: 50, cy: 50, rx: 38, ry: 24, fill: '#60a5fa' },
-    Rect: { x: 15, y: 20, width: 70, height: 60, rx: 10, fill: '#3b82f6' },
-    Line: { x1: 10, y1: 80, x2: 90, y2: 20, stroke: '#2563eb', strokeWidth: 4 },
-    Path: { d: 'M10 80 L40 35 L65 65 L90 20', stroke: '#2563eb', strokeWidth: 4, fill: 'none' },
-    Polyline: { points: '10,80 40,35 65,65 90,20', stroke: '#2563eb', strokeWidth: 4, fill: 'none' },
-    Polygon: { points: '50,10 85,85 15,85', fill: '#93c5fd' },
-    SvgText: { text: 'SVG', x: 50, y: 52, size: 24, fill: '#2563eb', anchor: 'middle' },
+    Circle: { cx: 50, cy: 50, r: 28, fill: 'info' },
+    Ellipse: { cx: 50, cy: 50, rx: 38, ry: 24, fill: 'info', opacity: 0.6 },
+    Rect: { x: 15, y: 20, width: 70, height: 60, rx: 10, fill: 'info' },
+    Line: { x1: 10, y1: 80, x2: 90, y2: 20, stroke: 'info', strokeWidth: 4 },
+    Path: { d: 'M10 80 L40 35 L65 65 L90 20', stroke: 'info', strokeWidth: 4, fill: 'none' },
+    Polyline: { points: '10,80 40,35 65,65 90,20', stroke: 'info', strokeWidth: 4, fill: 'none' },
+    Polygon: { points: '50,10 85,85 15,85', fill: 'info', opacity: 0.5 },
+    SvgText: { text: 'SVG', x: 50, y: 52, size: 24, fill: 'info', anchor: 'middle' },
   };
   if (!(component.name in shapes)) return null;
   return {

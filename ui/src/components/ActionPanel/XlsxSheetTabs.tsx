@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import { SPRING_SOFT, useMotionConfig } from "@/lib/motion";
 import { useActiveTabScrollIntoView } from "@/hooks/useActiveTabScroll";
 import { cn } from "@/lib/utils";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 
 /**
  * 工作表切换条。
@@ -113,42 +114,42 @@ export function XlsxSheetTabs({ controller, label, panelId }: XlsxSheetTabsProps
       {tabs.map((tab, tabIndex) => {
         const isActive = tabIndex === activeTabIndex;
         return (
-          <button
-            aria-controls={panelId}
-            aria-selected={isActive}
-            className={cn(
-              "relative h-7 max-w-48 shrink-0 rounded-md px-2 text-ui-sm transition-colors",
-              isActive
-                ? "font-medium text-chat-text"
-                : "text-chat-text-soft hover:bg-chat-surface-muted hover:text-chat-text"
-            )}
-            id={`${idPrefix}-tab-${tabIndex}`}
-            key={tab.id}
-            onClick={() => selectTab(tabIndex)}
-            onKeyDown={(event) => handleKeyDown(event, tabIndex)}
-            role="tab"
-            tabIndex={isActive ? 0 : -1}
-            title={tab.name}
-            type="button"
-          >
-            {isActive ? (
-              // 滑动指示器：与工作区 tab 同款单块 layoutId 滑块。
-              <motion.span
-                aria-hidden
-                data-xlsx-tab-indicator="true"
-                layoutId={
-                  reduce
-                    ? undefined
-                    : `xlsx-sheet-tab-indicator-${idPrefix}`
-                }
-                transition={{
-                  layout: reduce ? { duration: 0 } : SPRING_SOFT,
-                }}
-                className="absolute inset-0 rounded-md bg-chat-surface-muted"
-              />
-            ) : null}
-            <span className="relative z-[1] block truncate">{tab.name}</span>
-          </button>
+          <SimpleTooltip key={tab.id} label={tab.name}>
+            <button
+              aria-controls={panelId}
+              aria-selected={isActive}
+              className={cn(
+                "relative h-7 max-w-48 shrink-0 rounded-md px-2 text-ui-sm transition-colors",
+                isActive
+                  ? "font-semibold text-chat-text"
+                  : "text-chat-text-soft hover:bg-chat-surface-muted hover:text-chat-text"
+              )}
+              id={`${idPrefix}-tab-${tabIndex}`}
+              onClick={() => selectTab(tabIndex)}
+              onKeyDown={(event) => handleKeyDown(event, tabIndex)}
+              role="tab"
+              tabIndex={isActive ? 0 : -1}
+              type="button"
+            >
+              {isActive ? (
+                // 滑动指示器：与工作区 tab 同款单块 layoutId 滑块。
+                <motion.span
+                  aria-hidden
+                  data-xlsx-tab-indicator="true"
+                  layoutId={
+                    reduce
+                      ? undefined
+                      : `xlsx-sheet-tab-indicator-${idPrefix}`
+                  }
+                  transition={{
+                    layout: reduce ? { duration: 0 } : SPRING_SOFT,
+                  }}
+                  className="absolute inset-0 rounded-md bg-chat-surface-muted"
+                />
+              ) : null}
+              <span className="relative z-[1] block truncate">{tab.name}</span>
+            </button>
+          </SimpleTooltip>
         );
       })}
     </div>

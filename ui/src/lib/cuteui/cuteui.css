@@ -441,7 +441,10 @@
   .cute-tab-list > button,
   .cute-accordion-trigger,
   .cute-card-button {
-    transition: background 0.15s, color 0.15s, border-color 0.15s;
+    transition:
+      background var(--duration-layer-exit),
+      color var(--duration-layer-exit),
+      border-color var(--duration-layer-exit);
   }
 }
 

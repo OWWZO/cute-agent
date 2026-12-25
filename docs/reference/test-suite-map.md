@@ -496,6 +496,10 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 
 `ui/src/components/ActionPanel/MarkdownRenderer.test.tsx`、`SearchListRenderer.test.tsx` 与 `fileContentRender.test.ts` 覆盖 provider 消费和主要面板渲染；ESLint 定向检查 `ActionPanel.tsx` 与 `index.ts` 的目录内依赖边界，对外聚合导出由 `index.ts` 保持。
 
+### UI 规范门禁
+
+`ui/src/lib/cuteui/components/children-components.test.tsx` 保护 SVG 子节点和 `info` 语义色映射；`ui/src/components/ActionView/WorkspaceFileTree.test.tsx` 与 `ActionPanel/XlsxSheetTabs.test.ts` 保护树交互和工作表键盘切换，相关截断提示由 `SimpleTooltip` 承载。`pnpm check:tokens` 约束颜色、动效、字号及四类存量计数，`pnpm audit:css` 约束 cascade 基线。
+
 ## Python eval 测试地图
 
 | 功能域 | 目录 | 保护重点 |

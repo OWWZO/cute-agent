@@ -112,14 +112,14 @@ function ModelGalleryApp() {
 
   if (error) {
     return (
-      <main className="mx-auto max-w-3xl p-8 text-sm text-foreground">
+      <main className="mx-auto max-w-[var(--container-reading)] p-8 text-sm text-foreground">
         加载模型输出失败：{error}
       </main>
     );
   }
   if (!data) {
     return (
-      <main className="mx-auto max-w-3xl p-8 text-sm text-muted-foreground">
+      <main className="mx-auto max-w-[var(--container-reading)] p-8 text-sm text-muted-foreground">
         正在加载模型输出…
       </main>
     );
@@ -130,7 +130,7 @@ function ModelGalleryApp() {
     category === '全部' ? data.cases : data.cases.filter((item) => item.category === category);
 
   return (
-    <main className="mx-auto max-w-4xl px-5 pb-24 text-foreground">
+    <main className="mx-auto max-w-[var(--container-composer)] px-5 pb-24 text-foreground">
       <header className="sticky top-0 z-20 -mx-5 mb-2 flex flex-wrap items-center gap-3 border-b border-border bg-background px-5 py-3">
         <div className="min-w-0">
           <h1 className="m-0 text-base font-semibold">Cute UI 真实浏览器人工验收</h1>
@@ -170,7 +170,7 @@ function ModelGalleryApp() {
           key={item.id}
           data-gallery-case={item.id}
           data-gallery-blocks={item.blocks.length}
-          className="mt-6 overflow-hidden rounded-2xl border border-border bg-card"
+          className="mt-6 overflow-hidden rounded-xl border border-border bg-card"
         >
           <div className="grid gap-1.5 border-b border-border px-4 py-3">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -196,7 +196,7 @@ function ModelGalleryApp() {
           </div>
           <details className="border-t border-dashed border-border px-4 py-2 text-xs text-muted-foreground">
             <summary className="cursor-pointer select-none">查看模型源码</summary>
-            <pre className="mt-2 max-h-64 overflow-auto rounded-lg bg-muted p-3 text-[11px] leading-relaxed">
+            <pre className="mt-2 max-h-64 overflow-auto rounded-lg bg-muted p-3 text-ui-sm leading-relaxed">
               {item.blocks.join('\n\n')}
             </pre>
           </details>
