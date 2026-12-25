@@ -12,6 +12,7 @@ import org.wwz.ai.domain.hotspot.provider.HotspotEmbeddingPort;
 import org.wwz.ai.infrastructure.hotspot.provider.HotspotEmbeddingGateway;
 import org.wwz.ai.infrastructure.hotspot.provider.ProviderFailureClassifier;
 import org.wwz.ai.types.hotspot.enums.ReceiptStatus;
+import org.wwz.ai.types.hotspot.config.HotspotProperties;
 import org.wwz.ai.types.hotspot.exception.HotspotFailureKind;
 
 import java.util.ArrayList;
@@ -30,29 +31,28 @@ public class HotspotEmbeddingAdapter implements HotspotEmbeddingPort {
     private final HotspotEmbeddingGateway gateway;
     private final HotspotReceiptService receipts;
     private final HotspotModelSettingService modelSettings;
-
-    public HotspotEmbeddingAdapter(HotspotEmbeddingGateway gateway, HotspotReceiptService receipts) {
-        this(gateway, receipts, null);
-    }
+    private final HotspotProperties properties;
 
     @Autowired
     public HotspotEmbeddingAdapter(HotspotEmbeddingGateway gateway, HotspotReceiptService receipts,
-                                   HotspotModelSettingService modelSettings) {
+                                   HotspotModelSettingService modelSettings, HotspotProperties properties) {
         this.gateway = gateway;
         this.receipts = receipts;
         this.modelSettings = modelSettings;
+        this.properties = properties;
     }
 
     @Override
     public EmbeddingBatch embed(String model, List<String> texts) {
         String configured = modelSettings == null ? null
                 : modelSettings.override("embedding").orElse(null);
-        String modelName = configured != null ? configured
-                : (model == null || model.isBlank() ? "default" : model.trim());
+        String modelName = configured != null ? configured : gateway.resolveModel(model);
         if (texts == null || texts.isEmpty()) {
             return EmbeddingBatch.builder().model(modelName).available(false).vectors(List.of()).build();
         }
-        String logicalKey = "embedding:" + modelName + ":" + HotspotJson.sha256(String.join("\n", texts));
+        int expectedDimensions = properties.getEmbedding().getDimensions();
+        String logicalKey = "embedding:" + modelName + ":" + expectedDimensions + ":"
+                + HotspotJson.sha256(String.join("\n", texts));
         HotspotReceiptService.AttemptHandle handle = receipts.begin(
                 HotspotReceiptService.ReceiptRequest.builder()
                         .logicalKey(logicalKey)
@@ -64,6 +64,9 @@ public class HotspotEmbeddingAdapter implements HotspotEmbeddingPort {
                         .build());
         if (handle.isReplayed()) {
             EmbeddingBatch replayed = batchOf(handle.getReceipt());
+            if (!validBatch(replayed.getVectors(), texts.size(), expectedDimensions)) {
+                return EmbeddingBatch.builder().model(modelName).available(false).vectors(List.of()).build();
+            }
             if (handle.getReceipt().getStatus() == ReceiptStatus.RECEIVED) {
                 receipts.markCompleted(handle.getReceipt());
             }
@@ -72,7 +75,7 @@ public class HotspotEmbeddingAdapter implements HotspotEmbeddingPort {
         try {
             HotspotEmbeddingGateway.EmbeddingResult result = gateway.embed(modelName, texts);
             if (result == null || !result.isAvailable() || result.getVectors() == null
-                    || result.getVectors().size() != texts.size()) {
+                    || !validBatch(result.getVectors(), texts.size(), expectedDimensions)) {
                 receipts.fail(handle, "embedding unavailable");
                 return EmbeddingBatch.builder().model(modelName).available(false).vectors(List.of()).build();
             }
@@ -119,5 +122,20 @@ public class HotspotEmbeddingAdapter implements HotspotEmbeddingPort {
                 .available(!vectors.isEmpty())
                 .vectors(List.copyOf(vectors))
                 .build();
+    }
+
+    private static boolean validBatch(List<List<Float>> vectors, int expectedCount, int expectedDimensions) {
+        if (vectors == null || vectors.size() != expectedCount) {
+            return false;
+        }
+        for (List<Float> vector : vectors) {
+            if (vector == null || vector.isEmpty()) {
+                return false;
+            }
+            if (expectedDimensions > 0 && vector.size() != expectedDimensions) {
+                return false;
+            }
+        }
+        return true;
     }
 }

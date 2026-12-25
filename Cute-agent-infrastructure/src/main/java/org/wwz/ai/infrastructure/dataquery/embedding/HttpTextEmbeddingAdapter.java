@@ -63,6 +63,12 @@ public class HttpTextEmbeddingAdapter implements TextEmbeddingPort {
         JSONObject body = new JSONObject();
         body.put("inputs", request.getTexts());
         body.put("normalize", request.isNormalize());
+        if (request.getModel() != null) {
+            body.put("model", request.getModel());
+        }
+        if (request.getDimensions() != null) {
+            body.put("dimensions", request.getDimensions());
+        }
         String response = remoteHttpPort.execute(RemoteHttpRequest.builder()
                 .method("POST")
                 .url(embeddingUrl)

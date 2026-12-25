@@ -65,6 +65,7 @@ superseded_by:
 |---|---|---|---|
 | POST /v1/tool/web_search | `requestId`、`query`、`mode`、`maxResults`、`allowedDomains`、`blockedDomains`（两者互斥）、`startDate`、`endDate`（`YYYY-MM-DD`，含边界，`startDate <= endDate`）、`includeImages`（默认 `false`） | `code`、`data[{title, url, snippet, publishedDate, author, faviconUrl?, canonicalUrl?, normalizedUrl?, images[]}]`、`provider`、`timeFilter?`、`imageResult`、`attempts`、`requestId` | 字段名同时接受 snake_case（`start_date` 等，`populate_by_name`）；非法日期或起止倒置返回参数错误。`timeFilter` 与 `imageResult` 是整次搜索顶层状态，不逐条重复；`publishedDate`、`author` 缺失写 `unknown`，`images` 只含图片 URL 与来源页元数据 |
 | POST /v1/tool/web_fetch | `requestId`、`url`、`timeoutSeconds`（默认 30，范围 5–300） | `data{title, finalUrl, content, contentFormat, wordCount, contentSource, metadata, statusCode, statusText, linkCandidates}` | `metadata` 补齐标题、作者、发布时间、来源 URL 等元数据；DeepSearch 合并补抓结果时只补搜索文档缺失的元数据，不覆盖搜索 `timeFilter` |
+| POST /v1/tool/embedding/text | `inputs`（非空）、`normalize`（默认 `true`）、可选 `model`、`dimensions`（≥1） | `vectors`、`dimension`、`model` | 共享文本向量代理；未传 `model`/`dimensions` 时沿用服务端 `TEXT_EMBEDDING_*` 配置，传入时单次覆盖，响应 `model` 回显覆盖值或服务端默认；热点事件归组固定使用 `text-embedding-v4` / 256 维 |
 
 代码入口：`cute-tool/cute_tool/api/tool.py`、`cute-tool/cute_tool/model/protocal.py`、`cute-tool/cute_tool/tool/search_component/`、`cute-tool/cute_tool/tool/web_fetcher.py`。路由与时间/图片语义见 `docs/reference/websearch-provider-routing-contract.md`。
 

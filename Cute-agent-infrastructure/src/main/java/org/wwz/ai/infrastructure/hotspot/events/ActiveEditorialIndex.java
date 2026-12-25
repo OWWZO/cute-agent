@@ -1,6 +1,9 @@
 package org.wwz.ai.infrastructure.hotspot.events;
 
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONObject;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.wwz.ai.domain.hotspot.content.HotspotContentRepository;
 import org.wwz.ai.domain.hotspot.events.GroupingPack;
@@ -25,6 +28,8 @@ import org.wwz.ai.domain.hotspot.model.Source;
 import org.wwz.ai.domain.hotspot.model.Story;
 import org.wwz.ai.domain.hotspot.publication.port.HotspotPublicationRepository;
 import org.wwz.ai.types.hotspot.enums.Visibility;
+import org.wwz.ai.types.hotspot.enums.Tier;
+import org.wwz.ai.types.hotspot.config.HotspotProperties;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -48,12 +53,13 @@ public class ActiveEditorialIndex implements HotspotEditorialIndexPort {
 
     public static final int ACTIVE_DAYS = 60;
     public static final int BUFFER_DAYS = 5;
-    private static final Duration REFRESH_INTERVAL = Duration.ofMinutes(5);
+    private static final Duration REFRESH_INTERVAL = Duration.ofMinutes(1);
 
     private final HotspotEventRepository events;
     private final HotspotContentRepository content;
     private final HotspotPublicationRepository publications;
     private final HotspotIndustryPack industry;
+    private final HotspotProperties properties;
     private final Map<Long, IndexedFact> facts = new ConcurrentHashMap<>();
     private final Map<Long, StoryCandidate> stories = new ConcurrentHashMap<>();
     private volatile Instant loadedAt;
@@ -63,10 +69,20 @@ public class ActiveEditorialIndex implements HotspotEditorialIndexPort {
                                 HotspotContentRepository content,
                                 HotspotPublicationRepository publications,
                                 HotspotIndustryPack industry) {
+        this(events, content, publications, industry, new HotspotProperties());
+    }
+
+    @Autowired
+    public ActiveEditorialIndex(HotspotEventRepository events,
+                                HotspotContentRepository content,
+                                HotspotPublicationRepository publications,
+                                HotspotIndustryPack industry,
+                                HotspotProperties properties) {
         this.events = events;
         this.content = content;
         this.publications = publications;
         this.industry = industry;
+        this.properties = properties;
     }
 
     @Override
@@ -91,15 +107,53 @@ public class ActiveEditorialIndex implements HotspotEditorialIndexPort {
 
     @Override
     public void upsert(IndexedFact fact) {
-        if (fact != null) {
-            facts.put(fact.getFactId(), fact);
+        if (fact == null) {
+            return;
         }
+        IndexedFact previous = facts.put(fact.getFactId(), fact);
+        if (previous != null && previous.getStoryId() != fact.getStoryId()) {
+            recomputeStory(previous.getStoryId());
+        }
+        recomputeStory(fact.getStoryId());
     }
 
     @Override
     public void removeFact(long factId) {
-        facts.remove(factId);
-        stories.entrySet().removeIf(entry -> entry.getValue().getCoreFactId() == factId);
+        IndexedFact removed = facts.remove(factId);
+        if (removed != null) {
+            recomputeStory(removed.getStoryId());
+        } else {
+            stories.entrySet().removeIf(entry -> entry.getValue().getCoreFactId() == factId);
+        }
+    }
+
+    private void recomputeStory(long storyId) {
+        if (storyId <= 0) {
+            return;
+        }
+        List<IndexedFact> members = facts.values().stream()
+                .filter(fact -> fact.getStoryId() == storyId)
+                .sorted(Comparator.comparingLong(IndexedFact::getFactId))
+                .toList();
+        if (members.isEmpty()) {
+            stories.remove(storyId);
+            return;
+        }
+        IndexedFact core = pickCore(members);
+        stories.put(storyId, StoryCandidate.builder()
+                .storyId(storyId)
+                .coreFactId(core.getFactId())
+                .coreSignature(core.getSignature())
+                .centroid(core.getCentroid())
+                .repVecs(core.getRepVecs())
+                .minMs(core.getMinMs())
+                .maxMs(core.getMaxMs())
+                .sourceCount(core.getSourceCount())
+                .firstParty(core.isFirstParty())
+                .launch(core.isLaunch())
+                .dateOnly(core.isDateOnly())
+                .selected(core.isSelected())
+                .build());
     }
 
     public synchronized void refresh(Instant now) {
@@ -127,29 +181,19 @@ public class ActiveEditorialIndex implements HotspotEditorialIndexPort {
                 continue;
             }
             IndexedFact core = pickCore(members);
-            List<Int8Vector> vectors = members.stream()
-                    .map(IndexedFact::getCentroid)
-                    .filter(java.util.Objects::nonNull)
-                    .toList();
-            Int8Vector storyVec = storyVectors.get(String.valueOf(story.getId()));
-            if (storyVec == null && !vectors.isEmpty()) {
-                storyVec = Int8VectorCodec.average(vectors);
-            }
             nextStories.put(story.getId(), StoryCandidate.builder()
                     .storyId(story.getId())
                     .coreFactId(core.getFactId())
                     .coreSignature(core.getSignature())
-                    .centroid(storyVec)
-                    .repVecs(mergeVectors(members, 5))
-                    .minMs(members.stream().map(IndexedFact::getMinMs)
-                            .filter(java.util.Objects::nonNull).min(Long::compare).orElse(null))
-                    .maxMs(members.stream().map(IndexedFact::getMaxMs)
-                            .filter(java.util.Objects::nonNull).max(Long::compare).orElse(null))
-                    .sourceCount(members.stream().mapToInt(IndexedFact::getSourceCount).max().orElse(1))
-                    .firstParty(members.stream().anyMatch(IndexedFact::isFirstParty))
-                    .launch(members.stream().anyMatch(IndexedFact::isLaunch))
-                    .dateOnly(members.stream().allMatch(IndexedFact::isDateOnly))
-                    .selected(members.stream().anyMatch(IndexedFact::isSelected))
+                    .centroid(core.getCentroid())
+                    .repVecs(core.getRepVecs())
+                    .minMs(core.getMinMs())
+                    .maxMs(core.getMaxMs())
+                    .sourceCount(core.getSourceCount())
+                    .firstParty(core.isFirstParty())
+                    .launch(core.isLaunch())
+                    .dateOnly(core.isDateOnly())
+                    .selected(core.isSelected())
                     .build());
         }
         facts.clear();
@@ -178,12 +222,17 @@ public class ActiveEditorialIndex implements HotspotEditorialIndexPort {
         boolean selected = false;
         boolean dateOnly = true;
         for (FactArticleRecord membership : memberships) {
+            if ("mention".equalsIgnoreCase(membership.role())) {
+                continue;
+            }
             Optional<Article> articleOpt = content.findArticleById(membership.articleId());
             if (articleOpt.isEmpty()) {
                 continue;
             }
             Article article = articleOpt.get();
-            if (article.isBackfill()) {
+            if (article.isBackfill() && (article.getPublishedAt() == null
+                    || (article.getDiscoveredAt() != null
+                    && article.getDiscoveredAt().isAfter(article.getPublishedAt().plus(Duration.ofHours(48)))))) {
                 continue;
             }
             Optional<Publication> publication = publications.findPublication(article.getId());
@@ -200,11 +249,12 @@ public class ActiveEditorialIndex implements HotspotEditorialIndexPort {
                 vectors.add(vector);
             }
             sources.add(article.getSourceId());
-            if (article.getTimelineAt() != null) {
-                times.add(article.getTimelineAt().toEpochMilli());
+            if (article.getPublishedAt() != null || article.getDiscoveredAt() != null) {
+                times.add((article.getPublishedAt() != null
+                        ? article.getPublishedAt() : article.getDiscoveredAt()).toEpochMilli());
             }
-            boolean articleFirstParty = publication.isPresent() && publication.get().isFirstParty();
-            firstParty |= articleFirstParty;
+            Source memberSource = publications.findSource(article.getSourceId()).orElse(null);
+            firstParty |= memberSource != null && memberSource.getTier() == Tier.T1;
             selected |= publication.isPresent() && publication.get().isSelected();
             dateOnly &= article.getPublishedAt() != null && article.getPublicationTime() == null;
         }
@@ -213,13 +263,19 @@ public class ActiveEditorialIndex implements HotspotEditorialIndexPort {
         }
         signatures.sort(Comparator.comparing(CanonicalSignature::getId,
                 Comparator.nullsLast(String::compareTo)));
-        CanonicalSignature primary = signatures.get(0);
+        List<CanonicalSignature> repSigs = List.copyOf(
+                signatures.subList(0, Math.min(8, signatures.size())));
+        CanonicalSignature primary = GroupingPolicy.primaryRepSignature(repSigs);
+        if (primary == null) {
+            return null;
+        }
         Int8Vector centroid = factVector != null ? factVector : Int8VectorCodec.average(vectors);
         return IndexedFact.builder()
                 .factId(fact.id())
                 .storyId(fact.storyId() == null ? 0L : fact.storyId())
                 .factTitle(fact.title())
                 .signature(primary)
+                .repSigs(repSigs)
                 .centroid(centroid)
                 .repVecs(List.copyOf(vectors.subList(0, Math.min(5, vectors.size()))))
                 .minMs(times.isEmpty() ? null : times.stream().min(Long::compare).orElse(null))
@@ -234,18 +290,33 @@ public class ActiveEditorialIndex implements HotspotEditorialIndexPort {
 
     private CanonicalSignature signatureOf(Article article, FactRecord fact, String role) {
         Analysis analysis = content.findLatestAnalysis(article.getId()).orElse(null);
+        if (analysis != null && isComposite(analysis)) {
+            return null;
+        }
         Source source = publications.findSource(article.getSourceId()).orElse(null);
+        JSONObject output = analysis == null || analysis.getOutput() == null
+                ? null : JSON.parseObject(JSON.toJSONString(analysis.getOutput()));
+        JSONObject post = article.getXPost() == null
+                ? null : JSON.parseObject(JSON.toJSONString(article.getXPost()));
+        SignatureInput.XPostRef xPost = post == null ? null : SignatureInput.XPostRef.builder()
+                .tweetId(post.getString("tweetId"))
+                .replyTo(post.getString("replyTo"))
+                .quotedTweetId(post.getJSONObject("quoted") == null ? null
+                        : post.getJSONObject("quoted").getString("tweetId"))
+                .build();
+        String scope = output == null || output.getString("scope") == null
+                ? "single" : output.getString("scope");
         SignatureInput input = SignatureInput.builder()
                 .id(article.getId())
                 .title(article.getTitle())
                 .titleZh(analysis == null ? null : analysis.getTitleZh())
                 .summaryZh(analysis == null ? null : analysis.getSummaryZh())
-                .bodyHead(head(article.getBodyText(), 600))
+                .bodyHead(head(firstNonBlank(article.getBodyText(), article.getExcerpt()), 300))
                 .url(article.getUrl())
                 .sourceId(article.getSourceId())
                 .sourceName(source == null ? null : source.getName())
-                .firstParty(source != null && source.getOwnerEntityId() != null)
-                .scope("single")
+                .firstParty(source != null && source.getTier() == Tier.T1)
+                .scope(scope)
                 .subjects(analysis == null || analysis.getSubjects() == null ? List.of()
                         : strings(analysis.getSubjects()))
                 .factFrame(SignatureInput.FactFrame.builder()
@@ -258,6 +329,7 @@ public class ActiveEditorialIndex implements HotspotEditorialIndexPort {
                 .discoveredAt(article.getDiscoveredAt())
                 .publicationTime(article.getPublicationTime() == null ? null
                         : article.getPublicationTime().toString())
+                .xPost(xPost)
                 .build();
         GroupingPack pack = industry == null ? GroupingPack.empty() : industry.getGroupingPack();
         return TextSignature.extract(input, pack);
@@ -265,7 +337,12 @@ public class ActiveEditorialIndex implements HotspotEditorialIndexPort {
 
     private Map<String, Int8Vector> vectors(String kind, Instant since) {
         Map<String, Int8Vector> out = new HashMap<>();
+        String model = properties.getEmbedding().getModel();
         for (EmbeddingRecord record : events.listEmbeddingsSince(kind, since)) {
+            if (record.model() != null && !record.model().isBlank()
+                    && !record.model().equals(model)) {
+                continue;
+            }
             Int8Vector vector = Int8VectorCodec.decode(record.vecI8());
             if (vector != null) {
                 out.putIfAbsent(record.refId(), vector);
@@ -310,6 +387,23 @@ public class ActiveEditorialIndex implements HotspotEditorialIndexPort {
             return null;
         }
         return text.length() <= max ? text : text.substring(0, max);
+    }
+
+    private static boolean isComposite(Analysis analysis) {
+        if (analysis.getOutput() == null) {
+            return false;
+        }
+        JSONObject output = JSON.parseObject(JSON.toJSONString(analysis.getOutput()));
+        return output != null && "composite".equalsIgnoreCase(output.getString("scope"));
+    }
+
+    private static String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                return value.trim();
+            }
+        }
+        return null;
     }
 
     private static List<String> strings(Object value) {

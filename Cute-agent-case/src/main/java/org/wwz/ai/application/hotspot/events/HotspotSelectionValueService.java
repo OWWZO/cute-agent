@@ -16,6 +16,7 @@ import org.wwz.ai.domain.hotspot.model.Source;
 import org.wwz.ai.domain.hotspot.provider.HotspotEmbeddingPort;
 import org.wwz.ai.domain.hotspot.provider.HotspotModelPort;
 import org.wwz.ai.types.hotspot.enums.ParticipationMode;
+import org.wwz.ai.types.hotspot.enums.Tier;
 import org.wwz.ai.types.hotspot.enums.Visibility;
 
 import java.time.Duration;
@@ -239,7 +240,7 @@ public class HotspotSelectionValueService {
         return new HotspotReportView(
                 title,
                 source == null ? "" : source.getName(),
-                source != null && source.getOwnerEntityId() != null,
+                source != null && source.getTier() == Tier.T1,
                 article.getPublishedAt(),
                 article.getPublicationTime() == null ? null : article.getPublicationTime().toString(),
                 analysis == null ? null : analysis.getSummaryZh(),

@@ -33,7 +33,8 @@ class TextEmbedding(BaseEmbedding):
     def __init__(self):
         super().__init__()
 
-    def _encode_text_batch(self, texts: List[str]) -> list[any]:
+    def _encode_text_batch(self, texts: List[str], model: str | None = None,
+                           dimensions: int | None = None) -> list[any]:
         """
         批量编码文本为向量
 
@@ -45,7 +46,8 @@ class TextEmbedding(BaseEmbedding):
         """
         pass
 
-    def encode_text_batch(self, texts: List[str]) -> list[any]:
+    def encode_text_batch(self, texts: List[str], model: str | None = None,
+                          dimensions: int | None = None) -> list[any]:
         """
         批量编码文本为向量
 
@@ -55,7 +57,9 @@ class TextEmbedding(BaseEmbedding):
         Returns:
             向量数组，形状为 (len(texts), embedding_dim)
         """
-        return self._encode_text_batch(texts)
+        if model is None and dimensions is None:
+            return self._encode_text_batch(texts)
+        return self._encode_text_batch(texts, model=model, dimensions=dimensions)
 
 
 class ImageEmbedding(TextEmbedding):

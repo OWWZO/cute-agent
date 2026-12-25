@@ -67,6 +67,31 @@ class EmbeddingProxyApiTest(unittest.TestCase):
         self.assertEqual(502, response.status_code)
         self.assertIn("共享文本向量服务调用失败", response.json()["message"])
 
+    def test_should_pass_model_and_dimensions_override(self):
+        captured = {}
+
+        def encode(texts, model=None, dimensions=None):
+            captured["model"] = model
+            captured["dimensions"] = dimensions
+            return [[1.0, 0.0]]
+
+        fake_model = types.SimpleNamespace(encode_text_batch=encode)
+        with patch("cute_tool.tool.mrag.embedding.text_embedding.get_text_embedding_model", return_value=fake_model):
+            response = self.client.post(
+                "/v1/tool/embedding/text",
+                json={
+                    "inputs": ["hello"],
+                    "normalize": True,
+                    "model": "text-embedding-v4",
+                    "dimensions": 256,
+                },
+            )
+
+        self.assertEqual(200, response.status_code)
+        self.assertEqual("text-embedding-v4", captured["model"])
+        self.assertEqual(256, captured["dimensions"])
+        self.assertEqual("text-embedding-v4", response.json()["model"])
+
     def test_should_return_timeout_error_payload(self):
         with patch("cute_tool.tool.mrag.embedding.text_embedding.get_text_embedding_model", side_effect=TimeoutError("timeout")):
             response = self.client.post(

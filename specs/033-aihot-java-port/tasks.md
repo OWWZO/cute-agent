@@ -36,7 +36,7 @@ description: "Task list for AIHOT 全量迁移到 Cute-agent（Java + MySQL）"
 - [X] T002 创建 `hotspot` 业务域包骨架：`Cute-agent-types/src/main/java/org/wwz/ai/types/hotspot/`、`Cute-agent-domain/src/main/java/org/wwz/ai/domain/hotspot/`、`Cute-agent-case/src/main/java/org/wwz/ai/application/hotspot/`、`Cute-agent-infrastructure/src/main/java/org/wwz/ai/infrastructure/hotspot/`、`Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/hotspot/`、`Cute-agent-api/src/main/java/org/wwz/ai/api/hotspot/`、`Cute-agent-app/src/main/java/org/wwz/ai/config/hotspot/`
 - [X] T003 [P] 在 `ui/src/router/routes.ts` 增加 `/hotspot/**` 与 `/workspace/hotspot/**` 路由常量，并在 `ui/src/router/routes.test.ts` 补充常量与路径生成测试
 - [X] T004 [P] 创建 Testcontainers MySQL 8.4 测试基座 `Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotMySqlTestSupport.java` 和 `Cute-agent-app/src/test/resources/application-hotspot-test.yml`
-- [X] T005 [P] 创建 worker 运行配置 `Cute-agent-app/src/main/resources/application-hotspot-worker.yml`，设置 `spring.main.web-application-type=none`、调度器、队列消费者和优雅停机参数
+- [X] T005 [P] 确认 Java 端固定单进程：不提供独立 worker 配置文件，API 与 worker 共用应用进程和调度池，通过 `hotspot.worker.*` 与 `spring.task.scheduling.pool.size` 控制队列消费与优雅停机
 - [X] T006 [P] 在 `Cute-agent-app/src/main/resources/application-dev.yml`、`Cute-agent-app/src/main/resources/application-prod.yml` 增加 `hotspot.datasource`、`hotspot.site-url`、`hotspot.site-name`、`hotspot.ingest-token`、`hotspot.worker.in-api`、`hotspot.cache`、`hotspot.media`、`hotspot.mcp-allowed-hosts` 占位配置
 
 ## Phase 2: Foundational (Blocking Prerequisites)
@@ -323,7 +323,7 @@ Task: "T146 mobile navigation + T150 accessibility tests"
 - [ ] T161 [P] 按 `quickstart.md` 在 Windows 本机验证启动、迁移、API/worker、前端和 AIHOT Docker 对拍，并记录实际命令与结果
 - [ ] T162 在 Linux/Docker 环境按 `deploy/hotspot/docker-compose.yml`、`deploy/hotspot/nginx.conf` 和 `specs/033-aihot-java-port/quickstart.md` 验证启动、备份恢复、Nginx 同域代理和预渲染回退（依赖 T160）
 - [ ] T163 核对 `spec.md` FR-001～FR-060、SC-001～SC-012 和 `quickstart.md` 上线检查清单，在 `docs/product/feature-matrix.md` 与 `docs/reference/test-suite-map.md` 标注证据（依赖 T159）
-- [ ] T164 [P] 审查 `Cute-agent-app/src/main/resources/application-hotspot-worker.yml`、`Cute-agent-app/src/main/resources/application-dev.yml`、`pom.xml` 和 `Cute-agent-app/pom.xml` 是否存在新旧并存链路、AIHOT Node sidecar、Redis/PostgreSQL 依赖或重复模型配置；发现旧链路代码时记录并向用户报告
+- [ ] T164 [P] 审查 `Cute-agent-app/src/main/resources/application-dev.yml`、`application-prod.yml`、`pom.xml` 和 `Cute-agent-app/pom.xml` 是否存在新旧并存链路、AIHOT Node sidecar、Redis/PostgreSQL 依赖或重复模型配置；确认 Java 端固定单进程、不存在独立 worker 配置文件；发现旧链路代码时记录并向用户报告
 - [ ] T165 运行 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check-docs.ps1`，确保 `failures: 0`、`broken links: 0`、`broken code anchors: 0`（依赖 T163）
 
 ---

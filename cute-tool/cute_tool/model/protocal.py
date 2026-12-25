@@ -625,6 +625,8 @@ class EmbeddingProxyRequest(BaseModel):
 
     inputs: List[str] = Field(min_length=1, description="需要批量向量化的文本列表")
     normalize: bool = Field(default=True, description="是否执行 L2 归一化")
+    model: Optional[str] = Field(default=None, description="可选模型覆盖；空则使用服务默认模型")
+    dimensions: Optional[int] = Field(default=None, ge=1, description="可选输出维度；空则使用模型默认维度")
 
     @field_validator("inputs")
     @classmethod

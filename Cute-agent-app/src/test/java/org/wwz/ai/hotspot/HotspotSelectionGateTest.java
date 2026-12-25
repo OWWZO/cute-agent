@@ -79,8 +79,8 @@ public class HotspotSelectionGateTest extends HotspotMySqlTestSupport {
         Publication waiting = publicationService.rebuild("a-1");
         Assert.assertTrue(waiting.isSelectionCandidate());
         Assert.assertFalse("归组未完成前不占精选位", waiting.isSelected());
-        Assert.assertFalse(waiting.isSeat());
-        Assert.assertNull(waiting.getSelectedReadyAt());
+        Assert.assertTrue("无事实归属的报道保留自己的席位", waiting.isSeat());
+        Assert.assertNotNull("候选在分析完成时就确定释放时间", waiting.getSelectedReadyAt());
 
         jdbc.update("UPDATE hotspot_article SET grouping_status = 'complete' WHERE id = 'a-1'");
         Publication ready = publicationService.rebuild("a-1");

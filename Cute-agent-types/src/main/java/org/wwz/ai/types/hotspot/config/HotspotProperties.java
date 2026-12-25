@@ -30,6 +30,8 @@ public class HotspotProperties {
     private Notify notify = new Notify();
     private Backup backup = new Backup();
     private DiscoveryPush discoveryPush = new DiscoveryPush();
+    private Embedding embedding = new Embedding();
+    private boolean reviewAnalysis = false;
     private List<String> mcpAllowedHosts = new ArrayList<>(List.of("localhost", "127.0.0.1"));
 
     @Data
@@ -126,5 +128,11 @@ public class HotspotProperties {
         private String baiduPushToken = "";
         private String indexNowEndpoint = "https://api.indexnow.org/indexnow";
         private String baiduEndpoint = "http://data.zz.baidu.com/urls";
+    }
+
+    @Data
+    public static class Embedding {
+        private String model = "text-embedding-v4";
+        private int dimensions = 256;
     }
 }

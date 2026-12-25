@@ -490,13 +490,18 @@ async def post_text_embedding(body: EmbeddingProxyRequest):
 
     try:
         embedding_model = get_text_embedding_model()
-        vectors = embedding_model.encode_text_batch(body.inputs)
+        if body.model or body.dimensions:
+            vectors = embedding_model.encode_text_batch(
+                body.inputs, model=body.model, dimensions=body.dimensions
+            )
+        else:
+            vectors = embedding_model.encode_text_batch(body.inputs)
         normalized_vectors = _normalize_vector_batch(vectors, body.normalize)
         dimension = len(normalized_vectors[0]) if normalized_vectors else None
         response = EmbeddingProxyResponse(
             vectors=normalized_vectors,
             dimension=dimension,
-            model=os.getenv("TEXT_EMBEDDING_MODEL_NAME"),
+            model=body.model or os.getenv("TEXT_EMBEDDING_MODEL_NAME"),
         )
         return response.model_dump()
     except TimeoutError:

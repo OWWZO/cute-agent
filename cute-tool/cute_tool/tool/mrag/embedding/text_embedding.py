@@ -17,7 +17,8 @@ dotenv.load_dotenv()
 class OpenAITextEmbedding(TextEmbedding):
     """通过 OpenAI embeddings API 批量编码文本。"""
 
-    def _encode_text_batch(self, texts: List[str]) -> list[list[float]]:
+    def _encode_text_batch(self, texts: List[str], model: str | None = None,
+                           dimensions: int | None = None) -> list[list[float]]:
         """批量编码文本为向量；单条超长按 TEXT_EMBEDDING_MAX_TEXT_LENGTH 截断。"""
         if not texts:
             return []
@@ -34,16 +35,15 @@ class OpenAITextEmbedding(TextEmbedding):
 
             batch_size = 10
             embeddings = []
-            model_name = os.getenv("TEXT_EMBEDDING_MODEL_NAME")
+            model_name = model or os.getenv("TEXT_EMBEDDING_MODEL_NAME")
             timeout = int(os.getenv("API_TIMEOUT", 300))
             for i in range(0, len(texts), batch_size):
                 batch_texts = texts[i : i + batch_size]
+                create_kwargs = {"model": model_name, "input": batch_texts, "timeout": timeout}
+                if dimensions:
+                    create_kwargs["dimensions"] = int(dimensions)
                 response = call_with_retry(
-                    lambda batch=batch_texts: client.embeddings.create(
-                        model=model_name,
-                        input=batch,
-                        timeout=timeout,
-                    ),
+                    lambda kwargs=create_kwargs: client.embeddings.create(**kwargs),
                     label=f"mrag-text-embedding:{model_name or 'unknown'}",
                 )
                 response_data = response.data

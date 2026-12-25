@@ -34,6 +34,7 @@ import org.wwz.ai.domain.hotspot.publication.port.HotspotPublicationRepository;
 import org.wwz.ai.types.hotspot.enums.ParticipationMode;
 
 import java.time.Instant;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
@@ -141,6 +142,109 @@ public class GroupingPolicyTest {
     }
 
     @Test
+    public void factWindowsUse72HoursForAutoAnd96HoursForGray() {
+        CanonicalSignature query = signature("q", "OpenAI 发布 GPT-5.2 模型", "OpenAI 发布 GPT-5.2 模型");
+        Int8Vector vector = vec(1f, 0f, 0f);
+        CanonicalSignature at80h = signatureAt("f80", "OpenAI 发布 GPT-5.2 模型", "OpenAI 发布 GPT-5.2 模型",
+                DAY.minus(Duration.ofHours(80)));
+        GroupingPolicy.FactAttachPlan gray = GroupingPolicy.evaluateFactAttach(
+                query, vector, List.of(fact(1L, 10L, at80h, vector)));
+        Assert.assertEquals(FactAttachKind.GRAY_FACT, gray.kind());
+        Assert.assertTrue(gray.grayCandidates().stream().anyMatch(c -> c.factId() == 1L));
+
+        CanonicalSignature at100h = signatureAt("f100", "OpenAI 发布 GPT-5.2 模型", "OpenAI 发布 GPT-5.2 模型",
+                DAY.minus(Duration.ofHours(100)));
+        GroupingPolicy.FactAttachPlan stale = GroupingPolicy.evaluateFactAttach(
+                query, vector, List.of(fact(2L, 11L, at100h, vector)));
+        Assert.assertEquals(FactAttachKind.NO_FACT_MATCH, stale.kind());
+    }
+
+    @Test
+    public void withoutVectorsSparseSimilarityRoutesToGrayInsteadOfDropping() {
+        CanonicalSignature query = signature("q", "OpenAI 发布 GPT-5.2 模型", "OpenAI 发布 GPT-5.2 模型");
+        Int8Vector vector = vec(1f, 0f, 0f);
+        IndexedFact candidate = fact(1L, 10L, query, vector);
+        GroupingPolicy.FactAttachPlan plan = GroupingPolicy.evaluateFactAttach(query, null, List.of(candidate));
+        Assert.assertEquals(FactAttachKind.GRAY_FACT, plan.kind());
+        Assert.assertFalse(plan.grayCandidates().isEmpty());
+        Assert.assertEquals(0d, plan.grayCandidates().get(0).cos(), 0.0001d);
+        Assert.assertTrue(plan.grayCandidates().get(0).sim() >= 0.30d);
+    }
+
+    @Test
+    public void multiSignatureCompleteLinkBlocksFactWithConflictingRepresentative() {
+        CanonicalSignature query = signature("q", "OpenAI 发布 GPT-5.2 模型", "OpenAI 发布 GPT-5.2 模型");
+        Int8Vector vector = vec(1f, 0f, 0f);
+        CanonicalSignature roundup = signature("r", "【日报】OpenAI 发布 GPT-5.2 与 Anthropic 发布 Claude 4",
+                "【日报】AI 资讯汇总");
+        IndexedFact fact = IndexedFact.builder()
+                .factId(1L)
+                .storyId(10L)
+                .factTitle(query.getTitleBoth())
+                .signature(query)
+                .repSigs(List.of(query, roundup))
+                .centroid(vector)
+                .repVecs(List.of(vector))
+                .minMs(DAY.toEpochMilli())
+                .maxMs(DAY.toEpochMilli())
+                .sourceCount(1)
+                .build();
+        Assert.assertFalse(GroupingPolicy.completeLinkFactCompatible(query, fact).ok());
+        GroupingPolicy.FactAttachPlan plan = GroupingPolicy.evaluateFactAttach(query, vector, List.of(fact));
+        Assert.assertEquals(FactAttachKind.NO_FACT_MATCH, plan.kind());
+    }
+
+    @Test
+    public void autoMergeKeepsOnlyMutuallyCompatibleTargets() {
+        CanonicalSignature query = signature("q", "OpenAI 发布 GPT-5.2 模型", "OpenAI 发布 GPT-5.2 模型");
+        Int8Vector vector = vec(1f, 0f, 0f);
+        CanonicalSignature roundup = signature("r", "【日报】OpenAI 发布 GPT-5.2 与 Anthropic 发布 Claude 4",
+                "【日报】AI 资讯汇总");
+        IndexedFact blocked = IndexedFact.builder()
+                .factId(3L)
+                .storyId(12L)
+                .factTitle(query.getTitleBoth())
+                .signature(query)
+                .repSigs(List.of(query, roundup))
+                .centroid(vector)
+                .repVecs(List.of(vector))
+                .minMs(DAY.toEpochMilli())
+                .maxMs(DAY.toEpochMilli())
+                .sourceCount(1)
+                .build();
+        GroupingPolicy.FactAttachPlan plan = GroupingPolicy.evaluateFactAttach(query, vector,
+                List.of(fact(1L, 10L, query, vector), fact(2L, 11L, query, vector), blocked));
+        Assert.assertEquals(FactAttachKind.AUTO_MERGE, plan.kind());
+        Assert.assertEquals(List.of(1L, 2L), plan.mergeFactIds());
+        Assert.assertTrue(plan.grayCandidates().isEmpty());
+    }
+
+    @Test
+    public void signalAttachWithoutVectorGoesToGrayZone() {
+        CanonicalSignature query = signature("q", "OpenAI 发布 GPT-5.2 模型", "OpenAI 发布 GPT-5.2 模型");
+        Int8Vector vector = vec(1f, 0f, 0f);
+        GroupingPolicy.StoryCandidate core = story(10L, 1L, query, vector, false);
+        GroupingPolicy.SignalAttachPlan plan = GroupingPolicy.evaluateSignalAttach(query, null, List.of(core));
+        Assert.assertEquals(GroupingPolicy.SignalAttachKind.GRAY_SIGNAL, plan.kind());
+        Assert.assertFalse(plan.topCandidates().isEmpty());
+    }
+
+    @Test
+    public void signalAutoAttachRequiresMargin() {
+        CanonicalSignature query = signature("q", "OpenAI 发布 GPT-5.2 模型", "OpenAI 发布 GPT-5.2 模型");
+        Int8Vector queryVec = vec(1f, 0f, 0f);
+        GroupingPolicy.StoryCandidate only = story(10L, 1L, query, queryVec, false);
+        GroupingPolicy.SignalAttachPlan auto = GroupingPolicy.evaluateSignalAttach(query, queryVec, List.of(only));
+        Assert.assertEquals(GroupingPolicy.SignalAttachKind.AUTO_ATTACH, auto.kind());
+        Assert.assertEquals(Long.valueOf(10L), Long.valueOf(auto.target().storyId()));
+
+        GroupingPolicy.StoryCandidate close = story(11L, 2L, query, vec(0.96f, 0.28f, 0f), false);
+        GroupingPolicy.SignalAttachPlan ambiguous = GroupingPolicy.evaluateSignalAttach(
+                query, queryVec, List.of(only, close));
+        Assert.assertEquals(GroupingPolicy.SignalAttachKind.GRAY_SIGNAL, ambiguous.kind());
+    }
+
+    @Test
     public void manualStandaloneAndManualMembershipOverrideAutoGrouping() {
         HotspotEventRepository events = Mockito.mock(HotspotEventRepository.class);
         HotspotContentRepository content = Mockito.mock(HotspotContentRepository.class);
@@ -186,14 +290,37 @@ public class GroupingPolicyTest {
     }
 
     private static CanonicalSignature signature(String id, String title, String titleZh) {
+        return signatureAt(id, title, titleZh, DAY);
+    }
+
+    private static CanonicalSignature signatureAt(String id, String title, String titleZh, Instant at) {
         return TextSignature.extract(SignatureInput.builder()
                 .id(id)
                 .title(title)
                 .titleZh(titleZh)
                 .summaryZh(titleZh)
-                .publishedAt(DAY)
+                .publishedAt(at)
                 .sourceId("s1")
                 .build());
+    }
+
+    private static Int8Vector vec(float x, float y, float z) {
+        return Int8VectorCodec.decode(Int8VectorCodec.encode(new float[]{x, y, z}));
+    }
+
+    private static GroupingPolicy.StoryCandidate story(long storyId, long factId, CanonicalSignature signature,
+                                                       Int8Vector vector, boolean launch) {
+        return GroupingPolicy.StoryCandidate.builder()
+                .storyId(storyId)
+                .coreFactId(factId)
+                .coreSignature(signature)
+                .centroid(vector)
+                .repVecs(List.of(vector))
+                .minMs(DAY.toEpochMilli())
+                .maxMs(DAY.toEpochMilli())
+                .sourceCount(1)
+                .launch(launch)
+                .build();
     }
 
     private static IndexedFact fact(long factId, long storyId, CanonicalSignature signature,

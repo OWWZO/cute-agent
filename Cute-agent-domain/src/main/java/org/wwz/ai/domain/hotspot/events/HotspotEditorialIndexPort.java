@@ -15,4 +15,6 @@ public interface HotspotEditorialIndexPort {
     void upsert(IndexedFact fact);
 
     void removeFact(long factId);
+
+    void refresh(Instant now);
 }

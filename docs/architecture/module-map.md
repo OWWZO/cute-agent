@@ -78,6 +78,11 @@ superseded_by:
 
 - 公开读路径（`HotspotPublicationService`）只依赖 `HotspotPublicationRepository`，启动校验会反射检查它不持有模型/embedding 网关字段。
 - B2 内容生产链路为“六类信源 → 资料判重/正文抽取/翻译 → 预筛/双评分/写作 → 事实与事件归组/综述/热度 → 日报/周报/月报”；读者读取不触发模型调用，抓取、模型调用、归组、热榜和报告由同一 Java 进程内的后台 worker 线程执行。
+- 向量契约：`HotspotProperties.Embedding` 默认 `text-embedding-v4` / 256 维，`HotspotEmbeddingGateway` 把 `model` 与 `dimensions` 透传到 cute-tool `/v1/tool/embedding/text`（`dimensions=0` 表示不传维度）；返回条数或维度与契约不符时按 embedding 不可用处理，归组自动降级到文字签名路径；回执逻辑键包含维度，回放同样校验条数与维度。
+- 归组主链：事实自动合并窗口 72h、灰区窗口 96h，按最多 8 个代表签名做多签名评分与 complete-link 跨事实合并（事实总跨度 ≤14 天、代表签名硬冲突阻断）；无向量时走 artifact/共享 PV + 文字相似度的稀疏回退；讨论帖信号经 `group-signal` prompt 做灰区 LLM 仲裁（`SAME_OCCURRENCE` ≥0.78、`SAME_STORY` ≥0.82，自动合并需 ≥0.886 且与次优候选 margin ≥0.06）。
+- 归组一致性：`ActiveEditorialIndex.upsert` 立即重算 story core（取 core fact 的签名与向量，与 AIHOT `recomputeStoryCore` 一致）；冷启动过滤 `mention`、只跳过历史回填、排除 `composite`、`bodyHead=300`、`firstParty` 按 `tier == T1`、向量按配置模型过滤；召回上限 24 个事实 / 16 个事件核心。归组按文章串行锁，入口与落库前校验修订版本（单进程内生效，数据库层无跨实例 CAS）；预算/上游/限流/繁忙/停机异常保持 `pending` 可重试；灰区要求候选决策完整，事实灰区与故事灰区 `SAME_OCCURRENCE` 校验 `withinFactSpan`；历史稿不建事件、`unsupported` 不提供事件身份、`composite` 记录 `mention` 关联。
+- 发布投影：`bodyMode=full` 需来源允许站内全文 + `bodyStatus=ok` + 有正文；`syndicate` 需来源允许全文分发且 `bodyMode=full`（全文 RSS 的条件链已打通，仍依赖投影字段完整）；`indexable` 按公开 + 可建页 + 有摘要 + 未排除 + 精选或人工 SEO 标记；`visibleAfter` 在精选时固化（未复刻日报覆盖判断）；`firstParty` 按 T1；`strippedImages` 取分析结果。每事实 `seat` 结算仍待补。
+- 队列接线：`notify.selected` 在精选账本新入集时入队并由 `HotspotDeliveryService` 投递；`publication.republish-source` 由 handler 逐篇重建该信源公开投影；`content.english-demand`、`events.rematch`、`media.prepare` 仍未注册 handler。
 - B3 公开出口为 `/api/hotspot/v1/**`、`/api/hotspot/feed*.xml`、`/api/hotspot/v1/agent/**`、`/api/hotspot/mcp`、`/api/hotspot/sitemap.xml`/`llms.txt`/`robots.txt`/`openapi-v1.json`、签名图片代理与 OG 图；HTTP/MCP/Agent/RSS 共用 `HotspotPublicQueryRepository` 的公开投影与撤回/仅摘要规则。
 - B4 公开阅读站为 `/api/hotspot/site/**` 与前端 `/hotspot/**` 页面；所有站点读取都走 `HotspotPublicQueryRepository` 公开投影，不触发模型调用、归组或报告生成。
 - B5 运营后台为 `/api/hotspot/admin/**` 与前端 `/workspace/hotspot/**`；复用现有 JWT + `ADMIN` 角色，覆盖信源、运行队列、内容全链路、人工纠正、预算、模型、评测和反馈。写操作在同一 `hotspotTransactionManager` 事务内落业务数据与审计；人工覆盖先写 `hotspot_editorial_override` 再重建公开投影，重跑/重分组按 `requestId` 幂等。
@@ -92,7 +97,7 @@ superseded_by:
 - `/api/hotspot/**` 非 admin 路径匿名放行，`/api/hotspot/admin/**` 走现有管理员鉴权；`/api/hotspot/ingest/items` 使用独立 Bearer 令牌、限流与事件记录，MCP 由控制器内校验 Host/Origin/请求体上限。
 - 前端公开阅读站位于 `ui/src/pages/Hotspot/Public/`，路由 `/hotspot/**` 匿名访问，包含首页、全部动态、条目详情/原文、热点榜、事件、日报/周报/月报、主题、静态页与 Agent 接入页。
 - 前端运营后台位于 `ui/src/pages/Hotspot/Admin/`，路由 `/workspace/hotspot/**` 由 `RequireAdmin` 保护，包含 Sources、Runs、Content、Settings 四页。
-- Phase 9 效果对拍与验收：`Cute-agent-app/src/test/resources/hotspot/golden/` 固化 `golden-v1` 黄金样本（精选 120 条、关系 120 对、热度 Top 20、4 期日报、24 条公开出口），`GoldenSampleFixtureTest` 与 `HotspotCalibrationParityTest` 守卫样本结构与阈值/提示词/信源一致；`HotspotQualityEvalCli` 复用生产评分/归组逻辑调用真实模型，`HotspotRelationJudge` 提供与 AIHOT `group-pair` 一致的 pair judge，`scripts/hotspot/compare.ps1` 比较四份报告，`scripts/hotspot/load-public.js` 是 k6 公开读压测脚本。2026-12-24 真实模型实跑：精选一致率 `0.952` 通过 SC-002；关系 macro-F1 `0.899` vs AIHOT `0.898`（差 `-0.001`）、同事件 precision 双方 `0.964`，通过 SC-003。
+- Phase 9 效果对拍与验收：`Cute-agent-app/src/test/resources/hotspot/golden/` 固化 `golden-v1` 黄金样本（精选 120 条、关系 120 对、热度 Top 20、4 期日报、24 条公开出口），`GoldenSampleFixtureTest` 与 `HotspotCalibrationParityTest` 守卫样本结构与阈值/提示词/信源一致；`HotspotQualityEvalCli` 复用生产评分/归组逻辑调用真实模型，`HotspotRelationJudge` 提供与 AIHOT `group-pair` 一致的 pair judge，`scripts/hotspot/compare.ps1` 比较四份报告，`scripts/hotspot/load-public.js` 是 k6 公开读压测脚本。2026-12-24 有历史实跑记录（精选一致率 `0.952`、关系 macro-F1 `0.899` vs `0.898`），但报告产物未入库且黄金标签仍为 AI 初标，待复跑确认。
 
 ### 会话读路径职责（2026-12-15）
 

@@ -5,8 +5,14 @@ import org.wwz.ai.domain.hotspot.model.Article;
 import org.wwz.ai.domain.hotspot.model.EditorialOverride;
 import org.wwz.ai.domain.hotspot.model.Publication;
 import org.wwz.ai.domain.hotspot.model.Source;
+import org.wwz.ai.types.hotspot.enums.BodyMode;
+import org.wwz.ai.types.hotspot.enums.Tier;
+import org.wwz.ai.types.hotspot.enums.Visibility;
 
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Optional;
+import java.util.List;
 
 public interface HotspotPublicationRepository {
 
@@ -20,10 +26,28 @@ public interface HotspotPublicationRepository {
 
     Optional<Publication> findPublication(String articleId);
 
+    List<String> listArticleIdsBySource(String sourceId);
+
+    Optional<Membership> findMembership(String articleId);
+
+    List<SeatMember> listSeatMembers(long factId);
+
+    void updateSeat(String articleId, boolean seat);
+
+    Instant minFoldableTimelineForFact(long factId, String excludeArticleId);
+
     void upsertPublication(Publication publication);
 
     void upsertSearchDocument(String articleId, String title, String summary,
                               String bodyText, String searchText);
 
     void incrementCacheVersion(String scope);
+
+    record Membership(Long factId, Long storyId) {
+    }
+
+    record SeatMember(String articleId, String sourceId, BodyMode bodyMode, BigDecimal score,
+                      Instant timelineAt, boolean seat, boolean holds, Tier sourceTier,
+                      String publisherRole, String ownerEntityId, String factSubject) {
+    }
 }

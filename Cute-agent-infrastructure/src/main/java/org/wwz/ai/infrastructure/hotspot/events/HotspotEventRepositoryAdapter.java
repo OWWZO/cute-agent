@@ -262,22 +262,59 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
 
     @Override
     public void mergeStory(long oldStoryId, long newStoryId, String reason) {
-        var publicIds = jdbc.query("SELECT public_id FROM hotspot_story WHERE id=?",
-                (rs, rowNum) -> rs.getString(1), oldStoryId);
-        jdbc.update("UPDATE hotspot_story SET merged_into=?, updated_at=NOW(3) WHERE id=?",
-                newStoryId, oldStoryId);
+        if (oldStoryId == newStoryId) {
+            return;
+        }
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT id, public_id, merged_into FROM hotspot_story WHERE id IN (?,?)", oldStoryId, newStoryId);
+        Map<String, Object> from = rows.stream()
+                .filter(row -> ((Number) row.get("id")).longValue() == oldStoryId).findFirst().orElse(null);
+        Map<String, Object> into = rows.stream()
+                .filter(row -> ((Number) row.get("id")).longValue() == newStoryId).findFirst().orElse(null);
+        if (from == null || into == null || from.get("merged_into") != null || into.get("merged_into") != null) {
+            return;
+        }
+        String fromPublicId = String.valueOf(from.get("public_id"));
+        List<String> flattened = jdbc.query(
+                "SELECT public_id FROM hotspot_story WHERE merged_into=?", (rs, rowNum) -> rs.getString(1), oldStoryId);
         jdbc.update("UPDATE hotspot_fact SET story_id=?, updated_at=NOW(3) WHERE story_id=?",
                 newStoryId, oldStoryId);
-        jdbc.update("UPDATE hotspot_publication SET story_id=?, updated_at=NOW(3) WHERE story_id=?",
+        jdbc.update("""
+                INSERT INTO hotspot_story_signal
+                    (story_id, article_id, participant_key, source_id, kind, observed_at)
+                SELECT ?, article_id, participant_key, source_id, kind, observed_at
+                FROM hotspot_story_signal WHERE story_id = ?
+                ON DUPLICATE KEY UPDATE participant_key = VALUES(participant_key)
+                """, newStoryId, oldStoryId);
+        jdbc.update("DELETE FROM hotspot_story_signal WHERE story_id=?", oldStoryId);
+        jdbc.update("UPDATE hotspot_story SET merged_into=?, version=version+1, updated_at=NOW(3) WHERE id=?",
                 newStoryId, oldStoryId);
-        jdbc.update("UPDATE hotspot_story_alias SET story_id=? WHERE story_id=?",
+        jdbc.update("UPDATE hotspot_story SET merged_into=?, updated_at=NOW(3) WHERE merged_into=?",
                 newStoryId, oldStoryId);
-        if (!publicIds.isEmpty()) {
+        jdbc.update("""
+                UPDATE hotspot_story s
+                JOIN hotspot_story f ON f.id = ?
+                SET s.latest_at = GREATEST(s.latest_at, f.latest_at),
+                    s.first_report_at = LEAST(COALESCE(s.first_report_at, f.first_report_at), f.first_report_at),
+                    s.version = s.version + 1,
+                    s.updated_at = NOW(3)
+                WHERE s.id = ?
+                """, oldStoryId, newStoryId);
+        jdbc.update("UPDATE hotspot_story_alias SET story_id=? WHERE story_id=?", newStoryId, oldStoryId);
+        jdbc.update("""
+                INSERT INTO hotspot_story_alias (public_id, story_id, created_at)
+                VALUES (?,?,NOW(3)) ON DUPLICATE KEY UPDATE story_id=VALUES(story_id)
+                """, fromPublicId, newStoryId);
+        for (String publicId : flattened) {
             jdbc.update("""
                     INSERT INTO hotspot_story_alias (public_id, story_id, created_at)
                     VALUES (?,?,NOW(3)) ON DUPLICATE KEY UPDATE story_id=VALUES(story_id)
-                    """, publicIds.get(0), newStoryId);
+                    """, publicId, newStoryId);
         }
+        jdbc.update("UPDATE hotspot_publication SET story_id=?, updated_at=NOW(3) WHERE story_id=?",
+                newStoryId, oldStoryId);
+        jdbc.update("UPDATE hotspot_grouping_decision SET story_id=? WHERE story_id=?",
+                newStoryId, oldStoryId);
     }
 
     @Override
@@ -397,6 +434,12 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
     @Override
     public void deleteStorySignalsByArticle(String articleId) {
         jdbc.update("DELETE FROM hotspot_story_signal WHERE article_id=?", articleId);
+    }
+
+    @Override
+    public void deleteStorySignalsByArticleExceptStory(String articleId, long storyId) {
+        jdbc.update("DELETE FROM hotspot_story_signal WHERE article_id=? AND story_id<>?",
+                articleId, storyId);
     }
 
     @Override

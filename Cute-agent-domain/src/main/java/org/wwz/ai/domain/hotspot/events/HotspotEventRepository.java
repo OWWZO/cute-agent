@@ -82,6 +82,8 @@ public interface HotspotEventRepository {
 
     void deleteStorySignalsByArticle(String articleId);
 
+    void deleteStorySignalsByArticleExceptStory(String articleId, long storyId);
+
     List<StorySignalRecord> listStorySignalsSince(Instant since);
 
     Optional<StoryDigestRecord> findLatestStoryDigest(long storyId);

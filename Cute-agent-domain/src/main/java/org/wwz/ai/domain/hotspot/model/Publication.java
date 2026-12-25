@@ -10,7 +10,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 @Value
-@Builder
+@Builder(toBuilder = true)
 public class Publication {
     String articleId;
     Long analysisId;

@@ -38,6 +38,10 @@ import org.wwz.ai.types.hotspot.enums.Visibility;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Component
@@ -95,6 +99,57 @@ public class HotspotPublicationRepositoryAdapter implements HotspotPublicationRe
     @Override
     public Optional<Publication> findPublication(String articleId) {
         return Optional.ofNullable(publicationMapper.selectById(articleId)).map(this::toPublication);
+    }
+
+    @Override
+    public List<String> listArticleIdsBySource(String sourceId) {
+        return articleMapper.selectList(new QueryWrapper<HotspotArticlePO>()
+                        .select("id")
+                        .eq("source_id", sourceId))
+                .stream()
+                .map(HotspotArticlePO::getId)
+                .toList();
+    }
+
+    @Override
+    public Optional<Membership> findMembership(String articleId) {
+        Map<String, Object> row = publicationMapper.selectMembership(articleId);
+        if (row == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new Membership(asLong(row.get("factId")), asLong(row.get("storyId"))));
+    }
+
+    @Override
+    public List<SeatMember> listSeatMembers(long factId) {
+        List<SeatMember> members = new ArrayList<>();
+        for (Map<String, Object> row : publicationMapper.selectSeatMembers(factId)) {
+            Object bodyMode = row.get("bodyMode");
+            Object sourceTier = row.get("sourceTier");
+            members.add(new SeatMember(
+                    asString(row.get("articleId")),
+                    asString(row.get("sourceId")),
+                    bodyMode == null ? BodyMode.SUMMARY : parse(BodyMode.class, String.valueOf(bodyMode)),
+                    asDecimal(row.get("score")),
+                    toInstant(asLocalDateTime(row.get("timelineAt"))),
+                    asBoolean(row.get("seat")),
+                    asBoolean(row.get("holds")),
+                    sourceTier == null ? Tier.T2 : parse(Tier.class, String.valueOf(sourceTier)),
+                    asString(row.get("publisherRole")),
+                    asString(row.get("ownerEntityId")),
+                    asString(row.get("factSubject"))));
+        }
+        return members;
+    }
+
+    @Override
+    public void updateSeat(String articleId, boolean seat) {
+        publicationMapper.updateSeat(articleId, seat);
+    }
+
+    @Override
+    public Instant minFoldableTimelineForFact(long factId, String excludeArticleId) {
+        return toInstant(publicationMapper.selectMinFoldableTimeline(factId, excludeArticleId));
     }
 
     @Override
@@ -330,6 +385,56 @@ public class HotspotPublicationRepositoryAdapter implements HotspotPublicationRe
 
     private static Instant toInstant(LocalDateTime time) {
         return time == null ? null : time.toInstant(ZoneOffset.UTC);
+    }
+
+    private static Long asLong(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        return Long.parseLong(String.valueOf(value));
+    }
+
+    private static String asString(Object value) {
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private static BigDecimal asDecimal(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof BigDecimal decimal) {
+            return decimal;
+        }
+        return new BigDecimal(String.valueOf(value));
+    }
+
+    private static boolean asBoolean(Object value) {
+        if (value == null) {
+            return false;
+        }
+        if (value instanceof Boolean flag) {
+            return flag;
+        }
+        if (value instanceof Number number) {
+            return number.intValue() != 0;
+        }
+        return Boolean.parseBoolean(String.valueOf(value)) || "1".equals(String.valueOf(value));
+    }
+
+    private static LocalDateTime asLocalDateTime(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof LocalDateTime time) {
+            return time;
+        }
+        if (value instanceof java.sql.Timestamp timestamp) {
+            return timestamp.toLocalDateTime();
+        }
+        return LocalDateTime.parse(String.valueOf(value).replace(' ', 'T'));
     }
 
     private static <E extends Enum<E>> E parse(Class<E> type, String value) {

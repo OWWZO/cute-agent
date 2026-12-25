@@ -135,6 +135,7 @@ Agent Window 的窗口/会话行为由浏览器扩展读取 `chrome.storage.loca
 | `hotspot.datasource.url` / `username` / `password` | 独立 Hikari 连接池 | 热点库连接；不引入 PostgreSQL 或 Redis |
 | `hotspot.datasource.maximum-pool-size` / `minimum-idle` | `16` / `4` | 热点连接池大小 |
 | `hotspot.site-url` / `site-name` | `http://127.0.0.1:3000` / `AI热点` | 站点地址与对外名称 |
+| `hotspot.embedding.model` / `dimensions` | `text-embedding-v4` / `256`（`HOTSPOT_EMBEDDING_MODEL` / `HOTSPOT_EMBEDDING_DIMENSIONS`） | 事件归组文本向量模型与输出维度；与 AIHOT 256 维 int8 契约对齐，经 cute-tool `/v1/tool/embedding/text` 透传，返回数量或维度不符按 embedding 不可用处理并降级到文字签名路径 |
 | `hotspot.ingest-token` | 空字符串 | 外部推送接口 Bearer 令牌；生产必须配置 |
 | `hotspot.ingest-rate-limit-per-minute` | `10` | `/api/hotspot/ingest/items` 的单客户端每分钟请求上限 |
 | `hotspot.feedback-hash-secret` | 空字符串 | 读者反馈来源/网络/邮箱 HMAC 密钥（`HOTSPOT_FEEDBACK_HASH_SECRET`）；为空时回退开发默认值，生产必须配置 |

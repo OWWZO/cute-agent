@@ -37,6 +37,9 @@ hotspot:
     per-minute: ${HOTSPOT_BUDGET_PER_MINUTE:60}
     per-hour: ${HOTSPOT_BUDGET_PER_HOUR:600}
     per-day: ${HOTSPOT_BUDGET_PER_DAY:5000}
+  embedding:
+    model: ${HOTSPOT_EMBEDDING_MODEL:text-embedding-v4}
+    dimensions: ${HOTSPOT_EMBEDDING_DIMENSIONS:256}
   prerender:
     enabled: ${HOTSPOT_PRERENDER_ENABLED:false}
     output-dir: ${HOTSPOT_PRERENDER_OUTPUT_DIR:/data/hotspot/prerender}

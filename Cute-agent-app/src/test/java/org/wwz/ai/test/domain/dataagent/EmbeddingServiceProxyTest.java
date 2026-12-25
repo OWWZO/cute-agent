@@ -21,6 +21,8 @@ public class EmbeddingServiceProxyTest {
         config.setAgentUrl("http://127.0.0.1:1601");
         RemoteHttpPort httpPort = request -> {
             Assert.assertEquals("http://127.0.0.1:1601/v1/tool/embedding/text", request.getUrl());
+            Assert.assertFalse(request.getBody().contains("\"model\""));
+            Assert.assertFalse(request.getBody().contains("\"dimensions\""));
             return "[[0.1,0.2]]";
         };
 
@@ -28,6 +30,23 @@ public class EmbeddingServiceProxyTest {
                 .embed(new TextEmbeddingRequest(List.of("hello"), true));
 
         Assert.assertEquals(List.of(0.1F, 0.2F), result.getVectors().get(0));
+    }
+
+    @Test
+    public void shouldForwardModelAndDimensionsWhenProvided() {
+        DataQueryEmbeddingProperties config = new DataQueryEmbeddingProperties();
+        config.setAgentUrl("http://127.0.0.1:1601");
+        RemoteHttpPort httpPort = request -> {
+            Assert.assertTrue(request.getBody().contains("\"model\":\"text-embedding-v4\""));
+            Assert.assertTrue(request.getBody().contains("\"dimensions\":256"));
+            return "{\"vectors\":[[0.1,0.2]],\"dimension\":2}";
+        };
+
+        TextEmbeddingResult result = new HttpTextEmbeddingAdapter(config, httpPort)
+                .embed(new TextEmbeddingRequest(List.of("hello"), true, "text-embedding-v4", 256));
+
+        Assert.assertTrue(result.isAvailable());
+        Assert.assertEquals(1, result.getVectors().size());
     }
 
     @Test

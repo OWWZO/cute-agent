@@ -120,7 +120,7 @@ public final class HotspotReportFormat {
         return grams;
     }
 
-    private static String describePublicationTime(Instant at, String source) {
+    public static String describePublicationTime(Instant at, String source) {
         if (at == null) {
             return "未知";
         }

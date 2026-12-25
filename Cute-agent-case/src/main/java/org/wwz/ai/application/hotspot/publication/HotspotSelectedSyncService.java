@@ -1,10 +1,13 @@
 package org.wwz.ai.application.hotspot.publication;
 
 import com.alibaba.fastjson.JSONObject;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.wwz.ai.api.hotspot.v1.HotspotV1Dtos;
 import org.wwz.ai.application.hotspot.support.HotspotTime;
+import org.wwz.ai.application.hotspot.job.HotspotQueues;
+import org.wwz.ai.domain.hotspot.job.port.HotspotJobQueuePort;
 import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository;
 import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.PublicItem;
 import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.SelectedLedgerRow;
@@ -31,11 +34,20 @@ public class HotspotSelectedSyncService {
 
     private final HotspotPublicQueryRepository repository;
     private final HotspotProperties properties;
+    private final HotspotJobQueuePort queue;
 
     public HotspotSelectedSyncService(HotspotPublicQueryRepository repository,
                                       HotspotProperties properties) {
+        this(repository, properties, null);
+    }
+
+    @Autowired
+    public HotspotSelectedSyncService(HotspotPublicQueryRepository repository,
+                                      HotspotProperties properties,
+                                      HotspotJobQueuePort queue) {
         this.repository = repository;
         this.properties = properties;
+        this.queue = queue;
     }
 
     @Transactional(transactionManager = "hotspotTransactionManager", rollbackFor = Exception.class)
@@ -58,6 +70,11 @@ public class HotspotSelectedSyncService {
         }
         long seq = repository.appendSelectedLedger(articleId, "upsert", payload, Instant.now());
         repository.upsertSelectedState(articleId, true, hash, seq);
+        boolean newlySelected = previous.isEmpty() || !previous.get().inSet();
+        if (newlySelected && queue != null) {
+            queue.enqueue(HotspotQueues.NOTIFY_SELECTED, "notify:" + articleId + ":" + seq,
+                    Map.of("articleId", articleId), 2, 3, Instant.now());
+        }
     }
 
     public HotspotV1Dtos.SelectedSnapshotResponse snapshot(String fields, int limit, String page) {

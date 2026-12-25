@@ -252,6 +252,11 @@ public class ContentProductionFlowTest extends HotspotMySqlTestSupport {
             public void removeFact(long factId) {
                 index.removeFact(factId);
             }
+
+            @Override
+            public void refresh(Instant at) {
+                index.refresh(at);
+            }
         };
     }
 
