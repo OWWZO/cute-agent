@@ -28,9 +28,9 @@ JS 智能界面（cute-ui，施工中）补充（2026-12-25）：
 残缺编译、编译调度、QuickJS 沙箱回滚、LRU 恢复、同消息 `useValue` 广播、注册表适配、
 真实 DOM 中文输入法、宿主动作白名单、Timer 自动 tick 拒绝宿主动作、按 key 保持列表状态、
 块卸载回收与并发池操作，以及 SEARCH/REPLACE 修复；
-`ui/src/services/cuteUiRepair.test.ts` 保护新 `/api/agent/cuteui/repair` 请求；
+`ui/src/services/cuteUiRepair.test.ts` 保护新 `/api/agent/cuteui/repair` 请求、同源 single-flight 和前端并发上限；
 `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/cuteui/CuteUiIntentRepairTest.java`
-保护后端 JS 修复提示词、补丁解析、模型超时和降级；
+保护后端 JS 修复提示词、超过 3 块补丁不截断、流式修复调用（不走非流式 `complete`）、同源 single-flight、并发上限、模型超时和降级；
 `Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/agent/CuteUiRepairControllerTest.java`
 保护修复请求、意图落库和重放查询的大小上限。
 
@@ -415,7 +415,7 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 | `ui/src/lib/openui/repairIntent.test.ts` | OpenUI SEARCH/REPLACE 块执行约束 | `docs/reference/openui-intent-repair-contract.md` |
 | `ui/src/components/openui/openUiDisplay.test.ts` | OpenUI 流式渐进渲染、最终安全帧保留与修复后切换 | `docs/architecture/openui-protocol.md`、`docs/reference/openui-intent-repair-contract.md` |
 | `ui/src/components/openui/OpenUiMarkdown.test.tsx` | OpenUI 流式半截程序不退回准备界面，最终坏程序才显示占位 | `docs/architecture/openui-protocol.md` |
-| `ui/src/components/cuteui/CuteUiMarkdown.test.tsx` | cute-ui 围栏完整链路：编译、沙箱、点击、跨块 useValue、宿主动作、Timer 合成事件不提交、修复超时降级 | `docs/architecture/cute-ui-runtime.md` |
+| `ui/src/components/cuteui/CuteUiMarkdown.test.tsx` | cute-ui 围栏完整链路：编译、沙箱、点击、跨块 useValue、宿主动作、Timer 合成事件不提交、流式未定版不闪最终错误、修复超时降级 | `docs/architecture/cute-ui-runtime.md` |
 | `ui/src/components/cuteui/ViewTree.ime.test.tsx` | 中文输入法组字期间重渲染不丢字、不丢焦点，结束后再回沙箱 | `docs/architecture/frontend-architecture.md` |
 | `ui/src/lib/cuteui/runtime/sandbox.test.ts`、`block-runtime.test.ts`、`message-runtime.test.ts` | 沙箱预算、失败回滚、按 key 保持子组件状态、LRU 快照恢复与上限、并发操作去重、消息卸载回收 | `docs/architecture/cute-ui-runtime.md` |
 | `ui/src/lib/cuteui/compile-client.test.ts` | 编译调度、Worker 正常路径、Worker 失败后当前请求重试与后续块走主线程兜底、基础设施诊断 | `docs/architecture/cute-ui-runtime.md` |
