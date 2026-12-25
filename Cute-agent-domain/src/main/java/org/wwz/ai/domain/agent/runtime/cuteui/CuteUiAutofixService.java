@@ -7,7 +7,6 @@ import org.wwz.ai.domain.agent.runtime.llm.LlmCompletionPort;
 import org.wwz.ai.domain.agent.runtime.llm.LlmMessage;
 import org.wwz.ai.domain.agent.runtime.llm.LlmModelCatalog;
 import org.wwz.ai.domain.agent.runtime.llm.LlmRequest;
-import org.wwz.ai.domain.agent.runtime.llm.LlmResponse;
 import org.wwz.ai.domain.agent.runtime.llm.LLMSettings;
 
 import java.util.List;
@@ -18,10 +17,10 @@ import java.util.Collections;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -38,14 +37,16 @@ public class CuteUiAutofixService {
     private static final int MAX_DIAGNOSTICS = 8;
     private static final int MAX_FEEDBACK_CHARS = 1_000;
     private static final int MAX_CACHE_ENTRIES = 128;
+    private static final int MAX_CONCURRENT_REPAIRS = 4;
     private static final long DEFAULT_TIMEOUT_MS = 35_000L;
-    private static final ExecutorService TIMEOUT_EXECUTOR =
-            Executors.newVirtualThreadPerTaskExecutor();
 
     private final LlmCompletionPort completionPort;
     private final LlmModelCatalog modelCatalog;
     private final boolean enabled;
     private final long timeoutMs;
+    private final Semaphore modelSlots = new Semaphore(MAX_CONCURRENT_REPAIRS);
+    private final Map<String, CompletableFuture<CuteUiRepairResult>> inFlight =
+            new ConcurrentHashMap<>();
     private final Map<String, CuteUiRepairResult> cache = Collections.synchronizedMap(
             new LinkedHashMap<>(16, 0.75f, true) {
                 @Override
@@ -103,49 +104,104 @@ public class CuteUiAutofixService {
             return cached;
         }
 
-        LlmRequest request = LlmRequest.builder()
-                .model(settings.getModel())
-                .settings(settings)
-                .messages(List.of(
-                        LlmMessage.builder()
-                                .role(RoleType.SYSTEM)
-                                .content(CuteUiResources.repairSystemPrompt())
-                                .build(),
-                        LlmMessage.builder()
-                                .role(RoleType.USER)
-                                .content(buildUserPrompt(program, diagnostics, feedback))
-                                .build()))
-                .temperature(0.0)
-                .build();
-
-        LlmResponse response;
+        CompletableFuture<CuteUiRepairResult> owner = new CompletableFuture<>();
+        CompletableFuture<CuteUiRepairResult> existing = inFlight.putIfAbsent(cacheKey, owner);
+        if (existing != null) {
+            return awaitInFlight(existing);
+        }
         try {
-            response = completeWithTimeout(request);
-        } catch (Exception e) {
-            log.warn("cute-ui 修复请求失败: {}", e.getMessage());
-            return CuteUiRepairResult.error("请求失败: " + e.getMessage());
+            CuteUiRepairResult result = repairUncached(settings, program, diagnostics, feedback);
+            if (CuteUiRepairResult.INTENT_OK.equals(result.status())) {
+                cache.put(cacheKey, result);
+            }
+            owner.complete(result);
+            return result;
+        } catch (RuntimeException e) {
+            owner.completeExceptionally(e);
+            throw e;
+        } finally {
+            inFlight.remove(cacheKey, owner);
         }
-        String output = response == null ? null : response.getContent();
-        if (StringUtils.isBlank(output)) {
-            return CuteUiRepairResult.error("模型返回为空");
-        }
-        List<CuteUiRepairBlock> blocks = CuteUiSearchReplaceParser.parse(output);
-        CuteUiRepairResult result = blocks.isEmpty()
-                ? CuteUiRepairResult.empty(settings.getModel())
-                : CuteUiRepairResult.ok(blocks, settings.getModel());
-        cache.put(cacheKey, result);
-        return result;
     }
 
-    private LlmResponse completeWithTimeout(LlmRequest request) {
-        Future<LlmResponse> future = TIMEOUT_EXECUTOR.submit(() -> completionPort.complete(request));
+    private CuteUiRepairResult repairUncached(
+            LLMSettings settings,
+            String program,
+            List<CuteUiDiagnostic> diagnostics,
+            String feedback) {
+        if (!modelSlots.tryAcquire()) {
+            return CuteUiRepairResult.error("修复服务繁忙，请稍后重试");
+        }
+        try {
+            LlmRequest request = LlmRequest.builder()
+                    .model(settings.getModel())
+                    .settings(settings)
+                    .messages(List.of(
+                            LlmMessage.builder()
+                                    .role(RoleType.SYSTEM)
+                                    .content(CuteUiResources.repairSystemPrompt())
+                                    .build(),
+                            LlmMessage.builder()
+                                    .role(RoleType.USER)
+                                    .content(buildUserPrompt(program, diagnostics, feedback))
+                                    .build()))
+                    .temperature(0.0)
+                    .build();
+
+            String output;
+            try {
+                output = streamContentWithTimeout(request);
+            } catch (Exception e) {
+                log.warn("cute-ui 修复请求失败: {}", e.getMessage());
+                return CuteUiRepairResult.error("请求失败: " + e.getMessage());
+            }
+            if (StringUtils.isBlank(output)) {
+                return CuteUiRepairResult.error("模型返回为空");
+            }
+            List<CuteUiRepairBlock> blocks = CuteUiSearchReplaceParser.parse(output);
+            return blocks.isEmpty()
+                    ? CuteUiRepairResult.empty(settings.getModel())
+                    : CuteUiRepairResult.ok(blocks, settings.getModel());
+        } finally {
+            modelSlots.release();
+        }
+    }
+
+    private CuteUiRepairResult awaitInFlight(CompletableFuture<CuteUiRepairResult> future) {
+        try {
+            return future.get(timeoutMs + 1_000L, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            return CuteUiRepairResult.error("等待同源修复超时");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return CuteUiRepairResult.error("修复等待被中断");
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause() == null ? e : e.getCause();
+            throw new IllegalStateException("同源修复失败: " + cause.getMessage(), cause);
+        }
+    }
+
+    /** 修复模型调用必须走流式；服务端只收集增量文本，不向浏览器转发。 */
+    private String streamContentWithTimeout(LlmRequest request) {
+        CompletableFuture<String> future = new CompletableFuture<>();
+        StringBuilder content = new StringBuilder();
+        LlmCompletionPort.StreamCall call = completionPort.stream(request);
+        call.subscribe(
+                event -> {
+                    if (event != null && event.getContent() != null) {
+                        content.append(event.getContent());
+                    }
+                },
+                future::completeExceptionally,
+                () -> future.complete(content.toString()));
         try {
             return future.get(timeoutMs, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
+            call.cancel();
             future.cancel(true);
             throw new IllegalStateException("修复模型超时(" + timeoutMs + "ms)", e);
         } catch (InterruptedException e) {
-            future.cancel(true);
+            call.cancel();
             Thread.currentThread().interrupt();
             throw new IllegalStateException("修复请求被中断", e);
         } catch (ExecutionException e) {
@@ -187,7 +243,7 @@ public class CuteUiAutofixService {
         prompt.append("""
 
                 ## 输出要求
-                只输出最多 3 个 SEARCH/REPLACE 块，不要解释、不要代码围栏：
+                按需输出一个或多个 SEARCH/REPLACE 块，不要解释、不要代码围栏：
                 <<<<<<< SEARCH
                 原文中唯一且逐字一致的片段
                 =======

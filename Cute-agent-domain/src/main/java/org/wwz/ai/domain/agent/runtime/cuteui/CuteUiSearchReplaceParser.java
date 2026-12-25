@@ -11,7 +11,6 @@ public final class CuteUiSearchReplaceParser {
     private static final String SEARCH = "<<<<<<< SEARCH";
     private static final String SEPARATOR = "=======";
     private static final String REPLACE = ">>>>>>> REPLACE";
-    private static final int MAX_BLOCKS = 3;
 
     private CuteUiSearchReplaceParser() {
     }
@@ -23,7 +22,7 @@ public final class CuteUiSearchReplaceParser {
         String[] lines = output.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
         List<CuteUiRepairBlock> blocks = new ArrayList<>();
         int i = 0;
-        while (i < lines.length && blocks.size() < MAX_BLOCKS) {
+        while (i < lines.length) {
             if (!SEARCH.equals(lines[i].trim())) {
                 i++;
                 continue;
