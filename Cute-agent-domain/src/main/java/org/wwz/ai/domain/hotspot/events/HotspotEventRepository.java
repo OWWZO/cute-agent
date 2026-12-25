@@ -56,6 +56,8 @@ public interface HotspotEventRepository {
 
     void mergeStory(long oldStoryId, long newStoryId, String reason);
 
+    boolean mergeFactInto(long fromFactId, long intoFactId, String reason);
+
     void saveStoryAlias(String publicId, long storyId);
 
     void saveStoryLink(long storyId, long otherId, String relation);

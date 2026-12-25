@@ -24,6 +24,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Component
@@ -323,6 +324,129 @@ public class HotspotEventRepositoryAdapter implements HotspotEventRepository {
                 INSERT INTO hotspot_story_alias (public_id, story_id, created_at)
                 VALUES (?,?,NOW(3)) ON DUPLICATE KEY UPDATE story_id=VALUES(story_id)
                 """, publicId, storyId);
+    }
+
+    @Override
+    public boolean mergeFactInto(long fromFactId, long intoFactId, String reason) {
+        if (fromFactId == intoFactId) {
+            return false;
+        }
+        List<Map<String, Object>> facts = jdbc.queryForList(
+                "SELECT id, story_id FROM hotspot_fact WHERE id IN (?,?)", fromFactId, intoFactId);
+        Map<String, Object> from = facts.stream()
+                .filter(row -> ((Number) row.get("id")).longValue() == fromFactId).findFirst().orElse(null);
+        Map<String, Object> into = facts.stream()
+                .filter(row -> ((Number) row.get("id")).longValue() == intoFactId).findFirst().orElse(null);
+        Long fromStory = from == null || from.get("story_id") == null
+                ? null : ((Number) from.get("story_id")).longValue();
+        Long intoStory = into == null || into.get("story_id") == null
+                ? null : ((Number) into.get("story_id")).longValue();
+        if (facts.size() < 2 || intoStory == null) {
+            return false;
+        }
+        Integer placed = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM hotspot_fact_article WHERE fact_id=? AND manual=1",
+                Integer.class, fromFactId);
+        if (placed != null && placed > 0) {
+            return false;
+        }
+        List<Map<String, Object>> members = jdbc.queryForList(
+                "SELECT article_id, role, evidence, created_at FROM hotspot_fact_article WHERE fact_id=?",
+                fromFactId);
+        if (members.isEmpty()) {
+            return false;
+        }
+        Integer primaryCount = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM hotspot_fact_article WHERE fact_id=? AND role='primary'",
+                Integer.class, intoFactId);
+        boolean intoHasPrimary = primaryCount != null && primaryCount > 0;
+        List<String> movedIds = new ArrayList<>();
+        for (Map<String, Object> member : members) {
+            String articleId = String.valueOf(member.get("article_id"));
+            String role = String.valueOf(member.get("role"));
+            movedIds.add(articleId);
+            List<Map<String, Object>> existing = jdbc.queryForList(
+                    "SELECT role FROM hotspot_fact_article WHERE fact_id=? AND article_id=?",
+                    intoFactId, articleId);
+            if (existing.isEmpty()) {
+                String newRole = "primary".equalsIgnoreCase(role) && intoHasPrimary ? "report" : role;
+                jdbc.update("""
+                        INSERT INTO hotspot_fact_article
+                            (fact_id, article_id, role, evidence, manual, created_at)
+                        VALUES (?,?,?,?,0,?)
+                        """, intoFactId, articleId, newRole, member.get("evidence"), member.get("created_at"));
+                if ("primary".equalsIgnoreCase(newRole)) {
+                    intoHasPrimary = true;
+                }
+            } else if ("mention".equalsIgnoreCase(String.valueOf(existing.get(0).get("role")))
+                    && !"mention".equalsIgnoreCase(role)) {
+                jdbc.update("""
+                        UPDATE hotspot_fact_article
+                        SET role=?, evidence=COALESCE(evidence, ?)
+                        WHERE fact_id=? AND article_id=?
+                        """, role, member.get("evidence"), intoFactId, articleId);
+            }
+        }
+        jdbc.update("DELETE FROM hotspot_fact_article WHERE fact_id=?", fromFactId);
+        for (String articleId : movedIds) {
+            jdbc.update("""
+                    UPDATE hotspot_grouping_decision d
+                    JOIN (SELECT id FROM hotspot_grouping_decision
+                          WHERE article_id=? AND verdict <> 'kept' ORDER BY id DESC LIMIT 1) latest
+                      ON latest.id = d.id
+                    SET d.fact_id=?, d.story_id=?
+                    WHERE d.fact_id=?
+                    """, articleId, intoFactId, intoStory, fromFactId);
+        }
+        jdbc.update("""
+                UPDATE hotspot_grouping_decision d
+                JOIN (SELECT article_id, MAX(id) AS id FROM hotspot_grouping_decision
+                      WHERE verdict IN ('signal','signal-native') GROUP BY article_id) latest
+                  ON latest.id = d.id
+                SET d.fact_id=?, d.story_id=?
+                WHERE d.fact_id=?
+                  AND NOT EXISTS (SELECT 1 FROM hotspot_fact_article m
+                                  WHERE m.article_id = d.article_id AND m.manual = 1)
+                """, intoFactId, intoStory, fromFactId);
+        if (fromStory != null && !fromStory.equals(intoStory)) {
+            jdbc.update("""
+                    INSERT INTO hotspot_story_signal
+                        (story_id, article_id, participant_key, source_id, kind, observed_at)
+                    SELECT ?, article_id, participant_key, source_id, kind, observed_at
+                    FROM hotspot_story_signal WHERE story_id=?
+                    ON DUPLICATE KEY UPDATE participant_key = VALUES(participant_key)
+                    """, intoStory, fromStory);
+            jdbc.update("DELETE FROM hotspot_story_signal WHERE story_id=?", fromStory);
+            jdbc.update("""
+                    UPDATE hotspot_story s
+                    LEFT JOIN (SELECT MIN(observed_at) AS mn, MAX(observed_at) AS mx
+                               FROM hotspot_story_signal WHERE story_id=?) sig ON 1=1
+                    SET s.latest_at = GREATEST(s.latest_at, COALESCE(sig.mx, s.latest_at)),
+                        s.first_report_at = LEAST(COALESCE(s.first_report_at, sig.mn),
+                                                  COALESCE(sig.mn, s.first_report_at)),
+                        s.updated_at = NOW(3)
+                    WHERE s.id=?
+                    """, intoStory, intoStory);
+            Integer left = jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM hotspot_fact f
+                    JOIN hotspot_fact_article fa ON fa.fact_id = f.id
+                    WHERE f.story_id=? AND fa.role IN ('primary','report')
+                    """, Integer.class, fromStory);
+            if (left != null && left > 0) {
+                jdbc.update("UPDATE hotspot_fact SET story_id=?, updated_at=NOW(3) WHERE id=?",
+                        intoStory, fromFactId);
+            } else {
+                mergeStory(fromStory, intoStory, reason);
+            }
+        }
+        for (String articleId : movedIds) {
+            jdbc.update("""
+                    UPDATE hotspot_publication
+                    SET fact_id=?, story_id=?, updated_at=NOW(3)
+                    WHERE article_id=?
+                    """, intoFactId, intoStory, articleId);
+        }
+        return true;
     }
 
     @Override
