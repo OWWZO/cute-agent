@@ -25,22 +25,8 @@ export type {
   SessionTitleSource,
 } from "@/types/conversationSession";
 
-const DEFAULT_DEVICE_ID = "device-default";
 const CONVERSATION_API_PREFIX = "/api/agent/conversation";
 const SESSION_API_PREFIX = "/api/agent/session";
-
-let runtimeDeviceId: string | null = DEFAULT_DEVICE_ID;
-
-/**
- * 当前前端已经移除历史对话持久化，只保留一个轻量设备标识，
- * 兼容仍然需要该请求头的上传和流式接口。
- */
-export function getDeviceId(): string {
-  if (!runtimeDeviceId) {
-    runtimeDeviceId = DEFAULT_DEVICE_ID;
-  }
-  return runtimeDeviceId;
-}
 
 export interface ConversationSessionPage {
   sessions: ConversationSessionItem[];

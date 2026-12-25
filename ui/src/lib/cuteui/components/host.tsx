@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Map as MapLibreMap, Marker } from 'maplibre-gl';
 import { z } from 'zod/v4';
+import { staggerDelay } from '@/lib/motion';
 import { useColorScheme } from '@/lib/openui/components/scheme';
 import {
   loadMapLibre,
@@ -330,7 +331,7 @@ function CelebrationView({ when }: { when: boolean }) {
           style={{
             left: `${(index * 37) % 100}%`,
             background: CONFETTI[index % CONFETTI.length],
-            animationDelay: `${(index % 10) * 40}ms`,
+            animationDelay: `${staggerDelay(index % 10)}s`,
             animationDuration: `${1200 + ((index * 53) % 900)}ms`,
             ['--x' as string]: `${((index * 71) % 200) - 100}px`,
             ['--r' as string]: `${(index * 97) % 720}deg`,

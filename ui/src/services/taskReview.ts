@@ -1,5 +1,5 @@
 import { api } from "@/services";
-import { getDeviceId } from "@/services/agentConversation";
+import { DEVICE_ID } from "@/lib/deviceId";
 import { getAccessToken } from "@/stores/auth";
 
 const TASK_REVIEW_API = "/api/agent/task-review";
@@ -496,7 +496,7 @@ export async function getTaskReviewEvidence(jobId: string, ref: string) {
 export async function downloadTaskReviewReport(jobId: string) {
   const token = getAccessToken();
   const headers = new Headers();
-  headers.set("X-Device-Id", getDeviceId());
+  headers.set("X-Device-Id", DEVICE_ID);
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
@@ -517,7 +517,7 @@ async function evalFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getAccessToken();
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
-  headers.set("X-Device-Id", getDeviceId());
+  headers.set("X-Device-Id", DEVICE_ID);
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }

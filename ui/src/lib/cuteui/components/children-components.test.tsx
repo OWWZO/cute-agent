@@ -39,7 +39,13 @@ describe('Cute UI children 组件契约', () => {
           children: [
             {
               tag: 'Rect',
-              props: { x: 10, y: 10, width: 80, height: 80, fill: 'info' },
+              props: {
+                x: 10,
+                y: 10,
+                width: 80,
+                height: 80,
+                fill: 'info',
+              },
               children: [],
             },
           ],
@@ -52,6 +58,7 @@ describe('Cute UI children 组件契约', () => {
     expect(html).toContain('<svg');
     expect(html).toContain('rotate(10 50 50)');
     expect(html).toContain('<rect');
+    expect(html).toContain('fill="var(--iui-info)"');
   });
 
   it('Flashcard 使用明确的字符串正反面契约', () => {
