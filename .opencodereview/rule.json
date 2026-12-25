@@ -1,0 +1,54 @@
+{
+    "exclude": [
+        "**/pnpm-lock.yaml",
+        "**/package-lock.json"
+    ],
+    "include": [
+        "**/*.test.{ts,tsx,js,jsx}",
+        "**/src/test/**/*.java",
+        "ui/src/generated/**/*.txt",
+        "**/prompt*/**/*.txt"
+    ],
+    "rules": [
+        {
+            "merge_system_rule": true,
+            "path": "**/*.test.{ts,tsx,js,jsx}",
+            "rule": "cute-agent 项目专属：测试文件是真逻辑的一部分，不许因为是测试就放宽。重点查：断言是否真的覆盖了边界和失败路径，而不是只测 mock 的返回值；删除或弱化已有断言要单独报出来并说明丢了什么覆盖；新功能没有对应测试、或测试只验证实现细节（一改内部结构就红）都要指出。"
+        },
+        {
+            "merge_system_rule": true,
+            "path": "**/src/test/**/*.java",
+            "rule": "cute-agent 项目专属：Java 测试同样按真逻辑审。重点查：断言是否覆盖边界与异常路径；删除或弱化断言要单独报；只测 mock、不测真实行为的用例要指出。"
+        },
+        {
+            "merge_system_rule": true,
+            "path": "**/*.txt",
+            "rule": "cute-agent 项目专属：提示词 txt 是真逻辑，不是文案。重点查：指令之间有没有互相冲突；占位符/变量名和代码里注入、解析它的地方是否一致；改动是否会让模型输出格式和前端解析器（如 OpenUI 分段器）对不上；有没有把密钥、内部路径等不该进提示词的内容写进去。"
+        },
+        {
+            "merge_system_rule": true,
+            "path": "**/*[Mm]oon[Ss]pinner*",
+            "rule": "cute-agent 项目专属红线：MoonSpinner 的月相 emoji 等待动画是作者的个人印记，不许删除、不许换成普通 Spinner。任何删改它的 diff 直接报 critical 并说明原因；样式收敛、组件统一都必须绕开它。"
+        },
+        {
+            "merge_system_rule": true,
+            "path": "ui/src/lib/openui/**",
+            "rule": "cute-agent 项目专属：OpenUI 一条回复可交替多段 Markdown 与多个 UI 块，每块独立、$ 变量不跨块共享，联动控件必须放同一块。重点查：分段器改动会不会破坏多块交替或把单块限制加回来；单块解析失败是否只影响该块、不拖垮整条回复；流式增量渲染时半截块的处理是否安全。"
+        },
+        {
+            "merge_system_rule": true,
+            "path": "ui/src/**/*.css",
+            "rule": "cute-agent 项目专属：--apple-* 语义 token 是颜色与材质的唯一真相源。重点查：新增硬编码 hex/rgb、重复定义同一个 token、绕过 token 直接写死颜色，都要报；侧边栏灰色保留（可加毛玻璃材质，不许换色）；global-legacy.css 是待迁移地层，往里新增规则要报、应写进组件本体或新体系。"
+        },
+        {
+            "merge_system_rule": true,
+            "path": "ui/src/**/*.{ts,tsx}",
+            "rule": "cute-agent 项目专属：前端已统一 Apple 设计体系（毛玻璃材质、spring 动效、控件 pill 化）。重点查：新增原生 button/input 而不用现有组件的要报；硬编码颜色绕过 --apple-* token 的要报；MoonSpinner 月相 emoji 等待动画不许删或换普通 Spinner，删改报 critical；长列表（如侧边栏会话列表）新增渲染要考虑虚拟化与重渲染成本；流式输出、快速连点这类高频交互要查竞态与重复计数。"
+        },
+        {
+            "merge_system_rule": true,
+            "path": "**/*.java",
+            "rule": "cute-agent 项目专属：后端是 Java + Spring AI 2.1.0 + MCP client。重点查：Agent 工具调用的权限与审批边界有没有被绕过，敏感动作（写文件、执行命令、对外发送）是否仍需确认；密钥、token 有没有落进日志或异常信息；流式响应的取消、超时、客户端断开是否正确收尾；多会话并发下状态是否隔离；新用已废弃的 Spring AI API（如 ChatMemory）要报，并注明升 3.0 的迁移影响。"
+        }
+    ]
+}
