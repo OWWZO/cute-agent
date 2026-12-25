@@ -18,6 +18,7 @@ import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 
 import java.util.HashMap;
@@ -30,11 +31,9 @@ import java.util.Map;
  */
 public class MemoryTool implements BaseTool {
 
-    public static final String TOOL_NAME = "memory";
-
     @Override
     public String getName() {
-        return TOOL_NAME;
+        return ToolNameAliases.MEMORY;
     }
 
     @Override
@@ -133,7 +132,7 @@ public class MemoryTool implements BaseTool {
                 }
             }
             Map<String, Object> batch = new LinkedHashMap<>();
-            batch.put("tool", TOOL_NAME);
+            batch.put("tool", ToolNameAliases.MEMORY);
             batch.put("ok", allOk);
             batch.put("success", allOk);
             batch.put("results", results);
@@ -146,7 +145,7 @@ public class MemoryTool implements BaseTool {
         json.put("owner_id", owner.getId());
         Map<String, Object> data = new LinkedHashMap<>();
         data.putAll(json);
-        data.put("tool", TOOL_NAME);
+        data.put("tool", ToolNameAliases.MEMORY);
         data.put("ok", result.isSuccess());
         return ToolResultPayload.fromData(data);
     }
@@ -234,7 +233,7 @@ public class MemoryTool implements BaseTool {
                 .usedChars(used)
                 .limitChars(limit)
                 .build()));
-        data.put("tool", TOOL_NAME);
+        data.put("tool", ToolNameAliases.MEMORY);
         data.put("ok", success);
         return ToolResultPayload.fromData(data);
     }

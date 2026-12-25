@@ -6,7 +6,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.runtime.tool.common.AgentDispatchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.AgentOutputFormatter;
-import org.wwz.ai.domain.agent.runtime.tool.common.MemoryTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.SessionSearchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.WebFetchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.WebSearchTool;
@@ -16,7 +15,6 @@ import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.AskUserQuestionTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.RequestDesktopControlTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.TaskToolNames;
-import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillViewTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillsSearchTool;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 import org.wwz.ai.domain.agent.runtime.tool.data.DataQueryToolNames;
@@ -60,7 +58,7 @@ public final class ToolObservationFormatter {
             Map.entry(WebSearchTool.TOOL_NAME, ToolObservationFormatter::projectWebSearch),
             Map.entry(WebFetchTool.TOOL_NAME, ToolObservationFormatter::projectWebFetch),
             Map.entry("deep_search", ToolObservationFormatter::projectDeepSearch),
-            Map.entry(SkillViewTool.NAME, ToolObservationFormatter::projectSkillView),
+            Map.entry(ToolNameAliases.SKILL_VIEW, ToolObservationFormatter::projectSkillView),
             Map.entry(SkillsSearchTool.NAME, ToolObservationFormatter::projectSkillsSearch),
             // 子 Agent：agentId 必须保留（SendMessage 靠它续跑），其余元数据丢弃。
             Map.entry(AgentDispatchTool.NAME, ToolObservationFormatter::projectAgent),
@@ -76,7 +74,7 @@ public final class ToolObservationFormatter {
             Map.entry(McpToolNames.TOOL_SEARCH, ToolObservationFormatter::projectToolSearch),
             Map.entry(McpToolNames.TOOL_DESCRIBE, ToolObservationFormatter::projectToolDescribe),
             Map.entry(McpToolNames.TOOL_CALL, ToolObservationFormatter::projectToolCall),
-            Map.entry(MemoryTool.TOOL_NAME, ToolObservationFormatter::projectMemory),
+            Map.entry(ToolNameAliases.MEMORY, ToolObservationFormatter::projectMemory),
             Map.entry("code_execution", ToolObservationFormatter::projectCodeExecution),
             Map.entry("bash", ToolObservationFormatter::projectBash),
             Map.entry("exec_command", ToolObservationFormatter::projectShellSession),
@@ -111,7 +109,7 @@ public final class ToolObservationFormatter {
             McpToolNames.LIST_MCP_RESOURCES, McpToolNames.LIST_MCP_RESOURCE_TEMPLATES, McpToolNames.READ_MCP_RESOURCE,
             AgentDispatchTool.NAME, TaskToolNames.SEND_MESSAGE, TaskToolNames.TASK_STOP,
             McpToolNames.TOOL_CALL,
-            MemoryTool.TOOL_NAME);
+            ToolNameAliases.MEMORY);
 
     private static final String[] BINARY_JSON_KEYS = {
             "\"imageBase64\"", "\"image_base64\""

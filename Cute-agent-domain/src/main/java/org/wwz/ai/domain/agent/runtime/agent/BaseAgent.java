@@ -38,9 +38,9 @@ import org.wwz.ai.domain.agent.runtime.prompt.PromptBundle;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.ToolObservationSerializer;
-import org.wwz.ai.domain.agent.runtime.tool.common.MemoryTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.SessionSearchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillViewTool;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
 import org.wwz.ai.domain.agent.runtime.tasklist.BackgroundTaskNotificationFormatter;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
@@ -710,7 +710,7 @@ public abstract class BaseAgent {
         // Tool guidance (WHEN/SKIP) + curated snapshot; skip_memory 不注入
         if (context != null && !Boolean.TRUE.equals(context.getSkipMemory())) {
             var tools = context.getToolCollection();
-            boolean memoryToolPresent = tools != null && tools.getTool(MemoryTool.TOOL_NAME) != null;
+            boolean memoryToolPresent = tools != null && tools.getTool(ToolNameAliases.MEMORY) != null;
             boolean sessionSearchPresent = tools != null && tools.getTool(SessionSearchTool.TOOL_NAME) != null;
             String ltmGuidance = LtmPromptGuidance.forLoadedTools(memoryToolPresent, sessionSearchPresent);
             if (StringUtils.isNotBlank(ltmGuidance) && !systemTemplate.contains(LtmPromptGuidance.MEMORY_GUIDANCE)
@@ -749,7 +749,7 @@ public abstract class BaseAgent {
         if (context == null || context.getToolCollection() == null) {
             return systemTemplate;
         }
-        BaseTool viewTool = context.getToolCollection().getTool(SkillViewTool.NAME);
+        BaseTool viewTool = context.getToolCollection().getTool(ToolNameAliases.SKILL_VIEW);
         if (!(viewTool instanceof SkillViewTool skillViewTool)) {
             return systemTemplate;
         }

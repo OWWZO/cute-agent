@@ -60,7 +60,7 @@ superseded_by:
 - flush。
 - review fork。
 
-写记忆工具集合包括 `MemoryTool.TOOL_NAME`、`fact_store`、`viking_memory`。`skip_memory=true` 时给出明确拒绝文案，不能静默失败。
+写记忆工具集合包括 `ToolNameAliases.MEMORY`、`fact_store`、`viking_memory`。`skip_memory=true` 时给出明确拒绝文案，不能静默失败；canonical 名称由共享工具名契约定义，守卫不依赖 `MemoryTool` 实现类。
 
 `isSideEffectsDisabled()` 表示 flush / review fork 不能再触发 sync 或 review 调度，避免后台任务递归生成后台任务。
 
