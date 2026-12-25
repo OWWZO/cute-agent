@@ -2,6 +2,7 @@ package org.wwz.ai.test.domain.ledger;
 
 import org.junit.Assert;
 import org.junit.Test;
+import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerWriteRepository;
 import org.wwz.ai.domain.agent.ledger.impl.AgentExecutionRecorderImpl;
 import org.wwz.ai.domain.agent.ledger.tooloutput.ToolOutputWriter;
@@ -20,8 +21,10 @@ public class AgentExecutionRecorderSubAgentIdentityTest {
 
     private final IExecutionLedgerWriteRepository repository =
             mock(IExecutionLedgerWriteRepository.class);
+    private final IExecutionLedgerReadRepository readRepository =
+            mock(IExecutionLedgerReadRepository.class);
     private final AgentExecutionRecorderImpl recorder =
-            new AgentExecutionRecorderImpl(repository, mock(ToolOutputWriter.class));
+            new AgentExecutionRecorderImpl(readRepository, repository, mock(ToolOutputWriter.class));
 
     @Test
     public void bindsParentCardWithChildIdentity() {

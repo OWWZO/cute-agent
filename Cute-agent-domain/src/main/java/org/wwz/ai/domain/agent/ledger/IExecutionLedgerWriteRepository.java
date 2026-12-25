@@ -31,15 +31,6 @@ public interface IExecutionLedgerWriteRepository {
 
     DialogueRun queryRunById(Long runId);
 
-    /** 未命中返回 {@code null}。 */
-    DialogueRun queryRunByRequestId(String requestId);
-
-    List<LlmInvocation> queryLlmInvocationsByRunId(Long runId);
-
-    List<ToolInvocation> queryToolInvocationsByRunId(Long runId);
-
-    List<ArtifactRecord> queryArtifactsByRunId(Long runId);
-
     /**
      * 写入 run 终态。返回受影响行数：0 表示该 run 已是终态（陈旧/重复回调），调用方不应再累加会话计数。
      */

@@ -5,6 +5,7 @@ import com.alibaba.fastjson.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
+import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerWriteRepository;
 import org.wwz.ai.domain.agent.ledger.entity.ArtifactRecord;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
@@ -37,12 +38,15 @@ public class WorkingMemoryReplayService {
 
     private static final String UNFINISHED_TOOL_RESULT = "（该工具调用在停止前未完成）";
 
-    private final IExecutionLedgerWriteRepository ledger;
+    private final IExecutionLedgerReadRepository readRepository;
+    private final IExecutionLedgerWriteRepository writeRepository;
     private final SessionWorkingMemoryService workingMemory;
 
-    public WorkingMemoryReplayService(IExecutionLedgerWriteRepository ledger,
+    public WorkingMemoryReplayService(IExecutionLedgerReadRepository readRepository,
+                                      IExecutionLedgerWriteRepository writeRepository,
                                       SessionWorkingMemoryService workingMemory) {
-        this.ledger = ledger;
+        this.readRepository = readRepository;
+        this.writeRepository = writeRepository;
         this.workingMemory = workingMemory;
     }
 
@@ -61,7 +65,7 @@ public class WorkingMemoryReplayService {
             if (workingMemory.hasMessagesForRun(runId)) {
                 return false;
             }
-            DialogueRun run = ledger.queryRunById(runId);
+            DialogueRun run = writeRepository.queryRunById(runId);
             if (run == null) {
                 return false;
             }
@@ -95,12 +99,12 @@ public class WorkingMemoryReplayService {
         if (StringUtils.isNotBlank(run.getQueryText())) {
             messages.add(Message.userMessage(resolveModelVisibleQuery(run), null));
         }
-        List<LlmInvocation> invocations = ledger.queryLlmInvocationsByRunId(run.getId());
+        List<LlmInvocation> invocations = readRepository.queryLlmInvocationsByRunId(run.getId());
         if (invocations == null || invocations.isEmpty()) {
             return messages;
         }
         Map<Long, List<ToolInvocation>> toolsByInvocation = groupTools(
-                ledger.queryToolInvocationsByRunId(run.getId()));
+                readRepository.queryToolInvocationsByRunId(run.getId()));
         for (LlmInvocation invocation : invocations) {
             if (invocation == null) {
                 continue;
@@ -141,7 +145,7 @@ public class WorkingMemoryReplayService {
         if (!AssetPlaceholderExpander.hasPlaceholder(query)) {
             return query;
         }
-        List<ArtifactRecord> artifacts = ledger.queryArtifactsByRunId(run.getId());
+        List<ArtifactRecord> artifacts = readRepository.queryArtifactsByRunId(run.getId());
         List<MaterializedSessionFile> files = artifacts == null
                 ? List.of()
                 : artifacts.stream()
@@ -181,7 +185,7 @@ public class WorkingMemoryReplayService {
         if (StringUtils.isBlank(run.getSessionId()) || run.getId() == null) {
             return false;
         }
-        List<DialogueRunView> runs = ledger.queryRunsBySessionId(run.getSessionId(), 50);
+        List<DialogueRunView> runs = writeRepository.queryRunsBySessionId(run.getSessionId(), 50);
         if (runs == null || runs.isEmpty()) {
             return false;
         }

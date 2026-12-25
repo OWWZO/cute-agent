@@ -41,14 +41,14 @@ public class DefaultRunSettlementServiceTest {
         @SuppressWarnings("unchecked")
         ObjectProvider<SessionInboxPort> inboxProvider = mock(ObjectProvider.class);
         when(inboxProvider.getIfAvailable()).thenReturn(null);
-        when(writeRepository.queryRunByRequestId("req-1")).thenReturn(run());
+        when(readRepository.queryRunByRequestId("req-1")).thenReturn(run());
         ToolInvocation tool = ToolInvocation.builder()
                 .id(21L).runId(11L).toolCallId("call-1")
                 .status(ExecutionLedgerConstants.STATUS_RUNNING).build();
         LlmInvocation llm = LlmInvocation.builder()
                 .id(31L).runId(11L).status(ExecutionLedgerConstants.STATUS_RUNNING).build();
-        when(writeRepository.queryToolInvocationsByRunId(11L)).thenReturn(List.of(tool));
-        when(writeRepository.queryLlmInvocationsByRunId(11L)).thenReturn(List.of(llm));
+        when(readRepository.queryToolInvocationsByRunId(11L)).thenReturn(List.of(tool));
+        when(readRepository.queryLlmInvocationsByRunId(11L)).thenReturn(List.of(llm));
 
         DefaultRunSettlementService service = new DefaultRunSettlementService(
                 recorder, writeRepository, readRepository, replayService, inboxProvider);
@@ -73,6 +73,9 @@ public class DefaultRunSettlementServiceTest {
         Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_STOPPED), llm.getStatus());
         verify(writeRepository).updateToolInvocationFinish(tool);
         verify(writeRepository).updateLlmInvocationReconcileFinish(llm);
+        verify(readRepository).queryRunByRequestId("req-1");
+        verify(readRepository).queryToolInvocationsByRunId(11L);
+        verify(readRepository).queryLlmInvocationsByRunId(11L);
         verify(replayService).replayIfMissing("s1", "main", "req-1", 11L, "react");
     }
 
@@ -85,12 +88,12 @@ public class DefaultRunSettlementServiceTest {
         @SuppressWarnings("unchecked")
         ObjectProvider<SessionInboxPort> inboxProvider = mock(ObjectProvider.class);
         when(inboxProvider.getIfAvailable()).thenReturn(null);
-        when(writeRepository.queryRunByRequestId("req-1")).thenReturn(run());
+        when(readRepository.queryRunByRequestId("req-1")).thenReturn(run());
         ToolInvocation tool = ToolInvocation.builder()
                 .id(21L).runId(11L).toolCallId("call-1")
                 .status(ExecutionLedgerConstants.STATUS_RUNNING).build();
-        when(writeRepository.queryToolInvocationsByRunId(11L)).thenReturn(List.of(tool));
-        when(writeRepository.queryLlmInvocationsByRunId(11L)).thenReturn(List.of());
+        when(readRepository.queryToolInvocationsByRunId(11L)).thenReturn(List.of(tool));
+        when(readRepository.queryLlmInvocationsByRunId(11L)).thenReturn(List.of());
 
         DefaultRunSettlementService service = new DefaultRunSettlementService(
                 recorder, writeRepository, readRepository, replayService, inboxProvider);
@@ -115,9 +118,9 @@ public class DefaultRunSettlementServiceTest {
         @SuppressWarnings("unchecked")
         ObjectProvider<SessionInboxPort> inboxProvider = mock(ObjectProvider.class);
         when(inboxProvider.getIfAvailable()).thenReturn(null);
-        when(writeRepository.queryRunByRequestId("req-1")).thenReturn(run());
-        when(writeRepository.queryToolInvocationsByRunId(11L)).thenReturn(List.of());
-        when(writeRepository.queryLlmInvocationsByRunId(11L)).thenReturn(List.of());
+        when(readRepository.queryRunByRequestId("req-1")).thenReturn(run());
+        when(readRepository.queryToolInvocationsByRunId(11L)).thenReturn(List.of());
+        when(readRepository.queryLlmInvocationsByRunId(11L)).thenReturn(List.of());
 
         DefaultRunSettlementService service = new DefaultRunSettlementService(
                 recorder, writeRepository, readRepository, replayService, inboxProvider);

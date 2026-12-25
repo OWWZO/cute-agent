@@ -12,6 +12,7 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.wwz.ai.domain.agent.ledger.ExecutionLedgerRunSupport;
+import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerWriteRepository;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.ledger.impl.AgentExecutionRecorderImpl;
@@ -24,11 +25,15 @@ import org.wwz.ai.domain.agent.ledger.tooloutput.ToolOutputWriter;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
 import org.wwz.ai.infrastructure.adapter.repository.ExecutionLedgerWriteRepository;
+import org.wwz.ai.infrastructure.adapter.repository.ExecutionLedgerReadRepository;
 import org.wwz.ai.infrastructure.dao.cute.IArtifactLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.IDialogueRunLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.IDialogueSessionLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.ILlmInvocationLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.IToolInvocationLedgerDao;
+import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryCompactionReadDao;
+import org.wwz.ai.infrastructure.dao.cute.ILtmForkExecutionReadDao;
+import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryConversationReadDao;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -81,14 +86,20 @@ public class AgentExecutionRunIdentityMySqlIntegrationTest {
 
         try (SqlSession session = factory.openSession(false)) {
             try {
-                IExecutionLedgerWriteRepository writeRepository = new ExecutionLedgerWriteRepository(
-                        session.getMapper(IDialogueRunLedgerDao.class),
-                        session.getMapper(IDialogueSessionLedgerDao.class),
-                        session.getMapper(ILlmInvocationLedgerDao.class),
-                        session.getMapper(IToolInvocationLedgerDao.class),
-                        session.getMapper(IArtifactLedgerDao.class));
+                IDialogueRunLedgerDao runDao = session.getMapper(IDialogueRunLedgerDao.class);
+                IDialogueSessionLedgerDao sessionDao = session.getMapper(IDialogueSessionLedgerDao.class);
+                ILlmInvocationLedgerDao llmDao = session.getMapper(ILlmInvocationLedgerDao.class);
+                IToolInvocationLedgerDao toolDao = session.getMapper(IToolInvocationLedgerDao.class);
+                IArtifactLedgerDao artifactDao = session.getMapper(IArtifactLedgerDao.class);
+                IExecutionLedgerWriteRepository writeRepository =
+                        new ExecutionLedgerWriteRepository(runDao, sessionDao, llmDao, toolDao, artifactDao);
+                IExecutionLedgerReadRepository readRepository = new ExecutionLedgerReadRepository(
+                        runDao, sessionDao, llmDao, toolDao, artifactDao,
+                        Mockito.mock(IWorkingMemoryCompactionReadDao.class),
+                        Mockito.mock(ILtmForkExecutionReadDao.class),
+                        Mockito.mock(IWorkingMemoryConversationReadDao.class));
                 AgentExecutionRecorderImpl recorder = new AgentExecutionRecorderImpl(
-                        writeRepository, Mockito.mock(ToolOutputWriter.class));
+                        readRepository, writeRepository, Mockito.mock(ToolOutputWriter.class));
 
                 Long acceptedRunId = recorder.createRun(DialogueRunStartRecord.builder()
                         .runUid(requestId)

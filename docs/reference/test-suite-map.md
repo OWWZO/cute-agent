@@ -1711,3 +1711,9 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/common/DeepSearchToolSchemaTest.java` 保护 `deep_search.reportFileName` 必填、`maxLength=20`，描述明确可省略 `.md` 自动补全、补全后不超过 20 个字符（含 `.md`）。
 - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/factory/ToolContractCoverageTest.java`、`SubAgentDefinitionToolNameContractTest.java`、`ToolCollectionUnknownToolHintTest.java`、`Cute-agent-app/src/test/java/org/wwz/ai/test/spring/ai/AgentToolCollectionFactoryTest.java` 保护 canonical snake_case 工具名、显式 alias 入口、未知 CamelCase 不自动猜测、数据库种子与契约 baseline 一致。
 - `ui/src/components/Dialogue/tools/toolRegistry.test.ts`、`toolMeta.test.ts`、`ui/src/conversation/render/toolCardModel.test.ts`、`ui/src/pages/ToolCatalog/ToolCatalog.test.tsx`、`ui/src/lib/toolIcon.test.tsx` 保护前端只消费 canonical 名称并落到正确工具卡与图标。
+
+### Execution Ledger 读写端口归属（2026-12-25）
+
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/memory/WorkingMemoryReplayServiceTest.java` 保护工作记忆回放按 run 读取 LLM、tool、artifact 事实，并保留按 runId 查询 run 的既有写端口路径。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/settlement/DefaultRunSettlementServiceTest.java` 保护结算通过读仓储定位 run 与读取运行中子行，再通过写仓储关闭子行、写入终态。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ledger/AgentExecutionRecorderCreateRunTest.java` 与 `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/ledger/impl/AgentExecutionRecorderFinishRunNullTest.java` 保护 Recorder 的 requestId 幂等回查与完成汇总读取；`Cute-agent-case/src/test/java/org/wwz/ai/application/agent/run/AgentRunStopApplicationServiceTest.java` 保护无活动上下文时的 stop 终态边界。

@@ -52,11 +52,6 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
     }
 
     @Override
-    public DialogueRun queryRunByRequestId(String requestId) {
-        return dialogueRunLedgerDao.queryByRequestId(requestId);
-    }
-
-    @Override
     public int rewindTurn(String sessionId, String turnId) {
         // 先删时间线：run 行软删后仍能被同库子查询命中，但顺序固定更易审计。
         dialogueRunLedgerDao.softDeleteTimelineByTurn(sessionId, turnId);
@@ -72,21 +67,6 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
     public boolean lockSessionForRewind(String sessionId) {
         return sessionId != null && !sessionId.isBlank()
                 && dialogueSessionLedgerDao.lockSessionForRewind(sessionId) != null;
-    }
-
-    @Override
-    public List<LlmInvocation> queryLlmInvocationsByRunId(Long runId) {
-        return llmInvocationLedgerDao.queryByRunId(runId);
-    }
-
-    @Override
-    public List<ToolInvocation> queryToolInvocationsByRunId(Long runId) {
-        return toolInvocationLedgerDao.queryByRunId(runId);
-    }
-
-    @Override
-    public List<ArtifactRecord> queryArtifactsByRunId(Long runId) {
-        return artifactLedgerDao.queryByRunId(runId);
     }
 
     @Override
