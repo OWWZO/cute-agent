@@ -469,6 +469,11 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 | 认证安全 | `AuthenticationFilterTest.java`、`OutboundUrlGuardTest.java` | token、owner、SSRF |
 | Task Review | `TaskReviewApplicationServiceTest.java`、`TaskReviewTraceSanitizerTest.java` | 导出、脱敏、报告 |
 
+### A3 入站失败响应
+
+`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentIngressHttpContractTest.java`
+覆盖主对话与会话续问入口的 `inject_failed` HTTP 503 四字段契约、协议头有无时的一致性，以及 `activeRequestId` 为 null 时仍保留字段。
+
 ## 前端测试地图
 
 | 功能域 | 代表测试 | 保护重点 |

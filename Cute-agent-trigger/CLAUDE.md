@@ -146,7 +146,7 @@ A: Admin 接口是面向运营后台的 HTTP 接口，属于触发器职责。
 | 文件路径 | 说明 |
 |---------|------|
 | `src/main/java/org/wwz/ai/trigger/http/AiAgentController.java` | 核心 Agent 接口 |
-| `src/main/java/org/wwz/ai/trigger/http/agent/mapper/AgentIngressHttpMapper.java` | 入站协议头、结果与旧客户端响应兼容映射 |
+| `src/main/java/org/wwz/ai/trigger/http/agent/mapper/AgentIngressHttpMapper.java` | 入站协议头、成功结果字段裁剪与共享 `inject_failed` 503 响应映射 |
 | `src/main/java/org/wwz/ai/trigger/http/dataagent/DataAgentController.java` | DataAgent HTTP 入口 |
 | `src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationController.java` | 会话管理接口 |
 | `src/main/java/org/wwz/ai/trigger/http/agent/AgentMessageController.java` | 消息接口 |

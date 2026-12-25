@@ -20,7 +20,9 @@ import org.wwz.ai.trigger.http.agent.mapper.GptQueryRequestMapper;
 import org.wwz.ai.trigger.http.agent.vo.AgentSessionQueryReqVO;
 import org.wwz.ai.trigger.http.agent.vo.GptQueryRequestVO;
 import org.wwz.ai.types.agent.exception.AgentConcurrentRunException;
+import org.wwz.ai.types.enums.ResponseCode;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 public class AgentIngressHttpContractTest {
@@ -79,23 +81,64 @@ public class AgentIngressHttpContractTest {
     @Test
     public void newMainChatInjectFailureReturns503() {
         Mockito.when(ingressService.submit(Mockito.any(AgentIngressCommand.class)))
-                .thenReturn(AgentIngressResult.builder()
-                        .status(AgentIngressStatus.INJECT_FAILED)
-                        .mode(AgentIngressMode.INJECT_FAILED)
-                        .sessionId("sess-1")
-                        .requestId("req-1")
-                        .activeRequestId("active-1")
-                        .accepted(false)
-                        .retryable(true)
-                        .message("队列不可用")
-                        .build());
+                .thenReturn(injectFailure("active-1"));
 
         ResponseEntity<Response<Map<String, Object>>> response =
                 mainController.queryAgentStreamIncr(request(), "1");
 
         Assert.assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
-        Assert.assertEquals("inject_failed", response.getBody().getData().get("mode"));
-        Assert.assertEquals(true, response.getBody().getData().get("retryable"));
+        Assert.assertEquals(ResponseCode.UN_ERROR.getCode(), response.getBody().getCode());
+        Assert.assertEquals("队列不可用", response.getBody().getInfo());
+        Assert.assertEquals(injectFailedData("active-1"), response.getBody().getData());
+    }
+
+    @Test
+    public void legacyMainChatInjectFailureUsesSameFourFieldContract() {
+        Mockito.when(ingressService.submit(Mockito.any(AgentIngressCommand.class)))
+                .thenReturn(injectFailure(null));
+
+        ResponseEntity<Response<Map<String, Object>>> response =
+                mainController.queryAgentStreamIncr(request(), null);
+
+        Assert.assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
+        Assert.assertEquals(ResponseCode.UN_ERROR.getCode(), response.getBody().getCode());
+        Assert.assertEquals(injectFailedData(null), response.getBody().getData());
+        Assert.assertTrue(response.getBody().getData().containsKey("activeRequestId"));
+    }
+
+    @Test
+    public void sessionQueryInjectFailureReturnsProtocolV1Contract() {
+        Mockito.when(ingressService.submit(Mockito.any(AgentIngressCommand.class)))
+                .thenReturn(injectFailure("active-1"));
+        AgentSessionQueryReqVO body = AgentSessionQueryReqVO.builder()
+                .query("继续")
+                .requestId("req-1")
+                .commandId("cmd-1")
+                .build();
+
+        ResponseEntity<Response<Map<String, Object>>> response =
+                sessionController.query("sess-1", body, "1");
+
+        Assert.assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
+        Assert.assertEquals("队列不可用", response.getBody().getInfo());
+        Assert.assertEquals(injectFailedData("active-1"), response.getBody().getData());
+    }
+
+    @Test
+    public void legacySessionQueryInjectFailureUsesSameFourFieldContract() {
+        Mockito.when(ingressService.submit(Mockito.any(AgentIngressCommand.class)))
+                .thenReturn(injectFailure("active-1"));
+        AgentSessionQueryReqVO body = AgentSessionQueryReqVO.builder()
+                .query("继续")
+                .requestId("req-1")
+                .commandId("cmd-1")
+                .build();
+
+        ResponseEntity<Response<Map<String, Object>>> response =
+                sessionController.query("sess-1", body, null);
+
+        Assert.assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
+        Assert.assertEquals(injectFailedData("active-1"), response.getBody().getData());
     }
 
     @Test
@@ -153,6 +196,29 @@ public class AgentIngressHttpContractTest {
                 .sessionId("sess-1")
                 .requestId("req-1")
                 .accepted(true)
+                .build();
+    }
+
+    private static Map<String, Object> injectFailedData(String activeRequestId) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("accepted", false);
+        data.put("mode", "inject_failed");
+        data.put("activeRequestId", activeRequestId);
+        data.put("retryable", true);
+        return data;
+    }
+
+    private static AgentIngressResult injectFailure(String activeRequestId) {
+        return AgentIngressResult.builder()
+                .status(AgentIngressStatus.INJECT_FAILED)
+                .mode(AgentIngressMode.INJECT_FAILED)
+                .sessionId("sess-1")
+                .requestId("req-1")
+                .commandId("cmd-1")
+                .activeRequestId(activeRequestId)
+                .accepted(false)
+                .retryable(true)
+                .message("队列不可用")
                 .build();
     }
 }

@@ -48,6 +48,8 @@ superseded_by:
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentDiagnosticsOverviewController.java` | 连接预算诊断 overview：返回控制流连接数与活跃投影会话数 |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationDiagnosticsController.java` | 会话级诊断：`sinks`、`liveSessions`、队列计数、live/cold 差异 |
 
+主对话与会话续问入口遇到 `inject_failed` 时统一返回 HTTP 503，data 固定包含 `accepted`、`mode`、`activeRequestId`、`retryable` 四个字段。该失败响应不随 ingress 协议头版本裁剪，`activeRequestId` 为 null 时仍保留字段。成功响应继续按协议版本映射。
+
 ### HITL 与文件
 
 | Controller | 主要职责 |

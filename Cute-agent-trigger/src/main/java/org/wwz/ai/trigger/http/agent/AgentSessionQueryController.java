@@ -14,7 +14,6 @@ import org.wwz.ai.api.response.Response;
 import org.wwz.ai.application.agent.authorization.SessionNotInteractiveException;
 import org.wwz.ai.application.agent.authorization.SessionOwnershipDeniedException;
 import org.wwz.ai.application.agent.ingress.AgentIngressCommand;
-import org.wwz.ai.application.agent.ingress.AgentIngressMode;
 import org.wwz.ai.application.agent.ingress.AgentIngressOrigin;
 import org.wwz.ai.application.agent.ingress.AgentIngressProtocol;
 import org.wwz.ai.application.agent.ingress.AgentIngressResult;
@@ -85,7 +84,7 @@ public class AgentSessionQueryController {
                             .build())
                     .build());
             if (result.getStatus() == AgentIngressStatus.INJECT_FAILED) {
-                return injectFailedResponse(result);
+                return agentIngressHttpMapper.injectFailedResponse(result);
             }
             Map<String, Object> data = agentIngressHttpMapper.data(
                     result,
@@ -136,19 +135,5 @@ public class AgentSessionQueryController {
         return body.getDeepThink() == null
                 ? null
                 : CollaborationMode.fromLegacyDeepThink(body.getDeepThink()).getValue();
-    }
-
-    private static ResponseEntity<Response<Map<String, Object>>> injectFailedResponse(AgentIngressResult result) {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("accepted", false);
-        data.put("mode", AgentIngressMode.INJECT_FAILED.value());
-        data.put("activeRequestId", result.getActiveRequestId());
-        data.put("retryable", true);
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                .body(Response.<Map<String, Object>>builder()
-                        .code(ResponseCode.UN_ERROR.getCode())
-                        .info(result.getMessage())
-                        .data(data)
-                        .build());
     }
 }
