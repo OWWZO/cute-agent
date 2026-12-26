@@ -333,14 +333,11 @@ export const ConversationTurnView = memo(function ConversationTurnView({
   const replayMode = Boolean(replayInstanceId);
   const streamingActive = streaming || replayMode;
   const conclusionRow = useMemo(() => finalAssistantRow(unit), [unit]);
-  // 终答只允许在本轮最后一行时进入底部结论位；否则原位渲染，保证行不搬家。
-  const finalRow = useMemo(
-    () =>
-      conclusionRow && unit.rows[unit.rows.length - 1] === conclusionRow
-        ? conclusionRow
-        : undefined,
-    [conclusionRow, unit.rows]
-  );
+  // 终答身份由服务端 closed + conclusionRowId 裁决（finalAssistantRow
+  // 已处理旧数据回退），不再要求它必须是最后一行：实时/冷号混排时
+  // 思考行可能暂时排在终答之后，若因此不抽结论区，整轮会退化成
+  // 正文在上、思考在下。抽走后过程区过滤该行，不会重复渲染。
+  const finalRow = conclusionRow;
   const notice = outcomeNotice(unit, conclusionRow);
   const turnFailed = unit.outcome === "failed" || unit.status === "FAILED";
   const showConclusion =

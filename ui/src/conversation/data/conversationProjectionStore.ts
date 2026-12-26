@@ -78,6 +78,12 @@ export type SessionProjectionState = {
    * 与 rowsById 同为 store 内部可变索引，不作 memo 依赖。
    */
   turnRevisions: Record<string, number>;
+  /**
+   * 实时增量与已入仓行标尺不一致时，按轮记录的平移量（store 内部索引）。
+   * 快照换标尺后新轮的实时号可能小于旧轮冷号；首行到达时整轮平移到
+   * 现有最大值之后，后续同轮行沿用同一平移量，保持轮内相对顺序。
+   */
+  turnOrderOffsets: Record<string, number>;
   hasOlder: boolean;
   oldestCursor: string | null;
   latestRequestId: string | null;
@@ -160,6 +166,7 @@ export function createEmptySessionProjection(
     sortedRows: [],
     nonTerminalRowCount: 0,
     turnRevisions: {},
+    turnOrderOffsets: {},
     hasOlder: false,
     oldestCursor: null,
     latestRequestId: null,
@@ -236,6 +243,8 @@ export type ConversationDeltaWorkingState = {
   status: ConversationRowStatus;
   state: ConversationSessionState | null;
   turnRevisions: Record<string, number>;
+  /** 见 SessionProjectionState.turnOrderOffsets；旧调用方不传时内部新建。 */
+  turnOrderOffsets?: Record<string, number>;
 };
 
 function isNonTerminal(row: ConversationRow): boolean {
@@ -350,12 +359,36 @@ export function applyConversationDeltaWork(
   }
 
   if (delta.op === "upsertRow") {
-    const row = delta.row;
-    if (!row) {
+    const incomingRow = delta.row;
+    if (!incomingRow) {
       return false;
     }
-    const existing = working.rowsById[row.rowId];
-    const merged = existing ? mergeRow(existing, row) : row;
+    const existing = working.rowsById[incomingRow.rowId];
+    let row = incomingRow;
+    if (!existing) {
+      // 标尺切换防护：快照已把旧轮换成冷号（runId×10⁶ 量级）后，
+      // 新轮首行的实时号若仍小于现有最大值，直接入仓会让新轮排到
+      // 旧轮上面。首行到达时整轮平移到最大值之后并记住平移量，
+      // 同轮后续新行沿用；已有行更新走 mergeRow 保留首见号，不受影响。
+      const offsets = (working.turnOrderOffsets ??= {});
+      const turnId = turnIdOf(row);
+      const knownOffset = offsets[turnId];
+      if (knownOffset) {
+        row = { ...row, orderKey: row.orderKey + knownOffset };
+      } else if (
+        working.turnRevisions[turnId] === undefined &&
+        working.sortedRows.length > 0
+      ) {
+        const maxOrderKey =
+          working.sortedRows[working.sortedRows.length - 1].orderKey;
+        if (row.orderKey <= maxOrderKey) {
+          const offset = maxOrderKey + 1 - row.orderKey;
+          offsets[turnId] = offset;
+          row = { ...row, orderKey: row.orderKey + offset };
+        }
+      }
+    }
+    const merged = existing ? mergeRow(existing, row, "live") : row;
     if (merged !== existing) {
       working.rowsById[row.rowId] = merged;
       applySortedRowChange(working, existing, merged);
@@ -501,10 +534,16 @@ function isStaleRunningHeader(
 /**
  * 同一行的二次到达：终态是单向锁，空正文不能覆盖已有正文。
  * 其余字段以服务端最新一次 upsert 为准。
+ *
+ * orderKey 分两种合并：实时增量（live）保留首见号，避免流式期间行
+ * 搬家；快照/按轮补载（authoritative）是账本权威顺序，必须让新号
+ * 纠正旧号——否则实时小号终答与冷号思考混排时，思考会被排到终答
+ * 下面，且会话内永远纠不回来（只能刷新）。
  */
 function mergeRow(
   existing: ConversationRow,
-  incoming: ConversationRow
+  incoming: ConversationRow,
+  orderKeySource: "live" | "authoritative"
 ): ConversationRow {
   const status =
     existing.status && isTerminalRowStatus(existing.status)
@@ -535,7 +574,14 @@ function mergeRow(
     ...existing,
     ...incoming,
     status,
-    orderKey: existing.orderKey || incoming.orderKey,
+    orderKey:
+      orderKeySource === "authoritative" ||
+      // 实时增量跨 run 号段（10⁶ 区间）变化是服务端把临时号段
+      // 纠正到账本号段的 rekey，必须接受；同号段内仍保留首见号。
+      Math.floor(existing.orderKey / 1_000_000) !==
+        Math.floor(incoming.orderKey / 1_000_000)
+        ? incoming.orderKey || existing.orderKey
+        : existing.orderKey || incoming.orderKey,
     createdAt: existing.createdAt || incoming.createdAt,
     payload,
   } as ConversationRow;
@@ -651,10 +697,15 @@ export const useConversationProjectionStore =
             const existing = current?.rowsById[incoming.rowId];
             // 快照同样不能用迟到的 RUNNING 轮头覆盖已终态轮头；
             // 先走 mergeRow 的终态锁，再做未变化行复用。
-            const merged = existing ? mergeRow(existing, incoming) : incoming;
+            const merged = existing
+              ? mergeRow(existing, incoming, "authoritative")
+              : incoming;
             const row = reuseUnchangedRow(existing, merged);
             rowsById[row.rowId] = row;
-            if (row !== existing) {
+            if (
+              row !== existing ||
+              turnRevisions[turnIdOf(row)] === undefined
+            ) {
               turnRevisions[turnIdOf(row)] = nextTurnRevision();
             }
             minOrderKey = Math.min(minOrderKey, row.orderKey);
@@ -693,6 +744,8 @@ export const useConversationProjectionStore =
             sortedRows: snapshotSortedRows,
             nonTerminalRowCount: countNonTerminalRows(snapshotSortedRows),
             turnRevisions,
+            // 快照即换标尺：旧的实时平移量作废，新轮由增量防护重新判定。
+            turnOrderOffsets: {},
             hasOlder: snapshot.hasOlder,
             oldestCursor,
             latestRequestId: snapshot.latestRequestId ?? null,
@@ -746,6 +799,7 @@ export const useConversationProjectionStore =
         status: current.status,
         state: current.state,
         turnRevisions: current.turnRevisions,
+        turnOrderOffsets: current.turnOrderOffsets ?? {},
       };
       if (!applyConversationDeltaWork(working, frame, delta)) {
         return false;
@@ -764,6 +818,7 @@ export const useConversationProjectionStore =
             status: working.status,
             state: working.state,
             turnRevisions: working.turnRevisions,
+            turnOrderOffsets: working.turnOrderOffsets ?? {},
             lastAccessAt: nextAccessAt(),
           },
         });
@@ -804,6 +859,7 @@ export const useConversationProjectionStore =
         status: current.status,
         state: current.state,
         turnRevisions: current.turnRevisions,
+        turnOrderOffsets: current.turnOrderOffsets ?? {},
       };
       // 同一批次内连续 appendText 到同一行先合并文本再落行：
       // 原实现每条都拼一次全文（k 条 = k 次 O(正文) 拷贝 + k 个行对象），
@@ -868,6 +924,7 @@ export const useConversationProjectionStore =
             status: working.status,
             state: working.state,
             turnRevisions: working.turnRevisions,
+            turnOrderOffsets: working.turnOrderOffsets ?? {},
             lastAccessAt: nextAccessAt(),
           },
         });
@@ -918,6 +975,25 @@ export const useConversationProjectionStore =
             rowsById[row.rowId] = row;
             added.push(row);
             turnRevisions[turnIdOf(row)] = nextTurnRevision();
+          }
+        }
+        // 更早页与现有行不同标尺时（冷号页 vs 实时小号尾部），
+        // 整页平移到现有最小号之前，保持页内相对顺序，不让旧轮
+        // 跳到新轮后面。
+        if (added.length > 0 && current.sortedRows.length > 0) {
+          const currentMin = current.sortedRows[0].orderKey;
+          const addedMin = Math.min(...added.map((row) => row.orderKey));
+          if (addedMin >= currentMin) {
+            const addedMax = Math.max(...added.map((row) => row.orderKey));
+            const offset = currentMin - 1 - addedMax;
+            for (let index = 0; index < added.length; index += 1) {
+              const shifted = {
+                ...added[index],
+                orderKey: added[index].orderKey + offset,
+              };
+              added[index] = shifted;
+              rowsById[shifted.rowId] = shifted;
+            }
           }
         }
         // 更早页与现有行归并排序，不整表重排。
@@ -981,15 +1057,36 @@ export const useConversationProjectionStore =
         sortedRows: current.sortedRows.slice(),
         nonTerminalRowCount: current.nonTerminalRowCount,
       };
-      let changed = false;
+      // 按轮补载是权威顺序，但整轮号段可能与已入仓行不同标尺
+      // （实时小号 vs 冷号 runId×10⁶）。直接采用冷号会让这一轮
+      // 跳到后面所有轮次之后；用任一同行锚点把整批平移到现有
+      // 轮次位置，轮内相对顺序与间隔原样保留，思考仍落在终答前。
+      const normalizedRows: ConversationRow[] = [];
       for (const raw of incomingRows) {
         const incoming = normalizeConversationRow(raw);
-        if (!incoming) {
-          continue;
+        if (incoming) {
+          normalizedRows.push(incoming);
         }
+      }
+      let orderOffset = 0;
+      for (const incoming of normalizedRows) {
+        const existing = rowsById[incoming.rowId];
+        if (existing?.orderKey && incoming.orderKey) {
+          orderOffset = existing.orderKey - incoming.orderKey;
+          break;
+        }
+      }
+      let changed = false;
+      for (const normalized of normalizedRows) {
+        const incoming =
+          orderOffset === 0
+            ? normalized
+            : { ...normalized, orderKey: normalized.orderKey + orderOffset };
         const existing = rowsById[incoming.rowId];
         // 按轮补齐的旧行也不能覆盖终态轮头（mergeRow 内含终态锁）。
-        const merged = existing ? mergeRow(existing, incoming) : incoming;
+        const merged = existing
+          ? mergeRow(existing, incoming, "authoritative")
+          : incoming;
         const row = reuseUnchangedRow(existing, merged);
         if (row === existing) {
           continue;

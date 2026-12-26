@@ -303,6 +303,69 @@ describe("session connection leases", () => {
     expect(rowText(projection?.rowsById["llm:1"])).toBe("hello");
   });
 
+  it("drops a REST snapshot that returns after the SSE snapshot", async () => {
+    let resolveRest: (value: unknown) => void = () => undefined;
+    mocks.getSnapshot.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveRest = resolve;
+        })
+    );
+    acquireSessionConnection("session-1", 8);
+
+    // SSE 快照先建立纪元，REST 冷快照随后才返回：不得覆盖。
+    calls[0]?.config.handleMessage({
+      protocolVersion: "3.0",
+      frameType: "snapshot",
+      topic: "conversation",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 3,
+      sentAt: "2026-12-09T10:00:00.000Z",
+      payload: {
+        sessionId: "session-1",
+        logEpoch: "epoch-1",
+        seq: 3,
+        watermark: 3,
+        status: "RUNNING",
+        rows: [
+          {
+            rowId: "llm:1",
+            kind: "assistantText",
+            status: "RUNNING",
+            orderKey: 10,
+            payload: { text: "live" },
+          },
+        ],
+        hasOlder: false,
+      },
+    });
+    resolveRest({
+      sessionId: "session-1",
+      logEpoch: "epoch-rest",
+      seq: 1,
+      watermark: 1,
+      status: "COMPLETED",
+      rows: [
+        {
+          rowId: "llm:1",
+          kind: "assistantText",
+          status: "COMPLETED",
+          orderKey: 5_000_010,
+          payload: { text: "stale rest" },
+        },
+      ],
+      hasOlder: false,
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const projection = session("session-1");
+    expect(projection?.logEpoch).toBe("epoch-1");
+    expect(projection?.seq).toBe(3);
+    expect(rowText(projection?.rowsById["llm:1"])).toBe("live");
+  });
+
   it("coalesces consecutive deltas into one store commit", () => {
     vi.useFakeTimers();
     acquireSessionConnection("session-1", 8);

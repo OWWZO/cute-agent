@@ -269,6 +269,12 @@ function applyRestSnapshot(
       if (entry.generation !== generation) {
         return;
       }
+      // 请求发出后 SSE 快照可能已经建立纪元：迟到的 REST 冷快照
+      // 属于另一个投影实例，覆盖会把实时行截回去并混入另一套
+      // orderKey 标尺。返回时必须复查，不能只在请求前查。
+      if (store().sessions[entry.sessionId]?.logEpoch) {
+        return;
+      }
       const normalized = normalizeConversationSnapshot(snapshot);
       if (normalized) {
         store().applySnapshot(entry.sessionId, normalized);

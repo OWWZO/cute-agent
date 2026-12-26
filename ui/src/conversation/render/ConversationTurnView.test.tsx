@@ -718,6 +718,44 @@ describe("ConversationTurnView", () => {
     expect(html).not.toContain('data-conversation-row="run:req-1:final"');
   });
 
+  it("extracts the server conclusion even when reasoning sorts after it", () => {
+    // 实时/冷号混排时思考行可能暂时排在终答之后；终答身份由服务端
+    // closed + conclusionRowId 裁决，不能因不是最后一行就放弃抽取，
+    // 否则整轮退化成正文在上、思考在下。
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:req-1:header",
+        kind: "turnHeader",
+        orderKey: 1,
+        payload: {
+          title: "已收口",
+          closed: true,
+          conclusionRowId: "run:req-1:final",
+        },
+      }),
+      row({
+        rowId: "run:req-1:final",
+        kind: "assistantText",
+        orderKey: 2,
+        payload: { text: "权威结论", phase: "final" },
+      }),
+      row({
+        rowId: "llm:1:reasoning",
+        kind: "reasoning",
+        orderKey: 3,
+        payload: { text: "先想再答。" },
+      }),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={turn} sessionId="session-1" />
+    );
+
+    expect(html).toContain("conclusion-markdown");
+    expect(html).toContain("权威结论");
+    expect(html).not.toContain('data-conversation-row="run:req-1:final"');
+    expect(html).toContain("已工作");
+  });
+
   it("renders reasoning with the shared ThinkingBlock", () => {
     const [turn] = buildTurnRenderUnits([
       row({ rowId: "turn:req-1:header", kind: "turnHeader", orderKey: 1 }),

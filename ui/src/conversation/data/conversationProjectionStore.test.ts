@@ -161,6 +161,180 @@ describe("conversation projection store", () => {
     expect(state()?.rowsById["llm:1"]?.status).toBe("COMPLETED");
   });
 
+  it("keeps cold-loaded reasoning before the live final answer", () => {
+    // 实时终答是小号，后一轮也已入仓；展开轨迹补回的思考行带冷号
+    // （runId×10⁶ 量级）。补载后思考必须在终答前，且这一轮不能
+    // 跳到后一轮之后。
+    useConversationProjectionStore.getState().applySnapshot(
+      SESSION,
+      snapshot({
+        rows: [
+          row({
+            rowId: "run:run-1:final",
+            orderKey: 30,
+            status: "COMPLETED",
+            payload: { text: "final", phase: "final" },
+          }),
+          row({
+            rowId: "turn:turn-2:header",
+            kind: "turnHeader",
+            turnId: "turn-2",
+            runId: "run-2",
+            orderKey: 40,
+            payload: { title: "next" },
+          }),
+        ],
+      })
+    );
+
+    useConversationProjectionStore.getState().mergeRows(SESSION, [
+      row({
+        rowId: "llm:1:reasoning",
+        kind: "reasoning",
+        orderKey: 5_000_005,
+        status: "COMPLETED",
+        payload: { text: "thinking" },
+      }),
+      row({
+        rowId: "run:run-1:final",
+        orderKey: 5_000_010,
+        status: "COMPLETED",
+        payload: { text: "final", phase: "final" },
+      }),
+    ]);
+
+    expect(state()?.sortedRows.map((item) => item.rowId)).toEqual([
+      "llm:1:reasoning",
+      "run:run-1:final",
+      "turn:turn-2:header",
+    ]);
+  });
+
+  it("lets an authoritative snapshot correct live order keys", () => {
+    useConversationProjectionStore.getState().applySnapshot(
+      SESSION,
+      snapshot({
+        rows: [
+          row({
+            rowId: "run:run-1:final",
+            orderKey: 30,
+            status: "COMPLETED",
+            payload: { text: "final", phase: "final" },
+          }),
+        ],
+      })
+    );
+
+    useConversationProjectionStore.getState().applySnapshot(
+      SESSION,
+      snapshot({
+        logEpoch: "epoch-2",
+        seq: 2,
+        watermark: 2,
+        rows: [
+          row({
+            rowId: "llm:1:reasoning",
+            kind: "reasoning",
+            orderKey: 5_000_005,
+            status: "COMPLETED",
+            payload: { text: "thinking" },
+          }),
+          row({
+            rowId: "run:run-1:final",
+            orderKey: 5_000_010,
+            status: "COMPLETED",
+            payload: { text: "final", phase: "final" },
+          }),
+        ],
+      })
+    );
+
+    expect(state()?.rowsById["run:run-1:final"]?.orderKey).toBe(5_000_010);
+    expect(state()?.sortedRows.map((item) => item.rowId)).toEqual([
+      "llm:1:reasoning",
+      "run:run-1:final",
+    ]);
+  });
+
+  it("does not let a new turn jump above cold snapshot rows", () => {
+    // 快照已换成冷号标尺后，新轮实时增量仍可能是小号：
+    // 整轮平移到现有最大值之后，而不是排到旧轮上面。
+    useConversationProjectionStore.getState().applySnapshot(
+      SESSION,
+      snapshot({
+        rows: [
+          row({
+            rowId: "run:run-1:final",
+            orderKey: 5_000_010,
+            status: "COMPLETED",
+            payload: { text: "final", phase: "final" },
+          }),
+        ],
+      })
+    );
+
+    const store = useConversationProjectionStore.getState();
+    expect(
+      store.applyDelta(SESSION, frame(3), {
+        op: "upsertRow",
+        row: row({
+          rowId: "turn:turn-2:header",
+          kind: "turnHeader",
+          turnId: "turn-2",
+          runId: "run-2",
+          orderKey: 5,
+          payload: { title: "next" },
+        }),
+      })
+    ).toBe(true);
+    expect(
+      store.applyDelta(SESSION, frame(4), {
+        op: "upsertRow",
+        row: row({
+          rowId: "llm:2",
+          turnId: "turn-2",
+          runId: "run-2",
+          orderKey: 6,
+          payload: { text: "next answer" },
+        }),
+      })
+    ).toBe(true);
+
+    expect(state()?.sortedRows.map((item) => item.rowId)).toEqual([
+      "run:run-1:final",
+      "turn:turn-2:header",
+      "llm:2",
+    ]);
+  });
+
+  it("accepts a live rekey when the order key crosses a run range", () => {
+    useConversationProjectionStore.getState().applySnapshot(
+      SESSION,
+      snapshot({
+        rows: [
+          row({
+            rowId: "run:run-1:final",
+            orderKey: 30,
+            status: "COMPLETED",
+            payload: { text: "final", phase: "final" },
+          }),
+        ],
+      })
+    );
+
+    useConversationProjectionStore.getState().applyDelta(SESSION, frame(3), {
+      op: "upsertRow",
+      row: row({
+        rowId: "run:run-1:final",
+        orderKey: 5_000_010,
+        status: "COMPLETED",
+        payload: { text: "final", phase: "final" },
+      }),
+    });
+
+    expect(state()?.rowsById["run:run-1:final"]?.orderKey).toBe(5_000_010);
+  });
+
   it("keeps roster and background works when merging or prepending rows", () => {
     const sessionState = {
       subagents: {
