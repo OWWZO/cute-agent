@@ -977,7 +977,7 @@ function AgentPage() {
           </div>
         </header>
 
-        <div role="tablist" aria-label={l("接入方式", "Ways to connect")} className="mt-8 grid grid-cols-2 gap-2.5 hs-sm:gap-3 2xl:grid-cols-4">
+        <div role="tablist" aria-label={l("接入方式", "Ways to connect")} className="mt-8 grid grid-cols-2 gap-2.5 hs-sm:gap-3 hs-2xl:grid-cols-4">
           {TRACKS.map((w) => {
             const on = w.key === tab;
             return (

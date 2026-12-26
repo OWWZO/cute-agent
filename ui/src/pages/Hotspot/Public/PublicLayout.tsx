@@ -36,7 +36,7 @@ function ShellFrame() {
           data-local-path={localPath}
           className="min-w-0 flex-1 pb-[calc(72px+env(safe-area-inset-bottom))] outline-none hs-lg:px-5 hs-lg:pb-[72px] hs-lg:pt-6 hs-wide:px-7"
         >
-          <div className="mx-auto w-full max-w-[640px] px-[var(--gutter)] hs-lg:max-w-[var(--page-max-wide)] hs-lg:px-0">
+          <div className="mx-auto w-full max-w-[640px] pl-[var(--gutter-l)] pr-[var(--gutter-r)] hs-lg:max-w-[var(--page-max-wide)] hs-lg:px-0">
             <Outlet />
           </div>
         </main>

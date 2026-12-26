@@ -16,7 +16,7 @@ import { IconCheck, IconChevronDown, IconChevronRight, IconClose } from "./icons
 
 export function ReadingLayout({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
-    <div className="mx-auto grid max-w-[var(--page-max-reading)] gap-8 pb-14 pt-5 hs-lg:pt-0 hs-side:grid-cols-[minmax(0,1fr)_300px] hs-side:gap-10 2xl:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="mx-auto grid max-w-[var(--page-max-reading)] gap-8 pb-14 pt-5 hs-lg:pt-0 hs-side:grid-cols-[minmax(0,1fr)_300px] hs-side:gap-10 hs-2xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="min-w-0">{children}</div>
       {aside && (
         <aside className="min-w-0 space-y-4 hs-side:sticky hs-side:top-6 hs-side:self-start">{aside}</aside>
@@ -37,8 +37,8 @@ export function ArticleLayout({
   const [leftRail, leftOverscroll] = useContainedScroll<HTMLDivElement>();
   const [rightRail, rightOverscroll] = useContainedScroll<HTMLDivElement>();
   return (
-    <div className="mx-auto grid max-w-[var(--page-max-reading)] grid-cols-[minmax(0,1fr)] hs-side:grid-cols-[minmax(0,1fr)_240px] hs-side:gap-x-12 2xl:grid-cols-[minmax(200px,1fr)_minmax(0,760px)_minmax(200px,1fr)] 2xl:gap-x-12">
-      <aside className="hidden 2xl:block">
+    <div className="mx-auto grid max-w-[var(--page-max-reading)] grid-cols-[minmax(0,1fr)] hs-side:grid-cols-[minmax(0,1fr)_240px] hs-side:gap-x-12 hs-2xl:grid-cols-[minmax(200px,1fr)_minmax(0,760px)_minmax(200px,1fr)] hs-2xl:gap-x-12">
+      <aside className="hidden hs-2xl:block">
         <div
           ref={leftRail}
           data-scroll-top=""

@@ -589,7 +589,7 @@ export function MorePage() {
       <h1 data-page-title="" className="pt-3 text-ui-heading-lg font-semibold leading-[1.3] text-ink hs-lg:pt-1">
         {l("我的", "Me")}
       </h1>
-      <div className="mt-6 grid grid-cols-1 gap-6 hs-wide:grid-cols-2 2xl:grid-cols-3">
+      <div className="mt-6 grid grid-cols-1 gap-6 hs-wide:grid-cols-2 hs-2xl:grid-cols-3">
         <MoreGroup title={l("我的内容", "My content")}>
           <MoreRow
             to={to("/starred")}
@@ -707,7 +707,7 @@ function CopyPage({
     ],
   ];
   const left = (
-    <div className="hidden 2xl:block">
+    <div className="hidden hs-2xl:block">
       <dl className="space-y-4">
         {facts.map(([k, v]) => (
           <div key={k}>
@@ -747,7 +747,7 @@ function CopyPage({
             {title}
           </h1>
           <p className="mt-3 max-w-[38em] text-ui-body leading-[1.85] text-ink-3">{intro}</p>
-          <dl className="mt-6 grid grid-cols-3 gap-3 rounded-card border border-line bg-surface p-4 2xl:hidden">
+          <dl className="mt-6 grid grid-cols-3 gap-3 rounded-card border border-line bg-surface p-4 hs-2xl:hidden">
             {facts.map(([k, v]) => (
               <div key={k} className="min-w-0">
                 <dt className="text-ui-caption-sm font-semibold text-ink-4">{k}</dt>

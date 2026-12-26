@@ -24,6 +24,7 @@
 @custom-variant hs-max-wide (@media (max-width: 940px));
 @custom-variant hs-side (@media (min-width: 1176px));
 @custom-variant hs-max-side (@media (max-width: 1175px));
+@custom-variant hs-2xl (@media (min-width: 1536px));
 @custom-variant hs-touch (@media (hover: none));
 @custom-variant hs-short (@media (max-height: 700px));
 @custom-variant hs-dark (&:where(.hotspot-scope[data-hotspot-theme="dark"], .hotspot-scope[data-hotspot-theme="dark"] *));

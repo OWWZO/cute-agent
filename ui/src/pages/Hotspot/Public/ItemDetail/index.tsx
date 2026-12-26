@@ -583,13 +583,13 @@ function ItemView({ item, original }: { item: SiteItemDetail; original: boolean 
           <>
             {actions}
             {notes}
-            <div className="flex min-h-0 flex-col space-y-8 2xl:hidden">{outline}</div>
+            <div className="flex min-h-0 flex-col space-y-8 hs-2xl:hidden">{outline}</div>
           </>
         }
       >
         {/* Between hs-lg and 2xl the left rail is hidden: 返回 stays at the top while reading.
             Below hs-side the right rail is hidden too, and its actions/outline join 返回. */}
-        <div className="sticky top-0 z-20 -mx-2 hidden items-center justify-between gap-3 bg-bg/95 px-2 py-1.5 backdrop-blur hs-lg:flex 2xl:hidden">
+        <div className="sticky top-0 z-20 -mx-2 hidden items-center justify-between gap-3 bg-bg/95 px-2 py-1.5 backdrop-blur hs-lg:flex hs-2xl:hidden">
           {backButton}
           <div className="flex items-center gap-1 hs-side:hidden">
             {showOutline && (
@@ -607,8 +607,8 @@ function ItemView({ item, original }: { item: SiteItemDetail; original: boolean 
             {moreMenu}
           </div>
         </div>
-        <article className="pb-6 pt-3 hs-lg:pt-2 2xl:pt-1">
-          <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-ui-label text-ink-3 2xl:hidden ${isPost ? "" : "mb-3"}`}>
+        <article className="pb-6 pt-3 hs-lg:pt-2 hs-2xl:pt-1">
+          <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-ui-label text-ink-3 hs-2xl:hidden ${isPost ? "" : "mb-3"}`}>
             <span className="font-semibold text-ink-2">{isX ? x.authorName : item.source.name}</span>
             {isX && <span>· {x.handle ? `@${x.handle} · ` : ""}X</span>}
             {byline && <span>· {byline}</span>}
