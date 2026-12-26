@@ -31,8 +31,8 @@ public class HotspotScoringService {
         this.industry = industry;
     }
 
-    public PrefilterResult prefilter(Article article) {
-        String user = material(article);
+    public PrefilterResult prefilter(Article article, Source source) {
+        String user = HotspotPromptFormat.prefilterUser(article, source);
         HotspotModelPort.ModelCompletion completion = modelPort.complete(
                 HotspotModelPort.ModelRequest.builder()
                         .logicalKey("prefilter:" + article.getId() + ":" + article.getRevision())
@@ -61,7 +61,7 @@ public class HotspotScoringService {
         if (threshold == null) {
             return null;
         }
-        String input = scoreInput(article);
+        String input = HotspotPromptFormat.buildScoreInput(article);
         String systemPrompt = industry.renderPrompt("selection-score", Map.of());
         String promptVersion = industry.promptVersion("selection-score");
         List<Integer> values = new ArrayList<>();
@@ -100,30 +100,6 @@ public class HotspotScoringService {
                 .selected(selected)
                 .receiptIds(receipts)
                 .build();
-    }
-
-    private static String material(Article article) {
-        StringBuilder out = new StringBuilder();
-        out.append("【标题】\n").append(article.getTitle() == null ? "" : article.getTitle());
-        JSONObject post = article.getXPost() == null ? null : HotspotJson.payload(article.getXPost());
-        if (post != null) {
-            out.append("\n\n【正文】\n").append(post.getString("text"));
-            JSONObject quoted = post.getJSONObject("quoted");
-            if (quoted != null && quoted.getString("text") != null) {
-                out.append("\n\n【引用】\n").append(quoted.getString("text"));
-            }
-        } else {
-            String body = article.getBodyText() != null && !article.getBodyText().isBlank()
-                    ? article.getBodyText() : article.getExcerpt();
-            if (body != null && !body.isBlank()) {
-                out.append("\n\n【正文】\n").append(HotspotJson.truncate(body, 20_000));
-            }
-        }
-        return out.toString();
-    }
-
-    private static String scoreInput(Article article) {
-        return material(article) + "\n\n请按系统规则评分，只输出 attentionScore。";
     }
 
     private static Relevance parseRelevance(String raw) {

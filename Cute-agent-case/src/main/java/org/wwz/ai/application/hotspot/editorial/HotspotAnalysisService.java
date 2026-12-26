@@ -68,7 +68,7 @@ public class HotspotAnalysisService {
         }
         Source source = sourceRepository.findById(article.getSourceId()).orElse(null);
         try {
-            HotspotScoringService.PrefilterResult prefilter = scoringService.prefilter(article);
+            HotspotScoringService.PrefilterResult prefilter = scoringService.prefilter(article, source);
             if (prefilter.getRelevance() == Relevance.BLOCK) {
                 List<Long> receipts = new ArrayList<>();
                 if (prefilter.getReceiptId() != null) {
@@ -99,7 +99,8 @@ public class HotspotAnalysisService {
                     article, source, prefilter.getRelevance());
             boolean selected = score != null && score.isSelected();
             int displayScore = score == null ? 0 : score.getDisplayScore();
-            HotspotWritingService.WritingResult writing = writingService.write(article, selected, displayScore);
+            HotspotWritingService.WritingResult writing = writingService.write(
+                    article, source, selected, displayScore);
 
             LinkedHashSet<Long> receipts = new LinkedHashSet<>();
             if (prefilter.getReceiptId() != null) {
