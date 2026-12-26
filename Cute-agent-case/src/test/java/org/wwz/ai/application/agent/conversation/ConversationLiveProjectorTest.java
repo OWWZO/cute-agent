@@ -68,6 +68,38 @@ public class ConversationLiveProjectorTest {
     }
 
     @Test
+    public void provisionalOrderBaseIsRekeyedWhenLedgerBaseArrives() {
+        SessionProjection projection = SessionProjection.rebuild(
+                "session-1", List.of(), false, ConversationRowStatus.RUNNING, null);
+        java.util.concurrent.atomic.AtomicReference<Long> base =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        ConversationLiveProjector projector = new ConversationLiveProjector(
+                "session-1", projection, null, null, runId -> base.get());
+
+        projector.onFrame(frame("req-1", 1, "agent_stream", "hello ",
+                false, "running", "写个文件"));
+        long provisionalHeaderKey =
+                projection.row("turn:req-1:header").getOrderKey();
+        Assert.assertTrue(provisionalHeaderKey < 5_000_000L);
+
+        base.set(5_000_000L);
+        List<ConversationDelta> deltas = projector.onFrame(
+                frame("req-1", 2, "agent_stream", "world",
+                        false, "running", "写个文件"));
+
+        Assert.assertEquals(4_999_998L,
+                projection.row("turn:req-1:header").getOrderKey());
+        Assert.assertEquals(4_999_999L,
+                projection.row("turn:req-1").getOrderKey());
+        Assert.assertTrue(projection.row("llm:1").getOrderKey() >= 5_000_000L);
+        Assert.assertTrue(deltas.stream().anyMatch(delta ->
+                ConversationDelta.OP_UPSERT_ROW.equals(delta.getOp())
+                        && delta.getRow() != null
+                        && "turn:req-1:header".equals(delta.getRow().getRowId())
+                        && delta.getRow().getOrderKey() == 4_999_998L));
+    }
+
+    @Test
     public void streamingTextAppendsToTheSameRow() {
         Fixture fixture = new Fixture();
         fixture.projector.onFrame(

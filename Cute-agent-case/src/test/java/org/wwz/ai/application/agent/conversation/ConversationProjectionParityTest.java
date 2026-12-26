@@ -19,13 +19,15 @@ import java.util.Set;
 /**
  * 同一份 run 事实必须让实时增量与冷回放得到相同的展示身份。
  *
- * <p>这里不比较时间戳和 orderKey 的绝对值：实时用挂钟，冷回放用账本时间；
- * 但 rowId、kind、status、正文、工具身份和子 Agent 身份必须逐字段一致。</p>
+ * <p>这里不比较时间戳；orderKey 比较相对顺序与号段：实时与冷回放
+ * 共用 run 数据库 id×10⁶ 号段，混排时顺序必须一致。rowId、kind、
+ * status、正文、工具身份和子 Agent 身份必须逐字段一致。</p>
  */
 public class ConversationProjectionParityTest {
 
     private static final Set<ConversationRowKind> DISPLAY_KINDS = Set.of(
             ConversationRowKind.ASSISTANT_TEXT,
+            ConversationRowKind.REASONING,
             ConversationRowKind.TOOL_CALL,
             ConversationRowKind.SUBAGENT
     );
@@ -70,6 +72,88 @@ public class ConversationProjectionParityTest {
     }
 
     @Test
+    public void reasoningToolFinalOrderMatchesBetweenLiveAndCold() {
+        SessionProjection projection = SessionProjection.rebuild(
+                "session-1", List.of(), false, ConversationRowStatus.RUNNING, null);
+        ConversationLiveProjector live = new ConversationLiveProjector(
+                "session-1", projection, null, null, runId -> 5_000_000L);
+
+        live.onFrame(reasoningFrame("req-1", 1, "先想"));
+        live.onFrame(toolFrame("req-1", 2, "tool_call", Map.of(
+                "toolCallId", "call-1",
+                "toolName", "Read",
+                "argumentsRaw", "{\"file_path\":\"a.txt\"}"
+        ), "running", "读文件"));
+        live.onFrame(toolFrame("req-1", 3, "tool_result", Map.of(
+                "toolCallId", "call-1",
+                "toolName", "Read",
+                "toolResult", "ok"
+        ), "success", "读文件"));
+        live.onFrame(frame("req-1", 4, "result", "done", true, "success", "读文件"));
+
+        List<ConversationRow> cold = ConversationRowNormalizer.normalize(
+                ConversationRowMapper.mapRun("req-1", runWithDbId(5L), List.of(
+                        item("llm:1:reasoning", "REASONING", "COMPLETED",
+                                reasoningEventData("先想"), "先想"),
+                        item("tool:call-1", "TOOL_CALL", "COMPLETED",
+                                eventData("tool_result", Map.of(
+                                        "toolCallId", "call-1",
+                                        "toolName", "Read",
+                                        "toolResult", "ok"
+                                )), null),
+                        item("run:req-1:final", "ASSISTANT_MESSAGE", "COMPLETED",
+                                eventData("result", "done"), "done")
+                )));
+
+        assertDisplayParity(projection.rows(), cold);
+        assertSameRelativeOrder(projection.rows(), cold);
+        // 轮头/用户输入占 base-2/base-1，内容行全部落在同一号段内。
+        Assert.assertEquals(4_999_998L,
+                projection.row("turn:req-1:header").getOrderKey());
+        Assert.assertEquals(4_999_999L,
+                projection.row("turn:req-1").getOrderKey());
+        for (ConversationRow row : projection.rows()) {
+            if (DISPLAY_KINDS.contains(row.getKind())) {
+                Assert.assertTrue(row.getRowId(),
+                        row.getOrderKey() >= 5_000_000L
+                                && row.getOrderKey() < 6_000_000L);
+            }
+        }
+    }
+
+    @Test
+    public void toolBeforeReasoningInSameChunkKeepsArrivalOrder() {
+        SessionProjection projection = SessionProjection.rebuild(
+                "session-1", List.of(), false, ConversationRowStatus.RUNNING, null);
+        ConversationLiveProjector live = new ConversationLiveProjector(
+                "session-1", projection, null, null, runId -> 5_000_000L);
+
+        // 同一 chunk 工具 delta 先于思考发出：顺序按首见，不按类型硬排。
+        live.onFrame(toolFrame("req-1", 1, "tool_call", Map.of(
+                "toolCallId", "call-1",
+                "toolName", "Read",
+                "argumentsRaw", "{\"file_path\":\"a.txt\"}"
+        ), "running", "读文件"));
+        live.onFrame(reasoningFrame("req-1", 2, "后想"));
+        live.onFrame(frame("req-1", 3, "result", "done", true, "success", "读文件"));
+
+        List<ConversationRow> cold = ConversationRowNormalizer.normalize(
+                ConversationRowMapper.mapRun("req-1", runWithDbId(5L), List.of(
+                        item("tool:call-1", "TOOL_CALL", "COMPLETED",
+                                eventData("tool_call", Map.of(
+                                        "toolCallId", "call-1",
+                                        "toolName", "Read"
+                                )), null),
+                        item("llm:1:reasoning", "REASONING", "COMPLETED",
+                                reasoningEventData("后想"), "后想"),
+                        item("run:req-1:final", "ASSISTANT_MESSAGE", "COMPLETED",
+                                eventData("result", "done"), "done")
+                )));
+
+        assertSameRelativeOrder(projection.rows(), cold);
+    }
+
+    @Test
     public void subagentIdentityMatchesBetweenLiveAndCold() {
         SessionProjection projection = SessionProjection.rebuild(
                 "session-1", List.of(), false, ConversationRowStatus.RUNNING, null);
@@ -96,6 +180,23 @@ public class ConversationProjectionParityTest {
                 )));
 
         assertDisplayParity(projection.rows(), cold);
+    }
+
+    private void assertSameRelativeOrder(List<ConversationRow> live,
+                                         List<ConversationRow> cold) {
+        List<String> liveOrder = live.stream()
+                .filter(row -> DISPLAY_KINDS.contains(row.getKind()))
+                .sorted(java.util.Comparator.comparingLong(
+                        ConversationRow::getOrderKey))
+                .map(ConversationRow::getRowId)
+                .toList();
+        List<String> coldOrder = cold.stream()
+                .filter(row -> DISPLAY_KINDS.contains(row.getKind()))
+                .sorted(java.util.Comparator.comparingLong(
+                        ConversationRow::getOrderKey))
+                .map(ConversationRow::getRowId)
+                .toList();
+        Assert.assertEquals(coldOrder, liveOrder);
     }
 
     private void assertDisplayParity(List<ConversationRow> live,
@@ -142,6 +243,30 @@ public class ConversationProjectionParityTest {
 
     private DialogueRunView run() {
         return run(ExecutionLedgerConstants.STATUS_SUCCESS);
+    }
+
+    private DialogueRunView runWithDbId(long dbId) {
+        DialogueRunView run = run();
+        run.setId(dbId);
+        return run;
+    }
+
+    private Map<String, Object> reasoningEventData(String text) {
+        Map<String, Object> task = new LinkedHashMap<>();
+        task.put("messageType", "llm_reasoning");
+        task.put("llmInvocationId", "1");
+        task.put("reasoningContent", text);
+        return eventData("llm_reasoning", task);
+    }
+
+    private AgentSessionStreamFrame reasoningFrame(String runId,
+                                                   long seq,
+                                                   String text) {
+        Map<String, Object> task = new LinkedHashMap<>();
+        task.put("messageType", "llm_reasoning");
+        task.put("llmInvocationId", "1");
+        task.put("reasoningContent", text);
+        return frame(runId, seq, "llm_reasoning", task, false, "running", "读文件");
     }
 
     private DialogueRunView run(int status) {

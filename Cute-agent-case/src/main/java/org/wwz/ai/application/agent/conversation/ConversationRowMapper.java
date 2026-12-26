@@ -488,10 +488,24 @@ public final class ConversationRowMapper {
         return isLegacyIndexOnlyToolName(resolved.text("toolName"));
     }
 
-    private static long orderBase(DialogueRunView run) {
-        Long id = run == null ? null : run.getId();
+    /**
+     * run 数据库 id → 排序号段基址。冷回放与实时投影共用同一公式：
+     * {@code orderKey = runDbId × 10⁶ + run 内位置}，轮头/用户输入
+     * 占用 {@code base-2/base-1}。两条链路同尺，混排才不会错序。
+     *
+     * @return 基址；id 无效时返回 0（调用方走临时号段兜底）
+     */
+    static long orderBaseForRunDbId(Long id) {
         if (id != null && id > 0 && id < Long.MAX_VALUE / ORDER_KEY_RUN_WIDTH) {
             return id * ORDER_KEY_RUN_WIDTH;
+        }
+        return 0L;
+    }
+
+    static long orderBase(DialogueRunView run) {
+        long base = orderBaseForRunDbId(run == null ? null : run.getId());
+        if (base > 0) {
+            return base;
         }
         LocalDateTime startedAt = run == null ? null : run.getStartedAt();
         return startedAt == null

@@ -54,6 +54,13 @@ public final class ConversationLiveProjector {
      * {@code resume_} 前缀，不能再把请求 ID 形状当成轮次事实。
      */
     private final Function<String, String> turnIdResolver;
+    /**
+     * run 数据库 id 号段基址（runDbId×10⁶），与冷回放同一公式。
+     * 实时行不再用到达顺序流水号，否则与冷号混排必然错序。
+     */
+    private final Function<String, Long> runOrderBaseResolver;
+    private final Map<String, Long> runOrderBases = new HashMap<>();
+    private final Set<String> provisionalOrderBaseRuns = new HashSet<>();
     private final Set<String> initializedTurns = new HashSet<>();
     /** run_wake 是控制帧，但它的来源语义要留给后续内容帧建轮次头。 */
     private final Map<String, String> runKinds = new HashMap<>();
@@ -76,10 +83,19 @@ public final class ConversationLiveProjector {
                                      SessionProjection projection,
                                      Function<String, String> runPromptResolver,
                                      Function<String, String> turnIdResolver) {
+        this(sessionId, projection, runPromptResolver, turnIdResolver, null);
+    }
+
+    public ConversationLiveProjector(String sessionId,
+                                     SessionProjection projection,
+                                     Function<String, String> runPromptResolver,
+                                     Function<String, String> turnIdResolver,
+                                     Function<String, Long> runOrderBaseResolver) {
         this.sessionId = sessionId;
         this.projection = projection;
         this.runPromptResolver = runPromptResolver;
         this.turnIdResolver = turnIdResolver;
+        this.runOrderBaseResolver = runOrderBaseResolver;
         // 从已有行恢复游标：mid-run 连接时第一帧不能把已经落好的轮次
         // 当成“新的一轮”再生成一份 turnHeader/userInput。
         List<ConversationRow> rows = projection.rows();
@@ -218,6 +234,8 @@ public final class ConversationLiveProjector {
         }
 
         List<ConversationDelta> deltas = new ArrayList<>();
+        // 临时号段的 run 每帧重试账本基址，查到即整轮平移纠正。
+        orderBase(runId, deltas);
         deltas.addAll(ensureTurn(runId, frame));
         // 轮次头是实时创建的唯一“轮级状态”载体；run 收口时必须同步收敛，
         // 否则前端会一直显示“已工作 X”，即使所有工具和正文都已经结束。
@@ -251,13 +269,19 @@ public final class ConversationLiveProjector {
                     runId,
                     sessionId,
                     runStatus(frame),
-                    projection.reserveOrderKey(),
+                    0L,
                     java.time.Instant.now().toString(),
                     item
             );
             if (row == null) {
                 return deltas;
             }
+            // 只给新行分配 run 号段内位置；已有行更新保留首见号，
+            // 流式帧再多也不会把位置号段耗穿。
+            ConversationRow existingRow = projection.row(row.getRowId());
+            row.setOrderKey(existingRow != null
+                    ? existingRow.getOrderKey()
+                    : projection.reserveOrderKey(runId, orderBase(runId, deltas)));
             if (row.getKind() == ConversationRowKind.ASSISTANT_TEXT
                     && StringUtils.isBlank(text(row))) {
                 // 终态帧常常只带状态、不带正文；正文已经在流式帧里进过行集合。
@@ -321,11 +345,14 @@ public final class ConversationLiveProjector {
         // 冷快照已经生成过这一轮的头部时，实时帧只允许补缺失的用户输入，
         // 不允许用“新一轮/空 query”覆盖账本里已经确定的事实。
         String headerRowId = "turn:" + currentTurnId + ":header";
-        if (projection.row(headerRowId) != null) {
+        ConversationRow existingHeader = projection.row(headerRowId);
+        if (existingHeader != null) {
             if (!backgroundResult
                     && StringUtils.isNotBlank(query)
                     && projection.row("turn:" + currentTurnId) == null) {
-                deltas.addAll(projection.upsert(userInputRow(runId, currentTurnId, query, timestamp)));
+                deltas.addAll(projection.upsert(userInputRow(
+                        runId, currentTurnId, query, timestamp,
+                        existingHeader.getOrderKey() + 1)));
             }
             return deltas;
         }
@@ -362,16 +389,53 @@ public final class ConversationLiveProjector {
                 .turnId(currentTurnId)
                 .kind(ConversationRowKind.TURN_HEADER)
                 .status(ConversationRowStatus.RUNNING)
-                .orderKey(projection.reserveOrderKey())
+                .orderKey(orderBase(runId, deltas) - 2)
                 .createdAt(timestamp)
                 .updatedAt(timestamp)
                 .payload(headerPayload)
                 .build()));
 
         if (!backgroundResult && StringUtils.isNotBlank(query)) {
-            deltas.addAll(projection.upsert(userInputRow(runId, currentTurnId, query, timestamp)));
+            deltas.addAll(projection.upsert(userInputRow(
+                    runId, currentTurnId, query, timestamp,
+                    orderBase(runId, deltas) - 1)));
         }
         return deltas;
+    }
+
+    /**
+     * run 的排序号段基址：优先账本数据库 id 公式（与冷回放同尺）；
+     * 查不到时先用临时号段（现有最大值下一号段），后续帧查到真实
+     * 基址再整轮平移纠正并广播 rekey 增量。
+     */
+    private long orderBase(String runId, List<ConversationDelta> deltas) {
+        Long cached = runOrderBases.get(runId);
+        if (cached != null && !provisionalOrderBaseRuns.contains(runId)) {
+            return cached;
+        }
+        Long resolved = null;
+        if (runOrderBaseResolver != null) {
+            try {
+                resolved = runOrderBaseResolver.apply(runId);
+            } catch (RuntimeException e) {
+                log.warn("实时投影回读 run 排序基址失败，先用临时号段: sessionId={} runId={}",
+                        sessionId, runId, e);
+            }
+        }
+        if (resolved != null && resolved > 0) {
+            if (cached != null && provisionalOrderBaseRuns.remove(runId)) {
+                deltas.addAll(projection.rekeyRunRows(runId, cached, resolved));
+            }
+            runOrderBases.put(runId, resolved);
+            return resolved;
+        }
+        if (cached != null) {
+            return cached;
+        }
+        long provisional = projection.provisionalOrderBase();
+        runOrderBases.put(runId, provisional);
+        provisionalOrderBaseRuns.add(runId);
+        return provisional;
     }
 
     /** 续跑 run 开始：把轮次头从上一段终态重新打开，并追加一段工作区间。 */
@@ -559,7 +623,8 @@ public final class ConversationLiveProjector {
             return List.of();
         }
         String headerRowId = "turn:" + currentTurnId + ":header";
-        if (projection.row(headerRowId) == null
+        ConversationRow header = projection.row(headerRowId);
+        if (header == null
                 || projection.row("turn:" + currentTurnId) != null) {
             return List.of();
         }
@@ -567,7 +632,8 @@ public final class ConversationLiveProjector {
                 currentRunId,
                 currentTurnId,
                 query,
-                java.time.Instant.now().toString()
+                java.time.Instant.now().toString(),
+                header.getOrderKey() + 1
         ));
     }
 
@@ -672,7 +738,8 @@ public final class ConversationLiveProjector {
     private ConversationRow userInputRow(String runId,
                                          String turnId,
                                          String query,
-                                         String timestamp) {
+                                         String timestamp,
+                                         long orderKey) {
         Map<String, Object> inputPayload = new LinkedHashMap<>();
         inputPayload.put("text", query);
         inputPayload.put("attachments", List.of());
@@ -686,7 +753,7 @@ public final class ConversationLiveProjector {
                 .turnId(turnId)
                 .kind(ConversationRowKind.USER_INPUT)
                 .status(ConversationRowStatus.COMPLETED)
-                .orderKey(projection.reserveOrderKey())
+                .orderKey(orderKey)
                 .createdAt(timestamp)
                 .updatedAt(timestamp)
                 .payload(inputPayload)

@@ -629,7 +629,8 @@ public class SessionProjectionService {
                 sessionId,
                 projection,
                 executionLedgerQueryService::queryRunPrompt,
-                this::resolveRunTurnId
+                this::resolveRunTurnId,
+                this::resolveRunOrderBase
         );
         LiveSession session = new LiveSession(sessionId, projection, projector);
         try {
@@ -1260,6 +1261,26 @@ public class SessionProjectionService {
     }
 
     /**
+     * 实时行的排序号段基址与冷回放共用账本 run 数据库 id 公式。
+     * run 在派发前已落库，首帧即可查到；查不到返回 null，投影器
+     * 先用临时号段、后续帧再纠正。
+     */
+    private Long resolveRunOrderBase(String requestId) {
+        if (StringUtils.isBlank(requestId)) {
+            return null;
+        }
+        try {
+            DialogueRunView run = executionLedgerQueryService.queryRunSummary(requestId);
+            long base = ConversationRowMapper.orderBaseForRunDbId(
+                    run == null ? null : run.getId());
+            return base > 0 ? base : null;
+        } catch (RuntimeException e) {
+            log.warn("会话投影回读 run 排序基址失败: requestId={}", requestId, e);
+            return null;
+        }
+    }
+
+    /**
      * 每个用户可见轮次一行 turnHeader + 一行 userInput。
      * 续跑 run 共享同一 turnId，因此不会重复生成用户输入。
      */
@@ -1273,7 +1294,7 @@ public class SessionProjectionService {
         DialogueRunView latestRun = turnRuns.get(turnRuns.size() - 1);
         ConversationRowStatus turnStatus =
                 ConversationRowStatus.fromRunStatus(latestRun.getStatus());
-        long base = orderBase(turnRun);
+        long base = ConversationRowMapper.orderBase(turnRun);
         LocalDateTime turnTime = turnRun.getStartedAt() != null
                 ? turnRun.getStartedAt()
                 : turnRun.getCreateTime();
@@ -1744,15 +1765,6 @@ public class SessionProjectionService {
         return Integer.toHexString(String.valueOf(payload).hashCode());
     }
 
-    private long orderBase(DialogueRunView run) {
-        Long id = run == null ? null : run.getId();
-        if (id != null && id > 0 && id < Long.MAX_VALUE / ConversationRowMapper.ORDER_KEY_RUN_WIDTH) {
-            return id * ConversationRowMapper.ORDER_KEY_RUN_WIDTH;
-        }
-        LocalDateTime startedAt = run == null ? null : run.getStartedAt();
-        return startedAt == null ? 0L : startedAt.toInstant(java.time.ZoneOffset.UTC).toEpochMilli();
-    }
-
     private boolean isContinuation(DialogueRunView run) {
         return run != null && StringUtils.startsWith(run.getRequestId(), RESUME_REQUEST_ID_PREFIX);
     }
@@ -1956,7 +1968,8 @@ public class SessionProjectionService {
                         sessionId,
                         rebuilt,
                         executionLedgerQueryService::queryRunPrompt,
-                        SessionProjectionService.this::resolveRunTurnId
+                        SessionProjectionService.this::resolveRunTurnId,
+                        SessionProjectionService.this::resolveRunOrderBase
                 );
                 targets = new ArrayList<>(sinks);
             }

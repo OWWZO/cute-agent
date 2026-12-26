@@ -32,7 +32,11 @@ public final class SessionProjection {
     private volatile String latestRequestId;
     private final String oldestCursor;
 
-    private long nextOrderKey;
+    /** 已入仓行的最大 orderKey，用于临时号段兜底时跳到下一号段。 */
+    private long maxOrderKey;
+    /** 每个 run 已分配到的最大 orderKey；新行在 run 号段内递增。 */
+    private final java.util.Map<String, Long> maxOrderKeyByRun =
+            new java.util.HashMap<>();
     private long seq;
     private ConversationSessionState lastState;
     private List<ConversationSessionState.QueueItem> queue;
@@ -58,7 +62,7 @@ public final class SessionProjection {
             rowsById.put(row.getRowId(), row);
             maxOrderKey = Math.max(maxOrderKey, row.getOrderKey());
         }
-        this.nextOrderKey = maxOrderKey + 1;
+        this.maxOrderKey = maxOrderKey;
         this.seq = rowsById.size();
         this.hasOlder = hasOlder;
         this.status = status;
@@ -663,9 +667,68 @@ public final class SessionProjection {
                 || (value.startsWith("turn:") && value.endsWith(":header"));
     }
 
-    /** 为即将产生的行预留排序位；实时行按到达顺序单调递增。 */
-    public synchronized long reserveOrderKey() {
-        return nextOrderKey++;
+    /**
+     * 为 run 的新行预留排序位：与冷回放同一号段
+     * （{@code orderBase + run 内位置}），位置从该 run 已入仓行的
+     * 最大号之后递增。mid-run 连接时冷行已占的位置不会被复用，
+     * 新行永远排在已有行之后、下一 run 号段之前。
+     */
+    public synchronized long reserveOrderKey(String runId, long orderBase) {
+        long existingMax = maxOrderKeyByRun.computeIfAbsent(
+                StringUtils.defaultString(runId), key -> {
+                    long max = 0L;
+                    for (ConversationRow row : rowsById.values()) {
+                        if (StringUtils.equals(row.getRunId(), runId)) {
+                            max = Math.max(max, row.getOrderKey());
+                        }
+                    }
+                    return max;
+                });
+        long candidate = Math.max(existingMax + 1, orderBase + 1);
+        maxOrderKeyByRun.put(StringUtils.defaultString(runId), candidate);
+        maxOrderKey = Math.max(maxOrderKey, candidate);
+        return candidate;
+    }
+
+    /**
+     * 账本里还查不到 run 数据库 id 时的临时号段：跳到现有最大值
+     * 所在的下一号段，保证新轮不排到旧轮上面。查到真实基址后由
+     * {@link #rekeyRunRows} 整轮平移纠正。
+     */
+    public synchronized long provisionalOrderBase() {
+        return (maxOrderKey / ConversationRowMapper.ORDER_KEY_RUN_WIDTH + 1)
+                * ConversationRowMapper.ORDER_KEY_RUN_WIDTH;
+    }
+
+    /**
+     * 把临时号段的 run 行整轮平移到账本号段，返回需要广播的
+     * upsert 增量。轮头/用户输入（base-2/base-1）一并平移。
+     */
+    public synchronized List<ConversationDelta> rekeyRunRows(
+            String runId, long fromBase, long toBase) {
+        if (fromBase == toBase || StringUtils.isBlank(runId)) {
+            return List.of();
+        }
+        long shift = toBase - fromBase;
+        List<ConversationDelta> deltas = new ArrayList<>();
+        for (Map.Entry<String, ConversationRow> entry
+                : new ArrayList<>(rowsById.entrySet())) {
+            ConversationRow row = entry.getValue();
+            if (!StringUtils.equals(row.getRunId(), runId)
+                    || row.getOrderKey() < fromBase - 2
+                    || row.getOrderKey() >= fromBase
+                            + ConversationRowMapper.ORDER_KEY_RUN_WIDTH) {
+                continue;
+            }
+            ConversationRow shifted = row.toBuilder()
+                    .orderKey(row.getOrderKey() + shift)
+                    .build();
+            rowsById.put(entry.getKey(), shifted);
+            maxOrderKey = Math.max(maxOrderKey, shifted.getOrderKey());
+            maxOrderKeyByRun.merge(runId, shifted.getOrderKey(), Math::max);
+            deltas.add(delta(ConversationDelta.OP_UPSERT_ROW, shifted, null, null));
+        }
+        return deltas;
     }
 
     /**
@@ -711,7 +774,11 @@ public final class SessionProjection {
                     : List.of(delta(ConversationDelta.OP_REMOVE_ROW, null,
                             merged.getRowId(), null));
         }
-        nextOrderKey = Math.max(nextOrderKey, merged.getOrderKey() + 1);
+        maxOrderKey = Math.max(maxOrderKey, merged.getOrderKey());
+        if (StringUtils.isNotBlank(merged.getRunId())) {
+            maxOrderKeyByRun.merge(
+                    merged.getRunId(), merged.getOrderKey(), Math::max);
+        }
 
         List<ConversationDelta> deltas = new ArrayList<>(2);
         deltas.addAll(draftDeltas);
