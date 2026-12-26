@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-26
 verified_commit: working-tree
 scope: db + domain + infrastructure
 source_zread:
@@ -21,8 +21,8 @@ superseded_by:
 
 ## 证据基线
 
-- 代码基线：2026-12-23 工作区改动（B1 热点基础，未提交）
-- 核对日期：2026-12-23
+- 代码基线：2026-12-26 热点对齐工作区（分支 `hotspot/parity-fix`）
+- 核对日期：2026-12-26
 - 主要代码入口：
   - `Cute-agent-app/src/main/resources/db/schema.sql`
   - `Cute-agent-app/src/main/resources/mybatis/mapper/dialogue_session_ledger_mapper.xml`
@@ -107,6 +107,8 @@ superseded_by:
 - `hotspot_receipt` 以 `logical_key` 唯一；`pending` 超过 10 分钟会收敛为 `unknown`，`unknown` 满 30 分钟后只通过 `hotspot_receipt_attempt.auto_released` 自动放行一次，再次不明必须人工核对，不会自动重发付费请求。自定义查询通过 MyBatis-Plus 结果映射读取 `response` JSON，保证回执重放不二次包装内容。
 - `hotspot_delivery` 以 `(target_key, dedupe_key)` 唯一，发送前在 `hotspot_delivery_lease` 抢 2 分钟短租约；15 分钟仍处于 `pending` 的任务收敛为 `failed`，仍处于 `sending` 的任务收敛为 `unknown`，`unknown` 不自动重发。
 - `hotspot_setting` 额外保存运行态键：`alerts.state`（告警首次发生时间与级别）、`backup.last`、`cleanup.last`、`heartbeat.api/worker/scheduler`、`model.circuit.*`、`provider.stop.*` 以及 `discovery.push.indexNowEnabled` / `discovery.push.baiduPushEnabled` 后台覆盖；`hotspot_discovery_push_state` 保存 `indexnow.watermark` 与 `baidu-push.state`（`known`、`day`、`remain`）。
+- `hotspot_quote_translation` 保存引用帖中文翻译：`tweet_id` 唯一、`text_hash` 校验原文变化、`text_zh` 存译文、`origin` 标记来源；原文 hash 变化会失效重译。
+- `hotspot_selectbench_run` / `hotspot_selectbench_result` 保存导入的评测运行与逐案例结果；`HotspotEvaluationImportRunner` 通过 `hotspot.evaluation.import-report` 在启动时导入 AIHOT/Java 评测报告并写审计。
 - B3/B4 公开出口与公开阅读站不新增表：HTTP API、站点 API、RSS、Agent Markdown、MCP、sitemap 与媒体出口统一读取 `hotspot_publication` 等公开投影；`hotspot_selected_ledger` / `hotspot_selected_state` 提供精选快照和增量同步；`hotspot_cache_version` 驱动 `HotspotReadCache` 和 `HotspotResponseCache` 按 scope 失效。
 - B5 后台管理不新增表：信源编辑复用 `hotspot_source`，运行诊断复用 `hotspot_job` / `hotspot_job_run`，人工纠正写 `hotspot_editorial_override` / `hotspot_grouping_override` / `hotspot_fact_article`，预算、模型、通知和审计分别复用 `hotspot_budget`、`hotspot_setting`、`hotspot_notify_target` 与 `hotspot_audit_log`。
 - B6 读者个性化与反馈沿用 B5 的表：`hotspot_feedback` 存反馈、`status`（`new/triaged/replied/resolved/spam`）、`kind` 与 `screenshot_key`（指向 `hotspot.media.cache-dir/feedback/` 文件名）；`hotspot_feedback_ban` 存临时/永久封禁；`hotspot_feedback_submission_state` 的 `attempts`/`submissions` JSON 列在行锁事务内维护每小时尝试次数、已保存条目指纹和重试去重，`expires_at` 供过期清理。

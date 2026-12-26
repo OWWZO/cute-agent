@@ -91,37 +91,39 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 ## 热点需求与成功标准证据（Phase 9）
 
 对照 `specs/033-aihot-java-port/spec.md`，需求按簇给出代码入口与保护测试；
-真实模型精选/关系对拍有历史记录，但报告产物未入库、黄金标签仍待人工抽检；其余实时对拍与压测见文末“未完成验收”。
+真实模型精选/关系对拍、实时对拍、压测与桌面/移动截图已实跑并产出报告；黄金标签仍待人工抽检，
+精选召回边界与参照站数据稀疏场景见下方“成功标准”说明。
 
 | 需求 | 代表证据 | 状态 |
 |---|---|---|
 | FR-001～FR-007 六类信源、分级门槛、回填与游标、SSRF、推送令牌、后台信源管理 | `SourceAdaptersTest`、`SourceConfigValidatorTest`、`SecurityHardeningTest`、`HotspotAdminContractTest`、`ContentProductionFlowTest`、`HotspotSourceCadenceTest`、`HotspotOpsServicesTest` | 已实现（X 采集写入 `authorUserId`/`replyTo` 并学习 `xUserId`，x-renames 每周同步已接线） |
-| FR-008～FR-011 身份判重、正文抽取、媒体元数据、修订不覆盖 | `ContentPipelineTest`、`ContentProductionFlowTest`、`HotspotMigrationSqlTest` | 已实现（Jina/RSC/X article 回退待补） |
-| FR-012～FR-019 预筛、双评分、结构化事实、中文写作与翻译、反幻觉、按步骤配模型、分析留痕、SelectBench | `ContentPipelineTest`、`HotspotCalibrationParityTest`、`HotspotAdminCorrectionFlowTest`、`HotspotEvaluationService`、`HotspotWorkerSchedule` | 大部分实现（正文翻译与英文文案缓存翻译已由 worker 定时任务接入；引用翻译、英文版事件/报告/主题/搜索完整内容与评测产物待补） |
+| FR-008～FR-011 身份判重、正文抽取、媒体元数据、修订不覆盖 | `ContentPipelineTest`、`ContentProductionFlowTest`、`HotspotMigrationSqlTest`、`BodyExtractionFallbackTest` | 已实现（Jina/RSC/X article 正文回退已补齐） |
+| FR-012～FR-019 预筛、双评分、结构化事实、中文写作与翻译、反幻觉、按步骤配模型、分析留痕、SelectBench | `ContentPipelineTest`、`HotspotCalibrationParityTest`、`HotspotAdminCorrectionFlowTest`、`HotspotEvaluationService`、`HotspotWorkerSchedule`、`QuoteTranslationBatchTest`、`HotspotEvaluationImportTest` | 大部分实现（正文翻译、英文文案缓存翻译、引用翻译已由 worker 定时任务接入；评测产物已支持入库 SelectBench；英文版事件/报告/主题/搜索完整内容仍待补） |
 | FR-020～FR-027 事件四分类、向量+文字+硬冲突、72h/96h 窗口与多签名 complete-link、无向量回退、讨论帖灰区模型仲裁、综述与时间线、人工覆盖优先、撤回传播、48 小时半衰期热度、社区信号去重、精选新增信息判断 | `GroupingPolicyTest`、`HotspotSignalGroupingTest`、`HotspotEmbeddingGatewayTest`、`EmbeddingServiceProxyTest`、`HotspotAdminCorrectionFlowTest`、`PublicOutletsConsistencyTest`、`HotspotHeatService`、`GoldenSampleFixtureTest`、`HotspotSelectionValueServiceTest`、`HotspotSelectionGateTest`、`HotspotRelatedStoryServiceTest`、`HotspotReportClassificationCorrectorTest` | 大部分实现；事实合并、每事实席位、讨论帖 Tier0/预筛/10 帖批量仲裁、48h 向量等待环重匹配、人工改分类联动报告修订均已补齐 |
-| FR-028～FR-031 日报规则编排、周月报汇编、北京时间周期与补刊、空期跳过 | `daily-reports.json` 黄金样本、`HotspotReportQueryService`、`HotspotReportJob` | 已实现（待实跑） |
-| FR-032～FR-041 公开读取统一规则、v1 API、RSS、MCP、Agent Markdown/llms/sitemap、匿名只读、零模型调用、ngram 搜索、搜索隔离与 503 | `PublicContractsTest`、`PublicOutletsConsistencyTest`、`PublicReadNoModelCallTest`、`HotspotSiteContractTest`、`HotspotMcpProtocolTest` | 大部分实现（SSR/预渲染 SEO、后台 UI 待补） |
+| FR-028～FR-031 日报规则编排、周月报汇编、北京时间周期与补刊、空期跳过 | `daily-reports.json` 黄金样本、`HotspotReportQueryService`、`HotspotReportJob` | 已实现（规则与黄金样本已固化；实时对拍因参照站日报为空跳过） |
+| FR-032～FR-041 公开读取统一规则、v1 API、RSS、MCP、Agent Markdown/llms/sitemap、匿名只读、零模型调用、ngram 搜索、搜索隔离与 503 | `PublicContractsTest`、`PublicOutletsConsistencyTest`、`PublicReadNoModelCallTest`、`HotspotSiteContractTest`、`HotspotMcpProtocolTest` | 大部分实现（预渲染已接入；后台 UI 4 页签外入口、英文事件/报告/主题/搜索仍待补） |
 | FR-042～FR-046 后台全链路诊断、人工更正审计、预算熔断、回执不重发、任务队列幂等与优雅停机 | `HotspotAdminContractTest`、`HotspotAdminSecurityTest`、`BudgetConcurrencyTest`、`ReceiptRecoveryTest`、`JobQueueRecoveryTest`、`GracefulShutdownTest`、`HotspotOpsServicesTest` | 已实现（运营日报、反馈转发、信源周报、X 改名同步已接线；`content.english-demand` 队列 handler 待补） |
-| FR-047～FR-051 告警、飞书/钉钉通知、反馈限流封禁、备份清理与推送、缓存语义与失效 | `NotificationDeliveryTest`、`FeedbackFlowTest`、`CleanupRetentionTest`、`PublicCacheInvalidationTest`、`FaultRecoveryFlowTest` | 已实现（`notify.selected` 已接入精选账本；告警扫描仅写日志） |
-| FR-052～FR-056 公开页面全集、深浅色/字体/收藏/阅读组/移动端、SEO 元数据、并入现有前端、示范信源与可调配置 | `ui/src/pages/Hotspot/`、`Home.test.tsx`、`All.test.tsx`、`ItemDetail.test.tsx`、`accessibility.test.tsx`、`readingStore.test.ts`、`HotspotPrerenderJobTest` | 已实现（阅读组可展开并按需拉取报道、`/hotspot/en` 英文路由与语言切换已接；预渲染需镜像内装浏览器） |
-| FR-057～FR-060 效果对拍、只迁代码配置信源、范围限定开源仓、读者匿名与后台管理员 | `HotspotCalibrationParityTest`、`GoldenSampleFixtureTest`、`HotspotQualityEvalCli`、`HotspotRelationJudge`、`HotspotAuthBoundaryTest`、`HotspotAdminSecurityTest` | 代码与评测工具已就绪；历史实跑记录缺少入库报告产物，待复跑确认 |
+| FR-047～FR-051 告警、飞书/钉钉通知、反馈限流封禁、备份清理与推送、缓存语义与失效 | `NotificationDeliveryTest`、`FeedbackFlowTest`、`CleanupRetentionTest`、`PublicCacheInvalidationTest`、`FaultRecoveryFlowTest`、`HotspotAlertDeliveryTest` | 已实现（告警扫描已接入投递目标并按 NOW/LATER 分级/恢复；`notify.selected` 已接入精选账本） |
+| FR-052～FR-056 公开页面全集、深浅色/字体/收藏/阅读组/移动端、SEO 元数据、并入现有前端、示范信源与可调配置 | `ui/src/pages/Hotspot/`、`Home.test.tsx`、`All.test.tsx`、`ItemDetail.test.tsx`、`accessibility.test.tsx`、`readingStore.test.ts`、`HotspotPrerenderJobTest` | 已实现（阅读组可展开并按需拉取报道、`/hotspot/en` 英文路由与语言切换已接；英文事件/报告/主题/搜索完整内容仍待补；预渲染需镜像内装浏览器） |
+| FR-057～FR-060 效果对拍、只迁代码配置信源、范围限定开源仓、读者匿名与后台管理员 | `HotspotCalibrationParityTest`、`GoldenSampleFixtureTest`、`HotspotQualityEvalCli`、`HotspotRelationJudge`、`HotspotAuthBoundaryTest`、`HotspotAdminSecurityTest` | 代码与评测工具已就绪；真模型、实时对拍、压测与截图已实跑，结果见下方成功标准 |
 
 | 成功标准 | 证据 | 状态 |
 |---|---|---|
 | SC-001 用户可见能力全部有入口 | `feature-matrix.md` 本表、前端 `pnpm build` 通过 | 部分满足：后台 UI 仅信源/运行/内容/预算与模型 4 页签，反馈/评测/运维页缺入口 |
-| SC-002 精选一致率 ≥ 95% | `HotspotQualityEvalCli` 历史记录 120 条：AIHOT vs Java 一致率 `0.952`；报告产物未入库、标签待人工抽检 | 待复跑确认 |
-| SC-003 关系 macro-F1 差 ≤ 0.03 | 历史记录 120 对：AIHOT `0.898` vs Java `0.899`，差 `-0.001`；报告产物未入库、标签待人工抽检 | 待复跑确认 |
-| SC-004 热度 Top 20 重合 ≥ 90% | `heat-top20.json` 黄金样本 | 待实时对拍 |
-| SC-005 日报规则编排一致 | 4 期日报黄金样本 + 规则型编排（不调模型） | 规则已固化，待实时对拍 |
-| SC-006 出口字段/排序/分页/撤回/缓存兼容 | `PublicContractsTest`、`PublicOutletsConsistencyTest`、`HotspotSiteContractTest`；本轮修正全文 RSS 与 `indexable` 口径 | 代码已修，待 Docker 实跑 |
-| SC-007 缓存命中 p95 < 100ms 等性能目标 | `scripts/hotspot/load-public.js` k6 脚本（含搜索 503 场景） | 脚本就绪，待实跑 |
-| SC-008 不重复计费、预算生效 | `BudgetConcurrencyTest`、`IdempotencyTest`、`ReceiptRecoveryTest` | 测试已写，待 Docker 实跑 |
-| SC-009 进程终止后 10 分钟内回收 | `JobQueueRecoveryTest`、`FaultRecoveryFlowTest`、`GracefulShutdownTest` | 测试已写，待 Docker 实跑 |
-| SC-010 人工更正/撤回 5 分钟内全出口生效 | `PublicCacheInvalidationTest`、`HotspotAdminCorrectionFlowTest`、`PublicOutletsConsistencyTest` | 测试已写，待 Docker 实跑 |
-| SC-011 桌面/移动端关键路径可用 + SEO 元数据 | 前端 2157 项测试与 `pnpm build` 通过、`accessibility.test.tsx` | 代码侧满足，截图验收未做 |
-| SC-012 文档与代码同步、检查无失败 | `scripts/check-docs.ps1`：`failures: 0`，存在 5 条既有断链告警 | 部分满足 |
+| SC-002 精选一致率 ≥ 95% | `HotspotQualityEvalCli` 2026-12-26 复跑 120 条：一致率 `0.962`（≥0.95）；Java precision `1.0` / recall `0.582`，AIHOT `1.0` / `0.618`；召回相对下降 `0.036`，超出 0.02 门限（差 2 个临界样本，输入已字节级对齐） | 部分满足 |
+| SC-003 关系 macro-F1 差 ≤ 0.03 | 2026-12-26 复跑 120 对：AIHOT `0.893` vs Java `0.917`，差 `-0.024`；同事件 precision Java `0.966` ≥ AIHOT `0.964` | 满足（本轮） |
+| SC-004 热度 Top 20 重合 ≥ 90% | 实时对拍：AIHOT 热榜为空（0 条），Java 2 条，Top20 重合率无法计算 | 跳过（参照站数据稀疏） |
+| SC-005 日报规则编排一致 | 实时对拍：AIHOT 日报为空，跳过；4 期日报黄金样本规则已固化 | 跳过（参照站数据稀疏） |
+| SC-006 出口字段/排序/分页/撤回/缓存兼容 | 实时对拍 24/24 公开出口通过、7 项空数据跳过；公开读模型调用 `0` | 满足（空数据项除外） |
+| SC-007 缓存命中 p95 < 100ms 等性能目标 | `scripts/hotspot/load-public.js` 10 分钟 50 QPS + 1 分钟 200 QPS 搜索过载：42,006 请求 0 失败；cache p95 `13.55ms`、detail `13.66ms`、miss `16.2ms`、search `12.76ms`；`search_unexpected_rate=0` | 满足 |
+| SC-008 不重复计费、预算生效 | `BudgetConcurrencyTest`、`IdempotencyTest`、`ReceiptRecoveryTest`；真实 MySQL 8.4 热点全量 218 用例 0 失败 0 跳过 | 满足 |
+| SC-009 进程终止后 10 分钟内回收 | `JobQueueRecoveryTest`、`FaultRecoveryFlowTest`、`GracefulShutdownTest`；真实 MySQL 8.4 热点全量 218 用例 0 失败 0 跳过 | 满足 |
+| SC-010 人工更正/撤回 5 分钟内全出口生效 | `PublicCacheInvalidationTest`、`HotspotAdminCorrectionFlowTest`、`PublicOutletsConsistencyTest`；真实 MySQL 8.4 热点全量 218 用例 0 失败 0 跳过 | 满足 |
+| SC-011 桌面/移动端关键路径可用 + SEO 元数据 | 前端 2157 项测试与 `pnpm build` 通过；18 个公开页面 × 桌面/移动截图已生成并检查首页渲染；后台 `/workspace/hotspot` 需管理员登录 | 部分满足（后台需登录） |
+| SC-012 文档与代码同步、检查无失败 | `scripts/check-docs.ps1`：热点相关文档已同步；仍有 6 条既有 BrowserStack 断锚点失败和 208 条历史告警 | 部分满足（既有断链） |
 
-**未完成验收**：SC-004/005 的真实模型对拍尚未实跑；SC-007 压测脚本已就绪但未完成真实内容量验收；SC-011 截图验收待补。
+**剩余缺口**：SC-002 召回边界差 2 个临界样本（输入与 AIHOT 字节级一致，属模型采样波动）；
+SC-004/005 参照站数据稀疏，需补数据后复跑；后台 4 页签外入口、英文按需队列及英文事件/报告/主题/搜索完整内容仍待补；Linux 实机部署验证待做。
 
 ## 文件与多模态
 

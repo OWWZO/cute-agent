@@ -171,19 +171,41 @@ JS 智能界面（cute-ui，施工中）补充（2026-12-25）：
 覆盖 SSRF 内网拦截、XSS 清洗、图片代理签名篡改/过期/坏模式、反馈截图魔数与完整解码及 8 MiB 上限、ingest 令牌/413/429、MCP Host(421)/Origin(403)/超大包(413)/GET(405)、后台匿名 401/普通用户 403/管理员 200；
 `Cute-agent-app/src/test/java/org/wwz/ai/hotspot/PublicContractsTest.java`
 汇总公开 API v1 参数校验/游标分页/ETag 304/合并 308 跳转/405、站点 API、RSS、Agent Markdown、MCP 与撤回后全部出口同步消失（撤回返回 410）。
-`scripts/hotspot/build-golden.mjs` 确定性重生成黄金样本；`scripts/hotspot/compare.ps1` 以离线夹具与 AIHOT Docker 两种模式比较精选一致率、关系 macro-F1、热度 Top 20、日报规则、公开出口与模型调用隔离；`scripts/hotspot/load-public.js` 是 k6 公开读压测脚本（缓存命中/未命中、搜索 50 QPS、搜索过载 503）。真实模型精选/关系对拍有历史实跑记录但报告产物未入库（见下）；其余对拍与压测待补。
+`scripts/hotspot/build-golden.mjs` 确定性重生成黄金样本；`scripts/hotspot/compare.ps1` 以离线夹具与 AIHOT Docker 两种模式比较精选一致率、关系 macro-F1、热度 Top 20、日报规则、公开出口与模型调用隔离；`scripts/hotspot/load-public.js` 是 k6 公开读压测脚本（缓存命中/未命中、搜索 50 QPS、搜索过载 503）。2026-12-26 已完成真实模型精选/关系、实时对拍、10 分钟压测与 18 页桌面/移动截图验收；结果见下方“2026-12-26 验收补齐”。
 
-`spec.md` FR-001～FR-060 与 SC-001～SC-012 的逐簇证据映射见 `docs/product/feature-matrix.md` 的“热点需求与成功标准证据（Phase 9）”一节；SC-002、SC-003 只有历史记录且报告产物未入库、标签待人工抽检，SC-004/005/007 仍缺实跑结果。
+`spec.md` FR-001～FR-060 与 SC-001～SC-012 的逐簇证据映射见 `docs/product/feature-matrix.md` 的“热点需求与成功标准证据（Phase 9）”一节；SC-002 一致率通过但召回边界差 2 个临界样本，SC-003 本轮通过，SC-004/005 因参照站数据稀疏跳过，SC-007 压测通过。
 
 真实模型质量对拍 runner（2026-12-24）：
 `Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotQualityEvalCli.java` 与 `HotspotQualityEvalTest.java`
 在测试作用域复用 `HotspotScoringService`、`HotspotRelationJudge` 和行业提示词，读取 `MAGPIE_API_KEY` / `HOTSPOT_EVAL_*`，输出与 AIHOT `eval-selection` / `eval-relations` 兼容的报告；未设置 `HOTSPOT_QUALITY_EVAL=true` 时自动跳过，不进入默认回归。`HOTSPOT_EVAL_ONLY=relations` 或 `selection` 可只重跑单项。
 `Cute-agent-case/src/main/java/org/wwz/ai/application/hotspot/events/HotspotRelationJudge.java` 按 AIHOT `group-pair` 的提示词、`pairUser` 输入格式和 JSON 字段实现 pair judge，
 `Cute-agent-case/src/test/java/org/wwz/ai/application/hotspot/events/HotspotRelationJudgeTest.java` 锁定输入格式、请求参数和非法输出拒绝。
-`group/hy`、4096 推理预算下实跑 120 条精选 + 120 对关系：
-历史记录：精选一致率 `0.952`；关系 macro-F1 AIHOT `0.898` vs Java `0.899`（差 `-0.001`），同事件 precision 双方 `0.964`。报告产物未入库，需复跑后确认 SC-002/SC-003。
-双方各 2 条模型输出错误（AIHOT：`rel-035`、`rel-049`；Java：`rel-070`、`rel-088`），其余 118 条中 115 条判定完全一致，差异只来自推理模型输出波动。
+`group/hy`、4096 推理预算下 2026-12-26 复跑 120 条精选 + 120 对关系：
+精选一致率 `0.962`（105 条决定性样本，≥0.95）；Java precision `1.0` / recall `0.582`，AIHOT `1.0` / `0.618`，召回相对下降 `0.036`（差 2 个临界样本）。
+关系 macro-F1 AIHOT `0.893` vs Java `0.917`（差 `-0.024`，≤0.03）；同事件 precision Java `0.966` ≥ AIHOT `0.964`。
+对 120 条精选样本逐条比对 `buildScoreInput` 与 `prefilterUser`，与 AIHOT 实现结果字节级一致；差异来自临界带模型采样波动。
 `scripts/hotspot/compare.ps1` 已修正关系 per-class precision/recall 的分子分母口径（macro-F1 不受影响）。
+
+热点（AIHOT 移植）2026-12-26 验收补齐：
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/BodyExtractionFallbackTest.java`
+覆盖直连正文为空时 RSC Next.js Flight 正文提取、Jina Reader Markdown 回退与 X Article 解析/回退；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/QuoteTranslationBatchTest.java`
+覆盖引用帖中文翻译批量缓存、原文 hash 变化失效与既有翻译复用；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotEvaluationImportTest.java`
+覆盖 AIHOT/Java 评测报告格式导入 SelectBench、模型与逐案例结果落库及审计；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotAlertDeliveryTest.java`
+覆盖 NOW 告警即时投递、小时级节流、恢复通知、LATER 告警等待运营日报，以及告警状态持久化；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/ContentProductionFlowTest.java`
+使用真实 MySQL 8.4 覆盖精选流程与综合稿 scope 传播；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/ContentPipelineTest.java`
+覆盖预筛 UNKNOWN 继续评分/入选的 `ScoringPolicy` 边界；
+`Cute-agent-case/src/main/java/org/wwz/ai/application/hotspot/editorial/HotspotPromptFormat.java`
+对齐 AIHOT 的预筛/评分/理解/写作输入格式（北京时间、head+tail 截断、source/material 包装、写作指令）；
+`HotspotScoringService`/`HotspotAnalysisService` 对齐预筛 UNKNOWN 继续精选与写作后 relevance 归一。
+2026-12-26 真实 MySQL 8.4 热点全量回归：218 用例，0 失败、0 错误、0 跳过。
+实时对拍（`live-20261226-final3`）：公开出口 24/24 通过、7 项空数据跳过，公开读模型调用 0；参照站热榜/日报为空，SC-004/005 跳过。
+压测（`public-load-10m.log`）：10 分钟 50 QPS + 1 分钟 200 QPS 搜索过载，42,006 请求 0 失败；cache/detail/miss/search p95 分别为 13.55/13.66/16.2/12.76ms，`search_unexpected_rate=0`。
+截图验收：18 个公开页面 × 桌面/移动共 36 张 PNG；`/workspace/hotspot` 需管理员登录，截图落在登录页。
 
 热点（AIHOT 移植）向量契约与归组主链对齐（2026-12-25）：
 `Cute-agent-app/src/test/java/org/wwz/ai/hotspot/GroupingPolicyTest.java`

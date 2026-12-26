@@ -138,6 +138,7 @@ Agent Window 的窗口/会话行为由浏览器扩展读取 `chrome.storage.loca
 | `hotspot.embedding.model` / `dimensions` | `text-embedding-v4` / `256`（`HOTSPOT_EMBEDDING_MODEL` / `HOTSPOT_EMBEDDING_DIMENSIONS`） | 事件归组文本向量模型与输出维度；与 AIHOT 256 维 int8 契约对齐，经 cute-tool `/v1/tool/embedding/text` 透传，返回数量或维度不符按 embedding 不可用处理并降级到文字签名路径 |
 | `hotspot.review-analysis` | `false` | 编辑策略开关：开启后未分析到当前修订的编辑来源资料先隐藏原文与媒体，直到该修订分析落定（对应 AIHOT `editorialPolicy().reviewAnalysis`） |
 | `hotspot.x-post-is-full-text` | `true` | 对齐 AIHOT `POLICY.xPostIsFullText`：为 `true` 时 X 帖也需 `bodyMode=full` 才展示帖子媒体；为 `false` 时 X 渠道的公开帖子在摘要模式也展示其媒体 |
+| `JINA_API_KEY` / `JINA_BASE_URL`（或系统属性 `jina.api.key` / `jina.base.url`） | 空字符串 / `https://r.jina.ai` | 正文直连与 RSC 提取失败后的 Jina Reader 回退；请求经 SSRF 校验与预算控制 |
 | `SOCIALDATA_API_KEY`（环境变量） | 空字符串 | SocialData X 搜索采集与 X 账号改名反查所需密钥；请求经 `HotspotPaidCallPort` 走回执与预算 |
 | `hotspot.ingest-token` | 空字符串 | 外部推送接口 Bearer 令牌；生产必须配置 |
 | `hotspot.ingest-rate-limit-per-minute` | `10` | `/api/hotspot/ingest/items` 的单客户端每分钟请求上限 |
@@ -164,7 +165,8 @@ Agent Window 的窗口/会话行为由浏览器扩展读取 `chrome.storage.loca
 | `hotspot.prerender.output-dir` | `./runtime/hotspot/prerender` | 预渲染 HTML 快照输出目录；Nginx 回退到 SPA `index.html` |
 | `hotspot.prerender.timeout-seconds` | `30` | 单页渲染超时 |
 | `hotspot.prerender.max-dynamic-per-kind` | `100` | 每类动态页最多预渲染数量 |
-| `hotspot.alert.interval-ms` | `600000` | 运维告警扫描间隔；覆盖信源失败、停更、心跳、积压和预算耗尽 |
+| `hotspot.alert.interval-ms` | `600000` | 运维告警扫描间隔；覆盖信源失败、停更、心跳、积压和预算耗尽；NOW 级即时投递、LATER 级进入运营日报、恢复后发恢复通知 |
+| `hotspot.evaluation.import-report` / `import-actor` | 空字符串 / `config:import` | 启动时导入指定 JSON 文件或目录到 SelectBench（支持 AIHOT/Java 评测报告格式），并写审计 |
 | `hotspot.cleanup.cron` | `0 15 3 * * *` | 每日保留期清理 cron |
 | `hotspot.notify.feishu-enabled` / `dingtalk-enabled` | `false` / `false` | 飞书、钉钉通知渠道开关；默认关闭，日志渠道始终可用。通知目标默认带 `config_ref`：`feishu`=`FEISHU_PUSH_WEBHOOK_URL`、`dingtalk`=`DINGTALK_PUSH_WEBHOOK_URL`、`feishu-reports`=`FEISHU_REPORT_WEBHOOK_URL`，启用时写入 `hotspot_notify_target` |
 | `hotspot.notify.dingtalk-secret` | 空字符串 | 钉钉机器人加签密钥 |
