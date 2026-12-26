@@ -7,7 +7,7 @@ import { ROUTES, buildHotspotStoryPath } from "@/router/routes";
 import { hotspotPublicApi } from "@/services/hotspot/publicApi";
 import type { TimelineResponse } from "@/services/hotspot/types";
 import {
-  DevelopmentList,
+  ReadingGroup,
   EmptyState,
   FeedCard,
   PageWidth,
@@ -292,13 +292,11 @@ export function HomeContent({
                             onToggleFavorite={onToggleFavorite}
                             onOpen={onOpen}
                           />
-                          {card.group && card.group.additionalSourceCount > 0 ? (
-                            <p className="mt-2 pl-1 text-ui-sm text-foreground-subtle">
-                              同一事实共有 {card.group.reportCount} 篇公开报道，另外{" "}
-                              {card.group.additionalSourceCount} 家也报道了
-                            </p>
-                          ) : null}
-                          <DevelopmentList items={card.developments ?? []} />
+                          <ReadingGroup
+                            group={card.group}
+                            developments={card.developments ?? []}
+                            parentId={card.item.id}
+                          />
                         </div>
                       ))}
                     </div>

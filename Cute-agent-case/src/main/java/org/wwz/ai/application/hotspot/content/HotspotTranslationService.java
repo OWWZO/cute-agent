@@ -16,6 +16,7 @@ import org.wwz.ai.domain.hotspot.provider.HotspotModelPort;
 import org.wwz.ai.types.hotspot.enums.TranslationOrigin;
 import org.wwz.ai.types.hotspot.enums.TranslationOutcome;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -173,6 +174,54 @@ public class HotspotTranslationService {
         if (existing.isPresent() && hash.equals(existing.get().textHash())) {
             return existing.get().textZh();
         }
+        String zh = translateQuoteText(tweetId, text, hash);
+        if (zh == null) {
+            return text;
+        }
+        repository.saveQuote(new HotspotTranslationRepository.QuoteTranslationRecord(
+                tweetId, hash, zh, TranslationOrigin.MODEL.value()));
+        return zh;
+    }
+
+    /**
+     * 翻译最近精选 X 帖子引用的原帖：原帖本身已翻译时直接复用，否则调用模型。
+     */
+    public int translatePendingQuotes(Instant now, int limit) {
+        List<HotspotTranslationRepository.QuotedPost> rows = repository.listQuotesNeedingTranslation(
+                now.minus(Duration.ofDays(3)), limit);
+        if (rows == null || rows.isEmpty()) {
+            return 0;
+        }
+        int stored = 0;
+        for (HotspotTranslationRepository.QuotedPost row : rows) {
+            if (stored >= limit) {
+                break;
+            }
+            String text = row.text();
+            if (!quoteTranslatable(text)) {
+                continue;
+            }
+            String hash = ArticleIdentity.contentHash(text, "", "");
+            if (hash.equals(row.textHash())) {
+                continue;
+            }
+            String zh = row.ownZh();
+            String origin = "reused";
+            if (zh == null || zh.isBlank()) {
+                origin = TranslationOrigin.MODEL.value();
+                zh = translateQuoteText(row.tweetId(), text, hash);
+            }
+            if (zh == null || zh.isBlank()) {
+                continue;
+            }
+            repository.saveQuote(new HotspotTranslationRepository.QuoteTranslationRecord(
+                    row.tweetId(), hash, zh.trim(), origin));
+            stored++;
+        }
+        return stored;
+    }
+
+    private String translateQuoteText(String tweetId, String text, String hash) {
         try {
             HotspotModelPort.ModelCompletion completion = modelPort.complete(
                     HotspotModelPort.ModelRequest.builder()
@@ -187,15 +236,32 @@ public class HotspotTranslationService {
             JSONObject parsed = HotspotJson.parseObject(completion.getContent());
             JSONArray array = parsed == null ? null : parsed.getJSONArray("t");
             if (array == null || array.isEmpty()) {
-                return text;
+                return null;
             }
             String zh = array.getString(0);
-            repository.saveQuote(new HotspotTranslationRepository.QuoteTranslationRecord(
-                    tweetId, hash, zh, TranslationOrigin.MODEL.value()));
-            return zh;
+            return zh == null || zh.isBlank() ? null : zh.trim();
         } catch (RuntimeException e) {
-            return text;
+            return null;
         }
+    }
+
+    static boolean quoteTranslatable(String text) {
+        if (text == null) {
+            return false;
+        }
+        String words = text.replaceAll("https?://\\S+", " ").replaceAll("\\s+", " ").trim();
+        if (words.length() < 10) {
+            return false;
+        }
+        int letters = 0;
+        for (int offset = 0; offset < words.length(); ) {
+            int cp = words.codePointAt(offset);
+            offset += Character.charCount(cp);
+            if (Character.isLetter(cp)) {
+                letters++;
+            }
+        }
+        return letters >= 2 && !isChinese(words, null);
     }
 
     private void saveAttempt(String articleId, int revision, int attempts,

@@ -76,7 +76,7 @@ public class PublicReadNoModelCallTest extends HotspotMySqlTestSupport {
     public void setUp() {
         for (String table : List.of("hotspot_search_document", "hotspot_report",
                 "hotspot_hot_ranking", "hotspot_publication", "hotspot_fact",
-                "hotspot_story", "hotspot_article", "hotspot_source")) {
+                "hotspot_fact_article", "hotspot_story", "hotspot_article", "hotspot_source")) {
             jdbc.update("DELETE FROM " + table);
         }
         Instant now = Instant.now();
@@ -120,8 +120,8 @@ public class PublicReadNoModelCallTest extends HotspotMySqlTestSupport {
                 repository, new HotspotSearchService(), props, pack, catalog, content);
         HotspotStoryQueryService stories = new HotspotStoryQueryService(
                 repository, props, catalog);
-        HotspotReportQueryService reports = new HotspotReportQueryService(repository, props);
-        HotspotTopicService topics = new HotspotTopicService(repository, catalog);
+        HotspotReportQueryService reports = new HotspotReportQueryService(repository, props, catalog);
+        HotspotTopicService topics = new HotspotTopicService(repository, catalog, props);
         HotspotPublicResponder responder = new HotspotPublicResponder(null, mapper);
         mockMvc = MockMvcBuilders.standaloneSetup(new HotspotSiteController(
                 site, stories, reports, topics, responder, props)).build();

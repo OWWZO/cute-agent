@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertCircle, Loader2, RefreshCw, Star } from "lucide-react";
+import { AlertCircle, ChevronDown, ExternalLink, Loader2, RefreshCw, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { FeedItemSummary, GroupReport } from "@/services/hotspot/types";
+import type { FeedItemSummary, GroupInfo, GroupReport } from "@/services/hotspot/types";
+import { hotspotPublicApi } from "@/services/hotspot/publicApi";
 import { buildHotspotItemPath } from "@/router/routes";
 
 export function formatDateTime(value: string | null | undefined): string {
@@ -213,23 +215,195 @@ export function FeedCard({
   );
 }
 
-export function DevelopmentList({ items }: { items: GroupReport[] }) {
-  if (items.length === 0) {
+function ReadingGroupToggle({
+  open,
+  onToggle,
+  children,
+}: {
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={onToggle}
+      className={cn(
+        "inline-flex min-h-11 items-center gap-1 text-ui-sm transition-colors hover:text-action sm:min-h-0",
+        open ? "text-action" : "text-foreground-subtle"
+      )}
+    >
+      {children}
+      <ChevronDown className={cn("size-3.5 transition-transform", open ? "rotate-180" : "")} />
+    </button>
+  );
+}
+
+export function ReadingGroup({
+  group,
+  developments = [],
+  parentId,
+}: {
+  group?: GroupInfo | null;
+  developments?: GroupReport[];
+  parentId: string;
+}) {
+  const [developmentsOpen, setDevelopmentsOpen] = useState(false);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [reports, setReports] = useState<GroupReport[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
+  const controllerRef = useRef<AbortController | null>(null);
+
+  const factId = group?.factId ?? null;
+  const alsoKey = (group?.alsoFactIds ?? []).join(",");
+  const listed = useMemo(
+    () => new Set([parentId, ...developments.map((item) => item.id)]),
+    [parentId, developments]
+  );
+  const showsSources =
+    Boolean(factId) &&
+    (group!.additionalSourceCount > 0 || group!.reportCount > 1 || listed.size > 1);
+  const others = (reports ?? []).filter((report) => !listed.has(report.id));
+
+  const load = useCallback(async () => {
+    if (!factId) {
+      return;
+    }
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    setLoading(true);
+    setError(false);
+    try {
+      const response = await hotspotPublicApi.groupReports(
+        factId,
+        { also: alsoKey ? alsoKey.split(",") : undefined },
+        controller.signal
+      );
+      if (!controller.signal.aborted) {
+        setReports(response.reports ?? []);
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        setError(true);
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
+    }
+  }, [factId, alsoKey]);
+
+  useEffect(() => () => controllerRef.current?.abort(), []);
+
+  const toggleSources = () => {
+    const next = !sourcesOpen;
+    setSourcesOpen(next);
+    if (next && reports === null && !loading) {
+      void load();
+    }
+  };
+
+  if (developments.length === 0 && !showsSources) {
     return null;
   }
+
+  const sourcesLabel = !group
+    ? ""
+    : group.additionalSourceCount > 0
+    ? `另外 ${group.additionalSourceCount} 家也报道了`
+    : `${group.reportCount} 篇报道`;
+
   return (
-    <div className="mt-3 space-y-2 border-l-2 border-card-border pl-3">
-      {items.map((item) => (
-        <div key={item.id} className="text-ui-sm">
-          <Link
-            to={buildHotspotItemPath(item.id)}
-            className="text-foreground-subtle hover:text-action"
+    <div className="mt-2 space-y-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        {developments.length > 0 ? (
+          <ReadingGroupToggle
+            open={developmentsOpen}
+            onToggle={() => setDevelopmentsOpen((value) => !value)}
           >
-            {item.title}
-          </Link>
-          <span className="ml-2 text-foreground-subtlest">{item.source.name}</span>
+            {developments.length} 条进展
+          </ReadingGroupToggle>
+        ) : null}
+        {showsSources ? (
+          <ReadingGroupToggle open={sourcesOpen} onToggle={toggleSources}>
+            {sourcesLabel}
+          </ReadingGroupToggle>
+        ) : null}
+      </div>
+
+      {developments.length > 0 && developmentsOpen ? (
+        <div className="rounded-lg bg-muted/50 px-3 py-2">
+          <ul className="divide-y divide-card-border">
+            {developments.map((item) => (
+              <li key={item.id} className="flex items-baseline gap-3 py-1.5 text-ui-sm">
+                <time className="w-16 shrink-0 text-ui-xs text-foreground-subtlest">
+                  {formatDateTime(item.timelineAt)}
+                </time>
+                <Link
+                  to={buildHotspotItemPath(item.id)}
+                  className="min-w-0 flex-1 truncate text-foreground-subtle hover:text-action"
+                >
+                  {item.title}
+                </Link>
+                <span className="max-w-[35%] shrink-0 truncate text-ui-xs text-foreground-subtlest">
+                  {item.source.name}
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
-      ))}
+      ) : null}
+
+      {showsSources && sourcesOpen ? (
+        <div className="rounded-lg bg-muted/50 px-3 py-2">
+          {loading && others.length === 0 ? (
+            <div className="flex items-center gap-2 py-2 text-ui-sm text-foreground-subtle">
+              <Loader2 className="size-3.5 animate-spin" />
+              加载中…
+            </div>
+          ) : error && others.length === 0 ? (
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="min-h-11 py-1 text-ui-sm text-danger hover:underline sm:min-h-0"
+            >
+              加载失败，重试
+            </button>
+          ) : others.length === 0 ? (
+            <p className="py-2 text-ui-sm text-foreground-subtlest">暂无其他报道</p>
+          ) : (
+            <ul className="divide-y divide-card-border">
+              {others.map((report) => (
+                <li key={report.id} className="flex items-baseline gap-2 py-1.5 text-ui-sm">
+                  <span className="w-24 shrink-0 truncate text-ui-xs text-foreground-subtlest">
+                    {report.source.name}
+                  </span>
+                  <Link
+                    to={buildHotspotItemPath(report.id)}
+                    className="min-w-0 flex-1 truncate text-foreground-subtle hover:text-action"
+                  >
+                    {report.title}
+                  </Link>
+                  {report.originalUrl ? (
+                    <a
+                      href={report.originalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="打开原文"
+                      className="shrink-0 text-foreground-subtlest hover:text-action"
+                    >
+                      <ExternalLink className="size-3.5" />
+                    </a>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

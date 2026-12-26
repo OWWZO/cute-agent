@@ -32,6 +32,11 @@ public interface HotspotContentRepository {
 
     List<String> listUnpublishedAnalyzedEditorial(Instant updatedBefore, int limit);
 
+    List<String> listUnprocessedIds(Instant createdBefore, Instant now,
+                                    Instant queuedStaleBefore, int limit);
+
+    List<String> listSelectedArticleIdsNeedingTranslation(int limit);
+
     record PendingGrouping(String articleId, boolean signal) {
     }
 }

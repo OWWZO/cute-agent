@@ -20,7 +20,7 @@ public class Article {
     String language;
     Instant publishedAt;
     Instant publishedAtClaim;
-    Instant publicationTime;
+    String publicationTime;
     Instant discoveredAt;
     Instant sourceUpdatedAt;
     Instant timelineAt;

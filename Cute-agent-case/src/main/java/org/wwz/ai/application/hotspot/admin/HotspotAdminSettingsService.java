@@ -37,9 +37,13 @@ public class HotspotAdminSettingsService {
     private static final Set<String> IMAGE_TYPES = Set.of(
             "image/png", "image/jpeg", "image/jpg", "image/webp");
     private static final List<NotifyDefault> NOTIFY_DEFAULTS = List.of(
-            new NotifyDefault("log", "alert", "log"),
-            new NotifyDefault("feishu", "content", "feishu_webhook"),
-            new NotifyDefault("dingtalk", "content", "dingtalk_webhook"));
+            new NotifyDefault("log", "alert", "log", null, "告警日志"),
+            new NotifyDefault("feishu", "content", "feishu_webhook",
+                    "FEISHU_PUSH_WEBHOOK_URL", "飞书内容群"),
+            new NotifyDefault("dingtalk", "content", "dingtalk_webhook",
+                    "DINGTALK_PUSH_WEBHOOK_URL", "钉钉内容群"),
+            new NotifyDefault("feishu-reports", "report", "feishu_webhook",
+                    "FEISHU_REPORT_WEBHOOK_URL", "飞书日报、周报、月报"));
 
     private final HotspotAdminRepository adminRepository;
     private final HotspotAdminPort adminPort;
@@ -153,8 +157,9 @@ public class HotspotAdminSettingsService {
             item.put("kind", row == null ? def.kind() : row.kind());
             item.put("enabled", row != null && row.enabled());
             item.put("enabledAt", row == null ? null : row.enabledAt());
-            item.put("configRef", row == null ? null : row.configRef());
-            item.put("note", row == null ? "默认关闭" : row.note());
+            item.put("configRef", row == null || row.configRef() == null
+                    ? def.configRef() : row.configRef());
+            item.put("note", row == null || row.note() == null ? def.note() : row.note());
             item.put("updatedAt", row == null ? null : row.updatedAt());
             item.put("recentDeliveries", row == null ? 0 : row.recentDeliveries());
             item.put("lastDeliveryAt", row == null ? null : row.lastDeliveryAt());
@@ -196,8 +201,13 @@ public class HotspotAdminSettingsService {
         }
         String purpose = existing != null ? existing.purpose() : def.purpose();
         String kind = existing != null ? existing.kind() : def.kind();
+        String configRef = existing != null && existing.configRef() != null
+                ? existing.configRef() : def == null ? null : def.configRef();
+        String note = existing != null && existing.note() != null
+                ? existing.note() : def == null ? null : def.note();
         Instant now = Instant.now();
-        adminRepository.upsertNotifyTarget(key, purpose, kind, enabled, enabled ? now : null);
+        adminRepository.upsertNotifyTarget(key, purpose, kind, enabled, enabled ? now : null,
+                configRef, note);
         auditService.record(actor, "notify.target." + (enabled ? "enable" : "disable"),
                 "notify:" + key, reason,
                 existing == null ? null : Map.of("enabled", existing.enabled()),
@@ -303,6 +313,7 @@ public class HotspotAdminSettingsService {
         throw new HotspotException(HotspotErrorCode.INVALID_REQUEST, "无法解析 WebP 图片");
     }
 
-    private record NotifyDefault(String key, String purpose, String kind) {
+    private record NotifyDefault(String key, String purpose, String kind,
+                                 String configRef, String note) {
     }
 }

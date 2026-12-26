@@ -82,7 +82,7 @@ public class HotspotSearchRepository {
                 args.add(browseFloor);
             }
         } else {
-            parts.add("p.visibility IN ('public', 'summary-only') AND p.eligible = 1"
+            parts.add("p.visibility = 'public' AND p.eligible = 1"
                     + " AND (p.visible_after IS NULL OR p.visible_after <= ?)");
             args.add(HotspotPublicSql.utc(query.getNow()));
             if ("selected".equals(query.getMode())) {

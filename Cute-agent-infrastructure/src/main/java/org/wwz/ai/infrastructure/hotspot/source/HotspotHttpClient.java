@@ -38,21 +38,29 @@ public class HotspotHttpClient {
 
     public HttpResult get(String rawUrl, Map<String, String> headers, Set<String> extraPrivateHosts)
             throws IOException {
-        return request(rawUrl, "GET", null, headers, extraPrivateHosts);
+        return request(rawUrl, "GET", null, headers, extraPrivateHosts,
+                properties.getFetch().getReadTimeoutSeconds());
+    }
+
+    public HttpResult get(String rawUrl, Map<String, String> headers, Set<String> extraPrivateHosts,
+                          int readTimeoutSeconds) throws IOException {
+        return request(rawUrl, "GET", null, headers, extraPrivateHosts, readTimeoutSeconds);
     }
 
     public HttpResult postJson(String rawUrl, String jsonBody, Map<String, String> headers,
                                Set<String> extraPrivateHosts) throws IOException {
-        return request(rawUrl, "POST", jsonBody, headers, extraPrivateHosts);
+        return request(rawUrl, "POST", jsonBody, headers, extraPrivateHosts,
+                properties.getFetch().getReadTimeoutSeconds());
     }
 
     private HttpResult request(String rawUrl, String method, String body,
-                               Map<String, String> headers, Set<String> extraPrivateHosts)
+                               Map<String, String> headers, Set<String> extraPrivateHosts,
+                               int readTimeoutSeconds)
             throws IOException {
         String currentUrl = rawUrl;
         for (int redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
             OutboundUrlGuard.Validated target = guard.resolve(currentUrl, extraPrivateHosts);
-            HttpResult result = requestOnce(target, method, body, headers);
+            HttpResult result = requestOnce(target, method, body, headers, readTimeoutSeconds);
             if (isRedirect(result.status())) {
                 if (result.location() == null || result.location().isBlank()) {
                     throw new IOException("redirect missing Location: " + result.status());
@@ -71,12 +79,12 @@ public class HotspotHttpClient {
     }
 
     private HttpResult requestOnce(OutboundUrlGuard.Validated target, String method, String requestBody,
-                                   Map<String, String> headers)
+                                   Map<String, String> headers, int readTimeoutSeconds)
             throws IOException {
         OkHttpClient.Builder builder = new OkHttpClient.Builder()
                 .connectTimeout(Duration.ofSeconds(properties.getFetch().getConnectTimeoutSeconds()))
-                .readTimeout(Duration.ofSeconds(properties.getFetch().getReadTimeoutSeconds()))
-                .callTimeout(Duration.ofSeconds(properties.getFetch().getReadTimeoutSeconds() + 10L))
+                .readTimeout(Duration.ofSeconds(readTimeoutSeconds))
+                .callTimeout(Duration.ofSeconds(readTimeoutSeconds + 10L))
                 .followRedirects(false)
                 .followSslRedirects(false)
                 .retryOnConnectionFailure(false)

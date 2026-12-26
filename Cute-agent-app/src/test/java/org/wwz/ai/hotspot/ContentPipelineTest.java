@@ -29,6 +29,7 @@ import org.wwz.ai.infrastructure.hotspot.content.BodyExtractor;
 import org.wwz.ai.infrastructure.hotspot.source.HotspotHttpClient;
 import org.wwz.ai.types.hotspot.config.HotspotProperties;
 import org.wwz.ai.types.hotspot.enums.Relevance;
+import org.wwz.ai.types.hotspot.enums.SourceKind;
 import org.wwz.ai.types.hotspot.enums.Tier;
 import org.wwz.ai.types.hotspot.enums.TranslationOutcome;
 
@@ -93,6 +94,11 @@ public class ContentPipelineTest {
                 null, null, "s1", "title");
         String right = ArticleIdentity.identityKey("https://example.com/news/?a=1", null, null, "s2", "other");
         Assert.assertEquals(left, right);
+        String longUrl = "https://example.com/news/" + "a".repeat(300);
+        String longKey = ArticleIdentity.identityKey(longUrl, null, null, "s1", "title");
+        Assert.assertTrue(longKey.length() <= 255);
+        Assert.assertEquals(longKey, ArticleIdentity.identityKey(longUrl, null, null, "s2", "other"));
+        Assert.assertTrue(longKey.startsWith("urlh:"));
         Assert.assertEquals("x:12345", ArticleIdentity.identityKey(null, null, "12345", "s1", "t"));
         Assert.assertEquals("wechat:MzA1:sn123",
                 ArticleIdentity.identityKey("https://mp.weixin.qq.com/s?__biz=MzA1&sn=sn123&utm_source=x",
@@ -210,9 +216,11 @@ public class ContentPipelineTest {
             };
         });
         HotspotWritingService service = new HotspotWritingService(model, pack());
+        Source source = Source.builder().id("s1").name("OpenAI News").kind(SourceKind.RSS)
+                .tier(Tier.T1).ownerEntityId("openai").build();
         Article article = article("a6", "OpenAI releases GPT-5.2",
                 "OpenAI released GPT-5.2 with longer context.");
-        HotspotWritingService.WritingResult result = service.write(article, true, 80);
+        HotspotWritingService.WritingResult result = service.write(article, source, true, 80);
         Assert.assertEquals("ai-models", result.getCategory());
         Assert.assertTrue(result.getTags().contains("模型发布"));
         Assert.assertEquals("OpenAI 发布 GPT-5.2", result.getTitleZh());
@@ -231,7 +239,7 @@ public class ContentPipelineTest {
             };
         });
         HotspotWritingService.WritingResult guarded = new HotspotWritingService(hallucinating, pack())
-                .write(article, true, 80);
+                .write(article, source, true, 80);
         Assert.assertEquals("OpenAI releases GPT-5.2", guarded.getTitleZh());
         Assert.assertTrue(guarded.getSummaryZh().contains("OpenAI"));
         Assert.assertFalse(guarded.getSummaryZh().contains("Anthropic"));
@@ -284,6 +292,7 @@ public class ContentPipelineTest {
         Assert.assertTrue(ScoringPolicy.needsSecondVote(70, 60));
         Assert.assertFalse(ScoringPolicy.needsSecondVote(90, 60));
         Assert.assertTrue(ScoringPolicy.selected(70, 74, 60, Relevance.PASS));
+        Assert.assertTrue(ScoringPolicy.selected(70, 74, 60, Relevance.UNKNOWN));
         Assert.assertFalse(ScoringPolicy.selected(70, 74, 60, Relevance.BLOCK));
         Assert.assertEquals(72, ScoringPolicy.displayScore(70, 74));
     }
@@ -292,7 +301,7 @@ public class ContentPipelineTest {
         Map<String, String> prompts = new java.util.LinkedHashMap<>();
         for (String name : List.of("translate-body", "translate-body-retry", "prefilter",
                 "selection-score", "structure", "understand", "structure-summarize",
-                "mend-wording")) {
+                "mend-wording", "identity-context")) {
             prompts.put(name, name);
         }
         return HotspotIndustryPack.builder()

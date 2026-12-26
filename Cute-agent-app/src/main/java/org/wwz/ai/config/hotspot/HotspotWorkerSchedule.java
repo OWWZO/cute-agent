@@ -5,16 +5,25 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.wwz.ai.application.hotspot.collect.HotspotSourceCollectService;
+import org.wwz.ai.application.hotspot.content.HotspotArticleUpsertService;
+import org.wwz.ai.application.hotspot.content.HotspotEnglishCopyService;
+import org.wwz.ai.application.hotspot.content.HotspotTranslationService;
+import org.wwz.ai.application.hotspot.feedback.HotspotFeedbackForwardService;
 import org.wwz.ai.application.hotspot.events.HotspotRelatedStoryService;
 import org.wwz.ai.application.hotspot.events.HotspotHeatService;
 import org.wwz.ai.application.hotspot.events.HotspotHotRankingService;
 import org.wwz.ai.application.hotspot.job.HotspotQueues;
+import org.wwz.ai.application.hotspot.notify.HotspotReportNotifyService;
 import org.wwz.ai.application.hotspot.operations.HotspotDiscoveryPushService;
+import org.wwz.ai.application.hotspot.operations.HotspotOpsDigestService;
 import org.wwz.ai.application.hotspot.operations.HotspotPrerenderJob;
+import org.wwz.ai.application.hotspot.operations.HotspotSourceHealthReportService;
+import org.wwz.ai.application.hotspot.operations.HotspotXAccountRenameService;
 import org.wwz.ai.application.hotspot.publication.HotspotPublicationService;
 import org.wwz.ai.application.hotspot.reports.HotspotReportScheduler;
 import org.wwz.ai.domain.hotspot.content.HotspotContentRepository;
 import org.wwz.ai.domain.hotspot.job.port.HotspotJobQueuePort;
+import org.wwz.ai.domain.hotspot.model.Article;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -39,6 +48,14 @@ public class HotspotWorkerSchedule {
     private final HotspotPublicationService publicationService;
     private final HotspotRelatedStoryService relatedStoryService;
     private final HotspotDiscoveryPushService discoveryPushService;
+    private final HotspotTranslationService translationService;
+    private final HotspotArticleUpsertService articleUpsertService;
+    private final HotspotReportNotifyService reportNotifyService;
+    private final HotspotOpsDigestService opsDigestService;
+    private final HotspotFeedbackForwardService feedbackForwardService;
+    private final HotspotSourceHealthReportService sourceHealthReportService;
+    private final HotspotXAccountRenameService xAccountRenameService;
+    private final HotspotEnglishCopyService englishCopyService;
 
     public HotspotWorkerSchedule(HotspotSourceCollectService sourceCollectService,
                                  HotspotHeatService heatService,
@@ -49,7 +66,15 @@ public class HotspotWorkerSchedule {
                                  HotspotJobQueuePort queue,
                                  HotspotPublicationService publicationService,
                                  HotspotRelatedStoryService relatedStoryService,
-                                 HotspotDiscoveryPushService discoveryPushService) {
+                                 HotspotDiscoveryPushService discoveryPushService,
+                                 HotspotTranslationService translationService,
+                                 HotspotArticleUpsertService articleUpsertService,
+                                 HotspotReportNotifyService reportNotifyService,
+                                 HotspotOpsDigestService opsDigestService,
+                                 HotspotFeedbackForwardService feedbackForwardService,
+                                 HotspotSourceHealthReportService sourceHealthReportService,
+                                 HotspotXAccountRenameService xAccountRenameService,
+                                 HotspotEnglishCopyService englishCopyService) {
         this.sourceCollectService = sourceCollectService;
         this.heatService = heatService;
         this.hotRankingService = hotRankingService;
@@ -60,6 +85,14 @@ public class HotspotWorkerSchedule {
         this.publicationService = publicationService;
         this.relatedStoryService = relatedStoryService;
         this.discoveryPushService = discoveryPushService;
+        this.translationService = translationService;
+        this.articleUpsertService = articleUpsertService;
+        this.reportNotifyService = reportNotifyService;
+        this.opsDigestService = opsDigestService;
+        this.feedbackForwardService = feedbackForwardService;
+        this.sourceHealthReportService = sourceHealthReportService;
+        this.xAccountRenameService = xAccountRenameService;
+        this.englishCopyService = englishCopyService;
     }
 
     @Scheduled(cron = "0 * * * * *", zone = "Asia/Shanghai")
@@ -71,6 +104,18 @@ public class HotspotWorkerSchedule {
             }
         } catch (RuntimeException e) {
             log.warn("Hotspot enqueue due sources failed: {}", e.getMessage(), e);
+        }
+    }
+
+    @Scheduled(cron = "0 25 4 * * *", zone = "Asia/Shanghai")
+    public void adaptSourceIntervals() {
+        try {
+            int updated = sourceCollectService.adaptIntervals(Instant.now());
+            if (updated > 0) {
+                log.info("Hotspot source intervals adapted={}", updated);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Hotspot source interval adaptation failed: {}", e.getMessage(), e);
         }
     }
 
@@ -99,6 +144,18 @@ public class HotspotWorkerSchedule {
             }
         } catch (RuntimeException e) {
             log.warn("Hotspot report schedule failed: {}", e.getMessage(), e);
+        }
+    }
+
+    @Scheduled(cron = "0 */5 * * * *", zone = "Asia/Shanghai")
+    public void pushDueReports() {
+        try {
+            Map<String, String> pushed = reportNotifyService.pushDue(Instant.now());
+            if (!pushed.isEmpty()) {
+                log.info("Hotspot reports pushed={}", pushed);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Hotspot report push failed: {}", e.getMessage(), e);
         }
     }
 
@@ -134,8 +191,21 @@ public class HotspotWorkerSchedule {
                     published++;
                 }
             }
-            if (enqueued > 0 || published > 0) {
-                log.info("Hotspot sweep enqueued={}, published={}", enqueued, published);
+            int reprocessed = 0;
+            List<String> unprocessed = contentRepository.listUnprocessedIds(
+                    now.minus(Duration.ofMinutes(3)), now,
+                    now.minus(Duration.ofMinutes(30)), 500);
+            for (String articleId : unprocessed) {
+                Article article = contentRepository.findArticleById(articleId).orElse(null);
+                if (article == null) {
+                    continue;
+                }
+                articleUpsertService.requeue(article);
+                reprocessed++;
+            }
+            if (enqueued > 0 || published > 0 || reprocessed > 0) {
+                log.info("Hotspot sweep groupingEnqueued={}, published={}, processingRequeued={}",
+                        enqueued, published, reprocessed);
             }
         } catch (RuntimeException e) {
             log.warn("Hotspot sweep failed: {}", e.getMessage(), e);
@@ -155,6 +225,33 @@ public class HotspotWorkerSchedule {
         }
     }
 
+    /**
+     * 为已精选的非中文报道补全中文正文翻译；失败按翻译服务的 3 次上限重试。
+     */
+    @Scheduled(cron = "0 */5 * * * *", zone = "Asia/Shanghai")
+    public void translatePending() {
+        try {
+            Instant now = Instant.now();
+            int translated = 0;
+            for (String articleId : contentRepository.listSelectedArticleIdsNeedingTranslation(20)) {
+                Article article = contentRepository.findArticleById(articleId).orElse(null);
+                if (article == null) {
+                    continue;
+                }
+                HotspotTranslationService.Result result = translationService.translate(article);
+                if (result != null && result.bodyHtml() != null) {
+                    translated++;
+                }
+            }
+            int quotes = translationService.translatePendingQuotes(now, 30);
+            if (translated > 0 || quotes > 0) {
+                log.info("Hotspot translations stored={}, quotes={}", translated, quotes);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Hotspot translation sweep failed: {}", e.getMessage(), e);
+        }
+    }
+
     @Scheduled(cron = "0 50 * * * *", zone = "Asia/Shanghai")
     public void pushDiscoveryIndexNow() {
         try {
@@ -170,6 +267,69 @@ public class HotspotWorkerSchedule {
             discoveryPushService.submitBaiduPush(Instant.now());
         } catch (RuntimeException e) {
             log.warn("Hotspot Baidu push failed: {}", e.getMessage());
+        }
+    }
+
+    @Scheduled(cron = "0 0 9 * * *", zone = "Asia/Shanghai")
+    public void sendOpsDigest() {
+        try {
+            HotspotOpsDigestService.DigestResult result = opsDigestService.run(Instant.now());
+            if (result.items() > 0) {
+                log.info("Hotspot ops digest items={}, sent={}", result.items(), result.sent());
+            }
+        } catch (RuntimeException e) {
+            log.warn("Hotspot ops digest failed: {}", e.getMessage(), e);
+        }
+    }
+
+    @Scheduled(cron = "0 */10 * * * *", zone = "Asia/Shanghai")
+    public void forwardPendingFeedback() {
+        try {
+            HotspotFeedbackForwardService.ForwardResult result =
+                    feedbackForwardService.forwardPending(Instant.now());
+            if (result.sent() > 0 || result.failed() > 0) {
+                log.info("Hotspot feedback forwarded={}, failed={}", result.sent(), result.failed());
+            }
+        } catch (RuntimeException e) {
+            log.warn("Hotspot feedback forward failed: {}", e.getMessage(), e);
+        }
+    }
+
+    @Scheduled(cron = "0 0 9 * * MON", zone = "Asia/Shanghai")
+    public void sendSourceHealthWeekly() {
+        try {
+            HotspotSourceHealthReportService.ReportResult result =
+                    sourceHealthReportService.run(Instant.now());
+            log.info("Hotspot source health report failing={}, sent={}",
+                    result.failing(), result.sent());
+        } catch (RuntimeException e) {
+            log.warn("Hotspot source health report failed: {}", e.getMessage(), e);
+        }
+    }
+
+    @Scheduled(cron = "0 55 4 * * MON", zone = "Asia/Shanghai")
+    public void syncXAccountRenames() {
+        try {
+            HotspotXAccountRenameService.RenameResult result =
+                    xAccountRenameService.run(Instant.now());
+            if (!result.renamed().isEmpty()) {
+                log.info("Hotspot X renames checked={}, renamed={}",
+                        result.checked(), result.renamed().size());
+            }
+        } catch (RuntimeException e) {
+            log.warn("Hotspot X rename sync failed: {}", e.getMessage(), e);
+        }
+    }
+
+    @Scheduled(cron = "0 2/5 * * * *", zone = "Asia/Shanghai")
+    public void translateEnglishCopy() {
+        try {
+            int saved = englishCopyService.translatePending(60);
+            if (saved > 0) {
+                log.info("Hotspot English copy saved={}", saved);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Hotspot English copy translation failed: {}", e.getMessage(), e);
         }
     }
 }

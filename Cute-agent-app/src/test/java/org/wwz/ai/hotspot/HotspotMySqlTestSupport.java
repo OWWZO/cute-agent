@@ -38,7 +38,9 @@ public abstract class HotspotMySqlTestSupport {
     private static final List<String> MIGRATIONS = List.of(
             "db/migrations/20261223_hotspot_core.sql",
             "db/migrations/20261224_hotspot_events_reports.sql",
-            "db/migrations/20261225_hotspot_admin_infra.sql");
+            "db/migrations/20261225_hotspot_admin_infra.sql",
+            "db/migrations/20261226_hotspot_publication_time.sql",
+            "db/migrations/20261227_hotspot_report_candidates_lock.sql");
 
     protected static DataSource newDataSource() {
         HikariConfig config = new HikariConfig();

@@ -87,7 +87,8 @@ public class PublicContractsTest extends HotspotMySqlTestSupport {
         System.setProperty("java.awt.headless", "true");
         for (String table : List.of("hotspot_story_alias", "hotspot_report", "hotspot_hot_ranking",
                 "hotspot_selected_ledger", "hotspot_selected_state", "hotspot_publication",
-                "hotspot_fact", "hotspot_story", "hotspot_article", "hotspot_source")) {
+                "hotspot_fact_article", "hotspot_fact", "hotspot_story", "hotspot_article",
+                "hotspot_source")) {
             jdbc.update("DELETE FROM " + table);
         }
         Instant now = Instant.now();
@@ -175,8 +176,8 @@ public class PublicContractsTest extends HotspotMySqlTestSupport {
         HotspotSiteQueryService site = new HotspotSiteQueryService(
                 repository, search, props, pack, catalog, content);
         HotspotStoryQueryService stories = new HotspotStoryQueryService(repository, props, catalog);
-        HotspotReportQueryService reports = new HotspotReportQueryService(repository, props);
-        HotspotTopicService topics = new HotspotTopicService(repository, catalog);
+        HotspotReportQueryService reports = new HotspotReportQueryService(repository, props, catalog);
+        HotspotTopicService topics = new HotspotTopicService(repository, catalog, props);
         HotspotMcpToolService tools = new HotspotMcpToolService(query, answers, mapper);
         HotspotMcpProtocolService protocol = new HotspotMcpProtocolService(tools, props, mapper);
         HotspotDiscoveryService discovery = new HotspotDiscoveryService(repository, props, pack);

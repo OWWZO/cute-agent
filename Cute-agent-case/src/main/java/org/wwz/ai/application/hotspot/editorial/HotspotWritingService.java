@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.wwz.ai.application.hotspot.support.HotspotJson;
 import org.wwz.ai.domain.hotspot.industry.HotspotIndustryPack;
 import org.wwz.ai.domain.hotspot.model.Article;
+import org.wwz.ai.domain.hotspot.model.Source;
 import org.wwz.ai.domain.hotspot.provider.HotspotModelPort;
 import org.wwz.ai.domain.hotspot.selection.WordingGuard;
 
@@ -30,8 +31,8 @@ public class HotspotWritingService {
         this.industry = industry;
     }
 
-    public WritingResult write(Article article, boolean selected, int displayScore) {
-        String material = material(article);
+    public WritingResult write(Article article, Source source, boolean selected, int displayScore) {
+        String material = HotspotPromptFormat.buildMaterial(article, source);
         List<Long> receipts = new ArrayList<>();
         List<String> promptVersions = new ArrayList<>();
         JSONObject structure;
@@ -46,7 +47,7 @@ public class HotspotWritingService {
                             .promptVersion(industry.promptVersion("structure"))
                             .systemPrompt(industry.renderPrompt("structure",
                                     industry.getStructurePromptVariables()))
-                            .userPrompt(material)
+                            .userPrompt(HotspotPromptFormat.understandUser(article, source))
                             .temperature(0.2)
                             .build());
             structure = HotspotJson.parseObject(structureResult.getContent());
@@ -59,7 +60,8 @@ public class HotspotWritingService {
                             .subject("article:" + article.getId() + "@" + article.getRevision())
                             .promptVersion(industry.promptVersion("understand"))
                             .systemPrompt(industry.renderPrompt("understand", Map.of()))
-                            .userPrompt(material)
+                            .userPrompt(material + "\n"
+                                    + HotspotPromptFormat.buildWritingDirectives(article, source, industry))
                             .temperature(0.2)
                             .build());
             copy = HotspotJson.parseObject(understandResult.getContent());
@@ -140,6 +142,7 @@ public class HotspotWritingService {
                 .category(blankToNull(structure.getString("category")))
                 .tags(tags(structure.get("tags")))
                 .subjects(subjects(structure.get("subjects")))
+                .scope(blankToNull(structure.getString("scope")))
                 .fact(structure.get("fact"))
                 .titleZh(titleZh)
                 .summaryZh(summaryZh)
@@ -149,25 +152,6 @@ public class HotspotWritingService {
                 .receiptIds(receipts)
                 .output(copy)
                 .build();
-    }
-
-    private static String material(Article article) {
-        StringBuilder out = new StringBuilder();
-        out.append("【标题】\n").append(firstNonBlank(article.getTitle(), ""));
-        JSONObject post = article.getXPost() == null ? null : HotspotJson.payload(article.getXPost());
-        if (post != null) {
-            out.append("\n\n【正文】\n").append(firstNonBlank(post.getString("text"), ""));
-            JSONObject quoted = post.getJSONObject("quoted");
-            if (quoted != null && quoted.getString("text") != null) {
-                out.append("\n\n【引用】\n").append(quoted.getString("text"));
-            }
-        } else {
-            String body = firstNonBlank(article.getBodyText(), article.getExcerpt());
-            if (body != null && !body.isBlank()) {
-                out.append("\n\n【正文】\n").append(HotspotJson.truncate(body, 20_000));
-            }
-        }
-        return out.toString();
     }
 
     private static List<String> tags(Object raw) {
@@ -225,6 +209,7 @@ public class HotspotWritingService {
         String category;
         List<String> tags;
         List<String> subjects;
+        String scope;
         Object fact;
         String titleZh;
         String summaryZh;

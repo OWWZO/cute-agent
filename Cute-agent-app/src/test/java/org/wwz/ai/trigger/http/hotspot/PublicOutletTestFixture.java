@@ -1,14 +1,28 @@
 package org.wwz.ai.trigger.http.hotspot;
 
 import com.alibaba.fastjson.JSONObject;
+import org.wwz.ai.application.hotspot.events.HotspotDigestService;
 import org.wwz.ai.domain.hotspot.industry.HotspotIndustryPack;
 import org.wwz.ai.domain.hotspot.model.Report;
 import org.wwz.ai.domain.hotspot.model.Story;
 import org.wwz.ai.domain.hotspot.policy.ReportCalendar;
 import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository;
+import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.GroupPoolRow;
+import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.HotRankingEvidence;
+import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.ItemRelatedStory;
+import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.ReportNeighbors;
+import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.SeatHolder;
+import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.SelectedSnapshotRow;
 import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.SourceSummary;
 import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.StoryArchiveRow;
+import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.StoryDigestSnapshot;
+import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.StoryHeatRow;
+import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.StoryParticipantFace;
+import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.StorySignalRow;
+import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.SourceClock;
+import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.TimelineGroup;
 import org.wwz.ai.domain.hotspot.publication.HotspotResponseCachePort;
+import org.wwz.ai.domain.hotspot.reports.HotspotReportItem;
 import org.wwz.ai.types.hotspot.config.HotspotProperties;
 import org.wwz.ai.types.hotspot.enums.ReportKind;
 import org.wwz.ai.types.hotspot.enums.StoryOrigin;
@@ -45,12 +59,19 @@ public class PublicOutletTestFixture implements HotspotPublicQueryRepository {
     public final Map<String, Long> storyAliases = new LinkedHashMap<>();
     public final Map<Long, List<PublicItem>> storyReports = new LinkedHashMap<>();
     public final Map<Long, List<StoryLinkRecord>> storyLinks = new LinkedHashMap<>();
+    public final Map<Long, List<StoryLinkRecord>> visibleStoryLinks = new LinkedHashMap<>();
+    public final Map<Long, List<StorySignalRow>> storySignals = new LinkedHashMap<>();
+    public final Map<Long, List<StoryHeatRow>> storyHeatHours = new LinkedHashMap<>();
+    public final List<SourceClock> sourceClocks = new ArrayList<>();
+    public final List<StoryParticipantFace> participantFaces = new ArrayList<>();
+    public final Map<Long, StoryDigestSnapshot> storyDigests = new LinkedHashMap<>();
     public HotRankingRecord ranking;
     public final Map<String, Long> cacheVersions = new ConcurrentHashMap<>();
     public final List<SelectedLedgerRow> ledger = new ArrayList<>();
     public final Map<String, SelectedStateRow> selectedStates = new LinkedHashMap<>();
     private final AtomicLong storyIds = new AtomicLong(100);
     private final AtomicLong seq = new AtomicLong();
+    private String ledgerEpoch = "fixture-epoch";
 
     public HotspotProperties properties() {
         HotspotProperties properties = new HotspotProperties();
@@ -107,6 +128,7 @@ public class PublicOutletTestFixture implements HotspotPublicQueryRepository {
                 .discoveredAt(publishedAt.plusSeconds(60))
                 .timelineAt(publishedAt.plusSeconds(120))
                 .sortAt(publishedAt.plusSeconds(120))
+                .visibleAfter(selected ? publishedAt : null)
                 .bodyText("正文 " + title)
                 .bodyHtml("<p>正文 " + title + "</p>")
                 .factPublicId("fact-" + id)
@@ -116,7 +138,18 @@ public class PublicOutletTestFixture implements HotspotPublicQueryRepository {
     }
 
     public void addItem(PublicItem item) {
-        items.add(item);
+        boolean assigned = false;
+        for (Map.Entry<Long, List<PublicItem>> entry : storyReports.entrySet()) {
+            for (PublicItem row : entry.getValue()) {
+                if (row.getArticleId().equals(item.getArticleId())) {
+                    assigned = true;
+                    break;
+                }
+            }
+        }
+        if (!assigned) {
+            items.add(item);
+        }
     }
 
     public Report addDaily(String date, String title, Instant generatedAt) {
@@ -209,8 +242,102 @@ public class PublicOutletTestFixture implements HotspotPublicQueryRepository {
                 .origin(StoryOrigin.MODEL)
                 .build();
         stories.put(id, story);
-        storyReports.put(id, List.copyOf(reports));
+        List<PublicItem> enriched = new ArrayList<>();
+        for (PublicItem report : reports) {
+            PublicItem copy = withStory(report, story);
+            enriched.add(copy);
+            boolean replaced = false;
+            for (int i = 0; i < items.size(); i++) {
+                if (items.get(i).getArticleId().equals(report.getArticleId())) {
+                    items.set(i, copy);
+                    replaced = true;
+                }
+            }
+            if (!replaced) {
+                items.add(copy);
+            }
+        }
+        storyReports.put(id, List.copyOf(enriched));
+        if (digest != null) {
+            List<HotspotReportItem> digestReports = enriched.stream()
+                    .map(PublicOutletTestFixture::digestItem)
+                    .toList();
+            List<String> articleIds = enriched.stream()
+                    .map(PublicItem::getArticleId)
+                    .toList();
+            storyDigests.put(id, new StoryDigestSnapshot(story.getDigestVersion(), digest,
+                    articleIds, HotspotDigestService.inputsHash(digestReports)));
+        }
         return story;
+    }
+
+    private static HotspotReportItem digestItem(PublicItem item) {
+        return HotspotReportItem.builder()
+                .articleId(item.getArticleId())
+                .factId(item.getFactId())
+                .title(item.getTitle())
+                .summary(item.getSummary())
+                .sourceId(item.getSourceId())
+                .sourceName(item.getSourceName())
+                .firstParty(item.isFirstParty())
+                .timelineAt(item.getTimelineAt())
+                .publishedAt(item.getPublishedAt())
+                .discoveredAt(item.getDiscoveredAt())
+                .factSubject(item.getFactSubject())
+                .factAction(item.getFactAction())
+                .factObject(item.getFactObject())
+                .factConditions(item.isSuppressOriginal() ? null : item.getFactConditions())
+                .evidence(item.isSuppressOriginal() ? null : item.getFactEvidence())
+                .structuredFact(item.isSuppressOriginal() ? null : item.getFactStructured())
+                .build();
+    }
+
+    public void replaceItem(PublicItem item) {
+        for (int i = 0; i < items.size(); i++) {
+            if (items.get(i).getArticleId().equals(item.getArticleId())) {
+                items.set(i, item);
+                return;
+            }
+        }
+        items.add(item);
+    }
+
+    private static PublicItem withStory(PublicItem item, Story story) {
+        return PublicItem.builder()
+                .articleId(item.getArticleId()).title(item.getTitle())
+                .originalTitle(item.getOriginalTitle()).summary(item.getSummary())
+                .reason(item.getReason()).category(item.getCategory()).tags(item.getTags())
+                .score(item.getScore()).selected(item.isSelected()).seat(item.isSeat())
+                .eligible(item.isEligible()).visibility(item.getVisibility())
+                .bodyMode(item.getBodyMode()).suppressOriginal(item.isSuppressOriginal())
+                .strippedImages(item.getStrippedImages()).syndicate(item.isSyndicate())
+                .indexable(item.isIndexable()).sourceId(item.getSourceId())
+                .sourceName(item.getSourceName()).sourceIcon(item.getSourceIcon())
+                .sourceKind(item.getSourceKind())
+                .sourceTier(item.getSourceTier()).participationMode(item.getParticipationMode())
+                .channel(item.getChannel()).firstParty(item.isFirstParty()).url(item.getUrl())
+                .publishedAt(item.getPublishedAt()).publicationTime(item.getPublicationTime())
+                .publishedDay(item.getPublishedDay()).discoveredAt(item.getDiscoveredAt())
+                .timelineAt(item.getTimelineAt()).sortAt(item.getSortAt())
+                .visibleAfter(item.getVisibleAfter()).articleTitle(item.getArticleTitle())
+                .author(item.getAuthor()).language(item.getLanguage())
+                .articleRevision(item.getArticleRevision()).bodyText(item.getBodyText())
+                .bodyHtml(item.getBodyHtml()).bodyStatus(item.getBodyStatus())
+                .xArticleHtml(item.getXArticleHtml()).xPost(item.getXPost())
+                .xArticle(item.getXArticle()).cover(item.getCover()).media(item.getMedia())
+                .storyPublicId(story.getPublicId()).storyTitle(story.getTitle())
+                .storyId(story.getId()).factId(item.getFactId())
+                .factPublicId(item.getFactPublicId()).revision(item.getRevision())
+                .searchText(item.getSearchText()).analysisId(item.getAnalysisId())
+                .hasWithdrawnOverride(item.isHasWithdrawnOverride())
+                .seoIndexedAt(item.getSeoIndexedAt())
+                .storyIndexable(item.isStoryIndexable())
+                .publisherRole(item.getPublisherRole()).ownerEntityId(item.getOwnerEntityId())
+                .factSubject(item.getFactSubject()).factConditions(item.getFactConditions())
+                .factAction(item.getFactAction()).factObject(item.getFactObject())
+                .factEvidence(item.getFactEvidence()).factStructured(item.getFactStructured())
+                .factRole(item.getFactRole())
+                .build();
     }
 
     public void mergeStory(long fromId, long intoId) {
@@ -227,23 +354,14 @@ public class PublicOutletTestFixture implements HotspotPublicQueryRepository {
     public List<PublicItem> listPublicItems(ItemQuery query) {
         List<PublicItem> out = new ArrayList<>();
         for (PublicItem item : items) {
-            if (!visible(item, query.getNow())) {
-                continue;
-            }
-            if (query.isSitePool() && !"public".equals(item.getVisibility())) {
-                continue;
-            }
-            if ("selected".equals(query.getMode()) && !(item.isSelected() && item.isSeat())) {
+            boolean search = query.getQ() != null && !query.getQ().isBlank();
+            if (!inScope(item, query, search)) {
                 continue;
             }
             if (query.getCategory() != null && !query.getCategory().equals(item.getCategory())) {
                 continue;
             }
             if (!matchesFilters(item, query)) {
-                continue;
-            }
-            if ((query.getQ() == null || query.getQ().isBlank())
-                    && item.getScore() != null && item.getScore().compareTo(BigDecimal.valueOf(40)) < 0) {
                 continue;
             }
             Instant sort = sortValue(item, query);
@@ -280,20 +398,13 @@ public class PublicOutletTestFixture implements HotspotPublicQueryRepository {
         boolean relevance = !query.isSitePool() || "relevance".equals(query.getTab());
         List<PublicItem> pooled = new ArrayList<>();
         for (PublicItem item : items) {
-            if (!visible(item, query.getNow()) || term.isBlank()) {
-                continue;
-            }
-            if (query.isSitePool() && !"public".equals(item.getVisibility())) {
+            if (term.isBlank() || !inScope(item, query, true)) {
                 continue;
             }
             if (query.getCategory() != null && !query.getCategory().equals(item.getCategory())) {
                 continue;
             }
             if (!matchesFilters(item, query)) {
-                continue;
-            }
-            if (!query.isSitePool() && "selected".equals(query.getMode())
-                    && !(item.isSelected() && item.isSeat())) {
                 continue;
             }
             Instant sort = sortValue(item, query);
@@ -346,14 +457,13 @@ public class PublicOutletTestFixture implements HotspotPublicQueryRepository {
         Instant dayStart = java.time.LocalDate.ofInstant(query.getNow(), beijing)
                 .atStartOfDay(beijing).toInstant();
         return items.stream()
-                .filter(item -> visible(item, query.getNow()))
-                .filter(item -> "public".equals(item.getVisibility()))
+                .filter(item -> inScope(item, query,
+                        query.getQ() != null && !query.getQ().isBlank()))
                 .filter(item -> query.getCategory() == null
                         || query.getCategory().equals(item.getCategory()))
                 .filter(item -> matchesFilters(item, query))
                 .filter(item -> item.getTimelineAt() != null
-                        && !item.getTimelineAt().isBefore(dayStart)
-                        && !item.getTimelineAt().isAfter(query.getNow()))
+                        && !item.getTimelineAt().isBefore(dayStart))
                 .count();
     }
 
@@ -368,7 +478,7 @@ public class PublicOutletTestFixture implements HotspotPublicQueryRepository {
     public Optional<PublicItem> findPublicItem(String articleId) {
         Instant now = Instant.now();
         return items.stream().filter(item -> item.getArticleId().equals(articleId))
-                .filter(item -> visible(item, now)).findFirst();
+                .filter(item -> listed(item, now)).findFirst();
     }
 
     @Override
@@ -377,9 +487,68 @@ public class PublicOutletTestFixture implements HotspotPublicQueryRepository {
     }
 
     @Override
+    public List<PublicItem> listSelectedItemsByIds(List<String> articleIds, ItemQuery query) {
+        Set<String> wanted = new LinkedHashSet<>(articleIds == null ? List.of() : articleIds);
+        return items.stream().filter(item -> wanted.contains(item.getArticleId()))
+                .filter(item -> selectedScope(item, query.getNow()))
+                .filter(item -> matchesQuery(item, query))
+                .toList();
+    }
+
+    @Override
+    public List<TimelineGroup> listTimelineGroups(ItemQuery query) {
+        Instant now = query.getNow() == null ? Instant.now() : query.getNow();
+        Map<String, List<PublicItem>> grouped = new LinkedHashMap<>();
+        for (PublicItem item : items) {
+            if (!selectedScope(item, now) || !matchesQuery(item, query)) {
+                continue;
+            }
+            String key = item.getFactId() == null ? "a" + item.getArticleId()
+                    : "f" + item.getFactId();
+            grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(item);
+        }
+        List<TimelineGroup> out = new ArrayList<>();
+        for (Map.Entry<String, List<PublicItem>> entry : grouped.entrySet()) {
+            Instant anchor = entry.getValue().stream().map(this::sortValueOf)
+                    .filter(java.util.Objects::nonNull)
+                    .min(Comparator.naturalOrder()).orElse(Instant.EPOCH);
+            List<Long> facts = entry.getKey().startsWith("f")
+                    ? List.of(Long.parseLong(entry.getKey().substring(1))) : List.of();
+            out.add(new TimelineGroup(entry.getKey(), anchor, facts, List.of()));
+        }
+        out.sort(Comparator.comparing(TimelineGroup::anchorAt).reversed()
+                .thenComparing(TimelineGroup::gk, Comparator.reverseOrder()));
+        return out;
+    }
+
+    @Override
+    public List<PublicItem> listTimelineEvidence(List<Long> factIds, ItemQuery query) {
+        return listFactReports(factIds, ItemQuery.builder()
+                .sitePool(true).mode("selected").channel(query.getChannel())
+                .category(query.getCategory()).tag(query.getTag()).now(query.getNow())
+                .limit(Integer.MAX_VALUE).build()).stream()
+                .filter(item -> selectedScope(item, query.getNow()))
+                .toList();
+    }
+
+    @Override
+    public List<GroupPoolRow> listTimelinePoolReports(List<Long> factIds, ItemQuery query) {
+        if (factIds == null || factIds.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> wanted = new LinkedHashSet<>(factIds);
+        return items.stream()
+                .filter(item -> item.getFactId() != null && wanted.contains(item.getFactId()))
+                .filter(item -> listed(item, query.getNow()) && matchesQuery(item, query))
+                .map(item -> new GroupPoolRow(item.getFactId(), item.getArticleId(),
+                        item.getSourceId(), item.getTimelineAt()))
+                .toList();
+    }
+
+    @Override
     public List<PublicItem> listIndexableItems(int limit) {
         Instant now = Instant.now();
-        return items.stream().filter(item -> visible(item, now) && item.isIndexable())
+        return items.stream().filter(item -> listed(item, now) && item.isIndexable())
                 .limit(limit).toList();
     }
 
@@ -419,12 +588,51 @@ public class PublicOutletTestFixture implements HotspotPublicQueryRepository {
 
     @Override
     public List<PublicItem> listStoryReports(long storyId) {
-        return new ArrayList<>(storyReports.getOrDefault(storyId, List.of()));
+        Instant now = Instant.now();
+        return items.stream()
+                .filter(item -> item.getStoryId() != null && item.getStoryId() == storyId)
+                .filter(item -> "public".equals(item.getVisibility())
+                        && "editorial".equals(item.getParticipationMode())
+                        && released(item, now))
+                .toList();
+    }
+
+    @Override
+    public List<PublicItem> listStoryCoverCandidates(long storyId, String leadArticleId,
+                                                     Instant now) {
+        return items.stream()
+                .filter(item -> item.getStoryId() != null && item.getStoryId() == storyId)
+                .filter(item -> listed(item, now))
+                .filter(item -> !"summary".equals(item.getBodyMode()))
+                .sorted(java.util.Comparator
+                        .comparing((PublicItem item) -> !leadArticleId.equals(item.getArticleId()))
+                        .thenComparing(item -> !item.isFirstParty())
+                        .thenComparing(item -> item.getScore() == null
+                                ? BigDecimal.ZERO : item.getScore(),
+                                java.util.Comparator.reverseOrder())
+                        .thenComparing(PublicItem::getArticleId))
+                .toList();
+    }
+
+    @Override
+    public List<PublicItem> listStoryFollowupReports(long storyId, Instant now) {
+        return items.stream()
+                .filter(item -> item.getStoryId() != null && item.getStoryId() == storyId)
+                .filter(item -> item.getFactId() != null)
+                .filter(item -> "public".equals(item.getVisibility())
+                        && item.isSelected() && released(item, now))
+                .toList();
     }
 
     @Override
     public List<StoryLinkRecord> listStoryLinks(long storyId) {
         return storyLinks.getOrDefault(storyId, List.of());
+    }
+
+    @Override
+    public List<StoryLinkRecord> listVisibleStoryLinks(long storyId, Instant now) {
+        return visibleStoryLinks.getOrDefault(storyId,
+                storyLinks.getOrDefault(storyId, List.of()));
     }
 
     @Override
@@ -434,7 +642,7 @@ public class PublicOutletTestFixture implements HotspotPublicQueryRepository {
         }
         Set<Long> wanted = new LinkedHashSet<>(factIds);
         return items.stream()
-                .filter(item -> visible(item, query.getNow()))
+                .filter(item -> listed(item, query.getNow()))
                 .filter(item -> item.getFactId() != null && wanted.contains(item.getFactId()))
                 .filter(item -> matchesFilters(item, query))
                 .sorted(Comparator.comparing(PublicItem::getTimelineAt,
@@ -467,7 +675,7 @@ public class PublicOutletTestFixture implements HotspotPublicQueryRepository {
                 continue;
             }
             List<PublicItem> reports = storyReports.getOrDefault(story.getId(), List.of())
-                    .stream().filter(item -> visible(item, Instant.now())).toList();
+                    .stream().filter(item -> listed(item, Instant.now())).toList();
             if (reports.isEmpty()) {
                 continue;
             }
@@ -489,6 +697,108 @@ public class PublicOutletTestFixture implements HotspotPublicQueryRepository {
     @Override
     public long countPublicStories() {
         return listPublicStories(Integer.MAX_VALUE, 0).size();
+    }
+
+    @Override
+    public List<HotRankingEvidence> listHotRankingEvidence(List<String> storyPublicIds,
+                                                           List<String> representativeItemIds,
+                                                           Instant now) {
+        Set<String> storiesWanted = new LinkedHashSet<>(storyPublicIds == null
+                ? List.of() : storyPublicIds);
+        Set<String> itemsWanted = new LinkedHashSet<>(representativeItemIds == null
+                ? List.of() : representativeItemIds);
+        List<HotRankingEvidence> out = new ArrayList<>();
+        for (PublicItem item : items) {
+            if (!itemsWanted.contains(item.getArticleId()) || !listed(item, now)
+                    || item.getStoryPublicId() == null
+                    || !storiesWanted.contains(item.getStoryPublicId())) {
+                continue;
+            }
+            Instant latest = storyReports.values().stream().flatMap(List::stream)
+                    .filter(report -> item.getStoryPublicId().equals(report.getStoryPublicId()))
+                    .filter(report -> listed(report, now))
+                    .map(report -> report.getPublishedAt() == null
+                            ? report.getDiscoveredAt() : report.getPublishedAt())
+                    .filter(java.util.Objects::nonNull)
+                    .max(Comparator.naturalOrder()).orElse(null);
+            out.add(new HotRankingEvidence(item.getStoryPublicId(), item.getArticleId(),
+                    item.getStoryTitle() == null ? item.getTitle() : item.getStoryTitle(),
+                    item.getUrl(), item.getSourceName(), latest));
+        }
+        return List.copyOf(out);
+    }
+
+    @Override
+    public Map<Long, SeatHolder> findSeatHolders(List<Long> factIds, Instant now) {
+        Set<Long> wanted = new LinkedHashSet<>(factIds == null ? List.of() : factIds);
+        Map<Long, SeatHolder> out = new LinkedHashMap<>();
+        for (PublicItem item : items) {
+            if (item.getFactId() != null && wanted.contains(item.getFactId())
+                    && seated(item, now)) {
+                out.putIfAbsent(item.getFactId(),
+                        new SeatHolder(item.getArticleId(), item.getTitle()));
+            }
+        }
+        return out;
+    }
+
+    @Override
+    public List<ItemRelatedStory> listItemRelatedStories(String articleId) {
+        Set<Long> facts = new LinkedHashSet<>();
+        for (PublicItem item : items) {
+            if (item.getArticleId().equals(articleId) && item.getFactId() != null) {
+                facts.add(item.getFactId());
+            }
+        }
+        Map<String, ItemRelatedStory> out = new LinkedHashMap<>();
+        for (PublicItem item : items) {
+            if (item.getFactId() != null && facts.contains(item.getFactId())
+                    && item.getStoryPublicId() != null) {
+                out.putIfAbsent(item.getStoryPublicId(),
+                        new ItemRelatedStory(item.getStoryPublicId(),
+                                item.getStoryTitle() == null ? item.getTitle() : item.getStoryTitle()));
+            }
+        }
+        List<ItemRelatedStory> sorted = new ArrayList<>(out.values());
+        sorted.sort(Comparator.comparing(ItemRelatedStory::publicId));
+        return sorted.size() <= 6 ? List.copyOf(sorted) : List.copyOf(sorted.subList(0, 6));
+    }
+
+    @Override
+    public List<StorySignalRow> listStorySignals(long storyId, Instant now) {
+        return storySignals.getOrDefault(storyId, List.of()).stream()
+                .filter(signal -> signal.observedAt() == null
+                        || !signal.observedAt().isAfter(now))
+                .toList();
+    }
+
+    @Override
+    public List<StoryHeatRow> listStoryHeatHours(long storyId, Instant from, Instant to) {
+        return storyHeatHours.getOrDefault(storyId, List.of()).stream()
+                .filter(row -> row.hour() != null && row.hour().isAfter(from)
+                        && !row.hour().isAfter(to))
+                .sorted(Comparator.comparing(StoryHeatRow::hour))
+                .toList();
+    }
+
+    @Override
+    public List<SourceClock> listSourceClocks() {
+        return List.copyOf(sourceClocks);
+    }
+
+    @Override
+    public List<StoryParticipantFace> listStoryParticipantFaces(List<Long> storyIds) {
+        Set<Long> wanted = new LinkedHashSet<>(storyIds == null ? List.of() : storyIds);
+        return participantFaces.stream().filter(face -> wanted.contains(face.storyId())).toList();
+    }
+
+    @Override
+    public Optional<StoryDigestSnapshot> findStoryDigest(long storyId, int digestVersion) {
+        StoryDigestSnapshot digest = storyDigests.get(storyId);
+        if (digest == null || (digestVersion != 0 && digest.version() != digestVersion)) {
+            return Optional.empty();
+        }
+        return Optional.of(digest);
     }
 
     @Override
@@ -519,9 +829,32 @@ public class PublicOutletTestFixture implements HotspotPublicQueryRepository {
     }
 
     @Override
+    public List<Report> listReportsAscending(ReportKind kind) {
+        return reports.stream().filter(report -> report.getKind() == kind)
+                .sorted(Comparator.comparing(Report::getKey)).toList();
+    }
+
+    @Override
     public Optional<Report> findReport(ReportKind kind, String key) {
         return reports.stream().filter(report -> report.getKind() == kind
                 && report.getKey().equals(key)).findFirst();
+    }
+
+    @Override
+    public long countReportsUpTo(ReportKind kind, String key) {
+        return reports.stream().filter(report -> report.getKind() == kind
+                && report.getKey().compareTo(key) <= 0).count();
+    }
+
+    @Override
+    public ReportNeighbors findReportNeighbors(ReportKind kind, String key) {
+        String prev = reports.stream().filter(report -> report.getKind() == kind
+                        && report.getKey().compareTo(key) < 0)
+                .map(Report::getKey).max(Comparator.naturalOrder()).orElse(null);
+        String next = reports.stream().filter(report -> report.getKind() == kind
+                        && report.getKey().compareTo(key) > 0)
+                .map(Report::getKey).min(Comparator.naturalOrder()).orElse(null);
+        return new ReportNeighbors(prev, next);
     }
 
     @Override
@@ -544,7 +877,7 @@ public class PublicOutletTestFixture implements HotspotPublicQueryRepository {
         }
         return items.stream()
                 .filter(item -> inSet.contains(item.getArticleId()))
-                .filter(item -> visible(item, now) && item.isSelected() && item.isSeat())
+                .filter(item -> seated(item, now))
                 .filter(item -> afterArticleId == null
                         || item.getArticleId().compareTo(afterArticleId) > 0)
                 .sorted(Comparator.comparing(PublicItem::getArticleId))
@@ -552,8 +885,67 @@ public class PublicOutletTestFixture implements HotspotPublicQueryRepository {
     }
 
     @Override
+    public List<SelectedSnapshotRow> listSelectedSnapshotRows(long watermark,
+                                                              String afterArticleId,
+                                                              int limit, Instant now) {
+        Map<String, SelectedLedgerRow> latest = new LinkedHashMap<>();
+        for (SelectedLedgerRow row : ledger) {
+            if (row.seq() <= watermark && (afterArticleId == null
+                    || row.articleId().compareTo(afterArticleId) > 0)) {
+                SelectedLedgerRow prior = latest.get(row.articleId());
+                if (prior == null || row.seq() > prior.seq()) {
+                    latest.put(row.articleId(), row);
+                }
+            }
+        }
+        List<SelectedSnapshotRow> out = new ArrayList<>();
+        List<String> ids = new ArrayList<>(latest.keySet());
+        ids.sort(String::compareTo);
+        for (String id : ids) {
+            SelectedLedgerRow row = latest.get(id);
+            SelectedStateRow state = selectedStates.get(id);
+            PublicItem current = items.stream()
+                    .filter(item -> item.getArticleId().equals(id)).findFirst().orElse(null);
+            if (!"upsert".equals(row.op()) || state == null || !state.inSet()
+                    || current == null || !seated(current, now)) {
+                continue;
+            }
+            String payload = current.isSuppressOriginal()
+                    ? ledger.stream().filter(entry -> entry.seq() == state.lastSeq())
+                    .map(SelectedLedgerRow::payload).findFirst().orElse(row.payload())
+                    : row.payload();
+            out.add(new SelectedSnapshotRow(id, payload));
+            if (out.size() >= limit) {
+                break;
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    @Override
+    public Optional<String> findCurrentSelectedPayload(String articleId, Instant now) {
+        SelectedStateRow state = selectedStates.get(articleId);
+        if (state == null || !state.inSet()) {
+            return Optional.empty();
+        }
+        PublicItem current = items.stream()
+                .filter(item -> item.getArticleId().equals(articleId))
+                .findFirst().orElse(null);
+        if (current == null || !seated(current, now)) {
+            return Optional.empty();
+        }
+        return ledger.stream().filter(row -> row.seq() == state.lastSeq())
+                .map(SelectedLedgerRow::payload).findFirst();
+    }
+
+    @Override
     public long maxSelectedLedgerSeq() {
         return seq.get();
+    }
+
+    @Override
+    public String selectedLedgerEpoch() {
+        return ledgerEpoch;
     }
 
     @Override
@@ -577,6 +969,18 @@ public class PublicOutletTestFixture implements HotspotPublicQueryRepository {
     }
 
     @Override
+    public void redactSelectedLedgerPayloads(String articleId, String payload, long beforeSeq) {
+        for (int i = 0; i < ledger.size(); i++) {
+            SelectedLedgerRow row = ledger.get(i);
+            if (row.articleId().equals(articleId) && "upsert".equals(row.op())
+                    && row.seq() < beforeSeq) {
+                ledger.set(i, new SelectedLedgerRow(row.seq(), row.articleId(), row.op(),
+                        row.changedAt(), payload));
+            }
+        }
+    }
+
+    @Override
     public void upsertSelectedState(String articleId, boolean inSet, String payloadHash,
                                     long lastSeq) {
         selectedStates.put(articleId,
@@ -588,15 +992,54 @@ public class PublicOutletTestFixture implements HotspotPublicQueryRepository {
         return cacheVersions.getOrDefault(scope, 0L);
     }
 
-    private static boolean visible(PublicItem item, Instant now) {
-        if (!"public".equals(item.getVisibility())
-                && !"summary-only".equals(item.getVisibility())) {
+    private static boolean released(PublicItem item, Instant now) {
+        return !item.isSelected()
+                || (item.getVisibleAfter() != null && !item.getVisibleAfter().isAfter(now));
+    }
+
+    private static boolean listed(PublicItem item, Instant now) {
+        return "public".equals(item.getVisibility()) && item.isEligible()
+                && released(item, now);
+    }
+
+    private static boolean seated(PublicItem item, Instant now) {
+        return "public".equals(item.getVisibility()) && item.isSelected() && item.isSeat()
+                && item.getVisibleAfter() != null && !item.getVisibleAfter().isAfter(now);
+    }
+
+    private static boolean inScope(PublicItem item, ItemQuery query, boolean search) {
+        Instant now = query.getNow() == null ? Instant.now() : query.getNow();
+        if ("selected".equals(query.getMode())) {
+            if (!selectedScope(item, now)) {
+                return false;
+            }
+            return query.isSitePool() || item.isSeat();
+        }
+        if (!listed(item, now)) {
             return false;
         }
-        if (!item.isEligible()) {
-            return false;
+        return search || item.getScore() == null
+                || item.getScore().compareTo(BigDecimal.valueOf(40)) >= 0;
+    }
+
+    private static boolean selectedScope(PublicItem item, Instant now) {
+        return "public".equals(item.getVisibility()) && item.isSelected()
+                && item.getVisibleAfter() != null && !item.getVisibleAfter().isAfter(now);
+    }
+
+    private static boolean matchesQuery(PublicItem item, ItemQuery query) {
+        return (query.getCategory() == null || query.getCategory().equals(item.getCategory()))
+                && matchesFilters(item, query);
+    }
+
+    private Instant sortValueOf(PublicItem item) {
+        if (item.getSortAt() != null) {
+            return item.getSortAt();
         }
-        return item.getVisibleAfter() == null || !item.getVisibleAfter().isAfter(now);
+        if (item.getTimelineAt() != null) {
+            return item.getTimelineAt();
+        }
+        return item.getDiscoveredAt();
     }
 
     private static boolean matchesFilters(PublicItem item, ItemQuery query) {

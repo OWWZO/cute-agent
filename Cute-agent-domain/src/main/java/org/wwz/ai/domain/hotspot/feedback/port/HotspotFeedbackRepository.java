@@ -23,6 +23,14 @@ public interface HotspotFeedbackRepository {
 
     long insert(NewFeedback feedback);
 
+    List<PendingFeedback> listPendingForward(Instant createdBefore, Instant createdAfter, int limit);
+
+    Optional<PendingFeedback> findPendingForward(long id);
+
+    void markForwarded(long id, Instant now);
+
+    void markForwardError(long id, String error);
+
     record SubmissionState(String sourceHash, List<Instant> attempts, List<Submission> submissions,
                            Instant expiresAt) {
     }
@@ -35,5 +43,10 @@ public interface HotspotFeedbackRepository {
 
     record NewFeedback(String content, String email, String pageUrl, String surfaceId,
                        String kind, String screenshotKey, String sourceHash, String status) {
+    }
+
+    record PendingFeedback(long id, String content, String email, String pageUrl,
+                           String surfaceId, String kind, String note,
+                           String screenshotKey, Instant createdAt) {
     }
 }

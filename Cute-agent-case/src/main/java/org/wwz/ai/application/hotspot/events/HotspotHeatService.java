@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service;
 import org.wwz.ai.domain.hotspot.events.HotspotEventRepository;
 import org.wwz.ai.domain.hotspot.events.HotspotEventRepository.StorySignalRecord;
 import org.wwz.ai.domain.hotspot.model.Source;
+import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.SourceClock;
 import org.wwz.ai.domain.hotspot.publication.port.HotspotPublicationRepository;
 import org.wwz.ai.types.hotspot.enums.ParticipationMode;
 
@@ -42,11 +43,13 @@ public class HotspotHeatService {
 
     public Map<Long, HeatSnapshot> heatForAll(Instant at) {
         Instant since = at.minus(Duration.ofHours(HEAT_WINDOW_HOURS + TREND_LOOKBACK_HOURS));
+        Set<String> behind = behindSources(events.listSourceClocks(), at);
         List<StorySignalRecord> signals = events.listStorySignalsSince(since);
         Map<String, Source> sources = new HashMap<>();
         Map<Long, Map<String, List<Observation>>> byStory = new LinkedHashMap<>();
         for (StorySignalRecord signal : signals) {
-            if (signal.observedAt() == null || signal.observedAt().isAfter(at)) {
+            if (signal.observedAt() == null || !signal.observedAt().isAfter(since)
+                    || signal.observedAt().isAfter(at)) {
                 continue;
             }
             Source source = sources.computeIfAbsent(signal.sourceId(),
@@ -56,14 +59,17 @@ public class HotspotHeatService {
             }
             String kind = source.getParticipationMode() == ParticipationMode.EDITORIAL
                     ? "editorial" : "signal";
+            Instant sourceSince = signal.sourceSince() != null
+                    ? signal.sourceSince() : source.getCreatedAt();
             byStory.computeIfAbsent(signal.storyId(), ignored -> new LinkedHashMap<>())
                     .computeIfAbsent(signal.participantKey(), ignored -> new ArrayList<>())
                     .add(new Observation(signal.observedAt(), kind, signal.sourceId(),
-                            source.getName(), source.getTier() == null ? null : source.getTier().value()));
+                            source.getName(), source.getTier() == null ? null : source.getTier().value(),
+                            sourceSince));
         }
         Map<Long, HeatSnapshot> out = new LinkedHashMap<>();
         for (Map.Entry<Long, Map<String, List<Observation>>> entry : byStory.entrySet()) {
-            HeatSnapshot snapshot = snapshot(entry.getKey(), entry.getValue(), at);
+            HeatSnapshot snapshot = snapshot(entry.getKey(), entry.getValue(), at, behind);
             if (snapshot.participants() > 0) {
                 out.put(entry.getKey(), snapshot);
             }
@@ -73,7 +79,7 @@ public class HotspotHeatService {
 
     public HeatSnapshot heatForStory(long storyId, Instant at) {
         return heatForAll(at).getOrDefault(storyId, new HeatSnapshot(
-                storyId, 0d, 0, 0, 0, 0d, 0, List.of()));
+                storyId, 0d, 0d, 0d, 0d, 0, 0, 0, 0, 0, 0, List.of()));
     }
 
     public int snapshotHourly(Instant at) {
@@ -81,8 +87,9 @@ public class HotspotHeatService {
         Map<Long, HeatSnapshot> rows = heatForAll(hour);
         int saved = 0;
         for (HeatSnapshot row : rows.values()) {
-            events.upsertStoryHeatHourly(row.storyId(), hour, row.heat(), row.participants(),
-                    String.valueOf(row.editorialParticipants()), true);
+            events.upsertStoryHeatHourly(row.storyId(), hour, heatIndex(row.heat()),
+                    row.participants(), String.valueOf(row.editorialParticipants()),
+                    row.behindParticipants() == 0);
             saved++;
         }
         return saved;
@@ -93,21 +100,28 @@ public class HotspotHeatService {
     }
 
     private HeatSnapshot snapshot(long storyId, Map<String, List<Observation>> participants,
-                                  Instant at) {
+                                  Instant at, Set<String> behind) {
         Instant windowStart = at.minus(Duration.ofHours(HEAT_WINDOW_HOURS));
         Instant prev = at.minus(Duration.ofHours(TREND_LOOKBACK_HOURS));
         Instant prevStart = prev.minus(Duration.ofHours(HEAT_WINDOW_HOURS));
         double heat = 0d;
         double heatPrev = 0d;
+        double heatObs = 0d;
+        double heatPrevObs = 0d;
         int count = 0;
         int editorial = 0;
         int signal = 0;
         int recent6h = 0;
+        int behindParticipants = 0;
+        int uncomparable = 0;
         List<Participant> active = new ArrayList<>();
         for (Map.Entry<String, List<Observation>> entry : participants.entrySet()) {
             Observation lastNow = null;
+            Observation lastEditorial = null;
             Observation lastPrev = null;
             boolean hadEditorial = false;
+            boolean participantBehind = false;
+            boolean late = false;
             Instant firstNow = null;
             List<Observation> observations = entry.getValue().stream()
                     .sorted(Comparator.comparing(Observation::at))
@@ -116,41 +130,80 @@ public class HotspotHeatService {
                 if (observation.at().isAfter(at)) {
                     continue;
                 }
+                if (behind.contains(observation.sourceId())) {
+                    participantBehind = true;
+                }
+                if (observation.sourceSince() != null
+                        && observation.sourceSince().isAfter(prevStart)) {
+                    late = true;
+                }
                 if (observation.at().isAfter(windowStart)) {
                     if (firstNow == null) {
                         firstNow = observation.at();
                     }
                     lastNow = observation;
-                    hadEditorial |= "editorial".equals(observation.kind());
+                    if ("editorial".equals(observation.kind())) {
+                        hadEditorial = true;
+                        lastEditorial = observation;
+                    }
                 }
                 if (!observation.at().isAfter(prev) && observation.at().isAfter(prevStart)) {
                     lastPrev = observation;
                 }
             }
+            boolean comparable = !participantBehind && !late;
             if (lastNow != null) {
-                heat += decay(at, lastNow.at());
+                double decayNow = decay(at, lastNow.at());
+                heat += decayNow;
                 count++;
                 if (hadEditorial) {
                     editorial++;
                 } else {
                     signal++;
                 }
+                if (comparable) {
+                    heatObs += decayNow;
+                }
                 if (firstNow != null && firstNow.isAfter(prev)) {
                     recent6h++;
                 }
-                active.add(new Participant(entry.getKey(), lastNow.sourceId(),
-                        lastNow.name(), hadEditorial ? "editorial" : "signal", lastNow.tier(),
-                        lastNow.at()));
+                if (participantBehind) {
+                    behindParticipants++;
+                }
+                Observation face = lastEditorial != null ? lastEditorial : lastNow;
+                active.add(new Participant(entry.getKey(), face.sourceId(),
+                        face.name(), hadEditorial ? "editorial" : "signal", face.tier(),
+                        face.at()));
             }
             if (lastPrev != null) {
-                heatPrev += decay(prev, lastPrev.at());
+                double decayPrev = decay(prev, lastPrev.at());
+                heatPrev += decayPrev;
+                if (comparable) {
+                    heatPrevObs += decayPrev;
+                }
+            }
+            if ((lastNow != null || lastPrev != null) && !comparable) {
+                uncomparable++;
             }
         }
         active.sort(Comparator.comparing((Participant p) -> !"editorial".equals(p.kind()))
                 .thenComparingInt(p -> tierRank(p.tier()))
                 .thenComparing(Comparator.comparing(Participant::at).reversed()));
-        return new HeatSnapshot(storyId, heatIndex(heat), count, editorial, signal,
-                heatIndex(heatPrev), recent6h, List.copyOf(active));
+        return new HeatSnapshot(storyId, heat, heatPrev, heatObs, heatPrevObs,
+                count, editorial, signal, behindParticipants, uncomparable, recent6h,
+                List.copyOf(active));
+    }
+
+    private static Set<String> behindSources(List<SourceClock> clocks, Instant at) {
+        Set<String> behind = new LinkedHashSet<>();
+        for (SourceClock clock : clocks) {
+            long graceMinutes = Math.max(clock.intervalMinutes() * 3L, 90L);
+            if (clock.lastOkAt() == null
+                    || clock.lastOkAt().isBefore(at.minus(Duration.ofMinutes(graceMinutes)))) {
+                behind.add(clock.id());
+            }
+        }
+        return behind;
     }
 
     private static double decay(Instant at, Instant observedAt) {
@@ -172,19 +225,18 @@ public class HotspotHeatService {
     }
 
     private record Observation(Instant at, String kind, String sourceId,
-                               String name, String tier) {
+                               String name, String tier, Instant sourceSince) {
     }
 
     public record Participant(String participantKey, String sourceId, String name,
                               String kind, String tier, Instant at) {
     }
 
-    public record HeatSnapshot(long storyId, double heat, int participants,
-                               int editorialParticipants, int signalParticipants,
-                               double heatPrev, int recent6h,
+    public record HeatSnapshot(long storyId, double heat, double heatPrev,
+                               double heatObs, double heatPrevObs,
+                               int participants, int editorialParticipants,
+                               int signalParticipants, int behindParticipants,
+                               int uncomparable, int recent6h,
                                List<Participant> activeParticipants) {
-        public double trendPct() {
-            return heatPrev > 0d ? (heat - heatPrev) / heatPrev : 0d;
-        }
     }
 }

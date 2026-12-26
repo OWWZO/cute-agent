@@ -37,11 +37,13 @@ import org.wwz.ai.types.hotspot.enums.Visibility;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 @Component
@@ -78,6 +80,11 @@ public class HotspotPublicationRepositoryAdapter implements HotspotPublicationRe
     }
 
     @Override
+    public Optional<Article> findArticleForUpdate(String articleId) {
+        return Optional.ofNullable(articleMapper.selectForUpdate(articleId)).map(this::toArticle);
+    }
+
+    @Override
     public Optional<Source> findSource(String sourceId) {
         return Optional.ofNullable(sourceMapper.selectById(sourceId)).map(this::toSource);
     }
@@ -86,6 +93,7 @@ public class HotspotPublicationRepositoryAdapter implements HotspotPublicationRe
     public Optional<Analysis> findLatestAnalysis(String articleId) {
         HotspotAnalysisPO po = analysisMapper.selectOne(new QueryWrapper<HotspotAnalysisPO>()
                 .eq("article_id", articleId)
+                .orderByDesc("input_revision")
                 .orderByDesc("id")
                 .last("LIMIT 1"));
         return Optional.ofNullable(po).map(this::toAnalysis);
@@ -143,8 +151,33 @@ public class HotspotPublicationRepositoryAdapter implements HotspotPublicationRe
     }
 
     @Override
+    public void lockFacts(List<Long> factIds) {
+        if (factIds == null) {
+            return;
+        }
+        factIds.stream().filter(Objects::nonNull).distinct().sorted()
+                .forEach(publicationMapper::lockFact);
+    }
+
+    @Override
+    public void lockReportCandidatesShared() {
+        publicationMapper.lockReportCandidatesShared();
+    }
+
+    @Override
     public void updateSeat(String articleId, boolean seat) {
         publicationMapper.updateSeat(articleId, seat);
+    }
+
+    @Override
+    public void markGroupingComplete(String articleId, Instant groupedAt) {
+        publicationMapper.markGroupingComplete(articleId,
+                groupedAt == null ? null : LocalDateTime.ofInstant(groupedAt, ZoneOffset.UTC));
+    }
+
+    @Override
+    public boolean hasSelectedState(String articleId) {
+        return publicationMapper.countSelectedState(articleId) > 0;
     }
 
     @Override
@@ -180,6 +213,22 @@ public class HotspotPublicationRepositoryAdapter implements HotspotPublicationRe
     }
 
     @Override
+    public void deleteSearchDocument(String articleId) {
+        searchDocumentMapper.deleteById(articleId);
+    }
+
+    @Override
+    public Optional<Instant> findFirstSelectedLedgerUpsertAt(String articleId) {
+        return Optional.ofNullable(toInstant(publicationMapper.selectFirstSelectedUpsertAt(articleId)));
+    }
+
+    @Override
+    public boolean hasDailyReportForWindowWithoutArticle(String articleId, LocalDate day, Instant effectiveAt) {
+        return publicationMapper.countDailyReportsMissingArticle(articleId, day.toString(),
+                day.plusDays(1).toString(), utc(effectiveAt)) > 0;
+    }
+
+    @Override
     public void incrementCacheVersion(String scope) {
         cacheVersionMapper.increment(scope);
     }
@@ -195,7 +244,7 @@ public class HotspotPublicationRepositoryAdapter implements HotspotPublicationRe
                 .language(po.getLanguage())
                 .publishedAt(toInstant(po.getPublishedAt()))
                 .publishedAtClaim(toInstant(po.getPublishedAtClaim()))
-                .publicationTime(toInstant(po.getPublicationTime()))
+                .publicationTime(po.getPublicationTime())
                 .discoveredAt(toInstant(po.getDiscoveredAt()))
                 .sourceUpdatedAt(toInstant(po.getSourceUpdatedAt()))
                 .timelineAt(toInstant(po.getTimelineAt()))

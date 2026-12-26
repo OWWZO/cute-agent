@@ -63,7 +63,8 @@ public final class HotspotSiteDtos {
                                   SourceRef source, String publishedAt, String timelineAt,
                                   String category, List<String> tags, Integer score,
                                   boolean selected, String channel, Object x,
-                                  SameEvent sameEvent) {
+                                  SameEvent sameEvent, GroupInfo group,
+                                  List<GroupReport> developments) {
     }
 
     public record GroupInfo(String factId, List<String> alsoFactIds,
@@ -79,22 +80,25 @@ public final class HotspotSiteDtos {
                                GroupInfo group, List<GroupReport> developments) {
     }
 
-    public record HotParticipant(String sourceId, String name, String kind, String iconUrl) {
+    public record HotParticipant(String sourceId, String name, String kind, String iconUrl,
+                                 @JsonInclude(JsonInclude.Include.NON_NULL) String iconSrcSet) {
     }
 
-    public record HotStripEntry(int rank, String title, int heat, String trend,
+    public record HotStripEntry(int rank, String title, double heat, String trend,
                                 String storyPublicId, String itemId,
                                 List<HotParticipant> participants, int participantCount) {
     }
 
-    public record HotCover(String url, Integer width, Integer height) {
+    public record HotCover(String url,
+                           @JsonInclude(JsonInclude.Include.NON_NULL) String srcSet,
+                           Integer width, Integer height) {
     }
 
-    public record HotEntryView(int rank, StoryRef story, int heat, String trend,
+    public record HotEntryView(int rank, StoryRef story, double heat, String trend,
                                Double trendPct, List<String> badges,
                                int participantCount, int sourceCount,
                                List<String> sourceNames, List<HotParticipant> participants,
-                               List<Integer> spark, String summary, String latest,
+                               List<Double> spark, String summary, String latest,
                                HotCover cover) {
     }
 
@@ -124,7 +128,7 @@ public final class HotspotSiteDtos {
     public record DailyRef(String key, boolean lead) {
     }
 
-    public record MentionTarget(String kind, String id, String label, String href) {
+    public record MentionTarget(String href, List<String> names) {
     }
 
     public record StoryFollowup(String factId, StoryReportRef representative) {
@@ -157,10 +161,6 @@ public final class HotspotSiteDtos {
     public record GroupReportsResponse(String factId, List<GroupReport> reports) {
     }
 
-    public record ItemAvailability(String status, String sourceName, String title,
-                                   String summary) {
-    }
-
     public record StoryReportView(String id, String title, String summary, StorySource source,
                                   String publishedAt, boolean selected) {
     }
@@ -180,7 +180,7 @@ public final class HotspotSiteDtos {
                               Integer rank) {
     }
 
-    public record HeatPoint(String hour, int heat, int participants) {
+    public record HeatPoint(String hour, double heat, int participants) {
     }
 
     public record RelatedStory(String publicId, String title, String relation) {
@@ -262,8 +262,13 @@ public final class HotspotSiteDtos {
 
     public record ReportCitation(String itemId, String title, String summary, String sourceId,
                                  String sourceName, String sourceUrl, String sourceIconUrl,
+                                 @JsonInclude(JsonInclude.Include.NON_NULL) String sourceIconSrcSet,
                                  boolean firstParty, String publishedAt, boolean available,
-                                 Integer otherSources, String storyId) {
+                                 @JsonInclude(JsonInclude.Include.NON_NULL) Integer otherSources,
+                                 @JsonInclude(JsonInclude.Include.NON_NULL) String storyId,
+                                 @JsonInclude(JsonInclude.Include.NON_NULL)
+                                 List<ReportCitation> related,
+                                 @JsonInclude(JsonInclude.Include.NON_NULL) String followUp) {
     }
 
     public record ReportSection(String key, String label, String summary,
@@ -273,7 +278,9 @@ public final class HotspotSiteDtos {
     public record ReportLead(String title, String leadParagraph) {
     }
 
-    public record ReportCover(String url, Integer width, Integer height, String caption) {
+    public record ReportCover(String url,
+                              @JsonInclude(JsonInclude.Include.NON_NULL) String srcSet,
+                              Integer width, Integer height, String caption) {
     }
 
     public record ReportDetail(String kind, String key, int issueNumber, String title,

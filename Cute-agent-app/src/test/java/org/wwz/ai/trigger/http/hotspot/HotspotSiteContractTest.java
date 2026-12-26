@@ -20,6 +20,7 @@ import org.wwz.ai.application.hotspot.publication.HotspotStoryQueryService;
 import org.wwz.ai.application.hotspot.publication.HotspotTopicService;
 import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.HotRankingRecord;
 import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.PublicItem;
+import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.StoryParticipantFace;
 import org.wwz.ai.domain.hotspot.publication.HotspotResponseCachePort;
 import org.wwz.ai.domain.hotspot.site.HotspotSiteContent;
 import org.wwz.ai.domain.hotspot.site.HotspotTopicCatalog;
@@ -62,7 +63,9 @@ public class HotspotSiteContractTest {
         fixture.addDaily("2026-12-22", "今日头条", now);
         fixture.addPeriod(org.wwz.ai.types.hotspot.enums.ReportKind.WEEKLY, "2026-W52",
                 "本周头条", now);
-        fixture.addStory("story-1", "OpenAI 发布 GPT-5.2", List.of(first, second), "AI 综述");
+        var mainStory = fixture.addStory("story-1", "OpenAI 发布 GPT-5.2", List.of(first, second), "AI 综述");
+        fixture.participantFaces.add(new StoryParticipantFace(mainStory.getId(), "source-1",
+                "示例来源（编辑注）", "https://avatar.test/a.png"));
         var oldStory = fixture.addStory("story-2", "旧事件", List.of(third), "旧综述");
         fixture.mergeStory(oldStory.getId(), fixture.stories.values().stream()
                 .filter(story -> "story-1".equals(story.getPublicId())).findFirst()
@@ -102,8 +105,8 @@ public class HotspotSiteContractTest {
                 fixture, search, properties, fixture.industry(), catalog, content);
         HotspotStoryQueryService stories = new HotspotStoryQueryService(
                 fixture, properties, catalog);
-        HotspotReportQueryService reports = new HotspotReportQueryService(fixture, properties);
-        HotspotTopicService topics = new HotspotTopicService(fixture, catalog);
+        HotspotReportQueryService reports = new HotspotReportQueryService(fixture, properties, catalog);
+        HotspotTopicService topics = new HotspotTopicService(fixture, catalog, properties);
         HotspotResponseCachePort cache = new PublicOutletTestFixture.InMemoryResponseCache();
         HotspotPublicResponder responder = new HotspotPublicResponder(cache, mapper);
         return MockMvcBuilders.standaloneSetup(new HotspotSiteController(
@@ -129,7 +132,8 @@ public class HotspotSiteContractTest {
         JsonNode timelineBody = json(timeline);
         Assert.assertEquals("all", timelineBody.path("filters").path("channel").asText());
         Assert.assertTrue(timelineBody.path("cards").size() >= 2);
-        Assert.assertEquals(1, timelineBody.path("hot").size());
+        // AIHOT 首页热门条要求至少 3 条，夹具只有 1 条热点榜记录时不展示。
+        Assert.assertEquals(0, timelineBody.path("hot").size());
         Assert.assertTrue(timelineBody.path("dayCounts").size() > 0);
 
         MockHttpServletResponse pool = get("/api/hotspot/site/pool?q=OpenAI&tab=relevance");
@@ -154,6 +158,17 @@ public class HotspotSiteContractTest {
         MockHttpServletResponse refreshed = get("/api/hotspot/site/pool?channel=news&refresh=1");
         Assert.assertEquals(200, refreshed.getStatus());
         Assert.assertTrue(refreshed.getHeader(HttpHeaders.CACHE_CONTROL).contains("no-store"));
+    }
+
+    @Test
+    public void hotStripsSourceNamesAndRendersParticipantFaces() throws Exception {
+        JsonNode hot = json(get("/api/hotspot/site/hot"));
+        JsonNode entry = hot.path("entries").get(0);
+        Assert.assertEquals("示例来源", entry.path("sourceNames").get(0).asText());
+        JsonNode participant = entry.path("participants").get(0);
+        Assert.assertTrue(participant.path("iconUrl").asText()
+                .contains("/api/hotspot/img-proxy"));
+        Assert.assertTrue(participant.path("iconSrcSet").asText().contains(" 96w"));
     }
 
     @Test
@@ -191,7 +206,7 @@ public class HotspotSiteContractTest {
         MockHttpServletResponse stories = get("/api/hotspot/site/stories");
         Assert.assertEquals(200, stories.getStatus());
         Assert.assertEquals(1, json(stories).path("total").asInt());
-        Assert.assertEquals(12, json(stories).path("pageSize").asInt());
+        Assert.assertEquals(30, json(stories).path("pageSize").asInt());
 
         MockHttpServletResponse story = get("/api/hotspot/site/stories/story-1");
         Assert.assertEquals(200, story.getStatus());

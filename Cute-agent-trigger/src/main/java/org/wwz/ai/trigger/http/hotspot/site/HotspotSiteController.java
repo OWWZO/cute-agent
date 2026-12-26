@@ -11,7 +11,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 import org.wwz.ai.api.hotspot.site.HotspotSiteDtos.GroupReportsResponse;
-import org.wwz.ai.api.hotspot.site.HotspotSiteDtos.ItemAvailability;
 import org.wwz.ai.api.hotspot.site.HotspotSiteDtos.ReportDetail;
 import org.wwz.ai.api.hotspot.site.HotspotSiteDtos.SiteItemDetail;
 import org.wwz.ai.api.hotspot.site.HotspotSiteDtos.StoryFollowupsResponse;
@@ -98,24 +97,26 @@ public class HotspotSiteController {
     public ResponseEntity<byte[]> timeline(HttpServletRequest request) {
         Map<String, String> q = loose(request);
         int limit = clampedInt(q.get("limit"), 1, 40, 20);
+        boolean english = "en".equalsIgnoreCase(q.get("lang"));
         String key = "site:timeline:" + String.join("|", safe(q.get("channel")),
                 safe(q.get("category")), safe(q.get("tag")), safe(q.get("cursor")),
-                String.valueOf(limit));
+                String.valueOf(limit), english ? "en" : "zh");
         return responder.json(request, listCache(q, key),
                 "site-timeline", () -> siteQuery.timeline(q.get("channel"), q.get("category"),
-                        q.get("tag"), q.get("cursor"), limit), false);
+                        q.get("tag"), q.get("cursor"), limit, english), false);
     }
 
     @RequestMapping(value = "/pool", method = {RequestMethod.GET, RequestMethod.HEAD})
     public ResponseEntity<byte[]> pool(HttpServletRequest request) {
         Map<String, String> q = loose(request);
         int page = clampedInt(q.get("page"), 1, 50, 1);
+        boolean english = "en".equalsIgnoreCase(q.get("lang"));
         String key = "site:pool:" + String.join("|", safe(q.get("channel")),
                 safe(q.get("category")), safe(q.get("tag")), safe(q.get("q")),
-                safe(q.get("tab")), String.valueOf(page));
+                safe(q.get("tab")), String.valueOf(page), english ? "en" : "zh");
         return responder.json(request, listCache(q, key),
                 "site-pool", () -> siteQuery.pool(q.get("channel"), q.get("category"),
-                        q.get("tag"), q.get("q"), q.get("tab"), page), false);
+                        q.get("tag"), q.get("q"), q.get("tab"), page, english), false);
     }
 
     @RequestMapping(value = "/items/availability",
@@ -123,28 +124,33 @@ public class HotspotSiteController {
     public ResponseEntity<byte[]> availability(HttpServletRequest request) {
         Map<String, String> q = loose(request);
         List<String> ids = splitCsv(q.get("ids"), ID_PATTERN, 500);
-        Map<String, ItemAvailability> payload = siteQuery.availability(ids);
+        Map<String, Object> payload = siteQuery.availability(ids);
         return responder.noStoreJson(payload);
     }
 
     @RequestMapping(value = "/items/{id}", method = {RequestMethod.GET, RequestMethod.HEAD})
     public ResponseEntity<byte[]> item(@PathVariable String id, HttpServletRequest request) {
-        loose(request);
+        Map<String, String> q = loose(request);
+        boolean english = "en".equalsIgnoreCase(q.get("lang"));
+        String suffix = english ? ":en" : "";
         return responder.jsonAged(request,
-                CacheSpec.cached("site:item:" + id, "items", 60, 60, 300, true),
-                "site-item", () -> siteQuery.itemDetail(id, false),
-                value -> itemCache("site:item:" + id, (SiteItemDetail) value), false);
+                CacheSpec.cached("site:item:" + id + suffix, "items", 60, 60, 300, true),
+                "site-item", () -> siteQuery.itemDetail(id, false, english),
+                value -> itemCache("site:item:" + id + suffix, (SiteItemDetail) value), false);
     }
 
     @RequestMapping(value = "/items/{id}/original",
             method = {RequestMethod.GET, RequestMethod.HEAD})
     public ResponseEntity<byte[]> itemOriginal(@PathVariable String id,
                                                HttpServletRequest request) {
-        loose(request);
+        Map<String, String> q = loose(request);
+        boolean english = "en".equalsIgnoreCase(q.get("lang"));
+        String suffix = english ? ":en" : "";
         return responder.jsonAged(request,
-                CacheSpec.cached("site:item-original:" + id, "items", 60, 60, 300, true),
-                "site-item-original", () -> siteQuery.itemDetail(id, true),
-                value -> itemCache("site:item-original:" + id, (SiteItemDetail) value), false);
+                CacheSpec.cached("site:item-original:" + id + suffix, "items", 60, 60, 300, true),
+                "site-item-original", () -> siteQuery.itemDetail(id, true, english),
+                value -> itemCache("site:item-original:" + id + suffix,
+                        (SiteItemDetail) value), false);
     }
 
     @RequestMapping(value = "/items/{id}/markdown",
@@ -222,8 +228,9 @@ public class HotspotSiteController {
                                                HttpServletRequest request) {
         Map<String, String> q = loose(request);
         List<String> also = splitCsv(q.get("also"), ID_PATTERN, 7);
+        boolean english = "en".equalsIgnoreCase(q.get("lang"));
         GroupReportsResponse payload = siteQuery.groupReports(factId, also,
-                q.get("channel"), q.get("category"), q.get("tag"));
+                q.get("channel"), q.get("category"), q.get("tag"), english);
         return responder.noStoreJson(payload);
     }
 

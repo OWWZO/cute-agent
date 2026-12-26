@@ -117,7 +117,7 @@ public class IdempotencyTest extends HotspotMySqlTestSupport {
         queue = new HotspotJobQueue(session.getMapper(HotspotJobMapper.class));
 
         HotspotArticleUpsertService articleService = new HotspotArticleUpsertService(
-                contentRepository, sourceRepository, queue, (url, config) -> null);
+                contentRepository, sourceRepository, queue, (url, config) -> null, null);
         ingestService = new HotspotIngestService(properties, sourceRepository,
                 articleService, contentRepository);
 
@@ -213,12 +213,12 @@ public class IdempotencyTest extends HotspotMySqlTestSupport {
         insertEditorialFixture(now);
 
         HotspotGroupingService.ProcessResult first = groupingService.process("a-1");
-        Assert.assertEquals("new-fact", first.verdict());
+        Assert.assertEquals("new-story", first.verdict());
         Long factId = first.factId();
         Long storyId = first.storyId();
 
         HotspotGroupingService.ProcessResult second = groupingService.process("a-1");
-        Assert.assertEquals("merged-fact", second.verdict());
+        Assert.assertEquals("kept", second.verdict());
         Assert.assertEquals(factId, second.factId());
         Assert.assertEquals(storyId, second.storyId());
 

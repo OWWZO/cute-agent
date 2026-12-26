@@ -7,6 +7,8 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.wwz.ai.application.hotspot.publication.HotspotPublicException;
 import org.wwz.ai.domain.hotspot.publication.HotspotResponseCachePort;
@@ -31,6 +33,8 @@ import java.util.function.Supplier;
  */
 @Component
 public class HotspotPublicResponder {
+
+    private static final Logger log = LoggerFactory.getLogger(HotspotPublicResponder.class);
 
     private static final String PUBLIC_METHODS = "GET, HEAD, OPTIONS";
     private static final String PUBLIC_CORS_HEADERS =
@@ -147,6 +151,7 @@ public class HotspotPublicResponder {
                 return respond(request, spec, stale.get(), contentType, cors, vary, true, now);
             }
         }
+        log.warn("Hotspot public read failed: {}", failure.getMessage(), failure);
         throw failure;
     }
 

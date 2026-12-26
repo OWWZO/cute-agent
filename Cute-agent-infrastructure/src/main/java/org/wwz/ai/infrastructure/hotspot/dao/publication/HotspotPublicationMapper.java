@@ -16,6 +16,12 @@ public interface HotspotPublicationMapper extends BaseMapper<HotspotPublicationP
     @Select("SELECT * FROM hotspot_publication WHERE article_id = #{articleId} FOR UPDATE")
     HotspotPublicationPO selectForUpdate(@Param("articleId") String articleId);
 
+    @Select("SELECT id FROM hotspot_fact WHERE id = #{factId} FOR UPDATE")
+    Long lockFact(@Param("factId") long factId);
+
+    @Select("SELECT scope FROM hotspot_cache_version WHERE scope = 'report_candidates' FOR SHARE")
+    String lockReportCandidatesShared();
+
     @Select("""
             SELECT fa.fact_id AS factId, f.story_id AS storyId
             FROM hotspot_fact_article fa
@@ -67,6 +73,17 @@ public interface HotspotPublicationMapper extends BaseMapper<HotspotPublicationP
     @Update("UPDATE hotspot_publication SET seat = #{seat}, updated_at = NOW(3) WHERE article_id = #{articleId}")
     int updateSeat(@Param("articleId") String articleId, @Param("seat") boolean seat);
 
+    @Update("""
+            UPDATE hotspot_article SET grouping_status = 'complete',
+                grouped_at = COALESCE(grouped_at, #{groupedAt})
+            WHERE id = #{articleId}
+            """)
+    int markGroupingComplete(@Param("articleId") String articleId,
+                             @Param("groupedAt") LocalDateTime groupedAt);
+
+    @Select("SELECT COUNT(1) FROM hotspot_selected_state WHERE article_id = #{articleId}")
+    long countSelectedState(@Param("articleId") String articleId);
+
     @Select("""
             SELECT MIN(timeline_at) FROM hotspot_publication
             WHERE fact_id = #{factId} AND eligible = 1 AND visibility = 'public'
@@ -74,4 +91,33 @@ public interface HotspotPublicationMapper extends BaseMapper<HotspotPublicationP
             """)
     LocalDateTime selectMinFoldableTimeline(@Param("factId") long factId,
                                             @Param("excludeArticleId") String excludeArticleId);
+
+    @Select("""
+            SELECT changed_at FROM hotspot_selected_ledger
+            WHERE article_id = #{articleId} AND op = 'upsert'
+            ORDER BY seq ASC LIMIT 1
+            """)
+    LocalDateTime selectFirstSelectedUpsertAt(@Param("articleId") String articleId);
+
+    @Select("""
+            SELECT COUNT(1) FROM hotspot_report r
+            WHERE r.kind = 'daily'
+              AND r.`key` IN (#{day}, #{nextDay})
+              AND r.window_start <= #{effectiveAt} AND r.window_end > #{effectiveAt}
+              AND NOT (
+                  JSON_CONTAINS(r.content, JSON_OBJECT(
+                      'sections', JSON_ARRAY(JSON_OBJECT(
+                          'items', JSON_ARRAY(JSON_OBJECT('itemId', #{articleId}))))))
+                  OR JSON_CONTAINS(r.content, JSON_OBJECT(
+                      'sections', JSON_ARRAY(JSON_OBJECT(
+                          'items', JSON_ARRAY(JSON_OBJECT(
+                              'related', JSON_ARRAY(JSON_OBJECT('itemId', #{articleId}))))))))
+                  OR JSON_CONTAINS(r.content, JSON_OBJECT(
+                      'flashes', JSON_ARRAY(JSON_OBJECT('itemId', #{articleId}))))
+              )
+            """)
+    long countDailyReportsMissingArticle(@Param("articleId") String articleId,
+                                         @Param("day") String day,
+                                         @Param("nextDay") String nextDay,
+                                         @Param("effectiveAt") LocalDateTime effectiveAt);
 }

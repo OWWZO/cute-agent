@@ -86,16 +86,17 @@ public class PublicReadingFlowTest extends HotspotMySqlTestSupport {
     public void setUp() {
         for (String table : List.of("hotspot_search_document", "hotspot_report",
                 "hotspot_hot_ranking", "hotspot_publication", "hotspot_fact",
-                "hotspot_story", "hotspot_article", "hotspot_source")) {
+                "hotspot_fact_article", "hotspot_story", "hotspot_article", "hotspot_source")) {
             jdbc.update("DELETE FROM " + table);
         }
         Instant now = Instant.now();
         db.insertSource("source-1", "示例来源", true);
+        db.insertSource("source-2", "第二来源", true);
         db.insertArticle("item-1", "source-1", "OpenAI 发布 GPT-5.2",
                 "https://source.test/item-1", "OpenAI 发布 GPT-5.2 正文",
                 "<h2>发布</h2><p>OpenAI 发布 GPT-5.2 正文</p>",
                 now.minus(Duration.ofHours(1)));
-        db.insertArticle("item-2", "source-1", "Anthropic 更新模型",
+        db.insertArticle("item-2", "source-2", "Anthropic 更新模型",
                 "https://source.test/item-2", "Anthropic 更新模型正文",
                 "<p>Anthropic 更新模型正文</p>", now.minus(Duration.ofHours(2)));
         db.insertArticle("item-4", "source-1", "已撤回条目",
@@ -110,7 +111,7 @@ public class PublicReadingFlowTest extends HotspotMySqlTestSupport {
                 "https://source.test/item-1");
         jdbc.update("UPDATE hotspot_publication SET tags = ? WHERE article_id = ?",
                 "[\"openai\",\"entity:openai\"]", "item-1");
-        db.insertPublication("item-2", "source-1", "public", true, true,
+        db.insertPublication("item-2", "source-2", "public", true, true,
                 "Anthropic 更新模型", "摘要二", "推荐理由二", "ai-models", 80,
                 now.minus(Duration.ofHours(2)), 10L, 21L, "full", false, true,
                 "https://source.test/item-2");
@@ -166,8 +167,8 @@ public class PublicReadingFlowTest extends HotspotMySqlTestSupport {
                 repository, search, props, pack, catalog, siteContent);
         HotspotStoryQueryService stories = new HotspotStoryQueryService(
                 repository, props, catalog);
-        HotspotReportQueryService reports = new HotspotReportQueryService(repository, props);
-        HotspotTopicService topics = new HotspotTopicService(repository, catalog);
+        HotspotReportQueryService reports = new HotspotReportQueryService(repository, props, catalog);
+        HotspotTopicService topics = new HotspotTopicService(repository, catalog, props);
         HotspotPublicResponder responder = new HotspotPublicResponder(null, mapper);
         mockMvc = MockMvcBuilders.standaloneSetup(new HotspotSiteController(
                 site, stories, reports, topics, responder, props)).build();
@@ -182,11 +183,12 @@ public class PublicReadingFlowTest extends HotspotMySqlTestSupport {
 
         JsonNode timeline = json(get("/api/hotspot/site/timeline?limit=10"));
         Assert.assertEquals(1, timeline.path("cards").size());
-        Assert.assertEquals("item-1", timeline.path("cards").get(0).path("item").path("id").asText());
-        Assert.assertEquals(2,
+        Assert.assertEquals("item-2", timeline.path("cards").get(0).path("item").path("id").asText());
+        Assert.assertEquals(1,
                 timeline.path("cards").get(0).path("group").path("reportCount").asInt());
         Assert.assertTrue(timeline.path("cards").get(0).path("developments").size() >= 1);
-        Assert.assertEquals(1, timeline.path("hot").size());
+        // 首页热门条至少 3 条才展示，夹具只有 1 条热点榜记录。
+        Assert.assertEquals(0, timeline.path("hot").size());
 
         JsonNode pool = json(get("/api/hotspot/site/pool?page=1"));
         Assert.assertEquals("item-1", pool.path("items").get(0).path("id").asText());
@@ -243,7 +245,7 @@ public class PublicReadingFlowTest extends HotspotMySqlTestSupport {
     public void anonymousReaderSeesEmptyStatesBeforeAnyContentIsPublished() throws Exception {
         for (String table : List.of("hotspot_search_document", "hotspot_report",
                 "hotspot_hot_ranking", "hotspot_publication", "hotspot_fact",
-                "hotspot_story", "hotspot_article", "hotspot_source")) {
+                "hotspot_fact_article", "hotspot_story", "hotspot_article", "hotspot_source")) {
             jdbc.update("DELETE FROM " + table);
         }
 

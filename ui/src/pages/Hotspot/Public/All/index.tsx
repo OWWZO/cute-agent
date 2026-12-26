@@ -9,6 +9,7 @@ import type { PoolResponse } from "@/services/hotspot/types";
 import {
   EmptyState,
   FeedCard,
+  ReadingGroup,
   PageWidth,
   Pill,
   PublicError,
@@ -318,15 +319,21 @@ export function PoolResults({
       ) : (
         <div className="space-y-3">
           {items.map((item) => (
-            <FeedCard
-              key={item.id}
-              item={item}
-              compact
-              read={readIds?.has(item.id) ?? false}
-              favorite={favoriteIds?.has(item.id) ?? false}
-              onToggleFavorite={onToggleFavorite}
-              onOpen={onOpen}
-            />
+            <div key={item.id}>
+              <FeedCard
+                item={item}
+                compact
+                read={readIds?.has(item.id) ?? false}
+                favorite={favoriteIds?.has(item.id) ?? false}
+                onToggleFavorite={onToggleFavorite}
+                onOpen={onOpen}
+              />
+              <ReadingGroup
+                group={item.group}
+                developments={item.developments ?? []}
+                parentId={item.id}
+              />
+            </div>
           ))}
         </div>
       )}

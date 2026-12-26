@@ -31,6 +31,7 @@ public final class HotspotV1Dtos {
     public record StorySource(String id, String name, boolean firstParty) {
     }
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record ReportSource(String id, String name) {
     }
 
@@ -68,11 +69,15 @@ public final class HotspotV1Dtos {
     public record StoryLinks(String aihot) {
     }
 
+    public record StoryNeighborLinks(String aihot, String api) {
+    }
+
     public record StoryReport(String id, String title, String summary,
                               StorySource source, String publishedAt, ItemLinks links) {
     }
 
-    public record StoryLink(String publicId, String title, String relation) {
+    public record StoryLink(String publicId, String title, String relation,
+                            StoryNeighborLinks links) {
     }
 
     public record DailiesResponse(int schemaVersion, int count, List<DailyIndexItem> items) {

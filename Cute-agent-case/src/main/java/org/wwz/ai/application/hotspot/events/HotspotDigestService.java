@@ -2,7 +2,9 @@ package org.wwz.ai.application.hotspot.events;
 
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
+import com.alibaba.fastjson.serializer.SerializerFeature;
 import org.springframework.stereotype.Service;
+import org.wwz.ai.application.hotspot.support.HotspotPublicText;
 import org.wwz.ai.application.hotspot.support.HotspotJson;
 import org.wwz.ai.domain.hotspot.events.HotspotEventRepository;
 import org.wwz.ai.domain.hotspot.events.HotspotEventRepository.StoryDigestRecord;
@@ -15,6 +17,7 @@ import org.wwz.ai.types.hotspot.enums.StoryOrigin;
 
 import java.time.Instant;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -33,8 +36,10 @@ public class HotspotDigestService {
     public static final int DIGEST_MAX_REPORTS = 12;
     public static final int DIGEST_MIN_SOURCES = 2;
     private static final ZoneId BEIJING = ZoneId.of("Asia/Shanghai");
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm")
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
             .withZone(BEIJING);
+    private static final DateTimeFormatter ISO_UTC =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
 
     private final HotspotEventRepository events;
     private final HotspotModelPort modelPort;
@@ -221,16 +226,16 @@ public class HotspotDigestService {
                     row.add(report.getArticleId());
                     row.add(report.getFactId());
                     row.add(report.getTitle());
-                    row.add(report.getSummary());
+                    row.add(report.getSummary() == null ? "" : report.getSummary());
                     row.add(report.getSourceId());
-                    row.add(report.getSourceName());
+                    row.add(HotspotPublicText.publicSourceName(report.getSourceName()));
                     row.add(report.isFirstParty());
-                    row.add(timeOf(report).toEpochMilli());
-                    row.add(report.getFactConditions());
+                    row.add(ISO_UTC.format(timeOf(report)));
+                    row.add(digestFactEvidence(report));
                     return row;
                 })
                 .toList();
-        return HotspotJson.sha256(JSON.toJSONString(rows));
+        return HotspotJson.sha256(HotspotJson.stableJson(rows));
     }
 
     private List<HotspotReportItem> validReports(long storyId) {
@@ -248,7 +253,7 @@ public class HotspotDigestService {
             lines.add(marker + "报道 " + report.getArticleId()
                     + "｜事实 " + (report.getFactId() == null ? "" : report.getFactId())
                     + "｜" + TIME.format(timeOf(report))
-                    + "｜" + (report.getSourceName() == null ? "" : report.getSourceName())
+                    + "｜" + HotspotPublicText.publicSourceName(report.getSourceName())
                     + (report.isFirstParty() ? "（一手）" : "")
                     + "｜" + report.getTitle()
                     + "｜" + (report.getSummary() == null ? "" : report.getSummary())
@@ -266,10 +271,40 @@ public class HotspotDigestService {
     }
 
     private static String evidence(HotspotReportItem report) {
-        JSONObject evidence = new JSONObject();
-        evidence.put("subject", report.getFactTitle());
-        evidence.put("conditions", report.getFactConditions());
-        return evidence.toJSONString();
+        return JSON.toJSONString(digestFactEvidence(report), SerializerFeature.WriteMapNullValue);
+    }
+
+    private static Map<String, Object> digestFactEvidence(HotspotReportItem report) {
+        JSONObject fact = HotspotJson.object(report.getStructuredFact());
+        List<Map<String, Object>> extractedConditions = new ArrayList<>();
+        Object rawConditions = fact == null ? null : fact.get("conditions");
+        if (rawConditions instanceof Iterable<?> conditions) {
+            for (Object raw : conditions) {
+                JSONObject condition = HotspotJson.object(raw);
+                if (condition == null) {
+                    continue;
+                }
+                Object text = condition.get("text");
+                Object quote = condition.get("quote");
+                if (text instanceof String && quote instanceof String) {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("text", text);
+                    row.put("quote", quote);
+                    extractedConditions.add(row);
+                }
+            }
+        }
+        Object rawEvidence = fact == null ? null : fact.get("evidence");
+        String extractedEvidence = rawEvidence instanceof String text ? text : null;
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("subject", report.getFactSubject());
+        out.put("action", report.getFactAction());
+        out.put("object", report.getFactObject());
+        out.put("conditions", report.getFactConditions());
+        out.put("evidence", report.getEvidence());
+        out.put("extractedConditions", extractedConditions);
+        out.put("extractedEvidence", extractedEvidence);
+        return out;
     }
 
     private static String fallbackDigest(List<HotspotReportItem> reports) {
@@ -288,8 +323,8 @@ public class HotspotDigestService {
         if (left.isFirstParty() != right.isFirstParty()) {
             return left.isFirstParty() ? -1 : 1;
         }
-        boolean leftEvidence = left.getFactConditions() != null && !left.getFactConditions().isBlank();
-        boolean rightEvidence = right.getFactConditions() != null && !right.getFactConditions().isBlank();
+        boolean leftEvidence = hasGroundedEvidence(left);
+        boolean rightEvidence = hasGroundedEvidence(right);
         if (leftEvidence != rightEvidence) {
             return leftEvidence ? -1 : 1;
         }
@@ -301,13 +336,42 @@ public class HotspotDigestService {
     }
 
     private static Instant timeOf(HotspotReportItem report) {
-        if (report.getTimelineAt() != null) {
-            return report.getTimelineAt();
-        }
         if (report.getPublishedAt() != null) {
             return report.getPublishedAt();
         }
+        if (report.getDiscoveredAt() != null) {
+            return report.getDiscoveredAt();
+        }
+        if (report.getTimelineAt() != null) {
+            return report.getTimelineAt();
+        }
         return Instant.EPOCH;
+    }
+
+    private static boolean hasGroundedEvidence(HotspotReportItem report) {
+        if (truthy(report.getFactConditions()) || truthy(report.getEvidence())) {
+            return true;
+        }
+        JSONObject fact = HotspotJson.object(report.getStructuredFact());
+        if (fact == null) {
+            return false;
+        }
+        Object evidence = fact.get("evidence");
+        if (evidence instanceof String text && !text.isBlank()) {
+            return true;
+        }
+        Object conditions = fact.get("conditions");
+        return conditions instanceof Iterable<?> iterable && iterable.iterator().hasNext();
+    }
+
+    private static boolean truthy(Object value) {
+        if (value == null) {
+            return false;
+        }
+        if (value instanceof String text) {
+            return !text.isBlank();
+        }
+        return true;
     }
 
     private static Story.StoryBuilder copyStory(Story story) {

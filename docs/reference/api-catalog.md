@@ -4,8 +4,8 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-23
-verified_commit: 86e17304
+last_reviewed: 2026-12-26
+verified_commit: working-tree
 scope: Cute-agent-trigger controllers
 source_zread:
 supersedes:
@@ -20,8 +20,8 @@ superseded_by:
 
 ## 证据基线
 
-- 代码基线：`86e17304`
-- 核对日期：2026-11-29
+- 代码基线：2026-12-26 热点对齐工作区（分支 `hotspot/parity-fix`）
+- 核对日期：2026-12-26
 - 主要代码入口：
   - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/`
 - 保护测试：
@@ -276,7 +276,7 @@ Phase 9 汇总回归见 `SecurityHardeningTest`（SSRF 内网拦截、XSS 清洗
 | `HotspotAdminGroupingController` | `/api/hotspot/admin/content/{id}/grouping/**`、`/stories/**` | detach、move、regroup、事件合并和综述重写 |
 | `HotspotAdminSettingsController` | `/api/hotspot/admin/settings`、`/budgets/**`、`/notifications/targets/**` | 设置总览、预算、通知目标启停和联系二维码上传 |
 | `HotspotAdminModelController` | `/api/hotspot/admin/models/**` | 模型能力/用量总览与按能力切换，只影响新任务 |
-| `HotspotAdminEvaluationController` | `/api/hotspot/admin/evaluations/**` | SelectBench 导入、运行列表与逐案例结果查询 |
+| `HotspotAdminEvaluationController` | `/api/hotspot/admin/evaluations/**` | SelectBench 导入、运行列表与逐案例结果查询；启动时可用 `hotspot.evaluation.import-report` 自动导入评测报告 |
 | `HotspotAdminFeedbackController` | `/api/hotspot/admin/feedback/**` | 反馈列表、状态/类型/备注更新、封禁/解封、截图读取与无痕删除 |
 | `HotspotAdminOperationsController` | `/api/hotspot/admin/operations/status`、`/backup`、`/cleanup`、`/push`、`/push/indexnow`、`/push/baidu` | 运维总览、手动备份/清理、搜索引擎推送开关与触发；写操作要求 `reason` 并写审计 |
 
@@ -288,6 +288,8 @@ Phase 9 汇总回归见 `SecurityHardeningTest`（SSRF 内网拦截、XSS 清洗
 `operations/push` 把覆盖开关写入 `hotspot_setting`（`discovery.push.indexNowEnabled`、
 `discovery.push.baiduPushEnabled`）；IndexNow 指纹水位与百度 `known/day/remain` 保存在
 `hotspot_discovery_push_state`，管理员手动触发同样受幂等水位约束。
+告警扫描通过 `HotspotDeliveryService` 向通知目标投递：`NOW` 级告警即时发送并按小时节流，
+`LATER` 级告警进入运营日报，恢复后发送恢复通知；`alerts.state` 持久化首次发生时间与级别。
 
 后台页面注册在 `/workspace/hotspot/**`（`sources`、`runs`、`content`、`settings`），
 由 `RequireAdmin` 校验管理员角色；页面测试见 `ui/src/pages/Hotspot/Admin/Admin.test.tsx`。

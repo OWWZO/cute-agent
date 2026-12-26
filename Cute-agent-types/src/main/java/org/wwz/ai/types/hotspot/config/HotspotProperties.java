@@ -15,6 +15,7 @@ public class HotspotProperties {
 
     private String siteUrl = "http://127.0.0.1:3000";
     private String siteName = "AI热点";
+    private String subject = "AI";
     private String ingestToken = "";
     private String feedbackHashSecret = "";
     private int ingestRateLimitPerMinute = 10;
@@ -31,7 +32,9 @@ public class HotspotProperties {
     private Backup backup = new Backup();
     private DiscoveryPush discoveryPush = new DiscoveryPush();
     private Embedding embedding = new Embedding();
+    private Evaluation evaluation = new Evaluation();
     private boolean reviewAnalysis = false;
+    private boolean xPostIsFullText = true;
     private List<String> mcpAllowedHosts = new ArrayList<>(List.of("localhost", "127.0.0.1"));
 
     @Data
@@ -134,5 +137,11 @@ public class HotspotProperties {
     public static class Embedding {
         private String model = "text-embedding-v4";
         private int dimensions = 256;
+    }
+
+    @Data
+    public static class Evaluation {
+        private String importReport = "";
+        private String importActor = "config:import";
     }
 }

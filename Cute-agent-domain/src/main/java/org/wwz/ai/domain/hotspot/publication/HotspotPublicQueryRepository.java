@@ -32,6 +32,14 @@ public interface HotspotPublicQueryRepository {
 
     Optional<PublicItem> findItem(String articleId);
 
+    List<PublicItem> listSelectedItemsByIds(List<String> articleIds, ItemQuery query);
+
+    List<TimelineGroup> listTimelineGroups(ItemQuery query);
+
+    List<PublicItem> listTimelineEvidence(List<Long> factIds, ItemQuery query);
+
+    List<GroupPoolRow> listTimelinePoolReports(List<Long> factIds, ItemQuery query);
+
     List<PublicItem> listIndexableItems(int limit);
 
     Optional<StoryLookup> resolveStory(String publicId);
@@ -40,7 +48,23 @@ public interface HotspotPublicQueryRepository {
 
     List<PublicItem> listStoryReports(long storyId);
 
+    List<PublicItem> listStoryCoverCandidates(long storyId, String leadArticleId, Instant now);
+
+    List<PublicItem> listStoryFollowupReports(long storyId, Instant now);
+
     List<StoryLinkRecord> listStoryLinks(long storyId);
+
+    List<StoryLinkRecord> listVisibleStoryLinks(long storyId, Instant now);
+
+    List<StorySignalRow> listStorySignals(long storyId, Instant now);
+
+    List<StoryHeatRow> listStoryHeatHours(long storyId, Instant from, Instant to);
+
+    List<SourceClock> listSourceClocks();
+
+    List<StoryParticipantFace> listStoryParticipantFaces(List<Long> storyIds);
+
+    Optional<StoryDigestSnapshot> findStoryDigest(long storyId, int digestVersion);
 
     List<PublicItem> listFactReports(List<Long> factIds, ItemQuery query);
 
@@ -52,6 +76,14 @@ public interface HotspotPublicQueryRepository {
 
     long countPublicStories();
 
+    List<HotRankingEvidence> listHotRankingEvidence(List<String> storyPublicIds,
+                                                    List<String> representativeItemIds,
+                                                    Instant now);
+
+    Map<Long, SeatHolder> findSeatHolders(List<Long> factIds, Instant now);
+
+    List<ItemRelatedStory> listItemRelatedStories(String articleId);
+
     long countEnabledSources();
 
     Map<String, Integer> countEnabledSourcesByKind();
@@ -62,7 +94,13 @@ public interface HotspotPublicQueryRepository {
 
     List<Report> listReports(ReportKind kind, int limit);
 
+    List<Report> listReportsAscending(ReportKind kind);
+
     Optional<Report> findReport(ReportKind kind, String key);
+
+    long countReportsUpTo(ReportKind kind, String key);
+
+    ReportNeighbors findReportNeighbors(ReportKind kind, String key);
 
     Optional<Report> findLatestReport(ReportKind kind);
 
@@ -70,13 +108,22 @@ public interface HotspotPublicQueryRepository {
 
     List<PublicItem> listSelectedItems(int limit, String afterArticleId, Instant now);
 
+    List<SelectedSnapshotRow> listSelectedSnapshotRows(long watermark, String afterArticleId,
+                                                       int limit, Instant now);
+
+    Optional<String> findCurrentSelectedPayload(String articleId, Instant now);
+
     long maxSelectedLedgerSeq();
+
+    String selectedLedgerEpoch();
 
     List<SelectedLedgerRow> listSelectedLedgerAfter(long seq, int limit);
 
     Optional<SelectedStateRow> findSelectedState(String articleId);
 
     long appendSelectedLedger(String articleId, String op, String payload, Instant changedAt);
+
+    void redactSelectedLedgerPayloads(String articleId, String payload, long beforeSeq);
 
     void upsertSelectedState(String articleId, boolean inSet, String payloadHash, long lastSeq);
 
@@ -115,14 +162,18 @@ public interface HotspotPublicQueryRepository {
         BigDecimal score;
         boolean selected;
         boolean seat;
+        boolean backfill;
         boolean eligible;
         String visibility;
         String bodyMode;
         boolean suppressOriginal;
+        Object strippedImages;
         boolean syndicate;
         boolean indexable;
         String sourceId;
         String sourceName;
+        String sourceIcon;
+        String authorAvatarUrl;
         String sourceKind;
         String sourceTier;
         String participationMode;
@@ -130,6 +181,8 @@ public interface HotspotPublicQueryRepository {
         boolean firstParty;
         String url;
         Instant publishedAt;
+        String publicationTime;
+        String publishedDay;
         Instant discoveredAt;
         Instant timelineAt;
         Instant sortAt;
@@ -137,9 +190,14 @@ public interface HotspotPublicQueryRepository {
         String articleTitle;
         String author;
         String language;
+        int articleRevision;
         String bodyText;
         String bodyHtml;
-        String cover;
+        String bodyStatus;
+        String xArticleHtml;
+        Object xPost;
+        Object xArticle;
+        Object cover;
         Object media;
         String storyPublicId;
         String storyTitle;
@@ -148,6 +206,19 @@ public interface HotspotPublicQueryRepository {
         String factPublicId;
         int revision;
         String searchText;
+        Long analysisId;
+        boolean hasWithdrawnOverride;
+        Instant seoIndexedAt;
+        boolean storyIndexable;
+        String publisherRole;
+        String ownerEntityId;
+        String factSubject;
+        String factAction;
+        String factObject;
+        String factConditions;
+        Object factEvidence;
+        Object factStructured;
+        String factRole;
     }
 
     @Value
@@ -167,6 +238,12 @@ public interface HotspotPublicQueryRepository {
     record StoryLinkRecord(long otherId, String otherPublicId, String otherTitle, String relation) {
     }
 
+    record TimelineGroup(String gk, Instant anchorAt, List<Long> factIds, List<String> digestIds) {
+    }
+
+    record GroupPoolRow(long factId, String articleId, String sourceId, Instant timelineAt) {
+    }
+
     record StoryArchiveRow(long id, String publicId, String title, String summary, String digest,
                            Instant firstReportAt, Instant latestAt, int reportCount,
                            int sourceCount) {
@@ -183,5 +260,38 @@ public interface HotspotPublicQueryRepository {
     }
 
     record SelectedStateRow(String articleId, boolean inSet, String payloadHash, long lastSeq) {
+    }
+
+    record SelectedSnapshotRow(String articleId, String payload) {
+    }
+
+    record HotRankingEvidence(String storyPublicId, String articleId, String storyTitle,
+                              String url, String sourceName, Instant latestAt) {
+    }
+
+    record SeatHolder(String id, String title) {
+    }
+
+    record ItemRelatedStory(String publicId, String title) {
+    }
+
+    record StorySignalRow(String participantKey, String kind, String sourceId, Instant observedAt,
+                          Instant sourceSince) {
+    }
+
+    record StoryHeatRow(Instant hour, double heat, int participants) {
+    }
+
+    record SourceClock(String id, Instant lastOkAt, int intervalMinutes) {
+    }
+
+    record StoryParticipantFace(long storyId, String sourceId, String name, String icon) {
+    }
+
+    record StoryDigestSnapshot(int version, String digest, List<String> articleIds,
+                               String inputsHash) {
+    }
+
+    record ReportNeighbors(String prev, String next) {
     }
 }

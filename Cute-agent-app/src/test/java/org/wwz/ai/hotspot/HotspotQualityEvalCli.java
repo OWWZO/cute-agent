@@ -132,6 +132,7 @@ public final class HotspotQualityEvalCli {
                     .sourceId("gold-source-" + caseId)
                     .revision(1)
                     .title(firstNonBlank(material.getString("originalTitle"), material.getString("title")))
+                    .url("https://example.invalid/" + caseId)
                     .bodyText(isX ? null : body)
                     .xPost(isX ? xPost(material, body) : null)
                     .publishedAt(instant(material.getString("publishedAt")))
@@ -144,14 +145,14 @@ public final class HotspotQualityEvalCli {
                     .tier(tier(facts.getString("sourceTier")))
                     .ownerEntityId(facts.getBooleanValue("firstParty") ? "gold-owner" : null)
                     .build();
-            HotspotScoringService.PrefilterResult prefilter = scoring.prefilter(article);
-            result.put("relevance", prefilter.getRelevance() == null
-                    ? null : prefilter.getRelevance().value());
+            HotspotScoringService.PrefilterResult prefilter = scoring.prefilter(article, source);
             if (prefilter.getRelevance() == null
                     || prefilter.getRelevance() == org.wwz.ai.types.hotspot.enums.Relevance.BLOCK) {
+                result.put("relevance", "block");
                 result.put("decision", "reject");
                 return result;
             }
+            result.put("relevance", "pass");
             HotspotScoringService.ScoreResult score = scoring.score(article, source, prefilter.getRelevance());
             if (score == null) {
                 result.put("decision", "reject");
@@ -296,7 +297,7 @@ public final class HotspotQualityEvalCli {
         JSONObject post = new JSONObject(true);
         post.put("authorName", material.getString("sourceName"));
         post.put("handle", "");
-        post.put("text", firstNonBlank(body, material.getString("title")));
+        post.put("text", body != null ? body : material.getString("title"));
         return post;
     }
 

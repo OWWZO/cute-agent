@@ -2,6 +2,7 @@ package org.wwz.ai.application.hotspot.events;
 
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
+import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.wwz.ai.application.hotspot.support.HotspotJson;
@@ -16,6 +17,7 @@ import org.wwz.ai.domain.hotspot.events.GroupingPolicy.GrayDecision;
 import org.wwz.ai.domain.hotspot.events.GroupingPolicy.GrayMode;
 import org.wwz.ai.domain.hotspot.events.GroupingPolicy.GrayVerdict;
 import org.wwz.ai.domain.hotspot.events.GroupingPolicy.IndexedFact;
+import org.wwz.ai.domain.hotspot.events.GroupingPolicy.PreFilterSets;
 import org.wwz.ai.domain.hotspot.events.GroupingPolicy.ScoredCandidate;
 import org.wwz.ai.domain.hotspot.events.GroupingPolicy.StoryCandidate;
 import org.wwz.ai.domain.hotspot.events.HotspotEditorialIndexPort;
@@ -23,6 +25,10 @@ import org.wwz.ai.domain.hotspot.events.HotspotEventRepository;
 import org.wwz.ai.domain.hotspot.events.HotspotEventRepository.FactArticleRecord;
 import org.wwz.ai.domain.hotspot.events.HotspotEventRepository.FactRecord;
 import org.wwz.ai.domain.hotspot.events.HotspotEventRepository.GroupingDecisionRecord;
+import org.wwz.ai.domain.hotspot.events.HotspotEventRepository.RelatedFact;
+import org.wwz.ai.domain.hotspot.events.HotspotEventRepository.SignalAttemptCount;
+import org.wwz.ai.domain.hotspot.events.HotspotEventRepository.SignalFactUpgrade;
+import org.wwz.ai.domain.hotspot.events.HotspotEventRepository.SignalJudgement;
 import org.wwz.ai.domain.hotspot.events.HotspotEventRepository.StorySignalRecord;
 import org.wwz.ai.domain.hotspot.events.Int8Vector;
 import org.wwz.ai.domain.hotspot.events.Int8VectorCodec;
@@ -41,6 +47,7 @@ import org.wwz.ai.domain.hotspot.publication.port.HotspotPublicationRepository;
 import org.wwz.ai.types.hotspot.enums.FactRole;
 import org.wwz.ai.types.hotspot.enums.GroupingStatus;
 import org.wwz.ai.types.hotspot.enums.ParticipationMode;
+import org.wwz.ai.types.hotspot.enums.ProcessingState;
 import org.wwz.ai.types.hotspot.enums.Relevance;
 import org.wwz.ai.types.hotspot.enums.StoryOrigin;
 import org.wwz.ai.types.hotspot.enums.Tier;
@@ -59,7 +66,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
@@ -73,6 +88,11 @@ public class HotspotGroupingService {
     /** 分析未通过的资料不会成为读者可见的精选。 */
     private static final HotspotSelectionValueService.Selection NOT_PASSED =
             new HotspotSelectionValueService.Selection(false, "未通过内容分析", null);
+    private static final int SIGNAL_WAIT_HOURS = 48;
+    private static final int SIGNAL_MAX_ENTRIES = 6000;
+    private static final int SIGNAL_MAX_ATTEMPTS = 3;
+    private static final int SIGNAL_MAX_LLM_BATCH = 10;
+    private static final int SLOT_DF_CAP = 80;
 
     private final HotspotEventRepository events;
     private final HotspotContentRepository content;
@@ -85,6 +105,20 @@ public class HotspotGroupingService {
     private final HotspotPublicationService publicationService;
     private HotspotJobQueuePort queue;
     private final Map<String, ReentrantLock> articleLocks = new ConcurrentHashMap<>();
+    private final SignalWaitingRing waitingRing =
+            new SignalWaitingRing(SIGNAL_WAIT_HOURS, SIGNAL_MAX_ENTRIES, SIGNAL_MAX_ATTEMPTS);
+    private final Object ringHydrateLock = new Object();
+    private volatile boolean ringHydrated;
+    private final ConcurrentLinkedQueue<SignalBatchRequest> pendingSignalBatches =
+            new ConcurrentLinkedQueue<>();
+    private final Object signalBatchLock = new Object();
+    private ScheduledFuture<?> signalBatchFlush;
+    private final ScheduledExecutorService signalBatchExecutor =
+            Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "hotspot-signal-batch");
+                thread.setDaemon(true);
+                return thread;
+            });
 
     public HotspotGroupingService(HotspotEventRepository events,
                                   HotspotContentRepository content,
@@ -111,6 +145,17 @@ public class HotspotGroupingService {
         this.queue = queue;
     }
 
+    @PreDestroy
+    public void shutdownSignalBatches() {
+        signalBatchExecutor.shutdownNow();
+    }
+
+    public void forgetWaiting(String articleId) {
+        if (articleId != null) {
+            waitingRing.remove(articleId);
+        }
+    }
+
     /**
      * 新事实或证据升级后，把 48 小时内仍未挂接、文字签名相近的讨论帖重新入队。
      */
@@ -118,34 +163,37 @@ public class HotspotGroupingService {
         if (queue == null || index == null) {
             return 0;
         }
+        ensureWaitingRingHydrated();
         Instant now = Instant.now();
         IndexedFact fact = index.activeFacts(now).stream()
                 .filter(candidate -> candidate.getFactId() == factId)
                 .findFirst().orElse(null);
-        if (fact == null || fact.getSignature() == null) {
+        if (fact == null) {
             return 0;
         }
-        List<String> candidates = events.listUnattachedSignalArticleIds(
-                now.minus(Duration.ofHours(48)), 500);
+        CanonicalSignature factSig = GroupingPolicy.primaryRepSignature(fact);
+        if (factSig == null) {
+            return 0;
+        }
+        Int8Vector factVec = fact.getCentroid() != null ? fact.getCentroid()
+                : (fact.getRepVecs() != null && !fact.getRepVecs().isEmpty()
+                ? fact.getRepVecs().get(0) : null);
+        int evidenceVersion = fact.getEvidenceVersion() <= 0 ? 1 : fact.getEvidenceVersion();
+        List<SignalWaitingRing.Entry> matched = waitingRing.findMatchesForFact(
+                factId, evidenceVersion, factSig, factVec,
+                GroupingPolicy.SIGNAL_MIN_COS, now.toEpochMilli());
+        if (matched.isEmpty()) {
+            return 0;
+        }
+        Set<String> stillWaiting = new LinkedHashSet<>(events.listUnattachedSignalArticleIds(
+                now.minus(Duration.ofHours(SIGNAL_WAIT_HOURS)), SIGNAL_MAX_ENTRIES));
         int enqueued = 0;
-        for (String id : candidates) {
-            if (id.equals(excludeArticleId)) {
+        for (SignalWaitingRing.Entry entry : matched) {
+            if (entry.articleId.equals(excludeArticleId)
+                    || !stillWaiting.contains(entry.articleId)) {
                 continue;
             }
-            Article candidate = content.findArticleById(id).orElse(null);
-            if (candidate == null) {
-                continue;
-            }
-            Source candidateSource = publications.findSource(candidate.getSourceId()).orElse(null);
-            if (candidateSource == null) {
-                continue;
-            }
-            Analysis candidateAnalysis = content.findLatestAnalysis(id).orElse(null);
-            CanonicalSignature candidateSig = signature(candidate, candidateAnalysis, candidateSource, null);
-            if (TextSignature.bilingualSim(candidateSig, fact.getSignature()) < 0.34d) {
-                continue;
-            }
-            enqueueSignal(id, "rematch:" + id + ":" + factId);
+            enqueueSignal(entry.articleId, "rematch:" + entry.articleId + ":" + factId);
             enqueued++;
         }
         return enqueued;
@@ -240,7 +288,7 @@ public class HotspotGroupingService {
             return new ProcessResult(null, null, "skipped");
         }
         JSONObject output = HotspotJson.payload(analysis.getOutput());
-        String scope = output.getString("scope");
+        String scope = Analysis.analysisScope(output);
         if (HotspotSelectionValueService.isHistorical(article)) {
             events.deleteAutomaticMembership(articleId);
             events.deleteStorySignalsByArticle(articleId);
@@ -262,7 +310,7 @@ public class HotspotGroupingService {
             events.deleteStorySignalsByArticle(articleId);
             events.updatePublicationGrouping(articleId, null, null);
             CanonicalSignature signature = signature(article, analysis, source, null);
-            Embedding embedding = embed(article, analysis);
+            Embedding embedding = embed(article, analysis, false);
             if (embedding.vector() != null) {
                 events.saveEmbedding("article", articleId, embedding.model(),
                         HotspotJson.sha256(embedding.text()), embedding.encoded(), now);
@@ -270,7 +318,7 @@ public class HotspotGroupingService {
             List<IndexedFact> recalled = recallFacts(signature, embedding.vector(), now, 8);
             List<ScoredCandidate> grayScored = recalled.stream().limit(5)
                     .map(fact -> new ScoredCandidate(fact.getFactId(), fact.getStoryId(),
-                            GroupingPolicy.factCosine(embedding.vector(), fact), 0d, null, null))
+                            0.8d, 0d, null, null))
                     .toList();
             GrayCall call = grayScored.isEmpty() ? null : callGray("FACT", article, analysis, grayScored,
                     grayScored.stream().map(candidate -> titleOfFact(recalled, candidate.factId())).toList());
@@ -302,17 +350,45 @@ public class HotspotGroupingService {
             return new ProcessResult(null, null, "roundup");
         }
 
+        KeptMembership kept = existingMembership(articleId);
+        if (kept != null) {
+            events.updatePublicationGrouping(articleId, kept.factId(), kept.storyId());
+            boolean recheckSelection = article.getGroupingStatus() != GroupingStatus.COMPLETE
+                    && article.getSelectionAddsValue() == null;
+            if (!recheckSelection) {
+                markArticle(article, GroupingStatus.COMPLETE, null, now, null);
+                return new ProcessResult(kept.factId(), kept.storyId(), "kept");
+            }
+            HotspotSelectionValueService.Selection selection = selectionValue.evaluate(
+                    article, analysis, source, publications.findOverride(articleId).orElse(null),
+                    kept.factId());
+            if (selection == null) {
+                selection = new HotspotSelectionValueService.Selection(
+                        true, HotspotSelectionValueService.NO_COVERAGE_REASON, null);
+            } else {
+                events.saveGroupingDecision(new GroupingDecisionRecord(articleId, kept.factId(),
+                        kept.storyId(), "kept", List.of(), selection.receiptId(), now));
+            }
+            markArticle(article, GroupingStatus.COMPLETE, null, now, selection);
+            return new ProcessResult(kept.factId(), kept.storyId(), "kept");
+        }
+
         List<Long> previousStories = events.listDecisionStoryIds(articleId);
         events.deleteAutomaticMembership(articleId);
         events.deleteStorySignalsByArticle(articleId);
         CanonicalSignature signature = signature(article, analysis, source, null);
-        Embedding embedding = embed(article, analysis);
+        Embedding embedding = embed(article, analysis, false);
         if (embedding.vector() != null) {
             events.saveEmbedding("article", articleId, embedding.model(),
                     HotspotJson.sha256(embedding.text()), embedding.encoded(), now);
         }
+        List<String> identityKeys = xIdentityKeys(article);
+        List<RelatedFact> referenced = identityKeys.isEmpty() ? List.of()
+                : events.findRelatedByIdentityKeys(identityKeys, articleId);
+        RelatedFact sameUrl = isRollingUrl(article.getUrl()) ? null
+                : events.findRelatedByUrl(article.getUrl(), articleId).orElse(null);
         FactAttachOutcome factOutcome = attachFact(article, analysis, signature,
-                embedding.vector(), now);
+                embedding.vector(), now, sameUrl, referenced);
         if (factOutcome.attachedFactId() == null) {
             events.updatePublicationGrouping(articleId, null, null);
             markArticle(article, GroupingStatus.COMPLETE, null, now, null);
@@ -320,7 +396,10 @@ public class HotspotGroupingService {
         }
         recordMembership(article, analysis, source, factOutcome.attachedFactId(), now);
         StoryAttachOutcome storyOutcome = attachStory(article, analysis, signature,
-                embedding.vector(), factOutcome, now);
+                embedding.vector(), factOutcome, now, referenced);
+        events.saveGroupingDecision(new GroupingDecisionRecord(articleId,
+                factOutcome.attachedFactId(), storyOutcome.storyId(), storyOutcome.verdict(),
+                storyOutcome.candidates(), storyOutcome.receiptId(), now));
         events.updatePublicationGrouping(articleId, factOutcome.attachedFactId(),
                 storyOutcome.storyId());
         recordEditorialSignal(storyOutcome.storyId(), article, source, now);
@@ -341,7 +420,7 @@ public class HotspotGroupingService {
                 source, publications.findOverride(articleId).orElse(null), ownFactId);
         markArticle(article, GroupingStatus.COMPLETE, null, now, selection);
         return new ProcessResult(factOutcome.attachedFactId(), storyOutcome.storyId(),
-                factOutcome.created() ? "new-fact" : "merged-fact");
+                storyOutcome.verdict());
     }
 
     private ProcessResult processSignal(Article article, Source source) {
@@ -351,43 +430,128 @@ public class HotspotGroupingService {
             if (source == null || source.getParticipationMode() == ParticipationMode.ISOLATED
                     || (analysis != null && analysis.getRelevance() == Relevance.BLOCK)) {
                 events.deleteStorySignalsByArticle(article.getId());
+                waitingRing.remove(article.getId());
                 markArticle(article, GroupingStatus.COMPLETE, null, now, null);
                 return new ProcessResult(null, null, "signal-skipped");
             }
-            CanonicalSignature signature = signature(article, analysis, source, null);
-            Embedding embedding = embed(article, analysis);
-            List<StoryCandidate> cores = recallStories(signature, embedding.vector(), now, 16);
-            GroupingPolicy.SignalAttachPlan plan = GroupingPolicy.evaluateSignalAttach(
-                    signature, embedding.vector(), cores);
-            if (plan.kind() == GroupingPolicy.SignalAttachKind.REJECT) {
+            ProcessResult manual = manualOverride(article, now);
+            if (manual != null) {
+                return manual;
+            }
+            if (HotspotSelectionValueService.isHistorical(article)) {
                 events.deleteStorySignalsByArticle(article.getId());
-                events.saveGroupingDecision(new GroupingDecisionRecord(article.getId(), null, null,
-                        "signal-unmatched", List.of(), null, now));
+                waitingRing.remove(article.getId());
                 markArticle(article, GroupingStatus.COMPLETE, null, now, null);
-                return new ProcessResult(null, null, "signal-unmatched");
+                return new ProcessResult(null, null, "historical");
+            }
+            // Tier 0：X 回复/引用或相同非滚动 URL 直接挂接，不花向量与模型调用。
+            List<String> identityKeys = xIdentityKeys(article);
+            List<RelatedFact> referenced = identityKeys.isEmpty() ? List.of()
+                    : events.findRelatedByIdentityKeys(identityKeys, article.getId());
+            if (referenced != null && !referenced.isEmpty()) {
+                return nativeSignal(article, source, referenced.get(0), "SAME_STORY", now);
+            }
+            if (!isRollingUrl(article.getUrl())) {
+                RelatedFact sameUrl = events.findRelatedByUrl(article.getUrl(), article.getId())
+                        .orElse(null);
+                if (sameUrl != null) {
+                    return nativeSignal(article, source, sameUrl, "SAME_OCCURRENCE", now);
+                }
+            }
+            CanonicalSignature signature = signature(article, analysis, source, null);
+            if (signature.isRoundup()) {
+                waitingRing.remove(article.getId());
+                return writeSignalOutcome(article, source, null, "signal-unmatched",
+                        List.of(), null, now);
+            }
+            ensureWaitingRingHydrated();
+            SignalWaitingRing.Entry prior = waitingRing.get(article.getId());
+            Map<Long, Integer> evaluatedVersions = new LinkedHashMap<>(
+                    prior == null ? Map.of() : prior.evaluatedVersions);
+            int priorAttempts = prior == null ? 0 : prior.attempts;
+            PreFilterSets sets = index.preFilterSets(now);
+            if (index.activeFacts(now).isEmpty()
+                    || !GroupingPolicy.passesSignalPreFilter(signature, sets)) {
+                ProcessResult result = writeSignalOutcome(article, source, null,
+                        "signal-unmatched", List.of(), null, now);
+                if ("signal-unmatched".equals(result.verdict())) {
+                    recordWaiting(article, source, signature, null, evaluatedVersions,
+                            priorAttempts, now);
+                } else {
+                    waitingRing.remove(article.getId());
+                }
+                return result;
+            }
+            Embedding embedding = embed(article, analysis, true);
+            Set<Long> attachedStories = new LinkedHashSet<>(events.listStorySignalIds(article.getId()));
+            List<StoryCandidate> recalled = recallStories(signature, embedding.vector(), now, 16);
+            List<StoryCandidate> eligible = new ArrayList<>();
+            for (StoryCandidate core : recalled) {
+                int version = core.getEvidenceVersion() <= 0 ? 1 : core.getEvidenceVersion();
+                if (attachedStories.contains(core.getStoryId())
+                        || evaluatedVersions.getOrDefault(core.getCoreFactId(), 0) < version) {
+                    eligible.add(core);
+                }
+            }
+            GroupingPolicy.SignalAttachPlan plan = GroupingPolicy.evaluateSignalAttach(
+                    signature, embedding.vector(), eligible);
+            if (plan.kind() == GroupingPolicy.SignalAttachKind.REJECT) {
+                ProcessResult result = writeSignalOutcome(article, source, null,
+                        "signal-unmatched", List.of(), null, now);
+                if ("signal-unmatched".equals(result.verdict())) {
+                    recordWaiting(article, source, signature, embedding.vector(),
+                            evaluatedVersions, priorAttempts, now);
+                }
+                return result;
             }
             if (plan.kind() == GroupingPolicy.SignalAttachKind.AUTO_ATTACH && plan.target() != null) {
                 GroupingPolicy.SignalTarget target = plan.target();
-                events.saveGroupingDecision(new GroupingDecisionRecord(article.getId(),
-                        target.factId(), target.storyId(), "signal",
+                return finishSignal(article, source, target, "signal",
                         signalCandidateMaps(plan.topCandidates(), target, "SAME_OCCURRENCE", 1.0d, false),
-                        null, now));
-                return attachSignal(article, source, target, now);
+                        null, now);
             }
-            SignalGrayOutcome outcome = callSignalGray(article, analysis, source, plan.topCandidates(), cores);
+            Map<Long, StoryCandidate> coreByFact = new LinkedHashMap<>();
+            for (StoryCandidate core : eligible) {
+                coreByFact.put(core.getCoreFactId(), core);
+            }
+            List<StoryCandidate> grayCores = new ArrayList<>();
+            for (GroupingPolicy.SignalTarget target : plan.topCandidates()) {
+                StoryCandidate core = coreByFact.get(target.factId());
+                if (core != null) {
+                    grayCores.add(core);
+                }
+            }
+            if (grayCores.isEmpty()) {
+                ProcessResult result = writeSignalOutcome(article, source, null,
+                        "signal-unmatched", List.of(), null, now);
+                if ("signal-unmatched".equals(result.verdict())) {
+                    recordWaiting(article, source, signature, embedding.vector(),
+                            evaluatedVersions, priorAttempts, now);
+                }
+                return result;
+            }
+            SignalGrayOutcome outcome = arbitrateSignal(article, analysis, source,
+                    plan.topCandidates(), grayCores);
             List<Map<String, Object>> candidates = signalCandidateMaps(plan.topCandidates(),
                     outcome.accepted(), outcome.relation(), outcome.confidence(), true);
             if (outcome.accepted() != null) {
-                events.saveGroupingDecision(new GroupingDecisionRecord(article.getId(),
-                        outcome.accepted().factId(), outcome.accepted().storyId(), "signal",
-                        candidates, outcome.receiptId(), now));
-                return attachSignal(article, source, outcome.accepted(), now);
+                return finishSignal(article, source, outcome.accepted(), "signal",
+                        candidates, outcome.receiptId(), now);
             }
-            events.saveGroupingDecision(new GroupingDecisionRecord(article.getId(), null, null,
-                    "signal-unmatched", candidates, outcome.receiptId(), now));
-            events.deleteStorySignalsByArticle(article.getId());
-            markArticle(article, GroupingStatus.COMPLETE, null, now, null);
-            return new ProcessResult(null, null, "signal-unmatched");
+            for (StoryCandidate core : grayCores) {
+                int version = core.getEvidenceVersion() <= 0 ? 1 : core.getEvidenceVersion();
+                evaluatedVersions.put(core.getCoreFactId(), version);
+            }
+            ProcessResult result = writeSignalOutcome(article, source, null,
+                    "signal-unmatched", candidates, outcome.receiptId(), now);
+            if ("signal-unmatched".equals(result.verdict())
+                    && !"ROUNDUP".equalsIgnoreCase(outcome.relation())) {
+                recordWaiting(article, source, signature, embedding.vector(),
+                        evaluatedVersions, priorAttempts + 1, now);
+            } else {
+                waitingRing.remove(article.getId());
+            }
+            return result;
         } catch (RuntimeException e) {
             if (retryable(e)) {
                 markArticle(article, GroupingStatus.PENDING, e.getMessage(), Instant.now(), null);
@@ -398,93 +562,384 @@ public class HotspotGroupingService {
         }
     }
 
-    private ProcessResult attachSignal(Article article, Source source,
-                                       GroupingPolicy.SignalTarget target, Instant now) {
-        events.saveStorySignal(new StorySignalRecord(target.storyId(), article.getId(),
-                participantKey(source), source.getId(), "signal",
-                observedAt(article, now)));
-        events.deleteStorySignalsByArticleExceptStory(article.getId(), target.storyId());
-        markArticle(article, GroupingStatus.COMPLETE, null, now, null);
-        return new ProcessResult(target.factId(), target.storyId(), "signal");
+    private ProcessResult nativeSignal(Article article, Source source, RelatedFact target,
+                                       String relation, Instant now) {
+        List<Map<String, Object>> candidates = new ArrayList<>();
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("id", target.factId());
+        row.put("score", 1);
+        row.put("relation", relation);
+        row.put("confidence", 1);
+        candidates.add(row);
+        return finishSignal(article, source,
+                new GroupingPolicy.SignalTarget(target.storyId(), target.factId(), 1d),
+                "signal-native", candidates, null, now);
     }
 
-    private SignalGrayOutcome callSignalGray(Article article, Analysis analysis, Source source,
-                                             List<GroupingPolicy.SignalTarget> targets,
-                                             List<StoryCandidate> cores) {
-        Map<Long, StoryCandidate> coreByStory = new LinkedHashMap<>();
-        for (StoryCandidate core : cores) {
-            coreByStory.put(core.getStoryId(), core);
+    private ProcessResult writeSignalOutcome(Article article, Source source,
+                                             GroupingPolicy.SignalTarget target, String verdict,
+                                             List<Map<String, Object>> candidates,
+                                             Long receiptId, Instant now) {
+        return finishSignal(article, source, target, verdict, candidates, receiptId, now);
+    }
+
+    private ProcessResult finishSignal(Article article, Source source,
+                                       GroupingPolicy.SignalTarget target, String verdict,
+                                       List<Map<String, Object>> candidates,
+                                       Long receiptId, Instant now) {
+        ProcessResult manual = manualOverride(article, now);
+        if (manual != null) {
+            return manual;
         }
-        List<GroupingPolicy.SignalTarget> allowed = new ArrayList<>();
-        List<String> lines = new ArrayList<>();
-        for (GroupingPolicy.SignalTarget target : targets) {
-            StoryCandidate core = coreByStory.get(target.storyId());
-            if (core == null) {
-                continue;
+        events.saveGroupingDecision(new GroupingDecisionRecord(article.getId(),
+                target == null ? null : target.factId(),
+                target == null ? null : target.storyId(),
+                verdict, candidates, receiptId, now));
+        if (target != null) {
+            waitingRing.remove(article.getId());
+            return attachSignal(article, source, target, verdict, now);
+        }
+        events.deleteStorySignalsByArticle(article.getId());
+        markArticle(article, GroupingStatus.COMPLETE, null, now, null);
+        return new ProcessResult(null, null, verdict);
+    }
+
+    private ProcessResult manualOverride(Article article, Instant now) {
+        var override = events.findGroupingOverride(article.getId());
+        if (override.isPresent() && "standalone".equalsIgnoreCase(override.get().mode())) {
+            events.deleteAutomaticMembership(article.getId());
+            events.deleteStorySignalsByArticle(article.getId());
+            events.updatePublicationGrouping(article.getId(), null, null);
+            waitingRing.remove(article.getId());
+            markArticle(article, GroupingStatus.COMPLETE, null, now,
+                    HotspotSelectionValueService.MANUAL_SELECTION);
+            return new ProcessResult(null, null, "manual");
+        }
+        var manual = events.findManualMembership(article.getId());
+        if (manual.isPresent()) {
+            waitingRing.remove(article.getId());
+            return applyManual(article, manual.get(), now);
+        }
+        return null;
+    }
+
+    private void recordWaiting(Article article, Source source, CanonicalSignature signature,
+                               Int8Vector vector, Map<Long, Integer> evaluatedVersions,
+                               int attempts, Instant now) {
+        if (source == null || source.getParticipationMode() != ParticipationMode.HOT_SIGNAL
+                || article.getProcessingState() != ProcessingState.SKIPPED) {
+            waitingRing.remove(article.getId());
+            return;
+        }
+        Instant observed = observedAt(article, now);
+        long cutoff = now.minus(Duration.ofHours(SIGNAL_WAIT_HOURS)).toEpochMilli();
+        if (article.getDiscoveredAt() == null || article.getDiscoveredAt().toEpochMilli() <= cutoff
+                || observed == null || observed.toEpochMilli() <= cutoff) {
+            waitingRing.remove(article.getId());
+            return;
+        }
+        waitingRing.put(new SignalWaitingRing.Entry(article.getId(), article.getRevision(),
+                article.getSourceId(), observed.toEpochMilli(), vector, signature,
+                new LinkedHashMap<>(evaluatedVersions), attempts));
+    }
+
+    private void ensureWaitingRingHydrated() {
+        if (ringHydrated) {
+            return;
+        }
+        synchronized (ringHydrateLock) {
+            if (ringHydrated) {
+                return;
             }
-            allowed.add(target);
-            lines.add(signalCandidateLine(allowed.size(), core, target));
-        }
-        if (allowed.isEmpty()) {
-            return new SignalGrayOutcome(null, null, "UNRELATED", 0d);
-        }
-        String sourceName = source == null ? "" : source.getName();
-        String body = HotspotJson.truncate(HotspotJson.collapse(
-                firstNonBlank(analysis == null ? null : analysis.getSummaryZh(),
-                        article.getExcerpt(), article.getBodyText())), 160);
-        String postLine = "P1 [候选:" + candidateKeys(allowed.size()) + "] " + sourceName
-                + "｜" + timeOf(article) + "｜" + HotspotJson.truncate(article.getTitle(), 180)
-                + (body.isEmpty() ? "" : "｜" + body);
-        String user = "【候选事件表】\n" + String.join("\n", lines)
-                + "\n\n【待判断讨论帖】\n" + postLine
-                + "\n\n请逐条判断每条讨论帖对应的候选事件编号与关系。";
-        HotspotModelPort.ModelCompletion completion = modelPort.complete(
-                HotspotModelPort.ModelRequest.builder()
-                        .logicalKey("group-signal:" + article.getId() + ":"
-                                + article.getRevision() + ":" + HotspotJson.sha256(user))
-                        .purpose("signal_gray")
-                        .subject("article:" + article.getId())
-                        .promptVersion(industry.promptVersion("group-signal"))
-                        .systemPrompt(industry.renderPrompt("group-signal", Map.of()))
-                        .userPrompt(user)
-                        .temperature(0.0d)
-                        .build());
-        JSONObject parsed = HotspotJson.parseObject(completion.getContent());
-        JSONArray items = parsed == null ? null : parsed.getJSONArray("items");
-        if (items == null || !completeSignalBatch(items)) {
-            return new SignalGrayOutcome(completion.getReceiptId(), null, "UNRELATED", 0d);
-        }
-        for (int i = 0; i < items.size(); i++) {
-            JSONObject item = items.getJSONObject(i);
-            if (item == null || !"P1".equalsIgnoreCase(item.getString("post"))) {
-                continue;
-            }
-            String relation = item.getString("relation");
-            double confidence = item.getDoubleValue("confidence");
-            String targetKey = item.getString("target");
-            GroupingPolicy.SignalTarget matched = null;
-            if (targetKey != null && targetKey.startsWith("C")) {
-                try {
-                    int index = Integer.parseInt(targetKey.substring(1)) - 1;
-                    if (index >= 0 && index < allowed.size()) {
-                        matched = allowed.get(index);
-                    }
-                } catch (NumberFormatException ignored) {
-                    matched = null;
+            Instant now = Instant.now();
+            Instant since = now.minus(Duration.ofHours(SIGNAL_WAIT_HOURS));
+            Map<String, Integer> attempts = new LinkedHashMap<>();
+            List<SignalAttemptCount> counts = events.listSignalAttemptCounts();
+            if (counts != null) {
+                for (SignalAttemptCount row : counts) {
+                    attempts.put(row.articleId(), row.attempts());
                 }
             }
-            String upper = relation == null ? "" : relation.trim().toUpperCase();
-            boolean sameOccurrence = "SAME_OCCURRENCE".equals(upper);
-            boolean sameStory = "SAME_STORY".equals(upper);
-            double minConfidence = sameOccurrence
-                    ? GroupingPolicy.GRAY_SAME_OCC_MIN_CONF
-                    : GroupingPolicy.GRAY_SAME_STORY_MIN_CONF;
-            boolean accepted = matched != null && (sameOccurrence || sameStory)
-                    && confidence >= minConfidence;
-            return new SignalGrayOutcome(completion.getReceiptId(),
-                    accepted ? matched : null, relation, confidence);
+            Map<Long, Integer> versions = new LinkedHashMap<>();
+            if (index != null) {
+                for (IndexedFact fact : index.activeFacts(now)) {
+                    versions.put(fact.getFactId(),
+                            fact.getEvidenceVersion() <= 0 ? 1 : fact.getEvidenceVersion());
+                }
+            }
+            Map<String, Map<Long, Integer>> evaluated = new LinkedHashMap<>();
+            List<SignalJudgement> judgements = events.listSignalJudgements(since);
+            if (judgements != null && !judgements.isEmpty()) {
+                Set<Long> factIds = new LinkedHashSet<>();
+                for (SignalJudgement judgement : judgements) {
+                    if (versions.containsKey(judgement.factId())) {
+                        factIds.add(judgement.factId());
+                    }
+                }
+                Map<Long, Instant> upgrades = new LinkedHashMap<>();
+                if (!factIds.isEmpty()) {
+                    List<SignalFactUpgrade> rows = events.listSignalFactUpgrades(
+                            new ArrayList<>(factIds));
+                    if (rows != null) {
+                        for (SignalFactUpgrade row : rows) {
+                            if (row.upgradedAt() != null) {
+                                upgrades.put(row.factId(), row.upgradedAt());
+                            }
+                        }
+                    }
+                }
+                for (SignalJudgement judgement : judgements) {
+                    Integer version = versions.get(judgement.factId());
+                    Instant upgradedAt = upgrades.get(judgement.factId());
+                    if (version == null || upgradedAt == null
+                            || judgement.judgedAt() == null
+                            || !upgradedAt.isBefore(judgement.judgedAt())) {
+                        continue;
+                    }
+                    evaluated.computeIfAbsent(judgement.articleId(),
+                            ignored -> new LinkedHashMap<>()).put(judgement.factId(), version);
+                }
+            }
+            List<String> ids = events.listUnattachedSignalArticleIds(since, SIGNAL_MAX_ENTRIES);
+            if (ids != null) {
+                for (String id : ids) {
+                    if (waitingRing.get(id) != null) {
+                        continue;
+                    }
+                    Article article = content.findArticleById(id).orElse(null);
+                    if (article == null) {
+                        continue;
+                    }
+                    Source source = publications.findSource(article.getSourceId()).orElse(null);
+                    if (source == null) {
+                        continue;
+                    }
+                    Analysis analysis = content.findLatestAnalysis(id).orElse(null);
+                    CanonicalSignature sig = signature(article, analysis, source, null);
+                    if (sig == null || sig.isRoundup()) {
+                        continue;
+                    }
+                    Instant observed = observedAt(article, now);
+                    waitingRing.put(new SignalWaitingRing.Entry(id, article.getRevision(),
+                            article.getSourceId(),
+                            observed == null ? now.toEpochMilli() : observed.toEpochMilli(),
+                            null, sig,
+                            new LinkedHashMap<>(evaluated.getOrDefault(id, Map.of())),
+                            attempts.getOrDefault(id, 0)));
+                }
+            }
+            ringHydrated = true;
         }
-        return new SignalGrayOutcome(completion.getReceiptId(), null, "UNRELATED", 0d);
+    }
+
+    private ProcessResult attachSignal(Article article, Source source,
+                                       GroupingPolicy.SignalTarget target, String verdict, Instant now) {
+        events.saveStorySignal(new StorySignalRecord(target.storyId(), article.getId(),
+                source.participantKey(), source.getId(), "signal",
+                observedAt(article, now), source.getCreatedAt()));
+        events.deleteStorySignalsByArticleExceptStory(article.getId(), target.storyId());
+        markArticle(article, GroupingStatus.COMPLETE, null, now, null);
+        return new ProcessResult(target.factId(), target.storyId(), verdict);
+    }
+
+    private SignalGrayOutcome arbitrateSignal(Article article, Analysis analysis, Source source,
+                                              List<GroupingPolicy.SignalTarget> targets,
+                                              List<StoryCandidate> cores) {
+        SignalBatchRequest request = new SignalBatchRequest(article, analysis, source,
+                targets, cores, new CompletableFuture<>());
+        pendingSignalBatches.add(request);
+        synchronized (signalBatchLock) {
+            if (pendingSignalBatches.size() >= SIGNAL_MAX_LLM_BATCH) {
+                if (signalBatchFlush != null) {
+                    signalBatchFlush.cancel(false);
+                    signalBatchFlush = null;
+                }
+                signalBatchExecutor.execute(this::flushSignalBatch);
+            } else if (signalBatchFlush == null) {
+                signalBatchFlush = signalBatchExecutor.schedule(
+                        this::flushSignalBatch, 120, TimeUnit.MILLISECONDS);
+            }
+        }
+        try {
+            return request.future.get(60, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("signal arbitration interrupted", e);
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw new IllegalStateException("signal arbitration failed", cause);
+        } catch (TimeoutException e) {
+            throw new IllegalStateException("signal arbitration timed out", e);
+        }
+    }
+
+    private void flushSignalBatch() {
+        synchronized (signalBatchLock) {
+            signalBatchFlush = null;
+        }
+        while (true) {
+            List<SignalBatchRequest> batch = new ArrayList<>();
+            while (batch.size() < SIGNAL_MAX_LLM_BATCH) {
+                SignalBatchRequest next = pendingSignalBatches.poll();
+                if (next == null) {
+                    break;
+                }
+                batch.add(next);
+            }
+            if (batch.isEmpty()) {
+                return;
+            }
+            runSignalBatch(batch);
+            if (pendingSignalBatches.isEmpty()) {
+                return;
+            }
+        }
+    }
+
+    private void runSignalBatch(List<SignalBatchRequest> batch) {
+        batch.sort(Comparator.comparing(request -> request.article.getId()));
+        try {
+            Map<Long, StoryCandidate> coresByFact = new LinkedHashMap<>();
+            Map<Long, GroupingPolicy.SignalTarget> targetByFact = new LinkedHashMap<>();
+            for (SignalBatchRequest request : batch) {
+                Map<Long, StoryCandidate> requestCores = new LinkedHashMap<>();
+                for (StoryCandidate core : request.cores) {
+                    requestCores.put(core.getCoreFactId(), core);
+                }
+                for (GroupingPolicy.SignalTarget target : request.targets) {
+                    StoryCandidate core = requestCores.get(target.factId());
+                    if (core != null) {
+                        coresByFact.putIfAbsent(target.factId(), core);
+                        targetByFact.putIfAbsent(target.factId(), target);
+                    }
+                }
+            }
+            List<Long> factIds = new ArrayList<>(coresByFact.keySet());
+            factIds.sort(Long::compare);
+            if (factIds.isEmpty()) {
+                for (SignalBatchRequest request : batch) {
+                    request.future.complete(new SignalGrayOutcome(null, null, "UNRELATED", 0d));
+                }
+                return;
+            }
+            Map<Long, String> keyByFact = new LinkedHashMap<>();
+            List<String> candidateLines = new ArrayList<>();
+            for (int i = 0; i < factIds.size(); i++) {
+                long factId = factIds.get(i);
+                keyByFact.put(factId, "C" + (i + 1));
+                candidateLines.add(signalCandidateLine(i + 1, coresByFact.get(factId),
+                        targetByFact.get(factId)));
+            }
+            List<String> postLines = new ArrayList<>();
+            for (int i = 0; i < batch.size(); i++) {
+                SignalBatchRequest request = batch.get(i);
+                List<String> refs = new ArrayList<>();
+                for (GroupingPolicy.SignalTarget target : request.targets) {
+                    String key = keyByFact.get(target.factId());
+                    if (key != null) {
+                        refs.add(key);
+                    }
+                }
+                Article article = request.article;
+                String sourceName = request.source == null ? "" : request.source.getName();
+                String body = HotspotJson.truncate(HotspotJson.collapse(
+                        firstNonBlank(request.analysis == null ? null
+                                        : request.analysis.getSummaryZh(),
+                                article.getExcerpt(), article.getBodyText())), 160);
+                postLines.add("P" + (i + 1) + " [候选:"
+                        + (refs.isEmpty() ? "无" : String.join(",", refs)) + "] "
+                        + sourceName + "｜" + timeOf(article) + "｜"
+                        + HotspotJson.truncate(article.getTitle(), 180)
+                        + (body.isEmpty() ? "" : "｜" + body));
+            }
+            String user = "【候选事件表】\n" + String.join("\n", candidateLines)
+                    + "\n\n【待判断讨论帖】\n" + String.join("\n", postLines)
+                    + "\n\n请逐条判断每条讨论帖对应的候选事件编号与关系。";
+            List<String> articleIds = new ArrayList<>();
+            for (SignalBatchRequest request : batch) {
+                articleIds.add(request.article.getId());
+            }
+            String ids = String.join(",", articleIds);
+            String subject = batch.size() == 1
+                    ? "article:" + batch.get(0).article.getId()
+                    : "signal-batch:" + batch.get(0).article.getId() + "x" + batch.size();
+            HotspotModelPort.ModelCompletion completion = modelPort.complete(
+                    HotspotModelPort.ModelRequest.builder()
+                            .logicalKey("group-signal-batch:" + HotspotJson.sha256(ids + ":" + user))
+                            .purpose("signal_gray")
+                            .subject(subject)
+                            .promptVersion(industry.promptVersion("group-signal"))
+                            .systemPrompt(industry.renderPrompt("group-signal", Map.of()))
+                            .userPrompt(user)
+                            .temperature(0.0d)
+                            .build());
+            JSONObject parsed = HotspotJson.parseObject(completion.getContent());
+            JSONArray items = parsed == null ? null : parsed.getJSONArray("items");
+            Map<String, JSONObject> byPost = new LinkedHashMap<>();
+            if (items != null) {
+                for (int i = 0; i < items.size(); i++) {
+                    JSONObject item = items.getJSONObject(i);
+                    if (item != null && item.getString("post") != null) {
+                        byPost.put(item.getString("post").trim().toUpperCase(), item);
+                    }
+                }
+            }
+            boolean complete = items != null && items.size() == batch.size()
+                    && byPost.size() == batch.size();
+            if (complete) {
+                for (int i = 1; i <= batch.size(); i++) {
+                    if (!byPost.containsKey("P" + i)) {
+                        complete = false;
+                        break;
+                    }
+                }
+            }
+            for (int i = 0; i < batch.size(); i++) {
+                SignalBatchRequest request = batch.get(i);
+                JSONObject item = complete ? byPost.get("P" + (i + 1)) : null;
+                if (item == null) {
+                    request.future.complete(new SignalGrayOutcome(
+                            completion.getReceiptId(), null, "UNRELATED", 0d));
+                    continue;
+                }
+                String relation = item.getString("relation");
+                double confidence = item.getDoubleValue("confidence");
+                String targetKey = item.getString("target");
+                GroupingPolicy.SignalTarget matched = null;
+                if (targetKey != null && targetKey.startsWith("C")) {
+                    try {
+                        int index = Integer.parseInt(targetKey.substring(1)) - 1;
+                        if (index >= 0 && index < factIds.size()) {
+                            long factId = factIds.get(index);
+                            boolean allowed = request.targets.stream()
+                                    .anyMatch(target -> target.factId() == factId);
+                            if (allowed) {
+                                matched = targetByFact.get(factId);
+                            }
+                        }
+                    } catch (NumberFormatException ignored) {
+                        matched = null;
+                    }
+                }
+                String upper = relation == null ? "" : relation.trim().toUpperCase();
+                boolean sameOccurrence = "SAME_OCCURRENCE".equals(upper);
+                boolean sameStory = "SAME_STORY".equals(upper);
+                double minConfidence = sameOccurrence
+                        ? GroupingPolicy.GRAY_SAME_OCC_MIN_CONF
+                        : GroupingPolicy.GRAY_SAME_STORY_MIN_CONF;
+                boolean accepted = matched != null && (sameOccurrence || sameStory)
+                        && confidence >= minConfidence;
+                request.future.complete(new SignalGrayOutcome(completion.getReceiptId(),
+                        accepted ? matched : null, relation, confidence));
+            }
+        } catch (RuntimeException e) {
+            for (SignalBatchRequest request : batch) {
+                request.future.completeExceptionally(e);
+            }
+        }
     }
 
     private String signalCandidateLine(int index, StoryCandidate core,
@@ -532,10 +987,39 @@ public class HotspotGroupingService {
     }
 
     private FactAttachOutcome attachFact(Article article, Analysis analysis, CanonicalSignature signature,
-                                         Int8Vector vector, Instant now) {
-        List<IndexedFact> facts = recallFacts(signature, vector, now, 24);
+                                         Int8Vector vector, Instant now, RelatedFact sameUrl,
+                                         List<RelatedFact> referenced) {
+        if (sameUrl != null) {
+            List<Map<String, Object>> candidates = new ArrayList<>();
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", sameUrl.factId());
+            row.put("score", 1);
+            row.put("relation", "SAME_OCCURRENCE");
+            row.put("confidence", 1);
+            candidates.add(row);
+            return new FactAttachOutcome(sameUrl.factId(), null, false, sameUrl.storyId(),
+                    "same-url", candidates, null);
+        }
+        List<IndexedFact> facts = new ArrayList<>(recallFacts(signature, vector, now, 24));
+        if (referenced != null && !referenced.isEmpty()) {
+            Map<Long, IndexedFact> known = new LinkedHashMap<>();
+            for (IndexedFact fact : facts) {
+                known.put(fact.getFactId(), fact);
+            }
+            List<IndexedFact> active = index.activeFacts(now);
+            for (RelatedFact ref : referenced) {
+                if (known.containsKey(ref.factId())) {
+                    continue;
+                }
+                IndexedFact match = findFact(active, ref.factId());
+                if (match != null) {
+                    facts.add(match);
+                    known.put(match.getFactId(), match);
+                }
+            }
+        }
         GroupingPolicy.FactAttachPlan plan = GroupingPolicy.evaluateFactAttach(signature, vector, facts);
-        List<Map<String, Object>> candidates = candidateMaps(plan.scored());
+        List<Map<String, Object>> candidates = candidateMaps(plan.scored().stream().limit(6).toList());
         Long receiptId = null;
         if (plan.kind() == GroupingPolicy.FactAttachKind.AUTO_MERGE && !plan.mergeFactIds().isEmpty()) {
             IndexedFact primary = plan.mergeFactIds().stream()
@@ -546,18 +1030,9 @@ public class HotspotGroupingService {
                     .orElse(null);
             long factId = primary == null ? plan.mergeFactIds().get(0) : primary.getFactId();
             Long storyId = primary == null ? null : primary.getStoryId();
-            for (Long otherId : plan.mergeFactIds()) {
-                if (otherId == null || otherId == factId) {
-                    continue;
-                }
-                if (events.mergeFactInto(otherId, factId,
-                        "自动归并同一事实（最后一篇 " + article.getId() + "）") && index != null) {
-                    index.removeFact(otherId);
-                }
-            }
-            events.saveGroupingDecision(new GroupingDecisionRecord(article.getId(), factId,
-                    storyId, "AUTO_MERGE", candidates, null, now));
-            return new FactAttachOutcome(factId, null, false, storyId);
+            markCandidate(candidates, factId, "SAME_OCCURRENCE", 1.0d);
+            return new FactAttachOutcome(factId, null, false, storyId,
+                    "same-fact", candidates, null);
         }
         if (plan.kind() == GroupingPolicy.FactAttachKind.GRAY_FACT && !plan.grayCandidates().isEmpty()) {
             List<ScoredCandidate> gray = plan.grayCandidates();
@@ -571,37 +1046,32 @@ public class HotspotGroupingService {
                 if (decision.verdict() == GrayVerdict.SAME_OCCURRENCE) {
                     IndexedFact target = findFact(facts, chosen.factId());
                     if (target != null && GroupingPolicy.withinFactSpan(signature, target)) {
-                        events.saveGroupingDecision(new GroupingDecisionRecord(article.getId(),
-                                chosen.factId(), chosen.storyId(), "GRAY_FACT_ACCEPTED",
-                                candidates, receiptId, now));
-                        return new FactAttachOutcome(chosen.factId(), null, false, chosen.storyId());
+                        return new FactAttachOutcome(chosen.factId(), null, false,
+                                chosen.storyId(), "same-fact", candidates, receiptId);
                     }
                     FactRecord fact = createFact(article, analysis, signature, now);
-                    events.saveGroupingDecision(new GroupingDecisionRecord(article.getId(),
-                            fact.id(), chosen.storyId(), "GRAY_FACT_NEW_FACT",
-                            candidates, receiptId, now));
-                    return new FactAttachOutcome(fact.id(), fact, true, chosen.storyId());
+                    return new FactAttachOutcome(fact.id(), fact, true, chosen.storyId(),
+                            "new-fact-in-story", candidates, receiptId);
                 }
                 if (decision.verdict() == GrayVerdict.SAME_STORY) {
                     FactRecord fact = createFact(article, analysis, signature, now);
-                    events.saveGroupingDecision(new GroupingDecisionRecord(article.getId(),
-                            fact.id(), chosen.storyId(), "GRAY_FACT_NEW_FACT",
-                            candidates, receiptId, now));
-                    return new FactAttachOutcome(fact.id(), fact, true, chosen.storyId());
+                    return new FactAttachOutcome(fact.id(), fact, true, chosen.storyId(),
+                            "new-fact-in-story", candidates, receiptId);
                 }
             }
-            events.saveGroupingDecision(new GroupingDecisionRecord(article.getId(), null, null,
-                    "GRAY_FACT_REJECTED", candidates, receiptId, now));
         }
         FactRecord fact = createFact(article, analysis, signature, now);
-        events.saveGroupingDecision(new GroupingDecisionRecord(article.getId(), fact.id(), null,
-                "NEW_FACT", candidates, receiptId, now));
-        return new FactAttachOutcome(fact.id(), fact, true, null);
+        return new FactAttachOutcome(fact.id(), fact, true, null,
+                "new-story", candidates, receiptId);
     }
 
     private StoryAttachOutcome attachStory(Article article, Analysis analysis, CanonicalSignature signature,
-                                           Int8Vector vector, FactAttachOutcome factOutcome, Instant now) {
+                                           Int8Vector vector, FactAttachOutcome factOutcome, Instant now,
+                                           List<RelatedFact> referenced) {
+        List<Map<String, Object>> candidates = new ArrayList<>(factOutcome.candidates());
+        Long receiptId = factOutcome.receiptId();
         Long storyId = null;
+        boolean createdStory = false;
         if (factOutcome.storyHint() != null && factOutcome.storyHint() > 0) {
             Story hinted = events.findStoryById(factOutcome.storyHint()).orElse(null);
             if (hinted != null && hinted.getMergedInto() == null) {
@@ -615,14 +1085,35 @@ public class HotspotGroupingService {
             }
         }
         if (storyId == null) {
-            List<StoryCandidate> stories = recallStories(signature, vector, now, 16);
+            List<StoryCandidate> stories = new ArrayList<>(
+                    recallStories(signature, vector, now, 16));
+            if (referenced != null && !referenced.isEmpty()) {
+                Set<Long> seen = new LinkedHashSet<>();
+                for (StoryCandidate story : stories) {
+                    seen.add(story.getStoryId());
+                }
+                Map<Long, StoryCandidate> active = new LinkedHashMap<>();
+                for (StoryCandidate story : index.activeStories(now)) {
+                    active.put(story.getStoryId(), story);
+                }
+                for (RelatedFact ref : referenced) {
+                    StoryCandidate core = active.get(ref.storyId());
+                    if (core != null && seen.add(core.getStoryId())) {
+                        stories.add(core);
+                    }
+                }
+            }
             GroupingPolicy.StoryAttachPlan plan = GroupingPolicy.evaluateStoryAttach(signature, vector, stories);
-            Long receiptId = null;
             if (plan.kind() == GroupingPolicy.StoryAttachKind.ATTACH_STORY && plan.storyId() != null) {
                 storyId = plan.storyId();
-                events.saveGroupingDecision(new GroupingDecisionRecord(article.getId(),
-                        factOutcome.attachedFactId(), storyId, "ATTACH_STORY",
-                        List.of(), null, now));
+                if (plan.coreFactId() != null) {
+                    Map<String, Object> candidate = new LinkedHashMap<>();
+                    candidate.put("id", plan.coreFactId());
+                    candidate.put("score", 1);
+                    candidate.put("relation", "SAME_STORY");
+                    candidate.put("confidence", 1);
+                    candidates.add(candidate);
+                }
             } else {
                 if (plan.kind() == GroupingPolicy.StoryAttachKind.GRAY_STORY && !plan.grayCandidates().isEmpty()) {
                     List<StoryCandidate> gray = plan.grayCandidates();
@@ -639,7 +1130,8 @@ public class HotspotGroupingService {
                             }).toList());
                     List<Map<String, Object>> storyCandidates = candidateMaps(grayScored);
                     enrichCandidates(storyCandidates, call, false);
-                    receiptId = call.receiptId();
+                    candidates.addAll(storyCandidates);
+                    receiptId = receiptId != null ? receiptId : call.receiptId();
                     if (call.accepted() != null) {
                         IndexedFact coreFact = index.activeFacts(now).stream()
                                 .filter(fact -> fact.getFactId() == call.accepted().factId())
@@ -649,76 +1141,51 @@ public class HotspotGroupingService {
                         if (call.decision() != null
                                 && call.decision().verdict() == GrayVerdict.SAME_OCCURRENCE
                                 && !spanOk) {
-                            events.saveGroupingDecision(new GroupingDecisionRecord(article.getId(),
-                                    factOutcome.attachedFactId(), null, "GRAY_STORY_REJECTED",
-                                    storyCandidates, receiptId, now));
+                            storyId = null;
                         } else {
                             storyId = call.accepted().storyId();
-                            events.saveGroupingDecision(new GroupingDecisionRecord(article.getId(),
-                                    factOutcome.attachedFactId(), storyId, "GRAY_STORY_ACCEPTED",
-                                    storyCandidates, receiptId, now));
                         }
-                    } else {
-                        events.saveGroupingDecision(new GroupingDecisionRecord(article.getId(),
-                                factOutcome.attachedFactId(), null, "GRAY_STORY_REJECTED",
-                                storyCandidates, receiptId, now));
                     }
                 }
                 if (storyId == null) {
                     Story story = createStory(article, analysis, signature, now);
                     storyId = story.getId();
-                    events.saveGroupingDecision(new GroupingDecisionRecord(article.getId(),
-                            factOutcome.attachedFactId(), storyId, "NEW_STORY",
-                            List.of(), receiptId, now));
+                    createdStory = true;
                 }
             }
         }
         linkFactToStory(factOutcome.attachedFactId(), storyId, now);
         updateStoryTimes(storyId, article, now);
-        return new StoryAttachOutcome(storyId);
+        return new StoryAttachOutcome(storyId,
+                resolvedVerdict(factOutcome, createdStory), candidates, receiptId);
+    }
+
+    private static String resolvedVerdict(FactAttachOutcome factOutcome, boolean createdStory) {
+        if (!factOutcome.created()) {
+            return factOutcome.verdict();
+        }
+        return createdStory ? "new-story" : "new-fact-in-story";
     }
 
     private GrayCall callGray(String mode, Article article, Analysis analysis,
                               List<ScoredCandidate> candidates, List<String> titles) {
-        JSONArray list = new JSONArray();
-        int index = 0;
-        for (ScoredCandidate candidate : candidates) {
-            JSONObject row = candidateView(mode, candidate,
-                    titles.get(index) == null ? "" : titles.get(index));
-            row.put("id", "C" + (index + 1));
-            list.add(row);
-            index++;
+        List<HotspotReportFormat.GrayCandidate> views = new ArrayList<>();
+        for (int i = 0; i < candidates.size(); i++) {
+            String fallback = titles != null && i < titles.size() ? titles.get(i) : "";
+            views.add(grayCandidateView(candidates.get(i), fallback));
         }
-        JSONObject user = new JSONObject();
-        String title = HotspotJson.collapse(analysis == null ? null : analysis.getTitleZh());
-        user.put("title", title.isEmpty() ? article.getTitle() : title);
-        user.put("summary", HotspotJson.truncate(firstNonBlank(
-                analysis == null ? null : analysis.getSummaryZh(),
-                article.getExcerpt(), article.getTitle()), 260));
         Source querySource = publications.findSource(article.getSourceId()).orElse(null);
-        user.put("source", querySource == null ? "" : querySource.getName());
-        user.put("firstParty", querySource != null && querySource.getTier() == Tier.T1);
-        user.put("publishedAt", timeOf(article));
-        JSONObject frame = factFrame(analysis);
-        if (!frame.isEmpty()) {
-            user.put("fact", frame);
-        }
-        if (analysis != null && analysis.getOutput() != null) {
-            JSONObject output = HotspotJson.payload(analysis.getOutput());
-            if (output.getString("scope") != null) {
-                user.put("scope", output.getString("scope"));
-            }
-        }
-        user.put("candidates", list);
+        HotspotReportView query = reportView(article, analysis, querySource, null);
+        String user = HotspotReportFormat.grayJudgeUser(query, views, "STORY".equals(mode));
         HotspotModelPort.ModelCompletion completion = modelPort.complete(
                 HotspotModelPort.ModelRequest.builder()
                         .logicalKey("group-gray:" + mode + ":" + article.getId() + ":"
-                                + article.getRevision() + ":" + HotspotJson.sha256(user.toJSONString()))
+                                + article.getRevision() + ":" + HotspotJson.sha256(user))
                         .purpose("group_gray")
                         .subject("article:" + article.getId() + "@" + article.getRevision())
                         .promptVersion(industry.promptVersion("group-gray"))
                         .systemPrompt(industry.renderPrompt("group-gray", Map.of()))
-                        .userPrompt(user.toJSONString())
+                        .userPrompt(user)
                         .temperature(0.0)
                         .build());
         JSONObject parsed = HotspotJson.parseObject(completion.getContent());
@@ -764,21 +1231,19 @@ public class HotspotGroupingService {
         return new GrayCall(completion.getReceiptId(), best, bestDecision, List.copyOf(recorded));
     }
 
-    private JSONObject candidateView(String mode, ScoredCandidate candidate, String fallbackTitle) {
-        JSONObject row = new JSONObject();
-        if ("FACT".equals(mode)) {
-            row.put("factId", candidate.factId());
-        } else {
-            row.put("storyId", candidate.storyId());
-        }
+    private HotspotReportFormat.GrayCandidate grayCandidateView(ScoredCandidate candidate,
+                                                                 String fallbackTitle) {
         FactRecord fact = events.findFact(candidate.factId()).orElse(null);
         Article member = null;
         String memberRole = null;
+        int members = 0;
         if (fact != null) {
             for (FactArticleRecord membership : events.listFactArticlesForFacts(List.of(fact.id()))) {
-                if ("mention".equalsIgnoreCase(membership.role())) {
+                if ("mention".equalsIgnoreCase(membership.role())
+                        || !events.groupingEvidenceValid(membership.articleId())) {
                     continue;
                 }
+                members++;
                 Article rowArticle = content.findArticleById(membership.articleId()).orElse(null);
                 if (rowArticle == null) {
                     continue;
@@ -797,18 +1262,72 @@ public class HotspotGroupingService {
         }
         Analysis memberAnalysis = member == null ? null
                 : content.findLatestAnalysis(member.getId()).orElse(null);
+        Publication memberPublication = member == null ? null
+                : publications.findPublication(member.getId()).orElse(null);
         Source memberSource = member == null ? null
                 : publications.findSource(member.getSourceId()).orElse(null);
-        String title = fallbackTitle == null || fallbackTitle.isBlank()
-                ? (fact == null ? "" : firstNonBlank(fact.title())) : fallbackTitle;
-        row.put("title", HotspotJson.truncate(title, 240));
-        row.put("factTitle", HotspotJson.truncate(fact == null ? title : firstNonBlank(fact.title()), 120));
-        row.put("summary", HotspotJson.truncate(memberAnalysis == null ? ""
-                : firstNonBlank(memberAnalysis.getSummaryZh()), 220));
-        row.put("source", memberSource == null ? "" : memberSource.getName());
-        row.put("firstParty", memberSource != null && memberSource.getTier() == Tier.T1);
-        row.put("publishedAt", member == null ? "未知" : timeOf(member));
-        return row;
+        String factTitle = fact == null ? fallbackTitle : firstNonBlank(fact.title(), fallbackTitle);
+        HotspotReportView report = member == null
+                ? new HotspotReportView(factTitle == null ? "" : factTitle,
+                        memberSource == null ? "" : memberSource.getName(),
+                        memberSource != null && memberSource.getTier() == Tier.T1,
+                        null, null, null, null, null, null, null)
+                : reportView(member, memberAnalysis, memberSource,
+                        memberPublication == null ? null : memberPublication.getTitle(),
+                        memberPublication != null ? memberPublication.getSummary()
+                                : memberAnalysis == null ? null : memberAnalysis.getSummaryZh(),
+                        fact);
+        if (member != null) {
+            report = new HotspotReportView(report.title(), report.source(), report.firstParty(),
+                    report.at(), report.publicationTime(), report.summary(), null,
+                    report.conditions(), report.frame(), null);
+        }
+        return new HotspotReportFormat.GrayCandidate(
+                factTitle == null ? "" : factTitle, members, report);
+    }
+
+    private static HotspotReportView reportView(Article article, Analysis analysis,
+                                                Source source, String sourceText) {
+        return reportView(article, analysis, source, null, null, null, sourceText);
+    }
+
+    private static HotspotReportView reportView(Article article, Analysis analysis,
+                                                Source source, String titleOverride,
+                                                String summaryOverride, FactRecord fact) {
+        return reportView(article, analysis, source, titleOverride, summaryOverride, fact, null);
+    }
+
+    private static HotspotReportView reportView(Article article, Analysis analysis,
+                                                Source source, String titleOverride,
+                                                String summaryOverride, FactRecord fact,
+                                                String sourceText) {
+        JSONObject output = analysis == null ? null : HotspotJson.payload(analysis.getOutput());
+        JSONObject frameJson = output == null ? null : output.getJSONObject("fact");
+        String title = firstNonBlank(titleOverride,
+                analysis == null ? null : analysis.getTitleZh(), article.getTitle());
+        String summary = summaryOverride != null ? summaryOverride
+                : analysis == null ? null : analysis.getSummaryZh();
+        String scope = output == null || Analysis.analysisScope(output) == null
+                ? "unknown" : Analysis.analysisScope(output);
+        HotspotReportView.Frame frame = fact != null
+                ? new HotspotReportView.Frame(fact.subject(), fact.action(), fact.object(),
+                        fact.occurredAt() == null ? null
+                                : fact.occurredAt().atZone(BEIJING).toLocalDate().toString())
+                : frameJson == null ? null : new HotspotReportView.Frame(
+                        frameJson.getString("subject"), frameJson.getString("action"),
+                        frameJson.getString("object"), frameJson.getString("occurredAt"));
+        String conditions = fact != null ? fact.conditions() : conditions(frameJson);
+        return new HotspotReportView(
+                title == null ? "" : title,
+                source == null ? "" : source.getName(),
+                source != null && source.getTier() == Tier.T1,
+                article.getPublishedAt(),
+                article.getPublicationTime(),
+                summary,
+                scope,
+                conditions,
+                frame,
+                sourceText);
     }
 
     private static boolean completeCandidateDecisions(JSONArray decisions, int count) {
@@ -834,14 +1353,6 @@ public class HotspotGroupingService {
         return true;
     }
 
-    private static boolean completeSignalBatch(JSONArray items) {
-        if (items == null || items.size() != 1) {
-            return false;
-        }
-        JSONObject item = items.getJSONObject(0);
-        return item != null && "P1".equalsIgnoreCase(item.getString("post"));
-    }
-
     private static void enrichCandidates(List<Map<String, Object>> candidates, GrayCall call,
                                          boolean factMode) {
         if (call.decisions() == null || call.decisions().isEmpty()) {
@@ -850,7 +1361,7 @@ public class HotspotGroupingService {
         for (Map<String, Object> candidate : candidates) {
             for (GrayCandidateDecision decision : call.decisions()) {
                 Long key = factMode ? decision.factId() : decision.storyId();
-                Object value = candidate.get(factMode ? "factId" : "storyId");
+                Object value = candidate.get("id");
                 if (key == null || value == null || !key.equals(((Number) value).longValue())) {
                     continue;
                 }
@@ -1026,16 +1537,30 @@ public class HotspotGroupingService {
                     || (current != null && current.getOrigin() == StoryOrigin.MANUAL)) {
                 continue;
             }
-            if (events.countStoryEvidence(oldStoryId) > 0) {
+            if (hasStoryReport(oldStoryId)) {
                 continue;
             }
-            events.mergeStory(oldStoryId, currentStoryId,
-                    "报道已移出且不再有有效证据，旧事件合并到当前事件（最后一篇 " + articleId + "）");
-            merged = true;
+            if (events.mergeStory(oldStoryId, currentStoryId,
+                    "报道已全部移走，旧地址跳到报道所在事件（最后一篇 " + articleId + "）", true)) {
+                merged = true;
+            }
         }
         if (merged) {
+            for (String id : events.listStoryArticleIds(currentStoryId)) {
+                publicationService.rebuild(id);
+            }
             index.refresh(now);
         }
+    }
+
+    private boolean hasStoryReport(long storyId) {
+        List<Long> factIds = events.listFactIdsByStory(storyId);
+        for (FactArticleRecord member : events.listFactArticlesForFacts(factIds)) {
+            if ("primary".equalsIgnoreCase(member.role()) || "report".equalsIgnoreCase(member.role())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void recordEditorialSignal(long storyId, Article article, Source source, Instant now) {
@@ -1043,23 +1568,20 @@ public class HotspotGroupingService {
             return;
         }
         events.saveStorySignal(new StorySignalRecord(storyId, article.getId(),
-                participantKey(source), source.getId(), "editorial",
-                observedAt(article, now)));
+                source.participantKey(), source.getId(), "editorial",
+                observedAt(article, now), source.getCreatedAt()));
     }
 
-    private static String participantKey(Source source) {
-        if (source.getSignalGroupId() != null && !source.getSignalGroupId().isBlank()) {
-            return "group:" + source.getSignalGroupId().trim();
+    private Embedding embed(Article article, Analysis analysis, boolean signal) {
+        String text;
+        if (signal) {
+            text = HotspotReportFormat.signalText(article.getTitle(), article.getBodyText());
+        } else {
+            String titleZh = analysis == null ? null : analysis.getTitleZh();
+            String title = titleZh == null || titleZh.isEmpty() ? article.getTitle() : titleZh;
+            text = HotspotReportFormat.reportText(
+                    title, analysis == null ? null : analysis.getSummaryZh(), article.getTitle());
         }
-        return "source:" + source.getId();
-    }
-
-    private Embedding embed(Article article, Analysis analysis) {
-        String text = firstNonBlank(analysis == null ? null : analysis.getTitleZh(), article.getTitle()) + " "
-                + firstNonBlank(analysis == null ? null : analysis.getSummaryZh(),
-                article.getExcerpt(), "")
-                + " " + firstNonBlank(article.getBodyText(), "");
-        text = HotspotJson.truncate(text, 8000);
         HotspotEmbeddingPort.EmbeddingBatch batch = embeddingPort.embed(
                 DEFAULT_EMBEDDING_MODEL, List.of(text));
         if (batch == null || !batch.isAvailable() || batch.getVectors() == null
@@ -1083,8 +1605,8 @@ public class HotspotGroupingService {
                 .build();
         JSONObject frame = factFrame(analysis);
         JSONObject output = analysis == null ? null : HotspotJson.payload(analysis.getOutput());
-        String scope = output == null || output.getString("scope") == null
-                ? "single" : output.getString("scope");
+        String scope = output == null || Analysis.analysisScope(output) == null
+                ? "single" : Analysis.analysisScope(output);
         SignatureInput input = SignatureInput.builder()
                 .id(article.getId())
                 .title(article.getTitle())
@@ -1108,8 +1630,7 @@ public class HotspotGroupingService {
                         .build())
                 .publishedAt(article.getPublishedAt())
                 .discoveredAt(article.getDiscoveredAt())
-                .publicationTime(article.getPublicationTime() == null ? null
-                        : article.getPublicationTime().toString())
+                .publicationTime(article.getPublicationTime())
                 .xPost(ref)
                 .build();
         return TextSignature.extract(input, industry.getGroupingPack());
@@ -1171,19 +1692,25 @@ public class HotspotGroupingService {
         }
         Map<String, Int8Vector> articleVectors = memberVectors(memberIds, now, embeddingModel);
         List<Int8Vector> reps = new ArrayList<>();
-        if (vector != null) {
-            reps.add(vector);
-        }
-        for (String memberId : memberIds) {
+        boolean currentAdded = false;
+        for (String memberId : new LinkedHashSet<>(memberIds)) {
             Int8Vector memberVector = articleVectors.get(memberId);
             if (memberVector != null && reps.size() < 5) {
                 reps.add(memberVector);
+                currentAdded |= memberId.equals(article.getId());
             }
+        }
+        if (vector != null && !currentAdded && reps.size() < 5) {
+            reps.add(0, vector);
+        }
+        if (reps.isEmpty() && vector != null) {
+            reps.add(vector);
         }
         Int8Vector centroid = Int8VectorCodec.average(reps);
         return IndexedFact.builder()
                 .factId(factId)
                 .storyId(storyId)
+                .evidenceVersion(1 + Math.max(1, sourceCount) + (firstParty ? 1 : 0))
                 .factTitle(fact.title())
                 .signature(primary)
                 .repSigs(repSigs)
@@ -1236,6 +1763,7 @@ public class HotspotGroupingService {
                     index.upsert(IndexedFact.builder()
                             .factId(existing.getFactId())
                             .storyId(storyId)
+                            .evidenceVersion(existing.getEvidenceVersion())
                             .factTitle(existing.getFactTitle())
                             .signature(existing.getSignature())
                             .repSigs(existing.getRepSigs())
@@ -1264,12 +1792,18 @@ public class HotspotGroupingService {
     }
 
     private static String conditions(JSONObject frame) {
+        if (frame == null) {
+            return null;
+        }
         Object raw = frame.get("conditions");
         if (raw instanceof JSONArray array) {
             List<String> parts = new ArrayList<>();
             for (Object item : array) {
                 if (item instanceof JSONObject row) {
                     String text = row.getString("text");
+                    if (text == null || text.isBlank()) {
+                        text = row.getString("quote");
+                    }
                     if (text != null && !text.isBlank()) {
                         parts.add(text.trim());
                     }
@@ -1297,14 +1831,27 @@ public class HotspotGroupingService {
         List<Map<String, Object>> out = new ArrayList<>();
         for (ScoredCandidate row : scored) {
             Map<String, Object> map = new LinkedHashMap<>();
-            map.put("factId", row.factId());
-            map.put("storyId", row.storyId());
-            map.put("cos", row.cos());
-            map.put("sim", row.sim());
-            map.put("conflict", row.conflict() == null ? null : row.conflict().name());
+            map.put("id", row.factId());
+            double score = row.cos() > 0 ? row.cos() : row.sim();
+            map.put("score", Math.round(score * 1000d) / 1000d);
             out.add(map);
         }
         return out;
+    }
+
+    private static void markCandidate(List<Map<String, Object>> candidates, Long factId,
+                                      String relation, double confidence) {
+        if (factId == null) {
+            return;
+        }
+        for (Map<String, Object> candidate : candidates) {
+            Object value = candidate.get("id");
+            if (value instanceof Number number && number.longValue() == factId) {
+                candidate.put("relation", relation);
+                candidate.put("confidence", confidence);
+                return;
+            }
+        }
     }
 
     private static List<Map<String, Object>> signalCandidateMaps(
@@ -1313,8 +1860,7 @@ public class HotspotGroupingService {
         List<Map<String, Object>> out = new ArrayList<>();
         for (GroupingPolicy.SignalTarget target : targets) {
             Map<String, Object> map = new LinkedHashMap<>();
-            map.put("factId", target.factId());
-            map.put("storyId", target.storyId());
+            map.put("id", target.factId());
             map.put("score", Math.round(target.score() * 1000d) / 1000d);
             boolean isAccepted = accepted != null && accepted.factId() == target.factId();
             if (isAccepted) {
@@ -1329,17 +1875,6 @@ public class HotspotGroupingService {
         return out;
     }
 
-    private static String candidateKeys(int count) {
-        StringBuilder keys = new StringBuilder();
-        for (int i = 0; i < count; i++) {
-            if (i > 0) {
-                keys.append(",");
-            }
-            keys.append("C").append(i + 1);
-        }
-        return keys.toString();
-    }
-
     private static String timeOf(Article article) {
         Instant at = article.getPublishedAt() != null
                 ? article.getPublishedAt() : article.getTimelineAt();
@@ -1352,6 +1887,59 @@ public class HotspotGroupingService {
             return article.getPublishedAt();
         }
         return article.getDiscoveredAt() != null ? article.getDiscoveredAt() : fallback;
+    }
+
+    private static String xField(Article article, String key) {
+        if (article.getXPost() == null) {
+            return null;
+        }
+        JSONObject post = HotspotJson.object(article.getXPost());
+        return post == null ? null : post.getString(key);
+    }
+
+    private static String quotedTweetId(Article article) {
+        if (article.getXPost() == null) {
+            return null;
+        }
+        JSONObject post = HotspotJson.object(article.getXPost());
+        if (post == null) {
+            return null;
+        }
+        JSONObject quoted = post.getJSONObject("quoted");
+        if (quoted == null) {
+            return null;
+        }
+        String id = quoted.getString("tweetId");
+        if (id != null && !id.isBlank()) {
+            return id;
+        }
+        String url = quoted.getString("url");
+        if (url != null) {
+            java.util.regex.Matcher matcher =
+                    java.util.regex.Pattern.compile("/status/(\\d+)").matcher(url);
+            if (matcher.find()) {
+                return matcher.group(1);
+            }
+        }
+        return null;
+    }
+
+    private boolean isRollingUrl(String url) {
+        if (url == null || url.isBlank() || industry == null
+                || industry.getGroupingPack() == null) {
+            return false;
+        }
+        String lower = url.trim().toLowerCase(java.util.Locale.ROOT);
+        for (String prefix : industry.getGroupingPack().getRollingUrlPrefixes()) {
+            String normalized = prefix.toLowerCase(java.util.Locale.ROOT)
+                    .replaceAll("/$", "");
+            if (lower.equals(normalized) || lower.startsWith(normalized + "/")
+                    || lower.startsWith(normalized + "?")
+                    || lower.startsWith(normalized + "#")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean earlier(Article left, Article right) {
@@ -1374,21 +1962,81 @@ public class HotspotGroupingService {
 
     private List<IndexedFact> recallFacts(CanonicalSignature signature, Int8Vector vector,
                                           Instant now, int limit) {
-        List<RecallFact> scored = new ArrayList<>();
-        for (IndexedFact fact : index.activeFacts(now)) {
-            double score;
-            if (vector != null && fact.getCentroid() != null) {
-                score = GroupingPolicy.factCosine(vector, fact);
-                if (score < GroupingPolicy.SIGNAL_MIN_COS && sparseScore(signature, fact) < 0.22d) {
-                    continue;
-                }
-            } else {
-                score = sparseScore(signature, fact);
-                if (score < 0.22d) {
-                    continue;
+        List<IndexedFact> active = index.activeFacts(now);
+        Set<String> artifacts = signature == null || signature.getArtifacts() == null
+                ? Set.of() : signature.getArtifacts();
+        Set<String> entities = signature == null || signature.getEntities() == null
+                ? Set.of() : signature.getEntities();
+        Set<String> querySlots = new LinkedHashSet<>();
+        if (signature != null && signature.getSlotTokens() != null) {
+            for (String token : signature.getSlotTokens()) {
+                if (token != null && (token.startsWith("PV:") || token.startsWith("AD:")
+                        || token.startsWith("A:") || token.startsWith("B:"))) {
+                    querySlots.add(token);
                 }
             }
-            scored.add(new RecallFact(fact, score));
+        }
+        Set<Long> candidateIds = new LinkedHashSet<>();
+        Map<String, Set<Long>> slotFacts = new LinkedHashMap<>();
+        for (IndexedFact fact : active) {
+            List<CanonicalSignature> reps = fact.getRepSigs() == null
+                    ? List.of() : fact.getRepSigs();
+            for (CanonicalSignature rep : reps) {
+                if (rep == null) {
+                    continue;
+                }
+                if (hasIntersection(rep.getArtifacts(), artifacts)) {
+                    candidateIds.add(fact.getFactId());
+                }
+                if (!querySlots.isEmpty() && rep.getSlotTokens() != null) {
+                    for (String token : querySlots) {
+                        if (rep.getSlotTokens().contains(token)) {
+                            slotFacts.computeIfAbsent(token, ignored -> new LinkedHashSet<>())
+                                    .add(fact.getFactId());
+                        }
+                    }
+                }
+                if (vector == null && hasIntersection(rep.getEntities(), entities)) {
+                    candidateIds.add(fact.getFactId());
+                }
+            }
+        }
+        for (Set<Long> ids : slotFacts.values()) {
+            if (ids.size() <= SLOT_DF_CAP) {
+                candidateIds.addAll(ids);
+            }
+        }
+        List<RecallFact> scored = new ArrayList<>();
+        if (vector != null) {
+            for (IndexedFact fact : active) {
+                boolean candidate = candidateIds.contains(fact.getFactId());
+                if (fact.getCentroid() == null) {
+                    double score = sparseScore(signature, fact);
+                    if (score >= 0.25d || candidate) {
+                        scored.add(new RecallFact(fact, score + (candidate ? 0.05d : 0d)));
+                    }
+                    continue;
+                }
+                double cosine = GroupingPolicy.factCosine(vector, fact);
+                if (cosine >= GroupingPolicy.SIGNAL_MIN_COS || candidate) {
+                    double dtDays = signature != null && signature.getEffMs() != null
+                            && fact.getMaxMs() != null
+                            ? Math.abs(signature.getEffMs() - fact.getMaxMs()) / 86_400_000d : 0d;
+                    double decay = Math.exp(-Math.max(0d, dtDays - 2d) / 14d);
+                    double score = cosine * (0.85d + 0.15d * decay)
+                            + (candidate ? 0.05d : 0d);
+                    scored.add(new RecallFact(fact, score));
+                }
+            }
+        } else {
+            List<IndexedFact> pool = candidateIds.isEmpty() ? active
+                    : active.stream().filter(fact -> candidateIds.contains(fact.getFactId())).toList();
+            for (IndexedFact fact : pool) {
+                double score = sparseScore(signature, fact);
+                if (score >= 0.22d || candidateIds.contains(fact.getFactId())) {
+                    scored.add(new RecallFact(fact, score));
+                }
+            }
         }
         scored.sort(Comparator.comparingDouble(RecallFact::score).reversed()
                 .thenComparingLong(row -> row.fact().getFactId()));
@@ -1398,24 +2046,23 @@ public class HotspotGroupingService {
     private List<StoryCandidate> recallStories(CanonicalSignature signature, Int8Vector vector,
                                                Instant now, int limit) {
         List<RecallStory> scored = new ArrayList<>();
-        long effMs = signature.getEffMs() == null ? 0L : signature.getEffMs();
         for (StoryCandidate story : index.activeStories(now)) {
-            long maxMs = story.getMaxMs() == null ? effMs : story.getMaxMs();
-            double dtDays = Math.abs(effMs - maxMs) / 86_400_000d;
-            if (dtDays > 60d) {
+            double dtDays = signature != null && signature.getEffMs() != null
+                    && story.getMaxMs() != null
+                    ? Math.abs(signature.getEffMs() - story.getMaxMs()) / 86_400_000d : 0d;
+            if (dtDays > GroupingPolicy.STORY_MAX_DAYS) {
                 continue;
             }
             double score;
             if (vector != null && story.getCentroid() != null) {
-                score = bestCos(vector, story);
-                if (score < GroupingPolicy.SIGNAL_MIN_COS - 0.04d) {
+                double cosine = bestCos(vector, story);
+                if (cosine < GroupingPolicy.SIGNAL_MIN_COS - 0.04d) {
                     continue;
                 }
+                double decay = Math.exp(-Math.max(0d, dtDays - 7d) / 28d);
+                score = cosine * (0.88d + 0.12d * decay);
             } else {
-                score = 0d;
-                if (story.getCoreSignature() != null) {
-                    score = TextSignature.bilingualSim(signature, story.getCoreSignature());
-                }
+                score = storySparseScore(signature, story);
                 if (score < 0.22d) {
                     continue;
                 }
@@ -1435,6 +2082,72 @@ public class HotspotGroupingService {
             }
         }
         return best;
+    }
+
+    private static double storySparseScore(CanonicalSignature signature, StoryCandidate story) {
+        double best = 0d;
+        if (story.getRepSigs() != null) {
+            for (CanonicalSignature rep : story.getRepSigs()) {
+                if (rep != null) {
+                    best = Math.max(best, TextSignature.bilingualSim(signature, rep));
+                }
+            }
+        }
+        if (best == 0d && story.getCoreSignature() != null) {
+            best = TextSignature.bilingualSim(signature, story.getCoreSignature());
+        }
+        return best;
+    }
+
+    private static boolean hasIntersection(Set<String> left, Set<String> right) {
+        if (left == null || right == null || left.isEmpty() || right.isEmpty()) {
+            return false;
+        }
+        for (String value : left) {
+            if (right.contains(value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private KeptMembership existingMembership(String articleId) {
+        FactArticleRecord best = null;
+        for (FactArticleRecord row : events.listFactArticlesByArticle(articleId)) {
+            if (!"primary".equalsIgnoreCase(row.role()) && !"report".equalsIgnoreCase(row.role())) {
+                continue;
+            }
+            FactRecord fact = events.findFact(row.factId()).orElse(null);
+            if (fact == null || fact.storyId() == null) {
+                continue;
+            }
+            Story story = events.findStoryById(fact.storyId()).orElse(null);
+            if (story == null || story.getMergedInto() != null) {
+                continue;
+            }
+            if (best == null || ("primary".equalsIgnoreCase(row.role())
+                    && !"primary".equalsIgnoreCase(best.role()))) {
+                best = row;
+            }
+        }
+        if (best == null) {
+            return null;
+        }
+        FactRecord fact = events.findFact(best.factId()).orElse(null);
+        return fact == null ? null : new KeptMembership(fact.id(), fact.storyId());
+    }
+
+    private List<String> xIdentityKeys(Article article) {
+        List<String> keys = new ArrayList<>();
+        String replyTo = xField(article, "replyTo");
+        if (replyTo != null && !replyTo.isBlank()) {
+            keys.add("x:" + replyTo);
+        }
+        String quoted = quotedTweetId(article);
+        if (quoted != null && !quoted.isBlank()) {
+            keys.add("x:" + quoted);
+        }
+        return keys;
     }
 
     private ProcessResult applyManual(Article article, FactArticleRecord manual, Instant now) {
@@ -1586,10 +2299,16 @@ public class HotspotGroupingService {
                                      String relation, double confidence) {
     }
 
-    private record FactAttachOutcome(Long attachedFactId, FactRecord fact, boolean created, Long storyHint) {
+    private record FactAttachOutcome(Long attachedFactId, FactRecord fact, boolean created,
+                                     Long storyHint, String verdict,
+                                     List<Map<String, Object>> candidates, Long receiptId) {
     }
 
-    private record StoryAttachOutcome(long storyId) {
+    private record StoryAttachOutcome(long storyId, String verdict,
+                                      List<Map<String, Object>> candidates, Long receiptId) {
+    }
+
+    private record KeptMembership(long factId, long storyId) {
     }
 
     private record GrayCall(Long receiptId, ScoredCandidate accepted, GrayDecision decision,
@@ -1607,6 +2326,76 @@ public class HotspotGroupingService {
     }
 
     private record RecallStory(StoryCandidate story, double score) {
+    }
+
+    private record SignalBatchRequest(Article article, Analysis analysis, Source source,
+                                      List<GroupingPolicy.SignalTarget> targets,
+                                      List<StoryCandidate> cores,
+                                      CompletableFuture<SignalGrayOutcome> future) {
+    }
+
+    private static final class SignalWaitingRing {
+        private final long maxAgeMs;
+        private final int maxEntries;
+        private final int maxAttempts;
+        private final LinkedHashMap<String, Entry> entries = new LinkedHashMap<>();
+
+        private SignalWaitingRing(int maxHours, int maxEntries, int maxAttempts) {
+            this.maxAgeMs = maxHours * 3_600_000L;
+            this.maxEntries = maxEntries;
+            this.maxAttempts = maxAttempts;
+        }
+
+        synchronized Entry get(String articleId) {
+            return entries.get(articleId);
+        }
+
+        synchronized void put(Entry entry) {
+            entries.remove(entry.articleId);
+            while (entries.size() >= maxEntries) {
+                String oldest = entries.keySet().iterator().next();
+                entries.remove(oldest);
+            }
+            entries.put(entry.articleId, entry);
+        }
+
+        synchronized void remove(String articleId) {
+            entries.remove(articleId);
+        }
+
+        synchronized List<Entry> findMatchesForFact(long factId, int evidenceVersion,
+                                                    CanonicalSignature factSig, Int8Vector factVec,
+                                                    double minCos, long nowMs) {
+            long cutoff = nowMs - maxAgeMs;
+            List<Entry> matches = new ArrayList<>();
+            var iterator = entries.entrySet().iterator();
+            while (iterator.hasNext()) {
+                Entry entry = iterator.next().getValue();
+                if (entry.observedAtMs < cutoff) {
+                    iterator.remove();
+                    continue;
+                }
+                if (entry.attempts >= maxAttempts) {
+                    continue;
+                }
+                if (entry.evaluatedVersions.getOrDefault(factId, 0) >= evidenceVersion) {
+                    continue;
+                }
+                double score = factVec != null && entry.vec != null
+                        ? Int8VectorCodec.dot(entry.vec, factVec)
+                        : TextSignature.bilingualSim(entry.sig, factSig);
+                double bar = factVec != null && entry.vec != null ? minCos : 0.34d;
+                if (score >= bar) {
+                    matches.add(entry);
+                }
+            }
+            return matches;
+        }
+
+        private record Entry(String articleId, int revision, String sourceId, long observedAtMs,
+                             Int8Vector vec, CanonicalSignature sig,
+                             Map<Long, Integer> evaluatedVersions, int attempts) {
+        }
     }
 
     private static final class SupersededException extends RuntimeException {

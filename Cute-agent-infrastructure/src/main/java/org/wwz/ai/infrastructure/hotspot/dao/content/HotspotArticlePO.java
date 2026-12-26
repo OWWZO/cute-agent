@@ -21,7 +21,7 @@ public class HotspotArticlePO {
     private String language;
     private LocalDateTime publishedAt;
     private LocalDateTime publishedAtClaim;
-    private LocalDateTime publicationTime;
+    private String publicationTime;
     private LocalDateTime discoveredAt;
     private LocalDateTime sourceUpdatedAt;
     private LocalDateTime timelineAt;

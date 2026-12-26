@@ -27,7 +27,7 @@ public final class ScoringPolicy {
 
     public static boolean selected(Integer firstScore, Integer secondScore, Integer threshold,
                                    Relevance relevance) {
-        if (threshold == null || firstScore == null || relevance != Relevance.PASS) {
+        if (threshold == null || firstScore == null || relevance == Relevance.BLOCK) {
             return false;
         }
         if (secondScore != null) {

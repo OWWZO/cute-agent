@@ -118,14 +118,17 @@ superseded_by:
 | `status` | `hotspot_job` | 任务状态 | 终态后再次投递才重置为 `pending`；租约过期由回收线程收敛 |
 | `lease_until` / `owner` | `hotspot_job` | 租约到期时间与持有者 | 只有持约者能完成；停机时未完成任务回到可领取 |
 | `logical_key` | `hotspot_receipt` | 付费调用逻辑键 | 唯一；`pending` 超 10 分钟收敛 `unknown`，满 30 分钟只自动放行一次 |
-| `scope` / `version` | `hotspot_cache_version` | 缓存作用域与版本号 | 只增；进程内缓存按 scope 比对版本失效，不用 Redis |
+| `scope` / `version` | `hotspot_cache_version` | 缓存作用域与版本号 | 只增；进程内缓存按 scope 比对版本失效，不用 Redis；`report_candidates` 行用作发布与报告候选快照的共享/排他行锁，不参与缓存失效 |
 | `status` | `hotspot_publication` | 公开可见状态 | `visible` / `summary_only` / `withdrawn`；撤回与仅摘要必须同步到全部出口 |
 | `selection_adds_value` / `selection_value_reason` | `hotspot_article` | 精选新增信息判断结论与理由 | 归组完成时写入；`false` 时不占精选席位，人工明确选中可覆盖 |
+| `publication_time` | `hotspot_article` | 原始发布时间文本 | 可保存 `YYYY-MM-DD` 或 ISO 时间戳；与 `published_at` 精度分离，公开读取保留原文日期语义 |
 | `fields` | `hotspot_editorial_override` | 人工字段覆盖 | 覆盖后重建公开投影与搜索文档；自动分析不得回写被覆盖字段 |
 | `fields` | `hotspot_grouping_override` | 人工归组覆盖 | 优先于自动归组；detach 后清理成员关系 |
 | `public_id` | `hotspot_story` | 事件对外身份 | 合并后旧 `public_id` 返回 308 指向新事件 |
 | `target_key` / `dedupe_key` | `hotspot_delivery` | 通知目标与去重键 | 唯一；发送前抢 `hotspot_delivery_lease` 2 分钟短租约，`unknown` 不自动重发 |
 | `source_hash` | `hotspot_feedback` | 反馈来源 HMAC | 24 位；原 IP 不落库 |
+| `forwarded_at` / `forward_error` | `hotspot_feedback` | 反馈转发状态 | 提交后异步转发；失败写 `forward_error`，定时任务在 5 分钟~7 天内重试，成功后写 `forwarded_at` 并清空错误 |
+| `x_post.authorUserId` / `config.xUserId` | `hotspot_article` / `hotspot_source` | X 账号数字身份 | 采集写入作者数字 id 并从本账号帖子学习 `xUserId`；公开归属优先按数字 id 匹配，缺省回退 handle；改名同步据此校验作者是否同一账号 |
 | `prompt_version` | `hotspot_analysis` / `hotspot_selectbench_run` | 多步骤提示词版本拼接 | `LONGTEXT`，改变提示词必须重跑黄金样本 |
 
 保护测试：`HotspotMigrationSqlTest`（表与 ngram 索引）、`JobQueueRecoveryTest`（队列幂等与租约）、

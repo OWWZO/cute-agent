@@ -34,7 +34,7 @@ public class HotspotAlertServiceTest {
         repository = Mockito.mock(HotspotAdminRepository.class);
         adminPort = new InMemoryAdminPort();
         receiptPort = Mockito.mock(HotspotReceiptPort.class);
-        service = new HotspotAlertService(repository, adminPort, receiptPort);
+        service = new HotspotAlertService(repository, adminPort, receiptPort, null);
         Mockito.when(repository.collectionHealth(Mockito.any()))
                 .thenReturn(new CollectionHealth(NOW.minus(Duration.ofHours(1)), true, true, 10, 0));
         Mockito.when(repository.queueBacklog()).thenReturn(List.of());

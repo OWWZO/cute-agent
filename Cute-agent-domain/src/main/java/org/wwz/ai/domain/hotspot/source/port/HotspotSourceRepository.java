@@ -23,8 +23,15 @@ public interface HotspotSourceRepository {
 
     void update(Source source);
 
+    List<AdaptiveRow> listAdaptiveRows(Instant now);
+
+    int updateInterval(String sourceId, int intervalMinutes, Instant now);
+
     Long insertFetchRun(String sourceId, Instant startedAt);
 
     void finishFetchRun(Long runId, FetchRunStatus status, int foundCount, int newCount,
                         String error, Object detail);
+
+    record AdaptiveRow(Source source, double perDay, boolean dormant14d, boolean dormant30d) {
+    }
 }

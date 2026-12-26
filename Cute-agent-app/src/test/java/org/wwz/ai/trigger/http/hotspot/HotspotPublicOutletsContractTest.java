@@ -39,10 +39,12 @@ public class HotspotPublicOutletsContractTest {
     public void setUp() {
         fixture = new PublicOutletTestFixture();
         Instant now = Instant.now();
-        fixture.addItem(fixture.item("item-1", "OpenAI 发布 GPT-5.2", true, "public",
-                now.minus(Duration.ofHours(1))));
-        fixture.addItem(fixture.item("item-2", "Anthropic 更新模型", true, "summary-only",
-                now.minus(Duration.ofHours(2))));
+        PublicItem first = fixture.item("item-1", "OpenAI 发布 GPT-5.2", true, "public",
+                now.minus(Duration.ofHours(1)));
+        PublicItem second = fixture.item("item-2", "Anthropic 更新模型", true, "summary-only",
+                now.minus(Duration.ofHours(2)));
+        fixture.addItem(first);
+        fixture.addItem(second);
         fixture.addItem(fixture.item("item-3", "论文新进展", false, "public",
                 now.minus(Duration.ofHours(3))));
         fixture.addDaily("2026-12-22", "今日头条", now);
@@ -50,6 +52,7 @@ public class HotspotPublicOutletsContractTest {
                 "本周头条", now);
         fixture.addPeriod(org.wwz.ai.types.hotspot.enums.ReportKind.MONTHLY, "2026-12",
                 "本月头条", now);
+        fixture.addStory("story-1", "OpenAI 发布 GPT-5.2", List.of(first, second), "AI 综述");
         JSONObject entry = new JSONObject();
         entry.put("representativeItemId", "item-1");
         entry.put("storyPublicId", "story-1");

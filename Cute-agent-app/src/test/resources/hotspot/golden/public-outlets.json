@@ -161,8 +161,7 @@
         "status": 200,
         "contentType": "application/json",
         "bodyKeys": [
-          "siteName",
-          "categories"
+          "changelogVersion"
         ],
         "cacheControl": true
       }
@@ -177,8 +176,10 @@
         "status": 200,
         "contentType": "application/json",
         "bodyKeys": [
-          "item",
-          "bodyMode"
+          "id",
+          "title",
+          "readingMode",
+          "story.publicId"
         ],
         "cacheControl": true
       }
@@ -193,7 +194,8 @@
         "status": 200,
         "contentType": "application/json",
         "bodyKeys": [
-          "items"
+          "item-001",
+          "item-withdrawn"
         ],
         "withdrawnVisibility": "hidden"
       }
@@ -219,7 +221,9 @@
         "status": 200,
         "contentType": "application/rss+xml",
         "bodyContains": [
-          "<rss",
+          "<rss"
+        ],
+        "dataContains": [
           "<item",
           "<guid"
         ],
@@ -236,7 +240,9 @@
         "status": 200,
         "contentType": "application/rss+xml",
         "bodyContains": [
-          "<rss",
+          "<rss"
+        ],
+        "dataContains": [
           "<item"
         ],
         "cacheControl": true
@@ -252,7 +258,9 @@
         "status": 200,
         "contentType": "application/rss+xml",
         "bodyContains": [
-          "<rss",
+          "<rss"
+        ],
+        "dataContains": [
           "<item"
         ],
         "cacheControl": true
@@ -336,7 +344,7 @@
         "status": 200,
         "contentType": "application/xml",
         "bodyContains": [
-          "<urlset",
+          "<sitemapindex",
           "<loc>"
         ]
       }

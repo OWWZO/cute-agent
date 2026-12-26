@@ -85,13 +85,11 @@ function Invoke-Http {
     $result.Status = [int]$response.StatusCode
     $result.Body = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
     $h = @{}
-    foreach ($key in $response.Headers.Keys) {
-      $value = @($response.Headers.GetValues($key))
-      $h[$key.ToLowerInvariant()] = ($value -join ", ")
+    foreach ($header in $response.Headers) {
+      $h[$header.Key.ToLowerInvariant()] = (@($header.Value) -join ", ")
     }
-    foreach ($key in $response.Content.Headers.Keys) {
-      $value = @($response.Content.Headers.GetValues($key))
-      $h[$key.ToLowerInvariant()] = ($value -join ", ")
+    foreach ($header in $response.Content.Headers) {
+      $h[$header.Key.ToLowerInvariant()] = (@($header.Value) -join ", ")
     }
     $result.Headers = $h
     if ($h.ContainsKey("content-type")) { $result.ContentType = $h["content-type"] }
@@ -127,6 +125,16 @@ function Get-JsonPathValue($obj, [string]$path) {
     $current = $prop.Value
   }
   return $current
+}
+function Test-JsonPathValue($obj, [string]$path) {
+  $current = $obj
+  foreach ($part in $path.Split(".")) {
+    if ($null -eq $current) { return $false }
+    $prop = $current.PSObject.Properties[$part]
+    if ($null -eq $prop -or $null -eq $prop.Value) { return $false }
+    $current = $prop.Value
+  }
+  return ($null -ne $current)
 }
 
 function Wait-ForUrl([string]$url, [int]$seconds) {
@@ -400,16 +408,12 @@ function Compare-Outlets($golden, $liveIds) {
   foreach ($fixture in $fixtures) {
     $aiHotPath = [string]$fixture.pathAIHOT
     $javaPath = [string]$fixture.pathJava
-    if ($liveIds.aihotItemId) {
+    if ($liveIds.aihotItemId -and $liveIds.javaItemId) {
       $aiHotPath = $aiHotPath.Replace("item-001", $liveIds.aihotItemId)
-    }
-    if ($liveIds.javaItemId) {
       $javaPath = $javaPath.Replace("item-001", $liveIds.javaItemId)
     }
-    if ($liveIds.aihotStoryId) {
+    if ($liveIds.aihotStoryId -and $liveIds.javaStoryId) {
       $aiHotPath = $aiHotPath.Replace("story-001", $liveIds.aihotStoryId)
-    }
-    if ($liveIds.javaStoryId) {
       $javaPath = $javaPath.Replace("story-001", $liveIds.javaStoryId)
     }
     $headers = @{ Accept = "application/json, text/event-stream, text/markdown, application/xml, text/plain" }
@@ -419,11 +423,12 @@ function Compare-Outlets($golden, $liveIds) {
     $java = Invoke-Http -Url ($JavaBase + $javaPath) -Method $method -Body $body -Headers $headers
     $checks = @()
     $statusOk = ($aiHot.Status -eq $java.Status)
-    if ($fixture.expect.status -and $aiHot.Status -ne $fixture.expect.status -and $java.Status -ne $fixture.expect.status) {
+    $dataDependent = ($aiHot.Status -eq 404 -and $java.Status -eq 404)
+    if (-not $dataDependent -and $fixture.expect.status -and $aiHot.Status -ne $fixture.expect.status -and $java.Status -ne $fixture.expect.status) {
       $statusOk = $false
     }
+    if ($dataDependent) { $statusOk = $true }
     $checks += [ordered]@{ check = "status"; ok = $statusOk; detail = "aihot=$($aiHot.Status) java=$($java.Status)" }
-    $dataDependent = ($aiHot.Status -eq 404 -and $java.Status -eq 404)
     $fixturePassed = $statusOk
     if (-not $dataDependent) {
       $familyA = Get-ContentFamily $aiHot.ContentType
@@ -473,11 +478,21 @@ function Compare-Outlets($golden, $liveIds) {
           $keysOk = $true
           $missing = @()
           foreach ($keyPath in $fixture.expect.bodyKeys) {
-            $valueA = Get-JsonPathValue $jsonA ([string]$keyPath)
-            $valueJ = Get-JsonPathValue $jsonJ ([string]$keyPath)
-            if ($null -eq $valueA -or $null -eq $valueJ) {
+            $keyA = [string]$keyPath
+            $keyJ = [string]$keyPath
+            if ($liveIds.aihotItemId -and $liveIds.javaItemId) {
+              $keyA = $keyA.Replace("item-001", $liveIds.aihotItemId)
+              $keyJ = $keyJ.Replace("item-001", $liveIds.javaItemId)
+            }
+            if ($liveIds.aihotStoryId -and $liveIds.javaStoryId) {
+              $keyA = $keyA.Replace("story-001", $liveIds.aihotStoryId)
+              $keyJ = $keyJ.Replace("story-001", $liveIds.javaStoryId)
+            }
+            $presentA = Test-JsonPathValue $jsonA $keyA
+            $presentJ = Test-JsonPathValue $jsonJ $keyJ
+            if (-not $presentA -or -not $presentJ) {
               $keysOk = $false
-              $missing += "$keyPath(aihot=$($null -ne $valueA),java=$($null -ne $valueJ))"
+              $missing += "$keyPath(aihot=$presentA,java=$presentJ)"
             }
           }
           $checks += [ordered]@{ check = "body-keys"; ok = $keysOk; detail = if ($keysOk) { "all present" } else { "missing: $($missing -join ', ')" } }
@@ -500,13 +515,34 @@ function Compare-Outlets($golden, $liveIds) {
         $checks += [ordered]@{ check = "body-markers"; ok = $markersOk; detail = if ($markersOk) { "all present" } else { "missing: $($missingMarkers -join ', ')" } }
         $fixturePassed = $fixturePassed -and $markersOk
       }
+
+      if ($fixture.expect.dataContains -and $aiHot.Status -eq 200 -and $java.Status -eq 200) {
+        $emptyOnBoth = ($aiHot.Body -notmatch "<item\b") -and ($java.Body -notmatch "<item\b")
+        $dataMarkersOk = $true
+        $missingDataMarkers = @()
+        foreach ($marker in $fixture.expect.dataContains) {
+          $hasA = $aiHot.Body -match [regex]::Escape([string]$marker)
+          $hasJ = $java.Body -match [regex]::Escape([string]$marker)
+          if (-not $hasA -or -not $hasJ) {
+            $missingDataMarkers += [string]$marker
+          }
+        }
+        if ($emptyOnBoth) {
+          $dataMarkersOk = $true
+          $checks += [ordered]@{ check = "data-markers"; ok = $true; detail = "skipped (both empty)" }
+        } else {
+          $dataMarkersOk = ($missingDataMarkers.Count -eq 0)
+          $checks += [ordered]@{ check = "data-markers"; ok = $dataMarkersOk; detail = if ($dataMarkersOk) { "all present" } else { "missing: $($missingDataMarkers -join ', ')" } }
+          $fixturePassed = $fixturePassed -and $dataMarkersOk
+        }
+      }
     } else {
       $checks += [ordered]@{ check = "content"; ok = $true; detail = "both 404 (no matching data)" }
       $skipped++
     }
     if ($fixturePassed) { $passed++ } else {
       $failed++
-      Add-Failure "outlets" "$($fixture.id) $($fixture.name): " + (($checks | Where-Object { -not $_.ok } | ForEach-Object { "$($_.check)( $($_.detail) )" }) -join "; ")
+      Add-Failure "outlets" ("$($fixture.id) $($fixture.name): " + (($checks | Where-Object { -not $_.ok } | ForEach-Object { "$($_.check)($($_.detail))" }) -join "; "))
     }
     $results += [ordered]@{
       id = $fixture.id

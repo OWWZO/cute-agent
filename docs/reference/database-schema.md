@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-26
 verified_commit: working-tree
 scope: db + domain + infrastructure
 source_zread:
@@ -21,8 +21,8 @@ superseded_by:
 
 ## 证据基线
 
-- 代码基线：2026-12-23 工作区改动（B1 热点基础，未提交）
-- 核对日期：2026-12-23
+- 代码基线：2026-12-26 热点对齐工作区（分支 `hotspot/parity-fix`）
+- 核对日期：2026-12-26
 - 主要代码入口：
   - `Cute-agent-app/src/main/resources/db/schema.sql`
   - `Cute-agent-app/src/main/resources/mybatis/mapper/dialogue_session_ledger_mapper.xml`
@@ -94,16 +94,21 @@ superseded_by:
 | `20261223_hotspot_core.sql` | 15 | 信源、抓取记录、资料/修订/发现、翻译、分析、人工覆盖、公开投影、精选账本、搜索文档、缓存版本 |
 | `20261224_hotspot_events_reports.sql` | 20 | 向量、归组决策/人工覆盖、事实/成员、事件/别名/关联/综述/信号/热度、热点榜、报告与修订、回执/尝试/预算、通知/投递/租约 |
 | `20261225_hotspot_admin_infra.sql` | 14 | 审计、反馈与封禁/限流、外部推送事件、设置、运行记录、SelectBench、英文文案、发现推送状态、媒体撤回/展示、MySQL 任务队列 |
+| `20261226_hotspot_publication_time.sql` | 0 | 将 `hotspot_article.publication_time` 从 `DATETIME` 改为 `VARCHAR(40)`，保留“只有日期”或完整时间戳的原始语义 |
+| `20261227_hotspot_report_candidates_lock.sql` | 0 | 向 `hotspot_cache_version` 写入 `report_candidates` 锁行，供发布共享锁与报告候选排他锁串行化 |
 
 - 迁移统一使用 `CREATE TABLE IF NOT EXISTS`，支持重复执行。
 - `hotspot_search_document` 保留 3 条 `FULLTEXT ... WITH PARSER ngram` 索引（标题、摘要、正文），供 MySQL 中文全文检索使用。
+- `hotspot_article.publication_time` 保存原始发布时间文本（`YYYY-MM-DD` 或 ISO 时间戳），公开详情与 Markdown 导出优先使用其日期精度；`published_at` 仍是规范化时间列。
 - JSON 字段由 `JsonValueTypeHandler` 统一读写；时间列使用 UTC `DATETIME(3)`；表之间不建物理外键，由应用层保证一致性。
-- `hotspot_job` 是 MySQL 任务队列表，支持 `(queue, dedupe_key)` 幂等、优先级、租约和指数退避；`hotspot_cache_version` 用于进程内缓存版本失效。
+- `hotspot_job` 是 MySQL 任务队列表，支持 `(queue, dedupe_key)` 幂等、优先级、租约和指数退避；`hotspot_cache_version` 用于进程内缓存版本失效，其中 `report_candidates` 行同时作为发布/报告候选快照的共享-排他行锁。
 - `hotspot_job` 的唯一索引 `uk_hotspot_job_dedupe (queue, dedupe_key)` 由 `enqueue` 的 `ON DUPLICATE KEY UPDATE` 配合：任务仍在 `pending/running` 时保留原 payload、priority、attempts 和锁；任务进入终态后再次投递才重置为 `pending`，因此重复投递不会并发产生两条任务。
 - `hotspot_budget.lockRow` 用单条 `INSERT ... ON DUPLICATE KEY UPDATE per_minute = per_minute` 同时补默认预算行并取得排他行锁，避免 `INSERT IGNORE` 后升级排他锁造成并发死锁；回执、尝试和预算共用同一个热点事务。
 - `hotspot_receipt` 以 `logical_key` 唯一；`pending` 超过 10 分钟会收敛为 `unknown`，`unknown` 满 30 分钟后只通过 `hotspot_receipt_attempt.auto_released` 自动放行一次，再次不明必须人工核对，不会自动重发付费请求。自定义查询通过 MyBatis-Plus 结果映射读取 `response` JSON，保证回执重放不二次包装内容。
 - `hotspot_delivery` 以 `(target_key, dedupe_key)` 唯一，发送前在 `hotspot_delivery_lease` 抢 2 分钟短租约；15 分钟仍处于 `pending` 的任务收敛为 `failed`，仍处于 `sending` 的任务收敛为 `unknown`，`unknown` 不自动重发。
 - `hotspot_setting` 额外保存运行态键：`alerts.state`（告警首次发生时间与级别）、`backup.last`、`cleanup.last`、`heartbeat.api/worker/scheduler`、`model.circuit.*`、`provider.stop.*` 以及 `discovery.push.indexNowEnabled` / `discovery.push.baiduPushEnabled` 后台覆盖；`hotspot_discovery_push_state` 保存 `indexnow.watermark` 与 `baidu-push.state`（`known`、`day`、`remain`）。
+- `hotspot_quote_translation` 保存引用帖中文翻译：`tweet_id` 唯一、`text_hash` 校验原文变化、`text_zh` 存译文、`origin` 标记来源；原文 hash 变化会失效重译。
+- `hotspot_selectbench_run` / `hotspot_selectbench_result` 保存导入的评测运行与逐案例结果；`HotspotEvaluationImportRunner` 通过 `hotspot.evaluation.import-report` 在启动时导入 AIHOT/Java 评测报告并写审计。
 - B3/B4 公开出口与公开阅读站不新增表：HTTP API、站点 API、RSS、Agent Markdown、MCP、sitemap 与媒体出口统一读取 `hotspot_publication` 等公开投影；`hotspot_selected_ledger` / `hotspot_selected_state` 提供精选快照和增量同步；`hotspot_cache_version` 驱动 `HotspotReadCache` 和 `HotspotResponseCache` 按 scope 失效。
 - B5 后台管理不新增表：信源编辑复用 `hotspot_source`，运行诊断复用 `hotspot_job` / `hotspot_job_run`，人工纠正写 `hotspot_editorial_override` / `hotspot_grouping_override` / `hotspot_fact_article`，预算、模型、通知和审计分别复用 `hotspot_budget`、`hotspot_setting`、`hotspot_notify_target` 与 `hotspot_audit_log`。
 - B6 读者个性化与反馈沿用 B5 的表：`hotspot_feedback` 存反馈、`status`（`new/triaged/replied/resolved/spam`）、`kind` 与 `screenshot_key`（指向 `hotspot.media.cache-dir/feedback/` 文件名）；`hotspot_feedback_ban` 存临时/永久封禁；`hotspot_feedback_submission_state` 的 `attempts`/`submissions` JSON 列在行锁事务内维护每小时尝试次数、已保存条目指纹和重试去重，`expires_at` 供过期清理。

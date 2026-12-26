@@ -5,12 +5,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.wwz.ai.api.hotspot.v1.HotspotV1Dtos;
+import org.wwz.ai.application.hotspot.support.HotspotPublicText;
 import org.wwz.ai.application.hotspot.support.HotspotTime;
 import org.wwz.ai.application.hotspot.job.HotspotQueues;
 import org.wwz.ai.domain.hotspot.job.port.HotspotJobQueuePort;
 import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository;
 import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.PublicItem;
 import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.SelectedLedgerRow;
+import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.SelectedSnapshotRow;
 import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.SelectedStateRow;
 import org.wwz.ai.types.hotspot.config.HotspotProperties;
 
@@ -29,8 +31,6 @@ import java.util.Optional;
  */
 @Service
 public class HotspotSelectedSyncService {
-
-    private static final String EPOCH = "v1";
 
     private final HotspotPublicQueryRepository repository;
     private final HotspotProperties properties;
@@ -52,12 +52,18 @@ public class HotspotSelectedSyncService {
 
     @Transactional(transactionManager = "hotspotTransactionManager", rollbackFor = Exception.class)
     public void sync(String articleId) {
-        Optional<PublicItem> found = repository.findPublicItem(articleId);
-        boolean inSet = found.isPresent() && found.get().isSelected() && found.get().isSeat();
+        sync(articleId, false);
+    }
+
+    @Transactional(transactionManager = "hotspotTransactionManager", rollbackFor = Exception.class)
+    public void sync(String articleId, boolean suppressNotify) {
+        Instant now = Instant.now();
+        Optional<PublicItem> found = repository.findItem(articleId);
+        boolean inSet = found.isPresent() && tracksSelection(found.get());
         Optional<SelectedStateRow> previous = repository.findSelectedState(articleId);
         if (!inSet) {
             if (previous.isPresent() && previous.get().inSet()) {
-                long seq = repository.appendSelectedLedger(articleId, "remove", null, Instant.now());
+                long seq = repository.appendSelectedLedger(articleId, "remove", null, now);
                 repository.upsertSelectedState(articleId, false, null, seq);
             }
             return;
@@ -68,15 +74,18 @@ public class HotspotSelectedSyncService {
                 && hash.equals(previous.get().payloadHash())) {
             return;
         }
-        long seq = repository.appendSelectedLedger(articleId, "upsert", payload, Instant.now());
+        long seq = repository.appendSelectedLedger(articleId, "upsert", payload, now);
+        if (found.get().isSuppressOriginal()) {
+            repository.redactSelectedLedgerPayloads(articleId, payload, seq);
+        }
         repository.upsertSelectedState(articleId, true, hash, seq);
         boolean newlySelected = previous.isEmpty() || !previous.get().inSet();
-        if (newlySelected && queue != null) {
+        if (newlySelected && queue != null && !found.get().isBackfill() && !suppressNotify) {
             queue.enqueue(HotspotQueues.NOTIFY_SELECTED, "notify:" + articleId + ":" + seq,
-                    Map.of("articleId", articleId), 2, 3, Instant.now());
+                    Map.of("articleId", articleId), 2, 3, now);
             if (!found.get().isSuppressOriginal()) {
                 queue.enqueue(HotspotQueues.MEDIA_PREPARE, "media:" + articleId,
-                        Map.of("articleId", articleId), 2, 3, Instant.now());
+                        Map.of("articleId", articleId), 2, 3, now);
             }
         }
     }
@@ -96,10 +105,11 @@ public class HotspotSelectedSyncService {
         String afterId = null;
         boolean effectiveMinimal = minimal;
         Instant now = Instant.now();
+        String epoch = repository.selectedLedgerEpoch();
         if (page != null) {
             JSONObject token = HotspotCursorCodec.decode(page);
             if (token == null || !"page".equals(token.getString("k"))
-                    || !EPOCH.equals(token.getString("e"))) {
+                    || !epoch.equals(token.getString("e"))) {
                 throw new HotspotPublicException(HotspotPublicException.Code.SNAPSHOT_REQUIRED,
                         "Missing or invalid v1 cursor; fetch /api/hotspot/v1/selected/snapshot first.");
             }
@@ -129,17 +139,21 @@ public class HotspotSelectedSyncService {
             watermark = repository.maxSelectedLedgerSeq();
             asOf = HotspotTime.format(now);
         }
-        List<PublicItem> rows = repository.listSelectedItems(limit + 1, afterId, now);
+        List<SelectedSnapshotRow> rows = repository.listSelectedSnapshotRows(
+                watermark, afterId, limit + 1, now);
         boolean hasMore = rows.size() > limit;
-        List<PublicItem> pageRows = hasMore ? rows.subList(0, limit) : rows;
+        List<SelectedSnapshotRow> pageRows = hasMore ? rows.subList(0, limit) : rows;
         List<HotspotV1Dtos.SelectedItem> items = new ArrayList<>();
-        for (PublicItem row : pageRows) {
-            items.add(HotspotV1Mapper.selectedItem(row, effectiveMinimal,
-                    properties.getSiteUrl(), properties.getSiteName()));
+        for (SelectedSnapshotRow row : pageRows) {
+            HotspotV1Dtos.SelectedItem mapped = HotspotV1Mapper.selectedItemFromPayload(
+                    row.payload(), effectiveMinimal);
+            if (mapped != null) {
+                items.add(mapped);
+            }
         }
         JSONObject sync = new JSONObject(true);
         sync.put("k", "sync");
-        sync.put("e", EPOCH);
+        sync.put("e", epoch);
         sync.put("w", watermark);
         sync.put("f", effectiveMinimal ? "minimal" : "default");
         String cursor = HotspotCursorCodec.encode(sync);
@@ -147,10 +161,10 @@ public class HotspotSelectedSyncService {
         if (hasMore && !pageRows.isEmpty()) {
             JSONObject next = new JSONObject(true);
             next.put("k", "page");
-            next.put("e", EPOCH);
+            next.put("e", epoch);
             next.put("w", watermark);
             next.put("f", effectiveMinimal ? "minimal" : "default");
-            next.put("a", pageRows.get(pageRows.size() - 1).getArticleId());
+            next.put("a", pageRows.get(pageRows.size() - 1).articleId());
             next.put("t", asOf);
             nextPage = HotspotCursorCodec.encode(next);
         }
@@ -170,7 +184,7 @@ public class HotspotSelectedSyncService {
         }
         JSONObject token = HotspotCursorCodec.decode(cursor);
         if (token == null || !"sync".equals(token.getString("k"))
-                || !EPOCH.equals(token.getString("e"))) {
+                || !repository.selectedLedgerEpoch().equals(token.getString("e"))) {
             throw new HotspotPublicException(HotspotPublicException.Code.SNAPSHOT_REQUIRED,
                     "Missing or invalid v1 cursor; fetch /api/hotspot/v1/selected/snapshot first.");
         }
@@ -187,14 +201,17 @@ public class HotspotSelectedSyncService {
         boolean hasMore = rows.size() > limit;
         List<SelectedLedgerRow> page = hasMore ? rows.subList(0, limit) : rows;
         List<HotspotV1Dtos.SelectedChange> changes = new ArrayList<>();
+        Instant now = Instant.now();
         for (SelectedLedgerRow row : page) {
             String changedAt = HotspotTime.format(row.changedAt());
             if ("upsert".equals(row.op())) {
-                Optional<PublicItem> current = repository.findPublicItem(row.articleId());
-                if (current.isPresent() && current.get().isSelected() && current.get().isSeat()) {
+                Optional<String> payload = repository.findCurrentSelectedPayload(row.articleId(), now);
+                HotspotV1Dtos.SelectedItem current = payload
+                        .map(value -> HotspotV1Mapper.selectedItemFromPayload(value, minimal))
+                        .orElse(null);
+                if (current != null) {
                     changes.add(new HotspotV1Dtos.SelectedChange("upsert", changedAt,
-                            HotspotV1Mapper.selectedItem(current.get(), minimal,
-                                    properties.getSiteUrl(), properties.getSiteName()), null));
+                            current, null));
                 } else {
                     changes.add(new HotspotV1Dtos.SelectedChange("remove", changedAt,
                             null, row.articleId()));
@@ -207,7 +224,7 @@ public class HotspotSelectedSyncService {
         long nextWatermark = page.isEmpty() ? watermark : page.get(page.size() - 1).seq();
         JSONObject next = new JSONObject(true);
         next.put("k", "sync");
-        next.put("e", EPOCH);
+        next.put("e", repository.selectedLedgerEpoch());
         next.put("w", nextWatermark);
         next.put("f", fields);
         return new HotspotV1Dtos.SelectedChangesResponse(1, fields,
@@ -217,7 +234,7 @@ public class HotspotSelectedSyncService {
     private String payloadJson(PublicItem p) {
         Map<String, Object> map = new LinkedHashMap<>();
         String aihot = properties.getSiteUrl() + "/hotspot/items/" + p.getArticleId();
-        boolean selected = p.isSelected() && p.isSeat();
+        boolean selected = p.isSelected();
         map.put("id", p.getArticleId());
         map.put("title", p.getTitle());
         map.put("originalTitle", p.getOriginalTitle());
@@ -246,5 +263,9 @@ public class HotspotSelectedSyncService {
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private static boolean tracksSelection(PublicItem item) {
+        return "public".equals(item.getVisibility()) && item.isSelected();
     }
 }

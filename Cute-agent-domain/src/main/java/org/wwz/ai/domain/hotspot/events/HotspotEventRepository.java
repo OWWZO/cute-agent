@@ -1,6 +1,7 @@
 package org.wwz.ai.domain.hotspot.events;
 
 import org.wwz.ai.domain.hotspot.model.Story;
+import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.SourceClock;
 import org.wwz.ai.domain.hotspot.reports.HotspotReportItem;
 
 import java.time.Instant;
@@ -54,9 +55,13 @@ public interface HotspotEventRepository {
 
     void updateStory(Story story);
 
-    void mergeStory(long oldStoryId, long newStoryId, String reason);
+    boolean mergeStory(long oldStoryId, long newStoryId, String reason, boolean grouping);
 
-    boolean mergeFactInto(long fromFactId, long intoFactId, String reason);
+    boolean mergeFactInto(long fromFactId, long intoFactId, String reason, boolean grouping);
+
+    List<String> listStoryArticleIds(long storyId);
+
+    List<String> listArticleIdsByFact(long factId);
 
     void saveStoryAlias(String publicId, long storyId);
 
@@ -67,6 +72,10 @@ public interface HotspotEventRepository {
     void clearStoryLinks(String relation);
 
     List<BridgeDecisionRecord> listBridgeDecisions(Instant since);
+
+    boolean groupingEvidenceValid(String articleId);
+
+    List<Long> listRoundupStartedStoryIds();
 
     Optional<GroupingOverrideRecord> findGroupingOverride(String articleId);
 
@@ -88,9 +97,23 @@ public interface HotspotEventRepository {
 
     List<StorySignalRecord> listStorySignalsSince(Instant since);
 
+    List<SourceClock> listSourceClocks();
+
     List<String> listUnattachedSignalArticleIds(Instant since, int limit);
 
     List<String> listUnattachedSignalReplies(String tweetId, Instant since);
+
+    Optional<RelatedFact> findRelatedByUrl(String url, String excludeArticleId);
+
+    List<RelatedFact> findRelatedByIdentityKeys(List<String> identityKeys, String excludeArticleId);
+
+    List<Long> listStorySignalIds(String articleId);
+
+    List<SignalAttemptCount> listSignalAttemptCounts();
+
+    List<SignalJudgement> listSignalJudgements(Instant since);
+
+    List<SignalFactUpgrade> listSignalFactUpgrades(List<Long> factIds);
 
     Optional<StoryDigestRecord> findLatestStoryDigest(long storyId);
 
@@ -128,7 +151,8 @@ public interface HotspotEventRepository {
     }
 
     record StorySignalRecord(long storyId, String articleId, String participantKey,
-                             String sourceId, String kind, Instant observedAt) {
+                             String sourceId, String kind, Instant observedAt,
+                             Instant sourceSince) {
     }
 
     record StoryDigestRecord(long storyId, int version, String digest, Long receiptId,
@@ -147,5 +171,17 @@ public interface HotspotEventRepository {
     }
 
     record StoryRef(String articleId, String factPublicId, Long storyId) {
+    }
+
+    record RelatedFact(long factId, long storyId, String articleId, String factTitle) {
+    }
+
+    record SignalAttemptCount(String articleId, int attempts) {
+    }
+
+    record SignalJudgement(String articleId, long factId, Instant judgedAt) {
+    }
+
+    record SignalFactUpgrade(long factId, Instant upgradedAt) {
     }
 }

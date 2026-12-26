@@ -65,6 +65,7 @@ public final class GroupingPolicy {
     public static class IndexedFact {
         long factId;
         long storyId;
+        int evidenceVersion;
         String factTitle;
         CanonicalSignature signature;
         List<CanonicalSignature> repSigs;
@@ -84,7 +85,9 @@ public final class GroupingPolicy {
     public static class StoryCandidate {
         long storyId;
         long coreFactId;
+        int evidenceVersion;
         CanonicalSignature coreSignature;
+        List<CanonicalSignature> repSigs;
         Int8Vector centroid;
         List<Int8Vector> repVecs;
         Long minMs;
@@ -125,6 +128,10 @@ public final class GroupingPolicy {
     public record FactCompatibility(boolean ok, ConflictLevel worstLevel, String reason) {
     }
 
+    public record PreFilterSets(Set<String> entities, Set<String> proper, Set<String> slots,
+                                Set<String> discZh) {
+    }
+
     private record AutoEdge(double weight, long factId, IndexedFact fact) {
     }
 
@@ -133,6 +140,39 @@ public final class GroupingPolicy {
     }
 
     private GroupingPolicy() {
+    }
+
+    /**
+     * 零成本预筛：任一实体、专名、槽位命中，或中文标题 bigram 至少命中两个，才值得花向量/模型调用。
+     */
+    public static boolean passesSignalPreFilter(CanonicalSignature sig, PreFilterSets sets) {
+        if (sig == null || sig.isRoundup() || sets == null) {
+            return false;
+        }
+        if (intersects(sig.getEntities(), sets.entities())) {
+            return true;
+        }
+        if (intersects(sig.getRawProper(), sets.proper())) {
+            return true;
+        }
+        if (sig.getSlotTokens() != null && sets.slots() != null) {
+            for (String token : sig.getSlotTokens()) {
+                if ((token.startsWith("PV:") || token.startsWith("P:")
+                        || token.startsWith("A:") || token.startsWith("B:"))
+                        && sets.slots().contains(token)) {
+                    return true;
+                }
+            }
+        }
+        if (sig.getTitleZh() != null && sets.discZh() != null) {
+            int hits = 0;
+            for (String bigram : sig.getTitleZh()) {
+                if (sets.discZh().contains(bigram) && ++hits >= 2) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public static List<CanonicalSignature> repSignatures(IndexedFact fact) {

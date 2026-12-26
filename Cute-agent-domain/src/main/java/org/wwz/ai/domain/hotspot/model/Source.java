@@ -38,4 +38,14 @@ public class Source {
     Instant iconCheckedAt;
     Instant createdAt;
     Instant updatedAt;
+
+    public String participantKey() {
+        if (signalGroupId != null && !signalGroupId.isBlank()) {
+            return "group:" + signalGroupId.trim();
+        }
+        if (ownerEntityId != null && !ownerEntityId.isBlank()) {
+            return "owner:" + ownerEntityId.trim();
+        }
+        return "source:" + id;
+    }
 }
