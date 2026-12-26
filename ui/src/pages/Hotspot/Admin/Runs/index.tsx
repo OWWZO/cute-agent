@@ -71,14 +71,14 @@ export function RunsContent({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Input
-              className="h-8 w-44 text-ui-caption"
+              className="h-8 w-44 text-ui-label"
               placeholder="操作原因（必填）"
               aria-label="操作原因"
               value={reason}
               onChange={(event) => onReason(event.target.value)}
             />
             <Input
-              className="h-8 w-28 text-ui-caption"
+              className="h-8 w-28 text-ui-label"
               placeholder="失败组，可空"
               aria-label="失败组"
               value={group}
@@ -106,17 +106,17 @@ export function RunsContent({
                 ["死信", jobStats.dead],
                 ["重试中", overview?.retrying],
               ].map(([label, value]) => (
-                <div key={String(label)} className="rounded-lg border border-card-border bg-background p-2">
-                  <div className="text-ui-sm text-foreground-subtle">{String(label)}</div>
-                  <div className="text-ui-lg font-semibold text-foreground">{String(value ?? 0)}</div>
+                <div key={String(label)} className="rounded-control border border-line bg-surface p-2">
+                  <div className="text-ui-caption-lg text-ink-3">{String(label)}</div>
+                  <div className="text-ui-body-lg font-semibold text-ink">{String(value ?? 0)}</div>
                 </div>
               ))}
             </div>
-            <p className="text-ui-caption text-foreground-subtle">
+            <p className="text-ui-label text-ink-3">
               归组等待 {String(grouping.pending ?? 0)} · 归组失败 {String(grouping.failed ?? 0)} · 检查时间{" "}
               {formatAdminTime(String(overview?.checkedAt ?? ""))}
             </p>
-            <h3 className="mb-1 mt-3 text-ui-caption font-semibold text-foreground">进程心跳</h3>
+            <h3 className="mb-1 mt-3 text-ui-label font-semibold text-ink">进程心跳</h3>
             <AdminTable
               head={["角色", "存活", "主机", "PID", "最近心跳"]}
               rows={processes.map((item) => [
@@ -153,7 +153,7 @@ export function RunsContent({
         actions={
           <select
             aria-label="任务状态"
-            className="h-8 rounded-lg border border-card-border bg-background px-2 text-ui-caption"
+            className="h-8 rounded-control border border-line bg-surface px-2 text-ui-label"
             value={jobStatus}
             onChange={(event) => onJobStatus(event.target.value)}
           >

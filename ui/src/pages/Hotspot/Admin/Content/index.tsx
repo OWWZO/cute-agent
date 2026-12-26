@@ -124,14 +124,14 @@ export function ContentContent({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Input
-              className="h-8 w-44 text-ui-caption"
+              className="h-8 w-44 text-ui-label"
               placeholder="标题 / id / URL"
               aria-label="搜索内容"
               onChange={(event) => onQuery({ q: event.target.value })}
             />
             <select
               aria-label="处理状态"
-              className="h-8 rounded-lg border border-card-border bg-background px-2 text-ui-caption"
+              className="h-8 rounded-control border border-line bg-surface px-2 text-ui-label"
               onChange={(event) => onQuery({ state: event.target.value })}
               defaultValue=""
             >
@@ -142,7 +142,7 @@ export function ContentContent({
             </select>
             <select
               aria-label="可见性"
-              className="h-8 rounded-lg border border-card-border bg-background px-2 text-ui-caption"
+              className="h-8 rounded-control border border-line bg-surface px-2 text-ui-label"
               onChange={(event) => onQuery({ visibility: event.target.value })}
               defaultValue=""
             >
@@ -153,7 +153,7 @@ export function ContentContent({
             </select>
             <select
               aria-label="是否精选"
-              className="h-8 rounded-lg border border-card-border bg-background px-2 text-ui-caption"
+              className="h-8 rounded-control border border-line bg-surface px-2 text-ui-label"
               onChange={(event) => onQuery({ selected: event.target.value })}
               defaultValue=""
             >
@@ -172,7 +172,7 @@ export function ContentContent({
             rows={(data?.rows ?? []).map((row) => [
               <div key="t">
                 <div className="font-semibold">{String(row.publicTitle ?? row.title ?? row.id)}</div>
-                <div className="text-ui-sm text-foreground-subtle">{String(row.id)}</div>
+                <div className="text-ui-caption-lg text-ink-3">{String(row.id)}</div>
               </div>,
               <StatusBadge key="p" value={String(row.processingState ?? "")} />,
               <StatusBadge key="g" value={String(row.groupingStatus ?? "")} />,
@@ -199,7 +199,7 @@ export function ContentContent({
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <Input
-                className="h-8 w-40 text-ui-caption"
+                className="h-8 w-40 text-ui-label"
                 placeholder="操作原因（必填）"
                 aria-label="内容操作原因"
                 value={opReason}
@@ -212,14 +212,14 @@ export function ContentContent({
           }
         >
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-lg border border-card-border bg-background p-3 text-ui-caption">
+            <div className="rounded-control border border-line bg-surface p-3 text-ui-label">
               <p>处理：{String(article.processingState ?? "")} · 错误：{String(article.processingError ?? "—")}</p>
               <p>归组：{String(article.groupingStatus ?? "")} · 错误：{String(article.groupingError ?? "—")}</p>
               <p>公开状态：{String(publication.visibility ?? "—")} · 精选：{publication.selected ? "是" : "否"} · SEO 收录：{publication.indexable ? "是" : "否"}</p>
               <p>摘要：{String(publication.summary ?? "—")}</p>
               <p>归组成员：{membership.length === 0 ? "无" : membership.map((m) => `${String(m.factPublicId ?? m.factId)}(${String(m.role ?? "")}${m.manual ? ",人工" : ""})`).join("、")}</p>
             </div>
-            <div className="rounded-lg border border-card-border bg-background p-3 text-ui-caption text-foreground-subtle">
+            <div className="rounded-control border border-line bg-surface p-3 text-ui-label text-ink-3">
               <p>分析记录 {analyses.length} 条</p>
               {analyses.slice(0, 3).map((item) => (
                 <p key={String(item.id)}>
@@ -229,7 +229,7 @@ export function ContentContent({
             </div>
           </div>
 
-          <h3 className="mb-1 mt-4 text-ui-caption font-semibold text-foreground">
+          <h3 className="mb-1 mt-4 text-ui-label font-semibold text-ink">
             人工字段覆盖（当前版本 {overrideVersion}）
           </h3>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -240,7 +240,7 @@ export function ContentContent({
             <Textarea className="sm:col-span-2" rows={2} placeholder="摘要" aria-label="覆盖摘要" value={form.summary} onChange={(e) => onForm({ summary: e.target.value })} />
             <Textarea className="sm:col-span-2" rows={2} placeholder="推荐理由" aria-label="覆盖理由" value={form.reason} onChange={(e) => onForm({ reason: e.target.value })} />
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-3 text-ui-caption text-foreground">
+          <div className="mt-2 flex flex-wrap items-center gap-3 text-ui-label text-ink">
             <label className="flex items-center gap-1">
               <input type="checkbox" checked={form.selected} onChange={(e) => onForm({ selected: e.target.checked })} />
               人工精选
@@ -253,8 +253,8 @@ export function ContentContent({
             <Button type="button" size="sm" variant="outline" onClick={onClearOverride}>清空覆盖字段</Button>
           </div>
 
-          <h3 className="mb-1 mt-4 text-ui-caption font-semibold text-foreground">可见性与 SEO</h3>
-          <div className="flex flex-wrap items-center gap-2 text-ui-caption">
+          <h3 className="mb-1 mt-4 text-ui-label font-semibold text-ink">可见性与 SEO</h3>
+          <div className="flex flex-wrap items-center gap-2 text-ui-label">
             <span>当前：{visibility || "public"}</span>
             <Button type="button" size="xs" variant="outline" onClick={() => onVisibility("public")}>公开</Button>
             <Button type="button" size="xs" variant="outline" onClick={() => onVisibility("summary-only")}>仅摘要</Button>
@@ -263,8 +263,8 @@ export function ContentContent({
             <Button type="button" size="xs" variant="outline" onClick={() => onSeo(false)}>禁止搜索收录</Button>
           </div>
 
-          <h3 className="mb-1 mt-4 text-ui-caption font-semibold text-foreground">重跑步骤</h3>
-          <div className="flex flex-wrap items-center gap-2 text-ui-caption">
+          <h3 className="mb-1 mt-4 text-ui-label font-semibold text-ink">重跑步骤</h3>
+          <div className="flex flex-wrap items-center gap-2 text-ui-label">
             {[
               ["extract", "重抽正文"],
               ["analyze", "重新分析"],
@@ -277,16 +277,16 @@ export function ContentContent({
             ))}
           </div>
 
-          <h3 className="mb-1 mt-4 text-ui-caption font-semibold text-foreground">归组纠正与事件</h3>
-          <div className="flex flex-wrap items-center gap-2 text-ui-caption">
+          <h3 className="mb-1 mt-4 text-ui-label font-semibold text-ink">归组纠正与事件</h3>
+          <div className="flex flex-wrap items-center gap-2 text-ui-label">
             <Button type="button" size="xs" variant="outline" onClick={onDetach}>保持独立</Button>
-            <Input className="h-8 w-44 text-ui-caption" placeholder="事实 publicId" aria-label="事实 publicId" value={factPublicId} onChange={(e) => onFactPublicId(e.target.value)} />
+            <Input className="h-8 w-44 text-ui-label" placeholder="事实 publicId" aria-label="事实 publicId" value={factPublicId} onChange={(e) => onFactPublicId(e.target.value)} />
             <Button type="button" size="xs" variant="outline" onClick={onMove}>移到事实</Button>
             <Button type="button" size="xs" variant="outline" onClick={onRegroup}>显式重新归组</Button>
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-ui-caption">
-            <Input className="h-8 w-28 text-ui-caption" placeholder="事件 ID" aria-label="事件 ID" value={storyId} onChange={(e) => onStoryId(e.target.value)} />
-            <Input className="h-8 w-28 text-ui-caption" placeholder="并入事件 ID" aria-label="并入事件 ID" value={intoStoryId} onChange={(e) => onIntoStoryId(e.target.value)} />
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-ui-label">
+            <Input className="h-8 w-28 text-ui-label" placeholder="事件 ID" aria-label="事件 ID" value={storyId} onChange={(e) => onStoryId(e.target.value)} />
+            <Input className="h-8 w-28 text-ui-label" placeholder="并入事件 ID" aria-label="并入事件 ID" value={intoStoryId} onChange={(e) => onIntoStoryId(e.target.value)} />
             <Button type="button" size="xs" variant="outline" onClick={onMergeStory}>合并事件</Button>
             <Button type="button" size="xs" variant="outline" onClick={onRewriteDigest}>重写综述</Button>
           </div>

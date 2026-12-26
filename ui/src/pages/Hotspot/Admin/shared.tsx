@@ -1,16 +1,11 @@
+// Admin shared pieces in the AIHOT admin shell style (adapted, MIT).
 import type { ReactNode } from "react";
-import { Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Badge, buttonClass } from "../Public/shell/ui";
 
 export function formatAdminTime(value?: string | null): string {
-  if (!value) {
-    return "—";
-  }
+  if (!value) return "—";
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return String(value);
-  }
+  if (Number.isNaN(date.getTime())) return String(value);
   return new Intl.DateTimeFormat("zh-CN", {
     timeZone: "Asia/Shanghai",
     month: "2-digit",
@@ -24,7 +19,7 @@ export function AdminPanel({
   title,
   actions,
   children,
-  className,
+  className = "",
 }: {
   title: string;
   actions?: ReactNode;
@@ -32,9 +27,9 @@ export function AdminPanel({
   className?: string;
 }) {
   return (
-    <section className={cn("rounded-xl border border-card-border bg-surface p-4", className)}>
+    <section className={`hs-card p-4 hs-lg:p-5 ${className}`}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h2 className="text-ui-base font-semibold text-foreground">{title}</h2>
+        <h2 className="text-ui-body font-semibold text-ink">{title}</h2>
         {actions ? <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div> : null}
       </div>
       {children}
@@ -44,8 +39,8 @@ export function AdminPanel({
 
 export function AdminLoading({ label = "加载中…" }: { label?: string }) {
   return (
-    <div className="flex items-center gap-2 py-6 text-ui-caption text-foreground-subtle">
-      <Loader2 className="size-4 animate-spin" />
+    <div className="flex items-center gap-2 py-6 text-ui-label text-ink-3" role="status">
+      <span className="live-dot text-accent" aria-hidden="true" />
       <span>{label}</span>
     </div>
   );
@@ -63,18 +58,17 @@ export function AdminNotice({
   return (
     <div
       role={tone === "error" ? "alert" : "status"}
-      className={cn(
-        "flex items-center gap-2 rounded-lg border px-3 py-2 text-ui-caption",
+      className={`flex items-center gap-2 rounded-control border px-3 py-2 text-ui-label ${
         tone === "error"
-          ? "border-danger/30 bg-danger/5 text-danger"
-          : "border-card-border bg-muted text-foreground-subtle"
-      )}
+          ? "border-hot/30 bg-hot-soft text-hot"
+          : "border-line bg-well text-ink-3"
+      }`}
     >
       <span>{children}</span>
       {onRetry ? (
-        <Button type="button" variant="outline" size="xs" className="ml-auto" onClick={onRetry}>
+        <button type="button" onClick={onRetry} className={`${buttonClass("secondary", "sm")} ml-auto`}>
           重试
-        </Button>
+        </button>
       ) : null}
     </div>
   );
@@ -93,32 +87,33 @@ export function Pager({
 }) {
   const pages = Math.max(1, Math.ceil(total / Math.max(1, pageSize)));
   if (pages <= 1) {
-    return <p className="text-ui-sm text-foreground-subtle">共 {total} 条</p>;
+    return <p className="text-ui-caption-lg text-ink-3">共 {total} 条</p>;
   }
+  const btn =
+    "inline-flex h-9 items-center rounded-full border border-line-strong bg-surface px-3 text-ui-label text-ink-2 transition-colors hover:border-ink-4 hover:text-ink disabled:opacity-40";
   return (
-    <div className="flex items-center gap-2 text-ui-sm text-foreground-subtle">
-      <span>共 {total} 条 · 第 {page}/{pages} 页</span>
-      <Button type="button" variant="outline" size="xs" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+    <div className="flex items-center gap-2 text-ui-caption-lg text-ink-3">
+      <span>
+        共 {total} 条 · 第 {page}/{pages} 页
+      </span>
+      <button type="button" className={btn} disabled={page <= 1} onClick={() => onPage(page - 1)}>
         上一页
-      </Button>
-      <Button type="button" variant="outline" size="xs" disabled={page >= pages} onClick={() => onPage(page + 1)}>
+      </button>
+      <button type="button" className={btn} disabled={page >= pages} onClick={() => onPage(page + 1)}>
         下一页
-      </Button>
+      </button>
     </div>
   );
 }
 
 export function StatusBadge({ value }: { value?: string | null }) {
   const text = value || "unknown";
-  const tone =
-    ["ok", "succeeded", "public", "resolved", "enabled"].includes(text)
-      ? "text-foreground"
-      : ["failed", "failing", "dead", "withdrawn", "spam"].includes(text)
-        ? "text-danger"
-        : "text-foreground-subtle";
-  return (
-    <span className={cn("rounded-full bg-muted px-2 py-0.5 text-ui-sm", tone)}>{text}</span>
-  );
+  const tone = ["ok", "succeeded", "public", "resolved", "enabled"].includes(text)
+    ? "ok"
+    : ["failed", "failing", "dead", "withdrawn", "spam"].includes(text)
+      ? "hot"
+      : "neutral";
+  return <Badge tone={tone}>{text}</Badge>;
 }
 
 export function AdminTable({
@@ -131,10 +126,10 @@ export function AdminTable({
   empty?: string;
 }) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[640px] border-collapse text-left text-ui-caption">
+    <div className="scrollbar-thin overflow-x-auto">
+      <table className="w-full min-w-[640px] border-collapse text-left text-ui-label">
         <thead>
-          <tr className="border-b border-card-border text-foreground-subtle">
+          <tr className="border-b border-line text-ink-3">
             {head.map((column) => (
               <th key={column} className="px-2 py-2 font-semibold">
                 {column}
@@ -145,15 +140,15 @@ export function AdminTable({
         <tbody>
           {rows.length === 0 ? (
             <tr>
-              <td colSpan={head.length} className="px-2 py-6 text-center text-foreground-subtle">
+              <td colSpan={head.length} className="px-2 py-6 text-center text-ink-4">
                 {empty}
               </td>
             </tr>
           ) : (
             rows.map((row, index) => (
-              <tr key={index} className="border-b border-card-border/60 align-top">
+              <tr key={index} className="border-b border-line-soft align-top transition-colors hover:bg-bg-sunk/60">
                 {row.map((cell, cellIndex) => (
-                  <td key={cellIndex} className="px-2 py-2 text-foreground">
+                  <td key={cellIndex} className="px-2 py-2 text-ink">
                     {cell}
                   </td>
                 ))}
@@ -167,8 +162,6 @@ export function AdminTable({
 }
 
 export function errorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
+  if (error instanceof Error) return error.message;
   return "请求失败";
 }
