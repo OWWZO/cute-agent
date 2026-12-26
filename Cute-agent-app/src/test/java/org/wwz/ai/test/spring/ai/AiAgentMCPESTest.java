@@ -49,7 +49,7 @@ public class AiAgentMCPESTest {
                 .options(OpenAiChatOptions.builder()
                         .model("gpt-4.1-mini")
                         .baseUrl("https://apis.itedus.cn/v1")
-                        .apiKey("sk-iL1clxGn4nsegwFS8822Ba0eB5D1461eA0845360Eb9fFfFc")
+                        .apiKey(System.getenv().getOrDefault("ITEDUS_API_KEY", ""))
                         .toolCallbacks(new SyncMcpToolCallbackProvider(stdioMcpClientElasticsearch()).getToolCallbacks())
                         .build())
                 .build();

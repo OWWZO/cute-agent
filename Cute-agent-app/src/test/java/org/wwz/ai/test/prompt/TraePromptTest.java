@@ -43,7 +43,7 @@ public class TraePromptTest {
                 .options(OpenAiChatOptions.builder()
                         .model("gpt-4.1")
                         .baseUrl("https://apis.itedus.cn/v1")
-                        .apiKey("sk-4lYo6Hsm1LvLeaaN339f9d9fD3074542A7Cc3dAc75F2Aa69")
+                        .apiKey(System.getenv().getOrDefault("ITEDUS_API_KEY", ""))
                         .toolCallbacks(new SyncMcpToolCallbackProvider(sseMcpClient_BaiduSearch(), stdioMcpClient()).getToolCallbacks())
                         .build())
                 .build();
@@ -71,7 +71,7 @@ public class TraePromptTest {
 
     public McpSyncClient sseMcpClient_BaiduSearch() {
         HttpClientSseClientTransport sseClientTransport = HttpClientSseClientTransport.builder("http://appbuilder.baidu.com/v2/ai_search/mcp/")
-                .sseEndpoint("sse?api_key=bce-v3/ALTAK-3zODLb9qHozIftQlGwez5/2696e92781f5bf1ba1870e2958f239fd6dc822a4")
+                .sseEndpoint("sse?api_key=" + System.getenv().getOrDefault("BAIDU_APPBUILDER_API_KEY", ""))
                 .build();
 
         McpSyncClient mcpSyncClient = McpClient.sync(sseClientTransport).requestTimeout(Duration.ofMinutes(360)).build();

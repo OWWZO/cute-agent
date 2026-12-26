@@ -46,7 +46,7 @@ public class DynamicRateLimitQueryTest {
                 .options(OpenAiChatOptions.builder()
                         .model("gpt-4o-mini")
                         .baseUrl("https://apis.itedus.cn/v1")
-                        .apiKey("sk-k6dvxKUVTtjuRquKF6B1E15574794cF9B6006b9cA61bBaD2")
+                        .apiKey(System.getenv().getOrDefault("ITEDUS_API_KEY", ""))
                         .toolCallbacks(new SyncMcpToolCallbackProvider(stdioMcpClientElasticsearch2()).getToolCallbacks())
                         .build())
                 .build();

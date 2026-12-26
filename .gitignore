@@ -142,3 +142,5 @@ docs/dev-ops/ubuntu/server-bundle/deploy.env
 
 # Old SQL backups contain plaintext credentials; keep them out of the repo
 docs/dev-ops/sql-bak/
+docs/dev-ops/mysql/sql/ai-agent-station-study.sql
+docs/dev-ops/mysql/sql/grafana.sql
