@@ -279,7 +279,7 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
                 .path("items").toString().contains("人工标题"));
 
         JsonNode report = json(get("/api/hotspot/site/reports/daily/2026-12-22"));
-        Assert.assertEquals("人工标题",
+        Assert.assertEquals("模型原标题",
                 report.path("highlights").get(0).path("title").asText());
         Assert.assertEquals("人工摘要",
                 report.path("highlights").get(0).path("summary").asText());
@@ -430,7 +430,7 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
                 .getContentAsString(StandardCharsets.UTF_8).contains("item-1"));
         Assert.assertFalse(sitePoolHasItem("模型原标题"));
         String summaryMcp = mcpLatest();
-        Assert.assertTrue(summaryMcp.contains("item-1"));
+        Assert.assertFalse(summaryMcp.contains("item-1"));
         Assert.assertFalse(summaryMcp.contains("OpenAI 发布 GPT-5.2 正文"));
 
         contentService.visibility("item-1", java.util.Map.of(

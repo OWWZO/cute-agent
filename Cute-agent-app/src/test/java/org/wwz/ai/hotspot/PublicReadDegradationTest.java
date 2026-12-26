@@ -101,7 +101,7 @@ public class PublicReadDegradationTest extends HotspotMySqlTestSupport {
         toggling.healthy = true;
         for (String table : List.of("hotspot_search_document", "hotspot_report",
                 "hotspot_hot_ranking", "hotspot_publication", "hotspot_fact",
-                "hotspot_story", "hotspot_article", "hotspot_source")) {
+                "hotspot_fact_article", "hotspot_story", "hotspot_article", "hotspot_source")) {
             jdbc.update("DELETE FROM " + table);
         }
         Instant now = Instant.now();

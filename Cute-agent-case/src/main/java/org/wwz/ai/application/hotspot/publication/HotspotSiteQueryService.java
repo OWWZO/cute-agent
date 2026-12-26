@@ -12,7 +12,6 @@ import org.wwz.ai.api.hotspot.site.HotspotSiteDtos.DayStats;
 import org.wwz.ai.api.hotspot.site.HotspotSiteDtos.FeedItemSummary;
 import org.wwz.ai.api.hotspot.site.HotspotSiteDtos.GroupReport;
 import org.wwz.ai.api.hotspot.site.HotspotSiteDtos.GroupReportsResponse;
-import org.wwz.ai.api.hotspot.site.HotspotSiteDtos.ItemAvailability;
 import org.wwz.ai.api.hotspot.site.HotspotSiteDtos.ItemBody;
 import org.wwz.ai.api.hotspot.site.HotspotSiteDtos.ItemLinks;
 import org.wwz.ai.api.hotspot.site.HotspotSiteDtos.LatestSelected;
@@ -1049,7 +1048,7 @@ public class HotspotSiteQueryService {
         return HotspotPublicRanking.current(repository, now);
     }
 
-    public Map<String, ItemAvailability> availability(List<String> ids) {
+    public Map<String, Object> availability(List<String> ids) {
         List<String> normalized = ids == null ? List.of() : ids.stream()
                 .map(String::trim).filter(id -> !id.isEmpty())
                 .filter(id -> ARTICLE_ID.matcher(id).matches())
@@ -1059,19 +1058,23 @@ public class HotspotSiteQueryService {
             found.put(item.getArticleId(), item);
         }
         Instant now = Instant.now();
-        Map<String, ItemAvailability> out = new LinkedHashMap<>();
+        Map<String, Object> out = new LinkedHashMap<>();
         for (String id : normalized) {
             PublicItem item = found.get(id);
             if (item == null || "withdrawn".equals(item.getVisibility())
                     || !"editorial".equals(item.getParticipationMode())) {
-                out.put(id, new ItemAvailability("unavailable", null, null, null));
+                out.put(id, Map.of("status", "unavailable"));
             } else {
                 String status = "public".equals(item.getVisibility())
                         ? "public" : "summary-only";
-                out.put(id, new ItemAvailability(status,
+                Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("status", status);
+                entry.put("sourceName",
                         org.wwz.ai.application.hotspot.support.HotspotPublicText.publicSourceName(
-                                item.getSourceName()),
-                        item.getTitle(), item.getSummary()));
+                                item.getSourceName()));
+                entry.put("title", item.getTitle());
+                entry.put("summary", item.getSummary());
+                out.put(id, entry);
             }
         }
         return out;

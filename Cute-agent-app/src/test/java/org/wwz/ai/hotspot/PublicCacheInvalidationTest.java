@@ -75,7 +75,7 @@ public class PublicCacheInvalidationTest extends HotspotMySqlTestSupport {
     public void setUp() {
         for (String table : List.of("hotspot_selected_ledger", "hotspot_selected_state",
                 "hotspot_publication", "hotspot_fact", "hotspot_story",
-                "hotspot_article", "hotspot_source")) {
+                "hotspot_fact_article", "hotspot_article", "hotspot_source")) {
             jdbc.update("DELETE FROM " + table);
         }
         Instant now = Instant.now();

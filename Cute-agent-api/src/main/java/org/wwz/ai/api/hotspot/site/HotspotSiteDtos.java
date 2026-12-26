@@ -161,10 +161,6 @@ public final class HotspotSiteDtos {
     public record GroupReportsResponse(String factId, List<GroupReport> reports) {
     }
 
-    public record ItemAvailability(String status, String sourceName, String title,
-                                   String summary) {
-    }
-
     public record StoryReportView(String id, String title, String summary, StorySource source,
                                   String publishedAt, boolean selected) {
     }

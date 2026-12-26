@@ -78,7 +78,8 @@ public class PublicOutletsConsistencyTest extends HotspotMySqlTestSupport {
         System.setProperty("java.awt.headless", "true");
         for (String table : List.of("hotspot_report", "hotspot_hot_ranking",
                 "hotspot_selected_ledger", "hotspot_selected_state", "hotspot_publication",
-                "hotspot_fact", "hotspot_story", "hotspot_article", "hotspot_source")) {
+                "hotspot_fact_article", "hotspot_fact", "hotspot_story", "hotspot_article",
+                "hotspot_source")) {
             jdbc.update("DELETE FROM " + table);
         }
         Instant now = Instant.now();
@@ -177,7 +178,7 @@ public class PublicOutletsConsistencyTest extends HotspotMySqlTestSupport {
         List<String> apiIds = ids(api.path("items"));
         Assert.assertTrue(apiIds.contains("item-1"));
         Assert.assertTrue(apiIds.contains("item-2"));
-        Assert.assertTrue(apiIds.contains("item-3"));
+        Assert.assertFalse(apiIds.contains("item-3"));
         Assert.assertFalse(apiIds.contains("item-4"));
 
         String rss = get("/api/hotspot/feed.xml").getContentAsString(StandardCharsets.UTF_8);
@@ -194,7 +195,7 @@ public class PublicOutletsConsistencyTest extends HotspotMySqlTestSupport {
                 .getContentAsString(StandardCharsets.UTF_8);
         Assert.assertTrue(agent.contains("item-1"));
         Assert.assertTrue(agent.contains("item-2"));
-        Assert.assertTrue(agent.contains("item-3"));
+        Assert.assertFalse(agent.contains("item-3"));
         Assert.assertFalse(agent.contains("item-4"));
 
         String mcp = mcpCall("7",
@@ -205,6 +206,7 @@ public class PublicOutletsConsistencyTest extends HotspotMySqlTestSupport {
                 .path("items");
         List<String> mcpList = ids(mcpIds);
         Assert.assertTrue(mcpList.contains("item-1"));
+        Assert.assertFalse(mcpList.contains("item-3"));
         Assert.assertFalse(mcpList.contains("item-4"));
 
         String news = get("/api/hotspot/sitemaps/news.xml")

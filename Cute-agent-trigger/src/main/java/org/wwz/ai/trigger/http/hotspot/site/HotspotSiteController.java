@@ -11,7 +11,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 import org.wwz.ai.api.hotspot.site.HotspotSiteDtos.GroupReportsResponse;
-import org.wwz.ai.api.hotspot.site.HotspotSiteDtos.ItemAvailability;
 import org.wwz.ai.api.hotspot.site.HotspotSiteDtos.ReportDetail;
 import org.wwz.ai.api.hotspot.site.HotspotSiteDtos.SiteItemDetail;
 import org.wwz.ai.api.hotspot.site.HotspotSiteDtos.StoryFollowupsResponse;
@@ -125,7 +124,7 @@ public class HotspotSiteController {
     public ResponseEntity<byte[]> availability(HttpServletRequest request) {
         Map<String, String> q = loose(request);
         List<String> ids = splitCsv(q.get("ids"), ID_PATTERN, 500);
-        Map<String, ItemAvailability> payload = siteQuery.availability(ids);
+        Map<String, Object> payload = siteQuery.availability(ids);
         return responder.noStoreJson(payload);
     }
 

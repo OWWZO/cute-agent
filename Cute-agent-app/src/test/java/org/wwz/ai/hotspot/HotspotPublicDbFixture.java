@@ -80,6 +80,12 @@ public class HotspotPublicDbFixture {
                 utc(publishedAt), utc(discovered), utc(timeline), utc(timeline),
                 selected ? utc(timeline) : null, bodyMode,
                 syndicate ? 1 : 0, indexable ? 1 : 0, storyId, factId, title + " " + summary);
+        if (factId != null) {
+            jdbc.update("""
+                    INSERT INTO hotspot_fact_article (fact_id, article_id, role, evidence, manual)
+                    VALUES (?, ?, 'primary', '{}', 0)
+                    """, factId, articleId);
+        }
     }
 
     public void updateVisibility(String articleId, String visibility, boolean eligible) {
