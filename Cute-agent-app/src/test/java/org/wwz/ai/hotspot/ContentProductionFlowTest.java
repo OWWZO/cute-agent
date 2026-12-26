@@ -162,7 +162,7 @@ public class ContentProductionFlowTest extends HotspotMySqlTestSupport {
             }
         };
         HotspotArticleUpsertService upsert = new HotspotArticleUpsertService(content, sources, queue,
-                (url, config) -> ExtractedContent.builder().ok(false).media(List.of()).build());
+                (url, config) -> ExtractedContent.builder().ok(false).media(List.of()).build(), null);
         HotspotSourceCollectService collect = new HotspotSourceCollectService(
                 sources, upsert, queue, List.of(adapter));
         HotspotPublicationService publicationService = new HotspotPublicationService(publications);

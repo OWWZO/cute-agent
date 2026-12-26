@@ -117,7 +117,7 @@ public class IdempotencyTest extends HotspotMySqlTestSupport {
         queue = new HotspotJobQueue(session.getMapper(HotspotJobMapper.class));
 
         HotspotArticleUpsertService articleService = new HotspotArticleUpsertService(
-                contentRepository, sourceRepository, queue, (url, config) -> null);
+                contentRepository, sourceRepository, queue, (url, config) -> null, null);
         ingestService = new HotspotIngestService(properties, sourceRepository,
                 articleService, contentRepository);
 

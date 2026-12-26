@@ -231,6 +231,7 @@ public class HotspotWorkerSchedule {
     @Scheduled(cron = "0 */5 * * * *", zone = "Asia/Shanghai")
     public void translatePending() {
         try {
+            Instant now = Instant.now();
             int translated = 0;
             for (String articleId : contentRepository.listSelectedArticleIdsNeedingTranslation(20)) {
                 Article article = contentRepository.findArticleById(articleId).orElse(null);
@@ -242,8 +243,9 @@ public class HotspotWorkerSchedule {
                     translated++;
                 }
             }
-            if (translated > 0) {
-                log.info("Hotspot translations stored={}", translated);
+            int quotes = translationService.translatePendingQuotes(now, 30);
+            if (translated > 0 || quotes > 0) {
+                log.info("Hotspot translations stored={}, quotes={}", translated, quotes);
             }
         } catch (RuntimeException e) {
             log.warn("Hotspot translation sweep failed: {}", e.getMessage(), e);

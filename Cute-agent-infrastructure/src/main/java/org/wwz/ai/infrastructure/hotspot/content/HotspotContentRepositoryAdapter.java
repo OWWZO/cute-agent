@@ -1,6 +1,7 @@
 package org.wwz.ai.infrastructure.hotspot.content;
 
 import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONObject;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -25,13 +26,20 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Component
 @ConditionalOnProperty(prefix = "hotspot.datasource", name = "url")
 public class HotspotContentRepositoryAdapter
         implements HotspotContentRepository, HotspotTranslationRepository, HotspotIngestRepository {
+
+    private static final Pattern QUOTE_TWEET_ID = Pattern.compile("/status(?:es)?/([0-9]+)");
 
     private final JdbcTemplate jdbc;
 
@@ -302,6 +310,71 @@ public class HotspotContentRepositoryAdapter
                 VALUES (?,?,?,?)
                 ON DUPLICATE KEY UPDATE text_hash=VALUES(text_hash), text_zh=VALUES(text_zh), origin=VALUES(origin)
                 """, translation.tweetId(), translation.textHash(), translation.textZh(), translation.origin());
+    }
+
+    @Override
+    public List<QuotedPost> listQuotesNeedingTranslation(Instant since, int limit) {
+        List<QuotedPost> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        jdbc.query("""
+                SELECT a.x_post, qt.text_hash, qt.text_zh
+                FROM hotspot_publication p
+                JOIN hotspot_article a ON a.id = p.article_id
+                LEFT JOIN hotspot_quote_translation qt
+                  ON qt.tweet_id = JSON_UNQUOTE(JSON_EXTRACT(a.x_post, '$.quoted.tweetId'))
+                WHERE p.channel = 'x' AND p.selected = 1 AND p.visibility = 'public'
+                  AND p.body_mode = 'full' AND p.discovered_at > ?
+                  AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(a.x_post, '$.quoted.text')), '') <> ''
+                ORDER BY p.discovered_at DESC
+                LIMIT ?
+                """, rs -> {
+            JSONObject post;
+            try {
+                post = JSON.parseObject(rs.getString("x_post"));
+            } catch (RuntimeException e) {
+                post = null;
+            }
+            JSONObject quoted = post == null ? null : post.getJSONObject("quoted");
+            if (quoted == null) {
+                return;
+            }
+            String tweetId = quoted.getString("tweetId");
+            if (tweetId == null || tweetId.isBlank()) {
+                String url = quoted.getString("url");
+                if (url != null) {
+                    Matcher matcher = QUOTE_TWEET_ID.matcher(url);
+                    tweetId = matcher.find() ? matcher.group(1) : null;
+                }
+            }
+            if (tweetId == null || tweetId.isBlank() || !seen.add(tweetId)) {
+                return;
+            }
+            String hash = rs.getString("text_hash");
+            String zh = rs.getString("text_zh");
+            if (hash == null) {
+                Optional<QuoteTranslationRecord> existing = findQuote(tweetId);
+                if (existing.isPresent()) {
+                    hash = existing.get().textHash();
+                    zh = existing.get().textZh();
+                }
+            }
+            out.add(new QuotedPost(tweetId, quoted.getString("text"), hash, zh,
+                    findOwnQuoteTranslation(tweetId)));
+        }, utc(since), limit);
+        return out;
+    }
+
+    private String findOwnQuoteTranslation(String tweetId) {
+        List<String> rows = jdbc.query("""
+                SELECT tr.body_text FROM hotspot_article o
+                JOIN hotspot_translation tr ON tr.article_id = o.id AND tr.lang = 'zh'
+                  AND tr.revision >= o.revision
+                WHERE o.identity_key = ? AND tr.complete = 1
+                  AND COALESCE(tr.body_text, '') <> ''
+                  AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(o.x_article, '$.text')), '') = ''
+                LIMIT 1
+                """, (rs, rowNum) -> rs.getString(1), "x:" + tweetId);
+        return rows.isEmpty() ? null : rows.get(0);
     }
 
     @Override

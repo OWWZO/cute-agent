@@ -12,6 +12,7 @@ import org.wwz.ai.domain.hotspot.model.Source;
 import org.wwz.ai.domain.hotspot.provider.HotspotPaidCallPort;
 import org.wwz.ai.domain.hotspot.source.SourceFetchResult;
 import org.wwz.ai.types.hotspot.config.HotspotProperties;
+import org.wwz.ai.types.hotspot.enums.BodyStatus;
 import org.wwz.ai.types.hotspot.enums.SourceKind;
 
 import java.io.IOException;
@@ -204,6 +205,37 @@ public class SourceAdaptersTest {
         SourceFetchResult result = new ExternalIngestSourceAdapter().fetch(
                 source("ext-1", SourceKind.EXTERNAL, config("publisherRole", "organization")), false);
         Assert.assertTrue(result.getCandidates().isEmpty());
+    }
+
+    @Test
+    public void xSearchPostLinkingArticleIsQueuedForBodyExtraction() {
+        String previous = System.getProperty("socialdata.api.key");
+        System.setProperty("socialdata.api.key", "unit-test-key");
+        try {
+            HotspotPaidCallPort paid = (request, call) -> HotspotPaidCallPort.PaidCallResult.builder()
+                    .content("""
+                            {"tweets":[{"id_str":"321","full_text":"看看这篇长文 https://x.com/i/article/999",
+                            "created_at":"Sun Dec 20 08:00:00 +0000 2026",
+                            "user":{"id_str":"42","screen_name":"openai","name":"OpenAI"},
+                            "quoted_status":{"id_str":"120","full_text":"引用内容",
+                            "user":{"id_str":"43","screen_name":"other","name":"Other"}}}]}
+                            """)
+                    .receiptId(8L)
+                    .replayed(false)
+                    .build();
+            XSearchSourceAdapter adapter = new XSearchSourceAdapter(clientWithWhitelist(), paid);
+            SourceFetchResult result = adapter.fetch(
+                    source("x-2", SourceKind.X_SEARCH, config("query", "OpenAI")), false);
+            var candidate = result.getCandidates().get(0);
+            Assert.assertEquals(BodyStatus.PENDING, candidate.getBodyStatus());
+            Assert.assertTrue(candidate.getBodyText().contains("【引用 @other】引用内容"));
+        } finally {
+            if (previous == null) {
+                System.clearProperty("socialdata.api.key");
+            } else {
+                System.setProperty("socialdata.api.key", previous);
+            }
+        }
     }
 
     @Test

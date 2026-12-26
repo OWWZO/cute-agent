@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * X 搜索/账号采集；SocialData 付费请求先走回执与预算，再落内容。
@@ -29,6 +30,8 @@ import java.util.Map;
 public class XSearchSourceAdapter implements HotspotSourceAdapter {
 
     private static final String SEARCH_ENDPOINT = "https://api.socialdata.tools/twitter/search";
+    private static final Pattern X_ARTICLE_LINK = Pattern.compile(
+            "https?://(?:www\\.)?(?:x|twitter)\\.com/i/article/\\d+", Pattern.CASE_INSENSITIVE);
 
     private final HotspotHttpClient httpClient;
     private final HotspotPaidCallPort paidCallPort;
@@ -131,17 +134,23 @@ public class XSearchSourceAdapter implements HotspotSourceAdapter {
                     xPost.put("quoted", quoted);
                 }
                 List<MediaItem> media = media(tweet);
+                String firstLine = text.split("\\R", 2)[0];
+                String title = firstLine.length() > 140
+                        ? firstLine.substring(0, 137) + "..." : firstLine;
+                String bodyText = quoted == null ? text
+                        : text + "\n\n【引用 @" + quoted.getString("handle") + "】"
+                        + quoted.getString("text");
                 out.add(SourceCandidate.builder()
                         .url(url)
-                        .title(firstNonBlank(text.split("\\R", 2)[0], text))
+                        .title(firstNonBlank(title, text))
                         .identityKey("x:" + id)
                         .author(authorName + " (@" + handle + ")")
                         .language(tweet.getString("lang"))
                         .publishedAt(createdAt)
                         .publicationTime(createdAt == null ? null : createdAt.toString())
                         .excerpt(SourceAdapterSupport.truncate(text, 2000))
-                        .bodyText(text)
-                        .bodyStatus(BodyStatus.OK)
+                        .bodyText(bodyText)
+                        .bodyStatus(linksXArticle(text) ? BodyStatus.PENDING : BodyStatus.OK)
                         .media(media)
                         .xPost(xPost)
                         .raw(tweet)
@@ -237,5 +246,9 @@ public class XSearchSourceAdapter implements HotspotSourceAdapter {
             }
         }
         return null;
+    }
+
+    static boolean linksXArticle(String text) {
+        return text != null && X_ARTICLE_LINK.matcher(text).find();
     }
 }
