@@ -29,7 +29,7 @@ public class HotspotOpsDigestService {
     }
 
     public DigestResult run(Instant now) {
-        List<HotspotAlert> later = alertService.scan(now).stream()
+        List<HotspotAlert> later = alertService.collect(now).stream()
                 .filter(alert -> alert.level() == Level.LATER)
                 .toList();
         if (later.isEmpty()) {

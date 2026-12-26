@@ -32,6 +32,7 @@ public class HotspotProperties {
     private Backup backup = new Backup();
     private DiscoveryPush discoveryPush = new DiscoveryPush();
     private Embedding embedding = new Embedding();
+    private Evaluation evaluation = new Evaluation();
     private boolean reviewAnalysis = false;
     private boolean xPostIsFullText = true;
     private List<String> mcpAllowedHosts = new ArrayList<>(List.of("localhost", "127.0.0.1"));
@@ -136,5 +137,11 @@ public class HotspotProperties {
     public static class Embedding {
         private String model = "text-embedding-v4";
         private int dimensions = 256;
+    }
+
+    @Data
+    public static class Evaluation {
+        private String importReport = "";
+        private String importActor = "config:import";
     }
 }

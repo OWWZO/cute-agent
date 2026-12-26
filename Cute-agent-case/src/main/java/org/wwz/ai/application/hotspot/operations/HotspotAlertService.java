@@ -5,6 +5,7 @@ import com.alibaba.fastjson.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.wwz.ai.application.hotspot.notify.HotspotDeliveryService;
 import org.wwz.ai.domain.hotspot.admin.port.HotspotAdminPort;
 import org.wwz.ai.domain.hotspot.admin.port.HotspotAdminRepository;
 import org.wwz.ai.domain.hotspot.admin.port.HotspotAdminRepository.CollectionHealth;
@@ -41,21 +42,98 @@ public class HotspotAlertService {
     private final HotspotAdminRepository adminRepository;
     private final HotspotAdminPort adminPort;
     private final HotspotReceiptPort receiptPort;
+    private final HotspotDeliveryService deliveryService;
 
     public HotspotAlertService(HotspotAdminRepository adminRepository,
                                HotspotAdminPort adminPort,
-                               HotspotReceiptPort receiptPort) {
+                               HotspotReceiptPort receiptPort,
+                               HotspotDeliveryService deliveryService) {
         this.adminRepository = adminRepository;
         this.adminPort = adminPort;
         this.receiptPort = receiptPort;
+        this.deliveryService = deliveryService;
     }
 
     @Scheduled(fixedDelayString = "${hotspot.alert.interval-ms:600000}")
     public void scheduledScan() {
-        List<HotspotAlert> alerts = scan();
-        if (!alerts.isEmpty()) {
-            log.warn("Hotspot alerts open: {}", alerts.stream().map(HotspotAlert::key).toList());
+        try {
+            CheckResult result = checkAlerts(Instant.now());
+            if (!result.open().isEmpty()) {
+                log.warn("Hotspot alerts open: {}, sent={}",
+                        result.open().stream().map(HotspotAlert::key).toList(), result.sent());
+            }
+        } catch (RuntimeException e) {
+            log.warn("Hotspot alert scan failed: {}", e.getMessage(), e);
         }
+    }
+
+    /**
+     * 扫描并投递：now/today 级别新告警立即发送并按间隔重复，恢复后发送恢复通知；later 级别留给每日 09:00 汇总。
+     */
+    public CheckResult checkAlerts(Instant now) {
+        Map<String, Map<String, Object>> previous = readState();
+        List<HotspotAlert> collected = collect(now);
+        Map<String, Map<String, Object>> next = new LinkedHashMap<>();
+        List<HotspotAlert> open = new ArrayList<>();
+        List<String> sent = new ArrayList<>();
+        for (HotspotAlert alert : collected) {
+            Map<String, Object> prior = previous.get(alert.key());
+            Instant since = persistedSince(prior, alert.since(), now);
+            String priorLevel = prior == null ? null : string(prior.get("level"));
+            Instant sentAt = parseInstant(prior == null ? null : prior.get("sentAt"));
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("since", since.toString());
+            entry.put("level", alert.level().wire());
+            entry.put("title", alert.title());
+            if (sentAt != null) {
+                entry.put("sentAt", sentAt.toString());
+            }
+            if (alert.level() != Level.LATER) {
+                boolean escalated = priorLevel != null
+                        && rank(alert.level()) > rank(priorLevel);
+                long repeatMs = alert.level() == Level.NOW
+                        ? Duration.ofHours(1).toMillis() : Duration.ofDays(1).toMillis();
+                boolean due = sentAt == null || escalated
+                        || now.toEpochMilli() - sentAt.toEpochMilli() >= repeatMs;
+                if (due) {
+                    boolean repeat = sentAt != null;
+                    long bucket = now.toEpochMilli() / repeatMs;
+                    String dedupe = "alert:" + alert.key() + ":" + since + ":" + bucket;
+                    String text = formatAlert(alert, since, now, repeat);
+                    boolean delivered = deliver(alert.key(), dedupe, text);
+                    if (delivered) {
+                        entry.put("sentAt", now.toString());
+                        sent.add(alert.key());
+                    }
+                }
+            }
+            next.put(alert.key(), entry);
+            open.add(new HotspotAlert(alert.key(), alert.level(), alert.title(), alert.impact(),
+                    alert.heals(), alert.action(), alert.detail(), since));
+        }
+        for (Map.Entry<String, Map<String, Object>> priorEntry : previous.entrySet()) {
+            String key = priorEntry.getKey();
+            if (next.containsKey(key)) {
+                continue;
+            }
+            Map<String, Object> prior = priorEntry.getValue();
+            Instant sentAt = parseInstant(prior.get("sentAt"));
+            if (sentAt == null) {
+                continue;
+            }
+            Instant since = parseInstant(prior.get("since"));
+            String title = string(prior.get("title"));
+            String text = formatRecovery(title == null ? key : title, since, now);
+            String dedupe = "alert:" + key + ":" + (since == null ? "" : since)
+                    + ":recovered:" + (now.toEpochMilli() / Duration.ofMinutes(10).toMillis());
+            if (deliver(key, dedupe, text)) {
+                sent.add(key + ":recovered");
+            } else {
+                next.put(key, prior);
+            }
+        }
+        adminPort.saveSetting(STATE_KEY, next, "alerts");
+        return new CheckResult(open, sent);
     }
 
     public List<HotspotAlert> scan() {
@@ -67,16 +145,97 @@ public class HotspotAlertService {
         Map<String, Map<String, Object>> next = new LinkedHashMap<>();
         List<HotspotAlert> result = new ArrayList<>();
         for (HotspotAlert alert : collect(now)) {
-            Instant since = persistedSince(previous.get(alert.key()), alert.since(), now);
+            Map<String, Object> prior = previous.get(alert.key());
+            Instant since = persistedSince(prior, alert.since(), now);
             Map<String, Object> entry = new LinkedHashMap<>();
             entry.put("since", since.toString());
             entry.put("level", alert.level().wire());
+            entry.put("title", alert.title());
+            if (prior != null && prior.get("sentAt") != null) {
+                entry.put("sentAt", prior.get("sentAt"));
+            }
             next.put(alert.key(), entry);
             result.add(new HotspotAlert(alert.key(), alert.level(), alert.title(), alert.impact(),
                     alert.heals(), alert.action(), alert.detail(), since));
         }
         adminPort.saveSetting(STATE_KEY, next, "alerts");
         return result;
+    }
+
+    private boolean deliver(String key, String dedupeKey, String text) {
+        if (deliveryService == null) {
+            return true;
+        }
+        List<HotspotDeliveryService.DeliveryResult> results = deliveryService.deliver(
+                "alert", "hotspot-alert", key, dedupeKey, text);
+        if (results == null || results.isEmpty()) {
+            return true;
+        }
+        return results.stream().anyMatch(result -> "sent".equals(result.status())
+                || "skipped".equals(result.status()));
+    }
+
+    private static String formatAlert(HotspotAlert alert, Instant since, Instant now, boolean repeat) {
+        String mark = alert.level() == Level.NOW ? "🔴" : "🟠";
+        long elapsed = Math.max(0, now.toEpochMilli() - since.toEpochMilli());
+        String lasting = elapsed >= 60_000 ? "（已持续 " + duration(elapsed) + "）" : "";
+        List<String> lines = new ArrayList<>();
+        if (notBlank(alert.impact())) {
+            lines.add("影响：" + alert.impact());
+        }
+        if (notBlank(alert.heals())) {
+            lines.add("会自己好吗：" + alert.heals());
+        }
+        if (notBlank(alert.action())) {
+            lines.add("你需要：" + alert.action());
+        }
+        return mark + " " + (repeat ? "仍未恢复：" : "") + alert.title() + lasting
+                + (lines.isEmpty() ? "" : "\n" + String.join("\n", lines));
+    }
+
+    private static String formatRecovery(String title, Instant since, Instant now) {
+        long elapsed = since == null ? 0 : Math.max(0, now.toEpochMilli() - since.toEpochMilli());
+        String sinceText = since == null ? "" : "（" + since + " 起）";
+        return "✅ 已恢复：" + title + "\n持续 " + duration(elapsed) + sinceText;
+    }
+
+    private static String duration(long ms) {
+        long minutes = Math.max(1, Math.round(ms / 60_000d));
+        if (minutes < 60) {
+            return minutes + " 分钟";
+        }
+        if (minutes < 48 * 60) {
+            long hours = minutes / 60;
+            long rest = minutes % 60;
+            return hours + " 小时" + (rest > 0 ? " " + rest + " 分钟" : "");
+        }
+        return (minutes / 1440) + " 天";
+    }
+
+    private static int rank(Level level) {
+        return switch (level) {
+            case LATER -> 0;
+            case TODAY -> 1;
+            case NOW -> 2;
+        };
+    }
+
+    private static int rank(String wire) {
+        if ("now".equals(wire)) {
+            return 2;
+        }
+        if ("today".equals(wire)) {
+            return 1;
+        }
+        return 0;
+    }
+
+    private static boolean notBlank(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private static String string(Object value) {
+        return value == null ? null : String.valueOf(value);
     }
 
     public List<HotspotAlert> collect(Instant now) {
@@ -263,5 +422,8 @@ public class HotspotAlertService {
             }
         }
         return null;
+    }
+
+    public record CheckResult(List<HotspotAlert> open, List<String> sent) {
     }
 }

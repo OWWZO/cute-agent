@@ -8,6 +8,8 @@ import org.wwz.ai.types.hotspot.exception.HotspotException;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +47,11 @@ public class HotspotEvaluationService {
 
     @Transactional(transactionManager = "hotspotTransactionManager", rollbackFor = Exception.class)
     public Map<String, Object> importRun(Map<String, Object> body, String actor, String requestId) {
+        if (body != null && body.get("models") instanceof Map<?, ?>
+                && !(body.get("results") instanceof List<?>)) {
+            String label = HotspotAdminParams.text(body, "label", "report");
+            return importReport(body, label, actor, requestId);
+        }
         String label = HotspotAdminParams.text(body, "label");
         String split = HotspotAdminParams.text(body, "split");
         Integer sampleSize = HotspotAdminParams.integer(body, "sampleSize");
@@ -94,6 +101,129 @@ public class HotspotEvaluationService {
         out.put("runId", runId);
         out.put("results", results.size());
         return out;
+    }
+
+    /**
+     * 导入 AIHOT 评测脚本产出的报告：{meta, models: {name: {summary, cases}}}。
+     */
+    @Transactional(transactionManager = "hotspotTransactionManager", rollbackFor = Exception.class)
+    public Map<String, Object> importReport(Map<String, Object> report, String label,
+                                            String actor, String requestId) {
+        Map<?, ?> models = report.get("models") instanceof Map<?, ?> map ? map : Map.of();
+        List<String> names = new ArrayList<>();
+        for (Map.Entry<?, ?> entry : models.entrySet()) {
+            if (entry.getValue() instanceof Map<?, ?> model
+                    && model.get("summary") instanceof Map<?, ?>) {
+                names.add(String.valueOf(entry.getKey()));
+            }
+        }
+        if (names.isEmpty()) {
+            throw new HotspotException(HotspotErrorCode.INVALID_REQUEST, "report has no model summaries");
+        }
+        Map<String, String> goldByCase = new HashMap<>();
+        Map<String, Object> summary = new LinkedHashMap<>();
+        List<HotspotAdminRepository.SelectBenchResult> results = new ArrayList<>();
+        int sampleSize = 0;
+        for (String name : names) {
+            Map<?, ?> model = (Map<?, ?>) models.get(name);
+            Map<?, ?> modelSummary = (Map<?, ?>) model.get("summary");
+            summary.put(name, modelSummary);
+            Integer n = intValue(modelSummary.get("n"));
+            if (n != null && n > sampleSize) {
+                sampleSize = n;
+            }
+            Object rawCases = model.get("cases");
+            if (rawCases == null) {
+                continue;
+            }
+            if (!(rawCases instanceof List<?> cases)) {
+                throw new HotspotException(HotspotErrorCode.INVALID_REQUEST,
+                        name + ": cases must be an array");
+            }
+            Set<String> ids = new HashSet<>();
+            for (Object raw : cases) {
+                if (!(raw instanceof Map<?, ?> row)) {
+                    throw new HotspotException(HotspotErrorCode.INVALID_REQUEST,
+                            name + ": case must be an object");
+                }
+                String caseId = text(row.get("caseId"));
+                if (caseId == null || caseId.isBlank()) {
+                    throw new HotspotException(HotspotErrorCode.INVALID_REQUEST,
+                            name + ": caseId must be a non-empty string");
+                }
+                if (!ids.add(caseId)) {
+                    throw new HotspotException(HotspotErrorCode.INVALID_REQUEST,
+                            name + ": duplicate caseId " + caseId);
+                }
+                String gold = text(row.get("gold"));
+                gold = gold == null ? null : gold.toLowerCase();
+                if (!GOLD_VALUES.contains(gold)) {
+                    throw new HotspotException(HotspotErrorCode.INVALID_REQUEST,
+                            name + ": " + caseId + ": invalid gold decision");
+                }
+                String previousGold = goldByCase.putIfAbsent(caseId, gold);
+                if (previousGold != null && !previousGold.equals(gold)) {
+                    throw new HotspotException(HotspotErrorCode.INVALID_REQUEST,
+                            name + ": " + caseId + ": conflicting gold decision across models");
+                }
+                results.add(new HotspotAdminRepository.SelectBenchResult(
+                        name, caseId, text(row.get("title")), text(row.get("stratum")), gold,
+                        text(row.get("decision")), decimal(row.get("score")),
+                        text(row.get("relevance")), text(row.get("category")),
+                        text(row.get("reason")), longValue(row.get("receiptId")),
+                        text(row.get("error"))));
+            }
+        }
+        Map<?, ?> meta = report.get("meta") instanceof Map<?, ?> map ? map : Map.of();
+        Integer metaN = intValue(meta.get("n"));
+        if (metaN != null && metaN > 0) {
+            sampleSize = metaN;
+        }
+        long runId = adminRepository.insertSelectbenchRun(label, text(meta.get("split")),
+                sampleSize > 0 ? sampleSize : null, longValue(meta.get("seed")),
+                text(meta.get("promptVersion")), names, summary, actor);
+        adminRepository.insertSelectbenchResults(runId, results);
+        auditService.record(actor, "evaluation.import", "evaluation:" + runId,
+                HotspotAdminParams.text(report, "reason", "import evaluation report"),
+                null, Map.of("runId", runId, "results", results.size(), "models", names),
+                requestId);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("runId", runId);
+        out.put("results", results.size());
+        out.put("models", names);
+        return out;
+    }
+
+    private static String text(Object value) {
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private static Integer intValue(Object value) {
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        if (value == null) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(String.valueOf(value).trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static Long longValue(Object value) {
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        if (value == null) {
+            return null;
+        }
+        try {
+            return Long.parseLong(String.valueOf(value).trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private static BigDecimal decimal(Object value) {

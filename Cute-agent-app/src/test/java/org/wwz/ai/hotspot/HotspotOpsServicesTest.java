@@ -30,7 +30,7 @@ public class HotspotOpsServicesTest {
     public void opsDigestOnlySendsLaterItems() {
         HotspotAlertService alerts = Mockito.mock(HotspotAlertService.class);
         HotspotDeliveryService delivery = Mockito.mock(HotspotDeliveryService.class);
-        Mockito.when(alerts.scan(NOW)).thenReturn(List.of(
+        Mockito.when(alerts.collect(NOW)).thenReturn(List.of(
                 new HotspotAlert("now", Level.NOW, "立即处理", "", "", "", "", NOW),
                 new HotspotAlert("queue.a", Level.LATER, "后台任务排队", "", "", "", "2 个任务等待", NOW)));
         Mockito.when(delivery.deliver(Mockito.eq("alert"), Mockito.eq("ops-digest"),
