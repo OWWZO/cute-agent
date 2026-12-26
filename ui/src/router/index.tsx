@@ -39,6 +39,9 @@ const HotspotAgentConnect = React.lazy(
 const HotspotPublicLayout = React.lazy(
   () => import('@/pages/Hotspot/Public/PublicLayout')
 );
+const HotspotEnglishEdition = React.lazy(
+  () => import('@/pages/Hotspot/Public/EnglishEdition')
+);
 const HotspotHome = React.lazy(
   () => import('@/pages/Hotspot/Public/Home')
 );
@@ -511,6 +514,14 @@ const router = createBrowserRouter([
                 <RouteEnter>
                 <HotspotMore />
                 </RouteEnter>
+              </Suspense>
+            ),
+          },
+          {
+            path: 'en/*',
+            element: (
+              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
+                <HotspotEnglishEdition />
               </Suspense>
             ),
           },

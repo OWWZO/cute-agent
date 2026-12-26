@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, NavLink, Outlet, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { House, Layers, List, Menu, Search, Star, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,36 +10,37 @@ import ReadingControls, { useResolvedHotspotTheme } from "./ReadingControls";
 import { useHotspotReadingStore } from "./readingStore";
 
 const NAV_ITEMS = [
-  { to: ROUTES.HOTSPOT, label: "首页", end: true },
-  { to: ROUTES.HOTSPOT_ALL, label: "全部动态" },
-  { to: ROUTES.HOTSPOT_HOT, label: "热点榜" },
-  { to: ROUTES.HOTSPOT_STORIES, label: "事件" },
-  { to: ROUTES.HOTSPOT_DAILY, label: "日报" },
-  { to: ROUTES.HOTSPOT_WEEKLY, label: "周报" },
-  { to: ROUTES.HOTSPOT_MONTHLY, label: "月报" },
-  { to: ROUTES.HOTSPOT_TOPICS, label: "主题" },
-  { to: ROUTES.HOTSPOT_STARRED, label: "收藏" },
+  { path: "", label: "首页", labelEn: "Home", end: true },
+  { path: "/all", label: "全部动态", labelEn: "All news" },
+  { path: "/hot", label: "热点榜", labelEn: "Hot" },
+  { path: "/stories", label: "事件", labelEn: "Stories" },
+  { path: "/daily", label: "日报", labelEn: "Daily" },
+  { path: "/weekly", label: "周报", labelEn: "Weekly" },
+  { path: "/monthly", label: "月报", labelEn: "Monthly" },
+  { path: "/topics", label: "主题", labelEn: "Topics" },
+  { path: "/starred", label: "收藏", labelEn: "Starred" },
 ] as const;
 
 const MOBILE_TABS = [
-  { to: ROUTES.HOTSPOT, label: "首页", icon: House, end: true },
-  { to: ROUTES.HOTSPOT_ALL, label: "全部", icon: List },
-  { to: ROUTES.HOTSPOT_STORIES, label: "事件", icon: Layers },
-  { to: ROUTES.HOTSPOT_STARRED, label: "收藏", icon: Star },
+  { path: "", label: "首页", labelEn: "Home", icon: House, end: true },
+  { path: "/all", label: "全部", labelEn: "All", icon: List },
+  { path: "/stories", label: "事件", labelEn: "Stories", icon: Layers },
+  { path: "/starred", label: "收藏", labelEn: "Starred", icon: Star },
 ] as const;
 
 const FOOTER_LINKS = [
-  { to: ROUTES.HOTSPOT_ABOUT, label: "关于" },
-  { to: ROUTES.HOTSPOT_TERMS, label: "使用条款" },
-  { to: ROUTES.HOTSPOT_PRIVACY, label: "隐私说明" },
-  { to: ROUTES.HOTSPOT_CHANGELOG, label: "更新日志" },
-  { to: ROUTES.HOTSPOT_FEEDBACK, label: "反馈" },
-  { to: ROUTES.HOTSPOT_MORE, label: "更多" },
-  { to: ROUTES.HOTSPOT_AGENT, label: "给 Agent" },
+  { path: "/about", label: "关于", labelEn: "About" },
+  { path: "/terms", label: "使用条款", labelEn: "Terms" },
+  { path: "/privacy", label: "隐私说明", labelEn: "Privacy" },
+  { path: "/changelog", label: "更新日志", labelEn: "Changelog" },
+  { path: "/feedback", label: "反馈", labelEn: "Feedback" },
+  { path: "/more", label: "更多", labelEn: "More" },
+  { path: "/agent", label: "给 Agent", labelEn: "For agents" },
 ] as const;
 
 export default function PublicLayout() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const [query, setQuery] = useState(searchParams.get("q") ?? "");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -48,6 +49,15 @@ export default function PublicLayout() {
   const font = useHotspotReadingStore((state) => state.font);
   const addRecentSearch = useHotspotReadingStore((state) => state.addRecentSearch);
   const resolvedTheme = useResolvedHotspotTheme();
+  const english =
+    location.pathname === ROUTES.HOTSPOT_EN ||
+    location.pathname.startsWith(`${ROUTES.HOTSPOT_EN}/`);
+  const base = english ? ROUTES.HOTSPOT_EN : ROUTES.HOTSPOT;
+  const l = (zh: string, en: string) => (english ? en : zh);
+  const counterpart = () => {
+    const rest = location.pathname.replace(/^\/hotspot(\/en)?/, "");
+    return `${english ? ROUTES.HOTSPOT : ROUTES.HOTSPOT_EN}${rest}${location.search}${location.hash}`;
+  };
 
   useEffect(() => {
     if (!menuOpen) {
@@ -73,8 +83,8 @@ export default function PublicLayout() {
     }
     navigate(
       trimmed
-        ? `${ROUTES.HOTSPOT_ALL}?q=${encodeURIComponent(trimmed)}`
-        : ROUTES.HOTSPOT_ALL
+        ? `${base}/all?q=${encodeURIComponent(trimmed)}`
+        : `${base}/all`
     );
     setMenuOpen(false);
   }
@@ -89,22 +99,27 @@ export default function PublicLayout() {
       data-hotspot-font={font}
     >
       <a href="#hotspot-main" className="hotspot-skip-link">
-        跳到主要内容
+        {l("跳到主要内容", "Skip to main content")}
       </a>
       <header className="sticky top-0 z-30 border-b border-card-border bg-background">
         <div className="mx-auto flex h-14 w-full max-w-[var(--container-workbench)] items-center gap-3 px-4 sm:px-6">
-          <Link to={ROUTES.HOTSPOT} className="flex shrink-0 items-center gap-2">
+          <Link to={base} className="flex shrink-0 items-center gap-2">
             <span className="grid size-7 place-items-center rounded-lg bg-action text-ui-sm font-semibold text-text-on-accent">
               AI
             </span>
-            <span className="text-ui-lg font-semibold text-foreground">AI热点</span>
+            <span className="text-ui-lg font-semibold text-foreground">
+              {l("AI热点", "AI Hot")}
+            </span>
           </Link>
 
-          <nav className="ml-2 hidden items-center gap-0.5 lg:flex" aria-label="主导航">
+          <nav
+            className="ml-2 hidden items-center gap-0.5 lg:flex"
+            aria-label={l("主导航", "Main navigation")}
+          >
             {NAV_ITEMS.map((item) => (
               <NavLink
-                key={item.to}
-                to={item.to}
+                key={item.path}
+                to={`${base}${item.path}`}
                 end={"end" in item ? item.end : false}
                 className={({ isActive }) =>
                   cn(
@@ -115,7 +130,7 @@ export default function PublicLayout() {
                   )
                 }
               >
-                {item.label}
+                {l(item.label, item.labelEn)}
               </NavLink>
             ))}
           </nav>
@@ -126,8 +141,8 @@ export default function PublicLayout() {
               <Input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="搜索 AI 热点…"
-                aria-label="搜索 AI 热点"
+                placeholder={l("搜索 AI 热点…", "Search AI news…")}
+                aria-label={l("搜索 AI 热点", "Search AI news")}
                 className="h-8 w-full pl-8 text-ui-caption"
               />
             </div>
@@ -137,13 +152,21 @@ export default function PublicLayout() {
             <ReadingControls />
           </div>
 
+          <Link
+            to={counterpart()}
+            hrefLang={english ? "zh-CN" : "en"}
+            className="hidden shrink-0 rounded-full px-2 py-1 text-ui-caption text-foreground-subtle transition-colors hover:bg-muted hover:text-foreground sm:inline-flex"
+          >
+            {l("EN", "中文")}
+          </Link>
+
           <Button
             ref={menuButtonRef}
             type="button"
             variant="ghost"
             size="icon-sm"
             className="ml-auto lg:hidden"
-            aria-label={menuOpen ? "关闭导航" : "打开导航"}
+            aria-label={menuOpen ? l("关闭导航", "Close navigation") : l("打开导航", "Open navigation")}
             aria-expanded={menuOpen}
             aria-controls="hotspot-mobile-menu"
             onClick={() => setMenuOpen((open) => !open)}
@@ -164,8 +187,8 @@ export default function PublicLayout() {
                 <Input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="搜索 AI 热点…"
-                  aria-label="搜索 AI 热点"
+                  placeholder={l("搜索 AI 热点…", "Search AI news…")}
+                  aria-label={l("搜索 AI 热点", "Search AI news")}
                   className="h-9 pl-8 text-ui-caption"
                 />
               </div>
@@ -173,12 +196,18 @@ export default function PublicLayout() {
             <div className="mb-3 sm:hidden">
               <ReadingControls />
             </div>
-            <nav className="grid grid-cols-2 gap-2" aria-label="移动端导航">
-              {[...NAV_ITEMS, { to: ROUTES.HOTSPOT_AGENT, label: "给 Agent", end: false }].map(
+            <nav
+              className="grid grid-cols-2 gap-2"
+              aria-label={l("移动端导航", "Mobile navigation")}
+            >
+              {[
+                ...NAV_ITEMS,
+                { path: "/agent", label: "给 Agent", labelEn: "For agents", end: false },
+              ].map(
                 (item) => (
                   <NavLink
-                    key={item.to}
-                    to={item.to}
+                    key={item.path}
+                    to={`${base}${item.path}`}
                     end={"end" in item ? item.end : false}
                     onClick={() => setMenuOpen(false)}
                     className={({ isActive }) =>
@@ -190,7 +219,7 @@ export default function PublicLayout() {
                       )
                     }
                   >
-                    {item.label}
+                    {l(item.label, item.labelEn)}
                   </NavLink>
                 )
               )}
@@ -206,12 +235,19 @@ export default function PublicLayout() {
       <footer className="border-t border-card-border bg-surface-sunken">
         <div className="mx-auto flex w-full max-w-[var(--container-workbench)] flex-col gap-3 px-4 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="text-ui-sm text-foreground-subtle">
-            AI热点 · 中文 AI 资讯精选、事件与报告
+            {l("AI热点 · 中文 AI 资讯精选、事件与报告", "AI Hot · AI news, stories and reports")}
           </div>
-          <nav className="flex flex-wrap gap-x-4 gap-y-2 text-ui-sm text-foreground-subtle" aria-label="页脚导航">
+          <nav
+            className="flex flex-wrap gap-x-4 gap-y-2 text-ui-sm text-foreground-subtle"
+            aria-label={l("页脚导航", "Footer navigation")}
+          >
             {FOOTER_LINKS.map((link) => (
-              <Link key={link.to} to={link.to} className="hover:text-foreground">
-                {link.label}
+              <Link
+                key={link.path}
+                to={`${base}${link.path}`}
+                className="hover:text-foreground"
+              >
+                {l(link.label, link.labelEn)}
               </Link>
             ))}
           </nav>
@@ -219,15 +255,15 @@ export default function PublicLayout() {
       </footer>
 
       <nav
-        aria-label="移动端底部导航"
+        aria-label={l("移动端底部导航", "Mobile bottom navigation")}
         className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-card-border bg-background/95 backdrop-blur-sm lg:hidden"
       >
         {MOBILE_TABS.map((tab) => {
           const Icon = tab.icon;
           return (
             <NavLink
-              key={tab.to}
-              to={tab.to}
+              key={tab.path}
+              to={`${base}${tab.path}`}
               end={"end" in tab ? tab.end : false}
               className={({ isActive }) =>
                 cn(
@@ -237,7 +273,7 @@ export default function PublicLayout() {
               }
             >
               <Icon className="size-4" aria-hidden="true" />
-              {tab.label}
+              {l(tab.label, tab.labelEn)}
             </NavLink>
           );
         })}

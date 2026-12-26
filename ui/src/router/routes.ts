@@ -14,6 +14,7 @@ export const ROUTES = {
   TASK_REVIEW: "/task-review",
   TASK_REVIEW_DETAIL: "/task-review/:jobId",
   HOTSPOT: "/hotspot",
+  HOTSPOT_EN: "/hotspot/en",
   HOTSPOT_ALL: "/hotspot/all",
   HOTSPOT_SEARCH_BUSY: "/hotspot/search-busy",
   HOTSPOT_ALL_SEARCH_BUSY: "/hotspot/all/search-busy",
@@ -114,22 +115,42 @@ export function buildFeaturedConversationDetailPath(featuredId: string) {
   );
 }
 
+function hotspotPrefix(): string {
+  if (typeof window === "undefined") {
+    return "";
+  }
+  return window.location.pathname === ROUTES.HOTSPOT_EN ||
+    window.location.pathname.startsWith(`${ROUTES.HOTSPOT_EN}/`)
+    ? ROUTES.HOTSPOT_EN
+    : "";
+}
+
 export function buildHotspotItemPath(id: string) {
-  return ROUTES.HOTSPOT_ITEM_DETAIL.replace(":id", encodeURIComponent(id));
+  const path = ROUTES.HOTSPOT_ITEM_DETAIL.replace(":id", encodeURIComponent(id));
+  const prefix = hotspotPrefix();
+  return prefix ? `${prefix}${path.replace(/^\/hotspot/, "")}` : path;
 }
 
 export function buildHotspotStoryPath(publicId: string) {
-  return ROUTES.HOTSPOT_STORY_DETAIL.replace(":publicId", encodeURIComponent(publicId));
+  const path = ROUTES.HOTSPOT_STORY_DETAIL.replace(
+    ":publicId",
+    encodeURIComponent(publicId)
+  );
+  const prefix = hotspotPrefix();
+  return prefix ? `${prefix}${path.replace(/^\/hotspot/, "")}` : path;
 }
 
 export function buildHotspotTopicPath(slug: string, page?: number) {
+  const prefix = hotspotPrefix();
   if (page && page > 1) {
-    return ROUTES.HOTSPOT_TOPIC_PAGE.replace(":slug", encodeURIComponent(slug)).replace(
+    const path = ROUTES.HOTSPOT_TOPIC_PAGE.replace(":slug", encodeURIComponent(slug)).replace(
       ":page",
       String(page)
     );
+    return prefix ? `${prefix}${path.replace(/^\/hotspot/, "")}` : path;
   }
-  return ROUTES.HOTSPOT_TOPIC.replace(":slug", encodeURIComponent(slug));
+  const path = ROUTES.HOTSPOT_TOPIC.replace(":slug", encodeURIComponent(slug));
+  return prefix ? `${prefix}${path.replace(/^\/hotspot/, "")}` : path;
 }
 
 /**

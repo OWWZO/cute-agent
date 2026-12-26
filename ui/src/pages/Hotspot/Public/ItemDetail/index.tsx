@@ -14,7 +14,7 @@ import {
 } from "@/services/hotspot/publicApi";
 import type { SiteItemDetail } from "@/services/hotspot/types";
 import {
-  DevelopmentList,
+  ReadingGroup,
   PageWidth,
   Pill,
   PublicError,
@@ -237,9 +237,16 @@ export function ItemDetailContent({
             同一事实的报道
           </div>
           <p className="mt-1 text-ui-sm text-foreground-subtle">
-            共有 {item.group.reportCount} 篇公开报道，另外 {item.group.additionalSourceCount} 家也报道了。
+            共有 {item.group.reportCount} 篇公开报道
+            {item.group.additionalSourceCount > 0
+              ? `，另外 ${item.group.additionalSourceCount} 家也报道了`
+              : ""}
           </p>
-          <DevelopmentList items={item.developments ?? []} />
+          <ReadingGroup
+            group={item.group}
+            developments={item.developments ?? []}
+            parentId={item.id}
+          />
         </section>
       ) : null}
 

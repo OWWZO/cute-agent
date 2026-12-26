@@ -53,7 +53,15 @@ async function request<T>(
   signal?: AbortSignal,
   init?: { cache?: RequestCache }
 ): Promise<T> {
-  const response = await fetch(`${BASE}${path}`, {
+  const english =
+    typeof window !== "undefined" &&
+    (window.location.pathname === "/hotspot/en" ||
+      window.location.pathname.startsWith("/hotspot/en/"));
+  const localizedPath =
+    english && !path.includes("lang=")
+      ? `${path}${path.includes("?") ? "&" : "?"}lang=en`
+      : path;
+  const response = await fetch(`${BASE}${localizedPath}`, {
     headers: { Accept: "application/json" },
     signal,
     cache: init?.cache,

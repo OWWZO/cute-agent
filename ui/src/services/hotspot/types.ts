@@ -41,6 +41,8 @@ export interface FeedItemSummary {
   channel: "news" | "x";
   x: null | Record<string, unknown>;
   sameEvent?: SameEvent | null;
+  group?: GroupInfo | null;
+  developments?: GroupReport[] | null;
 }
 
 export interface GroupInfo {
