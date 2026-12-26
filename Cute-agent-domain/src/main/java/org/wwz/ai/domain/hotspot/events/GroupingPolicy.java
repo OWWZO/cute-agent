@@ -87,6 +87,7 @@ public final class GroupingPolicy {
         long coreFactId;
         int evidenceVersion;
         CanonicalSignature coreSignature;
+        List<CanonicalSignature> repSigs;
         Int8Vector centroid;
         List<Int8Vector> repVecs;
         Long minMs;

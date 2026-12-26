@@ -92,6 +92,7 @@ public class HotspotGroupingService {
     private static final int SIGNAL_MAX_ENTRIES = 6000;
     private static final int SIGNAL_MAX_ATTEMPTS = 3;
     private static final int SIGNAL_MAX_LLM_BATCH = 10;
+    private static final int SLOT_DF_CAP = 80;
 
     private final HotspotEventRepository events;
     private final HotspotContentRepository content;
@@ -309,7 +310,7 @@ public class HotspotGroupingService {
             events.deleteStorySignalsByArticle(articleId);
             events.updatePublicationGrouping(articleId, null, null);
             CanonicalSignature signature = signature(article, analysis, source, null);
-            Embedding embedding = embed(article, analysis);
+            Embedding embedding = embed(article, analysis, false);
             if (embedding.vector() != null) {
                 events.saveEmbedding("article", articleId, embedding.model(),
                         HotspotJson.sha256(embedding.text()), embedding.encoded(), now);
@@ -317,7 +318,7 @@ public class HotspotGroupingService {
             List<IndexedFact> recalled = recallFacts(signature, embedding.vector(), now, 8);
             List<ScoredCandidate> grayScored = recalled.stream().limit(5)
                     .map(fact -> new ScoredCandidate(fact.getFactId(), fact.getStoryId(),
-                            GroupingPolicy.factCosine(embedding.vector(), fact), 0d, null, null))
+                            0.8d, 0d, null, null))
                     .toList();
             GrayCall call = grayScored.isEmpty() ? null : callGray("FACT", article, analysis, grayScored,
                     grayScored.stream().map(candidate -> titleOfFact(recalled, candidate.factId())).toList());
@@ -376,7 +377,7 @@ public class HotspotGroupingService {
         events.deleteAutomaticMembership(articleId);
         events.deleteStorySignalsByArticle(articleId);
         CanonicalSignature signature = signature(article, analysis, source, null);
-        Embedding embedding = embed(article, analysis);
+        Embedding embedding = embed(article, analysis, false);
         if (embedding.vector() != null) {
             events.saveEmbedding("article", articleId, embedding.model(),
                     HotspotJson.sha256(embedding.text()), embedding.encoded(), now);
@@ -481,7 +482,7 @@ public class HotspotGroupingService {
                 }
                 return result;
             }
-            Embedding embedding = embed(article, analysis);
+            Embedding embedding = embed(article, analysis, true);
             Set<Long> attachedStories = new LinkedHashSet<>(events.listStorySignalIds(article.getId()));
             List<StoryCandidate> recalled = recallStories(signature, embedding.vector(), now, 16);
             List<StoryCandidate> eligible = new ArrayList<>();
@@ -1168,46 +1169,23 @@ public class HotspotGroupingService {
 
     private GrayCall callGray(String mode, Article article, Analysis analysis,
                               List<ScoredCandidate> candidates, List<String> titles) {
-        JSONArray list = new JSONArray();
-        int index = 0;
-        for (ScoredCandidate candidate : candidates) {
-            JSONObject row = candidateView(mode, candidate,
-                    titles.get(index) == null ? "" : titles.get(index));
-            row.put("id", "C" + (index + 1));
-            list.add(row);
-            index++;
+        List<HotspotReportFormat.GrayCandidate> views = new ArrayList<>();
+        for (int i = 0; i < candidates.size(); i++) {
+            String fallback = titles != null && i < titles.size() ? titles.get(i) : "";
+            views.add(grayCandidateView(candidates.get(i), fallback));
         }
-        JSONObject user = new JSONObject();
-        String title = HotspotJson.collapse(analysis == null ? null : analysis.getTitleZh());
-        user.put("title", title.isEmpty() ? article.getTitle() : title);
-        user.put("summary", HotspotJson.truncate(firstNonBlank(
-                analysis == null ? null : analysis.getSummaryZh(),
-                article.getExcerpt(), article.getTitle()), 260));
         Source querySource = publications.findSource(article.getSourceId()).orElse(null);
-        user.put("source", querySource == null ? "" : querySource.getName());
-        user.put("firstParty", querySource != null && querySource.getTier() == Tier.T1);
-        user.put("publishedAt", timeOf(article));
-        JSONObject frame = factFrame(analysis);
-        if (!frame.isEmpty()) {
-            user.put("fact", frame);
-        }
-        if (analysis != null && analysis.getOutput() != null) {
-            JSONObject output = HotspotJson.payload(analysis.getOutput());
-            String scope = Analysis.analysisScope(output);
-            if (scope != null) {
-                user.put("scope", scope);
-            }
-        }
-        user.put("candidates", list);
+        HotspotReportView query = reportView(article, analysis, querySource, null);
+        String user = HotspotReportFormat.grayJudgeUser(query, views, "STORY".equals(mode));
         HotspotModelPort.ModelCompletion completion = modelPort.complete(
                 HotspotModelPort.ModelRequest.builder()
                         .logicalKey("group-gray:" + mode + ":" + article.getId() + ":"
-                                + article.getRevision() + ":" + HotspotJson.sha256(user.toJSONString()))
+                                + article.getRevision() + ":" + HotspotJson.sha256(user))
                         .purpose("group_gray")
                         .subject("article:" + article.getId() + "@" + article.getRevision())
                         .promptVersion(industry.promptVersion("group-gray"))
                         .systemPrompt(industry.renderPrompt("group-gray", Map.of()))
-                        .userPrompt(user.toJSONString())
+                        .userPrompt(user)
                         .temperature(0.0)
                         .build());
         JSONObject parsed = HotspotJson.parseObject(completion.getContent());
@@ -1253,21 +1231,19 @@ public class HotspotGroupingService {
         return new GrayCall(completion.getReceiptId(), best, bestDecision, List.copyOf(recorded));
     }
 
-    private JSONObject candidateView(String mode, ScoredCandidate candidate, String fallbackTitle) {
-        JSONObject row = new JSONObject();
-        if ("FACT".equals(mode)) {
-            row.put("factId", candidate.factId());
-        } else {
-            row.put("storyId", candidate.storyId());
-        }
+    private HotspotReportFormat.GrayCandidate grayCandidateView(ScoredCandidate candidate,
+                                                                 String fallbackTitle) {
         FactRecord fact = events.findFact(candidate.factId()).orElse(null);
         Article member = null;
         String memberRole = null;
+        int members = 0;
         if (fact != null) {
             for (FactArticleRecord membership : events.listFactArticlesForFacts(List.of(fact.id()))) {
-                if ("mention".equalsIgnoreCase(membership.role())) {
+                if ("mention".equalsIgnoreCase(membership.role())
+                        || !events.groupingEvidenceValid(membership.articleId())) {
                     continue;
                 }
+                members++;
                 Article rowArticle = content.findArticleById(membership.articleId()).orElse(null);
                 if (rowArticle == null) {
                     continue;
@@ -1286,18 +1262,72 @@ public class HotspotGroupingService {
         }
         Analysis memberAnalysis = member == null ? null
                 : content.findLatestAnalysis(member.getId()).orElse(null);
+        Publication memberPublication = member == null ? null
+                : publications.findPublication(member.getId()).orElse(null);
         Source memberSource = member == null ? null
                 : publications.findSource(member.getSourceId()).orElse(null);
-        String title = fallbackTitle == null || fallbackTitle.isBlank()
-                ? (fact == null ? "" : firstNonBlank(fact.title())) : fallbackTitle;
-        row.put("title", HotspotJson.truncate(title, 240));
-        row.put("factTitle", HotspotJson.truncate(fact == null ? title : firstNonBlank(fact.title()), 120));
-        row.put("summary", HotspotJson.truncate(memberAnalysis == null ? ""
-                : firstNonBlank(memberAnalysis.getSummaryZh()), 220));
-        row.put("source", memberSource == null ? "" : memberSource.getName());
-        row.put("firstParty", memberSource != null && memberSource.getTier() == Tier.T1);
-        row.put("publishedAt", member == null ? "未知" : timeOf(member));
-        return row;
+        String factTitle = fact == null ? fallbackTitle : firstNonBlank(fact.title(), fallbackTitle);
+        HotspotReportView report = member == null
+                ? new HotspotReportView(factTitle == null ? "" : factTitle,
+                        memberSource == null ? "" : memberSource.getName(),
+                        memberSource != null && memberSource.getTier() == Tier.T1,
+                        null, null, null, null, null, null, null)
+                : reportView(member, memberAnalysis, memberSource,
+                        memberPublication == null ? null : memberPublication.getTitle(),
+                        memberPublication != null ? memberPublication.getSummary()
+                                : memberAnalysis == null ? null : memberAnalysis.getSummaryZh(),
+                        fact);
+        if (member != null) {
+            report = new HotspotReportView(report.title(), report.source(), report.firstParty(),
+                    report.at(), report.publicationTime(), report.summary(), null,
+                    report.conditions(), report.frame(), null);
+        }
+        return new HotspotReportFormat.GrayCandidate(
+                factTitle == null ? "" : factTitle, members, report);
+    }
+
+    private static HotspotReportView reportView(Article article, Analysis analysis,
+                                                Source source, String sourceText) {
+        return reportView(article, analysis, source, null, null, null, sourceText);
+    }
+
+    private static HotspotReportView reportView(Article article, Analysis analysis,
+                                                Source source, String titleOverride,
+                                                String summaryOverride, FactRecord fact) {
+        return reportView(article, analysis, source, titleOverride, summaryOverride, fact, null);
+    }
+
+    private static HotspotReportView reportView(Article article, Analysis analysis,
+                                                Source source, String titleOverride,
+                                                String summaryOverride, FactRecord fact,
+                                                String sourceText) {
+        JSONObject output = analysis == null ? null : HotspotJson.payload(analysis.getOutput());
+        JSONObject frameJson = output == null ? null : output.getJSONObject("fact");
+        String title = firstNonBlank(titleOverride,
+                analysis == null ? null : analysis.getTitleZh(), article.getTitle());
+        String summary = summaryOverride != null ? summaryOverride
+                : analysis == null ? null : analysis.getSummaryZh();
+        String scope = output == null || Analysis.analysisScope(output) == null
+                ? "unknown" : Analysis.analysisScope(output);
+        HotspotReportView.Frame frame = fact != null
+                ? new HotspotReportView.Frame(fact.subject(), fact.action(), fact.object(),
+                        fact.occurredAt() == null ? null
+                                : fact.occurredAt().atZone(BEIJING).toLocalDate().toString())
+                : frameJson == null ? null : new HotspotReportView.Frame(
+                        frameJson.getString("subject"), frameJson.getString("action"),
+                        frameJson.getString("object"), frameJson.getString("occurredAt"));
+        String conditions = fact != null ? fact.conditions() : conditions(frameJson);
+        return new HotspotReportView(
+                title == null ? "" : title,
+                source == null ? "" : source.getName(),
+                source != null && source.getTier() == Tier.T1,
+                article.getPublishedAt(),
+                article.getPublicationTime(),
+                summary,
+                scope,
+                conditions,
+                frame,
+                sourceText);
     }
 
     private static boolean completeCandidateDecisions(JSONArray decisions, int count) {
@@ -1542,12 +1572,16 @@ public class HotspotGroupingService {
                 observedAt(article, now), source.getCreatedAt()));
     }
 
-    private Embedding embed(Article article, Analysis analysis) {
-        String text = firstNonBlank(analysis == null ? null : analysis.getTitleZh(), article.getTitle()) + " "
-                + firstNonBlank(analysis == null ? null : analysis.getSummaryZh(),
-                article.getExcerpt(), "")
-                + " " + firstNonBlank(article.getBodyText(), "");
-        text = HotspotJson.truncate(text, 8000);
+    private Embedding embed(Article article, Analysis analysis, boolean signal) {
+        String text;
+        if (signal) {
+            text = HotspotReportFormat.signalText(article.getTitle(), article.getBodyText());
+        } else {
+            String titleZh = analysis == null ? null : analysis.getTitleZh();
+            String title = titleZh == null || titleZh.isEmpty() ? article.getTitle() : titleZh;
+            text = HotspotReportFormat.reportText(
+                    title, analysis == null ? null : analysis.getSummaryZh(), article.getTitle());
+        }
         HotspotEmbeddingPort.EmbeddingBatch batch = embeddingPort.embed(
                 DEFAULT_EMBEDDING_MODEL, List.of(text));
         if (batch == null || !batch.isAvailable() || batch.getVectors() == null
@@ -1658,14 +1692,19 @@ public class HotspotGroupingService {
         }
         Map<String, Int8Vector> articleVectors = memberVectors(memberIds, now, embeddingModel);
         List<Int8Vector> reps = new ArrayList<>();
-        if (vector != null) {
-            reps.add(vector);
-        }
-        for (String memberId : memberIds) {
+        boolean currentAdded = false;
+        for (String memberId : new LinkedHashSet<>(memberIds)) {
             Int8Vector memberVector = articleVectors.get(memberId);
             if (memberVector != null && reps.size() < 5) {
                 reps.add(memberVector);
+                currentAdded |= memberId.equals(article.getId());
             }
+        }
+        if (vector != null && !currentAdded && reps.size() < 5) {
+            reps.add(0, vector);
+        }
+        if (reps.isEmpty() && vector != null) {
+            reps.add(vector);
         }
         Int8Vector centroid = Int8VectorCodec.average(reps);
         return IndexedFact.builder()
@@ -1753,12 +1792,18 @@ public class HotspotGroupingService {
     }
 
     private static String conditions(JSONObject frame) {
+        if (frame == null) {
+            return null;
+        }
         Object raw = frame.get("conditions");
         if (raw instanceof JSONArray array) {
             List<String> parts = new ArrayList<>();
             for (Object item : array) {
                 if (item instanceof JSONObject row) {
                     String text = row.getString("text");
+                    if (text == null || text.isBlank()) {
+                        text = row.getString("quote");
+                    }
                     if (text != null && !text.isBlank()) {
                         parts.add(text.trim());
                     }
@@ -1917,21 +1962,81 @@ public class HotspotGroupingService {
 
     private List<IndexedFact> recallFacts(CanonicalSignature signature, Int8Vector vector,
                                           Instant now, int limit) {
-        List<RecallFact> scored = new ArrayList<>();
-        for (IndexedFact fact : index.activeFacts(now)) {
-            double score;
-            if (vector != null && fact.getCentroid() != null) {
-                score = GroupingPolicy.factCosine(vector, fact);
-                if (score < GroupingPolicy.SIGNAL_MIN_COS && sparseScore(signature, fact) < 0.22d) {
-                    continue;
-                }
-            } else {
-                score = sparseScore(signature, fact);
-                if (score < 0.22d) {
-                    continue;
+        List<IndexedFact> active = index.activeFacts(now);
+        Set<String> artifacts = signature == null || signature.getArtifacts() == null
+                ? Set.of() : signature.getArtifacts();
+        Set<String> entities = signature == null || signature.getEntities() == null
+                ? Set.of() : signature.getEntities();
+        Set<String> querySlots = new LinkedHashSet<>();
+        if (signature != null && signature.getSlotTokens() != null) {
+            for (String token : signature.getSlotTokens()) {
+                if (token != null && (token.startsWith("PV:") || token.startsWith("AD:")
+                        || token.startsWith("A:") || token.startsWith("B:"))) {
+                    querySlots.add(token);
                 }
             }
-            scored.add(new RecallFact(fact, score));
+        }
+        Set<Long> candidateIds = new LinkedHashSet<>();
+        Map<String, Set<Long>> slotFacts = new LinkedHashMap<>();
+        for (IndexedFact fact : active) {
+            List<CanonicalSignature> reps = fact.getRepSigs() == null
+                    ? List.of() : fact.getRepSigs();
+            for (CanonicalSignature rep : reps) {
+                if (rep == null) {
+                    continue;
+                }
+                if (hasIntersection(rep.getArtifacts(), artifacts)) {
+                    candidateIds.add(fact.getFactId());
+                }
+                if (!querySlots.isEmpty() && rep.getSlotTokens() != null) {
+                    for (String token : querySlots) {
+                        if (rep.getSlotTokens().contains(token)) {
+                            slotFacts.computeIfAbsent(token, ignored -> new LinkedHashSet<>())
+                                    .add(fact.getFactId());
+                        }
+                    }
+                }
+                if (vector == null && hasIntersection(rep.getEntities(), entities)) {
+                    candidateIds.add(fact.getFactId());
+                }
+            }
+        }
+        for (Set<Long> ids : slotFacts.values()) {
+            if (ids.size() <= SLOT_DF_CAP) {
+                candidateIds.addAll(ids);
+            }
+        }
+        List<RecallFact> scored = new ArrayList<>();
+        if (vector != null) {
+            for (IndexedFact fact : active) {
+                boolean candidate = candidateIds.contains(fact.getFactId());
+                if (fact.getCentroid() == null) {
+                    double score = sparseScore(signature, fact);
+                    if (score >= 0.25d || candidate) {
+                        scored.add(new RecallFact(fact, score + (candidate ? 0.05d : 0d)));
+                    }
+                    continue;
+                }
+                double cosine = GroupingPolicy.factCosine(vector, fact);
+                if (cosine >= GroupingPolicy.SIGNAL_MIN_COS || candidate) {
+                    double dtDays = signature != null && signature.getEffMs() != null
+                            && fact.getMaxMs() != null
+                            ? Math.abs(signature.getEffMs() - fact.getMaxMs()) / 86_400_000d : 0d;
+                    double decay = Math.exp(-Math.max(0d, dtDays - 2d) / 14d);
+                    double score = cosine * (0.85d + 0.15d * decay)
+                            + (candidate ? 0.05d : 0d);
+                    scored.add(new RecallFact(fact, score));
+                }
+            }
+        } else {
+            List<IndexedFact> pool = candidateIds.isEmpty() ? active
+                    : active.stream().filter(fact -> candidateIds.contains(fact.getFactId())).toList();
+            for (IndexedFact fact : pool) {
+                double score = sparseScore(signature, fact);
+                if (score >= 0.22d || candidateIds.contains(fact.getFactId())) {
+                    scored.add(new RecallFact(fact, score));
+                }
+            }
         }
         scored.sort(Comparator.comparingDouble(RecallFact::score).reversed()
                 .thenComparingLong(row -> row.fact().getFactId()));
@@ -1941,24 +2046,23 @@ public class HotspotGroupingService {
     private List<StoryCandidate> recallStories(CanonicalSignature signature, Int8Vector vector,
                                                Instant now, int limit) {
         List<RecallStory> scored = new ArrayList<>();
-        long effMs = signature.getEffMs() == null ? 0L : signature.getEffMs();
         for (StoryCandidate story : index.activeStories(now)) {
-            long maxMs = story.getMaxMs() == null ? effMs : story.getMaxMs();
-            double dtDays = Math.abs(effMs - maxMs) / 86_400_000d;
-            if (dtDays > 60d) {
+            double dtDays = signature != null && signature.getEffMs() != null
+                    && story.getMaxMs() != null
+                    ? Math.abs(signature.getEffMs() - story.getMaxMs()) / 86_400_000d : 0d;
+            if (dtDays > GroupingPolicy.STORY_MAX_DAYS) {
                 continue;
             }
             double score;
             if (vector != null && story.getCentroid() != null) {
-                score = bestCos(vector, story);
-                if (score < GroupingPolicy.SIGNAL_MIN_COS - 0.04d) {
+                double cosine = bestCos(vector, story);
+                if (cosine < GroupingPolicy.SIGNAL_MIN_COS - 0.04d) {
                     continue;
                 }
+                double decay = Math.exp(-Math.max(0d, dtDays - 7d) / 28d);
+                score = cosine * (0.88d + 0.12d * decay);
             } else {
-                score = 0d;
-                if (story.getCoreSignature() != null) {
-                    score = TextSignature.bilingualSim(signature, story.getCoreSignature());
-                }
+                score = storySparseScore(signature, story);
                 if (score < 0.22d) {
                     continue;
                 }
@@ -1978,6 +2082,33 @@ public class HotspotGroupingService {
             }
         }
         return best;
+    }
+
+    private static double storySparseScore(CanonicalSignature signature, StoryCandidate story) {
+        double best = 0d;
+        if (story.getRepSigs() != null) {
+            for (CanonicalSignature rep : story.getRepSigs()) {
+                if (rep != null) {
+                    best = Math.max(best, TextSignature.bilingualSim(signature, rep));
+                }
+            }
+        }
+        if (best == 0d && story.getCoreSignature() != null) {
+            best = TextSignature.bilingualSim(signature, story.getCoreSignature());
+        }
+        return best;
+    }
+
+    private static boolean hasIntersection(Set<String> left, Set<String> right) {
+        if (left == null || right == null || left.isEmpty() || right.isEmpty()) {
+            return false;
+        }
+        for (String value : left) {
+            if (right.contains(value)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private KeptMembership existingMembership(String articleId) {

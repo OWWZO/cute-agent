@@ -64,6 +64,23 @@ public final class HotspotReportFormat {
                 + "\n\n对比上述已公开精选参考，这篇待评估新报道是否提供值得单独推送给读者的具体新增信息？";
     }
 
+    public static String grayJudgeUser(HotspotReportView query, List<GrayCandidate> candidates,
+                                       boolean storyMode) {
+        List<String> parts = new ArrayList<>();
+        for (int i = 0; i < candidates.size(); i++) {
+            GrayCandidate candidate = candidates.get(i);
+            String extra = "（" + (storyMode ? "事件核心锚点" : "已有 " + candidate.members() + " 篇报道")
+                    + "；事实：" + slice(candidate.factTitle(), 120) + "）";
+            parts.add(describe(candidate.report(), "候选 C" + (i + 1), extra, 220, 0));
+        }
+        parts.add(describe(query, "新报道", "", 260, 0));
+        return String.join("\n\n", parts)
+                + "\n\n判断新报道与每个候选的关系（四选一），按紧凑 JSON 输出。";
+    }
+
+    public record GrayCandidate(String factTitle, int members, HotspotReportView report) {
+    }
+
     /**
      * 与原文一致的向量召回文本：英文原标题有区分时保留，再接中文标题和摘要。
      */
@@ -72,6 +89,13 @@ public final class HotspotReportFormat {
                 && !originalTitle.trim().equals(title == null ? "" : title.trim())
                 ? slice(originalTitle.trim(), 180) + " | " : "";
         return prefix + slice(title, 220) + "。" + slice(summary, 260);
+    }
+
+    /**
+     * 讨论帖向量文本：标题 + 正文前 300 字符，与报道格式共用标题/正文截断口径。
+     */
+    public static String signalText(String title, String bodyText) {
+        return reportText(title, bodyText == null || bodyText.isEmpty() ? null : slice(bodyText, 300), null);
     }
 
     /**
