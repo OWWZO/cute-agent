@@ -59,9 +59,10 @@ public class PublicationPolicyTest {
     }
 
     @Test
-    public void invariantsRejectInvalidSuppressionAndWithdrawalStates() {
+    public void invariantsRejectInvalidSuppressionAndAllowWithdrawnEligible() {
         assertInvalid(publication().suppressOriginal(true).build());
-        assertInvalid(publication().visibility(Visibility.WITHDRAWN).eligible(true).build());
+        PublicationPolicy.validateInvariants(
+                publication().visibility(Visibility.WITHDRAWN).eligible(true).build());
     }
 
     @Test

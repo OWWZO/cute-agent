@@ -287,7 +287,7 @@ public class FeedbackFlowTest extends HotspotMySqlTestSupport {
         @Bean
         HotspotFeedbackService hotspotFeedbackService(HotspotFeedbackRepository repository,
                                                       HotspotProperties properties) {
-            return new HotspotFeedbackService(repository, properties);
+            return new HotspotFeedbackService(repository, properties, null);
         }
 
         @Bean

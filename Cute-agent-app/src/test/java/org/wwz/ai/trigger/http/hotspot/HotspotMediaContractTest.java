@@ -106,7 +106,7 @@ public class HotspotMediaContractTest {
         Assert.assertTrue(ok.getHeader(HttpHeaders.CACHE_CONTROL).contains("public, max-age="));
         Assert.assertNotNull(ok.getHeader(HttpHeaders.ETAG));
         BufferedImage scaled = ImageIO.read(new ByteArrayInputStream(ok.getContentAsByteArray()));
-        Assert.assertEquals(320, scaled.getWidth());
+        Assert.assertEquals(720, scaled.getWidth());
 
         org.springframework.test.web.servlet.MvcResult cached = mockMvc.perform(
                 MockMvcRequestBuilders.get(query)

@@ -15,9 +15,11 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.wwz.ai.application.hotspot.publication.HotspotSearchService;
 import org.wwz.ai.application.hotspot.publication.HotspotSelectedSyncService;
 import org.wwz.ai.application.hotspot.publication.HotspotV1QueryService;
+import org.wwz.ai.domain.hotspot.model.Report;
 import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.HotRankingRecord;
 import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.PublicItem;
 import org.wwz.ai.domain.hotspot.publication.HotspotResponseCachePort;
+import org.wwz.ai.types.hotspot.enums.ReportKind;
 import org.wwz.ai.trigger.http.hotspot.publicapi.HotspotV1Controller;
 import org.wwz.ai.trigger.http.hotspot.support.HotspotPublicResponder;
 
@@ -62,7 +64,7 @@ public class HotspotPublicApiContractTest {
         entry.put("sourceCount", 2);
         entry.put("signalCount", 1);
         entry.put("participantCount", 3);
-        entry.put("sourceNames", List.of("示例来源", "第二来源"));
+        entry.put("sourceNames", List.of("示例来源（编辑注）", "第二来源"));
         fixture.ranking = new HotRankingRecord(1, now, "rule-v1", List.of(entry), new JSONObject());
 
         selected = new HotspotSelectedSyncService(fixture,
@@ -159,6 +161,8 @@ public class HotspotPublicApiContractTest {
         JsonNode topic = hot.path("items").get(0);
         Assert.assertEquals(1, topic.path("rank").asInt());
         Assert.assertEquals("story-1", topic.path("storyPublicId").asText());
+        Assert.assertEquals("示例来源（编辑注）",
+                topic.path("sourceNames").get(0).asText());
         Assert.assertFalse(topic.has("heat"));
 
         JsonNode story = json(get("/api/hotspot/v1/stories/story-1"));
@@ -184,6 +188,49 @@ public class HotspotPublicApiContractTest {
         Assert.assertEquals("2026-W52", weekly.path("report").path("week").asText());
         JsonNode monthly = json(get("/api/hotspot/v1/monthlies/latest"));
         Assert.assertEquals("2026-12", monthly.path("report").path("month").asText());
+    }
+
+    @Test
+    public void dailyHighlightsExcludeLeadAndLimitToThree() throws Exception {
+        Instant now = Instant.now();
+        for (int index = 4; index <= 6; index++) {
+            fixture.addItem(fixture.item("item-" + index, "补充条目 " + index, true, "public",
+                    now.minus(Duration.ofHours(index))));
+        }
+        JSONObject content = new JSONObject();
+        content.put("date", "2026-12-23");
+        JSONObject lead = new JSONObject();
+        lead.put("title", "今日头条");
+        lead.put("leadParagraph", "导语");
+        content.put("lead", lead);
+        content.put("leadItemId", "item-1");
+        JSONObject section = new JSONObject();
+        section.put("label", "模型与产品");
+        List<JSONObject> entries = new java.util.ArrayList<>();
+        for (int index : List.of(1, 2, 4, 5, 6)) {
+            JSONObject entry = new JSONObject();
+            entry.put("itemId", "item-" + index);
+            entry.put("title", "条目 " + index);
+            entries.add(entry);
+        }
+        section.put("items", entries);
+        content.put("sections", List.of(section));
+        content.put("highlights", List.of("item-1", "item-2", "item-4", "item-5", "item-6"));
+        content.put("flashes", List.of());
+        fixture.reports.add(Report.builder()
+                .id(99L)
+                .kind(ReportKind.DAILY)
+                .key("2026-12-23")
+                .content(content)
+                .generatedAt(now)
+                .revision(1)
+                .build());
+
+        JsonNode daily = json(get("/api/hotspot/v1/dailies/2026-12-23"));
+        JsonNode highlights = daily.path("report").path("highlights");
+        Assert.assertEquals(3, highlights.size());
+        Assert.assertEquals("item-2", highlights.get(0).path("id").asText());
+        Assert.assertEquals("item-5", highlights.get(2).path("id").asText());
     }
 
     @Test

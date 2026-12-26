@@ -134,7 +134,7 @@ public class SecurityHardeningTest {
         HotspotFeedbackRepository repository = Mockito.mock(HotspotFeedbackRepository.class);
         HotspotProperties properties = new HotspotProperties();
         properties.setFeedbackHashSecret("feedback-security-secret");
-        HotspotFeedbackService service = new HotspotFeedbackService(repository, properties);
+        HotspotFeedbackService service = new HotspotFeedbackService(repository, properties, null);
 
         HotspotFeedbackService.SubmitResult notImage = service.submit(input(
                 "not an image".getBytes(StandardCharsets.UTF_8)));

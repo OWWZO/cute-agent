@@ -175,8 +175,8 @@ public class PublicContractsTest extends HotspotMySqlTestSupport {
         HotspotSiteQueryService site = new HotspotSiteQueryService(
                 repository, search, props, pack, catalog, content);
         HotspotStoryQueryService stories = new HotspotStoryQueryService(repository, props, catalog);
-        HotspotReportQueryService reports = new HotspotReportQueryService(repository, props);
-        HotspotTopicService topics = new HotspotTopicService(repository, catalog);
+        HotspotReportQueryService reports = new HotspotReportQueryService(repository, props, catalog);
+        HotspotTopicService topics = new HotspotTopicService(repository, catalog, props);
         HotspotMcpToolService tools = new HotspotMcpToolService(query, answers, mapper);
         HotspotMcpProtocolService protocol = new HotspotMcpProtocolService(tools, props, mapper);
         HotspotDiscoveryService discovery = new HotspotDiscoveryService(repository, props, pack);

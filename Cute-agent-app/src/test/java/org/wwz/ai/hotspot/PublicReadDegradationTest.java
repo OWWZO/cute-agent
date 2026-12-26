@@ -120,8 +120,8 @@ public class PublicReadDegradationTest extends HotspotMySqlTestSupport {
         HotspotSiteQueryService site = new HotspotSiteQueryService(repository,
                 new HotspotSearchService(), props, pack, catalog, siteContent);
         HotspotStoryQueryService stories = new HotspotStoryQueryService(repository, props, catalog);
-        HotspotReportQueryService reports = new HotspotReportQueryService(repository, props);
-        HotspotTopicService topics = new HotspotTopicService(repository, catalog);
+        HotspotReportQueryService reports = new HotspotReportQueryService(repository, props, catalog);
+        HotspotTopicService topics = new HotspotTopicService(repository, catalog, props);
         HotspotPublicResponder responder = new HotspotPublicResponder(cache,
                 new com.fasterxml.jackson.databind.ObjectMapper());
         mockMvc = MockMvcBuilders.standaloneSetup(new HotspotSiteController(

@@ -120,8 +120,8 @@ public class PublicReadNoModelCallTest extends HotspotMySqlTestSupport {
                 repository, new HotspotSearchService(), props, pack, catalog, content);
         HotspotStoryQueryService stories = new HotspotStoryQueryService(
                 repository, props, catalog);
-        HotspotReportQueryService reports = new HotspotReportQueryService(repository, props);
-        HotspotTopicService topics = new HotspotTopicService(repository, catalog);
+        HotspotReportQueryService reports = new HotspotReportQueryService(repository, props, catalog);
+        HotspotTopicService topics = new HotspotTopicService(repository, catalog, props);
         HotspotPublicResponder responder = new HotspotPublicResponder(null, mapper);
         mockMvc = MockMvcBuilders.standaloneSetup(new HotspotSiteController(
                 site, stories, reports, topics, responder, props)).build();

@@ -254,8 +254,23 @@ public class ContentProductionFlowTest extends HotspotMySqlTestSupport {
             }
 
             @Override
+            public void invalidateFact(long factId) {
+                index.invalidateFact(factId);
+            }
+
+            @Override
+            public void invalidateStory(long storyId) {
+                index.invalidateStory(storyId);
+            }
+
+            @Override
             public void refresh(Instant at) {
                 index.refresh(at);
+            }
+
+            @Override
+            public org.wwz.ai.domain.hotspot.events.GroupingPolicy.PreFilterSets preFilterSets(Instant at) {
+                return index.preFilterSets(at);
             }
         };
     }

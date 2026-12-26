@@ -186,7 +186,7 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
                 publications, publicationService, auditService, queue);
         groupingCorrectionService = new HotspotGroupingCorrectionService(
                 adminRepository, eventRepository, contentRepository, publications,
-                auditService, queue);
+                auditService, queue, publicationService, null, null);
         groupingService = new HotspotGroupingService(eventRepository, contentRepository,
                 publications, null, null, null, pack,
                 new HotspotSelectionValueService(new HotspotSelectionRecallAdapter(dataSource),
@@ -223,8 +223,8 @@ public class HotspotAdminCorrectionFlowTest extends HotspotMySqlTestSupport {
         HotspotStoryQueryService stories = new HotspotStoryQueryService(
                 publicRepository, props, catalog);
         HotspotReportQueryService reports = new HotspotReportQueryService(
-                publicRepository, props);
-        HotspotTopicService topics = new HotspotTopicService(publicRepository, catalog);
+                publicRepository, props, catalog);
+        HotspotTopicService topics = new HotspotTopicService(publicRepository, catalog, props);
         HotspotV1QueryService query = new HotspotV1QueryService(
                 publicRepository, search, props, pack);
         HotspotAgentAnswerService answers = new HotspotAgentAnswerService(props, pack);

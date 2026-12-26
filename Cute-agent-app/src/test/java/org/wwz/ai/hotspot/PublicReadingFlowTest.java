@@ -166,8 +166,8 @@ public class PublicReadingFlowTest extends HotspotMySqlTestSupport {
                 repository, search, props, pack, catalog, siteContent);
         HotspotStoryQueryService stories = new HotspotStoryQueryService(
                 repository, props, catalog);
-        HotspotReportQueryService reports = new HotspotReportQueryService(repository, props);
-        HotspotTopicService topics = new HotspotTopicService(repository, catalog);
+        HotspotReportQueryService reports = new HotspotReportQueryService(repository, props, catalog);
+        HotspotTopicService topics = new HotspotTopicService(repository, catalog, props);
         HotspotPublicResponder responder = new HotspotPublicResponder(null, mapper);
         mockMvc = MockMvcBuilders.standaloneSetup(new HotspotSiteController(
                 site, stories, reports, topics, responder, props)).build();
@@ -186,7 +186,8 @@ public class PublicReadingFlowTest extends HotspotMySqlTestSupport {
         Assert.assertEquals(2,
                 timeline.path("cards").get(0).path("group").path("reportCount").asInt());
         Assert.assertTrue(timeline.path("cards").get(0).path("developments").size() >= 1);
-        Assert.assertEquals(1, timeline.path("hot").size());
+        // 首页热门条至少 3 条才展示，夹具只有 1 条热点榜记录。
+        Assert.assertEquals(0, timeline.path("hot").size());
 
         JsonNode pool = json(get("/api/hotspot/site/pool?page=1"));
         Assert.assertEquals("item-1", pool.path("items").get(0).path("id").asText());

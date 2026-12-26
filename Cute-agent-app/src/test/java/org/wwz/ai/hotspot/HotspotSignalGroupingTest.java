@@ -9,10 +9,13 @@ import org.wwz.ai.application.hotspot.events.HotspotSelectionValueService;
 import org.wwz.ai.application.hotspot.publication.HotspotPublicationService;
 import org.wwz.ai.domain.hotspot.content.HotspotContentRepository;
 import org.wwz.ai.domain.hotspot.events.CanonicalSignature;
+import org.wwz.ai.domain.hotspot.events.GroupingPolicy.IndexedFact;
+import org.wwz.ai.domain.hotspot.events.GroupingPolicy.PreFilterSets;
 import org.wwz.ai.domain.hotspot.events.GroupingPolicy.StoryCandidate;
 import org.wwz.ai.domain.hotspot.events.HotspotEditorialIndexPort;
 import org.wwz.ai.domain.hotspot.events.HotspotEventRepository;
 import org.wwz.ai.domain.hotspot.events.HotspotEventRepository.GroupingDecisionRecord;
+import org.wwz.ai.domain.hotspot.events.HotspotEventRepository.RelatedFact;
 import org.wwz.ai.domain.hotspot.events.HotspotEventRepository.StorySignalRecord;
 import org.wwz.ai.domain.hotspot.events.Int8Vector;
 import org.wwz.ai.domain.hotspot.events.Int8VectorCodec;
@@ -31,6 +34,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 public class HotspotSignalGroupingTest {
 
@@ -100,7 +109,121 @@ public class HotspotSignalGroupingTest {
         Mockito.verify(fixture.modelPort).complete(Mockito.any());
     }
 
+    @Test
+    public void tier0XReplyAttachesWithoutEmbeddingOrModelCall() {
+        Fixture fixture = fixture("", Map.of("tweetId", "sig-1", "replyTo", "parent-1"));
+        Mockito.when(fixture.events.findRelatedByIdentityKeys(List.of("x:parent-1"), "sig-1"))
+                .thenReturn(List.of(new RelatedFact(3L, 9L, "parent-article", "父帖")));
+
+        HotspotGroupingService.ProcessResult result = fixture.service.process("sig-1");
+
+        Assert.assertEquals("signal-native", result.verdict());
+        Assert.assertEquals(Long.valueOf(9L), result.storyId());
+        Mockito.verify(fixture.modelPort, Mockito.never()).complete(Mockito.any());
+        Mockito.verify(fixture.embeddingPort, Mockito.never()).embed(Mockito.anyString(), Mockito.anyList());
+        ArgumentCaptor<GroupingDecisionRecord> decision = ArgumentCaptor.forClass(GroupingDecisionRecord.class);
+        Mockito.verify(fixture.events).saveGroupingDecision(decision.capture());
+        Assert.assertEquals("signal-native", decision.getValue().verdict());
+    }
+
+    @Test
+    public void preFilterRejectSkipsEmbeddingAndStaysWaiting() {
+        Fixture fixture = fixture("");
+        Mockito.when(fixture.index.preFilterSets(Mockito.any())).thenReturn(new PreFilterSets(
+                Set.of(), Set.of(), Set.of(), Set.of()));
+
+        HotspotGroupingService.ProcessResult result = fixture.service.process("sig-1");
+
+        Assert.assertEquals("signal-unmatched", result.verdict());
+        Mockito.verify(fixture.embeddingPort, Mockito.never()).embed(Mockito.anyString(), Mockito.anyList());
+        Mockito.verify(fixture.modelPort, Mockito.never()).complete(Mockito.any());
+    }
+
+    @Test
+    public void tenGraySignalsShareOneBatchModelCall() throws Exception {
+        HotspotEventRepository events = Mockito.mock(HotspotEventRepository.class);
+        HotspotContentRepository content = Mockito.mock(HotspotContentRepository.class);
+        HotspotPublicationRepository publications = Mockito.mock(HotspotPublicationRepository.class);
+        HotspotEditorialIndexPort index = Mockito.mock(HotspotEditorialIndexPort.class);
+        HotspotModelPort modelPort = Mockito.mock(HotspotModelPort.class);
+        HotspotEmbeddingPort embeddingPort = Mockito.mock(HotspotEmbeddingPort.class);
+        Source source = Source.builder().id("signal-src").name("讨论源")
+                .participationMode(ParticipationMode.HOT_SIGNAL).build();
+        Int8Vector queryVector = vector(0.80f, 0.60f);
+        Int8Vector coreVector = vector(1f, 0f);
+        List<Article> articles = new ArrayList<>();
+        for (int i = 1; i <= 10; i++) {
+            String id = "sig-" + i;
+            Article article = Article.builder()
+                    .id(id).sourceId("signal-src").revision(1)
+                    .title("OpenAI 发布 GPT-5.2 模型 " + i)
+                    .bodyText("OpenAI 发布 GPT-5.2 模型，讨论 " + i)
+                    .publishedAt(DAY).timelineAt(DAY).build();
+            articles.add(article);
+            Mockito.when(content.findArticleById(id)).thenReturn(Optional.of(article));
+        }
+        CanonicalSignature signature = TextSignature.extract(SignatureInput.builder()
+                .id("sig-1").title(articles.get(0).getTitle())
+                .bodyHead(articles.get(0).getBodyText())
+                .publishedAt(DAY).sourceId("signal-src").build());
+        StoryCandidate core = StoryCandidate.builder()
+                .storyId(9L).coreFactId(3L).evidenceVersion(1)
+                .coreSignature(signature).centroid(coreVector)
+                .repVecs(List.of(coreVector)).minMs(DAY.toEpochMilli())
+                .maxMs(DAY.toEpochMilli()).sourceCount(1).launch(true).build();
+        Mockito.when(publications.findSource("signal-src")).thenReturn(Optional.of(source));
+        Mockito.when(index.activeStories(Mockito.any())).thenReturn(List.of(core));
+        Mockito.when(index.activeFacts(Mockito.any())).thenReturn(List.of(IndexedFact.builder()
+                .factId(3L).storyId(9L).evidenceVersion(1).signature(signature).build()));
+        Mockito.when(index.preFilterSets(Mockito.any())).thenReturn(new PreFilterSets(
+                Set.of(), Set.of("openai"), Set.of(), Set.of()));
+        Mockito.when(embeddingPort.embed(Mockito.anyString(), Mockito.anyList()))
+                .thenReturn(HotspotEmbeddingPort.EmbeddingBatch.builder()
+                        .model("text-embedding-v4").available(true)
+                        .vectors(List.of(toList(queryVector))).build());
+        StringBuilder items = new StringBuilder();
+        for (int i = 1; i <= 10; i++) {
+            if (i > 1) {
+                items.append(',');
+            }
+            items.append("{\"post\":\"P").append(i)
+                    .append("\",\"target\":\"C1\",\"relation\":\"SAME_STORY\",\"confidence\":0.9}");
+        }
+        String contentJson = "{\"items\":[" + items + "]}";
+        Mockito.when(modelPort.complete(Mockito.any())).thenReturn(
+                HotspotModelPort.ModelCompletion.builder()
+                        .receiptId(77L).model("test-model").content(contentJson).build());
+        HotspotIndustryPack industry = HotspotIndustryPack.builder()
+                .prompts(Map.of("group-signal", "signal prompt")).build();
+        HotspotGroupingService service = new HotspotGroupingService(events, content,
+                publications, index, modelPort, embeddingPort, industry,
+                Mockito.mock(HotspotSelectionValueService.class),
+                Mockito.mock(HotspotPublicationService.class));
+
+        ExecutorService pool = Executors.newFixedThreadPool(10);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<HotspotGroupingService.ProcessResult>> futures = new ArrayList<>();
+        for (Article article : articles) {
+            futures.add(pool.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return service.process(article.getId());
+            }));
+        }
+        start.countDown();
+        for (Future<HotspotGroupingService.ProcessResult> future : futures) {
+            HotspotGroupingService.ProcessResult result = future.get(15, TimeUnit.SECONDS);
+            Assert.assertEquals("signal", result.verdict());
+            Assert.assertEquals(Long.valueOf(9L), result.storyId());
+        }
+        pool.shutdownNow();
+        Mockito.verify(modelPort, Mockito.times(1)).complete(Mockito.any());
+    }
+
     private static Fixture fixture(String vectorMode) {
+        return fixture(vectorMode, null);
+    }
+
+    private static Fixture fixture(String vectorMode, Map<String, Object> xPost) {
         HotspotEventRepository events = Mockito.mock(HotspotEventRepository.class);
         HotspotContentRepository content = Mockito.mock(HotspotContentRepository.class);
         HotspotPublicationRepository publications = Mockito.mock(HotspotPublicationRepository.class);
@@ -108,15 +231,18 @@ public class HotspotSignalGroupingTest {
         HotspotModelPort modelPort = Mockito.mock(HotspotModelPort.class);
         HotspotEmbeddingPort embeddingPort = Mockito.mock(HotspotEmbeddingPort.class);
 
-        Article article = Article.builder()
+        Article.ArticleBuilder articleBuilder = Article.builder()
                 .id("sig-1")
                 .sourceId("signal-src")
                 .revision(1)
                 .title("OpenAI 发布 GPT-5.2 模型")
                 .bodyText("OpenAI 发布 GPT-5.2 模型，评论区讨论很热烈。")
                 .publishedAt(DAY)
-                .timelineAt(DAY)
-                .build();
+                .timelineAt(DAY);
+        if (xPost != null) {
+            articleBuilder.xPost(xPost);
+        }
+        Article article = articleBuilder.build();
         Source source = Source.builder()
                 .id("signal-src")
                 .name("讨论源")
@@ -138,6 +264,7 @@ public class HotspotSignalGroupingTest {
         StoryCandidate core = StoryCandidate.builder()
                 .storyId(9L)
                 .coreFactId(3L)
+                .evidenceVersion(1)
                 .coreSignature(signature)
                 .centroid(coreVector)
                 .repVecs(List.of(coreVector))
@@ -150,6 +277,14 @@ public class HotspotSignalGroupingTest {
         Mockito.when(content.findArticleById("sig-1")).thenReturn(Optional.of(article));
         Mockito.when(publications.findSource("signal-src")).thenReturn(Optional.of(source));
         Mockito.when(index.activeStories(Mockito.any())).thenReturn(List.of(core));
+        Mockito.when(index.activeFacts(Mockito.any())).thenReturn(List.of(IndexedFact.builder()
+                .factId(3L)
+                .storyId(9L)
+                .evidenceVersion(1)
+                .signature(signature)
+                .build()));
+        Mockito.when(index.preFilterSets(Mockito.any())).thenReturn(new PreFilterSets(
+                Set.of(), Set.of("openai"), Set.of(), Set.of()));
         Mockito.when(embeddingPort.embed(Mockito.anyString(), Mockito.anyList()))
                 .thenReturn(HotspotEmbeddingPort.EmbeddingBatch.builder()
                         .model("text-embedding-v4")
