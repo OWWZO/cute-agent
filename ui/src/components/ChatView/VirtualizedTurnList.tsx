@@ -186,6 +186,18 @@ export interface VirtualTurnPosition {
   size: number;
 }
 
+/** 最近 2 轮常驻在虚拟列表尾部：发新消息时上一轮不换父节点，
+ * 智能界面不重挂、表单状态不丢；更早轮次才进虚拟列表。 */
+export function partitionResidentTail<T>(
+  turns: readonly T[]
+): { virtualTurns: readonly T[]; residentTurns: readonly T[] } {
+  const residentCount = Math.min(2, turns.length);
+  return {
+    virtualTurns: turns.slice(0, turns.length - residentCount),
+    residentTurns: turns.slice(turns.length - residentCount),
+  };
+}
+
 export interface VirtualizedTurnListProps<T> {
   /** 参与虚拟化的行（**不含**流式中的最后一轮）。 */
   items: readonly T[];
@@ -253,6 +265,7 @@ export function VirtualizedTurnList<T>({
   const reduceMotion = usePrefersReducedMotion();
   const jumpFadeRef = useRef<Animation | null>(null);
   const headerSlotRef = useRef<HTMLDivElement | null>(null);
+  const liveTailRef = useRef<HTMLDivElement | null>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
   const heightCacheRef = useRef(new TimelineRowHeightCache());
   const itemsRef = useRef(items);
@@ -332,6 +345,37 @@ export function VirtualizedTurnList<T>({
   // 会话切换：测高缓存必须清空，否则新会话会沿用旧会话的行高。
   useEffect(() => {
     heightCacheRef.current.clear();
+  }, [sessionKey]);
+
+  // 常驻轮测高写同一份缓存：之后搬进虚拟列表时用真实高度估算，
+  // 避免高度跳变与吸底锁丢失。
+  useEffect(() => {
+    const container = liveTailRef.current;
+    if (!container || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const key = (entry.target as HTMLElement).dataset.residentTurnKey;
+        if (!key) continue;
+        const height = measureRowHeight(entry.target, entry);
+        if (height > 0) {
+          heightCacheRef.current.set(`${sessionKey}\u0000${key}`, height);
+        }
+      }
+    });
+    const observeChildren = () => {
+      container
+        .querySelectorAll<HTMLElement>("[data-resident-turn-key]")
+        .forEach((child) => observer.observe(child));
+    };
+    observeChildren();
+    const mutation = new MutationObserver(observeChildren);
+    mutation.observe(container, { childList: true, subtree: false });
+    return () => {
+      mutation.disconnect();
+      observer.disconnect();
+    };
   }, [sessionKey]);
 
   /**
@@ -621,8 +665,8 @@ export function VirtualizedTurnList<T>({
         ))
       )}
 
-      {/* 流式中的最后一轮：常驻挂载，不参与测高与虚拟窗口计算。 */}
-      {liveTail}
+      {/* 常驻尾部轮次：不参与虚拟窗口计算，但测高写缓存。 */}
+      <div ref={liveTailRef}>{liveTail}</div>
     </div>
   );
 }

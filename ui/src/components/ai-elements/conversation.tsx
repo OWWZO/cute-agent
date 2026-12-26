@@ -93,6 +93,22 @@ export type ConversationScrollButtonProps = HTMLAttributes<HTMLButtonElement> & 
   label?: string;
 };
 
+/**
+ * 自己发消息后无条件回到底部：等乐观行追加并布局两帧后 instant
+ * 滚底并重新吸底。上翻看历史时发送也贴底，不依赖已贴底跟随。
+ */
+export function scrollToBottomAfterOwnMessage(
+  scrollToBottom: (options: { animation: "instant" }) => unknown,
+  schedule: (callback: () => void) => void = (callback) =>
+    requestAnimationFrame(callback)
+): void {
+  schedule(() => {
+    schedule(() => {
+      void scrollToBottom({ animation: "instant" });
+    });
+  });
+}
+
 export function invokeConversationScrollClick(
   event: ReactMouseEvent<HTMLButtonElement>,
   onClick: MouseEventHandler<HTMLButtonElement> | undefined,

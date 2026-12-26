@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   invokeConversationScrollClick,
   isNewMessagePillHidden,
+  scrollToBottomAfterOwnMessage,
 } from "./conversation";
 
 describe("ConversationScrollButton click composition", () => {
@@ -15,6 +16,20 @@ describe("ConversationScrollButton click composition", () => {
 
     expect(onClick).toHaveBeenCalledWith(event);
     expect(scrollToBottom).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("scrollToBottomAfterOwnMessage", () => {
+  it("scrolls instant to bottom after two frames regardless of prior position", () => {
+    const scrollToBottom = vi.fn();
+    const frames: Array<() => void> = [];
+    scrollToBottomAfterOwnMessage(scrollToBottom, (cb) => frames.push(cb));
+
+    expect(scrollToBottom).not.toHaveBeenCalled();
+    frames.shift()!();
+    expect(scrollToBottom).not.toHaveBeenCalled();
+    frames.shift()!();
+    expect(scrollToBottom).toHaveBeenCalledWith({ animation: "instant" });
   });
 });
 

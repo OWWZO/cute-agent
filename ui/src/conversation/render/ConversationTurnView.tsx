@@ -331,7 +331,14 @@ export const ConversationTurnView = memo(function ConversationTurnView({
 }: ConversationTurnViewProps) {
   const files = useMemo(() => attachmentFiles(unit), [unit]);
   const replayMode = Boolean(replayInstanceId);
-  const streamingActive = streaming || replayMode;
+  // 轮次非终态即流式：刷新恢复时快照先到、SSE 后到，streaming prop
+  // 可能还是 false，但 unit.status 已是 RUNNING。未闭合 cute-ui 围栏
+  // 必须继续走 partial 渲染，不能降级成定版编译摊原始代码。
+  const streamingActive =
+    streaming ||
+    replayMode ||
+    unit.status === "RUNNING" ||
+    unit.status === "WAITING_INPUT";
   const conclusionRow = useMemo(() => finalAssistantRow(unit), [unit]);
   // 终答身份由服务端 closed + conclusionRowId 裁决（finalAssistantRow
   // 已处理旧数据回退），不再要求它必须是最后一行：实时/冷号混排时
@@ -471,7 +478,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
             : "SUCCESS";
   const conclusionStreaming =
     replayLoading ||
-    (streamingActive && turnRunning && finalRow?.status === "RUNNING");
+    (streamingActive && turnRunning);
   // live tail memo 隔离（动效批次 A，问题 1 低风险项）：阶段文案与
   // 最近活动时间只随行集合变化重算，不在每次增量渲染时重扫全行；
   // 终答产物键同理，避免 ConclusionSection 的 memo 被新数组打穿。

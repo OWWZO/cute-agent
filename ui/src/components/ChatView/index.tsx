@@ -49,7 +49,10 @@ import { useWorkspaceTabIntents } from "./workspaceTabIntents";
 import { MoonSpinner } from "@/components/ui/MoonSpinner";
 import SessionTaskComposerBar from "./SessionTaskComposerBar";
 import SessionQueueBar from "./SessionQueueBar";
-import { VirtualizedTurnList } from "./VirtualizedTurnList";
+import {
+  partitionResidentTail,
+  VirtualizedTurnList,
+} from "./VirtualizedTurnList";
 import {
   createVirtualTurnRowsStore,
   type VirtualTurnRowsStore,
@@ -97,6 +100,7 @@ import {
   Conversation,
   ConversationContent,
   ConversationScrollButton,
+  scrollToBottomAfterOwnMessage,
 } from "@/components/ai-elements/conversation";
 import ConversationTurnNavigator from "@/components/Dialogue/ConversationTurnNavigator";
 import type { StickToBottomContext } from "use-stick-to-bottom";
@@ -1662,6 +1666,20 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const conversationContextRef = useRef<StickToBottomContext | null>(null);
 
   /**
+   * 自己发的消息无条件回到底部：发送、注入转新 run、重试、继续四个
+   * 入口统一走这里，上翻看历史时发消息也必须贴底。
+   */
+  const sendAndScrollToBottom = useMemoizedFn(
+    (info: Parameters<typeof sendMessage>[0]) => {
+      sendMessage(info);
+      const context = conversationContextRef.current;
+      if (context) {
+        scrollToBottomAfterOwnMessage(context.scrollToBottom);
+      }
+    }
+  );
+
+  /**
    * busy 只认账本派生 `runPresenceActive`；`control.canStop` 降级为
    * 「停止/注入此刻可不可用」的可用性信号。canStop 快照迟到（终答后
    * 仍为 true）时停止按钮必须先随账本终态撤下，不能反过来把 busy
@@ -2492,7 +2510,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
         mimeType: item.type || null,
         relativePath: item.relativePath || undefined,
       }));
-    sendMessage({
+    sendAndScrollToBottom({
       ...buildMessageInput(query),
       files: files.length ? files : undefined,
     });
@@ -2502,7 +2520,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     if (readOnly || loading || sessionBusy) {
       return;
     }
-    sendMessage(
+    sendAndScrollToBottom(
       buildMessageInput(
         "上一轮执行失败了。请基于已经完成的结果继续完成刚才的任务，不要重复已经做完的步骤；如果信息不足，先说明卡在哪里。"
       )
@@ -2714,7 +2732,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
                 ? async (text) => {
                     const outcome = await injectActiveRun(text);
                     if (outcome === "new_run") {
-                      sendMessage(buildMessageInput(text));
+                      sendAndScrollToBottom(buildMessageInput(text));
                       return true;
                     }
                     return outcome;
@@ -2739,7 +2757,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
             subAgentRunningCount={subAgentRunningCount}
             onOpenSubAgents={() => setAgentsPanelVariant("panel")}
             send={(info) =>
-              sendMessage({
+              sendAndScrollToBottom({
                 ...info,
                 collaborationMode: conversation.collaborationMode || "normal",
                 agentKey: conversation.mainAgentKey,
@@ -2880,6 +2898,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
       <ConversationTurnView
         unit={turn.unit}
         sessionId={mainProjectionSessionId}
+        streaming={
+          mainProjection.streaming &&
+          (turn.key === lastTurnKey || turn.unit.status === "RUNNING")
+        }
         connectionInterrupted={
           mainProjection.connection === "error" ||
           mainProjection.connection === "reconnecting"
@@ -3024,26 +3046,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
       ) : null
     ) : null;
 
-    /**
-     * 流式中的最后一轮**不进虚拟列表**（对齐 ZCode `conversationTimelineLiveTail`）。
-     *
-     * 这一轮高度每帧都在涨，放进 virtualizer 会触发持续的 remeasure + 滚动位置
-     * 调整，是流式卡顿的主因。它常驻挂载在虚拟区之后即可。
-     */
-    const lastTurn = transcriptTurns[transcriptTurns.length - 1];
-    // live tail 只认账本非终态的最后一轮：终答落账同帧回到虚拟列表，
-    // 不被 streamLoading 快照迟到拖住；新提交未对账时上一轮终态轮
-    // 也不冒充 live tail 反复重挂。
-    const liveTurn =
-      loading &&
-      lastTurn &&
-      (lastTurn.unit.status === "RUNNING" ||
-        lastTurn.unit.status === "WAITING_INPUT")
-        ? lastTurn
-        : undefined;
-    const virtualTurns = liveTurn
-      ? transcriptTurns.slice(0, -1)
-      : transcriptTurns;
+    /** 最近 2 轮常驻挂载，不进入虚拟列表：发新消息时上一轮不换
+     * 父节点，智能界面不重挂；也避开流式测高。 */
+    const { virtualTurns, residentTurns } =
+      partitionResidentTail(transcriptTurns);
 
     return (
       <>
@@ -3056,16 +3062,15 @@ const ChatView: CuteType.FC<Props> = (props) => {
           preservePrependAnchor={mainProjection.hasOlder}
           onReady={handleVirtualizerReady}
            renderItem={(turn) => renderTurn(turn, lastTurnKey)}
-          liveTail={
-            liveTurn ? (
-              <div
-                key={`${sessionKey}\0${liveTurn.key}`}
-                data-live-tail="true"
-              >
-                {renderTurn(liveTurn, lastTurnKey)}
-              </div>
-            ) : null
-          }
+          liveTail={residentTurns.map((residentTurn) => (
+            <div
+              key={`${sessionKey}\0${residentTurn.key}`}
+              data-live-tail="true"
+              data-resident-turn-key={residentTurn.key}
+            >
+              {renderTurn(residentTurn, lastTurnKey)}
+            </div>
+          ))}
         />
         {/* 运行中月相等待位：工具执行/思考等待期间尾随在轮次列表
             之后（历史形态，550f879a7 两处等待态之一）。轮次状态行

@@ -226,7 +226,7 @@ export const ConversationRowView = memo(function ConversationRowView({
         >
           <CuteUiMarkdown
             content={content}
-            streaming={streaming && row.status === "RUNNING"}
+            streaming={streaming}
             className="chat-markdown cute-markdown"
             sessionId={sessionId}
             messageId={row.assistantResponseId ?? row.rowId}
@@ -245,7 +245,7 @@ export const ConversationRowView = memo(function ConversationRowView({
       >
         <CuteUiMarkdown
           content={content}
-          streaming={streaming && row.status === "RUNNING"}
+          streaming={streaming}
           artifactFiles={sessionArtifactFiles}
           sessionId={sessionId}
           messageId={row.assistantResponseId ?? row.rowId}

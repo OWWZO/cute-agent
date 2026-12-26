@@ -5,6 +5,7 @@ import {
   deliverViewerReady,
   firstVisibleRowIndex,
   firstVisibleVirtualRow,
+  partitionResidentTail,
   shouldPreserveScrollOnPrepend,
   virtualRowOffset,
 } from "./VirtualizedTurnList";
@@ -13,6 +14,24 @@ describe("VirtualizedTurnList geometry", () => {
   it("positions rows relative to a list shifted by the header slot", () => {
     expect(virtualRowOffset(420, 120)).toBe(300);
     expect(virtualRowOffset(120, 0)).toBe(120);
+  });
+});
+
+describe("resident timeline tail", () => {
+  it("keeps the newest two turns resident and older turns virtualized", () => {
+    const turns = [{ key: "turn-1" }, { key: "turn-2" }, { key: "turn-3" }];
+    expect(partitionResidentTail(turns)).toEqual({
+      virtualTurns: [turns[0]],
+      residentTurns: [turns[1], turns[2]],
+    });
+  });
+
+  it("sending a new turn does not move the previous turn into the virtual list", () => {
+    const before = [{ key: "turn-1" }, { key: "turn-2" }];
+    const after = [...before, { key: "turn-3" }];
+    expect(partitionResidentTail(before).residentTurns).toContain(before[1]);
+    expect(partitionResidentTail(after).residentTurns).toContain(before[1]);
+    expect(partitionResidentTail(after).virtualTurns).not.toContain(before[1]);
   });
 });
 

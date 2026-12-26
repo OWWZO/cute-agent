@@ -1001,6 +1001,48 @@ describe("ConversationTurnView", () => {
     expect(html).not.toContain("正在执行");
   });
 
+  it("refresh recovery: running turn with unclosed cute-ui fence stays on partial rendering", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:req-1:header",
+        kind: "turnHeader",
+        orderKey: 1,
+        status: "RUNNING",
+        payload: {
+          state: "RUNNING",
+          startedAt: "2026-12-08T09:00:00Z",
+          runIds: ["req-1"],
+          closed: false,
+        },
+      }),
+      row({
+        rowId: "turn:req-1",
+        kind: "userInput",
+        orderKey: 2,
+        payload: { text: "画个界面" },
+      }),
+      row({
+        rowId: "llm:1",
+        kind: "assistantText",
+        orderKey: 3,
+        // 快照里行状态可能已不是 RUNNING，但轮次仍在跑。
+        status: "COMPLETED",
+        payload: {
+          text: "```cute-ui\nfunction Block() { return <Stack><Text>半截界面</Text>",
+          phase: "intermediate",
+        },
+      }),
+    ]);
+    // 刷新回来 streaming prop 尚未建立（false），只靠快照轮次状态。
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={turn} sessionId="session-1" />
+    );
+
+    expect(html).not.toContain("data-cute-interrupted");
+    expect(html).not.toContain("function Block()");
+    expect(html).not.toContain("正在恢复");
+  });
+
   it("does not stream rows of a settled turn", () => {
     const [turn] = buildTurnRenderUnits([
       row({
