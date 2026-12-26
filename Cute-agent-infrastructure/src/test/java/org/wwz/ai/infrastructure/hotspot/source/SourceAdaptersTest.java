@@ -164,8 +164,11 @@ public class SourceAdaptersTest {
                 return HotspotPaidCallPort.PaidCallResult.builder()
                         .content("""
                                 {"tweets":[{"id_str":"123","full_text":"OpenAI 发布新模型",
+                                "in_reply_to_status_id_str":"122",
                                 "created_at":"Sun Dec 20 08:00:00 +0000 2026",
-                                "user":{"screen_name":"openai","name":"OpenAI"}}]}
+                                "user":{"id_str":"42","screen_name":"openai","name":"OpenAI"},
+                                "quoted_status":{"id_str":"120","full_text":"引用内容",
+                                "user":{"id_str":"43","screen_name":"other","name":"Other"}}}]}
                                 """)
                         .receiptId(7L)
                         .replayed(false)
@@ -180,6 +183,13 @@ public class SourceAdaptersTest {
             Assert.assertEquals("socialdata", captured.get().getService());
             Assert.assertEquals("source_fetch", captured.get().getPurpose());
             Assert.assertNotNull(result.getCandidates().get(0).getXPost());
+            JSONObject post = (JSONObject) result.getCandidates().get(0).getXPost();
+            Assert.assertEquals("42", post.getString("authorUserId"));
+            Assert.assertEquals("122", post.getString("replyTo"));
+            JSONObject quoted = post.getJSONObject("quoted");
+            Assert.assertNotNull(quoted);
+            Assert.assertEquals("120", quoted.getString("tweetId"));
+            Assert.assertEquals("43", quoted.getString("authorUserId"));
         } finally {
             if (previous == null) {
                 System.clearProperty("socialdata.api.key");

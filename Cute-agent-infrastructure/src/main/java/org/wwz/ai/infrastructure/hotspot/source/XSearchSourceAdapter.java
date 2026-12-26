@@ -108,6 +108,10 @@ public class XSearchSourceAdapter implements HotspotSourceAdapter {
                 JSONObject user = tweet.getJSONObject("user");
                 String handle = user == null ? "" : firstNonBlank(user.getString("screen_name"), "i");
                 String authorName = user == null ? handle : firstNonBlank(user.getString("name"), handle);
+                String authorUserId = user == null ? null
+                        : firstNonBlank(user.getString("id_str"), user.getString("id"));
+                String replyTo = firstNonBlank(tweet.getString("in_reply_to_status_id_str"),
+                        tweet.getString("in_reply_to_status_id"));
                 Instant createdAt = SourceAdapterSupport.parseDate(tweet.getString("created_at"), "+00:00");
                 String url = "https://x.com/" + handle + "/status/" + id;
                 JSONObject xPost = new JSONObject();
@@ -115,6 +119,12 @@ public class XSearchSourceAdapter implements HotspotSourceAdapter {
                 xPost.put("text", text);
                 xPost.put("handle", handle);
                 xPost.put("authorName", authorName);
+                if (authorUserId != null) {
+                    xPost.put("authorUserId", authorUserId);
+                }
+                if (replyTo != null) {
+                    xPost.put("replyTo", replyTo);
+                }
                 JSONObject quoted = quoted(tweet);
                 if (quoted != null) {
                     xPost.put("quotedTweetId", quoted.getString("tweetId"));
@@ -180,11 +190,16 @@ public class XSearchSourceAdapter implements HotspotSourceAdapter {
         }
         JSONObject user = quoted.getJSONObject("user");
         String handle = user == null ? "" : firstNonBlank(user.getString("screen_name"), "");
+        String authorUserId = user == null ? null
+                : firstNonBlank(user.getString("id_str"), user.getString("id"));
         JSONObject out = new JSONObject();
         out.put("tweetId", id);
         out.put("text", text == null ? "" : text);
         out.put("handle", handle);
         out.put("authorName", user == null ? handle : firstNonBlank(user.getString("name"), handle));
+        if (authorUserId != null) {
+            out.put("authorUserId", authorUserId);
+        }
         out.put("url", id == null ? null : "https://x.com/" + handle + "/status/" + id);
         return out;
     }

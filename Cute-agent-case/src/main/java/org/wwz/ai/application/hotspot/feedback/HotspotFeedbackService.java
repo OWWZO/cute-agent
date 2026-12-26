@@ -3,6 +3,8 @@ package org.wwz.ai.application.hotspot.feedback;
 import com.alibaba.fastjson.JSON;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.wwz.ai.domain.hotspot.feedback.port.HotspotFeedbackRepository;
 import org.wwz.ai.domain.hotspot.feedback.port.HotspotFeedbackRepository.Ban;
 import org.wwz.ai.domain.hotspot.feedback.port.HotspotFeedbackRepository.NewFeedback;
@@ -57,10 +59,13 @@ public class HotspotFeedbackService {
 
     private final HotspotFeedbackRepository repository;
     private final HotspotProperties properties;
+    private final HotspotFeedbackForwardService forwardService;
 
-    public HotspotFeedbackService(HotspotFeedbackRepository repository, HotspotProperties properties) {
+    public HotspotFeedbackService(HotspotFeedbackRepository repository, HotspotProperties properties,
+                                  HotspotFeedbackForwardService forwardService) {
         this.repository = repository;
         this.properties = properties;
+        this.forwardService = forwardService;
     }
 
     public record Input(String content, String email, String pageUrl, String kind,
@@ -206,6 +211,7 @@ public class HotspotFeedbackService {
                     kind, screenshotKey, source, "new"));
             submissions.add(new Submission(id, now, fingerprint));
             repository.saveState(new SubmissionState(source, attempts, submissions, now.plus(HOUR)));
+            forwardAfterCommit(id);
             return SubmitResult.ok(id);
         } catch (IOException e) {
             throw new IllegalStateException("failed to store feedback screenshot", e);
@@ -218,6 +224,30 @@ public class HotspotFeedbackService {
                 }
             }
             throw e;
+        }
+    }
+
+    private void forwardAfterCommit(long id) {
+        if (forwardService == null) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    try {
+                        forwardService.forward(id);
+                    } catch (RuntimeException ignored) {
+                        // 转发失败由定时任务重试，不影响提交结果
+                    }
+                }
+            });
+        } else {
+            try {
+                forwardService.forward(id);
+            } catch (RuntimeException ignored) {
+                // 转发失败由定时任务重试，不影响提交结果
+            }
         }
     }
 

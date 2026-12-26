@@ -110,8 +110,8 @@ public class HotspotFeedbackRepositoryAdapter implements HotspotFeedbackReposito
             PreparedStatement ps = connection.prepareStatement(
                     "INSERT INTO hotspot_feedback "
                             + "(content, email, page_url, surface_id, kind, screenshot_key, "
-                            + "source_hash, status) "
-                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                            + "source_hash, status, forward_error) "
+                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')",
                     Statement.RETURN_GENERATED_KEYS);
             ps.setString(1, feedback.content());
             ps.setString(2, feedback.email());
@@ -128,6 +128,53 @@ public class HotspotFeedbackRepositoryAdapter implements HotspotFeedbackReposito
             throw new IllegalStateException("hotspot_feedback insert returned no id");
         }
         return key.longValue();
+    }
+
+    @Override
+    public List<PendingFeedback> listPendingForward(Instant createdBefore, Instant createdAfter,
+                                                    int limit) {
+        return jdbc.query("""
+                SELECT id, content, email, page_url, surface_id, kind, note,
+                       screenshot_key, created_at
+                FROM hotspot_feedback
+                WHERE forwarded_at IS NULL AND forward_error IS NOT NULL
+                  AND created_at < ? AND created_at > ?
+                ORDER BY id LIMIT ?
+                """, (rs, rowNum) -> new PendingFeedback(rs.getLong("id"),
+                rs.getString("content"), rs.getString("email"), rs.getString("page_url"),
+                rs.getString("surface_id"), rs.getString("kind"), rs.getString("note"),
+                rs.getString("screenshot_key"), instant(rs.getObject("created_at"))),
+                utc(createdBefore), utc(createdAfter), limit);
+    }
+
+    @Override
+    public Optional<PendingFeedback> findPendingForward(long id) {
+        List<PendingFeedback> rows = jdbc.query("""
+                SELECT id, content, email, page_url, surface_id, kind, note,
+                       screenshot_key, created_at
+                FROM hotspot_feedback
+                WHERE id = ? AND forwarded_at IS NULL
+                """, (rs, rowNum) -> new PendingFeedback(rs.getLong("id"),
+                rs.getString("content"), rs.getString("email"), rs.getString("page_url"),
+                rs.getString("surface_id"), rs.getString("kind"), rs.getString("note"),
+                rs.getString("screenshot_key"), instant(rs.getObject("created_at"))), id);
+        return rows.stream().findFirst();
+    }
+
+    @Override
+    public void markForwarded(long id, Instant now) {
+        jdbc.update("""
+                UPDATE hotspot_feedback
+                SET forwarded_at = ?, forward_error = NULL
+                WHERE id = ? AND forwarded_at IS NULL
+                """, utc(now), id);
+    }
+
+    @Override
+    public void markForwardError(long id, String error) {
+        String text = error == null || error.isBlank() ? "forward failed" : error;
+        jdbc.update("UPDATE hotspot_feedback SET forward_error = ? WHERE id = ? AND forwarded_at IS NULL",
+                text.length() <= 300 ? text : text.substring(0, 300), id);
     }
 
     private static String attemptsJson(List<Instant> attempts) {
