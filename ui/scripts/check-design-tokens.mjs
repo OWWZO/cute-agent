@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env node
+#!/usr/bin/env node
 /**
  * Apple-grade 门禁：禁止语义 token 之外的硬编码颜色与散写动效。
  *
@@ -136,6 +136,12 @@ const SKIP_PATH = [
   "lib/webElementPicker/",
   // 发往 LLM 的提示词上下文
   "lib/promptContexts/",
+  // 热点阅读站（2026-12-26 王要求 1:1 复刻 AIHOT 前端）：整站是作用域隔离的
+  // 独立设计系统，token 真相源在 styles/hotspot.css（.hotspot-scope 内），
+  // 不跟主聊天 Apple 风 token 走；hex/时长/曲线只允许出现在该作用域内，
+  // 主界面文件仍全量受检。
+  "styles/hotspot.css",
+  "pages/Hotspot/",
 ];
 
 /**

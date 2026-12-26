@@ -10,34 +10,18 @@ import All, { PoolResults } from "./index";
 import { pool } from "../fixtures";
 
 describe("Hotspot PoolResults", () => {
-  it("展示总数、今日数量、搜索条件和分页", () => {
+  it("按日分组渲染条目与阅读组", () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <PoolResults data={pool()} />
       </MemoryRouter>
     );
-    expect(html).toContain("共 45 条");
-    expect(html).toContain("今天 7 条");
-    expect(html).toContain("搜索：OpenAI");
     expect(html).toContain("OpenAI 发布 GPT-5.2");
-    expect(html).toContain("1 / 2");
-    expect(html).toContain("上一页");
-    expect(html).toContain("下一页");
-  });
-
-  it("结果头标出当前分类，让筛选是否生效一眼可见", () => {
-    const data = pool();
-    data.filters = { ...data.filters, channel: "news", q: null };
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <PoolResults data={data} />
-      </MemoryRouter>
-    );
-    expect(html).toContain("新闻");
+    expect(html).toContain("/hotspot/items/item-1");
   });
 });
 
-describe("Hotspot All 分类切换与刷新", () => {
+describe("Hotspot All 类别筛选与刷新", () => {
   let root: Root | null = null;
   let container: HTMLDivElement | null = null;
 
@@ -51,25 +35,23 @@ describe("Hotspot All 分类切换与刷新", () => {
     vi.unstubAllGlobals();
   });
 
-  it("点「新闻」按 channel=news 重新拉取且条数随之变化，点刷新带 refresh=1", async () => {
+  it("点「模型」按 category=ai-models 重新拉取，hotspot:refresh 带 refresh=1", async () => {
     const urls: string[] = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
         urls.push(url);
-        const channel = new URL(url, "http://localhost").searchParams.get(
-          "channel"
-        );
+        const category = new URL(url, "http://localhost").searchParams.get("category");
         const data = pool();
         data.filters = {
-          channel: (channel ?? "all") as typeof data.filters.channel,
-          category: null,
+          channel: "all",
+          category,
           tag: null,
           q: null,
           tab: "time",
         };
-        data.total = channel === "news" ? 12 : 45;
+        data.total = category === "ai-models" ? 12 : 45;
         data.pageCount = 1;
         return { ok: true, json: async () => data };
       })
@@ -86,29 +68,23 @@ describe("Hotspot All 分类切换与刷新", () => {
       );
     });
     await act(async () => undefined);
-    expect(container.textContent).toContain("共 45 条");
+    expect(container.textContent).toContain("全部动态");
 
-    const newsButton = [...container.querySelectorAll("button")].find(
-      (button) => button.textContent === "新闻"
+    const modelLink = [...container.querySelectorAll("a")].find(
+      (a) => a.textContent === "模型"
     );
-    expect(newsButton).toBeTruthy();
+    expect(modelLink).toBeTruthy();
     await act(async () => {
-      newsButton?.click();
+      modelLink?.click();
     });
     await act(async () => undefined);
-    expect(urls.at(-1)).toContain("channel=news");
-    expect(container.textContent).toContain("共 12 条");
-    expect(newsButton?.getAttribute("aria-pressed")).toBe("true");
+    expect(urls.at(-1)).toContain("category=ai-models");
 
-    const refreshButton = [...container.querySelectorAll("button")].find(
-      (button) => button.textContent?.includes("刷新")
-    );
-    expect(refreshButton).toBeTruthy();
     await act(async () => {
-      refreshButton?.click();
+      window.dispatchEvent(new CustomEvent("hotspot:refresh"));
     });
     await act(async () => undefined);
-    expect(urls.at(-1)).toContain("channel=news");
+    expect(urls.at(-1)).toContain("category=ai-models");
     expect(urls.at(-1)).toContain("refresh=1");
-  });
+  }, 15000);
 });

@@ -1,55 +1,54 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+// 全部动态, adapted from AIHOT routes/all.tsx + features/feed/DayList.tsx (MIT).
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Clock, RefreshCw, Search, Sparkles } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { ROUTES } from "@/router/routes";
 import { hotspotPublicApi, PublicApiError } from "@/services/hotspot/publicApi";
 import type { PoolResponse } from "@/services/hotspot/types";
 import {
-  EmptyState,
+  DayHeader,
   FeedCard,
-  ReadingGroup,
-  PageWidth,
-  Pill,
   PublicError,
   PublicLoading,
-  formatDateTime,
+  TimelineSlot,
+  beijingDay,
+  beijingTime,
 } from "../components";
 import { applySeo } from "../seo";
 import { useHotspotReadingStore } from "../readingStore";
-
-const CHANNELS = [
-  { value: "all", label: "全部" },
-  { value: "news", label: "新闻" },
-  { value: "x", label: "X 动态" },
-  { value: "firstParty", label: "第一方" },
-] as const;
+import { useHotspotShell } from "../shell/context";
+import { IconSearch } from "../shell/icons";
+import {
+  ActiveFilters,
+  CategoryTabs,
+  FeedBar,
+  FilterButton,
+  Pagination,
+  SearchField,
+  TagClear,
+} from "../shell/Filters";
+import { openSearch } from "../shell/SearchOverlay";
+import { PhoneBar } from "../shell/shell";
+import { EmptyState, PillTabs } from "../shell/ui";
 
 export default function All() {
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const { l, to } = useHotspotShell();
   const [data, setData] = useState<PoolResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const channel = searchParams.get("channel") ?? "all";
+  const category = searchParams.get("category");
+  const tag = searchParams.get("tag");
   const q = searchParams.get("q") ?? "";
   const tab = searchParams.get("tab") === "relevance" ? "relevance" : "time";
   const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
-  const [input, setInput] = useState(q);
-  const [unreadOnly, setUnreadOnly] = useState(false);
   const read = useHotspotReadingStore((state) => state.read);
   const favorites = useHotspotReadingStore((state) => state.favorites);
-  const recentSearches = useHotspotReadingStore((state) => state.recentSearches);
   const addRecentSearch = useHotspotReadingStore((state) => state.addRecentSearch);
-  const clearRecentSearches = useHotspotReadingStore((state) => state.clearRecentSearches);
   const toggleFavorite = useHotspotReadingStore((state) => state.toggleFavorite);
   const markRead = useHotspotReadingStore((state) => state.markRead);
-
-  useEffect(() => {
-    setInput(q);
-  }, [q]);
 
   const load = useCallback(
     async (signal?: AbortSignal, refresh = false) => {
@@ -59,6 +58,8 @@ export default function All() {
         const payload = await hotspotPublicApi.pool(
           {
             channel,
+            category: category ?? undefined,
+            tag: tag ?? undefined,
             q: q || undefined,
             tab,
             page,
@@ -68,24 +69,17 @@ export default function All() {
         );
         setData(payload);
       } catch (err) {
-        if (signal?.aborted) {
-          return;
-        }
+        if (signal?.aborted) return;
         if (q && err instanceof PublicApiError && err.status === 503) {
-          navigate(
-            `${ROUTES.HOTSPOT_ALL_SEARCH_BUSY}?retryAfter=${err.retryAfter ?? 5}`,
-            { replace: true }
-          );
+          navigate(`${to("/all/search-busy")}?${searchParams.toString()}`, { replace: true });
           return;
         }
         setError(err instanceof Error ? err.message : "加载失败，请稍后再试");
       } finally {
-        if (!signal?.aborted) {
-          setLoading(false);
-        }
+        if (!signal?.aborted) setLoading(false);
       }
     },
-    [channel, navigate, page, q, tab]
+    [category, channel, navigate, page, q, searchParams, tab, tag, to]
   );
 
   useEffect(() => {
@@ -94,187 +88,174 @@ export default function All() {
       description: q ? `AI热点中关于「${q}」的公开动态。` : "AI热点全部公开动态，支持按渠道与相关度筛选。",
       path: ROUTES.HOTSPOT_ALL,
     });
+    if (q) addRecentSearch(q);
     const controller = new AbortController();
     void load(controller.signal);
-    return () => controller.abort();
-  }, [load, q]);
+    const onRefresh = () => void load(undefined, true);
+    window.addEventListener("hotspot:refresh", onRefresh);
+    return () => {
+      controller.abort();
+      window.removeEventListener("hotspot:refresh", onRefresh);
+    };
+  }, [addRecentSearch, load, q]);
 
-  function updateParams(next: Record<string, string | undefined>) {
+  const pageHref = (p: number) => {
     const params = new URLSearchParams(searchParams);
-    for (const [key, value] of Object.entries(next)) {
-      if (value === undefined || value === "") {
-        params.delete(key);
-      } else {
-        params.set(key, value);
-      }
-    }
-    setSearchParams(params);
-  }
-
-  function submitSearch(event: FormEvent) {
-    event.preventDefault();
-    const trimmed = input.trim();
-    if (trimmed) {
-      addRecentSearch(trimmed);
-    }
-    updateParams({ q: trimmed || undefined, page: undefined });
-  }
+    if (p > 1) params.set("page", String(p));
+    else params.delete("page");
+    const s = params.toString();
+    return `${to("/all")}${s ? `?${s}` : ""}`;
+  };
+  const tabHref = (next: "time" | "relevance") => {
+    const params = new URLSearchParams(searchParams);
+    if (next === "relevance") params.set("tab", "relevance");
+    else params.delete("tab");
+    params.delete("page");
+    return `${to("/all")}?${params.toString()}`;
+  };
+  const filtered = channel !== "all" || !!category || !!tag;
+  const clearFilters = (() => {
+    const params = new URLSearchParams(searchParams);
+    params.delete("category");
+    params.delete("channel");
+    params.delete("tag");
+    params.delete("page");
+    const s = params.toString();
+    return `${to("/all")}${s ? `?${s}` : ""}`;
+  })();
+  const title = q
+    ? l(`搜索“${q}”`, `Search: “${q}”`)
+    : tag
+      ? `#${tag}`
+      : l("全部动态", "All News");
 
   return (
-    <PageWidth className="space-y-5">
-      <div>
-        <h1 className="text-display-md font-semibold text-foreground">全部动态</h1>
-        <p className="mt-1 text-ui-caption text-foreground-subtle">
-          不只看精选：按时间或相关度浏览所有公开报道。
-        </p>
-      </div>
-
-      <div className="rounded-xl border border-card-border bg-surface p-4">
-        <form onSubmit={submitSearch} className="flex gap-2">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-foreground-subtlest" />
-            <Input
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              placeholder="输入关键词，回车搜索"
-              aria-label="搜索全部动态"
-              className="h-9 pl-9"
-            />
-          </div>
-          <Button type="submit" size="sm" className="h-9 px-4">
-            搜索
-          </Button>
-        </form>
-        {recentSearches.length > 0 ? (
-          <div className="mt-3 flex flex-wrap items-center gap-1.5">
-            <span className="text-ui-sm text-foreground-subtlest">最近搜索</span>
-            {recentSearches.map((term) => (
-              <button
-                key={term}
-                type="button"
-                onClick={() => {
-                  addRecentSearch(term);
-                  setInput(term);
-                  updateParams({ q: term, page: undefined });
-                }}
-                className="rounded-full bg-muted px-2.5 py-1 text-ui-sm text-foreground-subtle hover:text-foreground"
-              >
-                {term}
-              </button>
-            ))}
+    <div className="pb-6">
+      {q ? (
+        <PhoneBar
+          back={{ to: "/all", zh: "全部", en: "All" }}
+          center={
             <button
               type="button"
-              onClick={clearRecentSearches}
-              className="text-ui-sm text-foreground-subtlest hover:text-foreground"
+              onClick={() => openSearch(q)}
+              className="flex h-11 min-w-0 max-w-full items-center gap-2 rounded-full bg-well px-3.5 text-ui-body text-ink ring-1 ring-inset ring-line-soft"
             >
-              清除
+              <IconSearch size={16} className="shrink-0 text-ink-4" />
+              <span className="truncate">{q}</span>
             </button>
-          </div>
-        ) : null}
+          }
+          actions={<FilterButton base="/all" category={category} channel={channel} />}
+        />
+      ) : (
+        <FeedBar base="/all" category={category} channel={channel} />
+      )}
+      <ActiveFilters base="/all" category={category} channel={channel} tag={tag} />
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-1.5">
-            {CHANNELS.map((item) => (
-              <button
-                key={item.value}
-                type="button"
-                aria-pressed={channel === item.value}
-                onClick={() => updateParams({ channel: item.value === "all" ? undefined : item.value, page: undefined })}
-                className={
-                  channel === item.value
-                    ? "rounded-full bg-action px-3 py-1 text-ui-sm font-semibold text-text-on-accent"
-                    : "rounded-full bg-muted px-3 py-1 text-ui-sm text-foreground-subtle hover:text-foreground"
-                }
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-          {q ? (
-            <div className="flex items-center gap-1 rounded-full bg-muted p-1">
-              <button
-                type="button"
-                onClick={() => updateParams({ tab: "time", page: undefined })}
-                className={
-                  tab === "time"
-                    ? "flex items-center gap-1 rounded-full bg-surface px-3 py-1 text-ui-sm font-semibold text-foreground shadow-sm"
-                    : "flex items-center gap-1 rounded-full px-3 py-1 text-ui-sm text-foreground-subtle"
-                }
-              >
-                <Clock className="size-3.5" />
-                按时间
-              </button>
-              <button
-                type="button"
-                onClick={() => updateParams({ tab: "relevance", page: undefined })}
-                className={
-                  tab === "relevance"
-                    ? "flex items-center gap-1 rounded-full bg-surface px-3 py-1 text-ui-sm font-semibold text-foreground shadow-sm"
-                    : "flex items-center gap-1 rounded-full px-3 py-1 text-ui-sm text-foreground-subtle"
-                }
-              >
-                <Sparkles className="size-3.5" />
-                按相关度
-              </button>
-            </div>
-          ) : null}
-          <button
-            type="button"
-            aria-pressed={unreadOnly}
-            onClick={() => setUnreadOnly((value) => !value)}
-            className={
-              unreadOnly
-                ? "rounded-full bg-action px-3 py-1 text-ui-sm font-semibold text-text-on-accent"
-                : "rounded-full bg-muted px-3 py-1 text-ui-sm text-foreground-subtle hover:text-foreground"
-            }
-          >
-            只看未读
-          </button>
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => void load(undefined, true)}
-            className="flex items-center gap-1 rounded-full bg-muted px-3 py-1 text-ui-sm text-foreground-subtle hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <RefreshCw className={loading ? "size-3.5 animate-spin" : "size-3.5"} />
-            刷新
-          </button>
-        </div>
+      <div className="hs-lg:flex hs-lg:items-center hs-lg:gap-1.5">
+        <h1 className="sr-only hs-lg:not-sr-only hs-lg:text-ui-heading-lg hs-lg:font-semibold hs-lg:leading-[1.3] hs-lg:text-ink">
+          {title}
+        </h1>
+        {tag && !q && <TagClear base="/all" tag={tag} />}
+      </div>
+      <div className="mb-5 mt-4 hidden items-center justify-between gap-4 hs-lg:flex">
+        <CategoryTabs base="/all" category={category} channel={channel} layoutId="all-cat-desk" className="min-w-0" />
+        <SearchField
+          defaultValue={q}
+          keep={{
+            channel: channel === "all" ? null : channel,
+            category,
+            tab: q && tab === "relevance" ? "relevance" : null,
+          }}
+        />
       </div>
 
-      {loading ? <PublicLoading /> : null}
+      {q && data && (
+        <div className="mb-3 mt-1 flex flex-wrap items-center justify-between gap-2 hs-lg:mt-0">
+          <PillTabs
+            size="xs"
+            layoutId="all-search-sort"
+            label={l("搜索排序", "Sort results")}
+            active={tab}
+            items={(["time", "relevance"] as const).map((t) => ({
+              key: t,
+              label:
+                t === "time"
+                  ? l("按时间（搜标题和摘要）", "Newest (titles and summaries)")
+                  : l("按相关度（含正文）", "Most relevant (with full text)"),
+              to: tabHref(t),
+            }))}
+          />
+          <span className="text-ui-caption text-ink-4">
+            {l(
+              `找到 ${data.total >= 2000 ? "2000+" : data.total} 条 · 更新于 ${beijingTime(data.freshness)}`,
+              `${data.total} results · updated ${beijingTime(data.freshness)} GMT+8`
+            )}
+          </span>
+        </div>
+      )}
+
+      {loading && !data ? <PublicLoading /> : null}
       {error ? <PublicError message={error} onRetry={() => void load()} /> : null}
 
-      {!loading && !error && data ? (
-        <PoolResults
-          data={data}
-          unreadOnly={unreadOnly}
-          readIds={new Set(read.map((entry) => entry.id))}
-          favoriteIds={new Set(favorites.map((entry) => entry.id))}
-          onToggleFavorite={(item) =>
-            toggleFavorite({ id: item.id, title: item.title, sourceName: item.source.name })
-          }
-          onOpen={(item) => markRead(item.id)}
-          onPageChange={(next) => updateParams({ page: String(next) })}
-        />
-      ) : null}
-
-      {q ? (
-        <div className="text-ui-sm text-foreground-subtlest">
-          也可以直接看{" "}
-          <Link to={ROUTES.HOTSPOT} className="text-action hover:underline">
-            今日精选
-          </Link>
+      {!error && data ? (
+        <div className={loading ? "opacity-55 transition-opacity" : "transition-opacity"}>
+          {data.items.length === 0 ? (
+            <div className="mt-2 hs-lg:hs-card">
+              <EmptyState
+                title={l("没有找到相关内容", "Nothing found")}
+                action={
+                  (q && tab === "time") || filtered ? (
+                    <span className="flex flex-wrap justify-center gap-x-5 gap-y-1">
+                      {q && tab === "time" && (
+                        <Link
+                          to={tabHref("relevance")}
+                          className="inline-flex min-h-11 items-center text-ui-label font-medium text-accent hover:underline hs-lg:min-h-0 hs-touch:min-h-11"
+                        >
+                          {l("试试“按相关度”，连正文一起搜", "Try “Most relevant” to search the full text too")}
+                        </Link>
+                      )}
+                      {filtered && (
+                        <Link
+                          to={clearFilters}
+                          className="inline-flex min-h-11 items-center text-ui-label font-medium text-accent hover:underline hs-lg:min-h-0 hs-touch:min-h-11"
+                        >
+                          {l("去掉筛选", "Clear filters")}
+                        </Link>
+                      )}
+                    </span>
+                  ) : undefined
+                }
+              >
+                {q
+                  ? l("换个说法，或者去掉筛选再试。", "Try different keywords, or clear the filters.")
+                  : l("这个筛选下暂时没有内容。", "Nothing here with these filters yet.")}
+              </EmptyState>
+            </div>
+          ) : (
+            <PoolResults
+              data={data}
+              readIds={new Set(read.map((entry) => entry.id))}
+              favoriteIds={new Set(favorites.map((entry) => entry.id))}
+              onToggleFavorite={(item) =>
+                toggleFavorite({ id: item.id, title: item.title, sourceName: item.source.name })
+              }
+              onOpen={(item) => markRead(item.id)}
+            />
+          )}
+          <Pagination page={data.page} pageCount={data.pageCount} href={pageHref} />
+          {data.page >= 50 && (
+            <p className="mt-4 text-center text-ui-caption text-ink-4">
+              {l("最多提供 50 页，更早的内容请使用搜索或主题页。", "Only the first 50 pages are shown. For older news, use Search or Topics.")}
+            </p>
+          )}
         </div>
       ) : null}
-    </PageWidth>
+    </div>
   );
 }
 
 export function PoolResults({
   data,
-  onPageChange = () => undefined,
-  unreadOnly = false,
   readIds,
   favoriteIds,
   onToggleFavorite,
@@ -288,83 +269,46 @@ export function PoolResults({
   onToggleFavorite?: (item: PoolResponse["items"][number]) => void;
   onOpen?: (item: PoolResponse["items"][number]) => void;
 }) {
-  const items = unreadOnly && readIds
-    ? data.items.filter((item) => !readIds.has(item.id))
-    : data.items;
+  const today = beijingDay(new Date().toISOString());
+  const grouped = useMemo(() => {
+    const map = new Map<string, PoolResponse["items"]>();
+    for (const item of data.items) {
+      const day = beijingDay(item.timelineAt ?? item.publishedAt) || today;
+      const list = map.get(day) ?? [];
+      list.push(item);
+      map.set(day, list);
+    }
+    return [...map.entries()];
+  }, [data.items, today]);
   return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-ui-sm text-foreground-subtle">
-        <div className="flex flex-wrap items-center gap-2">
-          <Pill tone="accent">
-            {CHANNELS.find((item) => item.value === data.filters.channel)?.label ?? "全部"}
-          </Pill>
-          <span>共 {data.total} 条</span>
-          <span>·</span>
-          <span>今天 {data.todayCount} 条</span>
-          {data.filters.q ? <Pill tone="accent">搜索：{data.filters.q}</Pill> : null}
-        </div>
-        <span>更新于 {formatDateTime(data.freshness)}</span>
-      </div>
-
-      {items.length === 0 ? (
-        <EmptyState
-          text={
-            unreadOnly && data.items.length > 0
-              ? "这一页没有未读内容，取消「只看未读」可以查看全部。"
-              : data.filters.q
-              ? `没有找到与「${data.filters.q}」相关的公开内容。`
-              : "暂时没有公开动态。"
-          }
-        />
-      ) : (
-        <div className="space-y-3">
-          {items.map((item) => (
-            <div key={item.id}>
-              <FeedCard
-                item={item}
-                compact
-                read={readIds?.has(item.id) ?? false}
-                favorite={favoriteIds?.has(item.id) ?? false}
-                onToggleFavorite={onToggleFavorite}
-                onOpen={onOpen}
-              />
-              <ReadingGroup
-                group={item.group}
-                developments={item.developments ?? []}
-                parentId={item.id}
-              />
-            </div>
-          ))}
-        </div>
-      )}
-
-      {data.pageCount > 1 ? (
-        <div className="flex items-center justify-center gap-2 pt-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={data.page <= 1}
-            onClick={() => onPageChange(data.page - 1)}
-          >
-            <ChevronLeft className="size-3.5" />
-            上一页
-          </Button>
-          <span className="text-ui-sm text-foreground-subtle">
-            {data.page} / {data.pageCount}
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={data.page >= data.pageCount}
-            onClick={() => onPageChange(data.page + 1)}
-          >
-            下一页
-            <ChevronRight className="size-3.5" />
-          </Button>
-        </div>
-      ) : null}
-    </>
+    <div>
+      {grouped.map(([day, items]) => (
+        <section key={day} aria-label={day}>
+          <DayHeader
+            day={day}
+            today={today}
+            count={day === today && !data.filters.q ? data.todayCount : null}
+          />
+          <ol className="hs-lg:pt-1">
+            {items.map((item) => (
+              <TimelineSlot key={item.id} at={item.timelineAt ?? item.publishedAt}>
+                <FeedCard
+                  item={item}
+                  group={item.group}
+                  developments={item.developments ?? []}
+                  read={readIds?.has(item.id) ?? false}
+                  favorite={favoriteIds?.has(item.id) ?? false}
+                  onToggleFavorite={onToggleFavorite}
+                  onOpen={onOpen}
+                  showTags
+                  tagTopics={data.tagTopics}
+                  at={item.timelineAt ?? item.publishedAt}
+                />
+              </TimelineSlot>
+            ))}
+          </ol>
+        </section>
+      ))}
+    </div>
   );
 }

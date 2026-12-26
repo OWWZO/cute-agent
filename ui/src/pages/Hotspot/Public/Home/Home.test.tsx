@@ -11,7 +11,7 @@ describe("Hotspot HomeContent", () => {
         <HomeContent data={timeline()} />
       </MemoryRouter>
     );
-    expect(html).toContain("正在升温");
+    expect(html).toContain("当前热点");
     expect(html).toContain("OpenAI 发布 GPT-5.2");
     expect(html).toContain("1 条进展");
     expect(html).toContain("另外 1 家也报道了");

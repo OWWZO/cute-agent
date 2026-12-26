@@ -1,49 +1,626 @@
-/* 热点公共站与热点后台的阅读字体与无障碍范围；主题色沿用全局 --apple-* 令牌。 */
+/*
+ * AI热点公开站与后台的设计系统：1:1 移植自 AIHOT 开源前端 app.css（MIT，见仓库 LICENSE），
+ * 作用域隔离在 .hotspot-scope 内，不影响主聊天工作台的 Apple 风 token。
+ * Tailwind 工具类注册（text-ui-* 字号刻度、语义色、hs-* 变体与 hs-card 等工具）在
+ * global.css 的「Hotspot (AIHOT replica)」段；这里只放作用域内的 token 值与组件类。
+ * 品牌文字仍为「AI热点」，不搬 AIHOT 品牌名/域名。
+ */
 
-.hotspot-scope[data-hotspot-font="system"] {
-  --hotspot-reading-font: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei UI",
-    "Noto Sans CJK SC", sans-serif;
+.hotspot-scope {
+  /* Page widths follow the screen's shape. Lists fill the screen up to 21:9
+     and centre beyond it (32:9); reading pages fill a 16:9 screen and centre on wider ones. A browser
+     window is shorter than its screen (tabs, address bar), so a 16:9 screen gives a window of about 2:1
+     and a 21:9 screen one of about 2.7:1. 236px is the sidebar and the main area's padding. */
+  --page-max-wide: max(1200px, calc(270dvh - 236px));
+  --page-max-reading: max(1100px, calc(200dvh - 236px));
+  /* The phone shell (below lg): the top bar's height, which sticky headers inside pages sit below, and
+     side gutters that keep clear of the notch in landscape. The desktop shell has no top bar. */
+  --bar-h: 48px;
+  --gutter-l: max(16px, env(safe-area-inset-left));
+  --gutter-r: max(16px, env(safe-area-inset-right));
+  /* The "Prefer English?" bar (components/shell/EnglishHint.tsx): its foot, 12px above the phone's tab bar or 24px
+     above the window's foot on a desktop, and its height. While it shows, the root element carries
+     data-english-hint and --english-hint-cover is how far up from the window's foot it reaches, 0 otherwise, so a
+     page that keeps something at the foot (a fixed button, a layout that fits one screen) can keep clear of it. */
+  --english-hint-bottom: calc(62px + env(safe-area-inset-bottom));
+  --english-hint-h: 44px;
+  --english-hint-cover: 0px;
+  /* Motion lengths (lib/motion.ts holds the same numbers for scripts; tests/architecture.test.ts compares). */
+  --dur-feedback: 150ms;
+  --dur-move: 240ms;
+  --dur-travel: 400ms;
+  --dur-leave: 160ms;
+  --dur-leave-travel: 280ms;
+  /* A line traced in as a chart first shows. */
+  --dur-draw: 900ms;
+  /* A wait whose end is not known: the page-load line creeps on until the page has come. */
+  --dur-creep: 2400ms;
+  color-scheme: light;
+  --bg: #faf9f6;
+  --bg-sunk: #f3f3ef;
+  --bg-muted: #e9ede9;
+  /* Sunk fills: wells, pill tracks, search fields, quiet badges. */
+  --well: var(--bg-sunk);
+  --surface: #ffffff;
+  --surface-2: #fdfdfb;
+  --raised: #ffffff;
+  --sidebar: #fdfdfb;
+  --daybar: #f0f2ee;
+  --ink: #202a30;
+  --ink-2: #303c42;
+  --ink-3: #59656b;
+  --ink-4: #657176;
+  --line: #dfe4e1;
+  --line-strong: #d1d9d5;
+  --line-soft: #e9ede9;
+  --accent: #176b75;
+  --accent-ink: #145f68;
+  --accent-soft: rgba(23, 107, 117, 0.08);
+  --accent-softer: rgba(23, 107, 117, 0.05);
+  --accent-contrast: #ffffff;
+  --note: #526f72;
+  --hot: #b3402a;
+  --hot-soft: rgba(179, 64, 42, 0.08);
+  --amber: #b8873a;
+  --amber-ink: #7c5a24;
+  --amber-soft: rgba(184, 135, 58, 0.1);
+  --ok: #2f7d5c;
+  --ok-soft: rgba(47, 125, 92, 0.1);
+  --ok-ink: #2a6e51;
+  --rank-1: #b3402a;
+  --rank-2: #a3642f;
+  --rank-3: #96702e;
+  --rank-rest: #6b7684;
+  --hs-shadow-card: 0 1px 2px rgba(32, 42, 48, 0.025);
+  --hs-shadow-card-hover: 0 3px 12px rgba(32, 42, 48, 0.055);
+  --hs-shadow-soft: 0 4px 12px rgba(28, 39, 51, 0.06);
+  --hs-shadow-thumb: 0 1px 2px rgba(28, 39, 51, 0.1), 0 1px 1px rgba(28, 39, 51, 0.04);
+  --hs-shadow-pop: 0 12px 32px rgba(28, 39, 51, 0.12);
+  --prose-ink: #26323a;
+  --code-bg: #f6f7f4;
+  --code-keyword: #006d77;
+  --code-string: #2f6f44;
+  --code-number: #9a6700;
+  --code-title: #6f42c1;
+  --code-variable: #a13d10;
+  --code-meta: #b42348;
+  --selection: rgba(23, 107, 117, 0.16);
+
+  /* 与主站同名 token 在热点作用域内覆盖为 AIHOT 值（工具类读的是同名变量）。 */
+  --color-accent: var(--accent);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-surface: var(--surface);
+  --color-sidebar: var(--sidebar);
+  --text-ui-caption: 12px;
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --hotspot-font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  --hotspot-font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--hotspot-font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+  text-autospace: normal;
 }
 
-.hotspot-scope[data-hotspot-font="sans"] {
-  --hotspot-reading-font: var(--font-ui);
+@media (min-width: 700px) {
+  .hotspot-scope { --bar-h: 0px; --english-hint-bottom: max(24px, env(safe-area-inset-bottom)); }
+}
+
+.hotspot-scope[data-hotspot-theme="dark"] {
+  color-scheme: dark;
+  --bg: #13191c;
+  --bg-sunk: #182024;
+  --bg-muted: #202a2f;
+  --well: color-mix(in oklab, var(--bg-muted) 60%, transparent);
+  --surface: #1a2226;
+  --surface-2: #1d272b;
+  --raised: #202a2f;
+  --sidebar: #161e21;
+  --daybar: #182024;
+  --ink: #e7eceb;
+  --ink-2: #d2dada;
+  --ink-3: #a5b0b3;
+  --ink-4: #89979d;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.12);
+  --line-soft: rgba(255, 255, 255, 0.06);
+  --accent: #12ccd8;
+  --accent-ink: #2ce2e8;
+  --accent-soft: rgba(18, 204, 216, 0.12);
+  --accent-softer: rgba(18, 204, 216, 0.06);
+  --accent-contrast: #000000;
+  --note: #8fb8a8;
+  --hot: #d86a52;
+  --hot-soft: rgba(216, 106, 82, 0.12);
+  --amber: #d3b26a;
+  --amber-ink: #d3b26a;
+  --amber-soft: rgba(211, 178, 106, 0.12);
+  --ok: #5fc79a;
+  --ok-soft: rgba(95, 199, 154, 0.12);
+  --ok-ink: #7fd1ad;
+  --rank-1: #d86a52;
+  --rank-2: #d18a5e;
+  --rank-3: #d3b26a;
+  --rank-rest: #7b869a;
+  --hs-shadow-card: none;
+  --hs-shadow-card-hover: none;
+  --hs-shadow-soft: 0 6px 18px rgba(0, 0, 0, 0.35);
+  --hs-shadow-thumb: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --hs-shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.45);
+  --prose-ink: #d7dfdf;
+  --code-bg: #10151c;
+  --code-keyword: #78dce8;
+  --code-string: #a9dc76;
+  --code-number: #ffd866;
+  --code-title: #ab9df2;
+  --code-variable: #fc9867;
+  --code-meta: #ff6188;
+  --selection: rgba(18, 204, 216, 0.22);
 }
 
 .hotspot-scope[data-hotspot-font="serif"] {
-  --hotspot-reading-font: "Songti SC", "SimSun", "Noto Serif CJK SC", Georgia, serif;
+  --hotspot-font-sans: "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif;
 }
-
-.hotspot-scope {
-  font-family: var(--hotspot-reading-font, var(--font-ui));
+.hotspot-scope[data-hotspot-font="sans"] {
+  --hotspot-font-sans: var(--font-ui);
 }
-
-.hotspot-reading {
-  font-family: var(--hotspot-reading-font, var(--font-ui));
+.hotspot-scope input, .hotspot-scope textarea, .hotspot-scope code, .hotspot-scope pre, .hotspot-scope kbd, .hotspot-scope samp {
+  text-autospace: no-autospace;
 }
-
+.hotspot-scope ::selection { background: var(--selection); }
+.hotspot-scope :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 5px;
+}
+.hotspot-scope a { color: inherit; text-decoration: none; }
+.hotspot-scope button { cursor: pointer; }
+.hotspot-scope button:disabled { cursor: default; }
+.hotspot-scope :where(a, button, summary) {
+  transition-property: color, background-color, border-color, text-decoration-color, fill, stroke;
+  transition-duration: var(--dur-feedback);
+  transition-timing-function: var(--ease-out-quart);
+}
+.hotspot-scope img { max-width: 100%; }
 .hotspot-skip-link {
-  position: absolute;
-  left: -9999px;
-  top: 8px;
-  z-index: 100;
-  border-radius: 9999px;
-  background: var(--apple-accent);
-  color: var(--apple-inverse);
-  padding: 8px 16px;
-  font-size: 13px;
+  position: absolute; left: -9999px; top: 8px; z-index: 100;
+  border-radius: 9999px; background: var(--accent, #176b75); color: #fff;
+  padding: 8px 16px; font-size: 13px;
+}
+.hotspot-skip-link:focus { left: 16px; }
+
+@layer components {
+  .hotspot-scope .num {
+    font-variant-numeric: tabular-nums;
+  }
+  .hotspot-scope .mono {
+    font-family: var(--hotspot-font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .hotspot-scope .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    height: 1.625rem;
+    padding: 0 0.625rem;
+    border-radius: 9999px;
+    font-size: var(--text-ui-caption);
+    color: var(--ink-4);
+    background: var(--bg-sunk);
+    border: 1px solid var(--line-soft);
+    transition: color var(--dur-feedback) var(--ease-out-quart), background-color var(--dur-feedback) var(--ease-out-quart), border-color var(--dur-feedback) var(--ease-out-quart);
+  }
+  a.chip:hover {
+    color: var(--accent);
+    border-color: var(--line-strong);
+  }
+  /* Touch screens: a 44px tall hit area over the pill, its look unchanged; rows of chips keep 18px apart there (touch:gap-y-4.5). */
+  @media (hover: none) {
+    a.chip {
+      position: relative;
+    }
+    a.chip::before {
+      content: "";
+      position: absolute;
+      inset-inline: 0;
+      top: 50%;
+      height: 2.75rem;
+      transform: translateY(-50%);
+    }
+  }
+  .hotspot-scope .skeleton {
+    background: var(--bg-muted);
+    border-radius: var(--radius-control);
+    animation: skeleton-pulse 1.6s ease-in-out infinite;
+  }
+  /* Hide horizontal scrollbars on chip and tab rows that scroll on small screens. */
+  .hotspot-scope .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .hotspot-scope .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+  /* Quiet scrollbars for side columns that scroll on their own. */
+  .hotspot-scope .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+  /* <details> without the native marker (source lists, method notes). */
+  .hotspot-scope .disclosure > summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  .hotspot-scope .disclosure > summary::-webkit-details-marker {
+    display: none;
+  }
 }
 
-.hotspot-skip-link:focus {
-  left: 16px;
+/* Phone shell: a band that runs out to the screen's edges through the gutters (bars, day headers). */
+
+/* Cards are utilities so they take variants (lg:card: a card on desktop, a plain row on phones). */
+/* The well: a quiet sunk panel for what navigates or annotates rather than reads (the report's 报眼,
+   the hot lead's heat panel, notes on about and feedback). Radius is set where it is used. */
+/* A control that gives under the finger: it dips a little while pressed and its colours move at feedback speed. */
+/* A mark that turns as the thing it opens or sorts does (a chevron, a "+"), in step with Collapse and .disclosure. */
+/* Only where there is a pointer to rest: a tapped card on a touch screen would otherwise stay lifted. */
+
+/* ---------------------------------------------------------------------------
+   Motion. One language for the whole site; every change of state on screen takes one of these:
+   - Feedback (hover, press, a colour or tint, a swapped icon): --dur-feedback on --ease-out-quart, the
+     default of bare `transition` utilities. Readers do these over and over, so they are the quickest.
+   - A part of the page that appears, opens, closes or moves (a menu, a block that unfolds, a switch's
+     thumb, a notice): --dur-move on --ease-out-quart; leaving takes --dur-leave.
+   - A whole surface that travels (a sheet, a page on phones): --dur-travel on --ease-drawer, the curve iOS
+     moves its sheets on; leaving takes --dur-leave-travel.
+   - A confirmation (saved, sent, copied): one small pop on --ease-spring, never a loop.
+   What appears or leaves does it as a transition (components/ui/Presence.tsx), so reversing either midway turns
+   around from where it is instead of starting over. Only opacity, translate, scale and the collapse's row
+   height move; what a finger or the scroll drives follows it with no transition until it is let go.
+   --------------------------------------------------------------------------- */
+
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
 }
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes spin-slow {
+  to { transform: rotate(360deg); }
+}
+
+/* Content arriving into a list that is already there (new items, the next item of a ticker). */
+.hotspot-scope .animate-fade-up {
+  animation: fade-up var(--dur-move) var(--ease-out-quart) both;
+}
+
+/* Enter and leave (components/ui/Presence.tsx): each motion is a resting state and a hidden one, .fx-exit. A
+   shown element is inserted hidden and let go to rest; a removed one is sent back to hidden. The resting rule's
+   transition carries it in, .fx-exit's (shorter) carries it out. */
+/* Fade: overlays. */
+/* What is leaving no longer takes clicks: the page under it answers at once. */
+.hotspot-scope .fx-exit,
+.hotspot-scope .fx-exit * {
+  pointer-events: none !important;
+}
+.hotspot-scope .fx-fade { transition: opacity var(--dur-move) var(--ease-out-quart); }
+.hotspot-scope .fx-fade.fx-exit { opacity: 0; transition-duration: var(--dur-leave); }
+/* Pop: a menu or panel growing out of the control that opened it (its transform-origin points there). */
+.hotspot-scope .fx-pop { transition: opacity var(--dur-move) var(--ease-out-quart), scale var(--dur-move) var(--ease-out-quart); }
+.hotspot-scope .fx-pop.fx-exit { opacity: 0; scale: 0.96; transition-duration: var(--dur-leave); }
+/* Float: a small bar floating over the page (a hint, a toast), rising into place. */
+.hotspot-scope .fx-float { transition: opacity var(--dur-move) var(--ease-out-quart), translate var(--dur-move) var(--ease-out-quart); }
+.hotspot-scope .fx-float.fx-exit { opacity: 0; translate: 0 8px; transition-duration: var(--dur-leave); }
+/* Collapse: a block in the page opening to its height, pushing what follows down rather than jumping it. */
+.hotspot-scope .fx-collapse {
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--dur-move) var(--ease-out-quart), opacity var(--dur-move) var(--ease-out-quart);
+}
+.hotspot-scope .fx-collapse.fx-exit { grid-template-rows: 0fr; opacity: 0; transition-duration: var(--dur-leave); }
+/* Sheet: the page dims while the panel rides up from the bottom edge. */
+.hotspot-scope .fx-sheet > .sheet-backdrop { transition: opacity var(--dur-travel) var(--ease-drawer); }
+.hotspot-scope .fx-sheet > .sheet-panel { transition: translate var(--dur-travel) var(--ease-drawer), opacity var(--dur-move) var(--ease-out-quart), scale var(--dur-move) var(--ease-out-quart); }
+.hotspot-scope .fx-sheet.fx-exit > .sheet-backdrop { opacity: 0; transition-duration: var(--dur-leave-travel); }
+.hotspot-scope .fx-sheet.fx-exit > .sheet-panel { translate: 0 100%; transition-duration: var(--dur-leave-travel); }
+/* From sm a centred sheet (the share poster, the owner's confirmations) is a dialog: it grows in place. */
+@media (min-width: 641px) {
+  .hotspot-scope .fx-sheet.fx-exit > .sheet-panel.sheet-centered { translate: none; opacity: 0; scale: 0.96; transition-duration: var(--dur-leave); }
+  .hotspot-scope .fx-sheet.fx-exit:has(> .sheet-centered) > .sheet-backdrop { transition-duration: var(--dur-leave); }
+}
+/* The picture viewer (Lightbox.tsx): the backdrop fades while the picture grows out of the thumbnail it was
+   opened from and shrinks back into it; a step brings the next picture in from the side it was asked for. */
+.hotspot-scope .lightbox-stage { transform-origin: var(--lightbox-origin, 50% 50%); transition: opacity var(--dur-move) var(--ease-out-quart), scale var(--dur-move) var(--ease-out-quart); }
+.hotspot-scope .fx-exit > .lightbox-stage { opacity: 0; scale: 0.6; transition-duration: var(--dur-leave); }
+.hotspot-scope .lightbox-img { transition: opacity var(--dur-move) var(--ease-out-quart), translate var(--dur-move) var(--ease-out-quart); }
+/* A stepped-to picture's start; browsers without @starting-style show it in place. */
+@starting-style {
+  .hotspot-scope .lightbox-img.lightbox-step { opacity: 0; translate: var(--lightbox-from-x, 0) 0; }
+}
+
+/* Something happening now (trending, live heat): a dot whose halo breathes out slowly; one per region. Under
+   reduced motion the halo stays gone and the dot is still. */
+.hotspot-scope .live-dot {
+  position: relative;
+  display: inline-flex;
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: none;
+  border-radius: 9999px;
+  background: currentColor;
+}
+.hotspot-scope .live-dot::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: currentColor;
+  opacity: 0;
+  animation: live-dot 2.4s var(--ease-out-quart) infinite;
+}
+@keyframes live-dot {
+  0% { scale: 1; opacity: 0.4; }
+  70%, 100% { scale: 2.6; opacity: 0; }
+}
+
+/* One-off marks of a change: a swapped icon, a count or star that took the press, a confirmation, a line drawn. */
+@keyframes aihot-swap-in { from { opacity: 0; scale: 0.7; } }
+@keyframes aihot-bump { from { scale: 0.7; } }
+@keyframes aihot-pop-in { from { opacity: 0; scale: 0.6; } }
+@keyframes aihot-reveal { from { clip-path: inset(-12px 100% -12px -12px); } to { clip-path: inset(-12px -12px -12px -12px); } }
+@keyframes aihot-fade-in { from { opacity: 0; } }
+/* A swapped icon or label (copy → copied). */
+.anim-swap-in { animation: aihot-swap-in var(--dur-feedback) var(--ease-out-quart) both; }
+/* A mark that took the press (a star saved), and the one confirmation of a finished task (feedback sent). */
+.anim-bump { animation: aihot-bump var(--dur-move) var(--ease-spring) both; }
+.anim-pop-in { animation: aihot-pop-in var(--dur-travel) var(--ease-spring) both; }
+/* A drawing's line laid down once (a chart's curve); the one length outside the scale, as it is read, not felt. */
+.anim-reveal { animation: aihot-reveal var(--dur-draw) var(--ease-out-quart) both; }
+/* A fold closing (lib/disclosure.ts keeps it open until it has folded): its mark turns back, and what shows only
+   while it is open goes, with the fold rather than after it. Outside the layers, so it outranks group-open:. */
+details.disclosure[data-closing="1"] > summary .turn {
+  rotate: none;
+}
+details.disclosure[data-closing="1"] > summary .while-open {
+  display: none;
+}
+details.disclosure[data-closing="1"] > summary .while-closed {
+  display: inline;
+}
+
+/* Content replacing other content in place (a switched view, a chart's new range): it fades in where it is. */
+.hotspot-scope .anim-fade-in { animation: aihot-fade-in var(--dur-move) var(--ease-out-quart) both; }
+
+/* The theme switch cross-fades the whole document. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--dur-move);
+  animation-timing-function: var(--ease-out-quart);
+}
+
+/* Page changes (components/shell/transitions.ts sets data-vt): on phones a page opened from a link slides
+   in from the right over the one it came from, which drifts left; back reverses it. On desktops pages change
+   at once: readers move between them constantly from the sidebar, and the content is the news. */
+:root[data-vt]::view-transition-old(root),
+:root[data-vt]::view-transition-new(root) {
+  animation: none;
+}
+@media (max-width: 699px) {
+  :root[data-vt="push"]::view-transition-old(root) {
+    animation: aihot-page-out-left var(--dur-travel) var(--ease-drawer) both;
+  }
+  :root[data-vt="push"]::view-transition-new(root) {
+    animation: aihot-page-in-right var(--dur-travel) var(--ease-drawer) both;
+    box-shadow: -10px 0 28px rgba(0, 0, 0, 0.12);
+  }
+  :root[data-vt="back"]::view-transition-old(root) {
+    z-index: 1;
+    animation: aihot-page-out-right var(--dur-travel) var(--ease-drawer) both;
+    box-shadow: -10px 0 28px rgba(0, 0, 0, 0.12);
+  }
+  :root[data-vt="back"]::view-transition-new(root) {
+    animation: aihot-page-in-left var(--dur-travel) var(--ease-drawer) both;
+  }
+}
+@keyframes aihot-page-in-right { from { transform: translateX(100%); } }
+/* The page left behind dims a little as it drifts under the new one, and brightens as it comes back. */
+@keyframes aihot-page-out-left { to { transform: translateX(-28%); filter: brightness(0.94); } }
+@keyframes aihot-page-out-right { to { transform: translateX(100%); } }
+@keyframes aihot-page-in-left { from { transform: translateX(-28%); filter: brightness(0.94); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .hotspot-scope *,
-  .hotspot-scope *::before,
-  .hotspot-scope *::after {
+  .hotspot-scope *, .hotspot-scope *::before, .hotspot-scope *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    /* Nothing waits its turn either (a list's stagger, a drawing's late parts). */
+    animation-delay: 0s !important;
+    transition-delay: 0s !important;
     scroll-behavior: auto !important;
   }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Long-form reading (article bodies, reports, legal pages)
+   --------------------------------------------------------------------------- */
+/*
+ * Article text as Chinese magazines and news sites set it (16–17px
+ * at 1.63–1.88 in 680–730px): 17px on phones, 18px from xl in the 760px column, about 42 characters a
+ * line, at 1.8 with a little tracking; paragraphs a good breath apart.
+ */
+.hotspot-scope .prose {
+  color: var(--prose-ink);
+  font-size: var(--text-ui-subheading-sm);
+  line-height: 1.8;
+  letter-spacing: 0.012em;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 80rem) {
+  .hotspot-scope .prose { font-size: var(--text-ui-heading-sm); }
+}
+/* One gap between any two blocks, whatever they are; headings and figures adjust it below. Paragraphs
+   need no margin reset of their own (preflight has one): a `.prose p` rule outranked this one and left a
+   paragraph after a list, quote, code block or table with no gap at all. */
+.hotspot-scope .prose > * + * { margin-top: 1.2em; }
+.hotspot-scope .prose p + p { margin-top: 1.2em; }
+.hotspot-scope .prose h2, .prose h3, .prose h4, .prose h5 {
+  color: var(--ink);
+  font-weight: 650;
+  line-height: 1.4;
+  letter-spacing: 0;
+  scroll-margin-top: 88px;
+}
+.hotspot-scope .prose h2 { font-size: 1.26em; margin-top: 2.2em; }
+.hotspot-scope .prose h3 { font-size: 1.1em; margin-top: 1.8em; }
+.hotspot-scope .prose h4, .prose h5 { font-size: 1em; margin-top: 1.5em; }
+.hotspot-scope .prose :is(h2, h3, h4, h5) + * { margin-top: 0.7em; }
+.hotspot-scope .prose a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--dur-feedback) var(--ease-out-quart);
+}
+.hotspot-scope .prose a:hover { text-decoration-color: var(--accent); }
+.hotspot-scope .prose strong, .prose b { color: var(--ink); font-weight: 650; }
+.hotspot-scope .prose ul, .prose ol { padding-left: 1.4em; }
+.hotspot-scope .prose ul { list-style: disc; }
+.hotspot-scope .prose ol { list-style: decimal; }
+.hotspot-scope .prose li + li { margin-top: 0.35em; }
+.hotspot-scope .prose li::marker { color: var(--ink-4); }
+.hotspot-scope .prose blockquote {
+  border-left: 3px solid var(--line-strong);
+  padding: 0.1em 0 0.1em 1em;
+  color: var(--ink-3);
+}
+.hotspot-scope .prose img, .prose video {
+  border-radius: var(--radius-tile);
+  margin-inline: auto;
+  height: auto;
+  background: var(--bg-sunk);
+}
+.hotspot-scope .prose figure { margin: 1.5em 0; }
+.hotspot-scope .prose figcaption { font-size: var(--text-ui-label); color: var(--ink-4); text-align: center; margin-top: 0.6em; }
+.hotspot-scope .prose figcaption > :is(b, strong):first-child { margin-right: 0.5em; }
+/* A figure whose picture did not come through and that is left with only words (a chart's own
+   description, a panel of numbers) stands apart from the running text in a well. */
+.hotspot-scope .prose figure:not(:has(img, picture, video, table, pre, blockquote)):has(> :is(p, h3, h4, h5, ul, ol, dl)) {
+  padding: 0.9em 1.1em;
+  border-radius: var(--radius-panel);
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--line-soft);
+  color: var(--ink-2);
+  font-size: 0.88em;
+  line-height: 1.7;
+}
+.hotspot-scope .prose figure:not(:has(img, picture, video, table, pre, blockquote)) > * + * { margin-top: 0.5em; }
+.hotspot-scope .prose figure:not(:has(img, picture, video, table, pre, blockquote)) figcaption { text-align: left; }
+.hotspot-scope .prose code {
+  font-family: var(--hotspot-font-mono);
+  font-size: 0.86em;
+  background: var(--code-bg);
+  border: 1px solid var(--line-soft);
+  padding: 0.1em 0.35em;
+  border-radius: var(--radius-mark);
+}
+.hotspot-scope .prose pre {
+  position: relative;
+  font-family: var(--hotspot-font-mono);
+  font-size: var(--text-ui-label);
+  line-height: 1.65;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
+  padding: 0.9em 1em;
+  overflow-x: auto;
+}
+.hotspot-scope .prose pre code { background: none; border: 0; padding: 0; font-size: inherit; }
+/* Code blocks in article bodies get a head with the language and a copy button (features/item/ArticleBody). */
+.hotspot-scope .prose .code-block { margin-top: 1.2em; border: 1px solid var(--line); border-radius: var(--radius-tile); overflow: hidden; background: var(--code-bg); }
+.hotspot-scope .prose .code-block pre { margin: 0; border: 0; border-radius: 0; }
+.hotspot-scope .prose .code-block-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--line-soft); font-size: var(--text-ui-caption); line-height: 1.4; color: var(--ink-4); letter-spacing: 0; }
+.hotspot-scope .prose .code-block-copy { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-mark); background: var(--surface); color: var(--ink-3); font-size: var(--text-ui-caption); transition: color var(--dur-feedback) var(--ease-out-quart), border-color var(--dur-feedback) var(--ease-out-quart), scale var(--dur-feedback) var(--ease-out-quart); }
+.hotspot-scope .prose .code-block-copy:active { scale: 0.97; }
+.hotspot-scope .prose .code-block-copy:hover { color: var(--ink); border-color: var(--line-strong); }
+.hotspot-scope .prose .code-block-copy[data-status="copied"] { color: var(--ok-ink); }
+.hotspot-scope .prose .code-block-copy[data-status="error"] { color: var(--hot); }
+/* Touch screens: the copy button's hit area reaches 44px, from the head's top edge (the block clips above it) into the code's top padding. */
+@media (hover: none) {
+  .hotspot-scope .prose .code-block-copy { position: relative; }
+  .hotspot-scope .prose .code-block-copy::before { content: ""; position: absolute; inset: -7px 0 -13px; }
+}
+.hotspot-scope .prose .hljs-comment, .prose .hljs-quote { color: var(--ink-4); font-style: italic; }
+.hotspot-scope .prose .hljs-keyword, .prose .hljs-selector-tag, .prose .hljs-doctag, .prose .hljs-name { color: var(--code-keyword); }
+.hotspot-scope .prose .hljs-string, .prose .hljs-regexp, .prose .hljs-link, .prose .hljs-attribute, .prose .hljs-addition { color: var(--code-string); }
+.hotspot-scope .prose .hljs-number, .prose .hljs-literal, .prose .hljs-symbol, .prose .hljs-bullet { color: var(--code-number); }
+.hotspot-scope .prose .hljs-title, .prose .hljs-section, .prose .hljs-type, .prose .hljs-built_in { color: var(--code-title); }
+.hotspot-scope .prose .hljs-variable, .prose .hljs-template-variable, .prose .hljs-params, .prose .hljs-attr { color: var(--code-variable); }
+.hotspot-scope .prose .hljs-meta, .prose .hljs-deletion { color: var(--code-meta); }
+.hotspot-scope .prose img.zoomable { cursor: zoom-in; }
+/* Wide tables scroll sideways instead of squeezing their cells to a character a line (body text may
+   break anywhere; cells break between words, and keep room for a short word or number). */
+.hotspot-scope .prose table {
+  display: block;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  overflow-wrap: normal;
+  border-collapse: collapse;
+  font-size: var(--text-ui-body-sm);
+  line-height: 1.55;
+}
+.hotspot-scope .prose th, .prose td { border: 1px solid var(--line); padding: 0.5em 0.75em; text-align: left; min-width: 4.5em; overflow-wrap: break-word; }
+.hotspot-scope .prose th { background: var(--bg-sunk); font-weight: 600; }
+.hotspot-scope .prose hr { border: 0; border-top: 1px solid var(--line); margin: 2em 0; }
+
+/* A quoted post's words, set as the post's own text is (QuotedPost), at the quote box's size: its
+   original language under 原文 smaller and quieter. */
+.hotspot-scope .prose.prose-quote { font-size: var(--text-ui-body); line-height: 1.75; letter-spacing: 0; color: var(--ink-2); }
+.hotspot-scope .prose.prose-quote-original { font-size: var(--text-ui-body-sm); line-height: 1.7; letter-spacing: 0; color: var(--ink-3); }
+.hotspot-scope .prose:is(.prose-quote, .prose-quote-original) > * + * { margin-top: 0.75em; }
+
+/* Policy pages read smaller and quieter than article bodies, with numbered sections set apart. */
+.hotspot-scope .prose-compact {
+  font-size: var(--text-ui-body);
+  line-height: 1.85;
+  color: var(--ink-2);
+}
+@media (min-width: 80rem) {
+  .hotspot-scope .prose-compact { font-size: var(--text-ui-body-lg); line-height: 1.85; }
+}
+.hotspot-scope .prose-compact h2 {
+  font-size: var(--text-ui-heading-sm);
+  font-weight: 600;
+  margin-top: 2.2em;
+  padding-top: 1.4em;
+  border-top: 1px solid var(--line);
+}
+.hotspot-scope .prose-compact h3 {
+  font-size: var(--text-ui-body-lg);
+  margin-top: 1.6em;
+}
+.hotspot-scope .prose-compact table {
+  font-size: var(--text-ui-label);
+}
+.hotspot-scope .prose-compact td:first-child {
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Report pages read on a faintly toned paper in the light theme, lighter than the site's page ground;
+   the archive column is halfway between the site sidebar and white. */
+.hotspot-scope .hotspot-scope:not([data-hotspot-theme="dark"]):has(.report-shell) {
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface));
 }

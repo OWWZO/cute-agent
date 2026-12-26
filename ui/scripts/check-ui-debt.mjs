@@ -50,6 +50,10 @@ const SKIP_PATH = [
   "components/genui/GenUiModel3D.tsx",
   "lib/webElementPicker/",
   "lib/promptContexts/",
+  // 热点阅读站 1:1 复刻 AIHOT（2026-12-26 王要求）：作用域隔离的独立设计
+  // 系统，ring/backdrop-blur/半档间距是原版形态的一部分，不计入主界面债务。
+  "styles/hotspot.css",
+  "pages/Hotspot/",
 ];
 
 /**
@@ -232,6 +236,8 @@ export async function collectHalfSpacingDelta() {
       base,
       "--",
       "src",
+      ":(exclude)src/pages/Hotspot",
+      ":(exclude)src/styles/hotspot.css",
     ]);
     const delta = countHalfSpacingDelta(diff);
     const { stdout: untracked } = await git([
@@ -244,6 +250,7 @@ export async function collectHalfSpacingDelta() {
     for (const file of untracked.split("\n").filter(Boolean)) {
       if (!EXT.has(path.extname(file))) continue;
       if (file.endsWith(".test.ts") || file.endsWith(".test.tsx")) continue;
+      if (file.startsWith("src/pages/Hotspot/") || file === "src/styles/hotspot.css") continue;
       const text = await readFile(path.join(uiRoot, file), "utf8");
       delta.added += countMetricsInText(text).halfSpacing;
     }
