@@ -44,7 +44,8 @@ public final class ArticleIdentity {
         }
         String normalized = normalizeUrl(url, false);
         if (normalized != null) {
-            return "url:" + normalized;
+            String key = "url:" + normalized;
+            return key.length() <= 255 ? key : "urlh:" + sha256(normalized);
         }
         return "src:" + safe(sourceId) + ":" + sha256(safe(url) + "\u0001" + safe(title)).substring(0, 32);
     }

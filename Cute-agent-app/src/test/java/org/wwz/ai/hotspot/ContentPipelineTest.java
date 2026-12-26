@@ -93,6 +93,11 @@ public class ContentPipelineTest {
                 null, null, "s1", "title");
         String right = ArticleIdentity.identityKey("https://example.com/news/?a=1", null, null, "s2", "other");
         Assert.assertEquals(left, right);
+        String longUrl = "https://example.com/news/" + "a".repeat(300);
+        String longKey = ArticleIdentity.identityKey(longUrl, null, null, "s1", "title");
+        Assert.assertTrue(longKey.length() <= 255);
+        Assert.assertEquals(longKey, ArticleIdentity.identityKey(longUrl, null, null, "s2", "other"));
+        Assert.assertTrue(longKey.startsWith("urlh:"));
         Assert.assertEquals("x:12345", ArticleIdentity.identityKey(null, null, "12345", "s1", "t"));
         Assert.assertEquals("wechat:MzA1:sn123",
                 ArticleIdentity.identityKey("https://mp.weixin.qq.com/s?__biz=MzA1&sn=sn123&utm_source=x",
