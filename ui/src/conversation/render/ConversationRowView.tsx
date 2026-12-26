@@ -230,6 +230,7 @@ export const ConversationRowView = memo(function ConversationRowView({
             className="chat-markdown cute-markdown"
             sessionId={sessionId}
             messageId={row.assistantResponseId ?? row.rowId}
+            repairId={row.runId || row.assistantResponseId || row.rowId}
           />
         </div>
       );
@@ -249,6 +250,7 @@ export const ConversationRowView = memo(function ConversationRowView({
           artifactFiles={sessionArtifactFiles}
           sessionId={sessionId}
           messageId={row.assistantResponseId ?? row.rowId}
+          repairId={row.runId || row.assistantResponseId || row.rowId}
         />
       </div>
     );

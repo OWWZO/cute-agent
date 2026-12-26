@@ -7,7 +7,7 @@ import { demoToolSpecs } from "./demo-data";
  * it works without sending anything back to the assistant.
  *
  * 组件名以官方 GenUI 库为准（Stack / Card / CardHeader / TextContent / Tag / Form ...），
- * 官方没有的能力（SearchImage / Chart / Svg / Map / Grid / Pressable ...）来自扩展组。
+ * 官方没有的能力（Image / SearchImage / Chart / Svg / Map / Grid / Pressable ...）来自扩展组。
  */
 
 export const exampleShoppingList = `root = Stack([head, guests, items, copy], "column", "m")
@@ -20,12 +20,11 @@ items = Stack(@Each(amounts, "a", Pressable([Stack([Icon(@Includes($got, a.name)
 copy = Button("Copy list", @CopyToClipboard(@Join(@Each(amounts, "a", a.qty + " " + a.name), "\\n")), "secondary", "normal", "small")
 base = [{"name": "spaghetti", "qty": 400, "unit": " g"}, {"name": "tomatoes", "qty": 6, "unit": ""}, {"name": "parmesan", "qty": 80, "unit": " g"}]`;
 
-export const exampleTrip = `root = Stack([head, photos, facts, days, prefs], "column", "l")
+export const exampleTrip = `root = Stack([head, facts, days, prefs], "column", "l")
 $pace = "relaxed"
 head = CardHeader("Three days in Lisbon", "Hills, tiled facades and the Tagus: start in Alfama, give a day to Belém, then take the train to Sintra.")
-photos = Grid([SearchImage("Alfama Lisbon", 1.2), SearchImage("Belém Tower", 1.2), SearchImage("Pena Palace", 1.2)], 3, 140, 2)
 facts = Stack([Tag("Best in April to June"), Tag("Tram 28", null, "md", "info"), Tag("About €120 a day", null, "md", "success")], "row", "xs", "start", "start", true)
-days = Stack(@Each(plan, "d", Card([Stack([SearchImage(d.place, 1), Stack([TextContent("Day " + d.day + " · " + d.title, "small-heavy"), TextContent(d.text, "small")], "column", "xs")], "row", "m", "start")])), "column", "s")
+days = Stack(@Each(plan, "d", Card([TextContent("Day " + d.day + " · " + d.title, "small-heavy"), TextContent(d.text, "small")])), "column", "s")
 prefs = Card([CardHeader("Make it yours"), Form("trip", Buttons([Button("Plan my trip", @ToAssistant("Tailor my Lisbon trip"))]), [FormControl("Pace", RadioGroup("pace", [RadioItem("Relaxed", "Two sights a day", "relaxed"), RadioItem("Packed", "See everything", "packed")], "relaxed"))])], "sunk")
 plan = [{"day": 1, "title": "Alfama", "place": "São Jorge Castle", "text": "Climb to the castle, then lunch on grilled sardines."}, {"day": 2, "title": "Belém", "place": "Jerónimos Monastery", "text": "The monastery, the tower and pastéis de Belém."}, {"day": 3, "title": "Sintra", "place": "Pena Palace", "text": "Train from Rossio; book the palace for 9 AM."}]`;
 
@@ -47,13 +46,13 @@ charts = Grid([Card([CardHeader("Revenue by week"), Chart("line", @Bucket(rows, 
 top = Table([Col("Product", @Each(@Top(@GroupBy(rows, "product", "amount"), "value", 5), "p", p.key)), Col("Revenue", @Each(@Top(@GroupBy(rows, "product", "amount"), "value", 5), "p", p.value), "number")])`;
 
 const rules = [
-  "Compose the answer like a page, not a form letter: a CardHeader, a short TextContent, then blocks that show the content. SearchImage for every place, dish, product or thing that has a look (the app finds the photo, so never say you cannot show photos); Stack with direction \"row\" or Grid to set things side by side; Tag rows for quick facts; Card only to group a block; Popover for an aside.",
+  "Compose the answer like a page, not a form letter: a CardHeader, a short TextContent, then blocks that show the content. Use Image or SearchImage only with a real http(s) image URL provided by the user or a tool; never invent a URL and never claim an image will be searched automatically. Stack with direction \"row\" or Grid to set things side by side; Tag rows for quick facts; Card only to group a block; Popover for an aside.",
   "Layout is Stack (flex): Stack(children, direction, gap, align, justify, wrap). A wrapping row is Stack([...], \"row\", \"s\", \"start\", \"start\", true) — \"wrap\" is the 6th argument, never align. Use Card instead of Stack when the block needs a surface. Never nest a Card inside a Card to fake spacing.",
   "Positional args: wrap is Stack's 6th arg (Stack([...], \"row\", \"s\", \"start\", \"start\", true)); Polyline(points,stroke,width,fill,opacity); Polygon(points,fill,stroke,width,opacity); width is never fill.",
   "Text at page level is CardHeader (title, subtitle) or TextContent (text, size: small | default | large | small-heavy | large-heavy). Text, BoldText, IconText and MetricIndicatorInline are inline pieces that belong inside card items, not directly in root.",
-  "A photo beside text is a media row: Stack([SearchImage(query, 1.33), Stack([TextContent(title, \"small-heavy\"), Stack([Tag(...)], \"row\", \"xs\", \"start\", \"start\", true), TextContent(body, \"small\")], \"column\", \"xs\")], \"row\", \"m\", \"start\"). The app keeps the photo to a third of the row and top-aligns the text. Facts are Tags, never Buttons or boxed pills.",
-  "Every SearchImage query names the exact subject the user will recognise (\"flat-pack bookshelf assembly\", \"Sonoma Plaza\"), never a generic scene. If no photo would show the subject, use no image.",
-  "Keep cards compact and scannable: CardHeader inside a Card, TextContent \"small\" for the body, at most one short paragraph, then facts as Tags or EntityList rows. Don't write bold-lead paragraphs like \"**Weekend rhythm:** ...\" or long prose in a card. Cards side by side in a Grid share the same blocks in the same order and the same SearchImage aspect ratio, so they line up.",
+  "A photo beside text is a media row: Stack([Image(src, alt, 1.33), Stack([TextContent(title, \"small-heavy\"), Stack([Tag(...)], \"row\", \"xs\", \"start\", \"start\", true), TextContent(body, \"small\")], \"column\", \"xs\")], \"row\", \"m\", \"start\"), where src is a real image URL from the user or a tool. The app keeps the photo to a third of the row and top-aligns the text. Facts are Tags, never Buttons or boxed pills.",
+  "Do not create an Image or SearchImage when no real image URL is available. SearchImage never searches; it only displays a ready src. If no image would show the subject, use text or another block instead.",
+  "Keep cards compact and scannable: CardHeader inside a Card, TextContent \"small\" for the body, at most one short paragraph, then facts as Tags or EntityList rows. Don't write bold-lead paragraphs like \"**Weekend rhythm:** ...\" or long prose in a card. Cards side by side in a Grid share the same blocks in the same order and the same Image aspect ratio, so they line up.",
   "Write Card([...], \"sunk\") when a block should read as a card — a plain Card draws no surface, so its content looks like loose text on the page. Never start an InlineHeader or CardHeader title with \"1. \": markdown eats the number; number with TextContent or Steps.",
   "Answer with a working tool whenever the request involves numbers, choices, lists, steps, a game or something to explore: keep inputs and lists in $variables, compute everything shown from them with expressions and @functions, and change them with @Set. The page must work on its own, without another message.",
   "Use @ToAssistant only for what the page cannot compute: a Form's submit Button, or a new request (\"Plan another day\"). Its message is short and first person, like the user typing it (\"Help me choose a bike\"); the form values travel with it, so never repeat them in the message.",
@@ -70,7 +69,7 @@ const rules = [
   "Dates relative to now (today, this week, next month) start from @Today(), never a fixed date. <, >, <= and >= compare numbers only, so order two dates with @DaysBetween(a, b) > 0.",
   "To change a page from an earlier answer, keep its $variable names and start them from that answer's \"context and form values\", so what the user typed, added or ticked carries over.",
   "Read a number input for a count or amount through @Default and @Clamp with a sensible minimum, e.g. @Clamp(@Default($people, 1), 1, 50), so 0, empty or negative cannot divide by zero or zero out the page.",
-  "Answer a plain knowledge or safety question with Markdown text, adding a SearchImage or a Popover only where it helps.",
+  "Answer a plain knowledge or safety question with Markdown text, adding an Image only when a real URL is available, or a Popover where it helps.",
 ];
 
 /** The chat prompt: no tools, $variables and functions. */
@@ -79,7 +78,7 @@ export const promptOptions: PromptOptions = {
   additionalRules: rules,
   examples: [
     `Example 1: A guest stepper that rescales a shopping list, with a checklist and a copy button:\n\n${exampleShoppingList}`,
-    `Example 2: A composed trip answer: photos, facts, day rows and a short form:\n\n${exampleTrip}`,
+    `Example 2: A composed trip answer: facts, day cards and a short form:\n\n${exampleTrip}`,
     `Example 3: Step-by-step instructions with a drawing for each step, driven by $step:\n\n${exampleSteps}`,
   ],
 };

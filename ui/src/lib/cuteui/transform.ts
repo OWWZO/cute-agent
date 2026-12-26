@@ -8,8 +8,8 @@ export type TransformResult =
 const SUCRASE_OPTIONS: Options = {
   transforms: ['jsx'],
   jsxRuntime: 'classic',
-  jsxPragma: 'h',
-  jsxFragmentPragma: 'Fragment',
+  jsxPragma: 'globalThis.h',
+  jsxFragmentPragma: 'globalThis.Fragment',
   production: true,
   filePath: 'cute-ui.jsx',
 };

@@ -10,7 +10,7 @@
       3. 用「模块 target/classes + 依赖 jar」启动，不打包 jar
 
     依赖 classpath 缓存在 scripts/.classpath.txt；文件缺失、POM 更新或
-    缓存中的依赖文件不存在时会自动重建。
+    缓存中的依赖文件不存在时会自动重新解析，不安装工程模块。
 #>
 
 $ErrorActionPreference = 'Stop'
@@ -124,9 +124,7 @@ if (-not $cpStale) {
 }
 
 if ($cpStale) {
-    Write-Ok '依赖清单缺失或已过期，安装工程模块并解析 classpath ...'
-    Invoke-MavenWithFallback -FailureMessage '[错误] 安装工程模块失败。' `
-        -MavenArgs @('-pl', 'Cute-agent-app', '-am', 'install', '-Dmaven.test.skip=true')
+    Write-Ok '依赖清单缺失或已过期，重新解析 classpath ...'
     Remove-Item -LiteralPath $CpCache -Force -ErrorAction SilentlyContinue
     # test scope：snakeyaml 通过它引入，runtime scope 会让 Spring 读不了 application.yml。
     # 输出必须是绝对路径，相对路径会落到模块目录下。

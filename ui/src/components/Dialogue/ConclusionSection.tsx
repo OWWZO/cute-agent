@@ -15,6 +15,8 @@ function ConclusionSectionInner(props: {
   streaming?: boolean;
   sessionId: string;
   messageId: string;
+  /** 修复意图的稳定身份；实时生成与历史回放都使用 runId/requestId。 */
+  repairId?: string;
   /** 终答行声明的产物路径（`$$$` 段）。 */
   artifactKeys: string[];
   changeFile?: CHAT.OpenFileHandler;
@@ -29,6 +31,7 @@ function ConclusionSectionInner(props: {
   streaming = false,
   sessionId,
   messageId,
+  repairId,
   artifactKeys,
   changeFile,
   sessionArtifactFiles,
@@ -65,6 +68,7 @@ function ConclusionSectionInner(props: {
             className="chat-markdown conclusion-markdown cute-markdown"
             sessionId={sessionId}
             messageId={messageId}
+            repairId={repairId}
           />
         </MessageContent>
         {!streaming && (summaryText || onReview || onReplay) ? (

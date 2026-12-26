@@ -58,7 +58,7 @@ export default function ReportArchive() {
       ) : (
         <div className="@container">
           <header className="pt-5 hs-lg:pt-0">
-            <div className="flex items-center justify-between gap-4 text-ui-caption text-ink-4">
+            <div className="flex items-center justify-between gap-4 text-ui-caption text-foreground-subtle">
               <span>{l("AI热点 · 日报", "AI Hot · Daily")}</span>
               <span>
                 {english ? (
@@ -76,7 +76,7 @@ export default function ReportArchive() {
               <h1 id="report-start" className="scroll-mt-[calc(var(--bar-h)+1.5rem)]">
                 <span className="sr-only">{l("日报合订本", "Daily archive")}</span>
               </h1>
-              <Nameplate which="archive" className="block text-[50px] @min-[520px]:text-[70px] @min-[880px]:text-[98px]" />
+              <Nameplate which="archive" className="block text-display-2xl @min-[520px]:text-display-2xl @min-[880px]:text-display-2xl" />
             </div>
             <div aria-hidden="true" className="border-t border-line-strong" />
           </header>
@@ -89,19 +89,19 @@ export default function ReportArchive() {
                   {(e, cell) => (
                     <Link key={e.key} to={to(`/daily/${e.key}`)} className={`group flex gap-4 py-4 ${cell}`}>
                       <span className="flex w-9 shrink-0 flex-col items-center">
-                        <span className="num text-ui-heading-lg font-black leading-none tracking-[-0.03em] text-ink transition-colors group-hover:text-accent">
+                        <span className="num text-display-sm font-black leading-none  text-foreground transition-colors group-hover:text-action">
                           {e.key.slice(8, 10)}
                         </span>
-                        <span className="mt-1.5 text-ui-micro-8 leading-none text-ink-4">
+                        <span className="mt-1.5 text-ui-xs leading-none text-foreground-subtle">
                           {weekdayShort(e.key, english)}
                         </span>
                       </span>
                       <span className="min-w-0">
-                        <span className="block text-ui-body font-bold leading-[1.55] text-ink transition-colors group-hover:text-accent">
+                        <span className="block text-ui-lg font-bold leading-[1.55] text-foreground transition-colors group-hover:text-action">
                           {e.title ?? l(`日报 ${e.key}`, `Daily ${e.key}`)}
                         </span>
                         {!!e.count && (
-                          <span className="mt-1 block text-ui-caption text-ink-4">
+                          <span className="mt-1 block text-ui-caption text-foreground-subtle">
                             <span className="num">{e.count}</span> {entriesUnit(e.count, english)}
                           </span>
                         )}

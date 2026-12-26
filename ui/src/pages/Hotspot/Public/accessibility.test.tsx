@@ -38,15 +38,15 @@ describe("Hotspot public layout accessibility", () => {
     expect(html).toContain("我的");
   });
 
-  it("包含手机底部 TabBar 与响应式断点样式", () => {
+  it("包含手机底部 TabBar 与 Apple 响应式断点样式", () => {
     const html = renderLayout();
-    expect(html).toContain("fixed inset-x-0 bottom-0");
+    expect(html).toContain("hotspot-material");
     expect(html).toContain("hs-lg:hidden");
     expect(html).toContain("hs-wide:flex");
-    expect(html).toContain("w-[180px]");
+    expect(html).toContain("w-[224px]");
   });
 
-  it("深色主题和衬线字体只作用在热点作用域内", async () => {
+  it("深浅色跟随全局主题，衬线字体只作用在热点作用域内", async () => {
     const data = new Map<string, string>([
       ["hotspot:theme", "dark"],
       ["hotspot:font", "serif"],
@@ -76,7 +76,7 @@ describe("Hotspot public layout accessibility", () => {
       </MemoryRouter>
     );
     expect(html).toContain("hotspot-scope");
-    expect(html).toContain('data-hotspot-theme="dark"');
     expect(html).toContain('data-hotspot-font="serif"');
+    expect(html).not.toContain("data-hotspot-theme");
   });
 });

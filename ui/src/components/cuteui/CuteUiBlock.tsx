@@ -1,11 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dispatchCuteUiActions } from '@/lib/cuteui/bridge';
-import type { JsonValue, SandboxDiagnostic, ViewNode } from '@/lib/cuteui/protocol';
+import type {
+  JsonValue,
+  SandboxDiagnostic,
+  SandboxIntervalRequest,
+  SandboxQueryRequest,
+  ViewNode,
+} from '@/lib/cuteui/protocol';
 import { BlockController, BlockRuntimePool } from '@/lib/cuteui/runtime/block-runtime';
 import { createFrameCoalescer } from '@/lib/cuteui/runtime/frame-coalesce';
+import {
+  HostQueryClient,
+  hostQueryClient,
+} from '@/lib/cuteui/runtime/host-query';
 import { MessageRuntime } from '@/lib/cuteui/runtime/message-runtime';
 import { getSharedRuntimePool } from '@/lib/cuteui/runtime/shared-pool';
 import { ViewTree, collectViewDiagnostics } from './ViewTree';
+import { CuteUiPending } from './CuteUiPending';
 
 export interface CuteUiBlockProps {
   blockId: string;
@@ -13,11 +24,15 @@ export interface CuteUiBlockProps {
   code: string;
   sourceHash: string;
   final: boolean;
+  incomplete?: boolean;
+  stale?: boolean;
   pool?: BlockRuntimePool;
   runtime?: MessageRuntime;
+  queryClient?: HostQueryClient;
   sessionId?: string;
   messageId?: string;
   onDiagnostics?: (diagnostics: SandboxDiagnostic[]) => void;
+  onValidated?: (hash: string) => void;
 }
 
 let gestureSeq = 0;
@@ -35,11 +50,15 @@ export function CuteUiBlock({
   code,
   sourceHash,
   final,
+  incomplete = false,
+  stale = false,
   pool,
   runtime,
+  queryClient,
   sessionId,
   messageId,
   onDiagnostics,
+  onValidated,
 }: CuteUiBlockProps) {
   const fallbackRuntimeRef = useRef<MessageRuntime | null>(null);
   if (!runtime && !fallbackRuntimeRef.current) {
@@ -52,11 +71,37 @@ export function CuteUiBlock({
   sourceHashRef.current = sourceHash;
   const onDiagnosticsRef = useRef(onDiagnostics);
   onDiagnosticsRef.current = onDiagnostics;
+  const preview = !final;
+  const latestPublishRef = useRef({ code, sourceHash, preview });
+  latestPublishRef.current = { code, sourceHash, preview };
+  const publishedRef = useRef<{
+    code: string;
+    sourceHash: string;
+    preview: boolean;
+  } | null>(null);
+  const publishingRef = useRef(false);
+  const mountedRef = useRef(true);
 
-  const [view, setView] = useState<ViewNode | null>(null);
+  // 重挂时直接恢复 runtime 里已有的 view，第一帧就是渲染好的界面，
+  // 不先闪一帧占位。
+  const [view, setView] = useState<ViewNode | null>(
+    () => activeRuntime.controller(blockId).view,
+  );
   const [version, setVersion] = useState(0);
+  const [strictHash, setStrictHash] = useState<string | null>(null);
   const [runtimeDiagnostics, setRuntimeDiagnostics] = useState<SandboxDiagnostic[]>([]);
   const [actionDiagnostics, setActionDiagnostics] = useState<string[]>([]);
+  const [queryState, setQueryState] = useState<{
+    blockId: string;
+    items: SandboxQueryRequest[];
+  }>({ blockId: '', items: [] });
+  const [intervalState, setIntervalState] = useState<{
+    blockId: string;
+    items: SandboxIntervalRequest[];
+  }>({ blockId: '', items: [] });
+  const queryControllersRef = useRef(new Map<string, AbortController>());
+  const queryInFlightRef = useRef(new Map<string, Promise<void>>());
+  const queryAppliedRef = useRef(new Map<string, string>());
   const coalescerRef = useRef<ReturnType<
     typeof createFrameCoalescer<{
       handlerId: string;
@@ -67,9 +112,30 @@ export function CuteUiBlock({
 
   const sync = useCallback(() => {
     const controller: BlockController = runtimeRef.current.controller(blockId);
+    setStrictHash(controller.validatedSourceHash);
     setView(controller.view);
     setVersion(controller.version);
     setRuntimeDiagnostics(controller.diagnostics);
+    setQueryState((current) => {
+      const next = controller.queries;
+      if (
+        current.blockId === blockId &&
+        JSON.stringify(current.items) === JSON.stringify(next)
+      ) {
+        return current;
+      }
+      return { blockId, items: next };
+    });
+    setIntervalState((current) => {
+      const next = controller.intervals;
+      if (
+        current.blockId === blockId &&
+        JSON.stringify(current.items) === JSON.stringify(next)
+      ) {
+        return current;
+      }
+      return { blockId, items: next };
+    });
   }, [blockId]);
 
   const validationDiagnostics = useMemo<SandboxDiagnostic[]>(() => {
@@ -79,13 +145,18 @@ export function CuteUiBlock({
       phase: 'validate' as const,
       errorType: item.errorType,
       message: item.message,
-      sourceHash: sourceHashRef.current,
+      sourceHash: strictHash ?? '',
     }));
-  }, [view, blockId]);
+  }, [view, blockId, strictHash]);
 
   useEffect(() => {
-    onDiagnosticsRef.current?.([...runtimeDiagnostics, ...validationDiagnostics]);
-  }, [runtimeDiagnostics, validationDiagnostics]);
+    if (!final) return;
+    const current = [...runtimeDiagnostics, ...validationDiagnostics].filter(
+      (diagnostic) => diagnostic.sourceHash === sourceHash,
+    );
+    onDiagnosticsRef.current?.(current);
+    if (strictHash === sourceHash && current.length === 0) onValidated?.(sourceHash);
+  }, [final, sourceHash, strictHash, view, runtimeDiagnostics, validationDiagnostics, onValidated]);
 
   const runEvent = useCallback((
     handlerId: string,
@@ -133,16 +204,163 @@ export function CuteUiBlock({
   }, [runtime]);
 
   useEffect(() => {
-    let cancelled = false;
-    void activeRuntime.publish(blockId, code, sourceHash).then(() => {
-      if (!cancelled) sync();
-    });
+    mountedRef.current = true;
+    publishedRef.current = null;
+    for (const controller of queryControllersRef.current.values()) controller.abort();
+    queryControllersRef.current.clear();
+    queryInFlightRef.current.clear();
+    queryAppliedRef.current.clear();
     return () => {
-      cancelled = true;
+      mountedRef.current = false;
+      for (const controller of queryControllersRef.current.values()) controller.abort();
+      queryControllersRef.current.clear();
+      queryInFlightRef.current.clear();
+      queryAppliedRef.current.clear();
     };
-  }, [activeRuntime, blockId, code, sourceHash, sync]);
+  }, [activeRuntime, blockId]);
+
+  const pumpPublish = useCallback(() => {
+    if (publishingRef.current) return;
+    publishingRef.current = true;
+    void (async () => {
+      try {
+        while (mountedRef.current) {
+          const target = latestPublishRef.current;
+          const published = publishedRef.current;
+          if (
+            published &&
+            published.code === target.code &&
+            published.sourceHash === target.sourceHash &&
+            published.preview === target.preview
+          ) {
+            break;
+          }
+          await activeRuntime.publish(blockId, target.code, target.sourceHash, {
+            preview: target.preview,
+          });
+          publishedRef.current = target;
+          if (!mountedRef.current) break;
+          sync();
+        }
+      } catch {
+        // 传输层错误已由 BlockController 转成诊断，下一次代码更新会重新尝试发布。
+      } finally {
+        publishingRef.current = false;
+      }
+    })();
+  }, [activeRuntime, blockId, sync]);
+
+  useEffect(() => {
+    pumpPublish();
+  }, [code, sourceHash, preview, pumpPublish]);
 
   useEffect(() => () => coalescerRef.current?.cancel(), []);
+
+  const runHostQuery = useCallback(
+    (request: SandboxQueryRequest) => {
+      const existing = queryInFlightRef.current.get(request.key);
+      if (existing && !request.force) return;
+      if (existing) queryControllersRef.current.get(request.key)?.abort();
+
+      const controller = new AbortController();
+      const client = queryClient ?? hostQueryClient;
+      queryControllersRef.current.set(request.key, controller);
+      let task: Promise<void>;
+      task = client
+        .run(request, controller.signal)
+        .then(async (outcome) => {
+          if (!mountedRef.current || controller.signal.aborted) return;
+          const serialized = JSON.stringify(outcome);
+          if (queryAppliedRef.current.get(request.key) === serialized) return;
+          queryAppliedRef.current.set(request.key, serialized);
+          const applied = await runtimeRef.current.applyLocalShared(blockId, [
+            {
+              key: `__query:${request.key}`,
+              value: outcome as unknown as JsonValue,
+            },
+          ]);
+          if (applied && mountedRef.current) sync();
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (queryInFlightRef.current.get(request.key) === task) {
+            queryInFlightRef.current.delete(request.key);
+          }
+          if (queryControllersRef.current.get(request.key) === controller) {
+            queryControllersRef.current.delete(request.key);
+          }
+        });
+      queryInFlightRef.current.set(request.key, task);
+    },
+    [blockId, queryClient, sync],
+  );
+
+  const querySignature = JSON.stringify(queryState.blockId === blockId ? queryState.items : []);
+  useEffect(() => {
+    const current = JSON.parse(querySignature) as SandboxQueryRequest[];
+    if (!final) {
+      for (const controller of queryControllersRef.current.values()) controller.abort();
+      queryControllersRef.current.clear();
+      queryInFlightRef.current.clear();
+      return;
+    }
+    const activeKeys = new Set(current.map((request) => request.key));
+    for (const [key, controller] of queryControllersRef.current) {
+      if (activeKeys.has(key)) continue;
+      controller.abort();
+      queryControllersRef.current.delete(key);
+      queryInFlightRef.current.delete(key);
+      queryAppliedRef.current.delete(key);
+    }
+    current.forEach(runHostQuery);
+  }, [final, querySignature, runHostQuery]);
+
+  const dispatchIntervalTick = useCallback(
+    (handlerId: string) => {
+      void runtimeRef.current
+        .dispatch(blockId, handlerId, { tick: Date.now() }, sourceHashRef.current)
+        .then(() => {
+          if (mountedRef.current) sync();
+        });
+    },
+    [blockId, sync],
+  );
+
+  const intervalSignature = JSON.stringify(
+    intervalState.blockId === blockId ? intervalState.items : [],
+  );
+  useEffect(() => {
+    if (!final) return undefined;
+    const current = (JSON.parse(intervalSignature) as SandboxIntervalRequest[]).slice(0, 8);
+    if (current.length === 0) return undefined;
+    const timers: number[] = [];
+    const clear = () => {
+      timers.forEach((timer) => window.clearInterval(timer));
+      timers.length = 0;
+    };
+    const schedule = () => {
+      clear();
+      if (document.hidden) return;
+      current.forEach((request) => {
+        if (!request.enabled) return;
+        const delay = Math.min(
+          86_400_000,
+          Math.max(250, Number.isFinite(request.delayMs) ? Math.floor(request.delayMs) : 1000),
+        );
+        timers.push(
+          window.setInterval(() => {
+            if (!document.hidden) dispatchIntervalTick(request.id);
+          }, delay),
+        );
+      });
+    };
+    schedule();
+    document.addEventListener('visibilitychange', schedule);
+    return () => {
+      clear();
+      document.removeEventListener('visibilitychange', schedule);
+    };
+  }, [dispatchIntervalTick, final, intervalSignature]);
 
   const handleEvent = (
     handlerId: string,
@@ -156,12 +374,15 @@ export function CuteUiBlock({
     runEvent(handlerId, event, source);
   };
 
-  const diagnosticMessages = [...runtimeDiagnostics, ...validationDiagnostics].map(
-    (diagnostic) => diagnostic.message,
-  );
+  const diagnosticMessages = final
+    ? [...runtimeDiagnostics, ...validationDiagnostics]
+        .filter((diagnostic) => diagnostic.sourceHash === sourceHash)
+        .map((diagnostic) => diagnostic.message)
+    : [];
 
   if (!view) {
-    if (diagnosticMessages.length === 0 || !final) return null;
+    if (final && strictHash === sourceHash && diagnosticMessages.length === 0) return null;
+    if (diagnosticMessages.length === 0 || !final) return <CuteUiPending />;
     return (
       <div
         className="my-3 rounded-lg border border-warning-bd bg-warning-soft p-3 text-ui-sm text-warning"
@@ -172,10 +393,19 @@ export function CuteUiBlock({
       </div>
     );
   }
+  const rejected = stale || (final && diagnosticMessages.length > 0);
+  const phase = strictHash === sourceHash ? 'final' : 'checking';
   return (
-    <div className="cute-ui-block" data-cute-version={version}>
-      <ViewTree node={view} onEvent={handleEvent} />
-      {[...diagnosticMessages, ...actionDiagnostics].length > 0 ? (
+    <div
+      className="cute-ui-block"
+      data-cute-version={version}
+      data-cute-id={blockId}
+      data-cute-phase={rejected ? 'invalid' : final ? phase : 'preview'}
+    >
+      <div className="contents" inert={rejected || (final && strictHash !== sourceHash)}>
+        <ViewTree node={view} onEvent={rejected ? undefined : handleEvent} streaming={preview} incomplete={incomplete} />
+      </div>
+      {final && [...diagnosticMessages, ...actionDiagnostics].length > 0 ? (
         <details className="mt-2 px-1 text-xs text-chat-text-soft">
           <summary className="cursor-pointer select-none">界面诊断</summary>
           <div className="mt-1 whitespace-pre-wrap">

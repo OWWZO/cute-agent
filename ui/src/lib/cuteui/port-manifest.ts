@@ -18,11 +18,11 @@ export const SUBCOMPONENT_SHAPES: Record<string, string> = {
   SwitchItem: 'SwitchGroup.options 的元素形状',
   ChipItem: 'Chips.options 的元素形状',
   OptionCard: 'OptionCards.options 的元素形状',
-  SnippetCardItem: 'SnippetCardBlock.items 的元素形状',
-  OverviewCardItem: 'OverviewCardBlock.items 的元素形状',
-  ContextCardItem: 'ContextCardBlock.items 的元素形状',
-  CompositeCardItem: 'CompositeCardBlock.items 的元素形状',
-  VisualCardItem: 'VisualCardBlock.items 的元素形状',
+  SnippetCardItem: 'CardGrid(items, variant=snippet) 的元素形状',
+  OverviewCardItem: 'CardGrid(items, variant=overview) 的元素形状',
+  ContextCardItem: 'CardGrid(items, variant=context) 的元素形状',
+  CompositeCardItem: 'CardGrid(items, variant=composite) 的元素形状',
+  VisualCardItem: 'CardGrid(items, variant=visual) 的元素形状',
 };
 
 /** 旧库名 → JS 链路注册名；只改名，不是新组件。 */

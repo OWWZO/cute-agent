@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { z } from 'zod/v4';
+import { z, type ZodType } from 'zod/v4';
 
 /** 注册层传给组件实现的东西：校验后的 props、children、以及事件回发函数 */
 export interface ComponentView<P> {
@@ -21,6 +21,8 @@ export interface DefineComponentOptions<P extends Record<string, unknown>> {
   events?: string[];
   /** 可选的结构校验：children 数量不满足契约时返回问题描述 */
   checkChildren?: (childCount: number, props: P) => string[];
+  /** 可选的安全属性归一化：在校验与渲染前修正常见但等价的写法 */
+  normalizeProps?: (props: Record<string, unknown>) => Record<string, unknown>;
   /** 组件目录分组；同一批移植的组件共用，缺省归入「其他」 */
   group?: string;
   component: (view: ComponentView<P>) => ReactNode;
@@ -31,6 +33,7 @@ export interface RegisteredComponent {
   description: string;
   props: z.ZodType;
   events: string[];
+  normalizeProps?: (props: Record<string, unknown>) => Record<string, unknown>;
   checkChildren?: (childCount: number, props: Record<string, unknown>) => string[];
   /** 组件目录分组；缺省归入「其他」 */
   group?: string;
@@ -45,6 +48,7 @@ export function defineComponent<P extends Record<string, unknown>>(
     description: options.description,
     props: options.props,
     events: options.events ?? [],
+    normalizeProps: options.normalizeProps,
     checkChildren: options.checkChildren
       ? (childCount, props) =>
           options.checkChildren!(childCount, props as P)
@@ -69,25 +73,65 @@ export type ValidateResult =
 /** 组件注册表：既是渲染时的查找表，也是提示词组件目录的唯一数据源。 */
 export class ComponentRegistry {
   private components = new Map<string, RegisteredComponent>();
+  private aliases = new Map<string, RegisteredComponent>();
 
   register(component: RegisteredComponent): this {
     if (this.components.has(component.name)) {
       throw new Error(`组件重复注册: ${component.name}`);
     }
+    if (this.aliases.has(component.name)) {
+      throw new Error(`组件名与别名冲突: ${component.name}`);
+    }
     this.components.set(component.name, component);
     return this;
   }
 
+  /**
+   * 注册只用于渲染历史消息的隐藏别名：不进入组件目录和模型提示词，
+   * 但沙箱与视图树可以按旧标签名解析到新组件。
+   */
+  registerAlias(
+    alias: string,
+    target: RegisteredComponent,
+    options: {
+      normalizeProps?: (props: Record<string, unknown>) => Record<string, unknown>;
+      component?: RegisteredComponent['component'];
+      props?: ZodType;
+    } = {},
+  ): this {
+    if (this.components.has(alias) || this.aliases.has(alias)) {
+      throw new Error(`组件重复注册: ${alias}`);
+    }
+    const normalizeProps = options.normalizeProps
+      ? (props: Record<string, unknown>) =>
+          target.normalizeProps
+            ? target.normalizeProps(options.normalizeProps!(props))
+            : options.normalizeProps!(props)
+      : target.normalizeProps;
+    this.aliases.set(alias, {
+      ...target,
+      name: alias,
+      props: options.props ?? target.props,
+      normalizeProps,
+      component: options.component ?? target.component,
+    });
+    return this;
+  }
+
   get(name: string): RegisteredComponent | undefined {
-    return this.components.get(name);
+    return this.components.get(name) ?? this.aliases.get(name);
   }
 
   has(name: string): boolean {
-    return this.components.has(name);
+    return this.components.has(name) || this.aliases.has(name);
   }
 
   names(): string[] {
     return [...this.components.keys()];
+  }
+
+  aliasNames(): string[] {
+    return [...this.aliases.keys()];
   }
 
   list(): RegisteredComponent[] {
@@ -95,11 +139,12 @@ export class ComponentRegistry {
   }
 
   validate(name: string, props: Record<string, unknown>): ValidateResult {
-    const component = this.components.get(name);
+    const component = this.get(name);
     if (!component) {
       return { ok: false, issues: [`未知组件: ${name}`] };
     }
-    const parsed = component.props.safeParse(props);
+    const normalized = component.normalizeProps ? component.normalizeProps(props) : props;
+    const parsed = component.props.safeParse(normalized);
     if (parsed.success) {
       return { ok: true, value: parsed.data as Record<string, unknown> };
     }

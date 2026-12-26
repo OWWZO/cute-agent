@@ -14,6 +14,7 @@ describe('repairCuteUiSource', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -52,6 +53,60 @@ describe('repairCuteUiSource', () => {
     const result = await repairCuteUiSource('function Block(){}', []);
     expect(result.status).toBe('error');
     expect(result.message).toContain('offline');
+  });
+
+  it('waits past the backend repair timeout before aborting', async () => {
+    vi.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    fetchMock.mockImplementation((_url, init: RequestInit) => {
+      signal = init.signal ?? undefined;
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener(
+          'abort',
+          () => reject(signal?.reason),
+          { once: true },
+        );
+      });
+    });
+
+    const pending = repairCuteUiSource('function Block() { return 1; }', []);
+    await vi.advanceTimersByTimeAsync(35_000);
+    expect(signal?.aborted).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(35_000);
+    await expect(pending).resolves.toMatchObject({
+      status: 'error',
+      message: '修复请求超时',
+    });
+  });
+
+  it('deduplicates and caps diagnostics before asking the repair model', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ status: 'intent_ok', blocks: [] }),
+    });
+    const repeated = Array.from({ length: 132 }, () => ({
+      phase: 'validate' as const,
+      errorType: 'props',
+      message: 'Rect 校验失败: x: Invalid input: expected number, received string',
+    }));
+    const distinct = Array.from({ length: 40 }, (_, index) => ({
+      phase: 'validate' as const,
+      errorType: 'props',
+      message: `组件校验失败 ${index}`,
+    }));
+
+    await repairCuteUiSource('function Block() { return null; }', [
+      ...repeated,
+      ...distinct,
+    ]);
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.diagnostics).toHaveLength(32);
+    expect(body.diagnostics[0].message).toContain('Rect 校验失败');
+    expect(
+      new Set(body.diagnostics.map((item: { message: string }) => item.message)).size,
+    ).toBe(32);
   });
 
   it('coalesces identical repairs while they are in flight', async () => {
@@ -150,5 +205,31 @@ describe('repairCuteUiSource', () => {
     expect(String(fetchMock.mock.calls[0][0])).toContain(
       '/api/agent/cuteui/repair/intents?sessionId=session-1',
     );
+  });
+
+  it('times out a slow repair intent lookup after five seconds', async () => {
+    vi.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    fetchMock.mockImplementation((_url, init: RequestInit) => {
+      signal = init.signal ?? undefined;
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener(
+          'abort',
+          () => reject(signal?.reason),
+          { once: true },
+        );
+      });
+    });
+
+    const pending = loadCuteUiRepairIntents(
+      'session-1',
+      'req-1',
+      'a'.repeat(64),
+    );
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(signal?.aborted).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(pending).resolves.toEqual([]);
   });
 });

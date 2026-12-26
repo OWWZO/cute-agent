@@ -33,12 +33,11 @@ import java.util.concurrent.TimeoutException;
 @Slf4j
 public class CuteUiAutofixService {
 
-    public static final int MAX_SOURCE_CHARS = 32_768;
     private static final int MAX_DIAGNOSTICS = 8;
     private static final int MAX_FEEDBACK_CHARS = 1_000;
     private static final int MAX_CACHE_ENTRIES = 128;
     private static final int MAX_CONCURRENT_REPAIRS = 4;
-    private static final long DEFAULT_TIMEOUT_MS = 35_000L;
+    private static final long DEFAULT_TIMEOUT_MS = 60_000L;
 
     private final LlmCompletionPort completionPort;
     private final LlmModelCatalog modelCatalog;
@@ -87,9 +86,6 @@ public class CuteUiAutofixService {
         String program = StringUtils.defaultString(source).trim();
         if (program.isEmpty()) {
             return CuteUiRepairResult.error("源码为空");
-        }
-        if (program.length() > MAX_SOURCE_CHARS) {
-            return CuteUiRepairResult.error("源码超过 " + MAX_SOURCE_CHARS + " 字符");
         }
         if (completionPort == null || modelCatalog == null) {
             return CuteUiRepairResult.error("模型出站能力未装配");

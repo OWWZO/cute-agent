@@ -32,7 +32,7 @@ import {
 
 const keyOf = (c: ReportCitation) => c.itemId ?? c.sourceUrl ?? c.title ?? "";
 const anchorOf = (c: ReportCitation) => (c.itemId ? `r-${c.itemId}` : null);
-const LINK = "inline-flex min-h-7 items-center gap-0.5 font-medium transition-colors hover:text-accent";
+const LINK = "inline-flex min-h-7 items-center gap-0.5 font-normal transition-colors hover:text-action";
 const WITHDRAWN_ZH = "已撤回，不再展示正文与摘要";
 const WITHDRAWN_EN = "This item has been taken down or is now shown differently.";
 
@@ -55,15 +55,15 @@ function IssueDots({
   const grid = periodGrid(kind, reportKey, index, issueNumber, english);
   return (
     <div className={className}>
-      <div className="flex items-baseline justify-between text-ui-caption-sm text-ink-4">
-        <span className={`font-semibold text-ink-2 ${english ? "uppercase tracking-[0.08em]" : "tracking-[0.2em]"}`}>
+      <div className="flex items-baseline justify-between text-ui-xs text-foreground-subtle">
+        <span className={`font-semibold text-foreground ${english ? "uppercase tracking-[0.08em]" : "tracking-[0.2em]"}`}>
           {grid.title}
         </span>
         <span className="num">{grid.note}</span>
       </div>
       {grid.heads && (
         <div
-          className="mt-2 grid text-center text-ui-micro-7 leading-none text-ink-4"
+          className="mt-2 grid text-center text-ui-xs leading-none text-foreground-subtle"
           style={{ gridTemplateColumns: `repeat(${grid.columns}, minmax(0, 1fr))` }}
         >
           {grid.heads.map((h, i) => (
@@ -78,9 +78,9 @@ function IssueDots({
               aria-hidden="true"
               className={`block size-[7px] rounded-full ${
                 cell.state === "current"
-                  ? "bg-accent ring-2 ring-accent/30"
+                  ? "bg-action border-2 border-action-bd/30"
                   : cell.state === "issue"
-                    ? "bg-ink-3"
+                    ? "bg-foreground-subtle"
                     : cell.state === "none"
                       ? "bg-line-strong"
                       : "bg-transparent"
@@ -95,7 +95,7 @@ function IssueDots({
                 to={to(reportPath(kind, cell.key))}
                 title={cell.label}
                 aria-label={cell.label}
-                className={`${cellClass} rounded-full transition-colors hover:bg-bg-sunk`}
+                className={`${cellClass} rounded-full transition-colors hover:bg-surface-sunken`}
               >
                 {dot}
               </Link>
@@ -118,9 +118,9 @@ function Masthead({ report, index, quiet }: { report: ReportDetail; index: Archi
   const windowLabel = report.kind === "daily" ? dailyWindowLabel(report.windowStart, report.windowEnd, english) : null;
   return (
     <header className="pt-5 hs-lg:pt-0">
-      <div className="flex items-center justify-between gap-4 text-ui-caption text-ink-4">
+      <div className="flex items-center justify-between gap-4 text-ui-caption text-foreground-subtle">
         <span className="num">{dateLine(report.kind, report.key, english)}</span>
-        <span className={`hidden @min-[640px]:inline ${english ? "uppercase tracking-[0.08em]" : "tracking-[0.3em]"}`}>
+        <span className={`hidden @min-[640px]:inline ${english ? "uppercase tracking-[0.08em]" : "tracking-normal"}`}>
           {mottoLine(report.kind, english)}
         </span>
         <span>{editionLine(report.kind, english)}</span>
@@ -135,28 +135,28 @@ function Masthead({ report, index, quiet }: { report: ReportDetail; index: Archi
           </h1>
           <Nameplate
             which={report.kind}
-            className="block text-[44px] @min-[520px]:text-[58px] @min-[880px]:text-[74px] @min-[1040px]:text-[84px]"
+            className="block text-display-2xl @min-[520px]:text-display-2xl @min-[880px]:text-display-2xl @min-[1040px]:text-display-2xl"
           />
           <p
-            className={`mt-3 text-ui-caption-md text-ink-4 @min-[880px]:mt-4 @min-[880px]:text-ui-caption-lg ${
+            className={`mt-3 text-ui-xs text-foreground-subtle @min-[880px]:mt-4 @min-[880px]:text-ui-sm ${
               english ? "uppercase tracking-[0.08em]" : "tracking-[0.36em]"
             }`}
           >
             {imprintLine(report.kind, english)}
           </p>
-          {windowLabel && <p className="num mt-1.5 text-ui-caption text-ink-4">{windowLabel}</p>}
+          {windowLabel && <p className="num mt-1.5 text-ui-caption text-foreground-subtle">{windowLabel}</p>}
         </div>
         {/* 报眼: issue and date beside the nameplate, issue calendar on wider paper. */}
-        <div className="hs-well flex shrink-0 items-stretch rounded-panel">
+        <div className="hs-well flex shrink-0 items-stretch rounded-xl">
           <div className="flex w-[112px] flex-col items-center justify-center px-2 py-3 text-center @min-[880px]:w-[150px] @min-[880px]:py-4">
-            <span className={`text-ui-caption-sm text-ink-4 ${english ? "uppercase tracking-[0.08em]" : "tracking-[0.2em]"}`}>
+            <span className={`text-ui-xs text-foreground-subtle ${english ? "uppercase tracking-[0.08em]" : "tracking-[0.2em]"}`}>
               {l(`第 ${report.issueNumber} 期`, `Issue ${report.issueNumber}`)}
             </span>
-            <span className="num mt-2 whitespace-nowrap text-ui-display-5 font-black leading-[0.95] tracking-[-0.04em] text-ink @min-[880px]:text-ui-display-9">
+            <span className="num mt-2 whitespace-nowrap text-display-xl font-black leading-[0.95]  text-foreground @min-[880px]:text-display-4xl">
               {mark.figure}
             </span>
-            <span className="mt-2 text-ui-caption-md text-ink-2">{mark.top}</span>
-            <span className="text-ui-caption-md text-ink-4">{mark.bottom}</span>
+            <span className="mt-2 text-ui-xs text-foreground">{mark.top}</span>
+            <span className="text-ui-xs text-foreground-subtle">{mark.bottom}</span>
           </div>
           <IssueDots
             kind={report.kind}
@@ -174,13 +174,13 @@ function Masthead({ report, index, quiet }: { report: ReportDetail; index: Archi
         <div className="flex flex-wrap items-baseline gap-x-8 gap-y-1.5 border-y border-line-strong py-3">
           {metricItems(report.metrics, english).map((m) => (
             <span key={m.unit} className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
-              <span className="num text-ui-heading-lg-sm font-bold leading-none tracking-[-0.02em] text-ink @min-[880px]:text-ui-heading-lg">
+              <span className="num text-display-sm font-bold leading-none  text-foreground @min-[880px]:text-display-sm">
                 {formatCount(m.value, english)}
               </span>
-              <span className="text-ui-caption text-ink-4">{m.unit}</span>
+              <span className="text-ui-caption text-foreground-subtle">{m.unit}</span>
             </span>
           ))}
-          <span className="ml-auto whitespace-nowrap text-ui-caption text-ink-4">
+          <span className="ml-auto whitespace-nowrap text-ui-caption text-foreground-subtle">
             {l(`约 ${report.readingMinutes} 分钟读完`, `${report.readingMinutes} min read`)}
           </span>
         </div>
@@ -211,14 +211,14 @@ function Original({ c, className = "" }: { c: ReportCitation; className?: string
   );
   if (c.sourceUrl) {
     return (
-      <a href={c.sourceUrl} target="_blank" rel="noopener noreferrer" aria-label={label} className={`${LINK} text-ui-caption-lg text-ink-3 ${className}`}>
+      <a href={c.sourceUrl} target="_blank" rel="noopener noreferrer" aria-label={label} className={`${LINK} text-ui-sm text-foreground-subtle ${className}`}>
         {l("原文 ", "Original ")}
         <IconArrowUpRight size={12} />
       </a>
     );
   }
   return (
-    <Link to={to(`/items/${c.itemId}`)} aria-label={label} className={`${LINK} text-ui-caption-lg text-ink-3 ${className}`}>
+    <Link to={to(`/items/${c.itemId}`)} aria-label={label} className={`${LINK} text-ui-sm text-foreground-subtle ${className}`}>
       {l("站内阅读 ", "Read here ")}
       <IconArrowUpRight size={12} />
     </Link>
@@ -232,11 +232,11 @@ function Coverage({ c }: { c: ReportCitation }) {
     ? `Also covered by ${c.otherSources} other ${c.otherSources === 1 ? "source" : "sources"}`
     : `另外 ${c.otherSources} 家也报道了`;
   return c.storyId ? (
-    <Link to={to(`/story/${c.storyId}`)} className="shrink-0 text-ink-4 transition-colors hover:text-accent">
+    <Link to={to(`/story/${c.storyId}`)} className="shrink-0 text-foreground-subtle transition-colors hover:text-action">
       {text}
     </Link>
   ) : (
-    <span className="shrink-0 text-ink-4">{text}</span>
+    <span className="shrink-0 text-foreground-subtle">{text}</span>
   );
 }
 
@@ -244,16 +244,16 @@ function Story({ c, dated, className = "" }: { c: ReportCitation; dated: boolean
   const { english, l, to } = useShellSafe();
   return (
     <article id={anchorOf(c) ?? undefined} className={`flex min-w-0 scroll-mt-[calc(var(--bar-h)+1.5rem)] flex-col py-6 ${className}`}>
-      <div className="flex items-center gap-2 text-ui-caption text-ink-3">
+      <div className="flex items-center gap-2 text-ui-caption text-foreground-subtle">
         <Source c={c} />
         {c.available && <Coverage c={c} />}
-        {dated && c.publishedAt && <span className="num ml-auto shrink-0 text-ink-4">{shortDay(c.publishedAt, english)}</span>}
+        {dated && c.publishedAt && <span className="num ml-auto shrink-0 text-foreground-subtle">{shortDay(c.publishedAt, english)}</span>}
       </div>
       {c.available ? (
         <>
-          <h3 className="mt-3 text-ui-heading-md font-bold leading-[1.5] tracking-[-0.01em] text-ink [text-wrap:pretty] @min-[880px]:text-ui-heading">
+          <h3 className="mt-3 text-ui-xl font-bold leading-[1.5] tracking-[-0.01em] text-foreground [text-wrap:pretty] @min-[880px]:text-ui-xl">
             {c.itemId ? (
-              <Link to={to(`/items/${c.itemId}`)} className="transition-colors hover:text-accent">
+              <Link to={to(`/items/${c.itemId}`)} className="transition-colors hover:text-action">
                 {c.title}
               </Link>
             ) : (
@@ -261,14 +261,14 @@ function Story({ c, dated, className = "" }: { c: ReportCitation; dated: boolean
             )}
           </h3>
           {c.summary && (
-            <p className={`mt-2 line-clamp-4 text-ui-body leading-[1.85] text-ink-2 ${english ? "" : "@min-[560px]:text-justify"}`}>{c.summary}</p>
+            <p className={`mt-2 line-clamp-4 text-ui-lg leading-[1.85] text-foreground ${english ? "" : "@min-[560px]:text-justify"}`}>{c.summary}</p>
           )}
           <div className="mt-auto pt-3">
             <Original c={c} />
           </div>
         </>
       ) : (
-        <p className="mt-3 text-ui-body-sm leading-relaxed text-ink-4">
+        <p className="mt-3 text-ui-base leading-relaxed text-foreground-subtle">
           <span className="line-through">{c.title}</span> · {l(WITHDRAWN_ZH, WITHDRAWN_EN)}
         </p>
       )}
@@ -350,7 +350,7 @@ function LeadPicture({
   const shown = ratio >= 1.25 ? Math.min(2, Math.max(1.6, ratio)) : Math.max(0.8, ratio);
   return (
     <figure className={className}>
-      <div className="hs-well overflow-hidden rounded-panel" style={{ aspectRatio: shown }}>
+      <div className="hs-well overflow-hidden rounded-xl" style={{ aspectRatio: shown }}>
         <img
           src={cover.url}
           width={cover.width ?? undefined}
@@ -363,7 +363,7 @@ function LeadPicture({
         />
       </div>
       {cover.caption && (
-        <figcaption className="mt-2.5 line-clamp-2 text-ui-caption-lg leading-[1.6] text-ink-4">
+        <figcaption className="mt-2.5 line-clamp-2 text-ui-sm leading-[1.6] text-foreground-subtle">
           {l(`图 · ${cover.caption}`, `Image · ${cover.caption}`)}
         </figcaption>
       )}
@@ -376,7 +376,7 @@ function Overview({ text }: { text: string }) {
   return (
     <section aria-label={l("本期导读", "Overview")} className="border-b border-line py-7 @min-[880px]:py-9">
       <PaperKicker>{l("本期导读", "Overview")}</PaperKicker>
-      <p className={`mt-4 max-w-[46em] text-ui-body-xl leading-[1.9] text-ink-2 @min-[880px]:text-ui-subheading ${english ? "" : "@min-[560px]:text-justify"}`}>
+      <p className={`mt-4 max-w-[var(--container-reading)] text-ui-lg leading-[1.9] text-foreground @min-[880px]:text-ui-lg ${english ? "" : "@min-[560px]:text-justify"}`}>
         {text}
       </p>
     </section>
@@ -420,9 +420,9 @@ function FrontPage({
       >
         <PaperKicker>{byEvent ? l("头条", "Lead story") : l("本期导读", "Overview")}</PaperKicker>
         {cover && wide && <LeadPicture cover={cover} onError={() => setBroken(cover.url)} className="order-2 mt-5 @min-[560px]:order-1" />}
-        <h2 className="order-1 mt-4 text-ui-title-6 font-black leading-[1.28] tracking-[-0.03em] text-ink [text-wrap:balance] @min-[520px]:text-ui-display-4 @min-[560px]:order-2 @min-[1040px]:text-ui-display-7 @min-[1040px]:leading-[1.22]">
+        <h2 className="order-1 mt-4 text-display-md font-black leading-[1.28]  text-foreground [text-wrap:balance] @min-[520px]:text-display-xl @min-[560px]:order-2 @min-[1040px]:text-display-4xl @min-[1040px]:leading-[1.22]">
           {leadStory?.itemId ? (
-            <Link to={to(`/items/${leadStory.itemId}`)} className="transition-colors hover:text-accent">
+            <Link to={to(`/items/${leadStory.itemId}`)} className="transition-colors hover:text-action">
               {title}
             </Link>
           ) : (
@@ -432,7 +432,7 @@ function FrontPage({
         {dek && (
           <div className={cover && !wide ? "order-3 mt-6 grid gap-6 @min-[640px]:grid-cols-[minmax(0,1fr)_minmax(0,38%)] @min-[880px]:mt-7" : "order-3"}>
             <p
-              className={`text-ui-body-xl leading-[1.9] text-ink-2 @min-[880px]:text-ui-subheading ${
+              className={`text-ui-lg leading-[1.9] text-foreground @min-[880px]:text-ui-lg ${
                 cover && !wide ? "" : `mt-6 @min-[880px]:mt-7 ${english ? "" : "@min-[560px]:text-justify"}`
               }`}
             >
@@ -442,7 +442,7 @@ function FrontPage({
           </div>
         )}
         {leadStory && (
-          <div className="order-4 mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-ui-caption-lg text-ink-3">
+          <div className="order-4 mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-ui-sm text-foreground-subtle">
             <Source c={leadStory} size={18} />
             <Coverage c={leadStory} />
             <Original c={leadStory} />
@@ -460,8 +460,8 @@ function FrontPage({
                 if (!h.available) {
                   return (
                     <li key={keyOf(h)} className="flex gap-3.5 border-b border-line py-4">
-                      <span className="num w-6 shrink-0 text-ui-title-2 font-black leading-[0.95] tracking-[-0.03em] text-ink-4">{i + 1}</span>
-                      <span className="min-w-0 text-ui-label-lg leading-[1.55] text-ink-4">
+                      <span className="num w-6 shrink-0 text-display-sm font-black leading-[0.95]  text-foreground-subtle">{i + 1}</span>
+                      <span className="min-w-0 text-ui-caption leading-[1.55] text-foreground-subtle">
                         <span className="line-through">{h.title}</span>
                         <span className="mt-1 block text-ui-caption">{l(WITHDRAWN_ZH, WITHDRAWN_EN)}</span>
                       </span>
@@ -470,10 +470,10 @@ function FrontPage({
                 }
                 const inner = (
                   <>
-                    <span className="num w-6 shrink-0 text-ui-title-2 font-black leading-[0.95] tracking-[-0.03em] text-accent">{i + 1}</span>
+                    <span className="num w-6 shrink-0 text-display-sm font-black leading-[0.95]  text-action">{i + 1}</span>
                     <span className="min-w-0">
-                      <span className="block text-ui-body font-bold leading-[1.55] text-ink transition-colors group-hover:text-accent">{h.title}</span>
-                      <span className="mt-1.5 block truncate text-ui-caption text-ink-4">{h.sourceName}</span>
+                      <span className="block text-ui-lg font-bold leading-[1.55] text-foreground transition-colors group-hover:text-action">{h.title}</span>
+                      <span className="mt-1.5 block truncate text-ui-caption text-foreground-subtle">{h.sourceName}</span>
                     </span>
                   </>
                 );
@@ -507,10 +507,10 @@ function FrontPage({
             <ol className="mt-3">
               {index.map((p, i) => (
                 <li key={p.id}>
-                  <button type="button" onClick={() => jumpTo(p.id)} className="group flex w-full items-baseline gap-2 py-1.5 text-left text-ui-label-lg">
-                    <span className="num w-7 shrink-0 text-ui-body-sm font-bold text-ink">{pad(i + 1)}</span>
-                    <span className="min-w-0 flex-1 truncate text-ink-2 transition-colors group-hover:text-accent">{p.label}</span>
-                    <span className="num shrink-0 text-ui-caption text-ink-4">{p.n}</span>
+                  <button type="button" onClick={() => jumpTo(p.id)} className="group flex w-full items-baseline gap-2 py-1.5 text-left text-ui-caption">
+                    <span className="num w-7 shrink-0 text-ui-base font-bold text-foreground">{pad(i + 1)}</span>
+                    <span className="min-w-0 flex-1 truncate text-foreground transition-colors group-hover:text-action">{p.label}</span>
+                    <span className="num shrink-0 text-ui-caption text-foreground-subtle">{p.n}</span>
                   </button>
                 </li>
               ))}
@@ -525,11 +525,11 @@ function FrontPage({
 function QuietFront({ lead }: { lead: NonNullable<ReportDetail["lead"]> }) {
   return (
     <section className="pt-10 @min-[880px]:pt-16">
-      <h2 className="text-ui-title-6 font-black leading-[1.28] tracking-[-0.03em] text-ink [text-wrap:balance] @min-[520px]:text-ui-display-4 @min-[1040px]:text-ui-display-7 @min-[1040px]:leading-[1.22]">
+      <h2 className="text-display-md font-black leading-[1.28]  text-foreground [text-wrap:balance] @min-[520px]:text-display-xl @min-[1040px]:text-display-4xl @min-[1040px]:leading-[1.22]">
         {lead.title}
       </h2>
       {lead.leadParagraph && (
-        <p className="mt-6 max-w-[46em] text-ui-body-xl leading-[1.9] text-ink-2 @min-[880px]:mt-7 @min-[880px]:text-ui-subheading">{lead.leadParagraph}</p>
+        <p className="mt-6 max-w-[var(--container-reading)] text-ui-lg leading-[1.9] text-foreground @min-[880px]:mt-7 @min-[880px]:text-ui-lg">{lead.leadParagraph}</p>
       )}
     </section>
   );
@@ -541,9 +541,9 @@ export function SectionPage({ id, no, label, children }: { id: string; no?: numb
     <section id={id} aria-labelledby={`${id}-t`} className="scroll-mt-[calc(var(--bar-h)+1.5rem)] pt-12 @min-[880px]:pt-16">
       <header className="flex items-baseline gap-3 border-b border-line-strong pb-3 @min-[880px]:gap-4">
         {no !== undefined && (
-          <span className="num text-ui-title-2 font-black leading-none tracking-[-0.03em] text-accent @min-[880px]:text-ui-title-5">{pad(no)}</span>
+          <span className="num text-display-sm font-black leading-none  text-action @min-[880px]:text-display-md">{pad(no)}</span>
         )}
-        <h2 id={`${id}-t`} className="min-w-0 text-ui-heading-lg font-black leading-[1.25] tracking-[-0.02em] text-ink @min-[880px]:text-ui-title-4">
+        <h2 id={`${id}-t`} className="min-w-0 text-display-sm font-black leading-[1.25]  text-foreground @min-[880px]:text-display-sm">
           {label}
         </h2>
       </header>
@@ -561,12 +561,12 @@ function Neighbours({ report, index }: { report: ReportDetail; index: ArchiveEnt
     (english ? `AI Hot ${kindName(report.kind, true)} · ${key}` : `AI热点${kindName(report.kind, false)} · ${key}`);
   const cell = "group flex min-w-0 flex-col py-6";
   const title =
-    "mt-2.5 line-clamp-2 text-ui-body-lg font-bold leading-[1.5] text-ink transition-colors group-hover:text-accent @min-[880px]:text-ui-heading-sm";
+    "mt-2.5 line-clamp-2 text-ui-lg font-bold leading-[1.5] text-foreground transition-colors group-hover:text-action @min-[880px]:text-ui-xl";
   return (
     <nav aria-label={l("前后各期", "Previous and next issues")} className="mt-16 grid grid-cols-2 border-y border-line-strong">
       {report.prev ? (
         <Link to={to(reportPath(report.kind, report.prev))} className={`${cell} pr-5 @min-[880px]:pr-10`}>
-          <span className="inline-flex items-center gap-1 text-ui-caption text-ink-4">
+          <span className="inline-flex items-center gap-1 text-ui-caption text-foreground-subtle">
             <IconArrowLeft size={13} /> {neighbourLabel(report.kind, report.prev, "prev", english)}
           </span>
           <span className={title}>{titleOf(report.prev)}</span>
@@ -576,7 +576,7 @@ function Neighbours({ report, index }: { report: ReportDetail; index: ArchiveEnt
       )}
       {report.next ? (
         <Link to={to(reportPath(report.kind, report.next))} className={`${cell} items-end border-l border-line pl-5 text-right @min-[880px]:pl-10`}>
-          <span className="inline-flex items-center gap-1 text-ui-caption text-ink-4">
+          <span className="inline-flex items-center gap-1 text-ui-caption text-foreground-subtle">
             {neighbourLabel(report.kind, report.next, "next", english)} <IconArrowRight size={13} />
           </span>
           <span className={title}>{titleOf(report.next)}</span>
@@ -599,8 +599,8 @@ function History({ report, index }: { report: ReportDetail; index: ArchiveEntry[
         {others.map((e) => (
           <li key={e.key}>
             <Link to={to(reportPath(report.kind, e.key))} className="group flex items-baseline gap-4 border-b border-line py-3">
-              <span className="num w-[108px] shrink-0 text-ui-caption-lg text-ink-4">{reportDateLabel(report.kind, e.key, english)}</span>
-              <span className="min-w-0 flex-1 truncate text-ui-body-sm text-ink-2 transition-colors group-hover:text-accent">
+              <span className="num w-[108px] shrink-0 text-ui-sm text-foreground-subtle">{reportDateLabel(report.kind, e.key, english)}</span>
+              <span className="min-w-0 flex-1 truncate text-ui-base text-foreground transition-colors group-hover:text-action">
                 {e.title ?? (english ? `AI Hot ${kindName(report.kind, true)} · ${e.key}` : `AI热点${kindName(report.kind, false)} · ${e.key}`)}
               </span>
             </Link>
@@ -655,8 +655,8 @@ export default function ReportView({
       {pages.map((p, i) => (
         <SectionPage key={p.id} id={p.id} no={i + 1} label={p.label}>
           {p.summary && (
-            <p className={`border-b border-line py-5 text-ui-body-plus leading-[1.9] text-ink-2 ${english ? "" : "@min-[560px]:text-justify"}`}>
-              <span className="mr-2 font-semibold text-accent">{l("本版导读", "In this section")}</span>
+            <p className={`border-b border-line py-5 text-ui-base leading-[1.9] text-foreground ${english ? "" : "@min-[560px]:text-justify"}`}>
+              <span className="mr-2 font-semibold text-action">{l("本版导读", "In this section")}</span>
               {p.summary}
             </p>
           )}
@@ -668,22 +668,22 @@ export default function ReportView({
         <SectionPage id="s-flash" no={pages.length + 1} label={l("快讯", "Briefs")}>
           <ul className={`${COLUMNS} @min-[1040px]:columns-3`}>
             {report.flashes.map((f, i) => (
-              <li key={`${keyOf(f)}-${i}`} className="flex break-inside-avoid gap-2.5 border-b border-line py-3 text-ui-body-sm-plus leading-[1.65]">
-                <span className="mt-[9px] size-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+              <li key={`${keyOf(f)}-${i}`} className="flex break-inside-avoid gap-2.5 border-b border-line py-3 text-ui-base leading-[1.65]">
+                <span className="mt-[9px] size-1.5 shrink-0 rounded-full bg-action" aria-hidden="true" />
                 <span className="min-w-0">
                   {!f.available ? (
-                    <span className="text-ink-4">
+                    <span className="text-foreground-subtle">
                       <span className="line-through">{f.title}</span>
                       <span className="ml-2 text-ui-caption">{l(WITHDRAWN_ZH, WITHDRAWN_EN)}</span>
                     </span>
                   ) : f.itemId ? (
-                    <Link to={to(`/items/${f.itemId}`)} className="text-ink transition-colors hover:text-accent">
+                    <Link to={to(`/items/${f.itemId}`)} className="text-foreground transition-colors hover:text-action">
                       {f.title}
                     </Link>
                   ) : (
-                    <span className="text-ink">{f.title}</span>
+                    <span className="text-foreground">{f.title}</span>
                   )}
-                  {f.available && <span className="ml-2 text-ui-caption text-ink-4">{f.sourceName}</span>}
+                  {f.available && <span className="ml-2 text-ui-caption text-foreground-subtle">{f.sourceName}</span>}
                 </span>
               </li>
             ))}
@@ -694,19 +694,19 @@ export default function ReportView({
       <Neighbours report={report} index={index} />
       {!daily && <History report={report} index={index} />}
       <footer className="py-10 text-center">
-        <div className={`text-ui-label font-semibold text-ink-4 ${english ? "uppercase tracking-[0.08em]" : "tracking-[0.6em]"}`}>
+        <div className={`text-ui-caption font-semibold text-foreground-subtle ${english ? "uppercase tracking-[0.08em]" : "tracking-[0.6em]"}`}>
           {l("（本期完）", "— End of issue —")}
         </div>
-        <p className="mt-3 text-ui-caption text-ink-4">
+        <p className="mt-3 text-ui-caption text-foreground-subtle">
           {english
             ? `AI Hot ${kindName(kind, true)} is ${daily ? "compiled" : "summarized"} automatically from public reporting, with every item linked to its source · `
             : `AI热点${kindName(kind, false)}根据公开报道自动${daily ? "整理" : "汇总"}，每条都附原文 · `}
           {daily ? (
-            <Link to={to("/daily/archive")} className="font-medium text-ink-3 transition-colors hover:text-accent">
+            <Link to={to("/daily/archive")} className="font-normal text-foreground-subtle transition-colors hover:text-action">
               {l("日报合订本", "Daily archive")}
             </Link>
           ) : (
-            <button type="button" onClick={() => jumpTo("report-history")} className="font-medium text-ink-3 transition-colors hover:text-accent">
+            <button type="button" onClick={() => jumpTo("report-history")} className="font-normal text-foreground-subtle transition-colors hover:text-action">
               {l(`往期${kindName(kind, false)}`, "Past issues")}
             </button>
           )}

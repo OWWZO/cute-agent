@@ -4,8 +4,8 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-10
-verified_commit: 6368f7ef
+last_reviewed: 2026-12-26
+verified_commit: working-tree
 scope: openui + genui + autofix + repair api
 source_zread:
 supersedes:
@@ -59,6 +59,7 @@ superseded_by:
 
 - 官方 `genui-lib` 只注册 9 个图表（`BarChart`/`LineChart`/`AreaChart`/`RadarChart`/`HorizontalBarChart`/`PieChart`/`RadialChart`/`SingleStackedBarChart`/`ScatterChart`）。热力图、漏斗、日历热力图和三种迷你图只有 React 组件，扩展组按官方 props 写了薄包装；`SegmentedBar` 与官方 `SingleStackedBarChart` 是同一个组件，不重复注册。
 - `Chart(type, data, x?, series?)` 保留数值容错（`"1,234"`、`"45%"`、`"12.4万"`、全角数字）、series 纠偏和中文键兜底，内部渲染交给官方图表组件。
+- `SearchImage` 只展示已有 http(s) 图片 URL，不自动搜图；旧历史程序继续由 `spec-legacy.json` 的 query 签名解析，但只渲染占位。
 - 逐组件签名与说明见 `docs/reference/openui-component-catalog.md`，由 `spec.json` 生成。
 
 ### 历史消息兜底

@@ -1,8 +1,6 @@
 // Admin shell adapted from AIHOT routes/admin/module-layout.tsx (MIT).
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { ROUTES } from "@/router/routes";
-import "@/styles/hotspot.css";
-import { useResolvedHotspotTheme } from "../Public/ReadingControls";
 import { useHotspotReadingStore } from "../Public/readingStore";
 import { HotspotShellProvider } from "../Public/shell/context";
 import { IconChevronLeft } from "../Public/shell/icons";
@@ -22,7 +20,7 @@ function RingMark() {
       stroke="currentColor"
       strokeWidth={2.2}
       aria-hidden="true"
-      className="size-6 shrink-0 text-accent"
+      className="size-6 shrink-0 text-action"
     >
       <circle cx="12" cy="12" r="8.5" />
       <circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" />
@@ -31,22 +29,20 @@ function RingMark() {
 }
 
 export default function AdminLayout() {
-  const resolvedTheme = useResolvedHotspotTheme();
   const font = useHotspotReadingStore((state) => state.font);
   const brand = (
     <span className="flex items-center gap-2">
       <RingMark />
-      <span className="text-ui-body font-semibold text-ink">AI热点后台</span>
+      <span className="text-ui-lg font-semibold text-foreground">AI热点后台</span>
     </span>
   );
   return (
     <HotspotShellProvider>
       <div
-        className="hotspot-scope flex min-h-dvh bg-bg"
-        data-hotspot-theme={resolvedTheme}
+        className="flex min-h-dvh bg-background-alt text-foreground"
         data-hotspot-font={font}
       >
-        <aside className="sticky top-0 hidden h-dvh w-[216px] shrink-0 flex-col border-r border-line bg-bg-sunk/50 px-3 py-4 hs-lg:flex">
+        <aside className="sticky top-0 hidden h-dvh w-[216px] shrink-0 flex-col border-r border-line bg-fill-2 px-3 py-4 hs-lg:flex">
           <div className="mb-5 px-2">{brand}</div>
           <nav className="scrollbar-thin flex-1 space-y-0.5 overflow-y-auto" aria-label="后台导航">
             {TABS.map((tab) => (
@@ -54,10 +50,10 @@ export default function AdminLayout() {
                 key={tab.to}
                 to={tab.to}
                 className={({ isActive }) =>
-                  `block rounded-control px-3 py-[7px] text-ui-label-lg transition-colors ${
+                  `block rounded-sm px-3 py-[7px] text-ui-caption transition-colors ${
                     isActive
-                      ? "bg-surface font-medium text-ink shadow-sm ring-1 ring-line"
-                      : "text-ink-3 hover:text-ink"
+                      ? "bg-card font-normal text-foreground shadow-sm border border-line"
+                      : "text-foreground-subtle hover:text-foreground"
                   }`
                 }
               >
@@ -65,10 +61,10 @@ export default function AdminLayout() {
               </NavLink>
             ))}
           </nav>
-          <div className="mt-3 border-t border-line px-2 pt-3 text-ui-caption-lg">
+          <div className="mt-3 border-t border-line px-2 pt-3 text-ui-sm">
             <Link
               to={ROUTES.HOTSPOT}
-              className="inline-flex items-center gap-0.5 text-ink-4 transition-colors hover:text-ink-2"
+              className="inline-flex items-center gap-0.5 text-foreground-subtle transition-colors hover:text-foreground"
             >
               <IconChevronLeft size={13} />
               回到 AI热点
@@ -76,12 +72,12 @@ export default function AdminLayout() {
           </div>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur hs-lg:hidden">
+          <div className="sticky top-0 z-40 hotspot-material border-b border-line hs-lg:hidden">
             <div className="flex items-center gap-2 pl-4 pr-2">
               {brand}
               <Link
                 to={ROUTES.HOTSPOT}
-                className="ml-auto inline-flex min-h-11 items-center px-2 text-ui-label text-ink-3"
+                className="ml-auto inline-flex min-h-11 items-center px-2 text-ui-caption text-foreground-subtle"
               >
                 回到 AI热点
               </Link>
@@ -92,8 +88,8 @@ export default function AdminLayout() {
                   key={tab.to}
                   to={tab.to}
                   className={({ isActive }) =>
-                    `inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-ui-label ${
-                      isActive ? "bg-ink text-bg" : "text-ink-3"
+                    `inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-ui-caption ${
+                      isActive ? "bg-foreground text-background-alt" : "text-foreground-subtle"
                     }`
                   }
                 >

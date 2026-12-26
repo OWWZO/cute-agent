@@ -139,4 +139,37 @@ describe('MessageRuntime', () => {
     expect(updates.map((update) => update.blockId)).toEqual(['a']);
     expect(notified).toBe(0);
   });
+
+  it('applies host query results only to the target block', async () => {
+    const pool = new BlockRuntimePool(() => createInProcessTransport(), 6);
+    const runtime = new MessageRuntime(pool);
+    const queryBlock = compiled(`function Block() {
+  const query = useQuery('https://api.example.com/value');
+  return <Text>{query.loading ? 'loading' : String(query.data.value)}</Text>;
+}`);
+    const otherBlock = compiled(`function Block() {
+  const [value] = useValue('other', 'stable');
+  return <Text>{value}</Text>;
+}`);
+
+    await runtime.publish('query', queryBlock, 'hq');
+    await runtime.publish('other', otherBlock, 'ho');
+    const key = runtime.controller('query').queries[0].key;
+    let otherNotified = 0;
+    runtime.subscribe('other', () => {
+      otherNotified += 1;
+    });
+
+    const applied = await runtime.applyLocalShared('query', [
+      {
+        key: `__query:${key}`,
+        value: { status: 'success', data: { value: 42 }, httpStatus: 200 },
+      },
+    ]);
+
+    expect(applied?.blockId).toBe('query');
+    expect((runtime.controller('query').view as ViewNode).children).toEqual(['42']);
+    expect((runtime.controller('other').view as ViewNode).children).toEqual(['stable']);
+    expect(otherNotified).toBe(0);
+  });
 });

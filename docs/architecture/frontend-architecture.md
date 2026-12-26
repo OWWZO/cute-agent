@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-25
+last_reviewed: 2026-12-26
 verified_commit: working-tree
 scope: ui/src + services + hooks + timeline
 source_zread:
@@ -40,7 +40,7 @@ SSE、Agent 提交、文件下载、修复请求和 Task Review 请求直接读�
 
 - `ui/src/router/`：路由与登录守卫。
 - `ui/src/pages/`：页面级组合，主要是 `Home`、对外产品展示页 `Product`、`WorkspaceMRag`、`TaskReview`、管理页；精品对话管理状态已抽到 `ui/src/pages/Home/useFeaturedAdmin.ts`。
-- `ui/src/pages/Hotspot/Public/`：热点公开阅读站与 Agent 接入页，注册为匿名公开路由 `/hotspot/**`；`PublicLayout` 提供顶部导航、搜索入口、站点标识“AI热点”、移动端抽屉/底部导航、跳转链接与焦点管理，不套工作台侧栏。页面覆盖首页、全部动态、条目详情/原文、热点榜、事件归档/详情、日报/周报/月报、主题、收藏、反馈、关于/条款/隐私/更新日志/更多；`readingStore.ts`（Zustand + localStorage）保存 `hotspot:favorites`、`hotspot:read`、`hotspot:theme`、`hotspot:font`、`hotspot:recent-searches`、`hotspot:feedback-draft`，`ReadingControls.tsx` + `styles/hotspot.css` 只把深浅色和阅读字体作用在 `.hotspot-scope`（公共页与热点后台）；首页和全部动态接入只看未读、收藏、已读标记和最近搜索；`publicApi.ts`/`types.ts` 统一处理 Problem JSON、404/410、搜索 503 与反馈 multipart 提交，`seo.ts` 输出标题/描述/canonical/OG/Twitter/JSON-LD/robots 元数据。
+- `ui/src/pages/Hotspot/Public/`：热点公开阅读站与 Agent 接入页，注册为匿名公开路由 `/hotspot/**`。2026-12-27 已完成 Apple Design 统一重构，取代此前 1:1 复刻 AIHOT 的平行 token 系统：`PublicLayout` 提供 224px 毛玻璃侧栏（941–1175px 为 80px 图标栏、文章阅读页隐藏侧栏）、手机底部毛玻璃 TabBar、跳转链接与焦点管理，不套工作台侧栏；选中胶囊、`PillTabs` 分段滑块、下拉菜单、搜索浮层与底部 `Sheet` 全部走 `@/lib/motion` 的 `SPRING_*` 弹簧预设与 `AnimatePresence`（可中断、可中途反向），底部 Sheet 支持手柄拖拽关闭并带速度交接。视觉 token 不再自建色板，`styles/hotspot.css` 仅将布局尺寸、动效镜像与正文 `.prose` 样式锁在 `.hotspot-scope` 内，颜色/圆角/阴影统一消费全局 `--apple-*`；深浅色统一走 `lib/theme.ts`（`html.dark` + `cute:theme`），不再使用 `data-hotspot-theme`。桌面端支持 `⌘K` / `Ctrl+K` 唤起居中 Spotlight 毛玻璃搜索面板（最近搜索、热门主题、当前热点建议），点击桌面搜索框同样唤起；宽屏首页为左侧时间线卡片流 + 右侧吸顶「当前热点」双栏。页面覆盖首页、全部动态、条目详情/原文、热点榜、事件归档/详情、日报/周报/月报、主题、收藏、反馈、关于/条款/隐私/更新日志/更多；`readingStore.ts`（Zustand + localStorage）保存 `cute:theme`（明暗）、`hotspot:favorites`、`hotspot:read`、`hotspot:font`、`hotspot:recent-searches`、`hotspot:feedback-draft`；首页和全部动态接入只看未读、收藏、已读标记和最近搜索；`publicApi.ts`/`types.ts` 统一处理 Problem JSON、404/410、搜索 503 与反馈 multipart 提交，`seo.ts` 输出标题/描述/canonical/OG/Twitter/JSON-LD/robots 元数据。`pages/Hotspot/` 与 `styles/hotspot.css` 已取消 `check:tokens` / `check:debt` 豁免，与主工作台共用同一套 Apple token 与动效门禁。
 - `ui/src/pages/Hotspot/Admin/`：热点运营后台，注册在受保护路由 `/workspace/hotspot/**`，由 `ui/src/router/RequireAdmin.tsx` 校验 `ADMIN` 角色。`AdminLayout` 提供 Sources、Runs、Content、Settings 导航；`adminApi.ts` 复用现有 access token、401 刷新、`Response<T>` 解包与 401/403/409 错误提示。页面覆盖信源管理、运行队列诊断、内容全链路与人工纠正、预算/模型/通知/二维码设置。
 - `ui/src/pages/Home/ConversationSidebar.tsx`：工作台侧栏「工作空间」分组与收缩图标栏提供「AI热点」入口，点击跳转 `/hotspot`。
 - Home 的会话文件缓存、实时事件合并与 250ms 对账已抽到 `ui/src/pages/Home/useSessionWorkspaceFiles.ts`。
@@ -99,6 +99,8 @@ SSE、Agent 提交、文件下载、修复请求和 Task Review 请求直接读�
 - 侧栏按会话最近真实活动时间（服务端 `last_active_at`）倒序；同一时间戳保持服务端返回顺序。
 - 本地会话快照只覆盖标题、运行态、渠道身份等展示字段，不决定列表顺序。
 - 只打开或切换历史会话不会刷新活动时间，因此不改变位置；发送消息时本地先写入最新活动时间即时置顶，随后由服务端列表收敛。
+- canonical run 收口时，前端把终态写回本地会话快照，再合并服务端列表；这样即使服务端目录晚一拍，侧栏“运行中”计数也会立即归零，且滞后的 RUNNING 不会把已完成会话闪回运行中。
+- 同一终态还会通过 `BroadcastChannel` 的 `session-status` 消息直接广播给其它标签页，接收页立即 patch 最近会话行；服务端列表随后返回同一轮次的迟到 RUNNING 时会被终态保护挡住，真正的新一轮因 `runCount` 增加仍可回到运行中。
 - 回归保护：`ui/src/pages/Home/homeState.test.ts`。
 
 ### 行连接收口
@@ -143,7 +145,7 @@ SSE、Agent 提交、文件下载、修复请求和 Task Review 请求直接读�
 - 分页合并：更早页只按 `rowId` 合并，`seq/logEpoch/watermark` 仍以实时流为准；
   同一 rowId 以本地现有行为准，历史页不能把实时状态回退。重连快照仍只覆盖 tail，
   本地已加载的更早页会保留，避免用户刚翻出的历史突然消失。
-- 渲染结构：仍复用 `VirtualizedTurnList` 与流式尾行（运行中的最后一轮常驻挂载）；
+- 渲染结构：仍复用 `VirtualizedTurnList` 与尾部常驻区（最新一轮在收尾前后保持同一父节点，下一轮提交时才转为历史虚拟行）；
   单轮由
   `ConversationTurnView` 渲染，用户消息、附件、思考、工具、子 Agent、终答和
   撤销/复制/复盘动作都来自行 payload；`ConversationRow.payload` 在协议 3.0
@@ -366,20 +368,26 @@ sequence`，`RESYNC` 表示整目录重拉；后端按物理目录去重，同�
 ### JS 智能界面（cute-ui，施工中）
 
 - 助手正文的新围栏是 `cute-ui`，入口为 `CuteUiMarkdown`。它只切分新围栏；其余文本继续交给旧 Markdown/OpenUI 渲染器，因此旧消息仍可显示，旧 DSL 链路暂未删除。
-- 流式链路：围栏扫描 → 懒加载编译 Worker（Sucrase）→ QuickJS Worker（32MiB 堆 / 512KiB 栈 / 500ms）→ `ViewNode` 视图树 → 注册表 Zod 校验 → React 宿主组件。编译、运行、交互都在浏览器侧，后端不执行模型代码。
+- 流式链路：围栏扫描 → 懒加载编译 Worker（Sucrase）→ QuickJS Worker（32MiB 堆 / 512KiB 栈 / 500ms）→ `ViewNode` 视图树 → 注册表 Zod 校验 → React 宿主组件。编译、运行、交互都在浏览器侧，后端不执行模型代码。投影层的 `streaming` 必须由所有会话入口传给 `ConversationTurnView`：`SessionPane` 传 `projection.streaming`，主聊天页 `ChatView` 传 `mainProjection.streaming`。未闭合围栏按闭合节点 / 默认 30ms 尾随节流增量编译，可发布完整或部分完整子树（含 `cond ? (<Grid>…)` 三元分支在 `: null` 写出前先渲染已闭合子树）；补全不会替未写完的 hook 调用补 `useState()`。沙箱每次加载用独立函数作用域隔离顶层声明并先快照；流式 `preview` 对尚未流到的数据标识符用不可序列化的占位 Proxy 让静态骨架先显示，真实数据到达后只重建未交互的预览状态；空视图或异常回滚并保留上一版，中间残缺或坏片断不展示诊断、不触发修复。围栏定版后以 `preview: false` 重发一次严格执行，展示错误并按需进入 Autofix。
 - 同消息多块由 `MessageRuntime` 协调：`useValue` 变化广播给其它块，块身份由“消息身份 + 顺序号”组成，流式增长时不变。
-- 新版本试跑失败时，`SandboxSession` 恢复上一版 hook 状态和代码，`BlockController` 保留最后有效视图；LRU 淘汰前保存状态快照和上次有效代码，恢复后仍可交互。
+- `CompileScheduler` 允许同一围栏的追加流先展示已完成的在途编译，改写与定版隔离旧结果。未补全的 HtmlView 保留外部标题和局部占位，完整 HTML 只在加载完成后显示。常驻提示词要求首块先闭合标题和第一张卡片，长列表拆成多个独立围栏块（单消息最多 8 块），`HtmlView` 只用于独立游戏、画布或必须完整 HTML 的嵌入页。
+- `SearchImage` 只展示模型通过 `web_search(include_images: true)` 拿到的真实 http(s) 图片 URL，组件本身不请求搜索接口；旧消息里的 `query` 只显示占位，不进入自动搜图或 Autofix。
+- `useQuery` 由宿主 `runtime/host-query.ts` 代理外部公网 http(s) GET：统一处理协议/内网地址/凭据校验、默认不带 Cookie、超时、取消、并发与最小间隔限流、内存缓存和 1MB 响应上限；查询结果以 `__query:` 前缀只回灌当前块。`useInterval` 由宿主时钟按最小 250ms 调度并在隐藏页暂停，tick 是合成事件，不授予 `toAssistant` / `openUrl` / `copy` 的宿主动作。模型仍不能直接写 `fetch` 或定时器。
+- 交互组件统一采用“宿主组件 + 受控事件 + 宿主 rAF/Canvas”边界：新增图形画布、画板、3D/点云、关系图，实时图表、虚拟表格，CodeMirror 6 代码编辑、TipTap 富文本、dnd-kit 拖拽/看板、文件元数据选择、音频/视频/图片标注对比、树/时间线/Diff；`Map` 增加热力、路径和区域图层。高频指针、动画和滚动都留在宿主，不逐帧穿过 QuickJS；`HtmlView` 仍是完整 HTML 逃生口，不做半截流式。
+  - 新版本试跑失败时，`SandboxSession` 恢复上一版 hook 状态并用独立作用域重新加载最后有效代码，`BlockController` 保留最后有效视图；LRU 淘汰前保存状态快照、上次有效代码与 `preview` 标志，恢复后仍可交互。
+- 视图树新挂载节点在根元素上带 `cute-node-enter` 入场动画（`ViewTree` 克隆组件根元素加 class，不插 DOM 包裹层；错峰最多 6 档，尊重 `prefers-reduced-motion`）；已有节点更新不重挂载、不重放动画。
 - `Input` / `Textarea` 在中文输入法 composition 期间使用本地草稿，结束后才回沙箱；视图更新不会重建正在组字的 DOM 节点。
 - 宿主动作桥 `lib/cuteui/bridge.ts` 只允许用户事件触发 `toAssistant` / `openUrl` / `copy`，payload 上限 8KB，`openUrl` 仅 http/https。
-- 编译/运行时诊断可走新接口 `POST /api/agent/cuteui/repair`（默认开启，`CUTE_UI_REPAIR_ENABLED=false` 关闭），后端通过流式模型调用返回修复所需的全部 SEARCH/REPLACE 块，不限制块数；前端相同源码/诊断/反馈共享 single-flight 请求且最多同时 2 路，后端同 key 共享 in-flight 且最多同时 4 路模型调用；前端最多修 2 轮且总预算 45 秒，流式未定版时只显示“正在准备界面”，失败保留最后有效版或显示诊断与原始代码，不白屏。
-- 当前注册表 110 个组件；旧 OpenUI 的 111 个顶层名称由注册组件、`TextArea → Textarea` 改名和子组件形状清单覆盖。`pnpm cuteui:build` 生成三份目录并同步后端资源；切换前仍保留旧链路，默认不切换。
+- 编译/运行时诊断可走新接口 `POST /api/agent/cuteui/repair`（默认开启，`CUTE_UI_REPAIR_ENABLED=false` 关闭），后端通过流式模型调用返回修复所需的全部 SEARCH/REPLACE 块，不限制块数；前端相同源码/诊断/反馈共享 single-flight 请求且最多同时 2 路，后端同 key 共享 in-flight 且最多同时 4 路模型调用；前端单次等待 70 秒、最多修 2 轮且总预算 135 秒，后端单次模型调用硬超时 60 秒，流式未定版时只增量预览、不展示错误也不修复，定版后才显示诊断并按需 Autofix，失败保留最后有效版或显示诊断与原始代码，不白屏。
+- 当前注册表 121 个正式组件；旧 OpenUI 的 111 个顶层名称由正式组件、`TextArea → Textarea` 改名、历史消息用的隐藏别名和子组件形状清单覆盖。隐藏别名不进入模型目录和提示词。`pnpm cuteui:build` 生成三份目录并同步后端资源；切换前仍保留旧链路，默认不切换。
 - 施工期设置 `CUTE_UI_PROTOCOL=cuteui` 后提示词与 `get_ui_components` 目录一起切到 JS 协议；`get_ui_components` 也按会话提示词标记选择目录，避免会话串线。
-- 单块源码上限 32768 字符、单消息最多 8 个界面块；超出时降级提示，不执行超限块。
-- 修复意图按 `sessionId + messageId + 原始源码 SHA-256` 落库；消息重开先重放意图，不再重复调模型。接口为 `/api/agent/cuteui/repair/intents`。
+- 单块源码不设字符上限、单消息最多 8 个界面块；超出时降级提示，不执行超限块。
+- 实时收尾与流式末行复用同一回答身份。历史首次打开先编译渲染原始回复，只有原始回复确实无效时才查修复意图；修复通过编译、执行及宿主校验后，依序合并两轮补丁。修复意图身份为 `sessionId + runId/requestId + 原始源码 SHA-256`（接口字段沿用 `messageId`），落库和重放均最多 64 块；Execution Ledger 的最终回复不被改写，修复只在展示层按原始回复加补丁重放。接口为 `/api/agent/cuteui/repair/intents`。
 - 组件标签在沙箱前转成字符串标签，`Math`、`Map` 这类同名组件不会覆盖 JS 内置对象。
+- SVG 图元的有限数字字符串（如 `cx="50"`、`size="14"`）在组件校验前归一化为数字，避免模型按 HTML 习惯输出字符串时被误判为需要自动修复的 props 错误；带单位的长度值仍走严格校验。
 - 5 个读取 `Series` 的旧图表组件在适配层把普通 JS `series` 对象转为旧实现要求的 element 节点；直接传普通 JSON 不再渲染空图。
 - `applyTheme` 同步 `dark` class、`data-theme` 与 `data-openui-theme`，旧官方组件使用的 `--openui-*` 变量才会跟随应用内手动暗色切换。
-- 浏览器验收用 `pnpm cuteui:accept`：真实 Chrome 跑 CDP 中文组字、7 类核心控件交互、20 个扩展交互矩阵和 110 个组件的亮/暗渲染。
+- 浏览器验收用 `pnpm cuteui:accept`：真实 Chrome 跑 CDP 中文组字、核心控件交互、扩展交互矩阵和当前注册表组件的亮/暗渲染；2026-12-26 合并后复跑覆盖 121 个正式组件（亮/暗各 121/121）和 20 个扩展交互矩阵。
 
 ## 已知偏差
 

@@ -75,7 +75,7 @@ public class CuteUiRepairControllerTest {
                 Mockito.mock(CuteUiRepairApplicationService.class);
         CuteUiRepairController controller = new CuteUiRepairController(service);
         List<Map<String, String>> blocks = new ArrayList<>();
-        for (int i = 0; i < 17; i++) {
+        for (int i = 0; i < 65; i++) {
             blocks.add(Map.of("searchText", "old-" + i, "replaceText", "new-" + i));
         }
 
@@ -90,21 +90,52 @@ public class CuteUiRepairControllerTest {
     }
 
     @Test
-    public void rejectsOversizedSearchReplaceText() {
+    public void acceptsTwoRoundMergedIntentChain() {
         CuteUiRepairApplicationService service =
                 Mockito.mock(CuteUiRepairApplicationService.class);
         CuteUiRepairController controller = new CuteUiRepairController(service);
+        List<Map<String, String>> blocks = new ArrayList<>();
+        for (int i = 0; i < 64; i++) {
+            blocks.add(Map.of("searchText", "old-" + i, "replaceText", "new-" + i));
+        }
+
+        ResponseEntity<?> response = controller.saveIntents(Map.of(
+                "sessionId", "session-1",
+                "messageId", "message-1",
+                "programHash", HASH,
+                "blocks", blocks));
+
+        Assert.assertEquals(200, response.getStatusCode().value());
+        Mockito.verify(service).saveIntents(
+                Mockito.eq("session-1"),
+                Mockito.eq("message-1"),
+                Mockito.eq(HASH),
+                Mockito.anyList(),
+                Mockito.isNull());
+    }
+
+    @Test
+    public void acceptsLargeSearchReplaceText() {
+        CuteUiRepairApplicationService service =
+                Mockito.mock(CuteUiRepairApplicationService.class);
+        CuteUiRepairController controller = new CuteUiRepairController(service);
+        String largeText = "x".repeat(200_000);
 
         ResponseEntity<?> response = controller.saveIntents(Map.of(
                 "sessionId", "session-1",
                 "messageId", "message-1",
                 "programHash", HASH,
                 "blocks", List.of(Map.of(
-                        "searchText", "x".repeat(32_769),
+                        "searchText", largeText,
                         "replaceText", "new"))));
 
-        Assert.assertEquals(400, response.getStatusCode().value());
-        Mockito.verifyNoInteractions(service);
+        Assert.assertEquals(200, response.getStatusCode().value());
+        Mockito.verify(service).saveIntents(
+                "session-1",
+                "message-1",
+                HASH,
+                List.of(new CuteUiRepairApplicationService.Block(largeText, "new")),
+                null);
     }
 
     @Test
@@ -123,11 +154,11 @@ public class CuteUiRepairControllerTest {
     }
 
     @Test
-    public void capsRepairedIntentReplayAtThirtyTwoBlocks() {
+    public void capsRepairedIntentReplayAtSixtyFourBlocks() {
         CuteUiRepairApplicationService service =
                 Mockito.mock(CuteUiRepairApplicationService.class);
         List<CuteUiRepairApplicationService.Block> stored = new ArrayList<>();
-        for (int i = 0; i < 33; i++) {
+        for (int i = 0; i < 65; i++) {
             stored.add(new CuteUiRepairApplicationService.Block("old-" + i, "new-" + i));
         }
         Mockito.when(service.listIntents("session-1", "message-1", HASH))
@@ -138,6 +169,6 @@ public class CuteUiRepairControllerTest {
 
         Assert.assertEquals(200, response.getStatusCode().value());
         List<?> blocks = (List<?>) ((Map<?, ?>) response.getBody()).get("blocks");
-        Assert.assertEquals(32, blocks.size());
+        Assert.assertEquals(64, blocks.size());
     }
 }

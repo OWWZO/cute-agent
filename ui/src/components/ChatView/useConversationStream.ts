@@ -9,6 +9,7 @@ import {
   clearActiveRun,
   saveActiveRun,
 } from "@/utils/activeRunStorage";
+import { applySettledRunStatus } from "@/utils/runStatus";
 import type { AgentAnswerEnvelope } from "@/utils/sseParsers";
 import { conversationProjectionApi } from "@/services/conversationProjection";
 import { dispatchSessionRunWake } from "@/events/sessionEvents";
@@ -168,6 +169,7 @@ export function useConversationStream(
 ): UseConversationStreamResult {
   const {
     conversation,
+    onConversationChange,
     onPrepareStreamingWorkspace,
     onTurnSettled,
     onSessionTitleChanged,
@@ -359,6 +361,13 @@ export function useConversationStream(
     }
     clearActiveRun(notifyRequestId);
     if (conversationRef.current.id === conversation.id) {
+      const settledConversation = applySettledRunStatus(
+        conversationRef.current,
+        canonicalRunStatus
+      );
+      if (settledConversation !== conversationRef.current) {
+        onConversationChange(conversation.id, settledConversation);
+      }
       if (
         activeRequestIdRef.current === notifyRequestId ||
         settledRequestIds.includes(activeRequestIdRef.current ?? "")
@@ -370,8 +379,10 @@ export function useConversationStream(
   }, [
     canonicalRequestIds,
     canonicalRunSettled,
+    canonicalRunStatus,
     conversation.id,
     notifyTurnSettled,
+    onConversationChange,
   ]);
 
   useEffect(() => {

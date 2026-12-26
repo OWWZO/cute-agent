@@ -4,7 +4,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { hotspotPublicApi } from "@/services/hotspot/publicApi";
-import { useResolvedHotspotTheme } from "../ReadingControls";
 import { useHotspotReadingStore } from "../readingStore";
 import { HotspotShellProvider } from "../shell/context";
 import { PhoneBar } from "../shell/shell";
@@ -49,8 +48,8 @@ function CopyButton({ text, label, className = "" }: { text: string; label?: str
         clearTimeout(timer.current);
         timer.current = setTimeout(() => setState("idle"), ok ? 1500 : 2400);
       }}
-      className={`hs-press inline-flex h-7 items-center gap-1 rounded-mark border border-line bg-surface px-2 text-ui-caption ${
-        state === "copied" ? "text-ok" : state === "failed" ? "text-hot" : "text-ink-3 hover:border-line-strong hover:text-ink"
+      className={`hs-press inline-flex h-7 items-center gap-1 rounded-xs border border-line bg-card px-2 text-ui-caption ${
+        state === "copied" ? "text-success-text" : state === "failed" ? "text-danger" : "text-foreground-subtle hover:border-line-strong hover:text-foreground"
       } ${className}`}
       aria-label={said[state]}
     >
@@ -90,13 +89,13 @@ function CodeBlock({
   className?: string;
 }) {
   return (
-    <div className={`overflow-hidden rounded-card border border-line bg-surface ${className}`}>
-      <div className="flex items-center justify-between border-b border-line-soft px-4 py-2">
-        <span className="text-ui-caption text-ink-4">{title ?? lang ?? ""}</span>
+    <div className={`overflow-hidden rounded-lg border border-line bg-card ${className}`}>
+      <div className="flex items-center justify-between border-b border-line/60 px-4 py-2">
+        <span className="text-ui-caption text-foreground-subtle">{title ?? lang ?? ""}</span>
         <CopyButton text={code} />
       </div>
       <pre
-        className={`mono bg-bg-sunk/60 px-4 py-4 text-ui-caption-lg leading-[1.75] text-ink-2 hs-dark:bg-bg-muted/40 ${
+        className={`mono bg-fill-2 px-4 py-4 text-ui-sm leading-[1.75] text-foreground dark:bg-fill-2/40 ${
           wrap ? "whitespace-pre-wrap break-words" : "overflow-x-auto"
         }`}
       >
@@ -109,9 +108,9 @@ function CodeBlock({
 function PanelHead({ label, title, children }: { label: string; title: string; children?: ReactNode }) {
   return (
     <header>
-      <div className="mono text-ui-caption-md uppercase tracking-[0.14em] text-ink-4">{label}</div>
-      <h2 className="mt-1.5 text-ui-heading-lg-sm font-semibold leading-[1.35] text-ink">{title}</h2>
-      {children && <p className="mt-2 text-ui-body-sm-plus leading-[1.8] text-ink-3">{children}</p>}
+      <div className="mono text-ui-xs uppercase tracking-[0.14em] text-foreground-subtle">{label}</div>
+      <h2 className="mt-1.5 text-display-sm font-semibold leading-[1.35] text-foreground">{title}</h2>
+      {children && <p className="mt-2 text-ui-base leading-[1.8] text-foreground-subtle">{children}</p>}
     </header>
   );
 }
@@ -123,12 +122,12 @@ function Steps({ children }: { children: ReactNode }) {
 function Step({ n, title, children }: { n: number; title: string; children?: ReactNode }) {
   return (
     <li className="relative grid grid-cols-[28px_minmax(0,1fr)] gap-x-3.5 before:absolute before:bottom-[-26px] before:left-[13.5px] before:top-9 before:w-px before:bg-line last:before:hidden">
-      <span className="num grid size-7 place-items-center rounded-full bg-accent-soft text-ui-label font-semibold text-accent">
+      <span className="num grid size-7 place-items-center rounded-full bg-action-soft text-ui-caption font-semibold text-action">
         {n}
       </span>
       <div className="min-w-0 pt-[3px]">
-        <h3 className="text-ui-body-plus font-semibold leading-snug text-ink">{title}</h3>
-        {children && <div className="mt-1.5 text-ui-body-sm leading-[1.8] text-ink-2">{children}</div>}
+        <h3 className="text-ui-base font-semibold leading-snug text-foreground">{title}</h3>
+        {children && <div className="mt-1.5 text-ui-base leading-[1.8] text-foreground">{children}</div>}
       </div>
     </li>
   );
@@ -137,16 +136,16 @@ function Step({ n, title, children }: { n: number; title: string; children?: Rea
 function Block({ title, id, children }: { title: string; id?: string; children: ReactNode }) {
   return (
     <section id={id} className="mt-10 scroll-mt-24 border-t border-line pt-6">
-      <h3 className="mb-3 text-ui-body-lg font-semibold text-ink">{title}</h3>
-      <div className="text-ui-body-sm leading-[1.8] text-ink-2">{children}</div>
+      <h3 className="mb-3 text-ui-lg font-semibold text-foreground">{title}</h3>
+      <div className="text-ui-base leading-[1.8] text-foreground">{children}</div>
     </section>
   );
 }
 
 function Ask({ text }: { text: string }) {
   return (
-    <div className="mt-2.5 flex items-center gap-3 rounded-tile border border-line bg-surface py-2 pl-3.5 pr-2">
-      <span className="min-w-0 flex-1 text-ui-body-sm font-medium leading-snug text-ink">{text}</span>
+    <div className="mt-2.5 flex items-center gap-3 rounded-md border border-line bg-card py-2 pl-3.5 pr-2">
+      <span className="min-w-0 flex-1 text-ui-base font-normal leading-snug text-foreground">{text}</span>
       <CopyButton text={text} className="shrink-0" />
     </div>
   );
@@ -154,8 +153,8 @@ function Ask({ text }: { text: string }) {
 
 function Address({ url, label }: { url: string; label?: string }) {
   return (
-    <div className="mt-2.5 flex items-center gap-2 rounded-tile border border-line bg-surface py-2 pl-3.5 pr-2">
-      <code className="mono min-w-0 flex-1 truncate text-ui-caption-lg text-ink">{url}</code>
+    <div className="mt-2.5 flex items-center gap-2 rounded-md border border-line bg-card py-2 pl-3.5 pr-2">
+      <code className="mono min-w-0 flex-1 truncate text-ui-sm text-foreground">{url}</code>
       <CopyButton text={url} label={label} className="shrink-0" />
     </div>
   );
@@ -165,10 +164,10 @@ function Tips({ items }: { items: Array<{ title: string; text: ReactNode }> }) {
   return (
     <ol className="grid grid-cols-1 gap-2.5 hs-sm:grid-cols-3">
       {items.map((t, i) => (
-        <li key={t.title} className="hs-well rounded-panel p-4">
-          <div className="mono text-ui-caption-sm text-ink-4">0{i + 1}</div>
-          <div className="mt-1 text-ui-body-sm-plus font-semibold text-ink">{t.title}</div>
-          <p className="mt-1 text-ui-label leading-[1.7] text-ink-3">{t.text}</p>
+        <li key={t.title} className="hs-well rounded-xl p-4">
+          <div className="mono text-ui-xs text-foreground-subtle">0{i + 1}</div>
+          <div className="mt-1 text-ui-base font-semibold text-foreground">{t.title}</div>
+          <p className="mt-1 text-ui-caption leading-[1.7] text-foreground-subtle">{t.text}</p>
         </li>
       ))}
     </ol>
@@ -184,14 +183,14 @@ function Callout({
   title: ReactNode;
   children: ReactNode;
 }) {
-  const wash = tone === "amber" ? "border-amber/30 bg-amber-soft" : "border-accent/20 bg-accent-softer";
-  const dot = tone === "amber" ? "bg-amber" : "bg-accent";
+  const wash = tone === "amber" ? "border-warning-bd/30 bg-warning-soft" : "border-action-bd/20 bg-action-soft/60";
+  const dot = tone === "amber" ? "bg-warning" : "bg-action";
   return (
-    <div className={`rounded-card border px-4 py-3.5 hs-sm:px-5 ${wash}`}>
+    <div className={`rounded-lg border px-4 py-3.5 hs-sm:px-5 ${wash}`}>
       <div className="flex min-w-0 gap-2.5">
         <span className={`mt-[9px] size-1.5 shrink-0 rounded-full ${dot}`} aria-hidden="true" />
-        <div className="min-w-0 text-ui-label-lg leading-[1.75] text-ink-2">
-          <div className="font-semibold text-ink">{title}</div>
+        <div className="min-w-0 text-ui-caption leading-[1.75] text-foreground">
+          <div className="font-semibold text-foreground">{title}</div>
           <div className="mt-0.5">{children}</div>
         </div>
       </div>
@@ -204,11 +203,11 @@ function Details({ items }: { items: Array<{ title: string; body: ReactNode }> }
     <div className="mt-10 border-b border-line">
       {items.map((it) => (
         <details key={it.title} className="disclosure group border-t border-line">
-          <summary className="flex cursor-pointer items-center justify-between gap-3 py-3.5 text-ui-body-sm-plus font-medium text-ink transition-colors hover:text-accent">
+          <summary className="flex cursor-pointer items-center justify-between gap-3 py-3.5 text-ui-base font-normal text-foreground transition-colors hover:text-action">
             {it.title}
-            <IconChevronDown size={16} className="shrink-0 text-ink-4 hs-turn group-open:rotate-180" />
+            <IconChevronDown size={16} className="shrink-0 text-foreground-subtle hs-turn group-open:rotate-180" />
           </summary>
-          <div className="pb-5 text-ui-body-sm leading-[1.8] text-ink-2">{it.body}</div>
+          <div className="pb-5 text-ui-base leading-[1.8] text-foreground">{it.body}</div>
         </details>
       ))}
     </div>
@@ -220,7 +219,7 @@ function Bullets({ items }: { items: ReactNode[] }) {
     <ul className="space-y-1.5">
       {items.map((it, i) => (
         <li key={i} className="flex gap-2.5">
-          <span className="mt-[11px] size-1 shrink-0 rounded-full bg-ink-4" aria-hidden="true" />
+          <span className="mt-[11px] size-1 shrink-0 rounded-full bg-foreground-subtlest" aria-hidden="true" />
           <span className="min-w-0">{it}</span>
         </li>
       ))}
@@ -229,7 +228,7 @@ function Bullets({ items }: { items: ReactNode[] }) {
 }
 
 function Mono({ children }: { children: ReactNode }) {
-  return <code className="mono rounded-mark bg-bg-sunk px-1.5 py-0.5 text-[0.88em] text-ink">{children}</code>;
+  return <code className="mono rounded-xs bg-surface-sunken px-1.5 py-0.5 text-[0.88em] text-foreground">{children}</code>;
 }
 
 function Table({
@@ -242,12 +241,12 @@ function Table({
   minWidth?: number;
 }) {
   return (
-    <div className="overflow-x-auto rounded-card border border-line bg-surface">
-      <table className="w-full text-left text-ui-label-lg" style={{ minWidth }}>
-        <thead className="bg-bg-sunk text-ui-caption-lg text-ink-3">
+    <div className="overflow-x-auto rounded-lg border border-line bg-card">
+      <table className="w-full text-left text-ui-caption" style={{ minWidth }}>
+        <thead className="bg-surface-sunken text-ui-sm text-foreground-subtle">
           <tr>
             {head.map((h) => (
-              <th key={h} className="px-3.5 py-2 font-medium">
+              <th key={h} className="px-3.5 py-2 font-normal">
                 {h}
               </th>
             ))}
@@ -257,12 +256,12 @@ function Table({
           {rows.map((r, i) =>
             "group" in r ? (
               <tr key={`g${i}`} className="border-t border-line">
-                <td colSpan={head.length} className="bg-bg-sunk/40 px-3.5 pb-1.5 pt-3 text-ui-caption font-semibold text-ink-3">
+                <td colSpan={head.length} className="bg-fill-2/60 px-3.5 pb-1.5 pt-3 text-ui-caption font-semibold text-foreground-subtle">
                   {r.group}
                 </td>
               </tr>
             ) : (
-              <tr key={i} className="border-t border-line-soft align-top">
+              <tr key={i} className="border-t border-line/60 align-top">
                 {r.map((c, j) => (
                   <td key={j} className="px-3.5 py-2.5">
                     {c}
@@ -330,7 +329,7 @@ const AGENT_ENDPOINTS: Array<[string, string, string]> = [
   ["/api/hotspot/v1/agent/monthly", "最新月报", "Latest Monthly"],
 ];
 
-const link = "text-accent hover:underline";
+const link = "text-action hover:underline";
 
 /* ---------------- Panels ---------------- */
 
@@ -398,7 +397,7 @@ function McpPanel({ base }: { base: string }) {
               "Call hotspot_get_latest and tell me the 5 most important AI news stories of the past 24 hours, with AI Hot links."
             )}
           />
-          <p className="mt-2 text-ui-label text-ink-3">
+          <p className="mt-2 text-ui-caption text-foreground-subtle">
             {l(
               "客户端显示调用了 hotspot_get_latest，回答里有时间范围、中文摘要和站内链接，就是连上了。",
               "If your client shows a call to hotspot_get_latest and the answer has a time range, summaries and site links, you're connected."
@@ -487,16 +486,16 @@ function RssPanel({ base }: { base: string }) {
         {FEEDS.map(([path, zhName, zhDesc, enName, recommended]) => (
           <div key={path} className="hs-card flex flex-col p-4">
             <div className="flex items-center gap-2">
-              <span className="text-ui-body font-semibold text-ink">{english ? enName : zhName}</span>
+              <span className="text-ui-lg font-semibold text-foreground">{english ? enName : zhName}</span>
               {recommended && (
-                <span className="inline-flex h-[18px] items-center rounded-full bg-accent-soft px-2 text-ui-caption-sm font-medium text-accent">
+                <span className="inline-flex h-[18px] items-center rounded-full bg-action-soft px-2 text-ui-xs font-normal text-action">
                   {l("推荐", "Recommended")}
                 </span>
               )}
             </div>
-            <p className="mt-1 flex-1 text-ui-label leading-[1.7] text-ink-3">{zhDesc}</p>
-            <div className="mt-3 flex items-center gap-2 border-t border-line-soft pt-3">
-              <code className="mono min-w-0 flex-1 truncate text-ui-caption text-ink-4">
+            <p className="mt-1 flex-1 text-ui-caption leading-[1.7] text-foreground-subtle">{zhDesc}</p>
+            <div className="mt-3 flex items-center gap-2 border-t border-line/60 pt-3">
+              <code className="mono min-w-0 flex-1 truncate text-ui-caption text-foreground-subtle">
                 {base}
                 {path}
               </code>
@@ -511,7 +510,7 @@ function RssPanel({ base }: { base: string }) {
           head={[l("分类", "Category"), l("摘要", "Summary"), l("全文", "Full text")]}
           minWidth={420}
           rows={CATEGORIES.map(([slug, zh, en]) => [
-            <span key={slug} className="font-medium text-ink">
+            <span key={slug} className="font-normal text-foreground">
               {english ? en : zh}
             </span>,
             ...[`/api/hotspot/feed/category/${slug}.xml`, `/api/hotspot/feed/full/category/${slug}.xml`].map((path) => (
@@ -531,7 +530,7 @@ function RssPanel({ base }: { base: string }) {
             "Your reader sends the ETag from its last check; if nothing has changed, it gets a tiny 304 response and skips downloading again. Refreshing every 30 minutes is plenty."
           )}
         </p>
-        <p className="mt-3 text-ui-label text-ink-3">
+        <p className="mt-3 text-ui-caption text-foreground-subtle">
           {l("条目链接指向站内阅读页，原文链接在摘要里。能匿名订阅不等于所有用途都获许可，见", "Item links open the reading page on this site; the link to the original is in the summary. Subscribing anonymously doesn't mean every use is allowed. See ")}
           <Link to={to("/terms")} className={link}>
             {l("使用条款", "Terms")}
@@ -700,18 +699,18 @@ function ApiPanel({ base }: { base: string }) {
 
       <Block title={l("出错了怎么办", "When something goes wrong")} id="agent-api-recovery">
         <dl className="grid grid-cols-[76px_minmax(0,1fr)] gap-x-3 gap-y-2.5">
-          <dt className="mono text-ui-label text-ink">400</dt>
+          <dt className="mono text-ui-caption text-foreground">400</dt>
           <dd>
             {l(
               "参数不对：按 OpenAPI 和返回的 code 修正，不要自动换成更宽的查询。cursor 无效或滑出时间窗返回 invalid_cursor，从第一页重来。",
               "Bad parameters: fix them using the OpenAPI definition and the returned code. An invalid cursor returns invalid_cursor—start again from the first page."
             )}
           </dd>
-          <dt className="mono text-ui-label text-ink">409</dt>
+          <dt className="mono text-ui-caption text-foreground">409</dt>
           <dd>{l("snapshot_required：增量没法安全续上，重新取一次完整快照。", "snapshot_required: fetch a full snapshot again.")}</dd>
-          <dt className="mono text-ui-label text-ink">429</dt>
+          <dt className="mono text-ui-caption text-foreground">429</dt>
           <dd>{l("请求太密：按 Retry-After 等待，不要并发重试。", "Too many requests: wait as Retry-After says.")}</dd>
-          <dt className="mono text-ui-label text-ink">5xx</dt>
+          <dt className="mono text-ui-caption text-foreground">5xx</dt>
           <dd>
             {l(
               "指数退避，先用上次成功的结果；公开服务不承诺 SLA。",
@@ -719,7 +718,7 @@ function ApiPanel({ base }: { base: string }) {
             )}
           </dd>
         </dl>
-        <p className="mt-4 text-ui-label text-ink-3">
+        <p className="mt-4 text-ui-caption text-foreground-subtle">
           {l("能匿名调用不等于所有用途都获许可，见", "Calling it anonymously doesn't mean every use is allowed. See ")}
           <Link to={to("/terms")} className={link}>
             {l("使用条款", "Terms")}
@@ -883,7 +882,7 @@ function AgentPage() {
   };
 
   const chip =
-    "inline-flex h-7 items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 text-ui-caption text-ink-3";
+    "inline-flex h-7 items-center gap-1.5 rounded-full border border-line bg-card px-2.5 text-ui-caption text-foreground-subtle";
   const aside = (
     <>
       <AsideCard title={l("接入方式", "Ways to connect")} className="hidden hs-side:block">
@@ -899,13 +898,13 @@ function AgentPage() {
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
                 aria-current={on ? "true" : undefined}
-                className={`flex w-full items-center gap-2.5 rounded-control px-2 py-2 text-left text-ui-label-lg transition-colors ${
-                  on ? "bg-accent-soft font-medium text-accent" : "text-ink-2 hover:bg-bg-sunk hover:text-ink"
+                className={`flex w-full items-center gap-2.5 rounded-sm px-2 py-2 text-left text-ui-caption transition-colors ${
+                  on ? "bg-action-soft font-normal text-action" : "text-foreground hover:bg-surface-sunken hover:text-foreground"
                 }`}
               >
                 <w.Icon size={16} />
                 <span className="min-w-0 flex-1">{w.name}</span>
-                {on && <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />}
+                {on && <span className="size-1.5 rounded-full bg-action" aria-hidden="true" />}
               </button>
             );
           })}
@@ -919,21 +918,21 @@ function AgentPage() {
               href={`${base}${path}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="group flex items-start gap-2 rounded-control px-2 py-2 transition-colors hover:bg-bg-sunk"
+              className="group flex items-start gap-2 rounded-sm px-2 py-2 transition-colors hover:bg-surface-sunken"
             >
               <span className="min-w-0 flex-1">
-                <span className="block text-ui-label-lg text-ink-2 group-hover:text-ink">
+                <span className="block text-ui-caption text-foreground group-hover:text-foreground">
                   {path === "/api/hotspot/v1/agent" ? l(name, "Agent guide") : name}
                 </span>
-                <span className="mt-0.5 block text-ui-caption text-ink-4">{english ? enNote : zhNote}</span>
+                <span className="mt-0.5 block text-ui-caption text-foreground-subtle">{english ? enNote : zhNote}</span>
               </span>
-              <IconArrowUpRight size={13} className="mt-1 shrink-0 text-ink-4" />
+              <IconArrowUpRight size={13} className="mt-1 shrink-0 text-foreground-subtle" />
             </a>
           ))}
         </nav>
       </AsideCard>
       <AsideCard title={l("没接上？", "Can't connect?")}>
-        <p className="text-ui-label leading-[1.75] text-ink-3">
+        <p className="text-ui-caption leading-[1.75] text-foreground-subtle">
           {l(
             "把平台、版本和报错写在反馈页，别发 token 或本地文件。",
             "Tell us your platform, version and the error on the feedback page. Don't send tokens or local files."
@@ -954,24 +953,24 @@ function AgentPage() {
           <Kicker>{l("AGENT 接入", "For Agents")}</Kicker>
           <h1
             data-page-title=""
-            className="mt-4 text-ui-title-4 font-semibold leading-[1.3] text-ink hs-sm:text-ui-title-6"
+            className="mt-4 text-display-sm font-semibold leading-[1.3] text-foreground hs-sm:text-display-md"
           >
             {l("把 AI热点接进你的 Agent", "Plug AI Hot into your agent")}
           </h1>
-          <p className="mt-3 max-w-[40em] text-ui-body leading-[1.8] text-ink-3">
+          <p className="mt-3 max-w-[var(--container-reading)] text-ui-lg leading-[1.8] text-foreground-subtle">
             {l(
               "MCP、RSS、API、Markdown 四种方式读的是同一份数据：精选、热点、日报、周报和月报，按你用的工具选一种就行。全部匿名只读，不用注册，也不用 API Key。",
               "MCP, RSS, API and Markdown: four ways to read the same data, from top picks and trending stories to the daily, weekly and monthly reports. Pick whichever suits the tools you use. All anonymous and read-only: no sign-up, no API key."
             )}
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <span className={`${chip} ${healthy ? "text-ok" : "text-hot"}`}>
-              <span className={`size-1.5 rounded-full ${healthy ? "bg-ok" : "bg-hot"}`} aria-hidden="true" />
+            <span className={`${chip} ${healthy ? "text-success-text" : "text-danger"}`}>
+              <span className={`size-1.5 rounded-full ${healthy ? "bg-success" : "bg-danger"}`} aria-hidden="true" />
               {healthy ? l("服务正常", "Service OK") : l("服务异常", "Service issues")}
             </span>
             <span className={chip}>
               {l("版本 ", "Version ")}
-              <span className="mono text-ink-2">v1</span>
+              <span className="mono text-foreground">v1</span>
             </span>
             <span className={chip}>{l("匿名只读 · 无需 Key", "Anonymous, read-only · No API key needed")}</span>
           </div>
@@ -989,22 +988,22 @@ function AgentPage() {
                 aria-selected={on}
                 aria-controls="agent-panel"
                 onClick={() => select(w.key)}
-                className={`hs-press group flex flex-col rounded-card border p-3.5 text-left hs-sm:p-4 ${
+                className={`hs-press group flex flex-col rounded-lg border p-3.5 text-left hs-sm:p-4 ${
                   on
-                    ? "border-accent/50 bg-accent-softer shadow-[inset_0_0_0_1px_var(--accent)]"
-                    : "border-line bg-surface shadow-card hover:border-line-strong hover:shadow-card-hover"
+                    ? "border-action-bd/50 bg-action-soft/60 shadow-[inset_0_0_0_1px_var(--accent)]"
+                    : "border-line bg-card shadow-sm hover:border-line-strong hover:shadow-sm"
                 }`}
               >
                 <span
-                  className={`grid size-9 place-items-center rounded-control transition-colors ${
-                    on ? "bg-accent text-accent-contrast" : "bg-bg-sunk text-ink-3 group-hover:text-ink"
+                  className={`grid size-9 place-items-center rounded-sm transition-colors ${
+                    on ? "bg-action text-white" : "bg-surface-sunken text-foreground-subtle group-hover:text-foreground"
                   }`}
                 >
                   <w.Icon size={18} />
                 </span>
-                <span className="mt-3 text-ui-body-plus font-semibold text-ink">{w.name}</span>
-                <span className="mt-1 text-ui-label leading-snug text-ink-2">{english ? w.pitchEn : w.pitchZh}</span>
-                <span className="mt-2 hidden text-ui-caption leading-snug text-ink-4 hs-sm:block">
+                <span className="mt-3 text-ui-base font-semibold text-foreground">{w.name}</span>
+                <span className="mt-1 text-ui-caption leading-snug text-foreground">{english ? w.pitchEn : w.pitchZh}</span>
+                <span className="mt-2 hidden text-ui-caption leading-snug text-foreground-subtle hs-sm:block">
                   {english ? w.fitEn : w.fitZh}
                 </span>
               </button>
@@ -1037,7 +1036,6 @@ export default function HotspotAgentConnectPage() {
   const [standalone, setStandalone] = useState(location.pathname === "/hotspot/agent");
   const markerRef = useRef<HTMLSpanElement>(null);
   const font = useHotspotReadingStore((state) => state.font);
-  const resolvedTheme = useResolvedHotspotTheme();
   useEffect(() => {
     const marker = markerRef.current;
     if (marker) setStandalone(!marker.closest(".hotspot-scope"));
@@ -1047,8 +1045,8 @@ export default function HotspotAgentConnectPage() {
       <span ref={markerRef} hidden />
       {standalone ? (
         <HotspotShellProvider>
-          <div className="hotspot-scope min-h-dvh" data-hotspot-theme={resolvedTheme} data-hotspot-font={font}>
-            <main className="mx-auto w-full max-w-[640px] px-[var(--gutter-l)] pb-16 hs-lg:max-w-[var(--page-max-wide)] hs-lg:px-5 hs-lg:pt-6 hs-wide:px-7">
+          <div className="hotspot-scope min-h-dvh" data-hotspot-font={font}>
+            <main className="mx-auto w-full max-w-[var(--container-composer)] px-[var(--gutter-l)] pb-16 hs-lg:max-w-[var(--container-content)] hs-lg:px-5 hs-lg:pt-6 hs-wide:px-7">
               <AgentPage />
             </main>
           </div>

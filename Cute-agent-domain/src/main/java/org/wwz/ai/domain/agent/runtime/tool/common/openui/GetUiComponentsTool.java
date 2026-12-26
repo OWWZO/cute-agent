@@ -236,6 +236,15 @@ public class GetUiComponentsTool implements BaseTool {
                 // 不让模型把「目录没这个词」误读成「界面做不了」。
                 return fullPayload(noMatchDiagnostic(entries, query, category, names));
             }
+            if (mode == UiProtocolMode.CUTEUI && !names.isEmpty()) {
+                List<String> missing = names.stream()
+                        .filter(name -> entries.stream().noneMatch(entry -> entry.name().equalsIgnoreCase(name)))
+                        .toList();
+                if (!missing.isEmpty()) {
+                    subset += "\n未命中：" + String.join(", ", missing)
+                            + "。直接用已返回的组件或 Stack、Card、Heading、Text 拼装，无需逐个重查。";
+                }
+            }
             return fullPayload(subset);
         } catch (IllegalStateException e) {
             log.warn("get_ui_components 无法读取组件目录", e);
@@ -593,7 +602,7 @@ public class GetUiComponentsTool implements BaseTool {
             return false;
         }
         int paren = line.indexOf('(');
-        if (paren <= 0 || !line.endsWith(")") && !line.contains(") — ")) {
+        if (paren <= 0 || !(line.endsWith(")") || line.contains(") — ") || line.endsWith(") —"))) {
             return false;
         }
         char first = line.charAt(0);

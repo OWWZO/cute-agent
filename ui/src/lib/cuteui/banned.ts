@@ -1,6 +1,12 @@
 import type { ScanState } from './completion';
 import type { CompileDiagnostic } from './types';
 
+const RENAME_HINTS: Record<string, string> = {
+  history: '不要用浏览器全局名做变量名，可改名为 recent / records',
+  location: '不要用浏览器全局名做变量名，可改名为 place / region',
+  navigator: '不要用浏览器全局名做变量名，可改名为 browser / device',
+};
+
 export const BANNED_IDENTIFIERS: ReadonlySet<string> = new Set([
   // React 副作用 hook 不在迷你 hooks 里
   'useEffect',
@@ -77,13 +83,14 @@ export function bannedApiDiagnostics(
   hits.sort((a, b) => a.index - b.index);
   return hits.map((hit) => {
     const { line, column } = lineColumnAt(source, hit.index);
+    const hint = RENAME_HINTS[hit.name];
     return {
       blockId,
       phase: 'compile' as const,
       errorType: 'banned-api' as const,
       line,
       column,
-      message: `禁用 API: ${hit.name}`,
+      message: `禁用 API: ${hit.name}${hint ? `（${hint}）` : ''}`,
       snippet: source.slice(hit.index, hit.index + 60).split('\n')[0],
       sourceHash,
     };

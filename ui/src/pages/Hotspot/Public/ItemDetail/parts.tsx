@@ -383,7 +383,7 @@ export function MentionText({ runs }: { runs: MentionRun[] }) {
         typeof run === "string" ? (
           run
         ) : /^https?:\/\//.test(run.href) ? (
-          <a key={i} href={run.href} target="_blank" rel="noopener noreferrer nofollow" className="text-accent hover:underline">
+          <a key={i} href={run.href} target="_blank" rel="noopener noreferrer nofollow" className="text-action hover:underline">
             {run.text.split(/(?=[./?#&][\p{L}\p{N}])/u).map((part, index) => (
               <Fragment key={index}>
                 {index > 0 && <wbr />}
@@ -392,7 +392,7 @@ export function MentionText({ runs }: { runs: MentionRun[] }) {
             ))}
           </a>
         ) : (
-          <Link key={i} to={run.href} className="text-accent hover:underline">
+          <Link key={i} to={run.href} className="text-action hover:underline">
             {run.text}
           </Link>
         )
@@ -444,7 +444,7 @@ export function ReadingProgress() {
     <div
       ref={ref}
       aria-hidden="true"
-      className="fixed inset-x-0 top-0 z-50 h-[2px] origin-left bg-accent"
+      className="fixed inset-x-0 top-0 z-50 h-[2px] origin-left bg-action"
       style={{ transform: "scaleX(0)" }}
     />
   );
@@ -485,8 +485,8 @@ export function StarButton({
         e.stopPropagation();
         toggle();
       }}
-      className={`relative z-10 inline-flex shrink-0 items-center justify-center rounded-control hs-press ${
-        on ? "text-accent" : "text-ink-4 hover:bg-bg-sunk hover:text-ink-2"
+      className={`relative z-10 inline-flex shrink-0 items-center justify-center rounded-sm hs-press ${
+        on ? "text-action" : "text-foreground-subtle hover:bg-surface-sunken hover:text-foreground"
       } ${className}`}
     >
       <span key={pulse} className={`flex ${pulse ? "anim-bump" : ""}`}>
@@ -553,8 +553,8 @@ export function MoreMenu({ label, trigger, children }: { label: string; trigger:
             (e.key === "ArrowUp" ? items?.[items.length - 1] : items?.[0])?.focus();
           }
         }}
-        className={`inline-flex size-8 items-center justify-center rounded-control transition-colors hs-touch:size-11 ${
-          open ? "bg-bg-sunk text-ink" : "text-ink-3 hover:bg-bg-sunk hover:text-ink"
+        className={`inline-flex size-8 items-center justify-center rounded-sm transition-colors hs-touch:size-11 ${
+          open ? "bg-surface-sunken text-foreground" : "text-foreground-subtle hover:bg-surface-sunken hover:text-foreground"
         }`}
       >
         {trigger}
@@ -581,7 +581,7 @@ export function MoreMenu({ label, trigger, children }: { label: string; trigger:
                   : (current + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
             items[next]?.focus();
           }}
-          className="absolute right-0 top-[calc(100%+8px)] z-50 min-w-[168px] origin-top-right overflow-hidden rounded-tile border border-line bg-raised py-1 shadow-pop"
+          className="absolute right-0 top-[calc(100%+8px)] z-50 min-w-[168px] origin-top-right overflow-hidden rounded-md border border-line bg-surface-raised py-1 shadow-elevated"
         >
           {children(close)}
         </div>
@@ -604,10 +604,10 @@ export function MenuItem({
   download?: boolean;
 }) {
   const cls =
-    "flex w-full items-center gap-2.5 px-3 py-2 text-left text-ui-label text-ink-2 transition-colors hover:bg-bg-sunk hover:text-ink focus-visible:bg-bg-sunk focus-visible:text-ink hs-touch:min-h-11";
+    "flex w-full items-center gap-2.5 px-3 py-2 text-left text-ui-caption text-foreground transition-colors hover:bg-surface-sunken hover:text-foreground focus-visible:bg-surface-sunken focus-visible:text-foreground hs-touch:min-h-11";
   const inner = (
     <>
-      {icon && <span className="text-ink-4">{icon}</span>}
+      {icon && <span className="text-foreground-subtle">{icon}</span>}
       {children}
     </>
   );
@@ -661,7 +661,7 @@ export function ArticleOutline({ outline }: { outline: OutlineEntry[] }) {
               <a
                 href={`#${o.id}`}
                 onClick={(e) => jumpTo(e, o.id)}
-                className={`-ml-px block border-l border-transparent py-1 text-ui-caption-lg leading-snug text-ink-3 transition-colors hover:border-accent hover:text-ink focus-visible:outline-offset-[-2px] hs-touch:flex hs-touch:min-h-11 hs-touch:items-center ${
+                className={`-ml-px block border-l border-transparent py-1 text-ui-sm leading-snug text-foreground-subtle transition-colors hover:border-action-bd hover:text-foreground focus-visible:outline-offset-[-2px] hs-touch:flex hs-touch:min-h-11 hs-touch:items-center ${
                   o.level > 2 ? "pl-5" : "pl-3"
                 }`}
               >
@@ -737,19 +737,19 @@ export function OutlineSheet({
                   requestAnimationFrame(() => scrollToAnchor(o.id));
                 }}
                 aria-current={on ? "location" : undefined}
-                className={`flex min-h-12 items-center gap-3 rounded-tile px-2 py-2 transition-colors active:bg-bg-sunk ${
-                  on ? "bg-accent-softer text-accent" : ""
+                className={`flex min-h-12 items-center gap-3 rounded-md px-2 py-2 transition-colors active:bg-surface-sunken ${
+                  on ? "bg-action-soft/60 text-action" : ""
                 } ${top ? "" : "pl-9"}`}
               >
-                {top && <span className={`mono w-5 shrink-0 text-ui-label ${on ? "font-bold" : "text-ink-4"}`}>{mark}</span>}
+                {top && <span className={`mono w-5 shrink-0 text-ui-caption ${on ? "font-bold" : "text-foreground-subtle"}`}>{mark}</span>}
                 <span
-                  className={`min-w-0 flex-1 leading-[1.45] ${top ? "text-ui-body-plus" : "text-ui-body-sm"} ${
-                    on ? "font-semibold" : top ? "text-ink-2" : "text-ink-3"
+                  className={`min-w-0 flex-1 leading-[1.45] ${top ? "text-ui-base" : "text-ui-base"} ${
+                    on ? "font-semibold" : top ? "text-foreground" : "text-foreground-subtle"
                   }`}
                 >
                   {o.text}
                 </span>
-                {on && <span className="shrink-0 text-ui-caption-md font-semibold">{l("正在读", "Now reading")}</span>}
+                {on && <span className="shrink-0 text-ui-xs font-semibold">{l("正在读", "Now reading")}</span>}
               </a>
             </li>
           );
@@ -804,8 +804,8 @@ function Tool({
   href?: string;
   pressed?: boolean;
 }) {
-  const cls = `flex flex-col items-center justify-center gap-[2px] text-ui-micro-8 transition-[color,opacity] active:opacity-50 disabled:opacity-40 ${
-    pressed ? "font-semibold text-accent" : "text-ink-3"
+  const cls = `flex flex-col items-center justify-center gap-[2px] text-ui-xs transition-[color,opacity] active:opacity-50 disabled:opacity-40 ${
+    pressed ? "font-semibold text-action" : "text-foreground-subtle"
   }`;
   return href ? (
     <a href={href} target="_blank" rel="noopener noreferrer" className={cls}>
@@ -839,11 +839,11 @@ export function ReaderToolbar({
   return (
     <nav
       aria-label={l("阅读工具", "Reading tools")}
-      className={`fixed inset-x-0 bottom-0 z-40 bg-surface/90 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] shadow-[0_-1px_0_var(--line)] backdrop-blur-xl backdrop-saturate-150 transition-transform duration-(--dur-move) hs-lg:hidden ${
+      className={`fixed inset-x-0 bottom-0 z-40 hotspot-material pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] shadow-[0_-1px_0_var(--line)]  transition-transform duration-(--dur-move) hs-lg:hidden ${
         hidden ? "translate-y-full" : ""
       }`}
     >
-      <div className={`mx-auto grid h-[50px] max-w-[640px] ${onOutline ? "grid-cols-4" : "grid-cols-3"}`}>
+      <div className={`mx-auto grid h-[50px] max-w-[var(--container-composer)] ${onOutline ? "grid-cols-4" : "grid-cols-3"}`}>
         <Tool
           pressed={star.on}
           onClick={star.toggle}
@@ -879,7 +879,7 @@ export interface ActionRow {
 export function ActionsSheet({ open, onClose, rows }: { open: boolean; onClose: () => void; rows: ActionRow[] }) {
   const { l } = useHotspotShell();
   const row =
-    "flex h-[52px] w-full items-center gap-3.5 rounded-tile px-3 text-left text-ui-body-lg text-ink transition-colors active:bg-bg-sunk";
+    "flex h-[52px] w-full items-center gap-3.5 rounded-md px-3 text-left text-ui-lg text-foreground transition-colors active:bg-surface-sunken";
   return (
     <Sheet open={open} onClose={onClose} title={l("更多操作", "More actions")}>
       <ul className="px-2 pt-2">
@@ -887,7 +887,7 @@ export function ActionsSheet({ open, onClose, rows }: { open: boolean; onClose: 
           <li key={r.key}>
             {r.href ? (
               <a href={r.href} download={r.download} onClick={onClose} className={row}>
-                <span className="text-ink-3">{r.icon}</span>
+                <span className="text-foreground-subtle">{r.icon}</span>
                 {r.label}
               </a>
             ) : (
@@ -899,7 +899,7 @@ export function ActionsSheet({ open, onClose, rows }: { open: boolean; onClose: 
                 }}
                 className={row}
               >
-                <span className="text-ink-3">{r.icon}</span>
+                <span className="text-foreground-subtle">{r.icon}</span>
                 {r.label}
               </button>
             )}
@@ -971,8 +971,8 @@ function GroupToggle({ open, onToggle, children }: { open: boolean; onToggle: ()
         e.stopPropagation();
         onToggle();
       }}
-      className={`relative z-10 inline-flex items-center gap-0.5 text-ui-caption-lg transition-colors hover:text-accent ${
-        open ? "text-accent" : "text-ink-4"
+      className={`relative z-10 inline-flex items-center gap-0.5 text-ui-sm transition-colors hover:text-action ${
+        open ? "text-action" : "text-foreground-subtle"
       }`}
     >
       {children}
@@ -985,7 +985,7 @@ function GroupPanel({ open, children }: { open: boolean; children: ReactNode }) 
   if (!open) return null;
   return (
     <div className="relative z-10 order-last w-full">
-      <div className="mt-2 rounded-control bg-well px-3 py-2">{children}</div>
+      <div className="mt-2 rounded-sm bg-fill-2 px-3 py-2">{children}</div>
     </div>
   );
 }
@@ -1009,19 +1009,19 @@ function GroupLoadState({
   const n = Array.from({ length: Math.max(1, Math.min(6, rows)) }, (_, i) => i);
   if (loading && empty) {
     return tall ? (
-      <ul aria-hidden="true" className="divide-y divide-line-soft">
+      <ul aria-hidden="true" className="divide-y divide-line/60">
         {n.map((i) => (
           <li key={i} className="py-3">
-            <span className="skeleton block w-28 text-ui-caption-lg">&nbsp;</span>
-            <span className="skeleton mt-1.5 block text-ui-body leading-[1.3]">&nbsp;</span>
-            <span className="skeleton mt-1 block w-2/3 text-ui-body leading-[1.3]">&nbsp;</span>
+            <span className="skeleton block w-28 text-ui-sm">&nbsp;</span>
+            <span className="skeleton mt-1.5 block text-ui-lg leading-[1.3]">&nbsp;</span>
+            <span className="skeleton mt-1 block w-2/3 text-ui-lg leading-[1.3]">&nbsp;</span>
           </li>
         ))}
       </ul>
     ) : (
       <ul aria-hidden="true">
         {n.map((i) => (
-          <li key={i} className="flex items-baseline gap-2 py-1.5 text-ui-label">
+          <li key={i} className="flex items-baseline gap-2 py-1.5 text-ui-caption">
             <span className="skeleton w-[108px] shrink-0">&nbsp;</span>
             <span className="skeleton min-w-0 flex-1">&nbsp;</span>
           </li>
@@ -1034,7 +1034,7 @@ function GroupLoadState({
       <button
         type="button"
         onClick={onRetry}
-        className="min-h-11 py-1 text-ui-caption-lg text-hot hs-lg:min-h-0 hs-touch:min-h-11"
+        className="min-h-11 py-1 text-ui-sm text-danger hs-lg:min-h-0 hs-touch:min-h-11"
       >
         {l("加载失败，重试", "Couldn't load. Retry")}
       </button>
@@ -1044,7 +1044,7 @@ function GroupLoadState({
 }
 
 function readTone(read: boolean, unread: string): string {
-  return read ? "text-ink-4" : unread;
+  return read ? "text-foreground-subtle" : unread;
 }
 
 function Developments({ developments }: { developments: GroupReport[] }) {
@@ -1060,17 +1060,17 @@ function Developments({ developments }: { developments: GroupReport[] }) {
       <GroupPanel open={open}>
         <ul>
           {developments.map((d) => (
-            <li key={d.id} className="flex items-baseline gap-3 py-[5px] text-ui-label">
-              <time dateTime={d.timelineAt ?? undefined} className="mono w-[38px] shrink-0 text-ui-caption-lg text-ink-4">
+            <li key={d.id} className="flex items-baseline gap-3 py-[5px] text-ui-caption">
+              <time dateTime={d.timelineAt ?? undefined} className="mono w-[38px] shrink-0 text-ui-sm text-foreground-subtle">
                 {beijingTime(d.timelineAt)}
               </time>
               <Link
                 to={to(`/items/${encodeURIComponent(d.id)}`)}
-                className={`min-w-0 flex-1 truncate transition-colors hover:text-accent ${readTone(readIds.has(d.id), "text-ink-2")}`}
+                className={`min-w-0 flex-1 truncate transition-colors hover:text-action ${readTone(readIds.has(d.id), "text-foreground")}`}
               >
                 {d.title}
               </Link>
-              <span className="max-w-[40%] shrink-0 truncate text-ui-caption-lg text-ink-4">{d.source.name}</span>
+              <span className="w-2/5 shrink-0 truncate text-ui-sm text-foreground-subtle">{d.source.name}</span>
             </li>
           ))}
         </ul>
@@ -1106,13 +1106,13 @@ function Sources({
         {groupLabel(group, l)}
       </GroupToggle>
       <GroupPanel open={open}>
-        <ul className="divide-y divide-line-soft">
+        <ul className="divide-y divide-line/60">
           {others.map((r) => (
-            <li key={r.id} className="anim-fade-in flex items-baseline gap-2 py-1.5 text-ui-label">
-              <span className="w-[108px] shrink-0 truncate text-ink-4">{r.source.name}</span>
+            <li key={r.id} className="anim-fade-in flex items-baseline gap-2 py-1.5 text-ui-caption">
+              <span className="w-[108px] shrink-0 truncate text-foreground-subtle">{r.source.name}</span>
               <Link
                 to={to(`/items/${encodeURIComponent(r.id)}`)}
-                className={`min-w-0 flex-1 truncate transition-colors hover:text-accent ${readTone(readIds.has(r.id), "text-ink-2")}`}
+                className={`min-w-0 flex-1 truncate transition-colors hover:text-action ${readTone(readIds.has(r.id), "text-foreground")}`}
               >
                 {r.title}
               </Link>
@@ -1122,7 +1122,7 @@ function Sources({
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={l("打开原文", "Open original")}
-                  className="shrink-0 text-ink-4 transition-colors hover:text-accent"
+                  className="shrink-0 text-foreground-subtle transition-colors hover:text-action"
                 >
                   <IconArrowUpRight size={13} />
                 </a>
@@ -1194,7 +1194,7 @@ export function GroupButton({
         }}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className="relative z-10 mt-2 flex min-h-11 w-full items-center justify-between rounded-tile bg-well px-3 py-2 text-left text-ui-caption-lg text-ink-4 transition-colors active:bg-bg-muted hs-lg:hidden"
+        className="relative z-10 mt-2 flex min-h-11 w-full items-center justify-between rounded-md bg-fill-2 px-3 py-2 text-left text-ui-sm text-foreground-subtle transition-colors active:bg-fill-2 hs-lg:hidden"
       >
         {label}
         <IconChevronRight size={14} />
@@ -1217,10 +1217,10 @@ function GroupSheetRow({ report, read }: { report: GroupReport; read: boolean })
   return (
     <li className="anim-fade-in flex items-start gap-2 py-3">
       <Link to={to(`/items/${encodeURIComponent(report.id)}`)} className="min-w-0 flex-1 active:opacity-60">
-        <span className="block text-ui-caption-lg text-ink-4">
+        <span className="block text-ui-sm text-foreground-subtle">
           {report.source.name} · <span className="num">{monthDayTime(report.timelineAt, english)}</span>
         </span>
-        <span className={`mt-0.5 line-clamp-2 text-ui-body leading-[1.5] ${readTone(read, "text-ink-2")}`}>
+        <span className={`mt-0.5 line-clamp-2 text-ui-lg leading-[1.5] ${readTone(read, "text-foreground")}`}>
           {report.title}
         </span>
       </Link>
@@ -1230,7 +1230,7 @@ function GroupSheetRow({ report, read }: { report: GroupReport; read: boolean })
           target="_blank"
           rel="noopener noreferrer"
           aria-label={l("打开原文", "Open original")}
-          className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-ink-4 active:bg-bg-sunk"
+          className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-foreground-subtle active:bg-surface-sunken"
         >
           <IconArrowUpRight size={16} />
         </a>
@@ -1272,7 +1272,7 @@ function GroupSheet({
     <Sheet open={open} onClose={onClose} title={title}>
       <div className="px-5">
         {developments.length > 0 && (
-          <ul className="divide-y divide-line-soft">
+          <ul className="divide-y divide-line/60">
             {developments.map((d) => (
               <GroupSheetRow key={d.id} report={d} read={readIds.has(d.id)} />
             ))}
@@ -1281,11 +1281,11 @@ function GroupSheet({
         {group && (
           <>
             {developments.length > 0 && (
-              <h3 className="mt-2 border-t border-line pt-4 text-ui-caption-lg font-semibold text-ink-3">
+              <h3 className="mt-2 border-t border-line pt-4 text-ui-sm font-semibold text-foreground-subtle">
                 {groupLabel(group, l)}
               </h3>
             )}
-            <ul className="divide-y divide-line-soft">
+            <ul className="divide-y divide-line/60">
               {others.map((r) => (
                 <GroupSheetRow key={r.id} report={r} read={readIds.has(r.id)} />
               ))}
@@ -1332,14 +1332,14 @@ export function StoryFollowups({
     return (
       <section className="mt-10 border-t border-line pt-5">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 className="shrink-0 text-ui-body-sm font-semibold text-ink">{l("所属事件", "Part of the story")}</h2>
+          <h2 className="shrink-0 text-ui-base font-semibold text-foreground">{l("所属事件", "Part of the story")}</h2>
           <MoreLink to={to(`/story/${encodeURIComponent(story.publicId)}`)} className={MORE_HIT}>
             {l("查看完整事件", "See the full story")}
           </MoreLink>
         </div>
         <Link
           to={to(`/story/${encodeURIComponent(story.publicId)}`)}
-          className="mt-2 block text-ui-body-sm leading-snug text-ink-2 transition-colors hover:text-accent"
+          className="mt-2 block text-ui-base leading-snug text-foreground transition-colors hover:text-action"
         >
           {story.title}
         </Link>
@@ -1349,9 +1349,9 @@ export function StoryFollowups({
   return (
     <section className="mt-10 border-t border-line pt-5">
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-ui-body-sm font-semibold text-ink">
+        <h2 className="text-ui-base font-semibold text-foreground">
           {l("事件后续 ", "Updates on this story ")}
-          <span className="num font-normal text-ink-4">
+          <span className="num font-normal text-foreground-subtle">
             · {items.length}
             {followups?.more ? "+" : ""}
           </span>
@@ -1360,17 +1360,17 @@ export function StoryFollowups({
           {l("查看完整事件", "See the full story")}
         </MoreLink>
       </div>
-      <ul className="divide-y divide-line-soft">
+      <ul className="divide-y divide-line/60">
         {items.map((d, i) => (
           <li key={d.factId ?? `${d.representative.id}-${i}`}>
             <Link
               to={to(`/items/${encodeURIComponent(d.representative.id)}`)}
               className="group flex flex-col gap-0.5 py-2.5 hs-sm:flex-row hs-sm:items-baseline hs-sm:gap-3"
             >
-              <span className="min-w-0 flex-1 text-ui-label-lg leading-snug text-ink-2 group-hover:text-accent hs-sm:truncate">
+              <span className="min-w-0 flex-1 text-ui-caption leading-snug text-foreground group-hover:text-action hs-sm:truncate">
                 {d.representative.title}
               </span>
-              <span className="shrink-0 text-ui-caption text-ink-4">
+              <span className="shrink-0 text-ui-caption text-foreground-subtle">
                 {d.representative.source.name} · {relativeTime(d.representative.timelineAt, l)}
               </span>
             </Link>

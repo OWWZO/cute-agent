@@ -186,11 +186,17 @@ export interface VirtualTurnPosition {
   size: number;
 }
 
-/** 最近 2 轮常驻在虚拟列表尾部：发新消息时上一轮不换父节点，
- * 智能界面不重挂、表单状态不丢；更早轮次才进虚拟列表。 */
+/**
+ * 最新一轮常驻在虚拟列表尾部，不随“运行中 → 已完成”改变父节点。
+ *
+ * 智能界面在收尾时只改变块状态；如果同一轮从 liveTail 搬进虚拟列表，
+ * React 会卸载并重建整棵界面，造成整块闪回占位。虚拟列表只负责历史轮次。
+ */
 export function partitionResidentTail<T>(
   turns: readonly T[]
 ): { virtualTurns: readonly T[]; residentTurns: readonly T[] } {
+  // 保留最近 2 轮常驻：发新消息时上一轮仍在常驻区，不换父节点，
+  // 智能界面不重挂、表单状态不丢；再往前才进虚拟列表。
   const residentCount = Math.min(2, turns.length);
   return {
     virtualTurns: turns.slice(0, turns.length - residentCount),
@@ -347,8 +353,8 @@ export function VirtualizedTurnList<T>({
     heightCacheRef.current.clear();
   }, [sessionKey]);
 
-  // 常驻轮测高写同一份缓存：之后搬进虚拟列表时用真实高度估算，
-  // 避免高度跳变与吸底锁丢失。
+  // 常驻轮测高：子节点带 data-resident-turn-key，高度写入与虚拟行
+  // 同一份缓存；该轮之后搬进虚拟列表时 estimate 直接命中真实高度。
   useEffect(() => {
     const container = liveTailRef.current;
     if (!container || typeof ResizeObserver === "undefined") {
@@ -665,7 +671,8 @@ export function VirtualizedTurnList<T>({
         ))
       )}
 
-      {/* 常驻尾部轮次：不参与虚拟窗口计算，但测高写缓存。 */}
+      {/* 常驻尾部轮次：不参与虚拟窗口计算，但测高写缓存，
+          搬进虚拟列表时用真实高度估算，避免高度跳变与吸底锁丢失。 */}
       <div ref={liveTailRef}>{liveTail}</div>
     </div>
   );

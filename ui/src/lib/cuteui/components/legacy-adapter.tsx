@@ -61,6 +61,7 @@ export function adaptLegacyComponent(
     description: options.description ?? definition.description ?? '',
     props: definition.props,
     events: options.events ?? [],
+    normalizeProps: options.normalizeProps,
     component: options.render
       ? (view) => <CustomLegacyView render={options.render!} view={view} />
       : ({ props }) => (

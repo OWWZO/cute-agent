@@ -18,6 +18,62 @@ describe('componentRegistry', () => {
     expect(componentRegistry.validate('Svg', { viewBox: '0 0 100 100' }).ok).toBe(true);
   });
 
+  it('normalizes numeric SVG strings before validating props', () => {
+    expect(
+      componentRegistry.validate('Circle', {
+        cx: '50',
+        cy: '40',
+        r: '20',
+        fill: 'info',
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: { cx: 50, cy: 40, r: 20, fill: 'info' },
+    });
+    expect(
+      componentRegistry.validate('SvgText', {
+        text: 'CPU',
+        x: '10',
+        y: '20',
+        size: '14',
+      }).ok,
+    ).toBe(true);
+    expect(
+      componentRegistry.validate('Polyline', {
+        points: '0,0 10,5 20,0',
+        strokeWidth: '2',
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: { points: '0,0 10,5 20,0', strokeWidth: 2 },
+    });
+  });
+
+  it('normalizes common Badge colors and EntityList header sizing', () => {
+    expect(componentRegistry.validate('Badge', { text: '完成', color: 'orange' })).toMatchObject({
+      ok: true,
+      value: { text: '完成', color: 'warning' },
+    });
+    expect(
+      componentRegistry.validate('EntityList', {
+        rows: [],
+        size: 'small',
+        header: { left: '规格', right: '说明' },
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        rows: [],
+        size: 'default',
+        header: { left: '规格', right: '说明' },
+      },
+    });
+    expect(componentRegistry.validate('Tag', { text: 'GPU', variant: 'purple' })).toMatchObject({
+      ok: true,
+      value: { text: 'GPU', color: 'info' },
+    });
+  });
+
   it('validates nested ScatterChart and BarChart data shapes', () => {
     expect(
       componentRegistry.validate('ScatterChart', {

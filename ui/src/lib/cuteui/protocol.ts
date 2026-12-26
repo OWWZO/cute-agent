@@ -39,6 +39,19 @@ export interface SandboxDiagnostic {
   sourceHash?: string;
 }
 
+export interface SandboxQueryRequest {
+  key: string;
+  url: string;
+  options?: JsonValue;
+  force?: boolean;
+}
+
+export interface SandboxIntervalRequest {
+  id: string;
+  delayMs: number;
+  enabled: boolean;
+}
+
 export interface SandboxRender {
   view: ViewNode | null;
   actions: SandboxAction[];
@@ -48,6 +61,10 @@ export interface SandboxRender {
   sharedUpdates?: SharedUpdate[];
   /** 当前块已知的全部 useValue；用于新块加入时与消息级状态对齐 */
   sharedValues?: Record<string, JsonValue>;
+  /** useQuery 产生的宿主请求；宿主拉取后通过 __query: 前缀回灌 */
+  queries?: SandboxQueryRequest[];
+  /** useInterval 产生的宿主定时器声明；只调度，不逐帧穿过沙箱 */
+  intervals?: SandboxIntervalRequest[];
 }
 
 export interface SharedUpdate {

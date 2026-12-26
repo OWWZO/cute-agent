@@ -189,7 +189,7 @@ export default function ItemDetail({ original = false }: { original?: boolean })
 function ItemLoading() {
   const { l } = useHotspotShell();
   return (
-    <div className="mx-auto max-w-[var(--page-max-reading)] pb-8">
+    <div className="mx-auto max-w-[var(--container-content)] pb-8">
       <PhoneBar back={{ to: "/", zh: "精选", en: "Top Picks" }} />
       <article className="mx-auto max-w-[760px] pb-6 pt-3" aria-busy="true">
         <span className="sr-only">{l("正在打开条目…", "Opening article…")}</span>
@@ -227,11 +227,11 @@ function ItemState({
 }) {
   const { l, to } = useHotspotShell();
   return (
-    <div className="mx-auto max-w-sm pb-8">
+    <div className="mx-auto max-w-[var(--container-composer)] pb-8">
       <PhoneBar back={{ to: "/", zh: "精选", en: "Top Picks" }} />
       <div className="py-24 text-center">
-        <h1 className="text-ui-heading font-bold text-ink">{l(titleZh, titleEn)}</h1>
-        <p className="mt-2 text-ui-label-lg leading-relaxed text-ink-3">{l(bodyZh, bodyEn)}</p>
+        <h1 className="text-ui-xl font-bold text-foreground">{l(titleZh, titleEn)}</h1>
+        <p className="mt-2 text-ui-caption leading-relaxed text-foreground-subtle">{l(bodyZh, bodyEn)}</p>
         {actionTo && actionZh && actionEn && (
           <Link to={to(actionTo)} className={`${buttonClass("primary", "lg")} mt-6`}>
             {l(actionZh, actionEn)}
@@ -241,7 +241,7 @@ function ItemState({
           <button
             type="button"
             onClick={onRetry}
-            className="mt-6 h-11 rounded-full border border-line-strong bg-surface px-5 text-ui-body-sm font-medium text-ink-2 active:bg-bg-sunk"
+            className="mt-6 h-11 rounded-full border border-line-strong bg-card px-5 text-ui-base font-normal text-foreground active:bg-surface-sunken"
           >
             {l("重试", "Try again")}
           </button>
@@ -479,7 +479,7 @@ function ItemView({ item, original }: { item: SiteItemDetail; original: boolean 
         href={item.links.original}
         target="_blank"
         rel="noopener noreferrer"
-        className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-full border border-line-strong bg-surface px-3.5 text-ui-caption-lg font-medium text-ink-2 transition-colors hover:border-ink-4 hover:text-ink ${className}`}
+        className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-full border border-line-strong bg-card px-3.5 text-ui-sm font-normal text-foreground transition-colors hover:border-line-strong hover:text-foreground ${className}`}
       >
         {originalLabel} <IconExternal size={13} />
       </a>
@@ -503,15 +503,15 @@ function ItemView({ item, original }: { item: SiteItemDetail; original: boolean 
   // outline under the facts (or under the notes when only the right rail shows).
   const facts = (
     <RailSection title={l("来源", "Source")}>
-      <div className="text-ui-body-sm font-semibold leading-snug text-ink">{isX ? x.authorName : item.source.name}</div>
-      <div className="mt-1 text-ui-caption-lg leading-relaxed text-ink-3">
+      <div className="text-ui-base font-semibold leading-snug text-foreground">{isX ? x.authorName : item.source.name}</div>
+      <div className="mt-1 text-ui-sm leading-relaxed text-foreground-subtle">
         {isX ? `${x.handle ? `@${x.handle} · ` : ""}X` : (byline ?? hostOf(item.links.original))}
       </div>
-      <div className="mt-3 text-ui-caption text-ink-4">{timeLabel}</div>
-      <time dateTime={shownAt ?? undefined} className="mono mt-0.5 block text-ui-caption-lg text-ink-2">
+      <div className="mt-3 text-ui-caption text-foreground-subtle">{timeLabel}</div>
+      <time dateTime={shownAt ?? undefined} className="mono mt-0.5 block text-ui-sm text-foreground">
         {shownDate}
       </time>
-      <div className="mt-0.5 text-ui-caption text-ink-4 empty:hidden">{relative}</div>
+      <div className="mt-0.5 text-ui-caption text-foreground-subtle empty:hidden">{relative}</div>
     </RailSection>
   );
   const outline = showOutline && <ArticleOutline outline={item.outline} />;
@@ -520,7 +520,7 @@ function ItemView({ item, original }: { item: SiteItemDetail; original: boolean 
       {item.reason && !summaryOnly ? (
         <RailSection title={reasonLabel}>
           {verdict && <div className="mb-3">{verdict}</div>}
-          <p className="text-ui-label-lg leading-[1.8] text-ink-2">{item.reason}</p>
+          <p className="text-ui-caption leading-[1.8] text-foreground">{item.reason}</p>
         </RailSection>
       ) : (
         verdict && (
@@ -552,7 +552,7 @@ function ItemView({ item, original }: { item: SiteItemDetail; original: boolean 
   );
 
   return (
-    <div className="mx-auto max-w-[var(--page-max-reading)] pb-8">
+    <div className="mx-auto max-w-[var(--container-content)] pb-8">
       {item.body && <ReadingProgress />}
 
       {/* Phones: back to where the reader came from, the title once it has scrolled away, more actions. */}
@@ -589,14 +589,14 @@ function ItemView({ item, original }: { item: SiteItemDetail; original: boolean 
       >
         {/* Between hs-lg and 2xl the left rail is hidden: 返回 stays at the top while reading.
             Below hs-side the right rail is hidden too, and its actions/outline join 返回. */}
-        <div className="sticky top-0 z-20 -mx-2 hidden items-center justify-between gap-3 bg-bg/95 px-2 py-1.5 backdrop-blur hs-lg:flex hs-2xl:hidden">
+        <div className="sticky top-0 z-20 -mx-2 hidden items-center justify-between gap-3 hotspot-material rounded-lg px-2 py-1.5 hs-lg:flex hs-2xl:hidden">
           {backButton}
           <div className="flex items-center gap-1 hs-side:hidden">
             {showOutline && (
               <button
                 type="button"
                 onClick={() => setOutlineOpen(true)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-ui-caption-lg font-medium text-ink-3 transition-colors hover:bg-bg-sunk hover:text-ink hs-touch:h-11"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-ui-sm font-normal text-foreground-subtle transition-colors hover:bg-surface-sunken hover:text-foreground hs-touch:h-11"
               >
                 <IconList size={15} />
                 {l(" 目录", " Contents")}
@@ -608,8 +608,8 @@ function ItemView({ item, original }: { item: SiteItemDetail; original: boolean 
           </div>
         </div>
         <article className="pb-6 pt-3 hs-lg:pt-2 hs-2xl:pt-1">
-          <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-ui-label text-ink-3 hs-2xl:hidden ${isPost ? "" : "mb-3"}`}>
-            <span className="font-semibold text-ink-2">{isX ? x.authorName : item.source.name}</span>
+          <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-ui-caption text-foreground-subtle hs-2xl:hidden ${isPost ? "" : "mb-3"}`}>
+            <span className="font-semibold text-foreground">{isX ? x.authorName : item.source.name}</span>
             {isX && <span>· {x.handle ? `@${x.handle} · ` : ""}X</span>}
             {byline && <span>· {byline}</span>}
             <span>·</span>
@@ -637,21 +637,21 @@ function ItemView({ item, original }: { item: SiteItemDetail; original: boolean 
           ) : (
             <h1
               data-page-title=""
-              className="text-ui-title-2 font-bold leading-[1.38] tracking-[-0.01em] text-ink hs-lg:text-ui-title-6 hs-lg:leading-[1.34] xl:text-ui-display-2 xl:leading-[1.3]"
+              className="text-display-sm font-bold leading-[1.38] tracking-[-0.01em] text-foreground hs-lg:text-display-md hs-lg:leading-[1.34] xl:text-display-lg xl:leading-[1.3]"
             >
               {item.title}
             </h1>
           )}
           {!isPost && item.originalTitle && (
-            <p className="mt-2.5 text-ui-body-sm leading-relaxed text-ink-4">{item.originalTitle}</p>
+            <p className="mt-2.5 text-ui-base leading-relaxed text-foreground-subtle">{item.originalTitle}</p>
           )}
 
           {item.summary && (!isPost || item.summary.replace(/\s+/g, " ").trim() !== item.title) && (
             <section className={isPost ? "mt-4" : "mt-7 xl:mt-8"}>
-              <div className="mb-2 text-ui-caption font-semibold text-accent">
+              <div className="mb-2 text-ui-caption font-semibold text-action">
                 {summaryOnly ? l("摘要", "Summary") : l("AI 导读", "AI brief")}
               </div>
-              <p className="text-ui-heading-sm leading-[1.7] text-ink xl:text-ui-heading xl:leading-[1.7]">
+              <p className="text-ui-xl leading-[1.7] text-foreground xl:text-ui-xl xl:leading-[1.7]">
                 <MentionText runs={summaryRuns} />
               </p>
             </section>
@@ -659,17 +659,17 @@ function ItemView({ item, original }: { item: SiteItemDetail; original: boolean 
 
           {item.reason && !summaryOnly && (
             <section className="mt-6 border-t border-line pt-4 hs-side:hidden">
-              <div className="mb-1 text-ui-caption font-semibold text-ink-3">{reasonLabel}</div>
-              <p className="text-ui-body leading-[1.75] text-ink-2">{item.reason}</p>
+              <div className="mb-1 text-ui-caption font-semibold text-foreground-subtle">{reasonLabel}</div>
+              <p className="text-ui-lg leading-[1.75] text-foreground">{item.reason}</p>
             </section>
           )}
 
           {item.sameEvent && (
-            <p className="mt-5 text-ui-label leading-relaxed text-ink-4">
+            <p className="mt-5 text-ui-caption leading-relaxed text-foreground-subtle">
               {l("同一件事，精选收录的是", "Same story in Top Picks: ")}
               <Link
                 to={to(`/items/${encodeURIComponent(item.sameEvent.id)}`)}
-                className="text-ink-3 transition-colors hover:text-accent"
+                className="text-foreground-subtle transition-colors hover:text-action"
               >
                 {l(`《${item.sameEvent.title}》`, `“${item.sameEvent.title}”`)}
               </Link>
@@ -686,7 +686,7 @@ function ItemView({ item, original }: { item: SiteItemDetail; original: boolean 
           )}
 
           {summaryOnly && (
-            <p className="mt-7 rounded-control bg-bg-sunk px-4 py-3 text-ui-label-lg leading-relaxed text-ink-3">
+            <p className="mt-7 rounded-sm bg-surface-sunken px-4 py-3 text-ui-caption leading-relaxed text-foreground-subtle">
               {l("本站只提供摘要与原文链接。", "Only a summary and a link to the original are available here.")}
             </p>
           )}
@@ -694,7 +694,7 @@ function ItemView({ item, original }: { item: SiteItemDetail; original: boolean 
           {item.body && bodyHtml && (
             <section className="mt-9 border-t border-line pt-4 xl:mt-10">
               <div className="mb-6 flex items-center justify-between gap-3">
-                <span className="text-ui-caption text-ink-4">{bodyLabel}</span>
+                <span className="text-ui-caption text-foreground-subtle">{bodyLabel}</span>
                 {hasTranslation && (
                   <PillTabs
                     size="xs"
@@ -714,7 +714,7 @@ function ItemView({ item, original }: { item: SiteItemDetail; original: boolean 
                 )}
               </div>
               {hasTranslation && lang === "zh" && !item.body.complete && (
-                <p className="mb-5 rounded-control bg-bg-sunk px-3 py-2 text-ui-label text-ink-3">
+                <p className="mb-5 rounded-sm bg-surface-sunken px-3 py-2 text-ui-caption text-foreground-subtle">
                   {l("译文尚不完整，完整内容请切换到原文。", "The translation isn't complete yet. Switch to the original for the full text.")}
                 </p>
               )}
@@ -727,14 +727,14 @@ function ItemView({ item, original }: { item: SiteItemDetail; original: boolean 
           {isX && x.media.length > 0 && <MediaGallery media={x.media} postUrl={item.links.original} />}
           {isX && x.quoted && <QuotedPost quoted={x.quoted} original={lang === "original"} />}
 
-          <p className="mt-8 text-ui-label text-ink-4">
+          <p className="mt-8 text-ui-caption text-foreground-subtle">
             {l("来源：", "Source: ")}
             {item.links.original ? (
-              <a href={item.links.original} target="_blank" rel="noopener noreferrer" className="text-ink-3 hover:text-accent">
+              <a href={item.links.original} target="_blank" rel="noopener noreferrer" className="text-foreground-subtle hover:text-action">
                 {isX ? x.authorName : item.source.name}
               </a>
             ) : (
-              <span className="text-ink-3">{isX ? x.authorName : item.source.name}</span>
+              <span className="text-foreground-subtle">{isX ? x.authorName : item.source.name}</span>
             )}
             {hostOf(item.links.original) && <span> · {hostOf(item.links.original)}</span>}
           </p>
@@ -755,13 +755,13 @@ function ItemView({ item, original }: { item: SiteItemDetail; original: boolean 
 
           {related.length > 0 && (
             <section className="mt-8">
-              <h2 className="mb-2 text-ui-body-sm font-semibold text-ink">{l("相关事件", "Related stories")}</h2>
-              <ul className="divide-y divide-line-soft">
+              <h2 className="mb-2 text-ui-base font-semibold text-foreground">{l("相关事件", "Related stories")}</h2>
+              <ul className="divide-y divide-line/60">
                 {related.map((s) => (
                   <li key={s.publicId}>
                     <Link
                       to={to(`/story/${encodeURIComponent(s.publicId)}`)}
-                      className="block py-2.5 text-ui-body-sm text-ink-2 hover:text-accent"
+                      className="block py-2.5 text-ui-base text-foreground hover:text-action"
                     >
                       {s.title}
                     </Link>

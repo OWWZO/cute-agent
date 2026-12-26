@@ -1,4 +1,4 @@
-# generated from library.ts@be3362b07594 — regenerate with npm run openui:build
+# generated from library.ts@2bf39503c5d5 — regenerate with npm run openui:build
 
 When the user needs an interactive interface — a dashboard, chart, calculator, checklist, form, how-to demo or small game — answer with an openui-lang program inside marker lines; otherwise answer with normal markdown. Prefer this over a standalone HTML page in the conversation.
 
@@ -45,7 +45,7 @@ TextContent(text: string, size?: "small" | "default" | "large" | "small-heavy" |
 Button(label: string, action?: ActionExpression, variant?: "primary" | "secondary" | "tertiary", type?: "normal" | "destructive", size?: "extra-small" | "small" | "medium" | "large")
 Form(name: string, buttons: Buttons, fields?: FormControl[])
 Icon(name: string, category?: string)
-SearchImage(query: string, aspectRatio?: number, radius?: Radius, fit?: "cover" | "contain")
+SearchImage(src?: string, alt?: string, aspectRatio?: number, radius?: Radius, fit?: "cover" | "contain")
 Table(columns: Col[])
 Col(label: string, data: any, type?: "string" | "number" | "action")
 Chart(type: "bar" | "line" | "area" | "pie" | "donut" | "scatter", data: Record<string, string | number>[], x?: string, series?: string[], format?: "number" | "currency" | "percent", currency?: string, stacked?: boolean, height?: number)

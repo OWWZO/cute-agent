@@ -66,18 +66,18 @@ function ModuleBlocks({ modules }: { modules: Record<string, unknown> }) {
     if (entries.length === 0) continue;
     blocks.push(
       <section key={key} className="hs-card mb-8 p-5">
-        {title && <h2 className="text-ui-body font-bold text-ink">{title}</h2>}
+        {title && <h2 className="text-ui-lg font-bold text-foreground">{title}</h2>}
         <ul className={title ? "mt-3" : ""}>
           {entries.map((entry, i) => (
-            <li key={i} className="border-b border-line-soft py-2.5 last:border-b-0">
+            <li key={i} className="border-b border-line/60 py-2.5 last:border-b-0">
               {entry.href ? (
-                <Link to={entry.href} className="text-ui-body-sm font-medium text-ink transition-colors hover:text-accent">
+                <Link to={entry.href} className="text-ui-base font-normal text-foreground transition-colors hover:text-action">
                   {entry.title}
                 </Link>
               ) : (
-                <span className="text-ui-body-sm font-medium text-ink">{entry.title}</span>
+                <span className="text-ui-base font-normal text-foreground">{entry.title}</span>
               )}
-              {entry.note && <p className="mt-0.5 line-clamp-2 text-ui-label leading-relaxed text-ink-3">{entry.note}</p>}
+              {entry.note && <p className="mt-0.5 line-clamp-2 text-ui-caption leading-relaxed text-foreground-subtle">{entry.note}</p>}
             </li>
           ))}
         </ul>
@@ -105,7 +105,7 @@ function Pagination({
   ].sort((a, b) => a - b);
   const btn = "inline-flex h-9 min-w-9 items-center justify-center rounded-full px-2.5 transition-colors hs-touch:h-11 hs-touch:min-w-11";
   const edge =
-    "h-11 border border-line-strong bg-surface px-5 text-ui-body-sm text-ink-2 active:bg-bg-sunk hs-lg:h-9 hs-touch:h-11 hs-lg:px-3 hs-lg:text-ui-label hs-lg:text-ink-3 hs-lg:hover:border-ink-4 hs-lg:hover:text-ink";
+    "h-11 border border-line-strong bg-card px-5 text-ui-base text-foreground active:bg-surface-sunken hs-lg:h-9 hs-touch:h-11 hs-lg:px-3 hs-lg:text-ui-caption hs-lg:text-foreground-subtle hs-lg:hover:border-line-strong hs-lg:hover:text-foreground";
   return (
     <nav aria-label={l("分页", "Pages")} className="mt-6 flex flex-wrap items-center justify-center gap-3 hs-lg:gap-1">
       {page > 1 && (
@@ -113,16 +113,16 @@ function Pagination({
           {l("上一页", "Previous")}
         </Link>
       )}
-      <span className="num px-1 text-ui-label text-ink-4 hs-lg:hidden">
+      <span className="num px-1 text-ui-caption text-foreground-subtle hs-lg:hidden">
         {page} / {pageCount}
       </span>
       {pages.map((p, i) => (
         <span key={p} className="hidden items-center gap-1 hs-lg:flex">
-          {i > 0 && p - pages[i - 1]! > 1 && <span className="px-0.5 text-ink-4">…</span>}
+          {i > 0 && p - pages[i - 1]! > 1 && <span className="px-0.5 text-foreground-subtle">…</span>}
           <Link
             to={href(p)}
             aria-current={p === page ? "page" : undefined}
-            className={`num ${btn} text-ui-label ${p === page ? "bg-ink font-semibold text-bg" : "text-ink-3 hover:bg-bg-sunk hover:text-ink"}`}
+            className={`num ${btn} text-ui-caption ${p === page ? "bg-foreground font-semibold text-background-alt" : "text-foreground-subtle hover:bg-surface-sunken hover:text-foreground"}`}
           >
             {p}
           </Link>
@@ -227,12 +227,12 @@ export default function Topic() {
       <BackLink to="/topics" zh="返回主题" en="Back to Topics" />
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 pb-5 pt-3 hs-lg:pt-1">
         <div className="min-w-0 max-w-[760px]">
-          <p className="text-ui-caption font-semibold tracking-[0.08em] text-accent">
+          <p className="text-ui-caption font-semibold tracking-[0.08em] text-action">
             {topic.groupName ?? topic.group}
           </p>
           <h1
             data-page-title=""
-            className="mt-1.5 flex items-center gap-3 text-ui-heading-lg font-bold leading-[1.3] tracking-[-0.01em] text-ink hs-lg:text-ui-title-2"
+            className="mt-1.5 flex items-center gap-3 text-display-sm font-bold leading-[1.3] tracking-[-0.01em] text-foreground hs-lg:text-display-sm"
           >
             {topic.brand && <BrandMark brand={topic.brand} size={34} />}
             <span>
@@ -240,15 +240,15 @@ export default function Topic() {
                 topic.name
               ) : (
                 <>
-                  {topic.name} <span className="whitespace-nowrap font-semibold text-ink-4">最新动态</span>
+                  {topic.name} <span className="whitespace-nowrap font-semibold text-foreground-subtle">最新动态</span>
                 </>
               )}
             </span>
           </h1>
-          <p className="mt-1.5 text-pretty text-ui-label-lg leading-relaxed text-ink-3">{topic.definition}</p>
-          <p className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-ui-caption-lg text-ink-4">
+          <p className="mt-1.5 text-pretty text-ui-caption leading-relaxed text-foreground-subtle">{topic.definition}</p>
+          <p className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-ui-sm text-foreground-subtle">
             <span>
-              <span className="num font-semibold text-ink-2">
+              <span className="num font-semibold text-foreground">
                 {topic.total.toLocaleString(english ? "en-US" : "zh-CN")}
               </span>{" "}
               {english ? (topic.total === 1 ? "top pick" : "top picks") : "条精选"}
@@ -256,19 +256,19 @@ export default function Topic() {
             <span>
               {english ? (
                 <>
-                  <span className="num font-semibold text-ink-2">{topic.recent.toLocaleString("en-US")}</span> in
+                  <span className="num font-semibold text-foreground">{topic.recent.toLocaleString("en-US")}</span> in
                   the last 30 days
                 </>
               ) : (
                 <>
-                  近 30 天 <span className="num font-semibold text-ink-2">{topic.recent.toLocaleString("zh-CN")}</span> 条
+                  近 30 天 <span className="num font-semibold text-foreground">{topic.recent.toLocaleString("zh-CN")}</span> 条
                 </>
               )}
             </span>
             <span>
               {english ? (
                 <>
-                  <span className="num font-semibold text-ink-2">
+                  <span className="num font-semibold text-foreground">
                     {(topic.poolTotal ?? topic.total).toLocaleString("en-US")}
                   </span>{" "}
                   {(topic.poolTotal ?? topic.total) === 1 ? "item" : "items"} total
@@ -276,7 +276,7 @@ export default function Topic() {
               ) : (
                 <>
                   共收录{" "}
-                  <span className="num font-semibold text-ink-2">
+                  <span className="num font-semibold text-foreground">
                     {(topic.poolTotal ?? topic.total).toLocaleString("zh-CN")}
                   </span>{" "}
                   条
@@ -285,7 +285,7 @@ export default function Topic() {
             </span>
           </p>
         </div>
-        <div className="flex items-center gap-4 text-ui-caption text-ink-4">
+        <div className="flex items-center gap-4 text-ui-caption text-foreground-subtle">
           {topic.latest && (
             <span>
               {english ? (
@@ -324,24 +324,24 @@ export default function Topic() {
         <div>
           {days.map(({ day, entries }, dayIndex) => (
             <section key={`${day}:${dayIndex}`} aria-label={day}>
-              <div className="hs-bleed sticky top-[var(--bar-h)] z-20 bg-daybar hs-lg:mx-0 hs-lg:bg-bg hs-lg:px-0">
+              <div className="hs-bleed sticky top-[var(--bar-h)] z-20 bg-surface-sunken hs-lg:mx-0 hs-lg:bg-background-alt hs-lg:px-0">
                 <div className="flex h-9 items-center gap-2 hs-lg:h-11 hs-lg:gap-3">
-                  <h3 className="flex items-center gap-2 whitespace-nowrap text-ui-body-sm font-bold text-ink hs-lg:text-ui-heading-sm hs-lg:font-semibold hs-lg:leading-6">
+                  <h3 className="flex items-center gap-2 whitespace-nowrap text-ui-base font-bold text-foreground hs-lg:text-ui-xl hs-lg:font-semibold hs-lg:leading-6">
                     {day === today && <span className="hs-lg:hidden">{l("今天", "Today")} </span>}
                     <time
                       dateTime={day}
                       className={
                         day === today
-                          ? "text-ui-caption-lg font-normal text-ink-4 hs-lg:text-ui-heading-sm hs-lg:font-semibold hs-lg:text-ink"
+                          ? "text-ui-sm font-normal text-foreground-subtle hs-lg:text-ui-xl hs-lg:font-semibold hs-lg:text-foreground"
                           : undefined
                       }
                     >
                       {monthDay(day, english)}
                     </time>
-                    <span className="text-ui-caption font-normal text-ink-4">{weekdayLong(day, english)}</span>
+                    <span className="text-ui-caption font-normal text-foreground-subtle">{weekdayLong(day, english)}</span>
                   </h3>
                   {dayIndex === 0 && (
-                    <span className="num ml-auto whitespace-nowrap text-ui-caption text-ink-4">
+                    <span className="num ml-auto whitespace-nowrap text-ui-caption text-foreground-subtle">
                       {english ? (
                         <>
                           Items {first.toLocaleString("en-US")}–{last.toLocaleString("en-US")}

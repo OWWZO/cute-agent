@@ -54,7 +54,7 @@ superseded_by:
 - 重复执行 `start-all.ps1` 等价于重启全部服务。
 - 关闭某个服务窗口只停止该服务。
 - Java 脚本使用 `mvn -am compile`，不先打完整 jar。
-- classpath 缓存在 `scripts/.classpath.txt`，POM 更新后自动重建。
+- classpath 缓存在 `scripts/.classpath.txt`，文件缺失、POM 更新或缓存依赖失效时，只执行 `dependency:build-classpath` 重新解析，不执行工程模块安装。
 - 前端没有预构建步骤，dev server 直接热更新。
 - Python 依赖变化时需要手动 `uv sync`，启动脚本不负责安装。
 - 评测虚拟环境缺失时直接报错，并提示安装 service/judge extra。

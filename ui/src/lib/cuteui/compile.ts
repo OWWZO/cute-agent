@@ -1,7 +1,6 @@
 import { bannedApiDiagnostics } from './banned';
 import { completionCandidates, scanSource } from './completion';
 import { fnv1a } from './hash';
-import { MAX_CUTEUI_SOURCE_CHARS } from './limits';
 import { TransformCache, tryTransform, type TransformResult } from './transform';
 import type { CompileDiagnostic, CompileOutcome } from './types';
 
@@ -25,7 +24,12 @@ function errorIndexFromError(error: TransformError, source: string): number {
 
 /** 报错位置在源码尾部之前 → 是中间写错了，不是“还没写完” */
 function looksInterior(error: TransformError, source: string): boolean {
-  if (/unterminated/i.test(error.message)) return false;
+  if (/unterminated/i.test(error.message)) {
+    return source
+      .split('\n')
+      .slice(error.line)
+      .some((line) => line.trim().length > 0);
+  }
   return errorIndexFromError(error, source) < source.trimEnd().length - 1;
 }
 
@@ -36,6 +40,70 @@ function lineText(source: string, line: number): string {
 
 function snippetAt(source: string, line: number, column: number): string {
   return lineText(source, line).slice(Math.max(0, column - 1)).slice(0, 80);
+}
+
+/**
+ * 定版前的 JSX 属性预检：`level={2">` 这类“花括号里多写了引号 / 漏了 }”
+ * 会让 Sucrase 的引号一路吞到几十行之后，行号失去定位价值；这里直接按属性行报错。
+ */
+function malformedJsxAttribute(
+  source: string,
+): { line: number; column: number; message: string } | null {
+  const attributeStart = /\b([A-Za-z_][\w-]*)\s*=\s*\{/g;
+  const validBeforeQuote = /[(,:[?+\-*/%!&|=<>;{]/;
+  const lines = source.split('\n');
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    attributeStart.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = attributeStart.exec(line)) !== null) {
+      const openBrace = match.index + match[0].length - 1;
+      let quote: string | null = null;
+      for (let cursor = openBrace + 1; cursor < line.length; cursor += 1) {
+        const char = line[cursor];
+        if (quote) {
+          if (char === '\\') {
+            cursor += 1;
+          } else if (char === quote) {
+            quote = null;
+          }
+          continue;
+        }
+        if (char === '"' || char === "'" || char === '`') {
+          let previous = cursor - 1;
+          while (previous > openBrace && /\s/.test(line[previous])) previous -= 1;
+          const before = previous > openBrace ? line[previous] : '';
+          if (before && !validBeforeQuote.test(before)) {
+            return {
+              line: index + 1,
+              column: match.index + 1,
+              message: `JSX 属性 ${match[1]} 的花括号里多写了引号或漏了 }，检查这一行（如 level={2"> 应为 level={2}>）`,
+            };
+          }
+          quote = char;
+          continue;
+        }
+        if (char === '}') break;
+      }
+    }
+  }
+  return null;
+}
+
+/** 把常见的 JSX 写法错误翻译成可直接照做的修改建议，errorType 与定位保持不变。 */
+function friendlySyntaxMessage(message: string, source: string, line: number): string {
+  if (/unterminated string/i.test(message)) {
+    return '字符串没有闭合：检查这一行的引号是否成对，以及 JSX 属性是否漏了 } 或多写了引号（如 level={2"> 应为 level={2}>）';
+  }
+  if (!/^Unexpected token\b/.test(message)) return message;
+  const content = lineText(source, line);
+  if (
+    /[\w-]+\s*=\s*"[^"]*"\s*\+/.test(content) ||
+    /[\w-]+\s*=\s*'[^']*'\s*\+/.test(content)
+  ) {
+    return 'JSX 属性里的字符串拼接需要用 {} 包起来，例如 title={"第 " + n + " 步"}';
+  }
+  return message;
 }
 
 function lastLineOf(source: string): { line: number; column: number } {
@@ -73,24 +141,27 @@ export function compileSource(source: string, options: CompileOptions = {}): Com
     }
     return { status: 'incomplete', code: null, diagnostics, sourceHash };
   }
-  if (source.length > MAX_CUTEUI_SOURCE_CHARS) {
-    diagnostics.push({
-      blockId,
-      phase: 'compile',
-      errorType: 'limit',
-      line: 1,
-      column: 1,
-      message: `单块源码超过 ${MAX_CUTEUI_SOURCE_CHARS} 字符上限`,
-      snippet: source.slice(0, 80),
-      sourceHash,
-    });
-    return { status: 'error', code: null, diagnostics, sourceHash };
-  }
-
   const scan = scanSource(source);
   diagnostics.push(...bannedApiDiagnostics(scan, source, blockId, sourceHash));
   if (diagnostics.some((diagnostic) => diagnostic.errorType === 'banned-api')) {
     return { status: 'error', code: null, diagnostics, sourceHash };
+  }
+
+  if (final) {
+    const malformed = malformedJsxAttribute(source);
+    if (malformed) {
+      diagnostics.push({
+        blockId,
+        phase: 'compile',
+        errorType: 'syntax',
+        line: malformed.line,
+        column: malformed.column,
+        message: malformed.message,
+        snippet: lineText(source, malformed.line),
+        sourceHash,
+      });
+      return { status: 'error', code: null, diagnostics, sourceHash };
+    }
   }
 
   const runTransform = (input: string): TransformResult =>
@@ -111,7 +182,7 @@ export function compileSource(source: string, options: CompileOptions = {}): Com
       errorType: 'syntax',
       line: error.line,
       column: error.column,
-      message: error.message,
+      message: friendlySyntaxMessage(error.message, source, error.line),
       snippet: snippetAt(source, error.line, error.column),
       sourceHash,
     });
@@ -155,6 +226,9 @@ export function compileSource(source: string, options: CompileOptions = {}): Com
   }
 
   if (final) {
+    if (/unterminated/i.test(direct.message)) {
+      return syntaxDiagnostic(direct);
+    }
     const tail = lastLineOf(source);
     diagnostics.push({
       blockId,

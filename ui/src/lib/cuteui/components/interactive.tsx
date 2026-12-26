@@ -700,20 +700,6 @@ const Separator = defineComponent({
     ),
 });
 
-const Tag = defineComponent({
-  name: 'Tag',
-  description: '小标签；variant 控制颜色',
-  props: z.object({
-    text: z.string(),
-    variant: z.enum(['neutral', 'info', 'success', 'warning', 'danger']).optional(),
-  }),
-  component: ({ props }) => (
-    <span className={`iui-badge iui-badge-${props.variant ?? 'neutral'}`}>
-      {props.text}
-    </span>
-  ),
-});
-
 export const interactiveComponents: RegisteredComponent[] = [
   FormControl,
   SegmentedControl,
@@ -730,5 +716,4 @@ export const interactiveComponents: RegisteredComponent[] = [
   EditableTable,
   Callout,
   Separator,
-  Tag,
 ];

@@ -73,6 +73,25 @@ describe('interactive cute-ui components', () => {
     expect(html).not.toContain('内容 B');
   });
 
+  it('keeps the HtmlView veil until the iframe has loaded', async () => {
+    const view = await mount({
+      tag: 'HtmlView',
+      props: { html: '<p>稳定显示</p>', title: '互动界面' },
+      children: [],
+    });
+
+    expect(view.container.querySelector('.iui-html-view-loading')).not.toBeNull();
+    const iframe = view.container.querySelector('iframe');
+    expect(iframe).not.toBeNull();
+    await act(async () => {
+      iframe!.dispatchEvent(new Event('load'));
+    });
+    expect(view.container.querySelector('.iui-html-view-loading')).toBeNull();
+    expect(view.container.querySelector('iframe')).toBe(iframe);
+
+    await view.unmount();
+  });
+
   it('sends the selected tab value back to the sandbox', async () => {
     const view = await mount({
       tag: 'Tabs',

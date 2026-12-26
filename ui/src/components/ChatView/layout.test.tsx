@@ -102,6 +102,12 @@ vi.mock("@/utils/constants", () => {
 
 vi.mock("ahooks", () => ({useMemoizedFn: (fn: unknown) => fn,}));
 
+vi.mock("@/components/cuteui/CuteUiMarkdown", () => ({
+  CuteUiMarkdown: ({ streaming }: { streaming?: boolean }) => (
+    <div data-cute-ui-streaming={String(Boolean(streaming))}>cute-ui</div>
+  ),
+}));
+
 const workspaceLayoutState = vi.hoisted(() => ({
   rightCollapsed: false,
   showAction: false,
@@ -112,6 +118,7 @@ const projectionState = vi.hoisted(() => ({
   ready: false,
   turns: [] as unknown[],
   sessionState: null as unknown,
+  streaming: false,
 }));
 
 vi.mock("@/components/ai-elements/conversation", () => ({
@@ -201,7 +208,7 @@ vi.mock("@/conversation/data/useConversationProjection", () => ({
     turns: projectionState.turns,
     ready: projectionState.ready,
     hasRows: projectionState.turns.length > 0,
-    streaming: false,
+    streaming: projectionState.streaming,
     connection: "idle",
     error: null,
     sessionState: controlState.hasControl
@@ -218,7 +225,7 @@ vi.mock("@/conversation/data/useConversationProjection", () => ({
     turns: projectionState.turns,
     ready: projectionState.ready,
     hasRows: projectionState.turns.length > 0,
-    streaming: false,
+    streaming: projectionState.streaming,
     connection: "idle",
     error: null,
     sessionState: controlState.hasControl
@@ -285,6 +292,7 @@ describe("ChatView layout", () => {
     projectionState.ready = false;
     projectionState.turns = [];
     projectionState.sessionState = null;
+    projectionState.streaming = false;
   });
 
   it("deep think conversation keeps structured input mode props in chat view", () => {
@@ -606,6 +614,61 @@ describe("ChatView layout", () => {
     expect(html).not.toContain('data-testid="desktop-preview-panel"');
     expect(html).not.toContain('title="E2B 桌面实时预览"');
     expect(html).not.toContain(`src="${desktopUrl}"`);
+  });
+
+  it("passes projection streaming state through to an unfinished cute-ui block", () => {
+    projectionState.ready = true;
+    projectionState.streaming = true;
+    projectionState.turns = [
+      {
+        key: "turn-streaming-cute-ui",
+        turnId: "turn-streaming-cute-ui",
+        runId: "request-streaming-cute-ui",
+        rows: [
+          {
+            protocolVersion: "3.0",
+            rowId: "assistant:streaming-cute-ui",
+            entityId: "assistant:streaming-cute-ui",
+            sessionId: "session-streaming-cute-ui",
+            runId: "request-streaming-cute-ui",
+            turnId: "turn-streaming-cute-ui",
+            kind: "assistantText",
+            status: "RUNNING",
+            orderKey: 1,
+            createdAt: "2026-12-17T09:00:00Z",
+            updatedAt: "2026-12-17T09:00:00Z",
+            payload: {
+              text: "```cute-ui\n<div>",
+              phase: "answer",
+            },
+          },
+        ],
+        runStatus: "RUNNING",
+        status: "RUNNING",
+        outcome: "running",
+      },
+    ];
+
+    const html = renderToStaticMarkup(
+      <ChatView
+        inputInfo={{ message: "", collaborationMode: "normal" }}
+        conversation={
+          {
+            id: "conversation-streaming-cute-ui",
+            sessionId: "session-streaming-cute-ui",
+            title: "流式智能界面",
+            productType: "task",
+            collaborationMode: "normal",
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+            chatTitle: "",
+          } as unknown as CHAT.ConversationHistory
+        }
+        onConversationChange={vi.fn()}
+      />
+    );
+
+    expect(html).toContain('data-cute-ui-streaming="true"');
   });
 
   it("read-only chat view hides the input while keeping the transcript shell", () => {

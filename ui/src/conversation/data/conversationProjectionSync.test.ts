@@ -4,9 +4,11 @@ import {
   type ConversationProjectionProgress,
   dispatchConversationProjectionProgress,
   publishConversationProgress,
+  publishSessionStatusChanged,
   publishSessionsIndexChanged,
   resetConversationProjectionSyncForTest,
   subscribeConversationProjectionProgress,
+  subscribeSessionStatusChanged,
   subscribeSessionsIndexChanged,
 } from "./conversationProjectionSync";
 
@@ -185,6 +187,35 @@ describe("conversation projection cross-tab sync", () => {
     });
 
     expect(refreshes).toBe(1);
+    stop();
+  });
+
+  it("broadcasts terminal session status directly to other tabs", () => {
+    const seen: Array<[string, string]> = [];
+    const stop = subscribeSessionStatusChanged((sessionId, status) => {
+      seen.push([sessionId, status]);
+    });
+
+    publishSessionStatusChanged("session-1", "SUCCESS");
+
+    const channel = FakeBroadcastChannel.instances[0];
+    expect(channel?.posted[0]).toMatchObject({
+      type: "session-status",
+      sessionId: "session-1",
+      status: "SUCCESS",
+    });
+    expect(seen).toEqual([["session-1", "SUCCESS"]]);
+
+    channel?.emit({
+      type: "session-status",
+      clientId: "tab-b",
+      sessionId: "session-2",
+      status: "FAILED",
+    });
+    expect(seen).toEqual([
+      ["session-1", "SUCCESS"],
+      ["session-2", "FAILED"],
+    ]);
     stop();
   });
 });

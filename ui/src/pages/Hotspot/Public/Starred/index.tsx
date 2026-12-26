@@ -145,17 +145,17 @@ export default function Starred() {
   }
 
   const action =
-    "inline-flex min-h-11 items-center text-ui-caption-lg text-ink-3 transition-colors hover:text-accent hs-lg:min-h-0 hs-touch:min-h-11";
+    "inline-flex min-h-11 items-center text-ui-sm text-foreground-subtle transition-colors hover:text-action hs-lg:min-h-0 hs-touch:min-h-11";
 
   return (
     <div className="pb-12">
       <PhoneBar back={{ to: "/more", zh: "我的", en: "Me" }} title={l("收藏", "Saved")} />
       <header className="flex flex-col gap-2 pb-4 pt-3 hs-sm:flex-row hs-sm:items-start hs-sm:justify-between hs-lg:pt-1">
         <div>
-          <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">
+          <h1 data-page-title="" className="text-display-sm font-semibold leading-[1.3] text-foreground">
             {l("收藏", "Saved")}
           </h1>
-          <p className="mt-1.5 text-ui-label text-ink-3">
+          <p className="mt-1.5 text-ui-caption text-foreground-subtle">
             {l(
               "收藏的 AI热点 内容，适合稍后阅读和回看。",
               "What you've saved on AI Hot, to read later or come back to."
@@ -182,7 +182,7 @@ export default function Starred() {
         </div>
       </header>
 
-      <p className="rounded-tile border border-line bg-surface px-4 py-2.5 text-ui-caption-lg text-ink-3">
+      <p className="rounded-md border border-line bg-card px-4 py-2.5 text-ui-sm text-foreground-subtle">
         {l(
           "不用登录，收藏直接存在这个浏览器里；清除浏览器数据或换设备都不会同步，换设备前可以先导出备份。",
           "No sign-in needed: saved items are kept in this browser. They don't carry over if you clear browser data or switch devices, so export a backup before you switch."
@@ -193,8 +193,8 @@ export default function Starred() {
         <div className="pt-3">
           <div
             role="status"
-            className={`flex items-start justify-between gap-3 rounded-tile px-4 py-2.5 text-ui-label ${
-              notice.kind === "ok" ? "bg-accent-soft text-accent-ink hs-dark:text-accent" : "bg-hot-soft text-hot"
+            className={`flex items-start justify-between gap-3 rounded-md px-4 py-2.5 text-ui-caption ${
+              notice.kind === "ok" ? "bg-action-soft text-action-hover dark:text-action" : "bg-danger-soft text-danger"
             }`}
           >
             {notice.text}
@@ -226,7 +226,7 @@ export default function Starred() {
             },
           ]}
         />
-        <span className="text-ui-caption-lg text-ink-4">
+        <span className="text-ui-sm text-foreground-subtle">
           {l(`共 ${favorites.length} 条，已读 ${read.length} 条`, `${favorites.length} saved · ${read.length} read`)}
         </span>
         {read.length > 0 && (
@@ -244,9 +244,9 @@ export default function Starred() {
       </div>
 
       {rows.length === 0 ? (
-        <div className="mt-3 flex flex-col items-center rounded-card border border-dashed border-line-strong px-6 py-12 text-center">
-          <IconBookmark size={20} className="text-ink-4" />
-          <p className="mt-3 text-ui-label text-ink-3">
+        <div className="mt-3 flex flex-col items-center rounded-lg border border-dashed border-line-strong px-6 py-12 text-center">
+          <IconBookmark size={20} className="text-foreground-subtle" />
+          <p className="mt-3 text-ui-caption text-foreground-subtle">
             {favorites.length === 0
               ? l(
                   "还没有收藏。点卡片或文章里的书签，就能收进来。",
@@ -254,7 +254,7 @@ export default function Starred() {
                 )
               : l("没有未读的收藏。", "No unread saved items.")}
           </p>
-          <Link to={to("/")} className="mt-4 text-ui-caption-lg font-medium text-accent hover:text-accent-ink">
+          <Link to={to("/")} className="mt-4 text-ui-sm font-normal text-action hover:text-action-hover">
             {l("去看精选 →", "See Top Picks →")}
           </Link>
         </div>
@@ -272,12 +272,12 @@ export default function Starred() {
               <li
                 key={entry.id}
                 data-card-key={entry.id}
-                className={`relative border-b border-line-soft py-4 transition-opacity hs-lg:hs-card hs-lg:px-[18px] hs-lg:py-[15px] ${
+                className={`relative border-b border-line/60 py-4 transition-opacity hs-lg:hs-card hs-lg:px-[18px] hs-lg:py-[15px] ${
                   !on ? "opacity-50" : unavailable ? "opacity-70" : "hs-lg:hs-card-hover"
                 }`}
               >
-                <div className="flex items-center gap-2 text-ui-caption-lg text-ink-4">
-                  <span className="min-w-0 truncate text-ink-3">{current?.sourceName ?? entry.sourceName}</span>
+                <div className="flex items-center gap-2 text-ui-sm text-foreground-subtle">
+                  <span className="min-w-0 truncate text-foreground-subtle">{current?.sourceName ?? entry.sourceName}</span>
                   {status && status !== "public" && (
                     <Badge tone={status === "summary-only" ? "amber" : "neutral"}>{label.text}</Badge>
                   )}
@@ -299,8 +299,8 @@ export default function Starred() {
                     aria-label={on ? l("取消收藏", "Remove from Saved") : l("收藏", "Save")}
                     title={on ? l("取消收藏", "Remove from Saved") : l("收藏", "Save")}
                     onClick={() => (on ? unstar(entry, index) : restar(entry))}
-                    className={`hs-press relative z-10 -my-[11px] -mr-3 ml-auto grid size-11 shrink-0 place-items-center rounded-control hs-sm:ml-0 hs-lg:-my-1 hs-lg:mr-0 hs-lg:size-[26px] ${
-                      on ? "text-accent" : "text-ink-4 hover:bg-bg-sunk hover:text-ink-2"
+                    className={`hs-press relative z-10 -my-[11px] -mr-3 ml-auto grid size-11 shrink-0 place-items-center rounded-sm hs-sm:ml-0 hs-lg:-my-1 hs-lg:mr-0 hs-lg:size-[26px] ${
+                      on ? "text-action" : "text-foreground-subtle hover:bg-surface-sunken hover:text-foreground"
                     }`}
                   >
                     <span key={bumped[entry.id] ?? 0} className={`flex ${bumped[entry.id] ? "anim-bump" : ""}`}>
@@ -308,22 +308,22 @@ export default function Starred() {
                     </span>
                   </button>
                 </div>
-                <h2 className="mt-1.5 text-ui-body-lg font-[650] leading-[1.55] text-ink">
+                <h2 className="mt-1.5 text-ui-lg font-[650] leading-[1.55] text-foreground">
                   {unavailable ? (
                     title
                   ) : (
                     <Link
                       to={to(`/items/${entry.id}`)}
                       onClick={() => markRead(entry.id)}
-                      className="transition-colors after:absolute after:inset-0 after:content-[''] hover:text-accent"
+                      className="transition-colors after:absolute after:inset-0 after:content-[''] hover:text-action"
                     >
                       {title}
                     </Link>
                   )}
                 </h2>
-                {summary && <p className="mt-1.5 line-clamp-2 text-ui-body-sm leading-[1.75] text-ink-3">{summary}</p>}
+                {summary && <p className="mt-1.5 line-clamp-2 text-ui-base leading-[1.75] text-foreground-subtle">{summary}</p>}
                 {unavailable && (
-                  <p className="mt-2 text-ui-caption-lg text-hot">
+                  <p className="mt-2 text-ui-sm text-danger">
                     {l(
                       "这条内容已经下架，收藏会一直保留，直到你手动移除。",
                       "This story has been taken down. It stays in Saved until you remove it."
@@ -331,14 +331,14 @@ export default function Starred() {
                   </p>
                 )}
                 {status === "summary-only" && (
-                  <p className="mt-2 text-ui-caption-lg text-amber-ink">
+                  <p className="mt-2 text-ui-sm text-warning">
                     {l("这条内容现在只提供摘要。", "Only the summary of this story is available now.")}
                   </p>
                 )}
                 <div className="relative z-10 mt-2.5 flex items-center gap-4">
                   <button
                     type="button"
-                    className="inline-flex min-h-11 items-center text-ui-caption-lg text-ink-3 transition-colors hover:text-accent hs-lg:min-h-0 hs-touch:min-h-11"
+                    className="inline-flex min-h-11 items-center text-ui-sm text-foreground-subtle transition-colors hover:text-action hs-lg:min-h-0 hs-touch:min-h-11"
                     onClick={() => (isRead ? unmarkRead(entry.id) : markRead(entry.id))}
                   >
                     {isRead ? l("标为未读", "Mark unread") : l("标为已读", "Mark read")}
@@ -346,7 +346,7 @@ export default function Starred() {
                   {on && (
                     <button
                       type="button"
-                      className="inline-flex min-h-11 items-center text-ui-caption-lg text-ink-3 transition-colors hover:text-hot hs-lg:min-h-0 hs-touch:min-h-11"
+                      className="inline-flex min-h-11 items-center text-ui-sm text-foreground-subtle transition-colors hover:text-danger hs-lg:min-h-0 hs-touch:min-h-11"
                       onClick={() => unstar(entry, index)}
                     >
                       {l("取消收藏", "Remove")}

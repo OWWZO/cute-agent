@@ -20,3 +20,16 @@ export function normalizeRunStatus(status?: string | null): CHAT.RunStatus {
   const normalized = String(status || "").trim().toUpperCase();
   return RUN_STATUS_BY_NAME[normalized] ?? (normalized ? "UNKNOWN" : "RUNNING");
 }
+
+export function applySettledRunStatus(
+  conversation: CHAT.ConversationHistory,
+  status?: CHAT.RunStatus
+): CHAT.ConversationHistory {
+  if (!status || status === "RUNNING") {
+    return conversation;
+  }
+  if (String(conversation.status || "").toUpperCase() === status) {
+    return conversation;
+  }
+  return { ...conversation, status };
+}

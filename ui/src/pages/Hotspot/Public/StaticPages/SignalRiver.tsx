@@ -55,9 +55,9 @@ export default function SignalRiver({
     observer.observe(canvas);
 
     const styles = getComputedStyle(canvas);
-    const accent = styles.getPropertyValue("--accent").trim() || "#2563eb";
-    const faint = styles.getPropertyValue("--ink-4").trim() || "#9ca3af";
-    const line = styles.getPropertyValue("--line-strong").trim() || "#d1d5db";
+    const accent = styles.getPropertyValue("--apple-accent").trim();
+    const faint = styles.getPropertyValue("--apple-label-3").trim();
+    const line = styles.getPropertyValue("--apple-separator-strong").trim();
 
     const lanes = 13;
     const draw = (now: number) => {
@@ -177,34 +177,34 @@ export default function SignalRiver({
       <div className="relative h-[240px] hs-sm:h-[280px]">
         <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />
         {sourceNames.length > 0 && (
-          <div className="pointer-events-none absolute left-3 top-3 flex max-w-[38%] flex-wrap gap-1">
+          <div className="pointer-events-none absolute left-3 top-3 flex w-2/5 flex-wrap gap-1">
             {sourceNames.slice(0, 6).map((name) => (
               <span
                 key={name}
-                className="rounded-full border border-line bg-surface/85 px-2 py-0.5 text-ui-caption-sm text-ink-3"
+                className="rounded-full border border-line bg-[var(--apple-material)] px-2 py-0.5 text-ui-xs text-foreground-subtle"
               >
                 {name}
               </span>
             ))}
           </div>
         )}
-        <div className="absolute right-3 top-1/2 w-[19%] min-w-[104px] -translate-y-1/2 rounded-tile border border-line bg-surface p-3 shadow-card hs-sm:right-5">
-          <div className="text-ui-caption-sm font-semibold tracking-[0.18em] text-accent">
+        <div className="absolute right-3 top-1/2 w-[19%] min-w-[104px] -translate-y-1/2 rounded-md border border-line bg-card p-3 shadow-sm hs-sm:right-5">
+          <div className="text-ui-xs font-semibold tracking-[0.18em] text-action">
             {l("精选", "TOP PICKS")}
           </div>
           {pick ? (
             <div key={pick.id} className="anim-fade-in">
-              <p className="mt-1.5 line-clamp-4 text-ui-caption-lg font-medium leading-[1.6] text-ink">
+              <p className="mt-1.5 line-clamp-4 text-ui-sm font-normal leading-[1.6] text-foreground">
                 {pick.title}
               </p>
-              <p className="mt-1 truncate text-ui-caption-sm text-ink-4">{pick.source}</p>
+              <p className="mt-1 truncate text-ui-xs text-foreground-subtle">{pick.source}</p>
             </div>
           ) : (
-            <p className="mt-1.5 text-ui-caption-lg text-ink-4">{l("日报 · 周报 · 月报", "Daily · Weekly · Monthly")}</p>
+            <p className="mt-1.5 text-ui-sm text-foreground-subtle">{l("日报 · 周报 · 月报", "Daily · Weekly · Monthly")}</p>
           )}
         </div>
       </div>
-      <figcaption className="grid grid-cols-4 border-t border-line-soft">
+      <figcaption className="grid grid-cols-4 border-t border-line/60">
         {STAGES.map((s, i) => (
           <button
             key={s.key}
@@ -213,11 +213,11 @@ export default function SignalRiver({
             onMouseLeave={() => setStage(null)}
             onFocus={() => setStage(i)}
             onBlur={() => setStage(null)}
-            className={`px-2 py-2.5 text-center text-ui-caption-lg transition-colors ${
-              stage === i ? "bg-accent-softer font-semibold text-accent" : "text-ink-3"
+            className={`px-2 py-2.5 text-center text-ui-sm transition-colors ${
+              stage === i ? "bg-action-soft/60 font-semibold text-action" : "text-foreground-subtle"
             }`}
           >
-            <span className="num mr-1 text-ink-4">0{i + 1}</span>
+            <span className="num mr-1 text-foreground-subtle">0{i + 1}</span>
             {english ? s.en : s.zh}
           </button>
         ))}

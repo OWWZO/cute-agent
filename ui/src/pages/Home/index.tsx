@@ -87,6 +87,7 @@ import {
   type SessionRestoreReason,
 } from "./sessionBootstrap";
 import { resyncSessionConnection } from "@/conversation/data/sessionConnection";
+import { publishSessionStatusChanged } from "@/conversation/data/conversationProjectionSync";
 import {
   clearViewedSessionId,
   readInitialViewedSessionId,
@@ -1093,6 +1094,9 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
         updatedAt: Date.now(),
       };
       upsertLocalRecentSession(nextState);
+      if (nextState.sessionId && nextState.status) {
+        publishSessionStatusChanged(nextState.sessionId, nextState.status);
+      }
       setCurrentConversation((prev) =>
         prev.id === conversationId ? nextState : prev
       );

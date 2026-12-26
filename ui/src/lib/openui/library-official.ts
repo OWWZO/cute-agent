@@ -53,7 +53,7 @@ const keptGroup = {
   components: keptComponents.map((component) => component.name),
   notes: [
     "- Map, Svg drawing, HtmlView, YouTube, Flashcards and Timer cover what the official component set does not.",
-    "- SearchImage finds a photo for a query; the official Image needs a ready src.",
+    "- SearchImage only displays a ready image URL from web_search or the user; it never searches.",
     "- MathBlock renders LaTeX with KaTeX.",
     "- Chart(type, data, x?, series?) is the compact entry for bar | line | area | pie | donut | scatter and cleans messy numbers (\"1,234\", \"45%\", \"12.4万\").",
     "- HeatmapChart, FunnelChart, CalendarHeatmap, MiniBarChart, MiniLineChart, MiniAreaChart cover the chart types the official GenUI library does not register; SingleStackedBarChart already is the official SegmentedBar.",

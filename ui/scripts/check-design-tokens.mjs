@@ -136,12 +136,6 @@ const SKIP_PATH = [
   "lib/webElementPicker/",
   // 发往 LLM 的提示词上下文
   "lib/promptContexts/",
-  // 热点阅读站（2026-12-26 王要求 1:1 复刻 AIHOT 前端）：整站是作用域隔离的
-  // 独立设计系统，token 真相源在 styles/hotspot.css（.hotspot-scope 内），
-  // 不跟主聊天 Apple 风 token 走；hex/时长/曲线只允许出现在该作用域内，
-  // 主界面文件仍全量受检。
-  "styles/hotspot.css",
-  "pages/Hotspot/",
 ];
 
 /**
@@ -158,11 +152,6 @@ const ALLOW = [
     file: "components/chat/chat-shell.css",
     reason: "AnimatedOrb 品牌球循环（hue/orbit/breathe 各周期错相），品牌特殊状态登记",
     match: /animation: orb-(?:hue-rotate|orbit-\d|breathe) /,
-  },
-  {
-    file: "styles/hotspot.css",
-    reason: "reduced-motion 熔断：0.01ms 是近瞬时停动画的通行写法，不是时长角色",
-    match: /0\.01ms/,
   },
   {
     file: "pages/Home/ConversationSidebar.tsx",
@@ -344,7 +333,7 @@ const COUNT_BASELINES = {
   xsLabel3: 0,
   rounded2xl: 1,
   maxWOffLadder: 77,
-  nativeTitle: 110,
+  nativeTitle: 12,
 };
 
 const countDebt = async (files) => {
@@ -381,7 +370,9 @@ const countDebt = async (files) => {
         ...line.matchAll(/\bmax-w-(?:xs|sm|md|lg|xl|2xl|3xl|4xl|5xl|6xl|7xl)\b/g),
       ].length;
       if (name.endsWith(".tsx")) {
+        if (/<[a-z][\w-]*[^>]*\stitle=(?:\{|")/.test(line)) {
         counts.nativeTitle += [...line.matchAll(/\stitle=(?:\{|")/g)].length;
+      }
       }
     }
   }

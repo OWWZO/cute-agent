@@ -430,8 +430,8 @@
       "description": "Countdown with start, pause and reset. It counts the bound seconds down to 0, so other statements can react, e.g. $left == 0."
     },
     "SearchImage": {
-      "signature": "SearchImage(query: string, aspectRatio?: number, radius?: Radius, fit?: \"cover\" | \"contain\")",
-      "description": "A real photo the app finds for query; it needs no URL and no tool. Name the exact thing in 2 to 4 words: \"Belém Tower Lisbon\", \"iPhone 17\", \"pastel de nata\". Use one for every place, dish, product or thing with a look."
+      "signature": "SearchImage(src?: string, alt?: string, aspectRatio?: number, radius?: Radius, fit?: \"cover\" | \"contain\")",
+      "description": "Display a real http(s) image URL from web_search (include_images: true) or the user; never invent URLs. Legacy query-only props show a placeholder and never search."
     },
     "Pressable": {
       "signature": "Pressable(children: Node[], action?: ActionExpression, selected?: boolean, padding?: number, background?: Color, radius?: Radius)",
@@ -681,7 +681,7 @@
       ],
       "notes": [
         "- Map, Svg drawing, HtmlView, YouTube, Flashcards and Timer cover what the official component set does not.",
-        "- SearchImage finds a photo for a query; the official Image needs a ready src.",
+        "- SearchImage only displays a ready image URL from web_search or the user; it never searches.",
         "- MathBlock renders LaTeX with KaTeX.",
         "- Chart(type, data, x?, series?) is the compact entry for bar | line | area | pie | donut | scatter and cleans messy numbers (\"1,234\", \"45%\", \"12.4万\").",
         "- HeatmapChart, FunnelChart, CalendarHeatmap, MiniBarChart, MiniLineChart, MiniAreaChart cover the chart types the official GenUI library does not register; SingleStackedBarChart already is the official SegmentedBar."
@@ -5820,7 +5820,10 @@
       "SearchImage": {
         "type": "object",
         "properties": {
-          "query": {
+          "src": {
+            "type": "string"
+          },
+          "alt": {
             "type": "string"
           },
           "aspectRatio": {
@@ -5837,11 +5840,8 @@
             ]
           }
         },
-        "required": [
-          "query"
-        ],
         "additionalProperties": false,
-        "description": "A real photo the app finds for query; it needs no URL and no tool. Name the exact thing in 2 to 4 words: \"Belém Tower Lisbon\", \"iPhone 17\", \"pastel de nata\". Use one for every place, dish, product or thing with a look."
+        "description": "Display a real http(s) image URL from web_search (include_images: true) or the user; never invent URLs. Legacy query-only props show a placeholder and never search."
       },
       "Radius": {
         "anyOf": [

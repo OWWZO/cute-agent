@@ -5,6 +5,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.prompt.AgentPrompt;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.common.openui.GetUiComponentsTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiCatalogLoadStateStore;
@@ -78,6 +79,20 @@ public class GetUiComponentsToolTest {
         Assert.assertTrue(text.contains("HeatmapChart(data:"));
         Assert.assertTrue(text.contains("Grid of values"));
         Assert.assertFalse(text.contains("Map(markers"));
+    }
+
+    @Test
+    public void shouldReportMissingNamesAlongsideMatchingSignatures() throws Exception {
+        AgentContext context = newContext("req-cuteui", "session-cuteui");
+        context.setResolvedSystemPrompt(AgentPrompt.CUTEUI_PROTOCOL_MARKER);
+        ToolResultPayload result = (ToolResultPayload) new GetUiComponentsTool().execute(
+                Map.of("names", List.of("Svg", "Rect", "Circle", "SvgLabelMissing")), context);
+        String text = (String) result.getLlmData();
+        Assert.assertTrue(text.contains("Svg("));
+        Assert.assertTrue(text.contains("Rect("));
+        Assert.assertTrue(text.contains("Circle("));
+        Assert.assertTrue(text.contains("未命中：SvgLabelMissing"));
+        Assert.assertTrue(text.contains("Stack"));
     }
 
     @Test

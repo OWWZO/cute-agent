@@ -50,10 +50,10 @@ function Panel({
     <section id={id} className={`hs-card scroll-mt-[calc(var(--bar-h)+64px)] p-5 hs-lg:p-6 ${className}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-ui-subheading-sm font-[650] leading-[1.5] text-ink">{title}</h2>
-          {sub && <p className="mt-0.5 text-ui-caption-lg text-ink-4">{sub}</p>}
+          <h2 className="text-ui-lg font-[650] leading-[1.5] text-foreground">{title}</h2>
+          {sub && <p className="mt-0.5 text-ui-sm text-foreground-subtle">{sub}</p>}
         </div>
-        {right && <div className="shrink-0 text-ui-caption-md text-ink-4">{right}</div>}
+        {right && <div className="shrink-0 text-ui-xs text-foreground-subtle">{right}</div>}
       </div>
       <div className="mt-3.5">{children}</div>
     </section>
@@ -75,8 +75,8 @@ function RailCard({
   return (
     <section className={`hs-card p-5 hs-lg:p-[22px] ${className}`}>
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-ui-body-sm font-[650] text-ink">{title}</h2>
-        {right && <span className="num text-ui-caption-md text-ink-4">{right}</span>}
+        <h2 className="text-ui-base font-[650] text-foreground">{title}</h2>
+        {right && <span className="num text-ui-xs text-foreground-subtle">{right}</span>}
       </div>
       <div className="mt-2">{children}</div>
     </section>
@@ -98,25 +98,25 @@ function TimelineRow({ r }: { r: StoryReportView }) {
     if (el && !open) setClamped(el.scrollHeight > 2 * parseFloat(getComputedStyle(el).lineHeight) + 1);
   }, [r.summary, open]);
   return (
-    <li className="grid gap-x-3 border-b border-line-soft py-4 last:border-b-0 hs-lg:grid-cols-[48px_minmax(0,1fr)]">
-      <time dateTime={r.publishedAt ?? undefined} className="mono text-ui-caption leading-[20px] text-ink-4">
+    <li className="grid gap-x-3 border-b border-line/60 py-4 last:border-b-0 hs-lg:grid-cols-[48px_minmax(0,1fr)]">
+      <time dateTime={r.publishedAt ?? undefined} className="mono text-ui-caption leading-[20px] text-foreground-subtle">
         {beijingTime(r.publishedAt)}
       </time>
       <div className="min-w-0">
-        <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-ui-caption leading-[20px] text-ink-4 hs-lg:mt-0">
+        <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-ui-caption leading-[20px] text-foreground-subtle hs-lg:mt-0">
           <span className="min-w-0 truncate">{r.source.name}</span>
           {r.selected && <SelectedBadge />}
         </div>
         <Link
           viewTransition
           to={to(`/items/${r.id}`)}
-          className="mt-1 block text-ui-body-lg font-[650] leading-[1.6] text-ink transition-colors hover:text-accent hs-lg:text-ui-body-plus"
+          className="mt-1 block text-ui-lg font-[650] leading-[1.6] text-foreground transition-colors hover:text-action hs-lg:text-ui-base"
         >
           {r.title}
         </Link>
         {r.summary && (
           <>
-            <p ref={ref} className={`mt-1 text-ui-body-sm leading-[1.75] text-ink-3 ${open ? "" : "line-clamp-2"}`}>
+            <p ref={ref} className={`mt-1 text-ui-base leading-[1.75] text-foreground-subtle ${open ? "" : "line-clamp-2"}`}>
               {r.summary}
             </p>
             {(clamped || open) && (
@@ -124,7 +124,7 @@ function TimelineRow({ r }: { r: StoryReportView }) {
                 type="button"
                 onClick={() => setOpen(!open)}
                 aria-expanded={open}
-                className={`mt-1 text-ui-caption-lg text-note transition-colors hover:text-accent ${HIT_BELOW}`}
+                className={`mt-1 text-ui-sm text-foreground-subtle transition-colors hover:text-action ${HIT_BELOW}`}
               >
                 {open ? l("收起摘要", "Hide summary") : l("展开摘要", "Show summary")}
               </button>
@@ -224,9 +224,9 @@ export default function StoryDetail() {
 
   if (loading && !story) {
     return (
-      <div className="mx-auto max-w-[var(--page-max-reading)] pb-10" aria-busy="true" aria-label={l("正在整理事件时间线…", "Loading story…")}>
+      <div className="mx-auto max-w-[var(--container-content)] pb-10" aria-busy="true" aria-label={l("正在整理事件时间线…", "Loading story…")}>
         <PhoneBar back={{ to: "/hot", zh: "热点", en: "Trending" }} title={l("事件详情", "Story details")} />
-        <div className="max-w-[960px] pt-3 hs-lg:pt-4">
+        <div className="max-w-[var(--container-content)] pt-3 hs-lg:pt-4">
           <div className="skeleton h-5 w-32" />
           <div className="skeleton mt-3 h-10 w-4/5" />
           <div className="skeleton mt-2 h-10 w-3/5" />
@@ -254,9 +254,9 @@ export default function StoryDetail() {
 
   if (error || !story) {
     return (
-      <div className="mx-auto max-w-[var(--page-max-reading)] pb-10">
+      <div className="mx-auto max-w-[var(--container-content)] pb-10">
         <PhoneBar back={{ to: "/hot", zh: "热点", en: "Trending" }} title={l("事件详情", "Story details")} />
-        <div className="hs-card mt-4 rounded-sheet">
+        <div className="hs-card mt-4 rounded-xl">
           <EmptyState
             title={l("事件加载失败", "Couldn't load this story")}
             action={
@@ -360,35 +360,35 @@ function StoryDetailInner({ story }: { story: StoryDetailModel }) {
     <>
       {observed && (
         <RailCard title={l("为什么热", "Why it's trending")}>
-          <p className="text-ui-caption-lg leading-[1.75] text-ink-3">
+          <p className="text-ui-sm leading-[1.75] text-foreground-subtle">
             {english ? (
               <>
                 In the last 48 hours,{" "}
-                <b className="num font-semibold text-ink">{formatCount(story.whyHot.participants48h, true)}</b>{" "}
+                <b className="num font-semibold text-foreground">{formatCount(story.whyHot.participants48h, true)}</b>{" "}
                 {story.whyHot.participants48h === 1 ? "account or organization" : "accounts or organizations"} covered or discussed
-                this story, <b className="num font-semibold text-ink">{formatCount(story.whyHot.newParticipants6h, true)}</b> of them
+                this story, <b className="num font-semibold text-foreground">{formatCount(story.whyHot.newParticipants6h, true)}</b> of them
                 new in the last 6 hours.
               </>
             ) : (
               <>
-                过去 48 小时，有 <b className="num font-semibold text-ink">{story.whyHot.participants48h}</b>{" "}
+                过去 48 小时，有 <b className="num font-semibold text-foreground">{story.whyHot.participants48h}</b>{" "}
                 个账号或机构报道、讨论了这件事，最近 6 小时新增{" "}
-                <b className="num font-semibold text-ink">{story.whyHot.newParticipants6h}</b> 个。
+                <b className="num font-semibold text-foreground">{story.whyHot.newParticipants6h}</b> 个。
               </>
             )}
           </p>
           {!story.whyHot.observationComplete && (
-            <p className="mt-2 text-ui-caption leading-relaxed text-ink-4">
+            <p className="mt-2 text-ui-caption leading-relaxed text-foreground-subtle">
               {l("部分来源近期更新不完整，实际讨论范围可能更大。", "Some sources haven't updated fully recently, so the actual discussion may be larger.")}
             </p>
           )}
-          <p className="mt-2 text-ui-caption text-ink-4">
+          <p className="mt-2 text-ui-caption text-foreground-subtle">
             <span className="num">{story.whyHot.recentReports24h}</span>
             {l(" 篇近期报道", story.whyHot.recentReports24h === 1 ? " recent report" : " recent reports")}
             {story.whyHot.rank && (
               <>
                 <span className="mx-1">·</span>
-                <Link to={to("/hot")} className="text-accent hover:underline">
+                <Link to={to("/hot")} className="text-action hover:underline">
                   {l(`热点榜第 ${story.whyHot.rank} 名`, `No. ${story.whyHot.rank} on Trending`)}
                 </Link>
               </>
@@ -398,24 +398,24 @@ function StoryDetailInner({ story }: { story: StoryDetailModel }) {
       )}
       {story.officialReports.length > 0 && (
         <RailCard title={l("官方一手", "Official")} right={l(`${officialCount} 篇`, `${officialCount} ${officialCount === 1 ? "report" : "reports"}`)}>
-          <p className="text-ui-caption text-ink-4">{l("直接了解当事方的说法", "Straight from those involved")}</p>
-          <ul className="mt-1 divide-y divide-line-soft">
+          <p className="text-ui-caption text-foreground-subtle">{l("直接了解当事方的说法", "Straight from those involved")}</p>
+          <ul className="mt-1 divide-y divide-line/60">
             {story.officialReports.slice(0, 5).map((r) => (
               <li key={r.id} className="py-3">
-                <div className="truncate text-ui-caption-md text-ink-4">{r.source.name}</div>
+                <div className="truncate text-ui-xs text-foreground-subtle">{r.source.name}</div>
                 <Link
                   viewTransition
                   to={to(`/items/${r.id}`)}
-                  className="group mt-1 block text-ui-label-lg font-semibold leading-[1.6] text-ink transition-colors hover:text-accent"
+                  className="group mt-1 block text-ui-caption font-semibold leading-[1.6] text-foreground transition-colors hover:text-action"
                 >
                   {r.title}
-                  <IconChevronRight size={13} className="ml-0.5 inline -translate-y-px text-ink-4 transition-transform group-hover:translate-x-0.5" />
+                  <IconChevronRight size={13} className="ml-0.5 inline -translate-y-px text-foreground-subtle transition-transform group-hover:translate-x-0.5" />
                 </Link>
               </li>
             ))}
           </ul>
           {counts.official > 0 && (
-            <button type="button" onClick={showOfficial} className={`text-ui-caption text-ink-4 transition-colors hover:text-accent ${HIT_BELOW}`}>
+            <button type="button" onClick={showOfficial} className={`text-ui-caption text-foreground-subtle transition-colors hover:text-action ${HIT_BELOW}`}>
               {l("在时间线筛选全部官方报道", "Show all official reports in the timeline")}
             </button>
           )}
@@ -433,25 +433,25 @@ function StoryDetailInner({ story }: { story: StoryDetailModel }) {
         </RailCard>
       )}
       <RailCard title={l("事件记录", "About this story")} className="hidden hs-side:block">
-        <dl className="space-y-2 text-ui-caption-lg">
+        <dl className="space-y-2 text-ui-sm">
           {story.firstReportAt && (
             <div className="flex justify-between gap-3">
-              <dt className="text-ink-4">{l("最早报道", "First reported")}</dt>
-              <dd className="num text-ink-2">
+              <dt className="text-foreground-subtle">{l("最早报道", "First reported")}</dt>
+              <dd className="num text-foreground">
                 <time dateTime={story.firstReportAt}>{monthDayTime(story.firstReportAt, english)}</time>
               </dd>
             </div>
           )}
           {story.latestAt && (
             <div className="flex justify-between gap-3">
-              <dt className="text-ink-4">{l("最近更新", "Last updated")}</dt>
-              <dd className="num text-ink-2">
+              <dt className="text-foreground-subtle">{l("最近更新", "Last updated")}</dt>
+              <dd className="num text-foreground">
                 <time dateTime={story.latestAt}>{monthDayTime(story.latestAt, english)}</time>
               </dd>
             </div>
           )}
         </dl>
-        <p className="mt-3 border-t border-line-soft pt-3 text-ui-caption leading-relaxed text-ink-4">
+        <p className="mt-3 border-t border-line/60 pt-3 text-ui-caption leading-relaxed text-foreground-subtle">
           {l("同一事件的报道集中在这里，新的进展会继续补充。", "All the reports on this story are gathered here, and new updates will be added as they come.")}
         </p>
       </RailCard>
@@ -459,12 +459,12 @@ function StoryDetailInner({ story }: { story: StoryDetailModel }) {
   );
 
   return (
-    <div className="mx-auto max-w-[var(--page-max-reading)] pb-10">
+    <div className="mx-auto max-w-[var(--container-content)] pb-10">
       <PhoneBar back={{ to: "/hot", zh: "热点", en: "Trending" }} title={story.title} />
-      <nav aria-label={l("位置", "Breadcrumb")} className="hidden items-center gap-2.5 pb-5 pt-4 text-ui-caption text-ink-4 hs-lg:flex">
+      <nav aria-label={l("位置", "Breadcrumb")} className="hidden items-center gap-2.5 pb-5 pt-4 text-ui-caption text-foreground-subtle hs-lg:flex">
         <Link
           to={to("/hot")}
-          className="relative inline-flex items-center gap-1.5 transition-colors hover:text-ink hs-touch:before:absolute hs-touch:before:inset-x-0 hs-touch:before:top-1/2 hs-touch:before:h-11 hs-touch:before:-translate-y-1/2 hs-touch:before:content-['']"
+          className="relative inline-flex items-center gap-1.5 transition-colors hover:text-foreground hs-touch:before:absolute hs-touch:before:inset-x-0 hs-touch:before:top-1/2 hs-touch:before:h-11 hs-touch:before:-translate-y-1/2 hs-touch:before:content-['']"
         >
           <IconChevronLeft size={15} />
           {l("热点榜", "Trending")}
@@ -473,38 +473,38 @@ function StoryDetailInner({ story }: { story: StoryDetailModel }) {
         <span>{l("事件详情", "Story details")}</span>
       </nav>
 
-      <header className="max-w-[960px] pt-3 hs-lg:pt-0">
-        <div className="flex items-center gap-2 text-ui-caption text-ink-4">
+      <header className="max-w-[var(--container-content)] pt-3 hs-lg:pt-0">
+        <div className="flex items-center gap-2 text-ui-caption text-foreground-subtle">
           {story.status !== "settled" && l("热点事件", "Trending story")}
           <Badge tone={status.tone}>{l(status.zh, status.en)}</Badge>
         </div>
-        <h1 data-page-title="" className="mt-2.5 text-ui-title-3 font-bold leading-[1.5] tracking-[-0.01em] text-ink hs-lg:mt-3 hs-lg:text-ui-display-2 hs-lg:font-[730]">
+        <h1 data-page-title="" className="mt-2.5 text-display-sm font-bold leading-[1.5] tracking-[-0.01em] text-foreground hs-lg:mt-3 hs-lg:text-display-lg hs-lg:font-bold">
           {story.title}
         </h1>
-        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-ui-caption-lg text-ink-3">
+        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-ui-sm text-foreground-subtle">
           <span className="inline-flex items-center gap-1.5">
-            <IconDoc size={15} className="text-ink-4" />
-            <b className="num font-semibold text-ink">{story.reportCount}</b>
+            <IconDoc size={15} className="text-foreground-subtle" />
+            <b className="num font-semibold text-foreground">{story.reportCount}</b>
             {l(" 篇报道", story.reportCount === 1 ? " report" : " reports")}
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <IconUsers size={15} className="text-ink-4" />
-            <b className="num font-semibold text-ink">{story.sourceCount}</b>
+            <IconUsers size={15} className="text-foreground-subtle" />
+            <b className="num font-semibold text-foreground">{story.sourceCount}</b>
             {l(" 个报道来源", story.sourceCount === 1 ? " source" : " sources")}
           </span>
           {story.firstReportAt && (
             <span className="inline-flex items-center gap-1.5">
-              <IconCalendar size={15} className="text-ink-4" />
+              <IconCalendar size={15} className="text-foreground-subtle" />
               {english ? (
                 <>
                   First reported
-                  <b className="num font-semibold text-ink">
+                  <b className="num font-semibold text-foreground">
                     <time dateTime={story.firstReportAt}>{monthDay(story.firstReportAt, true)}</time>
                   </b>
                 </>
               ) : (
                 <>
-                  <b className="num font-semibold text-ink">
+                  <b className="num font-semibold text-foreground">
                     <time dateTime={story.firstReportAt}>{monthDay(story.firstReportAt, false)}</time>
                   </b>
                   首报
@@ -514,14 +514,14 @@ function StoryDetailInner({ story }: { story: StoryDetailModel }) {
           )}
           {story.latestAt && (
             <span className="inline-flex items-center gap-1.5">
-              <IconClock size={15} className="text-ink-4" />
+              <IconClock size={15} className="text-foreground-subtle" />
               {english ? `Updated ${relativeTime(story.latestAt, true)}` : `${relativeTime(story.latestAt, false)}更新`}
             </span>
           )}
         </div>
       </header>
 
-      <div className="hs-bleed sticky top-[var(--bar-h)] z-20 mt-5 bg-bg/90 py-2 backdrop-blur-md hs-lg:mx-0 hs-lg:px-0">
+      <div className="hs-bleed sticky top-[var(--bar-h)] z-20 mt-5 bg-[var(--apple-material)] py-2  hs-lg:mx-0 hs-lg:px-0">
         <PillTabs
           size="sm"
           layoutId="story-sections"
@@ -541,31 +541,31 @@ function StoryDetailInner({ story }: { story: StoryDetailModel }) {
           <Panel id={SECTIONS.overview} title={l("先了解这件事", "The story so far")} right={overview?.label}>
             {overview ? (
               <>
-                <p className="whitespace-pre-line text-ui-body leading-[1.85] text-ink-2">{overview.text}</p>
-                {overview.note && <p className="mt-2 text-ui-caption text-ink-4">{overview.note}</p>}
+                <p className="whitespace-pre-line text-ui-lg leading-[1.85] text-foreground">{overview.text}</p>
+                {overview.note && <p className="mt-2 text-ui-caption text-foreground-subtle">{overview.note}</p>}
               </>
             ) : (
-              <p className="text-ui-label-lg text-ink-4">
+              <p className="text-ui-caption text-foreground-subtle">
                 {l("暂时还没有综述，先看下面的报道时间线。", "No summary yet. Start with the coverage timeline below.")}
               </p>
             )}
             {story.latest && (
-              <div className="-mx-5 mt-5 border-t border-line-soft px-5 pt-4 hs-lg:-mx-6 hs-lg:px-6">
+              <div className="-mx-5 mt-5 border-t border-line/60 px-5 pt-4 hs-lg:-mx-6 hs-lg:px-6">
                 <div className="flex items-center gap-2.5 text-ui-caption">
-                  <span className="font-semibold text-ink">{l("最新进展", "Latest update")}</span>
-                  {story.latestAt && <span className="num text-ink-4">{monthDayTime(story.latestAt, english)}</span>}
+                  <span className="font-semibold text-foreground">{l("最新进展", "Latest update")}</span>
+                  {story.latestAt && <span className="num text-foreground-subtle">{monthDayTime(story.latestAt, english)}</span>}
                 </div>
                 {story.latestReportId ? (
                   <Link
                     viewTransition
                     to={to(`/items/${story.latestReportId}`)}
-                    className="group mt-1.5 inline text-ui-body-sm leading-[1.7] text-ink-2 transition-colors hover:text-accent"
+                    className="group mt-1.5 inline text-ui-base leading-[1.7] text-foreground transition-colors hover:text-action"
                   >
                     {story.latest}
-                    <IconChevronRight size={14} className="ml-0.5 inline -translate-y-px text-ink-4 transition-transform group-hover:translate-x-0.5" />
+                    <IconChevronRight size={14} className="ml-0.5 inline -translate-y-px text-foreground-subtle transition-transform group-hover:translate-x-0.5" />
                   </Link>
                 ) : (
-                  <p className="mt-1.5 text-ui-body-sm leading-[1.7] text-ink-2">{story.latest}</p>
+                  <p className="mt-1.5 text-ui-base leading-[1.7] text-foreground">{story.latest}</p>
                 )}
               </div>
             )}
@@ -581,12 +581,12 @@ function StoryDetailInner({ story }: { story: StoryDetailModel }) {
                 {developments.map((d) => (
                   <li key={d.factId} className="relative">
                     <span
-                      className={`absolute -left-5 top-[7px] size-[7px] rounded-full ring-4 ring-surface ${
-                        d.factId === story.developments[0]?.factId ? "bg-accent" : "bg-line-strong"
+                      className={`absolute -left-5 top-[7px] size-[7px] rounded-full border-4 bg-card ${
+                        d.factId === story.developments[0]?.factId ? "bg-action" : "bg-line-strong"
                       }`}
                       aria-hidden="true"
                     />
-                    <div className="num text-ui-caption text-ink-4">
+                    <div className="num text-ui-caption text-foreground-subtle">
                       {d.firstReportAt && <>{monthDayTime(d.firstReportAt, english)} · </>}
                       {d.reportCount}
                       {l(" 篇报道", d.reportCount === 1 ? " report" : " reports")}
@@ -594,11 +594,11 @@ function StoryDetailInner({ story }: { story: StoryDetailModel }) {
                     <Link
                       viewTransition
                       to={to(`/items/${d.representative.id}`)}
-                      className="mt-0.5 block text-ui-body font-semibold leading-snug text-ink transition-colors hover:text-accent"
+                      className="mt-0.5 block text-ui-lg font-semibold leading-snug text-foreground transition-colors hover:text-action"
                     >
                       {d.title}
                     </Link>
-                    <div className="mt-0.5 truncate text-ui-caption-lg text-ink-4">
+                    <div className="mt-0.5 truncate text-ui-sm text-foreground-subtle">
                       {d.representative.source.name}
                       {l("：", ": ")}
                       {d.representative.title}
@@ -627,11 +627,11 @@ function StoryDetailInner({ story }: { story: StoryDetailModel }) {
             )}
             <div key={`${shown}:${order}`} className={resorted ? "anim-fade-in" : undefined}>
               {days.length === 0 ? (
-                <p className="py-10 text-center text-ui-label text-ink-4">{l("这个筛选下没有报道。", "No reports match this filter.")}</p>
+                <p className="py-10 text-center text-ui-caption text-foreground-subtle">{l("这个筛选下没有报道。", "No reports match this filter.")}</p>
               ) : (
                 days.map(({ day, entries: rows }) => (
                   <div key={day || "unknown"}>
-                    <div className="pb-0.5 pt-5 text-ui-body-sm font-semibold text-ink">
+                    <div className="pb-0.5 pt-5 text-ui-base font-semibold text-foreground">
                       {day ? monthDay(day, english) : l("时间未知", "Unknown date")}
                     </div>
                     <ol>
@@ -644,7 +644,7 @@ function StoryDetailInner({ story }: { story: StoryDetailModel }) {
               )}
             </div>
             {story.reportCount > story.timeline.length && (
-              <p className="pt-3 text-center text-ui-caption text-ink-4">
+              <p className="pt-3 text-center text-ui-caption text-foreground-subtle">
                 {l(
                   `显示最近 ${story.timeline.length} 篇，共 ${story.reportCount} 篇报道。`,
                   `Showing the latest ${story.timeline.length} of ${story.reportCount} reports.`
@@ -661,17 +661,17 @@ function StoryDetailInner({ story }: { story: StoryDetailModel }) {
 
           {story.related.length > 0 && (
             <Panel title={l("相关事件", "Related stories")}>
-              <ul className="-my-1 divide-y divide-line-soft">
+              <ul className="-my-1 divide-y divide-line/60">
                 {story.related.map((r) => (
                   <li key={r.publicId}>
                     <Link viewTransition to={to(`/story/${r.publicId}`)} className="group flex items-baseline gap-3 py-3">
                       {r.relation === "storyline" && (
-                        <span className="shrink-0 text-ui-caption text-ink-4">{l("同一故事线", "Same storyline")}</span>
+                        <span className="shrink-0 text-ui-caption text-foreground-subtle">{l("同一故事线", "Same storyline")}</span>
                       )}
-                      <span className="min-w-0 flex-1 text-ui-body-sm-plus font-medium text-ink-2 transition-colors group-hover:text-accent">
+                      <span className="min-w-0 flex-1 text-ui-base font-normal text-foreground transition-colors group-hover:text-action">
                         {r.title}
                       </span>
-                      <IconChevronRight size={14} className="shrink-0 self-center text-ink-4" />
+                      <IconChevronRight size={14} className="shrink-0 self-center text-foreground-subtle" />
                     </Link>
                   </li>
                 ))}

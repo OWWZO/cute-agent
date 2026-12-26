@@ -73,7 +73,7 @@
 | 项目 | 许可证（已核对 LICENSE 文件） | 借鉴什么 | 是否复制代码/文本 |
 |---|---|---|---|
 | xiaoosi/intelligent-ui | MIT | 分层结构与数据流（围栏分段 → 编译 → 沙箱 → 视图树 → 注册表 → 宿主渲染）；`defineComponent` 注册表形状；迷你 hooks 集合与 `useValue` 语义；流式时容忍残缺树、校验通过再发布的思路 | 不复制。全部按本仓库 React 19 + 现有组件自行实现 |
-| XiaoDuoYa/openblocks-ui | MITNC-1.0（MIT + 排除 Anthropic 相关方的限制条款，非 OSI 开源） | 仅行为与概念：JSX 函数体形态、`useValue` 命名与跨块共享语义、预算数值（堆 32MiB / 栈 512KiB / 500ms、单块 32768 字符 / 单消息 8 块，数值属事实） | 不复制任何源码、提示词、文档、测试或配置文本 |
+| XiaoDuoYa/openblocks-ui | MITNC-1.0（MIT + 排除 Anthropic 相关方的限制条款，非 OSI 开源） | 仅行为与概念：JSX 函数体形态、`useValue` 命名与跨块共享语义、运行预算数值（堆 32MiB / 栈 512KiB / 500ms、单消息 8 块）；不从参考项目沿用单块源码字符上限 | 不复制任何源码、提示词、文档、测试或配置文本 |
 
 说明：
 
@@ -126,7 +126,7 @@
 | 图表 / 宿主能力（MapView、SearchImage、MathBlock 等） | 不进首批，阶段 4 全量移植时接入 |
 | 诊断触发时机 | 生成结束必触发；生成中闭合后连续失败 ≥2 次提前触发；同 `sourceHash` 去重 |
 | 修复轮次上限 | 2 轮 |
-| 单块长度 / 单消息块数 | 单块 ≤ 32768 字符；单消息 ≤ 8 块 |
+| 单块长度 / 单消息块数 | 单块不设字符上限；单消息 ≤ 8 块 |
 | 资源预算（参考 openblocks） | QuickJS 堆 32MiB、栈 512KiB、单次更新期限 500ms |
 | 活跃 Worker 上限 | ≤6，超限最久未用先销毁并留 JSON 状态快照 |
 | payload 上限 | 8KB；`openUrl` 仅 http/https；`toAssistant` 标记来源 |
@@ -150,7 +150,7 @@
 4. 残缺代码处理：Lezer 找 `return` 下最后闭合子树，最小化补齐父级闭合标签；补齐失败判为“没写完”，不报错。
 5. 只转新增缓存：已闭合子树按源码 hash 缓存转译产物；缓存随块销毁。
 6. 编译诊断产出：语法错误行列、错误类型枚举（`incomplete` / `syntax` / `banned-api` / `unknown-component` 占位），供阶段 3 协议使用。
-7. 节流：有新闭合节点或间隔 100ms 才触发编译，不逐 token 编译。
+7. 节流：有新闭合节点或间隔 30ms 才触发编译，不逐 token 编译。
 8. 单元测试：残缺 JSX 样本集（截断在标签内、属性内、表达式内、字符串内）、闭合子树提取、缓存命中、诊断分类。
 
 **动哪些文件**：新增 `ui/src/lib/cuteui/*`；`ui/package.json` 加依赖；不动现有 `openui` 目录。
@@ -482,7 +482,7 @@ function Block() {
 - `banned.ts`：禁用 API 诊断（复用扫描阶段收集的标识符，字符串/注释不误报；含 `className`）
 - `transform.ts`：Sucrase 转译 + 按「补全后源码」hash 的转译缓存
 - `compile.ts`：`compileSource` 状态机（complete / partial / incomplete / error）+ `CompileCache`
-- `compile-client.ts`：编译节流调度（新闭合节点、100ms、final 才编译）+ Worker 传输
+- `compile-client.ts`：编译节流调度（新闭合节点、30ms、final 才编译）+ Worker 传输
 - `compile.worker.ts`：编译 Worker 入口
 - 测试：`fence.test.ts`、`compile.test.ts`、`compile-client.test.ts`、`_bench.test.ts`
 
@@ -555,7 +555,7 @@ function Block() {
 - 新增 `ui/scripts/cuteui-generate.mjs` 与 `pnpm cuteui:build` / `cuteui:check`，从注册表生成核心常驻提示词、扩展索引和扩展契约，并同步到后端 `resources/cuteui/`。
 - 后端新增 `autobots.autoagent.ui-protocol` 开关（`openui` 默认，`cuteui` 切换），提示词与 `get_ui_components` 目录按会话协议标记选择；两套协议互斥，不长期并行。
 - 切换时已有会话的旧协议快照会在下一次提交时按新配置重建并更新绑定；历史消息本身不迁移。
-- 补齐单块 32768 字符、单消息 8 块上限；Autofix 前端总预算 45 秒，后端增加 128 条成功修复 LRU 缓存。
+- 单块源码不设字符上限（2026-12-25 取消原先的 32768 字符限制）；单消息保留 8 块上限；Autofix 前端总预算 45 秒，后端增加 128 条成功修复 LRU 缓存。
 - 新增 `ai_agent_cuteui_repair_intent`、仓储/DAO/Mapper 与 `/api/agent/cuteui/repair/intents`；前端成功修复后落库，消息重开先重放。
 - 新增 30 题题目集 `evals/cuteui/cases.json` 与 `pnpm cuteui:eval`；固定夹具当前 30/30 编译、渲染、交互验收通过。
 - 新增真实浏览器基准 `pnpm cuteui:bench`：本机无头 Chrome 复测编译 Worker 冷启动约 121ms、运行 Worker 冷启动约 155ms、交互中位 0.5ms、P95 1.2ms。

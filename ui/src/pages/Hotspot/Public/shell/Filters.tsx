@@ -93,7 +93,7 @@ export function FeedBar({
         <Link
           to={to("/")}
           aria-label={l("AI热点 首页", "AI Hot home")}
-          className="flex h-11 items-center pl-2.5 pr-2 text-ink"
+          className="flex h-11 items-center pl-2.5 pr-2 text-foreground"
         >
           <HotspotWordmark size={17} />
         </Link>
@@ -145,7 +145,7 @@ export function FilterButton({
         {filtered && (
           <span
             aria-hidden="true"
-            className="absolute right-[9px] top-[9px] size-[7px] rounded-full bg-accent ring-2 ring-bg"
+            className="absolute right-[9px] top-[9px] size-[7px] rounded-full bg-action border-2 bg-background-alt"
           />
         )}
       </BarButton>
@@ -169,7 +169,7 @@ function FilterSheet({
   const options = useFilterOptions(base, l("不限", "Any"));
   return (
     <Sheet open={open} onClose={onClose} title={l("筛选", "Filter")}>
-      <ul className="mx-4 divide-y divide-line-soft">
+      <ul className="mx-4 divide-y divide-line/60">
         {options.map((o) => {
           const on = o.key === active;
           return (
@@ -181,8 +181,8 @@ function FilterSheet({
                   onClose();
                 }}
                 aria-current={on ? "true" : undefined}
-                className={`-mx-2 flex min-h-11 items-center justify-between rounded-tile px-2 py-2 text-ui-body ${
-                  on ? "font-semibold text-accent" : "text-ink-2"
+                className={`-mx-2 flex min-h-11 items-center justify-between rounded-md px-2 py-2 text-ui-lg ${
+                  on ? "font-semibold text-action" : "text-foreground"
                 }`}
               >
                 {o.label}
@@ -213,7 +213,7 @@ export function ActiveFilters({
     channel === "firstParty" ? l("一手", "First-party") : category ? categoryLabel(category, english) : null;
   if (!label && !tag) return null;
   const chip =
-    "inline-flex min-h-11 max-w-full items-center gap-1 rounded-full bg-accent-soft pl-3 pr-2 text-ui-label font-medium text-accent transition-opacity active:opacity-60";
+    "inline-flex min-h-11 max-w-full items-center gap-1 rounded-full bg-action-soft pl-3 pr-2 text-ui-caption font-normal text-action transition-opacity active:opacity-60";
   return (
     <div className="flex flex-wrap gap-2 pb-3 pt-1 hs-lg:hidden">
       {label && (
@@ -248,7 +248,7 @@ export function TagClear({ base, tag }: { base: string; tag: string }) {
       to={`${to(base)}${patchParams(params, { tag: null })}`}
       aria-label={l(`取消标签：${tag}`, `Clear tag: ${tag}`)}
       title={l("取消标签", "Clear tag")}
-      className="hidden size-8 place-items-center rounded-full text-ink-4 transition-colors hover:bg-bg-sunk hover:text-ink hs-lg:grid hs-touch:size-11"
+      className="hidden size-8 place-items-center rounded-full text-foreground-subtle transition-colors hover:bg-surface-sunken hover:text-foreground hs-lg:grid hs-touch:size-11"
     >
       <IconClose size={16} />
     </Link>
@@ -299,45 +299,44 @@ export function SearchField({
   }
 
   return (
-    <form role="search" onSubmit={submit} className="group relative w-full shrink-0 hs-lg:w-60">
-      <label htmlFor="hotspot-site-search" className="sr-only">
-        {l("搜索标题和摘要", "Search titles and summaries")}
-      </label>
-      <IconSearch
-        size={16}
-        className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-4 transition-colors group-focus-within:text-ink-3"
-      />
-      <input
-        ref={inputRef}
-        id="hotspot-site-search"
-        name="q"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        placeholder={l("搜索标题、摘要…", "Search titles, summaries…")}
-        maxLength={200}
-        autoComplete="off"
-        className="h-[42px] w-full rounded-full bg-well pl-10 pr-10 text-ui-body-lg text-ink outline-none ring-1 ring-inset ring-line-soft transition-[background-color,box-shadow] placeholder:text-ink-4 hover:ring-line-strong focus:bg-surface focus:shadow-[0_0_0_3px_var(--accent-soft)] focus:ring-accent hs-sm:text-ui-body-sm"
-      />
-      {value ? (
-        <span className="absolute right-3 top-1/2 grid -translate-y-1/2">
+    <div className="w-full shrink-0 hs-lg:w-64">
+      <button
+        type="button"
+        onClick={() => openSearch(value || defaultValue)}
+        className="hidden h-9 w-full items-center gap-2 rounded-full bg-card px-3.5 text-ui-caption text-foreground-subtle shadow-xs transition-colors hover:bg-fill-2 hs-lg:flex"
+      >
+        <IconSearch size={15} />
+        <span className="flex-1 text-left">{l("搜索 AI 资讯…", "Search AI news…")}</span>
+        <kbd className="rounded bg-fill-2 px-1.5 py-0.5 text-ui-xs text-foreground-subtle">⌘K</kbd>
+      </button>
+      <form role="search" onSubmit={submit} className="relative hs-lg:hidden">
+        <label htmlFor="hotspot-site-search" className="sr-only">
+          {l("搜索标题和摘要", "Search titles and summaries")}
+        </label>
+        <IconSearch size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-foreground-subtle" />
+        <input
+          ref={inputRef}
+          id="hotspot-site-search"
+          name="q"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder={l("搜索标题、摘要…", "Search titles, summaries…")}
+          maxLength={200}
+          autoComplete="off"
+          className="h-11 w-full rounded-full bg-card pl-10 pr-10 text-ui-base text-foreground outline-none transition-shadow focus:shadow-[var(--focus-ring)]"
+        />
+        {value && (
           <button
             type="button"
             aria-label={l("清空", "Clear")}
-            onClick={() => {
-              setValue("");
-              inputRef.current?.focus();
-            }}
-            className="relative grid size-6 place-items-center rounded-full text-ink-4 transition-colors before:absolute before:-inset-[10px] before:content-[''] hover:bg-bg-sunk hover:text-ink"
+            onClick={() => { setValue(""); inputRef.current?.focus(); }}
+            className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-foreground-subtle"
           >
-            <IconClose size={13} />
+            <IconClose size={14} />
           </button>
-        </span>
-      ) : (
-        <kbd className="mono pointer-events-none absolute right-4 top-1/2 hidden -translate-y-1/2 rounded-mark border border-line-strong bg-surface px-1.5 text-ui-micro-8 leading-4 text-ink-4 hs-lg:block">
-          /
-        </kbd>
-      )}
-    </form>
+        )}
+      </form>
+    </div>
   );
 }
 
@@ -364,22 +363,22 @@ export function Pagination({
       {page > 1 && (
         <Link
           to={href(page - 1)}
-          className={`${btn} h-11 border border-line-strong bg-surface px-5 text-ui-body-sm text-ink-2 active:bg-bg-sunk hs-lg:h-9 hs-lg:px-3 hs-lg:text-ui-label hs-lg:text-ink-3 hs-lg:hover:border-ink-4 hs-lg:hover:text-ink hs-touch:h-11`}
+          className={`${btn} h-11 border border-line-strong bg-card px-5 text-ui-base text-foreground active:bg-surface-sunken hs-lg:h-9 hs-lg:px-3 hs-lg:text-ui-caption hs-lg:text-foreground-subtle hs-lg:hover:border-line-strong hs-lg:hover:text-foreground hs-touch:h-11`}
         >
           {l("上一页", "Previous")}
         </Link>
       )}
-      <span className="num px-1 text-ui-label text-ink-4 hs-lg:hidden">
+      <span className="num px-1 text-ui-caption text-foreground-subtle hs-lg:hidden">
         {page} / {pageCount}
       </span>
       {pages.map((p, i) => (
         <span key={p} className="hidden items-center gap-1 hs-lg:flex">
-          {i > 0 && p - pages[i - 1] > 1 && <span className="px-0.5 text-ink-4">…</span>}
+          {i > 0 && p - pages[i - 1] > 1 && <span className="px-0.5 text-foreground-subtle">…</span>}
           <Link
             to={href(p)}
             aria-current={p === page ? "page" : undefined}
-            className={`num ${btn} text-ui-label ${
-              p === page ? "bg-ink font-semibold text-bg" : "text-ink-3 hover:bg-bg-sunk hover:text-ink"
+            className={`num ${btn} text-ui-caption ${
+              p === page ? "bg-foreground font-semibold text-background-alt" : "text-foreground-subtle hover:bg-surface-sunken hover:text-foreground"
             }`}
           >
             {p}
@@ -389,7 +388,7 @@ export function Pagination({
       {page < pageCount && (
         <Link
           to={href(page + 1)}
-          className={`${btn} h-11 gap-0.5 border border-line-strong bg-surface px-5 text-ui-body-sm text-ink-2 active:bg-bg-sunk hs-lg:h-9 hs-lg:px-3 hs-lg:text-ui-label hs-lg:text-ink-3 hs-lg:hover:border-ink-4 hs-lg:hover:text-ink hs-touch:h-11`}
+          className={`${btn} h-11 gap-0.5 border border-line-strong bg-card px-5 text-ui-base text-foreground active:bg-surface-sunken hs-lg:h-9 hs-lg:px-3 hs-lg:text-ui-caption hs-lg:text-foreground-subtle hs-lg:hover:border-line-strong hs-lg:hover:text-foreground hs-touch:h-11`}
         >
           {l("下一页", "Next")}
         </Link>

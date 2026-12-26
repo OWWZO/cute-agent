@@ -142,16 +142,16 @@ export function AboutPage() {
     : [];
 
   return (
-    <div className="mx-auto max-w-[var(--page-max-reading)] pb-14">
+    <div className="mx-auto max-w-[var(--container-content)] pb-14">
       <PhoneBar back={{ to: "/more", zh: "我的", en: "Me" }} title={l("关于", "About")} />
       <header className="hs-lg:pt-5">
         <PaperKicker>{l("关于 AI热点", "About AI Hot")}</PaperKicker>
-        <h1 data-page-title="" className="mt-4 text-ui-title-6 font-semibold leading-[1.25] text-ink hs-sm:text-ui-display-2">
+        <h1 data-page-title="" className="mt-4 text-display-md font-semibold leading-[1.25] text-foreground hs-sm:text-display-lg">
           {l("把 AI 资讯", "AI news,")}
           <br />
-          <span className="text-accent">{l("整理成能读完的样子", "edited down to readable")}</span>
+          <span className="text-action">{l("整理成能读完的样子", "edited down to readable")}</span>
         </h1>
-        <p className="mt-4 max-w-[38em] text-ui-body leading-[1.85] text-ink-3">
+        <p className="mt-4 max-w-[var(--container-reading)] text-ui-lg leading-[1.85] text-foreground-subtle">
           {l(
             `AI热点聚合${stats ? ` ${stats.sources} 个` : ""}公开的 AI 行业信源，自动提取正文、翻译与评分，把同一件事的多篇报道归到同一个事件，再汇编成日报、周报和月报。所有公开阅读都只读已经处理好的内容，不会在读者打开页面时调用模型。`,
             `AI Hot aggregates${stats ? ` ${stats.sources}` : ""} public AI sources, extracting full text, translating and scoring, merging reports of the same event into one story, and compiling daily, weekly and monthly reports. Reading pages only serve pre-processed content—no model is called when you open a page.`
@@ -183,15 +183,15 @@ export function AboutPage() {
       ) : (
         <ol className="mt-10 grid grid-cols-1 gap-3 hs-sm:grid-cols-2 xl:grid-cols-4">
           {stages.map((s) => (
-            <li key={s.n} className="hs-card hs-card-hover p-5 transition-colors hover:bg-accent-softer">
-              <div className="mono text-ui-caption-md text-ink-4">{s.n}</div>
+            <li key={s.n} className="hs-card hs-card-hover p-5 transition-colors hover:bg-action-soft/60">
+              <div className="mono text-ui-xs text-foreground-subtle">{s.n}</div>
               <div className="mt-2 flex items-baseline gap-1.5">
-                <span className="num text-ui-title-4 font-semibold text-ink">{s.value}</span>
-                <span className="text-ui-caption-lg text-ink-3">{s.unit}</span>
+                <span className="num text-display-sm font-semibold text-foreground">{s.value}</span>
+                <span className="text-ui-sm text-foreground-subtle">{s.unit}</span>
               </div>
-              <h2 className="mt-1 text-ui-body font-semibold text-ink">{s.title}</h2>
-              <p className="mt-1.5 text-ui-label leading-[1.75] text-ink-3">{s.text}</p>
-              <p className="mt-3 border-t border-line-soft pt-2.5 text-ui-caption text-ink-4">{s.note}</p>
+              <h2 className="mt-1 text-ui-lg font-semibold text-foreground">{s.title}</h2>
+              <p className="mt-1.5 text-ui-caption leading-[1.75] text-foreground-subtle">{s.text}</p>
+              <p className="mt-3 border-t border-line/60 pt-2.5 text-ui-caption text-foreground-subtle">{s.note}</p>
             </li>
           ))}
         </ol>
@@ -199,12 +199,12 @@ export function AboutPage() {
 
       {stats && stats.sampleSources.length > 0 && (
         <section className="mt-10">
-          <h2 className="text-ui-body-lg font-semibold text-ink">{l("信源举例", "Some of the sources")}</h2>
+          <h2 className="text-ui-lg font-semibold text-foreground">{l("信源举例", "Some of the sources")}</h2>
           <div className="mt-3 flex flex-wrap gap-1.5">
             {stats.sampleSources.map((source) => (
               <span
                 key={source.name}
-                className="inline-flex h-7 items-center rounded-full border border-line bg-surface px-2.5 text-ui-caption-lg text-ink-2"
+                className="inline-flex h-7 items-center rounded-full border border-line bg-card px-2.5 text-ui-sm text-foreground"
               >
                 {source.name}
               </span>
@@ -215,8 +215,8 @@ export function AboutPage() {
 
       {contact && (contact.wechatQr || contact.feishuQr) && (
         <section className="mt-10 hs-card p-5 hs-sm:p-6">
-          <h2 className="text-ui-body-lg font-semibold text-ink">{l("联系我们", "Contact us")}</h2>
-          <p className="mt-1.5 text-ui-label leading-[1.75] text-ink-3">
+          <h2 className="text-ui-lg font-semibold text-foreground">{l("联系我们", "Contact us")}</h2>
+          <p className="mt-1.5 text-ui-caption leading-[1.75] text-foreground-subtle">
             {l(
               "来源收录、摘要纠错或合作，扫码联系；也可以直接走反馈页。",
               "For source inclusion, corrections or partnerships, scan a code—or use the feedback page."
@@ -225,25 +225,25 @@ export function AboutPage() {
           <div className="mt-4 flex flex-wrap gap-4">
             {contact.wechatQr && (
               <figure className="text-center">
-                <img src={contact.wechatQr} alt={l("微信二维码", "WeChat QR code")} className="size-32 rounded-tile border border-line object-cover" />
-                <figcaption className="mt-1.5 text-ui-caption text-ink-4">{l("微信", "WeChat")}</figcaption>
+                <img src={contact.wechatQr} alt={l("微信二维码", "WeChat QR code")} className="size-32 rounded-md border border-line object-cover" />
+                <figcaption className="mt-1.5 text-ui-caption text-foreground-subtle">{l("微信", "WeChat")}</figcaption>
               </figure>
             )}
             {contact.feishuQr && (
               <figure className="text-center">
-                <img src={contact.feishuQr} alt={l("飞书二维码", "Feishu QR code")} className="size-32 rounded-tile border border-line object-cover" />
-                <figcaption className="mt-1.5 text-ui-caption text-ink-4">{l("飞书", "Feishu")}</figcaption>
+                <img src={contact.feishuQr} alt={l("飞书二维码", "Feishu QR code")} className="size-32 rounded-md border border-line object-cover" />
+                <figcaption className="mt-1.5 text-ui-caption text-foreground-subtle">{l("飞书", "Feishu")}</figcaption>
               </figure>
             )}
           </div>
         </section>
       )}
 
-      <p className="mt-10 rounded-tile border border-line bg-surface px-4 py-3 text-ui-label leading-[1.75] text-ink-3">
+      <p className="mt-10 rounded-md border border-line bg-card px-4 py-3 text-ui-caption leading-[1.75] text-foreground-subtle">
         {l(
           <>
             标题、摘要与综述来自外部信源，版权归原作者所有；重要事实请回原文核对。来源方希望下架或更正署名，请走
-            <Link to={to("/feedback")} className="text-accent hover:underline">
+            <Link to={to("/feedback")} className="text-action hover:underline">
               反馈页
             </Link>
             。
@@ -251,7 +251,7 @@ export function AboutPage() {
           <>
             Headlines, summaries and roundups come from outside sources and belong to their authors; check important
             facts against the original. Sources asking for takedown or credit fixes: use the{" "}
-            <Link to={to("/feedback")} className="text-accent hover:underline">
+            <Link to={to("/feedback")} className="text-action hover:underline">
               feedback page
             </Link>
             .
@@ -259,15 +259,15 @@ export function AboutPage() {
         )}
       </p>
 
-      <footer className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line-soft pt-5 text-ui-caption-lg text-ink-4">
+      <footer className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line/60 pt-5 text-ui-sm text-foreground-subtle">
         <span>AI热点 · AI Hot</span>
-        <Link to={to("/terms")} className="hover:text-accent">
+        <Link to={to("/terms")} className="hover:text-action">
           {l("使用条款", "Terms")}
         </Link>
-        <Link to={to("/privacy")} className="hover:text-accent">
+        <Link to={to("/privacy")} className="hover:text-action">
           {l("隐私说明", "Privacy")}
         </Link>
-        <Link to={to("/agent")} className="hover:text-accent">
+        <Link to={to("/agent")} className="hover:text-action">
           {l("Agent 接入", "For Agents")}
         </Link>
       </footer>
@@ -278,17 +278,17 @@ export function AboutPage() {
 /* ---------------- Changelog ---------------- */
 
 const KIND_DOT: Record<string, string> = {
-  更新: "bg-accent",
-  优化: "bg-ok",
-  公告: "bg-amber",
-  下线: "bg-ink-4",
+  更新: "bg-action",
+  优化: "bg-success",
+  公告: "bg-warning",
+  下线: "bg-foreground-subtlest",
 };
 const KIND_EN: Record<string, string> = { 更新: "New", 优化: "Improved", 公告: "Notice", 下线: "Retired" };
 
 function inlineBold(text: string): ReactNode[] {
   return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
     part.startsWith("**") && part.endsWith("**") ? (
-      <strong key={i} className="font-semibold text-ink">
+      <strong key={i} className="font-semibold text-foreground">
         {part.slice(2, -2)}
       </strong>
     ) : (
@@ -307,7 +307,7 @@ function ReleaseBody({ body }: { body: string[] }) {
         <ul key={`ul-${blocks.length}`} className="space-y-1">
           {items.map((item, i) => (
             <li key={i} className="flex gap-2">
-              <span className="mt-[10px] size-1 shrink-0 rounded-full bg-ink-4" aria-hidden="true" />
+              <span className="mt-[10px] size-1 shrink-0 rounded-full bg-foreground-subtlest" aria-hidden="true" />
               <span>{inlineBold(item)}</span>
             </li>
           ))}
@@ -324,7 +324,7 @@ function ReleaseBody({ body }: { body: string[] }) {
     }
   }
   flush();
-  return <div className="mt-1.5 space-y-1.5 text-ui-body-sm leading-[1.8] text-ink-2">{blocks}</div>;
+  return <div className="mt-1.5 space-y-1.5 text-ui-base leading-[1.8] text-foreground">{blocks}</div>;
 }
 
 export function ChangelogPage() {
@@ -405,17 +405,17 @@ export function ChangelogPage() {
                 key={month}
                 type="button"
                 onClick={() => jumpTo(`changelog-${month}`)}
-                className="flex w-full items-center justify-between rounded-control px-2 py-2 text-left text-ui-label-lg text-ink-2 transition-colors hover:bg-bg-sunk hover:text-ink"
+                className="flex w-full items-center justify-between rounded-sm px-2 py-2 text-left text-ui-caption text-foreground transition-colors hover:bg-surface-sunken hover:text-foreground"
               >
                 <span className="num">{month}</span>
-                <IconChevronRight size={14} className="text-ink-4" />
+                <IconChevronRight size={14} className="text-foreground-subtle" />
               </button>
             ))}
           </nav>
         </AsideCard>
       )}
       <AsideCard title={l("有想法？", "Got an idea?")}>
-        <p className="text-ui-label leading-[1.75] text-ink-3">
+        <p className="text-ui-caption leading-[1.75] text-foreground-subtle">
           {l("想要的功能、用着不顺的地方，都可以写在反馈页。", "Feature wishes and rough edges both belong on the feedback page.")}
         </p>
         <MoreLink size="md" to={to("/feedback")} className="mt-3">
@@ -430,16 +430,16 @@ export function ChangelogPage() {
       <PhoneBar back={{ to: "/more", zh: "我的", en: "Me" }} title={l("更新日志", "Changelog")} />
       <ReadingLayout aside={aside}>
         <header className="hs-lg:pt-5">
-          <h1 data-page-title="" className="text-ui-title-4 font-semibold leading-[1.3] text-ink hs-sm:text-ui-title-6">
+          <h1 data-page-title="" className="text-display-sm font-semibold leading-[1.3] text-foreground hs-sm:text-display-md">
             {l("更新日志", "Changelog")}
           </h1>
-          <p className="mt-3 max-w-[36em] text-ui-body leading-[1.8] text-ink-3">
+          <p className="mt-3 max-w-[var(--container-reading)] text-ui-lg leading-[1.8] text-foreground-subtle">
             {l("AI热点最近改了什么，按时间倒序。", "What changed on AI Hot lately, newest first.")}
             {data?.latestVersion && (
               <>
                 {" "}
                 {l("当前版本 ", "Current version ")}
-                <span className="mono text-ink-2">{data.latestVersion}</span>
+                <span className="mono text-foreground">{data.latestVersion}</span>
               </>
             )}
           </p>
@@ -465,14 +465,14 @@ export function ChangelogPage() {
             <ErrorState message={error} onRetry={() => void load()} />
           </div>
         ) : byDate.length === 0 ? (
-          <p className="mt-10 text-ui-body-sm text-ink-3">{l("这个类型下还没有记录。", "Nothing under this type yet.")}</p>
+          <p className="mt-10 text-ui-base text-foreground-subtle">{l("这个类型下还没有记录。", "Nothing under this type yet.")}</p>
         ) : (
           <div className="mt-8 space-y-6">
             {byDate.map(([date, releases]) => (
               <section key={date} id={`changelog-${date.slice(0, 7)}`} className="hs-card scroll-mt-24 p-5 hs-sm:p-6">
-                <h2 className="flex items-baseline gap-2.5 text-ui-body-lg font-semibold text-ink">
+                <h2 className="flex items-baseline gap-2.5 text-ui-lg font-semibold text-foreground">
                   <span className="num">{date}</span>
-                  <span className="text-ui-caption-lg font-normal text-ink-4">{weekdayLong(date, english)}</span>
+                  <span className="text-ui-sm font-normal text-foreground-subtle">{weekdayLong(date, english)}</span>
                 </h2>
                 <div className="mt-4 space-y-5">
                   {releases.map((release) => (
@@ -480,19 +480,19 @@ export function ChangelogPage() {
                       key={release.id ?? `${release.date}-${release.time}-${release.title}`}
                       className={
                         release.urgent
-                          ? "-mx-3 rounded-tile border-l-2 border-hot bg-hot-soft/60 px-3 py-2.5"
+                          ? "-mx-3 rounded-md border-l-2 border-danger/30 bg-danger-soft/60 px-3 py-2.5"
                           : undefined
                       }
                     >
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className={`size-2 rounded-full ${KIND_DOT[release.kind] ?? "bg-ink-4"}`} aria-hidden="true" />
-                        <span className="text-ui-caption-lg font-medium text-ink-2">
+                        <span className={`size-2 rounded-full ${KIND_DOT[release.kind] ?? "bg-foreground-subtlest"}`} aria-hidden="true" />
+                        <span className="text-ui-sm font-normal text-foreground">
                           {english ? (KIND_EN[release.kind] ?? release.kind) : release.kind}
                         </span>
-                        <span className="num text-ui-caption text-ink-4">{release.time}</span>
+                        <span className="num text-ui-caption text-foreground-subtle">{release.time}</span>
                         {release.urgent && <Badge tone="hot">{l("重要", "Important")}</Badge>}
                       </div>
-                      <h3 className="mt-1.5 text-ui-body-plus font-semibold leading-snug text-ink">{release.title}</h3>
+                      <h3 className="mt-1.5 text-ui-base font-semibold leading-snug text-foreground">{release.title}</h3>
                       <ReleaseBody body={release.body} />
                     </article>
                   ))}
@@ -524,19 +524,19 @@ function MoreRow({
   return (
     <Link
       to={href}
-      className="group flex min-h-11 items-center gap-3 px-4 py-3 transition-colors hover:bg-bg-sunk/60"
+      className="group flex min-h-11 items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-sunken/60"
     >
-      <span className="grid size-8 shrink-0 place-items-center rounded-control bg-bg-sunk text-ink-3 group-hover:text-accent">
+      <span className="grid size-8 shrink-0 place-items-center rounded-sm bg-surface-sunken text-foreground-subtle group-hover:text-action">
         {icon}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5 text-ui-body font-medium text-ink">
+        <span className="flex items-center gap-1.5 text-ui-lg font-normal text-foreground">
           {label}
-          {dot && <span className="size-1.5 rounded-full bg-hot" aria-label="new" />}
+          {dot && <span className="size-1.5 rounded-full bg-danger" aria-label="new" />}
         </span>
-        {detail && <span className="mt-0.5 block truncate text-ui-caption-lg text-ink-4">{detail}</span>}
+        {detail && <span className="mt-0.5 block truncate text-ui-sm text-foreground-subtle">{detail}</span>}
       </span>
-      <IconChevronRight size={16} className="shrink-0 text-ink-4" />
+      <IconChevronRight size={16} className="shrink-0 text-foreground-subtle" />
     </Link>
   );
 }
@@ -544,8 +544,8 @@ function MoreRow({
 function MoreGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
-      <h2 className="px-1 text-ui-caption font-semibold text-ink-3">{title}</h2>
-      <div className="mt-2 divide-y divide-line-soft overflow-hidden rounded-card border border-line bg-surface shadow-card">
+      <h2 className="px-1 text-ui-caption font-semibold text-foreground-subtle">{title}</h2>
+      <div className="mt-2 divide-y divide-line/60 overflow-hidden rounded-lg border border-line bg-card shadow-sm">
         {children}
       </div>
     </section>
@@ -581,12 +581,12 @@ export function MorePage() {
   }, []);
 
   const controlRow = "flex min-h-11 items-center gap-3 px-4 py-3";
-  const controlLabel = "min-w-0 flex-1 text-ui-body font-medium text-ink";
+  const controlLabel = "min-w-0 flex-1 text-ui-lg font-normal text-foreground";
 
   return (
     <div className="pb-14">
       <PhoneBar title={l("我的", "Me")} />
-      <h1 data-page-title="" className="pt-3 text-ui-heading-lg font-semibold leading-[1.3] text-ink hs-lg:pt-1">
+      <h1 data-page-title="" className="pt-3 text-display-sm font-semibold leading-[1.3] text-foreground hs-lg:pt-1">
         {l("我的", "Me")}
       </h1>
       <div className="mt-6 grid grid-cols-1 gap-6 hs-wide:grid-cols-2 hs-2xl:grid-cols-3">
@@ -649,18 +649,18 @@ export function MorePage() {
         </MoreGroup>
       </div>
 
-      <footer className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-ui-caption-lg text-ink-4">
-        <Link to={to("/terms")} className="inline-flex items-center gap-0.5 hover:text-accent">
+      <footer className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-ui-sm text-foreground-subtle">
+        <Link to={to("/terms")} className="inline-flex items-center gap-0.5 hover:text-action">
           {l("使用条款", "Terms")}
         </Link>
-        <Link to={to("/privacy")} className="inline-flex items-center gap-0.5 hover:text-accent">
+        <Link to={to("/privacy")} className="inline-flex items-center gap-0.5 hover:text-action">
           {l("隐私说明", "Privacy")}
         </Link>
         <a
           href="/api/hotspot/feed.xml"
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-0.5 hover:text-accent"
+          className="inline-flex items-center gap-0.5 hover:text-action"
         >
           RSS <IconArrowUpRight size={12} />
         </a>
@@ -701,7 +701,7 @@ function CopyPage({
     [l("页面", "Page"), title],
     [
       l("联系方式", "Contact"),
-      <Link key="fb" to={to("/feedback")} className="text-accent hover:underline">
+      <Link key="fb" to={to("/feedback")} className="text-action hover:underline">
         {l("反馈页", "Feedback page")}
       </Link>,
     ],
@@ -711,8 +711,8 @@ function CopyPage({
       <dl className="space-y-4">
         {facts.map(([k, v]) => (
           <div key={k}>
-            <dt className="text-ui-caption font-semibold text-ink-4">{k}</dt>
-            <dd className="mt-1 text-ui-label-lg text-ink-2">{v}</dd>
+            <dt className="text-ui-caption font-semibold text-foreground-subtle">{k}</dt>
+            <dd className="mt-1 text-ui-caption text-foreground">{v}</dd>
           </div>
         ))}
       </dl>
@@ -720,14 +720,14 @@ function CopyPage({
   );
   const right = (
     <nav aria-label={l("本页目录", "On this page")} className="hidden hs-side:block">
-      <div className="text-ui-caption font-semibold text-ink-4">{l("本页目录", "On this page")}</div>
+      <div className="text-ui-caption font-semibold text-foreground-subtle">{l("本页目录", "On this page")}</div>
       <ul className="mt-2.5 space-y-1.5">
         {sections.map((s) => (
           <li key={s.id}>
             <button
               type="button"
               onClick={() => jumpTo(s.id)}
-              className="text-left text-ui-label-lg text-ink-3 transition-colors hover:text-accent"
+              className="text-left text-ui-caption text-foreground-subtle transition-colors hover:text-action"
             >
               {s.title}
             </button>
@@ -743,15 +743,15 @@ function CopyPage({
       <ArticleLayout left={left} right={right}>
         <article className="pb-14 hs-lg:pt-5">
           <PaperKicker>{eyebrow}</PaperKicker>
-          <h1 data-page-title="" className="mt-4 text-ui-title-4 font-semibold leading-[1.3] text-ink hs-sm:text-ui-title-6">
+          <h1 data-page-title="" className="mt-4 text-display-sm font-semibold leading-[1.3] text-foreground hs-sm:text-display-md">
             {title}
           </h1>
-          <p className="mt-3 max-w-[38em] text-ui-body leading-[1.85] text-ink-3">{intro}</p>
-          <dl className="mt-6 grid grid-cols-3 gap-3 rounded-card border border-line bg-surface p-4 hs-2xl:hidden">
+          <p className="mt-3 max-w-[var(--container-reading)] text-ui-lg leading-[1.85] text-foreground-subtle">{intro}</p>
+          <dl className="mt-6 grid grid-cols-3 gap-3 rounded-lg border border-line bg-card p-4 hs-2xl:hidden">
             {facts.map(([k, v]) => (
               <div key={k} className="min-w-0">
-                <dt className="text-ui-caption-sm font-semibold text-ink-4">{k}</dt>
-                <dd className="mt-1 truncate text-ui-label text-ink-2">{v}</dd>
+                <dt className="text-ui-xs font-semibold text-foreground-subtle">{k}</dt>
+                <dd className="mt-1 truncate text-ui-caption text-foreground">{v}</dd>
               </div>
             ))}
           </dl>
@@ -765,14 +765,14 @@ function CopyPage({
               </section>
             ))}
           </div>
-          <footer className="mt-10 flex flex-wrap gap-x-5 gap-y-2 border-t border-line-soft pt-5 text-ui-caption-lg text-ink-4">
-            <Link to={to("/terms")} className="hover:text-accent">
+          <footer className="mt-10 flex flex-wrap gap-x-5 gap-y-2 border-t border-line/60 pt-5 text-ui-sm text-foreground-subtle">
+            <Link to={to("/terms")} className="hover:text-action">
               {l("使用条款", "Terms")}
             </Link>
-            <Link to={to("/privacy")} className="hover:text-accent">
+            <Link to={to("/privacy")} className="hover:text-action">
               {l("隐私说明", "Privacy")}
             </Link>
-            <Link to={to("/feedback")} className="hover:text-accent">
+            <Link to={to("/feedback")} className="hover:text-action">
               {l("反馈", "Feedback")}
             </Link>
           </footer>
@@ -817,7 +817,7 @@ export function TermsPage() {
             l(
               <>
                 公开 API v1、RSS、MCP 与 Agent 说明均为匿名只读；请合理控制请求频率，不要绕过搜索并发保护。接入方式见
-                <Link to={to("/agent")} className="text-accent hover:underline">
+                <Link to={to("/agent")} className="text-action hover:underline">
                   Agent 接入
                 </Link>
                 页。
@@ -825,7 +825,7 @@ export function TermsPage() {
               <>
                 The public API v1, RSS feeds, MCP server and agent guide are anonymous and read-only. Keep request
                 rates reasonable and don't bypass search concurrency limits. See the{" "}
-                <Link to={to("/agent")} className="text-accent hover:underline">
+                <Link to={to("/agent")} className="text-action hover:underline">
                   agent page
                 </Link>{" "}
                 for how to connect.

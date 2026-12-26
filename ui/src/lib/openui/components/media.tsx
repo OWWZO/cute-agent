@@ -2,9 +2,8 @@
 
 import { defineComponent } from "@openuidev/react-lang";
 import { ImageIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { z } from "zod/v4";
-import { withBase } from "../base-path";
 import { Glyph } from "./glyph";
 import { color, cx, fg, radius, radiusSchema, webUrl } from "./style";
 
@@ -25,80 +24,26 @@ export const Icon = defineComponent({
   ),
 });
 
-// Image search
-const searches = new Map<string, Promise<string[]>>();
-
-async function getJson(url: string): Promise<Record<string, unknown>> {
-  const response = await fetch(url);
-  return response.ok ? ((await response.json()) as Record<string, unknown>) : {};
-}
-
-const safeJson = (url: string) =>
-  getJson(url).catch((): Record<string, unknown> => ({}));
-
-const urls = (value: unknown) => (Array.isArray(value) ? value.flatMap((u) => (webUrl(u) ? [u as string] : [])) : []);
-
-/**
- * Photo URLs for a query: the Wikipedia article with that exact title first
- * (/api/wiki: right for a named place, dish or product), then a Wikipedia and
- * Commons search (/api/image-search). Failures are retried next time.
- */
-function searchImages(query: string): Promise<string[]> {
-  let request = searches.get(query);
-  if (!request) {
-    request = Promise.all([
-      safeJson(withBase(`/api/wiki?title=${encodeURIComponent(query)}`)),
-      safeJson(withBase(`/api/image-search?q=${encodeURIComponent(query)}`)),
-    ]).then(([wiki, found]) => {
-      const all = [...urls(wiki.photos), ...urls(found.images)];
-      if (!all.length) searches.delete(query);
-      return [...new Set(all)];
-    });
-    if (searches.size > 200) searches.delete(searches.keys().next().value!);
-    searches.set(query, request);
-  }
-  return request;
-}
-
-/** Search results for `query`, or undefined while waiting. The query settles first: it may still be streaming. */
-function useImageSearch(query: string | null): string[] | undefined {
-  const [result, setResult] = useState<{ query: string; images: string[] } | null>(null);
-  useEffect(() => {
-    if (!query) return;
-    let active = true;
-    const timer = setTimeout(() => {
-      searchImages(query).then((images) => {
-        if (active) setResult({ query, images });
-      });
-    }, 500);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [query]);
-  return query && result?.query === query ? result.images : undefined;
-}
-
 type PhotoProps = {
-  query: string;
   src?: string | null;
+  query?: string | null;
+  alt?: string | null;
   aspectRatio?: number | null;
   radius?: z.infer<typeof radiusSchema> | null;
   fit?: "cover" | "contain" | null;
 };
 
-/** A photo from src, or, without one or when it fails, the best search result for query. */
+/** A photo from a ready http(s) URL. Missing, invalid or failed URLs render a placeholder. */
 function Photo(props: PhotoProps) {
   // 动态表达式（如 cityData["img"]）求值前可能是 null；这里只负责展示，
-  // 不能因为一个空查询把整棵界面树打崩。
-  const alt = typeof props.query === "string" ? props.query.trim() : "";
+  // 不能因为一个空地址或旧 query 把整棵界面树打崩。
+  const alt =
+    (typeof props.alt === "string" ? props.alt.trim() : "") ||
+    (typeof props.query === "string" ? props.query.trim() : "");
   const src = webUrl(props.src);
   const [failed, setFailed] = useState<string[]>([]);
   const [loaded, setLoaded] = useState<string | null>(null);
-  const needSearch = (!src || failed.includes(src)) && alt.length > 2;
-  const found = useImageSearch(needSearch ? alt : null);
-  const current = [src, ...(found ?? [])].find((url): url is string => !!url && !failed.includes(url));
-  const settled = !current && (!needSearch || found !== undefined);
+  const current = src && !failed.includes(src) ? src : null;
   const ratio = typeof props.aspectRatio === "number" && props.aspectRatio > 0.2 && props.aspectRatio < 5 ? props.aspectRatio : 1.5;
   const renderBody = () => {
     if (current) {
@@ -115,17 +60,14 @@ function Photo(props: PhotoProps) {
         />
       );
     }
-    if (settled) {
-      return <ImageIcon aria-hidden className="iui-image-empty" strokeWidth={1.5} />;
-    }
-    return null;
+    return <ImageIcon aria-hidden className="iui-image-empty" strokeWidth={1.5} />;
   };
   return (
     <div
       className={cx("iui-image", props.fit === "contain" && "is-contain", loaded === current && "is-loaded")}
       style={{ aspectRatio: ratio, borderRadius: radius(props.radius ?? "lg") }}
       role={current ? undefined : "img"}
-      aria-label={current ? undefined : alt}
+      aria-label={current ? undefined : alt || "图片不可用"}
     >
       {renderBody()}
     </div>
@@ -136,15 +78,36 @@ const fit = z.enum(["cover", "contain"]).optional();
 
 export const SearchImage = defineComponent({
   name: "SearchImage",
-  props: z.object({ query: z.string(), aspectRatio: z.number().optional(), radius: radiusSchema.optional(), fit }),
+  props: z.object({
+    src: z.string().optional(),
+    alt: z.string().optional(),
+    aspectRatio: z.number().optional(),
+    radius: radiusSchema.optional(),
+    fit,
+  }),
   description:
-    'A real photo the app finds for query; it needs no URL and no tool. Name the exact thing in 2 to 4 words: "Belém Tower Lisbon", "iPhone 17", "pastel de nata". Use one for every place, dish, product or thing with a look.',
+    'Display a real http(s) image URL from web_search (include_images: true) or the user; never invent URLs. Legacy query-only props show a placeholder and never search.',
   component: ({ props }) => <Photo {...props} />,
+});
+
+/** 历史 OpenUI 程序仍按 query 位置参数解析；只渲染占位，不恢复搜索链路。 */
+export const LegacySearchImage = defineComponent({
+  name: "SearchImage",
+  props: z.object({ query: z.string(), aspectRatio: z.number().optional(), radius: radiusSchema.optional(), fit }),
+  description: "Legacy SearchImage placeholder; query is never searched.",
+  component: ({ props }) => (
+    <Photo
+      query={props.query}
+      aspectRatio={props.aspectRatio}
+      radius={props.radius}
+      fit={props.fit}
+    />
+  ),
 });
 
 export const Image = defineComponent({
   name: "Image",
   props: z.object({ src: z.string(), alt: z.string(), aspectRatio: z.number().optional(), radius: radiusSchema.optional(), fit }),
-  description: "Photo from a URL the user or a tool gave; if it fails, a photo is found for alt.",
-  component: ({ props }) => <Photo query={props.alt} src={props.src} aspectRatio={props.aspectRatio} radius={props.radius} fit={props.fit} />,
+  description: "Display a ready http(s) image URL; invalid or failed URLs render a placeholder and never search.",
+  component: ({ props }) => <Photo alt={props.alt} src={props.src} aspectRatio={props.aspectRatio} radius={props.radius} fit={props.fit} />,
 });

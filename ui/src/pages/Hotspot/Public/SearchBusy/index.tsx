@@ -47,14 +47,14 @@ export default function SearchBusy() {
         }
         title={l("搜索", "Search")}
       />
-      <div className="mx-auto flex max-w-sm flex-col items-center px-2 py-24 text-center">
+      <div className="mx-auto flex max-w-[var(--container-composer)] flex-col items-center px-2 py-24 text-center">
         <HotspotRingMark
-          className={`size-12 text-accent ${left > 0 ? "animate-spin [animation-duration:1.6s]" : ""}`}
+          className={`size-12 text-action ${left > 0 ? "animate-spin [animation-duration:var(--loop-spin)]" : ""}`}
         />
-        <h1 data-page-title="" className="mt-6 text-ui-heading-lg font-semibold text-ink">
+        <h1 data-page-title="" className="mt-6 text-display-sm font-semibold text-foreground">
           {l("搜索有点忙", "Search is a bit busy")}
         </h1>
-        <p aria-live="polite" className="mt-2.5 text-ui-body-sm leading-[1.8] text-ink-3">
+        <p aria-live="polite" className="mt-2.5 text-ui-base leading-[1.8] text-foreground-subtle">
           {left > 0
             ? l(
                 `当前搜索请求较多，请等待约 ${left} 秒后重试。普通浏览不受影响。`,

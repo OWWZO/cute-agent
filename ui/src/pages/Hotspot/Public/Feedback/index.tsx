@@ -174,9 +174,9 @@ export default function FeedbackPage() {
   }
 
   const field =
-    "w-full rounded-tile border border-line bg-surface px-3.5 py-2.5 text-ui-body leading-[1.7] text-ink outline-none transition placeholder:text-ink-4 focus:border-accent/60 focus:ring-2 focus:ring-accent-soft";
-  const label = "block text-ui-label font-medium text-ink-2";
-  const note = "mt-1.5 block text-ui-caption text-ink-4";
+    "w-full rounded-md border border-line bg-card px-3.5 py-2.5 text-ui-lg leading-[1.7] text-foreground outline-none transition placeholder:text-foreground-subtle focus:border-action-bd/60 focus:border-2 focus:bg-action-soft";
+  const label = "block text-ui-caption font-normal text-foreground";
+  const note = "mt-1.5 block text-ui-caption text-foreground-subtle";
   const tipList = english
     ? [
         "What's happening: say it in one sentence first",
@@ -196,8 +196,8 @@ export default function FeedbackPage() {
       <AsideCard title={l("写清楚这几点，处理更快", "A few details make it faster")}>
         <ol className="space-y-2.5">
           {tipList.map((t, i) => (
-            <li key={t} className="flex gap-2.5 text-ui-label-lg leading-[1.6] text-ink-2">
-              <span className="num grid size-[18px] shrink-0 translate-y-px place-items-center rounded-full bg-bg-sunk text-ui-caption-sm font-semibold text-ink-3">
+            <li key={t} className="flex gap-2.5 text-ui-caption leading-[1.6] text-foreground">
+              <span className="num grid size-[18px] shrink-0 translate-y-px place-items-center rounded-full bg-surface-sunken text-ui-xs font-semibold text-foreground-subtle">
                 {i + 1}
               </span>
               <span>{t}</span>
@@ -206,7 +206,7 @@ export default function FeedbackPage() {
         </ol>
       </AsideCard>
       <AsideCard title={l("你是内容来源方？", "Are you a content source?")}>
-        <p className="text-ui-label leading-[1.75] text-ink-3">
+        <p className="text-ui-caption leading-[1.75] text-foreground-subtle">
           {l(
             "来源被收录、摘要出错、想下架或更新署名，在表单里写清站点和链接，我们会优先处理。",
             "Your source is included, a summary is wrong, you want something taken down or a credit corrected? Put your site and the link in the form and we'll handle it first."
@@ -224,10 +224,10 @@ export default function FeedbackPage() {
       {insideShell && <PhoneBar back={{ to: "/more", zh: "我的", en: "Me" }} title={l("反馈", "Feedback")} />}
       <ReadingLayout aside={aside}>
         <header className="hs-lg:pt-5">
-          <h1 data-page-title="" className="text-ui-title-4 font-semibold leading-[1.3] text-ink hs-sm:text-ui-title-6">
+          <h1 data-page-title="" className="text-display-sm font-semibold leading-[1.3] text-foreground hs-sm:text-display-md">
             {l("说说你的想法", "Tell us what you think")}
           </h1>
-          <p className="mt-3 max-w-[36em] text-ui-body leading-[1.8] text-ink-3">
+          <p className="mt-3 max-w-[var(--container-reading)] text-ui-lg leading-[1.8] text-foreground-subtle">
             {l(
               "用着不顺、内容出错，或者想要一个功能，都可以写在这里。写清楚在哪里、发生了什么，我们处理起来会快很多。",
               "Something feels off, a story has an error, or there's a feature you want—write it here. Say where it happened and what you saw, and we'll get to it faster."
@@ -237,11 +237,11 @@ export default function FeedbackPage() {
 
         {submittedId ? (
           <section className="mt-8 hs-card px-6 py-10 text-center">
-            <span className="anim-pop-in mx-auto grid size-12 place-items-center rounded-full bg-accent text-accent-contrast">
+            <span className="anim-pop-in mx-auto grid size-12 place-items-center rounded-full bg-action text-white">
               <IconCheck size={22} />
             </span>
-            <h2 className="mt-4 text-ui-heading font-semibold text-ink">{l("已收到你的反馈", "Got it—thank you")}</h2>
-            <p className="mt-2 text-ui-body-sm text-ink-3">
+            <h2 className="mt-4 text-ui-xl font-semibold text-foreground">{l("已收到你的反馈", "Got it—thank you")}</h2>
+            <p className="mt-2 text-ui-base text-foreground-subtle">
               {l(`反馈编号 #${submittedId}，我们会认真看。`, `Feedback #${submittedId}. We'll read it carefully.`)}
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
@@ -280,7 +280,7 @@ export default function FeedbackPage() {
                 />
                 <span
                   className={`num pointer-events-none absolute bottom-2.5 right-3.5 text-ui-caption ${
-                    content.length >= MAX_CONTENT_LENGTH ? "text-hot" : "text-ink-4"
+                    content.length >= MAX_CONTENT_LENGTH ? "text-danger" : "text-foreground-subtle"
                   }`}
                   aria-hidden="true"
                 >
@@ -320,15 +320,15 @@ export default function FeedbackPage() {
             <div className="mt-5">
               <span className={label}>{l("截图（可选）", "Screenshot (optional)")}</span>
               {screenshot ? (
-                <div className="mt-2 flex h-[90px] items-center gap-3 rounded-tile border border-line bg-surface p-2.5">
+                <div className="mt-2 flex h-[90px] items-center gap-3 rounded-md border border-line bg-card p-2.5">
                   <img
                     src={screenshot.url}
                     alt={l("待发送的截图预览", "Screenshot to be sent")}
-                    className="h-full w-[104px] shrink-0 rounded-mark object-cover"
+                    className="h-full w-[104px] shrink-0 rounded-xs object-cover"
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-ui-label-lg text-ink-2">{screenshot.file.name}</span>
-                    <span className="num mt-0.5 block text-ui-caption text-ink-4">
+                    <span className="block truncate text-ui-caption text-foreground">{screenshot.file.name}</span>
+                    <span className="num mt-0.5 block text-ui-caption text-foreground-subtle">
                       {(screenshot.file.size / 1024).toFixed(0)} KB
                     </span>
                   </span>
@@ -336,7 +336,7 @@ export default function FeedbackPage() {
                     type="button"
                     aria-label={l("移除截图", "Remove screenshot")}
                     onClick={clearShot}
-                    className="hs-press grid size-11 shrink-0 place-items-center rounded-control text-ink-4 transition-colors hover:bg-bg-sunk hover:text-ink hs-lg:size-8 hs-touch:size-11"
+                    className="hs-press grid size-11 shrink-0 place-items-center rounded-sm text-foreground-subtle transition-colors hover:bg-surface-sunken hover:text-foreground hs-lg:size-8 hs-touch:size-11"
                   >
                     <IconClose size={16} />
                   </button>
@@ -351,15 +351,15 @@ export default function FeedbackPage() {
                   }}
                   onDragLeave={() => setDrag(false)}
                   onDrop={onDrop}
-                  className={`mt-2 flex h-[90px] w-full flex-col items-center justify-center gap-1.5 rounded-tile border border-dashed px-4 text-center transition-colors ${
-                    drag ? "border-accent bg-accent-softer" : "border-line-strong hover:border-ink-4 hover:bg-bg-sunk/50"
+                  className={`mt-2 flex h-[90px] w-full flex-col items-center justify-center gap-1.5 rounded-md border border-dashed px-4 text-center transition-colors ${
+                    drag ? "border-action-bd bg-action-soft/60" : "border-line-strong hover:border-line-strong hover:bg-surface-sunken/50"
                   }`}
                 >
-                  <IconImage size={20} className="text-ink-4" />
-                  <span className="text-ui-label-lg text-ink-2">
+                  <IconImage size={20} className="text-foreground-subtle" />
+                  <span className="text-ui-caption text-foreground">
                     {l("添加一张问题截图", "Add a screenshot of the problem")}
                   </span>
-                  <span className="text-ui-caption text-ink-4">
+                  <span className="text-ui-caption text-foreground-subtle">
                     {l("拖到这里、直接粘贴，或点击选择 · PNG / JPG / WebP / GIF，最大 8MB", "Drag it here, paste it, or click to choose · PNG / JPG / WebP / GIF, up to 8MB")}
                   </span>
                 </button>
@@ -375,17 +375,17 @@ export default function FeedbackPage() {
             </div>
 
             {error && (
-              <p role="alert" className="mt-5 rounded-tile bg-hot-soft px-4 py-3 text-ui-label-lg leading-[1.7] text-hot">
+              <p role="alert" className="mt-5 rounded-md bg-danger-soft px-4 py-3 text-ui-caption leading-[1.7] text-danger">
                 {error}
               </p>
             )}
 
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-5">
-              <p className="max-w-[30em] text-ui-caption-lg leading-[1.7] text-ink-4">
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line/60 pt-5">
+              <p className="max-w-[var(--container-reading)] text-ui-sm leading-[1.7] text-foreground-subtle">
                 {l(
                   <>
                     草稿只保存在当前浏览器；提交后我们会保存你填写的内容，用来处理问题。详见
-                    <Link to={to("/privacy")} className="text-accent hover:underline">
+                    <Link to={to("/privacy")} className="text-action hover:underline">
                       隐私说明
                     </Link>
                     。
@@ -393,7 +393,7 @@ export default function FeedbackPage() {
                   <>
                     Your draft stays in this browser. When you send it, we keep what you wrote so we can look into it.
                     See the{" "}
-                    <Link to={to("/privacy")} className="text-accent hover:underline">
+                    <Link to={to("/privacy")} className="text-action hover:underline">
                       Privacy Notice
                     </Link>
                     .

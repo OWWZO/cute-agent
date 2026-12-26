@@ -66,8 +66,8 @@ describe("check-ui-debt 计数口径", () => {
     expect(BASELINES.arbitraryRoundedOffLadder).toBeLessThanOrEqual(5);
   });
 
-  it("Hotspot 阅读站大圆角登记为例外前缀", () => {
-    expect(ROUNDED_3XL_EXEMPT_PREFIXES).toEqual(["pages/Hotspot/Public/"]);
+  it("Hotspot 阅读站不再豁免大圆角债务", () => {
+    expect(ROUNDED_3XL_EXEMPT_PREFIXES).toEqual([]);
   });
 
   it("半档间距只查增量：净增才算回潮，搬移等量不误报", () => {

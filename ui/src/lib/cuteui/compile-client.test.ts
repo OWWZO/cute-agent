@@ -113,6 +113,31 @@ describe('CompileScheduler', () => {
     ]);
   });
 
+  it('defaults to a 30ms compile throttle', async () => {
+    const clock = fakeClock();
+    const calls: string[] = [];
+    const scheduler = new CompileScheduler({
+      transport: async (_blockId, source) => {
+        calls.push(source);
+        return outcome('incomplete');
+      },
+      now: clock.now,
+      setTimer: clock.setTimer,
+      clearTimer: clock.clearTimer,
+    });
+
+    void scheduler.request('b0', 'first', false);
+    await Promise.resolve();
+    void scheduler.request('b0', 'second', false);
+    await Promise.resolve();
+    expect(calls).toEqual(['first']);
+
+    clock.advance(29);
+    expect(calls).toEqual(['first']);
+    clock.advance(1);
+    expect(calls).toEqual(['first', 'second']);
+  });
+
   it('compiles immediately when a new closed node appears', async () => {
     const clock = fakeClock();
     const calls: string[] = [];
@@ -149,6 +174,95 @@ describe('CompileScheduler', () => {
     clock.advance(5);
     await scheduler.request('b0', 'function Block() { return <Stack>; }', true);
     expect(calls).toHaveLength(2);
+  });
+
+  it('never resolves a newer request with an older in-flight result', async () => {
+    const clock = fakeClock();
+    const calls: string[] = [];
+    const resolvers = new Map<string, (value: CompileOutcome) => void>();
+    const scheduler = new CompileScheduler({
+      transport: async (_blockId, source) => {
+        calls.push(source);
+        return new Promise<CompileOutcome>((resolve) => {
+          resolvers.set(source, resolve);
+        });
+      },
+      now: clock.now,
+      setTimer: clock.setTimer,
+      clearTimer: clock.clearTimer,
+      throttleMs: 100,
+    });
+
+    const first = scheduler.request('b0', 'first', false);
+    let secondSettled = false;
+    const second = scheduler
+      .request('b0', 'second', true)
+      .then((result) => {
+        secondSettled = true;
+        return result;
+      });
+    const firstOutcome: CompileOutcome = {
+      status: 'partial',
+      code: 'h(Old)',
+      diagnostics: [],
+      sourceHash: 'first',
+    };
+    const secondOutcome: CompileOutcome = {
+      status: 'complete',
+      code: 'h(New)',
+      diagnostics: [],
+      sourceHash: 'second',
+    };
+
+    resolvers.get('first')?.(firstOutcome);
+    await expect(first).resolves.toEqual(firstOutcome);
+    await Promise.resolve();
+    expect(secondSettled).toBe(false);
+    expect(calls).toEqual(['first', 'second']);
+
+    resolvers.get('second')?.(secondOutcome);
+    await expect(second).resolves.toEqual(secondOutcome);
+  });
+
+  it('settles superseded queued requests without letting them consume the latest result', async () => {
+    const clock = fakeClock();
+    const calls: string[] = [];
+    const resolvers = new Map<string, (value: CompileOutcome) => void>();
+    const scheduler = new CompileScheduler({
+      transport: async (_blockId, source) => {
+        calls.push(source);
+        return new Promise<CompileOutcome>((resolve) => {
+          resolvers.set(source, resolve);
+        });
+      },
+      now: clock.now,
+      setTimer: clock.setTimer,
+      clearTimer: clock.clearTimer,
+      throttleMs: 100,
+    });
+
+    void scheduler.request('b0', 'first', false);
+    const superseded = scheduler.request('b0', 'second', false);
+    const latest = scheduler.request('b0', 'third', true);
+    await expect(superseded).resolves.toMatchObject({ status: 'incomplete' });
+    expect(calls).toEqual(['first']);
+
+    resolvers.get('first')?.({
+      status: 'incomplete',
+      code: null,
+      diagnostics: [],
+      sourceHash: 'first',
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(calls).toEqual(['first', 'third']);
+    resolvers.get('third')?.({
+      status: 'complete',
+      code: 'h(Third)',
+      diagnostics: [],
+      sourceHash: 'third',
+    });
+    await expect(latest).resolves.toMatchObject({ code: 'h(Third)' });
   });
 
   it('drop cancels scheduled work', async () => {

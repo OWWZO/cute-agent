@@ -25,14 +25,23 @@ Skill 观察文本投影（2026-12-25）：
 
 JS 智能界面（cute-ui，施工中）补充（2026-12-25）：
 `ui/src/lib/cuteui/*.test.ts(x)` 与 `ui/src/components/cuteui/*.test.tsx` 保护围栏流式切分、
-残缺编译、编译调度、QuickJS 沙箱回滚、LRU 恢复、同消息 `useValue` 广播、注册表适配、
+未闭合围栏增量预览完整子树、中间坏片断保留上一版且不展示错误/不修复、编译请求错序隔离、`HtmlView` 加载遮罩、QuickJS 沙箱回滚、LRU 恢复、同消息 `useValue` 广播、注册表适配、
 真实 DOM 中文输入法、宿主动作白名单、Timer 自动 tick 拒绝宿主动作、按 key 保持列表状态、
 块卸载回收与并发池操作，以及 SEARCH/REPLACE 修复；
-`ui/src/services/cuteUiRepair.test.ts` 保护新 `/api/agent/cuteui/repair` 请求、同源 single-flight 和前端并发上限；
+`ui/src/services/cuteUiRepair.test.ts` 保护新 `/api/agent/cuteui/repair` 请求、同源 single-flight、前端并发上限、70 秒修复等待窗口、5 秒意图查询超时和后端超时预算关系；
+`ui/src/components/ChatView/layout.test.tsx` 保护主聊天页把 projection 的流式状态传到未定版 `cute-ui` 块，使增量预览与定版修复边界一致；
 `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/cuteui/CuteUiIntentRepairTest.java`
 保护后端 JS 修复提示词、超过 3 块补丁不截断、流式修复调用（不走非流式 `complete`）、同源 single-flight、并发上限、模型超时和降级；
 `Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/agent/CuteUiRepairControllerTest.java`
 保护修复请求、意图落库和重放查询的大小上限。
+
+2026-12-26 复验补充：`ui/src/conversation/render/replayCuteUi.test.tsx` 检查流式末行到终答的 DOM 同一性，并验证历史结论区按稳定 `runId` 查询修复意图；`VirtualizedTurnList.test.ts` 保护最新一轮在运行中和完成后都留在常驻尾部、历史轮次继续虚拟化；`CuteUiMarkdown.test.tsx` 和 `compile-client.test.ts` 保护持续来包时首个在途结果可见、有效历史界面不等待查询、无效历史界面先查补丁再自动修复、实时闭合块不查历史、定版与两轮补丁校验后顺序保存；`cuteUiRepair.test.ts` 保护重复诊断合并、32 条上限、70 秒修复单次超时、5 秒意图查询超时与后端 60 秒硬超时的预算顺序；`runStatus.test.ts`、`homeState.test.ts`、`conversationProjectionSync.test.ts` 与 `CuteUiRepairControllerTest.java` 保护本地会话终态回写、跨标签页终态广播、迟到 RUNNING 防回退、64 块合并补丁落库和重放上限；`legacy-svg.test.ts`、`legacy-component.test.ts` 与 `component-registry.test.tsx` 保护 SVG 数值字符串、Badge/Tag 常见颜色名和 EntityList small/header 互斥在 Zod 校验前的安全归一化；`catalog.test.ts`、`CuteUiProtocolPromptTest.java` 保护扩展组件查询纪律、组件硬约束、`const`/`let` 位置、小首块、多独立块拆分、限制 HtmlView、禁止小写 HTML 标签和交付前自检提示；`error-message.test.ts` 保护运行时错误对象统一格式化、避免 `[object Object]`；`media.test.tsx` 保护 SearchImage 合法 URL、旧 query 占位、非法协议拒绝、加载失败占位且不发起搜索请求；`ViewTree.test.tsx` 覆盖大列表分帧和纯文字子节点校验。`GetUiComponentsToolTest.java` 覆盖空描述的 SVG 组件与部分未命中。
+
+2026-12-26 补充：`ui/src/lib/cuteui/runtime/stream-replay.test.ts` 用分片回放保护“流式过程不产生 `useState()` 伪调用、首个完整 JSX 子树在 `const PARTS` 前出首帧、持续更新且无 `redeclaration`、同会话与新会话最终视图树一致”；`compile.test.ts` 保护 hook 补全守卫、三元 `: null` 补全与诊断文案；`sandbox.test.ts` 保护每次 load 独立顶层作用域、`preview` 占位过滤、预览状态隔离、首次加载空视图/异常回滚；`CuteUiBlock.test.tsx` 保护同代码从 preview 切定版时重新严格发布；`ViewTree.test.tsx` 保护逐节点入场动画 class、错峰序号与已有 DOM 不重挂载。
+
+2026-12-26 交互组件扩展补充：`ui/src/lib/cuteui/components/advanced.test.tsx` 保护 26 个新增组件注册、代表性 Zod 契约与 Canvas/GraphView/VirtualTable/TreeView/DiffView 的 ViewTree 渲染；`ui/src/lib/cuteui/runtime/host-query.test.ts` 保护外部 URL 校验、拒绝非 http/内网/带凭据地址、默认不带凭据、缓存与强制刷新、响应上限、超时、取消和并发启动限流；`sandbox.test.ts` 保护 `useQuery` 请求/结果回灌/refetch 与 `useInterval` 声明/合成 tick；`message-runtime.test.ts` 保护查询结果只回灌目标块、不广播到同消息其他块；`CuteUiBlock.test.tsx` 保护查询只在定版后发起、结果只回灌当前块、隐藏页暂停计时、卸载取消请求以及 tick 不触发宿主动作。`evals/cuteui/cases.json` 扩到 37 题并覆盖 Canvas、DrawingBoard、LiveChart、VirtualTable、DragSortList、useQuery。
+
+2026-12-26 组件去重合并补充：`ui/src/lib/cuteui/component-aliases.test.tsx` 保护 17 个隐藏别名的目录隔离、参数归一化和旧节点渲染；`component-registry.test.tsx` 与 `advanced.test.tsx` 保护合并后的 121 个正式组件目录（`Scene`、`Tag`、`Divider`、`PieChart`、5 个 `*CardBlock`、`MetricIndicator*`、`ImageTextLarge`、`MapMarker`、`Code`、`TextCallout`、`ImageBlock`、`MarkDownRenderer` 不再进入模型目录）；`browser-acceptance.tsx` 的 `CardGrid` 交互矩阵按 5 个 `variant` 验收原视觉。
 
 热点（AIHOT 移植）B1 基础补充（2026-12-23）：
 `Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotMigrationSqlTest.java`
@@ -159,7 +168,7 @@ JS 智能界面（cute-ui，施工中）补充（2026-12-25）：
 前端 `ui/src/pages/Hotspot/Public/readingStore.test.ts` 覆盖收藏、已读、主题、字体、最近搜索、
 草稿、导入导出校验与损坏存储回退；`ui/src/pages/Hotspot/Public/Feedback/Feedback.test.tsx`
 覆盖表单/截图校验、multipart 提交、429/403/网络错误提示；`ui/src/pages/Hotspot/Public/accessibility.test.tsx`
-覆盖跳转链接、语义地标、aria 属性、移动端底部导航与热点作用域内的深色/字体切换。
+覆盖跳转链接、语义地标、aria 属性、移动端底部 TabBar 毛玻璃材质、Apple 侧栏宽度（224px）与响应式断点，以及明暗主题统一跟随全局主题（无独立 data-hotspot-theme）、衬线字体只作用在热点作用域内。
 
 热点（AIHOT 移植）Phase 9 效果对拍、安全与契约验收（2026-12-23）：
 `Cute-agent-app/src/test/resources/hotspot/golden/` 固化 `golden-v1` 黄金样本（精选 120 条、关系 120 对、热度 Top 20、4 期日报、24 条公开出口），生成与版本约定见同目录 `README.md`，校准记录见 `CALIBRATION.md`；
@@ -498,17 +507,21 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 | `ui/src/lib/openui/repairIntent.test.ts` | OpenUI SEARCH/REPLACE 块执行约束 | `docs/reference/openui-intent-repair-contract.md` |
 | `ui/src/components/openui/openUiDisplay.test.ts` | OpenUI 流式渐进渲染、最终安全帧保留与修复后切换 | `docs/architecture/openui-protocol.md`、`docs/reference/openui-intent-repair-contract.md` |
 | `ui/src/components/openui/OpenUiMarkdown.test.tsx` | OpenUI 流式半截程序不退回准备界面，最终坏程序才显示占位 | `docs/architecture/openui-protocol.md` |
-| `ui/src/components/cuteui/CuteUiMarkdown.test.tsx` | cute-ui 围栏完整链路：编译、沙箱、点击、跨块 useValue、宿主动作、Timer 合成事件不提交、流式未定版不闪最终错误、修复超时降级 | `docs/architecture/cute-ui-runtime.md` |
+| `ui/src/components/cuteui/CuteUiMarkdown.test.tsx` | cute-ui 围栏完整链路：定版前增量预览完整子树、坏片断保留上一版且不修复、有效历史直接渲染、无效历史先重放补丁再修复、实时闭合块不查历史、定版后终版编译与按需修复、沙箱、点击、跨块 useValue、宿主动作、Timer 合成事件不提交、修复超时降级 | `docs/architecture/cute-ui-runtime.md` |
 | `ui/src/components/cuteui/ViewTree.ime.test.tsx` | 中文输入法组字期间重渲染不丢字、不丢焦点，结束后再回沙箱 | `docs/architecture/frontend-architecture.md` |
-| `ui/src/lib/cuteui/runtime/sandbox.test.ts`、`block-runtime.test.ts`、`message-runtime.test.ts` | 沙箱预算、失败回滚、按 key 保持子组件状态、LRU 快照恢复与上限、并发操作去重、消息卸载回收 | `docs/architecture/cute-ui-runtime.md` |
-| `ui/src/lib/cuteui/compile-client.test.ts` | 编译调度、Worker 正常路径、Worker 失败后当前请求重试与后续块走主线程兜底、基础设施诊断 | `docs/architecture/cute-ui-runtime.md` |
+| `ui/src/components/cuteui/ViewTree.test.tsx` | 节点渲染、未知/非法组件诊断、逐节点入场 class 与错峰、已有 DOM 不重挂载 | `docs/architecture/cute-ui-runtime.md` |
+| `ui/src/lib/cuteui/runtime/sandbox.test.ts`、`block-runtime.test.ts`、`message-runtime.test.ts` | 沙箱预算、每次 load 独立顶层作用域（连续 load 顶层 `const` 不报 `redeclaration`）、流式 `preview` 占位与占位值过滤、预览/真实 hook 状态隔离（不覆盖用户已改状态）、失败回滚、按 key 保持子组件状态、LRU 快照恢复（含 preview 标志）、并发操作去重、消息卸载回收；`useQuery` 请求/回灌/refetch 与 `useInterval` 声明/合成 tick | `docs/architecture/cute-ui-runtime.md` |
+| `ui/src/lib/cuteui/compile.test.ts`、`runtime/stream-replay.test.ts`、`ui/src/components/cuteui/CuteUiBlock.test.tsx` | hook 补全守卫、三元 `: null` 补全与诊断文案；分片回放验证首个完整 JSX 子树早出首帧、持续增量更新、跳变受控、无 `redeclaration`、同会话与新会话最终树一致；同代码从 preview 切定版必须重新严格发布；查询只在定版后发起、结果本地回灌、隐藏页暂停计时、合成 tick 不触发宿主动作 | `docs/architecture/cute-ui-runtime.md` |
+| `ui/src/lib/cuteui/compile-client.test.ts` | 默认 30ms 尾随编译、编译调度、旧结果不串给新请求、被取代请求收口、Worker 正常路径、Worker 失败后当前请求重试与后续块走主线程兜底、基础设施诊断 | `docs/architecture/cute-ui-runtime.md` |
 | `ui/src/lib/cuteui/bridge.test.ts` | gestureId、8KB、http/https 与来源标记防护 | `docs/architecture/frontend-architecture.md` |
-| `ui/src/lib/cuteui/runtime/sandbox.test.ts`、`ui/src/services/cuteUiRepair.test.ts` | 同名组件不覆盖 JS 内置对象；修复意图保存/重放 | `docs/architecture/cute-ui-runtime.md` |
-| `evals/cuteui/cases.json`、`ui/scripts/cuteui-eval.mjs` | 30 题固定夹具验收与真实模型输出入口（语义断言、多步交互、跨块 blocks、真实组件 props 校验） | `docs/architecture/cute-ui-runtime.md` |
-| `ui/src/lib/cuteui/catalog.test.ts`、`component-port.test.ts`、`component-smoke.test.tsx` | 组件注册表、旧库覆盖、目录生成与全组件 SSR 冒烟 | `docs/architecture/cute-ui-runtime.md` |
+| `ui/src/lib/cuteui/runtime/host-query.test.ts` | `useQuery` 外部 URL 安全边界、默认无凭据、缓存/强制刷新、响应上限、超时、取消与并发启动限流 | `docs/architecture/cute-ui-runtime.md` |
+| `ui/src/lib/cuteui/runtime/sandbox.test.ts`、`ui/src/services/cuteUiRepair.test.ts` | 同名组件不覆盖 JS 内置对象；修复意图保存/重放与 5 秒查询超时 | `docs/architecture/cute-ui-runtime.md` |
+| `evals/cuteui/cases.json`、`ui/scripts/cuteui-eval.mjs` | 37 题固定夹具验收与真实模型输出入口（语义断言、多步交互、跨块 blocks、真实组件 props 校验） | `docs/architecture/cute-ui-runtime.md` |
+| `ui/src/lib/cuteui/catalog.test.ts`、`component-port.test.ts`、`component-smoke.test.tsx`、`components/advanced.test.tsx` | 组件注册表、旧库覆盖、目录生成、全组件 SSR 冒烟与 26 个新增交互组件的契约/渲染 | `docs/architecture/cute-ui-runtime.md` |
 | `ui/src/lib/cuteui/components/legacy-chart.test.ts` | 旧图表 Series 普通 JSON 到 legacy element 形状的适配 | `docs/architecture/cute-ui-runtime.md` |
 | `ui/src/lib/cuteui/components/children-components.test.tsx` | `Box`/`Col`/`Svg`/`G` 直接渲染 children、`Flashcard` 字符串契约、旧组件适配器不再提供 `renderNode` | `docs/architecture/cute-ui-runtime.md` |
-| `ui/scripts/cuteui-browser-acceptance.mjs`、`ui/accept-cuteui.html` | Chrome 真实渲染 110 组件、CDP 中文组字、核心控件与扩展交互矩阵 | `docs/architecture/cute-ui-runtime.md` |
+| `ui/src/lib/cuteui/components/media.test.tsx` | `SearchImage` 合法 URL 渲染、旧 query 占位、非法协议拒绝、加载失败占位且无搜索请求 | `docs/architecture/cute-ui-runtime.md` |
+| `ui/scripts/cuteui-browser-acceptance.mjs`、`ui/accept-cuteui.html` | Chrome 真实渲染注册表组件、CDP 中文组字、核心控件与扩展交互矩阵；2026-12-25 历史基线为 110 组件，新增 26 组件待全量重跑 | `docs/architecture/cute-ui-runtime.md` |
 | `ui/scripts/cuteui-model-gallery.mjs`、`ui/accept-cuteui-model.html`、`ui/src/lib/cuteui/model-gallery.tsx` | 真实浏览器人工验收页：只展示本次有模型输出的题目，走生产 `CuteUiMarkdown` 链路，`--auto` 无头冒烟与逐题截图 | `docs/architecture/cute-ui-runtime.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/cuteui/CuteUiProtocolPromptTest.java`、`CuteUiComponentToolTest.java` | JS 协议提示词互斥注入、目录工具按会话协议选择 | `docs/architecture/cute-ui-runtime.md` |
 | `Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/agent/CuteUiRepairControllerTest.java`、`Cute-agent-app/src/test/java/org/wwz/ai/test/infrastructure/CuteUiRepairIntentRepositoryTest.java` | JS 修复意图校验、请求/落库/查询上限、批量落库与重放查询 | `docs/architecture/cute-ui-runtime.md` |
@@ -906,6 +919,8 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 - `ConversationRowNormalizerTest.prefersAssistantResponseRowOverSyntheticRunFinal`
   保护同一 run 同时有 `llm:*` 终答行与 `run:*:final` 别名时，保留真实助手行；
   旧数据只有 `run:*:final` 时仍按兼容路径渲染。
+- `ConversationRowNormalizerTest.syntheticFinalInheritsAssistantResponseIdFromDuplicatedResponse`
+  保护合成终答替换同文流式响应行时继承稳定 `assistantResponseId`，避免界面修复意图和状态 key 在收口时漂移。
 - `ConversationLiveProjectorTest.finalStreamSnapshotRemainsCanonicalWhenResultArrives`
   保护实时链路：最终正文快照的行身份不会被迟到的 `result` 别名替换。
 - `ConversationTurnView.test.tsx` 新增：运行中的中间回复不会被提升到底部、

@@ -92,7 +92,7 @@ function auditProps(component: RegisteredComponent): Record<string, JsonValue> {
   const name = component.name;
   const props = sampleProps(component);
   if (name === 'Icon') return { ...props, name: 'map-pin' };
-  if (name === 'Image' || name === 'ImageBlock' || name === 'ImageText' || name === 'ImageTextLarge') {
+  if (name === 'Image' || name === 'ImageText') {
     return { ...props, src: SAMPLE_IMAGE };
   }
   if (name === 'ImageGallery') {
@@ -102,8 +102,20 @@ function auditProps(component: RegisteredComponent): Record<string, JsonValue> {
   if (name === 'CardHeader') {
     return { ...props, title: '本周概览', subtitle: '关键指标更新' };
   }
-  if (name === 'TextCallout') {
+  if (name === 'Callout') {
     return { ...props, variant: 'info', title: '提示', description: '这是一条示例提示。' };
+  }
+  if (name === 'TreeView') {
+    return {
+      ...props,
+      nodes: [
+        {
+          id: 'root',
+          label: '根节点',
+          children: [{ id: 'child', label: '子节点' }],
+        },
+      ],
+    };
   }
   if (name === 'EntityList') {
     return {
@@ -309,7 +321,7 @@ function ComponentsAudit({
           height: Math.round(rect.height),
           textLength,
           visual,
-          empty: component.name === 'MapMarker' ? false : textLength === 0 && !visual && rect.height === 0,
+          empty: textLength === 0 && !visual && rect.height === 0,
         });
       }
       const result = {
@@ -779,18 +791,27 @@ function ExtendedInteractionHarness() {
         run: (item) => (item.querySelector('[role="button"]') as HTMLElement).click(),
         expected: {},
       },
-      ...['ListBlock', 'SnippetCardBlock', 'OverviewCardBlock', 'ContextCardBlock', 'CompositeCardBlock', 'VisualCardBlock']
-        .map((name): ExtendedInteractionCase => ({
+      ...[
+        { name: 'ListBlock', props: { items: cards } },
+        ...(['snippet', 'overview', 'context', 'composite', 'visual'] as const).map(
+          (variant) => ({
+            name: `CardGrid:${variant}`,
+            props: { items: cards, variant },
+          }),
+        ),
+      ].map(
+        ({ name, props }): ExtendedInteractionCase => ({
           name,
           node: {
-            tag: name,
-            props: { items: cards },
+            tag: name.startsWith('CardGrid:') ? 'CardGrid' : name,
+            props,
             children: [],
             handlers: { onAction: `expect:${name}` },
           },
           run: (item) => (item.querySelector('button') as HTMLButtonElement).click(),
           expected: { id: 'i1', index: 0 },
-        })),
+        }),
+      ),
       {
         name: 'Timer',
         node: {
@@ -859,8 +880,17 @@ function ExtendedInteractionHarness() {
     ['EditableTable', { tag: 'EditableTable', props: { columns: [{ key: 'name', label: '名称' }], rows: [{ name: '旧值' }] }, children: [], handlers: { onChange: 'expect:EditableTable' } }],
     ['IconButton', { tag: 'IconButton', props: { icon: 'star' }, children: [], handlers: { onClick: 'expect:IconButton' } }],
     ['Pressable', { tag: 'Pressable', props: {}, children: ['点击'], handlers: { onClick: 'expect:Pressable' } }],
-    ...['ListBlock', 'SnippetCardBlock', 'OverviewCardBlock', 'ContextCardBlock', 'CompositeCardBlock', 'VisualCardBlock'].map(
-      (name): [string, ViewNode] => [name, { tag: name, props: { items: cards }, children: [], handlers: { onAction: `expect:${name}` } }],
+    ['ListBlock', { tag: 'ListBlock', props: { items: cards }, children: [], handlers: { onAction: 'expect:ListBlock' } }],
+    ...(['snippet', 'overview', 'context', 'composite', 'visual'] as const).map(
+      (variant): [string, ViewNode] => [
+        `CardGrid:${variant}`,
+        {
+          tag: 'CardGrid',
+          props: { items: cards, variant },
+          children: [],
+          handlers: { onAction: `expect:CardGrid:${variant}` },
+        },
+      ],
     ),
     ['Timer', { tag: 'Timer', props: { seconds: 1 }, children: [], handlers: { onChange: 'expect:Timer' } }],
   ];

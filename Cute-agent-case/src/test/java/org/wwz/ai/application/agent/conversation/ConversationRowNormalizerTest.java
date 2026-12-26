@@ -36,6 +36,24 @@ public class ConversationRowNormalizerTest {
     }
 
     @Test
+    public void syntheticFinalInheritsAssistantResponseIdFromDuplicatedResponse() {
+        ConversationRow response =
+                assistant("llm:1", "run-1", 11, "done", ConversationRowStatus.COMPLETED);
+        response.setAssistantResponseId("llm:1");
+        ConversationRow finalRow =
+                assistant("run:run-1:final", "run-1", 12, "done", ConversationRowStatus.COMPLETED);
+        finalRow.getPayload().put("phase", "final");
+        finalRow.setAssistantResponseId("run-1");
+
+        List<ConversationRow> normalized = ConversationRowNormalizer.normalize(
+                List.of(response, finalRow));
+
+        Assert.assertEquals(1, normalized.size());
+        Assert.assertEquals("run:run-1:final", normalized.get(0).getRowId());
+        Assert.assertEquals("llm:1", normalized.get(0).getAssistantResponseId());
+    }
+
+    @Test
     public void keepsBothRowsWhenFinalTextDiffers() {
         List<ConversationRow> normalized = ConversationRowNormalizer.normalize(List.of(
                 assistant("llm:1", "run-1", 11, "half", ConversationRowStatus.COMPLETED),

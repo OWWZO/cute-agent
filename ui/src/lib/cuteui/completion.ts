@@ -19,17 +19,44 @@ export interface ScanState {
   mode: JsxMode;
   brackets: OpenBracket[];
   jsxStack: OpenElement[];
+  /** 尚未匹配到 `:` 的三元 `?`（按出现顺序），用于补全 `cond ? <X/> : null` */
+  ternaries: Array<{ index: number; depth: number }>;
   /** 代码区里出现过的标识符（已跳字符串/注释/属性名），供禁用 API 检测使用 */
   identifiers: Array<{ name: string; index: number }>;
   /** 正在写、还没出现 `>` 的开标签 / 收标签起点 */
   partialTagStart: number | null;
-  unterminated: { kind: 'string' | 'template' | 'comment'; start: number } | null;
+  unterminated: { kind: 'string' | 'template' | 'comment' | 'regex'; start: number } | null;
   mismatch: { expected: string; actual: string; index: number } | null;
 }
 
 const IDENT_START = /[A-Za-z_$]/;
 const WORD_CHAR = /[\w$]/;
 const TAG_CHAR = /[\w$.-]/;
+const HOOK_NAMES = new Set([
+  'useState',
+  'useReducer',
+  'useRef',
+  'useMemo',
+  'useCallback',
+  'useId',
+  'useValue',
+]);
+const REGEX_KEYWORDS = new Set([
+  'return',
+  'typeof',
+  'case',
+  'in',
+  'of',
+  'new',
+  'delete',
+  'void',
+  'instanceof',
+  'yield',
+  'await',
+  'throw',
+  'else',
+  'do',
+]);
 
 function isIdentStart(ch: string | undefined): boolean {
   return ch !== undefined && IDENT_START.test(ch);
@@ -116,6 +143,51 @@ function skipTemplate(src: string, start: number): number {
   return -1;
 }
 
+/** 依据前一个有效字符/关键字判断 `/` 是否开始正则字面量（而非除法）。 */
+function canStartRegex(
+  src: string,
+  slashIndex: number,
+  prevSig: string,
+  prevWord: string,
+): boolean {
+  if (REGEX_KEYWORDS.has(prevWord)) return true;
+  if (prevSig === '') return true;
+  if (prevSig === '"' || prevSig === "'") return false;
+  if (/[A-Za-z0-9_$)\]}]/.test(prevSig)) return false;
+  let j = slashIndex - 1;
+  while (j >= 0 && /\s/.test(src[j])) j--;
+  if (
+    (src[j] === '+' && src[j - 1] === '+') ||
+    (src[j] === '-' && src[j - 1] === '-')
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/** 跳过正则字面量；返回结束位置（含 flags），未闭合返回 -1。 */
+function skipRegex(src: string, start: number): number {
+  let i = start + 1;
+  let inClass = false;
+  while (i < src.length) {
+    const ch = src[i];
+    if (ch === '\\') {
+      i += 2;
+      continue;
+    }
+    if (ch === '\n') return -1;
+    if (ch === '[') inClass = true;
+    else if (ch === ']') inClass = false;
+    else if (ch === '/' && !inClass) {
+      i++;
+      while (i < src.length && /[a-z]/i.test(src[i])) i++;
+      return i;
+    }
+    i++;
+  }
+  return -1;
+}
+
 function looksLikeJsxStart(
   src: string,
   i: number,
@@ -162,6 +234,7 @@ interface PendingTag {
 export function scanSource(src: string): ScanState {
   const brackets: OpenBracket[] = [];
   const jsxStack: OpenElement[] = [];
+  const ternaries: ScanState['ternaries'] = [];
   const identifiers: ScanState['identifiers'] = [];
   const pendingTags: PendingTag[] = [];
   let mode: JsxMode = 'code';
@@ -193,6 +266,22 @@ export function scanSource(src: string): ScanState {
           break;
         }
         i = end + 2;
+        continue;
+      }
+      if (
+        ch === '/' &&
+        src[i + 1] !== '/' &&
+        src[i + 1] !== '*' &&
+        canStartRegex(src, i, prevSig, prevWord)
+      ) {
+        const end = skipRegex(src, i);
+        if (end === -1) {
+          unterminated = { kind: 'regex', start: i };
+          break;
+        }
+        i = end;
+        prevSig = '"';
+        prevWord = '';
         continue;
       }
       if (ch === '"' || ch === "'") {
@@ -237,6 +326,35 @@ export function scanSource(src: string): ScanState {
         brackets.pop();
         if (top.jsxExpr && top.returnMode) mode = top.returnMode;
         prevSig = ch;
+        prevWord = '';
+        i++;
+        continue;
+      }
+      if (ch === '?') {
+        const next = src[i + 1];
+        if (next === '.' && !/[0-9]/.test(src[i + 2] ?? '')) {
+          i += 2;
+          prevSig = '.';
+          prevWord = '';
+          continue;
+        }
+        if (next === '?') {
+          i += 2;
+          if (src[i] === '=') i++;
+          prevSig = '?';
+          prevWord = '';
+          continue;
+        }
+        ternaries.push({ index: i, depth: brackets.length });
+        prevSig = '?';
+        prevWord = '';
+        i++;
+        continue;
+      }
+      if (ch === ':') {
+        const top = ternaries[ternaries.length - 1];
+        if (top && top.depth === brackets.length) ternaries.pop();
+        prevSig = ':';
         prevWord = '';
         i++;
         continue;
@@ -386,6 +504,7 @@ export function scanSource(src: string): ScanState {
     mode,
     brackets,
     jsxStack,
+    ternaries,
     identifiers,
     partialTagStart,
     unterminated,
@@ -450,12 +569,18 @@ function tryClose(src: string, scan: ScanState): string | null {
     }
   }
 
+  if (completionFabricatesCall(base, state)) return null;
+
   // 括号与 JSX 元素按“谁开得更晚谁先关”合并排序；
   // 单独分开拼会把 return (...) 的右括号排到 </Stack> 后面。
-  const closers: Array<{ position: number; text: string }> = [];
-  for (const bracket of state.brackets) {
-    closers.push({ position: bracket.index, text: closerOf(bracket.ch) });
-  }
+  const closers: Array<{ position: number; text: string; bracketIndex?: number }> = [];
+  state.brackets.forEach((bracket, bracketIndex) => {
+    closers.push({
+      position: bracket.index,
+      text: closerOf(bracket.ch),
+      bracketIndex,
+    });
+  });
   for (const element of state.jsxStack) {
     closers.push({
       position: element.start,
@@ -464,7 +589,46 @@ function tryClose(src: string, scan: ScanState): string | null {
   }
   if (closers.length === 0) return null;
   closers.sort((a, b) => b.position - a.position);
-  return trimDangling(base) + closers.map((closer) => closer.text).join('');
+  const trimmedBase = trimDangling(base);
+  let suffix = '';
+  for (const closer of closers) {
+    if (closer.bracketIndex !== undefined) {
+      const depth = closer.bracketIndex + 1;
+      for (let t = state.ternaries.length - 1; t >= 0; t--) {
+        const ternary = state.ternaries[t];
+        if (ternary.depth === depth && ternary.index < trimmedBase.length) {
+          suffix += ': null';
+        }
+      }
+    }
+    suffix += closer.text;
+  }
+  return trimmedBase + suffix;
+}
+
+function isHookCall(src: string, parenIndex: number): boolean {
+  let i = parenIndex - 1;
+  while (i >= 0 && /\s/.test(src[i])) i--;
+  if (i < 0 || !WORD_CHAR.test(src[i])) return false;
+  let start = i;
+  while (start > 0 && WORD_CHAR.test(src[start - 1])) start--;
+  return HOOK_NAMES.has(src.slice(start, i + 1));
+}
+
+/**
+ * 补全不能替“还没写完的调用”凭空补出实参：
+ * - hook 调用（useState 等）一旦被补出，就会把错误初始值永久写进 hook 槽位；
+ * - 空参数或尾部悬空操作符（如 `foo(a +`）补成 `foo()` / `foo(a)` 都会改变语义。
+ */
+function completionFabricatesCall(src: string, scan: ScanState): boolean {
+  for (const bracket of scan.brackets) {
+    if (bracket.ch !== '(') continue;
+    if (isHookCall(src, bracket.index)) return true;
+    const inner = src.slice(bracket.index + 1);
+    const trimmed = inner.replace(/\s+$/, '');
+    if (trimmed === '' || trimDangling(inner) !== trimmed) return true;
+  }
+  return false;
 }
 
 function hasClosedJsx(source: string): boolean {

@@ -44,9 +44,9 @@ export function PaperKicker({ children, className = "" }: { children: ReactNode;
     <div
       className={`flex items-center gap-2.5 text-ui-caption font-semibold ${
         english ? "uppercase tracking-[0.08em]" : "tracking-[0.3em]"
-      } text-accent ${className}`}
+      } text-action ${className}`}
     >
-      <span className="h-[2px] w-6 rounded-full bg-accent" aria-hidden="true" />
+      <span className="h-[2px] w-6 rounded-full bg-action" aria-hidden="true" />
       {children}
     </div>
   );
@@ -55,8 +55,8 @@ export function PaperKicker({ children, className = "" }: { children: ReactNode;
 export function LoadingState({ label }: { label?: string }) {
   const { l } = useShellSafe();
   return (
-    <div className="flex items-center justify-center gap-2.5 py-16 text-ui-label text-ink-4" role="status">
-      <HotspotRingMark className="size-5 animate-spin text-accent [animation-duration:1.4s]" />
+    <div className="flex items-center justify-center gap-2.5 py-16 text-ui-caption text-foreground-subtle" role="status">
+      <HotspotRingMark className="size-5 animate-spin text-action [animation-duration:var(--loop-spin)]" />
       <span>{label ?? l("加载中…", "Loading…")}</span>
     </div>
   );
@@ -66,7 +66,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
   const { l } = useShellSafe();
   return (
     <div className="hs-card flex flex-col items-center gap-3 px-6 py-12 text-center">
-      <p className="text-ui-body-sm text-ink-2">{message}</p>
+      <p className="text-ui-base text-foreground">{message}</p>
       {onRetry && (
         <button type="button" onClick={onRetry} className={buttonClass("secondary", "sm")}>
           {l("重试", "Retry")}

@@ -1,5 +1,6 @@
 import type { JsonValue, SandboxAction, SharedUpdate } from '../protocol';
 import { BlockController, BlockRuntimePool } from './block-runtime';
+import type { SandboxLoadOptions } from './sandbox';
 
 export interface MessageRuntimeUpdate {
   blockId: string;
@@ -52,10 +53,11 @@ export class MessageRuntime {
     blockId: string,
     code: string,
     sourceHash: string,
+    options: SandboxLoadOptions = {},
   ): Promise<MessageRuntimeUpdate[]> {
     if (this.disposed) return [];
     const controller = this.controller(blockId);
-    let result = await controller.publish(code, sourceHash);
+    let result = await controller.publish(code, sourceHash, options);
     if (this.disposed) return [];
     const updates: MessageRuntimeUpdate[] = [{ blockId, ...result }];
 
@@ -87,6 +89,11 @@ export class MessageRuntime {
     return updates;
   }
 
+  async prewarm(blockId: string): Promise<void> {
+    if (this.disposed) return;
+    await this.pool.prewarm(blockId);
+  }
+
   async dispatch(
     blockId: string,
     handlerId: string,
@@ -110,6 +117,21 @@ export class MessageRuntime {
     if (this.disposed) return [];
     updates.push(...broadcasted);
     return updates;
+  }
+
+  /**
+   * 宿主本地能力（useQuery）只回灌当前块，不把查询结果混入 useValue 的跨块广播。
+   */
+  async applyLocalShared(
+    blockId: string,
+    updates: SharedUpdate[],
+  ): Promise<MessageRuntimeUpdate | null> {
+    if (this.disposed) return null;
+    const controller = this.controller(blockId);
+    const result = await controller.applyShared(updates);
+    if (this.disposed) return null;
+    if (result.published) this.notify(blockId);
+    return { blockId, ...result };
   }
 
   async release(blockId: string): Promise<void> {

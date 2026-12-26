@@ -75,7 +75,7 @@ export function SettingsContent({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Input
-              className="h-8 w-44 text-ui-label"
+              className="h-8 w-44 text-ui-caption"
               placeholder="操作原因（必填）"
               aria-label="设置操作原因"
               value={reason}
@@ -87,7 +87,7 @@ export function SettingsContent({
           </div>
         }
       >
-        <p className="text-ui-label text-ink-3">
+        <p className="text-ui-caption text-foreground-subtle">
           模型切换复用 Cute-agent 模型目录，只影响之后新建立的任务；预算任一值为 0 表示停用该服务。
         </p>
       </AdminPanel>
@@ -109,21 +109,21 @@ export function SettingsContent({
                 service,
                 <Input
                   key="m"
-                  className="h-8 w-20 text-ui-label"
+                  className="h-8 w-20 text-ui-caption"
                   aria-label={`${service} 每分钟预算`}
                   value={draft.perMinute}
                   onChange={(event) => onBudgetDraft(service, { perMinute: event.target.value })}
                 />,
                 <Input
                   key="h"
-                  className="h-8 w-20 text-ui-label"
+                  className="h-8 w-20 text-ui-caption"
                   aria-label={`${service} 每小时预算`}
                   value={draft.perHour}
                   onChange={(event) => onBudgetDraft(service, { perHour: event.target.value })}
                 />,
                 <Input
                   key="d"
-                  className="h-8 w-20 text-ui-label"
+                  className="h-8 w-20 text-ui-caption"
                   aria-label={`${service} 每天预算`}
                   value={draft.perDay}
                   onChange={(event) => onBudgetDraft(service, { perDay: event.target.value })}
@@ -164,7 +164,7 @@ export function SettingsContent({
                   <div key="switch" className="flex items-center gap-1">
                     <select
                       aria-label={`${capability} 模型`}
-                      className="h-8 rounded-control border border-line bg-surface px-2 text-ui-label"
+                      className="h-8 rounded-sm border border-line bg-card px-2 text-ui-caption"
                       value={selected}
                       onChange={(event) => onModelDraft(capability, event.target.value)}
                     >
@@ -180,7 +180,7 @@ export function SettingsContent({
                 ];
               })}
             />
-            <h3 className="mb-1 mt-3 text-ui-label font-semibold text-ink">切换历史</h3>
+            <h3 className="mb-1 mt-3 text-ui-caption font-semibold text-foreground">切换历史</h3>
             <AdminTable
               head={["时间", "操作者", "对象", "原因"]}
               empty="暂无切换记录"
@@ -223,11 +223,11 @@ export function SettingsContent({
       </AdminPanel>
 
       <AdminPanel title="联系二维码">
-        <p className="mb-2 text-ui-label text-ink-3">
+        <p className="mb-2 text-ui-caption text-foreground-subtle">
           当前：微信 {String(contact.wechatQr ?? "未设置")} · 飞书 {String(contact.feishuQr ?? "未设置")}（PNG/JPEG/WebP，≤2MB，≥120×120）
         </p>
-        <div className="flex flex-wrap gap-4 text-ui-label">
-          <label className="flex flex-col gap-1 text-ink-3">
+        <div className="flex flex-wrap gap-4 text-ui-caption">
+          <label className="flex flex-col gap-1 text-foreground-subtle">
             微信二维码
             <input
               type="file"
@@ -241,7 +241,7 @@ export function SettingsContent({
               }}
             />
           </label>
-          <label className="flex flex-col gap-1 text-ink-3">
+          <label className="flex flex-col gap-1 text-foreground-subtle">
             飞书二维码
             <input
               type="file"

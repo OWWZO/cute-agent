@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // 静态渲染不跑 effect：把懒加载样式 mock 成已就绪，测的仍是库接线本身。
 vi.mock('@/lib/openui/loadOpenUiStyles', () => ({
@@ -20,6 +20,14 @@ tag = Tag("+8.2%", null, "md", "success")`;
 
 const LEGACY_PROGRAM = `root = Col([head], 4)
 head = Title("旧程序", "lg")`;
+
+const LEGACY_SEARCH_IMAGE_PROGRAM = `root = Col([head, photo], 4)
+head = Title("旧图片消息", "lg")
+photo = SearchImage("The Bund Shanghai", 1.2)`;
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('OpenUiRender library wiring', () => {
   it('renders an official program with official components', () => {
@@ -44,6 +52,20 @@ describe('OpenUiRender library wiring', () => {
       <OpenUiRender text={LEGACY_PROGRAM} libraryKind="legacy" />
     );
     expect(html).toContain('旧程序');
+  });
+
+  it('renders a legacy SearchImage query as a placeholder without searching', () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const html = renderToStaticMarkup(
+      <OpenUiRender text={LEGACY_SEARCH_IMAGE_PROGRAM} libraryKind="legacy" />
+    );
+
+    expect(html).toContain('旧图片消息');
+    expect(html).toContain('iui-image-empty');
+    expect(html).not.toContain('<img');
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it('keeps painting a rooted program when one prop is invalid', () => {
