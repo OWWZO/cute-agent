@@ -13,8 +13,8 @@ describe("Hotspot StoryDetailContent", () => {
     );
     expect(html).toContain("OpenAI 发布 GPT-5.2");
     expect(html).toContain("这是一段事件综述");
-    expect(html).toContain("为什么在热榜");
-    expect(html).toContain("当前名次");
+    expect(html).toContain("为什么热");
+    expect(html).toContain("热点榜第 1 名");
     expect(html).toContain("报道时间线");
     expect(html).toContain("/hotspot/items/item-1");
     expect(html).toContain("相关事件");
