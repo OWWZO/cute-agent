@@ -69,8 +69,8 @@ public final class HotspotPublicSql {
                             = JSON_UNQUOTE(JSON_EXTRACT(a.x_post, '$.authorUserId')))
                        OR ((JSON_UNQUOTE(JSON_EXTRACT(s.config, '$.xUserId')) IS NULL
                             OR JSON_UNQUOTE(JSON_EXTRACT(a.x_post, '$.authorUserId')) IS NULL)
-                           AND LOWER(REGEXP_SUBSTR(JSON_UNQUOTE(JSON_EXTRACT(s.config, '$.query')),
-                               'from:([A-Za-z0-9_]{1,15})', 1, 1, 'i', 1))
+                           AND LOWER(SUBSTRING(REGEXP_SUBSTR(JSON_UNQUOTE(JSON_EXTRACT(s.config, '$.query')),
+                               'from:[A-Za-z0-9_]{1,15}', 1, 1, 'i'), 6))
                                = LOWER(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(a.x_post, '$.handle')), '')))
                    ) THEN s.icon_url END AS author_avatar_url,
                    a.cover, a.media, st.public_id AS story_public_id, st.title AS story_title,

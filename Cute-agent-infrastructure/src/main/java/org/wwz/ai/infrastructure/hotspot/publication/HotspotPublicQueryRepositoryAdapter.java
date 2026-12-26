@@ -280,7 +280,7 @@ public class HotspotPublicQueryRepositoryAdapter implements HotspotPublicQueryRe
         String filters = appendTimelineFilters(query, args);
         String sql = """
                 WITH base AS (
-                  SELECT p.fact_id AS base_fact_id, p.sort_at, p.timeline_at, p.discovered_at,
+                  SELECT p.article_id, p.fact_id AS base_fact_id, p.sort_at, p.timeline_at, p.discovered_at,
                     CASE WHEN p.fact_id IS NOT NULL
                       AND EXISTS (SELECT 1 FROM hotspot_fact_article fa
                                   WHERE fa.fact_id = p.fact_id AND fa.article_id = p.article_id

@@ -71,13 +71,14 @@ public class HotspotPublicDbFixture {
                     (article_id, revision, visibility, eligible, selected, seat, title,
                      original_title, summary, reason, category, tags, score, source_id,
                      channel, first_party, url, published_at, discovered_at, timeline_at,
-                     sort_at, body_mode, suppress_original, syndicate, indexable,
+                     sort_at, visible_after, body_mode, suppress_original, syndicate, indexable,
                      story_id, fact_id, search_text)
                 VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, '["openai"]', ?, ?, 'news', 0, ?,
-                        ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
+                        ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
                 """, articleId, visibility, eligible ? 1 : 0, selected ? 1 : 0, selected ? 1 : 0,
                 title, "Original " + title, summary, reason, category, score, sourceId, url,
-                utc(publishedAt), utc(discovered), utc(timeline), utc(timeline), bodyMode,
+                utc(publishedAt), utc(discovered), utc(timeline), utc(timeline),
+                selected ? utc(timeline) : null, bodyMode,
                 syndicate ? 1 : 0, indexable ? 1 : 0, storyId, factId, title + " " + summary);
     }
 
