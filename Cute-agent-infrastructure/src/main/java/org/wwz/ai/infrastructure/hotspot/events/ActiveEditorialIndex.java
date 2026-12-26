@@ -373,8 +373,8 @@ public class ActiveEditorialIndex implements HotspotEditorialIndexPort {
                 .quotedTweetId(post.getJSONObject("quoted") == null ? null
                         : post.getJSONObject("quoted").getString("tweetId"))
                 .build();
-        String scope = output == null || output.getString("scope") == null
-                ? "single" : output.getString("scope");
+        String scope = output == null || Analysis.analysisScope(output) == null
+                ? "single" : Analysis.analysisScope(output);
         SignatureInput input = SignatureInput.builder()
                 .id(article.getId())
                 .title(article.getTitle())
@@ -462,7 +462,7 @@ public class ActiveEditorialIndex implements HotspotEditorialIndexPort {
             return false;
         }
         JSONObject output = JSON.parseObject(JSON.toJSONString(analysis.getOutput()));
-        return output != null && "composite".equalsIgnoreCase(output.getString("scope"));
+        return output != null && "composite".equalsIgnoreCase(Analysis.analysisScope(output));
     }
 
     private static String firstNonBlank(String... values) {

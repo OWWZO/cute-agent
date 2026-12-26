@@ -140,6 +140,7 @@ public class HotspotWritingService {
                 .category(blankToNull(structure.getString("category")))
                 .tags(tags(structure.get("tags")))
                 .subjects(subjects(structure.get("subjects")))
+                .scope(blankToNull(structure.getString("scope")))
                 .fact(structure.get("fact"))
                 .titleZh(titleZh)
                 .summaryZh(summaryZh)
@@ -225,6 +226,7 @@ public class HotspotWritingService {
         String category;
         List<String> tags;
         List<String> subjects;
+        String scope;
         Object fact;
         String titleZh;
         String summaryZh;

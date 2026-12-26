@@ -287,7 +287,7 @@ public class HotspotGroupingService {
             return new ProcessResult(null, null, "skipped");
         }
         JSONObject output = HotspotJson.payload(analysis.getOutput());
-        String scope = output.getString("scope");
+        String scope = Analysis.analysisScope(output);
         if (HotspotSelectionValueService.isHistorical(article)) {
             events.deleteAutomaticMembership(articleId);
             events.deleteStorySignalsByArticle(articleId);
@@ -1193,8 +1193,9 @@ public class HotspotGroupingService {
         }
         if (analysis != null && analysis.getOutput() != null) {
             JSONObject output = HotspotJson.payload(analysis.getOutput());
-            if (output.getString("scope") != null) {
-                user.put("scope", output.getString("scope"));
+            String scope = Analysis.analysisScope(output);
+            if (scope != null) {
+                user.put("scope", scope);
             }
         }
         user.put("candidates", list);
@@ -1570,8 +1571,8 @@ public class HotspotGroupingService {
                 .build();
         JSONObject frame = factFrame(analysis);
         JSONObject output = analysis == null ? null : HotspotJson.payload(analysis.getOutput());
-        String scope = output == null || output.getString("scope") == null
-                ? "single" : output.getString("scope");
+        String scope = output == null || Analysis.analysisScope(output) == null
+                ? "single" : Analysis.analysisScope(output);
         SignatureInput input = SignatureInput.builder()
                 .id(article.getId())
                 .title(article.getTitle())

@@ -117,6 +117,7 @@ public class HotspotAnalysisService {
                     + (score == null ? "-" : industry.promptVersion("selection-score")) + "+"
                     + writing.getPromptVersion();
             Map<String, Object> output = new LinkedHashMap<>();
+            output.put("scope", writing.getScope() == null ? "unknown" : writing.getScope());
             output.put("fact", writing.getFact());
             output.put("prefilter", Map.of("label", prefilter.getRelevance().name(),
                     "reason", String.valueOf(prefilter.getReason())));

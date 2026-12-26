@@ -216,6 +216,12 @@ public class ContentProductionFlowTest extends HotspotMySqlTestSupport {
                         org.wwz.ai.domain.hotspot.content.ArticleIdentity.identityKey(
                                 "https://example.com/article/1", null, null, "source-1", "OpenAI 发布 GPT-5.2"))
                         .orElseThrow().getId()).orElseThrow().getStoryId() == null);
+        String articleId = content.findArticleByIdentityKey(
+                org.wwz.ai.domain.hotspot.content.ArticleIdentity.identityKey(
+                        "https://example.com/article/1", null, null, "source-1", "OpenAI 发布 GPT-5.2"))
+                .orElseThrow().getId();
+        Assert.assertEquals("single", org.wwz.ai.domain.hotspot.model.Analysis.analysisScope(
+                content.findLatestAnalysis(articleId).orElseThrow().getOutput()));
 
         LocalDate today = LocalDate.now(BEIJING);
         LocalDate reportDate = LocalTime.now(BEIJING).isBefore(LocalTime.of(8, 0))
@@ -228,6 +234,103 @@ public class ContentProductionFlowTest extends HotspotMySqlTestSupport {
                 reports.find(ReportKind.DAILY, reportDate.toString()).orElseThrow().getContent());
         Assert.assertNotNull(reportContent.getJSONArray("sections"));
         Assert.assertFalse(reportContent.getJSONArray("sections").isEmpty());
+    }
+
+    @Test
+    public void compositeAnalysisStoresScopeAndDoesNotFoundStory() {
+        InMemoryQueue queue = new InMemoryQueue();
+        HotspotModelPort model = request -> {
+            String content = switch (request.getPurpose()) {
+                case "prefilter_article" -> "{\"label\":\"PASS\"}";
+                case "score_article" -> "{\"attentionScore\":80}";
+                case "structure_article" -> """
+                        {"category":"ai-models","tags":["模型发布"],"subjects":["OpenAI"],
+                         "scope":"composite",
+                         "fact":{"subject":"OpenAI","action":"LAUNCH","object":"GPT-5.2","evidence":"官方博客"}}
+                        """;
+                case "understand_article" -> """
+                        {"titleZh":"本周 AI 盘点","summaryZh":"汇总本周多个 AI 事件。",
+                         "editorialJudgment":"汇总稿"}
+                        """;
+                case "group_gray" -> "{\"decisions\":[]}";
+                case "selection_value" -> "{\"addsValue\":false,\"reason\":\"汇总稿\"}";
+                default -> "{}";
+            };
+            return HotspotModelPort.ModelCompletion.builder()
+                    .receiptId(1L)
+                    .model("flow-model")
+                    .content(content)
+                    .build();
+        };
+        HotspotEmbeddingPort embedding = embedding();
+        HotspotSourceAdapter adapter = new HotspotSourceAdapter() {
+            @Override
+            public SourceKind kind() {
+                return SourceKind.RSS;
+            }
+
+            @Override
+            public SourceFetchResult fetch(Source source, boolean force) {
+                return SourceFetchResult.builder()
+                        .candidates(List.of(SourceCandidate.builder()
+                                .url("https://example.com/composite")
+                                .title("本周 AI 盘点：GPT-5.2 与 Claude Opus")
+                                .publishedAt(Instant.now())
+                                .publicationTime(Instant.now().toString())
+                                .excerpt("本周 AI 盘点：GPT-5.2 与 Claude Opus。")
+                                .bodyText("本周 AI 盘点：GPT-5.2 与 Claude Opus，涵盖模型发布、融资与算力。")
+                                .bodyStatus(BodyStatus.OK)
+                                .build()))
+                        .cursor(new JSONObject())
+                        .build();
+            }
+        };
+        HotspotArticleUpsertService upsert = new HotspotArticleUpsertService(content, sources, queue,
+                (url, config) -> ExtractedContent.builder().ok(false).media(List.of()).build(), null);
+        HotspotSourceCollectService collect = new HotspotSourceCollectService(
+                sources, upsert, queue, List.of(adapter));
+        HotspotPublicationService publicationService = new HotspotPublicationService(publications);
+        HotspotAnalysisService analysis = new HotspotAnalysisService(content, sources,
+                new HotspotScoringService(model, pack),
+                new HotspotWritingService(model, pack),
+                publicationService, queue, pack);
+        HotspotEditorialIndexPort index = indexAdaptor();
+        HotspotSelectionValueService selectionValue = new HotspotSelectionValueService(
+                new HotspotSelectionRecallAdapter(dataSource), model, embedding, pack);
+        HotspotGroupingService grouping = new HotspotGroupingService(events, content, publications,
+                index, model, embedding, pack, selectionValue, publicationService);
+        HotspotJobDispatcher dispatcher = new HotspotJobDispatcher(queue, List.of(
+                new ExtractBodyJobHandler(upsert),
+                new AnalyzeJobHandler(analysis),
+                new GroupJobHandler(grouping, new HotspotDigestGate(events, queue)),
+                new GroupSignalJobHandler(grouping)));
+        int storiesBefore = events.listActiveStories().size();
+
+        Source source = Source.builder()
+                .id("source-composite")
+                .name("Composite Source")
+                .kind(SourceKind.RSS)
+                .config(new JSONObject())
+                .tier(Tier.T1)
+                .ownerEntityId("openai")
+                .participationMode(ParticipationMode.EDITORIAL)
+                .intervalMinutes(30)
+                .enabled(true)
+                .nextFetchAt(Instant.now())
+                .build();
+        sources.insert(source);
+        collect.collect(source.getId(), false);
+        dispatcher.dispatchAvailable("test-worker", Duration.ofSeconds(30), 30);
+
+        String articleId = content.findArticleByIdentityKey(
+                org.wwz.ai.domain.hotspot.content.ArticleIdentity.identityKey(
+                        "https://example.com/composite", null, null, "source-composite",
+                        "本周 AI 盘点：GPT-5.2 与 Claude Opus")).orElseThrow().getId();
+        Assert.assertEquals("composite", org.wwz.ai.domain.hotspot.model.Analysis.analysisScope(
+                content.findLatestAnalysis(articleId).orElseThrow().getOutput()));
+        Assert.assertNull(publications.findPublication(articleId).orElseThrow().getStoryId());
+        Assert.assertNull(publications.findPublication(articleId).orElseThrow().getFactId());
+        Assert.assertEquals(storiesBefore, events.listActiveStories().size());
     }
 
     private static HotspotEditorialIndexPort indexAdaptor() {
@@ -282,6 +385,7 @@ public class ContentProductionFlowTest extends HotspotMySqlTestSupport {
                 case "score_article" -> "{\"attentionScore\":80}";
                 case "structure_article" -> """
                         {"category":"ai-models","tags":["模型发布"],"subjects":["OpenAI"],
+                         "scope":"single",
                          "fact":{"subject":"OpenAI","action":"LAUNCH","object":"GPT-5.2","evidence":"官方博客"}}
                         """;
                 case "understand_article" -> """

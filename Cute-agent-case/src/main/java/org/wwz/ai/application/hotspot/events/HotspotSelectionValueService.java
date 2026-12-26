@@ -232,8 +232,8 @@ public class HotspotSelectionValueService {
         JSONObject output = analysis == null ? null : HotspotJson.payload(analysis.getOutput());
         JSONObject fact = output == null ? null : output.getJSONObject("fact");
         String title = firstNonBlank(analysis == null ? null : analysis.getTitleZh(), article.getTitle());
-        String scope = output == null || output.getString("scope") == null
-                ? "unknown" : output.getString("scope");
+        String scope = output == null || Analysis.analysisScope(output) == null
+                ? "unknown" : Analysis.analysisScope(output);
         HotspotReportView.Frame frame = fact == null ? null : new HotspotReportView.Frame(
                 fact.getString("subject"), fact.getString("action"), fact.getString("object"),
                 fact.getString("occurredAt"));
