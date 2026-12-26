@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-25
+last_reviewed: 2026-12-26
 verified_commit: working-tree
 scope: java + ui + python eval tests
 source_zread:
@@ -217,6 +217,15 @@ JS 智能界面（cute-ui，施工中）补充（2026-12-25）：
 `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/dataagent/EmbeddingServiceProxyTest.java`
 与 `cute-tool/tests/test_embedding_proxy.py`
 覆盖 embedding 代理的 `model`/`dimensions` 透传、未设置时不发送以及单次覆盖。
+
+热点向量对拍与灰区提示词补齐（2026-12-26）：
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotEmbeddingTextParityTest.java`
+锁定报道与讨论帖 embedding 输入文本、英文原标题保留及 surrogate pair 安全截断；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotGrayPromptParityTest.java`
+锁定灰区仲裁的候选/新报道文本格式、已有报道数、事实要素与适用条件；
+真实 `text-embedding-v4` 对拍：7 篇文章 7/7 完成归组，7 条 `text_hash` 与 `vec_i8` 字节完全一致，7×7 cosine 矩阵逐元素最大差为 `0`；
+受控到达顺序下 GPT-5.4 三篇同事实、Claude Opus 两篇同故事、NVIDIA 独立、综合稿 `roundup`，最终事件成员与 AIHOT 一致；
+综合稿候选分统一为 `0.8`，召回补齐时间衰减、artifact/slot 命中加权、story core 稀疏回退，灰区提示词改为与 AIHOT 相同的报道描述文本。
 
 热点归组与发布投影修复补充（2026-12-25）：
 `ActiveEditorialIndex` 的 `upsert` 立即重算 story core、冷启动过滤 `mention`/历史回填/`bodyHead=300`/`firstParty=T1`；

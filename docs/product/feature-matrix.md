@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-26
 verified_commit: 86e17304
 scope: product capability inventory
 source_zread:
@@ -99,7 +99,7 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 | FR-001～FR-007 六类信源、分级门槛、回填与游标、SSRF、推送令牌、后台信源管理 | `SourceAdaptersTest`、`SourceConfigValidatorTest`、`SecurityHardeningTest`、`HotspotAdminContractTest`、`ContentProductionFlowTest`、`HotspotSourceCadenceTest`、`HotspotOpsServicesTest` | 已实现（X 采集写入 `authorUserId`/`replyTo` 并学习 `xUserId`，x-renames 每周同步已接线） |
 | FR-008～FR-011 身份判重、正文抽取、媒体元数据、修订不覆盖 | `ContentPipelineTest`、`ContentProductionFlowTest`、`HotspotMigrationSqlTest`、`BodyExtractionFallbackTest` | 已实现（Jina/RSC/X article 正文回退已补齐） |
 | FR-012～FR-019 预筛、双评分、结构化事实、中文写作与翻译、反幻觉、按步骤配模型、分析留痕、SelectBench | `ContentPipelineTest`、`HotspotCalibrationParityTest`、`HotspotAdminCorrectionFlowTest`、`HotspotEvaluationService`、`HotspotWorkerSchedule`、`QuoteTranslationBatchTest`、`HotspotEvaluationImportTest` | 大部分实现（正文翻译、英文文案缓存翻译、引用翻译已由 worker 定时任务接入；评测产物已支持入库 SelectBench；英文版事件/报告/主题/搜索完整内容仍待补） |
-| FR-020～FR-027 事件四分类、向量+文字+硬冲突、72h/96h 窗口与多签名 complete-link、无向量回退、讨论帖灰区模型仲裁、综述与时间线、人工覆盖优先、撤回传播、48 小时半衰期热度、社区信号去重、精选新增信息判断 | `GroupingPolicyTest`、`HotspotSignalGroupingTest`、`HotspotEmbeddingGatewayTest`、`EmbeddingServiceProxyTest`、`HotspotAdminCorrectionFlowTest`、`PublicOutletsConsistencyTest`、`HotspotHeatService`、`GoldenSampleFixtureTest`、`HotspotSelectionValueServiceTest`、`HotspotSelectionGateTest`、`HotspotRelatedStoryServiceTest`、`HotspotReportClassificationCorrectorTest` | 大部分实现；事实合并、每事实席位、讨论帖 Tier0/预筛/10 帖批量仲裁、48h 向量等待环重匹配、人工改分类联动报告修订均已补齐 |
+| FR-020～FR-027 事件四分类、向量+文字+硬冲突、72h/96h 窗口与多签名 complete-link、无向量回退、讨论帖灰区模型仲裁、综述与时间线、人工覆盖优先、撤回传播、48 小时半衰期热度、社区信号去重、精选新增信息判断 | `GroupingPolicyTest`、`HotspotSignalGroupingTest`、`HotspotEmbeddingTextParityTest`、`HotspotGrayPromptParityTest`、`HotspotEmbeddingGatewayTest`、`EmbeddingServiceProxyTest`、`HotspotAdminCorrectionFlowTest`、`PublicOutletsConsistencyTest`、`HotspotHeatService`、`GoldenSampleFixtureTest`、`HotspotSelectionValueServiceTest`、`HotspotSelectionGateTest`、`HotspotRelatedStoryServiceTest`、`HotspotReportClassificationCorrectorTest` | 大部分实现；事实合并、每事实席位、讨论帖 Tier0/预筛/10 帖批量仲裁、48h 向量等待环重匹配、人工改分类联动报告修订均已补齐；事件 embedding 文本/质心、召回时间衰减、综合稿 0.8 候选分与灰区提示词已与 AIHOT 对齐 |
 | FR-028～FR-031 日报规则编排、周月报汇编、北京时间周期与补刊、空期跳过 | `daily-reports.json` 黄金样本、`HotspotReportQueryService`、`HotspotReportJob` | 已实现（规则与黄金样本已固化；实时对拍因参照站日报为空跳过） |
 | FR-032～FR-041 公开读取统一规则、v1 API、RSS、MCP、Agent Markdown/llms/sitemap、匿名只读、零模型调用、ngram 搜索、搜索隔离与 503 | `PublicContractsTest`、`PublicOutletsConsistencyTest`、`PublicReadNoModelCallTest`、`HotspotSiteContractTest`、`HotspotMcpProtocolTest` | 大部分实现（预渲染已接入；后台 UI 4 页签外入口、英文事件/报告/主题/搜索仍待补） |
 | FR-042～FR-046 后台全链路诊断、人工更正审计、预算熔断、回执不重发、任务队列幂等与优雅停机 | `HotspotAdminContractTest`、`HotspotAdminSecurityTest`、`BudgetConcurrencyTest`、`ReceiptRecoveryTest`、`JobQueueRecoveryTest`、`GracefulShutdownTest`、`HotspotOpsServicesTest` | 已实现（运营日报、反馈转发、信源周报、X 改名同步已接线；`content.english-demand` 队列 handler 待补） |
