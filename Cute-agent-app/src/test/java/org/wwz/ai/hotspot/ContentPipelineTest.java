@@ -292,6 +292,7 @@ public class ContentPipelineTest {
         Assert.assertTrue(ScoringPolicy.needsSecondVote(70, 60));
         Assert.assertFalse(ScoringPolicy.needsSecondVote(90, 60));
         Assert.assertTrue(ScoringPolicy.selected(70, 74, 60, Relevance.PASS));
+        Assert.assertTrue(ScoringPolicy.selected(70, 74, 60, Relevance.UNKNOWN));
         Assert.assertFalse(ScoringPolicy.selected(70, 74, 60, Relevance.BLOCK));
         Assert.assertEquals(72, ScoringPolicy.displayScore(70, 74));
     }

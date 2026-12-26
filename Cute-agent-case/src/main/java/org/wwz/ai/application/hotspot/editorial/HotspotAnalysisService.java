@@ -97,10 +97,14 @@ public class HotspotAnalysisService {
 
             HotspotScoringService.ScoreResult score = scoringService.score(
                     article, source, prefilter.getRelevance());
-            boolean selected = score != null && score.isSelected();
+            boolean scoreSelected = score != null && score.isSelected();
             int displayScore = score == null ? 0 : score.getDisplayScore();
             HotspotWritingService.WritingResult writing = writingService.write(
-                    article, source, selected, displayScore);
+                    article, source, scoreSelected, displayScore);
+            Relevance analysisRelevance = writing.getTitleZh() != null && !writing.getTitleZh().isBlank()
+                    && writing.getSummaryZh() != null && !writing.getSummaryZh().isBlank()
+                    ? Relevance.PASS : Relevance.UNKNOWN;
+            boolean selected = analysisRelevance == Relevance.PASS && scoreSelected;
 
             LinkedHashSet<Long> receipts = new LinkedHashSet<>();
             if (prefilter.getReceiptId() != null) {
@@ -130,7 +134,7 @@ public class HotspotAnalysisService {
                     .model(model)
                     .promptVersion(promptVersion)
                     .receiptIds(List.copyOf(receipts))
-                    .relevance(prefilter.getRelevance())
+                    .relevance(analysisRelevance)
                     .category(writing.getCategory())
                     .tags(writing.getTags())
                     .subjects(writing.getSubjects())

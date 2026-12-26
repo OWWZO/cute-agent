@@ -146,13 +146,13 @@ public final class HotspotQualityEvalCli {
                     .ownerEntityId(facts.getBooleanValue("firstParty") ? "gold-owner" : null)
                     .build();
             HotspotScoringService.PrefilterResult prefilter = scoring.prefilter(article, source);
-            result.put("relevance", prefilter.getRelevance() == null
-                    ? null : prefilter.getRelevance().value());
             if (prefilter.getRelevance() == null
                     || prefilter.getRelevance() == org.wwz.ai.types.hotspot.enums.Relevance.BLOCK) {
+                result.put("relevance", "block");
                 result.put("decision", "reject");
                 return result;
             }
+            result.put("relevance", "pass");
             HotspotScoringService.ScoreResult score = scoring.score(article, source, prefilter.getRelevance());
             if (score == null) {
                 result.put("decision", "reject");
