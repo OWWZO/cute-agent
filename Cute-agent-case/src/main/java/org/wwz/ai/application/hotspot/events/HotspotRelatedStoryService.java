@@ -31,6 +31,8 @@ public class HotspotRelatedStoryService {
     public static final int MIN_REPORTS = 2;
     public static final double MIN_CONFIDENCE = 0.8;
     private static final Duration WINDOW = Duration.ofDays(60);
+    private static final Set<String> BRIDGE_VERDICTS = Set.of(
+            "same-fact", "same-card", "same-url", "new-fact-in-story", "new-story");
 
     private final HotspotEventRepository events;
 
@@ -40,60 +42,71 @@ public class HotspotRelatedStoryService {
 
     public ReconcileResult reconcile(Instant now) {
         List<BridgeDecisionRecord> decisions = events.listBridgeDecisions(now.minus(WINDOW));
+        Map<String, BridgeDecisionRecord> latestByArticle = new LinkedHashMap<>();
+        for (BridgeDecisionRecord decision : decisions) {
+            latestByArticle.put(decision.articleId(), decision);
+        }
+        Set<Long> roundupStories = new LinkedHashSet<>(events.listRoundupStartedStoryIds());
         Map<Long, Story> stories = new HashMap<>();
         Map<Long, FactRecord> facts = new HashMap<>();
         Map<String, Set<String>> pairs = new LinkedHashMap<>();
-        for (BridgeDecisionRecord decision : decisions) {
+        for (BridgeDecisionRecord decision : latestByArticle.values()) {
+            if (!BRIDGE_VERDICTS.contains(decision.verdict())
+                    || !events.groupingEvidenceValid(decision.articleId())) {
+                continue;
+            }
             JSONArray candidates = arrayOf(decision.candidates());
-            if (candidates == null || candidates.isEmpty() || decision.factId() == null) {
+            if (candidates == null || candidates.isEmpty()) {
                 continue;
             }
-            List<FactArticleRecord> memberships = events.listFactArticlesByArticle(decision.articleId());
-            boolean ownValid = memberships.stream()
-                    .anyMatch(row -> row.factId() == decision.factId()
-                            && !"mention".equalsIgnoreCase(row.role()));
-            if (!ownValid) {
-                continue;
-            }
-            FactRecord ownFact = facts.computeIfAbsent(decision.factId(),
-                    id -> events.findFact(id).orElse(null));
-            if (ownFact == null || ownFact.storyId() == null) {
-                continue;
-            }
-            Story ownStory = liveStory(stories, ownFact.storyId());
-            if (ownStory == null) {
-                continue;
-            }
-            for (Object raw : candidates) {
-                if (!(raw instanceof JSONObject candidate)) {
-                    continue;
-                }
-                String relation = candidate.getString("relation");
-                if (!"SAME_OCCURRENCE".equalsIgnoreCase(relation)
-                        && !"SAME_STORY".equalsIgnoreCase(relation)) {
-                    continue;
-                }
-                double confidence = candidate.getDoubleValue("confidence");
-                if (confidence < MIN_CONFIDENCE) {
-                    continue;
-                }
-                Long otherFactId = longValue(candidate.get("factId"));
-                if (otherFactId == null || otherFactId.equals(ownFact.id())) {
-                    continue;
-                }
-                FactRecord otherFact = facts.computeIfAbsent(otherFactId,
+            List<FactArticleRecord> memberships = events.listFactArticlesByArticle(decision.articleId())
+                    .stream()
+                    .filter(row -> isEvidenceRole(row.role()))
+                    .toList();
+            for (FactArticleRecord membership : memberships) {
+                FactRecord ownFact = facts.computeIfAbsent(membership.factId(),
                         id -> events.findFact(id).orElse(null));
-                if (otherFact == null || otherFact.storyId() == null) {
+                if (ownFact == null || ownFact.storyId() == null) {
                     continue;
                 }
-                Story otherStory = liveStory(stories, otherFact.storyId());
-                if (otherStory == null || otherStory.getId().equals(ownStory.getId())) {
+                Story ownStory = liveStory(stories, ownFact.storyId());
+                if (ownStory == null) {
                     continue;
                 }
-                long left = Math.min(ownStory.getId(), otherStory.getId());
-                long right = Math.max(ownStory.getId(), otherStory.getId());
-                pairs.computeIfAbsent(left + ":" + right, ignored -> new LinkedHashSet<>())
-                        .add(decision.articleId());
+                for (Object raw : candidates) {
+                    if (!(raw instanceof JSONObject candidate)) {
+                        continue;
+                    }
+                    String relation = candidate.getString("relation");
+                    if (!"SAME_OCCURRENCE".equalsIgnoreCase(relation)
+                            && !"SAME_STORY".equalsIgnoreCase(relation)) {
+                        continue;
+                    }
+                    double confidence = candidate.getDoubleValue("confidence");
+                    if (confidence < MIN_CONFIDENCE) {
+                        continue;
+                    }
+                    Long otherFactId = longValue(candidate.get("id"));
+                    if (otherFactId == null || otherFactId.equals(ownFact.id())) {
+                        continue;
+                    }
+                    FactRecord otherFact = facts.computeIfAbsent(otherFactId,
+                            id -> events.findFact(id).orElse(null));
+                    if (otherFact == null || otherFact.storyId() == null) {
+                        continue;
+                    }
+                    Story otherStory = liveStory(stories, otherFact.storyId());
+                    if (otherStory == null || otherStory.getId().equals(ownStory.getId())) {
+                        continue;
+                    }
+                    long left = Math.min(ownStory.getId(), otherStory.getId());
+                    long right = Math.max(ownStory.getId(), otherStory.getId());
+                    if (roundupStories.contains(left) || roundupStories.contains(right)) {
+                        continue;
+                    }
+                    pairs.computeIfAbsent(left + ":" + right, ignored -> new LinkedHashSet<>())
+                            .add(decision.articleId());
+                }
             }
         }
         events.clearStoryLinks("related");
@@ -135,6 +148,10 @@ public class HotspotRelatedStoryService {
             }
         }
         return null;
+    }
+
+    private static boolean isEvidenceRole(String role) {
+        return "primary".equalsIgnoreCase(role) || "report".equalsIgnoreCase(role);
     }
 
     private static Long longValue(Object value) {

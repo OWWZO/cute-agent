@@ -8,6 +8,7 @@ import org.wwz.ai.domain.hotspot.industry.HotspotIndustryPack;
 import org.wwz.ai.domain.hotspot.model.Report;
 import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository;
 import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.HotRankingRecord;
+import org.wwz.ai.application.hotspot.publication.HotspotPublicRanking;
 import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.PublicItem;
 import org.wwz.ai.types.hotspot.config.HotspotProperties;
 import org.wwz.ai.types.hotspot.enums.ReportKind;
@@ -93,9 +94,9 @@ public class HotspotDiscoveryService {
             out.add(new DiscoveryEntry("/hotspot/items/" + item.getArticleId(),
                     String.valueOf(item.getRevision()), at));
         }
-        Optional<HotRankingRecord> ranking = repository.findLatestHotRanking();
-        if (ranking.isPresent()) {
-            for (Object raw : array(ranking.get().entries())) {
+        HotRankingRecord ranking = HotspotPublicRanking.current(repository, now);
+        if (ranking != null) {
+            for (Object raw : array(ranking.entries())) {
                 if (!(raw instanceof JSONObject entry)) {
                     continue;
                 }
@@ -104,7 +105,7 @@ public class HotspotDiscoveryService {
                     continue;
                 }
                 out.add(new DiscoveryEntry("/hotspot/story/" + storyId, null,
-                        ranking.get().computedAt()));
+                        ranking.computedAt()));
             }
         }
         return out;
@@ -155,12 +156,12 @@ public class HotspotDiscoveryService {
     }
 
     private List<String> storyUrls() {
-        Optional<HotRankingRecord> ranking = repository.findLatestHotRanking();
-        if (ranking.isEmpty()) {
+        HotRankingRecord ranking = HotspotPublicRanking.current(repository, Instant.now());
+        if (ranking == null) {
             return List.of();
         }
         Set<String> urls = new LinkedHashSet<>();
-        for (Object raw : array(ranking.get().entries())) {
+        for (Object raw : array(ranking.entries())) {
             if (!(raw instanceof JSONObject entry)) {
                 continue;
             }

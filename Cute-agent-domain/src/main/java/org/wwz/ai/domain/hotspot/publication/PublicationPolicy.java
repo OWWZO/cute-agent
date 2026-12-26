@@ -73,8 +73,5 @@ public final class PublicationPolicy {
             throw new IllegalArgumentException(
                     "suppress_original=1 requires body_mode='summary' and syndicate=0");
         }
-        if (publication.getVisibility() == Visibility.WITHDRAWN && publication.isEligible()) {
-            throw new IllegalArgumentException("withdrawn publication cannot be eligible");
-        }
     }
 }

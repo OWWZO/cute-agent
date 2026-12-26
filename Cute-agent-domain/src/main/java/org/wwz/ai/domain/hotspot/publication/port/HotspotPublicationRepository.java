@@ -11,12 +11,15 @@ import org.wwz.ai.types.hotspot.enums.Visibility;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Optional;
 import java.util.List;
 
 public interface HotspotPublicationRepository {
 
     Optional<Article> findArticle(String articleId);
+
+    Optional<Article> findArticleForUpdate(String articleId);
 
     Optional<Source> findSource(String sourceId);
 
@@ -32,6 +35,10 @@ public interface HotspotPublicationRepository {
 
     List<SeatMember> listSeatMembers(long factId);
 
+    void lockFacts(List<Long> factIds);
+
+    void lockReportCandidatesShared();
+
     void updateSeat(String articleId, boolean seat);
 
     Instant minFoldableTimelineForFact(long factId, String excludeArticleId);
@@ -41,7 +48,17 @@ public interface HotspotPublicationRepository {
     void upsertSearchDocument(String articleId, String title, String summary,
                               String bodyText, String searchText);
 
+    void deleteSearchDocument(String articleId);
+
+    Optional<Instant> findFirstSelectedLedgerUpsertAt(String articleId);
+
+    boolean hasDailyReportForWindowWithoutArticle(String articleId, LocalDate day, Instant effectiveAt);
+
     void incrementCacheVersion(String scope);
+
+    void markGroupingComplete(String articleId, Instant groupedAt);
+
+    boolean hasSelectedState(String articleId);
 
     record Membership(Long factId, Long storyId) {
     }

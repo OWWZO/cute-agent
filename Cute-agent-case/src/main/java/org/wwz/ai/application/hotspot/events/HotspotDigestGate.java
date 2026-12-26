@@ -41,9 +41,16 @@ public class HotspotDigestGate {
     }
 
     public Decision evaluate(long storyId, Instant now) {
+        return evaluate(storyId, false, now);
+    }
+
+    public Decision evaluate(long storyId, boolean corrected, Instant now) {
         Story story = events.findStoryById(storyId).orElse(null);
         if (story == null || story.getMergedInto() != null) {
             return new Decision(false, 0, "missing");
+        }
+        if (corrected && story.getDigest() != null) {
+            return new Decision(true, 0, "corrected");
         }
         List<HotspotReportItem> reports = events.listStoryReports(storyId).stream()
                 .filter(item -> item.getFactRole() != FactRole.MENTION)
@@ -61,7 +68,7 @@ public class HotspotDigestGate {
             return new Decision(false, 0, "single-source");
         }
         if (story.getDigest() == null) {
-            return new Decision(true, DEBOUNCE_SECONDS, "first-multi-source");
+            return new Decision(true, corrected ? 0 : DEBOUNCE_SECONDS, "first-multi-source");
         }
         StoryDigestRecord latest = events.findLatestStoryDigest(storyId).orElse(null);
         Set<String> known = new LinkedHashSet<>(latest == null
@@ -83,8 +90,14 @@ public class HotspotDigestGate {
         }
         Set<String> prevSources = new LinkedHashSet<>();
         Set<Long> prevFacts = new LinkedHashSet<>();
+        Instant prevUpdatedAt = story.getDigestUpdatedAt() != null
+                ? story.getDigestUpdatedAt()
+                : latest == null ? Instant.EPOCH : latest.createdAt();
         for (HotspotReportItem report : reports) {
-            if (known.contains(report.getArticleId())) {
+            boolean previous = known.contains(report.getArticleId())
+                    || (report.getGroupedAt() != null
+                    && !report.getGroupedAt().isAfter(prevUpdatedAt));
+            if (previous) {
                 if (report.getSourceId() != null) {
                     prevSources.add(report.getSourceId());
                 }
@@ -99,9 +112,6 @@ public class HotspotDigestGate {
         boolean hasNewFact = reports.stream()
                 .anyMatch(report -> report.getFactId() != null && !prevFacts.contains(report.getFactId()));
         if (hasNewFact) {
-            Instant prevUpdatedAt = story.getDigestUpdatedAt() != null
-                    ? story.getDigestUpdatedAt()
-                    : latest == null ? Instant.EPOCH : latest.createdAt();
             boolean hot = inLatestHotRanking(storyId);
             long cooldown = hot ? HOT_NEW_FACT_COOLDOWN_MS : NEW_FACT_COOLDOWN_MS;
             long elapsed = Math.max(0L, Duration.between(prevUpdatedAt, now).toMillis());
@@ -115,7 +125,11 @@ public class HotspotDigestGate {
     }
 
     public Decision enqueueIfNeeded(long storyId, Instant now) {
-        Decision decision = evaluate(storyId, now);
+        return enqueueIfNeeded(storyId, false, now);
+    }
+
+    public Decision enqueueIfNeeded(long storyId, boolean corrected, Instant now) {
+        Decision decision = evaluate(storyId, corrected, now);
         if (!decision.enqueue()) {
             return decision;
         }

@@ -1120,7 +1120,7 @@ CREATE TABLE IF NOT EXISTS hotspot_article (
     language                VARCHAR(16)   NULL,
     published_at            DATETIME(3)   NULL,
     published_at_claim      DATETIME(3)   NULL,
-    publication_time        DATETIME(3)   NULL,
+    publication_time        VARCHAR(40)   NULL,
     discovered_at           DATETIME(3)   NOT NULL,
     source_updated_at       DATETIME(3)   NULL,
     timeline_at             DATETIME(3)   NOT NULL,
@@ -1330,7 +1330,8 @@ CREATE TABLE IF NOT EXISTS hotspot_cache_version (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='跨进程缓存失效版本';
 
 INSERT IGNORE INTO hotspot_cache_version (scope, version) VALUES
-    ('all', 0), ('lists', 0), ('stories', 0), ('reports', 0), ('sources', 0), ('settings', 0);
+    ('all', 0), ('lists', 0), ('stories', 0), ('reports', 0), ('sources', 0), ('settings', 0),
+    ('report_candidates', 0);
 
 CREATE TABLE IF NOT EXISTS hotspot_embedding (
     kind        VARCHAR(16)   NOT NULL,

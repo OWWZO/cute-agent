@@ -82,6 +82,10 @@ public class HotspotArticleUpsertService {
         BodyStatus bodyStatus = candidate.getBodyStatus() == null
                 ? (bodyText == null ? BodyStatus.PENDING : BodyStatus.OK) : candidate.getBodyStatus();
         Object media = candidate.getMedia() == null ? List.of() : candidate.getMedia();
+        String publicationTime = candidate.getPublicationTime() != null
+                && !candidate.getPublicationTime().isBlank()
+                ? candidate.getPublicationTime()
+                : publishedAt == null ? null : publishedAt.toString();
 
         var existingOpt = contentRepository.findArticleByIdentityKey(identityKey);
         if (existingOpt.isEmpty()) {
@@ -96,7 +100,7 @@ public class HotspotArticleUpsertService {
                     .language(candidate.getLanguage())
                     .publishedAt(publishedAt)
                     .publishedAtClaim(claim)
-                    .publicationTime(publishedAt)
+                    .publicationTime(publicationTime)
                     .discoveredAt(discoveredAt)
                     .sourceUpdatedAt(null)
                     .timelineAt(timelineAt)
@@ -135,6 +139,15 @@ public class HotspotArticleUpsertService {
         contentRepository.addArticleDiscovery(existing.getId(), source.getId(), via, discoveredAt);
         int revision = ArticleIdentity.nextRevision(existing.getRevision(), existing.getContentHash(), contentHash);
         boolean revised = revision != existing.getRevision();
+        String nextPublicationTime = existing.getPublishedAt() == null
+                ? publicationTime
+                : existing.getPublicationTime();
+        if (publicationTime != null && publishedAt != null
+                && publishedAt.equals(existing.getPublishedAt())
+                && (nextPublicationTime == null
+                || (nextPublicationTime.length() == 10 && publicationTime.length() > 10))) {
+            nextPublicationTime = publicationTime;
+        }
         Article updated = copy(existing)
                 .url(candidate.getUrl() != null && !candidate.getUrl().isBlank()
                         ? candidate.getUrl() : existing.getUrl())
@@ -153,6 +166,7 @@ public class HotspotArticleUpsertService {
                 .raw(candidate.getRaw() != null ? candidate.getRaw() : existing.getRaw())
                 .publishedAt(existing.getPublishedAt() == null ? publishedAt : existing.getPublishedAt())
                 .publishedAtClaim(claim == null ? existing.getPublishedAtClaim() : claim)
+                .publicationTime(nextPublicationTime)
                 .timelineAt(existing.getPublishedAt() == null ? timelineAt : existing.getTimelineAt())
                 .backfill(existing.getPublishedAt() == null ? backfill : existing.isBackfill())
                 .backfillReason(existing.getPublishedAt() == null ? backfillReason : existing.getBackfillReason())
@@ -161,6 +175,9 @@ public class HotspotArticleUpsertService {
                 .processingQueuedAt(revised ? discoveredAt : existing.getProcessingQueuedAt())
                 .processingRetryAt(revised ? null : existing.getProcessingRetryAt())
                 .groupingStatus(revised ? GroupingStatus.PENDING : existing.getGroupingStatus())
+                .groupedAt(revised ? null : existing.getGroupedAt())
+                .selectionAddsValue(revised ? null : existing.getSelectionAddsValue())
+                .selectionValueReason(revised ? null : existing.getSelectionValueReason())
                 .updatedAt(discoveredAt)
                 .build();
         contentRepository.updateArticle(updated);
@@ -220,8 +237,12 @@ public class HotspotArticleUpsertService {
                 .revision(revision)
                 .processingState(ProcessingState.NEW)
                 .processingError(null)
+                .processingQueuedAt(changed ? now : article.getProcessingQueuedAt())
                 .processingRetryAt(null)
                 .groupingStatus(GroupingStatus.PENDING)
+                .groupedAt(changed ? null : article.getGroupedAt())
+                .selectionAddsValue(changed ? null : article.getSelectionAddsValue())
+                .selectionValueReason(changed ? null : article.getSelectionValueReason())
                 .updatedAt(now)
                 .build();
         contentRepository.updateArticle(updated);
@@ -230,6 +251,16 @@ public class HotspotArticleUpsertService {
                     updated.getBodyText(), now);
         }
         enqueueAnalysis(updated);
+    }
+
+    public void requeue(Article article) {
+        Instant now = Instant.now();
+        Article queued = copy(article)
+                .processingQueuedAt(now)
+                .updatedAt(now)
+                .build();
+        contentRepository.updateArticle(queued);
+        enqueueProcessing(queued);
     }
 
     private void enqueueProcessing(Article article) {

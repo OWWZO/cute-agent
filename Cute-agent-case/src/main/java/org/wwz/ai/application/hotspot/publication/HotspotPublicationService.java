@@ -6,6 +6,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.wwz.ai.application.hotspot.support.HotspotJson;
+import org.wwz.ai.application.hotspot.support.HotspotPublicText;
+import org.wwz.ai.application.hotspot.support.HotspotRepresentative;
 import org.wwz.ai.domain.hotspot.model.Analysis;
 import org.wwz.ai.domain.hotspot.model.Article;
 import org.wwz.ai.domain.hotspot.model.EditorialOverride;
@@ -15,6 +17,7 @@ import org.wwz.ai.domain.hotspot.publication.PublicationPolicy;
 import org.wwz.ai.domain.hotspot.publication.port.HotspotPublicationRepository;
 import org.wwz.ai.domain.hotspot.publication.port.HotspotPublicationRepository.Membership;
 import org.wwz.ai.domain.hotspot.publication.port.HotspotPublicationRepository.SeatMember;
+import org.wwz.ai.domain.hotspot.site.HotspotTopicCatalog;
 import org.wwz.ai.types.hotspot.config.HotspotProperties;
 import org.wwz.ai.types.hotspot.enums.BodyMode;
 import org.wwz.ai.types.hotspot.enums.BodyStatus;
@@ -31,6 +34,9 @@ import org.wwz.ai.types.hotspot.exception.HotspotException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -48,10 +54,13 @@ public class HotspotPublicationService {
 
     private static final Set<String> UNKNOWN_LANGUAGES = Set.of("und", "unknown", "other", "zxx");
     private static final String ENTITY_TAG_PREFIX = "entity:";
+    private static final ZoneId BEIJING = ZoneId.of("Asia/Shanghai");
 
     private final HotspotPublicationRepository repository;
     private final HotspotSelectedSyncService selectedSync;
+    private final HotspotMediaRevocationService mediaRevocation;
     private final HotspotProperties properties;
+    private HotspotTopicCatalog topicCatalog = HotspotTopicCatalog.empty();
 
     public HotspotPublicationService(HotspotPublicationRepository repository) {
         this(repository, null, new HotspotProperties());
@@ -62,19 +71,42 @@ public class HotspotPublicationService {
         this(repository, selectedSync, new HotspotProperties());
     }
 
-    @Autowired
     public HotspotPublicationService(HotspotPublicationRepository repository,
                                      HotspotSelectedSyncService selectedSync,
                                      HotspotProperties properties) {
+        this(repository, selectedSync, null, properties);
+    }
+
+    @Autowired
+    public HotspotPublicationService(HotspotPublicationRepository repository,
+                                     HotspotSelectedSyncService selectedSync,
+                                     HotspotMediaRevocationService mediaRevocation,
+                                     HotspotProperties properties) {
         this.repository = repository;
         this.selectedSync = selectedSync;
+        this.mediaRevocation = mediaRevocation;
         this.properties = properties == null ? new HotspotProperties() : properties;
+    }
+
+    @Autowired(required = false)
+    public void setTopicCatalog(HotspotTopicCatalog topicCatalog) {
+        this.topicCatalog = topicCatalog == null ? HotspotTopicCatalog.empty() : topicCatalog;
     }
 
     @Transactional(transactionManager = "hotspotTransactionManager", rollbackFor = Exception.class)
     public Publication rebuild(String articleId) {
-        Article article = repository.findArticle(articleId)
+        return rebuildDetailed(articleId, null).publication();
+    }
+
+    @Transactional(transactionManager = "hotspotTransactionManager", rollbackFor = Exception.class)
+    public RebuildOutcome rebuildDetailed(String articleId, Instant releasedAt) {
+        Article article = repository.findArticleForUpdate(articleId)
                 .orElseThrow(() -> new HotspotException(HotspotErrorCode.NOT_FOUND, "article not found: " + articleId));
+        boolean releasedImport = releasedAt != null
+                && article.getGroupingStatus() == GroupingStatus.PENDING;
+        if (releasedImport) {
+            repository.markGroupingComplete(articleId, releasedAt);
+        }
         Source source = repository.findSource(article.getSourceId()).orElse(null);
         if (source == null) {
             return null;
@@ -87,13 +119,21 @@ public class HotspotPublicationService {
             return null;
         }
         Membership membership = repository.findMembership(articleId).orElse(null);
-        Long factId = membership != null ? membership.factId()
-                : (existing == null ? null : existing.getFactId());
-        Long storyId = membership != null ? membership.storyId()
-                : (existing == null ? null : existing.getStoryId());
+        Long factId = membership == null ? null : membership.factId();
+        Long storyId = membership == null ? null : membership.storyId();
         Long previousFactId = existing == null ? null : existing.getFactId();
+        List<Long> seatFacts = new ArrayList<>();
+        if (previousFactId != null) {
+            seatFacts.add(previousFactId);
+        }
+        if (factId != null && !seatFacts.contains(factId)) {
+            seatFacts.add(factId);
+        }
+        seatFacts.sort(Comparator.naturalOrder());
+        repository.lockFacts(seatFacts);
+        repository.lockReportCandidatesShared();
         JSONObject fields = overrideFields(override);
-        Instant now = Instant.now();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
 
         boolean hasXPost = article.getXPost() != null;
         PublicationChannel channel = source.getKind() == SourceKind.X_SEARCH || hasXPost
@@ -126,10 +166,13 @@ public class HotspotPublicationService {
         String fallbackTitle = original != null ? original.title()
                 : zhTitle != null ? zhTitle
                 : (!suppressOriginal && (chineseTitle || hasXPost) ? collapsedTitle : null);
-        String title = textField(fields, "title", fallbackTitle);
+        String title = pickString(fields, "title", fallbackTitle);
+        if (!hasText(title)) {
+            title = suppressOriginal ? "" : collapsedTitle;
+        }
         String fallbackSummary = original != null ? original.summary()
                 : analysis == null ? null : analysis.getSummaryZh();
-        String summary = textField(fields, "summary", fallbackSummary);
+        String summary = pickString(fields, "summary", fallbackSummary);
         String originalTitle = suppressOriginal
                 || (chineseTitle && Objects.equals(title, collapsedTitle))
                 ? null : collapsedTitle;
@@ -156,22 +199,22 @@ public class HotspotPublicationService {
         } else {
             visibility = Visibility.PUBLIC;
         }
-        boolean poolEligible = source.getParticipationMode() == ParticipationMode.EDITORIAL
+        boolean eligible = source.getParticipationMode() == ParticipationMode.EDITORIAL
                 && relevance == Relevance.PASS
                 && hasText(title)
                 && (hasText(summary) || original != null)
-                && (!article.isBackfill() || article.getPublishedAt() != null);
-        boolean eligible = poolEligible && visibility != Visibility.WITHDRAWN;
+                && (!article.isBackfill() || article.getPublishedAt() != null || releasedAt != null);
         boolean selectionCandidate = eligible
                 && Boolean.TRUE.equals(judgedSelected)
                 && source.getTier() != Tier.EXCLUDE_MP;
-        boolean groupingComplete = article.getGroupingStatus() == GroupingStatus.COMPLETE;
+        boolean groupingComplete = article.getGroupingStatus() == GroupingStatus.COMPLETE
+                || releasedImport;
         // 精选候选要等归组和新增信息判断都落定；人工明确选中可覆盖模型判断。
         boolean selected = selectionCandidate && groupingComplete
                 && (Boolean.TRUE.equals(overrideSelected)
                 || !Boolean.FALSE.equals(article.getSelectionAddsValue()));
         String reason = selected
-                ? textField(fields, "reason", original != null || analysis == null ? null : analysis.getReasonZh())
+                ? pickString(fields, "reason", original != null || analysis == null ? null : analysis.getReasonZh())
                 : null;
         boolean hasBody = hasBody(article);
         BodyMode bodyMode = suppressOriginal || summaryOnlyByAnalysis
@@ -190,13 +233,27 @@ public class HotspotPublicationService {
         Instant selectedReadyAt = existing != null && existing.getSelectedReadyAt() != null
                 ? existing.getSelectedReadyAt()
                 : (selectionCandidate
-                    ? (analysis != null && Boolean.TRUE.equals(analysis.getSelected())
+                    ? (releasedAt != null ? releasedAt
+                    : analysis != null && Boolean.TRUE.equals(analysis.getSelected())
                         && analysis.getCreatedAt() != null ? analysis.getCreatedAt() : now)
                     : null);
         Instant visibleAfter = null;
         if (selected) {
-            visibleAfter = existing != null && existing.isSelected() && existing.getVisibleAfter() != null
-                    ? existing.getVisibleAfter() : now;
+            if (existing != null && existing.isSelected() && existing.getVisibleAfter() != null) {
+                visibleAfter = existing.getVisibleAfter();
+            } else if (releasedAt != null) {
+                visibleAfter = releasedAt;
+            } else {
+                Instant prior = repository.findFirstSelectedLedgerUpsertAt(articleId).orElse(null);
+                if (prior == null) {
+                    visibleAfter = now;
+                } else {
+                    Instant effective = prior.isAfter(article.getTimelineAt()) ? prior : article.getTimelineAt();
+                    LocalDate day = LocalDate.ofInstant(effective, BEIJING);
+                    visibleAfter = repository.hasDailyReportForWindowWithoutArticle(articleId, day, effective)
+                            ? now : prior;
+                }
+            }
         }
         Instant sortAt = article.getTimelineAt();
         if (selected && factId != null) {
@@ -206,20 +263,20 @@ public class HotspotPublicationService {
             }
         }
 
-        Publication publication = Publication.builder()
+        Publication projection = Publication.builder()
                 .articleId(articleId)
                 .analysisId(analysis == null ? null : analysis.getId())
-                .revision(article.getRevision())
+                .revision(existing == null ? 1 : existing.getRevision())
                 .visibility(visibility)
                 .eligible(eligible)
                 .selected(selected)
-                .seat(false)
+                .seat(existing != null && existing.isSeat())
                 .selectionCandidate(selectionCandidate)
                 .title(title)
                 .originalTitle(originalTitle)
                 .summary(summary)
                 .reason(reason)
-                .category(textField(fields, "category", analysis == null ? null : analysis.getCategory()))
+                .category(pickString(fields, "category", analysis == null ? null : analysis.getCategory()))
                 .tags(tags)
                 .score(score)
                 .sourceId(article.getSourceId())
@@ -245,8 +302,18 @@ public class HotspotPublicationService {
                 .searchText(buildSearchText(analysis, title, originalTitle, summary, source, tags))
                 .updatedAt(now)
                 .build();
+        boolean changed = existing == null || projectionChanged(existing, projection);
+        int revision = existing == null ? 1 : existing.getRevision() + (changed ? 1 : 0);
+        Publication publication = projection.toBuilder().revision(revision).build();
         PublicationPolicy.validateInvariants(publication);
-        repository.upsertPublication(publication);
+        boolean rowChanged = existing == null || changed
+                || !Objects.equals(existing.getSearchText(), publication.getSearchText())
+                || !Objects.equals(existing.getAnalysisId(), publication.getAnalysisId())
+                || !sameInstant(existing.getSelectedReadyAt(), publication.getSelectedReadyAt())
+                || existing.isSeat() != publication.isSeat();
+        if (rowChanged) {
+            repository.upsertPublication(publication);
+        }
 
         boolean seat = settleSeats(factId, articleId);
         if (previousFactId != null && !previousFactId.equals(factId)) {
@@ -254,17 +321,139 @@ public class HotspotPublicationService {
         }
         Publication settled = publication.toBuilder().seat(seat).build();
 
-        repository.upsertSearchDocument(articleId, settled.getTitle(), settled.getSummary(),
-                article.getBodyText(), settled.getSearchText());
-        repository.incrementCacheVersion("all");
-        repository.incrementCacheVersion("lists");
-        if (storyId != null) {
-            repository.incrementCacheVersion("stories");
+        if (eligible) {
+            String body = bodyMode == BodyMode.FULL && article.getBodyText() != null
+                    ? article.getBodyText().substring(0, Math.min(12000, article.getBodyText().length()))
+                            .toLowerCase(Locale.ROOT)
+                    : "";
+            repository.upsertSearchDocument(articleId, settled.getTitle(), settled.getSummary(),
+                    body, settled.getSearchText());
+        } else {
+            repository.deleteSearchDocument(articleId);
+        }
+        boolean seatChanged = existing == null || existing.isSeat() != seat;
+        if (rowChanged || seatChanged) {
+            repository.incrementCacheVersion("all");
+            repository.incrementCacheVersion("lists");
+            if (storyId != null) {
+                repository.incrementCacheVersion("stories");
+            }
         }
         if (selectedSync != null) {
-            selectedSync.sync(articleId);
+            selectedSync.sync(articleId, releasedAt != null);
         }
-        return settled;
+        if (mediaRevocation != null) {
+            boolean showsPost = channel == PublicationChannel.X && !suppressOriginal
+                    && (!properties.isXPostIsFullText() || bodyMode == BodyMode.FULL);
+            boolean showsMedia = source.getParticipationMode() == ParticipationMode.EDITORIAL
+                    && visibility == Visibility.PUBLIC && !suppressOriginal
+                    && (bodyMode == BodyMode.FULL || showsPost);
+            mediaRevocation.recordShownMedia(articleId, article, showsMedia,
+                    bodyMode == BodyMode.FULL, strippedImages, now);
+        }
+        return outcome(existing, settled, changed, rowChanged, seatChanged);
+    }
+
+    private RebuildOutcome outcome(Publication previous, Publication next, boolean changed,
+                                   boolean rowChanged, boolean seatChanged) {
+        List<String> changedFields = changedFieldNames(previous, next);
+        Set<String> admissionFields = Set.of("selected", "reason", "indexable", "storyId",
+                "factId", "sortAt", "visibleAfter");
+        Set<String> firstAnalysisFields = new LinkedHashSet<>(admissionFields);
+        firstAnalysisFields.addAll(Set.of("eligible", "selectionCandidate", "title",
+                "originalTitle", "summary", "category", "tags", "score", "strippedImages"));
+        boolean sameIdentity = previous != null
+                && (previous.getStoryId() == null || Objects.equals(previous.getStoryId(), next.getStoryId()))
+                && (previous.getFactId() == null || Objects.equals(previous.getFactId(), next.getFactId()));
+        boolean admission = previous != null && !previous.isSelected() && next.isSelected()
+                && sameIdentity && admissionFields.containsAll(changedFields);
+        boolean firstAnalysis = previous != null && !previous.isEligible()
+                && !hasText(previous.getSummary())
+                && previous.getVisibility() == Visibility.PUBLIC
+                && next.getVisibility() == Visibility.PUBLIC && next.isEligible()
+                && sameIdentity && firstAnalysisFields.containsAll(changedFields);
+        boolean firstIdentity = previous != null && !previous.isSelected()
+                && previous.getFactId() == null && previous.getStoryId() == null
+                && previous.getVisibility() == Visibility.PUBLIC
+                && next.getVisibility() == Visibility.PUBLIC && next.isEligible()
+                && next.getStoryId() != null && admissionFields.containsAll(changedFields);
+        boolean initial = (admission || firstAnalysis || firstIdentity)
+                && !repository.hasSelectedState(next.getArticleId());
+        String changeKind = initial ? "detail" : "content";
+        boolean wasPublic = previous != null
+                && previous.getVisibility() != Visibility.WITHDRAWN && previous.isEligible();
+        boolean hiddenBefore = previous != null
+                && (previous.getVisibility() != Visibility.PUBLIC || previous.isSuppressOriginal());
+        boolean showsPostBefore = previous != null && !hiddenBefore
+                && showsPost(previous.getChannel(), previous.getBodyMode(),
+                previous.isSuppressOriginal());
+        Set<String> prevStripped = new LinkedHashSet<>(HotspotJson.stringList(
+                previous == null ? null : previous.getStrippedImages()));
+        List<String> newlyStripped = previous != null && !hiddenBefore
+                && (previous.getBodyMode() == BodyMode.FULL || showsPostBefore)
+                ? HotspotJson.stringList(next.getStrippedImages()).stream()
+                    .filter(url -> url.startsWith("http://") || url.startsWith("https://"))
+                    .filter(url -> !prevStripped.contains(url))
+                    .toList()
+                : List.of();
+        boolean reduced = wasPublic
+                && (next.getVisibility() == Visibility.WITHDRAWN || !next.isEligible()
+                || (previous.getVisibility() == Visibility.PUBLIC
+                    && next.getVisibility() != Visibility.PUBLIC)
+                || (previous.isSelected() && !next.isSelected())
+                || (previous.getBodyMode() == BodyMode.FULL && next.getBodyMode() != BodyMode.FULL)
+                || (!previous.isSuppressOriginal() && next.isSuppressOriginal())
+                || !newlyStripped.isEmpty());
+        Long previousStoryId = previous == null ? null : previous.getStoryId();
+        List<String> previousTopicSlugs = previous == null || !hasText(previous.getTitle())
+                ? List.of()
+                : topicCatalog.matchSlugs(previous.getTitle(), previous.getOriginalTitle(),
+                HotspotJson.stringList(previous.getTags()));
+        return new RebuildOutcome(next, changed, changeKind, reduced, previousStoryId,
+                previousTopicSlugs, rowChanged || seatChanged);
+    }
+
+    private boolean showsPost(PublicationChannel channel, BodyMode bodyMode,
+                              boolean suppressOriginal) {
+        return channel == PublicationChannel.X && !suppressOriginal
+                && (!properties.isXPostIsFullText() || bodyMode == BodyMode.FULL);
+    }
+
+    private static List<String> changedFieldNames(Publication before, Publication after) {
+        if (before == null) {
+            return List.of();
+        }
+        List<String> fields = new ArrayList<>();
+        if (!Objects.equals(before.getSourceId(), after.getSourceId())) fields.add("sourceId");
+        if (before.isFirstParty() != after.isFirstParty()) fields.add("firstParty");
+        if (before.getVisibility() != after.getVisibility()) fields.add("visibility");
+        if (before.isEligible() != after.isEligible()) fields.add("eligible");
+        if (before.isSelected() != after.isSelected()) fields.add("selected");
+        if (before.isSelectionCandidate() != after.isSelectionCandidate()) fields.add("selectionCandidate");
+        if (!Objects.equals(before.getTitle(), after.getTitle())) fields.add("title");
+        if (!Objects.equals(before.getOriginalTitle(), after.getOriginalTitle())) fields.add("originalTitle");
+        if (!Objects.equals(before.getSummary(), after.getSummary())) fields.add("summary");
+        if (!Objects.equals(before.getReason(), after.getReason())) fields.add("reason");
+        if (!Objects.equals(before.getCategory(), after.getCategory())) fields.add("category");
+        if (!Objects.equals(sortedStrings(before.getTags()), sortedStrings(after.getTags()))) fields.add("tags");
+        if (!sameScore(before.getScore(), after.getScore())) fields.add("score");
+        if (before.getBodyMode() != after.getBodyMode()) fields.add("bodyMode");
+        if (before.isSuppressOriginal() != after.isSuppressOriginal()) fields.add("suppressOriginal");
+        if (!Objects.equals(sortedStrings(before.getStrippedImages()),
+                sortedStrings(after.getStrippedImages()))) fields.add("strippedImages");
+        if (!Objects.equals(before.getStoryId(), after.getStoryId())) fields.add("storyId");
+        if (!Objects.equals(before.getFactId(), after.getFactId())) fields.add("factId");
+        if (before.isIndexable() != after.isIndexable()) fields.add("indexable");
+        if (!Objects.equals(before.getUrl(), after.getUrl())) fields.add("url");
+        if (before.getChannel() != after.getChannel()) fields.add("channel");
+        if (before.isSyndicate() != after.isSyndicate()) fields.add("syndicate");
+        if (!sameInstant(before.getPublishedAt(), after.getPublishedAt())) fields.add("publishedAt");
+        if (!sameInstant(before.getDiscoveredAt(), after.getDiscoveredAt())) fields.add("discoveredAt");
+        if (!sameInstant(before.getTimelineAt(), after.getTimelineAt())) fields.add("timelineAt");
+        if (before.isBackfill() != after.isBackfill()) fields.add("backfill");
+        if (!sameInstant(before.getSortAt(), after.getSortAt())) fields.add("sortAt");
+        if (!sameInstant(before.getVisibleAfter(), after.getVisibleAfter())) fields.add("visibleAfter");
+        return fields;
     }
 
     /**
@@ -303,7 +492,7 @@ public class HotspotPublicationService {
                 selectedSync.sync(member.articleId());
             }
         }
-        return selfFound ? selfSeat : true;
+        return selfFound ? selfSeat : false;
     }
 
     private static SeatMember pickRepresentative(List<SeatMember> candidates) {
@@ -319,45 +508,65 @@ public class HotspotPublicationService {
     }
 
     private static int representativePriority(SeatMember member) {
-        if (member.sourceTier() == Tier.T1) {
-            return 0;
-        }
-        String owner = normalizeEntity(member.ownerEntityId());
-        if (owner == null || !hasText(member.factSubject())) {
-            return 3;
-        }
-        String[] subjects = member.factSubject().split("[,，、;；+＋&＆/]");
-        boolean anyBlank = false;
-        boolean containsOwner = false;
-        for (String subject : subjects) {
-            String identity = normalizeEntity(subject);
-            if (identity == null) {
-                anyBlank = true;
-            } else if (identity.equals(owner)) {
-                containsOwner = true;
-            }
-        }
-        if (anyBlank || !containsOwner) {
-            return 3;
-        }
-        if ("organization".equals(member.publisherRole())) {
-            return 1;
-        }
-        if ("person".equals(member.publisherRole())) {
-            return 2;
-        }
-        return 3;
-    }
-
-    private static String normalizeEntity(String value) {
-        if (!hasText(value)) {
-            return null;
-        }
-        return value.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+        return HotspotRepresentative.priority(
+                member.sourceTier() == null ? null : member.sourceTier().name(),
+                member.publisherRole(), member.ownerEntityId(), member.factSubject());
     }
 
     private static boolean hasText(String value) {
         return value != null && !value.isBlank();
+    }
+
+    private static boolean projectionChanged(Publication before, Publication after) {
+        return !Objects.equals(before.getSourceId(), after.getSourceId())
+                || before.isFirstParty() != after.isFirstParty()
+                || before.getVisibility() != after.getVisibility()
+                || before.isEligible() != after.isEligible()
+                || before.isSelected() != after.isSelected()
+                || before.isSelectionCandidate() != after.isSelectionCandidate()
+                || !Objects.equals(before.getTitle(), after.getTitle())
+                || !Objects.equals(before.getOriginalTitle(), after.getOriginalTitle())
+                || !Objects.equals(before.getSummary(), after.getSummary())
+                || !Objects.equals(before.getReason(), after.getReason())
+                || !Objects.equals(before.getCategory(), after.getCategory())
+                || !Objects.equals(sortedStrings(before.getTags()), sortedStrings(after.getTags()))
+                || !sameScore(before.getScore(), after.getScore())
+                || before.getBodyMode() != after.getBodyMode()
+                || before.isSuppressOriginal() != after.isSuppressOriginal()
+                || !Objects.equals(sortedStrings(before.getStrippedImages()),
+                        sortedStrings(after.getStrippedImages()))
+                || !Objects.equals(before.getStoryId(), after.getStoryId())
+                || !Objects.equals(before.getFactId(), after.getFactId())
+                || before.isIndexable() != after.isIndexable()
+                || !Objects.equals(before.getUrl(), after.getUrl())
+                || before.getChannel() != after.getChannel()
+                || before.isSyndicate() != after.isSyndicate()
+                || !sameInstant(before.getPublishedAt(), after.getPublishedAt())
+                || !sameInstant(before.getDiscoveredAt(), after.getDiscoveredAt())
+                || !sameInstant(before.getTimelineAt(), after.getTimelineAt())
+                || before.isBackfill() != after.isBackfill()
+                || !sameInstant(before.getSortAt(), after.getSortAt())
+                || !sameInstant(before.getVisibleAfter(), after.getVisibleAfter());
+    }
+
+    private static List<String> sortedStrings(Object raw) {
+        List<String> values = new ArrayList<>(HotspotJson.stringList(raw));
+        values.sort(String::compareTo);
+        return values;
+    }
+
+    private static boolean sameScore(BigDecimal before, BigDecimal after) {
+        if (before == null || after == null) {
+            return before == after;
+        }
+        return before.compareTo(after) == 0;
+    }
+
+    private static boolean sameInstant(Instant before, Instant after) {
+        if (before == null || after == null) {
+            return before == after;
+        }
+        return before.toEpochMilli() == after.toEpochMilli();
     }
 
     private static boolean hasBody(Article article) {
@@ -489,11 +698,12 @@ public class HotspotPublicationService {
         return HotspotJson.object(override.getFields());
     }
 
-    private static String textField(JSONObject fields, String key, String fallback) {
+    private static String pickString(JSONObject fields, String key, String fallback) {
         if (fields == null || !fields.containsKey(key) || fields.get(key) == null) {
             return fallback;
         }
-        return String.valueOf(fields.get(key));
+        String trimmed = String.valueOf(fields.get(key)).trim();
+        return trimmed.isEmpty() ? fallback : trimmed;
     }
 
     private static Boolean booleanField(JSONObject fields, String key) {
@@ -521,30 +731,29 @@ public class HotspotPublicationService {
     }
 
     private static BigDecimal scoreField(JSONObject fields, BigDecimal fallback) {
-        if (fields == null || !fields.containsKey("score") || fields.get("score") == null) {
+        if (fields == null || !fields.containsKey("score")) {
             return fallback;
         }
-        try {
-            return new BigDecimal(String.valueOf(fields.get("score")));
-        } catch (NumberFormatException e) {
-            return fallback;
+        Object value = fields.get("score");
+        if (value == null) {
+            return null;
         }
+        if (value instanceof Number number) {
+            return new BigDecimal(number.toString());
+        }
+        return fallback;
     }
 
     private static Object mergeTags(JSONObject fields, Analysis analysis, List<String> entityTags) {
         LinkedHashSet<String> merged = new LinkedHashSet<>();
-        if (fields != null && fields.containsKey("tags") && fields.get("tags") != null) {
-            Object tags = fields.get("tags");
-            if (tags instanceof JSONArray || tags instanceof List<?>) {
-                for (String tag : HotspotJson.stringList(tags)) {
-                    merged.add(tag);
-                }
-                if (merged.stream().noneMatch(tag -> tag.startsWith(ENTITY_TAG_PREFIX))) {
-                    merged.addAll(entityTags);
-                }
-                return new ArrayList<>(merged);
+        Object rawTags = fields == null ? null : fields.get("tags");
+        if (rawTags instanceof JSONArray || rawTags instanceof List<?>) {
+            for (String tag : HotspotJson.stringList(rawTags)) {
+                merged.add(tag);
             }
-            merged.add(String.valueOf(tags));
+            if (merged.stream().noneMatch(tag -> tag.startsWith(ENTITY_TAG_PREFIX))) {
+                merged.addAll(entityTags);
+            }
             return new ArrayList<>(merged);
         }
         if (analysis != null) {
@@ -569,7 +778,7 @@ public class HotspotPublicationService {
             parts.add(summary);
         }
         if (source != null && hasText(source.getName())) {
-            parts.add(source.getName());
+            parts.add(HotspotPublicText.publicSourceName(source.getName()));
         }
         for (String tag : HotspotJson.stringList(tags)) {
             if (!tag.startsWith(ENTITY_TAG_PREFIX)) {
@@ -585,5 +794,10 @@ public class HotspotPublicationService {
     }
 
     private record OriginalCopy(String title, String summary) {
+    }
+
+    public record RebuildOutcome(Publication publication, boolean changed, String changeKind,
+                                 boolean reduced, Long previousStoryId,
+                                 List<String> previousTopicSlugs, boolean cacheChanged) {
     }
 }

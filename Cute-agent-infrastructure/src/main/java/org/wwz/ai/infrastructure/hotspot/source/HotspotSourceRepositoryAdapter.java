@@ -1,6 +1,7 @@
 package org.wwz.ai.infrastructure.hotspot.source;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.alibaba.fastjson.JSON;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.wwz.ai.domain.hotspot.model.Source;
@@ -18,7 +19,10 @@ import org.wwz.ai.types.hotspot.enums.Tier;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Component
@@ -76,6 +80,37 @@ public class HotspotSourceRepositoryAdapter implements HotspotSourceRepository {
         HotspotSourcePO po = toPO(source);
         po.setCreatedAt(null);
         mapper.updateById(po);
+    }
+
+    @Override
+    public List<AdaptiveRow> listAdaptiveRows(Instant now) {
+        List<Map<String, Object>> rows = mapper.selectAdaptiveCadence(
+                utc(now.minusSeconds(7 * 86400L)),
+                utc(now.minusSeconds(14 * 86400L)),
+                utc(now.minusSeconds(30 * 86400L)));
+        List<AdaptiveRow> out = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Source source = Source.builder()
+                    .id(string(row, "id"))
+                    .kind(parse(SourceKind.class, string(row, "kind")))
+                    .tier(parse(Tier.class, string(row, "tier")))
+                    .participationMode(parse(ParticipationMode.class, string(row, "participation_mode")))
+                    .config(parseJson(row.get("config")))
+                    .uses(parseJson(row.get("uses")))
+                    .intervalMinutes(number(row, "interval_minutes", 30))
+                    .enabled(true)
+                    .createdAt(toInstant(localDateTime(row.get("created_at"))))
+                    .build();
+            out.add(new AdaptiveRow(source, number(row, "recent7", 0) / 7.0,
+                    number(row, "dormant14", 0) > 0, number(row, "dormant30", 0) > 0));
+        }
+        return out;
+    }
+
+    @Override
+    public int updateInterval(String sourceId, int intervalMinutes, Instant now) {
+        return mapper.updateInterval(sourceId, intervalMinutes,
+                utc(now.plusSeconds(intervalMinutes * 60L)));
     }
 
     @Override
@@ -177,6 +212,49 @@ public class HotspotSourceRepositoryAdapter implements HotspotSourceRepository {
 
     private static Instant toInstant(LocalDateTime time) {
         return time == null ? null : time.toInstant(ZoneOffset.UTC);
+    }
+
+    private static String string(Map<String, Object> row, String key) {
+        Object value = row.get(key);
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private static int number(Map<String, Object> row, String key, int fallback) {
+        Object value = row.get(key);
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        return value == null ? fallback : Integer.parseInt(String.valueOf(value));
+    }
+
+    private static LocalDateTime localDateTime(Object value) {
+        if (value instanceof LocalDateTime time) {
+            return time;
+        }
+        if (value instanceof java.sql.Timestamp time) {
+            return time.toLocalDateTime();
+        }
+        if (value instanceof java.util.Date date) {
+            return LocalDateTime.ofInstant(date.toInstant(), ZoneOffset.UTC);
+        }
+        return value == null ? null : LocalDateTime.parse(String.valueOf(value).replace(' ', 'T'));
+    }
+
+    private static Object parseJson(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Map<?, ?> || value instanceof List<?>) {
+            return value;
+        }
+        String text = value instanceof byte[] bytes
+                ? new String(bytes, java.nio.charset.StandardCharsets.UTF_8)
+                : String.valueOf(value);
+        if (text.isBlank()) {
+            return null;
+        }
+        Object parsed = JSON.parse(text);
+        return parsed instanceof Map<?, ?> map ? new LinkedHashMap<>(map) : parsed;
     }
 
     private static <E extends Enum<E>> E parse(Class<E> type, String value) {

@@ -92,7 +92,8 @@ public interface HotspotAdminRepository {
 
     List<NotifyTarget> listNotifyTargets();
 
-    void upsertNotifyTarget(String key, String purpose, String kind, boolean enabled, Instant enabledAt);
+    void upsertNotifyTarget(String key, String purpose, String kind, boolean enabled,
+                            Instant enabledAt, String configRef, String note);
 
     List<ModelUsageRow> modelUsageRows(Instant since);
 

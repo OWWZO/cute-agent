@@ -17,7 +17,7 @@ public interface HotspotSelectionRecallPort {
 
     record SelectedReport(String articleId, Long factId, String title, String originalTitle,
                           String summary, String source, boolean firstParty,
-                          Instant publishedAt, Instant publicationTime, String scope,
+                          Instant publishedAt, String publicationTime, String scope,
                           String conditions, String bodyText, byte[] vector) {
     }
 }

@@ -1,5 +1,6 @@
 package org.wwz.ai.application.hotspot.publication;
 
+import com.alibaba.fastjson.JSONObject;
 import org.wwz.ai.api.hotspot.v1.HotspotV1Dtos;
 import org.wwz.ai.application.hotspot.support.HotspotTime;
 import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.PublicItem;
@@ -57,5 +58,40 @@ public final class HotspotV1Mapper {
                 selected,
                 selected ? p.getReason() : null,
                 new HotspotV1Dtos.Attribution(siteName, aihot));
+    }
+
+    public static HotspotV1Dtos.SelectedItem selectedItemFromPayload(String payload,
+                                                                     boolean minimal) {
+        JSONObject json = payload == null || payload.isBlank()
+                ? null : JSONObject.parseObject(payload);
+        if (json == null) {
+            return null;
+        }
+        JSONObject source = json.getJSONObject("source");
+        JSONObject links = json.getJSONObject("links");
+        JSONObject attribution = json.getJSONObject("attribution");
+        HotspotV1Dtos.SourceName sourceName = new HotspotV1Dtos.SourceName(
+                source == null ? null : source.getString("name"));
+        HotspotV1Dtos.SelectedLinks selectedLinks = new HotspotV1Dtos.SelectedLinks(
+                links == null ? null : links.getString("aihot"),
+                minimal || links == null ? null : links.getString("original"));
+        Integer score = json.get("score") instanceof Number n ? n.intValue() : null;
+        boolean selected = Boolean.TRUE.equals(json.getBoolean("selected"));
+        if (minimal) {
+            return new HotspotV1Dtos.SelectedItem(
+                    json.getString("id"), json.getString("title"), null, null,
+                    sourceName, selectedLinks,
+                    json.getString("publishedAt"), json.getString("discoveredAt"),
+                    json.getString("category"), score, selected, null, null);
+        }
+        return new HotspotV1Dtos.SelectedItem(
+                json.getString("id"), json.getString("title"),
+                json.getString("originalTitle"), json.getString("summary"),
+                sourceName, selectedLinks,
+                json.getString("publishedAt"), json.getString("discoveredAt"),
+                json.getString("category"), score, selected,
+                json.getString("reason"),
+                attribution == null ? null : new HotspotV1Dtos.Attribution(
+                        attribution.getString("name"), attribution.getString("url")));
     }
 }

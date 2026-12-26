@@ -7,6 +7,7 @@ import lombok.Builder;
 import lombok.Value;
 import org.springframework.stereotype.Service;
 import org.wwz.ai.application.hotspot.support.HotspotJson;
+import org.wwz.ai.application.hotspot.support.HotspotRepresentative;
 import org.wwz.ai.domain.hotspot.events.HotspotEventRepository;
 import org.wwz.ai.domain.hotspot.events.HotspotEventRepository.StoryRef;
 import org.wwz.ai.domain.hotspot.industry.HotspotIndustryPack;
@@ -71,21 +72,24 @@ public class HotspotDailyReportService {
         }
         Instant end = day.atTime(EDITION_HOUR, EDITION_MINUTE).atZone(BEIJING).toInstant();
         Instant start = end.minus(Duration.ofHours(24));
-        List<HotspotReportItem> all = reports.listCandidates(start, end, false).stream()
+        List<HotspotReportItem> all = reports.listedItems(start, end).stream()
+                .filter(item -> item.getParticipationMode() == null
+                        || item.getParticipationMode() == ParticipationMode.EDITORIAL)
+                .toList();
+        List<HotspotReportItem> selected = reports.periodReports(start, end).stream()
                 .filter(item -> item.getParticipationMode() == null
                         || item.getParticipationMode() == ParticipationMode.EDITORIAL)
                 .toList();
         long judged = all.stream().filter(item -> item.getScore() != null).count();
-        if (all.stream().noneMatch(HotspotReportItem::isSelected) && judged == 0) {
+        if (selected.isEmpty() && judged == 0) {
             throw new IllegalStateException("daily " + date + ": nothing judged in its window");
         }
         Memory memory = memory(date, false);
-        List<HotspotReportItem> selected = all.stream()
-                .filter(HotspotReportItem::isSelected)
+        List<HotspotReportItem> freshSelected = selected.stream()
                 .filter(item -> !remembered(memory, item))
                 .toList();
         List<DailyItem> raw = new ArrayList<>();
-        for (Map.Entry<String, List<HotspotReportItem>> group : groupByEvent(selected).entrySet()) {
+        for (Map.Entry<String, List<HotspotReportItem>> group : groupByEvent(freshSelected).entrySet()) {
             List<HotspotReportItem> members = group.getValue();
             HotspotReportItem rep = pickRepresentative(members);
             List<HotspotReportItem> relatedMembers = distinctFacts(members, rep);
@@ -97,13 +101,43 @@ public class HotspotDailyReportService {
             }
             MemoryStory previous = rep.getStoryId() == null ? null
                     : memory.stories().get(rep.getStoryId());
-            boolean official = rep.isFirstParty() || rep.getSourceTier() == Tier.T1;
+            int repPriority = representativePriority(rep);
+            boolean official = repPriority < 3;
             int participantCount = sources.size();
             double importance = scoreOf(rep) + 5d * Math.log(1d + participantCount) / Math.log(2d)
                     + (official ? 5d : 0d) - (previous != null ? 6d : 0d);
+            String category = rep.getCategory();
+            List<String> tags = stringList(rep.getTags());
+            boolean release = false;
+            String leadCategory = industry.releaseLeadCategory();
+            String releaseCategory = industry.releaseCategory();
+            String releaseTag = industry.releaseTag();
+            if (leadCategory != null && releaseCategory != null && releaseTag != null
+                    && leadCategory.equals(category) && previous == null) {
+                boolean releaseFact = false;
+                int officialReleasePriority = 3;
+                for (HotspotReportItem member : members) {
+                    if (industry.isRelease(member.getCategory(), member.getTags())) {
+                        releaseFact = true;
+                        officialReleasePriority = Math.min(officialReleasePriority,
+                                representativePriority(member));
+                    }
+                }
+                if (releaseFact || officialReleasePriority < 3) {
+                    release = true;
+                    category = releaseCategory;
+                    if (!tags.contains(releaseTag)) {
+                        List<String> aligned = new ArrayList<>();
+                        aligned.add(releaseTag);
+                        aligned.addAll(tags);
+                        tags = aligned;
+                    }
+                    official = Math.min(repPriority, officialReleasePriority) < 3;
+                }
+            }
             raw.add(new DailyItem(rep, relatedMembers, participantCount, official,
                     previous == null ? null : previous.key(), importance,
-                    rep.getCategory(), stringList(rep.getTags()), sectionOf(rep.getCategory())));
+                    category, tags, sectionOf(category), release));
         }
         raw.sort(Comparator.comparingDouble(DailyItem::importance).reversed()
                 .thenComparing(item -> item.rep().getArticleId()));
@@ -149,7 +183,8 @@ public class HotspotDailyReportService {
         List<Map<String, Object>> pickMaps = picks.stream()
                 .map(item -> entryMap(new DailyItem(item, List.of(), 1,
                         item.isFirstParty() || item.getSourceTier() == Tier.T1, null, 0d,
-                        item.getCategory(), stringList(item.getTags()), sectionOf(item.getCategory())), false))
+                        item.getCategory(), stringList(item.getTags()), sectionOf(item.getCategory()),
+                        false), false))
                 .toList();
         Map<String, Object> lead = new LinkedHashMap<>();
         if (main.isEmpty()) {
@@ -175,11 +210,16 @@ public class HotspotDailyReportService {
         metrics.put("totalEvents", main.size());
         metrics.put("sourcesCount", metricSources.size());
         metrics.put("firstPartyEvents", main.stream().filter(DailyItem::official).count());
+        metrics.put("modelsReleased", main.stream()
+                .filter(item -> (item.release()
+                        || industry.isRelease(item.category(), item.tags()))
+                        && item.followUpKey() == null && item.official())
+                .count());
         Map<String, Object> stats = new LinkedHashMap<>();
         stats.put("judgedReports", judged);
         stats.put("selectedReports", selected.size());
         stats.put("facts", raw.size());
-        stats.put("repeatsSuppressed", selected.size() - raw.size());
+        stats.put("repeatsSuppressed", freshSelected.size() - raw.size());
         stats.put("events", raw.size());
         Map<String, Object> generator = new LinkedHashMap<>();
         generator.put("version", "rule-v1");
@@ -344,11 +384,19 @@ public class HotspotDailyReportService {
     }
 
     private List<SectionDef> sectionDefs() {
+        List<HotspotIndustryPack.SectionDef> sections = industry.sections();
+        if (sections != null && !sections.isEmpty()) {
+            return sections.stream()
+                    .map(section -> new SectionDef(section.key(), section.label()))
+                    .toList();
+        }
         Map<String, SectionDef> seen = new LinkedHashMap<>();
-        for (HotspotIndustryPack.Category category : industry.getCategories()) {
-            String label = category.getSection() == null || category.getSection().isBlank()
-                    ? "行业动态" : category.getSection();
-            seen.putIfAbsent(label, new SectionDef(category.getKey(), label));
+        if (industry.getCategories() != null) {
+            for (HotspotIndustryPack.Category category : industry.getCategories()) {
+                String label = category.getSection() == null || category.getSection().isBlank()
+                        ? "行业动态" : category.getSection();
+                seen.putIfAbsent(label, new SectionDef(category.getKey(), label));
+            }
         }
         if (seen.isEmpty()) {
             return List.of(new SectionDef("industry", "行业动态"));
@@ -357,6 +405,10 @@ public class HotspotDailyReportService {
     }
 
     private String sectionOf(String categoryKey) {
+        String key = industry.sectionKeyOf(categoryKey);
+        if (key != null) {
+            return key;
+        }
         HotspotIndustryPack.Category category = industry.category(categoryKey);
         List<SectionDef> defs = sectionDefs();
         String label = category == null ? null : category.getSection();
@@ -391,6 +443,9 @@ public class HotspotDailyReportService {
         map.put("role", roleOf(rep.getSourceKind(), item.official()));
         map.put("score", rep.getScore() == null ? null : rep.getScore().doubleValue());
         map.put("publishedAt", timeOf(rep) == null ? null : timeOf(rep).toString());
+        if (item.release()) {
+            map.put("release", true);
+        }
         if (detailed) {
             map.put("sources", item.sources());
             if (!item.related().isEmpty()) {
@@ -398,7 +453,7 @@ public class HotspotDailyReportService {
                         .map(related -> entryMap(new DailyItem(related, List.of(), 1,
                                 related.isFirstParty() || related.getSourceTier() == Tier.T1,
                                 null, 0d, related.getCategory(), List.of(),
-                                sectionOf(related.getCategory())), false))
+                                sectionOf(related.getCategory()), false), false))
                         .toList());
             }
             if (item.followUpKey() != null) {
@@ -464,27 +519,21 @@ public class HotspotDailyReportService {
 
     public static HotspotReportItem pickRepresentative(List<HotspotReportItem> rows) {
         return rows.stream()
-                .sorted(Comparator.comparing((HotspotReportItem row) -> !row.isSelected())
-                        .thenComparingInt(row -> tierOrder(row.getSourceTier()))
-                        .thenComparing(row -> !row.isFirstParty())
+                .sorted(Comparator.comparingInt(
+                                (HotspotReportItem row) -> representativePriority(row))
+                        .thenComparingInt(row -> "full".equalsIgnoreCase(row.getBodyMode()) ? 0 : 1)
                         .thenComparing(Comparator.comparing(
                                 (HotspotReportItem row) -> row.getScore() == null
-                                        ? -1d : row.getScore().doubleValue()).reversed())
+                                        ? 0d : row.getScore().doubleValue()).reversed())
                         .thenComparing(HotspotDailyReportService::timeOf)
                         .thenComparing(HotspotReportItem::getArticleId))
                 .findFirst().orElseThrow();
     }
 
-    private static int tierOrder(Tier tier) {
-        if (tier == null) {
-            return 3;
-        }
-        return switch (tier) {
-            case T1 -> 0;
-            case T1_5 -> 1;
-            case T2 -> 2;
-            case EXCLUDE_MP -> 3;
-        };
+    private static int representativePriority(HotspotReportItem row) {
+        return HotspotRepresentative.priority(
+                row.getSourceTier() == null ? null : row.getSourceTier().name(),
+                row.getPublisherRole(), row.getOwnerEntityId(), row.getFactSubject());
     }
 
     private static double scoreOf(HotspotReportItem item) {
@@ -538,7 +587,7 @@ public class HotspotDailyReportService {
     private record DailyItem(HotspotReportItem rep, List<HotspotReportItem> related,
                              int sources, boolean official, String followUpKey,
                              double importance, String category, List<String> tags,
-                             String sectionKey) {
+                             String sectionKey, boolean release) {
     }
 
     private record SectionDef(String key, String label) {

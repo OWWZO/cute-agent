@@ -127,6 +127,19 @@ public class ActiveEditorialIndex implements HotspotEditorialIndexPort {
         }
     }
 
+    @Override
+    public void invalidateFact(long factId) {
+        facts.remove(factId);
+        stories.entrySet().removeIf(entry -> entry.getValue().getCoreFactId() == factId);
+        loaded = false;
+    }
+
+    @Override
+    public void invalidateStory(long storyId) {
+        stories.remove(storyId);
+        loaded = false;
+    }
+
     private void recomputeStory(long storyId) {
         if (storyId <= 0) {
             return;
@@ -143,6 +156,7 @@ public class ActiveEditorialIndex implements HotspotEditorialIndexPort {
         stories.put(storyId, StoryCandidate.builder()
                 .storyId(storyId)
                 .coreFactId(core.getFactId())
+                .evidenceVersion(core.getEvidenceVersion())
                 .coreSignature(core.getSignature())
                 .centroid(core.getCentroid())
                 .repVecs(core.getRepVecs())
@@ -184,6 +198,7 @@ public class ActiveEditorialIndex implements HotspotEditorialIndexPort {
             nextStories.put(story.getId(), StoryCandidate.builder()
                     .storyId(story.getId())
                     .coreFactId(core.getFactId())
+                    .evidenceVersion(core.getEvidenceVersion())
                     .coreSignature(core.getSignature())
                     .centroid(core.getCentroid())
                     .repVecs(core.getRepVecs())
@@ -256,7 +271,9 @@ public class ActiveEditorialIndex implements HotspotEditorialIndexPort {
             Source memberSource = publications.findSource(article.getSourceId()).orElse(null);
             firstParty |= memberSource != null && memberSource.getTier() == Tier.T1;
             selected |= publication.isPresent() && publication.get().isSelected();
-            dateOnly &= article.getPublishedAt() != null && article.getPublicationTime() == null;
+            dateOnly &= article.getPublishedAt() != null
+                    && article.getPublicationTime() != null
+                    && !article.getPublicationTime().contains("T");
         }
         if (signatures.isEmpty()) {
             return null;
@@ -273,6 +290,7 @@ public class ActiveEditorialIndex implements HotspotEditorialIndexPort {
         return IndexedFact.builder()
                 .factId(fact.id())
                 .storyId(fact.storyId() == null ? 0L : fact.storyId())
+                .evidenceVersion(1 + sources.size() + (firstParty ? 1 : 0))
                 .factTitle(fact.title())
                 .signature(primary)
                 .repSigs(repSigs)
@@ -286,6 +304,57 @@ public class ActiveEditorialIndex implements HotspotEditorialIndexPort {
                 .dateOnly(dateOnly)
                 .selected(selected)
                 .build();
+    }
+
+    @Override
+    public GroupingPolicy.PreFilterSets preFilterSets(Instant now) {
+        long cutoff7d = now.minus(Duration.ofDays(7)).toEpochMilli();
+        long cutoff14d = now.minus(Duration.ofDays(14)).toEpochMilli();
+        Set<String> entities = new LinkedHashSet<>();
+        Set<String> proper = new LinkedHashSet<>();
+        Set<String> slots = new LinkedHashSet<>();
+        Map<String, Integer> zhCounts = new HashMap<>();
+        for (IndexedFact fact : facts.values()) {
+            if (fact.getMaxMs() != null && fact.getMaxMs() < cutoff14d) {
+                continue;
+            }
+            boolean in7d = fact.getMaxMs() == null || fact.getMaxMs() >= cutoff7d;
+            for (CanonicalSignature sig : GroupingPolicy.repSignatures(fact)) {
+                if (sig == null) {
+                    continue;
+                }
+                if (sig.getEntities() != null) {
+                    entities.addAll(sig.getEntities());
+                }
+                if (sig.getSlotTokens() != null) {
+                    for (String token : sig.getSlotTokens()) {
+                        if (token.startsWith("PV:") || token.startsWith("P:")
+                                || token.startsWith("A:") || token.startsWith("B:")) {
+                            slots.add(token);
+                        }
+                    }
+                }
+                if (!in7d) {
+                    continue;
+                }
+                if (sig.getRawProper() != null) {
+                    proper.addAll(sig.getRawProper());
+                }
+                if (sig.getTitleZh() != null) {
+                    for (String bigram : sig.getTitleZh()) {
+                        zhCounts.merge(bigram, 1, Integer::sum);
+                    }
+                }
+            }
+        }
+        Set<String> discZh = new LinkedHashSet<>();
+        for (Map.Entry<String, Integer> entry : zhCounts.entrySet()) {
+            if (entry.getValue() <= 25) {
+                discZh.add(entry.getKey());
+            }
+        }
+        return new GroupingPolicy.PreFilterSets(Set.copyOf(entities), Set.copyOf(proper),
+                Set.copyOf(slots), Set.copyOf(discZh));
     }
 
     private CanonicalSignature signatureOf(Article article, FactRecord fact, String role) {
@@ -327,8 +396,7 @@ public class ActiveEditorialIndex implements HotspotEditorialIndexPort {
                         .build())
                 .publishedAt(article.getPublishedAt())
                 .discoveredAt(article.getDiscoveredAt())
-                .publicationTime(article.getPublicationTime() == null ? null
-                        : article.getPublicationTime().toString())
+                .publicationTime(article.getPublicationTime())
                 .xPost(xPost)
                 .build();
         GroupingPack pack = industry == null ? GroupingPack.empty() : industry.getGroupingPack();

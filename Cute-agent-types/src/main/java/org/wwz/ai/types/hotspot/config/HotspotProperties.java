@@ -15,6 +15,7 @@ public class HotspotProperties {
 
     private String siteUrl = "http://127.0.0.1:3000";
     private String siteName = "AI热点";
+    private String subject = "AI";
     private String ingestToken = "";
     private String feedbackHashSecret = "";
     private int ingestRateLimitPerMinute = 10;
@@ -32,6 +33,7 @@ public class HotspotProperties {
     private DiscoveryPush discoveryPush = new DiscoveryPush();
     private Embedding embedding = new Embedding();
     private boolean reviewAnalysis = false;
+    private boolean xPostIsFullText = true;
     private List<String> mcpAllowedHosts = new ArrayList<>(List.of("localhost", "127.0.0.1"));
 
     @Data

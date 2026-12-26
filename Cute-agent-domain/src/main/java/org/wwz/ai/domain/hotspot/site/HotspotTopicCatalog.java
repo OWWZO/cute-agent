@@ -74,6 +74,57 @@ public final class HotspotTopicCatalog {
             Map.entry("unitree", List.of("宇树", "Unitree")),
             Map.entry("manus", List.of("Manus")));
 
+    private static final Map<String, List<String>> ENTITY_ORG_NAMES = Map.ofEntries(
+            Map.entry("thinking-machines", List.of("Thinking Machines Lab", "Thinking Machines")),
+            Map.entry("openai", List.of("OpenAI")),
+            Map.entry("anthropic", List.of("Anthropic")),
+            Map.entry("google", List.of("Google DeepMind", "Google Research", "Google", "DeepMind", "谷歌")),
+            Map.entry("deepseek", List.of("DeepSeek", "深度求索")),
+            Map.entry("qwen", List.of("通义千问", "通义实验室", "阿里巴巴", "阿里云", "阿里",
+                    "Qwen Team", "Qwen", "Alibaba")),
+            Map.entry("kimi", List.of("Moonshot AI", "月之暗面", "Kimi")),
+            Map.entry("minimax", List.of("MiniMax", "稀宇科技")),
+            Map.entry("zhipu", List.of("智谱AI", "智谱", "Zhipu AI", "Z.ai")),
+            Map.entry("xai", List.of("SpaceX Super Intelligence", "SpaceXAI", "SpaceXSI", "xAI")),
+            Map.entry("meta", List.of("Meta Superintelligence Labs", "Meta AI", "Meta")),
+            Map.entry("microsoft", List.of("Microsoft Research", "Microsoft AI", "Microsoft", "微软")),
+            Map.entry("nvidia", List.of("NVIDIA", "英伟达")),
+            Map.entry("hugging-face", List.of("Hugging Face", "HuggingFace")),
+            Map.entry("cursor", List.of("Cursor")),
+            Map.entry("openrouter", List.of("OpenRouter")),
+            Map.entry("ant-group", List.of("蚂蚁集团", "蚂蚁百灵", "Ant Group", "Ant Ling", "inclusionAI")),
+            Map.entry("tencent", List.of("腾讯", "腾讯混元", "腾讯混元团队", "Tencent",
+                    "Tencent Hunyuan", "Tencent-Hunyuan")),
+            Map.entry("bytedance", List.of("字节跳动", "ByteDance", "ByteDance Seed", "字节 Seed")),
+            Map.entry("baidu", List.of("百度", "百度集团", "Baidu", "Baidu Inc.")),
+            Map.entry("stepfun", List.of("阶跃星辰", "StepFun")),
+            Map.entry("openbmb", List.of("面壁智能", "OpenBMB", "北京面壁智能科技股份有限公司")),
+            Map.entry("xiaomi", List.of("小米", "Xiaomi", "Xiaomi MiMo", "小米 MiMo")),
+            Map.entry("kling", List.of("可灵AI", "可灵", "Kling AI", "Kling", "快手", "Kuaishou")),
+            Map.entry("meituan", List.of("美团", "Meituan", "Meituan LongCat", "美团 LongCat")),
+            Map.entry("sensetime", List.of("商汤科技", "商汤", "SenseTime")),
+            Map.entry("shengshu", List.of("生数科技", "Shengshu")),
+            Map.entry("kunlun", List.of("昆仑万维", "Kunlun", "天工")),
+            Map.entry("xiaohongshu", List.of("小红书", "小红书技术团队", "REDtech")),
+            Map.entry("jingdong", List.of("京东", "京东科技", "JD.com", "JoyAI")),
+            Map.entry("mistral", List.of("Mistral AI", "Mistral")),
+            Map.entry("cohere", List.of("Cohere", "Cohere Labs")),
+            Map.entry("perplexity", List.of("Perplexity", "Perplexity AI")),
+            Map.entry("elevenlabs", List.of("ElevenLabs")),
+            Map.entry("suno", List.of("Suno", "Suno AI")),
+            Map.entry("midjourney", List.of("Midjourney")),
+            Map.entry("cognition", List.of("Cognition", "Cognition AI", "Cognition Labs")),
+            Map.entry("luma-ai", List.of("Luma AI", "Luma Labs")),
+            Map.entry("pixverse", List.of("PixVerse")),
+            Map.entry("manus", List.of("Manus", "Manus AI")),
+            Map.entry("figure-ai", List.of("Figure AI")),
+            Map.entry("physical-intelligence", List.of("Physical Intelligence")),
+            Map.entry("unitree", List.of("宇树科技", "宇树", "Unitree", "Unitree Robotics")),
+            Map.entry("safe-superintelligence", List.of("Safe Superintelligence")),
+            Map.entry("waymo", List.of("Waymo")),
+            Map.entry("amazon", List.of("Amazon", "AWS", "Amazon Web Services", "亚马逊")),
+            Map.entry("apple", List.of("Apple", "苹果")));
+
     private final List<Group> groups;
     private final List<Topic> topics;
     private final Map<String, Topic> bySlug;
@@ -264,6 +315,8 @@ public final class HotspotTopicCatalog {
                 .aliases(List.copyOf(raw.getAliases()))
                 .tags(List.copyOf(tags))
                 .names(List.copyOf(names))
+                .orgNames(raw.getEntityId() == null ? List.of()
+                        : ENTITY_ORG_NAMES.getOrDefault(raw.getEntityId(), List.of()))
                 .build();
     }
 
@@ -314,6 +367,8 @@ public final class HotspotTopicCatalog {
         List<String> tags = List.of();
         @Builder.Default
         List<String> names = List.of();
+        @Builder.Default
+        List<String> orgNames = List.of();
     }
 
     public record TopicLink(String slug, String name) {

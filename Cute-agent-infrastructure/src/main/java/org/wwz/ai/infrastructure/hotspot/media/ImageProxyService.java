@@ -6,7 +6,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.wwz.ai.domain.hotspot.publication.HotspotImageProxyPort;
 import org.wwz.ai.domain.hotspot.publication.HotspotMediaRepository;
-import org.wwz.ai.infrastructure.hotspot.source.OutboundUrlGuard;
+import org.wwz.ai.infrastructure.hotspot.source.HotspotHttpClient;
 import org.wwz.ai.types.hotspot.config.HotspotProperties;
 
 import javax.imageio.ImageIO;
@@ -17,10 +17,6 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -45,9 +41,10 @@ public class ImageProxyService implements HotspotImageProxyPort {
     private static final Map<String, Integer> WIDTHS = Map.of(
             "avatar-48", 48,
             "avatar", 96,
-            "card", 640,
-            "thumb", 320,
-            "reading", 960,
+            "card", 336,
+            "thumb", 720,
+            "reading", 1200,
+            "full", 1600,
             "image-1200", 1200);
     private static final List<String> MODES = List.of(
             "avatar-48", "avatar", "card", "thumb", "reading", "full",
@@ -57,7 +54,6 @@ public class ImageProxyService implements HotspotImageProxyPort {
     private final HotspotMediaRepository mediaRepository;
     private final UpstreamFetcher fetcher;
     private final Path cacheDir;
-    private final OutboundUrlGuard outboundGuard;
     private final AtomicLong budgetDay = new AtomicLong();
     private final AtomicLong budgetCount = new AtomicLong();
 
@@ -73,7 +69,6 @@ public class ImageProxyService implements HotspotImageProxyPort {
         this.fetcher = fetcher;
         this.cacheDir = Path.of(properties.getMedia().getCacheDir() == null
                 ? "./runtime/hotspot/media" : properties.getMedia().getCacheDir());
-        this.outboundGuard = new OutboundUrlGuard();
     }
 
     @Override
@@ -202,6 +197,9 @@ public class ImageProxyService implements HotspotImageProxyPort {
             }
             PreparedBytes rendered = render(upstream.body(), sourceType, rendition);
             writeCache(cacheKey, rendered.bytes(), rendered.contentType());
+            if (mediaRepository != null && mediaRepository.isRevoked(urlHash, Instant.now())) {
+                deleteCached(url, rendition);
+            }
         } catch (RuntimeException | IOException e) {
             log.warn("Hotspot media prepare failed for {}: {}", urlHash, e.getMessage());
         }
@@ -283,7 +281,7 @@ public class ImageProxyService implements HotspotImageProxyPort {
             throw new IOException("not a video");
         }
         Integer width = WIDTHS.get(mode);
-        if ("full".equals(mode) || width == null) {
+        if (width == null) {
             return new PreparedBytes(original, contentType);
         }
         BufferedImage image = ImageIO.read(new ByteArrayInputStream(original));
@@ -520,37 +518,21 @@ public class ImageProxyService implements HotspotImageProxyPort {
     }
 
     private static final class DefaultUpstreamFetcher implements UpstreamFetcher {
-        private final HotspotProperties properties;
-        private final OutboundUrlGuard guard = new OutboundUrlGuard();
+        private final HotspotHttpClient client;
 
         private DefaultUpstreamFetcher(HotspotProperties properties) {
-            this.properties = properties;
+            this.client = new HotspotHttpClient(properties);
         }
 
         @Override
         public FetchedMedia fetch(String url) throws IOException {
-            guard.resolve(url, java.util.Set.of());
-            HttpClient client = HttpClient.newBuilder()
-                    .followRedirects(HttpClient.Redirect.NORMAL)
-                    .connectTimeout(Duration.ofSeconds(8))
-                    .build();
-            HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                    .timeout(Duration.ofSeconds(20))
-                    .header("User-Agent", "Mozilla/5.0 (compatible; AIHotspot/1.0)")
-                    .GET()
-                    .build();
-            try {
-                HttpResponse<byte[]> response = client.send(request,
-                        HttpResponse.BodyHandlers.ofByteArray());
-                if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                    throw new IOException("upstream status " + response.statusCode());
-                }
-                String contentType = response.headers().firstValue("Content-Type").orElse(null);
-                return new FetchedMedia(response.body(), contentType);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IOException("interrupted", e);
+            HotspotHttpClient.HttpResult result = client.get(url, Map.of(
+                    "User-Agent", "Mozilla/5.0 (compatible; AIHotspot/1.0)",
+                    "Accept", "image/*,video/*;q=0.9,*/*;q=0.8"), java.util.Set.of());
+            if (result.status() < 200 || result.status() >= 300) {
+                throw new IOException("upstream status " + result.status());
             }
+            return new FetchedMedia(result.body(), result.contentType());
         }
     }
 }

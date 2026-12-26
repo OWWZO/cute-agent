@@ -25,9 +25,12 @@ import org.wwz.ai.api.hotspot.v1.HotspotV1Dtos.ReportLinks;
 import org.wwz.ai.api.hotspot.v1.HotspotV1Dtos.ReportSource;
 import org.wwz.ai.api.hotspot.v1.HotspotV1Dtos.SourceName;
 import org.wwz.ai.api.hotspot.v1.HotspotV1Dtos.StoryLink;
+import org.wwz.ai.api.hotspot.v1.HotspotV1Dtos.StoryNeighborLinks;
 import org.wwz.ai.api.hotspot.v1.HotspotV1Dtos.StoryLinks;
 import org.wwz.ai.api.hotspot.v1.HotspotV1Dtos.StoryReport;
 import org.wwz.ai.api.hotspot.v1.HotspotV1Dtos.StorySource;
+import org.wwz.ai.application.hotspot.publication.HotspotReportQueryService.Availability;
+import org.wwz.ai.application.hotspot.publication.HotspotReportQueryService.LeadInfo;
 import org.wwz.ai.application.hotspot.support.HotspotJson;
 import org.wwz.ai.application.hotspot.support.HotspotTime;
 import org.wwz.ai.domain.hotspot.industry.HotspotIndustryPack;
@@ -198,44 +201,45 @@ public class HotspotV1QueryService {
         if (limit < 1 || limit > 10) {
             throw invalid("limit must be an integer from 1 to 10.");
         }
-        Optional<HotRankingRecord> ranking = repository.findLatestHotRanking();
-        if (ranking.isEmpty()) {
+        HotRankingRecord ranking = HotspotPublicRanking.current(repository, Instant.now());
+        if (ranking == null) {
             return new HotspotV1Dtos.HotTopicsResponse(1, 0, List.of());
         }
         List<HotTopic> topics = new ArrayList<>();
-        for (Object raw : asArray(ranking.get().entries())) {
+        for (Object raw : asArray(ranking.entries())) {
             if (!(raw instanceof JSONObject entry)) {
                 continue;
             }
             String representativeId = entry.getString("representativeItemId");
-            Optional<PublicItem> item = representativeId == null
-                    ? Optional.empty() : repository.findPublicItem(representativeId);
-            if (item.isEmpty()) {
-                continue;
-            }
-            PublicItem p = item.get();
             String storyPublicId = entry.getString("storyPublicId");
-            String aihot = properties.getSiteUrl() + "/hotspot/items/" + p.getArticleId();
             String storyLink = storyPublicId == null ? null
                     : properties.getSiteUrl() + "/hotspot/story/" + storyPublicId;
+            String itemLink = representativeId == null ? storyLink
+                    : properties.getSiteUrl() + "/hotspot/items/" + representativeId;
+            String originalLink = entry.getString("representativeUrl") == null
+                    ? storyLink : entry.getString("representativeUrl");
             List<String> sourceNames = HotspotJson.stringList(entry.get("sourceNames"));
-            if (sourceNames.isEmpty() && p.getSourceName() != null) {
-                sourceNames = List.of(p.getSourceName());
+            String sourceName = entry.getString("representativeSource");
+            if (sourceName == null && !sourceNames.isEmpty()) {
+                sourceName = sourceNames.get(0);
+            }
+            String latestAt = entry.getString("latestAt");
+            Instant latest = latestAt == null ? null : HotspotTime.parseInstant(latestAt);
+            if (latest == null && ranking.computedAt() != null) {
+                latest = ranking.computedAt();
             }
             topics.add(new HotTopic(
                     topics.size() + 1,
-                    p.getArticleId(),
+                    representativeId == null ? storyPublicId : representativeId,
                     storyPublicId,
-                    p.getTitle() == null ? entry.getString("title") : p.getTitle(),
-                    new SourceName(p.getSourceName()),
-                    new HotLinks(aihot, p.getUrl(), storyLink),
+                    entry.getString("title"),
+                    new SourceName(sourceName == null ? properties.getSiteName() : sourceName),
+                    new HotLinks(itemLink, originalLink, storyLink),
                     entry.getIntValue("sourceCount"),
                     entry.getIntValue("signalCount"),
                     entry.getIntValue("participantCount"),
                     sourceNames,
-                    entry.getString("latestAt") != null
-                            ? entry.getString("latestAt")
-                            : HotspotTime.format(p.getTimelineAt())));
+                    HotspotTime.format(latest)));
             if (topics.size() >= limit) {
                 break;
             }
@@ -270,22 +274,30 @@ public class HotspotV1QueryService {
     private HotspotV1Dtos.StoryResponse buildStory(long storyId) {
         Story story = repository.findStory(storyId).orElseThrow(
                 () -> notFound("No public story exists for this id."));
-        List<PublicItem> reports = repository.listStoryReports(storyId);
+        List<PublicItem> reports = HotspotStoryReads.sortedReports(
+                repository.listStoryReports(storyId));
         if (reports.isEmpty()) {
             throw notFound("No public story exists for this id.");
         }
         reports = new ArrayList<>(reports);
-        reports.sort(Comparator.comparing((PublicItem p) -> reportTime(p)).reversed()
-                .thenComparing(PublicItem::getArticleId, Comparator.reverseOrder()));
-        Instant firstAt = reports.stream().map(HotspotV1QueryService::reportTime)
+        int reportCount = reports.size();
+        List<PublicItem> primaryReports = reports.stream()
+                .filter(report -> !"mention".equals(report.getFactRole())).toList();
+        if (primaryReports.isEmpty()) {
+            throw notFound("No public story exists for this id.");
+        }
+        Instant firstAt = primaryReports.stream().map(HotspotV1QueryService::reportTime)
                 .min(Comparator.naturalOrder()).orElse(null);
-        Instant latestAt = reports.stream().map(HotspotV1QueryService::reportTime)
-                .max(Comparator.naturalOrder()).orElse(null);
+        Instant now = Instant.now();
+        HotspotStoryReads.StoryText text = HotspotStoryReads.resolveText(
+                repository, story, reports, now);
+        PublicItem latestItem = text.latest() != null ? text.latest() : text.latestAny();
+        Instant latestAt = latestItem == null ? null : reportTime(latestItem);
         Instant anchor = latestAt == null ? Instant.EPOCH
                 : (story.getLatestAt() == null ? latestAt
                 : (story.getLatestAt().isAfter(latestAt) ? story.getLatestAt() : latestAt));
-        long age = Duration.between(anchor, Instant.now()).toSeconds();
-        String status = age < 24 * 3600 ? "active" : age < 72 * 3600 ? "watching" : "settled";
+        long age = Duration.between(anchor, now).toSeconds();
+        String status = age < 72 * 3600 ? "active" : "settled";
         Set<String> sourceIds = new LinkedHashSet<>();
         List<StoryReport> reportViews = new ArrayList<>();
         for (PublicItem p : reports) {
@@ -298,30 +310,36 @@ public class HotspotV1QueryService {
                     p.getTitle(),
                     p.getSummary(),
                     new StorySource(p.getSourceId(), p.getSourceName(),
-                            p.isFirstParty() || "T1".equalsIgnoreCase(p.getSourceTier())),
+                            "T1".equalsIgnoreCase(p.getSourceTier())),
                     HotspotTime.format(reportTime(p)),
                     new ItemLinks(aihot, p.getUrl())));
         }
+        if (reportViews.size() > 50) {
+            reportViews = new ArrayList<>(reportViews.subList(0, 50));
+        }
         List<StoryLink> storyline = new ArrayList<>();
         List<StoryLink> related = new ArrayList<>();
-        for (StoryLinkRecord link : repository.listStoryLinks(storyId)) {
+        for (StoryLinkRecord link : repository.listVisibleStoryLinks(storyId, now)) {
             StoryLink view = new StoryLink(link.otherPublicId(), link.otherTitle(),
-                    link.relation());
+                    link.relation(), new StoryNeighborLinks(
+                            properties.getSiteUrl() + "/hotspot/story/" + link.otherPublicId(),
+                            properties.getSiteUrl() + "/api/hotspot/v1/stories/"
+                                    + link.otherPublicId()));
             if ("storyline".equals(link.relation())) {
                 storyline.add(view);
             } else {
                 related.add(view);
             }
         }
-        String latestTitle = reports.get(0).getTitle();
-        String digest = story.getDigest() == null || story.getDigest().isBlank()
-                ? story.getSummary() : story.getDigest();
+        String latestTitle = latestItem == null
+                ? primaryReports.get(0).getTitle() : latestItem.getTitle();
+        String digest = text.digest();
         return new HotspotV1Dtos.StoryResponse(1, new HotspotV1Dtos.Story(
                 story.getPublicId(),
                 story.getTitle(),
                 status,
                 sourceIds.size(),
-                reportViews.size(),
+                reportCount,
                 HotspotTime.format(firstAt),
                 HotspotTime.format(latestAt),
                 latestTitle,
@@ -338,16 +356,27 @@ public class HotspotV1QueryService {
             throw invalid("limit must be an integer from 1 to 180.");
         }
         List<Report> reports = repository.listReports(ReportKind.DAILY, limit);
-        Map<String, Optional<PublicItem>> cache = new HashMap<>();
+        Instant now = Instant.now();
+        Set<String> gone = HotspotReportQueryService.unavailableHeadlineIds(
+                repository, properties, reports, ReportKind.DAILY, now);
         List<DailyIndexItem> items = new ArrayList<>();
         for (Report report : reports) {
             JSONObject content = HotspotJson.payload(report.getContent());
-            Lead lead = resolveLead(content, cache);
+            LeadInfo lead = HotspotReportQueryService.issueLead(
+                    content, ReportKind.DAILY, gone, properties);
+            String paragraph = lead == null ? null : lead.leadParagraph();
+            if (lead != null && lead.itemId() != null && paragraph == null
+                    && (HotspotReportQueryService.nonBlank(content.getString("leadItemId")) != null
+                    || HotspotReportQueryService.writtenLeadId(content, ReportKind.DAILY,
+                    HotspotReportQueryService.entriesOf(content, ReportKind.DAILY),
+                    properties) != null)) {
+                paragraph = citationSummaryById(content, lead.itemId());
+            }
             String aihot = reportUrl(ReportKind.DAILY, report.getKey());
             items.add(new DailyIndexItem(report.getKey(),
                     HotspotTime.format(report.getGeneratedAt()),
                     lead == null ? null : lead.title(),
-                    lead == null ? null : lead.paragraph(),
+                    paragraph,
                     new ReportLinks(aihot),
                     new Attribution(properties.getSiteName(), aihot)));
         }
@@ -371,10 +400,20 @@ public class HotspotV1QueryService {
 
     private HotspotV1Dtos.DailyResponse dailyResponse(Report report) {
         JSONObject content = HotspotJson.payload(report.getContent());
-        Map<String, Optional<PublicItem>> cache = new HashMap<>();
+        Instant now = Instant.now();
+        Map<String, Availability> avail = HotspotReportQueryService.issueAvailability(
+                repository, content, now);
+        Set<String> gone = HotspotReportQueryService.goneIn(avail);
         String aihot = reportUrl(ReportKind.DAILY, report.getKey());
         ReportLinks links = new ReportLinks(aihot);
         Attribution attribution = new Attribution(properties.getSiteName(), aihot);
+        List<JSONObject> entries = new ArrayList<>();
+        for (Object rawSection : asArray(content.get("sections"))) {
+            if (rawSection instanceof JSONObject section) {
+                entries.addAll(HotspotReportQueryService.objectList(section.get("items")));
+            }
+        }
+        List<JSONObject> picks = HotspotReportQueryService.objectList(content.get("picks"));
         List<DailySection> sections = new ArrayList<>();
         for (Object rawSection : asArray(content.get("sections"))) {
             if (!(rawSection instanceof JSONObject section)) {
@@ -382,46 +421,60 @@ public class HotspotV1QueryService {
             }
             List<DailyItem> items = new ArrayList<>();
             for (Object rawItem : asArray(section.get("items"))) {
-                if (rawItem instanceof JSONObject entry) {
-                    DailyItem mapped = dailyItem(entry, cache);
-                    if (mapped != null) {
-                        items.add(mapped);
-                    }
+                if (rawItem instanceof JSONObject entry
+                        && HotspotReportQueryService.stillPublic(entry, avail)) {
+                    items.add(dailyItem(entry, avail, aihot));
                 }
             }
-            if (!items.isEmpty()) {
-                sections.add(new DailySection(section.getString("label"), items));
-            }
+            sections.add(new DailySection(
+                    section.getString("label") == null ? "" : section.getString("label"),
+                    items));
         }
         List<DailyFlash> flashes = new ArrayList<>();
         for (Object rawFlash : asArray(content.get("flashes"))) {
-            if (rawFlash instanceof JSONObject entry) {
-                DailyFlash mapped = dailyFlash(entry, cache);
-                if (mapped != null) {
-                    flashes.add(mapped);
-                }
+            if (rawFlash instanceof JSONObject entry
+                    && HotspotReportQueryService.stillPublic(entry, avail)) {
+                flashes.add(dailyFlash(entry, avail, report, aihot));
             }
+        }
+        JSONObject writtenLead = content.getJSONObject("lead");
+        LeadInfo lead = writtenLead != null
+                || HotspotReportQueryService.nonBlank(content.getString("leadItemId")) != null
+                ? HotspotReportQueryService.issueLead(content, ReportKind.DAILY, gone,
+                properties)
+                : null;
+        List<String> highlightIds = HotspotReportQueryService.idList(
+                content.get("highlights"));
+        List<String> named = highlightIds.isEmpty()
+                ? entries.stream().limit(3)
+                .map(row -> row.getString("itemId")).toList()
+                : highlightIds;
+        List<JSONObject> highlightable = new ArrayList<>(entries);
+        highlightable.addAll(picks);
+        List<JSONObject> highlightRows = new ArrayList<>();
+        for (String id : named) {
+            JSONObject row = findById(highlightable, id);
+            if (row != null && (lead == null || !id.equals(lead.itemId()))) {
+                highlightRows.add(row);
+            }
+        }
+        if (highlightRows.size() > 3) {
+            highlightRows = new ArrayList<>(highlightRows.subList(0, 3));
         }
         List<DailyItem> highlights = new ArrayList<>();
-        for (Object raw : asArray(content.get("highlights"))) {
-            String id = raw instanceof JSONObject entry ? entry.getString("itemId")
-                    : raw == null ? null : String.valueOf(raw);
-            if (id == null || id.isBlank()) {
-                continue;
-            }
-            Optional<PublicItem> current = publicItem(id, cache);
-            if (current.isPresent()) {
-                highlights.add(dailyItemFromItem(current.get()));
+        for (JSONObject row : highlightRows) {
+            if (HotspotReportQueryService.stillPublic(row, avail)) {
+                highlights.add(dailyItem(row, avail, aihot));
             }
         }
-        Lead lead = resolveLead(content, cache);
         return new HotspotV1Dtos.DailyResponse(1, new DailyReport(
                 report.getKey(),
                 HotspotTime.format(report.getGeneratedAt()),
                 HotspotTime.format(report.getWindowStart()),
                 HotspotTime.format(report.getWindowEnd()),
                 links, attribution,
-                lead == null ? null : new DailyLead(lead.title(), lead.paragraph()),
+                lead == null ? null : new DailyLead(lead.title(),
+                        lead.leadParagraph() == null ? "" : lead.leadParagraph()),
                 sections, flashes, highlights));
     }
 
@@ -438,29 +491,25 @@ public class HotspotV1QueryService {
             throw invalid("limit must be an integer from 1 to 60.");
         }
         List<Report> reports = repository.listReports(kind, limit);
-        Map<String, Optional<PublicItem>> cache = new HashMap<>();
+        Instant now = Instant.now();
+        Set<String> gone = HotspotReportQueryService.unavailableHeadlineIds(
+                repository, properties, reports, kind, now);
         List<PeriodIndexItem> items = new ArrayList<>();
         for (Report report : reports) {
             JSONObject content = HotspotJson.payload(report.getContent());
             String aihot = reportUrl(kind, report.getKey());
-            String headline = resolvePeriodHeadline(content, cache);
-            String start = content.getString("periodStart");
-            String end = content.getString("periodEnd");
-            if (start == null || end == null) {
-                ReportCalendar.DateRange range = kind == ReportKind.WEEKLY
-                        ? ReportCalendar.isoWeekRange(report.getKey())
-                        : ReportCalendar.monthRange(report.getKey());
-                if (range != null) {
-                    start = range.start();
-                    end = range.end();
-                }
-            }
+            LeadInfo lead = HotspotReportQueryService.issueLead(
+                    content, kind, gone, properties);
+            ReportCalendar.DateRange range = kind == ReportKind.WEEKLY
+                    ? ReportCalendar.isoWeekRange(report.getKey())
+                    : ReportCalendar.monthRange(report.getKey());
             items.add(new PeriodIndexItem(
                     kind == ReportKind.WEEKLY ? report.getKey() : null,
                     kind == ReportKind.MONTHLY ? report.getKey() : null,
-                    start, end,
+                    range == null ? null : range.start(),
+                    range == null ? null : range.end(),
                     HotspotTime.format(report.getGeneratedAt()),
-                    headline,
+                    lead == null ? null : lead.title(),
                     new ReportLinks(aihot),
                     new Attribution(properties.getSiteName(), aihot)));
         }
@@ -499,19 +548,14 @@ public class HotspotV1QueryService {
 
     private HotspotV1Dtos.PeriodResponse periodResponse(ReportKind kind, Report report) {
         JSONObject content = HotspotJson.payload(report.getContent());
-        Map<String, Optional<PublicItem>> cache = new HashMap<>();
+        Instant now = Instant.now();
+        Map<String, Availability> avail = HotspotReportQueryService.issueAvailability(
+                repository, content, now);
+        Set<String> gone = HotspotReportQueryService.goneIn(avail);
         String aihot = reportUrl(kind, report.getKey());
-        String start = content.getString("periodStart");
-        String end = content.getString("periodEnd");
-        if (start == null || end == null) {
-            ReportCalendar.DateRange range = kind == ReportKind.WEEKLY
-                    ? ReportCalendar.isoWeekRange(report.getKey())
-                    : ReportCalendar.monthRange(report.getKey());
-            if (range != null) {
-                start = range.start();
-                end = range.end();
-            }
-        }
+        ReportCalendar.DateRange range = kind == ReportKind.WEEKLY
+                ? ReportCalendar.isoWeekRange(report.getKey())
+                : ReportCalendar.monthRange(report.getKey());
         List<PeriodSection> sections = new ArrayList<>();
         for (Object rawTheme : asArray(content.get("themes"))) {
             if (!(rawTheme instanceof JSONObject theme)) {
@@ -519,11 +563,9 @@ public class HotspotV1QueryService {
             }
             List<PeriodItem> items = new ArrayList<>();
             for (Object rawItem : asArray(theme.get("storyRefs"))) {
-                if (rawItem instanceof JSONObject entry) {
-                    PeriodItem mapped = periodItem(entry, cache);
-                    if (mapped != null) {
-                        items.add(mapped);
-                    }
+                if (rawItem instanceof JSONObject entry
+                        && HotspotReportQueryService.stillPublic(entry, avail)) {
+                    items.add(periodItem(entry, avail, aihot));
                 }
             }
             if (!items.isEmpty()) {
@@ -531,152 +573,104 @@ public class HotspotV1QueryService {
                 if (label == null) {
                     label = theme.getString("label");
                 }
-                sections.add(new PeriodSection(label, theme.getString("summary"), items));
+                sections.add(new PeriodSection(label == null ? "" : label,
+                        HotspotReportQueryService.sectionSummary(theme, avail), items));
             }
         }
-        String headline = resolvePeriodHeadline(content, cache);
+        LeadInfo lead = HotspotReportQueryService.issueLead(content, kind, gone, properties);
         return new HotspotV1Dtos.PeriodResponse(1, new PeriodReport(
                 kind == ReportKind.WEEKLY ? report.getKey() : null,
                 kind == ReportKind.MONTHLY ? report.getKey() : null,
-                start, end,
+                range == null ? null : range.start(),
+                range == null ? null : range.end(),
                 HotspotTime.format(report.getGeneratedAt()),
                 HotspotTime.format(report.getWindowStart()),
                 HotspotTime.format(report.getWindowEnd()),
                 new ReportLinks(aihot),
                 new Attribution(properties.getSiteName(), aihot),
-                headline,
-                content.getString("overview"),
+                lead == null ? null : lead.title(),
+                HotspotReportQueryService.periodOverview(content, kind, gone, properties),
                 sections));
     }
 
-    private DailyItem dailyItem(JSONObject entry, Map<String, Optional<PublicItem>> cache) {
-        String id = entry.getString("itemId");
+    private DailyItem dailyItem(JSONObject entry, Map<String, Availability> avail,
+                                String reportUrl) {
+        String id = HotspotReportQueryService.nonBlank(entry.getString("itemId"));
+        Availability availability = id == null ? null : avail.get(id);
+        String aihot = id == null ? null : properties.getSiteUrl() + "/hotspot/items/" + id;
+        String summary = HotspotReportQueryService.citationSummary(entry, availability);
+        String sourceName = HotspotReportQueryService.citationSourceName(entry, availability);
+        String original = HotspotReportQueryService.citationSourceUrl(entry);
+        return new DailyItem(id,
+                HotspotReportQueryService.rawTitle(entry),
+                summary == null ? "" : summary,
+                new ReportSource(HotspotReportQueryService.citationSourceId(entry, availability),
+                        sourceName == null ? "" : sourceName),
+                new ItemLinks(aihot, original == null ? "" : original),
+                new Attribution(properties.getSiteName(),
+                        aihot == null ? reportUrl : aihot));
+    }
+
+    private DailyFlash dailyFlash(JSONObject entry, Map<String, Availability> avail,
+                                  Report report, String reportUrl) {
+        String id = HotspotReportQueryService.nonBlank(entry.getString("itemId"));
+        Availability availability = id == null ? null : avail.get(id);
+        String aihot = id == null ? null : properties.getSiteUrl() + "/hotspot/items/" + id;
+        String sourceName = HotspotReportQueryService.citationSourceName(entry, availability);
+        String original = HotspotReportQueryService.citationSourceUrl(entry);
+        Instant published = HotspotReportQueryService.citationPublishedAt(entry, availability);
+        if (published == null) {
+            published = report.getGeneratedAt();
+        }
+        return new DailyFlash(id,
+                HotspotReportQueryService.rawTitle(entry),
+                new ReportSource(HotspotReportQueryService.citationSourceId(entry, availability),
+                        sourceName == null ? "" : sourceName),
+                new ItemLinks(aihot, original == null ? "" : original),
+                HotspotTime.format(published),
+                new Attribution(properties.getSiteName(),
+                        aihot == null ? reportUrl : aihot));
+    }
+
+    private PeriodItem periodItem(JSONObject entry, Map<String, Availability> avail,
+                                  String reportUrl) {
+        String id = HotspotReportQueryService.nonBlank(entry.getString("itemId"));
+        Availability availability = id == null ? null : avail.get(id);
+        String aihot = id == null ? null : properties.getSiteUrl() + "/hotspot/items/" + id;
+        String summary = HotspotReportQueryService.citationSummary(entry, availability);
+        String sourceName = HotspotReportQueryService.citationSourceName(entry, availability);
+        String original = HotspotReportQueryService.citationSourceUrl(entry);
+        return new PeriodItem(id,
+                HotspotReportQueryService.rawTitle(entry),
+                summary == null ? "" : summary,
+                new ReportSource(HotspotReportQueryService.citationSourceId(entry, availability),
+                        sourceName == null ? "" : sourceName),
+                new ItemLinks(aihot, original == null ? "" : original),
+                HotspotTime.format(HotspotReportQueryService.citationPublishedAt(
+                        entry, availability)),
+                new Attribution(properties.getSiteName(),
+                        aihot == null ? reportUrl : aihot));
+    }
+
+    private static JSONObject findById(List<JSONObject> rows, String id) {
         if (id == null || id.isBlank()) {
             return null;
         }
-        Optional<PublicItem> current = publicItem(id, cache);
-        return current.map(this::dailyItemFromItem).orElse(null);
-    }
-
-    private DailyItem dailyItemFromItem(PublicItem p) {
-        String aihot = properties.getSiteUrl() + "/hotspot/items/" + p.getArticleId();
-        return new DailyItem(p.getArticleId(), p.getTitle(), p.getSummary(),
-                new ReportSource(p.getSourceId(), p.getSourceName()),
-                new ItemLinks(aihot, p.getUrl()),
-                new Attribution(properties.getSiteName(), aihot));
-    }
-
-    private DailyFlash dailyFlash(JSONObject entry, Map<String, Optional<PublicItem>> cache) {
-        String id = entry.getString("itemId");
-        if (id == null || id.isBlank()) {
-            return null;
-        }
-        Optional<PublicItem> current = publicItem(id, cache);
-        if (current.isEmpty()) {
-            return null;
-        }
-        PublicItem p = current.get();
-        String aihot = properties.getSiteUrl() + "/hotspot/items/" + p.getArticleId();
-        Instant at = p.getPublishedAt() != null ? p.getPublishedAt() : p.getDiscoveredAt();
-        return new DailyFlash(p.getArticleId(), p.getTitle(),
-                new ReportSource(p.getSourceId(), p.getSourceName()),
-                new ItemLinks(aihot, p.getUrl()),
-                HotspotTime.format(at),
-                new Attribution(properties.getSiteName(), aihot));
-    }
-
-    private PeriodItem periodItem(JSONObject entry, Map<String, Optional<PublicItem>> cache) {
-        String id = entry.getString("itemId");
-        if (id == null || id.isBlank()) {
-            return null;
-        }
-        Optional<PublicItem> current = publicItem(id, cache);
-        if (current.isEmpty()) {
-            return null;
-        }
-        PublicItem p = current.get();
-        String aihot = properties.getSiteUrl() + "/hotspot/items/" + p.getArticleId();
-        return new PeriodItem(p.getArticleId(), p.getTitle(), p.getSummary(),
-                new ReportSource(p.getSourceId(), p.getSourceName()),
-                new ItemLinks(aihot, p.getUrl()),
-                HotspotTime.format(reportTime(p)),
-                new Attribution(properties.getSiteName(), aihot));
-    }
-
-    private Lead resolveLead(JSONObject content, Map<String, Optional<PublicItem>> cache) {
-        String leadId = content.getString("leadItemId");
-        JSONObject written = content.getJSONObject("lead");
-        if (leadId != null && !leadId.isBlank()) {
-            Optional<PublicItem> current = publicItem(leadId, cache);
-            if (current.isPresent()) {
-                PublicItem p = current.get();
-                String paragraph = written != null && written.getString("leadParagraph") != null
-                        ? written.getString("leadParagraph") : p.getSummary();
-                return new Lead(p.getTitle(), paragraph);
+        for (JSONObject row : rows) {
+            if (id.equals(row.getString("itemId"))) {
+                return row;
             }
-        }
-        for (Object raw : asArray(content.get("highlights"))) {
-            String id = raw instanceof JSONObject entry ? entry.getString("itemId")
-                    : raw == null ? null : String.valueOf(raw);
-            if (id != null && !id.isBlank()) {
-                Optional<PublicItem> current = publicItem(id, cache);
-                if (current.isPresent()) {
-                    return new Lead(current.get().getTitle(), current.get().getSummary());
-                }
-            }
-        }
-        for (Object rawSection : asArray(content.get("sections"))) {
-            if (!(rawSection instanceof JSONObject section)) {
-                continue;
-            }
-            for (Object rawItem : asArray(section.get("items"))) {
-                if (rawItem instanceof JSONObject entry) {
-                    String id = entry.getString("itemId");
-                    if (id != null) {
-                        Optional<PublicItem> current = publicItem(id, cache);
-                        if (current.isPresent()) {
-                            return new Lead(current.get().getTitle(), current.get().getSummary());
-                        }
-                    }
-                }
-            }
-        }
-        if (leadId == null || leadId.isBlank()) {
-            return written == null ? null
-                    : new Lead(written.getString("title"), written.getString("leadParagraph"));
         }
         return null;
     }
 
-    private String resolvePeriodHeadline(JSONObject content, Map<String, Optional<PublicItem>> cache) {
-        String leadId = content.getString("leadItemId");
-        if (leadId != null && !leadId.isBlank()) {
-            Optional<PublicItem> current = publicItem(leadId, cache);
-            if (current.isPresent()) {
-                return current.get().getTitle();
+    private static String citationSummaryById(JSONObject content, String id) {
+        for (JSONObject row : HotspotReportQueryService.issueObjects(content)) {
+            if (id.equals(row.getString("itemId"))) {
+                return row.getString("summary");
             }
         }
-        for (Object rawTheme : asArray(content.get("themes"))) {
-            if (!(rawTheme instanceof JSONObject theme)) {
-                continue;
-            }
-            for (Object rawItem : asArray(theme.get("storyRefs"))) {
-                if (rawItem instanceof JSONObject entry) {
-                    String id = entry.getString("itemId");
-                    if (id != null) {
-                        Optional<PublicItem> current = publicItem(id, cache);
-                        if (current.isPresent()) {
-                            return current.get().getTitle();
-                        }
-                    }
-                }
-            }
-        }
-        return content.getString("headline");
-    }
-
-    private Optional<PublicItem> publicItem(String id, Map<String, Optional<PublicItem>> cache) {
-        return cache.computeIfAbsent(id, key -> repository.findPublicItem(key));
+        return null;
     }
 
     private String reportUrl(ReportKind kind, String key) {
@@ -708,12 +702,10 @@ public class HotspotV1QueryService {
         return List.of();
     }
 
+
     private static Instant reportTime(PublicItem p) {
         if (p.getPublishedAt() != null) {
             return p.getPublishedAt();
-        }
-        if (p.getTimelineAt() != null) {
-            return p.getTimelineAt();
         }
         return p.getDiscoveredAt() == null ? Instant.EPOCH : p.getDiscoveredAt();
     }
@@ -730,6 +722,4 @@ public class HotspotV1QueryService {
         return new HotspotPublicException(HotspotPublicException.Code.NOT_FOUND, message);
     }
 
-    private record Lead(String title, String paragraph) {
-    }
 }

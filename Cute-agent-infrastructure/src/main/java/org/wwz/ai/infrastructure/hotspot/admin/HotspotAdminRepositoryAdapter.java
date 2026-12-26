@@ -1,6 +1,7 @@
 package org.wwz.ai.infrastructure.hotspot.admin;
 
 import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.serializer.SerializerFeature;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DuplicateKeyException;
@@ -458,7 +459,8 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     @Override
     public boolean upsertOverride(String articleId, Object fields, String visibility, String reason,
                                   String updatedBy, int expectedVersion, Instant now) {
-        String fieldsJson = JSON.toJSONString(fields == null ? Map.of() : fields);
+        String fieldsJson = JSON.toJSONString(fields == null ? Map.of() : fields,
+                SerializerFeature.WriteMapNullValue);
         try {
             if (expectedVersion <= 0) {
                 int rows = jdbc.update("""
@@ -484,12 +486,12 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
     @Override
     public void updatePublicationSeo(String articleId, boolean indexable, Instant now) {
         jdbc.update("""
-                UPDATE hotspot_publication SET indexable = ?,
-                    seo_indexed_at = CASE WHEN ? = 1 THEN ? ELSE seo_indexed_at END,
-                    seo_excluded_at = CASE WHEN ? = 0 THEN ? ELSE seo_excluded_at END,
+                UPDATE hotspot_publication SET
+                    seo_indexed_at = CASE WHEN ? = 1 THEN COALESCE(seo_indexed_at, ?) ELSE NULL END,
+                    seo_excluded_at = CASE WHEN ? = 1 THEN NULL ELSE ? END,
                     updated_at = ?
                 WHERE article_id = ?
-                """, indexable, indexable, utc(now), indexable, utc(now), utc(now), articleId);
+                """, indexable, utc(now), indexable, utc(now), utc(now), articleId);
     }
 
     @Override
@@ -544,14 +546,17 @@ public class HotspotAdminRepositoryAdapter implements HotspotAdminPort, HotspotA
 
     @Override
     public void upsertNotifyTarget(String key, String purpose, String kind, boolean enabled,
-                                   Instant enabledAt) {
+                                   Instant enabledAt, String configRef, String note) {
         jdbc.update("""
-                INSERT INTO hotspot_notify_target (`key`, purpose, kind, enabled, enabled_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(3))
+                INSERT INTO hotspot_notify_target (`key`, purpose, kind, enabled, enabled_at,
+                                                   config_ref, note, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3))
                 ON DUPLICATE KEY UPDATE enabled = VALUES(enabled),
                     enabled_at = IF(VALUES(enabled) = 1, VALUES(enabled_at), enabled_at),
+                    config_ref = COALESCE(VALUES(config_ref), config_ref),
+                    note = COALESCE(VALUES(note), note),
                     updated_at = UTC_TIMESTAMP(3)
-                """, key, purpose, kind, enabled, utc(enabledAt));
+                """, key, purpose, kind, enabled, utc(enabledAt), configRef, note);
     }
 
     @Override

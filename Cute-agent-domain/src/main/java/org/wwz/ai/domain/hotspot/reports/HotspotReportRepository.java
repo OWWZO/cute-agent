@@ -15,9 +15,20 @@ public interface HotspotReportRepository {
 
     List<String> listKeys(ReportKind kind);
 
-    List<HotspotReportItem> listCandidates(Instant start, Instant end, boolean selectedOnly);
+    List<HotspotReportItem> periodReports(Instant start, Instant end);
+
+    List<HotspotReportItem> listedItems(Instant start, Instant end);
 
     List<HotspotReportItem> listItemsByArticleIds(List<String> articleIds);
 
     Report save(Report report, String reason);
+
+    List<Report> listContainingItem(String articleId);
+
+    Report updateContent(Report report, Object content, String reason);
+
+    List<ItemClassification> listClassifications(List<String> articleIds);
+
+    record ItemClassification(String articleId, String category, Object tags) {
+    }
 }

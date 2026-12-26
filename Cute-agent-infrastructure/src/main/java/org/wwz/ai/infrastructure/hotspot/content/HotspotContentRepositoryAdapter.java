@@ -71,7 +71,7 @@ public class HotspotContentRepositoryAdapter
                 article.getId(), article.getSourceId(), article.getIdentityKey(), article.getUrl(),
                 article.getTitle(), article.getAuthor(), article.getLanguage(),
                 utc(article.getPublishedAt()), utc(article.getPublishedAtClaim()),
-                utc(article.getPublicationTime()), utc(article.getDiscoveredAt()),
+                article.getPublicationTime(), utc(article.getDiscoveredAt()),
                 utc(article.getSourceUpdatedAt()), utc(article.getTimelineAt()),
                 article.isBackfill(), article.getBackfillReason(), article.getRevision(),
                 article.getContentHash(), article.getExcerpt(), article.getBodyText(), article.getBodyHtml(),
@@ -103,7 +103,7 @@ public class HotspotContentRepositoryAdapter
                 """,
                 article.getUrl(), article.getTitle(), article.getAuthor(), article.getLanguage(),
                 utc(article.getPublishedAt()), utc(article.getPublishedAtClaim()),
-                utc(article.getPublicationTime()), utc(article.getDiscoveredAt()),
+                article.getPublicationTime(), utc(article.getDiscoveredAt()),
                 utc(article.getSourceUpdatedAt()), utc(article.getTimelineAt()),
                 article.isBackfill(), article.getBackfillReason(), article.getRevision(),
                 article.getContentHash(), article.getExcerpt(), article.getBodyText(), article.getBodyHtml(),
@@ -208,6 +208,36 @@ public class HotspotContentRepositoryAdapter
     }
 
     @Override
+    public List<String> listUnprocessedIds(Instant createdBefore, Instant now,
+                                           Instant queuedStaleBefore, int limit) {
+        return jdbc.queryForList("""
+                SELECT id FROM hotspot_article
+                WHERE processing_state = 'new'
+                  AND created_at < ?
+                  AND (processing_retry_at IS NULL OR processing_retry_at <= ?)
+                  AND (processing_queued_at IS NULL OR processing_queued_at < ?)
+                ORDER BY discovered_at DESC
+                LIMIT ?
+                """, String.class, utc(createdBefore), utc(now), utc(queuedStaleBefore), limit);
+    }
+
+    @Override
+    public List<String> listSelectedArticleIdsNeedingTranslation(int limit) {
+        return jdbc.query("""
+                SELECT a.id FROM hotspot_article a
+                JOIN hotspot_publication p ON p.article_id = a.id
+                LEFT JOIN hotspot_translation t ON t.article_id = a.id AND t.lang = 'zh'
+                LEFT JOIN hotspot_translation_attempt ta ON ta.article_id = a.id
+                WHERE p.selected = 1 AND p.visibility = 'public'
+                  AND (a.language IS NULL OR LOWER(a.language) NOT LIKE 'zh%')
+                  AND (t.article_id IS NULL OR t.complete = 0)
+                  AND (ta.article_id IS NULL OR ta.attempts < 3)
+                ORDER BY p.timeline_at DESC
+                LIMIT ?
+                """, (rs, rowNum) -> rs.getString(1), limit);
+    }
+
+    @Override
     public Optional<TranslationRecord> find(String articleId, String lang, int revision) {
         var rows = jdbc.query("""
                 SELECT article_id, lang, revision, title, body_html, body_text, complete, origin
@@ -292,7 +322,7 @@ public class HotspotContentRepositoryAdapter
             .language(rs.getString("language"))
             .publishedAt(instant(rs.getObject("published_at")))
             .publishedAtClaim(instant(rs.getObject("published_at_claim")))
-            .publicationTime(instant(rs.getObject("publication_time")))
+            .publicationTime(rs.getString("publication_time"))
             .discoveredAt(instant(rs.getObject("discovered_at")))
             .sourceUpdatedAt(instant(rs.getObject("source_updated_at")))
             .timelineAt(instant(rs.getObject("timeline_at")))

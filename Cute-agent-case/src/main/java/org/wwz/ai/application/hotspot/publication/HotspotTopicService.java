@@ -22,6 +22,7 @@ import org.wwz.ai.domain.hotspot.publication.HotspotPublicQueryRepository.Public
 import org.wwz.ai.domain.hotspot.site.HotspotTopicCatalog;
 import org.wwz.ai.domain.hotspot.site.HotspotTopicCatalog.Group;
 import org.wwz.ai.domain.hotspot.site.HotspotTopicCatalog.Topic;
+import org.wwz.ai.types.hotspot.config.HotspotProperties;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -42,11 +43,14 @@ public class HotspotTopicService {
 
     private final HotspotPublicQueryRepository repository;
     private final HotspotTopicCatalog catalog;
+    private final HotspotProperties properties;
 
     public HotspotTopicService(HotspotPublicQueryRepository repository,
-                               HotspotTopicCatalog catalog) {
+                               HotspotTopicCatalog catalog,
+                               HotspotProperties properties) {
         this.repository = repository;
         this.catalog = catalog == null ? HotspotTopicCatalog.empty() : catalog;
+        this.properties = properties;
     }
 
     public TopicsResponse topics() {
@@ -106,7 +110,7 @@ public class HotspotTopicService {
         int to = Math.min(listed.size(), from + TOPIC_PAGE_SIZE);
         List<PublicItem> pageRows = from >= listed.size() ? List.of() : listed.subList(from, to);
         List<FeedItemSummary> items = pageRows.stream()
-                .map(HotspotSiteMapper::feedItem).toList();
+                .map(item -> HotspotSiteMapper.feedItem(item, properties, now, null)).toList();
         List<TopicPageRow> rows = pageRows.stream()
                 .map(item -> new TopicPageRow(HotspotTime.format(item.getTimelineAt()),
                         null, List.of()))
@@ -141,7 +145,7 @@ public class HotspotTopicService {
                         topic.getGroup()))
                 .toList();
         List<HotSuggestion> hot = new ArrayList<>();
-        HotRankingRecord ranking = repository.findLatestHotRanking().orElse(null);
+        HotRankingRecord ranking = HotspotPublicRanking.current(repository, Instant.now());
         if (ranking != null) {
             for (Object raw : array(ranking.entries())) {
                 if (!(raw instanceof JSONObject entry) || hot.size() >= 10) {

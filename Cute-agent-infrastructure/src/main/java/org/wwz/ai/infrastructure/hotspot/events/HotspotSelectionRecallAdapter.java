@@ -25,7 +25,7 @@ public class HotspotSelectionRecallAdapter implements HotspotSelectionRecallPort
             p.article_id, p.fact_id, p.title, p.original_title, p.summary,
             s.name AS source_name, p.first_party, p.published_at,
             a.publication_time, a.body_text,
-            an.output->>'scope' AS scope, f.conditions,
+            JSON_UNQUOTE(JSON_EXTRACT(an.output, '$.scope')) AS scope, f.conditions,
             e.vec_i8
             """;
 
@@ -101,7 +101,7 @@ public class HotspotSelectionRecallAdapter implements HotspotSelectionRecallPort
                 rs.getString("source_name"),
                 rs.getBoolean("first_party"),
                 instant(rs.getObject("published_at")),
-                instant(rs.getObject("publication_time")),
+                rs.getString("publication_time"),
                 rs.getString("scope"),
                 rs.getString("conditions"),
                 rs.getString("body_text"),

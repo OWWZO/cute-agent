@@ -7,6 +7,7 @@ import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.wwz.ai.application.hotspot.support.HotspotJson;
+import org.wwz.ai.application.hotspot.support.HotspotRepresentative;
 import org.wwz.ai.domain.hotspot.industry.HotspotIndustryPack;
 import org.wwz.ai.domain.hotspot.industry.TaxonomyEntity;
 import org.wwz.ai.domain.hotspot.model.Report;
@@ -121,7 +122,7 @@ public class HotspotPeriodReportService {
         if (top.isEmpty()) {
             throw new IllegalStateException(kind.value() + " " + key + ": no daily entries in the period");
         }
-        List<HotspotReportItem> selected = reports.listCandidates(start, end, true).stream()
+        List<HotspotReportItem> selected = reports.periodReports(start, end).stream()
                 .filter(item -> item.getParticipationMode() == null
                         || item.getParticipationMode()
                         == org.wwz.ai.types.hotspot.enums.ParticipationMode.EDITORIAL)
@@ -275,7 +276,7 @@ public class HotspotPeriodReportService {
             List<Carried> ordered = new ArrayList<>(rows);
             ordered.sort(Comparator.comparingInt(Carried::sources).reversed()
                     .thenComparing(Carried::key)
-                    .thenComparingInt(row -> authority(byId.get(row.itemId()))));
+                    .thenComparingInt(row -> representativePriority(byId.get(row.itemId()))));
             Carried main = ordered.get(0);
             HotspotReportItem item = byId.get(main.itemId());
             double maxScore = rows.stream()
@@ -557,22 +558,13 @@ public class HotspotPeriodReportService {
         return metrics == null ? 0 : metrics.getIntValue("totalStories");
     }
 
-    private static int authority(HotspotReportItem item) {
+    private static int representativePriority(HotspotReportItem item) {
         if (item == null) {
             return 3;
         }
-        if (item.getSourceTier() == Tier.T1) {
-            return 0;
-        }
-        if (item.isFirstParty()) {
-            return 1;
-        }
-        return switch (item.getSourceTier() == null ? Tier.T2 : item.getSourceTier()) {
-            case T1_5 -> 2;
-            case T2 -> 3;
-            case EXCLUDE_MP -> 4;
-            default -> 3;
-        };
+        return HotspotRepresentative.priority(
+                item.getSourceTier() == null ? null : item.getSourceTier().name(),
+                item.getPublisherRole(), item.getOwnerEntityId(), item.getFactSubject());
     }
 
     private static double scoreOf(HotspotReportItem item) {
