@@ -107,7 +107,7 @@ public class HotspotWorkerSchedule {
         }
     }
 
-    @Scheduled(cron = "25 4 * * *", zone = "Asia/Shanghai")
+    @Scheduled(cron = "0 25 4 * * *", zone = "Asia/Shanghai")
     public void adaptSourceIntervals() {
         try {
             int updated = sourceCollectService.adaptIntervals(Instant.now());
