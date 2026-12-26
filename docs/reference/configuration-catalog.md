@@ -137,6 +137,8 @@ Agent Window 的窗口/会话行为由浏览器扩展读取 `chrome.storage.loca
 | `hotspot.site-url` / `site-name` | `http://127.0.0.1:3000` / `AI热点` | 站点地址与对外名称 |
 | `hotspot.embedding.model` / `dimensions` | `text-embedding-v4` / `256`（`HOTSPOT_EMBEDDING_MODEL` / `HOTSPOT_EMBEDDING_DIMENSIONS`） | 事件归组文本向量模型与输出维度；与 AIHOT 256 维 int8 契约对齐，经 cute-tool `/v1/tool/embedding/text` 透传，返回数量或维度不符按 embedding 不可用处理并降级到文字签名路径 |
 | `hotspot.review-analysis` | `false` | 编辑策略开关：开启后未分析到当前修订的编辑来源资料先隐藏原文与媒体，直到该修订分析落定（对应 AIHOT `editorialPolicy().reviewAnalysis`） |
+| `hotspot.x-post-is-full-text` | `true` | 对齐 AIHOT `POLICY.xPostIsFullText`：为 `true` 时 X 帖也需 `bodyMode=full` 才展示帖子媒体；为 `false` 时 X 渠道的公开帖子在摘要模式也展示其媒体 |
+| `SOCIALDATA_API_KEY`（环境变量） | 空字符串 | SocialData X 搜索采集与 X 账号改名反查所需密钥；请求经 `HotspotPaidCallPort` 走回执与预算 |
 | `hotspot.ingest-token` | 空字符串 | 外部推送接口 Bearer 令牌；生产必须配置 |
 | `hotspot.ingest-rate-limit-per-minute` | `10` | `/api/hotspot/ingest/items` 的单客户端每分钟请求上限 |
 | `hotspot.feedback-hash-secret` | 空字符串 | 读者反馈来源/网络/邮箱 HMAC 密钥（`HOTSPOT_FEEDBACK_HASH_SECRET`）；为空时回退开发默认值，生产必须配置 |
@@ -150,7 +152,7 @@ Agent Window 的窗口/会话行为由浏览器扩展读取 `chrome.storage.loca
 | `hotspot.cache.max-entries` | `20000` | 进程内缓存最大条目数 |
 | `hotspot.cache.l0-enabled` / `l0-dir` | `false` / `./runtime/hotspot/l0` | 可选磁盘 L0 缓存；不是 Redis |
 | `hotspot.media.cache-dir` / `ttl-days` / `max-total-bytes` / `upstream-budget-per-day` | `./runtime/hotspot/media`、`7`、4 GiB、`1000` | 媒体缓存与上游预算 |
-| `hotspot.media.sign-secret` | 空字符串 | 图片代理 URL 的 HMAC 签名密钥；生产必须配置，缺失时签发出的图片地址不可用 |
+| `hotspot.media.sign-secret` | 空字符串 | 图片代理 URL 的 HMAC 签名密钥；生产必须配置。`/api/hotspot/img-proxy` 校验读取签名，公开详情/列表/报告会把正文、封面、X 头像与媒体改写为签名代理地址；未配置时回退原始 URL |
 | `hotspot.mcp-allowed-hosts` | `localhost`、`127.0.0.1` | MCP 出口允许的主机 |
 | `hotspot.budget.per-minute` / `per-hour` / `per-day` | `60` / `600` / `5000` | 付费调用滚动预算；`0` 表示停用该服务 |
 | `hotspot.fetch.private-hosts` | 空列表 | 显式允许访问的私网信源主机；支持精确主机和通配前缀 |
@@ -164,7 +166,7 @@ Agent Window 的窗口/会话行为由浏览器扩展读取 `chrome.storage.loca
 | `hotspot.prerender.max-dynamic-per-kind` | `100` | 每类动态页最多预渲染数量 |
 | `hotspot.alert.interval-ms` | `600000` | 运维告警扫描间隔；覆盖信源失败、停更、心跳、积压和预算耗尽 |
 | `hotspot.cleanup.cron` | `0 15 3 * * *` | 每日保留期清理 cron |
-| `hotspot.notify.feishu-enabled` / `dingtalk-enabled` | `false` / `false` | 飞书、钉钉通知渠道开关；默认关闭，日志渠道始终可用 |
+| `hotspot.notify.feishu-enabled` / `dingtalk-enabled` | `false` / `false` | 飞书、钉钉通知渠道开关；默认关闭，日志渠道始终可用。通知目标默认带 `config_ref`：`feishu`=`FEISHU_PUSH_WEBHOOK_URL`、`dingtalk`=`DINGTALK_PUSH_WEBHOOK_URL`、`feishu-reports`=`FEISHU_REPORT_WEBHOOK_URL`，启用时写入 `hotspot_notify_target` |
 | `hotspot.notify.dingtalk-secret` | 空字符串 | 钉钉机器人加签密钥 |
 | `hotspot.backup.enabled` | `false` | 是否启用每日备份调度 |
 | `hotspot.backup.dir` | `./runtime/hotspot/backups` | 逻辑备份、媒体和预渲染清单输出目录 |

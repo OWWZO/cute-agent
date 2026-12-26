@@ -204,6 +204,58 @@ JS 智能界面（cute-ui，施工中）补充（2026-12-25）：
 `HotspotPublicationService` 对齐 `bodyMode`/`syndicate`/`indexable`/`visibleAfter`/`firstParty`；
 `notify.selected` 接入精选账本，`publication.republish-source` 注册 handler。
 
+热点发布投影、公开视图与归组合并补齐（2026-12-25，worktree `hotspot/parity-fix`）：
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotPublicationProjectionTest.java`
+锁定撤回/仅摘要仍 eligible+selected+seat 但不可索引、搜索文档仅在 eligible 时写入、`visibleAfter` 保留既有时间并按 ledger 历史与当日日报覆盖判断、每事实席位结算、重建前锁定文章与事实行、显式空分数覆盖；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotSelectedSyncTest.java`
+锁定公开精选在 `visible_after` 未到、尚未占 seat 时仍进入同步账本，`backfill` 只入账不推送，取消精选时写 remove；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/NotifySelectedJobHandlerTest.java`
+锁定精选推送的 `silent`、回填、超过 12 小时、非一手来源和纯链接内容跳过规则；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotAdminContentServiceTest.java`
+锁定人工内容纠正后入队事件综述，仅分类/标签纠正不触发综述重算，SEO 标记前锁文章行并重建发布投影，覆盖显式 `score: null` 保留与非空字段拒绝 null；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotMediaRevocationServiceTest.java`
+锁定停止展示且无其他文章展示的媒体会写入 60 天撤回、共享媒体不撤回、重新展示会清除撤回标记、剥离图片不进入展示记录；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotMediaUrlsTest.java`
+锁定正文/封面/X 媒体提取、1×1 跟踪像素与追踪域名过滤、全文/仅帖媒体差异；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotPublicViewsTest.java`
+锁定 X 帖展示条件、Markdown 可用性、未核实图片剥离、文本转 HTML 与中文判断；
+`HotspotPublicationService` 对齐 AIHOT `publish.ts` 的 `eligible`/`visibility` 解耦、投影变更才递增 revision、仅摘要/隐藏原文视图、`visibleAfter` 口径与搜索文档条件；
+`HotspotPublicViews` 统一公开详情/正文/Markdown/列表视图；
+`HotspotEventRepositoryAdapter` 的 `mergeStory`/`mergeFactInto` 对齐原版锁顺序、`INSERT IGNORE` 信号迁移、别名扁平化、跨事件只迁移被移动证据，并在合并后由 `HotspotGroupingService`/`HotspotGroupingCorrectionService` 重投影受影响文章；
+`ImageProxyService` 改用 `HotspotHttpClient` 做逐跳 SSRF 校验，`prepare` 写缓存后再次检查撤回状态。
+
+热点通知、综述门控与媒体展示补充（2026-12-26，worktree `hotspot/parity-fix`）：
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotDigestGateTest.java`
+锁定 `corrected` 时已有综述立即重写（延迟 0）、首次多来源在纠正场景不等待 10 分钟、普通首次多来源仍去抖 600 秒；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotReportNotifyServiceTest.java`
+锁定到期日报以交互卡片推送到 `feishu-reports`、不补推目标启用前创建的期次、超长日报按飞书 20KB 限制拆卡且最后一段保留报告级去重键；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/NotifySelectedJobHandlerTest.java`
+新增断言锁定精选推送使用 `purpose=content` 以命中默认内容通知目标；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotAdminContentServiceTest.java`
+新增用例锁定人工纠正拒绝超长标题和超过 20 个标签；
+`HotspotPublicationService` 的媒体展示按原版 `showsPost` 判断，`hotspot.x-post-is-full-text` 默认 `true`；
+`HotspotAdminSettingsService` 的默认通知目标补充 `config_ref` 与说明，并新增 `feishu-reports`（`purpose=report`），启停时把 `config_ref`/`note` 落库。
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotSourceCadenceTest.java`
+锁定自适应抓取间隔（T1 直连 10 分钟、普通 RSS 按产出入档、热信号休眠 360 分钟、30 天休眠 1440 分钟、Jina 列表 120 分钟、官方发布方保持 60 分钟）、抓取成功按配置间隔排程、预算失败 15 分钟且不累加失败数、普通失败按原版公式退避且连续 5 次进入 `failing`。
+
+热点边界行为补齐（2026-12-26，worktree `hotspot/parity-fix`）：
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotSignalGroupingTest.java`
+新增 Tier0 X 回复直接 `signal-native` 挂接（不调用向量/模型）、预筛拒绝不调用向量/模型并留在等待环、10 个灰区讨论帖并发共享一次批量模型调用；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotRelatedStoryServiceTest.java`
+锁定新 verdict（`same-fact`/`same-url`/`new-fact-in-story`/`new-story`）建立双向关联，旧 verdict 不再计入；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotOpsServicesTest.java`
+锁定运营日报只发送 `later` 级告警、信源周报格式、反馈转发成功写 `forwarded_at` 与失败写 `forward_error`；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotDailyReportServiceTest.java`
+锁定同事件内官方发布证据把 lead 分类对齐到 release 栏目、写入 `release:true` 并计入 `modelsReleased`；
+`Cute-agent-domain/src/test/java/org/wwz/ai/domain/hotspot/publication/PublicationPolicyTest.java`
+锁定 `suppress_original` 不变量仍拒绝非法状态，同时允许 `withdrawn` 与 `eligible` 并存（与 AIHOT `eligible`/`visibility` 解耦一致）；
+`Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/hotspot/source/SourceAdaptersTest.java`
+锁定 X 搜索适配器写入 `authorUserId`、`replyTo` 与引用帖 `authorUserId`；
+`Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotSourceCadenceTest.java`
+新增采集成功后从本账号帖子学习 `config.xUserId` 的断言；
+`ui/src/pages/Hotspot/Public/Home/Home.test.tsx`
+更新为断言阅读组折叠按钮（“N 条进展”“另外 N 家也报道了”），补充报道改为展开后按需加载。
+
 工具入参契约补充（2026-12-15）：
 `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/contract/ToolInputSchemaValidatorTest.java`
 保护入参 schema 的必填/类型/枚举/嵌套对象校验、数字与布尔字符串兼容、可选 `null` 视为未提供、
