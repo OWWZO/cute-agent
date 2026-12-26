@@ -1,18 +1,17 @@
+// Daily archive （合订本）. Adapted from AIHOT routes/daily-archive.tsx (MIT).
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
-import { ROUTES } from "@/router/routes";
 import { hotspotPublicApi } from "@/services/hotspot/publicApi";
 import type { ReportIndexResponse } from "@/services/hotspot/types";
-import {
-  EmptyState,
-  PageWidth,
-  PublicError,
-  PublicLoading,
-} from "../components";
+import { EmptyState } from "../shell/ui";
+import { Rows, SectionPage } from "../Reports/ReportView";
+import { Nameplate, ReportShell } from "../Reports/ReportShell";
+import { ErrorState, LoadingState, formatCount, useShellSafe, weekdayShort } from "../Reports/shared";
+import { archiveGroups, entriesUnit } from "../Reports/reportFormat";
 import { applySeo } from "../seo";
 
 export default function ReportArchive() {
+  const { english, l, to } = useShellSafe();
   const [data, setData] = useState<ReportIndexResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -23,79 +22,98 @@ export default function ReportArchive() {
     try {
       setData(await hotspotPublicApi.reportIndex("daily", signal));
     } catch (err) {
-      if (signal?.aborted) {
-        return;
-      }
+      if (signal?.aborted) return;
       setError(err instanceof Error ? err.message : "加载失败，请稍后再试");
     } finally {
-      if (!signal?.aborted) {
-        setLoading(false);
-      }
+      if (!signal?.aborted) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     applySeo({
-      title: "日报归档",
-      description: "AI热点往期日报，按月份归档。",
-      path: ROUTES.HOTSPOT_DAILY_ARCHIVE,
+      title: l("日报 · 历史存档", "Daily · Archive"),
+      description: l("AI热点历史日报，按日期归档。", "Past issues of the AI Hot Daily, archived by date."),
+      path: to("/daily/archive"),
     });
     const controller = new AbortController();
     void load(controller.signal);
     return () => controller.abort();
-  }, [load]);
+  }, [l, load, to]);
 
-  const grouped = new Map<string, ReportIndexResponse["items"]>();
-  for (const item of data?.items ?? []) {
-    const month = item.key.slice(0, 7);
-    const list = grouped.get(month) ?? [];
-    list.push(item);
-    grouped.set(month, list);
-  }
+  const months = archiveGroups("daily", data?.items ?? [], english);
+  const issues = data?.items[0]?.issueNumber ?? 0;
 
   return (
-    <PageWidth className="space-y-5">
-      <Link
-        to={ROUTES.HOTSPOT_DAILY}
-        className="inline-flex items-center gap-1 text-ui-caption text-foreground-subtle hover:text-foreground"
-      >
-        <ArrowLeft className="size-3.5" />
-        最新日报
-      </Link>
-      <div>
-        <h1 className="text-display-md font-semibold text-foreground">日报归档</h1>
-        <p className="mt-1 text-ui-caption text-foreground-subtle">按月份回看每一期日报。</p>
-      </div>
-
-      {loading ? <PublicLoading /> : null}
-      {error ? <PublicError message={error} onRetry={() => void load()} /> : null}
-      {!loading && !error && data ? (
-        data.items.length === 0 ? (
-          <EmptyState text="还没有已发布的日报。" />
-        ) : (
-          <div className="space-y-6">
-            {Array.from(grouped.entries()).map(([month, items]) => (
-              <section key={month} className="rounded-xl border border-card-border bg-surface p-5">
-                <h2 className="text-ui-base font-semibold text-foreground">{month}</h2>
-                <div className="mt-3 divide-y divide-card-border">
-                  {items.map((item) => (
-                    <Link
-                      key={item.key}
-                      to={`${ROUTES.HOTSPOT_DAILY}/${item.key}`}
-                      className="flex items-center justify-between gap-3 py-2.5 text-ui-base hover:text-action"
-                    >
-                      <span className="font-semibold text-foreground">{item.title ?? item.key}</span>
-                      <span className="shrink-0 text-ui-sm text-foreground-subtlest">
-                        {item.key} · 第 {item.issueNumber} 期
+    <ReportShell
+      kind="daily"
+      groups={months}
+      current={null}
+      back={{ to: "/daily", zh: "日报", en: "Daily" }}
+      title={l("日报合订本", "Daily archive")}
+    >
+      {loading ? (
+        <LoadingState />
+      ) : error ? (
+        <ErrorState message={error} onRetry={() => void load()} />
+      ) : (
+        <div className="@container">
+          <header className="pt-5 hs-lg:pt-0">
+            <div className="flex items-center justify-between gap-4 text-ui-caption text-ink-4">
+              <span>{l("AI热点 · 日报", "AI Hot · Daily")}</span>
+              <span>
+                {english ? (
+                  <>
+                    <span className="num">{formatCount(issues, true)}</span> {issues === 1 ? "issue" : "issues"}
+                  </>
+                ) : (
+                  <>
+                    共 <span className="num">{issues}</span> 期
+                  </>
+                )}
+              </span>
+            </div>
+            <div data-page-title="" className="py-6 @min-[880px]:py-8">
+              <h1 id="report-start" className="scroll-mt-[calc(var(--bar-h)+1.5rem)]">
+                <span className="sr-only">{l("日报合订本", "Daily archive")}</span>
+              </h1>
+              <Nameplate which="archive" className="block text-[50px] @min-[520px]:text-[70px] @min-[880px]:text-[98px]" />
+            </div>
+            <div aria-hidden="true" className="border-t border-line-strong" />
+          </header>
+          {months.length === 0 ? (
+            <EmptyState title={l("还没有已发布的日报。", "No daily issues yet.")} />
+          ) : (
+            months.map((m) => (
+              <SectionPage key={m.id} id={`m-${m.id}`} label={m.label}>
+                <Rows items={m.entries}>
+                  {(e, cell) => (
+                    <Link key={e.key} to={to(`/daily/${e.key}`)} className={`group flex gap-4 py-4 ${cell}`}>
+                      <span className="flex w-9 shrink-0 flex-col items-center">
+                        <span className="num text-ui-heading-lg font-black leading-none tracking-[-0.03em] text-ink transition-colors group-hover:text-accent">
+                          {e.key.slice(8, 10)}
+                        </span>
+                        <span className="mt-1.5 text-ui-micro-8 leading-none text-ink-4">
+                          {weekdayShort(e.key, english)}
+                        </span>
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-ui-body font-bold leading-[1.55] text-ink transition-colors group-hover:text-accent">
+                          {e.title ?? l(`日报 ${e.key}`, `Daily ${e.key}`)}
+                        </span>
+                        {!!e.count && (
+                          <span className="mt-1 block text-ui-caption text-ink-4">
+                            <span className="num">{e.count}</span> {entriesUnit(e.count, english)}
+                          </span>
+                        )}
                       </span>
                     </Link>
-                  ))}
-                </div>
-              </section>
-            ))}
-          </div>
-        )
-      ) : null}
-    </PageWidth>
+                  )}
+                </Rows>
+              </SectionPage>
+            ))
+          )}
+        </div>
+      )}
+    </ReportShell>
   );
 }

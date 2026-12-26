@@ -1,42 +1,85 @@
-import { useEffect } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { TimerReset } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { ROUTES } from "@/router/routes";
-import { PageWidth } from "../components";
+// Search busy state. Adapted from AIHOT routes/search-busy.tsx (MIT);
+// cute keeps its retryAfter parameter as the initial countdown.
+import { useEffect, useState } from "react";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { HotspotRingMark } from "../shell/context";
+import { PhoneBar } from "../shell/shell";
+import { buttonClass } from "../shell/ui";
+import { useShellSafe } from "../Reports/shared";
 import { applySeo } from "../seo";
 
 export default function SearchBusy() {
+  const { l, to, localPath } = useShellSafe();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
-  const retryAfter = Math.max(1, Number(searchParams.get("retryAfter") ?? "5") || 5);
+  const initial = Math.max(1, Math.min(120, Number(searchParams.get("retryAfter") ?? "5") || 5));
+  const [left, setLeft] = useState(initial);
+  const fromAll = localPath.startsWith("/all") || location.pathname.includes("/all/");
 
   useEffect(() => {
     applySeo({
-      title: "搜索暂时繁忙",
-      description: "搜索并发达到上限，请稍后再试。",
-      path: ROUTES.HOTSPOT_SEARCH_BUSY,
+      title: l("搜索暂时繁忙", "Search is busy"),
+      description: l("搜索并发达到上限，请稍后再试。", "Search is at capacity; please try again shortly."),
+      path: to(fromAll ? "/all/search-busy" : "/search-busy"),
+      noindex: true,
     });
-  }, []);
+  }, [fromAll, l, to]);
+
+  useEffect(() => {
+    if (left <= 0) return;
+    const timer = setTimeout(() => setLeft((v) => v - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [left]);
+
+  // Retry returns to the original search, keeping its parameters.
+  const retryParams = new URLSearchParams(searchParams);
+  retryParams.delete("retryAfter");
+  const hasSearch = ["q", "tag", "channel", "category", "page", "tab"].some((k) => retryParams.has(k));
+  const retryTo = `${to(fromAll ? "/all" : "/")}${hasSearch ? `?${retryParams.toString()}` : ""}`;
 
   return (
-    <PageWidth>
-      <div className="mx-auto max-w-[var(--container-reading)] rounded-3xl border border-card-border bg-surface px-6 py-12 text-center">
-        <div className="mx-auto grid size-12 place-items-center rounded-full bg-warning-soft text-warning">
-          <TimerReset className="size-6" />
-        </div>
-        <h1 className="mt-4 text-display-sm font-semibold text-foreground">搜索暂时繁忙</h1>
-        <p className="mt-2 text-ui-base text-foreground-subtle">
-          当前搜索请求较多，请等待约 {retryAfter} 秒后重试。普通浏览不受影响。
+    <>
+      <PhoneBar
+        back={
+          fromAll
+            ? { to: "/all", zh: "全部动态", en: "All News" }
+            : { to: "/", zh: "精选", en: "Top Picks" }
+        }
+        title={l("搜索", "Search")}
+      />
+      <div className="mx-auto flex max-w-sm flex-col items-center px-2 py-24 text-center">
+        <HotspotRingMark
+          className={`size-12 text-accent ${left > 0 ? "animate-spin [animation-duration:1.6s]" : ""}`}
+        />
+        <h1 data-page-title="" className="mt-6 text-ui-heading-lg font-semibold text-ink">
+          {l("搜索有点忙", "Search is a bit busy")}
+        </h1>
+        <p aria-live="polite" className="mt-2.5 text-ui-body-sm leading-[1.8] text-ink-3">
+          {left > 0
+            ? l(
+                `当前搜索请求较多，请等待约 ${left} 秒后重试。普通浏览不受影响。`,
+                `Lots of searches right now. Please wait about ${left}s and try again—browsing is unaffected.`
+              )
+            : l("现在可以重试了。普通浏览一直不受影响。", "You can try again now. Browsing was never affected.")}
         </p>
-        <div className="mt-6 flex justify-center gap-2">
-          <Button asChild>
-            <Link to={ROUTES.HOTSPOT_ALL}>返回全部动态</Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link to={ROUTES.HOTSPOT}>看今日精选</Link>
-          </Button>
+        <div className="mt-7 flex flex-wrap justify-center gap-3">
+          {left > 0 ? (
+            <button type="button" disabled className={`${buttonClass("primary", "lg")} min-w-[150px] opacity-60`}>
+              {l(`${left} 秒后可重试`, `Retry in ${left}s`)}
+            </button>
+          ) : (
+            <Link to={retryTo} className={`${buttonClass("primary", "lg")} min-w-[150px]`}>
+              {l("再搜一次", "Search again")}
+            </Link>
+          )}
+          <Link to={to("/all")} className={buttonClass("secondary", "lg")}>
+            {l("浏览全部动态", "Browse All News")}
+          </Link>
+          <Link to={to("/")} className={buttonClass("secondary", "lg")}>
+            {l("回到精选", "Back to Top Picks")}
+          </Link>
         </div>
       </div>
-    </PageWidth>
+    </>
   );
 }

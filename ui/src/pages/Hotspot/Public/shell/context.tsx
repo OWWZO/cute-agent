@@ -6,7 +6,7 @@ import { ROUTES } from "@/router/routes";
 export interface HotspotShell {
   english: boolean;
   base: string;
-  l: (zh: string, en: string) => string;
+  l: <T>(zh: T, en: T) => T;
   /** Path inside the hotspot site ("/all") -> full router path with language prefix. */
   to: (path: string) => string;
   /** Current path stripped to site-local form ("/all", "/" for home). */

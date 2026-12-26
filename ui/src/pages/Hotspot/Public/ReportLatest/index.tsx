@@ -1,31 +1,16 @@
+// Latest daily/weekly/monthly issue. Adapted from AIHOT routes/report-latest.tsx (MIT).
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { ROUTES } from "@/router/routes";
 import { hotspotPublicApi } from "@/services/hotspot/publicApi";
 import type { ReportLatestPage } from "@/services/hotspot/types";
-import {
-  EmptyState,
-  PageWidth,
-  PublicError,
-  PublicLoading,
-} from "../components";
-import ReportView from "../Reports/ReportView";
+import { EmptyState } from "../shell/ui";
+import ReportView, { reportOutline } from "../Reports/ReportView";
+import { ReportShell } from "../Reports/ReportShell";
+import { ErrorState, LoadingState, useShellSafe } from "../Reports/shared";
+import { archiveGroups, kindName, KIND_PATH, type ReportKind } from "../Reports/reportFormat";
 import { applySeo } from "../seo";
 
-const TITLES: Record<string, string> = {
-  daily: "日报",
-  weekly: "周报",
-  monthly: "月报",
-};
-
-const LATEST_PATHS = {
-  daily: ROUTES.HOTSPOT_DAILY,
-  weekly: ROUTES.HOTSPOT_WEEKLY,
-  monthly: ROUTES.HOTSPOT_MONTHLY,
-} as const;
-
-export default function ReportLatest({ kind }: { kind: "daily" | "weekly" | "monthly" }) {
-  const { key } = useParams<{ key?: string }>();
+export default function ReportLatest({ kind }: { kind: ReportKind }) {
+  const { english, l, to } = useShellSafe();
   const [data, setData] = useState<ReportLatestPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -37,14 +22,10 @@ export default function ReportLatest({ kind }: { kind: "daily" | "weekly" | "mon
       try {
         setData(await hotspotPublicApi.reportLatest(kind, signal));
       } catch (err) {
-        if (signal?.aborted) {
-          return;
-        }
+        if (signal?.aborted) return;
         setError(err instanceof Error ? err.message : "加载失败，请稍后再试");
       } finally {
-        if (!signal?.aborted) {
-          setLoading(false);
-        }
+        if (!signal?.aborted) setLoading(false);
       }
     },
     [kind]
@@ -52,66 +33,41 @@ export default function ReportLatest({ kind }: { kind: "daily" | "weekly" | "mon
 
   useEffect(() => {
     applySeo({
-      title: `${TITLES[kind]}`,
-      description: `AI热点${TITLES[kind]}，按北京时间自动汇编。`,
-      path: LATEST_PATHS[kind],
+      title: data?.report?.title ?? kindName(kind, english),
+      description:
+        data?.report?.overview ??
+        data?.report?.lead?.leadParagraph ??
+        l(`AI热点${kindName(kind, false)}，按北京时间自动汇编。`, `AI Hot ${kindName(kind, true)}, compiled automatically (GMT+8).`),
+      path: to(KIND_PATH[kind]),
     });
+  }, [data, english, kind, l, to]);
+
+  useEffect(() => {
     const controller = new AbortController();
     void load(controller.signal);
     return () => controller.abort();
-  }, [kind, load]);
+  }, [load]);
 
-  const basePath = LATEST_PATHS[kind];
-  const selectedKey = key ?? data?.report?.key ?? "";
-
+  const report = data?.report ?? null;
   return (
-    <PageWidth className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-display-md font-semibold text-foreground">{TITLES[kind]}</h1>
-          <p className="mt-1 text-ui-caption text-foreground-subtle">
-            由公开报道按北京时间规则汇编，随内容更新自动重排。
-          </p>
-        </div>
-        {kind === "daily" ? (
-          <Link
-            to={ROUTES.HOTSPOT_DAILY_ARCHIVE}
-            className="text-ui-caption text-action hover:underline"
-          >
-            全部日报归档
-          </Link>
-        ) : null}
-      </div>
-
-      {loading ? <PublicLoading /> : null}
-      {error ? <PublicError message={error} onRetry={() => void load()} /> : null}
-
-      {!loading && !error && data ? (
-        <>
-          {data.index.length > 0 ? (
-            <div className="flex gap-2 overflow-x-auto pb-1">
-              {data.index.slice(0, 24).map((entry) => (
-                <Link
-                  key={entry.key}
-                  to={`${basePath}/${entry.key}`}
-                  className={
-                    entry.key === selectedKey
-                      ? "shrink-0 rounded-full bg-action px-3 py-1.5 text-ui-sm font-semibold text-text-on-accent"
-                      : "shrink-0 rounded-full bg-muted px-3 py-1.5 text-ui-sm text-foreground-subtle hover:text-foreground"
-                  }
-                >
-                  {entry.key}
-                </Link>
-              ))}
-            </div>
-          ) : null}
-          {data.report ? (
-            <ReportView report={data.report} kind={kind} />
-          ) : (
-            <EmptyState text={`还没有发布过${TITLES[kind]}。`} />
-          )}
-        </>
-      ) : null}
-    </PageWidth>
+    <ReportShell
+      key={kind}
+      kind={kind}
+      groups={archiveGroups(kind, data?.index ?? [], english)}
+      current={report?.key ?? null}
+      outline={report ? reportOutline(report, english) : []}
+    >
+      {loading ? (
+        <LoadingState label={l("正在打开报告…", "Opening the report…")} />
+      ) : error ? (
+        <ErrorState message={error} onRetry={() => void load()} />
+      ) : report ? (
+        <ReportView report={report} kind={kind} index={data?.index ?? []} />
+      ) : (
+        <EmptyState title={l(`还没有发布${kindName(kind, false)}`, `No ${kindName(kind, true)} issues yet`)}>
+          {l("第一期发布后会出现在这里。", "The first issue will appear here once it's out.")}
+        </EmptyState>
+      )}
+    </ReportShell>
   );
 }

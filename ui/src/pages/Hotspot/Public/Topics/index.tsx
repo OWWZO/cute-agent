@@ -1,20 +1,67 @@
+// Topic directory. Adapted from AIHOT routes/topics.tsx (MIT).
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Compass } from "lucide-react";
-import { ROUTES, buildHotspotTopicPath } from "@/router/routes";
 import { hotspotPublicApi } from "@/services/hotspot/publicApi";
-import type { TopicsResponse } from "@/services/hotspot/types";
-import {
-  EmptyState,
-  PageWidth,
-  Pill,
-  PublicError,
-  PublicLoading,
-  formatDateTime,
-} from "../components";
+import type { TopicSummary, TopicsResponse } from "@/services/hotspot/types";
+import { PhoneBar } from "../shell/shell";
+import { BrandMark, EmptyState } from "../shell/ui";
+import { IconChevronRight } from "../shell/icons";
+import { ErrorState, LoadingState, formatCount, relativeTime, useShellSafe } from "../Reports/shared";
 import { applySeo } from "../seo";
 
+function TopicCard({ topic }: { topic: TopicSummary }) {
+  const { english, l, to } = useShellSafe();
+  return (
+    <Link
+      to={to(`/topics/${encodeURIComponent(topic.slug)}`)}
+      className="group flex items-center gap-3 py-3 pl-4 pr-3 transition-colors active:bg-bg-sunk hs-lg:hs-card hs-lg:hs-card-hover hs-lg:h-full hs-lg:flex-col hs-lg:items-stretch hs-lg:gap-0 hs-lg:px-5 hs-lg:py-4 hs-lg:active:bg-surface"
+    >
+      {topic.brand && (
+        <span className="flex shrink-0 hs-lg:hidden">
+          <BrandMark brand={topic.brand} size={30} />
+        </span>
+      )}
+      <span className="min-w-0 flex-1 hs-lg:flex hs-lg:flex-col">
+        <span className="flex items-center gap-2.5 text-ui-body-plus font-semibold text-ink transition-colors group-hover:text-accent hs-lg:text-ui-body hs-lg:font-bold">
+          {topic.brand && (
+            <span className="hidden hs-lg:flex">
+              <BrandMark brand={topic.brand} size={22} />
+            </span>
+          )}
+          {topic.name}
+        </span>
+        <span className="mt-0.5 line-clamp-1 text-ui-caption-lg leading-[1.6] text-ink-4 hs-lg:mt-1.5 hs-lg:line-clamp-2 hs-lg:flex-1 hs-lg:text-ui-label hs-lg:leading-[1.65] hs-lg:text-ink-2">
+          {topic.latest?.title ?? topic.definition}
+        </span>
+        <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-ui-caption-md text-ink-4 hs-lg:mt-3 hs-lg:justify-between">
+          {topic.latest && (
+            <time dateTime={topic.latest.at}>{relativeTime(topic.latest.at, english)}</time>
+          )}
+          <span>
+            {topic.recent > 0 ? (
+              english ? (
+                <>
+                  <span className="num font-semibold text-ink-3">{formatCount(topic.recent, true)}</span> in the
+                  last 30 days
+                </>
+              ) : (
+                <>
+                  近 30 天 <span className="num font-semibold text-ink-3">{topic.recent}</span> 条
+                </>
+              )
+            ) : (
+              l("近 30 天暂无新精选", "No new top picks in the last 30 days")
+            )}
+          </span>
+        </span>
+      </span>
+      <IconChevronRight size={16} className="shrink-0 text-ink-4 hs-lg:hidden" />
+    </Link>
+  );
+}
+
 export default function Topics() {
+  const { english, l, to } = useShellSafe();
   const [data, setData] = useState<TopicsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -25,101 +72,82 @@ export default function Topics() {
     try {
       setData(await hotspotPublicApi.topics(signal));
     } catch (err) {
-      if (signal?.aborted) {
-        return;
-      }
+      if (signal?.aborted) return;
       setError(err instanceof Error ? err.message : "加载失败，请稍后再试");
     } finally {
-      if (!signal?.aborted) {
-        setLoading(false);
-      }
+      if (!signal?.aborted) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     applySeo({
-      title: "主题",
-      description: "AI热点主题目录：跟踪重点公司、技术方向与内容类型。",
-      path: ROUTES.HOTSPOT_TOPICS,
+      title: l("主题", "Topics"),
+      description: l(
+        "AI热点主题目录：跟踪重点公司、技术方向与内容类型。",
+        "AI Hot topics: companies, technologies and formats to follow."
+      ),
+      path: to("/topics"),
     });
     const controller = new AbortController();
     void load(controller.signal);
     return () => controller.abort();
-  }, [load]);
+  }, [l, load, to]);
+
+  const topics = data?.topics ?? [];
+  const indexed = topics.filter((topic) => topic.indexable);
+  // Show only topics meeting the quality gate; fall back to all on a fresh install.
+  const visible = indexed.length > 0 ? indexed : topics;
+  const visibleGroups = (data?.groups ?? [])
+    .map((g) => ({ ...g, items: visible.filter((topic) => topic.group === g.key) }))
+    .filter((g) => g.items.length > 0);
 
   return (
-    <PageWidth className="space-y-6">
-      <div>
-        <h1 className="flex items-center gap-2 text-display-md font-semibold text-foreground">
-          <Compass className="size-6 text-action" />
-          主题
+    <div className="pb-10">
+      <PhoneBar back={{ to: "/more", zh: "我的", en: "Me" }} title={l("主题", "Topics")} />
+      <header className="pb-2 pt-3 hs-lg:pt-1">
+        <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">
+          {l("按主题看 AI", "Browse AI by Topic")}
         </h1>
-        <p className="mt-1 text-ui-caption text-foreground-subtle">
-          按公司、技术方向和内容形态追踪你关心的话题。
+        <p className="mt-1.5 text-ui-label leading-relaxed text-ink-3">
+          {english ? (
+            <>
+              <span className="num">{visible.length}</span> topics across{" "}
+              {visibleGroups.map((g) => g.name).join(", ")}. Pick the ones you care about to see the latest.
+            </>
+          ) : (
+            <>
+              {`按${visibleGroups.map((g) => g.name).join("、")}分了 `}
+              <span className="num">{visible.length}</span> 个主题，挑关心的方向看最新动态。
+            </>
+          )}
         </p>
-      </div>
+      </header>
 
-      {loading ? <PublicLoading /> : null}
-      {error ? <PublicError message={error} onRetry={() => void load()} /> : null}
-
-      {!loading && !error && data ? (
-        data.topics.length === 0 ? (
-          <EmptyState text="还没有配置主题目录。" />
-        ) : (
-          data.groups.map((group) => {
-            const topics = data.topics.filter((topic) => topic.group === group.key);
-            if (topics.length === 0) {
-              return null;
-            }
-            return (
-              <section key={group.key}>
-                <div className="mb-3">
-                  <h2 className="text-display-sm font-semibold text-foreground">{group.name}</h2>
-                  <p className="mt-0.5 text-ui-sm text-foreground-subtle">{group.blurb}</p>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {topics.map((topic) => (
-                    <Link
-                      key={topic.slug}
-                      to={buildHotspotTopicPath(topic.slug)}
-                      className="flex flex-col rounded-xl border border-card-border bg-surface p-4 transition-colors hover:border-border-hover"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        {topic.brand?.src ? (
-                          <img
-                            src={topic.brand.src}
-                            alt=""
-                            className="size-8 rounded-lg object-cover"
-                          />
-                        ) : (
-                          <span className="grid size-8 place-items-center rounded-lg bg-muted text-ui-sm font-semibold text-foreground-subtle">
-                            {topic.brand?.monogram ?? topic.name.slice(0, 1)}
-                          </span>
-                        )}
-                        <span className="text-ui-base font-semibold text-foreground">
-                          {topic.name}
-                        </span>
-                      </div>
-                      <p className="mt-2 flex-1 text-ui-sm leading-relaxed text-foreground-subtle">
-                        {topic.definition}
-                      </p>
-                      <div className="mt-3 flex flex-wrap items-center gap-2 text-ui-sm text-foreground-subtlest">
-                        <Pill>{topic.total} 条精选</Pill>
-                        {topic.recent > 0 ? <Pill tone="accent">近 30 天 {topic.recent}</Pill> : null}
-                        {topic.latest ? (
-                          <span className="truncate">
-                            最新：{formatDateTime(topic.latest.at)}
-                          </span>
-                        ) : null}
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              </section>
-            );
-          })
-        )
-      ) : null}
-    </PageWidth>
+      {loading ? (
+        <LoadingState />
+      ) : error ? (
+        <ErrorState message={error} onRetry={() => void load()} />
+      ) : visible.length === 0 ? (
+        <EmptyState title={l("还没有配置主题目录。", "No topics configured yet.")} />
+      ) : (
+        visibleGroups.map((g) => (
+          <section key={g.key} aria-labelledby={`topics-${g.key}`} className="pt-8">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+              <h2 id={`topics-${g.key}`} className="text-ui-body font-bold text-ink">
+                {g.name}
+              </h2>
+              <p className="text-ui-caption text-ink-4">{g.blurb}</p>
+            </div>
+            <ul className="mt-3 divide-y divide-line-soft overflow-hidden rounded-card border border-line bg-surface hs-lg:mt-3.5 hs-lg:grid hs-lg:grid-cols-3 hs-lg:gap-3 hs-lg:divide-y-0 hs-lg:overflow-visible hs-lg:rounded-none hs-lg:border-0 hs-lg:bg-transparent xl:grid-cols-4">
+              {g.items.map((topic) => (
+                <li key={topic.slug}>
+                  <TopicCard topic={topic} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
+      )}
+    </div>
   );
 }
