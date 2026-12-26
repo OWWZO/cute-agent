@@ -139,3 +139,6 @@ Thumbs.db
 /$null
 /test.bustub
 docs/dev-ops/ubuntu/server-bundle/deploy.env
+
+# Old SQL backups contain plaintext credentials; keep them out of the repo
+docs/dev-ops/sql-bak/
