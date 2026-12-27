@@ -371,7 +371,7 @@ sequence`，`RESYNC` 表示整目录重拉；后端按物理目录去重，同�
 - 流式链路：围栏扫描 → 懒加载编译 Worker（Sucrase）→ QuickJS Worker（32MiB 堆 / 512KiB 栈 / 500ms）→ `ViewNode` 视图树 → 注册表 Zod 校验 → React 宿主组件。编译、运行、交互都在浏览器侧，后端不执行模型代码。投影层的 `streaming` 必须由所有会话入口传给 `ConversationTurnView`：`SessionPane` 传 `projection.streaming`，主聊天页 `ChatView` 传 `mainProjection.streaming`。未闭合围栏按闭合节点 / 默认 30ms 尾随节流增量编译，可发布完整或部分完整子树（含 `cond ? (<Grid>…)` 三元分支在 `: null` 写出前先渲染已闭合子树）；补全不会替未写完的 hook 调用补 `useState()`。沙箱每次加载用独立函数作用域隔离顶层声明并先快照；流式 `preview` 对尚未流到的数据标识符用不可序列化的占位 Proxy 让静态骨架先显示，真实数据到达后只重建未交互的预览状态；空视图或异常回滚并保留上一版，中间残缺或坏片断不展示诊断、不触发修复。围栏定版后以 `preview: false` 重发一次严格执行，展示错误并按需进入 Autofix。
 - 同消息多块由 `MessageRuntime` 协调：`useValue` 变化广播给其它块，块身份由“消息身份 + 顺序号”组成，流式增长时不变。
 - `CompileScheduler` 允许同一围栏的追加流先展示已完成的在途编译，改写与定版隔离旧结果。未补全的 HtmlView 保留外部标题和局部占位，完整 HTML 只在加载完成后显示。常驻提示词要求首块先闭合标题和第一张卡片，长列表拆成多个独立围栏块（单消息最多 8 块），`HtmlView` 只用于独立游戏、画布或必须完整 HTML 的嵌入页。
-- 新生成图片界面使用 `Image` 展示模型通过 `web_search(include_images: true)` 拿到的真实 http(s) 图片 URL，组件本身不请求搜索接口；旧消息里的 `SearchImage query` 只显示占位，不进入自动搜图或 Autofix。
+- 新生成图片界面使用 `SearchImage` 展示模型通过 `web_search(include_images: true)` 拿到的真实 http(s) 图片 URL，组件本身不请求搜索接口；旧消息里的 `SearchImage query` 只显示占位，不进入自动搜图或 Autofix。
 - `useQuery` 由宿主 `runtime/host-query.ts` 代理外部公网 http(s) GET：统一处理协议/内网地址/凭据校验、默认不带 Cookie、超时、取消、并发与最小间隔限流、内存缓存和 1MB 响应上限；查询结果以 `__query:` 前缀只回灌当前块。`useInterval` 由宿主时钟按最小 250ms 调度并在隐藏页暂停，tick 是合成事件，不授予 `toAssistant` / `openUrl` / `copy` 的宿主动作。模型仍不能直接写 `fetch` 或定时器。
 - 交互组件统一采用“宿主组件 + 受控事件 + 宿主 rAF/Canvas”边界：新增图形画布、画板、3D/点云、关系图，实时图表、虚拟表格，CodeMirror 6 代码编辑、TipTap 富文本、dnd-kit 拖拽/看板、文件元数据选择、音频/视频/图片标注对比、树/时间线/Diff；`Map` 增加热力、路径和区域图层。高频指针、动画和滚动都留在宿主，不逐帧穿过 QuickJS；`HtmlView` 仍是完整 HTML 逃生口，不做半截流式。
   - 新版本试跑失败时，`SandboxSession` 恢复上一版 hook 状态并用独立作用域重新加载最后有效代码，`BlockController` 保留最后有效视图；LRU 淘汰前保存状态快照、上次有效代码与 `preview` 标志，恢复后仍可交互。
@@ -379,7 +379,7 @@ sequence`，`RESYNC` 表示整目录重拉；后端按物理目录去重，同�
 - `Input` / `Textarea` 在中文输入法 composition 期间使用本地草稿，结束后才回沙箱；视图更新不会重建正在组字的 DOM 节点。
 - 宿主动作桥 `lib/cuteui/bridge.ts` 只允许用户事件触发 `toAssistant` / `openUrl` / `copy`，payload 上限 8KB，`openUrl` 仅 http/https。
 - 编译/运行时诊断可走新接口 `POST /api/agent/cuteui/repair`（默认开启，`CUTE_UI_REPAIR_ENABLED=false` 关闭），后端通过流式模型调用返回修复所需的全部 SEARCH/REPLACE 块，不限制块数；前端相同源码/诊断/反馈共享 single-flight 请求且最多同时 2 路，后端同 key 共享 in-flight 且最多同时 4 路模型调用；前端单次等待 70 秒、最多修 2 轮且总预算 135 秒，后端单次模型调用硬超时 60 秒，流式未定版时只增量预览、不展示错误也不修复，定版后才显示诊断并按需 Autofix，失败保留最后有效版或显示诊断与原始代码，不白屏。
-- 当前注册表 104 个正式组件。通用图表共用 `Chart` 的行对象数据契约，迷你图共用 `Sparkline` 的一维数据契约；雷达、热力、漏斗、日历热图和实时图保留独立入口。单选和多选保留分开的状态及事件形状，外观由各自 `variant` 选择；`Steps` 同时承接步骤面板，`Button` 支持图标。历史旧名只在回放解析时映射，不进入模型目录和提示词。`pnpm cuteui:build` 生成三份目录并同步后端资源；切换前仍保留旧链路，默认不切换。
+- 当前注册表 94 个正式组件。通用图表共用 `Chart` 的行对象数据契约，迷你图共用 `Sparkline` 的一维数据契约；雷达、热力、漏斗、日历热图和实时图保留独立入口。单选和多选保留分开的状态及事件形状，外观由各自 `variant` 选择；`Steps` 同时承接步骤面板，`Button` 支持图标。历史旧名只在回放解析时映射，不进入模型目录和提示词。`pnpm cuteui:build` 生成三份目录并同步后端资源；切换前仍保留旧链路，默认不切换。
 - 施工期设置 `CUTE_UI_PROTOCOL=cuteui` 后提示词与 `get_ui_components` 目录一起切到 JS 协议；`get_ui_components` 也按会话提示词标记选择目录，避免会话串线。
 - 单块源码不设字符上限、单消息最多 8 个界面块；超出时降级提示，不执行超限块。
 - 实时收尾与流式末行复用同一回答身份。历史首次打开先编译渲染原始回复，只有原始回复确实无效时才查修复意图；修复通过编译、执行及宿主校验后，依序合并两轮补丁。修复意图身份为 `sessionId + runId/requestId + 原始源码 SHA-256`（接口字段沿用 `messageId`），落库和重放均最多 64 块；Execution Ledger 的最终回复不被改写，修复只在展示层按原始回复加补丁重放。接口为 `/api/agent/cuteui/repair/intents`。

@@ -50,7 +50,7 @@ Cute UI 让模型在回答里输出 `cute-ui` 围栏中的同步 JavaScript + JS
 ## 组件注册与目录生成
 
 - 组件用 `ui/src/lib/cuteui/registry.ts` 的 `defineComponent` 注册：名称、描述、Zod props、事件和宿主组件实现是唯一数据源。
-- `componentRegistry` 当前注册 104 个正式组件；旧名只在历史解析入口映射到正式实现，不进入模型目录和提示词。普通图表统一使用 `Chart` 的行对象 `data`、`x`、`series` 与 `type`；`Sparkline` 用一维 `data` 与 `type`。雷达、热力、漏斗、日历热图和实时图保留独立组件及数据契约。`RadioGroup` 与 `CheckBoxGroup` 保持单选/多选各自固定的 `value` 和事件载荷，通过 `variant` 保留原样式。`Steps` 同时支持步骤导航和面板 children；`Button` 承接图标按钮外观。模型找图使用搜索返回的真实 URL 并写入 `Image.src`，旧 `SearchImage` 只作历史占位回放。
+- `componentRegistry` 当前注册 94 个正式组件；旧名只在历史解析入口映射到正式实现，不进入模型目录和提示词。普通图表统一使用 `Chart` 的行对象 `data`、`x`、`series` 与 `type`；`Sparkline` 用一维 `data` 与 `type`。雷达、热力、漏斗、日历热图和实时图保留独立组件及数据契约。`RadioGroup` 与 `CheckBoxGroup` 保持单选/多选各自固定的 `value` 和事件载荷，通过 `variant` 保留原样式。`Steps` 同时支持步骤导航和面板 children；`Button` 承接图标按钮外观。模型找图使用搜索返回的真实 URL 并写入 `SearchImage.src`，旧 `Image` 只作历史别名回放。
 - JS 链路适配器不再提供 `renderNode`。`Box`、`Col`、`Svg`、`G` 直接使用 JSX children；`Flashcard` 使用明确的字符串 `front` / `back` props。依赖 `renderNode` 的旧组件必须先改成显式 children 或数据 props，适配层不再用“忽略参数、返回全部 children”兜底。
 - 普通 Cute UI 图表不再通过 OpenUI `type: "element"` 适配层传递数据；`Chart` 直接接收稳定的行对象数据，历史分开的 `labels + series` 图表名只在回放时归一化到该契约。专用图表继续使用各自实现与数据结构。
 - 旧官方组件读取 `--openui-*` 变量；`applyTheme` 现在同时写 `data-openui-theme`，手动切暗色时 `CardHeader`、图表坐标等旧组件不会继续使用亮色文字。
@@ -66,7 +66,7 @@ Cute UI 让模型在回答里输出 `cute-ui` 围栏中的同步 JavaScript + JS
 - SVG 图元的数值属性（`Circle.cx/cy/r`、`SvgText.size`、`Rect`/`Line`/`Ellipse` 几何参数、`Path`/`Polyline`/`Polygon` 的 `strokeWidth`/`opacity` 等）在 Zod 校验前做有限数字字符串归一化：模型写 `"50"` 会按 `50` 校验和渲染，带单位的 `"50%"` 保持原样交给严格校验拒绝。组件目录同时明确这些属性必须是数字表达式，减少模型写字符串触发修复。
 - 三类高频组件参数也在校验前做安全收敛：`Badge.color` 与旧 `Tag.variant` 隐藏别名把常见颜色名（如 `orange → warning`、`blue → info`、`purple → info`）映射到允许的枚举；`EntityList` 同时出现 `size="small"` 与 `header`/`footer` 时按 `size="default"` 渲染。未知颜色、带单位数值和真正缺失的必填字段仍交给严格校验与 Autofix，避免把语义错误静默吞掉。
 - 未知 props（如 `className`、`style`、拼错的可选字段）由 Zod 默认 strip 静默丢弃，不报诊断、不进 Autofix；`className` 也不再在编译期拦截。只有编译/运行时错误、未知组件、必填缺失与类型/枚举错误进入修复。
-- `Image` 是纯 URL 展示组件：模型先调用 `web_search(include_images: true)`，只把搜索结果里的真实 http(s) 图片直链写入 `src`；组件不请求 `/api/wiki` 或 `/api/image-search`，也不维护查询缓存。旧 Cute UI `SearchImage` 的 `src` 映射到 `Image`，仅有 `query` 时显示占位；旧 OpenUI 位置参数由 `LegacySearchImage` 解析，两者都不触发搜索。
+- `SearchImage` 是纯 URL 展示组件：模型先调用 `web_search(include_images: true)`，只把搜索结果里的真实 http(s) 图片直链写入 `src`；组件不请求 `/api/wiki` 或 `/api/image-search`，也不维护查询缓存。旧 Cute UI `Image` 的 `src` 映射到 `SearchImage`，旧 `SearchImage query` 仅显示占位；旧 OpenUI 位置参数由 `LegacySearchImage` 解析，两者都不触发搜索。
 - `useQuery(url, options?)` 是宿主网络能力，不是普通组件：模型只声明外部公网 http(s) URL，宿主统一执行 GET、协议/内网地址/凭据校验、默认 `credentials: "omit"`、超时（默认 10 秒、最大 30 秒）、取消、最多 4 路并发与最小启动间隔、32 条内存缓存和 1MB 响应上限；结果以 `__query:` 前缀只回灌当前块，默认按 JSON/文本返回 `{ status, data/error, httpStatus }`。模型代码仍禁止 `fetch` / XHR / WebSocket；`refetch()` 只能在用户事件中触发，图片仍走 `web_search + Image`。
 - `useInterval(callback, delayMs, enabled?)` 由宿主时钟调度：最小 250ms、最多同时 8 个、隐藏页暂停；tick 作为合成事件执行，只能更新本地界面状态，宿主动作桥会拒绝其 `toAssistant` / `openUrl` / `copy`。高频动画不经过该 hook，直接使用宿主 `Canvas` / `Motion`。
 - 新增宿主组件按能力分组：`Canvas`、`DrawingBoard`、`Dots`、`Motion`、`PointCloud`、`Model3D`、`GraphView`；`LiveChart`、`VirtualTable`；`ColorPicker`、`DateRangePicker`、`Wizard`、`Rating`、`FileUpload`、`CodeEditor`、`RichTextEditor`、`DragSortList`、`KanbanBoard`；`AudioWaveform`、`VideoChapters`、`ImageAnnotation`、`ImageCompare`；`TreeView`、`TimelineView`、`DiffView`。`Scene` 已合并到 `Canvas`，旧名只作为隐藏别名回放。`Map` 同时支持 `heatPoints`、`routes`、`regions` 与对应点击事件。Canvas/画板/3D 使用宿主 rAF 或 Canvas，编辑器使用 CodeMirror 6 / TipTap，拖拽使用 dnd-kit，实时图表按低频节流回传，虚拟表格只渲染视口行；这些浏览器能力都不逐帧穿过 QuickJS。`HtmlView` 仍是完整 HTML 的逃生口，不做半截 HTML 流式。
@@ -110,7 +110,7 @@ Cute UI 让模型在回答里输出 `cute-ui` 围栏中的同步 JavaScript + JS
 
 ## 验收工具
 
-- 44 题题目集：`evals/cuteui/cases.json`，覆盖表单回灌、看板、滑杆模拟、计算器、卡片、图表、地图/找图、Image URL/旧 SearchImage query 占位、跨块 `useValue`、表格、小游戏、宿主组件，以及 Canvas、DrawingBoard、LiveChart、VirtualTable、DragSortList、useQuery 与组件收敛代表题。
+- 44 题题目集：`evals/cuteui/cases.json`，覆盖表单回灌、看板、滑杆模拟、计算器、卡片、图表、地图/找图、SearchImage URL/旧 query 占位、跨块 `useValue`、表格、小游戏、宿主组件，以及 Canvas、DrawingBoard、LiveChart、VirtualTable、DragSortList、useQuery 与组件收敛代表题。
 - 固定夹具验收：`pnpm cuteui:eval`。2026-12-27 本轮结果：编译 44/44、渲染 44/44、验收 44/44。
 - 验收断言只写题面要求：支持 `tagsAny`、`propsAny`、`propValues`、`minCounts`、`textPatterns`，以及可按组件标签定位的多步交互 `steps`；避免把夹具的默认值、数字格式或等价组件写成唯一答案。
 - 评测器同时用 `collectViewDiagnostics` 跑真实组件注册表 Zod 校验：未知组件、props 类型/枚举/嵌套形状不合法都记失败，不再让“沙箱视图树能出、宿主组件被静默丢弃”的样本假通过。

@@ -520,7 +520,7 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 | `ui/src/lib/cuteui/catalog.test.ts`、`component-port.test.ts`、`component-smoke.test.tsx`、`components/advanced.test.tsx` | 组件注册表、旧库覆盖、目录生成、全组件 SSR 冒烟与 26 个新增交互组件的契约/渲染 | `docs/architecture/cute-ui-runtime.md` |
 | `ui/src/lib/cuteui/components/chart-events.test.tsx` | RadarChart / ScatterChart 点击事件 payload | `docs/architecture/cute-ui-runtime.md` |
 | `ui/src/lib/cuteui/components/children-components.test.tsx` | `Box`/`Col`/`Svg`/`G` 直接渲染 children、`Flashcard` 字符串契约、旧组件适配器不再提供 `renderNode` | `docs/architecture/cute-ui-runtime.md` |
-| `ui/src/lib/cuteui/components/media.test.tsx` | `Image` 合法 URL 渲染、旧 SearchImage query 占位、非法协议拒绝、加载失败占位且无搜索请求 | `docs/architecture/cute-ui-runtime.md` |
+| `ui/src/lib/cuteui/components/media.test.tsx` | `SearchImage` 合法 URL 渲染、旧 query 占位、非法协议拒绝、加载失败占位且无搜索请求 | `docs/architecture/cute-ui-runtime.md` |
 | `ui/scripts/cuteui-browser-acceptance.mjs`、`ui/accept-cuteui.html` | Chrome 真实渲染注册表组件、CDP 中文组字、核心控件与扩展交互矩阵；2026-12-25 历史基线为 110 组件，新增 26 组件待全量重跑 | `docs/architecture/cute-ui-runtime.md` |
 | `ui/scripts/cuteui-model-gallery.mjs`、`ui/accept-cuteui-model.html`、`ui/src/lib/cuteui/model-gallery.tsx` | 真实浏览器人工验收页：只展示本次有模型输出的题目，走生产 `CuteUiMarkdown` 链路，`--auto` 无头冒烟与逐题截图 | `docs/architecture/cute-ui-runtime.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/cuteui/CuteUiProtocolPromptTest.java`、`CuteUiComponentToolTest.java` | JS 协议提示词互斥注入、目录工具按会话协议选择 | `docs/architecture/cute-ui-runtime.md` |
