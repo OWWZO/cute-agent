@@ -25,7 +25,7 @@ import java.util.Map;
 @Configuration
 public class CuteConfig {
 
-    private UiProtocolMode uiProtocolMode = UiProtocolMode.OPENUI;
+    private UiProtocolMode uiProtocolMode = UiProtocolMode.CUTEUI;
 
     @Value("${autobots.autoagent.ui-protocol:openui}")
     public void setUiProtocol(String value) {

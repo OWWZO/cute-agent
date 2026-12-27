@@ -42,7 +42,7 @@ public class CuteUiComponentToolTest {
     }
 
     @Test
-    public void returnsOpenUiIndexForLegacySession() {
+    public void returnsCuteUiIndexForLegacyOpenUiSession() {
         AgentContext context = AgentContext.builder()
                 .resolvedSystemPrompt("base\n" + AgentPrompt.OPENUI_PROTOCOL_MARKER)
                 .build();
@@ -51,8 +51,7 @@ public class CuteUiComponentToolTest {
                 .execute(Map.of(), context);
 
         String data = String.valueOf(payload.getLlmData());
-        Assert.assertTrue(data.contains("Component index beyond the core set"));
-        Assert.assertFalse(data.contains("cute-ui 扩展组件索引"));
+        Assert.assertTrue(data.contains("RadioGroup("));
     }
 
     /** E2E 原始失败：query='progress' 旧实现直接工具失败；现在应给出可拼装的替代组件。 */

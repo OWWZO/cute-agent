@@ -23,7 +23,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * openui-lang 扩展组件目录查询工具。
+ * cute-ui 扩展组件目录查询工具。
  *
  * <p>常驻提示词里有核心组件的完整契约，扩展组件只列名字、分组和一句用途；
  * 需要 Map、Svg、HtmlView 这类扩展组件时，按 names 一次批量取完整契约
@@ -48,7 +48,6 @@ public class GetUiComponentsTool implements BaseTool {
     private static final int MAX_MATCHED_LINES = 40;
 
     private static final String CORE_GROUP_CUTEUI = "核心组件（已在系统提示词里）";
-    private static final String CORE_GROUP_OPENUI = "Core (already in system prompt)";
 
     /**
      * 中英概念词 → 组件名别名表。目标名在当前协议目录（扩展 + 核心）里不存在时
@@ -275,9 +274,7 @@ public class GetUiComponentsTool implements BaseTool {
 
     private Object indexPayload(AgentContext context, UiProtocolMode mode) {
         // 纯文本索引：llmData 是 String 时序列化器原样返回，保留换行，模型读起来和提示词一致。
-        String index = mode == UiProtocolMode.CUTEUI
-                ? CuteUiResources.componentsIndex()
-                : OpenUiResources.componentsIndex();
+        String index = CuteUiResources.componentsIndex();
         if (context == null) {
             return fullPayload(index);
         }
@@ -293,9 +290,9 @@ public class GetUiComponentsTool implements BaseTool {
 
     private static UiProtocolMode protocolMode(AgentContext context) {
         if (context == null) {
-            return UiProtocolMode.OPENUI;
+            return UiProtocolMode.CUTEUI;
         }
-        UiProtocolMode configured = UiProtocolMode.OPENUI;
+        UiProtocolMode configured = UiProtocolMode.CUTEUI;
         if (context.getRuntimeDependencies() != null) {
             CuteConfig config = context.getRuntimeDependencies().getCuteConfig();
             if (config != null) {
@@ -315,10 +312,9 @@ public class GetUiComponentsTool implements BaseTool {
      * 否则「查不到」会被误读成「没有这个组件」。
      */
     private static List<Entry> entries(UiProtocolMode mode) {
-        boolean cuteUi = mode == UiProtocolMode.CUTEUI;
-        String catalog = cuteUi ? CuteUiResources.componentsCatalog() : OpenUiResources.componentsCatalog();
-        String resident = cuteUi ? CuteUiResources.residentPrompt() : OpenUiResources.residentPrompt();
-        String coreGroup = cuteUi ? CORE_GROUP_CUTEUI : CORE_GROUP_OPENUI;
+        String catalog = CuteUiResources.componentsCatalog();
+        String resident = CuteUiResources.residentPrompt();
+        String coreGroup = CORE_GROUP_CUTEUI;
 
         List<Entry> entries = new ArrayList<>();
         Set<String> seenNames = new LinkedHashSet<>();

@@ -70,10 +70,7 @@ public final class PromptAssembler {
         add(sections, names, "benchmarkContract", effective.getBenchmarkContract());
 
         String systemPrompt = join(sections);
-        if (effective.getUiProtocol() == UiProtocolMode.OPENUI) {
-            systemPrompt = AgentPrompt.ensureOpenUiProtocol(systemPrompt);
-            names.add("openUiProtocol");
-        } else if (effective.getUiProtocol() == UiProtocolMode.CUTEUI) {
+        if (effective.getUiProtocol() == UiProtocolMode.CUTEUI) {
             systemPrompt = AgentPrompt.ensureCuteUiProtocol(systemPrompt);
             names.add("cuteUiProtocol");
         }
@@ -160,10 +157,10 @@ public final class PromptAssembler {
 
     private static UiProtocolMode configuredUiProtocol(AgentContext context) {
         if (context == null || context.getRuntimeDependencies() == null) {
-            return UiProtocolMode.OPENUI;
+            return UiProtocolMode.CUTEUI;
         }
         CuteConfig config = context.getRuntimeDependencies().getCuteConfig();
-        return config == null ? UiProtocolMode.OPENUI : config.getUiProtocolMode();
+        return config == null ? UiProtocolMode.CUTEUI : config.getUiProtocolMode();
     }
 
     /**

@@ -54,19 +54,19 @@ public class CuteUiProtocolPromptTest {
 
     @Test
     public void protocolModeParsesConfigAndSessionMarker() {
-        Assert.assertEquals(UiProtocolMode.OPENUI, UiProtocolMode.parse("openui"));
+        Assert.assertEquals(UiProtocolMode.CUTEUI, UiProtocolMode.parse("openui"));
         Assert.assertEquals(UiProtocolMode.CUTEUI, UiProtocolMode.parse("cute-ui"));
         Assert.assertEquals(UiProtocolMode.NONE, UiProtocolMode.parse("none"));
         Assert.assertEquals(
                 UiProtocolMode.CUTEUI,
-                UiProtocolMode.fromPrompt(AgentPrompt.CUTEUI_PROTOCOL_MARKER, UiProtocolMode.OPENUI));
+                UiProtocolMode.fromPrompt(AgentPrompt.CUTEUI_PROTOCOL_MARKER, UiProtocolMode.CUTEUI));
         Assert.assertEquals(
-                UiProtocolMode.OPENUI,
-                UiProtocolMode.fromPrompt("plain", UiProtocolMode.OPENUI));
-        Assert.assertTrue(UiProtocolMode.protocolChanged(
+                UiProtocolMode.CUTEUI,
+                UiProtocolMode.fromPrompt("plain", UiProtocolMode.CUTEUI));
+        Assert.assertFalse(UiProtocolMode.protocolChanged(
                 AgentPrompt.OPENUI_PROTOCOL_MARKER, UiProtocolMode.CUTEUI));
-        Assert.assertTrue(UiProtocolMode.protocolChanged(
-                AgentPrompt.CUTEUI_PROTOCOL_MARKER, UiProtocolMode.OPENUI));
+        Assert.assertFalse(UiProtocolMode.protocolChanged(
+                AgentPrompt.CUTEUI_PROTOCOL_MARKER, UiProtocolMode.CUTEUI));
         Assert.assertFalse(UiProtocolMode.protocolChanged(
                 "plain prompt", UiProtocolMode.CUTEUI));
     }

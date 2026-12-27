@@ -124,6 +124,12 @@ export function registerComponentAliases(registry: ComponentRegistry): void {
   alias('Scene', 'Canvas');
   alias('Tag', 'Badge', normalizeTagProps);
   alias('Divider', 'Separator');
+  // 官方 TextArea 仅大小写不同：隐藏别名承接，name/rules 丢弃。
+  alias('TextArea', 'Textarea', (props) => ({
+    value: props.value,
+    placeholder: props.placeholder,
+    rows: props.rows,
+  }));
   alias('IconButton', 'Button');
   alias('Buttons', 'Box', (props) => ({
     direction: props.direction === 'column' ? 'col' : 'row',

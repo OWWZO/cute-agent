@@ -3,23 +3,23 @@ package org.wwz.ai.domain.agent.runtime.prompt;
 import org.apache.commons.lang3.StringUtils;
 
 /**
- * 用户可见交互界面的输出协议。单次会话只使用一种协议，不混排两套 DSL。
+ * 用户可见交互界面的输出协议。openui-lang DSL 已退役，只剩 cute-ui JS 通道；
+ * 历史配置/会话里的 openui 一律按 CUTEUI 处理。
  */
 public enum UiProtocolMode {
     NONE,
-    OPENUI,
     CUTEUI;
 
     public static UiProtocolMode parse(String value) {
         if (StringUtils.isBlank(value)) {
-            return OPENUI;
+            return CUTEUI;
         }
         return switch (value.trim().toLowerCase().replace("-", "").replace("_", "")) {
             case "none", "off", "disabled" -> NONE;
-            case "openui" -> OPENUI;
+            case "openui" -> CUTEUI;
             case "cuteui" -> CUTEUI;
             default -> throw new IllegalArgumentException(
-                    "未知 UI 协议: " + value + "（可选 openui / cuteui / none）");
+                    "未知 UI 协议: " + value + "（可选 cuteui / none，openui 已退役并按 cuteui 处理）");
         };
     }
 
@@ -29,7 +29,7 @@ public enum UiProtocolMode {
             return CUTEUI;
         }
         if (text.contains(AgentPrompt.OPENUI_PROTOCOL_MARKER)) {
-            return OPENUI;
+            return CUTEUI;
         }
         return fallback;
     }

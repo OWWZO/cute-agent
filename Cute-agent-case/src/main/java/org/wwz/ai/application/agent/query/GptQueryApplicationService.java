@@ -510,7 +510,7 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
     }
 
     private UiProtocolMode configuredUiProtocol() {
-        return cuteConfig == null ? UiProtocolMode.OPENUI : cuteConfig.getUiProtocolMode();
+        return cuteConfig == null ? UiProtocolMode.CUTEUI : cuteConfig.getUiProtocolMode();
     }
 
     /**

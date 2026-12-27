@@ -3,7 +3,6 @@ package org.wwz.ai.domain.agent.runtime.prompt;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.cuteui.CuteUiResources;
-import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiResources;
 
 /**
  * Agent system 提示。
@@ -233,46 +232,17 @@ public class AgentPrompt {
     }
 
     /**
-     * PlanSolve 主 Agent system 模板：ORCHESTRATION 底座 + 面向用户终答 + openui 输出通道（不含 REACT 底座）。
+     * PlanSolve 主 Agent system 模板：ORCHESTRATION 底座 + 面向用户终答 + cute-ui 输出通道（不含 REACT 底座）。
      */
     public static String composePlanSolveSystemPrompt() {
         return PromptAssembler.assemble(PromptAssemblyContext.builder()
                 .role(AgentExecutionRole.COORDINATOR)
-                .uiProtocol(UiProtocolMode.OPENUI)
+                .uiProtocol(UiProtocolMode.CUTEUI)
                 .build()).systemPrompt();
     }
 
     /**
-     * 追加 openui-lang 可选输出通道（语法 + 核心组件 + 混排协议）。
-     *
-     * <p>内容来自 {@code ui/scripts/openui-generate.mjs} 生成的
-     * {@code openui/prompt-resident.txt}，改组件库后需重新生成并同步到 resources。
-     * 只注入主 Agent：界面输出属于用户可直聊的执行身份，Worker 继续走普通文本终答。</p>
-     */
-    public static String ensureOpenUiProtocol(String systemPrompt) {
-        String base = normalizeNewlines(systemPrompt);
-        if (base.contains(OPENUI_PROTOCOL_MARKER)) {
-            return endsWithNewline(base);
-        }
-        String resident;
-        try {
-            resident = OpenUiResources.residentPrompt();
-        } catch (IllegalStateException e) {
-            // 产物缺失时不能让整条链路挂掉：退化为纯 markdown 对话。
-            log.warn("openui 常驻提示词加载失败，本轮不注入界面通道: {}", e.getMessage());
-            return endsWithNewline(base);
-        }
-        String body = String.join("\n", resident.replace("\r\n", "\n").lines()
-                .filter(line -> !line.startsWith("# generated from"))
-                .toList()).trim();
-        if (body.isBlank()) {
-            return endsWithNewline(base);
-        }
-        return appendBlock(base, "# 可选输出通道：openui 智能界面 (" + OPENUI_PROTOCOL_MARKER + ")\n\n" + body);
-    }
-
-    /**
-     * 追加 cute-ui JS 输出通道；与 openui-lang 协议互斥，由会话协议模式选择。
+     * 追加 cute-ui JS 输出通道。
      */
     public static String ensureCuteUiProtocol(String systemPrompt) {
         String base = normalizeNewlines(systemPrompt);
