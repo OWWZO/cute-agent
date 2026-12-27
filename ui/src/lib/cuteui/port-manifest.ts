@@ -12,6 +12,7 @@ export const SUBCOMPONENT_SHAPES: Record<string, string> = {
   Series: 'RadarChart 的 series 元素；常规图表用 Chart 的 data 行和 series 字段名数组',
   ScatterSeries: '旧 ScatterChart 回放别名的 datasets 元素形状',
   Point: 'ScatterSeries.points 的元素形状',
+  Slice: 'Chart pie/donut 的 data 行形状',
   SelectItem: 'Select.options 的元素形状',
   CheckBoxItem: 'CheckBoxGroup.options 的元素形状',
   RadioItem: 'RadioGroup.options 的元素形状',
@@ -29,3 +30,21 @@ export const SUBCOMPONENT_SHAPES: Record<string, string> = {
 export const RENAMED_COMPONENTS: Record<string, string> = {
   TextArea: 'Textarea',
 };
+
+/** OpenUI 官方组件全集（react-ui 0.20.3 实测 82 个，依赖删除后固化于此作覆盖审计）。 */
+export const OFFICIAL_COMPONENT_NAMES: string[] = [
+  'Card', 'CardHeader', 'TextContent', 'MarkDownRenderer', 'Callout', 'TextCallout',
+  'Image', 'ImageBlock', 'ImageGallery', 'CodeBlock', 'InlineHeader', 'Table',
+  'Col', 'EditableTable', 'BarChart', 'LineChart', 'AreaChart', 'RadarChart',
+  'HorizontalBarChart', 'Series', 'PieChart', 'RadialChart', 'SingleStackedBarChart', 'Slice',
+  'ScatterChart', 'ScatterSeries', 'Point', 'Form', 'FormControl', 'Label',
+  'Input', 'TextArea', 'Select', 'SelectItem', 'DatePicker', 'Slider',
+  'CheckBoxGroup', 'CheckBoxItem', 'RadioGroup', 'RadioItem', 'SwitchGroup', 'SwitchItem',
+  'ChipItem', 'Chips', 'OptionCard', 'OptionCards', 'Button', 'Buttons',
+  'IconButton', 'Stack', 'Tabs', 'TabItem', 'Accordion', 'AccordionItem',
+  'Steps', 'StepsItem', 'Carousel', 'Separator', 'TagBlock', 'Tag',
+  'Icon', 'EntityList', 'ListBlock', 'ListItem', 'Text', 'BoldText',
+  'IconText', 'ImageText', 'ImageTextLarge', 'MetricIndicatorInline', 'MetricIndicatorWithStrikethrough', 'SnippetCardItem',
+  'SnippetCardBlock', 'OverviewCardItem', 'OverviewCardBlock', 'ContextCardItem', 'ContextCardBlock', 'CompositeCardItem',
+  'CompositeCardBlock', 'VisualCardItem', 'VisualCardBlock', 'Modal',
+];
