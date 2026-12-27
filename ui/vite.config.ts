@@ -76,14 +76,6 @@ export default defineConfig(({ command, mode }) => {
     resolve: {
       alias: {
         '@': path.resolve(__dirname, 'src'),
-        // OpenUI 内部（@openuidev/react-ui、react-components）默认 import
-        // `lucide-react/dynamicIconImports.mjs` —— 那是 1700+ 个动态 import，
-        // dev 下会把整个图标库展开成上千个碎 chunk。这里换成项目内的静态图标表，
-        // 键名 / `() => Promise<{ default }>` 形状与上游一致，OpenUI 无需改动。
-        'lucide-react/dynamicIconImports.mjs': path.resolve(
-          __dirname,
-          'src/lib/openui/lucide-icon-set.ts'
-        ),
         crypto: 'crypto-browserify',
         // `use-sync-external-store` 未安装，用本地 shim 顶上（zustand v4 依赖它）。
         // 必须把带 `.js` 的写法也列出来：Vite 的字符串 alias 是前缀匹配，

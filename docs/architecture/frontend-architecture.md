@@ -387,7 +387,6 @@ sequence`，`RESYNC` 表示整目录重拉；后端按物理目录去重，同�
 - SVG 图元的有限数字字符串（如 `cx="50"`、`size="14"`）在组件校验前归一化为数字，避免模型按 HTML 习惯输出字符串时被误判为需要自动修复的 props 错误；带单位的长度值仍走严格校验。
 - 5 个读取 `Series` 的旧图表组件在适配层把普通 JS `series` 对象转为旧实现要求的 element 节点；直接传普通 JSON 不再渲染空图。
 - `applyTheme` 同步 `dark` class、`data-theme` 与 `data-openui-theme`，旧官方组件使用的 `--openui-*` 变量才会跟随应用内手动暗色切换。
-- OpenUI 卡片的图标不走 `lucide-react/dynamicIconImports`（1700+ 动态 import 会被 Vite 展开成上千个碎 chunk）：`vite.config.ts` 把该 specifier alias 到 `src/lib/openui/lucide-icon-set.ts` 的静态白名单，键名与 `() => Promise<{ default }>` 形状对齐上游；新增图标只改这张表，未收录由 OpenUI `circle-dot` 兜底。
 - 浏览器验收用 `pnpm cuteui:accept`：真实 Chrome 跑 CDP 中文组字、核心控件交互、扩展交互矩阵和当前注册表组件的亮/暗渲染；2026-12-27 本轮覆盖 104 个正式组件（亮/暗各 104/104）和 34 个扩展交互矩阵。
 
 ## 已知偏差
