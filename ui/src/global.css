@@ -477,17 +477,6 @@
 
 @theme {
   --default-transition-duration: var(--duration-feedback);
-  @keyframes dot-pulse {
-    0%,
-    100% {
-      transform: scale(1);
-      background-color: var(--apple-accent-bd);
-    }
-    50% {
-      transform: scale(1.5); /* 4px * 1.5 = 6px */
-      background-color: var(--apple-accent);
-    }
-  }
 }
 
 html,

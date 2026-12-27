@@ -6,98 +6,22 @@ type AnimatedOrbProps = {
   size?: number;
 };
 
+/**
+ * Cute 品牌玻璃球：复用产品页 `/images/cute-wave.webp` 的通透玻璃球裁切，
+ * 不再用多层 blur 圆点叠加 hue-rotate（大尺寸下像失焦色雾、且每帧重算滤镜）。
+ * `variant="red"` 保留给告警/特殊品牌位做色相偏移。
+ */
 export function AnimatedOrb({
   className,
   variant = "default",
   size = 32,
 }: AnimatedOrbProps) {
-  const colors =
-    variant === "red"
-      ? {
-        bg: "#fff0ee",
-        circle1: "#ff3b30",
-        circle2: "#ff6961",
-        circle3: "#d70015",
-        circle4: "#ffb3ab",
-        circle5: "#ff375f",
-      }
-      : {
-        bg: "#e5f6fd",
-        circle1: "#5e5ce6",
-        circle2: "#bf5af2",
-        circle3: "#30d158",
-        circle4: "#d6d6f5",
-        circle5: "#ff2d55",
-      };
-
-  const blurAmount = Math.max(6, size * 0.15);
-  // 每个圆球的尺寸、透明度、颜色集中在一处，增删或调整顺序不会漏改某个节点。
-  const circles = [
-    {
-      key: "1",
-      size: size * 0.45,
-      opacity: 0.9,
-      color: colors.circle1,
-    },
-    {
-      key: "2",
-      size: size * 0.35,
-      opacity: 0.85,
-      color: colors.circle2,
-    },
-    {
-      key: "3",
-      size: size * 0.5,
-      opacity: 0.9,
-      color: colors.circle3,
-    },
-    {
-      key: "4",
-      size: size * 0.25,
-      opacity: 0.8,
-      color: colors.circle4,
-    },
-    {
-      key: "5",
-      size: size * 0.3,
-      opacity: 0.85,
-      color: colors.circle5,
-    },
-  ];
-
   return (
-    <div
-      className={cn("cute-orb-hue relative overflow-hidden rounded-full", className)}
-      style={{
-        width: size,
-        height: size,
-        backgroundColor: colors.bg,
-        boxShadow: "rgba(17, 12, 46, 0.15) 0px 48px 100px 0px",
-      }}
+    <span
+      className={cn("cute-glass-orb inline-block shrink-0 select-none rounded-full", className)}
+      style={{ width: size, height: size }}
+      data-orb-variant={variant === "red" ? "red" : undefined}
       aria-hidden="true"
-    >
-      <div className="cute-orb-hue-inner absolute inset-0 flex items-center justify-center">
-        {/* 模糊值恒定，放在静态层里；上面两层只做 hue 旋转，避免每帧重算滤镜参数。 */}
-        <div
-          className="absolute inset-0 flex items-center justify-center"
-          style={{ filter: `blur(${blurAmount}px)` }}
-        >
-          {circles.map((circle) => (
-            <div
-              className={`orb-circle-${circle.key} absolute rounded-full`}
-              key={circle.key}
-              style={{
-                width: circle.size,
-                height: circle.size,
-                opacity: circle.opacity,
-                backgroundColor: circle.color,
-              }}
-            />
-          ))}
-        </div>
-      </div>
-
-      <div className="cute-orb-highlight pointer-events-none absolute inset-0 rounded-full" />
-    </div>
+    />
   );
 }

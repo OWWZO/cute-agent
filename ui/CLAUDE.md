@@ -244,7 +244,7 @@ pnpm fix       # 自动修复
 | 框架 | React 19 + TypeScript 5.7 |
 | 构建工具 | Vite 6 |
 | UI 组件库 | shadcn/ui（Nova 风格）+ Tailwind CSS 4.1 |
-| 图标 | Lucide |
+| 图标 | Lucide（OpenUI 卡片走 `src/lib/openui/lucide-icon-set.ts` 静态白名单，不要再引 `lucide-react/dynamicIconImports`） |
 | 动画 | Motion |
 | 布局 | react-resizable-panels |
 | 状态管理 | Zustand |

@@ -293,10 +293,6 @@
   to { opacity: 1; transform: none; }
 }
 
-@keyframes spin-slow {
-  to { transform: rotate(360deg); }
-}
-
 /* Content arriving into a list that is already there (new items, the next item of a ticker). */
 .hotspot-scope .animate-fade-up {
   animation: fade-up var(--dur-move) var(--ease-out-quart) both;

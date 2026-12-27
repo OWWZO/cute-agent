@@ -32,3 +32,41 @@ export function SessionRowSkeleton({ count = 6 }: { count?: number }) {
     </div>
   );
 }
+
+/** 工作区外壳骨架：侧栏与内容框架先就位，避免首次进入懒加载路由时白屏只剩一颗加载球。 */
+export function WorkspaceShellSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-label="正在打开工作台"
+      className="flex h-full w-full bg-[var(--apple-bg)]"
+    >
+      <div className="hidden h-full w-[var(--apple-sidebar-width)] shrink-0 flex-col border-r border-[var(--apple-separator)] bg-[var(--apple-sidebar)] px-4 pt-6 lg:flex">
+        <Skeleton className="h-5 w-16" />
+        <div className="mt-8 space-y-2.5">
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-11/12" />
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-10/12" />
+        </div>
+        <Skeleton className="mt-8 h-3 w-16" />
+        <div className="mt-3 space-y-3">
+          <Skeleton className="h-4 w-4/5" />
+          <Skeleton className="h-4 w-3/5" />
+          <Skeleton className="h-4 w-4/6" />
+        </div>
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col px-6 pt-6 sm:px-10">
+        <div className="flex items-center gap-3">
+          <Skeleton className="size-9 rounded-full" />
+          <Skeleton className="h-7 w-40" />
+        </div>
+        <Skeleton className="mt-4 h-4 w-64" />
+        <div className="mt-8 space-y-3">
+          <Skeleton className="h-24 w-full rounded-[18px]" />
+          <Skeleton className="h-24 w-full rounded-[18px]" />
+        </div>
+      </div>
+    </div>
+  );
+}

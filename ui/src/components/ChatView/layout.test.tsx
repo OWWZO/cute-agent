@@ -124,7 +124,10 @@ vi.mock("@/components/ai-elements/conversation", () => ({
   ConversationScrollButton: () => <div data-scroll-button="true">scroll</div>,
 }));
 
-vi.mock("lucide-react", () => ({
+// 部分 mock：只把本用例断言用到的图标换成文本，其余图标走真实实现。
+// Glyph 的静态图标表按需从 lucide-react 具名导入，整体替换会让它取到 undefined。
+vi.mock("lucide-react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("lucide-react")>()),
   Loader2Icon: () => <span>spinner</span>,
   Box: () => <span>box</span>,
   ExternalLink: () => <span>external</span>,

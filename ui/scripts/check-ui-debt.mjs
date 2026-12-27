@@ -72,12 +72,12 @@ const SKIP_PATH = [
  * 清掉存量后把基线一并改小，禁止调大。
  */
 export const BASELINES = {
-  ringAll: 59,
+  ringAll: 57,
   transitionAll: 0,
-  backdropBlur: 12,
+  backdropBlur: 11,
   rounded3xl: 2,
   arbitraryRoundedOffLadder: 5,
-  deadKeyframes: 1,
+  deadKeyframes: 0,
 };
 
 /** rounded-3xl 登记例外前缀（相对 src/）：Hotspot 阅读站大圆角。 */

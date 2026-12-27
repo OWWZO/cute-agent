@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import { motion } from "motion/react";
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight,
   AtSign,
@@ -121,11 +121,26 @@ function WelcomeView(props: {
     [suggestedQuestions]
   );
   const [selectedCategory, setSelectedCategory] = useState("");
+  const categoryScrollRef = useRef<HTMLDivElement>(null);
+  const [categoryOverflows, setCategoryOverflows] = useState(false);
   useEffect(() => {
     if (!categories.includes(selectedCategory)) {
       setSelectedCategory(categories[0] || "");
     }
   }, [categories, selectedCategory]);
+  useEffect(() => {
+    const container = categoryScrollRef.current;
+    if (!container) return;
+    const checkOverflow = () => {
+      setCategoryOverflows(container.scrollWidth > container.clientWidth + 2);
+    };
+    checkOverflow();
+    const observer = typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(checkOverflow)
+      : null;
+    observer?.observe(container);
+    return () => observer?.disconnect();
+  }, [categories]);
   const activeCategory = categories.includes(selectedCategory)
     ? selectedCategory
     : categories[0] || "";
@@ -138,6 +153,23 @@ function WelcomeView(props: {
   const softTransition = reduce
     ? { duration: DURATION.reduced }
     : { ...SPRING_SOFT };
+  const handleSelectCategory = (category: string) => {
+    setSelectedCategory(category);
+    const container = categoryScrollRef.current;
+    const pill = container?.querySelector<HTMLElement>(
+      `[data-category-pill="${CSS.escape(category)}"]`
+    );
+    if (!container || !pill || container.scrollWidth <= container.clientWidth + 2) return;
+    // offsetLeft 的参照是 offsetParent（不是这个滚动容器），用 rect 差值算才准。
+    const delta =
+      pill.getBoundingClientRect().left -
+      container.getBoundingClientRect().left -
+      (container.clientWidth - pill.offsetWidth) / 2;
+    container.scrollTo({
+      left: Math.max(0, container.scrollLeft + delta),
+      behavior: reduce ? "auto" : "smooth",
+    });
+  };
 
   return (
     // layoutScroll：本容器是欢迎页的滚动祖先，登记后 composer 的
@@ -199,16 +231,21 @@ function WelcomeView(props: {
             )}
           >
             <div
-              className="mb-4 flex w-full min-w-0 justify-center overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              ref={categoryScrollRef}
+              className={cn(
+                "mb-4 flex w-full min-w-0 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+                categoryOverflows && "cute-category-scroll"
+              )}
               aria-label="推荐任务分类"
             >
-              <div className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-fill-2 p-1">
+              <div className="flex w-max min-w-full shrink-0 items-center justify-center gap-1 rounded-full bg-fill-2 p-1">
                 {categories.map((category) => {
                   const active = category === activeCategory;
                   return (
                     <button
                       key={category}
                       type="button"
+                      data-category-pill={category}
                       aria-pressed={active}
                       className={cn(
                         "relative shrink-0 rounded-full px-4 py-1.5 text-ui-caption font-medium transition-colors duration-[var(--duration-base)] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]",
@@ -216,7 +253,7 @@ function WelcomeView(props: {
                           ? "text-chat-text"
                           : "text-chat-text-soft hover:text-chat-text"
                       )}
-                      onClick={() => setSelectedCategory(category)}
+                      onClick={() => handleSelectCategory(category)}
                     >
                       {active ? (
                         <motion.span
