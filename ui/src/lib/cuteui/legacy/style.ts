@@ -36,7 +36,13 @@ export const color = z.string();
 /** A px number or a CSS length such as "50%". Printed as `Length`. */
 export const length = z.union([z.number(), z.string()]);
 
-export const radiusSchema = z.union([z.enum(["sm", "md", "lg", "xl", "full"]), z.number()]);
+// 命名档（Box 的合法写法）+ 数字 + 数字字符串（"12" / "12px"）：模型常把
+// Box 的 radius="full" 泛化到 Pressable 等组件，统一放宽归一化，不再诊断。
+export const radiusSchema = z.union([
+  z.enum(["sm", "md", "lg", "xl", "full"]),
+  z.number(),
+  z.string().regex(/^\d+(\.\d+)?(px)?$/),
+]);
 
 export const option = z.union([z.string(), z.object({ value: z.string(), label: z.string() })]);
 export type Option = z.infer<typeof option>;
@@ -125,7 +131,8 @@ const RADIUS: Record<string, string> = {
   xl: "var(--iui-radius-xl)",
   full: "999px",
 };
-export const radius = (value: unknown) => (typeof value === "string" ? RADIUS[value] : size(value));
+export const radius = (value: unknown) =>
+  typeof value === "string" ? (RADIUS[value] ?? size(value)) : size(value);
 
 export const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(" ") || undefined;
 

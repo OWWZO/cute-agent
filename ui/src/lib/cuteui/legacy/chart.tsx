@@ -22,7 +22,7 @@ import {
  * 图表渲染走自研 ECharts 层（原 OpenUI 官方图表已退役），
  * 模型侧契约仍是 Chart(type, data, x, series, ...)；数据清洗在 chartData。
  */
-function buildOption(spec: ChartSpec): EChartsOption {
+export function buildChartOption(spec: ChartSpec): EChartsOption {
   const palette = chartPalette();
   const ink = chartInk();
   const base: EChartsOption = {
@@ -68,6 +68,8 @@ function buildOption(spec: ChartSpec): EChartsOption {
         type: "bar",
         name: row.category,
         stack: "total",
+        // 条厚与容器高解耦：模型给 height={280} 时不再是一整块色带。
+        barWidth: 28,
         data: [row.value],
         itemStyle: { color: palette[index % palette.length] },
         label: { show: true, color: "#fff", fontSize: 11, formatter: row.category },
@@ -141,6 +143,40 @@ function buildOption(spec: ChartSpec): EChartsOption {
   };
 }
 
+
+/**
+ * 点击 payload 统一带 row：分类图是整行对象，饼/环/径向/单堆叠是
+ * { category, value }，模型用 e.row 不再拿到 undefined。
+ */
+export function chartClickPayload(
+  spec: ChartSpec,
+  params: { dataIndex?: number; seriesIndex?: number; seriesName?: string; value?: unknown },
+): Record<string, unknown> | null {
+  if (spec.type === "pie" || spec.type === "donut" || spec.type === "radial" || spec.type === "singleStackedBar") {
+    const rows = toPieRows(spec);
+    const index =
+      spec.type === "singleStackedBar" ? (params.seriesIndex ?? 0) : (params.dataIndex ?? 0);
+    const row = rows[index];
+    return row ? { index, category: row.category, value: row.value, row } : null;
+  }
+  if (spec.type === "scatter") {
+    const value = params.value as number[] | undefined;
+    if (!value) return null;
+    return {
+      seriesIndex: params.seriesIndex ?? 0,
+      pointIndex: params.dataIndex ?? 0,
+      seriesName: params.seriesName ?? "",
+      x: value[0],
+      y: value[1],
+      ...(typeof value[2] === "number" ? { z: value[2] } : {}),
+    };
+  }
+  const rows = toCategoryRows(spec);
+  const index = params.dataIndex ?? 0;
+  const row = rows[index];
+  return row ? { index, category: String(row[CATEGORY_KEY] ?? ""), row } : null;
+}
+
 export const Chart = {
   name: "Chart",
   props: chartProps,
@@ -161,7 +197,7 @@ export function ChartElement({
 }) {
   const spec = toSpec(props);
   const issue = chartRenderIssue(spec);
-  const option = useMemo(() => (spec ? buildOption(spec) : null), [spec]);
+  const option = useMemo(() => (spec ? buildChartOption(spec) : null), [spec]);
   return (
     <figure className="iui-chart">
       {issue || !spec || !option ? (
@@ -175,39 +211,8 @@ export function ChartElement({
           onClick={
             onItem
               ? (params) => {
-                  if (spec.type === "pie" || spec.type === "donut" || spec.type === "radial" || spec.type === "singleStackedBar") {
-                    const rows = toPieRows(spec);
-                    const index =
-                      spec.type === "singleStackedBar"
-                        ? (params.seriesIndex ?? 0)
-                        : (params.dataIndex ?? 0);
-                    const row = rows[index];
-                    if (row) onItem({ index, category: row.category, value: row.value });
-                    return;
-                  }
-                  if (spec.type === "scatter") {
-                    const value = params.value as number[] | undefined;
-                    if (!value) return;
-                    onItem({
-                      seriesIndex: params.seriesIndex ?? 0,
-                      pointIndex: params.dataIndex ?? 0,
-                      seriesName: params.seriesName ?? "",
-                      x: value[0],
-                      y: value[1],
-                      ...(typeof value[2] === "number" ? { z: value[2] } : {}),
-                    });
-                    return;
-                  }
-                  const rows = toCategoryRows(spec);
-                  const index = params.dataIndex ?? 0;
-                  const row = rows[index];
-                  if (row) {
-                    onItem({
-                      index,
-                      category: String(row[CATEGORY_KEY] ?? ""),
-                      row,
-                    });
-                  }
+                  const payload = chartClickPayload(spec, params);
+                  if (payload) onItem(payload);
                 }
               : undefined
           }

@@ -1,4 +1,4 @@
-# generated from cuteui@c23610207538 — regenerate with pnpm cuteui:build
+# generated from cuteui@7115b67b9015 — regenerate with pnpm cuteui:build
 cute-ui 扩展组件索引（核心组件已在系统提示词里）。
 用 get_ui_components 工具按 names / category / query 取完整签名。
 
@@ -15,7 +15,7 @@ Callout(variant?: "info" | "success" | "warning" | "danger" | "neutral", title?:
 Separator(orientation?: "horizontal" | "vertical")
 
 ### 列表与卡片
-Pressable(selected?: boolean, padding?: number, radius?: number, disabled?: boolean)
+Pressable(selected?: boolean, padding?: number, radius?: "sm" | "md" | "lg" | "xl" | "full" | number | string, disabled?: boolean)
 Carousel(itemWidth?: number, gap?: number)
 Popover(trigger: string)
 List(items: array<string | { title: string, description?: string, marker?: string }>, marker?: "bullet" | "number" | "none", timeline?: boolean)
@@ -64,7 +64,7 @@ TimelineView(events: array<{ id: string, time: string, title: string, descriptio
 DiffView(before?: string, after?: string, patch?: string, mode?: "unified" | "split", title?: string, height?: number)
 
 ### 布局与内容
-Box(direction?: "row" | "col", gap?: number, padding?: number, background?: string, radius?: "sm" | "md" | "lg" | "xl" | "full" | number, border?: boolean, width?: number | string, height?: number | string, flex?: number, align?: "start" | "center" | "end" | "stretch", justify?: "start" | "center" | "end" | "between", wrap?: boolean)
+Box(direction?: "row" | "col", gap?: number, padding?: number, background?: string, radius?: "sm" | "md" | "lg" | "xl" | "full" | number | string, border?: boolean, width?: number | string, height?: number | string, flex?: number, align?: "start" | "center" | "end" | "stretch", justify?: "start" | "center" | "end" | "between", wrap?: boolean)
 Svg(viewBox: string, width?: number | string, height?: number | string)
 G(transform?: string, opacity?: number)
 Flashcard(front: string, back: string, hint?: string)
@@ -82,7 +82,7 @@ Polygon(points: string, fill?: string, stroke?: string, strokeWidth?: number, op
 SvgText(text: string, x: number, y: number, size?: number, fill?: string, anchor?: "start" | "middle" | "end", weight?: "normal" | "medium" | "semibold")
 Quote(text: string, cite?: string)
 Icon(name: string, size?: "sm" | "md" | "lg" | "xl", color?: string)
-SearchImage(src?: string, alt?: string, aspectRatio?: number, radius?: "sm" | "md" | "lg" | "xl" | "full" | number, fit?: "cover" | "contain")
+SearchImage(src?: string, alt?: string, aspectRatio?: number, radius?: "sm" | "md" | "lg" | "xl" | "full" | number | string, fit?: "cover" | "contain")
 Math(tex: string, inline?: boolean)
 YouTube(video: string, title?: string)
 HeatmapChart(data: array<Record<string, string | number>>, categoryKey: string, rampMode?: "sequential" | "diverging", showCellLabels?: boolean, legend?: boolean, height?: number)

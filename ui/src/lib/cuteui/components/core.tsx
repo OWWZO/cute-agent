@@ -142,7 +142,7 @@ const Heading = defineComponent({
 
 const Button = defineComponent({
   name: 'Button',
-  description: '按钮；icon 可选 lucide 图标名，icon-only 按钮必须提供 label 作为无障碍名称；点击触发 onClick',
+  description: '按钮；文字可写 children 或 label（无 children 时 label 显示为按钮文字，动态 label 同样生效），icon 可选 lucide 图标名，只有 icon 时 label 作为无障碍名称；点击触发 onClick',
   props: z.object({
     variant: z.enum(['solid', 'outline', 'soft', 'ghost']).optional(),
     color: z.enum(['primary', 'danger', 'success']).optional(),
@@ -153,8 +153,12 @@ const Button = defineComponent({
   }),
   events: ['onClick'],
   component: ({ props, children, on }) => {
-    const iconOnly = !!props.icon && Children.count(children) === 0;
-    const label = children ?? props.label;
+    // ViewTree 恒传 children 数组（无子节点时为 []），不能用 ?? 回退 label，
+    // 否则 label-only 按钮只剩一个无文字的黑圆。
+    const hasChildren = Children.count(children) > 0;
+    const iconOnly = !!props.icon && !hasChildren;
+    const label = hasChildren ? children : props.label;
+    const empty = !iconOnly && !hasChildren && !props.label;
     return (
       <button
         type="button"
@@ -170,13 +174,13 @@ const Button = defineComponent({
                 .filter(Boolean)
                 .join(' ')
         }
-        aria-label={iconOnly ? props.label ?? props.icon : undefined}
+        aria-label={iconOnly ? props.label ?? props.icon : empty ? '按钮' : undefined}
         title={iconOnly ? props.label : undefined}
         disabled={props.disabled}
         onClick={() => on('onClick', {})}
       >
         {props.icon ? <Glyph name={props.icon} size={props.size === 'sm' ? 14 : 16} /> : null}
-        {iconOnly ? null : label}
+        {iconOnly ? null : empty ? '按钮' : label}
       </button>
     );
   },

@@ -1,4 +1,4 @@
-# generated from cuteui@c23610207538 — regenerate with pnpm cuteui:build
+# generated from cuteui@7115b67b9015 — regenerate with pnpm cuteui:build
 cute-ui 扩展组件完整契约（核心组件已在系统提示词里）。
 签名里的 ? 表示可选；props 用 JSX 属性传入。
 
@@ -15,7 +15,7 @@ Callout(variant?: "info" | "success" | "warning" | "danger" | "neutral", title?:
 Separator(orientation?: "horizontal" | "vertical") — 分隔线；orientation 为 horizontal 或 vertical
 
 ### 列表与卡片
-Pressable(selected?: boolean, padding?: number, radius?: number, disabled?: boolean) — 可点击容器；点击或键盘 Enter/Space 触发 onClick；事件: onClick
+Pressable(selected?: boolean, padding?: number, radius?: "sm" | "md" | "lg" | "xl" | "full" | number | string, disabled?: boolean) — 可点击容器；radius 可用命名档（sm/md/lg/xl/full）、数字或数字字符串；点击或键盘 Enter/Space 触发 onClick；事件: onClick
 Carousel(itemWidth?: number, gap?: number) — 横向滚动容器；children 每一项是一张卡片，itemWidth 为单项宽度（px）
 Popover(trigger: string) — 点击触发文字后展开一个小面板；children 是面板内容
 List(items: array<string | { title: string, description?: string, marker?: string }>, marker?: "bullet" | "number" | "none", timeline?: boolean) — 列表；items 支持字符串或 {title,description,marker}，marker 控制项目符号
@@ -64,7 +64,7 @@ TimelineView(events: array<{ id: string, time: string, title: string, descriptio
 DiffView(before?: string, after?: string, patch?: string, mode?: "unified" | "split", title?: string, height?: number) — 代码/文本 Diff 视图；可传 before+after 或 unified patch，mode 为 unified/split，最多展示 800 行避免卡顿
 
 ### 布局与内容
-Box(direction?: "row" | "col", gap?: number, padding?: number, background?: string, radius?: "sm" | "md" | "lg" | "xl" | "full" | number, border?: boolean, width?: number | string, height?: number | string, flex?: number, align?: "start" | "center" | "end" | "stretch", justify?: "start" | "center" | "end" | "between", wrap?: boolean) — Flex 容器，默认纵向；radius 会同时裁剪内容
+Box(direction?: "row" | "col", gap?: number, padding?: number, background?: string, radius?: "sm" | "md" | "lg" | "xl" | "full" | number | string, border?: boolean, width?: number | string, height?: number | string, flex?: number, align?: "start" | "center" | "end" | "stretch", justify?: "start" | "center" | "end" | "between", wrap?: boolean) — Flex 容器，默认纵向；radius 会同时裁剪内容
 Svg(viewBox: string, width?: number | string, height?: number | string) — SVG 画布；viewBox 必填，内部放 Circle、Rect、Path、G 等图形；图形几何、strokeWidth、opacity 必须是数字
 G(transform?: string, opacity?: number) — SVG 分组（必须大写 G，不能写小写 <g>）；transform 支持 rotate、translate、scale 等变换
 Flashcard(front: string, back: string, hint?: string) — 点击翻面的记忆卡；front 与 back 都是纯文本
@@ -82,7 +82,7 @@ Polygon(points: string, fill?: string, stroke?: string, strokeWidth?: number, op
 SvgText(text: string, x: number, y: number, size?: number, fill?: string, anchor?: "start" | "middle" | "end", weight?: "normal" | "medium" | "semibold") — SVG 文本；x、y、size 必须是数字。
 Quote(text: string, cite?: string) — A quotation or a callout with a side rule; cite names the source.
 Icon(name: string, size?: "sm" | "md" | "lg" | "xl", color?: string) — Lucide icon by name, e.g. "map-pin".
-SearchImage(src?: string, alt?: string, aspectRatio?: number, radius?: "sm" | "md" | "lg" | "xl" | "full" | number, fit?: "cover" | "contain") — Display a real http(s) image URL from web_search (include_images: true) or the user; never invent URLs, never pass a search query. Legacy query-only props show a placeholder and never search.
+SearchImage(src?: string, alt?: string, aspectRatio?: number, radius?: "sm" | "md" | "lg" | "xl" | "full" | number | string, fit?: "cover" | "contain") — Display a real http(s) image URL from web_search (include_images: true) or the user; never invent URLs, never pass a search query. Legacy query-only props show a placeholder and never search.
 Math(tex: string, inline?: boolean) — LaTeX formula, e.g. Math("E = mc^2"); inline true to sit in a Text list.
 YouTube(video: string, title?: string) — Embedded YouTube video by id or URL. Only a video you know exists.
 HeatmapChart(data: array<Record<string, string | number>>, categoryKey: string, rampMode?: "sequential" | "diverging", showCellLabels?: boolean, legend?: boolean, height?: number) — Grid of values: categoryKey names the COLUMN label, every other key becomes a ROW. Use for hour×day, region×month or any matrix. Every object key MUST be wrapped in double quotes, especially Chinese keys. Every value MUST be a bare number (never "1,234" or "45%").
@@ -95,5 +95,5 @@ MetricIndicator(value: string, subtext?: string, previousValue?: string, trend?:
 ImageText(src: string, alt?: string, title: string, subtitle?: string, bold?: boolean, layout?: "horizontal" | "vertical", imageSize?: number, size?: "default" | "large") — 图片 + 标题 + 副标题；size 为 default 小方图，large 为全宽大图；default 支持 layout 和 imageSize
 ImageGallery(images: array<{ src: string, alt?: string, details?: string }>) — Gallery grid of images with modal preview
 CodeBlock(language: string, codeString: string) — Syntax-highlighted code block
-RadarChart(labels: array<string>, series: array<{ category: string, values: array<number | null> }>) — Spider/web chart; use for comparing multiple variables across one or more entities；点击雷达数据项触发 onItemClick({ index, category, row })；事件: onItemClick
+RadarChart(labels: array<string>, series: array<{ category: string, values: array<number | null> }>) — Spider/web chart; use for comparing multiple variables across one or more entities；点击雷达数据项触发 onItemClick({ index, category, row })：index 是 series 下标（第几条 series），category 是 series 名，row 是 { category, [维度名]: 值 }；事件: onItemClick
 IconText(icon: { name: string, category?: string }, iconVariant?: "neutral" | "info" | "success" | "warning" | "danger" | "inverted" | "filled" | "soft", iconSize?: "xs" | "s" | "m" | "l" | "xl" | "sm" | "md" | "lg", title: string, subtitle?: string, bold?: boolean, layout?: "horizontal" | "vertical") — An icon badge with a title and optional subtitle, laid out horizontally or vertically. iconVariant sets the badge color.

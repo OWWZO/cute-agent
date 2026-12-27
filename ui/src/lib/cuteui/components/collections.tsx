@@ -2,6 +2,7 @@
 import { useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { z } from 'zod/v4';
+import { radius, radiusSchema } from '../legacy/style';
 import {
   defineComponent,
   type ComponentView,
@@ -10,11 +11,11 @@ import {
 
 const Pressable = defineComponent({
   name: 'Pressable',
-  description: '可点击容器；点击或键盘 Enter/Space 触发 onClick',
+  description: '可点击容器；radius 可用命名档（sm/md/lg/xl/full）、数字或数字字符串；点击或键盘 Enter/Space 触发 onClick',
   props: z.object({
     selected: z.boolean().optional(),
     padding: z.number().optional(),
-    radius: z.number().optional(),
+    radius: radiusSchema.optional(),
     disabled: z.boolean().optional(),
   }),
   events: ['onClick'],
@@ -31,7 +32,7 @@ const Pressable = defineComponent({
         className={`iui-pressable${props.selected ? ' is-selected' : ''}`}
         style={{
           padding: props.padding,
-          borderRadius: props.radius,
+          borderRadius: radius(props.radius),
         }}
         onClick={(event) => {
           const target = (event.target as Element).closest(

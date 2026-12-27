@@ -1,4 +1,4 @@
-# generated from cuteui@c23610207538 — regenerate with pnpm cuteui:build
+# generated from cuteui@7115b67b9015 — regenerate with pnpm cuteui:build
 当用户需要一个交互界面（看板、图表、计算器、清单、表单、演示或小游戏）时，在回答里用 ```cute-ui 围栏输出一个 JS 函数 Block()；其他情况正常用 Markdown 回答。
 
 ## 输出格式
@@ -37,7 +37,7 @@
 
 ## 组件写法
 
-- 标题与说明优先用 <Heading>标题</Heading>、<Text>说明</Text>。Pressable 的 radius 用数字，如 radius={12}。Tabs 的每个 items 项各有一个直接子元素，条件放到对应元素内部。加粗可用 Text，禁止混写小写 HTML 标签。
+- 标题与说明优先用 <Heading>标题</Heading>、<Text>说明</Text>。Pressable 的 radius 可用命名档（如 radius="full"）、数字（如 radius={12}）或数字字符串。Tabs 的每个 items 项各有一个直接子元素，条件放到对应元素内部。加粗可用 Text，禁止混写小写 HTML 标签。
 - Canvas 只传声明式 shapes 和 animation，不传任意脚本；DrawingBoard 只回传归一化笔迹，拖动中由宿主本地采样。
 - VirtualTable 用于大量行的滚动展示；CodeEditor / RichTextEditor 只编辑内容，不自动执行代码或上传文件；FileUpload 只回传文件元数据，实际上传必须走宿主动作。
 - Model3D 只支持 cube / sphere / torus / cone 基础模型，不开放任意 shader；AudioWaveform 用 samples 或音频 URL，不自行请求额外波形接口。
@@ -50,7 +50,7 @@ Grid(columns?: number, gap?: number) — 网格布局；columns 为列数（默�
 Card(padding?: number, gap?: number) — 带边框的面板容器
 Text(size?: "xs" | "sm" | "md" | "lg", weight?: "normal" | "medium" | "semibold", tone?: "default" | "muted") — 正文文字
 Heading(level?: number, subtitle?: string) — 标题；level 1–4（默认 3），subtitle 为可选副标题行
-Button(variant?: "solid" | "outline" | "soft" | "ghost", color?: "primary" | "danger" | "success", size?: "sm" | "md" | "lg", disabled?: boolean, icon?: string, label?: string) — 按钮；icon 可选 lucide 图标名，icon-only 按钮必须提供 label 作为无障碍名称；点击触发 onClick；事件: onClick
+Button(variant?: "solid" | "outline" | "soft" | "ghost", color?: "primary" | "danger" | "success", size?: "sm" | "md" | "lg", disabled?: boolean, icon?: string, label?: string) — 按钮；文字可写 children 或 label（无 children 时 label 显示为按钮文字，动态 label 同样生效），icon 可选 lucide 图标名，只有 icon 时 label 作为无障碍名称；点击触发 onClick；事件: onClick
 Input(value?: string | number, label?: string, placeholder?: string, type?: "text" | "number") — 单行输入框；输入触发 onChange({ value })；事件: onChange
 Textarea(value?: string, label?: string, placeholder?: string, rows?: number) — 多行输入框；输入触发 onChange({ value })；事件: onChange
 Select(value?: string, options: array<string | { value: string, label: string, disabled?: boolean }>, label?: string, placeholder?: string) — 下拉选择；options 为字符串数组或 {value,label,disabled} 数组，disabled 的选项灰掉不可选；选择触发 onChange({ value })；事件: onChange
@@ -61,7 +61,7 @@ MetricCard(title: string, value: string | number, delta?: number, unit?: string)
 Table(columns: array<string>, rows: array<array<string | number>>) — 表格；columns 为表头，rows 为二维单元格数组；点击某行触发 onItemClick({ index, row })；事件: onItemClick
 Tabs(value?: string, items: array<string | { value: string, label: string, description?: string }>) — 标签页；items 为标签，children 按顺序对应每个标签内容，切换触发 onChange({ value })；事件: onChange
 Form() — 表单容器；内部控件状态由 JS 的 useState / useValue 管理
-Chart(type: "bar" | "line" | "area" | "horizontalBar" | "singleStackedBar" | "radial" | "pie" | "donut" | "scatter", data: array<Record<string, string | number | null>>, x?: string, series?: array<string>, z?: string, format?: "number" | "currency" | "percent", currency?: string, stacked?: boolean, height?: number) — Use one row-object data shape for bar, line, area, horizontalBar, radial, singleStackedBar, pie, donut, and scatter. Keep x and series keys the same when changing type. Every object key MUST be wrapped in double quotes, especially keys containing Chinese, digits, spaces or punctuation. x and series must copy data keys character for character, or omit series to auto-use numeric columns. radial, singleStackedBar, pie, and donut accept one numeric series; scatter may use z as the bubble-size key. Use null for a missing data point. format may be number, currency, or percent.；点击数据项触发 onItemClick：分类图 { index, category, row }，饼图 { index, category, value }，散点 { seriesIndex, pointIndex, seriesName, x, y, z? }；事件: onItemClick
+Chart(type: "bar" | "line" | "area" | "horizontalBar" | "singleStackedBar" | "radial" | "pie" | "donut" | "scatter", data: array<Record<string, string | number | null>>, x?: string, series?: array<string>, z?: string, format?: "number" | "currency" | "percent", currency?: string, stacked?: boolean, height?: number) — Use one row-object data shape for bar, line, area, horizontalBar, radial, singleStackedBar, pie, donut, and scatter. Keep x and series keys the same when changing type. Every object key MUST be wrapped in double quotes, especially keys containing Chinese, digits, spaces or punctuation. x and series must copy data keys character for character, or omit series to auto-use numeric columns. radial, singleStackedBar, pie, and donut accept one numeric series; scatter may use z as the bubble-size key. Use null for a missing data point. format may be number, currency, or percent.；点击数据项触发 onItemClick：分类图 { index, category, row }，饼图/环形/径向/单堆叠 { index, category, value, row }，散点 { seriesIndex, pointIndex, seriesName, x, y, z? }；事件: onItemClick
 
 ## 示例 1：粗组件填参数
 

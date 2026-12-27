@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { Chart } from "./chart";
+import { buildChartOption, Chart, chartClickPayload } from "./chart";
+import { toSpec } from "./chartData";
 
 const component = (Chart as unknown as {
   component: (input: { props: unknown }) => React.ReactElement;
@@ -33,6 +34,56 @@ describe("Chart renderer smoke", () => {
       series: ["体重"],
     });
     expect(html).toContain("iui-chart");
+  });
+
+  it("keeps singleStackedBar thickness fixed instead of filling the container height", () => {
+    const spec = toSpec({
+      type: "singleStackedBar",
+      data: [
+        { 季度: "Q1", 数值: 10 },
+        { 季度: "Q2", 数值: 20 },
+        { 季度: "Q3", 数值: 30 },
+        { 季度: "Q4", 数值: 40 },
+      ],
+      x: "季度",
+      series: ["数值"],
+      height: 280,
+    });
+    expect(spec).not.toBeNull();
+    const option = buildChartOption(spec!) as { series: Array<{ barWidth?: number }> };
+    expect(option.series).toHaveLength(4);
+    expect(option.series.every((item) => item.barWidth === 28)).toBe(true);
+  });
+
+  it("includes row in pie-family and singleStackedBar click payloads", () => {
+    const stacked = toSpec({
+      type: "singleStackedBar",
+      data: [
+        { 季度: "Q1", 数值: 10 },
+        { 季度: "Q2", 数值: 20 },
+      ],
+      x: "季度",
+      series: ["数值"],
+      height: 280,
+    });
+    expect(chartClickPayload(stacked!, { seriesIndex: 1 })).toEqual({
+      index: 1,
+      category: "Q2",
+      value: 20,
+      row: { category: "Q2", value: 20 },
+    });
+    const pie = toSpec({
+      type: "pie",
+      data: [{ 类别: "甲", 金额: 3 }],
+      x: "类别",
+      series: ["金额"],
+    });
+    expect(chartClickPayload(pie!, { dataIndex: 0 })).toEqual({
+      index: 0,
+      category: "甲",
+      value: 3,
+      row: { category: "甲", value: 3 },
+    });
   });
 
   it("shows the error box instead of an empty chart", () => {

@@ -67,7 +67,7 @@ const Form = defineComponent({
 
 const ChartWithEvents = defineComponent({
   name: 'Chart',
-  description: `${Chart.description}；点击数据项触发 onItemClick：分类图 { index, category, row }，饼图 { index, category, value }，散点 { seriesIndex, pointIndex, seriesName, x, y, z? }`,
+  description: `${Chart.description}；点击数据项触发 onItemClick：分类图 { index, category, row }，饼图/环形/径向/单堆叠 { index, category, value, row }，散点 { seriesIndex, pointIndex, seriesName, x, y, z? }`,
   props: chartProps,
   events: ['onItemClick'],
   component: ({ props, on }) => (

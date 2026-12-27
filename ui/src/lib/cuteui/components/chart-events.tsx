@@ -10,25 +10,26 @@ import {
 
 type ChartView = ComponentView<Record<string, unknown>>;
 type SeriesItem = { category: string; values: Array<number | null> };
-type CategoryRow = Record<string, string | number | null>;
-
-const CATEGORY_KEY = 'category';
-
-function seriesRows(labels: string[], series: SeriesItem[]): CategoryRow[] {
-  return labels.map((label, index) => {
-    const row: CategoryRow = { [CATEGORY_KEY]: label };
-    for (const item of series) row[item.category] = item.values[index] ?? null;
-    return row;
-  });
-}
-
+/**
+ * 雷达图 ECharts 的 dataIndex 是 series 下标（点中哪条多边形），不是维度
+ * 下标；旧契约把它当维度 index，category/row 全错位。契约改为：
+ * index = series 下标，category = series 名，row = 该 series 的
+ * { category, [维度名]: 值 } 对象。series 名缺失时回退到同下标维度名，
+ * 避免 category 变成 undefined 显示出来。
+ */
 export function radarClickPayload(
   labels: string[],
   series: SeriesItem[],
-  index: number,
+  seriesIndex: number,
 ): JsonValue | null {
-  const row = seriesRows(labels, series)[index];
-  return row ? rowPayload(row, index) : null;
+  const item = series[seriesIndex];
+  if (!item) return null;
+  const category = item.category || labels[seriesIndex] || '';
+  const row: Record<string, string | number | null> = { category };
+  labels.forEach((label, i) => {
+    row[label] = item.values[i] ?? null;
+  });
+  return { index: seriesIndex, category, row: row as unknown as JsonValue };
 }
 
 export function scatterClickPayload(params: {
@@ -46,14 +47,6 @@ export function scatterClickPayload(params: {
     x: value[0],
     y: value[1],
     ...(typeof value[2] === 'number' ? { z: value[2] } : {}),
-  };
-}
-
-function rowPayload(row: CategoryRow, index: number): JsonValue {
-  return {
-    index,
-    category: String(row[CATEGORY_KEY] ?? ''),
-    row: row as unknown as JsonValue,
   };
 }
 
@@ -165,4 +158,4 @@ export const chartClickRenderers: Record<string, (view: ChartView) => ReactNode>
 export const CHART_EVENT_NAMES = new Set(Object.keys(chartClickRenderers));
 
 export const CHART_EVENT_HINT =
-  '点击雷达数据项触发 onItemClick({ index, category, row })';
+  '点击雷达数据项触发 onItemClick({ index, category, row })：index 是 series 下标（第几条 series），category 是 series 名，row 是 { category, [维度名]: 值 }'

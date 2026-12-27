@@ -53,7 +53,7 @@ export function buildCuteUiPrompt(
 
 ## 组件写法
 
-- 标题与说明优先用 <Heading>标题</Heading>、<Text>说明</Text>。Pressable 的 radius 用数字，如 radius={12}。Tabs 的每个 items 项各有一个直接子元素，条件放到对应元素内部。加粗可用 Text，禁止混写小写 HTML 标签。
+- 标题与说明优先用 <Heading>标题</Heading>、<Text>说明</Text>。Pressable 的 radius 可用命名档（如 radius="full"）、数字（如 radius={12}）或数字字符串。Tabs 的每个 items 项各有一个直接子元素，条件放到对应元素内部。加粗可用 Text，禁止混写小写 HTML 标签。
 - Canvas 只传声明式 shapes 和 animation，不传任意脚本；DrawingBoard 只回传归一化笔迹，拖动中由宿主本地采样。
 - VirtualTable 用于大量行的滚动展示；CodeEditor / RichTextEditor 只编辑内容，不自动执行代码或上传文件；FileUpload 只回传文件元数据，实际上传必须走宿主动作。
 - Model3D 只支持 cube / sphere / torus / cone 基础模型，不开放任意 shader；AudioWaveform 用 samples 或音频 URL，不自行请求额外波形接口。
