@@ -129,6 +129,53 @@ describe('interactive cute-ui components', () => {
     await view.unmount();
   });
 
+  it('keeps chip and card skins on the fixed single/multiple value contracts', async () => {
+    const single = await mount({
+      tag: 'RadioGroup',
+      props: { value: 'a', options: ['a', 'b'], variant: 'chips' },
+      children: [],
+      handlers: { onChange: 'h:radio:onChange' },
+    });
+    expect(single.container.querySelector('.cute-chip-row')).not.toBeNull();
+    await act(async () => {
+      (single.container.querySelectorAll('button')[1] as HTMLButtonElement).click();
+    });
+    expect(single.onEvent).toHaveBeenCalledWith('h:radio:onChange', { value: 'b' });
+    await single.unmount();
+
+    const multiple = await mount({
+      tag: 'CheckBoxGroup',
+      props: { value: ['a'], options: ['a', 'b'], variant: 'cards' },
+      children: [],
+      handlers: { onChange: 'h:checkbox:onChange' },
+    });
+    expect(multiple.container.querySelector('.cute-option-grid')).not.toBeNull();
+    await act(async () => {
+      (multiple.container.querySelectorAll('button')[1] as HTMLButtonElement).click();
+    });
+    expect(multiple.onEvent).toHaveBeenCalledWith('h:checkbox:onChange', { values: ['a', 'b'] });
+    await multiple.unmount();
+  });
+
+  it('renders a Wizard alias as Steps and keeps its zero-based event contract', async () => {
+    const view = await mount({
+      tag: 'Wizard',
+      props: { items: ['填写', '确认'], current: 0 },
+      children: [
+        { tag: 'Text', props: {}, children: ['填写内容'] },
+        { tag: 'Text', props: {}, children: ['确认内容'] },
+      ],
+      handlers: { onChange: 'h:wizard:onChange' },
+    });
+    expect(view.container.textContent).toContain('填写内容');
+    expect(view.container.textContent).not.toContain('确认内容');
+    await act(async () => {
+      (view.container.querySelectorAll('button')[1] as HTMLButtonElement).click();
+    });
+    expect(view.onEvent).toHaveBeenCalledWith('h:wizard:onChange', { step: 1 });
+    await view.unmount();
+  });
+
   it('emits updated editable table rows', async () => {
     const view = await mount({
       tag: 'EditableTable',

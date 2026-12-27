@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-12-24
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-27
 verified_commit: working-tree
 scope: ui/src/lib/cuteui + components/cuteui + cuteui repair api
 source_zread:
@@ -50,9 +50,9 @@ Cute UI 让模型在回答里输出 `cute-ui` 围栏中的同步 JavaScript + JS
 ## 组件注册与目录生成
 
 - 组件用 `ui/src/lib/cuteui/registry.ts` 的 `defineComponent` 注册：名称、描述、Zod props、事件和宿主组件实现是唯一数据源。
-- `componentRegistry` 当前注册 121 个正式组件；旧 OpenUI 生成物里的 111 个顶层名称由正式组件、`TextArea → Textarea` 改名、历史消息用的隐藏别名和 `port-manifest.ts` 的子组件形状清单共同覆盖。隐藏别名只参与沙箱与视图树解析，不进入模型目录和提示词。
+- `componentRegistry` 当前注册 104 个正式组件；旧名只在历史解析入口映射到正式实现，不进入模型目录和提示词。普通图表统一使用 `Chart` 的行对象 `data`、`x`、`series` 与 `type`；`Sparkline` 用一维 `data` 与 `type`。雷达、热力、漏斗、日历热图和实时图保留独立组件及数据契约。`RadioGroup` 与 `CheckBoxGroup` 保持单选/多选各自固定的 `value` 和事件载荷，通过 `variant` 保留原样式。`Steps` 同时支持步骤导航和面板 children；`Button` 承接图标按钮外观。模型找图使用搜索返回的真实 URL 并写入 `Image.src`，旧 `SearchImage` 只作历史占位回放。
 - JS 链路适配器不再提供 `renderNode`。`Box`、`Col`、`Svg`、`G` 直接使用 JSX children；`Flashcard` 使用明确的字符串 `front` / `back` props。依赖 `renderNode` 的旧组件必须先改成显式 children 或数据 props，适配层不再用“忽略参数、返回全部 children”兜底。
-- `BarChart` / `LineChart` / `AreaChart` / `RadarChart` / `HorizontalBarChart` 的旧实现仍读取 OpenUI DSL 的 `type: "element"` 节点；适配层会把 JS 链路传入的普通 `series` JSON 对象包装成该形状，避免图表只剩坐标轴。
+- 普通 Cute UI 图表不再通过 OpenUI `type: "element"` 适配层传递数据；`Chart` 直接接收稳定的行对象数据，历史分开的 `labels + series` 图表名只在回放时归一化到该契约。专用图表继续使用各自实现与数据结构。
 - 旧官方组件读取 `--openui-*` 变量；`applyTheme` 现在同时写 `data-openui-theme`，手动切暗色时 `CardHeader`、图表坐标等旧组件不会继续使用亮色文字。
 - 核心 15 个组件，加上高频嵌套使用的 `Tabs`、`Form`、`Chart`，共 18 个常驻提示词；其余组件进入索引与扩展契约，由 `get_ui_components` 按需查询。
 - 改组件或提示词后运行 `pnpm cuteui:build`，会同步生成并写入：
@@ -61,13 +61,13 @@ Cute UI 让模型在回答里输出 `cute-ui` 围栏中的同步 JavaScript + JS
   - `ui/src/generated/cuteui/components-extended.txt`
   - `Cute-agent-domain/src/main/resources/cuteui/` 下同名文件
 - `pnpm cuteui:check` 用于校验产物是否落后于注册表。
-- 单项事件约定：集合型组件统一用 `onItemClick`（`Map` 保留 `onSelect`）。分类图 payload 为 `{ index, category, row }`，饼图/径向图为 `{ index, category, value }`，散点为 `{ seriesIndex, pointIndex, seriesName, x, y, z? }`，`Table` 为 `{ index, row }`。已接入 `Chart`（含 pie/donut）、`BarChart`、`LineChart`、`AreaChart`、`HorizontalBarChart`、`RadarChart`、`RadialChart`、`ScatterChart`、`Table`；`EntityList` 底层无行点击口子，暂未接。
+- 单项事件约定：集合型组件统一用 `onItemClick`（`Map` 保留 `onSelect`）。分类图 payload 为 `{ index, category, row }`，饼图/径向图为 `{ index, category, value }`，散点为 `{ seriesIndex, pointIndex, seriesName, x, y, z? }`，`Table` 为 `{ index, row }`。已接入 `Chart` 的普通图表和散点、独立 `RadarChart`、`Table`；`EntityList` 底层无行点击口子，暂未接。
 - 结构校验：`defineComponent` 支持可选 `checkChildren`，`ViewTree` 渲染前校验 children 数量；`Tabs` / `Accordion` 要求 children 数量等于 `items.length`，不匹配时产出诊断并渲染占位节点，不再静默错位。
 - SVG 图元的数值属性（`Circle.cx/cy/r`、`SvgText.size`、`Rect`/`Line`/`Ellipse` 几何参数、`Path`/`Polyline`/`Polygon` 的 `strokeWidth`/`opacity` 等）在 Zod 校验前做有限数字字符串归一化：模型写 `"50"` 会按 `50` 校验和渲染，带单位的 `"50%"` 保持原样交给严格校验拒绝。组件目录同时明确这些属性必须是数字表达式，减少模型写字符串触发修复。
 - 三类高频组件参数也在校验前做安全收敛：`Badge.color` 与旧 `Tag.variant` 隐藏别名把常见颜色名（如 `orange → warning`、`blue → info`、`purple → info`）映射到允许的枚举；`EntityList` 同时出现 `size="small"` 与 `header`/`footer` 时按 `size="default"` 渲染。未知颜色、带单位数值和真正缺失的必填字段仍交给严格校验与 Autofix，避免把语义错误静默吞掉。
 - 未知 props（如 `className`、`style`、拼错的可选字段）由 Zod 默认 strip 静默丢弃，不报诊断、不进 Autofix；`className` 也不再在编译期拦截。只有编译/运行时错误、未知组件、必填缺失与类型/枚举错误进入修复。
-- `SearchImage` 是纯 URL 展示组件：模型先调用 `web_search(include_images: true)`，只把搜索结果里的真实 http(s) 图片直链写入 `src`；组件不请求 `/api/wiki` 或 `/api/image-search`，也不维护查询缓存。旧 Cute UI `query` 属性会归一化为占位标签，旧 OpenUI 位置参数由 `LegacySearchImage` 兼容解析，两者都只显示占位、不触发搜索。
-- `useQuery(url, options?)` 是宿主网络能力，不是普通组件：模型只声明外部公网 http(s) URL，宿主统一执行 GET、协议/内网地址/凭据校验、默认 `credentials: "omit"`、超时（默认 10 秒、最大 30 秒）、取消、最多 4 路并发与最小启动间隔、32 条内存缓存和 1MB 响应上限；结果以 `__query:` 前缀只回灌当前块，默认按 JSON/文本返回 `{ status, data/error, httpStatus }`。模型代码仍禁止 `fetch` / XHR / WebSocket；`refetch()` 只能在用户事件中触发，图片仍走 `web_search + SearchImage`。
+- `Image` 是纯 URL 展示组件：模型先调用 `web_search(include_images: true)`，只把搜索结果里的真实 http(s) 图片直链写入 `src`；组件不请求 `/api/wiki` 或 `/api/image-search`，也不维护查询缓存。旧 Cute UI `SearchImage` 的 `src` 映射到 `Image`，仅有 `query` 时显示占位；旧 OpenUI 位置参数由 `LegacySearchImage` 解析，两者都不触发搜索。
+- `useQuery(url, options?)` 是宿主网络能力，不是普通组件：模型只声明外部公网 http(s) URL，宿主统一执行 GET、协议/内网地址/凭据校验、默认 `credentials: "omit"`、超时（默认 10 秒、最大 30 秒）、取消、最多 4 路并发与最小启动间隔、32 条内存缓存和 1MB 响应上限；结果以 `__query:` 前缀只回灌当前块，默认按 JSON/文本返回 `{ status, data/error, httpStatus }`。模型代码仍禁止 `fetch` / XHR / WebSocket；`refetch()` 只能在用户事件中触发，图片仍走 `web_search + Image`。
 - `useInterval(callback, delayMs, enabled?)` 由宿主时钟调度：最小 250ms、最多同时 8 个、隐藏页暂停；tick 作为合成事件执行，只能更新本地界面状态，宿主动作桥会拒绝其 `toAssistant` / `openUrl` / `copy`。高频动画不经过该 hook，直接使用宿主 `Canvas` / `Motion`。
 - 新增宿主组件按能力分组：`Canvas`、`DrawingBoard`、`Dots`、`Motion`、`PointCloud`、`Model3D`、`GraphView`；`LiveChart`、`VirtualTable`；`ColorPicker`、`DateRangePicker`、`Wizard`、`Rating`、`FileUpload`、`CodeEditor`、`RichTextEditor`、`DragSortList`、`KanbanBoard`；`AudioWaveform`、`VideoChapters`、`ImageAnnotation`、`ImageCompare`；`TreeView`、`TimelineView`、`DiffView`。`Scene` 已合并到 `Canvas`，旧名只作为隐藏别名回放。`Map` 同时支持 `heatPoints`、`routes`、`regions` 与对应点击事件。Canvas/画板/3D 使用宿主 rAF 或 Canvas，编辑器使用 CodeMirror 6 / TipTap，拖拽使用 dnd-kit，实时图表按低频节流回传，虚拟表格只渲染视口行；这些浏览器能力都不逐帧穿过 QuickJS。`HtmlView` 仍是完整 HTML 的逃生口，不做半截 HTML 流式。
 
@@ -76,6 +76,7 @@ Cute UI 让模型在回答里输出 `cute-ui` 围栏中的同步 JavaScript + JS
 默认配置仍是 `openui`，旧链路不删除。设置 `CUTE_UI_PROTOCOL=cuteui` 后：
 
 1. 主 Agent 提示词改为注入 `CUTEUI_PROTOCOL_V1`，不再注入 OpenUI 协议；
+   - 常驻提示词、`AGENT_CORE_RULES` 与 `cute-ui-components` 技能统一只约束一件事：不要为了验证 cute-ui 智能界面代码而运行脚本或 Python，直接输出 `cute-ui` 围栏即可；编译与诊断由宿主负责。真实数据分析、图片检索等工作不受此约束。
 2. `get_ui_components` 根据会话提示词里的协议标记返回对应目录，避免旧会话串到新目录；
 3. 已有会话若保存的是旧协议快照，下一次提交会按新配置重建提示词快照并更新会话绑定；
 4. 新消息可走 `cute-ui` 围栏；旧消息仍由原渲染器处理。
@@ -109,8 +110,8 @@ Cute UI 让模型在回答里输出 `cute-ui` 围栏中的同步 JavaScript + JS
 
 ## 验收工具
 
-- 37 题题目集：`evals/cuteui/cases.json`，覆盖表单回灌、看板、滑杆模拟、计算器、卡片、图表、地图/找图、SearchImage URL/旧 query 占位、跨块 `useValue`、表格、小游戏、宿主组件，以及 Canvas、DrawingBoard、LiveChart、VirtualTable、DragSortList、useQuery 的代表题。
-- 固定夹具验收：`pnpm cuteui:eval`。当前结果：编译 37/37、渲染 37/37、交互验收 37/37。
+- 44 题题目集：`evals/cuteui/cases.json`，覆盖表单回灌、看板、滑杆模拟、计算器、卡片、图表、地图/找图、Image URL/旧 SearchImage query 占位、跨块 `useValue`、表格、小游戏、宿主组件，以及 Canvas、DrawingBoard、LiveChart、VirtualTable、DragSortList、useQuery 与组件收敛代表题。
+- 固定夹具验收：`pnpm cuteui:eval`。2026-12-27 本轮结果：编译 44/44、渲染 44/44、验收 44/44。
 - 验收断言只写题面要求：支持 `tagsAny`、`propsAny`、`propValues`、`minCounts`、`textPatterns`，以及可按组件标签定位的多步交互 `steps`；避免把夹具的默认值、数字格式或等价组件写成唯一答案。
 - 评测器同时用 `collectViewDiagnostics` 跑真实组件注册表 Zod 校验：未知组件、props 类型/枚举/嵌套形状不合法都记失败，不再让“沙箱视图树能出、宿主组件被静默丢弃”的样本假通过。
 - 真实模型输出验收：把模型输出保存为 `id -> code` 或 `id -> { blocks: [...] }` 的 JSON，再运行 `pnpm cuteui:eval --outputs <path>`。多界面题必须用 `blocks` 返回全部块。
@@ -121,7 +122,7 @@ Cute UI 让模型在回答里输出 `cute-ui` 围栏中的同步 JavaScript + JS
 - 宿主侧校验诊断：`ViewTree` 的 `checkViewNode` / `collectViewDiagnostics` 统一产出 `props` / `unknown-component` 诊断；`CuteUiBlock` 收集后显示在“界面诊断”并上报 `phase: 'validate'`，可进入既有 Autofix 回路。
 - 目录契约生成：`formatComponentSignature` 递归输出 Zod `enum` 字面量、嵌套对象与 `array<T>` 形状（深度受限），模型不再需要猜 `Text.size` 或 `ScatterChart.datasets` 字段；目录产物已通过 `pnpm cuteui:build` 同步到后端资源。
 - 真实浏览器基准：`pnpm cuteui:bench`。本机 Chrome 无头实测（2026-12-24 复测）：编译 Worker 冷启动约 121ms，运行 Worker 冷启动约 155ms，交互中位 0.5ms、P95 1.2ms。
-- 浏览器组件与输入法验收：`pnpm cuteui:accept`。2026-12-26 合并后复跑通过：CDP 中文组字通过；核心控件交互通过；20 个扩展交互矩阵通过；121 个正式组件在亮色/暗色下均渲染成功。报告写入 `.eval-runs/cuteui/browser-acceptance.json`，组件截图写入 `.eval-runs/cuteui/component-screens/`。
+- 浏览器组件与输入法验收：`pnpm cuteui:accept`。2026-12-27 本轮复跑通过：CDP 中文组字通过；核心控件交互通过；34 个扩展交互矩阵通过；104 个正式组件在亮色/暗色下均渲染成功。报告写入 `.eval-runs/cuteui/browser-acceptance.json`，组件截图写入 `.eval-runs/cuteui/component-screens/`。
 
 ## 诊断与排查
 
@@ -156,7 +157,7 @@ Cute UI 让模型在回答里输出 `cute-ui` 围栏中的同步 JavaScript + JS
 - 保护测试：
   - `ui/src/lib/cuteui/component-port.test.ts`
   - `ui/src/lib/cuteui/component-smoke.test.tsx`
-  - `ui/src/lib/cuteui/components/legacy-chart.test.ts`
+  - `ui/src/lib/cuteui/components/chart-events.test.tsx`
   - `ui/src/lib/cuteui/components/children-components.test.tsx`
   - `ui/src/lib/cuteui/components/media.test.tsx`
   - `ui/src/lib/cuteui/components/advanced.test.tsx`
@@ -172,4 +173,4 @@ Cute UI 让模型在回答里输出 `cute-ui` 围栏中的同步 JavaScript + JS
   - `Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/agent/CuteUiRepairControllerTest.java`
   - `ui/src/services/cuteUiRepair.test.ts`
   - `ui/scripts/cuteui-browser-acceptance.mjs`
-- 已知漂移：历史 110 个组件的亮色/暗色视觉渲染和 27/28 个事件组件的浏览器交互已覆盖；新增 26 个组件当前由 SSR/单测/固定评测覆盖，真实 Chrome 全量矩阵待补跑，`Map` 标记/热力/路径/区域的点击仍依赖底图加载留人工宿主验收；CDP 中文组字通过不等于 Windows 实际输入法人工确认；真实模型 `group/hy` 30 题单轮评测与无头浏览器冒烟已通过，2026-12-25 另完成 10 类代表界面的真实浏览器验收，但 3 轮重复评测、Windows 微软拼音真实人工确认仍待补做。旧 OpenUI 链路按约定暂不删除。
+- 已知漂移：2026-12-27 固定夹具 44/44、Chrome 亮暗主题 104/104、扩展交互 34/34；这些结果不代表 EgoLite 聊天链路或真实模型对照已完成。ORCA 一键启动已通过：worktree 缺少被忽略的 `ui/.env` 与 `application-dev.yml`，启动时加载主工作区配置目录后 Java :8100 健康，补齐 `ui/vite.config.ts` 的 `/api` 代理后 EgoLite 登录请求可到达后端并返回 `Invalid credentials`；18 题真实生成 A/B 对照与 3 轮统计仍待登录凭据后运行。真实模型 `group/hy` 的 30 题单轮评测和 2026-12-25 十类代表界面记录是历史结果，不能当作本轮目录变更的对照证据。Windows 微软拼音实机确认与地图底图交互验收也仍待补做。

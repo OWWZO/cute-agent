@@ -14,7 +14,7 @@ import { Badge, Caption, Label, Link, Title } from '@/lib/openui/components/text
 import { MathBlock, Quote, YouTube } from '@/lib/openui/components/extra';
 import { Chart, ChartElement } from '@/lib/openui/components/chart';
 import { chartProps } from '@/lib/openui/components/chartData';
-import { Icon, SearchImage } from '@/lib/openui/components/media';
+import { Icon, Image } from '@/lib/openui/components/media';
 import {
   Circle,
   Ellipse,
@@ -39,9 +39,8 @@ import {
   normalizeLegacyBadgeProps,
   normalizeLegacyEntityListProps,
 } from './legacy-component';
-import { normalizeLegacyChartProps } from './legacy-chart';
 import { normalizeLegacySvgProps } from './legacy-svg';
-import { Box, Col, Flashcard, G, Svg } from './children-components';
+import { Box, Flashcard, G, Svg } from './children-components';
 
 const COMPONENT_DESCRIPTION_OVERRIDES: Record<string, string> = {
   Badge:
@@ -166,53 +165,25 @@ const ImageText = defineComponent({
 const OFFICIAL_VISUAL_NAMES = [
   'CardHeader',
   'TextContent',
-  'Image',
   'ImageGallery',
   'CodeBlock',
   'InlineHeader',
-  'BarChart',
-  'LineChart',
-  'AreaChart',
   'RadarChart',
-  'HorizontalBarChart',
-  'RadialChart',
-  'SingleStackedBarChart',
-  'ScatterChart',
   'TagBlock',
   'EntityList',
   'BoldText',
   'IconText',
 ] as const;
 
-const LEGACY_SERIES_CHART_NAMES = new Set([
-  'BarChart',
-  'LineChart',
-  'AreaChart',
-  'RadarChart',
-  'HorizontalBarChart',
-]);
-
-const registeredLocalComponents = [Box, Col, Svg, G, Flashcard];
+const registeredLocalComponents = [Box, Svg, G, Flashcard];
 
 function normalizeLegacyLocalProps(
   name: string,
   props: Record<string, unknown>,
 ): Record<string, unknown> {
-  let normalized = props;
-  if (
-    name === 'SearchImage' &&
-    props.src === undefined &&
-    typeof props.query === 'string'
-  ) {
-    const { query, ...rest } = props;
-    normalized = {
-      ...rest,
-      alt: typeof props.alt === 'string' ? props.alt : query,
-    };
-  }
   return name === 'Badge'
-    ? normalizeLegacyBadgeProps(normalized)
-    : normalizeLegacySvgProps(name, normalized);
+    ? normalizeLegacyBadgeProps(props)
+    : normalizeLegacySvgProps(name, props);
 }
 
 const legacyLocalComponents = [
@@ -232,9 +203,9 @@ const legacyLocalComponents = [
   SvgText,
   Quote,
   Icon,
+  Image,
   MathBlock,
   YouTube,
-  SearchImage,
   ...extraChartComponents,
 ];
 
@@ -247,12 +218,7 @@ const officialComponents = OFFICIAL_VISUAL_NAMES.map((name) => {
     description:
       COMPONENT_DESCRIPTION_OVERRIDES[name] ??
       (render ? `${definition.description ?? ''}；${CHART_EVENT_HINT}` : undefined),
-    normalizeProps:
-      name === 'EntityList'
-        ? normalizeLegacyEntityListProps
-        : LEGACY_SERIES_CHART_NAMES.has(name) && !render
-          ? normalizeLegacyChartProps
-          : undefined,
+    normalizeProps: name === 'EntityList' ? normalizeLegacyEntityListProps : undefined,
   });
 });
 

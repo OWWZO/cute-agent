@@ -2,53 +2,11 @@
 import { useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { z } from 'zod/v4';
-import { Glyph } from '@/lib/openui/components/glyph';
 import {
   defineComponent,
   type ComponentView,
   type RegisteredComponent,
 } from '../registry';
-
-const Buttons = defineComponent({
-  name: 'Buttons',
-  description: '按钮组容器；direction 为 row 或 column',
-  props: z.object({
-    direction: z.enum(['row', 'column']).optional(),
-    gap: z.number().optional(),
-  }),
-  component: ({ props, children }) => (
-    <div
-      className={props.direction === 'column' ? 'iui-col' : 'iui-row'}
-      style={{ gap: props.gap ?? 8, flexWrap: 'wrap' }}
-    >
-      {children}
-    </div>
-  ),
-});
-
-const IconButton = defineComponent({
-  name: 'IconButton',
-  description: '图标按钮；icon 为 lucide 图标名，点击触发 onClick',
-  props: z.object({
-    icon: z.string(),
-    label: z.string().optional(),
-    variant: z.enum(['outline', 'ghost', 'solid']).optional(),
-    disabled: z.boolean().optional(),
-  }),
-  events: ['onClick'],
-  component: ({ props, on }) => (
-    <button
-      type="button"
-      className={`iui-icon-button iui-icon-button-${props.variant ?? 'outline'}`}
-      aria-label={props.label ?? props.icon}
-      title={props.label}
-      disabled={props.disabled}
-      onClick={() => on('onClick', {})}
-    >
-      <Glyph name={props.icon} size={16} />
-    </button>
-  ),
-});
 
 const Pressable = defineComponent({
   name: 'Pressable',
@@ -421,8 +379,6 @@ const CardGrid = defineComponent({
 });
 
 export const collectionComponents: RegisteredComponent[] = [
-  Buttons,
-  IconButton,
   Pressable,
   Carousel,
   Popover,

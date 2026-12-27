@@ -333,14 +333,14 @@ async function main() {
   try {
     const { compileSource } = await server.ssrLoadModule('/src/lib/cuteui/compile.ts');
     const { SandboxSession } = await server.ssrLoadModule('/src/lib/cuteui/runtime/sandbox.ts');
-    const { CUTE_UI_TAGS } = await server.ssrLoadModule('/src/lib/cuteui/component-registry.ts');
+    const { CUTE_UI_RENDER_TAGS } = await server.ssrLoadModule('/src/lib/cuteui/component-registry.ts');
     const { collectViewDiagnostics } = await server.ssrLoadModule(
       '/src/components/cuteui/ViewTree.tsx',
     );
     const results = [];
     for (const item of cases) {
       results.push(
-        await runCase(item, compileSource, SandboxSession, CUTE_UI_TAGS, collectViewDiagnostics),
+        await runCase(item, compileSource, SandboxSession, CUTE_UI_RENDER_TAGS, collectViewDiagnostics),
       );
     }
     const summary = {

@@ -7,11 +7,13 @@ import type { ViewNode } from './protocol';
 
 describe('componentRegistry', () => {
   it('registers the core and reusable visual components without duplicate names', () => {
-    expect(CUTE_UI_TAGS.length).toBeGreaterThanOrEqual(65);
     expect(new Set(CUTE_UI_TAGS).size).toBe(CUTE_UI_TAGS.length);
     expect(CUTE_UI_TAGS).toEqual(
-      expect.arrayContaining(['Stack', 'BarChart', 'SearchImage', 'Svg', 'Math']),
+      expect.arrayContaining(['Stack', 'Chart', 'Sparkline', 'Image', 'Svg', 'Math']),
     );
+    expect(CUTE_UI_TAGS).not.toContain('SearchImage');
+    expect(CUTE_UI_TAGS).not.toContain('BarChart');
+    expect(CUTE_UI_TAGS).not.toContain('MiniLineChart');
   });
 
   it('accepts JSX children separately from the props object', () => {
@@ -93,6 +95,28 @@ describe('componentRegistry', () => {
     ).toBe(true);
   });
 
+  it('keeps common chart types on the same row data contract', () => {
+    const data = [{ month: '一月', sales: 120 }, { month: '二月', sales: 180 }];
+    for (const type of ['bar', 'line', 'area', 'horizontalBar', 'singleStackedBar', 'radial', 'pie', 'donut', 'scatter']) {
+      expect(
+        componentRegistry.validate('Chart', { type, data, x: 'month', series: ['sales'] }).ok,
+        type,
+      ).toBe(true);
+    }
+    expect(
+      componentRegistry.validate('Chart', { type: 'heatmap', data, x: 'month' }).ok,
+    ).toBe(false);
+  });
+
+  it('keeps mini chart types on one ordered number-array contract', () => {
+    for (const type of ['bar', 'line', 'area']) {
+      expect(
+        componentRegistry.validate('Sparkline', { type, data: [12, 18, 9] }).ok,
+        type,
+      ).toBe(true);
+    }
+  });
+
   it('renders an adapted visual component through the JS view tree', () => {
     const node: ViewNode = {
       tag: 'Svg',
@@ -112,8 +136,12 @@ describe('componentRegistry', () => {
 
   it('generates the prompt catalog from the complete registry', () => {
     const prompt = buildCuteUiPrompt(componentRegistry);
-    expect(prompt).toContain('BarChart(');
-    expect(prompt).toContain('SearchImage(');
+    expect(prompt).toContain('Chart(');
+    expect(prompt).toContain('horizontalBar');
+    expect(prompt).toContain('Sparkline(');
+    expect(prompt).not.toContain('BarChart(');
+    expect(prompt).toContain('Image(');
+    expect(prompt).not.toContain('SearchImage(');
   });
 
   it('keeps Tabs, Form and Chart in the resident prompt', () => {

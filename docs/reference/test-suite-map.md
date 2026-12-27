@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-27
 verified_commit: working-tree
 scope: java + ui + python eval tests
 source_zread:
@@ -41,7 +41,7 @@ JS 智能界面（cute-ui，施工中）补充（2026-12-25）：
 
 2026-12-26 交互组件扩展补充：`ui/src/lib/cuteui/components/advanced.test.tsx` 保护 26 个新增组件注册、代表性 Zod 契约与 Canvas/GraphView/VirtualTable/TreeView/DiffView 的 ViewTree 渲染；`ui/src/lib/cuteui/runtime/host-query.test.ts` 保护外部 URL 校验、拒绝非 http/内网/带凭据地址、默认不带凭据、缓存与强制刷新、响应上限、超时、取消和并发启动限流；`sandbox.test.ts` 保护 `useQuery` 请求/结果回灌/refetch 与 `useInterval` 声明/合成 tick；`message-runtime.test.ts` 保护查询结果只回灌目标块、不广播到同消息其他块；`CuteUiBlock.test.tsx` 保护查询只在定版后发起、结果只回灌当前块、隐藏页暂停计时、卸载取消请求以及 tick 不触发宿主动作。`evals/cuteui/cases.json` 扩到 37 题并覆盖 Canvas、DrawingBoard、LiveChart、VirtualTable、DragSortList、useQuery。
 
-2026-12-26 组件去重合并补充：`ui/src/lib/cuteui/component-aliases.test.tsx` 保护 17 个隐藏别名的目录隔离、参数归一化和旧节点渲染；`component-registry.test.tsx` 与 `advanced.test.tsx` 保护合并后的 121 个正式组件目录（`Scene`、`Tag`、`Divider`、`PieChart`、5 个 `*CardBlock`、`MetricIndicator*`、`ImageTextLarge`、`MapMarker`、`Code`、`TextCallout`、`ImageBlock`、`MarkDownRenderer` 不再进入模型目录）；`browser-acceptance.tsx` 的 `CardGrid` 交互矩阵按 5 个 `variant` 验收原视觉。
+2026-12-27 组件收敛补充：`ui/src/lib/cuteui/component-aliases.test.tsx` 保护合并旧名的目录隔离、参数归一化和历史节点渲染；`component-registry.test.tsx` 保护正式目录，`interactive.test.tsx` / `chart-events.test.tsx` / `chart.test.ts` 保护固定的数据和事件契约；`browser-acceptance.tsx` 覆盖 34 个交互场景，并在 Chrome 亮暗主题下检查 104 个正式组件。44 题固定夹具评测全部通过。
 
 热点（AIHOT 移植）B1 基础补充（2026-12-23）：
 `Cute-agent-app/src/test/java/org/wwz/ai/hotspot/HotspotMigrationSqlTest.java`
@@ -516,11 +516,11 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 | `ui/src/lib/cuteui/bridge.test.ts` | gestureId、8KB、http/https 与来源标记防护 | `docs/architecture/frontend-architecture.md` |
 | `ui/src/lib/cuteui/runtime/host-query.test.ts` | `useQuery` 外部 URL 安全边界、默认无凭据、缓存/强制刷新、响应上限、超时、取消与并发启动限流 | `docs/architecture/cute-ui-runtime.md` |
 | `ui/src/lib/cuteui/runtime/sandbox.test.ts`、`ui/src/services/cuteUiRepair.test.ts` | 同名组件不覆盖 JS 内置对象；修复意图保存/重放与 5 秒查询超时 | `docs/architecture/cute-ui-runtime.md` |
-| `evals/cuteui/cases.json`、`ui/scripts/cuteui-eval.mjs` | 37 题固定夹具验收与真实模型输出入口（语义断言、多步交互、跨块 blocks、真实组件 props 校验） | `docs/architecture/cute-ui-runtime.md` |
+| `evals/cuteui/cases.json`、`ui/scripts/cuteui-eval.mjs` | 44 题固定夹具验收与真实模型输出入口（语义断言、多步交互、跨块 blocks、真实组件 props 校验） | `docs/architecture/cute-ui-runtime.md` |
 | `ui/src/lib/cuteui/catalog.test.ts`、`component-port.test.ts`、`component-smoke.test.tsx`、`components/advanced.test.tsx` | 组件注册表、旧库覆盖、目录生成、全组件 SSR 冒烟与 26 个新增交互组件的契约/渲染 | `docs/architecture/cute-ui-runtime.md` |
-| `ui/src/lib/cuteui/components/legacy-chart.test.ts` | 旧图表 Series 普通 JSON 到 legacy element 形状的适配 | `docs/architecture/cute-ui-runtime.md` |
+| `ui/src/lib/cuteui/components/chart-events.test.tsx` | RadarChart / ScatterChart 点击事件 payload | `docs/architecture/cute-ui-runtime.md` |
 | `ui/src/lib/cuteui/components/children-components.test.tsx` | `Box`/`Col`/`Svg`/`G` 直接渲染 children、`Flashcard` 字符串契约、旧组件适配器不再提供 `renderNode` | `docs/architecture/cute-ui-runtime.md` |
-| `ui/src/lib/cuteui/components/media.test.tsx` | `SearchImage` 合法 URL 渲染、旧 query 占位、非法协议拒绝、加载失败占位且无搜索请求 | `docs/architecture/cute-ui-runtime.md` |
+| `ui/src/lib/cuteui/components/media.test.tsx` | `Image` 合法 URL 渲染、旧 SearchImage query 占位、非法协议拒绝、加载失败占位且无搜索请求 | `docs/architecture/cute-ui-runtime.md` |
 | `ui/scripts/cuteui-browser-acceptance.mjs`、`ui/accept-cuteui.html` | Chrome 真实渲染注册表组件、CDP 中文组字、核心控件与扩展交互矩阵；2026-12-25 历史基线为 110 组件，新增 26 组件待全量重跑 | `docs/architecture/cute-ui-runtime.md` |
 | `ui/scripts/cuteui-model-gallery.mjs`、`ui/accept-cuteui-model.html`、`ui/src/lib/cuteui/model-gallery.tsx` | 真实浏览器人工验收页：只展示本次有模型输出的题目，走生产 `CuteUiMarkdown` 链路，`--auto` 无头冒烟与逐题截图 | `docs/architecture/cute-ui-runtime.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/cuteui/CuteUiProtocolPromptTest.java`、`CuteUiComponentToolTest.java` | JS 协议提示词互斥注入、目录工具按会话协议选择 | `docs/architecture/cute-ui-runtime.md` |

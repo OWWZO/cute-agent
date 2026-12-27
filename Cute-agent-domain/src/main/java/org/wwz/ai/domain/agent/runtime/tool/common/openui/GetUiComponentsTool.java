@@ -83,7 +83,7 @@ public class GetUiComponentsTool implements BaseTool {
     private static Map<String, List<String>> buildConceptAliases() {
         Map<String, List<String>> aliases = new LinkedHashMap<>();
         // 进度类：目录里没有 Progress 组件，用步骤条/滑杆/指标卡/堆叠条拼。
-        putAlias(aliases, List.of("Steps", "Slider", "MetricCard", "SingleStackedBarChart", "RadialChart"),
+        putAlias(aliases, List.of("Steps", "Slider", "MetricCard", "Chart"),
                 "progress", "progressbar", "进度", "进度条", "完成度");
         // 待办/清单类：复选框 + 列表拼。
         putAlias(aliases, List.of("Checkbox", "CheckBoxGroup", "List", "ListBlock", "ListItem"),
@@ -92,7 +92,7 @@ public class GetUiComponentsTool implements BaseTool {
                 "table", "datatable", "grid", "表格", "数据表", "数据表格");
         putAlias(aliases, List.of("Form", "FormControl", "Input", "Textarea", "TextArea", "Select", "Button", "Buttons"),
                 "form", "表单", "填写", "录入");
-        putAlias(aliases, List.of("Chart", "BarChart", "LineChart", "PieChart", "AreaChart"),
+        putAlias(aliases, List.of("Chart", "BarChart", "LineChart", "PieChart", "AreaChart", "HorizontalBarChart", "RadialChart", "SingleStackedBarChart", "ScatterChart", "RadarChart", "Sparkline", "MiniBarChart", "MiniLineChart", "MiniAreaChart", "HeatmapChart", "FunnelChart", "CalendarHeatmap", "LiveChart"),
                 "chart", "graph", "图表", "柱状图", "折线图", "饼图");
         putAlias(aliases, List.of("List", "ListBlock", "ListItem", "EntityList"),
                 "list", "列表");
@@ -104,13 +104,13 @@ public class GetUiComponentsTool implements BaseTool {
                 "card", "卡片");
         putAlias(aliases, List.of("Checkbox", "CheckBoxGroup"),
                 "checkbox", "check", "复选框", "勾选", "多选");
-        putAlias(aliases, List.of("RadioGroup", "SegmentedControl", "OptionCards"),
+        putAlias(aliases, List.of("RadioGroup", "SegmentedControl", "OptionCards", "CheckBoxGroup"),
                 "radio", "单选");
-        putAlias(aliases, List.of("Select", "SegmentedControl", "Chips"),
+        putAlias(aliases, List.of("Select", "SegmentedControl", "Chips", "RadioGroup", "CheckBoxGroup"),
                 "select", "dropdown", "下拉", "下拉框", "选择器");
         putAlias(aliases, List.of("Slider"),
                 "slider", "range", "滑杆", "滑动条");
-        putAlias(aliases, List.of("Switch", "SwitchGroup"),
+        putAlias(aliases, List.of("Switch", "SwitchGroup", "CheckBoxGroup"),
                 "switch", "toggle", "开关");
         putAlias(aliases, List.of("DatePicker", "CalendarHeatmap"),
                 "date", "datepicker", "calendar", "日期", "日历", "日期选择");
@@ -118,10 +118,12 @@ public class GetUiComponentsTool implements BaseTool {
                 "tab", "tabs", "标签页", "选项卡");
         putAlias(aliases, List.of("Modal", "Popover"),
                 "modal", "dialog", "popup", "弹窗", "对话框");
-        putAlias(aliases, List.of("Steps"),
-                "step", "steps", "stepper", "步骤", "步骤条");
-        putAlias(aliases, List.of("Tag", "Badge", "TagBlock", "Chips"),
+        putAlias(aliases, List.of("Steps", "Wizard"),
+                "step", "steps", "stepper", "wizard", "向导", "步骤", "步骤条");
+        putAlias(aliases, List.of("Tag", "Badge", "TagBlock"),
                 "tag", "badge", "标签", "徽标");
+        putAlias(aliases, List.of("RadioGroup", "CheckBoxGroup"),
+                "chips", "chip", "标签式单选", "标签式多选");
         putAlias(aliases, List.of("Image", "ImageBlock", "ImageGallery", "SearchImage"),
                 "image", "picture", "photo", "图片", "图像");
         putAlias(aliases, List.of("Map", "MapMarker"),
@@ -134,7 +136,7 @@ public class GetUiComponentsTool implements BaseTool {
                 "heading", "title", "标题");
         putAlias(aliases, List.of("MetricCard", "BoldText", "MetricIndicatorInline"),
                 "metric", "kpi", "指标", "指标卡", "数据卡");
-        putAlias(aliases, List.of("Stack", "Row", "Grid", "Box", "Col"),
+        putAlias(aliases, List.of("Stack", "Row", "Grid", "Box", "Col", "Buttons"),
                 "layout", "布局", "排版");
         putAlias(aliases, List.of("OptionCards", "RadioGroup", "Flashcard"),
                 "quiz", "question", "问答", "测验", "题目");
@@ -148,7 +150,7 @@ public class GetUiComponentsTool implements BaseTool {
                 "carousel", "轮播");
         putAlias(aliases, List.of("Accordion"),
                 "accordion", "collapse", "折叠", "折叠面板");
-        putAlias(aliases, List.of("Input", "SearchImage"),
+        putAlias(aliases, List.of("Input", "Image"),
                 "search", "搜索", "查找");
         putAlias(aliases, List.of("Callout", "TextCallout"),
                 "alert", "notice", "提示", "提示条", "警告");
@@ -156,6 +158,17 @@ public class GetUiComponentsTool implements BaseTool {
                 "code", "代码");
         putAlias(aliases, List.of("Separator", "Divider"),
                 "separator", "divider", "分隔线", "分割线");
+        putAlias(aliases, List.of("Chart"),
+                "BarChart", "LineChart", "AreaChart", "HorizontalBarChart",
+                "RadialChart", "PieChart", "SingleStackedBarChart", "ScatterChart");
+        putAlias(aliases, List.of("Sparkline"),
+                "MiniBarChart", "MiniLineChart", "MiniAreaChart");
+        putAlias(aliases, List.of("Steps"), "Wizard");
+        putAlias(aliases, List.of("RadioGroup", "CheckBoxGroup"), "Chips", "OptionCards");
+        putAlias(aliases, List.of("CheckBoxGroup"), "SwitchGroup");
+        putAlias(aliases, List.of("Button"), "IconButton");
+        putAlias(aliases, List.of("Box"), "Buttons", "Col");
+        putAlias(aliases, List.of("Image"), "SearchImage", "ImageBlock");
         return Map.copyOf(aliases);
     }
 
@@ -238,7 +251,10 @@ public class GetUiComponentsTool implements BaseTool {
             }
             if (mode == UiProtocolMode.CUTEUI && !names.isEmpty()) {
                 List<String> missing = names.stream()
-                        .filter(name -> entries.stream().noneMatch(entry -> entry.name().equalsIgnoreCase(name)))
+                        .filter(name -> entries.stream().noneMatch(entry ->
+                                entry.name().equalsIgnoreCase(name)
+                                        || aliasTargetsFor(name).stream()
+                                        .anyMatch(target -> target.equalsIgnoreCase(entry.name()))))
                         .toList();
                 if (!missing.isEmpty()) {
                     subset += "\n未命中：" + String.join(", ", missing)
@@ -515,8 +531,8 @@ public class GetUiComponentsTool implements BaseTool {
         StringBuilder out = new StringBuilder();
         out.append("NO_MATCH: No components matched ").append(describeQuery(query, category, names)).append(".\n");
         out.append("Available groups: ").append(String.join(", ", groups)).append(".\n");
-        out.append("Suggested queries (English): progress, todo, table, form, chart, list, button, input, card, checkbox.\n");
-        out.append("Suggested queries (中文): 进度, 待办, 表格, 表单, 图表, 列表, 按钮, 输入, 卡片, 复选框.\n");
+        out.append("Suggested queries (English): progress, todo, table, form, chart, sparkline, list, button, input, image, card, checkbox.\n");
+        out.append("Suggested queries (中文): 进度, 待办, 表格, 表单, 图表, 迷你图, 列表, 按钮, 输入, 图片, 卡片, 复选框.\n");
         List<String> closest = closestNames(entries, query, names);
         if (!closest.isEmpty()) {
             out.append("Closest component names: ").append(String.join(", ", closest)).append(".\n");

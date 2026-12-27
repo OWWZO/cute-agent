@@ -21,11 +21,7 @@ type JsonSchema = Record<string, unknown>;
 const SAMPLE_IMAGE =
   'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22120%22 height=%2280%22%3E%3Crect width=%22120%22 height=%2280%22 fill=%22%23dbeafe%22/%3E%3Ccircle cx=%2260%22 cy=%2240%22 r=%2218%22 fill=%22%233b82f6%22/%3E%3C/svg%3E';
 const SERIES_CHARTS = new Set([
-  'BarChart',
-  'LineChart',
-  'AreaChart',
   'RadarChart',
-  'HorizontalBarChart',
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -138,21 +134,6 @@ function auditProps(component: RegisteredComponent): Record<string, JsonValue> {
       ],
     };
   }
-  if (name === 'ScatterChart') {
-    return {
-      ...props,
-      datasets: [
-        {
-          name: '样本',
-          points: [
-            { x: 1, y: 2 },
-            { x: 2, y: 4 },
-            { x: 3, y: 3 },
-          ],
-        },
-      ],
-    };
-  }
   if (name === 'Chart') {
     return {
       ...props,
@@ -200,7 +181,7 @@ function auditProps(component: RegisteredComponent): Record<string, JsonValue> {
       ],
     };
   }
-  if (name === 'MiniBarChart' || name === 'MiniLineChart' || name === 'MiniAreaChart') {
+  if (name === 'Sparkline') {
     return { ...props, data: [12, 18, 9, 22, 16] };
   }
   return props;
@@ -624,6 +605,8 @@ function setNativeValue(element: HTMLInputElement | HTMLSelectElement, value: st
 function ExtendedInteractionHarness() {
   const root = useRef<HTMLElement>(null);
   const events = useRef(new Map<string, JsonValue[]>());
+  const chartTypes = ['bar', 'line', 'area', 'horizontalBar', 'radial', 'singleStackedBar', 'pie', 'donut', 'scatter'] as const;
+  const sparklineTypes = ['bar', 'line', 'area'] as const;
 
   useEffect(() => {
     const options = [
@@ -668,38 +651,67 @@ function ExtendedInteractionHarness() {
         expected: { values: ['a', 'b'] },
       },
       {
-        name: 'SwitchGroup',
-        node: {
-          tag: 'SwitchGroup',
-          props: { value: ['a'], options },
-          children: [],
-          handlers: { onChange: 'expect:SwitchGroup' },
-        },
+        name: 'RadioGroup:chips',
+        node: { tag: 'RadioGroup', props: { value: 'a', options, variant: 'chips' }, children: [], handlers: { onChange: 'expect:RadioGroup:chips' } },
+        run: (item) => (item.querySelectorAll('button')[1] as HTMLButtonElement).click(),
+        expected: { value: 'b' },
+      },
+      {
+        name: 'CheckBoxGroup:chips',
+        node: { tag: 'CheckBoxGroup', props: { value: ['a'], options, variant: 'chips' }, children: [], handlers: { onChange: 'expect:CheckBoxGroup:chips' } },
+        run: (item) => (item.querySelectorAll('button')[1] as HTMLButtonElement).click(),
+        expected: { values: ['a', 'b'] },
+      },
+      {
+        name: 'CheckBoxGroup:cards',
+        node: { tag: 'CheckBoxGroup', props: { value: ['a'], options, variant: 'cards' }, children: [], handlers: { onChange: 'expect:CheckBoxGroup:cards' } },
+        run: (item) => (item.querySelectorAll('button')[1] as HTMLButtonElement).click(),
+        expected: { values: ['a', 'b'] },
+      },
+      {
+        name: 'CheckBoxGroup:switch',
+        node: { tag: 'CheckBoxGroup', props: { value: ['a'], options, variant: 'switch' }, children: [], handlers: { onChange: 'expect:CheckBoxGroup:switch' } },
         run: (item) => (item.querySelectorAll('input')[1] as HTMLInputElement).click(),
         expected: { values: ['a', 'b'] },
       },
       {
-        name: 'Chips',
+        name: 'Steps:panels',
         node: {
-          tag: 'Chips',
-          props: { value: 'a', options },
-          children: [],
-          handlers: { onChange: 'expect:Chips' },
+          tag: 'Steps',
+          props: { items: [{ title: '填写' }, { title: '确认' }], current: 1 },
+          children: [{ tag: 'Text', props: {}, children: ['填写'] }, { tag: 'Text', props: {}, children: ['确认'] }],
+          handlers: { onChange: 'expect:Steps:panels' },
         },
         run: (item) => (item.querySelectorAll('button')[1] as HTMLButtonElement).click(),
-        expected: { value: 'b' },
+        expected: { step: 2 },
       },
-      {
-        name: 'OptionCards',
+      ...chartTypes.map((type): ExtendedInteractionCase => ({
+        name: `Chart:${type}`,
         node: {
-          tag: 'OptionCards',
-          props: { value: 'a', options },
+          tag: 'Chart',
+          props: {
+            type,
+            data: [{ category: '一月', value: 12 }, { category: '二月', value: 18 }],
+            x: 'category',
+            series: ['value'],
+          },
           children: [],
-          handlers: { onChange: 'expect:OptionCards' },
         },
-        run: (item) => (item.querySelectorAll('button')[1] as HTMLButtonElement).click(),
-        expected: { value: 'b' },
-      },
+        run: (item) => {
+          const rendered = Boolean(item.querySelector('svg,[role="img"]'));
+          events.current.set(`Chart:${type}`, [...(events.current.get(`Chart:${type}`) ?? []), { rendered }]);
+        },
+        expected: { rendered: true },
+      })),
+      ...sparklineTypes.map((type): ExtendedInteractionCase => ({
+        name: `Sparkline:${type}`,
+        node: { tag: 'Sparkline', props: { type, data: [12, 18, 9] }, children: [] },
+        run: (item) => {
+          const rendered = Boolean(item.querySelector('svg,[role="img"]'));
+          events.current.set(`Sparkline:${type}`, [...(events.current.get(`Sparkline:${type}`) ?? []), { rendered }]);
+        },
+        expected: { rendered: true },
+      })),
       {
         name: 'DatePicker',
         node: {
@@ -770,12 +782,12 @@ function ExtendedInteractionHarness() {
         expected: { rows: [{ name: '新值' }] },
       },
       {
-        name: 'IconButton',
+        name: 'Button:icon',
         node: {
-          tag: 'IconButton',
-          props: { icon: 'star' },
+          tag: 'Button',
+          props: { icon: 'star', label: '收藏' },
           children: [],
-          handlers: { onClick: 'expect:IconButton' },
+          handlers: { onClick: 'expect:Button:icon' },
         },
         run: (item) => (item.querySelector('button') as HTMLButtonElement).click(),
         expected: {},
@@ -870,15 +882,29 @@ function ExtendedInteractionHarness() {
     ['SegmentedControl', { tag: 'SegmentedControl', props: { value: 'a', options }, children: [], handlers: { onChange: 'expect:SegmentedControl' } }],
     ['RadioGroup', { tag: 'RadioGroup', props: { value: 'a', options }, children: [], handlers: { onChange: 'expect:RadioGroup' } }],
     ['CheckBoxGroup', { tag: 'CheckBoxGroup', props: { value: ['a'], options }, children: [], handlers: { onChange: 'expect:CheckBoxGroup' } }],
-    ['SwitchGroup', { tag: 'SwitchGroup', props: { value: ['a'], options }, children: [], handlers: { onChange: 'expect:SwitchGroup' } }],
-    ['Chips', { tag: 'Chips', props: { value: 'a', options }, children: [], handlers: { onChange: 'expect:Chips' } }],
-    ['OptionCards', { tag: 'OptionCards', props: { value: 'a', options }, children: [], handlers: { onChange: 'expect:OptionCards' } }],
+      ['RadioGroup:chips', { tag: 'RadioGroup', props: { value: 'a', options, variant: 'chips' }, children: [], handlers: { onChange: 'expect:RadioGroup:chips' } }],
+      ['CheckBoxGroup:chips', { tag: 'CheckBoxGroup', props: { value: ['a'], options, variant: 'chips' }, children: [], handlers: { onChange: 'expect:CheckBoxGroup:chips' } }],
+      ['CheckBoxGroup:cards', { tag: 'CheckBoxGroup', props: { value: ['a'], options, variant: 'cards' }, children: [], handlers: { onChange: 'expect:CheckBoxGroup:cards' } }],
+      ['CheckBoxGroup:switch', { tag: 'CheckBoxGroup', props: { value: ['a'], options, variant: 'switch' }, children: [], handlers: { onChange: 'expect:CheckBoxGroup:switch' } }],
+      ['Steps:panels', { tag: 'Steps', props: { items: [{ title: '填写' }, { title: '确认' }], current: 1 }, children: [{ tag: 'Text', props: {}, children: ['填写'] }, { tag: 'Text', props: {}, children: ['确认'] }], handlers: { onChange: 'expect:Steps:panels' } }],
+      ...chartTypes.map((type): [string, ViewNode] => [
+        `Chart:${type}`,
+        {
+          tag: 'Chart',
+          props: { type, data: [{ category: '一月', value: 12 }, { category: '二月', value: 18 }], x: 'category', series: ['value'] },
+          children: [],
+        },
+      ]),
+      ...sparklineTypes.map((type): [string, ViewNode] => [
+        `Sparkline:${type}`,
+        { tag: 'Sparkline', props: { type, data: [12, 18, 9] }, children: [] },
+      ]),
     ['DatePicker', { tag: 'DatePicker', props: { value: '2026-12-01' }, children: [], handlers: { onChange: 'expect:DatePicker' } }],
     ['Tabs', { tag: 'Tabs', props: { value: 'a', items: options }, children: [{ tag: 'Text', props: {}, children: ['A'] }, { tag: 'Text', props: {}, children: ['B'] }], handlers: { onChange: 'expect:Tabs' } }],
     ['Accordion', { tag: 'Accordion', props: { value: [], items: options }, children: [{ tag: 'Text', props: {}, children: ['A'] }, { tag: 'Text', props: {}, children: ['B'] }], handlers: { onChange: 'expect:Accordion' } }],
     ['Modal', { tag: 'Modal', props: { title: '弹窗', open: true }, children: ['内容'], handlers: { onClose: 'expect:Modal' } }],
     ['EditableTable', { tag: 'EditableTable', props: { columns: [{ key: 'name', label: '名称' }], rows: [{ name: '旧值' }] }, children: [], handlers: { onChange: 'expect:EditableTable' } }],
-    ['IconButton', { tag: 'IconButton', props: { icon: 'star' }, children: [], handlers: { onClick: 'expect:IconButton' } }],
+      ['Button:icon', { tag: 'Button', props: { icon: 'star', label: '收藏' }, children: [], handlers: { onClick: 'expect:Button:icon' } }],
     ['Pressable', { tag: 'Pressable', props: {}, children: ['点击'], handlers: { onClick: 'expect:Pressable' } }],
     ['ListBlock', { tag: 'ListBlock', props: { items: cards }, children: [], handlers: { onAction: 'expect:ListBlock' } }],
     ...(['snippet', 'overview', 'context', 'composite', 'visual'] as const).map(

@@ -1,4 +1,4 @@
-import { Children, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -28,8 +28,6 @@ import { javascript } from '@codemirror/lang-javascript';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import {
-  ChevronLeft,
-  ChevronRight,
   GripVertical,
   Star,
   Upload,
@@ -130,56 +128,6 @@ const DateRangePicker = defineComponent({
       </div>
     </Field>
   ),
-});
-
-const Wizard = defineComponent({
-  name: 'Wizard',
-  description:
-    '多步向导；items 为步骤标题，children 按顺序对应每步内容，current 从 0 开始；切换触发 onChange({ step })',
-  props: z.object({
-    items: z.array(z.string()),
-    current: z.number().optional(),
-  }),
-  events: ['onChange'],
-  checkChildren: (count, props) =>
-    count === props.items.length ? [] : [`children 数量(${count})与 items 数量(${props.items.length})不一致`],
-  component: ({ props, children, on }) => {
-    const step = Math.min(props.items.length - 1, Math.max(0, Math.floor(props.current ?? 0)));
-    const panels = Children.toArray(children);
-    return (
-      <div className="cute-wizard">
-        <ol className="cute-wizard-steps">
-          {props.items.map((item, index) => (
-            <li key={`${item}-${index}`} className={index === step ? 'is-current' : index < step ? 'is-done' : undefined}>
-              <span>{index + 1}</span>
-              {item}
-            </li>
-          ))}
-        </ol>
-        <div className="cute-wizard-panel">{panels[step] ?? null}</div>
-        <div className="cute-wizard-actions">
-          <button
-            type="button"
-            className="iui-button iui-button-ghost iui-button-sm"
-            disabled={step <= 0}
-            onClick={() => on('onChange', { step: step - 1 })}
-          >
-            <ChevronLeft size={15} aria-hidden />
-            上一步
-          </button>
-          <button
-            type="button"
-            className="iui-button iui-button-solid iui-button-sm"
-            disabled={step >= props.items.length - 1}
-            onClick={() => on('onChange', { step: step + 1 })}
-          >
-            <ChevronRight size={15} aria-hidden />
-            下一步
-          </button>
-        </div>
-      </div>
-    );
-  },
 });
 
 const Rating = defineComponent({
@@ -627,7 +575,6 @@ const KanbanBoard = defineComponent({
 export const advancedInputComponents: RegisteredComponent[] = [
   ColorPicker,
   DateRangePicker,
-  Wizard,
   Rating,
   FileUpload,
   CodeEditor,

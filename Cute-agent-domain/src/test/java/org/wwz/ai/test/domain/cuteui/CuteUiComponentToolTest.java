@@ -70,7 +70,8 @@ public class CuteUiComponentToolTest {
         Assert.assertTrue(query(Map.of("query", "table")).contains("Table("));
         Assert.assertTrue(query(Map.of("query", "table")).contains("EditableTable("));
         Assert.assertTrue(query(Map.of("query", "form")).contains("Form("));
-        Assert.assertTrue(query(Map.of("query", "chart")).contains("BarChart("));
+        Assert.assertTrue(query(Map.of("query", "chart")).contains("Chart("));
+        Assert.assertTrue(query(Map.of("query", "chart")).contains("Sparkline("));
         Assert.assertTrue(query(Map.of("query", "list")).contains("List("));
         Assert.assertTrue(query(Map.of("query", "button")).contains("Button("));
         // Input/Slider 是核心组件、不在扩展目录里，也必须能查到签名。
@@ -84,7 +85,7 @@ public class CuteUiComponentToolTest {
         Assert.assertTrue(query(Map.of("query", "待办清单")).contains("Checkbox("));
         Assert.assertTrue(query(Map.of("query", "表格")).contains("Table("));
         Assert.assertTrue(query(Map.of("query", "表单")).contains("Form("));
-        Assert.assertTrue(query(Map.of("query", "图表")).contains("BarChart("));
+        Assert.assertTrue(query(Map.of("query", "图表")).contains("Chart("));
         Assert.assertTrue(query(Map.of("query", "输入框")).contains("Input("));
         Assert.assertTrue(query(Map.of("query", "按钮")).contains("Button("));
     }
@@ -92,7 +93,7 @@ public class CuteUiComponentToolTest {
     @Test
     public void groupNameAndCategoryAliasesHit() {
         Assert.assertTrue(query(Map.of("query", "表单与交互")).contains("Form("));
-        Assert.assertTrue(query(Map.of("category", "charts")).contains("BarChart("));
+        Assert.assertTrue(query(Map.of("category", "charts")).contains("Chart("));
         Assert.assertTrue(query(Map.of("category", "表单")).contains("Form("));
         Assert.assertTrue(query(Map.of("category", "列表与卡片")).contains("List("));
     }
@@ -109,6 +110,17 @@ public class CuteUiComponentToolTest {
         String data = query(Map.of("names", List.of("Progress")));
         Assert.assertTrue(data.contains("Steps("));
         Assert.assertFalse(data.contains("NO_MATCH"));
+    }
+
+    @Test
+    public void retiredNamesResolveWithoutReportingMissing() {
+        String data = query(Map.of("names", List.of("BarChart", "MiniLineChart", "Wizard", "SearchImage", "SwitchGroup")));
+        Assert.assertTrue(data.contains("Chart("));
+        Assert.assertTrue(data.contains("Sparkline("));
+        Assert.assertTrue(data.contains("Steps("));
+        Assert.assertTrue(data.contains("Image("));
+        Assert.assertTrue(data.contains("CheckBoxGroup("));
+        Assert.assertFalse(data.contains("未命中："));
     }
 
     /** 真查不到：结构化诊断（分组 + 建议 query + 全量索引入口），不是死路报错。 */

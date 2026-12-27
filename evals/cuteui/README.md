@@ -1,8 +1,8 @@
 # Cute UI JS 链路验收
 
-## 30 题题目集
+## 44 题题目集
 
-`cases.json` 包含 30 道题，覆盖：
+`cases.json` 当前包含 44 道题，覆盖：
 
 - 表单回灌、数据看板、滑杆模拟、计算器
 - 卡片列表、图表、地图/找图
@@ -69,7 +69,7 @@ cd ui
 pnpm cuteui:gallery
 ```
 
-启动本地验收页并打开 Chrome，30 题逐题展示题目、验收点和模型生成的界面，
+启动本地验收页并打开 Chrome，题目集逐题展示题目、验收点和模型生成的界面，
 走生产同款 `CuteUiMarkdown` 链路（编译 Worker → QuickJS 沙箱 → 宿主真组件），可直接点击交互。
 支持亮/暗切换、分类筛选和展开模型源码。
 
@@ -121,3 +121,9 @@ pnpm cuteui:gallery --auto
 - 仍需人工确认：Windows 微软拼音在真实 Chrome/Edge 中对 `Input`、`Textarea`、
   `EditableTable` 的组字、候选词、删除、粘贴与提交。验收页：
   `/accept-cuteui.html?suite=ime`。
+
+## 2026-12-27 组件收敛固定验收
+
+- `pnpm cuteui:eval`：44 题编译 44/44、渲染 44/44、验收 44/44。
+- `pnpm cuteui:accept`：CDP 输入法与核心交互通过，扩展交互 34/34；Chrome 亮色和暗色各渲染 104/104 个正式组件。
+- 这是固定夹具和本地 Chrome 组件矩阵结果，不代表真实模型对照实验或 EgoLite 聊天链路验收。ORCA 启动时最初缺少 `cute-tool/.venv`，执行 `uv sync` 后 Python :1601/:1602 已就绪；Java 因 `HotspotAdminRepository` Bean 缺失未启动，前端 `localhost:3000` 不可达。18 题真实生成 A/B 对照和 3 轮统计尚未执行，详细记录在 `.eval-runs/cuteui/ego-acceptance-2026-12-27.md`。

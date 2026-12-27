@@ -163,7 +163,7 @@
     "prompt": "用柱状图展示两个月销售额：1 月 120，2 月 180。",
     "acceptance": ["Chart bar 渲染", "图表无错误提示"],
     "fixture": "function Block() { return <Chart type=\"bar\" data={[{ month: '1月', sales: 120 }, { month: '2月', sales: 180 }]} x=\"month\" series={['sales']} />; }",
-    "expect": { "tagsAny": [["Chart", "BarChart"]], "propsAny": [["data", "series"]] }
+    "expect": { "tags": ["Chart"], "props": ["type", "data", "series"] }
   },
   {
     "id": "chart-line",
@@ -171,7 +171,7 @@
     "prompt": "用折线图展示三日访问量：10、20、30。",
     "acceptance": ["Chart line 渲染", "图表无错误提示"],
     "fixture": "function Block() { return <Chart type=\"line\" data={[{ day: '1', views: 10 }, { day: '2', views: 20 }, { day: '3', views: 30 }]} x=\"day\" series={['views']} />; }",
-    "expect": { "tagsAny": [["Chart", "LineChart"]], "propsAny": [["data", "series"]] }
+    "expect": { "tags": ["Chart"], "props": ["type", "data", "series"] }
   },
   {
     "id": "chart-pie",
@@ -187,7 +187,63 @@
     "prompt": "用散点图展示三个点：(1,2)、(2,3)、(3,5)。",
     "acceptance": ["Chart scatter 渲染", "数据点数量正确"],
     "fixture": "function Block() { return <Chart type=\"scatter\" data={[{ x: 1, y: 2 }, { x: 2, y: 3 }, { x: 3, y: 5 }]} x=\"x\" series={['y']} />; }",
-    "expect": { "tagsAny": [["Chart", "ScatterChart"]], "propsAny": [["data", "datasets"]] }
+    "expect": { "tags": ["Chart"], "props": ["type", "data", "series"] }
+  },
+  {
+    "id": "chart-area",
+    "category": "图表",
+    "prompt": "用面积图展示三日访问量：10、20、30。",
+    "acceptance": ["Chart area 渲染", "图表无错误提示"],
+    "fixture": "function Block() { return <Chart type=\"area\" data={[{ day: '1', views: 10 }, { day: '2', views: 20 }, { day: '3', views: 30 }]} x=\"day\" series={['views']} />; }",
+    "expect": { "tags": ["Chart"], "props": ["type", "data", "series"] }
+  },
+  {
+    "id": "chart-horizontal-bar",
+    "category": "图表",
+    "prompt": "用横向柱状图展示两个月销售额：1 月 120，2 月 180。",
+    "acceptance": ["Chart horizontalBar 渲染", "图表无错误提示"],
+    "fixture": "function Block() { return <Chart type=\"horizontalBar\" data={[{ month: '1月', sales: 120 }, { month: '2月', sales: 180 }]} x=\"month\" series={['sales']} />; }",
+    "expect": { "tags": ["Chart"], "props": ["type", "data", "series"] }
+  },
+  {
+    "id": "chart-radial",
+    "category": "图表",
+    "prompt": "用径向图展示三项占比：A 3、B 2、C 1。",
+    "acceptance": ["Chart radial 渲染", "三个分类存在"],
+    "fixture": "function Block() { return <Chart type=\"radial\" data={[{ category: 'A', value: 3 }, { category: 'B', value: 2 }, { category: 'C', value: 1 }]} x=\"category\" series={['value']} />; }",
+    "expect": { "tags": ["Chart"], "props": ["type", "data"] }
+  },
+  {
+    "id": "chart-single-stacked",
+    "category": "图表",
+    "prompt": "用一条堆叠条展示三种来源：搜索 5、推荐 3、直接访问 2。",
+    "acceptance": ["Chart singleStackedBar 渲染", "三个分类存在"],
+    "fixture": "function Block() { return <Chart type=\"singleStackedBar\" data={[{ source: '搜索', count: 5 }, { source: '推荐', count: 3 }, { source: '直接访问', count: 2 }]} x=\"source\" series={['count']} />; }",
+    "expect": { "tags": ["Chart"], "props": ["type", "data"] }
+  },
+  {
+    "id": "sparkline-bar",
+    "category": "图表",
+    "prompt": "在指标卡旁画一条迷你柱状趋势：12、18、9。",
+    "acceptance": ["Sparkline bar 渲染"],
+    "fixture": "function Block() { return <Sparkline type=\"bar\" data={[12, 18, 9]} />; }",
+    "expect": { "tags": ["Sparkline"], "props": ["type", "data"] }
+  },
+  {
+    "id": "sparkline-line",
+    "category": "图表",
+    "prompt": "在指标卡旁画一条迷你折线趋势：12、18、9。",
+    "acceptance": ["Sparkline line 渲染"],
+    "fixture": "function Block() { return <Sparkline type=\"line\" data={[12, 18, 9]} />; }",
+    "expect": { "tags": ["Sparkline"], "props": ["type", "data"] }
+  },
+  {
+    "id": "sparkline-area",
+    "category": "图表",
+    "prompt": "在指标卡旁画一条迷你面积趋势：12、18、9。",
+    "acceptance": ["Sparkline area 渲染"],
+    "fixture": "function Block() { return <Sparkline type=\"area\" data={[12, 18, 9]} />; }",
+    "expect": { "tags": ["Sparkline"], "props": ["type", "data"] }
   },
   {
     "id": "map-place",
@@ -201,9 +257,9 @@
     "id": "search-image",
     "category": "地图/找图",
     "prompt": "找一张长城的照片并显示。",
-    "acceptance": ["SearchImage 渲染", "src 正确"],
-    "fixture": "function Block() { return <SearchImage src=\"https://images.unsplash.com/photo-1508804185872-d7badad00f7d?auto=format&fit=crop&w=1200&q=80\" alt=\"长城\" aspectRatio={16 / 9} radius=\"lg\" />; }",
-    "expect": { "tags": ["SearchImage"], "props": ["src"] }
+    "acceptance": ["Image 渲染", "src 正确"],
+    "fixture": "function Block() { return <Image src=\"https://images.unsplash.com/photo-1508804185872-d7badad00f7d?auto=format&fit=crop&w=1200&q=80\" alt=\"长城\" aspectRatio={16 / 9} radius=\"lg\" />; }",
+    "expect": { "tags": ["Image"], "props": ["src"] }
   },
   {
     "id": "search-image-legacy-placeholder",

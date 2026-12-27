@@ -4,9 +4,12 @@ import { defineComponent } from "@openuidev/react-lang";
 import {
   AreaChartCondensed,
   BarChartCondensed,
+  HorizontalBarChart,
   LineChartCondensed,
   PieChart,
+  RadialChart,
   ScatterChart,
+  SingleStackedBar,
 } from "@openuidev/react-ui";
 
 import {
@@ -88,6 +91,55 @@ function ChartBody({
   }
 
   const data = toCategoryRows(spec);
+  if (spec.type === "radial") {
+    return (
+      <RadialChart
+        data={toPieRows(spec)}
+        categoryKey="category"
+        dataKey="value"
+        {...common}
+        onClick={
+          onItem
+            ? (row, index) =>
+                onItem({ index, category: row.category, value: row.value })
+            : undefined
+        }
+      />
+    );
+  }
+  if (spec.type === "singleStackedBar") {
+    return (
+      <SingleStackedBar
+        data={toPieRows(spec)}
+        categoryKey="category"
+        dataKey="value"
+        customPalette={PALETTE}
+        isAnimationActive={false}
+      />
+    );
+  }
+  if (spec.type === "horizontalBar") {
+    return (
+      <HorizontalBarChart
+        data={data}
+        categoryKey={CATEGORY_KEY}
+        variant={spec.stacked ? "stacked" : "grouped"}
+        xAxisLabel={spec.x}
+        yAxisLabel={spec.unit}
+        {...common}
+        onClick={
+          onItem
+            ? (row, index) =>
+                onItem({
+                  index,
+                  category: String(row[CATEGORY_KEY] ?? ""),
+                  row,
+                })
+            : undefined
+        }
+      />
+    );
+  }
   if (spec.type === "bar") {
     return (
       <BarChartCondensed
@@ -160,7 +212,7 @@ function ChartBody({
 export const Chart = defineComponent({
   name: "Chart",
   props: chartProps,
-  description: 'Data rows; every object key MUST be wrapped in double quotes, especially keys containing Chinese, digits, spaces or punctuation, e.g. [{"年": 2016, "出生率(‰)": 12.95}]. Unquoted non-ASCII keys are silently discarded. Every value MUST be a bare number (never "1,234", "45%" or "12.4万" — put units in the series name or pass format:"currency"/"percent" for display). x and series must copy the data keys character for character, or omit series to auto-use every number key (recommended). percent values are like 45; currency is a code like "EUR".',
+  description: 'Use one row-object data shape for bar, line, area, horizontalBar, radial, singleStackedBar, pie, donut, and scatter. Keep x and series keys the same when changing type. Every object key MUST be wrapped in double quotes, especially keys containing Chinese, digits, spaces or punctuation. x and series must copy data keys character for character, or omit series to auto-use numeric columns. radial, singleStackedBar, pie, and donut accept one numeric series; scatter may use z as the bubble-size key. Use null for a missing data point. format may be number, currency, or percent.',
   component: function ChartView({ props }) {
     return <ChartElement props={props} />;
   },

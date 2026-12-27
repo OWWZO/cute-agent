@@ -132,58 +132,48 @@ function cleanMiniData(
   });
 }
 
-const MINI_NOTE = "data is a plain array of numbers in order, e.g. [12, 18, 9].";
-
-export const MiniBarChartView = defineComponent({
-  name: "MiniBarChart",
-  props: z.object({ data: miniDataSchema, size: z.number().optional() }),
-  description: `Tiny bar chart for a KPI card. ${MINI_NOTE}`,
-  component: ({ props }) => (
-    <MiniBarChart data={cleanMiniData(props.data)} size={props.size ?? 96} isAnimationActive={false} />
-  ),
+const sparklineProps = z.object({
+  type: z.enum(["bar", "line", "area"]),
+  data: miniDataSchema,
+  size: z.number().optional(),
+  curve: z.enum(["linear", "natural", "step"]).optional(),
 });
 
-export const MiniLineChartView = defineComponent({
-  name: "MiniLineChart",
-  props: z.object({
-    data: miniDataSchema,
-    size: z.number().optional(),
-    variant: z.enum(["linear", "natural", "step"]).optional(),
-  }),
-  description: `Tiny trend line for a KPI card. ${MINI_NOTE}`,
-  component: ({ props }) => (
-    <MiniLineChart
-      data={cleanMiniData(props.data)}
-      size={props.size ?? 96}
-      variant={props.variant}
-      isAnimationActive={false}
-    />
-  ),
-});
-
-export const MiniAreaChartView = defineComponent({
-  name: "MiniAreaChart",
-  props: z.object({
-    data: miniDataSchema,
-    size: z.number().optional(),
-    variant: z.enum(["linear", "natural", "step"]).optional(),
-  }),
-  description: `Tiny filled trend for a KPI card. ${MINI_NOTE}`,
-  component: ({ props }) => (
-    <MiniAreaChart
-      data={cleanMiniData(props.data)}
-      size={props.size ?? 96}
-      variant={props.variant}
-      isAnimationActive={false}
-    />
-  ),
+export const Sparkline = defineComponent({
+  name: "Sparkline",
+  props: sparklineProps,
+  description:
+    "Mini chart for a KPI card; data is a plain array of numbers in order, e.g. [12, 18, 9]. type selects bar, line, or area. curve is for line and area.",
+  component: ({ props }) => {
+    const data = cleanMiniData(props.data);
+    const size = props.size ?? 96;
+    if (props.type === "bar") {
+      return <MiniBarChart data={data} size={size} isAnimationActive={false} />;
+    }
+    if (props.type === "area") {
+      return (
+        <MiniAreaChart
+          data={data}
+          size={size}
+          variant={props.curve}
+          isAnimationActive={false}
+        />
+      );
+    }
+    return (
+      <MiniLineChart
+        data={data}
+        size={size}
+        variant={props.curve}
+        isAnimationActive={false}
+      />
+    );
+  },
 });
 
 export const extraChartComponents = [
   HeatmapChartView,
   FunnelChartView,
   CalendarHeatmapView,
-  MiniBarChartView,
-  MiniLineChartView,
-  MiniAreaChartView,
+  Sparkline,
 ];

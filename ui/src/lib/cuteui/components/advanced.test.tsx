@@ -16,7 +16,6 @@ const ADVANCED_NAMES = [
   'VirtualTable',
   'ColorPicker',
   'DateRangePicker',
-  'Wizard',
   'Rating',
   'FileUpload',
   'CodeEditor',
@@ -37,7 +36,9 @@ describe('advanced Cute UI components', () => {
     expect(new Set(CUTE_UI_TAGS).size).toBe(CUTE_UI_TAGS.length);
     expect(CUTE_UI_TAGS).toEqual(expect.arrayContaining(ADVANCED_NAMES));
     expect(CUTE_UI_TAGS).not.toContain('Scene');
-    expect(CUTE_UI_TAGS.length).toBeGreaterThanOrEqual(120);
+    expect(CUTE_UI_TAGS).toContain('Steps');
+    expect(CUTE_UI_TAGS).not.toContain('Wizard');
+    expect(componentRegistry.aliasNames()).toContain('Wizard');
   });
 
   it('validates representative component props and events', () => {

@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
-import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
+import { Children, useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
+import { Glyph } from '@/lib/openui/components/glyph';
 import { z } from 'zod/v4';
 import { ComponentRegistry, defineComponent } from '../registry';
 
@@ -131,31 +132,44 @@ const Heading = defineComponent({
 
 const Button = defineComponent({
   name: 'Button',
-  description: '按钮；点击触发 onClick',
+  description: '按钮；icon 可选 lucide 图标名，icon-only 按钮必须提供 label 作为无障碍名称；点击触发 onClick',
   props: z.object({
     variant: z.enum(['solid', 'outline', 'soft', 'ghost']).optional(),
     color: z.enum(['primary', 'danger', 'success']).optional(),
     size: z.enum(['sm', 'md', 'lg']).optional(),
     disabled: z.boolean().optional(),
+    icon: z.string().optional(),
+    label: z.string().optional(),
   }),
   events: ['onClick'],
-  component: ({ props, children, on }) => (
-    <button
-      type="button"
-      className={[
-        'iui-button',
-        `iui-button-${props.variant ?? 'solid'}`,
-        props.color && props.color !== 'primary' ? `iui-button-${props.color}` : '',
-        `iui-button-${props.size ?? 'md'}`,
-      ]
-        .filter(Boolean)
-        .join(' ')}
-      disabled={props.disabled}
-      onClick={() => on('onClick', {})}
-    >
-      {children}
-    </button>
-  ),
+  component: ({ props, children, on }) => {
+    const iconOnly = !!props.icon && Children.count(children) === 0;
+    const label = children ?? props.label;
+    return (
+      <button
+        type="button"
+        className={
+          iconOnly
+            ? `iui-icon-button iui-icon-button-${props.variant ?? 'outline'}`
+            : [
+                'iui-button',
+                `iui-button-${props.variant ?? 'solid'}`,
+                props.color && props.color !== 'primary' ? `iui-button-${props.color}` : '',
+                `iui-button-${props.size ?? 'md'}`,
+              ]
+                .filter(Boolean)
+                .join(' ')
+        }
+        aria-label={iconOnly ? props.label ?? props.icon : undefined}
+        title={iconOnly ? props.label : undefined}
+        disabled={props.disabled}
+        onClick={() => on('onClick', {})}
+      >
+        {props.icon ? <Glyph name={props.icon} size={props.size === 'sm' ? 14 : 16} /> : null}
+        {iconOnly ? null : label}
+      </button>
+    );
+  },
 });
 
 const fieldLabel = (label: string | undefined, content: ReactElement) =>

@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { Children, useEffect, useId, type ReactNode } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { z } from 'zod/v4';
 import {
   defineComponent,
@@ -110,7 +111,7 @@ const radioGroupProps = z.object({
   value: z.string().optional(),
   options: z.array(optionSchema),
   label: z.string().optional(),
-  variant: z.enum(['list', 'pills', 'cards']).optional(),
+  variant: z.enum(['list', 'pills', 'chips', 'cards']).optional(),
 });
 
 function RadioGroupView({
@@ -120,6 +121,29 @@ function RadioGroupView({
   const name = useId();
   const choices = toChoices(props.options);
   const variant = props.variant ?? 'list';
+  if (variant === 'chips') {
+    return (
+      <Field label={props.label}>
+        <div className="cute-chip-row" role="radiogroup">
+          {choices.map((choice) => {
+            const active = choice.value === (props.value ?? '');
+            return (
+              <button
+                key={choice.value}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                className={`cute-chip${active ? ' is-selected' : ''}`}
+                onClick={() => on('onChange', { value: choice.value })}
+              >
+                {choice.label}
+              </button>
+            );
+          })}
+        </div>
+      </Field>
+    );
+  }
   return (
     <fieldset className={`iui-radio-group iui-radio-${variant}`}>
       {props.label ? <legend className="iui-label">{props.label}</legend> : null}
@@ -172,15 +196,43 @@ function toggleChoice(selected: readonly string[], value: string): string[] {
 
 const CheckBoxGroup = defineComponent({
   name: 'CheckBoxGroup',
-  description: '多选复选框组；value 为已选值数组，切换触发 onChange({ values })',
+  description: '多选组；value 为已选值数组；variant 可选 list、chips、cards、switch；切换触发 onChange({ values })',
   props: z.object({
     value: z.array(z.string()).optional(),
     options: z.array(optionSchema),
     label: z.string().optional(),
+    variant: z.enum(['list', 'chips', 'cards', 'switch']).optional(),
   }),
   events: ['onChange'],
   component: ({ props, on }) => {
     const selected = props.value ?? [];
+    const variant = props.variant ?? 'list';
+    if (variant === 'chips' || variant === 'cards') {
+      const chips = variant === 'chips';
+      return (
+        <fieldset className="iui-radio-group">
+          {props.label ? <legend className="iui-label">{props.label}</legend> : null}
+          <div className={chips ? 'cute-chip-row' : 'cute-option-grid'}>
+            {toChoices(props.options).map((choice) => {
+              const active = selected.includes(choice.value);
+              return (
+                <button
+                  key={choice.value}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={active}
+                  className={chips ? `cute-chip${active ? ' is-selected' : ''}` : `cute-option-card${active ? ' is-selected' : ''}`}
+                  onClick={() => on('onChange', { values: toggleChoice(selected, choice.value) })}
+                >
+                  <span>{choice.label}</span>
+                  {choice.description ? <span className="iui-choice-description">{choice.description}</span> : null}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+      );
+    }
     return (
       <fieldset className="iui-radio-group">
         {props.label ? <legend className="iui-label">{props.label}</legend> : null}
@@ -189,18 +241,13 @@ const CheckBoxGroup = defineComponent({
             <label key={choice.value} className="iui-check">
               <input
                 type="checkbox"
+                role={variant === 'switch' ? 'switch' : undefined}
                 checked={selected.includes(choice.value)}
-                onChange={() =>
-                  on('onChange', {
-                    values: toggleChoice(selected, choice.value),
-                  })
-                }
+                onChange={() => on('onChange', { values: toggleChoice(selected, choice.value) })}
               />
               <span className="iui-choice-text">
                 <span>{choice.label}</span>
-                {choice.description ? (
-                  <span className="iui-choice-description">{choice.description}</span>
-                ) : null}
+                {choice.description ? <span className="iui-choice-description">{choice.description}</span> : null}
               </span>
             </label>
           ))}
@@ -210,68 +257,23 @@ const CheckBoxGroup = defineComponent({
   },
 });
 
-const SwitchGroup = defineComponent({
-  name: 'SwitchGroup',
-  description: '一组开关；value 为已开启值数组，切换触发 onChange({ values })',
-  props: z.object({
-    value: z.array(z.string()).optional(),
-    options: z.array(optionSchema),
-    label: z.string().optional(),
-  }),
-  events: ['onChange'],
-  component: ({ props, on }) => {
-    const selected = props.value ?? [];
-    return (
-      <fieldset className="iui-radio-group">
-        {props.label ? <legend className="iui-label">{props.label}</legend> : null}
-        <div>
-          {toChoices(props.options).map((choice) => (
-            <label key={choice.value} className="iui-check">
-              <input
-                type="checkbox"
-                role="switch"
-                checked={selected.includes(choice.value)}
-                onChange={() =>
-                  on('onChange', {
-                    values: toggleChoice(selected, choice.value),
-                  })
-                }
-              />
-              <span className="iui-choice-text">
-                <span>{choice.label}</span>
-                {choice.description ? (
-                  <span className="iui-choice-description">{choice.description}</span>
-                ) : null}
-              </span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-    );
-  },
-});
-
-const Chips = defineComponent({
-  name: 'Chips',
-  description: '标签式选择；multiple 为 true 时 value 用字符串数组，否则用字符串',
-  props: z.object({
-    value: z.union([z.string(), z.array(z.string())]).optional(),
-    options: z.array(optionSchema),
-    multiple: z.boolean().optional(),
-    label: z.string().optional(),
-  }),
-  events: ['onChange'],
-  component: ({ props, on }) => {
+export function legacyChoiceComponent(variant: 'chips' | 'cards') {
+  return ({ props, on }: ComponentView<Record<string, unknown>>) => {
     const multiple = props.multiple === true;
     const selected = Array.isArray(props.value)
-      ? props.value
-      : props.value
+      ? props.value.filter((value): value is string => typeof value === 'string')
+      : typeof props.value === 'string' && props.value
         ? [props.value]
         : [];
+    const options = Array.isArray(props.options) ? toChoices(props.options as OptionInput[]) : [];
+    const chips = variant === 'chips';
     return (
-      <Field label={props.label}>
-        <div className="cute-chip-row" role={multiple ? 'group' : 'radiogroup'}>
-          {toChoices(props.options).map((choice) => {
+      <Field label={typeof props.label === 'string' ? props.label : undefined}>
+        <div
+          className={chips ? 'cute-chip-row' : 'cute-option-grid'}
+          role={multiple ? 'group' : 'radiogroup'}
+        >
+          {options.map((choice) => {
             const active = selected.includes(choice.value);
             return (
               <button
@@ -279,79 +281,29 @@ const Chips = defineComponent({
                 type="button"
                 role={multiple ? 'checkbox' : 'radio'}
                 aria-checked={active}
-                className={`cute-chip${active ? ' is-selected' : ''}`}
-                onClick={() => {
-                  if (multiple) {
-                    on('onChange', {
-                      value: toggleChoice(selected, choice.value),
-                    });
-                  } else {
-                    on('onChange', { value: choice.value });
-                  }
-                }}
+                className={chips
+                  ? `cute-chip${active ? ' is-selected' : ''}`
+                  : `cute-option-card${active ? ' is-selected' : ''}`}
+                onClick={() =>
+                  on('onChange', {
+                    value: multiple
+                      ? toggleChoice(selected, choice.value)
+                      : choice.value,
+                  })
+                }
               >
-                {choice.label}
+                <span>{choice.label}</span>
+                {!chips && choice.description ? (
+                  <span className="iui-choice-description">{choice.description}</span>
+                ) : null}
               </button>
             );
           })}
         </div>
       </Field>
     );
-  },
-});
-
-const OptionCards = defineComponent({
-  name: 'OptionCards',
-  description: '卡片式选择；multiple 为 true 时 value 用字符串数组，否则用字符串',
-  props: z.object({
-    value: z.union([z.string(), z.array(z.string())]).optional(),
-    options: z.array(optionSchema),
-    multiple: z.boolean().optional(),
-    label: z.string().optional(),
-  }),
-  events: ['onChange'],
-  component: ({ props, on }) => {
-    const multiple = props.multiple === true;
-    const selected = Array.isArray(props.value)
-      ? props.value
-      : props.value
-        ? [props.value]
-        : [];
-    return (
-      <fieldset className="iui-radio-group">
-        {props.label ? <legend className="iui-label">{props.label}</legend> : null}
-        <div className="cute-option-grid">
-          {toChoices(props.options).map((choice) => {
-            const active = selected.includes(choice.value);
-            return (
-              <button
-                key={choice.value}
-                type="button"
-                role={multiple ? 'checkbox' : 'radio'}
-                aria-checked={active}
-                className={`cute-option-card${active ? ' is-selected' : ''}`}
-                onClick={() => {
-                  if (multiple) {
-                    on('onChange', {
-                      value: toggleChoice(selected, choice.value),
-                    });
-                  } else {
-                    on('onChange', { value: choice.value });
-                  }
-                }}
-              >
-                <span>{choice.label}</span>
-                {choice.description ? (
-                  <span className="iui-choice-description">{choice.description}</span>
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-      </fieldset>
-    );
-  },
-});
+  };
+}
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -472,7 +424,7 @@ const Accordion = defineComponent({
 
 const Steps = defineComponent({
   name: 'Steps',
-  description: '步骤条；items 为 {title, details}，current 为当前步骤序号（从 1 开始）',
+  description: '步骤条或多步向导；items 为 {title, details}，current 从 1 开始；提供等量 children 时显示当前步骤内容和翻页按钮，切换触发 onChange({ step })，step 从 1 开始',
   props: z.object({
     items: z.array(
       z.object({
@@ -482,24 +434,74 @@ const Steps = defineComponent({
     ),
     current: z.number().optional(),
   }),
-  component: ({ props }) => {
-    const current = props.current ?? 1;
+  events: ['onChange'],
+  checkChildren: (count, props) =>
+    count === 0 || count === props.items.length
+      ? []
+      : [`children 数量(${count})与 items 数量(${props.items.length})不一致`],
+  component: ({ props, children, on }) => {
+    const current = Math.min(
+      props.items.length || 1,
+      Math.max(1, Math.floor(props.current ?? 1)),
+    );
+    const panels = Children.toArray(children);
+    const hasPanels = panels.length > 0;
     return (
-      <ol className="cute-steps">
-        {props.items.map((item, index) => {
-          const step = index + 1;
-          const state = step < current ? 'done' : step === current ? 'current' : 'todo';
-          return (
-            <li key={`${step}-${item.title}`} className={`cute-step is-${state}`}>
-              <span className="cute-step-index">{step}</span>
-              <span className="cute-step-text">
-                <strong>{item.title}</strong>
-                {item.details ? <span>{item.details}</span> : null}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
+      <div className={hasPanels ? 'cute-wizard' : undefined}>
+        <ol className={hasPanels ? 'cute-wizard-steps' : 'cute-steps'}>
+          {props.items.map((item, index) => {
+            const step = index + 1;
+            const state = step < current ? 'done' : step === current ? 'current' : 'todo';
+            return (
+              <li
+                key={`${step}-${item.title}`}
+                className={hasPanels ? (step === current ? 'is-current' : step < current ? 'is-done' : undefined) : `cute-step is-${state}`}
+              >
+                {hasPanels ? (
+                  <>
+                    <span>{step}</span>
+                    {item.title}
+                    {item.details ? <small>{item.details}</small> : null}
+                  </>
+                ) : (
+                  <>
+                    <span className="cute-step-index">{step}</span>
+                    <span className="cute-step-text">
+                      <strong>{item.title}</strong>
+                      {item.details ? <span>{item.details}</span> : null}
+                    </span>
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+        {hasPanels ? (
+          <>
+            <div className="cute-wizard-panel">{panels[current - 1] ?? null}</div>
+            <div className="cute-wizard-actions">
+              <button
+                type="button"
+                className="iui-button iui-button-ghost iui-button-sm"
+                disabled={current <= 1}
+                onClick={() => on('onChange', { step: current - 1 })}
+              >
+                <ChevronLeft size={15} aria-hidden />
+                上一步
+              </button>
+              <button
+                type="button"
+                className="iui-button iui-button-solid iui-button-sm"
+                disabled={current >= props.items.length}
+                onClick={() => on('onChange', { step: current + 1 })}
+              >
+                <ChevronRight size={15} aria-hidden />
+                下一步
+              </button>
+            </div>
+          </>
+        ) : null}
+      </div>
     );
   },
 });
@@ -705,9 +707,6 @@ export const interactiveComponents: RegisteredComponent[] = [
   SegmentedControl,
   RadioGroup,
   CheckBoxGroup,
-  SwitchGroup,
-  Chips,
-  OptionCards,
   DatePicker,
   Tabs,
   Accordion,

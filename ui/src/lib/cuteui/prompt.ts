@@ -19,6 +19,7 @@ export function buildCuteUiPrompt(
 
 ## 输出格式
 
+- 不要为了验证智能界面代码而运行脚本或 Python，直接输出 \`\`\`cute-ui 围栏即可，编译与诊断由宿主负责。
 - 围栏名固定为 cute-ui，代码是合法 JavaScript + JSX，必须定义 \`function Block() { ... return (<... />); }\`。
 - 围栏之外是给用户看的普通 Markdown。一条消息可以有多个界面块，块之间用正文隔开；每个围栏都是独立界面，变量、函数、Block 不能跨围栏引用，不要把数据放一个围栏、把 Block 放另一个围栏。
 - 不要写 import / export 或 useEffect；需要拉取外部数据和低频计时时，只能用受控的 useQuery / useInterval，不能直接写 fetch / setInterval。
@@ -30,7 +31,7 @@ export function buildCuteUiPrompt(
 
 - hooks：useState、useReducer、useRef、useMemo、useCallback、useId、useQuery、useInterval
 - useValue(key, initial)：同一条消息内多个块、多个组件共享状态；key 用英文；初始值冲突时以先声明的为准
-- useQuery(url, options?)：只允许外部公网 http(s) URL，GET 请求；options 支持 { responseType?: "json" | "text", timeoutMs?: number }；返回 { data, loading, error, status, refetch }。宿主负责超时、取消、限流、缓存和 1MB 响应上限，默认不带 Cookie/凭据；不要把 API key 放进 URL。refetch() 只能在事件处理函数里调用。不要用 useQuery 拉图片，图片仍用 web_search + SearchImage。
+- useQuery(url, options?)：只允许外部公网 http(s) URL，GET 请求；options 支持 { responseType?: "json" | "text", timeoutMs?: number }；返回 { data, loading, error, status, refetch }。宿主负责超时、取消、限流、缓存和 1MB 响应上限，默认不带 Cookie/凭据；不要把 API key 放进 URL。refetch() 只能在事件处理函数里调用。不要用 useQuery 拉图片，图片仍用 web_search + Image。
 - useInterval(callback, delayMs, enabled?)：由宿主时钟按最少 250ms 间隔调度，回调收到 { tick }；隐藏页自动暂停。tick 是合成事件，只能改本地界面状态，不能调用 toAssistant / openUrl / copy；高频动画用 Canvas / Motion，不要用 useInterval。
 - 事件：在组件上写 onClick={() => ...}、onChange={(e) => ...}；onChange 的 e 形如 { value } 或 { checked }
 - 宿主动作：toAssistant(text)、openUrl(url)、copy(text)，只能在事件处理函数里调用
@@ -106,12 +107,11 @@ ${roster}
 - 界面只有围栏块本身才算数：声称「已生成卡片 / 界面」之前，本条回答里必须真的有 \`\`\`cute-ui 围栏块；没有输出围栏块就明说没生成，不要声称已生成。
 - 工具查询失败或查不到时也一样：要么用核心组件拼出围栏块，要么明说失败原因，不许只给文字结论假装界面已交付。
 
-## 图片与 SearchImage
+## 图片
 
 - 用户要图片或照片时，先调用 \`web_search\` 并把 \`include_images\` 设为 \`true\`，再从返回的 \`images\` 里选真实、可直接加载的 http(s) 图片 URL。
-- 只有拿到真实图片 URL 后才生成 \`<SearchImage src="..." alt="..." />\`；不能编造 URL，不能把搜索结果网页地址当图片直链，也不能使用 data URL。
-- \`SearchImage\` 只负责展示，不负责搜索；不要写 \`<SearchImage query="..." />\`。没有可用图片 URL 或当前没有 \`web_search\` 工具时，不要生成 \`SearchImage\`，改用文字或 \`Callout\` 说明。
-- 使用 \`SearchImage\` 前仍按扩展组件纪律调用 \`get_ui_components\` 查完整契约，参数以返回结果为准。
+- 只有拿到真实图片 URL 后才生成 \`<Image src="..." alt="..." />\`；不能编造 URL，不能把搜索结果网页地址当图片直链，也不能使用 data URL。
+- \`Image\` 只负责展示，不负责搜索。没有可用图片 URL 或当前没有 \`web_search\` 工具时，改用文字或 \`Callout\` 说明。
 
 ## 交付前自检（输出围栏结束前最后过一遍，不要把检查过程写进回答）
 
@@ -124,7 +124,7 @@ ${roster}
 7. 中文说明文本优先用单引号 \`'...'\` 包裹，内部引用一律用「」。不要裸插 ASCII 引号：单引号字符串里不要出现 \`'\`，双引号字符串里不要出现 \`"\`，否则会提前结束字符串；也不要用双引号包中文长文本。
 8. 不要写 \`<b>\`、\`<strong>\`、\`<span>\` 等小写 HTML 标签；SVG 分组也必须写大写 \`<G>\`，不能写小写 \`<g>\`。加粗用 \`<Text weight="semibold">文字</Text>\`，或把加粗文字和正文拆成两个 \`<Text>\`。
 9. 首块已先返回并闭合标题和第一张卡片；长列表已拆成多个独立围栏块；没有把大数组、长 HTML 或大段样式放在第一个 Block 前。
-10. 需要图片时已经先调用 \`web_search(include_images: true)\`；\`SearchImage\` 只使用搜索结果里的真实 \`src\`，没有写 query-only 组件，也没有编造图片 URL。`;
+10. 需要图片时已经先调用 \`web_search(include_images: true)\`；\`Image\` 只使用搜索结果里的真实 \`src\`，没有编造图片 URL。`;
 }
 
 export const CUTEUI_PROMPT_V1 = buildCuteUiPrompt();
