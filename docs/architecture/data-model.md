@@ -101,7 +101,7 @@ ai_agent_session_inbox     ← 后台任务唤醒与结算
 
 ## 已知差异
 
-- `ai_agent_openui_repair_intent`：有 Mapper，`schema.sql` 无 DDL，依赖迁移。
+- `ai_agent_openui_repair_intent`：旧 openui 链路遗留，无代码引用，删表迁移 `db/migrations/20261228_drop_openui_repair_intent.sql`（手工执行）。
 - `ai_agent_cuteui_repair_intent`：有 Mapper，`schema.sql` 无 DDL，依赖迁移 `db/migrations/20261224_cuteui_repair_intent.sql`。
 - `ai_agent_visitor_identity`：已 RENAME 为 `user_account`。
 - `chat_model_info` / `chat_model_schema` / `chat_model_relation`：注解式 Mapper 覆盖，无 XML。
