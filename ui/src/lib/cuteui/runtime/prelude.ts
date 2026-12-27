@@ -10,15 +10,85 @@ export const PRELUDE_SOURCE = `(function () {
   var sharedDirty = Object.create(null);
   var handlers = Object.create(null);
   var actions = [];
+  var queryResults = Object.create(null);
+  var queryRequests = [];
+  var queryForce = Object.create(null);
+  var intervalRequests = [];
   var collisions = [];
   var current = null;
   var idSeed = 0;
   var stateChanged = false;
+  var previewMode = false;
+  var previewMarker =
+    typeof Symbol === 'function' ? Symbol('cute-preview') : '__cute_preview_marker__';
+  var previewSingleton = null;
+  var iteratorSymbol = typeof Symbol === 'function' ? Symbol.iterator : null;
+  var primitiveSymbol = typeof Symbol === 'function' ? Symbol.toPrimitive : null;
 
   function Fragment() {}
 
+  function isPreviewValue(value) {
+    if (value === null || value === undefined) return false;
+    var kind = typeof value;
+    if (kind !== 'object' && kind !== 'function') return false;
+    try {
+      return value[previewMarker] === true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function previewValue() {
+    if (previewSingleton) return previewSingleton;
+    var target = function () {};
+    previewSingleton = new Proxy(target, {
+      get: function (_target, prop) {
+        if (prop === previewMarker) return true;
+        if (primitiveSymbol && prop === primitiveSymbol) {
+          return function () { return ''; };
+        }
+        if (iteratorSymbol && prop === iteratorSymbol) {
+          return function () { return [][iteratorSymbol](); };
+        }
+        if (prop === 'length') return '…';
+        if (prop === 'then' || prop === 'toJSON') return undefined;
+        if (prop === 'toString' || prop === 'valueOf') {
+          return function () { return ''; };
+        }
+        if (
+          prop === 'map' ||
+          prop === 'filter' ||
+          prop === 'slice' ||
+          prop === 'concat' ||
+          prop === 'flat' ||
+          prop === 'flatMap'
+        ) {
+          return function () { return previewValue(); };
+        }
+        if (prop === 'forEach') return function () {};
+        if (prop === 'find' || prop === 'at' || prop === 'reduce') {
+          return function () { return previewValue(); };
+        }
+        if (prop === 'findIndex' || prop === 'indexOf') {
+          return function () { return -1; };
+        }
+        if (prop === 'includes') return function () { return false; };
+        if (prop === 'some') return function () { return false; };
+        if (prop === 'every') return function () { return true; };
+        if (prop === 'join') return function () { return ''; };
+        return previewValue();
+      },
+      set: function () { return true; },
+      apply: function () { return previewValue(); },
+      construct: function () { return previewValue(); },
+      ownKeys: function (target) { return Reflect.ownKeys(target); },
+    });
+    return previewSingleton;
+  }
+
   function pushChild(list, child) {
     if (child === null || child === undefined || child === false || child === true) return;
+    if (isPreviewValue(child)) return;
     if (Array.isArray(child)) {
       for (var i = 0; i < child.length; i++) pushChild(list, child[i]);
       return;
@@ -60,6 +130,7 @@ export const PRELUDE_SOURCE = `(function () {
   function makeSetter(slot) {
     return function (next) {
       var value = typeof next === 'function' ? next(slot.value) : next;
+      slot.preview = false;
       if (!Object.is(value, slot.value)) {
         slot.value = value;
         stateChanged = true;
@@ -70,6 +141,7 @@ export const PRELUDE_SOURCE = `(function () {
   function makeSharedSetter(entry, key) {
     return function (next) {
       var value = typeof next === 'function' ? next(entry.value) : next;
+      entry.preview = false;
       if (!Object.is(value, entry.value)) {
         entry.value = value;
         stateChanged = true;
@@ -85,7 +157,11 @@ export const PRELUDE_SOURCE = `(function () {
       slot = ctx.inst.hooks[ctx.index - 1] = {
         kind: 'state',
         value: typeof initial === 'function' ? initial() : initial,
+        preview: previewMode,
       };
+    } else if (slot.preview && !previewMode) {
+      slot.value = typeof initial === 'function' ? initial() : initial;
+      slot.preview = false;
     }
     return [slot.value, makeSetter(slot)];
   }
@@ -94,13 +170,21 @@ export const PRELUDE_SOURCE = `(function () {
     var ctx = requireCurrent('useReducer');
     var slot = ctx.inst.hooks[ctx.index++];
     if (!slot) {
-      slot = ctx.inst.hooks[ctx.index - 1] = { kind: 'reducer', value: initial };
+      slot = ctx.inst.hooks[ctx.index - 1] = {
+        kind: 'reducer',
+        value: initial,
+        preview: previewMode,
+      };
+    } else if (slot.preview && !previewMode) {
+      slot.value = initial;
+      slot.preview = false;
     }
     slot.reducer = reducer;
     return [
       slot.value,
       function (action) {
         var next = slot.reducer(slot.value, action);
+        slot.preview = false;
         if (!Object.is(next, slot.value)) {
           slot.value = next;
           stateChanged = true;
@@ -113,7 +197,14 @@ export const PRELUDE_SOURCE = `(function () {
     var ctx = requireCurrent('useRef');
     var slot = ctx.inst.hooks[ctx.index++];
     if (!slot) {
-      slot = ctx.inst.hooks[ctx.index - 1] = { kind: 'ref', value: { current: initial } };
+      slot = ctx.inst.hooks[ctx.index - 1] = {
+        kind: 'ref',
+        value: { current: initial },
+        preview: previewMode,
+      };
+    } else if (slot.preview && !previewMode) {
+      slot.value.current = initial;
+      slot.preview = false;
     }
     return slot.value;
   }
@@ -130,11 +221,17 @@ export const PRELUDE_SOURCE = `(function () {
     var ctx = requireCurrent('useMemo');
     var slot = ctx.inst.hooks[ctx.index++];
     if (!slot) {
-      slot = ctx.inst.hooks[ctx.index - 1] = { kind: 'memo', deps: undefined, value: undefined };
+      slot = ctx.inst.hooks[ctx.index - 1] = {
+        kind: 'memo',
+        deps: undefined,
+        value: undefined,
+        preview: previewMode,
+      };
     }
-    if (!sameDeps(slot.deps, deps)) {
+    if ((slot.preview && !previewMode) || !sameDeps(slot.deps, deps)) {
       slot.value = factory();
       slot.deps = deps;
+      slot.preview = previewMode;
     }
     return slot.value;
   }
@@ -161,7 +258,10 @@ export const PRELUDE_SOURCE = `(function () {
     if (!slot) {
       slot = ctx.inst.hooks[ctx.index - 1] = { kind: 'value', key: key };
       if (!entry) {
-        entry = shared[key] = { value: typeof initial === 'function' ? initial() : initial };
+        entry = shared[key] = {
+          value: typeof initial === 'function' ? initial() : initial,
+          preview: previewMode,
+        };
       } else if (
         !entry.synced &&
         initial !== undefined &&
@@ -170,14 +270,76 @@ export const PRELUDE_SOURCE = `(function () {
         collisions.push(key);
       }
     } else if (!entry) {
-      entry = shared[key] = { value: typeof initial === 'function' ? initial() : initial };
+      entry = shared[key] = {
+        value: typeof initial === 'function' ? initial() : initial,
+        preview: previewMode,
+      };
+    }
+    if (entry.preview && !previewMode) {
+      entry.value = typeof initial === 'function' ? initial() : initial;
+      entry.preview = false;
     }
     return [entry.value, makeSharedSetter(entry, key)];
+  }
+
+  function useQuery(url, options) {
+    var ctx = requireCurrent('useQuery');
+    var slot = ctx.inst.hooks[ctx.index++];
+    var normalized = options ? toJson(options) : {};
+    var key = String(url) + '|' + JSON.stringify(normalized || {});
+    if (!slot) {
+      slot = ctx.inst.hooks[ctx.index - 1] = { kind: 'query', key: key };
+    } else {
+      slot.key = key;
+    }
+    var result = queryResults[key];
+    var force = !!queryForce[key];
+    if (force) delete queryForce[key];
+    queryRequests.push({
+      key: key,
+      url: String(url),
+      options: normalized || {},
+      force: force,
+    });
+    return {
+      data: result && result.status === 'success' ? result.data : null,
+      loading: !result || result.status === 'loading',
+      error: result && result.status === 'error' ? result.error : null,
+      status: result ? result.status : 'loading',
+      refetch: function () {
+        queryForce[key] = true;
+      },
+    };
+  }
+
+  function useInterval(callback, delayMs, enabled) {
+    var ctx = requireCurrent('useInterval');
+    var slot = ctx.inst.hooks[ctx.index++];
+    var id = 'i:' + ctx.path + ':' + ctx.index;
+    if (!slot) {
+      slot = ctx.inst.hooks[ctx.index - 1] = { kind: 'interval', id: id };
+    } else {
+      slot.id = id;
+    }
+    if (typeof callback !== 'function') {
+      delete handlers[id];
+      return;
+    }
+    handlers[id] = callback;
+    intervalRequests.push({
+      id: id,
+      delayMs: Number(delayMs),
+      enabled: enabled !== false,
+    });
   }
 
   function applyShared(updates) {
     for (var i = 0; i < updates.length; i++) {
       var u = updates[i];
+      if (typeof u.key === 'string' && u.key.indexOf('__query:') === 0) {
+        queryResults[u.key.slice(8)] = u.value;
+        continue;
+      }
       var entry = shared[u.key];
       if (!entry) shared[u.key] = { value: u.value, synced: true };
       else {
@@ -200,6 +362,7 @@ export const PRELUDE_SOURCE = `(function () {
 
   function toJson(value) {
     if (value === null) return null;
+    if (isPreviewValue(value)) return undefined;
     var t = typeof value;
     if (t === 'string' || t === 'boolean') return value;
     if (t === 'number') return isFinite(value) ? value : null;
@@ -226,6 +389,7 @@ export const PRELUDE_SOURCE = `(function () {
   function serialize(node, path, depth) {
     if (depth > 60) throw new Error('视图树过深');
     if (node === null || node === undefined || node === false || node === true) return null;
+    if (isPreviewValue(node)) return null;
     if (typeof node === 'string' || typeof node === 'number') return String(node);
     if (Array.isArray(node)) {
       var list = [];
@@ -240,7 +404,7 @@ export const PRELUDE_SOURCE = `(function () {
     if (typeof node.type === 'function') {
       var inst = getInstance(path);
       var prev = current;
-      current = { inst: inst, index: 0 };
+      current = { inst: inst, index: 0, path: path };
       var rendered;
       try {
         rendered = node.type(node.props);
@@ -249,6 +413,7 @@ export const PRELUDE_SOURCE = `(function () {
       }
       return serialize(rendered, path + '.r', depth + 1);
     }
+    if (node.type === 'HtmlView' && isPreviewValue(node.props.html)) return null;
     var props = {};
     var handlersOut = {};
     var key;
@@ -256,6 +421,10 @@ export const PRELUDE_SOURCE = `(function () {
       if (!Object.prototype.hasOwnProperty.call(node.props, name)) continue;
       var val = node.props[name];
       if (name === 'children') continue;
+      if (isPreviewValue(val)) {
+        if (name === 'onClick' || name === 'onChange') props.disabled = true;
+        continue;
+      }
       if (typeof val === 'function') {
         var hid = 'h:' + path + ':' + name;
         handlers[hid] = val;
@@ -287,18 +456,33 @@ export const PRELUDE_SOURCE = `(function () {
   function render() {
     stateChanged = false;
     handlers = Object.create(null);
-    var root = serialize({ type: Block, props: {}, children: [] }, 'root', 0);
+    queryRequests = [];
+    intervalRequests = [];
+    var block = globalThis.__cuteBlock;
+    if (typeof block !== 'function') throw new Error('界面代码尚未定义 Block()');
+    var root = serialize({ type: block, props: {}, children: [] }, 'root', 0);
+    var requestedQueries = Object.create(null);
+    for (var qi = 0; qi < queryRequests.length; qi++) {
+      requestedQueries[queryRequests[qi].key] = true;
+    }
+    for (var qk in queryResults) {
+      if (!requestedQueries[qk]) delete queryResults[qk];
+    }
     var warnings = collisions.slice();
     collisions.length = 0;
     var changed = sharedDirty;
     sharedDirty = Object.create(null);
     var sharedValues = {};
-    for (var key in shared) sharedValues[key] = shared[key].value;
+    for (var key in shared) {
+      if (!shared[key].preview && !isPreviewValue(shared[key].value)) sharedValues[key] = shared[key].value;
+    }
     return JSON.stringify({
       view: root,
       collisions: warnings,
       shared: changed,
-      sharedValues: sharedValues
+      sharedValues: sharedValues,
+      queries: queryRequests,
+      intervals: intervalRequests
     });
   }
 
@@ -321,7 +505,11 @@ export const PRELUDE_SOURCE = `(function () {
           continue;
         }
         if (s.kind === 'state' || s.kind === 'reducer') {
-          saved.push({ kind: s.kind, value: toJson(s.value) });
+          saved.push({
+            kind: s.kind,
+            value: toJson(s.value),
+            preview: !!s.preview,
+          });
         } else if (s.kind === 'value') {
           saved.push({ kind: 'value', key: s.key });
         } else {
@@ -331,8 +519,16 @@ export const PRELUDE_SOURCE = `(function () {
       state[path] = saved;
     }
     var sharedOut = {};
-    for (var key in shared) sharedOut[key] = toJson(shared[key].value);
-    return JSON.stringify({ state: state, shared: sharedOut });
+    var sharedPreview = {};
+    for (var key in shared) {
+      sharedOut[key] = toJson(shared[key].value);
+      if (shared[key].preview) sharedPreview[key] = true;
+    }
+    return JSON.stringify({
+      state: state,
+      shared: sharedOut,
+      sharedPreview: sharedPreview,
+    });
   }
 
   function restore(json) {
@@ -345,12 +541,39 @@ export const PRELUDE_SOURCE = `(function () {
       var saved = paths[path];
       for (var i = 0; i < saved.length; i++) {
         var s = saved[i];
-        hooks.push(s ? { kind: s.kind, key: s.key, value: s.value } : undefined);
+        hooks.push(
+          s && !s.preview
+            ? {
+                kind: s.kind,
+                key: s.key,
+                value: s.value,
+              }
+            : undefined
+        );
       }
       instances[path] = { hooks: hooks };
     }
     var sharedIn = data.shared || {};
-    for (var key in sharedIn) shared[key] = { value: sharedIn[key] };
+    var sharedPreview = data.sharedPreview || {};
+    for (var key in sharedIn) {
+      if (sharedPreview[key]) continue;
+      shared[key] = {
+        value: sharedIn[key],
+      };
+    }
+    return true;
+  }
+
+  function setPreviewMode(value) {
+    previewMode = !!value;
+    return true;
+  }
+
+  function resetTransient() {
+    actions.length = 0;
+    collisions.length = 0;
+    sharedDirty = Object.create(null);
+    stateChanged = false;
     return true;
   }
 
@@ -369,6 +592,8 @@ export const PRELUDE_SOURCE = `(function () {
   globalThis.useCallback = useCallback;
   globalThis.useId = useId;
   globalThis.useValue = useValue;
+  globalThis.useQuery = useQuery;
+  globalThis.useInterval = useInterval;
   globalThis.toAssistant = toAssistant;
   globalThis.openUrl = openUrl;
   globalThis.copy = copy;
@@ -377,6 +602,9 @@ export const PRELUDE_SOURCE = `(function () {
     dispatch: dispatch,
     snapshot: snapshot,
     restore: restore,
+    setPreviewMode: setPreviewMode,
+    previewValue: previewValue,
+    resetTransient: resetTransient,
     applyShared: applyShared,
     drainActions: drainActions,
   };

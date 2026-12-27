@@ -1667,7 +1667,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
 
   /**
    * 自己发的消息无条件回到底部：发送、注入转新 run、重试、继续四个
-   * 入口统一走这里，上翻看历史时发消息也必须贴底。
+   * 入口统一走这里。乐观行追加后的下一帧 instant 滚底并重新吸底，
+   * 不再依赖「已贴底才跟随」——上翻看历史时发消息也必须贴底。
    */
   const sendAndScrollToBottom = useMemoizedFn(
     (info: Parameters<typeof sendMessage>[0]) => {
@@ -2847,6 +2848,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
   );
 
   const jumpToTurnIndex = useMemoizedFn((index: number) => {
+    if (index >= Math.max(0, transcriptTurns.length - 1)) {
+      void conversationContextRef.current?.scrollToBottom({ animation: "instant" });
+      return;
+    }
     virtualizerScrollRef.current?.(index);
   });
 
@@ -3046,8 +3051,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
       ) : null
     ) : null;
 
-    /** 最近 2 轮常驻挂载，不进入虚拟列表：发新消息时上一轮不换
-     * 父节点，智能界面不重挂；也避开流式测高。 */
+    /**
+     * 最新一轮常驻挂载，不进入虚拟列表：既避开流式测高，也保证收尾时
+     * 同一轮不会换父节点重挂，智能界面不会整块闪回占位。
+     */
     const { virtualTurns, residentTurns } =
       partitionResidentTail(transcriptTurns);
 

@@ -151,3 +151,13 @@
 - [x] Stage 3 thinking: selectable, sweep shimmer, streaming rail
 - [x] Stage 4 overall: cursor dedupe, glass pill, stop/approval, signals
 - [ ] Login-state streaming + dark visual check (needs Wang preview)
+
+## 2026-12-27 AI热点（AI Hot）Apple Design 重构验收
+
+| 项目 | 结果 | 证据 |
+|---|---|---|
+| 平行 token 拆除 | ✅ | 删除 `hotspot.css` 中失效的 `--color-*` 覆盖与 `global.css` 中 50+ 个 AIHOT 专属字号/颜色 token；全站统一 `--apple-*` + `bg-action` / `bg-card` / `text-foreground` |
+| 暗色模式修复 | ✅ | 侧栏白底、AI 评分空白胶囊、AI 导读隐形已修复；统一走 `html.dark` + `cute:theme`；Playwright 桌面浅色/暗色截图实测通过 |
+| 弹簧与可中断交互 | ✅ | 侧栏选中胶囊、`PillTabs`、MoreMenu、Spotlight 搜索、`Sheet`（含手势拖拽与速度关闭）全部走 `motion/react` + `@/lib/motion`；删除手写 WAAPI 滑块 |
+| ⌘K Spotlight 搜索 | ✅ | 桌面居中毛玻璃面板与手机全屏搜索统一由 `SearchOverlay` 提供，支持最近搜索、热门主题与实时热点建议 |
+| 门禁取消豁免 | ✅ | `pages/Hotspot/`、`styles/hotspot.css` 移除 SKIP_PATH；`check:tokens` 0 违规、`check:debt` 全项达标（halfSpacingDelta 负值） |

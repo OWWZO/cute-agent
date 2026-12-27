@@ -95,14 +95,14 @@ export function SourcesContent({
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Input
-              className="h-8 w-40 text-ui-label"
+              className="h-8 w-40 text-ui-caption"
               placeholder="搜索 id 或名称"
               aria-label="搜索信源"
               onChange={(event) => onQuery({ q: event.target.value })}
             />
             <select
               aria-label="信源类型"
-              className="h-8 rounded-control border border-line bg-surface px-2 text-ui-label"
+              className="h-8 rounded-sm border border-line bg-card px-2 text-ui-caption"
               onChange={(event) => onQuery({ kind: event.target.value })}
               defaultValue=""
             >
@@ -113,7 +113,7 @@ export function SourcesContent({
             </select>
             <select
               aria-label="启用状态"
-              className="h-8 rounded-control border border-line bg-surface px-2 text-ui-label"
+              className="h-8 rounded-sm border border-line bg-card px-2 text-ui-caption"
               onChange={(event) => onQuery({ enabled: event.target.value })}
               defaultValue=""
             >
@@ -128,7 +128,7 @@ export function SourcesContent({
         }
       >
         {data ? (
-          <p className="mb-2 text-ui-caption-lg text-ink-3">
+          <p className="mb-2 text-ui-sm text-foreground-subtle">
             共 {data.stats.total} 个信源 · 启用 {data.stats.enabled} · 降级 {data.stats.degraded} · 失败 {data.stats.failing}
           </p>
         ) : null}
@@ -140,7 +140,7 @@ export function SourcesContent({
             rows={(data?.rows ?? []).map((source) => [
               <div key="name">
                 <div className="font-semibold">{source.name}</div>
-                <div className="text-ui-caption-lg text-ink-3">{source.id}</div>
+                <div className="text-ui-sm text-foreground-subtle">{source.id}</div>
               </div>,
               source.kind,
               <StatusBadge key="enabled" value={source.enabled ? "enabled" : "paused"} />,
@@ -187,7 +187,7 @@ export function SourcesContent({
         }
       >
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-ui-label text-ink-3">
+          <label className="flex flex-col gap-1 text-ui-caption text-foreground-subtle">
             ID
             <Input
               value={draft.id}
@@ -196,14 +196,14 @@ export function SourcesContent({
               onChange={(event) => onDraftChange({ id: event.target.value })}
             />
           </label>
-          <label className="flex flex-col gap-1 text-ui-label text-ink-3">
+          <label className="flex flex-col gap-1 text-ui-caption text-foreground-subtle">
             名称
             <Input value={draft.name} onChange={(event) => onDraftChange({ name: event.target.value })} />
           </label>
-          <label className="flex flex-col gap-1 text-ui-label text-ink-3">
+          <label className="flex flex-col gap-1 text-ui-caption text-foreground-subtle">
             类型
             <select
-              className="h-9 rounded-control border border-line bg-surface px-2 text-ui-label text-ink"
+              className="h-9 rounded-sm border border-line bg-card px-2 text-ui-caption text-foreground"
               value={draft.kind}
               onChange={(event) => onDraftChange({ kind: event.target.value })}
             >
@@ -212,7 +212,7 @@ export function SourcesContent({
               ))}
             </select>
           </label>
-          <label className="flex flex-col gap-1 text-ui-label text-ink-3">
+          <label className="flex flex-col gap-1 text-ui-caption text-foreground-subtle">
             抓取间隔（分钟）
             <Input
               type="number"
@@ -221,16 +221,16 @@ export function SourcesContent({
               onChange={(event) => onDraftChange({ intervalMinutes: Number(event.target.value) || 30 })}
             />
           </label>
-          <label className="flex flex-col gap-1 text-ui-label text-ink-3 sm:col-span-2">
+          <label className="flex flex-col gap-1 text-ui-caption text-foreground-subtle sm:col-span-2">
             配置 JSON
             <Textarea
               rows={6}
-              className="font-mono text-ui-caption-lg"
+              className="font-mono text-ui-sm"
               value={draft.configText}
               onChange={(event) => onDraftChange({ configText: event.target.value })}
             />
           </label>
-          <label className="flex flex-col gap-1 text-ui-label text-ink-3 sm:col-span-2">
+          <label className="flex flex-col gap-1 text-ui-caption text-foreground-subtle sm:col-span-2">
             操作原因（必填，进入审计）
             <Input value={draft.reason} onChange={(event) => onDraftChange({ reason: event.target.value })} />
           </label>
@@ -244,14 +244,14 @@ export function SourcesContent({
           </Button>
         </div>
         {preview ? (
-          <div className="mt-3 rounded-control border border-line bg-surface p-3">
-            <p className="text-ui-label text-ink-3">
+          <div className="mt-3 rounded-sm border border-line bg-card p-3">
+            <p className="text-ui-caption text-foreground-subtle">
               试抓完成：{preview.count} 条，耗时 {preview.elapsedMs}ms
               <Button type="button" size="xs" variant="ghost" className="ml-2" onClick={onClearPreview}>
                 关闭
               </Button>
             </p>
-            <ul className="mt-2 space-y-1 text-ui-caption-lg text-ink">
+            <ul className="mt-2 space-y-1 text-ui-sm text-foreground">
               {preview.items.map((item, index) => (
                 <li key={index}>{String(item.title ?? "")} · {String(item.url ?? "")}</li>
               ))}
@@ -274,10 +274,10 @@ export function SourcesContent({
             </div>
           }
         >
-          <p className="mb-2 text-ui-label text-ink-3">
+          <p className="mb-2 text-ui-caption text-foreground-subtle">
             类型 {detail.source.kind} · 参与方式 {detail.source.participationMode} · 历史资料 {detail.articleCount} 条
           </p>
-          <h3 className="mb-1 text-ui-label font-semibold text-ink">最近抓取</h3>
+          <h3 className="mb-1 text-ui-caption font-semibold text-foreground">最近抓取</h3>
           <AdminTable
             head={["开始", "结束", "状态", "发现", "新增", "错误"]}
             empty="暂无抓取记录"
@@ -290,7 +290,7 @@ export function SourcesContent({
               String(run.error ?? "—"),
             ])}
           />
-          <h3 className="mb-1 mt-3 text-ui-label font-semibold text-ink">最近资料</h3>
+          <h3 className="mb-1 mt-3 text-ui-caption font-semibold text-foreground">最近资料</h3>
           <AdminTable
             head={["标题", "处理状态", "归组", "发现时间"]}
             empty="暂无资料"

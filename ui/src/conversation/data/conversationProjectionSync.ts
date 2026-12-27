@@ -24,9 +24,11 @@ export type ConversationProjectionProgress = {
 
 type ProgressListener = (progress: ConversationProjectionProgress) => void;
 type SessionsIndexListener = () => void;
+type SessionStatusListener = (sessionId: string, status: string) => void;
 
 const listeners = new Set<ProgressListener>();
 const sessionsIndexListeners = new Set<SessionsIndexListener>();
+const sessionStatusListeners = new Set<SessionStatusListener>();
 const pending = new Map<string, { logEpoch: string; seq: number }>();
 const publishTimers = new Map<string, ReturnType<typeof setTimeout>>();
 let sessionsIndexTimer: ReturnType<typeof setTimeout> | null = null;
@@ -96,6 +98,28 @@ function dispatchSessionsIndex(raw: unknown): void {
   }
 }
 
+function dispatchSessionStatus(raw: unknown): void {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return;
+  }
+  const source = raw as Record<string, unknown>;
+  if (source.type !== "session-status") {
+    return;
+  }
+  if (
+    typeof source.sessionId !== "string" ||
+    !source.sessionId ||
+    typeof source.status !== "string" ||
+    !source.status ||
+    source.clientId === currentClientId()
+  ) {
+    return;
+  }
+  for (const listener of [...sessionStatusListeners]) {
+    listener(source.sessionId, source.status);
+  }
+}
+
 function getChannel(): BroadcastChannel | null {
   if (channel !== undefined) {
     return channel;
@@ -110,6 +134,7 @@ function getChannel(): BroadcastChannel | null {
   created.onmessage = (event: MessageEvent) => {
     dispatchProgress(event.data);
     dispatchSessionsIndex(event.data);
+    dispatchSessionStatus(event.data);
   };
   channel = created;
   return channel;
@@ -204,6 +229,36 @@ export function subscribeSessionsIndexChanged(
   sessionsIndexListeners.add(listener);
   return () => {
     sessionsIndexListeners.delete(listener);
+  };
+}
+
+/**
+ * 会话终态是 canonical run 已经确认的事实。这里把状态直接广播给其它标签页，
+ * 接收方无需等服务端会话列表刷新成功；迟到的服务端 RUNNING 由合并层保护。
+ */
+export function publishSessionStatusChanged(sessionId: string, status: string): void {
+  if (!sessionId || !status) {
+    return;
+  }
+  getChannel()?.postMessage({
+    type: "session-status",
+    clientId: currentClientId(),
+    sessionId,
+    status,
+    at: Date.now(),
+  });
+  for (const listener of [...sessionStatusListeners]) {
+    listener(sessionId, status);
+  }
+}
+
+export function subscribeSessionStatusChanged(
+  listener: SessionStatusListener
+): () => void {
+  getChannel();
+  sessionStatusListeners.add(listener);
+  return () => {
+    sessionStatusListeners.delete(listener);
   };
 }
 

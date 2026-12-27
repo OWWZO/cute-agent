@@ -76,7 +76,7 @@ function timeTicks(t0: number, t1: number, english: boolean): Array<{ t: number;
 function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-ui-caption text-ink-4">{label}</dt>
+      <dt className="text-ui-caption text-foreground-subtle">{label}</dt>
       <dd className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">{children}</dd>
     </div>
   );
@@ -143,7 +143,7 @@ export function HeatChart({ points: all }: { points: HeatPoint[] }) {
 
   if (!geometry) {
     return (
-      <p className="rounded-tile bg-bg-sunk px-4 py-8 text-center text-ui-label text-ink-4">
+      <p className="rounded-md bg-surface-sunken px-4 py-8 text-center text-ui-caption text-foreground-subtle">
         {l("数据还在积累中，暂时画不出趋势。", "Not enough data yet to draw a trend.")}
       </p>
     );
@@ -165,20 +165,20 @@ export function HeatChart({ points: all }: { points: HeatPoint[] }) {
       <div className="flex flex-col-reverse gap-4 hs-sm:flex-row hs-sm:items-start hs-sm:justify-between">
         <dl className="grid grid-cols-3 gap-x-5 hs-sm:flex hs-sm:gap-x-10">
           <Stat label={l("当前热度", "Now")}>
-            <span className="mono text-ui-heading-lg-sm font-semibold leading-none tracking-[-0.02em] text-ink">
+            <span className="mono text-display-sm font-semibold leading-none  text-foreground">
               {formatCount(Math.round(last.p!.heat), english)}
             </span>
           </Stat>
           <Stat label={l("最高热度", "Peak")}>
-            <span className="mono text-ui-heading-lg-sm font-semibold leading-none tracking-[-0.02em] text-ink">
+            <span className="mono text-display-sm font-semibold leading-none  text-foreground">
               {formatCount(Math.round(peak.p!.heat), english)}
             </span>
-            <span className="num text-ui-caption text-ink-4">{monthDayTime(new Date(peak.t).toISOString(), english)}</span>
+            <span className="num text-ui-caption text-foreground-subtle">{monthDayTime(new Date(peak.t).toISOString(), english)}</span>
           </Stat>
           <Stat label={l("近 24 小时变化", "24-hour change")}>
             <span
-              className={`mono text-ui-heading-lg-sm font-semibold leading-none tracking-[-0.02em] ${
-                change === null ? "text-ink-4" : change > 0 ? "text-hot" : "text-ink"
+              className={`mono text-display-sm font-semibold leading-none  ${
+                change === null ? "text-foreground-subtle" : change > 0 ? "text-danger" : "text-foreground"
               }`}
             >
               {change === null ? "–" : `${change > 0 ? "+" : ""}${change}%`}
@@ -205,7 +205,7 @@ export function HeatChart({ points: all }: { points: HeatPoint[] }) {
         {ticks.map((v) => (
           <span
             key={v}
-            className="num absolute left-0 w-7 -translate-y-1/2 text-right text-ui-caption-sm leading-none text-ink-4"
+            className="num absolute left-0 w-7 -translate-y-1/2 text-right text-ui-xs leading-none text-foreground-subtle"
             style={{ top: `${y(v)}%` }}
             aria-hidden="true"
           >
@@ -213,7 +213,7 @@ export function HeatChart({ points: all }: { points: HeatPoint[] }) {
           </span>
         ))}
         <div
-          className="relative size-full touch-pan-y select-none rounded-mark outline-offset-4"
+          className="relative size-full touch-pan-y select-none rounded-xs outline-offset-4"
           role="img"
           aria-label={l(
             `热度走势：当前热度 ${Math.round(last.p!.heat)}，最高热度 ${Math.round(peak.p!.heat)}`,
@@ -249,7 +249,7 @@ export function HeatChart({ points: all }: { points: HeatPoint[] }) {
             key={range!.hours}
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
-            className={`absolute inset-0 size-full overflow-visible text-accent ${switched ? "anim-fade-in" : entrance ? "anim-reveal" : ""}`}
+            className={`absolute inset-0 size-full overflow-visible text-action ${switched ? "anim-fade-in" : entrance ? "anim-reveal" : ""}`}
             aria-hidden="true"
           >
             <defs>
@@ -272,28 +272,28 @@ export function HeatChart({ points: all }: { points: HeatPoint[] }) {
           {cur && (
             <>
               <span className="anim-fade-in pointer-events-none absolute inset-y-0 w-px -translate-x-1/2 bg-line-strong" style={{ left: `${x(cur.t)}%` }} />
-              <span className="anim-fade-in pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent ring-2 ring-surface" style={at(cur)} />
+              <span className="anim-fade-in pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-action border-2 border-solid border-card" style={at(cur)} />
             </>
           )}
           <span className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 transition-opacity ${cur ? "opacity-0" : ""}`} style={at(last)}>
-            <span className={`grid size-5 place-items-center rounded-full bg-accent/20 ${entrance ? "anim-fade-in" : ""}`} style={entrance ? { animationDelay: "650ms" } : undefined}>
-              <span className="size-2.5 rounded-full bg-accent ring-2 ring-surface" />
+            <span className={`grid size-5 place-items-center rounded-full bg-action-soft ${entrance ? "anim-fade-in" : ""}`} style={entrance ? { animationDelay: "var(--duration-panel)" } : undefined}>
+              <span className="size-2.5 rounded-full bg-action border-2 border-solid border-card" />
             </span>
           </span>
           {cur && (
             <div
-              className="anim-fade-in pointer-events-none absolute top-0 z-10 whitespace-nowrap rounded-control border border-line bg-raised px-2.5 py-1.5 text-ui-caption shadow-pop"
+              className="anim-fade-in pointer-events-none absolute top-0 z-10 whitespace-nowrap rounded-sm border border-line bg-surface-raised px-2.5 py-1.5 text-ui-caption shadow-elevated"
               style={x(cur.t) > 55 ? { right: `calc(${100 - x(cur.t)}% + 10px)` } : { left: `calc(${x(cur.t)}% + 10px)` }}
             >
-              <div className="num text-ink-4">{monthDayTime(new Date(cur.t).toISOString(), english)}</div>
-              <div className="text-ink-2">
+              <div className="num text-foreground-subtle">{monthDayTime(new Date(cur.t).toISOString(), english)}</div>
+              <div className="text-foreground">
                 {l("热度 ", "Heat ")}
-                <b className="num font-semibold text-ink">
+                <b className="num font-semibold text-foreground">
                   {english
                     ? cur.p!.heat.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })
                     : cur.p!.heat.toFixed(1)}
                 </b>
-                <span className="mx-1 text-ink-4">·</span>
+                <span className="mx-1 text-foreground-subtle">·</span>
                 <span className="num">{formatCount(cur.p!.participants, english)}</span>
                 {l(" 位参与者", cur.p!.participants === 1 ? " participant" : " participants")}
               </div>
@@ -307,7 +307,7 @@ export function HeatChart({ points: all }: { points: HeatPoint[] }) {
           return (
             <span
               key={t}
-              className={`num absolute whitespace-nowrap text-ui-caption-sm leading-none text-ink-4 ${
+              className={`num absolute whitespace-nowrap text-ui-xs leading-none text-foreground-subtle ${
                 left < 6 ? "" : left > 94 ? "-translate-x-full" : "-translate-x-1/2"
               } ${wide ? "hs-max-sm:hidden" : ""}`}
               style={{ left: `${left}%` }}
@@ -317,7 +317,7 @@ export function HeatChart({ points: all }: { points: HeatPoint[] }) {
           );
         })}
       </div>
-      <p className="mt-4 text-ui-caption leading-relaxed text-ink-4">
+      <p className="mt-4 text-ui-caption leading-relaxed text-foreground-subtle">
         {l(
           "曲线仅统计同一批持续追踪的来源，数值可能与实时总热度不同。",
           "This chart only tracks a consistent set of sources, so its numbers may differ from the live total heat."

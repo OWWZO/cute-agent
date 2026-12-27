@@ -29,7 +29,7 @@ export function AdminPanel({
   return (
     <section className={`hs-card p-4 hs-lg:p-5 ${className}`}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h2 className="text-ui-body font-semibold text-ink">{title}</h2>
+        <h2 className="text-ui-lg font-semibold text-foreground">{title}</h2>
         {actions ? <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div> : null}
       </div>
       {children}
@@ -39,8 +39,8 @@ export function AdminPanel({
 
 export function AdminLoading({ label = "加载中…" }: { label?: string }) {
   return (
-    <div className="flex items-center gap-2 py-6 text-ui-label text-ink-3" role="status">
-      <span className="live-dot text-accent" aria-hidden="true" />
+    <div className="flex items-center gap-2 py-6 text-ui-caption text-foreground-subtle" role="status">
+      <span className="live-dot text-action" aria-hidden="true" />
       <span>{label}</span>
     </div>
   );
@@ -58,10 +58,10 @@ export function AdminNotice({
   return (
     <div
       role={tone === "error" ? "alert" : "status"}
-      className={`flex items-center gap-2 rounded-control border px-3 py-2 text-ui-label ${
+      className={`flex items-center gap-2 rounded-sm border px-3 py-2 text-ui-caption ${
         tone === "error"
-          ? "border-hot/30 bg-hot-soft text-hot"
-          : "border-line bg-well text-ink-3"
+          ? "border-danger/30/30 bg-danger-soft text-danger"
+          : "border-line bg-fill-2 text-foreground-subtle"
       }`}
     >
       <span>{children}</span>
@@ -87,12 +87,12 @@ export function Pager({
 }) {
   const pages = Math.max(1, Math.ceil(total / Math.max(1, pageSize)));
   if (pages <= 1) {
-    return <p className="text-ui-caption-lg text-ink-3">共 {total} 条</p>;
+    return <p className="text-ui-sm text-foreground-subtle">共 {total} 条</p>;
   }
   const btn =
-    "inline-flex h-9 items-center rounded-full border border-line-strong bg-surface px-3 text-ui-label text-ink-2 transition-colors hover:border-ink-4 hover:text-ink disabled:opacity-40";
+    "inline-flex h-9 items-center rounded-full border border-line-strong bg-card px-3 text-ui-caption text-foreground transition-colors hover:border-line-strong hover:text-foreground disabled:opacity-40";
   return (
-    <div className="flex items-center gap-2 text-ui-caption-lg text-ink-3">
+    <div className="flex items-center gap-2 text-ui-sm text-foreground-subtle">
       <span>
         共 {total} 条 · 第 {page}/{pages} 页
       </span>
@@ -127,9 +127,9 @@ export function AdminTable({
 }) {
   return (
     <div className="scrollbar-thin overflow-x-auto">
-      <table className="w-full min-w-[640px] border-collapse text-left text-ui-label">
+      <table className="w-full min-w-[640px] border-collapse text-left text-ui-caption">
         <thead>
-          <tr className="border-b border-line text-ink-3">
+          <tr className="border-b border-line text-foreground-subtle">
             {head.map((column) => (
               <th key={column} className="px-2 py-2 font-semibold">
                 {column}
@@ -140,15 +140,15 @@ export function AdminTable({
         <tbody>
           {rows.length === 0 ? (
             <tr>
-              <td colSpan={head.length} className="px-2 py-6 text-center text-ink-4">
+              <td colSpan={head.length} className="px-2 py-6 text-center text-foreground-subtle">
                 {empty}
               </td>
             </tr>
           ) : (
             rows.map((row, index) => (
-              <tr key={index} className="border-b border-line-soft align-top transition-colors hover:bg-bg-sunk/60">
+              <tr key={index} className="border-b border-line/60 align-top transition-colors hover:bg-surface-sunken/60">
                 {row.map((cell, cellIndex) => (
-                  <td key={cellIndex} className="px-2 py-2 text-ink">
+                  <td key={cellIndex} className="px-2 py-2 text-foreground">
                     {cell}
                   </td>
                 ))}

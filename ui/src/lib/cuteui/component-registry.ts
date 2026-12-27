@@ -1,5 +1,6 @@
 import { coreRegistry } from './components/core';
 import { extendedComponents } from './components/extended';
+import { registerComponentAliases } from './component-aliases';
 import { ComponentRegistry, withGroup } from './registry';
 
 export const componentRegistry = new ComponentRegistry();
@@ -12,6 +13,7 @@ for (const component of extendedComponents) {
     componentRegistry.register(component);
   }
 }
+registerComponentAliases(componentRegistry);
 
 const RESIDENT_EXTENSION_NAMES = ['Tabs', 'Form', 'Chart'];
 
@@ -27,3 +29,9 @@ for (const name of CUTE_UI_RESIDENT_NAMES) {
 }
 
 export const CUTE_UI_TAGS = componentRegistry.names();
+
+/** 沙箱可识别的标签：正式组件 + 历史消息用的隐藏别名。 */
+export const CUTE_UI_RENDER_TAGS = [
+  ...CUTE_UI_TAGS,
+  ...componentRegistry.aliasNames(),
+];

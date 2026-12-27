@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { applyTheme, type ThemePreference } from "@/lib/theme";
 
 export type HotspotTheme = "light" | "dark" | "system";
 export type HotspotFont = "system" | "sans" | "serif";
@@ -165,8 +166,9 @@ function initialRead(): ReadEntry[] {
 }
 
 function initialTheme(): HotspotTheme {
-  const raw = readString(HOTSPOT_STORAGE_KEYS.theme);
-  return THEMES.includes(raw as HotspotTheme) ? (raw as HotspotTheme) : "system";
+  const globalTheme = readString("cute:theme");
+  if (THEMES.includes(globalTheme as HotspotTheme)) return globalTheme as HotspotTheme;
+  return "system";
 }
 
 function initialFont(): HotspotFont {
@@ -319,7 +321,12 @@ export const useHotspotReadingStore = create<ReadingState>((set, get) => ({
   },
 
   setTheme: (theme) => {
+    writeString("cute:theme", theme);
     writeString(HOTSPOT_STORAGE_KEYS.theme, theme);
+    applyTheme(theme as ThemePreference, true);
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+      window.dispatchEvent(new CustomEvent("cute:theme-change", { detail: theme }));
+    }
     set({ theme });
   },
 
@@ -373,6 +380,15 @@ export const useHotspotReadingStore = create<ReadingState>((set, get) => ({
     };
   },
 }));
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("cute:theme-change", ((event: CustomEvent<HotspotTheme>) => {
+    const next = event.detail;
+    if (next && THEMES.includes(next) && useHotspotReadingStore.getState().theme !== next) {
+      useHotspotReadingStore.setState({ theme: next });
+    }
+  }) as EventListener);
+}
 
 export function isHotspotRead(id: string): boolean {
   return useHotspotReadingStore.getState().read.some((item) => item.id === id);

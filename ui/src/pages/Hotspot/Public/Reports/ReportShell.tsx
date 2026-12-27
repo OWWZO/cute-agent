@@ -52,10 +52,10 @@ export function Nameplate({
   return (
     <span
       aria-hidden="true"
-      className={`font-black leading-none tracking-[-0.03em] ${english ? "uppercase" : ""} ${className}`}
+      className={`font-black leading-none  ${english ? "uppercase" : ""} ${className}`}
     >
       {parts.map((p, i) => (
-        <span key={p.text} className={p.accent ? "text-accent" : "text-ink"}>
+        <span key={p.text} className={p.accent ? "text-action" : "text-foreground"}>
           {i > 0 && english ? ` ${p.text}` : p.text}
         </span>
       ))}
@@ -99,13 +99,13 @@ function ArchiveColumn({
   const { english, l, to } = useShellSafe();
   const openId = groups.find((g) => g.entries.some((e) => e.key === current))?.id ?? groups[0]?.id;
   return (
-    <aside className="sticky top-0 hidden h-dvh w-[280px] shrink-0 flex-col border-r border-line bg-[color-mix(in_srgb,var(--sidebar)_50%,var(--surface))] pl-5 pr-3 hs-side:flex hs-dark:bg-[color-mix(in_srgb,var(--sidebar)_50%,var(--bg))]">
+    <aside className="sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line/60 bg-background-alt w-[248px] pl-4 pr-3 hs-side:flex">
       <div className="pb-4 pt-8">
         <KindSwitch kind={kind} />
       </div>
       <div
-        className={`border-b border-line-strong pb-2 pl-1 text-ui-caption-md font-semibold text-ink ${
-          english ? "uppercase tracking-[0.08em]" : "tracking-[0.3em]"
+        className={`border-b border-line-strong pb-2 pl-1 text-ui-xs font-semibold text-foreground ${
+          english ? "uppercase tracking-[0.08em]" : "tracking-normal"
         }`}
       >
         {l("往期", "Past issues")}
@@ -121,7 +121,7 @@ function ArchiveColumn({
       {kind === "daily" && (
         <Link
           to={to("/daily/archive")}
-          className="flex h-12 shrink-0 items-center justify-between border-t border-line pl-1 pr-1.5 text-ui-caption-lg font-medium text-ink-2 transition-colors hover:text-accent"
+          className="flex h-12 shrink-0 items-center justify-between border-t border-line pl-1 pr-1.5 text-ui-sm font-normal text-foreground transition-colors hover:text-action"
         >
           {l("日报合订本 ", "Daily archive ")}
           <IconChevronRight size={14} />
@@ -169,10 +169,10 @@ function ArchiveSection({
       onToggle={(event) => setOpen(event.currentTarget.open)}
       className="disclosure group/month border-b border-line"
     >
-      <summary className="flex h-11 cursor-pointer items-center gap-1.5 pl-1 pr-1.5 text-ui-label text-ink transition-colors hover:text-accent">
-        <IconChevronRight size={14} className="text-ink-4 hs-turn group-open/month:rotate-90" />
+      <summary className="flex h-11 cursor-pointer items-center gap-1.5 pl-1 pr-1.5 text-ui-caption text-foreground transition-colors hover:text-action">
+        <IconChevronRight size={14} className="text-foreground-subtle hs-turn group-open/month:rotate-90" />
         <span className="flex-1 font-semibold">{g.label}</span>
-        <span className="num text-ui-caption-md text-ink-4">{g.entries.length}</span>
+        <span className="num text-ui-xs text-foreground-subtle">{g.entries.length}</span>
       </summary>
       <ul className="space-y-0.5 pb-3">
         {entries.map((e) => {
@@ -184,20 +184,20 @@ function ArchiveSection({
                 to={to(reportPath(kind, e.key))}
                 aria-current={on ? "page" : undefined}
                 title={e.title ?? undefined}
-                className={`group flex gap-3 rounded-tile py-2.5 pl-2.5 pr-2 transition-colors ${
-                  on ? "bg-accent-soft" : "hover:bg-bg-sunk"
+                className={`group flex gap-3 rounded-md py-2.5 pl-2.5 pr-2 transition-colors ${
+                  on ? "bg-action-soft" : "hover:bg-surface-sunken"
                 }`}
               >
                 <span className="flex w-8 shrink-0 flex-col items-center">
                   <span
-                    className={`num text-ui-heading-md font-black leading-none tracking-[-0.03em] ${
-                      on ? "text-accent" : "text-ink"
+                    className={`num text-ui-xl font-black leading-none  ${
+                      on ? "text-action" : "text-foreground"
                     }`}
                   >
                     {mark.big}
                   </span>
                   {mark.small && (
-                    <span className="mt-1 whitespace-nowrap text-ui-micro-7 leading-none text-ink-4">
+                    <span className="mt-1 whitespace-nowrap text-ui-xs leading-none text-foreground-subtle">
                       {mark.small}
                     </span>
                   )}
@@ -212,9 +212,9 @@ function ArchiveSection({
                   </span>
                 ) : (
                   <span
-                    className={`line-clamp-2 min-w-0 text-ui-caption-lg leading-[18px] transition-colors ${
+                    className={`line-clamp-2 min-w-0 text-ui-sm leading-[18px] transition-colors ${
                       loaded ? "anim-fade-in" : ""
-                    } ${on ? "font-semibold text-ink" : "text-ink-2 group-hover:text-ink"}`}
+                    } ${on ? "font-semibold text-foreground" : "text-foreground group-hover:text-foreground"}`}
                   >
                     {e.title ?? `${kindName(kind, english)} ${e.key}`}
                   </span>
@@ -243,13 +243,13 @@ function ReportPhoneNav({
 }) {
   const { english, l, to } = useShellSafe();
   const recent = recentIssues(kind, groups, todayBeijing(), english);
-  const chip = "inline-flex h-11 shrink-0 items-center rounded-full border px-4 text-ui-label transition-colors";
+  const chip = "inline-flex h-11 shrink-0 items-center rounded-full border px-4 text-ui-caption transition-colors";
   if (recent.length === 0) return null;
   const total = groups.reduce((sum, g) => sum + g.entries.length, 0);
   return (
     <nav
       aria-label={l(`最近的${kindName(kind, false)}`, "Recent issues")}
-      className="scrollbar-none hs-bleed flex gap-2 overflow-x-auto pb-1 pt-1.5 hs-lg:mx-0 hs-lg:w-full hs-lg:max-w-[1160px] hs-lg:px-0 hs-lg:pb-4 hs-lg:pt-3 hs-side:hidden"
+      className="scrollbar-none hs-bleed flex gap-2 overflow-x-auto pb-1 pt-1.5 hs-lg:mx-0 hs-lg:w-full hs-lg:max-w-[var(--container-content)] hs-lg:px-0 hs-lg:pb-4 hs-lg:pt-3 hs-side:hidden"
     >
       {recent.map((e) => {
         const on = e.key === current;
@@ -260,8 +260,8 @@ function ReportPhoneNav({
             aria-current={on ? "page" : undefined}
             className={`${chip} ${
               on
-                ? "border-ink bg-ink font-semibold text-bg"
-                : "border-line-strong bg-surface text-ink-2 active:bg-bg-sunk"
+                ? "border-ink bg-foreground font-semibold text-background-alt"
+                : "border-line-strong bg-card text-foreground active:bg-surface-sunken"
             }`}
           >
             {e.label}
@@ -272,7 +272,7 @@ function ReportPhoneNav({
         (kind === "daily" ? (
           <Link
             to={to("/daily/archive")}
-            className={`${chip} border-line-strong bg-surface text-ink-2 active:bg-bg-sunk`}
+            className={`${chip} border-line-strong bg-card text-foreground active:bg-surface-sunken`}
           >
             {l("更早", "Earlier")}
           </Link>
@@ -280,7 +280,7 @@ function ReportPhoneNav({
           <button
             type="button"
             onClick={() => jumpTo("report-history")}
-            className={`${chip} border-line-strong bg-surface text-ink-2 active:bg-bg-sunk`}
+            className={`${chip} border-line-strong bg-card text-foreground active:bg-surface-sunken`}
           >
             {l("更早", "Earlier")}
           </button>
@@ -317,11 +317,11 @@ function OutlineSheet({
                 onClose();
                 jumpTo(o.id);
               }}
-              className="flex w-full items-baseline gap-3 rounded-tile px-2 py-2.5 text-left transition-colors hover:bg-bg-sunk"
+              className="flex w-full items-baseline gap-3 rounded-md px-2 py-2.5 text-left transition-colors hover:bg-surface-sunken"
             >
-              <span className="num w-7 shrink-0 text-ui-body-sm font-bold text-accent">{o.mark}</span>
-              <span className="min-w-0 flex-1 truncate text-ui-body-sm text-ink-2">{o.text}</span>
-              {o.note && <span className="num shrink-0 text-ui-caption text-ink-4">{o.note}</span>}
+              <span className="num w-7 shrink-0 text-ui-base font-bold text-action">{o.mark}</span>
+              <span className="min-w-0 flex-1 truncate text-ui-base text-foreground">{o.text}</span>
+              {o.note && <span className="num shrink-0 text-ui-caption text-foreground-subtle">{o.note}</span>}
             </button>
           </li>
         ))}
@@ -372,13 +372,13 @@ export function ReportShell({
                 )
               }
             />
-            <div className="hidden w-full max-w-[1160px] items-center justify-between gap-4 hs-lg:flex hs-side:hidden">
+            <div className="hidden w-full max-w-[var(--container-content)] items-center justify-between gap-4 hs-lg:flex hs-side:hidden">
               <KindSwitch kind={kind} phone layoutId="report-kind-narrow" />
               {outline.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setOutlineOpen(true)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-ui-label font-medium text-ink-3 transition-colors hover:bg-bg-sunk hover:text-ink"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-ui-caption font-normal text-foreground-subtle transition-colors hover:bg-surface-sunken hover:text-foreground"
                 >
                   <IconList size={16} />
                   {l(" 本期目录", " In this issue")}
@@ -391,7 +391,7 @@ export function ReportShell({
             )}
           </>
         )}
-        <div className="w-full hs-lg:max-w-[1160px]">{children}</div>
+        <div className="w-full hs-lg:max-w-[var(--container-content)]">{children}</div>
       </div>
     </div>
   );

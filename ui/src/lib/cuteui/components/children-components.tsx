@@ -121,7 +121,8 @@ const VIEW_BOX = /^\s*[-\d.]+(\s*[\s,]\s*[-\d.]+){3}\s*$/;
 
 export const Svg = defineComponent({
   name: 'Svg',
-  description: 'SVG 画布；viewBox 必填，内部放 Circle、Rect、Path、G 等图形',
+  description:
+    'SVG 画布；viewBox 必填，内部放 Circle、Rect、Path、G 等图形；图形几何、strokeWidth、opacity 必须是数字',
   props: z.object({
     viewBox: z.string(),
     width: length.optional(),
@@ -186,7 +187,7 @@ function safeTransform(value: string | undefined): string | undefined {
 
 export const G = defineComponent({
   name: 'G',
-  description: 'SVG 分组；transform 支持 rotate、translate、scale 等变换',
+  description: 'SVG 分组（必须大写 G，不能写小写 <g>）；transform 支持 rotate、translate、scale 等变换',
   props: z.object({
     transform: z.string().optional(),
     opacity: z.number().optional(),

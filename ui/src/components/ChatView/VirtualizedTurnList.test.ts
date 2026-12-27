@@ -18,8 +18,23 @@ describe("VirtualizedTurnList geometry", () => {
 });
 
 describe("resident timeline tail", () => {
-  it("keeps the newest two turns resident and older turns virtualized", () => {
+  it("keeps the newest turn out of the virtual list before and after completion", () => {
+    const running = [{ key: "turn-1", status: "RUNNING" }];
+    const completed = [{ key: "turn-1", status: "COMPLETED" }];
+
+    expect(partitionResidentTail(running)).toEqual({
+      virtualTurns: [],
+      residentTurns: running,
+    });
+    expect(partitionResidentTail(completed)).toEqual({
+      virtualTurns: [],
+      residentTurns: completed,
+    });
+  });
+
+  it("keeps older turns virtualized", () => {
     const turns = [{ key: "turn-1" }, { key: "turn-2" }, { key: "turn-3" }];
+
     expect(partitionResidentTail(turns)).toEqual({
       virtualTurns: [turns[0]],
       residentTurns: [turns[1], turns[2]],
@@ -29,6 +44,8 @@ describe("resident timeline tail", () => {
   it("sending a new turn does not move the previous turn into the virtual list", () => {
     const before = [{ key: "turn-1" }, { key: "turn-2" }];
     const after = [...before, { key: "turn-3" }];
+
+    // turn-2 发送前后都在常驻区，父节点不变，智能界面不重挂。
     expect(partitionResidentTail(before).residentTurns).toContain(before[1]);
     expect(partitionResidentTail(after).residentTurns).toContain(before[1]);
     expect(partitionResidentTail(after).virtualTurns).not.toContain(before[1]);

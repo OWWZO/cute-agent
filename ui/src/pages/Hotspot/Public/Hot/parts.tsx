@@ -163,7 +163,7 @@ export function Sparkline({ values, className = "h-6 w-[88px]" }: { values: Arra
     <svg
       viewBox={`0 0 ${W} ${H}`}
       preserveAspectRatio="none"
-      className={`overflow-visible text-accent ${className}`}
+      className={`overflow-visible text-action ${className}`}
       role="img"
       aria-label={l(
         `近 24 小时热度走势${gaps ? "，部分时段不可比较" : ""}`,
@@ -203,26 +203,26 @@ export function Sparkline({ values, className = "h-6 w-[88px]" }: { values: Arra
 /** Change against six hours before the ranking: up in the hot tone, down quiet, new stories marked new. */
 export function Delta({ trend, pct, className = "" }: { trend: string; pct: number | null; className?: string }) {
   const { l } = useHotspotShell();
-  const base = `inline-flex h-[22px] shrink-0 items-center gap-0.5 rounded-full px-2 text-ui-caption-md font-medium tabular-nums ${className}`;
+  const base = `inline-flex h-[22px] shrink-0 items-center gap-0.5 rounded-full px-2 text-ui-xs font-normal tabular-nums ${className}`;
   if (trend === "unknown")
     return (
       <span
-        className={`${base} bg-well text-ink-4`}
+        className={`${base} bg-fill-2 text-foreground-subtle`}
         title={l("部分来源更新稍慢，暂不与 6 小时前对比", "Some sources are delayed, so the 6-hour change isn't shown right now")}
       >
         {l("暂不比较", "Not comparable")}
       </span>
     );
-  if (trend === "new" || pct === null) return <span className={`${base} bg-accent-soft text-accent`}>{l("新上榜", "New")}</span>;
+  if (trend === "new" || pct === null) return <span className={`${base} bg-action-soft text-action`}>{l("新上榜", "New")}</span>;
   if (trend === "flat")
     return (
-      <span className={`${base} bg-well text-ink-4`} title={l("较 6 小时前", "Compared with 6 hours ago")}>
+      <span className={`${base} bg-fill-2 text-foreground-subtle`} title={l("较 6 小时前", "Compared with 6 hours ago")}>
         {l("持平", "Steady")}
       </span>
     );
   const up = trend === "up";
   return (
-    <span className={`${base} ${up ? "bg-hot-soft text-hot" : "bg-well text-ink-4"}`} title={l("较 6 小时前", "Compared with 6 hours ago")}>
+    <span className={`${base} ${up ? "bg-danger-soft text-danger" : "bg-fill-2 text-foreground-subtle"}`} title={l("较 6 小时前", "Compared with 6 hours ago")}>
       {up ? "↑" : "↓"} {Math.abs(Math.round(pct))}%
     </span>
   );
@@ -256,13 +256,13 @@ export function Faces({
   const faces = (
     <>
       {shown.map((p, i) => (
-        <span key={p.sourceId ?? p.name} className={`rounded-full ring-2 ring-surface ${i ? "-ml-1.5" : ""}`}>
+        <span key={p.sourceId ?? p.name} className={`rounded-full border-2 border-solid border-card ${i ? "-ml-1.5" : ""}`}>
           <SourceAvatar id={p.sourceId} name={p.name} iconUrl={p.iconUrl} size={size} />
         </span>
       ))}
       {rest > 0 && (
         <span
-          className="-ml-1.5 inline-flex items-center justify-center rounded-full bg-bg-sunk px-1.5 text-ui-micro-8 font-medium text-ink-3 ring-2 ring-surface hs-dark:bg-bg-muted"
+          className="-ml-1.5 inline-flex items-center justify-center rounded-full bg-surface-sunken px-1.5 text-ui-xs font-normal text-foreground-subtle border-2 border-solid border-card dark:bg-fill-2"
           style={{ height: size, minWidth: size }}
         >
           +{rest}
@@ -356,13 +356,13 @@ function FacesButton({
             role="dialog"
             aria-label={l("参与讨论的来源", "Sources in the discussion")}
             style={{ top: at.top, bottom: at.bottom, left: at.left }}
-            className={`fx-pop anim-pop-in fixed z-50 max-h-[240px] w-[240px] overflow-y-auto rounded-control border border-line bg-raised p-3 text-ui-caption-lg leading-relaxed text-ink-2 shadow-pop ${
+            className={`fx-pop anim-pop-in fixed z-50 max-h-[240px] w-[240px] overflow-y-auto rounded-sm border border-line bg-surface-raised p-3 text-ui-sm leading-relaxed text-foreground shadow-elevated ${
               at.below ? "origin-top-left" : "origin-bottom-left"
             }`}
           >
             <span className="block">{listed.map((p) => p.name).join(l("、", ", "))}</span>
             {more > 0 && (
-              <span className="mt-2 block text-ui-caption-md text-ink-4">
+              <span className="mt-2 block text-ui-xs text-foreground-subtle">
                 {english ? `${formatCount(more, true)} more not listed` : `另有 ${more} 位未列出`}
               </span>
             )}

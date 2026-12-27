@@ -4,6 +4,8 @@ import type {
   JsonValue,
   SandboxAction,
   SandboxDiagnostic,
+  SandboxIntervalRequest,
+  SandboxQueryRequest,
   SandboxRender,
   SharedUpdate,
   ViewNode,
@@ -21,6 +23,16 @@ export interface SandboxOptions {
   maxNodes?: number;
   /** 已注册组件名：在沙箱里绑定为同名标签字符串，`<Stack>` 才能编译成 h("Stack", ...) */
   tags?: string[];
+}
+
+export interface SandboxLoadOptions {
+  /** 流式 partial 允许在缺少尚未流到的数据标识符时，用可丢弃占位先渲染静态骨架 */
+  preview?: boolean;
+}
+
+interface LoadedCode {
+  code: string;
+  stubs: string[];
 }
 
 const DEFAULT_MEMORY_LIMIT = 32 * 1024 * 1024;
@@ -52,6 +64,8 @@ interface RenderedPayload {
   collisions: string[];
   shared?: Record<string, JsonValue>;
   sharedValues?: Record<string, JsonValue>;
+  queries?: SandboxQueryRequest[];
+  intervals?: SandboxIntervalRequest[];
 }
 
 function countNodes(node: ViewNode | string | null): number {
@@ -71,7 +85,7 @@ function emptyRender(diagnostics: SandboxDiagnostic[]): SandboxRender {
  */
 export class SandboxSession {
   private disposed = false;
-  private lastGoodCode: string | null = null;
+  private lastGood: LoadedCode | null = null;
   private tags = new Set<string>();
 
   private constructor(
@@ -113,36 +127,112 @@ export class SandboxSession {
     );
   }
 
-  /** 载入编译产物（定义 Block）并渲染出第一棵视图树 */
-  load(code: string, sourceHash?: string): SandboxRender {
-    const before = this.lastGoodCode ? this.snapshot() : null;
+  private wrapCode(code: string, stubs: string[] = []): string {
+    const declarations = stubs
+      .map((name) => `  var ${name} = __cute.previewValue();`)
+      .join('\n');
+    return `(function () {\n${declarations ? `${declarations}\n` : ''}${this.prepareCode(code)}\n  if (typeof Block === 'function') globalThis.__cuteBlock = Block;\n})();\n0`;
+  }
+
+  private resetCandidate(): void {
+    this.evaluate('__cute.resetTransient(); globalThis.__cuteBlock = undefined; 0');
+  }
+
+  private restoreState(snapshotJson: string): void {
+    this.evaluate(`__cute.restore(${JSON.stringify(snapshotJson)}); __cute.resetTransient(); 0`);
+  }
+
+  private missingIdentifier(error: unknown): string | null {
+    if (!error || typeof error !== 'object') return null;
+    const info = error as { name?: string; message?: string };
+    if (info.name !== 'ReferenceError') return null;
+    const match = /['"]?([A-Za-z_$][\w$]*)['"]? is not defined/.exec(
+      info.message ?? '',
+    );
+    if (!match) return null;
+    const name = match[1];
+    if (
+      name === 'Block' ||
+      name === '__cute' ||
+      name === '__cuteBlock' ||
+      BANNED_IDENTIFIERS.has(name)
+    ) {
+      return null;
+    }
+    return name;
+  }
+
+  private restoreLastGood(before: string, good: LoadedCode | null): void {
     try {
-      this.evaluate(this.prepareCode(code));
-      const render = this.renderInternal(sourceHash);
-      if (render.view) {
-        this.lastGoodCode = code;
-      } else if (before) {
-        this.rollback(before);
+      this.restoreState(before);
+      this.resetCandidate();
+      if (!good) return;
+      this.evaluate(this.wrapCode(good.code, good.stubs));
+      this.evaluate(`__cute.setPreviewMode(${good.stubs.length > 0}); 0`);
+      this.renderInternal();
+      this.evaluate('__cute.drainActions(); 0');
+    } catch {
+      // 回滚本身失败时保留诊断返回；宿主仍持有最后有效视图，不把异常抛到主线程。
+    }
+  }
+
+  /** 载入编译产物（定义 Block）并渲染出第一棵视图树 */
+  load(code: string, sourceHash?: string, options: SandboxLoadOptions = {}): SandboxRender {
+    const before = this.snapshot();
+    const previousGood = this.lastGood;
+    const stubs: string[] = [];
+    try {
+      for (;;) {
+        try {
+          if (stubs.length > 0) this.restoreState(before);
+          this.resetCandidate();
+          this.evaluate(this.wrapCode(code, stubs));
+          this.evaluate(`__cute.setPreviewMode(${stubs.length > 0}); 0`);
+          const render = this.renderInternal(sourceHash);
+          if (!render.view) {
+            if (render.diagnostics.length > 0) {
+              this.restoreLastGood(before, previousGood);
+              return render;
+            }
+            this.restoreState(before);
+            this.resetCandidate();
+            this.evaluate(this.wrapCode(code, stubs));
+            this.evaluate(`__cute.setPreviewMode(${stubs.length > 0}); 0`);
+            this.lastGood = { code, stubs: stubs.slice() };
+            return render;
+          }
+          this.lastGood = { code, stubs: stubs.slice() };
+          return render;
+        } catch (error) {
+          const missing = options.preview ? this.missingIdentifier(error) : null;
+          if (missing && !stubs.includes(missing) && stubs.length < 8) {
+            stubs.push(missing);
+            continue;
+          }
+          throw error;
+        }
       }
-      return render;
     } catch (error) {
-      if (before) this.rollback(before);
-      return emptyRender([this.diagnose(error, sourceHash)]);
+      const failed = emptyRender([this.diagnose(error, sourceHash)]);
+      this.restoreLastGood(before, previousGood);
+      return failed;
     }
   }
 
   /** 派发一次事件：执行 handler → 重新渲染 → 返回新视图树 */
   dispatch(handlerId: string, event: JsonValue, sourceHash?: string): SandboxRender {
     const before = this.snapshot();
+    const good = this.lastGood;
     try {
+      this.evaluate(`__cute.setPreviewMode(${good?.stubs.length ? 'true' : 'false'}); 0`);
       this.evaluate(
         `__cute.dispatch(${JSON.stringify(handlerId)}, ${JSON.stringify(event)}); 0`,
       );
       const render = this.renderInternal(sourceHash);
-      if (!render.view) this.rollback(before);
+      if (!render.view) this.restoreLastGood(before, good);
       return render;
     } catch (error) {
-      this.rollback(before);
+      this.restoreLastGood(before, good);
       return emptyRender([this.diagnose(error, sourceHash)]);
     }
   }
@@ -153,18 +243,21 @@ export class SandboxSession {
 
   restore(snapshotJson: string): void {
     this.evaluate(`__cute.restore(${JSON.stringify(snapshotJson)}); 0`);
+    this.lastGood = null;
   }
 
   /** 接收同消息其他块广播来的 useValue 更新，然后重新渲染 */
   applyShared(updates: SharedUpdate[], sourceHash?: string): SandboxRender {
     const before = this.snapshot();
+    const good = this.lastGood;
     try {
+      this.evaluate(`__cute.setPreviewMode(${good?.stubs.length ? 'true' : 'false'}); 0`);
       this.evaluate(`__cute.applyShared(${JSON.stringify(updates)}); 0`);
       const render = this.renderInternal(sourceHash);
-      if (!render.view) this.rollback(before);
+      if (!render.view) this.restoreLastGood(before, good);
       return render;
     } catch (error) {
-      this.rollback(before);
+      this.restoreLastGood(before, good);
       return emptyRender([this.diagnose(error, sourceHash)]);
     }
   }
@@ -185,6 +278,8 @@ export class SandboxSession {
       ([key, value]) => ({ key, value: value as JsonValue }),
     );
     const sharedValues = parsed.sharedValues ?? {};
+    const queries = parsed.queries ?? [];
+    const intervals = parsed.intervals ?? [];
     const diagnostics: SandboxDiagnostic[] = [];
 
     for (const key of parsed.collisions) {
@@ -210,6 +305,8 @@ export class SandboxSession {
         collisions: parsed.collisions,
         sharedUpdates,
         sharedValues,
+        queries,
+        intervals,
       };
     }
     return {
@@ -219,6 +316,8 @@ export class SandboxSession {
       collisions: parsed.collisions,
       sharedUpdates,
       sharedValues,
+      queries,
+      intervals,
     };
   }
 
@@ -234,19 +333,6 @@ export class SandboxSession {
     const value = this.vm.dump(result.value);
     result.value.dispose();
     return value;
-  }
-
-  private rollback(snapshotJson: string): void {
-    try {
-      this.restore(snapshotJson);
-      if (this.lastGoodCode) {
-        this.evaluate(this.prepareCode(this.lastGoodCode));
-        // 重建 handler id → 函数的映射，避免它继续闭包在恢复前的 hook slot 上。
-        this.renderInternal();
-      }
-    } catch {
-      // 回滚本身失败时保留诊断返回；宿主仍持有最后有效视图，不把异常抛到主线程。
-    }
   }
 
   private diagnose(error: unknown, sourceHash?: string): SandboxDiagnostic {

@@ -5,11 +5,22 @@ import type {
   SharedUpdate,
   ViewNode,
 } from '../protocol';
-import { SandboxSession, type SandboxOptions } from './sandbox';
+import {
+  SandboxSession,
+  type SandboxLoadOptions,
+  type SandboxOptions,
+} from './sandbox';
+import { formatRuntimeError } from './error-message';
 
 /** 单块的执行传输层：可以跑在进程内（测试），也可以跑在独立 Worker 里（浏览器） */
 export interface BlockTransport {
-  load(code: string, sourceHash: string): Promise<SandboxRender>;
+  /** 提前创建 Worker 与 QuickJS 会话，避免首个可编译版本到来时才冷启动。 */
+  warm?: () => Promise<void>;
+  load(
+    code: string,
+    sourceHash: string,
+    options?: SandboxLoadOptions,
+  ): Promise<SandboxRender>;
   dispatch(handlerId: string, event: JsonValue, sourceHash: string): Promise<SandboxRender>;
   applyShared(updates: SharedUpdate[], sourceHash: string): Promise<SandboxRender>;
   snapshot(): Promise<string>;
@@ -21,8 +32,11 @@ export function createInProcessTransport(options: SandboxOptions = {}): BlockTra
   let sessionPromise: Promise<SandboxSession> | null = null;
   const session = () => (sessionPromise ??= SandboxSession.create(options));
   return {
-    async load(code, sourceHash) {
-      return (await session()).load(code, sourceHash);
+    async warm() {
+      await session();
+    },
+    async load(code, sourceHash, options) {
+      return (await session()).load(code, sourceHash, options);
     },
     async dispatch(handlerId, event, sourceHash) {
       return (await session()).dispatch(handlerId, event, sourceHash);
@@ -51,12 +65,14 @@ interface PoolSlot {
   activeUses: number;
   code?: string;
   sourceHash?: string;
+  preview?: boolean;
 }
 
 interface PoolSnapshot {
   state: string;
   code?: string;
   sourceHash?: string;
+  preview?: boolean;
 }
 
 /**
@@ -90,16 +106,33 @@ export class BlockRuntimePool {
     return this.snapshots.size;
   }
 
-  async load(blockId: string, code: string, sourceHash: string): Promise<SandboxRender> {
+  async load(
+    blockId: string,
+    code: string,
+    sourceHash: string,
+    options: SandboxLoadOptions = {},
+  ): Promise<SandboxRender> {
     return this.enqueue(blockId, async () => {
       const slot = await this.acquire(blockId);
       try {
-        const result = await slot.transport.load(code, sourceHash);
-        if (result.view) {
+        const result = await slot.transport.load(code, sourceHash, options);
+        if (result.view || result.diagnostics.length === 0) {
           slot.code = code;
           slot.sourceHash = sourceHash;
+          slot.preview = options.preview;
         }
         return result;
+      } finally {
+        this.release(slot);
+      }
+    });
+  }
+
+  async prewarm(blockId: string): Promise<void> {
+    await this.enqueue(blockId, async () => {
+      const slot = await this.acquire(blockId);
+      try {
+        await slot.transport.warm?.();
       } finally {
         this.release(slot);
       }
@@ -153,6 +186,7 @@ export class BlockRuntimePool {
           state: snapshot,
           code: slot.code,
           sourceHash: slot.sourceHash,
+          preview: slot.preview,
         });
       } catch {
         this.snapshots.delete(blockId);
@@ -229,6 +263,7 @@ export class BlockRuntimePool {
               state: snapshot,
               code: victim.code,
               sourceHash: victim.sourceHash,
+              preview: victim.preview,
             });
           } catch {
             this.snapshots.delete(victim.blockId);
@@ -250,12 +285,18 @@ export class BlockRuntimePool {
             activeUses: 1,
             code: restored?.code,
             sourceHash: restored?.sourceHash,
+            preview: restored?.preview,
           };
           if (restored?.code) {
-            const reloaded = await transport.load(restored.code, restored.sourceHash ?? '');
+            const reloaded = await transport.load(
+              restored.code,
+              restored.sourceHash ?? '',
+              { preview: restored.preview },
+            );
             if (!reloaded.view) {
               slot.code = undefined;
               slot.sourceHash = undefined;
+              slot.preview = undefined;
             }
           }
           this.slots.set(blockId, slot);
@@ -311,23 +352,39 @@ export class BlockRuntimePool {
  */
 export class BlockController {
   view: ViewNode | null = null;
+  validatedSourceHash: string | null = null;
   version = 0;
   initialized = false;
   diagnostics: SandboxDiagnostic[] = [];
   actions: SandboxRender['actions'] = [];
   sharedUpdates: SharedUpdate[] = [];
   sharedValues: NonNullable<SandboxRender['sharedValues']> = {};
+  queries: NonNullable<SandboxRender['queries']> = [];
+  intervals: NonNullable<SandboxRender['intervals']> = [];
   private sourceHash = '';
+  private failedStrictSourceHash: string | null = null;
 
   constructor(
     private readonly pool: BlockRuntimePool,
     readonly blockId: string,
   ) {}
 
-  async publish(code: string, sourceHash: string): Promise<{ published: boolean; version: number }> {
+  async publish(
+    code: string,
+    sourceHash: string,
+    options: SandboxLoadOptions = {},
+  ): Promise<{ published: boolean; version: number }> {
     this.sourceHash = sourceHash;
     try {
-      return this.apply(await this.pool.load(this.blockId, code, sourceHash));
+      const result = await this.pool.load(this.blockId, code, sourceHash, options);
+      const valid = Boolean(result.view) || result.diagnostics.length === 0;
+      if (valid) {
+        this.failedStrictSourceHash = null;
+        this.validatedSourceHash = options.preview ? null : sourceHash;
+      } else if (!options.preview) {
+        this.failedStrictSourceHash = sourceHash;
+      }
+      return this.apply(result);
     } catch (error) {
       return this.applyTransportError(error, sourceHash);
     }
@@ -353,7 +410,7 @@ export class BlockController {
     error: unknown,
     sourceHash: string,
   ): { published: boolean; version: number } {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = formatRuntimeError(error);
     this.diagnostics = [
       {
         blockId: this.blockId,
@@ -370,6 +427,9 @@ export class BlockController {
   async applyShared(
     updates: SharedUpdate[],
   ): Promise<{ published: boolean; version: number }> {
+    if (this.failedStrictSourceHash === this.sourceHash) {
+      return { published: false, version: this.version };
+    }
     if (!this.initialized) {
       return { published: false, version: this.version };
     }
@@ -385,10 +445,12 @@ export class BlockController {
     this.actions = result.actions;
     this.sharedUpdates = result.sharedUpdates ?? [];
     this.sharedValues = result.sharedValues ?? {};
-    if (!result.view) {
+    if (!result.view && result.diagnostics.length > 0) {
       return { published: false, version: this.version };
     }
     this.view = result.view;
+    this.queries = result.queries ?? [];
+    this.intervals = result.intervals ?? [];
     this.initialized = true;
     this.version += 1;
     return { published: true, version: this.version };

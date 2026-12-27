@@ -138,9 +138,9 @@ export default function All() {
             <button
               type="button"
               onClick={() => openSearch(q)}
-              className="flex h-11 min-w-0 max-w-full items-center gap-2 rounded-full bg-well px-3.5 text-ui-body text-ink ring-1 ring-inset ring-line-soft"
+              className="flex h-11 min-w-0 max-w-full items-center gap-2 rounded-full bg-fill-2 px-3.5 text-ui-lg text-foreground border border-line/60"
             >
-              <IconSearch size={16} className="shrink-0 text-ink-4" />
+              <IconSearch size={16} className="shrink-0 text-foreground-subtle" />
               <span className="truncate">{q}</span>
             </button>
           }
@@ -152,7 +152,7 @@ export default function All() {
       <ActiveFilters base="/all" category={category} channel={channel} tag={tag} />
 
       <div className="hs-lg:flex hs-lg:items-center hs-lg:gap-1.5">
-        <h1 className="sr-only hs-lg:not-sr-only hs-lg:text-ui-heading-lg hs-lg:font-semibold hs-lg:leading-[1.3] hs-lg:text-ink">
+        <h1 className="sr-only hs-lg:not-sr-only hs-lg:text-display-sm hs-lg:font-semibold hs-lg:leading-[1.3] hs-lg:text-foreground">
           {title}
         </h1>
         {tag && !q && <TagClear base="/all" tag={tag} />}
@@ -185,7 +185,7 @@ export default function All() {
               to: tabHref(t),
             }))}
           />
-          <span className="text-ui-caption text-ink-4">
+          <span className="text-ui-caption text-foreground-subtle">
             {l(
               `找到 ${data.total >= 2000 ? "2000+" : data.total} 条 · 更新于 ${beijingTime(data.freshness)}`,
               `${data.total} results · updated ${beijingTime(data.freshness)} GMT+8`
@@ -209,7 +209,7 @@ export default function All() {
                       {q && tab === "time" && (
                         <Link
                           to={tabHref("relevance")}
-                          className="inline-flex min-h-11 items-center text-ui-label font-medium text-accent hover:underline hs-lg:min-h-0 hs-touch:min-h-11"
+                          className="inline-flex min-h-11 items-center text-ui-caption font-normal text-action hover:underline hs-lg:min-h-0 hs-touch:min-h-11"
                         >
                           {l("试试“按相关度”，连正文一起搜", "Try “Most relevant” to search the full text too")}
                         </Link>
@@ -217,7 +217,7 @@ export default function All() {
                       {filtered && (
                         <Link
                           to={clearFilters}
-                          className="inline-flex min-h-11 items-center text-ui-label font-medium text-accent hover:underline hs-lg:min-h-0 hs-touch:min-h-11"
+                          className="inline-flex min-h-11 items-center text-ui-caption font-normal text-action hover:underline hs-lg:min-h-0 hs-touch:min-h-11"
                         >
                           {l("去掉筛选", "Clear filters")}
                         </Link>
@@ -244,7 +244,7 @@ export default function All() {
           )}
           <Pagination page={data.page} pageCount={data.pageCount} href={pageHref} />
           {data.page >= 50 && (
-            <p className="mt-4 text-center text-ui-caption text-ink-4">
+            <p className="mt-4 text-center text-ui-caption text-foreground-subtle">
               {l("最多提供 50 页，更早的内容请使用搜索或主题页。", "Only the first 50 pages are shown. For older news, use Search or Topics.")}
             </p>
           )}

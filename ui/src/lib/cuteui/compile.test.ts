@@ -34,10 +34,12 @@ describe('compileSource', () => {
     expect(outcome.diagnostics).toHaveLength(0);
   });
 
-  it('rejects a block over the source-size budget', () => {
-    const outcome = compileSource(`function Block() { return <Text>${'x'.repeat(33_000)}</Text>; }`);
-    expect(outcome.status).toBe('error');
-    expect(outcome.diagnostics[0]?.errorType).toBe('limit');
+  it('compiles a large block without a source-size cap', () => {
+    const outcome = compileSource(
+      `function Block() { return <Text>${'x'.repeat(150_000)}</Text>; }`,
+    );
+    expect(outcome.status).toBe('complete');
+    expect(outcome.diagnostics).toEqual([]);
   });
 
   it('keeps the last closed subtree while an element is still being typed', () => {
@@ -100,6 +102,46 @@ describe('compileSource', () => {
     expect(outcome.diagnostics.some((d) => d.errorType === 'incomplete')).toBe(true);
   });
 
+  it('reports an unterminated string on an interior line as a syntax error', () => {
+    const source = [
+      'function Block() {',
+      '  return (',
+      '    <Stack>',
+      '      <Heading level={2">整机自查清单</Heading>',
+      '      <Text>正文</Text>',
+      '    </Stack>',
+      '  );',
+      '}',
+    ].join('\n');
+    const outcome = compileSource(source, { final: true });
+
+    expect(outcome.status).toBe('error');
+    const diagnostic = outcome.diagnostics.find((d) => d.errorType === 'syntax');
+    expect(diagnostic).toBeDefined();
+    expect(diagnostic!.line).toBe(4);
+    expect(diagnostic!.message).toContain('花括号里多写了引号或漏了 }');
+  });
+
+  it('does not flag valid string literals inside JSX attribute expressions', () => {
+    const source = [
+      'function Block() {',
+      '  const boxFill = (name) => (name === "input" ? "#fff" : "#000");',
+      '  const step = { parts: ["cpu"] };',
+      '  const id = "cpu";',
+      '  return (',
+      '    <Stack>',
+      '      <Rect fill={boxFill("input")} />',
+      '      <Text weight={step.parts.includes(id) ? "semibold" : "normal"}>CPU</Text>',
+      '    </Stack>',
+      '  );',
+      '}',
+    ].join('\n');
+    const outcome = compileSource(source, { final: true });
+
+    expect(outcome.status).toBe('complete');
+    expect(outcome.diagnostics).toEqual([]);
+  });
+
   it('reports an empty final block as an explicit failure, not forever-incomplete', () => {
     const streaming = compileSource('   \n', { final: false });
     expect(streaming.status).toBe('incomplete');
@@ -136,6 +178,92 @@ describe('compileSource', () => {
     );
     expect(outcome.status).toBe('complete');
     expect(outcome.diagnostics).toHaveLength(0);
+  });
+
+  it('never fabricates a zero-arg hook call from a truncated useState(', () => {
+    const prefix = 'function Block() { const [view, setView] = useState(';
+    const outcome = compileSource(prefix);
+    expect(outcome.status).not.toBe('error');
+    expect(outcome.code ?? '').not.toContain('useState()');
+
+    const withView = compileSource(
+      'function Block() { return <Stack><Card /></Stack>; }\nfunction Panel() { const [open, setOpen] = useState(',
+    );
+    expect(withView.status).toBe('partial');
+    expect(withView.code ?? '').not.toContain('useState()');
+  });
+
+  it('does not close a hook call before its argument list is written', () => {
+    const outcome = compileSource(
+      'function Block() { const [view, setView] = useState(initial',
+    );
+    expect(outcome.code ?? '').not.toContain('useState(initial)');
+  });
+
+  it('still compiles a complete hook call normally', () => {
+    const outcome = compileSource(
+      'function Block() { const [view, setView] = useState("拆解视图"); return <Text>{view}</Text>; }',
+    );
+    expect(outcome.status).toBe('complete');
+    expect(outcome.code).toContain('useState("拆解视图")');
+  });
+
+  it('completes an open ternary consequent with : null so its subtree can render early', () => {
+    const outcome = compileSource(
+      'function Block() { return (<Stack>{view === "x" ? (<Grid><Card><CardHeader title="A" /></Card></Grid>',
+    );
+    expect(outcome.status).toBe('partial');
+    expect(outcome.code).toContain('h(Grid');
+    expect(outcome.code).toContain(': null');
+  });
+
+  it('closes nested ternary consequents from inner to outer', () => {
+    const outcome = compileSource(
+      'function Block() { return (<Stack>{a ? (b ? <Text>x</Text>',
+    );
+    expect(outcome.status).toBe('partial');
+    expect(outcome.code?.match(/: null/g)).toHaveLength(2);
+  });
+
+  it('does not treat optional chaining, nullish coalescing, strings, comments or regex as ternaries', () => {
+    const samples = [
+      'function Block() { const x = a?.b ?? c; return (<Stack><Text>{x}</Text>',
+      'function Block() { const q = "a ? b"; return (<Stack><Text>{q}</Text>',
+      'function Block() { // why ?\n return (<Stack><Text>ok</Text>',
+      'function Block() { const re = /a?b/; return (<Stack><Text>{"x"}</Text>',
+    ];
+    for (const prefix of samples) {
+      const outcome = compileSource(prefix);
+      expect(outcome.code ?? '', prefix).not.toContain(': null');
+    }
+  });
+
+  it('does not fabricate call arguments from a dangling expression', () => {
+    const outcome = compileSource(
+      'function Block() { return (<Stack><Card>{format(a +',
+    );
+    expect(outcome.status).not.toBe('error');
+    expect(outcome.code ?? '').not.toContain('format(a)');
+  });
+
+  it('explains how to fix string concatenation inside a JSX attribute', () => {
+    const outcome = compileSource(
+      'function Block() { return <CardHeader title="第 " + step + " 步" />; }',
+    );
+    expect(outcome.status).toBe('error');
+    const diagnostic = outcome.diagnostics.find((d) => d.errorType === 'syntax');
+    expect(diagnostic?.message).toContain('JSX 属性');
+    expect(diagnostic?.message).toContain('{}');
+  });
+
+  it('suggests renaming browser globals used as variable names', () => {
+    const outcome = compileSource(
+      'function Block() { const [history, setHistory] = useState([]); return <Text>{history.length}</Text>; }',
+    );
+    expect(outcome.status).toBe('error');
+    const diagnostic = outcome.diagnostics.find((d) => d.errorType === 'banned-api');
+    expect(diagnostic?.message).toContain('history');
+    expect(diagnostic?.message).toContain('recent');
   });
 });
 

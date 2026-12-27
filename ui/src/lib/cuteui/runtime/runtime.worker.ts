@@ -1,8 +1,17 @@
 import type { JsonValue, SandboxRender, SharedUpdate } from '../protocol';
+import { formatRuntimeError } from './error-message';
 import { SandboxSession } from './sandbox';
 
 export type RuntimeWorkerRequest =
-  | { id: number; type: 'load'; code: string; sourceHash: string; tags: string[] }
+  | { id: number; type: 'warm' }
+  | {
+      id: number;
+      type: 'load';
+      code: string;
+      sourceHash: string;
+      preview?: boolean;
+      tags: string[];
+    }
   | { id: number; type: 'dispatch'; handlerId: string; event: JsonValue; sourceHash: string }
   | { id: number; type: 'applyShared'; updates: SharedUpdate[]; sourceHash: string }
   | { id: number; type: 'snapshot' }
@@ -34,10 +43,17 @@ async function handle(message: RuntimeWorkerRequest): Promise<void> {
       scope.postMessage({ id: message.id, type: 'done' });
       return;
     }
+    if (message.type === 'warm') {
+      await session();
+      scope.postMessage({ id: message.id, type: 'done' });
+      return;
+    }
     const current = await session(message.type === 'load' ? message.tags : undefined);
     if (message.type === 'load') {
       current.declareTags(message.tags);
-      const result = current.load(message.code, message.sourceHash);
+      const result = current.load(message.code, message.sourceHash, {
+        preview: message.preview,
+      });
       scope.postMessage({ id: message.id, type: 'loaded', result });
       return;
     }
@@ -61,7 +77,7 @@ async function handle(message: RuntimeWorkerRequest): Promise<void> {
     scope.postMessage({
       id: message.id,
       type: 'error',
-      message: error instanceof Error ? error.message : String(error),
+      message: formatRuntimeError(error),
     });
   }
 }

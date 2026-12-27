@@ -84,46 +84,70 @@ export default function Home() {
     };
   }, [load, navigate, q, searchParams, to]);
 
+  const dateLine = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "long" }).format(new Date());
+
   return (
     <div className="pb-6">
       <FeedBar base="/" category={category} channel={channel} />
       <ActiveFilters base="/" category={category} channel={channel} tag={tag} />
-      <div className="hs-lg:flex hs-lg:items-center hs-lg:gap-1.5">
-        <h1 className="sr-only hs-lg:not-sr-only hs-lg:text-ui-heading-lg hs-lg:font-semibold hs-lg:leading-[1.3] hs-lg:text-ink">
-          {tag ? `#${tag}` : l("精选", "Top Picks")}
-        </h1>
-        {tag && <TagClear base="/" tag={tag} />}
-      </div>
-      <div className="mb-5 mt-4 hidden items-center justify-between gap-4 hs-lg:flex">
-        <CategoryTabs base="/" category={category} channel={channel} layoutId="home-cat-desk" className="min-w-0" />
-        <SearchField
-          keep={{
-            channel: channel === "all" ? null : channel,
-            category,
-            tag,
-          }}
-        />
+
+      <div className="hidden pb-2 pt-1 hs-lg:block">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-display-md font-semibold leading-tight text-foreground">
+              {tag ? `#${tag}` : l("精选", "Top Picks")}
+            </h1>
+            <p className="mt-2 text-ui-base text-foreground-subtle">
+              {l("为你筛选的 AI 前沿动态 · ", "Curated AI intelligence · ")}
+              {dateLine}
+            </p>
+          </div>
+          <SearchField
+            keep={{
+              channel: channel === "all" ? null : channel,
+              category,
+              tag,
+            }}
+          />
+        </div>
+        <div className="mt-5 flex items-center gap-3">
+          <CategoryTabs base="/" category={category} channel={channel} layoutId="home-cat-desk" className="min-w-0" />
+          {tag && <TagClear base="/" tag={tag} />}
+        </div>
       </div>
 
       {loading && !data ? <PublicLoading label={l("正在加载今日精选…", "Loading today's picks…")} /> : null}
       {error ? <PublicError message={error} onRetry={() => void load()} /> : null}
 
       {!error && data ? (
-        <HomeContent
-          data={data}
-          filters={{ channel, category, tag }}
-          readIds={new Set(read.map((entry) => entry.id))}
-          favoriteIds={new Set(favorites.map((entry) => entry.id))}
-          unreadOnly={unreadOnly}
-          onToggleUnreadOnly={() => setUnreadOnly((value) => !value)}
-          onToggleFavorite={(item) =>
-            toggleFavorite({ id: item.id, title: item.title, sourceName: item.source.name })
-          }
-          onOpen={(item) => markRead(item.id)}
-        />
+        <div className="mt-3 hs-lg:mt-4 hs-side:grid hs-side:grid-cols-[minmax(0,1fr)_300px] hs-side:items-start hs-side:gap-8">
+          <div className="min-w-0">
+            <HomeContent
+              data={data}
+              filters={{ channel, category, tag }}
+              readIds={new Set(read.map((entry) => entry.id))}
+              favoriteIds={new Set(favorites.map((entry) => entry.id))}
+              unreadOnly={unreadOnly}
+              onToggleUnreadOnly={() => setUnreadOnly((value) => !value)}
+              onToggleFavorite={(item) =>
+                toggleFavorite({ id: item.id, title: item.title, sourceName: item.source.name })
+              }
+              onOpen={(item) => markRead(item.id)}
+            />
+          </div>
+          {initialHot(data).length > 0 && (
+            <aside className="sticky top-8 hidden space-y-4 hs-side:block">
+              <HotTopics entries={initialHot(data)} compact />
+            </aside>
+          )}
+        </div>
       ) : null}
     </div>
   );
+}
+
+function initialHot(data: TimelineResponse) {
+  return data.hot ?? [];
 }
 
 export function HomeContent({
@@ -245,9 +269,9 @@ export function HomeContent({
 
   return (
     <>
-      {initial.hot && initial.hot.length > 0 ? <HotTopics entries={initial.hot} /> : null}
+      {initial.hot && initial.hot.length > 0 ? <div className="hs-side:hidden"><HotTopics entries={initial.hot} /></div> : null}
       <div className="relative">
-        <div className={`mb-2 flex justify-end ${grouped.length ? "hs-lg:hidden" : ""}`}>{unreadToggle}</div>
+        {grouped.length === 0 && <div className="mb-2 flex justify-end">{unreadToggle}</div>}
         {grouped.length === 0 && !loadingMore && (
           <div className="hs-lg:hs-card">
             {unreadOnly ? (
@@ -273,7 +297,7 @@ export function HomeContent({
           const isCollapsed = collapsed.includes(day);
           const count = unreadOnly ? dayCards.length : dayCounts[day] ?? dayCards.length;
           return (
-            <section key={day} aria-label={day} className="hs-lg:mb-1">
+            <section key={day} aria-label={day} className="mb-6">
               <DayHeader
                 day={day}
                 today={today}
@@ -286,7 +310,7 @@ export function HomeContent({
                 asideOnPhone={false}
               />
               {!isCollapsed && (
-                <ol className="hs-lg:pt-1">
+                <ol className="space-y-3">
                   {dayCards.map((card) => (
                     <TimelineSlot key={card.key} dataKey={card.key} at={card.anchorAt}>
                       <FeedCard
@@ -309,14 +333,14 @@ export function HomeContent({
         <div ref={sentinel} aria-hidden="true" />
         <div className="flex min-h-[84px] items-center justify-center">
           {loadingMore ? (
-            <span className="anim-fade-in inline-flex items-center gap-2 text-ui-caption-lg text-ink-4">
-              <span className="live-dot text-accent" aria-hidden="true" /> {l("加载中…", "Loading…")}
+            <span className="anim-fade-in inline-flex items-center gap-2 text-ui-sm text-foreground-subtle">
+              <span className="live-dot text-action" aria-hidden="true" /> {l("加载中…", "Loading…")}
             </span>
           ) : loadError ? (
             <button
               type="button"
               onClick={() => void loadMore()}
-              className="anim-fade-in hs-press h-11 rounded-full border border-hot/30 px-4 text-ui-label text-hot hover:bg-hot-soft hs-lg:h-9 hs-touch:h-11"
+              className="anim-fade-in hs-press h-11 rounded-full border border-danger/30/30 px-4 text-ui-caption text-danger hover:bg-danger-soft hs-lg:h-9 hs-touch:h-11"
             >
               {l("加载失败，重试", "Couldn't load. Retry")}
             </button>
@@ -325,14 +349,14 @@ export function HomeContent({
               <button
                 type="button"
                 onClick={() => void loadMore()}
-                className="anim-fade-in hs-press h-11 rounded-full border border-line-strong bg-surface px-5 text-ui-label font-medium text-ink-2 hover:border-ink-4 hover:text-ink hs-lg:h-9 hs-touch:h-11"
+                className="anim-fade-in hs-press h-11 rounded-full border border-line-strong bg-card px-5 text-ui-caption font-normal text-foreground hover:border-line-strong hover:text-foreground hs-lg:h-9 hs-touch:h-11"
               >
                 {l("加载更多", "Load more")}
               </button>
             )
           ) : (
             visibleCards.length > 0 && (
-              <span className="text-ui-caption text-ink-4">{l("已经到底了", "That's everything")}</span>
+              <span className="text-ui-caption text-foreground-subtle">{l("已经到底了", "That's everything")}</span>
             )
           )}
         </div>

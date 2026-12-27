@@ -100,6 +100,13 @@ export function setThemePreference(next: ThemePreference) {
   } catch { /* 隐私模式下仅本次会话生效 */ }
   applyTheme(next, true);
   listeners.forEach((fn) => fn());
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    window.dispatchEvent(new CustomEvent("cute:theme-change", { detail: next }));
+  }
+}
+
+export function getThemePreference(): ThemePreference {
+  return preference;
 }
 
 /**
@@ -113,6 +120,16 @@ export function toggleThemePreference() {
 }
 
 /** 应用启动时调用：落主题 + 系统跟随监听。 */
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("cute:theme-change", ((event: CustomEvent<ThemePreference>) => {
+    if (event.detail && event.detail !== preference) {
+      preference = event.detail;
+      applyTheme(preference, false);
+      listeners.forEach((fn) => fn());
+    }
+  }) as EventListener);
+}
+
 export function initTheme() {
   applyTheme();
   if (!media && typeof window !== "undefined" && typeof window.matchMedia === "function") {

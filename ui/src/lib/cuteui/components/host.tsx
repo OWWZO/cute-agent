@@ -31,16 +31,55 @@ const markerSchema = z.object({
   icon: z.string().optional(),
 });
 
-const MapMarker = defineComponent({
-  name: 'MapMarker',
-  description: '地图点的数据声明；实际渲染由 Map 的 markers 参数负责',
-  props: markerSchema,
-  component: () => null,
-});
+const coordinateSchema = z.object({ lat: z.number(), lng: z.number() });
+
+const MAP_COLOR_TOKENS: Record<string, string> = {
+  info: '--iui-info',
+  success: '--iui-success',
+  warning: '--iui-warning',
+  danger: '--iui-danger',
+  purple: '--iui-purple',
+  pink: '--iui-pink',
+};
+
+function resolveMapColor(
+  value: string | undefined,
+  element: HTMLElement | null,
+  fallback: string,
+): string {
+  const token = value ? MAP_COLOR_TOKENS[value] : undefined;
+  if (token && element) {
+    const resolved = getComputedStyle(element).getPropertyValue(token).trim();
+    if (resolved) return resolved;
+  }
+  return value ?? fallback;
+}
 
 const mapProps = z.object({
   markers: z.array(markerSchema),
   height: z.number().optional(),
+  heatPoints: z
+    .array(z.object({ lat: z.number(), lng: z.number(), weight: z.number().optional() }))
+    .optional(),
+  routes: z
+    .array(
+      z.object({
+        points: z.array(coordinateSchema),
+        color: z.string().optional(),
+        width: z.number().optional(),
+      }),
+    )
+    .optional(),
+  regions: z
+    .array(
+      z.object({
+        id: z.string().optional(),
+        label: z.string().optional(),
+        points: z.array(coordinateSchema),
+        color: z.string().optional(),
+      }),
+    )
+    .optional(),
 });
 
 function MapView({
@@ -67,7 +106,14 @@ function MapView({
       Math.abs(marker.lng) <= 180,
   );
   const signature = JSON.stringify(places.map((p) => [p.label, p.lat, p.lng, p.icon]));
+  const overlaySignature = JSON.stringify([
+    props.heatPoints ?? [],
+    props.routes ?? [],
+    props.regions ?? [],
+  ]);
   const darkRef = useRef(dark);
+  const onRef = useRef(on);
+  onRef.current = on;
 
   useEffect(() => {
     let active = true;
@@ -172,6 +218,136 @@ function MapView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lib, ready, signature]);
 
+  useEffect(() => {
+    if (!lib || !ready || !map.current) return undefined;
+    const instance = map.current;
+    const layers = ['cute-region-fill', 'cute-region-line', 'cute-route-line', 'cute-heat'];
+    for (const layer of layers) {
+      if (instance.getLayer(layer)) instance.removeLayer(layer);
+    }
+    for (const source of ['cute-regions', 'cute-routes', 'cute-heat']) {
+      if (instance.getSource(source)) instance.removeSource(source);
+    }
+    const accent = resolveMapColor('info', container.current, 'black');
+
+    const regions = props.regions ?? [];
+    if (regions.length > 0) {
+      instance.addSource('cute-regions', {
+        type: 'geojson',
+        data: {
+          type: 'FeatureCollection',
+          features: regions
+            .filter((region) => region.points.length >= 3)
+            .map((region, index) => ({
+              type: 'Feature',
+              properties: {
+                id: region.id ?? `region-${index}`,
+                label: region.label ?? '',
+                color: resolveMapColor(region.color, container.current, accent),
+              },
+              geometry: {
+                type: 'Polygon',
+                coordinates: [[...region.points.map((point) => [point.lng, point.lat]), [region.points[0].lng, region.points[0].lat]]],
+              },
+            })),
+        },
+      });
+      instance.addLayer({
+        id: 'cute-region-fill',
+        type: 'fill',
+        source: 'cute-regions',
+        paint: { 'fill-color': ['coalesce', ['get', 'color'], accent], 'fill-opacity': 0.18 },
+      });
+      instance.addLayer({
+        id: 'cute-region-line',
+        type: 'line',
+        source: 'cute-regions',
+        paint: { 'line-color': ['coalesce', ['get', 'color'], accent], 'line-width': 2 },
+      });
+    }
+
+    const routes = props.routes ?? [];
+    if (routes.length > 0) {
+      instance.addSource('cute-routes', {
+        type: 'geojson',
+        data: {
+          type: 'FeatureCollection',
+          features: routes
+            .filter((route) => route.points.length >= 2)
+            .map((route, index) => ({
+              type: 'Feature',
+              properties: {
+                index,
+                color: resolveMapColor(route.color, container.current, accent),
+                width: route.width ?? 3,
+              },
+              geometry: {
+                type: 'LineString',
+                coordinates: route.points.map((point) => [point.lng, point.lat]),
+              },
+            })),
+        },
+      });
+      instance.addLayer({
+        id: 'cute-route-line',
+        type: 'line',
+        source: 'cute-routes',
+        paint: {
+          'line-color': ['coalesce', ['get', 'color'], accent],
+          'line-width': ['coalesce', ['get', 'width'], 3],
+          'line-opacity': 0.9,
+        },
+      });
+    }
+
+    const heatPoints = props.heatPoints ?? [];
+    if (heatPoints.length > 0) {
+      instance.addSource('cute-heat', {
+        type: 'geojson',
+        data: {
+          type: 'FeatureCollection',
+          features: heatPoints.map((point) => ({
+            type: 'Feature',
+            properties: { weight: Math.max(0, Math.min(1, point.weight ?? 0.6)) },
+            geometry: { type: 'Point', coordinates: [point.lng, point.lat] },
+          })),
+        },
+      });
+      instance.addLayer({
+        id: 'cute-heat',
+        type: 'heatmap',
+        source: 'cute-heat',
+        paint: {
+          'heatmap-weight': ['coalesce', ['get', 'weight'], 0.6],
+          'heatmap-radius': ['interpolate', ['linear'], ['zoom'], 0, 8, 12, 28],
+          'heatmap-opacity': 0.72,
+        },
+      });
+    }
+
+    const onRegionClick = (event: { features?: Array<{ properties?: Record<string, unknown> }> }) => {
+      const properties = event.features?.[0]?.properties;
+      if (properties) {
+        onRef.current('onRegionClick', {
+          id: String(properties.id ?? ''),
+          label: String(properties.label ?? ''),
+        });
+      }
+    };
+    const onRouteClick = (event: { features?: Array<{ properties?: Record<string, unknown> }> }) => {
+      const properties = event.features?.[0]?.properties;
+      if (properties) {
+        onRef.current('onRouteClick', { index: Number(properties.index ?? 0) });
+      }
+    };
+    if (regions.length > 0) instance.on('click', 'cute-region-fill', onRegionClick as never);
+    if (routes.length > 0) instance.on('click', 'cute-route-line', onRouteClick as never);
+    return () => {
+      if (instance.getLayer('cute-region-fill')) instance.off('click', 'cute-region-fill', onRegionClick as never);
+      if (instance.getLayer('cute-route-line')) instance.off('click', 'cute-route-line', onRouteClick as never);
+    };
+  }, [lib, ready, overlaySignature]);
+
   return (
     <div ref={container} className="iui-map" style={{ height }} role="region" aria-label="地图">
       <div ref={surface} className="iui-map-surface" />
@@ -183,9 +359,10 @@ function MapView({
 /** 变量名不用 Map：会遮蔽全局 Map 构造器，让下方的 new Map<string, Marker>() 失效。 */
 const MapComponent = defineComponent({
   name: 'Map',
-  description: '街景地图；markers 为 {label,lat,lng,category?,icon?} 数组，点击地点触发 onSelect({ label })',
+  description:
+    '街景地图；markers 为 {label,lat,lng,category?,icon?}，heatPoints 为热力点，routes 为路径，regions 为多边形区域；点击地点触发 onSelect，点击区域触发 onRegionClick，点击路径触发 onRouteClick',
   props: mapProps,
-  events: ['onSelect'],
+  events: ['onSelect', 'onRegionClick', 'onRouteClick'],
   component: ({ props, on }) => <MapView props={props} on={on} />,
 });
 
@@ -199,20 +376,29 @@ function HtmlViewView({
   props,
 }: ComponentView<z.infer<typeof htmlViewProps>>) {
   const height = Math.min(2400, Math.max(80, props.height ?? 360));
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const srcDoc = useMemo(
     () =>
       `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: blob: https:; script-src 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com"><style>html,body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color-scheme:light dark}</style>${props.html}`,
     [props.html],
   );
+  const loaded = loadedSrc === srcDoc;
   return (
-    <div className="iui-html-view" style={{ height }}>
+    <div className="iui-html-view iui-html-view-cute" style={{ height }}>
       <iframe
+        className={loaded ? 'is-loaded' : undefined}
         title={props.title ?? '内嵌页面'}
         sandbox="allow-scripts"
         srcDoc={srcDoc}
         referrerPolicy="no-referrer"
         loading="lazy"
+        onLoad={() => setLoadedSrc(srcDoc)}
       />
+      {!loaded ? (
+        <div className="iui-html-view-wait iui-html-view-loading" role="status">
+          正在载入内嵌页面…
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -351,7 +537,6 @@ const Celebration = defineComponent({
 
 export const hostComponents: RegisteredComponent[] = [
   MapComponent,
-  MapMarker,
   HtmlView,
   Timer,
   Celebration,

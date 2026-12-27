@@ -19,8 +19,8 @@ const BADGES: Record<string, { zh: string; en: string; tone: "hot" | "accent" | 
   rising: { zh: "发酵中", en: "Heating up", tone: "amber", hintZh: "讨论仍在增加", hintEn: "Discussion is still growing" },
 };
 
-const RANK_COLOR = ["text-rank-1", "text-rank-2", "text-rank-3"];
-const rankColor = (rank: number) => RANK_COLOR[rank - 1] ?? "text-rank-rest";
+const RANK_COLOR = ["text-action", "text-foreground", "text-foreground"];
+const rankColor = (rank: number) => RANK_COLOR[rank - 1] ?? "text-foreground-subtle";
 const pad = (rank: number) => String(rank).padStart(2, "0");
 
 /** "某媒体、某账号 等 4 个来源 · 7 位参与者". */
@@ -29,7 +29,7 @@ function Voices({ e }: { e: HotEntry }) {
   const names = e.sourceNames.slice(0, 2);
   const others = e.sourceCount - names.length;
   return (
-    <span className="min-w-0 text-ui-caption-lg leading-snug text-ink-4">
+    <span className="min-w-0 text-ui-sm leading-snug text-foreground-subtle">
       <span className="whitespace-nowrap">
         {english ? (
           names.length === 0 ? (
@@ -38,21 +38,21 @@ function Voices({ e }: { e: HotEntry }) {
             </>
           ) : others > 0 ? (
             <>
-              <span className="text-ink-3">{names.join(", ")}</span> and {others} more
+              <span className="text-foreground-subtle">{names.join(", ")}</span> and {others} more
             </>
           ) : (
             <>
-              Covered by <span className="text-ink-3">{names.join(" and ")}</span>
+              Covered by <span className="text-foreground-subtle">{names.join(" and ")}</span>
             </>
           )
         ) : (
           <>
-            {names.length > 0 && <span className="text-ink-3">{names.join("、")}</span>}
+            {names.length > 0 && <span className="text-foreground-subtle">{names.join("、")}</span>}
             {e.sourceCount > names.length ? ` 等 ${e.sourceCount} 个来源` : names.length ? " 报道" : `${e.sourceCount} 个来源`}
           </>
         )}
       </span>
-      <span className="mx-1.5 text-line-strong">·</span>
+      <span className="mx-1.5 text-foreground-subtlest">·</span>
       <span className="whitespace-nowrap">
         <span className="num">{formatCount(e.participantCount, english)}</span>
         {l(" 位参与者", e.participantCount === 1 ? " participant" : " participants")}
@@ -100,12 +100,12 @@ function HeatPanel({ e }: { e: HotEntry }) {
   const peak = Math.max(...seen);
   const peakAt = e.spark.findIndex((v) => v === peak);
   return (
-    <div className="order-first flex aspect-[2/1] flex-col rounded-panel bg-accent-softer p-4 ring-1 ring-inset ring-line-soft xl:order-none xl:aspect-[16/10] hs-dark:bg-accent-soft">
-      <div className="flex items-baseline justify-between text-ui-caption-md text-ink-4">
-        <span className="font-semibold text-ink-3">{l("24 小时热度", "24-hour heat")}</span>
+    <div className="order-first flex aspect-[2/1] flex-col rounded-xl bg-action-soft/60 p-4 border border-line/60 xl:order-none xl:aspect-[16/10] dark:bg-action-soft">
+      <div className="flex items-baseline justify-between text-ui-xs text-foreground-subtle">
+        <span className="font-semibold text-foreground-subtle">{l("24 小时热度", "24-hour heat")}</span>
         <span>
           {l("峰值 ", "Peak ")}
-          <span className="mono text-ink-2">{formatCount(Math.round(peak), english)}</span>
+          <span className="mono text-foreground">{formatCount(Math.round(peak), english)}</span>
           {peakAt >= 0 && (
             <span>
               {" · "}
@@ -117,7 +117,7 @@ function HeatPanel({ e }: { e: HotEntry }) {
         </span>
       </div>
       <Sparkline values={e.spark} className="mt-3 min-h-0 w-full flex-1" />
-      <div className="mt-2 flex justify-between text-ui-caption-sm text-ink-4">
+      <div className="mt-2 flex justify-between text-ui-xs text-foreground-subtle">
         <span>{l("24 小时前", "24h ago")}</span>
         <span>{l("现在", "Now")}</span>
       </div>
@@ -132,19 +132,19 @@ function Lead({ e }: { e: HotEntry }) {
   return (
     <article className="hs-card hs-card-hover group relative flex flex-col overflow-hidden p-5 hs-sm:p-6">
       <div className="flex items-center gap-2.5">
-        <span className={`mono text-ui-caption font-bold tracking-[0.16em] ${rankColor(e.rank)}`}>NO.{pad(e.rank)}</span>
+        <span className={`mono text-ui-caption font-bold tracking-normal ${rankColor(e.rank)}`}>NO.{pad(e.rank)}</span>
         <Badges e={e} />
         <Delta trend={e.trend} pct={e.trendPct} className="ml-auto" />
       </div>
       <div className={`mt-4 grid gap-5 ${e.cover || panel ? "xl:grid-cols-[minmax(0,1fr)_minmax(0,0.72fr)] xl:gap-7" : ""}`}>
         <div className="min-w-0">
-          <h2 className="text-ui-heading-plus font-bold leading-[1.4] tracking-[-0.01em] text-ink hs-sm:text-ui-heading-lg-md hs-lg:text-ui-title-1 hs-lg:leading-[1.38]">
-            <StoryLink e={e} className="group-hover:text-accent" />
+          <h2 className="text-ui-xl font-bold leading-[1.4] tracking-[-0.01em] text-foreground hs-sm:text-display-sm hs-lg:text-display-sm hs-lg:leading-[1.38]">
+            <StoryLink e={e} className="group-hover:text-action" />
           </h2>
-          {e.summary && <p className="mt-3 line-clamp-3 text-ui-body-sm leading-[1.75] text-ink-3">{e.summary}</p>}
+          {e.summary && <p className="mt-3 line-clamp-3 text-ui-base leading-[1.75] text-foreground-subtle">{e.summary}</p>}
         </div>
         {e.cover ? (
-          <div className="hs-well order-first overflow-hidden rounded-panel xl:order-none">
+          <div className="hs-well order-first overflow-hidden rounded-xl xl:order-none">
             <img
               src={e.cover.url}
               width={e.cover.width ?? undefined}
@@ -163,8 +163,8 @@ function Lead({ e }: { e: HotEntry }) {
       <div className="mt-auto flex flex-wrap items-end gap-x-6 gap-y-4 pt-5">
         <div className="min-w-0 flex-[1_1_18rem] space-y-2.5">
           {e.latest && (
-            <p className="line-clamp-2 text-ui-label leading-[1.7] text-ink-2">
-              <span className="mr-2 text-ui-caption font-semibold text-accent">{l("最新进展", "Latest update")}</span>
+            <p className="line-clamp-2 text-ui-caption leading-[1.7] text-foreground">
+              <span className="mr-2 text-ui-caption font-semibold text-action">{l("最新进展", "Latest update")}</span>
               {e.latest}
             </p>
           )}
@@ -176,10 +176,10 @@ function Lead({ e }: { e: HotEntry }) {
         <div className="flex w-full shrink-0 items-end justify-between gap-5 hs-sm:ml-auto hs-sm:w-auto hs-sm:justify-end">
           {!panel && <Sparkline values={e.spark} className="h-10 w-[140px]" />}
           <div className="text-right">
-            <div className="mono text-ui-display-1 font-semibold leading-none tracking-[-0.03em] text-ink">
+            <div className="mono text-display-md font-semibold leading-none  text-foreground">
               {formatCount(Math.round(e.heat), english)}
             </div>
-            <div className="mt-1 text-ui-caption-md text-ink-4">{l("热度指数", "Heat index")}</div>
+            <div className="mt-1 text-ui-xs text-foreground-subtle">{l("热度指数", "Heat index")}</div>
           </div>
         </div>
       </div>
@@ -197,14 +197,14 @@ function Runner({ e }: { e: HotEntry }) {
         <Badges e={e} />
         <Delta trend={e.trend} pct={e.trendPct} className="ml-auto" />
       </div>
-      <h2 className="mt-2.5 line-clamp-2 text-ui-body-lg font-[650] leading-[1.5] text-ink">
-        <StoryLink e={e} className="group-hover:text-accent" />
+      <h2 className="mt-2.5 line-clamp-2 text-ui-lg font-[650] leading-[1.5] text-foreground">
+        <StoryLink e={e} className="group-hover:text-action" />
       </h2>
-      {e.summary && <p className="mt-1.5 line-clamp-2 text-ui-label leading-[1.7] text-ink-3 hs-lg:line-clamp-1">{e.summary}</p>}
+      {e.summary && <p className="mt-1.5 line-clamp-2 text-ui-caption leading-[1.7] text-foreground-subtle hs-lg:line-clamp-1">{e.summary}</p>}
       <div className="mt-auto flex flex-wrap items-end justify-between gap-x-4 gap-y-2 pt-3">
         <div className="flex min-w-0 flex-col gap-1.5">
           <Faces participants={e.participants} total={e.participantCount} size={20} />
-          <span className="text-ui-caption text-ink-4">
+          <span className="text-ui-caption text-foreground-subtle">
             <span className="whitespace-nowrap">
               <span className="num">{e.sourceCount}</span>
               {l(" 个来源", e.sourceCount === 1 ? " source" : " sources")}
@@ -218,7 +218,7 @@ function Runner({ e }: { e: HotEntry }) {
         </div>
         <div className="ml-auto flex items-end gap-3">
           <Sparkline values={e.spark} className="h-7 w-[92px]" />
-          <span className="mono text-ui-heading-lg font-semibold leading-none tracking-[-0.02em] text-ink">
+          <span className="mono text-display-sm font-semibold leading-none  text-foreground">
             {formatCount(Math.round(e.heat), english)}
           </span>
         </div>
@@ -231,31 +231,31 @@ function Runner({ e }: { e: HotEntry }) {
 function Row({ e }: { e: HotEntry }) {
   const { l, english } = useHotspotShell();
   return (
-    <li className="group relative grid grid-cols-[30px_minmax(0,1fr)] items-start gap-x-3 px-4 py-3 transition-colors hover:bg-bg-sunk/70 hs-sm:px-5 hs-wide:grid-cols-[44px_minmax(0,1fr)_auto_104px_76px] hs-wide:items-center hs-wide:gap-x-6 hs-wide:px-6 hs-wide:py-3.5 hs-dark:hover:bg-bg-muted/40">
+    <li className="group relative grid grid-cols-[30px_minmax(0,1fr)] items-start gap-x-3 px-4 py-3 transition-colors hover:bg-surface-sunken/70 hs-sm:px-5 hs-wide:grid-cols-[44px_minmax(0,1fr)_auto_104px_76px] hs-wide:items-center hs-wide:gap-x-6 hs-wide:px-6 hs-wide:py-3.5 dark:hover:bg-fill-2">
       <span
-        className={`mono text-ui-body-lg font-semibold leading-[24px] hs-wide:text-ui-subheading-sm ${rankColor(e.rank)}`}
+        className={`mono text-ui-lg font-semibold leading-[24px] hs-wide:text-ui-lg ${rankColor(e.rank)}`}
         aria-label={l(`热度排名第 ${e.rank} 位`, `No. ${e.rank} by heat`)}
       >
         {pad(e.rank)}
       </span>
       <div className="min-w-0">
-        <h3 className="text-ui-body font-[650] leading-[1.55] text-ink">
-          <StoryLink e={e} className="group-hover:text-accent" />
+        <h3 className="text-ui-lg font-[650] leading-[1.55] text-foreground">
+          <StoryLink e={e} className="group-hover:text-action" />
           {e.badges.some((b) => BADGES[b]) && (
             <span className="ml-2 inline-flex translate-y-[-2px] gap-1 align-middle">
               <Badges e={e} />
             </span>
           )}
         </h3>
-        {e.summary && <p className="mt-0.5 line-clamp-2 text-ui-label leading-[1.65] text-ink-4 hs-wide:line-clamp-1">{e.summary}</p>}
+        {e.summary && <p className="mt-0.5 line-clamp-2 text-ui-caption leading-[1.65] text-foreground-subtle hs-wide:line-clamp-1">{e.summary}</p>}
         <div className="mt-2 flex items-center gap-2.5 hs-wide:hidden">
           <Faces participants={e.participants} total={e.participantCount} size={20} />
-          <span className="text-ui-caption text-ink-4">
+          <span className="text-ui-caption text-foreground-subtle">
             <span className="num">{e.sourceCount}</span>
             {l(" 个来源", e.sourceCount === 1 ? " source" : " sources")}
           </span>
           <span className="ml-auto flex items-center gap-2">
-            <span className="mono text-ui-subheading-sm font-semibold leading-none text-ink">
+            <span className="mono text-ui-lg font-semibold leading-none text-foreground">
               {formatCount(Math.round(e.heat), english)}
             </span>
             <Delta trend={e.trend} pct={e.trendPct} />
@@ -267,7 +267,7 @@ function Row({ e }: { e: HotEntry }) {
       </div>
       <Sparkline values={e.spark} className="hidden h-7 w-[104px] hs-wide:block" />
       <div className="hidden flex-col items-end gap-1 hs-wide:flex">
-        <span className="mono text-ui-heading font-semibold leading-none tracking-[-0.02em] text-ink">
+        <span className="mono text-ui-xl font-semibold leading-none  text-foreground">
           {formatCount(Math.round(e.heat), english)}
         </span>
         <Delta trend={e.trend} pct={e.trendPct} />
@@ -313,7 +313,7 @@ function HotSkeleton() {
           </div>
         ))}
       </section>
-      <div className="hs-card mt-6 divide-y divide-line-soft overflow-hidden hs-lg:mt-7">
+      <div className="hs-card mt-6 divide-y divide-line/60 overflow-hidden hs-lg:mt-7">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="flex items-center gap-4 px-5 py-4">
             <div className="skeleton h-6 w-8" />
@@ -377,7 +377,7 @@ export default function Hot() {
           <button
             type="button"
             onClick={showMethod}
-            className="flex h-11 items-center gap-1 px-3 text-ui-body-sm text-accent active:opacity-50"
+            className="flex h-11 items-center gap-1 px-3 text-ui-base text-action active:opacity-50"
           >
             <IconInfo size={17} />
             {l(" 怎么算", " How it works")}
@@ -386,17 +386,17 @@ export default function Hot() {
       />
       <header className="pb-3 pt-0.5 hs-lg:flex hs-lg:flex-wrap hs-lg:items-end hs-lg:justify-between hs-lg:gap-x-6 hs-lg:gap-y-2 hs-lg:pb-5 hs-lg:pt-1">
         <div>
-          <div className="hidden items-center gap-2 text-ui-caption font-semibold tracking-[0.08em] text-hot hs-lg:flex">
+          <div className="hidden items-center gap-2 text-ui-caption font-semibold tracking-[0.08em] text-danger hs-lg:flex">
             <span className="live-dot" aria-hidden="true" />
             {l("实时热度", "Live")}
           </div>
           <h1
             data-page-title=""
-            className="text-ui-title-5 font-bold leading-[1.25] tracking-[-0.01em] text-ink hs-lg:mt-1.5 hs-lg:text-ui-title-2 hs-lg:leading-[1.3]"
+            className="text-display-md font-bold leading-[1.25] tracking-[-0.01em] text-foreground hs-lg:mt-1.5 hs-lg:text-display-sm hs-lg:leading-[1.3]"
           >
             {l("热点榜", "Trending in AI")}
           </h1>
-          <p className="mt-1 text-ui-caption-lg leading-relaxed text-ink-4 hs-lg:mt-1.5 hs-lg:text-ui-label-lg hs-lg:text-ink-3">
+          <p className="mt-1 text-ui-sm leading-relaxed text-foreground-subtle hs-lg:mt-1.5 hs-lg:text-ui-caption hs-lg:text-foreground-subtle">
             {english
               ? `The ${count} most-discussed AI ${count === 1 ? "story" : "stories"} of the last ${hot?.windowHours ?? 48} hours`
               : `过去 ${hot?.windowHours ?? 48} 小时，AI 圈讨论最多的 ${count} 件事`}
@@ -417,7 +417,7 @@ export default function Hot() {
           </p>
         </div>
         {hot?.computedAt && (
-          <p className="hidden text-ui-caption text-ink-4 hs-lg:block">
+          <p className="hidden text-ui-caption text-foreground-subtle hs-lg:block">
             {english ? (
               <>
                 Updated <span className="num">{monthDayTime(hot.computedAt, true)}</span> GMT+8 · Ranked by heat
@@ -434,7 +434,7 @@ export default function Hot() {
       {loading && !hot ? (
         <HotSkeleton />
       ) : error && !hot ? (
-        <div className="hs-card rounded-sheet">
+        <div className="hs-card rounded-xl">
           <EmptyState
             title={l("热点榜加载失败", "Couldn't load trending stories")}
             action={
@@ -447,7 +447,7 @@ export default function Hot() {
           </EmptyState>
         </div>
       ) : !lead ? (
-        <div className="hs-card rounded-sheet">
+        <div className="hs-card rounded-xl">
           <EmptyState title={l("暂时没有热点", "Nothing trending right now")}>
             {l("还没有足够多来源共同讨论的事件。", "No story is being discussed by enough sources yet.")}
           </EmptyState>
@@ -468,17 +468,17 @@ export default function Hot() {
           {others.length > 0 && (
             <section aria-label={l("其余热点", "More trending stories")} className="mt-6 hs-lg:mt-7">
               <div className="mb-3 flex items-baseline justify-between px-1">
-                <h2 className="text-ui-body font-semibold text-ink">
+                <h2 className="text-ui-lg font-semibold text-foreground">
                   {l("继续看 ", "Also trending ")}
-                  <span className="num font-normal text-ink-4">
+                  <span className="num font-normal text-foreground-subtle">
                     No.{pad(others[0]!.rank)}–{pad(others[others.length - 1]!.rank)}
                   </span>
                 </h2>
-                <span className="hidden text-ui-caption text-ink-4 hs-wide:block">
+                <span className="hidden text-ui-caption text-foreground-subtle hs-wide:block">
                   {l("参与者 · 24 小时走势 · 热度指数", "Participants · 24-hour trend · Heat index")}
                 </span>
               </div>
-              <ol className="hs-card divide-y divide-line-soft overflow-hidden">
+              <ol className="hs-card divide-y divide-line/60 overflow-hidden">
                 {others.map((e) => (
                   <Row key={e.story.publicId} e={e} />
                 ))}
@@ -488,8 +488,8 @@ export default function Hot() {
         </>
       )}
 
-      <details id="hot-method" className="disclosure group/method mt-8 scroll-mt-[calc(var(--bar-h)+16px)] text-ui-caption text-ink-4">
-        <summary className="flex items-center gap-1.5 py-1 transition-colors hover:text-ink-2">
+      <details id="hot-method" className="disclosure group/method mt-8 scroll-mt-[calc(var(--bar-h)+16px)] text-ui-caption text-foreground-subtle">
+        <summary className="flex items-center gap-1.5 py-1 transition-colors hover:text-foreground">
           <IconInfo size={15} />
           {l("热度是怎么算的？", "How is heat calculated?")}
           <span className="ml-auto inline-flex items-center gap-0.5">
@@ -498,7 +498,7 @@ export default function Hot() {
             <IconChevronDown size={13} className="hs-turn group-open/method:rotate-180" />
           </span>
         </summary>
-        <div className="max-w-[760px] space-y-2 pb-2 pl-[21px] pt-2 leading-[1.75] text-ink-3">
+        <div className="max-w-[760px] space-y-2 pb-2 pl-[21px] pt-2 leading-[1.75] text-foreground-subtle">
           <p>
             {l(
               "热度看的是有多少账号和机构在讨论同一件事：同一家重复发只算一次，越近的讨论分量越重，每过 24 小时减半。它反映讨论有多热闹，不代表报道质量。",

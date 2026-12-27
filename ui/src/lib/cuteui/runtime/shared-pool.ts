@@ -1,6 +1,6 @@
 import { BlockRuntimePool } from './block-runtime';
 import { createWorkerBlockTransport } from './worker-transport';
-import { CUTE_UI_TAGS } from '../component-registry';
+import { CUTE_UI_RENDER_TAGS } from '../component-registry';
 
 let sharedPool: BlockRuntimePool | null = null;
 
@@ -8,7 +8,7 @@ let sharedPool: BlockRuntimePool | null = null;
 export function getSharedRuntimePool(): BlockRuntimePool {
   if (!sharedPool) {
     sharedPool = new BlockRuntimePool(
-      () => createWorkerBlockTransport(CUTE_UI_TAGS),
+      () => createWorkerBlockTransport(CUTE_UI_RENDER_TAGS),
       6,
     );
   }

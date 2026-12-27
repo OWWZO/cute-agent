@@ -345,6 +345,13 @@ export const ConversationTurnView = memo(function ConversationTurnView({
   // 思考行可能暂时排在终答之后，若因此不抽结论区，整轮会退化成
   // 正文在上、思考在下。抽走后过程区过滤该行，不会重复渲染。
   const finalRow = conclusionRow;
+  const tail = unit.rows.at(-1);
+  const liveInterface =
+    !conclusionRow && (unit.status === "RUNNING" || replayMode) &&
+    tail?.kind === "assistantText" && assistantTextOf(tail)?.includes("```cute-ui")
+      ? tail
+      : undefined;
+  const answerRow = finalRow ?? liveInterface;
   const notice = outcomeNotice(unit, conclusionRow);
   const turnFailed = unit.outcome === "failed" || unit.status === "FAILED";
   const showConclusion =
@@ -355,8 +362,8 @@ export const ConversationTurnView = memo(function ConversationTurnView({
       (Boolean(notice) || turnFailed)
     );
   const processRows = useMemo(
-    () => (finalRow ? unit.rows.filter((row) => row !== finalRow) : unit.rows),
-    [finalRow, unit.rows]
+    () => (answerRow ? unit.rows.filter((row) => row !== answerRow) : unit.rows),
+    [answerRow, unit.rows]
   );
   const blocks = useMemo(() => buildRenderBlocks(processRows), [processRows]);
   const workSegments = unit.workSegments ?? [];
@@ -477,8 +484,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
             ? "RUNNING"
             : "SUCCESS";
   const conclusionStreaming =
-    replayLoading ||
-    (streamingActive && turnRunning);
+    replayLoading || (streamingActive && turnRunning);
   // live tail memo 隔离（动效批次 A，问题 1 低风险项）：阶段文案与
   // 最近活动时间只随行集合变化重算，不在每次增量渲染时重扫全行；
   // 终答产物键同理，避免 ConclusionSection 的 memo 被新数组打穿。
@@ -714,15 +720,16 @@ export const ConversationTurnView = memo(function ConversationTurnView({
           </CollapsibleContent>
         </Collapsible>
       ) : null}
-      {finalRow && showConclusion ? (
-        <div className="timeline-segment-enter mt-3 w-full">
+      {answerRow && (liveInterface || showConclusion) ? (
+        <div key={answerRow.assistantResponseId ?? answerRow.rowId} className="timeline-segment-enter mt-3 w-full">
           <ConclusionSection
             content={stripSummaryArtifactSection(
-              text(finalRow.payload?.text)
+              text(answerRow.payload?.text)
             )}
-            streaming={conclusionStreaming}
+            streaming={Boolean(liveInterface) || conclusionStreaming}
             sessionId={sessionId}
-            messageId={finalRow.assistantResponseId ?? finalRow.rowId}
+            messageId={answerRow.assistantResponseId ?? answerRow.rowId}
+            repairId={answerRow.runId || answerRow.assistantResponseId || answerRow.rowId}
             artifactKeys={finalArtifactKeys}
             changeFile={onChangeFile}
             sessionArtifactFiles={sessionArtifactFiles}

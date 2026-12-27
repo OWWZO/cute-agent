@@ -44,7 +44,18 @@ export function createWorkerBlockTransport(tags: string[]): BlockTransport {
   };
 
   return {
-    load: (code, sourceHash) => loaded({ type: 'load', code, sourceHash, tags }),
+    async warm() {
+      const response = await call({ type: 'warm' });
+      if (response.type === 'error') throw new Error(response.message);
+    },
+    load: (code, sourceHash, options) =>
+      loaded({
+        type: 'load',
+        code,
+        sourceHash,
+        preview: options?.preview ?? false,
+        tags,
+      }),
     dispatch: (handlerId, event: JsonValue, sourceHash) =>
       loaded({ type: 'dispatch', handlerId, event, sourceHash }),
     applyShared: (updates, sourceHash) => loaded({ type: 'applyShared', updates, sourceHash }),

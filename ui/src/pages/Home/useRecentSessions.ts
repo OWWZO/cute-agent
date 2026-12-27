@@ -4,7 +4,11 @@ import {
   conversationHistoryApi,
   type ConversationSessionItem,
 } from "@/services/agentConversation";
-import { subscribeSessionsIndexChanged } from "@/conversation/data/conversationProjectionSync";
+import {
+  subscribeSessionStatusChanged,
+  subscribeSessionsIndexChanged,
+} from "@/conversation/data/conversationProjectionSync";
+import { preserveTerminalSessionStatus } from "./homeState";
 
 const RECENT_SESSION_PAGE_SIZE = 10;
 const SEARCH_RESULT_LIMIT = 100;
@@ -66,7 +70,15 @@ export function useRecentSessions() {
         if (requestVersion !== requestVersionRef.current) {
           return sessionsRef.current;
         }
-        const nextSessions = page?.sessions || [];
+        const previousById = new Map(
+          sessionsRef.current.map((session) => [session.sessionId, session])
+        );
+        const nextSessions = (page?.sessions || []).map((session) =>
+          preserveTerminalSessionStatus(
+            previousById.get(session.sessionId),
+            session
+          )
+        );
         applySessionPage(page, nextSessions);
         setRecentSessionsError(null);
         return nextSessions;
@@ -279,6 +291,26 @@ export function useRecentSessions() {
     scheduleSearch(trimmed);
   }, [scheduleSearch]);
 
+  const applySessionStatus = useCallback((sessionId: string, status: string) => {
+    const patch = (items: ConversationSessionItem[]) => {
+      let changed = false;
+      const next = items.map((item) => {
+        if (item.sessionId !== sessionId || item.status === status) {
+          return item;
+        }
+        changed = true;
+        return { ...item, status };
+      });
+      return changed ? next : items;
+    };
+    const nextSessions = patch(sessionsRef.current);
+    if (nextSessions !== sessionsRef.current) {
+      sessionsRef.current = nextSessions;
+      setRecentSessions(nextSessions);
+    }
+    setSearchResults((previous) => (previous ? patch(previous) : previous));
+  }, []);
+
   /**
    * 其它标签页新建会话或推进运行态时，只重取一次权威列表。
    * 不接收目录内容，因此不会出现两个标签页各自拼一份摘要的漂移。
@@ -303,6 +335,11 @@ export function useRecentSessions() {
       }, INDEX_REFRESH_DEBOUNCE_MS);
     });
   }, [refreshRecentSessions, scheduleSearch]);
+
+  useEffect(
+    () => subscribeSessionStatusChanged(applySessionStatus),
+    [applySessionStatus]
+  );
 
   useEffect(() => {
     return () => {

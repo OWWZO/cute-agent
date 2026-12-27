@@ -19,6 +19,7 @@ export interface CompileSchedulerOptions {
 
 interface Waiter {
   source: string;
+  final: boolean;
   resolve: (outcome: CompileOutcome) => void;
 }
 
@@ -29,6 +30,8 @@ interface BlockState {
   lastClosedSignature: number;
   timer: number | null;
   inFlight: boolean;
+  inFlightSource: string | null;
+  inFlightFinal: boolean;
   waiters: Waiter[];
 }
 
@@ -40,7 +43,7 @@ export function closedSignature(source: string): number {
 
 /**
  * 编译调度：不逐 token 编译。
- * 只有出现新的闭合节点、或距上次编译已过 100ms、或流式结束（final）才真正发编译。
+ * 只有出现新的闭合节点、或距上次编译已过 30ms、或流式结束（final）才真正发编译。
  */
 export class CompileScheduler {
   private readonly transport: CompileTransport;
@@ -56,7 +59,7 @@ export class CompileScheduler {
     this.now = options.now ?? (() => Date.now());
     this.setTimer = options.setTimer ?? ((cb, ms) => setTimeout(cb, ms) as unknown as number);
     this.clearTimer = options.clearTimer ?? ((id) => clearTimeout(id));
-    this.throttleMs = options.throttleMs ?? 100;
+    this.throttleMs = options.throttleMs ?? 30;
     this.onResult = options.onResult;
   }
 
@@ -70,18 +73,52 @@ export class CompileScheduler {
         lastClosedSignature: -1,
         timer: null,
         inFlight: false,
+        inFlightSource: null,
+        inFlightFinal: false,
         waiters: [],
       };
       this.blocks.set(blockId, state);
     }
     state.latestSource = source;
     state.latestFinal = final;
+    this.supersedeIdleWaiters(state, source, final);
 
     const promise = new Promise<CompileOutcome>((resolve) => {
-      state!.waiters.push({ source, resolve });
+      state!.waiters.push({ source, final, resolve });
     });
     this.pump(blockId);
     return promise;
+  }
+
+  private supersedeIdleWaiters(
+    state: BlockState,
+    source: string,
+    final: boolean,
+  ): void {
+    const kept: Waiter[] = [];
+    const superseded: Waiter[] = [];
+    for (const waiter of state.waiters) {
+      const matchesNewRequest =
+        waiter.source === source && waiter.final === final;
+      const matchesActiveRequest =
+        state.inFlight &&
+        waiter.source === state.inFlightSource &&
+        waiter.final === state.inFlightFinal;
+      if (matchesNewRequest || matchesActiveRequest) {
+        kept.push(waiter);
+      } else {
+        superseded.push(waiter);
+      }
+    }
+    state.waiters = kept;
+    for (const waiter of superseded) {
+      waiter.resolve({
+        status: 'incomplete',
+        code: null,
+        diagnostics: [],
+        sourceHash: fnv1a(waiter.source),
+      });
+    }
   }
 
   drop(blockId: string): void {
@@ -128,15 +165,30 @@ export class CompileScheduler {
       return;
     }
 
+    if (state.timer !== null) {
+      this.clearTimer(state.timer);
+      state.timer = null;
+    }
     state.inFlight = true;
+    state.inFlightSource = source;
+    state.inFlightFinal = final;
     state.lastStartedAt = this.now();
     state.lastClosedSignature = signature;
 
     const finish = (outcome: CompileOutcome) => {
       state.inFlight = false;
-      const waiters = state.waiters;
-      state.waiters = [];
-      for (const waiter of waiters) waiter.resolve(outcome);
+      state.inFlightSource = null;
+      const matching: Waiter[] = [];
+      const remaining: Waiter[] = [];
+      for (const waiter of state.waiters) {
+        if (waiter.source === source && waiter.final === final) {
+          matching.push(waiter);
+        } else {
+          remaining.push(waiter);
+        }
+      }
+      state.waiters = remaining;
+      for (const waiter of matching) waiter.resolve(outcome);
       this.onResult?.(blockId, outcome, final);
       if (state.latestSource !== source || state.latestFinal !== final) {
         this.pump(blockId);

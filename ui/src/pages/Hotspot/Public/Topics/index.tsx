@@ -14,7 +14,7 @@ function TopicCard({ topic }: { topic: TopicSummary }) {
   return (
     <Link
       to={to(`/topics/${encodeURIComponent(topic.slug)}`)}
-      className="group flex items-center gap-3 py-3 pl-4 pr-3 transition-colors active:bg-bg-sunk hs-lg:hs-card hs-lg:hs-card-hover hs-lg:h-full hs-lg:flex-col hs-lg:items-stretch hs-lg:gap-0 hs-lg:px-5 hs-lg:py-4 hs-lg:active:bg-surface"
+      className="group flex items-center gap-3 py-3 pl-4 pr-3 transition-colors active:bg-surface-sunken hs-lg:hs-card hs-lg:hs-card-hover hs-lg:h-full hs-lg:flex-col hs-lg:items-stretch hs-lg:gap-0 hs-lg:px-5 hs-lg:py-4 hs-lg:active:bg-card"
     >
       {topic.brand && (
         <span className="flex shrink-0 hs-lg:hidden">
@@ -22,7 +22,7 @@ function TopicCard({ topic }: { topic: TopicSummary }) {
         </span>
       )}
       <span className="min-w-0 flex-1 hs-lg:flex hs-lg:flex-col">
-        <span className="flex items-center gap-2.5 text-ui-body-plus font-semibold text-ink transition-colors group-hover:text-accent hs-lg:text-ui-body hs-lg:font-bold">
+        <span className="flex items-center gap-2.5 text-ui-base font-semibold text-foreground transition-colors group-hover:text-action hs-lg:text-ui-lg hs-lg:font-bold">
           {topic.brand && (
             <span className="hidden hs-lg:flex">
               <BrandMark brand={topic.brand} size={22} />
@@ -30,10 +30,10 @@ function TopicCard({ topic }: { topic: TopicSummary }) {
           )}
           {topic.name}
         </span>
-        <span className="mt-0.5 line-clamp-1 text-ui-caption-lg leading-[1.6] text-ink-4 hs-lg:mt-1.5 hs-lg:line-clamp-2 hs-lg:flex-1 hs-lg:text-ui-label hs-lg:leading-[1.65] hs-lg:text-ink-2">
+        <span className="mt-0.5 line-clamp-1 text-ui-sm leading-[1.6] text-foreground-subtle hs-lg:mt-1.5 hs-lg:line-clamp-2 hs-lg:flex-1 hs-lg:text-ui-caption hs-lg:leading-[1.65] hs-lg:text-foreground">
           {topic.latest?.title ?? topic.definition}
         </span>
-        <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-ui-caption-md text-ink-4 hs-lg:mt-3 hs-lg:justify-between">
+        <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-ui-xs text-foreground-subtle hs-lg:mt-3 hs-lg:justify-between">
           {topic.latest && (
             <time dateTime={topic.latest.at}>{relativeTime(topic.latest.at, english)}</time>
           )}
@@ -41,12 +41,12 @@ function TopicCard({ topic }: { topic: TopicSummary }) {
             {topic.recent > 0 ? (
               english ? (
                 <>
-                  <span className="num font-semibold text-ink-3">{formatCount(topic.recent, true)}</span> in the
+                  <span className="num font-semibold text-foreground-subtle">{formatCount(topic.recent, true)}</span> in the
                   last 30 days
                 </>
               ) : (
                 <>
-                  近 30 天 <span className="num font-semibold text-ink-3">{topic.recent}</span> 条
+                  近 30 天 <span className="num font-semibold text-foreground-subtle">{topic.recent}</span> 条
                 </>
               )
             ) : (
@@ -55,7 +55,7 @@ function TopicCard({ topic }: { topic: TopicSummary }) {
           </span>
         </span>
       </span>
-      <IconChevronRight size={16} className="shrink-0 text-ink-4 hs-lg:hidden" />
+      <IconChevronRight size={16} className="shrink-0 text-foreground-subtle hs-lg:hidden" />
     </Link>
   );
 }
@@ -105,10 +105,10 @@ export default function Topics() {
     <div className="pb-10">
       <PhoneBar back={{ to: "/more", zh: "我的", en: "Me" }} title={l("主题", "Topics")} />
       <header className="pb-2 pt-3 hs-lg:pt-1">
-        <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">
+        <h1 data-page-title="" className="text-display-sm font-semibold leading-[1.3] text-foreground">
           {l("按主题看 AI", "Browse AI by Topic")}
         </h1>
-        <p className="mt-1.5 text-ui-label leading-relaxed text-ink-3">
+        <p className="mt-1.5 text-ui-caption leading-relaxed text-foreground-subtle">
           {english ? (
             <>
               <span className="num">{visible.length}</span> topics across{" "}
@@ -133,12 +133,12 @@ export default function Topics() {
         visibleGroups.map((g) => (
           <section key={g.key} aria-labelledby={`topics-${g.key}`} className="pt-8">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-              <h2 id={`topics-${g.key}`} className="text-ui-body font-bold text-ink">
+              <h2 id={`topics-${g.key}`} className="text-ui-lg font-bold text-foreground">
                 {g.name}
               </h2>
-              <p className="text-ui-caption text-ink-4">{g.blurb}</p>
+              <p className="text-ui-caption text-foreground-subtle">{g.blurb}</p>
             </div>
-            <ul className="mt-3 divide-y divide-line-soft overflow-hidden rounded-card border border-line bg-surface hs-lg:mt-3.5 hs-lg:grid hs-lg:grid-cols-3 hs-lg:gap-3 hs-lg:divide-y-0 hs-lg:overflow-visible hs-lg:rounded-none hs-lg:border-0 hs-lg:bg-transparent xl:grid-cols-4">
+            <ul className="mt-3 divide-y divide-line/60 overflow-hidden rounded-lg border border-line bg-card hs-lg:mt-3.5 hs-lg:grid hs-lg:grid-cols-3 hs-lg:gap-3 hs-lg:divide-y-0 hs-lg:overflow-visible hs-lg:rounded-none hs-lg:border-0 hs-lg:bg-transparent xl:grid-cols-4">
               {g.items.map((topic) => (
                 <li key={topic.slug}>
                   <TopicCard topic={topic} />

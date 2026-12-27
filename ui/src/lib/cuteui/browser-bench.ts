@@ -1,6 +1,6 @@
 import { compileSource } from './compile';
 import { createWorkerTransport } from './compile-client';
-import { CUTE_UI_TAGS } from './component-registry';
+import { CUTE_UI_RENDER_TAGS } from './component-registry';
 import { fnv1a } from './hash';
 import type { ViewNode } from './protocol';
 import { createWorkerBlockTransport } from './runtime/worker-transport';
@@ -53,7 +53,7 @@ async function run(): Promise<void> {
   const compileWarmMs = performance.now() - compileWarmStart;
   compileWorker.dispose();
 
-  const runtime = createWorkerBlockTransport(CUTE_UI_TAGS);
+  const runtime = createWorkerBlockTransport(CUTE_UI_RENDER_TAGS);
   const runtimeColdStart = performance.now();
   const loaded = await runtime.load(compiled.code, fnv1a(SOURCE));
   const runtimeColdMs = performance.now() - runtimeColdStart;

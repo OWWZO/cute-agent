@@ -3,7 +3,6 @@ export type CompileErrorType =
   | 'syntax'
   | 'banned-api'
   | 'unknown-component'
-  | 'limit'
   | 'infrastructure';
 
 /** 阶段 0 定版的编译诊断形态；阶段 3 起随视图树诊断一起发往后端 Autofix。 */

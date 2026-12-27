@@ -35,9 +35,11 @@ export interface CuteUiRepairResponse {
 
 const REPAIR_PATH = '/api/agent/cuteui/repair';
 const INTENTS_PATH = `${REPAIR_PATH}/intents`;
-const REPAIR_TIMEOUT_MS = 30_000;
-const INTENTS_TIMEOUT_MS = 15_000;
+const REPAIR_TIMEOUT_MS = 70_000;
+// 补丁重放只在原回复确定无效时查询；查询本身不能把历史界面卡在准备态。
+const INTENTS_TIMEOUT_MS = 5_000;
 const MAX_CONCURRENT_REPAIRS = 2;
+const MAX_REPAIR_DIAGNOSTICS = 32;
 
 const inFlightRepairs = new Map<string, Promise<CuteUiRepairResponse>>();
 const repairQueue: Array<() => void> = [];
@@ -89,6 +91,21 @@ function repairKey(
     fnv1a(JSON.stringify(diagnostics)),
     fnv1a(feedback ?? ''),
   ].join(':');
+}
+
+function compactDiagnostics(
+  diagnostics: CuteUiRepairDiagnostic[],
+): CuteUiRepairDiagnostic[] {
+  const seen = new Set<string>();
+  const compact: CuteUiRepairDiagnostic[] = [];
+  for (const diagnostic of diagnostics) {
+    const key = `${diagnostic.phase}\0${diagnostic.errorType}\0${diagnostic.message}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    compact.push(diagnostic);
+    if (compact.length === MAX_REPAIR_DIAGNOSTICS) break;
+  }
+  return compact;
 }
 
 function waitForRepair(
@@ -159,10 +176,11 @@ export async function repairCuteUiSource(
   options: { feedback?: string; signal?: AbortSignal } = {},
 ): Promise<CuteUiRepairResponse> {
   if (options.signal?.aborted) return errorResponse('修复请求已取消');
-  const key = repairKey(source, diagnostics, options.feedback);
+  const compact = compactDiagnostics(diagnostics);
+  const key = repairKey(source, compact, options.feedback);
   let shared = inFlightRepairs.get(key);
   if (!shared) {
-    shared = enqueueRepair(() => requestRepair(source, diagnostics, options.feedback));
+    shared = enqueueRepair(() => requestRepair(source, compact, options.feedback));
     inFlightRepairs.set(key, shared);
     const cleanup = () => {
       if (inFlightRepairs.get(key) === shared) inFlightRepairs.delete(key);

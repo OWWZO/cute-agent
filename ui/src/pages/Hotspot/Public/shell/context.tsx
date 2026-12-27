@@ -63,41 +63,24 @@ export function HotspotShellProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
-/** Ring mark + wordmark, sized like AIHOT's sidebar logo (brand text stays AI热点). */
-export function HotspotWordmark({ size = 26 }: { size?: number }) {
+export function HotspotWordmark({ size = 22 }: { size?: number }) {
   const { l } = useHotspotShell();
   return (
-    <span className="inline-flex items-center gap-2" style={{ fontSize: size }}>
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={2.2}
-        aria-hidden="true"
-        className="shrink-0 text-accent"
-      >
-        <circle cx="12" cy="12" r="8.5" />
-        <circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" />
-      </svg>
-      <span className="font-semibold leading-none tracking-[-0.01em] text-ink">
-        {l("AI热点", "AI Hot")}
+    <span className="inline-flex items-center gap-2.5" style={{ fontSize: size }}>
+      <span className="grid size-8 shrink-0 place-items-center rounded-sm bg-action text-white shadow-xs">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.1} aria-hidden="true">
+          <circle cx="12" cy="12" r="8.5" />
+          <circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none" />
+        </svg>
       </span>
+      <span className="text-ui-xl font-semibold text-foreground">{l("AI 热点", "AI Hot")}</span>
     </span>
   );
 }
 
 export function HotspotRingMark({ className = "size-7" }: { className?: string }) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2.2}
-      aria-hidden="true"
-      className={className}
-    >
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden="true" className={className}>
       <circle cx="12" cy="12" r="8.5" />
       <circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" />
     </svg>

@@ -80,11 +80,11 @@ describe("hotspot reading store", () => {
     const { useHotspotReadingStore } = await loadStore();
     useHotspotReadingStore.getState().setTheme("dark");
     useHotspotReadingStore.getState().setFont("serif");
-    expect(storage.getItem("hotspot:theme")).toBe("dark");
+    expect(storage.getItem("cute:theme")).toBe("dark");
     expect(storage.getItem("hotspot:font")).toBe("serif");
 
     vi.resetModules();
-    storage.setItem("hotspot:theme", "amoled");
+    storage.setItem("cute:theme", "amoled");
     storage.setItem("hotspot:font", "comic");
     const reloaded = await loadStore();
     expect(reloaded.useHotspotReadingStore.getState().theme).toBe("system");

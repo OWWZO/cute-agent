@@ -268,7 +268,11 @@
 
 .iui-html-view { position: relative; width: 100%; min-width: 0; overflow: hidden; border: 1px solid var(--iui-border); border-radius: var(--iui-radius-lg); background: var(--iui-canvas); }
 .iui-html-view > iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
+.iui-html-view-cute > iframe { opacity: 0; transition: opacity var(--duration-feedback) var(--ease-out); }
+.iui-html-view-cute > iframe.is-loaded { opacity: 1; }
 .iui-html-view-wait { display: grid; place-items: center; height: 100%; color: var(--iui-muted); font-size: 13px; }
+.iui-html-view-loading { position: absolute; inset: 0; background: var(--iui-canvas); }
+@media (prefers-reduced-motion: reduce) { .iui-html-view-cute > iframe { transition: none; } }
 
 /* Carousel, popover, code, quote, math, video, flashcard, confetti */
 /* Items keep their borders and rings inside themselves; the track's 4px block

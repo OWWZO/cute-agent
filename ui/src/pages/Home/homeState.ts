@@ -248,6 +248,32 @@ const TERMINAL_SESSION_STATUSES = new Set([
   "TIMEOUT",
 ]);
 
+const RUNNING_SESSION_STATUSES = new Set(["RUNNING", "PROCESSING"]);
+
+/**
+ * 跨标签页终态广播到达后，服务端列表可能还会短暂返回旧 RUNNING。
+ * 同一轮次（runCount 未增加）的 RUNNING 不允许覆盖已经确认的终态；
+ * 真正的新一轮会带更高的 runCount，仍可正常回到运行中。
+ */
+export function preserveTerminalSessionStatus(
+  previous: CHAT.ConversationSessionItem | undefined,
+  incoming: CHAT.ConversationSessionItem
+): CHAT.ConversationSessionItem {
+  if (!previous) {
+    return incoming;
+  }
+  const previousStatus = String(previous.status || "").toUpperCase();
+  const incomingStatus = String(incoming.status || "").toUpperCase();
+  if (
+    !TERMINAL_SESSION_STATUSES.has(previousStatus) ||
+    !RUNNING_SESSION_STATUSES.has(incomingStatus) ||
+    (incoming.runCount ?? 0) > (previous.runCount ?? 0)
+  ) {
+    return incoming;
+  }
+  return { ...incoming, status: previous.status };
+}
+
 /**
  * 状态合并只许单向纠偏：服务端终态覆盖本地乐观 RUNNING（本地 RUNNING
  * 只进不出，不纠偏侧栏蓝点永不消失）；反过来服务端滞后的 RUNNING

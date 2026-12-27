@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { mergeRecentSessions } from "./homeState";
+import {
+  mergeRecentSessions,
+  preserveTerminalSessionStatus,
+} from "./homeState";
 
 function sessionItem(
   sessionId: string,
@@ -210,5 +213,35 @@ describe("mergeRecentSessions", () => {
         (session) => session.sessionId
       )
     ).toEqual(["new-local", "recent"]);
+  });
+
+  it("同一轮次的迟到 RUNNING 不覆盖已确认终态", () => {
+    const previous = sessionItem("s1", "2026-12-18T10:00:00.000Z", {
+      status: "SUCCESS",
+      runCount: 2,
+    });
+    const incoming = sessionItem("s1", "2026-12-18T10:00:00.000Z", {
+      status: "RUNNING",
+      runCount: 2,
+    });
+
+    expect(preserveTerminalSessionStatus(previous, incoming).status).toBe(
+      "SUCCESS"
+    );
+  });
+
+  it("更高 runCount 的新一轮允许重新进入 RUNNING", () => {
+    const previous = sessionItem("s1", "2026-12-18T10:00:00.000Z", {
+      status: "SUCCESS",
+      runCount: 2,
+    });
+    const incoming = sessionItem("s1", "2026-12-18T10:05:00.000Z", {
+      status: "RUNNING",
+      runCount: 3,
+    });
+
+    expect(preserveTerminalSessionStatus(previous, incoming).status).toBe(
+      "RUNNING"
+    );
   });
 });
