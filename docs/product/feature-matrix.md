@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-26
 verified_commit: working-tree
 scope: product capability inventory
 source_zread:
@@ -20,7 +20,7 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 
 本文把项目“能做什么”按用户可见能力列出来，并指向代码入口和主文档。它回答的是“这个项目有哪些功能”，不是“某段代码怎么实现”。
 
-> 2026-12-27：Cute UI 组件目录收敛到 104 个正式组件。合并项复用原视觉实现，历史旧名映射到正式组件；雷达、热力、漏斗、日历热图和实时图保留独立入口及各自数据契约。固定评测 44/44，Chrome 亮暗主题组件矩阵 104/104、扩展交互 34/34。
+> 2026-12-26：Cute UI 组件目录已收敛为 121 个正式组件；重复组件按 `variant` 合并，旧名只作为历史消息隐藏别名，不进入模型目录。
 
 ## 对话与运行
 
@@ -34,7 +34,7 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 | 会话历史 | 查看历史会话、分页、按标题或首条提问全局搜索、回放 | `AgentConversationHistoryController.java` | `request-flow.md` |
 | 单轮执行轨迹回放 | 在某一轮最终回复下点击回放，一次请求取回该轮与子 Agent 树；前端复用真实聊天的组件与归约链路快速重放思考、正文、工具卡、HITL 与子会话，不重新执行模型/工具；支持暂停、继续、重播、跳过与退出 | `ConversationTurnReplayApplicationService.java`、`useTurnReplay.ts`、`replayScript.ts`、`AgentDetailPanel.tsx` | `architecture/timeline-render-contract.md`、`architecture/frontend-architecture.md` |
 | 会话标题命名 | 首轮展示首条问题截断；首轮后台通过流式模型调用生成更准确的标题（为推理模型的思考 token 预留输出预算）；子会话显示父 Agent 的任务短描述；支持手动重命名且不再被自动覆盖 | `SessionTitleApplicationService.java`、`SessionTitleGenerator.java` | `plans/archive/2026-12/2026-12-14-zcode-session-title-ai-naming-port-plan.md` |
-| 智能界面（cute-ui） | 助手回答中的 `cute-ui` 代码块在流式生成期间从首个完整 JSX 子树开始增量显示；尚未流到的数据只用于丢弃式预览占位，静态骨架可先出现；大批布局子节点按帧显示，实时收尾沿用当前界面，保留手动分类选择，新节点带平滑入场动画，中间坏片断保留上一版且不闪错误；围栏定版后再做严格校验、展示诊断并按需自动修复，完成后成为可交互界面。普通图表统一为 `Chart.type` 和行对象数据，迷你图统一为 `Sparkline.type`；专用图表保持独立名字和数据形状。单选、多选分别由 `RadioGroup` / `CheckBoxGroup` 承接原有外观，向导面板由 `Steps` 承接，图标按钮由 `Button` 承接。图片组件展示模型通过搜索拿到的真实 URL，旧 `SearchImage` 消息只显示占位。新增宿主图形/画布/画板/3D/点云/关系图、实时图表/虚拟表格、CodeMirror 代码编辑、TipTap 富文本、dnd-kit 拖拽/看板、文件元数据选择、音频视频/图片标注对比、树/时间线/Diff 组件与地图热力/路径/区域；`useQuery` 可访问外部公网 http(s) API，由宿主统一校验、限流、取消、超时和缓存，`useInterval` 由宿主时钟调度且合成 tick 不能触发宿主动作 | `CuteUiMarkdown.tsx`、`CuteUiBlock.tsx`、`compile-client.ts`、`host.tsx`、`ViewTree.tsx`、`runtime/sandbox.ts`、`runtime/host-query.ts`、`components/advanced-*.tsx`、`lib/openui/components/media.tsx` | `architecture/cute-ui-runtime.md`、`architecture/frontend-architecture.md` |
+| 智能界面（cute-ui） | 助手回答中的 `cute-ui` 代码块在流式生成期间从首个完整 JSX 子树开始增量显示；尚未流到的数据只用于丢弃式预览占位，静态骨架可先出现；大批布局子节点按帧显示，实时收尾沿用当前界面，保留手动分类选择，新节点带平滑入场动画，中间坏片断保留上一版且不闪错误；围栏定版后再做严格校验、展示诊断并按需自动修复，完成后成为可交互界面；图片组件只展示模型通过搜索拿到的真实 URL，旧 `query` 消息显示占位且不再自动搜图。新增宿主图形/画布/画板/3D/点云/关系图、实时图表/虚拟表格、CodeMirror 代码编辑、TipTap 富文本、dnd-kit 拖拽/看板、文件元数据选择、音频视频/图片标注对比、树/时间线/Diff 组件与地图热力/路径/区域；`useQuery` 可访问外部公网 http(s) API，由宿主统一校验、限流、取消、超时和缓存，`useInterval` 由宿主时钟调度且合成 tick 不能触发宿主动作 | `CuteUiMarkdown.tsx`、`CuteUiBlock.tsx`、`compile-client.ts`、`host.tsx`、`ViewTree.tsx`、`runtime/sandbox.ts`、`runtime/host-query.ts`、`components/advanced-*.tsx`、`lib/openui/components/media.tsx` | `architecture/cute-ui-runtime.md`、`architecture/frontend-architecture.md` |
 | 时间线 | 工具、任务、思考、结论的投影视图 | `Timeline.tsx`、`agentProcessModel.ts` | `timeline-render-contract.md` |
 | 右侧工作区 | HTML/PDF/PPTX/Word/Excel/代码预览；Markdown 内嵌图片/音视频、非图片文件卡、HTML 子资源相对路径回退；工作区文件树只在真正打开面板时加载根层，展开文件夹才加载下一层，切换会话不再预扫整棵工作区 | `ActionPanel/`、`AgentFileController.java`、`useWorkspaceDirectoryBrowser.ts`、`WorkspaceHomePanel.tsx` | `frontend-file-preview-contract.md`、`architecture/workspace-and-artifacts.md` |
 

@@ -13,24 +13,6 @@ const ALIASES = [
   ['Tag', 'Badge'],
   ['Divider', 'Separator'],
   ['PieChart', 'Chart'],
-  ['IconButton', 'Button'],
-  ['Buttons', 'Box'],
-  ['Col', 'Box'],
-  ['SearchImage', 'Image'],
-  ['BarChart', 'Chart'],
-  ['LineChart', 'Chart'],
-  ['AreaChart', 'Chart'],
-  ['HorizontalBarChart', 'Chart'],
-  ['RadialChart', 'Chart'],
-  ['SingleStackedBarChart', 'Chart'],
-  ['ScatterChart', 'Chart'],
-  ['MiniBarChart', 'Sparkline'],
-  ['MiniLineChart', 'Sparkline'],
-  ['MiniAreaChart', 'Sparkline'],
-  ['Chips', 'RadioGroup'],
-  ['OptionCards', 'RadioGroup'],
-  ['SwitchGroup', 'CheckBoxGroup'],
-  ['Wizard', 'Steps'],
   ['SnippetCardBlock', 'CardGrid'],
   ['OverviewCardBlock', 'CardGrid'],
   ['ContextCardBlock', 'CardGrid'],
@@ -75,36 +57,6 @@ describe('hidden component aliases', () => {
         data: [{ category: 'A', value: 1 }],
         x: 'category',
         series: ['value'],
-      },
-    });
-    expect(
-      componentRegistry.validate('SearchImage', { query: '海边' }),
-    ).toMatchObject({
-      ok: true,
-      value: { src: '', alt: '海边' },
-    });
-    expect(
-      componentRegistry.validate('Buttons', { direction: 'column', gap: 12 }),
-    ).toMatchObject({
-      ok: true,
-      value: { direction: 'col', gap: 3, wrap: true },
-    });
-    expect(componentRegistry.validate('Wizard', { items: ['填写', '确认'], current: 0 })).toEqual({
-      ok: true,
-      value: { items: [{ title: '填写' }, { title: '确认' }], current: 1 },
-    });
-    expect(
-      componentRegistry.validate('BarChart', {
-        labels: ['一月'],
-        series: [{ category: '销量', values: [120] }],
-      }),
-    ).toMatchObject({
-      ok: true,
-      value: {
-        type: 'bar',
-        data: [{ category: '一月', 销量: 120 }],
-        x: 'category',
-        series: ['销量'],
       },
     });
     expect(
@@ -155,7 +107,6 @@ describe('hidden component aliases', () => {
   it('renders legacy nodes through the merged components', () => {
     const cases: Array<[ViewNode, string]> = [
       [{ tag: 'Tag', props: { text: 'GPU' }, children: [] }, 'GPU'],
-      [{ tag: 'IconButton', props: { icon: 'star', label: '收藏' }, children: [] }, 'aria-label="收藏"'],
       [{ tag: 'Scene', props: { shapes: [] }, children: [] }, '<canvas'],
       [
         {

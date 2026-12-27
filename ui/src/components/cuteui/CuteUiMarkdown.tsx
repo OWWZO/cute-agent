@@ -19,6 +19,7 @@ import {
   type CuteUiRepairDiagnostic,
 } from '@/services/cuteUiRepair';
 import { CuteUiBlock } from './CuteUiBlock';
+import { CuteUiPending } from './CuteUiPending';
 import { MessageRuntime } from '@/lib/cuteui/runtime/message-runtime';
 import { getSharedRuntimePool } from '@/lib/cuteui/runtime/shared-pool';
 import {
@@ -26,11 +27,76 @@ import {
   MAX_CUTEUI_REPAIR_BUDGET_MS,
 } from '@/lib/cuteui/limits';
 
-export type CuteUiMarkdownProps = OpenUiMarkdownProps;
+export type CuteUiMarkdownProps = OpenUiMarkdownProps & {
+  /** 修复意图的稳定身份；实时生成与历史回放都使用 runId/requestId。 */
+  repairId?: string;
+};
 
 function scopedBlockId(identity: string, blockId: string): string {
   if (!identity) return blockId;
   return `m${fnv1a(identity)}-${blockId}`;
+}
+
+/**
+ * 组件外缓存：轮次换父节点重挂（发新消息、虚拟列表回收）时，
+ * 编译产物与 MessageRuntime 直接恢复，不闪占位、不丢表单状态。
+ * runtime 引用计数归零后延迟 30 秒才 dispose，给重挂留窗口。
+ */
+interface CachedCompiled {
+  code: string;
+  sourceHash: string;
+  partial: boolean;
+}
+const compiledCache = new Map<string, CachedCompiled>();
+
+function rememberCompiled(blockId: string, compiled: CachedCompiled) {
+  compiledCache.set(`${blockId}\0${compiled.sourceHash}`, compiled);
+  while (compiledCache.size > 80) {
+    const oldest = compiledCache.keys().next().value;
+    if (oldest === undefined) break;
+    compiledCache.delete(oldest);
+  }
+}
+
+interface CachedRuntime {
+  runtime: MessageRuntime;
+  refs: number;
+  disposeTimer: ReturnType<typeof setTimeout> | null;
+}
+const runtimeCache = new Map<string, CachedRuntime>();
+
+function peekOrCreateRuntime(identity: string): MessageRuntime {
+  let entry = runtimeCache.get(identity);
+  if (!entry) {
+    entry = {
+      runtime: new MessageRuntime(getSharedRuntimePool()),
+      refs: 0,
+      disposeTimer: null,
+    };
+    runtimeCache.set(identity, entry);
+  }
+  return entry.runtime;
+}
+
+function acquireCachedRuntime(identity: string) {
+  const entry = runtimeCache.get(identity);
+  if (!entry) return;
+  entry.refs += 1;
+  if (entry.disposeTimer) {
+    clearTimeout(entry.disposeTimer);
+    entry.disposeTimer = null;
+  }
+}
+
+function releaseCachedRuntime(identity: string) {
+  const entry = runtimeCache.get(identity);
+  if (!entry) return;
+  entry.refs = Math.max(0, entry.refs - 1);
+  if (entry.refs > 0 || entry.disposeTimer) return;
+  entry.disposeTimer = setTimeout(() => {
+    runtimeCache.delete(identity);
+    void entry.runtime.dispose();
+  }, 30_000);
 }
 
 function compileDiagnosticsForRepair(
@@ -67,6 +133,8 @@ function SourceBlock({
   runtime,
   sessionId,
   messageId,
+  repairId,
+  openedAsHistory,
 }: {
   blockId: string;
   code: string;
@@ -74,39 +142,88 @@ function SourceBlock({
   runtime: MessageRuntime;
   sessionId?: string;
   messageId?: string;
+  repairId?: string;
+  openedAsHistory: boolean;
 }) {
   const scheduler = getSharedCompileScheduler();
-  const [compiled, setCompiled] = useState<{ code: string; sourceHash: string } | null>(null);
+  const [compiled, setCompiled] = useState<CachedCompiled | null>(
+    () => compiledCache.get(`${blockId}\0${fnv1a(code)}`) ?? null,
+  );
   const [diagnostics, setDiagnostics] = useState<CompileDiagnostic[]>([]);
   const [runtimeDiagnostics, setRuntimeDiagnostics] = useState<SandboxDiagnostic[]>([]);
-  const [patched, setPatched] = useState<{ base: string; source: string } | null>(null);
+  const [patched, setPatched] = useState<{
+    base: string;
+    source: string;
+    blocks?: Parameters<typeof saveCuteUiRepairIntents>[3];
+    model?: Parameters<typeof saveCuteUiRepairIntents>[4];
+  } | null>(null);
+  const savedPatchRef = useRef<string | null>(null);
+  const [validatedHash, setValidatedHash] = useState<string | null>(null);
   const [repairing, setRepairing] = useState(false);
   // 自动修复的终局失败原因（未启用/请求失败/预算耗尽）；失败必须显式呈现，不能被吞。
   const [repairFailure, setRepairFailure] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
+  const [finalCheckedFor, setFinalCheckedFor] = useState<string | null>(null);
   const [replayCheckedFor, setReplayCheckedFor] = useState<string | null>(null);
   const repairCountRef = useRef(0);
   const attemptedRepairsRef = useRef(new Set<string>());
   const workingCode = patched?.base === code ? patched.source : code;
+  const repairIdentity = repairId || messageId;
+  const workingCodeHash = fnv1a(workingCode);
+  const currentCompiled = compiled?.sourceHash === workingCodeHash;
+  const combinedDiagnostics = useMemo(
+    () => [
+      ...compileDiagnosticsForRepair(diagnostics),
+      ...(currentCompiled
+        ? runtimeDiagnosticsForRepair(runtimeDiagnostics).filter(
+            (diagnostic) => diagnostic.sourceHash === workingCodeHash,
+          )
+        : []),
+    ],
+    [currentCompiled, diagnostics, runtimeDiagnostics, workingCodeHash],
+  );
+  const needsReplayCheck = Boolean(
+    openedAsHistory &&
+      final &&
+      sessionId &&
+      repairIdentity &&
+      finalCheckedFor === workingCode &&
+      replayCheckedFor !== code &&
+      combinedDiagnostics.length > 0 &&
+      !combinedDiagnostics.some((diagnostic) => diagnostic.errorType === 'infrastructure'),
+  );
+  const compileEpoch = useRef(0);
+  const previousRequest = useRef({ source: workingCode, final });
 
   useEffect(() => {
     void loadOpenUiStyles().catch(() => undefined);
     void loadCuteUiStyles().catch(() => undefined);
   }, []);
 
-  useEffect(() => () => scheduler.drop(blockId), [scheduler, blockId]);
+  useEffect(() => () => {
+    compileEpoch.current++;
+    scheduler.drop(blockId);
+  }, [scheduler, blockId]);
 
   useEffect(() => {
+    void runtime.prewarm(blockId).catch(() => undefined);
+  }, [runtime, blockId]);
+
+  useEffect(() => {
+    if (!final) return;
     repairCountRef.current = 0;
     attemptedRepairsRef.current.clear();
     setRepairFailure(null);
     setPatched(null);
+    savedPatchRef.current = null;
+    setValidatedHash(null);
     setReplayCheckedFor(null);
     setRuntimeDiagnostics([]);
-  }, [code]);
+    setFinalCheckedFor(null);
+  }, [code, final]);
 
   useEffect(() => {
-    if (!final || !sessionId || !messageId) return;
+    if (!needsReplayCheck || !sessionId || !repairIdentity) return;
     let active = true;
     const controller = new AbortController();
     const replay = async () => {
@@ -114,14 +231,15 @@ function SourceBlock({
         const programHash = await sha256Hex(code);
         const blocks = await loadCuteUiRepairIntents(
           sessionId,
-          messageId,
+          repairIdentity,
           programHash,
           controller.signal,
         );
         if (!active || blocks.length === 0) return;
         const applied = applyCuteUiRepair(code, blocks);
         if (applied.failures.length === 0 && applied.source !== code) {
-          setPatched({ base: code, source: applied.source });
+          setPatched({ base: code, source: applied.source, blocks });
+          savedPatchRef.current = applied.source;
         }
       } finally {
         if (active) setReplayCheckedFor(code);
@@ -132,40 +250,41 @@ function SourceBlock({
       active = false;
       controller.abort();
     };
-  }, [code, final, sessionId, messageId]);
+  }, [needsReplayCheck, code, sessionId, repairIdentity]);
 
   useEffect(() => {
-    if (final && sessionId && messageId && replayCheckedFor !== code) return;
-    let active = true;
+    const previous = previousRequest.current;
+    if (final || previous.final || !workingCode.startsWith(previous.source)) {
+      compileEpoch.current++;
+    }
+    previousRequest.current = { source: workingCode, final };
+    const epoch = compileEpoch.current;
     void scheduler.request(blockId, workingCode, final).then((outcome) => {
-      if (!active) return;
-      setChecked(true);
-      setDiagnostics(outcome.diagnostics);
+      if (epoch !== compileEpoch.current) return;
+      if (final) {
+        setChecked(true);
+        setDiagnostics(outcome.diagnostics);
+        setFinalCheckedFor(workingCode);
+        setRuntimeDiagnostics([]);
+      }
       if (outcome.code) {
-        setCompiled({ code: outcome.code, sourceHash: outcome.sourceHash });
+        const next = { code: outcome.code, sourceHash: outcome.sourceHash, partial: outcome.status === 'partial' };
+        rememberCompiled(blockId, next);
+        setCompiled(next);
         setRuntimeDiagnostics([]);
       }
     });
-    return () => {
-      active = false;
-    };
-  }, [blockId, workingCode, final, scheduler, code, replayCheckedFor, sessionId, messageId]);
+  }, [blockId, workingCode, final, scheduler]);
 
   useEffect(() => {
-    if (!final) return;
-    const combined = [
-      ...compileDiagnosticsForRepair(diagnostics),
-      ...runtimeDiagnosticsForRepair(runtimeDiagnostics),
-    ];
+    if (!final || finalCheckedFor !== workingCode) return;
+    const combined = combinedDiagnostics;
     if (combined.length === 0) return;
-    if (combined.some((diagnostic) => diagnostic.errorType === 'limit')) {
-      setRepairFailure('界面源码超过上限，自动修复不处理这类问题');
-      return;
-    }
     if (combined.some((diagnostic) => diagnostic.errorType === 'infrastructure')) {
       setRepairFailure('界面编译服务不可用，自动修复不处理这类问题');
       return;
     }
+    if (needsReplayCheck) return;
     if (repairCountRef.current >= 2) {
       setRepairFailure('自动修复已尝试 2 次仍未成功，修复预算已耗尽');
       return;
@@ -221,20 +340,13 @@ function SourceBlock({
           setDiagnostics([]);
           setRuntimeDiagnostics([]);
           setRepairFailure(null);
-          setPatched({ base: code, source: applied.source });
-          if (sessionId && messageId) {
-            void sha256Hex(code)
-              .then((programHash) =>
-                saveCuteUiRepairIntents(
-                  sessionId,
-                  messageId,
-                  programHash,
-                  response.blocks,
-                  response.model,
-                ),
-              )
-              .catch(() => undefined);
-          }
+          const previousBlocks = patched?.base === code ? patched.blocks ?? [] : [];
+          setPatched({
+            base: code,
+            source: applied.source,
+            blocks: [...previousBlocks, ...response.blocks],
+            model: response.model,
+          });
           setRepairing(false);
           return;
         }
@@ -263,22 +375,58 @@ function SourceBlock({
       attemptedRepairs.delete(repairKey);
       setRepairing(false);
     };
-  }, [code, diagnostics, final, runtimeDiagnostics, workingCode, sessionId, messageId]);
+  }, [
+    code,
+    combinedDiagnostics,
+    final,
+    finalCheckedFor,
+    needsReplayCheck,
+    patched,
+    workingCode,
+  ]);
 
-  if (compiled) {
+  useEffect(() => {
+    if (!sessionId || !repairIdentity || !final || patched?.base !== code || !patched.blocks ||
+        finalCheckedFor !== workingCode || validatedHash !== fnv1a(workingCode) ||
+        savedPatchRef.current === workingCode) return;
+    savedPatchRef.current = workingCode;
+    const blocks = patched.blocks;
+    void sha256Hex(code)
+      .then((programHash) => saveCuteUiRepairIntents(
+        sessionId, repairIdentity, programHash, blocks, patched.model,
+      ))
+      .catch(() => undefined);
+  }, [sessionId, repairIdentity, final, patched, code, finalCheckedFor, workingCode, validatedHash]);
+
+  const finalCompileFailed =
+    final &&
+    finalCheckedFor === workingCode &&
+    compiled !== null &&
+    compiled.sourceHash !== fnv1a(workingCode) &&
+    diagnostics.length > 0 &&
+    !repairing;
+
+  if (compiled && !finalCompileFailed) {
     return (
       <>
         <CuteUiBlock
           blockId={blockId}
           code={compiled.code}
           sourceHash={compiled.sourceHash}
-          final={final}
+          incomplete={compiled.partial && !final}
+          stale={final && finalCheckedFor === workingCode && diagnostics.length > 0}
+          final={
+            final &&
+            finalCheckedFor === workingCode &&
+            compiled.sourceHash === fnv1a(workingCode)
+          }
           runtime={runtime}
           sessionId={sessionId}
           messageId={messageId}
           onDiagnostics={setRuntimeDiagnostics}
+          onValidated={setValidatedHash}
         />
-        {diagnostics.length > 0 ? (
+        {final && diagnostics.length > 0 ? (
           <details className="mt-1 px-1 text-xs text-chat-text-soft">
             <summary className="cursor-pointer select-none">编译诊断</summary>
             <div className="mt-1 whitespace-pre-wrap">
@@ -286,7 +434,7 @@ function SourceBlock({
             </div>
           </details>
         ) : null}
-        {repairing || repairFailure ? (
+        {final && (repairing || repairFailure) ? (
           <div
             className="my-2 text-xs text-warning"
             role="status"
@@ -299,7 +447,9 @@ function SourceBlock({
     );
   }
 
-  if (!checked) return null;
+  if (!final) return <CuteUiPending />;
+
+  if (!checked) return <CuteUiPending />;
 
   if (diagnostics.length === 0) {
     // 已定版却没有编译产物也没有诊断（空围栏、调度被丢弃等）是确定失败，
@@ -320,14 +470,6 @@ function SourceBlock({
     return (
       <div className="my-3 text-xs text-chat-text-soft" aria-live="polite">
         {repairing ? '界面有问题，正在自动修复…' : '正在准备界面…'}
-      </div>
-    );
-  }
-
-  if (!final) {
-    return (
-      <div className="my-3 text-xs text-chat-text-soft" aria-live="polite">
-        正在准备界面…
       </div>
     );
   }
@@ -366,6 +508,7 @@ export function CuteUiMarkdown({
   onAction,
   sessionId,
   messageId,
+  repairId,
 }: CuteUiMarkdownProps) {
   const segments = useMemo(
     () =>
@@ -376,17 +519,31 @@ export function CuteUiMarkdown({
   );
   const messageIdentity =
     sessionId || messageId ? `${sessionId ?? ''}\0${messageId ?? ''}` : '';
+  const [openedAsHistory, setOpenedAsHistory] = useState(!streaming);
+  useEffect(() => {
+    // 刷新恢复时可能先以非流式挂载、随后快照/SSE 才确认轮次在跑；
+    // 一旦确认流式，就不能再把这轮当历史回放处理。
+    if (streaming) setOpenedAsHistory(false);
+  }, [streaming]);
   const runtimeRef = useRef<{ identity: string; runtime: MessageRuntime } | null>(null);
   if (!runtimeRef.current || runtimeRef.current.identity !== messageIdentity) {
     runtimeRef.current = {
       identity: messageIdentity,
-      runtime: new MessageRuntime(getSharedRuntimePool()),
+      runtime: messageIdentity
+        ? peekOrCreateRuntime(messageIdentity)
+        : new MessageRuntime(getSharedRuntimePool()),
     };
   }
   const runtime = runtimeRef.current.runtime;
-  useEffect(() => () => {
-    void runtime.dispose();
-  }, [runtime]);
+  useEffect(() => {
+    if (!messageIdentity) {
+      return () => {
+        void runtime.dispose();
+      };
+    }
+    acquireCachedRuntime(messageIdentity);
+    return () => releaseCachedRuntime(messageIdentity);
+  }, [messageIdentity, runtime]);
   const totalUiBlocks = segments.filter((segment) => segment.kind === 'ui').length;
   let uiSeen = 0;
 
@@ -434,6 +591,8 @@ export function CuteUiMarkdown({
             messageIdentity={messageIdentity}
             sessionId={sessionId}
             messageId={messageId}
+            repairId={repairId}
+            openedAsHistory={openedAsHistory}
           />
         );
       })}
@@ -448,6 +607,8 @@ function CuteUiBlockSegment({
   messageIdentity,
   sessionId,
   messageId,
+  repairId,
+  openedAsHistory,
 }: {
   block: CuteUiBlockSegment;
   final: boolean;
@@ -455,7 +616,30 @@ function CuteUiBlockSegment({
   messageIdentity: string;
   sessionId?: string;
   messageId?: string;
+  repairId?: string;
+  openedAsHistory: boolean;
 }) {
+  if (final && !block.closed) {
+    // 轮次已终态但围栏未闭合：run 真中断。明确中断卡，原始代码折叠，
+    // 不裸奔、也不当定版代码去编译摊诊断。
+    return (
+      <div
+        className="my-3 rounded-lg border border-warning-bd bg-warning-soft p-3"
+        role="alert"
+        data-cute-interrupted
+      >
+        <div className="text-ui-sm text-warning">
+          界面生成中断，未能完整显示
+        </div>
+        <details className="mt-2 text-xs text-chat-text-soft">
+          <summary className="cursor-pointer select-none">查看原始代码</summary>
+          <pre className="mt-2 overflow-auto whitespace-pre-wrap break-words font-mono leading-relaxed">
+            {block.code}
+          </pre>
+        </details>
+      </div>
+    );
+  }
   return (
     <SourceBlock
       blockId={scopedBlockId(messageIdentity, block.blockId)}
@@ -464,6 +648,8 @@ function CuteUiBlockSegment({
       runtime={runtime}
       sessionId={sessionId}
       messageId={messageId}
+      repairId={repairId}
+      openedAsHistory={openedAsHistory}
     />
   );
 }

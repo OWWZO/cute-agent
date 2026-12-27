@@ -417,6 +417,8 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 | `lib/promptContexts/` | 发往 LLM 的提示词内容 |
 | 品牌色映射（`WelcomeView` 平台图标等） | 品牌资产，有清单登记 |
 
+> 注：AI热点公开站与运营后台（`pages/Hotspot/`、`styles/hotspot.css`）**不在豁免清单内**。自 2026-12-27 Apple Design 统一重构起，热点全站（含后台）与主工作台共用 `--apple-*` token、`@/lib/motion` 弹簧预设和 `check:tokens` / `check:debt` 门禁。
+
 ---
 
 ## 12. 适配决策记录
@@ -651,3 +653,27 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 - **品牌玻璃球**：`AnimatedOrb` 只保留一层 `.cute-glass-orb`（复用 `/images/cute-wave.webp` 裁切），静态玻璃质感 + hover 1.04 微放大；去掉 5 层 blur 圆点、hue 旋转、5 条无限环绕与呼吸循环。`.orb-intro` / `.text-blur-intro` 的首次进场保留。
 - **欢迎页标题**：`KeyboardTypewriter` 由逐字打字/回删改为整句交叉淡入（`DURATION.base` + `EASE_OUT`，y 位移 6px）；`holdMs` 默认 8s；reduced-motion 直接静态展示首句。
 - **推荐分类胶囊**：桌面端 `min-w-full` 居中；溢出时左右各 18px 渐隐（`.cute-category-scroll`，由 `ResizeObserver` 判定是否溢出），点击任意胶囊平滑滚到可视区中间，reduced-motion 用 `auto`。
+
+
+## 21. AI热点 Apple Design 统一（2026-12-27）
+
+适用范围：`ui/src/pages/Hotspot/`（公开站、Agent 接入页、运营后台）与 `ui/src/styles/hotspot.css`。本节取代 2026-12-26「1:1 复刻 AIHOT」的旧平行皮肤方案。
+
+### 根因与决策
+
+旧方案在 `.hotspot-scope` 内重定义 `--color-accent` / `--color-surface` / `--color-sidebar` / `--color-line` 试图覆盖主站，但 Tailwind v4 `@theme inline` 直接把 `--apple-fill-2`、`--apple-sidebar` 编译进 `.bg-accent` / `.bg-sidebar`，导致覆盖失效、暗色侧栏变白、「AI 评分」胶囊空白、详情页「AI 导读」几乎隐形。旧方案还通过门禁豁免把这套有缺陷的平行 token 保护起来。
+
+本次重构按产品整体判断彻底拆除平行系统，**只保留一个 Apple 语义底座**：
+
+| 维度 | 新标准 |
+|---|---|
+| 色彩真相源 | 全部消费全局 `--apple-*`（`--apple-accent` 系统蓝为唯一交互强调色；卡片用 `--apple-bg-elevated`、分组画布用 `--apple-bg-grouped`）。禁止 `--color-accent` 同名覆盖，禁止暖纸色/青绿/砖红平行色板 |
+| 明暗主题 | 统一走 `lib/theme.ts`（`html.dark` + localStorage `cute:theme`），切换时走 View Transitions 250ms 交叉过渡；删除 `data-hotspot-theme` 与旧 `hotspot:theme` 读取兼容。侧栏主题按钮为三态 spring segmented control（浅色/跟随系统/深色），支持系统跟随 |
+| Token 类映射 | 交互蓝用 `text-action` / `bg-action` / `bg-action-soft`；表面用 `bg-card` / `bg-background-alt` / `bg-fill-2`；文字用 `text-foreground` / `text-foreground-subtle`；状态色用 `danger` / `warning` / `success` 语义类。圆角统一 `rounded-sm(8)` / `rounded-md(11)` / `rounded-lg(14)` / `rounded-xl(18)` 与胶囊 `rounded-full` |
+| 字体与排印 | 沿用 `--font-ui`（SF 优先、Inter 承接、中文显式回退），阅读字体 serif 只作用在 `.prose` 正文；中文标题字距一律为 0，去掉报纸式 0.3em 宽字距 kicker；字号走 `text-ui-*` 与 `text-display-*`，删除旧的 `text-ui-micro-*` / `text-ui-body-*` / `text-ui-title-*` 等 50 余个平行字号 token；分数、时间、热度数字一律 `tabular-nums` |
+| 材质与毛玻璃 | 只给真浮层与悬浮 chrome：侧栏 `.hotspot-sidebar-material`、底部 TabBar/顶栏 `.hotspot-material`、Spotlight 搜索与 More 弹层 `.hotspot-popover-material`、iOS Sheet 与卡片 `bg-card` + `--apple-shadow-card`。支持 `prefers-reduced-transparency` 与 `prefers-contrast` 降级 |
+| 动效唯一来源 | 弹簧预设只从 `@/lib/motion` 取（`SPRING_SOFT` 侧栏选中胶囊与 `PillTabs` `layoutId`、`SPRING_GENTLE` 面板/Sheet 进场、`DURATION_QUICK` 纯透明度/遮罩）；`PillTabs` 旧的手写 WAAPI 240ms 滑块动画删除；所有浮层/Sheet/菜单由 `AnimatePresence` 托管，退出动画真正播放且可中途打断反向 |
+| 交互模式 | 桌面 `⌘K` / `Ctrl+K` 与侧栏/页头搜索框统一唤起 Spotlight 毛玻璃面板（手机为全屏弹簧搜索页）；底部 `Sheet` 支持手柄 `useDragControls` 1:1 跟手拖拽、超阈值/速度关闭与橡皮筋回弹；下拉菜单以触发器为 `transform-origin` 做缩放展开；全局 `MotionConfig reducedMotion="user"` + CSS reduced-motion 双兜底 |
+| 布局与信息架构 | 桌面侧栏 224px（中屏图标栏 80px），宽屏首页 `hs-side`（≥1176px）为左时间线 + 右 300px 吸顶「当前热点」双栏；文章阅读页不渲染侧栏，减少阅读干扰 |
+| 自动化门禁 | `pages/Hotspot/` 与 `styles/hotspot.css` 从 `check-design-tokens.mjs`、`check-ui-debt.mjs` 的 `SKIP_PATH` 中移除，`rounded-3xl` 豁免清空；`nativeTitle` 计数口径修正为只统计小写 DOM 标签（不误伤组件 `title` prop），基线收紧到 12 |
+
