@@ -1,11 +1,11 @@
-# generated from cuteui@85b4fff03881 — regenerate with pnpm cuteui:build
+# generated from cuteui@c23610207538 — regenerate with pnpm cuteui:build
 cute-ui 扩展组件索引（核心组件已在系统提示词里）。
 用 get_ui_components 工具按 names / category / query 取完整签名。
 
 ### 表单与交互
 FormControl(label?: string, hint?: string)
-RadioGroup(value?: string, options: array<string | { value: string, label: string, description?: string }>, label?: string)
-CheckBoxGroup(value?: array<string>, options: array<string | { value: string, label: string, description?: string }>, label?: string, variant?: "list" | "chips" | "cards" | "switch")
+RadioGroup(value?: string, options: array<string | { value: string, label: string, description?: string, disabled?: boolean, icon?: string, name?: string, defaultChecked?: boolean }>, label?: string)
+CheckBoxGroup(value?: array<string>, options: array<string | { value: string, label: string, description?: string, disabled?: boolean, icon?: string, name?: string, defaultChecked?: boolean }>, label?: string, variant?: "list" | "chips" | "cards" | "switch")
 DatePicker(value?: string, label?: string, min?: string, max?: string)
 Accordion(value?: array<string>, items: array<string | { value: string, label: string, description?: string }>, multiple?: boolean)
 Steps(items: array<{ title: string, details?: string }>, current?: number)

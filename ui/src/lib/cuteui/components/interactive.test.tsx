@@ -231,4 +231,87 @@ describe('interactive cute-ui components', () => {
     });
     await view.unmount();
   });
+  it('renders disabled and icon options as unselectable in RadioGroup and Select', async () => {
+    const view = await mount({
+      tag: 'RadioGroup',
+      props: {
+        value: 'a',
+        options: [
+          { value: 'a', label: '甲', icon: 'star' },
+          { value: 'b', label: '乙', disabled: true },
+        ],
+      },
+      children: [],
+      handlers: { onChange: 'h:radio:disabled' },
+    });
+    const inputs = [...view.container.querySelectorAll<HTMLInputElement>('input')];
+    expect(inputs[1].disabled).toBe(true);
+    await act(async () => inputs[1].click());
+    expect(view.onEvent).not.toHaveBeenCalled();
+    await view.unmount();
+
+    const html = renderToStaticMarkup(
+      <ViewTree
+        node={{
+          tag: 'Select',
+          props: {
+            value: 'a',
+            options: [
+              { value: 'a', label: '甲' },
+              { value: 'b', label: '乙', disabled: true },
+            ],
+          },
+          children: [],
+        }}
+      />,
+    );
+    expect(html).toContain('disabled=""');
+  });
+
+  it('uses defaultChecked and name in CheckBoxGroup and blocks disabled toggles', async () => {
+    const view = await mount({
+      tag: 'CheckBoxGroup',
+      props: {
+        options: [
+          { value: 'a', label: '甲', name: 'alpha', defaultChecked: true },
+          { value: 'b', label: '乙', name: 'beta' },
+          { value: 'c', label: '丙', disabled: true },
+        ],
+      },
+      children: [],
+      handlers: { onChange: 'h:check:defaults' },
+    });
+    const inputs = [...view.container.querySelectorAll<HTMLInputElement>('input')];
+    expect(inputs.map((input) => input.checked)).toEqual([true, false, false]);
+    expect(inputs[0].name).toBe('alpha');
+    expect(inputs[2].disabled).toBe(true);
+    await act(async () => inputs[2].click());
+    expect(view.onEvent).not.toHaveBeenCalled();
+    await act(async () => inputs[1].click());
+    expect(view.onEvent).toHaveBeenCalledWith('h:check:defaults', {
+      values: ['a', 'b'],
+      names: ['alpha', 'beta'],
+    });
+    await view.unmount();
+  });
+
+  it('keeps disabled and icon on Chips alias replay', async () => {
+    const view = await mount({
+      tag: 'Chips',
+      props: {
+        value: 'a',
+        options: [
+          { value: 'a', label: '甲', icon: 'star' },
+          { value: 'b', label: '乙', disabled: true },
+        ],
+      },
+      children: [],
+      handlers: { onChange: 'h:chips:disabled' },
+    });
+    const buttons = [...view.container.querySelectorAll<HTMLButtonElement>('button')];
+    expect(buttons[1].disabled).toBe(true);
+    await act(async () => buttons[1].click());
+    expect(view.onEvent).not.toHaveBeenCalled();
+    await view.unmount();
+  });
 });

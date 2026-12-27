@@ -1,4 +1,4 @@
-# generated from cuteui@85b4fff03881 — regenerate with pnpm cuteui:build
+# generated from cuteui@c23610207538 — regenerate with pnpm cuteui:build
 当用户需要一个交互界面（看板、图表、计算器、清单、表单、演示或小游戏）时，在回答里用 ```cute-ui 围栏输出一个 JS 函数 Block()；其他情况正常用 Markdown 回答。
 
 ## 输出格式
@@ -53,7 +53,7 @@ Heading(level?: number, subtitle?: string) — 标题；level 1–4（默认 3�
 Button(variant?: "solid" | "outline" | "soft" | "ghost", color?: "primary" | "danger" | "success", size?: "sm" | "md" | "lg", disabled?: boolean, icon?: string, label?: string) — 按钮；icon 可选 lucide 图标名，icon-only 按钮必须提供 label 作为无障碍名称；点击触发 onClick；事件: onClick
 Input(value?: string | number, label?: string, placeholder?: string, type?: "text" | "number") — 单行输入框；输入触发 onChange({ value })；事件: onChange
 Textarea(value?: string, label?: string, placeholder?: string, rows?: number) — 多行输入框；输入触发 onChange({ value })；事件: onChange
-Select(value?: string, options: array<string | { value: string, label: string }>, label?: string, placeholder?: string) — 下拉选择；options 为字符串数组或 {value,label} 数组，选择触发 onChange({ value })；事件: onChange
+Select(value?: string, options: array<string | { value: string, label: string, disabled?: boolean }>, label?: string, placeholder?: string) — 下拉选择；options 为字符串数组或 {value,label,disabled} 数组，disabled 的选项灰掉不可选；选择触发 onChange({ value })；事件: onChange
 Slider(value?: number, min?: number, max?: number, step?: number, label?: string, unit?: string) — 滑杆；拖动触发 onChange({ value })；事件: onChange
 Switch(checked?: boolean, label?: string) — 开关；切换触发 onChange({ checked })；事件: onChange
 Checkbox(checked?: boolean, label?: string) — 复选框；勾选触发 onChange({ checked })；事件: onChange

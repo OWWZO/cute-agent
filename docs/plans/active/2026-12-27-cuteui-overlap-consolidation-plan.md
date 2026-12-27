@@ -217,3 +217,10 @@ scope: Cute UI 组件注册表、展示外观、模型目录、目录生成物�
 - 依赖：`package.json` 与 lock 无 `@openuidev/*`，源码 grep 零引用，构建通过。
 - 组件：并集矩阵逐项有归宿，正式目录无同义重复（同粒度同用途只剩一个正式名），下架名全部有隐藏别名回放；正式名总数以盘点后实测写回本节并由注册表测试精确断言钉死。
 - 行为：模型只写 cute-ui JS 链路；历史 cute-ui 消息正常回放，历史 openui DSL 块降级呈现不报错；图表与官方版截图对比差异已明示。
+
+## 11. 子项字段缺口处置（2026-12-27 21:15 用户拍板「补一半」）
+
+官方子项组件（ChipItem/OptionCard/CheckBoxItem/SwitchItem 等）由父组件 options 数组承接后，子项字段缺口按以下口径处置，用户已批准：
+
+- **补齐**：选择类 options 每项可选 `disabled`（灰掉不可选，RadioGroup/CheckBoxGroup/Select 及 Chips/OptionCards/SwitchGroup 别名回放均生效）、`icon`（lucide 图标名，标签/选项上显示）；CheckBoxGroup（含 SwitchGroup 别名）每项可选 `name`（透传到 onChange 的 `names` 与表单 name）与 `defaultChecked`（未给 value 时作初始勾选/开关状态）。字段进公开签名，variant 仍藏出签名。
+- **登记例外、不补**：OptionCard 的 `topContent` 插槽、ContextCardItem 的 `bgColor`/`bgImage`——用 Card + SearchImage 组合可达同样效果，扩 schema 只会膨胀目录；官方 `Col` 表格列语义不承接，现别名承接自研布局 Col，Table 已是列数组写法。此三项为已批准的能力收缩例外，不再当缺口追。

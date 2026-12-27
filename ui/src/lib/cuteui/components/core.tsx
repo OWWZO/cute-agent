@@ -332,12 +332,16 @@ const Textarea = defineComponent({
 
 const optionSchema = z.union([
   z.string(),
-  z.object({ value: z.string(), label: z.string() }),
+  z.object({
+    value: z.string(),
+    label: z.string(),
+    disabled: z.boolean().optional(),
+  }),
 ]);
 
 const Select = defineComponent({
   name: 'Select',
-  description: '下拉选择；options 为字符串数组或 {value,label} 数组，选择触发 onChange({ value })',
+  description: '下拉选择；options 为字符串数组或 {value,label,disabled} 数组，disabled 的选项灰掉不可选；选择触发 onChange({ value })',
   props: z.object({
     value: z.string().optional(),
     options: z.array(optionSchema),
@@ -363,7 +367,7 @@ const Select = defineComponent({
           </option>
         )}
         {choices.map((choice) => (
-          <option key={choice.value} value={choice.value}>
+          <option key={choice.value} value={choice.value} disabled={choice.disabled}>
             {choice.label}
           </option>
         ))}

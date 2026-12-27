@@ -2,6 +2,7 @@
 import { Children, useEffect, useId, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { z } from 'zod/v4';
+import { Glyph } from '@/lib/cuteui/legacy/glyph';
 import {
   defineComponent,
   type ComponentView,
@@ -17,18 +18,44 @@ const optionSchema = z.union([
   }),
 ]);
 
+/** 选择类选项：承接官方 ChipItem/OptionCard/CheckBoxItem/SwitchItem 的子项字段。 */
+const choiceOptionSchema = z.union([
+  z.string(),
+  z.object({
+    value: z.string(),
+    label: z.string(),
+    description: z.string().optional(),
+    disabled: z.boolean().optional(),
+    icon: z.string().optional(),
+    name: z.string().optional(),
+    defaultChecked: z.boolean().optional(),
+  }),
+]);
+
 type OptionInput =
   | string
   | {
       value: string;
       label: string;
       description?: string;
+      disabled?: boolean;
+      icon?: string;
+      name?: string;
+      defaultChecked?: boolean;
     };
 
 interface Choice {
   value: string;
   label: string;
   description?: string;
+  disabled?: boolean;
+  icon?: string;
+  name?: string;
+  defaultChecked?: boolean;
+}
+
+function ChoiceIcon({ icon }: { icon?: string }) {
+  return icon ? <Glyph name={icon} size={14} /> : null;
 }
 
 function toChoices(options: readonly OptionInput[]): Choice[] {
@@ -76,7 +103,7 @@ export const SegmentedControl = defineComponent({
   description: '分段选择；options 为选项，点击触发 onChange({ value })',
   props: z.object({
     value: z.string().optional(),
-    options: z.array(optionSchema),
+    options: z.array(choiceOptionSchema),
     block: z.boolean().optional(),
   }),
   events: ['onChange'],
@@ -96,9 +123,11 @@ export const SegmentedControl = defineComponent({
             type="button"
             role="radio"
             aria-checked={choice.value === value}
+            disabled={choice.disabled}
             className={choice.value === value ? 'is-selected' : undefined}
             onClick={() => on('onChange', { value: choice.value })}
           >
+            <ChoiceIcon icon={choice.icon} />
             {choice.label}
           </button>
         ))}
@@ -109,7 +138,7 @@ export const SegmentedControl = defineComponent({
 
 const radioGroupProps = z.object({
   value: z.string().optional(),
-  options: z.array(optionSchema),
+  options: z.array(choiceOptionSchema),
   label: z.string().optional(),
   variant: z.enum(['list', 'pills', 'chips', 'cards']).optional(),
 });
@@ -133,9 +162,11 @@ function RadioGroupView({
                 type="button"
                 role="radio"
                 aria-checked={active}
+                disabled={choice.disabled}
                 className={`cute-chip${active ? ' is-selected' : ''}`}
                 onClick={() => on('onChange', { value: choice.value })}
               >
+                <ChoiceIcon icon={choice.icon} />
                 {choice.label}
               </button>
             );
@@ -156,18 +187,23 @@ function RadioGroupView({
               className={[
                 variant === 'list' ? 'iui-check' : 'iui-choice',
                 selected ? 'is-selected' : '',
+                choice.disabled ? 'is-disabled' : '',
               ]
                 .filter(Boolean)
                 .join(' ')}
             >
               <input
                 type="radio"
-                name={name}
+                name={choice.name ?? name}
                 checked={selected}
+                disabled={choice.disabled}
                 onChange={() => on('onChange', { value: choice.value })}
               />
               <span className="iui-choice-text">
-                <span>{choice.label}</span>
+                <span>
+                  <ChoiceIcon icon={choice.icon} />
+                  {choice.label}
+                </span>
                 {choice.description ? (
                   <span className="iui-choice-description">{choice.description}</span>
                 ) : null}
@@ -182,11 +218,11 @@ function RadioGroupView({
 
 const RadioGroup = defineComponent({
   name: 'RadioGroup',
-  description: '单选组（列表式）；options 支持字符串或 {value,label,description}，选择触发 onChange({ value })',
+  description: '单选组（列表式）；options 支持字符串或 {value,label,description,disabled,icon}，disabled 的选项灰掉不可选，icon 为 lucide 图标名；选择触发 onChange({ value })',
   props: radioGroupProps,
   catalogProps: z.object({
     value: z.string().optional(),
-    options: z.array(optionSchema),
+    options: z.array(choiceOptionSchema),
     label: z.string().optional(),
   }),
   events: ['onChange'],
@@ -201,24 +237,33 @@ function toggleChoice(selected: readonly string[], value: string): string[] {
 
 const CheckBoxGroup = defineComponent({
   name: 'CheckBoxGroup',
-  description: '多选组；value 为已选值数组；variant 可选 list、chips、cards、switch；切换触发 onChange({ values })',
+  description: '多选组；value 为已选值数组，未给 value 时用每项 defaultChecked 作初始勾选；options 每项可带 disabled（灰掉不可选）、icon（lucide 图标名）、name（透传到 onChange 的 names 与表单 name）；切换触发 onChange({ values, names })',
   props: z.object({
     value: z.array(z.string()).optional(),
-    options: z.array(optionSchema),
+    options: z.array(choiceOptionSchema),
     label: z.string().optional(),
     variant: z.enum(['list', 'chips', 'cards', 'switch']).optional(),
   }),
   events: ['onChange'],
   component: ({ props, on }) => {
-    const selected = props.value ?? [];
+    const choices = toChoices(props.options);
+    const selected =
+      props.value ??
+      choices.filter((choice) => choice.defaultChecked).map((choice) => choice.value);
     const variant = props.variant ?? 'list';
+    const emit = (values: string[]) => {
+      const names = choices
+        .filter((choice) => values.includes(choice.value) && choice.name)
+        .map((choice) => choice.name as string);
+      on('onChange', names.length ? { values, names } : { values });
+    };
     if (variant === 'chips' || variant === 'cards') {
       const chips = variant === 'chips';
       return (
         <fieldset className="iui-radio-group">
           {props.label ? <legend className="iui-label">{props.label}</legend> : null}
           <div className={chips ? 'cute-chip-row' : 'cute-option-grid'}>
-            {toChoices(props.options).map((choice) => {
+            {choices.map((choice) => {
               const active = selected.includes(choice.value);
               return (
                 <button
@@ -226,10 +271,14 @@ const CheckBoxGroup = defineComponent({
                   type="button"
                   role="checkbox"
                   aria-checked={active}
+                  disabled={choice.disabled}
                   className={chips ? `cute-chip${active ? ' is-selected' : ''}` : `cute-option-card${active ? ' is-selected' : ''}`}
-                  onClick={() => on('onChange', { values: toggleChoice(selected, choice.value) })}
+                  onClick={() => emit(toggleChoice(selected, choice.value))}
                 >
-                  <span>{choice.label}</span>
+                  <span>
+                    <ChoiceIcon icon={choice.icon} />
+                    {choice.label}
+                  </span>
                   {choice.description ? <span className="iui-choice-description">{choice.description}</span> : null}
                 </button>
               );
@@ -242,16 +291,24 @@ const CheckBoxGroup = defineComponent({
       <fieldset className="iui-radio-group">
         {props.label ? <legend className="iui-label">{props.label}</legend> : null}
         <div>
-          {toChoices(props.options).map((choice) => (
-            <label key={choice.value} className="iui-check">
+          {choices.map((choice) => (
+            <label
+              key={choice.value}
+              className={`iui-check${choice.disabled ? ' is-disabled' : ''}`}
+            >
               <input
                 type="checkbox"
                 role={variant === 'switch' ? 'switch' : undefined}
+                name={choice.name}
                 checked={selected.includes(choice.value)}
-                onChange={() => on('onChange', { values: toggleChoice(selected, choice.value) })}
+                disabled={choice.disabled}
+                onChange={() => emit(toggleChoice(selected, choice.value))}
               />
               <span className="iui-choice-text">
-                <span>{choice.label}</span>
+                <span>
+                  <ChoiceIcon icon={choice.icon} />
+                  {choice.label}
+                </span>
                 {choice.description ? <span className="iui-choice-description">{choice.description}</span> : null}
               </span>
             </label>
@@ -286,6 +343,7 @@ export function legacyChoiceComponent(variant: 'chips' | 'cards') {
                 type="button"
                 role={multiple ? 'checkbox' : 'radio'}
                 aria-checked={active}
+                disabled={choice.disabled}
                 className={chips
                   ? `cute-chip${active ? ' is-selected' : ''}`
                   : `cute-option-card${active ? ' is-selected' : ''}`}
@@ -297,7 +355,10 @@ export function legacyChoiceComponent(variant: 'chips' | 'cards') {
                   })
                 }
               >
-                <span>{choice.label}</span>
+                <span>
+                  <ChoiceIcon icon={choice.icon} />
+                  {choice.label}
+                </span>
                 {!chips && choice.description ? (
                   <span className="iui-choice-description">{choice.description}</span>
                 ) : null}
