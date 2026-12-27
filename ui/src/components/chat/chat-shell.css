@@ -28,7 +28,7 @@
   margin-left: auto;
   border-radius: var(--radius-xl, 0.75rem) var(--radius-xs, 2px) var(--radius-xl, 0.75rem) var(--radius-xl, 0.75rem);
   border: 1px solid var(--apple-separator, currentColor);
-  background: var(--apple-bg-pearl, transparent);
+  background: var(--apple-bg-pearl, var(--apple-bg-pearl, transparent));
   padding: 0.857em 1.143em;
   font-size: var(--ui-font-size, 14px);
   font-weight: 400;
@@ -39,78 +39,216 @@
   word-break: normal;
 }
 
-/* 品牌玻璃球：与 /product 同一资产裁切，通透高光边，不叠加 blur 滤镜。 */
-.cute-glass-orb {
-  display: inline-block;
-  aspect-ratio: 1;
-  background-image: url("/images/cute-wave.webp");
-  background-position: 49.35% 46%;
-  background-size: 378% auto;
-  background-repeat: no-repeat;
-  border-radius: var(--radius-full);
-  box-shadow:
-    inset 0 0 0 0.5px rgba(255, 255, 255, 0.45),
-    0 4px 14px -4px rgba(88, 86, 214, 0.24);
-  transition: transform var(--duration-base) var(--ease-out);
+@keyframes orb-hue-rotate {
+  0% {
+    filter: hue-rotate(0deg);
+  }
+  25% {
+    filter: hue-rotate(45deg);
+  }
+  50% {
+    filter: hue-rotate(90deg);
+  }
+  75% {
+    filter: hue-rotate(45deg);
+  }
+  100% {
+    filter: hue-rotate(0deg);
+  }
 }
 
-.cute-glass-orb[data-orb-variant="red"] {
-  filter: hue-rotate(300deg) saturate(1.2);
+.cute-orb-hue {
+  animation: orb-hue-rotate 8s linear infinite;
 }
 
-.orb-intro {
-  animation: orb-intro var(--duration-intro) var(--ease-out) both;
+.cute-orb-hue-inner {
+  animation: orb-hue-rotate 6s linear infinite reverse;
+}
+
+.cute-orb-highlight {
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.4) 0%, transparent 100%);
+}
+
+@keyframes orb-orbit-1 {
+  0% {
+    transform: rotate(0deg) translateX(25%) rotate(0deg) scale(1);
+  }
+  25% {
+    transform: rotate(90deg) translateX(30%) rotate(-90deg) scale(1.15);
+  }
+  50% {
+    transform: rotate(180deg) translateX(25%) rotate(-180deg) scale(0.9);
+  }
+  75% {
+    transform: rotate(270deg) translateX(30%) rotate(-270deg) scale(1.1);
+  }
+  100% {
+    transform: rotate(360deg) translateX(25%) rotate(-360deg) scale(1);
+  }
+}
+
+@keyframes orb-orbit-2 {
+  0% {
+    transform: rotate(90deg) translateX(20%) rotate(-90deg) scale(1);
+  }
+  25% {
+    transform: rotate(180deg) translateX(25%) rotate(-180deg) scale(0.85);
+  }
+  50% {
+    transform: rotate(270deg) translateX(20%) rotate(-270deg) scale(1.2);
+  }
+  75% {
+    transform: rotate(360deg) translateX(25%) rotate(-360deg) scale(0.95);
+  }
+  100% {
+    transform: rotate(450deg) translateX(20%) rotate(-450deg) scale(1);
+  }
+}
+
+@keyframes orb-orbit-3 {
+  0% {
+    transform: rotate(180deg) translateX(30%) rotate(-180deg) scale(1);
+  }
+  25% {
+    transform: rotate(270deg) translateX(35%) rotate(-270deg) scale(1.1);
+  }
+  50% {
+    transform: rotate(360deg) translateX(30%) rotate(-360deg) scale(0.85);
+  }
+  75% {
+    transform: rotate(450deg) translateX(35%) rotate(-450deg) scale(1.15);
+  }
+  100% {
+    transform: rotate(540deg) translateX(30%) rotate(-540deg) scale(1);
+  }
+}
+
+@keyframes orb-orbit-4 {
+  0% {
+    transform: rotate(270deg) translateX(15%) rotate(-270deg) scale(1);
+  }
+  25% {
+    transform: rotate(360deg) translateX(20%) rotate(-360deg) scale(1.25);
+  }
+  50% {
+    transform: rotate(450deg) translateX(15%) rotate(-450deg) scale(0.8);
+  }
+  75% {
+    transform: rotate(540deg) translateX(20%) rotate(-540deg) scale(1.1);
+  }
+  100% {
+    transform: rotate(630deg) translateX(15%) rotate(-630deg) scale(1);
+  }
+}
+
+@keyframes orb-orbit-5 {
+  0% {
+    transform: rotate(45deg) translateX(22%) rotate(-45deg) scale(1);
+  }
+  25% {
+    transform: rotate(135deg) translateX(28%) rotate(-135deg) scale(0.9);
+  }
+  50% {
+    transform: rotate(225deg) translateX(22%) rotate(-225deg) scale(1.15);
+  }
+  75% {
+    transform: rotate(315deg) translateX(28%) rotate(-315deg) scale(0.95);
+  }
+  100% {
+    transform: rotate(405deg) translateX(22%) rotate(-405deg) scale(1);
+  }
+}
+
+.orb-circle-1 {
+  animation: orb-orbit-1 6s ease-in-out infinite;
+}
+
+.orb-circle-2 {
+  animation: orb-orbit-2 5s ease-in-out infinite;
+}
+
+.orb-circle-3 {
+  animation: orb-orbit-3 7s ease-in-out infinite;
+}
+
+.orb-circle-4 {
+  animation: orb-orbit-4 4s ease-in-out infinite;
+}
+
+.orb-circle-5 {
+  animation: orb-orbit-5 5.5s ease-in-out infinite;
 }
 
 @keyframes orb-intro {
-  from {
+  0% {
+    transform: translateY(12px) scale(1.06);
+    filter: blur(8px);
     opacity: 0;
-    transform: translateY(8px) scale(0.96);
   }
-  to {
-    opacity: 1;
+  100% {
     transform: translateY(0) scale(1);
+    filter: blur(0);
+    opacity: 1;
+  }
+}
+
+.orb-intro {
+  animation: orb-intro var(--duration-intro) var(--ease-out) forwards;
+  opacity: 0;
+}
+
+/* 品牌球空闲呼吸（P2）：scale 1↔1.03 + 微光阴影，2.4s 一轮。
+   只动 transform/box-shadow，不碰球内 hue/orbit 动画；reduced 静态。 */
+@keyframes orb-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: drop-shadow(0 6px 16px rgba(94, 92, 230, 0.18));
+  }
+  50% {
+    transform: scale(1.03);
+    filter: drop-shadow(0 8px 22px rgba(94, 92, 230, 0.3));
   }
 }
 
 .cute-orb-breathe {
-  border-radius: var(--radius-full);
-  transition: transform var(--duration-base) var(--ease-out);
-}
-
-@media (hover: hover) {
-  .group:hover .cute-orb-breathe,
-  .cute-orb-breathe:hover {
-    transform: scale(1.04);
-  }
-}
-
-.text-blur-intro {
-  animation: text-blur-intro var(--duration-slow) var(--ease-out) both;
+  animation: orb-breathe 2.4s ease-in-out infinite;
+  border-radius: 9999px;
 }
 
 @keyframes text-blur-intro {
-  from {
+  0% {
+    filter: blur(6px);
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(8px);
   }
-  to {
+  100% {
+    filter: blur(0);
     opacity: 1;
     transform: translateY(0);
   }
 }
 
-/* 推荐分类横向滚动：左右边缘 18px 渐隐，提示可滑且不硬切字 */
-.cute-category-scroll {
-  mask-image: linear-gradient(to right, transparent 0, black 18px, black calc(100% - 18px), transparent 100%);
-  -webkit-mask-image: linear-gradient(to right, transparent 0, black 18px, black calc(100% - 18px), transparent 100%);
+.text-blur-intro {
+  animation: text-blur-intro var(--duration-slow) var(--ease-out) both;
+  opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .user-message-enter,
   .orb-intro,
-  .text-blur-intro {
+  .cute-orb-breathe,
+  .text-blur-intro,
+  .cute-orb-hue,
+  .cute-orb-hue-inner,
+  .orb-circle-1,
+  .orb-circle-2,
+  .orb-circle-3,
+  .orb-circle-4,
+  .orb-circle-5 {
     animation: none !important;
+    opacity: 1 !important;
+    filter: none !important;
     transform: none !important;
   }
 }
