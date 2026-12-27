@@ -5,7 +5,7 @@ import org.junit.Test;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.prompt.AgentPrompt;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
-import org.wwz.ai.domain.agent.runtime.tool.common.openui.GetUiComponentsTool;
+import org.wwz.ai.domain.agent.runtime.tool.common.cuteui.GetUiComponentsTool;
 
 import java.util.List;
 import java.util.Map;

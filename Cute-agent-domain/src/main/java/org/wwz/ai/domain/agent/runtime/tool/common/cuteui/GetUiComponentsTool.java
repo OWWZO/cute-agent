@@ -1,4 +1,4 @@
-package org.wwz.ai.domain.agent.runtime.tool.common.openui;
+package org.wwz.ai.domain.agent.runtime.tool.common.cuteui;
 
 import lombok.extern.slf4j.Slf4j;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
@@ -190,19 +190,19 @@ public class GetUiComponentsTool implements BaseTool {
         }
     }
 
-    private final OpenUiCatalogLoadStateStore loadStateStore;
+    private final CuteUiCatalogLoadStateStore loadStateStore;
 
     public GetUiComponentsTool() {
-        this(new OpenUiCatalogLoadStateStore());
+        this(new CuteUiCatalogLoadStateStore());
     }
 
-    public GetUiComponentsTool(OpenUiCatalogLoadStateStore loadStateStore) {
+    public GetUiComponentsTool(CuteUiCatalogLoadStateStore loadStateStore) {
         this.loadStateStore = loadStateStore;
     }
 
     @Override
     public String getName() {
-        return OpenUiToolNames.GET_UI_COMPONENTS;
+        return CuteUiToolNames.GET_UI_COMPONENTS;
     }
 
     @Override
@@ -301,12 +301,12 @@ public class GetUiComponentsTool implements BaseTool {
         if (context == null) {
             return fullPayload(index);
         }
-        String version = OpenUiCatalogLoadStateStore.versionOf(index);
+        String version = CuteUiCatalogLoadStateStore.versionOf(index);
         loadStateStore.hydrate(context);
-        if (version.equals(context.getLoadedOpenUiCatalogVersion())) {
+        if (version.equals(context.getLoadedCuteUiCatalogVersion())) {
             return stubPayload(index);
         }
-        context.setLoadedOpenUiCatalogVersion(version);
+        context.setLoadedCuteUiCatalogVersion(version);
         loadStateStore.persist(context, version);
         return fullPayload(index);
     }

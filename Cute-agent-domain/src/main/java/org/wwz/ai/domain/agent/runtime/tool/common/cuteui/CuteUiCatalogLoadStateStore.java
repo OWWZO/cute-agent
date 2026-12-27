@@ -1,4 +1,4 @@
-package org.wwz.ai.domain.agent.runtime.tool.common.openui;
+package org.wwz.ai.domain.agent.runtime.tool.common.cuteui;
 
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
@@ -14,18 +14,18 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * OpenUI 组件目录的跨轮已加载标记。
+ * cute-ui 组件目录的跨轮已加载标记。
  *
  * <p>只保存目录内容 hash 与时间戳，不保存目录正文；每个 Agent 各有一份。</p>
  */
 @Slf4j
 @Component
-public class OpenUiCatalogLoadStateStore {
+public class CuteUiCatalogLoadStateStore {
 
     public static final String STORE_FILE_NAME = "openui-catalog-loaded.json";
 
     public void hydrate(AgentContext agentContext) {
-        if (agentContext == null || StringUtils.isNotBlank(agentContext.getLoadedOpenUiCatalogVersion())
+        if (agentContext == null || StringUtils.isNotBlank(agentContext.getLoadedCuteUiCatalogVersion())
                 || !hasStoreIdentity(agentContext)) {
             return;
         }
@@ -44,10 +44,10 @@ public class OpenUiCatalogLoadStateStore {
             }
             String version = root.getString("version");
             if (StringUtils.isNotBlank(version)) {
-                agentContext.setLoadedOpenUiCatalogVersion(version);
+                agentContext.setLoadedCuteUiCatalogVersion(version);
             }
         } catch (Exception e) {
-            log.warn("{} hydrate OpenUI catalog load-state failed, path={}",
+            log.warn("{} hydrate cute-ui catalog load-state failed, path={}",
                     agentContext.getRequestId(), storeFile, e);
         }
     }
@@ -72,7 +72,7 @@ public class OpenUiCatalogLoadStateStore {
             root.put("loadedAt", System.currentTimeMillis());
             Files.writeString(storeFile, root.toJSONString(), StandardCharsets.UTF_8);
         } catch (Exception e) {
-            log.warn("{} persist OpenUI catalog load-state failed, path={}",
+            log.warn("{} persist cute-ui catalog load-state failed, path={}",
                     agentContext.getRequestId(), storeFile, e);
         }
     }
@@ -84,7 +84,7 @@ public class OpenUiCatalogLoadStateStore {
         if (agentContext == null) {
             return;
         }
-        agentContext.setLoadedOpenUiCatalogVersion(null);
+        agentContext.setLoadedCuteUiCatalogVersion(null);
         clearPersisted(agentContext.getWorkspaceRoot(), agentContext.getSessionId());
     }
 
@@ -96,10 +96,10 @@ public class OpenUiCatalogLoadStateStore {
         }
         try {
             if (Files.deleteIfExists(storeFile)) {
-                log.info("cleared OpenUI catalog load-state path={}", storeFile);
+                log.info("cleared cute-ui catalog load-state path={}", storeFile);
             }
         } catch (Exception e) {
-            log.warn("clear OpenUI catalog load-state failed, path={}", storeFile, e);
+            log.warn("clear cute-ui catalog load-state failed, path={}", storeFile, e);
         }
     }
 

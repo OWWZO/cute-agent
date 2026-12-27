@@ -11,7 +11,7 @@ import org.wwz.ai.domain.agent.runtime.tool.common.WebFetchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.WebSearchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.canvas.CanvasToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.McpToolNames;
-import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiToolNames;
+import org.wwz.ai.domain.agent.runtime.tool.common.cuteui.CuteUiToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.AskUserQuestionTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.RequestDesktopControlTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.TaskToolNames;
@@ -92,7 +92,7 @@ public final class ToolObservationFormatter {
             Map.entry(DataQueryToolNames.RECALL_SCHEMA, ToolObservationFormatter::projectRecallSchema),
             Map.entry(DataQueryToolNames.GET_MODEL_SCHEMA, ToolObservationFormatter::projectModelSchema),
             // 扩展组件目录：正常路径已是紧凑文本，这里兜住结构化的少量场景。
-            Map.entry(OpenUiToolNames.GET_UI_COMPONENTS, ToolObservationFormatter::projectUiComponents)
+            Map.entry(CuteUiToolNames.GET_UI_COMPONENTS, ToolObservationFormatter::projectUiComponents)
     );
 
     /**

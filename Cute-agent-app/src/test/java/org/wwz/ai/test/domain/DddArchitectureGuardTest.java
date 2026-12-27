@@ -176,7 +176,7 @@ public class DddArchitectureGuardTest {
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/subagent/SubAgentRegistry.java",
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/subagent/SubAgentRunner.java",
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/subagent/SubAgentSessionToolScope.java",
-            "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/openui/OpenUiCatalogLoadStateStore.java",
+            "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/cuteui/CuteUiCatalogLoadStateStore.java",
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/factory/AgentToolCollectionFactory.java",
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/skill/DefaultSkillLoader.java",
             "Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/skill/DefaultSkillRegistry.java",

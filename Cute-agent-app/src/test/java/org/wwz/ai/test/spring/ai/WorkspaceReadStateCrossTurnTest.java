@@ -205,7 +205,7 @@ public class WorkspaceReadStateCrossTurnTest {
                 .requestId("req-parent-openui")
                 .sessionId("session-x")
                 .workspaceRoot(workspaceRoot.toString())
-                .loadedOpenUiCatalogVersion("main-catalog-version")
+                .loadedCuteUiCatalogVersion("main-catalog-version")
                 .build();
 
         AgentContext child = SubAgentContextFactory.create(
@@ -216,6 +216,6 @@ public class WorkspaceReadStateCrossTurnTest {
                 "child-openui",
                 SubAgentRegistry.TYPE_GENERAL_PURPOSE);
 
-        Assert.assertNull(child.getLoadedOpenUiCatalogVersion());
+        Assert.assertNull(child.getLoadedCuteUiCatalogVersion());
     }
 }

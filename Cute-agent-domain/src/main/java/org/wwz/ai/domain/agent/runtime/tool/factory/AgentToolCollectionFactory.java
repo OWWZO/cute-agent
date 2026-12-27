@@ -33,8 +33,8 @@ import org.wwz.ai.domain.agent.runtime.tool.data.RecallSchemaTool;
 import org.wwz.ai.domain.agent.runtime.tool.data.GetModelSchemaTool;
 import org.wwz.ai.domain.agent.runtime.tool.data.RunSqlTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.ImageGenerationTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.openui.GetUiComponentsTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiToolNames;
+import org.wwz.ai.domain.agent.runtime.tool.common.cuteui.GetUiComponentsTool;
+import org.wwz.ai.domain.agent.runtime.tool.common.cuteui.CuteUiToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.common.docread.ImageOcrTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.canvas.CanvasPublishTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.MemoryTool;
@@ -236,7 +236,7 @@ public class AgentToolCollectionFactory {
                 toolCollection.addTool(canvasPublishTool);
             }
             // openui-lang 扩展组件目录：界面通道唯一入口（旧 genui 树已整体下线）。
-            if (matchesAny(agentToolList, "openui", OpenUiToolNames.GET_UI_COMPONENTS)) {
+            if (matchesAny(agentToolList, "openui", CuteUiToolNames.GET_UI_COMPONENTS)) {
                 GetUiComponentsTool getUiComponentsTool = new GetUiComponentsTool();
                 toolCollection.addTool(getUiComponentsTool);
             }

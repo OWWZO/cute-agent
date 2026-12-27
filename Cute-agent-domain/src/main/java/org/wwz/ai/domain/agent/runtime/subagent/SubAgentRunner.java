@@ -38,7 +38,7 @@ import org.wwz.ai.domain.agent.runtime.tasklist.SessionNotificationHub;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.common.AgentOutputFormatter;
-import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiCatalogLoadStateStore;
+import org.wwz.ai.domain.agent.runtime.tool.common.cuteui.CuteUiCatalogLoadStateStore;
 import org.wwz.ai.domain.agent.runtime.tool.state.SkillViewLoadStateStore;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadStateStore;
 
@@ -78,7 +78,7 @@ public class SubAgentRunner {
     private final SubAgentConcurrencyGate concurrencyGate;
     private SessionWorkingMemoryService sessionWorkingMemoryService;
     private WorkspaceReadStateStore workspaceReadStateStore;
-    private OpenUiCatalogLoadStateStore openUiCatalogLoadStateStore;
+    private CuteUiCatalogLoadStateStore cuteUiCatalogLoadStateStore;
     private SkillViewLoadStateStore skillViewLoadStateStore;
 
     public SubAgentRunner(SubAgentRegistry registry) {
@@ -105,8 +105,8 @@ public class SubAgentRunner {
     }
 
     @Autowired(required = false)
-    public void setOpenUiCatalogLoadStateStore(OpenUiCatalogLoadStateStore openUiCatalogLoadStateStore) {
-        this.openUiCatalogLoadStateStore = openUiCatalogLoadStateStore;
+    public void setCuteUiCatalogLoadStateStore(CuteUiCatalogLoadStateStore cuteUiCatalogLoadStateStore) {
+        this.cuteUiCatalogLoadStateStore = cuteUiCatalogLoadStateStore;
     }
 
     @Autowired(required = false)
@@ -1206,8 +1206,8 @@ public class SubAgentRunner {
                     childContext.getRequestId(), e.getMessage());
         }
         try {
-            if (openUiCatalogLoadStateStore != null) {
-                openUiCatalogLoadStateStore.hydrate(childContext);
+            if (cuteUiCatalogLoadStateStore != null) {
+                cuteUiCatalogLoadStateStore.hydrate(childContext);
             }
         } catch (Exception e) {
             log.warn("{} subagent hydrate OpenUI catalog load-state failed: {}",
@@ -1238,9 +1238,9 @@ public class SubAgentRunner {
                     childContext.getRequestId(), e.getMessage());
         }
         try {
-            if (openUiCatalogLoadStateStore != null) {
-                openUiCatalogLoadStateStore.persist(
-                        childContext, childContext.getLoadedOpenUiCatalogVersion());
+            if (cuteUiCatalogLoadStateStore != null) {
+                cuteUiCatalogLoadStateStore.persist(
+                        childContext, childContext.getLoadedCuteUiCatalogVersion());
             }
         } catch (Exception e) {
             log.warn("{} subagent persist OpenUI catalog load-state failed: {}",

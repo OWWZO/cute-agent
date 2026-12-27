@@ -27,7 +27,7 @@ import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTaskRegistry;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionBackgroundTaskHub;
 import org.wwz.ai.domain.agent.runtime.tasklist.TasklistPersistencePort;
 import org.wwz.ai.domain.agent.runtime.tool.factory.AgentToolCollectionFactory;
-import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiCatalogLoadStateStore;
+import org.wwz.ai.domain.agent.runtime.tool.common.cuteui.CuteUiCatalogLoadStateStore;
 import org.wwz.ai.domain.agent.runtime.tool.state.SkillViewLoadStateStore;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.AssetPlaceholderExpander;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.MaterializedSessionFile;
@@ -80,7 +80,7 @@ public class PrepareAgentContextAssembly {
     private WorkspaceReadStateStore workspaceReadStateStore;
 
     @Resource
-    private OpenUiCatalogLoadStateStore openUiCatalogLoadStateStore;
+    private CuteUiCatalogLoadStateStore cuteUiCatalogLoadStateStore;
 
     @Resource
     private SkillViewLoadStateStore skillViewLoadStateStore;
@@ -163,7 +163,7 @@ public class PrepareAgentContextAssembly {
         hydrateActiveSubAgentTask(agentContext);
         materializeSessionFiles(agentContext, request.getSessionFiles());
         hydrateWorkspaceReadState(agentContext);
-        hydrateOpenUiCatalogState(agentContext);
+        hydrateCuteUiCatalogState(agentContext);
         hydrateSkillViewLoadState(agentContext);
         boolean resumedApprovedPlan = restoreResumePlanMode(agentContext, request);
         LtmRuntimeBootstrap.bootstrap(agentContext, request);
@@ -422,12 +422,12 @@ public class PrepareAgentContextAssembly {
         }
     }
 
-    private void hydrateOpenUiCatalogState(AgentContext agentContext) {
-        if (openUiCatalogLoadStateStore == null || agentContext == null) {
+    private void hydrateCuteUiCatalogState(AgentContext agentContext) {
+        if (cuteUiCatalogLoadStateStore == null || agentContext == null) {
             return;
         }
         try {
-            openUiCatalogLoadStateStore.hydrate(agentContext);
+            cuteUiCatalogLoadStateStore.hydrate(agentContext);
         } catch (Exception e) {
             log.warn("hydrate OpenUI catalog load-state failed, requestId={}", agentContext.getRequestId(), e);
         }

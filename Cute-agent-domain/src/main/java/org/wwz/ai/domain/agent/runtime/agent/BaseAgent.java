@@ -51,7 +51,7 @@ import org.wwz.ai.domain.agent.runtime.tasklist.TaskNotification;
 import org.wwz.ai.domain.agent.runtime.tool.deferred.DeferredToolCall;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillPromptIndexBuilder;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadStateStore;
-import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiCatalogLoadStateStore;
+import org.wwz.ai.domain.agent.runtime.tool.common.cuteui.CuteUiCatalogLoadStateStore;
 import org.wwz.ai.domain.agent.runtime.tool.state.SkillViewLoadStateStore;
 
 import java.util.ArrayList;
@@ -1173,9 +1173,9 @@ public abstract class BaseAgent {
                     context.getRequestId(), e.getMessage());
         }
         try {
-            new OpenUiCatalogLoadStateStore().clear(context);
+            new CuteUiCatalogLoadStateStore().clear(context);
         } catch (Exception e) {
-            context.setLoadedOpenUiCatalogVersion(null);
+            context.setLoadedCuteUiCatalogVersion(null);
             log.warn("{} clear OpenUI catalog load-state after compact failed: {}",
                     context.getRequestId(), e.getMessage());
         }

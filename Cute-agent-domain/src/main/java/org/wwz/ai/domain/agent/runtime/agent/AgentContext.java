@@ -187,7 +187,7 @@ public class AgentContext {
      * null 表示尚未加载；子 Agent 与并行 fork 必须保持独立。
      */
     @JSONField(serialize = false)
-    volatile String loadedOpenUiCatalogVersion;
+    volatile String loadedCuteUiCatalogVersion;
 
     /**
      * 本会话已通过 get_ui_components(names) 加载过的组件名（小写）。
@@ -868,12 +868,12 @@ public class AgentContext {
         this.supportsImage = supportsImage;
     }
 
-    public String getLoadedOpenUiCatalogVersion() {
-        return loadedOpenUiCatalogVersion;
+    public String getLoadedCuteUiCatalogVersion() {
+        return loadedCuteUiCatalogVersion;
     }
 
-    public void setLoadedOpenUiCatalogVersion(String loadedOpenUiCatalogVersion) {
-        this.loadedOpenUiCatalogVersion = loadedOpenUiCatalogVersion;
+    public void setLoadedCuteUiCatalogVersion(String loadedCuteUiCatalogVersion) {
+        this.loadedCuteUiCatalogVersion = loadedCuteUiCatalogVersion;
     }
 
     public boolean isUiComponentLoaded(String name) {
@@ -1058,7 +1058,7 @@ public class AgentContext {
                 .subAgentToolCollection(subAgentToolCollection)
                 .workspaceReadStateByPath(new ConcurrentHashMap<>())
                 // 并行 fork 与父 context 共用 workspace，但模型上下文独立，不能继承目录已加载标记。
-                .loadedOpenUiCatalogVersion(null)
+                .loadedCuteUiCatalogVersion(null)
                 .loadedUiComponentNames(ConcurrentHashMap.newKeySet())
                 .loadedSkillViewKeys(new ConcurrentHashMap<>())
                 .skillViewLoadsInFlight(new ConcurrentHashMap<>())

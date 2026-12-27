@@ -16,7 +16,7 @@ import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.dto.TaskSummaryResult;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
 import org.wwz.ai.domain.agent.runtime.printer.Printer;
-import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiCatalogLoadStateStore;
+import org.wwz.ai.domain.agent.runtime.tool.common.cuteui.CuteUiCatalogLoadStateStore;
 import org.wwz.ai.domain.agent.runtime.tool.state.SkillViewLoadStateStore;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadStateStore;
 
@@ -47,7 +47,7 @@ public class ReactTurnCloseSupport {
     private WorkspaceReadStateStore workspaceReadStateStore;
 
     @Resource
-    private OpenUiCatalogLoadStateStore openUiCatalogLoadStateStore;
+    private CuteUiCatalogLoadStateStore cuteUiCatalogLoadStateStore;
 
     @Resource
     private SkillViewLoadStateStore skillViewLoadStateStore;
@@ -95,7 +95,7 @@ public class ReactTurnCloseSupport {
             return;
         }
         persistWorkspaceReadState(agentContext);
-        persistOpenUiCatalogState(agentContext);
+        persistCuteUiCatalogState(agentContext);
         persistSkillViewLoadState(agentContext);
 
         TaskSummaryResult result = TaskSummaryArtifactProtocol.resolveForDelivery(
@@ -327,14 +327,14 @@ public class ReactTurnCloseSupport {
         }
     }
 
-    private void persistOpenUiCatalogState(AgentContext agentContext) {
-        if (openUiCatalogLoadStateStore == null || agentContext == null
-                || StringUtils.isBlank(agentContext.getLoadedOpenUiCatalogVersion())) {
+    private void persistCuteUiCatalogState(AgentContext agentContext) {
+        if (cuteUiCatalogLoadStateStore == null || agentContext == null
+                || StringUtils.isBlank(agentContext.getLoadedCuteUiCatalogVersion())) {
             return;
         }
         try {
-            openUiCatalogLoadStateStore.persist(
-                    agentContext, agentContext.getLoadedOpenUiCatalogVersion());
+            cuteUiCatalogLoadStateStore.persist(
+                    agentContext, agentContext.getLoadedCuteUiCatalogVersion());
         } catch (Exception e) {
             log.warn("persist OpenUI catalog load-state failed, requestId={}",
                     agentContext.getRequestId(), e);
