@@ -71,7 +71,7 @@ const FormControl = defineComponent({
   ),
 });
 
-const SegmentedControl = defineComponent({
+export const SegmentedControl = defineComponent({
   name: 'SegmentedControl',
   description: '分段选择；options 为选项，点击触发 onChange({ value })',
   props: z.object({
@@ -182,8 +182,13 @@ function RadioGroupView({
 
 const RadioGroup = defineComponent({
   name: 'RadioGroup',
-  description: '单选组；options 支持字符串或 {value,label,description}，选择触发 onChange({ value })',
+  description: '单选组（列表式）；options 支持字符串或 {value,label,description}，选择触发 onChange({ value })',
   props: radioGroupProps,
+  catalogProps: z.object({
+    value: z.string().optional(),
+    options: z.array(optionSchema),
+    label: z.string().optional(),
+  }),
   events: ['onChange'],
   component: (view) => <RadioGroupView {...view} />,
 });
@@ -680,7 +685,7 @@ const Callout = defineComponent({
     description: z.string().optional(),
   }),
   component: ({ props, children }) => (
-    <div className={`cute-callout is-${props.variant ?? 'neutral'}`} role="note">
+    <div className={`openui-callout is-${props.variant ?? 'neutral'}`} role="note">
       {props.title ? <strong>{props.title}</strong> : null}
       {props.description ? <span>{props.description}</span> : null}
       {children}
@@ -704,7 +709,6 @@ const Separator = defineComponent({
 
 export const interactiveComponents: RegisteredComponent[] = [
   FormControl,
-  SegmentedControl,
   RadioGroup,
   CheckBoxGroup,
   DatePicker,

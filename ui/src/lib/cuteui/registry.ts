@@ -25,6 +25,8 @@ export interface DefineComponentOptions<P extends Record<string, unknown>> {
   normalizeProps?: (props: Record<string, unknown>) => Record<string, unknown>;
   /** 组件目录分组；同一批移植的组件共用，缺省归入「其他」 */
   group?: string;
+  /** 目录签名专用 props：只影响提示词/目录公布的签名，不影响校验与渲染（隐藏内部 variant 用） */
+  catalogProps?: z.ZodType;
   component: (view: ComponentView<P>) => ReactNode;
 }
 
@@ -37,6 +39,7 @@ export interface RegisteredComponent {
   checkChildren?: (childCount: number, props: Record<string, unknown>) => string[];
   /** 组件目录分组；缺省归入「其他」 */
   group?: string;
+  catalogProps?: z.ZodType;
   component: (view: ComponentView<Record<string, unknown>>) => ReactNode;
 }
 
@@ -54,6 +57,7 @@ export function defineComponent<P extends Record<string, unknown>>(
           options.checkChildren!(childCount, props as P)
       : undefined,
     group: options.group,
+    catalogProps: options.catalogProps,
     component: (view) => options.component(view as ComponentView<P>),
   };
 }
@@ -196,7 +200,7 @@ function jsonTypeOf(schema: Record<string, unknown>, depth = 0): string {
 
 /** 把 Zod schema 转成提示词里的一行签名，如：`MetricCard(title: string, value: string, delta?: number)` */
 export function formatComponentSignature(component: RegisteredComponent): string {
-  const jsonSchema = z.toJSONSchema(component.props, { io: 'input' }) as Record<string, unknown>;
+  const jsonSchema = z.toJSONSchema(component.catalogProps ?? component.props, { io: 'input' }) as Record<string, unknown>;
   const properties = (jsonSchema.properties ?? {}) as Record<string, Record<string, unknown>>;
   const required = new Set<string>((jsonSchema.required as string[] | undefined) ?? []);
   const args = Object.entries(properties).map(

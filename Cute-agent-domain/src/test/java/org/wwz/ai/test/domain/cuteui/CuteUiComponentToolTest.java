@@ -37,7 +37,8 @@ public class CuteUiComponentToolTest {
 
         String data = String.valueOf(payload.getLlmData());
         Assert.assertTrue(data.contains("cute-ui 扩展组件索引"));
-        Assert.assertTrue(data.contains("SegmentedControl("));
+        Assert.assertTrue(data.contains("RadioGroup("));
+        Assert.assertFalse(data.contains("SegmentedControl("));
     }
 
     @Test

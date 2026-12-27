@@ -96,6 +96,7 @@ const Text = defineComponent({
   props: z.object({
     size: z.enum(['xs', 'sm', 'md', 'lg']).optional(),
     weight: z.enum(['normal', 'medium', 'semibold']).optional(),
+    tone: z.enum(['default', 'muted']).optional(),
   }),
   component: ({ props, children }) => (
     <p
@@ -103,6 +104,7 @@ const Text = defineComponent({
         'iui-text',
         props.size && props.size !== 'md' ? `iui-text-${props.size}` : '',
         props.weight ? `iui-weight-${props.weight}` : '',
+        props.tone === 'muted' ? 'iui-text-muted' : '',
       ]
         .filter(Boolean)
         .join(' ')}
@@ -114,17 +116,25 @@ const Text = defineComponent({
 
 const Heading = defineComponent({
   name: 'Heading',
-  description: '标题；level 1–4（默认 3）',
-  props: z.object({ level: z.number().min(1).max(4).optional() }),
+  description: '标题；level 1–4（默认 3），subtitle 为可选副标题行',
+  props: z.object({
+    level: z.number().min(1).max(4).optional(),
+    subtitle: z.string().optional(),
+  }),
   component: ({ props, children }) => {
     const level = props.level ?? 3;
     return (
-      <div
-        role="heading"
-        aria-level={level}
-        className={`iui-title iui-title-${level <= 2 ? 'lg' : 'md'}`}
-      >
-        {children}
+      <div>
+        <div
+          role="heading"
+          aria-level={level}
+          className={`iui-title iui-title-${level <= 2 ? 'lg' : 'md'}`}
+        >
+          {children}
+        </div>
+        {props.subtitle ? (
+          <div className="iui-text iui-text-sm iui-text-muted">{props.subtitle}</div>
+        ) : null}
       </div>
     );
   },

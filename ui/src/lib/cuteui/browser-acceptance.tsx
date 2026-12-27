@@ -88,14 +88,14 @@ function auditProps(component: RegisteredComponent): Record<string, JsonValue> {
   const name = component.name;
   const props = sampleProps(component);
   if (name === 'Icon') return { ...props, name: 'map-pin' };
-  if (name === 'Image' || name === 'ImageText') {
+  if (name === 'SearchImage' || name === 'ImageText') {
     return { ...props, src: SAMPLE_IMAGE };
   }
   if (name === 'ImageGallery') {
     return { ...props, images: [{ src: SAMPLE_IMAGE, alt: '示例图片' }] };
   }
   if (name === 'YouTube') return { ...props, video: 'dQw4w9WgXcQ' };
-  if (name === 'CardHeader') {
+  if (name === 'Heading') {
     return { ...props, title: '本周概览', subtitle: '关键指标更新' };
   }
   if (name === 'Callout') {
@@ -113,7 +113,7 @@ function auditProps(component: RegisteredComponent): Record<string, JsonValue> {
       ],
     };
   }
-  if (name === 'EntityList') {
+  if (name === 'Table') {
     return {
       ...props,
       rows: [

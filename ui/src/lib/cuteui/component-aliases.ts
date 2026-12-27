@@ -1,8 +1,12 @@
+import { createElement } from 'react';
 import { z } from 'zod/v4';
 import type { ComponentRegistry } from './registry';
 import { chartClickRenderers } from './components/chart-events';
 import { legacyChoiceComponent } from './components/interactive';
-import { normalizeLegacyTagProps } from './components/legacy-component';
+import {
+  normalizeLegacyEntityListProps,
+  normalizeLegacyTagProps,
+} from './components/legacy-component';
 
 function normalizePieChartProps(
   props: Record<string, unknown>,
@@ -127,10 +131,10 @@ export function registerComponentAliases(registry: ComponentRegistry): void {
     wrap: true,
   }));
   alias('Col', 'Box', (props) => ({ ...props, direction: 'col' }));
-  alias('SearchImage', 'Image', (props) => ({
+  alias('Image', 'SearchImage', (props) => ({
     ...props,
     src: typeof props.src === 'string' ? props.src : '',
-    alt: typeof props.alt === 'string' ? props.alt : typeof props.query === 'string' ? props.query : '',
+    alt: typeof props.alt === 'string' ? props.alt : '',
   }));
   alias('PieChart', 'Chart', normalizePieChartProps);
   alias('BarChart', 'Chart', (props) => normalizeSeriesChartProps('bar', props));
@@ -241,7 +245,7 @@ export function registerComponentAliases(registry: ComponentRegistry): void {
     language: props.language ?? 'text',
   }));
   alias('TextCallout', 'Callout');
-  alias('ImageBlock', 'Image', (props) => ({
+  alias('ImageBlock', 'SearchImage', (props) => ({
     ...props,
     src: props.src ?? '',
     alt: props.alt ?? '',
@@ -257,4 +261,122 @@ export function registerComponentAliases(registry: ComponentRegistry): void {
     props: z.record(z.string(), z.unknown()),
     component: () => null,
   });
+
+  // ---- 外观收敛批（104 → 94）下架名的历史回放 ----
+  const custom = (
+    from: string,
+    to: string,
+    props: z.ZodType,
+    component: (view: {
+      props: Record<string, unknown>;
+      children: unknown;
+      on: (eventName: string, payload?: unknown, source?: 'user' | 'synthetic') => void;
+    }) => unknown,
+    normalizeProps?: (props: Record<string, unknown>) => Record<string, unknown>,
+  ) => {
+    const target = registry.get(to);
+    if (!target) throw new Error(`组件别名 ${from} 指向未注册组件 ${to}`);
+    registry.registerAlias(from, target, {
+      props,
+      normalizeProps,
+      component: component as never,
+    });
+  };
+  const textOf = (value: unknown) => (typeof value === 'string' ? value : '');
+  const heading = registry.get('Heading');
+  const text = registry.get('Text');
+  const badge = registry.get('Badge');
+  const table = registry.get('Table');
+  if (!heading || !text || !badge || !table) throw new Error('外观别名目标组件未注册');
+
+  const titleLevels: Record<string, number> = { sm: 4, md: 3, lg: 3, xl: 2, '2xl': 1, '3xl': 1 };
+  custom('Title', 'Heading',
+    z.object({ text: z.string(), size: z.enum(['sm', 'md', 'lg', 'xl', '2xl', '3xl']).optional(), color: z.string().optional() }),
+    ({ props }) => heading.component({ props: { level: titleLevels[textOf(props.size)] ?? 3 }, children: textOf(props.text), on: () => {} }));
+  custom('Caption', 'Text',
+    z.object({ text: z.string(), color: z.string().optional() }),
+    ({ props }) => text.component({ props: { size: 'xs', tone: 'muted' }, children: textOf(props.text), on: () => {} }));
+  custom('Label', 'Text',
+    z.object({ text: z.string() }),
+    ({ props }) => text.component({ props: { size: 'sm', weight: 'medium' }, children: textOf(props.text), on: () => {} }));
+  const textContentSizes: Record<string, Record<string, unknown>> = {
+    small: { size: 'sm' },
+    default: { size: 'md' },
+    large: { size: 'lg' },
+    'small-heavy': { size: 'sm', weight: 'semibold' },
+    'large-heavy': { size: 'lg', weight: 'semibold' },
+  };
+  custom('TextContent', 'Text',
+    z.object({ text: z.string(), size: z.enum(['small', 'default', 'large', 'small-heavy', 'large-heavy']).optional() }),
+    ({ props }) => text.component({ props: textContentSizes[textOf(props.size)] ?? { size: 'md' }, children: textOf(props.text), on: () => {} }));
+  custom('BoldText', 'Text',
+    z.object({
+      variant: z.enum(['text', 'number']).optional(),
+      value: z.string(),
+      subtext: z.string().optional(),
+      subtextVariant: z.enum(['text', 'number', 'metric']).optional(),
+      size: z.enum(['xs', 'sm', 'md', 'lg']).optional(),
+    }),
+    ({ props }) =>
+      createElement(
+        'div',
+        null,
+        text.component({ props: { size: props.size ?? 'md', weight: 'semibold' }, children: textOf(props.value), on: () => {} }),
+        props.subtext
+          ? text.component({ props: { size: 'sm', tone: 'muted' }, children: textOf(props.subtext), on: () => {} })
+          : null,
+      ));
+  custom('CardHeader', 'Heading',
+    z.object({ title: z.string().optional(), subtitle: z.string().optional() }),
+    ({ props }) => heading.component({ props: { level: 3, subtitle: props.subtitle }, children: textOf(props.title), on: () => {} }));
+  custom('InlineHeader', 'Heading',
+    z.object({ heading: z.string(), description: z.string().optional() }),
+    ({ props }) => heading.component({ props: { level: 3, subtitle: props.description }, children: textOf(props.heading), on: () => {} }));
+  alias('SegmentedControl', 'RadioGroup', (props) => ({
+    value: props.value,
+    options: props.options,
+    variant: 'pills',
+  }));
+  custom('TagBlock', 'Badge',
+    z.object({ tags: z.array(z.string()), size: z.enum(['sm', 'md', 'lg']).optional() }),
+    ({ props }) =>
+      createElement(
+        'div',
+        { style: { display: 'flex', flexWrap: 'wrap', gap: 6 } },
+        (Array.isArray(props.tags) ? props.tags : []).map((tag, index) =>
+          createElement(
+            'span',
+            { key: index },
+            badge.component({ props: { text: String(tag) }, children: null, on: () => {} }),
+          ),
+        ),
+      ));
+  const entityRow = z.object({
+    left: z.string(),
+    right: z.string(),
+    rightVariant: z.enum(['text', 'number']).optional(),
+  });
+  custom('EntityList', 'Table',
+    z.object({
+      rows: z.array(entityRow).optional(),
+      size: z.enum(['small', 'default']).optional(),
+      header: entityRow.optional(),
+      footer: entityRow.optional(),
+    }),
+    ({ props, on }) => {
+      const rows = Array.isArray(props.rows) ? (props.rows as Record<string, unknown>[]) : [];
+      const header = props.header as Record<string, unknown> | undefined;
+      const footer = props.footer as Record<string, unknown> | undefined;
+      const body = rows.map((row) => [textOf(row.left), textOf(row.right)]);
+      if (footer) body.push([textOf(footer.left), textOf(footer.right)]);
+      return table.component({
+        props: {
+          columns: header ? [textOf(header.left), textOf(header.right)] : ['', ''],
+          rows: body,
+        },
+        children: null,
+        on,
+      });
+    },
+    normalizeLegacyEntityListProps);
 }

@@ -265,37 +265,33 @@
   padding: 6px 8px;
 }
 
-.cute-callout {
+.openui-callout {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: 12px 14px;
-  border: 1px solid var(--iui-border);
-  border-radius: 14px;
-  background: var(--iui-surface);
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid var(--iui-border);
+  background: none;
+  border-radius: 0;
   color: var(--iui-ink);
   font-size: 13px;
   line-height: 1.5;
 }
 
-.cute-callout.is-info {
-  border-color: color-mix(in srgb, var(--iui-info) 30%, var(--iui-border));
-  background: var(--iui-info-soft);
+.openui-callout.is-info {
+  border-left-color: var(--iui-info);
 }
 
-.cute-callout.is-success {
-  border-color: color-mix(in srgb, var(--iui-success) 30%, var(--iui-border));
-  background: var(--iui-success-soft);
+.openui-callout.is-success {
+  border-left-color: var(--iui-success);
 }
 
-.cute-callout.is-warning {
-  border-color: color-mix(in srgb, var(--iui-warning) 30%, var(--iui-border));
-  background: var(--iui-warning-soft);
+.openui-callout.is-warning {
+  border-left-color: var(--iui-warning);
 }
 
-.cute-callout.is-danger {
-  border-color: color-mix(in srgb, var(--iui-danger) 30%, var(--iui-border));
-  background: var(--iui-danger-soft);
+.openui-callout.is-danger {
+  border-left-color: var(--iui-danger);
 }
 
 .cute-separator-vertical {
@@ -1527,3 +1523,5 @@
     animation: none;
   }
 }
+
+.iui-text-muted { color: var(--iui-ink-2, #6e6e73); }

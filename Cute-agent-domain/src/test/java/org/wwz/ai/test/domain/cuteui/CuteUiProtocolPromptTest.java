@@ -43,9 +43,11 @@ public class CuteUiProtocolPromptTest {
 
         Assert.assertTrue(resident.contains("MetricCard("));
         Assert.assertFalse(resident.contains("\nSegmentedControl("));
-        Assert.assertTrue(index.contains("SegmentedControl("));
-        Assert.assertTrue(catalog.contains("SegmentedControl("));
-        Assert.assertTrue(catalog.contains("size=\"small\" 禁止 header/footer"));
+        Assert.assertTrue(index.contains("RadioGroup("));
+        Assert.assertFalse(index.contains("SegmentedControl("));
+        Assert.assertTrue(catalog.contains("RadioGroup("));
+        Assert.assertFalse(catalog.contains("SegmentedControl("));
+        Assert.assertFalse(catalog.contains("EntityList("));
         Assert.assertTrue(catalog.contains("color 只能是"));
         Assert.assertTrue(catalog.contains("strokeWidth/opacity 必须是数字"));
     }

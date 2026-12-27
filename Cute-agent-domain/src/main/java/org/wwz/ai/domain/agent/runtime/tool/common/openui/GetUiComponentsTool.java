@@ -150,7 +150,7 @@ public class GetUiComponentsTool implements BaseTool {
                 "carousel", "轮播");
         putAlias(aliases, List.of("Accordion"),
                 "accordion", "collapse", "折叠", "折叠面板");
-        putAlias(aliases, List.of("Input", "Image"),
+        putAlias(aliases, List.of("Input", "SearchImage"),
                 "search", "搜索", "查找");
         putAlias(aliases, List.of("Callout", "TextCallout"),
                 "alert", "notice", "提示", "提示条", "警告");
@@ -168,7 +168,12 @@ public class GetUiComponentsTool implements BaseTool {
         putAlias(aliases, List.of("CheckBoxGroup"), "SwitchGroup");
         putAlias(aliases, List.of("Button"), "IconButton");
         putAlias(aliases, List.of("Box"), "Buttons", "Col");
-        putAlias(aliases, List.of("Image"), "SearchImage", "ImageBlock");
+        putAlias(aliases, List.of("SearchImage"), "Image", "ImageBlock");
+        putAlias(aliases, List.of("Heading"), "Title", "CardHeader", "InlineHeader");
+        putAlias(aliases, List.of("Text"), "Caption", "Label", "TextContent", "BoldText");
+        putAlias(aliases, List.of("RadioGroup"), "SegmentedControl");
+        putAlias(aliases, List.of("Badge"), "TagBlock");
+        putAlias(aliases, List.of("Table"), "EntityList");
         return Map.copyOf(aliases);
     }
 

@@ -10,11 +10,11 @@ import { z } from 'zod/v4';
 import { defineComponent, withGroup, type RegisteredComponent } from '../registry';
 import { adaptLegacyComponent } from './legacy-adapter';
 import { Spacer } from '@/lib/openui/components/layout';
-import { Badge, Caption, Label, Link, Title } from '@/lib/openui/components/text';
+import { Badge, Link } from '@/lib/openui/components/text';
 import { MathBlock, Quote, YouTube } from '@/lib/openui/components/extra';
 import { Chart, ChartElement } from '@/lib/openui/components/chart';
 import { chartProps } from '@/lib/openui/components/chartData';
-import { Icon, Image } from '@/lib/openui/components/media';
+import { Icon, SearchImage } from '@/lib/openui/components/media';
 import {
   Circle,
   Ellipse,
@@ -35,18 +35,15 @@ import { advancedDataComponents } from './advanced-data';
 import { advancedInputComponents } from './advanced-input';
 import { advancedMediaComponents } from './advanced-media';
 import { advancedStructureComponents } from './advanced-structure';
-import {
-  normalizeLegacyBadgeProps,
-  normalizeLegacyEntityListProps,
-} from './legacy-component';
+import { normalizeLegacyBadgeProps } from './legacy-component';
 import { normalizeLegacySvgProps } from './legacy-svg';
 import { Box, Flashcard, G, Svg } from './children-components';
 
 const COMPONENT_DESCRIPTION_OVERRIDES: Record<string, string> = {
+  SearchImage:
+    'Display a real http(s) image URL from web_search (include_images: true) or the user; never invent URLs, never pass a search query. Legacy query-only props show a placeholder and never search.',
   Badge:
     'Pill tag；color 只能是 "neutral" | "info" | "success" | "warning" | "danger" | "purple" | "pink"；icon 是可选 lucide 名称。',
-  EntityList:
-    'Two-column key/value rows；rows 必须是数组 [{left: "键", right: "值"}]，每行 left/right 都是字符串；header/footer 是单个 {left, right} 对象而不是数组；有 header/footer 时 size 必须是 "default" 或省略，size="small" 禁止 header/footer；rightVariant "number" 使用等宽数字。',
   Circle:
     'SVG 圆形；cx、cy、r 必填，几何/线宽/透明度必须是数字（JSX 写 {50}，不要写 "50"）。',
   Ellipse: 'SVG 椭圆；几何/线宽/透明度必须是数字。',
@@ -163,15 +160,9 @@ const ImageText = defineComponent({
 });
 
 const OFFICIAL_VISUAL_NAMES = [
-  'CardHeader',
-  'TextContent',
   'ImageGallery',
   'CodeBlock',
-  'InlineHeader',
   'RadarChart',
-  'TagBlock',
-  'EntityList',
-  'BoldText',
   'IconText',
 ] as const;
 
@@ -181,6 +172,19 @@ function normalizeLegacyLocalProps(
   name: string,
   props: Record<string, unknown>,
 ): Record<string, unknown> {
+  if (name === 'SearchImage') {
+    const { query, ...rest } = props;
+    return {
+      ...rest,
+      src: typeof rest.src === 'string' ? rest.src : '',
+      alt:
+        typeof rest.alt === 'string' && rest.alt
+          ? rest.alt
+          : typeof query === 'string'
+            ? query
+            : '',
+    };
+  }
   return name === 'Badge'
     ? normalizeLegacyBadgeProps(props)
     : normalizeLegacySvgProps(name, props);
@@ -188,9 +192,6 @@ function normalizeLegacyLocalProps(
 
 const legacyLocalComponents = [
   Spacer,
-  Title,
-  Caption,
-  Label,
   Badge,
   Link,
   Circle,
@@ -203,7 +204,7 @@ const legacyLocalComponents = [
   SvgText,
   Quote,
   Icon,
-  Image,
+  SearchImage,
   MathBlock,
   YouTube,
   ...extraChartComponents,
@@ -218,7 +219,7 @@ const officialComponents = OFFICIAL_VISUAL_NAMES.map((name) => {
     description:
       COMPONENT_DESCRIPTION_OVERRIDES[name] ??
       (render ? `${definition.description ?? ''}；${CHART_EVENT_HINT}` : undefined),
-    normalizeProps: name === 'EntityList' ? normalizeLegacyEntityListProps : undefined,
+    normalizeProps: undefined,
   });
 });
 

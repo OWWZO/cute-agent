@@ -9,9 +9,12 @@ describe('componentRegistry', () => {
   it('registers the core and reusable visual components without duplicate names', () => {
     expect(new Set(CUTE_UI_TAGS).size).toBe(CUTE_UI_TAGS.length);
     expect(CUTE_UI_TAGS).toEqual(
-      expect.arrayContaining(['Stack', 'Chart', 'Sparkline', 'Image', 'Svg', 'Math']),
+      expect.arrayContaining(['Stack', 'Chart', 'Sparkline', 'SearchImage', 'Svg', 'Math']),
     );
-    expect(CUTE_UI_TAGS).not.toContain('SearchImage');
+    expect(CUTE_UI_TAGS).toHaveLength(94);
+    expect(CUTE_UI_TAGS).not.toContain('Image');
+    expect(CUTE_UI_TAGS).not.toContain('SegmentedControl');
+    expect(CUTE_UI_TAGS).not.toContain('Title');
     expect(CUTE_UI_TAGS).not.toContain('BarChart');
     expect(CUTE_UI_TAGS).not.toContain('MiniLineChart');
   });
@@ -51,7 +54,7 @@ describe('componentRegistry', () => {
     });
   });
 
-  it('normalizes common Badge colors and EntityList header sizing', () => {
+  it('normalizes common Badge colors and EntityList alias sizing', () => {
     expect(componentRegistry.validate('Badge', { text: '完成', color: 'orange' })).toMatchObject({
       ok: true,
       value: { text: '完成', color: 'warning' },
@@ -61,15 +64,8 @@ describe('componentRegistry', () => {
         rows: [],
         size: 'small',
         header: { left: '规格', right: '说明' },
-      }),
-    ).toMatchObject({
-      ok: true,
-      value: {
-        rows: [],
-        size: 'default',
-        header: { left: '规格', right: '说明' },
-      },
-    });
+      }).ok,
+    ).toBe(true);
     expect(componentRegistry.validate('Tag', { text: 'GPU', variant: 'purple' })).toMatchObject({
       ok: true,
       value: { text: 'GPU', color: 'info' },
@@ -140,8 +136,9 @@ describe('componentRegistry', () => {
     expect(prompt).toContain('horizontalBar');
     expect(prompt).toContain('Sparkline(');
     expect(prompt).not.toContain('BarChart(');
-    expect(prompt).toContain('Image(');
-    expect(prompt).not.toContain('SearchImage(');
+    expect(prompt).toContain('SearchImage(');
+    expect(prompt).not.toMatch(/(^|\n)Image\(/);
+    expect(prompt).not.toMatch(/RadioGroup\([^)]*variant/);
   });
 
   it('keeps Tabs, Form and Chart in the resident prompt', () => {

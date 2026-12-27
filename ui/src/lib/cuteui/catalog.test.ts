@@ -62,15 +62,14 @@ describe('cute-ui component catalog', () => {
     expect(resident).toContain('模板字符串后没有多余 `}`');
     expect(resident).toContain('## 图片');
     expect(resident).toContain('include_images');
-    expect(resident).toContain('`Image` 只负责展示，不负责搜索');
+    expect(resident).toContain('`SearchImage` 只负责展示，不负责搜索');
     expect(resident).toContain('没有编造图片 URL');
 
-    expect(extended).toContain('size="small" 禁止 header/footer');
-    expect(extended).toContain('rows 必须是数组');
+    expect(extended).not.toContain('EntityList(');
     expect(extended).toContain('必须大写 G');
     expect(extended).toContain('color 只能是 "neutral"');
     expect(extended).toContain('strokeWidth/opacity 必须是数字');
-    expect(extended).toContain('invalid or failed URLs render a placeholder and never search');
+    expect(extended).toContain('never invent URLs, never pass a search query');
   });
 
   it('builds the resident prompt from the same registry', () => {

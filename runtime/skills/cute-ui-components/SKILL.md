@@ -1,6 +1,6 @@
 ---
 name: cute-ui-components
-description: 目录、分组与逐组实测 cute-ui 智能界面组件（```cute-ui 围栏 + function Block()）。当用户问「智能界面有哪些组件」「帮我分组」「把这些组件全部展示/测试一下」，或需要用中文交互界面做看板、图表、表单、地图、小游戏时使用。内含当前正式目录 104 个组件的用途分组、参数契约、易错约束和实测演示套路，避免只给纯文字或渲染报错。
+description: 目录、分组与逐组实测 cute-ui 智能界面组件（```cute-ui 围栏 + function Block()）。当用户问「智能界面有哪些组件」「帮我分组」「把这些组件全部展示/测试一下」，或需要用中文交互界面做看板、图表、表单、地图、小游戏时使用。内含当前正式目录 94 个组件的用途分组、参数契约、易错约束和实测演示套路，避免只给纯文字或渲染报错。
 ---
 
 # cute-ui 组件目录与实测演示
@@ -12,14 +12,14 @@ description: 目录、分组与逐组实测 cute-ui 智能界面组件（```cute
 - 用 `get_ui_components({ names: [...] })` 一次批量取齐本块要用到的全部组件完整签名；一次超过约 40 条会被截断（提示「命中过多，只显示前 40 条」），分组实测时按块分批查。
 - `query` / `category` 可用于模糊查找；查不到时用核心组件或现有扩展组件拼装，不要臆造组件名。
 
-## 2. 组件总览：正式目录 104 个
+## 2. 组件总览：正式目录 94 个
 
 核心常驻 18 个：`Stack Row Grid Card Text Heading Button Input Textarea Select Slider Switch Checkbox MetricCard Table Tabs Chart Form`。
-扩展 86 个，按索引分为 10 组：
+扩展 76 个，按索引分为 10 组：
 
 | 扩展组 | 数量 | 组件 |
 | --- | --- | --- |
-| 表单与交互 | 11 | FormControl, SegmentedControl, RadioGroup, CheckBoxGroup, DatePicker, Accordion, Steps, Modal, EditableTable, Callout, Separator |
+| 表单与交互 | 10 | FormControl, RadioGroup, CheckBoxGroup, DatePicker, Accordion, Steps, Modal, EditableTable, Callout, Separator |
 | 列表与卡片 | 7 | Pressable, Carousel, Popover, List, ListItem, ListBlock, CardGrid |
 | 宿主能力 | 4 | Map, HtmlView, Timer, Celebration |
 | 图形与画布 | 7 | Canvas, DrawingBoard, Dots, Motion, PointCloud, Model3D, GraphView |
@@ -27,18 +27,18 @@ description: 目录、分组与逐组实测 cute-ui 智能界面组件（```cute
 | 输入与编辑 | 8 | ColorPicker, DateRangePicker, Rating, FileUpload, CodeEditor, RichTextEditor, DragSortList, KanbanBoard |
 | 媒体增强 | 4 | AudioWaveform, VideoChapters, ImageAnnotation, ImageCompare |
 | 结构与导航 | 3 | TreeView, TimelineView, DiffView |
-| 布局与内容 | 28 | Box, Svg, G, Flashcard, Markdown, Spacer, Title, Caption, Label, Badge, Link, Circle, Ellipse, Rect, Line, Path, Polyline, Polygon, SvgText, Quote, Icon, Image, Math, YouTube, HeatmapChart, FunnelChart, CalendarHeatmap, Sparkline |
-| 内容与数据展示 | 12 | MetricIndicator, ImageText, CardHeader, TextContent, ImageGallery, CodeBlock, InlineHeader, RadarChart, TagBlock, EntityList, BoldText, IconText |
+| 布局与内容 | 24 | Box, Svg, G, Flashcard, Markdown, Spacer, Badge, Link, Circle, Ellipse, Rect, Line, Path, Polyline, Polygon, SvgText, Quote, Icon, SearchImage, Math, YouTube, HeatmapChart, FunnelChart, CalendarHeatmap, Sparkline |
+| 内容与数据展示 | 6 | MetricIndicator, ImageText, ImageGallery, CodeBlock, RadarChart, IconText |
 
-对外回答「一共有哪些」时，按核心常驻 18 + 扩展 86 = 104 给结论。
-注意：`Buttons`、`IconButton`、`Col`、`Wizard`、`SearchImage`、`Chips`、`OptionCards`、`SwitchGroup`、独立图表名（`BarChart` 等）与 Mini 三件套已下架为历史回放别名，新界面不要使用，分别用 Box/Row、Button(icon)、Box direction="col"、Steps、Image、RadioGroup/CheckBoxGroup variant、Chart type、Sparkline type。`Divider`、`MarkDownRenderer`、`Code`、`TextCallout`、`Tag`、`MapMarker` 等同样只是别名。
+对外回答「一共有哪些」时，按核心常驻 18 + 扩展 76 = 94 给结论。
+注意：`Buttons`、`IconButton`、`Col`、`Wizard`、`SearchImage`、`Chips`、`OptionCards`、`SwitchGroup`、独立图表名（`BarChart` 等）与 Mini 三件套已下架为历史回放别名，新界面不要使用，分别用 Box/Row、Button(icon)、Box direction="col"、Steps、SearchImage、RadioGroup/CheckBoxGroup variant、Chart type、Sparkline type。Title/Caption/Label/TextContent/BoldText/CardHeader/InlineHeader/SegmentedControl/Image/TagBlock/EntityList 同样已下架为别名，分别用 Heading/Text/RadioGroup(list)/SearchImage/Badge 一排/Table 两列。`Divider`、`MarkDownRenderer`、`Code`、`TextCallout`、`Tag`、`MapMarker` 等同样只是别名。
 
 ## 3. 硬性约束与易错点（含已实测的渲染坑）
 
 - **Button 文字放子节点，不要传 `label`**：核心签名 `Button(variant?, color?, size?, disabled?)` 没有 `label`。传 `label="再加 1 张"` 时宿主不渲染文字，按钮塌成约 50×50 的实心深色圆（截图实测 `#1D1D1F`、内部零文字像素）。正确写法 `<Button onClick={...}>再加 1 张</Button>`。图标按钮用 `Button` 的 `icon` + `label`（无障碍名）。
-- **Image 必须传真实 URL**：先用 `web_search(include_images: true)` 拿真实直链再传 `src`，不要编造 URL、不要传搜索关键词。
+- **SearchImage 必须传真实 URL**：先用 `web_search(include_images: true)` 拿真实直链再传 `src`，不要编造 URL、不要传搜索关键词。
 - **数据键与数值**：`Chart`、`HeatmapChart`、`FunnelChart` 的数据对象键必须全部双引号包裹（中文键尤其），值必须是纯数字，单位写进系列名或用 `format`。`x` / `series` 必须与键逐字一致，省略 `series` 可自动取所有数字键。
-- **EntityList**：`rows` 是 `[{left, right, rightVariant?}]` 数组；`header` / `footer` 是**单个** `{left, right}` 对象而非数组；有 header/footer 时不可用 `size="small"`；两字段均为字符串。
+- **键值数据**：用两列 `Table`（columns + rows 二维数组）。
 - **枚举**：`Badge` color 仅 `neutral|info|success|warning|danger|purple|pink`；`Callout` variant 仅 `neutral|info|warning|success|danger`；`IconText` iconVariant 另有 `inverted|filled|soft`，`icon` 是 `{name, category?}`；`MetricIndicator` 的 `trend` 是 `{direction:"up"|"down", value:number}`。
 - **步骤序号**：`Steps` 的 `current` 从 **1** 开始。
 - **SVG 家族**：分组必须大写 `<G>`，不能写 `<g>`；所有几何坐标、`strokeWidth`、`opacity`、`size` 必须是数字表达式（`<Circle cx={50} ...>`），不要写字符串。

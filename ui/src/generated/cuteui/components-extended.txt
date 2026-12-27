@@ -1,11 +1,10 @@
-# generated from cuteui@451c431f79d0 — regenerate with pnpm cuteui:build
+# generated from cuteui@ca6c55a6d013 — regenerate with pnpm cuteui:build
 cute-ui 扩展组件完整契约（核心组件已在系统提示词里）。
 签名里的 ? 表示可选；props 用 JSX 属性传入。
 
 ### 表单与交互
 FormControl(label?: string, hint?: string) — 表单字段容器：标签 + 控件 + 可选说明
-SegmentedControl(value?: string, options: array<string | { value: string, label: string, description?: string }>, block?: boolean) — 分段选择；options 为选项，点击触发 onChange({ value })；事件: onChange
-RadioGroup(value?: string, options: array<string | { value: string, label: string, description?: string }>, label?: string, variant?: "list" | "pills" | "chips" | "cards") — 单选组；options 支持字符串或 {value,label,description}，选择触发 onChange({ value })；事件: onChange
+RadioGroup(value?: string, options: array<string | { value: string, label: string, description?: string }>, label?: string) — 单选组（列表式）；options 支持字符串或 {value,label,description}，选择触发 onChange({ value })；事件: onChange
 CheckBoxGroup(value?: array<string>, options: array<string | { value: string, label: string, description?: string }>, label?: string, variant?: "list" | "chips" | "cards" | "switch") — 多选组；value 为已选值数组；variant 可选 list、chips、cards、switch；切换触发 onChange({ values })；事件: onChange
 DatePicker(value?: string, label?: string, min?: string, max?: string) — 日期选择；日期格式 YYYY-MM-DD，选择触发 onChange({ value })；事件: onChange
 Accordion(value?: array<string>, items: array<string | { value: string, label: string, description?: string }>, multiple?: boolean) — 折叠面板；items 为标题，children 按顺序对应内容，value 为展开值数组；事件: onChange
@@ -71,9 +70,6 @@ G(transform?: string, opacity?: number) — SVG 分组（必须大写 G，不能
 Flashcard(front: string, back: string, hint?: string) — 点击翻面的记忆卡；front 与 back 都是纯文本
 Markdown(text: string, variant?: "clear" | "card" | "sunk") — Markdown 正文；variant 控制背景：clear 无背景、card 卡片、sunk 下沉背景
 Spacer() — Fills the free space in a Row.
-Title(text: string, size?: "sm" | "md" | "lg" | "xl" | "2xl" | "3xl", color?: string) — Heading; md for a card title, lg for a section, 2xl for a big number.
-Caption(text: string, color?: string) — Small secondary text.
-Label(text: string) — Field or group label.
 Badge(text: string, color?: "neutral" | "info" | "success" | "warning" | "danger" | "purple" | "pink", icon?: string) — Pill tag；color 只能是 "neutral" | "info" | "success" | "warning" | "danger" | "purple" | "pink"；icon 是可选 lucide 名称。
 Link(text: string, url: string) — Opens an http(s) URL in a new tab.
 Circle(cx: number, cy: number, r: number, fill?: string, stroke?: string, strokeWidth?: number, opacity?: number) — SVG 圆形；cx、cy、r 必填，几何/线宽/透明度必须是数字（JSX 写 {50}，不要写 "50"）。
@@ -86,7 +82,7 @@ Polygon(points: string, fill?: string, stroke?: string, strokeWidth?: number, op
 SvgText(text: string, x: number, y: number, size?: number, fill?: string, anchor?: "start" | "middle" | "end", weight?: "normal" | "medium" | "semibold") — SVG 文本；x、y、size 必须是数字。
 Quote(text: string, cite?: string) — A quotation or a callout with a side rule; cite names the source.
 Icon(name: string, size?: "sm" | "md" | "lg" | "xl", color?: string) — Lucide icon by name, e.g. "map-pin".
-Image(src: string, alt: string, aspectRatio?: number, radius?: "sm" | "md" | "lg" | "xl" | "full" | number, fit?: "cover" | "contain") — Display a ready http(s) image URL; invalid or failed URLs render a placeholder and never search.
+SearchImage(src?: string, alt?: string, aspectRatio?: number, radius?: "sm" | "md" | "lg" | "xl" | "full" | number, fit?: "cover" | "contain") — Display a real http(s) image URL from web_search (include_images: true) or the user; never invent URLs, never pass a search query. Legacy query-only props show a placeholder and never search.
 Math(tex: string, inline?: boolean) — LaTeX formula, e.g. Math("E = mc^2"); inline true to sit in a Text list.
 YouTube(video: string, title?: string) — Embedded YouTube video by id or URL. Only a video you know exists.
 HeatmapChart(data: array<Record<string, string | number>>, categoryKey: string, rampMode?: "sequential" | "diverging", showCellLabels?: boolean, legend?: boolean, height?: number) — Grid of values: categoryKey names the COLUMN label, every other key becomes a ROW. Use for hour×day, region×month or any matrix. Every object key MUST be wrapped in double quotes, especially Chinese keys. Every value MUST be a bare number (never "1,234" or "45%").
@@ -97,13 +93,7 @@ Sparkline(type: "bar" | "line" | "area", data: array<string | number | null | { 
 ### 内容与数据展示
 MetricIndicator(value: string, subtext?: string, previousValue?: string, trend?: { direction: "up" | "down", value: number }, variant?: "inline" | "strikethrough") — 指标展示；variant 为 inline 单行或 strikethrough 多行带旧值删除线；可带 trend 和 subtext
 ImageText(src: string, alt?: string, title: string, subtitle?: string, bold?: boolean, layout?: "horizontal" | "vertical", imageSize?: number, size?: "default" | "large") — 图片 + 标题 + 副标题；size 为 default 小方图，large 为全宽大图；default 支持 layout 和 imageSize
-CardHeader(title?: string, subtitle?: string) — Header with optional title and subtitle
-TextContent(text: string, size?: "small" | "default" | "large" | "small-heavy" | "large-heavy") — Text block. Supports markdown. Optional size: "small" | "default" | "large" | "small-heavy" | "large-heavy".
 ImageGallery(images: array<{ src: string, alt?: string, details?: string }>) — Gallery grid of images with modal preview
 CodeBlock(language: string, codeString: string) — Syntax-highlighted code block
-InlineHeader(heading: string, description?: string) — Compact section heading with an optional one-line description, for use inside cards.
 RadarChart(labels: array<string>, series: array<{ category: string, values: array<number | null> }>) — Spider/web chart; use for comparing multiple variables across one or more entities；点击雷达数据项触发 onItemClick({ index, category, row })；事件: onItemClick
-TagBlock(tags: array<string>, size?: "sm" | "md" | "lg") — tags is an array of strings; optional size sm | md | lg
-EntityList(rows?: array<{ left: string, right: string, rightVariant?: "text" | "number" }>, size?: "small" | "default", header?: { left: string, right: string, rightVariant?: "text" | "number" }, footer?: { left: string, right: string, rightVariant?: "text" | "number" }) — Two-column key/value rows；rows 必须是数组 [{left: "键", right: "值"}]，每行 left/right 都是字符串；header/footer 是单个 {left, right} 对象而不是数组；有 header/footer 时 size 必须是 "default" 或省略，size="small" 禁止 header/footer；rightVariant "number" 使用等宽数字。
-BoldText(variant?: "text" | "number", value: string, subtext?: string, subtextVariant?: "text" | "number" | "metric", size?: "xs" | "sm" | "md" | "lg") — Emphasized (bold) text line with optional subtext. variant 'number' uses tabular number styling; subtextVariant 'metric' colors a leading +/- subtext green/red.
 IconText(icon: { name: string, category?: string }, iconVariant?: "neutral" | "info" | "success" | "warning" | "danger" | "inverted" | "filled" | "soft", iconSize?: "xs" | "s" | "m" | "l" | "xl" | "sm" | "md" | "lg", title: string, subtitle?: string, bold?: boolean, layout?: "horizontal" | "vertical") — An icon badge with a title and optional subtitle, laid out horizontally or vertically. iconVariant sets the badge color.
