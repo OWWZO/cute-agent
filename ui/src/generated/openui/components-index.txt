@@ -1,4 +1,4 @@
-# generated from library.ts@be3362b07594 — regenerate with npm run openui:build
+# generated from library.ts@2bf39503c5d5 — regenerate with npm run openui:build
 
 Component index beyond the core set already in your system prompt.
 Call get_ui_components with { names: [...] }, { category: "<group>" } or { query: "..." } for full definitions.
