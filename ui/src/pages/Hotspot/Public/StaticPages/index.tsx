@@ -4,11 +4,13 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { hotspotPublicApi } from "@/services/hotspot/publicApi";
+import { ROUTES } from "@/router/routes";
 import type { ChangelogRelease, ChangelogResponse, SiteStats } from "@/services/hotspot/types";
 import { useHotspotReadingStore } from "../readingStore";
 import { FontSelect, LanguageSwitch, PhoneBar, ThemeSwitch } from "../shell/shell";
 import { ArticleLayout, AsideCard, Badge, MoreLink, PillTabs, ReadingLayout, buttonClass } from "../shell/ui";
 import {
+  IconArrowRight,
   IconArrowUpRight,
   IconBookmark,
   IconChevronRight,
@@ -591,6 +593,12 @@ export function MorePage() {
       </h1>
       <div className="mt-6 grid grid-cols-1 gap-6 hs-wide:grid-cols-2 hs-2xl:grid-cols-3">
         <MoreGroup title={l("我的内容", "My content")}>
+          <MoreRow
+            to={ROUTES.HOME}
+            icon={<IconArrowRight size={16} />}
+            label={l("返回工作台", "Back to workspace")}
+            detail={l("回到对话与任务首页", "Return to chat and tasks")}
+          />
           <MoreRow
             to={to("/starred")}
             icon={<IconBookmark size={16} />}

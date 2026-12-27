@@ -10,6 +10,7 @@ import {
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { SPRING_SOFT, useSpring } from "@/lib/motion";
+import { ROUTES } from "@/router/routes";
 import { ThemeModeSwitch } from "../ReadingControls";
 import { openSearch } from "./SearchOverlay";
 import { useHotspotReadingStore, type HotspotFont, type HotspotTheme } from "../readingStore";
@@ -17,6 +18,7 @@ import { HotspotRingMark, HotspotWordmark, useHotspotShell } from "./context";
 import {
   IconBolt,
   IconBookmark,
+  IconArrowRight,
   IconChevronLeft,
   IconDoc,
   IconFlame,
@@ -72,13 +74,16 @@ const TABS: Array<{ key: string; to: string; zh: string; en: string; icon: IconF
   { key: "featured", to: "/", zh: "精选", en: "Top Picks", icon: IconBolt },
   { key: "hot", to: "/hot", zh: "热点", en: "Trending", icon: IconFlame },
   { key: "daily", to: "/daily", zh: "日报", en: "Daily", icon: IconDoc, covers: ["/weekly", "/monthly"] },
+  { key: "workspace", to: ROUTES.HOME, zh: "工作台", en: "Workspace", icon: IconArrowRight },
   { key: "me", to: "/more", zh: "我的", en: "Me", icon: IconUser },
 ];
 
 const RAIL: typeof TABS = [
   TABS[0],
   { key: "all", to: "/all", zh: "全部", en: "All", icon: IconList },
-  ...TABS.slice(1),
+  TABS[1],
+  TABS[2],
+  TABS[4],
 ];
 
 function isActive(item: Pick<NavItem, "to" | "end" | "covers">, localPath: string): boolean {
@@ -218,6 +223,13 @@ export function Sidebar() {
           })}
         </nav>
         <div className="space-y-3 border-t border-line/60 pt-3.5">
+          <Link
+            to={ROUTES.HOME}
+            className="flex h-9 items-center gap-2 rounded-md px-2 text-ui-base text-foreground-subtle transition-colors hover:bg-fill hover:text-foreground"
+          >
+            <IconArrowRight size={17} />
+            <span>{l("返回工作台", "Back to workspace")}</span>
+          </Link>
           <div className="flex items-center justify-between px-2">
             <span className="text-ui-xs text-foreground-subtle">{l("外观", "Appearance")}</span>
             <ThemeModeSwitch />
@@ -270,10 +282,10 @@ export function TabBar() {
           return (
             <Link
               key={tab.key}
-              to={to(tab.to)}
+              to={tab.key === "workspace" ? tab.to : to(tab.to)}
               aria-current={on ? "page" : undefined}
               onClick={(event) => {
-                if (!on || localPath !== tab.to) return;
+                if (tab.key === "workspace" || !on || localPath !== tab.to) return;
                 event.preventDefault();
                 if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: "smooth" });
                 else window.dispatchEvent(new CustomEvent("hotspot:refresh"));

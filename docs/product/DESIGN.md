@@ -673,5 +673,6 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 | 动效唯一来源 | 弹簧预设只从 `@/lib/motion` 取（`SPRING_SOFT` 侧栏选中胶囊与 `PillTabs` `layoutId`、`SPRING_GENTLE` 面板/Sheet 进场、`DURATION_QUICK` 纯透明度/遮罩）；`PillTabs` 旧的手写 WAAPI 240ms 滑块动画删除；所有浮层/Sheet/菜单由 `AnimatePresence` 托管，退出动画真正播放且可中途打断反向 |
 | 交互模式 | 桌面 `⌘K` / `Ctrl+K` 与侧栏/页头搜索框统一唤起 Spotlight 毛玻璃面板（手机为全屏弹簧搜索页）；底部 `Sheet` 支持手柄 `useDragControls` 1:1 跟手拖拽、超阈值/速度关闭与橡皮筋回弹；下拉菜单以触发器为 `transform-origin` 做缩放展开；全局 `MotionConfig reducedMotion="user"` + CSS reduced-motion 双兜底 |
 | 布局与信息架构 | 桌面侧栏 224px（中屏图标栏 80px），宽屏首页 `hs-side`（≥1176px）为左时间线 + 右 300px 吸顶「当前热点」双栏；文章阅读页不渲染侧栏，减少阅读干扰 |
+| 回工作台入口 | 桌面侧栏底部常驻「返回工作台」→ `ROUTES.HOME`（中屏图标栏同位置放图标）；手机端底部 TabBar 常驻「工作台」→ `ROUTES.HOME`，且「我的」页首行也放「返回工作台」。路径直达 `/`，不做 `history.go(-1)`，避免从外部链接进入时退回站外或反复浏览历史；文章详情页 TabBar 隐藏，但侧栏/「我的」入口仍在 |
 | 自动化门禁 | `pages/Hotspot/` 与 `styles/hotspot.css` 从 `check-design-tokens.mjs`、`check-ui-debt.mjs` 的 `SKIP_PATH` 中移除，`rounded-3xl` 豁免清空；`nativeTitle` 计数口径修正为只统计小写 DOM 标签（不误伤组件 `title` prop），基线收紧到 12 |
 
