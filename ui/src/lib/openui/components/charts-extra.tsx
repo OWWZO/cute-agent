@@ -1,22 +1,19 @@
 "use client";
 
-import { defineComponent } from "@openuidev/react-lang";
-import {
-  CalendarHeatmap,
-  FunnelChart,
-  HeatmapChart,
-  MiniAreaChart,
-  MiniBarChart,
-  MiniLineChart,
-} from "@openuidev/react-ui";
+import { useMemo } from "react";
 import { z } from "zod/v4";
-
 import { isNumericLike, parseChartNumber } from "./chartData";
+import {
+  EChartsView,
+  chartInk,
+  chartPalette,
+  type EChartsOption,
+} from "@/lib/cuteui/echarts-view";
 
+/** 特殊图表自研 ECharts 渲染（原 OpenUI 官方 Heatmap/Funnel/Calendar/Mini 已退役），契约不变。 */
 const rowSchema = z.record(z.string(), z.union([z.string(), z.number()]));
 const rowsSchema = z.array(rowSchema);
 
-/** 官方行数据图表都吃同一份 rows；这里只做"把给人看的数字变成数字"。 */
 function cleanRows(rows: Record<string, string | number>[], textKeys: string[]) {
   return rows.map((row) => {
     const out: Record<string, string | number> = {};
@@ -34,70 +31,159 @@ function cleanRows(rows: Record<string, string | number>[], textKeys: string[]) 
 const DATA_NOTE =
   "Every object key MUST be wrapped in double quotes, especially Chinese keys. Every value MUST be a bare number (never \"1,234\" or \"45%\").";
 
-export const HeatmapChartView = defineComponent({
+function HeatmapView({ props }: { props: z.infer<typeof heatmapProps> }) {
+  const option = useMemo<EChartsOption>(() => {
+    const rows = cleanRows(props.data, [props.categoryKey]);
+    const columns = rows.map((row) => String(row[props.categoryKey] ?? ""));
+    const rowKeys = [...new Set(rows.flatMap((row) => Object.keys(row)))].filter(
+      (key) => key !== props.categoryKey,
+    );
+    const cells: Array<[number, number, number]> = [];
+    let min = Infinity;
+    let max = -Infinity;
+    rowKeys.forEach((key, y) => {
+      rows.forEach((row, x) => {
+        const value = typeof row[key] === "number" ? (row[key] as number) : 0;
+        cells.push([x, y, value]);
+        min = Math.min(min, value);
+        max = Math.max(max, value);
+      });
+    });
+    const ink = chartInk();
+    const palette = chartPalette();
+    return {
+      textStyle: { color: ink.text },
+      tooltip: { position: "top" },
+      grid: { left: 72, right: 16, top: 16, bottom: props.legend === false ? 32 : 64 },
+      xAxis: {
+        type: "category",
+        data: columns,
+        splitArea: { show: true },
+        axisLabel: { color: ink.muted, fontSize: 11 },
+      },
+      yAxis: {
+        type: "category",
+        data: rowKeys,
+        inverse: true,
+        splitArea: { show: true },
+        axisLabel: { color: ink.muted, fontSize: 11 },
+      },
+      visualMap: {
+        min: Number.isFinite(min) ? min : 0,
+        max: Number.isFinite(max) ? max : 1,
+        calculable: false,
+        show: props.legend !== false,
+        orient: "horizontal",
+        left: "center",
+        bottom: 0,
+        textStyle: { color: ink.muted, fontSize: 11 },
+        inRange: {
+          color:
+            props.rampMode === "diverging"
+              ? [palette[4], "#f5f5f7", palette[0]]
+              : ["#eef4fb", palette[0]],
+        },
+      },
+      series: [
+        {
+          type: "heatmap",
+          data: cells,
+          label: { show: props.showCellLabels === true, fontSize: 11 },
+          itemStyle: { borderColor: "transparent", borderWidth: 2, borderRadius: 3 },
+        },
+      ],
+    };
+  }, [props]);
+  return <EChartsView option={option} height={props.height ?? 260} />;
+}
+
+const heatmapProps = z.object({
+  data: rowsSchema,
+  categoryKey: z.string(),
+  rampMode: z.enum(["sequential", "diverging"]).optional(),
+  showCellLabels: z.boolean().optional(),
+  legend: z.boolean().optional(),
+  height: z.number().optional(),
+});
+
+export const HeatmapChartView = {
   name: "HeatmapChart",
-  props: z.object({
-    data: rowsSchema,
-    categoryKey: z.string(),
-    rampMode: z.enum(["sequential", "diverging"]).optional(),
-    showCellLabels: z.boolean().optional(),
-    legend: z.boolean().optional(),
-    height: z.number().optional(),
-  }),
+  props: heatmapProps,
   description: `Grid of values: categoryKey names the COLUMN label, every other key becomes a ROW. Use for hour×day, region×month or any matrix. ${DATA_NOTE}`,
-  component: ({ props }) => (
-    <HeatmapChart
-      data={cleanRows(props.data, [props.categoryKey])}
-      categoryKey={props.categoryKey}
-      rampMode={props.rampMode}
-      showCellLabels={props.showCellLabels}
-      legend={props.legend}
-      height={props.height ?? 260}
-      isAnimationActive={false}
-    />
-  ),
+  component: HeatmapView,
+};
+
+const funnelProps = z.object({
+  data: rowsSchema,
+  categoryKey: z.string(),
+  dataKey: z.string(),
+  orientation: z.enum(["horizontal", "vertical"]).optional(),
+  showPercentage: z.boolean().optional(),
+  height: z.number().optional(),
 });
 
-export const FunnelChartView = defineComponent({
+function FunnelView({ props }: { props: z.infer<typeof funnelProps> }) {
+  const option = useMemo<EChartsOption>(() => {
+    const rows = cleanRows(props.data, [props.categoryKey]);
+    const ink = chartInk();
+    const first = typeof rows[0]?.[props.dataKey] === "number" ? (rows[0][props.dataKey] as number) : 0;
+    return {
+      color: chartPalette(),
+      textStyle: { color: ink.text },
+      tooltip: { trigger: "item" },
+      series: [
+        {
+          type: "funnel",
+          orient: props.orientation ?? "vertical",
+          left: "10%",
+          width: "80%",
+          top: 16,
+          bottom: 16,
+          sort: "descending",
+          gap: 3,
+          label: {
+            show: true,
+            position: "inside",
+            color: "#fff",
+            fontSize: 12,
+            formatter: (params: { name: string; value: number }) =>
+              props.showPercentage && first > 0
+                ? `${params.name} ${params.value} (${Math.round((params.value / first) * 100)}%)`
+                : `${params.name} ${params.value}`,
+          },
+          data: rows.map((row) => ({
+            name: String(row[props.categoryKey] ?? ""),
+            value: typeof row[props.dataKey] === "number" ? row[props.dataKey] : 0,
+          })),
+        },
+      ],
+    };
+  }, [props]);
+  return <EChartsView option={option} height={props.height ?? 260} />;
+}
+
+export const FunnelChartView = {
   name: "FunnelChart",
-  props: z.object({
-    data: rowsSchema,
-    categoryKey: z.string(),
-    dataKey: z.string(),
-    orientation: z.enum(["horizontal", "vertical"]).optional(),
-    showPercentage: z.boolean().optional(),
-    height: z.number().optional(),
-  }),
+  props: funnelProps,
   description: `Funnel stages, widest first: categoryKey is the stage name, dataKey the count. ${DATA_NOTE}`,
-  component: ({ props }) => (
-    <FunnelChart
-      data={cleanRows(props.data, [props.categoryKey])}
-      categoryKey={props.categoryKey}
-      dataKey={props.dataKey}
-      orientation={props.orientation}
-      showPercentage={props.showPercentage}
-      height={props.height ?? 260}
-      isAnimationActive={false}
-    />
+  component: FunnelView,
+};
+
+const calendarProps = z.object({
+  data: z.array(
+    z.object({
+      date: z.string(),
+      value: z.union([z.string(), z.number(), z.null()]),
+    }),
   ),
+  range: z.enum(["6m", "12m"]).optional(),
+  height: z.number().optional(),
 });
 
-export const CalendarHeatmapView = defineComponent({
-  name: "CalendarHeatmap",
-  props: z.object({
-    data: z.array(
-      z.object({
-        date: z.string(),
-        value: z.union([z.string(), z.number(), z.null()]),
-      }),
-    ),
-    range: z.enum(["6m", "12m"]).optional(),
-    height: z.number().optional(),
-  }),
-  description: `GitHub-style activity calendar. data is one {date: "YYYY-MM-DD", value} per day; days not listed count as 0.`,
-  component: ({ props }) => (
-    <CalendarHeatmap
-      data={props.data.map((item) => ({
+function CalendarView({ props }: { props: z.infer<typeof calendarProps> }) {
+  const option = useMemo<EChartsOption>(() => {
+    const points = props.data
+      .map((item) => ({
         date: item.date,
         value:
           item.value === null || item.value === ""
@@ -105,13 +191,61 @@ export const CalendarHeatmapView = defineComponent({
             : isNumericLike(item.value)
               ? parseChartNumber(item.value)
               : null,
-      }))}
-      range={props.range}
-      height={props.height}
-      isAnimationActive={false}
-    />
-  ),
-});
+      }))
+      .filter((item) => /^\d{4}-\d{2}-\d{2}$/.test(item.date));
+    const dates = points.map((item) => item.date).sort();
+    const end = dates[dates.length - 1] ?? new Date().toISOString().slice(0, 10);
+    const months = props.range === "6m" ? 6 : 12;
+    const endDate = new Date(`${end}T00:00:00`);
+    const startDate = new Date(endDate);
+    startDate.setMonth(startDate.getMonth() - months + 1);
+    startDate.setDate(1);
+    const start = startDate.toISOString().slice(0, 10);
+    const max = Math.max(1, ...points.map((item) => item.value ?? 0));
+    const ink = chartInk();
+    const palette = chartPalette();
+    return {
+      textStyle: { color: ink.text },
+      tooltip: { position: "top" },
+      visualMap: {
+        min: 0,
+        max,
+        show: false,
+        inRange: { color: ["#eef0f2", palette[1]] },
+      },
+      calendar: {
+        range: [start, end],
+        cellSize: ["auto", 13],
+        left: 36,
+        right: 16,
+        top: 32,
+        bottom: 8,
+        itemStyle: { borderColor: "transparent", borderWidth: 2, color: "#eef0f2" },
+        splitLine: { show: false },
+        yearLabel: { show: false },
+        monthLabel: { color: ink.muted, fontSize: 11 },
+        dayLabel: { color: ink.muted, fontSize: 10, firstDay: 1 },
+      },
+      series: [
+        {
+          type: "heatmap",
+          coordinateSystem: "calendar",
+          data: points.map((item) => [item.date, item.value ?? 0]),
+          itemStyle: { borderRadius: 2 },
+        },
+      ],
+    };
+  }, [props]);
+  return <EChartsView option={option} height={props.height ?? 180} />;
+}
+
+export const CalendarHeatmapView = {
+  name: "CalendarHeatmap",
+  props: calendarProps,
+  description:
+    'GitHub-style activity calendar. data is one {date: "YYYY-MM-DD", value} per day; days not listed count as 0.',
+  component: CalendarView,
+};
 
 const miniDataSchema = z.array(
   z.union([
@@ -139,37 +273,49 @@ const sparklineProps = z.object({
   curve: z.enum(["linear", "natural", "step"]).optional(),
 });
 
-export const Sparkline = defineComponent({
+function SparklineView({ props }: { props: z.infer<typeof sparklineProps> }) {
+  const data = cleanMiniData(props.data);
+  const size = props.size ?? 96;
+  const option = useMemo<EChartsOption>(() => {
+    const palette = chartPalette();
+    const isBar = props.type === "bar";
+    return {
+      color: palette,
+      grid: { left: 2, right: 2, top: 4, bottom: 2 },
+      xAxis: { type: "category", show: false, data: data.map((d, i) => d.label ?? String(i)) },
+      yAxis: { type: "value", show: false },
+      tooltip: { trigger: "axis" },
+      series: [
+        {
+          type: isBar ? "bar" : "line",
+          data: data.map((d) => d.value),
+          smooth: props.curve === "natural",
+          step: props.curve === "step" ? "middle" : undefined,
+          showSymbol: false,
+          areaStyle: props.type === "area" ? { opacity: 0.25 } : undefined,
+          lineStyle: { width: 2 },
+          itemStyle: { color: palette[0], borderRadius: isBar ? [2, 2, 0, 0] : undefined },
+          barMaxWidth: 14,
+        },
+      ],
+    };
+    // data 每次渲染重算但内容由 props 决定
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.type, props.curve, JSON.stringify(data)]);
+  return (
+    <div style={{ width: size, maxWidth: "100%" }}>
+      <EChartsView option={option} height={Math.round(size * 0.42)} />
+    </div>
+  );
+}
+
+export const Sparkline = {
   name: "Sparkline",
   props: sparklineProps,
   description:
     "Mini chart for a KPI card; data is a plain array of numbers in order, e.g. [12, 18, 9]. type selects bar, line, or area. curve is for line and area.",
-  component: ({ props }) => {
-    const data = cleanMiniData(props.data);
-    const size = props.size ?? 96;
-    if (props.type === "bar") {
-      return <MiniBarChart data={data} size={size} isAnimationActive={false} />;
-    }
-    if (props.type === "area") {
-      return (
-        <MiniAreaChart
-          data={data}
-          size={size}
-          variant={props.curve}
-          isAnimationActive={false}
-        />
-      );
-    }
-    return (
-      <MiniLineChart
-        data={data}
-        size={size}
-        variant={props.curve}
-        isAnimationActive={false}
-      />
-    );
-  },
-});
+  component: SparklineView,
+};
 
 export const extraChartComponents = [
   HeatmapChartView,

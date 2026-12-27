@@ -1,30 +1,15 @@
-import type { ReactElement } from 'react';
-import { describe, expect, it, vi } from 'vitest';
-import { chartClickRenderers } from './chart-events';
-
-type ClickProps = { onClick: (...args: never[]) => void };
-
-function view(props: Record<string, unknown>, on = vi.fn()) {
-  return { props, children: null, on };
-}
+import { describe, expect, it } from 'vitest';
+import { radarClickPayload, scatterClickPayload } from './chart-events';
 
 describe('specialized chart item click events', () => {
   it('maps a radar click to index, category and row payload', () => {
-    const on = vi.fn();
-    const element = chartClickRenderers.RadarChart(
-      view(
-        {
-          labels: ['一月', '二月'],
-          series: [{ category: '销量', values: [10, 20] }],
-        },
-        on,
+    expect(
+      radarClickPayload(
+        ['一月', '二月'],
+        [{ category: '销量', values: [10, 20] }],
+        1,
       ),
-    ) as ReactElement;
-    (element.props as ClickProps).onClick(
-      { category: '二月', 销量: 20 } as never,
-      1 as never,
-    );
-    expect(on).toHaveBeenCalledWith('onItemClick', {
+    ).toEqual({
       index: 1,
       category: '二月',
       row: { category: '二月', 销量: 20 },
@@ -32,24 +17,14 @@ describe('specialized chart item click events', () => {
   });
 
   it('maps a legacy scatter point click to series and point identity', () => {
-    const on = vi.fn();
-    const element = chartClickRenderers.ScatterChart(
-      view(
-        {
-          datasets: [
-            { name: '甲', points: [{ x: 1, y: 2 }, { x: 3, y: 4, z: 5 }] },
-          ],
-        },
-        on,
-      ),
-    ) as ReactElement;
-    (element.props as ClickProps).onClick(
-      { x: 3, y: 4, z: 5 } as never,
-      '甲' as never,
-      0 as never,
-      1 as never,
-    );
-    expect(on).toHaveBeenCalledWith('onItemClick', {
+    expect(
+      scatterClickPayload({
+        seriesIndex: 0,
+        dataIndex: 1,
+        seriesName: '甲',
+        value: [3, 4, 5],
+      }),
+    ).toEqual({
       seriesIndex: 0,
       pointIndex: 1,
       seriesName: '甲',

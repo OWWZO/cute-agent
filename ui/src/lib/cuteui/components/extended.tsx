@@ -1,11 +1,3 @@
-import { openuiLibrary } from '@openuidev/react-ui/genui-lib';
-import {
-  ImageText as OpenUiImageText,
-  ImageTextLarge as OpenUiImageTextLarge,
-  MarkDownRenderer,
-  MetricIndicatorInline,
-  MetricIndicatorWithStrikethrough,
-} from '@openuidev/react-ui';
 import { z } from 'zod/v4';
 import { defineComponent, withGroup, type RegisteredComponent } from '../registry';
 import { adaptLegacyComponent } from './legacy-adapter';
@@ -29,7 +21,12 @@ import { extraChartComponents } from '@/lib/openui/components/charts-extra';
 import { interactiveComponents } from './interactive';
 import { collectionComponents } from './collections';
 import { hostComponents } from './host';
-import { chartClickRenderers, CHART_EVENT_HINT } from './chart-events';
+import {
+  ImageText,
+  Markdown,
+  MetricIndicator,
+  officialVisualComponents,
+} from './official-visuals';
 import { advancedGraphicsComponents } from './advanced-graphics';
 import { advancedDataComponents } from './advanced-data';
 import { advancedInputComponents } from './advanced-input';
@@ -78,94 +75,6 @@ const ChartWithEvents = defineComponent({
   ),
 });
 
-const Markdown = defineComponent({
-  name: 'Markdown',
-  description:
-    'Markdown 正文；variant 控制背景：clear 无背景、card 卡片、sunk 下沉背景',
-  props: z.object({
-    text: z.string(),
-    variant: z.enum(['clear', 'card', 'sunk']).optional(),
-  }),
-  component: ({ props }) => (
-    <MarkDownRenderer textMarkdown={props.text} variant={props.variant} />
-  ),
-});
-
-const metricTrendSchema = z.object({
-  direction: z.enum(['up', 'down']),
-  value: z.number(),
-});
-
-const MetricIndicator = defineComponent({
-  name: 'MetricIndicator',
-  description:
-    '指标展示；variant 为 inline 单行或 strikethrough 多行带旧值删除线；可带 trend 和 subtext',
-  props: z.object({
-    value: z.string(),
-    subtext: z.string().optional(),
-    previousValue: z.string().optional(),
-    trend: metricTrendSchema.optional(),
-    variant: z.enum(['inline', 'strikethrough']).optional(),
-  }),
-  component: ({ props }) =>
-    props.variant === 'inline' ? (
-      <MetricIndicatorInline
-        value={props.value}
-        subtext={props.subtext}
-        trend={props.trend}
-      />
-    ) : (
-      <MetricIndicatorWithStrikethrough
-        value={props.value}
-        subtext={props.subtext}
-        previousValue={props.previousValue}
-        trend={props.trend}
-      />
-    ),
-});
-
-const ImageText = defineComponent({
-  name: 'ImageText',
-  description:
-    '图片 + 标题 + 副标题；size 为 default 小方图，large 为全宽大图；default 支持 layout 和 imageSize',
-  props: z.object({
-    src: z.string(),
-    alt: z.string().optional(),
-    title: z.string(),
-    subtitle: z.string().optional(),
-    bold: z.boolean().optional(),
-    layout: z.enum(['horizontal', 'vertical']).optional(),
-    imageSize: z.number().optional(),
-    size: z.enum(['default', 'large']).optional(),
-  }),
-  component: ({ props }) =>
-    props.size === 'large' ? (
-      <OpenUiImageTextLarge
-        src={props.src}
-        alt={props.alt}
-        title={props.title}
-        subtitle={props.subtitle}
-      />
-    ) : (
-      <OpenUiImageText
-        src={props.src}
-        alt={props.alt}
-        title={props.title}
-        subtitle={props.subtitle}
-        bold={props.bold}
-        layout={props.layout}
-        imageSize={props.imageSize}
-      />
-    ),
-});
-
-const OFFICIAL_VISUAL_NAMES = [
-  'ImageGallery',
-  'CodeBlock',
-  'RadarChart',
-  'IconText',
-] as const;
-
 const registeredLocalComponents = [Box, Svg, G, Flashcard];
 
 function normalizeLegacyLocalProps(
@@ -210,19 +119,6 @@ const legacyLocalComponents = [
   ...extraChartComponents,
 ];
 
-const officialComponents = OFFICIAL_VISUAL_NAMES.map((name) => {
-  const definition = openuiLibrary.components[name] as { description?: string };
-  const render = (chartClickRenderers as Partial<typeof chartClickRenderers>)[name];
-  return adaptLegacyComponent(openuiLibrary.components[name], {
-    events: render ? ['onItemClick'] : [],
-    render,
-    description:
-      COMPONENT_DESCRIPTION_OVERRIDES[name] ??
-      (render ? `${definition.description ?? ''}；${CHART_EVENT_HINT}` : undefined),
-    normalizeProps: undefined,
-  });
-});
-
 /** 第二批组件：复用现有纯 React 实现，不引入 OpenUI 的 DSL 状态与动作上下文。 */
 export const extendedComponents: RegisteredComponent[] = [
   ...withGroup('表单与交互', [Form, ...interactiveComponents]),
@@ -244,5 +140,5 @@ export const extendedComponents: RegisteredComponent[] = [
       })
     ),
   ]),
-  ...withGroup('内容与数据展示', [MetricIndicator, ImageText, ...officialComponents]),
+  ...withGroup('内容与数据展示', [MetricIndicator, ImageText, ...officialVisualComponents]),
 ];

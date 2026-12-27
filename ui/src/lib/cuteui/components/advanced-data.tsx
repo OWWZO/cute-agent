@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { LineChartCondensed } from '@openuidev/react-ui';
+import { EChartsView, chartInk, chartPalette } from '../echarts-view';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { z } from 'zod/v4';
 import {
@@ -64,22 +64,43 @@ function LiveChartView({
     return () => window.clearInterval(timer);
   }, [emitEveryMs, intervalMs, maxPoints, min, max, props.running]);
 
-  const rows = values.map((value, index) => ({
-    __category: String(index + 1),
-    value,
-  }));
+  const ink = chartInk();
+  const option = {
+    color: chartPalette(),
+    textStyle: { color: ink.text },
+    tooltip: { trigger: 'axis' },
+    grid: { left: 48, right: 16, top: 24, bottom: 28 },
+    xAxis: {
+      type: 'category',
+      data: values.map((_, index) => String(index + 1)),
+      axisLabel: { color: ink.muted, fontSize: 11 },
+    },
+    yAxis: {
+      type: 'value',
+      name: props.unit,
+      nameTextStyle: { color: ink.muted, fontSize: 11 },
+      axisLabel: { color: ink.muted, fontSize: 11 },
+      splitLine: { lineStyle: { color: ink.grid } },
+      min,
+      max,
+    },
+    series: [
+      {
+        type: 'line',
+        data: values,
+        showSymbol: false,
+        smooth: false,
+        areaStyle: { opacity: 0.18 },
+        lineStyle: { width: 2 },
+      },
+    ],
+  };
 
   return (
     <figure className="iui-chart cute-live-chart">
-      <LineChartCondensed
-        data={rows}
-        categoryKey="__category"
-        variant="linear"
-        showDots={false}
-        yAxisLabel={props.unit}
+      <EChartsView
+        option={option}
         height={Math.min(420, Math.max(160, props.height ?? 240))}
-        isAnimationActive={false}
-        customPalette={['var(--iui-chart-1)']}
       />
       {props.label ? (
         <figcaption className="cute-caption">
