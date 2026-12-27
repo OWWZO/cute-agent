@@ -24,11 +24,10 @@ import java.util.Map;
 @RequestMapping("/api/agent/cuteui")
 public class CuteUiRepairController {
 
-    private static final int MAX_SOURCE_CHARS = 32_768;
     private static final int MAX_DIAGNOSTICS = 32;
     private static final int MAX_FEEDBACK_CHARS = 1_000;
-    private static final int MAX_BLOCKS = 16;
-    private static final int MAX_REPLAY_BLOCKS = 32;
+    private static final int MAX_BLOCKS = 64;
+    private static final int MAX_REPLAY_BLOCKS = 64;
     private static final Logger log = LoggerFactory.getLogger(CuteUiRepairController.class);
 
     private final CuteUiRepairApplicationService repairService;
@@ -151,10 +150,6 @@ public class CuteUiRepairController {
         if (body == null) {
             return null;
         }
-        String source = asString(body.get("source"));
-        if (source != null && source.length() > MAX_SOURCE_CHARS) {
-            return "source 超过 " + MAX_SOURCE_CHARS + " 字符";
-        }
         String feedback = asString(body.get("feedback"));
         if (feedback != null && feedback.length() > MAX_FEEDBACK_CHARS) {
             return "feedback 超过 " + MAX_FEEDBACK_CHARS + " 字符";
@@ -184,10 +179,6 @@ public class CuteUiRepairController {
             String replaceText = asString(map.get("replaceText"));
             if (isBlank(searchText) || replaceText == null) {
                 return "searchText/replaceText 必填";
-            }
-            if (searchText.length() > MAX_SOURCE_CHARS
-                    || replaceText.length() > MAX_SOURCE_CHARS) {
-                return "searchText/replaceText 超过 " + MAX_SOURCE_CHARS + " 字符";
             }
         }
         return null;

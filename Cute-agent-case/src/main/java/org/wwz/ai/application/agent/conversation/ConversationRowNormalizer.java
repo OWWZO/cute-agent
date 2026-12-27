@@ -113,6 +113,9 @@ public final class ConversationRowNormalizer {
         if (finalByRun.isEmpty()) {
             return rows;
         }
+        for (ConversationRow finalRow : finalByRun.values()) {
+            inheritAssistantResponseId(rows, finalRow);
+        }
         List<ConversationRow> kept = new ArrayList<>(rows.size());
         for (ConversationRow row : rows) {
             ConversationRow finalRow = finalByRun.get(key(row.getRunId()));
@@ -125,6 +128,34 @@ public final class ConversationRowNormalizer {
             kept.add(row);
         }
         return kept;
+    }
+
+    /**
+     * 合成终答替换同文流式响应行时，保留原 response 的稳定身份；
+     * 否则界面修复意图、沙箱状态和重放查询会在 run 收口时换成另一把 key。
+     */
+    private static void inheritAssistantResponseId(List<ConversationRow> rows,
+                                                   ConversationRow finalRow) {
+        if (!isRunFinal(finalRow)) {
+            return;
+        }
+        ConversationRow response = null;
+        for (ConversationRow row : rows) {
+            if (row == finalRow
+                    || row.getKind() != ConversationRowKind.ASSISTANT_TEXT
+                    || !StringUtils.equals(row.getRunId(), finalRow.getRunId())
+                    || !StringUtils.startsWith(StringUtils.defaultString(row.getRowId()), "llm:")
+                    || !StringUtils.equals(text(row), text(finalRow))
+                    || StringUtils.isBlank(row.getAssistantResponseId())) {
+                continue;
+            }
+            if (response == null || row.getOrderKey() > response.getOrderKey()) {
+                response = row;
+            }
+        }
+        if (response != null) {
+            finalRow.setAssistantResponseId(response.getAssistantResponseId());
+        }
     }
 
     private static boolean isExplicitFinal(ConversationRow row) {

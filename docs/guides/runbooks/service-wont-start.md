@@ -26,6 +26,7 @@ superseded_by:
 4. MySQL 是否可达，数据库和表是否已初始化。
 5. `cute-tool` 是否先于 Java Backend 启动。
 6. `scripts/start-all.ps1` 是否停在“等待 Python/后端/前端就绪”的某一步。
+7. 首次启动或更新 POM 后，`cute-backend` 窗口是否正在重新解析 classpath；该步骤只解析依赖，不应出现工程模块安装或全量打包。
 
 ## 常见原因
 

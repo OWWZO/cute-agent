@@ -153,7 +153,7 @@
 
 ### 3.5 后端修复的边界（解决 P1-4）
 
-1. `CuteUiRepairController` 限制：诊断最多 32 条；`blocks` 最多 16 块；`searchText`/`replaceText` 单块不超过 32768 字符；`feedback` 不超过 1000 字符，超出直接 `400`。
+1. `CuteUiRepairController` 限制：诊断最多 32 条；`blocks` 最多 16 块；`feedback` 不超过 1000 字符，超出直接 `400`；源码、`searchText` 和 `replaceText` 不设字符上限。
 2. 模型调用加服务端超时（与前端单次 30 秒对齐，可略长）；超时返回 `status=error`，前端仍可降级。
 3. `/repair/intents` 落库前做同样长度校验；`GET` 查询结果限制条数（如 32）。
 
@@ -261,4 +261,5 @@
 - 阶段 D 完成：hooks 身份优先跟随 `key`；`Tabs`、`Form`、`Chart` 进入常驻提示词并重新生成目录；`useValue` 未变化不再广播，沙箱每轮渲染重建 handler 表。
 - 2026-12-25 追加完成：`Box` / `Col` / `Svg` / `G` 直接使用 children，`Flashcard` 改为字符串 `front` / `back`；旧组件适配器不再提供 `renderNode`。编译 Worker 失败时懒加载主线程 `CompileCache`，同会话后续块直接走兜底，兜底也失败才产出 `infrastructure` 诊断并显示“界面暂时无法显示”，不进入 Autofix。
 - 2026-12-25 真实验收：magpie `group/hy` 生成 10 类代表界面并保存输出；无头 Chrome 10/10 渲染、无诊断与横向溢出；截图逐张检查。Windows 微软拼音真实人工确认仍需用户在本机 Chrome/Edge 中完成，CDP 协议测试不能替代这一步。
+- 2026-12-25 回放修复：`CuteUiBlock` 的沙箱发布改为“同一块单飞 + 只跑最新版本”，`SourceBlock` 在围栏出现时预热运行时；回放过程中最终答案的界面会随可渲染代码逐步出现，不再等整轮回放结束才出现。新增延迟沙箱与回放链路的确定性回归测试。
 - 未实施：3.8 的 UI 来源标识与仿冒关键词校验。用户已明确不要来源标识，仿冒登录/支付关键词校验仍需先确定误报尺度。

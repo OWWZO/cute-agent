@@ -21,6 +21,8 @@ public class CuteUiProtocolPromptTest {
         Assert.assertTrue(prompt.contains("```cute-ui"));
         Assert.assertTrue(prompt.contains("function Block()"));
         Assert.assertTrue(prompt.contains("get_ui_components"));
+        Assert.assertTrue(prompt.contains("交付前自检"));
+        Assert.assertTrue(prompt.contains("必须先调用一次 `get_ui_components`"));
         Assert.assertFalse(prompt.contains("# generated from cuteui@"));
     }
 
@@ -43,6 +45,9 @@ public class CuteUiProtocolPromptTest {
         Assert.assertFalse(resident.contains("\nSegmentedControl("));
         Assert.assertTrue(index.contains("SegmentedControl("));
         Assert.assertTrue(catalog.contains("SegmentedControl("));
+        Assert.assertTrue(catalog.contains("size=\"small\" 禁止 header/footer"));
+        Assert.assertTrue(catalog.contains("color 只能是"));
+        Assert.assertTrue(catalog.contains("strokeWidth/opacity 必须是数字"));
     }
 
     @Test
