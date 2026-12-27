@@ -38,17 +38,22 @@ function WaveformCanvas({
     context.clearRect(0, 0, width, height);
     const styles = host.current ? getComputedStyle(host.current) : null;
     const active = styles?.getPropertyValue('--iui-info').trim() || 'CanvasText';
-    const idle = styles?.getPropertyValue('--iui-border').trim() || 'GrayText';
-    const gap = 2;
-    const barWidth = Math.max(1, width / values.length - gap);
+    // 未播放段用 muted 色半透明，不能用 --iui-border：进度为 0 时整排
+    // 近白色粗胶囊，看起来像灰色占位块而不是波形。
+    const idle = styles?.getPropertyValue('--iui-muted').trim() || 'GrayText';
+    const slot = width / values.length;
+    const barWidth = Math.min(3, Math.max(1.5, slot - 2));
     values.forEach((value, index) => {
-      const x = index * (barWidth + gap);
-      const barHeight = Math.max(2, value * (height - 8));
-      context.fillStyle = index / values.length <= progress ? active : idle;
+      const x = index * slot + (slot - barWidth) / 2;
+      const barHeight = Math.max(3, value * (height - 16));
+      const played = index / values.length <= progress && progress > 0;
+      context.globalAlpha = played ? 1 : 0.38;
+      context.fillStyle = played ? active : idle;
       context.beginPath();
       context.roundRect(x, (height - barHeight) / 2, barWidth, barHeight, barWidth / 2);
       context.fill();
     });
+    context.globalAlpha = 1;
   }, [values, progress, height]);
   return (
     <div ref={host} className="cute-waveform">

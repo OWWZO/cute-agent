@@ -721,6 +721,27 @@ function GraphViewView({
     [props.nodes, props.edges, height],
   );
   const width = Math.max(360, maxLayer * 220 + 220);
+  // 边标签轻量错位：在光晕基础上，同中点附近的标签逐个下移一档，
+  // 避免多条边汇聚时标签叠成一团（不做完整力导向避让）。
+  const edgeLabelPos = new Map<number, { x: number; y: number }>();
+  const placedLabels: { x: number; y: number }[] = [];
+  props.edges.forEach((edge, index) => {
+    if (!edge.label) return;
+    const from = positions.get(edge.from);
+    const to = positions.get(edge.to);
+    if (!from || !to) return;
+    const x = (from.x + 62 + to.x) / 2;
+    let y = (from.y + 20 + to.y + 20) / 2 + (index % 2 === 0 ? -8 : 16);
+    for (let guard = 0; guard < 6; guard += 1) {
+      const clash = placedLabels.some(
+        (placed) => Math.abs(placed.x - x) < 72 && Math.abs(placed.y - y) < 15,
+      );
+      if (!clash) break;
+      y += 16;
+    }
+    placedLabels.push({ x, y });
+    edgeLabelPos.set(index, { x, y });
+  });
   return (
     <div className="cute-graph">
       <svg viewBox={`0 0 ${width} ${height}`} style={{ width: '100%', height }} role="img" aria-label="关系图">
@@ -746,7 +767,12 @@ function GraphViewView({
                 markerEnd={`url(#${markerId})`}
               />
               {edge.label ? (
-                <text x={mid} y={(y1 + y2) / 2 + (index % 2 === 0 ? -8 : 16)} textAnchor="middle" className="cute-graph-edge-label">
+                <text
+                  x={edgeLabelPos.get(index)?.x ?? mid}
+                  y={edgeLabelPos.get(index)?.y ?? (y1 + y2) / 2}
+                  textAnchor="middle"
+                  className="cute-graph-edge-label"
+                >
                   {edge.label}
                 </text>
               ) : null}
@@ -772,7 +798,10 @@ function GraphViewView({
               }}
             >
               <rect width="124" height="40" rx="12" className={node.group ? 'is-grouped' : undefined} />
-              <text x="62" y="25" textAnchor="middle">{node.label}</text>
+              <title>{node.label}</title>
+              <text x="62" y="25" textAnchor="middle">
+                {node.label.length > 10 ? `${node.label.slice(0, 9)}…` : node.label}
+              </text>
             </g>
           );
         })}

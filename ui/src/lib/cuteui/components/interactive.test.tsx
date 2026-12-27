@@ -92,6 +92,26 @@ describe('interactive cute-ui components', () => {
     await view.unmount();
   });
 
+  it('reveals HtmlView after a timeout even if the load event is missed', async () => {
+    vi.useFakeTimers();
+    try {
+      const view = await mount({
+        tag: 'HtmlView',
+        props: { html: '<p>兜底显示</p>' },
+        children: [],
+      });
+      expect(view.container.querySelector('.iui-html-view-loading')).not.toBeNull();
+      await act(async () => {
+        vi.advanceTimersByTime(1600);
+      });
+      expect(view.container.querySelector('.iui-html-view-loading')).toBeNull();
+      expect(view.container.querySelector('iframe')?.className).toContain('is-loaded');
+      await view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sends the selected tab value back to the sandbox', async () => {
     const view = await mount({
       tag: 'Tabs',

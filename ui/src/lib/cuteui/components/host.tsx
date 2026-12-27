@@ -383,6 +383,14 @@ function HtmlViewView({
     [props.html],
   );
   const loaded = loadedSrc === srcDoc;
+  // 兜底揭幕：流式重挂/离屏时 iframe 的 load 事件可能错过，
+  // 遮罩（opacity:0 + loading 层）会让整块永久空白。超时后强制显示，
+  // 内容本身由 srcDoc 同步写入，不依赖 load 才存在。
+  useEffect(() => {
+    if (loaded) return undefined;
+    const timer = window.setTimeout(() => setLoadedSrc(srcDoc), 1500);
+    return () => window.clearTimeout(timer);
+  }, [loaded, srcDoc]);
   return (
     <div className="iui-html-view iui-html-view-cute" style={{ height }}>
       <iframe
@@ -391,7 +399,6 @@ function HtmlViewView({
         sandbox="allow-scripts"
         srcDoc={srcDoc}
         referrerPolicy="no-referrer"
-        loading="lazy"
         onLoad={() => setLoadedSrc(srcDoc)}
       />
       {!loaded ? (
