@@ -20,6 +20,11 @@ describe("Chart renderer smoke", () => {
     expect(html).toContain("iui-chart");
   });
 
+  it.each(["horizontalBar", "radial", "singleStackedBar"])("mounts %s from the shared row data", (type) => {
+    const html = render({ type, data, x: "月份", series: ["营收"], height: 240 });
+    expect(html).toContain("iui-chart");
+  });
+
   it("mounts scatter", () => {
     const html = render({
       type: "scatter",

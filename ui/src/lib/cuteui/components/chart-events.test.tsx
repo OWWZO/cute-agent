@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { chartClickRenderers, MAX_BAR_WIDTH } from './chart-events';
+import { chartClickRenderers } from './chart-events';
 
 type ClickProps = { onClick: (...args: never[]) => void };
 
@@ -8,10 +8,10 @@ function view(props: Record<string, unknown>, on = vi.fn()) {
   return { props, children: null, on };
 }
 
-describe('chart item click events', () => {
-  it('maps a bar click to index, category and row payload', () => {
+describe('specialized chart item click events', () => {
+  it('maps a radar click to index, category and row payload', () => {
     const on = vi.fn();
-    const element = chartClickRenderers.BarChart(
+    const element = chartClickRenderers.RadarChart(
       view(
         {
           labels: ['一月', '二月'],
@@ -20,12 +20,7 @@ describe('chart item click events', () => {
         on,
       ),
     ) as ReactElement;
-    // 顶部留白 frame 包裹 + 柱宽上限放宽（底层默认 16px 太窄）
-    expect((element.props as { className?: string }).className).toBe('iui-chart-frame');
-    const chart = (element.props as { children: ReactElement }).children;
-    expect((chart.props as { maxBarWidth?: number }).maxBarWidth).toBe(MAX_BAR_WIDTH);
-    expect(MAX_BAR_WIDTH).toBeGreaterThan(16);
-    (chart.props as ClickProps).onClick(
+    (element.props as ClickProps).onClick(
       { category: '二月', 销量: 20 } as never,
       1 as never,
     );
@@ -36,7 +31,7 @@ describe('chart item click events', () => {
     });
   });
 
-  it('maps a scatter point click to series and point identity', () => {
+  it('maps a legacy scatter point click to series and point identity', () => {
     const on = vi.fn();
     const element = chartClickRenderers.ScatterChart(
       view(
@@ -61,22 +56,6 @@ describe('chart item click events', () => {
       x: 3,
       y: 4,
       z: 5,
-    });
-  });
-
-  it('maps a radial slice click to index, category and value', () => {
-    const on = vi.fn();
-    const element = chartClickRenderers.RadialChart(
-      view({ labels: ['A', 'B'], values: [1, 2] }, on),
-    ) as ReactElement;
-    (element.props as ClickProps).onClick(
-      { category: 'B', value: 2 } as never,
-      1 as never,
-    );
-    expect(on).toHaveBeenCalledWith('onItemClick', {
-      index: 1,
-      category: 'B',
-      value: 2,
     });
   });
 });

@@ -220,4 +220,21 @@ describe('toScatterDatasets', () => {
       },
     ]);
   });
+
+  it('preserves bubble size and omits rows with missing coordinates', () => {
+    const spec = toSpec({
+      type: 'scatter',
+      data: [
+        { x: 1, y: 2, size: 8 },
+        { x: 2, y: null, size: 12 },
+      ],
+      x: 'x',
+      series: ['y'],
+      z: 'size',
+    } as never);
+
+    expect(toScatterDatasets(spec!)).toEqual([
+      { name: 'y', data: [{ x: 1, y: 2, z: 8 }] },
+    ]);
+  });
 });

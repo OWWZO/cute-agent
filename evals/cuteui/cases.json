@@ -137,9 +137,9 @@
     "id": "cards-tags",
     "category": "卡片列表",
     "prompt": "用标签列出三个关键词：效率、稳定、可解释。",
-    "acceptance": ["Tag 渲染", "三个关键词存在"],
-    "fixture": "function Block() { return <Row><Tag text=\"效率\" /><Tag text=\"稳定\" variant=\"success\" /><Tag text=\"可解释\" variant=\"info\" /></Row>; }",
-    "expect": { "tagsAny": [["Tag", "TagBlock"]], "text": ["效率", "稳定", "可解释"] }
+    "acceptance": ["Badge 渲染", "三个关键词存在"],
+    "fixture": "function Block() { return <Row><Badge text=\"效率\" /><Badge text=\"稳定\" color=\"success\" /><Badge text=\"可解释\" color=\"info\" /></Row>; }",
+    "expect": { "tagsAny": [["Badge", "TagBlock"]], "text": ["效率", "稳定", "可解释"] }
   },
   {
     "id": "cards-carousel",
@@ -163,7 +163,7 @@
     "prompt": "用柱状图展示两个月销售额：1 月 120，2 月 180。",
     "acceptance": ["Chart bar 渲染", "图表无错误提示"],
     "fixture": "function Block() { return <Chart type=\"bar\" data={[{ month: '1月', sales: 120 }, { month: '2月', sales: 180 }]} x=\"month\" series={['sales']} />; }",
-    "expect": { "tagsAny": [["Chart", "BarChart"]], "propsAny": [["data", "series"]] }
+    "expect": { "tags": ["Chart"], "props": ["type", "data", "series"] }
   },
   {
     "id": "chart-line",
@@ -171,15 +171,15 @@
     "prompt": "用折线图展示三日访问量：10、20、30。",
     "acceptance": ["Chart line 渲染", "图表无错误提示"],
     "fixture": "function Block() { return <Chart type=\"line\" data={[{ day: '1', views: 10 }, { day: '2', views: 20 }, { day: '3', views: 30 }]} x=\"day\" series={['views']} />; }",
-    "expect": { "tagsAny": [["Chart", "LineChart"]], "propsAny": [["data", "series"]] }
+    "expect": { "tags": ["Chart"], "props": ["type", "data", "series"] }
   },
   {
     "id": "chart-pie",
     "category": "图表",
     "prompt": "用饼图展示 A、B、C 三项占比 3、2、1。",
-    "acceptance": ["PieChart 渲染", "三个标签存在"],
-    "fixture": "function Block() { return <PieChart labels={['A', 'B', 'C']} values={[3, 2, 1]} variant=\"donut\" />; }",
-    "expect": { "tags": ["PieChart"], "props": ["labels", "values"] }
+    "acceptance": ["Chart donut 渲染", "三个标签存在"],
+    "fixture": "function Block() { return <Chart type=\"donut\" data={[{ category: 'A', value: 3 }, { category: 'B', value: 2 }, { category: 'C', value: 1 }]} x=\"category\" series={['value']} />; }",
+    "expect": { "tags": ["Chart"], "props": ["type", "data"] }
   },
   {
     "id": "chart-scatter",
@@ -187,7 +187,63 @@
     "prompt": "用散点图展示三个点：(1,2)、(2,3)、(3,5)。",
     "acceptance": ["Chart scatter 渲染", "数据点数量正确"],
     "fixture": "function Block() { return <Chart type=\"scatter\" data={[{ x: 1, y: 2 }, { x: 2, y: 3 }, { x: 3, y: 5 }]} x=\"x\" series={['y']} />; }",
-    "expect": { "tagsAny": [["Chart", "ScatterChart"]], "propsAny": [["data", "datasets"]] }
+    "expect": { "tags": ["Chart"], "props": ["type", "data", "series"] }
+  },
+  {
+    "id": "chart-area",
+    "category": "图表",
+    "prompt": "用面积图展示三日访问量：10、20、30。",
+    "acceptance": ["Chart area 渲染", "图表无错误提示"],
+    "fixture": "function Block() { return <Chart type=\"area\" data={[{ day: '1', views: 10 }, { day: '2', views: 20 }, { day: '3', views: 30 }]} x=\"day\" series={['views']} />; }",
+    "expect": { "tags": ["Chart"], "props": ["type", "data", "series"] }
+  },
+  {
+    "id": "chart-horizontal-bar",
+    "category": "图表",
+    "prompt": "用横向柱状图展示两个月销售额：1 月 120，2 月 180。",
+    "acceptance": ["Chart horizontalBar 渲染", "图表无错误提示"],
+    "fixture": "function Block() { return <Chart type=\"horizontalBar\" data={[{ month: '1月', sales: 120 }, { month: '2月', sales: 180 }]} x=\"month\" series={['sales']} />; }",
+    "expect": { "tags": ["Chart"], "props": ["type", "data", "series"] }
+  },
+  {
+    "id": "chart-radial",
+    "category": "图表",
+    "prompt": "用径向图展示三项占比：A 3、B 2、C 1。",
+    "acceptance": ["Chart radial 渲染", "三个分类存在"],
+    "fixture": "function Block() { return <Chart type=\"radial\" data={[{ category: 'A', value: 3 }, { category: 'B', value: 2 }, { category: 'C', value: 1 }]} x=\"category\" series={['value']} />; }",
+    "expect": { "tags": ["Chart"], "props": ["type", "data"] }
+  },
+  {
+    "id": "chart-single-stacked",
+    "category": "图表",
+    "prompt": "用一条堆叠条展示三种来源：搜索 5、推荐 3、直接访问 2。",
+    "acceptance": ["Chart singleStackedBar 渲染", "三个分类存在"],
+    "fixture": "function Block() { return <Chart type=\"singleStackedBar\" data={[{ source: '搜索', count: 5 }, { source: '推荐', count: 3 }, { source: '直接访问', count: 2 }]} x=\"source\" series={['count']} />; }",
+    "expect": { "tags": ["Chart"], "props": ["type", "data"] }
+  },
+  {
+    "id": "sparkline-bar",
+    "category": "图表",
+    "prompt": "在指标卡旁画一条迷你柱状趋势：12、18、9。",
+    "acceptance": ["Sparkline bar 渲染"],
+    "fixture": "function Block() { return <Sparkline type=\"bar\" data={[12, 18, 9]} />; }",
+    "expect": { "tags": ["Sparkline"], "props": ["type", "data"] }
+  },
+  {
+    "id": "sparkline-line",
+    "category": "图表",
+    "prompt": "在指标卡旁画一条迷你折线趋势：12、18、9。",
+    "acceptance": ["Sparkline line 渲染"],
+    "fixture": "function Block() { return <Sparkline type=\"line\" data={[12, 18, 9]} />; }",
+    "expect": { "tags": ["Sparkline"], "props": ["type", "data"] }
+  },
+  {
+    "id": "sparkline-area",
+    "category": "图表",
+    "prompt": "在指标卡旁画一条迷你面积趋势：12、18、9。",
+    "acceptance": ["Sparkline area 渲染"],
+    "fixture": "function Block() { return <Sparkline type=\"area\" data={[12, 18, 9]} />; }",
+    "expect": { "tags": ["Sparkline"], "props": ["type", "data"] }
   },
   {
     "id": "map-place",
@@ -200,8 +256,16 @@
   {
     "id": "search-image",
     "category": "地图/找图",
-    "prompt": "找一张上海外滩的照片并显示。",
-    "acceptance": ["SearchImage 渲染", "query 正确"],
+    "prompt": "找一张长城的照片并显示。",
+    "acceptance": ["Image 渲染", "src 正确"],
+    "fixture": "function Block() { return <Image src=\"https://images.unsplash.com/photo-1508804185872-d7badad00f7d?auto=format&fit=crop&w=1200&q=80\" alt=\"长城\" aspectRatio={16 / 9} radius=\"lg\" />; }",
+    "expect": { "tags": ["Image"], "props": ["src"] }
+  },
+  {
+    "id": "search-image-legacy-placeholder",
+    "category": "地图/找图",
+    "prompt": "旧会话里的 SearchImage(query=...) 不应再自动搜图。",
+    "acceptance": ["旧 query 通过校验", "组件进入占位渲染且不发起网络请求"],
     "fixture": "function Block() { return <SearchImage query=\"The Bund Shanghai\" aspectRatio={16 / 9} radius=\"lg\" />; }",
     "expect": { "tags": ["SearchImage"], "props": ["query"] }
   },
@@ -268,5 +332,57 @@
     "acceptance": ["Timer 渲染", "初始秒数正确"],
     "fixture": "function Block() { return <Timer seconds={30} label=\"专注计时\" />; }",
     "expect": { "tags": ["Timer"], "propValues": { "seconds": 30 } }
+  },
+  {
+    "id": "canvas-declarative",
+    "category": "图形与画布",
+    "prompt": "用声明式 Canvas 画一个带脉冲动画的圆形仪表。",
+    "acceptance": ["Canvas 渲染", "shapes 与 animation 正确"],
+    "fixture": "function Block() { return <Canvas width={640} height={320} animation=\"pulse\" shapes={[{ type: 'circle', cx: 320, cy: 160, r: 64, fill: 'info', stroke: 'chart2', strokeWidth: 4 }]} />; }",
+    "expect": {
+      "tags": ["Canvas"],
+      "props": ["shapes", "animation"],
+      "propValues": { "animation": "pulse" }
+    }
+  },
+  {
+    "id": "drawing-board-strokes",
+    "category": "图形与画布",
+    "prompt": "显示一块手绘画板，里面预置一条蓝色笔迹。",
+    "acceptance": ["DrawingBoard 渲染", "strokes 存在"],
+    "fixture": "function Block() { return <DrawingBoard height={280} strokes={[{ color: 'info', width: 4, points: [{ x: 0.1, y: 0.2 }, { x: 0.5, y: 0.6 }] }]} />; }",
+    "expect": { "tags": ["DrawingBoard"], "props": ["strokes"] }
+  },
+  {
+    "id": "live-chart-values",
+    "category": "数据与实时",
+    "prompt": "做一张实时折线图，初始显示 40、45、43。",
+    "acceptance": ["LiveChart 渲染", "初始值正确"],
+    "fixture": "function Block() { return <LiveChart initialValues={[40, 45, 43]} label=\"实时负载\" unit=\"%\" running={false} />; }",
+    "expect": { "tags": ["LiveChart"], "props": ["initialValues"] }
+  },
+  {
+    "id": "virtual-table-large",
+    "category": "数据与实时",
+    "prompt": "做一张虚拟滚动表格，列是名称和状态。",
+    "acceptance": ["VirtualTable 渲染", "列与行存在"],
+    "fixture": "function Block() { return <VirtualTable columns={[{ key: 'name', label: '名称' }, { key: 'status', label: '状态' }]} rows={[{ name: 'CPU', status: '正常' }, { name: '内存', status: '偏高' }]} />; }",
+    "expect": { "tags": ["VirtualTable"], "props": ["columns", "rows"] }
+  },
+  {
+    "id": "drag-sort-list",
+    "category": "输入与编辑",
+    "prompt": "做一张可拖拽排序的优先级列表。",
+    "acceptance": ["DragSortList 渲染", "items 存在"],
+    "fixture": "function Block() { return <DragSortList items={[{ id: 'a', label: '先做搜索', description: '最高优先级' }, { id: 'b', label: '再修样式' }]} />; }",
+    "expect": { "tags": ["DragSortList"], "props": ["items"] }
+  },
+  {
+    "id": "query-external-url",
+    "category": "宿主能力",
+    "prompt": "从外部 HTTP API 拉取指标，加载时显示“加载中”。",
+    "acceptance": ["useQuery 声明外部 URL", "加载态可渲染"],
+    "fixture": "function Block() { const query = useQuery('https://api.example.com/metrics', { responseType: 'json', timeoutMs: 8000 }); return <Stack><Text>{query.loading ? '加载中' : String(query.data.value)}</Text></Stack>; }",
+    "expect": { "tags": ["Stack", "Text"], "text": ["加载中"] }
   }
 ]

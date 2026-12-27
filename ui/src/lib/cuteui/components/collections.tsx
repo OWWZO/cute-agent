@@ -2,53 +2,11 @@
 import { useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { z } from 'zod/v4';
-import { Glyph } from '@/lib/openui/components/glyph';
 import {
   defineComponent,
   type ComponentView,
   type RegisteredComponent,
 } from '../registry';
-
-const Buttons = defineComponent({
-  name: 'Buttons',
-  description: '按钮组容器；direction 为 row 或 column',
-  props: z.object({
-    direction: z.enum(['row', 'column']).optional(),
-    gap: z.number().optional(),
-  }),
-  component: ({ props, children }) => (
-    <div
-      className={props.direction === 'column' ? 'iui-col' : 'iui-row'}
-      style={{ gap: props.gap ?? 8, flexWrap: 'wrap' }}
-    >
-      {children}
-    </div>
-  ),
-});
-
-const IconButton = defineComponent({
-  name: 'IconButton',
-  description: '图标按钮；icon 为 lucide 图标名，点击触发 onClick',
-  props: z.object({
-    icon: z.string(),
-    label: z.string().optional(),
-    variant: z.enum(['outline', 'ghost', 'solid']).optional(),
-    disabled: z.boolean().optional(),
-  }),
-  events: ['onClick'],
-  component: ({ props, on }) => (
-    <button
-      type="button"
-      className={`iui-icon-button iui-icon-button-${props.variant ?? 'outline'}`}
-      aria-label={props.label ?? props.icon}
-      title={props.label}
-      disabled={props.disabled}
-      onClick={() => on('onClick', {})}
-    >
-      <Glyph name={props.icon} size={16} />
-    </button>
-  ),
-});
 
 const Pressable = defineComponent({
   name: 'Pressable',
@@ -298,171 +256,134 @@ function cardItems(value: unknown) {
   return Array.isArray(value) ? (value as z.infer<typeof cardItemSchema>[]) : [];
 }
 
-const SnippetCardBlock = defineComponent({
-  name: 'SnippetCardBlock',
-  description: '摘要卡片网格；items 为 {id,title,subtitle,value}，点击卡片触发 onAction({ id, index })',
-  props: z.object({
-    items: z.array(cardItemSchema),
-    columns: z.number().optional(),
-  }),
-  events: ['onAction'],
-  component: ({ props, on }) => (
-    <div
-      className="iui-grid"
-      style={{ gridTemplateColumns: `repeat(${props.columns ?? 2}, minmax(0, 1fr))` }}
-    >
-      {cardItems(props.items).map((item, index) => (
-        <button
-          key={item.id ?? index}
-          type="button"
-          className="iui-card cute-card-button"
-          onClick={() => on('onAction', { id: item.id ?? String(index), index })}
-        >
-          <strong>{item.title}</strong>
-          {item.subtitle ? <span className="iui-caption">{item.subtitle}</span> : null}
-          {item.value ? <span className="iui-title iui-title-lg">{item.value}</span> : null}
-        </button>
-      ))}
-    </div>
-  ),
-});
+const CARD_GRID_VARIANTS = ['snippet', 'overview', 'context', 'composite', 'visual'] as const;
 
-const OverviewCardBlock = defineComponent({
-  name: 'OverviewCardBlock',
-  description: '指标概览卡片；items 为 {id,title,subtitle,value}',
+const CardGrid = defineComponent({
+  name: 'CardGrid',
+  description:
+    '卡片网格；variant 决定样式：snippet 摘要、overview 指标、context 上下文、composite 商品/方案、visual 图片。点击卡片触发 onAction({ id, index })',
   props: z.object({
     items: z.array(cardItemSchema),
     columns: z.number().optional(),
+    variant: z.enum(CARD_GRID_VARIANTS).optional(),
   }),
   events: ['onAction'],
-  component: ({ props, on }) => (
-    <div
-      className="iui-grid"
-      style={{ gridTemplateColumns: `repeat(${props.columns ?? 3}, minmax(0, 1fr))` }}
-    >
-      {cardItems(props.items).map((item, index) => (
-        <button
-          key={item.id ?? index}
-          type="button"
-          className="iui-card cute-card-button"
-          onClick={() => on('onAction', { id: item.id ?? String(index), index })}
-        >
-          <span className="iui-text iui-text-sm">{item.title}</span>
-          {item.value ? <strong className="iui-title iui-title-xl">{item.value}</strong> : null}
-          {item.subtitle ? <span className="iui-caption">{item.subtitle}</span> : null}
-        </button>
-      ))}
-    </div>
-  ),
-});
-
-const ContextCardBlock = defineComponent({
-  name: 'ContextCardBlock',
-  description: '上下文卡片；items 为 {id,title,body,tag}',
-  props: z.object({
-    items: z.array(cardItemSchema),
-    columns: z.number().optional(),
-  }),
-  events: ['onAction'],
-  component: ({ props, on }) => (
-    <div
-      className="iui-grid"
-      style={{ gridTemplateColumns: `repeat(${props.columns ?? 2}, minmax(0, 1fr))` }}
-    >
-      {cardItems(props.items).map((item, index) => (
-        <button
-          key={item.id ?? index}
-          type="button"
-          className="iui-card cute-card-button"
-          onClick={() => on('onAction', { id: item.id ?? String(index), index })}
-        >
-          {item.tag ? <span className="iui-badge">{item.tag}</span> : null}
-          <strong>{item.title}</strong>
-          {item.body ? <span className="iui-text iui-text-sm">{item.body}</span> : null}
-        </button>
-      ))}
-    </div>
-  ),
-});
-
-const CompositeCardBlock = defineComponent({
-  name: 'CompositeCardBlock',
-  description: '复合商品/方案卡片；items 为 {id,title,subtitle,body,price,actionLabel}',
-  props: z.object({
-    items: z.array(cardItemSchema),
-    columns: z.number().optional(),
-  }),
-  events: ['onAction'],
-  component: ({ props, on }) => (
-    <div
-      className="iui-grid"
-      style={{ gridTemplateColumns: `repeat(${props.columns ?? 2}, minmax(0, 1fr))` }}
-    >
-      {cardItems(props.items).map((item, index) => (
-        <section key={item.id ?? index} className="iui-card">
-          <strong>{item.title}</strong>
-          {item.subtitle ? <span className="iui-caption">{item.subtitle}</span> : null}
-          {item.body ? <span className="iui-text iui-text-sm">{item.body}</span> : null}
-          <div className="cute-card-footer">
-            {item.price ? <strong>{item.price}</strong> : <span />}
+  component: ({ props, on }) => {
+    const variant = props.variant ?? 'snippet';
+    const columns = props.columns ?? (variant === 'overview' ? 3 : 2);
+    const action = (item: z.infer<typeof cardItemSchema>, index: number) =>
+      on('onAction', { id: item.id ?? String(index), index });
+    return (
+      <div
+        className="iui-grid"
+        style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+      >
+        {cardItems(props.items).map((item, index) => {
+          const key = item.id ?? index;
+          if (variant === 'overview') {
+            return (
+              <button
+                key={key}
+                type="button"
+                className="iui-card cute-card-button"
+                onClick={() => action(item, index)}
+              >
+                <span className="iui-text iui-text-sm">{item.title}</span>
+                {item.value ? (
+                  <strong className="iui-title iui-title-xl">{item.value}</strong>
+                ) : null}
+                {item.subtitle ? (
+                  <span className="iui-caption">{item.subtitle}</span>
+                ) : null}
+              </button>
+            );
+          }
+          if (variant === 'context') {
+            return (
+              <button
+                key={key}
+                type="button"
+                className="iui-card cute-card-button"
+                onClick={() => action(item, index)}
+              >
+                {item.tag ? <span className="iui-badge">{item.tag}</span> : null}
+                <strong>{item.title}</strong>
+                {item.body ? (
+                  <span className="iui-text iui-text-sm">{item.body}</span>
+                ) : null}
+              </button>
+            );
+          }
+          if (variant === 'composite') {
+            return (
+              <section key={key} className="iui-card">
+                <strong>{item.title}</strong>
+                {item.subtitle ? (
+                  <span className="iui-caption">{item.subtitle}</span>
+                ) : null}
+                {item.body ? (
+                  <span className="iui-text iui-text-sm">{item.body}</span>
+                ) : null}
+                <div className="cute-card-footer">
+                  {item.price ? <strong>{item.price}</strong> : <span />}
+                  <button
+                    type="button"
+                    className="iui-button iui-button-solid iui-button-sm"
+                    onClick={() => action(item, index)}
+                  >
+                    {item.actionLabel ?? '查看'}
+                  </button>
+                </div>
+              </section>
+            );
+          }
+          if (variant === 'visual') {
+            return (
+              <button
+                key={key}
+                type="button"
+                className="iui-card cute-card-button cute-visual-card"
+                onClick={() => action(item, index)}
+              >
+                {item.imageSrc ? (
+                  <img src={item.imageSrc} alt={item.title} loading="lazy" />
+                ) : null}
+                {item.tag ? <span className="iui-badge">{item.tag}</span> : null}
+                <strong>{item.title}</strong>
+                {item.subtitle ? (
+                  <span className="iui-caption">{item.subtitle}</span>
+                ) : null}
+              </button>
+            );
+          }
+          return (
             <button
+              key={key}
               type="button"
-              className="iui-button iui-button-solid iui-button-sm"
-              onClick={() => on('onAction', { id: item.id ?? String(index), index })}
+              className="iui-card cute-card-button"
+              onClick={() => action(item, index)}
             >
-              {item.actionLabel ?? '查看'}
+              <strong>{item.title}</strong>
+              {item.subtitle ? (
+                <span className="iui-caption">{item.subtitle}</span>
+              ) : null}
+              {item.value ? (
+                <span className="iui-title iui-title-lg">{item.value}</span>
+              ) : null}
             </button>
-          </div>
-        </section>
-      ))}
-    </div>
-  ),
-});
-
-const VisualCardBlock = defineComponent({
-  name: 'VisualCardBlock',
-  description: '图片视觉卡片；items 为 {id,title,subtitle,imageSrc,tag}',
-  props: z.object({
-    items: z.array(cardItemSchema),
-    columns: z.number().optional(),
-  }),
-  events: ['onAction'],
-  component: ({ props, on }) => (
-    <div
-      className="iui-grid"
-      style={{ gridTemplateColumns: `repeat(${props.columns ?? 2}, minmax(0, 1fr))` }}
-    >
-      {cardItems(props.items).map((item, index) => (
-        <button
-          key={item.id ?? index}
-          type="button"
-          className="iui-card cute-card-button cute-visual-card"
-          onClick={() => on('onAction', { id: item.id ?? String(index), index })}
-        >
-          {item.imageSrc ? (
-            <img src={item.imageSrc} alt={item.title} loading="lazy" />
-          ) : null}
-          {item.tag ? <span className="iui-badge">{item.tag}</span> : null}
-          <strong>{item.title}</strong>
-          {item.subtitle ? <span className="iui-caption">{item.subtitle}</span> : null}
-        </button>
-      ))}
-    </div>
-  ),
+          );
+        })}
+      </div>
+    );
+  },
 });
 
 export const collectionComponents: RegisteredComponent[] = [
-  Buttons,
-  IconButton,
   Pressable,
   Carousel,
   Popover,
   List,
   ListItem,
   ListBlock,
-  SnippetCardBlock,
-  OverviewCardBlock,
-  ContextCardBlock,
-  CompositeCardBlock,
-  VisualCardBlock,
+  CardGrid,
 ];

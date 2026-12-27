@@ -2,13 +2,35 @@ import { z } from "zod/v4";
 
 type Row = Record<string, unknown>;
 
-export type ChartType = "bar" | "line" | "area" | "pie" | "donut" | "scatter";
+export type ChartType =
+  | "bar"
+  | "line"
+  | "area"
+  | "horizontalBar"
+  | "singleStackedBar"
+  | "radial"
+  | "pie"
+  | "donut"
+  | "scatter";
+
+const chartTypes = [
+  "bar",
+  "line",
+  "area",
+  "horizontalBar",
+  "singleStackedBar",
+  "radial",
+  "pie",
+  "donut",
+  "scatter",
+] as const;
 
 export const chartProps = z.object({
-  type: z.enum(["bar", "line", "area", "pie", "donut", "scatter"]),
-  data: z.array(z.record(z.string(), z.union([z.string(), z.number()]))),
+  type: z.enum(chartTypes),
+  data: z.array(z.record(z.string(), z.union([z.string(), z.number(), z.null()]))),
   x: z.string().optional(),
   series: z.array(z.string()).optional(),
+  z: z.string().optional(),
   format: z.enum(["number", "currency", "percent"]).optional(),
   currency: z.string().optional(),
   stacked: z.boolean().optional(),
@@ -20,6 +42,7 @@ export interface ChartSpec {
   rows: Row[];
   x: string;
   series: string[];
+  z?: string;
   stacked: boolean;
   height: number;
   /**
@@ -91,7 +114,7 @@ export function toSpec(props: z.infer<typeof chartProps>): ChartSpec | null {
   );
   const first = rows[0];
   if (!first) return null;
-  const type = (["bar", "line", "area", "pie", "donut", "scatter"] as const).includes(props.type)
+  const type = chartTypes.includes(props.type)
     ? props.type
     : "bar";
   const x =
@@ -104,13 +127,16 @@ export function toSpec(props: z.infer<typeof chartProps>): ChartSpec | null {
   // 幻影 key 在 row[s] 里全变 undefined → 整列归零。这里只保留真实存在的 key，
   // 全部落空就回退到默认的"所有数值 key"——宁可自动改用对的列，也不画全 0 的图。
   const explicitSeries = (props.series ?? []).filter((s) => typeof s === "string" && s in first);
-  const autoSeries = Object.keys(first).filter((k) => k !== x && isNumericLike(first[k]));
+  const autoSeries = Object.keys(first).filter(
+    (k) => k !== x && !(props.type === "scatter" && k === props.z) && isNumericLike(first[k]),
+  );
   const series = (explicitSeries.length ? explicitSeries : autoSeries).slice(0, 8);
   return {
     type,
     rows,
     x,
     series,
+    z: props.type === "scatter" && props.z && props.z in first ? props.z : undefined,
     stacked: !!props.stacked,
     height: Math.min(480, Math.max(140, props.height ?? 240)),
     unit: axisUnit(props.format, props.currency),
@@ -132,18 +158,26 @@ export function chartRenderIssue(spec: ChartSpec | null): string | null {
   if (spec.series.length === 0) {
     return "图表没有可用的数值列";
   }
+  if (
+    ["pie", "donut", "radial", "singleStackedBar"].includes(spec.type) &&
+    spec.series.length > 1
+  ) {
+    return "饼图、径向图和单条堆叠条只接收一个数值列";
+  }
   return null;
 }
 
 /** 分类轴专用 key：避免模型把某个系列命名成 category 时互相覆盖。 */
 export const CATEGORY_KEY = "__category";
 
-export type CategoryRow = Record<string, string | number>;
+export type CategoryRow = Record<string, string | number | null>;
 
 export function toCategoryRows(spec: ChartSpec): CategoryRow[] {
   return spec.rows.map((row) => {
     const out: CategoryRow = { [CATEGORY_KEY]: label(row, spec.x) };
-    for (const series of spec.series) out[series] = parseChartNumber(row[series]);
+    for (const series of spec.series) {
+      out[series] = row[series] === null ? null : parseChartNumber(row[series]);
+    }
     return out;
   });
 }
@@ -164,15 +198,20 @@ export function toPieRows(spec: ChartSpec): PieRow[] {
 
 export interface ScatterDatasetRow {
   name: string;
-  data: Array<{ x: number; y: number }>;
+  data: Array<{ x: number; y: number; z?: number }>;
 }
 
 export function toScatterDatasets(spec: ChartSpec): ScatterDatasetRow[] {
   return spec.series.map((series) => ({
     name: series,
-    data: spec.rows.map((row) => ({
-      x: parseChartNumber(row[spec.x]),
-      y: parseChartNumber(row[series]),
-    })),
+    data: spec.rows
+      .filter((row) => row[spec.x] !== null && row[series] !== null)
+      .map((row) => ({
+        x: parseChartNumber(row[spec.x]),
+        y: parseChartNumber(row[series]),
+        ...(spec.z && row[spec.z] !== null
+          ? { z: parseChartNumber(row[spec.z]) }
+          : {}),
+      })),
   }));
 }
