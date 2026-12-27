@@ -738,21 +738,34 @@ const EditableTable = defineComponent({
   },
 });
 
+const calloutProps = z.object({
+  variant: z
+    .enum(['info', 'success', 'warning', 'danger', 'neutral', 'quote'])
+    .optional(),
+  title: z.string().optional(),
+  description: z.string().optional(),
+  cite: z.string().optional(),
+});
+
 const Callout = defineComponent({
   name: 'Callout',
-  description: '提示条；variant 控制语气，可带标题和说明',
-  props: z.object({
-    variant: z.enum(['info', 'success', 'warning', 'danger', 'neutral']).optional(),
-    title: z.string().optional(),
-    description: z.string().optional(),
-  }),
-  component: ({ props, children }) => (
-    <div className={`openui-callout is-${props.variant ?? 'neutral'}`} role="note">
-      {props.title ? <strong>{props.title}</strong> : null}
-      {props.description ? <span>{props.description}</span> : null}
-      {children}
-    </div>
-  ),
+  description: '提示条；variant 控制语气，可带标题和说明；引用原文用 variant="quote" 并可用 cite 标出处',
+  props: calloutProps,
+  component: ({ props, children }) =>
+    props.variant === 'quote' ? (
+      <blockquote className="iui-quote">
+        <p>{props.description ?? props.title ?? ''}</p>
+        {children}
+        {props.cite ? <cite>{props.cite}</cite> : null}
+      </blockquote>
+    ) : (
+      <div className={`openui-callout is-${props.variant ?? 'neutral'}`} role="note">
+        {props.title ? <strong>{props.title}</strong> : null}
+        {props.description ? <span>{props.description}</span> : null}
+        {children}
+        {props.cite ? <span>{props.cite}</span> : null}
+      </div>
+    ),
 });
 
 const Separator = defineComponent({

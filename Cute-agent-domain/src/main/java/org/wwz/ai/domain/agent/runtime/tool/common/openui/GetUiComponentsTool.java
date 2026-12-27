@@ -85,7 +85,7 @@ public class GetUiComponentsTool implements BaseTool {
         putAlias(aliases, List.of("Steps", "Slider", "MetricCard", "Chart"),
                 "progress", "progressbar", "进度", "进度条", "完成度");
         // 待办/清单类：复选框 + 列表拼。
-        putAlias(aliases, List.of("Checkbox", "CheckBoxGroup", "List", "ListBlock", "ListItem"),
+        putAlias(aliases, List.of("Checkbox", "CheckBoxGroup", "List"),
                 "todo", "todos", "checklist", "tasklist", "tasks", "待办", "清单", "任务列表", "待办清单");
         putAlias(aliases, List.of("Table", "EditableTable", "EntityList"),
                 "table", "datatable", "grid", "表格", "数据表", "数据表格");
@@ -93,7 +93,7 @@ public class GetUiComponentsTool implements BaseTool {
                 "form", "表单", "填写", "录入");
         putAlias(aliases, List.of("Chart", "BarChart", "LineChart", "PieChart", "AreaChart", "HorizontalBarChart", "RadialChart", "SingleStackedBarChart", "ScatterChart", "RadarChart", "Sparkline", "MiniBarChart", "MiniLineChart", "MiniAreaChart", "HeatmapChart", "FunnelChart", "CalendarHeatmap", "LiveChart"),
                 "chart", "graph", "图表", "柱状图", "折线图", "饼图");
-        putAlias(aliases, List.of("List", "ListBlock", "ListItem", "EntityList"),
+        putAlias(aliases, List.of("List", "EntityList"),
                 "list", "列表");
         putAlias(aliases, List.of("Button", "Buttons", "IconButton"),
                 "button", "buttons", "按钮");
@@ -133,7 +133,7 @@ public class GetUiComponentsTool implements BaseTool {
                 "text", "文本", "文字");
         putAlias(aliases, List.of("Heading", "Title", "CardHeader", "InlineHeader"),
                 "heading", "title", "标题");
-        putAlias(aliases, List.of("MetricCard", "BoldText", "MetricIndicatorInline"),
+        putAlias(aliases, List.of("MetricCard", "BoldText"),
                 "metric", "kpi", "指标", "指标卡", "数据卡");
         putAlias(aliases, List.of("Stack", "Row", "Grid", "Box", "Col", "Buttons"),
                 "layout", "布局", "排版");
@@ -173,6 +173,11 @@ public class GetUiComponentsTool implements BaseTool {
         putAlias(aliases, List.of("RadioGroup"), "SegmentedControl");
         putAlias(aliases, List.of("Badge"), "TagBlock");
         putAlias(aliases, List.of("Table"), "EntityList");
+        putAlias(aliases, List.of("List"), "ListItem", "ListBlock");
+        putAlias(aliases, List.of("Callout"), "Quote");
+        putAlias(aliases, List.of("ImageText"), "IconText");
+        putAlias(aliases, List.of("MetricCard"),
+                "MetricIndicator", "MetricIndicatorInline", "MetricIndicatorWithStrikethrough");
         return Map.copyOf(aliases);
     }
 

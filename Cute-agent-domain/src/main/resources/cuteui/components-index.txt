@@ -1,4 +1,4 @@
-# generated from cuteui@5586b468ca45 — regenerate with pnpm cuteui:build
+# generated from cuteui@d43de6e5f2ba — regenerate with pnpm cuteui:build
 cute-ui 扩展组件索引（核心组件已在系统提示词里）。
 用 get_ui_components 工具按 names / category / query 取完整签名。
 
@@ -11,16 +11,14 @@ Accordion(value?: array<string>, items: array<string | { value: string, label: s
 Steps(items: array<{ title: string, details?: string }>, current?: number)
 Modal(title: string, open?: boolean, size?: "sm" | "md" | "lg", closeOnBackdrop?: boolean)
 EditableTable(columns: array<{ key: string, label: string, type?: "text" | "number" | "date" | "url" | "select", options?: array<string | { value: string, label: string, description?: string }>, width?: number }>, rows?: array<Record<string, string | number>>)
-Callout(variant?: "info" | "success" | "warning" | "danger" | "neutral", title?: string, description?: string)
+Callout(variant?: "info" | "success" | "warning" | "danger" | "neutral" | "quote", title?: string, description?: string, cite?: string)
 Separator(orientation?: "horizontal" | "vertical")
 
 ### 列表与卡片
 Pressable(selected?: boolean, padding?: number, radius?: "sm" | "md" | "lg" | "xl" | "full" | number | string, disabled?: boolean)
 Carousel(itemWidth?: number, gap?: number)
 Popover(trigger: string)
-List(items: array<string | { title: string, description?: string, marker?: string }>, marker?: "bullet" | "number" | "none", timeline?: boolean)
-ListItem(title: string, description?: string, marker?: string)
-ListBlock(items: array<{ id?: string, title: string, subtitle?: string, actionLabel?: string }>)
+List(items: array<string | { id?: string, title: string, description?: string, subtitle?: string, marker?: string, actionLabel?: string }>, marker?: "bullet" | "number" | "none", timeline?: boolean)
 CardGrid(items: array<{ id?: string, title: string, subtitle?: string, value?: string, body?: string, tag?: string, price?: string, imageSrc?: string, actionLabel?: string }>, columns?: number, variant?: "snippet" | "overview" | "context" | "composite" | "visual")
 
 ### 宿主能力
@@ -80,7 +78,6 @@ Path(d: string, fill?: string, stroke?: string, strokeWidth?: number, opacity?: 
 Polyline(points: string, stroke?: string, strokeWidth?: number, fill?: string, opacity?: number)
 Polygon(points: string, fill?: string, stroke?: string, strokeWidth?: number, opacity?: number)
 SvgText(text: string, x: number, y: number, size?: number, fill?: string, anchor?: "start" | "middle" | "end", weight?: "normal" | "medium" | "semibold")
-Quote(text: string, cite?: string)
 Icon(name: string, size?: "sm" | "md" | "lg" | "xl", color?: string)
 SearchImage(src?: string, alt?: string, aspectRatio?: number, radius?: "sm" | "md" | "lg" | "xl" | "full" | number | string, fit?: "cover" | "contain")
 Math(tex: string, inline?: boolean)
@@ -91,9 +88,7 @@ CalendarHeatmap(data: array<{ date: string, value: string | number | null }>, ra
 Sparkline(type: "bar" | "line" | "area", data: array<string | number | null | { value: string | number | null, label?: string }>, size?: number, curve?: "linear" | "natural" | "step")
 
 ### 内容与数据展示
-MetricIndicator(value: string, subtext?: string, previousValue?: string, trend?: { direction: "up" | "down", value: number }, variant?: "inline" | "strikethrough")
-ImageText(src: string, alt?: string, title: string, subtitle?: string, bold?: boolean, layout?: "horizontal" | "vertical", imageSize?: number, size?: "default" | "large")
+ImageText(src?: string, icon?: { name: string, category?: string }, iconVariant?: "neutral" | "info" | "success" | "warning" | "danger" | "inverted" | "filled" | "soft", iconSize?: "xs" | "s" | "m" | "l" | "xl" | "sm" | "md" | "lg", alt?: string, title: string, subtitle?: string, bold?: boolean, layout?: "horizontal" | "vertical", imageSize?: number, size?: "default" | "large")
 ImageGallery(images: array<{ src: string, alt?: string, details?: string }>)
 CodeBlock(language: string, codeString: string)
 RadarChart(labels: array<string>, series: array<{ category: string, values: array<number | null> }>)
-IconText(icon: { name: string, category?: string }, iconVariant?: "neutral" | "info" | "success" | "warning" | "danger" | "inverted" | "filled" | "soft", iconSize?: "xs" | "s" | "m" | "l" | "xl" | "sm" | "md" | "lg", title: string, subtitle?: string, bold?: boolean, layout?: "horizontal" | "vertical")

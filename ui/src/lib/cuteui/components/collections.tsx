@@ -126,21 +126,26 @@ const Popover = defineComponent({
 const listItemSchema = z.union([
   z.string(),
   z.object({
+    id: z.string().optional(),
     title: z.string(),
     description: z.string().optional(),
+    subtitle: z.string().optional(),
     marker: z.string().optional(),
+    actionLabel: z.string().optional(),
   }),
 ]);
 
 const List = defineComponent({
   name: 'List',
-  description: '列表；items 支持字符串或 {title,description,marker}，marker 控制项目符号',
+  description:
+    '列表；items 支持字符串或 {id,title,description,marker,actionLabel}，marker 控制项目符号；带 actionLabel 的行显示操作按钮，点击触发 onAction({ id, index })',
   props: z.object({
     items: z.array(listItemSchema),
     marker: z.enum(['bullet', 'number', 'none']).optional(),
     timeline: z.boolean().optional(),
   }),
-  component: ({ props }) => {
+  events: ['onAction'],
+  component: ({ props, on }) => {
     const marker = props.marker ?? 'bullet';
     const Element = marker === 'number' ? 'ol' : 'ul';
     return (
@@ -159,17 +164,35 @@ const List = defineComponent({
               ? { title: item }
               : item;
           return (
-            <li key={`${index}-${entry.title}`}>
+            <li key={('id' in entry && entry.id) || `${index}-${entry.title}`}>
               <span
                 className={`iui-list-marker${entry.marker ? ' iui-list-marker-text' : ''}`}
                 aria-hidden={!entry.marker}
               >
                 {entry.marker ?? (marker === 'number' ? index + 1 : null)}
               </span>
-              <div className="iui-list-body">
-                <div className="iui-list-title">{entry.title}</div>
-                {entry.description ? (
-                  <div className="iui-list-description">{entry.description}</div>
+              <div className="iui-list-body cute-list-row">
+                <div className="cute-list-row-text">
+                  <div className="iui-list-title">{entry.title}</div>
+                  {'description' in entry && (entry.description || entry.subtitle) ? (
+                    <div className="iui-list-description">
+                      {entry.description ?? entry.subtitle}
+                    </div>
+                  ) : null}
+                </div>
+                {'actionLabel' in entry && entry.actionLabel ? (
+                  <button
+                    type="button"
+                    className="iui-button iui-button-outline iui-button-sm"
+                    onClick={() =>
+                      on('onAction', {
+                        id: ('id' in entry && entry.id) || String(index),
+                        index,
+                      })
+                    }
+                  >
+                    {entry.actionLabel}
+                  </button>
                 ) : null}
               </div>
             </li>
@@ -178,67 +201,6 @@ const List = defineComponent({
       </Element>
     );
   },
-});
-
-const ListItem = defineComponent({
-  name: 'ListItem',
-  description: '列表项；title 为标题，description 为说明',
-  props: z.object({
-    title: z.string(),
-    description: z.string().optional(),
-    marker: z.string().optional(),
-  }),
-  component: ({ props, children }) => (
-    <div className="iui-list-body">
-      <div className="iui-list-title">
-        {props.marker ? `${props.marker} ` : ''}
-        {props.title}
-      </div>
-      {props.description ? (
-        <div className="iui-list-description">{props.description}</div>
-      ) : null}
-      {children ? <div className="iui-list-children">{children}</div> : null}
-    </div>
-  ),
-});
-
-const ListBlock = defineComponent({
-  name: 'ListBlock',
-  description: '带操作按钮的列表；items 为 {id,title,subtitle,actionLabel}，点击触发 onAction({ id, index })',
-  props: z.object({
-    items: z.array(
-      z.object({
-        id: z.string().optional(),
-        title: z.string(),
-        subtitle: z.string().optional(),
-        actionLabel: z.string().optional(),
-      }),
-    ),
-  }),
-  events: ['onAction'],
-  component: ({ props, on }) => (
-    <div className="cute-list-block">
-      {props.items.map((item, index) => (
-        <div key={item.id ?? index} className="cute-list-block-row">
-          <div className="cute-list-block-text">
-            <strong>{item.title}</strong>
-            {item.subtitle ? <span>{item.subtitle}</span> : null}
-          </div>
-          {item.actionLabel ? (
-            <button
-              type="button"
-              className="iui-button iui-button-outline iui-button-sm"
-              onClick={() =>
-                on('onAction', { id: item.id ?? String(index), index })
-              }
-            >
-              {item.actionLabel}
-            </button>
-          ) : null}
-        </div>
-      ))}
-    </div>
-  ),
 });
 
 const cardItemSchema = z.object({
@@ -384,7 +346,5 @@ export const collectionComponents: RegisteredComponent[] = [
   Carousel,
   Popover,
   List,
-  ListItem,
-  ListBlock,
   CardGrid,
 ];

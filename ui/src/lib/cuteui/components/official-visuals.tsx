@@ -8,7 +8,7 @@ import { chartClickRenderers, CHART_EVENT_HINT } from './chart-events';
 
 /**
  * 原 OpenUI 官方视觉组件的自研实现（契约与官方一致，渲染不再依赖 @openuidev/*）。
- * ImageGallery / CodeBlock / RadarChart / IconText + Markdown / MetricIndicator / ImageText。
+ * ImageGallery / CodeBlock / RadarChart + Markdown / ImageText（含旧 IconText 图标形态）。
  */
 
 const ImageGallery = defineComponent({
@@ -234,61 +234,6 @@ const ICON_SIZES: Record<string, number> = {
   xs: 22, s: 28, sm: 28, m: 34, md: 34, l: 42, lg: 42, xl: 52,
 };
 
-const IconText = defineComponent({
-  name: 'IconText',
-  description:
-    'An icon badge with a title and optional subtitle, laid out horizontally or vertically. iconVariant sets the badge color.',
-  props: z.object({
-    icon: z.object({ name: z.string(), category: z.string().optional() }),
-    iconVariant: z
-      .enum(['neutral', 'info', 'success', 'warning', 'danger', 'inverted', 'filled', 'soft'])
-      .optional(),
-    iconSize: z.enum(['xs', 's', 'm', 'l', 'xl', 'sm', 'md', 'lg']).optional(),
-    title: z.string(),
-    subtitle: z.string().optional(),
-    bold: z.boolean().optional(),
-    layout: z.enum(['horizontal', 'vertical']).optional(),
-  }),
-  component: ({ props }) => {
-    const colors = ICON_VARIANT_COLORS[props.iconVariant ?? 'neutral'];
-    const box = ICON_SIZES[props.iconSize ?? 'm'] ?? 34;
-    const vertical = props.layout === 'vertical';
-    return (
-      <div
-        style={{
-          display: 'flex',
-          flexDirection: vertical ? 'column' : 'row',
-          alignItems: vertical ? 'flex-start' : 'center',
-          gap: 10,
-        }}
-      >
-        <span
-          style={{
-            width: box,
-            height: box,
-            borderRadius: Math.round(box * 0.3),
-            background: colors.bg,
-            color: colors.fg,
-            display: 'grid',
-            placeItems: 'center',
-            flex: 'none',
-          }}
-        >
-          <Glyph name={props.icon.name} size={Math.round(box * 0.55)} />
-        </span>
-        <span style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
-          <span style={{ fontWeight: props.bold ? 600 : 500, fontSize: 14 }}>{props.title}</span>
-          {props.subtitle ? (
-            <span style={{ color: 'var(--iui-ink-2, #6e6e73)', fontSize: 12.5 }}>
-              {props.subtitle}
-            </span>
-          ) : null}
-        </span>
-      </div>
-    );
-  },
-});
-
 export const Markdown = defineComponent({
   name: 'Markdown',
   description:
@@ -312,80 +257,17 @@ export const Markdown = defineComponent({
   ),
 });
 
-const metricTrendSchema = z.object({
-  direction: z.enum(['up', 'down']),
-  value: z.number(),
-});
-
-export const MetricIndicator = defineComponent({
-  name: 'MetricIndicator',
-  description:
-    '指标展示；variant 为 inline 单行或 strikethrough 多行带旧值删除线；可带 trend 和 subtext',
-  props: z.object({
-    value: z.string(),
-    subtext: z.string().optional(),
-    previousValue: z.string().optional(),
-    trend: metricTrendSchema.optional(),
-    variant: z.enum(['inline', 'strikethrough']).optional(),
-  }),
-  component: ({ props }) => {
-    const trend = props.trend ? (
-      <span
-        style={{
-          color: props.trend.direction === 'up' ? '#248a3d' : '#d70015',
-          fontSize: 12.5,
-          fontWeight: 600,
-        }}
-      >
-        {props.trend.direction === 'up' ? '↑' : '↓'} {props.trend.value}%
-      </span>
-    ) : null;
-    if (props.variant === 'inline') {
-      return (
-        <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 8 }}>
-          <span style={{ fontSize: 20, fontWeight: 700 }}>{props.value}</span>
-          {trend}
-          {props.subtext ? (
-            <span style={{ color: 'var(--iui-ink-2, #6e6e73)', fontSize: 12.5 }}>
-              {props.subtext}
-            </span>
-          ) : null}
-        </span>
-      );
-    }
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 8 }}>
-          <span style={{ fontSize: 24, fontWeight: 700 }}>{props.value}</span>
-          {props.previousValue ? (
-            <span
-              style={{
-                color: 'var(--iui-ink-2, #6e6e73)',
-                fontSize: 15,
-                textDecoration: 'line-through',
-              }}
-            >
-              {props.previousValue}
-            </span>
-          ) : null}
-          {trend}
-        </span>
-        {props.subtext ? (
-          <span style={{ color: 'var(--iui-ink-2, #6e6e73)', fontSize: 12.5 }}>
-            {props.subtext}
-          </span>
-        ) : null}
-      </div>
-    );
-  },
-});
-
 export const ImageText = defineComponent({
   name: 'ImageText',
   description:
-    '图片 + 标题 + 副标题；size 为 default 小方图，large 为全宽大图；default 支持 layout 和 imageSize',
+    '图片或图标 + 标题 + 副标题；给 src 显示图片，给 icon 显示图标徽标；size 为 default 小方图，large 为全宽大图；default 支持 layout 和 imageSize',
   props: z.object({
-    src: z.string(),
+    src: z.string().optional(),
+    icon: z.object({ name: z.string(), category: z.string().optional() }).optional(),
+    iconVariant: z
+      .enum(['neutral', 'info', 'success', 'warning', 'danger', 'inverted', 'filled', 'soft'])
+      .optional(),
+    iconSize: z.enum(['xs', 's', 'm', 'l', 'xl', 'sm', 'md', 'lg']).optional(),
     alt: z.string().optional(),
     title: z.string(),
     subtitle: z.string().optional(),
@@ -399,7 +281,7 @@ export const ImageText = defineComponent({
       return (
         <figure style={{ margin: 0 }}>
           <img
-            src={props.src}
+            src={props.src ?? ''}
             alt={props.alt ?? ''}
             loading="lazy"
             style={{ width: '100%', borderRadius: 12, display: 'block', objectFit: 'cover' }}
@@ -417,15 +299,33 @@ export const ImageText = defineComponent({
     }
     const size = props.imageSize ?? 56;
     const vertical = props.layout === 'vertical';
+    const iconColors = ICON_VARIANT_COLORS[props.iconVariant ?? 'neutral'];
+    const iconBox = ICON_SIZES[props.iconSize ?? 'm'] ?? 34;
     return (
       <div
         style={{
           display: 'flex',
           flexDirection: vertical ? 'column' : 'row',
           alignItems: vertical ? 'flex-start' : 'center',
-          gap: 12,
+          gap: vertical && props.icon ? 10 : 12,
         }}
       >
+        {props.icon ? (
+          <span
+            style={{
+              width: iconBox,
+              height: iconBox,
+              borderRadius: Math.round(iconBox * 0.3),
+              background: iconColors.bg,
+              color: iconColors.fg,
+              display: 'grid',
+              placeItems: 'center',
+              flex: 'none',
+            }}
+          >
+            <Glyph name={props.icon.name} size={Math.round(iconBox * 0.55)} />
+          </span>
+        ) : props.src ? (
         <img
           src={props.src}
           alt={props.alt ?? ''}
@@ -439,6 +339,7 @@ export const ImageText = defineComponent({
             display: 'block',
           }}
         />
+        ) : null}
         <span style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
           <span style={{ fontWeight: props.bold ? 700 : 600, fontSize: 14 }}>{props.title}</span>
           {props.subtitle ? (
@@ -456,5 +357,4 @@ export const officialVisualComponents: RegisteredComponent[] = [
   ImageGallery,
   CodeBlock,
   RadarChart,
-  IconText,
 ];

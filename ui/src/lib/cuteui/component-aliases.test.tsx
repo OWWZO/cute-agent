@@ -46,8 +46,13 @@ const ALIASES = [
   ['ContextCardBlock', 'CardGrid'],
   ['CompositeCardBlock', 'CardGrid'],
   ['VisualCardBlock', 'CardGrid'],
-  ['MetricIndicatorInline', 'MetricIndicator'],
-  ['MetricIndicatorWithStrikethrough', 'MetricIndicator'],
+  ['MetricIndicatorInline', 'MetricCard'],
+  ['MetricIndicatorWithStrikethrough', 'MetricCard'],
+  ['ListItem', 'List'],
+  ['ListBlock', 'List'],
+  ['Quote', 'Callout'],
+  ['IconText', 'ImageText'],
+  ['MetricIndicator', 'MetricCard'],
   ['ImageTextLarge', 'ImageText'],
   ['MapMarker', 'Map'],
   ['Code', 'CodeBlock'],
@@ -152,6 +157,48 @@ describe('hidden component aliases', () => {
       value: { variant: 'inline' },
     });
     expect(
+      componentRegistry.validate('ListBlock', {
+        items: [{ id: 'a', title: '甲', subtitle: '说明', actionLabel: '打开' }],
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        marker: 'none',
+        items: [{ id: 'a', title: '甲', description: '说明', actionLabel: '打开' }],
+      },
+    });
+    expect(
+      componentRegistry.validate('ListItem', { title: '甲', description: '说明', marker: '①' }),
+    ).toMatchObject({
+      ok: true,
+      value: { items: [{ title: '甲', description: '说明', marker: '①' }] },
+    });
+    expect(
+      componentRegistry.validate('Quote', { text: '原文', cite: '出处' }),
+    ).toMatchObject({
+      ok: true,
+      value: { variant: 'quote', description: '原文', cite: '出处' },
+    });
+    expect(
+      componentRegistry.validate('IconText', {
+        icon: { name: 'layers' },
+        iconVariant: 'soft',
+        title: '标题',
+        subtitle: '副标题',
+      }),
+    ).toMatchObject({ ok: true, value: { title: '标题', subtitle: '副标题' } });
+    expect(
+      componentRegistry.validate('MetricIndicator', {
+        value: '42',
+        previousValue: '40',
+        trend: { direction: 'up', value: 5 },
+        subtext: '本月',
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: { variant: 'strikethrough', previousValue: '40', subtext: '本月' },
+    });
+    expect(
       componentRegistry.validate('ImageTextLarge', {
         src: 'https://example.com/a.png',
         title: 'A',
@@ -178,6 +225,35 @@ describe('hidden component aliases', () => {
       [
         { tag: 'MetricIndicatorInline', props: { value: '42' }, children: [] },
         '42',
+      ],
+      [
+        {
+          tag: 'ListBlock',
+          props: { items: [{ id: 'a', title: '行标题', subtitle: '行说明', actionLabel: '打开' }] },
+          children: [],
+        },
+        '行说明',
+      ],
+      [
+        { tag: 'ListItem', props: { title: '单项', description: '单项说明' }, children: ['子内容'] },
+        '子内容',
+      ],
+      [{ tag: 'Quote', props: { text: '引用原文', cite: '某出处' }, children: [] }, '某出处'],
+      [
+        {
+          tag: 'IconText',
+          props: { icon: { name: 'layers' }, title: '图标标题', subtitle: '图标副标题' },
+          children: [],
+        },
+        '图标副标题',
+      ],
+      [
+        {
+          tag: 'MetricIndicator',
+          props: { value: '42', previousValue: '40', subtext: '本月指标' },
+          children: [],
+        },
+        '本月指标',
       ],
       [
         {

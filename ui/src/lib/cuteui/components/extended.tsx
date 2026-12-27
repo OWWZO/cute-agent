@@ -3,7 +3,7 @@ import { defineComponent, withGroup, type RegisteredComponent } from '../registr
 import { adaptLegacyComponent } from './legacy-adapter';
 import { Spacer } from '@/lib/cuteui/legacy/layout';
 import { Badge, Link } from '@/lib/cuteui/legacy/text';
-import { MathBlock, Quote, YouTube } from '@/lib/cuteui/legacy/extra';
+import { MathBlock, YouTube } from '@/lib/cuteui/legacy/extra';
 import { Chart, ChartElement } from '@/lib/cuteui/legacy/chart';
 import { chartProps } from '@/lib/cuteui/legacy/chartData';
 import { Icon, SearchImage } from '@/lib/cuteui/legacy/media';
@@ -21,12 +21,7 @@ import { extraChartComponents } from '@/lib/cuteui/legacy/charts-extra';
 import { interactiveComponents } from './interactive';
 import { collectionComponents } from './collections';
 import { hostComponents } from './host';
-import {
-  ImageText,
-  Markdown,
-  MetricIndicator,
-  officialVisualComponents,
-} from './official-visuals';
+import { ImageText, Markdown, officialVisualComponents } from './official-visuals';
 import { advancedGraphicsComponents } from './advanced-graphics';
 import { advancedDataComponents } from './advanced-data';
 import { advancedInputComponents } from './advanced-input';
@@ -111,7 +106,6 @@ const legacyLocalComponents = [
   Polyline,
   Polygon,
   SvgText,
-  Quote,
   Icon,
   SearchImage,
   MathBlock,
@@ -140,5 +134,5 @@ export const extendedComponents: RegisteredComponent[] = [
       })
     ),
   ]),
-  ...withGroup('内容与数据展示', [MetricIndicator, ImageText, ...officialVisualComponents]),
+  ...withGroup('内容与数据展示', [ImageText, ...officialVisualComponents]),
 ];

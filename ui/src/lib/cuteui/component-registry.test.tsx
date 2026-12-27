@@ -11,12 +11,15 @@ describe('componentRegistry', () => {
     expect(CUTE_UI_TAGS).toEqual(
       expect.arrayContaining(['Stack', 'Chart', 'Sparkline', 'SearchImage', 'Svg', 'Math']),
     );
-    expect(CUTE_UI_TAGS).toHaveLength(94);
+    expect(CUTE_UI_TAGS).toHaveLength(89);
     expect(CUTE_UI_TAGS).not.toContain('Image');
     expect(CUTE_UI_TAGS).not.toContain('SegmentedControl');
     expect(CUTE_UI_TAGS).not.toContain('Title');
     expect(CUTE_UI_TAGS).not.toContain('BarChart');
     expect(CUTE_UI_TAGS).not.toContain('MiniLineChart');
+    for (const demoted of ['ListItem', 'ListBlock', 'Quote', 'IconText', 'MetricIndicator']) {
+      expect(CUTE_UI_TAGS, demoted).not.toContain(demoted);
+    }
   });
 
   it('accepts JSX children separately from the props object', () => {

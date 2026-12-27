@@ -803,7 +803,7 @@ function ExtendedInteractionHarness() {
         expected: {},
       },
       ...[
-        { name: 'ListBlock', props: { items: cards } },
+        { name: 'List', props: { items: cards, marker: 'none' } },
         ...(['snippet', 'overview', 'context', 'composite', 'visual'] as const).map(
           (variant) => ({
             name: `CardGrid:${variant}`,
@@ -905,7 +905,7 @@ function ExtendedInteractionHarness() {
     ['EditableTable', { tag: 'EditableTable', props: { columns: [{ key: 'name', label: '名称' }], rows: [{ name: '旧值' }] }, children: [], handlers: { onChange: 'expect:EditableTable' } }],
       ['Button:icon', { tag: 'Button', props: { icon: 'star', label: '收藏' }, children: [], handlers: { onClick: 'expect:Button:icon' } }],
     ['Pressable', { tag: 'Pressable', props: {}, children: ['点击'], handlers: { onClick: 'expect:Pressable' } }],
-    ['ListBlock', { tag: 'ListBlock', props: { items: cards }, children: [], handlers: { onAction: 'expect:ListBlock' } }],
+    ['List', { tag: 'List', props: { items: cards, marker: 'none' }, children: [], handlers: { onAction: 'expect:List' } }],
     ...(['snippet', 'overview', 'context', 'composite', 'visual'] as const).map(
       (variant): [string, ViewNode] => [
         `CardGrid:${variant}`,

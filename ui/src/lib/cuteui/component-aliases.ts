@@ -237,11 +237,11 @@ export function registerComponentAliases(registry: ComponentRegistry): void {
     ...props,
     variant: 'visual',
   }));
-  alias('MetricIndicatorInline', 'MetricIndicator', (props) => ({
+  alias('MetricIndicatorInline', 'MetricCard', (props) => ({
     ...props,
     variant: 'inline',
   }));
-  alias('MetricIndicatorWithStrikethrough', 'MetricIndicator', (props) => ({
+  alias('MetricIndicatorWithStrikethrough', 'MetricCard', (props) => ({
     ...props,
     variant: 'strikethrough',
   }));
@@ -389,4 +389,58 @@ export function registerComponentAliases(registry: ComponentRegistry): void {
       });
     },
     normalizeLegacyEntityListProps);
+
+  // ---- deferred 重复收敛批（94 → 89）下架名的历史回放 ----
+  const list = registry.get('List');
+  if (!list) throw new Error('组件别名 ListItem/ListBlock 指向未注册组件 List');
+  // 别名校验是「先 normalize 再按 props 解析」，props 必须用承接组件 List 的
+  // schema，否则转换后的 description/marker 会被旧形状 schema 剥掉。
+  registry.registerAlias('ListBlock', list, {
+    props: list.props,
+    normalizeProps: (props) => ({
+      marker: 'none',
+      items: (Array.isArray(props.items) ? props.items : []).map((item) => {
+        const row = (item ?? {}) as Record<string, unknown>;
+        return {
+          id: row.id,
+          title: row.title,
+          description: row.subtitle,
+          actionLabel: row.actionLabel,
+        };
+      }),
+    }),
+  });
+  registry.registerAlias('ListItem', list, {
+    props: list.props,
+    normalizeProps: (props) => ({
+      marker: 'none',
+      items: [
+        {
+          title: props.title,
+          description: props.description,
+          marker: props.marker,
+        },
+      ],
+    }),
+    // children 是旧 ListItem 的正文插槽，承接组件渲染在列表行下方，不静默丢弃。
+    component: ({ props, children, on }) =>
+      createElement(
+        'div',
+        null,
+        list.component({ props, children: null, on }),
+        children
+          ? createElement('div', { className: 'iui-list-children' }, children as never)
+          : null,
+      ),
+  });
+  alias('Quote', 'Callout', (props) => ({
+    variant: 'quote',
+    description: props.text,
+    cite: props.cite,
+  }));
+  alias('IconText', 'ImageText', (props) => ({ ...props }));
+  alias('MetricIndicator', 'MetricCard', (props) => ({
+    ...props,
+    variant: props.variant === 'inline' ? 'inline' : 'strikethrough',
+  }));
 }

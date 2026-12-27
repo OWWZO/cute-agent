@@ -457,30 +457,101 @@ const Checkbox = defineComponent({
   ),
 });
 
+const metricCardProps = z.object({
+  title: z.string().optional(),
+  value: z.union([z.string(), z.number()]),
+  delta: z.number().optional(),
+  unit: z.string().optional(),
+  subtext: z.string().optional(),
+  previousValue: z.string().optional(),
+  trend: z
+    .object({ direction: z.enum(['up', 'down']), value: z.number() })
+    .optional(),
+  // 隐藏变体：旧 MetricIndicator 回放注入，inline 单行 / strikethrough 带旧值删除线，
+  // 不进公开签名（catalogProps），模型只写卡片形态。
+  variant: z.enum(['inline', 'strikethrough']).optional(),
+});
+
 const MetricCard = defineComponent({
   name: 'MetricCard',
   description: '数据指标卡：标题 + 数值 + 可选涨跌',
-  props: z.object({
-    title: z.string(),
-    value: z.union([z.string(), z.number()]),
-    delta: z.number().optional(),
-    unit: z.string().optional(),
-  }),
-  component: ({ props }) => (
-    <section className="iui-card">
-      <div className="iui-text iui-text-sm">{props.title}</div>
-      <div className="iui-title iui-title-2xl">
-        {props.value}
-        {props.unit ?? ''}
-      </div>
-      {props.delta !== undefined && (
-        <div className="iui-caption" style={{ color: props.delta >= 0 ? 'var(--iui-success)' : 'var(--iui-danger)' }}>
-          {props.delta >= 0 ? '+' : ''}
-          {props.delta}%
+  props: metricCardProps,
+  catalogProps: metricCardProps.omit({ variant: true }),
+  component: ({ props }) => {
+    const trend = props.trend ? (
+      <span
+        style={{
+          color: props.trend.direction === 'up' ? '#248a3d' : '#d70015',
+          fontSize: 12.5,
+          fontWeight: 600,
+        }}
+      >
+        {props.trend.direction === 'up' ? '↑' : '↓'} {props.trend.value}%
+      </span>
+    ) : null;
+    if (props.variant === 'inline') {
+      return (
+        <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 8 }}>
+          <span style={{ fontSize: 20, fontWeight: 700 }}>
+            {props.value}
+            {props.unit ?? ''}
+          </span>
+          {trend}
+          {props.subtext ? (
+            <span style={{ color: 'var(--iui-ink-2, #6e6e73)', fontSize: 12.5 }}>
+              {props.subtext}
+            </span>
+          ) : null}
+        </span>
+      );
+    }
+    if (props.variant === 'strikethrough' || (!props.title && (props.previousValue || props.trend))) {
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 8 }}>
+            <span style={{ fontSize: 24, fontWeight: 700 }}>
+              {props.value}
+              {props.unit ?? ''}
+            </span>
+            {props.previousValue ? (
+              <span
+                style={{
+                  color: 'var(--iui-ink-2, #6e6e73)',
+                  fontSize: 15,
+                  textDecoration: 'line-through',
+                }}
+              >
+                {props.previousValue}
+              </span>
+            ) : null}
+            {trend}
+          </span>
+          {props.subtext ? (
+            <span style={{ color: 'var(--iui-ink-2, #6e6e73)', fontSize: 12.5 }}>
+              {props.subtext}
+            </span>
+          ) : null}
         </div>
-      )}
-    </section>
-  ),
+      );
+    }
+    return (
+      <section className="iui-card">
+        {props.title ? <div className="iui-text iui-text-sm">{props.title}</div> : null}
+        <div className="iui-title iui-title-2xl">
+          {props.value}
+          {props.unit ?? ''}
+        </div>
+        {props.delta !== undefined && (
+          <div className="iui-caption" style={{ color: props.delta >= 0 ? 'var(--iui-success)' : 'var(--iui-danger)' }}>
+            {props.delta >= 0 ? '+' : ''}
+            {props.delta}%
+          </div>
+        )}
+        {trend}
+        {props.subtext ? <div className="iui-caption">{props.subtext}</div> : null}
+      </section>
+    );
+  },
 });
 
 const Table = defineComponent({
