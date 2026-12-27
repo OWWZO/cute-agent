@@ -81,8 +81,7 @@ public class GetUiComponentsTool implements BaseTool {
 
     private static Map<String, List<String>> buildConceptAliases() {
         Map<String, List<String>> aliases = new LinkedHashMap<>();
-        // 进度类：目录里没有 Progress 组件，用步骤条/滑杆/指标卡/堆叠条拼。
-        putAlias(aliases, List.of("Steps", "Slider", "MetricCard", "Chart"),
+        putAlias(aliases, List.of("Progress", "Steps", "Slider", "MetricCard", "Chart"),
                 "progress", "progressbar", "进度", "进度条", "完成度");
         // 待办/清单类：复选框 + 列表拼。
         putAlias(aliases, List.of("Checkbox", "CheckBoxGroup", "List"),
@@ -151,8 +150,12 @@ public class GetUiComponentsTool implements BaseTool {
                 "accordion", "collapse", "折叠", "折叠面板");
         putAlias(aliases, List.of("Input", "SearchImage"),
                 "search", "搜索", "查找");
-        putAlias(aliases, List.of("Callout", "TextCallout"),
-                "alert", "notice", "提示", "提示条", "警告");
+        putAlias(aliases, List.of("Alert", "Callout", "TextCallout"),
+                "alert", "notice", "提示", "提示条", "警告", "横幅");
+        putAlias(aliases, List.of("Avatar", "ImageText"),
+                "avatar", "头像");
+        putAlias(aliases, List.of("EmptyState"),
+                "empty", "emptystate", "空状态", "无数据", "暂无数据");
         putAlias(aliases, List.of("Code", "CodeBlock"),
                 "code", "代码");
         putAlias(aliases, List.of("Separator", "Divider"),

@@ -1,4 +1,4 @@
-# generated from cuteui@d43de6e5f2ba — regenerate with pnpm cuteui:build
+# generated from cuteui@38a020363f48 — regenerate with pnpm cuteui:build
 cute-ui 扩展组件完整契约（核心组件已在系统提示词里）。
 签名里的 ? 表示可选；props 用 JSX 属性传入。
 
@@ -92,3 +92,9 @@ ImageText(src?: string, icon?: { name: string, category?: string }, iconVariant?
 ImageGallery(images: array<{ src: string, alt?: string, details?: string }>) — Gallery grid of images with modal preview
 CodeBlock(language: string, codeString: string) — Syntax-highlighted code block
 RadarChart(labels: array<string>, series: array<{ category: string, values: array<number | null> }>) — Spider/web chart; use for comparing multiple variables across one or more entities；点击雷达数据项触发 onItemClick({ index, category, dimensionIndex, dimension, value, row })：index 是 series 下标，category 是 series 名，dimension 是被点击的维度名、value 是该维度值，row 是 { category, [被点维度]: 值, 其余维度... }，取当前维度直接用 e.dimension；事件: onItemClick
+
+### 反馈与状态
+Progress(value: number, label?: string) — 进度条；value 为 0~100 百分比，label 为左侧标签，右侧自动显示百分比
+EmptyState(icon?: string, title: string, description?: string, actionLabel?: string) — 空状态；icon 为 lucide 图标名，title 为标题，description 为说明，actionLabel 为可选按钮文字，点击触发 onAction；事件: onAction
+Alert(tone?: "info" | "success" | "warning" | "danger", title?: string, description?: string) — 提示横幅；tone 为 info/success/warning/danger 四种语气，title 为标题，description 为说明
+Avatar(src?: string, name?: string, size?: "sm" | "md" | "lg") — 头像；src 为真实图片 URL，加载失败或未给 src 时用 name 首字母回退，size 为 sm/md/lg

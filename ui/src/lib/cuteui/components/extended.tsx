@@ -30,6 +30,7 @@ import { advancedStructureComponents } from './advanced-structure';
 import { normalizeLegacyBadgeProps } from './legacy-component';
 import { normalizeLegacySvgProps } from './legacy-svg';
 import { Box, Flashcard, G, Svg } from './children-components';
+import { basicComponents } from './basics';
 
 const COMPONENT_DESCRIPTION_OVERRIDES: Record<string, string> = {
   SearchImage:
@@ -135,4 +136,5 @@ export const extendedComponents: RegisteredComponent[] = [
     ),
   ]),
   ...withGroup('内容与数据展示', [ImageText, ...officialVisualComponents]),
+  ...withGroup('反馈与状态', basicComponents),
 ];

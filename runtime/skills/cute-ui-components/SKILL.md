@@ -1,6 +1,6 @@
 ---
 name: cute-ui-components
-description: 目录、分组与逐组实测 cute-ui 智能界面组件（```cute-ui 围栏 + function Block()）。当用户问「智能界面有哪些组件」「帮我分组」「把这些组件全部展示/测试一下」，或需要用中文交互界面做看板、图表、表单、地图、小游戏时使用。内含当前正式目录 89 个组件的用途分组、参数契约、易错约束和实测演示套路，避免只给纯文字或渲染报错。
+description: 目录、分组与逐组实测 cute-ui 智能界面组件（```cute-ui 围栏 + function Block()）。当用户问「智能界面有哪些组件」「帮我分组」「把这些组件全部展示/测试一下」，或需要用中文交互界面做看板、图表、表单、地图、小游戏时使用。内含当前正式目录 93 个组件的用途分组、参数契约、易错约束和实测演示套路，避免只给纯文字或渲染报错。
 ---
 
 # cute-ui 组件目录与实测演示
@@ -12,10 +12,10 @@ description: 目录、分组与逐组实测 cute-ui 智能界面组件（```cute
 - 用 `get_ui_components({ names: [...] })` 一次批量取齐本块要用到的全部组件完整签名；一次超过约 40 条会被截断（提示「命中过多，只显示前 40 条」），分组实测时按块分批查。
 - `query` / `category` 可用于模糊查找；查不到时用核心组件或现有扩展组件拼装，不要臆造组件名。
 
-## 2. 组件总览：正式目录 89 个
+## 2. 组件总览：正式目录 93 个
 
 核心常驻 18 个：`Stack Row Grid Card Text Heading Button Input Textarea Select Slider Switch Checkbox MetricCard Table Tabs Chart Form`。
-扩展 71 个，按索引分为 10 组：
+扩展 75 个，按索引分为 11 组：
 
 | 扩展组 | 数量 | 组件 |
 | --- | --- | --- |
@@ -29,8 +29,9 @@ description: 目录、分组与逐组实测 cute-ui 智能界面组件（```cute
 | 结构与导航 | 3 | TreeView, TimelineView, DiffView |
 | 布局与内容 | 23 | Box, Svg, G, Flashcard, Markdown, Spacer, Badge, Link, Circle, Ellipse, Rect, Line, Path, Polyline, Polygon, SvgText, Icon, SearchImage, Math, YouTube, HeatmapChart, FunnelChart, CalendarHeatmap, Sparkline |
 | 内容与数据展示 | 4 | ImageText, ImageGallery, CodeBlock, RadarChart |
+| 反馈与状态 | 4 | Progress, EmptyState, Alert, Avatar |
 
-对外回答「一共有哪些」时，按核心常驻 18 + 扩展 71 = 89 给结论。
+对外回答「一共有哪些」时，按核心常驻 18 + 扩展 75 = 93 给结论。
 注意：`Buttons`、`IconButton`、`Col`、`Wizard`、`SearchImage`、`Chips`、`OptionCards`、`SwitchGroup`、独立图表名（`BarChart` 等）与 Mini 三件套已下架为历史回放别名，新界面不要使用，分别用 Box/Row、Button(icon)、Box direction="col"、Steps、SearchImage、RadioGroup/CheckBoxGroup variant、Chart type、Sparkline type。Title/Caption/Label/TextContent/BoldText/CardHeader/InlineHeader/SegmentedControl/Image/TagBlock/EntityList 同样已下架为别名，分别用 Heading/Text/RadioGroup(list)/SearchImage/Badge 一排/Table 两列。ListItem/ListBlock/Quote/IconText/MetricIndicator 亦已下架为别名，分别用 List（items 带 actionLabel 触发 onAction）、Callout variant="quote"、ImageText icon、MetricCard。`Divider`、`MarkDownRenderer`、`Code`、`TextCallout`、`Tag`、`MapMarker` 等同样只是别名。
 
 ## 3. 硬性约束与易错点（含已实测的渲染坑）

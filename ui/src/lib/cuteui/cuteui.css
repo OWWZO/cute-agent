@@ -1606,3 +1606,150 @@
 .iui-radio-group > .cute-option-grid {
   display: grid;
 }
+
+/* 高频基础组件：Progress / EmptyState / Alert / Avatar */
+.cute-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cute-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--iui-ink);
+}
+
+.cute-progress-value {
+  color: var(--iui-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cute-progress-track {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--iui-ink) 10%, transparent);
+}
+
+.cute-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--iui-info);
+  transition: width var(--duration-feedback, 200ms) var(--ease-out, ease-out);
+}
+
+.cute-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 28px 20px;
+  text-align: center;
+  color: var(--iui-ink);
+}
+
+.cute-empty-state-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--iui-ink) 7%, transparent);
+  color: var(--iui-muted);
+}
+
+.cute-empty-state strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.cute-empty-state > span:not(.cute-empty-state-icon) {
+  font-size: 13px;
+  color: var(--iui-muted);
+  line-height: 1.5;
+}
+
+.cute-empty-state button {
+  margin-top: 8px;
+}
+
+.cute-alert {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid;
+  border-radius: 14px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--iui-ink);
+}
+
+.cute-alert.is-info {
+  border-color: color-mix(in srgb, var(--iui-info) 35%, transparent);
+  background: color-mix(in srgb, var(--iui-info) 10%, transparent);
+}
+
+.cute-alert.is-success {
+  border-color: color-mix(in srgb, var(--iui-success) 35%, transparent);
+  background: color-mix(in srgb, var(--iui-success) 10%, transparent);
+}
+
+.cute-alert.is-warning {
+  border-color: color-mix(in srgb, var(--iui-warning) 40%, transparent);
+  background: color-mix(in srgb, var(--iui-warning) 12%, transparent);
+}
+
+.cute-alert.is-danger {
+  border-color: color-mix(in srgb, var(--iui-danger) 35%, transparent);
+  background: color-mix(in srgb, var(--iui-danger) 10%, transparent);
+}
+
+.cute-alert-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+}
+
+.cute-alert.is-info .cute-alert-icon { color: var(--iui-info); }
+.cute-alert.is-success .cute-alert-icon { color: var(--iui-success); }
+.cute-alert.is-warning .cute-alert-icon { color: var(--iui-warning); }
+.cute-alert.is-danger .cute-alert-icon { color: var(--iui-danger); }
+
+.cute-alert-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cute-alert-body span {
+  color: var(--iui-muted);
+}
+
+.cute-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--iui-info) 16%, transparent);
+  color: var(--iui-info);
+  font-weight: 600;
+  line-height: 1;
+  user-select: none;
+}
+
+.cute-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}

@@ -103,7 +103,7 @@ ${roster}
 - 上面名单里的扩展组件要用时，先用 \`get_ui_components\` 按名字一次批量查完整契约（如 names: ["Map", "DatePicker"]），把这块界面要用的扩展组件一次查齐再写；不要先无参查索引，也不要一个一个查。拿不准该用哪个时，才用 query 概念词兜底（英文 progress / todo / table / form / chart / list / button / input，或中文 进度 / 待办 / 表格 / 表单 / 图表 / 列表 / 按钮 / 输入）。
 - 常驻组件能完成的界面直接写，省去目录查询和计划。只要围栏里用到名单中的扩展组件（包括 Badge、Polyline 等），必须先调用一次 \`get_ui_components\`，按 names 批量查齐完整签名和限制；不要凭名字猜参数。已经查过时也要按返回的签名逐项写，不要只凭记忆。需要 SVG 时把 Svg、Rect、Circle、SvgText 等用到的图元一起传入。未命中的组件直接用已返回的组件和常驻组件替代。
 - 扩展组件查询结果里的参数类型、枚举和限制是硬约束，尤其是 \`Badge\` 的 color 枚举、SVG 数值属性必须是数字表达式。
-- 没查到的组件不要臆造，但查不到某个概念组件不等于做不了界面：改用核心组件拼。待办清单用 Checkbox + Text + Stack，进度用 MetricCard / Slider / Text，数据表格用 Table，表单用 Input / Select / Button，图表先按名字查名单里的图表组件、查不到用 Table 或 MetricCard 呈现数据。
+- 没查到的组件不要臆造，但查不到某个概念组件不等于做不了界面：改用核心组件拼。待办清单用 Checkbox + Text + Stack，进度用 Progress，数据表格用 Table，表单用 Input / Select / Button，图表先按名字查名单里的图表组件、查不到用 Table 或 MetricCard 呈现数据。
 - 界面只有围栏块本身才算数：声称「已生成卡片 / 界面」之前，本条回答里必须真的有 \`\`\`cute-ui 围栏块；没有输出围栏块就明说没生成，不要声称已生成。
 - 工具查询失败或查不到时也一样：要么用核心组件拼出围栏块，要么明说失败原因，不许只给文字结论假装界面已交付。
 
