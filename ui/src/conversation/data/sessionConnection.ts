@@ -18,6 +18,7 @@ import {
   buildConversationRowsStreamUrl,
   conversationProjectionApi,
 } from "@/services/conversationProjection";
+import { conversationHistoryApi } from "@/services/agentConversation";
 import querySSE from "@/utils/querySSE";
 
 import {
@@ -57,6 +58,15 @@ export const SESSION_CONNECTION_KEEP_WARM_MS = 5_000;
  * 断连传成 error/close），主动重开以重新拿到完整快照。
  */
 export const SESSION_CONNECTION_IDLE_TIMEOUT_MS = 30_000;
+
+/**
+ * 假活对账：turn 仍 RUNNING、但超过这个时长没有业务帧（delta/snapshot）
+ * 时，轮询服务端会话状态。终态帧丢失后心跳还会续命连接层 idle 计时，
+ * 界面会一直转圈计时；服务端已终态就 resync 拉快照收尾。
+ * heartbeat 不重置这个计时，只有 delta/snapshot 重置。
+ */
+export const SESSION_RUNNING_IDLE_POLL_MS = 60_000;
+const RUNNING_WATCHDOG_TICK_MS = 15_000;
 
 /**
  * 增量帧合并兜底：正常以 rAF 为界（一帧内多个 token 只提交一次 store），
@@ -99,6 +109,11 @@ type SessionConnectionEntry = {
   /** follower 等不到快照时的探测次数。 */
   followerProbeAttempt: number;
   followerProbeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** 最近一次业务帧（delta/snapshot）时刻；heartbeat 不更新。 */
+  lastBusinessFrameAt: number;
+  watchdogTimer: ReturnType<typeof setTimeout> | undefined;
+  statusPollInFlight: boolean;
+  lastStatusPollAt: number;
 };
 
 export type SessionConnectionHandle = {
@@ -216,6 +231,61 @@ function armIdleTimer(entry: SessionConnectionEntry): void {
     // 重开连接会走完整快照，不依赖丢失的增量。
     restart(entry);
   }, SESSION_CONNECTION_IDLE_TIMEOUT_MS);
+}
+
+function clearWatchdogTimer(entry: SessionConnectionEntry): void {
+  if (entry.watchdogTimer !== undefined) {
+    clearTimeout(entry.watchdogTimer);
+    entry.watchdogTimer = undefined;
+  }
+}
+
+function armWatchdog(entry: SessionConnectionEntry): void {
+  clearWatchdogTimer(entry);
+  if (entry.consumers <= 0) {
+    return;
+  }
+  entry.watchdogTimer = setTimeout(() => {
+    entry.watchdogTimer = undefined;
+    if (entries.get(entry.sessionId) !== entry || entry.consumers <= 0) {
+      return;
+    }
+    const session = store().sessions[entry.sessionId];
+    const running = session?.status === "RUNNING";
+    const idleMs = Date.now() - entry.lastBusinessFrameAt;
+    if (
+      !running ||
+      idleMs <= SESSION_RUNNING_IDLE_POLL_MS ||
+      entry.statusPollInFlight ||
+      Date.now() - entry.lastStatusPollAt < RUNNING_WATCHDOG_TICK_MS
+    ) {
+      armWatchdog(entry);
+      return;
+    }
+    entry.statusPollInFlight = true;
+    entry.lastStatusPollAt = Date.now();
+    conversationHistoryApi
+      .getSessionStatus(entry.sessionId)
+      .then((status) => {
+        entry.statusPollInFlight = false;
+        if (entries.get(entry.sessionId) !== entry || entry.consumers <= 0) {
+          return;
+        }
+        if (status?.status && status.status !== "RUNNING") {
+          // 服务端已终态但终态帧丢了：重开连接拉完整快照收尾，
+          // 不再靠心跳把 RUNNING 假活下去。
+          restart(entry);
+          return;
+        }
+        armWatchdog(entry);
+      })
+      .catch(() => {
+        entry.statusPollInFlight = false;
+        if (entries.get(entry.sessionId) === entry) {
+          armWatchdog(entry);
+        }
+      });
+  }, RUNNING_WATCHDOG_TICK_MS);
 }
 
 function scheduleRetry(
@@ -396,6 +466,9 @@ function applyFrame(
   if (!frame) {
     return;
   }
+  if (frame.frameType === "delta" || frame.frameType === "snapshot") {
+    entry.lastBusinessFrameAt = Date.now();
+  }
   if (
     frame.frameType !== "heartbeat" &&
     !isConversationProtocolCompatible(frame.protocolVersion)
@@ -540,6 +613,8 @@ function open(entry: SessionConnectionEntry): void {
   clearIdleTimer(entry);
   clearFollowerProbeTimer(entry);
   const generation = ++entry.generation;
+  entry.lastBusinessFrameAt = Date.now();
+  armWatchdog(entry);
   entry.controller?.abort();
   entry.controller = null;
   entry.phase = "opening";
@@ -636,6 +711,7 @@ function teardown(entry: SessionConnectionEntry): void {
   entry.leadership = null;
   clearRetryTimer(entry);
   clearIdleTimer(entry);
+  clearWatchdogTimer(entry);
   clearFollowerProbeTimer(entry);
   clearPendingDeltas(entry);
   if (entry.releaseTimer !== undefined) {
@@ -708,6 +784,10 @@ export function acquireSessionConnection(
       leadership: null,
       followerProbeAttempt: 0,
       followerProbeTimer: undefined,
+      lastBusinessFrameAt: Date.now(),
+      watchdogTimer: undefined,
+      statusPollInFlight: false,
+      lastStatusPollAt: 0,
     };
     created.deltaCoalescer = createFrameCoalescer<void>(() =>
       flushPendingDeltas(created)
@@ -751,6 +831,7 @@ export function acquireSessionConnection(
   }
 
   entry.consumers += 1;
+  armWatchdog(entry);
   if (entry.phase === "live") {
     armIdleTimer(entry);
   }
@@ -771,6 +852,7 @@ export function acquireSessionConnection(
       current.consumers = Math.max(0, current.consumers - 1);
       if (current.consumers === 0) {
         clearIdleTimer(current);
+        clearWatchdogTimer(current);
         scheduleTeardown(current);
       }
     },

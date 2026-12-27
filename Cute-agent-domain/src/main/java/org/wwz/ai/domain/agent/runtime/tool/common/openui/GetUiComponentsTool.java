@@ -247,14 +247,26 @@ public class GetUiComponentsTool implements BaseTool {
                 return indexPayload(context, mode);
             }
             List<Entry> entries = entries(mode);
-            String subset = select(entries, query, category, names);
+            // 会话内缓存：names-only 重复查询只返回还没加载过的增量；
+            // 全部已加载时只回提示，避免同轮反复整包目录塞上下文。
+            List<String> effectiveNames = names;
+            if (context != null && query == null && category == null && !names.isEmpty()) {
+                effectiveNames = names.stream()
+                        .filter(name -> !context.isUiComponentLoaded(name))
+                        .toList();
+                if (effectiveNames.isEmpty()) {
+                    return fullPayload(ALREADY_LOADED_OBSERVATION
+                            + "已加载组件：" + String.join(", ", names) + "。直接按之前的签名写，不要重复查询。");
+                }
+            }
+            String subset = select(entries, query, category, effectiveNames);
             if (subset.isBlank()) {
                 // 查不到是正常搜索结果，不是工具失败：给结构化诊断和下一步，
                 // 不让模型把「目录没这个词」误读成「界面做不了」。
                 return fullPayload(noMatchDiagnostic(entries, query, category, names));
             }
-            if (mode == UiProtocolMode.CUTEUI && !names.isEmpty()) {
-                List<String> missing = names.stream()
+            if (mode == UiProtocolMode.CUTEUI && !effectiveNames.isEmpty()) {
+                List<String> missing = effectiveNames.stream()
                         .filter(name -> entries.stream().noneMatch(entry ->
                                 entry.name().equalsIgnoreCase(name)
                                         || aliasTargetsFor(name).stream()
@@ -264,6 +276,9 @@ public class GetUiComponentsTool implements BaseTool {
                     subset += "\n未命中：" + String.join(", ", missing)
                             + "。直接用已返回的组件或 Stack、Card、Heading、Text 拼装，无需逐个重查。";
                 }
+            }
+            if (context != null && query == null && category == null && !effectiveNames.isEmpty()) {
+                context.markUiComponentsLoaded(effectiveNames);
             }
             return fullPayload(subset);
         } catch (IllegalStateException e) {

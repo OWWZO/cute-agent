@@ -135,4 +135,27 @@ public class CuteUiComponentToolTest {
         Assert.assertTrue(data.contains("get_ui_components() with no arguments"));
         Assert.assertTrue(data.contains("Do not invent a component"));
     }
+
+    @Test
+    public void repeatedNamesQueryInSameSessionReturnsStubAndDeltaOnly() {
+        AgentContext context = cuteUiContext();
+        GetUiComponentsTool tool = new GetUiComponentsTool();
+
+        String first = String.valueOf(tool.execute(
+                Map.of("names", List.of("Table", "Input")), context)
+                instanceof ToolResultPayload payload ? payload.getLlmData() : "");
+        Assert.assertTrue(first.contains("Table(columns:"));
+
+        String repeat = String.valueOf(tool.execute(
+                Map.of("names", List.of("Table", "Input")), context)
+                instanceof ToolResultPayload payload ? payload.getLlmData() : "");
+        Assert.assertTrue(repeat.contains("已加载过"));
+        Assert.assertFalse(repeat.contains("Table(columns:"));
+
+        String delta = String.valueOf(tool.execute(
+                Map.of("names", List.of("Table", "Chart")), context)
+                instanceof ToolResultPayload payload ? payload.getLlmData() : "");
+        Assert.assertTrue(delta.contains("Chart("));
+        Assert.assertFalse(delta.contains("Table(columns:"));
+    }
 }

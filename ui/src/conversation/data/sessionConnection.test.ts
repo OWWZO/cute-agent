@@ -9,9 +9,13 @@ import {
 const mocks = vi.hoisted(() => ({
   querySSE: vi.fn(),
   getSnapshot: vi.fn(),
+  getSessionStatus: vi.fn(),
 }));
 
 vi.mock("@/utils/querySSE", () => ({ default: mocks.querySSE }));
+vi.mock("@/services/agentConversation", () => ({
+  conversationHistoryApi: { getSessionStatus: mocks.getSessionStatus },
+}));
 vi.mock("@/services/conversationProjection", () => ({
   buildConversationRowsStreamUrl: (sessionId: string, tailRuns: number) =>
     `stream:${sessionId}:${tailRuns}`,
@@ -58,6 +62,11 @@ describe("session connection leases", () => {
     });
     mocks.getSnapshot.mockReset();
     mocks.getSnapshot.mockRejectedValue(new Error("no snapshot"));
+    mocks.getSessionStatus.mockReset();
+    mocks.getSessionStatus.mockResolvedValue({
+      sessionId: "session-1",
+      status: "RUNNING",
+    });
     useConversationProjectionStore.setState({ sessions: {} });
   });
 
@@ -644,5 +653,90 @@ describe("session connection leases", () => {
     vi.advanceTimersByTime(1_000);
 
     expect(mocks.querySSE).toHaveBeenCalledTimes(3);
+  });
+
+  it("polls server status when RUNNING goes business-idle past 60s and resyncs on terminal", async () => {
+    vi.useFakeTimers();
+    mocks.getSessionStatus.mockResolvedValue({
+      sessionId: "session-1",
+      status: "SUCCESS",
+    });
+    acquireSessionConnection("session-1", 8);
+    calls[0]?.config.handleOpen();
+    calls[0]?.config.handleMessage({
+      protocolVersion: "3.0",
+      frameType: "snapshot",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 3,
+      payload: {
+        sessionId: "session-1",
+        logEpoch: "epoch-1",
+        seq: 3,
+        status: "RUNNING",
+        rows: [],
+      },
+    });
+    expect(session("session-1")?.status).toBe("RUNNING");
+
+    // 心跳续命连接，但不重置业务 idle：75 秒后必须对账。
+    for (let i = 0; i < 3; i += 1) {
+      await vi.advanceTimersByTimeAsync(25_000);
+      calls[0]?.config.handleMessage({
+        frameType: "heartbeat",
+        sessionId: "session-1",
+        seq: 3,
+      });
+    }
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(mocks.getSessionStatus).toHaveBeenCalledWith("session-1");
+    // 服务端已终态：重开连接拉快照收尾，而不是继续假活。
+    expect(mocks.querySSE).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not resync while the server still reports RUNNING", async () => {
+    vi.useFakeTimers();
+    acquireSessionConnection("session-1", 8);
+    calls[0]?.config.handleOpen();
+    calls[0]?.config.handleMessage({
+      protocolVersion: "3.0",
+      frameType: "snapshot",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 3,
+      payload: {
+        sessionId: "session-1",
+        logEpoch: "epoch-1",
+        seq: 3,
+        status: "RUNNING",
+        rows: [],
+      },
+    });
+
+    for (let i = 0; i < 4; i += 1) {
+      await vi.advanceTimersByTimeAsync(25_000);
+      calls[0]?.config.handleMessage({
+        frameType: "heartbeat",
+        sessionId: "session-1",
+        seq: 3,
+      });
+    }
+
+    expect(mocks.getSessionStatus).toHaveBeenCalled();
+    expect(mocks.querySSE).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks the connection interrupted after reconnect attempts are exhausted", async () => {
+    vi.useFakeTimers();
+    acquireSessionConnection("session-1", 8);
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      const call = calls[calls.length - 1];
+      call?.config.handleError(new Error("boom"));
+      await vi.advanceTimersByTimeAsync(20_000);
+      if (session("session-1")?.connection === "error") break;
+    }
+    expect(session("session-1")?.connection).toBe("error");
+    expect(session("session-1")?.error).toContain("boom");
   });
 });

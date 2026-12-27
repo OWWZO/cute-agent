@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
@@ -187,6 +188,15 @@ public class AgentContext {
      */
     @JSONField(serialize = false)
     volatile String loadedOpenUiCatalogVersion;
+
+    /**
+     * 本会话已通过 get_ui_components(names) 加载过的组件名（小写）。
+     * 同轮重复查同一批组件只回已加载提示/增量，不再整包塞回上下文；
+     * 子 Agent 与并行 fork 保持独立（fork 时重置）。
+     */
+    @Builder.Default
+    @JSONField(serialize = false)
+    volatile Set<String> loadedUiComponentNames = ConcurrentHashMap.newKeySet();
 
     /**
      * 当前 Agent 已通过 skill_view 加载过的技能：key 是 skill 名或 {@code 名#文件路径}，value 是内容 hash。
@@ -866,6 +876,25 @@ public class AgentContext {
         this.loadedOpenUiCatalogVersion = loadedOpenUiCatalogVersion;
     }
 
+    public boolean isUiComponentLoaded(String name) {
+        return name != null && loadedUiComponentNames != null
+                && loadedUiComponentNames.contains(name.toLowerCase(java.util.Locale.ROOT));
+    }
+
+    public void markUiComponentsLoaded(java.util.Collection<String> names) {
+        if (names == null || names.isEmpty()) {
+            return;
+        }
+        if (loadedUiComponentNames == null) {
+            loadedUiComponentNames = ConcurrentHashMap.newKeySet();
+        }
+        for (String name : names) {
+            if (name != null && !name.isBlank()) {
+                loadedUiComponentNames.add(name.toLowerCase(java.util.Locale.ROOT));
+            }
+        }
+    }
+
     public String getLoadedSkillViewHash(String key) {
         if (StringUtils.isBlank(key) || loadedSkillViewKeys == null) {
             return null;
@@ -1030,6 +1059,7 @@ public class AgentContext {
                 .workspaceReadStateByPath(new ConcurrentHashMap<>())
                 // 并行 fork 与父 context 共用 workspace，但模型上下文独立，不能继承目录已加载标记。
                 .loadedOpenUiCatalogVersion(null)
+                .loadedUiComponentNames(ConcurrentHashMap.newKeySet())
                 .loadedSkillViewKeys(new ConcurrentHashMap<>())
                 .skillViewLoadsInFlight(new ConcurrentHashMap<>())
                 .isStream(isStream)
