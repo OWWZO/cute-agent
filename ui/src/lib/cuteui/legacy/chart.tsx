@@ -56,6 +56,34 @@ export function buildChartOption(spec: ChartSpec): EChartsOption {
     };
   }
 
+  if (spec.type === "singleStackedBar" && spec.series.length > 1) {
+    // 多数值列写法：每行一条横条、按列堆叠（如通过/失败）。
+    const rows = toCategoryRows(spec);
+    return {
+      ...base,
+      tooltip: { trigger: "item" },
+      legend: { bottom: 0, textStyle: { color: ink.muted, fontSize: 11 } },
+      grid: { left: 72, right: 16, top: 8, bottom: 36 },
+      xAxis: { type: "value", axisLabel, splitLine },
+      yAxis: {
+        type: "category",
+        inverse: true,
+        data: rows.map((row) => String(row[CATEGORY_KEY] ?? "")),
+        axisLabel,
+        axisLine: { lineStyle: { color: ink.grid } },
+      },
+      series: spec.series.map((name, index) => ({
+        type: "bar",
+        name,
+        stack: "total",
+        barWidth: 22,
+        data: rows.map((row) => row[name] ?? null),
+        itemStyle: { color: palette[index % palette.length] },
+        label: { show: true, color: "#fff", fontSize: 11 },
+      })),
+    };
+  }
+
   if (spec.type === "singleStackedBar") {
     const rows = toPieRows(spec);
     return {
@@ -152,6 +180,20 @@ export function chartClickPayload(
   spec: ChartSpec,
   params: { dataIndex?: number; seriesIndex?: number; seriesName?: string; value?: unknown },
 ): Record<string, unknown> | null {
+  if (spec.type === "singleStackedBar" && spec.series.length > 1) {
+    const rows = toCategoryRows(spec);
+    const index = params.dataIndex ?? 0;
+    const row = rows[index];
+    if (!row) return null;
+    const seriesName = params.seriesName ?? spec.series[params.seriesIndex ?? 0] ?? "";
+    return {
+      index,
+      category: String(row[CATEGORY_KEY] ?? ""),
+      seriesName,
+      value: row[seriesName] ?? null,
+      row,
+    };
+  }
   if (spec.type === "pie" || spec.type === "donut" || spec.type === "radial" || spec.type === "singleStackedBar") {
     const rows = toPieRows(spec);
     const index =
@@ -181,7 +223,7 @@ export const Chart = {
   name: "Chart",
   props: chartProps,
   description:
-    'Use one row-object data shape for bar, line, area, horizontalBar, radial, singleStackedBar, pie, donut, and scatter. Keep x and series keys the same when changing type. Every object key MUST be wrapped in double quotes, especially keys containing Chinese, digits, spaces or punctuation. x and series must copy data keys character for character, or omit series to auto-use numeric columns. radial, singleStackedBar, pie, and donut accept one numeric series; scatter may use z as the bubble-size key. Use null for a missing data point. format may be number, currency, or percent.',
+    'Use one row-object data shape for bar, line, area, horizontalBar, radial, singleStackedBar, pie, donut, and scatter. Keep x and series keys the same when changing type. Every object key MUST be wrapped in double quotes, especially keys containing Chinese, digits, spaces or punctuation. x and series must copy data keys character for character, or omit series to auto-use numeric columns. radial, pie, and donut accept one numeric series; singleStackedBar accepts one numeric series (each row is a segment) or multiple numeric series (one stacked horizontal bar per row, stacked by series); scatter may use z as the bubble-size key. Use null for a missing data point. format may be number, currency, or percent.',
   component: function ChartView({ props }: { props: Parameters<typeof toSpec>[0] }) {
     return <ChartElement props={props} />;
   },

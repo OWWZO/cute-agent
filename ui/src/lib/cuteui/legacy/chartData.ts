@@ -158,11 +158,11 @@ export function chartRenderIssue(spec: ChartSpec | null): string | null {
   if (spec.series.length === 0) {
     return "图表没有可用的数值列";
   }
-  if (
-    ["pie", "donut", "radial", "singleStackedBar"].includes(spec.type) &&
-    spec.series.length > 1
-  ) {
-    return "饼图、径向图和单条堆叠条只接收一个数值列";
+  // singleStackedBar 两种写法都收：一个数值列时每行是一段；
+  // 多个数值列时每行是一条按列堆叠的横条（模型最自然的写法，
+  // 如 series=['通过数','失败数']），不再整图报错成空框。
+  if (["pie", "donut", "radial"].includes(spec.type) && spec.series.length > 1) {
+    return "饼图和径向图只接收一个数值列";
   }
   return null;
 }

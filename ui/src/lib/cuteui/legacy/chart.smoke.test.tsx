@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { buildChartOption, Chart, chartClickPayload } from "./chart";
-import { toSpec } from "./chartData";
+import { chartRenderIssue, toSpec } from "./chartData";
 
 const component = (Chart as unknown as {
   component: (input: { props: unknown }) => React.ReactElement;
@@ -84,6 +84,43 @@ describe("Chart renderer smoke", () => {
       value: 3,
       row: { category: "甲", value: 3 },
     });
+  });
+
+  it("renders multi-series singleStackedBar as stacked bars per row (R6 真实形状)", () => {
+    // 2026-12-27 登录态 R6 模型真实写法：多列堆叠，旧校验整图报错成空框。
+    const spec = toSpec({
+      type: "singleStackedBar",
+      data: [
+        { 实验: "算法实验", 通过数: 4, 失败数: 1 },
+        { 实验: "语法实验", 通过数: 3, 失败数: 2 },
+        { 实验: "数据结构", 通过数: 2, 失败数: 3 },
+        { 实验: "操作系统", 通过数: 5, 失败数: 0 },
+      ],
+      x: "实验",
+      series: ["通过数", "失败数"],
+      height: 220,
+    });
+    expect(spec).not.toBeNull();
+    expect(chartRenderIssue(spec)).toBeNull();
+    const option = buildChartOption(spec!) as {
+      yAxis: { data: string[] };
+      series: Array<{ name: string; stack?: string; barWidth?: number; data: unknown[] }>;
+    };
+    expect(option.yAxis.data).toEqual(["算法实验", "语法实验", "数据结构", "操作系统"]);
+    expect(option.series.map((s) => s.name)).toEqual(["通过数", "失败数"]);
+    expect(option.series.every((s) => s.stack === "total" && s.barWidth === 22)).toBe(true);
+    expect(option.series[0].data).toEqual([4, 3, 2, 5]);
+    expect(option.series[1].data).toEqual([1, 2, 3, 0]);
+    expect(
+      chartClickPayload(spec!, { dataIndex: 1, seriesIndex: 1, seriesName: "失败数" }),
+    ).toMatchObject({ index: 1, category: "语法实验", seriesName: "失败数", value: 2 });
+    const html = render({
+      type: "singleStackedBar",
+      data: [{ 实验: "算法实验", 通过数: 4, 失败数: 1 }],
+      x: "实验",
+      series: ["通过数", "失败数"],
+    });
+    expect(html).not.toContain("iui-chart-error");
   });
 
   it("shows the error box instead of an empty chart", () => {

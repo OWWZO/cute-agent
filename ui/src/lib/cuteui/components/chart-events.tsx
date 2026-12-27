@@ -21,15 +21,54 @@ export function radarClickPayload(
   labels: string[],
   series: SeriesItem[],
   seriesIndex: number,
+  dimensionIndex?: number,
 ): JsonValue | null {
   const item = series[seriesIndex];
   if (!item) return null;
   const category = item.category || labels[seriesIndex] || '';
+  const dim =
+    dimensionIndex !== undefined && labels[dimensionIndex] !== undefined
+      ? dimensionIndex
+      : undefined;
   const row: Record<string, string | number | null> = { category };
+  // 被点维度放 row 首位：模型常用 Object.keys(row).find(k => k !== 'category')
+  // 取当前维度，首位不是被点维度时点击永远切到第一个维度。
+  if (dim !== undefined) row[labels[dim]] = item.values[dim] ?? null;
   labels.forEach((label, i) => {
-    row[label] = item.values[i] ?? null;
+    if (!(label in row)) row[label] = item.values[i] ?? null;
   });
-  return { index: seriesIndex, category, row: row as unknown as JsonValue };
+  return {
+    index: seriesIndex,
+    category,
+    ...(dim !== undefined
+      ? { dimensionIndex: dim, dimension: labels[dim], value: item.values[dim] ?? null }
+      : {}),
+    row: row as unknown as JsonValue,
+  };
+}
+
+/**
+ * ECharts 雷达点击只给 series 下标，不给维度下标；按点击角度反推：
+ * 首维度在正上方（startAngle 90°），维度按逆时针排布（y 轴翻转）。
+ * 中心固定 50%/50%（RadarView 显式设置），坐标缺失时返回 undefined。
+ */
+export function radarDimensionIndex(
+  labelCount: number,
+  offsetX?: number,
+  offsetY?: number,
+  width?: number,
+  height?: number,
+): number | undefined {
+  if (!labelCount || offsetX === undefined || offsetY === undefined || !width || !height) {
+    return undefined;
+  }
+  const dx = offsetX - width / 2;
+  const dy = offsetY - height / 2;
+  if (dx === 0 && dy === 0) return undefined;
+  const angle = Math.atan2(-dy, dx); // 数学角，y 翻转
+  const step = (Math.PI * 2) / labelCount;
+  const idx = Math.round((angle - Math.PI / 2) / step);
+  return ((idx % labelCount) + labelCount) % labelCount;
 }
 
 export function scatterClickPayload(params: {
@@ -68,6 +107,7 @@ function RadarView({ view }: { view: ChartView }) {
           ? { bottom: 0, textStyle: { color: ink.muted, fontSize: 11 } }
           : undefined,
       radar: {
+        center: ['50%', '50%'],
         indicator: labels.map((name) => ({ name, max })),
         axisName: { color: ink.muted, fontSize: 11 },
         splitLine: { lineStyle: { color: ink.grid } },
@@ -91,7 +131,18 @@ function RadarView({ view }: { view: ChartView }) {
       option={option}
       height={280}
       onClick={(params) => {
-        const payload = radarClickPayload(labels, series, params.dataIndex ?? 0);
+        const payload = radarClickPayload(
+          labels,
+          series,
+          params.dataIndex ?? 0,
+          radarDimensionIndex(
+            labels.length,
+            params.event?.offsetX,
+            params.event?.offsetY,
+            params.chartWidth,
+            params.chartHeight,
+          ),
+        );
         if (payload) view.on('onItemClick', payload);
       }}
     />
@@ -158,4 +209,4 @@ export const chartClickRenderers: Record<string, (view: ChartView) => ReactNode>
 export const CHART_EVENT_NAMES = new Set(Object.keys(chartClickRenderers));
 
 export const CHART_EVENT_HINT =
-  '点击雷达数据项触发 onItemClick({ index, category, row })：index 是 series 下标（第几条 series），category 是 series 名，row 是 { category, [维度名]: 值 }'
+  '点击雷达数据项触发 onItemClick({ index, category, dimensionIndex, dimension, value, row })：index 是 series 下标，category 是 series 名，dimension 是被点击的维度名、value 是该维度值，row 是 { category, [被点维度]: 值, 其余维度... }，取当前维度直接用 e.dimension'

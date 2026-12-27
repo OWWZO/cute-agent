@@ -9,6 +9,11 @@ export interface EChartsClickParams {
   name?: string;
   value?: unknown;
   data?: unknown;
+  /** 原生点击坐标（画布内 offset），雷达图靠它反推被点维度。 */
+  event?: { offsetX?: number; offsetY?: number };
+  /** 画布宽高，配合 event 坐标用。 */
+  chartWidth?: number;
+  chartHeight?: number;
 }
 
 const FALLBACK_PALETTE = ['#0071e3', '#34c759', '#ff9500', '#af52de', '#ff2d55', '#5ac8fa'];
@@ -62,7 +67,13 @@ export function EChartsView({
       const chart = echarts.init(host.current);
       chartRef.current = chart as never;
       chart.setOption({ animation: false, ...optionRef.current });
-      chart.on('click', (params: EChartsClickParams) => clickRef.current?.(params));
+      chart.on('click', (params: EChartsClickParams) =>
+        clickRef.current?.({
+          ...params,
+          chartWidth: (chart as unknown as { getWidth?: () => number }).getWidth?.(),
+          chartHeight: (chart as unknown as { getHeight?: () => number }).getHeight?.(),
+        }),
+      );
       observer = new ResizeObserver(() => chart.resize());
       observer.observe(host.current);
     });

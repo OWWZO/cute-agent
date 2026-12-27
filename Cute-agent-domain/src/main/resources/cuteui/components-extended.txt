@@ -1,4 +1,4 @@
-# generated from cuteui@17e281e0e6c2 — regenerate with pnpm cuteui:build
+# generated from cuteui@5586b468ca45 — regenerate with pnpm cuteui:build
 cute-ui 扩展组件完整契约（核心组件已在系统提示词里）。
 签名里的 ? 表示可选；props 用 JSX 属性传入。
 
@@ -95,5 +95,5 @@ MetricIndicator(value: string, subtext?: string, previousValue?: string, trend?:
 ImageText(src: string, alt?: string, title: string, subtitle?: string, bold?: boolean, layout?: "horizontal" | "vertical", imageSize?: number, size?: "default" | "large") — 图片 + 标题 + 副标题；size 为 default 小方图，large 为全宽大图；default 支持 layout 和 imageSize
 ImageGallery(images: array<{ src: string, alt?: string, details?: string }>) — Gallery grid of images with modal preview
 CodeBlock(language: string, codeString: string) — Syntax-highlighted code block
-RadarChart(labels: array<string>, series: array<{ category: string, values: array<number | null> }>) — Spider/web chart; use for comparing multiple variables across one or more entities；点击雷达数据项触发 onItemClick({ index, category, row })：index 是 series 下标（第几条 series），category 是 series 名，row 是 { category, [维度名]: 值 }；事件: onItemClick
+RadarChart(labels: array<string>, series: array<{ category: string, values: array<number | null> }>) — Spider/web chart; use for comparing multiple variables across one or more entities；点击雷达数据项触发 onItemClick({ index, category, dimensionIndex, dimension, value, row })：index 是 series 下标，category 是 series 名，dimension 是被点击的维度名、value 是该维度值，row 是 { category, [被点维度]: 值, 其余维度... }，取当前维度直接用 e.dimension；事件: onItemClick
 IconText(icon: { name: string, category?: string }, iconVariant?: "neutral" | "info" | "success" | "warning" | "danger" | "inverted" | "filled" | "soft", iconSize?: "xs" | "s" | "m" | "l" | "xl" | "sm" | "md" | "lg", title: string, subtitle?: string, bold?: boolean, layout?: "horizontal" | "vertical") — An icon badge with a title and optional subtitle, laid out horizontally or vertically. iconVariant sets the badge color.
