@@ -1677,6 +1677,7 @@
 
 .cute-empty-state button {
   margin-top: 8px;
+  align-self: center;
 }
 
 .cute-alert {

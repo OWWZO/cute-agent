@@ -1,4 +1,4 @@
-# generated from cuteui@bb0f01cd024c — regenerate with pnpm cuteui:build
+# generated from cuteui@e35bd693aae9 — regenerate with pnpm cuteui:build
 cute-ui 扩展组件完整契约（核心组件已在系统提示词里）。
 签名里的 ? 表示可选；props 用 JSX 属性传入。
 

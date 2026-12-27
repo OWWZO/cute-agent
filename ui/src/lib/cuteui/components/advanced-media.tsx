@@ -47,7 +47,7 @@ function WaveformCanvas({
       const x = index * slot + (slot - barWidth) / 2;
       const barHeight = Math.max(3, value * (height - 16));
       const played = index / values.length <= progress && progress > 0;
-      context.globalAlpha = played ? 1 : 0.38;
+      context.globalAlpha = played ? 1 : 0.55;
       context.fillStyle = played ? active : idle;
       context.beginPath();
       context.roundRect(x, (height - barHeight) / 2, barWidth, barHeight, barWidth / 2);

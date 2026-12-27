@@ -766,16 +766,6 @@ function GraphViewView({
                 className="cute-graph-edge"
                 markerEnd={`url(#${markerId})`}
               />
-              {edge.label ? (
-                <text
-                  x={edgeLabelPos.get(index)?.x ?? mid}
-                  y={edgeLabelPos.get(index)?.y ?? (y1 + y2) / 2}
-                  textAnchor="middle"
-                  className="cute-graph-edge-label"
-                >
-                  {edge.label}
-                </text>
-              ) : null}
             </g>
           );
         })}
@@ -800,9 +790,24 @@ function GraphViewView({
               <rect width="124" height="40" rx="12" className={node.group ? 'is-grouped' : undefined} />
               <title>{node.label}</title>
               <text x="62" y="25" textAnchor="middle">
-                {node.label.length > 10 ? `${node.label.slice(0, 9)}…` : node.label}
+                {node.label.length > 8 ? `${node.label.slice(0, 7)}…` : node.label}
               </text>
             </g>
+          );
+        })}
+        {props.edges.map((edge, index) => {
+          const pos = edgeLabelPos.get(index);
+          if (!edge.label || !pos) return null;
+          return (
+            <text
+              key={`label-${edge.from}-${edge.to}-${index}`}
+              x={pos.x}
+              y={pos.y}
+              textAnchor="middle"
+              className="cute-graph-edge-label"
+            >
+              {edge.label}
+            </text>
           );
         })}
       </svg>
