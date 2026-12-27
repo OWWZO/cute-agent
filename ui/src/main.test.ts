@@ -27,7 +27,6 @@ vi.mock('@/lib/theme', () => ({ initTheme: mocks.initTheme }));
 vi.mock('@/lib/motion', () => ({
   installPageVisibilityGate: mocks.installPageVisibilityGate,
 }));
-vi.mock('./lib/openui/disableDevtools', () => ({}));
 // 样式表同理：global.css 等经 Tailwind 插件 transform 是 import 耗时的
 // 剩余大头，挂载契约不依赖样式内容，全部 mock 成空模块。
 vi.mock('./global.css', () => ({}));

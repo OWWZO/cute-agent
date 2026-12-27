@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { OpenUiMarkdown, type OpenUiMarkdownProps } from '@/components/openui/OpenUiMarkdown';
+import { AssistantMarkdown, type AssistantMarkdownProps } from './AssistantMarkdown';
 import { fnv1a, sha256Hex } from '@/lib/cuteui/hash';
 import {
   splitCuteUiBlocks,
@@ -10,7 +10,6 @@ import { getSharedCompileScheduler } from '@/lib/cuteui/compile-client';
 import { applyCuteUiRepair } from '@/lib/cuteui/repair';
 import type { CompileDiagnostic } from '@/lib/cuteui/types';
 import type { SandboxDiagnostic } from '@/lib/cuteui/protocol';
-import { loadOpenUiStyles } from '@/lib/openui/loadOpenUiStyles';
 import { loadCuteUiStyles } from '@/lib/cuteui/loadCuteUiStyles';
 import {
   loadCuteUiRepairIntents,
@@ -27,7 +26,8 @@ import {
   MAX_CUTEUI_REPAIR_BUDGET_MS,
 } from '@/lib/cuteui/limits';
 
-export type CuteUiMarkdownProps = OpenUiMarkdownProps & {
+export type CuteUiMarkdownProps = AssistantMarkdownProps & {
+  onAction?: (event: unknown) => void;
   /** 修复意图的稳定身份；实时生成与历史回放都使用 runId/requestId。 */
   repairId?: string;
 };
@@ -196,7 +196,6 @@ function SourceBlock({
   const previousRequest = useRef({ source: workingCode, final });
 
   useEffect(() => {
-    void loadOpenUiStyles().catch(() => undefined);
     void loadCuteUiStyles().catch(() => undefined);
   }, []);
 
@@ -505,7 +504,6 @@ export function CuteUiMarkdown({
   streaming = false,
   artifactFiles,
   className,
-  onAction,
   sessionId,
   messageId,
   repairId,
@@ -553,13 +551,12 @@ export function CuteUiMarkdown({
         const last = index === segments.length - 1;
         if (segment.kind === 'text') {
           return (
-            <OpenUiMarkdown
+            <AssistantMarkdown
               key={`text-${messageIdentity}-${index}`}
               content={segment.text}
               streaming={streaming && last}
               artifactFiles={artifactFiles}
               className={className}
-              onAction={onAction}
               sessionId={sessionId}
               messageId={messageId}
             />

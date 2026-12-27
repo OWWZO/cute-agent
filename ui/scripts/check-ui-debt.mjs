@@ -45,7 +45,7 @@ const EXT = new Set([".ts", ".tsx", ".css"]);
 
 const SKIP_PATH = [
   "assets/styles/github-markdown.css",
-  "lib/openui/",
+  "lib/cuteui/legacy/",
   "components/DataChat/",
   "components/genui/GenUiModel3D.tsx",
   "lib/webElementPicker/",

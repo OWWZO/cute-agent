@@ -1,12 +1,10 @@
 /* eslint-disable react-refresh/only-export-components */
 import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import '@/lib/openui/disableDevtools';
 import '@/global.css';
 import './cuteui.css';
 import { CuteUiMarkdown } from '@/components/cuteui/CuteUiMarkdown';
-import { loadOpenUiStyles } from '@/lib/openui/loadOpenUiStyles';
-import { loadCuteUiStyles } from '@/lib/cuteui/loadCuteUiStyles';
+import { loadCuteUiStyles } from './loadCuteUiStyles';
 import { applyTheme } from '@/lib/theme';
 
 interface GalleryCase {
@@ -211,7 +209,7 @@ async function main(): Promise<void> {
   if (!root) throw new Error('root element missing');
   const result = document.getElementById('result');
   if (result) result.style.display = 'none';
-  await Promise.all([loadOpenUiStyles(), loadCuteUiStyles()]);
+  await Promise.all([loadCuteUiStyles(), loadCuteUiStyles()]);
   createRoot(root).render(<ModelGalleryApp />);
 }
 

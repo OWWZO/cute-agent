@@ -1,6 +1,6 @@
 "use client";
 
-import { defineComponent } from "@openuidev/react-lang";
+import { defineComponent } from "./define";
 import { ImageIcon } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod/v4";

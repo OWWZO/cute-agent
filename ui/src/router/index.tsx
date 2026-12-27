@@ -32,7 +32,6 @@ const FeaturedConversationDetail = React.lazy(
 );
 const NotFound = React.lazy(() => import('@/components/NotFound'));
 const AuthPage = React.lazy(() => import('@/pages/Auth'));
-const OpenUiDemo = React.lazy(() => import('@/pages/OpenUiDemo'));
 const HotspotAgentConnect = React.lazy(
   () => import('@/pages/Hotspot/Public/AgentConnect')
 );
@@ -159,21 +158,7 @@ const TaskReviewDetail = React.lazy(
   () => import('@/pages/TaskReview/detail')
 );
 
-// OpenUI 混排协议的验证页：只在开发环境注册，不进生产产物。
-const openUiDemoRoutes = import.meta.env.DEV
-  ? [
-    {
-      path: ROUTES.OPENUI_DEMO,
-      element: (
-        <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
-          <RouteEnter>
-          <OpenUiDemo />
-          </RouteEnter>
-        </Suspense>
-      ),
-    },
-  ]
-  : [];
+const openUiDemoRoutes: never[] = [];
 
 // 创建路由配置
 const router = createBrowserRouter([

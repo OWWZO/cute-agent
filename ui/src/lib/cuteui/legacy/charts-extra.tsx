@@ -8,7 +8,7 @@ import {
   chartInk,
   chartPalette,
   type EChartsOption,
-} from "@/lib/cuteui/echarts-view";
+} from "../echarts-view";
 
 /** 特殊图表自研 ECharts 渲染（原 OpenUI 官方 Heatmap/Funnel/Calendar/Mini 已退役），契约不变。 */
 const rowSchema = z.record(z.string(), z.union([z.string(), z.number()]));

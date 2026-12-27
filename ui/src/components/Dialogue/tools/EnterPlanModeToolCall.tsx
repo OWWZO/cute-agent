@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { NotepadText } from "lucide-react";
-import { OpenUiMarkdown } from "@/components/openui/OpenUiMarkdown";
+import { AssistantMarkdown } from "@/components/cuteui/AssistantMarkdown";
 import type { ToolCardModel } from "@/conversation/render/toolCardModel";
 import { ToolOutputBlock } from "./ToolOutputBlock";
 import { ToolRow, type ToolRowStackPosition } from "./ToolRow";
@@ -50,7 +50,7 @@ export const EnterPlanModeToolCall = memo(function EnterPlanModeToolCall({
     >
       {markdown ? (
         <div className="ml-2 space-y-2 border-l border-border pl-3.5">
-          <OpenUiMarkdown
+          <AssistantMarkdown
             content={markdown}
             className="min-w-0 break-words [&_h1]:text-foreground-subtlest [&_h2]:text-foreground-subtlest [&_h3]:text-foreground-subtlest [&_li]:text-foreground-subtlest [&_p]:text-foreground-subtlest"
           />

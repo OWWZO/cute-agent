@@ -1,6 +1,6 @@
 "use client";
 
-import { defineComponent } from "@openuidev/react-lang";
+import { defineComponent } from "./define";
 import { ArrowUpRight } from "lucide-react";
 import { Fragment } from "react";
 import { z } from "zod/v4";
@@ -145,7 +145,7 @@ export const ListItem = defineComponent({
 export const List = defineComponent({
   name: "List",
   props: z.object({
-    items: z.array(z.union([z.string(), ListItem.ref])),
+    items: z.array(z.union([z.string(), z.any()])),
     marker: z.enum(["bullet", "number", "none"]).optional(),
     timeline: z.boolean().optional(),
   }),

@@ -10,13 +10,13 @@ import {
   useSyncExternalStore,
 } from "react";
 import { motion } from "motion/react";
+import { registerGenUiActionAdapters } from "@/components/genui/genUiActionBus";
 import { Spinner } from "@/components/ui/spinner";
 import { Expandable } from "@/components/ui/expandable";
 import { HeightTransition } from "@/components/ui/height-transition";
 import { SPRING_GENTLE } from "@/lib/motion";
 import { useDoneHold } from "@/hooks/useDoneHold";
 import GeneralInput from "@/components/GeneralInput";
-import { registerOpenUiSendMessageHandler } from "@/components/openui/openUiActionBridge";
 import ActionView, {
 } from "@/components/ActionView";
 import { readWorkspaceTabState } from "@/components/ActionView/workspaceTabStateCache";
@@ -1711,15 +1711,16 @@ const ChatView: CuteType.FC<Props> = (props) => {
       text,
     });
   });
+  useEffect(() => {
+    registerGenUiActionAdapters({
+      sendMessage: readOnly
+        ? () => {}
+        : (payload) => requestAutoSubmitMessage(payload.content),
+    });
+  }, [readOnly, requestAutoSubmitMessage]);
   const consumeAutoSubmitMessage = useMemoizedFn(() => {
     setAutoSubmitMessage(null);
   });
-  useEffect(() => {
-    registerOpenUiSendMessageHandler(
-      readOnly ? () => {} : requestAutoSubmitMessage
-    );
-    return () => registerOpenUiSendMessageHandler(() => {});
-  }, [readOnly, requestAutoSubmitMessage]);
 
   /**
    * 子智能体名册（同步 + 后台）。

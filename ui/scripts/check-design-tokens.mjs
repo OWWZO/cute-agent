@@ -127,7 +127,7 @@ const SKIP_PATH = [
   // GitHub 官方 markdown 主题，整份是第三方色板
   "assets/styles/github-markdown.css",
   // OpenUI 组件自带的渲染主题与地图底图
-  "lib/openui/",
+  "lib/cuteui/legacy/",
   // 数据可视化：图表色板、地图底图属于「数据编码」，不是界面语义
   "components/DataChat/",
   // 3D 模型查看器的场景底色

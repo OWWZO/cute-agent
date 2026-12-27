@@ -5,7 +5,7 @@ import {
   COPY_FEEDBACK_MS,
   CopyFeedbackIcon,
 } from "@/components/CopyFeedbackIcon";
-import { OpenUiMarkdown } from "@/components/openui/OpenUiMarkdown";
+import { AssistantMarkdown } from "@/components/cuteui/AssistantMarkdown";
 import { copyToClipboard } from "@/utils";
 import { toastErrorOnce } from "@/lib/toastActions";
 
@@ -109,7 +109,7 @@ export function PlanPreviewCard({
       </header>
       <div className="relative overflow-hidden">
         <div className="max-h-64 overflow-hidden px-4 pb-12 pt-2 [mask-image:linear-gradient(to_bottom,black_0%,black_30%,transparent_100%)]">
-          <OpenUiMarkdown
+          <AssistantMarkdown
             content={markdown}
             className="min-w-0 break-words text-foreground [&_h1]:text-foreground [&_h2]:text-foreground [&_h3]:text-foreground [&_li]:text-foreground-subtle [&_p]:text-foreground-subtle"
           />

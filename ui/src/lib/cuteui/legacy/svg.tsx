@@ -1,6 +1,6 @@
 "use client";
 
-import { defineComponent } from "@openuidev/react-lang";
+import { defineComponent } from "./define";
 import { z } from "zod/v4";
 import { children, color, fg, length, size } from "./style";
 

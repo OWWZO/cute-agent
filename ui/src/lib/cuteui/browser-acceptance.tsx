@@ -8,10 +8,9 @@ import {
 } from 'react';
 import { createRoot } from 'react-dom/client';
 import { z } from 'zod/v4';
-import '@/lib/openui/disableDevtools';
 import '@/global.css';
 import './cuteui.css';
-import { loadOpenUiStyles } from '@/lib/openui/loadOpenUiStyles';
+import { loadCuteUiStyles } from './loadCuteUiStyles';
 import { ViewTree } from '@/components/cuteui/ViewTree';
 import { componentRegistry } from './component-registry';
 import type { JsonValue, ViewNode } from './protocol';
@@ -943,7 +942,7 @@ async function main(): Promise<void> {
   const suite = params.get('suite') ?? 'components';
   const root = document.getElementById('root');
   if (!root) throw new Error('root element missing');
-  await Promise.all([loadOpenUiStyles(), import('./cuteui.css')]);
+  await Promise.all([loadCuteUiStyles(), import('./cuteui.css')]);
 
   if (suite === 'ime') {
     createRoot(root).render(<ImeHarness />);

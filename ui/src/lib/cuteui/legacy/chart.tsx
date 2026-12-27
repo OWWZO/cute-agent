@@ -16,7 +16,7 @@ import {
   chartInk,
   chartPalette,
   type EChartsOption,
-} from "@/lib/cuteui/echarts-view";
+} from "../echarts-view";
 
 /**
  * 图表渲染走自研 ECharts 层（原 OpenUI 官方图表已退役），

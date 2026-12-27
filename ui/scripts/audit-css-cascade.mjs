@@ -80,7 +80,7 @@ function walk(dir, includeOpenUi = false) {
       // 但自定义属性重复定义是全 CSS 规则，单独扫描时包含它。
       if (
         !includeOpenUi &&
-        path.relative(SRC, full).replaceAll("\\", "/") === "lib/openui"
+        path.relative(SRC, full).replaceAll("\\", "/") === "lib/cuteui/legacy"
       )
         continue;
       out.push(...walk(full, includeOpenUi));

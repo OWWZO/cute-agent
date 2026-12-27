@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Check, Copy, X } from 'lucide-react';
 import { z } from 'zod/v4';
 import { defineComponent, type RegisteredComponent } from '../registry';
-import { Glyph } from '@/lib/openui/components/glyph';
-import { MarkdownBlocks } from '@/lib/openui/components/markdown';
+import { Glyph } from '@/lib/cuteui/legacy/glyph';
+import { MarkdownBlocks } from '@/lib/cuteui/legacy/markdown';
 import { chartClickRenderers, CHART_EVENT_HINT } from './chart-events';
 
 /**

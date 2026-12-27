@@ -1,6 +1,6 @@
 "use client";
 
-import { defineComponent, FormNameContext } from "@openuidev/react-lang";
+import { defineComponent, FormNameContext } from "./define";
 import { useId, type CSSProperties } from "react";
 import { z } from "zod/v4";
 import { bg, children, color, onColor, cx, length, radius, radiusSchema, size, space } from "./style";

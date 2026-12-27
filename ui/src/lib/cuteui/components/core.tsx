@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { Children, useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
-import { Glyph } from '@/lib/openui/components/glyph';
+import { Glyph } from '@/lib/cuteui/legacy/glyph';
 import { z } from 'zod/v4';
 import { ComponentRegistry, defineComponent } from '../registry';
 

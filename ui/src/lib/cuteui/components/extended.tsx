@@ -1,12 +1,12 @@
 import { z } from 'zod/v4';
 import { defineComponent, withGroup, type RegisteredComponent } from '../registry';
 import { adaptLegacyComponent } from './legacy-adapter';
-import { Spacer } from '@/lib/openui/components/layout';
-import { Badge, Link } from '@/lib/openui/components/text';
-import { MathBlock, Quote, YouTube } from '@/lib/openui/components/extra';
-import { Chart, ChartElement } from '@/lib/openui/components/chart';
-import { chartProps } from '@/lib/openui/components/chartData';
-import { Icon, SearchImage } from '@/lib/openui/components/media';
+import { Spacer } from '@/lib/cuteui/legacy/layout';
+import { Badge, Link } from '@/lib/cuteui/legacy/text';
+import { MathBlock, Quote, YouTube } from '@/lib/cuteui/legacy/extra';
+import { Chart, ChartElement } from '@/lib/cuteui/legacy/chart';
+import { chartProps } from '@/lib/cuteui/legacy/chartData';
+import { Icon, SearchImage } from '@/lib/cuteui/legacy/media';
 import {
   Circle,
   Ellipse,
@@ -16,8 +16,8 @@ import {
   Polyline,
   Rect,
   SvgText,
-} from '@/lib/openui/components/svg';
-import { extraChartComponents } from '@/lib/openui/components/charts-extra';
+} from '@/lib/cuteui/legacy/svg';
+import { extraChartComponents } from '@/lib/cuteui/legacy/charts-extra';
 import { interactiveComponents } from './interactive';
 import { collectionComponents } from './collections';
 import { hostComponents } from './host';

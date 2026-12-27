@@ -1,4 +1,3 @@
-import { tagSchemaId } from "@openuidev/react-lang";
 import type { CSSProperties } from "react";
 import { z } from "zod/v4";
 
@@ -29,19 +28,15 @@ export function webUrl(value: unknown): string | null {
  * that is narrowed by the renderer, not by this schema.
  */
 const node = z.any();
-tagSchemaId(node, "Node");
 export const children = z.array(node);
 
 /** A token or a CSS color. Printed once as `Color` and explained in the prompt notes. */
 export const color = z.string();
-tagSchemaId(color, "Color");
 
 /** A px number or a CSS length such as "50%". Printed as `Length`. */
 export const length = z.union([z.number(), z.string()]);
-tagSchemaId(length, "Length");
 
 export const radiusSchema = z.union([z.enum(["sm", "md", "lg", "xl", "full"]), z.number()]);
-tagSchemaId(radiusSchema, "Radius");
 
 export const option = z.union([z.string(), z.object({ value: z.string(), label: z.string() })]);
 export type Option = z.infer<typeof option>;

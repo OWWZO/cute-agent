@@ -1,6 +1,7 @@
 "use client";
 
-import { defineComponent, useIsStreaming } from "@openuidev/react-lang";
+import { defineComponent } from "./define";
+const useIsStreaming = () => false;
 import { Check, ChevronLeft, ChevronRight, Copy } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";

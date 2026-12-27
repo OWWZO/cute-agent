@@ -10,7 +10,7 @@ import {
   radiusSchema,
   size,
   space,
-} from '@/lib/openui/components/style';
+} from '@/lib/cuteui/legacy/style';
 import { defineComponent } from '../registry';
 
 const alignSchema = z.enum(['start', 'center', 'end', 'stretch']);

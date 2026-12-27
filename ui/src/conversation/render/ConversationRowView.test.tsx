@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/components/openui/OpenUiMarkdown", () => ({
-  OpenUiMarkdown: ({
+vi.mock("@/components/cuteui/AssistantMarkdown", () => ({
+  AssistantMarkdown: ({
     content,
     streaming,
   }: {

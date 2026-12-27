@@ -31,14 +31,14 @@ function renderOf(code: string): SandboxRender {
   };
 }
 
-vi.mock("@/components/openui/OpenUiMarkdown", () => ({
-  OpenUiMarkdown: ({ content }: { content: string }) => (
+vi.mock("@/components/cuteui/AssistantMarkdown", () => ({
+  AssistantMarkdown: ({ content }: { content: string }) => (
     <div data-testid="markdown">{content}</div>
   ),
 }));
 
-vi.mock("@/lib/openui/loadOpenUiStyles", () => ({
-  loadOpenUiStyles: async () => undefined,
+vi.mock("@/lib/cuteui/loadCuteUiStyles", () => ({
+  loadCuteUiStyles: async () => undefined,
 }));
 
 vi.mock("@/lib/cuteui/compile-client", async () => {

@@ -1,7 +1,7 @@
 import { ImageIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { z } from 'zod/v4';
-import { webUrl } from '@/lib/openui/components/style';
+import { webUrl } from '@/lib/cuteui/legacy/style';
 import {
   defineComponent,
   type ComponentView,

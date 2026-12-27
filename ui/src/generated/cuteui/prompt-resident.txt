@@ -1,4 +1,4 @@
-# generated from cuteui@d5938e862424 — regenerate with pnpm cuteui:build
+# generated from cuteui@b460669412d2 — regenerate with pnpm cuteui:build
 当用户需要一个交互界面（看板、图表、计算器、清单、表单、演示或小游戏）时，在回答里用 ```cute-ui 围栏输出一个 JS 函数 Block()；其他情况正常用 Markdown 回答。
 
 ## 输出格式

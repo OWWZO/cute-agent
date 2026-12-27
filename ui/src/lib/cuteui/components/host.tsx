@@ -3,20 +3,20 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Map as MapLibreMap, Marker } from 'maplibre-gl';
 import { z } from 'zod/v4';
 import { staggerDelay } from '@/lib/motion';
-import { useColorScheme } from '@/lib/openui/components/scheme';
+import { useColorScheme } from '@/lib/cuteui/legacy/scheme';
 import {
   loadMapLibre,
   rasterStyle,
   vectorStyle,
   type MapLibre,
-} from '@/lib/openui/components/map/basemap';
+} from '@/lib/cuteui/legacy/map/basemap';
 import {
   boundsOf,
   createPinElement,
   lngLat,
   markerOffsets,
   pinEmoji,
-} from '@/lib/openui/components/map/map-utils';
+} from '@/lib/cuteui/legacy/map/map-utils';
 import {
   defineComponent,
   type ComponentView,
