@@ -290,7 +290,7 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 | `DURATION_QUICK` / `DURATION_MESSAGE` / `DURATION_PANEL` / `DURATION_MODAL` | 纯透明度/旋转/进场（无位移，弹簧无从回弹） |
 | `DURATION` 刻度 | press 100 / fast 140 / layerExit 150 / feedback·tooltip 160 / quick 180 / base 200 / dropdown 220 / message 260 / panel·slow 320 / modal 380 / intro 500 / reduced 120 / theme 250 / digit 300 / imageReveal 600 / morph 820（ms） |
 
-**禁止**散写：`duration-[160ms]`、`duration-200`（Tailwind 内置档位不在刻度上）、私造 `cubic-bezier(...)`（CSS/WAAPI/内联字符串/Tailwind 任意值全形态）、`transition={{ duration: 0.18 }}`、CSS 裸毫秒/秒（含 calc 交错步进）、字符串/模板字面量裸时长与交错步进（如 `` `transform 160ms …` ``、`` `${i * 40}ms` ``）。门禁 `pnpm check:tokens` 全部拦截（2026-12-24 动效批次 E 扩围，存量清零后硬失败，基线只降不升）；数据驱动的 `${delayMs}ms` / `${DURATION.base}s` 不含字面数字不拦。登记特例：ContextMeter 数字滚动预设（`DIGIT_ROLL_TRANSITION`，仍在 motion.ts）、ContextMeter 分段占比 morph（`DURATION.morph`/`--duration-morph` 820ms 数据形变）、MoonSpinner 帧动画、hotspot reduced 熔断 0.01ms。交错步进走 `--stagger-step`（28ms）/`--stagger-step-wide`（60ms）或 `staggerDelay()`，spinner/blink 节奏走 `--loop-spin`/`SPIN_LOOP_MS`（1s）。品牌玻璃球（`AnimatedOrb` → `.cute-glass-orb`）只做静态玻璃质感 + hover 微放大，**不再挂任何循环动画**，因此不需要门禁例外登记。
+**禁止**散写：`duration-[160ms]`、`duration-200`（Tailwind 内置档位不在刻度上）、私造 `cubic-bezier(...)`（CSS/WAAPI/内联字符串/Tailwind 任意值全形态）、`transition={{ duration: 0.18 }}`、CSS 裸毫秒/秒（含 calc 交错步进）、字符串/模板字面量裸时长与交错步进（如 `` `transform 160ms …` ``、`` `${i * 40}ms` ``）。门禁 `pnpm check:tokens` 全部拦截（2026-12-24 动效批次 E 扩围，存量清零后硬失败，基线只降不升）；数据驱动的 `${delayMs}ms` / `${DURATION.base}s` 不含字面数字不拦。登记特例：ContextMeter 数字滚动预设（`DIGIT_ROLL_TRANSITION`，仍在 motion.ts）、ContextMeter 分段占比 morph（`DURATION.morph`/`--duration-morph` 820ms 数据形变）、MoonSpinner 帧动画、AnimatedOrb 品牌球循环（chat-shell.css，门禁 ALLOW 登记）、hotspot reduced 熔断 0.01ms。交错步进走 `--stagger-step`（28ms）/`--stagger-step-wide`（60ms）或 `staggerDelay()`，spinner/blink 节奏走 `--loop-spin`/`SPIN_LOOP_MS`（1s）。
 
 #### 六个语义角色（2026-12-24 动效审计定版，批次 A–E 落地）
 
@@ -303,7 +303,7 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 | 召唤层进出（180–220ms，退出 150ms） | `quick`/`dropdown` 进、`layerExit` 出、`EASE_SPRING` | Popover、菜单、命令面板、轻量浮层 | transform-origin 锚触发器，退出收回触发器；键盘召唤可只淡入 |
 | 布局与展开（220–320ms） | `dropdown`/`panel` + `proportionalExpandDurationMs` | Collapsible、面板高度、Composer dock | 只用一条 WAAPI/transition 路径；按剩余距离算时长；折叠内容流式长高不启动动画 |
 | 视图与面板切换（250–320ms，关闭 220ms） | `theme`、`panel`/`panelClose` | 主题切换、移动端抽屉、工作区面板 | 同视图切 tab 不整树重挂，保滚动与内部状态 |
-| 品牌与特殊状态（各自保留） | MoonSpinner 帧动画、`morph` 820、首次入场 `intro` 500 | 月相等待、数据占比形变、首屏一次视觉 | 只播一次或只在唯一位置播，不再叠加其他循环动画；品牌玻璃球保持静态，靠 hover 微放大表达可交互 |
+| 品牌与特殊状态（各自保留） | MoonSpinner 帧动画、`morph` 820、首次入场 `intro` 500、AnimatedOrb 循环 | 月相等待、数据占比形变、首屏一次视觉 | 只播一次或只在唯一位置播，不再叠加其他循环动画 |
 
 ### 8.2 减少动态效果
 
@@ -316,8 +316,8 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 - 只动 composite 属性（`transform` / `opacity`），避免 layout/paint
 - 高密度控件（tab、列表项）**不加**弹簧延迟——那会让操作显得拖沓
 - 同屏同时运动的元素不超过 2 组
-- 运行态声部分工（2026-12-24 动效批次 A 定版）：主声部是轮次状态行（品牌玻璃球 + 阶段名 + 计时，唯一文案更新处）加尾随月相等待指示（王指定个人印记，见下条）；次声部侧栏运行点只留静态状态色、不脉冲，计数 tabular-nums 静更；顶栏只留静态状态点 + 会话标题，不再 shimmer 文案重复播报（「正在推进任务…」保留为读屏 status 标签，等待用户仍明示文案）；ContextMeter 角标不翻滚（tabular-nums 瞬换，批次 C），逐位翻滚只留点开后的大面板且只动 transform/opacity
-- 月相等待位（2026-12-25 恢复，取代 2026-12-24 动效批次 A 的单点规则）：MoonSpinner 在首帧无轮次时出现，有轮次运行中时尾随在轮次列表之后出现，两分支互斥、同一时刻只出现一处；轮次状态行的品牌玻璃球平文行是品牌位、保持不动，月相不与之互换。月相本身不删、不换普通 Spinner，撤掉尾随那处会让运行中月相消失（2026-12-25 E2E 实证），不要再撤
+- 运行态声部分工（2026-12-24 动效批次 A 定版）：主声部是轮次状态行（AnimatedOrb + 阶段名 + 计时，唯一文案更新处）加尾随月相等待指示（王指定个人印记，见下条）；次声部侧栏运行点只留静态状态色、不脉冲，计数 tabular-nums 静更；顶栏只留静态状态点 + 会话标题，不再 shimmer 文案重复播报（「正在推进任务…」保留为读屏 status 标签，等待用户仍明示文案）；ContextMeter 角标不翻滚（tabular-nums 瞬换，批次 C），逐位翻滚只留点开后的大面板且只动 transform/opacity
+- 月相等待位（2026-12-25 恢复，取代 2026-12-24 动效批次 A 的单点规则）：MoonSpinner 在首帧无轮次时出现，有轮次运行中时尾随在轮次列表之后出现，两分支互斥、同一时刻只出现一处；轮次状态行的 AnimatedOrb 平文行是品牌位、保持不动，月相不与之互换。月相本身不删、不换普通 Spinner，撤掉尾随那处会让运行中月相消失（2026-12-25 E2E 实证），不要再撤
 - 「这一轮在不在跑」唯一事实源：账本 run 非终态派生（`resolveRunPresenceActive`），顶栏/轮次行/月相/停止按钮/发送↔停止/ContextMeter 同源，终答落账同一帧收口；`control.canStop` 只决定停止/注入可用性，不参与运行判定
 - 阶段文案规矩：「阶段名」才配动画，「计数/工具名」不配整段重播。阶段只在四档切换时淡入淡出（等待确认 → 思考中 → 使用工具 → 生成回复）；「已完成 N 步」tabular-nums 静更；工具名 600ms 最小驻留，驻留期内多次变化合并为「正在执行 N 个步骤」不逐个点名（批次 C）
 
@@ -650,8 +650,6 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 
 - **懒加载兜底**：工作台与调试路由用 `WorkspaceShellSkeleton`（侧栏 + 顶栏 + 内容同构骨架）托底；公开页（`/product`、登录注册、精选回放、Hotspot 阅读站及其管理台）用 `PublicRouteFallback`。两者都不再渲染整页居中的品牌加载球，避免首屏先白屏、再被模糊球占满。
 - **冷加载预算**：OpenUI 卡片的图标改为项目内静态表 `lucide-icon-set.ts`（`vite.config.ts` 把 `lucide-react/dynamicIconImports.mjs` 指到这里），不再展开 lucide 的 1700+ 动态 import。实测冷打开 `/?view=capabilities`：模块请求 3952 → 1159，就绪耗时约 5–54s → 1.9s。新增图标时只要往这张表加一条；未收录的由 OpenUI 的 `circle-dot` 兜底。
-- **品牌玻璃球**：`AnimatedOrb` 只保留一层 `.cute-glass-orb`（复用 `/images/cute-wave.webp` 裁切），静态玻璃质感 + hover 1.04 微放大；去掉 5 层 blur 圆点、hue 旋转、5 条无限环绕与呼吸循环。`.orb-intro` / `.text-blur-intro` 的首次进场保留。
-- **欢迎页标题**：`KeyboardTypewriter` 由逐字打字/回删改为整句交叉淡入（`DURATION.base` + `EASE_OUT`，y 位移 6px）；`holdMs` 默认 8s；reduced-motion 直接静态展示首句。
 - **推荐分类胶囊**：桌面端 `min-w-full` 居中；溢出时左右各 18px 渐隐（`.cute-category-scroll`，由 `ResizeObserver` 判定是否溢出），点击任意胶囊平滑滚到可视区中间，reduced-motion 用 `auto`。
 
 
