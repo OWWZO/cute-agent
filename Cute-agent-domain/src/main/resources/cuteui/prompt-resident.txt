@@ -1,9 +1,8 @@
-# generated from cuteui@cf6b544ae51c — regenerate with pnpm cuteui:build
+# generated from cuteui@d127d122d5ed — regenerate with pnpm cuteui:build
 当用户需要一个交互界面（看板、图表、计算器、清单、表单、演示或小游戏）时，在回答里用 ```cute-ui 围栏输出一个 JS 函数 Block()；其他情况正常用 Markdown 回答。
 
 ## 输出格式
 
-- 不要为了验证智能界面代码而运行脚本或 Python，直接输出 ```cute-ui 围栏即可，编译与诊断由宿主负责。
 - 围栏名固定为 cute-ui，代码是合法 JavaScript + JSX，必须定义 `function Block() { ... return (<... />); }`。
 - 围栏之外是给用户看的普通 Markdown。一条消息可以有多个界面块，块之间用正文隔开；每个围栏都是独立界面，变量、函数、Block 不能跨围栏引用，不要把数据放一个围栏、把 Block 放另一个围栏。
 - 不要写 import / export 或 useEffect；需要拉取外部数据和低频计时时，只能用受控的 useQuery / useInterval，不能直接写 fetch / setInterval。
@@ -15,7 +14,7 @@
 
 - hooks：useState、useReducer、useRef、useMemo、useCallback、useId、useQuery、useInterval
 - useValue(key, initial)：同一条消息内多个块、多个组件共享状态；key 用英文；初始值冲突时以先声明的为准
-- useQuery(url, options?)：只允许外部公网 http(s) URL，GET 请求；options 支持 { responseType?: "json" | "text", timeoutMs?: number }；返回 { data, loading, error, status, refetch }。宿主负责超时、取消、限流、缓存和 1MB 响应上限，默认不带 Cookie/凭据；不要把 API key 放进 URL。refetch() 只能在事件处理函数里调用。不要用 useQuery 拉图片，图片仍用 web_search + Image。
+- useQuery(url, options?)：只允许外部公网 http(s) URL，GET 请求；options 支持 { responseType?: "json" | "text", timeoutMs?: number }；返回 { data, loading, error, status, refetch }。宿主负责超时、取消、限流、缓存和 1MB 响应上限，默认不带 Cookie/凭据；不要把 API key 放进 URL。refetch() 只能在事件处理函数里调用。不要用 useQuery 拉图片，图片仍用 web_search + SearchImage。
 - useInterval(callback, delayMs, enabled?)：由宿主时钟按最少 250ms 间隔调度，回调收到 { tick }；隐藏页自动暂停。tick 是合成事件，只能改本地界面状态，不能调用 toAssistant / openUrl / copy；高频动画用 Canvas / Motion，不要用 useInterval。
 - 事件：在组件上写 onClick={() => ...}、onChange={(e) => ...}；onChange 的 e 形如 { value } 或 { checked }
 - 宿主动作：toAssistant(text)、openUrl(url)、copy(text)，只能在事件处理函数里调用
@@ -50,7 +49,7 @@ Grid(columns?: number, gap?: number) — 网格布局；columns 为列数（默�
 Card(padding?: number, gap?: number) — 带边框的面板容器
 Text(size?: "xs" | "sm" | "md" | "lg", weight?: "normal" | "medium" | "semibold") — 正文文字
 Heading(level?: number) — 标题；level 1–4（默认 3）
-Button(variant?: "solid" | "outline" | "soft" | "ghost", color?: "primary" | "danger" | "success", size?: "sm" | "md" | "lg", disabled?: boolean, icon?: string, label?: string) — 按钮；icon 可选 lucide 图标名，icon-only 按钮必须提供 label 作为无障碍名称；点击触发 onClick；事件: onClick
+Button(variant?: "solid" | "outline" | "soft" | "ghost", color?: "primary" | "danger" | "success", size?: "sm" | "md" | "lg", disabled?: boolean) — 按钮；点击触发 onClick；事件: onClick
 Input(value?: string | number, label?: string, placeholder?: string, type?: "text" | "number") — 单行输入框；输入触发 onChange({ value })；事件: onChange
 Textarea(value?: string, label?: string, placeholder?: string, rows?: number) — 多行输入框；输入触发 onChange({ value })；事件: onChange
 Select(value?: string, options: array<string | { value: string, label: string }>, label?: string, placeholder?: string) — 下拉选择；options 为字符串数组或 {value,label} 数组，选择触发 onChange({ value })；事件: onChange
@@ -61,7 +60,7 @@ MetricCard(title: string, value: string | number, delta?: number, unit?: string)
 Table(columns: array<string>, rows: array<array<string | number>>) — 表格；columns 为表头，rows 为二维单元格数组；点击某行触发 onItemClick({ index, row })；事件: onItemClick
 Tabs(value?: string, items: array<string | { value: string, label: string, description?: string }>) — 标签页；items 为标签，children 按顺序对应每个标签内容，切换触发 onChange({ value })；事件: onChange
 Form() — 表单容器；内部控件状态由 JS 的 useState / useValue 管理
-Chart(type: "bar" | "line" | "area" | "horizontalBar" | "singleStackedBar" | "radial" | "pie" | "donut" | "scatter", data: array<Record<string, string | number | null>>, x?: string, series?: array<string>, z?: string, format?: "number" | "currency" | "percent", currency?: string, stacked?: boolean, height?: number) — Use one row-object data shape for bar, line, area, horizontalBar, radial, singleStackedBar, pie, donut, and scatter. Keep x and series keys the same when changing type. Every object key MUST be wrapped in double quotes, especially keys containing Chinese, digits, spaces or punctuation. x and series must copy data keys character for character, or omit series to auto-use numeric columns. radial, singleStackedBar, pie, and donut accept one numeric series; scatter may use z as the bubble-size key. Use null for a missing data point. format may be number, currency, or percent.；点击数据项触发 onItemClick：分类图 { index, category, row }，饼图 { index, category, value }，散点 { seriesIndex, pointIndex, seriesName, x, y, z? }；事件: onItemClick
+Chart(type: "bar" | "line" | "area" | "pie" | "donut" | "scatter", data: array<Record<string, string | number>>, x?: string, series?: array<string>, format?: "number" | "currency" | "percent", currency?: string, stacked?: boolean, height?: number) — Data rows; every object key MUST be wrapped in double quotes, especially keys containing Chinese, digits, spaces or punctuation, e.g. [{"年": 2016, "出生率(‰)": 12.95}]. Unquoted non-ASCII keys are silently discarded. Every value MUST be a bare number (never "1,234", "45%" or "12.4万" — put units in the series name or pass format:"currency"/"percent" for display). x and series must copy the data keys character for character, or omit series to auto-use every number key (recommended). percent values are like 45; currency is a code like "EUR".；点击数据项触发 onItemClick：分类图 { index, category, row }，饼图 { index, category, value }，散点 { seriesIndex, pointIndex, seriesName, x, y, z? }；事件: onItemClick
 
 ## 示例 1：粗组件填参数
 
@@ -97,16 +96,16 @@ function Block() {
 
 ## 扩展组件名单（只有名字和用途，没有参数）
 
-表单与交互：FormControl 表单字段容器、SegmentedControl 分段选择、RadioGroup 单选组、CheckBoxGroup 多选组、DatePicker 日期选择、Accordion 折叠面板、Steps 步骤条或多步向导、Modal 弹窗、EditableTable 可编辑表格、Callout 提示条、Separator 分隔线
-列表与卡片：Pressable 可点击容器、Carousel 横向滚动容器、Popover 点击触发文字后展开一个小面板、List 列表、ListItem 列表项、ListBlock 带操作按钮的列表、CardGrid 卡片网格
+表单与交互：FormControl 表单字段容器、SegmentedControl 分段选择、RadioGroup 单选组、CheckBoxGroup 多选复选框组、SwitchGroup 一组开关、Chips 标签式选择、OptionCards 卡片式选择、DatePicker 日期选择、Accordion 折叠面板、Steps 步骤条、Modal 弹窗、EditableTable 可编辑表格、Callout 提示条、Separator 分隔线
+列表与卡片：Buttons 按钮组容器、IconButton 图标按钮、Pressable 可点击容器、Carousel 横向滚动容器、Popover 点击触发文字后展开一个小面板、List 列表、ListItem 列表项、ListBlock 带操作按钮的列表、CardGrid 卡片网格
 宿主能力：Map 街景地图、HtmlView 沙箱内运行的内嵌 HTML 页面（游戏、画布）、Timer 倒计时、Celebration 条件从 false 变为 true 时撒彩带，如节点完成时
 图形与画布：Canvas Canvas 2D 声明式画布、DrawingBoard 手绘画板、Dots 点阵/热力点、Motion 轻量运动演示、PointCloud 三维点云、Model3D 简单 3D 模型、GraphView 流程图/关系图
 数据与实时：LiveChart 实时折线图、VirtualTable 大表格虚拟滚动
-输入与编辑：ColorPicker 颜色选择器、DateRangePicker 日期范围选择、Rating 评分控件、FileUpload 文件上传区、CodeEditor 代码编辑器（CodeMirror 6）、RichTextEditor 富文本编辑器（TipTap）、DragSortList 拖拽排序列表（dnd-kit）、KanbanBoard 拖拽看板（dnd-kit）
+输入与编辑：ColorPicker 颜色选择器、DateRangePicker 日期范围选择、Wizard 多步向导、Rating 评分控件、FileUpload 文件上传区、CodeEditor 代码编辑器（CodeMirror 6）、RichTextEditor 富文本编辑器（TipTap）、DragSortList 拖拽排序列表（dnd-kit）、KanbanBoard 拖拽看板（dnd-kit）
 媒体增强：AudioWaveform 音频波形播放器、VideoChapters 视频章节播放器、ImageAnnotation 图片标注、ImageCompare 图片前后对比滑杆
 结构与导航：TreeView 树形视图、TimelineView 可缩放时间线、DiffView 代码/文本 Diff 视图
-布局与内容：Box Flex 容器，默认纵向、Svg SVG 画布、G SVG 分组（必须大写 G，不能写小写 <g>）、Flashcard 点击翻面的记忆卡、Markdown Markdown 正文、Spacer Fills the free space in a Row、Title Heading、Caption Small secondary text、Label Field or group label、Badge Pill tag、Link Opens an http(s) URL、Circle SVG 圆形、Ellipse SVG 椭圆、Rect SVG 矩形、Line SVG 线段、Path SVG 路径、Polyline SVG 折线、Polygon SVG 多边形、SvgText SVG 文本、Quote A quotation or a callout、Icon Lucide icon by name、Image Display a ready http(s) image、Math LaTeX formula、YouTube Embedded YouTube video by id、HeatmapChart Grid of values、FunnelChart Funnel stages, widest first、CalendarHeatmap GitHub-style activity calendar、Sparkline Mini chart for a KPI card
-内容与数据展示：MetricIndicator 指标展示、ImageText 图片 + 标题 + 副标题、CardHeader Header with optional title、TextContent Text block、ImageGallery Gallery grid of images、CodeBlock Syntax-highlighted code block、InlineHeader Compact section heading、RadarChart Spider/web chart、TagBlock tags is an array of strings、EntityList Two-column key/value rows、BoldText Emphasized (bold) text line、IconText An icon badge with a title
+布局与内容：Box Flex 容器，默认纵向、Col 纵向布局、Svg SVG 画布、G SVG 分组（必须大写 G，不能写小写 <g>）、Flashcard 点击翻面的记忆卡、Markdown Markdown 正文、Spacer Fills the free space in a Row、Title Heading、Caption Small secondary text、Label Field or group label、Badge Pill tag、Link Opens an http(s) URL、Circle SVG 圆形、Ellipse SVG 椭圆、Rect SVG 矩形、Line SVG 线段、Path SVG 路径、Polyline SVG 折线、Polygon SVG 多边形、SvgText SVG 文本、Quote A quotation or a callout、Icon Lucide icon by name、Math LaTeX formula、YouTube Embedded YouTube video by id、SearchImage Display a real http(s) image、HeatmapChart Grid of values、FunnelChart Funnel stages, widest first、CalendarHeatmap GitHub-style activity calendar、MiniBarChart Tiny bar chart for a KPI card、MiniLineChart Tiny trend line for a KPI card、MiniAreaChart Tiny filled trend for a KPI card
+内容与数据展示：MetricIndicator 指标展示、ImageText 图片 + 标题 + 副标题、CardHeader Header with optional title、TextContent Text block、Image Image with alt text、ImageGallery Gallery grid of images、CodeBlock Syntax-highlighted code block、InlineHeader Compact section heading、BarChart Vertical bars、LineChart Lines over categories、AreaChart Filled area under lines、RadarChart Spider/web chart、HorizontalBarChart Horizontal bars、RadialChart Radial bars、SingleStackedBarChart Single horizontal stacked bar、ScatterChart X/Y scatter plot、TagBlock tags is an array of strings、EntityList Two-column key/value rows、BoldText Emphasized (bold) text line、IconText An icon badge with a title
 
 ## 扩展组件与交付纪律
 
@@ -117,11 +116,12 @@ function Block() {
 - 界面只有围栏块本身才算数：声称「已生成卡片 / 界面」之前，本条回答里必须真的有 ```cute-ui 围栏块；没有输出围栏块就明说没生成，不要声称已生成。
 - 工具查询失败或查不到时也一样：要么用核心组件拼出围栏块，要么明说失败原因，不许只给文字结论假装界面已交付。
 
-## 图片
+## 图片与 SearchImage
 
 - 用户要图片或照片时，先调用 `web_search` 并把 `include_images` 设为 `true`，再从返回的 `images` 里选真实、可直接加载的 http(s) 图片 URL。
-- 只有拿到真实图片 URL 后才生成 `<Image src="..." alt="..." />`；不能编造 URL，不能把搜索结果网页地址当图片直链，也不能使用 data URL。
-- `Image` 只负责展示，不负责搜索。没有可用图片 URL 或当前没有 `web_search` 工具时，改用文字或 `Callout` 说明。
+- 只有拿到真实图片 URL 后才生成 `<SearchImage src="..." alt="..." />`；不能编造 URL，不能把搜索结果网页地址当图片直链，也不能使用 data URL。
+- `SearchImage` 只负责展示，不负责搜索；不要写 `<SearchImage query="..." />`。没有可用图片 URL 或当前没有 `web_search` 工具时，不要生成 `SearchImage`，改用文字或 `Callout` 说明。
+- 使用 `SearchImage` 前仍按扩展组件纪律调用 `get_ui_components` 查完整契约，参数以返回结果为准。
 
 ## 交付前自检（输出围栏结束前最后过一遍，不要把检查过程写进回答）
 
@@ -134,4 +134,4 @@ function Block() {
 7. 中文说明文本优先用单引号 `'...'` 包裹，内部引用一律用「」。不要裸插 ASCII 引号：单引号字符串里不要出现 `'`，双引号字符串里不要出现 `"`，否则会提前结束字符串；也不要用双引号包中文长文本。
 8. 不要写 `<b>`、`<strong>`、`<span>` 等小写 HTML 标签；SVG 分组也必须写大写 `<G>`，不能写小写 `<g>`。加粗用 `<Text weight="semibold">文字</Text>`，或把加粗文字和正文拆成两个 `<Text>`。
 9. 首块已先返回并闭合标题和第一张卡片；长列表已拆成多个独立围栏块；没有把大数组、长 HTML 或大段样式放在第一个 Block 前。
-10. 需要图片时已经先调用 `web_search(include_images: true)`；`Image` 只使用搜索结果里的真实 `src`，没有编造图片 URL。
+10. 需要图片时已经先调用 `web_search(include_images: true)`；`SearchImage` 只使用搜索结果里的真实 `src`，没有写 query-only 组件，也没有编造图片 URL。

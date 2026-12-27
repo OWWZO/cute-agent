@@ -87,6 +87,7 @@ import {
   type SessionRestoreReason,
 } from "./sessionBootstrap";
 import { resyncSessionConnection } from "@/conversation/data/sessionConnection";
+import { publishSessionStatusChanged } from "@/conversation/data/conversationProjectionSync";
 import {
   clearViewedSessionId,
   readInitialViewedSessionId,
@@ -1093,6 +1094,9 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
         updatedAt: Date.now(),
       };
       upsertLocalRecentSession(nextState);
+      if (nextState.sessionId && nextState.status) {
+        publishSessionStatusChanged(nextState.sessionId, nextState.status);
+      }
       setCurrentConversation((prev) =>
         prev.id === conversationId ? nextState : prev
       );
@@ -1864,16 +1868,16 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
           inert={workspaceImmersive ? true : undefined}
           aria-hidden={workspaceImmersive || undefined}
           className={
-            // Apple 侧栏过渡：宽度 280↔64 沿 --ease-spring 平滑收放，
-            // 内部完整栏固定 280px 向左裁剪、图标栏固定 64px 原位接力，
-            // 不产生挤压重排；沉浸模式只淡透明度 + 宽度收起。reduced 瞬切。
+            // 动效批次 D（问题 8 方案 1）：宽度瞬时到位，主区只重排
+            // 一次，不再逐帧跟随 width 动画；过渡感由侧栏内双层
+            // 交叉淡入（opacity）承担。沉浸模式同理只淡出。
             // 任务文件面板不进图标栏（与 ConversationSidebar 的
             // effectiveCollapsed 同口径），外层保持完整宽。
             workspaceImmersive
-              ? "cute-immersive-sidebar h-full w-0 min-w-0 overflow-hidden opacity-0 pointer-events-none hidden lg:block transition-[width,opacity] duration-[var(--duration-panel-close)] ease-[var(--ease-spring)] motion-reduce:transition-none"
+              ? "cute-immersive-sidebar w-0 min-w-0 overflow-hidden opacity-0 pointer-events-none [contain:layout_paint] transition-opacity duration-[var(--duration-panel-close)] ease-[var(--ease-drawer)] motion-reduce:transition-none"
               : sidebarCollapsed && sidebarPanel !== "task-files"
-                ? "cute-immersive-sidebar hidden h-full w-16 shrink-0 overflow-hidden opacity-100 lg:block transition-[width] duration-[var(--duration-panel)] ease-[var(--ease-spring)] motion-reduce:transition-none"
-                : "cute-immersive-sidebar hidden h-full w-[var(--apple-sidebar-width)] shrink-0 overflow-hidden opacity-100 lg:block transition-[width] duration-[var(--duration-panel)] ease-[var(--ease-spring)] motion-reduce:transition-none"
+                ? "cute-immersive-sidebar hidden h-full w-16 shrink-0 overflow-hidden [contain:layout_paint] lg:block"
+                : "cute-immersive-sidebar hidden h-full w-[var(--apple-sidebar-width)] shrink-0 overflow-hidden [contain:layout_paint] lg:block"
           }
         >
           <ConversationSidebar

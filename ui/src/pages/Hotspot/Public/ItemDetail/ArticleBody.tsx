@@ -61,7 +61,7 @@ export function Lightbox({
       <img
         src={image.src}
         alt={image.alt ?? ""}
-        className="lightbox-stage max-h-[92dvh] max-w-full rounded-tile object-contain"
+        className="lightbox-stage max-h-[92dvh] max-w-full rounded-md object-contain"
         onClick={(e) => e.stopPropagation()}
       />
       <button
@@ -97,7 +97,7 @@ export function Lightbox({
           >
             <IconArrowRight size={20} />
           </button>
-          <div className="num absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-white/10 px-3 py-1 text-ui-caption-lg text-white">
+          <div className="num absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-white/10 px-3 py-1 text-ui-sm text-white">
             {index + 1} / {images.length}
           </div>
         </>
@@ -287,7 +287,7 @@ export function MediaGallery({ media, postUrl }: { media: XMedia[]; postUrl: str
   const shown = media.slice(0, 9);
   const images = shown.filter((m) => m.kind !== "video");
   const single = shown.length === 1;
-  const tile = `group relative overflow-hidden rounded-tile border border-line-soft bg-bg-sunk ${single ? "max-w-[420px]" : "aspect-[16/10]"}`;
+  const tile = `group relative overflow-hidden rounded-md border border-line/60 bg-surface-sunken ${single ? "max-w-[var(--container-composer)]" : "aspect-[16/10]"}`;
   return (
     <>
       <div className={`mt-5 grid gap-2 ${single ? "grid-cols-1" : shown.length === 2 || shown.length === 4 ? "grid-cols-2" : "grid-cols-2 hs-sm:grid-cols-3"}`}>
@@ -345,11 +345,11 @@ export function QuotedPost({ quoted, original = false }: { quoted: XQuoted; orig
   const zh = original ? null : quoted.translationHtml;
   const body = zh ?? quoted.html;
   return (
-    <figure className="mt-6 rounded-tile border border-line px-4 py-3.5">
-      <figcaption className="flex flex-wrap items-baseline gap-x-1.5 text-ui-label">
-        <span className="text-ink-4">{l("引用", "Quoting")}</span>
-        <span className="font-semibold text-ink-2">{quoted.authorName || (quoted.handle ? `@${quoted.handle}` : "")}</span>
-        {quoted.authorName && quoted.handle && <span className="text-ink-4">@{quoted.handle}</span>}
+    <figure className="mt-6 rounded-md border border-line px-4 py-3.5">
+      <figcaption className="flex flex-wrap items-baseline gap-x-1.5 text-ui-caption">
+        <span className="text-foreground-subtle">{l("引用", "Quoting")}</span>
+        <span className="font-semibold text-foreground">{quoted.authorName || (quoted.handle ? `@${quoted.handle}` : "")}</span>
+        {quoted.authorName && quoted.handle && <span className="text-foreground-subtle">@{quoted.handle}</span>}
       </figcaption>
       {body ? (
         <blockquote className="prose prose-quote mt-2" dangerouslySetInnerHTML={{ __html: body }} />
@@ -359,8 +359,8 @@ export function QuotedPost({ quoted, original = false }: { quoted: XQuoted; orig
         </blockquote>
       ) : null}
       {zh && quoted.html && (
-        <details className="disclosure group/original mt-0 text-ui-label text-ink-4 hs-lg:mt-2 hs-touch:mt-0">
-          <summary className="flex select-none items-center gap-0.5 py-3 hover:text-ink-3 hs-lg:py-0 hs-touch:py-3">
+        <details className="disclosure group/original mt-0 text-ui-caption text-foreground-subtle hs-lg:mt-2 hs-touch:mt-0">
+          <summary className="flex select-none items-center gap-0.5 py-3 hover:text-foreground-subtle hs-lg:py-0 hs-touch:py-3">
             {l("原文", "Original")}
             <IconChevronRight size={13} className="hs-turn group-open/original:rotate-90" />
           </summary>
@@ -372,7 +372,7 @@ export function QuotedPost({ quoted, original = false }: { quoted: XQuoted; orig
           href={quoted.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-0 inline-flex min-h-11 items-center gap-0.5 text-ui-label text-accent hover:text-accent-ink hs-lg:mt-2 hs-lg:min-h-0 hs-touch:mt-0 hs-touch:min-h-11"
+          className="mt-0 inline-flex min-h-11 items-center gap-0.5 text-ui-caption text-action hover:text-action-hover hs-lg:mt-2 hs-lg:min-h-0 hs-touch:mt-0 hs-touch:min-h-11"
         >
           {l("在 X 查看被引用的帖子 ", "View the quoted post on X ")}
           <IconArrowUpRight size={13} />

@@ -294,15 +294,16 @@ button[class~="transition-colors"],
 }
 
 /*
- * P2 动效性能：页面切后台暂停装饰性持续动画（pulse/工具字形/
+ * P2 动效性能：页面切后台暂停装饰性持续动画（pulse/orb/工具字形/
  * 流式光标/骨架微光/不确定进度），回到前台自动恢复。
  * 加载 spinner 不在此列——它回来时还要能表明「一直在工作」，
  * 且 animate-spin 本身是 transform-only、开销极低。
- * MoonSpinner 月相帧动画不暂停（王的标志性等待动画）。
+ * MoonSpinner 同理不暂停（王的标志性等待动画）。
  */
 html[data-page-hidden="true"] .animate-pulse,
 html[data-page-hidden="true"] .animate-blink,
-html[data-page-hidden="true"] .cute-tool-row.is-running .cute-tool-row-glyph {
+html[data-page-hidden="true"] .cute-tool-row.is-running .cute-tool-row-glyph,
+html[data-page-hidden="true"] [class*="orb-"] {
   animation-play-state: paused !important;
 }
 
@@ -364,12 +365,9 @@ html[data-page-hidden="true"] .cute-tool-row.is-running .cute-tool-row-glyph {
   to { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  /* reduced：不旋转、不延迟，静态图标 + 文案表达“正在工作”（对齐 DESIGN §8.2 无限循环必须停）。 */
+  /* reduced：不延迟不淡入，旋转保留（唯一工作反馈）。 */
   .cute-spinner {
-    animation: none;
-  }
-  .animate-spin {
-    animation: none;
+    animation: cute-spin var(--loop-spin) linear infinite;
   }
 }
 }

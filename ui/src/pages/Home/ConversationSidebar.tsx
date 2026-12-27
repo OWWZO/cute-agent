@@ -1697,25 +1697,16 @@ const ConversationSidebar = memo(function ConversationSidebar(
                         onClick={() => handleChangeView(view)}
                         {...chromeHoverProps(`nav:${view}`)}
                         className={cn(
-                          "relative flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-ui-caption font-medium transition-colors",
+                          "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-ui-caption font-medium transition-colors",
                           sidebarRowStateClassName({
                             isActive,
                             isHovered: hoveredChromeKey === `nav:${view}`,
-                            selectedOnRow: false,
                           })
                         )}
                         aria-current={isActive ? "page" : undefined}
                       >
-                        {isActive ? (
-                          <motion.span
-                            layoutId={reduce ? undefined : "sidebar-nav-active"}
-                            className="pointer-events-none absolute inset-0 rounded-lg bg-sidebar-selected"
-                            transition={reduce ? { duration: 0 } : SPRING_SOFT}
-                            aria-hidden="true"
-                          />
-                        ) : null}
-                        <Icon className="relative z-[1] h-4 w-4 shrink-0" />
-                        <span className="relative z-[1] min-w-0 truncate">{item.label}</span>
+                        <Icon className="h-4 w-4 shrink-0" />
+                        <span className="min-w-0 truncate">{item.label}</span>
                       </button>
                     );
                   })}
@@ -2012,9 +2003,12 @@ const ConversationSidebar = memo(function ConversationSidebar(
     );
   }
 
-  // 双层接力：外层宽度平滑收放（Home 侧 280↔64），完整栏固定 280px
-  // 靠左裁剪、图标栏固定 64px 原位接管；两层只交叉淡入，不叠位移。
-  // 非激活层 inert + aria-hidden，不抢焦点与点击。
+  // 双层交叉淡入：完整栏固定宽靠左裁剪、图标栏固定 64px，两层
+  // opacity 互换；关（收缩）走 panelClose 一档、开走 slow 一档，
+  // 曲线统一 ease-drawer。动效批次 D 后 Home 外层宽度瞬时到位
+  // （主区不逐帧重排），过渡感只由这层交叉淡入承担；reduced
+  // 下淡入也停，瞬时切换。非激活层 inert + aria-hidden +
+  // pointer-events-none，不抢焦点与点击。
   const layerClassName = (active: boolean) =>
     cn(
       "absolute inset-y-0 left-0 transition-opacity ease-[var(--ease-drawer)] motion-reduce:transition-none",

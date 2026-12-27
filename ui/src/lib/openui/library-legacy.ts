@@ -21,7 +21,7 @@ import {
 import { HtmlView } from "./components/html-view";
 import { Box, Card, Col, Divider, Form, Grid, Row, Spacer } from "./components/layout";
 import { MapMarker, MapView } from "./components/map/map";
-import { Icon, Image, SearchImage } from "./components/media";
+import { Icon, Image, LegacySearchImage as SearchImage } from "./components/media";
 import { svgComponents } from "./components/svg";
 import { Table } from "./components/table";
 import { Badge, Caption, Label, Link, List, ListItem, Markdown, Text, Title } from "./components/text";

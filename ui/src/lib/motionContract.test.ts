@@ -150,8 +150,7 @@ describe("DESIGN 口径与代码一致", () => {
   it("§8 六语义角色/声部分工/月相定位/阶段文案规矩与代码口径一致（批次 E）", () => {
     expect(designMd).toContain("六个语义角色");
     expect(designMd).toContain("运行态声部分工");
-    expect(designMd).toContain("月相等待位");
-    expect(designMd).toContain("resolveRunPresenceActive");
+    expect(designMd).toContain("月相单点规则");
     expect(designMd).toContain("600ms 最小驻留");
     expect(designMd).toContain("角标不翻滚");
   });
