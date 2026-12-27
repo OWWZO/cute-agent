@@ -297,6 +297,7 @@ const CheckBoxGroup = defineComponent({
               className={`iui-check${choice.disabled ? ' is-disabled' : ''}`}
             >
               <input
+                className={variant === 'switch' ? 'iui-switch-input' : undefined}
                 type="checkbox"
                 role={variant === 'switch' ? 'switch' : undefined}
                 name={choice.name}

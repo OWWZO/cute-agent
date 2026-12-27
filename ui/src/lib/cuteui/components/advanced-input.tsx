@@ -153,6 +153,8 @@ const Rating = defineComponent({
                 type="button"
                 role="radio"
                 aria-checked={score === value}
+                aria-label={`${score} 星`}
+                title={`${score} 星`}
                 className={score <= value ? 'is-active' : undefined}
                 onClick={() => on('onChange', { value: score })}
               >

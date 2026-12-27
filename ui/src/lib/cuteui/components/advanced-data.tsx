@@ -143,17 +143,17 @@ function VirtualTableView({
   });
   const columns = props.columns;
   const gridTemplateColumns = columns
-    .map((column) => (column.width ? `${column.width}px` : 'minmax(120px, 1fr)'))
+    .map((column) => (column.width ? `${column.width}px` : 'minmax(72px, 1fr)'))
     .join(' ');
 
   return (
     <div className="cute-virtual-table" style={{ height }}>
-      <div className="cute-virtual-head" style={{ gridTemplateColumns }}>
-        {columns.map((column) => (
-          <span key={column.key}>{column.label}</span>
-        ))}
-      </div>
       <div ref={scroll} className="cute-virtual-scroll">
+        <div className="cute-virtual-head" style={{ gridTemplateColumns }}>
+          {columns.map((column) => (
+            <span key={column.key}>{column.label}</span>
+          ))}
+        </div>
         <div className="cute-virtual-body" style={{ height: virtualizer.getTotalSize() }}>
           {virtualizer.getVirtualItems().map((item) => {
             const row = props.rows[item.index];

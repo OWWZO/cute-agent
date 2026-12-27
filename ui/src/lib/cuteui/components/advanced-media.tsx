@@ -120,6 +120,7 @@ function VideoChaptersView({
 }>) {
   const video = useRef<HTMLVideoElement>(null);
   const [active, setActive] = useState(0);
+  const [failed, setFailed] = useState(false);
   const src = webUrl(props.src);
   const poster = webUrl(props.poster);
   const height = Math.min(640, Math.max(200, props.height ?? 360));
@@ -139,7 +140,7 @@ function VideoChaptersView({
   return (
     <div className="cute-video-chapters">
       {props.title ? <strong>{props.title}</strong> : null}
-      {src ? (
+      {src && !failed ? (
         <video
           ref={video}
           controls
@@ -147,10 +148,13 @@ function VideoChaptersView({
           poster={poster ?? undefined}
           src={src}
           style={{ height }}
+          onError={() => setFailed(true)}
           onTimeUpdate={(event) => update(event.currentTarget.currentTime)}
         />
       ) : (
-        <div className="cute-empty">视频地址不可用</div>
+        <div className="cute-empty" style={{ minHeight: Math.min(height, 180) }}>
+          {failed ? '视频加载失败，可点下方章节重试或检查链接' : '视频地址不可用'}
+        </div>
       )}
       <ol>
         {chapters.map((chapter, index) => (

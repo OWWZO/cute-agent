@@ -1,4 +1,4 @@
-# generated from cuteui@7115b67b9015 — regenerate with pnpm cuteui:build
+# generated from cuteui@17e281e0e6c2 — regenerate with pnpm cuteui:build
 cute-ui 扩展组件索引（核心组件已在系统提示词里）。
 用 get_ui_components 工具按 names / category / query 取完整签名。
 

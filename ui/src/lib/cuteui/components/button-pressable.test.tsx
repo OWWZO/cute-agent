@@ -118,3 +118,63 @@ describe('Pressable radius normalization', () => {
     await view.unmount();
   });
 });
+
+describe('visual audit regressions', () => {
+  it('renders Switch as a true toggle input, distinct from Checkbox', async () => {
+    const view = await mount({
+      tag: 'Switch',
+      props: { label: '自动保存', checked: true },
+      children: [],
+    });
+    const input = view.container.querySelector<HTMLInputElement>('input[role="switch"]');
+    expect(input?.className).toContain('iui-switch-input');
+    expect(input?.checked).toBe(true);
+    await view.unmount();
+  });
+
+  it('gives every Rating star an aria-label', async () => {
+    const view = await mount({
+      tag: 'Rating',
+      props: { value: 3, max: 5, label: '满意度' },
+      children: [],
+    });
+    const stars = [...view.container.querySelectorAll('button[role="radio"]')];
+    expect(stars.map((star) => star.getAttribute('aria-label'))).toEqual([
+      '1 星',
+      '2 星',
+      '3 星',
+      '4 星',
+      '5 星',
+    ]);
+    await view.unmount();
+  });
+
+  it('caps Dots cell size so few columns do not become giant circles', async () => {
+    const view = await mount({
+      tag: 'Dots',
+      props: { values: [0.2, 0.5, 0.9, 0.7, 0.4, 0.8], rows: 2, cols: 3 },
+      children: [],
+    });
+    const dots = view.container.querySelector<HTMLElement>('.cute-dots');
+    expect(dots?.style.gridTemplateColumns).toContain('minmax(0px, 28px)');
+    await view.unmount();
+  });
+
+  it('keeps VirtualTable head inside the scroll area so it cannot overflow the card', async () => {
+    const view = await mount({
+      tag: 'VirtualTable',
+      props: {
+        columns: [
+          { key: 'id', label: '序号', width: 70 },
+          { key: 'name', label: '名称' },
+        ],
+        rows: [{ id: 1, name: '甲' }],
+        height: 240,
+      },
+      children: [],
+    });
+    const head = view.container.querySelector('.cute-virtual-head');
+    expect(head?.closest('.cute-virtual-scroll')).not.toBeNull();
+    await view.unmount();
+  });
+});

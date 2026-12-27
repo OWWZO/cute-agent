@@ -127,6 +127,7 @@ function FunnelView({ props }: { props: z.infer<typeof funnelProps> }) {
     const rows = cleanRows(props.data, [props.categoryKey]);
     const ink = chartInk();
     const first = typeof rows[0]?.[props.dataKey] === "number" ? (rows[0][props.dataKey] as number) : 0;
+    const horizontal = props.orientation === "horizontal";
     return {
       color: chartPalette(),
       textStyle: { color: ink.text },
@@ -135,17 +136,20 @@ function FunnelView({ props }: { props: z.infer<typeof funnelProps> }) {
         {
           type: "funnel",
           orient: props.orientation ?? "vertical",
-          left: "10%",
-          width: "80%",
+          // 标签外置：窄卡里 inside 标签互相重叠、末段被尖端裁断。
+          left: horizontal ? "4%" : "6%",
+          width: horizontal ? "92%" : "52%",
           top: 16,
-          bottom: 16,
+          bottom: horizontal ? 36 : 16,
           sort: "descending",
           gap: 3,
           label: {
             show: true,
-            position: "inside",
-            color: "#fff",
+            position: horizontal ? "bottom" : "right",
+            color: ink.text,
             fontSize: 12,
+            width: 150,
+            overflow: "truncate",
             formatter: (params: { name: string; value: number }) =>
               props.showPercentage && first > 0
                 ? `${params.name} ${params.value} (${Math.round((params.value / first) * 100)}%)`
@@ -195,7 +199,15 @@ function CalendarView({ props }: { props: z.infer<typeof calendarProps> }) {
       .filter((item) => /^\d{4}-\d{2}-\d{2}$/.test(item.date));
     const dates = points.map((item) => item.date).sort();
     const end = dates[dates.length - 1] ?? new Date().toISOString().slice(0, 10);
-    const months = props.range === "6m" ? 6 : 12;
+    const requestedMonths = props.range === "6m" ? 6 : 12;
+    // 数据只覆盖几周时不要硬撑 12 个月空白：范围收缩到数据实际跨度（至少 3 个月）。
+    const firstDate = dates[0] ? new Date(`${dates[0]}T00:00:00`) : null;
+    const spanMonths = firstDate
+      ? (new Date(`${end}T00:00:00`).getFullYear() - firstDate.getFullYear()) * 12 +
+        (new Date(`${end}T00:00:00`).getMonth() - firstDate.getMonth()) +
+        1
+      : requestedMonths;
+    const months = Math.min(requestedMonths, Math.max(3, spanMonths));
     const endDate = new Date(`${end}T00:00:00`);
     const startDate = new Date(endDate);
     startDate.setMonth(startDate.getMonth() - months + 1);

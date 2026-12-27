@@ -238,19 +238,29 @@ export const YouTube = defineComponent({
   name: "YouTube",
   props: z.object({ video: z.string(), title: z.string().optional() }),
   description: "Embedded YouTube video by id or URL. Only a video you know exists.",
-  component: ({ props }) => {
+  component: function YouTubeView({ props }) {
+    const [loaded, setLoaded] = useState(false);
     const m = YT.exec(str(props.video).trim());
     const id = m?.[1] ?? m?.[2];
     if (!id) return null;
+    const title = str(props.title) || "YouTube video";
     return (
       <div className="iui-video">
+        {!loaded ? (
+          <div className="iui-video-placeholder" aria-hidden>
+            <span>{title}</span>
+            <span>YouTube 视频加载中…</span>
+          </div>
+        ) : null}
         <iframe
+          className={loaded ? "is-loaded" : undefined}
           src={`https://www.youtube-nocookie.com/embed/${id}`}
-          title={str(props.title) || "YouTube video"}
+          title={title}
           loading="lazy"
           allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen"
           referrerPolicy="strict-origin-when-cross-origin"
           sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
+          onLoad={() => setLoaded(true)}
         />
       </div>
     );

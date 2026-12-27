@@ -214,12 +214,22 @@
 
 .iui-check { display: inline-flex; align-items: center; gap: 9px; min-height: 28px; color: var(--iui-ink); cursor: pointer; }
 .iui-check > input { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--iui-ink); cursor: pointer; }
+.iui-check:has(.iui-choice-description) { align-items: flex-start; }
+.iui-check:has(.iui-choice-description) > input { margin-top: 3px; }
+/* Switch 是真开关（轨道+滑块），不再和 Checkbox 长一个样 */
+.iui-check > input.iui-switch-input { appearance: none; -webkit-appearance: none; position: relative; width: 40px; height: 24px; border: 0; border-radius: 999px; background: var(--iui-surface-strong); transition: background .18s ease; }
+.iui-check > input.iui-switch-input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 25%); transition: transform .18s ease; }
+.iui-check > input.iui-switch-input:checked { background: var(--iui-success, #34c759); }
+.iui-check > input.iui-switch-input:checked::after { transform: translateX(16px); }
+.iui-check > input.iui-switch-input:disabled { opacity: .55; cursor: not-allowed; }
 .iui-check > span { transition: color .15s; }
 .iui-check.is-done > span { color: var(--iui-muted); text-decoration: line-through; }
 .iui-radio-group { display: flex; flex-direction: column; gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .iui-radio-group > legend { padding: 0; margin-bottom: 10px; }
 .iui-radio-group > div { display: flex; flex-direction: column; gap: 2px; }
 .iui-choice-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.iui-choice-text > span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+.iui-choice-text:has(> span:first-child > svg) > .iui-choice-description { padding-left: 20px; }
 /* Short choices are pills; explanatory choices are quiet cards */
 .iui-radio-pills > div { flex-direction: row; flex-wrap: wrap; gap: var(--iui-control-gap); }
 .iui-radio-cards > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: var(--iui-control-gap); }
@@ -235,6 +245,7 @@
 
 /* Media and data */
 .iui-image { position: relative; display: grid; place-items: center; width: 100%; min-width: 0; overflow: hidden; background: var(--iui-photo-empty); }
+.iui-pressable > .iui-image:only-child { width: 52px; flex: none; }
 .iui-image:not(.is-loaded)::before { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--iui-canvas) 55%, transparent) 50%, transparent 70%) 0 0 / 220% 100%; animation: iui-shimmer 1.4s linear infinite; }
 .iui-image:has(.iui-image-empty)::before { display: none; }
 @keyframes iui-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
@@ -310,8 +321,10 @@
 .iui-math .katex { font-size: 1.12em; }
 .iui-math.is-block .katex-display { margin: 0; }
 
-.iui-video { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--iui-radius-lg); background: black; }
-.iui-video > iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.iui-video { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--iui-radius-lg); background: var(--iui-surface); }
+.iui-video > iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity .25s ease; }
+.iui-video > iframe.is-loaded { opacity: 1; }
+.iui-video-placeholder { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 16px; color: var(--iui-muted); font-size: 13px; text-align: center; }
 
 .iui-flashcard { display: block; width: 100%; min-height: 168px; padding: 0; border: 0; background: none; color: var(--iui-ink); font: inherit; text-align: center; cursor: pointer; perspective: 900px; }
 .iui-flashcard-inner { position: relative; display: grid; width: 100%; height: 100%; min-height: inherit; transition: transform .45s cubic-bezier(.3, .7, .3, 1); transform-style: preserve-3d; }

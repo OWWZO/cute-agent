@@ -372,7 +372,7 @@ function DotsView({
   const list = values ?? [];
   const cells = rowCount * colCount;
   return (
-    <div className="cute-dots" style={{ gridTemplateColumns: `repeat(${colCount}, 1fr)` }} aria-hidden>
+    <div className="cute-dots" style={{ gridTemplateColumns: `repeat(${colCount}, minmax(0, 28px))` }} aria-hidden>
       {Array.from({ length: cells }, (_, index) => {
         const value = Math.max(0, Math.min(1, list[index] ?? ((index * 37) % 100) / 100));
         return (
@@ -381,7 +381,7 @@ function DotsView({
             className="cute-dot"
             style={{
               opacity: 0.25 + value * 0.75,
-              transform: `scale(${0.55 + value * 0.65})`,
+              transform: `scale(${0.55 + value * 0.45})`,
               '--cute-index': index % 12,
             } as CSSProperties}
           />
@@ -660,7 +660,7 @@ const Model3D = defineComponent({
 type GraphNode = { id: string; label: string; group?: string; x?: number; y?: number };
 type GraphEdge = { from: string; to: string; label?: string };
 
-function layoutGraph(nodes: GraphNode[], edges: GraphEdge[]) {
+function layoutGraph(nodes: GraphNode[], edges: GraphEdge[], height: number) {
   const layers = new Map<string, number>();
   const incoming = new Map(nodes.map((node) => [node.id, 0]));
   edges.forEach((edge) => {
@@ -699,7 +699,7 @@ function layoutGraph(nodes: GraphNode[], edges: GraphEdge[]) {
     list.forEach((node, row) => {
       positions.set(node.id, {
         x: node.x ?? 48 + (maxLayer === 0 ? 0 : (layer / maxLayer) * (maxLayer * 200)),
-        y: node.y ?? 48 + ((row + 1) / (list.length + 1)) * (maxRows * 64),
+        y: node.y ?? 24 + ((row + 1) / (list.length + 1)) * Math.max(80, height - 88),
       });
     });
   }
@@ -714,12 +714,12 @@ function GraphViewView({
   edges: GraphEdge[];
   height?: number;
 }>) {
-  const { positions, maxLayer, maxRows } = useMemo(
-    () => layoutGraph(props.nodes, props.edges),
-    [props.nodes, props.edges],
-  );
   const markerId = `cute-graph-${useId().replace(/:/g, '')}`;
-  const height = Math.min(640, Math.max(220, props.height ?? Math.max(260, maxRows * 78)));
+  const height = Math.min(640, Math.max(220, props.height ?? 300));
+  const { positions, maxLayer } = useMemo(
+    () => layoutGraph(props.nodes, props.edges, height),
+    [props.nodes, props.edges, height],
+  );
   const width = Math.max(360, maxLayer * 220 + 220);
   return (
     <div className="cute-graph">
@@ -746,7 +746,7 @@ function GraphViewView({
                 markerEnd={`url(#${markerId})`}
               />
               {edge.label ? (
-                <text x={mid} y={(y1 + y2) / 2 - 6} textAnchor="middle" className="cute-graph-edge-label">
+                <text x={mid} y={(y1 + y2) / 2 + (index % 2 === 0 ? -8 : 16)} textAnchor="middle" className="cute-graph-edge-label">
                   {edge.label}
                 </text>
               ) : null}

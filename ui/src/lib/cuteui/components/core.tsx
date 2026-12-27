@@ -427,8 +427,9 @@ const Switch = defineComponent({
   props: z.object({ checked: z.boolean().optional(), label: z.string().optional() }),
   events: ['onChange'],
   component: ({ props, on }) => (
-    <label className="iui-check">
+    <label className="iui-check iui-switch">
       <input
+        className="iui-switch-input"
         type="checkbox"
         role="switch"
         checked={props.checked === true}
