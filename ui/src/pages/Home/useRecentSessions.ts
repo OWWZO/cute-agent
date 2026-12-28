@@ -17,6 +17,50 @@ const SEARCH_RESULT_LIMIT = 100;
 const SEARCH_DEBOUNCE_MS = 220;
 const INDEX_REFRESH_DEBOUNCE_MS = 300;
 
+/**
+ * 刷新结果与旧列表逐项浅比较：字段没变的会话复用旧对象引用，
+ * 整表没变时直接返回旧数组。服务端整页替换原本每次刷新都换掉
+ * 全部对象引用，侧栏行 memo 与分组 memo 全部失效、整表重渲染；
+ * 复用后切换后的索引刷新与本地 upsert 合并成一次近乎无-op 的
+ * 状态更新，只有真正变化的行才重渲染。
+ */
+export function reuseStableSessionObjects(
+  previous: ConversationSessionItem[],
+  next: ConversationSessionItem[]
+): ConversationSessionItem[] {
+  const previousById = new Map(
+    previous.map((session) => [session.sessionId, session])
+  );
+  let allReused = previous.length === next.length;
+  const reused = next.map((session, index) => {
+    const candidate = previousById.get(session.sessionId);
+    if (!candidate) {
+      allReused = false;
+      return session;
+    }
+    const keys = new Set([
+      ...Object.keys(candidate),
+      ...Object.keys(session),
+    ]);
+    for (const key of keys) {
+      if (
+        !Object.is(
+          (candidate as unknown as Record<string, unknown>)[key],
+          (session as unknown as Record<string, unknown>)[key]
+        )
+      ) {
+        allReused = false;
+        return session;
+      }
+    }
+    if (previous[index] !== candidate) {
+      allReused = false;
+    }
+    return candidate;
+  });
+  return allReused ? previous : reused;
+}
+
 export function useRecentSessions() {
   const [recentSessions, setRecentSessions] = useState<ConversationSessionItem[]>(
     []
@@ -64,7 +108,12 @@ export function useRecentSessions() {
     }
     const requestVersion = ++requestVersionRef.current;
     requestInFlightRef.current = true;
-    setRecentSessionsLoading(true);
+    // 已有列表时后台刷新静默进行：loading 开/关各触发一次侧栏
+    // 重渲染，切换后 300ms 的索引刷新不该再掀两帧。空列表首载
+    // 仍显示骨架。
+    if (sessionsRef.current.length === 0) {
+      setRecentSessionsLoading(true);
+    }
     setRecentSessionsLoadingMore(false);
     // 刷新保留已加载深度：已分页加载的长列表只取第一页会截断、
     // 总高度塌缩、滚动位置被钳制瞬移。按已加载条数请求，
@@ -97,7 +146,10 @@ export function useRecentSessions() {
                 (session) => !pageIds.has(session.sessionId)
               )
             : [];
-        const nextSessions = [...pageSessions, ...retainedTail];
+        const nextSessions = reuseStableSessionObjects(
+          sessionsRef.current,
+          [...pageSessions, ...retainedTail]
+        );
         applySessionPage(page, nextSessions);
         setRecentSessionsError(null);
         return nextSessions;
@@ -339,8 +391,17 @@ export function useRecentSessions() {
       if (indexRefreshTimerRef.current) {
         return;
       }
-      indexRefreshTimerRef.current = setTimeout(() => {
+      const runIndexRefresh = () => {
         indexRefreshTimerRef.current = null;
+        // 已有刷新在途时不并行再发：等它结束合并成尾随一次，
+        // 切换触发的 upsert 与索引刷新不叠成多次列表更新。
+        if (requestInFlightRef.current) {
+          indexRefreshTimerRef.current = setTimeout(
+            runIndexRefresh,
+            INDEX_REFRESH_DEBOUNCE_MS
+          );
+          return;
+        }
         void refreshRecentSessions();
         const activeQuery = activeSearchQueryRef.current;
         if (activeQuery) {
@@ -351,7 +412,11 @@ export function useRecentSessions() {
           }
           scheduleSearch(activeQuery);
         }
-      }, INDEX_REFRESH_DEBOUNCE_MS);
+      };
+      indexRefreshTimerRef.current = setTimeout(
+        runIndexRefresh,
+        INDEX_REFRESH_DEBOUNCE_MS
+      );
     });
   }, [refreshRecentSessions, scheduleSearch]);
 
