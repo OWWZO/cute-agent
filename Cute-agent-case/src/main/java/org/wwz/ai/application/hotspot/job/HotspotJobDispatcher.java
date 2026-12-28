@@ -129,7 +129,8 @@ public class HotspotJobDispatcher {
     }
 
     private Duration backoff(int attempts) {
-        long seconds = Math.min(3600L, 5L * (1L << Math.min(attempts, 10)));
+        // 退避须跨过上游恢复窗口（回执未知 30 分钟放行、LLM 暂停）：30/60/120/240 秒递增。
+        long seconds = Math.min(1800L, 30L * (1L << Math.min(Math.max(0, attempts - 1), 6)));
         return Duration.ofSeconds(seconds);
     }
 

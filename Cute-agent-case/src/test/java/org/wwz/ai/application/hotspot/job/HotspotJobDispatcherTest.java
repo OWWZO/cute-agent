@@ -55,8 +55,15 @@ public class HotspotJobDispatcherTest {
         doThrow(new IllegalStateException("boom")).when(handler).handle(job);
         HotspotJobDispatcher dispatcher = new HotspotJobDispatcher(queue, List.of(handler));
 
+        Instant before = Instant.now();
         Assert.assertTrue(dispatcher.dispatchOnce("worker-1", Duration.ofSeconds(30)));
-        verify(queue).fail(eq(2L), eq("worker-1"), eq(1), eq(5), eq("boom"), any(Instant.class));
+        org.mockito.ArgumentCaptor<Instant> availableAt =
+                org.mockito.ArgumentCaptor.forClass(Instant.class);
+        verify(queue).fail(eq(2L), eq("worker-1"), eq(1), eq(5), eq("boom"),
+                availableAt.capture());
+        // 首次退避约 30 秒，须跨过上游短暂抖动而非十秒级连撞。
+        Assert.assertFalse(availableAt.getValue().isBefore(before.plusSeconds(25)));
+        Assert.assertFalse(availableAt.getValue().isAfter(before.plusSeconds(40)));
         verify(queue, never()).succeed(2L, "worker-1", 1);
     }
 

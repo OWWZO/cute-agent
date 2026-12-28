@@ -227,7 +227,8 @@ public class HotspotContentRepositoryAdapter
                                            Instant queuedStaleBefore, int limit) {
         return jdbc.queryForList("""
                 SELECT a.id FROM hotspot_article a
-                WHERE a.processing_state = 'new'
+                WHERE (a.processing_state = 'new'
+                  OR (a.processing_state = 'failed' AND a.processing_attempts < 12))
                   AND a.created_at < ?
                   AND (a.processing_retry_at IS NULL OR a.processing_retry_at <= ?)
                   AND (a.processing_queued_at IS NULL OR a.processing_queued_at < ?)
