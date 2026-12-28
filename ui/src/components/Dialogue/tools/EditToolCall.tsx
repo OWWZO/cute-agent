@@ -247,6 +247,7 @@ export const EditToolCall = memo(function EditToolCall({
               </span>
             ) : undefined
           }
+          chipAlign="trailing"
           chipNode={
             !totalStats ? undefined : (
               <ToolDiffCount added={totalStats.added} removed={totalStats.removed} />
@@ -325,6 +326,7 @@ export const EditToolCall = memo(function EditToolCall({
       }
       statusTitle={isError && errorText ? errorText : undefined}
       animateSummary={status === "running"}
+      chipAlign="trailing"
       chipNode={chipNode}
       open={open}
       expandable={expandable}
@@ -427,6 +429,7 @@ const EditFileSubCard = memo(function EditFileSubCard({
       name={kindLabel}
       arg=""
       argNode={<ToolFileChip path={file.path} onOpen={onOpen} />}
+      chipAlign="trailing"
       chipNode={<ToolDiffCount added={file.added} removed={file.removed} />}
       open={open}
       expandable={expandable}

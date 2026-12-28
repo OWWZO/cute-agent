@@ -8,7 +8,7 @@ import {
   type MouseEventHandler,
   type ReactNode,
 } from "react";
-import { BrainIcon, ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   Collapsible,
@@ -25,9 +25,9 @@ type ThinkingBlockProps = {
   streaming?: boolean;
   foldable?: boolean;
   label?: string;
-  /** 已格式化好的时长文本（如 `0.1s`），原样展示。`durationMs` 优先于它。 */
+  /** 已格式化好的时长文本（如 `0.1s`），展示时换算成中文一位小数。`durationMs` 优先于它。 */
   durationLabel?: string;
-  /** 毫秒数：组件内拼成「持续了 X 秒」，与 ZCode 的 `chat.reasoning.durationSeconds` 同义。 */
+  /** 毫秒数：组件内拼成一位小数「0.9 秒」右对齐（王 2026-12-28 纯文本定版）。 */
   durationMs?: number;
   /** 标题行右侧额外控件（如版本切换），点击不触发折叠 */
   headerExtra?: ReactNode;
@@ -202,23 +202,22 @@ export function resolveStreamingSummary(text: string): string | undefined {
  * 时长文案：数字在调用处统一换算成整秒；这里只处理已格式化文本和结束态兜底。
  */
 function resolveDurationText(
-  durationLabel: string | undefined,
-  streaming: boolean
+  durationLabel: string | undefined
 ): string | undefined {
-  if (durationLabel) {
-    return durationLabel;
+  if (!durationLabel) {
+    return undefined;
   }
-  if (!streaming) {
-    return "持续了几秒";
-  }
-  return undefined;
+  const seconds = /^(\d+(?:\.\d+)?)s$/.exec(durationLabel.trim());
+  return seconds
+    ? `${Math.max(0.1, Number(seconds[1])).toFixed(1)} 秒`
+    : durationLabel;
 }
 
 export const ThinkingBlock = memo(function ThinkingBlock({
   text,
   streaming = false,
   foldable = true,
-  label = "思考",
+  label,
   durationLabel,
   durationMs,
   headerExtra,
@@ -389,16 +388,17 @@ export const ThinkingBlock = memo(function ThinkingBlock({
   };
 
   const durationText = useMemo(() => {
-    const seconds =
+    if (
       typeof durationMs === "number" &&
       Number.isFinite(durationMs) &&
-      durationMs >= 0
-        ? Math.max(1, Math.ceil(durationMs / 1000))
-        : undefined;
-    return seconds === undefined
-      ? resolveDurationText(durationLabel, streaming)
-      : `持续了 ${seconds} 秒`;
-  }, [durationMs, durationLabel, streaming]);
+      durationMs > 0
+    ) {
+      return `${Math.max(0.1, durationMs / 1000).toFixed(1)} 秒`;
+    }
+    return resolveDurationText(durationLabel);
+  }, [durationMs, durationLabel]);
+  // 纯文本定版：流式「思考中」、终态「思考了」，调用方显式 label 优先。
+  const displayLabel = label ?? (streaming ? "思考中" : "思考了");
   const streamingSummary = useMemo(
     () => (!open && streaming ? resolveStreamingSummary(text) : undefined),
     [open, streaming, text]
@@ -412,22 +412,16 @@ export const ThinkingBlock = memo(function ThinkingBlock({
     return (
       <div className={cn("cute-thinking", className)}>
         <div className="cute-thinking-trigger" aria-hidden>
-          <BrainIcon className="cute-thinking-brain size-4 shrink-0" />
           <span
             className={cn(
               "cute-thinking-label",
               streaming && "thinking-shimmer"
             )}
           >
-            {label}
+            {displayLabel}
           </span>
           {durationText ? (
-            <>
-              <span className="cute-thinking-dot" aria-hidden>
-                ·
-              </span>
-              <span className="cute-thinking-duration">{durationText}</span>
-            </>
+            <span className="cute-thinking-duration">{durationText}</span>
           ) : null}
         </div>
         <div className="cute-thinking-indent">
@@ -455,23 +449,14 @@ export const ThinkingBlock = memo(function ThinkingBlock({
             aria-expanded={open}
             aria-label={open ? "折叠思考" : "展开思考"}
           >
-            <BrainIcon className="cute-thinking-brain size-4 shrink-0" />
             <span
               className={cn(
                 "cute-thinking-label",
                 streaming && open && "thinking-shimmer"
               )}
             >
-              {label}
+              {displayLabel}
             </span>
-            {durationText ? (
-              <>
-                <span className="cute-thinking-dot" aria-hidden>
-                  ·
-                </span>
-                <span className="cute-thinking-duration">{durationText}</span>
-              </>
-            ) : null}
             {streamingSummary ? (
               <span
                 className="cute-thinking-summary"
@@ -488,6 +473,9 @@ export const ThinkingBlock = memo(function ThinkingBlock({
               >
                 {headerExtra}
               </span>
+            ) : null}
+            {durationText ? (
+              <span className="cute-thinking-duration">{durationText}</span>
             ) : null}
             <ChevronRightIcon
               className={cn(

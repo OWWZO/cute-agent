@@ -24,7 +24,7 @@ function formatDuration(seconds?: number): string {
   ) {
     return "";
   }
-  return `${seconds.toFixed(1)}s`;
+  return `${Math.max(0.1, seconds).toFixed(1)} 秒`;
 }
 
 function domainFromUrl(url?: string): string {

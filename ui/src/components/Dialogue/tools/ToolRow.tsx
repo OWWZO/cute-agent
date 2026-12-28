@@ -1,22 +1,49 @@
 import {
+  createContext,
+  useContext,
   useEffect,
   useRef,
   useState,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import {
-  CheckIcon,
-  ChevronRightIcon,
-  CirclePauseIcon,
-  MinusIcon,
-} from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
+import { formatToolDuration } from "./toolMeta";
 import { cn } from "@/lib/utils";
 import { usePinScrollOnToggle } from "@/hooks/usePinScrollOnToggle";
 import { QueuedSummaryContent } from "./QueuedSummaryContent";
 import { ToolFailureTip } from "./ToolFailureTip";
 
 export type ToolRowStackPosition = "single" | "first" | "middle" | "last";
+
+/**
+ * 每步耗时统一供给（王 2026-12-28 定版）：ToolCallView 把
+ * model.durationMs 放进 context，最外层 ToolRow 认领后在行尾
+ * 右对齐渲染「约 0.9 秒」；嵌套子行（浏览器步骤、多文件子卡）
+ * 不重复认领。已有 trailing 的行（终端退出码、服务端实测耗时）
+ * 优先用自己的 trailing，不双显。
+ */
+type ToolRowDurationSlot = {
+  durationMs?: number;
+  claimedBy: object | null;
+};
+const ToolRowDurationContext = createContext<ToolRowDurationSlot | null>(null);
+
+export function ToolRowDurationProvider({
+  durationMs,
+  children,
+}: {
+  durationMs?: number;
+  children: ReactNode;
+}) {
+  const slotRef = useRef<ToolRowDurationSlot>({ durationMs, claimedBy: null });
+  slotRef.current.durationMs = durationMs;
+  return (
+    <ToolRowDurationContext.Provider value={slotRef.current}>
+      {children}
+    </ToolRowDurationContext.Provider>
+  );
+}
 
 /** 工具类别 → 专属运行动效（语义动画：看图形就知道在干什么）。 */
 export type ToolMotionKind =
@@ -50,58 +77,16 @@ export type ToolRowStatus =
 /**
  * 失败 / 停止时追加在摘要行尾的状态词。
  *
- * Apple 化后状态三重编码（形状 + 颜色 + 人话词，见 ToolStatusMark）：
- * 等待确认 / 失败 / 停止带词，运行中与成功只给形状标记；
+ * 纯文本对齐（王 2026-12-28）：不再渲染工具图标与行尾状态标记，
+ * 等待批准 / 失败 / 停止只留人话词，失败整行文字染红；
  * 失败词悬停仍弹出富提示卡展示报错原文。
  */
 const STATUS_WORD: Partial<Record<ToolRowStatus, string>> = {
-  approval: "等待确认",
+  approval: "等待批准",
   error: "执行失败",
   suspended: "已停止",
   unknown: "结果未知",
 };
-
-const STATUS_LABEL: Record<ToolRowStatus, string> = {
-  running: "运行中",
-  approval: "等待确认",
-  ok: "已完成",
-  error: "执行失败",
-  suspended: "已停止",
-  unknown: "结果未知",
-};
-
-/**
- * 状态形状标记：运行中蓝点脉冲 / 等待确认橙色暂停 / 成功绿勾 /
- * 失败红点 / 停止灰减号。失败降噪后只留一个红点 + 灰字状态词，
- * 不再整行红底 + 红三角（连续失败时整屏红，真正的错误反而看不见）。
- */
-function ToolStatusMark({ status }: { status: ToolRowStatus }) {
-  const label = STATUS_LABEL[status];
-  if (status === "running" || status === "error") {
-    return (
-      <span
-        className={`cute-tool-row-mark is-${status}`}
-        role="img"
-        aria-label={label}
-      />
-    );
-  }
-  const Icon =
-    status === "approval"
-      ? CirclePauseIcon
-      : status === "ok"
-        ? CheckIcon
-        : MinusIcon;
-  return (
-    <span
-      className={`cute-tool-row-mark is-${status}`}
-      role="img"
-      aria-label={label}
-    >
-      <Icon aria-hidden />
-    </span>
-  );
-}
 
 /**
  * 收起详情时的延迟卸载窗口（对齐 ZCode `ToolLayout.TOOL_CONTENT_COLLAPSE_UNMOUNT_DELAY_MS`）。
@@ -112,6 +97,10 @@ const TOOL_CONTENT_COLLAPSE_UNMOUNT_DELAY_MS = 300;
 
 type ToolRowProps = {
   status: ToolRowStatus;
+  /**
+   * 工具图标：2026-12-28 王定版步骤行纯文本对齐，中心化不再渲染；
+   * prop 保留兼容各工具卡传参，渲染层忽略。
+   */
   icon?: ReactNode;
   /** 类别标签（ZCode `kindLabel`）：Read / Edit / MCP … */
   name: string;
@@ -156,6 +145,8 @@ type ToolRowProps = {
   stacked?: boolean;
   stackPosition?: ToolRowStackPosition;
   trailing?: ReactNode;
+  /** chip 贴右与耗时同列（diff +A/-B）；缺省跟在主文本后。 */
+  chipAlign?: "inline" | "trailing";
   children?: ReactNode;
   onToggle?: () => void;
   /**
@@ -169,7 +160,6 @@ type ToolRowProps = {
 
 export function ToolRow({
   status,
-  icon,
   name,
   kindDetail,
   arg = "",
@@ -185,6 +175,7 @@ export function ToolRow({
   stacked = false,
   stackPosition = "single",
   trailing,
+  chipAlign = "inline",
   children,
   onToggle,
   onOpenWorkspace,
@@ -251,6 +242,29 @@ export function ToolRow({
   };
 
   const statusWord = STATUS_WORD[status];
+  const durationSlot = useContext(ToolRowDurationContext);
+  const [claimToken] = useState(() => ({}));
+  const claimedDuration =
+    durationSlot !== null &&
+    (durationSlot.claimedBy === null || durationSlot.claimedBy === claimToken);
+  if (claimedDuration && durationSlot) {
+    durationSlot.claimedBy = claimToken;
+  }
+  useEffect(
+    () => () => {
+      if (durationSlot && durationSlot.claimedBy === claimToken) {
+        durationSlot.claimedBy = null;
+      }
+    },
+    [durationSlot, claimToken]
+  );
+  const contextDuration =
+    claimedDuration && !trailing
+      ? formatToolDuration(durationSlot?.durationMs, true)
+      : "";
+  const trailingContent = trailing ?? (contextDuration || undefined);
+  const trailingChip =
+    chipAlign === "trailing" ? (chipNode ?? (chip || undefined)) : undefined;
 
   return (
     <div
@@ -283,16 +297,14 @@ export function ToolRow({
             onClick={handleHeadClick}
           >
             <ToolRowHeadContent
-              icon={icon}
               name={name}
               kindDetail={kindDetail}
               arg={arg}
               argNode={argNode}
               separator={separator}
               secondary={secondary}
-              chip={chip}
-              chipNode={chipNode}
-              status={status}
+              chip={chipAlign === "trailing" ? "" : chip}
+              chipNode={chipAlign === "trailing" ? undefined : chipNode}
               statusWord={statusWord}
               statusTitle={statusTitle}
               animateSummary={animateSummary}
@@ -320,16 +332,14 @@ export function ToolRow({
             }
           >
             <ToolRowHeadContent
-              icon={icon}
               name={name}
               kindDetail={kindDetail}
               arg={arg}
               argNode={argNode}
               separator={separator}
               secondary={secondary}
-              chip={chip}
-              chipNode={chipNode}
-              status={status}
+              chip={chipAlign === "trailing" ? "" : chip}
+              chipNode={chipAlign === "trailing" ? undefined : chipNode}
               statusWord={statusWord}
               statusTitle={statusTitle}
               animateSummary={animateSummary}
@@ -354,8 +364,11 @@ export function ToolRow({
             />
           </button>
         ) : null}
-        {trailing ? (
-          <span className="cute-tool-row-trailing">{trailing}</span>
+        {trailingChip || trailingContent ? (
+          <span className="cute-tool-row-trailing">
+            {trailingChip}
+            {trailingContent ? <span>{trailingContent}</span> : null}
+          </span>
         ) : null}
       </div>
       <div
@@ -373,11 +386,10 @@ export function ToolRow({
 }
 
 /**
- * 行头内容，顺序与 ZCode `ToolSummaryRow` 一致：
- * 图标 → 类别标签 → 主文本 → 次级文本 → 变更计数 → 状态词 → 尾部动作。
+ * 行头内容（纯文本）：类别标签 → 主文本 → 次级文本 → 变更计数 → 状态词；
+ * diff 计数可经 chipAlign="trailing" 贴右与耗时同列。
  */
 function ToolRowHeadContent({
-  icon,
   name,
   kindDetail,
   arg,
@@ -386,13 +398,11 @@ function ToolRowHeadContent({
   secondary,
   chip,
   chipNode,
-  status,
   statusWord,
   statusTitle,
   animateSummary,
   open,
 }: {
-  icon?: ReactNode;
   name: string;
   kindDetail?: ReactNode;
   arg: string;
@@ -401,7 +411,6 @@ function ToolRowHeadContent({
   secondary?: ReactNode;
   chip: string;
   chipNode?: ReactNode;
-  status: ToolRowStatus;
   statusWord?: string;
   statusTitle?: string;
   animateSummary: boolean;
@@ -412,7 +421,6 @@ function ToolRowHeadContent({
 
   return (
     <>
-      {icon ? <span className="cute-tool-row-glyph">{icon}</span> : null}
       {name ? <span className="cute-tool-row-name">{name}</span> : null}
       {kindDetail ? (
         <span className="cute-tool-row-kind-detail">{kindDetail}</span>
@@ -428,7 +436,6 @@ function ToolRowHeadContent({
       />
       {secondary}
       {chipNode ?? (chip ? <span className="cute-tool-row-chip">{chip}</span> : null)}
-      <ToolStatusMark status={status} />
       {statusWord ? (
         statusTitle ? (
           <ToolFailureTip label={statusWord} text={statusTitle} />

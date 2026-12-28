@@ -16,7 +16,7 @@ describe("ThinkingBlock", () => {
 
     expect(html).toContain('data-open="true"');
     expect(html).toContain('aria-expanded="true"');
-    expect(html).toContain(">思考<");
+    expect(html).toContain(">思考中<");
     expect(html).toContain("cute-thinking-live");
     expect(html).not.toContain("cute-thinking-teaser");
   });
@@ -28,7 +28,7 @@ describe("ThinkingBlock", () => {
 
     expect(html).toContain('data-open="false"');
     expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain(">思考<");
+    expect(html).toContain(">思考了<");
     expect(html).not.toContain("cute-thinking-live");
     expect(html).not.toContain("cute-thinking-teaser");
     expect(html).not.toContain("完整思考内容");
@@ -53,25 +53,27 @@ describe("ThinkingBlock", () => {
     expect(html).toContain('aria-label="展开思考"');
   });
 
-  it("渲染大脑图标（对齐 ZCode BrainIcon）", () => {
+  it("纯文本定版：不渲染大脑图标", () => {
     const html = renderToStaticMarkup(<ThinkingBlock text="内容" />);
 
-    expect(html).toContain("lucide-brain");
+    expect(html).not.toContain("lucide-brain");
+    expect(html).toContain(">思考了<");
   });
 
-  it("传入 durationMs 时拼成「持续了 X 秒」", () => {
+  it("传入 durationMs 时拼成一位小数「X.X 秒」", () => {
     const html = renderToStaticMarkup(
       <ThinkingBlock text="内容" durationMs={5_400} />
     );
 
-    expect(html).toContain("持续了 6 秒");
+    expect(html).toContain("5.4 秒");
     expect(html).toContain("cute-thinking-duration");
   });
 
-  it("无时长且已结束时显示「持续了几秒」", () => {
+  it("无时长且已结束时不编时长", () => {
     const html = renderToStaticMarkup(<ThinkingBlock text="内容" />);
 
-    expect(html).toContain("持续了几秒");
+    expect(html).not.toContain("持续了几秒");
+    expect(html).not.toContain("cute-thinking-duration");
   });
 
   it("durationMs 优先于 durationLabel", () => {
@@ -79,7 +81,7 @@ describe("ThinkingBlock", () => {
       <ThinkingBlock text="内容" durationMs={3_000} durationLabel="0.1s" />
     );
 
-    expect(html).toContain("持续了 3 秒");
+    expect(html).toContain("3.0 秒");
     expect(html).not.toContain("0.1s");
   });
 

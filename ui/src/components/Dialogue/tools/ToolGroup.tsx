@@ -7,6 +7,7 @@ import { useToolCardOpen } from "./useToolCardOpen";
 export function ToolGroup({
   title,
   count,
+  failureCount = 0,
   defaultOpen = true,
   storageKey,
   children,
@@ -19,6 +20,8 @@ export function ToolGroup({
   title: string;
   /** 仅用于无障碍标签。 */
   count: number;
+  /** 组内失败步数；>0 时标题右侧红字「N 次中 M 次失败」（王 2026-12-28）。 */
+  failureCount?: number;
   defaultOpen?: boolean;
   /** 稳定组身份；传入后折叠态跨重挂载保留。 */
   storageKey?: string;
@@ -51,13 +54,18 @@ export function ToolGroup({
         type="button"
         className="cute-tool-group-head"
         aria-expanded={open}
-        aria-label={`${title}（${count} 个工具）`}
+        aria-label={`${title}（${count} 个工具${failureCount > 0 ? `，${failureCount} 次失败` : ""}）`}
         onClick={() => {
           pinScroll({ expanding: !open });
           setOpen((v) => !v);
         }}
       >
         <span className="cute-tool-group-title">{title}</span>
+        {failureCount > 0 ? (
+          <span className="cute-tool-group-failures">
+            {count} 次中 {failureCount} 次失败
+          </span>
+        ) : null}
         <ChevronRightIcon className="cute-tool-group-chevron size-3.5" />
       </button>
       <div

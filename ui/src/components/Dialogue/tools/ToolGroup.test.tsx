@@ -43,6 +43,20 @@ describe("ToolGroup", () => {
     expect(html).not.toContain("lucide-list");
   });
 
+  it("有失败时标题右侧红字聚合「N 次中 M 次失败」", () => {
+    const html = renderToStaticMarkup(
+      createElement(ToolGroup, {
+        title: "执行了 5 个步骤",
+        count: 5,
+        failureCount: 2,
+        defaultOpen: false,
+        children: createElement("span", null, "child")
+      })
+    );
+    expect(html).toContain("5 次中 2 次失败");
+    expect(html).toContain("cute-tool-group-failures");
+  });
+
   it("收起时不挂载 children", () => {
     const html = renderToStaticMarkup(
       createElement(ToolGroup, {

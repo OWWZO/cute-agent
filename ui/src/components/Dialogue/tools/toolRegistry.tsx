@@ -29,7 +29,7 @@ import { TableToolCall } from "./TableToolCall";
 import { TerminalToolCall } from "./TerminalToolCall";
 import { TodoToolCall } from "./TodoToolCall";
 import type { OpenToolPreviewHandler } from "./toolPreviewSource";
-import type { ToolRowStackPosition } from "./ToolRow";
+import { ToolRowDurationProvider, type ToolRowStackPosition } from "./ToolRow";
 import { useToolEntranceAnimation } from "./useToolEntranceAnimation";
 import { WebFetchToolCall } from "./WebFetchToolCall";
 import { WebSearchToolCall } from "./WebSearchToolCall";
@@ -208,7 +208,9 @@ export function ToolCallView(props: ToolCallViewProps) {
       className="w-full"
       data-cute-tool-stream-animate={shouldAnimateEntrance ? "true" : undefined}
     >
-      {content}
+      <ToolRowDurationProvider durationMs={props.model.durationMs}>
+        {content}
+      </ToolRowDurationProvider>
     </div>
   );
 }

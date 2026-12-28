@@ -128,8 +128,8 @@
   background: transparent;
   cursor: pointer;
   color: var(--apple-label-2);
-  /* disclosure 必须可发现（HIG）：常显 45%，hover / 聚焦 / 展开时全显 */
-  opacity: 0.45;
+  /* 纯文本定版（王 2026-12-28）：箭头默认隐藏，hover / 聚焦 / 展开时显 */
+  opacity: 0;
   transition:
     opacity var(--duration-base) var(--ease-out),
     transform var(--duration-press) var(--ease-out);
@@ -141,29 +141,25 @@
   opacity: 1;
 }
 
-/* 行尾尾随信息（web_search 耗时）：贴右、表格数字防抖（master 合并迁入） */
+/* 行尾右列（diff 计数 + 每步耗时）：贴右、表格数字防抖 */
 .cute-tool-row-trailing {
   margin-left: auto;
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   color: var(--apple-label-3);
   font-size: var(--text-ui-caption);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-/* web_search 行的展开箭头常显：结果列表是主要内容，入口必须可发现 */
-.cute-tool-row[data-tool-kind="web_search"] .cute-tool-row-toggle {
-  opacity: 1;
-}
-
-/* 摘要行不再铺底色、也不再提亮文字：ZCode 的 trigger 只有 `transition-colors`，
-   没有任何 hover 色变，悬停反馈完全交给箭头浮出。 */
-.cute-tool-row-glyph {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  color: var(--apple-label-2);
+/* 失败行整行文字染红（纯文本定版，不再红点 + 灰字） */
+.cute-tool-row.is-error .cute-tool-row-name,
+.cute-tool-row.is-error .cute-tool-row-arg,
+.cute-tool-row.is-error .cute-tool-row-kind-detail,
+.cute-tool-row.is-error .cute-tool-row-status {
+  color: var(--apple-danger);
 }
 
 /* 按压即时反馈（pointer-down）+ 键盘焦点环：行头 / 箭头 / 组头共用 */
@@ -184,8 +180,7 @@
   transition: transform var(--duration-dropdown) var(--ease-spring);
 }
 
-/* ZCode 图标是 size-4（16px）；JSX 里写死 size-3.5，这里统一抬到 16px */
-.cute-tool-row-glyph svg,
+/* 展开箭头 size-4（16px） */
 .cute-tool-row-toggle svg {
   width: 16px;
   height: 16px;
@@ -467,102 +462,8 @@
   color: var(--apple-label-2);
 }
 
-/* 失败 / 停止状态词（ZCode `ToolLayout` 的 statusWordNode）：
-   只在失败时出现，虚线下划线 + cursor:help 提示可悬停看报错原文。
-   颜色**继承摘要行**（最浅一档），不做红/绿着色 —— ZCode 原版同样不染色。 */
-/* 状态形状标记：形状先行，颜色第二信号；成功勾弱显不抢正文 */
-.cute-tool-row-mark {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-}
-
-.cute-tool-row-mark svg {
-  width: 14px;
-  height: 14px;
-}
-
-.cute-tool-row-mark.is-running {
-  /* 标记槽固定 16px：运行圆点居中在槽内，四态切换文字不抖 */
-  position: relative;
-  width: 16px;
-  height: 16px;
-  margin: 0;
-}
-
-.cute-tool-row-mark.is-running::after {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-full);
-  background: var(--apple-accent);
-  animation: cute-tool-mark-pulse var(--loop-beat) var(--ease-out) infinite;
-}
-
-.cute-tool-row-mark.is-ok,
-.cute-tool-row-mark.is-error,
-.cute-tool-row-mark.is-approval,
-.cute-tool-row-mark.is-suspended {
-  animation: cute-tool-mark-in var(--duration-fast) var(--ease-spring);
-}
-
-@keyframes cute-tool-mark-in {
-  from {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cute-tool-row-mark.is-ok,
-  .cute-tool-row-mark.is-error,
-  .cute-tool-row-mark.is-approval,
-  .cute-tool-row-mark.is-suspended,
-  .cute-tool-row-mark.is-running::after {
-    animation: none;
-  }
-}
-
-.cute-tool-row-mark.is-approval {
-  color: var(--apple-warning);
-}
-
-.cute-tool-row-mark.is-ok {
-  color: color-mix(in srgb, var(--apple-success) 72%, transparent);
-}
-
-/* 失败红点：与运行蓝点同尺寸同位，只换颜色，不脉冲。 */
-.cute-tool-row-mark.is-error::after {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-full);
-  background: var(--apple-danger);
-}
-
-.cute-tool-row-mark.is-suspended {
-  color: var(--apple-label-3);
-}
-
-@keyframes cute-tool-mark-pulse {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.45;
-    transform: scale(0.82);
-  }
-}
-
+/* 失败 / 停止状态词：虚线下划线 + cursor:help 提示可悬停看报错原文；
+   失败时随整行染红（见 .is-error 规则）。 */
 .cute-tool-row-status {
   display: inline-flex;
   align-items: center;
@@ -1277,11 +1178,20 @@
   flex: none;
 }
 
-/* 箭头紧跟尾部文字（不加 margin-left:auto），默认隐形 —— 与 .cute-tool-row-toggle 同规格 */
+/* 组内失败聚合：标题右侧红字 */
+.cute-tool-group-failures {
+  margin-left: var(--space-2);
+  color: var(--apple-danger);
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 箭头紧跟尾部文字，默认隐藏，hover / 聚焦 / 展开时显（纯文本定版） */
 .cute-tool-group-chevron {
   color: var(--apple-label-2);
   flex: none;
-  opacity: 0.45;
+  opacity: 0;
   transition:
     transform var(--duration-dropdown) var(--ease-spring),
     opacity var(--duration-base) var(--ease-out);
@@ -1336,8 +1246,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   /* gentle：只去位移/循环，保留 --duration-reduced opacity 状态反馈 */
-  .cute-tool-row-status,
-  .cute-tool-row-mark.is-running {
+  .cute-tool-row-status {
     animation: none;
   }
 
@@ -1372,41 +1281,8 @@
 }
 }
 
-/* P1 工具专属语义动效：仅运行中、只动图标（transform/opacity），
-   每类图形变化对应真实行为；完成即停，不抢注意力。 */
-.cute-tool-row.is-running .cute-tool-row-glyph { display:inline-flex; transform-origin:center; }
-.cute-tool-row.is-running[data-tool-motion="search"] .cute-tool-row-glyph { animation: cute-tool-search var(--loop-beat) var(--ease-out) infinite; }
-.cute-tool-row.is-running[data-tool-motion="browser"] .cute-tool-row-glyph { animation: cute-tool-browser calc(var(--loop-beat) * 2) var(--ease-out) infinite; }
-.cute-tool-row.is-running[data-tool-motion="terminal"] .cute-tool-row-glyph { animation: cute-tool-terminal var(--loop-beat) steps(2,end) infinite; }
-.cute-tool-row.is-running[data-tool-motion="edit"] .cute-tool-row-glyph { animation: cute-tool-edit var(--loop-beat) var(--ease-out) infinite; }
-.cute-tool-row.is-running[data-tool-motion="write"] .cute-tool-row-glyph,
-.cute-tool-row.is-running[data-tool-motion="read"] .cute-tool-row-glyph { animation: cute-tool-lines var(--loop-beat) var(--ease-out) infinite; }
-.cute-tool-row.is-running[data-tool-motion="mcp"] .cute-tool-row-glyph,
-.cute-tool-row.is-running[data-tool-motion="skill"] .cute-tool-row-glyph { animation: cute-tool-node var(--loop-beat) var(--ease-out) infinite; }
-.cute-tool-row.is-running[data-tool-motion="todo"] .cute-tool-row-glyph { animation: cute-tool-todo var(--loop-beat) var(--ease-out) infinite; }
-.cute-tool-row.is-running[data-tool-motion="subagent"] .cute-tool-row-glyph { animation: cute-tool-split calc(var(--loop-beat) * 2) var(--ease-out) infinite; }
-.cute-tool-row.is-running[data-tool-motion="message"] .cute-tool-row-glyph { animation: cute-tool-message var(--loop-beat) var(--ease-out) infinite; }
-@keyframes cute-tool-search { 0%,100%{transform:translate(0,0) rotate(0)} 35%{transform:translate(1.5px,-1px) rotate(8deg)} 70%{transform:translate(-1px,1px) rotate(-6deg)} }
-@keyframes cute-tool-browser { 0%,100%{opacity:.65;transform:scale(.96)} 50%{opacity:1;transform:scale(1.04)} }
-@keyframes cute-tool-terminal { 0%,55%{opacity:1} 56%,100%{opacity:.35} }
-@keyframes cute-tool-edit { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-1.5px)} }
-@keyframes cute-tool-lines { 0%,100%{opacity:.55;transform:translateX(0)} 50%{opacity:1;transform:translateX(1.5px)} }
-@keyframes cute-tool-node { 0%,100%{transform:scale(.92);opacity:.7} 50%{transform:scale(1.08);opacity:1} }
-@keyframes cute-tool-todo { 0%,100%{transform:scale(1)} 45%{transform:scale(1.12)} }
-@keyframes cute-tool-split { 0%,100%{transform:scale(.94)} 50%{transform:scale(1.06)} }
-@keyframes cute-tool-message { 0%,100%{transform:translateX(0);opacity:.7} 55%{transform:translateX(3px);opacity:1} }
-/* 非当前行字形静态（动效批6）：同组多行并行运行时，只有最后一行
-   （当前行）字形动，后面还有运行行的行是「非当前」，字形静止，
-   避免一排图标各跳各的。状态点脉冲保留，运行态仍可辨。 */
-.cute-tool-row.is-running:has(~ .cute-tool-row.is-running) .cute-tool-row-glyph {
-  animation: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .cute-tool-row.is-running .cute-tool-row-glyph { animation: none !important; }
-}
-
 /* ===== 工具内容级动效 =====
-   图标级动效（上方 P1）只动行头图形；这里动的是内容本身：
+   这里动的是内容本身：
    逐行/逐条入场、diff 高亮扫过、真实计数翻页、节点激活、传递光点。
    动画只表达真实数据（行数/条数/百分比/步骤数），不造假进度。
    延迟序号由 ToolContentMotion.toolStaggerStyle 注入 --tool-stagger-i（封顶 14）。 */

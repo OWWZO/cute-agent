@@ -497,15 +497,14 @@ export function formatToolDuration(
   if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) {
     return "";
   }
-  const prefix = approximate ? "约" : "";
-  if (ms < 1000) {
-    return `${prefix}${Math.round(ms)}ms`;
-  }
+  // 中文一位小数（王 2026-12-28 定版）：「约 0.9 秒」。
+  // 行时间戳含排队/等待，approximate 时保留「约」，不冒充精确耗时。
+  const prefix = approximate ? "约 " : "";
   const seconds = ms / 1000;
   if (seconds < 60) {
-    return `${prefix}${seconds.toFixed(1)}s`;
+    return `${prefix}${Math.max(0.1, seconds).toFixed(1)} 秒`;
   }
   const minutes = Math.floor(seconds / 60);
   const rest = Math.round(seconds % 60);
-  return `${prefix}${minutes}m${rest > 0 ? ` ${rest}s` : ""}`;
+  return `${prefix}${minutes} 分${rest > 0 ? ` ${rest} 秒` : ""}`;
 }

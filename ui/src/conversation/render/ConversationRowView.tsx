@@ -27,6 +27,7 @@ import {
 } from "./toolPreviewRef";
 import type { OpenToolPreviewHandler } from "@/components/Dialogue/tools/toolPreviewSource";
 import { cn } from "@/lib/utils";
+import { parseTimestampMs } from "@/lib/workDuration";
 
 import type {
   ConversationRow,
@@ -266,6 +267,13 @@ export const ConversationRowView = memo(function ConversationRowView({
         <ThinkingBlock
           text={content}
           streaming={streaming && row.status === "RUNNING"}
+          durationMs={(() => {
+            const start = parseTimestampMs(row.createdAt);
+            const end = parseTimestampMs(row.updatedAt);
+            return start !== undefined && end !== undefined && end > start
+              ? end - start
+              : undefined;
+          })()}
           autoCollapseOnStreamEnd={row.status !== "RUNNING"}
         />
       </div>

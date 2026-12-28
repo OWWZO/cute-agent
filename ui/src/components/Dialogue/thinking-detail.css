@@ -71,10 +71,6 @@
  * `[data-state="closed"]{height:0;opacity:0}` 接管（见 `.agent-step-timeline` 段），
  * 这样才有高度过渡动画。
  */
-.cute-thinking-brain {
-  color: var(--apple-label-2);
-}
-
 .cute-thinking-label {
   font: var(--apple-text-base) / var(--leading-relaxed) var(--font-ui);
   font-weight: 400;
@@ -84,17 +80,12 @@
 }
 
 .cute-thinking-duration {
+  margin-left: auto;
   font-size: var(--text-ui-sm);
   line-height: 1;
   color: var(--apple-label-2);
   font-variant-numeric: tabular-nums;
   flex: none;
-  white-space: nowrap;
-}
-
-.cute-thinking-dot {
-  flex: none;
-  color: var(--apple-label-3);
   white-space: nowrap;
 }
 
@@ -143,7 +134,8 @@
 .cute-thinking-chevron {
   flex: none;
   color: var(--apple-label-2);
-  opacity: 0.45;
+  /* 纯文本定版：默认隐藏，hover / 聚焦 / 展开时显 */
+  opacity: 0;
   transition:
     transform var(--duration-dropdown) var(--ease-spring),
     opacity var(--duration-base) var(--ease-out);
