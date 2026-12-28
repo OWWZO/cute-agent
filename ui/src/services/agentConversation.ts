@@ -7,6 +7,7 @@ import {
 } from "@/services/agentIngressProtocol";
 import { CONVERSATION_PROTOCOL_VERSION } from "@/conversation/protocol/rows";
 import type {
+  ConversationContextUsage,
   ConversationHistoryPage,
   ConversationSessionItem,
   ConversationSessionTaskSnapshot,
@@ -35,6 +36,16 @@ export interface ConversationSessionPage {
 }
 
 /** 会话运行状态：Web 端轮询它来发现 QQ 侧新起的轮次。 */
+/** 手动压缩上下文的结果；contextUsage 为压缩后的新占用（后端可不带）。 */
+export interface ContextCompactResult {
+  compacted: boolean;
+  strategy?: string | null;
+  beforeTokens?: number | null;
+  afterTokens?: number | null;
+  reason?: string | null;
+  contextUsage?: ConversationContextUsage | null;
+}
+
 export interface ConversationSessionStatus {
   sessionId: string;
   status: string;
@@ -265,6 +276,17 @@ export const conversationHistoryApi = {
     api.get<ConversationSessionStatus>(
       `${CONVERSATION_API_PREFIX}/sessions/${encodeURIComponent(sessionId)}/status`
     ) as unknown as Promise<ConversationSessionStatus>,
+  /**
+   * 手动压缩会话上下文。摘要生成可能较慢，超时放宽到 120s；
+   * silent 让调用方按 409/失败自行提示，避免全局拦截器重复 toast。
+   * 任务进行中后端返回 409。
+   */
+  compactContext: (sessionId: string) =>
+    api.post<ContextCompactResult>(
+      `${CONVERSATION_API_PREFIX}/sessions/${encodeURIComponent(sessionId)}/context/compact`,
+      {},
+      { timeout: 120_000, silent: true }
+    ) as unknown as Promise<ContextCompactResult>,
   getSessionBootstrap: (sessionId: string, params: ConversationHistoryQuery = {}) =>
     api.get<ConversationSessionBootstrap>(
       `${CONVERSATION_API_PREFIX}/sessions/${encodeURIComponent(sessionId)}/bootstrap`,

@@ -52,6 +52,8 @@ export type ComposerFooterProps = {
   onModelChange: (modelId: string) => void;
   contextUsage: ContextMeterView | null;
   contextWindow?: number | null;
+  /** 当前会话，透传给 ContextMeter 做手动压缩。 */
+  sessionId: string;
   canSubmit: boolean;
   /** 发送钮禁用原因；非空时 tooltip 显示原因而不是「发送」。 */
   submitBlockReason?: string | null;
@@ -99,6 +101,7 @@ export default function ComposerFooter({
   onModelChange,
   contextUsage,
   contextWindow,
+  sessionId,
   canSubmit,
   submitBlockReason,
   hasInject,
@@ -357,7 +360,12 @@ export default function ComposerFooter({
           </span>
         ) : null}
         {/* 角标数字 tabular-nums 瞬换（问题 4），不再随运行态翻滚。 */}
-        <ContextMeter usage={contextUsage} contextWindow={contextWindow} />
+        <ContextMeter
+          usage={contextUsage}
+          contextWindow={contextWindow}
+          sessionId={sessionId}
+          busy={busy}
+        />
         <span
           className="cute-composer-primary-slot"
           data-mode={primarySlotMode}

@@ -24,7 +24,7 @@ describe("contextMeterModel", () => {
     expect(kinds[0].percent).toBeCloseTo(0.4);
     expect(kinds[1].percent).toBeCloseTo(0.6);
 
-    const model = resolveContextMeterModel(usage, null, false);
+    const model = resolveContextMeterModel(usage, null);
     expect(model.used).toBe(1_200);
     expect(model.kinds.map((kind) => kind.id)).toEqual(["chat", "sys", "reply"]);
     expect(model.kinds.find((kind) => kind.id === "reply")?.tokens).toBe(200);
@@ -52,7 +52,7 @@ describe("contextMeterModel", () => {
       ],
     };
 
-    const model = resolveContextMeterModel(usage, null, false);
+    const model = resolveContextMeterModel(usage, null);
     const inputTokens = model.kinds
       .filter((kind) => kind.id !== "reply")
       .reduce((sum, kind) => sum + kind.tokens, 0);
@@ -87,7 +87,7 @@ describe("contextMeterModel", () => {
       ],
     };
 
-    const model = resolveContextMeterModel(usage, null, false);
+    const model = resolveContextMeterModel(usage, null);
     expect(model.kinds.map((kind) => kind.id)).toEqual([
       "sys",
       "openui",
@@ -125,8 +125,7 @@ describe("contextMeterModel", () => {
         tools: 300,
         sys: 200,
       },
-      null,
-      false
+      null
     );
     expect(model.used).toBe(50_502);
     expect(model.kinds).toEqual([]);
@@ -141,27 +140,8 @@ describe("contextMeterModel", () => {
         completionTokens: 456,
         breakdown: [{ source: "messages", chars: 10, tokens: 10 }],
       },
-      null,
-      false
+      null
     );
     expect(model.used).toBe(50_502);
-  });
-
-  it("压缩预览后分项合计仍等于 used", () => {
-    const usage = {
-      max: 100_000,
-      used: 1_200,
-      promptTokens: 1_000,
-      completionTokens: 200,
-      breakdown: [
-        { source: "messages", chars: 400, tokens: 400 },
-        { source: "system_prompt", chars: 600, tokens: 600 },
-      ],
-    };
-    const model = resolveContextMeterModel(usage, null, true);
-    expect(model.used).toBe(1_088);
-    expect(model.kinds.reduce((sum, kind) => sum + kind.tokens, 0)).toBe(
-      model.used
-    );
   });
 });

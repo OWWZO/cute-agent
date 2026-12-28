@@ -1049,6 +1049,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
             onModelChange={handleModelChange}
             contextUsage={contextUsage}
             contextWindow={currentModelMeta?.contextWindow}
+            sessionId={sessionId}
             canSubmit={canSubmit}
             submitBlockReason={submitBlockReason}
             hasInject={Boolean(onInject)}

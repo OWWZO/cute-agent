@@ -39,8 +39,6 @@ export type ContextMeterModel = {
   roomTokens: number;
 };
 
-export const CHAT_COMPACT_RATIO = 0.28;
-
 const SOURCE_ORDER: Record<string, number> = {
   chat: 0,
   sys: 1,
@@ -160,8 +158,7 @@ function normalizeKindsToPrompt(
 
 export function resolveContextMeterModel(
   usage: ContextMeterView | null | undefined,
-  contextWindow: number | null | undefined,
-  compact: boolean
+  contextWindow: number | null | undefined
 ): ContextMeterModel {
   const max = Math.max(
     1,
@@ -205,20 +202,10 @@ export function resolveContextMeterModel(
       ? clampTokens(usage?.promptTokens)
       : Math.max(0, measured - replyTokens);
   const normalizedKinds = normalizeKindsToPrompt(baseKinds, promptTarget);
-  const chatKind = normalizedKinds.find((kind) => kind.id === "chat");
-  const compactReduction =
-    compact && chatKind
-      ? Math.round(chatKind.tokens * CHAT_COMPACT_RATIO)
-      : 0;
-  const inputKinds = normalizedKinds.map((kind) =>
-    kind.id === "chat"
-      ? { ...kind, tokens: Math.max(0, kind.tokens - compactReduction) }
-      : kind
-  );
   const visibleKinds: ContextMeterKind[] =
     replyTokens > 0
       ? [
-          ...inputKinds,
+          ...normalizedKinds,
           {
             id: "reply",
             name: "最终回复",
@@ -227,7 +214,7 @@ export function resolveContextMeterModel(
             percent: 0,
           },
         ]
-      : inputKinds;
+      : normalizedKinds;
   const used = Math.max(
     0,
     visibleKinds.reduce((sum, kind) => sum + kind.tokens, 0)

@@ -6,6 +6,7 @@ import {
   type CSSProperties,
 } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { toast } from "sonner";
 import {
   DIGIT_EXIT_TRANSITION,
   DIGIT_ROLL_TRANSITION,
@@ -23,6 +24,8 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { Spinner } from "@/components/ui/spinner";
+import { conversationHistoryApi } from "@/services/agentConversation";
 import {
   formatPercent,
   formatTokenCount,
@@ -33,7 +36,33 @@ import {
 type Props = {
   usage?: ContextMeterView | null;
   contextWindow?: number | null;
+  /** 当前会话；缺省时压缩按钮禁用（无会话可压缩）。 */
+  sessionId?: string | null;
+  /** 任务进行中：压缩按钮禁用，后端也会以 409 拒绝。 */
+  busy?: boolean;
 };
+
+/** 压缩失败提示：409 是工作中，其余优先后端文案，超时单独说清。 */
+function compactErrorMessage(error: unknown): string {
+  const failure = error as {
+    code?: string;
+    message?: string;
+    response?: {
+      status?: number;
+      data?: { info?: string; msg?: string; message?: string };
+    };
+  };
+  if (failure?.response?.status === 409) {
+    return "任务进行中，暂不可压缩上下文";
+  }
+  if (failure?.code === "ECONNABORTED") {
+    return "压缩超时，请稍后重试";
+  }
+  const data = failure?.response?.data;
+  return (
+    data?.info || data?.msg || data?.message || "压缩失败，请稍后重试"
+  );
+}
 
 /**
  * 分段 morph（820ms 登记特例）只在面板打开与占比显著变化时播：
@@ -117,8 +146,29 @@ function segmentCorners(first: boolean, last: boolean): CSSProperties {
   };
 }
 
-export default function ContextMeter({ usage, contextWindow }: Props) {
-  const [compact, setCompact] = useState(false);
+export default function ContextMeter({
+  usage,
+  contextWindow,
+  sessionId,
+  busy = false,
+}: Props) {
+  // 正在压缩的会话 id：切会话后旧请求完成不串扰新会话的按钮与占用。
+  const [compactingSessionId, setCompactingSessionId] = useState<
+    string | null
+  >(null);
+  const compacting = sessionId != null && compactingSessionId === sessionId;
+  // 响应带回的新占用先兜底显示；投影增量一到（usage 引用变化）即以投影为准。
+  const [compactedUsage, setCompactedUsage] = useState<{
+    sessionId: string;
+    baseUsage: ContextMeterView | null | undefined;
+    usage: ContextMeterView;
+  } | null>(null);
+  const effectiveUsage =
+    compactedUsage &&
+    compactedUsage.sessionId === sessionId &&
+    compactedUsage.baseUsage === usage
+      ? compactedUsage.usage
+      : usage;
   const [hot, setHot] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const [morphing, setMorphing] = useState(false);
@@ -146,10 +196,44 @@ export default function ContextMeter({ usage, contextWindow }: Props) {
   );
 
   const { max, used, kinds, barKinds, roomTokens } = resolveContextMeterModel(
-    usage,
-    contextWindow,
-    compact
+    effectiveUsage,
+    contextWindow
   );
+
+  const handleCompact = useCallback(async () => {
+    if (!sessionId || busy || compacting) {
+      return;
+    }
+    setCompactingSessionId(sessionId);
+    try {
+      const result = await conversationHistoryApi.compactContext(sessionId);
+      if (result.compacted) {
+        if (result.contextUsage) {
+          // 占用跳变由已有分段 morph 承接（显著变化自动播），不另写动画。
+          setCompactedUsage({
+            sessionId,
+            baseUsage: usage,
+            usage: result.contextUsage,
+          });
+        }
+        const before = result.beforeTokens;
+        const after = result.afterTokens;
+        toast.success(
+          typeof before === "number" && typeof after === "number"
+            ? `上下文已压缩（对话段 ${formatTokenCount(before)} → ${formatTokenCount(after)}）`
+            : "上下文已压缩"
+        );
+      } else {
+        toast.info(result.reason || "当前无需压缩");
+      }
+    } catch (error) {
+      toast.error(compactErrorMessage(error));
+    } finally {
+      setCompactingSessionId((current) =>
+        current === sessionId ? null : current
+      );
+    }
+  }, [busy, compacting, sessionId, usage]);
 
   const hotKind = hot ? barKinds.find((kind) => kind.id === hot) ?? null : null;
   const target = hotKind ? hotKind.tokens : used;
@@ -265,14 +349,13 @@ export default function ContextMeter({ usage, contextWindow }: Props) {
           <button
             type="button"
             className="ctx-act"
-            data-quiet={compact || undefined}
-            onClick={() => {
-              // 压缩/还原是占比的显著变化，明确播一次 morph。
-              startMorph();
-              setCompact((value) => !value);
-            }}
+            disabled={!sessionId || busy || compacting}
+            aria-busy={compacting || undefined}
+            title={busy ? "任务进行中，结束后可压缩" : undefined}
+            onClick={() => void handleCompact()}
           >
-            {compact ? "还原" : "压缩"}
+            {compacting ? <Spinner className="size-3.5" /> : null}
+            {compacting ? "压缩中…" : "压缩"}
           </button>
         </div>
         <div className="ctx-figure" aria-live="polite">

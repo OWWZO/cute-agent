@@ -249,6 +249,9 @@
   .ctx-swatch[data-kind="reply"] { background: var(--k-reply); }
 
   .ctx-act {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     height: 28px;
     padding: 0 12px;
     border: 0;
@@ -262,12 +265,12 @@
     transition: scale var(--duration-dropdown) var(--ease-spring), background-color var(--duration-dropdown) ease, color var(--duration-dropdown) ease;
   }
 
-  .ctx-act[data-quiet] {
-    background: color-mix(in srgb, var(--fill-on) 5%, var(--fill-slab));
-    color: color-mix(in srgb, var(--fill-on) 64%, var(--fill-slab));
+  .ctx-act:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
   }
 
-  .ctx-act:active { scale: 0.96; }
+  .ctx-act:active:not(:disabled) { scale: 0.96; }
 
   .ctx-act:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 

@@ -138,4 +138,24 @@ describe("conversationHistoryApi", () => {
       activeSessionId: "sub-1",
     } satisfies Partial<AgentSessionQuerySubmitError>);
   });
+
+  it("手动压缩上下文走 compact 接口，120s 超时且 silent 自行提示", async () => {
+    postMock.mockResolvedValueOnce({
+      compacted: true,
+      strategy: "summary",
+      beforeTokens: 50_000,
+      afterTokens: 12_000,
+      reason: null,
+      contextUsage: { max: 100_000, used: 12_000 },
+    });
+
+    await expect(
+      conversationHistoryApi.compactContext("session/with spaces")
+    ).resolves.toMatchObject({ compacted: true, afterTokens: 12_000 });
+    expect(postMock).toHaveBeenCalledWith(
+      "/api/agent/conversation/sessions/session%2Fwith%20spaces/context/compact",
+      {},
+      { timeout: 120_000, silent: true }
+    );
+  });
 });
