@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 队列注册与处理分发。业务处理器由各业务模块实现并注册到本分发器。
@@ -26,6 +27,8 @@ public class HotspotJobDispatcher {
 
     private final HotspotJobQueuePort queue;
     private final Map<String, HotspotJobHandler> handlers = new LinkedHashMap<>();
+    private final List<String> orderedQueues;
+    private final AtomicInteger cursor = new AtomicInteger();
     private final ScheduledExecutorService leaseWatchdog = Executors.newSingleThreadScheduledExecutor(runnable -> {
         Thread thread = new Thread(runnable, "hotspot-job-lease-watchdog");
         thread.setDaemon(true);
@@ -41,6 +44,13 @@ public class HotspotJobDispatcher {
                 }
             }
         }
+        // 跨队列顺序由业务优先级定死，不依赖 Spring 注入顺序；未知队列排最后。
+        this.orderedQueues = this.handlers.keySet().stream()
+                .sorted(java.util.Comparator.comparingInt(queueName -> {
+                    int index = HotspotQueues.PRIORITY_ORDER.indexOf(queueName);
+                    return index < 0 ? Integer.MAX_VALUE : index;
+                }))
+                .toList();
     }
 
     public boolean dispatchOnce(String worker, Duration lease) {
@@ -48,9 +58,17 @@ public class HotspotJobDispatcher {
     }
 
     public boolean dispatchOnce(String worker, Duration lease, BooleanSupplier keepRunning) {
-        for (String queueName : handlers.keySet()) {
-            Optional<Job> claimed = queue.claimNext(queueName, worker, lease);
+        int size = orderedQueues.size();
+        if (size == 0) {
+            return false;
+        }
+        // 轮询游标：每次从上次服务队列的下一个开始扫，任何单队列积压都饿不死其他队列。
+        int start = Math.floorMod(cursor.getAndIncrement(), size);
+        for (int offset = 0; offset < size; offset++) {
+            int index = (start + offset) % size;
+            Optional<Job> claimed = queue.claimNext(orderedQueues.get(index), worker, lease);
             if (claimed.isPresent()) {
+                cursor.set(index + 1);
                 execute(claimed.get(), worker, lease);
                 return true;
             }

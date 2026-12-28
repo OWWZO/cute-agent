@@ -85,6 +85,29 @@ public class HotspotJobDispatcherTest {
         }
     }
 
+    @Test
+    public void backloggedQueueDoesNotStarveFetchQueue() throws Exception {
+        HotspotJobHandler analyze = mock(HotspotJobHandler.class);
+        when(analyze.queue()).thenReturn(HotspotQueues.CONTENT_ANALYZE);
+        HotspotJobHandler fetch = mock(HotspotJobHandler.class);
+        when(fetch.queue()).thenReturn(HotspotQueues.SOURCES_FETCH);
+        Job analyzeJob = Job.builder().id(10L).queue(HotspotQueues.CONTENT_ANALYZE)
+                .attempts(1).maxAttempts(5).build();
+        Job fetchJob = Job.builder().id(11L).queue(HotspotQueues.SOURCES_FETCH)
+                .attempts(1).maxAttempts(5).build();
+        when(queue.claimNext(eq(HotspotQueues.CONTENT_ANALYZE), eq("worker-1"), any(Duration.class)))
+                .thenReturn(Optional.of(analyzeJob));
+        when(queue.claimNext(eq(HotspotQueues.SOURCES_FETCH), eq("worker-1"), any(Duration.class)))
+                .thenReturn(Optional.of(fetchJob));
+        // 注入顺序故意把分析排前面，调度顺序不应受注入顺序影响。
+        HotspotJobDispatcher dispatcher = new HotspotJobDispatcher(queue, List.of(analyze, fetch));
+
+        Assert.assertTrue(dispatcher.dispatchOnce("worker-1", Duration.ofSeconds(30)));
+        Assert.assertTrue(dispatcher.dispatchOnce("worker-1", Duration.ofSeconds(30)));
+        verify(fetch).handle(fetchJob);
+        verify(analyze).handle(analyzeJob);
+    }
+
     private static Job job(Long id, int attempts, int maxAttempts) {
         return Job.builder()
                 .id(id)
