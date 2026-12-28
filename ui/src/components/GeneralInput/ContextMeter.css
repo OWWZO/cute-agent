@@ -38,7 +38,7 @@
     box-sizing: border-box;
     padding: 16px;
     border: 1px solid var(--pane-edge);
-    border-radius: 20px;
+    border-radius: var(--radius-xl);
     background: var(--fill-slab);
     color: var(--fill-on);
     font-family: var(--font-ui);
@@ -224,7 +224,7 @@
 
   .ctx-chip-value { margin-left: -4px; color: var(--apple-label-3); font-size: 11px; font-variant-numeric: tabular-nums; }
 
-  .ctx-swatch { display: block; width: 8px; height: 8px; border-radius: 2px; }
+  .ctx-swatch { display: block; width: 8px; height: 8px; border-radius: var(--radius-xs); }
 
   .ctx-swatch[data-kind="sys"] { background: var(--k-sys); }
 

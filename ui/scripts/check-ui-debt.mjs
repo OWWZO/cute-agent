@@ -19,7 +19,7 @@
  *     净增 > 0 才红。基线 ref 由 UI_DEBT_BASE_REF / --base= 指定，
  *     缺省 HEAD（查未提交变更）；CI 传 PR base / push before。
  *   - arbitraryRoundedOffLadder：rounded-[Npx] 且 N 不在阶梯
- *     {4,8,12,16,20,24,28} 内
+ *     {4,8,12,16,20,24,28} 内（含 rounded-t-[Npx] 等单边变体）
  *   - deadKeyframes：@keyframes 定义了但全 src 无引用
  *
  * 计数口径与 check-design-tokens 一致：跳过测试文件、global.css
@@ -62,8 +62,9 @@ const SKIP_PATH = [
  *     无意义的 blur，回到旧基线 12）
  *   - rounded3xl 12→2（Hotspot 阅读站 10 处登记例外，
  *     例外外存量 2 回到旧基线 2）
- *   - arbitraryRoundedOffLadder 10→5（5 处 rounded-[10px]
- *     收敛到阶梯 11px，回到旧基线 5）
+ *   - arbitraryRoundedOffLadder 5→0（2026-12-28 圆角复验：card 头图
+ *     18→20、侧栏 Glide 7→8、hotspot sheet 22→24 全部回阶梯，
+ *     基线清零；计数同时扩到 rounded-t-[Npx] 单边变体防再藏）
  *   - halfSpacing 绝对基线 629 撤销，改查增量（见文件头）
  * 清掉存量后把基线一并改小，禁止调大。
  */
@@ -72,7 +73,7 @@ export const BASELINES = {
   transitionAll: 0,
   backdropBlur: 12,
   rounded3xl: 2,
-  arbitraryRoundedOffLadder: 5,
+  arbitraryRoundedOffLadder: 0,
   deadKeyframes: 1,
 };
 
@@ -130,7 +131,7 @@ export function countMetricsInText(text) {
     counts.backdropBlur += [...line.matchAll(/backdrop-blur/g)].length;
     counts.rounded3xl += [...line.matchAll(/\brounded-3xl\b/g)].length;
     counts.halfSpacing += countHalfSpacing(line);
-    for (const hit of line.matchAll(/rounded-\[(\d+)px\]/g)) {
+    for (const hit of line.matchAll(/rounded(?:-[a-z]+)?-\[(\d+)px\]/g)) {
       if (!RADIUS_LADDER.has(Number(hit[1]))) {
         counts.arbitraryRoundedOffLadder += 1;
       }

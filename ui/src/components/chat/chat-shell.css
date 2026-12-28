@@ -55,7 +55,7 @@
 .chat-user-bubble {
   max-width: min(36rem, 100%);
   margin-left: auto;
-  border-radius: var(--radius-xl, 0.75rem) var(--radius-xs, 2px) var(--radius-xl, 0.75rem) var(--radius-xl, 0.75rem);
+  border-radius: var(--radius-xl, 20px) var(--radius-xs, 4px) var(--radius-xl, 20px) var(--radius-xl, 20px);
   border: 1px solid var(--apple-separator, currentColor);
   background: var(--apple-bg-pearl, var(--apple-bg-pearl, transparent));
   padding: 0.857em 1.143em;

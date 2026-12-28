@@ -1423,23 +1423,47 @@ body:lang(zh), :lang(zh) body { line-height: 1.7; }
 }
 
 /* Continuous corners (progressive enhancement): card/panel/button layer
-   only, never pills/circles. Safari/Firefox skip and keep border-radius. */
+   only, never pills/circles, never a global *. Safari/Firefox skip and
+   keep border-radius. Coverage is by semantic layer, not a whitelist of
+   lucky class names:
+   - radius tiers lg16/xl20/2xl24/3xl28 are the card/panel/dialog tiers
+     of the ladder, so a plain rounded-xl div is a card and gets it;
+   - sm8/md12 are chip/input/button tiers: blanket divs there are not
+     cards, so that tier is covered through the button element/slot/role;
+   - composer (.cute-input-flat) and workspace panel carry their radius
+     from CSS vars, no rounded-* class, so they are named explicitly.
+   Pills/circles get an explicit round after the superellipse rule
+   (same :where specificity, later wins). */
 @supports (corner-shape: superellipse(1.25)) {
   :where(
+    .rounded-lg,
+    .rounded-xl,
+    .rounded-2xl,
+    .rounded-3xl,
     [data-slot="card"],
     .apple-material-menu,
     .apple-material-popover,
     .apple-material-toast,
+    .cute-input-flat,
+    .cute-workspace-panel,
     .iui-card,
     .cute-modal,
     .cute-accordion,
     .cute-list-block,
     .cute-markdown-card,
     .cute-popover-panel,
-    .hotspot-scope .rounded-xl,
-    .hotspot-scope .rounded-2xl,
-    [data-slot="button-group"] [data-slot="button"]
+    button:not(.rounded-full),
+    [data-slot="button"]:not(.rounded-full),
+    [role="button"]:not(.rounded-full)
   ) {
     corner-shape: superellipse(1.25);
+  }
+  :where(
+    .rounded-full,
+    [data-slot="avatar"],
+    [data-slot="avatar-image"],
+    [data-slot="avatar-fallback"]
+  ) {
+    corner-shape: round;
   }
 }

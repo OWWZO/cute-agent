@@ -107,6 +107,29 @@ describe("菜单圆角同心与材质", () => {
   });
 });
 
+describe("连续曲率整层覆盖", () => {
+  it("superellipse 按语义层覆盖卡片/面板/按钮，胶囊显式 round，不全局 *", () => {
+    const block = globalCss.slice(globalCss.indexOf("@supports (corner-shape:"));
+    // 卡片/面板档（lg16/xl20/2xl24/3xl28）整层，含普通 rounded-xl div
+    for (const sel of [".rounded-lg,", ".rounded-xl,", ".rounded-2xl,", ".rounded-3xl,"]) {
+      expect(block, sel).toContain(sel);
+    }
+    // composer / workspace panel 的圆角来自 CSS 变量、无 rounded-* 类，显式点名
+    expect(block).toContain(".cute-input-flat,");
+    expect(block).toContain(".cute-workspace-panel,");
+    // 按钮层整层（普通 button 不再 round），胶囊排除
+    expect(block).toContain("button:not(.rounded-full),");
+    expect(block).toContain('[data-slot="button"]:not(.rounded-full),');
+    // 胶囊/圆形显式 round，且在 superellipse 之后（同特异性后者胜）
+    expect(block).toContain("corner-shape: round;");
+    expect(block.indexOf("corner-shape: round;")).toBeGreaterThan(
+      block.indexOf("corner-shape: superellipse(1.25);")
+    );
+    // 不全局一刀切
+    expect(block).not.toMatch(/:where\(\s*\*/);
+  });
+});
+
 describe("自研浮层迁 Radix Popover", () => {
   it("SubAgents 面板走 Popover 碰撞/Portal，不再硬定位", () => {
     const source = read("../ChatView/SubAgentsPanel.tsx");

@@ -572,7 +572,7 @@ function SheetPanel({
         animate={centered ? { opacity: 1, scale: 1, x: "-50%", y: "-50%" } : { y: 0 }}
         exit={centered ? { opacity: 0, scale: 0.96, x: "-50%", y: "-48%" } : { y: "100%" }}
         transition={centered ? spring : { ...spring, damping: 30, stiffness: 340 }}
-        className={`absolute inset-x-0 bottom-0 max-h-[88dvh] overflow-y-auto rounded-t-[22px] bg-card pb-[max(16px,env(safe-area-inset-bottom))] shadow-elevated ${
+        className={`absolute inset-x-0 bottom-0 max-h-[88dvh] overflow-y-auto rounded-t-2xl bg-card pb-[max(16px,env(safe-area-inset-bottom))] shadow-elevated ${
           centered
             ? "left-1/2 top-1/2 bottom-auto w-[min(480px,calc(100vw-32px))]"
             : "hs-sm:left-1/2 hs-sm:right-auto hs-sm:w-[min(560px,calc(100vw-32px))] hs-sm:-translate-x-1/2"

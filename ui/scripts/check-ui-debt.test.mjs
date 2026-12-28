@@ -26,12 +26,14 @@ describe("check-ui-debt 计数口径", () => {
   it("任意值圆角只数阶梯外的值，注释不计数", () => {
     const counts = countMetricsInText(
       [
-        'className="rounded-[18px] rounded-[22px] rounded-[10px] rounded-[3px]"',
+        'className="rounded-[20px] rounded-t-[18px] rounded-[22px] rounded-[10px] rounded-[3px]"',
         "// ring-1 backdrop-blur-xl 注释里引用不算存量",
         "/* rounded-3xl transition-all */",
       ].join("\n")
     );
-    expect(counts.arbitraryRoundedOffLadder).toBe(2);
+    // 新阶梯 {4,8,12,16,20,24,28}：20 在阶梯内，18/22/10/3 在外，
+    // rounded-t-[18px] 单边变体也计数（此前漏数藏住了 card 头图 18）
+    expect(counts.arbitraryRoundedOffLadder).toBe(4);
     expect(counts.ringAll).toBe(0);
     expect(counts.backdropBlur).toBe(0);
     expect(counts.rounded3xl).toBe(0);
@@ -63,7 +65,7 @@ describe("check-ui-debt 计数口径", () => {
     expect(BASELINES.ringAll).toBeLessThanOrEqual(62);
     expect(BASELINES.backdropBlur).toBeLessThanOrEqual(12);
     expect(BASELINES.rounded3xl).toBeLessThanOrEqual(2);
-    expect(BASELINES.arbitraryRoundedOffLadder).toBeLessThanOrEqual(5);
+    expect(BASELINES.arbitraryRoundedOffLadder).toBe(0);
   });
 
   it("Hotspot 阅读站不再豁免大圆角债务", () => {
