@@ -44,7 +44,10 @@ import type { ConversationRow } from "../protocol/rows";
 import type { ToolCardOpenOptions, ToolCardModel } from "./toolCardModel";
 import type { ToolPreviewRef } from "./toolPreviewRef";
 import { ConversationRowView } from "./ConversationRowView";
-import { foldConsecutiveFailures } from "./failedToolFold";
+import {
+  buildProcessSegments,
+  foldConsecutiveFailures,
+} from "./failedToolFold";
 import { finalAssistantRow, isMissingAnswerText } from "./finalAssistantRow";
 import type { TurnRenderUnit } from "./buildTurnRenderUnits";
 
@@ -362,7 +365,20 @@ export const ConversationTurnView = memo(function ConversationTurnView({
     () => (answerRow ? unit.rows.filter((row) => row !== answerRow) : unit.rows),
     [answerRow, unit.rows]
   );
-  const blocks = useMemo(() => buildRenderBlocks(processRows), [processRows]);
+  // 失败重试跨度（失败→思考→同工具再失败）先收成一段，段内再按
+  // 工具组渲染；其余行保持原有分组，不摊开一串红。
+  const segments = useMemo(
+    () =>
+      buildProcessSegments(processRows).map((segment) => ({
+        ...segment,
+        blocks: buildRenderBlocks(segment.rows),
+      })),
+    [processRows]
+  );
+  const blocks = useMemo(
+    () => segments.flatMap((segment) => segment.blocks),
+    [segments]
+  );
   const workSegments = unit.workSegments ?? [];
   const latestWorkSegment = workSegments[workSegments.length - 1];
   const turnRunning = latestWorkSegment
@@ -528,6 +544,107 @@ export const ConversationTurnView = memo(function ConversationTurnView({
     onReplayTurn(unit.turnId);
   }, [onReplayTurn, unit.turnId]);
 
+  const renderBlock = (block: RenderBlock) => {
+    if (block.type === "row") {
+      return (
+        <ConversationRowView
+          key={block.row.rowId}
+          row={block.row}
+          sessionId={sessionId}
+          sessionArtifactFiles={sessionArtifactFiles}
+          streaming={streamingActive && turnRunning}
+          onChangeFile={onChangeFile}
+          onOpenToolCard={onOpenToolCard}
+          onOpenAgent={onOpenAgent}
+          onOpenToolDiff={onOpenToolDiff}
+          sessionTaskRows={sessionTaskRows}
+        />
+      );
+    }
+    // 工具组只在“本轮确实还在运行”时显示运行态；轮次已收口后，
+    // 即使某一行迟到状态还是 RUNNING，也不能再出现扫光。
+    const groupRunning =
+      turnRunning &&
+      block.rows.some((row) => row.status === "RUNNING");
+    if (block.rows.length === 1 && !groupRunning) {
+      return (
+        <ConversationRowView
+          key={block.rows[0].rowId}
+          row={block.rows[0]}
+          sessionId={sessionId}
+          sessionArtifactFiles={sessionArtifactFiles}
+          streaming={streamingActive && turnRunning}
+          onChangeFile={onChangeFile}
+          onOpenToolCard={onOpenToolCard}
+          onOpenAgent={onOpenAgent}
+          onOpenToolDiff={onOpenToolDiff}
+          sessionTaskRows={sessionTaskRows}
+        />
+      );
+    }
+    return (
+      <ToolGroup
+        key={`group:${block.rows[0].rowId}`}
+        title={buildGroupTitle(
+          block.rows.length,
+          false,
+          groupRunning
+        )}
+        count={block.rows.length}
+        defaultOpen={groupRunning || defaultToolGroupsOpen}
+        storageKey={`${defaultToolGroupsOpen ? "tool-group-inspect" : "tool-group"}:${sessionId}:${block.rows[0].rowId}`}
+      >
+        {foldConsecutiveFailures(block.rows).map((item, index, folded) =>
+          item.type === "failedFold" ? (
+            <FailedToolFoldRow
+              key={`failed-fold:${item.rows[0].rowId}`}
+              toolName={item.toolName}
+              count={item.rows.length}
+            >
+              {item.rows.map((row) => (
+                <ConversationRowView
+                  key={row.rowId}
+                  row={row}
+                  sessionId={sessionId}
+                  sessionArtifactFiles={sessionArtifactFiles}
+                  streaming={streamingActive && turnRunning}
+                  stackPosition="middle"
+                  onChangeFile={onChangeFile}
+                  onOpenToolCard={onOpenToolCard}
+                  onOpenAgent={onOpenAgent}
+                  onOpenToolDiff={onOpenToolDiff}
+                  sessionTaskRows={sessionTaskRows}
+                />
+              ))}
+            </FailedToolFoldRow>
+          ) : (
+            <ConversationRowView
+              key={item.row.rowId}
+              row={item.row}
+              sessionId={sessionId}
+              sessionArtifactFiles={sessionArtifactFiles}
+              streaming={streamingActive && turnRunning}
+              stackPosition={
+                folded.length === 1
+                  ? "single"
+                  : index === 0
+                    ? "first"
+                    : index === folded.length - 1
+                      ? "last"
+                      : "middle"
+              }
+              onChangeFile={onChangeFile}
+              onOpenToolCard={onOpenToolCard}
+              onOpenAgent={onOpenAgent}
+              onOpenToolDiff={onOpenToolDiff}
+              sessionTaskRows={sessionTaskRows}
+            />
+          )
+        )}
+      </ToolGroup>
+    );
+  };
+
   return (
     <section
       className="chat-dialogue flex h-full w-full flex-col font-normal"
@@ -613,106 +730,19 @@ export const ConversationTurnView = memo(function ConversationTurnView({
         <Collapsible open={processOpen} onOpenChange={setProcessOpen}>
           <CollapsibleContent>
             <div className="agent-step-timeline mt-5 flex w-full flex-col gap-1">
-          {blocks.map((block) => {
-            if (block.type === "row") {
-              return (
-                <ConversationRowView
-                  key={block.row.rowId}
-                  row={block.row}
-                  sessionId={sessionId}
-                  sessionArtifactFiles={sessionArtifactFiles}
-                  streaming={streamingActive && turnRunning}
-                  onChangeFile={onChangeFile}
-                  onOpenToolCard={onOpenToolCard}
-                  onOpenAgent={onOpenAgent}
-                  onOpenToolDiff={onOpenToolDiff}
-                  sessionTaskRows={sessionTaskRows}
-                />
-              );
-            }
-            // 工具组只在“本轮确实还在运行”时显示运行态；轮次已收口后，
-            // 即使某一行迟到状态还是 RUNNING，也不能再出现扫光。
-            const groupRunning =
-              turnRunning &&
-              block.rows.some((row) => row.status === "RUNNING");
-            if (block.rows.length === 1 && !groupRunning) {
-              return (
-                <ConversationRowView
-                  key={block.rows[0].rowId}
-                  row={block.rows[0]}
-                  sessionId={sessionId}
-                  sessionArtifactFiles={sessionArtifactFiles}
-                  streaming={streamingActive && turnRunning}
-                  onChangeFile={onChangeFile}
-                  onOpenToolCard={onOpenToolCard}
-                  onOpenAgent={onOpenAgent}
-                  onOpenToolDiff={onOpenToolDiff}
-                  sessionTaskRows={sessionTaskRows}
-                />
-              );
-            }
-            return (
-              <ToolGroup
-                key={`group:${block.rows[0].rowId}`}
-                title={buildGroupTitle(
-                  block.rows.length,
-                  false,
-                  groupRunning
-                )}
-                count={block.rows.length}
-                defaultOpen={groupRunning || defaultToolGroupsOpen}
-                storageKey={`${defaultToolGroupsOpen ? "tool-group-inspect" : "tool-group"}:${sessionId}:${block.rows[0].rowId}`}
+          {segments.map((segment) =>
+            segment.type === "failedSpan" ? (
+              <FailedToolFoldRow
+                key={`failed-span:${segment.rows[0].rowId}`}
+                toolName={segment.toolName}
+                count={segment.count}
               >
-                {foldConsecutiveFailures(block.rows).map((item, index, folded) =>
-                  item.type === "failedFold" ? (
-                    <FailedToolFoldRow
-                      key={`failed-fold:${item.rows[0].rowId}`}
-                      toolName={item.toolName}
-                      count={item.rows.length}
-                    >
-                      {item.rows.map((row) => (
-                        <ConversationRowView
-                          key={row.rowId}
-                          row={row}
-                          sessionId={sessionId}
-                          sessionArtifactFiles={sessionArtifactFiles}
-                          streaming={streamingActive && turnRunning}
-                          stackPosition="middle"
-                          onChangeFile={onChangeFile}
-                          onOpenToolCard={onOpenToolCard}
-                          onOpenAgent={onOpenAgent}
-                          onOpenToolDiff={onOpenToolDiff}
-                          sessionTaskRows={sessionTaskRows}
-                        />
-                      ))}
-                    </FailedToolFoldRow>
-                  ) : (
-                    <ConversationRowView
-                      key={item.row.rowId}
-                      row={item.row}
-                      sessionId={sessionId}
-                      sessionArtifactFiles={sessionArtifactFiles}
-                      streaming={streamingActive && turnRunning}
-                      stackPosition={
-                        folded.length === 1
-                          ? "single"
-                          : index === 0
-                            ? "first"
-                            : index === folded.length - 1
-                              ? "last"
-                              : "middle"
-                      }
-                      onChangeFile={onChangeFile}
-                      onOpenToolCard={onOpenToolCard}
-                      onOpenAgent={onOpenAgent}
-                      onOpenToolDiff={onOpenToolDiff}
-                      sessionTaskRows={sessionTaskRows}
-                    />
-                  )
-                )}
-              </ToolGroup>
-            );
-          })}
+                {segment.blocks.map(renderBlock)}
+              </FailedToolFoldRow>
+            ) : (
+              segment.blocks.map(renderBlock)
+            )
+          )}
             </div>
           </CollapsibleContent>
         </Collapsible>

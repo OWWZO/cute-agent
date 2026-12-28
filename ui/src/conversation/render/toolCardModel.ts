@@ -155,6 +155,62 @@ function firstLine(value: string): string {
   return line.length > 160 ? line.slice(0, 160) : line;
 }
 
+/**
+ * 展示层人话清洗：内部字段文案不直接给用户看。
+ *
+ * 后端 errorMsg / 历史账本行里可能带 `tool result ok=false`、
+ * `shell command exited with code 1` 这类内部口径，工具结果 JSON
+ * 里也可能平铺 `ok` / `failed` 信封字段。这里只改展示文本，
+ * 不改给模型的数据；命令本身的输出（非 JSON 文本）原样保留，
+ * 用户跑 `echo ok=false` 看到的仍是原文。
+ */
+export function humanizeToolErrorText(value: string): string {
+  let text = value.trim();
+  if (!text) {
+    return "";
+  }
+  text = text.replace(
+    /shell command exited with code (-?\d+)/gi,
+    "退出码 $1"
+  );
+  text = text.replace(/tool result reports HTTP 403/gi, "对方拒绝访问（HTTP 403）");
+  text = text.replace(/tool result reports connection failure/gi, "连接失败");
+  text = text.replace(/tool result reports:\s*/gi, "");
+  const okFalse = text.match(/^tool result ok=false(?::\s*([\s\S]+))?$/i);
+  if (okFalse) {
+    const detail = (okFalse[1] ?? "").trim();
+    return detail ? humanizeToolErrorText(detail) : "未通过";
+  }
+  text = text.replace(/tool result ok=false:?\s*/gi, "");
+  return stripInternalFieldTokens(text) || "未通过";
+}
+
+function stripInternalFieldTokens(text: string): string {
+  return text
+    .replace(/,\s*"(?:ok|failed|tool_ok)"\s*:\s*(?:true|false)/gi, "")
+    .replace(/"(?:ok|failed|tool_ok)"\s*:\s*(?:true|false)\s*,?/gi, "")
+    .replace(/\b(?:ok|failed|tool_ok)=(?:true|false)\b\s*,?/gi, "")
+    .replace(/"(?:errorMsg|error_msg)"\s*:/gi, '"错误":')
+    .replace(/"(?:command_exit_code|exit_code)"\s*:/gi, '"退出码":')
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** 工具结果文本：只清洗 JSON 信封与内部口径单行，普通输出原样。 */
+export function humanizeToolOutputText(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return value;
+  }
+  if (/^shell command exited with code -?\d+$/i.test(trimmed)) {
+    return humanizeToolErrorText(trimmed);
+  }
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    return stripInternalFieldTokens(value);
+  }
+  return value;
+}
+
 function stringifyInput(input: unknown): string {
   if (input == null) {
     return "";
@@ -167,7 +223,7 @@ function stringifyInput(input: unknown): string {
 }
 
 function fallbackDisplay(payload: ToolCallPayload): ToolDisplay {
-  const outputText = text(payload.output?.text);
+  const outputText = humanizeToolOutputText(text(payload.output?.text));
   const summary = firstLine(outputText);
   return { kind: "text", summary, text: outputText };
 }
@@ -305,7 +361,7 @@ function subAgentView(
     content: text(payload.summary),
     totalTokens:
       typeof payload.totalTokens === "number" ? payload.totalTokens : undefined,
-    errorMsg: text(payload.errorMsg),
+    errorMsg: humanizeToolErrorText(text(payload.errorMsg)),
     runInBackground: Boolean(
       text(payload.backgroundTaskId) ||
         text(payload.subAgentPhase).toLowerCase() === "async_launched"
@@ -395,7 +451,7 @@ function baseFromToolCall(
 ): ToolCardBase {
   const payload = row.payload;
   const display = payload.output?.display ?? fallbackDisplay(payload);
-  const outputText = text(payload.output?.text);
+  const outputText = humanizeToolOutputText(text(payload.output?.text));
   const inputText = text(payload.inputText) || stringifyInput(payload.input);
   const rowTerminal =
     row.status === "COMPLETED" ||
@@ -415,7 +471,7 @@ function baseFromToolCall(
     outputText,
     output: outputText ? outputText.split("\n") : [],
     display,
-    errorMessage: text(payload.error?.message),
+    errorMessage: humanizeToolErrorText(text(payload.error?.message)),
     truncated: payload.output?.truncated === true,
     inputTruncated: payload.inputTruncated === true,
     inputLength: payload.inputLength,
@@ -573,7 +629,7 @@ function fromSubagent(
     outputText: "",
     output: [],
     display,
-    errorMessage: text(payload.errorMsg),
+    errorMessage: humanizeToolErrorText(text(payload.errorMsg)),
     truncated: false,
     inputTruncated: false,
     argsStreaming: false,

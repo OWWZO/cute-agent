@@ -4,7 +4,11 @@ import type {
   SubagentPayload,
   ToolCallPayload,
 } from "../protocol/rows";
-import { toToolCardModel } from "./toolCardModel";
+import {
+  humanizeToolErrorText,
+  humanizeToolOutputText,
+  toToolCardModel,
+} from "./toolCardModel";
 
 function row(
   payload: ToolCallPayload
@@ -54,6 +58,38 @@ describe("toolCardModel", () => {
     expect(liveModel.argsStreaming).toBe(true);
     expect(liveModel.showArgStream).toBe(true);
     expect(liveModel.status).toBe("running");
+  });
+
+  it("内部字段文案换人话，不展示 ok=false / failed=", () => {
+    expect(humanizeToolErrorText("tool result ok=false")).toBe("未通过");
+    expect(
+      humanizeToolErrorText("tool result ok=false: IndentationError: bad indent")
+    ).toBe("IndentationError: bad indent");
+    expect(humanizeToolErrorText("shell command exited with code 1")).toBe(
+      "退出码 1"
+    );
+    expect(humanizeToolErrorText("tool result reports connection failure")).toBe(
+      "连接失败"
+    );
+    const json = humanizeToolOutputText(
+      '{"tool":"exec_command","ok":false,"failed":true,"exit_code":1,"output":"boom"}'
+    );
+    expect(json).not.toContain("ok");
+    expect(json).not.toContain("failed");
+    expect(json).toContain('"退出码":1');
+    expect(JSON.parse(json).output).toBe("boom");
+    // 命令本身的输出原样保留，不清洗用户内容。
+    expect(humanizeToolOutputText("ok=false")).toBe("ok=false");
+    const model = toToolCardModel(
+      row({
+        toolName: "exec_command",
+        status: "error",
+        error: { message: "tool result ok=false" },
+        output: { text: "shell command exited with code 2" },
+      })
+    );
+    expect(model.errorMessage).toBe("未通过");
+    expect(model.outputText).toBe("退出码 2");
   });
 
   it("pendingApproval 独立为 approval，不并入 running", () => {

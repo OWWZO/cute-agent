@@ -117,6 +117,7 @@ function baseTerminalMeta(display: TerminalDisplay): TerminalMeta {
         multiline: false,
         outcomeUnknown: false,
         outputIncomplete: display.bufferTruncated === true,
+        exitCode: display.exitCode,
       };
     }
     case "code_execution": {

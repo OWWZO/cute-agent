@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { ConversationRow } from "../protocol/rows";
-import { foldConsecutiveFailures } from "./failedToolFold";
+import {
+  buildProcessSegments,
+  foldConsecutiveFailures,
+} from "./failedToolFold";
 
 function toolRow(
   rowId: string,
@@ -47,5 +50,43 @@ describe("foldConsecutiveFailures", () => {
       "row",
       "failedFold",
     ]);
+  });
+
+  it("失败→思考→同工具再失败的重试跨度收成一段", () => {
+    const reasoning = (rowId: string) =>
+      ({ rowId, kind: "reasoning", status: "COMPLETED", payload: {} }) as ConversationRow;
+    const segments = buildProcessSegments([
+      toolRow("1", "exec_command", true),
+      reasoning("r1"),
+      toolRow("2", "write_stdin", true),
+      reasoning("r2"),
+      toolRow("3", "exec_command", true),
+      toolRow("4", "exec_command", false),
+    ]);
+    expect(segments.map((item) => item.type)).toEqual(["failedSpan", "rows"]);
+    if (segments[0].type === "failedSpan") {
+      expect(segments[0].count).toBe(3);
+      expect(segments[0].rows).toHaveLength(5);
+    }
+  });
+
+  it("纯连续失败、单条失败、成功夹断不走跨度折叠", () => {
+    const reasoning = (rowId: string) =>
+      ({ rowId, kind: "reasoning", status: "COMPLETED", payload: {} }) as ConversationRow;
+    expect(
+      buildProcessSegments([
+        toolRow("1", "exec_command", true),
+        toolRow("2", "exec_command", true),
+      ]).map((item) => item.type)
+    ).toEqual(["rows"]);
+    expect(
+      buildProcessSegments([
+        toolRow("1", "exec_command", true),
+        reasoning("r1"),
+        toolRow("2", "exec_command", false),
+        reasoning("r2"),
+        toolRow("3", "exec_command", true),
+      ]).map((item) => item.type)
+    ).toEqual(["rows"]);
   });
 });

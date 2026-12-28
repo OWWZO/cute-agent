@@ -120,8 +120,11 @@ public final class ToolDisplayProjector {
     private static final Set<String> UI_COMPONENTS_TOOLS = Set.of(
             "get_ui_components", "getuicomponents"
     );
+    // 展示信封字段不进工具卡文本：ok/failed 是内部判定口径，
+    // 用户看到的是状态色与人话错误，不是一行 ok=false。
     private static final Set<String> ENVELOPE_KEYS = Set.of(
-            "ok", "tool", "requestId", "sessionId", "toolCallId", "duration", "duration_ms"
+            "ok", "failed", "tool_ok", "tool", "requestId", "sessionId",
+            "toolCallId", "duration", "duration_ms"
     );
     private static final Set<String> FILE_CONTAINER_KEYS = Set.of(
             "files", "produced_files", "fileInfo", "artifactRefs", "fileRefs", "filesInfo"
