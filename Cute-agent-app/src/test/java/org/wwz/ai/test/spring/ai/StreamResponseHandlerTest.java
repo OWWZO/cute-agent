@@ -318,6 +318,20 @@ public class StreamResponseHandlerTest {
         Assert.assertEquals(2, deltas.size());
         Map<?, ?> last = (Map<?, ?>) deltas.get(deltas.size() - 1);
         Assert.assertEquals("{\"path\":\"a.md\"}", last.get("argumentsText"));
+        StringBuilder joined = new StringBuilder();
+        int expectedFrom = 0;
+        for (Object item : deltas) {
+            Map<?, ?> delta = (Map<?, ?>) item;
+            Assert.assertEquals(Boolean.FALSE, delta.get("argumentsDeltaReset"));
+            Assert.assertEquals(expectedFrom,
+                    ((Number) delta.get("argumentsDeltaFrom")).intValue());
+            String fragment = String.valueOf(delta.get("argumentsDelta"));
+            joined.append(fragment);
+            expectedFrom += fragment.length();
+            Assert.assertEquals(expectedFrom,
+                    ((Number) delta.get("argumentsStableLength")).intValue());
+        }
+        Assert.assertEquals("{\"path\":\"a.md\"}", joined.toString());
         Assert.assertTrue(String.valueOf(last.get("streamToolKey")).startsWith("stream:"));
         Assert.assertEquals(Boolean.TRUE, last.get("argsStreaming"));
         Assert.assertEquals(Boolean.FALSE, last.get("truncated"));

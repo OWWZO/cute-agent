@@ -134,4 +134,46 @@ public class ToolArgumentPreviewSanitizerTest {
                 ToolArgumentPreviewSanitizer.preview("write", secretLike);
         Assert.assertFalse(secretPreview.text().contains("sk-1234567890abcdef"));
     }
+
+    @Test
+    public void stableTextIsMonotonicAndNeverLeaksSplitSecrets() {
+        String[] cumulative = {
+                "{\"content\":\"hello sk-",
+                "{\"content\":\"hello sk-abc",
+                "{\"content\":\"hello sk-abcdefghij rest\",\"password\":\"sec",
+                "{\"content\":\"hello sk-abcdefghij rest\",\"password\":\"secret-value\",\"note\":\"Bear",
+                "{\"content\":\"hello sk-abcdefghij rest\",\"password\":\"secret-value\",\"note\":\"Bearer abc",
+                "{\"content\":\"hello sk-abcdefghij rest\",\"password\":\"secret-value\",\"note\":\"Bearer abcdefghij end\"",
+        };
+        String previous = "";
+        for (String raw : cumulative) {
+            String stable = ToolArgumentPreviewSanitizer
+                    .preview("write", raw).stableText();
+            Assert.assertTrue("stable must extend previous: " + stable,
+                    stable.startsWith(previous));
+            Assert.assertFalse(stable.contains("sk-abc"));
+            Assert.assertFalse(stable.contains("secret-value"));
+            Assert.assertFalse(stable.contains("Bearer abc"));
+            previous = stable;
+        }
+        Assert.assertTrue(previous.contains("[REDACTED]"));
+    }
+
+    @Test
+    public void stableTextHoldsBackPartialSecretTail() {
+        String stable = ToolArgumentPreviewSanitizer.preview("write",
+                "{\"content\":\"x sk-ab").stableText();
+        Assert.assertFalse(stable.contains("sk-ab"));
+        Assert.assertTrue(stable.endsWith("x "));
+    }
+
+    @Test
+    public void unclosedBroadAndEscapedSensitiveKeysAreRedacted() {
+        String broad = ToolArgumentPreviewSanitizer.sanitize(
+                "{\"myPassword\":\"hunter2-value");
+        Assert.assertFalse(broad.contains("hunter2-value"));
+        String escaped = ToolArgumentPreviewSanitizer.sanitize(
+                "{\"pass\\u0077ord\":\"hunter2-value");
+        Assert.assertFalse(escaped.contains("hunter2-value"));
+    }
 }

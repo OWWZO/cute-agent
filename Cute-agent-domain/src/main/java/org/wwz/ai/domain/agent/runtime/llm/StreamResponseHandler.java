@@ -317,6 +317,7 @@ public class StreamResponseHandler {
         Map<String, ToolCallAccumulator> toolCallAccumulators = new LinkedHashMap<>();
         Map<String, Long> lastToolDeltaAt = new LinkedHashMap<>();
         Map<String, String> lastToolDeltaFingerprint = new LinkedHashMap<>();
+        Map<String, String> lastToolDeltaStableText = new LinkedHashMap<>();
         String[] finishReason = new String[1];
         String[] providerStateJson = new String[1];
         LlmUsageSnapshot[] usageHolder = new LlmUsageSnapshot[]{LlmUsageSnapshot.empty()};
@@ -353,7 +354,8 @@ public class StreamResponseHandler {
                         }
                         if (!toolCalls.isEmpty()) {
                             emitToolCallDeltas(context, toolCallAccumulators, lastToolDeltaAt,
-                                    lastToolDeltaFingerprint, pushToClient, llmInvocationId, false);
+                                    lastToolDeltaFingerprint, lastToolDeltaStableText,
+                                    pushToClient, llmInvocationId, false);
                         }
                     }
 
@@ -432,7 +434,8 @@ public class StreamResponseHandler {
                         return;
                     }
                     emitToolCallDeltas(context, toolCallAccumulators, lastToolDeltaAt,
-                            lastToolDeltaFingerprint, pushToClient, llmInvocationId, true);
+                            lastToolDeltaFingerprint, lastToolDeltaStableText,
+                            pushToClient, llmInvocationId, true);
                     String contentTail = contentFilter.finish();
                     if (StringUtils.isNotEmpty(contentTail)) {
                         allContent.append(contentTail);
@@ -942,6 +945,7 @@ public class StreamResponseHandler {
                                     Map<String, ToolCallAccumulator> accumulators,
                                     Map<String, Long> lastEmittedAt,
                                     Map<String, String> lastFingerprint,
+                                    Map<String, String> lastStableText,
                                     boolean pushToClient,
                                     Long llmInvocationId,
                                     boolean force) {
@@ -991,12 +995,27 @@ public class StreamResponseHandler {
             payload.put("argumentsLength", preview.argumentsLength());
             payload.put("argumentsBodyLength", preview.bodyLength());
             payload.put("argumentsLineCount", preview.bodyLineCount());
+            // 增量通道：只发稳定前缀的新增片段，投影层校验连续性后
+            // 转 appendText(inputText)；前缀被改写（如完整 JSON 重新
+            // 序列化）时标 reset，投影层整行 upsert 窗口回退，不拼错。
+            String stableText = StringUtils.defaultString(preview.stableText());
+            String previousStable = lastStableText.getOrDefault(entry.getKey(), "");
+            boolean deltaReset = !stableText.startsWith(previousStable);
+            payload.put("argumentsDeltaReset", deltaReset);
+            payload.put("argumentsDeltaFrom", previousStable.length());
+            payload.put("argumentsStableLength", stableText.length());
+            if (!deltaReset) {
+                payload.put("argumentsDelta",
+                        stableText.substring(previousStable.length()));
+            }
             if (llmInvocationId != null) {
                 payload.put("llmInvocationId", llmInvocationId);
             }
             context.getPrinter().send(accumulator.streamKey, "tool_call_delta", payload, false);
             lastEmittedAt.put(entry.getKey(), now);
             lastFingerprint.put(entry.getKey(), fingerprint);
+            lastStableText.put(entry.getKey(),
+                    StringUtils.defaultString(preview.stableText()));
         }
     }
 

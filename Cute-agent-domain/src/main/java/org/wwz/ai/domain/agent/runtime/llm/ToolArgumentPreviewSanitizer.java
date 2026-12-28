@@ -42,16 +42,30 @@ public final class ToolArgumentPreviewSanitizer {
             "access_token", "refresh_token", "session_token"
     );
 
-    /** 半截 JSON 里按精确键名脱敏的键集合（含连字符写法）。 */
-    private static final Set<String> SENSITIVE_JSON_KEYS = Set.of(
-            "password", "passwd", "token", "secret", "apikey", "api_key", "api-key",
-            "authorization", "cookie", "credential", "privatekey", "private_key",
-            "private-key", "access_token", "access-token", "refresh_token",
-            "refresh-token", "session_token", "session-token");
 
     private static final Pattern SECRET_LIKE_TEXT = Pattern.compile(
             // 左边界避免把 task-management / disk-usage 这类普通单词误判成 key。
             "(?i)((?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{8,}|Bearer\\s+[A-Za-z0-9._-]{8,})");
+
+    /**
+     * 尾部半截密钥形态：s/sk/sk-abc、b/be/.../Bearer abc 还没长到
+     * 脱敏阈值，先扣住不发；等它长成密钥被整段脱敏、或被后续字符
+     * 证明只是普通词，再随下一片段发出。敏感 JSON 值不需要扣：
+     * 值一开口就整段换成 REDACTED，值本身从不进入脱敏文本，
+     * 跨片段切分也不会漏。
+     */
+    private static final Pattern PARTIAL_SECRET_TAIL = Pattern.compile(
+            "(?i)(?:(?<![A-Za-z0-9])s(?:k(?:-[A-Za-z0-9_-]*)?)?"
+                    + "|(?<![A-Za-z])b(?:e(?:a(?:r(?:e(?:r(?:\\s+[A-Za-z0-9._-]*)?)?)?)?)?)?)$");
+
+    /** 脱敏全文扣掉尾部半截密钥后的稳定前缀。 */
+    static String stablePrefix(String sanitized) {
+        if (sanitized == null) {
+            return null;
+        }
+        java.util.regex.Matcher tail = PARTIAL_SECRET_TAIL.matcher(sanitized);
+        return tail.find() ? sanitized.substring(0, tail.start()) : sanitized;
+    }
 
     /** 工具别名归一化，与前端 {@code normalizeToolName} 的入参流相关子集保持一致。 */
     private static final Map<String, String> TOOL_ALIASES = Map.ofEntries(
@@ -114,7 +128,8 @@ public final class ToolArgumentPreviewSanitizer {
                           boolean truncated,
                           int argumentsLength,
                           int bodyLength,
-                          int bodyLineCount) {
+                          int bodyLineCount,
+                          String stableText) {
     }
 
     public static String sanitize(String rawArguments) {
@@ -131,7 +146,7 @@ public final class ToolArgumentPreviewSanitizer {
 
     public static Preview preview(String toolName, String rawArguments, int maxLength) {
         if (rawArguments == null) {
-            return new Preview(null, false, 0, 0, 0);
+            return new Preview(null, false, 0, 0, 0, null);
         }
         int limit = maxLength <= 0 ? DEFAULT_MAX_LENGTH : maxLength;
         String sanitized = sanitizeParsedJson(rawArguments);
@@ -148,7 +163,8 @@ public final class ToolArgumentPreviewSanitizer {
                 truncated,
                 rawArguments.length(),
                 body.length(),
-                countBodyLines(body));
+                countBodyLines(body),
+                stablePrefix(sanitized));
     }
 
     public static Map<String, Object> sanitizeMap(Map<String, Object> value) {
@@ -214,12 +230,23 @@ public final class ToolArgumentPreviewSanitizer {
             if (keyStart > 0 && raw.charAt(keyStart - 1) == '\\') {
                 continue;
             }
-            int keyEnd = raw.indexOf('"', keyStart + 1);
+            int keyEnd = -1;
+            for (int i = keyStart + 1; i < raw.length(); i++) {
+                char current = raw.charAt(i);
+                if (current == '\\') {
+                    i++;
+                } else if (current == '"') {
+                    keyEnd = i;
+                    break;
+                }
+            }
             if (keyEnd < 0) {
                 break;
             }
-            String key = raw.substring(keyStart + 1, keyEnd).toLowerCase(Locale.ROOT);
-            if (!SENSITIVE_JSON_KEYS.contains(key)) {
+            // 键名先解转义再判敏感，与完整 JSON 解析路径同一口径：
+            // myPassword / pass\u0077ord 这类未闭合时也不能漏值。
+            String key = decodeJsonString(raw, keyStart + 1);
+            if (!isSensitiveKey(key)) {
                 continue;
             }
             int valueQuote = skipColonAndWhitespace(raw, keyEnd + 1);
