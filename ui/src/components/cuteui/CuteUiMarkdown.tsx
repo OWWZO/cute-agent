@@ -62,6 +62,66 @@ function rememberCompiled(blockId: string, compiled: CachedCompiled) {
   }
 }
 
+/**
+ * 高度预留：历史会话进入时编译未完成先占等高空白（无骨架纹理、
+ * 无文案），编译完成原位淡入，不顶版面、不改滚动锚点。
+ * 真实高度按 blockId+源码哈希缓存，首次按代码行数估高。
+ */
+const blockHeightCache = new Map<string, number>();
+
+function rememberBlockHeight(key: string, height: number) {
+  if (!Number.isFinite(height) || height <= 0) return;
+  blockHeightCache.set(key, Math.round(height));
+  while (blockHeightCache.size > 80) {
+    const oldest = blockHeightCache.keys().next().value;
+    if (oldest === undefined) break;
+    blockHeightCache.delete(oldest);
+  }
+}
+
+export function estimateCuteUiBlockHeight(code: string): number {
+  const lines = code.split("\n").length;
+  return Math.min(560, Math.max(120, lines * 6));
+}
+
+/**
+ * 预编译首屏块：选中会话/内容到达时提前把前几个块送进编译调度，
+ * 限并发 2，产物进 compiledCache，正式挂载时直接恢复。
+ */
+export function precompileCuteUiBlocks(
+  content: string,
+  sessionId?: string,
+  messageId?: string,
+  limit = 4,
+): void {
+  if (!content.includes("cute-ui")) return;
+  const identity = sessionId || messageId ? `${sessionId ?? ""}\0${messageId ?? ""}` : "";
+  const blocks = splitCuteUiBlocks(content)
+    .filter((segment) => segment.kind === "ui" && segment.closed)
+    .slice(0, limit);
+  const scheduler = getSharedCompileScheduler();
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < blocks.length) {
+      const segment = blocks[cursor++];
+      if (segment.kind !== "ui") continue;
+      const blockId = scopedBlockId(identity, segment.blockId);
+      if (compiledCache.has(`${blockId}\0${fnv1a(segment.code)}`)) continue;
+      const outcome = await scheduler
+        .request(blockId, segment.code, true)
+        .catch(() => null);
+      if (outcome?.code) {
+        rememberCompiled(blockId, {
+          code: outcome.code,
+          sourceHash: outcome.sourceHash,
+          partial: outcome.status === "partial",
+        });
+      }
+    }
+  };
+  void Promise.all([worker(), worker()]).catch(() => undefined);
+}
+
 interface CachedRuntime {
   runtime: MessageRuntime;
   refs: number;
@@ -418,9 +478,16 @@ function SourceBlock({
     diagnostics.length > 0 &&
     !repairing;
 
+  const heightKey = `${blockId}\0${workingCodeHash}`;
   if (compiled && !finalCompileFailed) {
     return (
-      <>
+      <div
+        ref={(element) => {
+          if (element) {
+            rememberBlockHeight(heightKey, element.offsetHeight);
+          }
+        }}
+      >
         <CuteUiBlock
           blockId={blockId}
           code={compiled.code}
@@ -438,14 +505,27 @@ function SourceBlock({
           onDiagnostics={setRuntimeDiagnostics}
           onValidated={setValidatedHash}
         />
-      </>
+      </div>
     );
   }
 
-  // 流式还没编译出可渲染产物就什么都不显示，不放骨架占位。
+  // 历史/终态编译期间等高空白预留：无骨架、无文案，
+  // 编译完成在原位淡入（.cute-ui-block 入场动画），版面不动。
+  const reservedHeight =
+    blockHeightCache.get(heightKey) ?? estimateCuteUiBlockHeight(workingCode);
+  const heightPlaceholder = final ? (
+    <div
+      aria-hidden="true"
+      data-cute-height-reserve="true"
+      style={{ height: reservedHeight }}
+    />
+  ) : null;
+
+  // 流式还没编译出可渲染产物就什么都不显示，不放骨架占位；
+  // 历史/终态则等高空白预留，避免编译完成时顶版面。
   if (!final) return null;
 
-  if (!checked) return null;
+  if (!checked) return heightPlaceholder;
 
   if (diagnostics.length === 0) {
     // 已定版却没有编译产物也没有诊断（空围栏、调度被丢弃等）是确定失败，
@@ -463,11 +543,11 @@ function SourceBlock({
         </div>
       );
     }
-    // 修复中什么都不显示，界面长出来或终态降级卡出现为止。
-    return null;
+    // 修复中只留等高空白，界面长出来或终态降级卡出现为止。
+    return heightPlaceholder;
   }
 
-  if (repairing || !repairFailed) return null;
+  if (repairing || !repairFailed) return heightPlaceholder;
   return (
     <div
       className="my-3 rounded-lg border border-warning-bd bg-warning-soft p-3"
@@ -526,6 +606,13 @@ export function CuteUiMarkdown({
     acquireCachedRuntime(messageIdentity);
     return () => releaseCachedRuntime(messageIdentity);
   }, [messageIdentity, runtime]);
+  // 内容到达即预编译首屏块（限并发 2）：块在视口外/虚拟行未挂载
+  // 时也提前就绪，滚到或切回时直接恢复，不从零渲染。
+  useEffect(() => {
+    if (!streaming) {
+      precompileCuteUiBlocks(content, sessionId, messageId);
+    }
+  }, [content, streaming, sessionId, messageId]);
   const totalUiBlocks = segments.filter((segment) => segment.kind === 'ui').length;
   let uiSeen = 0;
 
