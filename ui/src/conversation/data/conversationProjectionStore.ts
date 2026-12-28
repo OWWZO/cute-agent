@@ -349,6 +349,28 @@ function applySortedRowChange(
  * 只有真正改动了行才推进该轮 revision；`updateState` 与终态拒绝追加
  * 只推进 seq，不触发轮次重渲染。
  */
+/**
+ * 入参增量拼接有界化：超限保留头（path 等前置字段）+ 尾（正文尾部），
+ * 中间省略；计数认后端未截断值，终态 upsert 回窗口口径。
+ * 防止超长 write 让前端 inputText 无界增长、预览每帧全量扫描。
+ */
+const TOOL_INPUT_TEXT_CAP = 32768;
+const TOOL_INPUT_HEAD = 1024;
+const TOOL_INPUT_TRUNCATED = "...[truncated]";
+
+function capToolInputText(text: string): string {
+  if (text.length <= TOOL_INPUT_TEXT_CAP) {
+    return text;
+  }
+  const tailLength =
+    TOOL_INPUT_TEXT_CAP - TOOL_INPUT_HEAD - TOOL_INPUT_TRUNCATED.length;
+  return (
+    text.slice(0, TOOL_INPUT_HEAD) +
+    TOOL_INPUT_TRUNCATED +
+    text.slice(text.length - tailLength)
+  );
+}
+
 export function applyConversationDeltaWork(
   working: ConversationDeltaWorkingState,
   frame: ConversationFrame,
@@ -436,7 +458,9 @@ export function applyConversationDeltaWork(
         updatedAt: frame.sentAt || existing.updatedAt,
         payload: {
           ...payload,
-          inputText: String(payload.inputText ?? "") + (delta.text ?? ""),
+          inputText: capToolInputText(
+            String(payload.inputText ?? "") + (delta.text ?? "")
+          ),
           ...(delta.inputTruncated != null
             ? { inputTruncated: delta.inputTruncated }
             : {}),

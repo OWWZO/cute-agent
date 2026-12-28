@@ -1109,4 +1109,43 @@ describe("conversation projection store", () => {
     expect(state()?.seq).toBe(4);
   });
 
+
+  it("caps accumulated tool input text keeping head and tail", () => {
+    const store = useConversationProjectionStore.getState();
+    store.applySnapshot(
+      SESSION,
+      snapshot({
+        rows: [
+          row({
+            rowId: "tool:1",
+            entityId: "tool:1",
+            kind: "toolCall",
+            payload: {
+              toolName: "Write",
+              inputText: '{"file_path":"big.ts","content":"',
+              inputLineCount: 1,
+            },
+          }),
+        ],
+      })
+    );
+    store.applyDelta(SESSION, frame(3), {
+      op: "appendText",
+      rowId: "tool:1",
+      field: "inputText",
+      text: "x".repeat(40000) + "tail-marker",
+      inputLength: 40040,
+      inputLineCount: 2000,
+    });
+    const payload = state()?.rowsById["tool:1"].payload as Record<
+      string,
+      unknown
+    >;
+    const inputText = String(payload.inputText);
+    expect(inputText.length).toBeLessThanOrEqual(32768);
+    expect(inputText.startsWith('{"file_path":"big.ts"')).toBe(true);
+    expect(inputText.endsWith("tail-marker")).toBe(true);
+    expect(payload.inputLineCount).toBe(2000);
+  });
+
 });
