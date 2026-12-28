@@ -227,6 +227,11 @@ public class ConversationProjectionParityTest {
             assertPayload(liveRow, coldRow, "toolCallId");
             assertPayload(liveRow, coldRow, "childSessionId");
             assertPayload(liveRow, coldRow, "childRequestId");
+            assertPayload(liveRow, coldRow, "inputText");
+            assertPayload(liveRow, coldRow, "inputTruncated");
+            assertPayload(liveRow, coldRow, "inputLength");
+            assertPayload(liveRow, coldRow, "inputBodyLength");
+            assertPayload(liveRow, coldRow, "inputLineCount");
         }
     }
 
@@ -378,5 +383,81 @@ public class ConversationProjectionParityTest {
                 .packageType("result")
                 .resultMap(resultMap)
                 .build();
+    }
+
+    @Test
+    public void toolInputStreamTerminalMatchesColdReplay() {
+        SessionProjection projection = SessionProjection.rebuild(
+                "session-1", List.of(), false, ConversationRowStatus.RUNNING, null);
+        ConversationLiveProjector live = new ConversationLiveProjector("session-1", projection);
+        Map<String, Object> first = new LinkedHashMap<>();
+        first.put("streamToolKey", "stream:abc");
+        first.put("toolName", "Write");
+        first.put("argumentsRaw", "window-1");
+        first.put("argsStreaming", true);
+        first.put("truncated", false);
+        first.put("argumentsLength", 100);
+        first.put("argumentsBodyLength", 90);
+        first.put("argumentsLineCount", 5);
+        first.put("argumentsDelta", "frag-0");
+        first.put("argumentsDeltaFrom", 0);
+        first.put("argumentsStableLength", 6);
+        first.put("argumentsDeltaReset", false);
+        live.onFrame(toolFrame("req-1", 1, "tool_call_delta", first,
+                "running", "write file"));
+        Map<String, Object> second = new LinkedHashMap<>(first);
+        second.put("argumentsRaw", "window-2");
+        second.put("argumentsLength", 160);
+        second.put("argumentsBodyLength", 150);
+        second.put("argumentsLineCount", 8);
+        second.put("argumentsDelta", "frag-a");
+        second.put("argumentsDeltaFrom", 6);
+        second.put("argumentsStableLength", 12);
+        List<ConversationDelta> deltas = live.onFrame(toolFrame(
+                "req-1", 2, "tool_call_delta", second, "running", "write file"));
+        Assert.assertTrue(deltas.stream().anyMatch(delta ->
+                ConversationDelta.OP_APPEND_TEXT.equals(delta.getOp())
+                        && ConversationDelta.FIELD_INPUT_TEXT.equals(delta.getField())
+                        && "frag-a".equals(delta.getText())
+                        && Integer.valueOf(8).equals(delta.getInputLineCount())));
+        // 快照行仍是窗口口径，计数未截断。
+        ConversationRow streaming = projection.row("tool:stream:abc");
+        Assert.assertEquals("window-2", streaming.getPayload().get("inputText"));
+        Assert.assertEquals(8, streaming.getPayload().get("inputLineCount"));
+        live.onFrame(toolFrame("req-1", 3, "tool_call", Map.of(
+                "toolCallId", "call-1",
+                "streamToolKey", "stream:abc",
+                "toolName", "Write",
+                "argumentsRaw", "window-final",
+                "truncated", true,
+                "argumentsLength", 5000,
+                "argumentsBodyLength", 4900,
+                "argumentsLineCount", 200
+        ), "running", "write file"));
+        live.onFrame(toolFrame("req-1", 4, "tool_result", Map.of(
+                "toolCallId", "call-1",
+                "toolName", "Write",
+                "toolResult", "ok"
+        ), "success", "write file"));
+        live.onFrame(frame("req-1", 5, "result", "done", true, "success",
+                "write file"));
+
+        List<ConversationRow> cold = ConversationRowNormalizer.normalize(
+                ConversationRowMapper.mapRun("req-1", run(), List.of(
+                        item("tool:call-1", "TOOL_CALL", "COMPLETED",
+                                eventData("tool_result", Map.of(
+                                        "toolCallId", "call-1",
+                                        "toolName", "Write",
+                                        "toolResult", "ok",
+                                        "argumentsRaw", "window-final",
+                                        "truncated", true,
+                                        "argumentsLength", 5000,
+                                        "argumentsBodyLength", 4900,
+                                        "argumentsLineCount", 200
+                                )), null),
+                        item("run:req-1:final", "ASSISTANT_MESSAGE", "COMPLETED",
+                                eventData("result", "done"), "done")
+                )));
+        assertDisplayParity(projection.rows(), cold);
     }
 }

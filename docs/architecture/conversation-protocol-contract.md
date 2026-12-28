@@ -103,6 +103,15 @@ delta op 判别联合，未知键剥离（服务端先行加字段时旧客户�
   `(fromSeq, toSeq]` 区间覆盖，前端 store 按区间衔接应用。
   前端按 `navigator.connection` 弱网/saveData 或 localStorage
   手动开关 `cute.conversation.delivery` 选档，每次建连重新判定。
+
+- 工具入参增量：`appendText` 带 `field` 判别，缺省 `text`，
+  `inputText` 只发脱敏稳定前缀的新增片段并随帧带未截断计数
+  （`inputTruncated/inputLength/inputBodyLength/inputLineCount`）；
+  同行同 field 合并拼接、整行 upsert 吞先行增量、终态 upsert 收口。
+  快照行 `inputText` 存头尾窗口（4096）+ 未截断计数，seq 之后
+  片段接窗口尾部续拼不重复；坐标断裂整行回退。replayable 滤掉
+  `inputText` 增量只给状态级。未知 field 客户端丢弃文本推进水位，
+  旧前端对 toolCall 行 appendText 本就丢弃，终态收口不炸。
 - 前端 rAF 渲染合并保留（`sessionConnection.ts`）：后端合并管
   网络帧数与日志，前端 rAF 管一帧内多次 token 只提交一次 store，
   终态 delta 前端仍立即 flush；两者不互相替代。

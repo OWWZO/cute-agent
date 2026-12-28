@@ -453,4 +453,57 @@ public class ConversationResumeTest {
             return () -> subscribers.remove(subscriber);
         }
     }
+
+    @Test
+    public void inputTextAppendSurvivesDeltaLogReplay() {
+        SessionProjection projection = SessionProjection.rebuild(
+                "session-1", List.of(), false,
+                ConversationRowStatus.RUNNING, "req-1");
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("toolName", "Write");
+        payload.put("inputText", "window-1");
+        payload.put("inputTruncated", false);
+        payload.put("inputLength", 100);
+        payload.put("inputBodyLength", 90);
+        payload.put("inputLineCount", 5);
+        ConversationRow tool = ConversationRow.builder()
+                .rowId("tool:1").entityId("tool:1").sessionId("session-1")
+                .runId("req-1").turnId("req-1")
+                .kind(ConversationRowKind.TOOL_CALL)
+                .status(ConversationRowStatus.RUNNING)
+                .orderKey(10L).payload(payload).build();
+        List<ConversationDelta> produced = new ArrayList<>(projection.upsert(tool));
+        projection.noteToolInputStable("tool:1", 100);
+        long baseSeq = projection.seq();
+        for (ConversationDelta delta : produced) {
+            projection.recordDelta(delta, "2026-12-28T00:00:00Z");
+        }
+        baseSeq = projection.seq();
+        // 快照口径：inputText 是窗口；断线补发片段接在窗口尾部不重复。
+        ConversationSnapshot snapshot = projection.snapshot();
+        Assert.assertEquals("window-1", snapshot.getRows().get(0)
+                .getPayload().get("inputText"));
+        Map<String, Object> nextPayload = new LinkedHashMap<>(payload);
+        nextPayload.put("inputText", "window-2");
+        nextPayload.put("inputLength", 160);
+        nextPayload.put("inputLineCount", 8);
+        ConversationRow next = tool.toBuilder().payload(nextPayload).build();
+        List<ConversationDelta> appended =
+                projection.appendToolInput(next, "frag-a", 100);
+        Assert.assertEquals(1, appended.size());
+        for (ConversationDelta delta : appended) {
+            projection.recordDelta(delta, "2026-12-28T00:00:01Z");
+        }
+        SessionProjection.DeltaReplay replay = projection.replayAfter(baseSeq);
+        Assert.assertNotNull(replay);
+        Assert.assertEquals(1, replay.deltas().size());
+        ConversationDelta replayed = replay.deltas().get(0).delta();
+        // 日志深拷贝必须带 field 与计数，否则补发会拼错字段。
+        Assert.assertEquals(ConversationDelta.FIELD_INPUT_TEXT, replayed.getField());
+        Assert.assertEquals("frag-a", replayed.getText());
+        Assert.assertEquals(Integer.valueOf(160), replayed.getInputLength());
+        Assert.assertEquals(Integer.valueOf(8), replayed.getInputLineCount());
+        // 坐标断裂时增量拒绝，调用方整行回退。
+        Assert.assertTrue(projection.appendToolInput(next, "x", 999).isEmpty());
+    }
 }

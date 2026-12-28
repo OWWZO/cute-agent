@@ -115,6 +115,11 @@ final class ConversationDeltaLog {
                 .row(copyRow(delta.getRow()))
                 .rowId(delta.getRowId())
                 .text(delta.getText())
+                .field(delta.getField())
+                .inputTruncated(delta.getInputTruncated())
+                .inputLength(delta.getInputLength())
+                .inputBodyLength(delta.getInputBodyLength())
+                .inputLineCount(delta.getInputLineCount())
                 .status(delta.getStatus())
                 // state 每次归约都是新对象、内部列表为不可变拷贝，不会被
                 // 后续帧原地改写，共享引用即可。

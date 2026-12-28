@@ -40,6 +40,14 @@ public final class SessionProjection {
     private long seq;
     /** 本纪元内已广播增量的有界日志；纪元随投影重建而换，日志不跨纪元。 */
     private final ConversationDeltaLog deltaLog = new ConversationDeltaLog();
+    /**
+     * 工具行已发增量的稳定前缀长度（rowId -> 长度），不进快照：
+     * 快照行 inputText 存头尾窗口、计数存未截断值，seq 之后的新增
+     * 片段按此坐标续拼，客户端把片段接在窗口尾部即可，不重复。
+     * 整行 upsert / remove 后失效，下一帧增量先整行回退再重建坐标。
+     */
+    private final java.util.Map<String, Long> inputStableLengthByRowId =
+            new java.util.HashMap<>();
     private ConversationSessionState lastState;
     private List<ConversationSessionState.QueueItem> queue;
     private ConversationSessionState.ContextUsage contextUsage;
@@ -793,6 +801,8 @@ public final class SessionProjection {
         if (incoming == null || StringUtils.isBlank(incoming.getRowId())) {
             return List.of();
         }
+        // 整行替换后客户端 inputText 回到窗口口径，旧增量坐标作废。
+        inputStableLengthByRowId.remove(incoming.getRowId());
         List<ConversationDelta> draftDeltas = new ArrayList<>();
         incoming = absorbToolStreamDraft(incoming, draftDeltas);
         // 已存在规范 subagent 行时，派发行只贡献身份，不再单独成行。
@@ -878,6 +888,7 @@ public final class SessionProjection {
             incoming.setStatus(draft.getStatus());
         }
         rowsById.remove(draftRowId);
+        inputStableLengthByRowId.remove(draftRowId);
         deltas.add(delta(ConversationDelta.OP_REMOVE_ROW, null, draftRowId, null));
         return incoming;
     }
@@ -902,7 +913,81 @@ public final class SessionProjection {
         return List.of(delta(ConversationDelta.OP_APPEND_TEXT, null, rowId, text));
     }
 
+    /**
+     * 工具入参增量：坐标连续才发 appendText(inputText)，否则返回空
+     * 让调用方整行 upsert 回退。投影行 payload 仍更新为窗口+计数
+     * （快照口径），增量帧只带新增片段与未截断计数。
+     * 片段可为空（敏感值生长被脱敏扣住时计数仍要跳动）。
+     */
+    public synchronized List<ConversationDelta> appendToolInput(
+            ConversationRow incoming, String fragment, long fromStableLength) {
+        if (incoming == null || fragment == null
+                || incoming.getKind() != ConversationRowKind.TOOL_CALL) {
+            return List.of();
+        }
+        ConversationRow existing = rowsById.get(incoming.getRowId());
+        Long stable = inputStableLengthByRowId.get(incoming.getRowId());
+        if (existing == null || stable == null
+                || stable.longValue() != fromStableLength
+                || existing.getKind() != ConversationRowKind.TOOL_CALL
+                || (existing.getStatus() != null && existing.getStatus().terminal())
+                || !sameIdentity(existing, incoming)) {
+            return List.of();
+        }
+        existing.setPayload(mergePayload(existing, incoming));
+        existing.setUpdatedAt(StringUtils.defaultIfBlank(
+                incoming.getUpdatedAt(), java.time.Instant.now().toString()));
+        inputStableLengthByRowId.put(incoming.getRowId(),
+                fromStableLength + fragment.length());
+        Map<String, Object> payload = incoming.getPayload() == null
+                ? Map.of() : incoming.getPayload();
+        return List.of(ConversationDelta.builder()
+                .op(ConversationDelta.OP_APPEND_TEXT)
+                .rowId(incoming.getRowId())
+                .field(ConversationDelta.FIELD_INPUT_TEXT)
+                .text(fragment)
+                .inputTruncated(booleanValue(payload.get("inputTruncated")))
+                .inputLength(intValue(payload.get("inputLength")))
+                .inputBodyLength(intValue(payload.get("inputBodyLength")))
+                .inputLineCount(intValue(payload.get("inputLineCount")))
+                .build());
+    }
+
+    /** 整行 upsert 工具入参流后登记坐标，后续片段从此续拼。 */
+    public synchronized void noteToolInputStable(String rowId, long stableLength) {
+        ConversationRow existing = rowId == null ? null : rowsById.get(rowId);
+        if (existing != null
+                && existing.getKind() == ConversationRowKind.TOOL_CALL
+                && (existing.getStatus() == null
+                        || !existing.getStatus().terminal())) {
+            inputStableLengthByRowId.put(rowId, stableLength);
+        }
+    }
+
+    private boolean sameIdentity(ConversationRow existing, ConversationRow incoming) {
+        if (existing.getStatus() != incoming.getStatus()) {
+            return false;
+        }
+        for (String key : List.of("toolName", "toolCallId", "streamToolKey")) {
+            String incomingValue = payloadText(incoming, key);
+            if (StringUtils.isNotBlank(incomingValue)
+                    && !StringUtils.equals(incomingValue, payloadText(existing, key))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Boolean booleanValue(Object value) {
+        return value instanceof Boolean bool ? bool : null;
+    }
+
+    private static Integer intValue(Object value) {
+        return value instanceof Number number ? number.intValue() : null;
+    }
+
     public synchronized List<ConversationDelta> removeRow(String rowId) {
+        inputStableLengthByRowId.remove(rowId);
         if (StringUtils.isBlank(rowId) || rowsById.remove(rowId) == null) {
             return List.of();
         }

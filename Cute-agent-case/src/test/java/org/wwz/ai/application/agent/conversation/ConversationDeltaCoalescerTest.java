@@ -159,4 +159,50 @@ public class ConversationDeltaCoalescerTest {
                 .payload(text == null ? Map.of() : Map.of("text", text))
                 .build();
     }
+
+    @Test
+    public void inputTextAppendMergesByFieldAndLatestCountsWin() {
+        List<ConversationDelta> merged = ConversationDeltaCoalescer.coalesce(List.of(
+                appendInput("tool:1", "ab", 10, 1),
+                append("tool:1", "text-fragment"),
+                appendInput("tool:1", "cd", 20, 2)));
+        // 同行不同 field 不串拼；inputText 两段拼一段，计数认最新。
+        Assert.assertEquals(2, merged.size());
+        Assert.assertEquals("abcd", merged.get(0).getText());
+        Assert.assertEquals(ConversationDelta.FIELD_INPUT_TEXT,
+                merged.get(0).getField());
+        Assert.assertEquals(Integer.valueOf(20), merged.get(0).getInputLength());
+        Assert.assertEquals(Integer.valueOf(2), merged.get(0).getInputLineCount());
+        Assert.assertEquals("text-fragment", merged.get(1).getText());
+    }
+
+    @Test
+    public void upsertSwallowsPriorInputTextAppend() {
+        List<ConversationDelta> merged = ConversationDeltaCoalescer.coalesce(List.of(
+                appendInput("tool:1", "ab", 10, 1),
+                upsert(row("tool:1", ConversationRowKind.TOOL_CALL,
+                        ConversationRowStatus.RUNNING, "full"))));
+        Assert.assertEquals(1, merged.size());
+        Assert.assertEquals(ConversationDelta.OP_UPSERT_ROW, merged.get(0).getOp());
+        // 终态 upsert 是屏障立即 flush：先行增量先发、终态整行收口。
+        List<ConversationDelta> terminal = ConversationDeltaCoalescer.coalesce(List.of(
+                appendInput("tool:1", "ab", 10, 1),
+                upsert(row("tool:1", ConversationRowKind.TOOL_CALL,
+                        ConversationRowStatus.COMPLETED, "full"))));
+        Assert.assertEquals(2, terminal.size());
+        Assert.assertEquals(ConversationDelta.OP_APPEND_TEXT, terminal.get(0).getOp());
+        Assert.assertEquals(ConversationDelta.OP_UPSERT_ROW, terminal.get(1).getOp());
+    }
+
+    static ConversationDelta appendInput(String rowId, String text,
+                                         int inputLength, int inputLineCount) {
+        return ConversationDelta.builder()
+                .op(ConversationDelta.OP_APPEND_TEXT).rowId(rowId)
+                .field(ConversationDelta.FIELD_INPUT_TEXT).text(text)
+                .inputTruncated(inputLength > 4096)
+                .inputLength(inputLength)
+                .inputBodyLength(inputLength)
+                .inputLineCount(inputLineCount)
+                .build();
+    }
 }

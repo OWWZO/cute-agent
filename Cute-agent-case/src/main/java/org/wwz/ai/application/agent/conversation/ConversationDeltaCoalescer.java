@@ -118,11 +118,21 @@ final class ConversationDeltaCoalescer {
             ConversationDelta prior = merged.get(i);
             if (ConversationDelta.OP_APPEND_TEXT.equals(prior.getOp())
                     && delta.getRowId() != null
-                    && delta.getRowId().equals(prior.getRowId())) {
+                    && delta.getRowId().equals(prior.getRowId())
+                    && fieldOf(delta).equals(fieldOf(prior))) {
                 merged.set(i, ConversationDelta.builder()
                         .op(ConversationDelta.OP_APPEND_TEXT)
                         .rowId(prior.getRowId())
+                        .field(prior.getField())
                         .text(nullToEmpty(prior.getText()) + nullToEmpty(delta.getText()))
+                        .inputTruncated(delta.getInputTruncated() != null
+                                ? delta.getInputTruncated() : prior.getInputTruncated())
+                        .inputLength(delta.getInputLength() != null
+                                ? delta.getInputLength() : prior.getInputLength())
+                        .inputBodyLength(delta.getInputBodyLength() != null
+                                ? delta.getInputBodyLength() : prior.getInputBodyLength())
+                        .inputLineCount(delta.getInputLineCount() != null
+                                ? delta.getInputLineCount() : prior.getInputLineCount())
                         .build());
                 return;
             }
@@ -176,6 +186,12 @@ final class ConversationDeltaCoalescer {
             return delta.getRow() == null ? null : delta.getRow().getRowId();
         }
         return delta.getRowId();
+    }
+
+    /** 缺省 field 等价 text，合并键按归一字段算。 */
+    static String fieldOf(ConversationDelta delta) {
+        return delta.getField() == null
+                ? ConversationDelta.FIELD_TEXT : delta.getField();
     }
 
     private static String nullToEmpty(String text) {

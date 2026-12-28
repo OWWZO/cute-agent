@@ -98,6 +98,11 @@ final class ConversationDeliveryFilter {
     private ConversationDelta filterDelta(ConversationDelta delta) {
         return switch (delta.getOp()) {
             case ConversationDelta.OP_APPEND_TEXT -> {
+                if (ConversationDelta.FIELD_INPUT_TEXT.equals(delta.getField())) {
+                    // replayable 只给状态级：入参增量全滤，终态 upsert 收口。
+                    dirtyRowIds.add(delta.getRowId());
+                    yield null;
+                }
                 ConversationRowKind kind = kinds.get(delta.getRowId());
                 if (kind == null || kind == ConversationRowKind.ASSISTANT_TEXT) {
                     yield delta;
@@ -167,12 +172,25 @@ final class ConversationDeliveryFilter {
             if (prior.getPayload() instanceof ConversationFramePayload.Delta priorPayload
                     && ConversationDelta.OP_APPEND_TEXT.equals(priorPayload.delta().getOp())
                     && delta.getRowId() != null
-                    && delta.getRowId().equals(priorPayload.delta().getRowId())) {
+                    && delta.getRowId().equals(priorPayload.delta().getRowId())
+                    && ConversationDeltaCoalescer.fieldOf(delta)
+                            .equals(ConversationDeltaCoalescer.fieldOf(
+                                    priorPayload.delta()))) {
+                ConversationDelta priorDelta = priorPayload.delta();
                 ConversationDelta merged = ConversationDelta.builder()
                         .op(ConversationDelta.OP_APPEND_TEXT)
                         .rowId(delta.getRowId())
-                        .text(nullToEmpty(priorPayload.delta().getText())
+                        .field(priorDelta.getField())
+                        .text(nullToEmpty(priorDelta.getText())
                                 + nullToEmpty(delta.getText()))
+                        .inputTruncated(delta.getInputTruncated() != null
+                                ? delta.getInputTruncated() : priorDelta.getInputTruncated())
+                        .inputLength(delta.getInputLength() != null
+                                ? delta.getInputLength() : priorDelta.getInputLength())
+                        .inputBodyLength(delta.getInputBodyLength() != null
+                                ? delta.getInputBodyLength() : priorDelta.getInputBodyLength())
+                        .inputLineCount(delta.getInputLineCount() != null
+                                ? delta.getInputLineCount() : priorDelta.getInputLineCount())
                         .build();
                 out.set(out.size() - 1, copyFrame(frame, merged, prior.getFromSeq()));
                 lastDeliveredSeq = frame.getSeq();

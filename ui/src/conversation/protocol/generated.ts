@@ -84,6 +84,11 @@ export const CONVERSATION_WIRE_FIELDS = {
     "row",
     "rowId",
     "text",
+    "field",
+    "inputTruncated",
+    "inputLength",
+    "inputBodyLength",
+    "inputLineCount",
     "status",
     "state"
   ],
@@ -659,6 +664,11 @@ export type WireConversationDelta = {
   row?: WireConversationRow | null;
   rowId?: string | null;
   text?: string | null;
+  field?: string | null;
+  inputTruncated?: boolean | null;
+  inputLength?: number | null;
+  inputBodyLength?: number | null;
+  inputLineCount?: number | null;
   status?: ConversationRowStatus | null;
   state?: WireConversationSessionState | null;
 };

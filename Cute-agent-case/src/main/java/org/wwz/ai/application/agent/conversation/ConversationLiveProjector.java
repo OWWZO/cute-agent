@@ -290,10 +290,14 @@ public final class ConversationLiveProjector {
 
             deltas.addAll(removeDispatchToolRow(row, eventData));
             deltas.addAll(removeSupersededHitlToolRow(row));
-            if (isAppend(eventData) && projection.row(row.getRowId()) != null) {
+            List<ConversationDelta> toolInput = toolInputDeltas(row, eventData);
+            if (!toolInput.isEmpty()) {
+                deltas.addAll(toolInput);
+            } else if (isAppend(eventData) && projection.row(row.getRowId()) != null) {
                 deltas.addAll(projection.appendText(row.getRowId(), text(row)));
             } else {
                 deltas.addAll(projection.upsert(row));
+                noteToolInputStable(row, eventData);
             }
             return deltas;
         } finally {
@@ -805,6 +809,46 @@ public final class ConversationLiveProjector {
     /**
      * 只有流式正文类事件携带的是增量；其余实时项都是截至当前的完整快照。
      */
+    /**
+     * 工具入参增量帧：坐标连续时只发片段；首帧、reset、身份变化、
+     * 投影重建等一律返回空走整行 upsert 窗口回退，坐标随之重建。
+     */
+    private List<ConversationDelta> toolInputDeltas(
+            ConversationRow row, Map<String, Object> eventData) {
+        if (row.getKind() != ConversationRowKind.TOOL_CALL) {
+            return List.of();
+        }
+        StreamPayloadResolver.Resolved resolved =
+                StreamPayloadResolver.resolve(eventData);
+        if (!"tool_call_delta".equals(resolved.logicalType())
+                || !resolved.booleanValue("argsStreaming")
+                || resolved.booleanValue("argumentsDeltaReset")) {
+            return List.of();
+        }
+        Object fragment = resolved.value("argumentsDelta");
+        Object from = resolved.value("argumentsDeltaFrom");
+        if (!(fragment instanceof String text) || !(from instanceof Number number)) {
+            return List.of();
+        }
+        return projection.appendToolInput(row, text, number.longValue());
+    }
+
+    private void noteToolInputStable(ConversationRow row,
+                                     Map<String, Object> eventData) {
+        if (row.getKind() != ConversationRowKind.TOOL_CALL) {
+            return;
+        }
+        StreamPayloadResolver.Resolved resolved =
+                StreamPayloadResolver.resolve(eventData);
+        if (!"tool_call_delta".equals(resolved.logicalType())) {
+            return;
+        }
+        Object stable = resolved.value("argumentsStableLength");
+        if (stable instanceof Number number) {
+            projection.noteToolInputStable(row.getRowId(), number.longValue());
+        }
+    }
+
     private boolean isAppend(Map<String, Object> eventData) {
         StreamPayloadResolver.Resolved resolved = StreamPayloadResolver.resolve(eventData);
         if (resolved.booleanValue("isFinal")) {

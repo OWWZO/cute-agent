@@ -154,7 +154,20 @@ public class ConversationDeliveryFilterTest {
                     ConversationRow row = client.rows.get(delta.getRowId());
                     Assert.assertNotNull("append 目标行须已下发: " + delta.getRowId(), row);
                     Map<String, Object> payload = new LinkedHashMap<>(row.getPayload());
-                    payload.put("text", textOf(row) + delta.getText());
+                    String field = delta.getField() == null
+                            ? "text" : delta.getField();
+                    Object prior = payload.get(field);
+                    payload.put(field, (prior == null ? "" : String.valueOf(prior))
+                            + delta.getText());
+                    if (delta.getInputLength() != null) {
+                        payload.put("inputLength", delta.getInputLength());
+                    }
+                    if (delta.getInputLineCount() != null) {
+                        payload.put("inputLineCount", delta.getInputLineCount());
+                    }
+                    if (delta.getInputTruncated() != null) {
+                        payload.put("inputTruncated", delta.getInputTruncated());
+                    }
                     row.setPayload(payload);
                 }
                 case ConversationDelta.OP_UPDATE_STATUS -> {
@@ -216,5 +229,56 @@ public class ConversationDeliveryFilterTest {
     private String textOf(ConversationRow row) {
         Object text = row.getPayload() == null ? null : row.getPayload().get("text");
         return text == null ? "" : String.valueOf(text);
+    }
+
+    @Test
+    public void toolInputStreamTerminalParityAcrossDeliveries() {
+        ConversationRow running = toolRow(ConversationRowStatus.RUNNING,
+                "window-1", 100, 5);
+        ConversationRow terminal = toolRow(ConversationRowStatus.COMPLETED,
+                "window-final", 5000, 200);
+        List<ConversationFrame> raw = List.of(
+                frame(1, ConversationDeltaCoalescerTest.upsert(running)),
+                frame(2, ConversationDeltaCoalescerTest.appendInput(
+                        "tool:1", "frag-a", 200, 10)),
+                frame(3, ConversationDeltaCoalescerTest.appendInput(
+                        "tool:1", "frag-b", 300, 15)),
+                frame(4, ConversationDeltaCoalescerTest.upsert(terminal)));
+        Map<String, ConversationRow> finalRows = Map.of("tool:1", terminal);
+        List<ConversationFrame> continuousOut = new ConversationDeliveryFilter(
+                ConversationDelivery.CONTINUOUS, false, finalRows::get).transform(raw);
+        List<ConversationFrame> replayableOut = new ConversationDeliveryFilter(
+                ConversationDelivery.REPLAYABLE, false, finalRows::get).transform(raw);
+        Assert.assertEquals(4, continuousOut.size());
+        Assert.assertEquals(2, replayableOut.size());
+        Assert.assertTrue(replayableOut.stream().noneMatch(frame ->
+                ConversationDelta.FIELD_INPUT_TEXT.equals(deltaOf(frame).getField())));
+        ClientState continuousState = apply(continuousOut);
+        ClientState replayableState = apply(replayableOut);
+        for (String key : List.of("inputText", "inputLength", "inputLineCount",
+                "inputTruncated")) {
+            Assert.assertEquals(key,
+                    continuousState.rows.get("tool:1").getPayload().get(key),
+                    replayableState.rows.get("tool:1").getPayload().get(key));
+        }
+        Assert.assertEquals(ConversationRowStatus.COMPLETED,
+                replayableState.rows.get("tool:1").getStatus());
+        assertIntervalChain(replayableOut);
+    }
+
+    private ConversationRow toolRow(ConversationRowStatus status, String inputText,
+                                    int inputLength, int inputLineCount) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("toolName", "Write");
+        payload.put("inputText", inputText);
+        payload.put("inputTruncated", inputLength > 4096);
+        payload.put("inputLength", inputLength);
+        payload.put("inputBodyLength", inputLength);
+        payload.put("inputLineCount", inputLineCount);
+        return ConversationRow.builder()
+                .rowId("tool:1").entityId("tool:1").sessionId("session-1")
+                .runId("req-1").turnId("req-1")
+                .kind(ConversationRowKind.TOOL_CALL).status(status)
+                .orderKey(1L).payload(payload).build();
     }
 }

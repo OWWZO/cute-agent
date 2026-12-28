@@ -1073,6 +1073,80 @@ public class ConversationLiveProjectorTest {
                 .build();
     }
 
+
+    @Test
+    public void toolInputIncrementalBandwidthIsLinearFor2000LineWrite()
+            throws Exception {
+        Fixture fixture = new Fixture();
+        com.fasterxml.jackson.databind.ObjectMapper mapper =
+                new com.fasterxml.jackson.databind.ObjectMapper();
+        StringBuilder raw = new StringBuilder(
+                "{\"file_path\":\"big.ts\",\"content\":\"");
+        String previousStable = "";
+        long incrementalBytes = 0;
+        long upsertBytes = 0;
+        int appendFrames = 0;
+        for (int chunk = 0; chunk < 20; chunk++) {
+            for (int i = 0; i < 100; i++) {
+                raw.append("line-").append(chunk * 100 + i).append("\\n");
+            }
+            if (chunk == 19) {
+                raw.append("\"}");
+            }
+            org.wwz.ai.domain.agent.runtime.llm.ToolArgumentPreviewSanitizer.Preview
+                    preview = org.wwz.ai.domain.agent.runtime.llm
+                    .ToolArgumentPreviewSanitizer.preview("write", raw.toString());
+            String stable = preview.stableText();
+            Map<String, Object> stage = new LinkedHashMap<>();
+            stage.put("streamToolKey", "stream:big");
+            stage.put("toolName", "Write");
+            stage.put("argumentsRaw", preview.text());
+            stage.put("argsStreaming", true);
+            stage.put("truncated", preview.truncated());
+            stage.put("argumentsLength", preview.argumentsLength());
+            stage.put("argumentsBodyLength", preview.bodyLength());
+            stage.put("argumentsLineCount", preview.bodyLineCount());
+            stage.put("argumentsDeltaReset", !stable.startsWith(previousStable));
+            stage.put("argumentsDeltaFrom", previousStable.length());
+            stage.put("argumentsStableLength", stable.length());
+            if (stable.startsWith(previousStable)) {
+                stage.put("argumentsDelta",
+                        stable.substring(previousStable.length()));
+            }
+            previousStable = stable;
+            List<ConversationDelta> deltas = fixture.projector.onFrame(toolFrame(
+                    "req-1", chunk + 1, "tool_call_delta", stage,
+                    "running", "write big file"));
+            for (ConversationDelta delta : ConversationDeltaCoalescer.coalesce(deltas)) {
+                if (ConversationDelta.FIELD_INPUT_TEXT.equals(delta.getField())) {
+                    appendFrames++;
+                }
+                incrementalBytes += mapper.writeValueAsBytes(delta).length;
+            }
+            // 改前口径：每帧整行 upsert 带头尾窗口全文。
+            ConversationRow row = fixture.projection.row("tool:stream:big");
+            upsertBytes += mapper.writeValueAsBytes(ConversationDelta.builder()
+                    .op(ConversationDelta.OP_UPSERT_ROW).row(row).build()).length;
+        }
+        long fileBytes = raw.toString().getBytes(
+                java.nio.charset.StandardCharsets.UTF_8).length;
+        System.out.println("[tool-input-bandwidth] fileBytes=" + fileBytes
+                + " incrementalBytes=" + incrementalBytes
+                + " upsertWindowBytes=" + upsertBytes
+                + " appendFrames=" + appendFrames);
+        Assert.assertEquals(19, appendFrames);
+        Assert.assertTrue("incremental " + incrementalBytes
+                        + " should stay same order as file " + fileBytes,
+                incrementalBytes < fileBytes * 2);
+        Assert.assertTrue("incremental " + incrementalBytes
+                        + " should beat window upsert " + upsertBytes,
+                incrementalBytes * 2 < upsertBytes);
+        ConversationRow row = fixture.projection.row("tool:stream:big");
+        Assert.assertEquals(2000, row.getPayload().get("inputLineCount"));
+        Assert.assertTrue(String.valueOf(row.getPayload().get("inputText"))
+                .length() <= 4096);
+    }
+
     private static final class Fixture {
 
         private final SessionProjection projection = SessionProjection.rebuild(
