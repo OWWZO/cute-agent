@@ -67,11 +67,47 @@ export type ConversationResumeBase = {
   seq: number;
 };
 
+/** 投递档位：continuous 全流；replayable 弱网档只流正文与状态级更新。 */
+export type ConversationDelivery = "continuous" | "replayable";
+
+const DELIVERY_STORAGE_KEY = "cute.conversation.delivery";
+
+/**
+ * 按网络选投递档位：手动开关（localStorage）优先，其次
+ * navigator.connection 的 saveData / effectiveType 弱网判定，
+ * 其余 continuous。每次建连重新判定，重连时自动适应网络变化。
+ */
+export function chooseConversationDelivery(): ConversationDelivery {
+  try {
+    const manual = globalThis.localStorage?.getItem(DELIVERY_STORAGE_KEY);
+    if (manual === "replayable" || manual === "continuous") {
+      return manual;
+    }
+  } catch {
+    // localStorage 不可用时走网络判定。
+  }
+  const connection = (
+    globalThis.navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }
+  ).connection;
+  if (
+    connection?.saveData ||
+    connection?.effectiveType === "slow-2g" ||
+    connection?.effectiveType === "2g" ||
+    connection?.effectiveType === "3g"
+  ) {
+    return "replayable";
+  }
+  return "continuous";
+}
+
 export function buildConversationRowsStreamUrl(
   sessionId: string,
   tailRuns = 8,
   detail?: "summary" | "full",
-  base?: ConversationResumeBase | null
+  base?: ConversationResumeBase | null,
+  delivery?: ConversationDelivery
 ): string {
   const search = new URLSearchParams();
   search.set("tailRuns", String(tailRuns));
@@ -81,6 +117,9 @@ export function buildConversationRowsStreamUrl(
   if (base?.logEpoch) {
     search.set("baseLogEpoch", base.logEpoch);
     search.set("baseSeq", String(base.seq));
+  }
+  if (delivery === "replayable") {
+    search.set("delivery", delivery);
   }
   search.set("protocolVersion", CONVERSATION_PROTOCOL_VERSION);
   return `${customHost}${PROJECTION_API_PREFIX}/sessions/${encodeURIComponent(

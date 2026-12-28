@@ -4,7 +4,11 @@ const getMock = vi.hoisted(() => vi.fn());
 
 vi.mock("./index", () => ({ default: { get: getMock } }));
 
-import { conversationProjectionApi } from "./conversationProjection";
+import {
+  buildConversationRowsStreamUrl,
+  chooseConversationDelivery,
+  conversationProjectionApi,
+} from "./conversationProjection";
 
 describe("conversationProjectionApi", () => {
   it("keeps the REST snapshot fallback silent", async () => {
@@ -31,5 +35,37 @@ describe("conversationProjectionApi", () => {
       { beforeCursor: "cursor", tailRuns: 4 },
       { silent: true }
     );
+  });
+});
+
+describe("conversation delivery tier", () => {
+  it("only sends delivery param for replayable", () => {
+    expect(buildConversationRowsStreamUrl("s1", 8)).not.toContain("delivery=");
+    expect(
+      buildConversationRowsStreamUrl("s1", 8, undefined, null, "continuous")
+    ).not.toContain("delivery=");
+    expect(
+      buildConversationRowsStreamUrl("s1", 8, undefined, null, "replayable")
+    ).toContain("delivery=replayable");
+  });
+
+  it("manual switch wins over network, weak network picks replayable", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+    });
+    vi.stubGlobal("navigator", { connection: { effectiveType: "3g" } });
+    try {
+      store.set("cute.conversation.delivery", "replayable");
+      expect(chooseConversationDelivery()).toBe("replayable");
+      store.set("cute.conversation.delivery", "continuous");
+      expect(chooseConversationDelivery()).toBe("continuous");
+      store.clear();
+      expect(chooseConversationDelivery()).toBe("replayable");
+      vi.stubGlobal("navigator", { connection: { effectiveType: "4g" } });
+      expect(chooseConversationDelivery()).toBe("continuous");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

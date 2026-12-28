@@ -641,10 +641,27 @@ public class SessionProjectionService {
                                     String detail,
                                     String baseLogEpoch,
                                     Long baseSeq) {
+        return openStream(sessionId, tailRuns, sink, detail,
+                baseLogEpoch, baseSeq, ConversationDelivery.CONTINUOUS);
+    }
+
+    /**
+     * 同上，另带投递档位：replayable 只流正文与状态级更新，
+     * 终态整行收口；缺省 continuous 兼容旧前端。
+     */
+    public AutoCloseable openStream(String sessionId,
+                                    Integer tailRuns,
+                                    Consumer<ConversationFrame> sink,
+                                    String detail,
+                                    String baseLogEpoch,
+                                    Long baseSeq,
+                                    ConversationDelivery delivery) {
         LiveSession session = liveForStream(sessionId, tailRuns, baseLogEpoch, baseSeq);
         publish(ConversationProjectionTelemetryEvent.Metric.ROWS_STREAM_OPENED, "open");
         boolean summary = StringUtils.equalsIgnoreCase("summary", StringUtils.trim(detail));
-        Sink target = new Sink(sink, summary);
+        Sink target = new Sink(sink, summary,
+                delivery == null ? ConversationDelivery.CONTINUOUS : delivery,
+                rowId -> session.projection.row(rowId));
         List<ConversationFrame> initial = new ArrayList<>();
         String coveredEpoch;
         long coveredSeq;
@@ -691,6 +708,7 @@ public class SessionProjectionService {
 
         return () -> {
             session.sinks.remove(target);
+            target.close();
             teardownIfIdle(sessionId, session);
         };
     }
@@ -2088,57 +2106,118 @@ public class SessionProjectionService {
     }
 
     /**
-     * 单条观察连接。快照发出前先缓冲增量，避免客户端先收到增量再收到快照。
+     * 单个观察连接。初始帧下发前先缓冲实时帧，之后按投递档位下发：
+     * continuous 直通（会话级合并窗已节流），replayable 再攒约
+     * 120ms 窗过滤流式内容，终态/审批/通知立即 flush。
      */
     private static final class Sink implements Consumer<ConversationFrame> {
 
         private final Consumer<ConversationFrame> target;
         private final List<ConversationFrame> pending = new ArrayList<>();
         private final boolean summary;
+        private final ConversationDelivery delivery;
+        private final ConversationDeliveryFilter filter;
+        private final List<ConversationFrame> replayBuffer = new ArrayList<>();
+        private ScheduledFuture<?> replayTask;
         private boolean live;
+        private boolean closed;
 
-        private Sink(Consumer<ConversationFrame> target, boolean summary) {
+        private Sink(Consumer<ConversationFrame> target,
+                     boolean summary,
+                     ConversationDelivery delivery,
+                     java.util.function.Function<String, ConversationRow> rowLookup) {
             this.target = target;
             this.summary = summary;
+            this.delivery = delivery;
+            this.filter = new ConversationDeliveryFilter(delivery, summary, rowLookup);
         }
 
         @Override
         public synchronized void accept(ConversationFrame frame) {
+            if (closed) {
+                return;
+            }
             if (!live) {
                 pending.add(frame);
                 return;
             }
-            target.accept(frame);
+            if (!filter.isReplayable()) {
+                target.accept(frame);
+                return;
+            }
+            replayBuffer.add(frame);
+            if (isImmediateFrame(frame)) {
+                flushReplayBufferLocked();
+            } else if (replayTask == null) {
+                replayTask = COALESCE_SCHEDULER.schedule(
+                        this::flushReplayBuffer,
+                        delivery.sinkFlushMillis(), TimeUnit.MILLISECONDS);
+            }
+        }
+
+        private boolean isImmediateFrame(ConversationFrame frame) {
+            if (!ConversationFrame.FRAME_DELTA.equals(frame.getFrameType())) {
+                return true;
+            }
+            return frame.getPayload() instanceof ConversationFramePayload.Delta payload
+                    && ConversationDeltaCoalescer.isImmediate(payload.delta());
+        }
+
+        private synchronized void flushReplayBuffer() {
+            flushReplayBufferLocked();
+        }
+
+        private void flushReplayBufferLocked() {
+            if (replayTask != null) {
+                replayTask.cancel(false);
+                replayTask = null;
+            }
+            if (replayBuffer.isEmpty() || closed) {
+                replayBuffer.clear();
+                return;
+            }
+            List<ConversationFrame> batch = new ArrayList<>(replayBuffer);
+            replayBuffer.clear();
+            for (ConversationFrame frame : filter.transform(batch)) {
+                target.accept(frame);
+            }
+        }
+
+        synchronized void close() {
+            closed = true;
+            if (replayTask != null) {
+                replayTask.cancel(false);
+                replayTask = null;
+            }
+            replayBuffer.clear();
+            pending.clear();
         }
 
         /**
-         * 发初始帧（hello + 快照或补发增量），再放行缓冲的实时帧。
-         * 缓冲里已被初始帧覆盖的增量（同纪元且序号不大于覆盖水位）
-         * 直接丢弃，避免快照后重复应用同一增量触发客户端跳号重连；
-         * 通知帧不占序号，保留送达。
+         * 先发初始帧（hello + 快照或补发增量），再放行缓冲的实时帧；
+         * 已被初始帧覆盖的同纪元增量直接丢弃，避免快照后重复应用。
+         * 通知帧不占序号，照常送达。整段先过投递档位过滤。
          */
         synchronized void deliverInitial(List<ConversationFrame> initial,
                                          String coveredEpoch,
                                          long coveredSeq) {
-            for (ConversationFrame frame : initial) {
-                target.accept(frame);
-            }
+            List<ConversationFrame> sequence = new ArrayList<>(initial);
             for (ConversationFrame frame : pending) {
                 if (ConversationFrame.FRAME_DELTA.equals(frame.getFrameType())
                         && (!StringUtils.equals(frame.getLogEpoch(), coveredEpoch)
                         || frame.getSeq() <= coveredSeq)) {
                     continue;
                 }
-                target.accept(frame);
+                sequence.add(frame);
             }
             pending.clear();
             live = true;
+            for (ConversationFrame frame : filter.transform(sequence)) {
+                target.accept(frame);
+            }
         }
     }
 
-    /**
-     * 一个会话的活投影：订阅、缓冲启动期帧、向所有连接广播增量。
-     */
     private final class LiveSession {
 
         private final String sessionId;

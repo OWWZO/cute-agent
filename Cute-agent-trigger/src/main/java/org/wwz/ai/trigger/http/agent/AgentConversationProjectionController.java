@@ -15,6 +15,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.wwz.ai.api.response.Response;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
 import org.wwz.ai.application.agent.authorization.SessionOwnershipDeniedException;
+import org.wwz.ai.application.agent.conversation.ConversationDelivery;
 import org.wwz.ai.application.agent.conversation.ConversationFrame;
 import org.wwz.ai.application.agent.conversation.ConversationProtocol;
 import org.wwz.ai.application.agent.conversation.ConversationProjectionTelemetryEvent;
@@ -325,7 +326,8 @@ public class AgentConversationProjectionController {
                              @RequestParam(name = "detail", required = false) String detail,
                              @RequestParam(name = "protocolVersion", required = false) String protocolVersion,
                              @RequestParam(name = "baseLogEpoch", required = false) String baseLogEpoch,
-                             @RequestParam(name = "baseSeq", required = false) Long baseSeq) {
+                             @RequestParam(name = "baseSeq", required = false) Long baseSeq,
+                             @RequestParam(name = "delivery", required = false) String delivery) {
         if (!ConversationProtocol.isCompatible(protocolVersion)) {
             publishProtocolMismatch("stream");
             SseEmitter rejected = SseLifecycleSupport.createLongLivedEmitter();
@@ -365,7 +367,8 @@ public class AgentConversationProjectionController {
                 frame -> sendFrame(emitter, frame),
                 detail,
                 baseLogEpoch,
-                baseSeq
+                baseSeq,
+                ConversationDelivery.parse(delivery)
         );
 
         ScheduledFuture<?> heartbeat = heartbeatScheduler.scheduleAtFixedRate(

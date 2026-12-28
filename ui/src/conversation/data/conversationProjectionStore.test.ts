@@ -840,6 +840,25 @@ describe("conversation projection store", () => {
     );
   });
 
+  it("applies an interval frame covering filtered seqs", () => {
+    useConversationProjectionStore.getState().applySnapshot(SESSION, snapshot());
+
+    const applied = useConversationProjectionStore.getState().applyDeltas(
+      SESSION,
+      [
+        {
+          // replayable 过滤掉 3..5，下一帧区间 (2, 6] 覆盖空洞。
+          frame: { ...frame(6), fromSeq: 2, toSeq: 6 },
+          delta: { op: "appendText", rowId: "llm:1", text: "x" },
+        },
+      ]
+    );
+
+    expect(applied).toBe(true);
+    expect(state()?.seq).toBe(6);
+    expect(rowText(state()?.rowsById["llm:1"])).toBe("hellox");
+  });
+
   it("rejects a batch whose first frame is out of sequence", () => {
     useConversationProjectionStore.getState().applySnapshot(SESSION, snapshot());
 

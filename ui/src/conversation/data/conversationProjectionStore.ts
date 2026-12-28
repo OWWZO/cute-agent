@@ -354,7 +354,13 @@ export function applyConversationDeltaWork(
   frame: ConversationFrame,
   delta: ConversationDelta
 ): boolean {
-  if (frame.seq !== working.seq + 1) {
+  // 区间语义：fromSeq 与本地水位衔接即可应用，区间内可含被
+  // replayable 档位过滤掉的序号；旧服务端无 fromSeq 时退化为 seq+1。
+  const fromSeq =
+    frame.fromSeq !== undefined && frame.toSeq === frame.seq
+      ? frame.fromSeq
+      : frame.seq - 1;
+  if (fromSeq !== working.seq || frame.seq <= working.seq) {
     return false;
   }
 
@@ -868,29 +874,42 @@ export const useConversationProjectionStore =
       type MergedItem = {
         frame: ConversationFrame;
         delta: ConversationDelta;
-        seqSpan: number;
+        itemCount: number;
       };
       const mergedItems: MergedItem[] = [];
       for (const item of items) {
         const previous = mergedItems[mergedItems.length - 1];
+        const itemFromSeq =
+          item.frame.fromSeq !== undefined && item.frame.toSeq === item.frame.seq
+            ? item.frame.fromSeq
+            : item.frame.seq - 1;
         if (
           previous &&
           previous.delta.op === "appendText" &&
           item.delta.op === "appendText" &&
           previous.delta.rowId &&
           previous.delta.rowId === item.delta.rowId &&
-          item.frame.seq === previous.frame.seq + previous.seqSpan &&
+          itemFromSeq === previous.frame.seq &&
           item.frame.logEpoch === previous.frame.logEpoch
         ) {
           previous.delta = {
             ...previous.delta,
             text: (previous.delta.text ?? "") + (item.delta.text ?? ""),
           };
-          previous.frame = { ...previous.frame, sentAt: item.frame.sentAt };
-          previous.seqSpan += 1;
+          // 合并帧区间覆盖两帧：fromSeq 取首帧，seq/toSeq 取末帧。
+          previous.frame = {
+            ...item.frame,
+            toSeq: item.frame.seq,
+            fromSeq:
+              previous.frame.fromSeq !== undefined &&
+              previous.frame.toSeq === previous.frame.seq
+                ? previous.frame.fromSeq
+                : previous.frame.seq - 1,
+          };
+          previous.itemCount += 1;
           continue;
         }
-        mergedItems.push({ frame: item.frame, delta: item.delta, seqSpan: 1 });
+        mergedItems.push({ frame: item.frame, delta: item.delta, itemCount: 1 });
       }
       let applied = 0;
       for (const item of mergedItems) {
@@ -904,8 +923,7 @@ export const useConversationProjectionStore =
         if (!applyConversationDeltaWork(working, item.frame, item.delta)) {
           break;
         }
-        working.seq += item.seqSpan - 1;
-        applied += item.seqSpan;
+        applied += item.itemCount;
       }
       if (applied === 0) {
         return false;

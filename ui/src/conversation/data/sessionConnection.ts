@@ -16,6 +16,7 @@ import {
 } from "@/events/sessionEvents";
 import {
   buildConversationRowsStreamUrl,
+  chooseConversationDelivery,
   type ConversationResumeBase,
   conversationProjectionApi,
 } from "@/services/conversationProjection";
@@ -681,7 +682,8 @@ function startDirectTransport(
       entry.sessionId,
       entry.tailRuns,
       entry.detail === "summary" ? "summary" : undefined,
-      resumeBase
+      resumeBase,
+      chooseConversationDelivery()
     )
   );
 }

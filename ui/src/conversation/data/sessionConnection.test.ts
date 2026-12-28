@@ -17,6 +17,7 @@ vi.mock("@/services/agentConversation", () => ({
   conversationHistoryApi: { getSessionStatus: mocks.getSessionStatus },
 }));
 vi.mock("@/services/conversationProjection", () => ({
+  chooseConversationDelivery: () => "continuous",
   buildConversationRowsStreamUrl: (
     sessionId: string,
     tailRuns: number,
