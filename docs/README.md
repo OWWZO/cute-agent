@@ -102,6 +102,7 @@
 - [`architecture/model-probe-and-selection-gate.md`](architecture/model-probe-and-selection-gate.md)：Responses 探测与模型门禁
 - [`architecture/agent-ingress-protocol.md`](architecture/agent-ingress-protocol.md)：Agent 统一入站协议
 - [`architecture/conversation-protocol-contract.md`](architecture/conversation-protocol-contract.md)：会话流协议契约单一真相源
+- [`architecture/legacy-session-stream-frame-retirement.md`](architecture/legacy-session-stream-frame-retirement.md)：旧会话流帧退役条件与删除清单
 - [`architecture/dataquery-and-get-data-landing.md`](architecture/dataquery-and-get-data-landing.md)：取数原子工具与右侧问数面板
 - [`architecture/benchmark-adapters-and-comparison.md`](architecture/benchmark-adapters-and-comparison.md)：官方 Benchmark 与对照评测
 - [`reference/benchmark-official-runners-and-task-servers.md`](reference/benchmark-official-runners-and-task-servers.md)：官方评分器与任务服务器有效性边界

@@ -118,6 +118,7 @@
 | Task Review 异步作业服务 | 已覆盖 | `docs/reference/eval-service-api.md` |
 | Agent 统一入站协议 | 已覆盖 | `docs/architecture/agent-ingress-protocol.md` |
 | 会话流协议契约单一真相源 | 已覆盖 | `docs/architecture/conversation-protocol-contract.md` |
+| 旧会话流帧退役条件与删除清单 | 已覆盖 | `docs/architecture/legacy-session-stream-frame-retirement.md` |
 
 ## 子 Agent 第六轮审计后补充
 
