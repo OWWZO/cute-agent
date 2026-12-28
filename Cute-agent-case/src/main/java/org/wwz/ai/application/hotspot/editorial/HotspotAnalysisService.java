@@ -153,7 +153,7 @@ public class HotspotAnalysisService {
             payload.put("articleId", articleId);
             queue.enqueue(HotspotQueues.EVENTS_GROUP,
                     "group:" + articleId + ":" + article.getRevision(),
-                    payload, 0, 5, Instant.now());
+                    payload, article.isBackfill() ? -10 : 0, 5, Instant.now());
             return contentRepository.findLatestAnalysis(articleId).orElse(analysis);
         } catch (RuntimeException e) {
             int attempts = article.getProcessingAttempts() + 1;

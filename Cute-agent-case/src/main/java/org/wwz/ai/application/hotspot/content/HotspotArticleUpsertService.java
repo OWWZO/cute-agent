@@ -377,7 +377,7 @@ public class HotspotArticleUpsertService {
                 && article.getUrl() != null
                 && (article.getUrl().startsWith("http://") || article.getUrl().startsWith("https://"))) {
             queue.enqueue(HotspotQueues.CONTENT_EXTRACT_BODY, dedupe(article, "extract"),
-                    payload(article), 0, 3, Instant.now());
+                    payload(article), article.isBackfill() ? -10 : 0, 3, Instant.now());
         } else {
             enqueueAnalysis(article);
         }
@@ -390,8 +390,9 @@ public class HotspotArticleUpsertService {
                     payload(article), 1, 5, Instant.now());
             return;
         }
+        // 历史回填文章低优先级，实时新闻先行，不与存量积压抢同一条流水线。
         queue.enqueue(HotspotQueues.CONTENT_ANALYZE, dedupe(article, "analyze"),
-                payload(article), 0, 5, Instant.now());
+                payload(article), article.isBackfill() ? -10 : 0, 5, Instant.now());
     }
 
     private static JSONObject payload(Article article) {

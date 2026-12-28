@@ -212,19 +212,27 @@ public class HotspotSourceCollectService {
         JSONObject aiHot = config.getJSONObject("_aihot");
         Instant floor = null;
         int limit = 0;
-        if (firstImport && aiHot != null) {
+        if (aiHot != null) {
             int months = aiHot.getIntValue("initialBackfillMonths");
             if (months > 0) {
                 floor = Instant.now().minus(Duration.ofDays(months * 30L));
             }
             limit = aiHot.getIntValue("initialBackfillLimit");
         }
+        // 非首次抓取只接纳上次成功前后窗口内的新内容：RSS 全量存档在第二次抓取时
+        // 若不限窗口，未导入过的历史条目会整批涌入淹没流水线（OpenAI 1482 篇即此因）。
+        if (!firstImport) {
+            Instant windowFloor = source.getLastOkAt().minus(Duration.ofDays(7));
+            floor = floor == null || windowFloor.isAfter(floor) ? windowFloor : floor;
+        }
         final Instant cutoff = floor;
         List<SourceCandidate> filtered = candidates.stream()
                 .filter(candidate -> cutoff == null || candidate.getPublishedAt() == null
                         || !candidate.getPublishedAt().isBefore(cutoff))
+                .sorted(java.util.Comparator.comparing(SourceCandidate::getPublishedAt,
+                        java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
                 .toList();
-        if (limit > 0 && filtered.size() > limit) {
+        if (firstImport && limit > 0 && filtered.size() > limit) {
             return filtered.subList(0, limit);
         }
         return filtered;
