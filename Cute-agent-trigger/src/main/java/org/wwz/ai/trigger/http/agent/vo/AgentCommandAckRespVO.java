@@ -33,6 +33,15 @@ public class AgentCommandAckRespVO {
     /** 入站裁决模式（new_run / queued / held / injected / inject_failed 等）。 */
     private String mode;
 
+    /**
+     * 统一 ACK 状态：accepted / duplicate / stale / noop / rejected / failed。
+     * 新前端以此回收乐观命令；mode 保留兼容。旧协议不下发（为 null 时省略）。
+     */
+    private String status;
+
+    /** status 非 accepted 时的具体原因码，见 CommandAckReason。 */
+    private String reasonCode;
+
     private String activeRequestId;
 
     /** 冲突时占用会话的活跃 session（子会话场景）。 */

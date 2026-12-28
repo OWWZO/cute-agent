@@ -182,6 +182,50 @@ public class AgentIngressHttpContractTest {
         Assert.assertEquals("active-1", response.getBody().getData().getActiveRequestId());
         Assert.assertEquals("sub-1", response.getBody().getData().getActiveSessionId());
         Assert.assertEquals(Boolean.FALSE, response.getBody().getData().getAccepted());
+        Assert.assertEquals("rejected", response.getBody().getData().getStatus());
+        Assert.assertEquals("concurrent_run", response.getBody().getData().getReasonCode());
+    }
+
+
+    @Test
+    public void duplicateCommandMapsToDuplicateAckStatus() {
+        Mockito.when(ingressService.submit(Mockito.any(AgentIngressCommand.class)))
+                .thenReturn(AgentIngressResult.builder()
+                        .status(AgentIngressStatus.DUPLICATE)
+                        .mode(AgentIngressMode.NEW_RUN)
+                        .sessionId("sess-1")
+                        .requestId("req-1")
+                        .accepted(true)
+                        .duplicate(true)
+                        .build());
+
+        ResponseEntity<Response<AgentCommandAckRespVO>> response =
+                mainController.queryAgentStreamIncr(request(), "1");
+
+        Assert.assertEquals(HttpStatus.OK, response.getStatusCode());
+        Assert.assertEquals("new_run", response.getBody().getData().getMode());
+        Assert.assertEquals("duplicate", response.getBody().getData().getStatus());
+        Assert.assertEquals("duplicate_command", response.getBody().getData().getReasonCode());
+    }
+
+    @Test
+    public void acceptedModesMapToAcceptedAckStatus() {
+        Mockito.when(ingressService.submit(Mockito.any(AgentIngressCommand.class)))
+                .thenReturn(AgentIngressResult.builder()
+                        .status(AgentIngressStatus.QUEUED)
+                        .mode(AgentIngressMode.QUEUED)
+                        .sessionId("sess-1")
+                        .requestId("req-1")
+                        .accepted(true)
+                        .queued(true)
+                        .build());
+
+        ResponseEntity<Response<AgentCommandAckRespVO>> response =
+                mainController.queryAgentStreamIncr(request(), "1");
+
+        Assert.assertEquals("queued", response.getBody().getData().getMode());
+        Assert.assertEquals("accepted", response.getBody().getData().getStatus());
+        Assert.assertNull(response.getBody().getData().getReasonCode());
     }
 
     @Test
@@ -195,6 +239,7 @@ public class AgentIngressHttpContractTest {
         Assert.assertTrue(legacy.get("accepted").asBoolean());
         Assert.assertFalse("旧协议 ACK 不带 mode 键", legacy.has("mode"));
         Assert.assertFalse(legacy.has("activeRequestId"));
+        Assert.assertFalse("旧协议 ACK 不下发统一 status", legacy.has("status"));
 
         JsonNode failed = mapper.valueToTree(injectFailedData(null));
         Assert.assertEquals("inject_failed", failed.get("mode").asText());
@@ -224,6 +269,8 @@ public class AgentIngressHttpContractTest {
         return AgentCommandAckRespVO.builder()
                 .accepted(false)
                 .mode("inject_failed")
+                .status("failed")
+                .reasonCode("inject_failed")
                 .activeRequestId(activeRequestId)
                 .retryable(true)
                 .build();

@@ -24,6 +24,8 @@ import org.wwz.ai.application.agent.ingress.IAgentIngressApplicationService;
 import org.wwz.ai.application.agent.query.SessionPreferences;
 import org.wwz.ai.domain.agent.runtime.enums.CollaborationMode;
 import org.wwz.ai.trigger.http.agent.mapper.AgentIngressHttpMapper;
+import org.wwz.ai.application.agent.ingress.CommandAckReason;
+import org.wwz.ai.application.agent.ingress.CommandAckStatus;
 import org.wwz.ai.trigger.http.agent.vo.AgentCommandAckRespVO;
 import org.wwz.ai.trigger.http.agent.vo.AgentSessionQueryReqVO;
 import org.wwz.ai.types.agent.exception.AgentConcurrentRunException;
@@ -102,6 +104,8 @@ public class AgentSessionQueryController {
         } catch (AgentConcurrentRunException e) {
             AgentCommandAckRespVO data = AgentCommandAckRespVO.builder()
                     .accepted(false)
+                    .status(CommandAckStatus.REJECTED.value())
+                    .reasonCode(CommandAckReason.CONCURRENT_RUN)
                     .activeRequestId(e.getActiveRequestId())
                     .activeSessionId(e.getActiveSessionId())
                     .build();

@@ -9,6 +9,8 @@ import org.wwz.ai.application.agent.ingress.AgentIngressMode;
 import org.wwz.ai.application.agent.ingress.AgentIngressProtocol;
 import org.wwz.ai.application.agent.ingress.AgentIngressResult;
 import org.wwz.ai.application.agent.ingress.AgentIngressStatus;
+import org.wwz.ai.application.agent.ingress.CommandAckReason;
+import org.wwz.ai.application.agent.ingress.CommandAckStatus;
 import org.wwz.ai.trigger.http.agent.vo.AgentCommandAckRespVO;
 import org.wwz.ai.types.enums.ResponseCode;
 
@@ -41,6 +43,8 @@ public class AgentIngressHttpMapper {
             return builder.build();
         }
         builder.mode(result.getMode() == null ? null : result.getMode().value())
+                .status(CommandAckStatus.fromIngress(result).value())
+                .reasonCode(CommandAckStatus.reasonCodeOf(result))
                 .activeRequestId(result.getActiveRequestId())
                 .clientMessageId(result.getClientMessageId())
                 .inboxItemId(result.getInboxItemId())
@@ -78,6 +82,8 @@ public class AgentIngressHttpMapper {
         AgentCommandAckRespVO data = AgentCommandAckRespVO.builder()
                 .accepted(false)
                 .mode(AgentIngressMode.INJECT_FAILED.value())
+                .status(CommandAckStatus.FAILED.value())
+                .reasonCode(CommandAckReason.INJECT_FAILED)
                 .activeRequestId(result.getActiveRequestId())
                 .retryable(true)
                 .build();
