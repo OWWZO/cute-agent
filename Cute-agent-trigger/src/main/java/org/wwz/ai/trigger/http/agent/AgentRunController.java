@@ -69,7 +69,8 @@ public class AgentRunController {
                     req.getSessionId()
             );
             Map<String, Object> data = agentRunStopApplicationService.stop(
-                    req.getSessionId(), req.getRequestId());
+                    req.getSessionId(), req.getRequestId(),
+                    req.getExpectedForegroundRequestId());
             return Response.<Map<String, Object>>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
@@ -117,7 +118,8 @@ public class AgentRunController {
                     req.getSessionId(),
                     req.getChildSessionId(),
                     req.getChildRequestId(),
-                    req.getAgentId());
+                    req.getAgentId(),
+                    req.getExpectedChildRequestId());
             return Response.<Map<String, Object>>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())

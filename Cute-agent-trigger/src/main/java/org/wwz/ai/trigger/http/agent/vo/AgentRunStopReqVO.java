@@ -17,4 +17,8 @@ public class AgentRunStopReqVO {
     private String agentId;
     /** 本轮流式对话的 requestId */
     private String requestId;
+    /** stop：点击停止时看到的前台执行 requestId，服务端核对防迟到误杀新一轮。 */
+    private String expectedForegroundRequestId;
+    /** stop-child：点击停止时看到的子 run requestId，解析结果不符回 stale。 */
+    private String expectedChildRequestId;
 }

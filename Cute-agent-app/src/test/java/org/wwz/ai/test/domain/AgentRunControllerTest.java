@@ -123,11 +123,13 @@ public class AgentRunControllerTest {
         AgentRunStopReqVO req = new AgentRunStopReqVO();
         req.setRequestId("req-1");
         req.setSessionId("session-1");
-        Mockito.when(stopService.stop("session-1", "req-1")).thenReturn(Map.of("stopped", true));
+        Mockito.when(stopService.stop("session-1", "req-1", null))
+                .thenReturn(Map.of("stopped", true, "status", "accepted"));
 
         Response<Map<String, Object>> response = controller.stop(req);
 
         Assert.assertEquals(ResponseCode.SUCCESS.getCode(), response.getCode());
         Assert.assertEquals(Boolean.TRUE, response.getData().get("stopped"));
+        Assert.assertEquals("accepted", response.getData().get("status"));
     }
 }

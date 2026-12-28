@@ -363,6 +363,122 @@ public class AgentRunStopApplicationServiceTest {
         }
     }
 
+
+    @Test
+    public void lateStopWithExpectedForegroundDoesNotKillNewRun() {
+        AgentRunLaunchGate launchGate = new AgentRunLaunchGate(0);
+        try {
+            ActiveAgentRunRegistry registry = new ActiveAgentRunRegistry();
+            registry.begin("req-old", "sess-late", "user-1");
+            registry.end("req-old");
+            ActiveAgentRunRegistry.ActiveRun current =
+                    registry.begin("req-new", "sess-late", "user-1");
+
+            Map<String, Object> result = new AgentRunStopApplicationService(registry, launchGate)
+                    .stop("sess-late", "req-old", "req-old");
+
+            Assert.assertEquals(Boolean.FALSE, result.get("stopped"));
+            Assert.assertEquals("stale", result.get("status"));
+            Assert.assertEquals("foreground_changed", result.get("reasonCode"));
+            Assert.assertEquals("req-new", result.get("activeRequestId"));
+            Assert.assertFalse("迟到 stop 不得误杀新一轮",
+                    current.getCancellation().isCancelled());
+        } finally {
+            launchGate.shutdown();
+        }
+    }
+
+    @Test
+    public void lateStopReResolvedToNewRunStillStaleWhenExpectedIsOld() {
+        AgentRunLaunchGate launchGate = new AgentRunLaunchGate(0);
+        try {
+            ActiveAgentRunRegistry registry = new ActiveAgentRunRegistry();
+            ActiveAgentRunRegistry.ActiveRun current =
+                    registry.begin("req-new", "sess-reresolved", "user-1");
+
+            // 迟到请求的目标被重新解析成新一轮编号，但期望前台仍是旧轮。
+            Map<String, Object> result = new AgentRunStopApplicationService(registry, launchGate)
+                    .stop("sess-reresolved", "req-new", "req-old");
+
+            Assert.assertEquals(Boolean.FALSE, result.get("stopped"));
+            Assert.assertEquals("stale", result.get("status"));
+            Assert.assertFalse(current.getCancellation().isCancelled());
+        } finally {
+            launchGate.shutdown();
+        }
+    }
+
+    @Test
+    public void stopForFinishedRunWhileNewRunActiveIsStaleWithoutExpected() {
+        AgentRunLaunchGate launchGate = new AgentRunLaunchGate(0);
+        try {
+            ActiveAgentRunRegistry registry = new ActiveAgentRunRegistry();
+            ActiveAgentRunRegistry.ActiveRun current =
+                    registry.begin("req-new", "sess-legacy-late", "user-1");
+
+            Map<String, Object> result = new AgentRunStopApplicationService(registry, launchGate)
+                    .stop("sess-legacy-late", "req-old");
+
+            Assert.assertEquals(Boolean.FALSE, result.get("stopped"));
+            Assert.assertEquals("stale", result.get("status"));
+            Assert.assertEquals("foreground_changed", result.get("reasonCode"));
+            Assert.assertFalse(current.getCancellation().isCancelled());
+        } finally {
+            launchGate.shutdown();
+        }
+    }
+
+    @Test
+    public void duplicateStopIsNoopAlreadyStopped() {
+        AgentRunLaunchGate launchGate = new AgentRunLaunchGate(0);
+        try {
+            ActiveAgentRunRegistry registry = new ActiveAgentRunRegistry();
+            registry.begin("req-dup-stop", "sess-dup-stop", "user-1");
+            AgentRunStopApplicationService service =
+                    new AgentRunStopApplicationService(registry, launchGate);
+
+            Map<String, Object> first = service.stop("sess-dup-stop", "req-dup-stop", "req-dup-stop");
+            Map<String, Object> second = service.stop("sess-dup-stop", "req-dup-stop", "req-dup-stop");
+
+            Assert.assertEquals("accepted", first.get("status"));
+            Assert.assertEquals(Boolean.TRUE, second.get("stopped"));
+            Assert.assertEquals("noop", second.get("status"));
+            Assert.assertEquals("already_stopped", second.get("reasonCode"));
+        } finally {
+            launchGate.shutdown();
+        }
+    }
+
+    @Test
+    public void stopChildResolvedToNewerChildRunIsStale() {
+        AgentRunLaunchGate launchGate = new AgentRunLaunchGate(0);
+        try {
+            ActiveAgentRunRegistry registry = new ActiveAgentRunRegistry();
+            registry.begin("req-parent", "sess-parent-stale", "user-1");
+            ActiveAgentRunRegistry.ActiveRun child =
+                    registry.begin("req-child-new", "sub_child_stale", "user-1");
+            AgentContext childContext = AgentContext.builder()
+                    .requestId("req-child-new")
+                    .sessionId("sub_child_stale")
+                    .userId("user-1")
+                    .build();
+            childContext.setTreeIdentity("sess-parent-stale", 1, null, null);
+            child.setAgentContext(childContext);
+
+            Map<String, Object> result = new AgentRunStopApplicationService(registry, launchGate)
+                    .stopChild("sess-parent-stale", "sub_child_stale", null, "child",
+                            "req-child-old");
+
+            Assert.assertEquals(Boolean.FALSE, result.get("stopped"));
+            Assert.assertEquals("stale", result.get("status"));
+            Assert.assertEquals("foreground_changed", result.get("reasonCode"));
+            Assert.assertFalse("同会话新一轮子 run 不得被迟到 stop-child 误杀",
+                    child.getCancellation().isCancelled());
+        } finally {
+            launchGate.shutdown();
+        }
+    }
+
     private static final class RecordingPrinter implements Printer {
         private int resultCount;
         private String resultRunStatus;

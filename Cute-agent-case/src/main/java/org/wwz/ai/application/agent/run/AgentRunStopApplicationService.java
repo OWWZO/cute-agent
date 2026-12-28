@@ -26,6 +26,8 @@ import org.wwz.ai.domain.agent.runtime.tasklist.SessionBackgroundTaskHub;
 import org.wwz.ai.domain.agent.runtime.printer.Printer;
 import org.wwz.ai.domain.agent.service.execute.support.ReactTurnCloseSupport;
 import org.wwz.ai.application.agent.conversation.SessionProjectionService;
+import org.wwz.ai.application.agent.ingress.CommandAckReason;
+import org.wwz.ai.application.agent.ingress.CommandAckStatus;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -72,6 +74,17 @@ public class AgentRunStopApplicationService {
     }
 
     public Map<String, Object> stop(String sessionId, String requestId) {
+        return stop(sessionId, requestId, null);
+    }
+
+    /**
+     * 带期望前台执行的 stop（借鉴 ZCode expectedForegroundExecutionId）：
+     * 前端点击停止时把当时看到的前台 requestId 一并带上，服务端先核对
+     * 当前前台执行；已换成新一轮时回 stale 且不做任何事，迟到的 stop
+     * 不会误杀新 run。不带期望编号的旧请求保持原有按 requestId 定位行为。
+     */
+    public Map<String, Object> stop(String sessionId, String requestId,
+                                    String expectedForegroundRequestId) {
         // 停止先置取消令牌（在途模型请求会立刻 dispose / cancel），再写 stopped ledger。
         // launch 尚未开始时直接摘掉注册；已经启动则保留令牌，等 bindContext 把同一令牌注入 context。
         Map<String, Object> result = new LinkedHashMap<>();
@@ -80,8 +93,24 @@ public class AgentRunStopApplicationService {
 
         if (StringUtils.isBlank(requestId)) {
             result.put("stopped", false);
+            result.put("status", CommandAckStatus.REJECTED.value());
+            result.put("reasonCode", CommandAckReason.INVALID_PARAMETER);
             result.put("message", "requestId 不能为空");
             return result;
+        }
+
+        String expected = StringUtils.trimToNull(expectedForegroundRequestId);
+        if (expected != null && !expected.equals(requestId)) {
+            // 请求目标与点击时看到的前台不一致：多半是迟到请求被重新解析到了新一轮，
+            // 直接 stale，绝不按新编号停新 run。
+            return staleStop(result, sessionId);
+        }
+        if (expected != null) {
+            Optional<ActiveAgentRunRegistry.ActiveRun> foreground =
+                    activeAgentRunRegistry.findBySessionId(sessionId);
+            if (foreground.isPresent() && !expected.equals(foreground.get().getRequestId())) {
+                return staleStop(result, sessionId);
+            }
         }
 
         Optional<ActiveAgentRunRegistry.ActiveRun> found = activeAgentRunRegistry.find(requestId);
@@ -90,6 +119,28 @@ public class AgentRunStopApplicationService {
             // 停止是用户可见操作，必须按账本做幂等补偿，不能只回一句“未找到”。
             LedgerStopResult ledgerResult = settleStoppedRunFromLedger(sessionId, requestId);
             result.put("stopped", ledgerResult != LedgerStopResult.NOT_FOUND);
+            switch (ledgerResult) {
+                case SETTLED -> result.put("status", CommandAckStatus.ACCEPTED.value());
+                case ALREADY_TERMINAL -> {
+                    result.put("status", CommandAckStatus.NOOP.value());
+                    result.put("reasonCode", CommandAckReason.ALREADY_FINISHED);
+                }
+                case NOT_FOUND -> {
+                    // 目标已不在活跃集合：会话里已有新一轮在跑时是迟到 stop（stale），
+                    // 否则只是无事可停（noop）。两种都不碰当前 run。
+                    Optional<ActiveAgentRunRegistry.ActiveRun> foreground =
+                            activeAgentRunRegistry.findBySessionId(sessionId);
+                    if (foreground.isPresent()
+                            && !requestId.equals(foreground.get().getRequestId())) {
+                        result.put("status", CommandAckStatus.STALE.value());
+                        result.put("reasonCode", CommandAckReason.FOREGROUND_CHANGED);
+                        result.put("activeRequestId", foreground.get().getRequestId());
+                    } else {
+                        result.put("status", CommandAckStatus.NOOP.value());
+                        result.put("reasonCode", CommandAckReason.TARGET_NOT_ACTIVE);
+                    }
+                }
+            }
             result.put("message", switch (ledgerResult) {
                 case SETTLED -> "已按账本补偿停止";
                 case ALREADY_TERMINAL -> "run 已结束";
@@ -103,6 +154,8 @@ public class AgentRunStopApplicationService {
                 && StringUtils.isNotBlank(run.getSessionId())
                 && !sessionId.equals(run.getSessionId())) {
             result.put("stopped", false);
+            result.put("status", CommandAckStatus.REJECTED.value());
+            result.put("reasonCode", CommandAckReason.SESSION_MISMATCH);
             result.put("message", "sessionId 与 run 不匹配");
             return result;
         }
@@ -175,6 +228,12 @@ public class AgentRunStopApplicationService {
         }
 
         result.put("stopped", true);
+        result.put("status", first
+                ? CommandAckStatus.ACCEPTED.value()
+                : CommandAckStatus.NOOP.value());
+        if (!first) {
+            result.put("reasonCode", CommandAckReason.ALREADY_STOPPED);
+        }
         result.put("firstCancel", first);
         result.put("message", first ? "已请求停止" : "run 已在停止中");
         return result;
@@ -194,6 +253,19 @@ public class AgentRunStopApplicationService {
                                          String childSessionId,
                                          String childRequestId,
                                          String agentId) {
+        return stopChild(parentSessionId, childSessionId, childRequestId, agentId, null);
+    }
+
+    /**
+     * 带期望子 run 编号的 stop-child：按 childSessionId 解析到的活跃子 run
+     * 若已不是点击时那个（同会话起了新一轮子 run），回 stale 不误杀；
+     * 期望编号存在时也不再按 agentId 猜最新后台任务（可能已是新任务）。
+     */
+    public Map<String, Object> stopChild(String parentSessionId,
+                                         String childSessionId,
+                                         String childRequestId,
+                                         String agentId,
+                                         String expectedChildRequestId) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("sessionId", parentSessionId);
         result.put("childSessionId", childSessionId);
@@ -203,10 +275,21 @@ public class AgentRunStopApplicationService {
                 && StringUtils.isBlank(childRequestId)
                 && StringUtils.isBlank(agentId))) {
             result.put("stopped", false);
+            result.put("status", CommandAckStatus.REJECTED.value());
+            result.put("reasonCode", CommandAckReason.INVALID_PARAMETER);
             result.put("message", "sessionId 与子 Agent 标识不能为空");
             return result;
         }
 
+        String expectedChild = StringUtils.trimToNull(expectedChildRequestId);
+        if (expectedChild != null && StringUtils.isNotBlank(childRequestId)
+                && !expectedChild.equals(childRequestId)) {
+            result.put("stopped", false);
+            result.put("status", CommandAckStatus.STALE.value());
+            result.put("reasonCode", CommandAckReason.FOREGROUND_CHANGED);
+            result.put("message", "子 Agent 已换成新一轮，未停止当前执行");
+            return result;
+        }
         Optional<ActiveAgentRunRegistry.ActiveRun> found =
                 StringUtils.isNotBlank(childRequestId)
                         ? activeAgentRunRegistry.find(childRequestId)
@@ -214,9 +297,19 @@ public class AgentRunStopApplicationService {
         if (found.isEmpty()) {
             // 子 run 不在活跃表：可能刚结束，也可能只剩后台任务行。
             // 后台任务行属于父会话 registry，停掉它仍是真停止（取消钩子在行上）。
+            // 带期望编号时只按 childSessionId 身份停后台行，不按 agentId 猜最新任务。
             boolean backgroundStopped = stopBackgroundTask(
-                    parentSessionId, childSessionId, agentId) != null;
+                    parentSessionId, childSessionId,
+                    expectedChild == null ? agentId : null) != null;
             result.put("stopped", backgroundStopped);
+            result.put("status", backgroundStopped
+                    ? CommandAckStatus.ACCEPTED.value()
+                    : expectedChild != null
+                            ? CommandAckStatus.STALE.value()
+                            : CommandAckStatus.NOOP.value());
+            if (!backgroundStopped) {
+                result.put("reasonCode", CommandAckReason.TARGET_NOT_ACTIVE);
+            }
             result.put("message", backgroundStopped
                     ? "已请求停止该子 Agent"
                     : "未找到进行中的子 Agent（可能已结束）");
@@ -224,15 +317,27 @@ public class AgentRunStopApplicationService {
         }
 
         ActiveAgentRunRegistry.ActiveRun run = found.get();
+        if (expectedChild != null && !expectedChild.equals(run.getRequestId())) {
+            result.put("stopped", false);
+            result.put("status", CommandAckStatus.STALE.value());
+            result.put("reasonCode", CommandAckReason.FOREGROUND_CHANGED);
+            result.put("activeRequestId", run.getRequestId());
+            result.put("message", "子 Agent 已换成新一轮，未停止当前执行");
+            return result;
+        }
         if (StringUtils.isNotBlank(childSessionId)
                 && !childSessionId.equals(run.getSessionId())) {
             result.put("stopped", false);
+            result.put("status", CommandAckStatus.REJECTED.value());
+            result.put("reasonCode", CommandAckReason.SESSION_MISMATCH);
             result.put("message", "childSessionId 与子 run 不匹配");
             return result;
         }
         String rootSessionId = activeAgentRunRegistry.resolveRootSessionId(run);
         if (!parentSessionId.equals(rootSessionId)) {
             result.put("stopped", false);
+            result.put("status", CommandAckStatus.REJECTED.value());
+            result.put("reasonCode", CommandAckReason.FORBIDDEN);
             result.put("message", "该子 Agent 不属于当前会话");
             return result;
         }
@@ -255,6 +360,12 @@ public class AgentRunStopApplicationService {
                     run.getRequestId(), RunCancellation.REASON_TASK_STOP);
         }
         result.put("stopped", true);
+        result.put("status", first
+                ? CommandAckStatus.ACCEPTED.value()
+                : CommandAckStatus.NOOP.value());
+        if (!first) {
+            result.put("reasonCode", CommandAckReason.ALREADY_STOPPED);
+        }
         result.put("firstCancel", first);
         result.put("childSessionId", run.getSessionId());
         result.put("childRequestId", run.getRequestId());
@@ -266,6 +377,17 @@ public class AgentRunStopApplicationService {
      * 停掉父会话后台任务表里对应的子 Agent 行，返回 taskId（没有则 null）。
      * 只 peek 不创建 registry：查不到说明不是后台子 Agent 或已清理，不该有副作用。
      */
+    /** 迟到 stop 的统一 stale 回包：不停止任何 run，并告知当前前台编号。 */
+    private Map<String, Object> staleStop(Map<String, Object> result, String sessionId) {
+        result.put("stopped", false);
+        result.put("status", CommandAckStatus.STALE.value());
+        result.put("reasonCode", CommandAckReason.FOREGROUND_CHANGED);
+        activeAgentRunRegistry.findBySessionId(sessionId)
+                .ifPresent(run -> result.put("activeRequestId", run.getRequestId()));
+        result.put("message", "该轮已结束或已换成新一轮，未停止当前执行");
+        return result;
+    }
+
     private String stopBackgroundTask(String parentSessionId,
                                       String childSessionId,
                                       String agentId) {
