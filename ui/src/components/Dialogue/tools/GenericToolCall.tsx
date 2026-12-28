@@ -12,8 +12,8 @@ import {
 } from "./toolMeta";
 import { useToolCardOpen } from "./useToolCardOpen";
 import {
-  formatToolStreamChip,
   resolveToolStreamBody,
+  resolveToolStreamChipMetric,
   resolveToolStreamPath,
 } from "./toolStreamPreview";
 import { parseToolJson } from "./ToolJsonBlock";
@@ -73,10 +73,12 @@ export const GenericToolCall = memo(function GenericToolCall({
     : toolSummary(name, arg);
   const inputJson = parseToolJson(arg);
   // 摘要行已不再挂任何文本 chip（ZCode 的摘要只有图标 + 类别 + 主文本 + diffCount）；
-  // 仅入参流预览还保留一个参数统计 chip。
-  const chip = showArgStream
-    ? formatToolStreamChip(arg, resolveToolStreamBody(name, arg))
-    : "";
+  // 仅入参流预览还保留一个生成计数 chip。解码正文只算一次：
+  // chip 数它、展开预览也喂它，不再把转义 JSON 原文摊给用户。
+  const streamBody = showArgStream ? resolveToolStreamBody(name, arg) : "";
+  const chipMetric = showArgStream
+    ? resolveToolStreamChipMetric(name, arg, streamBody)
+    : undefined;
 
   const hasOutput = output.length > 0;
   const isError = status === "error";
@@ -135,11 +137,13 @@ export const GenericToolCall = memo(function GenericToolCall({
   if (showArgStream) {
     return (
       <ToolArgStreamCard
+        key={model.rowId}
         icon={toolGlyph(name)}
         name={toolLabel(name)}
         summary={summary}
-        chip={chip}
-        text={arg}
+        chipMetric={chipMetric}
+        text={streamBody || arg}
+        textIsDecodedBody={Boolean(streamBody)}
         streaming={argStreaming}
         truncated={model.truncated}
         testId="generic-tool-arg-stream"

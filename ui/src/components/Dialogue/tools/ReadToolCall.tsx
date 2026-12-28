@@ -76,6 +76,7 @@ export const ReadToolCall = memo(function ReadToolCall({
   if (showArgStream) {
     return (
       <ToolArgStreamCard
+        key={model.rowId}
         icon={<SearchIcon className="size-4" />}
         name={toolLabel(name)}
         summary={summary}

@@ -18,7 +18,8 @@ import { ToolDiffCount } from "./ToolDiffCount";
 import { normalizeToolName, toolLabel, toolSummary } from "./toolMeta";
 import { useToolCardOpen } from "./useToolCardOpen";
 import {
-  formatToolStreamChip,
+  resolveToolStreamBody,
+  resolveToolStreamChipMetric,
   resolveToolStreamPath,
 } from "./toolStreamPreview";
 import { parseToolJson } from "./ToolJsonBlock";
@@ -122,7 +123,11 @@ export const EditToolCall = memo(function EditToolCall({
 
   // 摘要行尾部只保留 diffCount（`+A −B`）。`edited` 这类附加 chip 已移除：
   // ZCode 的 edit 卡没有文本 chip，变更信息全部由 diffCount 承担。
-  const streamChip = showArgStream ? formatToolStreamChip(arg, arg) : "";
+  // 解码正文只算一次：chip 按它数行，展开预览也喂它（不再摊转义 JSON 原文）。
+  const streamBody = showArgStream ? resolveToolStreamBody(name, arg) : "";
+  const streamChipMetric = showArgStream
+    ? resolveToolStreamChipMetric(name, arg, streamBody)
+    : undefined;
   const chipNode = diffStats ? (
     <ToolDiffCount
       added={diffStats.added}
@@ -179,11 +184,13 @@ export const EditToolCall = memo(function EditToolCall({
   if (showArgStream) {
     return (
       <ToolArgStreamCard
+        key={model.rowId}
         icon={icon}
         name={toolLabel(name)}
         summary={summary}
-        chip={streamChip}
-        text={arg}
+        chipMetric={streamChipMetric}
+        text={streamBody || arg}
+        textIsDecodedBody={Boolean(streamBody)}
         streaming={argStreaming}
         truncated={model.truncated}
         testId="edit-tool-arg-stream"

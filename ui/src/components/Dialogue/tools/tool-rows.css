@@ -850,6 +850,9 @@
 }
 
 .cute-tool-arg-stream-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   flex: none;
   padding: 3px 7px;
   border-radius: var(--radius-full);
@@ -914,6 +917,12 @@
   margin-left: 1px;
   color: var(--apple-label-2);
   opacity: 0.6; /* 静态：同上 */
+}
+
+.cute-tool-stream-preview-omitted {
+  margin-left: auto;
+  color: var(--apple-label-3);
+  font: 400 11.5px / 1.4 var(--font-ui, inherit);
 }
 
 .cute-tool-stream-preview-truncated {
