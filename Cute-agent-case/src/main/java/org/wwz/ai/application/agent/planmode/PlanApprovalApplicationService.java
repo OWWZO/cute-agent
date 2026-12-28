@@ -4,6 +4,8 @@ import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.wwz.ai.application.agent.conversation.SessionProjectionService;
+import org.wwz.ai.application.agent.ingress.CommandAckReason;
+import org.wwz.ai.application.agent.ingress.CommandAckStatus;
 import org.wwz.ai.domain.agent.runtime.planmode.IPlanApprovalRepository;
 import org.wwz.ai.domain.agent.runtime.planmode.PlanApprovalDecision;
 import org.wwz.ai.domain.agent.runtime.planmode.PlanApprovalObservationSupport;
@@ -49,12 +51,12 @@ public class PlanApprovalApplicationService {
         String userId = UserRequestContext.currentUserId();
         PlanApprovalRecord existing = planApprovalRepository.findByApprovalId(approvalId.trim()).orElse(null);
         if (existing == null) {
-            return rejected(approvalId, "批准请求不存在");
+            return rejected(approvalId, "批准请求不存在", CommandAckReason.NOT_FOUND);
         }
         if (StringUtils.isNotBlank(existing.getUserId())
                 && StringUtils.isNotBlank(userId)
                 && !existing.getUserId().equals(userId)) {
-            return rejected(approvalId, "无权操作该审批");
+            return rejected(approvalId, "无权操作该审批", CommandAckReason.FORBIDDEN);
         }
         if (PlanApprovalStatuses.RESUME_PENDING.equals(existing.getStatus())
                 || PlanApprovalStatuses.RESUMING.equals(existing.getStatus())
@@ -63,6 +65,8 @@ public class PlanApprovalApplicationService {
             result.put("approvalId", approvalId);
             result.put("accepted", true);
             result.put("idempotent", true);
+            result.put("ackStatus", CommandAckStatus.NOOP.value());
+            result.put("reasonCode", CommandAckReason.ALREADY_RESOLVED);
             result.put("resumeRequestId", existing.getResumeRequestId());
             result.put("status", existing.getStatus());
             result.put("decision", decision.isApproved() ? "approved" : "rejected");
@@ -70,7 +74,7 @@ public class PlanApprovalApplicationService {
             return result;
         }
         if (!PlanApprovalStatuses.PENDING.equals(existing.getStatus())) {
-            return rejected(approvalId, "批准请求不存在或已结束");
+            return noop(approvalId, existing.getStatus());
         }
 
         String resumeRequestId = "resume_" + UUID.randomUUID().toString().replace("-", "");
@@ -83,19 +87,22 @@ public class PlanApprovalApplicationService {
                 result.put("approvalId", approvalId);
                 result.put("accepted", true);
                 result.put("idempotent", true);
+            result.put("ackStatus", CommandAckStatus.NOOP.value());
+            result.put("reasonCode", CommandAckReason.ALREADY_RESOLVED);
                 result.put("resumeRequestId", latest.getResumeRequestId());
                 result.put("status", latest.getStatus());
                 result.put("decision", decision.isApproved() ? "approved" : "rejected");
                 result.put("message", "决策已存在，请连接 resume SSE 继续");
                 return result;
             }
-            return rejected(approvalId, "批准请求不存在或已结束");
+            return noop(approvalId, latest.getStatus());
         }
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("approvalId", approvalId);
         result.put("accepted", true);
         result.put("idempotent", false);
+        result.put("ackStatus", CommandAckStatus.ACCEPTED.value());
         result.put("resumeRequestId", resumeRequestId);
         result.put("status", PlanApprovalStatuses.RESUME_PENDING);
         result.put("sessionId", existing.getSessionId());
@@ -116,6 +123,9 @@ public class PlanApprovalApplicationService {
 
     public Map<String, Object> cancel(String approvalId, String reason) {
         String userId = UserRequestContext.currentUserId();
+        var existing = StringUtils.isBlank(approvalId)
+                ? null
+                : planApprovalRepository.findByApprovalId(approvalId.trim()).orElse(null);
         boolean ok = planApprovalRepository.casCancel(approvalId, userId);
         if (ok) {
             planApprovalRepository.findByApprovalId(approvalId).ifPresent(record ->
@@ -126,6 +136,17 @@ public class PlanApprovalApplicationService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("approvalId", approvalId);
         result.put("cancelled", ok);
+        // 取消被拒不假装成功：已决议回 noop+already_resolved，不存在回 rejected+not_found。
+        result.put("ackStatus", ok
+                ? CommandAckStatus.ACCEPTED.value()
+                : existing != null
+                        ? CommandAckStatus.NOOP.value()
+                        : CommandAckStatus.REJECTED.value());
+        if (!ok) {
+            result.put("reasonCode", existing != null
+                    ? CommandAckReason.ALREADY_RESOLVED
+                    : CommandAckReason.NOT_FOUND);
+        }
         result.put("reason", reason);
         return result;
     }
@@ -151,10 +172,29 @@ public class PlanApprovalApplicationService {
         return planApprovalRepository.hasOpenBySessionId(sessionId);
     }
 
-    private static Map<String, Object> rejected(String approvalId, String message) {
+    /**
+     * 先到先得的晚到回包：目标已被决议（答复 / 审批 / 取消 / 超时），
+     * 回 noop + already_resolved，不报错、不产生新的 resumeRequestId，
+     * 前端收到后正常收起 dock、不再派发 resume。
+     */
+    private static Map<String, Object> noop(String approvalId, String status) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("approvalId", approvalId);
+        result.put("accepted", true);
+        result.put("idempotent", true);
+        result.put("ackStatus", CommandAckStatus.NOOP.value());
+        result.put("reasonCode", CommandAckReason.ALREADY_RESOLVED);
+        result.put("status", status);
+        result.put("message", "已被先到者处理，本次无新效果");
+        return result;
+    }
+
+    private static Map<String, Object> rejected(String approvalId, String message, String reasonCode) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("approvalId", approvalId);
         result.put("accepted", false);
+        result.put("ackStatus", CommandAckStatus.REJECTED.value());
+        result.put("reasonCode", reasonCode);
         result.put("message", message);
         return result;
     }
