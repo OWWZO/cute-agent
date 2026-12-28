@@ -182,10 +182,17 @@ public class HotspotContentRepositoryAdapter
     @Override
     public List<PendingGrouping> listPendingGrouping(Instant createdBefore, int limit) {
         return jdbc.query("""
-                SELECT a.id, s.participation_mode
+                SELECT a.id, s.participation_mode, a.revision
                 FROM hotspot_article a
                 JOIN hotspot_source s ON s.id = a.source_id
                 WHERE a.grouping_status = 'pending' AND a.created_at < ?
+                  AND NOT EXISTS (
+                    SELECT 1 FROM hotspot_job j
+                    WHERE j.queue IN ('events.group', 'events.group-signal')
+                      AND j.status IN ('pending', 'running')
+                      AND j.dedupe_key IN (CONCAT('group:', a.id, ':', a.revision),
+                                           CONCAT('article:', a.id, ':', a.revision, ':group-signal'),
+                                           a.id))
                   AND (
                     (s.participation_mode = 'editorial' AND a.processing_state = 'analyzed' AND EXISTS (
                         SELECT 1 FROM hotspot_analysis an
@@ -197,7 +204,7 @@ public class HotspotContentRepositoryAdapter
                 ORDER BY a.created_at, a.id
                 LIMIT ?
                 """, (rs, rowNum) -> new PendingGrouping(rs.getString(1),
-                !"editorial".equalsIgnoreCase(rs.getString(2))), utc(createdBefore), limit);
+                !"editorial".equalsIgnoreCase(rs.getString(2)), rs.getInt(3)), utc(createdBefore), limit);
     }
 
     @Override
@@ -219,12 +226,19 @@ public class HotspotContentRepositoryAdapter
     public List<String> listUnprocessedIds(Instant createdBefore, Instant now,
                                            Instant queuedStaleBefore, int limit) {
         return jdbc.queryForList("""
-                SELECT id FROM hotspot_article
-                WHERE processing_state = 'new'
-                  AND created_at < ?
-                  AND (processing_retry_at IS NULL OR processing_retry_at <= ?)
-                  AND (processing_queued_at IS NULL OR processing_queued_at < ?)
-                ORDER BY discovered_at DESC
+                SELECT a.id FROM hotspot_article a
+                WHERE a.processing_state = 'new'
+                  AND a.created_at < ?
+                  AND (a.processing_retry_at IS NULL OR a.processing_retry_at <= ?)
+                  AND (a.processing_queued_at IS NULL OR a.processing_queued_at < ?)
+                  AND NOT EXISTS (
+                    SELECT 1 FROM hotspot_job j
+                    WHERE j.queue IN ('content.analyze', 'content.extract-body', 'events.group-signal')
+                      AND j.status IN ('pending', 'running')
+                      AND j.dedupe_key IN (CONCAT('article:', a.id, ':', a.revision, ':analyze'),
+                                           CONCAT('article:', a.id, ':', a.revision, ':extract'),
+                                           CONCAT('article:', a.id, ':', a.revision, ':group-signal')))
+                ORDER BY a.discovered_at ASC, a.id ASC
                 LIMIT ?
                 """, String.class, utc(createdBefore), utc(now), utc(queuedStaleBefore), limit);
     }

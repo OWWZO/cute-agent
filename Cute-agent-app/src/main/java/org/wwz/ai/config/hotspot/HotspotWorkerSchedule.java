@@ -178,9 +178,13 @@ public class HotspotWorkerSchedule {
                 Map<String, Object> payload = pending.signal()
                         ? Map.of("articleId", articleId, "signalOnly", true)
                         : Map.of("articleId", articleId);
+                // dedupe key 必须与正常入队一致，否则 sweep 会造出重复归组任务。
+                String dedupeKey = pending.signal()
+                        ? "article:" + articleId + ":" + pending.revision() + ":group-signal"
+                        : "group:" + articleId + ":" + pending.revision();
                 queue.enqueue(pending.signal() ? HotspotQueues.EVENTS_GROUP_SIGNAL
                                 : HotspotQueues.EVENTS_GROUP,
-                        articleId, payload, 0, 5, now);
+                        dedupeKey, payload, 0, 5, now);
                 enqueued++;
             }
             int published = 0;

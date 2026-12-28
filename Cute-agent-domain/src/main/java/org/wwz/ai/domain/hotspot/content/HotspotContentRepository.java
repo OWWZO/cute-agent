@@ -37,6 +37,6 @@ public interface HotspotContentRepository {
 
     List<String> listSelectedArticleIdsNeedingTranslation(int limit);
 
-    record PendingGrouping(String articleId, boolean signal) {
+    record PendingGrouping(String articleId, boolean signal, int revision) {
     }
 }
