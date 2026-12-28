@@ -732,10 +732,12 @@ function Block() {
         />,
       );
     });
-    await waitFor(() => {
-      expect(container.textContent).toContain('正在准备界面');
-      expect(container.textContent).not.toContain('界面暂时无法显示');
+    // 无骨架占位：流式未闭合时不显示「正在准备界面」，也不闪终态错误。
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
     });
+    expect(container.textContent).not.toContain('正在准备界面');
+    expect(container.textContent).not.toContain('界面暂时无法显示');
     expect(repairCuteUiSource).not.toHaveBeenCalled();
 
     await act(async () => {

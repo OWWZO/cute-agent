@@ -16,7 +16,6 @@ import {
 import { MessageRuntime } from '@/lib/cuteui/runtime/message-runtime';
 import { getSharedRuntimePool } from '@/lib/cuteui/runtime/shared-pool';
 import { ViewTree, collectViewDiagnostics } from './ViewTree';
-import { CuteUiPending } from './CuteUiPending';
 
 export interface CuteUiBlockProps {
   blockId: string;
@@ -381,8 +380,9 @@ export function CuteUiBlock({
     : [];
 
   if (!view) {
-    if (final && strictHash === sourceHash && diagnosticMessages.length === 0) return null;
-    if (diagnosticMessages.length === 0 || !final) return <CuteUiPending />;
+    // 流式还没有可渲染节点就什么都不显示（月相在块外），不放骨架占位；
+    // 只有终态确定失败才出错误卡。
+    if (!final || diagnosticMessages.length === 0) return null;
     return (
       <div
         className="my-3 rounded-lg border border-warning-bd bg-warning-soft p-3 text-ui-sm text-warning"

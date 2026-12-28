@@ -18,7 +18,6 @@ import {
   type CuteUiRepairDiagnostic,
 } from '@/services/cuteUiRepair';
 import { CuteUiBlock } from './CuteUiBlock';
-import { CuteUiPending } from './CuteUiPending';
 import { MessageRuntime } from '@/lib/cuteui/runtime/message-runtime';
 import { getSharedRuntimePool } from '@/lib/cuteui/runtime/shared-pool';
 import {
@@ -446,13 +445,14 @@ function SourceBlock({
     );
   }
 
-  if (!final) return <CuteUiPending />;
+  // 流式还没编译出可渲染产物就什么都不显示，不放骨架占位。
+  if (!final) return null;
 
-  if (!checked) return <CuteUiPending />;
+  if (!checked) return null;
 
   if (diagnostics.length === 0) {
     // 已定版却没有编译产物也没有诊断（空围栏、调度被丢弃等）是确定失败，
-    // 不能永远停在「正在准备界面…」把失败吞掉。
+    // 不能什么都不显示把失败吞掉。
     if (final && !repairing) {
       return (
         <div
@@ -466,11 +466,11 @@ function SourceBlock({
         </div>
       );
     }
-    return (
+    return repairing ? (
       <div className="my-3 text-xs text-chat-text-soft" aria-live="polite">
-        {repairing ? '界面有问题，正在自动修复…' : '正在准备界面…'}
+        界面有问题，正在自动修复…
       </div>
-    );
+    ) : null;
   }
 
   return (

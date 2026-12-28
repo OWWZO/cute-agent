@@ -108,7 +108,8 @@ describe("CuteUiBlock publish scheduling", () => {
     await render(1);
     expect(pending).toHaveLength(1);
     expect(pending[0].code).toBe("v1");
-    expect(container.querySelector("[data-cute-ui-pending]")).not.toBeNull();
+    // 流式无可渲染节点时不放骨架占位
+    expect(container.querySelector("[data-cute-ui-pending]")).toBeNull();
 
     for (let version = 2; version <= 10; version += 1) {
       await render(version);
