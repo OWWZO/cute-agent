@@ -5,9 +5,9 @@
  * 这里只放可单测的窗口/估高/钉住行逻辑，避免为了测窗口计算去搭 DOM。
  */
 
-/** 会话行高：行本身 h-9（36px）+ 行间距 gap-0.5（2px）。 */
-export const SIDEBAR_ROW_HEIGHT_PX = 36;
-export const SIDEBAR_ROW_GAP_PX = 2;
+/** 会话行高：行本身 h-8（32px）+ 行间距 gap-px（1px）。 */
+export const SIDEBAR_ROW_HEIGHT_PX = 32;
+export const SIDEBAR_ROW_GAP_PX = 1;
 export const SIDEBAR_ROW_PITCH_PX = SIDEBAR_ROW_HEIGHT_PX + SIDEBAR_ROW_GAP_PX;
 
 /** 子会话行高 h-8（32px），展开估高时按这个算。 */

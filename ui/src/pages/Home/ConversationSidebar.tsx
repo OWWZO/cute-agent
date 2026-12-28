@@ -323,7 +323,7 @@ function SessionTreeBranch({
         aria-hidden
         className="pointer-events-none absolute left-0 top-1/2 h-px w-2 bg-chat-border"
       />
-      <div className="relative flex h-8 w-full items-center gap-1 rounded-md pl-1 pr-0.5">
+      <div className="relative flex h-8 w-full items-center gap-1 rounded-sm pl-1 pr-0.5">
         {canExpand ? (
           <button
             type="button"
@@ -354,7 +354,7 @@ function SessionTreeBranch({
           onMouseEnter={() => setChildHovered(true)}
           onMouseLeave={() => setChildHovered(false)}
           className={cn(
-            "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-left transition-colors",
+            "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-sm px-1 text-left transition-[background-color,color,transform] duration-[var(--duration-layer-exit)] active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100",
             childActive || childHovered
               ? sidebarRowStateClassName({
                   isActive: childActive,
@@ -435,7 +435,7 @@ function ThemeToggleButton() {
               onMouseEnter={() => setHovered(true)}
               onMouseLeave={() => setHovered(false)}
               className={cn(
-                "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]",
+                "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-sm transition-[background-color,color,transform] duration-[var(--duration-layer-exit)] active:scale-[0.96] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] motion-reduce:transition-none",
                 hovered
                   ? "bg-sidebar-hover text-chat-text"
                   : "text-chat-text-muted"
@@ -447,7 +447,7 @@ function ThemeToggleButton() {
           </DropdownMenuTrigger>
         </span>
       </SimpleTooltip>
-      <DropdownMenuContent align="end" side="top" sideOffset={8} className="w-40">
+      <DropdownMenuContent align="end" side="top" sideOffset={8} className="w-40 [transition-duration:var(--duration-quick)] [transition-timing-function:var(--ease-pop)]">
         <DropdownMenuLabel>主题</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={pref}
@@ -482,7 +482,7 @@ function AccountSummary(props: {
       <div className="flex items-center justify-between px-0">
       <Link
         to={ROUTES.LOGIN}
-        className="flex h-9 items-center px-2 text-ui-caption font-medium text-chat-text-soft hover:text-chat-text"
+        className="flex h-8 items-center rounded-sm px-2 text-ui-caption font-normal text-chat-text-soft transition-[color,transform] duration-[var(--duration-layer-exit)] hover:text-chat-text active:scale-[0.98] motion-reduce:transition-none"
       >
         登录 / 注册
       </Link>
@@ -506,7 +506,7 @@ function AccountSummary(props: {
           onMouseLeave={() => setRowHovered(false)}
           aria-label={`账户：${displayName}，打开账户菜单`}
           className={cn(
-            "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left transition-colors focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]",
+            "flex w-full min-w-0 items-center gap-2 rounded-sm px-2 py-1 text-left transition-[background-color,color,transform] duration-[var(--duration-layer-exit)] active:scale-[0.99] focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] motion-reduce:transition-none motion-reduce:active:scale-100",
             rowHovered ? "bg-sidebar-hover" : "bg-transparent"
           )}
         >
@@ -529,7 +529,7 @@ function AccountSummary(props: {
           />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="top" sideOffset={8} className="w-52">
+      <DropdownMenuContent align="start" side="top" sideOffset={8} className="w-52 [transition-duration:var(--duration-quick)] [transition-timing-function:var(--ease-pop)]">
         <DropdownMenuLabel className="truncate">{displayName}</DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuLabel>主题</DropdownMenuLabel>
@@ -750,7 +750,7 @@ const SessionRow = memo(function SessionRow(props: SessionRowProps) {
           onExpandedChange(session.sessionId, true);
         }
       }}
-      className="relative rounded-md bg-chat-surface-muted p-0.5 text-chat-text-muted transition-colors before:absolute before:-inset-[5px] before:content-[''] hover:text-chat-text"
+      className="relative rounded-sm bg-chat-surface-muted p-0.5 text-chat-text-muted transition-[background-color,color,transform] duration-[var(--duration-layer-exit)] before:absolute before:-inset-[5px] before:content-[''] hover:text-chat-text active:scale-[0.96] motion-reduce:transition-none"
     >
       <MoreHorizontal className="h-3.5 w-3.5" />
     </button>
@@ -768,7 +768,7 @@ const SessionRow = memo(function SessionRow(props: SessionRowProps) {
         {isActive && !virtualized ? (
           <motion.div
             layoutId={reduceMotion ? undefined : "sidebar-active"}
-            className="pointer-events-none absolute inset-x-0 top-0 h-9 rounded-md bg-sidebar-selected"
+            className="pointer-events-none absolute inset-x-0 top-0 h-8 rounded-sm bg-sidebar-selected"
             // 选中块在列表间「滑」过去而不是淡入淡出：弹簧给位移一点
             // 轻微回弹，手感接近原生列表选择器。reduced 时仍渲染高亮，
             // 只是瞬时切换，不做可感知位移。虚拟化时改由虚拟容器内
@@ -782,15 +782,16 @@ const SessionRow = memo(function SessionRow(props: SessionRowProps) {
           className={cn(
             // 标题优先占满行宽：更多/Agent 树按钮是悬停覆盖层，不常驻占位，
             // 否则标题在 280px 侧栏里只剩一半宽度就开始截断。
-            "group relative z-[1] flex h-9 w-full items-center gap-2 rounded-md px-2 text-left transition-colors",
+            "group relative z-[1] flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left transition-[width,background-color,color,transform] duration-[var(--duration-layer-exit)] active:scale-[0.98] focus-within:bg-sidebar-hover motion-reduce:transition-none motion-reduce:active:scale-100",
             // 选中底色由上方滑动块承担，行本身只在非选中 hover 时上底色，
             // 与 … 按钮共用 isHovered，选中层级不被 hover 覆盖。
+            // hover 底色由 Glide 滑块承担，行本身不再上底色，
+            // 否则滑块与行底色叠加变深、滑动感消失。
             sidebarRowStateClassName({
               isActive,
-              isHovered,
+              isHovered: false,
               selectedOnRow: false,
-            }),
-            !isActive && "active:bg-fill-2"
+            })
           )}
         >
           {/* 展开箭头：点它拉子会话，点行本身仍是切换会话。
@@ -887,7 +888,7 @@ const SessionRow = memo(function SessionRow(props: SessionRowProps) {
                 label={session.title || "未命名会话"}
                 side="right"
               >
-                <span className="min-w-0 flex-1 truncate text-ui-base font-normal">
+                <span className="min-w-0 flex-1 truncate text-ui-base font-medium">
                   {session.title || "未命名会话"}
                 </span>
               </SimpleTooltip>
@@ -915,7 +916,7 @@ const SessionRow = memo(function SessionRow(props: SessionRowProps) {
               }}
               // 视觉 20px，透明热区扩到 28px。
               className={cn(
-                "absolute right-8 top-1/2 z-[2] flex size-5 -translate-y-1/2 items-center justify-center rounded-md bg-chat-surface-muted text-chat-text-muted transition-[opacity,translate,transform,color] duration-[var(--duration-feedback)] before:absolute before:-inset-1 before:content-[''] hover:text-chat-text focus-visible:opacity-100",
+                "absolute right-8 top-1/2 z-[2] flex size-5 -translate-y-1/2 items-center justify-center rounded-sm bg-chat-surface-muted text-chat-text-muted transition-[opacity,translate,transform,color] duration-[var(--duration-layer-exit)] before:absolute before:-inset-1 before:content-[''] hover:text-chat-text focus-visible:opacity-100 active:scale-[0.96] motion-reduce:transition-none",
                 isHovered || isActive
                   ? "translate-x-0 opacity-100"
                   : "pointer-events-none translate-x-1 opacity-0 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:translate-x-0 [@media(hover:none)]:opacity-100"
@@ -997,7 +998,7 @@ const SessionRow = memo(function SessionRow(props: SessionRowProps) {
     <ContextMenu>
       <ContextMenuTrigger asChild>{rowContent}</ContextMenuTrigger>
       <ContextMenuContent
-        className="w-44"
+        className="w-44 [transition-duration:var(--duration-quick)] [transition-timing-function:var(--ease-pop)]"
         onClick={(event) => event.stopPropagation()}
       >
         <ContextMenuItem
@@ -1135,6 +1136,55 @@ const ConversationSidebar = memo(function ConversationSidebar(
     onMouseLeave: () =>
       setHoveredChromeKey((previous) => (previous === key ? null : previous)),
   });
+  // Glide 高亮滑块：hover 底色不是每行各自亮起，而是单块在行间
+  // 滑动（参考 SidebarNav 的 GlideMenu）。滑块位置经 DOM 直写
+  // transform，不进 React state——划过列表零重渲染，不回退行
+  // memo。虚拟/非虚拟共用内容坐标：滑块挂在列表内容层内随滚动
+  // 一起走，行绝对定位时按行矩形相对内容层定位即可跟随。
+  const glideRef = useRef<HTMLDivElement | null>(null);
+  const glideVisibleRef = useRef(false);
+  const glideRowIdRef = useRef<string | null>(null);
+  const hideGlide = useCallback(() => {
+    glideVisibleRef.current = false;
+    glideRowIdRef.current = null;
+    if (glideRef.current) {
+      glideRef.current.style.opacity = "0";
+    }
+  }, []);
+  const handleListGlideMove = useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      const glide = glideRef.current;
+      if (!glide) return;
+      const row = (event.target as HTMLElement).closest?.(
+        "[data-session-id]"
+      ) as HTMLElement | null;
+      const content = glide.parentElement;
+      if (!row || !content) {
+        hideGlide();
+        return;
+      }
+      const rowId = row.getAttribute("data-session-id");
+      if (glideVisibleRef.current && glideRowIdRef.current === rowId) {
+        return;
+      }
+      const y =
+        row.getBoundingClientRect().top -
+        content.getBoundingClientRect().top;
+      if (!glideVisibleRef.current) {
+        // 重新出现时先瞬时落位再淡入，不从上次位置横穿列表。
+        glide.style.transition = "none";
+        glide.style.transform = `translateY(${y}px)`;
+        void glide.offsetHeight;
+        glide.style.transition = "";
+      } else {
+        glide.style.transform = `translateY(${y}px)`;
+      }
+      glide.style.opacity = "1";
+      glideVisibleRef.current = true;
+      glideRowIdRef.current = rowId;
+    },
+    [hideGlide]
+  );
   const [focusedSessionId, setFocusedSessionId] = useState<string | null>(null);
   const [, setScrollElement] = useState<HTMLDivElement | null>(null);
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(
@@ -1712,7 +1762,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
   const railContent = onToggleCollapsed ? (() => {
     const railBtn = (key: string, active: boolean) =>
       cn(
-        "relative inline-flex size-10 items-center justify-center rounded-md transition-colors",
+        "relative inline-flex size-10 items-center justify-center rounded-sm transition-[background-color,color,transform] duration-[var(--duration-layer-exit)] active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100",
         sidebarRowStateClassName({
           isActive: active,
           isHovered: hoveredChromeKey === key,
@@ -1820,7 +1870,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   onClick={() => handleSelectSession(session)}
                   {...chromeHoverProps(`rail-session:${session.sessionId}`)}
                   className={cn(
-                    "inline-flex size-8 shrink-0 items-center justify-center rounded-md transition-colors",
+                    "inline-flex size-8 shrink-0 items-center justify-center rounded-sm transition-[background-color,color,transform] duration-[var(--duration-layer-exit)] active:scale-[0.96] motion-reduce:transition-none motion-reduce:active:scale-100",
                     sidebarRowStateClassName({
                       isActive: session.sessionId === selectedSessionId,
                       isHovered:
@@ -1877,7 +1927,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 onClick={onToggleCollapsed}
                 {...chromeHoverProps("collapse-sidebar")}
                 className={cn(
-                  "inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors",
+                  "inline-flex h-8 w-8 items-center justify-center rounded-sm transition-[background-color,color,transform] duration-[var(--duration-layer-exit)] active:scale-[0.96] motion-reduce:transition-none motion-reduce:active:scale-100",
                   hoveredChromeKey === "collapse-sidebar"
                     ? "bg-sidebar-hover text-chat-text"
                     : "text-chat-text-soft"
@@ -1897,7 +1947,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 onClick={openSearchPalette}
                 {...chromeHoverProps("search")}
                 className={cn(
-                  "inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors",
+                  "inline-flex h-8 w-8 items-center justify-center rounded-sm transition-[background-color,color,transform] duration-[var(--duration-layer-exit)] active:scale-[0.96] motion-reduce:transition-none motion-reduce:active:scale-100",
                   hoveredChromeKey === "search"
                     ? "bg-sidebar-hover text-chat-text"
                     : "text-chat-text-soft"
@@ -1913,7 +1963,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 onClick={() => setPaletteOpen(true)}
                 {...chromeHoverProps("command-palette")}
                 className={cn(
-                  "inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors",
+                  "inline-flex h-8 w-8 items-center justify-center rounded-sm transition-[background-color,color,transform] duration-[var(--duration-layer-exit)] active:scale-[0.96] motion-reduce:transition-none motion-reduce:active:scale-100",
                   hoveredChromeKey === "command-palette"
                     ? "bg-sidebar-hover text-chat-text"
                     : "text-chat-text-soft"
@@ -1932,7 +1982,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
               onClick={onRequestClose}
               {...chromeHoverProps("close-sidebar")}
               className={cn(
-                "inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors lg:hidden",
+                "inline-flex h-8 w-8 items-center justify-center rounded-sm transition-[background-color,color,transform] duration-[var(--duration-layer-exit)] active:scale-[0.96] motion-reduce:transition-none lg:hidden",
                 hoveredChromeKey === "close-sidebar"
                   ? "bg-sidebar-hover text-chat-text"
                   : "text-chat-text-soft"
@@ -1953,7 +2003,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
             aria-keyshortcuts="Meta+Shift+O Control+Shift+O"
             {...chromeHoverProps("new-chat")}
             className={cn(
-              "flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-ui-base font-medium transition-colors",
+              "flex h-8 w-full items-center gap-2.5 rounded-sm px-2 text-ui-base font-medium transition-[width,background-color,color,transform] duration-[var(--duration-layer-exit)] active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100",
               sidebarRowStateClassName({
                 isActive: false,
                 isHovered: hoveredChromeKey === "new-chat",
@@ -2005,7 +2055,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                         onClick={() => handleChangeView(view)}
                         {...chromeHoverProps(`nav:${view}`)}
                         className={cn(
-                          "flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-ui-caption font-medium transition-colors",
+                          "flex h-8 w-full min-w-0 items-center gap-2 rounded-sm px-2 text-ui-caption font-medium transition-[width,background-color,color,transform] duration-[var(--duration-layer-exit)] active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100",
                           sidebarRowStateClassName({
                             isActive,
                             isHovered: hoveredChromeKey === `nav:${view}`,
@@ -2023,7 +2073,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                       to={ROUTES.HOTSPOT}
                       {...chromeHoverProps("nav:hotspot")}
                       className={cn(
-                        "flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-ui-caption font-medium transition-colors",
+                        "flex h-8 w-full min-w-0 items-center gap-2 rounded-sm px-2 text-ui-caption font-medium transition-[width,background-color,color,transform] duration-[var(--duration-layer-exit)] active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100",
                         sidebarRowStateClassName({
                           isActive: false,
                           isHovered: hoveredChromeKey === "nav:hotspot",
@@ -2091,7 +2141,13 @@ const ConversationSidebar = memo(function ConversationSidebar(
             ) : null}
             <div
               ref={handleListRef}
-              onScroll={handleRecentSessionsScroll}
+              onScroll={() => {
+                // 滚动时指针下的行已换，滑块先收起，mousemove 再落位。
+                hideGlide();
+                handleRecentSessionsScroll();
+              }}
+              onMouseMove={handleListGlideMove}
+              onMouseLeave={hideGlide}
               onWheel={handleRecentSessionsWheel}
               onFocusCapture={handleListFocusCapture}
               onBlurCapture={handleListBlurCapture}
@@ -2128,11 +2184,22 @@ const ConversationSidebar = memo(function ConversationSidebar(
                     className="relative w-full"
                     style={{ height: sessionVirtualizer.getTotalSize() }}
                   >
+<div
+                        ref={glideRef}
+                        data-sidebar-glide="true"
+                        aria-hidden
+                        className={cn(
+                          "pointer-events-none absolute inset-x-0 top-0 z-0 h-8 rounded-[7px] bg-sidebar-hover opacity-0 will-change-transform",
+                          reduce
+                            ? "transition-none"
+                            : "transition-[transform,opacity] duration-[var(--duration-base)] ease-[var(--ease-sidebar)]"
+                        )}
+                      />
                     {selectedVirtualItem ? (
                       <motion.div
                         data-sidebar-virtual-active="true"
                         aria-hidden
-                        className="pointer-events-none absolute inset-x-0 top-0 h-9 rounded-md bg-sidebar-selected"
+                        className="pointer-events-none absolute inset-x-0 top-0 h-8 rounded-sm bg-sidebar-selected"
                         initial={false}
                         animate={{ y: selectedVirtualItem.start }}
                         transition={
@@ -2196,7 +2263,18 @@ const ConversationSidebar = memo(function ConversationSidebar(
                     })}
                   </div>
                 ) : (
-                  <div className="flex flex-col gap-0.5">
+                  <div className="relative flex flex-col gap-px">
+                    <div
+                      ref={glideRef}
+                      data-sidebar-glide="true"
+                      aria-hidden
+                      className={cn(
+                        "pointer-events-none absolute inset-x-0 top-0 z-0 h-8 rounded-[7px] bg-sidebar-hover opacity-0 will-change-transform",
+                        reduce
+                          ? "transition-none"
+                          : "transition-[transform,opacity] duration-[var(--duration-base)] ease-[var(--ease-sidebar)]"
+                      )}
+                    />
                     {listRows.map((row) =>
                       row.kind === "header" ? (
                         <div
@@ -2228,7 +2306,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                     <div
                       key={index}
                       aria-hidden="true"
-                      className="flex h-9 items-center rounded-md px-2"
+                      className="flex h-8 items-center rounded-sm px-2"
                     >
                       <div className="h-3.5 w-3/5 animate-pulse rounded bg-fill-2" />
                     </div>
@@ -2255,7 +2333,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 disabled={activeView !== "chat"}
                 {...chromeHoverProps("task-files")}
                 className={cn(
-                  "flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-ui-base font-medium transition-colors",
+                  "flex h-8 w-full items-center gap-2.5 rounded-sm px-2 text-ui-base font-medium transition-[width,background-color,color,transform] duration-[var(--duration-layer-exit)] active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100",
                   activeView === "chat"
                     ? sidebarRowStateClassName({
                         isActive: false,
@@ -2331,19 +2409,21 @@ const ConversationSidebar = memo(function ConversationSidebar(
   // （主区不逐帧重排），过渡感只由这层交叉淡入承担；reduced
   // 下淡入也停，瞬时切换。非激活层 inert + aria-hidden +
   // pointer-events-none，不抢焦点与点击。
-  const layerClassName = (active: boolean) =>
+  const layerClassName = (active: boolean, inactiveOffset: string) =>
     cn(
-      "absolute inset-y-0 left-0 transition-opacity ease-[var(--ease-drawer)] motion-reduce:transition-none",
-      effectiveCollapsed
-        ? "duration-[var(--duration-panel-close)]"
-        : "duration-[var(--duration-slow)]",
-      active ? "opacity-100" : "pointer-events-none opacity-0"
+      // 折叠手感对齐参考 SidebarNav：280ms
+      // cubic-bezier(0.16,1,0.3,1)，文案层淡出并偏移 8px，
+      // 图标层反向滑入，图标对齐不跳。
+      "absolute inset-y-0 left-0 transition-[opacity,transform] duration-[var(--duration-sidebar)] ease-[var(--ease-sidebar)] motion-reduce:transition-none",
+      active
+        ? "translate-x-0 opacity-100"
+        : cn("pointer-events-none opacity-0", inactiveOffset)
     );
   return (
     <TooltipProvider>
     <div className="relative h-full w-full min-w-0 overflow-hidden border-r-[0.5px] border-chat-border bg-chat-nav">
       <div
-        className={layerClassName(!effectiveCollapsed)}
+        className={layerClassName(!effectiveCollapsed, "-translate-x-2")}
         inert={effectiveCollapsed ? true : undefined}
         aria-hidden={effectiveCollapsed || undefined}
         data-sidebar-layer="full"
@@ -2351,7 +2431,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
         {fullContent}
       </div>
       <div
-        className={layerClassName(effectiveCollapsed)}
+        className={layerClassName(effectiveCollapsed, "translate-x-2")}
         inert={!effectiveCollapsed ? true : undefined}
         aria-hidden={!effectiveCollapsed || undefined}
         data-sidebar-layer="rail"

@@ -10,6 +10,10 @@ import { useReducedMotion, type Transition } from "motion/react";
  * 组件里禁止散写 duration 数值与 Tailwind duration-<数字> 档位。
  */
 export const EASE_OUT = [0.25, 1, 0.5, 1] as const;
+/** 侧栏折叠/Glide 滑块曲线（参考 SidebarNav 手感）。 */
+export const EASE_SIDEBAR = [0.16, 1, 0.3, 1] as const;
+/** 侧栏菜单 pop-in 曲线。 */
+export const EASE_POP = [0.23, 1, 0.32, 1] as const;
 
 export const DURATION = {
   press: 0.1,
@@ -36,6 +40,8 @@ export const DURATION = {
   imageReveal: 0.6,
   /** 品牌/特殊状态：ContextMeter 分段占比 morph（数据形变，批次 E 入册）。 */
   morph: 0.82,
+  /** 侧栏折叠宽度过渡（参考 SidebarNav 280ms）。 */
+  sidebar: 0.28,
 } as const;
 
 /** EASE_OUT 的 CSS 字符串镜像（WAAPI/内联 transition 用，禁止组件散写曲线）。 */

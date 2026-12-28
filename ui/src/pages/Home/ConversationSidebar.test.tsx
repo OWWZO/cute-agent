@@ -278,8 +278,8 @@ describe("ConversationSidebar 收缩/展开双层", () => {
     expect(html).toContain('data-sidebar-layer="full"');
     expect(html).toContain('data-sidebar-layer="rail"');
     expect(html).toContain("w-[var(--apple-sidebar-width)]");
-    expect(html).toContain("duration-[var(--duration-panel-close)]");
-    expect(html).toContain("ease-[var(--ease-drawer)]");
+    expect(html).toContain("duration-[var(--duration-sidebar)]");
+    expect(html).toContain("ease-[var(--ease-sidebar)]");
     expect(html).toContain('aria-hidden="true"');
   });
 });
@@ -293,6 +293,9 @@ describe("ConversationSidebar 虚拟化", () => {
     expect(html).toContain("虚拟会话-2");
     // 全量模式没有虚拟窗口的绝对定位 wrapper
     expect(html).not.toContain("translateY(");
+    // Glide hover 滑块与参考手感行高/按压缩放
+    expect(html).toContain('data-sidebar-glide="true"');
+    expect(html).toContain("active:scale-[0.98]");
   });
 
   it("会话多时只渲染可见窗口附近的行", () => {

@@ -789,6 +789,8 @@ body {
   --ease-out: var(--ease-out-quart);
   --ease-in-out: cubic-bezier(0.42, 0, 0.58, 1);
   --ease-drawer: var(--ease-spring);
+  --ease-sidebar: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-pop: cubic-bezier(0.23, 1, 0.32, 1);
   /* 时长镜像：数值真相源是 src/lib/motion.ts 的 DURATION，这里逐值
      镜像供 CSS 消费，motionContract.test.ts 对账防漂移。 */
   --duration-press: 100ms;
@@ -810,6 +812,7 @@ body {
   --duration-digit: 300ms;
   --duration-image-reveal: 600ms;
   --duration-morph: 820ms;
+  --duration-sidebar: 280ms;
   /* 交错步进（非时长角色）：工具内容逐行入场 / 浏览器步骤逐个亮起。 */
   --stagger-step: 28ms;
   --stagger-step-wide: 60ms;

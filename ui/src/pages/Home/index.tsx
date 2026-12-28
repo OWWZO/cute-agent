@@ -1969,10 +1969,10 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
             // 任务文件面板不进图标栏（与 ConversationSidebar 的
             // effectiveCollapsed 同口径），外层保持完整宽。
             workspaceImmersive
-              ? "cute-immersive-sidebar w-0 min-w-0 overflow-hidden opacity-0 pointer-events-none [contain:layout_paint] transition-opacity duration-[var(--duration-panel-close)] ease-[var(--ease-drawer)] motion-reduce:transition-none"
+              ? "cute-immersive-sidebar w-0 min-w-0 overflow-hidden opacity-0 pointer-events-none [contain:layout_paint] transition-[width,opacity] duration-[var(--duration-sidebar)] ease-[var(--ease-sidebar)] motion-reduce:transition-none"
               : sidebarCollapsed && sidebarPanel !== "task-files"
-                ? "cute-immersive-sidebar hidden h-full w-16 shrink-0 overflow-hidden [contain:layout_paint] lg:block"
-                : "cute-immersive-sidebar hidden h-full w-[var(--apple-sidebar-width)] shrink-0 overflow-hidden [contain:layout_paint] lg:block"
+                ? "cute-immersive-sidebar hidden h-full w-16 shrink-0 overflow-hidden [contain:layout_paint] transition-[width] duration-[var(--duration-sidebar)] ease-[var(--ease-sidebar)] motion-reduce:transition-none lg:block"
+                : "cute-immersive-sidebar hidden h-full w-[var(--apple-sidebar-width)] shrink-0 overflow-hidden [contain:layout_paint] transition-[width] duration-[var(--duration-sidebar)] ease-[var(--ease-sidebar)] motion-reduce:transition-none lg:block"
           }
         >
           <ConversationSidebar
