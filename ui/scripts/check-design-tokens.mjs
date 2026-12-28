@@ -321,7 +321,7 @@ const scanFile = async (file) => {
  * 合并基线取更低的 110，此后只许改小，禁止再调大。
  * - fontMedium：font-medium 类 + CSS font-weight:500（防绕过类名计数）
  * - xsLabel3：text-ui-xs(10px) 与 label-3 弱色同行（DESIGN §16 明文禁止新增）
- * - rounded2xl：rounded-2xl(22px dialog 档) 串档使用
+ * - rounded2xl：rounded-2xl(24px dialog 档) 串档使用
  * - maxWOffLadder：容器阶梯（760/920/1180/1400 或 --container-*）外的 max-w
  * - nativeTitle：JSX title= 属性（原生 title 与组件 title prop 混计，
  *   2026-12-22 对称降噪批从 171 降到 126 后冻结，2026-12-24 动效
@@ -331,7 +331,7 @@ const scanFile = async (file) => {
 const COUNT_BASELINES = {
   fontMedium: 21,
   xsLabel3: 0,
-  rounded2xl: 1,
+  rounded2xl: 6, // 2026-12-28 radius ladder: arbitrary 22px dialog surfaces converted to token class (5 dialog + 1 composer), reclassified not new debt
   maxWOffLadder: 77,
   nativeTitle: 12,
 };

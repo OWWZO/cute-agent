@@ -1407,3 +1407,25 @@ body:lang(zh), :lang(zh) body { line-height: 1.7; }
     }
   }
 }
+
+/* Continuous corners (progressive enhancement): card/panel/button layer
+   only, never pills/circles. Safari/Firefox skip and keep border-radius. */
+@supports (corner-shape: superellipse(1.25)) {
+  :where(
+    [data-slot="card"],
+    .apple-material-menu,
+    .apple-material-popover,
+    .apple-material-toast,
+    .iui-card,
+    .cute-modal,
+    .cute-accordion,
+    .cute-list-block,
+    .cute-markdown-card,
+    .cute-popover-panel,
+    .hotspot-scope .rounded-xl,
+    .hotspot-scope .rounded-2xl,
+    [data-slot="button-group"] [data-slot="button"]
+  ) {
+    corner-shape: superellipse(1.25);
+  }
+}
