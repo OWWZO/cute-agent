@@ -18,6 +18,8 @@ import {
   type CuteUiRepairDiagnostic,
 } from '@/services/cuteUiRepair';
 import { CuteUiBlock } from './CuteUiBlock';
+import { PersistentHeightCache, estimateCuteUiBlockHeight } from '@/lib/heightCache';
+export { estimateCuteUiBlockHeight };
 import { MessageRuntime } from '@/lib/cuteui/runtime/message-runtime';
 import { getSharedRuntimePool } from '@/lib/cuteui/runtime/shared-pool';
 import {
@@ -67,21 +69,10 @@ function rememberCompiled(blockId: string, compiled: CachedCompiled) {
  * 无文案），编译完成原位淡入，不顶版面、不改滚动锚点。
  * 真实高度按 blockId+源码哈希缓存，首次按代码行数估高。
  */
-const blockHeightCache = new Map<string, number>();
+const blockHeightCache = new PersistentHeightCache('cute:block-heights:v1', 600);
 
-function rememberBlockHeight(key: string, height: number) {
-  if (!Number.isFinite(height) || height <= 0) return;
-  blockHeightCache.set(key, Math.round(height));
-  while (blockHeightCache.size > 80) {
-    const oldest = blockHeightCache.keys().next().value;
-    if (oldest === undefined) break;
-    blockHeightCache.delete(oldest);
-  }
-}
-
-export function estimateCuteUiBlockHeight(code: string): number {
-  const lines = code.split("\n").length;
-  return Math.min(560, Math.max(120, lines * 6));
+function rememberBlockHeight(key: string, height: number, width?: number) {
+  blockHeightCache.set(key, height, width ?? globalThis.innerWidth);
 }
 
 /**
@@ -484,7 +475,7 @@ function SourceBlock({
       <div
         ref={(element) => {
           if (element) {
-            rememberBlockHeight(heightKey, element.offsetHeight);
+            rememberBlockHeight(heightKey, element.offsetHeight, element.offsetWidth);
           }
         }}
       >
@@ -502,6 +493,7 @@ function SourceBlock({
           runtime={runtime}
           sessionId={sessionId}
           messageId={messageId}
+          history={openedAsHistory && final}
           onDiagnostics={setRuntimeDiagnostics}
           onValidated={setValidatedHash}
         />
@@ -512,7 +504,7 @@ function SourceBlock({
   // 历史/终态编译期间等高空白预留：无骨架、无文案，
   // 编译完成在原位淡入（.cute-ui-block 入场动画），版面不动。
   const reservedHeight =
-    blockHeightCache.get(heightKey) ?? estimateCuteUiBlockHeight(workingCode);
+    blockHeightCache.get(heightKey, document.querySelector('[data-stick-to-bottom]')?.clientWidth ?? globalThis.innerWidth) ?? estimateCuteUiBlockHeight(workingCode);
   const heightPlaceholder = final ? (
     <div
       aria-hidden="true"

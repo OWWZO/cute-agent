@@ -9,6 +9,8 @@
  * 这里以 turn 的稳定 key 为索引再存一层，保证「行卸载重挂仍保留真实高度」。
  */
 
+import { PersistentHeightCache } from "./heightCache";
+
 /** 未测量行的兜底估计高度。 */
 export const DEFAULT_ROW_HEIGHT_ESTIMATE_PX = 120;
 
@@ -20,8 +22,17 @@ export type TimelineRowHeightCacheKey = string | number;
 
 export class TimelineRowHeightCache {
   private readonly sizes = new Map<TimelineRowHeightCacheKey, number>();
+  private readonly persistent: PersistentHeightCache | null;
 
-  constructor(private readonly maxEntries: number = MAX_ROW_HEIGHT_CACHE_ENTRIES) {}
+  constructor(
+    private readonly maxEntries: number = MAX_ROW_HEIGHT_CACHE_ENTRIES,
+    persistentStorageKey?: string
+  ) {
+    // 持久化后刷新/切回会话首帧即真实行高，不再估算长高顶版面（屏闪根治）。
+    this.persistent = persistentStorageKey
+      ? new PersistentHeightCache(persistentStorageKey, maxEntries)
+      : null;
+  }
 
   get size(): number {
     return this.sizes.size;
@@ -36,6 +47,9 @@ export class TimelineRowHeightCache {
     // Map 迭代序 = 插入序；先删再插把该行移到「最新」端。
     this.sizes.delete(key);
     this.sizes.set(key, heightPx);
+    if (typeof key === "string") {
+      this.persistent?.set(key, heightPx, globalThis.innerWidth);
+    }
     while (this.sizes.size > this.maxEntries) {
       const oldest = this.sizes.keys().next();
       if (oldest.done) break;
@@ -44,7 +58,12 @@ export class TimelineRowHeightCache {
   }
 
   get(key: TimelineRowHeightCacheKey): number | undefined {
-    return this.sizes.get(key);
+    return (
+      this.sizes.get(key) ??
+      (typeof key === "string"
+        ? this.persistent?.get(key, globalThis.innerWidth)
+        : undefined)
+    );
   }
 
   /** `estimateSize` 入口：有测量用测量，无测量回落估计值。 */
@@ -53,11 +72,12 @@ export class TimelineRowHeightCache {
     fallbackPx: number = DEFAULT_ROW_HEIGHT_ESTIMATE_PX
   ): number {
     if (key === undefined) return fallbackPx;
-    return this.sizes.get(key) ?? fallbackPx;
+    return this.get(key) ?? fallbackPx;
   }
 
-  /** 会话切换时整体重置（turnId 在不同 session 间不能假设全局唯一）。 */
+  /** 仅显式重置时清空；切会话不清——key 已带 session 前缀，清了是屏闪自伤。 */
   clear(): void {
     this.sizes.clear();
+    this.persistent?.clear();
   }
 }
