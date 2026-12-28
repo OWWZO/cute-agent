@@ -1696,6 +1696,7 @@
 
 .cute-alert-body span {
   color: var(--iui-muted);
+  overflow-wrap: anywhere;
 }
 
 .cute-avatar {

@@ -83,11 +83,15 @@ const Card = defineComponent({
     padding: z.number().optional(),
     gap: z.number().optional(),
   }),
-  component: ({ props, children }) => (
-    <section className="iui-card" style={{ padding: props.padding, gap: props.gap }}>
-      {children}
-    </section>
-  ),
+  component: ({ props, children }) => {
+    const hasContent = Array.isArray(children) ? children.length > 0 : Boolean(children);
+    if (!hasContent) return null;
+    return (
+      <section className="iui-card" style={{ padding: props.padding, gap: props.gap }}>
+        {children}
+      </section>
+    );
+  },
 });
 
 const Text = defineComponent({
@@ -547,7 +551,11 @@ const MetricCard = defineComponent({
             {props.delta}%
           </div>
         )}
-        {trend}
+        {props.delta === undefined ||
+        !props.trend ||
+        Math.abs(props.delta) !== Math.abs(props.trend.value)
+          ? trend
+          : null}
         {props.subtext ? <div className="iui-caption">{props.subtext}</div> : null}
       </section>
     );
