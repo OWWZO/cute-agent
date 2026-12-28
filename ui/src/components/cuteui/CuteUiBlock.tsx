@@ -138,7 +138,8 @@ export function CuteUiBlock({
   }, [blockId]);
 
   const validationDiagnostics = useMemo<SandboxDiagnostic[]>(() => {
-    if (!view) return [];
+    // 诊断只在终态用；流式每帧遍历整树校验纯属浪费主线程。
+    if (!view || !final) return [];
     return collectViewDiagnostics(view).map((item) => ({
       blockId,
       phase: 'validate' as const,
@@ -146,7 +147,7 @@ export function CuteUiBlock({
       message: item.message,
       sourceHash: strictHash ?? '',
     }));
-  }, [view, blockId, strictHash]);
+  }, [view, blockId, strictHash, final]);
 
   useEffect(() => {
     if (!final) return;
