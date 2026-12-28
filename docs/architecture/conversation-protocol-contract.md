@@ -5,8 +5,8 @@ status: active
 owner: wwz
 created: 2026-12-28
 last_reviewed: 2026-12-28
-verified_commit: b6932fe61
-scope: conversation stream protocol + command ACK + HITL pending + bootstrap
+verified_commit: 28b27ca94
+scope: conversation stream protocol + command ACK + HITL pending + bootstrap + delivery tiers + backpressure
 source_zread:
 supersedes:
 superseded_by:
@@ -81,6 +81,41 @@ delta op 判别联合，未知键剥离（服务端先行加字段时旧客户�
 - bootstrap：`ConversationSessionBootstrapRespVO` 的三类 pending 与
   `sessionTasks`（`SessionTasksRespVO`）全部类型化；空 Todo 下发
   空 `tasks` 与零计数（此前下发空对象 `{}`）。
+
+### 合并节流、投递档位与慢消费者背压
+
+出帧分三层节流，分工写死：
+
+- 后端会话级合并窗 30ms（`ConversationDeltaCoalescer`，系统属性
+  `cute.conversation.coalesceFlushMillis` 可调，512 条上限）：同行
+  `appendText` 拼接、`updateState` 顶层字段浅合并（后者非空覆盖）、
+  `upsertRow` 吞同行先行未发增量、`removeRow` 为屏障不跨越合并、
+  终态/审批（HITL、WAITING_INPUT、state 带 pendingInteractions）/
+  错误立即 flush。合并后的帧才编号并写入增量日志，续传补发与
+  实时下发一致，水位只按合并帧推进。快照、建连、通知、关闭前
+  先收口合并窗，保证快照行与 seq 一致、不重复拼接 appendText。
+- 投递档位随订阅传入（SSE `delivery=continuous|replayable`，缺省
+  continuous 兼容旧前端）：continuous 全流；replayable 订阅端再攒
+  约 120ms 窗（总延迟约 150ms），只流正文 `appendText`，工具/
+  推理/子 Agent 行只给状态级更新，被过滤的流式内容必须由终态
+  upsert 整行收口（只有终态 `updateStatus` 时以当前投影整行合成
+  upsert）。两档共用序号空间与日志，过滤序号由下帧
+  `(fromSeq, toSeq]` 区间覆盖，前端 store 按区间衔接应用。
+  前端按 `navigator.connection` 弱网/saveData 或 localStorage
+  手动开关 `cute.conversation.delivery` 选档，每次建连重新判定。
+- 前端 rAF 渲染合并保留（`sessionConnection.ts`）：后端合并管
+  网络帧数与日志，前端 rAF 管一帧内多次 token 只提交一次 store，
+  终态 delta 前端仍立即 flush；两者不互相替代。
+- 慢消费者背压：单连接待发队列异步串行排空，慢消费者只堵自己。
+  待发条数 512 与估算字节 4MiB 双上限，超限清队列标记 resync，
+  排空到标记时以最新快照收口，期间增量丢弃由快照覆盖，不无限
+  积压、不推倒其他连接；单帧超限不分片照常下发。前端待应用
+  队列超 240 条携已应用水位重订阅，与后端 resync 对齐。
+
+黄金测试 `ConversationDeliveryFilterTest` 同一事件序列走两档
+终态逐行一致；`ConversationDeltaCoalescerTest` 逐条覆盖合并
+规则与高频 appendText 帧数；背压条数/字节双限与快连接不受
+影响在 `ConversationResumeTest`。
 
 ## 剩余 Map 响应登记（本批不清理）
 
