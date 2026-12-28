@@ -42,7 +42,30 @@ export function chartInk(): { text: string; muted: string; grid: string } {
   };
 }
 
-/** ECharts 宿主：懒加载、尺寸跟随容器、点击回调、卸载销毁。动画关，流式不重放。 */
+function optionSignature(option: EChartsOption): string {
+  const series = Array.isArray(option.series) ? option.series : [];
+  const seriesShape = series
+    .map((item) =>
+      item && typeof item === 'object'
+        ? String((item as Record<string, unknown>).type ?? '')
+        : '',
+    )
+    .join(',');
+  return `${Object.keys(option).sort().join(',')}|${seriesShape}`;
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+  );
+}
+
+/**
+ * ECharts 宿主：懒加载、尺寸跟随容器、点击回调、卸载销毁。
+ * 首次挂载播入场动画；数据更新走增量动画（merge，不全量替换硬切），
+ * 流式高频更新时缩短时长防动画堆积；结构（系列类型/顶层键）变化才全量替换。
+ */
 export function EChartsView({
   option,
   height = 260,
@@ -54,6 +77,8 @@ export function EChartsView({
 }) {
   const host = useRef<HTMLDivElement>(null);
   const chartRef = useRef<{ setOption: (o: unknown, notMerge?: boolean) => void; resize: () => void; dispose: () => void; on: (e: string, h: (p: EChartsClickParams) => void) => void } | null>(null);
+  const signatureRef = useRef('');
+  const lastUpdateRef = useRef(0);
   const optionRef = useRef(option);
   optionRef.current = option;
   const clickRef = useRef(onClick);
@@ -66,7 +91,16 @@ export function EChartsView({
       if (disposed || !host.current) return;
       const chart = echarts.init(host.current);
       chartRef.current = chart as never;
-      chart.setOption({ animation: false, ...optionRef.current });
+      signatureRef.current = optionSignature(optionRef.current);
+      lastUpdateRef.current = Date.now();
+      chart.setOption({
+        ...optionRef.current,
+        animation: !prefersReducedMotion(),
+        animationDuration: 600,
+        animationEasing: 'cubicOut',
+        animationDurationUpdate: 300,
+        animationEasingUpdate: 'cubicOut',
+      });
       chart.on('click', (params: EChartsClickParams) =>
         clickRef.current?.({
           ...params,
@@ -86,7 +120,26 @@ export function EChartsView({
   }, []);
 
   useEffect(() => {
-    chartRef.current?.setOption({ animation: false, ...option }, true);
+    const chart = chartRef.current;
+    if (!chart) return;
+    const signature = optionSignature(option);
+    const structureChanged = signature !== signatureRef.current;
+    signatureRef.current = signature;
+    const now = Date.now();
+    const rapid = now - lastUpdateRef.current < 120;
+    lastUpdateRef.current = now;
+    chart.setOption(
+      {
+        ...option,
+        animation: !prefersReducedMotion(),
+        animationDuration: 600,
+        animationEasing: 'cubicOut',
+        // 流式高频更新缩短增量动画，避免新数据追不上动画。
+        animationDurationUpdate: rapid ? 120 : 300,
+        animationEasingUpdate: 'cubicOut',
+      },
+      structureChanged,
+    );
   }, [option]);
 
   return <div ref={host} style={{ width: '100%', height }} role="img" />;
