@@ -275,8 +275,15 @@ function UserInput({
   const rowText = String(userInputPayload(unit)?.text ?? "");
   const query = rowText || fallbackUserText || "";
   const contexts = useMemo(() => parseComposerPromptContexts(query), [query]);
-  // 气泡进场去重：虚拟列表重挂/切会话回来不重播，只播真正新出现的
-  const playEnter = useToolEntranceAnimation(`user:${unit.turnId}`, true);
+  // 气泡进场只播真正新发送的：本轮正在跑（或乐观待对账的
+  // fallbackUserText）才算新出现；历史轮首开是终态，不播。
+  // 去重表只防同会话内重挂重播，挡不住首次打开历史会话——
+  // 此前 active 恒 true，首开历史每轮都升起一次。
+  const liveEnter =
+    unit.status === "RUNNING" ||
+    unit.status === "WAITING_INPUT" ||
+    Boolean(fallbackUserText);
+  const playEnter = useToolEntranceAnimation(`user:${unit.turnId}`, liveEnter);
   if (!contexts.visibleContent) {
     return null;
   }
@@ -352,11 +359,27 @@ export const ConversationTurnView = memo(function ConversationTurnView({
       ? tail
       : undefined;
   const answerRow = finalRow ?? liveInterface;
-  // 回复打开动效只播一次：虚拟列表重挂/历史回放/切会话不重播，
-  // 与用户气泡入场同一去重机制。
+  // 回复打开动效只播亲眼见过本轮在跑、终答随后出现的：与完成落定
+  // settled 同一口径。历史轮首开终答已在、没见过 RUNNING，不播；
+  // 去重表只防同会话内虚拟重挂重播，挡不住首次打开历史会话。
+  // 回放是显式重演，允许播。seenLiveRef 不被 settled 消费，单独记。
+  const seenLiveRef = useRef(
+    unit.status === "RUNNING" ||
+      unit.status === "WAITING_INPUT" ||
+      Boolean(fallbackUserText)
+  );
+  useEffect(() => {
+    if (
+      unit.status === "RUNNING" ||
+      unit.status === "WAITING_INPUT" ||
+      fallbackUserText
+    ) {
+      seenLiveRef.current = true;
+    }
+  }, [unit.status, fallbackUserText]);
   const playReplyEnter = useToolEntranceAnimation(
     `assistant:${answerRow?.assistantResponseId ?? answerRow?.rowId ?? unit.turnId}`,
-    Boolean(answerRow)
+    Boolean(answerRow) && (seenLiveRef.current || replayMode)
   );
   const notice = outcomeNotice(unit, conclusionRow);
   const turnFailed = unit.outcome === "failed" || unit.status === "FAILED";

@@ -193,6 +193,57 @@ describe("ConversationTurnView", () => {
     expect(html).toContain("读完了");
   });
 
+  it("历史轮首开不播气泡/回复进场，在跑轮才播", () => {
+    // 历史轮（终态、终答已在）首次打开：去重表是空的也必须不播，
+    // 否则首开历史会话整屏气泡升起、回复浮现一遍。
+    const history = renderToStaticMarkup(
+      <ConversationTurnView unit={unit()} sessionId="session-1" />
+    );
+    expect(history).not.toContain("user-message-enter");
+    expect(history).not.toContain("assistant-reply-enter");
+
+    // 本轮正在跑（刚发送/终答刚出现）才播发送升起与回复打开。
+    // 用独立 turn/row id，避免与同文件其它用例的去重表记录串扰。
+    const liveUnit = buildTurnRenderUnits([
+      row({
+        rowId: "turn:req-live:header",
+        kind: "turnHeader",
+        turnId: "req-live",
+        runId: "req-live",
+        orderKey: 1,
+        status: "RUNNING",
+        payload: {
+          runIds: ["req-live"],
+          state: "RUNNING",
+          closed: true,
+          conclusionRowId: "llm:live",
+        },
+      }),
+      row({
+        rowId: "turn:req-live",
+        kind: "userInput",
+        turnId: "req-live",
+        runId: "req-live",
+        orderKey: 2,
+        payload: { text: "刚发送" },
+      }),
+      row({
+        rowId: "llm:live",
+        kind: "assistantText",
+        turnId: "req-live",
+        runId: "req-live",
+        orderKey: 3,
+        payload: { text: "刚回复", phase: "final" },
+      }),
+    ])[0];
+    expect(liveUnit.status).toBe("RUNNING");
+    const live = renderToStaticMarkup(
+      <ConversationTurnView unit={liveUnit} sessionId="session-1" streaming />
+    );
+    expect(live).toContain("user-message-enter");
+    expect(live).toContain("assistant-reply-enter");
+  });
+
   it("does not render turn actions when callbacks are absent", () => {
     const html = renderToStaticMarkup(
       <ConversationTurnView unit={unit()} sessionId="session-1" />
