@@ -89,7 +89,6 @@ export function CuteUiBlock({
   const [version, setVersion] = useState(0);
   const [strictHash, setStrictHash] = useState<string | null>(null);
   const [runtimeDiagnostics, setRuntimeDiagnostics] = useState<SandboxDiagnostic[]>([]);
-  const [actionDiagnostics, setActionDiagnostics] = useState<string[]>([]);
   const [queryState, setQueryState] = useState<{
     blockId: string;
     items: SandboxQueryRequest[];
@@ -177,7 +176,7 @@ export function CuteUiBlock({
         const rejected = outcomes.flatMap((outcome) =>
           outcome.ok ? [] : [outcome.reason],
         );
-        if (rejected.length > 0) setActionDiagnostics(rejected);
+        if (rejected.length > 0) console.warn('[cuteui] 动作诊断', rejected);
       });
   }, [blockId, messageId, sessionId, sync]);
 
@@ -390,7 +389,7 @@ export function CuteUiBlock({
         role="alert"
         data-cute-error="block"
       >
-        界面暂时无法显示：{diagnosticMessages[0]}
+        界面暂时无法显示
       </div>
     );
   }
@@ -406,14 +405,6 @@ export function CuteUiBlock({
       <div className="contents" inert={rejected || (final && strictHash !== sourceHash)}>
         <ViewTree node={view} onEvent={rejected ? undefined : handleEvent} streaming={preview} incomplete={incomplete} />
       </div>
-      {final && [...diagnosticMessages, ...actionDiagnostics].length > 0 ? (
-        <details className="mt-2 px-1 text-xs text-chat-text-soft">
-          <summary className="cursor-pointer select-none">界面诊断</summary>
-          <div className="mt-1 whitespace-pre-wrap">
-            {[...diagnosticMessages, ...actionDiagnostics].join('\n')}
-          </div>
-        </details>
-      ) : null}
     </div>
   );
 }
