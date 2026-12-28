@@ -198,11 +198,15 @@ final class ToolCallEventEmitter {
                 toolName,
                 dispatch == null ? command.getFunction().getArguments() : dispatch.inputJson);
         if (StringUtils.isNotBlank(rawArguments)) {
-            String preview = ToolArgumentPreviewSanitizer.sanitize(rawArguments);
-            payload.put("argumentsText", preview);
-            payload.put("argumentsRaw", preview);
-            payload.put("truncated", preview != null
-                    && preview.endsWith(ToolArgumentPreviewSanitizer.TRUNCATED));
+            // 终态帧与流式帧同一窗口与计数口径，计数才能一路长到终态不回退。
+            ToolArgumentPreviewSanitizer.Preview preview =
+                    ToolArgumentPreviewSanitizer.preview(toolName, rawArguments);
+            payload.put("argumentsText", preview.text());
+            payload.put("argumentsRaw", preview.text());
+            payload.put("truncated", preview.truncated());
+            payload.put("argumentsLength", preview.argumentsLength());
+            payload.put("argumentsBodyLength", preview.bodyLength());
+            payload.put("argumentsLineCount", preview.bodyLineCount());
         }
 
         Object input = ToolCallJson.parseOrNull(rawArguments);

@@ -324,6 +324,66 @@ public class StreamResponseHandlerTest {
     }
 
     @Test
+    public void test_handleToolCallStream2000LineWriteCountsGrowToTerminal() throws Exception {
+        StreamResponseHandler handler = handler();
+        RecordingPrinter printer = new RecordingPrinter();
+        AgentContext context = AgentContext.builder()
+                .requestId("req-tool-delta-2000")
+                .isStream(true)
+                .streamMessageType("tool_thought")
+                .printer(printer)
+                .build();
+
+        // 2000 行相同内容分 10 帧增量：尾部窗口文本后段完全不变，
+        // 帧不能被去重冻结，计数要靠 argumentsLength/argumentsLineCount 长到终态。
+        List<ChatResponse> chunks = new ArrayList<>();
+        for (int chunk = 0; chunk < 10; chunk++) {
+            StringBuilder arguments = new StringBuilder();
+            if (chunk == 0) {
+                arguments.append("{\"file_path\":\"big.ts\",\"content\":\"");
+            }
+            arguments.append("same line\\n".repeat(200));
+            if (chunk == 9) {
+                arguments.append("\"}");
+            }
+            chunks.add(toolChunk("", new AssistantMessage.ToolCall(
+                    "call-big", "function", "workspace_write", arguments.toString()),
+                    chunk == 9 ? "tool_calls" : null, chunk == 9 ? 12 : null));
+        }
+        Flux<ChatResponse> stream = Flux.fromIterable(chunks)
+                .delayElements(java.time.Duration.ofMillis(80));
+
+        handler.handleToolCallStream(
+                context,
+                streamCall(stream),
+                System.currentTimeMillis() - 10
+        ).get(5, TimeUnit.SECONDS);
+
+        List<Map<?, ?>> deltas = printer.messages.stream()
+                .filter(message -> "tool_call_delta".equals(message.messageType))
+                .<Map<?, ?>>map(message -> (Map<?, ?>) message.message)
+                .toList();
+        Assert.assertEquals(10, deltas.size());
+        int previousLength = 0;
+        for (int i = 0; i < deltas.size(); i++) {
+            Map<?, ?> delta = deltas.get(i);
+            String text = String.valueOf(delta.get("argumentsText"));
+            Assert.assertTrue("单帧预览必须有界: " + text.length(), text.length() <= 4096);
+            int length = ((Number) delta.get("argumentsLength")).intValue();
+            Assert.assertTrue(length > previousLength);
+            previousLength = length;
+            Assert.assertEquals(200 * (i + 1),
+                    ((Number) delta.get("argumentsLineCount")).intValue());
+            Assert.assertEquals(i > 0, delta.get("truncated"));
+        }
+        Map<?, ?> last = deltas.get(deltas.size() - 1);
+        Assert.assertEquals(2000, ((Number) last.get("argumentsLineCount")).intValue());
+        Assert.assertEquals(20000, ((Number) last.get("argumentsBodyLength")).intValue());
+        Assert.assertTrue(String.valueOf(last.get("argumentsText"))
+                .startsWith("{\"file_path\":\"big.ts\""));
+    }
+
+    @Test
     public void test_handleToolCallStreamEmitsCumulativeDeltasForResponsesEvents() throws Exception {
         StreamResponseHandler handler = handler();
         RecordingPrinter printer = new RecordingPrinter();

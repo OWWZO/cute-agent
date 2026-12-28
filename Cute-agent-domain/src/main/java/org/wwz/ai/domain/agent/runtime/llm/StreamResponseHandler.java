@@ -956,9 +956,14 @@ public class StreamResponseHandler {
                 continue;
             }
             String raw = StringUtils.defaultString(accumulator.arguments);
-            String sanitized = ToolArgumentPreviewSanitizer.sanitize(raw);
+            ToolArgumentPreviewSanitizer.Preview preview =
+                    ToolArgumentPreviewSanitizer.preview(accumulator.name, raw);
+            String sanitized = preview.text();
+            // 指纹必须带未截断总长与行数：2000 行相同内容时尾部窗口文本不变，
+            // 只看窗口会把后续帧全去重掉，计数再次冻结。
             String fingerprint = accumulator.streamKey + "|" + accumulator.id + "|"
-                    + accumulator.name + "|" + sanitized;
+                    + accumulator.name + "|" + preview.argumentsLength()
+                    + "|" + preview.bodyLineCount() + "|" + sanitized;
             if (fingerprint.equals(lastFingerprint.get(entry.getKey()))) {
                 continue;
             }
@@ -980,8 +985,12 @@ public class StreamResponseHandler {
             payload.put("argumentsText", sanitized);
             payload.put("argumentsRaw", sanitized);
             payload.put("argsStreaming", true);
-            payload.put("truncated", sanitized != null
-                    && sanitized.endsWith(ToolArgumentPreviewSanitizer.TRUNCATED));
+            payload.put("truncated", preview.truncated());
+            // 未截断计数：窗口文本有界，计数靠这三个数持续增长；
+            // 增量通道下同一组数可做 append 校验，不依赖窗口形状。
+            payload.put("argumentsLength", preview.argumentsLength());
+            payload.put("argumentsBodyLength", preview.bodyLength());
+            payload.put("argumentsLineCount", preview.bodyLineCount());
             if (llmInvocationId != null) {
                 payload.put("llmInvocationId", llmInvocationId);
             }
