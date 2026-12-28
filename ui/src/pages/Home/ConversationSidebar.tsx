@@ -55,7 +55,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { SimpleTooltip } from "@/components/ui/tooltip";
+import { SimpleTooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { Expandable } from "@/components/ui/expandable";
 import { SessionRowSkeleton } from "@/components/ui/skeleton";
 import {
@@ -559,6 +559,483 @@ function AccountSummary(props: {
   );
 }
 
+type SessionRowProps = {
+  session: ConversationSessionItem;
+  virtualized: boolean;
+  isActive: boolean;
+  isExpanded: boolean;
+  treeOpen: boolean;
+  treeLoading: boolean;
+  treeChildren: SessionTreeNode[];
+  /** 仅展开树时传选中 id：折叠行不因选中变化重渲染。 */
+  selectedChildSessionId?: string;
+  renamingDraft: string | null;
+  renameSubmitting: boolean;
+  reduceMotion: boolean;
+  sessionTree: SessionTreeApi;
+  onSelectSession: (session: ConversationSessionItem) => void;
+  onToggleTree: (sessionId: string) => void;
+  onOpenAgentTree?: (session: ConversationSessionItem) => void;
+  onExpandedChange: (sessionId: string, open: boolean) => void;
+  onManageFeatured: (session: ConversationSessionItem) => void;
+  onRename: (session: ConversationSessionItem) => void;
+  onPin: (session: ConversationSessionItem) => void;
+  onDelete: (session: ConversationSessionItem) => void;
+  onRenameDraftChange: (sessionId: string, draft: string) => void;
+  onCommitRename: (source: "enter" | "blur") => void;
+  onCancelRename: () => void;
+};
+
+const EMPTY_TREE_CHILDREN: SessionTreeNode[] = [];
+
+/**
+ * 行 memo 比较：会话对象每次列表刷新都是新引用（服务端整页替换、
+ * 本地合并重建），按引用比较 memo 永远失效。改按行真正用到的
+ * 字段比较，字段没变就跳过整行重渲染；回调要求父级保持引用稳定。
+ * 树状态集合只在展开时比较：后代展开/加载要刷新本行，折叠行
+ * 不被无关的树变化拖着重渲染。
+ */
+export function areSessionRowPropsEqual(
+  previous: SessionRowProps,
+  next: SessionRowProps
+): boolean {
+  const a = previous.session;
+  const b = next.session;
+  if (
+    a.sessionId !== b.sessionId ||
+    a.title !== b.title ||
+    a.status !== b.status ||
+    a.bindingId !== b.bindingId ||
+    a.channelChatType !== b.channelChatType ||
+    a.visitorLabel !== b.visitorLabel ||
+    a.pinnedAt !== b.pinnedAt ||
+    a.subSessionCount !== b.subSessionCount ||
+    a.runCount !== b.runCount ||
+    a.latestQueryText !== b.latestQueryText ||
+    a.lastActiveAt !== b.lastActiveAt
+  ) {
+    return false;
+  }
+  if (
+    previous.virtualized !== next.virtualized ||
+    previous.isActive !== next.isActive ||
+    previous.isExpanded !== next.isExpanded ||
+    previous.treeOpen !== next.treeOpen ||
+    previous.treeLoading !== next.treeLoading ||
+    previous.treeChildren !== next.treeChildren ||
+    previous.selectedChildSessionId !== next.selectedChildSessionId ||
+    previous.renamingDraft !== next.renamingDraft ||
+    previous.renameSubmitting !== next.renameSubmitting ||
+    previous.reduceMotion !== next.reduceMotion
+  ) {
+    return false;
+  }
+  if (
+    next.treeOpen &&
+    (previous.sessionTree.expandedIds !== next.sessionTree.expandedIds ||
+      previous.sessionTree.loadingIds !== next.sessionTree.loadingIds ||
+      previous.sessionTree.treeByNode !== next.sessionTree.treeByNode)
+  ) {
+    return false;
+  }
+  return (
+    previous.onSelectSession === next.onSelectSession &&
+    previous.onToggleTree === next.onToggleTree &&
+    previous.onOpenAgentTree === next.onOpenAgentTree &&
+    previous.onExpandedChange === next.onExpandedChange &&
+    previous.onManageFeatured === next.onManageFeatured &&
+    previous.onRename === next.onRename &&
+    previous.onPin === next.onPin &&
+    previous.onDelete === next.onDelete &&
+    previous.onRenameDraftChange === next.onRenameDraftChange &&
+    previous.onCommitRename === next.onCommitRename &&
+    previous.onCancelRename === next.onCancelRename
+  );
+}
+
+/**
+ * 会话行（memo）：hover 状态下沉行内，划过列表只重渲染进/出
+ * 的两行，不再全侧栏重渲染。右键菜单与「…」菜单懒挂载：首次
+ * 右键/点「…」才挂 Radix 菜单（挂载即打开），平时每行不背
+ * 两套菜单的 Root/Trigger；悬停不挂，避免扫过列表逐行重挂。
+ * 子会话 Expandable 同理，首次展开才挂。
+ */
+const SessionRow = memo(function SessionRow(props: SessionRowProps) {
+  const {
+    session,
+    virtualized,
+    isActive,
+    isExpanded,
+    treeOpen,
+    treeLoading,
+    treeChildren: children,
+    selectedChildSessionId,
+    renamingDraft,
+    renameSubmitting,
+    reduceMotion,
+    sessionTree,
+    onSelectSession,
+    onToggleTree,
+    onOpenAgentTree,
+    onExpandedChange,
+    onManageFeatured,
+    onRename,
+    onPin,
+    onDelete,
+    onRenameDraftChange,
+    onCommitRename,
+    onCancelRename,
+  } = props;
+  const [isHovered, setHovered] = useState(false);
+  const [menusArmed, setMenusArmed] = useState(false);
+  const menusArmedRef = useRef(false);
+  const [treeEverOpened, setTreeEverOpened] = useState(treeOpen);
+  const rowRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (treeOpen) {
+      setTreeEverOpened(true);
+    }
+  }, [treeOpen]);
+  const armMenus = useCallback(() => {
+    menusArmedRef.current = true;
+    setMenusArmed(true);
+  }, []);
+  const handleRowContextMenu = useCallback(
+    (event: React.MouseEvent) => {
+      if (menusArmedRef.current) {
+        return;
+      }
+      // 首次右键：先挂菜单，再把右键事件重放到已挂载的触发器上
+      // 打开菜单，用户不需要右键第二次。原生菜单必须先拦下。
+      event.preventDefault();
+      event.stopPropagation();
+      const { clientX, clientY } = event;
+      armMenus();
+      requestAnimationFrame(() => {
+        rowRef.current?.dispatchEvent(
+          new MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            clientX,
+            clientY,
+            button: 2,
+          })
+        );
+      });
+    },
+    [armMenus]
+  );
+  // 只有明确知道有子会话时才展示箭头。本地新建但尚未落库的会话、
+  // 以及旧接口没带计数时都不能让用户点进一个不存在的树。
+  const canExpand = (session.subSessionCount ?? 0) > 0;
+  const channelBadge = session.bindingId ? (
+    <span className="shrink-0 rounded bg-chat-surface-muted px-1.5 py-0.5 text-ui-xs font-normal text-chat-text-soft">
+      {channelBadgeLabel(session)}
+    </span>
+  ) : null;
+  const statusDotNode = <SessionStatusDot session={session} variant="row" />;
+  const canManageFeatured = canFeatureConversationSession(session);
+
+  const actionButton = (
+    <button
+      type="button"
+      aria-label="会话操作"
+      // 开菜单不能冒泡成行选中；已挂菜单时开合由 Radix Trigger
+      // 接管，未挂时首次点击挂菜单并直接打开（受控 open 随挂载
+      // 生效，不需要用户再点第二次）。
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!menusArmed) {
+          armMenus();
+          onExpandedChange(session.sessionId, true);
+        }
+      }}
+      className="relative rounded-md bg-chat-surface-muted p-0.5 text-chat-text-muted transition-colors before:absolute before:-inset-[5px] before:content-[''] hover:text-chat-text"
+    >
+      <MoreHorizontal className="h-3.5 w-3.5" />
+    </button>
+  );
+
+  const rowContent = (
+      <div
+        ref={rowRef}
+        data-session-id={session.sessionId}
+        className="relative"
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        onContextMenu={handleRowContextMenu}
+      >
+        {isActive && !virtualized ? (
+          <motion.div
+            layoutId={reduceMotion ? undefined : "sidebar-active"}
+            className="pointer-events-none absolute inset-x-0 top-0 h-9 rounded-lg bg-sidebar-selected"
+            // 选中块在列表间「滑」过去而不是淡入淡出：弹簧给位移一点
+            // 轻微回弹，手感接近原生列表选择器。reduced 时仍渲染高亮，
+            // 只是瞬时切换，不做可感知位移。虚拟化时改由虚拟容器内
+            // 的单块承担（见 selectedVirtualItem），行内不再挂块。
+            transition={reduceMotion ? { duration: 0 } : SPRING_SOFT}
+          />
+        ) : null}
+        {/* 行容器只是排版与底色：选中会话是里面的真 button，展开/Agent 树/…
+            是它的兄弟节点，不再出现 role=button 里嵌多个 Tab 停靠点。 */}
+        <div
+          className={cn(
+            // 标题优先占满行宽：更多/Agent 树按钮是悬停覆盖层，不常驻占位，
+            // 否则标题在 280px 侧栏里只剩一半宽度就开始截断。
+            "group relative z-[1] flex h-9 w-full items-center gap-2 rounded-lg px-2 text-left transition-colors",
+            // 选中底色由上方滑动块承担，行本身只在非选中 hover 时上底色，
+            // 与 … 按钮共用 isHovered，选中层级不被 hover 覆盖。
+            sidebarRowStateClassName({
+              isActive,
+              isHovered,
+              selectedOnRow: false,
+            }),
+            !isActive && "active:bg-fill-2"
+          )}
+        >
+          {/* 展开箭头：点它拉子会话，点行本身仍是切换会话。
+              没有子会话时只留等宽占位，保证标题左对齐不跳动。 */}
+          {canExpand ? (
+            <button
+              type="button"
+              aria-label={treeOpen ? "收起子会话" : "展开子会话"}
+              aria-expanded={treeOpen}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleTree(session.sessionId);
+              }}
+              // 视觉 16px，透明热区扩到 28px（桌面下限），不挤标题对齐。
+              className="relative flex size-4 shrink-0 items-center justify-center rounded text-chat-text-muted transition-colors before:absolute before:-inset-[6px] before:content-[''] hover:text-chat-text"
+            >
+              <ChevronRight
+                className={cn(
+                  "h-3.5 w-3.5 transition-transform duration-[var(--duration-feedback)]",
+                  treeOpen && "rotate-90"
+                )}
+              />
+            </button>
+          ) : (
+            <span className="size-4 shrink-0" aria-hidden />
+          )}
+          {renamingDraft !== null ? (
+            <>
+              {statusDotNode}
+              {channelBadge}
+              <input
+              autoFocus
+              value={renamingDraft ?? ""}
+              disabled={renameSubmitting}
+              maxLength={80}
+              aria-label="重命名会话"
+              onFocus={(e) => e.currentTarget.select()}
+              onContextMenu={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onChange={(e) =>
+                onRenameDraftChange(session.sessionId, e.target.value)
+              }
+              onBlur={() => {
+                void onCommitRename("blur");
+              }}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                // 输入法选词的回车 / Esc 不提交、不取消重命名。
+                if (e.nativeEvent.isComposing || e.keyCode === 229) {
+                  return;
+                }
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void onCommitRename("enter");
+                }
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  onCancelRename();
+                }
+              }}
+              className="min-w-0 flex-1 rounded border border-chat-border bg-chat-surface px-1.5 py-0.5 text-ui-base font-normal text-chat-text outline-none focus:border-chat-accent"
+            />
+              {(renamingDraft?.length ?? 0) >= 72 ? (
+                <span
+                  aria-live="polite"
+                  className="shrink-0 text-ui-sm tabular-nums text-chat-text-soft"
+                >
+                  {(renamingDraft?.length ?? 0)}/80
+                </span>
+              ) : null}
+            </>
+          ) : (
+            <button
+              type="button"
+              data-session-row-button
+              aria-current={isActive ? "true" : undefined}
+              onClick={() => onSelectSession(session)}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                onRename(session);
+              }}
+              className={cn(
+                "flex min-w-0 flex-1 cursor-pointer items-center gap-2 self-stretch text-left",
+                // … / Agent 树是绝对定位覆盖层：标题预留其宽度再截断，
+                // 不让文字钻到按钮底下重叠。
+                // 操作图标预留固定槽位：hover 前后标题截断点不变，不跳动。
+                canExpand ? "pr-[52px]" : "pr-7"
+              )}
+            >
+              {statusDotNode}
+              {channelBadge}
+              <SimpleTooltip
+                label={session.title || "未命名会话"}
+                side="right"
+              >
+                <span className="min-w-0 flex-1 truncate text-ui-base font-normal">
+                  {session.title || "未命名会话"}
+                </span>
+              </SimpleTooltip>
+              {isWaitingSession(session) ? (
+                <span className="shrink-0 rounded-full bg-warning-soft px-1.5 py-0.5 text-ui-xs font-normal text-warning">
+                  待处理
+                </span>
+              ) : null}
+              {session.pinnedAt ? (
+                <Pin
+                  className="h-3 w-3 shrink-0 text-chat-text-muted"
+                  aria-label="已置顶"
+                />
+              ) : null}
+            </button>
+          )}
+          {canExpand ? (
+            <SimpleTooltip label="查看 Agent 树" side="right">
+            <button
+              type="button"
+              aria-label="查看 Agent 树"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenAgentTree?.(session);
+              }}
+              // 视觉 20px，透明热区扩到 28px。
+              className={cn(
+                "absolute right-8 top-1/2 z-[2] flex size-5 -translate-y-1/2 items-center justify-center rounded-md bg-chat-surface-muted text-chat-text-muted transition-[opacity,translate,transform,color] duration-[var(--duration-feedback)] before:absolute before:-inset-1 before:content-[''] hover:text-chat-text focus-visible:opacity-100",
+                isHovered || isActive
+                  ? "translate-x-0 opacity-100"
+                  : "pointer-events-none translate-x-1 opacity-0 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:translate-x-0 [@media(hover:none)]:opacity-100"
+              )}
+            >
+              <Network className="h-3.5 w-3.5" />
+            </button>
+            </SimpleTooltip>
+          ) : null}
+          {session.bindingId && session.visitorLabel ? (
+            <span className="shrink-0 text-ui-sm text-chat-text-soft">
+              {session.visitorLabel}
+            </span>
+          ) : null}
+          <span
+            className={cn(
+              "absolute right-1 top-1/2 z-[2] -translate-y-1/2 transition-[opacity,translate,transform] duration-[var(--duration-feedback)] focus-within:pointer-events-auto focus-within:translate-x-0 focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:translate-x-0 [@media(hover:none)]:opacity-100",
+              isHovered || isExpanded || isActive
+                ? "translate-x-0 opacity-100"
+                : "pointer-events-none translate-x-1 opacity-0"
+            )}
+          >
+            {menusArmed ? (
+            <ConversationSessionActionMenu
+              session={session}
+              canManageFeatured={canManageFeatured}
+              open={isExpanded}
+              onOpenChange={(nextOpen) =>
+                onExpandedChange(session.sessionId, nextOpen)
+              }
+              onManageFeatured={onManageFeatured}
+              onRename={onRename}
+              onPin={onPin}
+              onDelete={onDelete}
+            >
+              {actionButton}
+            </ConversationSessionActionMenu>
+            ) : (
+              actionButton
+            )}
+          </span>
+        </div>
+
+        {/* 子会话分支：一条竖线 + 每个子节点一根横线连到父行，
+            与「主会话延伸出子会话」的树形直觉一致。 */}
+        {canExpand && (treeOpen || treeEverOpened) ? (
+        <Expandable open={treeOpen}>
+          <div className="relative ml-[18px] border-l border-chat-border pl-2">
+            {treeLoading ? (
+              <div className="px-2 py-1.5 text-ui-sm text-chat-text-soft">
+                加载子会话...
+              </div>
+            ) : children.length === 0 ? (
+              <div className="px-2 py-1.5 text-ui-sm text-chat-text-soft">
+                无子会话
+              </div>
+            ) : (
+              children.map((node) => (
+                <SessionTreeBranch
+                  key={node.session.sessionId}
+                  node={node}
+                  depth={0}
+                  selectedSessionId={selectedChildSessionId}
+                  sessionTree={sessionTree}
+                  onSelectSession={onSelectSession}
+                />
+              ))
+            )}
+          </div>
+        </Expandable>
+        ) : null}
+
+      </div>
+  );
+  if (!menusArmed) {
+    return rowContent;
+  }
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{rowContent}</ContextMenuTrigger>
+      <ContextMenuContent
+        className="w-44"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <ContextMenuItem
+          disabled={!canManageFeatured}
+          onSelect={() => onManageFeatured(session)}
+        >
+          <Star className="h-3.5 w-3.5" />
+          <span className="flex min-w-0 flex-col">
+            <span>设为精品</span>
+            {!canManageFeatured ? (
+              <span className="text-ui-sm leading-tight text-chat-text-soft">
+                {session.bindingId
+                  ? "QQ 会话不能设为精品"
+                  : "请先让该会话至少产生一轮内容，再设为精品"}
+              </span>
+            ) : null}
+          </span>
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => onRename(session)}>
+          <Pencil className="h-3.5 w-3.5" />
+          <span>重命名</span>
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => onPin(session)}>
+          <Pin className="h-3.5 w-3.5" />
+          <span>{session.pinnedAt ? "取消置顶" : "置顶"}</span>
+        </ContextMenuItem>
+        <ContextMenuItem
+          variant="destructive"
+          onSelect={() => onDelete(session)}
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+          <span>删除</span>
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}, areSessionRowPropsEqual);
+
 type ConversationSidebarProps = {
   activeView: SidebarView;
   recentSessions: ConversationSessionItem[];
@@ -648,7 +1125,6 @@ const ConversationSidebar = memo(function ConversationSidebar(
   const [searchPaletteOpen, setSearchPaletteOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [hoveredSessionId, setHoveredSessionId] = useState<string | null>(null);
   // 导航 / 新建 / 搜索等侧栏 chrome 的 hover 与会话行同源走 JS 状态，
   // 不用被 @media (hover: hover) 门控的 CSS hover: 变体。
   const [hoveredChromeKey, setHoveredChromeKey] = useState<string | null>(
@@ -696,10 +1172,17 @@ const ConversationSidebar = memo(function ConversationSidebar(
   // 搜索结果只进模态面板，侧栏列表永远是常态全集。
   const filteredSessions = recentSessions;
   // 只统计已加载的会话，分页未加载部分不在计数内。
-  const runningSessionCount = recentSessions.filter(
-    (session) => (session.status || "").toUpperCase() === "RUNNING"
-  ).length;
-  const waitingSessions = recentSessions.filter(isWaitingSession);
+  const runningSessionCount = useMemo(
+    () =>
+      recentSessions.filter(
+        (session) => (session.status || "").toUpperCase() === "RUNNING"
+      ).length,
+    [recentSessions]
+  );
+  const waitingSessions = useMemo(
+    () => recentSessions.filter(isWaitingSession),
+    [recentSessions]
+  );
   const waitingSessionCount = waitingSessions.length;
   useEffect(() => {
     if (typeof document === "undefined") {
@@ -714,16 +1197,28 @@ const ConversationSidebar = memo(function ConversationSidebar(
     };
   }, [waitingSessionCount]);
   // 常态按日期分组，组头作为普通行进虚拟列表，
-  // 估高/钉住逻辑统一走 rows。
-  const listRows: SidebarListRow<ConversationSessionItem>[] =
-    groupSidebarSessions(filteredSessions);
-  const rowIndexBySessionId = (sessionId?: string | null) => {
-    if (!sessionId) return null;
-    const index = listRows.findIndex(
-      (row) => row.kind === "session" && row.session.sessionId === sessionId
-    );
-    return index >= 0 ? index : null;
-  };
+  // 估高/钉住逻辑统一走 rows。分组含全量 Date.parse，
+  // 列表引用不变时不重算（hover/选中等无关渲染直接复用）。
+  const listRows: SidebarListRow<ConversationSessionItem>[] = useMemo(
+    () => groupSidebarSessions(filteredSessions),
+    [filteredSessions]
+  );
+  // sessionId → 行号 Map：钉住/高亮定位 O(1)，不再每次渲染
+  // 多次 findIndex 全表扫。
+  const rowIndexMap = useMemo(() => {
+    const map = new Map<string, number>();
+    listRows.forEach((row, index) => {
+      if (row.kind === "session") {
+        map.set(row.session.sessionId, index);
+      }
+    });
+    return map;
+  }, [listRows]);
+  const rowIndexBySessionId = useCallback(
+    (sessionId?: string | null) =>
+      sessionId ? (rowIndexMap.get(sessionId) ?? null) : null,
+    [rowIndexMap]
+  );
 
   // 会话列表虚拟化：超过阈值才启用（见 sidebarVirtualList），
   // 阈值以下全量渲染，选中动画/Tab 顺序/滚动与改造前一致。
@@ -748,36 +1243,61 @@ const ConversationSidebar = memo(function ConversationSidebar(
   }, []);
   // 选中/开菜单/重命名中/聚焦的行滚出视口也不卸载：
   // 菜单与输入框不会随滚动消失，焦点不丢，选中态始终在 DOM 里。
-  const pinnedIndexes = [
-    rowIndexBySessionId(selectedSessionId),
-    rowIndexBySessionId(expandedSessionId),
-    rowIndexBySessionId(renaming?.sessionId),
-    rowIndexBySessionId(focusedSessionId),
-  ];
-  const sessionVirtualizer = useVirtualizer({
-    count: virtualized ? listRows.length : 0,
-    getScrollElement,
-    estimateSize: (index) => {
-      const row = listRows[index];
-      if (!row) {
-        return SIDEBAR_ROW_PITCH_PX;
-      }
-      if (row.kind === "header") {
-        return SIDEBAR_GROUP_HEADER_HEIGHT_PX + SIDEBAR_ROW_GAP_PX;
-      }
-      return estimateSidebarRowSize({
-        treeOpen: sessionTree.isExpanded(row.session.sessionId),
-        childCount: sessionTree.childrenOf(row.session.sessionId).length,
-      });
-    },
-    overscan: SIDEBAR_ROW_OVERSCAN,
-    getItemKey: (index) => listRows[index]?.key ?? index,
-    rangeExtractor: (range) =>
+  const pinnedIndexes = useMemo(
+    () => [
+      rowIndexBySessionId(selectedSessionId),
+      rowIndexBySessionId(expandedSessionId),
+      rowIndexBySessionId(renaming?.sessionId),
+      rowIndexBySessionId(focusedSessionId),
+    ],
+    [
+      expandedSessionId,
+      focusedSessionId,
+      renaming?.sessionId,
+      rowIndexBySessionId,
+      selectedSessionId,
+    ]
+  );
+  // virtualizer 回调引用稳定：内联函数每次渲染新建会让 tanstack
+  // 反复重算窗口。listRows/sessionTree 经 ref 读最新值。
+  const listRowsRef = useRef(listRows);
+  listRowsRef.current = listRows;
+  const sessionTreeRef = useRef(sessionTree);
+  sessionTreeRef.current = sessionTree;
+  const estimateRowSize = useCallback((index: number) => {
+    const row = listRowsRef.current[index];
+    if (!row) {
+      return SIDEBAR_ROW_PITCH_PX;
+    }
+    if (row.kind === "header") {
+      return SIDEBAR_GROUP_HEADER_HEIGHT_PX + SIDEBAR_ROW_GAP_PX;
+    }
+    return estimateSidebarRowSize({
+      treeOpen: sessionTreeRef.current.isExpanded(row.session.sessionId),
+      childCount: sessionTreeRef.current.childrenOf(row.session.sessionId)
+        .length,
+    });
+  }, []);
+  const getRowItemKey = useCallback(
+    (index: number) => listRowsRef.current[index]?.key ?? index,
+    []
+  );
+  const rangeExtractor = useCallback(
+    (range: Parameters<typeof defaultRangeExtractor>[0]) =>
       mergePinnedIndexes(
         defaultRangeExtractor(range),
         pinnedIndexes,
-        listRows.length
+        listRowsRef.current.length
       ),
+    [pinnedIndexes]
+  );
+  const sessionVirtualizer = useVirtualizer({
+    count: virtualized ? listRows.length : 0,
+    getScrollElement,
+    estimateSize: estimateRowSize,
+    overscan: SIDEBAR_ROW_OVERSCAN,
+    getItemKey: getRowItemKey,
+    rangeExtractor,
     // 首帧/静态渲染时滚动元素还没量到尺寸，先按一屏估窗口，
     // 挂载后由真实容器尺寸接管。
     initialRect: { width: 0, height: 600 },
@@ -1106,305 +1626,76 @@ const ConversationSidebar = memo(function ConversationSidebar(
   );
 
 
-  const renderSessionRow = (
+  // 行回调引用稳定化：commit/cancel 依赖 renaming 状态，经 ref
+  // 转发后给行的是恒定引用，行 memo 不被重命名状态变化击穿。
+  const commitRenameRef = useRef(commitRename);
+  commitRenameRef.current = commitRename;
+  const cancelRenameRef = useRef(cancelRename);
+  cancelRenameRef.current = cancelRename;
+  const handleRowCommitRename = useCallback(
+    (source: "enter" | "blur") => {
+      void commitRenameRef.current(source);
+    },
+    []
+  );
+  const handleRowCancelRename = useCallback(() => {
+    cancelRenameRef.current();
+  }, []);
+  const handleRowRenameDraftChange = useCallback(
+    (sessionId: string, draft: string) => {
+      setRenaming((current) =>
+        current?.sessionId === sessionId ? { ...current, draft } : current
+      );
+    },
+    []
+  );
+  const handleRowExpandedChange = useCallback(
+    (sessionId: string, open: boolean) => {
+      setExpandedSessionId(open ? sessionId : null);
+    },
+    []
+  );
+
+  const buildSessionRow = (
     session: ConversationSessionItem,
-    virtualized: boolean
+    rowVirtualized: boolean
   ) => {
-    const isActive = session.sessionId === selectedSessionId;
-    const isHovered = session.sessionId === hoveredSessionId;
-    const isExpanded = session.sessionId === expandedSessionId;
     const treeOpen = sessionTree.isExpanded(session.sessionId);
-    const treeLoading = sessionTree.isLoading(session.sessionId);
-    const children = sessionTree.childrenOf(session.sessionId);
-    // 只有明确知道有子会话时才展示箭头。本地新建但尚未落库的会话、
-    // 以及旧接口没带计数时都不能让用户点进一个不存在的树。
-    const canExpand = (session.subSessionCount ?? 0) > 0;
-    const channelBadge = session.bindingId ? (
-      <span className="shrink-0 rounded bg-chat-surface-muted px-1.5 py-0.5 text-ui-xs font-normal text-chat-text-soft">
-        {channelBadgeLabel(session)}
-      </span>
-    ) : null;
-    const statusDotNode = <SessionStatusDot session={session} variant="row" />;
-
-    const canManageFeatured = canFeatureConversationSession(session);
     return (
-      <ContextMenu key={session.sessionId}>
-      <ContextMenuTrigger asChild>
-      <div
-        data-session-id={session.sessionId}
-        className="relative"
-        onMouseEnter={() => setHoveredSessionId(session.sessionId)}
-        onMouseLeave={() => setHoveredSessionId(null)}
-      >
-        {isActive && !virtualized ? (
-          <motion.div
-            layoutId={reduce ? undefined : "sidebar-active"}
-            className="pointer-events-none absolute inset-x-0 top-0 h-9 rounded-lg bg-sidebar-selected"
-            // 选中块在列表间「滑」过去而不是淡入淡出：弹簧给位移一点
-            // 轻微回弹，手感接近原生列表选择器。reduced 时仍渲染高亮，
-            // 只是瞬时切换，不做可感知位移。虚拟化时改由虚拟容器内
-            // 的单块承担（见 selectedVirtualItem），行内不再挂块。
-            transition={reduce ? { duration: 0 } : SPRING_SOFT}
-          />
-        ) : null}
-        {/* 行容器只是排版与底色：选中会话是里面的真 button，展开/Agent 树/…
-            是它的兄弟节点，不再出现 role=button 里嵌多个 Tab 停靠点。 */}
-        <div
-          className={cn(
-            // 标题优先占满行宽：更多/Agent 树按钮是悬停覆盖层，不常驻占位，
-            // 否则标题在 280px 侧栏里只剩一半宽度就开始截断。
-            "group relative z-[1] flex h-9 w-full items-center gap-2 rounded-lg px-2 text-left transition-colors",
-            // 选中底色由上方滑动块承担，行本身只在非选中 hover 时上底色，
-            // 与 … 按钮共用 isHovered，选中层级不被 hover 覆盖。
-            sidebarRowStateClassName({
-              isActive,
-              isHovered,
-              selectedOnRow: false,
-            }),
-            !isActive && "active:bg-fill-2"
-          )}
-        >
-          {/* 展开箭头：点它拉子会话，点行本身仍是切换会话。
-              没有子会话时只留等宽占位，保证标题左对齐不跳动。 */}
-          {canExpand ? (
-            <button
-              type="button"
-              aria-label={treeOpen ? "收起子会话" : "展开子会话"}
-              aria-expanded={treeOpen}
-              onClick={(e) => {
-                e.stopPropagation();
-                sessionTree.toggle(session.sessionId);
-              }}
-              // 视觉 16px，透明热区扩到 28px（桌面下限），不挤标题对齐。
-              className="relative flex size-4 shrink-0 items-center justify-center rounded text-chat-text-muted transition-colors before:absolute before:-inset-[6px] before:content-[''] hover:text-chat-text"
-            >
-              <ChevronRight
-                className={cn(
-                  "h-3.5 w-3.5 transition-transform duration-[var(--duration-feedback)]",
-                  treeOpen && "rotate-90"
-                )}
-              />
-            </button>
-          ) : (
-            <span className="size-4 shrink-0" aria-hidden />
-          )}
-          {renaming?.sessionId === session.sessionId ? (
-            <>
-              {statusDotNode}
-              {channelBadge}
-              <input
-              autoFocus
-              value={renaming.draft}
-              disabled={renameSubmitting}
-              maxLength={80}
-              aria-label="重命名会话"
-              onFocus={(e) => e.currentTarget.select()}
-              onContextMenu={(e) => e.stopPropagation()}
-              onClick={(e) => e.stopPropagation()}
-              onMouseDown={(e) => e.stopPropagation()}
-              onChange={(e) => {
-                const draft = e.target.value;
-                setRenaming((current) =>
-                  current?.sessionId === session.sessionId
-                    ? { ...current, draft }
-                    : current
-                );
-              }}
-              onBlur={() => {
-                void commitRename("blur");
-              }}
-              onKeyDown={(e) => {
-                e.stopPropagation();
-                // 输入法选词的回车 / Esc 不提交、不取消重命名。
-                if (e.nativeEvent.isComposing || e.keyCode === 229) {
-                  return;
-                }
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  void commitRename("enter");
-                }
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  cancelRename();
-                }
-              }}
-              className="min-w-0 flex-1 rounded border border-chat-border bg-chat-surface px-1.5 py-0.5 text-ui-base font-normal text-chat-text outline-none focus:border-chat-accent"
-            />
-              {renaming.draft.length >= 72 ? (
-                <span
-                  aria-live="polite"
-                  className="shrink-0 text-ui-sm tabular-nums text-chat-text-soft"
-                >
-                  {renaming.draft.length}/80
-                </span>
-              ) : null}
-            </>
-          ) : (
-            <button
-              type="button"
-              data-session-row-button
-              aria-current={isActive ? "true" : undefined}
-              onClick={() => handleSelectSession(session)}
-              onDoubleClick={(e) => {
-                e.stopPropagation();
-                startRename(session);
-              }}
-              className={cn(
-                "flex min-w-0 flex-1 cursor-pointer items-center gap-2 self-stretch text-left",
-                // … / Agent 树是绝对定位覆盖层：标题预留其宽度再截断，
-                // 不让文字钻到按钮底下重叠。
-                // 操作图标预留固定槽位：hover 前后标题截断点不变，不跳动。
-                canExpand ? "pr-[52px]" : "pr-7"
-              )}
-            >
-              {statusDotNode}
-              {channelBadge}
-              <SimpleTooltip
-                label={session.title || "未命名会话"}
-                side="right"
-              >
-                <span className="min-w-0 flex-1 truncate text-ui-base font-normal">
-                  {session.title || "未命名会话"}
-                </span>
-              </SimpleTooltip>
-              {isWaitingSession(session) ? (
-                <span className="shrink-0 rounded-full bg-warning-soft px-1.5 py-0.5 text-ui-xs font-normal text-warning">
-                  待处理
-                </span>
-              ) : null}
-              {session.pinnedAt ? (
-                <Pin
-                  className="h-3 w-3 shrink-0 text-chat-text-muted"
-                  aria-label="已置顶"
-                />
-              ) : null}
-            </button>
-          )}
-          {canExpand ? (
-            <SimpleTooltip label="查看 Agent 树" side="right">
-            <button
-              type="button"
-              aria-label="查看 Agent 树"
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenAgentTree?.(session);
-              }}
-              // 视觉 20px，透明热区扩到 28px。
-              className={cn(
-                "absolute right-8 top-1/2 z-[2] flex size-5 -translate-y-1/2 items-center justify-center rounded-md bg-chat-surface-muted text-chat-text-muted transition-[opacity,translate,transform,color] duration-[var(--duration-feedback)] before:absolute before:-inset-1 before:content-[''] hover:text-chat-text focus-visible:opacity-100",
-                isHovered || isActive
-                  ? "translate-x-0 opacity-100"
-                  : "pointer-events-none translate-x-1 opacity-0 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:translate-x-0 [@media(hover:none)]:opacity-100"
-              )}
-            >
-              <Network className="h-3.5 w-3.5" />
-            </button>
-            </SimpleTooltip>
-          ) : null}
-          {session.bindingId && session.visitorLabel ? (
-            <span className="shrink-0 text-ui-sm text-chat-text-soft">
-              {session.visitorLabel}
-            </span>
-          ) : null}
-          <span
-            className={cn(
-              "absolute right-1 top-1/2 z-[2] -translate-y-1/2 transition-[opacity,translate,transform] duration-[var(--duration-feedback)] focus-within:pointer-events-auto focus-within:translate-x-0 focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:translate-x-0 [@media(hover:none)]:opacity-100",
-              isHovered || isExpanded || isActive
-                ? "translate-x-0 opacity-100"
-                : "pointer-events-none translate-x-1 opacity-0"
-            )}
-          >
-            <ConversationSessionActionMenu
-              session={session}
-              canManageFeatured={canFeatureConversationSession(session)}
-              open={isExpanded}
-              onOpenChange={(nextOpen) =>
-                setExpandedSessionId(nextOpen ? session.sessionId : null)
-              }
-              onManageFeatured={handleManageFeatured}
-              onRename={startRename}
-              onPin={handlePinSession}
-              onDelete={handleDeleteSession}
-            >
-              <button
-                type="button"
-                aria-label="会话操作"
-                // 开菜单不能冒泡成行选中；开合由 Radix Trigger 接管。
-                onClick={(e) => e.stopPropagation()}
-                className="relative rounded-md bg-chat-surface-muted p-0.5 text-chat-text-muted transition-colors before:absolute before:-inset-[5px] before:content-[''] hover:text-chat-text"
-              >
-                <MoreHorizontal className="h-3.5 w-3.5" />
-              </button>
-            </ConversationSessionActionMenu>
-          </span>
-        </div>
-
-        {/* 子会话分支：一条竖线 + 每个子节点一根横线连到父行，
-            与「主会话延伸出子会话」的树形直觉一致。 */}
-        <Expandable open={treeOpen && canExpand}>
-          <div className="relative ml-[18px] border-l border-chat-border pl-2">
-            {treeLoading ? (
-              <div className="px-2 py-1.5 text-ui-sm text-chat-text-soft">
-                加载子会话...
-              </div>
-            ) : children.length === 0 ? (
-              <div className="px-2 py-1.5 text-ui-sm text-chat-text-soft">
-                无子会话
-              </div>
-            ) : (
-              children.map((node) => (
-                <SessionTreeBranch
-                  key={node.session.sessionId}
-                  node={node}
-                  depth={0}
-                  selectedSessionId={selectedSessionId}
-                  sessionTree={sessionTree}
-                  onSelectSession={handleSelectSession}
-                />
-              ))
-            )}
-          </div>
-        </Expandable>
-
-      </div>
-      </ContextMenuTrigger>
-      <ContextMenuContent
-        className="w-44"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <ContextMenuItem
-          disabled={!canManageFeatured}
-          onSelect={() => handleManageFeatured(session)}
-        >
-          <Star className="h-3.5 w-3.5" />
-          <span className="flex min-w-0 flex-col">
-            <span>设为精品</span>
-            {!canManageFeatured ? (
-              <span className="text-ui-sm leading-tight text-chat-text-soft">
-                {session.bindingId
-                  ? "QQ 会话不能设为精品"
-                  : "请先让该会话至少产生一轮内容，再设为精品"}
-              </span>
-            ) : null}
-          </span>
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={() => startRename(session)}>
-          <Pencil className="h-3.5 w-3.5" />
-          <span>重命名</span>
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={() => handlePinSession(session)}>
-          <Pin className="h-3.5 w-3.5" />
-          <span>{session.pinnedAt ? "取消置顶" : "置顶"}</span>
-        </ContextMenuItem>
-        <ContextMenuItem
-          variant="destructive"
-          onSelect={() => handleDeleteSession(session)}
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-          <span>删除</span>
-        </ContextMenuItem>
-      </ContextMenuContent>
-      </ContextMenu>
+      <SessionRow
+        key={session.sessionId}
+        session={session}
+        virtualized={rowVirtualized}
+        isActive={session.sessionId === selectedSessionId}
+        isExpanded={session.sessionId === expandedSessionId}
+        treeOpen={treeOpen}
+        treeLoading={treeOpen && sessionTree.isLoading(session.sessionId)}
+        treeChildren={
+          treeOpen
+            ? sessionTree.childrenOf(session.sessionId)
+            : EMPTY_TREE_CHILDREN
+        }
+        selectedChildSessionId={treeOpen ? selectedSessionId : undefined}
+        renamingDraft={
+          renaming?.sessionId === session.sessionId ? renaming.draft : null
+        }
+        renameSubmitting={
+          renaming?.sessionId === session.sessionId && renameSubmitting
+        }
+        reduceMotion={reduce}
+        sessionTree={sessionTree}
+        onSelectSession={handleSelectSession}
+        onToggleTree={sessionTree.toggle}
+        onOpenAgentTree={onOpenAgentTree}
+        onExpandedChange={handleRowExpandedChange}
+        onManageFeatured={handleManageFeatured}
+        onRename={startRename}
+        onPin={handlePinSession}
+        onDelete={handleDeleteSession}
+        onRenameDraftChange={handleRowRenameDraftChange}
+        onCommitRename={handleRowCommitRename}
+        onCancelRename={handleRowCancelRename}
+      />
     );
   };
 
@@ -1898,7 +2189,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                               <span className="tabular-nums text-chat-text-muted">{row.count}</span>
                             </div>
                           ) : (
-                            renderSessionRow(row.session, true)
+                            buildSessionRow(row.session, true)
                           )}
                         </div>
                       );
@@ -1920,7 +2211,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                         </div>
                       ) : (
                         <div key={row.key}>
-                          {renderSessionRow(row.session, false)}
+                          {buildSessionRow(row.session, false)}
                         </div>
                       )
                     )}
@@ -2024,11 +2315,13 @@ const ConversationSidebar = memo(function ConversationSidebar(
 
   if (!onToggleCollapsed) {
     // 移动抽屉没有图标栏：单层完整栏，与改造前一致。
+    // 全侧栏共用一个 TooltipProvider：每行 SimpleTooltip 不再
+    // 各自挂 Provider（见 ui/tooltip 的作用域探测）。
     return (
-      <>
+      <TooltipProvider>
         {fullContent}
         {overlays}
-      </>
+      </TooltipProvider>
     );
   }
 
@@ -2047,6 +2340,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
       active ? "opacity-100" : "pointer-events-none opacity-0"
     );
   return (
+    <TooltipProvider>
     <div className="relative h-full w-full min-w-0 overflow-hidden border-r-[0.5px] border-chat-border bg-chat-nav">
       <div
         className={layerClassName(!effectiveCollapsed)}
@@ -2066,6 +2360,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
       </div>
       {overlays}
     </div>
+    </TooltipProvider>
   );
 });
 

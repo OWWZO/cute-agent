@@ -6,16 +6,25 @@ import { Tooltip as TooltipPrimitive } from "radix-ui"
 export const TOOLTIP_DELAY_MS = 500
 export const TOOLTIP_SIDE_OFFSET = 6
 
+/**
+ * Provider 作用域标记：SimpleTooltip 据此判断祖先是否已有
+ * TooltipProvider。有则共用（侧栏几十行共用一个，不再每行
+ * 各挂一个 Provider），没有则自带，保持随处可用的旧语义。
+ */
+const TooltipProviderScopeContext = React.createContext(false)
+
 function TooltipProvider({
   delayDuration = TOOLTIP_DELAY_MS,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
   return (
-    <TooltipPrimitive.Provider
-      data-slot="tooltip-provider"
-      delayDuration={delayDuration}
-      {...props}
-    />
+    <TooltipProviderScopeContext.Provider value={true}>
+      <TooltipPrimitive.Provider
+        data-slot="tooltip-provider"
+        delayDuration={delayDuration}
+        {...props}
+      />
+    </TooltipProviderScopeContext.Provider>
   )
 }
 
@@ -56,7 +65,8 @@ function TooltipContent({
 }
 
 /**
- * 原生 title 的统一替代：自带 Provider，任何位置可直接包住一个触发元素，
+ * 原生 title 的统一替代：祖先有 TooltipProvider 时共用它，
+ * 没有时自带一个，任何位置可直接包住一个触发元素，
  * 不依赖祖先有没有 TooltipProvider（与 TabTitleTooltip 同一理由）。
  * label 为空时不挂 tooltip，原样渲染 children。
  * 禁用按钮不会派发指针事件，调用方需用 span 包一层再传进来，
@@ -79,23 +89,23 @@ function SimpleTooltip({
   children: React.ReactElement
 }) {
   const [open, setOpen] = React.useState(false)
+  const hasProviderScope = React.useContext(TooltipProviderScopeContext)
   React.useEffect(() => {
     if (suppressed) setOpen(false)
   }, [suppressed])
   if (label == null || label === "") return children
-  return (
-    <TooltipProvider>
-      <Tooltip
-        open={suppressed ? false : open}
-        onOpenChange={(next) => {
-          if (!suppressed) setOpen(next)
-        }}
-      >
-        <TooltipTrigger asChild>{children}</TooltipTrigger>
-        <TooltipContent side={side}>{label}</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+  const tooltip = (
+    <Tooltip
+      open={suppressed ? false : open}
+      onOpenChange={(next) => {
+        if (!suppressed) setOpen(next)
+      }}
+    >
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side={side}>{label}</TooltipContent>
+    </Tooltip>
   )
+  return hasProviderScope ? tooltip : <TooltipProvider>{tooltip}</TooltipProvider>
 }
 
 export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, SimpleTooltip }

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import ConversationSidebar, {
   applyWaitingTitleBadge,
+  areSessionRowPropsEqual,
   sidebarRowStateClassName,
 } from "./ConversationSidebar";
 
@@ -365,5 +366,69 @@ describe("ConversationSidebar hover 底色走 JS 状态", () => {
   it("渲染产物不再依赖被 @media (hover: hover) 门控的 CSS hover 底色", () => {
     const html = renderSidebarWithSessions(makeSessions(3));
     expect(html).not.toContain("hover:bg-sidebar-hover");
+  });
+});
+
+describe("ConversationSidebar 行 memo 与菜单懒挂载", () => {
+  it("右键/更多菜单首次交互前不挂载，行操作按钮仍在", () => {
+    const html = renderSidebarWithSessions(makeSessions(3));
+    expect(html).not.toContain('data-slot="context-menu"');
+    expect(html).not.toContain('data-slot="dropdown-menu"');
+    expect(html).not.toContain("设为精品");
+    expect(html).toMatch(/<button[^>]*aria-label="会话操作"/);
+  });
+
+  it("会话对象换引用但字段不变时行 props 判等，字段变化判不等", () => {
+    const sessionTree = {
+      expandedIds: new Set<string>(),
+      loadingIds: new Set<string>(),
+      treeByNode: {},
+      isExpanded: () => false,
+      isLoading: () => false,
+      childrenOf: () => [],
+      toggle: () => {},
+    };
+    const noop = () => {};
+    const emptyChildren: never[] = [];
+    const makeProps = (session: typeof baseSession) => ({
+      session,
+      virtualized: false,
+      isActive: false,
+      isExpanded: false,
+      treeOpen: false,
+      treeLoading: false,
+      treeChildren: emptyChildren,
+      renamingDraft: null,
+      renameSubmitting: false,
+      reduceMotion: false,
+      sessionTree,
+      onSelectSession: noop,
+      onToggleTree: noop,
+      onExpandedChange: noop,
+      onManageFeatured: noop,
+      onRename: noop,
+      onPin: noop,
+      onDelete: noop,
+      onRenameDraftChange: noop,
+      onCommitRename: noop,
+      onCancelRename: noop,
+    });
+    const previous = makeProps({ ...baseSession });
+    // 刷新整页替换产生的新对象：字段全同 → 跳过行重渲染。
+    expect(
+      areSessionRowPropsEqual(previous, makeProps({ ...baseSession }))
+    ).toBe(true);
+    expect(
+      areSessionRowPropsEqual(
+        previous,
+        makeProps({ ...baseSession, title: "新标题" })
+      )
+    ).toBe(false);
+    expect(
+      areSessionRowPropsEqual(
+        previous,
+        makeProps({ ...baseSession, status: "RUNNING" })
+      )
+    ).toBe(false);
   });
 });

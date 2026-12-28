@@ -121,6 +121,11 @@ export function useSessionTree(revision = 0) {
   }, [loadChildren, revision]);
 
   return {
+    // 原始状态集合供行 memo 比较：展开中的行靠它们感知后代变化，
+    // 折叠行忽略，避免树状态变化拖全表重渲染。
+    expandedIds,
+    loadingIds,
+    treeByNode,
     isExpanded: (sessionId: string) => expandedIds.has(sessionId),
     isLoading: (sessionId: string) => loadingIds.has(sessionId),
     childrenOf: (sessionId: string): SessionTreeNode[] =>
