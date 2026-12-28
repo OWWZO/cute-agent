@@ -35,20 +35,33 @@ export function useTokenizedCodeLines(
       };
     }
 
-    tokenizeCode(code, language, isDark)
-      .then((tokenized) => {
-        if (alive) setTokens(tokenized.tokens);
-      })
-      .catch((error) => {
-        // 语言不可用 / shiki 加载失败都只是丢掉高亮，纯文本仍然完整可读。
-        if (import.meta.env.DEV && warnLabel) {
-          console.warn(`[${warnLabel}] 语法高亮失败，已回退纯文本`, error);
-        }
-        if (alive) setTokens(null);
-      });
+    // 高亮延到空闲再跑：展开当帧先让高度过渡与首屏行渲染占主线程，
+    // shiki 全量 tokenize（17KB 约百毫秒量级）不与展开动画抢帧。
+    let idleId: number | undefined;
+    let timer: number | undefined;
+    const run = () => {
+      tokenizeCode(code, language, isDark)
+        .then((tokenized) => {
+          if (alive) setTokens(tokenized.tokens);
+        })
+        .catch((error) => {
+          // 语言不可用 / shiki 加载失败都只是丢掉高亮，纯文本仍然完整可读。
+          if (import.meta.env.DEV && warnLabel) {
+            console.warn(`[${warnLabel}] 语法高亮失败，已回退纯文本`, error);
+          }
+          if (alive) setTokens(null);
+        });
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      idleId = window.requestIdleCallback(run, { timeout: 400 });
+    } else {
+      timer = window.setTimeout(run, 180);
+    }
 
     return () => {
       alive = false;
+      if (idleId !== undefined) window.cancelIdleCallback(idleId);
+      if (timer !== undefined) window.clearTimeout(timer);
     };
   }, [code, language, isDark, streaming, warnLabel]);
 

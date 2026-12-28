@@ -164,10 +164,18 @@ export function ToolArgStreamPreview({
         {tailWindow.lines.map((line, index) => (
           <span
             key={tailWindow.startLineIndex + index}
-            className={`cute-tool-stream-line ${TOOL_CONTENT_IN_CLASS}`}
-            style={toolStaggerStyle(
-              index < (initialLineCountRef.current ?? 0) ? index : 0
-            )}
+            className={
+              index < 24
+                ? `cute-tool-stream-line ${TOOL_CONTENT_IN_CLASS}`
+                : "cute-tool-stream-line"
+            }
+            style={
+              index < 24
+                ? toolStaggerStyle(
+                    index < (initialLineCountRef.current ?? 0) ? index : 0
+                  )
+                : undefined
+            }
           >
             {line}
             {streaming && index === tailWindow.lines.length - 1 ? (

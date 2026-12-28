@@ -111,8 +111,8 @@ export const SearchToolCall = memo(function SearchToolCall({
               {items.map((item, index) => (
                 <li
                   key={`${index}-${item.path ?? ""}-${item.line ?? ""}`}
-                  className={`flex min-w-0 items-baseline gap-2 py-0.5 ${TOOL_CONTENT_IN_CLASS}`}
-                  style={toolStaggerStyle(index)}
+                  className={`flex min-w-0 items-baseline gap-2 py-0.5 ${index < 24 ? TOOL_CONTENT_IN_CLASS : ""}`}
+                  style={index < 24 ? toolStaggerStyle(index) : undefined}
                 >
                   {item.type ? (
                     <span className="shrink-0 text-ui-sm text-foreground-subtle">

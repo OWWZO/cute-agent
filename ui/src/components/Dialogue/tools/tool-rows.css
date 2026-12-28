@@ -390,6 +390,9 @@
 }
 
 .cute-diff-row {
+  /* 屏外行跳过布局与绘制：长 diff 展开/收起的 grid 高度过渡逐帧重排时只算可视段 */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 20px;
   display: flex;
   min-width: 100%;
   width: 100%;
@@ -1500,6 +1503,8 @@
 
 /* 入参流逐行出现：每行独立入场，Write 的 content 逐行长出来 */
 .cute-tool-stream-line {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 20px;
   display: block;
   min-height: 1lh;
 }

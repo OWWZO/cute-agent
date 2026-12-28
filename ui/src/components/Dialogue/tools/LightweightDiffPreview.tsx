@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   TOOL_CONTENT_IN_CLASS,
   toolStaggerStyle,
@@ -9,6 +9,14 @@ import {
   type LightweightDiffLineNumbers,
   type LightweightDiffLineParts,
 } from "@/lib/patchPreview";
+
+/** 展开首帧只挂载的行数：240px 视口约 12 行，120 行足够滚动缓冲，
+ * 避免 500+ 行 diff 在展开当帧全量建 DOM（实测 515 行约 3092 个标签、
+ * 515 个入场动画，grid 高度过渡逐帧重排全部行）。其余行空闲分片补挂。 */
+export const DIFF_INITIAL_RENDER_ROWS = 120;
+const DIFF_RENDER_CHUNK_ROWS = 160;
+/** 逐行入场只播首屏量级：屏外行播动画纯属主线程浪费。 */
+export const DIFF_ANIMATE_MAX_ROWS = 24;
 
 type LightweightDiffPreviewProps = {
   lines: readonly string[];
@@ -64,6 +72,30 @@ export function LightweightDiffPreview({
     () => parseLightweightDiffRows(lines, lineNumbers),
     [lines, lineNumbers]
   );
+  // 渐进挂载：首帧 DIFF_INITIAL_RENDER_ROWS 行，其余 requestIdleCallback
+  // 分片补齐；未挂载段用等高占位撑住滚动高度，滚动条不跳。
+  // visibleCount 只增不减：父组件换新 lines 数组（token 补齐重渲染）不回退。
+  const [visibleCount, setVisibleCount] = useState(DIFF_INITIAL_RENDER_ROWS);
+  const renderedCount = Math.min(
+    Math.max(visibleCount, Math.min(rows.length, DIFF_INITIAL_RENDER_ROWS)),
+    rows.length
+  );
+  useEffect(() => {
+    if (renderedCount >= rows.length) return;
+    let idleId: number | undefined;
+    let timer: number | undefined;
+    const grow = () =>
+      setVisibleCount((count) => count + DIFF_RENDER_CHUNK_ROWS);
+    if (typeof window.requestIdleCallback === "function") {
+      idleId = window.requestIdleCallback(grow, { timeout: 120 });
+    } else {
+      timer = window.setTimeout(grow, 32);
+    }
+    return () => {
+      if (idleId !== undefined) window.cancelIdleCallback(idleId);
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [renderedCount, rows.length]);
   const dualGutter = rows.some(
     (row) =>
       row.kind === "line" &&
@@ -78,7 +110,7 @@ export function LightweightDiffPreview({
       data-testid="inline-diff-preview"
     >
       <div className="cute-diff-scroll" style={{ fontSize: fontSizePx }}>
-        {rows.map((row, index) => {
+        {rows.slice(0, renderedCount).map((row, index) => {
           if (row.kind === "omitted") {
             return (
               <div className="cute-diff-omitted" key={`omitted-${index}`}>
@@ -99,9 +131,13 @@ export function LightweightDiffPreview({
               className={cn(
                 "cute-diff-row",
                 `is-${parts.kind}`,
-                animateRows && TOOL_CONTENT_IN_CLASS
+                animateRows && index < DIFF_ANIMATE_MAX_ROWS && TOOL_CONTENT_IN_CLASS
               )}
-              style={animateRows ? toolStaggerStyle(index) : undefined}
+              style={
+                animateRows && index < DIFF_ANIMATE_MAX_ROWS
+                  ? toolStaggerStyle(index)
+                  : undefined
+              }
               key={`${index}-${parts.raw}`}
             >
               {showLineNumbers ? (
@@ -133,6 +169,15 @@ export function LightweightDiffPreview({
             </div>
           );
         })}
+        {renderedCount < rows.length ? (
+          <div
+            aria-hidden="true"
+            data-testid="diff-render-placeholder"
+            style={{
+              height: (rows.length - renderedCount) * fontSizePx * 1.65,
+            }}
+          />
+        ) : null}
       </div>
     </div>
   );
