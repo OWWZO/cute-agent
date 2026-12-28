@@ -478,33 +478,34 @@
 }
 
 .cute-ui-block {
-  animation: cute-ui-block-in var(--duration-base) var(--ease-out) both;
+  animation: cute-ui-block-in 360ms var(--ease-out) both;
 }
 
+/* 流式新节点入场：平移 + 渐变 + 轻缩放，错峰序号封顶（见 ViewTree），总时长有界。 */
 .cute-node-enter {
-  animation: cute-node-in var(--duration-base) var(--ease-out) backwards;
-  animation-delay: calc(var(--cute-enter-index, 0) * var(--stagger-step));
+  animation: cute-node-in 360ms var(--ease-out) backwards;
+  animation-delay: calc(var(--cute-enter-index, 0) * 36ms);
 }
 
 @keyframes cute-ui-block-in {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(12px) scale(0.99);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
 
 @keyframes cute-node-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(12px) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
 
