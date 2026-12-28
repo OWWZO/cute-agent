@@ -11,14 +11,13 @@ import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizati
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
+import org.wwz.ai.trigger.http.agent.vo.CommandReconcileItemRespVO;
 import org.wwz.ai.types.agent.user.UserRequestContext;
 import org.wwz.ai.types.enums.ResponseCode;
 
 import jakarta.annotation.Resource;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * 命令对账读面：ACK 丢失后，客户端用自己保存的 commandId 询问服务端
@@ -39,13 +38,13 @@ public class AgentCommandController {
     private ActiveAgentRunRegistry activeAgentRunRegistry;
 
     @GetMapping
-    public Response<List<Map<String, Object>>> reconcile(
+    public Response<List<CommandReconcileItemRespVO>> reconcile(
             @RequestParam("sessionId") String sessionId,
             @RequestParam("commandIds") String commandIds) {
         try {
             String userId = UserRequestContext.requireUserId();
             conversationSessionAuthorizationService.ensureExistingSessionAccessible(userId, sessionId);
-            List<Map<String, Object>> data = new ArrayList<>();
+            List<CommandReconcileItemRespVO> data = new ArrayList<>();
             for (String raw : StringUtils.defaultString(commandIds).split(",")) {
                 String commandId = StringUtils.trimToNull(raw);
                 if (commandId == null) {
@@ -57,24 +56,25 @@ public class AgentCommandController {
                         activeAgentRunRegistry.findBySessionId(sessionId).orElse(null);
                 boolean activeMatch = active != null
                         && commandId.equals(active.getCommandId());
-                Map<String, Object> item = new LinkedHashMap<>();
-                item.put("commandId", commandId);
-                item.put("accepted", run != null || activeMatch);
+                CommandReconcileItemRespVO.CommandReconcileItemRespVOBuilder item =
+                        CommandReconcileItemRespVO.builder()
+                                .commandId(commandId)
+                                .accepted(run != null || activeMatch);
                 if (run != null) {
-                    item.put("requestId", run.getRequestId());
-                    item.put("status", run.getStatus());
+                    item.requestId(run.getRequestId())
+                            .status(run.getStatus());
                 } else if (activeMatch) {
-                    item.put("requestId", active.getRequestId());
+                    item.requestId(active.getRequestId());
                 }
-                data.add(item);
+                data.add(item.build());
             }
-            return Response.<List<Map<String, Object>>>builder()
+            return Response.<List<CommandReconcileItemRespVO>>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
                     .data(data)
                     .build();
         } catch (Exception e) {
-            return Response.<List<Map<String, Object>>>builder()
+            return Response.<List<CommandReconcileItemRespVO>>builder()
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info(e.getMessage())
                     .build();

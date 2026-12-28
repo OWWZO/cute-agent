@@ -19,6 +19,7 @@ import org.wwz.ai.application.agent.ingress.AgentIngressType;
 import org.wwz.ai.application.agent.ingress.IAgentIngressApplicationService;
 import org.wwz.ai.application.agent.run.AgentRunStopApplicationService;
 import org.wwz.ai.trigger.http.agent.mapper.AgentIngressHttpMapper;
+import org.wwz.ai.trigger.http.agent.vo.AgentCommandAckRespVO;
 import org.wwz.ai.trigger.http.agent.vo.AgentRunInjectReqVO;
 import org.wwz.ai.trigger.http.agent.vo.AgentRunStopReqVO;
 import org.wwz.ai.types.agent.user.UserRequestContext;
@@ -136,24 +137,24 @@ public class AgentRunController {
     }
 
     @PostMapping("/inject")
-    public Response<Map<String, Object>> inject(
+    public Response<AgentCommandAckRespVO> inject(
             @RequestBody AgentRunInjectReqVO req,
             @RequestHeader(value = AgentIngressProtocol.HEADER, required = false) String ingressVersion) {
         try {
             if (req == null || StringUtils.isBlank(req.getRequestId())) {
-                return Response.<Map<String, Object>>builder()
+                return Response.<AgentCommandAckRespVO>builder()
                         .code(ResponseCode.ILLEGAL_PARAMETER.getCode())
                         .info("requestId 不能为空")
                         .build();
             }
             if (StringUtils.isBlank(req.getText())) {
-                return Response.<Map<String, Object>>builder()
+                return Response.<AgentCommandAckRespVO>builder()
                         .code(ResponseCode.ILLEGAL_PARAMETER.getCode())
                         .info("text 不能为空")
                         .build();
             }
             if (StringUtils.isBlank(req.getSessionId())) {
-                return Response.<Map<String, Object>>builder()
+                return Response.<AgentCommandAckRespVO>builder()
                         .code(ResponseCode.ILLEGAL_PARAMETER.getCode())
                         .info("sessionId 不能为空")
                         .build();
@@ -171,21 +172,21 @@ public class AgentRunController {
                     .idempotencyKey(req.getClientMessageId())
                     .query(req.getText())
                     .build());
-            Map<String, Object> data = agentIngressHttpMapper.injectData(result);
-            boolean accepted = Boolean.TRUE.equals(data.get("accepted"));
-            boolean newRun = "new_run".equals(data.get("mode"));
-            return Response.<Map<String, Object>>builder()
+            AgentCommandAckRespVO data = agentIngressHttpMapper.injectData(result);
+            boolean accepted = Boolean.TRUE.equals(data.getAccepted());
+            boolean newRun = "new_run".equals(data.getMode());
+            return Response.<AgentCommandAckRespVO>builder()
                     .code(accepted || newRun ? ResponseCode.SUCCESS.getCode() : ResponseCode.UN_ERROR.getCode())
-                    .info(accepted || newRun ? ResponseCode.SUCCESS.getInfo() : String.valueOf(data.get("message")))
+                    .info(accepted || newRun ? ResponseCode.SUCCESS.getInfo() : String.valueOf(data.getMessage()))
                     .data(data)
                     .build();
         } catch (SessionOwnershipDeniedException e) {
-            return Response.<Map<String, Object>>builder()
+            return Response.<AgentCommandAckRespVO>builder()
                     .code(ResponseCode.FORBIDDEN.getCode())
                     .info(e.getMessage())
                     .build();
         } catch (Exception e) {
-            return Response.<Map<String, Object>>builder()
+            return Response.<AgentCommandAckRespVO>builder()
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info(e.getMessage())
                     .build();

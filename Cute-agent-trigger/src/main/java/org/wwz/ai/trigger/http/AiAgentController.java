@@ -23,13 +23,12 @@ import org.wwz.ai.application.agent.ingress.IAgentIngressApplicationService;
 import org.wwz.ai.application.agent.query.GptQueryCommand;
 import org.wwz.ai.trigger.http.agent.mapper.AgentIngressHttpMapper;
 import org.wwz.ai.trigger.http.agent.mapper.GptQueryRequestMapper;
+import org.wwz.ai.trigger.http.agent.vo.AgentCommandAckRespVO;
 import org.wwz.ai.trigger.http.agent.vo.GptQueryRequestVO;
 import org.wwz.ai.types.agent.exception.AgentConcurrentRunException;
 import org.wwz.ai.types.agent.exception.AgentExecutorBusyException;
 import org.wwz.ai.types.enums.ResponseCode;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -59,7 +58,7 @@ public class AiAgentController {
      * 已有进行中的任务返回 409，不创建 SSE。
      */
     @RequestMapping(value = "/web/api/v1/gpt/queryAgentStreamIncr", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<Response<Map<String, Object>>> queryAgentStreamIncr(
+    public ResponseEntity<Response<AgentCommandAckRespVO>> queryAgentStreamIncr(
             @RequestBody GptQueryRequestVO params,
             @RequestHeader(value = AgentIngressProtocol.HEADER, required = false) String ingressVersion) {
         String requestId = Objects.toString(params == null ? null : params.getRequestId(), "legacy-gpt-query");
@@ -80,46 +79,47 @@ public class AiAgentController {
             if (result.getStatus() == AgentIngressStatus.INJECT_FAILED) {
                 return agentIngressHttpMapper.injectFailedResponse(result);
             }
-            Map<String, Object> data = agentIngressHttpMapper.data(
+            AgentCommandAckRespVO data = agentIngressHttpMapper.data(
                     result,
                     agentIngressHttpMapper.isProtocolV1(protocolVersion));
-            return ResponseEntity.ok(Response.<Map<String, Object>>builder()
+            return ResponseEntity.ok(Response.<AgentCommandAckRespVO>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
                     .data(data)
                     .build());
         } catch (AgentConcurrentRunException e) {
             log.warn("{} concurrent run rejected", requestId, e);
-            Map<String, Object> data = new LinkedHashMap<>();
-            data.put("accepted", false);
-            data.put("activeRequestId", e.getActiveRequestId());
-            data.put("activeSessionId", e.getActiveSessionId());
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Response.<Map<String, Object>>builder()
+            AgentCommandAckRespVO data = AgentCommandAckRespVO.builder()
+                    .accepted(false)
+                    .activeRequestId(e.getActiveRequestId())
+                    .activeSessionId(e.getActiveSessionId())
+                    .build();
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Response.<AgentCommandAckRespVO>builder()
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info(e.getMessage())
                     .data(data)
                     .build());
         } catch (AgentExecutorBusyException e) {
             log.warn("{} dispatch busy", requestId, e);
-            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(Response.<Map<String, Object>>builder()
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(Response.<AgentCommandAckRespVO>builder()
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info(e.getMessage())
                     .build());
         } catch (SessionNotInteractiveException | SessionOwnershipDeniedException e) {
             log.warn("{} session access denied: {}", requestId, e.getMessage());
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Response.<Map<String, Object>>builder()
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Response.<AgentCommandAckRespVO>builder()
                     .code(ResponseCode.FORBIDDEN.getCode())
                     .info(e.getMessage())
                     .build());
         } catch (IllegalArgumentException | IllegalStateException e) {
             log.warn("{} reject gpt query", requestId, e);
-            return ResponseEntity.badRequest().body(Response.<Map<String, Object>>builder()
+            return ResponseEntity.badRequest().body(Response.<AgentCommandAckRespVO>builder()
                     .code(ResponseCode.ILLEGAL_PARAMETER.getCode())
                     .info(e.getMessage())
                     .build());
         } catch (Exception e) {
             log.error("{} queryAgentStreamIncr bootstrap error", requestId, e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Response.<Map<String, Object>>builder()
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Response.<AgentCommandAckRespVO>builder()
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info(e.getMessage())
                     .build());

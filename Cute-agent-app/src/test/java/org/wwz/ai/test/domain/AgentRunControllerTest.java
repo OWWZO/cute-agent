@@ -87,7 +87,7 @@ public class AgentRunControllerTest {
         Mockito.when(ingressService.submit(Mockito.any(AgentIngressCommand.class)))
                 .thenThrow(new SessionOwnershipDeniedException("当前用户无权访问该会话"));
 
-        Response<Map<String, Object>> response = controller.inject(req, null);
+        Response<org.wwz.ai.trigger.http.agent.vo.AgentCommandAckRespVO> response = controller.inject(req, null);
 
         Assert.assertEquals(ResponseCode.FORBIDDEN.getCode(), response.getCode());
     }
@@ -111,11 +111,11 @@ public class AgentRunControllerTest {
                         .message("已接受指导")
                         .build());
 
-        Response<Map<String, Object>> response = controller.inject(req, "1");
+        Response<org.wwz.ai.trigger.http.agent.vo.AgentCommandAckRespVO> response = controller.inject(req, "1");
 
         Assert.assertEquals(ResponseCode.SUCCESS.getCode(), response.getCode());
-        Assert.assertEquals("injected", response.getData().get("mode"));
-        Assert.assertEquals(Boolean.TRUE, response.getData().get("accepted"));
+        Assert.assertEquals("injected", response.getData().getMode());
+        Assert.assertEquals(Boolean.TRUE, response.getData().getAccepted());
     }
 
     @Test

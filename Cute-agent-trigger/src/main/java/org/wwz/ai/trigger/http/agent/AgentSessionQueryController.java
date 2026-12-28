@@ -24,13 +24,12 @@ import org.wwz.ai.application.agent.ingress.IAgentIngressApplicationService;
 import org.wwz.ai.application.agent.query.SessionPreferences;
 import org.wwz.ai.domain.agent.runtime.enums.CollaborationMode;
 import org.wwz.ai.trigger.http.agent.mapper.AgentIngressHttpMapper;
+import org.wwz.ai.trigger.http.agent.vo.AgentCommandAckRespVO;
 import org.wwz.ai.trigger.http.agent.vo.AgentSessionQueryReqVO;
 import org.wwz.ai.types.agent.exception.AgentConcurrentRunException;
 import org.wwz.ai.types.enums.ResponseCode;
 
 import jakarta.annotation.Resource;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
  * 会话内发起新一轮 run（含子会话）。
@@ -53,14 +52,14 @@ public class AgentSessionQueryController {
     private AgentIngressHttpMapper agentIngressHttpMapper;
 
     @PostMapping("/{sessionId}/query")
-    public ResponseEntity<Response<Map<String, Object>>> query(@PathVariable String sessionId,
+    public ResponseEntity<Response<AgentCommandAckRespVO>> query(@PathVariable String sessionId,
                                                                @RequestBody AgentSessionQueryReqVO body,
                                                                @RequestHeader(value = AgentIngressProtocol.HEADER,
                                                                        required = false) String ingressVersion) {
         String query = body == null ? null : body.getQuery();
         try {
             if (StringUtils.isBlank(query)) {
-                return ResponseEntity.badRequest().body(Response.<Map<String, Object>>builder()
+                return ResponseEntity.badRequest().body(Response.<AgentCommandAckRespVO>builder()
                         .code(ResponseCode.ILLEGAL_PARAMETER.getCode())
                         .info("query 不能为空")
                         .build());
@@ -86,39 +85,40 @@ public class AgentSessionQueryController {
             if (result.getStatus() == AgentIngressStatus.INJECT_FAILED) {
                 return agentIngressHttpMapper.injectFailedResponse(result);
             }
-            Map<String, Object> data = agentIngressHttpMapper.data(
+            AgentCommandAckRespVO data = agentIngressHttpMapper.data(
                     result,
                     agentIngressHttpMapper.isProtocolV1(protocolVersion));
-            return ResponseEntity.ok(Response.<Map<String, Object>>builder()
+            return ResponseEntity.ok(Response.<AgentCommandAckRespVO>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
                     .data(data)
                     .build());
         } catch (SessionNotInteractiveException | SessionOwnershipDeniedException e) {
             log.warn("session query denied sessionId={}: {}", sessionId, e.getMessage());
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Response.<Map<String, Object>>builder()
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Response.<AgentCommandAckRespVO>builder()
                     .code(ResponseCode.FORBIDDEN.getCode())
                     .info(e.getMessage())
                     .build());
         } catch (AgentConcurrentRunException e) {
-            Map<String, Object> data = new LinkedHashMap<>();
-            data.put("accepted", false);
-            data.put("activeRequestId", e.getActiveRequestId());
-            data.put("activeSessionId", e.getActiveSessionId());
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Response.<Map<String, Object>>builder()
+            AgentCommandAckRespVO data = AgentCommandAckRespVO.builder()
+                    .accepted(false)
+                    .activeRequestId(e.getActiveRequestId())
+                    .activeSessionId(e.getActiveSessionId())
+                    .build();
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Response.<AgentCommandAckRespVO>builder()
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info(e.getMessage())
                     .data(data)
                     .build());
         } catch (IllegalArgumentException | IllegalStateException e) {
-            return ResponseEntity.badRequest().body(Response.<Map<String, Object>>builder()
+            return ResponseEntity.badRequest().body(Response.<AgentCommandAckRespVO>builder()
                     .code(ResponseCode.ILLEGAL_PARAMETER.getCode())
                     .info(e.getMessage())
                     .build());
         } catch (Exception e) {
             log.error("session query failed sessionId={}", sessionId, e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Response.<Map<String, Object>>builder()
+                    .body(Response.<AgentCommandAckRespVO>builder()
                             .code(ResponseCode.UN_ERROR.getCode())
                             .info(e.getMessage())
                             .build());

@@ -9,13 +9,12 @@ import org.wwz.ai.application.agent.ingress.AgentIngressMode;
 import org.wwz.ai.application.agent.ingress.AgentIngressProtocol;
 import org.wwz.ai.application.agent.ingress.AgentIngressResult;
 import org.wwz.ai.application.agent.ingress.AgentIngressStatus;
+import org.wwz.ai.trigger.http.agent.vo.AgentCommandAckRespVO;
 import org.wwz.ai.types.enums.ResponseCode;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
-
 /**
- * 统一入站结果到 HTTP JSON 的显式映射。
+ * 统一入站结果到 HTTP JSON 的显式映射。响应是类型化 ACK DTO，
+ * 字段裁剪规则（旧协议不下发 mode 等）在这里一处决定。
  */
 @Component
 public class AgentIngressHttpMapper {
@@ -32,55 +31,58 @@ public class AgentIngressHttpMapper {
         }
     }
 
-    public Map<String, Object> data(AgentIngressResult result, boolean protocolFields) {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("accepted", result.isAccepted());
-        putIfNotNull(data, "sessionId", result.getSessionId());
-        putIfNotNull(data, "requestId", result.getRequestId());
-        putIfNotNull(data, "commandId", result.getCommandId());
+    public AgentCommandAckRespVO data(AgentIngressResult result, boolean protocolFields) {
+        AgentCommandAckRespVO.AgentCommandAckRespVOBuilder builder = AgentCommandAckRespVO.builder()
+                .accepted(result.isAccepted())
+                .sessionId(result.getSessionId())
+                .requestId(result.getRequestId())
+                .commandId(result.getCommandId());
         if (!protocolFields) {
-            return data;
+            return builder.build();
         }
-        putIfNotNull(data, "mode", result.getMode() == null ? null : result.getMode().value());
-        putIfNotNull(data, "activeRequestId", result.getActiveRequestId());
-        putIfNotNull(data, "clientMessageId", result.getClientMessageId());
-        putIfNotNull(data, "inboxItemId", result.getInboxItemId());
-        data.put("retryable", result.isRetryable());
-        data.put("duplicate", result.isDuplicate());
+        builder.mode(result.getMode() == null ? null : result.getMode().value())
+                .activeRequestId(result.getActiveRequestId())
+                .clientMessageId(result.getClientMessageId())
+                .inboxItemId(result.getInboxItemId())
+                .retryable(result.isRetryable())
+                .duplicate(result.isDuplicate());
         if (result.getStatus() == AgentIngressStatus.INJECT_FAILED
                 || result.getMode() == AgentIngressMode.HELD
                 || result.getMode() == AgentIngressMode.QUEUED
                 || result.getMode() == AgentIngressMode.INJECTED) {
-            data.put("queued", result.isQueued());
-            data.put("held", result.isHeld());
-            data.put("wakeScheduled", result.isWakeScheduled());
-            putIfNotNull(data, "message", result.getMessage());
+            builder.queued(result.isQueued())
+                    .held(result.isHeld())
+                    .wakeScheduled(result.isWakeScheduled())
+                    .message(result.getMessage());
+        }
+        return builder.build();
+    }
+
+    public AgentCommandAckRespVO data(AgentIngressResult result) {
+        return data(result, true);
+    }
+
+    public AgentCommandAckRespVO injectData(AgentIngressResult result) {
+        AgentCommandAckRespVO data = data(result);
+        data.setAccepted(result.isAccepted());
+        data.setQueued(result.isQueued());
+        data.setHeld(result.isHeld());
+        data.setWakeScheduled(result.isWakeScheduled());
+        if (result.getMessage() != null) {
+            data.setMessage(result.getMessage());
         }
         return data;
     }
 
-    public Map<String, Object> data(AgentIngressResult result) {
-        return data(result, true);
-    }
-
-    public Map<String, Object> injectData(AgentIngressResult result) {
-        Map<String, Object> data = data(result);
-        data.put("accepted", result.isAccepted());
-        data.put("queued", result.isQueued());
-        data.put("held", result.isHeld());
-        data.put("wakeScheduled", result.isWakeScheduled());
-        putIfNotNull(data, "message", result.getMessage());
-        return data;
-    }
-
-    public ResponseEntity<Response<Map<String, Object>>> injectFailedResponse(AgentIngressResult result) {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("accepted", false);
-        data.put("mode", AgentIngressMode.INJECT_FAILED.value());
-        data.put("activeRequestId", result.getActiveRequestId());
-        data.put("retryable", true);
+    public ResponseEntity<Response<AgentCommandAckRespVO>> injectFailedResponse(AgentIngressResult result) {
+        AgentCommandAckRespVO data = AgentCommandAckRespVO.builder()
+                .accepted(false)
+                .mode(AgentIngressMode.INJECT_FAILED.value())
+                .activeRequestId(result.getActiveRequestId())
+                .retryable(true)
+                .build();
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                .body(Response.<Map<String, Object>>builder()
+                .body(Response.<AgentCommandAckRespVO>builder()
                         .code(ResponseCode.UN_ERROR.getCode())
                         .info(result.getMessage())
                         .data(data)
@@ -89,11 +91,5 @@ public class AgentIngressHttpMapper {
 
     public boolean isProtocolV1(Integer protocolVersion) {
         return protocolVersion != null && protocolVersion == AgentIngressProtocol.VERSION_1;
-    }
-
-    private static void putIfNotNull(Map<String, Object> data, String key, Object value) {
-        if (value != null) {
-            data.put(key, value);
-        }
     }
 }

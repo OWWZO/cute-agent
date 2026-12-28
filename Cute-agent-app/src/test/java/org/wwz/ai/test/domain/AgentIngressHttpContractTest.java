@@ -1,5 +1,7 @@
 package org.wwz.ai.test.domain;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
@@ -17,13 +19,12 @@ import org.wwz.ai.trigger.http.AiAgentController;
 import org.wwz.ai.trigger.http.agent.AgentSessionQueryController;
 import org.wwz.ai.trigger.http.agent.mapper.AgentIngressHttpMapper;
 import org.wwz.ai.trigger.http.agent.mapper.GptQueryRequestMapper;
+import org.wwz.ai.trigger.http.agent.vo.AgentCommandAckRespVO;
 import org.wwz.ai.trigger.http.agent.vo.AgentSessionQueryReqVO;
 import org.wwz.ai.trigger.http.agent.vo.GptQueryRequestVO;
 import org.wwz.ai.types.agent.exception.AgentConcurrentRunException;
 import org.wwz.ai.types.enums.ResponseCode;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 public class AgentIngressHttpContractTest {
 
@@ -49,12 +50,12 @@ public class AgentIngressHttpContractTest {
         Mockito.when(ingressService.submit(Mockito.any(AgentIngressCommand.class)))
                 .thenReturn(newRunResult());
 
-        ResponseEntity<Response<Map<String, Object>>> response =
+        ResponseEntity<Response<AgentCommandAckRespVO>> response =
                 mainController.queryAgentStreamIncr(request(), null);
 
         Assert.assertEquals(HttpStatus.OK, response.getStatusCode());
-        Assert.assertEquals(true, response.getBody().getData().get("accepted"));
-        Assert.assertFalse(response.getBody().getData().containsKey("mode"));
+        Assert.assertEquals(Boolean.TRUE, response.getBody().getData().getAccepted());
+        Assert.assertNull("旧协议不下发 mode", response.getBody().getData().getMode());
     }
 
     @Test
@@ -70,12 +71,12 @@ public class AgentIngressHttpContractTest {
                         .queued(true)
                         .build());
 
-        ResponseEntity<Response<Map<String, Object>>> response =
+        ResponseEntity<Response<AgentCommandAckRespVO>> response =
                 mainController.queryAgentStreamIncr(request(), "1");
 
         Assert.assertEquals(HttpStatus.OK, response.getStatusCode());
-        Assert.assertEquals("queued", response.getBody().getData().get("mode"));
-        Assert.assertEquals("active-1", response.getBody().getData().get("activeRequestId"));
+        Assert.assertEquals("queued", response.getBody().getData().getMode());
+        Assert.assertEquals("active-1", response.getBody().getData().getActiveRequestId());
     }
 
     @Test
@@ -83,7 +84,7 @@ public class AgentIngressHttpContractTest {
         Mockito.when(ingressService.submit(Mockito.any(AgentIngressCommand.class)))
                 .thenReturn(injectFailure("active-1"));
 
-        ResponseEntity<Response<Map<String, Object>>> response =
+        ResponseEntity<Response<AgentCommandAckRespVO>> response =
                 mainController.queryAgentStreamIncr(request(), "1");
 
         Assert.assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
@@ -97,13 +98,14 @@ public class AgentIngressHttpContractTest {
         Mockito.when(ingressService.submit(Mockito.any(AgentIngressCommand.class)))
                 .thenReturn(injectFailure(null));
 
-        ResponseEntity<Response<Map<String, Object>>> response =
+        ResponseEntity<Response<AgentCommandAckRespVO>> response =
                 mainController.queryAgentStreamIncr(request(), null);
 
         Assert.assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
         Assert.assertEquals(ResponseCode.UN_ERROR.getCode(), response.getBody().getCode());
         Assert.assertEquals(injectFailedData(null), response.getBody().getData());
-        Assert.assertTrue(response.getBody().getData().containsKey("activeRequestId"));
+        Assert.assertNull("activeRequestId 为 null 时省略下发",
+                response.getBody().getData().getActiveRequestId());
     }
 
     @Test
@@ -116,7 +118,7 @@ public class AgentIngressHttpContractTest {
                 .commandId("cmd-1")
                 .build();
 
-        ResponseEntity<Response<Map<String, Object>>> response =
+        ResponseEntity<Response<AgentCommandAckRespVO>> response =
                 sessionController.query("sess-1", body, "1");
 
         Assert.assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
@@ -134,7 +136,7 @@ public class AgentIngressHttpContractTest {
                 .commandId("cmd-1")
                 .build();
 
-        ResponseEntity<Response<Map<String, Object>>> response =
+        ResponseEntity<Response<AgentCommandAckRespVO>> response =
                 sessionController.query("sess-1", body, null);
 
         Assert.assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
@@ -156,12 +158,12 @@ public class AgentIngressHttpContractTest {
                 .requestId("req-1")
                 .build();
 
-        ResponseEntity<Response<Map<String, Object>>> response =
+        ResponseEntity<Response<AgentCommandAckRespVO>> response =
                 sessionController.query("sub-1", body, "1");
 
         Assert.assertEquals(HttpStatus.OK, response.getStatusCode());
-        Assert.assertEquals("req-1", response.getBody().getData().get("requestId"));
-        Assert.assertEquals("new_run", response.getBody().getData().get("mode"));
+        Assert.assertEquals("req-1", response.getBody().getData().getRequestId());
+        Assert.assertEquals("new_run", response.getBody().getData().getMode());
     }
 
     @Test
@@ -173,12 +175,31 @@ public class AgentIngressHttpContractTest {
                 .requestId("req-1")
                 .build();
 
-        ResponseEntity<Response<Map<String, Object>>> response =
+        ResponseEntity<Response<AgentCommandAckRespVO>> response =
                 sessionController.query("sub-1", body, "1");
 
         Assert.assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
-        Assert.assertEquals("active-1", response.getBody().getData().get("activeRequestId"));
-        Assert.assertEquals("sub-1", response.getBody().getData().get("activeSessionId"));
+        Assert.assertEquals("active-1", response.getBody().getData().getActiveRequestId());
+        Assert.assertEquals("sub-1", response.getBody().getData().getActiveSessionId());
+        Assert.assertEquals(Boolean.FALSE, response.getBody().getData().getAccepted());
+    }
+
+    @Test
+    public void ackDtoOmitsNullFieldsOnWire() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode legacy = mapper.valueToTree(AgentCommandAckRespVO.builder()
+                .accepted(true)
+                .sessionId("sess-1")
+                .requestId("req-1")
+                .build());
+        Assert.assertTrue(legacy.get("accepted").asBoolean());
+        Assert.assertFalse("旧协议 ACK 不带 mode 键", legacy.has("mode"));
+        Assert.assertFalse(legacy.has("activeRequestId"));
+
+        JsonNode failed = mapper.valueToTree(injectFailedData(null));
+        Assert.assertEquals("inject_failed", failed.get("mode").asText());
+        Assert.assertTrue(failed.get("retryable").asBoolean());
+        Assert.assertFalse("activeRequestId 为 null 时省略", failed.has("activeRequestId"));
     }
 
     private static GptQueryRequestVO request() {
@@ -199,13 +220,13 @@ public class AgentIngressHttpContractTest {
                 .build();
     }
 
-    private static Map<String, Object> injectFailedData(String activeRequestId) {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("accepted", false);
-        data.put("mode", "inject_failed");
-        data.put("activeRequestId", activeRequestId);
-        data.put("retryable", true);
-        return data;
+    private static AgentCommandAckRespVO injectFailedData(String activeRequestId) {
+        return AgentCommandAckRespVO.builder()
+                .accepted(false)
+                .mode("inject_failed")
+                .activeRequestId(activeRequestId)
+                .retryable(true)
+                .build();
     }
 
     private static AgentIngressResult injectFailure(String activeRequestId) {
