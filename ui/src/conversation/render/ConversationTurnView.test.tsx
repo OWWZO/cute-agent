@@ -804,7 +804,7 @@ describe("ConversationTurnView", () => {
     expect(html).toContain("conclusion-markdown");
     expect(html).toContain("权威结论");
     expect(html).not.toContain('data-conversation-row="run:req-1:final"');
-    expect(html).toContain("已工作");
+    expect(html).toContain("已完成");
   });
 
   it("renders reasoning with the shared ThinkingBlock", () => {
@@ -875,7 +875,7 @@ describe("ConversationTurnView", () => {
     );
 
     expect(html).toContain('data-testid="replay-disclosure"');
-    expect(html).toContain("已工作 1 分 5 秒");
+    expect(html).toContain("用时 1 分 5 秒");
     expect(html).not.toContain("工具 · 共");
   });
 

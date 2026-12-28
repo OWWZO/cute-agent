@@ -47,6 +47,7 @@ import { ConversationRowView } from "./ConversationRowView";
 import {
   buildProcessSegments,
   foldConsecutiveFailures,
+  isFailedToolRow,
 } from "./failedToolFold";
 import { finalAssistantRow, isMissingAnswerText } from "./finalAssistantRow";
 import type { TurnRenderUnit } from "./buildTurnRenderUnits";
@@ -173,8 +174,8 @@ function buildRenderBlocks(rows: ConversationRow[]): RenderBlock[] {
 }
 
 /**
- * 同工具连续失败的折叠行：红点 + 灰字一行，展开才看每条原文。
- * 与 ToolRow 失败降噪同一口径（红只留红点，文字灰）。
+ * 同工具连续失败的折叠行：红字一行（王 2026-12-28 纯文本定版，
+ * 不再红点 + 灰字），展开才看每条原文。
  */
 function FailedToolFoldRow({
   toolName,
@@ -194,17 +195,13 @@ function FailedToolFoldRow({
         aria-expanded={open}
         aria-label={open ? `收起${label}` : `展开${label}`}
         onClick={() => setOpen((value) => !value)}
-        className="flex min-h-8 w-full items-center gap-2 rounded-md px-1 text-left text-ui-caption text-chat-text-soft transition-colors hover:bg-fill-2"
+        className="group/fold flex min-h-8 w-full items-center gap-2 rounded-md px-1 text-left text-ui-caption text-destructive transition-colors hover:bg-fill-2"
       >
-        <span
-          aria-hidden
-          className="size-[7px] shrink-0 rounded-full bg-danger"
-        />
         <span className="min-w-0 flex-1 truncate">{label}</span>
         <ChevronRight
           aria-hidden
           className={cn(
-            "size-3.5 shrink-0 transition-transform duration-[var(--duration-feedback)]",
+            "size-3.5 shrink-0 opacity-0 transition-[opacity,transform] duration-[var(--duration-feedback)] group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100",
             open && "rotate-90"
           )}
         />
@@ -620,6 +617,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
           groupRunning
         )}
         count={block.rows.length}
+        failureCount={block.rows.filter(isFailedToolRow).length}
         defaultOpen={groupRunning || defaultToolGroupsOpen}
         storageKey={`${defaultToolGroupsOpen ? "tool-group-inspect" : "tool-group"}:${sessionId}:${block.rows[0].rowId}`}
       >
