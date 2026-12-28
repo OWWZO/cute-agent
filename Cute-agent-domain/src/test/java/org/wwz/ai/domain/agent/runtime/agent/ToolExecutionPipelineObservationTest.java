@@ -67,7 +67,7 @@ public class ToolExecutionPipelineObservationTest {
     }
 
     @Test
-    public void runningShellSessionIsNotMarkedFailed() {
+    public void shellSessionBusinessExitIsNotMarkedFailed() {
         AgentContext context = AgentContext.builder().build();
         Map<String, Object> running = new LinkedHashMap<>();
         running.put("tool", "exec_command");
@@ -91,12 +91,17 @@ public class ToolExecutionPipelineObservationTest {
         exited.put("exit_code", 2);
         exited.put("output", "boom");
 
-        ToolResultPayload failed = ToolExecutionPipeline.normalizeToolResultPayload(
+        // 历史行 ok=false + exit_code=2：非零退出码是业务结果，
+        // 不升级账本失败、不写 errorMsg，模型观察仍含 exit_code。
+        ToolResultPayload business = ToolExecutionPipeline.normalizeToolResultPayload(
                 context,
                 "exec_command",
                 ToolResultPayload.fromData(exited));
 
-        Assert.assertTrue(Boolean.TRUE.equals(failed.getFailed()));
+        Assert.assertFalse(Boolean.TRUE.equals(business.getFailed()));
+        Assert.assertNull(business.getErrorMsg());
+        Assert.assertTrue(business.getModelContent().text().contains("boom"));
+        Assert.assertTrue(business.getModelContent().text().contains("exit_code: 2"));
     }
 
     @Test

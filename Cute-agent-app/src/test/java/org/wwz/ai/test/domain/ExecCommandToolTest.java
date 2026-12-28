@@ -55,7 +55,8 @@ public class ExecCommandToolTest {
         Assert.assertEquals("npm run build", request.getString("command"));
         Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
         Assert.assertEquals("running", data.get("status"));
-        Assert.assertEquals(Boolean.FALSE, data.get("ok"));
+        // ok 是执行通道成功：进程还在跑、通道是通的，不是失败。
+        Assert.assertEquals(Boolean.TRUE, data.get("ok"));
         Assert.assertEquals("sh_1", data.get("session_id"));
         RuntimeBackgroundTask task = context.requireBackgroundTasks().get("sh_1").orElseThrow();
         Assert.assertEquals(RuntimeBackgroundTask.TYPE_LOCAL_SHELL, task.getType());
@@ -196,8 +197,10 @@ public class ExecCommandToolTest {
         Assert.assertFalse(Boolean.TRUE.equals(payload.getFailed()));
         RuntimeBackgroundTask task = context.requireBackgroundTasks()
                 .get("sh_tty_poll").orElseThrow();
-        Assert.assertEquals(RuntimeBackgroundTask.STATUS_FAILED, task.getStatus());
-        Assert.assertTrue(task.getErrorMsg().contains("code 3"));
+        // 非零退出码是业务结果：后台任务按完成结算，退出码附在输出尾部。
+        Assert.assertEquals(RuntimeBackgroundTask.STATUS_COMPLETED, task.getStatus());
+        Assert.assertNull(task.getErrorMsg());
+        Assert.assertTrue(task.getOutput().contains("[exit_code: 3]"));
     }
 
     @Test
@@ -220,7 +223,7 @@ public class ExecCommandToolTest {
     }
 
     @Test
-    public void writeStdinMarksBackgroundTaskFailedOnNonZeroExit() {
+    public void writeStdinCompletesBackgroundTaskOnNonZeroExit() {
         RemoteHttpPort port = request -> """
                 {"sessionId":"sh_2b","commandId":"cmd_2b","status":"exited",
                  "output":"boom","exitCode":2,"cursor":4,"backend":"e2b-pipe","pty":false}
@@ -234,9 +237,13 @@ public class ExecCommandToolTest {
                 Map.of("session_id", "sh_2b", "chars", ""), context);
 
         Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
-        Assert.assertEquals(Boolean.FALSE, data.get("ok"));
+        // 通道成功即 ok=true，退出码 2 经 exit_code 交给模型判断。
+        Assert.assertEquals(Boolean.TRUE, data.get("ok"));
+        Assert.assertEquals(2, data.get("exit_code"));
         RuntimeBackgroundTask task = context.requireBackgroundTasks().get("sh_2b").orElseThrow();
-        Assert.assertEquals(RuntimeBackgroundTask.STATUS_FAILED, task.getStatus());
+        Assert.assertEquals(RuntimeBackgroundTask.STATUS_COMPLETED, task.getStatus());
+        Assert.assertNull(task.getErrorMsg());
+        Assert.assertTrue(task.getOutput().contains("[exit_code: 2]"));
     }
 
     @Test
@@ -259,7 +266,7 @@ public class ExecCommandToolTest {
     }
 
     @Test
-    public void ptyIdleResultIsOnlyOkWhenCommandSucceeded() {
+    public void ptyIdleNonZeroExitIsChannelSuccessWithExitCode() {
         RemoteHttpPort port = request -> """
                 {"sessionId":"sh_pty","commandId":"cmd_pty","status":"idle",
                  "commandStatus":"done","output":"failed","commandExitCode":1,
@@ -276,7 +283,7 @@ public class ExecCommandToolTest {
         ), context);
 
         Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
-        Assert.assertEquals(Boolean.FALSE, data.get("ok"));
+        Assert.assertEquals(Boolean.TRUE, data.get("ok"));
         Assert.assertEquals("idle", data.get("status"));
         Assert.assertEquals("done", data.get("command_status"));
         Assert.assertEquals(1, data.get("command_exit_code"));

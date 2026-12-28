@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-28
 verified_commit: 86e17304
 scope: tool failure signals and execution ledger truthfulness
 source_zread:
@@ -27,6 +27,8 @@ superseded_by:
 判定区分顶层与嵌套：Map 递归时只有最外层 `status=403` 代表本次调用；抓网页/搜索结果内部的 `status=403` 是数据，不判定本次工具失败。但如果嵌套体明确 `ok=false`，仍按硬失败处理。
 
 `web_search`（旧名 `WebSearch` 仅作入口 alias）使用工具名感知的窄判定：只检查顶层 `ok`、`status` 和 `error` / `errorMsg` / `error_message`，不递归扫描 `hits[].title/snippet/url` 或 `summary`。因此搜索结果正文包含 `HTTP 403`、`403 Forbidden` 时，成功搜索仍保持成功；真实 provider 失败由 `WebSearchTool` 返回的失败 payload 表达。
+
+`exec_command` / `write_stdin` 使用工具名感知的 shell 窄判定：非零退出码是命令的业务结果（断言失败、grep 无命中、测试红），不是工具失败。`ShellToolSupport` 的 `ok` 只表示执行通道成功——命令正常退出（任意退出码）、tty 命令 done（任意 `command_exit_code`）、运行中都为 `ok=true`，退出码经 `exit_code` / `command_exit_code` 交给模型判断，模型观察仍含全文输出与退出码。历史行 `ok=false` 但带已知退出码时，管线不升级账本失败、不写 `errorMsg`；命令输出是数据，输出里的 `connection failed` / HTTP 403 文案不判失败。通道失败仍判失败：超时被杀（`timed_out`）、工作区同步失败（`sync_warning`）、会话 `lost` / `terminated`、退出码未知。后台 shell 任务同口径：非零退出码按完成结算、无 `errorMsg`，退出码以 `[exit_code: N]` 附在输出尾部保留给模型通知；`lost` / 超时 / 退出码缺失仍失败，`terminated` 仍停止。
 
 `WebFetch` / `web_fetch` 同样使用工具名感知的顶层窄判定：只检查顶层 `ok`、`status` 和 `error` / `errorMsg` / `error_message`，不递归扫描正文 `content` 和 `metadata`。cute-tool 直连下载返回 403 或连接失败后，由 Exa / Firecrawl 等 Reader 回退成功时，顶层仍是 `ok=true`、`status=200` 且正文非空，`metadata.originalError` 只保留直连失败的诊断信息，不把本次调用判为失败；真实抓取失败由 `WebFetchTool` 返回的失败 payload 表达。
 
@@ -59,7 +61,8 @@ HTTP 403 使用窄规则：`HTTP/1.1 403`、`HTTP 403`、`status:403`、`403 For
 - 不能把嵌套 payload 的 `status=403` 当作当前工具失败。
 - `web_search` 的命中标题、摘要、URL 和 summary 属于搜索结果内容，不能作为本次调用失败信号。
 - WebFetch 的正文和 `metadata.originalError`（直连失败后 Reader 回退成功的诊断）属于工具数据，不能作为本次调用失败信号。
-- 顶层 `ok=false` 和显式失败文本即使 `status=SUCCESS` 也必须判失败。
+- 顶层 `ok=false` 和显式失败文本即使 `status=SUCCESS` 也必须判失败（shell 工具除外：已知退出码的业务结果不判失败，见上）。
+- shell 非零退出码不能写成账本失败或 `errorMsg`；超时、同步失败、lost/terminated、退出码未知不能洗成成功。
 - `status=SUCCESS` 不能洗白正文中的明确失败信号。
 - 失败 `errorMsg` 应保留可执行诊断摘要，不能退化成不可定位的固定文案。
 - 失败判定必须稳定可测试，不能依赖模型二次解释。
@@ -87,6 +90,7 @@ HTTP 403 使用窄规则：`HTTP/1.1 403`、`HTTP 403`、`status:403`、`403 For
   - 是否改变顶层/嵌套边界？
   - 是否把 `web_search` 命中内容当成调用状态？
   - 是否把 WebFetch 正文或 `metadata.originalError` 当成调用状态？
+- 是否把 shell 非零退出码或命令输出文案当成工具失败？模型观察是否仍含退出码？
   - 是否给失败结果保留了诊断摘要和 `/tmp` 持久化提示？
   - 是否改变 leder 写入的 failed 事实？
   - 是否补充失败信号测试矩阵？

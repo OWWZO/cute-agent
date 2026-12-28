@@ -89,7 +89,7 @@ public final class ShellToolSupport {
     public static Map<String, Object> resultData(String toolName, ShellSessionResult result) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("tool", toolName);
-        data.put("ok", isCommandSuccess(result));
+        data.put("ok", isChannelSuccess(result));
         data.put("status", result.getStatus());
         // exited 但退出码缺失 = 进程被外部 kill / handle 异常：命令状态必须显式
         // 标成 unknown，不能让前端或模型按 done 处理。
@@ -130,24 +130,36 @@ public final class ShellToolSupport {
         return data;
     }
 
-    private static boolean isCommandSuccess(ShellSessionResult result) {
-        if (result == null) {
+    /**
+     * {@code ok} 只表示执行通道成功，不表示命令本身成功。
+     *
+     * <p>断言失败、grep 无命中、测试红这类非零退出码是命令的业务结果：
+     * 通道把输出和退出码完整带回来了，工具调用就是成功的，退出码经
+     * {@code exit_code} / {@code command_exit_code} 交给模型判断。把非零
+     * 退出码写成 {@code ok=false} 会被管线升级成账本失败、前端爆红，
+     * 一次正常探活就刷一串红。
+     *
+     * <p>通道失败仍是 {@code ok=false}：超时被杀、会话 lost/terminated、
+     * 退出码未知（进程被外部 kill / handle 异常，模型会基于假成功继续
+     * 推理，比直接失败更危险）、工作区同步失败（sync_warning）。
+     * 运行中（还没退出）通道是通的，同样 {@code ok=true}。
+     */
+    private static boolean isChannelSuccess(ShellSessionResult result) {
+        if (result == null || result.isTimedOut()
+                || StringUtils.isNotBlank(result.getSyncWarning())) {
             return false;
         }
         String status = result.getStatus();
         if ("exited".equals(status)) {
-            // 退出码未知（进程被外部 kill / handle 异常）时不能报成功：
-            // 模型会基于假成功继续推理，比直接失败更危险。
-            if (result.getExitCode() == null) {
-                return false;
-            }
-            return Integer.valueOf(0).equals(result.getExitCode())
-                    && (result.getCommandExitCode() == null
-                    || result.getCommandExitCode() == 0);
+            return result.getExitCode() != null;
         }
         if ("idle".equals(status) && "done".equals(result.getCommandStatus())) {
-            return Integer.valueOf(0).equals(result.getCommandExitCode());
+            return result.getCommandExitCode() != null;
         }
-        return false;
+        return switch (status == null ? "" : status) {
+            case "starting", "running", "running_command", "queued",
+                    "syncing", "exiting", "idle" -> true;
+            default -> false;
+        };
     }
 }

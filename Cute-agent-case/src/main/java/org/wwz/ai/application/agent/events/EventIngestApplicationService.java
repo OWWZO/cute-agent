@@ -376,14 +376,10 @@ public class EventIngestApplicationService {
                         .errorMsg("shell command exit code missing")
                         .build();
             }
-            if (exitCode != 0) {
-                return builder.status(RuntimeBackgroundTask.STATUS_FAILED)
-                        .output(output)
-                        .errorMsg("shell command exited with code " + exitCode)
-                        .build();
-            }
+            // 非零退出码是命令的业务结果：按完成结算，退出码附在
+            // 输出尾部，模型通知里仍能看到它，不写 errorMsg。
             return builder.status(RuntimeBackgroundTask.STATUS_COMPLETED)
-                    .output(output)
+                    .output(withExitCode(output, exitCode))
                     .build();
         }
         if ("terminated".equals(sessionStatus)) {
@@ -394,15 +390,17 @@ public class EventIngestApplicationService {
                     .errorMsg(StringUtils.defaultIfBlank(syncWarning, "shell session lost"))
                     .build();
         }
-        if (exitCode != null && exitCode != 0) {
-            return builder.status(RuntimeBackgroundTask.STATUS_FAILED)
-                    .output(output)
-                    .errorMsg("shell command exited with code " + exitCode)
-                    .build();
-        }
         return builder.status(RuntimeBackgroundTask.STATUS_COMPLETED)
-                .output(output)
+                .output(withExitCode(output, exitCode))
                 .build();
+    }
+
+    /** 非零退出码附在输出尾部保留给模型；退出码为 0 或缺失时原样返回。 */
+    private static String withExitCode(String output, Integer exitCode) {
+        if (exitCode == null || exitCode == 0) {
+            return output;
+        }
+        return StringUtils.defaultString(output) + "\n[exit_code: " + exitCode + "]";
     }
 
     private static void applyRegistrySettlement(RuntimeBackgroundTaskRegistry registry,

@@ -111,7 +111,7 @@ public class EventIngestApplicationServiceTest {
     }
 
     @Test
-    public void shellNonZeroExitMarksTaskFailed() {
+    public void shellNonZeroExitCompletesTaskWithExitCodeInOutput() {
         String parentSessionId = "sess-shell-parent-2";
         String taskId = "sh_shell_task_2";
         EventIngestApplicationService service = newService();
@@ -141,8 +141,10 @@ public class EventIngestApplicationServiceTest {
         RuntimeBackgroundTask settled = SessionBackgroundTaskHub.getOrCreate(
                 parentSessionId, "req-parent-2", taskPort).get(taskId).orElse(null);
         Assert.assertNotNull(settled);
-        Assert.assertEquals(RuntimeBackgroundTask.STATUS_FAILED, settled.getStatus());
-        Assert.assertEquals("boom", settled.getOutput());
+        // 非零退出码是业务结果：完成结算、无 errorMsg、退出码附输出尾部。
+        Assert.assertEquals(RuntimeBackgroundTask.STATUS_COMPLETED, settled.getStatus());
+        Assert.assertNull(settled.getErrorMsg());
+        Assert.assertEquals("boom\n[exit_code: 2]", settled.getOutput());
     }
 
     @Test
@@ -175,7 +177,7 @@ public class EventIngestApplicationServiceTest {
     }
 
     @Test
-    public void ttyCommandCompletionWithNonZeroExitMarksFailed() {
+    public void ttyCommandCompletionWithNonZeroExitCompletes() {
         String parentSessionId = "sess-shell-parent-tty-2";
         String taskId = "sh_tty_task_2";
         EventIngestApplicationService service = newService();
@@ -198,8 +200,9 @@ public class EventIngestApplicationServiceTest {
         RuntimeBackgroundTask settled = SessionBackgroundTaskHub.getOrCreate(
                 parentSessionId, "req-tty-2", taskPort).get(taskId).orElse(null);
         Assert.assertNotNull(settled);
-        Assert.assertEquals(RuntimeBackgroundTask.STATUS_FAILED, settled.getStatus());
-        Assert.assertTrue(settled.getErrorMsg().contains("code 7"));
+        Assert.assertEquals(RuntimeBackgroundTask.STATUS_COMPLETED, settled.getStatus());
+        Assert.assertNull(settled.getErrorMsg());
+        Assert.assertTrue(settled.getOutput().contains("[exit_code: 7]"));
     }
 
     @Test

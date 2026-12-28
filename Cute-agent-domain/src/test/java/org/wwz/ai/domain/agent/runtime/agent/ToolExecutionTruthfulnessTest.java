@@ -266,6 +266,60 @@ public class ToolExecutionTruthfulnessTest {
     }
 
     @Test
+    public void shellNonZeroExitIsBusinessResultNotToolFailure() {
+        // 断言失败 / grep 无命中：退出码 1 是业务结果，账本记成功。
+        ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
+                null, "exec_command", ToolResultPayload.fromData(Map.of(
+                        "tool", "exec_command",
+                        "ok", Boolean.TRUE,
+                        "status", "exited",
+                        "exit_code", 1,
+                        "output", "1 failed, 9 passed")));
+        Assert.assertNotEquals(Boolean.TRUE, normalized.getFailed());
+        Assert.assertNull(normalized.getErrorMsg());
+        Assert.assertTrue(normalized.getModelContent().text().contains("exit_code: 1"));
+
+        // 历史行 ok=false + 已知退出码同样不升级失败；输出里的失败文案是数据。
+        ToolResultPayload legacy = ToolExecutionPipeline.normalizeToolResultPayload(
+                null, "write_stdin", ToolResultPayload.fromData(Map.of(
+                        "tool", "write_stdin",
+                        "ok", Boolean.FALSE,
+                        "status", "idle",
+                        "command_status", "done",
+                        "command_exit_code", 1,
+                        "output", "connection failed, HTTP 403 Forbidden")));
+        Assert.assertNotEquals(Boolean.TRUE, legacy.getFailed());
+        Assert.assertNull(legacy.getErrorMsg());
+    }
+
+    @Test
+    public void shellChannelFailuresStillFail() {
+        // 超时被杀、退出码未知、会话丢失、同步失败仍是工具失败。
+        assertShellFailed(Map.of(
+                "tool", "exec_command", "ok", Boolean.FALSE, "status", "exited",
+                "exit_code", -1, "timed_out", true, "output", ""));
+        assertShellFailed(Map.of(
+                "tool", "exec_command", "ok", Boolean.FALSE, "status", "exited",
+                "command_status", "unknown", "output", "killed"));
+        assertShellFailed(Map.of(
+                "tool", "write_stdin", "ok", Boolean.FALSE, "status", "lost",
+                "output", ""));
+        assertShellFailed(Map.of(
+                "tool", "exec_command", "ok", Boolean.FALSE, "status", "exited",
+                "exit_code", 0, "sync_warning", "workspace sync failed",
+                "output", "done"));
+    }
+
+    private static void assertShellFailed(Map<String, Object> data) {
+        ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
+                null, String.valueOf(data.get("tool")),
+                ToolResultPayload.fromData(data));
+        Assert.assertEquals(Boolean.TRUE, normalized.getFailed());
+        Assert.assertNotNull(normalized.getErrorMsg());
+        Assert.assertFalse(normalized.getErrorMsg().contains("ok=false"));
+    }
+
+    @Test
     public void bashFailureSummaryIncludesStderr() {
         Map<String, Object> data = Map.of(
                 "ok", Boolean.FALSE,

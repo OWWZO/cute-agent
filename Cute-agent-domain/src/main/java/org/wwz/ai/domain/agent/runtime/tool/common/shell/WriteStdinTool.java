@@ -194,15 +194,24 @@ public class WriteStdinTool implements BaseTool {
             registry.stop(sessionId);
         } else if ("lost".equals(result.getStatus())) {
             registry.fail(sessionId, "shell session lost");
+        } else if (result.isTimedOut()) {
+            registry.fail(sessionId, "shell command timed out");
         } else {
             Integer exitCode = result.getExitCode() != null
                     ? result.getExitCode() : result.getCommandExitCode();
-            if (exitCode != null && exitCode != 0) {
-                registry.fail(sessionId, "shell command exited with code " + exitCode);
+            if (exitCode == null) {
+                // 退出码未知 = 结果不可知，不能按完成结算。
+                registry.fail(sessionId, "shell command exit code missing");
             } else {
+                // 非零退出码是命令的业务结果：后台任务按完成结算，
+                // 退出码附在输出尾部，模型通知里仍能看到它。
+                String content = StringUtils.defaultString(result.getOutput());
+                if (exitCode != 0) {
+                    content = content + "\n[exit_code: " + exitCode + "]";
+                }
                 registry.complete(sessionId, SubAgentResult.builder()
                         .status(SubAgentResult.STATUS_COMPLETED)
-                        .content(result.getOutput())
+                        .content(content)
                         .build());
             }
         }

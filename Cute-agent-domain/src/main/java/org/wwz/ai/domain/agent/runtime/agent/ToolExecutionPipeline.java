@@ -761,8 +761,8 @@ final class ToolExecutionPipeline {
     }
 
     static String toolFailureSignal(String toolName, Object data, String rawText) {
-        if (isShellSessionInProgress(toolName, data)) {
-            return null;
+        if (isShellTool(toolName)) {
+            return shellFailureSignal(data);
         }
         if (isWebSearchTool(toolName) || isWebFetchTool(toolName)) {
             return topLevelFailureSignal(data, rawText);
@@ -770,24 +770,62 @@ final class ToolExecutionPipeline {
         return toolFailureSignal(data, rawText, true);
     }
 
-    private static boolean isShellSessionInProgress(String toolName, Object data) {
-        if (!"exec_command".equalsIgnoreCase(toolName)
-                && !"write_stdin".equalsIgnoreCase(toolName)) {
-            return false;
-        }
+    private static boolean isShellTool(String toolName) {
+        return "exec_command".equalsIgnoreCase(toolName)
+                || "write_stdin".equalsIgnoreCase(toolName);
+    }
+
+    /**
+     * Shell 工具名感知判定：非零退出码是命令的业务结果，不是工具失败。
+     *
+     * <p>{@code ok} 的语义是执行通道成功（见 ShellToolSupport），但历史
+     * 账本行和旧生产者仍可能带 {@code ok=false + exit_code=1}，管线不能
+     * 再把这类行升级成账本失败。命令输出同样是数据：输出里出现
+     * {@code connection failed} / HTTP 403 文案不代表本次调用失败，
+     * 因此只看顶层通道字段，不递归扫描 output。
+     *
+     * <p>通道失败仍判失败：超时、同步失败、lost/terminated、退出码未知，
+     * 以及没有退出码证据的顶层 {@code ok=false}。
+     */
+    private static String shellFailureSignal(Object data) {
         if (!(data instanceof Map<?, ?> map)) {
-            return false;
+            return null;
         }
         String status = map.get("status") == null
-                ? "" : String.valueOf(map.get("status")).toLowerCase();
+                ? "" : String.valueOf(map.get("status")).toLowerCase(Locale.ROOT);
         String commandStatus = map.get("command_status") == null
-                ? "" : String.valueOf(map.get("command_status")).toLowerCase();
-        return switch (status) {
-            case "starting", "running", "running_command", "queued", "syncing", "exiting" -> true;
-            case "idle" -> !"done".equals(commandStatus);
+                ? "" : String.valueOf(map.get("command_status")).toLowerCase(Locale.ROOT);
+        if (Boolean.TRUE.equals(map.get("timed_out"))) {
+            return "shell command timed out";
+        }
+        Object syncWarning = map.get("sync_warning");
+        if (syncWarning != null && StringUtils.isNotBlank(String.valueOf(syncWarning))) {
+            return "shell workspace sync failed: " + summarizeFailureDetail(syncWarning);
+        }
+        boolean businessResult = switch (status) {
+            case "starting", "running", "running_command", "queued",
+                    "syncing", "exiting" -> true;
+            case "idle" -> !"done".equals(commandStatus)
+                    || map.get("command_exit_code") != null;
+            case "exited" -> map.get("exit_code") != null;
             default -> false;
         };
+        if (businessResult) {
+            return null;
+        }
+        if ("lost".equals(status) || "terminated".equals(status)) {
+            return "shell session " + status;
+        }
+        if ("exited".equals(status)
+                || ("idle".equals(status) && "done".equals(commandStatus))) {
+            return "shell command exit code missing";
+        }
+        if (Boolean.FALSE.equals(map.get("ok"))) {
+            return failureSummary(map, "tool result ok=false");
+        }
+        return null;
     }
+
 
     /**
      * WebSearch 的 hits 和 WebFetch 的正文/metadata 都是工具数据，不是本次调用状态。
