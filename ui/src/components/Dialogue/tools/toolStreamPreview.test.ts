@@ -82,6 +82,35 @@ describe("toolStreamPreview", () => {
       "生成参数…"
     );
   });
+  it("chip 后端计数：窗口正文冻结时行数仍长到 2000", () => {
+    // 头+尾窗口解出的正文只有头尾两段，行数远小于真实值；
+    // 后端 inputLineCount 是未截断口径，必须压过窗口行数。
+    const windowBody = "same line\n...[truncated]same line";
+    expect(
+      resolveToolStreamChipMetric("workspace_write", "x".repeat(4096), windowBody, {
+        inputLength: 24038,
+        inputBodyLength: 20000,
+        inputLineCount: 2000,
+      })
+    ).toEqual({ kind: "lines", value: 2000 });
+    // 单行正文报字数时认后端正文长，不被窗口长度封顶。
+    expect(
+      resolveToolStreamChipMetric("bash", "x".repeat(4096), "echo hi", {
+        inputLength: 9000,
+        inputBodyLength: 8000,
+        inputLineCount: 1,
+      })
+    ).toEqual({ kind: "chars", value: 8000 });
+    // 正文还没抽到时按未截断参数总长报字，不按窗口长。
+    expect(
+      resolveToolStreamChipMetric("write", "x".repeat(4096), "", {
+        inputLength: 24038,
+        inputBodyLength: 0,
+        inputLineCount: 0,
+      })
+    ).toEqual({ kind: "chars", value: 24038 });
+  });
+
   it("chip 计数只增不减：同单位钳制，换单位重置", () => {
     const at128 = { kind: "lines", value: 128 } as const;
     expect(

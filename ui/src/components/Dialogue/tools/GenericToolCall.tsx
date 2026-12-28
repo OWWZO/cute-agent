@@ -77,7 +77,7 @@ export const GenericToolCall = memo(function GenericToolCall({
   // chip 数它、展开预览也喂它，不再把转义 JSON 原文摊给用户。
   const streamBody = showArgStream ? resolveToolStreamBody(name, arg) : "";
   const chipMetric = showArgStream
-    ? resolveToolStreamChipMetric(name, arg, streamBody)
+    ? resolveToolStreamChipMetric(name, arg, streamBody, model)
     : undefined;
 
   const hasOutput = output.length > 0;
@@ -145,7 +145,7 @@ export const GenericToolCall = memo(function GenericToolCall({
         text={streamBody || arg}
         textIsDecodedBody={Boolean(streamBody)}
         streaming={argStreaming}
-        truncated={model.truncated}
+        truncated={model.inputTruncated}
         testId="generic-tool-arg-stream"
       />
     );

@@ -147,6 +147,13 @@ export function countToolStreamBodyLines(body: string): number {
   }
   return lines.length;
 }
+/** 后端未截断计数：窗口文本（头+尾）冻结后，chip 靠它们继续增长。 */
+export type ToolStreamBackendMetric = {
+  inputLength?: number;
+  inputBodyLength?: number;
+  inputLineCount?: number;
+};
+
 /**
  * streaming 时 chip 的计数口径（人话进度，不报 KB / chars）：
  * - 已解码出正文且是多行内容（或 write/edit/code 这类正文型工具）→ 已生成 N 行；
@@ -157,17 +164,25 @@ export function countToolStreamBodyLines(body: string): number {
 export function resolveToolStreamChipMetric(
   name: string,
   arg: string,
-  body: string
+  body: string,
+  backend?: ToolStreamBackendMetric
 ): ToolStreamChipMetric {
-  if (body) {
-    const lines = countToolStreamBodyLines(body);
+  const backendLines = backend?.inputLineCount ?? 0;
+  if (body || backendLines > 0) {
+    const lines = Math.max(countToolStreamBodyLines(body), backendLines);
     if (lines > 1 || LINE_FIRST_TOOLS.has(normalizeToolName(name))) {
       return { kind: "lines", value: Math.max(1, lines) };
     }
-    return { kind: "chars", value: body.length };
+    if (body || (backend?.inputBodyLength ?? 0) > 0) {
+      return {
+        kind: "chars",
+        value: Math.max(body.length, backend?.inputBodyLength ?? 0),
+      };
+    }
   }
-  if (arg) {
-    return { kind: "chars", value: arg.length };
+  const argLength = Math.max(arg.length, backend?.inputLength ?? 0);
+  if (argLength > 0) {
+    return { kind: "chars", value: argLength };
   }
   return { kind: "pending", value: 0 };
 }

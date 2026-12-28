@@ -82,7 +82,7 @@ export const ReadToolCall = memo(function ReadToolCall({
         summary={summary}
         text={arg}
         streaming={argStreaming}
-        truncated={model.truncated}
+        truncated={model.inputTruncated}
         testId="read-tool-arg-stream"
       />
     );

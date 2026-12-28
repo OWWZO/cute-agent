@@ -44,7 +44,14 @@ type ToolCardBase = {
   /** 工具卡唯一展示事实。 */
   display: ToolDisplay;
   errorMessage: string;
+  /** 输出截断（output.truncated）。 */
   truncated: boolean;
+  /** 入参窗口截断（inputTruncated），入参流预览的截断提示认这个。 */
+  inputTruncated: boolean;
+  /** 未截断入参计数（后端给）：窗口文本冻结后 chip 靠它们继续增长。 */
+  inputLength?: number;
+  inputBodyLength?: number;
+  inputLineCount?: number;
   argsStreaming: boolean;
   showArgStream: boolean;
   /**
@@ -398,6 +405,10 @@ function baseFromToolCall(
     display,
     errorMessage: text(payload.error?.message),
     truncated: payload.output?.truncated === true,
+    inputTruncated: payload.inputTruncated === true,
+    inputLength: payload.inputLength,
+    inputBodyLength: payload.inputBodyLength,
+    inputLineCount: payload.inputLineCount,
     argsStreaming,
     showArgStream:
       argsStreaming ||
@@ -552,6 +563,7 @@ function fromSubagent(
     display,
     errorMessage: text(payload.errorMsg),
     truncated: false,
+    inputTruncated: false,
     argsStreaming: false,
     showArgStream: false,
     durationMs:
@@ -628,6 +640,7 @@ export function planToolCardModelFromHitl(
     },
     errorMessage: "",
     truncated: false,
+    inputTruncated: false,
     argsStreaming: false,
     showArgStream: false,
     presentation: { kind: "plan" },

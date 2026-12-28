@@ -84,6 +84,7 @@ export function rosterItemToAgentCardModel(
     },
     errorMessage: "",
     truncated: false,
+    inputTruncated: false,
     argsStreaming: false,
     showArgStream: false,
     presentation: {

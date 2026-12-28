@@ -126,7 +126,7 @@ export const EditToolCall = memo(function EditToolCall({
   // 解码正文只算一次：chip 按它数行，展开预览也喂它（不再摊转义 JSON 原文）。
   const streamBody = showArgStream ? resolveToolStreamBody(name, arg) : "";
   const streamChipMetric = showArgStream
-    ? resolveToolStreamChipMetric(name, arg, streamBody)
+    ? resolveToolStreamChipMetric(name, arg, streamBody, model)
     : undefined;
   const chipNode = diffStats ? (
     <ToolDiffCount
@@ -192,7 +192,7 @@ export const EditToolCall = memo(function EditToolCall({
         text={streamBody || arg}
         textIsDecodedBody={Boolean(streamBody)}
         streaming={argStreaming}
-        truncated={model.truncated}
+        truncated={model.inputTruncated}
         testId="edit-tool-arg-stream"
       />
     );
