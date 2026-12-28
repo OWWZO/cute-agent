@@ -1,0 +1,117 @@
+---
+title: 会话流协议契约单一真相源
+type: explanation
+status: active
+owner: wwz
+created: 2026-12-28
+last_reviewed: 2026-12-28
+verified_commit: b6932fe61
+scope: conversation stream protocol + command ACK + HITL pending + bootstrap
+source_zread:
+supersedes:
+superseded_by:
+---
+
+# 会话流协议契约单一真相源
+
+## 它解决什么问题
+
+会话流协议此前在 Java DTO 与前端 `rows.ts` / `delta.ts` 各写一份：
+版本常量两边各写 `"3.0"`，帧类型、增量 op、行 kind/status 枚举双份维护，
+字段改名只能靠契约 fixture 事后发现。REST 层命令 ACK、HITL pending、
+bootstrap 三处高频响应是 `Map<String, Object>` 拼装，字段集没有类型约束。
+
+本批借鉴的规则是「一份 schema 派生类型 + 边界运行时校验，未知键剥离
+兼容版本偏斜」，只借规则不抄实现。范围只覆盖 conversation 流协议面
+与上述三处 REST，不做全仓 codegen。
+
+## 当前系统怎么做
+
+### 单源生成
+
+真相源是 Java DTO：`ConversationFrame` / `ConversationDelta` /
+`ConversationSnapshot` / `ConversationSessionState`（case 层）与
+`ConversationRow` / `ConversationRowKind` / `ConversationRowStatus` /
+`ConversationRowPayload`（domain 层）。
+
+`ui/scripts/generate-conversation-protocol.mjs` 做字段级提取，生成
+`ui/src/conversation/protocol/generated.ts`（协议版本、帧类型、增量 op、
+行 kind/status 枚举、各 wire 形状字段清单、wire 类型），生成物进仓。
+
+- 改协议：先改 Java，再跑 `pnpm protocol:generate`，检查生成物 diff。
+- CI 跑 `pnpm protocol:check`：Java 改字段名未重新生成时当场红。
+- 前端手写富类型（`ToolDisplay` 等展示解释）保留在 `rows.ts`，
+  以键子集类型断言对齐生成字段清单；重新生成后没跟上的键会让
+  `tsc` 报错并指出漂移的键名。前端自有键（乐观占位
+  `sourceCommandId` / `provisional`、未知 kind 排障 `unknownKind`、
+  HITL 的 `toolCallId` / `editedPlanContent`）在断言里显式豁免。
+
+不用 OpenAPI / JSON-Schema 工具链的原因：协议面只有一条流，
+引入框架要先给 Java 侧加注解与构建插件，维护成本覆盖不了收益；
+字段级提取已能让改名在校验或 diff 上当场暴露。
+
+### 帧入口运行时校验
+
+`delta.ts` / `snapshot.ts` 用 zod schema 在边界校验帧信封与
+delta op 判别联合，未知键剥离（服务端先行加字段时旧客户端不断流）：
+
+- 未知 op / 未知 frameType：整条丢弃，不猜测。
+- 未知 row kind：仍降级 `systemNotice` 并保留原始 kind（rows normalizer）。
+- 未知 notice kind：保留，载荷按 kind 开放，是唯一不剥离未知键的载荷。
+- 信封字段缺失或类型不对：回退安全值，不整帧丢弃。
+- 行 payload 与会话状态的深归一化仍由 `rows.ts` normalizer 负责，
+  不与 zod 双份校验；`appendText` 高频帧只过信封与 op 层，
+  实测约 1.0µs/帧（20 万帧 201ms，本地 vitest 环境）。
+- zod 具名导入 tree-shake：命名空间导入实测 min 327KB / gzip 65KB，
+  具名导入 min 74KB / gzip 20KB（esbuild 单独打包估算，
+  非整站构建差值）。
+
+### REST 三处类型化
+
+- 命令 ACK：入站提交、inject、冲突（409）、注入失败（503）共用
+  `AgentCommandAckRespVO`；命令对账改 `CommandReconcileItemRespVO`。
+  字段裁剪（旧协议不下发 `mode` 等）与 null 省略语义不变；
+  唯一 wire 变化：注入失败时 `activeRequestId` 为 null 不再显式下发。
+- HITL pending：三类 pending 接口与 bootstrap 共用
+  `AskUserPendingRespVO` / `DesktopControlPendingRespVO` /
+  `PlanApprovalPendingRespVO`。应用层 `listPending` 仍返回与 SSE
+  观察载荷共用的 Map 投影，REST 出口经 `HitlPendingRespMapper`
+  收口：未知键剥离、null 省略。`questions` 是工具自有问题结构，
+  在 DTO 内原样承载。
+- bootstrap：`ConversationSessionBootstrapRespVO` 的三类 pending 与
+  `sessionTasks`（`SessionTasksRespVO`）全部类型化；空 Todo 下发
+  空 `tasks` 与零计数（此前下发空对象 `{}`）。
+
+## 剩余 Map 响应登记（本批不清理）
+
+截至本批，`Cute-agent-trigger` 主代码仍有 51 个文件含
+`Map<String, Object>`（含请求体解析、内部 RPC、自由 JSON 承载，
+不全是响应拼装）。按区域登记，后续批次按高频优先逐个收口：
+
+| 区域 | 代表文件 | 说明 |
+|---|---|---|
+| HITL 决策类 | `AgentAskUserController`、`AgentPlanApprovalController`、`AgentDesktopControlController` | answer / approve / complete / cancel 等决策响应仍为 Map，pending 已类型化 |
+| 运行控制 | `AgentRunController`（stop / stop-child）、`AgentSessionInboxController`、`AgentTaskReviewController` | inject 已类型化，stop 类未动 |
+| 诊断与能力 | `AgentConversationDiagnosticsController`、`AgentDiagnosticsOverviewController`、`AgentSessionCapabilityController`、`CuteUiRepairController` | 诊断面自由结构多，优先级低 |
+| 热点后台 | `hotspot/admin/*Controller`（8 个）、`hotspot/ingest`、`hotspot/feedback`、`hotspot/site` | 后台 CRUD 响应，量大但低频 |
+| 浏览器中继 | `browser/*`、`browser/bsk/*` | RPC 帧与中继载荷本身是自由 JSON，多为合理保留 |
+| 目录与管理 | `catalog/*`、`admin/*`、`dataagent/*`、`events/*` | 含内部事件与 Webhook 入口 |
+| 自由 JSON 承载 | `AgentStreamResponseVO`、`SqlExecutionResultResponseVO`、`DataQueryResultResponseVO`、`AskUserPendingRespVO.questions` | 工具自有结构，原样承载是设计选择 |
+
+复查命令：`git grep -c 'Map<String, Object>' -- 'Cute-agent-trigger/src/main/java/*'`。
+
+## 关键不变量
+
+- 审批不插话、命令/观察分离、`commandId` 幂等、刷新无占位、
+  增量日志水位续传语义均不因本批改变；`sessionConnection.ts` 未改动。
+- 协议主版本兼容规则不变：主版本相同才兼容，缺省版本按当前处理。
+
+## 测试保护
+
+- `ui/src/conversation/protocol/generated.test.ts`：生成常量与共享
+  fixture 键对齐。
+- `ui/src/conversation/protocol/frameSchema.test.ts`：zod 边界语义
+  （剥离、丢弃、降级、回退）。
+- `AgentIngressHttpContractTest`：ACK DTO 契约与 Jackson wire 形状。
+- `HitlPendingRespMapperTest`：pending / Todo 映射与未知键剥离。
+- CI：`pnpm protocol:check` 在前端 job 阻塞。
