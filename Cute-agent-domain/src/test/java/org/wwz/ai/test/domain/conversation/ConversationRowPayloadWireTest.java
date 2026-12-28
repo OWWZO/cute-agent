@@ -71,6 +71,10 @@ public class ConversationRowPayloadWireTest {
         payload.put("toolName", "read_file");
         payload.put("status", "inputStreaming");
         payload.put("inputText", "{\"path\":\"a.txt\"");
+        payload.put("inputTruncated", true);
+        payload.put("inputLength", 24038);
+        payload.put("inputBodyLength", 20000);
+        payload.put("inputLineCount", 2000);
         payload.put("input", Map.of("path", "a.txt"));
         payload.put("output", Map.of(
                 "text", "done",
@@ -90,6 +94,10 @@ public class ConversationRowPayloadWireTest {
         Assert.assertEquals("read_file", wire.get("toolName"));
         Assert.assertEquals("inputStreaming", wire.get("status"));
         Assert.assertEquals("{\"path\":\"a.txt\"", wire.get("inputText"));
+        Assert.assertEquals(Boolean.TRUE, wire.get("inputTruncated"));
+        Assert.assertEquals(24038, ((Number) wire.get("inputLength")).intValue());
+        Assert.assertEquals(20000, ((Number) wire.get("inputBodyLength")).intValue());
+        Assert.assertEquals(2000, ((Number) wire.get("inputLineCount")).intValue());
         Assert.assertFalse(wire.containsKey("messageType"));
         Assert.assertFalse(wire.containsKey("stage"));
         Assert.assertFalse(wire.containsKey("argumentsText"));

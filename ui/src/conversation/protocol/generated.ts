@@ -267,6 +267,10 @@ export const CONVERSATION_WIRE_FIELDS = {
       "toolName",
       "status",
       "inputText",
+      "inputTruncated",
+      "inputLength",
+      "inputBodyLength",
+      "inputLineCount",
       "input",
       "output",
       "error",
@@ -405,6 +409,10 @@ export type WireToolCallPayload = {
   toolName?: string | null;
   status?: string | null;
   inputText?: string | null;
+  inputTruncated?: boolean | null;
+  inputLength?: number | null;
+  inputBodyLength?: number | null;
+  inputLineCount?: number | null;
   input?: unknown | null;
   output?: WireToolCallOutput | null;
   error?: WireToolCallError | null;

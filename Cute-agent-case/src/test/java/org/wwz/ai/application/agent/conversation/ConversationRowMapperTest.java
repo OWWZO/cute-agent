@@ -556,6 +556,49 @@ public class ConversationRowMapperTest {
     }
 
     @Test
+    public void streamingArgumentCountsAndTruncationReachRowPayload() {
+        Map<String, Object> delta = resultMap("tool_call_delta", null);
+        delta.put("toolName", "workspace_write");
+        delta.put("toolCallId", "call-big");
+        delta.put("streamToolKey", "stream:call-big");
+        delta.put("argumentsRaw", "{\"file_path\":\"big.ts\",\"content\":\"same line\\n...[truncated]same line\\n");
+        delta.put("argsStreaming", true);
+        delta.put("truncated", true);
+        delta.put("argumentsLength", 24038);
+        delta.put("argumentsBodyLength", 20000);
+        delta.put("argumentsLineCount", 2000);
+
+        ConversationRow row = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_RUNNING),
+                List.of(item("tool:call-big", "TOOL_CALL", "RUNNING", delta, null))
+        ).get(0);
+
+        Assert.assertEquals("inputStreaming", row.getPayload().get("status"));
+        Assert.assertEquals(Boolean.TRUE, row.getPayload().get("inputTruncated"));
+        Assert.assertEquals(24038, row.getPayload().get("inputLength"));
+        Assert.assertEquals(20000, row.getPayload().get("inputBodyLength"));
+        Assert.assertEquals(2000, row.getPayload().get("inputLineCount"));
+    }
+
+    @Test
+    public void outputTruncationDoesNotBecomeInputTruncation() {
+        Map<String, Object> result = resultMap("tool_result", null);
+        result.put("toolName", "workspace_read");
+        result.put("toolCallId", "call-read");
+        result.put("truncated", true);
+
+        ConversationRow row = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(item("tool:call-read", "TOOL_CALL", "COMPLETED", result, null))
+        ).get(0);
+
+        Assert.assertFalse(row.getPayload().containsKey("inputTruncated"));
+        Assert.assertFalse(row.getPayload().containsKey("inputLength"));
+    }
+
+    @Test
     public void runningDeepSearchToolRowCarriesExtendStage() {
         Map<String, Object> task = resultMap("tool_call", null);
         task.put("toolName", "deep_search");

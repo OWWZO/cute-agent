@@ -647,6 +647,19 @@ public final class ConversationRowMapper {
                 putIfPresent(payload, "inputText", firstText(
                         argsRaw,
                         inputValue == null ? null : JSON.toJSONString(inputValue)));
+                // 入参窗口截断标记与未截断计数抄进行 payload，前端计数靠它们
+                // 在窗口冻结后继续增长。只认带 argumentsLength 的入参帧：
+                // 工具结果里同名的 truncated 是输出截断，不能串到入参上。
+                Object argumentsLength = firstValueFrom(toolViews, "argumentsLength");
+                if (argumentsLength != null || argsStreaming) {
+                    putIfPresent(payload, "inputTruncated",
+                            firstValueFrom(toolViews, "truncated"));
+                }
+                putIfPresent(payload, "inputLength", argumentsLength);
+                putIfPresent(payload, "inputBodyLength",
+                        firstValueFrom(toolViews, "argumentsBodyLength"));
+                putIfPresent(payload, "inputLineCount",
+                        firstValueFrom(toolViews, "argumentsLineCount"));
                 putIfPresent(payload, "input", inputValue);
                 Map<String, Object> output = new LinkedHashMap<>();
                 output.put("text", StringUtils.defaultString(projection.text()));

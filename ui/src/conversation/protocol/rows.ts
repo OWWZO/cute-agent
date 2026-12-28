@@ -524,8 +524,16 @@ export type ToolCallPayload = {
   streamToolKey?: string;
   toolName?: string;
   status?: ToolCallStatus;
-  /** 流式参数原文；终态后再写完整 `input`。 */
+  /** 流式参数原文（头+尾窗口）；终态后再写完整 `input`。 */
   inputText?: string;
+  /** 入参窗口是否截断了中间部分（与 output.truncated 不是一回事）。 */
+  inputTruncated?: boolean;
+  /** 未截断的原始参数长度；窗口冻结后计数靠它继续增长。 */
+  inputLength?: number;
+  /** 后端已解码正文长度。 */
+  inputBodyLength?: number;
+  /** 后端已解码正文行数。 */
+  inputLineCount?: number;
   input?: unknown;
   output?: {
     text?: string;
@@ -1769,6 +1777,10 @@ function normalizeRowPayload<K extends ConversationRowKind>(
         toolName: optionalString(source.toolName),
         status: optionalString(source.status) as ToolCallStatus | undefined,
         inputText: optionalString(source.inputText),
+        inputTruncated: optionalBoolean(source.inputTruncated),
+        inputLength: optionalNumber(source.inputLength),
+        inputBodyLength: optionalNumber(source.inputBodyLength),
+        inputLineCount: optionalNumber(source.inputLineCount),
         input: source.input,
         output: normalizeToolCallOutput(source.output),
         error: normalizeToolCallError(source.error),
