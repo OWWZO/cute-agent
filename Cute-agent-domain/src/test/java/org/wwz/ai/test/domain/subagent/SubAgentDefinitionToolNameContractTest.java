@@ -6,7 +6,6 @@ import org.wwz.ai.domain.agent.runtime.subagent.SubAgentDefinition;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentToolFilter;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
-import org.wwz.ai.domain.agent.runtime.tool.common.canvas.CanvasToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillsSearchTool;
 
@@ -34,7 +33,7 @@ public class SubAgentDefinitionToolNameContractTest {
             "report_agent", Set.of(
                     "workspace_read", "workspace_list", "workspace_glob", "workspace_grep",
                     "workspace_write", "workspace_edit", "skill_view", "skills_search",
-                    "todo_write", "canvas_publish"),
+                    "todo_write"),
             "deep-search", Set.of(
                     "workspace_read", "workspace_list", "workspace_glob", "workspace_grep",
                     "workspace_write", "workspace_edit", "deep_search", "web_fetch", "web_search",
@@ -80,10 +79,12 @@ public class SubAgentDefinitionToolNameContractTest {
     }
 
     @Test
-    public void canvasToolsMustReachTheReportAgent() {
+    public void canvasPublishMustNotReachTheReportAgent() {
+        // canvas_publish 已从模型工具表摘除：即使工具池里残留同名工具，
+        // report_agent 的 allowed_tools 也不再包含它，模型看不到。
         ToolCollection child = SubAgentToolFilter.filter(toolPool(), definition("report_agent"));
 
-        Assert.assertTrue(child.getToolMap().containsKey(CanvasToolNames.CANVAS_PUBLISH));
+        Assert.assertFalse(child.getToolMap().containsKey("canvas_publish"));
     }
 
     @Test
@@ -119,7 +120,7 @@ public class SubAgentDefinitionToolNameContractTest {
         Map<String, BaseTool> tools = new LinkedHashMap<>();
         tools.put(ToolNameAliases.SKILL_VIEW, new StubTool(ToolNameAliases.SKILL_VIEW));
         tools.put(SkillsSearchTool.NAME, new StubTool(SkillsSearchTool.NAME));
-        tools.put(CanvasToolNames.CANVAS_PUBLISH, new StubTool(CanvasToolNames.CANVAS_PUBLISH));
+        tools.put("canvas_publish", new StubTool("canvas_publish"));
         tools.put("workspace_read", new StubTool("workspace_read"));
         tools.put("workspace_list", new StubTool("workspace_list"));
         tools.put("workspace_glob", new StubTool("workspace_glob"));

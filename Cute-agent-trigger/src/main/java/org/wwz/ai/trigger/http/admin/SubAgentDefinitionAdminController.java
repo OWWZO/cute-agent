@@ -89,9 +89,7 @@ public class SubAgentDefinitionAdminController {
                 "exit_plan_mode",
                 "ask_user_question",
                 // 保留的图片识别能力
-                "image_ocr",
-                // canvas
-                "canvas_publish"
+                "image_ocr"
         ));
     }
 

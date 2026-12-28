@@ -581,6 +581,30 @@ public class AgentToolCollectionFactoryTest {
     }
 
     @Test
+    public void canvasPublishIsNeverRegisteredEvenWhenConfigured() {
+        // canvas_publish 已摘除：配置残留 canvas/canvas_publish 也不装配，
+        // 模型工具表里看不到；实现类保留只为历史回放。
+        CuteConfig cuteConfig = buildCuteConfig();
+        cuteConfig.setMultiAgentToolList(
+                "{\"default\":\"code_execution,canvas,canvas_publish,html_canvas\"}");
+        McpToolExecutor mcpToolExecutor = Mockito.mock(McpToolExecutor.class);
+        Mockito.when(mcpToolExecutor.discoverConfiguredTools()).thenReturn(List.of());
+        AgentToolCollectionFactory factory = newFactory(
+                cuteConfig,
+                mcpToolExecutor,
+                Mockito.mock(DefaultSkillRegistry.class),
+                SkillRuntimeOptions.builder().enabled(false).build(),
+                disabledWorkspaceService(),
+                disabledWorkspaceOptions()
+        );
+
+        ToolCollection toolCollection = factory.buildForReact(
+                buildAgentContext(), buildAgentExecutionCommand("html"));
+
+        Assert.assertFalse(toolCollection.getToolMap().containsKey("canvas_publish"));
+    }
+
+    @Test
     public void evalProfileToolListExcludesWebTools() throws Exception {
         String yaml = new String(new ClassPathResource("application-eval.yml").getInputStream().readAllBytes(),
                 StandardCharsets.UTF_8);

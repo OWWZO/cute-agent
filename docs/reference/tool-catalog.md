@@ -50,7 +50,7 @@ superseded_by:
 
 稳定工具清单来自 `application.yml`、`application-prod.yml`、配置类和环境变量；`application-dev.yml` 本地可能存在但未跟踪，不作为稳定证据源：
 
-`agent, todo_write, task_stop, agent_list, send_message, enter_plan_mode, exit_plan_mode, ask_user_question, tool_search, tool_describe, tool_call, list_mcp_resources, list_mcp_resource_templates, read_mcp_resource, workspace_read, workspace_list, workspace_glob, workspace_grep, workspace_write, workspace_edit, code_mode, skill_view, skills_search, memory, session_search, image_ocr, canvas_publish, get_ui_components`
+`agent, todo_write, task_stop, agent_list, send_message, enter_plan_mode, exit_plan_mode, ask_user_question, tool_search, tool_describe, tool_call, list_mcp_resources, list_mcp_resource_templates, read_mcp_resource, workspace_read, workspace_list, workspace_glob, workspace_grep, workspace_write, workspace_edit, code_mode, skill_view, skills_search, memory, session_search, image_ocr, get_ui_components`
 
 ## 工具族
 
@@ -270,7 +270,7 @@ Java 负责只读 SQL 校验、JDBC 执行、CSV 落盘与 artifact 登记。`ru
 | 工具/族 | 代码入口 | 作用 |
 |---|---|---|
 | `get_ui_components` | `common/openui/GetUiComponentsTool.java` | 无参返回组件索引；`names` / `query` / `category` 取完整定义 |
-| `canvas_publish` | `common/canvas/CanvasPublishTool.java` | 发布 HTML 预览 |
+| `canvas_publish`（已摘除） | `common/canvas/CanvasPublishTool.java` | 已从模型工具表摘除、不再注册；实现与投影保留供历史回放 |
 | OpenUI names | `common/openui/OpenUiToolNames.java` | 工具名常量 |
 
 ## 修改检查清单

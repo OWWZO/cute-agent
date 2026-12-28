@@ -40,7 +40,7 @@ final class MaximalToolCollectionFixture {
         CuteConfig cuteConfig = new CuteConfig();
         cuteConfig.setMcpToolSearchMode("standard");
         cuteConfig.setMultiAgentToolList("{\"default\":\"search,web_fetch,web_search,code_execution,"
-                + "image_ocr,canvas,list_data_sources,recall_schema,get_model_schema,run_sql,openui\"}");
+                + "image_ocr,list_data_sources,recall_schema,get_model_schema,run_sql,openui\"}");
 
         McpToolExecutor mcpToolExecutor = Mockito.mock(McpToolExecutor.class);
         Mockito.when(mcpToolExecutor.discoverConfiguredTools()).thenReturn(List.of());

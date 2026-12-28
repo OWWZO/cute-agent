@@ -36,7 +36,6 @@ import org.wwz.ai.domain.agent.runtime.tool.common.ImageGenerationTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.cuteui.GetUiComponentsTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.cuteui.CuteUiToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.common.docread.ImageOcrTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.canvas.CanvasPublishTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.MemoryTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.SessionSearchTool;
 import org.wwz.ai.domain.agent.runtime.tool.cli.HostCliTool;
@@ -224,17 +223,15 @@ public class AgentToolCollectionFactory {
             // `task.tool_list` 层级与 @Value 不一致（历史上一直没生效），所以新增能力要同时改这里，
             // 只改 yml 是无效的。
             List<String> agentToolList = parseToolNames(cuteConfig.getMultiAgentToolListMap()
-                            .getOrDefault("default", "search,web_fetch,web_search,code_execution,image_ocr,canvas,image_generation,list_data_sources,recall_schema,get_model_schema,run_sql,openui")
+                            .getOrDefault("default", "search,web_fetch,web_search,code_execution,image_ocr,image_generation,list_data_sources,recall_schema,get_model_schema,run_sql,openui")
                     );
 
             if (agentToolList.contains("image_ocr")) {
                 registerDocReadTools(toolCollection);
             }
-            // canvas：把 workspace 里的 HTML 发布成可预览链接。它不产出界面 DSL，与 genui 树无关，保持可用。
-            if (matchesAny(agentToolList, "canvas", "canvas_publish", "html_canvas")) {
-                CanvasPublishTool canvasPublishTool = new CanvasPublishTool();
-                toolCollection.addTool(canvasPublishTool);
-            }
+            // canvas_publish 已从模型工具表摘除：不再注册，配置里残留
+            // canvas/canvas_publish/html_canvas 也不装配。实现类与投影器保留，
+            // 只为历史会话回放（结构化输出表 + html 事件合并）兼容。
             // openui-lang 扩展组件目录：界面通道唯一入口（旧 genui 树已整体下线）。
             if (matchesAny(agentToolList, "openui", CuteUiToolNames.GET_UI_COMPONENTS)) {
                 GetUiComponentsTool getUiComponentsTool = new GetUiComponentsTool();

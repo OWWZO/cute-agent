@@ -1,7 +1,7 @@
 ---
 title: Canvas 画布发布契约
 type: reference
-status: active
+status: retired-replay-only
 owner: wwz
 created: 2026-11-29
 last_reviewed: 2026-11-29
@@ -13,6 +13,8 @@ superseded_by:
 ---
 
 # Canvas 画布发布契约
+
+> 2026-12-28 起 `canvas_publish` 已从模型工具表摘除、不再注册，模型看不到该工具；本文保留为历史回放契约（结构化输出表、投影器与前端 html 事件合并仍兼容旧会话）。
 
 ## 它解决什么问题
 
