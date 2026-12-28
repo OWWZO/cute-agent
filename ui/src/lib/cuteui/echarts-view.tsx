@@ -16,29 +16,40 @@ export interface EChartsClickParams {
   chartHeight?: number;
 }
 
-const FALLBACK_PALETTE = ['#0071e3', '#34c759', '#ff9500', '#af52de', '#ff2d55', '#5ac8fa'];
+const CHART_TOKEN_NAMES = [
+  '--iui-chart-1',
+  '--iui-chart-2',
+  '--iui-chart-3',
+  '--iui-chart-4',
+  '--iui-chart-5',
+  '--iui-chart-6',
+] as const;
 
 /** 图表配色读主题 CSS 变量，canvas 里 var() 不解析，必须先取计算值。 */
 export function chartPalette(): string[] {
-  if (typeof document === 'undefined') return FALLBACK_PALETTE;
+  if (typeof document === 'undefined') return [];
   const styles = getComputedStyle(document.documentElement);
-  return FALLBACK_PALETTE.map((fallback, index) => {
-    const value = styles.getPropertyValue(`--iui-chart-${index + 1}`).trim();
-    return value || fallback;
-  });
+  return CHART_TOKEN_NAMES.map((name) =>
+    styles.getPropertyValue(name).trim(),
+  ).filter(Boolean);
 }
 
 export function chartInk(): { text: string; muted: string; grid: string } {
   if (typeof document === 'undefined') {
-    return { text: '#1d1d1f', muted: '#6e6e73', grid: 'rgba(0,0,0,0.08)' };
+    return { text: '', muted: '', grid: '' };
   }
   const styles = getComputedStyle(document.documentElement);
-  const pick = (name: string, fallback: string) =>
-    styles.getPropertyValue(name).trim() || fallback;
+  const pick = (...names: string[]) => {
+    for (const name of names) {
+      const value = styles.getPropertyValue(name).trim();
+      if (value) return value;
+    }
+    return '';
+  };
   return {
-    text: pick('--iui-ink', '#1d1d1f'),
-    muted: pick('--iui-ink-2', '#6e6e73'),
-    grid: pick('--iui-border', 'rgba(0,0,0,0.08)'),
+    text: pick('--iui-ink', '--apple-label'),
+    muted: pick('--apple-label-2', '--iui-muted'),
+    grid: pick('--iui-border', '--apple-separator'),
   };
 }
 

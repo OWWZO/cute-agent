@@ -485,7 +485,7 @@ const MetricCard = defineComponent({
     const trend = props.trend ? (
       <span
         style={{
-          color: props.trend.direction === 'up' ? '#248a3d' : '#d70015',
+          color: props.trend.direction === 'up' ? 'var(--apple-success-text)' : 'var(--iui-danger)',
           fontSize: 12.5,
           fontWeight: 600,
         }}
@@ -502,7 +502,7 @@ const MetricCard = defineComponent({
           </span>
           {trend}
           {props.subtext ? (
-            <span style={{ color: 'var(--iui-ink-2, #6e6e73)', fontSize: 12.5 }}>
+            <span style={{ color: 'var(--apple-label-2)', fontSize: 12.5 }}>
               {props.subtext}
             </span>
           ) : null}
@@ -520,7 +520,7 @@ const MetricCard = defineComponent({
             {props.previousValue ? (
               <span
                 style={{
-                  color: 'var(--iui-ink-2, #6e6e73)',
+                  color: 'var(--apple-label-2)',
                   fontSize: 15,
                   textDecoration: 'line-through',
                 }}
@@ -531,7 +531,7 @@ const MetricCard = defineComponent({
             {trend}
           </span>
           {props.subtext ? (
-            <span style={{ color: 'var(--iui-ink-2, #6e6e73)', fontSize: 12.5 }}>
+            <span style={{ color: 'var(--apple-label-2)', fontSize: 12.5 }}>
               {props.subtext}
             </span>
           ) : null}

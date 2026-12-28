@@ -478,13 +478,13 @@
 }
 
 .cute-ui-block {
-  animation: cute-ui-block-in 360ms var(--ease-out) both;
+  animation: cute-ui-block-in var(--duration-modal) var(--ease-out) both;
 }
 
 /* 流式新节点入场：平移 + 渐变 + 轻缩放，错峰序号封顶（见 ViewTree），总时长有界。 */
 .cute-node-enter {
-  animation: cute-node-in 360ms var(--ease-out) backwards;
-  animation-delay: calc(var(--cute-enter-index, 0) * 36ms);
+  animation: cute-node-in var(--duration-modal) var(--ease-out) backwards;
+  animation-delay: calc(var(--cute-enter-index, 0) * var(--stagger-step) * 1.285);
 }
 
 @keyframes cute-ui-block-in {
@@ -1542,22 +1542,22 @@
   }
 }
 
-.iui-text-muted { color: var(--iui-ink-2, #6e6e73); }
+.iui-text-muted { color: var(--apple-label-2); }
 
-.cute-code-block { border: 1px solid var(--iui-border, rgba(0,0,0,0.1)); border-radius: 12px; overflow: hidden; background: var(--iui-surface-2, #f5f5f7); }
-.cute-code-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; font-size: 12px; color: var(--iui-ink-2, #6e6e73); border-bottom: 1px solid var(--iui-border, rgba(0,0,0,0.08)); }
+.cute-code-block { border: 1px solid var(--iui-border, rgba(0,0,0,0.1)); border-radius: 12px; overflow: hidden; background: var(--apple-bg-grouped); }
+.cute-code-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; font-size: 12px; color: var(--apple-label-2); border-bottom: 1px solid var(--iui-border, rgba(0,0,0,0.08)); }
 .cute-code-head button { display: inline-flex; align-items: center; gap: 4px; border: none; background: none; cursor: pointer; color: inherit; font-size: 12px; padding: 2px 6px; border-radius: 6px; }
 .cute-code-head button:hover { background: rgba(0,0,0,0.05); }
 .cute-code-block pre { margin: 0; padding: 12px 14px; overflow-x: auto; font-size: 12.5px; line-height: 1.55; }
 .cute-code-block code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-.cute-code-block .token.comment { color: #8e8e93; font-style: italic; }
-.cute-code-block .token.keyword, .cute-code-block .token.operator { color: #af52de; }
-.cute-code-block .token.string, .cute-code-block .token.char { color: #248a3d; }
-.cute-code-block .token.number, .cute-code-block .token.boolean { color: #b25f00; }
-.cute-code-block .token.function, .cute-code-block .token.class-name { color: #0071e3; }
-.cute-code-block .token.punctuation { color: var(--iui-ink-2, #6e6e73); }
+.cute-code-block .token.comment { color: var(--apple-system-gray); font-style: italic; }
+.cute-code-block .token.keyword, .cute-code-block .token.operator { color: var(--apple-system-purple); }
+.cute-code-block .token.string, .cute-code-block .token.char { color: var(--apple-syntax-string); }
+.cute-code-block .token.number, .cute-code-block .token.boolean { color: var(--apple-syntax-number); }
+.cute-code-block .token.function, .cute-code-block .token.class-name { color: var(--apple-accent); }
+.cute-code-block .token.punctuation { color: var(--apple-label-2); }
 .cute-markdown-card { border: 1px solid var(--iui-border, rgba(0,0,0,0.1)); border-radius: 12px; padding: 12px 14px; }
-.cute-markdown-sunk { background: var(--iui-surface-2, #f5f5f7); border-radius: 12px; padding: 12px 14px; }
+.cute-markdown-sunk { background: var(--apple-bg-grouped); border-radius: 12px; padding: 12px 14px; }
 
 /* CheckBoxGroup/RadioGroup 的 chips/cards 容器不能被 .iui-radio-group > div
    的纵列规则压成整行拉满（选中 chip 整行黑条的根因）。 */
@@ -1603,7 +1603,7 @@
   height: 100%;
   border-radius: 999px;
   background: var(--iui-info);
-  transition: width var(--duration-feedback, 200ms) var(--ease-out, ease-out);
+  transition: width var(--duration-feedback) var(--ease-out);
 }
 
 .cute-empty-state {
