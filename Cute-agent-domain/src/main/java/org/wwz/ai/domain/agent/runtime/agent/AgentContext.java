@@ -280,6 +280,18 @@ public class AgentContext {
     Boolean ltmSideEffectsDisabled = Boolean.FALSE;
 
     /**
+     * 内部运行（上下文压缩自身、LTM flush/review fork）显式标记：禁止再触发
+     * mid-run 压缩防递归。不再靠 requestId 含 "-compact"/"-flush" 等子串猜测，
+     * 普通用户 requestId 恰好含这些片段也不会被误伤。
+     */
+    @Builder.Default
+    Boolean compactionSuppressed = Boolean.FALSE;
+
+    public boolean isCompactionSuppressed() {
+        return Boolean.TRUE.equals(compactionSuppressed);
+    }
+
+    /**
      * working_memory 投影作用域：main 或 sub:{agentId}。
      */
     @Builder.Default
@@ -1079,6 +1091,7 @@ public class AgentContext {
                 .disabledMcpIds(disabledMcpIds)
                 .skipMemory(skipMemory)
                 .ltmSideEffectsDisabled(ltmSideEffectsDisabled)
+                .compactionSuppressed(compactionSuppressed)
                 .memoryScope(memoryScope)
                 // run 级控制面必须独立：fork 是并发子任务，它的 finishRun 不得关闭父回合，
                 // 也不得与父共用 inject 队列（否则并发子任务的步进边界会互相吃掉对方的指导）。

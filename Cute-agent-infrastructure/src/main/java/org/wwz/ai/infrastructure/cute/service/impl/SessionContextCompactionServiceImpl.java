@@ -113,20 +113,39 @@ public class SessionContextCompactionServiceImpl implements SessionContextCompac
 
     @Override
     public List<Message> applyIfNeeded(String sessionId, String memoryScope, String requestId, List<Message> messages) {
-        if (messages == null || messages.isEmpty()) {
-            return messages == null ? List.of() : messages;
+        return compact(sessionId, memoryScope, requestId, messages, false).messages();
+    }
+
+    /**
+     * 手动压缩：消息链由 working memory 加载，强制走同一条流水线，只绕过阈值。
+     * 防递归不靠 requestId 子串：compact / LTM fork 的 AgentContext 带显式
+     * compactionSuppressed 标记，BaseAgent 在 mid-run 入口直接跳过。
+     */
+    @Override
+    public ManualCompactionOutcome compactNow(String sessionId, String memoryScope, String requestId) {
+        if (sessionWorkingMemoryService == null) {
+            return new ManualCompactionOutcome(false, null, 0, 0, "working-memory-unavailable");
         }
         String scope = WorkingMemoryScopes.normalize(memoryScope);
-        // 防止 compact / LTM fork 自己的 LLM 调用再触发压缩
-        if (StringUtils.isNotBlank(requestId)
-                && (requestId.contains("-compact")
-                || requestId.contains("-flush")
-                || requestId.contains("-bg-review"))) {
-            return messages;
+        List<Message> messages = sessionWorkingMemoryService.loadReadyMessages(sessionId, scope, requestId);
+        return compact(sessionId, scope, requestId, messages, true).outcome();
+    }
+
+    private record CompactResult(List<Message> messages, ManualCompactionOutcome outcome) {
+    }
+
+    private CompactResult compact(String sessionId, String memoryScope, String requestId,
+                                  List<Message> messages, boolean force) {
+        if (messages == null || messages.isEmpty()) {
+            return new CompactResult(messages == null ? List.of() : messages,
+                    new ManualCompactionOutcome(false, null, 0, 0, "nothing-to-compact"));
         }
+        String scope = WorkingMemoryScopes.normalize(memoryScope);
         CompactionBudget budget = resolveBudget();
+        int beforeMessageTokens = compactor.estimateTokens(messages);
         if (!budget.isEnabled()) {
-            return messages;
+            return new CompactResult(messages, new ManualCompactionOutcome(
+                    false, null, beforeMessageTokens, beforeMessageTokens, "compaction-disabled"));
         }
         LtmFlushParity parity = FLUSH_PARITY.get();
         String systemPrompt = parity == null ? null : parity.parentSystemPrompt();
@@ -153,14 +172,25 @@ public class SessionContextCompactionServiceImpl implements SessionContextCompac
         boolean mutatedByMicro = current != messages && !current.equals(messages);
         ContextTokenTracker.ContextTokenEstimate decisionEstimate =
                 resolveTokenEstimate(current, systemPrompt, tools, mutatedByMicro);
-        if (!compactor.shouldCompact(decisionEstimate.getEstimatedTokens(), budget)) {
-            log.info("context-token skip compact sessionId={} scope={} {} threshold={}",
-                    sessionId, scope, decisionEstimate.toLogLine(), budget.threshold());
+        // 手动触发只绕过这一道阈值门；消息链已不大于 tail 保留下限时
+        // 摘要只会越压越大，收口为无操作，不白调一次摘要模型。
+        boolean nothingToSummarize = force
+                && compactor.estimateTokens(current) <= budget.getKeepMinTokens();
+        if (nothingToSummarize
+                || (!force && !compactor.shouldCompact(decisionEstimate.getEstimatedTokens(), budget))) {
+            log.info("context-token skip compact sessionId={} scope={} force={} {} threshold={}",
+                    sessionId, scope, force, decisionEstimate.toLogLine(), budget.threshold());
             String microCompactId = maybePersistIfChanged(sessionId, scope, requestId, messages, current, "micro-only", budget);
-            if (current != messages && !current.equals(messages)) {
+            if (mutatedByMicro) {
                 recordCompactionEvent(sessionId, requestId, messages, current, originalTokens, "micro-only", budget, null, microCompactId);
             }
-            return current;
+            int afterMessageTokens = compactor.estimateTokens(current);
+            return new CompactResult(current, new ManualCompactionOutcome(
+                    mutatedByMicro,
+                    mutatedByMicro ? "micro-only" : null,
+                    beforeMessageTokens,
+                    afterMessageTokens,
+                    mutatedByMicro ? (force ? "manual" : "threshold") : "nothing-to-compact"));
         }
 
         // 子会话只压缩自己的 working_memory，不向共享长期记忆 flush 或调用 provider hook。
@@ -171,8 +201,8 @@ public class SessionContextCompactionServiceImpl implements SessionContextCompac
         }
 
         int beforeAuto = compactor.estimateRequestTokens(systemPrompt, current, tools);
-        log.info("auto-compact triggered sessionId={} scope={} requestId={} {} threshold={} extraFixed={}",
-                sessionId, scope, requestId, decisionEstimate.toLogLine(), budget.threshold(), extraFixedTokens);
+        log.info("{}-compact triggered sessionId={} scope={} requestId={} {} threshold={} extraFixed={}",
+                force ? "manual" : "auto", sessionId, scope, requestId, decisionEstimate.toLogLine(), budget.threshold(), extraFixedTokens);
 
         List<Message> compacted = null;
         String strategy = null;
@@ -240,14 +270,25 @@ public class SessionContextCompactionServiceImpl implements SessionContextCompac
         if (STRATEGY_ABORT_UNCHANGED.equals(strategy)) {
             recordCompactionEvent(sessionId, requestId, originalSnapshot, originalSnapshot,
                     originalTokens, strategy, budget, error, null);
-            return originalSnapshot;
+            return new CompactResult(originalSnapshot, new ManualCompactionOutcome(
+                    false, strategy, beforeMessageTokens, beforeMessageTokens,
+                    StringUtils.defaultIfBlank(error, "compaction-aborted")));
         }
         compacted = compacted == null ? current : compacted;
         String compactRequestId = maybePersistIfChanged(sessionId, scope, requestId, messages, compacted, strategy, budget);
         recordCompactionEvent(sessionId, requestId, messages, compacted, originalTokens, strategy, budget, error, compactRequestId);
+        boolean changed = !compacted.equals(messages);
+        ManualCompactionOutcome outcome = new ManualCompactionOutcome(
+                changed,
+                strategy,
+                beforeMessageTokens,
+                compactor.estimateTokens(compacted),
+                changed ? (force ? "manual" : "threshold")
+                        : StringUtils.defaultIfBlank(error, "nothing-to-compact"));
         // 压缩后提醒：可用 memory / session_search 找回耐久事实与账本细节
-        return MemoryFlushPolicy.prependPostCompactReminder(compacted);
+        return new CompactResult(MemoryFlushPolicy.prependPostCompactReminder(compacted), outcome);
     }
+
 
     /**
      * ① 独立 Memory Flush 小回合（写 curated）
@@ -551,6 +592,7 @@ public class SessionContextCompactionServiceImpl implements SessionContextCompac
                 .requestId(fakeRequest.getRequestId())
                 .sessionId(sessionId)
                 .query("session-context-compaction")
+                .compactionSuppressed(true)
                 .isStream(false)
                 .runtimeDependencies(runtimeDependencies())
                 .printer(new LogPrinter(fakeRequest))

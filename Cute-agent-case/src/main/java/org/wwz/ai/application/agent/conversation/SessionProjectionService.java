@@ -606,6 +606,37 @@ public class SessionProjectionService {
     }
 
     /**
+     * 当前上下文占用：活投影优先，否则冷回放最近一个 run 的最后一帧。
+     * 手动压缩据此沿用固定段（system/tools）分段，只换对话段。
+     */
+    public ConversationSessionState.ContextUsage currentContextUsage(String sessionId) {
+        if (StringUtils.isBlank(sessionId)) {
+            return null;
+        }
+        ConversationSnapshot snapshot = querySnapshot(sessionId, null);
+        return snapshot == null || snapshot.getState() == null
+                ? null : snapshot.getState().getContextUsage();
+    }
+
+    /**
+     * 发布压缩后的新占用：有活投影走 updateState 增量广播给在线连接；
+     * 没有时写进冷缓存投影，刷新快照直接带新值（冷缓存失效重建后
+     * 回退账本最近一帧，下一轮 run 的实测占用会覆盖）。
+     */
+    public void publishContextUsage(String sessionId,
+                                    ConversationSessionState.ContextUsage usage) {
+        if (StringUtils.isBlank(sessionId) || usage == null) {
+            return;
+        }
+        LiveSession live = liveSessions.get(sessionId);
+        if (live != null) {
+            live.publishContextUsage(usage);
+        } else {
+            coldProjection(sessionId, null).setContextUsage(usage);
+        }
+    }
+
+    /**
      * Inbox 写入后刷新会话队列投影。
      *
      * <p>队列是会话 state 的一部分，不是 conversation row：这里只重读
@@ -2699,6 +2730,11 @@ public class SessionProjectionService {
         private synchronized void refreshQueue() {
             List<ConversationDelta> deltas = projection.setQueue(queueItems(sessionId));
             broadcast(deltas);
+        }
+
+        private synchronized void publishContextUsage(
+                ConversationSessionState.ContextUsage usage) {
+            broadcast(projection.setContextUsage(usage));
         }
 
         /**

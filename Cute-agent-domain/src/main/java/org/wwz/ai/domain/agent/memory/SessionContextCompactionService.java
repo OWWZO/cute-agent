@@ -13,6 +13,7 @@ import java.util.List;
  * 入口时机：
  * 1) applyIfNeeded 保留兼容，不再由 case 层 pre-run 调用
  * 2) BaseAgent 每 step 主模型调用前（mid-run）——第一次真正压缩检查
+ * 3) compactNow 用户手动触发：只绕过阈值，其余流水线与自动压缩完全一致
  * 压缩按 memoryScope 隔离，默认 main。
  */
 public interface SessionContextCompactionService {
@@ -97,4 +98,28 @@ public interface SessionContextCompactionService {
                                       LtmFlushParity flushParity,
                                       PromptShape promptShape,
                                       ContextTokenTracker.Snapshot tokenSnapshot);
+
+    /**
+     * 手动压缩结果。before/after 只计消息链 token（不含 system/tools 固定段），
+     * 供调用方把对话段占用换成压缩后估算；固定段沿用上一份占用分段。
+     * compacted=false 时 strategy 可能为 abort-unchanged / micro-only 或 null，
+     * reason 给出机器可读原因（nothing-to-compact / compaction-disabled / 失败信息）。
+     */
+    record ManualCompactionOutcome(
+            boolean compacted,
+            String strategy,
+            int beforeTokens,
+            int afterTokens,
+            String reason) {
+    }
+
+    /**
+     * 手动立即压缩：加载该 scope 的 READY 消息链并强制走完整流水线
+     * （micro / LTM pre-compact / 熔断 / 落库 / 审计与自动压缩一致），
+     * 唯一差别是绕过阈值判断。无可压缩内容或永久失败时不改投影，
+     * 以 compacted=false + reason 返回，不抛异常冒充成功。
+     */
+    default ManualCompactionOutcome compactNow(String sessionId, String memoryScope, String requestId) {
+        throw new UnsupportedOperationException("manual compaction not supported");
+    }
 }

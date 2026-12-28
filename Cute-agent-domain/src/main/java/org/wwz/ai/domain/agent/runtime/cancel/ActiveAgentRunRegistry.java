@@ -110,6 +110,16 @@ public class ActiveAgentRunRegistry {
     private final Map<String, ActiveRun> byRequestId = new ConcurrentHashMap<>();
     /** sessionId → requestId，供 GET 旁观按会话挂流，并保证同一会话只有一个活跃 run。 */
     private final Map<String, String> bySessionId = new ConcurrentHashMap<>();
+    /**
+     * 手动压缩占位：sessionId → compaction requestId。与活跃 run 共用同一把
+     * claim 锁互斥，但不伪装成 ActiveRun——否则 ingress 会把新消息转成对压缩的
+     * guidance inject、/stop 会去取消一个同步 HTTP 压缩，语义全错。
+     * 占位期间 begin() 抛并发异常（新消息按既有链路排队/拒绝），
+     * findBySessionId/findByRootSessionId 不受影响，stop/inject 不误伤压缩。
+     */
+    private final Map<String, String> compactionBySessionId = new ConcurrentHashMap<>();
+    /** run claim 与 compaction claim 的共同互斥锁，保证两者不会同时抢到同一 session。 */
+    private final Object sessionClaimLock = new Object();
 
     @Resource
     private PendingPlanApprovalRegistry pendingPlanApprovalRegistry;
@@ -134,6 +144,12 @@ public class ActiveAgentRunRegistry {
     }
 
     public ActiveRun begin(String requestId, String sessionId, String userId, String commandId) {
+        synchronized (sessionClaimLock) {
+            return beginLocked(requestId, sessionId, userId, commandId);
+        }
+    }
+
+    private ActiveRun beginLocked(String requestId, String sessionId, String userId, String commandId) {
         // begin 只建立进程内索引和取消令牌，不代表 ledger 已初始化；真正的运行账本
         // 仍由执行节点负责创建，避免取消注册表承担持久化职责。
         if (StringUtils.isBlank(requestId)) {
@@ -150,6 +166,12 @@ public class ActiveAgentRunRegistry {
         }
         String sid = StringUtils.trimToNull(sessionId);
         if (sid != null) {
+            String compactionRequestId = compactionBySessionId.get(sid);
+            if (compactionRequestId != null) {
+                // 手动压缩正在重写 working memory 投影，新 run 必须等它结束，
+                // 否则会读到压缩前链并把新轮次 append 到即将被替换的投影上。
+                throw concurrentRun(sid, compactionRequestId, rid);
+            }
             String existingRequestId = bySessionId.get(sid);
             if (existingRequestId != null && !existingRequestId.equals(rid)) {
                 ActiveRun existing = byRequestId.get(existingRequestId);
@@ -327,6 +349,42 @@ public class ActiveAgentRunRegistry {
             return Optional.empty();
         }
         return find(requestId);
+    }
+
+    /**
+     * 尝试为手动压缩占位。会话已有活跃 run（含子 Agent，其 root 指向本会话）、
+     * 已取消但未收口的 run、或已有压缩在跑时返回 false，调用方据此回 409。
+     * 与 begin() 同锁，保证「查无活跃 run + 占位」与「新 run claim」原子互斥。
+     */
+    public boolean tryBeginCompaction(String sessionId, String requestId) {
+        String sid = StringUtils.trimToNull(sessionId);
+        String rid = StringUtils.trimToNull(requestId);
+        if (sid == null || rid == null) {
+            return false;
+        }
+        synchronized (sessionClaimLock) {
+            if (compactionBySessionId.containsKey(sid)
+                    || bySessionId.containsKey(sid)
+                    || !findByRootSessionId(sid).isEmpty()) {
+                return false;
+            }
+            compactionBySessionId.put(sid, rid);
+            return true;
+        }
+    }
+
+    /** 释放压缩占位；只删自己那一份，迟到释放不会误删后一轮压缩。 */
+    public void endCompaction(String sessionId, String requestId) {
+        String sid = StringUtils.trimToNull(sessionId);
+        String rid = StringUtils.trimToNull(requestId);
+        if (sid != null && rid != null) {
+            compactionBySessionId.remove(sid, rid);
+        }
+    }
+
+    public boolean isCompacting(String sessionId) {
+        String sid = StringUtils.trimToNull(sessionId);
+        return sid != null && compactionBySessionId.containsKey(sid);
     }
 
     public void end(String requestId) {

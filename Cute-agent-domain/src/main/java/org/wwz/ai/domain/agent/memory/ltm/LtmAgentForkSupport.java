@@ -152,6 +152,7 @@ public final class LtmAgentForkSupport {
                     .isStream(true)
                     .skipMemory(false)
                     .ltmSideEffectsDisabled(true)
+                    .compactionSuppressed(true)
                     .ltmOwner(forkOwner)
                     .ltmMemoryContext(null)
                     .toolDispatchWhitelist(forkParity.getDispatchWhitelist())

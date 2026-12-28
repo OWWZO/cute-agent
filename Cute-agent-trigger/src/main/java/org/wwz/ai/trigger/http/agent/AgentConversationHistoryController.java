@@ -3,7 +3,10 @@ package org.wwz.ai.trigger.http.agent;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -13,6 +16,7 @@ import org.wwz.ai.api.response.Response;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
 import org.wwz.ai.application.agent.authorization.SessionOwnershipDeniedException;
 import org.wwz.ai.application.agent.conversation.ConversationSessionManagementApplicationService;
+import org.wwz.ai.application.agent.conversation.SessionContextManualCompactionApplicationService;
 import org.wwz.ai.application.agent.conversation.SessionTitleApplicationService;
 import org.wwz.ai.application.agent.query.ConversationSessionBootstrapApplicationService;
 import org.wwz.ai.application.agent.query.ConversationSessionBootstrapApplicationService.ConversationSessionBootstrap;
@@ -34,6 +38,7 @@ import org.wwz.ai.trigger.http.agent.mapper.ConversationRunReplayVoMapper;
 import org.wwz.ai.trigger.http.agent.vo.ArtifactReferenceRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationHistoryPageRespVO;
 import org.wwz.ai.trigger.http.agent.mapper.HitlPendingRespMapper;
+import org.wwz.ai.trigger.http.agent.vo.CompactContextRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationSessionBootstrapRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationRunSummaryRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationSessionPageRespVO;
@@ -43,6 +48,7 @@ import org.wwz.ai.trigger.http.agent.vo.PinSessionReqVO;
 import org.wwz.ai.trigger.http.agent.vo.PinSessionRespVO;
 import org.wwz.ai.trigger.http.agent.vo.RenameSessionReqVO;
 import org.wwz.ai.trigger.http.agent.vo.RenameSessionRespVO;
+import org.wwz.ai.types.agent.exception.AgentConcurrentRunException;
 import org.wwz.ai.types.agent.user.UserRequestContext;
 import org.wwz.ai.types.enums.ResponseCode;
 
@@ -79,6 +85,9 @@ public class AgentConversationHistoryController {
 
     @Resource
     private ConversationSessionManagementApplicationService conversationSessionManagementApplicationService;
+
+    @Resource
+    private SessionContextManualCompactionApplicationService sessionContextManualCompactionApplicationService;
 
     /**
      * 用户手动重命名会话。成功后来源固定为 {@code custom}，自动标题不再覆盖。
@@ -146,6 +155,52 @@ public class AgentConversationHistoryController {
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info("操作失败，请稍后重试")
                     .build();
+        }
+    }
+
+    /**
+     * 手动压缩上下文：同步等待完成（上限 120 秒）。
+     * 会话正在运行或正在压缩时回 HTTP 409；无可压缩内容回 compacted=false + reason。
+     */
+    @PostMapping("/sessions/{sessionId}/context/compact")
+    public ResponseEntity<Response<CompactContextRespVO>> compactContext(
+            @PathVariable("sessionId") String sessionId) {
+        try {
+            SessionContextManualCompactionApplicationService.ManualCompactionResult result =
+                    sessionContextManualCompactionApplicationService.compact(
+                            UserRequestContext.requireUserId(), sessionId);
+            return ResponseEntity.ok(Response.<CompactContextRespVO>builder()
+                    .code(ResponseCode.SUCCESS.getCode())
+                    .info(ResponseCode.SUCCESS.getInfo())
+                    .data(CompactContextRespVO.builder()
+                            .sessionId(result.sessionId())
+                            .compacted(result.compacted())
+                            .strategy(result.strategy())
+                            .beforeTokens(result.beforeTokens())
+                            .afterTokens(result.afterTokens())
+                            .reason(result.reason())
+                            .contextUsage(result.contextUsage())
+                            .build())
+                    .build());
+        } catch (AgentConcurrentRunException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Response.<CompactContextRespVO>builder()
+                            .code(ResponseCode.UN_ERROR.getCode())
+                            .info(e.getMessage())
+                            .build());
+        } catch (SessionOwnershipDeniedException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Response.<CompactContextRespVO>builder()
+                            .code(ResponseCode.FORBIDDEN.getCode())
+                            .info(e.getMessage())
+                            .build());
+        } catch (Exception e) {
+            log.warn("compact context failed: sessionId={}", sessionId, e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Response.<CompactContextRespVO>builder()
+                            .code(ResponseCode.UN_ERROR.getCode())
+                            .info("操作失败，请稍后重试")
+                            .build());
         }
     }
 

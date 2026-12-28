@@ -113,6 +113,35 @@ public class ActiveAgentRunRegistryTest {
         Assert.assertEquals("req-b", registry.findBySessionId("session-a").orElseThrow().getRequestId());
     }
 
+    @Test
+    public void compactionClaimBlocksNewRunAndSecondCompaction() {
+        ActiveAgentRunRegistry registry = new ActiveAgentRunRegistry();
+        Assert.assertTrue(registry.tryBeginCompaction("session-a", "compact-1"));
+        // 双击第二次压缩占不到位
+        Assert.assertFalse(registry.tryBeginCompaction("session-a", "compact-2"));
+        // 占位期间新 run 被拒（ingress 据此排队），且压缩不伪装成活跃 run
+        Assert.assertThrows(AgentConcurrentRunException.class,
+                () -> registry.begin("req-new", "session-a", "user-1"));
+        Assert.assertFalse(registry.findBySessionId("session-a").isPresent());
+        Assert.assertTrue(registry.isCompacting("session-a"));
+        registry.endCompaction("session-a", "compact-1");
+        Assert.assertFalse(registry.isCompacting("session-a"));
+        registry.begin("req-new", "session-a", "user-1");
+    }
+
+    @Test
+    public void compactionClaimRejectedWhileRunActive() {
+        ActiveAgentRunRegistry registry = new ActiveAgentRunRegistry();
+        registry.begin("req-a", "session-a", "user-1");
+        Assert.assertFalse(registry.tryBeginCompaction("session-a", "compact-1"));
+        registry.end("req-a");
+        Assert.assertTrue(registry.tryBeginCompaction("session-a", "compact-1"));
+        // 迟到释放不误删后一轮占位
+        registry.endCompaction("session-a", "compact-other");
+        Assert.assertTrue(registry.isCompacting("session-a"));
+        registry.endCompaction("session-a", "compact-1");
+    }
+
     private static class AbortableStream implements AgentMessageStream {
 
         private Runnable abortHandler;

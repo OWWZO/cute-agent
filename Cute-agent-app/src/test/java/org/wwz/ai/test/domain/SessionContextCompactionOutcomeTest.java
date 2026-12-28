@@ -504,6 +504,102 @@ public class SessionContextCompactionOutcomeTest {
         Assert.assertTrue(marker.getString("sha256").startsWith("sha256:"));
     }
 
+    @Test
+    public void compactNowForcesBelowThreshold() {
+        AtomicReference<WorkingMemoryCompactionEvent> audited = new AtomicReference<>();
+        SessionWorkingMemoryService workingMemory = mock(SessionWorkingMemoryService.class);
+        List<Message> input = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            input.add(Message.userMessage("u" + i + " " + "x".repeat(120), null));
+            input.add(Message.assistantMessage("a" + i + " " + "y".repeat(120), null));
+        }
+        // 阈值 1000（window 2000 * 50%），本链远低于阈值，自动路径不会压
+        Assert.assertTrue(new WorkingMemoryCompactor().estimateTokens(input) < 1000);
+        List<Message> compactResult = List.of(
+                Message.userMessage(CompactionPrompt.wrapSummaryForReinject(
+                        "## Goal\nmanual\n## Active State\nok", true), null),
+                Message.userMessage("latest", null));
+        RecordingService service = new RecordingService(
+                audited, compactResult, null, workingMemory, true, false, 5);
+        org.mockito.Mockito.when(workingMemory.loadReadyMessages(
+                eq("s-manual"), eq("main"), eq("manual-req"))).thenReturn(input);
+
+        var outcome = service.compactNow("s-manual", "main", "manual-req");
+
+        Assert.assertTrue(outcome.compacted());
+        Assert.assertEquals(SessionContextCompactionServiceImpl.STRATEGY_FULL_LLM, outcome.strategy());
+        Assert.assertTrue(outcome.beforeTokens() > outcome.afterTokens());
+        Assert.assertEquals("manual", outcome.reason());
+        verify(workingMemory, times(1)).replaceReadyProjection(
+                eq("s-manual"), eq("main"), anyString(), eq(compactResult));
+        Assert.assertEquals("manual-req", audited.get().getTriggerRequestId());
+    }
+
+    @Test
+    public void compactNowAbortsUnchangedOnPermanentFailure() {
+        AtomicReference<WorkingMemoryCompactionEvent> audited = new AtomicReference<>();
+        SessionWorkingMemoryService workingMemory = mock(SessionWorkingMemoryService.class);
+        org.mockito.Mockito.when(workingMemory.loadReadyMessages(anyString(), anyString(), anyString()))
+                .thenReturn(oversizedMessages());
+        RecordingService service = new RecordingService(
+                audited, null, new IllegalStateException("401 insufficient_quota"),
+                workingMemory, true, false, 5);
+
+        var outcome = service.compactNow("s-manual-abort", "main", "manual-req");
+
+        Assert.assertFalse(outcome.compacted());
+        Assert.assertEquals(SessionContextCompactionServiceImpl.STRATEGY_ABORT_UNCHANGED, outcome.strategy());
+        Assert.assertEquals(outcome.beforeTokens(), outcome.afterTokens());
+        Assert.assertTrue(outcome.reason().contains("insufficient_quota"));
+        verify(workingMemory, never()).replaceReadyProjection(anyString(), anyString(), anyString(), any());
+    }
+
+    @Test
+    public void compactNowUsesLocalFallbackWhenCircuitOpen() {
+        AtomicReference<WorkingMemoryCompactionEvent> audited = new AtomicReference<>();
+        SessionWorkingMemoryService workingMemory = mock(SessionWorkingMemoryService.class);
+        List<Message> input = oversizedMessages();
+        org.mockito.Mockito.when(workingMemory.loadReadyMessages(anyString(), anyString(), anyString()))
+                .thenReturn(input);
+        RecordingService service = new RecordingService(
+                audited, null, new IllegalStateException("network blip"),
+                workingMemory, true, false, 5);
+        service.fallbackResult = List.of(
+                Message.userMessage(CompactionPrompt.wrapSummaryForReinject(
+                        "## Goal\ncircuit\n## Active State\nok", true), null),
+                Message.userMessage("latest", null));
+        service.applyIfNeeded("s-manual-circuit", "main", "r1", input);
+        service.applyIfNeeded("s-manual-circuit", "main", "r2", input);
+        service.applyIfNeeded("s-manual-circuit", "main", "r3", input);
+        service.forceCircuit = true;
+
+        var outcome = service.compactNow("s-manual-circuit", "main", "manual-req");
+
+        Assert.assertTrue(outcome.compacted());
+        Assert.assertEquals(SessionContextCompactionServiceImpl.STRATEGY_LOCAL_FALLBACK, outcome.strategy());
+    }
+
+    @Test
+    public void compactNowNoOpsWhenNothingToSummarize() {
+        AtomicReference<WorkingMemoryCompactionEvent> audited = new AtomicReference<>();
+        SessionWorkingMemoryService workingMemory = mock(SessionWorkingMemoryService.class);
+        org.mockito.Mockito.when(workingMemory.loadReadyMessages(anyString(), anyString(), anyString()))
+                .thenReturn(List.of(
+                        Message.userMessage("hi", null),
+                        Message.assistantMessage("hello", null)));
+        // fullCompact 若被调用会抛永久失败；无操作必须在调模型前收口
+        RecordingService service = new RecordingService(
+                audited, null, new IllegalStateException("401 insufficient_quota"),
+                workingMemory, true, false, 5);
+
+        var outcome = service.compactNow("s-manual-empty", "main", "manual-req");
+
+        Assert.assertFalse(outcome.compacted());
+        Assert.assertEquals("nothing-to-compact", outcome.reason());
+        Assert.assertNull(audited.get());
+        verify(workingMemory, never()).replaceReadyProjection(anyString(), anyString(), anyString(), any());
+    }
+
     private static List<Message> oversizedMessages() {
         List<Message> messages = new ArrayList<>();
         for (int i = 0; i < 20; i++) {

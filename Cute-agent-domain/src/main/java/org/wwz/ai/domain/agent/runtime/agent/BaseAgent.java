@@ -1117,6 +1117,10 @@ public abstract class BaseAgent {
         if (LtmMemoryGuard.isSideEffectsDisabled(context)) {
             return;
         }
+        // 压缩自身 / 内部 fork 的显式标记：防递归，不看 requestId 子串
+        if (context.isCompactionSuppressed()) {
+            return;
+        }
         if (context.getRuntimeDependencies() == null) {
             return;
         }
