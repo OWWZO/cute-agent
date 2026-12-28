@@ -61,6 +61,9 @@ jobs:
           cache-dependency-path: ui/pnpm-lock.yaml
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      # 会话流协议契约单源：Java DTO 改字段未重新生成前端契约时当场红。
+      - name: Conversation protocol contract gate
+        run: pnpm protocol:check
       - name: Design token / UI debt gate
         run: pnpm check:tokens
         env:

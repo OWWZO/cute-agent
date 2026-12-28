@@ -5,8 +5,25 @@
  * 来补事实。未知 kind 一律降级为 systemNotice，未知字段直接忽略。
  */
 
-export const CONVERSATION_PROTOCOL_VERSION = "3.0";
-export const CONVERSATION_PROTOCOL_MAJOR = 3;
+import {
+  CONVERSATION_PROTOCOL_MAJOR,
+  CONVERSATION_PROTOCOL_VERSION,
+  CONVERSATION_ROW_KINDS,
+  CONVERSATION_ROW_STATUSES,
+  CONVERSATION_WIRE_FIELDS,
+  type ConversationRowKind,
+  type ConversationRowStatus,
+} from "./generated";
+
+// 协议版本与行 kind/status 枚举由 Java DTO 单源生成（generated.ts），
+// 这里只转出口保持既有 import 路径不变，不再手写第二份。
+export {
+  CONVERSATION_PROTOCOL_MAJOR,
+  CONVERSATION_PROTOCOL_VERSION,
+  CONVERSATION_ROW_KINDS,
+  type ConversationRowKind,
+  type ConversationRowStatus,
+};
 
 /**
  * 主版本相同才兼容；缺省版本按当前版本处理。
@@ -28,28 +45,6 @@ export function isConversationProtocolCompatible(version: unknown): boolean {
   }
   return Number(major) === CONVERSATION_PROTOCOL_MAJOR;
 }
-
-export const CONVERSATION_ROW_KINDS = [
-  "turnHeader",
-  "userInput",
-  "assistantText",
-  "reasoning",
-  "toolCall",
-  "artifact",
-  "plan",
-  "hitl",
-  "subagent",
-  "systemNotice",
-] as const;
-
-export type ConversationRowKind = (typeof CONVERSATION_ROW_KINDS)[number];
-
-export type ConversationRowStatus =
-  | "RUNNING"
-  | "WAITING_INPUT"
-  | "COMPLETED"
-  | "FAILED"
-  | "CANCELLED";
 
 export type TurnWorkSegmentPayload = {
   runId?: string;
@@ -783,15 +778,48 @@ export type ConversationSnapshot = {
   latestRequestId?: string | null;
 };
 
+/**
+ * 手写富类型与 Java wire 字段清单的键对齐断言：Java 改字段名并重新
+ * 生成后，这里没跟上的键会让 tsc 当场报错（报错信息即漂移的键名）。
+ * 前端自有键（乐观占位、未知 kind 排障）在断言里显式豁免。
+ */
+type AssertWireKeys<Keys extends string, Allowed extends string> =
+  Exclude<Keys, Allowed> extends never ? true : Exclude<Keys, Allowed>;
+type CheckWireKeys<T extends true> = T;
+type WireFields = typeof CONVERSATION_WIRE_FIELDS;
+
+export type ConversationWireKeyChecks = [
+  CheckWireKeys<AssertWireKeys<keyof ConversationRowBase, WireFields["row"][number]>>,
+  CheckWireKeys<AssertWireKeys<keyof ConversationSnapshot, WireFields["snapshot"][number]>>,
+  CheckWireKeys<AssertWireKeys<keyof ConversationSessionState, WireFields["sessionState"][number]>>,
+  CheckWireKeys<AssertWireKeys<keyof ConversationSessionState["control"], WireFields["sessionControl"][number]>>,
+  CheckWireKeys<AssertWireKeys<keyof ConversationSessionState["queue"], WireFields["sessionQueue"][number]>>,
+  CheckWireKeys<AssertWireKeys<keyof ConversationQueueItem, WireFields["sessionQueueItem"][number]>>,
+  CheckWireKeys<AssertWireKeys<keyof NonNullable<ConversationSessionState["inputRouting"]>, WireFields["sessionInputRouting"][number]>>,
+  CheckWireKeys<AssertWireKeys<keyof ConversationSessionState["pendingInteractions"][number], WireFields["sessionPendingInteraction"][number]>>,
+  CheckWireKeys<AssertWireKeys<keyof SubagentRoster, WireFields["sessionSubagents"][number]>>,
+  CheckWireKeys<AssertWireKeys<keyof RunningSubagent, WireFields["sessionRunningSubagent"][number]>>,
+  CheckWireKeys<AssertWireKeys<keyof BackgroundWork, WireFields["sessionBackgroundWork"][number]>>,
+  CheckWireKeys<AssertWireKeys<keyof NonNullable<ConversationSessionState["plan"]>, WireFields["sessionPlan"][number]>>,
+  CheckWireKeys<AssertWireKeys<keyof ConversationContextUsage, WireFields["sessionContextUsage"][number]>>,
+  CheckWireKeys<AssertWireKeys<keyof ConversationContextUsageBreakdownItem, WireFields["contextUsageBreakdownItem"][number]>>,
+  CheckWireKeys<AssertWireKeys<keyof TurnHeaderPayload, WireFields["payloads"]["turnHeader"][number]>>,
+  CheckWireKeys<AssertWireKeys<keyof UserInputPayload, WireFields["payloads"]["userInput"][number] | "sourceCommandId" | "provisional">>,
+  CheckWireKeys<AssertWireKeys<keyof AssistantTextPayload, WireFields["payloads"]["assistantText"][number]>>,
+  CheckWireKeys<AssertWireKeys<keyof ReasoningPayload, WireFields["payloads"]["reasoning"][number]>>,
+  CheckWireKeys<AssertWireKeys<keyof ToolCallPayload, WireFields["payloads"]["toolCall"][number]>>,
+  CheckWireKeys<AssertWireKeys<keyof ArtifactPayload, WireFields["payloads"]["artifact"][number]>>,
+  CheckWireKeys<AssertWireKeys<keyof PlanPayload, WireFields["payloads"]["plan"][number]>>,
+  CheckWireKeys<AssertWireKeys<keyof HitlPayload, WireFields["payloads"]["hitl"][number] | "toolCallId" | "editedPlanContent">>,
+  CheckWireKeys<AssertWireKeys<keyof SubagentPayload, WireFields["payloads"]["subagent"][number]>>,
+  CheckWireKeys<AssertWireKeys<keyof SystemNoticePayload, WireFields["payloads"]["systemNotice"][number] | "unknownKind">>,
+];
+
 const ROW_KIND_SET: ReadonlySet<string> = new Set(CONVERSATION_ROW_KINDS);
 
-const ROW_STATUS_SET: ReadonlySet<string> = new Set([
-  "RUNNING",
-  "WAITING_INPUT",
-  "COMPLETED",
-  "FAILED",
-  "CANCELLED",
-]);
+const ROW_STATUS_SET: ReadonlySet<string> = new Set(
+  CONVERSATION_ROW_STATUSES
+);
 
 const CONTROL_PHASE_SET: ReadonlySet<string> = new Set(
   CONVERSATION_CONTROL_PHASES

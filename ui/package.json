@@ -15,6 +15,8 @@
     "sync:opencli-catalog": "node scripts/generate-opencli-catalog.mjs",
     "cuteui:build": "node scripts/cuteui-generate.mjs",
     "cuteui:check": "node scripts/cuteui-generate.mjs --check",
+    "protocol:generate": "node scripts/generate-conversation-protocol.mjs",
+    "protocol:check": "node scripts/generate-conversation-protocol.mjs --check",
     "cuteui:eval": "node scripts/cuteui-eval.mjs",
     "cuteui:bench": "node scripts/cuteui-bench-browser.mjs",
     "cuteui:accept": "node scripts/cuteui-browser-acceptance.mjs",
