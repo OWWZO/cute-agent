@@ -157,6 +157,66 @@ delta op 判别联合，未知键剥离（服务端先行加字段时旧客户�
 （回收 helper、409 语义、stop 期望编号）。双标签页真机
 并发未验证。
 
+## 第 5 批评估：侧栏 topic 订阅与行游标分页（不实施，2026-12-28）
+
+结论：本批不写代码。第 1–4 批已收口，后面还有「工具入参流式展示」
+四批排队；本批是纯体验优化、非正确性问题。核实后一半收益已被现有
+机制覆盖，另一半改动面跨前后端且与 master 丝滑批同文件交叠，
+现在硬做只能交半成品，故登记评估与排期，不实施。
+
+### 侧栏现状：已是事件驱动，无轮询
+
+- 无侧栏轮询：`useRecentSessions` 不设 interval。列表走
+  `conversationHistoryApi.listSessions`，首屏 `limit=10`、游标
+  `after/nextCursor` 翻页，搜索 220ms 防抖上限 100 条。
+- 状态更新走本地事件：`conversationProjectionStore` 在快照/增量
+  使会话 status 变化时调 `publishSessionsIndexChanged`
+  （240ms 防抖），`useRecentSessions` 订阅后 300ms 防抖重取
+  一次权威列表（搜索态同步重搜）；跨标签页经 BroadcastChannel
+  `cute-conversation-projection-v1` 同步，终态另有
+  `publishSessionStatusChanged` 直接 patch 列表行，标题/置顶/
+  删除为乐观 patch。请求量已被双层防抖压到「状态变化时一次
+  limit=10 列表」，不存在可被 topic 订阅省掉的周期请求。
+- 真缺口只有一个：没有任何标签页打开该会话时，服务端侧变化
+  （另一台设备、QQ 渠道新轮次、后台唤醒）不会推到侧栏，要等
+  下一次手动刷新或本页状态变化。现有 `useChannelSessionWatcher`
+  只对当前打开的渠道会话 2.5s 轮询单行状态，不覆盖侧栏。
+- 补这个缺口不是加一条订阅那么小：需要用户级 topic 端点
+  （鉴权作用域、连接数与多标签页选主去重）、所有会话变更点
+  （新建/标题/状态/置顶/删除/渠道/后台）统一发事件、断线
+  快照加序号续传，以及与游标分页、搜索、置顶排序的合并规则。
+  前端要动 `sessionConnection.ts`、`conversationProjectionStore.ts`、
+  Home 侧栏三处，正是 master 丝滑批（流式生长/刷新恢复/滚底）
+  的同文件交叠面；本分支 merge-base 后 master 已前进 12 个
+  提交，叠加改动会放大合并冲突与回归面。收益只是跨设备新鲜度
+  与省下偶发一次小列表请求，不值得现在抢占工具入参流式四批。
+
+### 历史分页现状：已有 run 游标，行游标是重复建设
+
+- 首屏 `tailRuns=8`（SSE 与 REST 快照同参），快照下发
+  `hasOlder + oldestCursor`；点「加载更早记录」走
+  `GET /api/agent/conversation/sessions/{id}/rows/older?beforeCursor=`
+  取更早一页 run，后端 `queryOlderSnapshot` 校验游标归属会话、
+  `expandToTurnStart` 把分页边界扩到 turn 起点，前端
+  `prependOlderRows` 按 rowId 合并、`preservePrependAnchor`
+  保滚动锚点；游标缺失时回退重取快照，失败保留游标可重试。
+  后端与 store 均有游标测试（跨会话游标拒绝、游标单调推进）。
+- 再做行级游标只能把一页切得更细，却会把单个 run/turn 从
+  中间劈开，与 turn 分组、虚拟列表测高锚点、summary/full
+  两档 detail、`orderKey` 号段全部冲突；超大单轮的补齐已有
+  按轮 `getTurnRows`。收益接近零，风险落在丝滑批同文件。
+
+### 建议排期与触发条件
+
+- 侧栏 topic 订阅：排到工具入参流式四批之后、且丝滑批合回
+  master 后再评估；或出现可度量触发信号时提前——侧栏状态
+  过期投诉、跨设备/渠道会话占比上升、列表接口请求量成为
+  实际成本。届时按「用户级单连接多 topic + 快照序号续传」
+  一次做完，不做只推状态不推目录的半成品。
+- 行游标分页：不排期。现有 run 游标加按轮补齐已覆盖；
+  只有出现单 run 行数大到整页加载可测地卡顿的数据时，
+  才以该数据重新评估。
+
 ## 剩余 Map 响应登记（本批不清理）
 
 截至本批，`Cute-agent-trigger` 主代码仍有 51 个文件含
