@@ -721,7 +721,7 @@ public class SessionProjectionServiceTest {
                                 List.of(),
                                 false));
 
-        List<ConversationFrame> frames = new ArrayList<>();
+        List<ConversationFrame> frames = new CopyOnWriteArrayList<>();
         SessionProjectionService service = new SessionProjectionService(ledger, replay, bus);
         java.lang.reflect.Field field = SessionProjectionService.class
                 .getDeclaredField("subagentDirectoryApplicationService");
@@ -740,6 +740,13 @@ public class SessionProjectionServiceTest {
                 ))
                 .build());
 
+        // updateState 进 30ms 合并窗，等 flush 后再断言。
+        long deadline = System.currentTimeMillis() + 2_000;
+        while (frames.stream().noneMatch(frame ->
+                ConversationFrame.FRAME_DELTA.equals(frame.getFrameType()))
+                && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10);
+        }
         boolean rosterUpdated = frames.stream()
                 .filter(frame -> ConversationFrame.FRAME_DELTA.equals(frame.getFrameType()))
                 .map(frame -> ((ConversationFramePayload.Delta) frame.getPayload()).delta())

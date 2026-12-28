@@ -95,6 +95,16 @@ public class SessionProjectionService {
                 thread.setDaemon(true);
                 return thread;
             });
+    /** 出帧前合并窗默认长度（毫秒），可用系统属性或 setter 调整。 */
+    static final long DEFAULT_COALESCE_FLUSH_MILLIS = 30L;
+    /** 合并窗内未发增量条数上限，超限立即 flush，不无限攒。 */
+    private static final int MAX_COALESCE_PENDING = 512;
+    private static final ScheduledExecutorService COALESCE_SCHEDULER =
+            Executors.newScheduledThreadPool(2, runnable -> {
+                Thread thread = new Thread(runnable, "conversation-coalesce-flush");
+                thread.setDaemon(true);
+                return thread;
+            });
 
     private final ExecutionLedgerQueryService executionLedgerQueryService;
     private final ConversationHistoryReplayService conversationHistoryReplayService;
@@ -126,6 +136,14 @@ public class SessionProjectionService {
         this.resumeRetentionMillis = Math.max(0, millis);
     }
 
+    /** 合并窗长度（毫秒）：流式增量先攒窗合并再下发，终态/审批不攒。 */
+    private volatile long coalesceFlushMillis = Long.getLong(
+            "cute.conversation.coalesceFlushMillis", DEFAULT_COALESCE_FLUSH_MILLIS);
+
+    void setCoalesceFlushMillis(long millis) {
+        this.coalesceFlushMillis = Math.max(0, millis);
+    }
+
     public ConversationSnapshot querySnapshot(String sessionId, Integer tailRuns) {
         return querySnapshot(sessionId, tailRuns, null);
     }
@@ -152,6 +170,9 @@ public class SessionProjectionService {
                 // 它会一直是一份空投影；刷新时不能再把这份空投影当成会话真相。
                 live.resyncFromLedger(tailRuns, decision.reason());
             }
+            // 快照行已含合并窗内增量的效果，先 flush 使 seq 与行一致，
+            // 否则客户端拿到快照后还会收到同一段 appendText 重复拼接。
+            live.flushPendingDeltas();
             return withDetail(live.projection.snapshot(), summary);
         }
         return withDetail(coldProjection(sessionId, tailRuns).snapshot(), summary);
@@ -168,6 +189,9 @@ public class SessionProjectionService {
             return null;
         }
         LiveSession live = liveSessions.get(sessionId);
+        if (live != null) {
+            live.flushPendingDeltas();
+        }
         ConversationSnapshot snapshot = live != null
                 ? live.projection.snapshot()
                 : coldProjection(sessionId, null).snapshot();
@@ -626,6 +650,8 @@ public class SessionProjectionService {
         long coveredSeq;
         boolean resumed;
         synchronized (session) {
+            // 先收口合并窗：初始快照/补发的水位必须覆盖已生效的行变化。
+            session.flushPendingLocked();
             cancelRetention(session);
             session.sinks.add(target);
             SessionProjection projection = session.projection;
@@ -851,6 +877,8 @@ public class SessionProjectionService {
     }
 
     private void closeQuietly(LiveSession session) {
+        // 订阅关闭前收口合并窗，未发增量进日志供续传补发。
+        session.flushPendingDeltas();
         try {
             if (session.subscription != null) {
                 session.subscription.close();
@@ -1790,6 +1818,9 @@ public class SessionProjectionService {
      */
     public Map<String, Object> diagnostics(String sessionId) {
         LiveSession live = liveSessions.get(sessionId);
+        if (live != null) {
+            live.flushPendingDeltas();
+        }
         SessionProjection projection = live != null
                 ? live.projection
                 : coldProjection(sessionId, null);
@@ -2125,6 +2156,9 @@ public class SessionProjectionService {
         private boolean subscriptionOpen;
         /** 断线保留宽限的拆解任务；有连接或被复用时取消。 */
         private ScheduledFuture<?> retentionTask;
+        /** 合并窗内尚未下发的增量，只在持有本会话锁时读写。 */
+        private final List<ConversationDelta> pendingDeltas = new ArrayList<>();
+        private ScheduledFuture<?> coalesceTask;
         private long idleSinceMillis;
 
         private LiveSession(String sessionId,
@@ -2166,6 +2200,8 @@ public class SessionProjectionService {
             }
             List<Sink> targets;
             synchronized (this) {
+                // 旧投影的未发增量先下发并进旧日志，再换投影发快照收口。
+                flushPendingLocked();
                 if (!projection.rows().isEmpty()
                         && projection.rows().size() >= rebuilt.rows().size()
                         && !completed) {
@@ -2374,7 +2410,9 @@ public class SessionProjectionService {
             }
         }
 
-        private void broadcastNotice(Map<String, Object> payload) {
+        private synchronized void broadcastNotice(Map<String, Object> payload) {
+            // 通知不占序号，但不能越过合并窗里先到的增量。
+            flushPendingLocked();
             ConversationFrame out = ConversationFrame.notice(
                     sessionId,
                     projection.logEpoch(),
@@ -2403,12 +2441,47 @@ public class SessionProjectionService {
         }
 
         /**
-         * 广播增量：发号、记入有界日志、推送在同一把会话锁内完成，
-         * 与建连时的续传裁决互斥，补发与实时不会交错出缺口或重复。
-         * 帧载荷用日志里的深拷贝，后续原地改行不会改写已发出的帧。
+         * 广播增量：先进合并窗，终态/审批/错误/remove 立即 flush，
+         * 其余流式增量攒满一个合并窗后合并下发。合并后的帧才编号、
+         * 进增量日志，补发与实时一致，水位语义不变。
          */
         private synchronized void broadcast(List<ConversationDelta> deltas) {
-            for (ConversationDelta delta : deltas) {
+            if (deltas == null || deltas.isEmpty()) {
+                return;
+            }
+            pendingDeltas.addAll(deltas);
+            boolean immediate = deltas.stream()
+                    .anyMatch(ConversationDeltaCoalescer::isImmediate);
+            if (immediate || pendingDeltas.size() >= MAX_COALESCE_PENDING
+                    || coalesceFlushMillis <= 0) {
+                flushPendingLocked();
+                return;
+            }
+            if (coalesceTask == null) {
+                coalesceTask = COALESCE_SCHEDULER.schedule(
+                        this::flushPendingDeltas,
+                        coalesceFlushMillis, TimeUnit.MILLISECONDS);
+            }
+        }
+
+        /** 收口合并窗（可重入调用方须已持锁时用 {@link #flushPendingLocked}）。 */
+        private synchronized void flushPendingDeltas() {
+            flushPendingLocked();
+        }
+
+        /** 调用方须持有本会话锁。合并、编号、进日志、下发一气呵成。 */
+        private void flushPendingLocked() {
+            if (coalesceTask != null) {
+                coalesceTask.cancel(false);
+                coalesceTask = null;
+            }
+            if (pendingDeltas.isEmpty()) {
+                return;
+            }
+            List<ConversationDelta> merged =
+                    ConversationDeltaCoalescer.coalesce(pendingDeltas);
+            pendingDeltas.clear();
+            for (ConversationDelta delta : merged) {
                 String sentAt = java.time.Instant.now().toString();
                 SessionProjection.SequencedDelta sequenced =
                         projection.recordDelta(delta, sentAt);
@@ -2418,7 +2491,7 @@ public class SessionProjectionService {
                     try {
                         sink.accept(out);
                     } catch (RuntimeException e) {
-                        log.debug("会话投影推送失败: sessionId={}", sessionId, e);
+                        log.debug("会话投影下发失败: sessionId={}", sessionId, e);
                     }
                 }
             }
