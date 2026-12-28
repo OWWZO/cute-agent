@@ -8,8 +8,8 @@
  *     focus ring 等语义例外也在内，靠只降不升防回涨）
  *   - transitionAll：transition-all（已清零，防新增）
  *   - backdropBlur：backdrop-blur 毛玻璃（浮层材质例外在内，防扩散到卡片）
- *   - rounded3xl：rounded-3xl，圆角阶梯 dialog22/卡片18/菜单14/
- *     输入11/chip8 之外，串档使用。例外登记（2026-12-24 王批准）：
+ *   - rounded3xl：rounded-3xl，圆角阶梯 dialog24/卡片20/菜单16/
+ *     输入12/chip8 之外，串档使用。例外登记（2026-12-24 王批准）：
  *     Hotspot 阅读站（pages/Hotspot/Public/）是阅读型页面，
  *     超大卡片/整页容器用大圆角，登记为正式例外不计数；
  *     例外外新增仍计数。
@@ -19,7 +19,7 @@
  *     净增 > 0 才红。基线 ref 由 UI_DEBT_BASE_REF / --base= 指定，
  *     缺省 HEAD（查未提交变更）；CI 传 PR base / push before。
  *   - arbitraryRoundedOffLadder：rounded-[Npx] 且 N 不在阶梯
- *     {5,8,11,14,18,22,26} 内
+ *     {4,8,12,16,20,24,28} 内
  *   - deadKeyframes：@keyframes 定义了但全 src 无引用
  *
  * 计数口径与 check-design-tokens 一致：跳过测试文件、global.css
@@ -83,13 +83,13 @@ const HINTS = {
   ringAll: "分隔改 hairline border，状态色改 border-*/bg tint；focus ring 走 --focus-ring token",
   transitionAll: "改 transition-colors / transition-transform 等具名过渡",
   backdropBlur: "毛玻璃只留浮层材质；卡片/区块改实色面 + hairline（open canvas）",
-  rounded3xl: "圆角阶梯 dialog22(rounded-[22px]) / 卡片18(rounded-xl) / 菜单14(rounded-lg) / 输入11(rounded-md) / chip8(rounded-sm)",
+  rounded3xl: "圆角阶梯 dialog24(rounded-2xl) / 卡片20(rounded-xl) / 菜单16(rounded-lg) / 输入12(rounded-md) / chip8(rounded-sm)",
   halfSpacing: "本次变更半档间距净增：新代码用整档（p-3/p-4、gap-1/gap-2），或在同变更里清掉等量存量半档",
-  arbitraryRoundedOffLadder: "任意值圆角改阶梯档位 {5,8,11,14,18,22,26}px 对应的 rounded-* 类",
+  arbitraryRoundedOffLadder: "任意值圆角改阶梯档位 {4,8,12,16,20,24,28}px 对应的 rounded-* 类",
   deadKeyframes: "删掉无引用的 @keyframes，或把引用接回去",
 };
 
-const RADIUS_LADDER = new Set([5, 8, 11, 14, 18, 22, 26]);
+const RADIUS_LADDER = new Set([4, 8, 12, 16, 20, 24, 28]);
 
 const HALF_SPACING_RE =
   /\b(?:p|m|gap|space-[xy]|inset|top|bottom|left|right)[trblxy]?-(?:0\.5|1\.5|2\.5|3\.5)\b/g;

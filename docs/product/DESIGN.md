@@ -511,7 +511,7 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
   (#1d1d1f label, #6e6e73 secondary, #86868b tertiary, #f5f5f7 grouped bg,
   hairline separators). Dark ladder #000 / #1c1c1e / #2c2c2e.
 - One blue only: HIG #007aff (dark #0a84ff); #0066cc is hover derivation only.
-- Radius tiers 5/8/11/14/18/22/26; two-layer shadows; material frost
+- Radius tiers 4/8/12/16/20/24/28; two-layer shadows; material frost
   saturate(180%) blur(20px) only where layers overlap (popover/menu/dialog/
   toast/sidebar/composer).
 - Motion: --ease-spring cubic-bezier(0.32,0.72,0,1) for summoned layers,
@@ -542,7 +542,7 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 - Admin/management pages are open canvas: white ground, hairline-separated
   sections and list rows, grouped-gray rail; no card walls, no shadowed
   section boxes. Segmented tabs are pill track + white thumb.
-- Radius ladder by role: dialog 22 / card 18 / popover-menu 14 / input 11 /
+- Radius ladder by role: dialog 24 / card 20 / popover-menu 16 / input 12 /
   chip 8 / pill 999. Nested corners concentric: inner = max(6, outer - padding).
   Shadowed cards carry no extra ring/border (contrast-more excepted).
 - Material lives in the ui components (`.apple-material-menu/popover/toast`
@@ -563,7 +563,7 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
   `text-ui-xs`(10px) only for badges/shortcuts/corner labels — metadata is
   `text-ui-sm`(12px) + label-2, section heads `text-ui-caption`/600.
   ui primitives use `text-ui-*` only (native Tailwind sizes banned by
-  check:tokens); radius by role per ladder above (card 18, dialog 22, chip 8).
+  check:tokens); radius by role per ladder above (card 20, dialog 24, chip 8).
   page title 32/600/letter-spacing 0 for zh (-0.02em Latin logo/numeric only), section title 17/600.
 - `--apple-label-3` (#86868b, ~3.5:1 on white) is for >=14px or decorative
   text only; small meta/hint text uses `--apple-label-2`.
@@ -667,7 +667,7 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 |---|---|
 | 色彩真相源 | 全部消费全局 `--apple-*`（`--apple-accent` 系统蓝为唯一交互强调色；卡片用 `--apple-bg-elevated`、分组画布用 `--apple-bg-grouped`）。禁止 `--color-accent` 同名覆盖，禁止暖纸色/青绿/砖红平行色板 |
 | 明暗主题 | 统一走 `lib/theme.ts`（`html.dark` + localStorage `cute:theme`），切换时走 View Transitions 250ms 交叉过渡；删除 `data-hotspot-theme` 与旧 `hotspot:theme` 读取兼容。侧栏主题按钮为三态 spring segmented control（浅色/跟随系统/深色），支持系统跟随 |
-| Token 类映射 | 交互蓝用 `text-action` / `bg-action` / `bg-action-soft`；表面用 `bg-card` / `bg-background-alt` / `bg-fill-2`；文字用 `text-foreground` / `text-foreground-subtle`；状态色用 `danger` / `warning` / `success` 语义类。圆角统一 `rounded-sm(8)` / `rounded-md(11)` / `rounded-lg(14)` / `rounded-xl(18)` 与胶囊 `rounded-full` |
+| Token 类映射 | 交互蓝用 `text-action` / `bg-action` / `bg-action-soft`；表面用 `bg-card` / `bg-background-alt` / `bg-fill-2`；文字用 `text-foreground` / `text-foreground-subtle`；状态色用 `danger` / `warning` / `success` 语义类。圆角统一 `rounded-sm(8)` / `rounded-md(12)` / `rounded-lg(16)` / `rounded-xl(20)` 与胶囊 `rounded-full` |
 | 字体与排印 | 沿用 `--font-ui`（SF 优先、Inter 承接、中文显式回退），阅读字体 serif 只作用在 `.prose` 正文；中文标题字距一律为 0，去掉报纸式 0.3em 宽字距 kicker；字号走 `text-ui-*` 与 `text-display-*`，删除旧的 `text-ui-micro-*` / `text-ui-body-*` / `text-ui-title-*` 等 50 余个平行字号 token；分数、时间、热度数字一律 `tabular-nums` |
 | 材质与毛玻璃 | 只给真浮层与悬浮 chrome：侧栏 `.hotspot-sidebar-material`、底部 TabBar/顶栏 `.hotspot-material`、Spotlight 搜索与 More 弹层 `.hotspot-popover-material`、iOS Sheet 与卡片 `bg-card` + `--apple-shadow-card`。支持 `prefers-reduced-transparency` 与 `prefers-contrast` 降级 |
 | 动效唯一来源 | 弹簧预设只从 `@/lib/motion` 取（`SPRING_SOFT` 侧栏选中胶囊与 `PillTabs` `layoutId`、`SPRING_GENTLE` 面板/Sheet 进场、`DURATION_QUICK` 纯透明度/遮罩）；`PillTabs` 旧的手写 WAAPI 240ms 滑块动画删除；所有浮层/Sheet/菜单由 `AnimatePresence` 托管，退出动画真正播放且可中途打断反向 |
