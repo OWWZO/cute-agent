@@ -6,6 +6,8 @@ import {
 import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { SPRING_SOFT, useMotionConfig } from "@/lib/motion";
+import { prewarmSharedCompileWorker } from "@/lib/cuteui/compile-client";
+import { loadCuteUiStyles } from "@/lib/cuteui/loadCuteUiStyles";
 import { useDoneHold } from "@/hooks/useDoneHold";
 import {
   Blocks,
@@ -790,6 +792,17 @@ const ConversationSidebar = memo(function ConversationSidebar(
   const selectedVirtualItem = virtualItems.find(
     (item) => item.index === rowIndexBySessionId(selectedSessionId)
   );
+  // 选中高亮长距离切换瞬时落位：跨屏弹簧飞掠像屏闪，
+  // 只有相邻切换才滑。阈值约一屏。
+  const previousSelectedStartRef = useRef<number | null>(null);
+  const selectedStart = selectedVirtualItem?.start ?? null;
+  const highlightInstant =
+    previousSelectedStartRef.current === null ||
+    selectedStart === null ||
+    Math.abs(selectedStart - previousSelectedStartRef.current) > 600;
+  useEffect(() => {
+    previousSelectedStartRef.current = selectedStart;
+  }, [selectedStart]);
 
   const handleListFocusCapture = useCallback(
     (event: React.FocusEvent<HTMLDivElement>) => {
@@ -833,6 +846,10 @@ const ConversationSidebar = memo(function ConversationSidebar(
   }, [onNewChat]);
   const handleSelectSession = useCallback(
     (targetSession: ConversationSessionItem) => {
+      // 选中瞬间预热编译 Worker 与样式：历史内容到达后首屏块
+      // 立刻进编译，不等挂载才冷启动。
+      prewarmSharedCompileWorker();
+      void loadCuteUiStyles().catch(() => undefined);
       onSelectSession(targetSession);
     },
     [onSelectSession]
@@ -1828,7 +1845,9 @@ const ConversationSidebar = memo(function ConversationSidebar(
                         initial={false}
                         animate={{ y: selectedVirtualItem.start }}
                         transition={
-                          reduce ? { duration: 0 } : SPRING_SOFT
+                          reduce || highlightInstant
+                            ? { duration: 0 }
+                            : SPRING_SOFT
                         }
                       />
                     ) : null}
@@ -1846,7 +1865,16 @@ const ConversationSidebar = memo(function ConversationSidebar(
                           key={virtualRow.key}
                           data-index={virtualRow.index}
                           ref={(element) => {
-                            sessionVirtualizer.measureElement(element);
+                            // 固定行高行不测量：估高即真实高，
+                            // 动态修正只会让后续行整体偏移跳动。
+                            // 只有展开子会话树的行高度可变才测。
+                            if (
+                              element &&
+                              row.kind === "session" &&
+                              sessionTree.isExpanded(row.session.sessionId)
+                            ) {
+                              sessionVirtualizer.measureElement(element);
+                            }
                           }}
                           className="absolute left-0 top-0 w-full"
                           style={{
@@ -1900,7 +1928,21 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 )
               ) : null}
               {recentSessionsLoadingMore ? (
-                <SessionRowSkeleton count={2} />
+                <div
+                  role="status"
+                  aria-label="正在加载更多会话"
+                  className="flex flex-col px-2" style={{ gap: SIDEBAR_ROW_GAP_PX }}
+                >
+                  {[0, 1].map((index) => (
+                    <div
+                      key={index}
+                      aria-hidden="true"
+                      className="flex h-9 items-center rounded-lg px-2"
+                    >
+                      <div className="h-3.5 w-3/5 animate-pulse rounded bg-fill-2" />
+                    </div>
+                  ))}
+                </div>
               ) : null}
             </div>
           </div>

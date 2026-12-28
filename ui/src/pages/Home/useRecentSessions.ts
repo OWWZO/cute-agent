@@ -11,6 +11,8 @@ import {
 import { preserveTerminalSessionStatus } from "./homeState";
 
 const RECENT_SESSION_PAGE_SIZE = 10;
+/** 刷新时按已加载深度请求上限，避免长列表被截断回第一页。 */
+const RECENT_SESSION_REFRESH_LIMIT = 200;
 const SEARCH_RESULT_LIMIT = 100;
 const SEARCH_DEBOUNCE_MS = 220;
 const INDEX_REFRESH_DEBOUNCE_MS = 300;
@@ -64,8 +66,16 @@ export function useRecentSessions() {
     requestInFlightRef.current = true;
     setRecentSessionsLoading(true);
     setRecentSessionsLoadingMore(false);
+    // 刷新保留已加载深度：已分页加载的长列表只取第一页会截断、
+    // 总高度塌缩、滚动位置被钳制瞬移。按已加载条数请求，
+    // 只更新头部顺序与状态。
+    const loadedCount = sessionsRef.current.length;
+    const refreshLimit = Math.min(
+      Math.max(RECENT_SESSION_PAGE_SIZE, loadedCount),
+      RECENT_SESSION_REFRESH_LIMIT
+    );
     return conversationHistoryApi
-      .listSessions({ limit: RECENT_SESSION_PAGE_SIZE })
+      .listSessions({ limit: refreshLimit })
       .then((page) => {
         if (requestVersion !== requestVersionRef.current) {
           return sessionsRef.current;
@@ -73,12 +83,21 @@ export function useRecentSessions() {
         const previousById = new Map(
           sessionsRef.current.map((session) => [session.sessionId, session])
         );
-        const nextSessions = (page?.sessions || []).map((session) =>
+        const pageSessions = (page?.sessions || []).map((session) =>
           preserveTerminalSessionStatus(
             previousById.get(session.sessionId),
             session
           )
         );
+        // 已加载深度超过刷新上限时，保留上限之外的尾部不截断。
+        const pageIds = new Set(pageSessions.map((session) => session.sessionId));
+        const retainedTail =
+          loadedCount > refreshLimit
+            ? sessionsRef.current.filter(
+                (session) => !pageIds.has(session.sessionId)
+              )
+            : [];
+        const nextSessions = [...pageSessions, ...retainedTail];
         applySessionPage(page, nextSessions);
         setRecentSessionsError(null);
         return nextSessions;
