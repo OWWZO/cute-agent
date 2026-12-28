@@ -105,6 +105,16 @@ public class SessionProjectionService {
                 thread.setDaemon(true);
                 return thread;
             });
+    /** 单连接待发帧数上限，超限标记 resync 以快照收口，不无限积压。 */
+    static final int DEFAULT_SINK_MAX_PENDING_FRAMES = 512;
+    /** 单连接待发估算字节上限，与条数上限双限。 */
+    static final long DEFAULT_SINK_MAX_PENDING_BYTES = 4L * 1024 * 1024;
+    private static final java.util.concurrent.ExecutorService SINK_DRAIN_EXECUTOR =
+            Executors.newCachedThreadPool(runnable -> {
+                Thread thread = new Thread(runnable, "conversation-sink-drain");
+                thread.setDaemon(true);
+                return thread;
+            });
 
     private final ExecutionLedgerQueryService executionLedgerQueryService;
     private final ConversationHistoryReplayService conversationHistoryReplayService;
@@ -142,6 +152,14 @@ public class SessionProjectionService {
 
     void setCoalesceFlushMillis(long millis) {
         this.coalesceFlushMillis = Math.max(0, millis);
+    }
+
+    private volatile int sinkMaxPendingFrames = DEFAULT_SINK_MAX_PENDING_FRAMES;
+    private volatile long sinkMaxPendingBytes = DEFAULT_SINK_MAX_PENDING_BYTES;
+
+    void setSinkPendingLimits(int maxFrames, long maxBytes) {
+        this.sinkMaxPendingFrames = Math.max(1, maxFrames);
+        this.sinkMaxPendingBytes = Math.max(1, maxBytes);
     }
 
     public ConversationSnapshot querySnapshot(String sessionId, Integer tailRuns) {
@@ -661,7 +679,17 @@ public class SessionProjectionService {
         boolean summary = StringUtils.equalsIgnoreCase("summary", StringUtils.trim(detail));
         Sink target = new Sink(sink, summary,
                 delivery == null ? ConversationDelivery.CONTINUOUS : delivery,
-                rowId -> session.projection.row(rowId));
+                rowId -> session.projection.row(rowId),
+                sinkMaxPendingFrames,
+                sinkMaxPendingBytes,
+                () -> {
+                    // 快照前先收口合并窗，使快照 seq 覆盖已生效行变化，
+                    // 之后到达的增量要么序号更大，要么被 coveredSeq 丢弃。
+                    session.flushPendingDeltas();
+                    return snapshotFrame(session, summary);
+                },
+                () -> publish(ConversationProjectionTelemetryEvent.Metric.RESYNC,
+                        "slow-consumer"));
         List<ConversationFrame> initial = new ArrayList<>();
         String coveredEpoch;
         long coveredSeq;
@@ -2106,18 +2134,36 @@ public class SessionProjectionService {
     }
 
     /**
-     * 单个观察连接。初始帧下发前先缓冲实时帧，之后按投递档位下发：
-     * continuous 直通（会话级合并窗已节流），replayable 再攒约
-     * 120ms 窗过滤流式内容，终态/审批/通知立即 flush。
+     * 单个观察连接。初始帧同步下发，实时帧进单连接有界待发队列
+     * 异步排空：慢消费者只堵自己，不堵广播线程与其他连接。
+     * 待发条数/估算字节双上限，超限清队列并标记 resync，
+     * 排空到标记时以最新快照收口，期间增量丢弃（快照覆盖）。
+     * continuous 直通队列（会话级合并窗已节流），replayable
+     * 先攒约 120ms 窗过滤，终态/审批/通知立即 flush 进队列。
      */
     private static final class Sink implements Consumer<ConversationFrame> {
+
+        /** 队列条目：frame 为 null 表示 resync 标记，排空时生成快照。 */
+        private record Queued(ConversationFrame frame, long bytes) {
+        }
 
         private final Consumer<ConversationFrame> target;
         private final List<ConversationFrame> pending = new ArrayList<>();
         private final boolean summary;
         private final ConversationDelivery delivery;
         private final ConversationDeliveryFilter filter;
+        private final int maxPendingFrames;
+        private final long maxPendingBytes;
+        private final java.util.function.Supplier<ConversationFrame> resyncSnapshot;
+        private final Runnable onResync;
         private final List<ConversationFrame> replayBuffer = new ArrayList<>();
+        private final java.util.ArrayDeque<Queued> queue = new java.util.ArrayDeque<>();
+        private long pendingBytes;
+        private long replayBytes;
+        private boolean draining;
+        private boolean resyncPending;
+        private String coveredEpoch;
+        private long coveredSeq = -1L;
         private ScheduledFuture<?> replayTask;
         private boolean live;
         private boolean closed;
@@ -2125,11 +2171,19 @@ public class SessionProjectionService {
         private Sink(Consumer<ConversationFrame> target,
                      boolean summary,
                      ConversationDelivery delivery,
-                     java.util.function.Function<String, ConversationRow> rowLookup) {
+                     java.util.function.Function<String, ConversationRow> rowLookup,
+                     int maxPendingFrames,
+                     long maxPendingBytes,
+                     java.util.function.Supplier<ConversationFrame> resyncSnapshot,
+                     Runnable onResync) {
             this.target = target;
             this.summary = summary;
             this.delivery = delivery;
             this.filter = new ConversationDeliveryFilter(delivery, summary, rowLookup);
+            this.maxPendingFrames = maxPendingFrames;
+            this.maxPendingBytes = maxPendingBytes;
+            this.resyncSnapshot = resyncSnapshot;
+            this.onResync = onResync;
         }
 
         @Override
@@ -2142,11 +2196,14 @@ public class SessionProjectionService {
                 return;
             }
             if (!filter.isReplayable()) {
-                target.accept(frame);
+                enqueue(frame);
                 return;
             }
             replayBuffer.add(frame);
-            if (isImmediateFrame(frame)) {
+            replayBytes += estimateFrameBytes(frame);
+            if (isImmediateFrame(frame)
+                    || replayBuffer.size() >= maxPendingFrames
+                    || replayBytes > maxPendingBytes) {
                 flushReplayBufferLocked();
             } else if (replayTask == null) {
                 replayTask = COALESCE_SCHEDULER.schedule(
@@ -2174,12 +2231,109 @@ public class SessionProjectionService {
             }
             if (replayBuffer.isEmpty() || closed) {
                 replayBuffer.clear();
+                replayBytes = 0;
                 return;
             }
             List<ConversationFrame> batch = new ArrayList<>(replayBuffer);
             replayBuffer.clear();
+            replayBytes = 0;
             for (ConversationFrame frame : filter.transform(batch)) {
-                target.accept(frame);
+                enqueue(frame);
+            }
+        }
+
+        /** 入有界队列；调用方持本 Sink 锁。 */
+        private void enqueue(ConversationFrame frame) {
+            if (closed) {
+                return;
+            }
+            if (ConversationFrame.FRAME_SNAPSHOT.equals(frame.getFrameType())) {
+                // 快照收口：清掉被它覆盖的待发帧，只留快照本身。
+                queue.clear();
+                pendingBytes = 0;
+                resyncPending = false;
+                coveredEpoch = frame.getLogEpoch();
+                coveredSeq = frame.getSeq();
+                queue.addLast(new Queued(frame, estimateFrameBytes(frame)));
+                pendingBytes += estimateFrameBytes(frame);
+                scheduleDrainLocked();
+                return;
+            }
+            if (resyncPending
+                    && ConversationFrame.FRAME_DELTA.equals(frame.getFrameType())) {
+                // resync 快照生成时覆盖这些增量，丢弃防积压。
+                return;
+            }
+            long bytes = estimateFrameBytes(frame);
+            boolean overflow = !queue.isEmpty()
+                    && (queue.size() + 1 > maxPendingFrames
+                    || pendingBytes + bytes > maxPendingBytes);
+            if (overflow) {
+                queue.clear();
+                pendingBytes = 0;
+                resyncPending = true;
+                queue.addLast(new Queued(null, 0));
+                onResync.run();
+                scheduleDrainLocked();
+                return;
+            }
+            queue.addLast(new Queued(frame, bytes));
+            pendingBytes += bytes;
+            scheduleDrainLocked();
+        }
+
+        private void scheduleDrainLocked() {
+            if (draining || closed) {
+                return;
+            }
+            draining = true;
+            SINK_DRAIN_EXECUTOR.execute(this::drain);
+        }
+
+        /** 单连接串行排空；慢消费者只堵本线程。 */
+        private void drain() {
+            while (true) {
+                Queued next;
+                synchronized (this) {
+                    next = queue.pollFirst();
+                    if (next == null || closed) {
+                        draining = false;
+                        if (closed) {
+                            queue.clear();
+                            pendingBytes = 0;
+                        }
+                        return;
+                    }
+                    pendingBytes = Math.max(0, pendingBytes - next.bytes());
+                }
+                try {
+                    if (next.frame() == null) {
+                        ConversationFrame snapshot = resyncSnapshot.get();
+                        synchronized (this) {
+                            resyncPending = false;
+                            coveredEpoch = snapshot.getLogEpoch();
+                            coveredSeq = snapshot.getSeq();
+                        }
+                        for (ConversationFrame frame
+                                : filter.transform(List.of(snapshot))) {
+                            target.accept(frame);
+                        }
+                        continue;
+                    }
+                    ConversationFrame frame = next.frame();
+                    synchronized (this) {
+                        if (coveredSeq >= 0
+                                && ConversationFrame.FRAME_DELTA.equals(frame.getFrameType())
+                                && StringUtils.equals(frame.getLogEpoch(), coveredEpoch)
+                                && frame.getSeq() <= coveredSeq) {
+                            continue;
+                        }
+                    }
+                    target.accept(frame);
+                } catch (RuntimeException e) {
+                    log.debug("会话投影下发失败: frameType={}",
+                            next.frame() == null ? "resync" : next.frame().getFrameType(), e);
+                }
             }
         }
 
@@ -2190,13 +2344,39 @@ public class SessionProjectionService {
                 replayTask = null;
             }
             replayBuffer.clear();
+            replayBytes = 0;
             pending.clear();
+            queue.clear();
+            pendingBytes = 0;
+            resyncPending = false;
+        }
+
+        private static long estimateFrameBytes(ConversationFrame frame) {
+            if (frame.getPayload() instanceof ConversationFramePayload.Delta payload) {
+                return 128 + ConversationDeltaLog.estimateDelta(payload.delta());
+            }
+            if (frame.getPayload() instanceof ConversationFramePayload.Snapshot payload
+                    && payload.snapshot() != null
+                    && payload.snapshot().getRows() != null) {
+                long total = 1024;
+                for (ConversationRow row : payload.snapshot().getRows()) {
+                    total += ConversationDeltaLog.estimateDelta(
+                            ConversationDelta.builder()
+                                    .op(ConversationDelta.OP_UPSERT_ROW).row(row).build());
+                }
+                return total;
+            }
+            if (frame.getPayload() instanceof ConversationFramePayload.Notice payload) {
+                return 256 + String.valueOf(payload.notice()).length() * 2L;
+            }
+            return 256;
         }
 
         /**
          * 先发初始帧（hello + 快照或补发增量），再放行缓冲的实时帧；
          * 已被初始帧覆盖的同纪元增量直接丢弃，避免快照后重复应用。
-         * 通知帧不占序号，照常送达。整段先过投递档位过滤。
+         * 通知帧不占序号，照常送达。整段先过投递档位过滤，同步下发
+         * 建立基线，之后实时帧走有界队列。
          */
         synchronized void deliverInitial(List<ConversationFrame> initial,
                                          String coveredEpoch,
@@ -2211,6 +2391,8 @@ public class SessionProjectionService {
                 sequence.add(frame);
             }
             pending.clear();
+            this.coveredEpoch = coveredEpoch;
+            this.coveredSeq = coveredSeq;
             live = true;
             for (ConversationFrame frame : filter.transform(sequence)) {
                 target.accept(frame);

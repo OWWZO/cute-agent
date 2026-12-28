@@ -515,7 +515,7 @@ public class SessionProjectionServiceTest {
     }
 
     @Test
-    public void settleHitlRefreshesTheLiveRowWithoutANewRunFrame() {
+    public void settleHitlRefreshesTheLiveRowWithoutANewRunFrame() throws Exception {
         ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
         ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
         RecordingBus bus = new RecordingBus();
@@ -526,7 +526,7 @@ public class SessionProjectionServiceTest {
         Mockito.when(replay.queryRunReplay("request-1"))
                 .thenReturn(replayOf(run, hitlItem("uq_1")));
 
-        List<ConversationFrame> frames = new ArrayList<>();
+        List<ConversationFrame> frames = new CopyOnWriteArrayList<>();
         SessionProjectionService service = new SessionProjectionService(ledger, replay, bus);
         AutoCloseable stream = service.openStream("session-1", 1, frames::add);
 
@@ -540,6 +540,13 @@ public class SessionProjectionServiceTest {
         service.settleHitl("session-1", "uq_1",
                 Map.of("hitlStatus", "answered", "answers", Map.of("A 还是 B？", "A")));
 
+        // 实时帧经单连接有界队列异步排空，等投递后再断言。
+        long deadline = System.currentTimeMillis() + 2_000;
+        while (frames.stream().noneMatch(frame ->
+                ConversationFrame.FRAME_DELTA.equals(frame.getFrameType()))
+                && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10);
+        }
         ConversationRow settled = frames.stream()
                 .filter(frame -> frame.getFrameType().equals(ConversationFrame.FRAME_DELTA))
                 .map(frame -> ((ConversationFramePayload.Delta) frame.getPayload()).delta())
@@ -561,7 +568,7 @@ public class SessionProjectionServiceTest {
     }
 
     @Test
-    public void sessionTitleNoticePublishesAfterRunSubscriptionCompleted() {
+    public void sessionTitleNoticePublishesAfterRunSubscriptionCompleted() throws Exception {
         ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
         ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
         RecordingBus bus = new RecordingBus();
@@ -572,7 +579,7 @@ public class SessionProjectionServiceTest {
         Mockito.when(replay.queryRunReplay("request-1"))
                 .thenReturn(replayOf(run, item("llm:1", "完成")));
 
-        List<ConversationFrame> frames = new ArrayList<>();
+        List<ConversationFrame> frames = new CopyOnWriteArrayList<>();
         SessionProjectionService service = new SessionProjectionService(ledger, replay, bus);
         AutoCloseable stream = service.openStream("session-1", 1, frames::add);
         // run 终态后事件总线订阅会完成，但客户端行观察流仍挂着；标题晚到必须仍能送达。
@@ -581,6 +588,13 @@ public class SessionProjectionServiceTest {
 
         service.publishSessionTitleNotice("session-1", "订单接口排查", "generated");
 
+        // 实时帧经单连接有界队列异步排空，等投递后再断言。
+        long deadline = System.currentTimeMillis() + 2_000;
+        while (frames.stream().noneMatch(frame ->
+                ConversationFrame.FRAME_NOTICE.equals(frame.getFrameType()))
+                && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10);
+        }
         ConversationFrame notice = frames.stream()
                 .filter(frame -> ConversationFrame.FRAME_NOTICE.equals(frame.getFrameType()))
                 .findFirst()
@@ -600,7 +614,7 @@ public class SessionProjectionServiceTest {
     }
 
     @Test
-    public void workspaceWatchNoticePublishesDirectlyAfterRunSubscriptionCompleted() {
+    public void workspaceWatchNoticePublishesDirectlyAfterRunSubscriptionCompleted() throws Exception {
         ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
         ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
         RecordingBus bus = new RecordingBus();
@@ -611,7 +625,7 @@ public class SessionProjectionServiceTest {
         Mockito.when(replay.queryRunReplay("request-1"))
                 .thenReturn(replayOf(run, item("llm:1", "完成")));
 
-        List<ConversationFrame> frames = new ArrayList<>();
+        List<ConversationFrame> frames = new CopyOnWriteArrayList<>();
         SessionProjectionService service = new SessionProjectionService(ledger, replay, bus);
         AutoCloseable stream = service.openStream("session-1", 1, frames::add);
         bus.completeAll();
@@ -624,6 +638,13 @@ public class SessionProjectionServiceTest {
         payload.put("dirPath", "reports");
         service.publishWorkspaceWatchNotice("session-1", payload);
 
+        // 实时帧经单连接有界队列异步排空，等投递后再断言。
+        long deadline = System.currentTimeMillis() + 2_000;
+        while (frames.stream().noneMatch(frame ->
+                ConversationFrame.FRAME_NOTICE.equals(frame.getFrameType()))
+                && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10);
+        }
         ConversationFrame notice = frames.stream()
                 .filter(frame -> ConversationFrame.FRAME_NOTICE.equals(frame.getFrameType()))
                 .findFirst()
@@ -642,7 +663,7 @@ public class SessionProjectionServiceTest {
     }
 
     @Test
-    public void runWakeBecomesNoticeWithoutGhostTurn() {
+    public void runWakeBecomesNoticeWithoutGhostTurn() throws Exception {
         ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
         ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
         RecordingBus bus = new RecordingBus();
@@ -653,7 +674,7 @@ public class SessionProjectionServiceTest {
         Mockito.when(replay.queryRunReplay("request-1"))
                 .thenReturn(replayOf(run, item("llm:1", "完成")));
 
-        List<ConversationFrame> frames = new ArrayList<>();
+        List<ConversationFrame> frames = new CopyOnWriteArrayList<>();
         SessionProjectionService service = new SessionProjectionService(ledger, replay, bus);
         AutoCloseable stream = service.openStream("session-1", 1, frames::add);
         int rowsBefore = service.querySnapshot("session-1", 1).getRows().size();
@@ -669,6 +690,13 @@ public class SessionProjectionServiceTest {
                         "query", "继续"))
                 .build());
 
+        // 实时帧经单连接有界队列异步排空，等投递后再断言。
+        long deadline = System.currentTimeMillis() + 2_000;
+        while (frames.stream().noneMatch(frame ->
+                ConversationFrame.FRAME_NOTICE.equals(frame.getFrameType()))
+                && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10);
+        }
         ConversationFrame notice = frames.stream()
                 .filter(frame -> ConversationFrame.FRAME_NOTICE.equals(frame.getFrameType()))
                 .findFirst()

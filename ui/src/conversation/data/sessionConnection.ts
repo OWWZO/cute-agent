@@ -76,6 +76,8 @@ const RUNNING_WATCHDOG_TICK_MS = 15_000;
  */
 const DELTA_FLUSH_FALLBACK_MS = 100;
 /** 后台标签页会被节流；队列必须有界，超限直接重取快照。 */
+// 待应用增量上限：超限携已应用水位重订阅（服务端补增量或快照收口），
+// 与后端单连接待发双上限超限 resync 对齐，都不无限积压、不全量推倒。
 const PENDING_DELTA_MAX = 240;
 
 /** 收到广播后先等本地流追上；追不上才重取快照。 */

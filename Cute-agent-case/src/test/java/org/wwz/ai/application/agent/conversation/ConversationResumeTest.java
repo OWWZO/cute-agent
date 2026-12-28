@@ -181,7 +181,7 @@ public class ConversationResumeTest {
         service.settleHitl("session-1", "uq_1",
                 Map.of("hitlStatus", "answered", "answers", Map.of("A 还是 B？", "A")));
 
-        List<ConversationFrame> resumed = new ArrayList<>();
+        List<ConversationFrame> resumed = new CopyOnWriteArrayList<>();
         AutoCloseable second = service.openStream(
                 "session-1", 1, resumed::add, null, epoch, baseSeq);
         Assert.assertTrue("窗内续传不应再发快照", resumed.stream()
@@ -204,6 +204,12 @@ public class ConversationResumeTest {
         resumed.clear();
         service.settleHitl("session-1", "uq_1",
                 Map.of("hitlStatus", "answered", "answers", Map.of("A 还是 B？", "B")));
+        long deadline = System.currentTimeMillis() + 2_000;
+        while (resumed.stream().noneMatch(frame ->
+                ConversationFrame.FRAME_DELTA.equals(frame.getFrameType()))
+                && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10);
+        }
         List<ConversationFrame> live = resumed.stream()
                 .filter(frame -> ConversationFrame.FRAME_DELTA.equals(frame.getFrameType()))
                 .toList();
@@ -265,6 +271,90 @@ public class ConversationResumeTest {
             Thread.sleep(10);
         }
         Assert.assertEquals("宽限超期后活投影必须拆解", 0, service.liveSessionCount());
+    }
+
+    @Test
+    public void slowConsumerOverflowResyncsWithSnapshotOthersUnaffected() throws Exception {
+        SessionProjectionService service = serviceWithHitl(new RecordingBus());
+        service.setSinkPendingLimits(8, Long.MAX_VALUE);
+        List<ConversationFrame> slow = new CopyOnWriteArrayList<>();
+        List<ConversationFrame> fast = new CopyOnWriteArrayList<>();
+        java.util.concurrent.CountDownLatch release =
+                new java.util.concurrent.CountDownLatch(1);
+        AutoCloseable slowStream = service.openStream("session-1", 1, frame -> {
+            slow.add(frame);
+            if (ConversationFrame.FRAME_DELTA.equals(frame.getFrameType())) {
+                try {
+                    release.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        });
+        AutoCloseable fastStream = service.openStream("session-1", 1, fast::add);
+        slow.clear();
+        fast.clear();
+        for (int i = 0; i < 50; i++) {
+            service.settleHitl("session-1", "uq_1",
+                    Map.of("hitlStatus", "answered", "answers", Map.of("q", "a" + i)));
+        }
+        // 快连接不受慢连接影响，增量照常到达。
+        long deadline = System.currentTimeMillis() + 2_000;
+        while (fast.stream().filter(frame ->
+                ConversationFrame.FRAME_DELTA.equals(frame.getFrameType())).count() < 50
+                && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10);
+        }
+        Assert.assertTrue("快连接应收到全部增量", fast.stream().filter(frame ->
+                ConversationFrame.FRAME_DELTA.equals(frame.getFrameType())).count() >= 50);
+        release.countDown();
+        deadline = System.currentTimeMillis() + 2_000;
+        while (slow.stream().noneMatch(frame ->
+                ConversationFrame.FRAME_SNAPSHOT.equals(frame.getFrameType()))
+                && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10);
+        }
+        Assert.assertTrue("慢连接超限应以快照 resync 收口", slow.stream().anyMatch(frame ->
+                ConversationFrame.FRAME_SNAPSHOT.equals(frame.getFrameType())));
+        Assert.assertTrue("慢连接不应积压全部增量", slow.stream().filter(frame ->
+                ConversationFrame.FRAME_DELTA.equals(frame.getFrameType())).count() < 50);
+        slowStream.close();
+        fastStream.close();
+    }
+
+    @Test
+    public void slowConsumerByteLimitAlsoResyncs() throws Exception {
+        SessionProjectionService service = serviceWithHitl(new RecordingBus());
+        service.setSinkPendingLimits(10_000, 2_048);
+        List<ConversationFrame> slow = new CopyOnWriteArrayList<>();
+        java.util.concurrent.CountDownLatch release =
+                new java.util.concurrent.CountDownLatch(1);
+        AutoCloseable stream = service.openStream("session-1", 1, frame -> {
+            slow.add(frame);
+            if (ConversationFrame.FRAME_DELTA.equals(frame.getFrameType())) {
+                try {
+                    release.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        });
+        slow.clear();
+        String big = "x".repeat(600);
+        for (int i = 0; i < 20; i++) {
+            service.settleHitl("session-1", "uq_1",
+                    Map.of("hitlStatus", "answered", "answers", Map.of("q", big + i)));
+        }
+        release.countDown();
+        long deadline = System.currentTimeMillis() + 2_000;
+        while (slow.stream().noneMatch(frame ->
+                ConversationFrame.FRAME_SNAPSHOT.equals(frame.getFrameType()))
+                && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10);
+        }
+        Assert.assertTrue("字节超限应以快照 resync 收口", slow.stream().anyMatch(frame ->
+                ConversationFrame.FRAME_SNAPSHOT.equals(frame.getFrameType())));
+        stream.close();
     }
 
     private SessionProjectionService serviceWithHitl(RecordingBus bus) {
