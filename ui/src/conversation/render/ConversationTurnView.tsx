@@ -352,6 +352,12 @@ export const ConversationTurnView = memo(function ConversationTurnView({
       ? tail
       : undefined;
   const answerRow = finalRow ?? liveInterface;
+  // 回复打开动效只播一次：虚拟列表重挂/历史回放/切会话不重播，
+  // 与用户气泡入场同一去重机制。
+  const playReplyEnter = useToolEntranceAnimation(
+    `assistant:${answerRow?.assistantResponseId ?? answerRow?.rowId ?? unit.turnId}`,
+    Boolean(answerRow)
+  );
   const notice = outcomeNotice(unit, conclusionRow);
   const turnFailed = unit.outcome === "failed" || unit.status === "FAILED";
   const showConclusion =
@@ -748,7 +754,10 @@ export const ConversationTurnView = memo(function ConversationTurnView({
         </Collapsible>
       ) : null}
       {answerRow && (liveInterface || showConclusion) ? (
-        <div key={answerRow.assistantResponseId ?? answerRow.rowId} className="timeline-segment-enter mt-3 w-full">
+        <div
+          key={answerRow.assistantResponseId ?? answerRow.rowId}
+          className={`${playReplyEnter ? "assistant-reply-enter " : ""}mt-3 w-full`}
+        >
           <ConclusionSection
             content={stripSummaryArtifactSection(
               text(answerRow.payload?.text)

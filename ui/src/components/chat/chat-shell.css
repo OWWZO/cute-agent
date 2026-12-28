@@ -4,19 +4,48 @@
   /* ZCode：用户气泡是中性表面块（bg-surface + border-border），不是品牌色块。 */
 }
 
+/* 发送入场（气泡演示 Solid 动效移植，材质不移）：从下方 40px 升起，
+   scale 0.9→1，380ms 弹簧曲线；只动 transform/opacity，不占布局，
+   虚拟列表行高测量不受影响。transform-origin 右下，贴发送侧生长。 */
 @keyframes user-message-enter {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(40px) scale(0.9);
+  }
+  32% {
+    opacity: 1;
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
 
 .user-message-enter {
-  animation: user-message-enter var(--duration-base) var(--ease-out) both;
+  animation: user-message-enter var(--duration-modal) var(--ease-spring) both;
+  transform-origin: bottom right;
+}
+
+/* 长回复打开（演示 reply opening 移植）：结论段从左上原位浮现，
+   上浮 + 微缩放 + 轻模糊收束，500ms 弹簧。AI 回复是全宽排版无气泡，
+   不做气泡形变；逐词入场由流式追字承担，不与 Markdown/智能界面抢渲染。
+   播放去重在 ConversationTurnView（历史回放/虚拟重挂不重播）。 */
+@keyframes assistant-reply-enter {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(14px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0) scale(1);
+  }
+}
+
+.assistant-reply-enter {
+  animation: assistant-reply-enter var(--duration-intro) var(--ease-spring) both;
+  transform-origin: top left;
 }
 
 /* User bubble — 对齐 ZCode v4/ConversationRowView.tsx:1249
@@ -236,6 +265,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .user-message-enter,
+  .assistant-reply-enter,
   .orb-intro,
   .cute-orb-breathe,
   .text-blur-intro,
