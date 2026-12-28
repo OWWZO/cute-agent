@@ -187,6 +187,12 @@ function mapDisplayStatus(
   if (payload.status === "pendingApproval") {
     return "approval";
   }
+  // 行已完成但 payload 还停在 inputStreaming（入参流中断 / 重试换行时
+  // 只来了行级终态）：认行终态收口，不留一张永远 running 的草稿卡。
+  // 只收这一种陈旧组合，其余状态口径不变。
+  if (rowStatus === "COMPLETED" && payload.status === "inputStreaming") {
+    return "ok";
+  }
   if (
     payload.status === "running" ||
     payload.status === "inputStreaming" ||
@@ -391,7 +397,13 @@ function baseFromToolCall(
   const display = payload.output?.display ?? fallbackDisplay(payload);
   const outputText = text(payload.output?.text);
   const inputText = text(payload.inputText) || stringifyInput(payload.input);
-  const argsStreaming = payload.status === "inputStreaming";
+  const rowTerminal =
+    row.status === "COMPLETED" ||
+    row.status === "FAILED" ||
+    row.status === "CANCELLED";
+  // 入参流只在行未终态时成立：中断 / 失败 / 取消后草稿卡转终态卡，
+  // 不靠 payload.status 是否被终态 upsert 改写来收口。
+  const argsStreaming = payload.status === "inputStreaming" && !rowTerminal;
   const status = mapDisplayStatus(payload, row.status);
   return {
     rowId: row.rowId,

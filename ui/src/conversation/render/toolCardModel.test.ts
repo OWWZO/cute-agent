@@ -26,6 +26,36 @@ function row(
 }
 
 describe("toolCardModel", () => {
+  it("入参流中断后行终态收口，不留僵尸草稿卡", () => {
+    const cases = [
+      ["FAILED", "error"],
+      ["CANCELLED", "suspended"],
+      ["COMPLETED", "ok"],
+    ] as const;
+    for (const [rowStatus, status] of cases) {
+      const r = row({
+        toolName: "workspace_write",
+        status: "inputStreaming",
+        inputText: '{"file_path":"a.ts","content":"half',
+      });
+      r.status = rowStatus;
+      const model = toToolCardModel(r);
+      expect(model.argsStreaming).toBe(false);
+      expect(model.showArgStream).toBe(false);
+      expect(model.status).toBe(status);
+    }
+    const live = row({
+      toolName: "workspace_write",
+      status: "inputStreaming",
+      inputText: '{"file_path":"a.ts","content":"half',
+    });
+    live.status = "RUNNING";
+    const liveModel = toToolCardModel(live);
+    expect(liveModel.argsStreaming).toBe(true);
+    expect(liveModel.showArgStream).toBe(true);
+    expect(liveModel.status).toBe("running");
+  });
+
   it("pendingApproval 独立为 approval，不并入 running", () => {
     const model = toToolCardModel(
       row({ toolName: "Bash", status: "pendingApproval" })
