@@ -100,6 +100,70 @@ public class CodeExecutionToolTest {
     }
 
     @Test
+    public void shouldTreatAssertionFailureAsBusinessResult() {
+        // assert 1 == 2：边车 status=error + error_type=runtime + 退出码 1，
+        // 与 shell 同口径不记工具失败，详情保留 stderr，模型拿到 exit_code。
+        RemoteHttpPort httpPort = request -> JSON.toJSONString(Map.of(
+                "status", "error",
+                "error_type", "runtime",
+                "returncode", 1,
+                "exit_code", 1,
+                "stdout", "before assert",
+                "stderr", "Traceback (most recent call last):\nAssertionError",
+                "error", "",
+                "fileInfo", java.util.List.of()));
+        ToolResultPayload payload = executeWith(httpPort, "assert 1 == 2");
+        Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
+
+        Assert.assertFalse(payload.getFailed());
+        Assert.assertNull(payload.getErrorMsg());
+        Assert.assertEquals(Boolean.TRUE, data.get("ok"));
+        Assert.assertEquals(1, data.get("exit_code"));
+        Assert.assertEquals("before assert", data.get("stdout"));
+        Assert.assertTrue(String.valueOf(data.get("stderr")).contains("AssertionError"));
+        Assert.assertFalse(data.containsKey("error"));
+    }
+
+    @Test
+    public void shouldTreatTimeoutAsChannelFailure() {
+        RemoteHttpPort httpPort = request -> JSON.toJSONString(Map.of(
+                "status", "timeout",
+                "error_type", "timeout",
+                "stdout", "",
+                "stderr", "",
+                "error", "execution timed out after 120s",
+                "fileInfo", java.util.List.of()));
+        ToolResultPayload payload = executeWith(httpPort, "while True: pass");
+
+        Assert.assertTrue(payload.getFailed());
+        Assert.assertTrue(payload.getErrorMsg().contains("timed out"));
+    }
+
+    private static ToolResultPayload executeWith(RemoteHttpPort httpPort, String source) {
+        CuteConfig config = new CuteConfig();
+        ReflectionTestUtils.setField(config, "codeInterpreterUrl", "http://cute-tool");
+        AgentContext context = AgentContext.builder()
+                .requestId("req-code-business")
+                .sessionId("session-code-business")
+                .userId("user-code-business")
+                .runtimeDependencies(CuteRuntimeTestSupport.runtimeDependencies(config, httpPort))
+                .build();
+        ToolArtifactSource artifactSource = ToolArtifactSource.builder()
+                .sessionId(context.getSessionId())
+                .requestId(context.getRequestId())
+                .toolCallId("call-code-business")
+                .toolName("code_execution")
+                .build();
+        context.bindCurrentToolArtifactSource(artifactSource);
+        try {
+            return (ToolResultPayload) new CodeExecutionTool()
+                    .execute(Map.of("source", source), context);
+        } finally {
+            context.clearCurrentToolArtifactSource();
+        }
+    }
+
+    @Test
     public void shouldSendAgentContextWorkspaceRootToSandbox() {
         java.util.concurrent.atomic.AtomicReference<String> capturedBody = new java.util.concurrent.atomic.AtomicReference<>();
         RemoteHttpPort httpPort = request -> {

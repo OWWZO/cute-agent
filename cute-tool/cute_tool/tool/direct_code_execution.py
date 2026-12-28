@@ -72,6 +72,8 @@ async def execute_code(request: CodeExecutionRequest) -> dict:
             [],
             str(workspace),
             error_type="syntax",
+            returncode=1,
+            exit_code=1,
             source_file=str(source_file),
             syntax_diagnostics=[
                 {"line": exc.lineno, "column": exc.offset, "message": exc.msg}
@@ -103,6 +105,8 @@ async def execute_code(request: CodeExecutionRequest) -> dict:
             [],
             str(workspace),
             error_type="skill_not_found",
+            returncode=1,
+            exit_code=1,
             source_file=str(source_file),
         )
     policy = build_permission_policy(
@@ -123,6 +127,7 @@ async def execute_code(request: CodeExecutionRequest) -> dict:
     )
     execution_result = None
     execution_error = None
+    error_type = None
     backend = get_sandbox_backend()
     before_local = (
         snapshot_local_files(workspace, skip_top={"input", "skills"})
@@ -154,14 +159,19 @@ async def execute_code(request: CodeExecutionRequest) -> dict:
         )
     except TimeoutError as exc:
         execution_error = exc
+        error_type = "timeout"
         status, error, stdout, stderr = "timeout", str(exc), "", ""
     except PythonSandboxExecutionError as exc:
         execution_error = exc
+        # runtime/syntax 是用户代码的业务结果（断言失败等），permission/crash
+        # 是工具通道失败；error_type 原样上送，Java 侧据此判定是否爆红。
+        error_type = getattr(exc, "error_type", None) or "runtime"
         status, error, stdout, stderr = "error", str(exc), exc.stdout, exc.stderr
     except (SandboxBindingLostError, SandboxBindingUnavailableError):
         raise
     except Exception as exc:
         execution_error = exc
+        error_type = "internal"
         status, error, stdout, stderr = "error", str(exc), "", ""
     finally:
         # 即使超时或执行器抛出异常，也要先快照产物再关闭进程/资源，保证结果可回传。
@@ -181,6 +191,7 @@ async def execute_code(request: CodeExecutionRequest) -> dict:
         produced_files = []
         status = "error"
         error = workspace_sync.get("errorCode") or "WORKSPACE_SYNC_CONFLICT"
+        error_type = "workspace_sync"
         returncode = 1
         # 冲突时结果不可信，不能把成功的代码执行伪装成成功。
         for warning in workspace_sync.get("warnings") or []:
@@ -251,7 +262,8 @@ async def execute_code(request: CodeExecutionRequest) -> dict:
         produced_files,
         file_info,
         str(workspace),
-        error_type="runtime" if status == "error" else None,
+        error_type=error_type,
+        exit_code=returncode,
         result=getattr(execution_result or execution_error, "result", None),
         duration_ms=getattr(execution_result or execution_error, "duration_ms", 0),
         returncode=returncode,

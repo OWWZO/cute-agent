@@ -357,6 +357,7 @@ export type ToolDisplay =
       result?: string;
       status?: string;
       truncated?: boolean;
+      exitCode?: number;
     }
   | {
       kind: "code_mode";
@@ -1336,6 +1337,7 @@ export function normalizeToolDisplay(value: unknown): ToolDisplay | undefined {
         result: optionalString(source.result),
         status: optionalString(source.status),
         truncated: optionalBoolean(source.truncated),
+        exitCode: optionalNumber(source.exitCode),
       };
     case "code_mode":
       return {

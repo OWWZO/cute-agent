@@ -1604,7 +1604,9 @@ public final class ToolObservationFormatter {
             }
             out.append("stderr:\n").append(stderr.stripTrailing());
         }
-        // 失败时 error 才是模型要读的；成功时它恒为空。
+        // 非零退出码是业务结果：与 bash 同口径附 exit_code，模型据此判断断言/异常。
+        appendIfNotZero(out, data, "exit_code", "exit_code");
+        // 通道失败时 error 才是模型要读的；业务结果不带 error 键，traceback 在 stderr。
         String error = text(data.get("error"));
         if (StringUtils.isNotBlank(error)) {
             if (out.length() > 0) {

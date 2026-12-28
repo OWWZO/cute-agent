@@ -39,6 +39,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from cute_tool.tool.code_interpreter_policy import (
+    CodeExecutionPermissionError,
     CodeInterpreterPermissionPolicy,
     build_runtime_helpers,
 )
@@ -221,6 +222,7 @@ def main() -> int:
             stderr = io.StringIO()
             status = "success"
             error = None
+            error_type = None
             try:
                 # stdout/stderr 必须被捕获，用户 print 不能污染父子进程 JSONL 协议；权限守卫包在 exec 外层。
                 with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
@@ -235,6 +237,13 @@ def main() -> int:
             except BaseException as exc:
                 status = "error"
                 error = _sanitize_text(str(exc))
+                # 权限守卫拒绝是工具通道失败，用户代码异常（含断言）是业务结果；
+                # 上层靠 error_type 区分，不能只看 status=error 一刀切爆红。
+                error_type = (
+                    "permission"
+                    if isinstance(exc, CodeExecutionPermissionError)
+                    else "runtime"
+                )
                 stderr.write(_sanitize_text(traceback.format_exc()))
             after = _snapshot_workspace_files(workspace_root)
             # 即使用户代码失败也采集 after，保留失败前已经生成的文件供上层诊断或展示。
@@ -248,6 +257,7 @@ def main() -> int:
                 "stdout_truncated": stdout_truncated,
                 "stderr_truncated": stderr_truncated,
                 "error": error,
+                "error_type": error_type,
                 "result": _safe_json(globals_env.get("result")),
                 "duration_ms": int((time.monotonic() - started_at) * 1000),
                 "returncode": 0 if status == "success" else 1,
@@ -260,6 +270,8 @@ def main() -> int:
                 "stdout": "",
                 "stderr": _sanitize_text(traceback.format_exc()),
                 "error": _sanitize_text(str(exc)),
+                "error_type": "crash",
+                "returncode": 1,
                 "produced_files": [],
             })
     return 0

@@ -173,7 +173,8 @@ public sealed interface ToolDisplay {
                          String stderr,
                          String result,
                          String status,
-                         Boolean truncated) implements ToolDisplay {
+                         Boolean truncated,
+                         Integer exitCode) implements ToolDisplay {
         @Override
         @JsonProperty("kind")
         public String kind() {

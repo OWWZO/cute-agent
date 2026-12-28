@@ -123,7 +123,12 @@ class DirectCodeExecutionTest(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertEqual("error", result["status"])
+        # 用户代码异常是业务结果：error_type=runtime + 非零退出码上送，
+        # Java 侧据此不记工具失败（与 shell 同口径）。
+        self.assertEqual("runtime", result["error_type"])
+        self.assertEqual(1, result["exit_code"])
         self.assertIn("before failure", result["stdout"])
+        self.assertIn("RuntimeError", result["stderr"])
         self.assertEqual(
             ["partial.txt"], [item["name"] for item in result["producedFiles"]]
         )

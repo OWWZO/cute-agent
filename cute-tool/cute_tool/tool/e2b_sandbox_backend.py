@@ -300,6 +300,7 @@ class E2BPythonSandboxExecutor:
                         "result": result_value,
                         "duration_ms": duration_ms,
                         "returncode": 1,
+                        "error_type": "runtime",
                         "workspace_sync": sync_result.to_workspace_sync(),
                     }
                 )

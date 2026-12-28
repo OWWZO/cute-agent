@@ -36,6 +36,7 @@ class PythonSandboxExecutionError(RuntimeError):
         self.result = response.get("result")
         self.duration_ms = int(response.get("duration_ms") or 0)
         self.returncode = int(response.get("returncode") or 1)
+        self.error_type = str(response.get("error_type") or "runtime")
         self.workspace_sync = dict(response.get("workspace_sync") or {})
         super().__init__(
             "\n".join(filter(None, [response.get("error"), self.stderr]))

@@ -764,6 +764,9 @@ final class ToolExecutionPipeline {
         if (isShellTool(toolName)) {
             return shellFailureSignal(data);
         }
+        if ("code_execution".equalsIgnoreCase(toolName)) {
+            return codeExecutionFailureSignal(data);
+        }
         if (isWebSearchTool(toolName) || isWebFetchTool(toolName)) {
             return topLevelFailureSignal(data, rawText);
         }
@@ -826,6 +829,69 @@ final class ToolExecutionPipeline {
         return null;
     }
 
+
+    /**
+     * code_execution 工具名感知判定：与 shell 同口径，非零退出码是用户代码的
+     * 业务结果（断言失败、运行时异常、语法错误），不是工具失败。
+     *
+     * <p>只看顶层通道字段，不递归扫描 stdout/stderr——traceback 里出现
+     * {@code connection failed} / HTTP 403 文案是代码输出数据。历史行
+     * {@code ok=false} 但带已知退出码、且 error_type 为 runtime/syntax 或缺失时，
+     * 不升级账本失败。通道失败仍判失败：超时、权限拒绝、技能不存在、
+     * 工作区同步冲突、边车内部错误/崩溃，以及没有退出码证据的 ok=false。
+     */
+    private static String codeExecutionFailureSignal(Object data) {
+        if (!(data instanceof Map<?, ?> map)) {
+            return null;
+        }
+        String status = map.get("status") == null
+                ? "" : String.valueOf(map.get("status")).toLowerCase(Locale.ROOT);
+        String errorType = map.get("error_type") == null
+                ? "" : String.valueOf(map.get("error_type")).toLowerCase(Locale.ROOT);
+        boolean hasExitCode = map.get("exit_code") != null || map.get("returncode") != null;
+        if ("timeout".equals(status) || "timeout".equals(errorType)
+                || Boolean.TRUE.equals(map.get("timed_out"))) {
+            return "code_execution timed out";
+        }
+        switch (errorType) {
+            case "permission", "skill_not_found", "workspace_sync", "internal", "crash" -> {
+                return failureSummary(map, "code_execution channel failure: " + errorType);
+            }
+            case "runtime", "syntax" -> {
+                return null;
+            }
+            default -> {
+                // 无 error_type：继续按 status / 退出码证据判定。
+            }
+        }
+        if ("error".equals(status) && hasExitCode) {
+            return null;
+        }
+        // 无业务证据时，顶层 error/message 的明确失败信号（HTTP 403、连接失败）
+        // 仍是通道失败；stdout/stderr 正文不扫描。
+        for (String key : List.of("error", "errorMsg", "message")) {
+            Object value = map.get(key);
+            if (value != null && StringUtils.isNotBlank(String.valueOf(value))) {
+                String signal = toolFailureSignal(String.valueOf(value), null, false);
+                if (signal != null) {
+                    return signal;
+                }
+            }
+        }
+        if ("ok".equals(status)) {
+            return null;
+        }
+        if ("crash".equals(status)) {
+            return failureSummary(map, "code_execution sandbox crashed");
+        }
+        if (Boolean.FALSE.equals(map.get("ok"))) {
+            return failureSummary(map, "tool result ok=false");
+        }
+        if ("error".equals(status)) {
+            return failureSummary(map, "code_execution failed");
+        }
+        return null;
+    }
 
     /**
      * WebSearch 的 hits 和 WebFetch 的正文/metadata 都是工具数据，不是本次调用状态。

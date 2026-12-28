@@ -1153,13 +1153,25 @@ public final class ToolDisplayProjector {
                                              boolean failed) {
         String stdout = finalDisplayText(firstText(result.get("stdout"), result.get("output")));
         String stderr = finalDisplayText(firstText(result.get("stderr"), result.get("error")));
-        if (stderr == null && failed) {
-            stderr = finalDisplayText(firstText(result.get("message"), text));
-        }
         String resultText = finalDisplayText(result.get("result"));
+        if (stderr == null && stdout == null && resultText == null) {
+            // 结果只剩 observation 文本时也要有详情输出；业务结果（断言失败）
+            // 不再是 failed，不能只在 failed 时回退文本，否则详情显示“没有输出”。
+            stderr = finalDisplayText(firstText(result.get("message"),
+                    text != null && !text.stripLeading().startsWith("{") ? text : null));
+        }
         boolean truncated = bool(result.get("truncated"))
                 || bool(result.get("timed_out"))
                 || anyLong(rawText(input.get("source")), stdout, stderr, resultText);
+        Integer exitCode = integer(
+                result.get("exit_code"), result.get("returncode"), result.get("exitCode"));
+        if (exitCode == null && "error".equals(firstText(result.get("status")))) {
+            // 历史行没有退出码字段：status=error 的业务结果按 1 展示中性退出码。
+            String errorType = firstText(result.get("error_type"), result.get("errorType"));
+            if (errorType == null || "runtime".equals(errorType) || "syntax".equals(errorType)) {
+                exitCode = 1;
+            }
+        }
         return new ToolDisplay.CodeExecution(
                 sourceText(input.get("source")),
                 firstText(input.get("workspaceFile"), input.get("workspace_file")),
@@ -1167,7 +1179,8 @@ public final class ToolDisplayProjector {
                 tail(stderr),
                 resultText,
                 firstText(result.get("status"), failed ? "failed" : "completed"),
-                truncated ? Boolean.TRUE : null
+                truncated ? Boolean.TRUE : null,
+                exitCode
         );
     }
 

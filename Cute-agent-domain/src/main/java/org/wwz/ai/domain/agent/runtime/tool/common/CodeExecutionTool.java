@@ -187,11 +187,38 @@ public class CodeExecutionTool implements BaseTool {
                 event.put("fileInfo", fileInfo);
                 context.getPrinter().send("file", event, null);
             }
+            String status = response.getString("status");
+            String errorType = StringUtils.defaultIfBlank(
+                    response.getString("error_type"), response.getString("errorType"));
+            Integer exitCode = response.getInteger("exit_code");
+            if (exitCode == null) {
+                exitCode = response.getInteger("returncode");
+            }
+            // 业务结果：代码真的跑了、只是非零退出（断言/运行时异常/语法错误）。
+            // 与 shell 同口径，ok 表示执行通道成功，不记工具失败、不爆红；
+            // 退出码与 stdout/stderr 交给模型判断。旧边车无 error_type 时，
+            // status=error + 已知退出码同样按业务结果结算。
+            boolean businessResult = "ok".equals(status)
+                    || ("error".equals(status)
+                            && ("runtime".equals(errorType) || "syntax".equals(errorType)
+                                    || (StringUtils.isBlank(errorType) && exitCode != null)));
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("tool", "code_execution");
-            data.put("status", response.getString("status"));
+            data.put("status", status);
             data.put("stdout", StringUtils.defaultString(response.getString("stdout")));
-            data.put("stderr", StringUtils.defaultString(response.getString("stderr")));
+            String stderr = StringUtils.defaultString(response.getString("stderr"));
+            if (businessResult && !"ok".equals(status) && StringUtils.isBlank(stderr)) {
+                // 语法错误等场景边车只给 error 文案；并入 stderr 保证详情与
+                // 模型上下文都有输出，业务 payload 不再带 error 键触发爆红扫描。
+                stderr = StringUtils.defaultString(response.getString("error"));
+            }
+            data.put("stderr", stderr);
+            if (exitCode != null) {
+                data.put("exit_code", exitCode);
+            }
+            if (StringUtils.isNotBlank(errorType)) {
+                data.put("error_type", errorType);
+            }
             if (response.get("workspaceSync") != null) {
                 data.put("workspace_sync", response.get("workspaceSync"));
             }
@@ -201,7 +228,7 @@ public class CodeExecutionTool implements BaseTool {
             if (response.get("result") != null) {
                 data.put("result", response.get("result"));
             }
-            if (StringUtils.isNotBlank(response.getString("error"))) {
+            if (!businessResult && StringUtils.isNotBlank(response.getString("error"))) {
                 data.put("error", response.getString("error"));
             }
             if (!fileInfo.isEmpty()) {
@@ -225,13 +252,17 @@ public class CodeExecutionTool implements BaseTool {
                 }
                 data.put("produced_files", files);
             }
-            if (!"ok".equals(response.getString("status"))) {
+            if (!businessResult) {
+                // 通道失败才爆红：超时、权限拒绝、技能不存在、工作区同步冲突、
+                // 边车内部错误、参数/绑定错误（status 缺失、带 code/message）。
                 // stdout/stderr/result 仍保留在失败 payload 中，模型需要这些上下文才能决定是否重试。
                 data.put("ok", Boolean.FALSE);
-                return ToolResultPayload.failureFrom(
-                        StringUtils.defaultIfBlank(response.getString("error"), "code_execution failed"),
-                        data
-                );
+                String failureMessage = StringUtils.firstNonBlank(
+                        response.getString("error"),
+                        response.getString("message"),
+                        "timeout".equals(status) ? "code_execution timed out" : null,
+                        "code_execution failed");
+                return ToolResultPayload.failureFrom(failureMessage, data);
             }
             data.put("ok", Boolean.TRUE);
             return ToolResultPayload.fromData(data);

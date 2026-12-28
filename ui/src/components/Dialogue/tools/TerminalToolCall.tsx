@@ -138,6 +138,8 @@ function baseTerminalMeta(display: TerminalDisplay): TerminalMeta {
         multiline: true,
         outcomeUnknown: false,
         outputIncomplete: false,
+        // 非零退出码是业务结果（断言失败等），中性展示「退出码 N」，不爆红。
+        exitCode: display.exitCode,
       };
     }
     case "code_mode": {

@@ -30,6 +30,8 @@ superseded_by:
 
 `exec_command` / `write_stdin` 使用工具名感知的 shell 窄判定：非零退出码是命令的业务结果（断言失败、grep 无命中、测试红），不是工具失败。`ShellToolSupport` 的 `ok` 只表示执行通道成功——命令正常退出（任意退出码）、tty 命令 done（任意 `command_exit_code`）、运行中都为 `ok=true`，退出码经 `exit_code` / `command_exit_code` 交给模型判断，模型观察仍含全文输出与退出码。历史行 `ok=false` 但带已知退出码时，管线不升级账本失败、不写 `errorMsg`；命令输出是数据，输出里的 `connection failed` / HTTP 403 文案不判失败。通道失败仍判失败：超时被杀（`timed_out`）、工作区同步失败（`sync_warning`）、会话 `lost` / `terminated`、退出码未知。后台 shell 任务同口径：非零退出码按完成结算、无 `errorMsg`，退出码以 `[exit_code: N]` 附在输出尾部保留给模型通知；`lost` / 超时 / 退出码缺失仍失败，`terminated` 仍停止。
 
+`code_execution` 与 shell 同口径：用户代码非零退出（断言失败、运行时异常、语法错误，`error_type=runtime/syntax`）是业务结果，不是工具失败。`CodeExecutionTool` 的 `ok` 只表示执行通道成功，退出码经 `exit_code` 交给模型，模型观察仍含 stdout/stderr 与退出码，业务 payload 不带 `error` 键；管线做工具名感知顶层窄判定，历史 `ok=false` 带已知退出码不升级账本失败，traceback 文案不当失败信号。通道失败仍判失败：超时、权限拒绝（`error_type=permission`）、技能不存在、工作区同步冲突、边车内部错误/崩溃、参数或绑定错误、无退出码证据的 `ok=false`。前端工具卡中性展示「退出码 N」，详情保留 stdout/stderr。
+
 `WebFetch` / `web_fetch` 同样使用工具名感知的顶层窄判定：只检查顶层 `ok`、`status` 和 `error` / `errorMsg` / `error_message`，不递归扫描正文 `content` 和 `metadata`。cute-tool 直连下载返回 403 或连接失败后，由 Exa / Firecrawl 等 Reader 回退成功时，顶层仍是 `ok=true`、`status=200` 且正文非空，`metadata.originalError` 只保留直连失败的诊断信息，不把本次调用判为失败；真实抓取失败由 `WebFetchTool` 返回的失败 payload 表达。
 
 HTTP 403 使用窄规则：`HTTP/1.1 403`、`HTTP 403`、`status:403`、`403 Forbidden`、`403 + Access Denied`。小数、行号、计数器、hash、`meta:403`、页面标题 `# 403` 都不是 HTTP 403。

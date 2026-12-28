@@ -131,6 +131,25 @@ public class ToolDisplayProjectorTest {
     }
 
     @Test
+    public void projectsCodeExecutionAssertionWithExitCodeAndStderr() {
+        // 断言失败是业务结果：详情要有 stderr 输出，退出码中性展示。
+        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                "code_execution",
+                Map.of("source", "assert 1 == 2"),
+                Map.of("status", "error", "error_type", "runtime", "exit_code", 1,
+                        "stdout", "", "stderr", "Traceback (most recent call last):\nAssertionError"),
+                null,
+                Map.of(),
+                false,
+                false
+        );
+
+        ToolDisplay.CodeExecution display = (ToolDisplay.CodeExecution) projection.display();
+        Assert.assertEquals(Integer.valueOf(1), display.exitCode());
+        Assert.assertTrue(display.stderr().contains("AssertionError"));
+    }
+
+    @Test
     public void projectsCodeExecutionDiagnosticStdoutAsFinalOutput() {
         String stdout = "{'python': '3.13.18', 'platform': 'Linux', "
                 + "'cwd_name': 'session-1', 'git_returncode': 128, "

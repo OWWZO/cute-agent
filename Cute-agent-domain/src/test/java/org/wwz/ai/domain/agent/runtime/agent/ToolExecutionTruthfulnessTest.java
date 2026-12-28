@@ -310,6 +310,64 @@ public class ToolExecutionTruthfulnessTest {
                 "output", "done"));
     }
 
+    @Test
+    public void codeExecutionAssertionIsBusinessResultNotToolFailure() {
+        // assert 1 == 2：退出码 1 是业务结果，账本记成功，模型仍拿到
+        // stdout/stderr 与 exit_code；traceback 里的失败文案是数据。
+        ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
+                null, "code_execution", ToolResultPayload.fromData(Map.of(
+                        "tool", "code_execution",
+                        "ok", Boolean.TRUE,
+                        "status", "error",
+                        "error_type", "runtime",
+                        "exit_code", 1,
+                        "stdout", "before assert",
+                        "stderr", "Traceback (most recent call last):\nAssertionError: connection failed")));
+        Assert.assertNotEquals(Boolean.TRUE, normalized.getFailed());
+        Assert.assertNull(normalized.getErrorMsg());
+        Assert.assertTrue(normalized.getModelContent().text().contains("before assert"));
+        Assert.assertTrue(normalized.getModelContent().text().contains("AssertionError"));
+        Assert.assertTrue(normalized.getModelContent().text().contains("exit_code: 1"));
+
+        // 历史行 ok=false + 已知退出码同样不升级失败。
+        ToolResultPayload legacy = ToolExecutionPipeline.normalizeToolResultPayload(
+                null, "code_execution", ToolResultPayload.fromData(Map.of(
+                        "tool", "code_execution",
+                        "ok", Boolean.FALSE,
+                        "status", "error",
+                        "exit_code", 1,
+                        "stdout", "",
+                        "stderr", "AssertionError")));
+        Assert.assertNotEquals(Boolean.TRUE, legacy.getFailed());
+        Assert.assertNull(legacy.getErrorMsg());
+    }
+
+    @Test
+    public void codeExecutionChannelFailuresStillFail() {
+        // 超时、权限拒绝、同步冲突、边车内部错误、无退出码证据的 ok=false 仍爆红。
+        assertCodeExecutionFailed(Map.of(
+                "tool", "code_execution", "ok", Boolean.FALSE, "status", "timeout",
+                "error_type", "timeout", "error", "timed out", "stdout", "", "stderr", ""));
+        assertCodeExecutionFailed(Map.of(
+                "tool", "code_execution", "ok", Boolean.FALSE, "status", "error",
+                "error_type", "permission", "exit_code", 1,
+                "error", "workspace write denied", "stdout", "", "stderr", "denied"));
+        assertCodeExecutionFailed(Map.of(
+                "tool", "code_execution", "ok", Boolean.FALSE, "status", "error",
+                "error_type", "workspace_sync", "exit_code", 1,
+                "error", "WORKSPACE_SYNC_CONFLICT", "stdout", "", "stderr", ""));
+        assertCodeExecutionFailed(Map.of(
+                "tool", "code_execution", "ok", Boolean.FALSE, "status", "error",
+                "error", "sidecar exploded", "stdout", "", "stderr", ""));
+    }
+
+    private static void assertCodeExecutionFailed(Map<String, Object> data) {
+        ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
+                null, "code_execution", ToolResultPayload.fromData(data));
+        Assert.assertEquals(Boolean.TRUE, normalized.getFailed());
+        Assert.assertNotNull(normalized.getErrorMsg());
+    }
+
     private static void assertShellFailed(Map<String, Object> data) {
         ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
                 null, String.valueOf(data.get("tool")),
