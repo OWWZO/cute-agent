@@ -16,6 +16,7 @@ import {
 import { MessageRuntime } from '@/lib/cuteui/runtime/message-runtime';
 import { getSharedRuntimePool } from '@/lib/cuteui/runtime/shared-pool';
 import { ViewTree, collectViewDiagnostics } from './ViewTree';
+import { SmoothHeight } from './SmoothHeight';
 
 export interface CuteUiBlockProps {
   blockId: string;
@@ -402,9 +403,11 @@ export function CuteUiBlock({
       data-cute-id={blockId}
       data-cute-phase={rejected ? 'invalid' : final ? phase : 'preview'}
     >
-      <div className="contents" inert={rejected || (final && strictHash !== sourceHash)}>
-        <ViewTree node={view} onEvent={rejected ? undefined : handleEvent} streaming={preview} incomplete={incomplete} />
-      </div>
+      <SmoothHeight>
+        <div className="contents" inert={rejected || (final && strictHash !== sourceHash)}>
+          <ViewTree node={view} onEvent={rejected ? undefined : handleEvent} streaming={preview} incomplete={incomplete} />
+        </div>
+      </SmoothHeight>
     </div>
   );
 }

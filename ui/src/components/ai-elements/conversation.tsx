@@ -53,26 +53,41 @@ function StickScrollerBridge() {
   return null;
 }
 
+/**
+ * 内容增长时的跟随方式：弹簧平滑跟随（生成期间高度一点点长，
+ * 滚动也一点点跟，不再每帧 instant 跳底）；reduced-motion 时瞬时。
+ * 用户上滑逃逸由库的 escapedFromLock 处理，停跟随口径不变；
+ * 自己发消息的强制滚底仍走 scrollToBottomAfterOwnMessage 的 instant。
+ */
+export function resolveConversationResize(reduceMotion: boolean) {
+  return reduceMotion
+    ? ("instant" as const)
+    : { damping: 0.9, stiffness: 0.12, mass: 1 };
+}
+
 export const Conversation = ({
   className,
   children,
   ...props
-}: ConversationProps) => (
-  <StickToBottom
-    className={cn("relative flex-1 overflow-y-hidden", className)}
-    initial="instant"
-    resize="instant"
-    role="log"
-    {...props}
-  >
-    {(context) => (
-      <>
-        <StickScrollerBridge />
-        {typeof children === "function" ? children(context) : children}
-      </>
-    )}
-  </StickToBottom>
-);
+}: ConversationProps) => {
+  const reduceMotion = usePrefersReducedMotion();
+  return (
+    <StickToBottom
+      className={cn("relative flex-1 overflow-y-hidden", className)}
+      initial="instant"
+      resize={resolveConversationResize(reduceMotion)}
+      role="log"
+      {...props}
+    >
+      {(context) => (
+        <>
+          <StickScrollerBridge />
+          {typeof children === "function" ? children(context) : children}
+        </>
+      )}
+    </StickToBottom>
+  );
+};
 
 export type ConversationContentProps = ComponentProps<
   typeof StickToBottom.Content
