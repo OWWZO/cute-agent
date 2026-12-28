@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FC } from "react";
 import { Spinner } from "@/components/ui/spinner";
+import { MoonLoader } from "@/components/ui/MoonLoader";
 import { ChevronRight } from "lucide-react";
 import { formatWorkDuration } from "@/lib/workDuration";
 import { cn } from "@/lib/utils";
@@ -11,9 +12,10 @@ export type ReplayRequestHandler = (
 /**
  * 状态文案表。
  *
- * 对齐 ZCode `AssistantHistoryStatus`：**这一行没有任何状态图标**，
- * 只用文字表达状态（`已工作 30 分 48 秒` / `已停止`），右侧跟一个 16px 的
- * 展开箭头。ZCode 的 `chat.history.*` 文案里也只有文字，没有 icon 位。
+ * 2026-12-28 王定版：成功/失败左侧加黑白月球写勾/写叉
+ * （`用时 30 分 48 秒` / 红字 `执行失败 7 秒`），停止/超时/等待
+ * 保持纯文字不加勾叉；右侧跟展开箭头。历史重挂走 MoonLoader
+ * settled 静态终帧不重播，只有刚落定（settle）才播一次写勾/叉。
  */
 type ReplayStatusMeta = {
   label: string;
@@ -21,7 +23,7 @@ type ReplayStatusMeta = {
 
 const STATUS_META: Record<string, ReplayStatusMeta> = {
   // 对齐 ZCode `chat.history.workedFor`：时长跟在「已工作」之后，而不是「已完成 4m13s」。
-  SUCCESS: { label: "已工作" },
+  SUCCESS: { label: "用时" },
   FAILED: { label: "执行失败" },
   STOPPED: { label: "已停止" },
   TIMEOUT: { label: "已超时" },
@@ -172,13 +174,17 @@ const ReplayDisclosure: FC<ReplayDisclosureProps> = (props) => {
   const status = String(rawStatus || "").trim().toUpperCase();
   const statusMeta = STATUS_META[status] || FALLBACK_STATUS_META;
   const duration = formatWorkDuration(durationMs);
-  /** ZCode 的写法是一整句 `已工作 {duration}`，而不是「标签 + 独立时长」两段。 */
+  /** 一整句文案：成功「用时 X」、失败「执行失败 X」，无时长不编数字。 */
   const baseLabel =
     summary && status === "SUCCESS"
       ? summary
       : duration
         ? `${statusMeta.label} ${duration}`
-        : statusMeta.label;
+        : status === "SUCCESS"
+          ? "已完成"
+          : statusMeta.label;
+  const moonState =
+    status === "SUCCESS" ? "done" : status === "FAILED" ? "error" : null;
   // 王定版口径：工具失败被终答吸收、run 本身 SUCCESS 时标「已工作」但带失败提示，
   // 不改 run 状态判定；FAILED 本身已是「执行失败」，不重复追加。
   // 2026-12-23 王定版：标题不带「有工具失败」，失败细节展开过程区可见。
@@ -237,7 +243,30 @@ const ReplayDisclosure: FC<ReplayDisclosureProps> = (props) => {
         data-process-open={collapsible ? String(open) : undefined}
         className="group/history-message inline-flex max-w-full items-center gap-2 text-left text-ui-lg text-foreground-subtle focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] disabled:cursor-wait disabled:opacity-60"
       >
-        <span className="truncate tabular-nums">{label}</span>
+        {moonState ? (
+          <span
+            className={cn(
+              "inline-flex shrink-0",
+              moonState === "error" && "text-destructive"
+            )}
+            aria-hidden="true"
+          >
+            <MoonLoader
+              size={18}
+              state={moonState}
+              settled={!settle}
+              label={label}
+            />
+          </span>
+        ) : null}
+        <span
+          className={cn(
+            "truncate tabular-nums",
+            moonState === "error" && "text-destructive"
+          )}
+        >
+          {label}
+        </span>
         {isLoading ? (
           <Spinner
             className="size-[18px] shrink-0 text-foreground-subtlest opacity-70"

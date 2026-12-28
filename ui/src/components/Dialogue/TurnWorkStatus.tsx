@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FC } from "react";
 import { formatWorkDuration, parseTimestampMs } from "@/lib/workDuration";
-import { AnimatedOrb } from "@/components/chat/AnimatedOrb";
+import { MoonLoader, type MoonLoaderState } from "@/components/ui/MoonLoader";
+import { toolLabel } from "@/components/Dialogue/tools/toolMeta";
 
 export type TurnStageRow = {
   kind: string;
@@ -52,13 +53,13 @@ export function resolveTurnStage(options: {
       )
   ).length;
   if (options.status === "WAITING_INPUT") {
-    return { phase: "waiting", headline: "等待输入", doneTools };
+    return { phase: "waiting", headline: "等待批准", doneTools };
   }
   const running = options.rows.filter(
     (row) => (row.status || "").toUpperCase() === "RUNNING"
   );
   if (running.some((row) => row.kind === "hitl")) {
-    return { phase: "waiting", headline: "等待确认", doneTools };
+    return { phase: "waiting", headline: "等待批准", doneTools };
   }
   const runningAgents = running.filter((row) => row.kind === "subagent");
   if (runningAgents.length > 1) {
@@ -89,7 +90,7 @@ export function resolveTurnStage(options: {
     return name
       ? {
           phase: "tools",
-          headline: `正在运行 ${name}`,
+          headline: `正在运行 ${toolLabel(name)}`,
           doneTools,
           toolName: name,
         }
@@ -391,13 +392,28 @@ type TurnWorkStatusProps = {
 
 const TICK_MS = 1000;
 
+/** 阶段档位 → 月球状态：工具/回复快转，思考与兜底慢转，等待只呼吸。 */
+function moonStateForPhase(phase: TurnStagePhase): MoonLoaderState {
+  switch (phase) {
+    case "waiting":
+      return "waiting";
+    case "tools":
+    case "reply":
+      return "working";
+    case "thinking":
+    case "working":
+      return "thinking";
+  }
+}
+
 /**
  * 运行中的轮次状态条：「工作中 4 分 24 秒」，每秒更新。
  *
  * 对齐 ZCode `AssistantHistoryStatus` 的 running 分支：
  * - 文案用 `chat.history.workingFor`（`工作中 {duration}`），完成态才是「已工作」；
- * - 状态标识是原来的 AnimatedOrb，没有 spinner，
- *   活跃感来自球体动画与每秒跳动的秒数；
+ * - 状态标识是黑白 MoonLoader（王 2026-12-28 抹去执行界面彩球，
+ *   主页彩球保留）：waiting 呼吸、thinking 相位慢转、
+ *   tools/reply 光向快转，working 兜底按 thinking 转；
  * - running 时该轮的过程区默认展开，所以 ZCode 此时**不渲染右侧箭头**，
  *   这里同样不渲染（箭头只在「已完成且可折叠」时出现，见 `ReplayDisclosure`）。
  *
@@ -474,9 +490,11 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
     >
       <span className="inline-flex max-w-full items-center gap-2 text-ui-lg text-foreground-subtle">
         {connectionInterrupted ? null : (
-          <span data-testid="turn-work-status-orb" aria-hidden="true">
-            <AnimatedOrb size={24} />
-          </span>
+          <MoonLoader
+            size={28}
+            state={moonStateForPhase(displayPhase)}
+            label={headline}
+          />
         )}
         <span className="truncate tabular-nums">
           {connectionInterrupted ? (

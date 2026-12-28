@@ -2968,10 +2968,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
             </div>
           )}
           {/* 月相等待位（王指定个人印记，不删不换普通 Spinner）：
-              首帧无轮次时在这里出现；有轮次运行中时在轮次列表尾部
-              尾随出现（见下方 VirtualizedTurnList 之后），两分支互斥、
-              同一时刻只出现一处。2026-12-24 动效批次 A-1 曾把尾随
-              那处撤掉只留首帧，运行中月相消失，2026-12-25 恢复。 */}
+              只在首帧无轮次时出现，传 thinking 让月球相位转起来；
+              有轮次运行中时由轮次状态条的 MoonLoader 承担（按阶段
+              呼吸/慢转/快转），尾部不再尾随第二颗球（2026-12-28
+              王定版消双球，执行界面彩球一并抹去）。 */}
           {loading ? (
             <div
               className="mt-3 flex items-center gap-2 pl-1 text-text-muted"
@@ -2979,7 +2979,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
               aria-live="polite"
               data-testid="moon-spinner-waiting"
             >
-              <MoonSpinner label="正在等待回复…" />
+              <MoonSpinner label="正在等待回复…" state="thinking" />
             </div>
           ) : null}
         </>
@@ -3040,21 +3040,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
             </div>
           ))}
         />
-        {/* 运行中月相等待位：工具执行/思考等待期间尾随在轮次列表
-            之后（历史形态，550f879a7 两处等待态之一）。轮次状态行
-            的 AnimatedOrb 平文行是品牌位、保持不动，月相不与之
-            互换；loading 认账本派生 runPresenceActive，终答落账
-            同帧撤下。 */}
-        {loading ? (
-          <div
-            className="mt-3 flex items-center gap-2 pl-1 text-text-muted"
-            role="status"
-            aria-live="polite"
-            data-testid="moon-spinner-waiting"
-          >
-            <MoonSpinner label="正在等待回复…" />
-          </div>
-        ) : null}
       </>
     );
   };

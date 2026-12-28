@@ -58,7 +58,8 @@ describe("ReplayDisclosure", () => {
     expect(html).toContain('data-testid="replay-disclosure"');
     expect(html).toContain('type="button"');
     expect(html).toContain("w-full");
-    expect(html).toContain("已工作");
+    expect(html).toContain("已完成");
+    expect(html).toContain('data-moon-state="done"');
     expect(html).toContain('data-testid="replay-chevron"');
   });
 
@@ -72,7 +73,7 @@ describe("ReplayDisclosure", () => {
   });
 
   const statusCopyCases: Array<[string, string]> = [
-    ["SUCCESS", "已工作"],
+    ["SUCCESS", "已完成"],
     ["FAILED", "执行失败"],
     ["STOPPED", "已停止"],
     ["TIMEOUT", "已超时"],
@@ -92,7 +93,7 @@ describe("ReplayDisclosure", () => {
       hasToolFailure: true,
     });
 
-    expect(html).toContain("已工作 7 秒");
+    expect(html).toContain("用时 7 秒");
     expect(html).not.toContain("有工具失败");
   });
 
@@ -103,8 +104,16 @@ describe("ReplayDisclosure", () => {
       hasToolFailure: true,
     });
 
-    expect(html).toContain("执行失败");
+    expect(html).toContain("执行失败 7 秒");
+    expect(html).toContain('data-moon-state="error"');
+    expect(html).toContain("text-destructive");
     expect(html).not.toContain("有工具失败");
+  });
+
+  it("停止/超时/等待不加勾叉月球", () => {
+    for (const status of ["STOPPED", "TIMEOUT", "WAITING_INPUT"]) {
+      expect(renderDisclosure({ status })).not.toContain("data-moon-state");
+    }
   });
 
   it("locks the row while replay is loading and replaces the chevron", () => {

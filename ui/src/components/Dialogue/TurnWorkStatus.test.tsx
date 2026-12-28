@@ -3,13 +3,14 @@ import { describe, expect, it } from "vitest";
 import TurnWorkStatus from "./TurnWorkStatus";
 
 describe("TurnWorkStatus", () => {
-  it("运行中显示原来的 AnimatedOrb 和工作时长，不带胶囊与三圆点", () => {
+  it("运行中显示黑白 MoonLoader 和工作时长，不带彩球胶囊与三圆点", () => {
     const html = renderToStaticMarkup(
       <TurnWorkStatus startedAt="2026-11-28T00:00:00.000Z" />
     );
 
     expect(html).toContain("turn-work-status");
-    expect(html).toContain("turn-work-status-orb");
+    expect(html).toContain("data-moon-state=\"thinking\"");
+    expect(html).toContain("<canvas");
     expect(html).not.toContain("shadow-xs");
     expect(html).not.toContain("backdrop-blur");
     expect(html).not.toContain("ui-tri-dot");
@@ -26,7 +27,7 @@ describe("TurnWorkStatus", () => {
 
     expect(html).toContain("连接中断，计时暂停");
     // 断连时三点收拢为连接队形，不再用运行队形假活。
-    expect(html).not.toContain("turn-work-status-orb");
+    expect(html).not.toContain("data-moon-state");
     expect(html).not.toContain("工作中");
   });
 
@@ -70,7 +71,7 @@ describe("resolveTurnStageLabel", () => {
     ).toBe("生成回复中");
     expect(
       resolveTurnStageLabel({ rows: [], status: "WAITING_INPUT" })
-    ).toBe("等待输入");
+    ).toBe("等待批准");
     expect(resolveTurnStageLabel({ rows: [] })).toBe("工作中");
   });
 
@@ -95,7 +96,7 @@ describe("dynamic timeline stage", () => {
           { kind: "toolCall", status: "RUNNING", toolName: "Bash" },
         ],
       })
-    ).toBe("正在运行 Bash（已完成 1 步）");
+    ).toBe("正在运行 命令（已完成 1 步）");
     expect(
       resolveTurnStageLabel({
         rows: [
@@ -114,7 +115,7 @@ describe("dynamic timeline stage", () => {
           { kind: "hitl", status: "RUNNING" },
         ],
       })
-    ).toBe("等待确认");
+    ).toBe("等待批准");
     expect(
       resolveTurnStageLabel({
         rows: [
@@ -173,7 +174,7 @@ describe("阶段文案驻留（问题 3）", () => {
     });
     expect(stage).toEqual({
       phase: "tools",
-      headline: "正在运行 Bash",
+      headline: "正在运行 命令",
       doneTools: 1,
       toolName: "Bash",
     });
@@ -263,7 +264,7 @@ describe("工具名闪现驻留", () => {
       null,
       {
         phase: "tools",
-        headline: "正在运行 Bash",
+        headline: "正在运行 命令",
         doneTools: 0,
         toolName: "Bash",
       },

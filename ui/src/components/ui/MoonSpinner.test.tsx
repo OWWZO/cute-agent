@@ -23,18 +23,19 @@ describe("MoonSpinner 月亮等待", () => {
     ).toContain('data-moon-state="error"');
   });
 
-  it("ChatView 两个等待位仍在：首帧等待行 + 尾部等待行", () => {
+  it("ChatView 只剩首帧等待位且传 thinking 转起来，尾部双球已撤", () => {
     const chatView = readFileSync(
       resolve(import.meta.dirname, "../ChatView/index.tsx"),
       "utf8"
     );
-    expect(chatView.match(/<MoonSpinner label=/g) ?? []).toHaveLength(2);
+    expect(chatView.match(/<MoonSpinner label=/g) ?? []).toHaveLength(1);
+    expect(chatView).toContain('state="thinking"');
     expect(
       chatView.match(/data-testid="moon-spinner-waiting"/g) ?? []
-    ).toHaveLength(2);
+    ).toHaveLength(1);
     const listAt = chatView.indexOf("<VirtualizedTurnList");
-    const trailingAt = chatView.lastIndexOf("<MoonSpinner label=");
+    const spinnerAt = chatView.indexOf("<MoonSpinner label=");
     expect(listAt).toBeGreaterThan(-1);
-    expect(trailingAt).toBeGreaterThan(listAt);
+    expect(spinnerAt).toBeLessThan(listAt);
   });
 });

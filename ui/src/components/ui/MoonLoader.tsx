@@ -140,11 +140,18 @@ export function MoonLoader({
   size = 24,
   label,
   className,
+  settled = false,
 }: {
   state: MoonLoaderState;
   size?: number;
   label: string;
   className?: string;
+  /**
+   * 历史终态静态呈现：done/error 直接画终帧，不重播写勾/写叉动画，
+   * 也不挂 rAF。刚由运行态落定时不传（播一次），历史重挂传 true，
+   * 避免整屏勾叉一起重写。仅对 done/error 有意义。
+   */
+  settled?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef(state);
@@ -214,7 +221,9 @@ export function MoonLoader({
       const ink = getComputedStyle(canvas).color;
       ctx.setTransform((size * dpr) / 64, 0, 0, (size * dpr) / 64, 0, 0);
       ctx.clearRect(0, 0, 64, 64);
-      const sinceState = now - anim.stateStart;
+      const sinceState = settled
+        ? WRITE_DELAY_MS + WRITE_MS + 1000
+        : now - anim.stateStart;
       if (current === "done" || current === "error") {
         const fade = reduced ? 0 : Math.max(0, 1 - sinceState / FADE_MS);
         if (fade > 0)
@@ -250,6 +259,11 @@ export function MoonLoader({
       }
     };
 
+    if (settled && (stateRef.current === "done" || stateRef.current === "error")) {
+      // 静态终帧只画一次：不挂 rAF、不设 interval，历史列表零持续开销。
+      draw(performance.now());
+      return;
+    }
     if (reduced) {
       draw(performance.now());
       const id = window.setInterval(() => draw(performance.now()), 500);
@@ -267,7 +281,7 @@ export function MoonLoader({
       observer.disconnect();
       unsubscribe();
     };
-  }, [size]);
+  }, [size, settled]);
 
   return (
     <span
