@@ -724,7 +724,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                       {active ? (
                         <motion.div
                           layoutId={reduce ? undefined : "model-admin-active"}
-                          className="pointer-events-none absolute inset-0 rounded-[var(--apple-radius-sm)] bg-[var(--apple-accent-soft)] shadow-[inset_2px_0_0_var(--apple-accent)]"
+                          className="pointer-events-none absolute inset-0 rounded-sm bg-[var(--apple-accent-soft)] shadow-[inset_2px_0_0_var(--apple-accent)]"
                           transition={reduce ? { duration: 0 } : SPRING_SOFT}
                           aria-hidden="true"
                         />

@@ -110,7 +110,7 @@ export default function AgentProfilePicker({
             aria-label={`当前智能体：${triggerText}`}
           >
             <span
-              className="grid size-7 shrink-0 place-items-center rounded-[8px]"
+              className="grid size-7 shrink-0 place-items-center rounded-sm"
               style={tileStyle(triggerColor)}
             >
               <TriggerIcon className="size-4" strokeWidth={1.9} />
@@ -143,7 +143,7 @@ export default function AgentProfilePicker({
                 key={agent.agentKey}
                 aria-current={active || undefined}
                 className={cn(
-                  "items-center gap-3 rounded-[8px] px-2.5 py-2.5",
+                  "items-center gap-3 rounded-sm px-2.5 py-2.5",
                   active
                     ? "bg-action-soft focus:bg-action-soft"
                     : "focus:bg-fill-2"
@@ -151,7 +151,7 @@ export default function AgentProfilePicker({
                 onSelect={() => onChange(agent.agentKey)}
               >
                 <span
-                  className="grid size-8 shrink-0 place-items-center rounded-[8px]"
+                  className="grid size-8 shrink-0 place-items-center rounded-sm"
                   style={tileStyle(color)}
                 >
                   <Icon className="size-[18px]" strokeWidth={1.9} />

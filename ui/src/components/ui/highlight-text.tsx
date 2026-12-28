@@ -68,7 +68,7 @@ export function HighlightText({
           <mark
             key={index}
             className={cn(
-              "rounded-[3px] bg-action-soft px-px text-inherit",
+              "rounded-xs bg-action-soft px-px text-inherit",
               className
             )}
           >

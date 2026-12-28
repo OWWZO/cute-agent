@@ -1473,7 +1473,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
             role="group"
             aria-label="筛选工作区标签"
             data-testid="workspace-tab-categories"
-            className="inline-flex items-center gap-0.5 rounded-[11px] bg-surface-hover p-0.5"
+            className="inline-flex items-center gap-0.5 rounded-md bg-surface-hover p-0.5"
           >
             {[
               { key: null as WorkspaceTabCategory | null, label: "全部", count: files.length },

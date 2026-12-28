@@ -143,7 +143,7 @@ export default function LiquidGlassAuth({ mode }: LiquidGlassAuthProps) {
       </div>
 
       <div
-        className="relative z-10 w-full max-w-md flex flex-col gap-6 rounded-[22px] py-6"
+        className="relative z-10 w-full max-w-md flex flex-col gap-6 rounded-2xl py-6"
         style={{
           background: "rgba(255, 255, 255, 0.25)",
           backdropFilter: "blur(40px) saturate(250%)",

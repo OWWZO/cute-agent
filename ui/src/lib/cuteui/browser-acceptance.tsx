@@ -978,7 +978,7 @@ async function main(): Promise<void> {
     body { margin: 0; padding: 20px; background: var(--background); color: var(--foreground); }
     #result { display: none; }
     .cuteui-audit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; align-items: start; }
-    .cuteui-audit-card { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--card); }
+    .cuteui-audit-card { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); }
     .cuteui-audit-card > header { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 12px; }
     .cuteui-audit-card > header span, .cuteui-audit-card > header small { color: var(--muted-foreground); }
     .cuteui-audit-surface { min-height: 48px; max-height: 420px; padding: 12px; overflow: auto; }

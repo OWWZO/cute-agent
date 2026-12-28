@@ -59,7 +59,7 @@ const ImageGallery = defineComponent({
                   width: '100%',
                   aspectRatio: '4 / 3',
                   objectFit: 'cover',
-                  borderRadius: 10,
+                  borderRadius: "var(--iui-radius-sm)",
                   display: 'block',
                 }}
               />
@@ -109,7 +109,7 @@ const ImageGallery = defineComponent({
             <img
               src={current.src}
               alt={current.alt ?? ''}
-              style={{ maxWidth: '92vw', maxHeight: '80vh', borderRadius: 12 }}
+              style={{ maxWidth: '92vw', maxHeight: '80vh', borderRadius: "var(--iui-radius-md)" }}
             />
             {current.details ? (
               <div style={{ color: 'var(--apple-on-accent)', fontSize: 13 }}>{current.details}</div>
@@ -284,7 +284,7 @@ export const ImageText = defineComponent({
             src={props.src ?? ''}
             alt={props.alt ?? ''}
             loading="lazy"
-            style={{ width: '100%', borderRadius: 12, display: 'block', objectFit: 'cover' }}
+            style={{ width: '100%', borderRadius: "var(--iui-radius-md)", display: 'block', objectFit: 'cover' }}
           />
           <figcaption style={{ marginTop: 8 }}>
             <div style={{ fontWeight: props.bold ? 700 : 600, fontSize: 15 }}>{props.title}</div>
@@ -333,7 +333,7 @@ export const ImageText = defineComponent({
           style={{
             width: size,
             height: size,
-            borderRadius: 10,
+            borderRadius: "var(--iui-radius-sm)",
             objectFit: 'cover',
             flex: 'none',
             display: 'block',

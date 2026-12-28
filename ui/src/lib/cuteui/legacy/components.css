@@ -55,7 +55,7 @@
 .iui-text strong, .iui-caption strong, .iui-markdown strong, .iui-list strong { font-weight: 640; }
 .iui-caption { margin: 0; color: var(--iui-muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
 .iui-label { color: var(--iui-ink); font-size: 14px; line-height: 1.4; font-weight: 560; overflow-wrap: anywhere; }
-.iui-code { padding: 1px 5px; border-radius: 5px; background: var(--iui-surface); font-family: var(--iui-mono); font-size: 0.88em; }
+.iui-code { padding: 1px 5px; border-radius: var(--iui-radius-xs); background: var(--iui-surface); font-family: var(--iui-mono); font-size: 0.88em; }
 .iui-code-block { margin: 0; padding: 14px 16px; overflow-x: auto; border-radius: var(--iui-radius-md); background: var(--iui-surface); font: 13px/1.6 var(--iui-mono); }
 .iui-link { color: inherit; text-decoration: underline; text-decoration-color: var(--iui-border-strong); text-underline-offset: 3px; }
 .iui-link:hover { text-decoration-color: currentColor; }
@@ -113,7 +113,7 @@
 .iui-markdown li { padding-left: 2px; }
 .iui-markdown li::marker { color: var(--iui-muted); }
 .iui-markdown ol > li::marker { font-variant-numeric: tabular-nums; font-weight: 560; }
-.iui-markdown blockquote { padding: 12px 16px; border-left: 3px solid var(--iui-border-strong); border-radius: 0 12px 12px 0; background: var(--iui-surface); color: var(--iui-ink); }
+.iui-markdown blockquote { padding: 12px 16px; border-left: 3px solid var(--iui-border-strong); border-radius: 0 var(--iui-radius-md) var(--iui-radius-md) 0; background: var(--iui-surface); color: var(--iui-ink); }
 .iui-markdown hr { width: 100%; border: 0; border-top: 1px solid var(--iui-border); margin-block: 20px; }
 .iui-md-h { font-weight: 640; color: var(--iui-ink); }
 .iui-md-h1 { font-size: 22px; letter-spacing: -0.5px; line-height: 1.3; }
@@ -209,7 +209,7 @@
 .iui-range::-moz-range-track { height: 24px; border-radius: 999px; background: var(--iui-range-track); }
 .iui-range::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--iui-range-thumb); }
 .iui-range::-moz-range-progress { background: transparent; }
-.iui-range:focus-visible { outline: 2px solid var(--iui-focus); outline-offset: 2px; border-radius: 12px; }
+.iui-range:focus-visible { outline: 2px solid var(--iui-focus); outline-offset: 2px; border-radius: var(--iui-radius-md); }
 .iui-slider-marks { position: relative; height: 18px; margin-top: -2px; color: var(--iui-muted); font-size: 11px; line-height: 18px; }
 .iui-slider-marks > span { position: absolute; top: 0; max-width: 76px; overflow: hidden; transform: translateX(-50%); white-space: nowrap; text-overflow: ellipsis; text-align: center; font-variant-numeric: tabular-nums; }
 .iui-slider-marks > span.is-start { transform: translateX(-9px); }
@@ -240,7 +240,7 @@
 .iui-choice > input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .iui-choice:hover { background: var(--iui-hover); }
 .iui-radio-pills .iui-choice.is-selected { border-color: var(--iui-ink); background: var(--iui-ink); color: var(--iui-on-ink); }
-.iui-radio-cards .iui-choice { align-items: flex-start; padding: 14px 16px; border-radius: 14px; }
+.iui-radio-cards .iui-choice { align-items: flex-start; padding: 14px 16px; border-radius: var(--iui-radius-lg); }
 .iui-radio-cards .iui-choice.is-selected { border-color: var(--iui-ink); background: var(--iui-pressed); box-shadow: inset 0 0 0 1px var(--iui-ink); }
 .iui-radio-cards .iui-choice > .iui-choice-text > span:first-child { font-weight: 560; }
 .iui-choice-description { color: var(--iui-muted); font-size: 14px; line-height: 21px; overflow-wrap: anywhere; }
@@ -258,7 +258,7 @@
 .iui-image-empty { width: 26px; height: 26px; color: var(--iui-photo-empty-icon); }
 
 /* A framed table: 14px corners, a surface header row, hover rows. */
-.iui-table-scroll { width: 100%; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; border: 1px solid var(--iui-border); border-radius: 14px; }
+.iui-table-scroll { width: 100%; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; border: 1px solid var(--iui-border); border-radius: var(--iui-radius-lg); }
 .iui-table { width: max-content; min-width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.5; }
 .iui-table th, .iui-table td { min-width: 104px; max-width: 320px; padding: 13px 16px; overflow-wrap: break-word; border-bottom: 1px solid var(--iui-border); text-align: left; vertical-align: middle; }
 .iui-table th { padding-block: 11px; background: var(--iui-surface); color: var(--iui-ink); font-size: 13px; font-weight: 560; }
@@ -312,11 +312,11 @@
 
 .iui-codeblock { min-width: 0; overflow: hidden; border: 1px solid var(--iui-border); border-radius: var(--iui-radius-lg); background: var(--iui-surface); }
 .iui-codeblock-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--iui-border); color: var(--iui-muted); font-size: 12px; }
-.iui-codeblock-head button { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.iui-codeblock-head button { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 0; border-radius: var(--iui-radius-sm); background: none; color: inherit; font: inherit; cursor: pointer; }
 .iui-codeblock-head button:hover { background: var(--iui-hover); color: var(--iui-ink); }
 .iui-codeblock pre { margin: 0; padding: 14px 16px; overflow-x: auto; font: 13px/1.6 var(--iui-mono); }
 
-.iui-quote { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 14px 16px; border-left: 3px solid var(--iui-ink); border-radius: 0 12px 12px 0; background: var(--iui-surface); }
+.iui-quote { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 14px 16px; border-left: 3px solid var(--iui-ink); border-radius: 0 var(--iui-radius-md) var(--iui-radius-md) 0; background: var(--iui-surface); }
 .iui-quote > p { margin: 0; font-size: 16px; line-height: 1.6; }
 .iui-quote > cite { color: var(--iui-muted); font-size: 13px; font-style: normal; }
 

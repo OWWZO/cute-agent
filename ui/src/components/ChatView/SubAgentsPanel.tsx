@@ -86,7 +86,7 @@ function AgentRow({
 
   return (
     <div
-      className="group flex w-full items-start gap-1 rounded-[10px] pr-1 transition-colors hover:bg-hover"
+      className="group flex w-full items-start gap-1 rounded-sm pr-1 transition-colors hover:bg-hover"
       data-testid="sub-agent-row"
       data-state={item.state}
     >
@@ -192,7 +192,7 @@ function AgentClusterCard({
   return (
     <div
       className={cn(
-        "flex min-w-0 flex-col gap-1 rounded-[11px] border border-line bg-surface px-2.5 py-2",
+        "flex min-w-0 flex-col gap-1 rounded-md border border-line bg-surface px-2.5 py-2",
         item.attention && "border-warning/50 bg-warning-soft",
         item.state === "fail" && "border-danger/40"
       )}
@@ -338,7 +338,7 @@ export function SubAgentsPanelBody({
       <div className="flex max-h-[min(50vh,360px)] flex-col gap-0.5 overflow-y-auto px-1.5 pb-2">
         {degraded ? (
           <div
-            className="mx-1.5 flex items-center justify-between gap-2 rounded-[10px] bg-status-failed-bg px-2 py-1.5 text-ui-sm text-status-failed-text"
+            className="mx-1.5 flex items-center justify-between gap-2 rounded-sm bg-status-failed-bg px-2 py-1.5 text-ui-sm text-status-failed-text"
             data-testid="sub-agents-roster-degraded"
           >
             <span>名册刷新失败，当前显示上次结果</span>

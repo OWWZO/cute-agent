@@ -47,7 +47,7 @@
 .cute-accordion {
   overflow: hidden;
   border: 1px solid var(--iui-border);
-  border-radius: 14px;
+  border-radius: var(--iui-radius-lg);
   background: var(--iui-canvas);
 }
 
@@ -139,7 +139,7 @@
   min-height: 68px;
   padding: 13px 15px;
   border: 1px solid var(--iui-border);
-  border-radius: 14px;
+  border-radius: var(--iui-radius-lg);
   background: transparent;
   color: var(--iui-ink);
   font: 560 14px/1.4 var(--iui-font);
@@ -259,7 +259,7 @@
   padding: 20px;
   overflow: auto;
   border: 1px solid var(--iui-border);
-  border-radius: 20px;
+  border-radius: var(--iui-radius-2xl);
   background: var(--iui-canvas);
   color: var(--iui-ink);
   box-shadow: var(--iui-shadow);
@@ -396,7 +396,7 @@
   max-width: min(320px, calc(100vw - 32px));
   padding: 12px 14px;
   border: 1px solid var(--iui-border);
-  border-radius: 14px;
+  border-radius: var(--iui-radius-lg);
   background: var(--iui-canvas);
   color: var(--iui-ink);
   box-shadow: var(--iui-shadow);
@@ -422,7 +422,7 @@
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--iui-border);
-  border-radius: 14px;
+  border-radius: var(--iui-radius-lg);
   background: var(--iui-canvas);
 }
 
@@ -980,7 +980,7 @@
   padding: 2px;
   place-items: center;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--iui-radius-sm);
   background: transparent;
   color: var(--iui-faint);
   font-size: 22px;
@@ -1697,9 +1697,9 @@
 
 .iui-text-muted { color: var(--apple-label-2); }
 
-.cute-code-block { border: 1px solid var(--iui-border, rgba(0,0,0,0.1)); border-radius: 12px; overflow: hidden; background: var(--apple-bg-grouped); }
+.cute-code-block { border: 1px solid var(--iui-border, rgba(0,0,0,0.1)); border-radius: var(--iui-radius-md); overflow: hidden; background: var(--apple-bg-grouped); }
 .cute-code-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; font-size: 12px; color: var(--apple-label-2); border-bottom: 1px solid var(--iui-border, rgba(0,0,0,0.08)); }
-.cute-code-head button { display: inline-flex; align-items: center; gap: 4px; border: none; background: none; cursor: pointer; color: inherit; font-size: 12px; padding: 2px 6px; border-radius: 6px; }
+.cute-code-head button { display: inline-flex; align-items: center; gap: 4px; border: none; background: none; cursor: pointer; color: inherit; font-size: 12px; padding: 2px 6px; border-radius: var(--iui-radius-sm); }
 .cute-code-head button:hover { background: rgba(0,0,0,0.05); }
 .cute-code-block pre { margin: 0; padding: 12px 14px; overflow-x: auto; font-size: 12.5px; line-height: 1.55; }
 .cute-code-block code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
@@ -1709,8 +1709,8 @@
 .cute-code-block .token.number, .cute-code-block .token.boolean { color: var(--apple-syntax-number); }
 .cute-code-block .token.function, .cute-code-block .token.class-name { color: var(--apple-accent); }
 .cute-code-block .token.punctuation { color: var(--apple-label-2); }
-.cute-markdown-card { border: 1px solid var(--iui-border, rgba(0,0,0,0.1)); border-radius: 12px; padding: 12px 14px; }
-.cute-markdown-sunk { background: var(--apple-bg-grouped); border-radius: 12px; padding: 12px 14px; }
+.cute-markdown-card { border: 1px solid var(--iui-border, rgba(0,0,0,0.1)); border-radius: var(--iui-radius-md); padding: 12px 14px; }
+.cute-markdown-sunk { background: var(--apple-bg-grouped); border-radius: var(--iui-radius-md); padding: 12px 14px; }
 
 /* CheckBoxGroup/RadioGroup 的 chips/cards 容器不能被 .iui-radio-group > div
    的纵列规则压成整行拉满（选中 chip 整行黑条的根因）。 */
@@ -1810,7 +1810,7 @@
   gap: 10px;
   padding: 12px 14px;
   border: 1px solid;
-  border-radius: 14px;
+  border-radius: var(--iui-radius-lg);
   font-size: 13.5px;
   line-height: 1.5;
   color: var(--iui-ink);

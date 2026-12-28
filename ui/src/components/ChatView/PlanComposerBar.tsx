@@ -230,7 +230,7 @@ const PlanComposerBarInner: FC<{
     if (minimized) {
       return (
         <div className="w-full shrink-0">
-          <div className="cute-approval-pop cute-approval-dock flex w-full items-center gap-3 rounded-[18px] border border-border bg-popover px-3 py-2">
+          <div className="cute-approval-pop cute-approval-dock flex w-full items-center gap-3 rounded-xl border border-border bg-popover px-3 py-2">
             <span className="min-w-0 flex-1 truncate text-ui-base text-foreground">
               实施计划待审批
               {summaryParts.length ? (
@@ -254,7 +254,7 @@ const PlanComposerBarInner: FC<{
     }
     return (
       <div className="w-full shrink-0">
-        <div className="cute-approval-pop cute-approval-dock relative z-1 flex w-full flex-col overflow-hidden rounded-[18px] border border-border bg-popover">
+        <div className="cute-approval-pop cute-approval-dock relative z-1 flex w-full flex-col overflow-hidden rounded-xl border border-border bg-popover">
           <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1 text-ui-base font-semibold leading-5">
@@ -388,7 +388,7 @@ const PlanComposerBarInner: FC<{
   // structured_plan：轻量折叠条，不伪装审批卡
   return (
     <div className="pb-2">
-    <div className="overflow-hidden rounded-[18px] border border-card-border bg-card">
+    <div className="overflow-hidden rounded-xl border border-card-border bg-card">
       <button
         type="button"
         onClick={() => setMinimized((v) => !v)}

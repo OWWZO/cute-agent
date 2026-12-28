@@ -77,8 +77,8 @@ describe("菜单圆角同心与材质", () => {
     const model = read("../GeneralInput/ModelPicker.tsx");
     expect(thinking).not.toContain("rounded-xl");
     expect(model).not.toContain("rounded-xl");
-    expect(thinking).toContain("rounded-[10px]");
-    expect(model).toContain("rounded-[10px]");
+    expect(thinking).toContain("rounded-sm");
+    expect(model).toContain("rounded-sm");
     // 材质统一走 apple-material-menu，不再叠 bg-popover / rounded-2xl / shadow-lg
     expect(thinking).not.toContain("bg-popover");
     expect(thinking).not.toContain("rounded-2xl");

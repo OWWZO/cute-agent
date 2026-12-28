@@ -145,7 +145,7 @@ export function SearchOverlay() {
             transition={spring}
             className={
               desktop
-                ? "hotspot-popover-material relative z-10 flex max-h-[76vh] w-full max-w-[var(--container-composer)] flex-col overflow-hidden rounded-[22px] shadow-elevated"
+                ? "hotspot-popover-material relative z-10 flex max-h-[76vh] w-full max-w-[var(--container-composer)] flex-col overflow-hidden rounded-2xl shadow-elevated"
                 : "relative z-10 flex min-h-0 flex-1 flex-col"
             }
           >

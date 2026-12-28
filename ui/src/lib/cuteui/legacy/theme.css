@@ -76,6 +76,7 @@
   --iui-control-gap: 8px;
   --iui-field-gap: 24px;
   --iui-action-gap: 40px;
+  --iui-radius-xs: var(--radius-xs);
   --iui-radius-sm: var(--apple-radius-sm);
   --iui-radius-md: var(--apple-radius-md);
   --iui-radius-lg: var(--radius-lg);

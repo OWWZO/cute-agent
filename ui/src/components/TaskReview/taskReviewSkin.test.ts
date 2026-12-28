@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 /**
  * TaskReview 去孤岛锁（2026-12-23 ④批）：圆角走阶梯
- * （卡片 rounded-xl=18 / dialog 22 / 内层 rounded-lg=14 / chip 8），
+ * （卡片 rounded-xl=20 / dialog 24 / 内层 rounded-lg=16 / chip 8），
  * 分隔用 hairline border 不用 ring 药丸墙，不再毛玻璃。
  */
 const dirs = [
@@ -30,10 +30,10 @@ describe("TaskReview 皮肤收敛到 Apple token", () => {
     }
   });
 
-  it("卡片 18px、证据 dialog 22px、内层盒 14px", () => {
+  it("卡片 18px、证据 dialog 24px、内层盒 14px", () => {
     const all = sources.map((s) => s.text).join("\n");
     expect(all).toContain("rounded-xl");
-    expect(all).toContain("rounded-[22px]");
+    expect(all).toContain("rounded-2xl");
     expect(all).toContain("rounded-lg");
   });
 });

@@ -201,7 +201,7 @@ export function EvidenceInspectorDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="left-auto right-3 top-3 grid h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-[760px] translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-[22px] border border-chat-border bg-chat-surface p-0 shadow-elevated sm:right-4 sm:top-4 sm:h-[calc(100dvh-2rem)] sm:max-w-[760px]"
+        className="left-auto right-3 top-3 grid h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-[760px] translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-2xl border border-chat-border bg-chat-surface p-0 shadow-elevated sm:right-4 sm:top-4 sm:h-[calc(100dvh-2rem)] sm:max-w-[760px]"
       >
         <div className="flex items-start justify-between gap-4 border-b border-chat-border bg-[linear-gradient(135deg,var(--apple-bg-elevated),var(--apple-bg-grouped))] px-5 py-4 sm:px-6">
           <div className="min-w-0">

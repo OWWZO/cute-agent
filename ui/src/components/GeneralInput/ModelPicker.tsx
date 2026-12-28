@@ -218,7 +218,7 @@ const ModelPicker: CuteType.FC<Props> = ({
               key={m.modelId}
               value={m.modelId}
               textValue={displayModelName(m.modelName || m.modelId)}
-              className="items-start gap-2 rounded-[10px] py-2 pl-2 pr-9 data-[state=checked]:bg-hover [&_[data-slot=dropdown-menu-radio-item-indicator]]:top-3"
+              className="items-start gap-2 rounded-sm py-2 pl-2 pr-9 data-[state=checked]:bg-hover [&_[data-slot=dropdown-menu-radio-item-indicator]]:top-3"
             >
               <span className="min-w-0 flex-1">
                 <span className="flex min-w-0 items-center gap-2">
@@ -247,7 +247,7 @@ const ModelPicker: CuteType.FC<Props> = ({
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem asChild className="rounded-[8px] px-2 py-2 text-ui-sm text-foreground-subtle">
+        <DropdownMenuItem asChild className="rounded-sm px-2 py-2 text-ui-sm text-foreground-subtle">
           <a
             href="/?view=models"
             onMouseEnter={() => {

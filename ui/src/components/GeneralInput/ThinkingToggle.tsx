@@ -156,7 +156,7 @@ const ThinkingToggle: CuteType.FC<Props> = ({
               key={o.label}
               value={o.key ?? "off"}
               textValue={o.label}
-              className="rounded-[10px] py-1.5 pl-2 text-ui-sm data-[state=checked]:bg-hover"
+              className="rounded-sm py-1.5 pl-2 text-ui-sm data-[state=checked]:bg-hover"
             >
               {o.label}
             </DropdownMenuRadioItem>

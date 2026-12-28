@@ -356,7 +356,7 @@ function webElementPickerScript(options: WebElementPickerScriptOptions) {
     backdropFilter: "blur(10px)",
     background: "rgba(17, 24, 39, 0.92)",
     border: "1px solid rgba(255, 255, 255, 0.14)",
-    borderRadius: "18px",
+    borderRadius: "20px",
     boxShadow: "0 18px 38px rgba(15, 23, 42, 0.28)",
     boxSizing: "border-box",
     color: "#f5f5f7",

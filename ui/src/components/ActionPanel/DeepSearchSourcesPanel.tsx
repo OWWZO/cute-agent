@@ -577,7 +577,7 @@ function IterationTimeline({
               {iteration.ops.map((op, index) => (
                 <li
                   key={`${iteration.round}-op-${index}`}
-                  className="rounded-[11px] bg-chat-surface-soft px-3 py-2 text-ui-sm text-chat-text-soft"
+                  className="rounded-md bg-chat-surface-soft px-3 py-2 text-ui-sm text-chat-text-soft"
                 >
                   <p className="text-chat-text">
                     {op.action === "delete" ? "删除" : "替换"}

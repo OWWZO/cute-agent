@@ -123,7 +123,7 @@ export default function DeliveryModePicker({
                 value={value}
                 disabled={optionDisabled}
                 textValue={label}
-                className="items-start gap-2 rounded-[11px] py-2 pl-2 pr-9 data-[state=checked]:bg-hover [&_[data-slot=dropdown-menu-radio-item-indicator]]:top-3"
+                className="items-start gap-2 rounded-md py-2 pl-2 pr-9 data-[state=checked]:bg-hover [&_[data-slot=dropdown-menu-radio-item-indicator]]:top-3"
               >
                 <Icon
                   className="mt-1 size-4 shrink-0 text-foreground-subtle"

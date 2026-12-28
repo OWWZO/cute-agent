@@ -63,8 +63,8 @@ export function WorkspaceShellSkeleton() {
         </div>
         <Skeleton className="mt-4 h-4 w-64" />
         <div className="mt-8 space-y-3">
-          <Skeleton className="h-24 w-full rounded-[18px]" />
-          <Skeleton className="h-24 w-full rounded-[18px]" />
+          <Skeleton className="h-24 w-full rounded-xl" />
+          <Skeleton className="h-24 w-full rounded-xl" />
         </div>
       </div>
     </div>

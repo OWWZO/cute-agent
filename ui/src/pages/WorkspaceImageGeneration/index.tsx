@@ -377,7 +377,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                       <span
                         aria-hidden
                         className={cn(
-                          "rounded-[5px] border",
+                          "rounded-xs border",
                           option.shapeClassName,
                           active ? "border-action" : "border-text-muted"
                         )}

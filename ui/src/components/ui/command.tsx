@@ -65,7 +65,7 @@ function CommandDialog({
           // 命令面板：顶部距视口约 18%、宽 640、容器级焦点光晕。
           // 高频召唤去位移（问题 9）：进场只极短淡入、退出克制，
           // 样式见 global.css .cute-command-dialog。
-          "cute-command-dialog top-[18%] w-[min(640px,calc(100%-2rem))] translate-y-0 overflow-hidden rounded-[22px]! p-0 shadow-[var(--apple-rim),var(--apple-shadow-overlay),0_0_0_3px_color-mix(in_oklab,var(--apple-accent)_18%,transparent)] sm:max-w-none",
+          "cute-command-dialog top-[18%] w-[min(640px,calc(100%-2rem))] translate-y-0 overflow-hidden rounded-2xl! p-0 shadow-[var(--apple-rim),var(--apple-shadow-overlay),0_0_0_3px_color-mix(in_oklab,var(--apple-accent)_18%,transparent)] sm:max-w-none",
           className
         )}
         showCloseButton={showCloseButton}

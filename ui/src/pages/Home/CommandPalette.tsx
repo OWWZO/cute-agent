@@ -279,7 +279,7 @@ export function CommandPalette(props: CommandPaletteProps) {
         shouldFilter={false}
         value={value}
         onValueChange={setValue}
-        className="rounded-[22px]!"
+        className="rounded-2xl!"
       >
         <CommandInput
           autoFocus
