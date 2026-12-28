@@ -119,6 +119,20 @@ describe('Pressable radius normalization', () => {
   });
 });
 
+describe('Pressable selected check reserve', () => {
+  it('keeps padding in a CSS variable so selected reserve is not overridden inline', async () => {
+    const view = await mount({
+      tag: 'Pressable',
+      props: { selected: true, padding: 12 },
+      children: [{ tag: 'Text', props: {}, children: ['1. 快速跳转'] }],
+    });
+    const el = view.container.querySelector<HTMLElement>('.iui-pressable');
+    expect(el?.className).toContain('is-selected');
+    expect(el?.style.padding).toBe('');
+    expect(el?.style.getPropertyValue('--iui-pressable-padding')).toBe('12px');
+    await view.unmount();
+  });
+});
 describe('visual audit regressions', () => {
   it('renders Switch as a true toggle input, distinct from Checkbox', async () => {
     const view = await mount({

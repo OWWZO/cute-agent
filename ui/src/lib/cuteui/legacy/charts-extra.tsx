@@ -167,13 +167,17 @@ export function buildFunnelOption(props: z.infer<typeof funnelProps>): EChartsOp
           position: horizontal ? "bottom" : "right",
           color: ink.text,
           fontSize: 12,
-          width: horizontal ? 88 : 168,
-          overflow: "truncate",
+          width: horizontal ? 132 : 168,
+          overflow: "break",
           ellipsis: "…",
-          formatter: (params: { name: string; value: number }) =>
-            props.showPercentage && first > 0
-              ? `${params.name} ${formatFunnelValue(params.value)} (${((params.value / first) * 100).toFixed(1)}%)`
-              : `${params.name} ${formatFunnelValue(params.value)}`,
+          formatter: (params: { name: string; value: number }) => {
+            const valueText =
+              props.showPercentage && first > 0
+                ? `${formatFunnelValue(params.value)} (${((params.value / first) * 100).toFixed(1)}%)`
+                : formatFunnelValue(params.value);
+            // 横向标签锚点窄，名称与数值分两行，避免省略号截断数值
+            return horizontal ? `${params.name}\n${valueText}` : `${params.name} ${valueText}`;
+          },
         },
         data: rows.map((row) => ({
           name: String(row[props.categoryKey] ?? ""),

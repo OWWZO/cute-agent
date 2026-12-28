@@ -152,7 +152,7 @@
    its content), so a scrolling row, a clipped Box or a Table cell never cuts them off. */
 /* Pressable: an ink wash on hover (5%) and press (8%) with a small scale; a selected tile
    keeps a light wash, a hairline ring and a check badge instead of a heavy outline. */
-.iui-pressable { position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: var(--iui-radius-lg); cursor: pointer; outline: none; transition: transform 120ms ease-out, box-shadow 120ms ease-out; }
+.iui-pressable { position: relative; display: flex; flex-direction: column; min-width: 0; padding: var(--iui-pressable-padding, 0px); border-radius: var(--iui-radius-lg); cursor: pointer; outline: none; transition: transform 120ms ease-out, box-shadow 120ms ease-out; }
 .iui-pressable::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--iui-ink); opacity: 0; pointer-events: none; transition: opacity 120ms ease-out; }
 .iui-pressable:not([aria-disabled="true"]):hover { transform: scale(1.01); }
 .iui-pressable:not([aria-disabled="true"]):hover::after { opacity: 0.05; }
@@ -167,7 +167,8 @@
 .iui-pressable .iui-text[style*="line-through"] { color: var(--iui-muted); }
 /* Rows in a list keep still: the wash alone shows hover and press. */
 .iui-pressable:has(> .iui-row):not([aria-disabled="true"]):is(:hover, :active) { transform: none; }
-.iui-pressable.is-selected:not(:has(> .iui-row)):not(:has(> .iui-image:only-child)) { padding-right: 34px; }
+.iui-pressable.is-selected:not(:has(> .iui-row)):not(:has(> .iui-image:only-child)) { padding-right: calc(var(--iui-pressable-padding, 0px) + 30px); }
+.iui-pressable.is-selected > * { min-width: 0; max-width: 100%; }
 .iui-pressable.is-selected:not(:has(> .iui-row))::before { content: ""; position: absolute; top: 8px; right: 8px; z-index: 1; width: 18px; height: 18px; pointer-events: none; border-radius: 50%; background: var(--iui-ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5'/%3E%3C/svg%3E") center / 12px no-repeat; }
 :root[data-openui-theme="dark"] .iui-pressable.is-selected:not(:has(> .iui-row))::before, [data-theme="dark"] .iui-pressable.is-selected:not(:has(> .iui-row))::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23171717' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5'/%3E%3C/svg%3E"); }
 .iui-pressable[aria-disabled="true"] { cursor: default; }
@@ -179,6 +180,7 @@
 .iui-input::placeholder { color: var(--iui-faint); opacity: 1; }
 .iui-input:focus, .iui-input:focus-visible { border-color: color-mix(in srgb, var(--iui-ink) 45%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--iui-ink) 10%, transparent); outline: none; }
 .iui-textarea { min-height: 96px; resize: vertical; }
+.iui-input::selection { background: color-mix(in srgb, var(--iui-ink) 16%, transparent); }
 .iui-select { appearance: none; padding-right: 38px; cursor: pointer; background: var(--iui-canvas) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23676767' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 12px center / 16px; }
 :is(:root[data-openui-theme="dark"], [data-theme="dark"]) .iui-select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23ababab' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E"); }
 .iui-date::-webkit-calendar-picker-indicator { opacity: .55; cursor: pointer; }

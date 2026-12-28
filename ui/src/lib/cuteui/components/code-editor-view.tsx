@@ -8,6 +8,32 @@ import type { ComponentView } from '../registry';
 
 /** CodeMirror 引擎实现，由 advanced-input 以 React.lazy 动态导入，不进对话首屏。 */
 
+// basicSetup 默认主题是浅蓝活动行/选区，统一改中性墨色
+const neutralEditorTheme = EditorView.theme({
+  '.cm-activeLine': {
+    backgroundColor: 'color-mix(in srgb, var(--iui-ink) 4%, transparent)',
+  },
+  '.cm-activeLineGutter': {
+    backgroundColor: 'color-mix(in srgb, var(--iui-ink) 7%, transparent)',
+    color: 'var(--iui-muted)',
+  },
+  '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': {
+    backgroundColor: 'color-mix(in srgb, var(--iui-ink) 16%, transparent)',
+  },
+  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--iui-ink)' },
+  '.cm-matchingBracket, &.cm-focused .cm-matchingBracket': {
+    backgroundColor: 'color-mix(in srgb, var(--iui-ink) 10%, transparent)',
+    outline: '1px solid color-mix(in srgb, var(--iui-ink) 35%, transparent)',
+  },
+  '.cm-selectionMatch': {
+    backgroundColor: 'color-mix(in srgb, var(--iui-ink) 8%, transparent)',
+  },
+  '.cm-foldPlaceholder': {
+    backgroundColor: 'color-mix(in srgb, var(--iui-ink) 8%, transparent)',
+    borderColor: 'var(--iui-border)',
+    color: 'var(--iui-muted)',
+  },
+});
 export function CodeEditorView({
   props,
   on,
@@ -38,6 +64,7 @@ export function CodeEditorView({
         doc: props.value ?? '',
         extensions: [
           basicSetup,
+          neutralEditorTheme,
           extension,
           EditorView.editable.of(props.readOnly !== true),
           EditorView.updateListener.of((update) => {

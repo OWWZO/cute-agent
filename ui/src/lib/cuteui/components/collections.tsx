@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { useRef } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { z } from 'zod/v4';
 import { radius, radiusSchema } from '../legacy/style';
@@ -30,10 +30,14 @@ const Pressable = defineComponent({
         aria-disabled={props.disabled || undefined}
         aria-pressed={props.selected === undefined ? undefined : props.selected}
         className={`iui-pressable${props.selected ? ' is-selected' : ''}`}
-        style={{
-          padding: props.padding,
-          borderRadius: radius(props.radius),
-        }}
+        style={
+          {
+            // padding 走 CSS 变量：内联 shorthand 会覆盖选中态对勾预留区的 padding-right
+            '--iui-pressable-padding':
+              props.padding === undefined ? undefined : `${props.padding}px`,
+            borderRadius: radius(props.radius),
+          } as CSSProperties
+        }
         onClick={(event) => {
           const target = (event.target as Element).closest(
             'button,a,input,select,textarea,label,[role=button]',

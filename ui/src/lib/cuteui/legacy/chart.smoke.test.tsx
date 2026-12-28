@@ -147,10 +147,13 @@ describe("Chart renderer smoke", () => {
     };
     expect(option.series[0].minSize).toBe("16%");
     expect(option.series[0].labelLayout?.hideOverlap).toBe(true);
-    expect(option.series[0].label?.overflow).toBe("truncate");
+    expect(option.series[0].label?.overflow).toBe("break");
     expect(option.series[0].label?.formatter?.({ name: "复购", value: 3120 })).toBe("复购 3120 (0.7%)");
     expect(option.series[0].label?.formatter?.({ name: "访问", value: 480000 })).toBe("访问 48万 (100.0%)");
     // 5 段至少 5*46+32 高，模型给的 200 不够时撑高防标签挤压。
+    const horizontal = buildFunnelOption({ ...props, orientation: "horizontal" }) as typeof option;
+    expect(horizontal.series[0].label?.formatter?.({ name: "访问", value: 480000 })).toContain("\n48");
+    expect(horizontal.series[0].label?.formatter?.({ name: "访问", value: 480000 })).not.toContain("480,000");
     expect(funnelChartHeight(props)).toBe(262);
   });
 

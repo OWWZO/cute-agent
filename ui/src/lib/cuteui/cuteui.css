@@ -1099,6 +1099,26 @@
 .cute-rich-editor .ProseMirror:focus {
   outline: none;
 }
+/* ProseMirror 默认选中节点描边是亮蓝 #8cf，改中性墨色 */
+.cute-rich-editor .ProseMirror-selectednode {
+  outline: 2px solid color-mix(in srgb, var(--iui-ink) 35%, transparent);
+  outline-offset: 2px;
+}
+
+.cute-rich-editor .ProseMirror hr {
+  border: 0;
+  border-top: 1px solid var(--iui-border);
+  margin: 16px 0;
+}
+
+.cute-rich-editor .ProseMirror-gapcursor::after {
+  border-top-color: var(--iui-ink);
+}
+
+.cute-rich-editor .ProseMirror ::selection,
+.cute-code-editor ::selection {
+  background: color-mix(in srgb, var(--iui-ink) 16%, transparent);
+}
 
 .cute-rich-editor .ProseMirror {
   min-height: inherit;
