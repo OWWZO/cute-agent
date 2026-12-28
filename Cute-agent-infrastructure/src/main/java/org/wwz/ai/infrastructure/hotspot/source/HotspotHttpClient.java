@@ -1,6 +1,8 @@
 package org.wwz.ai.infrastructure.hotspot.source;
 
 import okhttp3.OkHttpClient;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
@@ -26,6 +28,7 @@ import java.util.Set;
 @Component
 public class HotspotHttpClient {
 
+    private static final Logger log = LoggerFactory.getLogger(HotspotHttpClient.class);
     private static final int MAX_REDIRECTS = 5;
 
     private final HotspotProperties properties;
@@ -81,6 +84,23 @@ public class HotspotHttpClient {
     private HttpResult requestOnce(OutboundUrlGuard.Validated target, String method, String requestBody,
                                    Map<String, String> headers, int readTimeoutSeconds)
             throws IOException {
+        Proxy proxy = proxy();
+        try {
+            return executeOnce(target, method, requestBody, headers, readTimeoutSeconds, proxy);
+        } catch (IOException e) {
+            if (proxy == null) {
+                throw e;
+            }
+            // 代理与直连互备：境外源直连常超时、代理也可能没开，任一通即可。
+            log.warn("Hotspot fetch via proxy failed for {}, retrying direct: {}",
+                    target.host(), e.getMessage());
+            return executeOnce(target, method, requestBody, headers, readTimeoutSeconds, null);
+        }
+    }
+
+    private HttpResult executeOnce(OutboundUrlGuard.Validated target, String method, String requestBody,
+                                   Map<String, String> headers, int readTimeoutSeconds, Proxy proxy)
+            throws IOException {
         OkHttpClient.Builder builder = new OkHttpClient.Builder()
                 .connectTimeout(Duration.ofSeconds(properties.getFetch().getConnectTimeoutSeconds()))
                 .readTimeout(Duration.ofSeconds(readTimeoutSeconds))
@@ -88,8 +108,7 @@ public class HotspotHttpClient {
                 .followRedirects(false)
                 .followSslRedirects(false)
                 .retryOnConnectionFailure(false)
-                .dns(guard.pinnedDns(target));
-        Proxy proxy = proxy();
+                .dns(guard.pinnedDns(target, proxy == null ? null : proxyHost()));
         if (proxy != null) {
             builder.proxy(proxy);
         } else {
@@ -120,6 +139,14 @@ public class HotspotHttpClient {
             return new HttpResult(response.code(), target.uri().toString(), contentType,
                     etag, lastModified, location, bytes, false);
         }
+    }
+
+    private String proxyHost() {
+        String raw = properties.getFetch().getProxyUrl();
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return URI.create(raw.trim()).getHost();
     }
 
     private Proxy proxy() {

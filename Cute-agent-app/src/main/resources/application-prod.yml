@@ -17,6 +17,7 @@ hotspot:
     poll-interval-ms: ${HOTSPOT_WORKER_POLL_INTERVAL_MS:1000}
     lease-seconds: ${HOTSPOT_WORKER_LEASE_SECONDS:120}
     batch-size: ${HOTSPOT_WORKER_BATCH_SIZE:10}
+    threads: ${HOTSPOT_WORKER_THREADS:8}
     graceful-shutdown-seconds: ${HOTSPOT_WORKER_GRACEFUL_SHUTDOWN_SECONDS:30}
   cache:
     ttl-seconds: ${HOTSPOT_CACHE_TTL_SECONDS:30}
@@ -33,6 +34,8 @@ hotspot:
     sign-secret: ${HOTSPOT_IMG_PROXY_SIGN_SECRET:}
   mcp-allowed-hosts:
     - ${HOTSPOT_MCP_ALLOWED_HOST:hotspot.example.com}
+  fetch:
+    proxy-url: ${HOTSPOT_FETCH_PROXY_URL:}
   budget:
     per-minute: ${HOTSPOT_BUDGET_PER_MINUTE:60}
     per-hour: ${HOTSPOT_BUDGET_PER_HOUR:600}

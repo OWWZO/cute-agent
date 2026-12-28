@@ -21,6 +21,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -262,6 +263,18 @@ public class SourceAdaptersTest {
         } catch (RuntimeException expected) {
             Assert.assertTrue(expected.getMessage().contains("抓取失败"));
         }
+    }
+
+    @Test
+    public void deadProxyFallsBackToDirect() throws IOException {
+        HotspotProperties properties = new HotspotProperties();
+        properties.getFetch().setPrivateHosts(new ArrayList<>(List.of("127.0.0.1")));
+        properties.getFetch().setProxyUrl("http://127.0.0.1:1");
+        HotspotHttpClient client = new HotspotHttpClient(properties);
+
+        HotspotHttpClient.HttpResult result = client.get(url("/feed.xml"), Map.of(), Set.of());
+
+        Assert.assertEquals(200, result.status());
     }
 
     private HotspotHttpClient clientWithWhitelist() {

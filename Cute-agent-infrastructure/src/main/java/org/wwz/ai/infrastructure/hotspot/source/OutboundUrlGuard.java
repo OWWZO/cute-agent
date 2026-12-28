@@ -66,11 +66,23 @@ public final class OutboundUrlGuard {
     }
 
     public Dns pinnedDns(Validated target) {
+        return pinnedDns(target, null);
+    }
+
+    public Dns pinnedDns(Validated target, String additionalHost) {
         return hostname -> {
-            if (!target.host().equals(normalizeHost(hostname))) {
-                throw new UnknownHostException(hostname);
+            String normalized = normalizeHost(hostname);
+            if (target.host().equals(normalized)) {
+                return Arrays.asList(target.addresses().toArray(InetAddress[]::new));
             }
-            return Arrays.asList(target.addresses().toArray(InetAddress[]::new));
+            if (additionalHost != null && normalizeHost(additionalHost).equals(normalized)) {
+                InetAddress[] resolved = resolver.resolve(hostname);
+                if (resolved == null || resolved.length == 0) {
+                    throw new UnknownHostException(hostname);
+                }
+                return Arrays.asList(resolved);
+            }
+            throw new UnknownHostException(hostname);
         };
     }
 

@@ -52,7 +52,7 @@ public class HotspotProperties {
         private long pollIntervalMs = 1000;
         private int leaseSeconds = 120;
         private int batchSize = 10;
-        private int threads = 4;
+        private int threads = 8;
         private int gracefulShutdownSeconds = 30;
     }
 
