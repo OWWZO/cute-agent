@@ -5,29 +5,47 @@
  * 都不允许在这里出现。增量帧带覆盖区间 `(fromSeq, toSeq]`，
  * 只有与本地水位衔接时才应用；断档由调用方携水位重新订阅，
  * 服务端补增量或回落快照，客户端不猜缺口。
+ *
+ * 边界校验用 zod schema（帧信封 + delta op 判别联合），未知键剥离，
+ * 兼容服务端先行加字段的版本偏斜；行 payload 与会话状态的深层
+ * 归一化仍由 rows.ts 的 normalizer 负责，不在这里重复校验——
+ * appendText 是高频帧，信封与 op 层校验足够，深校验只会拖慢流式。
+ * 帧类型与 op 枚举来自 generated.ts（Java DTO 单源生成）。
  */
 
+// 具名导入让打包器 tree-shake：命名空间 z 会把 zod 全量带进包
+// （实测 min 327KB/gzip 65KB，具名导入 min 74KB/gzip 20KB）。
 import {
+  discriminatedUnion as zodDiscriminatedUnion,
+  enum as zodEnum,
+  literal as zodLiteral,
+  looseObject as zodLooseObject,
+  number as zodNumber,
+  object as zodObject,
+  string as zodString,
+  unknown as zodUnknown,
+} from "zod";
+
+import {
+  CONVERSATION_DELTA_OPS,
+  CONVERSATION_FRAME_TYPES,
   CONVERSATION_PROTOCOL_VERSION,
+  CONVERSATION_ROW_STATUSES,
+  type ConversationDeltaOp,
+  type ConversationFrameType,
+} from "./generated";
+import {
   type ConversationRow,
   type ConversationRowStatus,
   type ConversationSnapshot,
   type ConversationSessionState,
-  isConversationRowStatus,
   normalizeConversationRow,
   normalizeConversationSessionState,
 } from "./rows";
 import { normalizeConversationSnapshot } from "./snapshot";
 
-export const CONVERSATION_DELTA_OPS = [
-  "upsertRow",
-  "appendText",
-  "updateStatus",
-  "removeRow",
-  "updateState",
-] as const;
-
-export type ConversationDeltaOp = (typeof CONVERSATION_DELTA_OPS)[number];
+export { CONVERSATION_DELTA_OPS, CONVERSATION_FRAME_TYPES };
+export type { ConversationDeltaOp, ConversationFrameType };
 
 export type ConversationDelta = {
   op: ConversationDeltaOp;
@@ -39,17 +57,6 @@ export type ConversationDelta = {
   state?: ConversationSessionState | null;
 };
 
-export const CONVERSATION_FRAME_TYPES = [
-  "hello",
-  "snapshot",
-  "delta",
-  "notice",
-  "heartbeat",
-  "error",
-] as const;
-
-export type ConversationFrameType = (typeof CONVERSATION_FRAME_TYPES)[number];
-
 export type ConversationHelloPayload = {
   connectionId: string;
   heartbeatMillis: number;
@@ -58,6 +65,7 @@ export type ConversationHelloPayload = {
 /**
  * 通知载荷只要求 `kind` 存在；其余字段按 kind 由订阅方解释。
  * 未知 kind 不在这里拒绝，避免服务端新增通知时旧客户端断流。
+ * 这是唯一不剥离未知键的载荷：字段集本来就按 kind 开放。
  */
 export type ConversationNoticePayload = {
   kind: string;
@@ -110,135 +118,141 @@ export type ConversationFrame =
       payload: ConversationErrorPayload | null;
     });
 
-const DELTA_OP_SET: ReadonlySet<string> = new Set(CONVERSATION_DELTA_OPS);
-const FRAME_TYPE_SET: ReadonlySet<string> = new Set(CONVERSATION_FRAME_TYPES);
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
+/**
+ * 信封字段缺省/类型不对时回退到安全值而不是整帧丢弃：
+ * 旧服务端不下发 fromSeq、个别帧缺 sentAt 都不该让客户端断流。
+ * zod 的 catch 同时覆盖缺失与类型错误，未知键默认剥离。
+ */
+const envelopeShape = {
+  protocolVersion: zodString().catch(CONVERSATION_PROTOCOL_VERSION),
+  topic: zodString().catch("conversation"),
+  sessionId: zodString().catch(""),
+  logEpoch: zodString().catch(""),
+  seq: zodNumber().catch(0),
+  fromSeq: zodNumber().optional().catch(undefined),
+  toSeq: zodNumber().optional().catch(undefined),
+  sentAt: zodString().catch(""),
+};
 
 /**
  * 未知操作直接丢弃：服务端新增操作时，旧客户端宁可少应用一条增量，
- * 也不能把它误当成 upsert 把整行画错。
+ * 也不能把它误当成 upsert 把整行画错。判别联合校验失败即整条丢弃。
+ * upsertRow / updateState 只在 op 层校验，行与状态交给既有 normalizer
+ * 深归一化（未知 kind 降级 systemNotice 等语义都在那里）。
  */
+const deltaSchema = zodDiscriminatedUnion("op", [
+  zodObject({
+    op: zodLiteral("upsertRow"),
+    row: zodUnknown().optional().transform((value) => normalizeConversationRow(value)),
+  }),
+  zodObject({
+    op: zodLiteral("appendText"),
+    rowId: zodString().min(1),
+    text: zodString(),
+  }),
+  zodObject({
+    op: zodLiteral("updateStatus"),
+    rowId: zodString().min(1),
+    status: zodEnum(CONVERSATION_ROW_STATUSES),
+  }),
+  zodObject({
+    op: zodLiteral("removeRow"),
+    rowId: zodString().min(1),
+  }),
+  zodObject({
+    op: zodLiteral("updateState"),
+    state: zodUnknown()
+      .optional()
+      .transform((value) => normalizeConversationSessionState(value)),
+  }),
+]);
+
 export function normalizeConversationDelta(
   raw: unknown
 ): ConversationDelta | null {
-  const source = asRecord(raw);
-  if (!source || typeof source.op !== "string" || !DELTA_OP_SET.has(source.op)) {
+  const parsed = deltaSchema.safeParse(raw);
+  if (!parsed.success) {
     return null;
   }
-  const op = source.op as ConversationDeltaOp;
-  if (op === "upsertRow") {
-    const row = normalizeConversationRow(source.row);
-    return row ? { op, row } : null;
+  const delta = parsed.data;
+  if (delta.op === "upsertRow") {
+    return delta.row ? { op: delta.op, row: delta.row } : null;
   }
-  if (op === "updateState") {
-    const state = normalizeConversationSessionState(source.state);
-    return state ? { op, state } : null;
+  if (delta.op === "updateState") {
+    return delta.state ? { op: delta.op, state: delta.state } : null;
   }
-  if (typeof source.rowId !== "string" || !source.rowId) {
-    return null;
-  }
-  if (op === "appendText") {
-    if (typeof source.text !== "string") {
-      return null;
-    }
-    return { op, rowId: source.rowId, text: source.text };
-  }
-  if (op === "updateStatus") {
-    if (!isConversationRowStatus(source.status)) {
-      return null;
-    }
-    return { op, rowId: source.rowId, status: source.status };
-  }
-  return { op, rowId: source.rowId };
+  return delta;
 }
+
+const helloPayloadSchema = zodObject({
+    connectionId: zodString().catch(""),
+    heartbeatMillis: zodNumber().catch(0),
+  })
+  .nullable()
+  .catch(null);
+
+const errorPayloadSchema = zodObject({
+    message: zodString().optional().catch(undefined),
+    code: zodString().optional().catch(undefined),
+  })
+  .nullable()
+  .catch(null);
+
+const noticePayloadSchema = zodLooseObject({
+  kind: zodString()
+    .refine((value) => value.trim().length > 0, "notice kind 不能为空"),
+});
+
+const frameSchema = zodDiscriminatedUnion("frameType", [
+  zodObject({
+    ...envelopeShape,
+    frameType: zodLiteral("hello"),
+    payload: helloPayloadSchema,
+  }),
+  zodObject({
+    ...envelopeShape,
+    frameType: zodLiteral("snapshot"),
+    payload: zodUnknown()
+      .optional()
+      .transform((value) => normalizeConversationSnapshot(value)),
+  }),
+  zodObject({
+    ...envelopeShape,
+    frameType: zodLiteral("delta"),
+    payload: zodUnknown()
+      .optional()
+      .transform((value) => normalizeConversationDelta(value)),
+  }),
+  zodObject({
+    ...envelopeShape,
+    frameType: zodLiteral("notice"),
+    payload: noticePayloadSchema,
+  }),
+  zodObject({
+    ...envelopeShape,
+    frameType: zodLiteral("heartbeat"),
+    payload: zodUnknown().optional().transform(() => null),
+  }),
+  zodObject({
+    ...envelopeShape,
+    frameType: zodLiteral("error"),
+    payload: errorPayloadSchema,
+  }),
+]);
 
 export function normalizeConversationFrame(
   raw: unknown
 ): ConversationFrame | null {
-  const source = asRecord(raw);
+  const parsed = frameSchema.safeParse(raw);
+  if (!parsed.success) {
+    return null;
+  }
+  const frame = parsed.data;
   if (
-    !source ||
-    typeof source.frameType !== "string" ||
-    !FRAME_TYPE_SET.has(source.frameType)
+    (frame.frameType === "snapshot" || frame.frameType === "delta") &&
+    frame.payload === null
   ) {
     return null;
   }
-  const base = {
-    protocolVersion:
-      typeof source.protocolVersion === "string"
-        ? source.protocolVersion
-        : CONVERSATION_PROTOCOL_VERSION,
-    topic: typeof source.topic === "string" ? source.topic : "conversation",
-    sessionId: typeof source.sessionId === "string" ? source.sessionId : "",
-    logEpoch: typeof source.logEpoch === "string" ? source.logEpoch : "",
-    seq: typeof source.seq === "number" ? source.seq : 0,
-    ...(typeof source.fromSeq === "number" ? { fromSeq: source.fromSeq } : {}),
-    ...(typeof source.toSeq === "number" ? { toSeq: source.toSeq } : {}),
-    sentAt: typeof source.sentAt === "string" ? source.sentAt : "",
-  };
-  switch (source.frameType) {
-    case "hello": {
-      const payload = asRecord(source.payload);
-      return {
-        ...base,
-        frameType: "hello",
-        payload: payload
-          ? {
-              connectionId:
-                typeof payload.connectionId === "string"
-                  ? payload.connectionId
-                  : "",
-              heartbeatMillis:
-                typeof payload.heartbeatMillis === "number"
-                  ? payload.heartbeatMillis
-                  : 0,
-            }
-          : null,
-      };
-    }
-    case "snapshot": {
-      const payload = normalizeConversationSnapshot(source.payload);
-      return payload ? { ...base, frameType: "snapshot", payload } : null;
-    }
-    case "delta": {
-      const payload = normalizeConversationDelta(source.payload);
-      return payload ? { ...base, frameType: "delta", payload } : null;
-    }
-    case "notice": {
-      const payload = asRecord(source.payload);
-      if (!payload || typeof payload.kind !== "string" || !payload.kind.trim()) {
-        return null;
-      }
-      return {
-        ...base,
-        frameType: "notice",
-        payload: payload as ConversationNoticePayload,
-      };
-    }
-    case "heartbeat":
-      return { ...base, frameType: "heartbeat", payload: null };
-    case "error": {
-      const payload = asRecord(source.payload);
-      return {
-        ...base,
-        frameType: "error",
-        payload: payload
-          ? {
-              message:
-                typeof payload.message === "string"
-                  ? payload.message
-                  : undefined,
-              code: typeof payload.code === "string" ? payload.code : undefined,
-            }
-          : null,
-      };
-    }
-    default:
-      return null;
-  }
+  return frame as ConversationFrame;
 }
