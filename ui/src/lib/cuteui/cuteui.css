@@ -866,38 +866,41 @@
   background: var(--iui-canvas);
 }
 
+/* 向导步骤：圆圈、标题、描述各占一槽。圆圈样式只挂 index 类，
+   绝不能用 li > span 泛选——标题也是 span，会被压成 22px 圆圈盖住文字。 */
 .cute-wizard-steps {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 10px 8px;
   margin: 0;
   padding: 12px 14px;
-  overflow-x: auto;
   border-bottom: 1px solid var(--iui-border);
   background: var(--iui-surface);
   list-style: none;
 }
 
 .cute-wizard-steps li {
-  display: inline-flex;
-  flex: none;
-  max-width: 240px;
+  display: flex;
+  flex: 1 1 150px;
   min-width: 0;
-  align-items: center;
-  gap: 6px;
+  align-items: flex-start;
+  gap: 8px;
   color: var(--iui-muted);
   font-size: 13px;
 }
 
 .cute-wizard-steps li + li::before {
-  width: 16px;
+  flex: none;
+  width: 14px;
   height: 1px;
-  margin-right: 2px;
+  margin-top: 11px;
   background: var(--iui-border-strong);
   content: "";
 }
 
-.cute-wizard-steps li > span {
+.cute-wizard-step-index {
   display: grid;
+  flex: none;
   width: 22px;
   height: 22px;
   place-items: center;
@@ -910,33 +913,42 @@
 
 .cute-wizard-steps li.is-current {
   color: var(--iui-ink);
-  font-weight: 560;
 }
 
-.cute-wizard-steps li.is-current > span {
+.cute-wizard-steps li.is-current .cute-wizard-step-index {
   border-color: var(--iui-ink);
   background: var(--iui-ink);
   color: var(--iui-on-ink);
 }
 
-.cute-wizard-steps li.is-done > span {
+.cute-wizard-steps li.is-done .cute-wizard-step-index {
   border-color: var(--iui-success);
   color: var(--iui-success);
 }
 
-.cute-wizard-step-title {
+.cute-wizard-step-text {
+  display: grid;
+  gap: 2px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding-top: 2px;
 }
 
-.cute-wizard-steps li > small {
-  max-width: 140px;
-  overflow: hidden;
+.cute-wizard-step-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.cute-wizard-steps li.is-current .cute-wizard-step-title {
+  font-weight: 560;
+}
+
+.cute-wizard-step-details {
+  min-width: 0;
   color: var(--iui-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .cute-steps-extra {
@@ -1083,10 +1095,49 @@
   font-family: var(--iui-mono);
 }
 
-.cute-code-editor .cm-gutters {
-  border-right-color: var(--iui-border);
+/* CodeMirror 默认主题是浅蓝活动行/行号栏/选区（#cceeff/#e2f2ff/#d7d4f0）。
+   覆盖必须写在 CSS 层：主题扩展烘焙在已挂载的 EditorView 实例里，
+   HMR 换模块不会重建实例，蓝线会留在已打开页面；CSS 热更新对已挂载编辑器立即生效。
+   选择器层级刻意高于 CodeMirror 生成的主题类（.ͼx …），不靠加载顺序。 */
+.cute-code-editor .cm-editor .cm-gutters {
+  border-right: 1px solid var(--iui-border);
   background: var(--iui-surface);
   color: var(--iui-faint);
+}
+
+.cute-code-editor .cm-editor .cm-activeLine {
+  background-color: color-mix(in srgb, var(--iui-ink) 4%, transparent);
+}
+
+.cute-code-editor .cm-editor .cm-gutters .cm-activeLineGutter {
+  background-color: color-mix(in srgb, var(--iui-ink) 7%, transparent);
+  color: var(--iui-muted);
+}
+
+.cute-code-editor .cm-editor .cm-scroller .cm-selectionLayer .cm-selectionBackground,
+.cute-code-editor .cm-editor.cm-focused .cm-scroller .cm-selectionLayer .cm-selectionBackground {
+  background: color-mix(in srgb, var(--iui-ink) 16%, transparent);
+}
+
+.cute-code-editor .cm-editor .cm-cursor,
+.cute-code-editor .cm-editor .cm-dropCursor {
+  border-left-color: var(--iui-ink);
+}
+
+.cute-code-editor .cm-editor .cm-matchingBracket,
+.cute-code-editor .cm-editor.cm-focused .cm-matchingBracket {
+  background-color: color-mix(in srgb, var(--iui-ink) 10%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--iui-ink) 35%, transparent);
+}
+
+.cute-code-editor .cm-editor .cm-selectionMatch {
+  background-color: color-mix(in srgb, var(--iui-ink) 8%, transparent);
+}
+
+.cute-code-editor .cm-editor .cm-foldPlaceholder {
+  border-color: var(--iui-border);
+  background-color: color-mix(in srgb, var(--iui-ink) 8%, transparent);
+  color: var(--iui-muted);
 }
 
 .cute-code-editor:focus-within,
@@ -1099,10 +1150,15 @@
 .cute-rich-editor .ProseMirror:focus {
   outline: none;
 }
-/* ProseMirror 默认选中节点描边是亮蓝 #8cf，改中性墨色 */
-.cute-rich-editor .ProseMirror-selectednode {
+/* 选中分隔线等块节点时，浏览器选区会把整行刷成亮蓝横条，
+   ProseMirror 靠 hideselection 藏它；这里把选区底色压透明，只留中性描边示意选中。 */
+.cute-rich-editor .ProseMirror > .ProseMirror-selectednode {
   outline: 2px solid color-mix(in srgb, var(--iui-ink) 35%, transparent);
   outline-offset: 2px;
+}
+
+.cute-rich-editor .ProseMirror.ProseMirror-hideselection ::selection {
+  background: transparent;
 }
 
 .cute-rich-editor .ProseMirror hr {

@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { Children, useEffect, useId, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import { z } from 'zod/v4';
 import { Glyph } from '@/lib/cuteui/legacy/glyph';
 import {
@@ -575,13 +575,21 @@ const Steps = defineComponent({
               >
                 {hasPanels ? (
                   <>
-                    <span>{step}</span>
-                    <span className="cute-wizard-step-title">{item.title}</span>
-                    {item.details ? <small>{item.details}</small> : null}
+                    <span className="cute-wizard-step-index">
+                      {state === 'done' ? <Check size={13} aria-hidden /> : step}
+                    </span>
+                    <span className="cute-wizard-step-text">
+                      <span className="cute-wizard-step-title">{item.title}</span>
+                      {item.details ? (
+                        <small className="cute-wizard-step-details">{item.details}</small>
+                      ) : null}
+                    </span>
                   </>
                 ) : (
                   <>
-                    <span className="cute-step-index">{step}</span>
+                    <span className="cute-step-index">
+                      {state === 'done' ? <Check size={14} aria-hidden /> : step}
+                    </span>
                     <span className="cute-step-text">
                       <strong>{item.title}</strong>
                       {item.details ? <span>{item.details}</span> : null}

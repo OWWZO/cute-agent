@@ -196,6 +196,39 @@ describe('interactive cute-ui components', () => {
     await view.unmount();
   });
 
+  it('keeps wizard circle, title and details in separate layout slots', async () => {
+    const view = await mount({
+      tag: 'Steps',
+      props: {
+        current: 2,
+        items: [
+          { title: '填写基本信息', details: '姓名与联系方式都要填完整' },
+          { title: '确认订单内容', details: '核对金额与收货地址无误' },
+          { title: '完成支付', details: '支付成功后会发送确认短信到手机' },
+        ],
+      },
+      children: [
+        { tag: 'Text', props: {}, children: ['第一步面板'] },
+        { tag: 'Text', props: {}, children: ['第二步面板'] },
+        { tag: 'Text', props: {}, children: ['第三步面板'] },
+      ],
+      handlers: { onChange: 'h:steps:wizard-layout' },
+    });
+    const items = view.container.querySelectorAll('.cute-wizard-steps > li');
+    expect(items).toHaveLength(3);
+    // 已完成步圆圈里是对勾，当前步圆圈里是序号，标题不进圆圈
+    expect(items[0].querySelector('.cute-wizard-step-index svg')).not.toBeNull();
+    expect(items[1].querySelector('.cute-wizard-step-index')?.textContent).toBe('2');
+    const title = items[1].querySelector('.cute-wizard-step-title');
+    expect(title?.textContent).toBe('确认订单内容');
+    expect(title?.closest('.cute-wizard-step-index')).toBeNull();
+    expect(title?.closest('.cute-wizard-step-text')).not.toBeNull();
+    expect(items[2].querySelector('.cute-wizard-step-details')?.textContent).toContain(
+      '确认短信',
+    );
+    await view.unmount();
+  });
+
   it('tolerates model-written Steps shapes instead of rendering an empty box', async () => {
     // steps + 字符串数组 + description + onChange 说明误入 details + 单句说明 child。
     const view = await mount({
