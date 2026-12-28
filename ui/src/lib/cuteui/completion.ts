@@ -551,6 +551,43 @@ function cutFor(src: string, scan: ScanState): number | null {
   return null;
 }
 
+/** 按“谁开得更晚谁先关”给残缺源码补齐括号与 JSX 闭合标签；不丢弃任何元素。 */
+function closeAll(base: string, scan: ScanState): string | null {
+  if (completionFabricatesCall(base, scan)) return null;
+  const closers: Array<{ position: number; text: string; bracketIndex?: number }> = [];
+  scan.brackets.forEach((bracket, bracketIndex) => {
+    closers.push({
+      position: bracket.index,
+      text: closerOf(bracket.ch),
+      bracketIndex,
+    });
+  });
+  for (const element of scan.jsxStack) {
+    closers.push({
+      position: element.start,
+      text: element.tag ? `</${element.tag}>` : '</>',
+    });
+  }
+  if (closers.length === 0) return null;
+  closers.sort((a, b) => b.position - a.position);
+  // JSX 文本尾部不是代码，不能 trimDangling，否则「收入:」这类文本会被削掉标点。
+  const trimmedBase = scan.mode === 'jsxChildren' ? base : trimDangling(base);
+  let suffix = '';
+  for (const closer of closers) {
+    if (closer.bracketIndex !== undefined) {
+      const depth = closer.bracketIndex + 1;
+      for (let t = scan.ternaries.length - 1; t >= 0; t--) {
+        const ternary = scan.ternaries[t];
+        if (ternary.depth === depth && ternary.index < trimmedBase.length) {
+          suffix += ': null';
+        }
+      }
+    }
+    suffix += closer.text;
+  }
+  return trimmedBase + suffix;
+}
+
 function tryClose(src: string, scan: ScanState): string | null {
   if (scan.partialTagStart !== null || scan.unterminated) return null;
 
@@ -569,41 +606,93 @@ function tryClose(src: string, scan: ScanState): string | null {
     }
   }
 
-  if (completionFabricatesCall(base, state)) return null;
+  return closeAll(base, state);
+}
 
-  // 括号与 JSX 元素按“谁开得更晚谁先关”合并排序；
-  // 单独分开拼会把 return (...) 的右括号排到 </Stack> 后面。
-  const closers: Array<{ position: number; text: string; bracketIndex?: number }> = [];
-  state.brackets.forEach((bracket, bracketIndex) => {
-    closers.push({
-      position: bracket.index,
-      text: closerOf(bracket.ch),
-      bracketIndex,
-    });
-  });
-  for (const element of state.jsxStack) {
-    closers.push({
-      position: element.start,
-      text: element.tag ? `</${element.tag}>` : '</>',
-    });
-  }
-  if (closers.length === 0) return null;
-  closers.sort((a, b) => b.position - a.position);
-  const trimmedBase = trimDangling(base);
-  let suffix = '';
-  for (const closer of closers) {
-    if (closer.bracketIndex !== undefined) {
-      const depth = closer.bracketIndex + 1;
-      for (let t = state.ternaries.length - 1; t >= 0; t--) {
-        const ternary = state.ternaries[t];
-        if (ternary.depth === depth && ternary.index < trimmedBase.length) {
-          suffix += ': null';
+/** 去掉对象里写了一半的条目（`{ label: "a", value:`），避免补出引用未定义变量的简写属性。 */
+function stripIncompleteObjectEntry(text: string): string {
+  return text.replace(/([{,])\s*[A-Za-z_$][\w$]*\s*:\s*$/, '$1');
+}
+
+/**
+ * 流式放宽补全：写到哪长到哪。
+ * - 未闭合标签按已写完的 props 先渲染（写一半的字符串截断显示）；
+ * - 文本节点随打字流式显示，不等闭合标签；
+ * - 写一半的属性名/空表达式整条丢弃，校验不过的节点由渲染层先隐藏。
+ * 只用于流式中间态；终态仍走保守补全，校验口径不变。
+ * hook 调用与写一半的普通调用仍不凭空补实参（见 completionFabricatesCall）。
+ */
+function relaxedCandidate(source: string): string | null {
+  const scan = scanSource(source);
+  if (scan.mismatch) return null;
+  let base = source;
+
+  if (scan.partialTagStart !== null) {
+    const start = scan.partialTagStart;
+    const tail = source.slice(start);
+    if (tail.startsWith('</')) {
+      // 写一半的闭合标签：丢掉它，元素与已写文本保留。
+      base = source.slice(0, start);
+    } else {
+      const head = readTagHead(source, start);
+      if (!head) return null;
+      if (head.next >= source.length) {
+        // 只有 `<Ca` 这种半截标签名，渲染出来只会是未知组件，先不显示。
+        base = source.slice(0, start);
+      } else {
+        let tagText = tail;
+        if (scan.unterminated && scan.unterminated.start > start) {
+          const kind = scan.unterminated.kind;
+          if (kind === 'string') tagText += source[scan.unterminated.start];
+          else if (kind === 'template') tagText += '`';
+          else if (kind === 'regex') tagText += '/';
+          else tagText += source.startsWith('/*', scan.unterminated.start) ? '*/' : '\n';
         }
+        // 标签内打开的表达式括号先关掉，再关标签本身。
+        const innerBrackets = scan.brackets.filter((b) => b.index > start);
+        if (innerBrackets.length > 0) {
+          tagText = trimDangling(stripIncompleteObjectEntry(tagText));
+          // 空表达式属性 `title={` 整条丢弃，不能补成 `title={}`。
+          const emptyExpr = tagText.match(/\s+[A-Za-z_$][\w$-]*\s*=\s*\{\s*$/);
+          if (emptyExpr && innerBrackets.length === 1) {
+            tagText = tagText.slice(0, tagText.length - emptyExpr[0].length);
+          } else {
+            for (let k = innerBrackets.length - 1; k >= 0; k--) {
+              tagText += closerOf(innerBrackets[k].ch);
+            }
+          }
+        } else {
+          // 写一半的属性名（或 `title=` 没写值）整条丢弃，已写完的 props 保留。
+          tagText = tagText.replace(/\s+[A-Za-z_$][\w$-]*\s*(=\s*)?$/, '');
+        }
+        base = source.slice(0, start) + tagText + '>';
       }
     }
-    suffix += closer.text;
+  } else if (scan.unterminated) {
+    const { kind, start } = scan.unterminated;
+    if (kind === 'string') {
+      base = source + source[start];
+    } else if (kind === 'template') {
+      // 模板里 `${` 还没关时，先关表达式再关反引号。
+      const inner = scan.brackets.filter((b) => b.index > start);
+      base = trimDangling(stripIncompleteObjectEntry(source));
+      for (let k = inner.length - 1; k >= 0; k--) base += closerOf(inner[k].ch);
+      base += '`';
+    } else if (kind === 'regex') {
+      base = source + '/';
+    } else {
+      base = source + (source.startsWith('/*', start) ? '*/' : '\n');
+    }
   }
-  return trimmedBase + suffix;
+
+  if (scan.mode === 'code') {
+    base = stripIncompleteObjectEntry(base);
+  }
+  const rescan = scanSource(base);
+  if (rescan.mismatch || rescan.partialTagStart !== null || rescan.unterminated) {
+    return null;
+  }
+  return closeAll(base, rescan);
 }
 
 function isHookCall(src: string, parenIndex: number): boolean {
@@ -624,6 +713,9 @@ function completionFabricatesCall(src: string, scan: ScanState): boolean {
   for (const bracket of scan.brackets) {
     if (bracket.ch !== '(') continue;
     if (isHookCall(src, bracket.index)) return true;
+    // 括号里已经打开 JSX 元素（如 return (<Stack><Text>收入:）时，
+    // 尾部是 JSX 文本不是调用实参，不能按悬空操作符误判。
+    if (scan.jsxStack.some((element) => element.start > bracket.index)) continue;
     const inner = src.slice(bracket.index + 1);
     const trimmed = inner.replace(/\s+$/, '');
     if (trimmed === '' || trimDangling(inner) !== trimmed) return true;
@@ -640,8 +732,35 @@ function hasClosedJsx(source: string): boolean {
  * 1) 优先“丢掉正在写的子元素 + 补父级闭合标签”；
  * 2) 若不合法，再往回砍一层继续尝试。
  */
-export function* completionCandidates(source: string): Generator<string> {
+export function* completionCandidates(
+  source: string,
+  options: { relaxed?: boolean } = {},
+): Generator<string> {
   const originalHasJsx = /<[A-Za-z>]/.test(source);
+  // hook 调用还没写完时不产任何候选：砍掉调用尾巴补出的版本会把错误初始值写进 hook 槽位，
+  // 宁可这一帧不更新、保留上一帧界面。
+  const initialScan = scanSource(source);
+  const hookBracket = initialScan.brackets.find(
+    (bracket) => bracket.ch === '(' && isHookCall(source, bracket.index),
+  );
+  if (hookBracket) {
+    // hook 所在函数之前已有完整定义时，只保留完整前缀产出 partial，
+    // 不补 hook 实参，也不丢掉已经长出来的界面。
+    const fnStart = source.lastIndexOf('\nfunction ', hookBracket.index);
+    if (fnStart > 0) {
+      const prefix = source.slice(0, fnStart).trim();
+      if (prefix && hasClosedJsx(prefix)) yield prefix;
+    }
+    return;
+  }
+  const yielded = new Set<string>();
+  if (options.relaxed !== false) {
+    const relaxed = relaxedCandidate(source);
+    if (relaxed && relaxed !== source && (!originalHasJsx || hasClosedJsx(relaxed))) {
+      yielded.add(relaxed);
+      yield relaxed;
+    }
+  }
   let current = source;
 
   for (let depth = 0; depth < 16 && current.trim(); depth++) {
@@ -649,7 +768,13 @@ export function* completionCandidates(source: string): Generator<string> {
     if (scan.mismatch) return;
 
     const closed = tryClose(current, scan);
-    if (closed && closed !== current && (!originalHasJsx || hasClosedJsx(closed))) {
+    if (
+      closed &&
+      closed !== current &&
+      !yielded.has(closed) &&
+      (!originalHasJsx || hasClosedJsx(closed))
+    ) {
+      yielded.add(closed);
       yield closed;
     }
 

@@ -209,7 +209,8 @@ export function compileSource(source: string, options: CompileOptions = {}): Com
     return { status: 'incomplete', code: null, diagnostics, sourceHash };
   }
 
-  for (const candidate of completionCandidates(source)) {
+  // 流式中间态放宽补全（写到哪长到哪）；终态不放宽，校验与报错口径不变。
+  for (const candidate of completionCandidates(source, { relaxed: !final })) {
     const transformed = runTransform(candidate);
     if (transformed.ok) {
       return { status: 'partial', code: transformed.code, diagnostics, sourceHash };
