@@ -47,6 +47,26 @@ describe('ViewTree', () => {
     expect(html).toContain('<button');
   });
 
+  it('streaming invalid-to-valid ImageGallery does not change hook count', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const partial: ViewNode = {
+      tag: 'Stack', props: {}, children: [
+        { tag: 'ImageGallery', props: { images: 'not-an-array' }, children: [] },
+      ],
+    };
+    const final: ViewNode = {
+      tag: 'Stack', props: {}, children: [
+        { tag: 'ImageGallery', props: { images: [{ src: 'https://example.com/a.png', alt: '图' }] }, children: [] },
+      ],
+    };
+    await act(async () => { root.render(<ViewTree node={partial} streaming />); });
+    await act(async () => { root.render(<ViewTree node={final} />); });
+    expect(container.querySelector('img')?.getAttribute('alt')).toBe('图');
+    await act(async () => { root.unmount(); });
+  });
+
   it('falls back to a placeholder for unknown tags', () => {
     const node: ViewNode = { tag: 'Unknown', props: {}, children: ['x'] };
     const html = renderToStaticMarkup(<ViewTree node={node} />);

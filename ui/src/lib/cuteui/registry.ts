@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, cloneElement, isValidElement, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { z, type ZodType } from 'zod/v4';
 
 /** 注册层传给组件实现的东西：校验后的 props、children、以及事件回发函数 */
@@ -11,6 +11,8 @@ export interface ComponentView<P> {
     payload?: unknown,
     source?: 'user' | 'synthetic',
   ) => void;
+  /** 入场动画错峰序号（宿主内部用）：有值时给根元素补 cute-node-enter。 */
+  enterIndex?: number;
 }
 
 export interface DefineComponentOptions<P extends Record<string, unknown>> {
@@ -58,7 +60,23 @@ export function defineComponent<P extends Record<string, unknown>>(
       : undefined,
     group: options.group,
     catalogProps: options.catalogProps,
-    component: (view) => options.component(view as ComponentView<P>),
+    component: (view) => {
+      const node = options.component(view as ComponentView<P>);
+      const enterIndex = (view as ComponentView<P>).enterIndex;
+      if (enterIndex === undefined || !isValidElement(node) || node.type === Fragment) {
+        return node;
+      }
+      const element = node as ReactElement<{ className?: string; style?: CSSProperties }>;
+      return cloneElement(element, {
+        className: element.props.className
+          ? `${element.props.className} cute-node-enter`
+          : 'cute-node-enter',
+        style: {
+          ...element.props.style,
+          '--cute-enter-index': String(enterIndex),
+        } as CSSProperties,
+      });
+    },
   };
 }
 

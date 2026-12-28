@@ -1,16 +1,11 @@
 /* eslint-disable react-refresh/only-export-components */
 import {
-  Fragment,
-  cloneElement,
+  createElement,
   createContext,
-  isValidElement,
   useContext,
   useEffect,
   useRef,
   useState,
-  type CSSProperties,
-  type ReactElement,
-  type ReactNode,
 } from 'react';
 import type { JsonValue, ViewNode } from '@/lib/cuteui/protocol';
 import { componentRegistry } from '@/lib/cuteui/component-registry';
@@ -160,22 +155,6 @@ function createEnterRegistry(): EnterRegistry {
 
 const EnterContext = createContext<EnterRegistry | null>(null);
 
-/** 给新挂载节点的根元素补入场动画 class；DOM 结构不变，避免破坏布局的直接子选择器。 */
-function withEnterAnimation(node: ReactNode, enterIndex: number | undefined): ReactNode {
-  if (enterIndex === undefined || !isValidElement(node) || node.type === Fragment) {
-    return node;
-  }
-  const element = node as ReactElement<{ className?: string; style?: CSSProperties }>;
-  const style = {
-    ...element.props.style,
-    '--cute-enter-index': String(enterIndex),
-  } as CSSProperties;
-  const className = element.props.className
-    ? `${element.props.className} cute-node-enter`
-    : 'cute-node-enter';
-  return cloneElement(element, { className, style });
-}
-
 /**
  * 把视图树渲染成宿主真组件：
  * 查注册表 → Zod 校验 props → 渲染；校验不过不渲染该节点，只报诊断。
@@ -276,13 +255,13 @@ function ViewNodeView({
     );
   }
 
-  return withEnterAnimation(
-    check.component.component({
-      props: check.props,
-      children,
-      on: (eventName, payload, source) =>
-        fire(eventName)((payload ?? {}) as JsonValue, source),
-    }),
+  // 必须以元素形式渲染而非直接调用函数：组件 hooks 要有自己的 fiber，
+  // 否则流式校验不过时提前 return、写完后 hooks 数量变化会整站崩溃。
+  return createElement(check.component.component, {
+    props: check.props,
+    children,
     enterIndex,
-  );
+    on: (eventName: string, payload: unknown, source?: 'user' | 'synthetic') =>
+      fire(eventName)((payload ?? {}) as JsonValue, source),
+  });
 }
