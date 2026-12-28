@@ -41,6 +41,28 @@ describe("浮层进场方向与退出时长", () => {
     expect(globalCss).toContain('.apple-layer-enter[data-state="closed"]');
   });
 
+  it("侧栏菜单 pop 走无 layer 语义类 180ms，工具类覆盖不算数", () => {
+    // [transition-duration:...] 在 @layer utilities，会被无 layer 的
+    // .apple-layer-enter 220ms 压掉（复验实测）；语义类必须在 global.css
+    // 且排除 closed（退出仍 150ms）、登记进 reduced-motion 收口名单。
+    expect(globalCss).toMatch(
+      /\.apple-layer-enter\.cute-sidebar-menu-pop:not\(\[data-state="closed"\]\) \{\s+transition-duration: var\(--duration-quick\);\s+transition-timing-function: var\(--ease-pop\);\s+\}/
+    );
+    expect(durationToken("duration-quick")).toBe(180);
+    // 带逗号的名单形态只出现在 reduced-motion 收口名单里
+    expect(globalCss).toContain(
+      '.apple-layer-enter.cute-sidebar-menu-pop:not([data-state="closed"]),'
+    );
+    for (const file of [
+      "../../pages/Home/ConversationSidebar.tsx",
+      "../../pages/Home/ConversationSessionActionMenu.tsx",
+    ]) {
+      const source = read(file);
+      expect(source, file).toContain("cute-sidebar-menu-pop");
+      expect(source, file).not.toContain("[transition-duration:");
+    }
+  });
+
   it("原语不再带只设变量不播的 slide-in 方向类", () => {
     for (const file of [
       "./dropdown-menu.tsx",

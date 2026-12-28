@@ -55,7 +55,7 @@ export default function ConversationSessionActionMenu(
       <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
-        className="w-44 [transition-duration:var(--duration-quick)] [transition-timing-function:var(--ease-pop)]"
+        className="cute-sidebar-menu-pop w-44"
         // Portal 内容在 React 树上仍是行内子节点：点击不能冒泡成行选中。
         onClick={(event) => event.stopPropagation()}
       >

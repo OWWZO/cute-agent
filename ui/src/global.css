@@ -951,6 +951,15 @@ body {
 [data-slot="tooltip-content"].apple-layer-enter {
   transition-duration: var(--duration-tooltip);
 }
+/* 侧栏菜单 pop（180ms + ease-pop）：此前写在组件 className 的
+   [transition-duration:...] 任意值工具类里，工具类在 @layer utilities，
+   被无 layer 的 .apple-layer-enter（220ms spring）压掉、从未生效。
+   改走与 .cute-model-menu 同款的无 layer 语义类；:not(closed) 保退出
+   仍走 layer-exit 150ms，reduced-motion 收口在下方名单同步登记。 */
+.apple-layer-enter.cute-sidebar-menu-pop:not([data-state="closed"]) {
+  transition-duration: var(--duration-quick);
+  transition-timing-function: var(--ease-pop);
+}
 .apple-layer-enter[data-state="closed"] {
   --tw-duration: var(--duration-layer-exit);
   animation-duration: var(--duration-layer-exit);
@@ -1045,6 +1054,7 @@ body {
   .apple-dialog-enter,
   .cute-command-dialog,
   .cute-model-menu.apple-layer-enter,
+  .apple-layer-enter.cute-sidebar-menu-pop:not([data-state="closed"]),
   /* 双类抬特异性对齐 tooltip 的 transition-duration 变体，不新增 data-slot 选择器 */
   .apple-layer-enter.apple-layer-enter,
   .apple-layer-enter[data-state="closed"],

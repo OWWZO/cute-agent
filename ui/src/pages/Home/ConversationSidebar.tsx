@@ -447,7 +447,7 @@ function ThemeToggleButton() {
           </DropdownMenuTrigger>
         </span>
       </SimpleTooltip>
-      <DropdownMenuContent align="end" side="top" sideOffset={8} className="w-40 [transition-duration:var(--duration-quick)] [transition-timing-function:var(--ease-pop)]">
+      <DropdownMenuContent align="end" side="top" sideOffset={8} className="cute-sidebar-menu-pop w-40">
         <DropdownMenuLabel>主题</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={pref}
@@ -529,7 +529,7 @@ function AccountSummary(props: {
           />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="top" sideOffset={8} className="w-52 [transition-duration:var(--duration-quick)] [transition-timing-function:var(--ease-pop)]">
+      <DropdownMenuContent align="start" side="top" sideOffset={8} className="cute-sidebar-menu-pop w-52">
         <DropdownMenuLabel className="truncate">{displayName}</DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuLabel>主题</DropdownMenuLabel>
@@ -998,7 +998,7 @@ const SessionRow = memo(function SessionRow(props: SessionRowProps) {
     <ContextMenu>
       <ContextMenuTrigger asChild>{rowContent}</ContextMenuTrigger>
       <ContextMenuContent
-        className="w-44 [transition-duration:var(--duration-quick)] [transition-timing-function:var(--ease-pop)]"
+        className="cute-sidebar-menu-pop w-44"
         onClick={(event) => event.stopPropagation()}
       >
         <ContextMenuItem
@@ -2189,7 +2189,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                         data-sidebar-glide="true"
                         aria-hidden
                         className={cn(
-                          "pointer-events-none absolute inset-x-0 top-0 z-0 h-8 rounded-[7px] bg-sidebar-hover opacity-0 will-change-transform",
+                          "pointer-events-none absolute inset-x-0 top-0 z-0 h-8 rounded-sm bg-sidebar-hover opacity-0 will-change-transform",
                           reduce
                             ? "transition-none"
                             : "transition-[transform,opacity] duration-[var(--duration-base)] ease-[var(--ease-sidebar)]"
@@ -2269,7 +2269,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                       data-sidebar-glide="true"
                       aria-hidden
                       className={cn(
-                        "pointer-events-none absolute inset-x-0 top-0 z-0 h-8 rounded-[7px] bg-sidebar-hover opacity-0 will-change-transform",
+                        "pointer-events-none absolute inset-x-0 top-0 z-0 h-8 rounded-sm bg-sidebar-hover opacity-0 will-change-transform",
                         reduce
                           ? "transition-none"
                           : "transition-[transform,opacity] duration-[var(--duration-base)] ease-[var(--ease-sidebar)]"
