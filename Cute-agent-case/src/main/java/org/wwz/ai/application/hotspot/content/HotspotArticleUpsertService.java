@@ -386,6 +386,11 @@ public class HotspotArticleUpsertService {
     private void enqueueAnalysis(Article article) {
         Source source = sourceRepository.findById(article.getSourceId()).orElse(null);
         if (source != null && source.getParticipationMode() != ParticipationMode.EDITORIAL) {
+            // 信号类文章不走分析，置 SKIPPED 终态；否则永远停在 new 被 sweep 反复捞起。
+            contentRepository.updateArticle(copy(article)
+                    .processingState(ProcessingState.SKIPPED)
+                    .updatedAt(Instant.now())
+                    .build());
             queue.enqueue(HotspotQueues.EVENTS_GROUP_SIGNAL, dedupe(article, "group-signal"),
                     payload(article), 1, 5, Instant.now());
             return;
