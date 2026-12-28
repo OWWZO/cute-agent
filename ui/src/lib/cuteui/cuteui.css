@@ -506,6 +506,12 @@
   animation: cute-ui-block-in var(--duration-modal) var(--ease-out) both;
 }
 
+/* 历史回放免入场：切换会话多块错峰淡入会被读成屏闪，历史块直接落定。 */
+.cute-ui-block--history,
+.cute-ui-block--history .cute-node-enter {
+  animation: none;
+}
+
 /* 流式新节点入场：平移 + 渐变 + 轻缩放，错峰序号封顶（见 ViewTree），总时长有界。 */
 .cute-node-enter {
   animation: cute-node-in var(--duration-modal) var(--ease-out) backwards;

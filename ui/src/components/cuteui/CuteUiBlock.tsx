@@ -31,6 +31,8 @@ export interface CuteUiBlockProps {
   queryClient?: HostQueryClient;
   sessionId?: string;
   messageId?: string;
+  /** 历史回放：不播入场动画、高度直通，切换会话不闪。 */
+  history?: boolean;
   onDiagnostics?: (diagnostics: SandboxDiagnostic[]) => void;
   onValidated?: (hash: string) => void;
 }
@@ -57,6 +59,7 @@ export function CuteUiBlock({
   queryClient,
   sessionId,
   messageId,
+  history = false,
   onDiagnostics,
   onValidated,
 }: CuteUiBlockProps) {
@@ -383,7 +386,12 @@ export function CuteUiBlock({
   if (!view) {
     // 流式还没有可渲染节点就什么都不显示（月相在块外），不放骨架占位；
     // 只有终态确定失败才出错误卡。
-    if (!final || diagnosticMessages.length === 0) return null;
+    if (!final) return null;
+    // 终态已编译但沙箱视图未就绪：留无文案标记，切换门控据此等它落定，
+    // 否则门控会在视图长出来之前误揭示、尾行被顶走（探针实测）。
+    if (diagnosticMessages.length === 0) {
+      return <div aria-hidden="true" data-cute-height-reserve="true" />;
+    }
     return (
       <div
         className="my-3 rounded-lg border border-warning-bd bg-warning-soft p-3 text-ui-sm text-warning"
@@ -398,12 +406,12 @@ export function CuteUiBlock({
   const phase = strictHash === sourceHash ? 'final' : 'checking';
   return (
     <div
-      className="cute-ui-block"
+      className={history ? "cute-ui-block cute-ui-block--history" : "cute-ui-block"}
       data-cute-version={version}
       data-cute-id={blockId}
       data-cute-phase={rejected ? 'invalid' : final ? phase : 'preview'}
     >
-      <SmoothHeight>
+      <SmoothHeight enabled={!history}>
         <div className="contents" inert={rejected || (final && strictHash !== sourceHash)}>
           <ViewTree node={view} onEvent={rejected ? undefined : handleEvent} streaming={preview} incomplete={incomplete} />
         </div>

@@ -28,7 +28,7 @@ export function shouldAnimateHeight(
  * overflow:visible，弹层/图表提示不被长期裁剪。内层自然高度不受
  * 外层裁剪影响，ResizeObserver 测到的始终是真实目标高度。
  */
-export function SmoothHeight({ children }: { children: ReactNode }) {
+export function SmoothHeight({ children, enabled = true }: { children: ReactNode; enabled?: boolean }) {
   const innerRef = useRef<HTMLDivElement | null>(null);
   const previousHeightRef = useRef<number | null>(null);
   const [height, setHeight] = useState<number | null>(null);
@@ -37,6 +37,7 @@ export function SmoothHeight({ children }: { children: ReactNode }) {
   reduceMotionRef.current = reduceMotion;
 
   useLayoutEffect(() => {
+    if (!enabled) return;
     const inner = innerRef.current;
     if (!inner || typeof ResizeObserver === "undefined") return;
     const measure = () => {
@@ -53,8 +54,9 @@ export function SmoothHeight({ children }: { children: ReactNode }) {
     const observer = new ResizeObserver(measure);
     observer.observe(inner);
     return () => observer.disconnect();
-  }, []);
+  }, [enabled]);
 
+  if (!enabled) return <>{children}</>;
   return (
     <div
       data-smooth-height=""
