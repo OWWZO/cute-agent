@@ -976,4 +976,137 @@ describe("conversation projection store", () => {
     expect(current.optimistic["cmd-11"]).toBeDefined();
     expect(current.optimistic["cmd-active"]).toBeDefined();
   });
+
+  it("appends tool input fragments and counts, discards unknown field", () => {
+    const store = useConversationProjectionStore.getState();
+    store.applySnapshot(
+      SESSION,
+      snapshot({
+        rows: [
+          row({
+            rowId: "tool:1",
+            entityId: "tool:1",
+            kind: "toolCall",
+            payload: {
+              toolName: "Write",
+              inputText: "window-1",
+              inputTruncated: false,
+              inputLength: 100,
+              inputBodyLength: 90,
+              inputLineCount: 5,
+            },
+          }),
+        ],
+      })
+    );
+    expect(
+      store.applyDelta(SESSION, frame(3), {
+        op: "appendText",
+        rowId: "tool:1",
+        field: "inputText",
+        text: "frag-a",
+        inputLength: 160,
+        inputLineCount: 8,
+      })
+    ).toBe(true);
+    let payload = state()?.rowsById["tool:1"].payload as Record<
+      string,
+      unknown
+    >;
+    expect(payload.inputText).toBe("window-1frag-a");
+    expect(payload.inputLength).toBe(160);
+    expect(payload.inputLineCount).toBe(8);
+    // 空片段只更新计数（敏感值被脱敏扣住时 chip 仍跳动）。
+    store.applyDelta(SESSION, frame(4), {
+      op: "appendText",
+      rowId: "tool:1",
+      field: "inputText",
+      text: "",
+      inputLength: 220,
+      inputLineCount: 11,
+    });
+    payload = state()?.rowsById["tool:1"].payload as Record<string, unknown>;
+    expect(payload.inputText).toBe("window-1frag-a");
+    expect(payload.inputLineCount).toBe(11);
+    // 未知 field 丢弃不炸，水位照常推进。
+    expect(
+      store.applyDelta(SESSION, frame(5), {
+        op: "appendText",
+        rowId: "tool:1",
+        field: "futureField",
+        text: "nope",
+      })
+    ).toBe(true);
+    expect(state()?.seq).toBe(5);
+    payload = state()?.rowsById["tool:1"].payload as Record<string, unknown>;
+    expect(payload.inputText).toBe("window-1frag-a");
+    // 终态 upsert 整行收口回窗口口径。
+    store.applyDelta(SESSION, frame(6), {
+      op: "upsertRow",
+      row: row({
+        rowId: "tool:1",
+        entityId: "tool:1",
+        kind: "toolCall",
+        status: "COMPLETED",
+        payload: {
+          toolName: "Write",
+          inputText: "window-final",
+          inputTruncated: true,
+          inputLength: 5000,
+          inputLineCount: 200,
+        },
+      }),
+    });
+    payload = state()?.rowsById["tool:1"].payload as Record<string, unknown>;
+    expect(payload.inputText).toBe("window-final");
+    expect(payload.inputLineCount).toBe(200);
+  });
+
+  it("batch merges input fragments with latest counts only same field", () => {
+    const store = useConversationProjectionStore.getState();
+    store.applySnapshot(
+      SESSION,
+      snapshot({
+        rows: [
+          row({
+            rowId: "tool:1",
+            entityId: "tool:1",
+            kind: "toolCall",
+            payload: { toolName: "Write", inputText: "w", inputLineCount: 1 },
+          }),
+        ],
+      })
+    );
+    const applied = store.applyDeltas(SESSION, [
+      {
+        frame: frame(3),
+        delta: {
+          op: "appendText",
+          rowId: "tool:1",
+          field: "inputText",
+          text: "a",
+          inputLineCount: 2,
+        },
+      },
+      {
+        frame: frame(4),
+        delta: {
+          op: "appendText",
+          rowId: "tool:1",
+          field: "inputText",
+          text: "b",
+          inputLineCount: 3,
+        },
+      },
+    ]);
+    expect(applied).toBe(true);
+    const payload = state()?.rowsById["tool:1"].payload as Record<
+      string,
+      unknown
+    >;
+    expect(payload.inputText).toBe("wab");
+    expect(payload.inputLineCount).toBe(3);
+    expect(state()?.seq).toBe(4);
+  });
+
 });

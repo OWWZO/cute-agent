@@ -18,6 +18,37 @@ describe("conversation delta protocol", () => {
     ).toEqual({ op: "appendText", rowId: "row-1", text: "!" });
     expect(
       normalizeConversationDelta({
+        op: "appendText",
+        rowId: "tool:1",
+        field: "inputText",
+        text: "frag",
+        inputTruncated: true,
+        inputLength: 5000,
+        inputBodyLength: 4900,
+        inputLineCount: 200,
+      })
+    ).toEqual({
+      op: "appendText",
+      rowId: "tool:1",
+      field: "inputText",
+      text: "frag",
+      inputTruncated: true,
+      inputLength: 5000,
+      inputBodyLength: 4900,
+      inputLineCount: 200,
+    });
+    // 未知 field 保留给 store 丢弃推进水位；计数类型不对降级缺省不丢帧。
+    expect(
+      normalizeConversationDelta({
+        op: "appendText",
+        rowId: "tool:1",
+        field: "futureField",
+        text: "x",
+        inputLength: "oops",
+      })
+    ).toMatchObject({ op: "appendText", field: "futureField", text: "x" });
+    expect(
+      normalizeConversationDelta({
         op: "updateStatus",
         rowId: "row-1",
         status: "COMPLETED",

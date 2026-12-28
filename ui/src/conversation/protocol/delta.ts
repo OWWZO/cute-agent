@@ -16,6 +16,7 @@
 // 具名导入让打包器 tree-shake：命名空间 z 会把 zod 全量带进包
 // （实测 min 327KB/gzip 65KB，具名导入 min 74KB/gzip 20KB）。
 import {
+  boolean as zodBoolean,
   discriminatedUnion as zodDiscriminatedUnion,
   enum as zodEnum,
   literal as zodLiteral,
@@ -52,6 +53,13 @@ export type ConversationDelta = {
   row?: ConversationRow | null;
   rowId?: string | null;
   text?: string | null;
+  /** appendText 目标字段：缺省 text，inputText 拼工具行入参；
+   *  未知 field 丢弃文本但推进水位，终态 upsert 收口。 */
+  field?: string | null;
+  inputTruncated?: boolean | null;
+  inputLength?: number | null;
+  inputBodyLength?: number | null;
+  inputLineCount?: number | null;
   status?: ConversationRowStatus | null;
   /** {@code updateState} 使用：字段级整体替换，不做深合并。 */
   state?: ConversationSessionState | null;
@@ -149,6 +157,12 @@ const deltaSchema = zodDiscriminatedUnion("op", [
     op: zodLiteral("appendText"),
     rowId: zodString().min(1),
     text: zodString(),
+    // field/计数类型不对时降级为缺省，不整帧丢弃断水位。
+    field: zodString().optional().catch(undefined),
+    inputTruncated: zodBoolean().optional().catch(undefined),
+    inputLength: zodNumber().optional().catch(undefined),
+    inputBodyLength: zodNumber().optional().catch(undefined),
+    inputLineCount: zodNumber().optional().catch(undefined),
   }),
   zodObject({
     op: zodLiteral("updateStatus"),

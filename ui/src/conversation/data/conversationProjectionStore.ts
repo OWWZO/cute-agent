@@ -412,6 +412,7 @@ export function applyConversationDeltaWork(
     if (existing.status && isTerminalRowStatus(existing.status)) {
       // 终态行拒绝追加；序号仍前进，避免把一条无害迟到帧当成断流。
     } else if (
+      (delta.field ?? "text") === "text" &&
       delta.text &&
       (existing.kind === "assistantText" || existing.kind === "reasoning")
     ) {
@@ -426,7 +427,35 @@ export function applyConversationDeltaWork(
       working.rowsById[existing.rowId] = next;
       applySortedRowChange(working, existing, next);
       working.turnRevisions[turnIdOf(existing)] = nextTurnRevision();
+    } else if (delta.field === "inputText" && existing.kind === "toolCall") {
+      // 入参增量接在当前 inputText（首帧/快照窗口）尾部续拼；
+      // 片段可为空（敏感值被脱敏扣住），计数仍随帧更新跳动。
+      const payload = existing.payload as Record<string, unknown>;
+      const next = {
+        ...existing,
+        updatedAt: frame.sentAt || existing.updatedAt,
+        payload: {
+          ...payload,
+          inputText: String(payload.inputText ?? "") + (delta.text ?? ""),
+          ...(delta.inputTruncated != null
+            ? { inputTruncated: delta.inputTruncated }
+            : {}),
+          ...(delta.inputLength != null
+            ? { inputLength: delta.inputLength }
+            : {}),
+          ...(delta.inputBodyLength != null
+            ? { inputBodyLength: delta.inputBodyLength }
+            : {}),
+          ...(delta.inputLineCount != null
+            ? { inputLineCount: delta.inputLineCount }
+            : {}),
+        },
+      } as ConversationRow;
+      working.rowsById[existing.rowId] = next;
+      applySortedRowChange(working, existing, next);
+      working.turnRevisions[turnIdOf(existing)] = nextTurnRevision();
     }
+    // 未知 field / kind 不匹配：丢弃文本只推进水位，终态 upsert 收口。
     working.seq = frame.seq;
     return true;
   }
@@ -889,12 +918,25 @@ export const useConversationProjectionStore =
           item.delta.op === "appendText" &&
           previous.delta.rowId &&
           previous.delta.rowId === item.delta.rowId &&
+          (previous.delta.field ?? "text") === (item.delta.field ?? "text") &&
           itemFromSeq === previous.frame.seq &&
           item.frame.logEpoch === previous.frame.logEpoch
         ) {
           previous.delta = {
             ...previous.delta,
             text: (previous.delta.text ?? "") + (item.delta.text ?? ""),
+            ...(item.delta.inputTruncated !== undefined
+              ? { inputTruncated: item.delta.inputTruncated }
+              : {}),
+            ...(item.delta.inputLength !== undefined
+              ? { inputLength: item.delta.inputLength }
+              : {}),
+            ...(item.delta.inputBodyLength !== undefined
+              ? { inputBodyLength: item.delta.inputBodyLength }
+              : {}),
+            ...(item.delta.inputLineCount !== undefined
+              ? { inputLineCount: item.delta.inputLineCount }
+              : {}),
           };
           // 合并帧区间覆盖两帧：fromSeq 取首帧，seq/toSeq 取末帧。
           previous.frame = {
