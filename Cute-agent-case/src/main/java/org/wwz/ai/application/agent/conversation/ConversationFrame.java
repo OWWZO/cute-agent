@@ -1,5 +1,6 @@
 package org.wwz.ai.application.agent.conversation;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -38,6 +39,17 @@ public class ConversationFrame {
     private String logEpoch;
 
     private long seq;
+
+    /**
+     * 增量帧覆盖的序号区间 {@code (fromSeq, toSeq]}；单条增量恒有
+     * {@code fromSeq = seq - 1}、{@code toSeq = seq}。非增量帧不下发，
+     * 旧客户端忽略未知字段，仍只看 {@code seq}。
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Long fromSeq;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Long toSeq;
 
     private String sentAt;
 

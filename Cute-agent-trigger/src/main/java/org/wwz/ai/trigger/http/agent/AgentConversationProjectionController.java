@@ -310,17 +310,22 @@ public class AgentConversationProjectionController {
     }
 
     /**
-     * 会话展示行的观察流：{@code hello → snapshot → delta*}。
+     * 会话展示行的观察流：{@code hello → snapshot → delta*}，
+     * 断线重连携水位时为 {@code hello → delta*（补发）→ delta*（实时）}。
      *
-     * <p>每次建连都先给完整快照，客户端整体替换；之后只应用 {@code seq} 连续的增量。
-     * 当前阶段不保留增量历史，因此断线重连一律重新取快照，不做“补哪一段”的猜测。</p>
+     * <p>客户端可带 {@code baseLogEpoch + baseSeq} 声明已连续应用到的水位：
+     * 同纪元且水位在服务端增量日志保留窗内时只补缺失增量；无水位、
+     * 纪元不符或超窗时先给完整快照，客户端整体替换。之后只应用
+     * {@code seq} 连续的增量，断档由客户端携水位重新订阅。</p>
      */
     @GetMapping(value = "/sessions/{sessionId}/rows/stream",
             produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream(@PathVariable("sessionId") String sessionId,
                              @RequestParam(name = "tailRuns", required = false) Integer tailRuns,
                              @RequestParam(name = "detail", required = false) String detail,
-                             @RequestParam(name = "protocolVersion", required = false) String protocolVersion) {
+                             @RequestParam(name = "protocolVersion", required = false) String protocolVersion,
+                             @RequestParam(name = "baseLogEpoch", required = false) String baseLogEpoch,
+                             @RequestParam(name = "baseSeq", required = false) Long baseSeq) {
         if (!ConversationProtocol.isCompatible(protocolVersion)) {
             publishProtocolMismatch("stream");
             SseEmitter rejected = SseLifecycleSupport.createLongLivedEmitter();
@@ -358,7 +363,9 @@ public class AgentConversationProjectionController {
                 sessionId,
                 tailRuns,
                 frame -> sendFrame(emitter, frame),
-                detail
+                detail,
+                baseLogEpoch,
+                baseSeq
         );
 
         ScheduledFuture<?> heartbeat = heartbeatScheduler.scheduleAtFixedRate(

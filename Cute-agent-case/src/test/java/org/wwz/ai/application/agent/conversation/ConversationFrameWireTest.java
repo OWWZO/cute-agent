@@ -2,6 +2,7 @@ package org.wwz.ai.application.agent.conversation;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.conversation.ConversationRow;
 
@@ -73,6 +74,36 @@ public class ConversationFrameWireTest {
         assertFalse(payload.has("delta"));
         assertEquals("removeRow", payload.get("op").asText());
         assertEquals("row-1", payload.get("rowId").asText());
+    }
+
+    @Test
+    public void deltaFrameCarriesSeqRangeAndOtherFramesOmitIt() throws Exception {
+        JsonNode delta = mapper.readTree(mapper.writeValueAsString(
+                ConversationFrame.builder()
+                        .protocolVersion(ConversationRow.PROTOCOL_VERSION)
+                        .frameType(ConversationFrame.FRAME_DELTA)
+                        .topic(ConversationFrame.TOPIC_CONVERSATION)
+                        .sessionId("s1")
+                        .logEpoch("epoch-1")
+                        .seq(4)
+                        .fromSeq(3L)
+                        .toSeq(4L)
+                        .sentAt("2026-12-11T00:00:00Z")
+                        .payload(new ConversationFramePayload.Delta(
+                                ConversationDelta.builder()
+                                        .op(ConversationDelta.OP_REMOVE_ROW)
+                                        .rowId("row-1")
+                                        .build()))
+                        .build()));
+        Assert.assertEquals(3, delta.get("fromSeq").asLong());
+        Assert.assertEquals(4, delta.get("toSeq").asLong());
+        Assert.assertEquals(4, delta.get("seq").asLong());
+
+        JsonNode hello = mapper.readTree(mapper.writeValueAsString(
+                frame(ConversationFrame.FRAME_HELLO,
+                        new ConversationFramePayload.Hello("conn-1", 10_000L))));
+        Assert.assertFalse("非增量帧不下发区间字段", hello.has("fromSeq"));
+        Assert.assertFalse(hello.has("toSeq"));
     }
 
     @Test

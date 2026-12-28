@@ -46,6 +46,10 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
@@ -77,6 +81,20 @@ public class SessionProjectionService {
     private static final int QUEUE_PREVIEW_CHARS = 80;
     /** 补子 Agent 派发卡时最多扫描的会话树节点数，避免异常数据拖慢首屏。 */
     private static final int MAX_SUBAGENT_SESSION_SCAN = 200;
+    /**
+     * 最后一个观察连接断开后活投影的保留宽限。断线重连携水位回来时，
+     * 投影与增量日志还在才能补增量；立即拆掉就只剩换纪元全量快照。
+     * 宽限内订阅继续收帧记日志，超期或空闲会话过多时才真正拆解。
+     */
+    static final long DEFAULT_RESUME_RETENTION_MILLIS = 120_000L;
+    /** 同时保留的空闲活投影上限，超出时最久未用的先拆。 */
+    private static final int MAX_RETAINED_IDLE_SESSIONS = 32;
+    private static final ScheduledExecutorService RETENTION_SCHEDULER =
+            Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "conversation-resume-retention");
+                thread.setDaemon(true);
+                return thread;
+            });
 
     private final ExecutionLedgerQueryService executionLedgerQueryService;
     private final ConversationHistoryReplayService conversationHistoryReplayService;
@@ -100,6 +118,13 @@ public class SessionProjectionService {
             };
 
     private final ConcurrentHashMap<String, LiveSession> liveSessions = new ConcurrentHashMap<>();
+
+    /** 断线保留宽限（毫秒）；测试可调小验证超期拆解。 */
+    private volatile long resumeRetentionMillis = DEFAULT_RESUME_RETENTION_MILLIS;
+
+    void setResumeRetentionMillis(long millis) {
+        this.resumeRetentionMillis = Math.max(0, millis);
+    }
 
     public ConversationSnapshot querySnapshot(String sessionId, Integer tailRuns) {
         return querySnapshot(sessionId, tailRuns, null);
@@ -574,18 +599,69 @@ public class SessionProjectionService {
                                     Integer tailRuns,
                                     Consumer<ConversationFrame> sink,
                                     String detail) {
-        LiveSession session = liveFor(sessionId, tailRuns);
+        return openStream(sessionId, tailRuns, sink, detail, null, null);
+    }
+
+    /**
+     * 打开观察连接，客户端可携已连续应用的水位 {@code base(logEpoch, seq)}。
+     *
+     * <p>同纪元且水位在增量日志保留窗内时只补
+     * {@code (baseSeq, 当前水位]} 的增量帧，不再发完整快照；无水位、
+     * 纪元不符、超窗或日志有缺口时走原有 {@code hello → snapshot} 路径。
+     * 裁决与连接注册在同一把会话锁内完成，补发期间的新增量按连接缓冲，
+     * 初始帧发完后只放行序号衔接的那些，不丢不重。</p>
+     */
+    public AutoCloseable openStream(String sessionId,
+                                    Integer tailRuns,
+                                    Consumer<ConversationFrame> sink,
+                                    String detail,
+                                    String baseLogEpoch,
+                                    Long baseSeq) {
+        LiveSession session = liveForStream(sessionId, tailRuns, baseLogEpoch, baseSeq);
         publish(ConversationProjectionTelemetryEvent.Metric.ROWS_STREAM_OPENED, "open");
         boolean summary = StringUtils.equalsIgnoreCase("summary", StringUtils.trim(detail));
         Sink target = new Sink(sink, summary);
-        session.sinks.add(target);
-
-        target.accept(helloFrame(session));
-        target.accept(snapshotFrame(session, summary));
-        target.flush();
-        log.debug("会话行观察流已打开: sessionId={} logEpoch={} rows={} sinks={}",
-                sessionId, session.projection.logEpoch(), session.projection.rows().size(),
-                session.sinks.size());
+        List<ConversationFrame> initial = new ArrayList<>();
+        String coveredEpoch;
+        long coveredSeq;
+        boolean resumed;
+        synchronized (session) {
+            cancelRetention(session);
+            session.sinks.add(target);
+            SessionProjection projection = session.projection;
+            ProjectionResumeDecider.Decision decision = ProjectionResumeDecider.decideResume(
+                    baseLogEpoch, baseSeq, projection.logEpoch(),
+                    projection.deltaLogEarliestSeq(), projection.seq());
+            SessionProjection.DeltaReplay replay =
+                    decision.action() == ProjectionResumeDecider.Action.RESUME_DELTAS
+                            ? projection.replayAfter(baseSeq)
+                            : null;
+            if (replay != null) {
+                resumed = true;
+                coveredEpoch = projection.logEpoch();
+                coveredSeq = replay.currentSeq();
+                initial.add(helloFrame(session, coveredEpoch, coveredSeq));
+                for (SessionProjection.SequencedDelta sequenced : replay.deltas()) {
+                    initial.add(deltaFrame(sessionId, coveredEpoch, sequenced));
+                }
+                publish(ConversationProjectionTelemetryEvent.Metric.ROWS_STREAM_OPENED,
+                        "resume:" + decision.reason());
+            } else {
+                resumed = false;
+                ConversationFrame snapshot = snapshotFrame(session, summary);
+                coveredEpoch = snapshot.getLogEpoch();
+                coveredSeq = snapshot.getSeq();
+                initial.add(helloFrame(session, coveredEpoch, coveredSeq));
+                initial.add(snapshot);
+                if (StringUtils.isNotBlank(baseLogEpoch) || baseSeq != null) {
+                    publish(ConversationProjectionTelemetryEvent.Metric.ROWS_STREAM_OPENED,
+                            "snapshot:" + decision.reason());
+                }
+            }
+        }
+        target.deliverInitial(initial, coveredEpoch, coveredSeq);
+        log.debug("会话行观察流已打开: sessionId={} logEpoch={} resumed={} coveredSeq={} sinks={}",
+                sessionId, coveredEpoch, resumed, coveredSeq, session.sinks.size());
 
         return () -> {
             session.sinks.remove(target);
@@ -593,8 +669,50 @@ public class SessionProjectionService {
         };
     }
 
+    private ConversationFrame deltaFrame(String sessionId,
+                                         String logEpoch,
+                                         SessionProjection.SequencedDelta sequenced) {
+        return ConversationFrame.builder()
+                .protocolVersion(ConversationRow.PROTOCOL_VERSION)
+                .frameType(ConversationFrame.FRAME_DELTA)
+                .topic(ConversationFrame.TOPIC_CONVERSATION)
+                .sessionId(sessionId)
+                .logEpoch(logEpoch)
+                .seq(sequenced.seq())
+                .fromSeq(sequenced.seq() - 1)
+                .toSeq(sequenced.seq())
+                .sentAt(sequenced.sentAt())
+                .payload(new ConversationFramePayload.Delta(sequenced.delta()))
+                .build();
+    }
+
     private LiveSession liveFor(String sessionId) {
         return liveFor(sessionId, null);
+    }
+
+    /**
+     * 观察连接专用：已收口但仍在保留宽限内的活投影，若客户端水位能续传，
+     * 不按账本重建换纪元，只恢复订阅后补增量；水位不可续时走原有重建路径。
+     */
+    private LiveSession liveForStream(String sessionId,
+                                      Integer tailRuns,
+                                      String baseLogEpoch,
+                                      Long baseSeq) {
+        LiveSession existing = liveSessions.get(sessionId);
+        if (existing != null && existing.completed && existing.sinks.isEmpty()
+                && StringUtils.isNotBlank(baseLogEpoch) && baseSeq != null) {
+            SessionProjection projection = existing.projection;
+            ProjectionResumeDecider.Decision decision = ProjectionResumeDecider.decideResume(
+                    baseLogEpoch, baseSeq, projection.logEpoch(),
+                    projection.deltaLogEarliestSeq(), projection.seq());
+            if (decision.action() == ProjectionResumeDecider.Action.RESUME_DELTAS
+                    && projection.replayAfter(baseSeq) != null) {
+                cancelRetention(existing);
+                existing.resume();
+                return existing;
+            }
+        }
+        return liveFor(sessionId, tailRuns);
     }
 
     private LiveSession liveFor(String sessionId, Integer tailRuns) {
@@ -604,9 +722,11 @@ public class SessionProjectionService {
                 return startLive(id, limit);
             }
             if (!existing.completed) {
+                cancelRetention(existing);
                 return existing;
             }
             if (existing.sinks.isEmpty()) {
+                cancelRetention(existing);
                 closeQuietly(existing);
                 return startLive(id, limit);
             }
@@ -650,13 +770,58 @@ public class SessionProjectionService {
         return session;
     }
 
+    /**
+     * 最后一个观察连接离开（或 run 收口且无连接）时不立即拆活投影：
+     * 保留一个宽限期供断线客户端携水位回来补增量，超期才真正拆解。
+     * 空闲保留数超上限时最久未用的先拆，避免断线会话无限堆积。
+     */
     private void teardownIfIdle(String sessionId, LiveSession session) {
+        if (session == null || !session.sinks.isEmpty()) {
+            return;
+        }
+        long retention = resumeRetentionMillis;
+        if (retention <= 0) {
+            teardownNow(sessionId, session);
+            return;
+        }
+        synchronized (session) {
+            if (!session.sinks.isEmpty()) {
+                return;
+            }
+            cancelRetentionLocked(session);
+            session.idleSinceMillis = System.currentTimeMillis();
+            session.retentionTask = RETENTION_SCHEDULER.schedule(
+                    () -> teardownNow(sessionId, session),
+                    retention, TimeUnit.MILLISECONDS);
+        }
+        evictExcessRetainedIdle();
+    }
+
+    private void evictExcessRetainedIdle() {
+        List<Map.Entry<String, LiveSession>> idle = new ArrayList<>();
+        liveSessions.forEach((id, session) -> {
+            if (session.sinks.isEmpty() && session.retentionTask != null) {
+                idle.add(Map.entry(id, session));
+            }
+        });
+        if (idle.size() <= MAX_RETAINED_IDLE_SESSIONS) {
+            return;
+        }
+        idle.sort(java.util.Comparator.comparingLong(
+                entry -> entry.getValue().idleSinceMillis));
+        for (int i = 0; i < idle.size() - MAX_RETAINED_IDLE_SESSIONS; i++) {
+            teardownNow(idle.get(i).getKey(), idle.get(i).getValue());
+        }
+    }
+
+    private void teardownNow(String sessionId, LiveSession session) {
         if (session == null || !session.sinks.isEmpty()) {
             return;
         }
         if (!liveSessions.remove(sessionId, session)) {
             return;
         }
+        cancelRetention(session);
         closeQuietly(session);
         if (eventPublisher != null) {
             try {
@@ -664,6 +829,24 @@ public class SessionProjectionService {
             } catch (RuntimeException e) {
                 log.debug("会话观察流空闲事件发布失败: sessionId={}", sessionId, e);
             }
+        }
+    }
+
+    private void cancelRetention(LiveSession session) {
+        if (session == null) {
+            return;
+        }
+        synchronized (session) {
+            cancelRetentionLocked(session);
+        }
+    }
+
+    private void cancelRetentionLocked(LiveSession session) {
+        ScheduledFuture<?> task = session.retentionTask;
+        session.retentionTask = null;
+        session.idleSinceMillis = 0L;
+        if (task != null) {
+            task.cancel(false);
         }
     }
 
@@ -680,7 +863,7 @@ public class SessionProjectionService {
         }
     }
 
-    private ConversationFrame helloFrame(LiveSession session) {
+    private ConversationFrame helloFrame(LiveSession session, String logEpoch, long seq) {
         ConversationFramePayload.Hello payload = new ConversationFramePayload.Hello(
                 java.util.UUID.randomUUID().toString(),
                 10_000L
@@ -690,8 +873,8 @@ public class SessionProjectionService {
                 .frameType(ConversationFrame.FRAME_HELLO)
                 .topic(ConversationFrame.TOPIC_CONVERSATION)
                 .sessionId(session.sessionId)
-                .logEpoch(session.projection.logEpoch())
-                .seq(session.projection.seq())
+                .logEpoch(logEpoch)
+                .seq(seq)
                 .sentAt(java.time.Instant.now().toString())
                 .payload(payload)
                 .build();
@@ -713,8 +896,8 @@ public class SessionProjectionService {
                 .frameType(ConversationFrame.FRAME_SNAPSHOT)
                 .topic(ConversationFrame.TOPIC_CONVERSATION)
                 .sessionId(sessionId)
-                .logEpoch(projection.logEpoch())
-                .seq(projection.seq())
+                .logEpoch(snapshot.getLogEpoch())
+                .seq(snapshot.getSeq())
                 .sentAt(java.time.Instant.now().toString())
                 .payload(new ConversationFramePayload.Snapshot(snapshot))
                 .build();
@@ -1627,7 +1810,14 @@ public class SessionProjectionService {
         liveInfo.put("startedAt", live == null ? null : live.startedAt);
         liveInfo.put("lastFrameAt", live == null ? null : live.lastFrameAt);
         liveInfo.put("completed", live == null || live.completed);
+        liveInfo.put("retainedIdle", live != null && live.sinks.isEmpty()
+                && live.retentionTask != null);
         result.put("live", liveInfo);
+        Map<String, Object> deltaLog = new LinkedHashMap<>();
+        deltaLog.put("size", projection.deltaLogSize());
+        deltaLog.put("estimatedBytes", projection.deltaLogEstimatedBytes());
+        deltaLog.put("earliestSeq", projection.deltaLogEarliestSeq());
+        result.put("deltaLog", deltaLog);
         result.put("queue", queueCounts(sessionId));
 
         List<String> duplicateRowIds = new ArrayList<>();
@@ -1890,8 +2080,24 @@ public class SessionProjectionService {
             target.accept(frame);
         }
 
-        synchronized void flush() {
+        /**
+         * 发初始帧（hello + 快照或补发增量），再放行缓冲的实时帧。
+         * 缓冲里已被初始帧覆盖的增量（同纪元且序号不大于覆盖水位）
+         * 直接丢弃，避免快照后重复应用同一增量触发客户端跳号重连；
+         * 通知帧不占序号，保留送达。
+         */
+        synchronized void deliverInitial(List<ConversationFrame> initial,
+                                         String coveredEpoch,
+                                         long coveredSeq) {
+            for (ConversationFrame frame : initial) {
+                target.accept(frame);
+            }
             for (ConversationFrame frame : pending) {
+                if (ConversationFrame.FRAME_DELTA.equals(frame.getFrameType())
+                        && (!StringUtils.equals(frame.getLogEpoch(), coveredEpoch)
+                        || frame.getSeq() <= coveredSeq)) {
+                    continue;
+                }
                 target.accept(frame);
             }
             pending.clear();
@@ -1917,6 +2123,9 @@ public class SessionProjectionService {
         private volatile boolean completed;
         private AutoCloseable subscription;
         private boolean subscriptionOpen;
+        /** 断线保留宽限的拆解任务；有连接或被复用时取消。 */
+        private ScheduledFuture<?> retentionTask;
+        private long idleSinceMillis;
 
         private LiveSession(String sessionId,
                             SessionProjection projection,
@@ -2181,7 +2390,7 @@ public class SessionProjectionService {
             }
         }
 
-        private void settleHitl(String identity, Map<String, Object> patch) {
+        private synchronized void settleHitl(String identity, Map<String, Object> patch) {
             List<ConversationDelta> deltas =
                     new ArrayList<>(projection.settleHitl(identity, patch));
             deltas.addAll(projection.syncState(deltas));
@@ -2193,18 +2402,18 @@ public class SessionProjectionService {
             broadcast(deltas);
         }
 
-        private void broadcast(List<ConversationDelta> deltas) {
+        /**
+         * 广播增量：发号、记入有界日志、推送在同一把会话锁内完成，
+         * 与建连时的续传裁决互斥，补发与实时不会交错出缺口或重复。
+         * 帧载荷用日志里的深拷贝，后续原地改行不会改写已发出的帧。
+         */
+        private synchronized void broadcast(List<ConversationDelta> deltas) {
             for (ConversationDelta delta : deltas) {
-                ConversationFrame out = ConversationFrame.builder()
-                        .protocolVersion(ConversationRow.PROTOCOL_VERSION)
-                        .frameType(ConversationFrame.FRAME_DELTA)
-                        .topic(ConversationFrame.TOPIC_CONVERSATION)
-                        .sessionId(sessionId)
-                        .logEpoch(projection.logEpoch())
-                        .seq(projection.nextSeq())
-                        .sentAt(java.time.Instant.now().toString())
-                        .payload(new ConversationFramePayload.Delta(delta))
-                        .build();
+                String sentAt = java.time.Instant.now().toString();
+                SessionProjection.SequencedDelta sequenced =
+                        projection.recordDelta(delta, sentAt);
+                ConversationFrame out = deltaFrame(
+                        sessionId, projection.logEpoch(), sequenced);
                 for (Consumer<ConversationFrame> sink : sinks) {
                     try {
                         sink.accept(out);

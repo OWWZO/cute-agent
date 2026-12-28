@@ -38,6 +38,8 @@ public final class SessionProjection {
     private final java.util.Map<String, Long> maxOrderKeyByRun =
             new java.util.HashMap<>();
     private long seq;
+    /** 本纪元内已广播增量的有界日志；纪元随投影重建而换，日志不跨纪元。 */
+    private final ConversationDeltaLog deltaLog = new ConversationDeltaLog();
     private ConversationSessionState lastState;
     private List<ConversationSessionState.QueueItem> queue;
     private ConversationSessionState.ContextUsage contextUsage;
@@ -154,6 +156,56 @@ public final class SessionProjection {
     /** 每条增量一个连续水位；客户端只接受 {@code seq == 本地 seq + 1}。 */
     public synchronized long nextSeq() {
         return ++seq;
+    }
+
+    /** 一条已发号并入日志的增量；{@code delta} 为深拷贝，可安全补发。 */
+    public record SequencedDelta(long seq, String sentAt, ConversationDelta delta) {
+    }
+
+    /**
+     * 给增量发号并记入有界日志。广播路径必须走这里而不是 {@link #nextSeq()}，
+     * 否则序号推进了却没进日志，断线续传会在这个位置留下缺口。
+     */
+    public synchronized SequencedDelta recordDelta(ConversationDelta delta, String sentAt) {
+        long assigned = ++seq;
+        ConversationDeltaLog.Entry entry = deltaLog.append(assigned, sentAt, delta);
+        return new SequencedDelta(assigned, sentAt, entry.delta());
+    }
+
+    /** 增量日志里最旧一条的序号；日志为空时为当前水位 + 1。 */
+    public synchronized long deltaLogEarliestSeq() {
+        return deltaLog.earliestSeq(seq);
+    }
+
+    public synchronized int deltaLogSize() {
+        return deltaLog.size();
+    }
+
+    public synchronized long deltaLogEstimatedBytes() {
+        return deltaLog.estimatedBytes();
+    }
+
+    /** 一次续传补发：补到 {@code currentSeq} 为止的全部增量。 */
+    public record DeltaReplay(long currentSeq, List<SequencedDelta> deltas) {
+    }
+
+    /**
+     * 取水位之后的增量补发包。
+     *
+     * @return 日志能连续覆盖 {@code (baseSeq, 当前水位]} 时返回补发包
+     *         （水位已最新时增量为空）；超窗或有缺口时返回 {@code null}，
+     *         调用方回落完整快照
+     */
+    public synchronized DeltaReplay replayAfter(long baseSeq) {
+        List<ConversationDeltaLog.Entry> entries = deltaLog.replayAfter(baseSeq, seq);
+        if (entries == null) {
+            return null;
+        }
+        List<SequencedDelta> deltas = new ArrayList<>(entries.size());
+        for (ConversationDeltaLog.Entry entry : entries) {
+            deltas.add(new SequencedDelta(entry.seq(), entry.sentAt(), entry.delta()));
+        }
+        return new DeltaReplay(seq, deltas);
     }
 
     public synchronized ConversationRowStatus status() {
