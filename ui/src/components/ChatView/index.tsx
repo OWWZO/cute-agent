@@ -132,7 +132,8 @@ import {
   resolvePendingTurnQuery,
   shouldShowPendingTurn,
 } from "./pendingTurn";
-import { selectLatestTurnPreviewFile } from "@/utils/workspacePreview";
+import { selectFinalReplyFirstPreviewFile } from "@/utils/workspacePreview";
+import { finalAssistantRow } from "@/conversation/render/finalAssistantRow";
 import {
   useConversationProjection,
   useExistingConversationProjection,
@@ -1427,10 +1428,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
   }, [changeFile, sessionWorkspaceFiles, streamLoading, workspaceStreamTask]);
 
   /**
-   * 历史会话首次进入时，等文件清单到达后自动打开最新一轮的最终展示文件。
+   * 终态 / 历史会话进入时，展开最新一轮最终回复文件块的第一个文件。
    *
-   * 文件请求与聊天首屏并行；这里只消费已经到达的清单，不会反向阻塞聊天。
-   * 已恢复旧标签、用户已手动关闭工作区或正在实时跟随时都不抢焦点。
+   * 没有文件块就不展开，不回退最后一个工具产物。已恢复成标签、
+   * 用户手动关过工作区、或实时流式时都不抢面板。
    */
   useEffect(() => {
     if (
@@ -1442,17 +1443,19 @@ const ChatView: CuteType.FC<Props> = (props) => {
     ) {
       return;
     }
-    const latestTurnRequestIds = lastProjectedTurnRequestIds || [];
-    const file = selectLatestTurnPreviewFile(
-      sessionWorkspaceFiles,
-      latestTurnRequestIds
+    const finalText = lastProjectedTurn
+      ? finalAssistantRow(lastProjectedTurn)?.payload.text
+      : undefined;
+    const file = selectFinalReplyFirstPreviewFile(
+      finalText,
+      sessionWorkspaceFiles
     );
     if (!file) {
       return;
     }
     const fileKey =
       file.resourceKey || file.relativePath || file.url || file.name;
-    const intentKey = `${workspaceSessionKey}::${fileKey}`;
+    const intentKey = `${workspaceSessionKey}::${lastProjectedTurn?.turnId || ""}::${fileKey}`;
     if (lastAutoOpenedSessionPreviewRef.current === intentKey) {
       return;
     }
@@ -1460,7 +1463,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     changeFile(file, "auto");
   }, [
     changeFile,
-    lastProjectedTurnRequestIds,
+    lastProjectedTurn,
     sessionWorkspaceFiles,
     streamLoading,
     userClosedWorkspaceRef,
@@ -2246,6 +2249,12 @@ const ChatView: CuteType.FC<Props> = (props) => {
     const isDataQuery = taskToolName === "run_sql";
     const switchToNewImage =
       taskToolName === "image_generation" && Boolean(primaryFile);
+    // 运行中只允许视觉抢切与过程面板自动展开；普通工具文件不跟随，
+    // 终态由最终回复文件块第一个文件决定展开什么。
+    const allowDuringStream =
+      switchToNewImage ||
+      display.kind === "deep_search" ||
+      display.kind === "browser";
     const shouldFollow = isDataQuery
       ? isRunSqlPanelWorthy(workspaceStreamTask) &&
         !userClosedWorkspaceRef.current &&
@@ -2262,6 +2271,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
           isCurrentTurn,
           contentReady,
           switchToNewImage,
+          allowDuringStream,
         });
     if (!shouldFollow) {
       return;

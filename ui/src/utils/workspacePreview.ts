@@ -1,3 +1,8 @@
+import {
+  parseSummaryArtifactKeys,
+  pickFeaturedDeliveryFiles,
+} from "@/components/Dialogue/contentHelpers";
+
 function isPreviewable(file: CHAT.TFile): boolean {
   return Boolean(
     !file.missing &&
@@ -6,43 +11,23 @@ function isPreviewable(file: CHAT.TFile): boolean {
 }
 
 /**
- * 选最新一轮的最终展示产物。
+ * 终态自动展开只认最终回复文件块（`$$$` 产物段）的第一个文件。
  *
- * 文件接口按创建时间升序返回，所以同一轮里取最后一个可预览的输出 artifact。
- * 新接口会带 requestId；旧缓存没有该字段时退回整个清单的最后一个可预览文件。
+ * 文件块顺序就是模型交付清单的顺序，第一个即主产物；没有文件块
+ * 就不展开，不回退到最后一个工具产物——工具过程文件不等于交付。
+ * 首个文件缺失或无可读 URL 时跳到文件块内下一个可预览文件，
+ * 仍不跨出文件块找。
  */
-export function selectLatestTurnPreviewFile(
-  files: CHAT.TFile[],
-  requestIds: string[]
+export function selectFinalReplyFirstPreviewFile(
+  finalText: string | undefined,
+  files: CHAT.TFile[]
 ): CHAT.TFile | undefined {
-  const previewable = files.filter(isPreviewable);
-  if (!previewable.length) {
+  if (!finalText) {
     return undefined;
   }
-
-  const latestIds = new Set(requestIds.filter(Boolean));
-  if (latestIds.size && previewable.some((file) => file.requestId)) {
-    const inLatestTurn = previewable.filter(
-      (file) => file.requestId && latestIds.has(file.requestId)
-    );
-    const outputs = inLatestTurn.filter(
-      (file) => file.artifactRole !== "input"
-    );
-    const matched = (outputs.length ? outputs : inLatestTurn).at(-1);
-    if (matched) {
-      return matched;
-    }
-
-    // 异步子 Agent 的 artifact.requestId 是 sub:*，不等于父 turn 的 requestId。
-    // 文件清单按创建时间升序，仍取最后一个子 Agent 输出作为该轮展示产物。
-    return previewable
-      .filter(
-        (file) =>
-          file.requestId?.startsWith("sub:") &&
-          file.artifactRole !== "input"
-      )
-      .at(-1);
+  const artifactKeys = parseSummaryArtifactKeys(finalText);
+  if (!artifactKeys.length) {
+    return undefined;
   }
-
-  return previewable.at(-1);
+  return pickFeaturedDeliveryFiles(artifactKeys, files).find(isPreviewable);
 }

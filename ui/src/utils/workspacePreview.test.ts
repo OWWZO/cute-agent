@@ -1,27 +1,25 @@
 import { describe, expect, it } from "vitest";
 
 import { normalizeSessionArtifactFiles } from "./taskArtifacts";
-import { selectLatestTurnPreviewFile } from "./workspacePreview";
+import { selectFinalReplyFirstPreviewFile } from "./workspacePreview";
 
 function file(
   name: string,
-  requestId: string,
-  artifactRole = "output",
+  relativePath = name,
   missing = false
 ): CHAT.TFile {
   return {
     name,
-    url: `https://files.test/${name}`,
+    relativePath,
+    url: `https://files.test/${relativePath}`,
     type: name.split(".").pop() || "txt",
     size: 100,
-    requestId,
-    artifactRole,
     missing,
   };
 }
 
-describe("selectLatestTurnPreviewFile", () => {
-  it("会话文件保留所属 run 与 artifact 角色", () => {
+describe("selectFinalReplyFirstPreviewFile", () => {
+  it("会话文件保留 run 与 artifact 角色", () => {
     const [normalized] = normalizeSessionArtifactFiles([
       {
         requestId: "run-2",
@@ -38,62 +36,49 @@ describe("selectLatestTurnPreviewFile", () => {
     });
   });
 
-  it("只选最新一轮 run 的最后一个输出产物", () => {
+  it("展开最终回复文件块的第一个文件，不按文件清单顺序", () => {
     const files = [
-      file("old.html", "run-1"),
-      file("input.png", "run-2", "input"),
-      file("research.md", "run-2"),
-      file("final-report.html", "run-2"),
+      file("notes.md", "output/notes.md"),
+      file("report.html", "output/report.html"),
+      file("chart.png", "output/chart.png"),
     ];
+    const finalText =
+      "已完成。$$$ output/report.html, output/notes.md";
 
     expect(
-      selectLatestTurnPreviewFile(files, ["run-2"])?.name
-    ).toBe("final-report.html");
+      selectFinalReplyFirstPreviewFile(finalText, files)?.name
+    ).toBe("report.html");
   });
 
-  it("续跑 run 属于同一轮时仍从整轮里选择", () => {
-    const files = [
-      file("report.html", "run-2"),
-      file("notes.md", "run-3"),
-    ];
+  it("最终回复没有文件块时不展开，不回退工具产物", () => {
+    const files = [file("tool-output.html", "output/tool-output.html")];
 
     expect(
-      selectLatestTurnPreviewFile(files, ["run-2", "run-3"])?.name
-    ).toBe("notes.md");
-  });
-
-  it("最新一轮没有产物时不回退展示旧轮文件", () => {
-    expect(
-      selectLatestTurnPreviewFile([file("old.html", "run-1")], ["run-2"])
+      selectFinalReplyFirstPreviewFile("已完成，没有交付文件。", files)
     ).toBeUndefined();
+    expect(selectFinalReplyFirstPreviewFile(undefined, files)).toBeUndefined();
+    expect(selectFinalReplyFirstPreviewFile("", files)).toBeUndefined();
   });
 
-  it("最新一轮只有异步子 Agent 产物时仍自动展示", () => {
-    const subAgentFile = file(
-      "test-output.html",
-      "sub:parent:child"
-    );
+  it("文件块首个文件缺失时取块内下一个可预览文件", () => {
+    const files = [
+      file("gone.html", "output/gone.html", true),
+      file("report.html", "output/report.html"),
+      file("outside.html", "output/outside.html"),
+    ];
+    const finalText = "已完成。$$$ output/gone.html, output/report.html";
 
     expect(
-      selectLatestTurnPreviewFile([subAgentFile], ["run-root"])
-    ).toBe(subAgentFile);
+      selectFinalReplyFirstPreviewFile(finalText, files)?.name
+    ).toBe("report.html");
   });
 
-  it("旧缓存没有 run 元数据时回退到最后一个可预览文件", () => {
-    const legacy = [
-      {
-        ...file("legacy.html", ""),
-        requestId: undefined,
-        artifactRole: undefined,
-      },
-      {
-        ...file("broken.html", "", "output", true),
-        requestId: undefined,
-      },
-    ];
+  it("文件块文件不在清单时不拿清单里其他文件顶替", () => {
+    const files = [file("other.html", "output/other.html")];
+    const finalText = "已完成。$$$ output/report.html";
 
-    expect(selectLatestTurnPreviewFile(legacy, ["run-2"])?.name).toBe(
-      "legacy.html"
-    );
+    expect(
+      selectFinalReplyFirstPreviewFile(finalText, files)
+    ).toBeUndefined();
   });
 });

@@ -56,6 +56,12 @@ export function shouldAutoFollowWorkspaceTask(params: {
    * 工作区仍不弹回。
    */
   switchToNewImage?: boolean;
+  /**
+   * 运行中是否允许自动跟随：只有视觉抢切（生图新图、深搜报告）与
+   * 过程面板（深搜过程、浏览器）为 true；普通工具文件运行中不跟随，
+   * 等终态展开最终回复文件块第一个文件。
+   */
+  allowDuringStream?: boolean;
 }): boolean {
   const {
     workspaceVisible,
@@ -75,6 +81,9 @@ export function shouldAutoFollowWorkspaceTask(params: {
     return false;
   }
   if (!streamLoading || !isCurrentTurn || !contentReady) {
+    return false;
+  }
+  if (!params.allowDuringStream) {
     return false;
   }
   return showAction && hasLiveTask;

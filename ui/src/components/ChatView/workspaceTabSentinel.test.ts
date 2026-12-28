@@ -62,6 +62,7 @@ describe("shouldAutoFollowWorkspaceTask", () => {
     streamLoading: true,
     isCurrentTurn: true,
     contentReady: true,
+    allowDuringStream: true,
   };
 
   it("工作区收起 + 流里有可渲染任务 → 自动跟随（展开并开一个真实 tab）", () => {
@@ -95,6 +96,27 @@ describe("shouldAutoFollowWorkspaceTask", () => {
         switchToNewImage: true,
       })
     ).toBe(true);
+  });
+
+  it("普通工具文件运行中不自动跟随 → 不展开", () => {
+    expect(
+      shouldAutoFollowWorkspaceTask({
+        ...base,
+        allowDuringStream: false,
+      })
+    ).toBe(false);
+    expect(
+      shouldAutoFollowWorkspaceTask({
+        workspaceVisible: false,
+        showAction: true,
+        hasLiveTask: true,
+        userClosedWorkspace: false,
+        hasTabs: false,
+        streamLoading: true,
+        isCurrentTurn: true,
+        contentReady: true,
+      })
+    ).toBe(false);
   });
 
   it("改图出新图但用户手动关过工作区 → 不弹回", () => {
