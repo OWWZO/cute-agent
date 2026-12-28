@@ -25,6 +25,27 @@ const ROW_OVERSCAN = 3;
  */
 const STAGED_TAIL_ROWS = 4;
 
+/**
+ * 上一次完成揭示的会话 key（模块级，跨组件卸载保留）。
+ *
+ * 真实切换路径里数据是异步到的：投影未就绪时上层渲染空分支、
+ * 本组件根本不挂载；轮次到达那一刻组件全新挂载，若门控状态
+ * 以当前 sessionKey 初始化，门控永远不 engage，智能界面在
+ * 可见状态下逐个编译长高——正是实机屏闪而探针（同步换
+ * sessionKey）测不出的原因。记住上次揭示的会话后：新会话
+ * 首挂即门控，同会话重挂（流式空档等）不门控。
+ */
+let lastRevealedSessionKey: string | null = null;
+
+/** 门控判定：未揭示过的新会话且已有轮次才隐藏收敛；同会话不门控。 */
+export function shouldGateSession(
+  revealedSessionKey: string | null,
+  sessionKey: string,
+  hasItems: boolean
+): boolean {
+  return hasItems && revealedSessionKey !== sessionKey;
+}
+
 /** 分片渲染时虚拟行的起始下标：只挂最后 STAGED_TAIL_ROWS 行。 */
 export function stagedTailStartIndex(count: number): number {
   return Math.max(0, count - STAGED_TAIL_ROWS);
@@ -402,15 +423,25 @@ export function VirtualizedTurnList<T>({
    * 编译占位消失、总高连续 6 帧不变且已贴底，再一次性显示。
    * 显示后进入收敛期：贴底保持 instant 直到总高再稳 6 帧，防弹簧
    * 追赶把后续测高修正放大成可见跳动。等待期空白（无骨架无文案），
-   * 1200ms 超时兜底防卡死；用户主动交互立即揭示。首挂不门控。
+   * 5000ms 硬超时兜底防卡死（编译串行多块可超 1200ms，旧上限
+   * 会在编译中途揭示、闪照旧）；用户主动交互立即揭示。
+   * 门控以模块级 lastRevealedSessionKey 为准：异步数据到达时
+   * 组件全新挂载也 engage，同会话重挂不 engage。
    */
-  const [revealedSessionKey, setRevealedSessionKey] = useState(sessionKey);
-  const gated = revealedSessionKey !== sessionKey && items.length > 0;
+  const [revealedSessionKey, setRevealedSessionKey] = useState(
+    lastRevealedSessionKey
+  );
+  const gated = shouldGateSession(
+    revealedSessionKey,
+    sessionKey,
+    items.length > 0
+  );
   const stagedRef = useRef(staged);
   stagedRef.current = staged;
   // 已揭示会话记 ref：揭示后 gated 翻 false 不能触发 effect 清理，
   // 否则收敛期 instant 锚定在揭示瞬间就被取消（探针实测尾行被弹簧顶走）。
-  const revealedRef = useRef(sessionKey);
+  const revealedRef = useRef(lastRevealedSessionKey);
+  const hasItems = items.length > 0;
   useEffect(() => {
     if (revealedRef.current === sessionKey || itemsRef.current.length === 0) return;
     window.dispatchEvent(new CustomEvent("cute:session-converging", { detail: true }));
@@ -427,11 +458,12 @@ export function VirtualizedTurnList<T>({
       if (revealed) return;
       revealed = true;
       revealedRef.current = sessionKey;
+      lastRevealedSessionKey = sessionKey;
       stableFrames = 0;
       lastHeight = -1;
       setRevealedSessionKey(sessionKey);
     };
-    const timeout = setTimeout(reveal, 1200);
+    const timeout = setTimeout(reveal, 5000);
     // 编译串行且块间有空档：占位/总高稳定都可能只是空档。DOM 静默
     // 300ms 才算尾屏真收敛（探针实测块间空档达 267ms）。
     let lastMutationAt = performance.now();
@@ -461,12 +493,21 @@ export function VirtualizedTurnList<T>({
         if (gap > 2) scroller.scrollTop = scroller.scrollHeight;
       }
       const placeholders = root?.querySelectorAll("[data-cute-height-reserve]").length ?? 0;
+      // 图片无高度预留、字体晚到都会在揭示后二次撑高：未就绪不算收敛。
+      const pendingImages = root
+        ? Array.from(root.querySelectorAll("img")).some((img) => !img.complete)
+        : false;
+      const fontsPending =
+        typeof document !== "undefined" &&
+        document.fonts !== undefined &&
+        document.fonts.status !== "loaded";
       const height = scroller?.scrollHeight ?? 0;
       const atBottom = scroller
         ? scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 2
         : false;
       const settled =
-        !stagedRef.current && placeholders === 0 && atBottom &&
+        !stagedRef.current && placeholders === 0 && !pendingImages &&
+        !fontsPending && atBottom &&
         height === lastHeight && height > 0;
       stableFrames = settled ? stableFrames + 1 : 0;
       lastHeight = height;
@@ -494,8 +535,10 @@ export function VirtualizedTurnList<T>({
       finishConverging();
     };
     // staged 经 ref 读取：分片释放不重跑门控、不误发收敛结束。
+    // hasItems 入依赖：数据晚于 sessionKey 到达（真实异步路径）
+    // 时 effect 必须在轮次出现那一刻启动门控，否则永不 engage。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionKey]);
+  }, [sessionKey, hasItems]);
 
   useLayoutEffect(() => {
     const header = headerSlotRef.current;

@@ -6,6 +6,7 @@ import {
   firstVisibleRowIndex,
   firstVisibleVirtualRow,
   partitionResidentTail,
+  shouldGateSession,
   shouldPreserveScrollOnPrepend,
   stagedTailStartIndex,
   virtualRowOffset,
@@ -113,5 +114,19 @@ describe("staged tail rendering on session switch", () => {
     expect(stagedTailStartIndex(3)).toBe(0);
     expect(stagedTailStartIndex(4)).toBe(0);
     expect(stagedTailStartIndex(20)).toBe(16);
+  });
+});
+
+describe("session reveal gate", () => {
+  it("gates a fresh mount whose data arrived asynchronously", () => {
+    // 真实路径：投影未就绪时列表不挂载，轮次到达才全新挂载；
+    // 上次揭示的是别的会话（或从未揭示）必须门控，防可见编译长高。
+    expect(shouldGateSession(null, "b:rows", true)).toBe(true);
+    expect(shouldGateSession("a:rows", "b:rows", true)).toBe(true);
+  });
+
+  it("does not gate same-session remount or empty list", () => {
+    expect(shouldGateSession("b:rows", "b:rows", true)).toBe(false);
+    expect(shouldGateSession("a:rows", "b:rows", false)).toBe(false);
   });
 });
