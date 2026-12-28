@@ -495,7 +495,7 @@ const MetricCard = defineComponent({
     ) : null;
     if (props.variant === 'inline') {
       return (
-        <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 8 }}>
+        <span style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 8, minWidth: 0, maxWidth: '100%' }}>
           <span style={{ fontSize: 20, fontWeight: 700 }}>
             {props.value}
             {props.unit ?? ''}
@@ -512,7 +512,7 @@ const MetricCard = defineComponent({
     if (props.variant === 'strikethrough' || (!props.title && (props.previousValue || props.trend))) {
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <span style={{ display: 'inline-flex', alignItems: 'baseline', gap: 8 }}>
+          <span style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 8, minWidth: 0, maxWidth: '100%' }}>
             <span style={{ fontSize: 24, fontWeight: 700 }}>
               {props.value}
               {props.unit ?? ''}
@@ -588,7 +588,7 @@ const Table = defineComponent({
               onClick={() => on('onItemClick', { index: rowIndex, row })}
             >
               {row.map((cell, cellIndex) => (
-                <td key={cellIndex}>{cell}</td>
+                <td key={cellIndex} className={typeof cell === 'number' ? 'is-numeric' : undefined}>{cell}</td>
               ))}
             </tr>
           ))}

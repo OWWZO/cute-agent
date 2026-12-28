@@ -104,12 +104,13 @@ function RadarView({ view }: { view: ChartView }) {
       tooltip: {},
       legend:
         series.length > 1
-          ? { bottom: 0, textStyle: { color: ink.muted, fontSize: 11 } }
+          ? { type: 'scroll', bottom: 0, textStyle: { color: ink.muted, fontSize: 11, width: 96, overflow: 'truncate', ellipsis: '…' } }
           : undefined,
       radar: {
         center: ['50%', '50%'],
         indicator: labels.map((name) => ({ name, max })),
-        axisName: { color: ink.muted, fontSize: 11 },
+        radius: '62%',
+        axisName: { color: ink.muted, fontSize: 11, width: 72, overflow: 'truncate', ellipsis: '…' },
         splitLine: { lineStyle: { color: ink.grid } },
         splitArea: { show: false },
         axisLine: { lineStyle: { color: ink.grid } },
@@ -161,7 +162,7 @@ function ScatterView({ view }: { view: ChartView }) {
       color: chartPalette(),
       textStyle: { color: ink.text },
       tooltip: { trigger: 'item' },
-      legend: { bottom: 0, textStyle: { color: ink.muted, fontSize: 11 } },
+      legend: { type: 'scroll', bottom: 0, textStyle: { color: ink.muted, fontSize: 11, width: 96, overflow: 'truncate', ellipsis: '…' } },
       grid: { left: 48, right: 16, top: 24, bottom: 44 },
       xAxis: {
         type: 'value',

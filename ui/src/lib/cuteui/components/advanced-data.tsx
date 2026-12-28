@@ -73,13 +73,13 @@ function LiveChartView({
     xAxis: {
       type: 'category',
       data: values.map((_, index) => String(index + 1)),
-      axisLabel: { color: ink.muted, fontSize: 11 },
+      axisLabel: { color: ink.muted, fontSize: 11, hideOverlap: true },
     },
     yAxis: {
       type: 'value',
       name: props.unit,
       nameTextStyle: { color: ink.muted, fontSize: 11 },
-      axisLabel: { color: ink.muted, fontSize: 11 },
+      axisLabel: { color: ink.muted, fontSize: 11, hideOverlap: true },
       splitLine: { lineStyle: { color: ink.grid } },
       min,
       max,
@@ -143,7 +143,7 @@ function VirtualTableView({
   });
   const columns = props.columns;
   const gridTemplateColumns = columns
-    .map((column) => (column.width ? `${column.width}px` : 'minmax(72px, 1fr)'))
+    .map((column) => (column.width ? `${Math.max(72, column.width)}px` : 'minmax(112px, 1fr)'))
     .join(' ');
 
   return (

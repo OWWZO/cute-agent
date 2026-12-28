@@ -25,7 +25,8 @@
   --iui-border-strong: var(--apple-separator-strong);
   --iui-range-track: var(--apple-fill);
   --iui-range-thumb: var(--apple-label);
-  --iui-focus: var(--apple-accent);
+  /* Focus 不用系统蓝：中性墨色细环，键盘可见但不刺眼（富文本/输入框蓝框根因）。 */
+  --iui-focus: color-mix(in srgb, var(--apple-label) 58%, transparent);
   /* Frosted controls over maps and photos. */
   --iui-glass: var(--apple-material-popover);
   --iui-glass-hover: var(--apple-material-menu);
@@ -65,7 +66,7 @@
   --iui-chart-6: var(--apple-system-teal);
   --iui-map-water: color-mix(in srgb, var(--apple-system-teal) 32%, var(--apple-bg));
   /* Selection rings use the page ink, even inside a box that recolors its text. */
-  --iui-ring: var(--apple-accent);
+  --iui-ring: color-mix(in srgb, var(--apple-label) 58%, transparent);
   /* Spacing tiers on one 4px scale: tight < inner < group < section. */
   --iui-space-tight: 4px;
   --iui-space-inner: 8px;

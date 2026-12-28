@@ -196,6 +196,39 @@ describe('interactive cute-ui components', () => {
     await view.unmount();
   });
 
+  it('tolerates model-written Steps shapes instead of rendering an empty box', async () => {
+    // steps + 字符串数组 + description + onChange 说明误入 details + 单句说明 child。
+    const view = await mount({
+      tag: 'Steps',
+      props: {
+        steps: [
+          { label: '收集需求', description: '先问清目标' },
+          { label: '执行', details: '状态由 Steps 的 onChange({ step }) 回传' },
+          '验收',
+        ],
+        current: 2,
+      },
+      children: [{ tag: 'Text', props: {}, children: ['共三步，当前在执行'] }],
+      handlers: { onChange: 'h:steps:onChange' },
+    });
+    expect(view.container.querySelectorAll('.cute-step')).toHaveLength(3);
+    expect(view.container.textContent).toContain('收集需求');
+    expect(view.container.textContent).toContain('先问清目标');
+    expect(view.container.textContent).toContain('验收');
+    expect(view.container.textContent).toContain('共三步，当前在执行');
+    expect(view.container.textContent).not.toContain('onChange');
+    await view.unmount();
+
+    const strings = await mount({
+      tag: 'Steps',
+      props: { items: ['填写', '确认'], current: 0 },
+      children: [],
+      handlers: { onChange: 'h:steps:strings' },
+    });
+    expect(strings.container.querySelectorAll('.cute-step')).toHaveLength(2);
+    expect(strings.container.textContent).toContain('填写');
+    await strings.unmount();
+  });
   it('emits updated editable table rows', async () => {
     const view = await mount({
       tag: 'EditableTable',

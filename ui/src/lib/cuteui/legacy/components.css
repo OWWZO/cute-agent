@@ -54,17 +54,17 @@
 .iui-clamp { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
 .iui-text strong, .iui-caption strong, .iui-markdown strong, .iui-list strong { font-weight: 640; }
 .iui-caption { margin: 0; color: var(--iui-muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
-.iui-label { color: var(--iui-ink); font-size: 14px; line-height: 1.4; font-weight: 560; }
+.iui-label { color: var(--iui-ink); font-size: 14px; line-height: 1.4; font-weight: 560; overflow-wrap: anywhere; }
 .iui-code { padding: 1px 5px; border-radius: 5px; background: var(--iui-surface); font-family: var(--iui-mono); font-size: 0.88em; }
 .iui-code-block { margin: 0; padding: 14px 16px; overflow-x: auto; border-radius: var(--iui-radius-md); background: var(--iui-surface); font: 13px/1.6 var(--iui-mono); }
 .iui-link { color: inherit; text-decoration: underline; text-decoration-color: var(--iui-border-strong); text-underline-offset: 3px; }
 .iui-link:hover { text-decoration-color: currentColor; }
 .iui-link-arrow { display: inline; width: 0.85em; height: 0.85em; margin-left: 2px; vertical-align: -0.05em; }
-.iui-badge { display: inline-flex; align-items: center; align-self: flex-start; gap: 5px; width: fit-content; max-width: 100%; min-height: 26px; padding: 3px 10px; border-radius: 999px; background: var(--iui-badge-neutral-soft); color: var(--iui-ink); font-size: 13px; line-height: 18px; font-weight: 560; white-space: nowrap; }
+.iui-badge { display: inline-flex; align-items: center; align-self: flex-start; gap: 5px; width: fit-content; max-width: 100%; min-width: 0; min-height: 26px; padding: 3px 10px; overflow: hidden; border-radius: 999px; background: var(--iui-badge-neutral-soft); color: var(--iui-ink); font-size: 13px; line-height: 18px; font-weight: 560; white-space: nowrap; }
 .iui-badge > svg { flex: none; margin-left: -2px; }
-.iui-row > .iui-badge { align-self: center; flex: none; }
+.iui-row > .iui-badge { align-self: center; flex: 0 1 auto; min-width: 0; }
 /* Badges stay calm: info is the neutral grey pill, and the other tones are soft tints with same-hue text. */
-.iui-badge-info { background: var(--iui-info-soft); color: var(--iui-info); }
+.iui-badge { text-overflow: ellipsis; }`n.iui-badge-info { background: var(--iui-info-soft); color: var(--iui-info); }
 .iui-badge-success { background: var(--iui-badge-success-soft); color: var(--iui-badge-success); }
 .iui-badge-warning { background: var(--iui-badge-warning-soft); color: var(--iui-badge-warning); }
 .iui-badge-danger { background: var(--iui-badge-danger-soft); color: var(--iui-badge-danger); }
@@ -86,7 +86,7 @@
 /* Short custom markers ("1", "2", "A") read as steps: white numerals on an ink chip. */
 .iui-list-marker-chip > span { display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--iui-ink); color: var(--iui-on-ink); font-size: 12px; line-height: 1; font-weight: 560; font-variant-numeric: tabular-nums; }
 .iui-list:has(.iui-list-marker-chip):not(.iui-list-wide) > li { grid-template-columns: 24px minmax(0, 1fr); column-gap: 12px; }
-.iui-list-marker-text { justify-content: flex-start; color: var(--iui-muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.iui-list-marker-text { justify-content: flex-start; max-width: 76px; overflow: hidden; color: var(--iui-muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
 .iui-list-rich .iui-list-title { font-weight: 560; }
 .iui-list-description { margin-top: 2px; color: var(--iui-muted); font-size: 0.93em; line-height: 1.55; }
 .iui-list-children { margin-top: 8px; }
@@ -121,7 +121,7 @@
 .iui-md-h3, .iui-md-h4 { font-size: 16px; line-height: 1.4; }
 
 /* Buttons */
-.iui-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; align-self: flex-start; flex: none; min-height: 36px; padding: 8px 16px; border: 1px solid transparent; border-radius: 999px; font-size: 14px; line-height: 1.2; font-weight: 560; white-space: nowrap; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
+.iui-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; align-self: flex-start; flex: none; max-width: 100%; min-height: 36px; padding: 8px 16px; overflow: hidden; text-overflow: ellipsis; border: 1px solid transparent; border-radius: 999px; font-size: 14px; line-height: 1.2; font-weight: 560; white-space: nowrap; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
 .iui-row > .iui-button { align-self: center; }
 .iui-button-sm { min-height: 32px; padding: 6px 12px; font-size: 13px; }
 .iui-button-lg { min-height: 44px; padding: 10px 20px; font-size: 15px; }
@@ -167,7 +167,8 @@
 .iui-pressable .iui-text[style*="line-through"] { color: var(--iui-muted); }
 /* Rows in a list keep still: the wash alone shows hover and press. */
 .iui-pressable:has(> .iui-row):not([aria-disabled="true"]):is(:hover, :active) { transform: none; }
-.iui-pressable.is-selected:not(:has(> .iui-row))::before { content: ""; position: absolute; top: 8px; right: 8px; z-index: 1; width: 18px; height: 18px; border-radius: 50%; background: var(--iui-ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5'/%3E%3C/svg%3E") center / 12px no-repeat; }
+.iui-pressable.is-selected:not(:has(> .iui-row)):not(:has(> .iui-image:only-child)) { padding-right: 34px; }
+.iui-pressable.is-selected:not(:has(> .iui-row))::before { content: ""; position: absolute; top: 8px; right: 8px; z-index: 1; width: 18px; height: 18px; pointer-events: none; border-radius: 50%; background: var(--iui-ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5'/%3E%3C/svg%3E") center / 12px no-repeat; }
 :root[data-openui-theme="dark"] .iui-pressable.is-selected:not(:has(> .iui-row))::before, [data-theme="dark"] .iui-pressable.is-selected:not(:has(> .iui-row))::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23171717' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2l2.3 2.3 4.7-5'/%3E%3C/svg%3E"); }
 .iui-pressable[aria-disabled="true"] { cursor: default; }
 .iui-pressable:focus-visible { outline: 2px solid var(--iui-focus); outline-offset: 2px; }
@@ -176,7 +177,7 @@
 .iui-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .iui-input { width: 100%; min-width: 0; min-height: 42px; padding: 10px 12px; border: 1px solid var(--iui-border-strong); border-radius: var(--iui-radius-md); background: var(--iui-canvas); color: var(--iui-ink); font-size: 16px; line-height: 1.4; font-variant-numeric: tabular-nums; outline: none; transition: border-color .15s, box-shadow .15s; }
 .iui-input::placeholder { color: var(--iui-faint); opacity: 1; }
-.iui-input:focus, .iui-input:focus-visible { border-color: var(--iui-focus); box-shadow: 0 0 0 2px color-mix(in srgb, var(--iui-focus) 18%, transparent); outline: none; }
+.iui-input:focus, .iui-input:focus-visible { border-color: color-mix(in srgb, var(--iui-ink) 45%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--iui-ink) 10%, transparent); outline: none; }
 .iui-textarea { min-height: 96px; resize: vertical; }
 .iui-select { appearance: none; padding-right: 38px; cursor: pointer; background: var(--iui-canvas) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23676767' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 12px center / 16px; }
 :is(:root[data-openui-theme="dark"], [data-theme="dark"]) .iui-select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23ababab' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E"); }
@@ -208,7 +209,7 @@
 .iui-range::-moz-range-progress { background: transparent; }
 .iui-range:focus-visible { outline: 2px solid var(--iui-focus); outline-offset: 2px; border-radius: 12px; }
 .iui-slider-marks { position: relative; height: 18px; margin-top: -2px; color: var(--iui-muted); font-size: 11px; line-height: 18px; }
-.iui-slider-marks > span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.iui-slider-marks > span { position: absolute; top: 0; max-width: 76px; overflow: hidden; transform: translateX(-50%); white-space: nowrap; text-overflow: ellipsis; text-align: center; font-variant-numeric: tabular-nums; }
 .iui-slider-marks > span.is-start { transform: translateX(-9px); }
 .iui-slider-marks > span.is-end { transform: translateX(calc(-100% + 9px)); }
 
@@ -233,14 +234,14 @@
 /* Short choices are pills; explanatory choices are quiet cards */
 .iui-radio-pills > div { flex-direction: row; flex-wrap: wrap; gap: var(--iui-control-gap); }
 .iui-radio-cards > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: var(--iui-control-gap); }
-.iui-choice { position: relative; display: flex; align-items: center; min-height: 42px; padding: 9px 16px; border: 1px solid var(--iui-border); border-radius: 999px; background: transparent; color: var(--iui-ink); font-size: 15px; line-height: 22px; cursor: pointer; transition: background .15s, border-color .15s; }
+.iui-choice { position: relative; display: flex; align-items: center; max-width: 100%; min-width: 0; min-height: 42px; padding: 9px 16px; border: 1px solid var(--iui-border); border-radius: 999px; background: transparent; color: var(--iui-ink); font-size: 15px; line-height: 22px; cursor: pointer; transition: background .15s, border-color .15s; }
 .iui-choice > input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .iui-choice:hover { background: var(--iui-hover); }
 .iui-radio-pills .iui-choice.is-selected { border-color: var(--iui-ink); background: var(--iui-ink); color: var(--iui-on-ink); }
 .iui-radio-cards .iui-choice { align-items: flex-start; padding: 14px 16px; border-radius: 14px; }
 .iui-radio-cards .iui-choice.is-selected { border-color: var(--iui-ink); background: var(--iui-pressed); box-shadow: inset 0 0 0 1px var(--iui-ink); }
 .iui-radio-cards .iui-choice > .iui-choice-text > span:first-child { font-weight: 560; }
-.iui-choice-description { color: var(--iui-muted); font-size: 14px; line-height: 21px; }
+.iui-choice-description { color: var(--iui-muted); font-size: 14px; line-height: 21px; overflow-wrap: anywhere; }
 .iui-choice:has(:focus-visible) { outline: 2px solid var(--iui-focus); outline-offset: 2px; }
 
 /* Media and data */
@@ -255,10 +256,10 @@
 .iui-image-empty { width: 26px; height: 26px; color: var(--iui-photo-empty-icon); }
 
 /* A framed table: 14px corners, a surface header row, hover rows. */
-.iui-table-scroll { width: 100%; min-width: 0; overflow-x: auto; border: 1px solid var(--iui-border); border-radius: 14px; }
-.iui-table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.5; }
-.iui-table th, .iui-table td { padding: 13px 16px; border-bottom: 1px solid var(--iui-border); text-align: left; vertical-align: middle; }
-.iui-table th { padding-block: 11px; background: var(--iui-surface); color: var(--iui-ink); font-size: 13px; font-weight: 560; white-space: nowrap; }
+.iui-table-scroll { width: 100%; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; border: 1px solid var(--iui-border); border-radius: 14px; }
+.iui-table { width: max-content; min-width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.5; }
+.iui-table th, .iui-table td { min-width: 104px; max-width: 320px; padding: 13px 16px; overflow-wrap: break-word; border-bottom: 1px solid var(--iui-border); text-align: left; vertical-align: middle; }
+.iui-table th { padding-block: 11px; background: var(--iui-surface); color: var(--iui-ink); font-size: 13px; font-weight: 560; }
 .iui-table tbody tr { transition: background .15s; }
 .iui-table tbody tr:hover { background: color-mix(in srgb, var(--iui-surface) 70%, transparent); }
 .iui-table .is-numeric { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -291,7 +292,7 @@
 .iui-carousel { position: relative; min-width: 0; }
 .iui-carousel-track { display: flex; gap: 12px; margin-block: -4px; padding-block: 4px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .iui-carousel-track::-webkit-scrollbar { display: none; }
-.iui-carousel-item { flex: none; max-width: 85%; min-width: 0; scroll-snap-align: start; display: flex; flex-direction: column; }
+.iui-carousel-item { flex: none; max-width: min(85%, 420px); min-width: 0; scroll-snap-align: start; display: flex; flex-direction: column; }
 .iui-carousel-item > .iui-card, .iui-carousel-item > .iui-pressable { height: 100%; }
 .iui-carousel-nav { position: absolute; top: 50%; z-index: 2; display: grid; place-items: center; width: 34px; height: 34px; margin-top: -17px; border: 1px solid var(--iui-border); border-radius: 50%; background: var(--iui-canvas); color: var(--iui-ink); box-shadow: 0 1px 3px rgb(0 0 0 / 14%); cursor: pointer; }
 /* Same frosted glass as the map controls, since these sit over photos. */
@@ -332,7 +333,7 @@
 .iui-flashcard-face { grid-area: 1 / 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 20px 18px 30px; border: 1px solid var(--iui-border); border-radius: var(--iui-radius-xl); background: var(--iui-canvas); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .iui-flashcard-face.is-back { transform: rotateY(180deg); background: var(--iui-surface); }
 .iui-flashcard:hover .iui-flashcard-face { border-color: var(--iui-border-strong); }
-.iui-flashcard-word { font-size: 21px; line-height: 1.3; font-weight: 640; letter-spacing: -0.4px; }
+.iui-flashcard-word { max-width: 100%; overflow-wrap: anywhere; font-size: 21px; line-height: 1.3; font-weight: 640; letter-spacing: -0.4px; }
 .iui-flashcard-face.is-back .iui-flashcard-word { font-size: 16px; font-weight: 560; letter-spacing: 0; }
 .iui-flashcard-hint { position: absolute; bottom: 10px; color: var(--iui-faint); font-size: 11px; }
 .iui-flashcard:focus-visible { outline: 2px solid var(--iui-focus); outline-offset: 3px; border-radius: var(--iui-radius-xl); }
@@ -342,7 +343,7 @@
 @keyframes iui-confetti { to { transform: translate(var(--x), 105vh) rotate(var(--r)); opacity: .7; } }
 
 /* Focus and motion */
-:is(.iui-button, .iui-icon-button, .iui-pressable, .iui-segmented > button, .iui-link, .iui-check > input):focus-visible { outline: 2px solid var(--iui-focus); outline-offset: 3px; }
+:is(.iui-button, .iui-icon-button, .iui-pressable, .iui-segmented > button, .iui-link, .iui-check > input, .iui-carousel-nav, .iui-popover-trigger, .iui-codeblock-head button):focus-visible { outline: 2px solid var(--iui-focus); outline-offset: 3px; }
 
 @media (max-width: 640px) {
   .iui-card { padding: 16px; }

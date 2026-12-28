@@ -489,6 +489,54 @@ const Accordion = defineComponent({
   },
 });
 
+/** Steps 容错：模型常写 steps、字符串数组、label/description、0 起 current，
+ * 或把 onChange 说明误塞进 details；统一归一到 {items:[{title,details}],current}，
+ * 避免整节点校验失败只剩空框。目录签名不变。 */
+function cleanStepDetails(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const text = value.trim();
+  if (!text || /onChange\s*\(/.test(text)) return undefined;
+  return text;
+}
+
+function normalizeStepsProps(
+  props: Record<string, unknown>,
+): Record<string, unknown> {
+  const rawItems = Array.isArray(props.items)
+    ? props.items
+    : Array.isArray(props.steps)
+      ? props.steps
+      : Array.isArray(props.options)
+        ? props.options
+        : [];
+  const items = rawItems.map((item, index) => {
+    if (typeof item === 'string' || typeof item === 'number') {
+      return { title: String(item) };
+    }
+    if (item && typeof item === 'object') {
+      const record = item as Record<string, unknown>;
+      const title = [record.title, record.label, record.name, record.text, record.heading].find(
+        (value) => typeof value === 'string' && value.trim(),
+      );
+      const details = cleanStepDetails(
+        record.details ?? record.description ?? record.desc ?? record.subtitle ?? record.content,
+      );
+      return {
+        title: typeof title === 'string' ? title : `步骤 ${index + 1}`,
+        ...(details ? { details } : {}),
+      };
+    }
+    return { title: `步骤 ${index + 1}` };
+  });
+  const rawCurrent = [props.current, props.active, props.value, props.step].find(
+    (value) =>
+      (typeof value === 'number' && Number.isFinite(value)) ||
+      (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))),
+  );
+  const current =
+    rawCurrent === undefined ? 1 : Math.max(1, Math.floor(Number(rawCurrent)));
+  return { items, current };
+}
 const Steps = defineComponent({
   name: 'Steps',
   description: '步骤条或多步向导；items 为 {title, details}，current 从 1 开始；提供等量 children 时显示当前步骤内容和翻页按钮，切换触发 onChange({ step })，step 从 1 开始',
@@ -502,17 +550,18 @@ const Steps = defineComponent({
     current: z.number().optional(),
   }),
   events: ['onChange'],
-  checkChildren: (count, props) =>
-    count === 0 || count === props.items.length
-      ? []
-      : [`children 数量(${count})与 items 数量(${props.items.length})不一致`],
+  normalizeProps: normalizeStepsProps,
+  // children 与 items 等量时是向导面板；不等量时当附加说明渲染在步骤条下方，
+  // 不再整节点判 invalid（模型常塞一句说明文字当唯一 child）。
+  checkChildren: () => [],
   component: ({ props, children, on }) => {
     const current = Math.min(
       props.items.length || 1,
       Math.max(1, Math.floor(props.current ?? 1)),
     );
     const panels = Children.toArray(children);
-    const hasPanels = panels.length > 0;
+    if (props.items.length === 0) return <div>{panels}</div>;
+    const hasPanels = panels.length > 0 && panels.length === props.items.length;
     return (
       <div className={hasPanels ? 'cute-wizard' : undefined}>
         <ol className={hasPanels ? 'cute-wizard-steps' : 'cute-steps'}>
@@ -527,7 +576,7 @@ const Steps = defineComponent({
                 {hasPanels ? (
                   <>
                     <span>{step}</span>
-                    {item.title}
+                    <span className="cute-wizard-step-title">{item.title}</span>
                     {item.details ? <small>{item.details}</small> : null}
                   </>
                 ) : (
@@ -567,6 +616,8 @@ const Steps = defineComponent({
               </button>
             </div>
           </>
+        ) : panels.length > 0 ? (
+          <div className="cute-steps-extra">{panels}</div>
         ) : null}
       </div>
     );

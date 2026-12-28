@@ -18,6 +18,9 @@
 }
 
 .cute-tab-list > button {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   flex: 1 0 auto;
   padding: 6px 14px;
   border: 0;
@@ -54,6 +57,7 @@
 
 .cute-accordion-trigger {
   display: flex;
+  gap: 12px;
   align-items: center;
   justify-content: space-between;
   width: 100%;
@@ -81,6 +85,11 @@
 }
 
 .cute-chip {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -121,6 +130,8 @@
 }
 
 .cute-option-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -220,6 +231,11 @@
   line-height: 1.5;
 }
 
+.cute-step-text strong,
+.cute-step-text span {
+  overflow-wrap: anywhere;
+}
+
 .cute-step-text strong {
   color: var(--iui-ink);
   font-size: 14px;
@@ -258,6 +274,7 @@
 }
 
 .cute-modal-head {
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -267,6 +284,7 @@
 
 .cute-modal-close {
   display: grid;
+  flex: none;
   width: 30px;
   height: 30px;
   place-items: center;
@@ -284,7 +302,12 @@
 }
 
 .cute-editable-table {
-  table-layout: fixed;
+  table-layout: auto;
+}
+
+.cute-editable-table th,
+.cute-editable-table td {
+  min-width: 140px;
 }
 
 .cute-editable-table th,
@@ -391,6 +414,7 @@
 
 .cute-list-row-text {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .cute-list-block {
@@ -451,6 +475,7 @@
 
 .cute-card-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -807,6 +832,7 @@
 .cute-color-picker,
 .cute-date-range {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -824,7 +850,7 @@
 }
 
 .cute-date-range .iui-date {
-  flex: 1;
+  flex: 1 1 130px;
   min-width: 130px;
 }
 
@@ -854,6 +880,8 @@
 .cute-wizard-steps li {
   display: inline-flex;
   flex: none;
+  max-width: 240px;
+  min-width: 0;
   align-items: center;
   gap: 6px;
   color: var(--iui-muted);
@@ -896,6 +924,27 @@
   color: var(--iui-success);
 }
 
+.cute-wizard-step-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cute-wizard-steps li > small {
+  max-width: 140px;
+  overflow: hidden;
+  color: var(--iui-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cute-steps-extra {
+  margin-top: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .cute-wizard-panel {
   padding: 16px;
 }
@@ -908,6 +957,7 @@
 }
 
 .cute-rating {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -933,6 +983,17 @@
 .cute-rating button:focus-visible {
   outline: 2px solid var(--iui-focus);
   outline-offset: 2px;
+}
+
+/* 其余可聚焦控件统一中性 focus 环，不落浏览器默认蓝框。 */
+:is(.cute-tab-list > button, .cute-accordion-trigger, .cute-chip, .cute-option-card, .cute-modal-close, .cute-popover > summary, .cute-card-button, .cute-tree-toggle, .cute-tree-label, .cute-timeline-toolbar button, .cute-timeline-list button, .cute-video-chapters button, .cute-color-picker input, .cute-empty-state button, .cute-code-head button):focus-visible {
+  outline: 2px solid var(--iui-focus);
+  outline-offset: 2px;
+}
+
+.cute-file-upload:focus-within {
+  border-color: color-mix(in srgb, var(--iui-ink) 45%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--iui-ink) 10%, transparent);
 }
 
 .cute-rating > span {
@@ -1028,10 +1089,15 @@
   color: var(--iui-faint);
 }
 
+.cute-code-editor:focus-within,
+.cute-rich-editor:focus-within {
+  border-color: color-mix(in srgb, var(--iui-ink) 45%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--iui-ink) 10%, transparent);
+}
+
 .cute-code-editor .cm-focused,
 .cute-rich-editor .ProseMirror:focus {
-  outline: 2px solid var(--iui-focus);
-  outline-offset: -2px;
+  outline: none;
 }
 
 .cute-rich-editor .ProseMirror {
@@ -1084,6 +1150,13 @@
 }
 
 .cute-sort-row strong,
+.cute-sort-row small,
+.cute-kanban-card strong,
+.cute-kanban-card span {
+  overflow-wrap: anywhere;
+}
+
+.cute-sort-row strong,
 .cute-kanban-card strong {
   font-size: 14px;
   font-weight: 560;
@@ -1122,12 +1195,14 @@
 }
 
 .cute-kanban-column.is-over {
-  border-color: var(--iui-info);
-  background: var(--iui-info-soft);
+  border-color: color-mix(in srgb, var(--iui-ink) 45%, transparent);
+  background: var(--iui-pressed);
 }
 
 .cute-kanban-column > header {
   display: flex;
+  gap: 8px;
+  min-width: 0;
   align-items: center;
   justify-content: space-between;
   color: var(--iui-ink);
@@ -1289,7 +1364,7 @@
   left: 12px;
   z-index: 4;
   width: calc(100% - 24px);
-  accent-color: var(--iui-info);
+  accent-color: var(--iui-ink);
 }
 
 .cute-tree {
@@ -1337,6 +1412,7 @@
 
 .cute-tree-label {
   flex: 1;
+  overflow-wrap: anywhere;
   min-width: 0;
   padding: 5px 4px;
   color: var(--iui-ink);
@@ -1345,6 +1421,7 @@
 }
 
 .cute-tree-row .iui-badge {
+  flex: none;
   margin-right: 8px;
 }
 
@@ -1587,7 +1664,14 @@
   color: var(--iui-ink);
 }
 
+.cute-progress-head > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .cute-progress-value {
+  flex: none;
+  white-space: nowrap;
   color: var(--iui-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1608,6 +1692,8 @@
 
 .cute-empty-state {
   display: flex;
+  min-width: 0;
+  overflow-wrap: anywhere;
   flex-direction: column;
   align-items: center;
   gap: 6px;
@@ -1689,6 +1775,7 @@
 
 .cute-alert-body {
   display: flex;
+  overflow-wrap: anywhere;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
@@ -1701,6 +1788,7 @@
 
 .cute-avatar {
   display: inline-grid;
+  box-shadow: 0 0 0 2px var(--iui-canvas);
   place-items: center;
   flex: none;
   overflow: hidden;

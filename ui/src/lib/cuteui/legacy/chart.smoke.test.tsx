@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { buildChartOption, Chart, chartClickPayload } from "./chart";
 import { chartRenderIssue, toSpec } from "./chartData";
+import { buildFunnelOption, funnelChartHeight } from "./charts-extra";
 
 const component = (Chart as unknown as {
   component: (input: { props: unknown }) => React.ReactElement;
@@ -123,6 +124,65 @@ describe("Chart renderer smoke", () => {
     expect(html).not.toContain("iui-chart-error");
   });
 
+  it("keeps funnel labels apart when stage values differ by orders of magnitude", () => {
+    const props = {
+      data: [
+        { 阶段: "访问", 人数: 480000 },
+        { 阶段: "注册", 人数: 96000 },
+        { 阶段: "完成注册", 人数: 21000 },
+        { 阶段: "首次支付", 人数: 6400 },
+        { 阶段: "复购", 人数: 3120 },
+      ],
+      categoryKey: "阶段",
+      dataKey: "人数",
+      showPercentage: true,
+      height: 200,
+    };
+    const option = buildFunnelOption(props) as {
+      series: Array<{
+        minSize?: string;
+        labelLayout?: { hideOverlap?: boolean };
+        label?: { width?: number; overflow?: string; formatter?: (p: { name: string; value: number }) => string };
+      }>;
+    };
+    expect(option.series[0].minSize).toBe("16%");
+    expect(option.series[0].labelLayout?.hideOverlap).toBe(true);
+    expect(option.series[0].label?.overflow).toBe("truncate");
+    expect(option.series[0].label?.formatter?.({ name: "复购", value: 3120 })).toBe("复购 3120 (0.7%)");
+    expect(option.series[0].label?.formatter?.({ name: "访问", value: 480000 })).toBe("访问 48万 (100.0%)");
+    // 5 段至少 5*46+32 高，模型给的 200 不够时撑高防标签挤压。
+    expect(funnelChartHeight(props)).toBe(262);
+  });
+
+  it("avoids pie label overlap and rotates crowded category labels", () => {
+    const pie = toSpec({
+      type: "pie",
+      data: [
+        { 类别: "甲", 金额: 100 },
+        { 类别: "乙", 金额: 2 },
+        { 类别: "丙", 金额: 1 },
+      ],
+      x: "类别",
+      series: ["金额"],
+    });
+    const pieOption = buildChartOption(pie!) as {
+      series: Array<{ avoidLabelOverlap?: boolean; labelLayout?: { hideOverlap?: boolean } }>;
+    };
+    expect(pieOption.series[0].avoidLabelOverlap).toBe(true);
+    expect(pieOption.series[0].labelLayout?.hideOverlap).toBe(true);
+
+    const bar = toSpec({
+      type: "bar",
+      data: Array.from({ length: 10 }, (_, i) => ({ 月份: `2026年${i + 1}月`, 营收: i + 1 })),
+      x: "月份",
+      series: ["营收"],
+    });
+    const barOption = buildChartOption(bar!) as {
+      xAxis: { axisLabel: { rotate?: number; hideOverlap?: boolean } };
+    };
+    expect(barOption.xAxis.axisLabel.rotate).toBe(30);
+    expect(barOption.xAxis.axisLabel.hideOverlap).toBe(true);
+  });
   it("shows the error box instead of an empty chart", () => {
     const html = render({ type: "bar", data: [{ "?": 180 }], x: "阶段", series: ["预算"] });
     expect(html).toContain("字段无法识别");

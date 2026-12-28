@@ -37,16 +37,23 @@ export function buildChartOption(spec: ChartSpec): EChartsOption {
     const rows = toPieRows(spec);
     return {
       ...base,
-      legend: { bottom: 0, textStyle: { color: ink.muted, fontSize: 11 } },
+      legend: { type: "scroll", bottom: 0, textStyle: { color: ink.muted, fontSize: 11, width: 96, overflow: "truncate", ellipsis: "…" } },
       series: [
         {
           type: "pie",
-          radius: spec.type === "donut" ? ["45%", "70%"] : spec.type === "radial" ? ["25%", "70%"] : "65%",
-          center: ["50%", "45%"],
+          radius: spec.type === "donut" ? ["42%", "66%"] : spec.type === "radial" ? ["24%", "66%"] : "62%",
+          center: ["50%", "44%"],
+          minAngle: 1.5,
+          avoidLabelOverlap: true,
           data: rows.map((row) => ({ name: row.category, value: row.value })),
+          labelLayout: { hideOverlap: true },
+          labelLine: { length: 10, length2: 6 },
           label: {
             color: ink.muted,
             fontSize: 11,
+            width: 110,
+            overflow: "truncate",
+            ellipsis: "…",
             formatter:
               spec.pieFormat === "percentage" ? "{b} {d}%" : "{b} {c}",
           },
@@ -62,7 +69,7 @@ export function buildChartOption(spec: ChartSpec): EChartsOption {
     return {
       ...base,
       tooltip: { trigger: "item" },
-      legend: { bottom: 0, textStyle: { color: ink.muted, fontSize: 11 } },
+      legend: { type: "scroll", bottom: 0, textStyle: { color: ink.muted, fontSize: 11, width: 96, overflow: "truncate", ellipsis: "…" } },
       grid: { left: 72, right: 16, top: 8, bottom: 36 },
       xAxis: { type: "value", axisLabel, splitLine },
       yAxis: {
@@ -79,7 +86,20 @@ export function buildChartOption(spec: ChartSpec): EChartsOption {
         barWidth: 22,
         data: rows.map((row) => row[name] ?? null),
         itemStyle: { color: palette[index % palette.length] },
-        label: { show: true, color: "#fff", fontSize: 11 },
+        labelLayout: { hideOverlap: true },
+        label: {
+          show: true,
+          color: "#fff",
+          fontSize: 11,
+          // 小段不塞字：占比不足 8% 只留色块，数值看 tooltip/图例。
+          formatter: (params: { value: number; dataIndex: number }) => {
+            const total = spec.series.reduce(
+              (sum, key) => sum + (typeof rows[params.dataIndex]?.[key] === "number" ? (rows[params.dataIndex][key] as number) : 0),
+              0,
+            );
+            return total > 0 && params.value / total >= 0.08 ? String(params.value) : "";
+          },
+        },
       })),
     };
   }
@@ -89,9 +109,10 @@ export function buildChartOption(spec: ChartSpec): EChartsOption {
     return {
       ...base,
       tooltip: { trigger: "item" },
+      legend: { type: "scroll", bottom: 0, textStyle: { color: ink.muted, fontSize: 11, width: 96, overflow: "truncate", ellipsis: "…" } },
       xAxis: { type: "value", show: false },
       yAxis: { type: "category", data: [""], show: false },
-      grid: { left: 8, right: 8, top: 8, bottom: 8 },
+      grid: { left: 8, right: 8, top: 8, bottom: 36 },
       series: rows.map((row, index) => ({
         type: "bar",
         name: row.category,
@@ -100,7 +121,21 @@ export function buildChartOption(spec: ChartSpec): EChartsOption {
         barWidth: 28,
         data: [row.value],
         itemStyle: { color: palette[index % palette.length] },
-        label: { show: true, color: "#fff", fontSize: 11, formatter: row.category },
+labelLayout: { hideOverlap: true },
+        label: {
+          show: true,
+          color: "#fff",
+          fontSize: 11,
+          width: 96,
+          overflow: "truncate",
+          ellipsis: "…",
+          // 小段只留色块+图例，不把类名挤进窄段。
+          formatter:
+            rows.reduce((sum, item) => sum + Math.max(0, item.value), 0) > 0 &&
+            row.value / rows.reduce((sum, item) => sum + Math.max(0, item.value), 0) >= 0.1
+              ? row.category
+              : "",
+        },
       })),
     };
   }
@@ -109,7 +144,7 @@ export function buildChartOption(spec: ChartSpec): EChartsOption {
     const datasets = toScatterDatasets(spec);
     return {
       ...base,
-      legend: { bottom: 0, textStyle: { color: ink.muted, fontSize: 11 } },
+      legend: { type: "scroll", bottom: 0, textStyle: { color: ink.muted, fontSize: 11, width: 96, overflow: "truncate", ellipsis: "…" } },
       grid: { left: 48, right: 16, top: 24, bottom: 44 },
       xAxis: { type: "value", name: spec.x, nameTextStyle: axisLabel, axisLabel, splitLine },
       yAxis: { type: "value", name: spec.unit, nameTextStyle: axisLabel, axisLabel, splitLine },
@@ -129,10 +164,20 @@ export function buildChartOption(spec: ChartSpec): EChartsOption {
   const rows = toCategoryRows(spec);
   const categories = rows.map((row) => String(row[CATEGORY_KEY] ?? ""));
   const horizontal = spec.type === "horizontalBar";
+  const crowded =
+    categories.length > 8 || categories.some((label) => label.length > 6);
   const categoryAxis = {
     type: "category",
     data: categories,
-    axisLabel,
+    axisLabel: {
+      ...axisLabel,
+      hideOverlap: true,
+      width: horizontal ? 72 : 84,
+      overflow: "truncate",
+      ellipsis: "…",
+      // 类别多/标签长时斜排，避免横轴文字互相压住。
+      rotate: !horizontal && crowded ? 30 : 0,
+    },
     axisLine: { lineStyle: { color: ink.grid } },
   };
   const valueAxis = {
@@ -149,9 +194,9 @@ export function buildChartOption(spec: ChartSpec): EChartsOption {
     tooltip: { trigger: "axis" },
     legend:
       spec.series.length > 1
-        ? { bottom: 0, textStyle: { color: ink.muted, fontSize: 11 } }
+        ? { type: "scroll", bottom: 0, textStyle: { color: ink.muted, fontSize: 11, width: 96, overflow: "truncate", ellipsis: "…" } }
         : undefined,
-    grid: { left: 48, right: 16, top: 24, bottom: spec.series.length > 1 ? 44 : 32 },
+    grid: { left: horizontal ? 88 : 48, right: 16, top: 24, bottom: spec.series.length > 1 ? 52 : crowded && !horizontal ? 52 : 32 },
     xAxis: horizontal ? valueAxis : { ...categoryAxis, name: spec.x, nameTextStyle: axisLabel },
     yAxis: horizontal ? { ...categoryAxis, inverse: true } : valueAxis,
     series: spec.series.map((name, index) => ({

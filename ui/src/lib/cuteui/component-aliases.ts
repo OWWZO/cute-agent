@@ -182,8 +182,14 @@ export function registerComponentAliases(registry: ComponentRegistry): void {
   const steps = registry.get('Steps');
   if (!steps) throw new Error('组件别名 Wizard 指向未注册组件 Steps');
   registry.registerAlias('Wizard', steps, {
+    // Wizard 的 current 是 0 起、items 常为字符串数组；对象形态原样透传给
+    // Steps 的 normalizeProps 归一，避免 String(对象) 变成 [object Object]。
     normalizeProps: (props) => ({
-      items: (Array.isArray(props.items) ? props.items : []).map((title) => ({ title: String(title) })),
+      items: Array.isArray(props.items)
+        ? props.items
+        : Array.isArray(props.steps)
+          ? props.steps
+          : [],
       current: typeof props.current === 'number' ? props.current + 1 : 1,
     }),
     component: (view) =>

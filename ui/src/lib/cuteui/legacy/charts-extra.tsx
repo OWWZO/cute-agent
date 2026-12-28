@@ -59,14 +59,14 @@ function HeatmapView({ props }: { props: z.infer<typeof heatmapProps> }) {
         type: "category",
         data: columns,
         splitArea: { show: true },
-        axisLabel: { color: ink.muted, fontSize: 11 },
+        axisLabel: { color: ink.muted, fontSize: 11, width: 64, overflow: "truncate", ellipsis: "…", hideOverlap: true },
       },
       yAxis: {
         type: "category",
         data: rowKeys,
         inverse: true,
         splitArea: { show: true },
-        axisLabel: { color: ink.muted, fontSize: 11 },
+        axisLabel: { color: ink.muted, fontSize: 11, width: 64, overflow: "truncate", ellipsis: "…", hideOverlap: true },
       },
       visualMap: {
         min: Number.isFinite(min) ? min : 0,
@@ -122,48 +122,71 @@ const funnelProps = z.object({
   height: z.number().optional(),
 });
 
-function FunnelView({ props }: { props: z.infer<typeof funnelProps> }) {
-  const option = useMemo<EChartsOption>(() => {
-    const rows = cleanRows(props.data, [props.categoryKey]);
-    const ink = chartInk();
-    const first = typeof rows[0]?.[props.dataKey] === "number" ? (rows[0][props.dataKey] as number) : 0;
-    const horizontal = props.orientation === "horizontal";
-    return {
-      color: chartPalette(),
-      textStyle: { color: ink.text },
-      tooltip: { trigger: "item" },
-      series: [
-        {
-          type: "funnel",
-          orient: props.orientation ?? "vertical",
-          // 标签外置：窄卡里 inside 标签互相重叠、末段被尖端裁断。
-          left: horizontal ? "4%" : "6%",
-          width: horizontal ? "92%" : "52%",
-          top: 16,
-          bottom: horizontal ? 36 : 16,
-          sort: "descending",
-          gap: 3,
-          label: {
-            show: true,
-            position: horizontal ? "bottom" : "right",
-            color: ink.text,
-            fontSize: 12,
-            width: 150,
-            overflow: "truncate",
-            formatter: (params: { name: string; value: number }) =>
-              props.showPercentage && first > 0
-                ? `${params.name} ${params.value} (${Math.round((params.value / first) * 100)}%)`
-                : `${params.name} ${params.value}`,
-          },
-          data: rows.map((row) => ({
-            name: String(row[props.categoryKey] ?? ""),
-            value: typeof row[props.dataKey] === "number" ? row[props.dataKey] : 0,
-          })),
+function formatFunnelValue(value: number): string {
+  if (Math.abs(value) >= 10000) {
+    const wan = value / 10000;
+    return `${Number.isInteger(wan) ? wan : wan.toFixed(1)}万`;
+  }
+  return String(value);
+}
+
+/** 阶段多时按每段至少 46px 撑高，标签才不会挤成一团（模型给的 height 是下限）。 */
+export function funnelChartHeight(props: z.infer<typeof funnelProps>): number {
+  const stages = Math.max(1, props.data.length);
+  const requested = props.height ?? 260;
+  const needed = props.orientation === "horizontal" ? 240 : stages * 46 + 32;
+  return Math.min(560, Math.max(requested, needed));
+}
+
+export function buildFunnelOption(props: z.infer<typeof funnelProps>): EChartsOption {
+  const rows = cleanRows(props.data, [props.categoryKey]);
+  const ink = chartInk();
+  const first = typeof rows[0]?.[props.dataKey] === "number" ? (rows[0][props.dataKey] as number) : 0;
+  const horizontal = props.orientation === "horizontal";
+  return {
+    color: chartPalette(),
+    textStyle: { color: ink.text },
+    tooltip: { trigger: "item" },
+    series: [
+      {
+        type: "funnel",
+        orient: props.orientation ?? "vertical",
+        // 标签外置 + minSize：数据悬殊（48万→3120）时末段不缩成尖，
+        // 标签锚点不塌到一起；hideOverlap 兜底避让，超长截断。
+        left: horizontal ? "4%" : "4%",
+        width: horizontal ? "92%" : "46%",
+        top: 16,
+        bottom: horizontal ? 48 : 16,
+        sort: "descending",
+        gap: 3,
+        minSize: "16%",
+        maxSize: "100%",
+        labelLayout: { hideOverlap: true },
+        label: {
+          show: true,
+          position: horizontal ? "bottom" : "right",
+          color: ink.text,
+          fontSize: 12,
+          width: horizontal ? 88 : 168,
+          overflow: "truncate",
+          ellipsis: "…",
+          formatter: (params: { name: string; value: number }) =>
+            props.showPercentage && first > 0
+              ? `${params.name} ${formatFunnelValue(params.value)} (${((params.value / first) * 100).toFixed(1)}%)`
+              : `${params.name} ${formatFunnelValue(params.value)}`,
         },
-      ],
-    };
-  }, [props]);
-  return <EChartsView option={option} height={props.height ?? 260} />;
+        data: rows.map((row) => ({
+          name: String(row[props.categoryKey] ?? ""),
+          value: typeof row[props.dataKey] === "number" ? row[props.dataKey] : 0,
+        })),
+      },
+    ],
+  };
+}
+
+function FunnelView({ props }: { props: z.infer<typeof funnelProps> }) {
+  const option = useMemo<EChartsOption>(() => buildFunnelOption(props), [props]);
+  return <EChartsView option={option} height={funnelChartHeight(props)} />;
 }
 
 export const FunnelChartView = {
