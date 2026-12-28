@@ -117,6 +117,46 @@ delta op 判别联合，未知键剥离（服务端先行加字段时旧客户�
 规则与高频 appendText 帧数；背压条数/字节双限与快连接不受
 影响在 `ConversationResumeTest`。
 
+## 命令并发语义（第 4 批，借鉴 ZCode 规则）
+
+保留现有 REST 端点，只补语义，不做单命令端点重构：
+
+- 统一 ACK 状态词表 `CommandAckStatus`：
+  `accepted / duplicate / stale / noop / rejected / failed`，
+  非 accepted 带 `reasonCode`（`CommandAckReason` 常量）。
+  命令 ACK（`AgentCommandAckRespVO`）在保留 `mode` 兼容的同时
+  下发 `status/reasonCode`；旧协议不下发新字段。并发冲突回
+  `rejected+concurrent_run`，inject 失败回 `failed+inject_failed`，
+  重复 commandId 回 `duplicate+duplicate_command`。
+- stop 防迟到误杀：`POST /api/agent/run/stop` 可带
+  `expectedForegroundRequestId`（点击停止时看到的前台执行编号），
+  服务端核对当前前台执行，不符回 `stale+foreground_changed`
+  并带 `activeRequestId`，不停止新一轮；`stop-child` 同理带
+  `expectedChildRequestId`，且带期望编号时不按 agentId 猜最新
+  后台任务。已结束/重复停止回 `noop`，session 不匹配回
+  `rejected` 并带理由；不带期望编号的旧请求保持原行为。
+- HITL 先到先得：ask-user / plan-approval / desktop-control
+  已决议后重复答复回 `ackStatus=noop+already_resolved`
+  （记录自身状态仍在 `status` 字段，故 ACK 状态用 `ackStatus`），
+  不报错、不产生新 `resumeRequestId`；不存在/无权回
+  `rejected` 并带 `reasonCode`；取消被拒回 `noop` 或
+  `rejected` 及原因，不假装成功。CAS 与 `casClaimResume`
+  机制不变，只补对外语义。
+- 前端乐观命令层按统一 status 回收：`duplicate/noop/stale`
+  已终局直接回收、不当失败重试；stop 收到 stale 只对齐
+  canonical 不报失败；HITL 收到 noop 收起 dock 且不派发 resume。
+- 审批期间不许插话、命令/观察分离、commandId 幂等对账不变；
+  `sessionConnection.ts` 与 cuteui 本批未改。
+
+回归测试：`AgentRunStopApplicationServiceTest`（迟到 stop
+时序、重复 stop、stop-child stale）、`HitlFirstWinsAckTest`
+（三类双答复一 accepted 一 noop、取消被拒理由）、
+`AgentIngressHttpContractTest`（ACK status 映射）、
+`HitlNoopAckContractTest`（晚到答复 HTTP 层 noop 非错误）、
+前端 `agentIngressProtocol.test.ts` 与 `agentRun.test.ts`
+（回收 helper、409 语义、stop 期望编号）。双标签页真机
+并发未验证。
+
 ## 剩余 Map 响应登记（本批不清理）
 
 截至本批，`Cute-agent-trigger` 主代码仍有 51 个文件含
