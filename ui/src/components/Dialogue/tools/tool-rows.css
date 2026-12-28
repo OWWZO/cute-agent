@@ -809,6 +809,37 @@
   margin-bottom: var(--space-2);
 }
 
+/* 展开/折叠走高度过渡（与工具行 body 同口径），切终态卡不硬跳。 */
+.cute-tool-arg-stream-body {
+  display: grid;
+  grid-template-rows: minmax(0, 0fr);
+  overflow: hidden;
+  transition: grid-template-rows var(--duration-dropdown) var(--ease-spring);
+}
+
+.cute-tool-arg-stream-body.is-open {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.cute-tool-arg-stream-body-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 第一档默认半展开：预览封顶约 192px，与终态 diff 上限 240px 同量级，
+   流式卡切 diff 卡时高度接近、不跳高；全文在预览内滚动看。 */
+.cute-tool-stream-preview.is-half-expanded .cute-tool-stream-preview-body {
+  max-height: min(192px, 30vh);
+}
+
+/* 整包缓冲降级文案：弱色小字，只报生成中不报卡死。 */
+.cute-tool-arg-stream-stale {
+  flex: none;
+  color: var(--apple-label-3);
+  font: 400 12px / 1 var(--font-ui, inherit);
+  white-space: nowrap;
+}
+
 .cute-tool-arg-stream-chevron {
   flex: none;
   margin-left: auto;

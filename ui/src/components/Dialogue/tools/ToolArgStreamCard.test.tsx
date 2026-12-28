@@ -45,7 +45,7 @@ describe("ToolArgStreamCard 生成计数 chip", () => {
         testId="card-chip-pending"
       />
     );
-    expect(html).toContain("生成参数…");
+    expect(html).toContain("生成中…");
     expect(html).not.toContain("已生成");
   });
 });
@@ -106,5 +106,63 @@ describe("ToolArgStreamCard 展开预览", () => {
     );
     expect(html).toContain("{&quot;a&quot;:1}");
     expect(html).not.toContain("&quot;a&quot;: 1");
+  });
+});
+
+describe("ToolArgStreamCard 分档展开", () => {
+  it("第一档默认半展开：正文可见且预览带半展开封顶类", () => {
+    const html = renderToStaticMarkup(
+      <ToolArgStreamCard
+        icon={null}
+        name="写入"
+        summary="demo.py"
+        chipMetric={{ kind: "lines", value: 2 }}
+        text={"line 1\nline 2"}
+        textIsDecodedBody
+        streaming
+        defaultOpen
+        testId="card-primary-open"
+      />
+    );
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain("line 1");
+    expect(html).toContain("is-half-expanded");
+  });
+
+  it("用户手动折叠后重挂不强行再展开（持久表优先于默认展开）", () => {
+    setToolCardOpen("card-manual-fold", false);
+    const html = renderToStaticMarkup(
+      <ToolArgStreamCard
+        icon={null}
+        name="写入"
+        summary="demo.py"
+        chipMetric={{ kind: "lines", value: 2 }}
+        text={"line 1\nline 2"}
+        textIsDecodedBody
+        streaming
+        defaultOpen
+        testId="card-manual-fold"
+      />
+    );
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain("line 1");
+  });
+
+  it("第二档只报摘要行：无计数、无展开按钮、无预览", () => {
+    const html = renderToStaticMarkup(
+      <ToolArgStreamCard
+        icon={null}
+        name="搜索"
+        summary="Controller 路由"
+        text="Controller 路由"
+        streaming
+        expandable={false}
+        testId="card-secondary"
+      />
+    );
+    expect(html).toContain("Controller 路由");
+    expect(html).not.toContain("tool-arg-stream-chip");
+    expect(html).not.toContain("aria-expanded");
+    expect(html).not.toContain("tool-arg-stream-preview");
   });
 });

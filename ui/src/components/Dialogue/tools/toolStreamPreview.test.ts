@@ -3,10 +3,15 @@ import {
   clampToolStreamChipMetric,
   countToolStreamBodyLines,
   formatToolStreamChipMetric,
+  resolveToolArgStreamTier,
   resolveToolStreamBody,
   resolveToolStreamChipMetric,
   resolveToolStreamPreview,
+  resolveToolStreamStaleLabel,
   resolveToolStreamTailWindow,
+  shouldAutoOpenToolArgStream,
+  TOOL_STREAM_FIRST_FRAME_STALE_MS,
+  TOOL_STREAM_NO_DELTA_STALE_MS,
 } from "./toolStreamPreview";
 
 describe("toolStreamPreview", () => {
@@ -79,7 +84,7 @@ describe("toolStreamPreview", () => {
       value: 0,
     });
     expect(formatToolStreamChipMetric({ kind: "pending", value: 0 })).toBe(
-      "生成参数…"
+      "生成中…"
     );
   });
   it("chip 后端计数：窗口正文冻结时行数仍长到 2000", () => {
@@ -166,5 +171,52 @@ describe("toolStreamPreview", () => {
       startLineIndex: 1,
     });
     expect(resolveToolStreamTailWindow("a\nb", 0).lines).toEqual(["b"]);
+  });
+  it("分档：第一档默认半展开，第二档只报摘要，MCP 不读入参", () => {
+    for (const name of [
+      "workspace_write",
+      "workspace_edit",
+      "code_execution",
+      "task",
+      "exit_plan_mode",
+      "image_generation",
+    ]) {
+      expect(resolveToolArgStreamTier(name, "正文")).toBe("primary");
+    }
+    // exec 只有多行才进第一档，单行维持折叠计数
+    expect(resolveToolArgStreamTier("bash", "ls -la")).toBe("standard");
+    expect(resolveToolArgStreamTier("bash", "ls\npwd")).toBe("primary");
+    expect(
+      resolveToolArgStreamTier("exec_command", "ls", { inputLineCount: 3 })
+    ).toBe("primary");
+    for (const name of ["search", "grep", "web_fetch", "workspace_read"]) {
+      expect(resolveToolArgStreamTier(name, "查询")).toBe("secondary");
+    }
+    expect(resolveToolArgStreamTier("mcp__filesystem__read_file", "x")).toBe(
+      "none"
+    );
+    expect(resolveToolArgStreamTier("todo_write", "x")).toBe("standard");
+  });
+
+  it("降级文案两档：等待首帧 8 秒、长时间无增量 12 秒，都不报卡死", () => {
+    expect(TOOL_STREAM_FIRST_FRAME_STALE_MS).toBe(8000);
+    expect(TOOL_STREAM_NO_DELTA_STALE_MS).toBe(12000);
+    expect(resolveToolStreamStaleLabel(false, 0)).toBe("生成中…");
+    expect(resolveToolStreamStaleLabel(false, 7999)).toBe("生成中…");
+    expect(resolveToolStreamStaleLabel(false, 8000)).toBe(
+      "仍在生成，内容到达后显示"
+    );
+    expect(resolveToolStreamStaleLabel(true, 11999)).toBeNull();
+    expect(resolveToolStreamStaleLabel(true, 12000)).toBe(
+      "仍在生成，等待下一段内容"
+    );
+  });
+
+  it("自动展开只认第一档且用户没手动开合过", () => {
+    expect(shouldAutoOpenToolArgStream("primary", false, false)).toBe(true);
+    expect(shouldAutoOpenToolArgStream("primary", true, false)).toBe(false);
+    expect(shouldAutoOpenToolArgStream("primary", false, true)).toBe(false);
+    expect(shouldAutoOpenToolArgStream("secondary", false, false)).toBe(false);
+    expect(shouldAutoOpenToolArgStream("standard", false, false)).toBe(false);
   });
 });

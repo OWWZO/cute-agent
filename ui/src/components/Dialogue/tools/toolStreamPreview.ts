@@ -31,6 +31,12 @@ const BODY_KEYS_BY_TOOL: Record<string, string[]> = {
   web_fetch: ["url", "uri"],
   task: ["prompt", "description", "title", "query"],
   todo: ["description", "title", "prompt"],
+  exit_plan_mode: ["plan", "content", "text", "prompt"],
+  image_generation: ["prompt", "description", "text"],
+  generate_image: ["prompt", "description", "text"],
+  web_search: ["query", "q", "pattern"],
+  glob: ["pattern", "query", "glob"],
+  read: ["file_path", "path"],
 };
 
 const DEFAULT_BODY_KEYS = [
@@ -209,7 +215,7 @@ export function formatToolStreamChipMetric(
   if (metric.kind === "chars") {
     return `已生成 ${metric.value} 字`;
   }
-  return "生成参数…";
+  return "生成中…";
 }
 /** 展开预览只渲染的尾部行数：长文件不再逐行 span 全量挂 DOM。 */
 export const TOOL_STREAM_PREVIEW_TAIL_LINES = 200;
@@ -237,4 +243,100 @@ export function resolveToolStreamTailWindow(
     omittedLineCount,
     startLineIndex: omittedLineCount,
   };
+}
+/**
+ * 入参流展示分档（第 4 批体验收尾）：
+ * - primary：正文长、值得盯着长的工具，流式卡默认半展开；
+ * - secondary：入参就是一句话（查询词 / URL / 路径），只在摘要行
+ *   显示已生成内容，不计数、不展开；
+ * - standard：其余工具维持折叠 + 计数 chip，点开才看；
+ * - none：MCP 不读 inputText，连摘要都不从入参里取。
+ */
+export type ToolArgStreamTier = "primary" | "secondary" | "standard" | "none";
+
+const PRIMARY_STREAM_TOOLS = new Set([
+  "write",
+  "edit",
+  "multi_edit",
+  "code_execution",
+  "code_mode",
+  "code_execute",
+  "task",
+  "exit_plan_mode",
+  "image_generation",
+  "generate_image",
+  "image_generate",
+]);
+
+const SECONDARY_STREAM_TOOLS = new Set([
+  "search",
+  "grep",
+  "glob",
+  "web_fetch",
+  "read",
+]);
+
+/** 命令类工具只有多行才算第一档：单行命令摘要 + 计数就够了。 */
+const MULTILINE_PRIMARY_TOOLS = new Set(["bash", "exec_command"]);
+
+export function resolveToolArgStreamTier(
+  name: string,
+  body: string,
+  backend?: ToolStreamBackendMetric
+): ToolArgStreamTier {
+  const key = normalizeToolName(name);
+  if (key.startsWith("mcp__") || key.startsWith("mcp_")) {
+    return "none";
+  }
+  if (PRIMARY_STREAM_TOOLS.has(key)) {
+    return "primary";
+  }
+  if (MULTILINE_PRIMARY_TOOLS.has(key)) {
+    const multiline =
+      countToolStreamBodyLines(body) > 1 || (backend?.inputLineCount ?? 0) > 1;
+    return multiline ? "primary" : "standard";
+  }
+  if (SECONDARY_STREAM_TOOLS.has(key)) {
+    return "secondary";
+  }
+  return "standard";
+}
+
+/**
+ * provider 整包缓冲（不逐 token 流式）时的降级文案阈值：
+ * - 等待首帧：还没任何内容，8 秒内只报「生成中…」，超过 8 秒
+ *   明说内容到达后显示，不让用户以为卡死；
+ * - 长时间无增量：已有内容但 12 秒没新片段，报「仍在生成，
+ *   等待下一段内容」；计数一旦再跳动文案自动消失。
+ * 两档都只说生成中，永不报卡死 / 超时 —— 缓冲型 provider
+ * 本来就会整包到达，慢不等于挂。
+ */
+export const TOOL_STREAM_FIRST_FRAME_STALE_MS = 8000;
+export const TOOL_STREAM_NO_DELTA_STALE_MS = 12000;
+
+export function resolveToolStreamStaleLabel(
+  hasContent: boolean,
+  idleMs: number
+): string | null {
+  if (!hasContent) {
+    return idleMs >= TOOL_STREAM_FIRST_FRAME_STALE_MS
+      ? "仍在生成，内容到达后显示"
+      : "生成中…";
+  }
+  return idleMs >= TOOL_STREAM_NO_DELTA_STALE_MS
+    ? "仍在生成，等待下一段内容"
+    : null;
+}
+
+/**
+ * 是否该自动展开流式卡：只有第一档、用户没手动开合过、当前折叠时。
+ * 用户手动折叠后同轮内永不强行再展开（userToggled 由调用方在
+ * 手动点击时置位，并靠开合持久表跨重挂保留）。
+ */
+export function shouldAutoOpenToolArgStream(
+  tier: ToolArgStreamTier,
+  userToggled: boolean,
+  open: boolean
+): boolean {
+  return tier === "primary" && !userToggled && !open;
 }

@@ -17,10 +17,13 @@ import {
 import { ToolDiffCount } from "./ToolDiffCount";
 import { normalizeToolName, toolLabel, toolSummary } from "./toolMeta";
 import { useToolCardOpen } from "./useToolCardOpen";
+import { getToolCardOpen } from "./toolCardOpenState";
 import {
+  resolveToolArgStreamTier,
   resolveToolStreamBody,
   resolveToolStreamChipMetric,
   resolveToolStreamPath,
+  shouldAutoOpenToolArgStream,
 } from "./toolStreamPreview";
 import { parseToolJson } from "./ToolJsonBlock";
 import type { OpenToolPreviewHandler, ToolPreviewIntent } from "./toolPreviewSource";
@@ -62,7 +65,7 @@ export const EditToolCall = memo(function EditToolCall({
     if (streamPath) {
       summary = streamPath;
     } else if (argStreaming) {
-      summary = "生成参数中…";
+      summary = "生成中…";
     }
   }
   // 参数流期间 arg 每帧都在增长，parse 与 LCS diff 都不便宜，必须按内容记忆。
@@ -125,6 +128,10 @@ export const EditToolCall = memo(function EditToolCall({
   // ZCode 的 edit 卡没有文本 chip，变更信息全部由 diffCount 承担。
   // 解码正文只算一次：chip 按它数行，展开预览也喂它（不再摊转义 JSON 原文）。
   const streamBody = showArgStream ? resolveToolStreamBody(name, arg) : "";
+  // write / edit 恒为第一档：流式默认半展开，终态 diff 共用开合不跳高。
+  const streamTier = showArgStream
+    ? resolveToolArgStreamTier(name, streamBody, model)
+    : "standard";
   const streamChipMetric = showArgStream
     ? resolveToolStreamChipMetric(name, arg, streamBody, model)
     : undefined;
@@ -136,13 +143,16 @@ export const EditToolCall = memo(function EditToolCall({
     />
   ) : undefined;
 
-  // 默认折叠：入参流分支提前 return 自己的预览面板、不看 `open`，所以不能拿
-  // `showArgStream` 当展开种子 —— 否则参数流结束切回常规卡片时 diff 是摊开的。
+  // 开合与流式卡共用一条：第一档半展开切 diff 卡保持展开不跳高；
+  // 历史回放无流式阶段仍折叠。持久表有值 = 用户手动开合过，
+  // 手动折叠后同轮内不强行再展开。
   const [open, setOpen] = useToolCardOpen(
     model.rowId,
-    Boolean(defaultExpanded)
+    Boolean(defaultExpanded) || (showArgStream && streamTier === "primary")
   );
-  const [userToggled, setUserToggled] = useState(false);
+  const [userToggled, setUserToggled] = useState(
+    () => getToolCardOpen(model.rowId) !== undefined
+  );
 
   /**
    * 工具卡上的两处点击是**两种意图**：
@@ -158,10 +168,13 @@ export const EditToolCall = memo(function EditToolCall({
     if (userToggled) {
       return;
     }
-    if (defaultExpanded) {
+    if (
+      defaultExpanded ||
+      (showArgStream && shouldAutoOpenToolArgStream(streamTier, userToggled, open))
+    ) {
       setOpen(true);
     }
-  }, [defaultExpanded, userToggled, setOpen]);
+  }, [defaultExpanded, open, setOpen, showArgStream, streamTier, userToggled]);
 
   const kind = normalizeToolName(name);
   const icon = <PencilIcon className="size-4" />;
@@ -194,6 +207,13 @@ export const EditToolCall = memo(function EditToolCall({
         streaming={argStreaming}
         truncated={model.inputTruncated}
         testId="edit-tool-arg-stream"
+        openKey={model.rowId}
+        defaultOpen={streamTier === "primary"}
+        open={open}
+        onOpenChange={(next) => {
+          setUserToggled(true);
+          setOpen(next);
+        }}
       />
     );
   }

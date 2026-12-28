@@ -285,6 +285,85 @@ describe("toolRegistry", () => {
     expect(html).not.toContain("ls -la");
   });
 
+  it("第一档入参流默认半展开：write 正文直接可见", () => {
+    const html = renderToStaticMarkup(
+      createElement(GenericToolCall, {
+        model: modelOf(
+          {
+            toolName: "workspace_write",
+            status: "inputStreaming",
+            inputText:
+              '{"file_path":"demo.py","content":"print(1)\\nprint(2)',
+          },
+          { status: "RUNNING" }
+        ),
+      })
+    );
+    expect(html).toContain('data-testid="generic-tool-arg-stream"');
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain("print(1)");
+    expect(html).toContain("is-half-expanded");
+    expect(html).toContain('data-testid="tool-arg-stream-chip"');
+  });
+
+  it("第二档入参流只报摘要：search 查询词上行、无计数不展开", () => {
+    const html = renderToStaticMarkup(
+      createElement(GenericToolCall, {
+        model: modelOf(
+          {
+            toolName: "search",
+            status: "inputStreaming",
+            inputText: '{"query":"Controller 路由',
+          },
+          { status: "RUNNING" }
+        ),
+      })
+    );
+    expect(html).toContain("Controller 路由");
+    expect(html).not.toContain("tool-arg-stream-chip");
+    expect(html).not.toContain("aria-expanded");
+    expect(html).not.toContain("tool-arg-stream-preview");
+  });
+
+  it("第二档 read 入参流摘要报路径、无计数不展开", () => {
+    const model = readModelOf({
+      toolName: "workspace_read",
+      status: "inputStreaming",
+      inputText: '{"file_path":"src/app/main.ts',
+      output: {
+        text: "",
+        display: { kind: "read", path: "src/app/main.ts", snippet: "" },
+      },
+    });
+    // readModelOf 默认行终态会收口草稿，这里手工切回运行态模型字段
+    const html = renderToStaticMarkup(
+      createElement(ReadToolCall, {
+        model: { ...model, argsStreaming: true, showArgStream: true },
+      })
+    );
+    expect(html).toContain("src/app/main.ts");
+    expect(html).not.toContain("tool-arg-stream-chip");
+    expect(html).not.toContain("aria-expanded");
+  });
+
+  it("mcp 入参流不读 inputText：摘要只报生成中", () => {
+    const html = renderToStaticMarkup(
+      createElement(GenericToolCall, {
+        model: modelOf(
+          {
+            toolName: "mcp__filesystem__read_file",
+            status: "inputStreaming",
+            inputText: '{"path":"secret/path.ts"}',
+          },
+          { status: "RUNNING" }
+        ),
+      })
+    );
+    expect(html).toContain("生成中…");
+    expect(html).not.toContain("secret/path.ts");
+    expect(html).not.toContain("tool-arg-stream-chip");
+  });
+
   it("renders canvas_publish as a previewable tool card", () => {
     const html = renderToStaticMarkup(
       expandedViewOf(

@@ -11,10 +11,13 @@ import {
   toolSummary,
 } from "./toolMeta";
 import { useToolCardOpen } from "./useToolCardOpen";
+import { getToolCardOpen } from "./toolCardOpenState";
 import {
+  resolveToolArgStreamTier,
   resolveToolStreamBody,
   resolveToolStreamChipMetric,
   resolveToolStreamPath,
+  shouldAutoOpenToolArgStream,
 } from "./toolStreamPreview";
 import { parseToolJson } from "./ToolJsonBlock";
 
@@ -68,17 +71,37 @@ export const GenericToolCall = memo(function GenericToolCall({
   const argStreaming = model.argsStreaming;
   const showArgStream = model.showArgStream;
   const streamPath = showArgStream ? resolveToolStreamPath(arg) : "";
-  const summary = showArgStream
-    ? streamPath || (argStreaming ? "生成参数中…" : toolSummary(name, arg))
-    : toolSummary(name, arg);
-  const inputJson = parseToolJson(arg);
+  // 分档先行：第二档摘要行直接报已生成的查询词 / URL，第一档报路径
+  // 或正文首行，MCP 不读 inputText 只报生成中。
+  const streamBodyForTier = showArgStream ? resolveToolStreamBody(name, arg) : "";
+  const streamTier = showArgStream
+    ? resolveToolArgStreamTier(name, streamBodyForTier, model)
+    : "standard";
+  const bodyFirstLine = streamBodyForTier.split("\n")[0]?.trim() ?? "";
+  const summary = !showArgStream
+    ? toolSummary(name, arg)
+    : streamTier === "none"
+      ? "生成中…"
+      : streamTier === "secondary"
+        ? bodyFirstLine || streamPath || "生成中…"
+        : streamPath ||
+          (streamTier === "primary" && bodyFirstLine
+            ? bodyFirstLine.length > 72
+              ? `${bodyFirstLine.slice(0, 71)}…`
+              : bodyFirstLine
+            : argStreaming
+              ? "生成中…"
+              : toolSummary(name, arg));
+  const inputJson = streamTier === "none" ? null : parseToolJson(arg);
   // 摘要行已不再挂任何文本 chip（ZCode 的摘要只有图标 + 类别 + 主文本 + diffCount）；
   // 仅入参流预览还保留一个生成计数 chip。解码正文只算一次：
   // chip 数它、展开预览也喂它，不再把转义 JSON 原文摊给用户。
-  const streamBody = showArgStream ? resolveToolStreamBody(name, arg) : "";
-  const chipMetric = showArgStream
-    ? resolveToolStreamChipMetric(name, arg, streamBody, model)
-    : undefined;
+  const streamBody = streamBodyForTier;
+  // 第二档不计数、MCP 不读入参：只有第一档与常规工具挂计数 chip。
+  const chipMetric =
+    showArgStream && streamTier !== "secondary" && streamTier !== "none"
+      ? resolveToolStreamChipMetric(name, arg, streamBody, model)
+      : undefined;
 
   const hasOutput = output.length > 0;
   const isError = status === "error";
@@ -88,35 +111,40 @@ export const GenericToolCall = memo(function GenericToolCall({
    * Cute 的失败原因就藏在 output 里，所以这里直接把它当 errorText 交给结果段。
    */
   const errorText = isError ? output.join("\n").trim() : "";
-  const hasParameters = !isError && Boolean(inputJson || arg.trim());
+  const hasParameters =
+    !isError && streamTier !== "none" && Boolean(inputJson || arg.trim());
 
   const canExpand =
     hasParameters ||
     hasOutput ||
     Boolean(errorText) ||
-    showArgStream;
+    (showArgStream && streamTier !== "none");
 
   /**
-   * 默认折叠：种子只认 `defaultExpanded`，**不再把 `showArgStream` 也算进去**。
-   * 入参流分支在上面提前 return 了自己的预览面板，根本不看 `open`；旧逻辑却把它
-   * 种成 `open=true` 并写进持久表，于是参数流一结束卡片就带着入参/出参摊开，
-   * 而且再也不会自己收起来（时间线此前还额外传了 `defaultExpanded={step.active}`）。
+   * 开合状态与流式卡共用同一条（行 id）：第一档流式半展开后切终态卡
+   * 保持展开、高度不跳；历史回放没有流式阶段，种子仍是折叠。
+   * 持久表里已有值说明用户手动开合过，自动展开不再插手 ——
+   * 手动折叠后同轮内不强行再展开，跨重挂也靠持久表保留。
    */
   const [open, setOpen] = useToolCardOpen(
     model.rowId,
-    Boolean(defaultExpanded)
+    Boolean(defaultExpanded) || (showArgStream && streamTier === "primary")
   );
-  const [userToggled, setUserToggled] = useState(false);
+  const [userToggled, setUserToggled] = useState(
+    () => getToolCardOpen(model.rowId) !== undefined
+  );
 
   useEffect(() => {
-    // 用户手动开合过就不再自动展开，避免把用户的操作顶掉。
     if (userToggled) {
       return;
     }
-    if (defaultExpanded && canExpand) {
+    if (
+      (defaultExpanded && canExpand) ||
+      (showArgStream && shouldAutoOpenToolArgStream(streamTier, userToggled, open))
+    ) {
       setOpen(true);
     }
-  }, [canExpand, defaultExpanded, userToggled, setOpen]);
+  }, [canExpand, defaultExpanded, open, setOpen, showArgStream, streamTier, userToggled]);
 
   // 没有入参、输出、计数或可打开内容的已完成工具，不再留下一个只有图标和
   // 工具名的死行。运行态仍保留，因为它代表真实进行中的调用。
@@ -133,8 +161,8 @@ export const GenericToolCall = memo(function GenericToolCall({
   // `canExpand` 已包含 `showArgStream`，这里不再重复或运算。
   const expandable = canExpand;
 
-  // 入参流：铺在工具名下方（不依赖折叠 body / status），入参本身默认折叠
-  if (showArgStream) {
+  // 入参流：第一档默认半展开，第二档只报摘要行，MCP 不进流式卡。
+  if (showArgStream && streamTier !== "none") {
     return (
       <ToolArgStreamCard
         key={model.rowId}
@@ -147,6 +175,14 @@ export const GenericToolCall = memo(function GenericToolCall({
         streaming={argStreaming}
         truncated={model.inputTruncated}
         testId="generic-tool-arg-stream"
+        openKey={model.rowId}
+        defaultOpen={streamTier === "primary"}
+        open={open}
+        onOpenChange={(next) => {
+          setUserToggled(true);
+          setOpen(next);
+        }}
+        expandable={streamTier !== "secondary"}
       />
     );
   }

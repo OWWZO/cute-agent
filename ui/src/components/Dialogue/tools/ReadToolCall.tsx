@@ -15,6 +15,7 @@ import {
   toolSummary,
 } from "./toolMeta";
 import { useToolCardOpen } from "./useToolCardOpen";
+import { resolveToolStreamPath } from "./toolStreamPreview";
 import {
   parseReadStartLine,
   type OpenToolPreviewHandler,
@@ -53,8 +54,11 @@ export const ReadToolCall = memo(function ReadToolCall({
   const snippet =
     showArgStream || status === "error" ? null : model.presentation.snippet;
   const filePath = snippet?.path || extractToolFilePath(arg);
-  const summary =
-    toolSummary(name, arg) || (isMcpResource ? filePath || "" : "");
+  // 第二档：流式期间摘要行直接报已生成的路径（半截 JSON 也抽得出），
+  // 不计数、不展开；还没抽到路径时只报生成中。
+  const summary = showArgStream
+    ? resolveToolStreamPath(arg) || "生成中…"
+    : toolSummary(name, arg) || (isMcpResource ? filePath || "" : "");
   // ZCode `renderFilePath`：文件名之后补一段**父目录**路径。
   // chip 已经显示 basename（`ToolFileChip` 内部取 `pathBaseName`），这里再渲染全文
   // 会让 `src/a/bar.ts` 显示成 `bar.ts src/a/bar.ts` —— 文件名重复两遍。
@@ -84,6 +88,10 @@ export const ReadToolCall = memo(function ReadToolCall({
         streaming={argStreaming}
         truncated={model.inputTruncated}
         testId="read-tool-arg-stream"
+        openKey={model.rowId}
+        open={open}
+        onOpenChange={setOpen}
+        expandable={false}
       />
     );
   }
