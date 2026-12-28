@@ -1,7 +1,7 @@
 ---
 title: OpenUI 意图修复执行器契约
 type: reference
-status: active
+status: superseded
 owner: wwz
 created: 2026-11-29
 last_reviewed: 2026-11-29
@@ -13,6 +13,12 @@ superseded_by:
 ---
 
 # OpenUI 意图修复执行器契约
+
+> **历史文档（2026-12-28 标注）**：OpenUI 意图修复执行器已随 DSL 链路退役，
+> 现行修复链路为 cuteui（`ui/src/lib/cuteui/repair.ts` + 后端
+> `runtime/cuteui/CuteUiAutofixService.java` 的 SEARCH/REPLACE 解析）。
+> 下文保留为历史契约记录，证据基线锚点已指向现行等价文件。
+
 
 ## 它解决什么问题
 
@@ -29,10 +35,10 @@ OpenUI 意图修复允许模型只提交 SEARCH / REPLACE 块，由前端在真�
 - 代码基线：`86e17304`
 - 核对日期：2026-11-29
 - 主要代码入口：
-  - `ui/src/lib/openui/repairIntent.ts`
-  - `ui/src/components/openui/OpenUiMarkdown.tsx`
+  - `ui/src/lib/cuteui/repair.ts`
+  - `ui/src/components/cuteui/CuteUiMarkdown.tsx`
 - 保护测试：
-  - `ui/src/lib/openui/repairIntent.test.ts`
+  - `ui/src/lib/cuteui/repair.test.ts`
 - 已知漂移：
   - `docs/architecture/openui-protocol.md` 只写“SEARCH/REPLACE 块、前端执行与验收”，没有写执行器上限和失败语义。
 

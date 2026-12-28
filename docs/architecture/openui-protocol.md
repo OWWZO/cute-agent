@@ -1,7 +1,7 @@
 ---
 title: OpenUI 与 GenUI 协议
 type: explanation
-status: active
+status: superseded
 owner: wwz
 created: 2026-11-29
 last_reviewed: 2026-12-26
@@ -13,6 +13,12 @@ superseded_by:
 ---
 
 # OpenUI 与 GenUI 协议
+
+> **历史文档（2026-12-28 标注）**：OpenUI DSL 链路已退役，智能界面现行链路为 cuteui
+> （前端 Worker 编译 + QuickJS 沙箱 + 宿主组件渲染，入口 `ui/src/lib/cuteui/` 与
+> `ui/src/components/cuteui/CuteUiMarkdown.tsx`，后端 `runtime/cuteui/`）。
+> 下文保留为历史协议记录，证据基线锚点已指向现行等价文件；正文中的旧路径为当时口径。
+
 
 ## 它解决什么问题
 
@@ -146,22 +152,22 @@ OpenUI 永远等不到挂载时机，表现为“以前能流式、现在不流�
 - 代码基线：`6368f7ef`
 - 核对日期：2026-12-10
 - 主要代码入口：
-  - `ui/src/lib/openui/segments.ts`
-  - `ui/src/lib/openui/library-official.ts`
-  - `ui/src/lib/openui/library-legacy.ts`
-  - `ui/src/lib/openui/components/charts-extra.tsx`
-  - `ui/src/components/openui/OpenUiMarkdown.tsx`
-  - `ui/src/components/openui/openUiValidation.ts`
-  - `ui/src/components/openui/openUiDisplay.ts`
+  - `ui/src/lib/cuteui/fence.ts`
+  - `ui/src/lib/cuteui/component-registry.ts`
+  - `ui/src/lib/cuteui/registry.ts`
+  - `ui/src/lib/cuteui/legacy/charts-extra.tsx`
+  - `ui/src/components/cuteui/CuteUiMarkdown.tsx`
+  - `ui/src/lib/cuteui/validate-cache.test.ts`
+  - `ui/src/components/cuteui/CuteUiBlock.tsx`
   - `ui/src/components/genui/genUiActionBus.ts`
-  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/openui/OpenUiAutofixService.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/cuteui/CuteUiAutofixService.java`
 - 保护测试：
-  - `ui/src/lib/openui/prompt-options.test.ts`（示例必须能被官方 spec 解析）
-  - `ui/src/components/openui/openUiValidation.test.ts`（双库判定 + 诊断一致）
-  - `ui/src/services/openUiRepair.test.ts`
+  - `ui/src/lib/cuteui/catalog.test.ts`（示例必须能被官方 spec 解析）
+  - `ui/src/lib/cuteui/component-registry.test.tsx`（双库判定 + 诊断一致）
+  - `ui/src/lib/cuteui/repair.test.ts`
   - `ui/src/components/genui/genUiActionBus.test.ts`
   - `ui/src/lib/markdownBlocks.test.ts`
-  - `ui/src/components/openui/openUiDisplay.test.ts`
+  - `ui/src/components/cuteui/CuteUiMarkdown.test.tsx`
 - 修改检查清单：
   - 是否改变 segments 解析或混排边界？
   - 是否改变 autofix 长度/上下文上限？
