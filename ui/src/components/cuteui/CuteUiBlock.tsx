@@ -386,11 +386,11 @@ export function CuteUiBlock({
   if (!view) {
     // 流式还没有可渲染节点就什么都不显示（月相在块外），不放骨架占位；
     // 只有终态确定失败才出错误卡。
-    if (!final) return null;
+    if (!final) return history ? <div aria-hidden="true" data-cute-pending="true" /> : null;
     // 终态已编译但沙箱视图未就绪：留无文案标记，切换门控据此等它落定，
     // 否则门控会在视图长出来之前误揭示、尾行被顶走（探针实测）。
     if (diagnosticMessages.length === 0) {
-      return <div aria-hidden="true" data-cute-height-reserve="true" />;
+      return <div aria-hidden="true" data-cute-height-reserve="true" data-cute-pending="true" />;
     }
     return (
       <div

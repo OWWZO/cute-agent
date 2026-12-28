@@ -278,6 +278,7 @@ export interface VirtualizedTurnListProps<T> {
    * 锚点采集是纯浪费。默认开，保持旧行为。
    */
   preservePrependAnchor?: boolean;
+  dataReady?: boolean;
 }
 
 /**
@@ -304,6 +305,7 @@ export function VirtualizedTurnList<T>({
   onVirtualItemsChange,
   onReady,
   preservePrependAnchor = true,
+  dataReady = true,
 }: VirtualizedTurnListProps<T>) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const reduceMotion = usePrefersReducedMotion();
@@ -438,6 +440,8 @@ export function VirtualizedTurnList<T>({
   );
   const stagedRef = useRef(staged);
   stagedRef.current = staged;
+  const dataReadyRef = useRef(dataReady);
+  dataReadyRef.current = dataReady;
   // 已揭示会话记 ref：揭示后 gated 翻 false 不能触发 effect 清理，
   // 否则收敛期 instant 锚定在揭示瞬间就被取消（探针实测尾行被弹簧顶走）。
   const revealedRef = useRef(lastRevealedSessionKey);
@@ -483,7 +487,6 @@ export function VirtualizedTurnList<T>({
     };
     element?.addEventListener("wheel", onInteract, { passive: true });
     element?.addEventListener("touchstart", onInteract, { passive: true });
-    element?.addEventListener("pointerdown", onInteract);
     const tick = () => {
       if (cancelled) return;
       const scroller = scrollElementRef.current;
@@ -492,7 +495,7 @@ export function VirtualizedTurnList<T>({
         const gap = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
         if (gap > 2) scroller.scrollTop = scroller.scrollHeight;
       }
-      const placeholders = root?.querySelectorAll("[data-cute-height-reserve]").length ?? 0;
+      const placeholders = root?.querySelectorAll("[data-cute-height-reserve],[data-cute-pending]").length ?? 0;
       // 图片无高度预留、字体晚到都会在揭示后二次撑高：未就绪不算收敛。
       const pendingImages = root
         ? Array.from(root.querySelectorAll("img")).some((img) => !img.complete)
@@ -506,17 +509,23 @@ export function VirtualizedTurnList<T>({
         ? scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 2
         : false;
       const settled =
-        !stagedRef.current && placeholders === 0 && !pendingImages &&
+        dataReadyRef.current && !stagedRef.current && placeholders === 0 && !pendingImages &&
         !fontsPending && atBottom &&
         height === lastHeight && height > 0;
       stableFrames = settled ? stableFrames + 1 : 0;
       lastHeight = height;
       const elapsed = performance.now() - startedAt;
       const quietMs = performance.now() - lastMutationAt;
-      if (!revealed && stableFrames >= 6 && elapsed >= 400 && quietMs >= 300) reveal();
+      if (revealed && placeholders > 0 && elapsed < 2500) {
+        revealed = false;
+        revealedRef.current = null;
+        lastRevealedSessionKey = null;
+        stableFrames = 0;
+        setRevealedSessionKey(null);
+      } else if (!revealed && stableFrames >= 10 && elapsed >= 700 && quietMs >= 600) reveal();
       else if (
         revealed &&
-        ((stableFrames >= 10 && quietMs >= 300) || elapsed >= 2500)
+        ((stableFrames >= 10 && quietMs >= 600) || elapsed >= 4000)
       ) {
         finishConverging();
         return;
@@ -531,7 +540,6 @@ export function VirtualizedTurnList<T>({
       cancelAnimationFrame(raf);
       element?.removeEventListener("wheel", onInteract);
       element?.removeEventListener("touchstart", onInteract);
-      element?.removeEventListener("pointerdown", onInteract);
       finishConverging();
     };
     // staged 经 ref 读取：分片释放不重跑门控、不误发收敛结束。

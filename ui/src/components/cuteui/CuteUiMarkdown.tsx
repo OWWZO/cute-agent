@@ -473,6 +473,7 @@ function SourceBlock({
   if (compiled && !finalCompileFailed) {
     return (
       <div
+        data-cute-pending={validatedHash !== workingCodeHash ? "true" : undefined}
         ref={(element) => {
           if (element) {
             rememberBlockHeight(heightKey, element.offsetHeight, element.offsetWidth);
@@ -508,14 +509,14 @@ function SourceBlock({
   const heightPlaceholder = final ? (
     <div
       aria-hidden="true"
-      data-cute-height-reserve="true"
+      data-cute-height-reserve="true" data-cute-pending="true"
       style={{ height: reservedHeight }}
     />
   ) : null;
 
   // 流式还没编译出可渲染产物就什么都不显示，不放骨架占位；
   // 历史/终态则等高空白预留，避免编译完成时顶版面。
-  if (!final) return null;
+  if (!final) return openedAsHistory ? <div aria-hidden="true" data-cute-pending="true" /> : null;
 
   if (!checked) return heightPlaceholder;
 
