@@ -3,7 +3,7 @@ import {
   defaultRangeExtractor,
   useVirtualizer,
 } from "@tanstack/react-virtual";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { SPRING_SOFT, useMotionConfig } from "@/lib/motion";
 import { useDoneHold } from "@/hooks/useDoneHold";
@@ -1838,27 +1838,20 @@ const ConversationSidebar = memo(function ConversationSidebar(
                         return null;
                       }
                       return (
-                        // 可见行 FLIP：置顶/删除/插入让 start 变化时，
-                        // 已挂载的行 animate 到新位置而不是瞬移；
-                        // initial={false} 让滚动新挂载的行直接落在
-                        // 目标位，不从别处飞入。删除行本身随虚拟
-                        // 窗口卸载，其余行滑上来补位。
-                        <motion.div
+                        // 虚拟行直接 transform 定位，不走弹簧：
+                        // 滚动挂载/测量修正时行必须与滚动位置严格
+                        // 同步，弹簧追赶会拖出成串虚影。置顶/删除
+                        // 重排瞬时落位，选中高亮块保留滑动。
+                        <div
                           key={virtualRow.key}
                           data-index={virtualRow.index}
                           ref={(element) => {
                             sessionVirtualizer.measureElement(element);
                           }}
                           className="absolute left-0 top-0 w-full"
-                          initial={false}
-                          animate={{ y: virtualRow.start }}
-                          transition={
-                            reduce ? { duration: 0 } : SPRING_SOFT
-                          }
                           style={{
+                            transform: `translateY(${virtualRow.start}px)`,
                             paddingBottom: SIDEBAR_ROW_GAP_PX,
-                            // 开菜单的行保持挂载（虚拟化 pin），
-                            // 触发器不能随滚动卸载导致菜单锚点丢失
                             zIndex:
                               row.kind === "session" &&
                               row.session.sessionId === expandedSessionId
@@ -1867,48 +1860,42 @@ const ConversationSidebar = memo(function ConversationSidebar(
                           }}
                         >
                           {row.kind === "header" ? (
-                            <div className="flex h-full items-end gap-2 px-2 pb-2 text-ui-sm font-normal text-chat-text-soft">
+                            <div
+                              className="flex items-end gap-2 px-2 pb-2 text-ui-sm font-normal text-chat-text-soft"
+                              style={{
+                                height: SIDEBAR_GROUP_HEADER_HEIGHT_PX,
+                              }}
+                            >
                               <span>{row.label}</span>
                               <span className="tabular-nums text-chat-text-muted">{row.count}</span>
                             </div>
                           ) : (
                             renderSessionRow(row.session, true)
                           )}
-                        </motion.div>
+                        </div>
                       );
                     })}
                   </div>
                 ) : (
                   <div className="flex flex-col gap-0.5">
-                    <AnimatePresence initial={false} mode="popLayout">
                     {listRows.map((row) =>
                       row.kind === "header" ? (
-                        <motion.div
+                        <div
                           key={row.key}
-                          layout={!reduce}
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1 }}
-                          exit={{ opacity: 0 }}
-                          transition={reduce ? { duration: 0 } : SPRING_SOFT}
-                          className="flex h-10 items-end gap-2 px-2 pb-2 text-ui-sm font-normal text-chat-text-soft"
+                          className="flex items-end gap-2 px-2 pb-2 text-ui-sm font-normal text-chat-text-soft"
+                          style={{
+                            height: SIDEBAR_GROUP_HEADER_HEIGHT_PX,
+                          }}
                         >
                           <span>{row.label}</span>
                           <span className="tabular-nums text-chat-text-muted">{row.count}</span>
-                        </motion.div>
+                        </div>
                       ) : (
-                        <motion.div
-                          key={row.key}
-                          layout={!reduce}
-                          initial={{ opacity: 0, scale: 0.98 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          exit={{ opacity: 0, scale: 0.98 }}
-                          transition={reduce ? { duration: 0 } : SPRING_SOFT}
-                        >
+                        <div key={row.key}>
                           {renderSessionRow(row.session, false)}
-                        </motion.div>
+                        </div>
                       )
                     )}
-                    </AnimatePresence>
                   </div>
                 )
               ) : null}
