@@ -1,0 +1,287 @@
+import { useEffect, useRef } from "react";
+import { cn } from "@/lib/utils";
+
+/**
+ * Moon loader（王 2026-12-28 拍板）：一个月亮球说清五种状态。
+ * Thinking 相位慢转、Working 相位快转且光向旋转、Waiting 呼吸、
+ * Done 写勾、Error 写叉带一次短抖。状态切换 520ms 参数 morph，
+ * 单色墨（currentColor）双主题自适应，共享一个 rAF，离屏/隐藏停绘。
+ */
+export type MoonLoaderState =
+  | "thinking"
+  | "working"
+  | "waiting"
+  | "done"
+  | "error";
+
+const MORPH_MS = 520;
+const FADE_MS = 240;
+const WRITE_DELAY_MS = 140;
+const WRITE_MS = 420;
+const RADIUS = 24; // 64 单位方框内月球半径
+
+type Params = { phaseRate: number; spinRate: number; guide: number };
+const PARAMS: Record<MoonLoaderState, Params> = {
+  thinking: { phaseRate: 0.5, spinRate: 0, guide: 1 },
+  working: { phaseRate: 0.95, spinRate: 2.4, guide: 1 },
+  waiting: { phaseRate: 0, spinRate: 0, guide: 0.6 },
+  done: { phaseRate: 0, spinRate: 0, guide: 1 },
+  error: { phaseRate: 0, spinRate: 0, guide: 1 },
+};
+
+// 共享 rAF：所有 loader 实例共用一个循环
+type Tick = (now: number) => void;
+const ticks = new Set<Tick>();
+let rafId: number | null = null;
+function loop(now: number) {
+  rafId = null;
+  if (document.hidden) return;
+  for (const tick of ticks) tick(now);
+  if (ticks.size > 0) rafId = requestAnimationFrame(loop);
+}
+function subscribe(tick: Tick): () => void {
+  ticks.add(tick);
+  if (rafId === null && !document.hidden) rafId = requestAnimationFrame(loop);
+  const onVisible = () => {
+    if (!document.hidden && rafId === null && ticks.size > 0)
+      rafId = requestAnimationFrame(loop);
+  };
+  document.addEventListener("visibilitychange", onVisible);
+  return () => {
+    ticks.delete(tick);
+    document.removeEventListener("visibilitychange", onVisible);
+  };
+}
+
+const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+function inkWithAlpha(ink: string, alpha: number): string {
+  const m = ink.match(/rgba?\(([^)]+)\)/);
+  if (!m) return ink;
+  const parts = m[1].split(",").map((s) => s.trim());
+  return `rgba(${parts[0]}, ${parts[1]}, ${parts[2]}, ${alpha})`;
+}
+
+/** 画月球：淡色轮廓环 + 明暗界线切出的亮部。phase 0=新月 0.5=满月。 */
+function drawMoon(
+  ctx: CanvasRenderingContext2D,
+  phase: number,
+  angle: number,
+  guide: number,
+  alpha: number,
+  ink: string
+) {
+  ctx.save();
+  ctx.translate(32, 32);
+  ctx.rotate(angle);
+  // 轮廓环（guide）
+  ctx.beginPath();
+  ctx.arc(0, 0, RADIUS, 0, Math.PI * 2);
+  ctx.strokeStyle = inkWithAlpha(ink, 0.16 * guide * alpha);
+  ctx.lineWidth = 2.8;
+  ctx.stroke();
+  // 亮部：外半圆 + 明暗界线椭圆。cos(2πphase) 控制界线弯向。
+  const k = Math.cos(phase * Math.PI * 2);
+  const waxing = phase < 0.5;
+  ctx.beginPath();
+  if (waxing) {
+    ctx.arc(0, 0, RADIUS, -Math.PI / 2, Math.PI / 2, false);
+    ctx.ellipse(0, 0, Math.abs(k) * RADIUS, RADIUS, 0, Math.PI / 2, -Math.PI / 2, k > 0);
+  } else {
+    ctx.arc(0, 0, RADIUS, Math.PI / 2, -Math.PI / 2, false);
+    ctx.ellipse(0, 0, Math.abs(k) * RADIUS, RADIUS, 0, -Math.PI / 2, Math.PI / 2, k > 0);
+  }
+  ctx.closePath();
+  ctx.fillStyle = inkWithAlpha(ink, alpha);
+  ctx.fill();
+  ctx.restore();
+}
+
+function strokeProgress(
+  ctx: CanvasRenderingContext2D,
+  points: [number, number][],
+  progress: number,
+  ink: string
+) {
+  const lengths: number[] = [];
+  let total = 0;
+  for (let i = 1; i < points.length; i++) {
+    const d = Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+    lengths.push(d);
+    total += d;
+  }
+  let remain = total * Math.min(1, Math.max(0, progress));
+  ctx.beginPath();
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length && remain > 0; i++) {
+    const d = lengths[i - 1];
+    if (remain >= d) {
+      ctx.lineTo(points[i][0], points[i][1]);
+      remain -= d;
+    } else {
+      const t = remain / d;
+      ctx.lineTo(
+        lerp(points[i - 1][0], points[i][0], t),
+        lerp(points[i - 1][1], points[i][1], t)
+      );
+      remain = 0;
+    }
+  }
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 4.8;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.stroke();
+}
+
+export function MoonLoader({
+  state,
+  size = 24,
+  label,
+  className,
+}: {
+  state: MoonLoaderState;
+  size?: number;
+  label: string;
+  className?: string;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const stateRef = useRef(state);
+  const animRef = useRef({
+    phase: 0.27,
+    angle: 0,
+    params: { ...PARAMS[state] },
+    from: { ...PARAMS[state] },
+    morphStart: 0,
+    stateStart: 0,
+    last: 0,
+    visible: true,
+  });
+
+  useEffect(() => {
+    const anim = animRef.current;
+    if (stateRef.current !== state) {
+      anim.from = { ...anim.params };
+      anim.morphStart = performance.now();
+      anim.stateStart = performance.now();
+      stateRef.current = state;
+    }
+  }, [state]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = size * dpr;
+    canvas.height = size * dpr;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const anim = animRef.current;
+    anim.stateStart = performance.now();
+    anim.last = performance.now();
+
+    const draw = (now: number) => {
+      if (!anim.visible && !reduced) return;
+      const dt = Math.min(0.1, (now - anim.last) / 1000);
+      anim.last = now;
+      const current = stateRef.current;
+      const target = PARAMS[current];
+      const morphT = reduced
+        ? 1
+        : easeOutCubic(Math.min(1, (now - anim.morphStart) / MORPH_MS));
+      anim.params = {
+        phaseRate: lerp(anim.from.phaseRate, target.phaseRate, morphT),
+        spinRate: lerp(anim.from.spinRate, target.spinRate, morphT),
+        guide: lerp(anim.from.guide, target.guide, morphT),
+      };
+      if (!reduced) {
+        if (current === "waiting") {
+          anim.phase = 0.27 + 0.1 * Math.sin((now / 1000) * 1.7);
+        } else {
+          anim.phase = (anim.phase + anim.params.phaseRate * dt) % 1;
+        }
+        anim.angle += anim.params.spinRate * dt;
+        if (anim.params.spinRate === 0) {
+          // 无自转时明暗界线回正
+          const twoPi = Math.PI * 2;
+          const normalized = ((anim.angle % twoPi) + twoPi) % twoPi;
+          const delta = normalized > Math.PI ? normalized - twoPi : normalized;
+          anim.angle -= delta * Math.min(1, dt * 7);
+        }
+      }
+      const ink = getComputedStyle(canvas).color;
+      ctx.setTransform((size * dpr) / 64, 0, 0, (size * dpr) / 64, 0, 0);
+      ctx.clearRect(0, 0, 64, 64);
+      const sinceState = now - anim.stateStart;
+      if (current === "done" || current === "error") {
+        const fade = reduced ? 0 : Math.max(0, 1 - sinceState / FADE_MS);
+        if (fade > 0)
+          drawMoon(ctx, anim.phase, anim.angle, anim.params.guide, fade, ink);
+        const writeT = reduced
+          ? 1
+          : Math.min(1, Math.max(0, (sinceState - WRITE_DELAY_MS) / WRITE_MS));
+        if (writeT > 0) {
+          ctx.save();
+          if (current === "error" && !reduced && writeT >= 1) {
+            const t = (sinceState - WRITE_DELAY_MS - WRITE_MS) / 1000;
+            if (t > 0 && t < 1)
+              ctx.translate(1.6 * Math.sin(2 * Math.PI * 7 * t) * Math.exp(-7 * t), 0);
+          }
+          if (current === "done") {
+            strokeProgress(ctx, [[17, 33], [27, 43], [47, 22]], writeT, ink);
+          } else {
+            strokeProgress(ctx, [[21, 21], [43, 43]], Math.min(1, writeT * 2), ink);
+            if (writeT > 0.5)
+              strokeProgress(ctx, [[43, 21], [21, 43]], (writeT - 0.5) * 2, ink);
+          }
+          ctx.restore();
+        }
+      } else {
+        drawMoon(
+          ctx,
+          reduced ? 0.35 : anim.phase,
+          reduced ? 0 : anim.angle,
+          anim.params.guide,
+          1,
+          ink
+        );
+      }
+    };
+
+    if (reduced) {
+      draw(performance.now());
+      const id = window.setInterval(() => draw(performance.now()), 500);
+      return () => window.clearInterval(id);
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        anim.visible = entries[0]?.isIntersecting ?? true;
+      },
+      { rootMargin: "64px" }
+    );
+    observer.observe(canvas);
+    const unsubscribe = subscribe(draw);
+    return () => {
+      observer.disconnect();
+      unsubscribe();
+    };
+  }, [size]);
+
+  return (
+    <span
+      className={cn("inline-flex flex-none items-center justify-center", className)}
+      style={{ width: size, height: size }}
+      role="status"
+      aria-label={label}
+      data-moon-state={state}
+    >
+      <canvas
+        ref={canvasRef}
+        style={{ width: size, height: size }}
+        aria-hidden="true"
+      />
+    </span>
+  );
+}

@@ -1,70 +1,32 @@
-import type { CSSProperties } from "react";
+import { MoonLoader, type MoonLoaderState } from "./MoonLoader";
 import { cn } from "@/lib/utils";
-import "./MoonSpinner.css";
 
-const MOON_FRAMES = ["🌑", "🌒", "🌓", "🌔", "🌕", "🌖", "🌗", "🌘"] as const;
-const MOON_FRAME_MS = 120;
-const MOON_FAST_FRAME_MS = 60;
-// 一轮动画 = 每帧停留时长 × 帧数，作为 CSS 变量下发给 global.css，
-// 增删帧或调整帧时长时不需要再同步修改样式表里的 animation-duration。
-const MOON_DURATION_MS = MOON_FRAMES.length * MOON_FRAME_MS;
-const MOON_FAST_DURATION_MS = MOON_FRAMES.length * MOON_FAST_FRAME_MS;
-
-type MoonSpinnerStyle = CSSProperties & {
-  "--moon-duration": string;
-  "--moon-duration-fast": string;
-};
-
-type MoonFrameStyle = CSSProperties & {
-  "--moon-frame-delay": string;
-  "--moon-frame-fast-delay": string;
-};
-
-type MoonSpinnerProps = {
-  size?: "sm" | "md" | "lg";
-  fast?: boolean;
-  label: string;
-  className?: string;
-};
+/**
+ * MoonSpinner 等待图标（王个人印记）：2026-12-28 王拍板由月相 emoji
+ * 升级为 Moon canvas 明暗界线球体，只换等待位本体，AnimatedOrb 不动。
+ * 默认 waiting 呼吸；fast 时 working 快转。
+ */
+const SIZES = { sm: 14, md: 18, lg: 24 } as const;
 
 export function MoonSpinner({
   size = "md",
   fast = false,
+  state,
   label,
   className,
-}: MoonSpinnerProps) {
+}: {
+  size?: "sm" | "md" | "lg";
+  fast?: boolean;
+  state?: MoonLoaderState;
+  label: string;
+  className?: string;
+}) {
   return (
-    <span
-      className={cn(
-        "ui-moon",
-        `ui-moon--${size}`,
-        fast && "ui-moon--fast",
-        className
-      )}
-      style={
-        {
-          "--moon-duration": `${MOON_DURATION_MS}ms`,
-          "--moon-duration-fast": `${MOON_FAST_DURATION_MS}ms`,
-        } as MoonSpinnerStyle
-      }
-      aria-label={label}
-      role="img"
-    >
-      {MOON_FRAMES.map((frame, index) => (
-        <span
-          key={frame}
-          className="ui-moon__frame"
-          style={
-            {
-              "--moon-frame-delay": `${index * MOON_FRAME_MS}ms`,
-              "--moon-frame-fast-delay": `${index * MOON_FAST_FRAME_MS}ms`,
-            } as MoonFrameStyle
-          }
-          aria-hidden
-        >
-          {frame}
-        </span>
-      ))}
-    </span>
+    <MoonLoader
+      state={state ?? (fast ? "working" : "waiting")}
+      size={SIZES[size]}
+      label={label}
+      className={cn("ui-moon", `ui-moon--${size}`, className)}
+    />
   );
 }
