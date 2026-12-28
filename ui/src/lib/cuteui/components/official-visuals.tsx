@@ -95,7 +95,7 @@ const ImageGallery = defineComponent({
                 right: 16,
                 border: 'none',
                 background: 'rgba(255,255,255,0.16)',
-                color: '#fff',
+                color: 'var(--apple-on-accent)',
                 borderRadius: 999,
                 width: 36,
                 height: 36,
@@ -112,7 +112,7 @@ const ImageGallery = defineComponent({
               style={{ maxWidth: '92vw', maxHeight: '80vh', borderRadius: 12 }}
             />
             {current.details ? (
-              <div style={{ color: '#fff', fontSize: 13 }}>{current.details}</div>
+              <div style={{ color: 'var(--apple-on-accent)', fontSize: 13 }}>{current.details}</div>
             ) : null}
           </div>
         ) : null}
@@ -220,14 +220,14 @@ const RadarChart = defineComponent({
 });
 
 const ICON_VARIANT_COLORS: Record<string, { bg: string; fg: string }> = {
-  neutral: { bg: 'var(--iui-surface-2, #f5f5f7)', fg: 'var(--iui-ink, #1d1d1f)' },
-  info: { bg: 'rgba(0,113,227,0.12)', fg: '#0071e3' },
-  success: { bg: 'rgba(52,199,89,0.14)', fg: '#248a3d' },
-  warning: { bg: 'rgba(255,149,0,0.16)', fg: '#b25f00' },
-  danger: { bg: 'rgba(255,59,48,0.12)', fg: '#d70015' },
-  inverted: { bg: 'var(--iui-ink, #1d1d1f)', fg: '#fff' },
-  filled: { bg: '#0071e3', fg: '#fff' },
-  soft: { bg: 'rgba(0,113,227,0.08)', fg: '#0071e3' },
+  neutral: { bg: 'var(--apple-bg-grouped)', fg: 'var(--iui-ink)' },
+  info: { bg: 'var(--iui-info-soft)', fg: 'var(--iui-info)' },
+  success: { bg: 'var(--iui-success-soft)', fg: 'var(--apple-success-text)' },
+  warning: { bg: 'var(--iui-warning-soft)', fg: 'var(--iui-warning)' },
+  danger: { bg: 'var(--iui-danger-soft)', fg: 'var(--iui-danger)' },
+  inverted: { bg: 'var(--iui-ink)', fg: 'var(--iui-on-ink)' },
+  filled: { bg: 'var(--iui-info)', fg: 'var(--apple-on-accent)' },
+  soft: { bg: 'var(--iui-info-soft)', fg: 'var(--iui-info)' },
 };
 
 const ICON_SIZES: Record<string, number> = {
@@ -289,7 +289,7 @@ export const ImageText = defineComponent({
           <figcaption style={{ marginTop: 8 }}>
             <div style={{ fontWeight: props.bold ? 700 : 600, fontSize: 15 }}>{props.title}</div>
             {props.subtitle ? (
-              <div style={{ color: 'var(--iui-ink-2, #6e6e73)', fontSize: 12.5 }}>
+              <div style={{ color: 'var(--apple-label-2)', fontSize: 12.5 }}>
                 {props.subtitle}
               </div>
             ) : null}
@@ -343,7 +343,7 @@ export const ImageText = defineComponent({
         <span style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
           <span style={{ fontWeight: props.bold ? 700 : 600, fontSize: 14 }}>{props.title}</span>
           {props.subtitle ? (
-            <span style={{ color: 'var(--iui-ink-2, #6e6e73)', fontSize: 12.5 }}>
+            <span style={{ color: 'var(--apple-label-2)', fontSize: 12.5 }}>
               {props.subtitle}
             </span>
           ) : null}

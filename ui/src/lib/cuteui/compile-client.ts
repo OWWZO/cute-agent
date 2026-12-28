@@ -221,6 +221,8 @@ export class CompileScheduler {
 
 export interface WorkerCompileTransport {
   transport: CompileTransport;
+  /** 空闲时提前创建编译 Worker，首块不用等 Worker 冷启动。 */
+  prewarm: () => void;
   dispose: () => void;
 }
 
@@ -339,6 +341,9 @@ export function createWorkerTransport(
   };
 
   return {
+    prewarm: () => {
+      if (!disposed && !workerFailed) ensureWorker();
+    },
     transport: (blockId, source, final) => {
       if (disposed) {
         return Promise.reject(new Error('编译服务已关闭'));
@@ -386,13 +391,21 @@ export function createWorkerTransport(
 }
 
 let sharedScheduler: CompileScheduler | null = null;
+let sharedTransport: WorkerCompileTransport | null = null;
 
-/** 首次出现 cute-ui 块后才创建 Worker；全页共用一个编译调度器。 */
+/** 全页共用一个编译调度器与编译 Worker。 */
 export function getSharedCompileScheduler(): CompileScheduler {
   if (!sharedScheduler) {
+    sharedTransport = createWorkerTransport();
     sharedScheduler = new CompileScheduler({
-      transport: createWorkerTransport().transport,
+      transport: sharedTransport.transport,
     });
   }
   return sharedScheduler;
+}
+
+/** 空闲预热：提前把共享编译 Worker 建好，首块编译不冷启动。 */
+export function prewarmSharedCompileWorker(): void {
+  getSharedCompileScheduler();
+  sharedTransport?.prewarm();
 }

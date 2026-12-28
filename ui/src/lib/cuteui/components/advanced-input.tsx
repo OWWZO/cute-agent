@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -20,13 +20,6 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { EditorContent, useEditor } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
-import { basicSetup } from 'codemirror';
-import { json } from '@codemirror/lang-json';
-import { javascript } from '@codemirror/lang-javascript';
-import { EditorState } from '@codemirror/state';
-import { EditorView } from '@codemirror/view';
 import {
   GripVertical,
   Star,
@@ -260,70 +253,15 @@ const FileUpload = defineComponent({
   component: (view) => <FileUploadView {...view} />,
 });
 
-function CodeEditorView({
-  props,
-  on,
-}: ComponentView<{
-  value?: string;
-  language?: 'javascript' | 'typescript' | 'json' | 'text';
-  readOnly?: boolean;
-  height?: number;
-}>) {
-  const host = useRef<HTMLDivElement>(null);
-  const view = useRef<EditorView | null>(null);
-  const syncing = useRef(false);
-  const onRef = useRef(on);
-  onRef.current = on;
-  const height = Math.min(720, Math.max(160, props.height ?? 260));
-  const language = props.language ?? 'text';
-
-  useEffect(() => {
-    if (!host.current) return undefined;
-    const extension =
-      language === 'json'
-        ? json()
-        : language === 'javascript' || language === 'typescript'
-          ? javascript({ typescript: language === 'typescript', jsx: true })
-          : [];
-    const editor = new EditorView({
-      state: EditorState.create({
-        doc: props.value ?? '',
-        extensions: [
-          basicSetup,
-          extension,
-          EditorView.editable.of(props.readOnly !== true),
-          EditorView.updateListener.of((update) => {
-            if (update.docChanged && !syncing.current) {
-              onRef.current('onChange', { value: update.state.doc.toString() });
-            }
-          }),
-        ],
-      }),
-      parent: host.current,
-    });
-    view.current = editor;
-    return () => {
-      editor.destroy();
-      view.current = null;
-    };
-  }, [language, props.readOnly]);
-
-  useEffect(() => {
-    const editor = view.current;
-    const value = props.value ?? '';
-    if (!editor || editor.state.doc.toString() === value) return;
-    syncing.current = true;
-    try {
-      editor.dispatch({
-        changes: { from: 0, to: editor.state.doc.length, insert: value },
-      });
-    } finally {
-      syncing.current = false;
-    }
-  }, [props.value]);
-
-  return <div ref={host} className="cute-code-editor" style={{ height }} />;
-}
+// 编辑器引擎（CodeMirror/TipTap 合计约 900KB）组件级懒加载：
+// 注册表只登记签名，真正渲染 CodeEditor/RichTextEditor 时才下载对应引擎，
+// 不再拖进对话首屏 chunk。占位只保留同高空容器，不放骨架屏。
+const CodeEditorView = lazy(() =>
+  import('./code-editor-view').then((m) => ({ default: m.CodeEditorView })),
+);
+const RichTextEditorView = lazy(() =>
+  import('./rich-text-editor-view').then((m) => ({ default: m.RichTextEditorView })),
+);
 
 const CodeEditor = defineComponent({
   name: 'CodeEditor',
@@ -336,41 +274,12 @@ const CodeEditor = defineComponent({
     height: z.number().optional(),
   }),
   events: ['onChange'],
-  component: (view) => <CodeEditorView {...view} />,
+  component: (view) => (
+    <Suspense fallback={<div className="cute-code-editor" style={{ height: Math.min(720, Math.max(160, view.props.height ?? 260)) }} />}>
+      <CodeEditorView {...view} />
+    </Suspense>
+  ),
 });
-
-function RichTextEditorView({
-  props,
-  on,
-}: ComponentView<{
-  value?: string;
-  readOnly?: boolean;
-  height?: number;
-}>) {
-  const onRef = useRef(on);
-  onRef.current = on;
-  const editor = useEditor({
-    extensions: [StarterKit],
-    content: props.value ?? '',
-    editable: props.readOnly !== true,
-    immediatelyRender: false,
-    onUpdate: ({ editor: current }) => onRef.current('onChange', { html: current.getHTML() }),
-  });
-  useEffect(() => {
-    if (!editor) return;
-    editor.setEditable(props.readOnly !== true);
-    const next = props.value ?? '';
-    if (editor.getHTML() !== next) {
-      editor.commands.setContent(next, { emitUpdate: false });
-    }
-  }, [editor, props.readOnly, props.value]);
-  const height = Math.min(720, Math.max(140, props.height ?? 220));
-  return (
-    <div className="cute-rich-editor" style={{ minHeight: height }}>
-      <EditorContent editor={editor} />
-    </div>
-  );
-}
 
 const RichTextEditor = defineComponent({
   name: 'RichTextEditor',
@@ -381,7 +290,11 @@ const RichTextEditor = defineComponent({
     height: z.number().optional(),
   }),
   events: ['onChange'],
-  component: (view) => <RichTextEditorView {...view} />,
+  component: (view) => (
+    <Suspense fallback={<div className="cute-rich-editor" style={{ minHeight: Math.min(720, Math.max(140, view.props.height ?? 220)) }} />}>
+      <RichTextEditorView {...view} />
+    </Suspense>
+  ),
 });
 
 type SortItem = { id: string; label: string; description?: string };

@@ -3,9 +3,9 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { ViewNode } from '@/lib/cuteui/protocol';
-import { ViewTree, collectViewDiagnostics } from './ViewTree';
+import { ViewTree, collectViewDiagnostics, structuralChildKeys } from './ViewTree';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -45,6 +45,26 @@ describe('ViewTree', () => {
     expect(html).toContain('你好');
     expect(html).toContain('点击');
     expect(html).toContain('<button');
+  });
+
+  it('streaming invalid-to-valid ImageGallery does not change hook count', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const partial: ViewNode = {
+      tag: 'Stack', props: {}, children: [
+        { tag: 'ImageGallery', props: { images: 'not-an-array' }, children: [] },
+      ],
+    };
+    const final: ViewNode = {
+      tag: 'Stack', props: {}, children: [
+        { tag: 'ImageGallery', props: { images: [{ src: 'https://example.com/a.png', alt: '图' }] }, children: [] },
+      ],
+    };
+    await act(async () => { root.render(<ViewTree node={partial} streaming />); });
+    await act(async () => { root.render(<ViewTree node={final} />); });
+    expect(container.querySelector('img')?.getAttribute('alt')).toBe('图');
+    await act(async () => { root.unmount(); });
   });
 
   it('falls back to a placeholder for unknown tags', () => {
@@ -135,7 +155,7 @@ describe('ViewTree', () => {
     expect(html).not.toContain('iui-col cute-node-enter');
   });
 
-  it('spreads a large batch across frames and flushes immediately on final', async () => {
+  it('renders all children at once while streaming, stagger capped', async () => {
     const container = document.createElement('div');
     const root = createRoot(container);
     const node: ViewNode = {
@@ -144,23 +164,72 @@ describe('ViewTree', () => {
         tag: 'Text', props: {}, children: [String(index)],
       })),
     };
-    const frames: FrameRequestCallback[] = [];
-    vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback) => frames.push(fn));
-    vi.stubGlobal('cancelAnimationFrame', vi.fn());
-    try {
-      await act(async () => root.render(<ViewTree node={node} streaming />));
-      const first = container.querySelector('p');
-      expect(container.querySelectorAll('p')).toHaveLength(6);
-      await act(async () => frames.shift()!(16));
-      expect(container.querySelectorAll('p').length).toBeGreaterThan(6);
-      expect(container.querySelectorAll('p').length).toBeLessThan(40);
-      await act(async () => root.render(<ViewTree node={node} />));
-      expect(container.querySelectorAll('p')).toHaveLength(40);
-      expect(container.querySelector('p')).toBe(first);
-    } finally {
-      await act(async () => root.unmount());
-      vi.unstubAllGlobals();
-    }
+    await act(async () => root.render(<ViewTree node={node} streaming />));
+    // 不再先砍 6 个再按帧补齐：一次全长出来，靠错峰动画分先后。
+    expect(container.querySelectorAll('p')).toHaveLength(40);
+    const indexes = [...container.querySelectorAll('p')].map((el) =>
+      Number(el.style.getPropertyValue('--cute-enter-index')),
+    );
+    expect(Math.max(...indexes)).toBeLessThanOrEqual(8);
+    await act(async () => root.unmount());
+  });
+
+  it('structural keys are stable across partial/final and sibling insertion', () => {
+    const partial: Array<ViewNode | string> = [
+      { tag: 'Card', props: {}, children: [] },
+      { tag: 'Text', props: {}, children: ['a'] },
+    ];
+    const final: Array<ViewNode | string> = [
+      { tag: 'Heading', props: {}, children: ['t'] },
+      { tag: 'Card', props: {}, children: [] },
+      { tag: 'Text', props: {}, children: ['a'] },
+      { tag: 'Text', props: {}, children: ['b'], key: 'mine' },
+    ];
+    const partialKeys = structuralChildKeys(partial, 'r/Stack#0');
+    const finalKeys = structuralChildKeys(final, 'r/Stack#0');
+    // 插入不同标签的兄弟不让已有节点错位；模型自写 key 优先保留。
+    expect(finalKeys[1]).toBe(partialKeys[0]);
+    expect(finalKeys[2]).toBe(partialKeys[1]);
+    expect(finalKeys[3]).toContain('k:mine');
+  });
+
+  it('only new nodes get a fresh enter index; old DOM is not remounted', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const frame = (children: ViewNode[]): ViewNode => ({
+      tag: 'Stack', props: {}, children,
+    });
+    const text = (value: string): ViewNode => ({
+      tag: 'Text', props: {}, children: [value],
+    });
+    await act(async () => root.render(<ViewTree node={frame([text('A')])} streaming />));
+    const first = container.querySelector('p');
+    const firstIndex = first?.style.getPropertyValue('--cute-enter-index');
+    // 整树替换（新对象、同结构）+ 追加新节点：旧节点 DOM 与错峰序号都不变。
+    await act(async () =>
+      root.render(<ViewTree node={frame([text('A'), text('B')])} streaming />),
+    );
+    const paragraphs = container.querySelectorAll('p');
+    expect(paragraphs).toHaveLength(2);
+    expect(paragraphs[0]).toBe(first);
+    expect(paragraphs[0].style.getPropertyValue('--cute-enter-index')).toBe(firstIndex);
+    expect(paragraphs[1].className).toContain('cute-node-enter');
+    // 在前面插入不同标签兄弟，已有 Text 不重挂。
+    await act(async () =>
+      root.render(
+        <ViewTree
+          node={frame([
+            { tag: 'Heading', props: {}, children: ['标题'] },
+            text('A'),
+            text('B'),
+          ])}
+          streaming
+        />,
+      ),
+    );
+    expect(container.querySelectorAll('p')[0]).toBe(first);
+    await act(async () => root.unmount());
   });
 
   it('keeps existing DOM nodes when a new sibling streams in', async () => {

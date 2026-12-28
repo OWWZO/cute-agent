@@ -11,6 +11,8 @@
 .liquid-glass-scope {
   /* ---- 源项目 :root token（amber 主色 + 玻璃质感），仅本作用域生效 ---- */
   --destructive-foreground: oklch(1 0 0);
+  /* 玻璃卡浅色底，暗色下文字 token 不跟随变白，避免白字压浅渐变不可读。 */
+  --card-foreground: oklch(0.21 0.006 285.885);
 
   /* radius ladder comes from global --radius-* (Apple shape layer) */
 

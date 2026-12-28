@@ -22,7 +22,7 @@ superseded_by:
 
 - `AgentStatePaths`
 - `WorkspaceReadStateStore` / read-state sidecar
-- `OpenUiCatalogLoadStateStore` / OpenUI catalog load-state sidecar
+- `CuteUiCatalogLoadStateStore` / cuteui catalog load-state sidecar
 - `SkillViewLoadStateStore` / skill-view load-state sidecar
 - 轮首 hydrate 与轮末 persist。
 
@@ -33,7 +33,7 @@ superseded_by:
 - 主要代码入口：
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/state/AgentStatePaths.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceReadStateStore.java`
-  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/openui/OpenUiCatalogLoadStateStore.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/cuteui/CuteUiCatalogLoadStateStore.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/state/SkillViewLoadStateStore.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/service/execute/support/PrepareAgentContextAssembly.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/service/execute/support/ReactTurnCloseSupport.java`

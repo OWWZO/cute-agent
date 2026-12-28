@@ -437,7 +437,8 @@ function Block() {
         await Promise.resolve();
       });
     }
-    expect(container.textContent).toContain('正在自动修复');
+    expect(container.textContent).not.toContain('正在自动修复');
+    expect(container.textContent).not.toContain('界面诊断');
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(MAX_CUTEUI_REPAIR_BUDGET_MS + 1);
@@ -622,7 +623,9 @@ function Block() {
         expect.stringMatching(/^[0-9a-f]{64}$/),
         expect.any(AbortSignal),
       );
-      expect(container.querySelector('[data-cute-error="message"]')).not.toBeNull();
+      // 等待修复期间不暴露出错：没有错误卡、没有诊断文案。
+      expect(container.querySelector('[data-cute-error="message"]')).toBeNull();
+      expect(container.textContent).not.toContain('自动修复');
     });
     expect(repairCuteUiSource).not.toHaveBeenCalled();
 
@@ -732,10 +735,12 @@ function Block() {
         />,
       );
     });
-    await waitFor(() => {
-      expect(container.textContent).toContain('正在准备界面');
-      expect(container.textContent).not.toContain('界面暂时无法显示');
+    // 无骨架占位：流式未闭合时不显示「正在准备界面」，也不闪终态错误。
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
     });
+    expect(container.textContent).not.toContain('正在准备界面');
+    expect(container.textContent).not.toContain('界面暂时无法显示');
     expect(repairCuteUiSource).not.toHaveBeenCalled();
 
     await act(async () => {
@@ -749,7 +754,8 @@ function Block() {
     });
     await waitFor(() => {
       expect(container.querySelector('[data-cute-error="message"]')).not.toBeNull();
-      expect(container.textContent).toContain('自动修复未启用');
+      expect(container.textContent).toContain('界面暂时无法显示');
+      expect(container.textContent).not.toContain('自动修复未启用');
     });
 
     await act(async () => root.unmount());
@@ -888,7 +894,7 @@ function Block() { return <Text>上一版仍然显示</Text>; }
     await act(async () => root.unmount());
   });
 
-  it('shows an explicit failure when backend repair is disabled', async () => {
+  it('hides repair details and shows a clean failure when backend repair is disabled', async () => {
     repairCuteUiSource.mockResolvedValue({ status: 'disabled', blocks: [] });
     const container = document.createElement('div');
     document.body.appendChild(container);
@@ -911,7 +917,9 @@ function Block() {
       );
     });
     await waitFor(() => {
-      expect(container.textContent).toContain('自动修复未启用');
+      expect(container.textContent).toContain('界面暂时无法显示');
+      expect(container.textContent).not.toContain('自动修复');
+      expect(container.textContent).not.toContain('诊断');
       expect(container.querySelector('[data-cute-error="message"]')).not.toBeNull();
     });
     expect(repairCuteUiSource).toHaveBeenCalled();
@@ -919,7 +927,7 @@ function Block() {
     await act(async () => root.unmount());
   });
 
-  it('shows budget exhaustion after two unsuccessful repair attempts', async () => {
+  it('hides budget exhaustion after two unsuccessful repair attempts', async () => {
     repairCuteUiSource.mockResolvedValue({ status: 'intent_empty', blocks: [] });
     const container = document.createElement('div');
     document.body.appendChild(container);
@@ -942,7 +950,8 @@ function Block() {
       );
     });
     await waitFor(() => {
-      expect(container.textContent).toContain('修复预算已耗尽');
+      expect(container.textContent).toContain('界面暂时无法显示');
+      expect(container.textContent).not.toContain('修复预算');
     });
     expect(repairCuteUiSource).toHaveBeenCalledTimes(2);
 

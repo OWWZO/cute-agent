@@ -18,7 +18,6 @@ import {
   type CuteUiRepairDiagnostic,
 } from '@/services/cuteUiRepair';
 import { CuteUiBlock } from './CuteUiBlock';
-import { CuteUiPending } from './CuteUiPending';
 import { MessageRuntime } from '@/lib/cuteui/runtime/message-runtime';
 import { getSharedRuntimePool } from '@/lib/cuteui/runtime/shared-pool';
 import {
@@ -31,6 +30,11 @@ export type CuteUiMarkdownProps = AssistantMarkdownProps & {
   /** 修复意图的稳定身份；实时生成与历史回放都使用 runId/requestId。 */
   repairId?: string;
 };
+
+// 自动修复与诊断只进控制台供开发排查，绝不暴露给用户（王 2026-12-28）。
+function logRepair(message: string) {
+  console.warn(`[cuteui] ${message}`);
+}
 
 function scopedBlockId(identity: string, blockId: string): string {
   if (!identity) return blockId;
@@ -160,8 +164,8 @@ function SourceBlock({
   const savedPatchRef = useRef<string | null>(null);
   const [validatedHash, setValidatedHash] = useState<string | null>(null);
   const [repairing, setRepairing] = useState(false);
-  // 自动修复的终局失败原因（未启用/请求失败/预算耗尽）；失败必须显式呈现，不能被吞。
-  const [repairFailure, setRepairFailure] = useState<string | null>(null);
+  // 修复终局失败只记布尔：降级卡等修复定局才出现，原因只进控制台。
+  const [repairFailed, setRepairFailed] = useState(false);
   const [checked, setChecked] = useState(false);
   const [finalCheckedFor, setFinalCheckedFor] = useState<string | null>(null);
   const [replayCheckedFor, setReplayCheckedFor] = useState<string | null>(null);
@@ -170,6 +174,10 @@ function SourceBlock({
   const workingCode = patched?.base === code ? patched.source : code;
   const repairIdentity = repairId || messageId;
   const workingCodeHash = fnv1a(workingCode);
+  const failRepair = (message: string) => {
+    logRepair(message);
+    setRepairFailed(true);
+  };
   const currentCompiled = compiled?.sourceHash === workingCodeHash;
   const combinedDiagnostics = useMemo(
     () => [
@@ -212,8 +220,8 @@ function SourceBlock({
     if (!final) return;
     repairCountRef.current = 0;
     attemptedRepairsRef.current.clear();
-    setRepairFailure(null);
     setPatched(null);
+    setRepairFailed(false);
     savedPatchRef.current = null;
     setValidatedHash(null);
     setReplayCheckedFor(null);
@@ -276,16 +284,16 @@ function SourceBlock({
   }, [blockId, workingCode, final, scheduler]);
 
   useEffect(() => {
-    if (!final || finalCheckedFor !== workingCode) return;
+    if (!final || finalCheckedFor !== workingCode || repairFailed) return;
     const combined = combinedDiagnostics;
     if (combined.length === 0) return;
     if (combined.some((diagnostic) => diagnostic.errorType === 'infrastructure')) {
-      setRepairFailure('界面编译服务不可用，自动修复不处理这类问题');
+      failRepair('界面编译服务不可用，自动修复不处理这类问题');
       return;
     }
     if (needsReplayCheck) return;
     if (repairCountRef.current >= 2) {
-      setRepairFailure('自动修复已尝试 2 次仍未成功，修复预算已耗尽');
+      failRepair('自动修复已尝试 2 次仍未成功，修复预算已耗尽');
       return;
     }
     const repairKey = `${fnv1a(workingCode)}:${combined
@@ -303,7 +311,6 @@ function SourceBlock({
     }, MAX_CUTEUI_REPAIR_BUDGET_MS);
     setRepairing(true);
     let active = true;
-    setRepairFailure(null);
     const run = async () => {
       let feedback: string | undefined;
       while (repairCountRef.current < 2 && !controller.signal.aborted) {
@@ -314,18 +321,18 @@ function SourceBlock({
         });
         if (controller.signal.aborted) {
           if (budgetExceeded) {
-            setRepairFailure(
+            failRepair(
               `自动修复超过 ${Math.round(MAX_CUTEUI_REPAIR_BUDGET_MS / 1000)} 秒预算，已停止修复`,
             );
           }
           return;
         }
         if (response.status === 'disabled') {
-          setRepairFailure('自动修复未启用（后端 cuteui repair 开关关闭），界面未能自动修复');
+          failRepair('自动修复未启用（后端 cuteui repair 开关关闭），界面未能自动修复');
           return;
         }
         if (response.status === 'error') {
-          setRepairFailure(
+          failRepair(
             `自动修复请求失败${response.message ? `：${response.message}` : ''}`,
           );
           return;
@@ -338,8 +345,7 @@ function SourceBlock({
         if (applied.failures.length === 0 && applied.source !== workingCode) {
           setDiagnostics([]);
           setRuntimeDiagnostics([]);
-          setRepairFailure(null);
-          const previousBlocks = patched?.base === code ? patched.blocks ?? [] : [];
+                const previousBlocks = patched?.base === code ? patched.blocks ?? [] : [];
           setPatched({
             base: code,
             source: applied.source,
@@ -354,13 +360,19 @@ function SourceBlock({
           : '补丁没有改变源码';
       }
       if (!controller.signal.aborted) {
-        setRepairFailure(
+        failRepair(
           `自动修复已尝试 ${repairCountRef.current} 次仍未成功，修复预算已耗尽${feedback ? `（${feedback}）` : ''}`,
         );
       }
     };
     void run()
-      .catch(() => undefined)
+      .catch(() => {
+        if (budgetExceeded) {
+          failRepair(
+            `自动修复超过 ${Math.round(MAX_CUTEUI_REPAIR_BUDGET_MS / 1000)} 秒预算，已停止修复`,
+          );
+        }
+      })
       .finally(() => {
         window.clearTimeout(budgetTimer);
         if (active) setRepairing(false);
@@ -381,6 +393,7 @@ function SourceBlock({
     finalCheckedFor,
     needsReplayCheck,
     patched,
+    repairFailed,
     workingCode,
   ]);
 
@@ -425,34 +438,18 @@ function SourceBlock({
           onDiagnostics={setRuntimeDiagnostics}
           onValidated={setValidatedHash}
         />
-        {final && diagnostics.length > 0 ? (
-          <details className="mt-1 px-1 text-xs text-chat-text-soft">
-            <summary className="cursor-pointer select-none">编译诊断</summary>
-            <div className="mt-1 whitespace-pre-wrap">
-              {diagnostics.map((diagnostic) => diagnostic.message).join('\n')}
-            </div>
-          </details>
-        ) : null}
-        {final && (repairing || repairFailure) ? (
-          <div
-            className="my-2 text-xs text-warning"
-            role="status"
-            data-cute-repair-status={repairing ? 'repairing' : 'failed'}
-          >
-            {repairing ? '界面有问题，正在自动修复…' : repairFailure}
-          </div>
-        ) : null}
       </>
     );
   }
 
-  if (!final) return <CuteUiPending />;
+  // 流式还没编译出可渲染产物就什么都不显示，不放骨架占位。
+  if (!final) return null;
 
-  if (!checked) return <CuteUiPending />;
+  if (!checked) return null;
 
   if (diagnostics.length === 0) {
     // 已定版却没有编译产物也没有诊断（空围栏、调度被丢弃等）是确定失败，
-    // 不能永远停在「正在准备界面…」把失败吞掉。
+    // 不能什么都不显示把失败吞掉。
     if (final && !repairing) {
       return (
         <div
@@ -461,36 +458,23 @@ function SourceBlock({
           data-cute-error="empty"
         >
           <div className="text-ui-sm text-warning">
-            {repairFailure ?? '界面暂时无法显示：没有生成可渲染的界面代码'}
+            界面暂时无法显示
           </div>
         </div>
       );
     }
-    return (
-      <div className="my-3 text-xs text-chat-text-soft" aria-live="polite">
-        {repairing ? '界面有问题，正在自动修复…' : '正在准备界面…'}
-      </div>
-    );
+    // 修复中什么都不显示，界面长出来或终态降级卡出现为止。
+    return null;
   }
 
+  if (repairing || !repairFailed) return null;
   return (
     <div
       className="my-3 rounded-lg border border-warning-bd bg-warning-soft p-3"
       role="alert"
       data-cute-error="message"
     >
-      <div className="text-ui-sm text-warning">
-        {repairing
-          ? '界面有问题，正在自动修复…'
-          : (repairFailure ?? '界面暂时无法显示')}
-      </div>
-      <details className="mt-2 text-xs text-chat-text-soft">
-        <summary className="cursor-pointer select-none">查看诊断与原始代码</summary>
-        <div className="mt-2 whitespace-pre-wrap">{diagnostics[0].message}</div>
-        <pre className="mt-2 overflow-auto whitespace-pre-wrap break-words font-mono leading-relaxed">
-          {code}
-        </pre>
-      </details>
+      <div className="text-ui-sm text-warning">界面暂时无法显示</div>
     </div>
   );
 }

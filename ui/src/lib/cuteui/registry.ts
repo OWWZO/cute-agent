@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, cloneElement, isValidElement, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { z, type ZodType } from 'zod/v4';
 
 /** 注册层传给组件实现的东西：校验后的 props、children、以及事件回发函数 */
@@ -11,6 +11,8 @@ export interface ComponentView<P> {
     payload?: unknown,
     source?: 'user' | 'synthetic',
   ) => void;
+  /** 入场动画错峰序号（宿主内部用）：有值时给根元素补 cute-node-enter。 */
+  enterIndex?: number;
 }
 
 export interface DefineComponentOptions<P extends Record<string, unknown>> {
@@ -58,7 +60,23 @@ export function defineComponent<P extends Record<string, unknown>>(
       : undefined,
     group: options.group,
     catalogProps: options.catalogProps,
-    component: (view) => options.component(view as ComponentView<P>),
+    component: (view) => {
+      const node = options.component(view as ComponentView<P>);
+      const enterIndex = (view as ComponentView<P>).enterIndex;
+      if (enterIndex === undefined || !isValidElement(node) || node.type === Fragment) {
+        return node;
+      }
+      const element = node as ReactElement<{ className?: string; style?: CSSProperties }>;
+      return cloneElement(element, {
+        className: element.props.className
+          ? `${element.props.className} cute-node-enter`
+          : 'cute-node-enter',
+        style: {
+          ...element.props.style,
+          '--cute-enter-index': String(enterIndex),
+        } as CSSProperties,
+      });
+    },
   };
 }
 
@@ -75,9 +93,48 @@ export type ValidateResult =
   | { ok: false; issues: string[] };
 
 /** 组件注册表：既是渲染时的查找表，也是提示词组件目录的唯一数据源。 */
+export const VALIDATE_CACHE_LIMIT = 512;
+
+/** props 的稳定序列化（键排序）；含函数/循环引用等不可序列化值时返回 null 跳过缓存。 */
+function stablePropsKey(value: unknown, depth = 0): string | null {
+  if (value === null || typeof value === 'number' || typeof value === 'boolean') {
+    return JSON.stringify(value);
+  }
+  if (typeof value === 'string') return JSON.stringify(value);
+  if (Array.isArray(value)) {
+    if (depth > 12) return null;
+    const parts: string[] = [];
+    for (const item of value) {
+      const part = stablePropsKey(item, depth + 1);
+      if (part === null) return null;
+      parts.push(part);
+    }
+    return `[${parts.join(',')}]`;
+  }
+  if (typeof value === 'object') {
+    if (depth > 12) return null;
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, item]) => item !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    const parts: string[] = [];
+    for (const [key, item] of entries) {
+      const part = stablePropsKey(item, depth + 1);
+      if (part === null) return null;
+      parts.push(`${JSON.stringify(key)}:${part}`);
+    }
+    return `{${parts.join(',')}}`;
+  }
+  return null;
+}
+
 export class ComponentRegistry {
   private components = new Map<string, RegisteredComponent>();
   private aliases = new Map<string, RegisteredComponent>();
+  /**
+   * 校验结果 LRU 缓存：流式每帧整树替换，未变化节点的 props 内容相同，
+   * 命中缓存就不用每帧对全树跑 Zod。有上限，防长会话泄漏。
+   */
+  private validateCache = new Map<string, ValidateResult>();
 
   register(component: RegisteredComponent): this {
     if (this.components.has(component.name)) {
@@ -147,17 +204,40 @@ export class ComponentRegistry {
     if (!component) {
       return { ok: false, issues: [`未知组件: ${name}`] };
     }
+    const propsKey = stablePropsKey(props);
+    const cacheKey = propsKey === null ? null : `${name}\0${propsKey}`;
+    if (cacheKey !== null) {
+      const hit = this.validateCache.get(cacheKey);
+      if (hit) {
+        // LRU：命中挪到队尾。
+        this.validateCache.delete(cacheKey);
+        this.validateCache.set(cacheKey, hit);
+        return hit;
+      }
+    }
     const normalized = component.normalizeProps ? component.normalizeProps(props) : props;
     const parsed = component.props.safeParse(normalized);
-    if (parsed.success) {
-      return { ok: true, value: parsed.data as Record<string, unknown> };
+    const result: ValidateResult = parsed.success
+      ? { ok: true, value: parsed.data as Record<string, unknown> }
+      : {
+          ok: false,
+          issues: parsed.error.issues.map(
+            (issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`,
+          ),
+        };
+    if (cacheKey !== null) {
+      this.validateCache.set(cacheKey, result);
+      while (this.validateCache.size > VALIDATE_CACHE_LIMIT) {
+        const oldest = this.validateCache.keys().next().value;
+        if (oldest === undefined) break;
+        this.validateCache.delete(oldest);
+      }
     }
-    return {
-      ok: false,
-      issues: parsed.error.issues.map(
-        (issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`,
-      ),
-    };
+    return result;
+  }
+
+  get validateCacheSize(): number {
+    return this.validateCache.size;
   }
 }
 

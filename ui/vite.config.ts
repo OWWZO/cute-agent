@@ -157,6 +157,28 @@ export default defineConfig(({ command, mode }) => {
       outDir: 'dist',
       sourcemap: false,
       minify: 'terser' as const,
+      rollupOptions: {
+        output: {
+          // 大依赖按功能域分包：只收已经整域懒加载、且内部没有更细
+          // 动态切分的域（图表/三维/地图），给它们稳定 chunk 名与
+          // 独立缓存。mermaid/Office/shiki 内部按图种/格式/语言动态
+          // 切分，整域 manualChunks 会把它们并成一个巨包（实测 shiki
+          // 11MB、Office 5MB），反而毁掉按需加载，故保持自然分包；
+          // React/Markdown/编辑器等静态域同理，强拆会让入口预载整域；
+          // react-pdf 依赖 React，强拆会把 React 提升进 PDF 包并被入口
+          // 预载（实测），故 PDF 保持自然分包（PdfViewer 已懒加载）。
+          // 路由本身已全部 React.lazy，编辑器组件改为组件级懒加载。
+          manualChunks(id: string) {
+            if (!id.includes('node_modules')) return undefined;
+            const has = (...names: string[]) =>
+              names.some((name) => id.includes(`/node_modules/${name}/`));
+            if (has('echarts', 'zrender')) return 'vendor-echarts';
+            if (has('three')) return 'vendor-three';
+            if (has('maplibre-gl')) return 'vendor-map';
+            return undefined;
+          },
+        },
+      },
     },
     worker: {
       // `@extend-ai/react-xlsx` 内部带 web worker 且 worker 入口自身有动态 import。

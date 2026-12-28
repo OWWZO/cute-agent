@@ -44,3 +44,17 @@ describe("isNewMessagePillHidden", () => {
     expect(isNewMessagePillHidden({ isAtBottom: false, suppressedBaseline: null })).toBe(false);
   });
 });
+
+import { resolveConversationResize } from "./conversation";
+
+describe("resolveConversationResize", () => {
+  it("生成期间弹簧平滑跟随，不再 instant 跳底", () => {
+    const resize = resolveConversationResize(false);
+    expect(resize).not.toBe("instant");
+    expect(resize).toMatchObject({ damping: 0.9, stiffness: 0.12 });
+  });
+
+  it("reduced-motion 时瞬时跟随", () => {
+    expect(resolveConversationResize(true)).toBe("instant");
+  });
+});

@@ -154,7 +154,7 @@ function VirtualTableView({
             <span key={column.key}>{column.label}</span>
           ))}
         </div>
-        <div className="cute-virtual-body" style={{ height: virtualizer.getTotalSize() }}>
+        <div className="cute-virtual-body" style={{ height: virtualizer.getTotalSize() + 12 }}>
           {virtualizer.getVirtualItems().map((item) => {
             const row = props.rows[item.index];
             return (

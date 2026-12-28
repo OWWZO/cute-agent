@@ -16,7 +16,7 @@ import {
 import { MessageRuntime } from '@/lib/cuteui/runtime/message-runtime';
 import { getSharedRuntimePool } from '@/lib/cuteui/runtime/shared-pool';
 import { ViewTree, collectViewDiagnostics } from './ViewTree';
-import { CuteUiPending } from './CuteUiPending';
+import { SmoothHeight } from './SmoothHeight';
 
 export interface CuteUiBlockProps {
   blockId: string;
@@ -90,7 +90,6 @@ export function CuteUiBlock({
   const [version, setVersion] = useState(0);
   const [strictHash, setStrictHash] = useState<string | null>(null);
   const [runtimeDiagnostics, setRuntimeDiagnostics] = useState<SandboxDiagnostic[]>([]);
-  const [actionDiagnostics, setActionDiagnostics] = useState<string[]>([]);
   const [queryState, setQueryState] = useState<{
     blockId: string;
     items: SandboxQueryRequest[];
@@ -139,7 +138,8 @@ export function CuteUiBlock({
   }, [blockId]);
 
   const validationDiagnostics = useMemo<SandboxDiagnostic[]>(() => {
-    if (!view) return [];
+    // 诊断只在终态用；流式每帧遍历整树校验纯属浪费主线程。
+    if (!view || !final) return [];
     return collectViewDiagnostics(view).map((item) => ({
       blockId,
       phase: 'validate' as const,
@@ -147,7 +147,7 @@ export function CuteUiBlock({
       message: item.message,
       sourceHash: strictHash ?? '',
     }));
-  }, [view, blockId, strictHash]);
+  }, [view, blockId, strictHash, final]);
 
   useEffect(() => {
     if (!final) return;
@@ -177,7 +177,7 @@ export function CuteUiBlock({
         const rejected = outcomes.flatMap((outcome) =>
           outcome.ok ? [] : [outcome.reason],
         );
-        if (rejected.length > 0) setActionDiagnostics(rejected);
+        if (rejected.length > 0) console.warn('[cuteui] 动作诊断', rejected);
       });
   }, [blockId, messageId, sessionId, sync]);
 
@@ -381,15 +381,16 @@ export function CuteUiBlock({
     : [];
 
   if (!view) {
-    if (final && strictHash === sourceHash && diagnosticMessages.length === 0) return null;
-    if (diagnosticMessages.length === 0 || !final) return <CuteUiPending />;
+    // 流式还没有可渲染节点就什么都不显示（月相在块外），不放骨架占位；
+    // 只有终态确定失败才出错误卡。
+    if (!final || diagnosticMessages.length === 0) return null;
     return (
       <div
         className="my-3 rounded-lg border border-warning-bd bg-warning-soft p-3 text-ui-sm text-warning"
         role="alert"
         data-cute-error="block"
       >
-        界面暂时无法显示：{diagnosticMessages[0]}
+        界面暂时无法显示
       </div>
     );
   }
@@ -402,17 +403,11 @@ export function CuteUiBlock({
       data-cute-id={blockId}
       data-cute-phase={rejected ? 'invalid' : final ? phase : 'preview'}
     >
-      <div className="contents" inert={rejected || (final && strictHash !== sourceHash)}>
-        <ViewTree node={view} onEvent={rejected ? undefined : handleEvent} streaming={preview} incomplete={incomplete} />
-      </div>
-      {final && [...diagnosticMessages, ...actionDiagnostics].length > 0 ? (
-        <details className="mt-2 px-1 text-xs text-chat-text-soft">
-          <summary className="cursor-pointer select-none">界面诊断</summary>
-          <div className="mt-1 whitespace-pre-wrap">
-            {[...diagnosticMessages, ...actionDiagnostics].join('\n')}
-          </div>
-        </details>
-      ) : null}
+      <SmoothHeight>
+        <div className="contents" inert={rejected || (final && strictHash !== sourceHash)}>
+          <ViewTree node={view} onEvent={rejected ? undefined : handleEvent} streaming={preview} incomplete={incomplete} />
+        </div>
+      </SmoothHeight>
     </div>
   );
 }

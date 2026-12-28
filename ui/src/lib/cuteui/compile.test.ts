@@ -42,14 +42,15 @@ describe('compileSource', () => {
     expect(outcome.diagnostics).toEqual([]);
   });
 
-  it('keeps the last closed subtree while an element is still being typed', () => {
+  it('streams the element being typed, including its half-written text', () => {
     const outcome = compileSource(
       'function Block() { return (<Stack><Card>x</Card><Button>正在输入',
     );
     expect(outcome.status).toBe('partial');
     expect(outcome.code).toContain('h(Stack');
     expect(outcome.code).toContain('h(Card');
-    expect(outcome.code).not.toContain('Button');
+    expect(outcome.code).toContain('h(Button');
+    expect(outcome.code).toContain('正在输入');
   });
 
   it('closes parent tags when the last child just finished', () => {
@@ -285,14 +286,14 @@ describe('truncation sample set', () => {
 });
 
 describe('CompileCache', () => {
-  it('reuses the transform result while only the incomplete tail keeps growing', () => {
+  it('re-transforms while the streamed text tail keeps growing', () => {
     const cache = new CompileCache();
     const first = cache.compile('b0', 'function Block() { return (<Stack><Card>x</Card><Button>Cl');
     const transformsAfterFirst = cache.transformCache.transforms;
     const second = cache.compile('b0', 'function Block() { return (<Stack><Card>x</Card><Button>Cli');
     expect(first.status).toBe('partial');
     expect(second.status).toBe('partial');
-    expect(cache.transformCache.transforms).toBe(transformsAfterFirst);
+    expect(cache.transformCache.transforms).toBeGreaterThan(transformsAfterFirst);
   });
 
   it('returns the same outcome for identical source without touching the cache', () => {
@@ -308,5 +309,86 @@ describe('CompileCache', () => {
     expect(cache.size).toBe(1);
     cache.drop('b0');
     expect(cache.size).toBe(0);
+  });
+});
+
+describe('compileSource 流式放宽补全', () => {
+  it('未闭合标签按已写 props 先渲染，写一半字符串截断显示', () => {
+    const outcome = compileSource(
+      'function Block() { return (<Stack><Card title="销售概',
+    );
+    expect(outcome.status).toBe('partial');
+    expect(outcome.code).toContain('h(Card');
+    expect(outcome.code).toContain('销售概');
+    expect(outcome.diagnostics).toHaveLength(0);
+  });
+
+  it('表达式 prop 写一半也先渲染', () => {
+    const outcome = compileSource(
+      'function Block() { return (<Stack><MetricCard title="收入" value={128',
+    );
+    expect(outcome.status).toBe('partial');
+    expect(outcome.code).toContain('h(MetricCard');
+    expect(outcome.code).toContain('128');
+  });
+
+  it('写一半的属性名丢弃，已写完的 props 保留', () => {
+    const outcome = compileSource(
+      'function Block() { return (<Stack><Card title="概览" subt',
+    );
+    expect(outcome.status).toBe('partial');
+    expect(outcome.code).toContain('概览');
+    expect(outcome.code).not.toContain('subt');
+  });
+
+  it('空表达式属性整条丢弃', () => {
+    const outcome = compileSource(
+      'function Block() { return (<Stack><Card title="概览" subtitle={',
+    );
+    expect(outcome.status).toBe('partial');
+    expect(outcome.code).toContain('概览');
+    expect(outcome.code).not.toContain('subtitle');
+  });
+
+  it('半截标签名不渲染未知组件', () => {
+    const outcome = compileSource(
+      'function Block() { return (<Stack><Card>x</Card><Ca',
+    );
+    expect(outcome.status).toBe('partial');
+    expect(outcome.code).toContain('h(Card');
+    expect(outcome.code).not.toMatch(/h\(Ca(?![a-z])/);
+  });
+
+  it('写一半的闭合标签保留元素与文本', () => {
+    const outcome = compileSource(
+      'function Block() { return (<Stack><Text>你好世界</Te',
+    );
+    expect(outcome.status).toBe('partial');
+    expect(outcome.code).toContain('你好世界');
+  });
+
+  it('对象 prop 写一半条目不补出未定义变量', () => {
+    const outcome = compileSource(
+      'function Block() { return (<Stack><Chart data={[{ label: "一", value: 3 }, { label: "二", value:',
+    );
+    expect(outcome.status).toBe('partial');
+    expect(outcome.code).toContain('h(Chart');
+  });
+
+  it('终态不放宽：截断在属性字符串里仍报错', () => {
+    const outcome = compileSource(
+      'function Block() { return (<Stack><Card title="销售概',
+      { final: true },
+    );
+    expect(outcome.status).toBe('error');
+    expect(outcome.diagnostics.length).toBeGreaterThan(0);
+  });
+
+  it('hook 调用写一半不凭空补实参', () => {
+    const outcome = compileSource(
+      'function Block() { const [n, setN] = useState(',
+    );
+    expect(outcome.status).not.toBe('partial');
+    expect(outcome.code ?? '').not.toContain('useState()');
   });
 });

@@ -83,11 +83,15 @@ const Card = defineComponent({
     padding: z.number().optional(),
     gap: z.number().optional(),
   }),
-  component: ({ props, children }) => (
-    <section className="iui-card" style={{ padding: props.padding, gap: props.gap }}>
-      {children}
-    </section>
-  ),
+  component: ({ props, children }) => {
+    const hasContent = Array.isArray(children) ? children.length > 0 : Boolean(children);
+    if (!hasContent) return null;
+    return (
+      <section className="iui-card" style={{ padding: props.padding, gap: props.gap }}>
+        {children}
+      </section>
+    );
+  },
 });
 
 const Text = defineComponent({
@@ -481,7 +485,7 @@ const MetricCard = defineComponent({
     const trend = props.trend ? (
       <span
         style={{
-          color: props.trend.direction === 'up' ? '#248a3d' : '#d70015',
+          color: props.trend.direction === 'up' ? 'var(--apple-success-text)' : 'var(--iui-danger)',
           fontSize: 12.5,
           fontWeight: 600,
         }}
@@ -498,7 +502,7 @@ const MetricCard = defineComponent({
           </span>
           {trend}
           {props.subtext ? (
-            <span style={{ color: 'var(--iui-ink-2, #6e6e73)', fontSize: 12.5 }}>
+            <span style={{ color: 'var(--apple-label-2)', fontSize: 12.5 }}>
               {props.subtext}
             </span>
           ) : null}
@@ -516,7 +520,7 @@ const MetricCard = defineComponent({
             {props.previousValue ? (
               <span
                 style={{
-                  color: 'var(--iui-ink-2, #6e6e73)',
+                  color: 'var(--apple-label-2)',
                   fontSize: 15,
                   textDecoration: 'line-through',
                 }}
@@ -527,7 +531,7 @@ const MetricCard = defineComponent({
             {trend}
           </span>
           {props.subtext ? (
-            <span style={{ color: 'var(--iui-ink-2, #6e6e73)', fontSize: 12.5 }}>
+            <span style={{ color: 'var(--apple-label-2)', fontSize: 12.5 }}>
               {props.subtext}
             </span>
           ) : null}
@@ -547,7 +551,11 @@ const MetricCard = defineComponent({
             {props.delta}%
           </div>
         )}
-        {trend}
+        {props.delta === undefined ||
+        !props.trend ||
+        Math.abs(props.delta) !== Math.abs(props.trend.value)
+          ? trend
+          : null}
         {props.subtext ? <div className="iui-caption">{props.subtext}</div> : null}
       </section>
     );

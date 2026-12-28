@@ -24,6 +24,12 @@ const FENCE_CLOSE = /^\s*`{3,}\s*$/;
  * 不再解析/修复/执行。普通 markdown 原样交给 MarkdownRenderer。
  */
 export function splitLegacyDslSegments(content: string): Segment[] {
+  // 快速路径：绝大多数正文没有历史 DSL 标记（两种标记都含 openui 字样），
+  // 直接整段返回，避免流式每帧 split 全文行数组再 join 回新字符串。
+  // 块级增量解析在 MarkdownRenderer 内（只重解析变化尾块）。
+  if (!/openui/i.test(content)) {
+    return content.trim() ? [{ type: 'markdown', text: content }] : [];
+  }
   const lines = content.split('\n');
   const segments: Segment[] = [];
   let markdown: string[] = [];
