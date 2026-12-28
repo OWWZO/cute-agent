@@ -6,7 +6,8 @@ import {
   firstVisibleRowIndex,
   firstVisibleVirtualRow,
   partitionResidentTail,
-  shouldGateSession,
+  frozenBottomScrollTop,
+  shouldConvergeSession,
   shouldPreserveScrollOnPrepend,
   stagedTailStartIndex,
   virtualRowOffset,
@@ -117,16 +118,18 @@ describe("staged tail rendering on session switch", () => {
   });
 });
 
-describe("session reveal gate", () => {
-  it("gates a fresh mount whose data arrived asynchronously", () => {
-    // 真实路径：投影未就绪时列表不挂载，轮次到达才全新挂载；
-    // 上次揭示的是别的会话（或从未揭示）必须门控，防可见编译长高。
-    expect(shouldGateSession(null, "b:rows", true)).toBe(true);
-    expect(shouldGateSession("a:rows", "b:rows", true)).toBe(true);
+describe("session switch convergence (freeze anchor)", () => {
+  it("engages for <=2-turn sessions where virtual items are empty", () => {
+    expect(shouldConvergeSession(null, "b:rows", 1)).toBe(true);
+    expect(shouldConvergeSession("a:rows", "b:rows", 2)).toBe(true);
+    expect(shouldConvergeSession("a:rows", "b:rows", 12)).toBe(true);
   });
-
-  it("does not gate same-session remount or empty list", () => {
-    expect(shouldGateSession("b:rows", "b:rows", true)).toBe(false);
-    expect(shouldGateSession("a:rows", "b:rows", false)).toBe(false);
+  it("does not converge same-session remount or empty session", () => {
+    expect(shouldConvergeSession("b:rows", "b:rows", 2)).toBe(false);
+    expect(shouldConvergeSession("a:rows", "b:rows", 0)).toBe(false);
+  });
+  it("freezes at first-frame bottom and lands at bottom", () => {
+    expect(frozenBottomScrollTop(3000, 800)).toBe(2200);
+    expect(frozenBottomScrollTop(500, 800)).toBe(0);
   });
 });

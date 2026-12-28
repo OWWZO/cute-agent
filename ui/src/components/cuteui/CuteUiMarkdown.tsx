@@ -470,12 +470,15 @@ function SourceBlock({
     !repairing;
 
   const heightKey = `${blockId}\0${workingCodeHash}`;
+  const reservedHeight =
+    blockHeightCache.get(heightKey, document.querySelector('[data-stick-to-bottom]')?.clientWidth ?? globalThis.innerWidth) ?? estimateCuteUiBlockHeight(workingCode);
   if (compiled && !finalCompileFailed) {
     return (
       <div
         data-cute-pending={validatedHash !== workingCodeHash ? "true" : undefined}
         ref={(element) => {
-          if (element) {
+          // 占位未就绪高度是估算/塌陷值，写回会污染真实高缓存。
+          if (element && !element.querySelector('[data-cute-pending]')) {
             rememberBlockHeight(heightKey, element.offsetHeight, element.offsetWidth);
           }
         }}
@@ -495,6 +498,7 @@ function SourceBlock({
           sessionId={sessionId}
           messageId={messageId}
           history={openedAsHistory && final}
+          reservedHeight={reservedHeight}
           onDiagnostics={setRuntimeDiagnostics}
           onValidated={setValidatedHash}
         />
@@ -504,8 +508,6 @@ function SourceBlock({
 
   // 历史/终态编译期间等高空白预留：无骨架、无文案，
   // 编译完成在原位淡入（.cute-ui-block 入场动画），版面不动。
-  const reservedHeight =
-    blockHeightCache.get(heightKey, document.querySelector('[data-stick-to-bottom]')?.clientWidth ?? globalThis.innerWidth) ?? estimateCuteUiBlockHeight(workingCode);
   const heightPlaceholder = final ? (
     <div
       aria-hidden="true"
@@ -516,7 +518,7 @@ function SourceBlock({
 
   // 流式还没编译出可渲染产物就什么都不显示，不放骨架占位；
   // 历史/终态则等高空白预留，避免编译完成时顶版面。
-  if (!final) return openedAsHistory ? <div aria-hidden="true" data-cute-pending="true" /> : null;
+  if (!final) return openedAsHistory ? <div aria-hidden="true" data-cute-height-reserve="true" data-cute-pending="true" style={{ height: reservedHeight }} /> : null;
 
   if (!checked) return heightPlaceholder;
 

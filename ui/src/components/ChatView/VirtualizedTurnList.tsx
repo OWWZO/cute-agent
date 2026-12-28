@@ -37,13 +37,22 @@ const STAGED_TAIL_ROWS = 4;
  */
 let lastRevealedSessionKey: string | null = null;
 
-/** 门控判定：未揭示过的新会话且已有轮次才隐藏收敛；同会话不门控。 */
-export function shouldGateSession(
+/**
+ * 收敛判定以总轮次（含常驻尾轮）为准：旧门控用 items.length>0，
+ * ≤2 轮会话虚拟行恒空、门控永不 engage，常驻尾轮界面可见编译
+ * 长高——实机 #2/#3 必闪真因。
+ */
+export function shouldConvergeSession(
   revealedSessionKey: string | null,
   sessionKey: string,
-  hasItems: boolean
+  totalCount: number
 ): boolean {
-  return hasItems && revealedSessionKey !== sessionKey;
+  return totalCount > 0 && revealedSessionKey !== sessionKey;
+}
+
+/** 冻结锚点：首帧按等高占位算出的底部位置，收敛期 scrollTop 钉死于此。 */
+export function frozenBottomScrollTop(scrollHeight: number, clientHeight: number): number {
+  return Math.max(0, scrollHeight - clientHeight);
 }
 
 /** 分片渲染时虚拟行的起始下标：只挂最后 STAGED_TAIL_ROWS 行。 */
@@ -279,6 +288,8 @@ export interface VirtualizedTurnListProps<T> {
    */
   preservePrependAnchor?: boolean;
   dataReady?: boolean;
+  /** 总轮次（含常驻尾轮）：收敛 engage 依据。 */
+  totalCount?: number;
 }
 
 /**
@@ -306,6 +317,7 @@ export function VirtualizedTurnList<T>({
   onReady,
   preservePrependAnchor = true,
   dataReady = true,
+  totalCount,
 }: VirtualizedTurnListProps<T>) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const reduceMotion = usePrefersReducedMotion();
@@ -433,10 +445,10 @@ export function VirtualizedTurnList<T>({
   const [revealedSessionKey, setRevealedSessionKey] = useState(
     lastRevealedSessionKey
   );
-  const gated = shouldGateSession(
+  const converging = shouldConvergeSession(
     revealedSessionKey,
     sessionKey,
-    items.length > 0
+    totalCount ?? items.length
   );
   const stagedRef = useRef(staged);
   stagedRef.current = staged;
@@ -445,20 +457,27 @@ export function VirtualizedTurnList<T>({
   // 已揭示会话记 ref：揭示后 gated 翻 false 不能触发 effect 清理，
   // 否则收敛期 instant 锚定在揭示瞬间就被取消（探针实测尾行被弹簧顶走）。
   const revealedRef = useRef(lastRevealedSessionKey);
-  const hasItems = items.length > 0;
+  const hasContent = (totalCount ?? items.length) > 0;
+  const totalCountRef = useRef(totalCount ?? items.length);
+  totalCountRef.current = totalCount ?? items.length;
   useEffect(() => {
-    if (revealedRef.current === sessionKey || itemsRef.current.length === 0) return;
+    if (revealedRef.current === sessionKey || totalCountRef.current === 0) return;
     window.dispatchEvent(new CustomEvent("cute:session-converging", { detail: true }));
     let cancelled = false;
     let raf = 0;
     let stableFrames = 0;
     let lastHeight = -1;
     let revealed = false;
+    let frozenScrollTop: number | null = null;
     const startedAt = performance.now();
     const finishConverging = () => {
       window.dispatchEvent(new CustomEvent("cute:session-converging", { detail: false }));
     };
-    const reveal = () => {
+    const anchorBottomOnce = () => {
+      const scroller = scrollElementRef.current;
+      if (scroller) scroller.scrollTop = frozenBottomScrollTop(scroller.scrollHeight, scroller.clientHeight);
+    };
+    const reveal = (anchor = true) => {
       if (revealed) return;
       revealed = true;
       revealedRef.current = sessionKey;
@@ -466,8 +485,9 @@ export function VirtualizedTurnList<T>({
       stableFrames = 0;
       lastHeight = -1;
       setRevealedSessionKey(sessionKey);
+      if (anchor) anchorBottomOnce();
     };
-    const timeout = setTimeout(reveal, 5000);
+    const timeout = setTimeout(() => reveal(true), 5000);
     // 编译串行且块间有空档：占位/总高稳定都可能只是空档。DOM 静默
     // 300ms 才算尾屏真收敛（探针实测块间空档达 267ms）。
     let lastMutationAt = performance.now();
@@ -481,7 +501,7 @@ export function VirtualizedTurnList<T>({
     const element = scrollElementRef.current;
     const onInteract = () => {
       // 用户接管滚动：立即揭示并结束收敛锚定，不与用户抢滚动位置。
-      reveal();
+      reveal(false);
       cancelled = true;
       finishConverging();
     };
@@ -491,9 +511,15 @@ export function VirtualizedTurnList<T>({
       if (cancelled) return;
       const scroller = scrollElementRef.current;
       const root = scrollRef.current;
-      if (scroller) {
-        const gap = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
-        if (gap > 2) scroller.scrollTop = scroller.scrollHeight;
+      if (scroller && !revealed) {
+        // 冻结锚底：首帧占位撑高后钉死 scrollTop，界面长高不追赶、
+        // 不顶走视口内上方回复；就绪后 reveal 一次性锚底。
+        if (frozenScrollTop === null) {
+          frozenScrollTop = frozenBottomScrollTop(scroller.scrollHeight, scroller.clientHeight);
+        }
+        if (Math.abs(scroller.scrollTop - frozenScrollTop) > 1) {
+          scroller.scrollTop = frozenScrollTop;
+        }
       }
       const placeholders = root?.querySelectorAll("[data-cute-height-reserve],[data-cute-pending]").length ?? 0;
       // 图片无高度预留、字体晚到都会在揭示后二次撑高：未就绪不算收敛。
@@ -505,24 +531,14 @@ export function VirtualizedTurnList<T>({
         document.fonts !== undefined &&
         document.fonts.status !== "loaded";
       const height = scroller?.scrollHeight ?? 0;
-      const atBottom = scroller
-        ? scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 2
-        : false;
       const settled =
         dataReadyRef.current && !stagedRef.current && placeholders === 0 && !pendingImages &&
-        !fontsPending && atBottom &&
-        height === lastHeight && height > 0;
+        !fontsPending && height === lastHeight && height > 0;
       stableFrames = settled ? stableFrames + 1 : 0;
       lastHeight = height;
       const elapsed = performance.now() - startedAt;
       const quietMs = performance.now() - lastMutationAt;
-      if (revealed && placeholders > 0 && elapsed < 2500) {
-        revealed = false;
-        revealedRef.current = null;
-        lastRevealedSessionKey = null;
-        stableFrames = 0;
-        setRevealedSessionKey(null);
-      } else if (!revealed && stableFrames >= 10 && elapsed >= 700 && quietMs >= 600) reveal();
+      if (!revealed && stableFrames >= 10 && elapsed >= 700 && quietMs >= 600) reveal(true);
       else if (
         revealed &&
         ((stableFrames >= 10 && quietMs >= 600) || elapsed >= 4000)
@@ -546,7 +562,7 @@ export function VirtualizedTurnList<T>({
     // hasItems 入依赖：数据晚于 sessionKey 到达（真实异步路径）
     // 时 effect 必须在轮次出现那一刻启动门控，否则永不 engage。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionKey, hasItems]);
+  }, [sessionKey, hasContent]);
 
   useLayoutEffect(() => {
     const header = headerSlotRef.current;
@@ -868,7 +884,7 @@ export function VirtualizedTurnList<T>({
   const virtualizable = scrollElement !== null;
 
   return (
-    <div ref={scrollRef} data-virtualized-turns="true" data-session-gated={gated || undefined} style={gated ? { visibility: "hidden" } : undefined}>
+    <div ref={scrollRef} data-virtualized-turns="true" data-session-converging={converging || undefined}>
       {headerSlot ? (
         <div ref={headerSlotRef} data-virtualized-header-slot="true">
           {headerSlot}

@@ -3025,6 +3025,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
           items={virtualTurns}
           sessionKey={sessionKey}
           dataReady={mainProjection.ready}
+          totalCount={transcriptTurns.length}
           getItemKey={getTurnKey}
           headerSlot={loadMoreSlot}
           onVirtualItemsChange={handleVirtualItemsChange}
