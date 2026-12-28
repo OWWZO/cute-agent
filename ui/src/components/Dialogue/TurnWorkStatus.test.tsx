@@ -1,6 +1,12 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import TurnWorkStatus from "./TurnWorkStatus";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
+  true;
 
 describe("TurnWorkStatus", () => {
   it("运行中显示黑白 MoonLoader 和工作时长，不带彩球胶囊与三圆点", () => {
@@ -176,6 +182,7 @@ describe("阶段文案驻留（问题 3）", () => {
       phase: "tools",
       headline: "正在运行 命令",
       doneTools: 1,
+      failedTools: 0,
       toolName: "Bash",
     });
     expect(
@@ -277,5 +284,93 @@ describe("工具名闪现驻留", () => {
     );
     expect(reply.state.displayed).toBe("生成回复中");
     expect(reply.flushAt).toBeNull();
+  });
+});
+
+describe("步骤失败闪 Error", () => {
+  it("resolveTurnStage 单独数 FAILED/ERROR 步数", () => {
+    const stage = resolveTurnStage({
+      rows: [
+        { kind: "toolCall", status: "SUCCESS", toolName: "Read" },
+        { kind: "toolCall", status: "FAILED", toolName: "Bash" },
+        { kind: "toolCall", status: "ERROR", toolName: "Grep" },
+        { kind: "reasoning", status: "RUNNING" },
+      ],
+    });
+    expect(stage.doneTools).toBe(3);
+    expect(stage.failedTools).toBe(2);
+    expect(stage.phase).toBe("thinking");
+  });
+
+  it("新增失败短暂切 error，900ms 后回当前阶段；首挂载已有失败不闪", () => {
+    // jsdom 无 IntersectionObserver/matchMedia，MoonLoader 挂载需要桩。
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+      }
+    );
+    if (typeof window.matchMedia !== "function") {
+      window.matchMedia = ((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+      })) as typeof window.matchMedia;
+    }
+    vi.useFakeTimers();
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const stage = (failedTools: number): TurnStage => ({
+      phase: "thinking",
+      headline: "思考中",
+      doneTools: failedTools,
+      failedTools,
+    });
+    const moonState = () =>
+      container
+        .querySelector("[data-moon-state]")
+        ?.getAttribute("data-moon-state");
+    try {
+      // 首挂载已有 1 步失败：不重播闪烁
+      act(() => {
+        root.render(
+          <TurnWorkStatus
+            stageInfo={stage(1)}
+            startedAt="2026-11-28T00:00:00.000Z"
+          />
+        );
+      });
+      expect(moonState()).toBe("thinking");
+
+      // 新增一步失败：切 error
+      act(() => {
+        root.render(
+          <TurnWorkStatus
+            stageInfo={stage(2)}
+            startedAt="2026-11-28T00:00:00.000Z"
+          />
+        );
+      });
+      expect(moonState()).toBe("error");
+
+      act(() => {
+        vi.advanceTimersByTime(899);
+      });
+      expect(moonState()).toBe("error");
+
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(moonState()).toBe("thinking");
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 });

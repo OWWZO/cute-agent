@@ -205,7 +205,9 @@ export function MoonLoader({
       };
       if (!reduced) {
         if (current === "waiting") {
-          anim.phase = 0.27 + 0.1 * Math.sin((now / 1000) * 1.7);
+          // Waiting 相位固定 0.27：明暗界线不再大幅盈亏摆动，
+          // 只靠下方亮度/guide 微呼吸（alpha 0.82–1.0）。
+          anim.phase = 0.27;
         } else {
           anim.phase = (anim.phase + anim.params.phaseRate * dt) % 1;
         }
@@ -235,8 +237,15 @@ export function MoonLoader({
           ctx.save();
           if (current === "error" && !reduced && writeT >= 1) {
             const t = (sinceState - WRITE_DELAY_MS - WRITE_MS) / 1000;
-            if (t > 0 && t < 1)
-              ctx.translate(1.6 * Math.sin(2 * Math.PI * 7 * t) * Math.exp(-7 * t), 0);
+            if (t > 0 && t < 1) {
+              // 抖动按尺寸反比放大：64 单位坐标系缩到 size px 后，
+              // 峰值位移约 1.5px（18px 下旧 1.6 单位只有约 0.36px 看不见）。
+              const amplitude = Math.max(1.6, 96 / size);
+              ctx.translate(
+                amplitude * Math.sin(2 * Math.PI * 7 * t) * Math.exp(-7 * t),
+                0
+              );
+            }
           }
           if (current === "done") {
             strokeProgress(ctx, [[17, 33], [27, 43], [47, 22]], writeT, ink);
@@ -248,12 +257,17 @@ export function MoonLoader({
           ctx.restore();
         }
       } else {
+        // Waiting 微呼吸：相位不动，亮度与 guide 在 0.82–1.0 间缓慢起伏。
+        const breath =
+          current === "waiting" && !reduced
+            ? 0.91 + 0.09 * Math.sin((now / 1000) * 1.7)
+            : 1;
         drawMoon(
           ctx,
-          reduced ? 0.35 : anim.phase,
+          reduced ? (current === "waiting" ? 0.27 : 0.35) : anim.phase,
           reduced ? 0 : anim.angle,
-          anim.params.guide,
-          1,
+          anim.params.guide * breath,
+          breath,
           ink
         );
       }

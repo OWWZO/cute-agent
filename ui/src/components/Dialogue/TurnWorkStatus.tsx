@@ -31,6 +31,8 @@ export interface TurnStage {
   headline: string;
   /** 已完成真实终态工具步数，单独 tabular-nums 静更，不进 headline。 */
   doneTools: number;
+  /** 已失败工具步数（FAILED/ERROR）；新增时状态条短暂闪 Error。旧构造可缺省。 */
+  failedTools?: number;
   /** 单个真实工具名（有才有）；驻留合并只对它生效。 */
   toolName?: string;
 }
@@ -52,14 +54,19 @@ export function resolveTurnStage(options: {
         (row.status || "").toUpperCase()
       )
   ).length;
+  const failedTools = options.rows.filter(
+    (row) =>
+      row.kind === "toolCall" &&
+      ["FAILED", "ERROR"].includes((row.status || "").toUpperCase())
+  ).length;
   if (options.status === "WAITING_INPUT") {
-    return { phase: "waiting", headline: "等待批准", doneTools };
+    return { phase: "waiting", headline: "等待批准", doneTools, failedTools };
   }
   const running = options.rows.filter(
     (row) => (row.status || "").toUpperCase() === "RUNNING"
   );
   if (running.some((row) => row.kind === "hitl")) {
-    return { phase: "waiting", headline: "等待批准", doneTools };
+    return { phase: "waiting", headline: "等待批准", doneTools, failedTools };
   }
   const runningAgents = running.filter((row) => row.kind === "subagent");
   if (runningAgents.length > 1) {
@@ -67,6 +74,7 @@ export function resolveTurnStage(options: {
       phase: "tools",
       headline: `${runningAgents.length} 个子 Agent 运行中`,
       doneTools,
+      failedTools,
     };
   }
   if (runningAgents.length === 1) {
@@ -75,6 +83,7 @@ export function resolveTurnStage(options: {
       phase: "tools",
       headline: label ? `子 Agent 运行中 · ${label}` : "子 Agent 运行中",
       doneTools,
+      failedTools,
     };
   }
   const runningTools = running.filter((row) => row.kind === "toolCall");
@@ -83,6 +92,7 @@ export function resolveTurnStage(options: {
       phase: "tools",
       headline: `${runningTools.length} 个工具并行中`,
       doneTools,
+      failedTools,
     };
   }
   if (runningTools.length === 1) {
@@ -92,17 +102,18 @@ export function resolveTurnStage(options: {
           phase: "tools",
           headline: `正在运行 ${toolLabel(name)}`,
           doneTools,
+          failedTools,
           toolName: name,
         }
-      : { phase: "tools", headline: "调用工具中", doneTools };
+      : { phase: "tools", headline: "调用工具中", doneTools, failedTools };
   }
   if (running.some((row) => row.kind === "reasoning")) {
-    return { phase: "thinking", headline: "思考中", doneTools };
+    return { phase: "thinking", headline: "思考中", doneTools, failedTools };
   }
   if (options.conclusionStreaming) {
-    return { phase: "reply", headline: "生成回复中", doneTools };
+    return { phase: "reply", headline: "生成回复中", doneTools, failedTools };
   }
-  return { phase: "working", headline: "工作中", doneTools };
+  return { phase: "working", headline: "工作中", doneTools, failedTools };
 }
 
 /** 兼容旧调用方的整串文案：计数后缀口径与改造前一致。 */
@@ -406,6 +417,32 @@ function moonStateForPhase(phase: TurnStagePhase): MoonLoaderState {
   }
 }
 
+/** 步骤失败闪 Error 的时长：写叉约 560ms + 抖动，900ms 后回当前阶段。 */
+export const FAILED_FLASH_MS = 900;
+
+/**
+ * 监听已失败步数：新增 FAILED/ERROR 行时短暂切 error，约 900ms 后
+ * 自动回当前阶段。首挂载已有失败不闪（历史/中途打开不重播）；
+ * 闪烁期间再失败则重新计时。
+ */
+function useFailedFlash(failedTools: number): boolean {
+  const previousRef = useRef(failedTools);
+  const [flashKey, setFlashKey] = useState(0);
+  useEffect(() => {
+    const previous = previousRef.current;
+    previousRef.current = failedTools;
+    if (failedTools > previous) {
+      setFlashKey((key) => key + 1);
+    }
+  }, [failedTools]);
+  useEffect(() => {
+    if (flashKey === 0) return;
+    const timer = window.setTimeout(() => setFlashKey(0), FAILED_FLASH_MS);
+    return () => window.clearTimeout(timer);
+  }, [flashKey]);
+  return flashKey > 0;
+}
+
 /**
  * 运行中的轮次状态条：「工作中 4 分 24 秒」，每秒更新。
  *
@@ -437,6 +474,7 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
     doneTools: 0,
   };
   const { headline, phase: displayPhase } = useStageHeadline(resolvedStage);
+  const failedFlash = useFailedFlash(resolvedStage.failedTools ?? 0);
   const startMs = useMemo(() => parseTimestampMs(startedAt), [startedAt]);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [frozenNowMs, setFrozenNowMs] = useState<number | null>(null);
@@ -492,7 +530,7 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
         {connectionInterrupted ? null : (
           <MoonLoader
             size={28}
-            state={moonStateForPhase(displayPhase)}
+            state={failedFlash ? "error" : moonStateForPhase(displayPhase)}
             label={headline}
           />
         )}
