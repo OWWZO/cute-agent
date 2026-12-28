@@ -819,13 +819,13 @@ body {
   --loop-beat: 1.4s;
 }
 /* Material classes owned by ui components (no data-slot patch selectors).
-   Radius ladder: dialog 24 / card 20 / popover-menu 16 / input 12 / chip 8 / pill. */
+   Radius ladder: dialog/popover 24 / card 20 / menu 12 (items 8 concentric) / input 12 / chip 8 / pill. */
 .apple-material-menu {
   background: var(--apple-material-menu);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   backdrop-filter: saturate(180%) blur(20px);
   border: 1px solid var(--apple-separator);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   box-shadow: var(--apple-rim), var(--apple-shadow-panel);
 }
 .apple-material-popover {

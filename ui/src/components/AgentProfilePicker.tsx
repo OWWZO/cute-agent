@@ -123,7 +123,7 @@ export default function AgentProfilePicker({
         </DropdownMenuTrigger>
         {/*
           菜单材质/圆角/阴影/来源感展开动画全部继承 DropdownMenuContent 的
-          apple-material-menu（毛玻璃 saturate 180% + blur 20px、14px 圆角、
+          apple-material-menu（毛玻璃 saturate 180% + blur 20px、12px 圆角、
           rim + panel 阴影、从触发器 origin 缩放淡入），这里只给宽度与内边距，
           不再覆盖成实色面。
         */}

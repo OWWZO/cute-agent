@@ -323,7 +323,7 @@ function SessionTreeBranch({
         aria-hidden
         className="pointer-events-none absolute left-0 top-1/2 h-px w-2 bg-chat-border"
       />
-      <div className="relative flex h-8 w-full items-center gap-1 rounded-lg pl-1 pr-0.5">
+      <div className="relative flex h-8 w-full items-center gap-1 rounded-md pl-1 pr-0.5">
         {canExpand ? (
           <button
             type="button"
@@ -354,7 +354,7 @@ function SessionTreeBranch({
           onMouseEnter={() => setChildHovered(true)}
           onMouseLeave={() => setChildHovered(false)}
           className={cn(
-            "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-1 text-left transition-colors",
+            "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-left transition-colors",
             childActive || childHovered
               ? sidebarRowStateClassName({
                   isActive: childActive,
@@ -435,7 +435,7 @@ function ThemeToggleButton() {
               onMouseEnter={() => setHovered(true)}
               onMouseLeave={() => setHovered(false)}
               className={cn(
-                "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]",
+                "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]",
                 hovered
                   ? "bg-sidebar-hover text-chat-text"
                   : "text-chat-text-muted"
@@ -506,7 +506,7 @@ function AccountSummary(props: {
           onMouseLeave={() => setRowHovered(false)}
           aria-label={`账户：${displayName}，打开账户菜单`}
           className={cn(
-            "flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1 text-left transition-colors focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]",
+            "flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left transition-colors focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)]",
             rowHovered ? "bg-sidebar-hover" : "bg-transparent"
           )}
         >
@@ -768,7 +768,7 @@ const SessionRow = memo(function SessionRow(props: SessionRowProps) {
         {isActive && !virtualized ? (
           <motion.div
             layoutId={reduceMotion ? undefined : "sidebar-active"}
-            className="pointer-events-none absolute inset-x-0 top-0 h-9 rounded-lg bg-sidebar-selected"
+            className="pointer-events-none absolute inset-x-0 top-0 h-9 rounded-md bg-sidebar-selected"
             // 选中块在列表间「滑」过去而不是淡入淡出：弹簧给位移一点
             // 轻微回弹，手感接近原生列表选择器。reduced 时仍渲染高亮，
             // 只是瞬时切换，不做可感知位移。虚拟化时改由虚拟容器内
@@ -782,7 +782,7 @@ const SessionRow = memo(function SessionRow(props: SessionRowProps) {
           className={cn(
             // 标题优先占满行宽：更多/Agent 树按钮是悬停覆盖层，不常驻占位，
             // 否则标题在 280px 侧栏里只剩一半宽度就开始截断。
-            "group relative z-[1] flex h-9 w-full items-center gap-2 rounded-lg px-2 text-left transition-colors",
+            "group relative z-[1] flex h-9 w-full items-center gap-2 rounded-md px-2 text-left transition-colors",
             // 选中底色由上方滑动块承担，行本身只在非选中 hover 时上底色，
             // 与 … 按钮共用 isHovered，选中层级不被 hover 覆盖。
             sidebarRowStateClassName({
@@ -1712,7 +1712,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
   const railContent = onToggleCollapsed ? (() => {
     const railBtn = (key: string, active: boolean) =>
       cn(
-        "relative inline-flex size-10 items-center justify-center rounded-lg transition-colors",
+        "relative inline-flex size-10 items-center justify-center rounded-md transition-colors",
         sidebarRowStateClassName({
           isActive: active,
           isHovered: hoveredChromeKey === key,
@@ -1820,7 +1820,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   onClick={() => handleSelectSession(session)}
                   {...chromeHoverProps(`rail-session:${session.sessionId}`)}
                   className={cn(
-                    "inline-flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors",
+                    "inline-flex size-8 shrink-0 items-center justify-center rounded-md transition-colors",
                     sidebarRowStateClassName({
                       isActive: session.sessionId === selectedSessionId,
                       isHovered:
@@ -1877,7 +1877,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 onClick={onToggleCollapsed}
                 {...chromeHoverProps("collapse-sidebar")}
                 className={cn(
-                  "inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors",
+                  "inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors",
                   hoveredChromeKey === "collapse-sidebar"
                     ? "bg-sidebar-hover text-chat-text"
                     : "text-chat-text-soft"
@@ -1897,7 +1897,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 onClick={openSearchPalette}
                 {...chromeHoverProps("search")}
                 className={cn(
-                  "inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors",
+                  "inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors",
                   hoveredChromeKey === "search"
                     ? "bg-sidebar-hover text-chat-text"
                     : "text-chat-text-soft"
@@ -1913,7 +1913,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 onClick={() => setPaletteOpen(true)}
                 {...chromeHoverProps("command-palette")}
                 className={cn(
-                  "inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors",
+                  "inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors",
                   hoveredChromeKey === "command-palette"
                     ? "bg-sidebar-hover text-chat-text"
                     : "text-chat-text-soft"
@@ -1932,7 +1932,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
               onClick={onRequestClose}
               {...chromeHoverProps("close-sidebar")}
               className={cn(
-                "inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors lg:hidden",
+                "inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors lg:hidden",
                 hoveredChromeKey === "close-sidebar"
                   ? "bg-sidebar-hover text-chat-text"
                   : "text-chat-text-soft"
@@ -1953,7 +1953,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
             aria-keyshortcuts="Meta+Shift+O Control+Shift+O"
             {...chromeHoverProps("new-chat")}
             className={cn(
-              "flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-ui-base font-medium transition-colors",
+              "flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-ui-base font-medium transition-colors",
               sidebarRowStateClassName({
                 isActive: false,
                 isHovered: hoveredChromeKey === "new-chat",
@@ -2005,7 +2005,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                         onClick={() => handleChangeView(view)}
                         {...chromeHoverProps(`nav:${view}`)}
                         className={cn(
-                          "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-ui-caption font-medium transition-colors",
+                          "flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-ui-caption font-medium transition-colors",
                           sidebarRowStateClassName({
                             isActive,
                             isHovered: hoveredChromeKey === `nav:${view}`,
@@ -2023,7 +2023,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                       to={ROUTES.HOTSPOT}
                       {...chromeHoverProps("nav:hotspot")}
                       className={cn(
-                        "flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-ui-caption font-medium transition-colors",
+                        "flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-ui-caption font-medium transition-colors",
                         sidebarRowStateClassName({
                           isActive: false,
                           isHovered: hoveredChromeKey === "nav:hotspot",
@@ -2132,7 +2132,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                       <motion.div
                         data-sidebar-virtual-active="true"
                         aria-hidden
-                        className="pointer-events-none absolute inset-x-0 top-0 h-9 rounded-lg bg-sidebar-selected"
+                        className="pointer-events-none absolute inset-x-0 top-0 h-9 rounded-md bg-sidebar-selected"
                         initial={false}
                         animate={{ y: selectedVirtualItem.start }}
                         transition={
@@ -2228,7 +2228,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                     <div
                       key={index}
                       aria-hidden="true"
-                      className="flex h-9 items-center rounded-lg px-2"
+                      className="flex h-9 items-center rounded-md px-2"
                     >
                       <div className="h-3.5 w-3/5 animate-pulse rounded bg-fill-2" />
                     </div>
@@ -2255,7 +2255,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 disabled={activeView !== "chat"}
                 {...chromeHoverProps("task-files")}
                 className={cn(
-                  "flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-ui-base font-medium transition-colors",
+                  "flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-ui-base font-medium transition-colors",
                   activeView === "chat"
                     ? sidebarRowStateClassName({
                         isActive: false,
