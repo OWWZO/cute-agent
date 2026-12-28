@@ -173,15 +173,28 @@ public class HotspotSourceCollectService {
             int found = result.getCandidates() == null ? 0 : result.getCandidates().size();
             int created = 0;
             int revised = 0;
+            int candidateFailures = 0;
+            RuntimeException firstCandidateFailure = null;
             for (SourceCandidate candidate : candidates) {
-                HotspotArticleUpsertService.UpsertResult upsert =
-                        articleService.upsert(source, candidate, "fetch");
-                if (upsert.isCreated()) {
-                    created++;
+                try {
+                    HotspotArticleUpsertService.UpsertResult upsert =
+                            articleService.upsert(source, candidate, "fetch");
+                    if (upsert.isCreated()) {
+                        created++;
+                    }
+                    if (upsert.isRevised()) {
+                        revised++;
+                    }
+                } catch (RuntimeException e) {
+                    // 单条坏数据只跳过自身；整批失败才按信源失败处理，避免游标越过未入库内容。
+                    candidateFailures++;
+                    if (firstCandidateFailure == null) {
+                        firstCandidateFailure = e;
+                    }
                 }
-                if (upsert.isRevised()) {
-                    revised++;
-                }
+            }
+            if (!candidates.isEmpty() && candidateFailures == candidates.size()) {
+                throw firstCandidateFailure;
             }
             finishSuccess(source, startedAt, result, learnXUserId(source, result.getCandidates()));
             Map<String, Object> detail = new LinkedHashMap<>();
@@ -189,6 +202,7 @@ public class HotspotSourceCollectService {
             detail.put("created", created);
             detail.put("revised", revised);
             detail.put("admitted", candidates.size());
+            detail.put("candidateFailures", candidateFailures);
             sourceRepository.finishFetchRun(runId, FetchRunStatus.OK, found, created, null, detail);
             return CollectResult.builder().sourceId(sourceId).status(FetchRunStatus.OK)
                     .found(found).created(created).revised(revised).build();
@@ -301,7 +315,7 @@ public class HotspotSourceCollectService {
         if (budget) {
             minutes = 15;
         } else if (provider) {
-            minutes = interval;
+            minutes = Math.min((long) interval * (1L + failures / 3L), 360L);
         } else {
             minutes = Math.max(interval,
                     Math.min((long) interval * (source.getFailCount() + 2L), 360));

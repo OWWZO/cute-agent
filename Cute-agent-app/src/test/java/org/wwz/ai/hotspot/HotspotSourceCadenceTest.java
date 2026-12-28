@@ -131,6 +131,58 @@ public class HotspotSourceCadenceTest {
     }
 
     @Test
+    public void oneBadCandidateDoesNotFailWholeSource() {
+        HotspotSourceRepository repository = mock(HotspotSourceRepository.class);
+        HotspotArticleUpsertService articleService = mock(HotspotArticleUpsertService.class);
+        HotspotSourceAdapter adapter = mockAdapter();
+        Source source = Source.builder()
+                .id("s-1").name("来源").kind(SourceKind.RSS).tier(Tier.T2)
+                .participationMode(ParticipationMode.EDITORIAL)
+                .intervalMinutes(30).enabled(true).health(SourceHealth.OK)
+                .config(Map.of("feedUrl", "https://source.test/rss")).build();
+        when(repository.findById("s-1")).thenReturn(Optional.of(source));
+        when(repository.insertFetchRun(eq("s-1"), any())).thenReturn(1L);
+        SourceCandidate bad = SourceCandidate.builder()
+                .url("https://source.test/bad").title("bad").publishedAt(NOW).build();
+        SourceCandidate good = SourceCandidate.builder()
+                .url("https://source.test/good").title("good").publishedAt(NOW).build();
+        when(adapter.fetch(any(), anyBoolean())).thenReturn(SourceFetchResult.builder()
+                .candidates(List.of(bad, good)).cursor(Map.of()).build());
+        when(articleService.upsert(any(), eq(bad), any()))
+                .thenThrow(new IllegalStateException("bad candidate"));
+        when(articleService.upsert(any(), eq(good), any()))
+                .thenReturn(HotspotArticleUpsertService.UpsertResult.builder()
+                        .created(true).build());
+        HotspotSourceCollectService service = new HotspotSourceCollectService(repository,
+                articleService, mock(HotspotJobQueuePort.class), List.of(adapter));
+
+        var result = service.collect("s-1", false);
+
+        Assert.assertEquals(1, result.getCreated());
+        ArgumentCaptor<Source> captor = ArgumentCaptor.forClass(Source.class);
+        verify(repository).update(captor.capture());
+        Assert.assertEquals(SourceHealth.OK, captor.getValue().getHealth());
+        Assert.assertEquals(0, captor.getValue().getFailCount());
+    }
+
+    @Test
+    public void providerTimeoutsBackOffFurtherAfterRepeatedFailures() {
+        Fixture f = new Fixture();
+        f.source = withFailCount(f.source, 5, SourceHealth.FAILING);
+        when(f.repository.findById("s-1")).thenReturn(Optional.of(f.source));
+        when(f.adapter.fetch(any(), anyBoolean()))
+                .thenThrow(new IllegalStateException("Connect timed out"));
+
+        f.service.collect("s-1", false);
+
+        Source updated = f.capturedUpdate();
+        Assert.assertEquals(6, updated.getFailCount());
+        // interval 30 分钟，连续失败第 6 次熔断到 3 倍间隔。
+        Assert.assertEquals(updated.getLastFetchAt().plus(Duration.ofMinutes(90)),
+                updated.getNextFetchAt());
+    }
+
+    @Test
     public void xCollectionLearnsNumericUserIdFromOwnPost() {
         HotspotSourceRepository repository = mock(HotspotSourceRepository.class);
         HotspotArticleUpsertService articleService = mock(HotspotArticleUpsertService.class);
