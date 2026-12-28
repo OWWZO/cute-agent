@@ -15,7 +15,9 @@ import org.wwz.ai.api.response.Response;
 import org.wwz.ai.application.agent.planmode.PlanApprovalApplicationService;
 import org.wwz.ai.application.agent.planmode.PlanApprovalResumeApplicationService;
 import org.wwz.ai.application.agent.query.AgentQuerySubmitResult;
+import org.wwz.ai.trigger.http.agent.mapper.HitlPendingRespMapper;
 import org.wwz.ai.trigger.http.agent.vo.PlanApprovalReqVO;
+import org.wwz.ai.trigger.http.agent.vo.PlanApprovalPendingRespVO;
 import org.wwz.ai.trigger.http.agent.vo.PlanApprovalResumeReqVO;
 import org.wwz.ai.types.agent.exception.AgentConcurrentRunException;
 import org.wwz.ai.types.agent.exception.AgentExecutorBusyException;
@@ -37,6 +39,9 @@ public class AgentPlanApprovalController {
 
     @Resource
     private PlanApprovalApplicationService planApprovalApplicationService;
+
+    @Resource
+    private HitlPendingRespMapper hitlPendingRespMapper;
 
     @Resource
     private PlanApprovalResumeApplicationService planApprovalResumeApplicationService;
@@ -136,16 +141,17 @@ public class AgentPlanApprovalController {
     }
 
     @GetMapping("/pending")
-    public Response<List<Map<String, Object>>> pending(@RequestParam("sessionId") String sessionId) {
+    public Response<List<PlanApprovalPendingRespVO>> pending(@RequestParam("sessionId") String sessionId) {
         try {
-            List<Map<String, Object>> data = planApprovalApplicationService.listPending(sessionId);
-            return Response.<List<Map<String, Object>>>builder()
+            List<PlanApprovalPendingRespVO> data = hitlPendingRespMapper.planApprovalList(
+                    planApprovalApplicationService.listPending(sessionId));
+            return Response.<List<PlanApprovalPendingRespVO>>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
                     .data(data)
                     .build();
         } catch (Exception e) {
-            return Response.<List<Map<String, Object>>>builder()
+            return Response.<List<PlanApprovalPendingRespVO>>builder()
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info(e.getMessage())
                     .build();

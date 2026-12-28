@@ -15,7 +15,9 @@ import org.wwz.ai.api.response.Response;
 import org.wwz.ai.application.agent.askuser.AskUserQuestionApplicationService;
 import org.wwz.ai.application.agent.askuser.AskUserResumeApplicationService;
 import org.wwz.ai.application.agent.query.AgentQuerySubmitResult;
+import org.wwz.ai.trigger.http.agent.mapper.HitlPendingRespMapper;
 import org.wwz.ai.trigger.http.agent.vo.AskUserAnswerReqVO;
+import org.wwz.ai.trigger.http.agent.vo.AskUserPendingRespVO;
 import org.wwz.ai.trigger.http.agent.vo.AskUserResumeReqVO;
 import org.wwz.ai.types.agent.exception.AgentConcurrentRunException;
 import org.wwz.ai.types.agent.exception.AgentExecutorBusyException;
@@ -37,6 +39,9 @@ public class AgentAskUserController {
 
     @Resource
     private AskUserQuestionApplicationService askUserQuestionApplicationService;
+
+    @Resource
+    private HitlPendingRespMapper hitlPendingRespMapper;
 
     @Resource
     private AskUserResumeApplicationService askUserResumeApplicationService;
@@ -115,16 +120,17 @@ public class AgentAskUserController {
     }
 
     @GetMapping("/pending")
-    public Response<List<Map<String, Object>>> pending(@RequestParam("sessionId") String sessionId) {
+    public Response<List<AskUserPendingRespVO>> pending(@RequestParam("sessionId") String sessionId) {
         try {
-            List<Map<String, Object>> data = askUserQuestionApplicationService.listPending(sessionId);
-            return Response.<List<Map<String, Object>>>builder()
+            List<AskUserPendingRespVO> data = hitlPendingRespMapper.askUserList(
+                    askUserQuestionApplicationService.listPending(sessionId));
+            return Response.<List<AskUserPendingRespVO>>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
                     .data(data)
                     .build();
         } catch (Exception e) {
-            return Response.<List<Map<String, Object>>>builder()
+            return Response.<List<AskUserPendingRespVO>>builder()
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info(e.getMessage())
                     .build();

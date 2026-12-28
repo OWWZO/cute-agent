@@ -15,7 +15,9 @@ import org.wwz.ai.api.response.Response;
 import org.wwz.ai.application.agent.desktopcontrol.DesktopControlApplicationService;
 import org.wwz.ai.application.agent.desktopcontrol.DesktopControlResumeApplicationService;
 import org.wwz.ai.application.agent.query.AgentQuerySubmitResult;
+import org.wwz.ai.trigger.http.agent.mapper.HitlPendingRespMapper;
 import org.wwz.ai.trigger.http.agent.vo.DesktopControlCompleteReqVO;
+import org.wwz.ai.trigger.http.agent.vo.DesktopControlPendingRespVO;
 import org.wwz.ai.trigger.http.agent.vo.DesktopControlResumeReqVO;
 import org.wwz.ai.types.agent.exception.AgentConcurrentRunException;
 import org.wwz.ai.types.agent.exception.AgentExecutorBusyException;
@@ -33,6 +35,9 @@ public class AgentDesktopControlController {
 
     @Resource
     private DesktopControlApplicationService desktopControlApplicationService;
+
+    @Resource
+    private HitlPendingRespMapper hitlPendingRespMapper;
 
     @Resource
     private DesktopControlResumeApplicationService desktopControlResumeApplicationService;
@@ -107,16 +112,17 @@ public class AgentDesktopControlController {
     }
 
     @GetMapping("/pending")
-    public Response<List<Map<String, Object>>> pending(@RequestParam("sessionId") String sessionId) {
+    public Response<List<DesktopControlPendingRespVO>> pending(@RequestParam("sessionId") String sessionId) {
         try {
-            List<Map<String, Object>> data = desktopControlApplicationService.listPending(sessionId);
-            return Response.<List<Map<String, Object>>>builder()
+            List<DesktopControlPendingRespVO> data = hitlPendingRespMapper.desktopControlList(
+                    desktopControlApplicationService.listPending(sessionId));
+            return Response.<List<DesktopControlPendingRespVO>>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
                     .data(data)
                     .build();
         } catch (Exception e) {
-            return Response.<List<Map<String, Object>>>builder()
+            return Response.<List<DesktopControlPendingRespVO>>builder()
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info(e.getMessage())
                     .build();

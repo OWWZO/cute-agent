@@ -33,6 +33,7 @@ import org.wwz.ai.domain.agent.ledger.replay.ConversationHistoryReplayService;
 import org.wwz.ai.trigger.http.agent.mapper.ConversationRunReplayVoMapper;
 import org.wwz.ai.trigger.http.agent.vo.ArtifactReferenceRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationHistoryPageRespVO;
+import org.wwz.ai.trigger.http.agent.mapper.HitlPendingRespMapper;
 import org.wwz.ai.trigger.http.agent.vo.ConversationSessionBootstrapRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationRunSummaryRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationSessionPageRespVO;
@@ -69,6 +70,9 @@ public class AgentConversationHistoryController {
 
     @Resource
     private ConversationSessionBootstrapApplicationService conversationSessionBootstrapApplicationService;
+
+    @Resource
+    private HitlPendingRespMapper hitlPendingRespMapper;
 
     @Resource
     private SessionTitleApplicationService sessionTitleApplicationService;
@@ -498,15 +502,11 @@ public class AgentConversationHistoryController {
                 .files(bootstrap.getFiles() == null ? List.of() : bootstrap.getFiles().stream()
                         .map(this::toArtifactReferenceRespVO)
                         .collect(Collectors.toList()))
-                .askUser(emptyIfNull(bootstrap.getAskUser()))
-                .desktopControl(emptyIfNull(bootstrap.getDesktopControl()))
-                .planApproval(emptyIfNull(bootstrap.getPlanApproval()))
-                .sessionTasks(bootstrap.getSessionTasks() == null ? Map.of() : bootstrap.getSessionTasks())
+                .askUser(hitlPendingRespMapper.askUserList(bootstrap.getAskUser()))
+                .desktopControl(hitlPendingRespMapper.desktopControlList(bootstrap.getDesktopControl()))
+                .planApproval(hitlPendingRespMapper.planApprovalList(bootstrap.getPlanApproval()))
+                .sessionTasks(hitlPendingRespMapper.sessionTasks(bootstrap.getSessionTasks()))
                 .build();
-    }
-
-    private <T> List<T> emptyIfNull(List<T> list) {
-        return list == null ? List.of() : list;
     }
 
     private ArtifactReferenceRespVO toArtifactReferenceRespVO(ArtifactView artifact) {
