@@ -9,6 +9,7 @@ import {
   planApprovalApi,
   type PlanApprovalDecideResult,
 } from "@/services/planApproval";
+import { isHitlNoopAck } from "@/services/agentIngressProtocol";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -137,6 +138,12 @@ const PlanComposerBarInner: FC<{
       "approvePlan",
       () => planApprovalApi.approve({ approvalId }),
       (res) => {
+        if (isHitlNoopAck(res)) {
+          // 已被先到者决议：收起 dock，不重复派发 resume、不冒充本次批准。
+          setLocalStatus("answered");
+          toast.success("已处理");
+          return;
+        }
         setLocalStatus("approved");
         const resumeRequestId = String(res?.resumeRequestId || "");
         if (resumeRequestId) {
@@ -166,6 +173,11 @@ const PlanComposerBarInner: FC<{
           feedback: (feedback ?? label).trim() || label,
         }),
       (res) => {
+        if (isHitlNoopAck(res)) {
+          setLocalStatus("answered");
+          toast.success("已处理");
+          return;
+        }
         setLocalStatus("rejected");
         const resumeRequestId = String(res?.resumeRequestId || "");
         if (resumeRequestId) {

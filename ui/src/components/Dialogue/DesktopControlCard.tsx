@@ -10,6 +10,7 @@ import {
   dispatchDesktopControlPreview,
   dispatchDesktopControlResume,
 } from "@/services/desktopControl";
+import { isHitlNoopAck } from "@/services/agentIngressProtocol";
 
 type DesktopControlCardProps = {
   model: DesktopHitlCardModel;
@@ -41,6 +42,15 @@ const DesktopControlCard: FC<DesktopControlCardProps> = memo(({ model }) => {
         return;
       }
       setSubmitted(true);
+      if (isHitlNoopAck(res)) {
+        // 已被先到者完成：收起卡片，不重复派发 resume。
+        dispatchDesktopControlClose({
+          taskKey: fields.identity,
+          controlId: fields.controlId,
+        });
+        toast.success("已处理");
+        return;
+      }
       dispatchDesktopControlClose({
         taskKey: fields.identity,
         controlId: fields.controlId,

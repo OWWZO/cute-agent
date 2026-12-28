@@ -16,6 +16,9 @@ export type DesktopControlCompleteResult = {
   accepted?: boolean;
   idempotent?: boolean;
   resumeRequestId?: string;
+  /** 统一 ACK 状态；noop 表示已被先到者决议，不派发 resume。 */
+  ackStatus?: string;
+  reasonCode?: string;
   sessionId?: string;
   status?: string;
   message?: string;

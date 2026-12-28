@@ -28,6 +28,11 @@ import {
   submitAgentQuery,
 } from "@/services/agentRun";
 import {
+  ackStatusOf,
+  isSettledAckStatus,
+  type AgentCommandAckStatus,
+} from "@/services/agentIngressProtocol";
+import {
   isAmbiguousSubmitStatus,
   isAgentGuidanceMode,
   isAgentHeldMode,
@@ -651,8 +656,15 @@ export function useConversationStream(
   });
 
   const settleOptimisticCommand = useMemoizedFn(
-    (sessionId: string, commandId: string, accepted: boolean) => {
-      if (accepted) {
+    (
+      sessionId: string,
+      commandId: string,
+      accepted: boolean,
+      ackStatus?: AgentCommandAckStatus | null
+    ) => {
+      // duplicate/noop/stale 是已终局语义：按已接受回收，不当失败重试。
+      // held/new_run 等需要恢复草稿的分支不传 ackStatus，保持原回收方式。
+      if (accepted || isSettledAckStatus(ackStatus)) {
         pendingCommandRegistry.resolveAccepted(sessionId, commandId);
       } else {
         pendingCommandRegistry.resolveRejected(sessionId, commandId);
@@ -713,6 +725,21 @@ export function useConversationStream(
         );
         toast.warning(HELD_MESSAGE_HINT);
         return "held";
+      }
+      const injectAckStatus = ackStatusOf(data);
+      if (
+        injectAckStatus === "duplicate" ||
+        injectAckStatus === "noop" ||
+        injectAckStatus === "stale"
+      ) {
+        // 重复注入或目标已换轮/已决议：回收乐观命令，不报错不重试。
+        settleOptimisticCommand(
+          activeConversation.sessionId,
+          commandId,
+          true,
+          injectAckStatus
+        );
+        return true;
       }
       if (!data || data.accepted !== true) {
         settleOptimisticCommand(
@@ -901,6 +928,19 @@ export function useConversationStream(
     void (async () => {
       try {
         const submitted = await submitAgentQuery(params);
+        const submittedAckStatus = ackStatusOf(submitted);
+        if (submittedAckStatus === "noop" || submittedAckStatus === "stale") {
+          // 目标已决议或已换轮：回收乐观命令并对齐 canonical，不重试不恢复草稿。
+          settleOptimisticCommand(
+            baseConversation.sessionId,
+            commandId,
+            true,
+            submittedAckStatus
+          );
+          rollbackBeforeStreamOpened();
+          resyncSessionConnection(baseConversation.sessionId);
+          return;
+        }
         const guidanceMode = isAgentGuidanceMode(submitted.mode)
           || isAgentHeldMode(submitted.mode);
         // 新会话首条消息前 rows 流鉴权必然失败；POST 成功后立刻重连，
@@ -1018,6 +1058,22 @@ export function useConversationStream(
               onRestoreDraft?.(message, HELD_MESSAGE_HINT);
               return;
             }
+            const fallbackAckStatus = ackStatusOf(data);
+            if (
+              fallbackAckStatus === "duplicate" ||
+              fallbackAckStatus === "noop" ||
+              fallbackAckStatus === "stale"
+            ) {
+              settleOptimisticCommand(
+                baseConversation.sessionId,
+                commandId,
+                true,
+                fallbackAckStatus
+              );
+              rollbackBeforeStreamOpened();
+              resyncSessionConnection(baseConversation.sessionId);
+              return;
+            }
             if (data && data.accepted === true) {
               settleOptimisticCommand(
                 baseConversation.sessionId,
@@ -1118,7 +1174,21 @@ export function useConversationStream(
       const stopResult = await agentRunApi.stop({
         sessionId: activeConversation.sessionId,
         requestId,
+        // 点击时看到的前台执行编号：迟到 stop 不得误杀新一轮。
+        expectedForegroundRequestId: requestId,
       });
+      if (stopResult?.status === "stale") {
+        // 该轮已结束且新一轮在跑：什么都没停，只对齐 canonical，不报失败。
+        clearStopping();
+        resyncSessionConnection(activeConversation.sessionId);
+        toast.info("该轮已结束，未停止当前执行");
+        return;
+      }
+      if (stopResult?.status === "noop" && stopResult?.stopped === false) {
+        clearStopping();
+        await settleFromSnapshotOrResync();
+        return;
+      }
       if (stopResult?.stopped === false) {
         const settledFromSnapshot = await settleFromSnapshotOrResync();
         if (settledFromSnapshot) {

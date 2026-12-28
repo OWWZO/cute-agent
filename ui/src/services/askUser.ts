@@ -19,6 +19,9 @@ export type AskUserAnswerResult = {
   resumeRequestId?: string;
   sessionId?: string;
   status?: string;
+  /** 统一 ACK 状态；noop 表示已被先到者决议，不派发 resume。 */
+  ackStatus?: string;
+  reasonCode?: string;
   message?: string;
 };
 

@@ -7,6 +7,8 @@ import { emitAuthSessionExpired } from "@/services/authSessionExpired";
 import {
   AGENT_INGRESS_VERSION,
   AGENT_INGRESS_VERSION_HEADER,
+  ackStatusOf,
+  type AgentCommandAckStatus,
   type AgentIngressMode,
   type AgentIngressResponseFields,
 } from "@/services/agentIngressProtocol";
@@ -60,6 +62,9 @@ export class AgentQuerySubmitError extends Error {
   activeSessionId: string | null;
   mode: AgentIngressMode | null;
   retryable: boolean;
+  /** 统一 ACK 状态：409 为 rejected、503 inject 失败为 failed。 */
+  ackStatus: AgentCommandAckStatus | null;
+  reasonCode: string | null;
 
   constructor(
     message: string,
@@ -70,6 +75,8 @@ export class AgentQuerySubmitError extends Error {
       activeSessionId?: string | null;
       mode?: AgentIngressMode | null;
       retryable?: boolean;
+      ackStatus?: AgentCommandAckStatus | null;
+      reasonCode?: string | null;
     } = {}
   ) {
     super(message);
@@ -80,6 +87,8 @@ export class AgentQuerySubmitError extends Error {
     this.activeSessionId = details.activeSessionId ?? null;
     this.mode = details.mode ?? null;
     this.retryable = details.retryable === true;
+    this.ackStatus = details.ackStatus ?? null;
+    this.reasonCode = details.reasonCode ?? null;
   }
 }
 
@@ -143,6 +152,8 @@ export async function submitAcceptedCommand(
       {
         activeRequestId: payload?.data?.activeRequestId,
         activeSessionId: payload?.data?.activeSessionId,
+        ackStatus: ackStatusOf(payload?.data) ?? "rejected",
+        reasonCode: payload?.data?.reasonCode ?? "concurrent_run",
       }
     );
   }
@@ -155,6 +166,8 @@ export async function submitAcceptedCommand(
         activeRequestId: payload?.data?.activeRequestId,
         mode: payload?.data?.mode,
         retryable: payload?.data?.retryable,
+        ackStatus: ackStatusOf(payload?.data) ?? "failed",
+        reasonCode: payload?.data?.reasonCode ?? "inject_failed",
       }
     );
   }
@@ -162,7 +175,19 @@ export async function submitAcceptedCommand(
     throw new AgentQuerySubmitError(payload?.info || `请求失败，状态码: ${response.status}`, response.status);
   }
   if (!payload?.data?.accepted) {
-    throw new AgentQuerySubmitError(payload?.info || "请求未被接受", response.status);
+    // duplicate/noop/stale 是已终局语义而非失败：原样返回让调用方回收，
+    // 不抛错触发重试（重复提交或目标已换轮/已决议）。
+    const ackStatus = ackStatusOf(payload?.data);
+    if (
+      payload?.data &&
+      (ackStatus === "duplicate" || ackStatus === "noop" || ackStatus === "stale")
+    ) {
+      return payload.data;
+    }
+    throw new AgentQuerySubmitError(payload?.info || "请求未被接受", response.status, false, {
+      ackStatus,
+      reasonCode: payload?.data?.reasonCode ?? null,
+    });
   }
   return payload.data;
 }
@@ -196,6 +221,15 @@ export async function reconcileAgentCommands(
   return Array.isArray(data) ? data : [];
 }
 
+export type AgentRunStopResult = {
+  stopped?: boolean;
+  status?: AgentCommandAckStatus;
+  reasonCode?: string | null;
+  activeRequestId?: string | null;
+  message?: string;
+  [key: string]: unknown;
+};
+
 export const agentRunApi = {
   /** 单独停止一个子 Agent（后端按树根校验归属，不连带父 run）。 */
   stopChild: (payload: {
@@ -203,14 +237,21 @@ export const agentRunApi = {
     childSessionId?: string;
     childRequestId?: string;
     agentId?: string;
+    /** 点击停止时看到的子 run 编号，解析结果不符服务端回 stale 不误杀。 */
+    expectedChildRequestId?: string;
   }) =>
-    api.post<Record<string, unknown>>(
+    api.post<AgentRunStopResult>(
       `${AGENT_RUN_API_PREFIX}/stop-child`,
       payload
-    ) as unknown as Promise<Record<string, unknown>>,
-  stop: (payload: { sessionId?: string; requestId: string }) =>
-    api.post<Record<string, unknown>>(`${AGENT_RUN_API_PREFIX}/stop`, payload) as unknown as Promise<
-      Record<string, unknown>
+    ) as unknown as Promise<AgentRunStopResult>,
+  stop: (payload: {
+    sessionId?: string;
+    requestId: string;
+    /** 点击停止时看到的前台执行编号，服务端核对防迟到误杀新一轮。 */
+    expectedForegroundRequestId?: string;
+  }) =>
+    api.post<AgentRunStopResult>(`${AGENT_RUN_API_PREFIX}/stop`, payload) as unknown as Promise<
+      AgentRunStopResult
     >,
   inject: (payload: {
     sessionId?: string;

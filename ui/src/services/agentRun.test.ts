@@ -218,6 +218,80 @@ describe("agentRun submit/observe", () => {
     } satisfies Partial<AgentQuerySubmitError>);
   });
 
+  it("submit 409 带 rejected 与 concurrent_run 语义", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        status: 409,
+        ok: false,
+        json: async () => ({
+          info: "busy",
+          data: {
+            accepted: false,
+            status: "rejected",
+            reasonCode: "concurrent_run",
+            activeRequestId: "active-1",
+          },
+        }),
+      })
+    );
+
+    await expect(submitAgentQuery({ requestId: "r1" })).rejects.toMatchObject({
+      status: 409,
+      concurrent: true,
+      ackStatus: "rejected",
+      reasonCode: "concurrent_run",
+      activeRequestId: "active-1",
+    } satisfies Partial<AgentQuerySubmitError>);
+  });
+
+  it("noop/stale 的 settled ACK 不抛错不当失败重试", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        status: 200,
+        ok: true,
+        json: async () => ({
+          code: "0000",
+          data: {
+            accepted: false,
+            status: "noop",
+            reasonCode: "already_resolved",
+            sessionId: "s1",
+            requestId: "r1",
+          },
+        }),
+      })
+    );
+
+    const result = await submitAgentQuery({ requestId: "r1" });
+    expect(result.status).toBe("noop");
+    expect(result.reasonCode).toBe("already_resolved");
+  });
+
+  it("stop 携带期望前台编号防迟到误杀", async () => {
+    postMock.mockResolvedValueOnce({
+      stopped: false,
+      status: "stale",
+      reasonCode: "foreground_changed",
+      activeRequestId: "req-new",
+    });
+
+    const result = await agentRunApi.stop({
+      sessionId: "sess-1",
+      requestId: "req-old",
+      expectedForegroundRequestId: "req-old",
+    });
+
+    expect(postMock).toHaveBeenCalledWith("/api/agent/run/stop", {
+      sessionId: "sess-1",
+      requestId: "req-old",
+      expectedForegroundRequestId: "req-old",
+    });
+    expect(result.status).toBe("stale");
+    expect(result.activeRequestId).toBe("req-new");
+  });
+
   it("中途指导 inject 也携带入口协议头", async () => {
     postMock.mockResolvedValueOnce({
       accepted: true,

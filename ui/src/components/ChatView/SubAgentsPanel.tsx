@@ -477,8 +477,16 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
           childSessionId: item.childSessionId,
           childRequestId: item.childRequestId,
           agentId: item.backgroundTaskId,
+          // 点击时看到的子 run 编号：同会话已换新一轮时服务端回 stale。
+          expectedChildRequestId: item.childRequestId,
         });
-        if (data?.stopped === true) {
+        if (data?.status === "stale" || data?.status === "noop") {
+          toast.info(
+            typeof data?.message === "string"
+              ? data.message
+              : "该子 Agent 已结束"
+          );
+        } else if (data?.stopped === true) {
           toast.success("已请求停止该子 Agent");
         } else {
           toast.warning(

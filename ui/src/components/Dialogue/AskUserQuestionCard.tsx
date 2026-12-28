@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { toastErrorWithRetry } from "@/lib/toastActions";
 import { SpinnerSlot } from "@/components/ui/spinner";
 import { askUserApi, dispatchAskUserResume } from "@/services/askUser";
+import { isHitlNoopAck } from "@/services/agentIngressProtocol";
 import type { AskUserHitlCardModel } from "@/conversation/render/hitlCardModel";
 import { type AskQuestion } from "./tools/askUserToolParse";
 import { cn } from "@/lib/utils";
@@ -149,6 +150,11 @@ const AskUserQuestionCard: FC<AskUserQuestionCardProps> = memo(({ model }) => {
         return;
       }
       setSubmitted(true);
+      if (isHitlNoopAck(res)) {
+        // 已被先到者答复：收起卡片，不重复派发 resume。
+        toast.success("已处理");
+        return;
+      }
       const resumeRequestId = String(res?.resumeRequestId || "");
       if (resumeRequestId) {
         dispatchAskUserResume({
