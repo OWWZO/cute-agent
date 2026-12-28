@@ -17,8 +17,14 @@ vi.mock("@/services/agentConversation", () => ({
   conversationHistoryApi: { getSessionStatus: mocks.getSessionStatus },
 }));
 vi.mock("@/services/conversationProjection", () => ({
-  buildConversationRowsStreamUrl: (sessionId: string, tailRuns: number) =>
-    `stream:${sessionId}:${tailRuns}`,
+  buildConversationRowsStreamUrl: (
+    sessionId: string,
+    tailRuns: number,
+    _detail?: string,
+    base?: { logEpoch: string; seq: number } | null
+  ) =>
+    `stream:${sessionId}:${tailRuns}` +
+    (base ? `@${base.logEpoch}:${base.seq}` : ""),
   conversationProjectionApi: {
     getSnapshot: mocks.getSnapshot,
     getOlderSnapshot: vi.fn(),
@@ -487,7 +493,7 @@ describe("session connection leases", () => {
     expect(rowText(session("session-1")?.rowsById["llm:1"])).toBe("hello!");
   });
 
-  it("reconnects with a fresh snapshot when a delta sequence is missed", () => {
+  it("resubscribes with the applied watermark when a delta sequence is missed", () => {
     acquireSessionConnection("session-1", 8);
     calls[0]?.config.handleMessage({
       protocolVersion: "3.0",
@@ -515,11 +521,15 @@ describe("session connection leases", () => {
       sessionId: "session-1",
       logEpoch: "epoch-1",
       seq: 5,
+      fromSeq: 4,
+      toSeq: 5,
       sentAt: "2026-12-09T10:00:01.000Z",
       payload: { op: "appendText", rowId: "llm:1", text: "x" },
     });
 
+    // 断档不猜：携已应用水位 epoch-1:3 重新订阅，服务端补 4、5 或回落快照。
     expect(mocks.querySSE).toHaveBeenCalledTimes(2);
+    expect(calls[1]?.url).toBe("stream:session-1:8@epoch-1:3");
   });
 
   it("resyncs when another tab reports a newer watermark", () => {
@@ -725,6 +735,245 @@ describe("session connection leases", () => {
 
     expect(mocks.getSessionStatus).toHaveBeenCalled();
     expect(mocks.querySSE).toHaveBeenCalledTimes(1);
+  });
+
+  it("reconnects with the applied watermark and applies replayed deltas", () => {
+    vi.useFakeTimers();
+    acquireSessionConnection("session-1", 8);
+    const snapshot = {
+      protocolVersion: "3.0",
+      frameType: "snapshot",
+      topic: "conversation",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 3,
+      sentAt: "2026-12-09T10:00:00.000Z",
+      payload: {
+        sessionId: "session-1",
+        logEpoch: "epoch-1",
+        seq: 3,
+        watermark: 3,
+        status: "RUNNING",
+        rows: [
+          {
+            rowId: "llm:1",
+            kind: "assistantText",
+            status: "RUNNING",
+            orderKey: 10,
+            payload: { text: "hello" },
+          },
+        ],
+        hasOlder: false,
+      },
+    };
+    calls[0]?.config.handleMessage(snapshot);
+    const delta = (seq: number, text: string) => ({
+      protocolVersion: "3.0",
+      frameType: "delta",
+      topic: "conversation",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq,
+      fromSeq: seq - 1,
+      toSeq: seq,
+      sentAt: "2026-12-09T10:00:01.000Z",
+      payload: { op: "appendText", rowId: "llm:1", text },
+    });
+    calls[0]?.config.handleMessage(delta(4, "a"));
+    vi.advanceTimersByTime(16);
+    expect(session("session-1")?.seq).toBe(4);
+
+    // 断线后按退避重连，URL 携已应用水位 epoch-1:4。
+    calls[0]?.config.handleError(new Error("boom"));
+    vi.advanceTimersByTime(1_000);
+    expect(mocks.querySSE).toHaveBeenCalledTimes(2);
+    expect(calls[1]?.url).toBe("stream:session-1:8@epoch-1:4");
+
+    // 服务端只补增量不发快照：hello 同纪元 + 补发 5、6 后转实时。
+    calls[1]?.config.handleMessage({
+      protocolVersion: "3.0",
+      frameType: "hello",
+      topic: "conversation",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 6,
+      payload: { connectionId: "conn-2", heartbeatMillis: 10_000 },
+    });
+    calls[1]?.config.handleMessage(delta(5, "b"));
+    calls[1]?.config.handleMessage(delta(6, "c"));
+    vi.advanceTimersByTime(16);
+    expect(session("session-1")?.seq).toBe(6);
+    expect(rowText(session("session-1")?.rowsById["llm:1"])).toBe("helloabc");
+    expect(mocks.querySSE).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops duplicate deltas instead of restarting", () => {
+    vi.useFakeTimers();
+    acquireSessionConnection("session-1", 8);
+    calls[0]?.config.handleMessage({
+      protocolVersion: "3.0",
+      frameType: "snapshot",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 3,
+      payload: {
+        sessionId: "session-1",
+        logEpoch: "epoch-1",
+        seq: 3,
+        status: "RUNNING",
+        rows: [
+          {
+            rowId: "llm:1",
+            kind: "assistantText",
+            status: "RUNNING",
+            orderKey: 10,
+            payload: { text: "hello" },
+          },
+        ],
+      },
+    });
+    const delta = {
+      protocolVersion: "3.0",
+      frameType: "delta",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 4,
+      fromSeq: 3,
+      toSeq: 4,
+      payload: { op: "appendText", rowId: "llm:1", text: "a" },
+    };
+    calls[0]?.config.handleMessage(delta);
+    calls[0]?.config.handleMessage(delta);
+    vi.advanceTimersByTime(16);
+
+    expect(session("session-1")?.seq).toBe(4);
+    expect(rowText(session("session-1")?.rowsById["llm:1"])).toBe("helloa");
+    expect(mocks.querySSE).toHaveBeenCalledTimes(1);
+  });
+
+  it("explicit resync and tail upgrade force a full snapshot without a base", () => {
+    const handle = acquireSessionConnection("session-1", 8);
+    calls[0]?.config.handleMessage({
+      protocolVersion: "3.0",
+      frameType: "snapshot",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 3,
+      payload: {
+        sessionId: "session-1",
+        logEpoch: "epoch-1",
+        seq: 3,
+        status: "RUNNING",
+        rows: [],
+      },
+    });
+
+    handle.requestResync();
+    expect(calls[1]?.url).toBe("stream:session-1:8");
+
+    acquireSessionConnection("session-1", 12);
+    expect(calls[2]?.url).toBe("stream:session-1:12");
+  });
+
+  it("follower takeover reconnects with the forwarded watermark", async () => {
+    const channels: Array<{
+      onmessage: ((event: { data: unknown }) => void) | null;
+      postMessage: (data: unknown) => void;
+      close: () => void;
+    }> = [];
+    class TestBroadcastChannel {
+      onmessage: ((event: { data: unknown }) => void) | null = null;
+      constructor() {
+        channels.push(this);
+      }
+      postMessage(): void {
+        // leader 在另一个标签页，这里只记录通道供手动投递。
+      }
+      close(): void {
+        // no-op
+      }
+    }
+    let releaseOtherLeader: () => void = () => undefined;
+    const locks = {
+      request: async (
+        _name: string,
+        _options: unknown,
+        callback: () => Promise<void>
+      ): Promise<void> => {
+        // 锁先被另一个标签页持有，本标签页排队当 follower；
+        // 对方释放后回调执行，本标签页升级 leader。
+        await new Promise<void>((resolve) => {
+          releaseOtherLeader = resolve;
+        });
+        await callback();
+      },
+    };
+    const realNavigator = globalThis.navigator;
+    vi.stubGlobal("window", {
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    vi.stubGlobal("BroadcastChannel", TestBroadcastChannel);
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: { locks },
+    });
+    try {
+      acquireSessionConnection("session-1", 8);
+      // 等选主宽限期过完，本标签页确认 follower 身份，不建真实连接。
+      await new Promise((resolve) => setTimeout(resolve, 160));
+      expect(mocks.querySSE).toHaveBeenCalledTimes(0);
+      const channel = channels[channels.length - 1];
+      const deliver = (frame: unknown) =>
+        channel?.onmessage?.({ data: { type: "frame", from: "other-tab", frame } });
+      deliver({
+        protocolVersion: "3.0",
+        frameType: "snapshot",
+        sessionId: "session-1",
+        logEpoch: "epoch-1",
+        seq: 3,
+        payload: {
+          sessionId: "session-1",
+          logEpoch: "epoch-1",
+          seq: 3,
+          status: "RUNNING",
+          rows: [
+            {
+              rowId: "llm:1",
+              kind: "assistantText",
+              status: "RUNNING",
+              orderKey: 10,
+              payload: { text: "hello" },
+            },
+          ],
+        },
+      });
+      deliver({
+        protocolVersion: "3.0",
+        frameType: "delta",
+        sessionId: "session-1",
+        logEpoch: "epoch-1",
+        seq: 4,
+        fromSeq: 3,
+        toSeq: 4,
+        payload: { op: "updateStatus", rowId: "llm:1", status: "COMPLETED" },
+      });
+      expect(session("session-1")?.seq).toBe(4);
+
+      // leader 标签页关闭释放锁：follower 接任，携转发同步的水位建连。
+      releaseOtherLeader();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(mocks.querySSE).toHaveBeenCalledTimes(1);
+      expect(calls[0]?.url).toBe("stream:session-1:8@epoch-1:4");
+      // window 撤桩前先拆连接，监听解绑还要用 window。
+      resetSessionConnectionsForTest();
+    } finally {
+      Object.defineProperty(globalThis, "navigator", {
+        configurable: true,
+        value: realNavigator,
+      });
+      vi.unstubAllGlobals();
+    }
   });
 
   it("marks the connection interrupted after reconnect attempts are exhausted", async () => {

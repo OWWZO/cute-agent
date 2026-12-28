@@ -60,6 +60,8 @@ describe("conversation delta protocol", () => {
       sessionId: "s1",
       logEpoch: "epoch-1",
       seq: 7,
+      fromSeq: 6,
+      toSeq: 7,
       payload: { op: "removeRow", rowId: "row-1" },
     });
     expect(delta).toMatchObject({
@@ -67,6 +69,8 @@ describe("conversation delta protocol", () => {
       sessionId: "s1",
       logEpoch: "epoch-1",
       seq: 7,
+      fromSeq: 6,
+      toSeq: 7,
     });
     expect(delta?.frameType === "delta" && delta.payload).toEqual({
       op: "removeRow",

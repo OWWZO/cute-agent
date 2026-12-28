@@ -16,6 +16,7 @@ import {
 } from "@/events/sessionEvents";
 import {
   buildConversationRowsStreamUrl,
+  type ConversationResumeBase,
   conversationProjectionApi,
 } from "@/services/conversationProjection";
 import { conversationHistoryApi } from "@/services/agentConversation";
@@ -109,6 +110,14 @@ type SessionConnectionEntry = {
   /** follower 等不到快照时的探测次数。 */
   followerProbeAttempt: number;
   followerProbeTimer: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * 本租约内是否已建立过投影基线（收到快照，或 follower 接到 leader 快照）。
+   * 建立后重连可携 store 水位续传；未建立时 store 里的旧投影可能属于
+   * 别的 tail/detail 窗口，必须先拿完整快照。
+   */
+  baselineEstablished: boolean;
+  /** 下一次真实建连强制完整快照（显式刷新、窗口升级、纪元错位）。 */
+  forceSnapshotNext: boolean;
   /** 最近一次业务帧（delta/snapshot）时刻；heartbeat 不更新。 */
   lastBusinessFrameAt: number;
   watchdogTimer: ReturnType<typeof setTimeout> | undefined;
@@ -188,7 +197,12 @@ function handleRemoteProgress(progress: ConversationProjectionProgress): void {
     entry.latest = null;
     if (latest && localProjectionIsStale(latest)) {
       entry.lastResyncAt = Date.now();
-      resyncSessionConnection(progress.sessionId);
+      // 其它标签页水位更新：携本地水位重订阅补增量即可；
+      // 纪元已换时服务端会回落快照，不必本地先推倒。
+      const local = entries.get(progress.sessionId);
+      if (local) {
+        restart(local);
+      }
     }
   }, delay);
 }
@@ -228,7 +242,7 @@ function armIdleTimer(entry: SessionConnectionEntry): void {
       return;
     }
     // 心跳都收不到说明连接已经死了，但 fetch 可能仍挂在半开状态；
-    // 重开连接会走完整快照，不依赖丢失的增量。
+    // 携水位重开连接，服务端补发断线期间的增量或回落快照。
     restart(entry);
   }, SESSION_CONNECTION_IDLE_TIMEOUT_MS);
 }
@@ -272,9 +286,9 @@ function armWatchdog(entry: SessionConnectionEntry): void {
           return;
         }
         if (status?.status && status.status !== "RUNNING") {
-          // 服务端已终态但终态帧丢了：重开连接拉完整快照收尾，
-          // 不再靠心跳把 RUNNING 假活下去。
-          restart(entry);
+          // 服务端已终态但终态帧丢了：终态可能根本没进增量日志，
+          // 强制完整快照收尾，不再靠心跳把 RUNNING 假活下去。
+          restart(entry, true);
           return;
         }
         armWatchdog(entry);
@@ -378,7 +392,9 @@ function flushPendingDeltas(entry: SessionConnectionEntry): void {
     return;
   }
   if (!store().applyDeltas(entry.sessionId, items)) {
-    restart(entry);
+    // 序号衔接却应用失败（行不存在、纪元错位）：补增量也补不回来，
+    // 强制完整快照收敛，避免携水位反复重订阅同一批增量。
+    restart(entry, true);
   }
 }
 
@@ -407,23 +423,44 @@ function isTerminalDelta(delta: ConversationDelta): boolean {
  * 增量先入队，按帧（rAF）合并成一次 store 提交：同一帧内多次增量
  * 只渲染一次，不引入额外延迟感；后台 rAF 暂停时 100ms 兜底 flush。
  *
- * <p>序号不连续必须在入队时就发现：否则一个跳号帧会先在队列里等一个
- * 渲染周期，错误状态被多画一帧。跳号与队列超限都直接 restart，
- * 由完整快照收敛。</p>
+ * <p>序号衔接必须在入队时就判定：只有 {@code fromSeq == 本地水位}
+ * （旧帧退化为 {@code seq == 本地水位 + 1}）才应用。重复/迟到帧直接
+ * 丢弃；断档不猜，携已应用水位重新订阅，由服务端补增量或回落快照；
+ * 纪元错位说明本地行集合属于另一投影，强制完整快照。队列超限同样
+ * 携水位重订阅，待应用增量会由服务端按水位补回。</p>
  */
 function enqueueDelta(
   entry: SessionConnectionEntry,
   frame: ConversationFrame,
   delta: ConversationDelta
 ): void {
-  const currentSeq = store().sessions[entry.sessionId]?.seq;
+  const session = store().sessions[entry.sessionId];
+  if (
+    session?.logEpoch &&
+    frame.logEpoch &&
+    session.logEpoch !== frame.logEpoch
+  ) {
+    restart(entry, true);
+    return;
+  }
+  const currentSeq = session?.seq;
   const lastSeq =
     entry.pendingDeltas.length > 0
       ? entry.pendingDeltas[entry.pendingDeltas.length - 1].frame.seq
       : currentSeq;
-  if (lastSeq !== undefined && frame.seq !== lastSeq + 1) {
-    restart(entry);
-    return;
+  if (lastSeq !== undefined) {
+    const fromSeq =
+      frame.fromSeq !== undefined && frame.toSeq === frame.seq
+        ? frame.fromSeq
+        : frame.seq - 1;
+    if (frame.seq <= lastSeq) {
+      // 已应用或已入队的重复帧（补发与实时交界、leader 转发重叠）：丢弃。
+      return;
+    }
+    if (fromSeq !== lastSeq) {
+      restart(entry);
+      return;
+    }
   }
   entry.pendingDeltas.push({ frame, delta });
   if (entry.pendingDeltas.length > PENDING_DELTA_MAX) {
@@ -484,8 +521,31 @@ function applyFrame(
     entry.controller?.abort();
     return;
   }
+  if (frame.frameType === "hello") {
+    // hello 的纪元与本地一致且水位不落后，说明服务端接受了水位续传
+    // （或 follower 与 leader 同步）：连接已建立，退避计数清零。
+    // 纪元不一致时快照随即到达，这里不提前宣布 live。
+    const session = store().sessions[entry.sessionId];
+    if (
+      entry.baselineEstablished &&
+      session?.logEpoch &&
+      frame.logEpoch === session.logEpoch &&
+      frame.seq >= session.seq
+    ) {
+      entry.attempt = 0;
+      entry.followerProbeAttempt = 0;
+      clearFollowerProbeTimer(entry);
+      if (entry.phase !== "live") {
+        entry.phase = "live";
+        setConnection(entry, "live");
+      }
+    }
+    return;
+  }
   if (frame.frameType === "snapshot") {
     entry.attempt = 0;
+    entry.baselineEstablished = true;
+    entry.forceSnapshotNext = false;
     entry.followerProbeAttempt = 0;
     clearFollowerProbeTimer(entry);
     // follower 没有真实连接，快照到达才算真正 live。
@@ -548,6 +608,24 @@ function armFollowerProbe(entry: SessionConnectionEntry, generation: number): vo
   }, delay);
 }
 
+/**
+ * 本次真实建连要声明的水位。基线未建立或被要求强制快照时不带水位；
+ * 其余情况用 store 已连续应用的水位（待应用队列不算，服务端会补回）。
+ * follower 接任 leader 时同样走这里，它的水位已由 leader 转发同步。
+ */
+function resumeBaseFor(
+  entry: SessionConnectionEntry
+): ConversationResumeBase | null {
+  if (!entry.baselineEstablished || entry.forceSnapshotNext) {
+    return null;
+  }
+  const session = store().sessions[entry.sessionId];
+  if (!session?.logEpoch) {
+    return null;
+  }
+  return { logEpoch: session.logEpoch, seq: session.seq };
+}
+
 function startDirectTransport(
   entry: SessionConnectionEntry,
   generation: number
@@ -559,6 +637,9 @@ function startDirectTransport(
   clearIdleTimer(entry);
   entry.controller?.abort();
   entry.controller = new AbortController();
+  // 强制快照标记只在快照真正到达时清除（见 applyFrame）：
+  // 建连失败重试仍须走完整快照，不能退化成携水位续传。
+  const resumeBase = resumeBaseFor(entry);
   querySSE(
     {
       method: "GET",
@@ -599,7 +680,8 @@ function startDirectTransport(
     buildConversationRowsStreamUrl(
       entry.sessionId,
       entry.tailRuns,
-      entry.detail === "summary" ? "summary" : undefined
+      entry.detail === "summary" ? "summary" : undefined,
+      resumeBase
     )
   );
 }
@@ -608,7 +690,8 @@ function open(entry: SessionConnectionEntry): void {
   if (entries.get(entry.sessionId) !== entry) {
     return;
   }
-  // 重开连接会拿到新快照，待应用增量属于旧纪元/旧游标，必须丢弃。
+  // 重开连接时待应用增量必须丢弃：水位只认已应用序号，
+  // 队列里那几条会由服务端按水位补发（或被完整快照覆盖）。
   clearPendingDeltas(entry);
   clearIdleTimer(entry);
   clearFollowerProbeTimer(entry);
@@ -663,10 +746,9 @@ function buildStoreSnapshotFrame(sessionId: string): unknown | null {
     return null;
   }
   // store 已增量维护排序，直接用（顺序与原 sort 一致）。
+  // 行集合为空但纪元已建立时也要给快照：follower 需要这份水位基线，
+  // 之后接任 leader 才能携水位续传，而不是等不到快照反复探测。
   const rows = session.sortedRows;
-  if (rows.length === 0) {
-    return null;
-  }
   return {
     protocolVersion: CONVERSATION_PROTOCOL_VERSION,
     frameType: "snapshot",
@@ -690,9 +772,20 @@ function buildStoreSnapshotFrame(sessionId: string): unknown | null {
   };
 }
 
-function restart(entry: SessionConnectionEntry): void {
+/**
+ * 重开连接。默认携水位续传（服务端补增量或回落快照）；
+ * {@code forceSnapshot} 用于显式刷新、窗口升级与纪元错位，
+ * 这些场景补增量无法表达，必须整体替换。
+ */
+function restart(
+  entry: SessionConnectionEntry,
+  forceSnapshot = false
+): void {
   if (entries.get(entry.sessionId) !== entry) {
     return;
+  }
+  if (forceSnapshot) {
+    entry.forceSnapshotNext = true;
   }
   entry.attempt = 0;
   clearRetryTimer(entry);
@@ -782,6 +875,8 @@ export function acquireSessionConnection(
       deltaCoalescer: createFrameCoalescer<void>(() => undefined),
       flushFallbackTimer: undefined,
       leadership: null,
+      baselineEstablished: false,
+      forceSnapshotNext: false,
       followerProbeAttempt: 0,
       followerProbeTimer: undefined,
       lastBusinessFrameAt: Date.now(),
@@ -798,14 +893,15 @@ export function acquireSessionConnection(
       created.listeners.push(
         subscribeSessionRunSubmitted((detail) => {
           if (detail.sessionId === sessionId) {
-            restart(created);
+            // 新 run 的首行可能早于订阅恢复，完整快照保证不漏开头。
+            restart(created, true);
           }
         })
       );
       created.listeners.push(
         subscribeSessionRunWake((detail) => {
           if (detail.sessionId === sessionId) {
-            restart(created);
+            restart(created, true);
           }
         })
       );
@@ -819,12 +915,13 @@ export function acquireSessionConnection(
     }
     if (tailRuns > entry.tailRuns) {
       entry.tailRuns = tailRuns;
-      restart(entry);
+      // 窗口变大要更早的历史，补增量给不了：强制完整快照。
+      restart(entry, true);
     } else if (detail === "full" && entry.detail === "summary") {
       // 某个消费者需要完整轨迹（例如运行中的子会话面板）时升级，
       // 重新取一份 full 快照；反向降级不触发，避免来回抖动。
       entry.detail = "full";
-      restart(entry);
+      restart(entry, true);
     } else if (entry.phase === "error") {
       restart(entry);
     }
@@ -841,7 +938,8 @@ export function acquireSessionConnection(
     sessionId,
     requestResync: () => {
       if (!released) {
-        restart(current);
+        // 显式刷新语义是重新取完整快照，不走增量续传。
+        restart(current, true);
       }
     },
     release: () => {
@@ -860,13 +958,14 @@ export function acquireSessionConnection(
 }
 
 /**
- * 请求重新取快照。没有活跃连接时是空操作：下一个消费者 acquire 时
- * 本来就会拿到新快照。
+ * 请求重新取完整快照。调用方多在命令（停止/批准/提交）后用它收敛
+ * 可能不经增量表达的状态，因此强制快照、不走增量续传。
+ * 没有活跃连接时是空操作：下一个消费者 acquire 时本来就会拿到新快照。
  */
 export function resyncSessionConnection(sessionId: string): void {
   const entry = entries.get(sessionId);
   if (entry) {
-    restart(entry);
+    restart(entry, true);
   }
 }
 

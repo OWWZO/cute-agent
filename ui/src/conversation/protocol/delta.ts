@@ -1,8 +1,10 @@
 /**
  * 会话投影 SSE 帧与增量 wire v1。
  *
- * 前端只应用服务端已经裁决好的四种增量；任何“这一行从哪来”的判断
- * 都不允许在这里出现。序号不连续或纪元变化时由调用方重新取快照。
+ * 前端只应用服务端已经裁决好的五种增量；任何“这一行从哪来”的判断
+ * 都不允许在这里出现。增量帧带覆盖区间 `(fromSeq, toSeq]`，
+ * 只有与本地水位衔接时才应用；断档由调用方携水位重新订阅，
+ * 服务端补增量或回落快照，客户端不猜缺口。
  */
 
 import {
@@ -72,6 +74,9 @@ type ConversationFrameBase = {
   sessionId: string;
   logEpoch: string;
   seq: number;
+  /** 增量帧覆盖区间 `(fromSeq, toSeq]`；旧服务端不下发时缺省。 */
+  fromSeq?: number;
+  toSeq?: number;
   sentAt: string;
 };
 
@@ -172,6 +177,8 @@ export function normalizeConversationFrame(
     sessionId: typeof source.sessionId === "string" ? source.sessionId : "",
     logEpoch: typeof source.logEpoch === "string" ? source.logEpoch : "",
     seq: typeof source.seq === "number" ? source.seq : 0,
+    ...(typeof source.fromSeq === "number" ? { fromSeq: source.fromSeq } : {}),
+    ...(typeof source.toSeq === "number" ? { toSeq: source.toSeq } : {}),
     sentAt: typeof source.sentAt === "string" ? source.sentAt : "",
   };
   switch (source.frameType) {

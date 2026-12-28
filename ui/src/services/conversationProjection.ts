@@ -9,8 +9,9 @@ const PROJECTION_API_PREFIX = "/api/agent/conversation";
 /**
  * 会话展示行读取入口。
  *
- * <p>REST 只作为首屏兜底：SSE 建连后会立即再发一份同源快照，两者
- * 通过 `logEpoch + seq` 去重，不会把已经收到的正文截短。</p>
+ * <p>REST 只作为首屏兜底：SSE 建连后发同源快照，断线重连携
+ * `baseLogEpoch + baseSeq` 水位时服务端只补缺失增量；两者都不会
+ * 把已经收到的正文截短。</p>
  */
 export const conversationProjectionApi = {
   /**
@@ -60,15 +61,26 @@ export const conversationProjectionApi = {
     ) as unknown as Promise<ConversationSnapshot>,
 };
 
+/** 断线重连时声明的已应用水位；服务端据此补增量或回落快照。 */
+export type ConversationResumeBase = {
+  logEpoch: string;
+  seq: number;
+};
+
 export function buildConversationRowsStreamUrl(
   sessionId: string,
   tailRuns = 8,
-  detail?: "summary" | "full"
+  detail?: "summary" | "full",
+  base?: ConversationResumeBase | null
 ): string {
   const search = new URLSearchParams();
   search.set("tailRuns", String(tailRuns));
   if (detail) {
     search.set("detail", detail);
+  }
+  if (base?.logEpoch) {
+    search.set("baseLogEpoch", base.logEpoch);
+    search.set("baseSeq", String(base.seq));
   }
   search.set("protocolVersion", CONVERSATION_PROTOCOL_VERSION);
   return `${customHost}${PROJECTION_API_PREFIX}/sessions/${encodeURIComponent(
