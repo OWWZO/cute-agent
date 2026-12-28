@@ -1,6 +1,7 @@
 import {
   lazy,
   memo,
+  startTransition,
   Suspense,
   useCallback,
   useEffect,
@@ -569,7 +570,19 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     sessionId: string;
     bindingId: number;
   } | null>(null);
+  const activeChannelSessionRef = useRef(activeChannelSession);
+  activeChannelSessionRef.current = activeChannelSession;
   const sessionSelectionVersionRef = useRef(0);
+  /**
+   * 乐观选中：点击瞬间先动高亮，不等 bootstrap 回来才更新
+   * selectedSessionId。旧链路高亮绑 currentConversation.sessionId，
+   * 数据到达那一刻高亮弹簧与右侧大组件换会话渲染同帧启动，
+   * 主线程被内容渲染堵住、弹簧跳帧。乐观态只管高亮，内容仍以
+   * currentConversation 为准；内容追上后由 effect 清掉，失败回滚
+   * 到点击前会话，快速连点由 sessionSelectionVersionRef 作废旧请求。
+   */
+  const [optimisticSelectedSessionId, setOptimisticSelectedSessionId] =
+    useState<string | null>(null);
   const closeMobileSidebar = useCallback(() => {
     setMobileSidebarOpen(false);
   }, []);
@@ -622,12 +635,25 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   const [committedSessionId, setCommittedSessionId] = useState<string | null>(
     initialViewedSessionRef.current
   );
+  const committedSessionIdRef = useRef(committedSessionId);
+  committedSessionIdRef.current = committedSessionId;
   const markSessionCommitted = useCallback((sessionId: string | null) => {
+    committedSessionIdRef.current = sessionId;
     setCommittedSessionId(sessionId);
   }, []);
   const currentSessionCommitted =
     Boolean(currentConversation.sessionId) &&
     committedSessionId === currentConversation.sessionId;
+  // 内容追上乐观选中后清掉乐观态，高亮回归 currentConversation 单源；
+  // 清除前后 selectedSessionId 同值，不产生视觉跳变。
+  useEffect(() => {
+    if (
+      optimisticSelectedSessionId &&
+      currentConversation.sessionId === optimisticSelectedSessionId
+    ) {
+      setOptimisticSelectedSessionId(null);
+    }
+  }, [currentConversation.sessionId, optimisticSelectedSessionId]);
   /**
    * 未提交草稿的唯一真相源。
    *
@@ -1024,6 +1050,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     (override?: Partial<CHAT.ConversationHistory>) => {
       flushPendingDraft();
       sessionSelectionVersionRef.current += 1;
+      setOptimisticSelectedSessionId(null);
       clearViewedSessionId(viewedSessionScope);
       markSessionCommitted(null);
       // 创建新会话同时清空输入、任务文件和视图壳状态；override 只用于恢复
@@ -1140,6 +1167,17 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     (session: ConversationSessionItem) => {
       flushPendingDraft();
       const selectionVersion = ++sessionSelectionVersionRef.current;
+      // 点击前快照：失败时整套回滚（内容/已提交/渠道绑定/高亮），
+      // 不留「高亮在旧会话、内容是目标空壳」的错位。快速连点时
+      // currentConversation 仍是最初会话，快照天然指向它。
+      const previousConversation = currentConversationRef.current;
+      const previousCommittedSessionId = committedSessionIdRef.current;
+      const previousChannelSession = activeChannelSessionRef.current;
+      const isCurrentSelection = () =>
+        selectionVersion === sessionSelectionVersionRef.current;
+      // 乐观选中先行：高亮弹簧立刻启动，bootstrap 期间右侧旧内容
+      // 由 sessionSwitchPending 实色遮罩盖住，不露帧。
+      setOptimisticSelectedSessionId(session.sessionId);
       writeViewedSessionId(viewedSessionScope, session.sessionId);
       markSessionCommitted(session.sessionId);
       setWorkspaceTaskFiles([]);
@@ -1151,6 +1189,40 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
           : null
       );
 
+      const rollbackSelection = () => {
+        if (!isCurrentSelection()) {
+          return;
+        }
+        setOptimisticSelectedSessionId(null);
+        if (
+          previousConversation.sessionId &&
+          previousConversation.sessionId !== session.sessionId
+        ) {
+          markSessionCommitted(previousCommittedSessionId);
+          setActiveChannelSession(previousChannelSession);
+          if (previousCommittedSessionId) {
+            writeViewedSessionId(
+              viewedSessionScope,
+              previousCommittedSessionId
+            );
+          } else {
+            clearViewedSessionId(viewedSessionScope);
+          }
+          setCurrentConversation(previousConversation);
+          return;
+        }
+        clearSessionDraft(session.sessionId);
+        clearViewedSessionId(viewedSessionScope);
+        markSessionCommitted(null);
+        setCurrentConversation(
+          createConversation({
+            sessionId: session.sessionId,
+            title: session.title,
+            chatTitle: session.title,
+          })
+        );
+      };
+
       const localConversation = localRecentConversationsRef.current.find(
         (item) => item.sessionId === session.sessionId
       );
@@ -1161,6 +1233,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
         return;
       }
       setSessionSwitchPending(session.sessionId);
+      let contentSettledInTransition = false;
 
       conversationHistoryApi
         .getSessionBootstrap(session.sessionId, {
@@ -1168,64 +1241,81 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
           includeFiles: false,
         })
         .then((bootstrap) => {
-          if (selectionVersion !== sessionSelectionVersionRef.current) {
+          if (!isCurrentSelection()) {
             return;
           }
           const detail = bootstrap?.detail;
           if (!isRestorableSessionDetail(detail)) {
-            let nextConversation: CHAT.ConversationHistory;
             if (localConversation) {
-              nextConversation = localConversation;
-            } else {
-              clearSessionDraft(session.sessionId);
-              clearViewedSessionId(viewedSessionScope);
-              markSessionCommitted(null);
-              nextConversation = createConversation({
-                sessionId: session.sessionId,
-                title: session.title,
-                chatTitle: session.title,
+              // 本地快照可打开：内容让步渲染，高亮已在目标行。
+              contentSettledInTransition = true;
+              startTransition(() => {
+                setCurrentConversation((previous) =>
+                  isCurrentSelection() ? localConversation : previous
+                );
+                setSessionSwitchPending((previous) =>
+                  isCurrentSelection() ? null : previous
+                );
               });
+            } else {
+              rollbackSelection();
             }
-            setCurrentConversation(nextConversation);
             return;
           }
           const nextConversation = {
             ...toConversationHistory(detail),
             sessionTasks: bootstrap.sessionTasks ?? null,
           };
-          setCurrentConversation(nextConversation);
+          // 内容渲染让步：换会话的大组件渲染标为 transition，
+          // React 可中断/让出主线程给高亮弹簧的 rAF，不再同帧堵死。
+          // 函数式更新在重放时复查版本：连点后旧 transition 即使
+          // 晚提交也不会把界面切回旧目标。遮罩随 transition 一起
+          // 落地才撤，不提前露出半渲染内容。
+          contentSettledInTransition = true;
+          startTransition(() => {
+            setCurrentConversation((previous) =>
+              isCurrentSelection() ? nextConversation : previous
+            );
+            setSessionSwitchPending((previous) =>
+              isCurrentSelection() ? null : previous
+            );
+          });
           upsertLocalRecentSession(nextConversation);
           applySessionHitlPending(session.sessionId, {
             askUser: bootstrap.askUser || [],
             desktopControl: bootstrap.desktopControl || [],
             planApproval: bootstrap.planApproval || [],
           });
-          setSessionSwitchPending(null);
           resetInput();
           resyncSessionConnection(session.sessionId);
         })
         .catch((error) => {
-          if (selectionVersion === sessionSelectionVersionRef.current) {
-            if (localConversation) {
-              setCurrentConversation(localConversation);
-              return;
-            }
-            clearSessionDraft(session.sessionId);
-            clearViewedSessionId(viewedSessionScope);
-            markSessionCommitted(null);
-            setCurrentConversation(
-              createConversation({
-                sessionId: session.sessionId,
-                title: session.title,
-                chatTitle: session.title,
-              })
-            );
-            console.error("加载历史会话详情失败", error);
+          if (!isCurrentSelection()) {
+            return;
           }
+          if (localConversation) {
+            contentSettledInTransition = true;
+            startTransition(() => {
+              setCurrentConversation((previous) =>
+                isCurrentSelection() ? localConversation : previous
+              );
+              setSessionSwitchPending((previous) =>
+                isCurrentSelection() ? null : previous
+              );
+            });
+            return;
+          }
+          rollbackSelection();
+          console.error("加载历史会话详情失败", error);
         })
         .finally(() => {
-          if (selectionVersion === sessionSelectionVersionRef.current) {
-            setSessionSwitchPending(null);
+          // 成功路径的遮罩随 transition 落地才撤（finally 先于
+          // transition 提交，提前撤会露出旧内容）；只有回滚路径
+          // 在这里撤遮罩。版本复查防连点误撤新目标的遮罩。
+          if (isCurrentSelection() && !contentSettledInTransition) {
+            setSessionSwitchPending((previous) =>
+              previous === session.sessionId ? null : previous
+            );
           }
         });
     },
@@ -1673,6 +1763,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
         return;
       }
       sessionSelectionVersionRef.current += 1;
+      setOptimisticSelectedSessionId(null);
       setSessionSwitchPending(null);
       if (view === "featured") {
         setFeaturedEntryId("");
@@ -1700,6 +1791,8 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       return;
     }
     sessionSelectionVersionRef.current += 1;
+    setOptimisticSelectedSessionId(null);
+    setSessionSwitchPending(null);
     setActiveView("chat");
     setWorkspaceImmersive(false);
     setSidebarPanel("task-files");
@@ -1801,7 +1894,8 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       onRetrySearch: retrySearch,
       onSearchSessions: searchSessions,
       sessionTreeRevision,
-      selectedSessionId: currentConversation.sessionId,
+      selectedSessionId:
+        optimisticSelectedSessionId ?? currentConversation.sessionId,
       canOpenTaskFiles: currentConversationHasContent,
       user: auth.user,
       sidebarPanel,
@@ -1827,6 +1921,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       auth.user,
       currentConversationHasContent,
       currentConversation.sessionId,
+      optimisticSelectedSessionId,
       displayedRecentSessions,
       handleOpenFeaturedAdmin,
       handleRenameSession,
