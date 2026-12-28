@@ -7,6 +7,7 @@ import {
   firstVisibleVirtualRow,
   partitionResidentTail,
   shouldPreserveScrollOnPrepend,
+  stagedTailStartIndex,
   virtualRowOffset,
 } from "./VirtualizedTurnList";
 
@@ -103,5 +104,14 @@ describe("scroll stability", () => {
     expect(firstVisibleVirtualRow(rows, 0, 0)).toEqual({ index: 4, top: 0 });
     expect(firstVisibleVirtualRow(rows, 2000, 0)).toBeNull();
     expect(firstVisibleVirtualRow([], 0, 0)).toBeNull();
+  });
+});
+
+describe("staged tail rendering on session switch", () => {
+  it("only mounts the last few virtual rows first", () => {
+    expect(stagedTailStartIndex(0)).toBe(0);
+    expect(stagedTailStartIndex(3)).toBe(0);
+    expect(stagedTailStartIndex(4)).toBe(0);
+    expect(stagedTailStartIndex(20)).toBe(16);
   });
 });

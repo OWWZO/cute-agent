@@ -10,8 +10,25 @@ import { resolveTurnJumpMode } from "@/lib/conversationNavigator";
 import { DURATION, EASE_OUT_CSS } from "@/lib/motion";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 
-/** 视口外预渲染的行数。8 与 ZCode `ROW_OVERSCAN` 一致。 */
-const ROW_OVERSCAN = 8;
+/**
+ * 视口外预渲染的行数。轮次行高通常数百 px，3 行已覆盖一屏以上
+ * 的滚动余量；8 行时切换会话首帧要多挂 5 轮 Markdown/工具卡/
+ * 智能界面同步渲染，正是高亮动画被堵的主因之一。向上滚动时
+ * virtualizer 随滚动位置补挂，3 行余量下不空白。
+ */
+const ROW_OVERSCAN = 3;
+
+/**
+ * 切换会话首帧只渲染的尾部轮次数（虚拟行部分，常驻尾部 2 轮
+ * 不在此列）。其余虚拟行等 idle 再补挂：首帧滚动位置还是旧
+ * 会话的，窗口可能落在中段，先挂中段再跳到底部等于白挂一遍。
+ */
+const STAGED_TAIL_ROWS = 4;
+
+/** 分片渲染时虚拟行的起始下标：只挂最后 STAGED_TAIL_ROWS 行。 */
+export function stagedTailStartIndex(count: number): number {
+  return Math.max(0, count - STAGED_TAIL_ROWS);
+}
 
 export function virtualRowOffset(start: number, scrollMargin: number): number {
   return start - scrollMargin;
@@ -312,6 +329,72 @@ export function VirtualizedTurnList<T>({
   const scrollElementRef = useRef<HTMLDivElement | null>(null);
   const getScrollElement = useCallback(() => scrollElementRef.current, []);
 
+  /**
+   * 分片释放标记：已释放分片的 sessionKey。切换会话后新 key
+   * 未释放 → 首帧只挂尾部几轮（派生判断，首帧即生效，不等
+   * effect）；idle 时释放补挂其余行，用户先滚动则立即释放。
+   * 同会话追加/前插更早记录不重新分片（key 已释放）。
+   */
+  const [stagedReleasedSessionKey, setStagedReleasedSessionKey] = useState<
+    string | null
+  >(null);
+  const staged =
+    stagedReleasedSessionKey !== sessionKey &&
+    items.length > STAGED_TAIL_ROWS;
+  useEffect(() => {
+    if (!staged) {
+      return;
+    }
+    let cancelled = false;
+    const release = () => {
+      if (!cancelled) {
+        setStagedReleasedSessionKey(sessionKey);
+      }
+    };
+    // 用户主动滚动/触摸：立刻补挂，不让历史区空白等 idle。
+    const element = scrollElementRef.current;
+    const releaseOnInteract = () => release();
+    element?.addEventListener("wheel", releaseOnInteract, {
+      passive: true,
+    });
+    element?.addEventListener("touchstart", releaseOnInteract, {
+      passive: true,
+    });
+    element?.addEventListener("pointerdown", releaseOnInteract);
+    let idleId: number | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const requestIdle = (
+      window as Window & {
+        requestIdleCallback?: (
+          callback: () => void,
+          options?: { timeout: number }
+        ) => number;
+        cancelIdleCallback?: (id: number) => void;
+      }
+    ).requestIdleCallback;
+    if (typeof requestIdle === "function") {
+      idleId = requestIdle(release, { timeout: 300 });
+    } else {
+      timer = setTimeout(release, 50);
+    }
+    return () => {
+      cancelled = true;
+      element?.removeEventListener("wheel", releaseOnInteract);
+      element?.removeEventListener("touchstart", releaseOnInteract);
+      element?.removeEventListener("pointerdown", releaseOnInteract);
+      if (idleId !== null) {
+        (
+          window as Window & {
+            cancelIdleCallback?: (id: number) => void;
+          }
+        ).cancelIdleCallback?.(idleId);
+      }
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
+    };
+  }, [sessionKey, staged]);
+
   useLayoutEffect(() => {
     const header = headerSlotRef.current;
     if (!header) {
@@ -566,6 +649,13 @@ export function VirtualizedTurnList<T>({
 
   const virtualRows = virtualizer.getVirtualItems();
   const totalSize = virtualizer.getTotalSize();
+  // 分片期只挂尾部行：容器总高（totalSize）不变，滚动条与吸底
+  // 位置不跳；未挂行以估高占位，idle 释放后补挂实测修正。
+  const renderedRows = staged
+    ? virtualRows.filter(
+        (row) => row.index >= stagedTailStartIndex(items.length)
+      )
+    : virtualRows;
 
   // 把虚拟行的位置上报给外部（导航轨）。用 ref 读回调，避免它每次渲染变化就重跑 effect。
   const onVirtualItemsChangeRef = useRef(onVirtualItemsChange);
@@ -642,7 +732,7 @@ export function VirtualizedTurnList<T>({
             width: "100%"
           }}
         >
-          {virtualRows.map((virtualRow) => {
+          {renderedRows.map((virtualRow) => {
             const item = items[virtualRow.index];
             if (item === undefined) return null;
             return (
@@ -664,11 +754,14 @@ export function VirtualizedTurnList<T>({
           })}
         </div>
       ) : (
-        items.map((item) => (
-          <div key={getScopedItemKey(item)} data-virtualized-fallback="true">
-            {renderItem(item)}
-          </div>
-        ))
+        // 无滚动容器兜底同样分片：首帧全量挂载是长会话最重的一帧。
+        (staged ? items.slice(stagedTailStartIndex(items.length)) : items).map(
+          (item) => (
+            <div key={getScopedItemKey(item)} data-virtualized-fallback="true">
+              {renderItem(item)}
+            </div>
+          )
+        )
       )}
 
       {/* 常驻尾部轮次：不参与虚拟窗口计算，但测高写缓存，
