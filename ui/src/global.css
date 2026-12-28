@@ -820,6 +820,7 @@ body {
   --loop-spin: 1s;
   /* 循环节拍镜像：lib/motion.ts LOOP_BEAT_SECONDS，循环时长取其整数倍。 */
   --loop-beat: 1.4s;
+  --loop-status-shine: 2.2s;
 }
 /* Material classes owned by ui components (no data-slot patch selectors).
    Radius ladder: dialog/popover 24 / card 20 / menu 12 (items 8 concentric) / input 12 / chip 8 / pill. */

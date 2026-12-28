@@ -29,7 +29,7 @@
  */
 
 .timeline-segment-enter {
-  animation: timelineSegmentEnter var(--duration-dropdown) var(--ease-spring) both;
+  animation: timelineSegmentEnter var(--duration-slow) var(--ease-spring) both;
 }
 
 @keyframes timelineSegmentEnter {

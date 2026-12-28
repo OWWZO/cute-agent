@@ -463,13 +463,13 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
     // （ZCode `AssistantHistoryStatus` 同款），两种状态切换时不会跳版。
     <div
       className={[
-        "flex w-full flex-col items-start border-b border-border/50 pb-2",
+        "cute-turn-status-foot flex w-full flex-col items-start border-t border-border/50 pt-2",
         className || "",
       ]
         .filter(Boolean)
         .join(" ")}
       role="status"
-      aria-live="off"
+      aria-live="polite"
       data-testid="turn-work-status"
     >
       <span className="inline-flex max-w-full items-center gap-2 text-ui-lg text-foreground-subtle">
@@ -488,7 +488,7 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({
                   600ms 驻留合并，不逐个点名、不整段重播。 */}
               <span
                 key={displayPhase}
-                className="cute-stage-fade inline-block"
+                className={`cute-stage-fade inline-block ${displayPhase !== "waiting" ? "cute-status-shine" : ""}`}
               >
                 {headline}
               </span>

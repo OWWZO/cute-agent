@@ -370,4 +370,35 @@ html[data-page-hidden="true"] [class*="orb-"] {
     animation: cute-spin var(--loop-spin) linear infinite;
   }
 }
+
+/* Agent 状态文案亮带：Thinking/Working 时 2.2s 一道亮带扫过 */
+.cute-status-shine {
+  background-image: linear-gradient(90deg, currentColor 35%, color-mix(in oklab, currentColor 45%, white) 50%, currentColor 65%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: cuteStatusShine var(--loop-status-shine) linear infinite;
+}
+@keyframes cuteStatusShine {
+  from { background-position: 120% 0; }
+  to { background-position: -120% 0; }
+}
+/* 审批卡入场：16px 升起 320ms */
+.cute-approval-enter {
+  animation: cuteApprovalEnter var(--duration-panel) var(--ease-out) both;
+}
+@keyframes cuteApprovalEnter {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+/* 轮次底部实时状态：位置变化平滑跟随 */
+.cute-turn-status-foot {
+  transition: transform var(--duration-slow) var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cute-status-shine { animation: none; color: inherit; background-image: none; }
+  .cute-approval-enter { animation: none; }
+  .cute-turn-status-foot { transition: none; }
+}
 }

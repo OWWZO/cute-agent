@@ -688,19 +688,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
           {replayControls}
         </div>
       ) : null}
-      {unit.status === "RUNNING" && unit.startedAt ? (
-        <div className="mt-2 w-full">
-          <TurnWorkStatus
-            stageInfo={turnStage}
-            lastActivityMs={lastActivityMs}
-            startedAt={unit.startedAt}
-            connectionInterrupted={connectionInterrupted}
-            onStop={onStopRun}
-            stopping={stopping}
-            onInjectFocus={onInjectFocus}
-          />
-        </div>
-      ) : (
+      {unit.status === "RUNNING" && unit.startedAt ? null : (
         <div ref={processHeadRef} className="mt-2 w-full">
           <ReplayDisclosure
             requestId={unit.turnId}
@@ -779,6 +767,19 @@ export const ConversationTurnView = memo(function ConversationTurnView({
                 : undefined
             }
             replayActive={replayMode}
+          />
+        </div>
+      ) : null}
+      {unit.status === "RUNNING" && unit.startedAt ? (
+        <div className="mt-3 w-full">
+          <TurnWorkStatus
+            stageInfo={turnStage}
+            lastActivityMs={lastActivityMs}
+            startedAt={unit.startedAt}
+            connectionInterrupted={connectionInterrupted}
+            onStop={onStopRun}
+            stopping={stopping}
+            onInjectFocus={onInjectFocus}
           />
         </div>
       ) : null}

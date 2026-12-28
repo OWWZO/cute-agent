@@ -2644,15 +2644,15 @@ const ChatView: CuteType.FC<Props> = (props) => {
         </div>
       ) : null}
       {hitlDockSlot === "desktop" && pendingDesktopModel ? (
-        <div className="mb-1" data-testid="hitl-dock-desktop">
+        <div className="cute-approval-enter mb-1" data-testid="hitl-dock-desktop">
           <DesktopControlCard model={pendingDesktopModel} />
         </div>
       ) : hitlDockSlot === "ask" && pendingAskModel ? (
-        <div className="mb-1" data-testid="hitl-dock-ask">
+        <div className="cute-approval-enter mb-1" data-testid="hitl-dock-ask">
           <AskUserQuestionCard model={pendingAskModel} />
         </div>
       ) : hitlDockSlot === "approval" ? (
-        <div className="mb-1" data-testid="hitl-dock-approval">
+        <div className="cute-approval-enter mb-1" data-testid="hitl-dock-approval">
           <PlanComposerBar
             approval={effectiveApprovalModel}
             structuredPlan={plan}
