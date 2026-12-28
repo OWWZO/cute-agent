@@ -19,11 +19,13 @@ import shutil
 from copy import deepcopy
 from pathlib import Path
 from typing import List, Dict, Any
+from urllib.parse import urlparse
 
 import aiohttp
 from loguru import logger
 
 from cute_tool.util.file_name import normalize_stored_file_name
+from cute_tool.util.internal_auth import build_signed_headers
 from cute_tool.util.log_util import timer
 from cute_tool.model.document import Doc
 
@@ -45,6 +47,21 @@ _FILE_VERIFY_TIMEOUT = aiohttp.ClientTimeout(
     connect=10,
     sock_read=15,
 )
+
+
+def _signed_request_path(url: str) -> str:
+    """签名 canonical 里的 path 必须与中间件看到的请求 path 一致。"""
+    parsed = urlparse(url)
+    path = parsed.path or "/"
+    return f"{path}?{parsed.query}" if parsed.query else path
+
+
+def _signed_json_request(url: str, body: Dict[str, Any]) -> tuple[bytes, Dict[str, str]]:
+    """先序列化再签名并发送同一份 bytes，中间件按 body hash 验签。"""
+    payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    headers = {"Content-Type": "application/json"}
+    headers.update(build_signed_headers("POST", _signed_request_path(url), payload))
+    return payload, headers
 
 
 async def verify_uploaded_file_url(operation: str, url: str) -> None:
@@ -148,9 +165,11 @@ async def upload_file(
             "content": content,
             "description": content[:200],
         }
+        url = f"{storage_target.rstrip('/')}/upload_file"
+        payload, headers = _signed_json_request(url, body)
         async with aiohttp.ClientSession() as session:
             async with session.post(
-                f"{storage_target}/upload_file", json=body, timeout=99999
+                url, data=payload, headers=headers, timeout=99999
             ) as response:
                 result = await _parse_upload_response(response, "text file upload")
         file_info = {
@@ -223,11 +242,16 @@ async def upload_file_by_path(
                 filename=file_name,
                 content_type="application/octet-stream",
             )
+            url = f"{storage_target.rstrip('/')}/upload_file_data"
             try:
                 async with aiohttp.ClientSession() as session:
                     async with session.post(
-                        f"{storage_target}/upload_file_data",
+                        url,
                         data=data,
+                        # multipart 流式 body 无法预签 hash，走 unsigned-body 协议签名
+                        headers=build_signed_headers(
+                            "POST", _signed_request_path(url), unsigned_body=True
+                        ),
                         timeout=_FILE_UPLOAD_TIMEOUT,
                     ) as response:
                         result = await _parse_upload_response(
@@ -431,11 +455,14 @@ async def _register_shared_file(
         "localPath": str(Path(file_path).expanduser().resolve()),
         "description": f"workspace:{relative_path}",
     }
+    url = f"{storage_target.rstrip('/')}/register_file"
+    payload, headers = _signed_json_request(url, body)
     try:
         async with aiohttp.ClientSession() as session:
             async with session.post(
-                f"{storage_target}/register_file",
-                json=body,
+                url,
+                data=payload,
+                headers=headers,
                 timeout=_FILE_REGISTER_TIMEOUT,
             ) as response:
                 return await _parse_upload_response(

@@ -151,9 +151,10 @@ class FileUtilUploadTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(1, len(session.posts))
         url, kwargs = session.posts[0]
         self.assertTrue(url.endswith("/register_file"))
-        self.assertEqual("request-1", kwargs["json"]["requestId"])
-        self.assertEqual("nested/report.txt", kwargs["json"]["fileName"])
-        self.assertEqual(str(source.resolve()), kwargs["json"]["localPath"])
+        payload = json.loads(kwargs["data"].decode("utf-8"))
+        self.assertEqual("request-1", payload["requestId"])
+        self.assertEqual("nested/report.txt", payload["fileName"])
+        self.assertEqual(str(source.resolve()), payload["localPath"])
         self.assertEqual("nested/report.txt", result["relativePath"])
         self.assertEqual(expected_size, result["fileSize"])
         # 读回校验：download 与 preview 两个不同链接各 GET 一次。
@@ -264,6 +265,141 @@ class FileUtilUploadTest(unittest.IsolatedAsyncioTestCase):
                         "binary file upload timed out after 60s",
                     ):
                         await upload_file_by_path(source.as_posix(), "request-1")
+
+
+_SIGNING_SECRET = "file-util-signing-secret"
+_SIGNED_ENV = {
+    "FILE_SERVER_INTERNAL_URL": "",
+    "FILE_SERVER_URL": "http://file-service/v1/file_tool",
+    "CUTE_TOOL_SHARED_SECRET": _SIGNING_SECRET,
+    "CUTE_INTERNAL_EVENT_SECRET": "",
+}
+_SIGNED_RESPONSE = json.dumps(
+    {
+        "ossUrl": "http://file-service/download/report.txt",
+        "downloadUrl": "http://file-service/download/report.txt",
+        "domainUrl": "http://file-service/preview/report.txt",
+        "relativePath": "report.txt",
+    }
+)
+
+
+def _middleware_client():
+    """带真实鉴权中间件的最小应用，用来回放自调用捕获的签名头。"""
+    from fastapi import FastAPI, Request
+    from fastapi.testclient import TestClient
+
+    from cute_tool.util.internal_auth import CuteToolAuthMiddleware
+
+    app = FastAPI()
+
+    @app.post("/v1/file_tool/upload_file")
+    async def upload_file_endpoint(request: Request):
+        return {"ok": True}
+
+    @app.post("/v1/file_tool/register_file")
+    async def register_file_endpoint(request: Request):
+        return {"ok": True}
+
+    @app.post("/v1/file_tool/upload_file_data")
+    async def upload_file_data_endpoint(request: Request):
+        form = await request.form()
+        return {"requestId": form.get("requestId")}
+
+    app.add_middleware(CuteToolAuthMiddleware)
+    return TestClient(app, client=("127.0.0.1", 12345))
+
+
+class SignedSelfCallTest(unittest.IsolatedAsyncioTestCase):
+    """配密钥时三条文件服务自调用必须带签名头且能过鉴权中间件。"""
+
+    def _assert_signed(self, headers):
+        for name in ("X-Cute-Timestamp", "X-Cute-Nonce", "X-Cute-Signature"):
+            self.assertTrue(headers.get(name), name)
+
+    async def test_upload_file_signs_json_body(self):
+        session = _FakeSession(_FakeResponse(200, _SIGNED_RESPONSE))
+        with (
+            patch.dict(os.environ, _SIGNED_ENV, clear=False),
+            patch("cute_tool.util.file_util.aiohttp.ClientSession", return_value=session),
+        ):
+            await upload_file("report", "analysis.md", "md", "request-1")
+            url, kwargs = session.posts[0]
+            self.assertTrue(url.endswith("/v1/file_tool/upload_file"))
+            self._assert_signed(kwargs["headers"])
+            client = _middleware_client()
+            unsigned = client.post("/v1/file_tool/upload_file", content=kwargs["data"])
+            self.assertEqual(401, unsigned.status_code)
+            replay = client.post(
+                "/v1/file_tool/upload_file",
+                content=kwargs["data"],
+                headers=kwargs["headers"],
+            )
+            self.assertEqual(200, replay.status_code)
+
+    async def test_register_shared_file_signs_json_body(self):
+        with tempfile.TemporaryDirectory(prefix="file-util-signed-") as storage_root:
+            source = Path(storage_root) / "report.txt"
+            source.write_text("report", encoding="utf-8")
+            session = _FakeSession(_FakeResponse(200, _SIGNED_RESPONSE))
+            env = dict(_SIGNED_ENV, FILE_SAVE_PATH=storage_root)
+            with (
+                patch.dict(os.environ, env, clear=False),
+                patch(
+                    "cute_tool.util.file_util.aiohttp.ClientSession",
+                    return_value=session,
+                ),
+            ):
+                await upload_file_by_path(source.as_posix(), "request-1")
+                url, kwargs = session.posts[0]
+                self.assertTrue(url.endswith("/v1/file_tool/register_file"))
+                self._assert_signed(kwargs["headers"])
+                client = _middleware_client()
+                unsigned = client.post(
+                    "/v1/file_tool/register_file", content=kwargs["data"]
+                )
+                self.assertEqual(401, unsigned.status_code)
+                replay = client.post(
+                    "/v1/file_tool/register_file",
+                    content=kwargs["data"],
+                    headers=kwargs["headers"],
+                )
+                self.assertEqual(200, replay.status_code)
+
+    async def test_upload_file_data_signs_unsigned_body(self):
+        with tempfile.TemporaryDirectory(prefix="file-util-root-") as storage_root:
+            with tempfile.TemporaryDirectory(prefix="file-util-ext-") as external_root:
+                source = Path(external_root) / "report.txt"
+                source.write_text("report", encoding="utf-8")
+                session = _FakeSession(_FakeResponse(200, _SIGNED_RESPONSE))
+                env = dict(_SIGNED_ENV, FILE_SAVE_PATH=storage_root)
+                with (
+                    patch.dict(os.environ, env, clear=False),
+                    patch(
+                        "cute_tool.util.file_util.aiohttp.ClientSession",
+                        return_value=session,
+                    ),
+                ):
+                    await upload_file_by_path(source.as_posix(), "request-1")
+                    url, kwargs = session.posts[0]
+                    self.assertTrue(url.endswith("/v1/file_tool/upload_file_data"))
+                    self._assert_signed(kwargs["headers"])
+                    self.assertEqual("unsigned", kwargs["headers"]["X-Cute-Body-Mode"])
+                    client = _middleware_client()
+                    unsigned = client.post(
+                        "/v1/file_tool/upload_file_data",
+                        files={"file": ("report.txt", b"report", "text/plain")},
+                        data={"requestId": "request-1"},
+                    )
+                    self.assertEqual(401, unsigned.status_code)
+                    replay = client.post(
+                        "/v1/file_tool/upload_file_data",
+                        files={"file": ("report.txt", b"report", "text/plain")},
+                        data={"requestId": "request-1"},
+                        headers=kwargs["headers"],
+                    )
+                    self.assertEqual(200, replay.status_code)
+                    self.assertEqual("request-1", replay.json()["requestId"])
 
 
 if __name__ == "__main__":
