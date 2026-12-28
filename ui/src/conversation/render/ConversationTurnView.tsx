@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { ChevronRight, Play, RotateCcw, Sparkles } from "lucide-react";
+import { ChevronRight, Play, Sparkles } from "lucide-react";
 
 import AttachmentList from "@/components/AttachmentList";
 import { Message, MessageContent } from "@/components/ai-elements/message";
@@ -89,9 +89,7 @@ type ConversationTurnViewProps = {
    * 历史失败轮不冒充当前原因。
    */
   failureReason?: string | null;
-  /** 重试本轮：重新发送上一条问题（走正常发送路径，不是服务端续跑）。 */
-  onRetryFailedTurn?: () => void;
-  /** 带已完成结果继续：发一条新消息让 Agent 基于已有结果接着做。 */
+  /** 接着已完成步骤做：发一条新消息让 Agent 基于已有结果接着做。 */
   onContinueFailedTurn?: () => void;
   /** 当前轮长时间无新进展时露出的停止/注入（只对可停的当前轮传）。 */
   onStopRun?: () => void;
@@ -323,7 +321,6 @@ export const ConversationTurnView = memo(function ConversationTurnView({
   defaultToolGroupsOpen = false,
   fallbackUserText,
   failureReason,
-  onRetryFailedTurn,
   onContinueFailedTurn,
   onStopRun,
   stopping,
@@ -765,28 +762,16 @@ export const ConversationTurnView = memo(function ConversationTurnView({
               ? failureReason.trim()
               : "这一轮没有正常完成，已完成的步骤保留在上方。"}
           </p>
-          {onRetryFailedTurn || onContinueFailedTurn ? (
+          {onContinueFailedTurn ? (
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              {onRetryFailedTurn ? (
-                <button
-                  type="button"
-                  onClick={onRetryFailedTurn}
-                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-chat-surface-muted px-3 py-1.5 text-ui-sm text-foreground transition-colors hover:bg-hover"
-                >
-                  <RotateCcw className="size-3.5" aria-hidden="true" />
-                  重试本轮
-                </button>
-              ) : null}
-              {onContinueFailedTurn ? (
-                <button
-                  type="button"
-                  onClick={onContinueFailedTurn}
-                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 py-1.5 text-ui-sm text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
-                >
-                  <Play className="size-3.5" aria-hidden="true" />
-                  带已完成结果继续
-                </button>
-              ) : null}
+              <button
+                type="button"
+                onClick={onContinueFailedTurn}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-chat-surface-muted px-3 py-1.5 text-ui-sm text-foreground transition-colors hover:bg-hover"
+              >
+                <Play className="size-3.5" aria-hidden="true" />
+                接着已完成步骤做
+              </button>
             </div>
           ) : null}
         </div>

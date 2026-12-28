@@ -2474,50 +2474,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
   });
 
   /**
-   * 失败卡的下一步。没有服务端「重跑本轮」接口，所以两条都走正常发送路径：
-   * 重试 = 原问题（带原附件）重新发一轮；继续 = 发一条新消息，
-   * 让 Agent 基于已完成的结果接着做。只对最后一轮开放，避免拿历史轮冒充当前任务。
+   * 失败卡只保留一个入口：没有服务端续跑接口，走正常发送路径发一条
+   * 新消息让 Agent 基于已完成结果接着做。只对最后一轮开放，
+   * 历史失败轮不绑当前原因。
    */
-  const handleRetryFailedTurn = useMemoizedFn(() => {
-    if (readOnly || loading || sessionBusy) {
-      return;
-    }
-    const lastTurn = mainProjection.turns[mainProjection.turns.length - 1];
-    const query =
-      lastTurn?.userInput?.kind === "userInput"
-        ? lastTurn.userInput.payload.text ?? ""
-        : "";
-    if (!query.trim()) {
-      toast.warning("找不到上一条问题，无法重试本轮");
-      return;
-    }
-    const attachments =
-      lastTurn?.userInput?.kind === "userInput"
-        ? lastTurn.userInput.payload.attachments
-        : undefined;
-    const files: CHAT.TFile[] = (Array.isArray(attachments) ? attachments : [])
-      .filter(
-        (item) =>
-          item &&
-          typeof item === "object" &&
-          (typeof item.name === "string" || typeof item.url === "string")
-      )
-      .map((item) => ({
-        name: item.name || item.url || "",
-        url: item.url || "",
-        type: item.type || "",
-        size: typeof item.size === "number" ? item.size : 0,
-        previewUrl: item.previewUrl || undefined,
-        downloadUrl: item.downloadUrl || undefined,
-        mimeType: item.type || null,
-        relativePath: item.relativePath || undefined,
-      }));
-    sendAndScrollToBottom({
-      ...buildMessageInput(query),
-      files: files.length ? files : undefined,
-    });
-  });
-
   const handleContinueFailedTurn = useMemoizedFn(() => {
     if (readOnly || loading || sessionBusy) {
       return;
@@ -2935,16 +2895,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
           turn.unit.status === "FAILED" &&
           authoritativeControl?.phase === "failed"
             ? authoritativeControl.lastError
-            : undefined
-        }
-        onRetryFailedTurn={
-          !replayActiveForTurn &&
-          !readOnly &&
-          !loading &&
-          !sessionBusy &&
-          turn.key === lastTurnKey &&
-          turn.unit.status === "FAILED"
-            ? handleRetryFailedTurn
             : undefined
         }
         onContinueFailedTurn={

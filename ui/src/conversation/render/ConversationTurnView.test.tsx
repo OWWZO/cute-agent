@@ -521,7 +521,6 @@ describe("ConversationTurnView", () => {
         unit={turn}
         sessionId="session-1"
         failureReason="模型服务超时（504）"
-        onRetryFailedTurn={vi.fn()}
         onContinueFailedTurn={vi.fn()}
       />
     );
@@ -529,8 +528,8 @@ describe("ConversationTurnView", () => {
     expect(html).toContain('data-testid="turn-failure-card"');
     expect(html).toContain("本轮执行失败");
     expect(html).toContain("模型服务超时（504）");
-    expect(html).toContain("重试本轮");
-    expect(html).toContain("带已完成结果继续");
+    expect(html).not.toContain("重试本轮");
+    expect(html).toContain("接着已完成步骤做");
   });
 
   it("shows a generic failure card without actions when no reason is known", () => {
@@ -554,6 +553,7 @@ describe("ConversationTurnView", () => {
     expect(html).toContain('data-testid="turn-failure-card"');
     expect(html).toContain("已完成的步骤保留在上方");
     expect(html).not.toContain("重试本轮");
+    expect(html).not.toContain("接着已完成步骤做");
   });
 
   it("only the last run final is moved to the conclusion slot", () => {
