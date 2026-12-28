@@ -59,8 +59,9 @@ function StickScrollerBridge() {
  * 用户上滑逃逸由库的 escapedFromLock 处理，停跟随口径不变；
  * 自己发消息的强制滚底仍走 scrollToBottomAfterOwnMessage 的 instant。
  */
-export function resolveConversationResize(reduceMotion: boolean) {
-  return reduceMotion
+export function resolveConversationResize(reduceMotion: boolean, converging = false) {
+  // 切会话收敛期 instant 贴底：弹簧追赶会把高度增长放大成上方回复被顶走。
+  return reduceMotion || converging
     ? ("instant" as const)
     : { damping: 0.9, stiffness: 0.12, mass: 1 };
 }
@@ -71,11 +72,18 @@ export const Conversation = ({
   ...props
 }: ConversationProps) => {
   const reduceMotion = usePrefersReducedMotion();
+  const [converging, setConverging] = useState(false);
+  useEffect(() => {
+    const onConverging = (event: Event) =>
+      setConverging(Boolean((event as CustomEvent<boolean>).detail));
+    window.addEventListener("cute:session-converging", onConverging);
+    return () => window.removeEventListener("cute:session-converging", onConverging);
+  }, []);
   return (
     <StickToBottom
       className={cn("relative flex-1 overflow-y-hidden", className)}
       initial="instant"
-      resize={resolveConversationResize(reduceMotion)}
+      resize={resolveConversationResize(reduceMotion, converging)}
       role="log"
       {...props}
     >

@@ -290,7 +290,7 @@ export function VirtualizedTurnList<T>({
   const headerSlotRef = useRef<HTMLDivElement | null>(null);
   const liveTailRef = useRef<HTMLDivElement | null>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
-  const heightCacheRef = useRef(new TimelineRowHeightCache());
+  const heightCacheRef = useRef(new TimelineRowHeightCache(4000, 'cute:row-heights:v1'));
   const itemsRef = useRef(items);
   itemsRef.current = items;
   // 调用方常传内联 getItemKey；用 ref 隔离它，避免测量回调链每次渲染都重建。
@@ -395,6 +395,108 @@ export function VirtualizedTurnList<T>({
     };
   }, [sessionKey, staged]);
 
+
+  /**
+   * 揭示门控（屏闪根治）：切会话后尾屏先隐藏挂载，期间每帧 instant
+   * 锚定底部（虚拟窗口落在尾行、尾行智能界面先编译），等分片释放、
+   * 编译占位消失、总高连续 6 帧不变且已贴底，再一次性显示。
+   * 显示后进入收敛期：贴底保持 instant 直到总高再稳 6 帧，防弹簧
+   * 追赶把后续测高修正放大成可见跳动。等待期空白（无骨架无文案），
+   * 1200ms 超时兜底防卡死；用户主动交互立即揭示。首挂不门控。
+   */
+  const [revealedSessionKey, setRevealedSessionKey] = useState(sessionKey);
+  const gated = revealedSessionKey !== sessionKey && items.length > 0;
+  const stagedRef = useRef(staged);
+  stagedRef.current = staged;
+  // 已揭示会话记 ref：揭示后 gated 翻 false 不能触发 effect 清理，
+  // 否则收敛期 instant 锚定在揭示瞬间就被取消（探针实测尾行被弹簧顶走）。
+  const revealedRef = useRef(sessionKey);
+  useEffect(() => {
+    if (revealedRef.current === sessionKey || itemsRef.current.length === 0) return;
+    window.dispatchEvent(new CustomEvent("cute:session-converging", { detail: true }));
+    let cancelled = false;
+    let raf = 0;
+    let stableFrames = 0;
+    let lastHeight = -1;
+    let revealed = false;
+    const startedAt = performance.now();
+    const finishConverging = () => {
+      window.dispatchEvent(new CustomEvent("cute:session-converging", { detail: false }));
+    };
+    const reveal = () => {
+      if (revealed) return;
+      revealed = true;
+      revealedRef.current = sessionKey;
+      stableFrames = 0;
+      lastHeight = -1;
+      setRevealedSessionKey(sessionKey);
+    };
+    const timeout = setTimeout(reveal, 1200);
+    // 编译串行且块间有空档：占位/总高稳定都可能只是空档。DOM 静默
+    // 300ms 才算尾屏真收敛（探针实测块间空档达 267ms）。
+    let lastMutationAt = performance.now();
+    const observer = typeof MutationObserver !== "undefined" && scrollRef.current
+      ? new MutationObserver(() => { lastMutationAt = performance.now(); })
+      : null;
+    observer?.observe(scrollRef.current!, {
+      childList: true, subtree: true, attributes: true,
+      attributeFilter: ["style", "class"],
+    });
+    const element = scrollElementRef.current;
+    const onInteract = () => {
+      // 用户接管滚动：立即揭示并结束收敛锚定，不与用户抢滚动位置。
+      reveal();
+      cancelled = true;
+      finishConverging();
+    };
+    element?.addEventListener("wheel", onInteract, { passive: true });
+    element?.addEventListener("touchstart", onInteract, { passive: true });
+    element?.addEventListener("pointerdown", onInteract);
+    const tick = () => {
+      if (cancelled) return;
+      const scroller = scrollElementRef.current;
+      const root = scrollRef.current;
+      if (scroller) {
+        const gap = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+        if (gap > 2) scroller.scrollTop = scroller.scrollHeight;
+      }
+      const placeholders = root?.querySelectorAll("[data-cute-height-reserve]").length ?? 0;
+      const height = scroller?.scrollHeight ?? 0;
+      const atBottom = scroller
+        ? scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 2
+        : false;
+      const settled =
+        !stagedRef.current && placeholders === 0 && atBottom &&
+        height === lastHeight && height > 0;
+      stableFrames = settled ? stableFrames + 1 : 0;
+      lastHeight = height;
+      const elapsed = performance.now() - startedAt;
+      const quietMs = performance.now() - lastMutationAt;
+      if (!revealed && stableFrames >= 6 && elapsed >= 400 && quietMs >= 300) reveal();
+      else if (
+        revealed &&
+        ((stableFrames >= 10 && quietMs >= 300) || elapsed >= 2500)
+      ) {
+        finishConverging();
+        return;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelled = true;
+      observer?.disconnect();
+      clearTimeout(timeout);
+      cancelAnimationFrame(raf);
+      element?.removeEventListener("wheel", onInteract);
+      element?.removeEventListener("touchstart", onInteract);
+      element?.removeEventListener("pointerdown", onInteract);
+      finishConverging();
+    };
+    // staged 经 ref 读取：分片释放不重跑门控、不误发收敛结束。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionKey]);
+
   useLayoutEffect(() => {
     const header = headerSlotRef.current;
     if (!header) {
@@ -431,10 +533,8 @@ export function VirtualizedTurnList<T>({
     setScrollElement(resolved);
   }, []);
 
-  // 会话切换：测高缓存必须清空，否则新会话会沿用旧会话的行高。
-  useEffect(() => {
-    heightCacheRef.current.clear();
-  }, [sessionKey]);
+  // 切会话不清测高缓存：行 key 已带 session 前缀不碰撞，清了首帧全回估算高，
+  // 逐行实测修正坐标正是切换屏闪主因之一。持久化缓存跨刷新保留真实行高。
 
   // 常驻轮测高：子节点带 data-resident-turn-key，高度写入与虚拟行
   // 同一份缓存；该轮之后搬进虚拟列表时 estimate 直接命中真实高度。
@@ -717,7 +817,7 @@ export function VirtualizedTurnList<T>({
   const virtualizable = scrollElement !== null;
 
   return (
-    <div ref={scrollRef} data-virtualized-turns="true">
+    <div ref={scrollRef} data-virtualized-turns="true" data-session-gated={gated || undefined} style={gated ? { visibility: "hidden" } : undefined}>
       {headerSlot ? (
         <div ref={headerSlotRef} data-virtualized-header-slot="true">
           {headerSlot}
