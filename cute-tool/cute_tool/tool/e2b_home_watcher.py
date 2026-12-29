@@ -400,6 +400,37 @@ print({_MARKER!r} + json.dumps(
     return _parse_marker(run_remote_python(sandbox, script, timeout=int(timeout) + 30))
 
 
+def journal_state(
+    sandbox: Any, workdir: Optional[str] = None
+) -> dict[str, Any]:
+    """便宜探 journal 状态：exists/overflow/cursor，不读 journal 全文。
+
+    push 前探 overflow 用：标记存在说明远端变更可能漏检，
+    先对账再推，避免覆盖漏检的远端修改。
+    """
+    base = (workdir or get_e2b_workdir()).rstrip("/")
+    if not e2b_remote_path_ok(base):
+        raise ValueError(f"unsafe remote workdir: {base!r}")
+    state = remote_state_dir(base)
+    script = f"""
+import json
+from pathlib import Path
+state = Path({state!r})
+try:
+    cursor = int((state / {CURSOR_NAME!r}).read_text(
+        encoding='utf-8').strip() or 0)
+except (OSError, ValueError):
+    cursor = 0
+payload = {{
+    'exists': (state / {JOURNAL_NAME!r}).is_file(),
+    'overflow': (state / {OVERFLOW_NAME!r}).is_file(),
+    'cursor': cursor,
+}}
+print({_MARKER!r} + json.dumps(payload, ensure_ascii=True))
+"""
+    return _parse_marker(run_remote_python(sandbox, script, timeout=30))
+
+
 def clear_overflow(sandbox: Any, workdir: Optional[str] = None) -> None:
     """清 overflow 标记（对账/基线重建完成后由上层调用）。"""
     base = (workdir or get_e2b_workdir()).rstrip("/")
@@ -747,6 +778,7 @@ __all__ = [
     "clear_overflow",
     "ensure_watcher",
     "flush_journal",
+    "journal_state",
     "read_journal",
     "remote_home_root",
     "remote_state_dir",

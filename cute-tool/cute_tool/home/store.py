@@ -597,21 +597,37 @@ class HomeStore:
 
         return self._write_txn(work)
 
-    def prune_changes(self, owner_id: str, *, upto_seq: int) -> int:
+    def prune_changes(
+        self,
+        owner_id: str,
+        *,
+        upto_seq: int,
+        before_iso: Optional[str] = None,
+    ) -> int:
         """裁剪 ``seq <= upto_seq`` 的日志，返回删除条数。
 
         永不删该 owner 的最新一条：``home_version`` 取日志 MAX(seq)，
         删空会让版本回退、ETag 与水位线全部对不上。调用方按
-        「所有活跃副本水位线都越过 + 保留期」算 ``upto_seq``
-        （计划 5.5），本方法只执行并守住不回退这条底线。
+        「所有活跃副本水位线都越过 + 保留期」算 ``upto_seq`` 与
+        ``before_iso``（计划 5.5：只删 created_at 早于保留期的），
+        本方法只执行并守住不回退这条底线。
         """
         def work(conn: sqlite3.Connection) -> int:
-            cursor = conn.execute(
-                "DELETE FROM home_change WHERE owner_id = ? AND seq <= ? "
-                "AND seq < (SELECT COALESCE(MAX(seq), 0) FROM home_change "
-                "WHERE owner_id = ?)",
-                (owner_id, int(upto_seq), owner_id),
-            )
+            if before_iso:
+                cursor = conn.execute(
+                    "DELETE FROM home_change WHERE owner_id = ? "
+                    "AND seq <= ? AND created_at < ? "
+                    "AND seq < (SELECT COALESCE(MAX(seq), 0) "
+                    "FROM home_change WHERE owner_id = ?)",
+                    (owner_id, int(upto_seq), str(before_iso), owner_id),
+                )
+            else:
+                cursor = conn.execute(
+                    "DELETE FROM home_change WHERE owner_id = ? AND seq <= ? "
+                    "AND seq < (SELECT COALESCE(MAX(seq), 0) FROM home_change "
+                    "WHERE owner_id = ?)",
+                    (owner_id, int(upto_seq), owner_id),
+                )
             return int(cursor.rowcount)
 
         return self._write_txn(work)
@@ -887,10 +903,17 @@ class HomeStore:
     def delete_replica(self, owner_id: str, replica_id: str) -> bool:
         """删副本行及其 pending（沙箱销毁/重建清零水位线的入口）。"""
         def work(conn: sqlite3.Connection) -> bool:
+            # pending 按 <replica_id>:push/:pull 命名空间存（HomeMirror），
+            # 裸 replica_id 一并清，避免重建后旧 pending 复活。
             conn.execute(
                 "DELETE FROM home_sync_pending "
-                "WHERE owner_id = ? AND replica_id = ?",
-                (owner_id, replica_id),
+                "WHERE owner_id = ? AND replica_id IN (?, ?, ?)",
+                (
+                    owner_id,
+                    replica_id,
+                    f"{replica_id}:push",
+                    f"{replica_id}:pull",
+                ),
             )
             cursor = conn.execute(
                 "DELETE FROM home_replica "

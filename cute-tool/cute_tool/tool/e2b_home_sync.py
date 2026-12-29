@@ -14,8 +14,11 @@ visitor/无 Home 身份过渡回退，阶段 6 删除）：同步成本只与变
   记账回 ``home_change``，推进 ``remote_cursor``。
 
 基线与冲突判定：``home_replica.baseline_state`` 存 JSON
-``{"complete": bool, "remote_root": str, "hashes": {path: sha256}}``，
-hashes 是「双方上次达成一致」的内容哈希。本地当前 hash 与基线
+``{"complete": bool, "remote_root": str, "hashes": {path: sha256},
+"sizes": {path: int}, "mtimes": {path: int}}``，hashes 是「双方
+上次达成一致」的内容哈希，sizes/mtimes 是达成一致时远端文件的
+stat（对账 stat-first 候选判定用，旧基线无此二表时对账首轮
+对基线内远端文件 hash 一次补齐）。本地当前 hash 与基线
 不同 = 本地越过基线；journal hash 与基线相同 = 自己 push 的
 回声。副本不存在 / 沙箱或 generation 变化 / 水位线落后于日志
 裁剪点（``min_change_seq``）/ 基线不完整时走基线重建：本地
@@ -45,7 +48,7 @@ import posixpath
 import re
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
@@ -67,6 +70,7 @@ from cute_tool.home.store import HomeStore
 from cute_tool.tool.e2b_home_watcher import (
     clear_overflow,
     flush_journal,
+    journal_state,
     read_journal,
     remote_home_root,
 )
@@ -527,12 +531,25 @@ class HomeMirror:
         last_pushed_seq: Optional[int] = None,
         last_pulled_seq: Optional[int] = None,
         remote_cursor: Optional[int] = None,
+        sizes: Optional[dict[str, int]] = None,
+        mtimes: Optional[dict[str, int]] = None,
     ) -> dict[str, Any]:
+        # sizes/mtimes 只保留仍在 hashes 里的路径，避免删文件后残留。
         baseline_state = json.dumps(
             {
                 "complete": bool(complete),
                 "remote_root": self.remote_root,
                 "hashes": hashes,
+                "sizes": {
+                    rel: int(size)
+                    for rel, size in (sizes or {}).items()
+                    if rel in hashes
+                },
+                "mtimes": {
+                    rel: int(mtime)
+                    for rel, mtime in (mtimes or {}).items()
+                    if rel in hashes
+                },
             },
             ensure_ascii=False,
             sort_keys=True,
@@ -548,6 +565,45 @@ class HomeMirror:
             baseline_state=baseline_state,
             state="active",
         )
+
+    @staticmethod
+    def _baseline_meta(
+        baseline: dict[str, Any],
+    ) -> tuple[dict[str, int], dict[str, int]]:
+        sizes = {
+            str(rel): int(size)
+            for rel, size in (baseline.get("sizes") or {}).items()
+        }
+        mtimes = {
+            str(rel): int(mtime)
+            for rel, mtime in (baseline.get("mtimes") or {}).items()
+        }
+        return sizes, mtimes
+
+    def _align_remote_stat(
+        self,
+        rels: list[str],
+        sizes: dict[str, int],
+        mtimes: dict[str, int],
+    ) -> None:
+        """上传后定点 stat 远端，把基线 sizes/mtimes 对齐现状。"""
+        if not rels:
+            return
+        try:
+            remote_stat = stat_remote_files(
+                self.sandbox, self.remote_root, rels
+            )
+        except Exception as exc:
+            logger.warning("[home_sync] align remote stat failed: {}", exc)
+            for rel in rels:
+                mtimes.pop(rel, None)
+            return
+        for rel in rels:
+            if rel in remote_stat:
+                sizes[rel] = int(remote_stat[rel][0])
+                mtimes[rel] = int(remote_stat[rel][1])
+            else:
+                mtimes.pop(rel, None)
 
     # ---- pending / 隔离 ------------------------------------------
     def _pending_map(self, direction: str) -> dict[str, dict[str, Any]]:
@@ -788,6 +844,7 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
         replica = self.store.get_replica(self.owner_id, self.replica_id)
         baseline = self._parse_baseline(replica)
         hashes: dict[str, str] = dict(baseline.get("hashes") or {})
+        sizes, mtimes = self._baseline_meta(baseline)
         identity_changed = bool(replica) and (
             (replica.get("sandbox_id") not in (None, self.sandbox_id))
             or (
@@ -813,6 +870,7 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
             )
         if rebuild_reason:
             if identity_changed:
+                sizes, mtimes = {}, {}
                 self.store.delete_replica(self.owner_id, self.replica_id)
                 self._clear_pending(
                     "push",
@@ -831,10 +889,37 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
                 hashes=hashes,
             )
         else:
+            # overflow 说明远端变更可能漏检：先对账收敛再增量推，
+            # 避免本地变更覆盖漏检的远端修改（计划 5.4）。
+            try:
+                state = journal_state(self.sandbox, self.workdir)
+            except Exception as exc:
+                logger.warning(
+                    "[home_sync] journal state probe failed: {}", exc
+                )
+                state = {}
+            if state.get("overflow"):
+                reconciled = self._reconcile_locked(
+                    deletion_sync=deletion_sync,
+                    reason="journal overflow before push",
+                )
+                result.merge(reconciled)
+                # 对账已收敛并推进水位线，重新读基线再增量推剩余。
+                replica = self.store.get_replica(
+                    self.owner_id, self.replica_id
+                )
+                baseline = self._parse_baseline(replica)
+                hashes = dict(baseline.get("hashes") or {})
+                sizes, mtimes = self._baseline_meta(baseline)
+                last_pushed = int(
+                    (replica or {}).get("last_pushed_seq") or 0
+                )
             self._push_incremental(
                 result,
                 replica=replica or {},
                 hashes=hashes,
+                sizes=sizes,
+                mtimes=mtimes,
                 last_pushed=last_pushed,
                 deletion_sync=deletion_sync,
             )
@@ -842,11 +927,14 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
             self._push_extra(result, extra_paths)
         return result
 
-    def _scan_local(self) -> dict[str, dict[str, Any]]:
+    def _scan_local(
+        self, *, with_hash: bool = True
+    ) -> dict[str, dict[str, Any]]:
         """本地剪枝扫描：{rel: {size, mtime_ns, hash|None}}。
 
         只进 syncable 子树；symlink 不跟随。超上限文件 hash
-        为 None（不为注定跳过的文件读全量）。
+        为 None（不为注定跳过的文件读全量）。``with_hash=False``
+        是对账的 stat-first 扫描，候选才另算 hash。
         """
         found: dict[str, dict[str, Any]] = {}
         if not self.home_dir.is_dir():
@@ -877,7 +965,7 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
                     continue
                 size = int(stat_result.st_size)
                 file_hash = None
-                if size <= MAX_SYNC_FILE_BYTES:
+                if with_hash and size <= MAX_SYNC_FILE_BYTES:
                     try:
                         file_hash = _sha256_file(Path(entry.path))
                     except OSError as exc:
@@ -932,6 +1020,8 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
         )
         pending_map = self._pending_map("push")
         new_hashes: dict[str, str] = {}
+        new_sizes: dict[str, int] = {}
+        new_mtimes: dict[str, int] = {}
         upload_queue: list[str] = []
         identical_candidates = [
             rel
@@ -968,12 +1058,16 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
                 continue
             if remote_hashes.get(rel) == info["hash"]:
                 new_hashes[rel] = info["hash"]
+                new_sizes[rel] = int(remote[rel][0])
+                new_mtimes[rel] = int(remote[rel][1])
                 continue
             upload_queue.append(rel)
         succeeded, failures = self._upload_many(upload_queue)
         for rel in succeeded:
             result.uploaded.append(rel)
             new_hashes[rel] = scanned[rel]["hash"]
+            new_sizes[rel] = int(scanned[rel]["size"])
+        self._align_remote_stat(succeeded, new_sizes, new_mtimes)
         for rel, exc in failures.items():
             self._record_failure(
                 result, "push", rel, op="upsert", seq=None,
@@ -1016,6 +1110,8 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
             complete=True,
             last_pushed_seq=target,
             remote_cursor=remote_cursor,
+            sizes=new_sizes,
+            mtimes=new_mtimes,
         )
 
     def _push_incremental(
@@ -1024,6 +1120,8 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
         *,
         replica: dict,
         hashes: dict[str, str],
+        sizes: dict[str, int],
+        mtimes: dict[str, int],
         last_pushed: int,
         deletion_sync: bool,
     ) -> None:
@@ -1111,6 +1209,8 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
             file_hash = _sha256_file(local_path)
             if journal_hashes.get(rel) == file_hash:
                 hashes[rel] = file_hash
+                sizes[rel] = size
+                mtimes.pop(rel, None)
                 clear_pending.append(rel)
                 continue
             if hashes.get(rel) == file_hash:
@@ -1130,6 +1230,8 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
                 remote_stat = {}
             for rel, (file_hash, size) in echo_candidates.items():
                 if remote_stat.get(rel, (None, None))[0] == size:
+                    sizes[rel] = size
+                    mtimes[rel] = int(remote_stat[rel][1])
                     clear_pending.append(rel)
                 else:
                     upload_queue.append(rel)
@@ -1138,7 +1240,9 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
         for rel in succeeded:
             result.uploaded.append(rel)
             hashes[rel] = upload_hashes[rel]
+            sizes[rel] = int(self._local_path(rel).stat().st_size)
             clear_pending.append(rel)
+        self._align_remote_stat(succeeded, sizes, mtimes)
         for rel, exc in failures.items():
             self._record_failure(
                 result, "push", rel, op="upsert",
@@ -1156,13 +1260,18 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
                 continue
             result.deleted_remote.append(rel)
             hashes.pop(rel, None)
+            sizes.pop(rel, None)
+            mtimes.pop(rel, None)
             clear_pending.append(rel)
         self._clear_pending("push", clear_pending)
         self._save_replica(
             hashes=hashes,
             complete=True,
             last_pushed_seq=target,
+            sizes=sizes,
+            mtimes=mtimes,
         )
+        self._prune_journal_best_effort()
 
     def _push_extra(self, result: SyncResult, extra_paths: list[str]) -> None:
         """被引用 tmp 等路径一次性上传：不记基线/journal/pending。"""
@@ -1256,12 +1365,14 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
         replica = self.store.get_replica(self.owner_id, self.replica_id)
         baseline = self._parse_baseline(replica)
         hashes: dict[str, str] = dict(baseline.get("hashes") or {})
+        sizes, mtimes = self._baseline_meta(baseline)
         complete = bool(baseline.get("complete"))
         remote_cursor = int((replica or {}).get("remote_cursor") or 0)
 
         entries: list[dict[str, Any]] = []
         max_seq = remote_cursor
         journal_exists = False
+        journal_overflow = False
         fetch_cursor = remote_cursor
         while True:
             journal = read_journal(
@@ -1269,10 +1380,7 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
             )
             journal_exists = bool(journal.get("exists"))
             if journal.get("overflow"):
-                result.warnings.append(
-                    "home watcher journal overflow/gap: remote changes "
-                    "may be missing, reconciliation needed"
-                )
+                journal_overflow = True
             if journal.get("malformed"):
                 result.warnings.append(
                     f"home watcher journal has "
@@ -1284,6 +1392,31 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
             if len(batch) < 1000:
                 break
             fetch_cursor = int(batch[-1]["seq"])
+        if complete and (journal_overflow or not journal_exists):
+            # overflow/journal 缺失：journal 增量不可信，转对账兜底
+            # 收敛（计划 5.4），收敛后清 overflow。基线未建时不
+            # 对账，等 push 基线重建。
+            reason = (
+                "journal overflow/gap"
+                if journal_overflow
+                else "journal missing"
+            )
+            reconciled = self._reconcile_locked(
+                deletion_sync=deletion_sync,
+                reason=reason,
+                produced_paths=produced_paths,
+            )
+            reconciled.warnings.insert(
+                0,
+                f"home watcher {reason}: reconciled by stat scan "
+                "instead of journal pull",
+            )
+            return reconciled
+        if journal_overflow:
+            result.warnings.append(
+                "home watcher journal overflow/gap: remote changes "
+                "may be missing, reconciliation needed"
+            )
         if not journal_exists:
             result.warnings.append(
                 "home watcher journal missing: remote changes cannot "
@@ -1334,6 +1467,8 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
                 rel=rel,
                 item=item,
                 hashes=hashes,
+                sizes=sizes,
+                mtimes=mtimes,
                 deletion_sync=deletion_sync,
                 pending_map=pending_map,
                 upsert_records=upsert_records,
@@ -1362,7 +1497,404 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
             complete=complete,
             last_pulled_seq=max(recorded_seqs) if recorded_seqs else None,
             remote_cursor=max_seq if journal_exists else None,
+            sizes=sizes,
+            mtimes=mtimes,
         )
+        self._prune_journal_best_effort()
+        return result
+
+
+    # ---- 对账兜底 + 日志裁剪（步骤 7） ----------------------------
+    def prune_journal(
+        self, *, retention_days: Optional[float] = None
+    ) -> int:
+        """保守裁剪 home_change：所有副本水位线越过 + 过保留期。
+
+        无副本 / 任一副本水位线为 0 时不裁（新副本靠 home_file
+        快照建基线，但旧副本水位线落后裁剪点会被迫基线重建，
+        保守起见等全部越过）。保留期默认 30 天，
+        ``CUTE_HOME_CHANGE_RETENTION_DAYS`` 可调。返回删除条数。
+        """
+        if retention_days is None:
+            raw = os.getenv("CUTE_HOME_CHANGE_RETENTION_DAYS", "").strip()
+            try:
+                retention_days = float(raw) if raw else 30.0
+            except ValueError:
+                retention_days = 30.0
+        replicas = self.store.list_replicas(self.owner_id)
+        if not replicas:
+            return 0
+        upto = min(
+            int(row.get("last_pushed_seq") or 0) for row in replicas
+        )
+        if upto <= 0:
+            return 0
+        before = (
+            datetime.now(timezone.utc)
+            - timedelta(days=max(0.0, float(retention_days)))
+        ).isoformat()
+        return self.store.prune_changes(
+            self.owner_id, upto_seq=upto, before_iso=before
+        )
+
+    def _prune_journal_best_effort(self) -> None:
+        try:
+            pruned = self.prune_journal()
+            if pruned:
+                logger.info(
+                    "[home_sync] pruned {} change log row(s) owner={}",
+                    pruned,
+                    self.owner_id,
+                )
+        except Exception as exc:
+            logger.warning("[home_sync] prune journal failed: {}", exc)
+
+    def reconcile_fallback(
+        self,
+        deletion_sync: bool = True,
+        *,
+        reason: str = "manual",
+        produced_paths: Optional[list[Path]] = None,
+    ) -> SyncResult:
+        """对账兜底：overflow/journal 缺失/手动触发时收敛（计划 5.4）。
+
+        本地剪枝 stat 扫描 vs home_file 索引、远端 snapshot
+        （sync_scope），只有 stat 与基线/索引对不上的候选才 hash
+        确认；本地独改上传/删远端，远端独改走冲突矩阵下载/删
+        本地，双方都改保留冲突副本后本地赢主路径（本地已删则
+        远端赢主路径并报冲突）。收敛且无 pending 失败时清
+        overflow。基线未建时退化为基线重建（禁删一轮）。
+        """
+        with owner_lock(self.store.db_path, self.owner_id):
+            self._flush_journal()
+            return self._reconcile_locked(
+                deletion_sync=deletion_sync,
+                reason=reason,
+                produced_paths=produced_paths,
+            )
+
+    def _reconcile_locked(
+        self,
+        *,
+        deletion_sync: bool,
+        reason: str,
+        produced_paths: Optional[list[Path]] = None,
+    ) -> SyncResult:
+        result = SyncResult(deletion_sync_enabled=bool(deletion_sync))
+        replica = self.store.get_replica(self.owner_id, self.replica_id)
+        baseline = self._parse_baseline(replica)
+        if replica is None or not baseline.get("complete"):
+            self._push_baseline(
+                result,
+                reason=f"reconcile fallback ({reason})",
+                replica=replica,
+                hashes=dict(baseline.get("hashes") or {}),
+            )
+            return result
+        hashes: dict[str, str] = dict(baseline.get("hashes") or {})
+        sizes, mtimes = self._baseline_meta(baseline)
+        local_stat = self._scan_local(with_hash=False)
+        indexed = {
+            row["path"]: row
+            for row in self.store.list_files(self.owner_id)
+        }
+        remote = snapshot_remote_files(
+            self.sandbox,
+            self.remote_root,
+            skip_top=(),
+            use_sync_scope=True,
+        )
+        pending_push = self._pending_map("push")
+        pending_pull = self._pending_map("pull")
+        paths = (
+            set(local_stat)
+            | set(remote)
+            | set(hashes)
+            | set(pending_push)
+            | set(pending_pull)
+            | {
+                rel
+                for rel, row in indexed.items()
+                if not row.get("deleted") and is_syncable(rel)
+            }
+        )
+        # 本地候选 hash：stat 与索引对不上 / 索引缺失才读文件。
+        local_hashes: dict[str, Optional[str]] = {}
+        for rel in paths:
+            info = local_stat.get(rel)
+            if info is None:
+                local_hashes[rel] = None
+                continue
+            if info["size"] > MAX_SYNC_FILE_BYTES:
+                local_hashes[rel] = None
+                continue
+            row = indexed.get(rel)
+            if (
+                row is not None
+                and not row.get("deleted")
+                and int(row.get("size") or -1) == info["size"]
+                and int(row.get("mtime_ns") or -1) == info["mtime_ns"]
+                and row.get("hash")
+            ):
+                local_hashes[rel] = str(row["hash"])
+            else:
+                try:
+                    local_hashes[rel] = _sha256_file(
+                        self._local_path(rel)
+                    )
+                except OSError as exc:
+                    result.warnings.append(
+                        f"reconcile hash local {rel}: {exc}"
+                    )
+                    local_hashes[rel] = None
+        # 远端候选 hash：stat 与基线对不上 / 不在基线 / 本地已改。
+        remote_candidates: list[str] = []
+        for rel in paths:
+            if rel not in remote:
+                continue
+            if int(remote[rel][0]) > MAX_SYNC_FILE_BYTES:
+                continue
+            if (
+                rel not in hashes
+                or sizes.get(rel) != int(remote[rel][0])
+                or mtimes.get(rel) != int(remote[rel][1])
+                or local_hashes.get(rel) != hashes.get(rel)
+            ):
+                remote_candidates.append(rel)
+        remote_hashes: dict[str, str] = {}
+        if remote_candidates:
+            try:
+                remote_hashes = self._remote_hashes(
+                    sorted(remote_candidates)
+                )
+            except Exception as exc:
+                result.warnings.append(
+                    f"reconcile remote hash failed: {exc}"
+                )
+
+        upsert_records: list[dict[str, Any]] = []
+        delete_records: list[dict[str, Any]] = []
+        clear_push: list[str] = []
+        clear_pull: list[str] = []
+        upload_queue: list[str] = []
+        upload_meta: dict[str, tuple[str, int]] = {}
+
+        def record_local(rel: str) -> None:
+            row = indexed.get(rel)
+            info = local_stat[rel]
+            if (
+                row is None
+                or row.get("deleted")
+                or row.get("hash") != local_hashes[rel]
+                or int(row.get("size") or -1) != info["size"]
+                or int(row.get("mtime_ns") or -1) != info["mtime_ns"]
+            ):
+                upsert_records.append(
+                    {
+                        "path": rel,
+                        "size": info["size"],
+                        "mtime_ns": info["mtime_ns"],
+                        "hash": local_hashes[rel],
+                    }
+                )
+
+        def pull_synthetic(rel: str, op: str) -> None:
+            entry: dict[str, Any] = {"op": op, "path": rel}
+            if op == "upsert" and rel in remote:
+                entry["size"] = int(remote[rel][0])
+                entry["mtime_ns"] = int(remote[rel][1])
+                if remote_hashes.get(rel):
+                    entry["hash"] = remote_hashes[rel]
+            self._pull_one(
+                result,
+                rel=rel,
+                item={"op": op, "seq": None, "entry": entry},
+                hashes=hashes,
+                sizes=sizes,
+                mtimes=mtimes,
+                deletion_sync=deletion_sync,
+                pending_map=pending_pull,
+                upsert_records=upsert_records,
+                delete_records=delete_records,
+                clear_pending=clear_pull,
+                produced_paths=produced_paths,
+            )
+
+        for rel in sorted(paths):
+            if not _is_safe_remote_relative_path(rel) or not is_syncable(rel):
+                continue
+            baseline_hash = hashes.get(rel)
+            local_exists = rel in local_stat
+            remote_exists = rel in remote
+            local_hash = local_hashes.get(rel)
+            remote_hash = remote_hashes.get(rel)
+            if local_exists and local_stat[rel]["size"] > MAX_SYNC_FILE_BYTES:
+                result.warnings.append(
+                    f"skipped oversized file {rel}: "
+                    f"{local_stat[rel]['size']} bytes over the "
+                    f"{MAX_SYNC_FILE_BYTES // (1024 * 1024)}MB sync limit"
+                )
+                continue
+            if remote_exists and int(remote[rel][0]) > MAX_SYNC_FILE_BYTES:
+                result.warnings.append(
+                    f"skipped oversized file {rel}: "
+                    f"{int(remote[rel][0])} bytes over the "
+                    f"{MAX_SYNC_FILE_BYTES // (1024 * 1024)}MB sync limit"
+                )
+                continue
+            if remote_exists and remote_hash is None:
+                # 未 hash 的远端文件 stat 与基线一致且本地未改，
+                # 内容即基线；候选 hash 失败则 remote_hash 缺失，
+                # 按基线处理并保留 warning（上面已记）。
+                remote_hash = baseline_hash
+            local_changed = local_hash != baseline_hash
+            remote_changed = (
+                remote_hash != baseline_hash
+                if remote_exists
+                else baseline_hash is not None
+            )
+            if not local_changed and not remote_changed:
+                if remote_exists:
+                    sizes[rel] = int(remote[rel][0])
+                    mtimes[rel] = int(remote[rel][1])
+                clear_push.append(rel)
+                clear_pull.append(rel)
+                continue
+            if local_changed and remote_changed:
+                if local_exists and remote_exists and local_hash == remote_hash:
+                    hashes[rel] = local_hash  # type: ignore[assignment]
+                    sizes[rel] = int(remote[rel][0])
+                    mtimes[rel] = int(remote[rel][1])
+                    record_local(rel)
+                    clear_push.append(rel)
+                    clear_pull.append(rel)
+                    continue
+                if not local_exists and remote_exists:
+                    # 本地删 + 远端改：远端赢主路径，报冲突不丢数据。
+                    result.conflicts.append(
+                        {
+                            "path": rel,
+                            "code": "WORKSPACE_DELETE_CONFLICT",
+                            "message": (
+                                f"local deleted {rel} but remote "
+                                "changed since last sync; remote "
+                                "copy kept"
+                            ),
+                        }
+                    )
+                    hashes.pop(rel, None)
+                    sizes.pop(rel, None)
+                    mtimes.pop(rel, None)
+                    pull_synthetic(rel, "upsert")
+                    clear_push.append(rel)
+                    continue
+                # 双方都改：先冲突矩阵落远端冲突副本，再本地赢主路径。
+                pull_synthetic(
+                    rel, "upsert" if remote_exists else "delete"
+                )
+                if local_exists:
+                    record_local(rel)
+                    upload_queue.append(rel)
+                    upload_meta[rel] = (
+                        str(local_hash),
+                        int(local_stat[rel]["size"]),
+                    )
+                clear_pull.append(rel)
+                continue
+            if local_changed:
+                if local_exists:
+                    record_local(rel)
+                    upload_queue.append(rel)
+                    upload_meta[rel] = (
+                        str(local_hash),
+                        int(local_stat[rel]["size"]),
+                    )
+                else:
+                    row = indexed.get(rel)
+                    if row is not None and not row.get("deleted"):
+                        delete_records.append({"path": rel})
+                    if remote_exists:
+                        if not deletion_sync:
+                            self._record_deferred_delete(
+                                "push", rel, None, pending_push
+                            )
+                            result.ignored_deletes.append(rel)
+                            continue
+                        try:
+                            remove_remote_file(
+                                self.sandbox, self._remote_path(rel)
+                            )
+                        except Exception as exc:
+                            self._record_failure(
+                                result, "push", rel, op="delete",
+                                seq=None, exc=exc,
+                                label="reconcile delete",
+                            )
+                            continue
+                        result.deleted_remote.append(rel)
+                    hashes.pop(rel, None)
+                    sizes.pop(rel, None)
+                    mtimes.pop(rel, None)
+                    clear_push.append(rel)
+                    clear_pull.append(rel)
+                continue
+            # 远端独改：冲突矩阵下载/删本地。
+            pull_synthetic(rel, "upsert" if remote_exists else "delete")
+            clear_push.append(rel)
+
+        if upload_queue:
+            succeeded, failures = self._upload_many(sorted(upload_queue))
+            for rel in succeeded:
+                result.uploaded.append(rel)
+                hashes[rel] = upload_meta[rel][0]
+                sizes[rel] = upload_meta[rel][1]
+                clear_push.append(rel)
+                clear_pull.append(rel)
+            self._align_remote_stat(succeeded, sizes, mtimes)
+            for rel, exc in failures.items():
+                self._record_failure(
+                    result, "push", rel, op="upsert", seq=None,
+                    exc=exc, label="reconcile push",
+                )
+        recorded_seqs: list[int] = []
+        if upsert_records:
+            recorded = self.store.record_upserts(
+                self.owner_id,
+                upsert_records,
+                source_session_id=self._source(),
+            )
+            recorded_seqs.extend(int(row["seq"]) for row in recorded)
+        if delete_records:
+            recorded = self.store.record_deletes(
+                self.owner_id,
+                delete_records,
+                source_session_id=self._source(),
+            )
+            recorded_seqs.extend(int(row["seq"]) for row in recorded)
+        self._clear_pending("push", clear_push)
+        self._clear_pending("pull", clear_pull)
+        remote_cursor = None
+        try:
+            journal = read_journal(self.sandbox, self.workdir, 0, limit=1)
+            if journal.get("exists"):
+                remote_cursor = int(journal.get("max_seq") or 0)
+        except Exception as exc:
+            logger.warning(
+                "[home_sync] reconcile journal probe failed: {}", exc
+            )
+        self._save_replica(
+            hashes=hashes,
+            complete=True,
+            last_pushed_seq=self.store.home_version(self.owner_id),
+            last_pulled_seq=max(recorded_seqs) if recorded_seqs else None,
+            remote_cursor=remote_cursor,
+            sizes=sizes,
+            mtimes=mtimes,
+        )
+        if not result.pending_retry:
+            clear_overflow(self.sandbox, self.workdir)
+        result.warnings.append(f"reconciled ({reason})")
+        self._prune_journal_best_effort()
         return result
 
     def _local_state(self, rel: str) -> tuple[str, Path, Optional[str]]:
@@ -1410,6 +1942,8 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
         rel: str,
         item: dict[str, Any],
         hashes: dict[str, str],
+        sizes: dict[str, int],
+        mtimes: dict[str, int],
         deletion_sync: bool,
         pending_map: dict[str, dict[str, Any]],
         upsert_records: list[dict[str, Any]],
@@ -1442,6 +1976,8 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
                     delete_records.append({"path": rel})
                     result.deleted_local.append(rel)
                 hashes.pop(rel, None)
+                sizes.pop(rel, None)
+                mtimes.pop(rel, None)
                 clear_pending.append(rel)
                 return
             if kind == "file" and (
@@ -1459,6 +1995,8 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
                 delete_records.append({"path": rel})
                 result.deleted_local.append(rel)
                 hashes.pop(rel, None)
+                sizes.pop(rel, None)
+                mtimes.pop(rel, None)
                 clear_pending.append(rel)
                 return
             # 本地已改（含基线无此文件但本地有）/目录/symlink：保留。
@@ -1519,6 +2057,10 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
         if kind == "file" and remote_hash and local_hash == remote_hash:
             # 自己 push 的回声 / 上轮已下载未推进游标：只对齐基线。
             hashes[rel] = remote_hash
+            if remote_size is not None:
+                sizes[rel] = int(remote_size)
+            if entry.get("mtime_ns") is not None:
+                mtimes[rel] = int(entry["mtime_ns"])
             row = self.store.get_file(self.owner_id, rel)
             if not row or row.get("deleted") or row.get("hash") != remote_hash:
                 stat_result = local_path.stat()
@@ -1619,6 +2161,11 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
             }
         )
         hashes[rel] = downloaded_hash
+        sizes[rel] = int(size)
+        if entry.get("mtime_ns") is not None:
+            mtimes[rel] = int(entry["mtime_ns"])
+        else:
+            mtimes.pop(rel, None)
         result.downloaded.append(rel)
         if produced_paths is not None:
             produced_paths.append(local_path)

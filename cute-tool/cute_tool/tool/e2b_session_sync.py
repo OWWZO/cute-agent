@@ -2062,39 +2062,6 @@ class SessionWorkspaceMirror:
             )
 
 
-def push_workspace(
-    sandbox: Any,
-    workspace: Path,
-    session_id: str,
-    *,
-    owner_key: str,
-    sandbox_id: str,
-    generation: int,
-    extra_files: Optional[Dict[str, Path]] = None,
-) -> Tuple[int, int, int, SyncState]:
-    """兼容入口：用统一镜像层完成一次本地 -> 远端 reconcile。"""
-    if extra_files:
-        for rel, source in extra_files.items():
-            target = workspace / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, target)
-    mirror = SessionWorkspaceMirror(
-        sandbox,
-        workspace,
-        session_id,
-        owner_key=owner_key,
-        sandbox_id=sandbox_id,
-        generation=generation,
-    )
-    result = mirror.reconcile()
-    return (
-        len(result.uploaded),
-        0,
-        len(result.deleted_remote),
-        mirror._state,
-    )
-
-
 def record_uploaded(
     workspace: Path,
     rel: str,
@@ -2113,34 +2080,3 @@ def record_uploaded(
     save_manifest(workspace, manifest)
 
 
-def download_changed_files(
-    sandbox: Any,
-    remote_root: str,
-    workspace: Path,
-    before: Dict[str, Tuple[int, int]],
-    produced_paths: Optional[List[Path]] = None,
-    *,
-    skip_top: Iterable[str] = ("input", SKILLS_DIR),
-) -> List[str]:
-    """兼容旧入口：只下载新增/修改文件；删除同步由 mirror 负责。"""
-    after = snapshot_remote_files(sandbox, remote_root, skip_top=skip_top)
-    if getattr(sandbox, "files", None) is None:
-        return []
-    changed_rels: List[str] = []
-    for rel, signature in sorted(after.items()):
-        if before.get(rel) == signature:
-            continue
-        try:
-            local_path = _download_remote_file_to_workspace(
-                sandbox,
-                remote_root,
-                rel,
-                workspace,
-                expected_size=signature[0],
-            )
-            if produced_paths is not None:
-                produced_paths.append(local_path)
-            changed_rels.append(rel)
-        except Exception as exc:
-            logger.warning("[e2b_sync] download {} failed: {}", rel, exc)
-    return changed_rels
