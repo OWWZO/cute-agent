@@ -23,7 +23,6 @@ import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolTimeoutPolicy;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileRegistration;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePaths;
 import org.wwz.ai.domain.agent.runtime.util.StringUtil;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
@@ -530,17 +529,9 @@ public class DeepSearchTool implements BaseTool {
     }
 
     private Path resolveWorkspaceRoot(AgentContext ctx) {
-        if (ctx == null) {
-            return null;
-        }
-        if (StringUtils.isNotBlank(ctx.getWorkspaceRoot())) {
-            return Path.of(ctx.getWorkspaceRoot().trim()).toAbsolutePath().normalize();
-        }
-        String scopeId = ctx.fileScopeId();
-        if (StringUtils.isBlank(scopeId)) {
-            return null;
-        }
-        return WorkspacePaths.skillOutputSessionRoot(scopeId).toAbsolutePath().normalize();
+        // 同机本地通道：报告写进用户 Home 物理根后走 Home 登记；
+        // 无 Home 身份返回 null，调用方优雅降级不落盘。
+        return ctx == null ? null : ctx.homePhysicalRoot();
     }
 
     /**

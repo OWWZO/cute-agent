@@ -20,7 +20,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -300,10 +299,10 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
             throw new CodeModeExecutionException(CodeModeErrorCode.CODE_MODE_CAPABILITY_UNAVAILABLE,
                     "workspace 未装配");
         }
-        String root = agentContext.getWorkspaceRoot();
-        Path workspaceRoot = StringUtils.isNotBlank(root)
-                ? Path.of(root).toAbsolutePath().normalize()
-                : workspaceService.resolveAndEnsureRoot(agentContext.getSessionId());
+        Path workspaceRoot = agentContext.homePhysicalRoot() != null
+                ? agentContext.homePhysicalRoot()
+                : workspaceService.resolveSessionHomeRoot(
+                        agentContext.getSessionId(), agentContext.getUserId());
         Path script;
         try {
             script = workspaceService.resolveAllowedPath(workspaceRoot, workspaceFile.trim());

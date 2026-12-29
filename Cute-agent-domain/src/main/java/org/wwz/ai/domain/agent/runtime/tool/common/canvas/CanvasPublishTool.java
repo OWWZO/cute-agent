@@ -14,7 +14,6 @@ import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePaths;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -119,8 +118,7 @@ public class CanvasPublishTool implements BaseTool {
                 return failure(title, "canvas_publish file service URL is not configured");
             }
 
-            Path filePath = WorkspacePaths.resolveSandboxRoot(
-                            context.getWorkspaceRoot(), context.getSessionId())
+            Path filePath = context.homePhysicalRoot()
                     .resolve(relativePath)
                     .normalize();
             int fileSize = (int) Math.min(Files.size(filePath), Integer.MAX_VALUE);
@@ -194,8 +192,10 @@ public class CanvasPublishTool implements BaseTool {
             return null;
         }
         try {
-            Path sessionRoot = WorkspacePaths.resolveSandboxRoot(
-                            context.getWorkspaceRoot(), context.getSessionId())
+            if (context.homePhysicalRoot() == null) {
+                return null;
+            }
+            Path sessionRoot = context.homePhysicalRoot()
                     .toAbsolutePath()
                     .normalize();
             Path inputPath = Path.of(normalized);

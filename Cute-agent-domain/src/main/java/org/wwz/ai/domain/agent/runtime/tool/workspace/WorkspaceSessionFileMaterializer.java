@@ -50,7 +50,8 @@ public class WorkspaceSessionFileMaterializer {
         if (!workspaceService.isEnabled()) {
             return workspaceUnavailable(files, "workspace_disabled");
         }
-        String workspaceRootText = agentContext.getWorkspaceRoot();
+        String workspaceRootText = agentContext.homePhysicalRoot() == null
+                ? null : agentContext.homePhysicalRoot().toString();
         if (StringUtils.isBlank(workspaceRootText)) {
             return workspaceUnavailable(files, "workspace_root_missing");
         }

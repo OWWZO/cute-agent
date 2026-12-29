@@ -108,8 +108,12 @@ public class LocalFsWorkspaceProvider implements WorkspaceProvider {
             throw new IllegalStateException("工作区未启用");
         }
         // 按发起会话查 owner（子会话沿血缘上溯），面板因此看到整个用户 Home；
-        // 读不到 user 时 WorkspaceService 内部降级旧会话根。
+        // 读不到 user 返回 null，旧会话死链按不存在优雅降级。
         String sessionId = ref.sessionId();
-        return workspaceService.resolveSessionWorkspaceRootReadOnly(sessionId);
+        Path root = workspaceService.resolveSessionWorkspaceRootReadOnly(sessionId);
+        if (root == null) {
+            throw new IllegalStateException("workspace not found for session: " + sessionId);
+        }
+        return root;
     }
 }

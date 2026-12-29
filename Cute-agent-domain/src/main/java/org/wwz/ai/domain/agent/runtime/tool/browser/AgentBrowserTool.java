@@ -195,7 +195,7 @@ public class AgentBrowserTool implements BaseTool {
         CliArtifactCapturePlan capturePlan = CliArtifactCaptureCoordinator.plan(
                 TOOL_NAME,
                 processArgs,
-                context.getWorkspaceRoot(),
+                context.homePhysicalRoot() == null ? null : context.homePhysicalRoot().toString(),
                 source == null ? null : source.getToolCallId(),
                 context.getRequestId());
         if (!capturePlan.isValid()) {
@@ -210,7 +210,7 @@ public class AgentBrowserTool implements BaseTool {
                 result = cli.exec(CliInvocation.builder()
                         .tool(properties.getCommand())
                         .args(capturePlan.getRewrittenArgs())
-                        .cwd(context.getWorkspaceRoot())
+                        .cwd(context.homePhysicalRoot() == null ? null : context.homePhysicalRoot().toString())
                         .env(env)
                         .unsetEnv(List.of(KERNEL_API_KEY))
                         .timeoutMs(remaining)

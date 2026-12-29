@@ -1,7 +1,6 @@
 package org.wwz.ai.domain.agent.runtime.tool.common;
 
 import com.alibaba.fastjson.JSON;
-import com.alibaba.fastjson.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
@@ -223,10 +222,10 @@ public class ImageGenerationTool implements BaseTool {
 
     /** 解析并规范化工作区根；未配置或目录不存在时返回 null。 */
     private Path resolveWorkspaceRoot(AgentContext context) {
-        if (context == null || StringUtils.isBlank(context.getWorkspaceRoot())) {
+        if (context == null || context.homePhysicalRoot() == null) {
             return null;
         }
-        Path root = Path.of(context.getWorkspaceRoot().trim()).toAbsolutePath().normalize();
+        Path root = context.homePhysicalRoot();
         return Files.isDirectory(root) ? root : null;
     }
 
@@ -357,15 +356,15 @@ public class ImageGenerationTool implements BaseTool {
     }
 
     private Path resolveWritableWorkspaceRoot(AgentContext context) {
-        if (context == null || StringUtils.isBlank(context.getWorkspaceRoot())) {
+        if (context == null || context.homePhysicalRoot() == null) {
             return null;
         }
         try {
-            Path root = Path.of(context.getWorkspaceRoot().trim()).toAbsolutePath().normalize();
+            Path root = context.homePhysicalRoot();
             Files.createDirectories(root);
             return root;
         } catch (Exception e) {
-            throw new IllegalStateException("无法准备当前会话工作区：" + context.getWorkspaceRoot(), e);
+            throw new IllegalStateException("无法准备当前会话工作区：" + context.homePhysicalRoot(), e);
         }
     }
 

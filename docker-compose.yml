@@ -33,7 +33,7 @@ services:
       CUTE_TOOL_HOST: 0.0.0.0
       CUTE_TOOL_PORT: 1602
       CUTE_TOOL_WORKERS: 1
-      FILE_SAVE_PATH: /data/skilloutput
+      CUTE_HOME_ROOT: /data/home-data
       FILE_SERVER_URL: ${PUBLIC_TOOL_URL:-http://localhost:3000/tool}/v1/file_tool
       FILE_SERVER_INTERNAL_URL: http://cute-tool:1601/v1/file_tool
       SQLITE_DB_PATH: /data/autobots.db
@@ -71,7 +71,7 @@ services:
       CUTE_TOOL_PORT: 1601
       CUTE_TOOL_WORKERS: ${TOOL_WORKERS:-3}
       CUTE_SANDBOX_URL: http://cute-sandbox:1602
-      FILE_SAVE_PATH: /data/skilloutput
+      CUTE_HOME_ROOT: /data/home-data
       FILE_SERVER_URL: ${PUBLIC_TOOL_URL:-http://localhost:3000/tool}/v1/file_tool
       FILE_SERVER_INTERNAL_URL: http://cute-tool:1601/v1/file_tool
       SQLITE_DB_PATH: /data/autobots.db
@@ -110,11 +110,11 @@ services:
       MYSQL_USER: ${MYSQL_USER:-cute}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
       CUTE_TOOL_BASE_URL: http://cute-tool:1601
-      WORKSPACE_ROOT: /data/skilloutput
+      CUTE_HOME_ROOT: /data/home-data
       SKILL_DIR: /app/runtime/skills
       CUTE_OPENCLI_COMMAND: node
       CUTE_OPENCLI_MAIN: /opt/opencli/dist/src/main.js
-      # backend 与 cute-tool 共享 cute-data 卷（/data/skilloutput），
+      # backend 与 cute-tool 共享 cute-data 卷（/data/home-data，Home 父目录），
       # 文件产物走零拷贝 register；若改成不共享目录的部署，改成 upload。
       CUTE_FILE_ARTIFACT_LOCAL_FILE_MODE: ${CUTE_FILE_ARTIFACT_LOCAL_FILE_MODE:-register}
       ADAPTER_HOST_SECRET: ${ADAPTER_HOST_SECRET:?ADAPTER_HOST_SECRET is required}

@@ -552,11 +552,11 @@ public class AgentToolCollectionFactory {
             return;
         }
         try {
-            // 阶段1：有 userId 时为用户 Home 根（所有会话共享）；无 userId 靠血缘
-            // 查 owner，查不到降级旧会话根。模式 1 已继承父 root 并在上面 return。
+            // workspaceRoot 只填逻辑标识 home:<owner>；无 owner 留空，
+            // 文件工具据此报不可用，不再降级旧会话根。
             agentContext.setWorkspaceRoot(
-                    workspaceService.resolveSessionHomeRoot(
-                            agentContext.getSessionId(), agentContext.getUserId()).toString());
+                    workspaceService.resolveSessionHomeLogicalId(
+                            agentContext.getSessionId(), agentContext.getUserId()));
             agentContext.setCwd(workspaceService.resolveSessionCwd(agentContext.getSessionId()));
         } catch (Exception e) {
             log.warn("{} ensure workspace root failed", agentContext.getRequestId(), e);

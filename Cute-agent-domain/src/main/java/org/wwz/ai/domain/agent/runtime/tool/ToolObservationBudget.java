@@ -106,7 +106,7 @@ public final class ToolObservationBudget {
             return truncateTextBlocks(boundedMedia, cap);
         }
         // persist() 仅在 workspaceRoot 非空白时返回文件，这里直接相对化。
-        String relative = relativize(Path.of(context.getWorkspaceRoot()), file);
+        String relative = relativize(context.homePhysicalRoot(), file);
         int previewChars = Math.min(budget.getPreviewChars(), observation.length());
         return replaceTextWithEnvelope(
                 boundedMedia,
@@ -285,11 +285,11 @@ public final class ToolObservationBudget {
     }
 
     private static Path persist(AgentContext context, String toolName, String observation) {
-        if (StringUtils.isBlank(context.getWorkspaceRoot())) {
+        if (context.homePhysicalRoot() == null) {
             return null;
         }
         try {
-            Path dir = Path.of(context.getWorkspaceRoot()).resolve(OBSERVATION_DIR).normalize();
+            Path dir = context.homePhysicalRoot().resolve(OBSERVATION_DIR).normalize();
             Files.createDirectories(dir);
             Path file = dir.resolve(safeToolName(toolName) + "-" + System.currentTimeMillis()
                     + "-" + PERSIST_SEQ.incrementAndGet() + ".txt").normalize();

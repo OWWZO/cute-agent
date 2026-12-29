@@ -5,7 +5,6 @@ import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.common.SandboxOwnerResolver;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeOptions;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillVirtualPaths;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePaths;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -25,9 +24,12 @@ public final class ShellToolSupport {
         return owner;
     }
 
+    /** 发给 Python 的 Home 物理根（同机通道）；无 Home 身份直接报错。 */
     public static String workspaceRoot(AgentContext context) {
-        return WorkspacePaths.resolveSandboxRoot(
-                context.getWorkspaceRoot(), context.fileScopeId()).toString();
+        if (context == null || context.homePhysicalRoot() == null) {
+            throw new ShellSessionException("SHELL_OWNER_MISSING", "缺少用户 Home，无法执行命令");
+        }
+        return context.homePhysicalRoot().toString();
     }
 
     public static String skillLibraryRoot(SkillVirtualPaths paths) {

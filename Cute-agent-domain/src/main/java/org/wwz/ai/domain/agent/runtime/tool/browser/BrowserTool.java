@@ -294,7 +294,7 @@ public class BrowserTool implements BaseTool {
         CliArtifactCapturePlan capturePlan = CliArtifactCaptureCoordinator.plan(
                 TOOL_NAME,
                 processArgs,
-                context.getWorkspaceRoot(),
+                context.homePhysicalRoot() == null ? null : context.homePhysicalRoot().toString(),
                 source == null ? null : source.getToolCallId(),
                 context.getRequestId());
         if (!capturePlan.isValid()) {
@@ -337,7 +337,7 @@ public class BrowserTool implements BaseTool {
                 result = cli.exec(CliInvocation.builder()
                         .tool(resolveToolCommand(properties, bskSurface))
                         .args(capturePlan.getRewrittenArgs())
-                        .cwd(context.getWorkspaceRoot())
+                        .cwd(context.homePhysicalRoot() == null ? null : context.homePhysicalRoot().toString())
                         .env(env)
                         .timeoutMs(remaining)
                         .capture("both")

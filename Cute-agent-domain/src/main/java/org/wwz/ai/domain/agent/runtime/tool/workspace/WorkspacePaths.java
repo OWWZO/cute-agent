@@ -4,8 +4,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * 解析包含 {@code cute-tool} 的仓库根，避免 JVM {@code user.dir} 在 monorepo 上级启动时
- * 把 skilloutput 写到错误位置（如 {@code ai-agent/cute-tool} 而非 {@code Cute-agent/cute-tool}）。
+ * Home 物理路径解析（同机本地通道用）：workspaceRoot 本身是逻辑标识
+ * {@code home:<userId>}，真正需要本地文件系统的消费方经这里按 owner
+ * 派生物理 Home 根。双机部署时这些消费方须与 Python 同机或改走 Home API，
+ * 见部署清单。
  */
 public final class WorkspacePaths {
 
@@ -41,25 +43,30 @@ public final class WorkspacePaths {
         return start;
     }
 
-    public static Path skillOutputSessionRoot(String sessionId) {
-        return resolveRepoRoot().resolve(CUTE_TOOL).resolve("skilloutput")
-                .resolve(sanitizePathSegment(sessionId)).normalize();
-    }
-
     /** 会话 cwd 默认值：相对用户 Home 的逻辑 POSIX 路径。 */
     public static final String DEFAULT_CWD = "workspace";
 
     /**
-     * 所有用户 Home 的默认父目录，与 Python cute-tool {@code CUTE_HOME_ROOT}
-     * 默认值一致（{@code <cute-tool>/home-data}，单个用户 Home 为
-     * {@code <root>/<owner>/home}）。过渡期 Java 靠物理路径与 Python 共存
-     * 同一 Home；阶段3写路径切换后删除物理路径依赖。
+     * 所有用户 Home 的父目录：环境变量 {@code CUTE_HOME_ROOT} 优先
+     * （与 Python cute-tool 同名同义，部署须钉死绝对路径），
+     * 缺省 {@code <cute-tool>/home-data}。
      */
-    public static Path defaultHomeDataRoot() {
+    public static Path homeDataRoot() {
+        String env = System.getenv("CUTE_HOME_ROOT");
+        if (env != null && !env.isBlank()) {
+            return Path.of(env.trim()).toAbsolutePath().normalize();
+        }
         return resolveRepoRoot().resolve(CUTE_TOOL).resolve("home-data").normalize();
     }
 
-    /** 单个用户 Home 物理根（过渡期）；owner 合法性由调用方先校验。 */
+    public static Path defaultHomeDataRoot() {
+        return homeDataRoot();
+    }
+
+    /** 单个用户 Home 物理根；owner 合法性由调用方先校验。 */
+    public static Path homePhysicalRoot(String ownerId) {
+        return homeRootForOwner(homeDataRoot(), ownerId);
+    }
     public static Path homeRootForOwner(Path homeDataRoot, String ownerId) {
         return homeDataRoot.resolve(ownerId).resolve("home").normalize();
     }
@@ -71,32 +78,21 @@ public final class WorkspacePaths {
     }
 
     /**
-     * bash / code_execution 推沙箱用的本地根：优先会话已解析的 workspaceRoot
-     *（与 workspace_write 同一目录），未设置时回退 skilloutput/{sessionId}。
-     */
-    public static Path resolveSandboxRoot(String configuredRoot, String sessionId) {
-        if (configuredRoot != null && !configuredRoot.isBlank()) {
-            return Path.of(configuredRoot.trim()).toAbsolutePath().normalize();
-        }
-        return skillOutputSessionRoot(sessionId);
-    }
-
-    /**
-     * 从共享工作区路径反推文件作用域。父子共享 skilloutput/{rootSession}/，
-     * 子会话上下文缺 rootSessionId 时仍可按实际工作区找到同一 scope。
-     * 阶段1起 workspaceRoot 为用户 Home（{@code home-data/<owner>/home[/...]}）时
-     * 派生 {@code home-<owner>}；显式 rootSessionId 仍优先（见 AgentContext.fileScopeId）。
+     * 从 workspaceRoot 反推文件作用域：逻辑标识 {@code home:<owner>}
+     * 或物理 Home 路径（{@code home-data/<owner>/home[/...]}）派生
+     * {@code home-<owner>}；显式 rootSessionId 仍优先。
      */
     public static String fileScopeIdFromWorkspaceRoot(String workspaceRoot) {
         if (workspaceRoot == null || workspaceRoot.isBlank()) {
             return null;
         }
-        Path root = Path.of(workspaceRoot.trim()).toAbsolutePath().normalize();
+        String trimmed = workspaceRoot.trim();
+        if (trimmed.startsWith("home:") && trimmed.length() > 5) {
+            return "home-" + trimmed.substring(5);
+        }
+        Path root = Path.of(trimmed).toAbsolutePath().normalize();
         for (int index = 0; index < root.getNameCount() - 1; index++) {
             String segment = root.getName(index).toString();
-            if ("skilloutput".equalsIgnoreCase(segment)) {
-                return root.getName(index + 1).toString();
-            }
             if ("home-data".equalsIgnoreCase(segment)
                     && index + 2 < root.getNameCount()
                     && "home".equalsIgnoreCase(root.getName(index + 2).toString())) {

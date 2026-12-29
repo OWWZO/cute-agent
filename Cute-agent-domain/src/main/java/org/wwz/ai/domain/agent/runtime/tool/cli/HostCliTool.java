@@ -114,7 +114,11 @@ public class HostCliTool implements BaseTool {
         if (cli == null || properties == null || !properties.isEnabled() || !cli.isResolvable(tool)) {
             return ToolResultPayload.failure("CLI 不可用: " + tool, "CLI 不可用: " + tool, null, "host_cli_unavailable");
         }
-        String cwd = context.getWorkspaceRoot();
+        String cwd = context.homePhysicalRoot() == null
+                ? null : context.homePhysicalRoot().toString();
+        if (cwd == null) {
+            return ToolResultPayload.failure("缺少用户 Home，无法执行 CLI", "缺少用户 Home，无法执行 CLI", null, "host_cli_unavailable");
+        }
         // 阶段3：diff 只扫当前会话 cwd 子树，超出部分靠 Python 对账记账。
         String diffRoot = cwd;
         try {

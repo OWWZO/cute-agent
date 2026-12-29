@@ -105,9 +105,9 @@ public abstract class AbstractDocRemoteTool implements BaseTool {
             Map<String, Object> body = new LinkedHashMap<>(params);
             body.put("requestId", context.fileScopeId());
             if (injectsWorkspaceRoot()
-                    && StringUtils.isNotBlank(context.getWorkspaceRoot())
+                    && context.homePhysicalRoot() != null
                     && !body.containsKey("workspace_root")) {
-                body.put("workspace_root", context.getWorkspaceRoot());
+                body.put("workspace_root", context.homePhysicalRoot().toString());
             }
 
             long timeoutSeconds = timeoutSeconds();

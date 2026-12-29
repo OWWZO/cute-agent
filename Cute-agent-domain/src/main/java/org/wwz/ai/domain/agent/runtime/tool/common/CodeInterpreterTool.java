@@ -113,12 +113,11 @@ public class CodeInterpreterTool implements BaseTool {
      * 目录不存在 / workspaceRoot 未配置时返回空列表（降级，不抛异常）。
      */
     private List<String> listWorkspaceTopLevelFileNames(AgentContext ctx) {
-        String root = ctx == null ? null : ctx.getWorkspaceRoot();
-        if (StringUtils.isBlank(root)) {
+        Path workspace = ctx == null ? null : ctx.homePhysicalRoot();
+        if (workspace == null) {
             return List.of();
         }
         try {
-            Path workspace = Path.of(root.trim());
             if (!Files.isDirectory(workspace)) {
                 return List.of();
             }
@@ -130,7 +129,7 @@ public class CodeInterpreterTool implements BaseTool {
                         .collect(Collectors.toList());
             }
         } catch (Exception e) {
-            log.warn("{} list workspace file names failed root={}", ctx.getRequestId(), root, e);
+            log.warn("{} list workspace file names failed root={}", ctx.getRequestId(), workspace, e);
             return List.of();
         }
     }

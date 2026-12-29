@@ -82,28 +82,6 @@ public class WorkspaceService {
         return workspaceRuntimeOptions != null && workspaceRuntimeOptions.isEnabled();
     }
 
-    public Path resolveAndEnsureRoot(String sessionId) {
-        Path root = resolveRoot(sessionId);
-        try {
-            Files.createDirectories(root);
-        } catch (IOException e) {
-            throw new WorkspaceAccessException("failed to create workspace root: " + root, e);
-        }
-        return root;
-    }
-
-    public Path resolveRoot(String sessionId) {
-        if (!isEnabled()) {
-            throw new WorkspaceAccessException("workspace tools are disabled");
-        }
-        String template = workspaceRuntimeOptions.getRootTemplate();
-        if (StringUtils.isBlank(template) || isDefaultSkillOutputTemplate(template)) {
-            return WorkspacePaths.skillOutputSessionRoot(sessionId);
-        }
-        String expanded = expandTemplate(template, sessionId);
-        return Path.of(expanded).toAbsolutePath().normalize();
-    }
-
     /** owner 格式与 Python Home API 一致：{@code [A-Za-z0-9_-]+}。 */
     private static final java.util.regex.Pattern OWNER_ID_PATTERN =
             java.util.regex.Pattern.compile("[A-Za-z0-9_-]+");
@@ -138,6 +116,10 @@ public class WorkspaceService {
 
     /** Home 父目录：配置项可覆盖，支持 {repoRoot} 占位；空白回退 Python 默认。 */
     public Path resolveHomeDataRoot() {
+        String env = System.getenv("CUTE_HOME_ROOT");
+        if (StringUtils.isNotBlank(env)) {
+            return Path.of(env.trim()).toAbsolutePath().normalize();
+        }
         String configured = workspaceRuntimeOptions == null
                 ? null : workspaceRuntimeOptions.getHomeRoot();
         if (StringUtils.isBlank(configured)) {
@@ -174,9 +156,9 @@ public class WorkspaceService {
     }
 
     /**
-     * 解析「该会话应使用的工作区根」：有 userId 时为用户 Home（所有会话共享，
-     * 子会话天然同根）；无 userId 时沿血缘查会话 owner，查不到降级旧会话根
-     * （skilloutput/{rootSessionId}，上溯失败降级自身目录，不抛异常）。
+     * 解析「该会话应使用的 Home 物理根」：有 userId 时为用户 Home（所有会话
+     * 共享，子会话天然同根）；无 userId 时沿血缘查会话 owner，查不到直接
+     * 报错（阶段6旧会话根已删除）。
      */
     public Path resolveSessionHomeRoot(String sessionId, String userId) {
         if (StringUtils.isNotBlank(userId)) {
@@ -186,12 +168,27 @@ public class WorkspaceService {
         if (StringUtils.isNotBlank(owner)) {
             return resolveAndEnsureHomeRoot(owner);
         }
-        return resolveAndEnsureRoot(resolveRootSessionId(sessionId));
+        throw new WorkspaceAccessException(
+                "no Home identity for session " + sessionId
+                        + " (visitor/legacy session workspace was removed)");
+    }
+
+    /**
+     * 会话的 Home 逻辑标识（{@code home:<owner>}）：有 userId 直接派生，
+     * 无则沿血缘查 owner；查不到返回 null（旧会话死链优雅降级，
+     * 不再拼旧会话根）。
+     */
+    public String resolveSessionHomeLogicalId(String sessionId, String userId) {
+        if (isValidOwnerId(userId)) {
+            return homeLogicalId(userId);
+        }
+        String owner = lookupSessionOwnerId(sessionId);
+        return isValidOwnerId(owner) ? homeLogicalId(owner) : null;
     }
 
     /**
      * 只读解析：不创建目录。按 session 查 userId → Home 根，读不到 user
-     * 降级旧会话根。
+     * 返回 null（旧会话死链优雅降级，调用方按不存在处理）。
      *
      * <p>公开的文件内容 URL 没有登录态，不能因为一个不存在的 sessionId 就在磁盘上
      * 建出空目录；读取侧必须只读。</p>
@@ -201,7 +198,7 @@ public class WorkspaceService {
         if (StringUtils.isNotBlank(owner)) {
             return resolveHomeRoot(owner);
         }
-        return resolveRoot(resolveRootSessionId(sessionId));
+        return null;
     }
 
     /**
@@ -474,23 +471,5 @@ public class WorkspaceService {
                     "path must be a concrete file or directory, not a wildcard pattern: " + rawPath
                             + ". Put wildcard matching in pattern and pass only a directory or file path in path.");
         }
-    }
-
-    private boolean isDefaultSkillOutputTemplate(String template) {
-        String normalized = template.replace('\\', '/');
-        return normalized.contains("cute-tool/skilloutput")
-                || normalized.contains("{repoRoot}")
-                || normalized.contains("${user.dir}");
-    }
-
-    private String expandTemplate(String template, String sessionId) {
-        String safeSessionId = StringUtils.defaultIfBlank(sessionId, "anonymous")
-                .replaceAll("[\\\\/:*?\"<>|]", "_");
-        String repoRoot = WorkspacePaths.resolveRepoRoot().toString();
-        return template
-                .replace("{sessionId}", safeSessionId)
-                .replace("{repoRoot}", repoRoot)
-                .replace("${user.dir}", repoRoot)
-                .replace("${java.io.tmpdir}", System.getProperty("java.io.tmpdir", "."));
     }
 }

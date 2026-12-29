@@ -296,7 +296,6 @@ autobots:
     llm-timeout-seconds: 1200
     workspace:
       # Backend 与 cute-tool 通过 Compose 共享同一份持久化工作区。
-      root-template: "${WORKSPACE_ROOT:/data/skilloutput}/{sessionId}"
       # 所有用户 Home 的父目录，必须与 Python cute-tool 的 CUTE_HOME_ROOT 指向同一共享卷；
       # 单个用户 Home = <home-root>/<userId>/home，会话 cwd 指针存 dialogue_session.cwd_rel
       home-root: "${CUTE_HOME_ROOT:/data/home-data}"

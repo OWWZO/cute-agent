@@ -541,6 +541,18 @@ public class AgentContext {
     }
 
     /** 工具装配期懒解析工作区根（依赖 sessionId / userId）。 */
+    /**
+     * 同机本地通道用的 Home 物理根（workspaceRoot 是逻辑标识
+     * {@code home:<userId>}，不含宿主路径）。无合法 userId 返回 null，
+     * 调用方须优雅降级，不得回退旧会话根。
+     */
+    public java.nio.file.Path homePhysicalRoot() {
+        if (userId == null || !userId.trim().matches("[A-Za-z0-9_-]+")) {
+            return null;
+        }
+        return WorkspacePaths.homePhysicalRoot(userId.trim());
+    }
+
     public void setWorkspaceRoot(String workspaceRoot) {
         this.workspaceRoot = workspaceRoot;
     }

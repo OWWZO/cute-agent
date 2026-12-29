@@ -48,9 +48,14 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
         return (Map<String, Object>) rawMap;
     }
 
+    /**
+     * 同机本地通道的 Home 物理根（RunSql 等仍需本地文件的工具用）：
+     * workspaceRoot 是逻辑标识，按 owner 派生；无 Home 身份直接报错。
+     */
     protected Path requireWorkspaceRoot(AgentContext context) {
-        if (context != null && StringUtils.isNotBlank(context.getWorkspaceRoot())) {
-            return Path.of(context.getWorkspaceRoot()).toAbsolutePath().normalize();
+        Path physical = context == null ? null : context.homePhysicalRoot();
+        if (physical != null) {
+            return physical;
         }
         String sessionId = context == null ? null : context.getSessionId();
         String userId = context == null ? null : context.getUserId();

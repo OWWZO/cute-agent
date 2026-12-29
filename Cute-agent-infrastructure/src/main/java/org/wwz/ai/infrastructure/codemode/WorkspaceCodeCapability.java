@@ -431,16 +431,16 @@ public final class WorkspaceCodeCapability {
     }
 
     private Path workspaceRoot() {
-        String root = agentContext == null ? null : agentContext.getWorkspaceRoot();
-        if (StringUtils.isNotBlank(root)) {
-            return Path.of(root).toAbsolutePath().normalize();
+        if (agentContext != null && agentContext.homePhysicalRoot() != null) {
+            return agentContext.homePhysicalRoot();
         }
         String sessionId = agentContext == null ? null : agentContext.getSessionId();
         if (workspaceService == null) {
             throw new CodeModeExecutionException(CodeModeErrorCode.CODE_MODE_CAPABILITY_UNAVAILABLE,
                     "workspace 未装配");
         }
-        return workspaceService.resolveAndEnsureRoot(sessionId);
+        return workspaceService.resolveSessionHomeRoot(sessionId,
+                agentContext == null ? null : agentContext.getUserId());
     }
 
     private static Path normalize(Path path) {

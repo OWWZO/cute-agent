@@ -43,7 +43,6 @@ import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.ExecutionLedgerRunSupport;
 import org.wwz.ai.domain.agent.memory.ltm.LtmRuntimeBootstrap;
 
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -147,9 +146,7 @@ public class PrepareAgentContextAssembly {
                 .disabledSkillNames(disabled.skills())
                 .disabledMcpIds(disabled.mcps())
                 .dateInfo(DateUtil.CurrentDateInfo())
-                .workspaceRoot(StringUtils.isNotBlank(request.getWorkspaceRoot())
-                        ? Path.of(request.getWorkspaceRoot()).toAbsolutePath().normalize().toString()
-                        : resolveWorkspaceRoot(request.getSessionId(), request.getUserId()))
+                .workspaceRoot(resolveWorkspaceRoot(request))
                 .cwd(resolveSessionCwd(request.getSessionId()))
                 .supportsImage(resolveSupportsImage(request.getModel()))
                 .basePrompt(request.getBasePrompt())
@@ -486,16 +483,25 @@ public class PrepareAgentContextAssembly {
         }
     }
 
-    private String resolveWorkspaceRoot(String sessionId, String userId) {
+    /**
+     * workspaceRoot 只填逻辑标识 {@code home:<owner>}（阶段6）；
+     * 显式传入的逻辑标识原样保留，物理路径/旧会话根不再接受，
+     * 按 session/userId 重新派生，查不到 owner 返回 null 优雅降级。
+     */
+    private String resolveWorkspaceRoot(
+            AgentExecutionCommand request) {
+        String explicit = StringUtils.trimToEmpty(request.getWorkspaceRoot());
+        if (explicit.startsWith("home:")) {
+            return explicit;
+        }
         if (workspaceService == null || !workspaceService.isEnabled()) {
             return null;
         }
         try {
-            // 阶段1：有 userId 时为用户 Home 根（所有会话共享）；子 Agent 直聊
-            // 没有父 context 可继承时，靠血缘查 owner/cwd 回来。
-            return workspaceService.resolveSessionHomeRoot(sessionId, userId).toString();
+            return workspaceService.resolveSessionHomeLogicalId(
+                    request.getSessionId(), request.getUserId());
         } catch (Exception e) {
-            log.warn("resolve workspace root failed, sessionId={}", sessionId, e);
+            log.warn("resolve workspace root failed, sessionId={}", request.getSessionId(), e);
             return null;
         }
     }

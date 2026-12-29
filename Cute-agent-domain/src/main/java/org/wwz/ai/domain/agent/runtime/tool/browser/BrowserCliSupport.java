@@ -133,7 +133,7 @@ public final class BrowserCliSupport {
         try {
             return CliArtifactMaterializer.materialize(CliArtifactMaterializeCommand.builder()
                     .agentContext(agentContext)
-                    .workspaceRoot(agentContext.getWorkspaceRoot())
+                    .workspaceRoot(agentContext.homePhysicalRoot() == null ? null : agentContext.homePhysicalRoot().toString())
                     .reportedArtifacts(reported)
                     .commandLabel(commandLabel)
                     .baselineFiles(baseline)

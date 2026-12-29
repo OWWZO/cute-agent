@@ -16,11 +16,9 @@ public class AiAgentWorkspaceAutoConfiguration {
 
     @Bean
     public WorkspaceRuntimeOptions workspaceRuntimeOptions(AiAgentWorkspaceProperties properties) {
-        log.info("workspace runtime options prepared, enabled={}, rootTemplate={}",
-                properties.isEnabled(), properties.getRootTemplate());
+        log.info("workspace runtime options prepared, enabled={}", properties.isEnabled());
         return WorkspaceRuntimeOptions.builder()
                 .enabled(properties.isEnabled())
-                .rootTemplate(properties.getRootTemplate())
                 .maxListEntries(properties.getMaxListEntries())
                 .homeRoot(properties.getHomeRoot())
                 .build();
