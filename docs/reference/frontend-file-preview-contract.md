@@ -117,8 +117,16 @@ superseded_by:
 - 文件列表的权威来源是根 workspace 磁盘目录：`WorkspaceService` 沿
   `parent_session_id` / `root_session_id` 上溯到根，因此所有子会话与嵌套子
   Agent 共享同一棵树，不需要新增表或 SQL。
-- 文件身份优先使用 `relativePath`；工具卡里的 artifact URL 只是历史快照，
-  不能覆盖 workspace catalog 的当前 URL。
+- 文件身份是 homePath（Home 相对逻辑 POSIX 路径，如
+  `workspace/reports/a.md`）：`CHAT.TFile.homePath` 与 `relativePath`
+  同义，工具 `display.path`、产物 `relativePath`、面板清单同一基准，
+  只做精确匹配，不做后缀匹配 / 剥 `workspace/` 猜目录。工具卡里的
+  artifact URL 只是历史快照，不能覆盖 workspace catalog 的当前 URL。
+  前端不拼 content/preview URL：Markdown/GenUI 的 homePath 引用未命中
+  清单时经 `files/stat` 换后端 previewUrl；裸文件名不拼
+  `preview/{session}/{name}`。1601 旧址改写保留，阶段3/5 删。
+- 文件面板头部有 cwd 面包屑：点击祖先段 `PATCH /api/agent/workspace/cwd`
+  切换，目录行双击进入并设为工作目录，当前 cwd 目录带 `cwd` 标记。
 - `CHAT.TFile` 保存 `version` / `modifiedAt`；workspace 内容 URL 带 `v`。
   版本未变时 Content 请求命中浏览器缓存或返回 304；版本变化时 URL 变化，
   PDF / PPTX / Word / 图片 / iframe 都会重新读取。
@@ -236,10 +244,14 @@ HTML 流式期间隐藏工具栏，只有最终产物才显示工具栏。PPTX �
 
 1. 先把「文档目录 + 相对引用」算成绝对 URL，再按 URL pathname 在文件清单里
    精确匹配；命中时使用该文件，保证标准 Markdown 的同目录引用优先。
-2. 未命中时按工作区相对路径匹配（`relativePath`，缺失时用 `originFileName`
-   或 `name`），兼容 Agent 直接写工作区根路径的习惯。
-3. 仍未命中时退回 basename 匹配，与聊天终答的历史行为一致。
-4. 最后才落到文档 URL 解析结果；文件不在清单里时仍可能 404。
+2. 未命中时按 homePath 精确匹配（`homePath`/`relativePath`，缺失时用
+   `originFileName` 或 `name`）。
+3. 仍未命中时退回 basename 匹配清单内文件（只匹配已下发清单，
+   不拼 URL 猜地址）。
+4. 聊天终答里引用本身是 homePath 且未命中清单时，渲染层经
+   `files/stat` 换后端 previewUrl 注入清单再解析（跨会话同 Home
+   文件可达）；文档预览最后落到文档 URL 解析结果，文件不在清单里
+   时仍可能 404。
 
 媒体扩展名统一复用 `ui/src/lib/filePreview/kinds.ts`，Markdown 不再维护
 `MARKDOWN_*_EXTENSIONS`。因此 `.ogv` 在 Markdown 和独立预览里都按视频，
@@ -313,7 +325,7 @@ HTML 由 iframe 直接加载，浏览器按 HTML 自身地址解析 `<img>`、`<
 - 已知二进制不能被当成文本整块读取。
 - DeepSearch 最终报告有产物时走统一文件预览。
 - 同一事件不能被多个 renderer 抢占。
-- Markdown 相对引用先按文档目录精确匹配清单，再按工作区路径和 basename 兜底。
+- Markdown 相对引用先按文档目录精确匹配清单，再按 homePath 和 basename 匹配清单；未命中不拼 URL，homePath 引用走 stat。
 - Markdown 媒体扩展名与独立预览共用 `kinds.ts`，不得再写第二份集合。
 - Markdown 图片语法指向已知非图片类型时必须降级为文件卡，不能输出裂图。
 - HTML 子资源回退只在精确路径缺失时发生，且必须唯一命中。

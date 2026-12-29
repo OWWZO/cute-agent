@@ -124,9 +124,23 @@ watch/archive 暂留本地实现，阶段5/3 再处理。watcher 只负责“什
 `file` 事件和工具卡不受影响，它们只负责对话展示。
 
 内容预览走 `GET /api/agent/workspace/{sessionId}/content?path=...&v=...`，不带 token：
-拿到 `sessionId + 精确相对路径` 即可读取，刚写完的文件第一次点击就能打开，
-不依赖 artifact 登记或文件服务索引是否已追上。路径仍受 workspace 根约束，
-读取侧不创建目录，未知 sessionId 只返回 404。
+拿到 `sessionId + homePath` 即可读取，刚写完的文件第一次点击就能打开，
+不依赖 artifact 登记或文件服务索引是否已追上。路径仍受 Home 根约束，
+读取侧不创建目录，未知 sessionId 只返回 404。这是公开 URL 窗口期，
+签名 URL 阶段3/5 收口。
+
+文件身份统一为 homePath（阶段2子段C）：相对用户 Home 的逻辑 POSIX 路径
+（如 `workspace/reports/a.md`）。面板 `relativePath`、产物 `relativePath`、
+`produced_files.relative_path`、工具结果 `homePath` 与展示
+`display.path` 同一基准；`sessionId` 只作归属定位，同一用户跨会话文件
+用同一 homePath 即可达。前端只消费后端下发的 previewUrl/downloadUrl，
+不再自拼 content/preview URL、不做后缀匹配或剥 `workspace/` 猜目录；
+未命中清单的 homePath 引用经 `files/stat` 精确换 previewUrl。工具
+`filePath` 仍是 cwd 相对的 Agent 可见路径，只作旧结果回放兜底；
+存量旧卡片引用失效按全丢弃口径接受，不保留猜测兜底。文件面板头部
+展示 cwd 面包屑（点击祖先段切换），目录双击设为工作目录；
+`knownVersion`/`homeVersion` 面板缓存消费未接（Java workspace 接口
+未暴露版本探针，留阶段5拉取式面板）。
 
 `version` 由 `WorkspaceProvider` 按文件元数据生成（本地实现是修改时间、大小和文件身份），
 不读取文件内容。带 `v` 且与当前版本一致的请求返回
@@ -158,7 +172,7 @@ catalog，也不改变 tab 身份。
   错误重试、空文件夹和 `truncated` 提示；`WorkspaceHomePanel` 与 `TaskFileSidebar`
   接入同一个目录浏览器，任务产物清单仍作为独立兜底来源，不互相覆盖。
 - 工具卡/文件卡路径解析改为 `resolveWorkspaceFileByPathWithStat`：先查内存命中，未命中
-  按精确路径调用 `files/stat`，有界重试后仍失败由调用方走缺失提示，不再刷新整树。
+  按精确 homePath 调用 `files/stat`，有界重试后仍失败由调用方走缺失提示，不再刷新整树。
 
 ## 模块边界
 

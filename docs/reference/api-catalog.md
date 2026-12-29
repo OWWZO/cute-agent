@@ -88,7 +88,7 @@ superseded_by:
 
 write/edit 并发口径（CAS，迁移计划 5.13）：`ifMatch` 为空不校验、0 要求文件不存在、正整数要求等于 `home_file.version`。edit 版本冲突在 Python 侧重读最新内容重新应用匹配（最多 3 次退避，`casRetried:true`），3 次仍被外部写入者抢改则生成 `<name>.conflict-<时间>` 副本并回 409（`details.conflictPath`）；write 覆盖冲突不盲重试，直接 409 `HOME_VERSION_CONFLICT`（`details` 带 `currentVersion`/`currentHash`）让 Agent 重读。`idempotencyKey` 同 owner 内重放返回首次结果（`idempotentReplay:true`）、不重复落盘/记账，同 key 不同 op/path 回 409 `HOME_IDEMPOTENCY_CONFLICT`。工具语义错误码原样保留 Java 工具码（`OLD_STRING_NOT_FOUND`、`AMBIGUOUS_REPLACE`、`FILE_NOT_EXIST`、`write_symlink_refused`、`grep_invalid_pattern` 等），错误响应可带 `details`。系统技能只读路径写回 403 `HOME_READONLY`。grep 双引擎已知分歧固化：fallback 不尊重 .gitignore、fallback glob 逗号不拆、fallback 正则为 Python `re`（rg 不支持 lookahead 且报错不降级）；structuredPatch 用 difflib，重复行多时 hunk 切分可能与 java-diff-utils 不逐字一致。
 
-错误码：`HOME_PATH_INVALID` 400（owner 非法、绝对/盘符/UNC/`~`/NUL/`..` 逃逸、symlink 逃逸、密钥类 denylist 命中）、`HOME_NOT_FOUND` 404、`HOME_NOT_DIR`/`HOME_IS_DIR` 400、`HOME_TOO_LARGE` 413（`limitBytes` 超 16MiB）。密钥类 denylist（迁移计划第 4 节黑名单的密钥类，清单在 `cute-tool/cute_tool/home/denylist.py`：`.env*`、`*.pem`、`*.key`、`credentials*`、`*secret*`、`id_rsa*`/`id_ed25519*`/`id_ecdsa*`/`id_dsa*`、`.netrc`/`_netrc`、`.git-credentials` 与 `.ssh`/`.aws`/`.gnupg` 目录）：按逻辑路径逐段大小写不敏感匹配、任一段命中整条拒绝，symlink 真实目标命中同样拒绝；各端点目标本身命中回 `HOME_PATH_INVALID` 400（与路径非法同码，Java 侧转 `WorkspaceAccessException`），list/tree 子项与 glob/grep 结果命中直接隐藏/排除（不展示、不占分页/截断计数）。索引与变更日志三表 `home_file`/`home_change`/`home_replica` 在 Python 侧 SQLite，`homeVersion` 为该 owner 最新 change `seq`，文件 `version` 为写入它的 `seq`；write/edit 记账已成为 `homeVersion` 生产者。当前 Java `workspace_list` 仍传 `knownVersion=null`、前端尚无 `knownVersion` / `homeVersion` 缓存消费方，不存在错误缓存依赖；面板缓存消费留阶段 2 子段 C。代码入口：`cute-tool/cute_tool/api/home.py`、`cute-tool/cute_tool/home/`。
+错误码：`HOME_PATH_INVALID` 400（owner 非法、绝对/盘符/UNC/`~`/NUL/`..` 逃逸、symlink 逃逸、密钥类 denylist 命中）、`HOME_NOT_FOUND` 404、`HOME_NOT_DIR`/`HOME_IS_DIR` 400、`HOME_TOO_LARGE` 413（`limitBytes` 超 16MiB）。密钥类 denylist（迁移计划第 4 节黑名单的密钥类，清单在 `cute-tool/cute_tool/home/denylist.py`：`.env*`、`*.pem`、`*.key`、`credentials*`、`*secret*`、`id_rsa*`/`id_ed25519*`/`id_ecdsa*`/`id_dsa*`、`.netrc`/`_netrc`、`.git-credentials` 与 `.ssh`/`.aws`/`.gnupg` 目录）：按逻辑路径逐段大小写不敏感匹配、任一段命中整条拒绝，symlink 真实目标命中同样拒绝；各端点目标本身命中回 `HOME_PATH_INVALID` 400（与路径非法同码，Java 侧转 `WorkspaceAccessException`），list/tree 子项与 glob/grep 结果命中直接隐藏/排除（不展示、不占分页/截断计数）。索引与变更日志三表 `home_file`/`home_change`/`home_replica` 在 Python 侧 SQLite，`homeVersion` 为该 owner 最新 change `seq`，文件 `version` 为写入它的 `seq`；write/edit 记账已成为 `homeVersion` 生产者。当前 Java `workspace_list` 仍传 `knownVersion=null`、前端尚无 `knownVersion` / `homeVersion` 缓存消费方，不存在错误缓存依赖；面板缓存消费子段 C 未接（Java workspace 接口未暴露版本探针，留阶段5拉取式面板）。代码入口：`cute-tool/cute_tool/api/home.py`、`cute-tool/cute_tool/home/`。
 
 ## 工作区下载与分页补充
 
@@ -131,7 +131,11 @@ write/edit 并发口径（CAS，迁移计划 5.13）：`ifMatch` 为空不校验
 ### Workspace 内容版本与缓存
 
 GET /api/agent/workspace/files/tree 与 GET /api/agent/workspace/files/stat
-返回文件和 `version`；内容端点接收 `v`，并按版本返回：
+返回文件和 `version`；内容端点接收 `v`，并按版本返回。路径口径
+（阶段2子段C）：`path` 参数与响应 `relativePath` 都是 homePath
+（Home 相对逻辑 POSIX 路径，如 `workspace/reports/a.md`），
+`sessionId` 只作归属定位，跨会话同 Home 文件同一 homePath 可达；
+响应形状不变，previewUrl/downloadUrl 由后端按 homePath 拼：
 
 - `files/tree` 支持 `sessionId`、可选 `path`、`limit`、`maxDepth`，以及
   `includeDirectories=false|true`。默认 `false` 只返回文件，保持旧文件清单兼容；
@@ -153,7 +157,7 @@ GET /api/agent/workspace/files/tree 与 GET /api/agent/workspace/files/stat
 ### 会话 cwd
 
 - `GET /api/agent/workspace/cwd?sessionId=...` 返回当前会话 Home 相对 cwd（`{sessionId,cwd}`），默认 `workspace`。
-- `PATCH /api/agent/workspace/cwd?sessionId=...&cwd=workspace/projects/demo` 手动切换/进入项目：`cwd` 必须是 Home 相对逻辑路径、规范化后为已存在目录，校验会话归属后持久化到 `dialogue_session.cwd_rel` 并返回 `{sessionId,cwd}`；非法路径、非目录或无权限返回 `UN_ERROR` 与消息。前端切换 UI 留阶段 2 子段 C，Agent 运行中切换用 `workspace_cd` 工具。
+- `PATCH /api/agent/workspace/cwd?sessionId=...&cwd=workspace/projects/demo` 手动切换/进入项目：`cwd` 必须是 Home 相对逻辑路径、规范化后为已存在目录，校验会话归属后持久化到 `dialogue_session.cwd_rel` 并返回 `{sessionId,cwd}`；非法路径、非目录或无权限返回 `UN_ERROR` 与消息。前端文件面板已接 cwd 面包屑（点击祖先段切换、目录双击进入），Agent 运行中切换用 `workspace_cd` 工具。
 
 ### 工作区目录监听
 
