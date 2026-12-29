@@ -487,7 +487,8 @@ public class CuteToolHomeFileClient implements HomeFileClient {
                     item.getBooleanValue("isDir"), item.getLong("size"),
                     item.getLong("mtimeMs"), item.getLong("mtimeNs"),
                     item.getString("hash"), item.getLong("version"),
-                    item.getBooleanValue("readonly"), item.getInteger("depth")));
+                    item.getBooleanValue("readonly"), item.getInteger("depth"),
+                    item.getBoolean("hasChildren"), item.getInteger("childCount")));
         }
         return result;
     }

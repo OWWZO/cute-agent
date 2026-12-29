@@ -127,6 +127,7 @@ class HomeService(HomeToolOpsMixin):
                 (child, self._join_logical(resolved.logical_path, child.name), None)
                 for child in page
             ],
+            child_counts=True,
         )
         return {
             "ownerId": owner_id,
@@ -443,6 +444,8 @@ class HomeService(HomeToolOpsMixin):
         self,
         resolved: ResolvedPath,
         items: list[tuple[Path, str, Optional[int]]],
+        *,
+        child_counts: bool = False,
     ) -> list[dict[str, Any]]:
         indexed: dict[str, dict[str, Any]] = {}
         if resolved.source == "home":
@@ -450,7 +453,10 @@ class HomeService(HomeToolOpsMixin):
                 resolved.owner_id, [logical for _, logical, _ in items]
             )
         return [
-            self._entry(resolved, absolute, logical, depth=depth, indexed=indexed)
+            self._entry(
+                resolved, absolute, logical, depth=depth, indexed=indexed,
+                child_count=child_counts,
+            )
             for absolute, logical, depth in items
         ]
 
@@ -462,6 +468,7 @@ class HomeService(HomeToolOpsMixin):
         *,
         depth: Optional[int] = None,
         indexed: Optional[dict[str, dict[str, Any]]] = None,
+        child_count: bool = False,
     ) -> dict[str, Any]:
         is_symlink = absolute.is_symlink()
         try:
@@ -499,6 +506,17 @@ class HomeService(HomeToolOpsMixin):
             "version": version,
             "readonly": resolved.readonly,
         }
+        if child_count:
+            # 懒加载面板（阶段5追加）：目录带可见子项数，未展开不下钻；
+            # 黑名单子项已由 _visible_children 过滤，不计入也不展示。
+            count: Optional[int] = None
+            if is_dir and not is_symlink:
+                try:
+                    count = len(self._visible_children(resolved, absolute, logical))
+                except HomeNotFoundError:
+                    count = None
+            entry["childCount"] = count
+            entry["hasChildren"] = None if count is None else count > 0
         if depth is not None:
             entry["depth"] = depth
         return entry

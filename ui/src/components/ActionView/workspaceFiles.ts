@@ -396,6 +396,9 @@ export type WorkspaceTreeDirNode = {
   path: string;
   size: number;
   children: WorkspaceTreeNode[];
+  /** 可见子项数（懒加载一层才有，未知为 undefined）。 */
+  childCount?: number | null;
+  hasChildren?: boolean | null;
 };
 
 export type WorkspaceTreeFileNode = {

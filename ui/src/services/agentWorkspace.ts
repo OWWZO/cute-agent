@@ -12,6 +12,18 @@ export type WorkspaceFileEntry = {
   contentType?: string | null;
   previewUrl?: string | null;
   downloadUrl?: string | null;
+  /** 目录可见子项提示（懒加载一层才有；黑名单子项不计）。 */
+  hasChildren?: boolean | null;
+  childCount?: number | null;
+};
+
+export type WorkspaceFileLayer = {
+  path: string;
+  files: WorkspaceFileEntry[];
+  /** 非空即本层被截断，带它继续翻页。 */
+  nextCursor?: string | null;
+  truncated: boolean;
+  homeVersion?: number | null;
 };
 
 export type WorkspaceFileTree = {
@@ -89,6 +101,27 @@ export const agentWorkspaceApi = {
       return null;
     }
     return result as WorkspaceFileTree;
+  },
+
+  /**
+   * 懒加载一层（阶段5追加）：只拉 path 目录的一层子项，目录带
+   * hasChildren/childCount，未展开不下钻；带 knownVersion 未变
+   * 回 null（304，复用已缓存层）；nextCursor 翻页。
+   */
+  listDirectoryLayer: async (
+    sessionId: string,
+    path: string,
+    params: { cursor?: string; limit?: number; knownVersion?: number } = {}
+  ): Promise<WorkspaceFileLayer | null> => {
+    const result = (await request.get("/api/agent/workspace/files/list", {
+      params: { sessionId, path: path || undefined, ...params },
+      silent: true,
+      validateStatus: (status: number) => status === 200 || status === 304,
+    })) as unknown as WorkspaceFileLayer & { status?: number };
+    if (result && typeof result === "object" && result.status === 304) {
+      return null;
+    }
+    return result as WorkspaceFileLayer;
   },
 
   /**

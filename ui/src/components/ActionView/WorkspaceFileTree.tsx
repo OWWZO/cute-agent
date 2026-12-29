@@ -41,6 +41,8 @@ type WorkspaceFileTreeProps = {
   expandedPaths?: ReadonlySet<string>;
   onToggleDirectory?: (path: string, expanded: boolean) => void;
   onRetryDirectory?: (path: string) => void;
+  /** 本层截断时按 cursor 续拉下一页。 */
+  onLoadMoreDirectory?: (path: string) => void;
   /** 当前会话 cwd（homePath）；目录行双击进入并切换 cwd。 */
   cwdPath?: string;
   onEnterDirectory?: (path: string) => void;
@@ -207,6 +209,7 @@ const TreeNode = memo(function TreeNode({
   expandedPaths,
   onToggleDirectory,
   onRetryDirectory,
+  onLoadMoreDirectory,
   cwdPath,
   onEnterDirectory,
 }: {
@@ -219,6 +222,7 @@ const TreeNode = memo(function TreeNode({
   expandedPaths?: ReadonlySet<string>;
   onToggleDirectory?: (path: string, expanded: boolean) => void;
   onRetryDirectory?: (path: string) => void;
+  onLoadMoreDirectory?: (path: string) => void;
   cwdPath?: string;
   onEnterDirectory?: (path: string) => void;
 }) {
@@ -273,7 +277,14 @@ const TreeNode = memo(function TreeNode({
                   {sizeLabel}
                 </span>
               ) : null}
-              {isExpanded ? (
+              {typeof node.childCount === "number" ? (
+                <span className="shrink-0 text-ui-sm tabular-nums text-foreground-subtlest">
+                  {node.childCount} 项
+                </span>
+              ) : null}
+              {node.hasChildren === false ? (
+                <span className="size-3 shrink-0" />
+              ) : isExpanded ? (
                 <ChevronDown className="size-3 shrink-0 text-foreground-subtlest" />
               ) : (
                 <ChevronRight className="size-3 shrink-0 text-foreground-subtlest" />
@@ -295,6 +306,7 @@ const TreeNode = memo(function TreeNode({
                 expandedPaths={expandedPaths}
                 onToggleDirectory={onToggleDirectory}
                 onRetryDirectory={onRetryDirectory}
+                onLoadMoreDirectory={onLoadMoreDirectory}
                 cwdPath={cwdPath}
                 onEnterDirectory={onEnterDirectory}
               />
@@ -320,9 +332,19 @@ const TreeNode = memo(function TreeNode({
               </div>
             ) : null}
             {directoryState?.truncated ? (
-              <div className="ml-4 px-2 py-1 text-ui-sm text-foreground-subtle">
-                当前目录内容较多，仅显示前 {directoryState.total} 项
-              </div>
+              directoryState.nextCursor && onLoadMoreDirectory ? (
+                <button
+                  type="button"
+                  className="ml-4 flex h-7 items-center rounded-sm border border-transparent px-2 text-left text-ui-sm text-foreground-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
+                  onClick={() => onLoadMoreDirectory(node.path)}
+                >
+                  当前目录内容较多，已显示 {directoryState.total} 项，加载更多
+                </button>
+              ) : (
+                <div className="ml-4 px-2 py-1 text-ui-sm text-foreground-subtle">
+                  当前目录内容较多，仅显示前 {directoryState.total} 项
+                </div>
+              )
             ) : null}
             <TreeMoreButton
               remaining={node.children.length - visibleChildren.length}
@@ -378,6 +400,7 @@ const WorkspaceFileTree = memo(function WorkspaceFileTree(
     expandedPaths,
     onToggleDirectory,
     onRetryDirectory,
+    onLoadMoreDirectory,
     cwdPath,
     onEnterDirectory,
     truncated = false,
@@ -509,9 +532,19 @@ const WorkspaceFileTree = memo(function WorkspaceFileTree(
         onMore={() => setVisibleCount((prev) => prev + TREE_PAGE_SIZE)}
       />
       {truncated ? (
-        <div className="px-2 py-1 text-ui-sm text-foreground-subtle">
-          当前目录内容较多，仅显示前 {total ?? nodes.length} 项
-        </div>
+        onLoadMoreDirectory ? (
+          <button
+            type="button"
+            className="flex h-7 items-center rounded-sm border border-transparent px-2 text-left text-ui-sm text-foreground-subtle transition-colors hover:bg-surface-hover hover:text-foreground"
+            onClick={() => onLoadMoreDirectory("")}
+          >
+            当前目录内容较多，已显示 {total ?? nodes.length} 项，加载更多
+          </button>
+        ) : (
+          <div className="px-2 py-1 text-ui-sm text-foreground-subtle">
+            当前目录内容较多，仅显示前 {total ?? nodes.length} 项
+          </div>
+        )
       ) : null}
     </div>
     </TreeFocusContext.Provider>

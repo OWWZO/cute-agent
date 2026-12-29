@@ -46,7 +46,16 @@ public interface HomeFileClient {
 
     record Entry(String name, String path, String type, boolean isDir,
                  Long size, Long mtimeMs, Long mtimeNs, String hash,
-                 Long version, boolean readonly, Integer depth) {
+                 Long version, boolean readonly, Integer depth,
+                 Boolean hasChildren, Integer childCount) {
+
+        /** 无子项计数的旧构造（tree/stat 等不带 childCount 的来源）。 */
+        public Entry(String name, String path, String type, boolean isDir,
+                     Long size, Long mtimeMs, Long mtimeNs, String hash,
+                     Long version, boolean readonly, Integer depth) {
+            this(name, path, type, isDir, size, mtimeMs, mtimeNs, hash,
+                    version, readonly, depth, null, null);
+        }
     }
 
     record HomeStat(String ownerId, String path, boolean exists, String type,

@@ -167,3 +167,65 @@ class HomeApiTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HomeListLazyLayerTest(unittest.TestCase):
+    """懒加载一层（阶段5追加）：childCount/hasChildren、黑名单不展示、分页。"""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        base = Path(self._tmp.name)
+        self.root = base / "home-data"
+        home = self.root / "u1" / "home"
+        (home / "workspace" / "deep" / "inner").mkdir(parents=True)
+        (home / "workspace" / "deep" / "inner" / "leaf.txt").write_text("x")
+        (home / "workspace" / "empty").mkdir()
+        (home / "workspace" / ".env").write_text("SECRET=1")
+        (home / "workspace" / "a.txt").write_text("a")
+        self._prev = os.environ.get("CUTE_HOME_ROOT")
+        os.environ["CUTE_HOME_ROOT"] = str(self.root)
+        self.addCleanup(self._restore)
+        app = FastAPI()
+        app.include_router(home_router, prefix="/v1/home")
+        self.client = TestClient(app)
+
+    def _restore(self):
+        if self._prev is None:
+            os.environ.pop("CUTE_HOME_ROOT", None)
+        else:
+            os.environ["CUTE_HOME_ROOT"] = self._prev
+
+    def test_list_one_layer_child_counts_and_denylist_hidden(self):
+        resp = self.client.post(
+            "/v1/home/list", json={"ownerId": "u1", "path": "workspace", "cwd": ""}
+        )
+        self.assertEqual(200, resp.status_code)
+        entries = {e["name"]: e for e in resp.json()["data"]["entries"]}
+        self.assertNotIn(".env", entries)
+        self.assertEqual(1, entries["deep"]["childCount"])
+        self.assertTrue(entries["deep"]["hasChildren"])
+        self.assertEqual(0, entries["empty"]["childCount"])
+        self.assertFalse(entries["empty"]["hasChildren"])
+        self.assertIsNone(entries["a.txt"]["childCount"])
+
+    def test_list_pagination_cursor(self):
+        first = self.client.post(
+            "/v1/home/list",
+            json={"ownerId": "u1", "path": "workspace", "cwd": "", "limit": 2},
+        ).json()["data"]
+        self.assertEqual(2, len(first["entries"]))
+        self.assertIsNotNone(first["nextCursor"])
+        second = self.client.post(
+            "/v1/home/list",
+            json={
+                "ownerId": "u1",
+                "path": "workspace",
+                "cwd": "",
+                "limit": 2,
+                "cursor": first["nextCursor"],
+            },
+        ).json()["data"]
+        names = [e["name"] for e in first["entries"] + second["entries"]]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertEqual(3, len(names))

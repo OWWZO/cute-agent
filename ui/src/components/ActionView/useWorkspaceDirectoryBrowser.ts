@@ -19,6 +19,7 @@ export type WorkspaceDirectoryViewState = {
   status: "loading" | "loaded" | "error";
   truncated: boolean;
   total: number;
+  nextCursor?: string | null;
   error: string | null;
 };
 
@@ -81,6 +82,8 @@ function buildDirectoryNodes(
           path: relativePath,
           size: children.reduce((sum, child) => sum + child.size, 0),
           children,
+          childCount: entry.childCount ?? null,
+          hasChildren: entry.hasChildren ?? null,
         });
         continue;
       }
@@ -217,6 +220,7 @@ export function useWorkspaceDirectoryBrowser(params: {
       const previousEntries = existing?.entries ?? [];
       const previousTruncated = existing?.truncated ?? false;
       const previousTotal = existing?.total ?? 0;
+      const previousCursor = existing?.nextCursor ?? null;
 
       if (knownVersion === undefined) {
         updateLayer({
@@ -225,15 +229,14 @@ export function useWorkspaceDirectoryBrowser(params: {
           entries: previousEntries,
           truncated: previousTruncated,
           total: previousTotal,
+          nextCursor: previousCursor,
           error: null,
         });
       }
 
+      // 懒加载一层：只拉当前目录子项，未展开目录不请求。
       const request = agentWorkspaceApi
-        .listFiles(currentSessionId, {
-          path: path || undefined,
-          maxDepth: 1,
-          includeDirectories: true,
+        .listDirectoryLayer(currentSessionId, path, {
           limit: DIRECTORY_LAYER_LIMIT,
           knownVersion,
         })
@@ -260,7 +263,8 @@ export function useWorkspaceDirectoryBrowser(params: {
             status: "loaded",
             entries,
             truncated: Boolean(tree?.truncated),
-            total: Number.isFinite(tree?.total) ? tree.total : entries.length,
+            total: entries.length,
+            nextCursor: tree?.nextCursor ?? null,
             error: null,
           });
           return "loaded";
@@ -286,6 +290,7 @@ export function useWorkspaceDirectoryBrowser(params: {
             entries: mode === "probe" ? [] : previousEntries,
             truncated: mode === "probe" ? false : previousTruncated,
             total: mode === "probe" ? 0 : previousTotal,
+            nextCursor: mode === "probe" ? null : previousCursor,
             error: errorMessage(cause, "目录加载失败"),
           });
           return "error";
@@ -299,6 +304,41 @@ export function useWorkspaceDirectoryBrowser(params: {
       return request;
     },
     [pruneLayerAndDescendants, updateLayer]
+  );
+
+  /** 本层被截断时按 cursor 续拉下一页并追加（单目录上限分页）。 */
+  const loadMoreDirectory = useCallback(
+    async (rawPath = "") => {
+      const path = normalizeDirectoryPath(rawPath);
+      const layer = layersRef.current.get(path);
+      const currentSessionId = sessionIdRef.current;
+      if (!currentSessionId || !layer?.nextCursor) {
+        return;
+      }
+      const next = await agentWorkspaceApi.listDirectoryLayer(
+        currentSessionId,
+        path,
+        { cursor: layer.nextCursor, limit: DIRECTORY_LAYER_LIMIT }
+      );
+      if (!next || sessionIdRef.current !== currentSessionId) {
+        return;
+      }
+      const current = layersRef.current.get(path);
+      if (!current) {
+        return;
+      }
+      const entries = [...current.entries, ...(next.files ?? [])];
+      updateLayer({
+        ...current,
+        status: "loaded",
+        entries,
+        truncated: Boolean(next.truncated),
+        total: entries.length,
+        nextCursor: next.nextCursor ?? null,
+        error: null,
+      });
+    },
+    [updateLayer]
   );
 
   const ensureDirectory = useCallback(
@@ -460,15 +500,13 @@ export function useWorkspaceDirectoryBrowser(params: {
     if (!sessionChanged) {
       return;
     }
+    // 切会话复用已缓存层（Home 全用户共享）：不清空层与展开状态，
+    // 标记脏后由下方 effect 带 knownVersion 校验，未变 304 直接
+    // 复用，变了只重拉根层 + 已展开层。
     epochRef.current += 1;
     requestTokensRef.current.clear();
-    layersRef.current = new Map();
     inflightRef.current.clear();
-    expandedPathsRef.current = new Set();
-    knownVersionRef.current = null;
-    dirtyRef.current = false;
-    setLayers(new Map());
-    setExpandedPathsState(new Set());
+    dirtyRef.current = true;
   }, [sessionId]);
 
   useEffect(() => {
@@ -498,6 +536,7 @@ export function useWorkspaceDirectoryBrowser(params: {
         status: layer.status,
         truncated: layer.truncated,
         total: layer.total,
+        nextCursor: layer.nextCursor,
         error: layer.error,
       });
     });
@@ -515,6 +554,8 @@ export function useWorkspaceDirectoryBrowser(params: {
     rootError: rootLayer?.status === "error" ? rootLayer.error : null,
     rootTruncated: rootLayer?.truncated ?? false,
     rootTotal: rootLayer?.total ?? 0,
+    rootNextCursor: rootLayer?.nextCursor ?? null,
+    loadMoreDirectory,
     ensureDirectory,
     revealDirectory,
     refreshDirectory,

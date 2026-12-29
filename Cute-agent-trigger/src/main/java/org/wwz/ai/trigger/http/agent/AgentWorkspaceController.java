@@ -113,6 +113,54 @@ public class AgentWorkspaceController {
     }
 
     /**
+     * 懒加载一层（阶段5追加）：只回 path 目录的一层子项（目录带
+     * hasChildren/childCount、黑名单不展示、cursor 分页截断）；
+     * 带 knownVersion 未变回 304，前端复用已缓存层不重拉。
+     */
+    @GetMapping("/files/list")
+    public ResponseEntity<Response<WorkspaceFileLayerRespVO>> listLayer(
+            @RequestParam("sessionId") String sessionId,
+            @RequestParam(name = "path", required = false) String path,
+            @RequestParam(name = "cursor", required = false) String cursor,
+            @RequestParam(name = "limit", required = false) Integer limit,
+            @RequestParam(name = "knownVersion", required = false) Long knownVersion) {
+        try {
+            WorkspaceFileApplicationService.WorkspaceFileLayer layer =
+                    workspaceFileApplicationService.listLayer(
+                            UserRequestContext.requireUserId(),
+                            sessionId, path, cursor, limit, knownVersion);
+            if (layer == null) {
+                return ResponseEntity.status(HttpStatus.NOT_MODIFIED)
+                        .header(HttpHeaders.ETAG, "\"" + knownVersion + "\"")
+                        .header(HttpHeaders.CACHE_CONTROL, "private, no-cache")
+                        .build();
+            }
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.ETAG, "\"" + layer.homeVersion() + "\"")
+                    .header(HttpHeaders.CACHE_CONTROL, "private, no-cache")
+                    .body(Response.<WorkspaceFileLayerRespVO>builder()
+                            .code(ResponseCode.SUCCESS.getCode())
+                            .info(ResponseCode.SUCCESS.getInfo())
+                            .data(WorkspaceFileLayerRespVO.builder()
+                                    .path(layer.path())
+                                    .files(layer.files().stream()
+                                            .map(this::toFileRespVO).toList())
+                                    .nextCursor(layer.nextCursor())
+                                    .truncated(layer.truncated())
+                                    .homeVersion(layer.homeVersion())
+                                    .build())
+                            .build());
+        } catch (Exception e) {
+            log.warn("workspace list layer failed sessionId={} path={}: {}",
+                    sessionId, path, e.getMessage());
+            return ResponseEntity.ok(Response.<WorkspaceFileLayerRespVO>builder()
+                    .code(ResponseCode.UN_ERROR.getCode())
+                    .info(e.getMessage())
+                    .build());
+        }
+    }
+
+    /**
      * Home 版本探针（阶段5）：面板开着时前端每 3~5 秒带 knownVersion
      * 探一次，未变 304、变了回最新 homeVersion 触发重拉树。
      * 版本号汇总所有会话/子 Agent 的写入，不靠任何 Agent 的流。
@@ -361,6 +409,8 @@ public class AgentWorkspaceController {
                 .contentType(entry.getContentType())
                 .previewUrl(entry.getPreviewUrl())
                 .downloadUrl(entry.getDownloadUrl())
+                .hasChildren(entry.getHasChildren())
+                .childCount(entry.getChildCount())
                 .build();
     }
 
@@ -404,6 +454,18 @@ public class AgentWorkspaceController {
         private String contentType;
         private String previewUrl;
         private String downloadUrl;
+        private Boolean hasChildren;
+        private Integer childCount;
+    }
+
+    @lombok.Data
+    @lombok.Builder
+    public static class WorkspaceFileLayerRespVO {
+        private String path;
+        private List<WorkspaceFileRespVO> files;
+        private String nextCursor;
+        private boolean truncated;
+        private Long homeVersion;
     }
 
     @lombok.Data

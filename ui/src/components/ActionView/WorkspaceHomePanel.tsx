@@ -189,6 +189,7 @@ const WorkspaceHomePanel = memo(function WorkspaceHomePanel({
             }
             cwdPath={useDirectoryBrowser ? cwd : undefined}
             onEnterDirectory={useDirectoryBrowser ? enterDirectory : undefined}
+            onLoadMoreDirectory={useDirectoryBrowser ? (path) => void browser.loadMoreDirectory(path) : undefined}
             truncated={useDirectoryBrowser ? browser.rootTruncated : false}
             total={useDirectoryBrowser ? browser.rootTotal : undefined}
           />

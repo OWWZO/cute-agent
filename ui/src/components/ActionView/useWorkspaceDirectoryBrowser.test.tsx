@@ -4,13 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useWorkspaceDirectoryBrowser } from "./useWorkspaceDirectoryBrowser";
 
-const listWorkspaceFiles = vi.hoisted(() => vi.fn());
+const listDirectoryLayer = vi.hoisted(() => vi.fn());
 const probeHomeVersion = vi.hoisted(() => vi.fn());
 
 vi.mock("@/services/agentWorkspace", () => ({
   HOME_VERSION_PROBE_INTERVAL_MS: 4000,
   agentWorkspaceApi: {
-    listFiles: listWorkspaceFiles,
+    listDirectoryLayer,
     probeHomeVersion,
   },
   toChatWorkspaceFile: (entry: {
@@ -240,9 +240,9 @@ describe("useWorkspaceDirectoryBrowser", () => {
     vi.useRealTimers();
     installDom();
     vi.clearAllMocks();
-    listWorkspaceFiles.mockImplementation(
-      async (_sessionId: string, params: { path?: string }) => {
-        if (!params?.path) {
+    listDirectoryLayer.mockImplementation(
+      async (_sessionId: string, path: string) => {
+        if (!path) {
           return {
             files: [
               {
@@ -251,6 +251,8 @@ describe("useWorkspaceDirectoryBrowser", () => {
                 directory: true,
                 size: 0,
                 modifiedAt: 1,
+                hasChildren: true,
+                childCount: 2,
               },
               fileEntry("root.txt", "root.txt"),
             ],
@@ -259,9 +261,20 @@ describe("useWorkspaceDirectoryBrowser", () => {
             homeVersion: 1,
           };
         }
-        if (params.path === "notes") {
+        if (path === "notes") {
           return {
-            files: [fileEntry("notes/report.md", "report.md")],
+            files: [
+              {
+                relativePath: "notes/inner",
+                name: "inner",
+                directory: true,
+                size: 0,
+                modifiedAt: 1,
+                hasChildren: true,
+                childCount: 1,
+              },
+              fileEntry("notes/report.md", "report.md"),
+            ],
             truncated: false,
             total: 1,
             homeVersion: 1,
@@ -283,14 +296,11 @@ describe("useWorkspaceDirectoryBrowser", () => {
     await root.render();
     await root.flush();
 
-    expect(listWorkspaceFiles).toHaveBeenCalledTimes(1);
-    expect(listWorkspaceFiles.mock.calls[0]?.[0]).toBe("session-a");
-    expect(listWorkspaceFiles.mock.calls[0]?.[1]).toEqual(
-      expect.objectContaining({
-        maxDepth: 1,
-        includeDirectories: true,
-        limit: 500,
-      })
+    expect(listDirectoryLayer).toHaveBeenCalledTimes(1);
+    expect(listDirectoryLayer.mock.calls[0]?.[0]).toBe("session-a");
+    expect(listDirectoryLayer.mock.calls[0]?.[1]).toBe("");
+    expect(listDirectoryLayer.mock.calls[0]?.[2]).toEqual(
+      expect.objectContaining({ limit: 500 })
     );
     expect(root.result.current.rootLoaded).toBe(true);
     expect(root.result.current.nodes[0]?.kind).toBe("dir");
@@ -303,22 +313,23 @@ describe("useWorkspaceDirectoryBrowser", () => {
     });
     await root.flush();
 
-    expect(listWorkspaceFiles).toHaveBeenCalledTimes(2);
-    expect(listWorkspaceFiles.mock.calls[1]?.[1]).toEqual(
-      expect.objectContaining({ path: "notes" })
-    );
+    expect(listDirectoryLayer).toHaveBeenCalledTimes(2);
+    expect(listDirectoryLayer.mock.calls[1]?.[1]).toBe("notes");
     const notes = root.result.current.nodes[0];
     expect(notes?.kind).toBe("dir");
     if (notes?.kind === "dir") {
       expect(notes.children.map((child) => child.name)).toEqual([
+        "inner",
         "report.md",
       ]);
+      expect(notes.childCount).toBe(2);
+      expect(notes.hasChildren).toBe(true);
     }
 
     await act(async () => {
       await root.result.current.ensureDirectory("notes");
     });
-    expect(listWorkspaceFiles).toHaveBeenCalledTimes(2);
+    expect(listDirectoryLayer).toHaveBeenCalledTimes(2);
     await root.unmount();
   });
 
@@ -336,12 +347,12 @@ describe("useWorkspaceDirectoryBrowser", () => {
       root.result.current.toggleDirectory("notes", true);
     });
     await root.flush();
-    listWorkspaceFiles.mockClear();
+    listDirectoryLayer.mockClear();
     // 子 Agent（未打开其预览）写了文件：版本号 1 -> 2。
     probeHomeVersion.mockResolvedValue(2);
-    listWorkspaceFiles.mockImplementation(
-      async (_sessionId: string, params: { path?: string }) => {
-        if (!params?.path) {
+    listDirectoryLayer.mockImplementation(
+      async (_sessionId: string, path: string) => {
+        if (!path) {
           return {
             files: [
               {
@@ -374,6 +385,10 @@ describe("useWorkspaceDirectoryBrowser", () => {
     await root.flush();
 
     expect(probeHomeVersion).toHaveBeenCalledWith("session-a", 1);
+    // 探针变化只重拉根层 + 已展开层，未展开的 inner 不请求。
+    expect(
+      listDirectoryLayer.mock.calls.map((call) => call[1]).sort()
+    ).toEqual(["", "notes"]);
     expect(
       root.result.current.nodes.map((node) => node.name)
     ).toContain("sub-agent.txt");
@@ -400,45 +415,97 @@ describe("useWorkspaceDirectoryBrowser", () => {
       root.result.current.toggleDirectory("notes", true);
     });
     await root.flush();
-    listWorkspaceFiles.mockClear();
-    // 后端 304 时 listFiles 返回 null。
-    listWorkspaceFiles.mockResolvedValueOnce(null);
+    listDirectoryLayer.mockClear();
+    // 后端 304 时 listDirectoryLayer 返回 null。
+    listDirectoryLayer.mockResolvedValueOnce(null);
 
     await act(async () => {
       await root.result.current.refreshLoadedDirectories();
     });
 
-    expect(listWorkspaceFiles).toHaveBeenCalledTimes(1);
-    expect(listWorkspaceFiles).toHaveBeenCalledWith(
+    expect(listDirectoryLayer).toHaveBeenCalledTimes(1);
+    expect(listDirectoryLayer).toHaveBeenCalledWith(
       "session-a",
+      "",
       expect.objectContaining({ knownVersion: 1 })
     );
     expect(root.result.current.rootLoaded).toBe(true);
     await root.unmount();
   });
 
-  it("enabled 为 false 时不请求，切换会话后清空旧目录", async () => {
+  it("enabled 为 false 时不请求，切会话复用缓存层且 304 不重拉", async () => {
     const props = { sessionId: "session-a", enabled: false };
     const root = renderHook(() =>
       useWorkspaceDirectoryBrowser(props)
     );
     await root.render();
     await root.flush();
-    expect(listWorkspaceFiles).not.toHaveBeenCalled();
+    expect(listDirectoryLayer).not.toHaveBeenCalled();
     expect(probeHomeVersion).not.toHaveBeenCalled();
 
     props.enabled = true;
     await root.render();
     await root.flush();
-    expect(listWorkspaceFiles).toHaveBeenCalledTimes(1);
+    expect(listDirectoryLayer).toHaveBeenCalledTimes(1);
 
+    // 切会话：带 knownVersion 校验一层，未变 304 复用已缓存层。
+    listDirectoryLayer.mockClear();
+    listDirectoryLayer.mockResolvedValueOnce(null);
     props.sessionId = "session-b";
     await root.render();
     await root.flush();
-    expect(listWorkspaceFiles).toHaveBeenLastCalledWith(
+    expect(listDirectoryLayer).toHaveBeenCalledTimes(1);
+    expect(listDirectoryLayer).toHaveBeenCalledWith(
       "session-b",
-      expect.objectContaining({ maxDepth: 1, includeDirectories: true })
+      "",
+      expect.objectContaining({ knownVersion: 1 })
     );
+    expect(root.result.current.rootLoaded).toBe(true);
+    expect(
+      root.result.current.nodes.map((node) => node.name)
+    ).toContain("notes");
+    await root.unmount();
+  });
+
+  it("单层截断带 cursor 分页加载更多", async () => {
+    listDirectoryLayer.mockImplementation(
+      async (
+        _sessionId: string,
+        path: string,
+        params?: { cursor?: string }
+      ) => {
+        if (!path && !params?.cursor) {
+          return {
+            files: [fileEntry("a.txt", "a.txt")],
+            truncated: true,
+            nextCursor: "cursor-1",
+            homeVersion: 1,
+          };
+        }
+        return {
+          files: [fileEntry("b.txt", "b.txt")],
+          truncated: false,
+          nextCursor: null,
+          homeVersion: 1,
+        };
+      }
+    );
+    const root = renderHook(() =>
+      useWorkspaceDirectoryBrowser({ sessionId: "session-a", enabled: true })
+    );
+    await root.render();
+    await root.flush();
+    expect(root.result.current.rootTruncated).toBe(true);
+    expect(root.result.current.rootNextCursor).toBe("cursor-1");
+
+    await act(async () => {
+      await root.result.current.loadMoreDirectory("");
+    });
+    await root.flush();
+    expect(
+      root.result.current.nodes.map((node) => node.name).sort()
+    ).toEqual(["a.txt", "b.txt"]);
+    expect(root.result.current.rootTruncated).toBe(false);
     await root.unmount();
   });
 

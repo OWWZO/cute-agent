@@ -228,6 +228,7 @@ const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProp
                     }
                   : undefined
               }
+              onLoadMoreDirectory={useBrowser ? (path) => void browser.loadMoreDirectory(path) : undefined}
               truncated={useBrowser ? browser.rootTruncated : false}
               total={useBrowser ? browser.rootTotal : undefined}
             />

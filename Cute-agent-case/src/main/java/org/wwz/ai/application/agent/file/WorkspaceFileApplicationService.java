@@ -157,6 +157,62 @@ public class WorkspaceFileApplicationService {
         return version;
     }
 
+    /**
+     * 懒加载一层（阶段5追加）：面板只拉当前展开目录的一层子项，
+     * 复用 Home API list 语义（黑名单目录不展示、目录带
+     * hasChildren/childCount、cursor 分页）。带 knownVersion 且
+     * 未变、且非翻页时返回 null（调用方回 304，复用已缓存层）；
+     * 探针发现全局版本变化后前端只重拉已展开层，未展开不拉。
+     */
+    public WorkspaceFileLayer listLayer(String userId,
+                                        String sessionId,
+                                        String path,
+                                        String cursor,
+                                        Integer limit,
+                                        Long knownVersion) {
+        conversationSessionAuthorizationService.ensureExistingSessionAccessible(userId, sessionId);
+        if (homeFileClient == null || !homeFileClient.isAvailable()) {
+            throw new IllegalStateException("Home file service unavailable");
+        }
+        if (knownVersion != null && !StringUtils.hasText(cursor)
+                && knownVersion.equals(currentHomeVersion(userId))) {
+            return null;
+        }
+        int pageSize = limit == null ? 500 : Math.max(1, Math.min(limit, 500));
+        // path 是 Home 相对逻辑路径，cwd 传空串表示从 Home 根解析。
+        HomeFileClient.HomeList list = homeFileClient.list(
+                userId, path == null ? "" : path, "", cursor, pageSize);
+        List<WorkspaceFileEntry> entries = list.entries().stream()
+                .map(entry -> toEntry(userId, sessionId, entry))
+                .toList();
+        return new WorkspaceFileLayer(list.path(), entries, list.nextCursor(),
+                list.nextCursor() != null, list.homeVersion());
+    }
+
+    private WorkspaceFileEntry toEntry(String userId, String sessionId,
+                                       HomeFileClient.Entry entry) {
+        String contentUrl = entry.isDir()
+                ? null
+                : buildContentUrl(sessionId, entry.path(),
+                        entry.version() == null ? null : String.valueOf(entry.version()))
+                        + (transferService == null ? ""
+                                : "&ticket=" + encodeQueryValue(
+                                        transferService.previewTicket(userId, entry.path())));
+        return WorkspaceFileEntry.builder()
+                .relativePath(entry.path())
+                .name(entry.name())
+                .directory(entry.isDir())
+                .size(entry.size() == null ? 0 : entry.size())
+                .modifiedAt(entry.mtimeMs() == null ? 0 : entry.mtimeMs())
+                .version(entry.version() == null ? null : String.valueOf(entry.version()))
+                .contentType(null)
+                .previewUrl(contentUrl)
+                .downloadUrl(contentUrl == null ? null : contentUrl + "&download=1")
+                .hasChildren(entry.hasChildren())
+                .childCount(entry.childCount())
+                .build();
+    }
+
     /** Home 服务不可用时返回 null：树照常拉（无版本基线），探针如实报错。 */
     private Long currentHomeVersion(String userId) {
         if (homeFileClient == null || !homeFileClient.isAvailable()) {
@@ -237,6 +293,17 @@ public class WorkspaceFileApplicationService {
         private String contentType;
         private String previewUrl;
         private String downloadUrl;
+        /** 目录可见子项提示（懒加载一层才有；文件/未知为 null）。 */
+        private Boolean hasChildren;
+        private Integer childCount;
+    }
+
+    /** 懒加载一层结果：nextCursor 非空即本层被截断、可继续翻页。 */
+    public record WorkspaceFileLayer(String path,
+                                     List<WorkspaceFileEntry> files,
+                                     String nextCursor,
+                                     boolean truncated,
+                                     long homeVersion) {
     }
 
     @lombok.Data
