@@ -275,3 +275,18 @@ catalog，也不改变 tab 身份。
 - **CodeMode**：六能力走 Home API，单次执行读缓存 + 写缓冲 overlay、成功后批量刷写登记，新增 `readMany({paths})` / `writeMany({files})`；`readCsv` 解析在 Python 只回 rows；`workspaceFile` 源码经 Home API 按需取、按哈希 LRU 缓存。
 - **用户技能**：进 Home 归 Python，Java 经 API 读元数据与 `SKILL.md`，`skills_search` / `skill_view` / 提示词索引合并 Home 技能（同名 Home 优先），上传确认后新会话可用。
 - **写路径记账**：工具写/edit、CLI 登记、直连落位、CodeMode 刷写各记一条日志；删除进回收站记 delete、重命名记 delete+upsert、外部写由 reconcile 对账记账。
+
+## Root-relative paths and panel visibility (2026-12-29)
+
+- `workspace/...`, `memory/...`, `skills/...`, `.cute/...` and the root
+  `MEMORY.md` are Home-root relative in the Home API, never cwd-joined
+  (no `workspace/workspace/...`). An explicit `./workspace/...` prefix
+  is the escape hatch for a real same-named subdir under cwd. Legacy
+  double-layer directories are not migrated; only new writes are fixed.
+- Panel `files/list` and `files/tree` share one source (Home API) and
+  one visibility rule: Python denylist plus the E2B sync scope.
+  Dependency/build/cache dirs (`node_modules`, `target`, `.git`,
+  `.venv`, `dist`, `build`, caches) and `.cute/tmp|trash|worktrees`
+  are hidden and never mint a preview ticket; `.cute/artifacts` stays
+  visible. Explicitly listing `workspace/target` still shows its
+  children. Archive/stat/open apply the same denied-name rule.

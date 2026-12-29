@@ -73,3 +73,13 @@ Controller 负责 VO 映射和错误包装，不承载生成逻辑。
 ## 变更记录
 
 - 2026-11-29：根据第 35 轮只读审计新增。
+
+## Owner isolation (2026-12-29)
+
+- History is owner-isolated: `owner_user_id` is persisted with each
+  workspace batch and `GET /api/agent/image-generation/history` only
+  returns rows owned by the authenticated user. No identity means no
+  rows (fail closed).
+- Legacy rows with `owner_user_id IS NULL` are not shown to anyone and
+  are not migrated to an admin gallery.
+- Migration: `Cute-agent-app/src/main/resources/db/migrations/20261229_image_generation_history_owner.sql` (idempotent).
