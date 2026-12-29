@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+from urllib.parse import unquote
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -18,14 +19,30 @@ from cute_tool.api.file_manage import _get_file_info_by_request_and_name, router
 import cute_tool.db.file_table_op as file_table_op
 from cute_tool.db.file_table import FileInfo
 from cute_tool.db.file_table_op import FileDB, FileInfoOp
+from cute_tool.home.transfer import mint_file_access_ticket
 from cute_tool.model.protocal import get_file_id
 
 
 class FileManageApiTest(unittest.TestCase):
     def setUp(self):
+        # preview/download 已下线无票直读：测试统一配密钥带票访问。
+        self._prev_secret = os.environ.get("CUTE_TOOL_SHARED_SECRET")
+        os.environ["CUTE_TOOL_SHARED_SECRET"] = "test-secret"
+        self.addCleanup(self._restore_secret)
         app = FastAPI()
         app.include_router(router, prefix="/v1/file_tool")
         self.client = TestClient(app)
+
+    def _restore_secret(self):
+        if self._prev_secret is None:
+            os.environ.pop("CUTE_TOOL_SHARED_SECRET", None)
+        else:
+            os.environ["CUTE_TOOL_SHARED_SECRET"] = self._prev_secret
+
+    def _preview_url(self, request_id, file_name):
+        ticket = mint_file_access_ticket(
+            "file_preview", request_id, unquote(file_name), "test-secret")
+        return f"/v1/file_tool/preview/{request_id}/{file_name}?ticket={ticket}"
 
     def test_should_preview_file_when_url_contains_nested_path_segments(self):
         with tempfile.NamedTemporaryFile(
@@ -41,7 +58,7 @@ class FileManageApiTest(unittest.TestCase):
                 new=AsyncMock(side_effect=[file_info]),
             ) as get_by_file_id:
                 response = self.client.get(
-                    "/v1/file_tool/preview/session-001/colbymchenry/demo.md"
+                    self._preview_url("session-001", "colbymchenry/demo.md")
                 )
 
             self.assertEqual(200, response.status_code)
@@ -74,7 +91,7 @@ class FileManageApiTest(unittest.TestCase):
                 new=AsyncMock(return_value=[]),
             ):
                 response = self.client.get(
-                    "/v1/file_tool/preview/session-002/colbymchenry/legacy.md"
+                    self._preview_url("session-002", "colbymchenry/legacy.md")
                 )
 
             self.assertEqual(200, response.status_code)
@@ -106,7 +123,7 @@ class FileManageApiTest(unittest.TestCase):
                 new=AsyncMock(side_effect=[[], [file_info]]),
             ) as find_by_suffix:
                 response = self.client.get(
-                    "/v1/file_tool/preview/session-html/reports/assets/cat03.png"
+                    self._preview_url("session-html", "reports/assets/cat03.png")
                 )
 
             self.assertEqual(200, response.status_code)
@@ -141,7 +158,7 @@ class FileManageApiTest(unittest.TestCase):
             new=AsyncMock(return_value=[first, second]),
         ) as find_by_suffix:
             response = self.client.get(
-                "/v1/file_tool/preview/session-ambiguous/reports/assets/shared.png"
+                self._preview_url("session-ambiguous", "reports/assets/shared.png")
             )
 
         self.assertEqual(404, response.status_code)
@@ -176,7 +193,7 @@ class FileManageApiTest(unittest.TestCase):
                 new=AsyncMock(return_value=[deeper]),
             ) as find_by_suffix:
                 response = self.client.get(
-                    "/v1/file_tool/preview/session-exact-root/reports/assets/shared.png"
+                    self._preview_url("session-exact-root", "reports/assets/shared.png")
                 )
 
             self.assertEqual(200, response.status_code)
@@ -205,7 +222,7 @@ class FileManageApiTest(unittest.TestCase):
                 new=AsyncMock(),
             ) as find_by_suffix:
                 response = self.client.get(
-                    "/v1/file_tool/preview/session-exact/reports/report.html"
+                    self._preview_url("session-exact", "reports/report.html")
                 )
 
             self.assertEqual(200, response.status_code)
@@ -256,7 +273,7 @@ class FileManageApiTest(unittest.TestCase):
                 new=AsyncMock(side_effect=[file_info]),
             ):
                 response = self.client.get(
-                    "/v1/file_tool/preview/session-003/scene.html"
+                    self._preview_url("session-003", "scene.html")
                 )
 
             self.assertEqual(200, response.status_code)
@@ -295,7 +312,7 @@ class FileManageApiTest(unittest.TestCase):
                 new=AsyncMock(side_effect=[file_info]),
             ):
                 response = self.client.get(
-                    "/v1/file_tool/preview/session-004/plain.html"
+                    self._preview_url("session-004", "plain.html")
                 )
 
             self.assertEqual(200, response.status_code)
@@ -319,10 +336,10 @@ class FileManageApiTest(unittest.TestCase):
                 new=AsyncMock(return_value=file_info),
             ):
                 first = self.client.get(
-                    "/v1/file_tool/preview/session-005/report.md"
+                    self._preview_url("session-005", "report.md")
                 )
                 second = self.client.get(
-                    "/v1/file_tool/preview/session-005/report.md",
+                    self._preview_url("session-005", "report.md"),
                     headers={"If-None-Match": first.headers["etag"]},
                 )
 
@@ -350,7 +367,7 @@ class FileManageApiTest(unittest.TestCase):
                 new=AsyncMock(return_value=file_info),
             ):
                 response = self.client.get(
-                    "/v1/file_tool/preview/session-006/report.md",
+                    self._preview_url("session-006", "report.md"),
                     headers={"If-None-Match": '"stale-etag"'},
                 )
 
@@ -374,10 +391,10 @@ class FileManageApiTest(unittest.TestCase):
                 new=AsyncMock(return_value=file_info),
             ):
                 first = self.client.get(
-                    "/v1/file_tool/preview/session-007/report.pdf"
+                    self._preview_url("session-007", "report.pdf")
                 )
                 ranged = self.client.get(
-                    "/v1/file_tool/preview/session-007/report.pdf",
+                    self._preview_url("session-007", "report.pdf"),
                     headers={
                         "Range": "bytes=0-1023",
                         "If-None-Match": first.headers["etag"],
@@ -406,7 +423,7 @@ class FileManageApiTest(unittest.TestCase):
                 new=AsyncMock(side_effect=[file_info]),
             ):
                 response = self.client.get(
-                    "/v1/file_tool/preview/session-005/bear%203d%20model.glb"
+                    self._preview_url("session-005", "bear%203d%20model.glb")
                 )
 
             self.assertEqual(200, response.status_code)

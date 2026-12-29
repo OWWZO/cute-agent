@@ -57,7 +57,7 @@ class HomeTransferTest(unittest.TestCase):
         ticket = mint_ticket(claims, SECRET)
         return self.client.put(f"/v1/home/transfer/upload?ticket={ticket}", content=data)
 
-    def test_upload_exactly_one_log_and_replay_no_new_log(self):
+    def test_upload_exactly_one_log_and_replay_rejected(self):
         data = b"hello attachment"
         claims = {"kind": "upload", "ownerId": "u1", "purpose": "attachment",
                   "fileId": "f1", "name": "a.txt", "size": len(data),
@@ -67,8 +67,10 @@ class HomeTransferTest(unittest.TestCase):
         self.assertEqual(hashlib.sha256(data).hexdigest(), resp.json()["data"]["hash"])
         self.assertEqual(data, (self.home / "workspace/uploads/a.txt").read_bytes())
         self.assertEqual(1, len(self._changes()))
+        # 票据一次性消费：同 fileId 重放（含重签票）409，不重复记账。
         resp2 = self._upload(claims, data)
-        self.assertTrue(resp2.json()["data"]["idempotentReplay"])
+        self.assertEqual(409, resp2.status_code, resp2.text)
+        self.assertEqual("HOME_TICKET_CONSUMED", resp2.json()["errorCode"])
         self.assertEqual(1, len(self._changes()))
 
     def test_bad_ticket_and_magic_mismatch_rejected(self):
