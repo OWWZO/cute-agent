@@ -8,13 +8,13 @@
 import pytest
 
 from cute_tool.tool.e2b_session_sync import (
-    mkdir_remote,
     remove_remote_file,
     run_remote_python,
     snapshot_remote_files,
     stat_remote_files,
     write_files,
 )
+from cute_tool.tool.e2b_home_sync import ensure_remote_dirs
 from tests.fake_e2b import FakeE2BSandbox
 
 ROOT = "/home/user/workspace/home"
@@ -82,7 +82,7 @@ def test_commands_run_executes_python_with_path_remap(sandbox):
 
 
 def test_commands_shell_subset_and_unknown_fails(sandbox):
-    mkdir_remote(sandbox, ROOT)
+    ensure_remote_dirs(sandbox, [f"{ROOT}/skills", f"{ROOT}/input", f"{ROOT}/output"])
     assert sandbox.files.exists(f"{ROOT}/skills")
     assert sandbox.files.exists(f"{ROOT}/input")
     assert sandbox.files.exists(f"{ROOT}/output")
