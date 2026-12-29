@@ -6,8 +6,9 @@
 规则（凭据外泄 / Prompt 注入 / 破坏性命令 / 持久化 / 供应链 /
 提权，BLOCK/WARN 分级）、invisible-unicode WARN 与结构规则
 （符号链接 BLOCK、单文件 >1MB WARN、文件数 >500 BLOCK、总量
->32MB BLOCK、findings 上限 200、文本扩展名集）逐条对齐；
-Java 侧改规则时须同步本文件，反之亦然。
+>32MB BLOCK、文本扩展名集）逐条对齐；findings 上限 200 的
+截断口径 Python 侧已改 BLOCK 优先（WARN flood 不挤 BLOCK），
+Java SkillThreatScanner 须同步同一口径。
 
 只做静态正则匹配，不做 AST 分析。处置口径由调用方决定：
 直连安装 BLOCK 拒绝、WARN 放行带 warnings（见 transfer.py），
@@ -112,25 +113,42 @@ def _is_text_file(relative_path: str) -> bool:
     return relative_path[dot + 1:].lower() in TEXT_EXTENSIONS
 
 
+def _prioritize(blockers: list[dict[str, Any]],
+                warnings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """findings 截断 BLOCK 优先：WARN 刷满上限也不能挤掉 BLOCK。"""
+    kept_blockers = blockers[:MAX_FINDINGS]
+    return kept_blockers + warnings[:MAX_FINDINGS - len(kept_blockers)]
+
+
 def scan_text(text: Optional[str], label: Optional[str] = None) -> list[dict[str, Any]]:
-    """扫描一段文本（与 Java ``scanText`` 对齐，label 默认 SKILL.md）。"""
+    """扫描一段文本（label 默认 SKILL.md）。
+
+    与 Java ``scanText`` 规则一致，但截断口径不同：全程扫描不
+    因 findings 满而早停，BLOCK 与 WARN 分开收集、BLOCK 优先
+    占上限——不可见 Unicode 等 WARN flood 刷满 200 条后，后面
+    的注入 BLOCK 仍必须报出来（Java 侧同改见汇报）。
+    """
     if not text:
         return []
     file = label if label and label.strip() else "SKILL.md"
-    findings: list[dict[str, Any]] = []
+    blockers: list[dict[str, Any]] = []
+    warnings: list[dict[str, Any]] = []
     for index, line in enumerate(_LINE_SPLIT.split(text)):
-        if len(findings) >= MAX_FINDINGS:
-            break
         for rule_id, severity, pattern in _RULES:
+            if severity == "WARN" and len(warnings) >= MAX_FINDINGS:
+                continue
             if pattern.search(line):
-                findings.append(_finding(rule_id, severity, file,
-                                         index + 1, _excerpt(line)))
-        invisible = _INVISIBLE_UNICODE.search(line)
-        if invisible:
-            findings.append(_finding(
-                "invisible-unicode", "WARN", file, index + 1,
-                f"位置 {invisible.start()}，码点 U+{ord(line[invisible.start()]):X}"))
-    return findings[:MAX_FINDINGS]
+                target = blockers if severity == "BLOCK" else warnings
+                if len(target) < MAX_FINDINGS:
+                    target.append(_finding(rule_id, severity, file,
+                                           index + 1, _excerpt(line)))
+        if len(warnings) < MAX_FINDINGS:
+            invisible = _INVISIBLE_UNICODE.search(line)
+            if invisible:
+                warnings.append(_finding(
+                    "invisible-unicode", "WARN", file, index + 1,
+                    f"位置 {invisible.start()}，码点 U+{ord(line[invisible.start()]):X}"))
+    return _prioritize(blockers, warnings)
 
 
 def scan_directory(path: Union[str, Path, None]) -> list[dict[str, Any]]:
@@ -146,15 +164,16 @@ def scan_directory(path: Union[str, Path, None]) -> list[dict[str, Any]]:
     if not root.is_dir():
         return []
     root = root.absolute()
-    findings: list[dict[str, Any]] = []
+    blockers: list[dict[str, Any]] = []
+    warnings: list[dict[str, Any]] = []
     file_count = 0
     total_bytes = 0
 
     # 深度优先、条目排序，保证报告顺序确定；不跟随符号链接。
+    # 全程遍历不因 findings 满早停：文件数/总量结构 BLOCK 与
+    # 靠后文件的注入 BLOCK 都不能被前面的 WARN flood 挤掉。
     stack: list[Path] = [root]
     while stack:
-        if len(findings) >= MAX_FINDINGS:
-            break
         current = stack.pop()
         relative = current.relative_to(root).as_posix() if current != root else ""
         if current.is_symlink():
@@ -162,8 +181,10 @@ def scan_directory(path: Union[str, Path, None]) -> list[dict[str, Any]]:
                 target = os.readlink(current)
             except OSError:
                 target = "<unresolved>"
-            findings.append(_finding("structure-symlink", "BLOCK", relative, 0,
-                                     f"符号链接：{target}"))
+            if len(blockers) < MAX_FINDINGS:
+                blockers.append(_finding(
+                    "structure-symlink", "BLOCK", relative, 0,
+                    f"符号链接：{target}"))
             continue
         if current.is_dir():
             try:
@@ -181,8 +202,10 @@ def scan_directory(path: Union[str, Path, None]) -> list[dict[str, Any]]:
             continue
         total_bytes += size
         if size > MAX_FILE_BYTES:
-            findings.append(_finding("structure-large-file", "WARN", relative, 0,
-                                     f"{size} bytes"))
+            if len(warnings) < MAX_FINDINGS:
+                warnings.append(_finding(
+                    "structure-large-file", "WARN", relative, 0,
+                    f"{size} bytes"))
             continue
         if not _is_text_file(relative):
             continue
@@ -190,14 +213,19 @@ def scan_directory(path: Union[str, Path, None]) -> list[dict[str, Any]]:
             text = current.read_bytes().decode("utf-8")
         except (OSError, UnicodeDecodeError):
             continue
-        findings.extend(scan_text(text, relative))
+        for finding in scan_text(text, relative):
+            target = blockers if finding["severity"] == "BLOCK" else warnings
+            if len(target) < MAX_FINDINGS:
+                target.append(finding)
 
+    structure: list[dict[str, Any]] = []
     if file_count > MAX_FILES:
-        findings.append(_finding(
+        structure.append(_finding(
             "structure-too-many-files", "BLOCK", ".", 0,
             f"{file_count} 个文件，上限 {MAX_FILES}"))
     if total_bytes > MAX_TOTAL_BYTES:
-        findings.append(_finding(
+        structure.append(_finding(
             "structure-too-large", "BLOCK", ".", 0,
             f"{total_bytes} bytes，上限 {MAX_TOTAL_BYTES}"))
-    return findings[:MAX_FINDINGS]
+    # 结构 BLOCK 置于 BLOCK 段最前，截断时也不会被内容 BLOCK 挤掉。
+    return _prioritize(structure + blockers, warnings)
