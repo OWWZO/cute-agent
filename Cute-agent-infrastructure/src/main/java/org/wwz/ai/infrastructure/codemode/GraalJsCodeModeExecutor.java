@@ -150,7 +150,30 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
             context.eval("js", String.format(WRAPPER, source));
             CodeModeResult result = resolve(bindings, budget, sourceHash, failures);
             if (result != null && result.isSuccess()) {
-                workspaceCapability.flush();
+                var report = workspaceCapability.flush();
+                if (report.hasConflicts()) {
+                    // 逐项冲突报告：冲突项未覆盖外部改动，记 failures 让模型
+                    // 重读后重试；producedFiles 剔除未落盘的冲突项。
+                    var merged = new java.util.ArrayList<>(result.getFailures());
+                    var produced = new java.util.ArrayList<>(result.getProducedFiles());
+                    for (var conflict : report.conflicts()) {
+                        merged.add(org.wwz.ai.domain.agent.runtime.tool.codemode
+                                .CodeModeFailure.builder()
+                                .capability("workspace.flush")
+                                .args(conflict.path())
+                                .error("CODE_MODE_FILE_CONFLICT 文件在执行期间被外部修改，"
+                                        + "未覆盖: " + conflict.path()
+                                        + "（baseVersion=" + conflict.baseVersion()
+                                        + ", currentVersion=" + conflict.currentVersion()
+                                        + "），请重读后重试")
+                                .build());
+                        produced.remove(conflict.path());
+                    }
+                    result.setFailures(merged);
+                    result.setFailedCallCount(
+                            result.getFailedCallCount() + report.conflicts().size());
+                    result.setProducedFiles(produced);
+                }
             }
             return result;
         } catch (PolyglotException e) {

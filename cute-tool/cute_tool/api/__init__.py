@@ -34,6 +34,7 @@ def build_api_router() -> APIRouter:
     from .sop import router as sop_router
     from .home import router as home_router
     from .home_transfer import router as home_transfer_router
+    from .home_batch import router as home_batch_router
     from cute_tool.tool.mrag.api.routes.document import router as document_router
     from cute_tool.tool.mrag.api.routes.history import router as mrag_history_router
 
@@ -42,6 +43,7 @@ def build_api_router() -> APIRouter:
     api_router.include_router(sop_router, tags=["sop"])
     api_router.include_router(home_router, prefix="/home", tags=["home"])
     api_router.include_router(home_transfer_router, prefix="/home", tags=["home-transfer"])
+    api_router.include_router(home_batch_router, prefix="/home", tags=["home-batch"])
     api_router.include_router(document_router, tags=["documents"])
     api_router.include_router(mrag_history_router, tags=["mrag_history"])
 

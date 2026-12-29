@@ -39,6 +39,19 @@ public final class WorkspaceCodeCapability {
     // 阶段3 overlay：单次执行读缓存 + 写缓冲，结束批量刷写登记（5.10）。
     private final java.util.Map<String, byte[]> readCache = new LinkedHashMap<>();
     private final java.util.Map<String, byte[]> writeOverlay = new LinkedHashMap<>();
+    // flush if-match 基线：首次读/写时观测到的文件 version（0=当时不存在）。
+    // flush 逐项与当前 stat 比对，执行期间外部改动只冲突该项、不静默覆盖。
+    private final java.util.Map<String, Long> baseVersions = new LinkedHashMap<>();
+
+    /** flush 逐项结果：written 成功落盘，conflicts 因外部改动跳过（未覆盖）。 */
+    public record FlushConflict(String path, Long baseVersion, Long currentVersion) {
+    }
+
+    public record FlushReport(List<String> written, List<FlushConflict> conflicts) {
+        public boolean hasConflicts() {
+            return conflicts != null && !conflicts.isEmpty();
+        }
+    }
 
     private org.wwz.ai.domain.agent.adapter.port.HomeFileClient home() {
         if (agentContext == null || agentContext.getRuntimeDependencies() == null) return null;
@@ -68,13 +81,32 @@ public final class WorkspaceCodeCapability {
                 ? Base64.getDecoder().decode(read.contentBase64())
                 : StringUtils.defaultString(read.content()).getBytes(StandardCharsets.UTF_8);
         readCache.put(hp, bytes);
+        baseVersions.putIfAbsent(hp, read.version() == null ? 0L : read.version());
         return bytes;
     }
-    /** 结束批量刷写：每个文件登记恰好一条日志 + file_record ready。 */
-    public void flush() {
+    /**
+     * 结束批量刷写：逐项 if-match（基线 version vs 当前 stat version）。
+     * 执行期间被外部改动/新建的项记冲突并跳过（不静默覆盖），其余项
+     * 照常落盘登记；冲突由执行器回传模型重读后重试。
+     */
+    public FlushReport flush() {
         var home = home();
-        if (home == null || writeOverlay.isEmpty()) return;
-        for (var e : writeOverlay.entrySet()) {
+        List<String> written = new ArrayList<>();
+        List<FlushConflict> conflicts = new ArrayList<>();
+        if (home == null || writeOverlay.isEmpty()) {
+            return new FlushReport(written, conflicts);
+        }
+        for (var e : new ArrayList<>(writeOverlay.entrySet())) {
+            Long base = baseVersions.get(e.getKey());
+            if (base != null) {
+                var stat = home.stat(agentContext.getUserId(), e.getKey(), null);
+                long current = !stat.exists() ? 0L
+                        : (stat.version() == null ? -1L : stat.version());
+                if (current != base) {
+                    conflicts.add(new FlushConflict(e.getKey(), base, current));
+                    continue;
+                }
+            }
             String hash = version(e.getValue()).substring("sha256:".length());
             home.registerArtifact(agentContext.getUserId(), e.getKey(), e.getValue(),
                     "codemode:" + agentContext.getSessionId() + ":" + e.getKey() + ":" + hash,
@@ -91,17 +123,75 @@ public final class WorkspaceCodeCapability {
                         .hash(hash).status("ready").build());
             } catch (Exception ignored) { }
             readCache.put(e.getKey(), e.getValue());
+            written.add(e.getKey());
         }
         writeOverlay.clear();
+        return new FlushReport(written, conflicts);
     }
+
     public Map<String, Object> readMany(Map<String, Object> args) {
         Map<String, Object> params = beginCall(args);
         List<Object> files = new ArrayList<>();
         Object raw = params.get("paths");
-        if (raw instanceof List<?> list) for (Object item : list) {
-            Map<String, Object> one = new LinkedHashMap<>();
-            one.put("path", String.valueOf(item));
-            files.add(readText(one));
+        List<String> paths = new ArrayList<>();
+        if (raw instanceof List<?> list) {
+            for (Object item : list) {
+                paths.add(String.valueOf(item));
+            }
+        }
+        if (home() == null) {
+            for (String path : paths) {
+                files.add(readText(Map.of("path", path)));
+            }
+        } else {
+            // 真批量：overlay/缓存命中本地取，未命中一次 readBatch HTTP。
+            Map<String, byte[]> fetched = new LinkedHashMap<>();
+            List<String> missPaths = new ArrayList<>();
+            List<String> missHomePaths = new ArrayList<>();
+            for (String path : paths) {
+                String hp = homePath(path);
+                byte[] cached = writeOverlay.getOrDefault(hp, readCache.get(hp));
+                if (cached != null) {
+                    fetched.put(hp, cached);
+                } else if (!missHomePaths.contains(hp)) {
+                    missPaths.add(path);
+                    missHomePaths.add(hp);
+                }
+            }
+            if (!missHomePaths.isEmpty()) {
+                var batch = home().readBatch(agentContext.getUserId(), missHomePaths,
+                        null, limits.getMaxReadBytes());
+                for (int i = 0; i < missHomePaths.size() && i < batch.size(); i++) {
+                    var read = batch.get(i);
+                    String hp = missHomePaths.get(i);
+                    if (!read.exists()) {
+                        throw new CodeModeExecutionException(
+                                CodeModeErrorCode.CODE_MODE_WORKSPACE_FILE_NOT_FOUND,
+                                "文件不存在: " + missPaths.get(i));
+                    }
+                    byte[] bytes = read.contentBase64() != null
+                            ? Base64.getDecoder().decode(read.contentBase64())
+                            : StringUtils.defaultString(read.content())
+                                    .getBytes(StandardCharsets.UTF_8);
+                    readCache.put(hp, bytes);
+                    baseVersions.putIfAbsent(hp,
+                            read.version() == null ? 0L : read.version());
+                    fetched.put(hp, bytes);
+                }
+            }
+            for (String path : paths) {
+                String hp = homePath(path);
+                byte[] bytes = fetched.get(hp);
+                String content = new String(bytes, StandardCharsets.UTF_8);
+                Map<String, Object> one = new LinkedHashMap<>();
+                one.put("path", hp);
+                one.put("content", content);
+                one.put("chars", content.length());
+                one.put("truncated", false);
+                one.put("version", version(bytes));
+                one.put("encoding", "UTF-8");
+                files.add(one);
+            }
         }
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("files", files); r.put("count", files.size());
@@ -187,7 +277,14 @@ public final class WorkspaceCodeCapability {
         Map<String, Object> params = beginCall(args);
         if (home() != null) {
             String hp = homePath(requirePath(params));
-            if (writeOverlay.containsKey(hp)) flush();
+            if (writeOverlay.containsKey(hp)) {
+                var report = flush();
+                if (report.conflicts().stream().anyMatch(c -> c.path().equals(hp))) {
+                    throw new CodeModeExecutionException(
+                            CodeModeErrorCode.CODE_MODE_FILE_CONFLICT,
+                            "文件在执行期间被外部修改，未覆盖: " + hp);
+                }
+            }
             String d = params.get("delimiter") == null ? ","
                     : String.valueOf(params.get("delimiter"));
             int mr = intParam(params, "maxRows", limits.getMaxCsvRows());
@@ -296,10 +393,24 @@ public final class WorkspaceCodeCapability {
             Object expected = params.get("expectedVersion");
             if (expected != null && StringUtils.isNotBlank(String.valueOf(expected))) {
                 byte[] current = writeOverlay.getOrDefault(hp, readCache.get(hp));
+                if (current == null) {
+                    // 未读先写带 expectedVersion：先取当前内容核对并建基线，
+                    // 不能拿写时现状当基线把外部改动误判为未改。
+                    try {
+                        current = homeRead(requirePath(params), limits.getMaxReadBytes());
+                    } catch (CodeModeExecutionException notFound) {
+                        current = null;
+                    }
+                }
                 if (current != null && !String.valueOf(expected).equals(version(current))) {
                     throw new CodeModeExecutionException(CodeModeErrorCode.CODE_MODE_FILE_CONFLICT,
                             "文件已被修改");
                 }
+            }
+            if (!baseVersions.containsKey(hp) && !writeOverlay.containsKey(hp)) {
+                var stat = home().stat(agentContext.getUserId(), hp, null);
+                baseVersions.put(hp, !stat.exists() ? 0L
+                        : (stat.version() == null ? -1L : stat.version()));
             }
             writeOverlay.put(hp, bytes);
             budget.produced(hp);

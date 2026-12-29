@@ -36,6 +36,27 @@ public interface HomeFileClient {
 
     HomeRead read(String ownerId, String path, String cwd, ReadOptions options);
 
+    /**
+     * 真批量读（CodeMode readMany）：一次调用读多文件，逐项回
+     * {@link HomeRead}（不存在项 {@code exists=false}，不整批失败）。
+     * 生产实现走 Python {@code POST /v1/home/read-batch} 一次 HTTP；
+     * 默认逐个 read 只作测试替身/旧实现兜底。
+     */
+    default java.util.List<HomeRead> readBatch(String ownerId, java.util.List<String> paths,
+                                              String cwd, long limitBytes) {
+        java.util.List<HomeRead> result = new java.util.ArrayList<>();
+        for (String path : paths) {
+            try {
+                result.add(read(ownerId, path, cwd, ReadOptions.bytes(0, limitBytes)));
+            } catch (RuntimeException e) {
+                result.add(new HomeRead(ownerId, path, false, false, 0L, null, null,
+                        null, null, null, null, null, 0L, 0L, false, null, null, null,
+                        null, null));
+            }
+        }
+        return result;
+    }
+
     HomeWrite write(String ownerId, String path, String cwd, WriteOptions options);
 
     HomeEdit edit(String ownerId, String path, String cwd, EditOptions options);

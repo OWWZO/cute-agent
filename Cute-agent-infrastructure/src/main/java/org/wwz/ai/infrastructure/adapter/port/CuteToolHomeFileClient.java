@@ -126,6 +126,30 @@ public class CuteToolHomeFileClient implements HomeFileClient {
             }
         }
         JSONObject data = post("/v1/home/read", body);
+        return parseRead(data);
+    }
+
+    /** 真批量读：一次 HTTP 打 Python /v1/home/read-batch，逐项解析。 */
+    @Override
+    public java.util.List<HomeRead> readBatch(String ownerId, java.util.List<String> paths,
+                                              String cwd, long limitBytes) {
+        JSONObject body = new JSONObject();
+        body.put("ownerId", ownerId);
+        body.put("paths", paths);
+        putIfPresent(body, "cwd", cwd);
+        body.put("limitBytes", limitBytes);
+        JSONObject data = post("/v1/home/read-batch", body);
+        java.util.List<HomeRead> result = new ArrayList<>();
+        JSONArray files = data.getJSONArray("files");
+        if (files != null) {
+            for (int i = 0; i < files.size(); i++) {
+                result.add(parseRead(files.getJSONObject(i)));
+            }
+        }
+        return result;
+    }
+
+    private static HomeRead parseRead(JSONObject data) {
         return new HomeRead(
                 data.getString("ownerId"), data.getString("path"),
                 data.getBooleanValue("exists"), data.getBooleanValue("readonly"),
