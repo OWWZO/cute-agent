@@ -11,6 +11,8 @@ import org.wwz.ai.domain.agent.adapter.port.BrowserBskConnectionPort;
 import org.wwz.ai.domain.agent.adapter.port.AgentBrowserSessionPort;
 import org.wwz.ai.domain.agent.adapter.port.cli.CliExecutionPort;
 import org.wwz.ai.domain.agent.adapter.port.FileArtifactPort;
+import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
+import org.wwz.ai.domain.agent.adapter.port.SessionStatePort;
 import org.wwz.ai.domain.agent.adapter.port.RemoteHttpPort;
 import org.wwz.ai.domain.agent.adapter.port.RemoteStreamPort;
 import org.wwz.ai.domain.agent.adapter.port.SubAgentSessionPort;
@@ -79,6 +81,12 @@ public class CuteRuntimeDependencies {
     RemoteStreamPort remoteStreamPort;
 
     FileArtifactPort fileArtifactPort;
+
+    /** 可选：Home 文件服务（阶段3写路径/CLI桥/技能/状态） */
+    HomeFileClient homeFileClient;
+
+    /** 可选：会话状态迁库端口（阶段3，5.11） */
+    SessionStatePort sessionStatePort;
 
     /** 可选：用户本机浏览器遥控 */
     BrowserRelayPort browserRelayPort;

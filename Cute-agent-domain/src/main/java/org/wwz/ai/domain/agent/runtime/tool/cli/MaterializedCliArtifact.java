@@ -37,13 +37,17 @@ public class MaterializedCliArtifact {
     /** 文件服务下载地址，登记成功时必然存在。 */
     String downloadUrl;
 
+    /** Home 相对逻辑路径（阶段3），如 .cute/artifacts/browser/<id>/shot.png。 */
+    String homePath;
+
     @Builder
     public MaterializedCliArtifact(String relativePath,
                                    String fileName,
                                    Long fileSize,
                                    String mimeType,
                                    String previewUrl,
-                                   String downloadUrl) {
+                                   String downloadUrl,
+                                   String homePath) {
         if (StringUtils.isBlank(relativePath) || !WorkspaceRelativePath.isSafe(relativePath)) {
             throw new IllegalArgumentException("relativePath must stay inside workspace");
         }
@@ -53,6 +57,7 @@ public class MaterializedCliArtifact {
         this.mimeType = mimeType;
         this.previewUrl = previewUrl;
         this.downloadUrl = downloadUrl;
+        this.homePath = homePath;
     }
 
     public Map<String, Object> toMap() {
@@ -63,6 +68,7 @@ public class MaterializedCliArtifact {
         map.put("mimeType", mimeType);
         map.put("previewUrl", previewUrl);
         map.put("downloadUrl", downloadUrl);
+        map.put("homePath", homePath);
         return map;
     }
 }

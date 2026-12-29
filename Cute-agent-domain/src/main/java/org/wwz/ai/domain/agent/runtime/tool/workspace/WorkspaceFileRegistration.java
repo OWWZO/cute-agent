@@ -96,6 +96,17 @@ public final class WorkspaceFileRegistration {
         if (absolutePath == null || !Files.isRegularFile(absolutePath)) {
             return LocalFileRegistrationResult.failure(REASON_FILE_MISSING);
         }
+        // 阶段3：有 Home 客户端与 owner 时走上传登记（homePath 身份），
+        // 不再 register localPath；无 Home 的过渡/测试路径才走旧登记。
+        if (agentContext.getRuntimeDependencies().getHomeFileClient() != null
+                && agentContext.getRuntimeDependencies().getHomeFileClient().isAvailable()
+                && StringUtils.isNotBlank(agentContext.getUserId())) {
+            String homePath = normalizeWorkspaceRelativePath(relativePath, absolutePath);
+            return registerHomeFile(agentContext, homePath, absolutePath, commandLabel,
+                    artifactSource == null ? homePath
+                            : StringUtils.defaultIfBlank(artifactSource.getToolCallId(), homePath)
+                                    + ":" + homePath);
+        }
         try {
             CuteConfig cuteConfig = agentContext.getRuntimeDependencies().requireCuteConfig();
             FileArtifactPort fileArtifactPort = agentContext.getRuntimeDependencies().requireFileArtifactPort();
@@ -158,6 +169,80 @@ public final class WorkspaceFileRegistration {
             log.warn("workspace file register failed, path={}", absolutePath, e);
             return LocalFileRegistrationResult.failure(REASON_EMPTY_RESPONSE);
         }
+    }
+
+
+    /**
+     * Home 登记（阶段3，5.7/5.8）：本地中转文件上传 Python 登记即记账，
+     * homePath 是文件身份，register 不再传 localPath。登记成功后删除
+     * Java 本地中转（捕获目录语义迁 Home，本地只是临时区）；失败不删、
+     * 不进 registry。预览 URL 指向签名预览入口（Java 鉴权后 302 到
+     * Python 签名 URL），旧 sessionId 公开直读已下线。
+     */
+    public static LocalFileRegistrationResult registerHomeFile(AgentContext agentContext,
+                                                               String homePath,
+                                                               Path localFile,
+                                                               String commandLabel,
+                                                               String captureId) {
+        if (agentContext == null || agentContext.getRuntimeDependencies() == null
+                || agentContext.getRuntimeDependencies().getHomeFileClient() == null
+                || !agentContext.getRuntimeDependencies().getHomeFileClient().isAvailable()) {
+            return LocalFileRegistrationResult.failure(REASON_UNAVAILABLE);
+        }
+        if (localFile == null || !Files.isRegularFile(localFile)) {
+            return LocalFileRegistrationResult.failure(REASON_FILE_MISSING);
+        }
+        try {
+            String ownerId = agentContext.getUserId();
+            byte[] bytes = Files.readAllBytes(localFile);
+            String hash = sha256Hex(bytes);
+            String logical = normalizeWorkspaceRelativePath(homePath, localFile);
+            var artifact = agentContext.getRuntimeDependencies().getHomeFileClient()
+                    .registerArtifact(ownerId, logical, bytes,
+                            StringUtils.defaultIfBlank(captureId, logical), 
+                            agentContext.getSessionId(), hash);
+            String baseName = Path.of(logical).getFileName().toString();
+            String previewUrl = "/api/agent/workspace/"
+                    + agentContext.fileScopeId() + "/content?path="
+                    + java.net.URLEncoder.encode(logical, java.nio.charset.StandardCharsets.UTF_8);
+            File file = File.builder()
+                    .fileName(baseName)
+                    .originFileName(logical)
+                    .relativePath(logical)
+                    .homePath(logical)
+                    .description("workspace:" + logical)
+                    .ossUrl(previewUrl)
+                    .domainUrl(previewUrl)
+                    .fileSize((int) Math.min(bytes.length, Integer.MAX_VALUE))
+                    .isInternalFile(false)
+                    .build();
+            ToolArtifactSource source = agentContext.getCurrentToolArtifactSource();
+            if (source != null) {
+                agentContext.registerGeneratedArtifact(source, file);
+            }
+            // 登记拿到确认后删本地中转；与 Home 同一物理文件（同机过渡）时不删。
+            try {
+                if (!localFile.toAbsolutePath().normalize().toString()
+                        .contains("home-data")) {
+                    Files.deleteIfExists(localFile);
+                }
+            } catch (Exception ignored) {
+                // 中转清理失败不影响登记结果，staging 孤儿定期清理兜底
+            }
+            FileResponse response = new FileResponse();
+            response.setOssUrl(previewUrl);
+            response.setDomainUrl(previewUrl);
+            response.setFileSize(file.getFileSize());
+            return LocalFileRegistrationResult.success(logical, bytes.length, response);
+        } catch (Exception e) {
+            log.warn("home file register failed, homePath={}", homePath, e);
+            return LocalFileRegistrationResult.failure(REASON_EMPTY_RESPONSE);
+        }
+    }
+
+    static String sha256Hex(byte[] bytes) throws Exception {
+        return java.util.HexFormat.of().formatHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
     }
 
     private static Map<String, Object> buildFileEvent(AgentContext agentContext,

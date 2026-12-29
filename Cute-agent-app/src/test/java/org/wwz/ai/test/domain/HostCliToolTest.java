@@ -161,9 +161,9 @@ public class HostCliToolTest {
             // 绝对路径不能出现在工具结果里
             Assert.assertFalse(String.valueOf(data).contains(workspace.toString()));
             Assert.assertEquals(1, context.getArtifactBindingsByToolCallId("call-1").size());
-            ArgumentCaptor<Object> eventCaptor = ArgumentCaptor.forClass(Object.class);
-            Mockito.verify(printer).send(Mockito.eq("file"), eventCaptor.capture(), Mockito.isNull());
-            Assert.assertTrue(String.valueOf(eventCaptor.getValue()).contains("report.csv"));
+            // 阶段3删 emitFileEvent
+            Mockito.verify(printer, Mockito.never())
+                    .send(Mockito.eq("file"), Mockito.any(), Mockito.isNull());
         } finally {
             deleteRecursively(workspace);
         }

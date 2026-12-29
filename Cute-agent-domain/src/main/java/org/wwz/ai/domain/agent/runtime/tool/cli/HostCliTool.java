@@ -115,6 +115,18 @@ public class HostCliTool implements BaseTool {
             return ToolResultPayload.failure("CLI 不可用: " + tool, "CLI 不可用: " + tool, null, "host_cli_unavailable");
         }
         String cwd = context.getWorkspaceRoot();
+        // 阶段3：diff 只扫当前会话 cwd 子树，超出部分靠 Python 对账记账。
+        String diffRoot = cwd;
+        try {
+            java.nio.file.Path sub = java.nio.file.Path.of(cwd)
+                    .resolve(context.getCwd()).normalize();
+            if (sub.startsWith(java.nio.file.Path.of(cwd).normalize())
+                    && java.nio.file.Files.isDirectory(sub)) {
+                diffRoot = sub.toString();
+            }
+        } catch (RuntimeException ignored) {
+            // cwd 不可用时回退 workspace 根
+        }
         long timeoutMs = HostCliPolicy.resolveTimeout(
                 params.get("timeout_ms"), properties.getDefaultTimeoutMs(), properties.getMaxTimeoutMs());
         String proxy = StringUtils.trimToNull(deps.requireCuteConfig().getWebFetchProxy());
@@ -122,7 +134,7 @@ public class HostCliTool implements BaseTool {
         try (CliArtifactCaptureLease ignored =
                      CliArtifactCaptureCoordinator.acquireWorkspaceDiffLease(cwd, captureId)) {
             // 前后快照只是 host_cli 的兼容兜底；workspace 级 lease 防止并发调用互相捕获文件。
-            Set<String> before = CliArtifactMaterializer.snapshotWorkspace(cwd);
+            Set<String> before = CliArtifactMaterializer.snapshotWorkspace(diffRoot);
             CliResult result;
             try {
                 result = cli.exec(CliInvocation.builder()

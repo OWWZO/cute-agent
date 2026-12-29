@@ -24,6 +24,8 @@ public class File {
     private String originOssUrl;
     private String originDomainUrl;
     private Boolean isInternalFile;
+    /** Home 相对逻辑路径（阶段3文件身份），如 workspace/reports/a.md */
+    private String homePath;
 
     @Builder
     public File(String ossUrl,
@@ -35,7 +37,8 @@ public class File {
                 String relativePath,
                 String originOssUrl,
                 String originDomainUrl,
-                Boolean isInternalFile) {
+                Boolean isInternalFile,
+                String homePath) {
         this.ossUrl = ossUrl;
         this.domainUrl = domainUrl;
         this.fileName = fileName;
@@ -46,5 +49,6 @@ public class File {
         this.originOssUrl = originOssUrl;
         this.originDomainUrl = originDomainUrl;
         this.isInternalFile = isInternalFile;
+        this.homePath = homePath;
     }
 }

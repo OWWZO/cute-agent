@@ -273,32 +273,18 @@ public class CliArtifactMaterializerTest {
     }
 
     @Test
-    public void shouldEmitSingleFileEventWithoutAbsolutePath() throws IOException {
+    public void shouldNotEmitFileEventAndKeepAbsolutePathHidden() throws IOException {
         writeFile(workspace.resolve("note-1_1.jpg"), "image");
         AgentContext context = context();
 
         CliArtifactMaterialization result = materialize(context,
                 List.of(CliArtifact.builder().path("note-1_1.jpg").build()), null, null);
 
-        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
-        Mockito.verify(printer).send(Mockito.eq("file"), captor.capture(), Mockito.isNull());
-        @SuppressWarnings("unchecked")
-        Map<String, Object> event = (Map<String, Object>) captor.getValue();
-        Assert.assertEquals("cli 产物", event.get("command"));
-        Assert.assertEquals("session-1", event.get("sessionId"));
-        Assert.assertEquals("call-1", event.get("toolCallId"));
-        Assert.assertEquals("host_cli", event.get("toolName"));
-        // CLI 产物只同步文件索引，不能落成时间线 artifact 行。
-        Assert.assertEquals(true, event.get("fileListOnly"));
-        @SuppressWarnings("unchecked")
-        List<org.wwz.ai.domain.agent.runtime.dto.CodeInterpreterResponse.FileInfo> fileInfo =
-                (List<org.wwz.ai.domain.agent.runtime.dto.CodeInterpreterResponse.FileInfo>) event.get("fileInfo");
-        Assert.assertEquals(1, fileInfo.size());
-        Assert.assertEquals("note-1_1.jpg", fileInfo.get(0).getFileName());
-        Assert.assertEquals("note-1_1.jpg", fileInfo.get(0).getRelativePath());
-        Assert.assertEquals("http://fs.test/download/note-1_1.jpg", fileInfo.get(0).getOssUrl());
-        Assert.assertEquals("http://fs.test/preview/note-1_1.jpg", fileInfo.get(0).getDomainUrl());
-        Assert.assertFalse(String.valueOf(event).contains(workspace.toString()));
+        // 阶段3删 emitFileEvent：产物靠工具结果 artifacts 展示，不再发 file 事件。
+        Mockito.verify(printer, Mockito.never())
+                .send(Mockito.eq("file"), Mockito.any(), Mockito.isNull());
+        Assert.assertEquals(1, result.getArtifacts().size());
+        Assert.assertEquals("note-1_1.jpg", result.getArtifacts().get(0).getHomePath());
         Assert.assertFalse(String.valueOf(result.artifactMaps()).contains(workspace.toString()));
     }
 

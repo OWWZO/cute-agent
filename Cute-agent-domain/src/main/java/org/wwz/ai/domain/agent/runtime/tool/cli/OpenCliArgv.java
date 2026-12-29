@@ -52,6 +52,23 @@ public final class OpenCliArgv {
         return false;
     }
 
+    /** 已知产文件命令清单（阶段3）：download + screenshot，后续新命令在此登记。 */
+    public static boolean isScreenshotCommand(List<String> args) {
+        if (args == null) {
+            return false;
+        }
+        for (String arg : args) {
+            if ("screenshot".equalsIgnoreCase(arg)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static boolean isArtifactCommand(List<String> args) {
+        return isDownloadCommand(args) || isScreenshotCommand(args);
+    }
+
     /**
      * 解析第一个 output 选项。返回值区分“未声明”和“声明但非法”，供调用方在执行 CLI
      * 之前返回结构化 usage 错误。

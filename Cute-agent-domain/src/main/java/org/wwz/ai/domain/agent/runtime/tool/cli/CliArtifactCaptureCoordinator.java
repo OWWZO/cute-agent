@@ -8,6 +8,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -22,7 +23,7 @@ import java.util.concurrent.locks.ReentrantLock;
  */
 public final class CliArtifactCaptureCoordinator {
 
-    public static final String GENERATED_ROOT = ".cute-artifacts";
+    public static final String GENERATED_ROOT = ".cute/artifacts";
     public static final String OUTPUT_ROOT_INVALID = "artifact_output_root_invalid";
     public static final String OUTPUT_ROOT_OUTSIDE_WORKSPACE = "artifact_output_root_outside_workspace";
     public static final String CAPTURE_ROOT_CONFLICT = "artifact_capture_root_conflict";
@@ -35,10 +36,15 @@ public final class CliArtifactCaptureCoordinator {
                                               String toolCallId,
                                               String requestId) {
         List<String> actual = copy(processArgs);
-        if (!OpenCliArgv.isDownloadCommand(actual)) {
+        boolean download = OpenCliArgv.isDownloadCommand(actual);
+        boolean screenshot = OpenCliArgv.isScreenshotCommand(actual);
+        if (!download && !screenshot) {
             return CliArtifactCapturePlan.ordinary(actual);
         }
 
+        if (screenshot && !download) {
+            return planScreenshot(toolName, actual, workspaceRoot, toolCallId, requestId);
+        }
         OpenCliArgv.OutputOption option = OpenCliArgv.resolveOutputOption(actual);
         if (option.present() && !option.valid()) {
             return CliArtifactCapturePlan.invalid(actual, true, OUTPUT_ROOT_INVALID,
@@ -80,6 +86,59 @@ public final class CliArtifactCaptureCoordinator {
         } catch (IllegalArgumentException e) {
             return CliArtifactCapturePlan.invalid(actual, true, OUTPUT_ROOT_INVALID,
                     "下载命令的 output 目录无效");
+        }
+        return CliArtifactCapturePlan.builder()
+                .rewrittenArgs(rewritten)
+                .artifactCommand(true)
+                .captureRoot(captureRoot)
+                .captureRootAbsolute(absolute.toString())
+                .captureId(captureId)
+                .valid(true)
+                .build();
+    }
+
+
+    /**
+     * bsk/browser screenshot 纳入捕获（阶段3，5.7）：未指定 --out 时注入
+     * 捕获目录截图路径；已指定则尊重其路径、capture root 取其父目录，
+     * 执行后按报告路径或捕获目录 diff 登记，恰好一条变更日志。
+     */
+    private static CliArtifactCapturePlan planScreenshot(String toolName,
+                                                         List<String> actual,
+                                                         String workspaceRoot,
+                                                         String toolCallId,
+                                                         String requestId) {
+        Path workspace = resolveWorkspace(workspaceRoot);
+        if (workspace == null || !Files.isDirectory(workspace)) {
+            return CliArtifactCapturePlan.invalid(actual, true,
+                    OUTPUT_ROOT_OUTSIDE_WORKSPACE, "workspace 不可用");
+        }
+        String captureId = captureId(toolCallId, requestId);
+        OpenCliArgv.OutputOption option = OpenCliArgv.resolveOutputOption(actual);
+        List<String> rewritten = new ArrayList<>(actual);
+        String captureRoot;
+        if (option.present() && option.valid()) {
+            String out = option.rawValue().replace('\\', '/');
+            int slash = out.lastIndexOf('/');
+            captureRoot = slash > 0 ? normalizeRoot(out.substring(0, slash)) : ".";
+            if (captureRoot == null) {
+                return CliArtifactCapturePlan.invalid(actual, true,
+                        OUTPUT_ROOT_INVALID, "screenshot --out 必须是 workspace 内相对路径");
+            }
+        } else if (option.present()) {
+            return CliArtifactCapturePlan.invalid(actual, true,
+                    OUTPUT_ROOT_INVALID, "screenshot --out 无效");
+        } else {
+            captureRoot = GENERATED_ROOT + "/" + safeSegment(toolName, "browser") + "/" + captureId;
+            rewritten.add("--out");
+            rewritten.add(captureRoot + "/screenshot.png");
+        }
+        Path absolute = ".".equals(captureRoot) ? workspace
+                : workspace.resolve(captureRoot).normalize();
+        if (!absolute.startsWith(workspace)
+                || !isExistingPathUnderWorkspace(absolute, workspace)) {
+            return CliArtifactCapturePlan.invalid(actual, true,
+                    OUTPUT_ROOT_OUTSIDE_WORKSPACE, "screenshot 输出必须位于 workspace 内");
         }
         return CliArtifactCapturePlan.builder()
                 .rewrittenArgs(rewritten)

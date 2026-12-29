@@ -161,7 +161,7 @@ public final class CliArtifactMaterializer {
             totalBytes += size;
             artifacts.add(materialized);
         }
-        emitFileEvent(agentContext, command.getCommandLabel(), artifacts);
+        // 阶段3：删 emitFileEvent，产物展示靠工具结果 artifacts 与文件面板探针。
         return CliArtifactMaterialization.builder()
                 .artifacts(artifacts)
                 .failures(failures)
@@ -211,6 +211,7 @@ public final class CliArtifactMaterializer {
                     .mimeType(probeMime(file))
                     .previewUrl(result.getResponse().getDomainUrl())
                     .downloadUrl(result.getResponse().getOssUrl())
+                    .homePath(relativePath)
                     .build();
         } catch (IllegalArgumentException e) {
             // 构造期校验失败：该候选不是合法工作区产物，按登记失败处理，不阻断其它文件。
@@ -219,41 +220,6 @@ public final class CliArtifactMaterializer {
         }
     }
 
-    private static void emitFileEvent(AgentContext agentContext,
-                                      String commandLabel,
-                                      List<MaterializedCliArtifact> artifacts) {
-        if (artifacts.isEmpty() || agentContext.getPrinter() == null) {
-            return;
-        }
-        ToolArtifactSource source = agentContext.getCurrentToolArtifactSource();
-        Map<String, Object> event = new LinkedHashMap<>();
-        event.put("command", StringUtils.defaultIfBlank(commandLabel, "CLI 执行产物"));
-        event.put("requestId", StringUtils.defaultIfBlank(
-                agentContext.getSessionId(), agentContext.getRequestId()));
-        event.put("sessionId", agentContext.getSessionId());
-        // CLI 产物只同步文件索引；时间线文件卡由工具卡/助手正文/文件树承担，
-        // 不能把 browser 截图、下载文件这类中间产物再画成一张 artifact 行。
-        event.put("fileListOnly", true);
-        if (source != null) {
-            event.put("toolCallId", source.getToolCallId());
-            event.put("toolName", source.getToolName());
-        }
-        if (artifacts.size() == 1) {
-            event.put("relativePath", artifacts.get(0).getRelativePath());
-        }
-        List<CodeInterpreterResponse.FileInfo> fileInfo = new ArrayList<>(artifacts.size());
-        for (MaterializedCliArtifact artifact : artifacts) {
-            fileInfo.add(CodeInterpreterResponse.FileInfo.builder()
-                    .fileName(artifact.getFileName())
-                    .relativePath(artifact.getRelativePath())
-                    .ossUrl(artifact.getDownloadUrl())
-                    .domainUrl(artifact.getPreviewUrl())
-                    .fileSize(artifact.getFileSize() == null ? null : artifact.getFileSize().intValue())
-                    .build());
-        }
-        event.put("fileInfo", fileInfo);
-        agentContext.getPrinter().send("file", event, null);
-    }
 
     private static List<Candidate> collectCandidates(Path workspaceRoot, CliArtifactMaterializeCommand command) {
         List<Candidate> candidates = new ArrayList<>();
