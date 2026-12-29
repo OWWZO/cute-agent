@@ -78,7 +78,7 @@ superseded_by:
 | HTTP 入口 | 请求字段 | 响应字段 | 说明 |
 |---|---|---|---|
 | POST /v1/home/stat | `ownerId`、`path`、`cwd?` | `exists`、`path`、`type`、`isDir`、`size`、`mtimeMs`、`hash`、`version`、`readonly`、`homeVersion` | 不存在回 `exists:false`（200）；hash/version 只查 `home_file` 索引，未索引为 null、不现场算哈希 |
-| POST /v1/home/list | `ownerId`、`path`、`cwd?`、`cursor?`、`limit`（默认 200） | `entries[]`、`nextCursor`、`homeVersion` | 目录优先、名称序，游标分页 |
+| POST /v1/home/list | `ownerId`、`path`、`cwd?`、`cursor?`、`limit`（默认 200） | `entries[]`（目录带 `hasChildren`/`childCount` 可见子项数）、`nextCursor`、`homeVersion` | 目录优先、名称序，游标分页；黑名单子项不展示不计数 |
 | POST /v1/home/tree | `ownerId`、`path`、`cwd?`、`maxDepth?`、`maxEntries`（默认 5000）、`knownVersion?` | `entries[]`（扁平、带 `depth`）、`truncated`、`homeVersion` + `ETag` 头 | `knownVersion` 与当前 `homeVersion` 相等回 304 + ETag |
 | POST /v1/home/read | `ownerId`、`path`、`cwd?`、`offset`、`limitBytes`（默认 1MiB、上限 16MiB）、`offsetLine?`/`limitLines?` | `content` 或 `contentBase64`、`encoding`、`truncated`、`nextOffset`/`nextOffsetLine`、`totalLines?` | 字节切片或 1 起行切片；UTF-8 解码失败回 base64 |
 | POST /v1/home/write | `ownerId`、`path`、`cwd?`、`content`、`ifMatch?`、`idempotencyKey?`、`sessionId?` | `type`（create/update）、`filePath`、`content`、`structuredPatch`、`originalFile`、`version`、`hash`、`homeVersion`、`encoding`、`lineEndings`、`hasBom` | 阶段 2 子段 A：原子写、编码/换行/BOM 保持（解码剥 BOM、写回按原文件保持）、symlink 拒绝；落盘同机记账推进 `homeVersion`；Java `workspace_write` 已切此端点，覆盖冲突映射 `write_file_stale` 并要求重读 |
@@ -88,14 +88,13 @@ superseded_by:
 
 write/edit 并发口径（CAS，迁移计划 5.13）：`ifMatch` 为空不校验、0 要求文件不存在、正整数要求等于 `home_file.version`。edit 版本冲突在 Python 侧重读最新内容重新应用匹配（最多 3 次退避，`casRetried:true`），3 次仍被外部写入者抢改则生成 `<name>.conflict-<时间>` 副本并回 409（`details.conflictPath`）；write 覆盖冲突不盲重试，直接 409 `HOME_VERSION_CONFLICT`（`details` 带 `currentVersion`/`currentHash`）让 Agent 重读。`idempotencyKey` 同 owner 内重放返回首次结果（`idempotentReplay:true`）、不重复落盘/记账，同 key 不同 op/path 回 409 `HOME_IDEMPOTENCY_CONFLICT`。工具语义错误码原样保留 Java 工具码（`OLD_STRING_NOT_FOUND`、`AMBIGUOUS_REPLACE`、`FILE_NOT_EXIST`、`write_symlink_refused`、`grep_invalid_pattern` 等），错误响应可带 `details`。系统技能只读路径写回 403 `HOME_READONLY`。grep 双引擎已知分歧固化：fallback 不尊重 .gitignore、fallback glob 逗号不拆、fallback 正则为 Python `re`（rg 不支持 lookahead 且报错不降级）；structuredPatch 用 difflib，重复行多时 hunk 切分可能与 java-diff-utils 不逐字一致。
 
-错误码：`HOME_PATH_INVALID` 400（owner 非法、绝对/盘符/UNC/`~`/NUL/`..` 逃逸、symlink 逃逸、密钥类 denylist 命中）、`HOME_NOT_FOUND` 404、`HOME_NOT_DIR`/`HOME_IS_DIR` 400、`HOME_TOO_LARGE` 413（`limitBytes` 超 16MiB）。密钥类 denylist（迁移计划第 4 节黑名单的密钥类，清单在 `cute-tool/cute_tool/home/denylist.py`：`.env*`、`*.pem`、`*.key`、`credentials*`、`*secret*`、`id_rsa*`/`id_ed25519*`/`id_ecdsa*`/`id_dsa*`、`.netrc`/`_netrc`、`.git-credentials` 与 `.ssh`/`.aws`/`.gnupg` 目录）：按逻辑路径逐段大小写不敏感匹配、任一段命中整条拒绝，symlink 真实目标命中同样拒绝；各端点目标本身命中回 `HOME_PATH_INVALID` 400（与路径非法同码，Java 侧转 `WorkspaceAccessException`），list/tree 子项与 glob/grep 结果命中直接隐藏/排除（不展示、不占分页/截断计数）。索引与变更日志三表 `home_file`/`home_change`/`home_replica` 在 Python 侧 SQLite，`homeVersion` 为该 owner 最新 change `seq`，文件 `version` 为写入它的 `seq`；write/edit 记账已成为 `homeVersion` 生产者。当前 Java `workspace_list` 仍传 `knownVersion=null`、前端尚无 `knownVersion` / `homeVersion` 缓存消费方，不存在错误缓存依赖；面板缓存消费子段 C 未接（Java workspace 接口未暴露版本探针，留阶段5拉取式面板）。代码入口：`cute-tool/cute_tool/api/home.py`、`cute-tool/cute_tool/home/`。
+错误码：`HOME_PATH_INVALID` 400（owner 非法、绝对/盘符/UNC/`~`/NUL/`..` 逃逸、symlink 逃逸、密钥类 denylist 命中）、`HOME_NOT_FOUND` 404、`HOME_NOT_DIR`/`HOME_IS_DIR` 400、`HOME_TOO_LARGE` 413（`limitBytes` 超 16MiB）。密钥类 denylist（迁移计划第 4 节黑名单的密钥类，清单在 `cute-tool/cute_tool/home/denylist.py`：`.env*`、`*.pem`、`*.key`、`credentials*`、`*secret*`、`id_rsa*`/`id_ed25519*`/`id_ecdsa*`/`id_dsa*`、`.netrc`/`_netrc`、`.git-credentials` 与 `.ssh`/`.aws`/`.gnupg` 目录）：按逻辑路径逐段大小写不敏感匹配、任一段命中整条拒绝，symlink 真实目标命中同样拒绝；各端点目标本身命中回 `HOME_PATH_INVALID` 400（与路径非法同码，Java 侧转 `WorkspaceAccessException`），list/tree 子项与 glob/grep 结果命中直接隐藏/排除（不展示、不占分页/截断计数）。索引与变更日志三表 `home_file`/`home_change`/`home_replica` 在 Python 侧 SQLite，`homeVersion` 为该 owner 最新 change `seq`，文件 `version` 为写入它的 `seq`；write/edit 记账已成为 `homeVersion` 生产者。阶段5面板已消费 `knownVersion`/`homeVersion`：Java 暴露 files/list 一层与 home-version 探针，未变 304。代码入口：`cute-tool/cute_tool/api/home.py`、`cute-tool/cute_tool/home/`。
 
 ## 工作区下载与分页补充
 
 | 代码入口 | 职责 | 主文档 |
 |---|---|---|
-| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceController.java` | /api/agent/workspace/{sessionId}/archive、/api/agent/workspace/files/tree、/api/agent/workspace/files/stat、/api/agent/workspace/{sessionId}/content、/api/agent/workspace/cwd | `docs/reference/workspace-archive-api.md`、`docs/architecture/session-preview-contract.md` |
-| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceWatchController.java` | /api/agent/workspace/watch、/api/agent/workspace/watch/{watchId} | `docs/architecture/workspace-and-artifacts.md`、`docs/reference/event-catalog.md` |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceController.java` | /api/agent/workspace/{sessionId}/archive、/api/agent/workspace/files/tree、/api/agent/workspace/files/list、/api/agent/workspace/files/stat、/api/agent/workspace/home-version、/api/agent/workspace/{sessionId}/content、/api/agent/workspace/cwd | `docs/reference/workspace-archive-api.md`、`docs/architecture/session-preview-contract.md` |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationHistoryController.java` | 会话列表、详情、偏好与 bootstrap | `docs/reference/history-pagination-cursor-contract.md`、`docs/reference/session-preferences-contract.md`、`docs/architecture/session-bootstrap-recovery-contract.md` |
 
 ### cute-tool shell 会话控制面
@@ -137,7 +136,7 @@ GET /api/agent/workspace/files/tree 与 GET /api/agent/workspace/files/stat
 `sessionId` 只作归属定位，跨会话同 Home 文件同一 homePath 可达；
 响应形状不变，previewUrl/downloadUrl 由后端按 homePath 拼：
 
-- `files/tree` 支持 `sessionId`、可选 `path`、`limit`、`maxDepth`，以及
+- `files/tree` 支持 `sessionId`、可选 `path`、`limit`、`maxDepth`、`knownVersion`（未变 304），以及
   `includeDirectories=false|true`。默认 `false` 只返回文件，保持旧文件清单兼容；
   右侧工作区目录浏览器显式传 `path=<当前层>&maxDepth=1&includeDirectories=true`，
   只遍历当前目录这一层。目录条目格式为 `directory=true`、`size=0`、
@@ -148,7 +147,7 @@ GET /api/agent/workspace/files/tree 与 GET /api/agent/workspace/files/stat
 - `v` 缺失或与当前版本不一致：`Cache-Control: private, no-cache`、最新内容、`X-Workspace-Version`；
 - `If-None-Match` 命中当前 ETag：304。
 
-预览 watcher 重载时内容端点还可接收一次性 `rev`。带 `rev` 时强制
+预览探针重载时内容端点还可接收一次性 `rev`。带 `rev` 时强制
 `Cache-Control: private, no-cache`，并且即使 `If-None-Match` 命中也不返回 304；
 `rev` 不写回 catalog，只用于本次渲染绕过旧缓存。
 
@@ -159,23 +158,21 @@ GET /api/agent/workspace/files/tree 与 GET /api/agent/workspace/files/stat
 - `GET /api/agent/workspace/cwd?sessionId=...` 返回当前会话 Home 相对 cwd（`{sessionId,cwd}`），默认 `workspace`。
 - `PATCH /api/agent/workspace/cwd?sessionId=...&cwd=workspace/projects/demo` 手动切换/进入项目：`cwd` 必须是 Home 相对逻辑路径、规范化后为已存在目录，校验会话归属后持久化到 `dialogue_session.cwd_rel` 并返回 `{sessionId,cwd}`；非法路径、非目录或无权限返回 `UN_ERROR` 与消息。前端文件面板已接 cwd 面包屑（点击祖先段切换、目录双击进入），Agent 运行中切换用 `workspace_cd` 工具。
 
-### 工作区目录监听
+### 工作区懒加载一层与版本探针（阶段5）
 
 ```http
-POST /api/agent/workspace/watch
-DELETE /api/agent/workspace/watch/{watchId}
+GET /api/agent/workspace/files/list?sessionId=...&path=...&cursor=...&limit=500&knownVersion=...
+GET /api/agent/workspace/home-version?sessionId=...&knownVersion=...
 ```
 
-- `POST` 请求体：`{ sessionId, path?, recursive? }`。`path` 是相对工作区根目录的目录路径，
-  缺省表示根目录；`recursive` 默认 `false`。响应返回
-  `{ watchId, providerId, rootSessionId, dirPath, recursive }`。
-- 注册前校验当前用户对 `sessionId` 的访问权，并沿 `parent_session_id` 解析根会话；
-  watcher 事件按**观察会话** `sessionId` 路由，根会话视图和子会话视图各自注册。
-- `DELETE` 按 `watchId` 释放；不存在返回 404，非所属用户返回 403。
-- 每个会话最多 256 个监听；最后一个 canonical `/rows/stream` 观察 sink 关闭时，
-  `SessionProjectionIdleEvent` 会释放该会话的全部 watcher。
-- 目录变化通过 `/rows/stream` 的 `workspace.watch` notice 下发，见
-  `docs/reference/event-catalog.md`。
+- files/list 只回 `path` 目录的一层子项（复用 Home API list 语义）：
+  目录带 `hasChildren`/`childCount`，黑名单目录不展示；单层上限 500，
+  `nextCursor` 非空即截断、可继续翻页。带 `knownVersion` 且未变、
+  非翻页时回 HTTP 304（ETag 即版本号），前端复用已缓存层。
+- `home-version` 是拉取探针：未变 304，变了回 `{homeVersion}`。
+  面板开着时前端每 4 秒探一次，关面板/页面隐藏停探针；版本号汇总
+  主 Agent、子 Agent 与其他会话的全部写入。
+- 旧 `POST/DELETE /api/agent/workspace/watch` 实时监听接口已删除。
 
 ### 会话行投影与直接子 Agent 目录
 

@@ -74,50 +74,45 @@ superseded_by:
 历史回放与续跑从 Execution Ledger 的 input artifact 元数据恢复 `slot` / `kind` /
 `relativePath`，工作记忆缺失时由 `WorkingMemoryReplayService` 重新展开同一份 asset token。
 
-## 工作区文件新鲜度以文件系统 watcher 为事实源
+## 工作区文件新鲜度以 home_version 拉取探针为事实源（阶段5）
 
-文件产物按根会话作用域登记（`AgentContext.fileScopeId()`）。文件树和预览的失效源
-不是 Agent 事件，而是真实文件系统：主 Agent、前台/后台子 Agent、任意深度嵌套子 Agent、
-外部编辑器和终端写同一工作区时，变化都会由 watcher 观察到。
+文件面板是拉取式懒加载树，不维护全量清单，也没有实时事件链
+（`workspace.watch` watcher 链已于阶段5删除：后端 watch controller/
+registry/文件 watcher/变更事件/capabilities 与前端 watch 订阅、
+清单防抖合并、stat 注入链全部移除）。
 
-1. 前端打开工作区目录浏览器时，为**根目录**和**每个已展开目录**调用
-   `POST /api/agent/workspace/watch` 注册监听；目录折叠或浏览器卸载时调用
-   `DELETE /api/agent/workspace/watch/{watchId}` 释放。
-2. 后端 `WorkspaceFileWatchApplicationService` 完成会话授权，用 `WorkspaceContext`
-   解析出 `WorkspaceRef`（provider + 会话 + 根会话），再交给 `WorkspaceWatchRegistry`。
-   注册表按 `providerId + rootSessionId + 目录 + recursive` 去重并引用计数：
-   多个标签页或多个子会话看同一目录只产生一份物理监听，最后一个逻辑订阅释放时才真正
-   `unwatch`。物理监听由 `WorkspaceProvider.watch/subscribe` 提供，本地实现
-   `LocalFsWorkspaceProvider` 内部使用 `WatchService`。通知仍按**观察会话**
-   `viewSessionId` 发布。
-3. 文件变化后，`SessionProjectionService.publishWorkspaceWatchNotice` 把
-   `workspace.watch` notice 直接写入该会话当前存活的 canonical `/rows/stream`
-   live sink；不进入时间线、不落库、不补发。run 是否结束、会话是否空闲都不影响送达。
-4. 前端 `workspaceFileWatch` 订阅消费该 notice：
-   - 目录浏览器按目录做 300ms 防抖刷新，并发上限 2；
-   - 一次刷新涉及的目录超过 50 个时，退化为刷新根目录与当前已展开目录，避免请求风暴；
-   - 目录被删除时 `invalidated=true`，前端裁剪该子树并重读父目录；
-   - 手动刷新失败保留旧树，watcher 刷新失败裁剪失效子树。
-5. 右侧文件预览只监听文件所在目录（`recursive=false`），120ms 防抖后先
-   `files/stat` 对账，再读取真实内容。文件被删除时进入缺失态而不是继续显示旧内容。
-6. 完整清单 `useSessionWorkspaceFiles` 只在调用方显式加载过时才刷新缓存；
-   结论卡有 `$$$` 文件段但清单尚未加载且匹配不全时，`useSessionFileTasks` 会显式
-   补拉一次清单，保证首屏摘要不展开轨迹也能匹配出文件卡。
+1. 面板只拉当前展开目录的一层子项：`GET /api/agent/workspace/files/list`
+   复用 Home API list 语义（Java 授权后经 `HomeFileClient.list` 读
+   Python Home 真相），目录带 `hasChildren`/`childCount` 可见子项数
+   提示，黑名单目录不展示；展开子目录才拉那一层，未展开不请求。
+   单目录上限 500 项，`nextCursor` 分页续拉并显示截断提示。
+2. 每层缓存带 `homeVersion` 基线。打开/切会话/手动刷新带
+   `knownVersion` 拉根层，未变回 HTTP 304（ETag 即版本号）不重拉树；
+   切会话复用已缓存层与展开状态，先带版本校验、变了只重拉根层 +
+   已展开层。
+3. 面板开着时前端每 4 秒探 `GET /api/agent/workspace/home-version`
+   （3~5 秒口径），关面板或页面隐藏停探针。版本号汇总主 Agent、
+   子 Agent 与其他会话的全部写入，不靠任何 Agent 的流；探针发现
+   变化只重拉已展开层，未展开目录不拉。探针刷新时目录已删除则
+   剪掉该层并刷新父层。
+4. 右侧文件预览打开时同样以版本探针感知变化
+   （`useWorkspaceFilePreviewProbe`），版本变化才重载；预览签名 URL
+   带版本参数，Python 预览端点回 `ETag` + `private, no-cache`，
+   `If-None-Match` 命中回 304 防旧版。
+5. 完整清单 `useSessionWorkspaceFiles` 只作工具卡/文件身份匹配目录
+   按需拉取，不再靠事件维护；工具产物走 artifacts 主通道。Agent
+   输出的 Home 相对路径仍由前端截取补预览前缀展示
+   （`ui/src/utils/homePreviewUrl.ts` 唯一前缀处）。
 
-文件事实仍来自 workspace 读取面：读取面通过 `WorkspaceProvider` 统一端口取数
-（list / stat / open / writeArchive / watch），本地实现 `LocalFsWorkspaceProvider`
-把 `WorkspaceService.resolveSessionWorkspaceRootReadOnly` 解析出的根目录封在基础设施层
-（按 session 查 userId → 用户 Home 根，读不到 user 降级旧会话根），
-应用层只拿 `WorkspaceRef` 和相对路径。接远端沙箱或对象存储时新增一个 Provider 实现
-并注册 `providerId` 即可，URL 契约不变。同一用户的不同会话面板看到同一棵 Home 树；
-watch/archive 暂留本地实现，阶段5/3 再处理。watcher 只负责“什么时候重读”，
-不携带文件内容，也不承担文件真相。
+文件事实来自 Home 读取面：面板一层经 `HomeFileClient.list`，
+清单/stat/open/archive 经 `WorkspaceProvider` 统一端口
+（list / stat / open / writeArchive），本地实现
+`LocalFsWorkspaceProvider` 把根目录封在基础设施层（按 session 查
+userId → 用户 Home 根）。面板根为整个 Home，cwd 面包屑与目录
+双击进入保留；同一用户的不同会话面板看到同一棵 Home 树。
 
 内容下发是 `WorkspaceContent` 三态：本地 `StreamContent` 走流式响应，
 远端 `RedirectContent` / `SignedUrlContent` 返回 302 + `Location`，前端 URL 形状不变。
-统一事件带 `provider / changeKind / sequence / occurredAt`；`changeKind=RESYNC`
-表示调用方需要整目录重拉，`changedPath=null` 表示只保证目录级失效（轮询或对象存储实现）。
-
 旧 `workspace_file` / `workspace.changed` 文件失效消息链路已彻底删除：
 `WorkspaceFileUiEventPort`、`WorkspaceFileUiEventAdapter`、`WorkspaceFileEventPrinter`
 的根会话发布职责和前端 `workspaceFileEvents` 解析都不再存在。普通会话时间线里的
@@ -144,8 +139,8 @@ watch/archive 暂留本地实现，阶段5/3 再处理。watcher 只负责“什
 `filePath` 仍是 cwd 相对的 Agent 可见路径，只作旧结果回放兜底；
 存量旧卡片引用失效按全丢弃口径接受，不保留猜测兜底。文件面板头部
 展示 cwd 面包屑（点击祖先段切换），目录双击设为工作目录；
-`knownVersion`/`homeVersion` 面板缓存消费未接（Java workspace 接口
-未暴露版本探针，留阶段5拉取式面板）。
+`knownVersion`/`homeVersion` 面板缓存消费已接（阶段5：Java 暴露
+`files/list` 一层与 `home-version` 探针，未变 304）。
 
 `version` 由 `WorkspaceProvider` 按文件元数据生成（本地实现是修改时间、大小和文件身份），
 不读取文件内容。带 `v` 且与当前版本一致的请求返回
@@ -153,61 +148,50 @@ watch/archive 暂留本地实现，阶段5/3 再处理。watcher 只负责“什
 版本不一致时返回 `private, no-cache` 和最新内容；`If-None-Match` 命中时返回 304。
 这样文件未变时走浏览器缓存，文件变更时 URL 变化、立即读取最新版本。
 
-预览 watcher 触发重载时会在渲染 URL 上追加一次性 `rev=<reloadGeneration>`。
+预览探针触发重载时会在渲染 URL 上追加一次性 `rev=<reloadGeneration>`。
 带 `rev` 的请求强制 `private, no-cache`，且不返回 304，用来兜住“文件大小和修改时间
 都未变但内容已变”或中间层缓存把旧内容返回的情况。`rev` 只用于渲染 URL，不写回
 catalog，也不改变 tab 身份。
 
-### 工作区目录按层懒加载（2026-12-15）
+### 工作区目录按层懒加载（阶段5追加口径）
 
-切换会话、恢复会话时不再自动扫描整棵工作区；`sessionWorkspaceFiles` 只保留为显式的
-完整清单能力，聊天任务与 artifact 仍通过 `collectWorkspaceFiles(taskList)` /
-`sessionArtifactFiles` 解析，不再反向触发全树扫描。
+深目录 Home 只展开两层时，请求数只与展开层数相关：根层 1 次 +
+每个展开目录 1 次，未展开目录零请求；探针变化同样只重拉已展开层。
 
-- 右侧工作区真正展开并显示“工作区首页”时，`useWorkspaceDirectoryBrowser` 才请求根层：
-  `GET /api/agent/workspace/files/tree?sessionId=...&maxDepth=1&includeDirectories=true&limit=500`。
-  背景保活实例和已收起的工作区不请求文件目录。
-- 用户展开某个文件夹时才请求该文件夹这一层（带 `path=<relativePath>`），命中缓存后
-  折叠再展也不重复请求；切换会话清空该会话的目录缓存。
-- 后端 `WorkspaceProvider.list(..., includeDirectories)` / `LocalFsWorkspaceProvider` 在
-  `includeDirectories=true` 时返回当前遍历层的目录和文件：目录条目 `directory=true`、
-  `size=0`、`contentType=null`，`relativePath` 相对工作区根；继续跳过 `IGNORED_DIRS`
-  与 symlink。默认 `includeDirectories=false` 保持只返回文件的旧语义。
-- `WorkspaceFileTree` 复用原有行样式、图标和本地“显示更多”分页，增加目录加载态、
-  错误重试、空文件夹和 `truncated` 提示；`WorkspaceHomePanel` 与 `TaskFileSidebar`
-  接入同一个目录浏览器，任务产物清单仍作为独立兜底来源，不互相覆盖。
-- 工具卡/文件卡路径解析改为 `resolveWorkspaceFileByPathWithStat`：先查内存命中，未命中
-  按精确 homePath 调用 `files/stat`，有界重试后仍失败由调用方走缺失提示，不再刷新整树。
+- 右侧工作区真正展开时 `useWorkspaceDirectoryBrowser` 才请求根层
+  `GET /api/agent/workspace/files/list?sessionId=...&limit=500`；
+  背景保活实例和已收起的工作区不请求。展开文件夹才请求该层，
+  命中缓存后折叠再展不重复请求；切会话复用缓存层并带
+  `knownVersion` 校验（未变 304）。
+- 目录行显示可见子项数（`childCount`），空目录不显示展开箭头；
+  黑名单子项不展示也不计入子项数。本层截断时显示已显示项数与
+  「加载更多」（cursor 分页）。
+- `files/tree` 仍保留给完整清单/显式能力（`includeDirectories`
+  语义不变），面板不再用它拉层。
 
 ## 模块边界
 
 - `domain/.../runtime/tool/workspace/`：路径、读写、搜索、编辑。
 - `domain/.../runtime/artifact/`：产物登记与上传。
 - `domain/.../tool/workspace/WorkspaceProvider.java`：统一工作区端口
-  （list / stat / open / writeArchive / watch / subscribe / unwatch + capabilities）。
+  （list / stat / open / writeArchive；watch 面已删，变化感知走探针）。
 - `domain/.../tool/workspace/WorkspaceRef.java`、`WorkspaceContext.java`：
   会话工作区身份与 provider 解析，不暴露宿主机路径。
-- `domain/.../tool/workspace/WorkspaceChangeEvent.java`、`WorkspaceContent.java`：
-  统一变更事件和内容三态。
+- `domain/.../tool/workspace/WorkspaceContent.java`：内容三态。
 - `infrastructure/.../workspace/LocalFsWorkspaceProvider.java`：本地磁盘实现，
-  内部组合包内 `LocalFsWorkspaceStore` 与 `WatchService` 监听。
+  内部组合包内 `LocalFsWorkspaceStore`。
 - `case/.../agent/file/WorkspaceProviderRegistry.java`：按 `providerId` 选择实现。
-- `case/.../agent/file/WorkspaceWatchRegistry.java`：逻辑订阅去重与物理监听引用计数。
 - `case/.../agent/file/WorkspaceFileApplicationService.java`：会话授权 + 把存储事实
   映射成带内容 URL 的响应。
-- `case/.../agent/file/WorkspaceFileWatchApplicationService.java`：watcher 注册编排、
-  会话授权、`WorkspaceRef` 解析、按观察会话路由通知和资源回收。
 - `trigger/.../AgentFileController.java`、`AgentWorkspaceController.java`：文件接口。
-- `trigger/.../AgentWorkspaceWatchController.java`：watcher 注册/释放接口。
 - `ui/src/components/ActionPanel/`、`ui/src/components/ActionView/`：预览渲染与标签模型。
 - `ui/src/lib/filePreview/`、`office/`、`pdf/`、`pptx/`：具体文件预览实现。
 
 ## 主调用链
 
-1. Agent 工具、外部编辑器或终端写入 workspace 文件。
-2. 文件系统 watcher 观察到变化，按已注册的目录生成 `workspace.watch` notice。
-3. notice 走 canonical `/rows/stream` 送达该会话；不进入时间线、不落库。
-4. 目录浏览器防抖刷新受影响目录；文件预览防抖后 `stat` 并读取真实内容。
+1. Agent 工具（主/子/其他会话）写入 Home，Python 变更日志推进 `homeVersion`。
+2. 面板开着时前端每 4 秒探 `home-version`，未变 304 不重拉。
+3. 版本变化只重拉根层 + 已展开层；文件预览探针变化后重载内容。
 5. 文件标签以 `relativePath` 为身份；workspace catalog 的版本化 URL 优先，工具卡快照 URL 只做兜底。
 6. 刷新后从 session / replay 数据恢复 artifact 引用；打开文件时先对账版本，再决定命中缓存还是重载。
 
@@ -215,11 +199,10 @@ catalog，也不改变 tab 身份。
 
 - 所有路径必须落在授权 workspace root。
 - 子 Agent 文件产物要保留根 session 归属，不能丢失 lineage。
-- 文件树和预览的新鲜度只由 watcher 驱动；Agent 文件事件不得再作为文件树/预览的失效源。
-- `workspace.watch` 不带 eventSeq，不进入时间线回放；观察流断开期间不补发，
-  前端重连后通过重新注册 watcher 并刷新目录自行收敛。
-- watcher 注册必须按观察会话（根会话或子会话视图）路由，根/子各自注册、各自释放。
-- 最后一个会话观察 sink 关闭时释放该会话的全部 watcher，避免句柄泄漏。
+- 文件树和预览的新鲜度只由 `homeVersion` 拉取探针驱动；Agent 文件事件
+  不得作为文件树/预览的失效源，也不存在 watcher 实时链。
+- 面板只拉展开层：未展开目录不请求，探针变化不重拉未展开层；
+  未变必须 304 复用缓存层。
 - 文件身份是 `relativePath`，不是某一次 artifact 的 URL；同路径的工具卡和文件树必须收敛到同一个 tab。
 - 有 `v` 且版本匹配的内容 URL 才允许 immutable；无版本或旧版本 URL 必须 no-cache。
 - 带 `rev` 的内容 URL 必须 no-cache 且跳过 304。
@@ -252,9 +235,7 @@ catalog，也不改变 tab 身份。
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/service/execute/support/PrepareAgentContextAssembly.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspacePaths.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceProvider.java`
-  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceChangeEvent.java`
   - `Cute-agent-infrastructure/src/main/java/org/wwz/ai/infrastructure/workspace/LocalFsWorkspaceProvider.java`
-  - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/file/WorkspaceWatchRegistry.java`
   - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceController.java`
   - `ui/src/components/ActionView/useWorkspaceDirectoryBrowser.ts`
   - `ui/src/components/ActionView/WorkspaceFileTree.tsx`

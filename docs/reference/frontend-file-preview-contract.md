@@ -44,13 +44,11 @@ superseded_by:
   - `ui/src/components/ActionView/useWorkspaceDirectoryBrowser.ts`
   - `ui/src/components/ActionView/WorkspaceFileTree.tsx`
   - `ui/src/services/agentWorkspace.ts`
-  - `ui/src/conversation/data/workspaceFileWatch.ts`
   - `ui/src/pages/Home/useSessionWorkspaceFiles.ts`
   - `ui/src/components/Dialogue/tools/toolPreviewSource.ts`
   - `ui/src/components/ChatView/index.tsx`（文件 chip 打开入口）
   - `ui/src/pages/Home/index.tsx`（会话快照与目录浏览器接线）
-  - `ui/src/components/ActionView/useWorkspaceFileTreeWatchers.ts`
-  - `ui/src/components/ActionView/useWorkspaceFilePreviewWatch.ts`
+  - `ui/src/components/ActionView/useWorkspaceFilePreviewProbe.ts`
 - 保护测试：
   - `ui/src/components/ActionPanel/fileContentRender.test.ts`
   - `ui/src/components/ActionPanel/tableFileSize.test.ts`
@@ -66,45 +64,30 @@ superseded_by:
   - `ui/src/services/agentWorkspace.test.ts`
   - `ui/src/pages/Home/useSessionWorkspaceFiles.test.tsx`
   - `ui/src/components/Dialogue/tools/toolPreviewSource.test.ts`
-  - `ui/src/conversation/data/workspaceFileWatch.test.ts`
-  - `ui/src/components/ActionView/useWorkspaceFilePreviewWatch.test.tsx`
+  - `ui/src/components/ActionView/useWorkspaceFilePreviewProbe.test.tsx`
 
-## 工作区文件实时同步与首开兜底
+## 工作区文件拉取同步与首开兜底（阶段5）
 
 左侧文件列表、工具卡文件 chip 和右侧文件 tab 必须指向同一份 workspace 文件事实，
-不能各自靠“本次会话的转发事件”猜。文件树和预览的实时性以文件系统 watcher 为唯一
-失效源，不再消费 `workspace_file` / `workspace.changed`。
+不能各自靠“本次会话的转发事件”猜。文件树和预览的新鲜度以 `homeVersion`
+拉取探针为唯一失效源，实时 watcher 链（`workspace.watch`）已删除。
 
-- 目录浏览器打开后，为工作区根目录和每个已展开目录调用
-  `POST /api/agent/workspace/watch`；目录折叠或组件卸载时调用
-  `DELETE /api/agent/workspace/watch/{watchId}`。切换会话会先释放旧会话的全部监听。
-- 后端 watcher 变化通过 canonical `/rows/stream` 的 `workspace.watch` notice 送达，
-  不新增 SSE 连接，也不进入时间线。`workspaceFileWatch.readWorkspaceWatchNotice`
-  负责解析和路径归一化。
-- notice 里的 `changeKind` 取 `CREATED / MODIFIED / DELETED / RENAMED / INVALIDATED /
-  RESYNC`，并带 `provider`、`sequence`、`occurredAt`。`RESYNC` 表示需要整目录重拉；
-  目录级失效可以不带 `changedPath`，前端不能把缺失 `changedPath` 当成“无关变化”。
-- 后端注册表按 `providerId + rootSessionId + 目录 + recursive` 去重；多个标签页或
-  多个子会话看同一目录只占一份物理监听，前端行为不变。
-- 目录刷新按 300ms 防抖、并发 2 执行；一次涉及目录超过 50 个时回退为刷新根目录和
-  当前已展开目录，避免一次大批量写入产生请求风暴。`invalidated=true` 表示目录被删除，
-  前端裁剪该子树并重读父目录；watcher 刷新失败同样裁剪失效子树，手动刷新失败保留旧树。
-- 预览只监听文件所在目录（`recursive=false`），120ms 防抖后触发 `refreshActiveFile`。
-  重载先 `stat` 对账，版本变化或 watcher 判定失效时读取最新内容；文件不存在时进入
-  缺失态，并保留关闭/返回入口，不能继续展示旧内容。
+- 面板是懒加载树：只拉当前展开目录的一层子项
+  （`GET /api/agent/workspace/files/list`，目录带 `hasChildren`/`childCount`，
+  黑名单不展示，单层上限 500 + cursor 分页截断提示），展开才拉下一层，
+  未展开不请求；切会话复用已缓存层并带 `knownVersion` 校验，未变 304。
+- 面板开着时每 4 秒探 `home-version`，关面板/页面隐藏停探针；版本变化
+  只重拉已展开层，目录被删除时剪掉该层并重读父层，手动刷新失败保留旧树。
+  子 Agent/其他会话改文件靠汇总版本号感知，不靠任何 Agent 的流。
+- 预览打开时以版本探针感知变化（`useWorkspaceFilePreviewProbe`），版本
+  变化才重载；预览签名 URL 带版本，Python 端点 ETag + no-cache 防旧版。
+  文件不存在时进入缺失态并保留关闭/返回入口，不能继续展示旧内容。
 - 预览重载会给渲染 URL 追加一次性 `rev=<reloadGeneration>`。服务端对带 `rev` 的
   请求强制 `private, no-cache` 且不返回 304；`rev` 只影响本次渲染，不写回 catalog，
   tab 身份始终是 `relativePath`。
-- 会话快照只通过 `emitSessionSnapshot` 通知订阅方；前端不再伪造 `workspace.changed`。
-  `useSessionWorkspaceFiles` 只在调用方显式加载过完整清单缓存时才刷新，
-  常驻控制流重连不会擅自触发整树扫描。
-- 结论卡里的 `$$$` 文件段需要会话文件清单才能匹配成卡；首屏摘要不含工具行，
-  `useSessionFileTasks` 在清单尚未加载且路径匹配不全时，会显式调用一次
-  `ensureCurrentSessionWorkspaceFiles` 按需补拉，不依赖用户展开执行轨迹。
-- 右侧工作区目录按层加载：根层与每个展开的文件夹分别调用
-  `GET /api/agent/workspace/files/tree?path=...&maxDepth=1&includeDirectories=true`；
-  默认 `includeDirectories=false` 保持旧文件清单兼容。具体契约见
-  `docs/architecture/workspace-and-artifacts.md`。
+- `useSessionWorkspaceFiles` 只作工具卡/文件身份匹配目录按需拉取，
+  不再靠事件维护清单；结论卡 `$$$` 文件段匹配不全时显式补拉一次。
+
 - 文件 chip 打开时，`resolveWorkspaceFileByPathWithStat` 先查当前内存清单；未命中按
   精确路径调用 `files/stat`，不再为了一个路径刷新整棵树。默认只等一次；文件 chip
   入口使用 3 次、每次 180ms 的有界等待，避免“刚写完、列表还没刷新”被误报成
@@ -332,8 +315,7 @@ HTML 由 iframe 直接加载，浏览器按 HTML 自身地址解析 `<img>`、`<
 - Markdown 媒体扩展名与独立预览共用 `kinds.ts`，不得再写第二份集合。
 - Markdown 图片语法指向已知非图片类型时必须降级为文件卡，不能输出裂图。
 - HTML 子资源回退只在精确路径缺失时发生，且必须唯一命中。
-- 文件树/预览的新鲜度只由 watcher 驱动，Agent 文件事件不能成为文件失效源。
-- `workspace.watch` 只做失效提示，不携带文件内容，不进入时间线，也不补发。
+- 文件树/预览的新鲜度只由 `homeVersion` 拉取探针驱动，Agent 文件事件不能成为文件失效源。
 - 预览 `rev` 只能用于渲染 URL，不能改变 tab 身份或写回 catalog。
 
 ## 修改检查清单

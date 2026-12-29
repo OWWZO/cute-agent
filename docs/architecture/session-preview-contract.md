@@ -56,7 +56,8 @@ superseded_by:
 - 工作区文件以存储后端为事实源：`GET /api/agent/workspace/files/tree`
   和 `GET /api/agent/workspace/files/stat` 通过 `WorkspaceProvider` 端口读取；
   本地实现直接读根工作区，远端实现可替换，不按会话产物索引拼装。
-  `workspace.watch` 事件只作为“重新读取 tree/stat”的失效信号，不是文件真相。
+  面板一层走 `GET /api/agent/workspace/files/list`（Home list 语义），
+  新鲜度由 `homeVersion` 拉取探针驱动（未变 304），无 watcher 实时链。
 - 子会话与父会话共享根工作区：`WorkspaceService.resolveSessionWorkspaceRoot`
   沿 `parent_session_id` 上溯；因此主 Agent、子 Agent、后台 Agent 写出的文件
   会进入同一份文件树。
