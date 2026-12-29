@@ -16,9 +16,12 @@ class HomeError(Exception):
     status_code: int = 400
     error_code: str = "HOME_PATH_INVALID"
 
-    def __init__(self, message: str):
+    def __init__(self, message: str, details: dict | None = None):
         super().__init__(message)
         self.message = message
+        # 结构化附加信息（如冲突的 currentVersion/conflictPath），
+        # API 层原样放进错误响应的 details，Java 按字段判断。
+        self.details = details
 
 
 class HomePathError(HomeError):
@@ -84,3 +87,33 @@ class ReadableRoot:
     path: Path
     readonly: bool
     kind: str  # home | system_skill
+
+
+class HomeSemanticError(HomeError):
+    """工具语义错误：errorCode 原样保留 Java 工具错误码。
+
+    write/edit/glob/grep 的失败形态与 Java 工具一致（如
+    ``OLD_STRING_NOT_FOUND``、``grep_invalid_pattern``），子段 B
+    切 Java 工具时可直接透传给 Agent，不再翻译一层。
+    """
+
+    def __init__(
+        self,
+        error_code: str,
+        message: str,
+        *,
+        status_code: int = 400,
+        details: dict | None = None,
+    ):
+        super().__init__(message, details)
+        self.error_code = error_code
+        self.status_code = status_code
+
+
+class HomeConflictError(HomeSemanticError):
+    """if-match 版本冲突（CAS）：409，details 带当前 version/hash。"""
+
+    def __init__(self, message: str, details: dict | None = None):
+        super().__init__(
+            "HOME_VERSION_CONFLICT", message, status_code=409, details=details
+        )
