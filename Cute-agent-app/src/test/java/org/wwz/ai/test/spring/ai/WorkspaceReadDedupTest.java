@@ -78,6 +78,20 @@ public class WorkspaceReadDedupTest {
     }
 
     @Test
+    public void shouldRereadWhenSameMtimeSameSizeButContentChanged() throws Exception {
+        readTool.execute(Map.of("file_path", "demo.txt", "offset", 1, "limit", 20), agentContext);
+        java.nio.file.attribute.FileTime mtime = Files.getLastModifiedTime(targetFile);
+        // 同 size 改内容并把 mtime 拨回：只比 mtime+size 会误报 unchanged。
+        Files.writeString(targetFile, "omega\nzeta\n", StandardCharsets.UTF_8);
+        Files.setLastModifiedTime(targetFile, mtime);
+
+        ToolResultPayload second = (ToolResultPayload) readTool.execute(
+                Map.of("file_path", "demo.txt", "offset", 1, "limit", 20), agentContext);
+        Assert.assertEquals("text", ((Map<?, ?>) second.getLlmData()).get("type"));
+        Assert.assertTrue(String.valueOf(second.getLlmData()).contains("omega"));
+    }
+
+    @Test
     public void shouldRereadWhenRangeDiffers() {
         readTool.execute(Map.of("file_path", "demo.txt", "offset", 1, "limit", 1), agentContext);
         String second = String.valueOf(readTool.execute(

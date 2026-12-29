@@ -36,6 +36,9 @@ public class WorkspaceFileReadState {
     /** 文件全文（或读取范围 normalized LF 文本）SHA-256。 */
     String contentHash;
 
+    /** 文件原始字节 SHA-256（Python stat hash 同口径）；已读判定比 hash 用。 */
+    String fileHash;
+
     boolean partialView;
 
     boolean truncatedByTokenCap;

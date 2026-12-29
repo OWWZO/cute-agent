@@ -181,7 +181,7 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
                                              Long offset, Long limit, String selectedContent,
                                              int totalLines, int numLines, long bytesRead) {
         return finishTextRead(context, agentPath, homePath, absolutePath, mtimeMs, sizeBytes,
-                offset, limit, selectedContent, totalLines, numLines, bytesRead, null);
+                offset, limit, selectedContent, totalLines, numLines, bytesRead, null, null);
     }
 
     private ToolResultPayload finishTextRead(AgentContext context, String agentPath,
@@ -189,7 +189,7 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
                                              String absolutePath, long mtimeMs, long sizeBytes,
                                              Long offset, Long limit, String selectedContent,
                                              int totalLines, int numLines, long bytesRead,
-                                             Long fileVersion) {
+                                             Long fileVersion, String fileHash) {
         long outputStartLine = offset == null ? 1L : offset;
         boolean normalizedEmpty = selectedContent.isEmpty() && numLines == 0
                 && outputStartLine == 1 && totalLines == 0;
@@ -258,6 +258,7 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
                     .revisionId(WorkspaceReadFreshness.revisionId(mtimeMs, sizeBytes))
                     .fileVersion(fileVersion)
                     .contentHash(outputHash)
+                    .fileHash(fileHash)
                     .partialView(truncatedByTokenCap)
                     .truncatedByTokenCap(truncatedByTokenCap)
                     .sourceTool("Read")
@@ -360,7 +361,7 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
         if (context != null) {
             WorkspaceFileReadState cached = context.getWorkspaceFileReadState(
                     absolutePath, cacheOffset, limit);
-            if (cached != null && isCachedReadFresh(cached, mtimeMs, sizeBytes)) {
+            if (cached != null && isCachedReadFresh(cached, mtimeMs, sizeBytes, stat.hash())) {
                 Map<String, Object> unchanged = new LinkedHashMap<>();
                 unchanged.put("type", "file_unchanged");
                 unchanged.put("filePath", agentPath);
@@ -397,7 +398,8 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
             return finishTextRead(context, agentPath, logicalHomePath(stat.path()),
                     absolutePath, mtimeMs, sizeBytes,
                     offset, limit, String.join("\n", selected),
-                    lines.size(), selected.size(), bytes.length, stat.version());
+                    lines.size(), selected.size(), bytes.length, stat.version(),
+                    WorkspaceReadStateStore.sha256Hex(bytes));
         }
         // 大文件行模式：Python 侧切片，只回选中行；编码语义阶段2在 Python 对齐。
         int offsetLine = offset == null || offset <= 1 ? 1
@@ -415,7 +417,8 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
         long bytesRead = read.bytesRead() == null ? 0L : read.bytesRead();
         return finishTextRead(context, agentPath, logicalHomePath(stat.path()),
                 absolutePath, mtimeMs, sizeBytes,
-                offset, limit, content, totalLines, numLines, bytesRead, stat.version());
+                offset, limit, content, totalLines, numLines, bytesRead, stat.version(),
+                    stat.hash());
     }
 
     /** Python Home read 单次 limitBytes 上限（MAX_LIMIT_BYTES）。 */
@@ -620,9 +623,19 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
         }
     }
 
-    private boolean isCachedReadFresh(WorkspaceFileReadState entry, long mtimeMs, long sizeBytes) {
+    /**
+     * 已读判定比 hash：stat 带 hash 时以原始字节 hash 为准，
+     * 同 mtime 同 size 改内容不误报 unchanged；stat 无 hash
+     * （未索引/旧替身）才退回 mtime+size。
+     */
+    private boolean isCachedReadFresh(WorkspaceFileReadState entry, long mtimeMs,
+                                      long sizeBytes, String statHash) {
         if (entry.isPartialView()) {
             return false;
+        }
+        if (statHash != null && !statHash.isBlank()) {
+            return statHash.equals(entry.getFileHash())
+                    && entry.getSizeBytes() == sizeBytes;
         }
         return (long) Math.floor(entry.getMtimeMs()) == (long) Math.floor(mtimeMs)
                 && entry.getSizeBytes() == sizeBytes;

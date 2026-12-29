@@ -162,7 +162,8 @@ public final class FsHomeClient implements HomeFileClient {
                     Files.isDirectory(target),
                     exists && !Files.isDirectory(target) ? Files.size(target) : null,
                     exists ? Files.getLastModifiedTime(target).toMillis() : null,
-                    null, versionOf(logical, target), false, homeVersion.get());
+                    exists && !Files.isDirectory(target) ? sha256Hex(target) : null,
+                    versionOf(logical, target), false, homeVersion.get());
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
@@ -443,5 +444,15 @@ public final class FsHomeClient implements HomeFileClient {
                 content ? List.of() : filenames, entries, null,
                 content ? entries.size() : null, entries.size(), false,
                 null, null, "fallback", homeVersion.get());
+    }
+
+    private static String sha256Hex(Path file) {
+        try {
+            return java.util.HexFormat.of().formatHex(
+                    java.security.MessageDigest.getInstance("SHA-256")
+                            .digest(Files.readAllBytes(file)));
+        } catch (Exception e) {
+            return null;
+        }
     }
 }

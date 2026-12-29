@@ -97,6 +97,7 @@ final class WorkspaceReadFreshness {
                 .revisionId(revisionId(mtimeMs, sizeBytes))
                 .fileVersion(fileVersion)
                 .contentHash(WorkspaceReadStateStore.sha256Hex(content))
+                .fileHash(WorkspaceReadStateStore.sha256Hex(content))
                 .partialView(false)
                 .truncatedByTokenCap(false)
                 .sourceTool(sourceTool)

@@ -89,7 +89,7 @@ public class WorkspaceReadStateStore {
                         .offset(pe.offset).limit(pe.limit)
                         .mtimeMs(pe.mtimeMs).sizeBytes(pe.sizeBytes)
                         .revisionId(pe.revisionId).fileVersion(pe.fileVersion)
-                        .contentHash(pe.contentHash)
+                        .contentHash(pe.contentHash).fileHash(pe.fileHash)
                         .partialView(pe.partialView)
                         .truncatedByTokenCap(pe.truncatedByTokenCap)
                         .sourceTool(StringUtils.defaultIfBlank(pe.sourceTool, "Read"))
@@ -151,6 +151,7 @@ public class WorkspaceReadStateStore {
                 persisted.revisionId = state.getRevisionId();
                 persisted.fileVersion = state.getFileVersion();
                 persisted.contentHash = state.getContentHash();
+                persisted.fileHash = state.getFileHash();
                 persisted.partialView = state.isPartialView();
                 persisted.truncatedByTokenCap = state.isTruncatedByTokenCap();
                 persisted.sourceTool = state.getSourceTool();
@@ -169,6 +170,17 @@ public class WorkspaceReadStateStore {
         } catch (Exception e) {
             log.warn("{} persist workspace read-state failed",
                     agentContext.getRequestId(), e);
+        }
+    }
+
+    public static String sha256Hex(byte[] bytes) {
+        try {
+            java.security.MessageDigest digest =
+                    java.security.MessageDigest.getInstance("SHA-256");
+            return java.util.HexFormat.of().formatHex(
+                    digest.digest(bytes == null ? new byte[0] : bytes));
+        } catch (Exception e) {
+            return "";
         }
     }
 
@@ -194,6 +206,7 @@ public class WorkspaceReadStateStore {
         public String revisionId;
         public Long fileVersion;
         public String contentHash;
+        public String fileHash;
         public boolean partialView;
         public boolean truncatedByTokenCap;
         public String sourceTool;
