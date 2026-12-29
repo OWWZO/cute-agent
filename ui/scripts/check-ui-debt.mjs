@@ -9,10 +9,8 @@
  *   - transitionAll：transition-all（已清零，防新增）
  *   - backdropBlur：backdrop-blur 毛玻璃（浮层材质例外在内，防扩散到卡片）
  *   - rounded3xl：rounded-3xl，圆角阶梯 dialog24/卡片20/菜单16/
- *     输入12/chip8 之外，串档使用。例外登记（2026-12-24 王批准）：
- *     Hotspot 阅读站（pages/Hotspot/Public/）是阅读型页面，
- *     超大卡片/整页容器用大圆角，登记为正式例外不计数；
- *     例外外新增仍计数。
+ *     输入12/chip8 之外，串档使用。Hotspot 已纳入统一门禁，
+ *     无例外（ROUNDED_3XL_EXEMPT_PREFIXES = []），新增即计数。
  *   - halfSpacing：p-3.5 / gap-1.5 等半档间距。不查绝对存量
  *     （2026-12-24 王批准改查增量：半档是 Tailwind 正常刻度，
  *     绝对计数惩罚项目长大）；只查本次变更相对基线 ref 的净增量，
@@ -60,8 +58,8 @@ const SKIP_PATH = [
  *     焦点环改走 --focus-ring token，低于旧基线 62）
  *   - backdropBlur 14→12（删 backdrop-blur-none 与 /98 底色上
  *     无意义的 blur，回到旧基线 12）
- *   - rounded3xl 12→2（Hotspot 阅读站 10 处登记例外，
- *     例外外存量 2 回到旧基线 2）
+ *   - rounded3xl 12→2（Hotspot 已纳入统一门禁无例外，
+ *     存量 2 回到旧基线 2）
  *   - arbitraryRoundedOffLadder 5→0（2026-12-28 圆角复验：card 头图
  *     18→20、侧栏 Glide 7→8、hotspot sheet 22→24 全部回阶梯，
  *     基线清零；计数同时扩到 rounded-t-[Npx] 单边变体防再藏）
