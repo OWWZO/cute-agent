@@ -37,6 +37,7 @@ import org.wwz.ai.domain.agent.ledger.model.WorkingMemoryConversationRow;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolOutputNames;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolStructuredOutput;
 import org.wwz.ai.domain.agent.ledger.ExecutionLedgerQueryService;
+import org.wwz.ai.domain.agent.ledger.replay.ArtifactRelativePath;
 import org.wwz.ai.domain.agent.ledger.tooloutput.ToolOutputReader;
 import org.wwz.ai.domain.agent.runtime.llm.ContextUsagePayload;
 import org.wwz.ai.domain.agent.runtime.llm.LLMSettings;
@@ -149,8 +150,29 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
         int normalizedLimit = limit <= 0
                 ? MAX_SESSION_ARTIFACTS
                 : Math.min(limit, MAX_SESSION_ARTIFACTS);
-        return toArtifactViews(executionLedgerReadRepository.queryArtifactsBySessionId(
-                sessionId, normalizedLimit));
+        return dedupeSessionArtifacts(toArtifactViews(
+                executionLedgerReadRepository.queryArtifactsBySessionId(
+                        sessionId, normalizedLimit)));
+    }
+
+    /**
+     * 会话文件集按 homePath（relativePath）去重保留最新一条：
+     * 同一文件 write 后 edit 各登记一条账本产物（预览票不同），
+     * 账本保留逐工具历史供回放，但会话文件列表是当前文件集，
+     * 同路径只应出现一条且为最新登记。入参按 create_time/id
+     * 升序，后到覆盖先到并移到末尾保持最新时序。
+     */
+    private List<ArtifactView> dedupeSessionArtifacts(List<ArtifactView> artifacts) {
+        Map<String, ArtifactView> byPath = new LinkedHashMap<>();
+        int anonymous = 0;
+        for (ArtifactView artifact : artifacts) {
+            String path = ArtifactRelativePath.resolve(artifact);
+            String key = StringUtils.isBlank(path)
+                    ? "\0anonymous-" + (anonymous++) : path;
+            byPath.remove(key);
+            byPath.put(key, artifact);
+        }
+        return new ArrayList<>(byPath.values());
     }
 
     @Override

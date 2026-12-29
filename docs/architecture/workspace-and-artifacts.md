@@ -209,6 +209,7 @@ catalog，也不改变 tab 身份。
 - 面板只拉展开层：未展开目录不请求，探针变化不重拉未展开层；
   未变必须 304 复用缓存层。
 - 文件身份是 `relativePath`，不是某一次 artifact 的 URL；同路径的工具卡和文件树必须收敛到同一个 tab。
+- 会话文件集（`querySessionArtifacts`，含 `GET /sessions/{sessionId}/files` 与 bootstrap）按 `relativePath`（homePath）去重保留最新登记：同一文件 write 后 edit 各登记一条账本产物（预览票不同），账本保留逐工具历史供回放，文件列表同路径恰一条。
 - 有 `v` 且版本匹配的内容 URL 才允许 immutable；无版本或旧版本 URL 必须 no-cache。
 - 带 `rev` 的内容 URL 必须 no-cache 且跳过 304。
 - `/files` 是后台对齐读取，失败不弹全局 toast；草稿会话（只有前端 sessionId）不建控制流。

@@ -646,6 +646,50 @@ public class ExecutionLedgerQueryServiceTest {
     }
 
     @Test
+    public void shouldDedupeSessionArtifactsByRelativePathKeepingLatest() {
+        ExecutionLedgerFixtureFactory.LedgerTestContext ctx = ExecutionLedgerFixtureFactory.newLedgerTestContext();
+        seedRun(ctx, "req-dedupe-001", "session-dedupe-001", "user-dedupe-001", "workspace_write", 1, "seed.md");
+        Long runId = ctx.store.runs.values().stream()
+                .filter(run -> "session-dedupe-001".equals(run.getSessionId()))
+                .findFirst().orElseThrow().getId();
+        // 同一文件 write 后 edit 各登记一条：relativePath 相同、预览票不同。
+        ctx.recorder.recordArtifacts(List.of(
+                ArtifactRecordCommand.builder()
+                        .runId(runId).requestId("req-dedupe-001")
+                        .artifactRole(ExecutionLedgerConstants.ARTIFACT_ROLE_OUTPUT)
+                        .visibility(ExecutionLedgerConstants.VISIBILITY_VISIBLE)
+                        .sourceType(ExecutionLedgerConstants.SOURCE_TYPE_TOOL_OUTPUT)
+                        .toolCallId("call-write")
+                        .sourceName("workspace_write").fileName("report.md")
+                        .storageKey("workspace/report.md")
+                        .previewUrl("/content?path=workspace/report.md&ticket=old")
+                        .downloadUrl("/content?path=workspace/report.md&ticket=old")
+                        .fileSize(10L)
+                        .metadataJson("{\"relativePath\":\"workspace/report.md\"}")
+                        .build(),
+                ArtifactRecordCommand.builder()
+                        .runId(runId).requestId("req-dedupe-001")
+                        .artifactRole(ExecutionLedgerConstants.ARTIFACT_ROLE_OUTPUT)
+                        .visibility(ExecutionLedgerConstants.VISIBILITY_VISIBLE)
+                        .sourceType(ExecutionLedgerConstants.SOURCE_TYPE_TOOL_OUTPUT)
+                        .toolCallId("call-edit")
+                        .sourceName("workspace_edit").fileName("report.md")
+                        .storageKey("workspace/report.md")
+                        .previewUrl("/content?path=workspace/report.md&ticket=new")
+                        .downloadUrl("/content?path=workspace/report.md&ticket=new")
+                        .fileSize(20L)
+                        .metadataJson("{\"relativePath\":\"workspace/report.md\"}")
+                        .build()));
+
+        List<ArtifactView> reports = ctx.queryService.querySessionArtifacts("session-dedupe-001")
+                .stream().filter(a -> "report.md".equals(a.getFileName())).toList();
+
+        Assert.assertEquals(1, reports.size());
+        Assert.assertTrue(reports.get(0).getPreviewUrl().contains("ticket=new"));
+        Assert.assertEquals(Long.valueOf(20L), reports.get(0).getFileSize());
+    }
+
+    @Test
     public void shouldExposeVisibleSubagentArtifactsThroughParentSessionLineage() {
         ExecutionLedgerFixtureFactory.LedgerTestContext ctx = ExecutionLedgerFixtureFactory.newLedgerTestContext();
         SubagentLedgerFixture fixture = seedSubagentArtifact(ctx, true);
