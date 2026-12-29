@@ -8,7 +8,6 @@ import org.wwz.ai.application.catalog.mcp.CatalogMcpCreateCommand;
 import org.wwz.ai.application.catalog.model.CatalogModelCreateCommand;
 import org.wwz.ai.application.catalog.skill.SkillCreateCommand;
 import org.wwz.ai.application.catalog.skill.SkillImportCommand;
-import org.wwz.ai.application.catalog.skill.SkillPackageCommand;
 import org.wwz.ai.application.catalog.subagent.CatalogSubAgentCreateCommand;
 
 import java.util.LinkedHashSet;
@@ -18,8 +17,6 @@ import java.util.Set;
 /** Catalog HTTP DTO 与应用命令的转换。 */
 @Component
 public class CatalogCommandMapper {
-
-    public static final int MAX_PACKAGE_BYTES = SkillPackageCommand.MAX_PACKAGE_BYTES;
 
     public CatalogModelCreateCommand toModelCreateCommand(CatalogModelCreateRequestDTO request) {
         if (request == null) {
@@ -77,10 +74,6 @@ public class CatalogCommandMapper {
 
     public SkillImportCommand toSkillImportCommand(String url) {
         return new SkillImportCommand(url);
-    }
-
-    public SkillPackageCommand toSkillPackageCommand(byte[] zipBytes, String originalFilename) {
-        return new SkillPackageCommand(zipBytes, originalFilename);
     }
 
     private static Set<String> toSet(List<String> values) {

@@ -48,25 +48,6 @@ public class SkillCatalogApplicationService {
                 .toList());
     }
 
-    public ApplicationResult<Map<String, Object>> previewSkillPackage(SkillPackageCommand command) {
-        try {
-            validateZip(command);
-            return ApplicationResult.success(skillPackagePort.previewZip(command.zipBytes()).data());
-        } catch (Exception e) {
-            return failure(e, "技能包解析失败");
-        }
-    }
-
-    public ApplicationResult<Map<String, Object>> uploadSkill(SkillPackageCommand command) {
-        try {
-            validateZip(command);
-            String filename = command.originalFilename() == null ? "skill.zip" : command.originalFilename();
-            return ApplicationResult.success(skillPackagePort.installZip(command.zipBytes(), filename, false).data());
-        } catch (Exception e) {
-            return failure(e, "技能包安装失败");
-        }
-    }
-
     public ApplicationResult<Map<String, Object>> createSkill(SkillCreateCommand command) {
         try {
             CatalogSkillPackageResult result = skillPackagePort.installFromMarkdown(
@@ -87,15 +68,6 @@ public class SkillCatalogApplicationService {
             return ApplicationResult.success(result.data());
         } catch (Exception e) {
             return failure(e, "技能导入失败");
-        }
-    }
-
-    private static void validateZip(SkillPackageCommand command) {
-        if (command == null || command.zipBytes() == null || command.zipBytes().length == 0) {
-            throw new IllegalArgumentException("技能包不能为空");
-        }
-        if (command.zipBytes().length > SkillPackageCommand.MAX_PACKAGE_BYTES) {
-            throw new IllegalArgumentException("技能包不能超过 32MB");
         }
     }
 
