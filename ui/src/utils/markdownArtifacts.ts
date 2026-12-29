@@ -1,12 +1,18 @@
 import { normalizeRelativePath } from "@/utils/taskArtifacts";
 import { resolveFilePreviewKind } from "@/lib/filePreview/kinds";
+import {
+  buildHomePreviewUrl,
+  isHomeRelativePath,
+} from "@/utils/homePreviewUrl";
 
 /**
  * 终答 Markdown 里的相对文件引用解析。
  *
- * Agent 只需写出文件名（如 `![](chart.png)` / `[报告](report.md)`），
- * 展示层用本轮产物表（artifactRefs / fileInfo）解析成真实 preview/download URL，
- * 禁止前端硬编码 FILE_SERVER_URL 前缀。
+ * Agent 只看得到 Home 相对路径，回复里输出相对路径即可
+ * （如 `![](workspace/your_files/chart.png)` 或裸写路径）：
+ * 已登记产物先按 homePath 精确命中清单 URL，未登记的 Home 相对
+ * 路径由前端截取、补预览 URL 前缀（homePreviewUrl 唯一定义处）
+ * 直接请求展示。404 由渲染层降级，不破图刷屏。
  */
 
 const ABSOLUTE_OR_SPECIAL_URL_PATTERN =
@@ -299,11 +305,12 @@ function resolveMarkdownArtifactHrefWithLookup(
     return resolveMarkdownUrlAgainstBase(raw, baseUrl);
   }
 
-  // 聊天终答没有 baseUrl：未命中清单不拼 content URL 猜地址。
-  // 引用是 homePath 身份时由渲染层 stat 换后端 previewUrl 后
-  // 注入清单再解析（collectUnresolvedMarkdownImageHomePaths）；
-  // sessionId 入参保留兼容，不再参与拼 URL。
-  void sessionId;
+  // 聊天终答没有 baseUrl：登记清单未命中时，Home 相对路径截取
+  // 补预览前缀直接请求（王的设计）；裸文件名/cwd 相对不是身份，
+  // 不截取。文件不存在时请求 404，渲染层降级为普通文本/链接。
+  if (sessionId && lookupName && isHomeRelativePath(lookupName)) {
+    return buildHomePreviewUrl(sessionId, lookupName);
+  }
   return raw;
 }
 
@@ -601,6 +608,43 @@ function rewriteBareWorkspaceFileRefs(
     .join("");
 }
 
+const BARE_HOME_PATH_PATTERN =
+  /(?<![\w./-])((?:workspace|memory|skills|\.cute)\/[^\s<>"'`()\[\]{}]+?\.[A-Za-z0-9]{1,10})(?![\w./-])/g;
+
+/**
+ * 正文裸写的 Home 相对路径截取补前缀：图片嵌图、其他文件变链接。
+ * 代码围栏由调用方分段排除，行内代码/已有链接/外链由 protected
+ * 分段排除；尾随中英文标点不吞进路径。
+ */
+function rewriteBareHomePathRefs(segment: string, sessionId: string) {
+  if (!sessionId) {
+    return segment;
+  }
+  return segment
+    .split(PROTECTED_MARKDOWN_SEGMENT_PATTERN)
+    .map((part) => {
+      if (
+        !part ||
+        part.startsWith("[") ||
+        part.startsWith("`") ||
+        part.startsWith("<") ||
+        /^https?:\/\//i.test(part)
+      ) {
+        return part;
+      }
+      BARE_HOME_PATH_PATTERN.lastIndex = 0;
+      return part.replace(BARE_HOME_PATH_PATTERN, (full, homePath: string) => {
+        const trimmed = homePath.replace(/[.,;:!?，。；：！？、]+$/, "");
+        if (!isHomeRelativePath(trimmed)) {
+          return full;
+        }
+        const url = buildHomePreviewUrl(sessionId, trimmed);
+        return embedBareWorkspaceRef(trimmed, url) + full.slice(trimmed.length);
+      });
+    })
+    .join("");
+}
+
 /**
  * 渲染前把相对文件引用替换为产物 URL。
  * 比仅改 img/a 组件更稳：浏览器默认会把 report.md 解析成当前页 origin，
@@ -639,7 +683,17 @@ export function rewriteMarkdownArtifactRefs(
     [...matcher.urlByNeedle.keys()].some((needle) =>
       source.includes(needle)
     );
-  if (!mayRewriteLinks && !mayRewriteBareImages && !mayRewriteBareRefs) {
+  const mayRewriteBareHomePaths =
+    rewriteBareRefs &&
+    Boolean(sessionId) &&
+    !hasBaseUrl &&
+    /(?:workspace|memory|skills|\.cute)\//.test(source);
+  if (
+    !mayRewriteLinks &&
+    !mayRewriteBareImages &&
+    !mayRewriteBareRefs &&
+    !mayRewriteBareHomePaths
+  ) {
     return source;
   }
 
@@ -673,9 +727,12 @@ export function rewriteMarkdownArtifactRefs(
         withMarkdownLinks && mayRewriteBareImages
           ? rewriteBareImageUrls(withMarkdownLinks)
           : withMarkdownLinks;
-      return mayRewriteBareRefs
+      const withBareRefs = mayRewriteBareRefs
         ? rewriteBareWorkspaceFileRefs(withLinks, matcher)
         : withLinks;
+      return mayRewriteBareHomePaths
+        ? rewriteBareHomePathRefs(withBareRefs, sessionId)
+        : withBareRefs;
     })
     .join("");
 }

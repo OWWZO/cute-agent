@@ -29,8 +29,21 @@ export const MarkdownImagePreview: CuteType.FC<{
   width?: number;
   height?: number;
 }> = ({ src, alt, width, height }) => {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  useEffect(() => {
+    setFailedSrc(null);
+  }, [src]);
   if (!src) {
     return null;
+  }
+  // 截取补前缀的相对路径可能不存在（404）：降级为普通链接文本，
+  // 不留破图。alt 是路径时原样展示，方便用户核对。
+  if (failedSrc === src) {
+    return (
+      <a href={src} target="_blank" rel="noreferrer">
+        {alt || src}
+      </a>
+    );
   }
   return (
     <span className="markdown-media-image-root">
@@ -40,6 +53,7 @@ export const MarkdownImagePreview: CuteType.FC<{
         width={width}
         height={height}
         className="markdown-media-image"
+        onError={() => setFailedSrc(src)}
       />
     </span>
   );

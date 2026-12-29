@@ -436,7 +436,7 @@ describe("markdownArtifacts", () => {
     expect(rewritten).not.toContain("[chart.png](");
   });
 
-  it("相对图片未命中清单时不拼 content URL，homePath 引用交 stat 收集", () => {
+  it("相对图片未命中清单时截取 Home 相对路径补预览前缀", () => {
     const files = [
       sampleFile(
         "old.png",
@@ -444,7 +444,7 @@ describe("markdownArtifacts", () => {
       ),
     ];
 
-    // 不再前端拼 /content?path= 猜地址，原样返回。
+    // 王的设计：截取相对路径补预览前缀直接请求。
     expect(
       resolveMarkdownArtifactHref(
         "workspace/output/cat_on_moon.jpg",
@@ -452,7 +452,9 @@ describe("markdownArtifacts", () => {
         undefined,
         "session-1"
       )
-    ).toBe("workspace/output/cat_on_moon.jpg");
+    ).toContain(
+      "/api/agent/workspace/session-1/content?path=workspace%2Foutput%2Fcat_on_moon.jpg"
+    );
     expect(
       rewriteMarkdownArtifactRefs(
         "![猫](workspace/output/cat_on_moon.jpg)",
@@ -460,7 +462,7 @@ describe("markdownArtifacts", () => {
         undefined,
         { sessionId: "session-1" }
       )
-    ).toBe("![猫](workspace/output/cat_on_moon.jpg)");
+    ).toContain("content?path=workspace%2Foutput%2Fcat_on_moon.jpg");
 
     // homePath 身份引用被收集，渲染层 stat 换 previewUrl 后注入清单。
     expect(
@@ -640,5 +642,62 @@ describe("IncrementalMarkdownArtifactRewriter", () => {
     expect(rewriter.rewrite(content, filesA)).toContain("a.md");
     expect(rewriter.rewrite(content, filesB)).toContain("b.md");
     expect(rewriter.lastRewrittenChars).toBe(content.length);
+  });
+
+  it("正文裸写 Home 相对路径截取补前缀，图片嵌图文件变链接", () => {
+    const rewritten = rewriteMarkdownArtifactRefs(
+      "图在 workspace/your_files/cat.png，报告见 workspace/reports/a.md。",
+      [],
+      undefined,
+      { sessionId: "session-1" }
+    );
+    expect(rewritten).toContain("![](");
+    expect(rewritten).toContain(
+      "content?path=workspace%2Fyour_files%2Fcat.png"
+    );
+    expect(rewritten).toContain(
+      "[workspace/reports/a.md]("
+    );
+    expect(rewritten).toContain("content?path=workspace%2Freports%2Fa.md");
+  });
+
+  it("代码块与行内代码里的相对路径不截取，外链不动", () => {
+    const code = "```\nworkspace/your_files/cat.png\n```";
+    expect(
+      rewriteMarkdownArtifactRefs(code, [], undefined, {
+        sessionId: "session-1",
+      })
+    ).toBe(code);
+    const inline = "`workspace/your_files/cat.png`";
+    expect(
+      rewriteMarkdownArtifactRefs(inline, [], undefined, {
+        sessionId: "session-1",
+      })
+    ).toBe(inline);
+    const external = "![外](https://example.com/workspace/cat.png)";
+    expect(
+      rewriteMarkdownArtifactRefs(external, [], undefined, {
+        sessionId: "session-1",
+      })
+    ).toBe(external);
+  });
+
+  it("无会话或非 Home 形态相对路径不补前缀", () => {
+    expect(
+      resolveMarkdownArtifactHref(
+        "workspace/your_files/cat.png",
+        [],
+        undefined,
+        undefined
+      )
+    ).toBe("workspace/your_files/cat.png");
+    expect(
+      resolveMarkdownArtifactHref(
+        "output/cat.png",
+        [],
+        undefined,
+        "session-1"
+      )
+    ).toBe("output/cat.png");
   });
 });

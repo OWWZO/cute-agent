@@ -28,6 +28,8 @@ interface ZoomableImageProps {
   className?: string;
   /** 点击放大时给用户的提示文案，undefined 表示不显示提示。 */
   maskText?: string;
+  /** 图片加载失败回调（如截取路径 404），调用方据此降级展示。 */
+  onError?: () => void;
 }
 
 /**
@@ -44,6 +46,7 @@ export function ZoomableImage({
   width,
   height,
   maskText = "点击放大",
+  onError,
 }: ZoomableImageProps) {
   const [open, setOpen] = useState(false);
   const thumbRef = useRef<HTMLButtonElement>(null);
@@ -77,7 +80,7 @@ export function ZoomableImage({
           width={width}
           height={height}
           onLoad={() => { markImageSrcLoaded(src); setLoadedSrc(src); }}
-          onError={() => { markImageSrcLoaded(src); setLoadedSrc(src); }}
+          onError={() => { markImageSrcLoaded(src); setLoadedSrc(src); onError?.(); }}
           style={{
             // 无宽高信息时加载前先占 4:3 占位，避免图片到位时整段对话跳动
             // 并干扰贴底滚动 / 虚拟列表测高；加载后恢复自然尺寸。
