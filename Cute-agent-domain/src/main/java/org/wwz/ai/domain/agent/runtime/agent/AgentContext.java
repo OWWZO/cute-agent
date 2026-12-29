@@ -1044,7 +1044,62 @@ public class AgentContext {
     public ToolArtifactBinding registerGeneratedArtifact(ToolArtifactSource source, File file) {
         // 工具产物登记到唯一 registry；前端可见列表由 ledger/toolCall 绑定派生，
         // 不再另维护会话级兼容文件列表。
-        return toolArtifactRegistry.registerGeneratedFile(source, file);
+        return toolArtifactRegistry.registerGeneratedFile(source,
+                withHomePreviewUrl(file));
+    }
+
+    /**
+     * Home 文件的预览 URL 单一真相：homePath 身份 + Java 签 preview 票的
+     * content 接口。工具返回的 legacy file_tool URL 票据 15 分钟过期且
+     * 路径口径与面板 catalog 不一致，登记时统一改写；非 Home 文件原样。
+     */
+    private File withHomePreviewUrl(File file) {
+        if (file == null || runtimeDependencies == null
+                || userId == null || userId.isBlank()) {
+            return file;
+        }
+        String homePath = file.getHomePath();
+        if (homePath == null || homePath.isBlank()) {
+            homePath = file.getRelativePath();
+        }
+        if (!isHomeRelativePath(homePath)) {
+            return file;
+        }
+        String ticket = runtimeDependencies.previewTicket(userId, homePath);
+        if (ticket == null || ticket.isBlank()) {
+            return file;
+        }
+        String previewUrl = "/api/agent/workspace/" + fileScopeId()
+                + "/content?path=" + java.net.URLEncoder.encode(
+                        homePath, java.nio.charset.StandardCharsets.UTF_8)
+                + "&ticket=" + java.net.URLEncoder.encode(
+                        ticket, java.nio.charset.StandardCharsets.UTF_8);
+        return File.builder()
+                .ossUrl(previewUrl)
+                .domainUrl(previewUrl)
+                .fileName(file.getFileName())
+                .fileSize(file.getFileSize())
+                .description(file.getDescription())
+                .originFileName(file.getOriginFileName() == null
+                        ? homePath : file.getOriginFileName())
+                .relativePath(homePath)
+                .originOssUrl(file.getOriginOssUrl())
+                .originDomainUrl(file.getOriginDomainUrl())
+                .isInternalFile(file.getIsInternalFile())
+                .homePath(homePath)
+                .build();
+    }
+
+    private static boolean isHomeRelativePath(String path) {
+        if (path == null || path.isBlank() || path.startsWith("/")
+                || path.contains("..")) {
+            return false;
+        }
+        return path.equals("MEMORY.md")
+                || path.startsWith("workspace/")
+                || path.startsWith("memory/")
+                || path.startsWith("skills/")
+                || path.startsWith(".cute/");
     }
 
     public List<ToolArtifactBinding> getArtifactBindingsByToolCallId(String toolCallId) {
