@@ -212,6 +212,44 @@ public class GraalJsCodeModeExecutorTest {
     }
 
     @Test
+    public void writeTextAndWriteManyOverOneMiBLandInFull() throws Exception {
+        // 回归：JS->Java 字符串转换曾静默截到 1MiB，writeText/writeMany
+        // 写 2MiB/17MiB 只落 1048576B 且 ok:true。落盘字节数与尾字节必须完整。
+        CodeModeResult result = run("""
+                async function main({ workspace }) {
+                  const two = "x".repeat(2 * 1024 * 1024 - 1) + "y";
+                  const many = await workspace.writeMany({ files: [
+                    { path: "outputs/two.bin", content: two }
+                  ] });
+                  const big = "x".repeat(17 * 1024 * 1024 - 1) + "z";
+                  const written = await workspace.writeText({
+                    path: "outputs/big.bin", content: big
+                  });
+                  return { manyBytes: many.files[0].bytes, bigBytes: written.bytes };
+                }
+                """);
+        Assert.assertTrue(String.valueOf(result.getErrorMessage()), result.isSuccess());
+        Map<?, ?> value = (Map<?, ?>) result.getResult();
+        Assert.assertEquals(2L * 1024 * 1024,
+                ((Number) value.get("manyBytes")).longValue());
+        Assert.assertEquals(17L * 1024 * 1024,
+                ((Number) value.get("bigBytes")).longValue());
+        byte[] two = Files.readAllBytes(workspace.resolve("outputs/two.bin"));
+        Assert.assertEquals(2 * 1024 * 1024, two.length);
+        Assert.assertEquals((byte) 'y', two[two.length - 1]);
+        byte[] big = Files.readAllBytes(workspace.resolve("outputs/big.bin"));
+        Assert.assertEquals(17 * 1024 * 1024, big.length);
+        Assert.assertEquals((byte) 'z', big[big.length - 1]);
+        String sha = java.util.HexFormat.of().formatHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(big));
+        byte[] expected = new byte[17 * 1024 * 1024];
+        java.util.Arrays.fill(expected, (byte) 'x');
+        expected[expected.length - 1] = (byte) 'z';
+        Assert.assertEquals(java.util.HexFormat.of().formatHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(expected)), sha);
+    }
+
+    @Test
     public void mergesTwoCsvFilesInsideJavaScript() {
         writeRaw("input/first.csv", "name,price\r\nA,1\r\n");
         writeRaw("input/second.csv", "name,price,extra\r\nB,2,x\r\n");

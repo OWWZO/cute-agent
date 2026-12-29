@@ -2,6 +2,7 @@ package org.wwz.ai.test.domain;
 
 import org.junit.Assert;
 import org.junit.Test;
+import org.wwz.ai.domain.agent.runtime.tool.codemode.CodeModeFailure;
 import org.wwz.ai.domain.agent.runtime.tool.ToolObservationFormatter;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolNameAliases;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadTool;
@@ -899,6 +900,28 @@ public class ToolObservationFormatterTest {
 
         Assert.assertTrue(projected.contains("internal failures (1)"));
         Assert.assertTrue(projected.contains("browser --session xhs tab list: opencli_execution_failed"));
+    }
+
+    @Test
+    public void codeModeFlushConflictPojoFailuresReachModel() {
+        // 回归：CodeModeTool 把 failures 放成 CodeModeFailure POJO 列表，
+        // 投影器只认 Map 时逐项明细被吞，模型只看到空列表头。
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("ok", Boolean.TRUE);
+        data.put("failed_calls", 1);
+        data.put("failures", List.of(CodeModeFailure.builder()
+                .capability("workspace.flush")
+                .args("workspace/a.txt")
+                .error("CODE_MODE_FILE_CONFLICT 文件在执行期间被外部修改，"
+                        + "未覆盖: workspace/a.txt（baseVersion=1, currentVersion=2），请重读后重试")
+                .build()));
+        data.put("result", Map.of("done", Boolean.TRUE));
+
+        String projected = ToolObservationFormatter.format("code_mode", data);
+
+        Assert.assertTrue(projected, projected.contains("workspace.flush"));
+        Assert.assertTrue(projected, projected.contains("workspace/a.txt"));
+        Assert.assertTrue(projected, projected.contains("CODE_MODE_FILE_CONFLICT"));
     }
 
     @Test

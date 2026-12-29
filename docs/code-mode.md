@@ -85,6 +85,9 @@ cute:
 | `workspace.allowed-script-prefixes` | `workspaceFile` 允许的目录前缀 |
 
 超限一律返回结构化错误，不静默截断。
+JS→Java 字符串转换上限为 64Mi 字符，覆盖默认 `max-write-bytes` 32MiB
+的文本与 `writeBytes` Base64；超过时报 `CODE_MODE_OUTPUT_TOO_LARGE`
+并写明实际长度，`writeText` / `writeMany` 不会只落前 1MiB 还报成功。
 
 ### 堆水位熔断与进程级冷却（运行时）
 
@@ -175,6 +178,8 @@ CODE_MODE_RUNTIME_ERROR            脚本运行期异常
 - 外层 `ok` 只看脚本本身：语法错、脚本抛异常、超时、预算耗尽 → `ok=false`，工具卡红。
 - `browser.command` / `host.exec` 返回 `ok:false` 时不抛异常、不改变外层状态，脚本照常往下跑。
 - 失败的 argv 和错误进入 `failures`；模型 observation 最多回放 5 条，完整列表留在 `tool_result`。
+- flush 逐项冲突同样进入 `failures`（capability `workspace.flush`，args 为路径，
+  error 含 `CODE_MODE_FILE_CONFLICT` 与 base/current version），模型 observation 逐项可见。
 - 脚本希望“必须成功的命令失败就中止”，自己检查 `!r.ok` 后 `throw`；工具不强制中止。
 - 不存在 `allowFailure` 参数：单条失败本来就不改状态，这个开关只会误导。
 

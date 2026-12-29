@@ -1754,7 +1754,11 @@ public final class ToolObservationFormatter {
                 break;
             }
             shown++;
-            if (item instanceof Map<?, ?> failure) {
+            // CodeModeTool 放的是 CodeModeFailure POJO 列表（账本 JSON
+            // 序列化无碍），投影前必须归一化，否则逐项明细被吞、模型
+            // 只看到空的 internal failures 头（flush 冲突同理）。
+            Map<?, ?> failure = asMap(item);
+            if (failure != null) {
                 out.append("\n- ")
                         .append(StringUtils.defaultString(text(failure.get("capability"))))
                         .append(" ")
