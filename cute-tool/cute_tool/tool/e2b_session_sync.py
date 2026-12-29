@@ -2078,5 +2078,3 @@ def record_uploaded(
     manifest.generation = generation
     manifest.local[_normalise_rel(rel)] = _file_fingerprint(path, include_hash=False)
     save_manifest(workspace, manifest)
-
-

@@ -122,6 +122,7 @@ Agent Window 的窗口/会话行为由浏览器扩展读取 `chrome.storage.loca
 | `CUTE_COMPLETION_MAX_ATTEMPTS` | `10` | Python completion Outbox 最大投递次数；401/403/409 等前置条件错误不计入，超过上限才进入 `dead` |
 | `CUTE_HOME_ROOT` | `<cute-tool>/home-data` | 所有用户 Home 的父目录，单个用户 Home 为 `<CUTE_HOME_ROOT>/<ownerId>/home`（Home 文件服务阶段 1） |
 | `CUTE_HOME_DB_PATH` | `<CUTE_HOME_ROOT>/.cute/home.db` | Home 索引/变更日志 SQLite（`home_file`/`home_change`/`home_replica`/`home_idempotency`），与 Home 磁盘同机 |
+| `CUTE_HOME_CHANGE_RETENTION_DAYS` | `30` | `home_change` 裁剪保留期（天）；所有副本水位线越过且过保留期才裁，永不删最新一条 |
 | `CUTE_RG_PATH` | PATH 上的 `rg` | Home grep 主引擎 ripgrep 二进制路径（阶段 2 子段 A）；未配且 PATH 无 `rg` 时走 Python fallback。分机部署按架构备 rg（阶段 6） |
 | `SKILL_LIBRARY_ROOT` / `SKILL_DIR` | 仓库 `runtime/skills` | 系统技能根；`skills/<name>` 未命中用户 Home 时只读回退（复用 E2B skill 同步既有口径） |
 

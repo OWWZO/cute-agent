@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-29
 verified_commit: 86e17304
 scope: fastapi sandbox + e2b sessions + workspace mirror + web fetch limits
 source_zread:
@@ -42,6 +42,11 @@ superseded_by:
   - `cute-tool/cute_tool/tool/shell_process_cleanup.py`
   - `cute-tool/cute_tool/api/shell_routes.py`
   - `cute-tool/cute_tool/tool/e2b_session_sync.py`
+  - `cute-tool/cute_tool/tool/e2b_home_sync.py`
+  - `cute-tool/cute_tool/tool/e2b_home_watcher.py`
+  - `cute-tool/cute_tool/tool/e2b_skill_sync.py`
+  - `cute-tool/cute_tool/home/store.py`
+  - `cute-tool/cute_tool/home/sync_scope.py`
   - `cute-tool/cute_tool/tool/e2b_file_upload.py`
   - `cute-tool/cute_tool/tool/user_sandbox_manager.py`
   - `cute-tool/cute_tool/tool/web_fetcher.py`
@@ -56,7 +61,10 @@ superseded_by:
 - `/code_execution`、desktop session 路由来自 `sandbox_routes.py`；shell 会话控制面来自 `shell_routes.py`。
 - `/code_execution`、shell session、desktop session 的 HTTP status、`errorCode` 与 `requestId` 边界见 `docs/reference/cute-tool-sandbox-error-taxonomy.md`。
 - shell 会话状态机、pipe/PTY 后端、观察窗口、跨进程恢复与命令级同步来自 `shell_session.py`；会话薄元数据账本来自 `shell_session_ledger.py`；进程树核对与保守清理来自 `shell_process_cleanup.py`；skill 推送/回写辅助函数仍复用 `bash_sandbox.py`。
-- `WorkspaceSyncError`、`SessionWorkspaceMirror`、reconcile、远端变更回写来自 `e2b_session_sync.py`。
+- `WorkspaceSyncError`、`SessionWorkspaceMirror`、reconcile、远端变更回写来自 `e2b_session_sync.py`（visitor/无 Home 身份过渡回退，阶段 6 删除）。
+- 共享 Home 增量同步（阶段 4）来自 `e2b_home_sync.py` / `e2b_home_watcher.py`：登录用户 workspace_root 为 `home-data/<userId>/home[/...]` 时，bash / code_execution / shell 三处执行前 `ensure_watcher` + `HomeMirror.push`、执行后 `pull`、settle push+pull；远端根固定 `<E2B_WORKDIR>/home`、cwd 默认 `home/workspace`（shell cwd 按 Home 逻辑路径解析并限定 Home 内）；路径 owner 与 owner_key 双路校验，不一致报错不猜。同步范围为全 Home 黑名单（依赖/编译产物/密钥/`.cute/tmp|trash|worktrees` 不同步，`.cute/artifacts` 同步），命令引用的 `.cute/tmp/<sessionId>/...` 经 `extra_paths` 按需带入，单文件超 100MB 跳过并明说。
+- Home push 按 `home_change` 水位线增量、pull 按沙箱 watcher journal 增量（push/pull 前 flush journal 消去抖竞态）；overflow/journal 缺失转 stat-first 对账兜底（本地剪枝扫描 vs `home_file`、远端 snapshot、候选 hash 确认），收敛清 overflow；`home_change` 裁剪须所有副本水位线越过且过保留期（`CUTE_HOME_CHANGE_RETENTION_DAYS`，默认 30 天）。同 owner 并发删除同步只最后一家 settle 真删（owner 级 inflight）。
+- 性能实测（2026-12-29，本地模拟沙箱 `cute-tool/scripts/home_sync_perf.py --files 50000`，含黑名单目录）：基线 push 22.6s 传 50010 个；改 3 个增量 push 0.72s 只传 3 个、远端改 3 个增量 pull 0.60s 只下 3 个；对照旧链路一轮 `snapshot_local_files` 全扫 7.8s + `snapshot_remote_files` 全扫 11.7s（旧镜像一次执行要多轮此类全扫）。未真连 E2B，真机数字待阶段 4 点验。
 - 沙箱按 owner 复用、session context gate、reaper 来自 `user_sandbox_manager.py`。
 - WebFetch 默认 2MB、5 次重定向、HTML/Markdown/plain text 限制来自 `web_fetcher.py`；分块响应会循环读到 EOF 后再校验 2MB 上限，不能只读一次 `content.read()`。
 - 普通 WebFetch 与 DeepSearch 的 URL 抓取统一走 `WebFetcher.fetch()`。搜索侧抓取后端按搜索 auto 优先级排序：Exa Contents → Tavily Extract → Firecrawl Scrape → AnySearch Extract → Diffbot Article → Tavily keyless → Exa MCP → Parallel MCP；Jina Reader（有/无 Key）固定在最后兜底。按 URL 后缀/路径段/查询参数选择文档链：PDF 使用完整链；Office 使用 Exa Contents → Firecrawl Scrape → Exa MCP → Jina Reader；CSV/TSV 使用 Exa Contents → Tavily Extract → Firecrawl Scrape → AnySearch Extract → Tavily keyless → Exa MCP → Parallel MCP → Jina Reader。DeepSearch 带 `url_validator` 时，初始 URL 在交给第三方 provider 前先做公网地址校验，直连下载继续逐跳校验重定向。

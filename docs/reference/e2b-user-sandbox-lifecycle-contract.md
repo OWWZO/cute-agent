@@ -4,9 +4,9 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-29
 verified_commit: 86e17304
-scope: user sandbox acquire/release/pause/reaper + session workspace sync
+scope: user sandbox acquire/release/pause/reaper + home/session workspace sync
 source_zread:
 supersedes:
 superseded_by:
@@ -16,7 +16,7 @@ superseded_by:
 
 ## 它解决什么问题
 
-说明 cute-tool 怎样按 owner 复用 E2B 沙箱、何时 pause/resume、怎样防止同会话并发抢跑，以及本地 workspace 与远端 sessions 目录怎样双向同步。
+说明 cute-tool 怎样按 owner 复用 E2B 沙箱、何时 pause/resume、怎样防止同会话并发抢跑，以及本地共享 Home（登录用户）/会话 workspace（visitor 回退）与远端怎样双向同步。
 
 ## 适用范围
 
@@ -32,11 +32,17 @@ superseded_by:
 - 主要代码入口：
   - `cute-tool/cute_tool/tool/user_sandbox_manager.py`
   - `cute-tool/cute_tool/tool/e2b_session_sync.py`
+  - `cute-tool/cute_tool/tool/e2b_home_sync.py`
+  - `cute-tool/cute_tool/tool/e2b_home_watcher.py`
 - 保护测试：
-  - `cute-tool/tests/test_workspace_mirror.py`
   - `cute-tool/tests/test_bash_sandbox.py`
   - `cute-tool/tests/test_user_sandbox_manager.py`
   - `cute-tool/tests/test_e2b_sandbox_backend.py`
+  - `cute-tool/tests/test_e2b_home_callers.py`
+  - `cute-tool/tests/test_e2b_home_reconcile.py`
+  - `cute-tool/tests/test_e2b_home_sync_push.py`
+  - `cute-tool/tests/test_e2b_home_sync_pull.py`
+  - `cute-tool/tests/test_e2b_home_watcher.py`
 
 ## 字段 / 契约来源
 
@@ -63,18 +69,18 @@ effective_timeout = max(300, exec_timeout + 120, timeout_floor, E2B_TIMEOUT_SEC)
 
 `/tmp` 是 tmpfs，不是持久契约。filesystem-only pause、resume 或换沙箱后都可能丢失；需要跨调用、跨暂停保留的中间文件必须写入 `/home/user/workspace` 下的会话目录。代码和错误提示不得把 `/tmp` 描述成可恢复位置。
 
-`context_gate` 按 `(owner, sessionId)` 串行化同一会话的 code_execution；`enter_session` / `leave_session` 维护 in-flight 计数，收尾期间的新调用等待。`SessionBusyError` 的错误码是 `SANDBOX_SESSION_BUSY`。
+`context_gate` 按 `(owner, sessionId)` 串行化同一会话的 code_execution；`enter_session` / `leave_session` 维护 in-flight 计数，收尾期间的新调用等待。`SessionBusyError` 的错误码是 `SANDBOX_SESSION_BUSY`。另有 owner 级 inflight（会话调用 + shell 活动）：同 owner 多会话共享 Home，删除同步只允许最后一家 settle 真删，`on_owner_last` 回调在 owner settle 锁内执行，新活动在收尾期间等待。
 
 `e2b_session_context` 以 `(owner_key, session_id)` 为主键绑定 sandbox 与 context。reaper 周期扫描 idle，startup scan 延迟执行进程重启恢复。
 
-同步状态存到 workspace 内的 e2b-sync sidecar，版本 2。本地 workspace 是用户可见真相源，远端 sessions 目录是执行镜像。普通文件和 output 目录双向同步，input 目录只上传，skills 目录由 shell session 专用流程处理。指纹使用 size + mtime，必要时可用 hash 复核；状态缺失或损坏时不推导删除。
+登录用户走共享 Home 增量同步（阶段 4）：本地 Home 是真相源，远端根固定 `<E2B_WORKDIR>/home`，watcher 状态在同步根外 `<E2B_WORKDIR>/.cute-home-sync/`；执行前按 `home_change` 水位线 push、执行后按 watcher journal pull，overflow/journal 缺失转 stat-first 对账，基线重建禁删一轮。visitor/无 Home 身份过渡回退旧会话镜像：同步状态存 workspace 内 e2b-sync sidecar 版本 2，远端 sessions 目录是执行镜像，普通文件和 output 双向同步、input 只上传、skills 专用流程；状态缺失或损坏时不推导删除。旧链路阶段 6 删除。
 
 文件传输必须流式化，不能把整文件读入内存：
 
 - **上传分类**：大小不超过 `E2B_FILE_UPLOAD_MAX_BYTES`（默认 512 KiB，最小 64 KiB）的文件继续按体积聚合成批走 `files.write_files`；超过阈值的文件单独成批，使用可重复迭代的 `FileChunkStream` 按 `E2B_FILE_UPLOAD_CHUNK_BYTES`（默认 64 KiB，范围 16 KiB–4 MiB）分块交给 E2B SDK 的 octet-stream 流式上传。重试时重新打开本地文件，不能复用已耗尽的生成器。
 - **下载落盘**：统一使用 `files.read(remote_path, format="stream", request_timeout=...)` 逐块读取，在目标目录创建临时文件边写边统计字节数和增量 SHA-256；没有流式 API 时明确失败，不退回 `format="bytes"` 或 `BytesIO` 汇总。
 - **校验与原子替换**：有 `expected_size` 时必须校验实际字节数，有 `expected_hash` 时必须校验 SHA-256；校验通过后 `os.replace` 原子替换目标文件，失败或中途异常删除临时文件且保留旧文件。Windows 目标被占用时按既有退避重试。
-- **统一调用点**：`apply_remote_changes`、`_recover_remote_changes`、`download_changed_files`、skill 下载和 manifest 缺失时的远端/本地比较都走流式下载或流式摘要，不再整文件读取；skill 下载同时校验远端 `size` 与 `sha256`。
+- **统一调用点**：`apply_remote_changes`、`_recover_remote_changes`、Home pull 下载、skill 下载和 manifest 缺失时的远端/本地比较都走流式下载或流式摘要，不再整文件读取；skill 下载同时校验远端 `size` 与 `sha256`。
 
 上传完成后必须重新快照远端，确认本次上传的普通业务文件确实可见；如果上传接口成功但快照仍为空，同步必须以 `WORKSPACE_SYNC_FAILED` 失败关闭，不能保存“本地有 baseline、远端为空”的完整状态。远端快照从多个受管理文件突然整体变空时，无法区分合法删光与挂载/沙箱故障：第一次只降级为 `partial` + `pendingRetry`（本地保留、baseline 不动、pending 落盘，提示再跑一条命令确认），连续第二次空快照（下一次命令的 reconcile 或再次 apply）才确认删光并回删本地，中途远端恢复非空则取消待确认删除；不得再以 `WORKSPACE_SYNC_FAILED` 失败关闭整树空快照，否则合法删光无逃生通道。单文件的正常远端删除仍按原语义执行。verifier 侧只接受 workspace 内 e2b-sync.json 清单登记过的文件作为删除证明，清单缺失、损坏或未覆盖的文件必须保留 baseline，并记录到 `baseline-deletion-guard.txt`。
 

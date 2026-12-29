@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-29
 verified_commit: 86e17304
 scope: e2b skills sync + disabled skills + size mtime incremental
 source_zread:
@@ -37,12 +37,13 @@ superseded_by:
   - `cute-tool/cute_tool/tool/e2b_session_sync.py`
 - 保护测试：
   - `cute-tool/tests/test_e2b_skill_sync.py`
+  - `cute-tool/tests/test_e2b_home_callers.py`
 
 ## 字段 / 契约来源
 
 `e2b_skill_sync.py` 从源码或命令中解析 literal path `skills/<name>`，只推送启用且真实存在的 Skill。已存在文件默认按 size + mtime 判断是否跳过；可选 SHA-256 复核用于更严格一致性。
 
-`direct_code_execution.py` 在请求中携带 `skillLibraryRoot` 和 `disabledSkillNames`，并解析 `skills=` 结果。`e2b_session_sync.py` 明确区分 `input/**` 只推送、普通业务文件双向同步、`skills/**` 走专用流程。
+`direct_code_execution.py` 在请求中携带 `skillLibraryRoot` 和 `disabledSkillNames`，并解析 `skills=` 结果。`e2b_session_sync.py` 明确区分 `input/**` 只推送、普通业务文件双向同步、`skills/**` 走专用流程。登录用户共享 Home 路径（阶段 4）系统技能本体推 `<E2B_WORKDIR>/.cute-system-skills/<name>`（同步根外，不污染 Home、不进 journal），在 `home/skills/<name>` 与 `home/workspace/skills/<name>` 挂 symlink 保持 `skills/<name>/...` 契约，本地同名用户技能优先不挂；Home 路径不再 `record_uploaded` 登记 manifest，跨调用增量跳过靠进程内 `skill_upload_cache`（进程重启首轮全量重推）；技能回写从 `.cute-system-skills` 读。visitor 回退旧 `<session>/skills` + manifest 登记，阶段 6 删除。
 
 ## 默认值与不变量
 
