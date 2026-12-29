@@ -1,7 +1,7 @@
 /**
  * 右侧工作区面板的刷新恢复状态：面板开关、展开目录、当前预览文件。
  *
- * 与左侧文件面板 filePanelStateStorage 同机制（sessionStorage 按账号
+ * 与左侧文件面板 filePanelStateStorage 同机制（localStorage 按账号
  * scope 隔离、再按会话分键，刷新恢复、切会话不串、关 tab 即弃），但
  * 独立键前缀：左右两处面板的开关/展开/预览互不覆盖。预览只存
  * homePath 身份，不存带票 URL（票会过期），恢复时按路径重新 stat
@@ -58,7 +58,7 @@ export function readWorkspacePanelState(
     return emptyState();
   }
   try {
-    const raw = window.sessionStorage.getItem(storageKey(scope, sessionId));
+    const raw = window.localStorage.getItem(storageKey(scope, sessionId));
     return raw ? normalizeState(JSON.parse(raw)) : emptyState();
   } catch {
     return emptyState();
@@ -74,7 +74,7 @@ export function hasWorkspacePanelState(
     return false;
   }
   try {
-    return window.sessionStorage.getItem(storageKey(scope, sessionId)) !== null;
+    return window.localStorage.getItem(storageKey(scope, sessionId)) !== null;
   } catch {
     return false;
   }
@@ -89,7 +89,7 @@ export function writeWorkspacePanelState(
     return;
   }
   try {
-    window.sessionStorage.setItem(
+    window.localStorage.setItem(
       storageKey(scope, sessionId),
       JSON.stringify(normalizeState(state))
     );

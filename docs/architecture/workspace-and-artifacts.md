@@ -169,7 +169,7 @@ catalog，也不改变 tab 身份。
 - `files/tree` 仍保留给完整清单/显式能力（`includeDirectories`
   语义不变），面板不再用它拉层。
 - 文件面板状态按会话刷新恢复（`filePanelStateStorage`）：面板开关、
-  展开目录集、当前预览文件 homePath 存 sessionStorage（账号 scope +
+  展开目录集、当前预览文件 homePath 存 localStorage（账号 scope +
   会话分键，与已查看会话/草稿同口径），刷新首帧同步恢复，切会话
   各自一份不串；恢复时只拉根层 + 已展开层，未展开零请求。预览只
   存 homePath 不存带票 URL，恢复时按路径命中产物或 stat 拿新票。
@@ -299,7 +299,7 @@ catalog，也不改变 tab 身份。
 ## Right workspace panel refresh restore (2026-12-29)
 
 - The right workspace panel persists open state, expanded directories
-  and the current preview `homePath` in `sessionStorage`, scoped by
+  and the current preview `homePath` in `localStorage`, scoped by
   account + session (`cute.workspacePanel.v1:`), independent from the
   left file panel archive (`cute.filePanel.v1:`). Reload restores the
   expanded tree and re-opens the preview via catalog hit or a fresh

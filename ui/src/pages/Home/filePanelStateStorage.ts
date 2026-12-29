@@ -1,7 +1,7 @@
 /**
  * 文件面板的刷新恢复状态：面板开关、展开目录、当前预览文件。
  *
- * 与 viewedSessionStorage / conversationDraftStorage 同口径：sessionStorage
+ * 与 viewedSessionStorage / conversationDraftStorage 同口径：localStorage
  * 按账号 scope 隔离，再按会话分键——刷新（同 tab reload）恢复，切会话
  * 各自一份不串，关 tab 即弃。预览只存 homePath 身份，不存带票 URL
  * （票会过期），恢复时按路径重新 stat 拿新票。
@@ -57,7 +57,7 @@ export function readFilePanelState(
     return emptyState();
   }
   try {
-    const raw = window.sessionStorage.getItem(storageKey(scope, sessionId));
+    const raw = window.localStorage.getItem(storageKey(scope, sessionId));
     return raw ? normalizeState(JSON.parse(raw)) : emptyState();
   } catch {
     return emptyState();
@@ -73,7 +73,7 @@ export function writeFilePanelState(
     return;
   }
   try {
-    window.sessionStorage.setItem(
+    window.localStorage.setItem(
       storageKey(scope, sessionId),
       JSON.stringify(normalizeState(state))
     );

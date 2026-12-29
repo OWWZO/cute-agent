@@ -426,9 +426,22 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
   // 存档的展开集与当前预览；展开变化与预览切换写回存档。开关由
   // ChatView 持有并持久化（同一存档的 open 字段）。
   const panelSessionId = workspaceSessionId || workspaceStateKey || "";
-  const [initialPanelState] = useState(() =>
+  const [initialPanelState, setInitialPanelState] = useState(() =>
     readWorkspacePanelState(workspacePanelScope, panelSessionId)
   );
+  // 首帧账号 scope 可能还是 anonymous（auth 未恢复），存档读空；scope
+  // 或会话变化后重读存档，否则展开集与当前预览永远恢复不了。
+  const panelStateKeyRef = useRef(`${workspacePanelScope}:${panelSessionId}`);
+  useEffect(() => {
+    const key = `${workspacePanelScope}:${panelSessionId}`;
+    if (panelStateKeyRef.current === key) {
+      return;
+    }
+    panelStateKeyRef.current = key;
+    const stored = readWorkspacePanelState(workspacePanelScope, panelSessionId);
+    setInitialPanelState(stored);
+    setPanelExpandedPaths(stored.expandedPaths);
+  }, [workspacePanelScope, panelSessionId]);
   const [panelExpandedPaths, setPanelExpandedPaths] = useState<string[]>(
     initialPanelState.expandedPaths
   );
@@ -952,12 +965,13 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
   // 刷新恢复当前预览：存档只有 homePath，按路径命中 catalog 或 stat
   // 一次拿新票再打开；文件已删/stat 失败只放弃本次恢复，不清存档。
   // 只在前台会话恢复一次，后台保活实例不抢 stat。
-  const previewRestoreAttemptedRef = useRef(false);
+  const previewRestoreAttemptedRef = useRef("");
   useEffect(() => {
-    if (!active || previewRestoreAttemptedRef.current) {
+    const restoreKey = `${workspacePanelScope}:${panelSessionId}:${initialPanelState.selectedFilePath}`;
+    if (!active || previewRestoreAttemptedRef.current === restoreKey) {
       return;
     }
-    previewRestoreAttemptedRef.current = true;
+    previewRestoreAttemptedRef.current = restoreKey;
     const path = initialPanelState.selectedFilePath;
     if (!path || !panelSessionId) {
       return;
@@ -981,7 +995,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     };
     // 只认挂载时的存档与首次激活；catalog 后到不重复恢复。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active]);
+  }, [active, workspacePanelScope, panelSessionId, initialPanelState.selectedFilePath]);
 
   // ChatView 可能先收到文件点击、后挂载 ActionView，因此 pending 文件必须在
   // 子视图挂载后消费一次，消费完成由父级清空，避免重复打开。

@@ -9,7 +9,7 @@ import {
 describe("filePanelStateStorage", () => {
   const memory = new Map<string, string>();
   vi.stubGlobal("window", {
-    sessionStorage: {
+    localStorage: {
       getItem: (key: string) => memory.get(key) ?? null,
       setItem: (key: string, value: string) => {
         memory.set(key, value);
