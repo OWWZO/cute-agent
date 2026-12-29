@@ -39,6 +39,8 @@ from pathlib import Path
 from typing import Any, Optional
 
 from . import edit_matcher, glob_support, structured_patch, text_codec, text_search
+from .conflicts import next_conflict_rel
+from .locking import owner_lock
 from .models import HomeConflictError, HomePathError, HomeSemanticError, ResolvedPath
 from .text_codec import DecodedText, Encoding, LineEndings
 
@@ -46,19 +48,9 @@ MAX_EDIT_FILE_SIZE_BYTES = 1024 * 1024 * 1024
 MAX_GLOB_RESULTS = 100
 _CAS_MAX_ATTEMPTS = 3
 
-# HomeService 按请求新建，owner 写锁必须进程级共享才有互斥意义。
-_LOCKS: dict[tuple[str, str], threading.RLock] = {}
-_LOCKS_GUARD = threading.Lock()
-
-
-def _owner_lock(store_db_path: Path, owner_id: str) -> threading.RLock:
-    key = (str(store_db_path), owner_id)
-    with _LOCKS_GUARD:
-        lock = _LOCKS.get(key)
-        if lock is None:
-            lock = threading.RLock()
-            _LOCKS[key] = lock
-        return lock
+# owner 写锁已提升到 home.locking 公共位置（阶段 4：工具写入与
+# E2B Home 镜像 push/pull 共用同一把锁），此处保留旧名别名。
+_owner_lock = owner_lock
 
 
 class HomeToolOpsMixin:
@@ -552,16 +544,14 @@ class HomeToolOpsMixin:
         data: bytes,
         session_id: Optional[str],
     ) -> str:
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
-        parent_logical = resolved.logical_path.rsplit("/", 1)[0] if "/" in resolved.logical_path else ""
-        name = resolved.absolute_path.name
-        for suffix in range(0, 100):
-            copy_name = f"{name}.conflict-{stamp}" + (f"-{suffix}" if suffix else "")
-            copy_absolute = resolved.absolute_path.with_name(copy_name)
-            if not os.path.lexists(copy_absolute):
-                break
+        copy_logical = next_conflict_rel(
+            resolved.logical_path,
+            lambda candidate: os.path.lexists(
+                resolved.home_dir.joinpath(*candidate.split("/"))
+            ),
+        )
+        copy_absolute = resolved.home_dir.joinpath(*copy_logical.split("/"))
         text_codec.atomic_write(copy_absolute, data)
-        copy_logical = f"{parent_logical}/{copy_name}" if parent_logical else copy_name
         stat_result = copy_absolute.stat()
         self.store.record_upsert(
             owner_id, copy_logical,

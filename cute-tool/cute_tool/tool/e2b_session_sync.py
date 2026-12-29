@@ -169,6 +169,8 @@ class SyncResult:
     quarantine_retry_after_ms: int = 0
     state_version: int = SYNC_STATE_VERSION
     deletion_sync_enabled: bool = field(default_factory=_deletion_sync_enabled)
+    # Home 镜像基线重建轮次（e2b_home_sync）；旧会话镜像恒 False。
+    baseline_rebuilt: bool = False
 
     def merge(self, other: "SyncResult") -> None:
         self.uploaded.extend(other.uploaded)
@@ -180,6 +182,7 @@ class SyncResult:
         self.warnings.extend(other.warnings)
         self.pending_retry.extend(other.pending_retry)
         self.quarantined.extend(other.quarantined)
+        self.baseline_rebuilt = self.baseline_rebuilt or other.baseline_rebuilt
         if other.quarantine_retry_after_ms:
             self.quarantine_retry_after_ms = (
                 min(self.quarantine_retry_after_ms, other.quarantine_retry_after_ms)
@@ -219,6 +222,8 @@ class SyncResult:
             "stateVersion": self.state_version,
             "deletionSyncEnabled": self.deletion_sync_enabled,
         }
+        if self.baseline_rebuilt:
+            payload["baselineRebuilt"] = True
         if self.pending_retry:
             payload["pendingRetry"] = list(dict.fromkeys(self.pending_retry))
         if self.quarantined:

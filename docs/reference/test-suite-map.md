@@ -1874,6 +1874,7 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 ### Home E2B 增量同步阶段 4 步骤 3-5（2026-12-29）
 
 - `cute-tool/tests/test_e2b_home_watcher.py` 保护沙箱 Home watcher：远端 `<workdir>/home` + `<workdir>/.cute-home-sync/`（journal.jsonl/cursor/lock/overflow/pid）布局、启动建基线不回传历史、ensure 幂等与 ready 等待、轮询 stat diff 的改/删/新建 journal 条目（seq/op/path/size/mtime_ns/hash）、黑名单（密钥/依赖/`.cute/tmp`）不进 journal 而 `.cute/artifacts` 进、去抖同 path 合并最新、新建又删除不落条目、stop 哨兵停机、重启断档 overflow 标记与 seq 不回退；假远端真子进程跑通。
+- `cute-tool/tests/test_e2b_home_sync_push.py` 保护 Home 镜像 push：owner 映射（`user:<id>` 剥离、`visitor:*` 拒绝共享 Home）、基线重建（剪枝扫描 + bulk_index + 远端 snapshot 比对、全量推 syncable、黑名单不进、artifacts 进、远端多余文件禁删一轮进 pending 下轮删、同内容不重传）、水位线增量改 3 只传 3 清单断言、折叠最新 op、删除同步与禁用删除进 pending 不涨 attempts、超 100MB 跳过明说且水位线推进、基线/journal hash 回声抑制（含远端被删补传）、单文件失败 pending 重试与 3 次隔离退避、extra_paths tmp 一次性上传不记基线且密钥拒绝、日志裁剪/沙箱变化触发重建。owner 锁与冲突副本命名提升到 `home/locking.py` / `home/conflicts.py`，tool_ops 共用。
 - `cute-tool/tests/test_home_api.py` 保护 `/v1/home/{stat,list,tree,read}` 契约、错误形状与错误码、tree knownVersion 304 + ETag；`cute-tool/tests/test_service_role_routing.py` 保护 home 路由只挂 api/all、不挂 sandbox。
 
 ### Home 工具语义阶段 2 子段 A（2026-12-29）

@@ -1,0 +1,932 @@
+# -*- coding: utf-8 -*-
+"""Home 增量镜像：本地 Home <-> E2B 沙箱 Home 根（阶段 4 步骤 4/5）。
+
+替代 ``SessionWorkspaceMirror`` 的全量快照 reconcile（旧类保留、
+调用方未切换）：同步成本只与变化量成正比。
+
+- push（执行前）：查 ``home_change`` 水位线增量
+  （``last_pushed_seq`` -> ``home_version``），按 path 折叠最新
+  op，黑名单（``home/sync_scope``）过滤，上传 upsert / 删除
+  delete，推进水位线。改 3 个文件只传 3 个，与 Home 总量无关。
+- pull（执行后）：读沙箱 watcher journal 增量
+  （``e2b_home_watcher``），按冲突矩阵下载/删除/保留冲突副本，
+  记账回 ``home_change``，推进 ``remote_cursor``。
+
+基线与冲突判定：``home_replica.baseline_state`` 存 JSON
+``{"complete": bool, "remote_root": str, "hashes": {path: sha256}}``，
+hashes 是「双方上次达成一致」的内容哈希。本地当前 hash 与基线
+不同 = 本地越过基线；journal hash 与基线相同 = 自己 push 的
+回声。副本不存在 / 沙箱或 generation 变化 / 水位线落后于日志
+裁剪点（``min_change_seq``）/ 基线不完整时走基线重建：本地
+剪枝扫描 + ``bulk_index`` + 远端 snapshot 比对、全量推 syncable、
+**禁删一轮**（远端多余文件只登记 pending 删除，下一轮 push
+才真删，防基线误判误删远端数据）。
+
+失败语义：单文件失败进 ``home_sync_pending``（push/pull 用
+``<replica_id>:push`` / ``:pull`` 命名空间区分方向），水位线/
+游标照常推进，下一轮重试；连续失败 3 次起隔离退避
+60/300/900/3600s（沿用旧 mirror 参数），内容变化（更新的
+seq）或 ``E2B_SYNC_FORCE_RETRY`` 立即放行。
+``deletion_sync=False`` 时删除不执行、进 pending 待下轮
+（重复禁用轮次不累加 attempts），水位线/游标照常推进。
+单文件超 100MB 跳过并在 warnings 明说，不进 pending（内容
+不变重试无意义，新变更会重新触发判定）。
+
+push/pull 全程持 owner 锁（``home.locking.owner_lock``，与
+工具写入同一把），串行化落盘记账与同步读写。
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterable, Optional
+
+from loguru import logger
+
+from cute_tool.home.denylist import is_denied_logical
+from cute_tool.home.locking import owner_lock
+from cute_tool.home.paths import validate_owner_id
+from cute_tool.home.sync_scope import (
+    SYNC_SKIP_DIR_NAMES,
+    TRANSIENT_FILE_NAMES,
+    is_syncable,
+    is_syncable_dir,
+)
+from cute_tool.tool.e2b_file_upload import local_upload_data
+from cute_tool.tool.e2b_home_watcher import (
+    clear_overflow,
+    read_journal,
+    remote_home_root,
+)
+from cute_tool.tool.e2b_session_sync import (
+    SyncResult,
+    _is_safe_remote_relative_path,
+    e2b_remote_path_ok,
+    remove_remote_file,
+    run_remote_python,
+    snapshot_remote_files,
+    stat_remote_files,
+    write_files,
+)
+from cute_tool.tool.sandbox_backend_config import get_e2b_workdir
+
+#: 单文件同步上限（王 2026-12-29 确认）：超过跳过并明说。
+MAX_SYNC_FILE_BYTES = 100 * 1024 * 1024
+
+# 隔离退避沿用旧 mirror：前两次失败下轮照常重试，第 3 次起退避。
+_QUARANTINE_THRESHOLD = 3
+_QUARANTINE_BACKOFF_SECONDS = (60, 300, 900, 3600)
+
+_UPLOAD_BATCH_FILES = 50
+_HASH_MARKER = "__CUTE_HOME_HASHES__"
+
+
+def owner_id_from_owner_key(owner_key: Any) -> str:
+    """owner_key -> Home owner_id 映射。
+
+    ``user:<id>`` 剥前缀；裸 id 原样校验；``visitor:*`` 没有
+    共享 Home（访客沙箱不与任何用户 Home 互通），抛明确错误，
+    调用方据此走旧会话镜像或拒绝，不能静默映射到某个 Home。
+    """
+    text = str(owner_key or "").strip()
+    if text.startswith("visitor:") or text == "visitor":
+        raise ValueError(
+            f"visitor owner {text!r} has no shared Home; "
+            "Home mirror requires a logged-in user owner"
+        )
+    if text.startswith("user:"):
+        return validate_owner_id(text[len("user:"):])
+    if ":" in text:
+        raise ValueError(f"unsupported owner_key form: {text!r}")
+    return validate_owner_id(text)
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        while True:
+            chunk = handle.read(1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _backoff_seconds(failure_count: int) -> int:
+    if failure_count < _QUARANTINE_THRESHOLD:
+        return 0
+    index = min(
+        failure_count - _QUARANTINE_THRESHOLD,
+        len(_QUARANTINE_BACKOFF_SECONDS) - 1,
+    )
+    return _QUARANTINE_BACKOFF_SECONDS[index]
+
+
+def _parse_iso_epoch(text: Any) -> float:
+    try:
+        parsed = datetime.fromisoformat(str(text))
+    except ValueError:
+        return 0.0
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.timestamp()
+
+
+class HomeMirror:
+    """一个 owner 的 Home 与一个 E2B 沙箱之间的增量镜像。
+
+    ``owner_id`` 接受裸 id 或 ``user:<id>``（内部归一，
+    ``visitor:*`` 抛错）；``remote_root`` 缺省
+    ``<E2B_WORKDIR>/home``，``workdir`` 缺省取 remote_root 的
+    父目录（watcher 状态目录在其下）。``replica_id`` 缺省
+    ``e2b:<sandbox_id>:<generation>``。
+    """
+
+    def __init__(
+        self,
+        sandbox: Any,
+        owner_id: str,
+        home_dir: Path | str,
+        store: Any,
+        *,
+        sandbox_id: Optional[str] = None,
+        generation: int = 0,
+        session_id: Optional[str] = None,
+        remote_root: Optional[str] = None,
+        workdir: Optional[str] = None,
+        replica_id: Optional[str] = None,
+    ):
+        self.sandbox = sandbox
+        self.owner_id = owner_id_from_owner_key(owner_id)
+        self.home_dir = Path(home_dir)
+        self.store = store
+        resolved_sandbox_id = (
+            sandbox_id
+            or getattr(sandbox, "sandbox_id", None)
+            or getattr(sandbox, "id", None)
+        )
+        if not resolved_sandbox_id:
+            raise ValueError(
+                "sandbox_id is required (sandbox object has no id)"
+            )
+        self.sandbox_id = str(resolved_sandbox_id)
+        self.generation = int(generation or 0)
+        self.session_id = session_id
+        if workdir:
+            self.workdir = workdir.rstrip("/")
+            self.remote_root = (remote_root or remote_home_root(self.workdir)).rstrip("/")
+        elif remote_root:
+            self.remote_root = remote_root.rstrip("/")
+            self.workdir = self.remote_root.rsplit("/", 1)[0]
+        else:
+            self.workdir = get_e2b_workdir()
+            self.remote_root = remote_home_root(self.workdir)
+        if not e2b_remote_path_ok(self.remote_root):
+            raise ValueError(f"unsafe remote root: {self.remote_root!r}")
+        self.replica_id = replica_id or (
+            f"e2b:{self.sandbox_id}:{self.generation}"
+        )
+
+    # ---- 基础 ----------------------------------------------------
+    def _pending_id(self, direction: str) -> str:
+        return f"{self.replica_id}:{direction}"
+
+    def _local_path(self, rel: str) -> Path:
+        if not _is_safe_remote_relative_path(rel):
+            raise ValueError(f"unsafe home relative path: {rel!r}")
+        return self.home_dir.joinpath(*rel.split("/"))
+
+    def _remote_path(self, rel: str) -> str:
+        return f"{self.remote_root}/{rel}"
+
+    def _source(self) -> str:
+        return self.session_id or f"e2b:{self.sandbox_id}"
+
+    @staticmethod
+    def _parse_baseline(replica: Optional[dict]) -> dict[str, Any]:
+        if not replica:
+            return {}
+        raw = replica.get("baseline_state")
+        if not raw:
+            return {}
+        try:
+            parsed = json.loads(raw)
+        except (TypeError, ValueError):
+            return {}
+        return parsed if isinstance(parsed, dict) else {}
+
+    def _save_replica(
+        self,
+        *,
+        hashes: dict[str, str],
+        complete: bool,
+        last_pushed_seq: Optional[int] = None,
+        last_pulled_seq: Optional[int] = None,
+        remote_cursor: Optional[int] = None,
+    ) -> dict[str, Any]:
+        baseline_state = json.dumps(
+            {
+                "complete": bool(complete),
+                "remote_root": self.remote_root,
+                "hashes": hashes,
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+        )
+        return self.store.upsert_replica(
+            self.owner_id,
+            self.replica_id,
+            sandbox_id=self.sandbox_id,
+            generation=self.generation,
+            last_pushed_seq=last_pushed_seq,
+            last_pulled_seq=last_pulled_seq,
+            remote_cursor=remote_cursor,
+            baseline_state=baseline_state,
+            state="active",
+        )
+
+    # ---- pending / 隔离 ------------------------------------------
+    def _pending_map(self, direction: str) -> dict[str, dict[str, Any]]:
+        rows = self.store.list_pending(
+            self.owner_id, self._pending_id(direction)
+        )
+        return {row["path"]: row for row in rows}
+
+    def _pending_due(
+        self, entry: dict[str, Any], *, newer_seq: Optional[int] = None
+    ) -> tuple[bool, int]:
+        """pending 是否到期可重试；返回 (due, 剩余退避毫秒)。"""
+        pending_seq = entry.get("seq")
+        if (
+            newer_seq is not None
+            and pending_seq is not None
+            and int(newer_seq) > int(pending_seq)
+        ):
+            return True, 0
+        if (os.getenv("E2B_SYNC_FORCE_RETRY") or "").strip().lower() in {
+            "1", "true", "yes", "on",
+        }:
+            return True, 0
+        failure_count = int(entry.get("attempts") or 0) + 1
+        backoff = _backoff_seconds(failure_count)
+        if not backoff:
+            return True, 0
+        retry_at = _parse_iso_epoch(entry.get("updated_at")) + backoff
+        remaining_ms = int((retry_at - time.time()) * 1000)
+        return remaining_ms <= 0, max(0, remaining_ms)
+
+    def _report_quarantined(
+        self, result: SyncResult, rel: str, entry: dict, remaining_ms: int
+    ) -> None:
+        if rel not in result.quarantined:
+            result.quarantined.append(rel)
+        if rel not in result.pending_retry:
+            result.pending_retry.append(rel)
+        if remaining_ms and (
+            not result.quarantine_retry_after_ms
+            or remaining_ms < result.quarantine_retry_after_ms
+        ):
+            result.quarantine_retry_after_ms = remaining_ms
+        result.warnings.append(
+            f"quarantined {rel}: sync failed "
+            f"{int(entry.get('attempts') or 0) + 1} times; "
+            f"skipping retry for {remaining_ms // 1000}s"
+        )
+
+    def _record_failure(
+        self,
+        result: SyncResult,
+        direction: str,
+        rel: str,
+        *,
+        op: str,
+        seq: Optional[int],
+        exc: BaseException,
+        label: str,
+    ) -> None:
+        entry = self.store.record_pending(
+            self.owner_id,
+            self._pending_id(direction),
+            rel,
+            op=op,
+            seq=seq,
+        )
+        failure_count = int(entry.get("attempts") or 0) + 1
+        backoff = _backoff_seconds(failure_count)
+        if rel not in result.pending_retry:
+            result.pending_retry.append(rel)
+        if backoff:
+            if rel not in result.quarantined:
+                result.quarantined.append(rel)
+            backoff_ms = backoff * 1000
+            if (
+                not result.quarantine_retry_after_ms
+                or backoff_ms < result.quarantine_retry_after_ms
+            ):
+                result.quarantine_retry_after_ms = backoff_ms
+            result.warnings.append(
+                f"{label} {rel}: {exc} (attempt {failure_count}, "
+                f"quarantined for {backoff}s)"
+            )
+        else:
+            result.warnings.append(
+                f"{label} {rel}: {exc} (attempt {failure_count})"
+            )
+
+    def _clear_pending(self, direction: str, rels: Iterable[str]) -> None:
+        paths = list(dict.fromkeys(rels))
+        if paths:
+            self.store.clear_pending(
+                self.owner_id, self._pending_id(direction), paths
+            )
+
+    def _record_deferred_delete(
+        self,
+        direction: str,
+        rel: str,
+        seq: Optional[int],
+        pending_map: dict[str, dict[str, Any]],
+    ) -> None:
+        """禁用删除轮次登记 pending；已登记同 op 不重复记（不涨 attempts）。"""
+        existing = pending_map.get(rel)
+        if existing and existing.get("op") == "delete":
+            return
+        self.store.record_pending(
+            self.owner_id,
+            self._pending_id(direction),
+            rel,
+            op="delete",
+            seq=seq,
+        )
+
+    # ---- 远端辅助 --------------------------------------------------
+    def _remote_hashes(self, rels: list[str]) -> dict[str, str]:
+        """定点算远端文件 sha256（基线比对/pending 回拉判定用）。"""
+        result: dict[str, str] = {}
+        ordered = [rel for rel in dict.fromkeys(rels)
+                   if _is_safe_remote_relative_path(rel)]
+        for start in range(0, len(ordered), 200):
+            chunk = ordered[start:start + 200]
+            script = f"""
+import hashlib
+import json
+from pathlib import Path
+root = Path({self.remote_root!r})
+rels = {chunk!r}
+hashes = {{}}
+for rel in rels:
+    path = root.joinpath(*rel.split('/'))
+    if path.is_symlink() or not path.is_file():
+        continue
+    digest = hashlib.sha256()
+    with open(path, 'rb') as handle:
+        while True:
+            data = handle.read(1024 * 1024)
+            if not data:
+                break
+            digest.update(data)
+    hashes[rel] = digest.hexdigest()
+print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
+"""
+            stdout = run_remote_python(self.sandbox, script, timeout=120)
+            for line in reversed(stdout.splitlines()):
+                if _HASH_MARKER in line:
+                    raw = json.loads(
+                        line.split(_HASH_MARKER, 1)[1].strip() or "{}"
+                    )
+                    result.update({str(k): str(v) for k, v in raw.items()})
+                    break
+            else:
+                raise RuntimeError("remote hash output missing marker")
+        return result
+
+    def _journal_latest_hashes(
+        self, remote_cursor: int
+    ) -> dict[str, str]:
+        """未拉 journal 里各 path 最新 upsert hash（push 回声抑制）。
+
+        只读不推进游标；journal 不存在/读取失败返回空表，
+        回声抑制退化为基线 hash + 远端 stat，不堵 push。
+        """
+        try:
+            journal = read_journal(
+                self.sandbox, self.workdir, int(remote_cursor or 0)
+            )
+        except Exception as exc:
+            logger.warning("[home_sync] read journal for echo failed: {}", exc)
+            return {}
+        latest: dict[str, Optional[str]] = {}
+        for entry in journal.get("entries") or []:
+            path = str(entry.get("path") or "")
+            if entry.get("op") == "upsert" and entry.get("hash"):
+                latest[path] = str(entry["hash"])
+            elif entry.get("op") == "delete":
+                latest[path] = None
+        return {p: h for p, h in latest.items() if h}
+
+    def _upload_many(
+        self, rels: list[str]
+    ) -> tuple[list[str], dict[str, BaseException]]:
+        """批量上传，批失败时逐个重试隔离单文件失败。"""
+        succeeded: list[str] = []
+        failures: dict[str, BaseException] = {}
+        for start in range(0, len(rels), _UPLOAD_BATCH_FILES):
+            batch = rels[start:start + _UPLOAD_BATCH_FILES]
+            try:
+                items = [
+                    {
+                        "path": self._remote_path(rel),
+                        "data": local_upload_data(self._local_path(rel)),
+                    }
+                    for rel in batch
+                ]
+                write_files(self.sandbox, items, label="home-push")
+                succeeded.extend(batch)
+                continue
+            except Exception:
+                if len(batch) == 1:
+                    failures[batch[0]] = _last_exc()
+                    continue
+            for rel in batch:
+                try:
+                    # data 可能是流，批失败后重新取一份保证可重读。
+                    item = {
+                        "path": self._remote_path(rel),
+                        "data": local_upload_data(self._local_path(rel)),
+                    }
+                    write_files(self.sandbox, [item], label="home-push")
+                    succeeded.append(rel)
+                except Exception as exc:
+                    failures[rel] = exc
+        return succeeded, failures
+
+    # ---- push ------------------------------------------------------
+    def push(
+        self,
+        deletion_sync: bool = True,
+        *,
+        extra_paths: Optional[Iterable[str]] = None,
+    ) -> SyncResult:
+        """执行前增量推送。``extra_paths`` 是被命令引用的 tmp 等
+        默认不同步路径的一次性上传（不记 journal/基线/pending，
+        密钥类仍拒绝；文本提取引用留调用方）。"""
+        with owner_lock(self.store.db_path, self.owner_id):
+            return self._push_locked(
+                deletion_sync=deletion_sync,
+                extra_paths=list(extra_paths or []),
+            )
+
+    def _push_locked(
+        self, *, deletion_sync: bool, extra_paths: list[str]
+    ) -> SyncResult:
+        result = SyncResult(deletion_sync_enabled=bool(deletion_sync))
+        replica = self.store.get_replica(self.owner_id, self.replica_id)
+        baseline = self._parse_baseline(replica)
+        hashes: dict[str, str] = dict(baseline.get("hashes") or {})
+        identity_changed = bool(replica) and (
+            (replica.get("sandbox_id") not in (None, self.sandbox_id))
+            or (
+                replica.get("generation") is not None
+                and int(replica["generation"]) != self.generation
+            )
+        )
+        last_pushed = int((replica or {}).get("last_pushed_seq") or 0)
+        min_seq = self.store.min_change_seq(self.owner_id)
+        rebuild_reason = None
+        if replica is None:
+            rebuild_reason = "no replica baseline"
+        elif identity_changed:
+            rebuild_reason = "sandbox/generation changed"
+        elif not baseline.get("complete"):
+            rebuild_reason = "baseline incomplete"
+        elif baseline.get("remote_root") not in (None, self.remote_root):
+            rebuild_reason = "remote root changed"
+        elif min_seq is not None and last_pushed < min_seq - 1:
+            rebuild_reason = (
+                f"watermark {last_pushed} behind pruned journal "
+                f"min seq {min_seq}"
+            )
+        if rebuild_reason:
+            if identity_changed:
+                self.store.delete_replica(self.owner_id, self.replica_id)
+                self._clear_pending(
+                    "push",
+                    list(self._pending_map("push").keys()),
+                )
+                self._clear_pending(
+                    "pull",
+                    list(self._pending_map("pull").keys()),
+                )
+                replica = None
+                hashes = {}
+            self._push_baseline(
+                result,
+                reason=rebuild_reason,
+                replica=replica,
+                hashes=hashes,
+            )
+        else:
+            self._push_incremental(
+                result,
+                replica=replica or {},
+                hashes=hashes,
+                last_pushed=last_pushed,
+                deletion_sync=deletion_sync,
+            )
+        if extra_paths:
+            self._push_extra(result, extra_paths)
+        return result
+
+    def _scan_local(self) -> dict[str, dict[str, Any]]:
+        """本地剪枝扫描：{rel: {size, mtime_ns, hash|None}}。
+
+        只进 syncable 子树；symlink 不跟随。超上限文件 hash
+        为 None（不为注定跳过的文件读全量）。
+        """
+        found: dict[str, dict[str, Any]] = {}
+        if not self.home_dir.is_dir():
+            return found
+        stack: list[tuple[Path, str]] = [(self.home_dir, "")]
+        while stack:
+            dir_path, rel_dir = stack.pop()
+            try:
+                entries = list(os.scandir(dir_path))
+            except OSError as exc:
+                logger.warning("[home_sync] scan {} failed: {}", dir_path, exc)
+                continue
+            for entry in entries:
+                rel = entry.name if not rel_dir else f"{rel_dir}/{entry.name}"
+                try:
+                    if entry.is_symlink():
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        if is_syncable_dir(rel):
+                            stack.append((Path(entry.path), rel))
+                        continue
+                    if not entry.is_file(follow_symlinks=False):
+                        continue
+                    if not is_syncable(rel):
+                        continue
+                    stat_result = entry.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                size = int(stat_result.st_size)
+                file_hash = None
+                if size <= MAX_SYNC_FILE_BYTES:
+                    try:
+                        file_hash = _sha256_file(Path(entry.path))
+                    except OSError as exc:
+                        logger.warning(
+                            "[home_sync] hash {} failed: {}", entry.path, exc
+                        )
+                        continue
+                found[rel] = {
+                    "size": size,
+                    "mtime_ns": int(stat_result.st_mtime_ns),
+                    "hash": file_hash,
+                }
+        return found
+
+    def _push_baseline(
+        self,
+        result: SyncResult,
+        *,
+        reason: str,
+        replica: Optional[dict],
+        hashes: dict[str, str],
+    ) -> None:
+        result.baseline_rebuilt = True
+        target = self.store.home_version(self.owner_id)
+        scanned = self._scan_local()
+        # 索引对齐：扫描现状灌 bulk_index（不写日志）；索引里
+        # 还活着但磁盘已无的 syncable 路径标墓碑。
+        indexed = {
+            row["path"]: row
+            for row in self.store.list_files(self.owner_id)
+        }
+        bulk_entries: list[dict[str, Any]] = [
+            {
+                "path": rel,
+                "size": info["size"],
+                "mtime_ns": info["mtime_ns"],
+                "hash": info["hash"],
+            }
+            for rel, info in scanned.items()
+        ]
+        for rel in indexed:
+            if rel not in scanned and is_syncable(rel):
+                bulk_entries.append({"path": rel, "deleted": True})
+        if bulk_entries:
+            self.store.bulk_index(self.owner_id, bulk_entries)
+
+        remote = snapshot_remote_files(
+            self.sandbox,
+            self.remote_root,
+            skip_top=(),
+            use_sync_scope=True,
+        )
+        pending_map = self._pending_map("push")
+        new_hashes: dict[str, str] = {}
+        upload_queue: list[str] = []
+        identical_candidates = [
+            rel
+            for rel, info in scanned.items()
+            if info["hash"]
+            and rel in remote
+            and remote[rel][0] == info["size"]
+        ]
+        remote_hashes: dict[str, str] = {}
+        if identical_candidates:
+            try:
+                remote_hashes = self._remote_hashes(identical_candidates)
+            except Exception as exc:
+                logger.warning(
+                    "[home_sync] baseline remote hash failed, "
+                    "uploading candidates: {}",
+                    exc,
+                )
+        for rel in sorted(scanned):
+            info = scanned[rel]
+            if info["size"] > MAX_SYNC_FILE_BYTES:
+                result.warnings.append(
+                    f"skipped oversized file {rel}: {info['size']} bytes "
+                    f"over the {MAX_SYNC_FILE_BYTES // (1024 * 1024)}MB "
+                    "sync limit"
+                )
+                continue
+            if not e2b_remote_path_ok(self._remote_path(rel)):
+                self._record_failure(
+                    result, "push", rel, op="upsert", seq=None,
+                    exc=ValueError("remote path is not safe"),
+                    label="push",
+                )
+                continue
+            if remote_hashes.get(rel) == info["hash"]:
+                new_hashes[rel] = info["hash"]
+                continue
+            upload_queue.append(rel)
+        succeeded, failures = self._upload_many(upload_queue)
+        for rel in succeeded:
+            result.uploaded.append(rel)
+            new_hashes[rel] = scanned[rel]["hash"]
+        for rel, exc in failures.items():
+            self._record_failure(
+                result, "push", rel, op="upsert", seq=None,
+                exc=exc, label="push",
+            )
+        # 禁删一轮：远端多余文件只登记 pending 删除，下一轮才删。
+        remote_extra = sorted(set(remote) - set(scanned))
+        for rel in remote_extra:
+            self._record_deferred_delete("push", rel, None, pending_map)
+            result.ignored_deletes.append(rel)
+        if remote_extra:
+            result.warnings.append(
+                f"baseline rebuilt ({reason}): kept "
+                f"{len(remote_extra)} remote-only file(s) this round, "
+                "deletion deferred to next push"
+            )
+        else:
+            result.warnings.append(f"baseline rebuilt ({reason})")
+        # 已被基线覆盖的 pending upsert 清掉；pending delete 若
+        # 路径本地又存在或远端已无，同样作废。
+        clear = [
+            rel
+            for rel, entry in pending_map.items()
+            if entry.get("op") == "upsert" and rel in new_hashes
+            or entry.get("op") == "delete"
+            and (rel in scanned or rel not in remote)
+        ]
+        self._clear_pending("push", clear)
+        # 游标对齐 journal 现状：基线之前的远端变更不再回放。
+        remote_cursor = None
+        try:
+            journal = read_journal(self.sandbox, self.workdir, 0, limit=1)
+            if journal.get("exists"):
+                remote_cursor = int(journal.get("max_seq") or 0)
+        except Exception as exc:
+            logger.warning("[home_sync] baseline journal probe failed: {}", exc)
+        clear_overflow(self.sandbox, self.workdir)
+        self._save_replica(
+            hashes=new_hashes,
+            complete=True,
+            last_pushed_seq=target,
+            remote_cursor=remote_cursor,
+        )
+
+    def _push_incremental(
+        self,
+        result: SyncResult,
+        *,
+        replica: dict,
+        hashes: dict[str, str],
+        last_pushed: int,
+        deletion_sync: bool,
+    ) -> None:
+        target = self.store.home_version(self.owner_id)
+        folded: dict[str, dict[str, Any]] = {}
+        cursor = last_pushed
+        while cursor < target:
+            changes = self.store.changes_between(
+                self.owner_id, cursor, target, limit=1000
+            )
+            if not changes:
+                break
+            for change in changes:
+                folded[change["path"]] = change
+                cursor = max(cursor, int(change["seq"]))
+            if len(changes) < 1000:
+                break
+        pending_map = self._pending_map("push")
+        work: dict[str, dict[str, Any]] = {}
+        for rel, change in folded.items():
+            work[rel] = {"op": change["op"], "seq": int(change["seq"])}
+        for rel, entry in pending_map.items():
+            if rel in work:
+                due, remaining = self._pending_due(
+                    entry, newer_seq=work[rel]["seq"]
+                )
+                if not due:
+                    self._report_quarantined(result, rel, entry, remaining)
+                    del work[rel]
+                continue
+            due, remaining = self._pending_due(entry)
+            if due:
+                work[rel] = {
+                    "op": entry.get("op") or "upsert",
+                    "seq": entry.get("seq"),
+                }
+            else:
+                self._report_quarantined(result, rel, entry, remaining)
+
+        journal_hashes: dict[str, str] = {}
+        if any(item["op"] == "upsert" for item in work.values()):
+            journal_hashes = self._journal_latest_hashes(
+                int(replica.get("remote_cursor") or 0)
+            )
+        upload_queue: list[str] = []
+        upload_hashes: dict[str, str] = {}
+        delete_queue: list[str] = []
+        echo_candidates: dict[str, tuple[str, int]] = {}
+        clear_pending: list[str] = []
+        for rel in sorted(work):
+            item = work[rel]
+            if not is_syncable(rel):
+                clear_pending.append(rel)
+                continue
+            local_path = self._local_path(rel)
+            local_exists = local_path.is_file() and not local_path.is_symlink()
+            op = item["op"]
+            if op == "upsert" and not local_exists:
+                op = "delete"
+            if op == "delete":
+                if not deletion_sync:
+                    self._record_deferred_delete(
+                        "push", rel, item["seq"], pending_map
+                    )
+                    result.ignored_deletes.append(rel)
+                else:
+                    delete_queue.append(rel)
+                continue
+            size = local_path.stat().st_size
+            if size > MAX_SYNC_FILE_BYTES:
+                result.warnings.append(
+                    f"skipped oversized file {rel}: {size} bytes over "
+                    f"the {MAX_SYNC_FILE_BYTES // (1024 * 1024)}MB "
+                    "sync limit"
+                )
+                clear_pending.append(rel)
+                continue
+            if not e2b_remote_path_ok(self._remote_path(rel)):
+                self._record_failure(
+                    result, "push", rel, op="upsert", seq=item["seq"],
+                    exc=ValueError("remote path is not safe"),
+                    label="push",
+                )
+                continue
+            file_hash = _sha256_file(local_path)
+            if journal_hashes.get(rel) == file_hash:
+                hashes[rel] = file_hash
+                clear_pending.append(rel)
+                continue
+            if hashes.get(rel) == file_hash:
+                echo_candidates[rel] = (file_hash, size)
+                continue
+            upload_queue.append(rel)
+            upload_hashes[rel] = file_hash
+        if echo_candidates:
+            # 基线 hash 相同还不够：远端文件得真在且大小对得上，
+            # 否则（远端被删）要补传。
+            try:
+                remote_stat = stat_remote_files(
+                    self.sandbox, self.remote_root, list(echo_candidates)
+                )
+            except Exception as exc:
+                logger.warning("[home_sync] echo stat failed: {}", exc)
+                remote_stat = {}
+            for rel, (file_hash, size) in echo_candidates.items():
+                if remote_stat.get(rel, (None, None))[0] == size:
+                    clear_pending.append(rel)
+                else:
+                    upload_queue.append(rel)
+                    upload_hashes[rel] = file_hash
+        succeeded, failures = self._upload_many(sorted(upload_queue))
+        for rel in succeeded:
+            result.uploaded.append(rel)
+            hashes[rel] = upload_hashes[rel]
+            clear_pending.append(rel)
+        for rel, exc in failures.items():
+            self._record_failure(
+                result, "push", rel, op="upsert",
+                seq=work.get(rel, {}).get("seq"), exc=exc, label="push",
+            )
+        for rel in sorted(delete_queue):
+            try:
+                remove_remote_file(self.sandbox, self._remote_path(rel))
+            except Exception as exc:
+                self._record_failure(
+                    result, "push", rel, op="delete",
+                    seq=work.get(rel, {}).get("seq"), exc=exc,
+                    label="push delete",
+                )
+                continue
+            result.deleted_remote.append(rel)
+            hashes.pop(rel, None)
+            clear_pending.append(rel)
+        self._clear_pending("push", clear_pending)
+        self._save_replica(
+            hashes=hashes,
+            complete=True,
+            last_pushed_seq=target,
+        )
+
+    def _push_extra(self, result: SyncResult, extra_paths: list[str]) -> None:
+        """被引用 tmp 等路径一次性上传：不记基线/journal/pending。"""
+        queue: list[str] = []
+        for raw in extra_paths:
+            rel = str(raw).replace("\\", "/").strip("/")
+            if not _is_safe_remote_relative_path(rel):
+                result.warnings.append(
+                    f"skipped extra path {raw!r}: unsafe relative path"
+                )
+                continue
+            if is_denied_logical(rel):
+                result.warnings.append(
+                    f"skipped extra path {rel}: secret-denylisted, "
+                    "never synced even when referenced"
+                )
+                continue
+            segments = [seg.casefold() for seg in rel.split("/")]
+            if any(
+                seg in SYNC_SKIP_DIR_NAMES or seg in TRANSIENT_FILE_NAMES
+                for seg in segments
+            ):
+                result.warnings.append(
+                    f"skipped extra path {rel}: dependency/build "
+                    "directory, not synced even when referenced"
+                )
+                continue
+            local_path = self._local_path(rel)
+            if not local_path.is_file() or local_path.is_symlink():
+                result.warnings.append(
+                    f"skipped extra path {rel}: local file missing"
+                )
+                continue
+            size = local_path.stat().st_size
+            if size > MAX_SYNC_FILE_BYTES:
+                result.warnings.append(
+                    f"skipped oversized file {rel}: {size} bytes over "
+                    f"the {MAX_SYNC_FILE_BYTES // (1024 * 1024)}MB "
+                    "sync limit"
+                )
+                continue
+            if not e2b_remote_path_ok(self._remote_path(rel)):
+                result.warnings.append(
+                    f"skipped extra path {rel}: remote path is not safe"
+                )
+                continue
+            queue.append(rel)
+        succeeded, failures = self._upload_many(sorted(set(queue)))
+        for rel in succeeded:
+            if rel not in result.uploaded:
+                result.uploaded.append(rel)
+        for rel, exc in failures.items():
+            if rel not in result.pending_retry:
+                result.pending_retry.append(rel)
+            result.warnings.append(f"push extra {rel}: {exc}")
+
+def _last_exc() -> BaseException:
+    import sys
+
+    exc = sys.exc_info()[1]
+    return exc if exc is not None else RuntimeError("upload failed")
+
+
+__all__ = [
+    "MAX_SYNC_FILE_BYTES",
+    "HomeMirror",
+    "owner_id_from_owner_key",
+]
