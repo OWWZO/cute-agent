@@ -31,7 +31,6 @@ export interface ImportFavoritesResult {
 export const HOTSPOT_STORAGE_KEYS = {
   favorites: "hotspot:favorites",
   read: "hotspot:read",
-  theme: "hotspot:theme",
   font: "hotspot:font",
   recentSearches: "hotspot:recent-searches",
   feedbackDraft: "hotspot:feedback-draft",
@@ -322,7 +321,6 @@ export const useHotspotReadingStore = create<ReadingState>((set, get) => ({
 
   setTheme: (theme) => {
     writeString("cute:theme", theme);
-    writeString(HOTSPOT_STORAGE_KEYS.theme, theme);
     applyTheme(theme as ThemePreference, true);
     if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
       window.dispatchEvent(new CustomEvent("cute:theme-change", { detail: theme }));

@@ -48,7 +48,7 @@ describe("Hotspot public layout accessibility", () => {
 
   it("深浅色跟随全局主题，衬线字体只作用在热点作用域内", async () => {
     const data = new Map<string, string>([
-      ["hotspot:theme", "dark"],
+      ["cute:theme", "dark"],
       ["hotspot:font", "serif"],
     ]);
     vi.stubGlobal("window", {
