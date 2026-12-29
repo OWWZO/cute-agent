@@ -73,15 +73,38 @@ public final class WorkspaceCodeCapability {
         String hp = homePath(raw);
         byte[] cached = writeOverlay.getOrDefault(hp, readCache.get(hp));
         if (cached != null) return cached;
-        var read = home().read(agentContext.getUserId(), raw, cwd(),
-                org.wwz.ai.domain.agent.adapter.port.HomeFileClient.ReadOptions.bytes(0, maxBytes));
-        if (!read.exists()) throw new CodeModeExecutionException(
-                CodeModeErrorCode.CODE_MODE_WORKSPACE_FILE_NOT_FOUND, "文件不存在");
-        byte[] bytes = read.contentBase64() != null
-                ? Base64.getDecoder().decode(read.contentBase64())
-                : StringUtils.defaultString(read.content()).getBytes(StandardCharsets.UTF_8);
+        // CodeMode 上限（默认 32MiB）大于 Home 协议单次上限（16MiB）：
+        // 按协议上限分片推进 offset 读满 maxBytes，Python 侧单次响应
+        // 内存保持有界，不抬高 MAX_LIMIT_BYTES。
+        long limit = maxBytes > 0 ? maxBytes : limits.getMaxReadBytes();
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        long offset = 0L;
+        Long version = null;
+        while (offset < limit) {
+            long chunk = Math.min(
+                    org.wwz.ai.domain.agent.adapter.port.HomeFileClient.MAX_READ_LIMIT_BYTES,
+                    limit - offset);
+            var read = home().read(agentContext.getUserId(), raw, cwd(),
+                    org.wwz.ai.domain.agent.adapter.port.HomeFileClient.ReadOptions
+                            .bytes(offset, chunk));
+            if (!read.exists()) throw new CodeModeExecutionException(
+                    CodeModeErrorCode.CODE_MODE_WORKSPACE_FILE_NOT_FOUND, "文件不存在");
+            if (version == null) {
+                version = read.version();
+            }
+            byte[] part = read.contentBase64() != null
+                    ? Base64.getDecoder().decode(read.contentBase64())
+                    : StringUtils.defaultString(read.content())
+                            .getBytes(StandardCharsets.UTF_8);
+            out.write(part, 0, part.length);
+            offset += part.length;
+            if (part.length == 0 || !read.truncated()) {
+                break;
+            }
+        }
+        byte[] bytes = out.toByteArray();
         readCache.put(hp, bytes);
-        baseVersions.putIfAbsent(hp, read.version() == null ? 0L : read.version());
+        baseVersions.putIfAbsent(hp, version == null ? 0L : version);
         return bytes;
     }
     /**
@@ -177,7 +200,9 @@ public final class WorkspaceCodeCapability {
             }
             if (!missHomePaths.isEmpty()) {
                 var batch = home().readBatch(agentContext.getUserId(), missHomePaths,
-                        null, limits.getMaxReadBytes());
+                        null, Math.min(limits.getMaxReadBytes(),
+                                org.wwz.ai.domain.agent.adapter.port.HomeFileClient
+                                        .MAX_READ_LIMIT_BYTES));
                 for (int i = 0; i < missHomePaths.size() && i < batch.size(); i++) {
                     var read = batch.get(i);
                     String hp = missHomePaths.get(i);
@@ -186,13 +211,22 @@ public final class WorkspaceCodeCapability {
                                 CodeModeErrorCode.CODE_MODE_WORKSPACE_FILE_NOT_FOUND,
                                 "文件不存在: " + missPaths.get(i));
                     }
-                    byte[] bytes = read.contentBase64() != null
-                            ? Base64.getDecoder().decode(read.contentBase64())
-                            : StringUtils.defaultString(read.content())
-                                    .getBytes(StandardCharsets.UTF_8);
-                    readCache.put(hp, bytes);
-                    baseVersions.putIfAbsent(hp,
-                            read.version() == null ? 0L : read.version());
+                    byte[] bytes;
+                    if (read.truncated()
+                            && limits.getMaxReadBytes()
+                                    > org.wwz.ai.domain.agent.adapter.port.HomeFileClient
+                                            .MAX_READ_LIMIT_BYTES) {
+                        // 批量单次只拿到协议上限内首片，超限文件分片读满
+                        bytes = homeRead(hp, limits.getMaxReadBytes());
+                    } else {
+                        bytes = read.contentBase64() != null
+                                ? Base64.getDecoder().decode(read.contentBase64())
+                                : StringUtils.defaultString(read.content())
+                                        .getBytes(StandardCharsets.UTF_8);
+                        readCache.put(hp, bytes);
+                        baseVersions.putIfAbsent(hp,
+                                read.version() == null ? 0L : read.version());
+                    }
                     fetched.put(hp, bytes);
                 }
             }

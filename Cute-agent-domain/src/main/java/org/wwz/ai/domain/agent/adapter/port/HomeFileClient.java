@@ -21,6 +21,14 @@ import java.util.Map;
  */
 public interface HomeFileClient {
 
+    /**
+     * Home read 协议单次 limitBytes 上限（16MiB），与 Python
+     * {@code cute_tool/home/service.py} 的 {@code MAX_LIMIT_BYTES} 镜像一致。
+     * 调用方需要读更多字节时必须按此上限分片（offset 推进），
+     * 不得把更大的 limitBytes 直接发给 Python（会被 413 拒绝）。
+     */
+    long MAX_READ_LIMIT_BYTES = 16L * 1024 * 1024;
+
     /** 客户端是否可用（基地址已配置）；不可用时工具层走旧本地路径（过渡期）。 */
     default boolean isAvailable() {
         return true;

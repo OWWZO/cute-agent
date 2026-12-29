@@ -421,8 +421,8 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
                     stat.hash());
     }
 
-    /** Python Home read 单次 limitBytes 上限（MAX_LIMIT_BYTES）。 */
-    private static final long HOME_READ_MAX_BYTES = 16L * 1024 * 1024;
+    /** Python Home read 单次 limitBytes 上限，取协议常量单源。 */
+    private static final long HOME_READ_MAX_BYTES = HomeFileClient.MAX_READ_LIMIT_BYTES;
 
     private byte[] readHomeBytes(HomeInput input, String ownerId, long sizeBytes) {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
