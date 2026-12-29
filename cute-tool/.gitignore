@@ -218,3 +218,6 @@ kb_file.db*
 skilloutput/
 
 /.cute-code-execution/
+
+# Home 文件服务默认数据根
+home-data/
