@@ -71,6 +71,19 @@ superseded_by:
 
 代码入口：`cute-tool/cute_tool/api/tool.py`、`cute-tool/cute_tool/model/protocal.py`、`cute-tool/cute_tool/tool/search_component/`、`cute-tool/cute_tool/tool/web_fetcher.py`。路由与时间/图片语义见 `docs/reference/websearch-provider-routing-contract.md`。
 
+### cute-tool Home 只读端点（共享根目录迁移阶段 1，2026-12-29）
+
+内部接口（Java `HomeFileClient` 读路径），全局 HMAC 中间件自动覆盖、无豁免；只挂 `api`/`all` 角色，`sandbox` 角色不挂。成功 `{code:200, data:{...}}`，错误 `{code, message, errorCode}`。逻辑路径为 owner + Home 相对 POSIX 路径，`path` 相对 `cwd` 解析；`skills/<name>/...` 先查用户 Home 的 skills 目录，未命中回退系统技能根且 `readonly:true`。
+
+| HTTP 入口 | 请求字段 | 响应字段 | 说明 |
+|---|---|---|---|
+| POST /v1/home/stat | `ownerId`、`path`、`cwd?` | `exists`、`path`、`type`、`isDir`、`size`、`mtimeMs`、`hash`、`version`、`readonly`、`homeVersion` | 不存在回 `exists:false`（200）；hash/version 只查 `home_file` 索引，未索引为 null、不现场算哈希 |
+| POST /v1/home/list | `ownerId`、`path`、`cwd?`、`cursor?`、`limit`（默认 200） | `entries[]`、`nextCursor`、`homeVersion` | 目录优先、名称序，游标分页 |
+| POST /v1/home/tree | `ownerId`、`path`、`cwd?`、`maxDepth?`、`maxEntries`（默认 5000）、`knownVersion?` | `entries[]`（扁平、带 `depth`）、`truncated`、`homeVersion` + `ETag` 头 | `knownVersion` 与当前 `homeVersion` 相等回 304 + ETag |
+| POST /v1/home/read | `ownerId`、`path`、`cwd?`、`offset`、`limitBytes`（默认 1MiB、上限 16MiB）、`offsetLine?`/`limitLines?` | `content` 或 `contentBase64`、`encoding`、`truncated`、`nextOffset`/`nextOffsetLine`、`totalLines?` | 字节切片或 1 起行切片；UTF-8 解码失败回 base64 |
+
+错误码：`HOME_PATH_INVALID` 400（owner 非法、绝对/盘符/UNC/`~`/NUL/`..` 逃逸、symlink 逃逸）、`HOME_NOT_FOUND` 404、`HOME_NOT_DIR`/`HOME_IS_DIR` 400、`HOME_TOO_LARGE` 413（`limitBytes` 超 16MiB）。索引与变更日志三表 `home_file`/`home_change`/`home_replica` 在 Python 侧 SQLite，`homeVersion` 为该 owner 最新 change `seq`，文件 `version` 为写入它的 `seq`。代码入口：`cute-tool/cute_tool/api/home.py`、`cute-tool/cute_tool/home/`。
+
 ## 工作区下载与分页补充
 
 | 代码入口 | 职责 | 主文档 |

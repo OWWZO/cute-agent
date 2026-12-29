@@ -1862,3 +1862,9 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/memory/WorkingMemoryReplayServiceTest.java` 保护工作记忆回放按 run 读取 LLM、tool、artifact 事实，并保留按 runId 查询 run 的既有写端口路径。
 - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/settlement/DefaultRunSettlementServiceTest.java` 保护结算通过读仓储定位 run 与读取运行中子行，再通过写仓储关闭子行、写入终态。
 - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ledger/AgentExecutionRecorderCreateRunTest.java` 与 `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/ledger/impl/AgentExecutionRecorderFinishRunNullTest.java` 保护 Recorder 的 requestId 幂等回查与完成汇总读取；`Cute-agent-case/src/test/java/org/wwz/ai/application/agent/run/AgentRunStopApplicationServiceTest.java` 保护无活动上下文时的 stop 终态边界。
+
+### Home 文件服务阶段 1（2026-12-29）
+
+- `cute-tool/tests/test_home_paths.py` 保护 owner 校验、cwd 相对解析与 `..` 逃逸/绝对/盘符/UNC/`~`/NUL 拒绝、段名原样保留、`skills/<name>` 回退系统技能根 readonly、symlink 逃逸拒绝，以及 stat/list 游标分页/tree 截断与 knownVersion/read 字节与行切片语义。
+- `cute-tool/tests/test_home_store.py` 保护 `home_file`/`home_change`/`home_replica` 三表、懒连接不建库、upsert/delete 记账与 home_version、changes_since 顺序、副本水位线部分更新保留旧值、WAL。
+- `cute-tool/tests/test_home_api.py` 保护 `/v1/home/{stat,list,tree,read}` 契约、错误形状与错误码、tree knownVersion 304 + ETag；`cute-tool/tests/test_service_role_routing.py` 保护 home 路由只挂 api/all、不挂 sandbox。
