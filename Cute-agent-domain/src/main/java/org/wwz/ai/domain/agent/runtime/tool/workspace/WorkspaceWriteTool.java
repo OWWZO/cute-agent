@@ -225,10 +225,16 @@ public class WorkspaceWriteTool extends AbstractWorkspacePathTool {
                         WorkspaceReadFreshness.NOT_READ_MESSAGE,
                         "Call workspace_read on this file, then retry the write.");
             }
-            // 已读 version 作 CAS 基线；读时未索引（version 为 null）退回
-            // 当前 version + Python 写前快照复核，仍不静默覆盖竞态写入。
-            ifMatch = lastRead.getFileVersion() != null
-                    ? lastRead.getFileVersion() : stat.version();
+            // 已读 version 作 CAS 基线。读时未建版（version 为 null）
+            // 不能退回当前 version——那会把读后外部改动误判为未改
+            // （阶段2验收 stale 漏检）；要求重读建版后再写。
+            if (lastRead.getFileVersion() == null) {
+                return argumentError("write_file_stale",
+                        "File has been modified since read: " + agentPath
+                                + ". Re-read it, then retry the write.",
+                        "Call workspace_read on this file, then retry the write.");
+            }
+            ifMatch = lastRead.getFileVersion();
         }
         HomeFileClient.HomeWrite result;
         try {

@@ -357,8 +357,16 @@ public class WorkspaceEditTool extends AbstractWorkspacePathTool {
                         WorkspaceReadFreshness.NOT_READ_MESSAGE,
                         "Read the file again with workspace_read, then retry the edit.");
             }
-            ifMatch = lastRead.getFileVersion() != null
-                    ? lastRead.getFileVersion() : stat.version();
+            // 同 write：未建版不退回当前 version（stale 漏检修复），
+            // 重读建版后再 edit；已建版时外部改动由 Python hash 双比
+            // 检出并走 CAS 重应用。
+            if (lastRead.getFileVersion() == null) {
+                return argumentError("STALE_FILE",
+                        "File has been modified since read: " + agentPath
+                                + ". Re-read it, then retry the edit.",
+                        "Read the file again with workspace_read, then retry the edit.");
+            }
+            ifMatch = lastRead.getFileVersion();
         }
         // 不存在且 old_string 非空、目录、ipynb、超限等语义错误由 Python
         // 按本地同码返回（FILE_NOT_EXIST 等），Java 不预判内容。

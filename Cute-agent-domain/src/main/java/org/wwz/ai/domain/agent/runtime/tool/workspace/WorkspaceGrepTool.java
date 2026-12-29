@@ -255,7 +255,9 @@ public class WorkspaceGrepTool extends AbstractWorkspacePathTool {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("mode", result.mode());
         data.put("durationMs", Math.max(0, result.durationMs()));
-        data.put("numFiles", filenames.size());
+        // numFiles 用 Python 结果：content/count 模式 filenames 为空，
+            // 用 filenames.size() 重算会清零（阶段2验收修复）。
+            data.put("numFiles", result.numFiles());
         data.put("filenames", "files_with_matches".equals(result.mode()) ? filenames : List.of());
         if ("content".equals(result.mode())) {
             StringBuilder content = new StringBuilder();
