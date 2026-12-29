@@ -156,8 +156,10 @@ public class HostCliToolTest {
             Assert.assertNotNull(artifacts);
             Assert.assertEquals(1, artifacts.size());
             Assert.assertEquals("report.csv", artifacts.get(0).get("relativePath"));
-            Assert.assertEquals("/api/agent/workspace/session-1/content?path=report.csv", artifacts.get(0).get("downloadUrl"));
-            Assert.assertEquals("/api/agent/workspace/session-1/content?path=report.csv", artifacts.get(0).get("previewUrl"));
+            Assert.assertTrue(String.valueOf(artifacts.get(0).get("downloadUrl"))
+                    .startsWith("/api/agent/workspace/session-1/content?path=report.csv&ticket="));
+            Assert.assertTrue(String.valueOf(artifacts.get(0).get("previewUrl"))
+                    .startsWith("/api/agent/workspace/session-1/content?path=report.csv&ticket="));
             // 绝对路径不能出现在工具结果里
             Assert.assertFalse(String.valueOf(data).contains(workspace.toString()));
             Assert.assertEquals(1, context.getArtifactBindingsByToolCallId("call-1").size());
@@ -205,6 +207,45 @@ public class HostCliToolTest {
             Assert.assertEquals(1, context.getArtifactBindingsByToolCallId("call-1").size());
         } finally {
             deleteRecursively(workspace);
+        }
+    }
+
+    @Test
+    public void shouldNotRegisterStockOutsideCwdSubtree() throws IOException {
+        Path home = Files.createTempDirectory("host-cli-home");
+        try {
+            // cwd 子树外存量：不在基线快照里，也不能误登记成产物。
+            Files.writeString(home.resolve("MEMORY.md"), "memory");
+            Files.createDirectories(home.resolve("skills/demo"));
+            Files.writeString(home.resolve("skills/demo/SKILL.md"), "skill");
+            Files.createDirectories(home.resolve("workspace"));
+            Files.writeString(home.resolve("workspace/old.txt"), "old");
+            CliExecutionPort cli = Mockito.mock(CliExecutionPort.class);
+            Mockito.when(cli.isResolvable("git")).thenReturn(true);
+            Mockito.when(cli.exec(Mockito.any())).thenAnswer(invocation -> {
+                Files.writeString(home.resolve("workspace/out.txt"), "out");
+                return CliResult.builder()
+                        .ok(true).tool("git").exitCode(0)
+                        .stdout("ok").stderr("").durationMs(3)
+                        .artifacts(List.of())
+                        .build();
+            });
+            HostCliTool tool = new HostCliTool(List.of("git"));
+            AgentContext context = artifactContext(
+                    cli, fakeFileArtifactPort(), Mockito.mock(Printer.class), home);
+
+            ToolResultPayload payload = (ToolResultPayload) tool.execute(Map.of(
+                    "tool", "git", "args", List.of("status")), context);
+
+            @SuppressWarnings("unchecked")
+            Map<String, Object> data = (Map<String, Object>) payload.getLlmData();
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> artifacts = (List<Map<String, Object>>) data.get("artifacts");
+            Assert.assertNotNull(artifacts);
+            Assert.assertEquals(1, artifacts.size());
+            Assert.assertEquals("workspace/out.txt", artifacts.get(0).get("relativePath"));
+        } finally {
+            deleteRecursively(home);
         }
     }
 

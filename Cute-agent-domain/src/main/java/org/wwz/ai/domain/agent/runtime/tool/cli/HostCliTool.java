@@ -156,6 +156,7 @@ public class HostCliTool implements BaseTool {
                         CliArtifactMaterializeCommand.builder()
                                 .agentContext(context)
                                 .workspaceRoot(cwd)
+                                .captureRootAbsolute(diffRoot)
                                 .commandLabel("host_cli 执行产物")
                                 .baselineFiles(before)
                                 .build());
@@ -164,10 +165,13 @@ public class HostCliTool implements BaseTool {
             if (result == null) {
                 return ToolResultPayload.failure("CLI 未返回结果", "CLI 未返回结果", null, "host_cli_execution_failed");
             }
+            // 基线与 materialize 同为 cwd 子树：cwd 外存量
+            // （MEMORY.md/skills 等）不在基线里也不能误登记成产物。
             CliArtifactMaterialization materialization = CliArtifactMaterializer.materialize(
                     CliArtifactMaterializeCommand.builder()
                             .agentContext(context)
                             .workspaceRoot(cwd)
+                            .captureRootAbsolute(diffRoot)
                             .reportedArtifacts(result.getArtifacts())
                             .commandLabel("host_cli 执行产物")
                             .baselineFiles(before)
