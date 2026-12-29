@@ -7,6 +7,7 @@ import {
   firstVisibleVirtualRow,
   partitionResidentTail,
   frozenBottomScrollTop,
+  shouldAnchorBottomOnLayout,
   shouldConvergeSession,
   shouldPreserveScrollOnPrepend,
   stagedTailStartIndex,
@@ -131,5 +132,14 @@ describe("session switch convergence (freeze anchor)", () => {
   it("freezes at first-frame bottom and lands at bottom", () => {
     expect(frozenBottomScrollTop(3000, 800)).toBe(2200);
     expect(frozenBottomScrollTop(500, 800)).toBe(0);
+  });
+  it("anchors pure-text sessions on layout, never chases compiling placeholders", () => {
+    // 纯文本/缓存视图全就绪：绘制前锚底，首帧即底部不延迟跳底。
+    expect(shouldAnchorBottomOnLayout({ converging: true, revealed: false, placeholderCount: 0 })).toBe(true);
+    // 界面编译占位中：不追底，走冻结锚点防顶走上方回复。
+    expect(shouldAnchorBottomOnLayout({ converging: true, revealed: false, placeholderCount: 2 })).toBe(false);
+    // 已揭示/用户接管或非收敛：不抢滚动位置。
+    expect(shouldAnchorBottomOnLayout({ converging: true, revealed: true, placeholderCount: 0 })).toBe(false);
+    expect(shouldAnchorBottomOnLayout({ converging: false, revealed: false, placeholderCount: 0 })).toBe(false);
   });
 });

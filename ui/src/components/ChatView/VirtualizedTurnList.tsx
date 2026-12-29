@@ -55,6 +55,20 @@ export function frozenBottomScrollTop(scrollHeight: number, clientHeight: number
   return Math.max(0, scrollHeight - clientHeight);
 }
 
+/**
+ * 布局期锚底判定：收敛中且无编译占位（纯文本/缓存视图全就绪）
+ * 时，绘制前直接锚底，首帧即底部。旧路径等 effect+rAF 才冻结
+ * 锚点，纯文本会话先画一帧顶部再跳底部（实机 #1 延迟锚底）。
+ * 有占位时不追底：界面长高追赶会顶走上方回复，走冻结锚点。
+ */
+export function shouldAnchorBottomOnLayout(input: {
+  converging: boolean;
+  revealed: boolean;
+  placeholderCount: number;
+}): boolean {
+  return input.converging && !input.revealed && input.placeholderCount === 0;
+}
+
 /** 分片渲染时虚拟行的起始下标：只挂最后 STAGED_TAIL_ROWS 行。 */
 export function stagedTailStartIndex(count: number): number {
   return Math.max(0, count - STAGED_TAIL_ROWS);
@@ -507,6 +521,8 @@ export function VirtualizedTurnList<T>({
     };
     element?.addEventListener("wheel", onInteract, { passive: true });
     element?.addEventListener("touchstart", onInteract, { passive: true });
+    // 拖滚动条同样是用户接管：布局锚底不能与之抢位置。
+    element?.addEventListener("pointerdown", onInteract);
     const tick = () => {
       if (cancelled) return;
       const scroller = scrollElementRef.current;
@@ -556,6 +572,7 @@ export function VirtualizedTurnList<T>({
       cancelAnimationFrame(raf);
       element?.removeEventListener("wheel", onInteract);
       element?.removeEventListener("touchstart", onInteract);
+      element?.removeEventListener("pointerdown", onInteract);
       finishConverging();
     };
     // staged 经 ref 读取：分片释放不重跑门控、不误发收敛结束。
@@ -599,6 +616,33 @@ export function VirtualizedTurnList<T>({
     scrollElementRef.current = resolved;
     setScrollElement(resolved);
   }, []);
+
+  // 布局期锚底（纯文本首帧即底部）：收敛中且无编译占位时，每次
+  // 渲染在绘制前把 scrollTop 钉到底部——虚拟测高修正、分片释放
+  // 改总高都在同一帧内被吸收，用户看不到顶部帧与延迟跳底。
+  // 有占位（界面编译中）不追底，交给冻结锚点防顶走上方回复；
+  // 用户交互后 revealedRef 置位，本锚定自动停，不抢滚动。
+  useLayoutEffect(() => {
+    if (!converging || revealedRef.current === sessionKey) return;
+    const scroller = scrollElementRef.current;
+    const root = scrollRef.current;
+    if (!scroller || !root) return;
+    const placeholderCount = root.querySelectorAll(
+      "[data-cute-height-reserve],[data-cute-pending]"
+    ).length;
+    if (
+      shouldAnchorBottomOnLayout({
+        converging,
+        revealed: revealedRef.current === sessionKey,
+        placeholderCount,
+      })
+    ) {
+      scroller.scrollTop = frozenBottomScrollTop(
+        scroller.scrollHeight,
+        scroller.clientHeight
+      );
+    }
+  });
 
   // 切会话不清测高缓存：行 key 已带 session 前缀不碰撞，清了首帧全回估算高，
   // 逐行实测修正坐标正是切换屏闪主因之一。持久化缓存跨刷新保留真实行高。
