@@ -41,6 +41,24 @@ public class WorkspaceFileApplicationServiceTest {
     }
 
     @Test
+    public void listTreePreviewUrlDirectSignedPythonUrl() {
+        WorkspaceFileApplicationService service = service();
+        service.setHomeFileClient(homeClientWithVersion(42L));
+        HomeFileTransferApplicationService transfer =
+                Mockito.mock(HomeFileTransferApplicationService.class);
+        Mockito.when(transfer.signedPreviewUrl("user-1", "workspace/report.md", "7"))
+                .thenReturn("http://127.0.0.1:1601/v1/home/transfer/preview?ticket=t&v=7");
+        service.setTransferService(transfer);
+        WorkspaceFileApplicationService.WorkspaceFileTree tree =
+                service.listTree("user-1", "session-1", null, 100, 8);
+        // Direct signed Python URL: a cross-origin fetch through the Java
+        // content 302 gets its Origin tainted and Python returns no ACAO.
+        Assert.assertEquals(
+                "http://127.0.0.1:1601/v1/home/transfer/preview?ticket=t&v=7",
+                tree.getFiles().get(0).getPreviewUrl());
+    }
+
+    @Test
     public void directoryEntriesDoNotExposeContentUrls() {
         WorkspaceFileApplicationService.WorkspaceFileEntry entry =
                 service().stat("user-1", "session-1", "notes");

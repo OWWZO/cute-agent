@@ -44,8 +44,16 @@ function absoluteUrl(url?: string | null): string {
   if (/^(https?:|blob:|data:)/i.test(url)) {
     return url;
   }
+  // Relative preview URLs stay same-origin: absolutizing to the API origin
+  // makes preview fetch cross-origin, and the content endpoint's 302 to
+  // the Python origin then taints Origin so Python returns no ACAO and
+  // text/Markdown previews are CORS-blocked. Same-origin first hop (dev
+  // proxy / prod reverse proxy) keeps the redirect chain readable.
+  if (url.startsWith("/")) {
+    return url;
+  }
   const base = resolveServiceBaseUrl(SERVICE_BASE_URL);
-  return `${base}${url.startsWith("/") ? "" : "/"}${url}`;
+  return `${base}/${url}`;
 }
 
 function fileType(name: string): string {

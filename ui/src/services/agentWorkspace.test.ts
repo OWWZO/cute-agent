@@ -22,4 +22,20 @@ describe("toChatWorkspaceFile", () => {
     expect(file.resourceKey).toBe("reports/report.pdf");
     expect(file.url).toContain("v=18bcfe56800-80-1");
   });
+  it("keeps relative content previewUrl same-origin", () => {
+    const file = toChatWorkspaceFile({
+      relativePath: "workspace/report.md",
+      name: "report.md",
+      directory: false,
+      size: 10,
+      modifiedAt: 1,
+      previewUrl: "/api/agent/workspace/session-1/content?path=workspace%2Freport.md&ticket=t",
+      downloadUrl: "/api/agent/workspace/session-1/content?path=workspace%2Freport.md&ticket=t&download=1",
+    });
+    // Absolutizing to the API origin makes fetch cross-origin; the 302 to
+    // Python then taints Origin and the preview fetch is CORS-blocked.
+    expect(file.url).toBe(
+      "/api/agent/workspace/session-1/content?path=workspace%2Freport.md&ticket=t"
+    );
+  });
 });

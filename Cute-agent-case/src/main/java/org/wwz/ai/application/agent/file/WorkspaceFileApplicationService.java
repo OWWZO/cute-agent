@@ -210,11 +210,8 @@ public class WorkspaceFileApplicationService {
                                        HomeFileClient.Entry entry) {
         String contentUrl = entry.isDir()
                 ? null
-                : buildContentUrl(sessionId, entry.path(),
-                        entry.version() == null ? null : String.valueOf(entry.version()))
-                        + (transferService == null ? ""
-                                : "&ticket=" + encodeQueryValue(
-                                        transferService.previewTicket(userId, entry.path())));
+                : previewUrl(userId, sessionId, entry.path(),
+                        entry.version() == null ? null : String.valueOf(entry.version()));
         return WorkspaceFileEntry.builder()
                 .relativePath(entry.path())
                 .name(entry.name())
@@ -273,13 +270,7 @@ public class WorkspaceFileApplicationService {
     private WorkspaceFileEntry toEntry(String userId, String sessionId, WorkspaceEntry entry) {
         String contentUrl = entry.directory()
                 ? null
-                : buildContentUrl(sessionId, entry.relativePath(), entry.version())
-                        // content endpoint is auth-filter exempt (img tags carry no
-                        // Authorization); without a ticket it always 401s, so the
-                        // data-carried previewUrl must include the preview ticket.
-                        + (transferService == null ? ""
-                                : "&ticket=" + encodeQueryValue(
-                                        transferService.previewTicket(userId, entry.relativePath())));
+                : previewUrl(userId, sessionId, entry.relativePath(), entry.version());
         return WorkspaceFileEntry.builder()
                 .relativePath(entry.relativePath())
                 .name(entry.name())
@@ -291,6 +282,23 @@ public class WorkspaceFileApplicationService {
                 .previewUrl(contentUrl)
                 .downloadUrl(contentUrl == null ? null : contentUrl + "&download=1")
                 .build();
+    }
+
+    /**
+     * Data-carried preview URL must reach Python directly: a browser fetch
+     * that starts cross-origin (API origin) and then 302-redirects to the
+     * Python origin gets its Origin tainted to an opaque value, Python's
+     * CORS whitelist then returns no ACAO and Markdown/text previews fail
+     * with "Failed to fetch" even though curl sees 200. Signed direct URL
+     * (stage 3 contract) avoids the redirect hop; content endpoint remains
+     * only for bare relative-path references resolved same-origin.
+     */
+    private String previewUrl(String userId, String sessionId,
+                              String homePath, String version) {
+        if (transferService != null) {
+            return transferService.signedPreviewUrl(userId, homePath, version);
+        }
+        return buildContentUrl(sessionId, homePath, version);
     }
 
     private static String buildContentUrl(String sessionId, String relativePath, String version) {

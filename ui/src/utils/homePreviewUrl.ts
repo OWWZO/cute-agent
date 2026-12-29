@@ -1,5 +1,3 @@
-import { resolveServiceBaseUrl } from "@/utils/origin";
-
 /**
  * Home 相对路径的预览 URL 前缀（唯一定义处）。
  *
@@ -42,9 +40,9 @@ export function buildHomePreviewUrl(
   sessionId: string,
   homePath: string
 ): string {
-  const base = resolveServiceBaseUrl(
-    typeof SERVICE_BASE_URL === "string" ? SERVICE_BASE_URL : ""
-  );
-  const prefix = `${base}${HOME_PREVIEW_URL_PREFIX}/${encodeURIComponent(sessionId)}/content?path=`;
+  // Same-origin relative on purpose: an absolute API-origin URL makes
+  // preview fetch cross-origin and the content 302 to Python taints
+  // Origin, so Python returns no ACAO and the fetch is CORS-blocked.
+  const prefix = `${HOME_PREVIEW_URL_PREFIX}/${encodeURIComponent(sessionId)}/content?path=`;
   return `${prefix}${encodeURIComponent(homePath.replace(/\\/g, "/"))}`;
 }
