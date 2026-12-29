@@ -163,9 +163,7 @@ public class PrepareAgentContextAssembly {
         attachRunBudget(agentContext);
         hydrateActiveSubAgentTask(agentContext);
         materializeSessionFiles(agentContext, request.getSessionFiles());
-        hydrateWorkspaceReadState(agentContext);
-        hydrateCuteUiCatalogState(agentContext);
-        hydrateSkillViewLoadState(agentContext);
+        hydrateSessionState(agentContext);
         boolean resumedApprovedPlan = restoreResumePlanMode(agentContext, request);
         LtmRuntimeBootstrap.bootstrap(agentContext, request);
 
@@ -412,36 +410,31 @@ public class PrepareAgentContextAssembly {
         activeAgentRunRegistry.bindContext(agentContext.getRequestId(), agentContext);
     }
 
-    private void hydrateWorkspaceReadState(AgentContext agentContext) {
-        if (workspaceReadStateStore == null || agentContext == null) {
+    /** 装配一条查询捞全部 session_state kind，再分发给三个状态 store（5.11）。 */
+    private void hydrateSessionState(AgentContext agentContext) {
+        if (agentContext == null) {
             return;
         }
         try {
-            workspaceReadStateStore.hydrate(agentContext);
+            java.util.Map<String, String> all = java.util.Map.of();
+            var port = agentContext.sessionStatePort();
+            if (port != null && StringUtils.isNotBlank(agentContext.getSessionId())) {
+                all = port.loadAll(agentContext.getSessionId());
+            }
+            if (workspaceReadStateStore != null) {
+                workspaceReadStateStore.hydrate(agentContext,
+                        all.get(org.wwz.ai.domain.agent.adapter.port.SessionStatePort.KIND_WORKSPACE_READ));
+            }
+            if (cuteUiCatalogLoadStateStore != null) {
+                cuteUiCatalogLoadStateStore.hydrate(agentContext,
+                        all.get(org.wwz.ai.domain.agent.adapter.port.SessionStatePort.KIND_CUTEUI_CATALOG));
+            }
+            if (skillViewLoadStateStore != null) {
+                skillViewLoadStateStore.hydrate(agentContext,
+                        all.get(org.wwz.ai.domain.agent.adapter.port.SessionStatePort.KIND_SKILL_VIEW));
+            }
         } catch (Exception e) {
-            log.warn("hydrate workspace read-state failed, requestId={}", agentContext.getRequestId(), e);
-        }
-    }
-
-    private void hydrateCuteUiCatalogState(AgentContext agentContext) {
-        if (cuteUiCatalogLoadStateStore == null || agentContext == null) {
-            return;
-        }
-        try {
-            cuteUiCatalogLoadStateStore.hydrate(agentContext);
-        } catch (Exception e) {
-            log.warn("hydrate OpenUI catalog load-state failed, requestId={}", agentContext.getRequestId(), e);
-        }
-    }
-
-    private void hydrateSkillViewLoadState(AgentContext agentContext) {
-        if (skillViewLoadStateStore == null || agentContext == null) {
-            return;
-        }
-        try {
-            skillViewLoadStateStore.hydrate(agentContext);
-        } catch (Exception e) {
-            log.warn("hydrate skill-view load-state failed, requestId={}", agentContext.getRequestId(), e);
+            log.warn("hydrate session-state failed, requestId={}", agentContext.getRequestId(), e);
         }
     }
 

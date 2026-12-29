@@ -6,13 +6,12 @@ import org.junit.Test;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.wwz.ai.application.agent.file.HomeFileTransferApplicationService;
 import org.wwz.ai.application.agent.file.WorkspaceFileApplicationService;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContent;
 
 import java.lang.reflect.Field;
-import java.io.ByteArrayInputStream;
-import java.nio.charset.StandardCharsets;
 
+/** 签名预览入口：无票无登录 401，带票 302 到 Python 签名 URL。 */
 public class AgentWorkspaceControllerTest {
 
     private AgentWorkspaceController controller;
@@ -20,116 +19,34 @@ public class AgentWorkspaceControllerTest {
     @Before
     public void setUp() throws Exception {
         controller = new AgentWorkspaceController();
-        WorkspaceFileApplicationService service =
-                new WorkspaceFileApplicationService(null, null, null) {
+        HomeFileTransferApplicationService transfer =
+                new HomeFileTransferApplicationService(null, null, null, "s", "", "http://py:1601", null) {
                     @Override
-                    public WorkspaceFileApplicationService.WorkspaceFileContent openContent(
-                            String sessionId, String path) {
-                        return new WorkspaceFileApplicationService.WorkspaceFileContent(
-                                new WorkspaceContent.StreamContent(
-                                        "report.pdf",
-                                        5L,
-                                        "application/pdf",
-                                        "v2",
-                                        () -> new ByteArrayInputStream(
-                                                "hello".getBytes(StandardCharsets.UTF_8))
-                                ));
+                    public String previewUrlWithTicket(String ticket) {
+                        return "http://py:1601/v1/home/transfer/preview?ticket=" + ticket;
                     }
                 };
-        Field field = AgentWorkspaceController.class
-                .getDeclaredField("workspaceFileApplicationService");
-        field.setAccessible(true);
-        field.set(controller, service);
+        Field f = AgentWorkspaceController.class.getDeclaredField("transferService");
+        f.setAccessible(true);
+        f.set(controller, transfer);
+        Field w = AgentWorkspaceController.class.getDeclaredField("workspaceFileApplicationService");
+        w.setAccessible(true);
+        w.set(controller, new WorkspaceFileApplicationService(null, null, null));
     }
 
     @Test
-    public void matchingVersionUsesImmutableCache() {
-        ResponseEntity<Resource> response =
-                controller.content("session-1", "report.pdf", false, "v2", null);
-
-        Assert.assertEquals(200, response.getStatusCode().value());
-        Assert.assertEquals(
-                "private, max-age=31536000, immutable",
-                response.getHeaders().getFirst(HttpHeaders.CACHE_CONTROL)
-        );
-        Assert.assertEquals("\"v2\"", response.getHeaders().getFirst(HttpHeaders.ETAG));
-        Assert.assertEquals(
-                "v2",
-                response.getHeaders().getFirst("X-Workspace-Version")
-        );
+    public void noTicketNoLoginReturns401() {
+        ResponseEntity<Resource> r = controller.content(
+                "session-1", "workspace/report.pdf", false, null, null, null, null);
+        Assert.assertEquals(401, r.getStatusCode().value());
     }
 
     @Test
-    public void staleVersionRevalidatesInsteadOfLongCaching() {
-        ResponseEntity<Resource> response =
-                controller.content("session-1", "report.pdf", false, "v1", null);
-
-        Assert.assertEquals(200, response.getStatusCode().value());
-        Assert.assertEquals(
-                "private, no-cache",
-                response.getHeaders().getFirst(HttpHeaders.CACHE_CONTROL)
-        );
-        Assert.assertEquals("\"v2\"", response.getHeaders().getFirst(HttpHeaders.ETAG));
-    }
-
-    @Test
-    public void matchingIfNoneMatchReturns304() {
-        ResponseEntity<Resource> response =
-                controller.content("session-1", "report.pdf", false, "v2", "\"v2\"");
-
-        Assert.assertEquals(304, response.getStatusCode().value());
-        Assert.assertNull(response.getBody());
-    }
-
-    @Test
-    public void revisionRequestBypassesImmutableCacheAndConditional304() {
-        ResponseEntity<Resource> response =
-                controller.content("session-1", "report.pdf", false, "v2", "7", "\"v2\"");
-
-        Assert.assertEquals(200, response.getStatusCode().value());
-        Assert.assertEquals(
-                "private, no-cache",
-                response.getHeaders().getFirst(HttpHeaders.CACHE_CONTROL)
-        );
-        Assert.assertNotNull(response.getBody());
-    }
-
-    @Test
-    public void redirectContentUsesLocationWithoutLocalEtag() {
-        AgentWorkspaceController redirectController = new AgentWorkspaceController();
-        WorkspaceFileApplicationService service =
-                new WorkspaceFileApplicationService(null, null, null) {
-                    @Override
-                    public WorkspaceFileApplicationService.WorkspaceFileContent openContent(
-                            String sessionId, String path) {
-                        return new WorkspaceFileApplicationService.WorkspaceFileContent(
-                                new WorkspaceContent.SignedUrlContent(
-                                        "report.pdf",
-                                        5L,
-                                        "application/pdf",
-                                        "v2",
-                                        "https://storage.example/report.pdf?sign=1",
-                                        1760000000000L
-                                ));
-                    }
-                };
-        try {
-            Field field = AgentWorkspaceController.class
-                    .getDeclaredField("workspaceFileApplicationService");
-            field.setAccessible(true);
-            field.set(redirectController, service);
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
-
-        ResponseEntity<Resource> response =
-                redirectController.content("session-1", "report.pdf", false, "v2", null);
-
-        Assert.assertEquals(302, response.getStatusCode().value());
-        Assert.assertEquals(
-                "https://storage.example/report.pdf?sign=1",
-                response.getHeaders().getFirst(HttpHeaders.LOCATION)
-        );
-        Assert.assertNull(response.getHeaders().getFirst(HttpHeaders.ETAG));
+    public void ticketRedirectsToPythonSignedPreview() {
+        ResponseEntity<Resource> r = controller.content(
+                "session-1", "workspace/report.pdf", false, null, null, null, "abc.def");
+        Assert.assertEquals(302, r.getStatusCode().value());
+        Assert.assertEquals("http://py:1601/v1/home/transfer/preview?ticket=abc.def",
+                r.getHeaders().getFirst(HttpHeaders.LOCATION));
     }
 }

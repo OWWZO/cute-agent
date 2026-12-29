@@ -228,6 +228,14 @@ public class CuteRuntimeDependencies {
         return planArtifactStore;
     }
 
+    public SessionStatePort getOptionalSessionStatePort() {
+        return sessionStatePort;
+    }
+
+    public HomeFileClient getOptionalHomeFileClient() {
+        return homeFileClient;
+    }
+
     public BackgroundTaskWakePort getOptionalBackgroundTaskWakePort() {
         return backgroundTaskWakePort;
     }

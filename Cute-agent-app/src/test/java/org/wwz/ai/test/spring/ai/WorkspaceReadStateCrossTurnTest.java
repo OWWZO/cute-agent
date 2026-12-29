@@ -10,7 +10,6 @@ import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadStateStore;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadTool;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceRuntimeOptions;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
-import org.wwz.ai.domain.agent.runtime.tool.state.AgentStatePaths;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentContextFactory;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
@@ -21,7 +20,7 @@ import java.nio.file.Path;
 import java.util.Map;
 
 /**
- * 跨轮：readState 元数据落盘后，新 AgentContext hydrate 可 stub 去重并允许 edit。
+ * 跨轮：readState 元数据进 session_state 后，新 AgentContext hydrate 可 stub 去重并允许 edit。
  */
 public class WorkspaceReadStateCrossTurnTest {
 
@@ -42,7 +41,13 @@ public class WorkspaceReadStateCrossTurnTest {
                 .rootTemplate(workspaceRoot.toString())
                 .build();
         workspaceService = new WorkspaceService(options, new WorkspacePathGuard(), null, new org.wwz.ai.domain.agent.runtime.tool.skill.SkillVirtualPaths(org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeOptions.builder().enabled(false).build()));
-        store = new WorkspaceReadStateStore();
+        store = new WorkspaceReadStateStore(new org.wwz.ai.domain.agent.adapter.port.SessionStatePort() {
+            private final java.util.Map<String, String> data = new java.util.HashMap<>();
+            public java.util.Map<String, String> loadAll(String sid) { return java.util.Map.of(); }
+            public String load(String sid, String kind) { return data.get(sid + "|" + kind); }
+            public void upsert(String sid, String kind, String json) { data.put(sid + "|" + kind, json); }
+            public void delete(String sid, String kind) { data.remove(sid + "|" + kind); }
+        });
     }
 
     @Test
@@ -121,13 +126,19 @@ public class WorkspaceReadStateCrossTurnTest {
         WorkspaceReadTool read1 = new WorkspaceReadTool(workspaceService, options);
         read1.execute(Map.of("file_path", "demo.txt"), turn1);
         store.persist(turn1);
-        Path storeFile = AgentStatePaths.agentStateDir(workspaceRoot.toString(), "session-x")
-                .resolve("read-state.json");
-        Assert.assertTrue(Files.isRegularFile(storeFile));
+        AgentContext check = AgentContext.builder().requestId("req-empty-check")
+                .sessionId("session-x").workspaceRoot(workspaceRoot.toString()).build();
+        store.hydrate(check);
+        Assert.assertTrue(check.hasWorkspaceFileBeenRead(
+                targetFile.toAbsolutePath().normalize().toString()));
 
         turn1.clearWorkspaceReadState();
         store.persist(turn1);
-        Assert.assertFalse(Files.isRegularFile(storeFile));
+        AgentContext check2 = AgentContext.builder().requestId("req-empty-check2")
+                .sessionId("session-x").workspaceRoot(workspaceRoot.toString()).build();
+        store.hydrate(check2);
+        Assert.assertFalse(check2.hasWorkspaceFileBeenRead(
+                targetFile.toAbsolutePath().normalize().toString()));
     }
 
     @Test
@@ -187,8 +198,7 @@ public class WorkspaceReadStateCrossTurnTest {
 
         childRead.execute(Map.of("file_path", "demo.txt", "offset", 1, "limit", 1), child);
         store.persist(child);
-        Assert.assertTrue(Files.isRegularFile(AgentStatePaths.agentStateDir(
-                workspaceRoot.toString(), child.getSessionId()).resolve("read-state.json")));
+        Assert.assertFalse(Files.exists(workspaceRoot.resolve(".cute/agent-state")));
         AgentContext mainReload = AgentContext.builder()
                 .requestId("req-main-reload")
                 .sessionId("session-x")

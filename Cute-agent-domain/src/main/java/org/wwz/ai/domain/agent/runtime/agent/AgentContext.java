@@ -706,6 +706,14 @@ public class AgentContext {
         return runtimeDependencies == null ? null : runtimeDependencies.getOptionalPlanArtifactStore();
     }
 
+    public org.wwz.ai.domain.agent.adapter.port.SessionStatePort sessionStatePort() {
+        return runtimeDependencies == null ? null : runtimeDependencies.getOptionalSessionStatePort();
+    }
+
+    public org.wwz.ai.domain.agent.adapter.port.HomeFileClient homeFileClient() {
+        return runtimeDependencies == null ? null : runtimeDependencies.getOptionalHomeFileClient();
+    }
+
     public SessionInboxPort sessionInboxPort() {
         return runtimeDependencies == null ? null : runtimeDependencies.getOptionalSessionInboxPort();
     }
