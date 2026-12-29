@@ -255,6 +255,35 @@ class HomeTransferTest(unittest.TestCase):
         self.assertEqual(b"hi", resp.content)
         self.assertEqual("nosniff", resp.headers["x-content-type-options"])
 
+    def test_verify_trusts_index_when_stat_matches_no_full_read(self):
+        # confirm 核实：登记时已算哈希并记 size/mtime_ns，stat 未变
+        # 不得再全量回读文件算哈希（大文件 confirm 慢的根因）。
+        from unittest import mock
+        from cute_tool.home import transfer as transfer_mod
+        from cute_tool.home.transfer import HomeTransferService
+        data = b"x" * 4096
+        claims = {"kind": "upload", "ownerId": "u1", "purpose": "attachment",
+                  "fileId": "f-verify", "name": "big.bin", "size": len(data),
+                  "homePath": "workspace/uploads/big.bin"}
+        self.assertEqual(200, self._upload(claims, data).status_code)
+        svc = HomeTransferService.from_env()
+        self.addCleanup(svc.close)
+        with mock.patch.object(transfer_mod, "_sha256_file",
+                               side_effect=AssertionError("full read")):
+            result = svc.verify("u1", "workspace/uploads/big.bin",
+                                hashlib.sha256(data).hexdigest())
+        self.assertTrue(result["verified"])
+        self.assertEqual(hashlib.sha256(data).hexdigest(), result["hash"])
+        self.assertEqual(len(data), result["size"])
+        # 内容被外部改写（mtime 变化）必须回落全量哈希并拒绝，
+        # 不能只凭索引放行。
+        target = self.home / "workspace/uploads/big.bin"
+        target.write_bytes(b"y" * len(data))
+        os.utime(target, ns=(0, 0))
+        result = svc.verify("u1", "workspace/uploads/big.bin",
+                            hashlib.sha256(data).hexdigest())
+        self.assertFalse(result["verified"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -233,8 +233,9 @@ def _extract_meta(path: Path, name: str) -> dict[str, Any]:
             sheets = [n for n in names if n.startswith("xl/worksheets/sheet")]
             if sheets:
                 meta["sheetCount"] = len(sheets)
-        elif suffix == ".pdf":
-            # 流式计数不全量进内存；末尾 11 字节留到下一轮，
+        elif suffix == ".pdf" and path.stat().st_size <= 8 * 1024 * 1024:
+            # 页数是尽力而为元数据：大 PDF 全量扫描拖慢 confirm，
+            # 超 8MiB 跳过。流式计数不全量进内存；末尾 11 字节留到下一轮，
             # 防标记跨 chunk 断开也不重复计数。
             pages = pages_root = 0
             tail = b""
@@ -639,14 +640,26 @@ class HomeTransferService:
         logical, target = self._resolve_write(owner_id, home_path)
         if not target.is_file():
             return {"exists": False, "homePath": logical, "verified": False}
-        file_hash = _sha256_file(target)
+        stat = target.stat()
         index = self.store.get_file(owner_id, logical)
+        # 登记落位时已对 staged 字节算哈希、原子替换后记
+        # size/mtime_ns 入索引；stat 与索引全等即文件未被外部
+        # 改写，信任登记哈希免全量回读（大文件 confirm 瓶颈）。
+        # 任一不等（外部改写/索引缺失）回落全量哈希核实，
+        # expected_hash 仍须与登记哈希一致才 verified。
+        if (index and not index.get("deleted") and index.get("hash")
+                and index.get("size") == stat.st_size
+                and index.get("mtime_ns") == stat.st_mtime_ns):
+            file_hash = index["hash"]
+        else:
+            file_hash = _sha256_file(target)
         verified = bool(index and not index.get("deleted")
                         and index.get("hash") == file_hash
+                        and index.get("size") == stat.st_size
                         and (not expected_hash or expected_hash.lower() == file_hash))
         return {
             "exists": True, "verified": verified, "homePath": logical,
-            "size": target.stat().st_size, "hash": file_hash,
+            "size": stat.st_size, "hash": file_hash,
             "version": index.get("version") if index else None,
             "homeVersion": self.store.home_version(owner_id),
             "meta": _extract_meta(target, target.name),
