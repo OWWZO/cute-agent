@@ -83,13 +83,12 @@ cute-tool 侧补充：`MRAG_IMAGE_INDEX_MODE` 控制 `multimodal` / `text_proxy`
 | 配置项 | 默认值 | 作用 |
 |---|---|---|
 | `autobots.autoagent.workspace.enabled` | `true` | 是否启用 `workspace_*` 工具 |
-| `autobots.autoagent.workspace.root-template` | `{repoRoot}/cute-tool/skilloutput/{sessionId}` | 旧会话工作区根模板（无 userId 时降级用） |
 | `autobots.autoagent.workspace.home-root` | `{repoRoot}/cute-tool/home-data` | 所有用户 Home 的父目录（单个用户 Home = `<home-root>/<userId>/home`），与 Python `CUTE_HOME_ROOT` 同义；prod 默认 `${CUTE_HOME_ROOT:/data/home-data}` |
 | `cute.file-artifact.allowed-root` | `{repoRoot}/cute-tool/home-data` | 产物登记允许读取的根（阶段1起为 Home 父目录）；prod 默认 `${CUTE_HOME_ROOT:/data/home-data}` |
 | `autobots.autoagent.workspace.max-list-entries` | `200` | `workspace_list` 单次最大条目数 |
 
 - 旧配置 `max-read-chars`、`max-glob-results`、`max-grep-matches`、`max-write-chars`（workspace 与 skill 两处）已删除；五工具预算改由各自 `ToolContract.resultBudget` 固定声明，见 `docs/reference/workspace-browse-tool-contract.md`。
-- `workspace_grep` 默认使用随应用打包的 ripgrep 14.1.1；排查时可用 JVM 系统属性 `cute.workspace.grep.engine=javascript` 强制 Java fallback、用 `cute.workspace.rg=<path>` 指定外部 rg 二进制、用 `cute.workspace.grep.timeoutMs` 覆盖默认 30 秒超时。这些不是 `application.yml` 配置项。
+- `workspace_grep` 由 Python Home 服务执行（ripgrep 主引擎 + Python fallback）；rg 不打包、只认 PATH 或 `CUTE_RG_PATH`，部署验证见 `docs/architecture/home-deployment-checklist.md`。旧 Java 本地 grep 引擎与 JVM 系统属性已删除。
 - `workspace_read` 读图片由模型元数据 `ai_client_model.supports_image` 门控（默认 0/false，不是配置键）；为 1 时允许原图媒体块，不缩放/压缩/重编码。
 
 ### BSk 扩展窗口设置
@@ -222,7 +221,7 @@ Shell 会话的 `yield_time_ms` 是观察窗口，不是完成判据；`E2B_FILE
 
 - Spring AI 自动模型配置为 `none`，主链路模型由项目自己的 LLM 配置装配。
 - Java 配置类中的虚拟线程缺省值可能为关闭，但当前 `application.yml` 部署默认开启 `autobots.execution.virtual-threads-enabled: true`；Agent 执行器以当前配置文件和 `docs/dev-ops/java21-virtual-threads.md` 为准。
-- workspace root：有 userId 时为用户 Home `{repoRoot}/cute-tool/home-data/<userId>/home`（会话 cwd 存 `dialogue_session.cwd_rel`，默认 `workspace`）；无 userId 时降级 `{repoRoot}/cute-tool/skilloutput/{sessionId}`。
+- workspace root：逻辑标识 `home:<userId>`，物理 Home 为 `{repoRoot}/cute-tool/home-data/<userId>/home`（会话 cwd 存 `dialogue_session.cwd_rel`，默认 `workspace`）；无 userId 直接报错，旧会话根模板配置已删除。
 - `subagent-isolated-session` 必须与前端 `VITE_SUBAGENT_CHILD_SESSION` 成对。
 - `background.reconcile-on-start` 单实例默认 true，重启后收敛上一进程留下的 RUNNING 孤儿；多实例/滚动发布必须覆盖为 false。
 - 多实例部署时结算看门狗用心跳租约判断实例存活：`boot_id` 是实例身份，`heartbeat_at` 是存活证据；只回收本实例、历史 NULL 或心跳超过 `heartbeat-stale-ms` 的 run，不会把另一实例正在收尾的 run 误写为 `SERVER_RESTART`。

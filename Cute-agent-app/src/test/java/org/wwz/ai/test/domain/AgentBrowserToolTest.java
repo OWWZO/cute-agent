@@ -183,7 +183,7 @@ public class AgentBrowserToolTest {
             Assert.assertNotNull(artifacts);
             Assert.assertEquals(1, artifacts.size());
             Assert.assertEquals("xhs/note-1_1.jpg", artifacts.get(0).get("relativePath"));
-            Assert.assertEquals("http://fs.test/download/xhs/note-1_1.jpg", artifacts.get(0).get("downloadUrl"));
+            Assert.assertEquals("/api/agent/workspace/session-1/content?path=xhs%2Fnote-1_1.jpg", artifacts.get(0).get("downloadUrl"));
             Assert.assertEquals(1, context.getArtifactBindingsByToolCallId("call-1").size());
             // CDP URL 不能出现在工具结果或 artifact 元数据里
             Assert.assertFalse(JSON.toJSONString(payload).contains(cdpWsUrl));

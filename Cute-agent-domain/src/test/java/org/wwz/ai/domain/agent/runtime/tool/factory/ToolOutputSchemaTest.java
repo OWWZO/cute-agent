@@ -239,16 +239,18 @@ public class ToolOutputSchemaTest {
         SkillRuntimeOptions skillOptions = SkillRuntimeOptions.builder().enabled(false).build();
         WorkspaceRuntimeOptions options = WorkspaceRuntimeOptions.builder()
                 .enabled(true)
+                .homeRoot(root.toString())
                 .build();
         DefaultSkillRegistry registry = new DefaultSkillRegistry(
                 skillOptions, new SkillMarkdownParser(),
                 new SkillScriptDiscoverer(new SkillPathGuard()), new SkillPathGuard());
         WorkspaceService service = new WorkspaceService(
                 options, new WorkspacePathGuard(), registry, new SkillVirtualPaths(skillOptions));
+        service.setHomeFileClient(homeClientStub());
         AgentContext context = AgentContext.builder()
                 .requestId("req-workspace-schema")
                 .sessionId("session-workspace-schema")
-                .workspaceRoot(root.toString())
+                .userId("1").workspaceRoot("home:1")
                 .build();
 
         ToolCollection tools = new ToolCollection();
@@ -274,6 +276,76 @@ public class ToolOutputSchemaTest {
                 tools.getTool("workspace_glob").execute(map("path", ".", "pattern", "*.txt"), context));
         assertSuccessMatches(tools, context, "workspace_grep",
                 tools.getTool("workspace_grep").execute(map("path", ".", "pattern", "BETA"), context));
+    }
+
+    /** Home 服务替身： canned 成功结果，只验输出 schema 形状。 */
+    private static org.wwz.ai.domain.agent.adapter.port.HomeFileClient homeClientStub() {
+        var client = org.mockito.Mockito.mock(
+                org.wwz.ai.domain.agent.adapter.port.HomeFileClient.class);
+        var api = org.wwz.ai.domain.agent.adapter.port.HomeFileClient.class;
+        org.mockito.Mockito.when(client.isAvailable()).thenReturn(true);
+        org.mockito.Mockito.when(client.write(org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new org.wwz.ai.domain.agent.adapter.port.HomeFileClient.HomeWrite(
+                        "create", "workspace/demo.txt", "alpha\nbeta\ngamma\n", null,
+                        List.of(), false, 1L, null, 1L, 17L, 1L, "utf-8", "lf", false, false));
+        org.mockito.Mockito.when(client.stat(org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new org.wwz.ai.domain.agent.adapter.port.HomeFileClient.HomeStat(
+                                "1", "workspace/demo.txt", false, "file", false, null, null,
+                                null, null, false, 1L),
+                        new org.wwz.ai.domain.agent.adapter.port.HomeFileClient.HomeStat(
+                                "1", "workspace/demo.txt", true, "file", false, 17L, 1L,
+                                null, 1L, false, 1L));
+        org.mockito.Mockito.when(client.read(org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new org.wwz.ai.domain.agent.adapter.port.HomeFileClient.HomeRead(
+                        "1", "workspace/demo.txt", true, false, 1L, 17L, 1L, null, 1L,
+                        "alpha\nbeta\ngamma\n", null, "utf-8", null, 17L, false, null,
+                        1, 3, 3, null));
+        org.mockito.Mockito.when(client.edit(org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new org.wwz.ai.domain.agent.adapter.port.HomeFileClient.HomeEdit(
+                        "workspace/demo.txt", "beta", "BETA", "alpha\nbeta\ngamma\n",
+                        List.of(), false, false, "exact", 1, 2L, null, 2L, 17L, 1L,
+                        "utf-8", "lf", false, 1, false, false));
+        org.mockito.Mockito.when(client.tree(org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.anyInt(),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new org.wwz.ai.domain.agent.adapter.port.HomeFileClient.HomeTree(
+                        "1", "workspace", false,
+                        List.of(new org.wwz.ai.domain.agent.adapter.port.HomeFileClient.Entry(
+                                "demo.txt", "workspace/demo.txt", "file", false, 17L, 1L,
+                                null, null, null, false, 1)),
+                        false, 1L));
+        org.mockito.Mockito.when(client.glob(org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(new org.wwz.ai.domain.agent.adapter.port.HomeFileClient.HomeGlob(
+                        1, 1, List.of("workspace/demo.txt"), false, "*.txt", "workspace", 1L));
+        org.mockito.Mockito.when(client.grep(org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new org.wwz.ai.domain.agent.adapter.port.HomeFileClient.HomeGrep(
+                        "files_with_matches", 1, 1, List.of("workspace/demo.txt"),
+                        List.of(new org.wwz.ai.domain.agent.adapter.port.HomeFileClient.GrepEntry(
+                                "workspace/demo.txt", 2, "BETA", null, null)),
+                        null, null, 1, false, null, null, "fallback", 1L));
+        return client;
     }
 
     private static ToolCollection coreToolCollection() {

@@ -55,6 +55,10 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
      * workspaceRoot 是逻辑标识，按 owner 派生；无 Home 身份直接报错。
      */
     protected Path requireWorkspaceRoot(AgentContext context) {
+        if (context != null && workspaceService != null
+                && WorkspaceService.isValidOwnerId(context.getUserId())) {
+            return workspaceService.resolveHomeRoot(context.getUserId());
+        }
         Path physical = context == null ? null : context.homePhysicalRoot();
         if (physical != null) {
             return physical;

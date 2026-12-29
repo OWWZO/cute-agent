@@ -27,7 +27,7 @@ public final class ToolOutputSchemas {
                 "bytesRead", integer(),
                 "truncated", bool(),
                 "truncatedByTokenCap", bool(),
-                "partialViewNotice", string()
+                "partialViewNotice", string(), "homePath", string()
         ), List.of("type", "filePath", "content", "numLines", "startLine", "totalLines"));
         Map<String, Object> dimensions = obj(props(
                 "originalWidth", integer(),
@@ -74,7 +74,8 @@ public final class ToolOutputSchemas {
         ), List.of("type", "notebookPath", "cells"));
         Map<String, Object> unchanged = obj(props(
                 "type", enumString("file_unchanged"),
-                "filePath", string()
+                "filePath", string(),
+                "homePath", string()
         ), List.of("type", "filePath"));
         return anyOf(text, image, video, pdf, parts, notebook, unchanged);
     }
@@ -86,7 +87,7 @@ public final class ToolOutputSchemas {
                 "content", string(),
                 "structuredPatch", array(diffHunk()),
                 "originalFile", nullableString(),
-                "userModified", bool()
+                "userModified", bool(), "homePath", string()
         ), List.of("type", "filePath", "content", "structuredPatch", "originalFile"));
     }
 
@@ -97,7 +98,7 @@ public final class ToolOutputSchemas {
                 "newString", string(),
                 "originalFile", string(),
                 "structuredPatch", array(diffHunk()),
-                "userModified", bool(),
+                "userModified", bool(), "homePath", string(),
                 "replaceAll", bool(),
                 "matchStrategy", string(),
                 "matchCandidateCount", integer()

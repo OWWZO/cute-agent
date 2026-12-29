@@ -139,6 +139,7 @@
 - [`architecture/prompt-assembly-and-digital-employee-contract.md`](architecture/prompt-assembly-and-digital-employee-contract.md)：提示词装配与数字员工契约
 - [`architecture/run-budget-and-final-answer-reserve.md`](architecture/run-budget-and-final-answer-reserve.md)：共享运行预算与最终答案预留
 - [`architecture/deployment-view.md`](architecture/deployment-view.md)：服务拓扑、端口与配置边界
+- [`architecture/home-deployment-checklist.md`](architecture/home-deployment-checklist.md)：共享 Home 部署前清单（阶段 6，双机验收未做）
 - [`architecture/known-drift.md`](architecture/known-drift.md)：哪些材料不能直接当真相源
 - [`architecture/runtime/README.md`](architecture/runtime/README.md)
 - [`architecture/runtime/re-act-loop.md`](architecture/runtime/re-act-loop.md)

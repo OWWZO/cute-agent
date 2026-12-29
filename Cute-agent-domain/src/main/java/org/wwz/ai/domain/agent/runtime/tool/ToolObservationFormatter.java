@@ -49,6 +49,7 @@ public final class ToolObservationFormatter {
             Map.entry("workspace_list", ToolObservationFormatter::projectList),
             Map.entry("workspace_edit", ToolObservationFormatter::projectEdit),
             Map.entry("workspace_write", ToolObservationFormatter::projectWrite),
+            Map.entry("workspace_cd", ToolObservationFormatter::projectCd),
             Map.entry(DataQueryToolNames.RUN_SQL, ToolObservationFormatter::projectRunSql),
             Map.entry(SessionSearchTool.TOOL_NAME, ToolObservationFormatter::projectSessionSearch),
             Map.entry("host_cli", ToolObservationFormatter::projectCli),
@@ -364,6 +365,16 @@ public final class ToolObservationFormatter {
             out.append("\n[truncated; list a subdirectory or reduce max_depth]");
         }
         return out.toString();
+    }
+
+    // ---- workspace_cd ----
+
+    private static String projectCd(Map<?, ?> data) {
+        String cwd = text(data.get("cwd"));
+        if (StringUtils.isBlank(cwd)) {
+            return null;
+        }
+        return "cwd: " + cwd;
     }
 
     // ---- workspace_edit ----

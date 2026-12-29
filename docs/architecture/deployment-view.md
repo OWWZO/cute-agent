@@ -101,7 +101,7 @@ Ubuntu server-bundle 的 payload 生成、模板渲染和历史命名兼容边�
 ## 文件与沙箱边界
 
 - backend 与 cute-tool / cute-sandbox 共享 `cute-data`。
-- 产物根路径为 `/data/skilloutput`。
+- Home 父目录为 `/data/home-data`（`CUTE_HOME_ROOT`，双端同值、绝对路径）；旧 `/data/skilloutput` 已删除。部署前逐项核对见 `docs/architecture/home-deployment-checklist.md`（单 worker、rg、0600、协议版本、备份、黑名单）。
 - 共享卷模式下 `CUTE_FILE_ARTIFACT_LOCAL_FILE_MODE=register`，走零拷贝登记。
 - 非共享卷部署不能盲目沿用 `register`，需要改为 `upload`。
 

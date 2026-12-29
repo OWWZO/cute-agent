@@ -129,6 +129,8 @@ public final class CuteRuntimeTestSupport {
                 .remoteHttpPort(remoteHttpPort)
                 .remoteStreamPort(remoteStreamPort)
                 .fileArtifactPort(fileArtifactPort)
+                .homeFileClient(new org.wwz.ai.test.support.FsHomeClient(
+                        java.nio.file.Path.of(System.getProperty("java.io.tmpdir"), "cute-test-home-data")))
                 .llmExecutor(sameThreadExecutor)
                 .taskExecutor(sameThreadExecutor)
                 .toolExecutor(sameThreadExecutor)

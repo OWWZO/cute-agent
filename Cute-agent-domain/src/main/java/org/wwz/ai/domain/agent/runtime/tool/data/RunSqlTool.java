@@ -192,14 +192,14 @@ public class RunSqlTool extends AbstractWorkspacePathTool {
                 return okResult(fields);
             }
 
-            Path root = requireWorkspaceRoot(context);
+            Path root = requireCwdRoot(context);
             Path target = resolveTarget(root, params.get("outputPath"));
             // 并发撞名时 writeCsv 会换名重试，必须用真正落盘的那个路径回报给模型。
             target = writeCsv(target, columns, rows, root.toRealPath());
             String relativePath = root.relativize(target).toString().replace('\\', '/');
             try {
                 WorkspaceFileRegistration.registerLocalFile(
-                        context, relativePath, target, "取数落盘");
+                        context, WorkspaceService.normalizeCwd(context.getCwd()) + "/" + relativePath, target, "取数落盘");
             } catch (Exception registerError) {
                 log.warn("{} run_sql artifact register failed: {}",
                         context.getRequestId(), registerError.getMessage());

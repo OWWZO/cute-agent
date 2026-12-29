@@ -547,6 +547,17 @@ public class AgentContext {
      * 调用方须优雅降级，不得回退旧会话根。
      */
     public java.nio.file.Path homePhysicalRoot() {
+        if (workspaceRoot != null && !workspaceRoot.isBlank()
+                && !workspaceRoot.trim().startsWith("home:")) {
+            try {
+                java.nio.file.Path explicit = java.nio.file.Path.of(workspaceRoot.trim());
+                if (explicit.isAbsolute()) {
+                    return explicit.normalize();
+                }
+            } catch (RuntimeException ignored) {
+                // 非法显式根按无物理根降级
+            }
+        }
         if (userId == null || !userId.trim().matches("[A-Za-z0-9_-]+")) {
             return null;
         }

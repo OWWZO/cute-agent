@@ -98,7 +98,7 @@ def _configured_workspace_roots() -> tuple[Path, ...]:
         if value:
             roots.append(Path(value))
     default_root = (
-        Path(__file__).resolve().parents[5] / "cute-tool" / "skilloutput"
+        Path(__file__).resolve().parents[5] / "cute-tool" / "home-data"
     )
     roots.append(default_root)
     return tuple(dict.fromkeys(root.expanduser().resolve() for root in roots))

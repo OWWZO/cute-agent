@@ -856,7 +856,7 @@ public class AgentToolCollectionFactoryTest {
                 .build());
         AgentExecutionCommand request = AgentExecutionCommand.builder()
                 .requestId("req-001")
-                .sessionId("session-001")
+                .sessionId("session-001").userId("user-1")
                 .userId("user-1")
                 .query("打开已登录页面")
                 .build();
@@ -894,7 +894,7 @@ public class AgentToolCollectionFactoryTest {
                 .build());
         AgentExecutionCommand request = AgentExecutionCommand.builder()
                 .requestId("req-001")
-                .sessionId("session-001")
+                .sessionId("session-001").userId("user-1")
                 .userId("user-1")
                 .query("打开已登录页面")
                 .build();
@@ -1203,7 +1203,7 @@ public class AgentToolCollectionFactoryTest {
                 .build();
         return AgentContext.builder()
                 .requestId("req-001")
-                .sessionId("session-001")
+                .sessionId("session-001").userId("user-1")
                 .query("测试 skill 工具装配")
                 .task("")
                 .printer(new SilentPrinter())
@@ -1230,7 +1230,7 @@ public class AgentToolCollectionFactoryTest {
     private AgentExecutionCommand buildAgentExecutionCommand(String... ignored) {
         return AgentExecutionCommand.builder()
                 .requestId("req-001")
-                .sessionId("session-001")
+                .sessionId("session-001").userId("user-1")
                 .query("测试 skill 工具装配")
                 .build();
     }

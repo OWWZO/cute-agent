@@ -156,8 +156,8 @@ public class HostCliToolTest {
             Assert.assertNotNull(artifacts);
             Assert.assertEquals(1, artifacts.size());
             Assert.assertEquals("report.csv", artifacts.get(0).get("relativePath"));
-            Assert.assertEquals("http://fs.test/download/report.csv", artifacts.get(0).get("downloadUrl"));
-            Assert.assertEquals("http://fs.test/preview/report.csv", artifacts.get(0).get("previewUrl"));
+            Assert.assertEquals("/api/agent/workspace/session-1/content?path=report.csv", artifacts.get(0).get("downloadUrl"));
+            Assert.assertEquals("/api/agent/workspace/session-1/content?path=report.csv", artifacts.get(0).get("previewUrl"));
             // 绝对路径不能出现在工具结果里
             Assert.assertFalse(String.valueOf(data).contains(workspace.toString()));
             Assert.assertEquals(1, context.getArtifactBindingsByToolCallId("call-1").size());
@@ -215,8 +215,8 @@ public class HostCliToolTest {
                     .thenAnswer(invocation -> {
                         FileRequest request = invocation.getArgument(1);
                         return FileResponse.builder()
-                                .ossUrl("http://fs.test/download/" + request.getFileName())
-                                .domainUrl("http://fs.test/preview/" + request.getFileName())
+                                .ossUrl("/api/agent/workspace/session-1/content?path=" + request.getFileName())
+                                .domainUrl("/api/agent/workspace/session-1/content?path=" + request.getFileName())
                                 .fileSize(4)
                                 .fileName(request.getFileName())
                                 .build();
@@ -239,7 +239,7 @@ public class HostCliToolTest {
         AgentContext context = AgentContext.builder()
                 .requestId("req-1")
                 .sessionId("session-1")
-                .workspaceRoot(workspace.toString())
+                .userId("1").workspaceRoot(workspace.toString())
                 .printer(printer)
                 .runtimeDependencies(CuteRuntimeTestSupport.runtimeDependencies(cuteConfig)
                         .toBuilder()
@@ -274,7 +274,7 @@ public class HostCliToolTest {
         return AgentContext.builder()
                 .requestId("req-1")
                 .sessionId("session-1")
-                .workspaceRoot(tempWorkspace())
+                .userId("1").workspaceRoot(tempWorkspace())
                 .runtimeDependencies(CuteRuntimeTestSupport.runtimeDependencies(cuteConfig)
                         .toBuilder()
                         .cliExecutionPort(cli)

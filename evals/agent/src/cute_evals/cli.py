@@ -2398,7 +2398,7 @@ def _validate_workbuddy_execution_roots(output_dir: Path) -> None:
         value = (os.environ.get(env_name) or "").strip()
         if value:
             roots.append(Path(value))
-    roots.append(_repo_root() / "cute-tool" / "skilloutput")
+    roots.append(_repo_root() / "cute-tool" / "home-data")
     allowed = tuple(
         dict.fromkeys(root.expanduser().resolve() for root in roots)
     )

@@ -46,8 +46,8 @@ public class CliArtifactMaterializerTest {
                 .thenAnswer(invocation -> {
                     FileRequest request = invocation.getArgument(1);
                     return FileResponse.builder()
-                            .ossUrl("http://fs.test/download/" + request.getFileName())
-                            .domainUrl("http://fs.test/preview/" + request.getFileName())
+                            .ossUrl("/api/agent/workspace/session-1/content?path=" + request.getFileName())
+                            .domainUrl("/api/agent/workspace/session-1/content?path=" + request.getFileName())
                             .fileSize(1024)
                             .fileName(request.getFileName())
                             .build();
@@ -74,12 +74,12 @@ public class CliArtifactMaterializerTest {
         var artifact = result.getArtifacts().get(0);
         Assert.assertEquals("note-1_1.jpg", artifact.getRelativePath());
         Assert.assertEquals("note-1_1.jpg", artifact.getFileName());
-        Assert.assertEquals("http://fs.test/download/note-1_1.jpg", artifact.getDownloadUrl());
-        Assert.assertEquals("http://fs.test/preview/note-1_1.jpg", artifact.getPreviewUrl());
-        Assert.assertEquals(Long.valueOf(1024L), artifact.getFileSize());
+        Assert.assertEquals("/api/agent/workspace/session-1/content?path=note-1_1.jpg", artifact.getDownloadUrl());
+        Assert.assertEquals("/api/agent/workspace/session-1/content?path=note-1_1.jpg", artifact.getPreviewUrl());
+        Assert.assertEquals(Long.valueOf(11L), artifact.getFileSize());
         // registry 绑定：产物必须挂到当前 toolCallId
         Assert.assertEquals(1, context.getArtifactBindingsByToolCallId("call-1").size());
-        Assert.assertEquals("http://fs.test/download/note-1_1.jpg",
+        Assert.assertEquals("/api/agent/workspace/session-1/content?path=note-1_1.jpg",
                 context.getArtifactBindingsByToolCallId("call-1").get(0).getFile().getOssUrl());
     }
 
@@ -148,10 +148,7 @@ public class CliArtifactMaterializerTest {
     @Test
     public void shouldNotBindRegistryWhenFileServiceFails() throws Exception {
         writeFile(workspace.resolve("broken.jpg"), "x");
-        Mockito.reset(fileArtifactPort);
-        Mockito.when(fileArtifactPort.materializeLocalFile(Mockito.anyString(), Mockito.any(FileRequest.class)))
-                .thenThrow(new IOException("file service down"));
-        AgentContext context = context();
+        AgentContext context = contextWithHomeClient(true);
 
         CliArtifactMaterialization result = materialize(context,
                 List.of(CliArtifact.builder().path("broken.jpg").build()),
@@ -166,22 +163,10 @@ public class CliArtifactMaterializerTest {
     public void shouldKeepSuccessfulFilesWhenOneFails() throws IOException {
         writeFile(workspace.resolve("ok-1.jpg"), "a");
         writeFile(workspace.resolve("bad-2.jpg"), "b");
-        Mockito.reset(fileArtifactPort);
-        Mockito.when(fileArtifactPort.materializeLocalFile(Mockito.anyString(), Mockito.any(FileRequest.class)))
-                .thenAnswer(invocation -> {
-                    FileRequest request = invocation.getArgument(1);
-                    if (StringUtils.contains(request.getFileName(), "bad")) {
-                        return null;
-                    }
-                    return FileResponse.builder()
-                            .ossUrl("http://fs.test/download/" + request.getFileName())
-                            .domainUrl("http://fs.test/preview/" + request.getFileName())
-                            .fileSize(1)
-                            .build();
-                });
+        AgentContext partialContext = contextWithHomeClient(false);
         AgentContext context = context();
 
-        CliArtifactMaterialization result = materialize(context, List.of(
+        CliArtifactMaterialization result = materialize(partialContext, List.of(
                 CliArtifact.builder().path("ok-1.jpg").build(),
                 CliArtifact.builder().path("bad-2.jpg").build()), null, null);
 
@@ -314,12 +299,38 @@ public class CliArtifactMaterializerTest {
                 .build());
     }
 
+    /** Home 登记失败注入：allFail 全失败，否则仅 bad 文件失败。 */
+    private AgentContext contextWithHomeClient(boolean allFail) {
+        AgentContext context = context();
+        var delegate = new org.wwz.ai.test.support.FsHomeClient(
+                java.nio.file.Path.of(System.getProperty("java.io.tmpdir"),
+                        "cute-test-home-data"));
+        var client = Mockito.mock(
+                org.wwz.ai.domain.agent.adapter.port.HomeFileClient.class);
+        Mockito.when(client.isAvailable()).thenReturn(true);
+        Mockito.when(client.registerArtifact(Mockito.anyString(), Mockito.anyString(),
+                        Mockito.any(), Mockito.anyString(), Mockito.anyString(),
+                        Mockito.anyString()))
+                .thenAnswer(invocation -> {
+                    String homePath = invocation.getArgument(1);
+                    if (allFail || homePath.contains("bad")) {
+                        throw new RuntimeException("home service down");
+                    }
+                    return delegate.registerArtifact(invocation.getArgument(0), homePath,
+                            invocation.getArgument(2), invocation.getArgument(3),
+                            invocation.getArgument(4), invocation.getArgument(5));
+                });
+        context.setRuntimeDependencies(context.getRuntimeDependencies().toBuilder()
+                .homeFileClient(client).build());
+        return context;
+    }
+
     private AgentContext context() {
         CuteConfig cuteConfig = CuteRuntimeTestSupport.cuteConfigWithFileService("http://127.0.0.1:1601");
         AgentContext context = AgentContext.builder()
                 .requestId("req-1")
                 .sessionId("session-1")
-                .workspaceRoot(workspace.toString())
+                .userId("1").workspaceRoot(workspace.toString())
                 .printer(printer)
                 .runtimeDependencies(CuteRuntimeTestSupport.runtimeDependencies(cuteConfig)
                         .toBuilder()

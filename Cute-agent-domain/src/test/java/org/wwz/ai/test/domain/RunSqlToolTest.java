@@ -45,10 +45,12 @@ public class RunSqlToolTest {
 
     @Before
     public void setUp() throws Exception {
-        workspace = Files.createTempDirectory("run-sql-tool");
+        workspace = Files.createDirectories(
+                Files.createTempDirectory("run-sql-tool").resolve("1/home/workspace"));
         queryService = mock(DataAgentQueryService.class);
         WorkspaceRuntimeOptions options = WorkspaceRuntimeOptions.builder()
                 .enabled(true)
+                .homeRoot(workspace.getParent().getParent().getParent().toString())
                 .build();
         WorkspaceService workspaceService = new WorkspaceService(
                 options,
@@ -222,7 +224,7 @@ public class RunSqlToolTest {
         return AgentContext.builder()
                 .requestId("req-run-sql")
                 .sessionId("session-run-sql")
-                .workspaceRoot(workspace.toString())
+                .userId("1").workspaceRoot("home:1")
                 .runtimeDependencies(CuteRuntimeDependencies.builder()
                         .dataAgentQueryService(queryService)
                         .chatMetricRepository(metrics)

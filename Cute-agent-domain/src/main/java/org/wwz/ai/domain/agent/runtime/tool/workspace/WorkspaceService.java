@@ -28,7 +28,7 @@ import java.util.Set;
  * （{@code <homeRoot>/<userId>/home}，与 Python 默认一致），所有会话共享；
  * 会话只保留 cwd 指针（相对 Home 的逻辑 POSIX 路径）。阶段2子段B起 workspace 读写搜索工具走 Home API；CLI 等其余文件通道
  * 过渡期仍走本地物理路径与 Python 共存同一 Home，后续阶段逐个切 Home API 后
- * 删除物理路径依赖。无 userId 时降级旧会话根（skilloutput/{rootSessionId}）。
+ * 删除物理路径依赖。阶段6起无 userId 直接报错，旧会话根已删除。
  */
 @Slf4j
 @Component
