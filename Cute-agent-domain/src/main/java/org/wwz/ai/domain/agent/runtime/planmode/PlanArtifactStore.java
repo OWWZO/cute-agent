@@ -22,6 +22,23 @@ public class PlanArtifactStore {
 
     public static final String RELATIVE_PLAN_PATH = ".cute/plan.md";
 
+    /**
+     * 模型给的路径是否指向逻辑计划文件。计划正文唯一真相是 DB
+     * session_state(kind=plan)：workspace_write/read/edit 命中此路径
+     * 一律走本 store，不落 Home 文件（删双真相的另一真相）。
+     */
+    public static boolean isPlanPath(String rawPath) {
+        if (rawPath == null) {
+            return false;
+        }
+        String p = rawPath.trim().replace('\\', '/');
+        while (p.startsWith("./")) {
+            p = p.substring(2);
+        }
+        return RELATIVE_PLAN_PATH.equals(p)
+                || ("workspace/" + RELATIVE_PLAN_PATH).equals(p);
+    }
+
     @Autowired(required = false)
     private SessionStatePort sessionStatePort;
 

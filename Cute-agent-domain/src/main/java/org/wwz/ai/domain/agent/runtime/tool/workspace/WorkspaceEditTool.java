@@ -3,6 +3,7 @@ package org.wwz.ai.domain.agent.runtime.tool.workspace;
 import org.wwz.ai.domain.agent.adapter.port.HomeClientException;
 import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.planmode.PlanArtifactStore;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
@@ -84,6 +85,9 @@ public class WorkspaceEditTool extends AbstractWorkspacePathTool {
     public Object execute(Object input, AgentContext context) {
         try {
             Map<String, Object> params = requireInputMap(input);
+            if (PlanArtifactStore.isPlanPath(String.valueOf(params.get("file_path")))) {
+                return editPlanInDb(params, context);
+            }
             if (!useHomeClient(context)) {
                 return homeUnavailable(context, "edit");
             }
@@ -97,6 +101,66 @@ public class WorkspaceEditTool extends AbstractWorkspacePathTool {
             return argumentError("edit_execute_failed", "workspace_edit execute failed: " + e.getMessage(),
                     "Check the input parameters and retry.");
         }
+    }
+
+    /** 计划正文编辑走 DB（唯一真相），不落 Home 文件。 */
+    private ToolResultPayload editPlanInDb(Map<String, Object> params, AgentContext context) {
+        Object oldValue = params.get("old_string");
+        Object newValue = params.get("new_string");
+        if (oldValue == null || newValue == null) {
+            return argumentError("edit_invalid_argument",
+                    "old_string and new_string are required",
+                    "Pass old_string (\"\" only to create) and new_string.");
+        }
+        String oldString = String.valueOf(oldValue);
+        String newString = String.valueOf(newValue);
+        boolean replaceAll = Boolean.TRUE.equals(params.get("replace_all"));
+        PlanArtifactStore store = context == null ? null : context.planArtifactStore();
+        if (store == null) {
+            return argumentError("plan_store_unavailable",
+                    "Plan storage (session_state) unavailable; plan not saved.",
+                    "Retry later; do not write the plan to a workspace file instead.");
+        }
+        String current = store.readPlan(context.getSessionId()).orElse("");
+        String updated;
+        if (oldString.isEmpty()) {
+            if (!current.isEmpty()) {
+                return argumentError("edit_invalid_argument",
+                        "Plan already exists; old_string \"\" only creates a new plan.",
+                        "Read .cute/plan.md and edit with a concrete old_string.");
+            }
+            updated = newString;
+        } else {
+            int first = current.indexOf(oldString);
+            if (first < 0) {
+                return argumentError("edit_string_not_found",
+                        "old_string not found in plan.",
+                        "Re-read .cute/plan.md and copy old_string exactly.");
+            }
+            if (!replaceAll && current.indexOf(oldString, first + 1) >= 0) {
+                return argumentError("edit_string_not_unique",
+                        "old_string matches multiple places in plan.",
+                        "Provide more context or set replace_all=true.");
+            }
+            updated = applyEdit(current, oldString, newString, replaceAll);
+        }
+        if (store.writePlan(context.getSessionId(), updated).isEmpty()) {
+            return argumentError("plan_store_unavailable",
+                    "Plan storage (session_state) unavailable; plan not saved.",
+                    "Retry later.");
+        }
+        if (context.getPlanModeState() != null) {
+            context.getPlanModeState().setPlan(updated, PlanArtifactStore.RELATIVE_PLAN_PATH);
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("filePath", PlanArtifactStore.RELATIVE_PLAN_PATH);
+        data.put("oldString", oldString);
+        data.put("newString", newString);
+        data.put("originalFile", current);
+        data.put("structuredPatch", List.of());
+        data.put("userModified", Boolean.FALSE);
+        data.put("replaceAll", replaceAll);
+        return okResult(data);
     }
 
     private String applyEdit(String content, String oldString, String newString, boolean replaceAll) {

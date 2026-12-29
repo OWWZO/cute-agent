@@ -3,6 +3,7 @@ package org.wwz.ai.domain.agent.runtime.tool.workspace;
 import org.wwz.ai.domain.agent.adapter.port.HomeClientException;
 import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.planmode.PlanArtifactStore;
 import org.wwz.ai.domain.agent.runtime.llm.content.ImageBlock;
 import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
@@ -112,6 +113,9 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
         try {
             Map<String, Object> params = requireInputMap(input);
             String rawPath = String.valueOf(params.get("file_path") == null ? "" : params.get("file_path")).trim();
+            if (PlanArtifactStore.isPlanPath(rawPath)) {
+                return readPlanFromDb(params, context);
+            }
             String preflight = preflightReadPath(rawPath);
             if (preflight != null) {
                 return argumentError("read_invalid_path", preflight,
@@ -132,6 +136,40 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
         }
     }
 
+
+    /** 计划正文读 DB（readPlan 生产调用），不读 Home 文件。 */
+    private ToolResultPayload readPlanFromDb(Map<String, Object> params, AgentContext context) {
+        PlanArtifactStore store = context == null ? null : context.planArtifactStore();
+        java.util.Optional<String> plan = store == null
+                ? java.util.Optional.empty() : store.readPlan(context.getSessionId());
+        if (plan.isEmpty()) {
+            return argumentError("read_file_not_found",
+                    "File does not exist: " + PlanArtifactStore.RELATIVE_PLAN_PATH
+                            + " (no plan saved for this session yet).",
+                    "Write the plan first via workspace_write path=.cute/plan.md.");
+        }
+        String content = plan.get();
+        java.util.List<String> lines = content.isEmpty()
+                ? java.util.List.of() : java.util.List.of(content.split("\n", -1));
+        Long offset = readOptionalLong(params, "offset");
+        Long limit = readOptionalLong(params, "limit");
+        long start = offset == null || offset <= 1 ? 0L : offset - 1;
+        start = Math.min(start, lines.size());
+        long end = limit == null ? lines.size()
+                : Math.min((long) lines.size(), start + limit);
+        java.util.List<String> selected = lines.subList((int) start, (int) Math.max(start, end));
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("type", "text");
+        data.put("filePath", PlanArtifactStore.RELATIVE_PLAN_PATH);
+        data.put("content", String.join("\n", selected));
+        data.put("numLines", selected.size());
+        data.put("startLine", offset == null ? 1L : offset);
+        data.put("totalLines", lines.size());
+        data.put("sizeBytes", (long) content.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+        data.put("bytesRead", data.get("sizeBytes"));
+        data.put("truncated", false);
+        return okResult(data);
+    }
 
     /**
      * 文本读收尾（本地与 Home API 共用）：token 上限、partial view、

@@ -30,7 +30,7 @@ public final class PlanModePromptInjector {
             Plan mode is active. The user indicated that they do not want you to execute yet -- you MUST NOT make any edits (with the exception of the plan file mentioned below), run any non-readonly tools (including changing configs or making commits), or otherwise make any changes to the system. This supercedes any other instructions you have received. (%s)
 
             ## Plan File
-            - Write/edit ONLY `.cute/plan.md` (workspace_write path=.cute/plan.md). This is the only file you may modify.
+            - Write/edit ONLY `.cute/plan.md` (workspace_write path=.cute/plan.md). This is a logical path backed by session-state DB, not a workspace file; it is the only plan storage.
             - Build the plan incrementally in that file. Prefer editing the existing plan over rewriting from scratch when it already exists.
 
             ## Hard constraints
@@ -38,14 +38,14 @@ public final class PlanModePromptInjector {
               - Read-only tools OK: workspace_read/list/glob/grep, skill_view/skills_search, and external search (web_search / deep_search / web_fetch). Reading is never restricted; only writes and local commands are.
               - Plan mode constrains only the main agent. Agent subagents keep their own tool pool and may search or write files.
             - Clarify with ask_user_question when needed. NEVER use ask_user_question to ask "is the plan OK?" — that is exit_plan_mode's job.
-            - When the plan is ready, call exit_plan_mode with the complete plan Markdown in the required `plan` parameter. The tool writes `.cute/plan.md`; do not rely on the file as an implicit input. The system will WAIT for user approval; you cannot self-approve.
+            - When the plan is ready, call exit_plan_mode with the complete plan Markdown in the required `plan` parameter. The tool saves the plan to session-state DB (logical path `.cute/plan.md`); do not rely on a file as an implicit input. The system will WAIT for user approval; you cannot self-approve.
 
             ## Workflow
              1. Understand the request (read-only exploration; use an Agent subtask if helpful)
             2. Design approach and note critical files
              3. ask_user_question only for real requirement ambiguities
              4. Prepare the final plan Markdown
-             5. Call exit_plan_mode with the complete plan in `plan` — the tool writes `.cute/plan.md`; implement only after approval
+             5. Call exit_plan_mode with the complete plan in `plan` — the tool saves it to session-state DB; implement only after approval
 
             Pure Q&A with no implementation: you may answer in natural language without tools, still without editing files.
             """.formatted(PLAN_MODE_INSTRUCTIONS_MARKER);

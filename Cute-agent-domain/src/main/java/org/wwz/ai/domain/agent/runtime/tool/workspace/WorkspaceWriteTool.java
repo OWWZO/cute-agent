@@ -74,6 +74,9 @@ public class WorkspaceWriteTool extends AbstractWorkspacePathTool {
     public Object execute(Object input, AgentContext context) {
         try {
             Map<String, Object> params = requireInputMap(input);
+            if (PlanArtifactStore.isPlanPath(String.valueOf(params.get("file_path")))) {
+                return writePlanToDb(params, context);
+            }
             if (!useHomeClient(context)) {
                 return homeUnavailable(context, "write");
             }
@@ -87,6 +90,32 @@ public class WorkspaceWriteTool extends AbstractWorkspacePathTool {
             return argumentError("write_execute_failed", "workspace_write execute failed: " + e.getMessage(),
                     "Check the input parameters and retry.");
         }
+    }
+
+    /** 计划正文写 DB（唯一真相），不落 Home 文件。 */
+    private ToolResultPayload writePlanToDb(Map<String, Object> params, AgentContext context) {
+        Object contentValue = params.get("content");
+        if (contentValue == null) {
+            return argumentError("write_content_required", "content is required",
+                    "Pass the complete plan Markdown as content.");
+        }
+        String content = String.valueOf(contentValue);
+        PlanArtifactStore store = context == null ? null : context.planArtifactStore();
+        if (store == null || store.writePlan(context.getSessionId(), content).isEmpty()) {
+            return argumentError("plan_store_unavailable",
+                    "Plan storage (session_state) unavailable; plan not saved.",
+                    "Retry later; do not write the plan to a workspace file instead.");
+        }
+        if (context.getPlanModeState() != null) {
+            context.getPlanModeState().setPlan(content, PlanArtifactStore.RELATIVE_PLAN_PATH);
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("type", "update");
+        data.put("filePath", PlanArtifactStore.RELATIVE_PLAN_PATH);
+        data.put("content", content);
+        data.put("structuredPatch", List.of());
+        data.put("userModified", Boolean.FALSE);
+        return okResult(data);
     }
 
     /**
@@ -167,11 +196,6 @@ public class WorkspaceWriteTool extends AbstractWorkspacePathTool {
         long newSize = result.size() == null ? content.length() : result.size();
         WorkspaceReadFreshness.updateAfterWrite(context, absolutePath, content,
                 newMtime, newSize, "Write", result.version());
-        if (agentPath != null
-                && agentPath.replace('\\', '/').endsWith(PlanArtifactStore.RELATIVE_PLAN_PATH)
-                && context.getPlanModeState() != null) {
-            context.getPlanModeState().setPlan(content, agentPath);
-        }
         // 过渡期同机：物理文件在 Home 下，产物登记沿用本地登记；
         // 分机后文件不在 Java 磁盘，登记失败被忽略（阶段3上传桥接管）。
         WorkspaceFileRegistration.registerLocalFile(context, logical,

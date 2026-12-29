@@ -43,7 +43,7 @@ public class ExitPlanModeTool implements BaseTool {
         return "计划写完后调用，请求用户批准并退出 plan mode。"
                 + "不要用 ask_user_question 问“计划可以吗？”——那是本工具职责。"
                 + "研究/搜索类任务不要调用。必须通过 plan 参数提交完整计划 Markdown 正文；"
-                + "工具会负责把计划写入 .cute/plan.md。"
+                + "工具会负责把计划写入会话状态 DB（逻辑路径 .cute/plan.md，非工作区文件）。"
                 + "调用后当前 run 会结束并等待用户批准；用户提交后由 continuation run 继续。"
                 + "本轮必须是唯一 tool call。";
     }
@@ -56,7 +56,7 @@ public class ExitPlanModeTool implements BaseTool {
 
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("plan", plan);
-        // 计划文件固定落盘到 .cute/plan.md；不再暴露会被忽略的 planFilePath 参数。
+        // 计划正文唯一真相是 DB session_state；.cute/plan.md 只是逻辑路径，不暴露 planFilePath 参数。
 
         Map<String, Object> parameters = new LinkedHashMap<>();
         parameters.put("type", "object");
