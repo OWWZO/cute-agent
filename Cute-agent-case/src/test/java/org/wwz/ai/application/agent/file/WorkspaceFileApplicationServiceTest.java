@@ -6,8 +6,6 @@ import org.mockito.Mockito;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
 import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceCapabilities;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceChangeEvent;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContent;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContext;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceEntry;
@@ -18,7 +16,6 @@ import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceTree;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.function.Consumer;
 
 public class WorkspaceFileApplicationServiceTest {
 
@@ -123,21 +120,11 @@ public class WorkspaceFileApplicationServiceTest {
                     public String providerId() {
                         return "local";
                     }
-
-                    @Override
-                    public String resolveRootSessionId(String sessionId) {
-                        return "root-1";
-                    }
                 });
     }
 
     private static WorkspaceProvider provider() {
         return new WorkspaceProvider() {
-            @Override
-            public WorkspaceCapabilities capabilities() {
-                return new WorkspaceCapabilities(true, true, false, false);
-            }
-
             @Override
             public String providerId() {
                 return "local";
@@ -181,22 +168,8 @@ public class WorkspaceFileApplicationServiceTest {
                 throw new UnsupportedOperationException();
             }
 
-            @Override
-            public WorkspaceWatch watch(WorkspaceRef ref, String relativeDir, boolean recursive) {
-                throw new UnsupportedOperationException();
-            }
 
-            @Override
-            public AutoCloseable subscribe(WorkspaceRef ref,
-                                           String watchId,
-                                           Consumer<WorkspaceChangeEvent> listener) {
-                throw new UnsupportedOperationException();
-            }
 
-            @Override
-            public void unwatch(WorkspaceRef ref, String watchId) {
-                throw new UnsupportedOperationException();
-            }
 
             private WorkspaceEntry fileEntry() {
                 return new WorkspaceEntry(

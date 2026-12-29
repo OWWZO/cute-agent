@@ -32,8 +32,8 @@
   "notice": {
     "frameType": "notice",
     "payload": {
-      "kind": "workspace.watch",
-      "source": "watcher"
+      "kind": "background.wake",
+      "source": "background"
     }
   },
   "heartbeat": {

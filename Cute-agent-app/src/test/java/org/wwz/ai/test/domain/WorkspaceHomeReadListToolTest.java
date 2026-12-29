@@ -283,9 +283,9 @@ public class WorkspaceHomeReadListToolTest {
         LocalFsWorkspaceProvider provider =
                 new LocalFsWorkspaceProvider(service, new WorkspacePathGuard());
         try {
-            var treeA = provider.list(new WorkspaceRef("local", "session-a", "session-a"),
+            var treeA = provider.list(new WorkspaceRef("local", "session-a"),
                     "workspace", 100, 2, true);
-            var treeB = provider.list(new WorkspaceRef("local", "session-b", "session-b"),
+            var treeB = provider.list(new WorkspaceRef("local", "session-b"),
                     "workspace", 100, 2, true);
             Assert.assertTrue(treeA.files().stream()
                     .anyMatch(e -> e.relativePath().endsWith("shared.txt")));

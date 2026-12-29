@@ -29,7 +29,7 @@ import java.util.zip.ZipInputStream;
 public class LocalFsWorkspaceProviderTest {
 
     private static final WorkspaceRef REF =
-            new WorkspaceRef("local", "session-1", "session-1");
+            new WorkspaceRef("local", "session-1");
 
     @Test
     public void listsFilesAndExcludesInternalDirectories() throws Exception {

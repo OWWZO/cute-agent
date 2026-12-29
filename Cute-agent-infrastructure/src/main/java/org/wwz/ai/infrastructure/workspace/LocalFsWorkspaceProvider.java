@@ -1,11 +1,7 @@
 package org.wwz.ai.infrastructure.workspace;
 
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
-import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Component;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceCapabilities;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceChangeEvent;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContent;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceEntry;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePathGuard;
@@ -21,42 +17,34 @@ import java.nio.file.Path;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
-import java.util.function.Consumer;
 
 /**
  * 本地磁盘工作区 Provider：把列表、stat、内容读取和文件系统监听的本地实现收在一个入口后面。
  *
  * <p>宿主机路径解析只发生在这里；应用层只传 {@link WorkspaceRef} 和相对路径。</p>
  *
- * <p>阶段1：根解析按 session 查 userId → 用户 Home 根（所有会话面板互见同一 Home），
- * 读不到 user 降级旧会话根。watch/archive 暂留本地实现，阶段5/3 再处理
- * （前端拉取式面板 + 实时链删除、写路径与产物桥切换）。</p>
+ * <p>根解析按 session 查 userId → 用户 Home 根（所有会话面板互见同一
+ * Home），读不到 user 降级旧会话根。阶段5 删 watcher 实时链：面板
+ * 改 home_version 拉取探针，Provider 只剩列表/stat/内容/整包。</p>
  */
 @Slf4j
 @Component
-public class LocalFsWorkspaceProvider implements WorkspaceProvider, DisposableBean {
+public class LocalFsWorkspaceProvider implements WorkspaceProvider {
 
     public static final String PROVIDER_ID = "local";
 
     private final WorkspaceService workspaceService;
     private final LocalFsWorkspaceStore store;
-    private final LocalFsWorkspaceFileWatcher watcher;
 
     public LocalFsWorkspaceProvider(WorkspaceService workspaceService,
                                     WorkspacePathGuard workspacePathGuard) {
         this.workspaceService = workspaceService;
         this.store = new LocalFsWorkspaceStore(workspacePathGuard);
-        this.watcher = new LocalFsWorkspaceFileWatcher(workspacePathGuard);
     }
 
     @Override
     public String providerId() {
         return PROVIDER_ID;
-    }
-
-    @Override
-    public WorkspaceCapabilities capabilities() {
-        return new WorkspaceCapabilities(true, true, false, false);
     }
 
     @Override
@@ -109,28 +97,6 @@ public class LocalFsWorkspaceProvider implements WorkspaceProvider, DisposableBe
         }
     }
 
-    @Override
-    public WorkspaceWatch watch(WorkspaceRef ref, String relativeDir, boolean recursive) {
-        return watcher.watch(ref, requireRoot(ref), relativeDir, recursive);
-    }
-
-    @Override
-    public AutoCloseable subscribe(WorkspaceRef ref,
-                                   String watchId,
-                                   Consumer<WorkspaceChangeEvent> listener) {
-        return watcher.subscribe(watchId, listener);
-    }
-
-    @Override
-    public void unwatch(WorkspaceRef ref, String watchId) {
-        watcher.unwatch(watchId);
-    }
-
-    @Override
-    public void destroy() {
-        watcher.disposeAll();
-    }
-
     private Path requireRoot(WorkspaceRef ref) {
         if (ref == null) {
             throw new IllegalArgumentException("workspace ref is required");
@@ -143,7 +109,7 @@ public class LocalFsWorkspaceProvider implements WorkspaceProvider, DisposableBe
         }
         // 按发起会话查 owner（子会话沿血缘上溯），面板因此看到整个用户 Home；
         // 读不到 user 时 WorkspaceService 内部降级旧会话根。
-        String sessionId = StringUtils.defaultIfBlank(ref.sessionId(), ref.rootSessionId());
+        String sessionId = ref.sessionId();
         return workspaceService.resolveSessionWorkspaceRootReadOnly(sessionId);
     }
 }

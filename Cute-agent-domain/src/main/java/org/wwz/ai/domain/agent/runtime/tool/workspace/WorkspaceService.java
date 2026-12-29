@@ -312,14 +312,6 @@ public class WorkspaceService {
         }
     }
 
-    /**
-     * 解析会话树根 ID，供工作区 watcher 路由到同一份 canonical root。
-     * 查询失败或会话不存在时退化为自身，不创建目录。
-     */
-    public String resolveSessionRootSessionId(String sessionId) {
-        return resolveRootSessionId(sessionId);
-    }
-
     private String resolveRootSessionId(String sessionId) {
         if (StringUtils.isBlank(sessionId) || executionLedgerReadRepository == null) {
             return sessionId;

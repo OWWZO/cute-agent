@@ -124,11 +124,11 @@ describe("conversation delta protocol", () => {
 
     const notice = normalizeConversationFrame({
       frameType: "notice",
-      payload: { kind: "workspace.watch", source: "watcher" },
+      payload: { kind: "background.wake", source: "background" },
     });
     expect(notice?.frameType).toBe("notice");
     expect(notice?.frameType === "notice" && notice.payload.kind).toBe(
-      "workspace.watch"
+      "background.wake"
     );
 
     expect(

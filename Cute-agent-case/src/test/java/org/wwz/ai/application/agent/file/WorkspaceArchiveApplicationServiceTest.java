@@ -4,8 +4,6 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceCapabilities;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceChangeEvent;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContent;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContext;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceEntry;
@@ -19,7 +17,6 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
 
 public class WorkspaceArchiveApplicationServiceTest {
 
@@ -49,10 +46,6 @@ public class WorkspaceArchiveApplicationServiceTest {
                 return "local";
             }
 
-            @Override
-            public String resolveRootSessionId(String sessionId) {
-                return "root-1";
-            }
         };
         WorkspaceArchiveApplicationService service = new WorkspaceArchiveApplicationService(
                 authorization,
@@ -63,7 +56,7 @@ public class WorkspaceArchiveApplicationServiceTest {
         service.writeArchive("user-1", "session-1", output);
 
         Assert.assertEquals("local", archivedRef.get().providerId());
-        Assert.assertEquals("root-1", archivedRef.get().rootSessionId());
+        Assert.assertEquals("session-1", archivedRef.get().sessionId());
         Assert.assertEquals("zip", output.toString(StandardCharsets.UTF_8));
     }
 
@@ -71,11 +64,6 @@ public class WorkspaceArchiveApplicationServiceTest {
         @Override
         public String providerId() {
             return "local";
-        }
-
-        @Override
-        public WorkspaceCapabilities capabilities() {
-            return new WorkspaceCapabilities(true, true, false, false);
         }
 
         @Override
@@ -99,20 +87,5 @@ public class WorkspaceArchiveApplicationServiceTest {
             throw new UnsupportedOperationException();
         }
 
-        @Override
-        public WorkspaceWatch watch(WorkspaceRef ref, String relativeDir, boolean recursive) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public AutoCloseable subscribe(WorkspaceRef ref, String watchId,
-                                       Consumer<WorkspaceChangeEvent> listener) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void unwatch(WorkspaceRef ref, String watchId) {
-            throw new UnsupportedOperationException();
-        }
     }
 }

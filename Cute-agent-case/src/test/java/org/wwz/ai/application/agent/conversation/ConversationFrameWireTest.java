@@ -122,8 +122,8 @@ public class ConversationFrameWireTest {
         assertEquals(10_000L, hello.get("heartbeatMillis").asLong());
 
         Map<String, Object> notice = new LinkedHashMap<>();
-        notice.put("kind", "workspace.watch");
-        notice.put("source", "watcher");
+        notice.put("kind", "background.wake");
+        notice.put("source", "background");
         JsonNode noticePayload = payloadOf(ConversationFrame.builder()
                 .protocolVersion(ConversationRow.PROTOCOL_VERSION)
                 .frameType(ConversationFrame.FRAME_NOTICE)
@@ -135,7 +135,7 @@ public class ConversationFrameWireTest {
                 .payload(new ConversationFramePayload.Notice(notice))
                 .build());
         assertFalse(noticePayload.has("notice"));
-        assertEquals("workspace.watch", noticePayload.get("kind").asText());
+        assertEquals("background.wake", noticePayload.get("kind").asText());
     }
 
     @Test
@@ -169,8 +169,8 @@ public class ConversationFrameWireTest {
         );
 
         Map<String, Object> notice = new LinkedHashMap<>();
-        notice.put("kind", "workspace.watch");
-        notice.put("source", "watcher");
+        notice.put("kind", "background.wake");
+        notice.put("source", "background");
         assertPayloadSubset(
                 fixtures.get("notice").get("payload"),
                 payloadOf(frame(ConversationFrame.FRAME_NOTICE,

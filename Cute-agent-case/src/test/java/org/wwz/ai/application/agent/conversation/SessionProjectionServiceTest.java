@@ -632,8 +632,8 @@ public class SessionProjectionServiceTest {
         frames.clear();
 
         Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("kind", "workspace.watch");
-        payload.put("source", "watcher");
+        payload.put("kind", "background.wake");
+        payload.put("source", "background");
         payload.put("sessionId", "session-1");
         payload.put("dirPath", "reports");
         service.publishWorkspaceWatchNotice("session-1", payload);
@@ -650,7 +650,7 @@ public class SessionProjectionServiceTest {
                 .findFirst()
                 .orElseThrow();
         Map<String, Object> actual = ((ConversationFramePayload.Notice) notice.getPayload()).notice();
-        Assert.assertEquals("workspace.watch", actual.get("kind"));
+        Assert.assertEquals("background.wake", actual.get("kind"));
         Assert.assertEquals("reports", actual.get("dirPath"));
         Assert.assertTrue("工作区 watcher 通知不能产生展示行", frames.stream()
                 .noneMatch(frame -> ConversationFrame.FRAME_DELTA.equals(frame.getFrameType())));
