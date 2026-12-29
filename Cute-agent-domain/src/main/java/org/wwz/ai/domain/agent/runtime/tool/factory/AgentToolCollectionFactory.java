@@ -68,6 +68,7 @@ import org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeOptions;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillScriptDiscoverer;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillVirtualPaths;
 import org.wwz.ai.domain.agent.runtime.tool.state.SkillViewLoadStateStore;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceCdTool;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceGlobTool;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceGrepTool;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceListTool;
@@ -123,8 +124,8 @@ public class AgentToolCollectionFactory {
     private SkillViewLoadStateStore skillViewLoadStateStore;
 
     /**
-     * Home 文件服务客户端（阶段1读路径）；setter 注入同上，避免改构造器签名。
-     * 为 null 时 read/list 走旧本地路径。
+     * Home 文件服务客户端（阶段1读路径、阶段2子段B 写/edit/glob/grep）；setter 注入同上，避免改构造器签名。
+     * 为 null 时 workspace 工具走旧本地路径（过渡期）。
      */
     private org.wwz.ai.domain.agent.adapter.port.HomeFileClient homeFileClient;
 
@@ -570,9 +571,11 @@ public class AgentToolCollectionFactory {
         toolCollection.addTool(readTool);
 
         WorkspaceWriteTool writeTool = new WorkspaceWriteTool(workspaceService, workspaceRuntimeOptions);
+        writeTool.setHomeFileClient(homeFileClient);
         toolCollection.addTool(writeTool);
 
         WorkspaceEditTool editTool = new WorkspaceEditTool(workspaceService, workspaceRuntimeOptions);
+        editTool.setHomeFileClient(homeFileClient);
         toolCollection.addTool(editTool);
 
         WorkspaceListTool listTool = new WorkspaceListTool(workspaceService, workspaceRuntimeOptions);
@@ -580,10 +583,16 @@ public class AgentToolCollectionFactory {
         toolCollection.addTool(listTool);
 
         WorkspaceGlobTool globTool = new WorkspaceGlobTool(workspaceService, workspaceRuntimeOptions);
+        globTool.setHomeFileClient(homeFileClient);
         toolCollection.addTool(globTool);
 
         WorkspaceGrepTool grepTool = new WorkspaceGrepTool(workspaceService, workspaceRuntimeOptions);
+        grepTool.setHomeFileClient(homeFileClient);
         toolCollection.addTool(grepTool);
+
+        WorkspaceCdTool cdTool = new WorkspaceCdTool(workspaceService, workspaceRuntimeOptions);
+        cdTool.setHomeFileClient(homeFileClient);
+        toolCollection.addTool(cdTool);
     }
 
     private void registerDocReadTools(ToolCollection toolCollection) {

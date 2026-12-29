@@ -118,6 +118,14 @@ public final class ToolOutputSchemas {
         ), List.of("path", "entries"));
     }
 
+    public static Map<String, Object> workspaceCd() {
+        return obj(props(
+                "cwd", string(),
+                "previousCwd", string(),
+                "persisted", bool()
+        ), List.of("cwd", "previousCwd", "persisted"));
+    }
+
     public static Map<String, Object> workspaceGlob() {
         return obj(props(
                 "durationMs", integer(),

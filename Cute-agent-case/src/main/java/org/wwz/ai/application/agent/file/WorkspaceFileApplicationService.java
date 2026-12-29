@@ -9,6 +9,10 @@ import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContext;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceEntry;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceProvider;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceRef;
+import org.wwz.ai.domain.agent.adapter.port.HomeClientException;
+import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePaths;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceTree;
 
 import java.net.URLEncoder;
@@ -28,6 +32,59 @@ public class WorkspaceFileApplicationService {
     private final ConversationSessionAuthorizationService conversationSessionAuthorizationService;
     private final WorkspaceProviderRegistry workspaceProviderRegistry;
     private final WorkspaceContext workspaceContext;
+
+    /** cwd 切换用（阶段2子段B）：setter 注入，避免改构造器签名。 */
+    private HomeFileClient homeFileClient;
+    private WorkspaceService workspaceService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setHomeFileClient(HomeFileClient homeFileClient) {
+        this.homeFileClient = homeFileClient;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setWorkspaceService(WorkspaceService workspaceService) {
+        this.workspaceService = workspaceService;
+    }
+
+    /** 当前会话 cwd（相对 Home 的逻辑路径，默认 workspace）。 */
+    public String getCwd(String userId, String sessionId) {
+        conversationSessionAuthorizationService.ensureExistingSessionAccessible(userId, sessionId);
+        return workspaceService == null
+                ? WorkspacePaths.DEFAULT_CWD : workspaceService.resolveSessionCwd(sessionId);
+    }
+
+    /**
+     * 手动切换会话 cwd（进入项目）：{@code cwd} 为 Home 相对逻辑路径
+     * （如 {@code workspace/projects/demo}），必须是 Home 内已存在目录；
+     * 落 {@code dialogue_session.cwd_rel}，下一轮装配与子 Agent 继承。
+     * 前端文件面板（子段C）调此接口，不直接写库。
+     */
+    public String changeCwd(String userId, String sessionId, String cwd) {
+        conversationSessionAuthorizationService.ensureExistingSessionAccessible(userId, sessionId);
+        String normalized = WorkspaceService.normalizeCwd(cwd);
+        if (normalized == null) {
+            throw new IllegalArgumentException(
+                    "cwd must be a Home-relative directory such as workspace/projects/demo");
+        }
+        if (homeFileClient == null || !homeFileClient.isAvailable() || workspaceService == null) {
+            throw new IllegalStateException("Home file service unavailable");
+        }
+        HomeFileClient.HomeStat stat;
+        try {
+            stat = homeFileClient.stat(userId, normalized, null);
+        } catch (HomeClientException e) {
+            throw new IllegalArgumentException(e.getMessage(), e);
+        }
+        if (!stat.exists() || !stat.isDir()) {
+            throw new IllegalArgumentException("cwd is not an existing directory: " + normalized);
+        }
+        String target = WorkspaceService.normalizeCwd(stat.path());
+        if (target == null || !workspaceService.updateSessionCwd(sessionId, target)) {
+            throw new IllegalStateException("failed to persist cwd for session " + sessionId);
+        }
+        return target;
+    }
 
     public WorkspaceFileTree listTree(String userId,
                                       String sessionId,

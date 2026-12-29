@@ -38,6 +38,7 @@ public final class PlanModeToolPolicy {
             "workspace_list",
             "workspace_glob",
             "workspace_grep",
+            "workspace_cd",
             "skill_view",
             "skills_search",
             McpToolNames.TOOL_SEARCH,

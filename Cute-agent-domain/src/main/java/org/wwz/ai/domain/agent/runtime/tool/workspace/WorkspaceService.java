@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
+import org.wwz.ai.domain.agent.ledger.IExecutionLedgerWriteRepository;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillDefinition;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillRegistry;
@@ -25,8 +26,8 @@ import java.util.Set;
  * <p>
  * 阶段1（共享 Home）：有 userId 时工作区根为该用户 Home 物理根
  * （{@code <homeRoot>/<userId>/home}，与 Python 默认一致），所有会话共享；
- * 会话只保留 cwd 指针（相对 Home 的逻辑 POSIX 路径）。过渡期写/CLI/glob/grep
- * 仍走本地物理路径与 Python 共存同一 Home，阶段2/3 逐个切 Home API 后
+ * 会话只保留 cwd 指针（相对 Home 的逻辑 POSIX 路径）。阶段2子段B起 workspace 读写搜索工具走 Home API；CLI 等其余文件通道
+ * 过渡期仍走本地物理路径与 Python 共存同一 Home，后续阶段逐个切 Home API 后
  * 删除物理路径依赖。无 userId 时降级旧会话根（skilloutput/{rootSessionId}）。
  */
 @Slf4j
@@ -48,6 +49,33 @@ public class WorkspaceService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setExecutionLedgerReadRepository(IExecutionLedgerReadRepository repository) {
         this.executionLedgerReadRepository = repository;
+    }
+
+    /** cwd 写入用（阶段2子段B）：setter 注入同上。 */
+    private IExecutionLedgerWriteRepository executionLedgerWriteRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setExecutionLedgerWriteRepository(IExecutionLedgerWriteRepository repository) {
+        this.executionLedgerWriteRepository = repository;
+    }
+
+    /**
+     * 持久化会话 cwd 指针（updateSessionCwdRel 的生产入口）：
+     * workspace_cd 工具与手动切换接口共用。仓储缺失/会话行不存在时
+     * 返回 false（内存 cwd 仍生效），不抛异常拖垮工具调用。
+     */
+    public boolean updateSessionCwd(String sessionId, String cwdRel) {
+        String normalized = normalizeCwd(cwdRel);
+        if (StringUtils.isBlank(sessionId) || normalized == null
+                || executionLedgerWriteRepository == null) {
+            return false;
+        }
+        try {
+            return executionLedgerWriteRepository.updateSessionCwdRel(sessionId, normalized) > 0;
+        } catch (RuntimeException e) {
+            log.warn("update session cwd_rel failed, sessionId={}", sessionId, e);
+            return false;
+        }
     }
 
     public boolean isEnabled() {

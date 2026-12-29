@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -81,6 +82,46 @@ public class AgentWorkspaceController {
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info(e.getMessage())
                     .build();
+        }
+    }
+
+    /** 当前会话 cwd（相对 Home 逻辑路径）。 */
+    @GetMapping("/cwd")
+    public Response<java.util.Map<String, String>> cwd(
+            @RequestParam("sessionId") String sessionId) {
+        try {
+            String cwd = workspaceFileApplicationService.getCwd(
+                    UserRequestContext.requireUserId(), sessionId);
+            return Response.<java.util.Map<String, String>>builder()
+                    .code(ResponseCode.SUCCESS.getCode())
+                    .info(ResponseCode.SUCCESS.getInfo())
+                    .data(java.util.Map.of("sessionId", sessionId, "cwd", cwd))
+                    .build();
+        } catch (Exception e) {
+            log.warn("workspace cwd get failed sessionId={}: {}", sessionId, e.getMessage());
+            return Response.<java.util.Map<String, String>>builder()
+                    .code(ResponseCode.UN_ERROR.getCode()).info(e.getMessage()).build();
+        }
+    }
+
+    /** 手动切换会话 cwd（进入项目）：cwd 为 Home 相对逻辑路径。 */
+    @PatchMapping("/cwd")
+    public Response<java.util.Map<String, String>> changeCwd(
+            @RequestParam("sessionId") String sessionId,
+            @RequestParam("cwd") String cwd) {
+        try {
+            String target = workspaceFileApplicationService.changeCwd(
+                    UserRequestContext.requireUserId(), sessionId, cwd);
+            return Response.<java.util.Map<String, String>>builder()
+                    .code(ResponseCode.SUCCESS.getCode())
+                    .info(ResponseCode.SUCCESS.getInfo())
+                    .data(java.util.Map.of("sessionId", sessionId, "cwd", target))
+                    .build();
+        } catch (Exception e) {
+            log.warn("workspace cwd change failed sessionId={} cwd={}: {}",
+                    sessionId, cwd, e.getMessage());
+            return Response.<java.util.Map<String, String>>builder()
+                    .code(ResponseCode.UN_ERROR.getCode()).info(e.getMessage()).build();
         }
     }
 
