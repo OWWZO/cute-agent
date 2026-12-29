@@ -81,14 +81,31 @@ def create_app() -> FastAPI:
     return _app
 
 
+def cors_origins() -> list[str]:
+    """CORS 白名单：CUTE_TOOL_CORS_ORIGINS 逗号分隔配置化；
+    未配默认只放行本地前端（ui dev 3000 / vite 5173 的
+    localhost 与 127.0.0.1），不再 allow_origins=["*"] +
+    credentials 的全开组合。生产域名经环境变量显式加。"""
+    raw = (os.getenv("CUTE_TOOL_CORS_ORIGINS") or "").strip()
+    if raw:
+        return [origin.strip() for origin in raw.split(",")
+                if origin.strip()]
+    return [
+        "http://localhost:3000", "http://127.0.0.1:3000",
+        "http://localhost:5173", "http://127.0.0.1:5173",
+    ]
+
+
 def register_middleware(app: FastAPI):
     app.add_middleware(UnknownException)
+    origins = cors_origins()
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
-        allow_methods=["*"],
+        allow_origins=origins,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["*"],
-        allow_credentials=True,
+        # 通配源与 credentials 不能共存；显式配 "*" 时关 credentials。
+        allow_credentials="*" not in origins,
     )
     app.add_middleware(HTTPProcessTimeMiddleware)
     # 最后添加 = 最外层：未授权请求在进入 CORS/业务中间件前就被拒绝。

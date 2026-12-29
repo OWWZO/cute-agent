@@ -34,6 +34,30 @@ from cute_tool.db.file_table_op import (
 
 router = APIRouter(route_class=RequestHandlerRoute)
 
+
+def _check_file_ticket(request: Request, kind: str, file_id: str,
+                       file_name: str) -> Response | None:
+    """preview/download 无票直读拒绝：配了共享密钥必须带有效
+    签名票（Python 生成的 URL 已带票，见 db/file_table_op）；
+    未配密钥只放行 loopback，与全局鉴权口径一致。"""
+    from cute_tool.home import HomeError
+    from cute_tool.home.transfer import verify_file_access_ticket
+    from cute_tool.util.internal_auth import get_shared_secret, is_loopback_host
+
+    if not get_shared_secret():
+        client = request.client.host if request.client else None
+        if is_loopback_host(client):
+            return None
+        return Response(content="file ticket required", status_code=403)
+    ticket = request.query_params.get("ticket") or ""
+    try:
+        verify_file_access_ticket(
+            ticket, kind=kind, request_id=file_id, file_name=file_name)
+    except HomeError:
+        return Response(content="invalid or missing file ticket",
+                        status_code=403)
+    return None
+
 mimetypes.add_type("model/gltf-binary", ".glb")
 mimetypes.add_type("model/gltf+json", ".gltf")
 
@@ -64,7 +88,29 @@ def _inject_three_runtime(html: str) -> str:
     return _THREE_JS_TAG + html
 
 
-def _build_html_preview_content(file_path: str, file_name: str) -> bytes | None:
+_RELATIVE_ATTR_RE = re.compile(
+    r"(?i)(\b(?:src|href|poster|data)\s*=\s*)([\"'])([^\"']+)\2")
+
+
+def _append_ticket_to_subresources(html: str, ticket: str) -> str:
+    """HTML 子资源相对 URL 补票：浏览器按相对路径请求 assets 时
+    带不上原 URL 的 ?ticket=，无票直读下线后必须改写。只动
+    相对地址，绝对/协议/data/锚点地址原样保留。"""
+    def repl(match: re.Match) -> str:
+        url = match.group(3).strip()
+        if (not url or url.startswith(("/", "#", "data:", "mailto:",
+                                        "javascript:", "//"))
+                or "://" in url or "ticket=" in url):
+            return match.group(0)
+        separator = "&" if "?" in url else "?"
+        return (f"{match.group(1)}{match.group(2)}"
+                f"{url}{separator}ticket={ticket}{match.group(2)}")
+
+    return _RELATIVE_ATTR_RE.sub(repl, html)
+
+
+def _build_html_preview_content(file_path: str, file_name: str,
+                                ticket: str = "") -> bytes | None:
     """Return an injected HTML preview body, or None when the file needs no rewrite."""
     if not file_name.lower().endswith((".html", ".htm")):
         return None
@@ -75,6 +121,8 @@ def _build_html_preview_content(file_path: str, file_name: str) -> bytes | None:
     except (OSError, UnicodeDecodeError):
         return None
     preview = _inject_three_runtime(html)
+    if ticket:
+        preview = _append_ticket_to_subresources(preview, ticket)
     return preview.encode("utf-8") if preview != html else None
 
 
@@ -300,8 +348,11 @@ async def get_file_list(body: FileListRequest):
 
 
 @router.get("/download/{file_id}/{file_name:path}")
-async def download_file(file_id: str, file_name: str):
+async def download_file(request: Request, file_id: str, file_name: str):
     """下载文件。TODO：路径 file_id 实际是 request_id，后续统一改名。"""
+    rejected = _check_file_ticket(request, "file_download", file_id, file_name)
+    if rejected is not None:
+        return rejected
     # file_id 参数在协议上仍承载 request_id，查询函数负责兼容新旧文件名算法。
     file_info, file_name = await _get_file_info_by_request_and_name(file_id, file_name)
     if not file_info or not os.path.exists(file_info.file_path):
@@ -318,6 +369,9 @@ async def preview_file(request: Request, file_id: str, file_name: str):
     产生新 ETag，因此不会读到旧内容。
     """
     # TODO 目前 file_id 实际上是 request_id，后续统一修改
+    rejected = _check_file_ticket(request, "file_preview", file_id, file_name)
+    if rejected is not None:
+        return rejected
     file_info, file_name = await _get_file_info_by_request_and_name(file_id, file_name)
     if not file_info or not os.path.exists(file_info.file_path):
         return Response(content="File not found", status_code=404)
@@ -344,9 +398,8 @@ async def preview_file(request: Request, file_id: str, file_name: str):
 
     common_headers = {
         "Content-Disposition": f"{disposition}; filename=\"{encoded_file_name}\"; filename*=UTF-8''{encoded_file_name}",
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type, Authorization",
+        # CORS 由 server 的 CORSMiddleware 白名单统一管，这里不再
+        # 硬编码 Access-Control-Allow-Origin: *。
         "Cache-Control": "private, no-cache",
     }
     try:
@@ -367,7 +420,9 @@ async def preview_file(request: Request, file_id: str, file_name: str):
         common_headers["Content-Security-Policy"] = (
             "sandbox allow-scripts allow-forms allow-popups allow-same-origin"
         )
-    injected_content = _build_html_preview_content(file_info.file_path, file_name)
+    injected_content = _build_html_preview_content(
+        file_info.file_path, file_name,
+        request.query_params.get("ticket") or "")
     if injected_content is not None:
         return Response(
             content=injected_content,

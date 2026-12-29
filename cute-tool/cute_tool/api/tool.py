@@ -102,9 +102,17 @@ async def post_code_interpreter(
         ).rstrip("/")
         for idx, f_name in enumerate(body.file_names):
             if not f_name.startswith("/") and not f_name.startswith("http"):
-                body.file_names[idx] = (
-                    f"{file_server_url}/preview/{body.request_id}/{f_name}"
-                )
+                # 无票直读已下线：生成的预览 URL 带签名票（未配
+                # 密钥时退回无票、路由层只放行 loopback）。
+                from cute_tool.home.transfer import mint_file_access_ticket
+                from cute_tool.util.internal_auth import get_shared_secret
+
+                url = f"{file_server_url}/preview/{body.request_id}/{f_name}"
+                if get_shared_secret():
+                    ticket = mint_file_access_ticket(
+                        "file_preview", body.request_id, f_name)
+                    url = f"{url}?ticket={ticket}"
+                body.file_names[idx] = url
 
     async def _stream():
         """将 Agent 产出映射为 SSE 事件（CodeOuput / ActionOutput / 文本）。"""

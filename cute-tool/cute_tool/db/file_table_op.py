@@ -349,13 +349,27 @@ class FileInfoOp(object):
             return result.scalars().first()
 
 
-def get_file_preview_url(file_id: str, file_name: str):
-    """拼预览 URL：/preview/{request_id}/{file_name}，file_name 可含相对目录。"""
+def _signed_file_url(kind: str, route: str, file_id: str, file_name: str):
+    """拼带签名票的预览/下载 URL：无票直读已下线，Python 生成的
+    URL 一律带 ticket（绑 kind/requestId/fileName/exp，15 分钟）。
+    未配共享密钥时退回无票 URL——此时路由层只放行 loopback，
+    与全局鉴权未配密钥的口径一致。"""
     normalized_file_name = normalize_stored_relative_path(file_name)
-    return f"{os.getenv('FILE_SERVER_URL')}/preview/{file_id}/{normalized_file_name}"
+    base = f"{os.getenv('FILE_SERVER_URL')}/{route}/{file_id}/{normalized_file_name}"
+    from cute_tool.home.transfer import mint_file_access_ticket
+    from cute_tool.util.internal_auth import get_shared_secret
+
+    if not get_shared_secret():
+        return base
+    ticket = mint_file_access_ticket(kind, file_id, normalized_file_name)
+    return f"{base}?ticket={ticket}"
+
+
+def get_file_preview_url(file_id: str, file_name: str):
+    """拼预览 URL：/preview/{request_id}/{file_name}?ticket=..."""
+    return _signed_file_url("file_preview", "preview", file_id, file_name)
 
 
 def get_file_download_url(file_id: str, file_name: str):
-    """拼下载 URL：/download/{request_id}/{file_name}，file_name 可含相对目录。"""
-    normalized_file_name = normalize_stored_relative_path(file_name)
-    return f"{os.getenv('FILE_SERVER_URL')}/download/{file_id}/{normalized_file_name}"
+    """拼下载 URL：/download/{request_id}/{file_name}?ticket=..."""
+    return _signed_file_url("file_download", "download", file_id, file_name)
