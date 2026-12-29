@@ -710,10 +710,11 @@ class E2BPythonSandboxExecutor:
                 continue
             # Home downloaded 是 Home 相对路径；对外 relative_path
             # 剥 cwd 前缀（workspace/ 等），cwd 外保留全路径。
+            # relative_path is the Home-relative identity (homePath),
+            # e.g. workspace/reports/a.md. Do not strip the cwd prefix:
+            # catalog/panel/artifact keys all use the homePath form, and
+            # a cwd-relative path never merges with the panel entry.
             relative_path = rel
-            prefix = self._identity.cwd_rel.rstrip("/") + "/"
-            if rel.startswith(prefix):
-                relative_path = rel[len(prefix):]
             mime_type, _ = mimetypes.guess_type(local_path.name)
             produced.append(
                 {

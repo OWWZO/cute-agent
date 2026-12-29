@@ -488,6 +488,12 @@ class E2BSandboxBackendTest(unittest.TestCase):
                 self.assertEqual(
                     ["hello.txt"], [item["name"] for item in result.produced_files]
                 )
+                # relative_path is the Home-relative identity (homePath),
+                # not cwd-relative: catalog/panel keys use the same form.
+                self.assertEqual(
+                    ["workspace/output/hello.txt"],
+                    [item["relative_path"] for item in result.produced_files],
+                )
             finally:
                 self._close_test_executor(executor)
             self.assertFalse(fake.killed)
