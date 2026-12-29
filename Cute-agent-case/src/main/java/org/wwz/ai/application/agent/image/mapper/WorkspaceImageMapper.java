@@ -28,6 +28,7 @@ public final class WorkspaceImageMapper {
         }
         return org.wwz.ai.domain.agent.image.model.WorkspaceImageGenerationCommand.builder()
                 .requestId(command.getRequestId())
+                .ownerUserId(command.getOwnerUserId())
                 .prompt(command.getPrompt())
                 .mode(command.getMode())
                 .fileNames(command.getFileNames())

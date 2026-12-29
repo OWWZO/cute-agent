@@ -28,6 +28,9 @@ public class ToolOutputPersistCommand {
 
     private String sessionId;
 
+    /** Owner user id for owner-isolated history (workspace image batches). */
+    private String ownerUserId;
+
     private String toolCallId;
 
     private String toolName;

@@ -16,6 +16,7 @@ import org.wwz.ai.trigger.http.agent.image.vo.WorkspaceImageGenerationReqVO;
 import org.wwz.ai.trigger.http.agent.image.vo.WorkspaceImageGenerationRespVO;
 import org.wwz.ai.trigger.http.agent.image.vo.WorkspaceImageHistoryBatchRespVO;
 import org.wwz.ai.trigger.http.agent.vo.PageRespVO;
+import org.wwz.ai.types.agent.user.UserRequestContext;
 import org.wwz.ai.types.enums.ResponseCode;
 
 import jakarta.annotation.Resource;
@@ -40,7 +41,8 @@ public class AgentImageGenerationController {
                 throw new IllegalArgumentException("请求体不能为空");
             }
             WorkspaceImageGenerationView result = workspaceImageGenerationApplicationService.generate(
-                    WorkspaceImageVoMapper.toCommand(reqVO)
+                    WorkspaceImageVoMapper.toCommand(reqVO,
+                            UserRequestContext.requireUserId())
             );
             return Response.<WorkspaceImageGenerationRespVO>builder()
                     .code(ResponseCode.SUCCESS.getCode())
@@ -66,7 +68,9 @@ public class AgentImageGenerationController {
                                                                           @RequestParam(name = "pageSize", defaultValue = "10") int pageSize) {
         try {
             WorkspaceImageHistoryPageView historyPage =
-                    workspaceImageGenerationApplicationService.queryHistory(WorkspaceImageVoMapper.toQuery(pageNo, pageSize));
+                    workspaceImageGenerationApplicationService.queryHistory(
+                            WorkspaceImageVoMapper.toQuery(pageNo, pageSize,
+                                    UserRequestContext.requireUserId()));
 
             List<WorkspaceImageHistoryBatchRespVO> list = historyPage.getList().stream()
                     .map(WorkspaceImageVoMapper::toHistoryRespVO)

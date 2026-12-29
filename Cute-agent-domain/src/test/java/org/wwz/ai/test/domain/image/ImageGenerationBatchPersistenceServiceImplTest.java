@@ -50,13 +50,14 @@ public class ImageGenerationBatchPersistenceServiceImplTest {
                         WorkspaceImageFile.builder().fileName("  ").downloadUrl("https://f/blank.png").build()))
                 .build();
 
-        service.persistWorkspaceBatch("req-1", result);
+        service.persistWorkspaceBatch("req-1", "user-1", result);
 
         ArgumentCaptor<ToolOutputPersistCommand> commandCaptor =
                 ArgumentCaptor.forClass(ToolOutputPersistCommand.class);
         verify(toolOutputWriter).writeOrThrow(commandCaptor.capture());
         ImageGenerationToolOutput output =
                 (ImageGenerationToolOutput) commandCaptor.getValue().getStructuredOutput();
+        Assert.assertEquals("user-1", commandCaptor.getValue().getOwnerUserId());
         Assert.assertEquals(1, output.getFileRefs().size());
         Assert.assertEquals("cat.png", output.getFileRefs().get(0).getFileName());
 
@@ -74,7 +75,7 @@ public class ImageGenerationBatchPersistenceServiceImplTest {
                 .build();
 
         try {
-            service.persistWorkspaceBatch("req-2", result);
+            service.persistWorkspaceBatch("req-2", "user-1", result);
             Assert.fail("没有有效文件名时必须失败");
         } catch (IllegalArgumentException expected) {
             Assert.assertTrue(expected.getMessage().contains("有效文件名"));

@@ -33,7 +33,8 @@ public class WorkspaceImageGenerationApplicationService implements IWorkspaceIma
     public WorkspaceImageHistoryPageView queryHistory(WorkspaceImageHistoryQuery query) {
         int pageNo = query == null ? 1 : query.getPageNo();
         int pageSize = query == null ? 10 : query.getPageSize();
-        WorkspaceImageGenerationHistoryPage page = workspaceImageGenerationService.queryHistory(pageNo, pageSize);
+        String ownerUserId = query == null ? null : query.getOwnerUserId();
+        WorkspaceImageGenerationHistoryPage page = workspaceImageGenerationService.queryHistory(ownerUserId, pageNo, pageSize);
         return WorkspaceImageMapper.toHistoryPageView(page);
     }
 }

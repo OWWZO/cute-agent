@@ -12,6 +12,8 @@ import lombok.ToString;
 public class ToolOutputImageGenerationPO extends AbstractToolOutputPO {
 
     @ToString.Exclude
+    private String ownerUserId;
+
     private String prompt;
 
     private String mode;

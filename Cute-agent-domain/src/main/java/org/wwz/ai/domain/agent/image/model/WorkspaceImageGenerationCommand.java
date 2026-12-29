@@ -19,6 +19,8 @@ import java.util.List;
 public class WorkspaceImageGenerationCommand {
     /** 批次键；为空时由工作台服务生成 UUID。 */
     private String requestId;
+    /** Owner user id; history is isolated per owner. */
+    private String ownerUserId;
     /** 生成提示词；不能为空白。 */
     private String prompt;
     /** 模式：{@code images}（文生图）或 {@code edits}（图生图）；其他值按是否带参考图推断。 */

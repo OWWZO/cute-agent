@@ -18,5 +18,6 @@ public interface IImageGenerationBatchPersistenceService {
      * <p>原子性：实现必须在同一事务内写入 tool output 与 artifact，任一步失败都抛出异常并整体回滚。
      * 本方法不是幂等接口：同一 {@code requestId} 重复调用会因唯一键冲突失败，而不是静默跳过。</p>
      */
-    void persistWorkspaceBatch(String requestId, ImageGenerationExecutionResult result);
+    void persistWorkspaceBatch(String requestId, String ownerUserId,
+                               ImageGenerationExecutionResult result);
 }

@@ -21,12 +21,14 @@ public final class WorkspaceImageVoMapper {
     private WorkspaceImageVoMapper() {
     }
 
-    public static WorkspaceImageGenerationCommand toCommand(WorkspaceImageGenerationReqVO reqVO) {
+    public static WorkspaceImageGenerationCommand toCommand(WorkspaceImageGenerationReqVO reqVO,
+                                                              String ownerUserId) {
         if (reqVO == null) {
             return null;
         }
         return WorkspaceImageGenerationCommand.builder()
                 .requestId(reqVO.getRequestId())
+                .ownerUserId(ownerUserId)
                 .prompt(reqVO.getPrompt())
                 .mode(reqVO.getMode())
                 .fileNames(reqVO.getFileNames())
@@ -38,8 +40,10 @@ public final class WorkspaceImageVoMapper {
                 .build();
     }
 
-    public static WorkspaceImageHistoryQuery toQuery(int pageNo, int pageSize) {
+    public static WorkspaceImageHistoryQuery toQuery(int pageNo, int pageSize,
+                                                       String ownerUserId) {
         return WorkspaceImageHistoryQuery.builder()
+                .ownerUserId(ownerUserId)
                 .pageNo(pageNo)
                 .pageSize(pageSize)
                 .build();

@@ -166,6 +166,7 @@ public class ToolOutputWriterImpl implements ToolOutputWriter {
         row.put("requestId", command.getRequestId());
         row.put("requestSource", StringUtils.defaultIfBlank(command.getRequestSource(), ExecutionLedgerConstants.REQUEST_SOURCE_AGENT));
         row.put("sessionId", command.getSessionId());
+        row.put("ownerUserId", command.getOwnerUserId());
         row.put("toolCallId", command.getToolCallId());
         row.put("status", command.getStatus());
         row.put("errorMsg", command.getErrorMsg());

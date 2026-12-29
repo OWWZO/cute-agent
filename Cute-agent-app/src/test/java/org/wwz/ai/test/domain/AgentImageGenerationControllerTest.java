@@ -18,6 +18,7 @@ import org.wwz.ai.trigger.http.agent.image.vo.WorkspaceImageGenerationReqVO;
 import org.wwz.ai.trigger.http.agent.image.vo.WorkspaceImageGenerationRespVO;
 import org.wwz.ai.trigger.http.agent.image.vo.WorkspaceImageHistoryBatchRespVO;
 import org.wwz.ai.trigger.http.agent.vo.PageRespVO;
+import org.wwz.ai.types.agent.user.UserRequestContext;
 import org.wwz.ai.types.enums.ResponseCode;
 
 import java.time.LocalDateTime;
@@ -29,6 +30,16 @@ import java.util.concurrent.atomic.AtomicReference;
  * <p>只验证 HTTP VO <-> 用例模型映射与错误码包装；生图编排由 Case 应用服务承接。</p>
  */
 public class AgentImageGenerationControllerTest {
+
+    @org.junit.Before
+    public void bindUser() {
+        UserRequestContext.bind("user-1");
+    }
+
+    @org.junit.After
+    public void clearUser() {
+        UserRequestContext.clear();
+    }
 
     @Test
     public void test_generateRejectsMissingPrompt() {
@@ -66,6 +77,7 @@ public class AgentImageGenerationControllerTest {
         Assert.assertEquals(1, response.getData().getFileInfo().size());
         Assert.assertEquals("https://file.example.com/result.png", response.getData().getFileInfo().get(0).getPreviewUrl());
         Assert.assertNotNull(capturedCommand.get());
+        Assert.assertEquals("user-1", capturedCommand.get().getOwnerUserId());
     }
 
     @Test

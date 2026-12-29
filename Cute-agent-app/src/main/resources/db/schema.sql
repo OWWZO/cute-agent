@@ -612,6 +612,7 @@ CREATE TABLE IF NOT EXISTS ai_agent_tool_output_image_generation (
     request_id         VARCHAR(64)    NOT NULL COMMENT '请求ID',
     request_source     VARCHAR(32)    NOT NULL COMMENT '请求来源 agent/\r\n  workspace',
     session_id         VARCHAR(128)   NULL COMMENT '会话ID',
+    owner_user_id      VARCHAR(64)    NULL COMMENT 'owner user id; NULL legacy rows are not shown in history',
     tool_call_id       VARCHAR(128)   NOT NULL COMMENT 'toolCallId',
     status             TINYINT        NOT NULL COMMENT '终态状态',
     error_msg          TEXT           NULL COMMENT '错误信息',
@@ -629,6 +630,7 @@ CREATE TABLE IF NOT EXISTS ai_agent_tool_output_image_generation (
     UNIQUE KEY uk_tool_invocation (tool_invocation_id),
     UNIQUE KEY uk_request_tool_call (request_id, tool_call_id),
     KEY idx_request_source_created (request_source, created_at DESC),
+    KEY idx_image_history_owner (request_source, owner_user_id, created_at DESC),
     KEY idx_run_created (run_id, created_at DESC),
     KEY idx_status_created (status, created_at DESC)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='image_generation_tool 输出表';

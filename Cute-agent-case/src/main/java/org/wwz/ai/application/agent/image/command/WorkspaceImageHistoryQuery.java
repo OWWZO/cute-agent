@@ -14,6 +14,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class WorkspaceImageHistoryQuery {
 
+    private String ownerUserId;
     private int pageNo;
     private int pageSize;
 }

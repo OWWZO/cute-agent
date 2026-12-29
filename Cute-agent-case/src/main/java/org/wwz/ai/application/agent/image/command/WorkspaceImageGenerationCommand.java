@@ -19,6 +19,7 @@ import java.util.List;
 public class WorkspaceImageGenerationCommand {
 
     private String requestId;
+    private String ownerUserId;
     @ToString.Exclude
     private String prompt;
     private String mode;

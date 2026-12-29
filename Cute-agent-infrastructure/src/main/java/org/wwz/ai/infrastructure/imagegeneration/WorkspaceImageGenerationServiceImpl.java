@@ -86,7 +86,8 @@ public class WorkspaceImageGenerationServiceImpl implements IWorkspaceImageGener
         }
 
         // 只有上游返回可识别文件后才落账，避免产生没有 artifact 的“成功”历史批次。
-        imageGenerationBatchPersistenceService.persistWorkspaceBatch(requestId, result);
+        imageGenerationBatchPersistenceService.persistWorkspaceBatch(
+                requestId, command.getOwnerUserId(), result);
         log.info("生图工作台生成成功 requestId={}, fileCount={}", requestId, result.getFiles().size());
 
         return WorkspaceImageGenerationResult.builder()
@@ -100,11 +101,22 @@ public class WorkspaceImageGenerationServiceImpl implements IWorkspaceImageGener
     }
 
     @Override
-    public WorkspaceImageGenerationHistoryPage queryHistory(int pageNo, int pageSize) {
+    public WorkspaceImageGenerationHistoryPage queryHistory(String ownerUserId,
+                                                            int pageNo, int pageSize) {
+        // Owner-isolated history: no identity, no rows. Legacy rows
+        // without owner_user_id are not shown to anyone (not migrated
+        // to an admin gallery); metadata and URLs stay per-owner.
+        if (StringUtils.isBlank(ownerUserId)) {
+            return WorkspaceImageGenerationHistoryPage.builder()
+                    .total(0)
+                    .list(Collections.emptyList())
+                    .build();
+        }
         int safePageNo = Math.max(pageNo, 1);
         int safePageSize = Math.min(pageSize > 0 ? pageSize : DEFAULT_BATCH_SIZE, MAX_BATCH_SIZE);
         // 分页查询只筛工作台 requestSource；每行优先走结构化读取，旧数据再使用列值回退组装。
-        int total = toolOutputImageGenerationDao.countByRequestSource(ExecutionLedgerConstants.REQUEST_SOURCE_WORKSPACE);
+        int total = toolOutputImageGenerationDao.countByRequestSourceAndOwner(
+                ExecutionLedgerConstants.REQUEST_SOURCE_WORKSPACE, ownerUserId.trim());
         if (total <= 0) {
             return WorkspaceImageGenerationHistoryPage.builder()
                     .total(0)
@@ -112,8 +124,9 @@ public class WorkspaceImageGenerationServiceImpl implements IWorkspaceImageGener
                     .build();
         }
         int offset = (safePageNo - 1) * safePageSize;
-        List<Map<String, Object>> rows = toolOutputImageGenerationDao.queryPageByRequestSource(
-                ExecutionLedgerConstants.REQUEST_SOURCE_WORKSPACE, offset, safePageSize);
+        List<Map<String, Object>> rows = toolOutputImageGenerationDao.queryPageByRequestSourceAndOwner(
+                ExecutionLedgerConstants.REQUEST_SOURCE_WORKSPACE, ownerUserId.trim(),
+                offset, safePageSize);
         if (CollectionUtils.isEmpty(rows)) {
             return WorkspaceImageGenerationHistoryPage.builder()
                     .total(total)

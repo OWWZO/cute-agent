@@ -34,5 +34,5 @@ public interface IWorkspaceImageGenerationService {
      * 若要支持多租户隔离，必须先把 userId 落到生成批次上，再扩展本契约的签名与查询条件，
      * 不能只在方法签名上挂一个参数。</p>
      */
-    WorkspaceImageGenerationHistoryPage queryHistory(int pageNo, int pageSize);
+    WorkspaceImageGenerationHistoryPage queryHistory(String ownerUserId, int pageNo, int pageSize);
 }

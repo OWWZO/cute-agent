@@ -33,7 +33,8 @@ public class ImageGenerationBatchPersistenceServiceImpl implements IImageGenerat
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void persistWorkspaceBatch(String requestId, ImageGenerationExecutionResult result) {
+    public void persistWorkspaceBatch(String requestId, String ownerUserId,
+                                      ImageGenerationExecutionResult result) {
         if (StringUtils.isBlank(requestId) || result == null || CollectionUtils.isEmpty(result.getFiles())) {
             throw new IllegalArgumentException("工作台生图批次持久化参数不完整");
         }
@@ -47,6 +48,7 @@ public class ImageGenerationBatchPersistenceServiceImpl implements IImageGenerat
         // 工具输出承载结构化批次，artifact 记录承载文件索引；两者共用稳定 toolCallId 才能被历史投影重新关联。
         toolOutputWriter.writeOrThrow(ToolOutputPersistCommand.builder()
                 .requestId(requestId)
+                .ownerUserId(ownerUserId)
                 .requestSource(ExecutionLedgerConstants.REQUEST_SOURCE_WORKSPACE)
                 .toolCallId(toolCallId)
                 .toolName(ImageGenerationWorkspaceConstants.WORKSPACE_TOOL_NAME)

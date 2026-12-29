@@ -39,7 +39,7 @@ public class ImageGenerationMapperBindingTest {
             Assert.assertTrue(configuration.hasStatement(namespace + ".queryByRequestToolCall"));
         }
         String imageNamespace = "org.wwz.ai.infrastructure.dao.cute.IToolOutputImageGenerationDao";
-        Assert.assertTrue(configuration.hasStatement(imageNamespace + ".countByRequestSource"));
-        Assert.assertTrue(configuration.hasStatement(imageNamespace + ".queryPageByRequestSource"));
+        Assert.assertTrue(configuration.hasStatement(imageNamespace + ".countByRequestSourceAndOwner"));
+        Assert.assertTrue(configuration.hasStatement(imageNamespace + ".queryPageByRequestSourceAndOwner"));
     }
 }
