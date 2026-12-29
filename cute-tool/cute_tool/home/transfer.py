@@ -23,6 +23,7 @@ import os
 import re
 import shutil
 import time
+import uuid
 import zipfile
 from pathlib import Path
 from typing import Any, Iterable, Optional
@@ -40,16 +41,75 @@ MAX_UPLOAD_BYTES = 500 * 1024 * 1024
 _TICKET_TTL_DEFAULT = 900
 _SKILL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 
-_MAGIC: dict[str, tuple[bytes, ...]] = {
-    ".png": (b"\x89PNG\r\n\x1a\n",),
-    ".jpg": (b"\xff\xd8\xff",),
-    ".jpeg": (b"\xff\xd8\xff",),
-    ".gif": (b"GIF87a", b"GIF89a"),
-    ".pdf": (b"%PDF-",),
-    ".zip": (b"PK\x03\x04", b"PK\x05\x06"),
-    ".xlsx": (b"PK\x03\x04",),
-    ".docx": (b"PK\x03\x04",),
-    ".pptx": (b"PK\x03\x04",),
+# 魔数表：扩展名 -> 若干备选签名，每签名是一组 (偏移, 字节) 全命中。
+# 只收签名稳定、不会误杀合法文件的格式；文本类（txt/md/json/csv）
+# 无魔数不查，tar/heic 等签名不稳定的不收，避免误拒。
+def _sig(*checks: tuple[int, bytes]) -> tuple[tuple[int, bytes], ...]:
+    return checks
+
+
+def _head(data: bytes) -> tuple[tuple[int, bytes], ...]:
+    return ((0, data),)
+
+
+_PK = _head(b"PK\x03\x04")
+_RIFF = lambda form: _sig((0, b"RIFF"), (8, form))  # noqa: E731
+_FTYP = lambda brand: _sig((4, b"ftyp" + brand))  # noqa: E731
+_OLE = _head(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")
+_MAGIC: dict[str, tuple[tuple[tuple[int, bytes], ...], ...]] = {
+    ".png": (_head(b"\x89PNG\r\n\x1a\n"),),
+    ".jpg": (_head(b"\xff\xd8\xff"),),
+    ".jpeg": (_head(b"\xff\xd8\xff"),),
+    ".gif": (_head(b"GIF87a"), _head(b"GIF89a")),
+    ".webp": (_RIFF(b"WEBP"),),
+    ".bmp": (_head(b"BM"),),
+    ".ico": (_head(b"\x00\x00\x01\x00"),),
+    ".tif": (_head(b"II*\x00"), _head(b"MM\x00*")),
+    ".tiff": (_head(b"II*\x00"), _head(b"MM\x00*")),
+    ".psd": (_head(b"8BPS"),),
+    ".pdf": (_head(b"%PDF-"),),
+    ".eps": (_head(b"%!PS"),),
+    ".rtf": (_head(b"{\\rtf"),),
+    ".zip": (_PK, _head(b"PK\x05\x06")),
+    ".xlsx": (_PK,), ".docx": (_PK,), ".pptx": (_PK,),
+    ".odt": (_PK,), ".ods": (_PK,), ".odp": (_PK,),
+    ".epub": (_PK,), ".jar": (_PK,), ".apk": (_PK,),
+    ".doc": (_OLE,), ".xls": (_OLE,), ".ppt": (_OLE,),
+    ".gz": (_head(b"\x1f\x8b"),),
+    ".bz2": (_head(b"BZh"),),
+    ".xz": (_head(b"\xfd7zXZ\x00"),),
+    ".7z": (_head(b"7z\xbc\xaf'\x1c"),),
+    ".rar": (_head(b"Rar!\x1a\x07\x00"), _head(b"Rar!\x1a\x07\x01")),
+    ".zst": (_head(b"\x28\xb5\x2f\xfd"),),
+    ".mp4": (_FTYP(b"isom"), _FTYP(b"iso2"), _FTYP(b"mp41"),
+             _FTYP(b"mp42"), _FTYP(b"avc1"), _FTYP(b"M4V "),
+             _FTYP(b"dash")),
+    ".mov": (_FTYP(b"qt  "),),
+    ".m4a": (_FTYP(b"M4A "),),
+    ".3gp": (_FTYP(b"3gp"),),
+    ".avi": (_RIFF(b"AVI "),),
+    ".wav": (_RIFF(b"WAVE"),),
+    ".mkv": (_head(b"\x1aE\xdf\xa3"),),
+    ".webm": (_head(b"\x1aE\xdf\xa3"),),
+    ".mp3": (_head(b"ID3"), _head(b"\xff\xfb"), _head(b"\xff\xf3"),
+             _head(b"\xff\xf2")),
+    ".flac": (_head(b"fLaC"),),
+    ".ogg": (_head(b"OggS"),),
+    ".mid": (_head(b"MThd"),),
+    ".midi": (_head(b"MThd"),),
+    ".woff": (_head(b"wOFF"),),
+    ".woff2": (_head(b"wOF2"),),
+    ".ttf": (_head(b"\x00\x01\x00\x00"), _head(b"true")),
+    ".otf": (_head(b"OTTO"),),
+    ".wasm": (_head(b"\x00asm"),),
+    ".class": (_head(b"\xca\xfe\xba\xbe"),),
+    ".exe": (_head(b"MZ"),),
+    ".dll": (_head(b"MZ"),),
+    ".elf": (_head(b"\x7fELF"),),
+    ".sqlite": (_head(b"SQLite format 3\x00"),),
+    ".db": (_head(b"SQLite format 3\x00"),),
+    ".parquet": (_head(b"PAR1"),),
+    ".avro": (_head(b"Obj\x01"),),
 }
 
 
@@ -70,7 +130,8 @@ def mint_ticket(claims: dict[str, Any], secret: Optional[str] = None) -> str:
     return f"{body}.{sig}"
 
 
-def verify_ticket(ticket: str, *, kind: str, secret: Optional[str] = None) -> dict[str, Any]:
+def verify_ticket(ticket: str, *, kind: str, secret: Optional[str] = None,
+                  require_owner: bool = True) -> dict[str, Any]:
     resolved = (secret if secret is not None else get_shared_secret()).strip()
     if not resolved:
         raise HomeSemanticError("HOME_TRANSFER_NO_SECRET", "transfer secret is not configured", status_code=503)
@@ -89,8 +150,52 @@ def verify_ticket(ticket: str, *, kind: str, secret: Optional[str] = None) -> di
         raise HomeSemanticError("HOME_TICKET_INVALID","transfer ticket kind mismatch",status_code=403)
     if int(claims.get("exp") or 0) < int(time.time()):
         raise HomeSemanticError("HOME_TICKET_EXPIRED","transfer ticket expired",status_code=403)
-    validate_owner_id(claims.get("ownerId"))
+    if require_owner:
+        validate_owner_id(claims.get("ownerId"))
     return claims
+
+
+FILE_TICKET_KINDS = ("file_preview", "file_download")
+
+
+def mint_file_access_ticket(kind: str, request_id: str, file_name: str,
+                            secret: Optional[str] = None) -> str:
+    """旧 file_tool 预览/下载签名票：绑 kind/requestId/fileName/exp。
+
+    Python 生成的 preview/download URL 一律带此票（见
+    db/file_table_op）；无票直读在 api/file_manage 拒绝。预览票
+    可复用至过期（刷新/Range/304 需要），不是一次性票。
+    """
+    if kind not in FILE_TICKET_KINDS:
+        raise ValueError(f"unknown file ticket kind: {kind}")
+    return mint_ticket(
+        {"kind": kind, "requestId": str(request_id),
+         "fileName": str(file_name).replace("\\", "/").strip("/")},
+        secret)
+
+
+def verify_file_access_ticket(ticket: str, *, kind: str, request_id: str,
+                              file_name: str) -> dict[str, Any]:
+    """校验 file_tool 票并核对绑定：requestId 必须一致，文件名须
+    精确命中；preview 额外放行同目录子资源（HTML 预览引用的
+    assets 由浏览器按相对路径请求、带不上新票），download 只认
+    精确文件。"""
+    claims = verify_ticket(ticket, kind=kind, require_owner=False)
+    requested = str(file_name).replace("\\", "/").strip("/")
+    bound = str(claims.get("fileName") or "")
+    if str(claims.get("requestId") or "") != str(request_id):
+        raise HomeSemanticError(
+            "HOME_TICKET_INVALID", "file ticket request mismatch",
+            status_code=403)
+    if requested == bound:
+        return claims
+    bound_dir = bound.rsplit("/", 1)[0] if "/" in bound else ""
+    if kind == "file_preview" and bound_dir and (
+            requested.startswith(bound_dir + "/")):
+        return claims
+    raise HomeSemanticError(
+        "HOME_TICKET_INVALID", "file ticket path mismatch",
+        status_code=403)
 
 
 def _sha256_file(path: Path) -> str:
@@ -103,12 +208,16 @@ def _sha256_file(path: Path) -> str:
 
 def _check_magic(path: Path, name: str) -> None:
     suffix = Path(name).suffix.lower()
-    magics = _MAGIC.get(suffix)
-    if not magics:
+    signatures = _MAGIC.get(suffix)
+    if not signatures:
         return
     with path.open("rb") as handle:
-        head = handle.read(16)
-    if not any(head.startswith(magic) for magic in magics):
+        head = handle.read(32)
+    matched = any(
+        all(head[offset:offset + len(data)] == data
+            for offset, data in signature)
+        for signature in signatures)
+    if not matched:
         raise HomeSemanticError("HOME_UPLOAD_MAGIC_MISMATCH", f"file content does not match extension {suffix}", status_code=422)
 
 
@@ -125,11 +234,54 @@ def _extract_meta(path: Path, name: str) -> dict[str, Any]:
             if sheets:
                 meta["sheetCount"] = len(sheets)
         elif suffix == ".pdf":
-            data = path.read_bytes()
-            meta["pageCount"] = max(1, data.count(b"/Type /Page") - data.count(b"/Type /Pages"))
+            # 流式计数不全量进内存；末尾 11 字节留到下一轮，
+            # 防标记跨 chunk 断开也不重复计数。
+            pages = pages_root = 0
+            tail = b""
+            with path.open("rb") as handle:
+                for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                    data = tail + chunk
+                    pages += data[:-11].count(b"/Type /Page")
+                    pages_root += data[:-11].count(b"/Type /Pages")
+                    tail = data[-11:]
+            pages += tail.count(b"/Type /Page")
+            pages_root += tail.count(b"/Type /Pages")
+            meta["pageCount"] = max(1, pages - pages_root)
     except Exception:
         pass
     return meta
+
+
+class StagingWriter:
+    """限长 staging 写手：逐 chunk 落盘，超限删残片抛 413。"""
+
+    def __init__(self, staged: Path, max_bytes: int):
+        self.staged = staged
+        self.max_bytes = max_bytes
+        self.total = 0
+        self._handle = staged.open("wb")
+
+    def write(self, chunk: bytes) -> None:
+        if not chunk:
+            return
+        self.total += len(chunk)
+        if self.total > self.max_bytes:
+            self.abort()
+            raise HomeSemanticError(
+                "HOME_UPLOAD_TOO_LARGE",
+                f"file exceeds {self.max_bytes} bytes limit",
+                status_code=413)
+        self._handle.write(chunk)
+
+    def finish(self) -> tuple[Path, int]:
+        self._handle.close()
+        return self.staged, self.total
+
+    def abort(self) -> None:
+        try:
+            self._handle.close()
+        finally:
+            self.staged.unlink(missing_ok=True)
 
 
 class HomeTransferService:
@@ -196,40 +348,108 @@ class HomeTransferService:
             "idempotentReplay": replay,
         }
 
-    def _stage_stream(self, owner_id: str, file_id: str, chunks: Iterable[bytes],
-                      *, max_bytes: int = MAX_UPLOAD_BYTES) -> tuple[Path, int]:
+    def open_staging(self, owner_id: str, label: str,
+                     *, max_bytes: int = MAX_UPLOAD_BYTES) -> "StagingWriter":
+        """开一个限长 staging 写手：路由层流式接收逐 chunk 写入，
+        超限立即抛 413 并删残片，body 不全量进内存。"""
         staging = self._home_dir(owner_id) / ".cute" / "tmp" / "staging"
         staging.mkdir(parents=True, exist_ok=True)
-        safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", str(file_id))[:80] or "upload"
-        staged = staging / f"{safe_id}.part"
-        total = 0
-        with staged.open("wb") as handle:
+        safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", str(label))[:80] or "upload"
+        staged = staging / f"{safe_id}-{uuid.uuid4().hex[:12]}.part"
+        return StagingWriter(staged, max_bytes)
+
+    def _stage_stream(self, owner_id: str, file_id: str, chunks: Iterable[bytes],
+                      *, max_bytes: int = MAX_UPLOAD_BYTES) -> tuple[Path, int]:
+        writer = self.open_staging(owner_id, file_id, max_bytes=max_bytes)
+        try:
             for chunk in chunks:
-                if not chunk:
-                    continue
-                total += len(chunk)
-                if total > max_bytes:
-                    handle.close()
-                    staged.unlink(missing_ok=True)
-                    raise HomeSemanticError("HOME_UPLOAD_TOO_LARGE", f"file exceeds {max_bytes} bytes limit", status_code=413)
-                handle.write(chunk)
-        return staged, total
+                writer.write(chunk)
+        except BaseException:
+            writer.abort()
+            raise
+        return writer.finish()
+
+    # ---- 票据一次性消费 ------------------------------------------------
+    def claim_upload_ticket(self, claims: dict[str, Any]) -> str:
+        """消费上传票（落 SQLite，防重启/并发重放），返回 ownerId。
+
+        票绑 fileId/owner/purpose/homePath/size/exp（签名 claims）；
+        消费键是 (owner, fileId)：二次 PUT、confirm 后重放、同
+        fileId 重签票都 409。先消费后接收：校验失败/中断也烧票，
+        前端须重新向 Java 申请新票（新 fileId），不得重试旧票。
+        预览票不走这里：可复用至过期，保刷新/Range/304。
+        """
+        owner_id = validate_owner_id(claims.get("ownerId"))
+        file_id = str(claims.get("fileId") or "").strip()
+        if not file_id:
+            raise HomeSemanticError(
+                "HOME_TICKET_INVALID", "upload ticket missing fileId",
+                status_code=403)
+        declared = claims.get("size")
+        size = None
+        if declared is not None:
+            try:
+                size = int(declared)
+            except (TypeError, ValueError):
+                raise HomeSemanticError(
+                    "HOME_TICKET_INVALID", "upload ticket size invalid",
+                    status_code=403) from None
+            if size < 0 or size > MAX_UPLOAD_BYTES:
+                raise HomeSemanticError(
+                    "HOME_UPLOAD_TOO_LARGE", "file exceeds 500MB limit",
+                    status_code=413)
+        claimed = self.store.claim_upload_ticket(
+            owner_id, file_id,
+            purpose=str(claims.get("purpose") or "attachment"),
+            home_path=str(claims.get("homePath") or ""),
+            size=size,
+            exp=int(claims.get("exp") or 0) or None)
+        if not claimed:
+            raise HomeSemanticError(
+                "HOME_TICKET_CONSUMED",
+                "upload ticket already consumed; apply for a new ticket",
+                status_code=409)
+        # 顺手清该 owner 的 staging 孤儿（>2h 必为中断残留）。
+        try:
+            self.cleanup_staging(owner_id)
+        except Exception:
+            pass
+        return owner_id
+
+    @staticmethod
+    def upload_limit(claims: dict[str, Any]) -> int:
+        """流式接收上限：票面 size 优先，否则 500MB。"""
+        declared = claims.get("size")
+        if declared is None:
+            return MAX_UPLOAD_BYTES
+        try:
+            return max(0, min(int(declared), MAX_UPLOAD_BYTES))
+        except (TypeError, ValueError):
+            return MAX_UPLOAD_BYTES  # 非法 size 由 claim 阶段 403
 
     # ---- 浏览器直传 --------------------------------------------------
-    def accept_upload(self, claims: dict[str, Any], chunks: Iterable[bytes]) -> dict[str, Any]:
+    def accept_upload(self, claims: dict[str, Any], chunks: Iterable[bytes],
+                      *, ticket_claimed: bool = False) -> dict[str, Any]:
+        owner_id = (validate_owner_id(claims.get("ownerId"))
+                    if ticket_claimed else self.claim_upload_ticket(claims))
+        staged, total = self._stage_stream(
+            owner_id, str(claims.get("fileId") or "upload"), chunks,
+            max_bytes=self.upload_limit(claims))
+        return self.accept_upload_staged(claims, staged, total)
+
+    def accept_upload_staged(self, claims: dict[str, Any], staged: Path,
+                             total: int) -> dict[str, Any]:
+        """已消费票 + 已流式落 staging 后的校验落位（路由层入口）。"""
         owner_id = validate_owner_id(claims.get("ownerId"))
         purpose = str(claims.get("purpose") or "attachment")
         name = str(claims.get("name") or "file")
         declared = claims.get("size")
-        if declared is not None and int(declared) > MAX_UPLOAD_BYTES:
-            raise HomeSemanticError("HOME_UPLOAD_TOO_LARGE", "file exceeds 500MB limit", status_code=413)
-        staged, total = self._stage_stream(owner_id, str(claims.get("fileId") or "upload"), chunks)
         try:
             if declared is not None and int(declared) != total:
                 raise HomeSemanticError("HOME_UPLOAD_SIZE_MISMATCH", f"size mismatch: declared {declared}, actual {total}", status_code=422)
             _check_magic(staged, name)
             if purpose == "skill-parse":
-                result = self.parse_skill_package(owner_id, [staged.read_bytes()])
+                result = self.parse_skill_package_staged(owner_id, staged)
                 result.update({"fileId": claims.get("fileId"), "purpose": purpose})
                 return result
             if purpose == "skill":
@@ -337,13 +557,19 @@ class HomeTransferService:
         return match.group(1) if match else None
 
     def parse_skill_package(self, owner_id: str, chunks: Iterable[bytes]) -> dict[str, Any]:
+        staged, _ = self._stage_stream(owner_id, "parse-package", chunks)
+        try:
+            return self.parse_skill_package_staged(owner_id, staged)
+        finally:
+            staged.unlink(missing_ok=True)
+
+    def parse_skill_package_staged(self, owner_id: str, staged: Path) -> dict[str, Any]:
         """parse-package：直传 Python 解析预览，不落 Home、不记账。
 
         同样做威胁扫描但不拒绝：BLOCK 只以 blocked/blockers 标记
         告知，真正拒绝发生在安装（_install_skill）；zip slip/符号
-        链接/压缩炸弹等结构校验仍拒绝。
+        链接/压缩炸弹等结构校验仍拒绝。staged 由调用方清理。
         """
-        staged, _ = self._stage_stream(owner_id, "parse-package", chunks)
         home = self._home_dir(owner_id)
         extract_root = (home / ".cute" / "tmp" / "staging"
                         / f"skill-parse-{time.time_ns()}")
@@ -371,22 +597,30 @@ class HomeTransferService:
             }
         finally:
             shutil.rmtree(extract_root, ignore_errors=True)
-            staged.unlink(missing_ok=True)
 
     # ---- 服务端生成物登记 --------------------------------------------
     def register_artifact(self, owner_id: str, home_path: str, chunks: Iterable[bytes],
                           *, capture_id: str, session_id: Optional[str] = None,
                           expected_hash: Optional[str] = None) -> dict[str, Any]:
         owner_id = validate_owner_id(owner_id)
+        staged, _ = self._stage_stream(owner_id, capture_id, chunks)
+        return self.register_artifact_staged(
+            owner_id, home_path, staged, capture_id=capture_id,
+            session_id=session_id, expected_hash=expected_hash)
+
+    def register_artifact_staged(self, owner_id: str, home_path: str,
+                                 staged: Path, *, capture_id: str,
+                                 session_id: Optional[str] = None,
+                                 expected_hash: Optional[str] = None) -> dict[str, Any]:
+        owner_id = validate_owner_id(owner_id)
         logical, target = self._resolve_write(owner_id, home_path)
         idem_key = f"artifact:{capture_id}:{expected_hash or ''}:{logical}"
-        prior = self.store.get_idempotency(owner_id, idem_key)
-        if prior and target.is_file():
-            result = dict(prior["result"])
-            result["idempotentReplay"] = True
-            return result
-        staged, _ = self._stage_stream(owner_id, capture_id, chunks)
         try:
+            prior = self.store.get_idempotency(owner_id, idem_key)
+            if prior and target.is_file():
+                result = dict(prior["result"])
+                result["idempotentReplay"] = True
+                return result
             _check_magic(staged, target.name)
             result = self._place_and_record(
                 owner_id, logical, target, staged,
@@ -535,19 +769,43 @@ class HomeTransferService:
         return {"path": logical, "columns": columns, "rows": rows,
                 "rowCount": len(rows)}
 
-    def cleanup_staging(self, owner_id: str, *, older_than_seconds: int = 86400) -> int:
-        staging = self._home_dir(owner_id) / ".cute" / "tmp" / "staging"
-        if not staging.is_dir():
+    def cleanup_staging(self, owner_id: str, *, older_than_seconds: int = 7200) -> int:
+        """清 staging 孤儿：整个 .cute/tmp 树（不只 staging 子目录），
+        超龄文件/目录递归删、空目录顺手收，竞态消失的条目不报错。
+
+        默认 2 小时：上传票 TTL 15 分钟，超 2 小时的 .part/解压
+        目录必为中断残留；进行中的上传不会被误删。回收站
+        （.cute/trash）不在清理范围，保留期另行决定。
+        """
+        tmp = self._home_dir(owner_id) / ".cute" / "tmp"
+        if not tmp.is_dir():
             return 0
         cutoff = time.time() - older_than_seconds
         removed = 0
-        for path in staging.iterdir():
-            if path.stat().st_mtime < cutoff:
-                if path.is_dir():
-                    shutil.rmtree(path, ignore_errors=True)
-                else:
+        # 先快照超龄集合再删：删子文件会刷新父目录 mtime，
+        # 边删边查会把超龄目录误判成新鲜。
+        entries = []
+        for path in tmp.rglob("*"):
+            try:
+                entries.append((path, path.stat().st_mtime < cutoff))
+            except OSError:
+                continue
+        # 自底向上：先删超龄文件，再删超龄且已空的目录。
+        for path, stale in sorted(entries,
+                                  key=lambda e: len(e[0].parts),
+                                  reverse=True):
+            try:
+                if path.is_dir() and not path.is_symlink():
+                    # 只删超龄且已空的目录：新鲜空目录可能是并发
+                    # 请求刚建的解压根，不能误删。
+                    if stale:
+                        path.rmdir()
+                        removed += 1
+                elif stale:
                     path.unlink(missing_ok=True)
-                removed += 1
+                    removed += 1
+            except OSError:
+                continue
         return removed
 
     # ---- 用户技能元数据 --------------------------------------------------

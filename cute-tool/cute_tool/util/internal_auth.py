@@ -69,7 +69,19 @@ def compute_signature(
     nonce: str,
     body: bytes,
 ) -> str:
-    body_hash = hashlib.sha256(body or b"").hexdigest()
+    return compute_signature_with_hash(
+        secret, method, path_with_query, timestamp, nonce,
+        hashlib.sha256(body or b"").hexdigest())
+
+
+def compute_signature_with_hash(
+    secret: str,
+    method: str,
+    path_with_query: str,
+    timestamp: str,
+    nonce: str,
+    body_hash: str,
+) -> str:
     canonical = "\n".join(
         [method.upper(), path_with_query, timestamp, nonce, body_hash]
     )
@@ -101,6 +113,8 @@ def verify_signature(
     signature: Optional[str],
     body: bytes,
     window_seconds: int,
+    *,
+    body_hash: Optional[str] = None,
 ) -> bool:
     if not secret or not timestamp or not nonce or not signature:
         return False
@@ -112,9 +126,10 @@ def verify_signature(
     window = max(1, int(window_seconds))
     if abs(now - ts) > window:
         return False
-    expected = compute_signature(
+    expected = compute_signature_with_hash(
         secret, method, path_with_query, str(timestamp).strip(),
-        str(nonce).strip(), body,
+        str(nonce).strip(),
+        body_hash or hashlib.sha256(body or b"").hexdigest(),
     )
     if not hmac.compare_digest(expected, str(signature).strip().lower()):
         return False
@@ -164,11 +179,34 @@ HEADER_BODY_MODE = "X-Cute-Body-Mode"
 BODY_MODE_UNSIGNED = "unsigned"
 
 # 浏览器直连的文件预览/下载（UI 以 <img>/链接形式加载，无法带签名头）；
-# 路径含 session 作用域，仅 GET 只读。残余风险见架构降熵 P0 批次3 汇报。
+# 豁免全局 HMAC 不等于无票直读：file_manage 路由层校验签名票
+# （kind/requestId/fileName/exp），home preview 同理认票。
 # 阶段3直连：upload/preview 只认签名票（票据即鉴权），全局HMAC豁免这两条；
 # 其余 /v1/home/* 仍走内网HMAC。旧sessionId公开URL随此下线。
 _EXEMPT_GET_PREFIXES = ("/v1/file_tool/download/", "/v1/file_tool/preview/", "/v1/home/transfer/preview")
 _EXEMPT_PUT_PREFIXES = ("/v1/home/transfer/upload",)
+
+# 大 body 路由的 Content-Length 上限（入口预检，读 body 前 413）：
+# 直传三条与旧 file_tool 上传都是单文件 500MB 口径，multipart
+# 额外留 1MB 表单开销。其余路由全局上限 550MB 兜底防 spool
+# 落盘被无界 body 打满（验签在读完 body 后，必须先限长）。
+_MAX_UPLOAD_BYTES = 500 * 1024 * 1024
+_LARGE_BODY_LIMITS = (
+    ("/v1/home/transfer/upload", _MAX_UPLOAD_BYTES),
+    ("/v1/home/transfer/artifact", _MAX_UPLOAD_BYTES),
+    ("/v1/home/transfer/parse-skill", _MAX_UPLOAD_BYTES),
+    ("/v1/file_tool/upload_file_data", _MAX_UPLOAD_BYTES + 1024 * 1024),
+    ("/v1/file_tool/upload_file", _MAX_UPLOAD_BYTES),
+)
+_GLOBAL_BODY_LIMIT = _MAX_UPLOAD_BYTES + 50 * 1024 * 1024
+_SPOOL_MEMORY_BYTES = 1024 * 1024
+
+
+def _body_limit_for(path: str) -> int:
+    for prefix, limit in _LARGE_BODY_LIMITS:
+        if path.startswith(prefix):
+            return limit
+    return _GLOBAL_BODY_LIMIT
 
 
 def build_signed_headers(
@@ -219,6 +257,10 @@ def is_loopback_host(host: str | None) -> bool:
         return False
 
 
+class _BodyTooLarge(Exception):
+    pass
+
+
 class CuteToolAuthMiddleware:
     """cute-tool 全局 HMAC 鉴权（纯 ASGI，避免 BaseHTTPMiddleware 缓冲流式上传）。
 
@@ -243,6 +285,22 @@ class CuteToolAuthMiddleware:
             return
         method = str(scope.get("method") or "").upper()
         path = str(scope.get("path") or "")
+        headers = {
+            key.decode("latin-1").lower(): value.decode("latin-1")
+            for key, value in scope.get("headers") or []
+        }
+        limit = _body_limit_for(path)
+        raw_length = headers.get("content-length")
+        if raw_length is not None:
+            try:
+                declared_length = int(raw_length)
+            except ValueError:
+                declared_length = -1
+            if declared_length > limit:
+                await self._reject(
+                    send, 413, "HOME_UPLOAD_TOO_LARGE",
+                    f"request body exceeds {limit} bytes limit")
+                return
         if self._is_exempt(method, path):
             await self.app(scope, receive, send)
             return
@@ -263,10 +321,6 @@ class CuteToolAuthMiddleware:
                     "only loopback clients are allowed",
                 )
             return
-        headers = {
-            key.decode("latin-1").lower(): value.decode("latin-1")
-            for key, value in scope.get("headers") or []
-        }
         query = (scope.get("query_string") or b"").decode("latin-1")
         path_with_query = f"{path}?{query}" if query else path
         unsigned_body = (
@@ -287,20 +341,31 @@ class CuteToolAuthMiddleware:
             scope["cute_tool_auth_verified"] = True
             await self.app(scope, receive, send)
             return
-        body, replay_receive = await self._buffer_body(receive)
+        try:
+            body_hash, replay_receive, cleanup = await self._spool_body(
+                receive, limit)
+        except _BodyTooLarge:
+            await self._reject(
+                send, 413, "HOME_UPLOAD_TOO_LARGE",
+                f"request body exceeds {limit} bytes limit")
+            return
         verified = verify_signature(
             secret, method, path_with_query,
             headers.get(HEADER_TIMESTAMP.lower()),
             headers.get(HEADER_NONCE.lower()),
             headers.get(HEADER_SIGNATURE.lower()),
-            body, get_timestamp_window_seconds(),
+            b"", get_timestamp_window_seconds(), body_hash=body_hash,
         )
         if not verified:
+            cleanup()
             await self._reject_unauthorized(send, method, path_with_query)
             return
         # 路由层（如 shell completion）据此跳过二次验签，避免 nonce 被判重放。
         scope["cute_tool_auth_verified"] = True
-        await self.app(scope, replay_receive, send)
+        try:
+            await self.app(scope, replay_receive, send)
+        finally:
+            cleanup()
 
     @staticmethod
     def _is_exempt(method: str, path: str) -> bool:
@@ -311,26 +376,87 @@ class CuteToolAuthMiddleware:
         return method == "PUT" and path.startswith(_EXEMPT_PUT_PREFIXES)
 
     @staticmethod
-    async def _buffer_body(receive):
-        chunks: list[bytes] = []
-        while True:
-            message = await receive()
-            if message.get("type") == "http.disconnect":
-                break
-            chunks.append(message.get("body") or b"")
-            if not message.get("more_body"):
-                break
-        body = b"".join(chunks)
-        sent = False
+    async def _spool_body(receive, limit: int):
+        """流式读 body：增量算哈希验签，超 1MB 落临时文件不进内存。
+
+        返回 (body_hash, replay_receive, cleanup)。实际字节超
+        limit（无 Content-Length 的分块流）中途抛 _BodyTooLarge
+        并删临时文件。replay 按 1MB 分块喂给下游路由。
+        """
+        import os
+        import tempfile
+
+        digest = hashlib.sha256()
+        total = 0
+        memory = bytearray()
+        spool = None
+        spool_path = None
+        try:
+            while True:
+                message = await receive()
+                if message.get("type") == "http.disconnect":
+                    break
+                chunk = message.get("body") or b""
+                total += len(chunk)
+                if total > limit:
+                    raise _BodyTooLarge()
+                digest.update(chunk)
+                if spool is not None:
+                    spool.write(chunk)
+                elif total > _SPOOL_MEMORY_BYTES:
+                    fd, spool_path = tempfile.mkstemp(
+                        prefix="cute-tool-body-")
+                    spool = os.fdopen(fd, "wb")
+                    spool.write(memory)
+                    spool.write(chunk)
+                    memory = bytearray()
+                else:
+                    memory.extend(chunk)
+                if not message.get("more_body"):
+                    break
+        except BaseException:
+            if spool is not None:
+                spool.close()
+            if spool_path:
+                try:
+                    os.unlink(spool_path)
+                except OSError:
+                    pass
+            raise
+        if spool is not None:
+            spool.close()
+        body = bytes(memory)
+        state = {"sent": False, "handle": None, "done": False}
+
+        def cleanup():
+            if state["handle"] is not None:
+                state["handle"].close()
+                state["handle"] = None
+            if spool_path:
+                try:
+                    os.unlink(spool_path)
+                except OSError:
+                    pass
 
         async def replay_receive():
-            nonlocal sent
-            if not sent:
-                sent = True
-                return {"type": "http.request", "body": body, "more_body": False}
-            return {"type": "http.disconnect"}
+            if state["done"]:
+                return {"type": "http.disconnect"}
+            if spool_path is None:
+                state["done"] = True
+                return {"type": "http.request", "body": body,
+                        "more_body": False}
+            if state["handle"] is None:
+                state["handle"] = open(spool_path, "rb")
+            chunk = state["handle"].read(_SPOOL_MEMORY_BYTES)
+            if not chunk:
+                state["done"] = True
+                cleanup()
+                return {"type": "http.request", "body": b"",
+                        "more_body": False}
+            return {"type": "http.request", "body": chunk,
+                    "more_body": True}
 
-        return body, replay_receive
+        return digest.hexdigest(), replay_receive, cleanup
 
     async def _reject_unauthorized(self, send, method: str, path_with_query: str):
         logger.warning(

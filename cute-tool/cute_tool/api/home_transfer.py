@@ -18,7 +18,8 @@ from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field
 
 from cute_tool.home import HomeError
-from cute_tool.home.transfer import HomeTransferService, verify_ticket
+from cute_tool.home.transfer import (
+    MAX_UPLOAD_BYTES, HomeTransferService, verify_ticket)
 
 router = APIRouter(tags=["home-transfer"])
 
@@ -52,13 +53,43 @@ def _run(action) -> Any:
         service.close()
 
 
-async def _chunks(request: Request):
-    async for chunk in request.stream():
-        yield chunk
+def _content_length(request: Request) -> Optional[int]:
+    raw = request.headers.get("content-length")
+    if raw is None:
+        return None
+    try:
+        value = int(raw)
+    except ValueError:
+        return None
+    return value if value >= 0 else None
 
 
-async def _collect(request: Request) -> list[bytes]:
-    return [chunk async for chunk in request.stream() if chunk]
+def _precheck_length(request: Request, limit: int) -> Optional[JSONResponse]:
+    """Content-Length 预检：超限在读 body 前直接 413 断开。"""
+    length = _content_length(request)
+    if length is not None and length > limit:
+        return JSONResponse(status_code=413, content={
+            "code": 413,
+            "message": f"file exceeds {limit} bytes limit",
+            "errorCode": "HOME_UPLOAD_TOO_LARGE"})
+    return None
+
+
+async def _stream_to_staging(request: Request, service: HomeTransferService,
+                             owner_id: str, label: str, limit: int):
+    """流式接收 body 逐 chunk 落 staging，超限中途断开删残片。
+
+    不 _collect 全量进内存；写盘是同步小步（网络 chunk 量级），
+    不阻塞事件循环到可感知程度。
+    """
+    writer = service.open_staging(owner_id, label, max_bytes=limit)
+    try:
+        async for chunk in request.stream():
+            writer.write(chunk)
+    except BaseException:
+        writer.abort()
+        raise
+    return writer.finish()
 
 
 @router.put("/transfer/upload")
@@ -67,8 +98,30 @@ async def transfer_upload(request: Request, ticket: str = ""):
         claims = verify_ticket(ticket, kind="upload")
     except HomeError as error:
         return _error(error)
-    chunks = await _collect(request)
-    return _run(lambda svc: _ok(svc.accept_upload(claims, chunks)))
+    limit = HomeTransferService.upload_limit(claims)
+    rejected = _precheck_length(request, limit)
+    if rejected is not None:
+        # 预检拒绝不烧票：客户端改小后仍可用同一票（票面 size
+        # 本就与 Content-Length 不符时则须重新申请）。
+        return rejected
+    service = HomeTransferService.from_env()
+    try:
+        # 先消费票再接收 body：并发二次 PUT 在门口就被 409，
+        # 不等整包传完；消费落 SQLite 防重启重放。
+        owner_id = service.claim_upload_ticket(claims)
+        staged, total = await _stream_to_staging(
+            request, service, owner_id,
+            str(claims.get("fileId") or "upload"), limit)
+        return _ok(service.accept_upload_staged(claims, staged, total))
+    except HomeError as error:
+        return _error(error)
+    except Exception:
+        logger.exception("[home-transfer] upload failed")
+        return JSONResponse(status_code=500, content={
+            "code": 500, "message": "internal error",
+            "errorCode": "HOME_INTERNAL"})
+    finally:
+        service.close()
 
 
 def _preview_etag(path, file_hash: Optional[str]) -> str:
@@ -138,16 +191,49 @@ def transfer_verify(body: VerifyRequest):
 async def transfer_artifact(request: Request, ownerId: str, homePath: str,
                             captureId: str, sessionId: Optional[str] = None,
                             hash: Optional[str] = None):
-    chunks = await _collect(request)
-    return _run(lambda svc: _ok(svc.register_artifact(
-        ownerId, homePath, chunks, capture_id=captureId,
-        session_id=sessionId, expected_hash=hash)))
+    rejected = _precheck_length(request, MAX_UPLOAD_BYTES)
+    if rejected is not None:
+        return rejected
+    service = HomeTransferService.from_env()
+    try:
+        staged, _ = await _stream_to_staging(
+            request, service, ownerId, captureId, MAX_UPLOAD_BYTES)
+        return _ok(service.register_artifact_staged(
+            ownerId, homePath, staged, capture_id=captureId,
+            session_id=sessionId, expected_hash=hash))
+    except HomeError as error:
+        return _error(error)
+    except Exception:
+        logger.exception("[home-transfer] artifact failed")
+        return JSONResponse(status_code=500, content={
+            "code": 500, "message": "internal error",
+            "errorCode": "HOME_INTERNAL"})
+    finally:
+        service.close()
 
 
 @router.post("/transfer/parse-skill")
 async def transfer_parse_skill(request: Request, ownerId: str):
-    chunks = await _collect(request)
-    return _run(lambda svc: _ok(svc.parse_skill_package(ownerId, chunks)))
+    rejected = _precheck_length(request, MAX_UPLOAD_BYTES)
+    if rejected is not None:
+        return rejected
+    service = HomeTransferService.from_env()
+    try:
+        staged, _ = await _stream_to_staging(
+            request, service, ownerId, "parse-package", MAX_UPLOAD_BYTES)
+        try:
+            return _ok(service.parse_skill_package_staged(ownerId, staged))
+        finally:
+            staged.unlink(missing_ok=True)
+    except HomeError as error:
+        return _error(error)
+    except Exception:
+        logger.exception("[home-transfer] parse-skill failed")
+        return JSONResponse(status_code=500, content={
+            "code": 500, "message": "internal error",
+            "errorCode": "HOME_INTERNAL"})
+    finally:
+        service.close()
 
 
 class MoveRequest(BaseModel):

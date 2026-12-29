@@ -83,6 +83,16 @@ CREATE TABLE IF NOT EXISTS home_sync_pending (
 );
 CREATE INDEX IF NOT EXISTS idx_home_sync_pending_replica
     ON home_sync_pending (owner_id, replica_id);
+CREATE TABLE IF NOT EXISTS home_ticket_consumption (
+    owner_id TEXT NOT NULL,
+    file_id TEXT NOT NULL,
+    purpose TEXT,
+    home_path TEXT,
+    size INTEGER,
+    exp INTEGER,
+    consumed_at TEXT NOT NULL,
+    PRIMARY KEY (owner_id, file_id)
+);
 """
 
 # 旧库 home_replica 缺列时 ALTER 补齐（阶段 4 新增两列）。
@@ -919,6 +929,43 @@ class HomeStore:
                 "DELETE FROM home_replica "
                 "WHERE owner_id = ? AND replica_id = ?",
                 (owner_id, replica_id),
+            )
+            return int(cursor.rowcount) > 0
+
+        return self._write_txn(work)
+
+    def claim_upload_ticket(
+        self,
+        owner_id: str,
+        file_id: str,
+        *,
+        purpose: Optional[str] = None,
+        home_path: Optional[str] = None,
+        size: Optional[int] = None,
+        exp: Optional[int] = None,
+    ) -> bool:
+        """原子消费上传票：(owner, fileId) 首次插入成功才放行。
+
+        消费状态落 SQLite，进程重启/多 worker 都防重放；同一
+        fileId 重新签票（更晚 exp）也命中主键被拒。过期一天以上
+        的旧消费行顺手清掉（票本身早已过期，不再有防重放价值），
+        表不会无限涨。
+        """
+        import time as _time
+
+        def work(conn: sqlite3.Connection) -> bool:
+            conn.execute(
+                "DELETE FROM home_ticket_consumption "
+                "WHERE exp IS NOT NULL AND exp < ?",
+                (int(_time.time()) - 86400,),
+            )
+            cursor = conn.execute(
+                "INSERT INTO home_ticket_consumption "
+                "(owner_id, file_id, purpose, home_path, size, exp, "
+                " consumed_at) VALUES (?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(owner_id, file_id) DO NOTHING",
+                (owner_id, file_id, purpose, home_path, size, exp,
+                 _now_iso()),
             )
             return int(cursor.rowcount) > 0
 
