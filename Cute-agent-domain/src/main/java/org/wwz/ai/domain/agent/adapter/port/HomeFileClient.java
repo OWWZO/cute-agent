@@ -1,15 +1,23 @@
 package org.wwz.ai.domain.agent.adapter.port;
 
 import java.util.List;
+import java.util.Map;
 
 /**
- * Home 文件服务端口（阶段1只读骨架）：Java 侧文件访问收敛到此接口，
- * 实现走 Python cute-tool {@code POST /v1/home/{stat,list,tree,read}}。
+ * Home 文件服务端口：Java 侧文件访问收敛到此接口，实现走 Python
+ * cute-tool {@code POST /v1/home/{stat,list,tree,read,write,edit,glob,grep}}。
  * <p>
  * 协议面是 owner + Home 相对逻辑路径：{@code path} 相对 {@code cwd}
  * （cwd 本身相对 Home，默认 {@code workspace}）解析，
  * {@code skills/<name>/...} 为虚拟路径。宿主机绝对路径永不出现在协议里。
  * owner 必须是 {@code [A-Za-z0-9_-]+}，不合规直接报错、不降级乱拼。
+ * <p>
+ * 并发语义（阶段2）：write/edit 带 {@code ifMatch} 文件 version 做 CAS。
+ * write 冲突回 {@code HOME_VERSION_CONFLICT}（409）不盲重试，调用方报错
+ * 让 Agent 重读；edit 冲突由 Python 侧重读最新内容重新应用（最多 3 次），
+ * 结果 {@code casRetried} 标明发生过重应用，仍冲突时冲突副本路径在
+ * 异常 details 的 {@code conflictPath}。{@code idempotencyKey} 防网络
+ * 重试重复落盘；{@code sessionId} 只作变更日志来源记账。
  */
 public interface HomeFileClient {
 
@@ -27,6 +35,14 @@ public interface HomeFileClient {
                   Integer maxDepth, int maxEntries, Long knownVersion);
 
     HomeRead read(String ownerId, String path, String cwd, ReadOptions options);
+
+    HomeWrite write(String ownerId, String path, String cwd, WriteOptions options);
+
+    HomeEdit edit(String ownerId, String path, String cwd, EditOptions options);
+
+    HomeGlob glob(String ownerId, String pattern, String path, String cwd, int maxResults);
+
+    HomeGrep grep(String ownerId, String pattern, String path, String cwd, GrepOptions options);
 
     record Entry(String name, String path, String type, boolean isDir,
                  Long size, Long mtimeMs, Long mtimeNs, String hash,
@@ -64,5 +80,56 @@ public interface HomeFileClient {
         public static ReadOptions lines(int offsetLine, int limitLines, long limitBytes) {
             return new ReadOptions(null, limitBytes, offsetLine, limitLines);
         }
+    }
+
+    /**
+     * write 参数：{@code ifMatch} 为读到的文件 version（0 表示期望不存在，
+     * null 表示不校验版本、只靠 Python 写前快照复核竞态）。
+     */
+    record WriteOptions(String content, Long ifMatch, String idempotencyKey, String sessionId) {
+    }
+
+    record HomeWrite(String type, String path, String content, String originalFile,
+                     List<Map<String, Object>> structuredPatch, boolean userModified,
+                     Long version, String hash, long homeVersion, Long size, Long mtimeMs,
+                     String encoding, String lineEndings, boolean hasBom,
+                     boolean idempotentReplay) {
+    }
+
+    record EditOptions(String oldString, String newString, boolean replaceAll,
+                       Long ifMatch, String idempotencyKey, String sessionId) {
+    }
+
+    record HomeEdit(String path, String oldString, String newString, String originalFile,
+                    List<Map<String, Object>> structuredPatch, boolean userModified,
+                    boolean replaceAll, String matchStrategy, Integer matchCandidateCount,
+                    Long version, String hash, long homeVersion, Long size, Long mtimeMs,
+                    String encoding, String lineEndings, boolean hasBom,
+                    int attempts, boolean casRetried, boolean idempotentReplay) {
+    }
+
+    /** filenames 为 Home 逻辑路径，调用方换算为 Agent 可见路径。 */
+    record HomeGlob(long durationMs, int numFiles, List<String> filenames,
+                    boolean truncated, String pattern, String path, long homeVersion) {
+    }
+
+    /** grep 参数与 workspace_grep 工具参数同名同义；pattern 不 trim、原样传。 */
+    record GrepOptions(String glob, String outputMode, Integer beforeContext,
+                       Integer afterContext, Integer context, boolean showLineNumbers,
+                       boolean onlyMatching, boolean ignoreCase, String type,
+                       Integer headLimit, Integer offset, boolean multiline, int timeoutMs) {
+    }
+
+    record GrepEntry(String path, Integer lineNumber, String text, String matched, Integer count) {
+    }
+
+    /**
+     * grep 结果：content/count 模式的 {@code content} 里路径是 Home 逻辑
+     * 路径，调用方须按 entries 重组为 Agent 可见路径，不能原样透传。
+     */
+    record HomeGrep(String mode, long durationMs, int numFiles, List<String> filenames,
+                    List<GrepEntry> entries, String content, Integer numLines,
+                    Integer numMatches, boolean truncated, Integer appliedLimit,
+                    Integer appliedOffset, String engine, long homeVersion) {
     }
 }

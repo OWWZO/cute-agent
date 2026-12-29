@@ -65,6 +65,37 @@ public class CuteToolHomeFileClientTest {
                             + "\"encoding\":\"utf-8\",\"offset\":0,\"bytesRead\":6,\"truncated\":false,"
                             + "\"nextOffset\":null}}";
                 }
+            } else if (path.endsWith("/write")) {
+                if (lastBody.get().contains("\"ifMatch\":1")) {
+                    status = 409;
+                    body = "{\"code\":409,\"message\":\"File version conflict\","
+                            + "\"errorCode\":\"HOME_VERSION_CONFLICT\",\"details\":{\"path\":\"workspace/note.txt\","
+                            + "\"ifMatch\":1,\"currentVersion\":4,\"currentHash\":\"def\"}}";
+                } else {
+                    body = "{\"code\":200,\"data\":{\"type\":\"update\",\"path\":\"workspace/note.txt\","
+                            + "\"content\":\"hello2\\n\",\"originalFile\":\"hello\\n\","
+                            + "\"structuredPatch\":[{\"oldStart\":1,\"oldLines\":1,\"newStart\":1,\"newLines\":1,"
+                            + "\"lines\":[\"-hello\",\"+hello2\"]}],\"userModified\":false,\"version\":4,"
+                            + "\"hash\":\"def\",\"homeVersion\":10,\"size\":7,\"mtimeMs\":2000,"
+                            + "\"encoding\":\"utf-8\",\"lineEndings\":\"lf\",\"hasBom\":false}}";
+                }
+            } else if (path.endsWith("/edit")) {
+                body = "{\"code\":200,\"data\":{\"path\":\"workspace/note.txt\",\"oldString\":\"hello\","
+                        + "\"newString\":\"HELLO\",\"originalFile\":\"hello\\n\",\"structuredPatch\":[],"
+                        + "\"userModified\":false,\"replaceAll\":false,\"matchStrategy\":\"exact\","
+                        + "\"matchCandidateCount\":1,\"version\":5,\"hash\":\"ghi\",\"homeVersion\":11,"
+                        + "\"size\":6,\"mtimeMs\":3000,\"encoding\":\"utf-8\",\"lineEndings\":\"lf\","
+                        + "\"hasBom\":false,\"attempts\":2,\"casRetried\":true}}";
+            } else if (path.endsWith("/glob")) {
+                body = "{\"code\":200,\"data\":{\"durationMs\":3,\"numFiles\":1,"
+                        + "\"filenames\":[\"workspace/note.txt\"],\"truncated\":false,"
+                        + "\"pattern\":\"*.txt\",\"path\":\"workspace\",\"homeVersion\":11}}";
+            } else if (path.endsWith("/grep")) {
+                body = "{\"code\":200,\"data\":{\"mode\":\"content\",\"durationMs\":4,\"numFiles\":1,"
+                        + "\"filenames\":[],\"entries\":[{\"path\":\"workspace/note.txt\",\"lineNumber\":1,"
+                        + "\"text\":\"HELLO\",\"matched\":null,\"count\":null}],"
+                        + "\"content\":\"workspace/note.txt:1:HELLO\",\"numLines\":1,\"numMatches\":1,"
+                        + "\"truncated\":false,\"engine\":\"ripgrep\",\"homeVersion\":11}}";
             } else {
                 status = 404;
                 body = "{\"code\":404,\"message\":\"unknown\",\"errorCode\":\"HOME_NOT_FOUND\"}";
@@ -130,6 +161,50 @@ public class CuteToolHomeFileClientTest {
             Assert.assertEquals(404, e.getStatus());
             Assert.assertEquals("HOME_NOT_FOUND", e.getErrorCode());
             Assert.assertTrue(e.isNotFound());
+        }
+    }
+
+    @Test
+    public void writeEditGlobGrepParseAndSendCasFields() {
+        HomeFileClient.HomeWrite write = client.write("user-1", "note.txt", "workspace",
+                new HomeFileClient.WriteOptions("hello2\n", 3L, "idem-1", "session-1"));
+        Assert.assertEquals("/v1/home/write", lastPath.get());
+        Assert.assertTrue(lastBody.get().contains("\"ifMatch\":3"));
+        Assert.assertTrue(lastBody.get().contains("\"idempotencyKey\":\"idem-1\""));
+        Assert.assertEquals("update", write.type());
+        Assert.assertEquals(Long.valueOf(4), write.version());
+        Assert.assertEquals(1, write.structuredPatch().size());
+        Assert.assertEquals(List.of("-hello", "+hello2"),
+                write.structuredPatch().get(0).get("lines"));
+
+        HomeFileClient.HomeEdit edit = client.edit("user-1", "note.txt", "workspace",
+                new HomeFileClient.EditOptions("hello", "HELLO", false, 4L, "idem-2", "session-1"));
+        Assert.assertTrue(edit.casRetried());
+        Assert.assertEquals(2, edit.attempts());
+        Assert.assertEquals("exact", edit.matchStrategy());
+
+        HomeFileClient.HomeGlob glob = client.glob("user-1", "*.txt", "", "workspace", 100);
+        Assert.assertEquals(List.of("workspace/note.txt"), glob.filenames());
+
+        HomeFileClient.HomeGrep grep = client.grep("user-1", " HELLO ", "", "workspace",
+                new HomeFileClient.GrepOptions(null, "content", null, null, null,
+                        true, false, false, null, null, null, false, 30_000));
+        // pattern 不 trim、原样上送
+        Assert.assertTrue(lastBody.get().contains("\"pattern\":\" HELLO \""));
+        Assert.assertEquals(1, grep.entries().size());
+        Assert.assertEquals("workspace/note.txt", grep.entries().get(0).path());
+    }
+
+    @Test
+    public void versionConflictCarriesDetails() {
+        try {
+            client.write("user-1", "note.txt", "workspace",
+                    new HomeFileClient.WriteOptions("x", 1L, null, null));
+            Assert.fail("应抛版本冲突");
+        } catch (HomeClientException e) {
+            Assert.assertEquals(409, e.getStatus());
+            Assert.assertTrue(e.isVersionConflict());
+            Assert.assertEquals(4, ((Number) e.getDetails().get("currentVersion")).intValue());
         }
     }
 

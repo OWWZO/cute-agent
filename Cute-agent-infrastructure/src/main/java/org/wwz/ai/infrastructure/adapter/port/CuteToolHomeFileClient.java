@@ -20,7 +20,9 @@ import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
 import java.io.IOException;
 import java.net.Proxy;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
@@ -137,6 +139,158 @@ public class CuteToolHomeFileClient implements HomeFileClient {
                 data.getInteger("nextOffsetLine"));
     }
 
+
+    @Override
+    public HomeWrite write(String ownerId, String path, String cwd, WriteOptions options) {
+        JSONObject body = baseBody(ownerId, path, cwd);
+        body.put("content", options.content());
+        putIfPresent(body, "ifMatch", options.ifMatch());
+        putIfPresent(body, "idempotencyKey", options.idempotencyKey());
+        putIfPresent(body, "sessionId", options.sessionId());
+        JSONObject data = post("/v1/home/write", body);
+        return new HomeWrite(
+                data.getString("type"), data.getString("path"), data.getString("content"),
+                data.getString("originalFile"), patch(data.getJSONArray("structuredPatch")),
+                data.getBooleanValue("userModified"), data.getLong("version"),
+                data.getString("hash"), data.getLongValue("homeVersion"),
+                data.getLong("size"), data.getLong("mtimeMs"), data.getString("encoding"),
+                data.getString("lineEndings"), data.getBooleanValue("hasBom"),
+                data.getBooleanValue("idempotentReplay"));
+    }
+
+    @Override
+    public HomeEdit edit(String ownerId, String path, String cwd, EditOptions options) {
+        JSONObject body = baseBody(ownerId, path, cwd);
+        body.put("oldString", options.oldString());
+        body.put("newString", options.newString());
+        body.put("replaceAll", options.replaceAll());
+        putIfPresent(body, "ifMatch", options.ifMatch());
+        putIfPresent(body, "idempotencyKey", options.idempotencyKey());
+        putIfPresent(body, "sessionId", options.sessionId());
+        JSONObject data = post("/v1/home/edit", body);
+        return new HomeEdit(
+                data.getString("path"), data.getString("oldString"), data.getString("newString"),
+                data.getString("originalFile"), patch(data.getJSONArray("structuredPatch")),
+                data.getBooleanValue("userModified"), data.getBooleanValue("replaceAll"),
+                data.getString("matchStrategy"), data.getInteger("matchCandidateCount"),
+                data.getLong("version"), data.getString("hash"),
+                data.getLongValue("homeVersion"), data.getLong("size"),
+                data.getLong("mtimeMs"), data.getString("encoding"),
+                data.getString("lineEndings"), data.getBooleanValue("hasBom"),
+                data.getIntValue("attempts"), data.getBooleanValue("casRetried"),
+                data.getBooleanValue("idempotentReplay"));
+    }
+
+    @Override
+    public HomeGlob glob(String ownerId, String pattern, String path, String cwd, int maxResults) {
+        JSONObject body = baseBody(ownerId, path, cwd);
+        body.put("pattern", pattern);
+        body.put("maxResults", maxResults);
+        JSONObject data = post("/v1/home/glob", body);
+        return new HomeGlob(
+                data.getLongValue("durationMs"), data.getIntValue("numFiles"),
+                strings(data.getJSONArray("filenames")), data.getBooleanValue("truncated"),
+                data.getString("pattern"), data.getString("path"),
+                data.getLongValue("homeVersion"));
+    }
+
+    @Override
+    public HomeGrep grep(String ownerId, String pattern, String path, String cwd,
+                         GrepOptions options) {
+        JSONObject body = baseBody(ownerId, path, cwd);
+        // pattern 原样传（不 trim）：首尾空格是字面搜索内容。
+        body.put("pattern", pattern);
+        putIfPresent(body, "glob", options.glob());
+        body.put("outputMode", options.outputMode());
+        putIfPresent(body, "beforeContext", options.beforeContext());
+        putIfPresent(body, "afterContext", options.afterContext());
+        putIfPresent(body, "context", options.context());
+        body.put("showLineNumbers", options.showLineNumbers());
+        body.put("onlyMatching", options.onlyMatching());
+        body.put("ignoreCase", options.ignoreCase());
+        putIfPresent(body, "type", options.type());
+        putIfPresent(body, "headLimit", options.headLimit());
+        putIfPresent(body, "offset", options.offset());
+        body.put("multiline", options.multiline());
+        body.put("timeoutMs", options.timeoutMs());
+        JSONObject data = post("/v1/home/grep", body);
+        List<GrepEntry> entries = new ArrayList<>();
+        JSONArray rawEntries = data.getJSONArray("entries");
+        if (rawEntries != null) {
+            for (int i = 0; i < rawEntries.size(); i++) {
+                JSONObject item = rawEntries.getJSONObject(i);
+                entries.add(new GrepEntry(item.getString("path"), item.getInteger("lineNumber"),
+                        item.getString("text"), item.getString("matched"),
+                        item.getInteger("count")));
+            }
+        }
+        return new HomeGrep(
+                data.getString("mode"), data.getLongValue("durationMs"),
+                data.getIntValue("numFiles"), strings(data.getJSONArray("filenames")),
+                entries, data.getString("content"), data.getInteger("numLines"),
+                data.getInteger("numMatches"), data.getBooleanValue("truncated"),
+                data.getInteger("appliedLimit"), data.getInteger("appliedOffset"),
+                data.getString("engine"), data.getLongValue("homeVersion"));
+    }
+
+    private static void putIfPresent(JSONObject body, String key, Object value) {
+        if (value != null && !(value instanceof String text && text.isBlank())) {
+            body.put(key, value);
+        }
+    }
+
+    private static List<String> strings(JSONArray array) {
+        List<String> result = new ArrayList<>();
+        if (array != null) {
+            for (int i = 0; i < array.size(); i++) {
+                result.add(array.getString(i));
+            }
+        }
+        return result;
+    }
+
+    /** structuredPatch 原样透传为 Map 列表（hunk 结构由 Python 生成，Java 不解释）。 */
+    private static List<Map<String, Object>> patch(JSONArray array) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        if (array != null) {
+            for (int i = 0; i < array.size(); i++) {
+                Object item = toPlain(array.get(i));
+                if (item instanceof Map<?, ?> map) {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    map.forEach((k, v) -> row.put(String.valueOf(k), v));
+                    result.add(row);
+                }
+            }
+        }
+        return result;
+    }
+
+    private static Object toPlain(Object value) {
+        if (value instanceof JSONObject object) {
+            Map<String, Object> map = new LinkedHashMap<>();
+            object.forEach((k, v) -> map.put(k, toPlain(v)));
+            return map;
+        }
+        if (value instanceof JSONArray array) {
+            List<Object> list = new ArrayList<>();
+            for (int i = 0; i < array.size(); i++) {
+                list.add(toPlain(array.get(i)));
+            }
+            return list;
+        }
+        return value;
+    }
+
+    private static Map<String, Object> details(JSONObject envelope) {
+        Object plain = toPlain(envelope.getJSONObject("details"));
+        if (plain instanceof Map<?, ?> map) {
+            Map<String, Object> result = new LinkedHashMap<>();
+            map.forEach((k, v) -> result.put(String.valueOf(k), v));
+            return result;
+        }
+        return Map.of();
+    }
+
     private JSONObject baseBody(String ownerId, String path, String cwd) {
         JSONObject body = new JSONObject();
         // owner 校验与 Python 一致：不合规直接报错，不降级乱拼路径。
@@ -207,7 +361,8 @@ public class CuteToolHomeFileClient implements HomeFileClient {
                         code == 0 ? response.code() : code,
                         StringUtils.defaultIfBlank(envelope.getString("errorCode"), "HOME_INTERNAL"),
                         StringUtils.defaultIfBlank(envelope.getString("message"),
-                                "home request failed: " + route));
+                                "home request failed: " + route),
+                        details(envelope));
             }
             JSONObject data = envelope.getJSONObject("data");
             if (data == null) {
