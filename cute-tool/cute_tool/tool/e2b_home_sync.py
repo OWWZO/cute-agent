@@ -47,6 +47,7 @@ from typing import Any, Iterable, Optional
 
 from loguru import logger
 
+from cute_tool.home.conflicts import next_conflict_rel
 from cute_tool.home.denylist import is_denied_logical
 from cute_tool.home.locking import owner_lock
 from cute_tool.home.paths import validate_owner_id
@@ -65,6 +66,7 @@ from cute_tool.tool.e2b_home_watcher import (
 from cute_tool.tool.e2b_session_sync import (
     SyncResult,
     _is_safe_remote_relative_path,
+    download_remote_file_to_path,
     e2b_remote_path_ok,
     remove_remote_file,
     run_remote_python,
@@ -917,6 +919,411 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
             if rel not in result.pending_retry:
                 result.pending_retry.append(rel)
             result.warnings.append(f"push extra {rel}: {exc}")
+
+    # ---- pull ------------------------------------------------------
+    def pull(
+        self,
+        deletion_sync: bool = True,
+        *,
+        produced_paths: Optional[list[Path]] = None,
+    ) -> SyncResult:
+        """执行后按 watcher journal 增量回拉。
+
+        冲突矩阵（基线 hash = 双方上次一致内容）：
+        - 远端改 + 本地未越基线 -> 下载覆盖记账；
+        - 远端改 + 本地越基线且 hash 不同（含本地已删/双方
+          独立新建）-> 远端内容落冲突副本记账上报，本地不动；
+        - 远端删 + 本地未改 -> 删本地记账；
+        - 远端删 + 本地已改 -> 保留本地 + 冲突上报；
+        - ``deletion_sync=False`` 删除跳过进 pending 待下轮。
+        journal hash 与本地相同是自己 push 的回声，直接跳过。
+        cursor 在全部条目处理完（含失败进 pending）后才推进；
+        中途崩溃重跑靠 hash 回声/冲突副本复用保持幂等。
+        """
+        with owner_lock(self.store.db_path, self.owner_id):
+            return self._pull_locked(
+                deletion_sync=deletion_sync,
+                produced_paths=produced_paths,
+            )
+
+    def _pull_locked(
+        self,
+        *,
+        deletion_sync: bool,
+        produced_paths: Optional[list[Path]],
+    ) -> SyncResult:
+        result = SyncResult(deletion_sync_enabled=bool(deletion_sync))
+        replica = self.store.get_replica(self.owner_id, self.replica_id)
+        baseline = self._parse_baseline(replica)
+        hashes: dict[str, str] = dict(baseline.get("hashes") or {})
+        complete = bool(baseline.get("complete"))
+        remote_cursor = int((replica or {}).get("remote_cursor") or 0)
+
+        entries: list[dict[str, Any]] = []
+        max_seq = remote_cursor
+        journal_exists = False
+        fetch_cursor = remote_cursor
+        while True:
+            journal = read_journal(
+                self.sandbox, self.workdir, fetch_cursor, limit=1000
+            )
+            journal_exists = bool(journal.get("exists"))
+            if journal.get("overflow"):
+                result.warnings.append(
+                    "home watcher journal overflow/gap: remote changes "
+                    "may be missing, reconciliation needed"
+                )
+            if journal.get("malformed"):
+                result.warnings.append(
+                    f"home watcher journal has "
+                    f"{journal['malformed']} malformed line(s), skipped"
+                )
+            batch = journal.get("entries") or []
+            entries.extend(batch)
+            max_seq = max(max_seq, int(journal.get("max_seq") or 0))
+            if len(batch) < 1000:
+                break
+            fetch_cursor = int(batch[-1]["seq"])
+        if not journal_exists:
+            result.warnings.append(
+                "home watcher journal missing: remote changes cannot "
+                "be pulled (watcher never ran for this sandbox)"
+            )
+
+        folded: dict[str, dict[str, Any]] = {}
+        for entry in entries:
+            path = str(entry.get("path") or "")
+            if path:
+                folded[path] = entry
+        pending_map = self._pending_map("pull")
+        work: dict[str, dict[str, Any]] = {}
+        for rel, entry in folded.items():
+            work[rel] = {
+                "op": entry.get("op"),
+                "seq": int(entry.get("seq") or 0),
+                "entry": entry,
+            }
+        for rel, pending in pending_map.items():
+            if rel in work:
+                due, remaining = self._pending_due(
+                    pending, newer_seq=work[rel]["seq"]
+                )
+                if not due:
+                    self._report_quarantined(
+                        result, rel, pending, remaining
+                    )
+                    del work[rel]
+                continue
+            due, remaining = self._pending_due(pending)
+            if due:
+                work[rel] = {
+                    "op": pending.get("op") or "upsert",
+                    "seq": pending.get("seq"),
+                    "entry": None,
+                }
+            else:
+                self._report_quarantined(result, rel, pending, remaining)
+
+        upsert_records: list[dict[str, Any]] = []
+        delete_records: list[dict[str, Any]] = []
+        clear_pending: list[str] = []
+        for rel in sorted(work):
+            item = work[rel]
+            self._pull_one(
+                result,
+                rel=rel,
+                item=item,
+                hashes=hashes,
+                deletion_sync=deletion_sync,
+                pending_map=pending_map,
+                upsert_records=upsert_records,
+                delete_records=delete_records,
+                clear_pending=clear_pending,
+                produced_paths=produced_paths,
+            )
+        recorded_seqs: list[int] = []
+        if upsert_records:
+            recorded = self.store.record_upserts(
+                self.owner_id,
+                upsert_records,
+                source_session_id=self._source(),
+            )
+            recorded_seqs.extend(int(row["seq"]) for row in recorded)
+        if delete_records:
+            recorded = self.store.record_deletes(
+                self.owner_id,
+                delete_records,
+                source_session_id=self._source(),
+            )
+            recorded_seqs.extend(int(row["seq"]) for row in recorded)
+        self._clear_pending("pull", clear_pending)
+        self._save_replica(
+            hashes=hashes,
+            complete=complete,
+            last_pulled_seq=max(recorded_seqs) if recorded_seqs else None,
+            remote_cursor=max_seq if journal_exists else None,
+        )
+        return result
+
+    def _local_state(self, rel: str) -> tuple[str, Path, Optional[str]]:
+        """本地状态：(kind, path, hash)。kind=missing/file/dir/symlink。"""
+        path = self._local_path(rel)
+        current = self.home_dir
+        for segment in rel.split("/"):
+            current = current / segment
+            if current.is_symlink():
+                return "symlink", path, None
+        if path.is_dir():
+            return "dir", path, None
+        if not path.is_file():
+            return "missing", path, None
+        return "file", path, _sha256_file(path)
+
+    def _existing_conflict_copy(
+        self, rel: str, remote_hash: Optional[str]
+    ) -> Optional[str]:
+        """已有同内容冲突副本则复用（重跑幂等，不堆副本）。"""
+        if not remote_hash:
+            return None
+        parent_rel, _, name = rel.rpartition("/")
+        parent = (
+            self.home_dir.joinpath(*parent_rel.split("/"))
+            if parent_rel
+            else self.home_dir
+        )
+        if not parent.is_dir():
+            return None
+        for candidate in sorted(parent.glob(f"{name}.conflict-*")):
+            if candidate.is_file() and not candidate.is_symlink():
+                if _sha256_file(candidate) == remote_hash:
+                    return (
+                        f"{parent_rel}/{candidate.name}"
+                        if parent_rel
+                        else candidate.name
+                    )
+        return None
+
+    def _pull_one(
+        self,
+        result: SyncResult,
+        *,
+        rel: str,
+        item: dict[str, Any],
+        hashes: dict[str, str],
+        deletion_sync: bool,
+        pending_map: dict[str, dict[str, Any]],
+        upsert_records: list[dict[str, Any]],
+        delete_records: list[dict[str, Any]],
+        clear_pending: list[str],
+        produced_paths: Optional[list[Path]],
+    ) -> None:
+        op = item.get("op")
+        seq = item.get("seq")
+        entry = item.get("entry") or {}
+        if not _is_safe_remote_relative_path(rel) or not is_syncable(rel):
+            result.warnings.append(
+                f"skipped journal entry {rel!r}: outside sync scope"
+            )
+            clear_pending.append(rel)
+            return
+        baseline_hash = hashes.get(rel)
+        kind, local_path, local_hash = self._local_state(rel)
+
+        if op == "delete":
+            if not deletion_sync:
+                self._record_deferred_delete(
+                    "pull", rel, seq, pending_map
+                )
+                result.ignored_deletes.append(rel)
+                return
+            if kind == "missing":
+                row = self.store.get_file(self.owner_id, rel)
+                if row and not row.get("deleted"):
+                    delete_records.append({"path": rel})
+                    result.deleted_local.append(rel)
+                hashes.pop(rel, None)
+                clear_pending.append(rel)
+                return
+            if kind == "file" and (
+                local_hash == baseline_hash
+                or (baseline_hash is None and local_hash is None)
+            ):
+                local_path.unlink()
+                parent = local_path.parent
+                while parent != self.home_dir and parent.is_dir():
+                    try:
+                        parent.rmdir()
+                    except OSError:
+                        break
+                    parent = parent.parent
+                delete_records.append({"path": rel})
+                result.deleted_local.append(rel)
+                hashes.pop(rel, None)
+                clear_pending.append(rel)
+                return
+            # 本地已改（含基线无此文件但本地有）/目录/symlink：保留。
+            result.conflicts.append(
+                {
+                    "path": rel,
+                    "code": "WORKSPACE_DELETE_CONFLICT",
+                    "message": (
+                        f"remote deleted {rel} but local copy changed "
+                        "since last sync; local copy kept"
+                    ),
+                }
+            )
+            clear_pending.append(rel)
+            return
+
+        if op != "upsert":
+            result.warnings.append(
+                f"skipped journal entry {rel!r}: unknown op {op!r}"
+            )
+            clear_pending.append(rel)
+            return
+
+        remote_size = entry.get("size")
+        remote_hash = entry.get("hash")
+        if item.get("entry") is None:
+            # pending 重试：journal 条目已消费，按远端现状判定。
+            try:
+                remote_stat = stat_remote_files(
+                    self.sandbox, self.remote_root, [rel]
+                )
+            except Exception as exc:
+                self._record_failure(
+                    result, "pull", rel, op="upsert", seq=seq,
+                    exc=exc, label="pull",
+                )
+                return
+            if rel not in remote_stat:
+                result.warnings.append(
+                    f"pull {rel}: remote file gone, pending dropped"
+                )
+                clear_pending.append(rel)
+                return
+            remote_size = remote_stat[rel][0]
+            if remote_size <= MAX_SYNC_FILE_BYTES:
+                try:
+                    remote_hash = self._remote_hashes([rel]).get(rel)
+                except Exception:
+                    remote_hash = None
+        if remote_size is not None and int(remote_size) > MAX_SYNC_FILE_BYTES:
+            result.warnings.append(
+                f"skipped oversized file {rel}: {int(remote_size)} bytes "
+                f"over the {MAX_SYNC_FILE_BYTES // (1024 * 1024)}MB "
+                "sync limit"
+            )
+            clear_pending.append(rel)
+            return
+        if kind == "file" and remote_hash and local_hash == remote_hash:
+            # 自己 push 的回声 / 上轮已下载未推进游标：只对齐基线。
+            hashes[rel] = remote_hash
+            row = self.store.get_file(self.owner_id, rel)
+            if not row or row.get("deleted") or row.get("hash") != remote_hash:
+                stat_result = local_path.stat()
+                upsert_records.append(
+                    {
+                        "path": rel,
+                        "size": stat_result.st_size,
+                        "mtime_ns": stat_result.st_mtime_ns,
+                        "hash": remote_hash,
+                    }
+                )
+            clear_pending.append(rel)
+            return
+        local_crossed = (
+            kind in ("dir", "symlink")
+            or (kind == "missing" and baseline_hash is not None)
+            or (kind == "file" and local_hash != baseline_hash)
+        )
+        if local_crossed:
+            conflict_rel = self._existing_conflict_copy(rel, remote_hash)
+            if conflict_rel is None:
+                conflict_rel = next_conflict_rel(
+                    rel,
+                    lambda candidate: os.path.lexists(
+                        self._local_path(candidate)
+                    ),
+                )
+                try:
+                    _, size, downloaded_hash = download_remote_file_to_path(
+                        self.sandbox,
+                        self._remote_path(rel),
+                        self._local_path(conflict_rel),
+                        expected_size=(
+                            int(remote_size)
+                            if remote_size is not None
+                            else None
+                        ),
+                        expected_hash=remote_hash,
+                        max_bytes=MAX_SYNC_FILE_BYTES,
+                    )
+                except Exception as exc:
+                    self._record_failure(
+                        result, "pull", rel, op="upsert", seq=seq,
+                        exc=exc, label="pull",
+                    )
+                    return
+                stat_result = self._local_path(conflict_rel).stat()
+                upsert_records.append(
+                    {
+                        "path": conflict_rel,
+                        "size": size,
+                        "mtime_ns": stat_result.st_mtime_ns,
+                        "hash": downloaded_hash,
+                    }
+                )
+                if produced_paths is not None:
+                    produced_paths.append(self._local_path(conflict_rel))
+            if conflict_rel not in result.downloaded:
+                result.downloaded.append(conflict_rel)
+            result.conflicts.append(
+                {
+                    "path": rel,
+                    "code": "WORKSPACE_WRITE_CONFLICT",
+                    "message": (
+                        f"remote and local both changed {rel} since "
+                        f"last sync; remote copy saved to {conflict_rel}, "
+                        "local copy kept"
+                    ),
+                    "conflictPath": conflict_rel,
+                }
+            )
+            clear_pending.append(rel)
+            return
+        try:
+            _, size, downloaded_hash = download_remote_file_to_path(
+                self.sandbox,
+                self._remote_path(rel),
+                local_path,
+                expected_size=(
+                    int(remote_size) if remote_size is not None else None
+                ),
+                expected_hash=remote_hash,
+                max_bytes=MAX_SYNC_FILE_BYTES,
+            )
+        except Exception as exc:
+            self._record_failure(
+                result, "pull", rel, op="upsert", seq=seq,
+                exc=exc, label="pull",
+            )
+            return
+        stat_result = local_path.stat()
+        upsert_records.append(
+            {
+                "path": rel,
+                "size": size,
+                "mtime_ns": stat_result.st_mtime_ns,
+                "hash": downloaded_hash,
+            }
+        )
+        hashes[rel] = downloaded_hash
+        result.downloaded.append(rel)
+        if produced_paths is not None:
+            produced_paths.append(local_path)
+        clear_pending.append(rel)
+
 
 def _last_exc() -> BaseException:
     import sys
