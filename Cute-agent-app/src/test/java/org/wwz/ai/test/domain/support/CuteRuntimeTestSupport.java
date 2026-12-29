@@ -131,6 +131,7 @@ public final class CuteRuntimeTestSupport {
                 .fileArtifactPort(fileArtifactPort)
                 .homeFileClient(new org.wwz.ai.test.support.FsHomeClient(
                         java.nio.file.Path.of(System.getProperty("java.io.tmpdir"), "cute-test-home-data")))
+                .fileRecordPort(new InMemoryFileRecordPort())
                 .llmExecutor(sameThreadExecutor)
                 .taskExecutor(sameThreadExecutor)
                 .toolExecutor(sameThreadExecutor)
@@ -138,6 +139,47 @@ public final class CuteRuntimeTestSupport {
                 .webSearchProperties(webSearchProperties)
                 .imageGenerationProperties(imageGenerationProperties)
                 .build();
+    }
+
+    /** 内存 file_record：insert 幂等、状态迁移 CAS，与生产语义一致。 */
+    static final class InMemoryFileRecordPort
+            implements org.wwz.ai.domain.agent.adapter.port.FileRecordPort {
+        private final java.util.Map<String, FileRecord> rows =
+                new java.util.concurrent.ConcurrentHashMap<>();
+
+        @Override
+        public boolean insert(FileRecord record) {
+            return rows.putIfAbsent(record.getId(), record) == null;
+        }
+
+        @Override
+        public FileRecord findById(String id) {
+            return rows.get(id);
+        }
+
+        @Override
+        public boolean transitionStatus(String id, String expectedStatus, String status,
+                                        String homePath, Long size, String hash,
+                                        String metaJson) {
+            FileRecord current = rows.get(id);
+            if (current == null || !expectedStatus.equals(current.getStatus())) {
+                return false;
+            }
+            rows.put(id, current.toBuilder().status(status)
+                    .homePath(homePath == null ? current.getHomePath() : homePath)
+                    .size(size == null ? current.getSize() : size)
+                    .hash(hash == null ? current.getHash() : hash)
+                    .metaJson(metaJson == null ? current.getMetaJson() : metaJson)
+                    .build());
+            return true;
+        }
+
+        @Override
+        public List<FileRecord> listPendingBefore(java.time.LocalDateTime before, int limit) {
+            return rows.values().stream()
+                    .filter(r -> "pending".equals(r.getStatus()))
+                    .limit(limit).toList();
+        }
     }
 
     private static final class TestLlmCompletionPort implements LlmCompletionPort {

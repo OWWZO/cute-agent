@@ -17,8 +17,8 @@ public class FileRecordRepository implements FileRecordPort {
     private final IFileRecordDao dao;
 
     @Override
-    public void insert(FileRecord record) {
-        dao.insert(toPo(record));
+    public boolean insert(FileRecord record) {
+        return dao.insert(toPo(record)) > 0;
     }
 
     @Override
@@ -28,9 +28,11 @@ public class FileRecordRepository implements FileRecordPort {
     }
 
     @Override
-    public void updateStatus(String id, String status, String homePath, Long size,
-                             String hash, String metaJson) {
-        dao.updateStatus(id, status, homePath, size, hash, metaJson);
+    public boolean transitionStatus(String id, String expectedStatus, String status,
+                                    String homePath, Long size,
+                                    String hash, String metaJson) {
+        return dao.transitionStatus(id, expectedStatus, status, homePath,
+                size, hash, metaJson) > 0;
     }
 
     @Override

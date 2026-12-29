@@ -14,7 +14,9 @@ public interface IFileRecordDao {
 
     FileRecordPO selectById(@Param("id") String id);
 
-    int updateStatus(@Param("id") String id, @Param("status") String status,
+    int transitionStatus(@Param("id") String id,
+                         @Param("expectedStatus") String expectedStatus,
+                         @Param("status") String status,
                      @Param("homePath") String homePath, @Param("size") Long size,
                      @Param("hash") String hash, @Param("metaJson") String metaJson);
 

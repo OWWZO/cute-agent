@@ -20,11 +20,12 @@
                                  size, hash, status, meta_json, created_at, updated_at)
         VALUES (#{id}, #{ownerId}, #{purpose}, #{sessionId}, #{name}, #{homePath},
                 #{size}, #{hash}, #{status}, #{metaJson}, NOW(), NOW())
+        ON DUPLICATE KEY UPDATE id = id
     </insert>
     <select id="selectById" resultMap="FileRecordMap">
         SELECT * FROM file_record WHERE id = #{id} LIMIT 1
     </select>
-    <update id="updateStatus">
+    <update id="transitionStatus">
         UPDATE file_record
         SET status = #{status},
             home_path = COALESCE(#{homePath}, home_path),
@@ -32,7 +33,7 @@
             hash = COALESCE(#{hash}, hash),
             meta_json = COALESCE(#{metaJson}, meta_json),
             updated_at = NOW()
-        WHERE id = #{id}
+        WHERE id = #{id} AND status = #{expectedStatus}
     </update>
     <select id="selectPendingBefore" resultMap="FileRecordMap">
         SELECT * FROM file_record

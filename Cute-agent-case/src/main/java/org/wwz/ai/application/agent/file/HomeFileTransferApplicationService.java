@@ -77,10 +77,12 @@ public class HomeFileTransferApplicationService {
             case "avatar" -> "workspace/avatars/" + fileId + "-" + safeName;
             default -> "workspace/uploads/" + fileId + "-" + safeName;
         };
-        fileRecordPort.insert(FileRecordPort.FileRecord.builder()
+        if (!fileRecordPort.insert(FileRecordPort.FileRecord.builder()
                 .id(fileId).ownerId(ownerId).purpose(purpose).sessionId(sessionId)
                 .name(safeName).homePath(homePath).size(size).status("pending")
-                .build());
+                .build())) {
+            throw new IllegalStateException("file_record 插入冲突，申请上传票失败");
+        }
         Map<String, Object> claims = new LinkedHashMap<>();
         claims.put("kind", "upload");
         claims.put("ownerId", ownerId);
@@ -105,9 +107,14 @@ public class HomeFileTransferApplicationService {
     }
 
     /**
-     * 前端确认传完：Java 不信前端，经 Home API 核实后才标 ready。
-     * skill 的 homePath 在安装后才定（skills/<name>），确认时由前端
-     * 回传安装结果的 homePath/skillName，Java 核实 SKILL.md 存在。
+     * 前端确认传完：Java 不信前端 homePath，按 record 的 owner/purpose/
+     * 预期落点去 Python 核实，路径不符直接拒绝并标 failed。
+     * <p>
+     * attachment/avatar 的预期落点在申请票时已按 fileId 定死
+     * （record.homePath），前端回报只能与之相同或为空；skill 的落点
+     * 安装后才定，只接受 {@code skills/<name>/SKILL.md} 形态。
+     * 状态迁移全走 pending 的 CAS：ready 重放幂等返回，
+     * failed/expired 终态不可再 confirm 转 ready。
      */
     public Map<String, Object> confirmUpload(String ownerId, String fileId,
                                              String reportedHomePath, String reportedHash) {
@@ -115,42 +122,105 @@ public class HomeFileTransferApplicationService {
         if ("ready".equals(record.getStatus())) {
             return recordMap(record);
         }
-        String homePath = StringUtils.defaultIfBlank(reportedHomePath, record.getHomePath());
-        if ("skill".equals(record.getPurpose())
-                && StringUtils.isNotBlank(homePath) && !homePath.endsWith("SKILL.md")) {
-            homePath = homePath + "/SKILL.md";
+        if (!"pending".equals(record.getStatus())) {
+            throw new IllegalStateException(
+                    "file_record 已是终态 " + record.getStatus() + "，不能再 confirm");
         }
-        if (StringUtils.isBlank(homePath)) {
-            fileRecordPort.updateStatus(fileId, "failed", null, null, null,
-                    "{\"reason\":\"missing homePath\"}");
-            throw new IllegalStateException("确认缺少 homePath，无法核实");
-        }
+        String homePath = expectedLanding(record, reportedHomePath);
         HomeFileClient.HomeVerify verify = homeFileClient.verify(ownerId, homePath, reportedHash);
         if (!verify.exists()) {
-            fileRecordPort.updateStatus(fileId, "expired", homePath, null, null,
+            transitionOrThrow(fileId, "expired", homePath, null, null,
                     "{\"reason\":\"not found in home\"}");
             throw new IllegalStateException("Python Home 中查无此文件，已标 expired");
         }
         if (!verify.verified()) {
-            fileRecordPort.updateStatus(fileId, "failed", homePath, verify.size(),
+            transitionOrThrow(fileId, "failed", homePath, verify.size(),
                     verify.hash(), "{\"reason\":\"hash/index mismatch\"}");
             throw new IllegalStateException("文件核实未通过（哈希/索引不一致）");
         }
         String metaJson = verify.meta() == null ? null : JSON.toJSONString(verify.meta());
-        fileRecordPort.updateStatus(fileId, "ready", homePath, verify.size(),
-                verify.hash(), metaJson);
+        if (!fileRecordPort.transitionStatus(fileId, "pending", "ready",
+                homePath, verify.size(), verify.hash(), metaJson)) {
+            // 并发 confirm/对账已先迁走：ready 才算幂等成功，其余如实报错。
+            FileRecordPort.FileRecord current = fileRecordPort.findById(fileId);
+            if (current != null && "ready".equals(current.getStatus())) {
+                return recordMap(current);
+            }
+            throw new IllegalStateException("file_record 状态已被并发迁移，不能 confirm");
+        }
         return recordMap(fileRecordPort.findById(fileId));
     }
+
+    /** 按 record 定预期落点；与前端回报不符时标 failed 并拒绝。 */
+    private String expectedLanding(FileRecordPort.FileRecord record,
+                                   String reportedHomePath) {
+        String reported = normalizePath(reportedHomePath);
+        if ("skill".equals(record.getPurpose())) {
+            String candidate = reported;
+            if (StringUtils.isNotBlank(candidate) && !candidate.endsWith("/SKILL.md")) {
+                candidate = candidate + "/SKILL.md";
+            }
+            if (candidate == null || !SKILL_LANDING.matcher(candidate).matches()) {
+                rejectConfirm(record, "skill landing mismatch");
+            }
+            return candidate;
+        }
+        if ("skill-parse".equals(record.getPurpose())) {
+            // 解析预览不落正式位置，没有可核实的落点，不接受 confirm。
+            rejectConfirm(record, "skill-parse has no landing");
+        }
+        String expected = normalizePath(record.getHomePath());
+        if (StringUtils.isBlank(expected)) {
+            rejectConfirm(record, "missing expected homePath");
+        }
+        if (StringUtils.isNotBlank(reported) && !expected.equals(reported)) {
+            rejectConfirm(record, "reported homePath mismatch");
+        }
+        return expected;
+    }
+
+    private void rejectConfirm(FileRecordPort.FileRecord record, String reason) {
+        fileRecordPort.transitionStatus(record.getId(), "pending", "failed",
+                null, null, null, "{\"reason\":\"" + reason + "\"}");
+        throw new IllegalStateException("confirm 落点与 file_record 不符，已拒绝：" + reason);
+    }
+
+    private void transitionOrThrow(String fileId, String status, String homePath,
+                                   Long size, String hash, String metaJson) {
+        if (!fileRecordPort.transitionStatus(fileId, "pending", status,
+                homePath, size, hash, metaJson)) {
+            throw new IllegalStateException("file_record 状态已被并发迁移，不能 confirm");
+        }
+    }
+
+    private static String normalizePath(String path) {
+        if (StringUtils.isBlank(path)) {
+            return null;
+        }
+        String normalized = path.trim().replace('\\', '/');
+        while (normalized.startsWith("./")) {
+            normalized = normalized.substring(2);
+        }
+        while (normalized.endsWith("/")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        return normalized;
+    }
+
+    private static final java.util.regex.Pattern SKILL_LANDING =
+            java.util.regex.Pattern.compile("skills/[A-Za-z0-9][A-Za-z0-9._-]*/SKILL\\.md");
 
     /** 服务端生成物登记：直接 ready（5.7/5.8），不走上传状态机。 */
     public Map<String, Object> registerArtifactRecord(String ownerId, String purpose,
                                                       String sessionId, String name,
                                                       String homePath, Long size, String hash) {
         String fileId = UUID.randomUUID().toString();
-        fileRecordPort.insert(FileRecordPort.FileRecord.builder()
+        if (!fileRecordPort.insert(FileRecordPort.FileRecord.builder()
                 .id(fileId).ownerId(ownerId).purpose(purpose).sessionId(sessionId)
                 .name(name).homePath(homePath).size(size).hash(hash).status("ready")
-                .build());
+                .build())) {
+            throw new IllegalStateException("file_record 插入冲突，生成物登记失败");
+        }
         return recordMap(fileRecordPort.findById(fileId));
     }
 
@@ -210,7 +280,7 @@ public class HomeFileTransferApplicationService {
                     // skill 落点未知，无法核实：超 1 小时标 expired。
                     if (record.getCreatedAt() != null
                             && record.getCreatedAt().isBefore(LocalDateTime.now().minusHours(1))) {
-                        fileRecordPort.updateStatus(record.getId(), "expired",
+                        fileRecordPort.transitionStatus(record.getId(), "pending", "expired",
                                 null, null, null, "{\"reason\":\"pending timeout\"}");
                     }
                     continue;
@@ -218,11 +288,11 @@ public class HomeFileTransferApplicationService {
                 HomeFileClient.HomeVerify verify = homeFileClient.verify(
                         record.getOwnerId(), record.getHomePath(), record.getHash());
                 if (verify.verified()) {
-                    fileRecordPort.updateStatus(record.getId(), "ready",
+                    fileRecordPort.transitionStatus(record.getId(), "pending", "ready",
                             record.getHomePath(), verify.size(), verify.hash(),
                             verify.meta() == null ? null : JSON.toJSONString(verify.meta()));
                 } else if (!verify.exists()) {
-                    fileRecordPort.updateStatus(record.getId(), "expired",
+                    fileRecordPort.transitionStatus(record.getId(), "pending", "expired",
                             record.getHomePath(), null, null,
                             "{\"reason\":\"not found in home\"}");
                 }

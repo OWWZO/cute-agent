@@ -30,12 +30,29 @@ public interface FileRecordPort {
         LocalDateTime updatedAt;
     }
 
-    void insert(FileRecord record);
+    /**
+     * 幂等插入：同 id 已存在时不重复插入并返回 {@code false}
+     * （确定性 id 的重放靠此识别），真插入返回 {@code true}。
+     * 失败抛异常，不静默。
+     */
+    boolean insert(FileRecord record);
 
     FileRecord findById(String id);
 
-    void updateStatus(String id, String status, String homePath, Long size,
-                      String hash, String metaJson);
+    /**
+     * 状态机 CAS 迁移：仅当当前状态等于 {@code expectedStatus} 时
+     * 才迁到 {@code status} 并返回 {@code true}；终态
+     * （ready/failed/expired）不可被 confirm 再迁走。
+     */
+    boolean transitionStatus(String id, String expectedStatus, String status,
+                             String homePath, Long size,
+                             String hash, String metaJson);
+
+    /** 确定性记录 id：同一捕获重放得到同一 id，配合幂等插入去重。 */
+    static String deterministicId(String key) {
+        return java.util.UUID.nameUUIDFromBytes(
+                key.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+    }
 
     /** 超时 pending（关页面未确认对账用），按创建时间升序限量。 */
     List<FileRecord> listPendingBefore(LocalDateTime before, int limit);

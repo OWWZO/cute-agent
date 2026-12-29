@@ -109,20 +109,32 @@ public final class WorkspaceFileRegistration {
                             StringUtils.defaultIfBlank(captureId, logical), 
                             agentContext.getSessionId(), hash);
             String baseName = Path.of(logical).getFileName().toString();
-            // 生成物 file_record 直接 ready（5.8）；失败不挡登记结果。
-            try {
-                var port = agentContext.getRuntimeDependencies().getOptionalFileRecordPort();
-                if (port != null) {
-                    port.insert(org.wwz.ai.domain.agent.adapter.port.FileRecordPort.FileRecord.builder()
-                            .id(java.util.UUID.randomUUID().toString())
+            // 生成物 file_record 直接 ready（5.8）：确定性 id 幂等重放
+            // 不重复插入；登记失败如实失败，不静默吞掉。
+            var port = agentContext.getRuntimeDependencies().getOptionalFileRecordPort();
+            if (port == null) {
+                log.error("file_record port unavailable, homePath={}", logical);
+                return LocalFileRegistrationResult.failure(REASON_UNAVAILABLE);
+            }
+            String recordId = org.wwz.ai.domain.agent.adapter.port.FileRecordPort
+                    .deterministicId(ownerId + "|" + captureId + "|" + hash);
+            boolean inserted = port.insert(
+                    org.wwz.ai.domain.agent.adapter.port.FileRecordPort.FileRecord.builder()
+                            .id(recordId)
                             .ownerId(ownerId).purpose("artifact")
                             .sessionId(agentContext.getSessionId())
                             .name(baseName).homePath(logical)
                             .size((long) bytes.length).hash(hash).status("ready")
                             .build());
+            if (!inserted) {
+                var existing = port.findById(recordId);
+                if (existing == null || !ownerId.equals(existing.getOwnerId())
+                        || !logical.equals(existing.getHomePath())
+                        || !hash.equals(existing.getHash())
+                        || !"ready".equals(existing.getStatus())) {
+                    log.error("file_record replay mismatch, homePath={}", logical);
+                    return LocalFileRegistrationResult.failure(REASON_EMPTY_RESPONSE);
                 }
-            } catch (Exception e) {
-                log.warn("file_record insert failed, homePath={}", logical, e);
             }
             String previewUrl = "/api/agent/workspace/"
                     + agentContext.fileScopeId() + "/content?path="
