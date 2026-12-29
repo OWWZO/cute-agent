@@ -32,6 +32,7 @@ from cute_tool.util.internal_auth import get_shared_secret
 from .config import HomeConfig
 from .models import HomeError, HomeForbiddenError, HomeNotFoundError, HomePathError, HomeSemanticError
 from .paths import HomeResolver, validate_owner_id
+from .skill_threat import scan_directory
 from .store import HomeStore
 from .sync_scope import is_syncable
 
@@ -247,26 +248,31 @@ class HomeTransferService:
         finally:
             staged.unlink(missing_ok=True)
 
+    @staticmethod
+    def _extract_skill_package(staged: Path, extract_root: Path) -> None:
+        """解压前校验 zip slip/符号链接/压缩炸弹，全过才落 staging。"""
+        with zipfile.ZipFile(staged) as archive:
+            infos = archive.infolist()
+            total = sum(i.file_size for i in infos)
+            if total > MAX_UPLOAD_BYTES or len(infos) > 10000:
+                raise HomeSemanticError("HOME_SKILL_TOO_LARGE", "skill package too large", status_code=413)
+            for info in infos:
+                entry = info.filename.replace("\\", "/")
+                if entry.startswith("/") or ".." in entry.split("/"):
+                    raise HomeSemanticError("HOME_SKILL_ZIP_SLIP", f"zip slip entry: {entry}", status_code=422)
+                if (info.external_attr >> 16) & 0o170000 == 0o120000:
+                    raise HomeSemanticError("HOME_SKILL_SYMLINK", "symlink in skill package", status_code=422)
+                if info.compress_size and info.file_size / max(1, info.compress_size) > 200:
+                    raise HomeSemanticError("HOME_SKILL_ZIP_BOMB", "zip bomb ratio", status_code=422)
+            archive.extractall(extract_root)
+
     def _install_skill(self, owner_id: str, staged: Path, claims) -> dict[str, Any]:
-        """Skill zip：校验 slip/炸弹/符号链接后原子装进 skills/<name>/。"""
+        """Skill zip：结构校验与威胁扫描（BLOCK 拒绝）后原子装进 skills/<name>/。"""
         home = self._home_dir(owner_id)
         extract_root = home / ".cute" / "tmp" / "staging" / f"skill-{int(time.time()*1000)}"
         extract_root.mkdir(parents=True, exist_ok=True)
         try:
-            with zipfile.ZipFile(staged) as archive:
-                infos = archive.infolist()
-                total = sum(i.file_size for i in infos)
-                if total > MAX_UPLOAD_BYTES or len(infos) > 10000:
-                    raise HomeSemanticError("HOME_SKILL_TOO_LARGE", "skill package too large", status_code=413)
-                for info in infos:
-                    entry = info.filename.replace("\\", "/")
-                    if entry.startswith("/") or ".." in entry.split("/"):
-                        raise HomeSemanticError("HOME_SKILL_ZIP_SLIP", f"zip slip entry: {entry}", status_code=422)
-                    if (info.external_attr >> 16) & 0o170000 == 0o120000:
-                        raise HomeSemanticError("HOME_SKILL_SYMLINK", "symlink in skill package", status_code=422)
-                    if info.compress_size and info.file_size / max(1, info.compress_size) > 200:
-                        raise HomeSemanticError("HOME_SKILL_ZIP_BOMB", "zip bomb ratio", status_code=422)
-                archive.extractall(extract_root)
+            self._extract_skill_package(staged, extract_root)
             skill_md = next(extract_root.rglob("SKILL.md"), None)
             if skill_md is None:
                 raise HomeSemanticError("HOME_SKILL_NO_MANIFEST", "SKILL.md not found in package", status_code=422)
@@ -274,6 +280,19 @@ class HomeTransferService:
             name = self._skill_name(skill_md) or source_dir.name
             if not _SKILL_NAME_RE.fullmatch(name):
                 raise HomeSemanticError("HOME_SKILL_BAD_NAME", f"invalid skill name: {name}", status_code=422)
+            # 威胁扫描必须在旧目录移入回收站之前：BLOCK 拒绝时
+            # 不安装、不动已有同名 skill（口径见 skill_threat）。
+            findings = scan_directory(source_dir)
+            blockers = [f for f in findings if f["severity"] == "BLOCK"]
+            warnings = [f for f in findings if f["severity"] == "WARN"]
+            if blockers:
+                rule_ids = list(dict.fromkeys(f["ruleId"] for f in blockers))
+                raise HomeSemanticError(
+                    "HOME_SKILL_THREAT_BLOCKED",
+                    f"skill threat scan blocked: {', '.join(rule_ids)}",
+                    status_code=422,
+                    details={"findings": blockers, "warnings": warnings},
+                )
             target_dir = home / "skills" / name
             if target_dir.exists():
                 trash = home / ".cute" / "trash" / f"skill-{name}-{int(time.time())}"
@@ -302,7 +321,8 @@ class HomeTransferService:
                 "path": f"skills/{name}", "files": files,
                 "size": staged.stat().st_size if staged.exists() else None,
                 "hash": _sha256_file(target_dir / "SKILL.md"),
-                "meta": {"skillName": name, "fileCount": len(files)},
+                "meta": {"skillName": name, "fileCount": len(files),
+                         "warnings": warnings},
             }
         finally:
             shutil.rmtree(extract_root, ignore_errors=True)
@@ -317,24 +337,40 @@ class HomeTransferService:
         return match.group(1) if match else None
 
     def parse_skill_package(self, owner_id: str, chunks: Iterable[bytes]) -> dict[str, Any]:
-        """parse-package：直传 Python 解析预览，不落 Home、不记账。"""
+        """parse-package：直传 Python 解析预览，不落 Home、不记账。
+
+        同样做威胁扫描但不拒绝：BLOCK 只以 blocked/blockers 标记
+        告知，真正拒绝发生在安装（_install_skill）；zip slip/符号
+        链接/压缩炸弹等结构校验仍拒绝。
+        """
         staged, _ = self._stage_stream(owner_id, "parse-package", chunks)
+        home = self._home_dir(owner_id)
+        extract_root = (home / ".cute" / "tmp" / "staging"
+                        / f"skill-parse-{time.time_ns()}")
+        extract_root.mkdir(parents=True, exist_ok=True)
         try:
             _check_magic(staged, "package.zip")
             with zipfile.ZipFile(staged) as archive:
                 names = archive.namelist()
-                md_name = next((n for n in names if n.endswith("SKILL.md")), None)
-                if md_name is None:
-                    raise HomeSemanticError("HOME_SKILL_NO_MANIFEST", "SKILL.md not found", status_code=422)
-                text = archive.read(md_name).decode("utf-8", errors="ignore")
+            self._extract_skill_package(staged, extract_root)
+            skill_md = next(extract_root.rglob("SKILL.md"), None)
+            if skill_md is None:
+                raise HomeSemanticError("HOME_SKILL_NO_MANIFEST", "SKILL.md not found", status_code=422)
+            text = skill_md.read_text(encoding="utf-8", errors="ignore")
+            findings = scan_directory(skill_md.parent)
+            blockers = [f for f in findings if f["severity"] == "BLOCK"]
+            warnings = [f for f in findings if f["severity"] == "WARN"]
             name_match = re.search(r"(?m)^name:\s*[\"']?([A-Za-z0-9_-]+)", text)
             desc_match = re.search(r"(?m)^description:\s*(.+)$", text)
             return {
                 "name": name_match.group(1) if name_match else None,
                 "description": desc_match.group(1).strip() if desc_match else None,
                 "files": names, "fileCount": len(names),
+                "warnings": warnings, "blockers": blockers,
+                "blocked": bool(blockers),
             }
         finally:
+            shutil.rmtree(extract_root, ignore_errors=True)
             staged.unlink(missing_ok=True)
 
     # ---- 服务端生成物登记 --------------------------------------------
