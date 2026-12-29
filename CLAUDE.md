@@ -29,7 +29,7 @@ AI Agent 智能体工作站 - 一个支持多策略（AutoAgent、FlowAgent、Re
 # Start the application
 mvn -pl Cute-agent-app spring-boot:run
 
-# Run all tests (note: skipTests=true by default in root pom)
+# Run all tests (root pom runs tests by default; app module defaults skipTests=true)
 mvn test -pl Cute-agent-app -DskipTests=false
 
 # Run domain-layer regression tests only
@@ -227,7 +227,7 @@ To run excluded tests individually, use `-Dtest=ClassName` with `-DskipTests=fal
 | `Cute-agent-app/src/main/resources/db/schema.sql` | Derived snapshot of the live database schema |
 | `ui/.env` | Frontend API base URL |
 | `cute-tool/.env` | Python tool environment variables |
-| `pom.xml` | Root Maven config (note: `skipTests=true` by default) |
+| `pom.xml` | Root Maven config (tests run by default; app module defaults `skipTests=true`) |
 
 ---
 

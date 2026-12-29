@@ -39,10 +39,10 @@
              固定版本避免 polyglot / truffle / js-language 三者版本错配。
              使用 js-community（UPL/MIT），不引入 truffle-enterprise。-->
         <graalvm.version>23.1.12</graalvm.version>
-        <!-- 默认跳过测试：surefire 插件配置在 pluginManagement 里读的是这个属性，
-             命令行 -Dskip.tests=false 可以覆盖，硬编码 true 则无法覆盖（会让
-             case / trigger 两个模块的测试永远不执行）。 -->
-        <skip.tests>true</skip.tests>
+        <!-- 默认执行测试：surefire 插件配置在 pluginManagement 里读的是这个属性，
+             命令行 -Dskip.tests=true 可以跳过；app 模块另有 skipTests 属性默认
+             true（外部依赖测试多），-DskipTests=false 覆盖。 -->
+        <skip.tests>false</skip.tests>
     </properties>
 
     <developers>

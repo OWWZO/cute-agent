@@ -28,8 +28,8 @@ superseded_by:
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/SpringRuntimeBoundaryTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ExecutionLedgerBoundaryTest.java`
   - `ui/src/conversation/render/ConversationTurnView.test.tsx`
-- 已知漂移：根 `pom.xml` 默认 `skip.tests=true`，本文列的是保护测试位置，不表示已运行通过。
-- 跳测绕行：根 `pom.xml` 的 `skipTests` 是字面量 `true`，`-DskipTests=false` 无效；单类排障入口见 `run-junit.sh` 和 `docs/guides/how-to/run-a-single-test.md`。
+- 根 `pom.xml` 默认 `skip.tests=false`（测试默认执行）；app 模块 `skipTests` 属性默认 `true`，需 `-DskipTests=false` 覆盖。本文列的是保护测试位置，不表示已运行通过。
+- 单类排障入口见 `run-junit.sh` 和 `docs/guides/how-to/run-a-single-test.md`。
 
 ## 字段 / 契约来源
 
@@ -45,7 +45,7 @@ superseded_by:
 
 ## 默认值来源
 
-- 测试是否执行取决于各模块构建参数；根 `pom.xml` 的 `skip.tests` 缺省为 `true`。
+- 测试是否执行取决于各模块构建参数；根 `pom.xml` 的 `skip.tests` 缺省为 `false`，app 模块 `skipTests` 缺省为 `true`。
 - 文档检查命令以 `scripts/check-docs.ps1` 为准。
 
 ## 影响范围
