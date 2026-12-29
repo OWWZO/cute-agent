@@ -4,6 +4,7 @@ import {
   IncrementalMarkdownArtifactRewriter,
   isAbsoluteOrSpecialMarkdownUrl,
   normalizeMarkdownArtifactRef,
+  collectUnresolvedMarkdownImageHomePaths,
   resolveMarkdownArtifactHref,
   resolveMarkdownMediaExtension,
   resolveMarkdownMediaKind,
@@ -435,7 +436,7 @@ describe("markdownArtifacts", () => {
     expect(rewritten).not.toContain("[chart.png](");
   });
 
-  it("相对图片未命中清单时拼会话工作区 content URL，不裂图", () => {
+  it("相对图片未命中清单时不拼 content URL，homePath 引用交 stat 收集", () => {
     const files = [
       sampleFile(
         "old.png",
@@ -443,40 +444,37 @@ describe("markdownArtifacts", () => {
       ),
     ];
 
-    const resolved = resolveMarkdownArtifactHref(
-      "output/cat_on_moon.jpg",
-      files,
-      undefined,
-      "session-1"
-    );
-    expect(resolved).toContain(
-      "/api/agent/workspace/session-1/content?path=output%2Fcat_on_moon.jpg"
-    );
+    // 不再前端拼 /content?path= 猜地址，原样返回。
+    expect(
+      resolveMarkdownArtifactHref(
+        "workspace/output/cat_on_moon.jpg",
+        files,
+        undefined,
+        "session-1"
+      )
+    ).toBe("workspace/output/cat_on_moon.jpg");
+    expect(
+      rewriteMarkdownArtifactRefs(
+        "![猫](workspace/output/cat_on_moon.jpg)",
+        files,
+        undefined,
+        { sessionId: "session-1" }
+      )
+    ).toBe("![猫](workspace/output/cat_on_moon.jpg)");
 
-    const rewritten = rewriteMarkdownArtifactRefs(
-      "![猫](output/cat_on_moon.jpg)",
-      files,
-      undefined,
-      { sessionId: "session-1" }
-    );
-    expect(rewritten).toContain(
-      "/api/agent/workspace/session-1/content?path=output%2Fcat_on_moon.jpg"
-    );
+    // homePath 身份引用被收集，渲染层 stat 换 previewUrl 后注入清单。
+    expect(
+      collectUnresolvedMarkdownImageHomePaths(
+        "![猫](workspace/output/cat_on_moon.jpg) ![旧](old.png) ![裸](cat.png)",
+        files
+      )
+    ).toEqual(["workspace/output/cat_on_moon.jpg"]);
   });
 
-  it("清单为空时相对图片同样走 content URL 兜底", () => {
-    const rewritten = rewriteMarkdownArtifactRefs(
-      "![猫](./cat.png)",
-      undefined,
-      undefined,
-      { sessionId: "session-1" }
-    );
-    expect(rewritten).toContain(
-      "/api/agent/workspace/session-1/content?path=cat.png"
-    );
-  });
-
-  it("兜底只限图片：非图片相对引用与越界路径维持原样", () => {
+  it("清单为空时裸文件名不收集、非图片与越界引用维持原样", () => {
+    expect(
+      collectUnresolvedMarkdownImageHomePaths("![猫](./cat.png)", undefined)
+    ).toEqual([]);
     expect(
       resolveMarkdownArtifactHref("output/report.md", [], undefined, "session-1")
     ).toBe("output/report.md");

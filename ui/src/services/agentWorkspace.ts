@@ -2,6 +2,7 @@ import request from "@/utils/request";
 import { resolveServiceBaseUrl } from "@/utils/origin";
 
 export type WorkspaceFileEntry = {
+  /** homePath：Home 相对逻辑 POSIX 路径，文件身份；previewUrl 由后端拼。 */
   relativePath: string;
   name: string;
   directory: boolean;
@@ -58,8 +59,9 @@ export function toChatWorkspaceFile(entry: WorkspaceFileEntry): CHAT.TFile {
     previewUrl,
     downloadUrl,
     url: previewUrl || downloadUrl,
-    // 与工具卡里的 relativePath 使用同一个身份键，点击工具卡能命中同一份文件。
+    // 与工具卡里的 homePath 使用同一个身份键，点击工具卡能命中同一份文件。
     resourceKey: entry.relativePath,
+    homePath: entry.relativePath,
     relativePath: entry.relativePath,
     originFileName: entry.relativePath,
   };
@@ -80,11 +82,26 @@ export const agentWorkspaceApi = {
       silent: true,
     }) as unknown as Promise<WorkspaceFileTree>,
 
+  /** path 为 homePath 精确身份，不做后缀/剥目录猜测。 */
   statFile: (sessionId: string, path: string) =>
     request.get<WorkspaceFileEntry>("/api/agent/workspace/files/stat", {
       params: { sessionId, path },
       silent: true,
     }) as unknown as Promise<WorkspaceFileEntry>,
+
+  getCwd: (sessionId: string) =>
+    request.get<{ sessionId: string; cwd: string }>("/api/agent/workspace/cwd", {
+      params: { sessionId },
+      silent: true,
+    }) as unknown as Promise<{ sessionId: string; cwd: string }>,
+
+  /** cwd 为 Home 相对逻辑目录（如 workspace/projects/demo）。 */
+  changeCwd: (sessionId: string, cwd: string) =>
+    request.patch<{ sessionId: string; cwd: string }>(
+      "/api/agent/workspace/cwd",
+      null,
+      { params: { sessionId, cwd }, silent: true }
+    ) as unknown as Promise<{ sessionId: string; cwd: string }>,
 
   watchDirectory: (
     sessionId: string,

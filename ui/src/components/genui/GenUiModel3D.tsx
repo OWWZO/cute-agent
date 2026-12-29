@@ -12,7 +12,11 @@ import {
   loadRoomEnvironment,
   loadThree,
 } from "@/lib/lazy/three";
-import { resolveGenUiAssetUrl } from "./assetUrl";
+import { genUiAssetHomePath, resolveGenUiAssetUrl } from "./assetUrl";
+import {
+  agentWorkspaceApi,
+  toChatWorkspaceFile,
+} from "@/services/agentWorkspace";
 import { disposeMaterialTextures } from "./disposeThreeMaterialTextures";
 import { useGenUiRenderContext } from "./GenUiRenderContext";
 
@@ -66,12 +70,40 @@ export function runCleanupSteps(steps: Array<() => void>): void {
 const GenUiModel3D: FC<Props> = memo(
   ({ src, height, background, autoRotate, rotateSpeed, wireframe, caption }) => {
     const hostRef = useRef<HTMLDivElement | null>(null);
-    const { requestId } = useGenUiRenderContext();
+    const { sessionId } = useGenUiRenderContext();
     const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
-    const modelUrl = resolveGenUiAssetUrl(
-      typeof src === "string" ? src : "",
-      requestId
+    const directUrl = resolveGenUiAssetUrl(
+      typeof src === "string" ? src : ""
     );
+    // src 是 homePath 身份时按 homePath stat 换后端 previewUrl，
+    // 不拼 preview/{session}/{basename} 猜地址。
+    const [statUrl, setStatUrl] = useState("");
+    useEffect(() => {
+      setStatUrl("");
+      const homePath = genUiAssetHomePath(
+        typeof src === "string" ? src : ""
+      );
+      if (directUrl || !homePath || !sessionId) {
+        return;
+      }
+      let cancelled = false;
+      void agentWorkspaceApi
+        .statFile(sessionId, homePath)
+        .then((entry) => {
+          if (!cancelled && entry && !entry.directory) {
+            setStatUrl(toChatWorkspaceFile(entry).url || "");
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setStatus("error");
+          }
+        });
+      return () => {
+        cancelled = true;
+      };
+    }, [src, directUrl, sessionId]);
+    const modelUrl = directUrl || statUrl;
 
     // 场景参数与展示/控制参数拆开：只有 background / wireframe 变化才需要重建 WebGL 场景，
     // 改标题、高度、旋转速度都不应重新下载 GLB。

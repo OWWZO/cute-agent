@@ -73,10 +73,6 @@ function currentToolContext(): ToolContext {
   return cachedToolContext;
 }
 
-function buildCurrentToolOrigin(): string {
-  return currentToolContext().origin;
-}
-
 function applyCurrentToolBase(
   parsed: URL,
   context: ToolContext,
@@ -102,25 +98,6 @@ export function resetFileUrlCaches(): void {
   cachedToolContext = null;
   cachedHost = "";
   cachedProtocol = "";
-}
-
-export function buildFilePreviewUrlForBrowser(
-  requestId?: string | null,
-  fileName?: string | null
-): string {
-  const origin = buildCurrentToolOrigin();
-  const normalizedRequestId = (requestId || "").trim();
-  const normalizedFileName = (fileName || "").trim();
-  if (!origin || !normalizedRequestId || !normalizedFileName) {
-    return "";
-  }
-  const encodedPath = normalizedFileName
-    .replace(/\\/g, "/")
-    .split("/")
-    .filter(Boolean)
-    .map(encodeURIComponent)
-    .join("/");
-  return `${origin}/tool/v1/file_tool/preview/${encodeURIComponent(normalizedRequestId)}/${encodedPath}`;
 }
 
 // 本地开发端口、旧域名和当前工具路径都可能出现在历史产物中，需要统一迁移到当前页面。

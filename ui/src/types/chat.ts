@@ -76,6 +76,12 @@ declare global {
       resourceKey?: string;
       mimeType?: string | null;
       originFileName?: string;
+      /**
+       * 文件身份 homePath：Home 相对逻辑 POSIX 路径
+       * （如 `workspace/reports/a.md`）。relativePath 与它同义，
+       * 保留作旧字段兼容；定位文件只认 homePath 精确匹配。
+       */
+      homePath?: string;
       relativePath?: string;
       /** 本轮 Composer 的稳定附件编号；未发送草稿前由前端分配。 */
       slot?: number;

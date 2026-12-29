@@ -1,7 +1,4 @@
-import {
-  buildFilePreviewUrlForBrowser,
-  normalizeFileUrlForBrowser,
-} from "@/utils/fileUrl";
+import { normalizeFileUrlForBrowser } from "@/utils/fileUrl";
 import { createStringMemo } from "@/utils/stringMemo";
 import {
   isBinaryBackedKind,
@@ -100,15 +97,16 @@ const parseWorkspaceDescriptionPath = (description?: unknown) => {
   return "";
 };
 
-const resolveTaskFileUrl = (
-  rawUrl: unknown,
-  fileName: string,
-  requestId?: string
-) => {
+/**
+ * URL 只认后端下发的 preview/download 地址（1601 旧址由
+ * normalizeFileUrlForBrowser 改写，阶段3/5 删）。
+ * 裸文件名不是 URL、也不是身份：不再拼 preview/{session}/{name}
+ * 猜地址；文件靠 homePath 身份经目录清单 / stat 拿 previewUrl。
+ */
+const resolveTaskFileUrl = (rawUrl: unknown) => {
   const value = firstText(rawUrl);
   if (isBareFileReference(value)) {
-    const fallback = buildFilePreviewUrlForBrowser(requestId, fileName);
-    return fallback || normalizeFileUrlForBrowser(value);
+    return "";
   }
   return normalizeFileUrlForBrowser(value);
 };
@@ -200,7 +198,8 @@ export const resolveTaskFilePreviewKind = (
  */
 export const normalizeTaskFile = (
   raw: any,
-  options?: { requestId?: string; sessionId?: string }
+  // sessionId/requestId 旧入参保留兼容；URL 不再靠它们拼 preview 地址。
+  _options?: { requestId?: string; sessionId?: string }
 ): CHAT.TFile | null => {
   if (!raw || typeof raw !== "object") {
     return null;
@@ -217,6 +216,8 @@ export const normalizeTaskFile = (
   );
   const relativePath = normalizeRelativePath(
     firstText(
+      raw.homePath,
+      raw.relative_path,
       raw.relativePath,
       toText(raw.originFileName).includes("/") || toText(raw.originFileName).includes("\\")
         ? raw.originFileName
@@ -236,22 +237,11 @@ export const normalizeTaskFile = (
     resourceKey,
     "未命名文件"
   );
-  const requestId = firstText(
-    options?.sessionId,
-    options?.requestId,
-    raw.sessionId,
-    raw.requestId
-  );
-  const urlName = relativePath || name;
   const previewUrl = resolveTaskFileUrl(
-    firstText(raw.previewUrl, raw.domainUrl, raw.url, raw.ossUrl, raw.downloadUrl),
-    urlName,
-    requestId
+    firstText(raw.previewUrl, raw.domainUrl, raw.url, raw.ossUrl, raw.downloadUrl)
   );
   const downloadUrl = resolveTaskFileUrl(
-    firstText(raw.downloadUrl, raw.ossUrl, raw.domainUrl, raw.url, raw.previewUrl),
-    urlName,
-    requestId
+    firstText(raw.downloadUrl, raw.ossUrl, raw.domainUrl, raw.url, raw.previewUrl)
   );
   const missing = Boolean(raw.missing) || (!previewUrl && !downloadUrl);
 
@@ -276,6 +266,7 @@ export const normalizeTaskFile = (
     resourceKey: resourceKey || undefined,
     mimeType: raw.mimeType ?? null,
     originFileName: firstText(raw.originFileName, relativePath) || undefined,
+    homePath: relativePath || undefined,
     relativePath: relativePath || undefined,
   };
 };

@@ -1,6 +1,5 @@
 import { normalizeRelativePath } from "@/utils/taskArtifacts";
 import { resolveFilePreviewKind } from "@/lib/filePreview/kinds";
-import { resolveServiceBaseUrl } from "@/utils/origin";
 
 /**
  * 终答 Markdown 里的相对文件引用解析。
@@ -132,7 +131,7 @@ export function resolveMarkdownUrlAgainstBase(
 const fileLookupKeys = (file: CHAT.TFile): string[] => {
   const keys = new Set<string>();
   const relativePath = normalizeRelativePath(
-    file.relativePath || file.originFileName || file.name
+    file.homePath || file.relativePath || file.originFileName || file.name
   ).toLowerCase();
   if (relativePath) {
     keys.add(relativePath);
@@ -230,27 +229,6 @@ export function resolveMarkdownArtifactHref(
 }
 
 /**
- * 纵深兜底：相对图片未命中产物清单时，按会话工作区 content 端点拼 URL。
- *
- * 清单靠终态回调重拉，回调丢失 / 清单滞后时新图不在表里，相对路径落到
- * SPA 回退就是裂图。只限图片扩展名、只拼已归一化的相对路径（`..`
- * 已被 normalizeRelativePath 拒绝），不给任意文件开直达口子。
- * URL 形状与后端 WorkspaceFileApplicationService.buildContentUrl 一致。
- */
-function buildWorkspaceContentImageUrl(
-  sessionId: string,
-  relativePath: string
-): string {
-  const configured =
-    typeof SERVICE_BASE_URL === "string" ? SERVICE_BASE_URL : "";
-  const base = resolveServiceBaseUrl(configured);
-  return (
-    `${base}/api/agent/workspace/${encodeURIComponent(sessionId)}` +
-    `/content?path=${encodeURIComponent(relativePath)}`
-  );
-}
-
-/**
  * 建一次 lookup、返回一个可复用的解析函数。
  *
  * 渲染层每个 `<a>` / `<img>` 都要解析一次 href，而 `buildArtifactFileLookup`
@@ -321,17 +299,56 @@ function resolveMarkdownArtifactHrefWithLookup(
     return resolveMarkdownUrlAgainstBase(raw, baseUrl);
   }
 
-  // 聊天终答没有 baseUrl：相对图片未命中清单时拼工作区 content URL，
-  // 清单滞后也不裂图。非图片引用维持原样，不猜。
-  const normalizedSessionId = toText(sessionId);
-  if (
-    normalizedSessionId &&
-    lookupName &&
-    resolveMarkdownMediaKind(lookupName) === "image"
-  ) {
-    return buildWorkspaceContentImageUrl(normalizedSessionId, lookupName);
-  }
+  // 聊天终答没有 baseUrl：未命中清单不拼 content URL 猜地址。
+  // 引用是 homePath 身份时由渲染层 stat 换后端 previewUrl 后
+  // 注入清单再解析（collectUnresolvedMarkdownImageHomePaths）；
+  // sessionId 入参保留兼容，不再参与拼 URL。
+  void sessionId;
   return raw;
+}
+
+/**
+ * 收集正文里未命中产物清单、且本身是 homePath 身份的图片/音视频引用。
+ *
+ * 渲染层拿这些 homePath 逐个 stat（后端返回 previewUrl）再注入清单，
+ * 跨会话文件与清单滞后的新图都能展示；裸文件名 / cwd 相对引用不是
+ * 身份，不收集、不猜目录。
+ */
+export function collectUnresolvedMarkdownImageHomePaths(
+  content?: string | null,
+  files?: CHAT.TFile[] | null
+): string[] {
+  const source = content ?? "";
+  if (!source.includes("](")) {
+    return [];
+  }
+  const lookup = buildArtifactFileLookup(files);
+  const found: string[] = [];
+  const seen = new Set<string>();
+  const pattern = /!?\[[^\]]*]\(([^)\s]+)\)/g;
+  for (const match of source.matchAll(pattern)) {
+    const href = match[1] || "";
+    if (isAbsoluteOrSpecialMarkdownUrl(href)) {
+      continue;
+    }
+    const homePath = normalizeMarkdownArtifactRef(href);
+    if (!homePath.includes("/") || seen.has(homePath)) {
+      continue;
+    }
+    if (resolveMarkdownMediaKind(homePath) === "other") {
+      continue;
+    }
+    const lowered = homePath.toLowerCase();
+    if (lookup.get(lowered) || lookup.get(basenameOf(homePath).toLowerCase())) {
+      continue;
+    }
+    seen.add(homePath);
+    found.push(homePath);
+    if (found.length >= 12) {
+      break;
+    }
+  }
+  return found;
 }
 
 const CODE_FENCE_SEGMENT_PATTERN = /(```[\s\S]*?```)/g;
@@ -437,7 +454,7 @@ function collectBareWorkspacePathRefs(files?: CHAT.TFile[] | null) {
       continue;
     }
     const path = normalizeRelativePath(
-      file.relativePath || file.originFileName || file.name
+      file.homePath || file.relativePath || file.originFileName || file.name
     );
     if (!path) {
       continue;
@@ -449,7 +466,9 @@ function collectBareWorkspacePathRefs(files?: CHAT.TFile[] | null) {
   for (const [path, file] of byPath) {
     const url = toText(file.url) || toText(file.downloadUrl);
     const originalPath =
-      normalizeRelativePath(file.relativePath || file.originFileName || file.name) ||
+      normalizeRelativePath(
+        file.homePath || file.relativePath || file.originFileName || file.name
+      ) ||
       path;
     refs.push({
       needle: originalPath,

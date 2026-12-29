@@ -439,13 +439,20 @@ export function collectWorkspaceFiles(
 export function workspaceFileKey(
   file?: Pick<
     CHAT.TFile,
-    "resourceKey" | "relativePath" | "originFileName" | "name" | "url" | "downloadUrl"
+    | "resourceKey"
+    | "homePath"
+    | "relativePath"
+    | "originFileName"
+    | "name"
+    | "url"
+    | "downloadUrl"
   > | null
 ) {
   if (!file) {
     return "";
   }
   const relativePath =
+    normalizeRelativePath(file.homePath) ||
     normalizeRelativePath(file.relativePath) ||
     normalizeRelativePath(file.originFileName);
   return relativePath ||
@@ -457,12 +464,15 @@ export function workspaceFileKey(
 }
 
 export function workspaceRelativePath(
-  file?: Pick<CHAT.TFile, "relativePath" | "originFileName" | "name"> | null
+  file?:
+    | Pick<CHAT.TFile, "homePath" | "relativePath" | "originFileName" | "name">
+    | null
 ): string {
   if (!file) {
     return "";
   }
-  return normalizeRelativePath(file.relativePath) ||
+  return normalizeRelativePath(file.homePath) ||
+    normalizeRelativePath(file.relativePath) ||
     normalizeRelativePath(file.originFileName) ||
     normalizeRelativePath(file.name) ||
     "";
@@ -480,11 +490,13 @@ export function formatWorkspaceBytes(size?: number | null): string {
 }
 
 /**
- * 把一个工具入参里的绝对 / 相对路径映射到会话产物文件。
+ * 按 homePath 精确映射到会话产物文件（阶段2子段C）。
  *
- * 决策点 B（TASKS.md §5）：前端没有「按任意绝对路径读文件」的接口，工具读写的文件
- * 只有出现在会话产物清单里才可预览。匹配按「路径后缀」做，因为工具给的常是绝对路径
- * （`/workspace/src/a.ts`），而产物清单里是相对路径（`src/a.ts`）。
+ * 文件身份统一为 homePath（Home 相对逻辑 POSIX 路径，如
+ * `workspace/reports/a.md`）：工具 display.path、产物 relativePath、
+ * 面板清单 relativePath 同一基准。这里只做精确命中，不再后缀匹配 /
+ * 剥 `workspace/` 猜目录——旧回放卡片的 cwd 相对路径命中不了就走
+ * 缺失提示（存量全丢弃口径），不猜错文件。
  */
 export function findWorkspaceFileByPath(
   files: WorkspaceFileItem[] | CHAT.TFile[] | null | undefined,
@@ -492,53 +504,23 @@ export function findWorkspaceFileByPath(
 ): WorkspaceFileItem | CHAT.TFile | undefined {
   const target = normalizeRelativePath(path);
   if (!target) return undefined;
-  const list = files || [];
-  // 优先精确命中，再退化为后缀命中（绝对路径 → 相对路径）
-  let suffixHit: WorkspaceFileItem | CHAT.TFile | undefined;
-  for (const file of list) {
+  for (const file of files || []) {
     const relative = workspaceRelativePath(file) || normalizeRelativePath(file.name);
-    if (!relative) continue;
-    if (relative === target) return file;
-    if (!suffixHit && (target.endsWith(`/${relative}`) || relative.endsWith(`/${target}`))) {
-      suffixHit = file;
-    }
+    if (relative && relative === target) return file;
   }
-  return suffixHit;
-}
-
-function workspaceStatPathCandidates(path: string | null | undefined): string[] {
-  const normalized = normalizeRelativePath(path);
-  if (!normalized) {
-    return [];
-  }
-  const candidates = new Set<string>([normalized]);
-  const lower = normalized.toLowerCase();
-  const workspaceMarker = "/workspace/";
-  const markerIndex = lower.lastIndexOf(workspaceMarker);
-  if (markerIndex >= 0) {
-    const relative = normalized.slice(markerIndex + workspaceMarker.length);
-    if (relative) {
-      candidates.add(relative);
-    }
-  }
-  if (lower.startsWith("workspace/")) {
-    const relative = normalized.slice("workspace/".length);
-    if (relative) {
-      candidates.add(relative);
-    }
-  }
-  return [...candidates];
+  return undefined;
 }
 
 /**
- * 把工具路径解析成会话产物；内存目录没命中时，按精确路径 stat 一次，
- * 不再刷新整棵工作区文件树。
+ * 把 homePath 解析成会话产物；内存目录没命中时按精确 homePath stat
+ * 一次（后端返回 previewUrl），不再刷新整棵工作区文件树。
+ * 跨会话文件同属一个 Home，stat 以当前 sessionId 定位 owner 即可达。
  */
 export async function resolveWorkspaceFileByPathWithStat(
   files: CHAT.TFile[] | null | undefined,
   path: string | null | undefined,
   stat: (
-    relativePath: string
+    homePath: string
   ) => Promise<WorkspaceFileEntry | null | undefined>,
   options: {
     /**
@@ -554,8 +536,8 @@ export async function resolveWorkspaceFileByPathWithStat(
   if (cached) {
     return cached;
   }
-  const candidates = workspaceStatPathCandidates(path);
-  if (!candidates.length) {
+  const homePath = normalizeRelativePath(path);
+  if (!homePath) {
     return undefined;
   }
   const attempts = Math.max(1, Math.floor(options.attempts ?? 1));
@@ -564,17 +546,14 @@ export async function resolveWorkspaceFileByPathWithStat(
     if (attempt > 0 && retryDelayMs > 0) {
       await new Promise((resolve) => window.setTimeout(resolve, retryDelayMs));
     }
-    for (const candidate of candidates) {
-      try {
-        const entry = await stat(candidate);
-        if (!entry || entry.directory) {
-          continue;
-        }
+    try {
+      const entry = await stat(homePath);
+      if (entry && !entry.directory) {
         return toChatWorkspaceFile(entry);
-      } catch {
-        // 精确路径 stat 失败不能伪装成「文件不存在」；尝试下一个候选，
-        // 最终由调用方走降级提示。
       }
+    } catch {
+      // 精确 homePath stat 失败不能伪装成「文件不存在」；有界重试后
+      // 最终由调用方走降级提示。
     }
   }
   return undefined;

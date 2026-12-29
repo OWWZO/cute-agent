@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resolveGenUiAssetUrl } from "./assetUrl";
+import { genUiAssetHomePath, resolveGenUiAssetUrl } from "./assetUrl";
 
 describe("resolveGenUiAssetUrl", () => {
   afterEach(() => {
@@ -24,7 +24,7 @@ describe("resolveGenUiAssetUrl", () => {
     );
   });
 
-  it("turns a workspace filename into a preview url", () => {
+  it("does not guess a preview url from a bare filename or homePath", () => {
     vi.stubGlobal("window", {
       location: {
         host: "localhost:3000",
@@ -33,11 +33,15 @@ describe("resolveGenUiAssetUrl", () => {
       },
     });
 
-    expect(
-      resolveGenUiAssetUrl("bear 3d model.glb", "session-1788772118804-7086")
-    ).toBe(
-      "http://localhost:3000/tool/v1/file_tool/preview/session-1788772118804-7086/bear%203d%20model.glb"
+    expect(resolveGenUiAssetUrl("bear 3d model.glb")).toBe("");
+    expect(resolveGenUiAssetUrl("workspace/models/bear.glb")).toBe("");
+    // homePath 身份交给调用方 stat 换 previewUrl；裸名/宿主路径不猜。
+    expect(genUiAssetHomePath("workspace/models/bear.glb")).toBe(
+      "workspace/models/bear.glb"
     );
+    expect(genUiAssetHomePath("bear.glb")).toBe("");
+    expect(genUiAssetHomePath("/home/user/workspace/models/bear.glb")).toBe("");
+    expect(genUiAssetHomePath("../secret.glb")).toBe("");
   });
 
   it("keeps blob and data urls unchanged", () => {

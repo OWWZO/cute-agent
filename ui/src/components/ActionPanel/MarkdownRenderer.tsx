@@ -18,10 +18,15 @@ import {
   MarkdownMediaPlayer,
 } from './MarkdownMedia';
 import {
+  collectUnresolvedMarkdownImageHomePaths,
   createMarkdownArtifactHrefResolver,
   IncrementalMarkdownArtifactRewriter,
   resolveMarkdownMediaKind,
 } from '@/utils/markdownArtifacts';
+import {
+  agentWorkspaceApi,
+  toChatWorkspaceFile,
+} from '@/services/agentWorkspace';
 import { resolveFilePreviewKind } from '@/lib/filePreview/kinds';
 import { useIsDarkTheme } from "@/hooks/useIsDarkTheme";
 import {
@@ -81,6 +86,9 @@ function resolveMarkdownImageKind(
   }
   return 'file';
 }
+
+/** homePath stat 结果缓存：同一会话同一文件只请求一次。 */
+const markdownStatCache = new Map<string, Promise<CHAT.TFile | null>>();
 
 /**
  * components 工厂。
@@ -203,8 +211,9 @@ const MarkdownRenderer: CuteType.FC<{
    */
   rewriteBareRefs?: boolean;
   /**
-   * 会话工作区身份。相对图片未命中产物清单时拼工作区 content URL 兜底，
-   * 清单滞后也不裂图；文件预览等无会话场景不传。
+   * 会话身份（归属定位）。相对图片引用是 homePath 且未命中产物清单时，
+   * 按 homePath stat 换后端 previewUrl，清单滞后 / 跨会话也不裂图；
+   * 文件预览等无会话场景不传。前端不拼 content URL。
    */
   sessionId?: string;
   /** 视觉密度；compact 供思考块等次要内容使用 */
@@ -232,18 +241,81 @@ const MarkdownRenderer: CuteType.FC<{
   if (artifactRewriterRef.current === null) {
     artifactRewriterRef.current = new IncrementalMarkdownArtifactRewriter();
   }
+  // 未命中清单的 homePath 图片引用：stat 换 previewUrl 后注入清单。
+  // 模块级缓存按 sessionId+homePath 去重，流式每帧不重复请求；
+  // stat 失败记 null 不重试刷屏，文件真出现后清单刷新会命中。
+  const [statFiles, setStatFiles] = useState<CHAT.TFile[]>([]);
+  useEffect(() => {
+    if (!sessionId || baseUrl || !markDownContent) {
+      return;
+    }
+    const homePaths = collectUnresolvedMarkdownImageHomePaths(
+      markDownContent,
+      artifactFiles
+    ).filter(
+      (homePath) =>
+        !statFiles.some((file) => file.homePath === homePath)
+    );
+    if (!homePaths.length) {
+      return;
+    }
+    let cancelled = false;
+    void Promise.all(
+      homePaths.map(async (homePath) => {
+        const key = `${sessionId}\u0000${homePath}`;
+        let pending = markdownStatCache.get(key);
+        if (!pending) {
+          pending = agentWorkspaceApi
+            .statFile(sessionId, homePath)
+            .then((entry) =>
+              entry && !entry.directory ? toChatWorkspaceFile(entry) : null
+            )
+            .catch(() => null);
+          markdownStatCache.set(key, pending);
+        }
+        return pending;
+      })
+    ).then((resolved) => {
+      if (cancelled) {
+        return;
+      }
+      const files = resolved.filter(
+        (file): file is CHAT.TFile => Boolean(file)
+      );
+      if (files.length) {
+        setStatFiles((prev) => {
+          const known = new Set(prev.map((file) => file.homePath));
+          const next = files.filter((file) => !known.has(file.homePath));
+          return next.length ? [...prev, ...next] : prev;
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+    // statFiles 只作已注入过滤，变化时靠 artifactFiles 合并触发重扫。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [markDownContent, artifactFiles, baseUrl, sessionId]);
+  const effectiveArtifactFiles = useMemo(
+    () =>
+      statFiles.length
+        ? [...(artifactFiles || []), ...statFiles]
+        : artifactFiles,
+    [artifactFiles, statFiles]
+  );
+
   const normalizedContent = useMemo(
     () =>
       artifactRewriterRef.current!.rewrite(
         markDownContent || '',
-        artifactFiles,
+        effectiveArtifactFiles,
         baseUrl,
         {
           rewriteBareRefs,
           sessionId,
         }
       ),
-    [markDownContent, artifactFiles, baseUrl, rewriteBareRefs, sessionId]
+    [markDownContent, effectiveArtifactFiles, baseUrl, rewriteBareRefs, sessionId]
   );
 
   const { scrollToBottom } = usePanelContext() || {};
@@ -302,12 +374,12 @@ const MarkdownRenderer: CuteType.FC<{
    * 正在增长的最后一块才跳过 —— 流式时每帧重跑 TextMate 语法是纯浪费。
    */
   const settledComponents = useMemo(
-    () => buildMarkdownComponents(artifactFiles, false, baseUrl, sessionId),
-    [artifactFiles, baseUrl, sessionId]
+    () => buildMarkdownComponents(effectiveArtifactFiles, false, baseUrl, sessionId),
+    [effectiveArtifactFiles, baseUrl, sessionId]
   );
   const streamingComponents = useMemo(
-    () => buildMarkdownComponents(artifactFiles, true, baseUrl, sessionId),
-    [artifactFiles, baseUrl, sessionId]
+    () => buildMarkdownComponents(effectiveArtifactFiles, true, baseUrl, sessionId),
+    [effectiveArtifactFiles, baseUrl, sessionId]
   );
 
   useEffect(() => {

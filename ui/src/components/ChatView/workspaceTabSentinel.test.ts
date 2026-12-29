@@ -448,15 +448,25 @@ describe("resolveTaskPrimaryFile：主产物归一", () => {
       ...partial,
     }) as WorkspaceItem;
 
-  it("artifacts 绝对路径经 catalog 归一成相对路径身份", () => {
+  it("artifacts homePath 经 catalog 精确命中成文件身份", () => {
     const primary = resolveTaskPrimaryFile({
       item: item({
-        files: [{ name: "cat.jpg", path: "/workspace/output/cat.jpg" }],
+        files: [{ name: "cat.jpg", path: "workspace/output/cat.jpg" }],
       }),
-      catalogFiles: [catalogFile("output/cat.jpg")],
+      catalogFiles: [catalogFile("workspace/output/cat.jpg")],
     });
-    expect(primary.file?.relativePath).toBe("output/cat.jpg");
-    expect(primary.primaryFileKey).toBe("output/cat.jpg");
+    expect(primary.file?.relativePath).toBe("workspace/output/cat.jpg");
+    expect(primary.primaryFileKey).toBe("workspace/output/cat.jpg");
+  });
+
+  it("artifacts 宿主绝对路径不再后缀猜测命中 catalog", () => {
+    const primary = resolveTaskPrimaryFile({
+      item: item({
+        files: [{ name: "cat.jpg", path: "/home/user/workspace/output/cat.jpg" }],
+      }),
+      catalogFiles: [catalogFile("workspace/output/cat.jpg")],
+    });
+    expect(primary.file).toBeUndefined();
   });
 
   it("artifacts catalog 未命中时不开文件 tab，但 primaryFileKey 照常记录", () => {

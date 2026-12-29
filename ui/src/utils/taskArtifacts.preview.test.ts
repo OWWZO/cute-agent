@@ -56,47 +56,34 @@ describe("taskArtifacts document type helpers", () => {
     expect(isTextCopyableFileLike({ name: "a.md", type: "md" })).toBe(true);
   });
 
-  it("resolves bare image names through the current file service", () => {
-    vi.stubGlobal("window", {
-      location: {
-        host: "localhost:3000",
-        protocol: "http:",
-      },
-    });
-
+  it("bare image names are not turned into guessed preview urls", () => {
     const file = normalizeTaskFile({
       fileName: "pexels-cat-1931369-fixed.jpg",
       url: "pexels-cat-1931369-fixed.jpg",
       requestId: "session-image-001",
     });
 
-    expect(file?.url).toBe(
-      "http://localhost:3000/tool/v1/file_tool/preview/session-image-001/pexels-cat-1931369-fixed.jpg"
-    );
-    expect(file?.missing).toBe(false);
+    // 裸文件名不是 URL 也不是身份：不拼 preview/{session}/{name}，
+    // 无后端 URL 即缺失态，靠 homePath 目录清单 / stat 补 previewUrl。
+    expect(file?.url).toBe("");
+    expect(file?.missing).toBe(true);
   });
 
-  it("uses the nested session id for bare files in task results", () => {
-    vi.stubGlobal("window", {
-      location: {
-        host: "localhost:3000",
-        protocol: "http:",
-      },
-    });
-
+  it("keeps homePath identity when artifact has no url yet", () => {
     const files = normalizeSessionArtifactFiles(
       [
         {
-          displayName: "pexels-cat-1931369-fixed.jpg",
-          previewUrl: "pexels-cat-1931369-fixed.jpg",
+          displayName: "chart.png",
+          relativePath: "workspace/reports/chart.png",
+          previewUrl: "chart.png",
         },
       ],
       "session-image-002"
     );
 
-    expect(files[0]?.url).toBe(
-      "http://localhost:3000/tool/v1/file_tool/preview/session-image-002/pexels-cat-1931369-fixed.jpg"
-    );
+    expect(files[0]?.homePath).toBe("workspace/reports/chart.png");
+    expect(files[0]?.url).toBe("");
+    expect(files[0]?.missing).toBe(true);
   });
 
   it("keeps relativePath when history fileInfo only has basename", () => {

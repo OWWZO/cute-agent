@@ -258,8 +258,8 @@ export type TaskPrimaryFile = {
  *   不认主产物，避免内部检索文件抢占过程面板；报告文件由宿主按
  *   rowId 匹配后传入（`deepSearchReportFile`）。
  *
- * 路径可能是绝对路径，必须经 `findWorkspaceFileByPath` 在会话产物
- * catalog 里归一成相对路径身份，不能直接拿原始 path 当 key。
+ * display.path 是 homePath 身份，经 `findWorkspaceFileByPath` 在
+ * 会话产物 catalog 里精确命中；宿主绝对路径 / cwd 相对旧路径不猜。
  */
 export function resolveTaskPrimaryFile(params: {
   item: WorkspaceItem;

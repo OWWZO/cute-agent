@@ -135,12 +135,17 @@ describe("workspace 文件清单", () => {
     ).toBe("https://files.test/a.md");
   });
 
-  it("按路径后缀把工具绝对路径映射到相对产物", () => {
-    const files = [file("main.ts", "src/app/main.ts")];
+  it("只按 homePath 精确映射，不做后缀猜测", () => {
+    const files = [file("main.ts", "workspace/src/app/main.ts")];
     expect(
-      findWorkspaceFileByPath(files, "/workspace/src/app/main.ts")?.name
+      findWorkspaceFileByPath(files, "workspace/src/app/main.ts")?.name
     ).toBe("main.ts");
-    expect(findWorkspaceFileByPath(files, "src/other.ts")).toBeUndefined();
+    // cwd 相对 / 宿主绝对 / 后缀命中都不猜，旧回放卡片走缺失提示。
+    expect(findWorkspaceFileByPath(files, "src/app/main.ts")).toBeUndefined();
+    expect(
+      findWorkspaceFileByPath(files, "/home/user/workspace/src/app/main.ts")
+    ).toBeUndefined();
+    expect(findWorkspaceFileByPath(files, "workspace/src/other.ts")).toBeUndefined();
   });
 
   it("同名文件分布在不同目录时建成目录树", () => {
@@ -181,30 +186,30 @@ describe("resolveWorkspaceFileByPathWithStat", () => {
     const stat = vi.fn(async () => entry("other.html"));
 
     const hit = await resolveWorkspaceFileByPathWithStat(
-      [file("random-page.html", "out/random-page.html")],
-      "/workspace/out/random-page.html",
+      [file("random-page.html", "workspace/out/random-page.html")],
+      "workspace/out/random-page.html",
       stat
     );
 
-    expect(hit?.relativePath).toBe("out/random-page.html");
+    expect(hit?.relativePath).toBe("workspace/out/random-page.html");
     expect(stat).not.toHaveBeenCalled();
   });
 
   it("未命中时按精确路径 stat，命中后返回产物", async () => {
     const stat = vi.fn(async (relativePath: string) =>
-      relativePath === "out/random-page.html"
-        ? entry("out/random-page.html")
+      relativePath === "workspace/out/random-page.html"
+        ? entry("workspace/out/random-page.html")
         : null
     );
 
     const hit = await resolveWorkspaceFileByPathWithStat(
       [],
-      "/workspace/out/random-page.html",
+      "workspace/out/random-page.html",
       stat
     );
 
-    expect(stat).toHaveBeenCalledWith("out/random-page.html");
-    expect(hit?.relativePath).toBe("out/random-page.html");
+    expect(stat).toHaveBeenCalledWith("workspace/out/random-page.html");
+    expect(hit?.relativePath).toBe("workspace/out/random-page.html");
   });
 
   it("stat 没有命中才是真的不存在", async () => {
@@ -213,7 +218,7 @@ describe("resolveWorkspaceFileByPathWithStat", () => {
     await expect(
       resolveWorkspaceFileByPathWithStat(
         [],
-        "/workspace/out/random-page.html",
+        "workspace/out/random-page.html",
         stat
       )
     ).resolves.toBeUndefined();
@@ -224,19 +229,19 @@ describe("resolveWorkspaceFileByPathWithStat", () => {
     let calls = 0;
     const stat = vi.fn(async (relativePath: string) => {
       calls += 1;
-      return calls === 1 || relativePath !== "out/random-page.html"
+      return calls === 1 || relativePath !== "workspace/out/random-page.html"
         ? null
-        : entry("out/random-page.html");
+        : entry("workspace/out/random-page.html");
     });
 
     const hit = await resolveWorkspaceFileByPathWithStat(
       [],
-      "/workspace/out/random-page.html",
+      "workspace/out/random-page.html",
       stat,
       { attempts: 2, retryDelayMs: 0 }
     );
 
-    expect(hit?.relativePath).toBe("out/random-page.html");
+    expect(hit?.relativePath).toBe("workspace/out/random-page.html");
   });
 
   it("stat 失败不抛错，交给调用方走降级提示", async () => {
@@ -247,7 +252,7 @@ describe("resolveWorkspaceFileByPathWithStat", () => {
     await expect(
       resolveWorkspaceFileByPathWithStat(
         [],
-        "/workspace/out/random-page.html",
+        "workspace/out/random-page.html",
         stat
       )
     ).resolves.toBeUndefined();
