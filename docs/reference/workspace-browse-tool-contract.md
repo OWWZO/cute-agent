@@ -31,11 +31,8 @@ superseded_by:
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceReadTool.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceWriteTool.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceEditTool.java`
-  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceEditMatcher.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceGlobTool.java`
-  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceGlobSupport.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceGrepTool.java`
-  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceTextSearchEngine.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceTextCodec.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceStructuredPatch.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceReadStateStore.java`
@@ -43,7 +40,6 @@ superseded_by:
 - 保护测试：
   - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceTextCodecTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceStructuredPatchTest.java`
-  - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceTextSearchEngineTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/WorkspaceReadToolDescriptionTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/spring/ai/WorkspaceFileAccessToolTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/spring/ai/WorkspaceEditToolTest.java`

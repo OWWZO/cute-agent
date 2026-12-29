@@ -1,3 +1,17 @@
+---
+title: 共享 Home 部署前清单
+type: explanation
+status: active
+owner: wwz
+created: 2026-12-29
+last_reviewed: 2026-12-29
+verified_commit: 81247fc11
+scope: java + cute-tool home deployment
+source_zread:
+supersedes:
+superseded_by:
+---
+
 # 共享 Home 部署前清单（阶段 6）
 
 > 状态：本地清理已完成（旧链路删除、存量 `skilloutput` 全量丢弃）；

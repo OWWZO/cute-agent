@@ -22,7 +22,6 @@ E2B 用户沙箱生命周期文档覆盖了 manager、context gate 与 workspace
 
 - `verify_e2b_session_context.py`：直接创建临时 E2B 沙箱验证 context 行为。
 - `verify_e2b_session_context_e2e.py`：通过 `UserSandboxManager` 与 `E2BPythonSandboxExecutor` 验证主流程隔离。
-- `test_e2b_session_sync_security.py`：工作区同步路径安全测试。
 
 ## 证据基线
 
@@ -31,9 +30,7 @@ E2B 用户沙箱生命周期文档覆盖了 manager、context gate 与 workspace
 - 主要代码入口：
   - `cute-tool/scripts/verify_e2b_session_context.py`
   - `cute-tool/scripts/verify_e2b_session_context_e2e.py`
-  - `cute-tool/tests/test_e2b_session_sync_security.py`
 - 保护测试：
-  - `cute-tool/tests/test_e2b_session_sync_security.py`
 
 ## 底层 context 验证
 
@@ -63,7 +60,6 @@ E2B 用户沙箱生命周期文档覆盖了 manager、context gate 与 workspace
 
 ## 工作区同步安全测试
 
-`test_e2b_session_sync_security.py` 锁定三类路径逃逸：`../` 相对路径、绝对路径、反斜杠路径都不能把远端文件下载到 workspace 之外；恶意 `session_id`（如 `../escape`）在远端 mkdir 之前被拒绝。
 
 ## 关键不变量
 
