@@ -32,7 +32,7 @@ superseded_by:
 
 ## 当前系统怎么做
 
-工作区路径由 `WorkspacePaths` / `WorkspacePathGuard` 约束，默认 root 是 `cute-tool/skilloutput/{sessionId}`。工具读写都经过 workspace 层，不能绕出授权根目录。
+工作区路径由 `WorkspacePaths` / `WorkspacePathGuard` 约束。共享 Home 阶段1（2026-12-29）起：有 userId 时工作区根是该用户 Home（`cute-tool/home-data/<userId>/home`，与 Python `CUTE_HOME_ROOT` 默认一致），所有会话共享；会话只保留 cwd 指针（`dialogue_session.cwd_rel`，相对 Home 的逻辑 POSIX 路径，默认 `workspace`，子会话继承父/root）。`workspace_read` / `workspace_list` 经 `HomeFileClient` 走 Python `POST /v1/home/{stat,list,tree,read}`（cwd 为基准）；write/edit/glob/grep 与 CLI 过渡期仍走本地物理路径与 Python 共存同一 Home，相对路径同以 cwd 为基准、守卫边界为 Home 根。无 userId 时降级旧会话根 `cute-tool/skilloutput/{sessionId}`。工具读写都经过 workspace 层，不能绕出授权根目录。
 
 产物由 `FileArtifactUploader` 登记，和 request/session/task 建立归属关系。前端 `ActionView` / 工作区标签模型负责把 artifact 映射成 HTML、PDF、PPTX、Word、Excel、代码等预览。
 
@@ -105,10 +105,11 @@ superseded_by:
 
 文件事实仍来自 workspace 读取面：读取面通过 `WorkspaceProvider` 统一端口取数
 （list / stat / open / writeArchive / watch），本地实现 `LocalFsWorkspaceProvider`
-把 `WorkspaceService.resolveSessionWorkspaceRoot` 解析出的根目录封在基础设施层，
+把 `WorkspaceService.resolveSessionWorkspaceRootReadOnly` 解析出的根目录封在基础设施层
+（按 session 查 userId → 用户 Home 根，读不到 user 降级旧会话根），
 应用层只拿 `WorkspaceRef` 和相对路径。接远端沙箱或对象存储时新增一个 Provider 实现
-并注册 `providerId` 即可，URL 契约不变。子会话沿 `parent_session_id` 上溯，因此主 Agent、
-子 Agent、后台 Agent 写出的文件进入同一棵树。watcher 只负责“什么时候重读”，
+并注册 `providerId` 即可，URL 契约不变。同一用户的不同会话面板看到同一棵 Home 树；
+watch/archive 暂留本地实现，阶段5/3 再处理。watcher 只负责“什么时候重读”，
 不携带文件内容，也不承担文件真相。
 
 内容下发是 `WorkspaceContent` 三态：本地 `StreamContent` 走流式响应，
@@ -241,7 +242,7 @@ catalog，也不改变 tab 身份。
   - `ui/src/components/ActionView/workspaceTabsModel.ts`
 - 保护测试：
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/WorkspacePathsTest.java`
-  - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/WorkspaceRootLineageTest.java`
+  - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/WorkspaceHomeLineageTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/spring/ai/WorkspaceSessionFileMaterializerTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/workspace/AssetPlaceholderExpanderTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/execute/PrepareAgentContextAssemblyTest.java`
