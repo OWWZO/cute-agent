@@ -117,8 +117,21 @@ class HomeResolver:
         home_dir = self.home_dir(owner)
         cwd_parts = _normalize([], _split_logical(cwd, label="cwd"), label="cwd")
         path_parts = _split_logical(path, label="path")
+        # Home-root relative heads (workspace/memory/skills/.cute and the
+        # root MEMORY.md) resolve from the Home root, never cwd-joined:
+        # the model naturally writes workspace/xxx while cwd=workspace,
+        # and cwd-joining produced workspace/workspace/xxx. Same rule as
+        # the frontend homePreviewUrl extraction. An explicit ./ prefix
+        # is the escape hatch for a real same-named subdir under cwd.
+        explicit_cwd_relative = isinstance(path, str) and path.replace(
+            "\\", "/"
+        ).startswith("./")
+        root_relative = not explicit_cwd_relative and bool(path_parts) and (
+            path_parts[0] in ("workspace", "memory", "skills", ".cute")
+            or path_parts == ["MEMORY.md"]
+        )
         # skills/<name>/... 虚拟路径按 Home 根相对解释，不拼 cwd。
-        if len(path_parts) >= 2 and path_parts[0] == "skills":
+        if root_relative:
             logical = _normalize([], path_parts, label="path")
         else:
             logical = _normalize(cwd_parts, path_parts, label="path")

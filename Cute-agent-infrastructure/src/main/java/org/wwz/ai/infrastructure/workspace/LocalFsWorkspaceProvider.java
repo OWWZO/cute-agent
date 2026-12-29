@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContent;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceEntry;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePanelVisibility;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePathGuard;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceProvider;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceRef;
@@ -86,6 +87,7 @@ public class LocalFsWorkspaceProvider implements WorkspaceProvider {
                     if (entryName.isBlank()
                             || relative.isAbsolute()
                             || relative.startsWith("..")
+                            || !WorkspacePanelVisibility.isVisible(entryName, "")
                             || !file.toRealPath().startsWith(realRoot)) {
                         continue;
                     }

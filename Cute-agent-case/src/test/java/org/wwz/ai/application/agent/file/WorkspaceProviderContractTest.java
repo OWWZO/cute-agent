@@ -3,6 +3,7 @@ package org.wwz.ai.application.agent.file;
 import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
+import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContent;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContext;
@@ -29,6 +30,29 @@ public class WorkspaceProviderContractTest {
         InMemoryRemoteProvider provider = new InMemoryRemoteProvider();
         provider.putFile("reports/q4.pdf", 12L, "v1");
         WorkspaceFileApplicationService service = service(provider);
+        // Tree now reads through the Home API, not the local provider.
+        HomeFileClient homeClient = org.mockito.Mockito.mock(HomeFileClient.class);
+        org.mockito.Mockito.when(homeClient.isAvailable()).thenReturn(true);
+        org.mockito.Mockito.when(homeClient.stat(
+                        org.mockito.Mockito.anyString(),
+                        org.mockito.Mockito.anyString(),
+                        org.mockito.Mockito.isNull()))
+                .thenReturn(new HomeFileClient.HomeStat(
+                        "user-1", "", true, "dir", true, null, null, null,
+                        null, false, 3L));
+        org.mockito.Mockito.when(homeClient.tree(
+                        org.mockito.Mockito.anyString(),
+                        org.mockito.Mockito.anyString(),
+                        org.mockito.Mockito.anyString(),
+                        org.mockito.Mockito.any(), org.mockito.Mockito.anyInt(),
+                        org.mockito.Mockito.any()))
+                .thenReturn(new HomeFileClient.HomeTree(
+                        "user-1", "reports", false,
+                        List.of(new HomeFileClient.Entry("q4.pdf",
+                                "reports/q4.pdf", "file", false, 12L,
+                                1760000000000L, null, null, 1L, false, 1)),
+                        false, 3L));
+        service.setHomeFileClient(homeClient);
 
         WorkspaceFileApplicationService.WorkspaceFileTree tree =
                 service.listTree("user-1", "session-1", "reports", 100, 8, true);

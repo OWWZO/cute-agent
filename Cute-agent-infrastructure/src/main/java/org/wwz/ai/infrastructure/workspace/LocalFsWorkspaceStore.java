@@ -6,6 +6,7 @@ import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContent;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceEntry;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileAccessDeniedException;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileMissingException;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePanelVisibility;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePathGuard;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceTree;
 
@@ -51,12 +52,15 @@ class LocalFsWorkspaceStore {
             return new WorkspaceTree(List.of(), false, 0);
         }
         Path base = resolveInsideRoot(root, path);
+        String baseRelative = relativePath(root, base);
         int effectiveLimit = clamp(limit == null ? DEFAULT_LIMIT : limit, 1, MAX_LIMIT);
         int effectiveDepth = clamp(maxDepth == null ? DEFAULT_MAX_DEPTH : maxDepth, 1, MAX_MAX_DEPTH);
 
         List<WorkspaceEntry> entries = new ArrayList<>();
         if (!Files.isDirectory(base, LinkOption.NOFOLLOW_LINKS)) {
-            if (Files.isRegularFile(base, LinkOption.NOFOLLOW_LINKS)) {
+            if (Files.isRegularFile(base, LinkOption.NOFOLLOW_LINKS)
+                    && WorkspacePanelVisibility.isVisible(
+                            relativePath(root, base), relativePath(root, base))) {
                 entries.add(toEntry(root, base, readAttributes(base)));
             }
             return new WorkspaceTree(entries, false, entries.size());
@@ -76,7 +80,7 @@ class LocalFsWorkspaceStore {
                     }
                     if (includeDirectories && !dir.equals(base)) {
                         if (!addEntry(
-                                root, dir, attrs, entries, seenPaths, effectiveLimit, truncated)) {
+                                root, dir, attrs, entries, seenPaths, effectiveLimit, truncated, baseRelative)) {
                             return FileVisitResult.TERMINATE;
                         }
                     }
@@ -93,7 +97,7 @@ class LocalFsWorkspaceStore {
                                 && !IGNORED_DIRS.contains(file.getFileName().toString())) {
                             if (!addEntry(
                                     root, file, attrs, entries, seenPaths,
-                                    effectiveLimit, truncated)) {
+                                    effectiveLimit, truncated, baseRelative)) {
                                 return FileVisitResult.TERMINATE;
                             }
                         }
@@ -103,7 +107,7 @@ class LocalFsWorkspaceStore {
                         return FileVisitResult.CONTINUE;
                     }
                     if (!addEntry(
-                            root, file, attrs, entries, seenPaths, effectiveLimit, truncated)) {
+                            root, file, attrs, entries, seenPaths, effectiveLimit, truncated, baseRelative)) {
                         return FileVisitResult.TERMINATE;
                     }
                     return FileVisitResult.CONTINUE;
@@ -124,6 +128,9 @@ class LocalFsWorkspaceStore {
     }
 
     public WorkspaceEntry stat(Path root, String path) {
+        if (WorkspacePanelVisibility.isDenied(path)) {
+            throw new WorkspaceFileAccessDeniedException("path is denied");
+        }
         Path target = resolveInsideRoot(root, path);
         BasicFileAttributes attrs = readAttributes(target);
         if (attrs.isDirectory()) {
@@ -144,6 +151,9 @@ class LocalFsWorkspaceStore {
     }
 
     public WorkspaceContent open(Path root, String path) {
+        if (WorkspacePanelVisibility.isDenied(path)) {
+            throw new WorkspaceFileAccessDeniedException("path is denied");
+        }
         Path target = resolveInsideRoot(root, normalizeRelativePath(path));
         BasicFileAttributes attrs = readAttributes(target);
         if (!attrs.isRegularFile()) {
@@ -178,9 +188,13 @@ class LocalFsWorkspaceStore {
                              List<WorkspaceEntry> entries,
                              Set<String> seenPaths,
                              int limit,
-                             boolean[] truncated) {
+                             boolean[] truncated,
+                             String baseRelative) {
         String relativePath = relativePath(root, path);
         if (relativePath == null) {
+            return true;
+        }
+        if (!WorkspacePanelVisibility.isVisible(relativePath, baseRelative)) {
             return true;
         }
         if (!seenPaths.add(relativePath)) {

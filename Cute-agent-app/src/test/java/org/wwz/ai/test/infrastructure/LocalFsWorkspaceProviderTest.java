@@ -219,6 +219,36 @@ public class LocalFsWorkspaceProviderTest {
         Assert.assertTrue(entries.contains("site/css/style.css"));
     }
 
+    @Test
+    public void denylistAndSyncSkipNeverListStatOpenOrArchive() throws Exception {
+        Path root = Files.createTempDirectory("workspace-denylist");
+        Files.createDirectories(root.resolve("workspace/target"));
+        Files.writeString(root.resolve("workspace/.env"), "SECRET=x");
+        Files.writeString(root.resolve("workspace/ok.txt"), "ok");
+        Files.writeString(root.resolve("workspace/target/inner.txt"), "x");
+        LocalFsWorkspaceProvider provider = provider(root);
+
+        List<String> paths = provider.list(REF, null, 100, 8, true).files()
+                .stream().map(WorkspaceEntry::relativePath).toList();
+        Assert.assertTrue(paths.contains("workspace/ok.txt"));
+        Assert.assertFalse(paths.toString(), paths.stream()
+                .anyMatch(p -> p.contains(".env") || p.contains("target")));
+        try {
+            provider.stat(REF, "workspace/.env");
+            Assert.fail("stat .env must be denied");
+        } catch (WorkspaceFileAccessDeniedException expected) {
+        }
+        try {
+            provider.open(REF, "workspace/.env");
+            Assert.fail("open .env must be denied");
+        } catch (WorkspaceFileAccessDeniedException expected) {
+        }
+        Set<String> entries = archiveEntries(provider, root);
+        Assert.assertTrue(entries.contains("workspace/ok.txt"));
+        Assert.assertFalse(entries.toString(), entries.stream()
+                .anyMatch(p -> p.contains(".env") || p.contains("target")));
+    }
+
     private static Set<String> archiveEntries(
             LocalFsWorkspaceProvider provider, Path root) throws IOException {
         Assert.assertTrue(Files.isDirectory(root));

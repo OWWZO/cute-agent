@@ -129,18 +129,34 @@ public class WorkspaceFileApplicationService {
                                       boolean includeDirectories,
                                       Long knownVersion) {
         conversationSessionAuthorizationService.ensureExistingSessionAccessible(userId, sessionId);
+        if (homeFileClient == null || !homeFileClient.isAvailable()) {
+            throw new IllegalStateException("Home file service unavailable");
+        }
         Long homeVersion = currentHomeVersion(userId);
         if (knownVersion != null && knownVersion.equals(homeVersion)) {
             return null;
         }
-        WorkspaceRef ref = workspaceContext.ref(sessionId);
-        WorkspaceTree tree = provider(sessionId).list(
-                ref, path, limit, maxDepth, includeDirectories);
-        List<WorkspaceFileEntry> entries = tree.files().stream()
+        // Tree reads through the Home API, the same source as listLayer:
+        // one visibility rule (Python denylist + sync scope) for the
+        // panel, and no local-disk scan that breaks once Java and the
+        // Home node are separate machines. The Java-side filter below
+        // is defense in depth so a denied/skip entry can never mint a
+        // preview ticket even against an older Python.
+        int maxEntries = limit == null ? 2000
+                : Math.max(1, Math.min(limit, 5000));
+        HomeFileClient.HomeTree tree = homeFileClient.tree(
+                userId, path == null ? "" : path, "", maxDepth, maxEntries,
+                null);
+        if (tree == null) {
+            return null;
+        }
+        List<WorkspaceFileEntry> entries = tree.entries().stream()
+                .filter(entry -> includeDirectories || !entry.isDir())
+                .filter(entry -> isPanelVisible(entry.path(), path))
                 .map(entry -> toEntry(userId, sessionId, entry))
                 .toList();
-        return new WorkspaceFileTree(entries, tree.truncated(), tree.total(),
-                homeVersion);
+        return new WorkspaceFileTree(entries, tree.truncated(),
+                entries.size(), tree.homeVersion());
     }
 
     /**
@@ -183,6 +199,7 @@ public class WorkspaceFileApplicationService {
         HomeFileClient.HomeList list = homeFileClient.list(
                 userId, path == null ? "" : path, "", cursor, pageSize);
         List<WorkspaceFileEntry> entries = list.entries().stream()
+                .filter(entry -> isPanelVisible(entry.path(), path))
                 .map(entry -> toEntry(userId, sessionId, entry))
                 .toList();
         return new WorkspaceFileLayer(list.path(), entries, list.nextCursor(),
@@ -214,6 +231,12 @@ public class WorkspaceFileApplicationService {
     }
 
     /** Home 服务不可用时返回 null：树照常拉（无版本基线），探针如实报错。 */
+    /** Delegates to the shared panel visibility rule (denylist + sync scope). */
+    static boolean isPanelVisible(String homePath, String basePath) {
+        return org.wwz.ai.domain.agent.runtime.tool.workspace
+                .WorkspacePanelVisibility.isVisible(homePath, basePath);
+    }
+
     private Long currentHomeVersion(String userId) {
         if (homeFileClient == null || !homeFileClient.isAvailable()) {
             return null;
@@ -223,6 +246,11 @@ public class WorkspaceFileApplicationService {
 
     public WorkspaceFileEntry stat(String userId, String sessionId, String path) {
         conversationSessionAuthorizationService.ensureExistingSessionAccessible(userId, sessionId);
+        if (org.wwz.ai.domain.agent.runtime.tool.workspace
+                .WorkspacePanelVisibility.isDenied(path)) {
+            throw new org.wwz.ai.domain.agent.runtime.tool.workspace
+                    .WorkspaceFileAccessDeniedException("path is denied");
+        }
         return toEntry(userId, sessionId, provider(sessionId).stat(workspaceContext.ref(sessionId), path));
     }
 

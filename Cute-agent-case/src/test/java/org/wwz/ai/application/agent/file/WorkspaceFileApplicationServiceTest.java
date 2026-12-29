@@ -21,17 +21,21 @@ public class WorkspaceFileApplicationServiceTest {
 
     @Test
     public void listTreeBuildsTokenlessContentUrls() {
+        WorkspaceFileApplicationService service = service();
+        service.setHomeFileClient(homeClientWithVersion(42L));
         WorkspaceFileApplicationService.WorkspaceFileTree tree =
-                service().listTree("user-1", "session-1", null, 100, 8);
+                service.listTree("user-1", "session-1", null, 100, 8);
 
+        // Tree comes from the Home API (same source as list), and
+        // denylist / sync-skip entries never reach the panel or a ticket.
         Assert.assertEquals(1, tree.getFiles().size());
         WorkspaceFileApplicationService.WorkspaceFileEntry file = tree.getFiles().get(0);
-        Assert.assertEquals("notes/report.md", file.getRelativePath());
+        Assert.assertEquals("workspace/report.md", file.getRelativePath());
         Assert.assertEquals(
-                "/api/agent/workspace/session-1/content?path=notes%2Freport.md&v=18bcfe56800-5-0",
+                "/api/agent/workspace/session-1/content?path=workspace%2Freport.md&v=7",
                 file.getPreviewUrl()
         );
-        Assert.assertEquals("18bcfe56800-5-0", file.getVersion());
+        Assert.assertEquals("7", file.getVersion());
         Assert.assertFalse(file.getPreviewUrl().contains("token="));
         Assert.assertEquals(file.getPreviewUrl() + "&download=1", file.getDownloadUrl());
     }
@@ -101,6 +105,24 @@ public class WorkspaceFileApplicationServiceTest {
                 .thenReturn(new HomeFileClient.HomeStat(
                         "user-1", "", true, "dir", true, null, null, null,
                         null, false, version));
+        Mockito.when(client.tree(Mockito.anyString(), Mockito.anyString(),
+                        Mockito.anyString(), Mockito.any(), Mockito.anyInt(),
+                        Mockito.any()))
+                .thenReturn(new HomeFileClient.HomeTree(
+                        "user-1", "", false,
+                        List.of(
+                                new HomeFileClient.Entry("report.md",
+                                        "workspace/report.md", "file", false,
+                                        5L, 1_700_000_000_000L, null, null,
+                                        7L, false, 2),
+                                new HomeFileClient.Entry(".env",
+                                        "workspace/.env", "file", false,
+                                        9L, 1L, null, null, 8L, false, 2),
+                                new HomeFileClient.Entry("index.js",
+                                        "workspace/node_modules/index.js",
+                                        "file", false, 9L, 1L, null, null,
+                                        9L, false, 3)),
+                        false, version));
         return client;
     }
 

@@ -52,6 +52,56 @@ class HomePathsTest(unittest.TestCase):
         resolved = self.resolver.resolve("u1", "./proj/../a.txt", cwd="workspace")
         self.assertEqual("workspace/a.txt", resolved.logical_path)
 
+    def test_home_root_relative_heads_ignore_cwd(self):
+        # workspace/memory/.cute/skills/MEMORY.md are Home-root relative
+        # (same rule as frontend homePreviewUrl), never cwd-joined.
+        for raw, expected in (
+            ("workspace/agent-artifact.txt", "workspace/agent-artifact.txt"),
+            ("workspace", "workspace"),
+            ("memory/notes.md", "memory/notes.md"),
+            (".cute/artifacts/x.png", ".cute/artifacts/x.png"),
+            ("MEMORY.md", "MEMORY.md"),
+        ):
+            resolved = self.resolver.resolve("u1", raw, cwd="workspace")
+            self.assertEqual(expected, resolved.logical_path, raw)
+        resolved = self.resolver.resolve(
+            "u1", "workspace/a.txt", cwd="workspace/proj"
+        )
+        self.assertEqual("workspace/a.txt", resolved.logical_path)
+
+    def test_dot_slash_prefix_is_explicit_cwd_relative(self):
+        # Ambiguity escape hatch: ./workspace/... means a real workspace
+        # subdirectory under cwd.
+        resolved = self.resolver.resolve(
+            "u1", "./workspace/nested.txt", cwd="workspace"
+        )
+        self.assertEqual("workspace/workspace/nested.txt", resolved.logical_path)
+        resolved = self.resolver.resolve("u1", "./MEMORY.md", cwd="workspace")
+        self.assertEqual("workspace/MEMORY.md", resolved.logical_path)
+
+    def test_list_tree_hide_sync_skip_and_denied(self):
+        ws = self.home / "workspace"
+        (ws / ".env").write_text("SECRET=x", encoding="utf-8")
+        for name in ("node_modules", "target", ".git", ".venv"):
+            (ws / name).mkdir()
+            (ws / name / "inner.txt").write_text("x", encoding="utf-8")
+        (self.home / ".cute" / "tmp").mkdir(parents=True)
+        (self.home / ".cute" / "artifacts").mkdir(parents=True)
+        listed = self.service.list("u1", "workspace")
+        names = [e["name"] for e in listed["entries"]]
+        for hidden in (".env", "node_modules", "target", ".git", ".venv"):
+            self.assertNotIn(hidden, names)
+        tree = self.service.tree("u1", "")
+        paths = [e["path"] for e in tree["entries"]]
+        self.assertFalse(any(".env" in p for p in paths), paths)
+        self.assertFalse(any("node_modules" in p for p in paths), paths)
+        self.assertFalse(any("/target" in p for p in paths), paths)
+        self.assertNotIn(".cute/tmp", paths)
+        self.assertIn(".cute/artifacts", paths)
+        # Explicit navigation into a skip dir still lists its contents.
+        inner = self.service.list("u1", "workspace/target")
+        self.assertEqual(["inner.txt"], [e["name"] for e in inner["entries"]])
+
     def test_rejects_absolute_drive_unc_tilde_nul_and_escape(self):
         for bad in (
             "/etc/passwd",

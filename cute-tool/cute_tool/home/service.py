@@ -25,6 +25,8 @@ from typing import Any, Optional
 
 from .config import HomeConfig
 from .denylist import is_denied_logical, is_denied_parts
+from .denylist import _normalize_segment
+from .sync_scope import CUTE_SKIP_PREFIXES, SYNC_SKIP_DIR_NAMES, TRANSIENT_FILE_NAMES
 from .models import (
     HomeIsDirError,
     HomeNotDirError,
@@ -549,6 +551,17 @@ class HomeService(HomeToolOpsMixin):
         resolved: ResolvedPath, child: Path, logical: str
     ) -> bool:
         if is_denied_logical(logical):
+            return False
+        # Panel/list/tree visibility aligns with the E2B sync scope:
+        # dependency/build/cache dirs and transient files are hidden
+        # (not descended, no preview ticket is minted for them).
+        # Only the child segment itself is judged, so explicitly
+        # listing workspace/target still shows its contents.
+        segment = _normalize_segment(child.name)
+        if segment in SYNC_SKIP_DIR_NAMES or segment in TRANSIENT_FILE_NAMES:
+            return False
+        parts = tuple(_normalize_segment(part) for part in logical.split("/"))
+        if parts in CUTE_SKIP_PREFIXES:
             return False
         if child.is_symlink() and resolved.root_dir is not None:
             # 逻辑名无害但真实目标命中（如 link.txt -> .env）同样隐藏；
