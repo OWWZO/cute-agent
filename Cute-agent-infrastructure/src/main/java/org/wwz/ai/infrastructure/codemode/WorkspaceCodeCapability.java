@@ -111,17 +111,34 @@ public final class WorkspaceCodeCapability {
             home.registerArtifact(agentContext.getUserId(), e.getKey(), e.getValue(),
                     "codemode:" + agentContext.getSessionId() + ":" + e.getKey() + ":" + hash,
                     agentContext.getSessionId(), hash);
-            try {
-                var port = agentContext.getRuntimeDependencies().getOptionalFileRecordPort();
-                if (port != null) port.insert(
-                    org.wwz.ai.domain.agent.adapter.port.FileRecordPort.FileRecord.builder()
-                        .id(java.util.UUID.randomUUID().toString())
-                        .ownerId(agentContext.getUserId()).purpose("artifact")
-                        .sessionId(agentContext.getSessionId())
-                        .name(Path.of(e.getKey()).getFileName().toString())
-                        .homePath(e.getKey()).size((long) e.getValue().length)
-                        .hash(hash).status("ready").build());
-            } catch (Exception ignored) { }
+            // file_record 确定性 id 幂等重放不重复插入；失败抛错不静默。
+            var port = agentContext.getRuntimeDependencies().getOptionalFileRecordPort();
+            if (port == null) {
+                throw new IllegalStateException("file_record port unavailable: " + e.getKey());
+            }
+            String captureKey = "codemode:" + agentContext.getSessionId()
+                    + ":" + e.getKey() + ":" + hash;
+            String recordId = org.wwz.ai.domain.agent.adapter.port.FileRecordPort
+                    .deterministicId(agentContext.getUserId() + "|" + captureKey);
+            boolean inserted = port.insert(
+                org.wwz.ai.domain.agent.adapter.port.FileRecordPort.FileRecord.builder()
+                    .id(recordId)
+                    .ownerId(agentContext.getUserId()).purpose("artifact")
+                    .sessionId(agentContext.getSessionId())
+                    .name(Path.of(e.getKey()).getFileName().toString())
+                    .homePath(e.getKey()).size((long) e.getValue().length)
+                    .hash(hash).status("ready").build());
+            if (!inserted) {
+                var existing = port.findById(recordId);
+                if (existing == null
+                        || !agentContext.getUserId().equals(existing.getOwnerId())
+                        || !e.getKey().equals(existing.getHomePath())
+                        || !hash.equals(existing.getHash())
+                        || !"ready".equals(existing.getStatus())) {
+                    throw new IllegalStateException(
+                            "file_record replay mismatch: " + e.getKey());
+                }
+            }
             readCache.put(e.getKey(), e.getValue());
             written.add(e.getKey());
         }

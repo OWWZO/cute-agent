@@ -112,7 +112,10 @@ public class CodeModeHomeFlushBatchTest {
         AgentContext context = AgentContext.builder()
                 .requestId("req-1").sessionId("sess-1").userId("user1")
                 .runtimeDependencies(CuteRuntimeDependencies.builder()
-                        .homeFileClient(home).build())
+                        .homeFileClient(home)
+                        .fileRecordPort(new org.wwz.ai.test.domain.support
+                                .CuteRuntimeTestSupport.InMemoryFileRecordPort())
+                        .build())
                 .build();
         return new WorkspaceCodeCapability(context,
                 new CodeModeExecutionBudget(30_000L, 64L * 1024 * 1024),

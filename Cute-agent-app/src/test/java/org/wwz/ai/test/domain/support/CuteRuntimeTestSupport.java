@@ -149,7 +149,7 @@ public final class CuteRuntimeTestSupport {
     }
 
     /** 内存 file_record：insert 幂等、状态迁移 CAS，与生产语义一致。 */
-    static final class InMemoryFileRecordPort
+    public static final class InMemoryFileRecordPort
             implements org.wwz.ai.domain.agent.adapter.port.FileRecordPort {
         private final java.util.Map<String, FileRecord> rows =
                 new java.util.concurrent.ConcurrentHashMap<>();
