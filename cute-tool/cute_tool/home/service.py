@@ -2,8 +2,11 @@
 """Home 服务：stat / list / tree / read（阶段 1）+ write/edit/glob/grep（阶段 2 子段 A，见 tool_ops）。
 
 全部同步实现（FastAPI 同步端点跑线程池）。返回 dict 直接是 API 的
-camelCase 契约形状。hash/version 只查 ``home_file`` 索引，未索引
-返回 null、绝不现场算哈希（大文件 stat 不能变全量读）。
+camelCase 契约形状。stat/list/tree 的 hash/version 只查
+``home_file`` 索引，未索引返回 null、绝不现场算哈希（大文件
+stat 不能变全量读）；read 例外：给存量/外部改动文件建版
+（size+mtime 未变时跳过哈希），保证 write/edit 的 if-match
+基线真实（阶段2验收 stale 漏检修复）。
 
 密钥类 denylist（``denylist.py``）：目标路径本身命中由
 ``HomeResolver`` 统一拒绝；list/tree 的子项命中直接隐藏（不展示、
@@ -13,6 +16,8 @@ camelCase 契约形状。hash/version 只查 ``home_file`` 索引，未索引
 from __future__ import annotations
 
 import base64
+import codecs
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -28,6 +33,8 @@ from .models import (
     HomeTooLargeError,
     ResolvedPath,
 )
+from . import text_codec
+from .locking import owner_lock
 from .paths import HomeResolver
 from .store import HomeStore
 from .tool_ops import HomeToolOpsMixin
@@ -220,6 +227,8 @@ class HomeService(HomeToolOpsMixin):
                 f"limitBytes exceeds max {MAX_LIMIT_BYTES}: {limit}"
             )
 
+        if resolved.source == "home" and resolved.logical_path:
+            self._ensure_indexed(owner_id, resolved)
         base = self._entry(resolved, resolved.absolute_path, resolved.logical_path)
         base.update(
             {
@@ -250,6 +259,63 @@ class HomeService(HomeToolOpsMixin):
                 f"path not found: {resolved.logical_path}"
             ) from error
         return base
+
+    def _ensure_indexed(self, owner_id: str, resolved: ResolvedPath) -> None:
+        """read 建版：索引缺失或与实际文件不一致时补记账。
+
+        存量文件未索引时 version/hash 为 null，write/edit 无 CAS
+        基线；外部编辑器改动后索引 hash 过期。size+mtime_ns 与
+        索引一致时跳过哈希（大文件 read 不变全量读）；不一致才
+        流式算 hash 并 record_upsert 推进 version。
+        """
+        absolute = resolved.absolute_path
+        try:
+            stat_result = absolute.stat()
+        except OSError:
+            return
+        row = self.store.get_file(owner_id, resolved.logical_path)
+        if (
+            row is not None
+            and not row.get("deleted")
+            and row.get("hash")
+            and row.get("size") == stat_result.st_size
+            and row.get("mtime_ns") == stat_result.st_mtime_ns
+        ):
+            return
+        with owner_lock(self.store.db_path, owner_id):
+            # 锁内复核：并发 read/write 可能已建版。
+            try:
+                stat_result = absolute.stat()
+            except OSError:
+                return
+            row = self.store.get_file(owner_id, resolved.logical_path)
+            if (
+                row is not None
+                and not row.get("deleted")
+                and row.get("hash")
+                and row.get("size") == stat_result.st_size
+                and row.get("mtime_ns") == stat_result.st_mtime_ns
+            ):
+                return
+            digest = hashlib.sha256()
+            with open(absolute, "rb") as handle:
+                for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            file_hash = digest.hexdigest()
+            if (
+                row is not None
+                and not row.get("deleted")
+                and row.get("hash") == file_hash
+                and row.get("size") == stat_result.st_size
+            ):
+                return
+            self.store.record_upsert(
+                owner_id,
+                resolved.logical_path,
+                size=stat_result.st_size,
+                mtime_ns=stat_result.st_mtime_ns,
+                file_hash=file_hash,
+            )
 
     def _read_bytes(self, absolute: Path, offset: int, limit: int) -> dict[str, Any]:
         with open(absolute, "rb") as handle:
@@ -289,38 +355,74 @@ class HomeService(HomeToolOpsMixin):
         limit_lines: int,
         limit_bytes: int,
     ) -> dict[str, Any]:
+        """行模式切片：编码识别与 text_codec 对齐（阶段2验收修复）。
+
+        旧实现原始字节按行切再 UTF-8 replace 解码，GBK 乱码、
+        UTF-16LE 带 NUL 且行界错位。现按文件头样本 detect_encoding
+        后增量解码、按文本行切片；首行剥 BOM（U+FEFF），模型复制
+        首行作 old_string 时 exact 能命中（BOM 写回保持在 edit 侧）。
+        limit_bytes 按选中文本的原编码字节数计（近似原语义）。
+        """
         if offset_line < 1:
             raise HomePathError("offsetLine is 1-based and must be >= 1")
         if limit_lines <= 0:
             raise HomePathError("limitLines must be > 0")
-        selected: list[bytes] = []
+        with open(absolute, "rb") as handle:
+            sample = handle.read(64 * 1024)
+        try:
+            encoding = text_codec.detect_encoding(sample, allow_trailing_partial=True)
+        except text_codec.UnsupportedTextError:
+            encoding = text_codec.Encoding.UTF8
+        decoder = codecs.getincrementaldecoder(encoding.codec)(errors="replace")
+        selected: list[str] = []
         selected_bytes = 0
         total_lines = 0
         byte_truncated = False
+        pending = ""
+
+        def consume(text: str, *, final: bool = False) -> None:
+            nonlocal pending, total_lines, selected_bytes, byte_truncated
+            pending += text
+            while True:
+                idx = pending.find("\n")
+                if idx < 0:
+                    break
+                line, pending = pending[: idx + 1], pending[idx + 1 :]
+                take(line)
+            if final and pending:
+                line, pending = pending, ""
+                take(line)
+
+        def take(line: str) -> None:
+            nonlocal total_lines, selected_bytes, byte_truncated
+            total_lines += 1
+            if total_lines < offset_line or len(selected) >= limit_lines:
+                return
+            if total_lines == 1 and line.startswith("\ufeff"):
+                line = line[1:]
+            line_bytes = len(line.encode(encoding.codec, errors="replace"))
+            if selected_bytes + line_bytes > limit_bytes:
+                room = limit_bytes - selected_bytes
+                if room > 0:
+                    # 超长行截断交付并标记，剩余靠重读整行会死循环。
+                    cut = line.encode(encoding.codec, errors="replace")[:room]
+                    selected.append(cut.decode(encoding.codec, errors="replace"))
+                    selected_bytes += room
+                byte_truncated = True
+                return
+            selected.append(line)
+            selected_bytes += line_bytes
+
         with open(absolute, "rb") as handle:
-            for raw_line in handle:
-                total_lines += 1
-                if total_lines < offset_line:
-                    continue
-                if len(selected) >= limit_lines:
-                    continue  # 继续数 totalLines，不再收集
-                if selected_bytes + len(raw_line) > limit_bytes:
-                    # 单行超限也只切到字节上限，剩余靠 nextOffsetLine 重读整行
-                    # 会死循环，故超长行直接截断交付并标记。
-                    room = limit_bytes - selected_bytes
-                    if room > 0:
-                        selected.append(raw_line[:room])
-                        selected_bytes += room
-                    byte_truncated = True
-                    continue
-                selected.append(raw_line)
-                selected_bytes += len(raw_line)
+            for chunk in iter(lambda: handle.read(256 * 1024), b""):
+                consume(decoder.decode(chunk))
+            consume(decoder.decode(b"", final=True), final=True)
         end_line = offset_line + len(selected) - 1 if selected else offset_line - 1
         has_more_lines = total_lines > end_line
         return {
-            "content": b"".join(selected).decode("utf-8", errors="replace"),
+            "content": "".join(selected),
             "contentBase64": None,
-            "encoding": "utf-8",
+            "encoding": encoding.wire_name,
             "offsetLine": offset_line,
             "endLine": end_line,
             "totalLines": total_lines,

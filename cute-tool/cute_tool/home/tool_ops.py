@@ -18,7 +18,10 @@ Python 同机完成。Java 工具本子段不切（子段 B 切 HomeFileClient�
 - if-match 语义：``None`` 不校验；``0`` 要求文件不存在
   （create-only）；正整数要求等于 ``home_file.version``。
   未索引的存量文件 version 为 null，带正整数 if-match 必冲突
-  （无法证明读过的是当前版），edit 则走重读重应用收敛。
+  （无法证明读过的是当前版），edit 则走重读重应用收敛。read
+  会给存量文件建版（索引 hash 与实际内容对齐）；外部编辑器
+  改文件不推进 version，故正整数 if-match 还须索引 hash 与
+  当前文件 hash 一致，否则判 stale（阶段2验收修复）。
 - 写路径同机记账：落盘后 ``record_upsert`` 追加 home_change
   并更新 home_file，home_version 由此生产（原定阶段 3 的写
   记账随本子段写端点一并接入，否则 version 无生产者、
@@ -131,16 +134,27 @@ class HomeToolOpsMixin:
         logical: str,
         if_match: Optional[int],
         exists: bool,
+        current_hash: Optional[str] = None,
     ) -> bool:
-        """返回是否冲突（不抛错，edit 要据此走重应用）。"""
+        """返回是否冲突（不抛错，edit 要据此走重应用）。
+
+        正整数 if-match 双比：version 相等且索引 hash 与当前文件
+        hash 一致。外部编辑器改文件不推进 version，只比 version
+        会漏检 stale（阶段2验收真漏洞）；索引无 hash 同样判冲突
+        （无法证明读过的是当前版）。
+        """
         if if_match is None:
             return False
         if if_match == 0:
             return exists
         if not exists:
             return True
-        version, _ = self._current_index(owner_id, logical)
-        return version != if_match
+        version, index_hash = self._current_index(owner_id, logical)
+        if version != if_match:
+            return True
+        if index_hash is None:
+            return True
+        return current_hash is not None and index_hash != current_hash
 
     @staticmethod
     def _has_symlink_component(resolved: ResolvedPath) -> bool:
@@ -245,7 +259,7 @@ class HomeToolOpsMixin:
                 line_endings = decoded.line_endings
                 has_bom = decoded.has_bom
                 snapshot = (True, hashlib.sha256(decoded.raw_bytes).hexdigest())
-            if self._check_if_match(owner_id, logical, if_match, exists):
+            if self._check_if_match(owner_id, logical, if_match, exists, snapshot[1]):
                 raise self._conflict(
                     owner_id, logical, if_match,
                     f"File version conflict: {logical}. Re-read the file, then retry the write.",
@@ -380,9 +394,10 @@ class HomeToolOpsMixin:
         logical = resolved.logical_path
         absolute = resolved.absolute_path
         exists = os.path.lexists(absolute)
-        cas_retried = self._check_if_match(owner_id, logical, if_match, exists)
+        cas_retried = False
 
         if not exists:
+            cas_retried = self._check_if_match(owner_id, logical, if_match, exists)
             if old == "":
                 if cas_retried and if_match:
                     # 期望的版本已消失：不静默复活已删文件。
@@ -418,6 +433,9 @@ class HomeToolOpsMixin:
             ) from error
         content = decoded.content
         snapshot = (True, hashlib.sha256(decoded.raw_bytes).hexdigest())
+        cas_retried = self._check_if_match(
+            owner_id, logical, if_match, exists, snapshot[1]
+        )
 
         if old == "":
             if content.strip("".join(chr(c) for c in range(0x21))):

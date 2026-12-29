@@ -277,8 +277,11 @@ class EditMatcherGoldenTest(unittest.TestCase):
         self.assertEqual(2, result.candidate_count)
         trimmed = edit_matcher.find(" a \n  a\n", "a", False)
         self.assertEqual("matched", trimmed.status)  # exact 先命中
-        ambiguous = edit_matcher.find("  foo  \n\tfoo\n", "foo ", False)
-        self.assertIn(ambiguous.status, ("matched", "ambiguous", "not_found"))
+        # 真 ambiguous：line_trimmed 级两个不同候选值，matcher 级断言。
+        ambiguous = edit_matcher.find("  foo\n\tfoo\n", "foo ", False)
+        self.assertEqual("ambiguous", ambiguous.status)
+        self.assertTrue(ambiguous.ambiguous)
+        self.assertEqual(2, ambiguous.candidate_count)
 
     def test_replace_all_skips_broad_matchers(self):
         content = "    alpha\n\tbeta\n"
@@ -400,6 +403,18 @@ class GrepGoldenTest(unittest.TestCase):
         primary = search(request)
         fallback = search(request, force_fallback=True)
         return primary, fallback
+
+    def test_engine_identity_asserted(self):
+        # rg 在场时主引擎必须是 ripgrep；缺席时明说跳过，不假绿。
+        from cute_tool.home import text_search
+        if text_search.locate_ripgrep() is None:
+            self.skipTest("ripgrep not available on this machine")
+        request = GrepRequest(
+            path=self.root / "src", pattern="beta", output_mode="content", head_limit=0
+        )
+        primary, fallback = self._both(request)
+        self.assertEqual("ripgrep", primary.engine)
+        self.assertNotEqual("ripgrep", fallback.engine)
 
     def test_content_mode_matches_between_engines(self):
         request = GrepRequest(

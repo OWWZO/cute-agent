@@ -363,5 +363,73 @@ class HomeToolOpsTest(unittest.TestCase):
         self.assertNotIn(str(self.home), ctx.exception.message)
 
 
+    # ---- stale 漏检修复（阶段2验收） ------------------------------
+    def test_read_indexes_unindexed_file_and_external_change_stale_write(self):
+        # 存量文件未索引：read 必须建版，后续 write 才有 CAS 基线。
+        self._write_file("workspace/legacy.txt", "v1\n")
+        read = self.service.read("u1", "workspace/legacy.txt", offset_line=1, limit_lines=10)
+        self.assertIsNotNone(read["version"])
+        self.assertTrue(read["hash"])
+        # 外部编辑器改文件（不经 Home API、不推进 version）。
+        self._write_file("workspace/legacy.txt", "v2-external\n")
+        with self.assertRaises(HomeConflictError):
+            self.service.write(
+                "u1", "workspace/legacy.txt", content="v3\n",
+                if_match=read["version"],
+            )
+        self.assertEqual(
+            "v2-external\n",
+            (self.home / "workspace/legacy.txt").read_text(encoding="utf-8"),
+        )
+
+    def test_external_change_edit_reapplies_on_new_content(self):
+        self._write_file("workspace/legacy.txt", "alpha\nbeta\n")
+        read = self.service.read("u1", "workspace/legacy.txt", offset_line=1, limit_lines=10)
+        self._write_file("workspace/legacy.txt", "alpha\nbeta\ngamma\n")
+        result = self.service.edit(
+            "u1", "workspace/legacy.txt",
+            old_string="beta", new_string="BETA", if_match=read["version"],
+        )
+        self.assertTrue(result["casRetried"])
+        self.assertEqual(
+            "alpha\nBETA\ngamma\n",
+            (self.home / "workspace/legacy.txt").read_text(encoding="utf-8"),
+        )
+
+    def test_unindexed_positive_if_match_conflicts(self):
+        self._write_file("workspace/legacy.txt", "v1\n")
+        with self.assertRaises(HomeConflictError):
+            self.service.write(
+                "u1", "workspace/legacy.txt", content="v2\n", if_match=1,
+            )
+
+    # ---- read 编码/BOM 闭环（阶段2验收） --------------------------
+    def test_read_lines_gbk_and_utf16le_large(self):
+        gbk = ("中文行\n" * 5).encode("gbk")
+        self._write_file("workspace/gbk.txt", gbk)
+        read = self.service.read("u1", "workspace/gbk.txt", offset_line=2, limit_lines=2)
+        self.assertEqual("中文行\n中文行\n", read["content"])
+        self.assertNotIn("\ufffd", read["content"])
+        utf16 = b"\xff\xfe" + "first\nsecond\nthird\n".encode("utf-16-le")
+        self._write_file("workspace/utf16.txt", utf16)
+        read = self.service.read("u1", "workspace/utf16.txt", offset_line=1, limit_lines=2)
+        self.assertEqual("first\nsecond\n", read["content"])
+        self.assertNotIn("\x00", read["content"])
+        self.assertNotIn("\ufeff", read["content"])
+
+    def test_read_strips_bom_so_first_line_exact_matches(self):
+        self._write_file("workspace/bom.txt", b"\xef\xbb\xbf" + "hello\nworld\n".encode())
+        read = self.service.read("u1", "workspace/bom.txt", offset_line=1, limit_lines=10)
+        self.assertFalse(read["content"].startswith("\ufeff"))
+        first_line = read["content"].splitlines()[0]
+        result = self.service.edit(
+            "u1", "workspace/bom.txt",
+            old_string=first_line, new_string="HELLO", if_match=read["version"],
+        )
+        self.assertEqual("exact", result["matchStrategy"])
+        raw = (self.home / "workspace/bom.txt").read_bytes()
+        self.assertTrue(raw.startswith(b"\xef\xbb\xbf"))  # BOM 写回保持
+
+
 if __name__ == "__main__":
     unittest.main()
