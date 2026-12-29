@@ -1891,3 +1891,7 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 
 - `Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/adapter/port/CuteToolHomeFileClientTest.java` 保护 Home client write/edit/glob/grep 请求字段（`ifMatch`、幂等键、grep pattern 不 trim）、`structuredPatch`/`casRetried`/`attempts` 解析与 409 `details` 透传。
 - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/WorkspaceHomeWriteEditToolTest.java` 保护 Java write/edit/glob/grep 经 Home client 执行、未读/stale write 拒绝、edit CAS 重应用收敛、`workspace_cd` 进入项目持久化与逃逸拒绝；`WorkspaceHomeReadListToolTest.java` 继续保护 read/list Home 路径与已读 version 登记。
+
+## 前端直连传输补充（uploadFile 封装）
+
+- `ui/src/services/homeTransfer.test.ts` 保护直连三步顺序与传参（apply→PUT 不带鉴权→confirm 回传直传 homePath/hash）、直传失败不 confirm、confirm/apply 失败抛后端文案、skill-parse 不 confirm，以及 attachment/skill/catalog 旧入口返回映射兼容。

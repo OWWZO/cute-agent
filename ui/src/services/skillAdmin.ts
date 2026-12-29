@@ -1,4 +1,5 @@
 import api from "./index";
+import { uploadFile } from "./homeTransfer";
 
 export type SkillRow = {
   name: string;
@@ -17,31 +18,41 @@ export type SkillPackagePreview = {
 
 const BASE = "/api/v1/admin/skills";
 
-function buildFileForm(file: File): FormData {
-  const form = new FormData();
-  form.append("file", file);
-  return form;
-}
-
 export const skillAdminApi = {
   list: () =>
     api.get<SkillRow[]>(`${BASE}/list`) as unknown as Promise<SkillRow[]>,
 
-  parsePackage: async (file: File) => {
-    const form = buildFileForm(file);
-    // 不手动设 Content-Type，交给浏览器带 boundary
-    return api.post<SkillPackagePreview>(
-      `${BASE}/parse-package`,
-      form
-    ) as unknown as Promise<SkillPackagePreview>;
+  parsePackage: async (file: File): Promise<SkillPackagePreview> => {
+    // 直传解析不安装、不 confirm；后端预览不回 contentPreview/nameTaken，
+    // nameTaken 用现有技能列表补判，列表失败不挡预览。
+    const { direct } = await uploadFile(file, "skill-parse");
+    const name = direct.name || "";
+    let nameTaken: boolean | undefined;
+    try {
+      const rows = (await api.get<SkillRow[]>(
+        `${BASE}/list`
+      )) as unknown as SkillRow[];
+      nameTaken = rows.some((row) => row.name === name);
+    } catch {
+      nameTaken = undefined;
+    }
+    return {
+      name,
+      description: direct.description ?? null,
+      extraFiles: direct.files,
+      nameTaken,
+    };
   },
 
-  upload: async (file: File, replace = false) => {
-    const form = buildFileForm(file);
-    return api.post<SkillRow>(
-      `${BASE}/upload?replace=${replace ? "true" : "false"}`,
-      form
-    ) as unknown as Promise<SkillRow>;
+  upload: async (file: File, replace = false): Promise<SkillRow> => {
+    // 直连契约无 replace 字段：同名技能一律覆盖安装，参数仅保留签名兼容。
+    void replace;
+    const result = await uploadFile(file, "skill");
+    return {
+      name: result.skillName || result.direct.name || "",
+      description: result.direct.description ?? null,
+      basePath: result.homePath ?? null,
+    };
   },
 
   create: (payload: {

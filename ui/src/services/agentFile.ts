@@ -1,5 +1,5 @@
-import request from "@/utils/request";
 import { DEVICE_ID } from "@/lib/deviceId";
+import { uploadFile } from "./homeTransfer";
 import { resolveServiceBaseUrl } from "@/utils/origin";
 import { getAccessToken } from "@/stores/auth";
 
@@ -22,11 +22,21 @@ export const agentFileApi = {
     sessionId: string,
     file: File
   ): Promise<UploadedConversationFile> => {
-    const formData = new FormData();
-    formData.append("sessionId", sessionId);
-    formData.append("file", file);
-
-    return request.post("/api/agent/file/upload", formData);
+    // 旧 multipart 已下线：走直连三步，relativePath 即 Home 相对路径。
+    const result = await uploadFile(file, "attachment", { sessionId });
+    const homePath = result.homePath || "";
+    return {
+      name: result.name || file.name,
+      url: result.previewUrl || result.downloadUrl || "",
+      type: file.name.split(".").pop()?.toLowerCase() || "",
+      size: result.size ?? file.size,
+      previewUrl: result.previewUrl,
+      downloadUrl: result.downloadUrl,
+      resourceKey: homePath || undefined,
+      mimeType: file.type || result.direct.mimeType || null,
+      originFileName: file.name,
+      relativePath: homePath,
+    };
   },
 
   downloadWorkspaceArchive: async (sessionId: string): Promise<void> => {

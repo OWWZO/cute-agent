@@ -1,4 +1,5 @@
 import api from "./index";
+import { uploadFile } from "./homeTransfer";
 
 export interface CatalogModelRecord {
   modelId: string;
@@ -121,22 +122,37 @@ export const catalogApi = {
   createMcp: (payload: CatalogMcpCreatePayload) =>
     api.post<boolean>(`${CATALOG_BASE}/mcps`, payload) as unknown as Promise<boolean>,
 
-  parseSkillPackage: (file: File) => {
-    const form = new FormData();
-    form.append("file", file);
-    return api.post<CatalogSkillPackagePreview>(
-      `${CATALOG_BASE}/skills/parse-package`,
-      form,
-    ) as unknown as Promise<CatalogSkillPackagePreview>;
+  parseSkillPackage: async (
+    file: File,
+  ): Promise<CatalogSkillPackagePreview> => {
+    // 与 skillAdmin 同走直连解析；后端不回 contentPreview/nameTaken，
+    // nameTaken 用能力列表补判（普通用户同名拦截依赖它）。
+    const { direct } = await uploadFile(file, "skill-parse");
+    const name = direct.name || "";
+    let nameTaken: boolean | undefined;
+    try {
+      const capabilities = (await api.get<CatalogCapabilitiesRecord>(
+        `${CATALOG_BASE}/capabilities`,
+      )) as unknown as CatalogCapabilitiesRecord;
+      nameTaken = capabilities.skills.some((skill) => skill.name === name);
+    } catch {
+      nameTaken = undefined;
+    }
+    return {
+      name,
+      description: direct.description ?? null,
+      extraFiles: direct.files,
+      nameTaken,
+    };
   },
 
-  uploadSkill: (file: File) => {
-    const form = new FormData();
-    form.append("file", file);
-    return api.post<CatalogSkillRecord>(
-      `${CATALOG_BASE}/skills/upload`,
-      form,
-    ) as unknown as Promise<CatalogSkillRecord>;
+  uploadSkill: async (file: File): Promise<CatalogSkillRecord> => {
+    // 直连安装同名覆盖；普通用户入口的同名拦截靠预览 nameTaken。
+    const result = await uploadFile(file, "skill");
+    return {
+      name: result.skillName || result.direct.name || "",
+      description: result.direct.description ?? null,
+    };
   },
 
   createSkill: (payload: CatalogSkillCreatePayload) =>
