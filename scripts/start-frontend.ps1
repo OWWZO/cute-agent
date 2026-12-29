@@ -21,11 +21,14 @@ function Write-Step([string]$Text) { Write-Host $Text -ForegroundColor Cyan }
 function Write-Ok([string]$Text) { Write-Host "      $Text" -ForegroundColor DarkGray }
 
 Write-Step "[1/2] 停止占用端口 $Port 的进程 ..."
-$listener = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
-    Select-Object -First 1
-if ($listener) {
-    Write-Ok "发现 PID $($listener.OwningProcess)，正在结束 ..."
-    Stop-Process -Id $listener.OwningProcess -Force -ErrorAction SilentlyContinue
+# Kill ALL listeners: dual vite instances (0.0.0.0 + 127.0.0.1) survived
+# restarts when only the first listener was stopped, serving stale bundles.
+$listeners = @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)
+if ($listeners.Count -gt 0) {
+    foreach ($listener in $listeners) {
+        Write-Ok "stop PID $($listener.OwningProcess) on $Port"
+        Stop-Process -Id $listener.OwningProcess -Force -ErrorAction SilentlyContinue
+    }
     for ($i = 0; $i -lt 20; $i++) {
         Start-Sleep -Milliseconds 500
         if (-not (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)) { break }

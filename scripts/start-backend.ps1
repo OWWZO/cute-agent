@@ -146,9 +146,22 @@ if ($wrenchJar) {
         if ($_ -eq $wrenchJar) { $cleanWrenchJar } else { $_ }
     }) -join ';'
 }
-$moduleClasses = ($Modules |
-    ForEach-Object { Join-Path $_ 'target\classes' } |
-    Where-Object { Test-Path $_ }) -join ';'
+# Snapshot module classes outside target/: the running JVM must not load
+# from target/classes, otherwise a concurrent mvn compile/test in another
+# terminal deletes class files under the live process (NoClassDefFoundError
+# on lazily loaded inner classes, e.g. workspace files/list+stat 500).
+$SnapshotRoot = Join-Path $env:LOCALAPPDATA 'Cute-agent\runtime-snapshot'
+$snapshotClasses = @()
+foreach ($module in $Modules) {
+    $src = Join-Path $module 'target\classes'
+    if (-not (Test-Path $src)) { continue }
+    $dst = Join-Path $SnapshotRoot "$module\classes"
+    New-Item -ItemType Directory -Path $dst -Force | Out-Null
+    & robocopy $src $dst /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { Write-Fail "[error] snapshot copy failed: $module"; exit 1 }
+    $snapshotClasses += $dst
+}
+$moduleClasses = $snapshotClasses -join ';'
 
 Write-Step "[3/3] 启动后端 http://127.0.0.1:$Port ..."
 # 工作目录保持在仓库根：SkillDirectoryResolver 从 user.dir 向上找 runtime\skills。

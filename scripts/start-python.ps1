@@ -62,6 +62,23 @@ function Stop-PortProcessTree([int]$Port) {
     return $true
 }
 
+function Stop-OrphanSpawnWorkers {
+    # multiprocessing spawn workers inherit the listening socket; when the
+    # parent server.py dies they keep 1601/1602 bound with old code and the
+    # port owner PID no longer exists. Kill spawn workers whose parent is gone.
+    $alive = @{}
+    Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | ForEach-Object { $alive[[int]$_.ProcessId] = $true }
+    Get-CimInstance Win32_Process -Filter "Name='python.exe'" -ErrorAction SilentlyContinue | ForEach-Object {
+        if ($_.CommandLine -match 'spawn_main\(parent_pid=(\d+)') {
+            $parentId = [int]$Matches[1]
+            if (-not $alive.ContainsKey($parentId)) {
+                Write-Ok "stop orphan spawn worker PID $($_.ProcessId) (parent $parentId gone)"
+                Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+}
+
 function Assert-PortsFree([int[]]$PortsToCheck) {
     $deadline = (Get-Date).AddSeconds(10)
     do {
@@ -96,6 +113,7 @@ foreach ($p in $Ports) {
 }
 if (-not $found) { Write-Ok '端口空闲，继续。' }
 
+Stop-OrphanSpawnWorkers
 Assert-PortsFree $Ports
 
 Write-Step '[2/2] 启动 cute-tool ...'
