@@ -22,6 +22,7 @@ from .models import (
 from .paths import HomeResolver, validate_owner_id
 from .service import HomeService
 from .store import HomeStore
+from .sync_scope import is_syncable, is_syncable_dir
 
 __all__ = [
     "HomeConfig",
@@ -39,5 +40,7 @@ __all__ = [
     "HomeTooLargeError",
     "ResolvedPath",
     "is_denied_logical",
+    "is_syncable",
+    "is_syncable_dir",
     "validate_owner_id",
 ]
