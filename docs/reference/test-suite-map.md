@@ -1876,3 +1876,8 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 - `cute-tool/tests/test_home_tool_ops.py` 保护 write/edit 服务层：create/update、编码换行 BOM 保持、if-match 冲突 409 不盲重试、edit CAS 重读重应用与冲突副本、幂等重放不重复记账、home_change/home_version 记账、只读系统技能与 denylist 拒绝、glob/grep 服务形态与错误码。
 - `cute-tool/tests/test_home_tool_api.py` 保护 `/v1/home/{write,edit,glob,grep}` 契约、camelCase/snake_case 参数、409 details 与语义错误码形状。
 - `cute-tool/tests/test_file_table_op.py` 的 `HomeRegisterRootTest` 保护 `CUTE_HOME_ROOT` 进入 register 允许根且 Home 内文件登记成功。
+
+### Home Java 工具阶段 2 子段 B（2026-12-29）
+
+- `Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/adapter/port/CuteToolHomeFileClientTest.java` 保护 Home client write/edit/glob/grep 请求字段（`ifMatch`、幂等键、grep pattern 不 trim）、`structuredPatch`/`casRetried`/`attempts` 解析与 409 `details` 透传。
+- `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/WorkspaceHomeWriteEditToolTest.java` 保护 Java write/edit/glob/grep 经 Home client 执行、未读/stale write 拒绝、edit CAS 重应用收敛、`workspace_cd` 进入项目持久化与逃逸拒绝；`WorkspaceHomeReadListToolTest.java` 继续保护 read/list Home 路径与已读 version 登记。

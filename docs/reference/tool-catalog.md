@@ -50,7 +50,7 @@ superseded_by:
 
 稳定工具清单来自 `application.yml`、`application-prod.yml`、配置类和环境变量；`application-dev.yml` 本地可能存在但未跟踪，不作为稳定证据源：
 
-`agent, todo_write, task_stop, agent_list, send_message, enter_plan_mode, exit_plan_mode, ask_user_question, tool_search, tool_describe, tool_call, list_mcp_resources, list_mcp_resource_templates, read_mcp_resource, workspace_read, workspace_list, workspace_glob, workspace_grep, workspace_write, workspace_edit, code_mode, skill_view, skills_search, memory, session_search, image_ocr, get_ui_components`
+`agent, todo_write, task_stop, agent_list, send_message, enter_plan_mode, exit_plan_mode, ask_user_question, tool_search, tool_describe, tool_call, list_mcp_resources, list_mcp_resource_templates, read_mcp_resource, workspace_read, workspace_list, workspace_glob, workspace_grep, workspace_write, workspace_edit, workspace_cd, code_mode, skill_view, skills_search, memory, session_search, image_ocr, get_ui_components`
 
 ## 工具族
 
@@ -105,32 +105,34 @@ superseded_by:
 | 工具/族 | 代码入口 | 作用 |
 |---|---|---|
 | `workspace_read` | `workspace/WorkspaceReadTool.java` | 读取工作区文本（`file_path/offset/limit`，token 上限与续读提示）；图片在模型 `supportsImage=true` 时返回 `ImageBlock` 原图媒体块，不做缩放/压缩；PDF/视频本轮明确拒绝 |
-| `workspace_write` | `workspace/WorkspaceWriteTool.java` | 新建/整文件覆盖；先读后写、stale 检测、原子写、保留编码/换行、返回 `structuredPatch` |
-| `workspace_edit` | `workspace/WorkspaceEditTool.java` | 局部字符串替换；先读后编辑、8 级匹配容错、`replace_all`、原子写、返回 `structuredPatch` |
+| `workspace_write` | `workspace/WorkspaceWriteTool.java` | 新建/整文件覆盖；先读后写，Home 模式经 Home API 以已读 `version` 做 CAS，覆盖冲突 `write_file_stale` 要求重读；原子写、保留编码/换行、返回 `structuredPatch` |
+| `workspace_edit` | `workspace/WorkspaceEditTool.java` | 局部字符串替换；先读后编辑、8 级匹配容错、`replace_all`、原子写、返回 `structuredPatch`；Home 模式冲突由 Python 重读重应用，耗尽报冲突副本 |
 | `workspace_list` | `workspace/WorkspaceListTool.java` | 列目录 |
-| `workspace_glob` | `workspace/WorkspaceGlobTool.java` | glob 匹配；全量收集后按 mtime 排序、跳过 VCS/符号链接、支持 `{a,b}`、返回工作区根相对路径 |
-| `workspace_grep` | `workspace/WorkspaceGrepTool.java` | 内容搜索；打包 ripgrep 14.1.1 主引擎 + 完整 Java fallback，支持三种 `output_mode`、上下文、分页、`glob/type/multiline` |
+| `workspace_glob` | `workspace/WorkspaceGlobTool.java` | glob 匹配；全量收集后按 mtime 排序、跳过 VCS/符号链接/denylist、支持 `{a,b}`、不支持字符类 `[abc]`、返回 cwd 相对路径 |
+| `workspace_grep` | `workspace/WorkspaceGrepTool.java` | 内容搜索；`pattern` 不 trim，Home 模式 Python ripgrep + Python fallback、本地降级 Java ripgrep/fallback，支持三种 `output_mode`、上下文、分页、`glob/type/multiline` |
+| `workspace_cd` | `workspace/WorkspaceCdTool.java` | 切换当前会话 cwd（相对当前 cwd、Home 内已存在目录），持久化 `cwd_rel`，返回 `cwd/previousCwd/persisted` |
 | `code_mode` | `codemode/CodeModeTool.java` | JavaScript 编排（仅 JS；内部命令失败只记录，不改外层状态） |
 | `exec_command` | `common/shell/ExecCommandTool.java` | 启动 shell 会话；最多观察 `yield_time_ms`，未结束返回 `session_id` |
 | `write_stdin` | `common/shell/WriteStdinTool.java` | 轮询增量输出、写 stdin 或向 idle PTY 继续发命令 |
 
-### 工作区五工具入参、出参与示例（2026-12-22）
+### 工作区文件工具入参、出参与示例（2026-12-22，2026-12-29 切 Home API）
 
-五个工具统一使用严格输出 schema：成功业务字段之外的未知字段会被 schema 校验拒绝，顶层传输字段 `tool` / `ok` 允许存在但在模型可见文本中剥离。失败统一返回 `type=tool_error`、`tool`、`errorCode`、`message`、`suggestion`。旧 `path/start_line/line_count/matches/diff/patch` 不做兼容读，旧历史结果不迁移。
+工作区文件工具统一使用严格输出 schema：成功业务字段之外的未知字段会被 schema 校验拒绝，顶层传输字段 `tool` / `ok` 允许存在但在模型可见文本中剥离。失败统一返回 `type=tool_error`、`tool`、`errorCode`、`message`、`suggestion`。旧 `path/start_line/line_count/matches/diff/patch` 不做兼容读，旧历史结果不迁移。
 
 | 工具 | 必填入参 | 可选入参 | 成功出参（业务字段） | 常见错误码 |
 |---|---|---|---|---|
 | `workspace_read` | `file_path` | `offset`（`long`，>=0，默认第 1 行）、`limit`（`long`，>=1） | `text`: `type/filePath/content/numLines/startLine/totalLines/sizeBytes/bytesRead/truncated`，可选 `truncatedByTokenCap/partialViewNotice`；`image`: `type/base64/mimeType/originalSize/transformedSize/resized/compressed/compressionStrategy`，可选 `dimensions`；`file_unchanged`: `type/filePath` | `read_invalid_path`、`read_invalid_argument`、`read_file_not_found`、`read_path_is_directory`、`read_file_too_large`、`read_unsupported_encoding`、`read_unsupported_pdf`、`read_unsupported_video`、`read_output_too_many_tokens`、`read_io_error` |
 | `workspace_write` | `file_path`、`content` | — | `type`（`create/update`）、`filePath`、`content`、`structuredPatch`、`originalFile`、`userModified` | `write_invalid_path`、`write_invalid_argument`、`write_symlink_refused`、`write_content_required`、`write_path_is_directory`、`write_file_not_read`、`write_file_stale`、`write_unsupported_encoding`、`write_io_error` |
-| `workspace_edit` | `file_path`、`old_string`、`new_string` | `replace_all`（boolean，默认 `false`） | `filePath`、`oldString`、`newString`、`originalFile`、`structuredPatch`、`userModified`、`replaceAll`，可选 `matchStrategy`、`matchCandidateCount` | `edit_invalid_path`、`edit_invalid_argument`、`edit_symlink_refused`、`FILE_NOT_EXIST`、`FILE_TOO_LARGE`、`FILE_UNSUPPORTED_ENCODING`、`FILE_NOT_READ`、`STALE_FILE`、`OLD_STRING_NOT_FOUND`、`AMBIGUOUS_REPLACE`、`NOTEBOOK_FILE` |
-| `workspace_glob` | `pattern` | `path`（目录；缺省为工作区根） | `durationMs`、`numFiles`、`filenames`（相对工作区根）、`truncated` | `glob_invalid_pattern`、`glob_invalid_path`、`glob_invalid_argument`、`glob_io_error` |
+| `workspace_edit` | `file_path`、`old_string`、`new_string` | `replace_all`（boolean，默认 `false`） | `filePath`、`oldString`、`newString`、`originalFile`、`structuredPatch`、`userModified`、`replaceAll`，可选 `matchStrategy`、`matchCandidateCount`、`casRetried`、`attempts` | `edit_invalid_path`、`edit_invalid_argument`、`edit_symlink_refused`、`FILE_NOT_EXIST`、`FILE_TOO_LARGE`、`FILE_UNSUPPORTED_ENCODING`、`FILE_NOT_READ`、`STALE_FILE`、`OLD_STRING_NOT_FOUND`、`AMBIGUOUS_REPLACE`、`NOTEBOOK_FILE` |
+| `workspace_glob` | `pattern` | `path`（目录；缺省为当前 cwd） | `durationMs`、`numFiles`、`filenames`（cwd 相对）、`truncated` | `glob_invalid_pattern`、`glob_invalid_path`、`glob_invalid_argument`、`glob_io_error` |
 | `workspace_grep` | `pattern` | `path`（文件或目录）、`glob`、`output_mode`、`-B`、`-A`、`-C`、`context`、`-n`、`-i`、`-o`、`type`、`head_limit`、`offset`、`multiline` | `mode`、`durationMs`、`numFiles`、`filenames`、`content`（content/count）、`numLines`、`numMatches`、`truncated`，可选 `appliedLimit`、`appliedOffset` | `grep_invalid_pattern`、`grep_invalid_path`、`grep_invalid_argument`、`grep_permission_denied`、`grep_io_error`、`grep_timeout`、`grep_cancelled` |
 
 路径与语义补充：
 
 - `workspace_write` / `workspace_edit` 可写虚拟 `skills/<name>/...`（映射全局技能库）；工作区外宿主绝对路径与写路径 symlink 拒绝。读路径会解析真实路径，工作区内 symlink 指向根外同样拒绝。
 - `workspace_read` 超过 10MB 的显式范围读取使用流式增量解码；BOM 保留在内容中；CRLF 归一化为 LF 参与读取。
-- `workspace_grep` 的 `context`/`-C` 有效时只传 `-C` 并忽略 `-A/-B`；ripgrep 的 `glob` 支持空白/逗号拆分，Java fallback 将整个 `glob` 作为一个 pattern；entries 保持搜索引擎顺序。
+- `workspace_grep` 的 `context`/`-C` 有效时只传 `-C` 并忽略 `-A/-B`；`pattern` 不 trim；ripgrep 的 `glob` 支持空白/逗号拆分，fallback 将整个 `glob` 作为一个 pattern（已知毛病不修）；entries 保持搜索引擎顺序。
+- Home 模式下 `workspace_read/list/write/edit/glob/grep` 经 `HomeFileClient` 调 Python Home API，Java 不本地执行；无 userId、自定义根或 client 不可用时过渡本地降级，阶段 6 删除。`workspace_cd` 与 `GET/PATCH /api/agent/workspace/cwd` 是 cwd 写入入口。
 
 最小示例：
 

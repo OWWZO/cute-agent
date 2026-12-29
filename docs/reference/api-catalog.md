@@ -71,9 +71,9 @@ superseded_by:
 
 代码入口：`cute-tool/cute_tool/api/tool.py`、`cute-tool/cute_tool/model/protocal.py`、`cute-tool/cute_tool/tool/search_component/`、`cute-tool/cute_tool/tool/web_fetcher.py`。路由与时间/图片语义见 `docs/reference/websearch-provider-routing-contract.md`。
 
-### cute-tool Home 端点（共享根目录迁移阶段 1 只读 + 阶段 2 子段 A 工具语义，2026-12-29）
+### cute-tool Home 端点（共享根目录迁移阶段 1 只读 + 阶段 2 工具语义，2026-12-29）
 
-内部接口（Java `HomeFileClient` 读路径），全局 HMAC 中间件自动覆盖、无豁免；只挂 `api`/`all` 角色，`sandbox` 角色不挂。成功 `{code:200, data:{...}}`，错误 `{code, message, errorCode}`。逻辑路径为 owner + Home 相对 POSIX 路径，`path` 相对 `cwd` 解析；`skills/<name>/...` 先查用户 Home 的 skills 目录，未命中回退系统技能根且 `readonly:true`。
+内部接口（Java `HomeFileClient` 读写与搜索路径），全局 HMAC 中间件自动覆盖、无豁免；只挂 `api`/`all` 角色，`sandbox` 角色不挂。成功 `{code:200, data:{...}}`，错误 `{code, message, errorCode}`。逻辑路径为 owner + Home 相对 POSIX 路径，`path` 相对 `cwd` 解析；`skills/<name>/...` 先查用户 Home 的 skills 目录，未命中回退系统技能根且 `readonly:true`。
 
 | HTTP 入口 | 请求字段 | 响应字段 | 说明 |
 |---|---|---|---|
@@ -81,20 +81,20 @@ superseded_by:
 | POST /v1/home/list | `ownerId`、`path`、`cwd?`、`cursor?`、`limit`（默认 200） | `entries[]`、`nextCursor`、`homeVersion` | 目录优先、名称序，游标分页 |
 | POST /v1/home/tree | `ownerId`、`path`、`cwd?`、`maxDepth?`、`maxEntries`（默认 5000）、`knownVersion?` | `entries[]`（扁平、带 `depth`）、`truncated`、`homeVersion` + `ETag` 头 | `knownVersion` 与当前 `homeVersion` 相等回 304 + ETag |
 | POST /v1/home/read | `ownerId`、`path`、`cwd?`、`offset`、`limitBytes`（默认 1MiB、上限 16MiB）、`offsetLine?`/`limitLines?` | `content` 或 `contentBase64`、`encoding`、`truncated`、`nextOffset`/`nextOffsetLine`、`totalLines?` | 字节切片或 1 起行切片；UTF-8 解码失败回 base64 |
-| POST /v1/home/write | `ownerId`、`path`、`cwd?`、`content`、`ifMatch?`、`idempotencyKey?`、`sessionId?` | `type`（create/update）、`filePath`、`content`、`structuredPatch`、`originalFile`、`version`、`hash`、`homeVersion`、`encoding`、`lineEndings`、`hasBom` | 阶段 2 子段 A：原子写、编码/换行/BOM 保持（解码剥 BOM、写回按原文件保持）、symlink 拒绝；落盘同机记账推进 `homeVersion`。Java 工具子段 B 才切过来 |
+| POST /v1/home/write | `ownerId`、`path`、`cwd?`、`content`、`ifMatch?`、`idempotencyKey?`、`sessionId?` | `type`（create/update）、`filePath`、`content`、`structuredPatch`、`originalFile`、`version`、`hash`、`homeVersion`、`encoding`、`lineEndings`、`hasBom` | 阶段 2 子段 A：原子写、编码/换行/BOM 保持（解码剥 BOM、写回按原文件保持）、symlink 拒绝；落盘同机记账推进 `homeVersion`；Java `workspace_write` 已切此端点，覆盖冲突映射 `write_file_stale` 并要求重读 |
 | POST /v1/home/edit | `ownerId`、`path`、`cwd?`、`oldString`、`newString`、`replaceAll?`、`ifMatch?`、`idempotencyKey?`、`sessionId?` | `filePath`、`oldString`、`newString`、`originalFile`、`structuredPatch`、`replaceAll`、`matchStrategy`、`version`、`hash`、`homeVersion`、`attempts`、`casRetried` | 8 级匹配 + 引号保持 + 删除连尾随换行；`oldString:""` 创建/空白替换；.ipynb 拒绝、1GB 上限 |
 | POST /v1/home/glob | `ownerId`、`pattern`、`path?`、`cwd?`、`maxResults?`（默认 100） | `durationMs`、`numFiles`、`filenames`（Home 逻辑路径）、`truncated`、`homeVersion` | 手写 glob 翻译（`**/` 零层、`*`/`?` 不跨 `/`、`{a,b}` 字面 alternation、无 `/` 按文件名全深度）；**不支持字符类 `[abc]`**（字面匹配，工具描述已写明）；跳 VCS/symlink/denylist，mtime 倒序 |
 | POST /v1/home/grep | `ownerId`、`pattern`、`path?`、`cwd?`、`glob?`、`outputMode`、`beforeContext`/`afterContext`/`context`（或 `-B`/`-A`/`-C`）、`showLineNumbers`、`onlyMatching`、`ignoreCase`、`type`、`headLimit`（默认 250，0 不限）、`offset`、`multiline`、`timeoutMs` | `mode`、`durationMs`、`numFiles`、`filenames`、`content`、`entries[]`、`numMatches`、`truncated`、`appliedLimit?`/`appliedOffset?`、`engine`、`homeVersion` | ripgrep 二进制主引擎（`CUTE_RG_PATH` 或 PATH `rg`）+ Python fallback；**pattern 不 trim**；三种 output_mode、上下文、分页、multiline |
 
 write/edit 并发口径（CAS，迁移计划 5.13）：`ifMatch` 为空不校验、0 要求文件不存在、正整数要求等于 `home_file.version`。edit 版本冲突在 Python 侧重读最新内容重新应用匹配（最多 3 次退避，`casRetried:true`），3 次仍被外部写入者抢改则生成 `<name>.conflict-<时间>` 副本并回 409（`details.conflictPath`）；write 覆盖冲突不盲重试，直接 409 `HOME_VERSION_CONFLICT`（`details` 带 `currentVersion`/`currentHash`）让 Agent 重读。`idempotencyKey` 同 owner 内重放返回首次结果（`idempotentReplay:true`）、不重复落盘/记账，同 key 不同 op/path 回 409 `HOME_IDEMPOTENCY_CONFLICT`。工具语义错误码原样保留 Java 工具码（`OLD_STRING_NOT_FOUND`、`AMBIGUOUS_REPLACE`、`FILE_NOT_EXIST`、`write_symlink_refused`、`grep_invalid_pattern` 等），错误响应可带 `details`。系统技能只读路径写回 403 `HOME_READONLY`。grep 双引擎已知分歧固化：fallback 不尊重 .gitignore、fallback glob 逗号不拆、fallback 正则为 Python `re`（rg 不支持 lookahead 且报错不降级）；structuredPatch 用 difflib，重复行多时 hunk 切分可能与 java-diff-utils 不逐字一致。
 
-错误码：`HOME_PATH_INVALID` 400（owner 非法、绝对/盘符/UNC/`~`/NUL/`..` 逃逸、symlink 逃逸、密钥类 denylist 命中）、`HOME_NOT_FOUND` 404、`HOME_NOT_DIR`/`HOME_IS_DIR` 400、`HOME_TOO_LARGE` 413（`limitBytes` 超 16MiB）。密钥类 denylist（迁移计划第 4 节黑名单的密钥类，清单在 `cute-tool/cute_tool/home/denylist.py`：`.env*`、`*.pem`、`*.key`、`credentials*`、`*secret*`、`id_rsa*`/`id_ed25519*`/`id_ecdsa*`/`id_dsa*`、`.netrc`/`_netrc`、`.git-credentials` 与 `.ssh`/`.aws`/`.gnupg` 目录）：按逻辑路径逐段大小写不敏感匹配、任一段命中整条拒绝，symlink 真实目标命中同样拒绝；各端点目标本身命中回 `HOME_PATH_INVALID` 400（与路径非法同码，Java 侧转 `WorkspaceAccessException`），list/tree 子项与 glob/grep 结果命中直接隐藏/排除（不展示、不占分页/截断计数）。索引与变更日志三表 `home_file`/`home_change`/`home_replica` 在 Python 侧 SQLite，`homeVersion` 为该 owner 最新 change `seq`，文件 `version` 为写入它的 `seq`。代码入口：`cute-tool/cute_tool/api/home.py`、`cute-tool/cute_tool/home/`。
+错误码：`HOME_PATH_INVALID` 400（owner 非法、绝对/盘符/UNC/`~`/NUL/`..` 逃逸、symlink 逃逸、密钥类 denylist 命中）、`HOME_NOT_FOUND` 404、`HOME_NOT_DIR`/`HOME_IS_DIR` 400、`HOME_TOO_LARGE` 413（`limitBytes` 超 16MiB）。密钥类 denylist（迁移计划第 4 节黑名单的密钥类，清单在 `cute-tool/cute_tool/home/denylist.py`：`.env*`、`*.pem`、`*.key`、`credentials*`、`*secret*`、`id_rsa*`/`id_ed25519*`/`id_ecdsa*`/`id_dsa*`、`.netrc`/`_netrc`、`.git-credentials` 与 `.ssh`/`.aws`/`.gnupg` 目录）：按逻辑路径逐段大小写不敏感匹配、任一段命中整条拒绝，symlink 真实目标命中同样拒绝；各端点目标本身命中回 `HOME_PATH_INVALID` 400（与路径非法同码，Java 侧转 `WorkspaceAccessException`），list/tree 子项与 glob/grep 结果命中直接隐藏/排除（不展示、不占分页/截断计数）。索引与变更日志三表 `home_file`/`home_change`/`home_replica` 在 Python 侧 SQLite，`homeVersion` 为该 owner 最新 change `seq`，文件 `version` 为写入它的 `seq`；write/edit 记账已成为 `homeVersion` 生产者。当前 Java `workspace_list` 仍传 `knownVersion=null`、前端尚无 `knownVersion` / `homeVersion` 缓存消费方，不存在错误缓存依赖；面板缓存消费留阶段 2 子段 C。代码入口：`cute-tool/cute_tool/api/home.py`、`cute-tool/cute_tool/home/`。
 
 ## 工作区下载与分页补充
 
 | 代码入口 | 职责 | 主文档 |
 |---|---|---|
-| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceController.java` | /api/agent/workspace/{sessionId}/archive、/api/agent/workspace/files/tree、/api/agent/workspace/files/stat、/api/agent/workspace/{sessionId}/content | `docs/reference/workspace-archive-api.md`、`docs/architecture/session-preview-contract.md` |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceController.java` | /api/agent/workspace/{sessionId}/archive、/api/agent/workspace/files/tree、/api/agent/workspace/files/stat、/api/agent/workspace/{sessionId}/content、/api/agent/workspace/cwd | `docs/reference/workspace-archive-api.md`、`docs/architecture/session-preview-contract.md` |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceWatchController.java` | /api/agent/workspace/watch、/api/agent/workspace/watch/{watchId} | `docs/architecture/workspace-and-artifacts.md`、`docs/reference/event-catalog.md` |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationHistoryController.java` | 会话列表、详情、偏好与 bootstrap | `docs/reference/history-pagination-cursor-contract.md`、`docs/reference/session-preferences-contract.md`、`docs/architecture/session-bootstrap-recovery-contract.md` |
 
@@ -149,6 +149,11 @@ GET /api/agent/workspace/files/tree 与 GET /api/agent/workspace/files/stat
 `rev` 不写回 catalog，只用于本次渲染绕过旧缓存。
 
 详细契约见 `docs/reference/workspace-archive-api.md`。
+
+### 会话 cwd
+
+- `GET /api/agent/workspace/cwd?sessionId=...` 返回当前会话 Home 相对 cwd（`{sessionId,cwd}`），默认 `workspace`。
+- `PATCH /api/agent/workspace/cwd?sessionId=...&cwd=workspace/projects/demo` 手动切换/进入项目：`cwd` 必须是 Home 相对逻辑路径、规范化后为已存在目录，校验会话归属后持久化到 `dialogue_session.cwd_rel` 并返回 `{sessionId,cwd}`；非法路径、非目录或无权限返回 `UN_ERROR` 与消息。前端切换 UI 留阶段 2 子段 C，Agent 运行中切换用 `workspace_cd` 工具。
 
 ### 工作区目录监听
 
