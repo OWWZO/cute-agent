@@ -202,6 +202,17 @@ public class ExecutionLedgerReadRepository implements IExecutionLedgerReadReposi
     }
 
     @Override
+    public String querySessionCwdRel(String sessionId) {
+        try {
+            return dialogueSessionLedgerDao.querySessionCwdRel(sessionId);
+        } catch (RuntimeException e) {
+            // cwd_rel 迁移未执行时专用查询单独失败：回退默认 cwd，不拖垮会话主查询。
+            log.warn("query session cwd_rel failed, fallback to default cwd, sessionId={}", sessionId, e);
+            return null;
+        }
+    }
+
+    @Override
     public DialogueSession querySessionOwnership(String sessionId) {
         return dialogueSessionLedgerDao.querySessionOwnership(sessionId);
     }

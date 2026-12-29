@@ -122,6 +122,7 @@ public class AgentToolCollectionFactory {
 
     private SkillViewLoadStateStore skillViewLoadStateStore;
 
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setSkillViewLoadStateStore(SkillViewLoadStateStore skillViewLoadStateStore) {
         this.skillViewLoadStateStore = skillViewLoadStateStore;
@@ -539,10 +540,12 @@ public class AgentToolCollectionFactory {
             return;
         }
         try {
-            // 沿 parent_session_id 上溯到根：子会话因此与父共享工作区。
-            // 主会话上溯返回自己，行为与改造前一致；模式 1 已在上面 return。
+            // 阶段1：有 userId 时为用户 Home 根（所有会话共享）；无 userId 靠血缘
+            // 查 owner，查不到降级旧会话根。模式 1 已继承父 root 并在上面 return。
             agentContext.setWorkspaceRoot(
-                    workspaceService.resolveSessionWorkspaceRoot(agentContext.getSessionId()).toString());
+                    workspaceService.resolveSessionHomeRoot(
+                            agentContext.getSessionId(), agentContext.getUserId()).toString());
+            agentContext.setCwd(workspaceService.resolveSessionCwd(agentContext.getSessionId()));
         } catch (Exception e) {
             log.warn("{} ensure workspace root failed", agentContext.getRequestId(), e);
         }

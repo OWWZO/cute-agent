@@ -46,6 +46,24 @@ public final class WorkspacePaths {
                 .resolve(sanitizePathSegment(sessionId)).normalize();
     }
 
+    /** 会话 cwd 默认值：相对用户 Home 的逻辑 POSIX 路径。 */
+    public static final String DEFAULT_CWD = "workspace";
+
+    /**
+     * 所有用户 Home 的默认父目录，与 Python cute-tool {@code CUTE_HOME_ROOT}
+     * 默认值一致（{@code <cute-tool>/home-data}，单个用户 Home 为
+     * {@code <root>/<owner>/home}）。过渡期 Java 靠物理路径与 Python 共存
+     * 同一 Home；阶段3写路径切换后删除物理路径依赖。
+     */
+    public static Path defaultHomeDataRoot() {
+        return resolveRepoRoot().resolve(CUTE_TOOL).resolve("home-data").normalize();
+    }
+
+    /** 单个用户 Home 物理根（过渡期）；owner 合法性由调用方先校验。 */
+    public static Path homeRootForOwner(Path homeDataRoot, String ownerId) {
+        return homeDataRoot.resolve(ownerId).resolve("home").normalize();
+    }
+
     /** 单个路径段的安全化：空值回退 anonymous，去掉 Windows 非法字符。 */
     public static String sanitizePathSegment(String value) {
         String safe = (value == null || value.isBlank()) ? "anonymous" : value;
@@ -66,6 +84,8 @@ public final class WorkspacePaths {
     /**
      * 从共享工作区路径反推文件作用域。父子共享 skilloutput/{rootSession}/，
      * 子会话上下文缺 rootSessionId 时仍可按实际工作区找到同一 scope。
+     * 阶段1起 workspaceRoot 为用户 Home（{@code home-data/<owner>/home[/...]}）时
+     * 派生 {@code home-<owner>}；显式 rootSessionId 仍优先（见 AgentContext.fileScopeId）。
      */
     public static String fileScopeIdFromWorkspaceRoot(String workspaceRoot) {
         if (workspaceRoot == null || workspaceRoot.isBlank()) {
@@ -73,8 +93,14 @@ public final class WorkspacePaths {
         }
         Path root = Path.of(workspaceRoot.trim()).toAbsolutePath().normalize();
         for (int index = 0; index < root.getNameCount() - 1; index++) {
-            if ("skilloutput".equalsIgnoreCase(root.getName(index).toString())) {
+            String segment = root.getName(index).toString();
+            if ("skilloutput".equalsIgnoreCase(segment)) {
                 return root.getName(index + 1).toString();
+            }
+            if ("home-data".equalsIgnoreCase(segment)
+                    && index + 2 < root.getNameCount()
+                    && "home".equalsIgnoreCase(root.getName(index + 2).toString())) {
+                return "home-" + root.getName(index + 1).toString();
             }
         }
         return null;

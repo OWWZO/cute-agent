@@ -152,9 +152,12 @@ autobots:
       smart-extract: false
     workspace:
       enabled: true
-      # 会话 cwd：固定 monorepo 内 cute-tool/skilloutput/{sessionId}
+      # 旧会话根模板（无 userId 时降级用）：固定 monorepo 内 cute-tool/skilloutput/{sessionId}
       # 勿写 ${user.dir}：Spring 会在加载时展开成错误的启动 cwd
       root-template: "{repoRoot}/cute-tool/skilloutput/{sessionId}"
+      # 所有用户 Home 的父目录（单个用户 Home = <home-root>/<userId>/home），
+      # 与 Python cute-tool 的 CUTE_HOME_ROOT 同义、默认一致；会话 cwd 指针存 dialogue_session.cwd_rel
+      home-root: "{repoRoot}/cute-tool/home-data"
       max-list-entries: 200
     skill:
       enabled: true

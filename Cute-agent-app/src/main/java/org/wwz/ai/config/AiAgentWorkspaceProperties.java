@@ -22,4 +22,10 @@ public class AiAgentWorkspaceProperties {
     private String rootTemplate = "{repoRoot}/cute-tool/skilloutput/{sessionId}";
 
     private int maxListEntries = 200;
+
+    /**
+     * 所有用户 Home 的父目录，与 Python {@code CUTE_HOME_ROOT} 同义，
+     * 默认 {@code {repoRoot}/cute-tool/home-data}（与 Python 默认一致）。
+     */
+    private String homeRoot = "{repoRoot}/cute-tool/home-data";
 }

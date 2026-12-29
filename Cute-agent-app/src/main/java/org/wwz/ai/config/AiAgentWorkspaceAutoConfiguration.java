@@ -22,6 +22,7 @@ public class AiAgentWorkspaceAutoConfiguration {
                 .enabled(properties.isEnabled())
                 .rootTemplate(properties.getRootTemplate())
                 .maxListEntries(properties.getMaxListEntries())
+                .homeRoot(properties.getHomeRoot())
                 .build();
     }
 }

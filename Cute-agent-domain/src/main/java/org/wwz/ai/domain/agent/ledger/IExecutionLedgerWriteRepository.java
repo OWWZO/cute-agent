@@ -91,6 +91,11 @@ public interface IExecutionLedgerWriteRepository {
         throw new UnsupportedOperationException("updateSessionPinnedAt");
     }
 
+    /** 更新会话 cwd 指针（相对 Home 的逻辑 POSIX 路径）。返回受影响行数。 */
+    default int updateSessionCwdRel(String sessionId, String cwdRel) {
+        throw new UnsupportedOperationException("updateSessionCwdRel");
+    }
+
     /** 软删除会话（deleted=1）。返回受影响行数；已删/不存在为 0。 */
     default int softDeleteSession(String sessionId) {
         throw new UnsupportedOperationException("softDeleteSession");

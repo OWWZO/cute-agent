@@ -149,7 +149,8 @@ public class PrepareAgentContextAssembly {
                 .dateInfo(DateUtil.CurrentDateInfo())
                 .workspaceRoot(StringUtils.isNotBlank(request.getWorkspaceRoot())
                         ? Path.of(request.getWorkspaceRoot()).toAbsolutePath().normalize().toString()
-                        : resolveWorkspaceRoot(request.getSessionId()))
+                        : resolveWorkspaceRoot(request.getSessionId(), request.getUserId()))
+                .cwd(resolveSessionCwd(request.getSessionId()))
                 .supportsImage(resolveSupportsImage(request.getModel()))
                 .basePrompt(request.getBasePrompt())
                 .workingMemoryMessages(request.getWorkingMemoryMessages())
@@ -492,17 +493,29 @@ public class PrepareAgentContextAssembly {
         }
     }
 
-    private String resolveWorkspaceRoot(String sessionId) {
+    private String resolveWorkspaceRoot(String sessionId, String userId) {
         if (workspaceService == null || !workspaceService.isEnabled()) {
             return null;
         }
         try {
-            // 子 Agent 直聊时没有父 context 可继承，必须沿 parent_session_id 上溯，
-            // 否则装配阶段会先把 root 填成子会话自己的新目录，工具层再也不会触发血缘解析。
-            return workspaceService.resolveSessionWorkspaceRoot(sessionId).toString();
+            // 阶段1：有 userId 时为用户 Home 根（所有会话共享）；子 Agent 直聊
+            // 没有父 context 可继承时，靠血缘查 owner/cwd 回来。
+            return workspaceService.resolveSessionHomeRoot(sessionId, userId).toString();
         } catch (Exception e) {
             log.warn("resolve workspace root failed, sessionId={}", sessionId, e);
             return null;
+        }
+    }
+
+    private String resolveSessionCwd(String sessionId) {
+        if (workspaceService == null || !workspaceService.isEnabled()) {
+            return org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePaths.DEFAULT_CWD;
+        }
+        try {
+            return workspaceService.resolveSessionCwd(sessionId);
+        } catch (Exception e) {
+            log.warn("resolve session cwd failed, sessionId={}", sessionId, e);
+            return org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePaths.DEFAULT_CWD;
         }
     }
 }

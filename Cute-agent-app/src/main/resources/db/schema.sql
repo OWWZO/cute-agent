@@ -312,6 +312,7 @@ CREATE TABLE IF NOT EXISTS ai_agent_dialogue_session (
     started_at         DATETIME(3)    NULL COMMENT '首轮开始时间',
     last_active_at     DATETIME(3)    NULL COMMENT '最近活跃时间',
     pinned_at          DATETIME(3)    NULL COMMENT '用户置顶时间；NULL=未置顶，列表置顶段按此倒序',
+    cwd_rel            VARCHAR(512)   NULL COMMENT '会话当前目录指针：相对用户Home的逻辑POSIX路径；NULL=默认workspace，子会话继承父/root',
     model              VARCHAR(128)   NULL COMMENT '会话级模型标识；NULL=未显式选择',
     thinking           TINYINT(1)     NULL COMMENT '是否开启深度思考；NULL=未显式选择',
     thinking_effort    VARCHAR(32)    NULL COMMENT '思考强度（low/medium/high）；NULL=默认',

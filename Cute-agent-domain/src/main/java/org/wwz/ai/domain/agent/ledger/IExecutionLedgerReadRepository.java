@@ -147,6 +147,15 @@ public interface IExecutionLedgerReadRepository {
     DialogueSession querySessionEntity(String sessionId);
 
     /**
+     * 专用容错查询会话 cwd_rel（相对 Home 的逻辑 POSIX 路径）。
+     * 迁移未执行或查询失败时返回 {@code null}，调用方回退默认 cwd；
+     * 不得让此列拖垮会话主查询。
+     */
+    default String querySessionCwdRel(String sessionId) {
+        return null;
+    }
+
+    /**
      * 只读取归属判定所需的最小列：{@code id / sessionId / userId / bindingId / sessionKind / deleted}。
      * <p>其余字段为 {@code null}，调用方不得依赖；仅用于授权校验等不需要完整实体的场景。</p>
      */

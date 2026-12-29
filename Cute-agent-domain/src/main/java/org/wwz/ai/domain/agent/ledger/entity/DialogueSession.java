@@ -114,6 +114,14 @@ public class DialogueSession {
     private LocalDateTime pinnedAt;
 
     /**
+     * 会话当前目录指针：相对用户 Home 的逻辑 POSIX 路径（如 {@code workspace}、
+     * {@code workspace/projects/demo}）；{@code null} 表示未设置，装配时默认
+     * {@code workspace}，子会话继承父/root 会话。只由专用 update 写入，upsert 不覆盖；
+     * 主查询不读此列（迁移未执行时不拖垮会话查询），经专用容错查询填充。
+     */
+    private String cwdRel;
+
+    /**
      * 会话级模型标识；{@code null} 表示用户从未显式选择过。
      * <p>子会话在父 Agent 结束、内存上下文被回收后，靠这一列重建自己的运行时选择。</p>
      */

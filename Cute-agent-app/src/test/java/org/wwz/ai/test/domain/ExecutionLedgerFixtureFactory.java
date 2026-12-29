@@ -1189,6 +1189,33 @@ public final class ExecutionLedgerFixtureFactory {
         }
 
         @Override
+        public String querySessionCwdRel(String sessionId) {
+            DialogueSession session = store.sessions.values().stream()
+                    .filter(item -> item.getDeleted() == 0
+                            && sessionId != null
+                            && sessionId.equals(item.getSessionId()))
+                    .findFirst()
+                    .orElse(null);
+            return session == null ? null : session.getCwdRel();
+        }
+
+        @Override
+        public int updateSessionCwdRel(String sessionId, String cwdRel) {
+            DialogueSession session = store.sessions.values().stream()
+                    .filter(item -> item.getDeleted() == 0
+                            && sessionId != null
+                            && sessionId.equals(item.getSessionId()))
+                    .findFirst()
+                    .orElse(null);
+            if (session == null) {
+                return 0;
+            }
+            session.setCwdRel(cwdRel);
+            session.setUpdateTime(LocalDateTime.now());
+            return 1;
+        }
+
+        @Override
         public int softDeleteSession(String sessionId) {
             DialogueSession session = store.sessions.values().stream()
                     .filter(item -> item.getDeleted() == 0

@@ -132,6 +132,16 @@ public interface IDialogueSessionLedgerDao {
     int updateSessionPinnedAt(@Param("sessionId") String sessionId,
                               @Param("pinnedAt") LocalDateTime pinnedAt);
 
+    /**
+     * 专用查询会话 cwd_rel。刻意不进主查询列清单：迁移未执行时此查询单独失败，
+     * 调用方容错回退默认 cwd，会话主查询不受影响。
+     */
+    String querySessionCwdRel(@Param("sessionId") String sessionId);
+
+    /** 更新会话 cwd 指针（相对 Home 的逻辑 POSIX 路径）；不进 upsert。 */
+    int updateSessionCwdRel(@Param("sessionId") String sessionId,
+                            @Param("cwdRel") String cwdRel);
+
     /** 用户删除会话：软删（deleted=1）。 */
     int softDeleteSession(@Param("sessionId") String sessionId);
 

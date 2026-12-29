@@ -30,7 +30,7 @@
         <result column="started_at" property="startedAt"/>
         <result column="last_active_at" property="lastActiveAt"/>
         <result column="pinned_at" property="pinnedAt"/>
-        <result column="pinned_at" property="pinnedAt"/>
+        <result column="cwd_rel" property="cwdRel"/>
         <result column="model" property="model"/>
         <result column="thinking" property="thinking"/>
         <result column="thinking_effort" property="thinkingEffort"/>
@@ -560,6 +560,26 @@
     <update id="updateSessionPinnedAt">
         UPDATE ai_agent_dialogue_session
         SET pinned_at = #{pinnedAt},
+            update_time = NOW()
+        WHERE session_id = #{sessionId}
+          AND deleted = 0
+    </update>
+
+    <!-- cwd_rel 专用查询：刻意不进 dialogueSessionColumns 主列清单。
+         迁移 20261229_session_cwd_rel 未执行时只有此查询失败，仓储层容错回退默认 cwd，
+         会话主查询不被拖垮。部署顺序仍应先执行迁移再发新代码。 -->
+    <select id="querySessionCwdRel" resultType="java.lang.String">
+        SELECT cwd_rel
+        FROM ai_agent_dialogue_session
+        WHERE session_id = #{sessionId}
+          AND deleted = 0
+        LIMIT 1
+    </select>
+
+    <!-- 更新会话 cwd 指针；不动 last_active_at。不进 upsert，避免整行覆盖清空。 -->
+    <update id="updateSessionCwdRel">
+        UPDATE ai_agent_dialogue_session
+        SET cwd_rel = #{cwdRel},
             update_time = NOW()
         WHERE session_id = #{sessionId}
           AND deleted = 0

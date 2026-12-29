@@ -116,6 +116,11 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
     }
 
     @Override
+    public int updateSessionCwdRel(String sessionId, String cwdRel) {
+        return dialogueSessionLedgerDao.updateSessionCwdRel(sessionId, cwdRel);
+    }
+
+    @Override
     public int softDeleteSession(String sessionId) {
         return dialogueSessionLedgerDao.softDeleteSession(sessionId);
     }

@@ -165,9 +165,18 @@ public class AgentContext {
     ToolCollection subAgentToolCollection;
 
     /**
-     * 会话工作区根目录（cwd 模式，供 workspace_* 工具使用）。
+     * 会话工作区根目录（供 workspace_* 工具使用）。阶段1起有 userId 时为用户
+     * Home 物理根（过渡期与 Python 同机共享同一目录，阶段3写路径切换后
+     * 不再依赖物理路径）；无 userId 时降级旧会话根。
      */
     String workspaceRoot;
+
+    /**
+     * 会话当前目录指针：相对用户 Home 的逻辑 POSIX 路径，默认 {@code workspace}。
+     * workspace_* 工具的相对路径以此为基准；子 Agent / 并行 fork 继承父 cwd。
+     */
+    @Builder.Default
+    String cwd = "workspace";
 
     /**
      * 当前模型是否支持图片输入；来自模型配置表，默认保守为 false。
@@ -531,9 +540,19 @@ public class AgentContext {
         this.ltmOwner = ltmOwner;
     }
 
-    /** 工具装配期懒解析工作区根（resolveAndEnsureRoot 依赖 sessionId）。 */
+    /** 工具装配期懒解析工作区根（依赖 sessionId / userId）。 */
     public void setWorkspaceRoot(String workspaceRoot) {
         this.workspaceRoot = workspaceRoot;
+    }
+
+    /** 会话 cwd（逻辑 POSIX 相对 Home）；空白一律回退默认 {@code workspace}。 */
+    public String getCwd() {
+        return StringUtils.defaultIfBlank(cwd, "workspace");
+    }
+
+    /** Prepare 从会话 cwd_rel 填充；空白回退默认 {@code workspace}。 */
+    public void setCwd(String cwd) {
+        this.cwd = StringUtils.defaultIfBlank(cwd, "workspace");
     }
 
     /** Prepare 在附件物化后写入模型可见 query（无附件时等于用户 query）。 */
@@ -1060,6 +1079,7 @@ public class AgentContext {
                 .runtimeDependencies(runtimeDependencies)
                 .dateInfo(dateInfo)
                 .workspaceRoot(workspaceRoot)
+                .cwd(getCwd())
                 .supportsImage(supportsImage)
                 // 工具池与模型开关是 think/tool 循环的运行前提：fork 若不继承，
                 // 子任务会拿到 null toolCollection，或用默认模型配置调用 LLM。

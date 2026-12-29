@@ -129,6 +129,7 @@ public final class SubAgentContextFactory {
                 .toolAccessPolicy(parent.getToolAccessPolicy())
                 .planModeState(PlanModeState.builder().build())
                 .workspaceRoot(parent.getWorkspaceRoot())
+                .cwd(parent.getCwd())
                 .supportsImage(parent.isSupportsImage())
                 // 子 Agent 必须自己读取文件，不能复用主 Agent 的 unchanged 判定。
                 .workspaceReadStateByPath(new ConcurrentHashMap<>())
