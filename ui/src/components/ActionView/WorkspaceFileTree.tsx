@@ -41,6 +41,9 @@ type WorkspaceFileTreeProps = {
   expandedPaths?: ReadonlySet<string>;
   onToggleDirectory?: (path: string, expanded: boolean) => void;
   onRetryDirectory?: (path: string) => void;
+  /** 当前会话 cwd（homePath）；目录行双击进入并切换 cwd。 */
+  cwdPath?: string;
+  onEnterDirectory?: (path: string) => void;
   truncated?: boolean;
   total?: number;
   /** role="tree" 的无障碍标签。 */
@@ -144,6 +147,7 @@ function TreeNodeRow({
   depth,
   tooltipLabel,
   onClick,
+  onDoubleClick,
   leading,
   name,
   trailing,
@@ -155,6 +159,7 @@ function TreeNodeRow({
   depth: number;
   tooltipLabel: string;
   onClick: () => void;
+  onDoubleClick?: () => void;
   leading: ReactNode;
   name: string;
   trailing: ReactNode;
@@ -178,6 +183,7 @@ function TreeNodeRow({
         tabIndex={focusedPath === treePath ? 0 : -1}
         onFocus={() => setFocusedPath(treePath)}
         onClick={onClick}
+        onDoubleClick={onDoubleClick}
         className={treeRowClass(active)}
         style={{ marginLeft: depth * 22 }}
       >
@@ -201,6 +207,8 @@ const TreeNode = memo(function TreeNode({
   expandedPaths,
   onToggleDirectory,
   onRetryDirectory,
+  cwdPath,
+  onEnterDirectory,
 }: {
   node: WorkspaceTreeNode;
   selectedFileKey?: string;
@@ -211,6 +219,8 @@ const TreeNode = memo(function TreeNode({
   expandedPaths?: ReadonlySet<string>;
   onToggleDirectory?: (path: string, expanded: boolean) => void;
   onRetryDirectory?: (path: string) => void;
+  cwdPath?: string;
+  onEnterDirectory?: (path: string) => void;
 }) {
   const [expanded, setExpanded] = useState(
     autoExpandRootDirectories && depth === 0
@@ -232,7 +242,16 @@ const TreeNode = memo(function TreeNode({
           treePath={node.path}
           treeKind="dir"
           expanded={isExpanded}
-          tooltipLabel={sizeLabel ? `${node.name} · ${sizeLabel}` : node.name}
+          tooltipLabel={
+            onEnterDirectory
+              ? `${node.path} · 双击设为工作目录`
+              : sizeLabel
+                ? `${node.name} · ${sizeLabel}`
+                : node.name
+          }
+          onDoubleClick={
+            onEnterDirectory ? () => onEnterDirectory(node.path) : undefined
+          }
           onClick={() => {
             const nextExpanded = !isExpanded;
             if (!expandedPaths) {
@@ -244,6 +263,11 @@ const TreeNode = memo(function TreeNode({
           name={node.name}
           trailing={
             <>
+              {cwdPath === node.path ? (
+                <span className="shrink-0 rounded-full bg-surface-sunken px-1.5 py-0.5 text-ui-sm text-foreground-subtle">
+                  cwd
+                </span>
+              ) : null}
               {sizeLabel ? (
                 <span className="shrink-0 text-ui-sm tabular-nums text-foreground-subtle">
                   {sizeLabel}
@@ -271,6 +295,8 @@ const TreeNode = memo(function TreeNode({
                 expandedPaths={expandedPaths}
                 onToggleDirectory={onToggleDirectory}
                 onRetryDirectory={onRetryDirectory}
+                cwdPath={cwdPath}
+                onEnterDirectory={onEnterDirectory}
               />
             ))}
             {directoryState?.status === "loading" ? (
@@ -352,6 +378,8 @@ const WorkspaceFileTree = memo(function WorkspaceFileTree(
     expandedPaths,
     onToggleDirectory,
     onRetryDirectory,
+    cwdPath,
+    onEnterDirectory,
     truncated = false,
     total,
     ariaLabel = "文件",
@@ -472,6 +500,8 @@ const WorkspaceFileTree = memo(function WorkspaceFileTree(
           expandedPaths={expandedPaths}
           onToggleDirectory={onToggleDirectory}
           onRetryDirectory={onRetryDirectory}
+          cwdPath={cwdPath}
+          onEnterDirectory={onEnterDirectory}
         />
       ))}
       <TreeMoreButton

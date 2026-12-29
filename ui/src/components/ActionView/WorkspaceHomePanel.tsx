@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
 import { FolderTree } from "lucide-react";
 
@@ -8,6 +8,7 @@ import {
   buildWorkspaceTree,
   type WorkspaceFileItem,
 } from "./workspaceFiles";
+import { agentWorkspaceApi } from "@/services/agentWorkspace";
 
 type WorkspaceHomePanelProps = {
   /** 旧入口/单测兜底：没有 sessionId 时仍可用现成文件列表建树。 */
@@ -38,6 +39,55 @@ const WorkspaceHomePanel = memo(function WorkspaceHomePanel({
     // 只认 nonce：同目录重复下钻也要重新展开（用户可能手动收起过）。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusPath?.nonce, sessionId]);
+  // 会话 cwd（homePath）：面包屑展示 + 点击祖先段切换，目录双击进入。
+  const [cwd, setCwd] = useState("");
+  const [cwdError, setCwdError] = useState("");
+  useEffect(() => {
+    if (!sessionId || !active) {
+      return;
+    }
+    let cancelled = false;
+    void agentWorkspaceApi
+      .getCwd(sessionId)
+      .then((result) => {
+        if (!cancelled && result?.cwd) {
+          setCwd(result.cwd);
+        }
+      })
+      .catch(() => {
+        // cwd 读取失败不阻断文件树，面包屑不展示即可。
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId, active]);
+  const enterDirectory = useCallback(
+    (path: string) => {
+      if (!sessionId || !path || path === cwd) {
+        return;
+      }
+      setCwdError("");
+      void agentWorkspaceApi
+        .changeCwd(sessionId, path)
+        .then((result) => {
+          if (result?.cwd) {
+            setCwd(result.cwd);
+            browser.revealDirectory(result.cwd);
+          }
+        })
+        .catch((cause: unknown) => {
+          setCwdError(
+            cause instanceof Error && cause.message
+              ? cause.message
+              : "切换工作目录失败"
+          );
+        });
+    },
+    // browser 引用每渲染新建，只依赖 sessionId/cwd 与 revealDirectory 身份。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sessionId, cwd]
+  );
+  const cwdSegments = cwd ? cwd.split("/").filter(Boolean) : [];
   const useDirectoryBrowser = Boolean(sessionId);
   const tree = useDirectoryBrowser ? browser.nodes : fallbackTree;
   const hasItems = tree.length > 0;
@@ -69,6 +119,40 @@ const WorkspaceHomePanel = memo(function WorkspaceHomePanel({
               {headerCount}
             </span>
           </div>
+          {useDirectoryBrowser && cwdSegments.length ? (
+            <div
+              className="mb-1 flex min-w-0 items-center gap-0.5 px-2 py-0.5 text-ui-sm text-foreground-subtle"
+              aria-label={`当前工作目录 ${cwd}`}
+            >
+              <span className="shrink-0">cwd</span>
+              {cwdSegments.map((segment, index) => {
+                const target = cwdSegments.slice(0, index + 1).join("/");
+                const isCurrent = index === cwdSegments.length - 1;
+                return (
+                  <span key={target} className="flex min-w-0 items-center gap-0.5">
+                    <span aria-hidden="true">/</span>
+                    <button
+                      type="button"
+                      disabled={isCurrent}
+                      className={
+                        isCurrent
+                          ? "truncate font-semibold text-foreground"
+                          : "truncate underline-offset-2 hover:underline"
+                      }
+                      onClick={() => enterDirectory(target)}
+                    >
+                      {segment}
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
+          ) : null}
+          {cwdError ? (
+            <div className="mx-2 mb-2 rounded-lg border border-warning-bd bg-warning-soft px-2.5 py-1.5 text-ui-sm text-warning">
+              {cwdError}
+            </div>
+          ) : null}
           {useDirectoryBrowser && browser.rootError ? (
             <div className="mx-2 mb-2 flex items-center justify-between gap-2 rounded-lg border border-warning-bd bg-warning-soft px-2.5 py-1.5 text-ui-sm text-warning">
               <span className="min-w-0 truncate">
@@ -103,6 +187,8 @@ const WorkspaceHomePanel = memo(function WorkspaceHomePanel({
                   }
                 : undefined
             }
+            cwdPath={useDirectoryBrowser ? cwd : undefined}
+            onEnterDirectory={useDirectoryBrowser ? enterDirectory : undefined}
             truncated={useDirectoryBrowser ? browser.rootTruncated : false}
             total={useDirectoryBrowser ? browser.rootTotal : undefined}
           />
