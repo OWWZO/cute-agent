@@ -4,6 +4,7 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
+import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceCapabilities;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceChangeEvent;
@@ -63,6 +64,47 @@ public class WorkspaceFileApplicationServiceTest {
                 "hello",
                 new String(stream.opener().open().readAllBytes(), StandardCharsets.UTF_8)
         );
+    }
+
+    @Test
+    public void homeVersionProbeReturnsJournalVersion() {
+        WorkspaceFileApplicationService service = service();
+        service.setHomeFileClient(homeClientWithVersion(42L));
+
+        Assert.assertEquals(42L, service.homeVersion("user-1", "session-1"));
+    }
+
+    @Test
+    public void listTreeWithUnchangedKnownVersionReturnsNullFor304() {
+        WorkspaceFileApplicationService service = service();
+        service.setHomeFileClient(homeClientWithVersion(42L));
+
+        Assert.assertNull(service.listTree(
+                "user-1", "session-1", null, 100, 8, false, 42L));
+    }
+
+    @Test
+    public void listTreeWithChangedKnownVersionReturnsTreeAndNewVersion() {
+        WorkspaceFileApplicationService service = service();
+        service.setHomeFileClient(homeClientWithVersion(43L));
+
+        WorkspaceFileApplicationService.WorkspaceFileTree tree = service.listTree(
+                "user-1", "session-1", null, 100, 8, false, 42L);
+
+        Assert.assertNotNull(tree);
+        Assert.assertEquals(Long.valueOf(43L), tree.getHomeVersion());
+        Assert.assertEquals(1, tree.getFiles().size());
+    }
+
+    private static HomeFileClient homeClientWithVersion(long version) {
+        HomeFileClient client = Mockito.mock(HomeFileClient.class);
+        Mockito.when(client.isAvailable()).thenReturn(true);
+        Mockito.when(client.stat(Mockito.anyString(), Mockito.anyString(),
+                        Mockito.isNull()))
+                .thenReturn(new HomeFileClient.HomeStat(
+                        "user-1", "", true, "dir", true, null, null, null,
+                        null, false, version));
+        return client;
     }
 
     private static WorkspaceFileApplicationService service() {

@@ -105,14 +105,58 @@ public class WorkspaceFileApplicationService {
                                       Integer limit,
                                       Integer maxDepth,
                                       boolean includeDirectories) {
+        return listTree(userId, sessionId, path, limit, maxDepth,
+                includeDirectories, null);
+    }
+
+    /**
+     * 拉取式面板树（阶段5，5.9）：带 {@code knownVersion} 时先比对
+     * Home 总版本号，未变返回 {@code null}（调用方回 HTTP 304，不重拉树）；
+     * 变了或没带版本才列目录，响应带最新 {@code homeVersion} 作下次探针基线。
+     * 版本号汇总主 Agent、子 Agent 与其他会话的全部写入，不靠任何 Agent 的流。
+     */
+    public WorkspaceFileTree listTree(String userId,
+                                      String sessionId,
+                                      String path,
+                                      Integer limit,
+                                      Integer maxDepth,
+                                      boolean includeDirectories,
+                                      Long knownVersion) {
         conversationSessionAuthorizationService.ensureExistingSessionAccessible(userId, sessionId);
+        Long homeVersion = currentHomeVersion(userId);
+        if (knownVersion != null && knownVersion.equals(homeVersion)) {
+            return null;
+        }
         WorkspaceRef ref = workspaceContext.ref(sessionId);
         WorkspaceTree tree = provider(sessionId).list(
                 ref, path, limit, maxDepth, includeDirectories);
         List<WorkspaceFileEntry> entries = tree.files().stream()
                 .map(entry -> toEntry(sessionId, entry))
                 .toList();
-        return new WorkspaceFileTree(entries, tree.truncated(), tree.total());
+        return new WorkspaceFileTree(entries, tree.truncated(), tree.total(),
+                homeVersion);
+    }
+
+    /**
+     * Home 版本探针（阶段5）：只问版本号变没变，Python 侧一次
+     * seq 索引查询（stat 响应带 homeVersion）。面板开着时前端
+     * 每 3~5 秒探一次，关面板/空闲停探针。
+     */
+    public long homeVersion(String userId, String sessionId) {
+        conversationSessionAuthorizationService.ensureExistingSessionAccessible(userId, sessionId);
+        Long version = currentHomeVersion(userId);
+        if (version == null) {
+            throw new IllegalStateException("Home file service unavailable");
+        }
+        return version;
+    }
+
+    /** Home 服务不可用时返回 null：树照常拉（无版本基线），探针如实报错。 */
+    private Long currentHomeVersion(String userId) {
+        if (homeFileClient == null || !homeFileClient.isAvailable()) {
+            return null;
+        }
+        return homeFileClient.stat(userId, "", null).homeVersion();
     }
 
     public WorkspaceFileEntry stat(String userId, String sessionId, String path) {
@@ -123,9 +167,8 @@ public class WorkspaceFileApplicationService {
     /**
      * 返回工作区里的真实文件内容。
      *
-     * <p>内容 URL 不带 token：拿到 sessionId + 精确相对路径即可读取，方便 iframe /
-     * img / 外部分享直接打开。具体是本地流式返回还是远端代理，由 {@link WorkspaceProvider}
-     * 的实现决定。</p>
+     * <p>内容入口只认登录态或 preview 票据（阶段3），通过后 302 到
+     * Python 签名 URL 直连读取，文件字节不经 Java。</p>
      */
     public WorkspaceFileContent openContent(String sessionId, String path) {
         WorkspaceContent content = provider(sessionId).open(workspaceContext.ref(sessionId), path);
@@ -190,6 +233,8 @@ public class WorkspaceFileApplicationService {
         private List<WorkspaceFileEntry> files;
         private boolean truncated;
         private int total;
+        /** Home 总版本号（探针基线）；Home 服务不可用时为 null。 */
+        private Long homeVersion;
     }
 
     public record WorkspaceFileContent(WorkspaceContent content) {

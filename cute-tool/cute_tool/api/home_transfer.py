@@ -13,7 +13,7 @@ from typing import Any, Optional
 from urllib.parse import quote
 
 from fastapi import APIRouter, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from loguru import logger
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -71,8 +71,29 @@ async def transfer_upload(request: Request, ticket: str = ""):
     return _run(lambda svc: _ok(svc.accept_upload(claims, chunks)))
 
 
+def _preview_etag(path, file_hash: Optional[str]) -> str:
+    """内容哈希优先；索引无哈希（外部写未记账）退 mtime+size，
+    与 file_manage 的 ETag 口径一致，文件一改 ETag 必变。"""
+    if file_hash:
+        return f'"{file_hash}"'
+    stat = path.stat()
+    return f'"{stat.st_mtime_ns:x}-{stat.st_size:x}"'
+
+
+def _etag_matches(if_none_match: Optional[str], etag: str) -> bool:
+    if not if_none_match:
+        return False
+    for candidate in if_none_match.split(","):
+        value = candidate.strip()
+        if value.startswith("W/"):
+            value = value[2:].strip()
+        if value == "*" or value == etag:
+            return True
+    return False
+
+
 @router.get("/transfer/preview")
-def transfer_preview(ticket: str = ""):
+def transfer_preview(request: Request, ticket: str = ""):
     try:
         claims = verify_ticket(ticket, kind="preview")
     except HomeError as error:
@@ -85,14 +106,19 @@ def transfer_preview(ticket: str = ""):
     finally:
         service.close()
     media = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    # 阶段5：签名 URL 带文件版本作缓存键，这里再以 ETag + no-cache
+    # 复核——浏览器每次复用前回来校验，文件改了必拿新内容不看旧版。
+    etag = _preview_etag(path, file_hash)
     headers = {
         "X-Content-Type-Options": "nosniff",
         "Content-Disposition": f"inline; filename*=UTF-8''{quote(path.name)}",
+        "ETag": etag,
+        "Cache-Control": "private, no-cache",
     }
-    if file_hash:
-        headers["ETag"] = f'"{file_hash}"'
     if media.startswith("text/html"):
         headers["Content-Security-Policy"] = "sandbox"
+    if _etag_matches(request.headers.get("if-none-match"), etag):
+        return Response(status_code=304, headers=headers)
     return FileResponse(path, media_type=media, headers=headers)
 
 

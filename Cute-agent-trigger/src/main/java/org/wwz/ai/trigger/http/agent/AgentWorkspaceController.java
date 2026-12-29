@@ -54,14 +54,19 @@ public class AgentWorkspaceController {
     @Resource
     private org.wwz.ai.application.agent.file.HomeFileTransferApplicationService transferService;
 
+    /**
+     * 拉取式面板树（阶段5）：带 knownVersion 且未变回 304（ETag 即
+     * homeVersion），不重拉树；变了回整层目录 + 最新 homeVersion。
+     */
     @GetMapping("/files/tree")
-    public Response<WorkspaceFileTreeRespVO> tree(
+    public ResponseEntity<Response<WorkspaceFileTreeRespVO>> tree(
             @RequestParam("sessionId") String sessionId,
             @RequestParam(name = "path", required = false) String path,
             @RequestParam(name = "limit", required = false) Integer limit,
             @RequestParam(name = "maxDepth", required = false) Integer maxDepth,
             @RequestParam(name = "includeDirectories", required = false,
-                    defaultValue = "false") boolean includeDirectories) {
+                    defaultValue = "false") boolean includeDirectories,
+            @RequestParam(name = "knownVersion", required = false) Long knownVersion) {
         try {
             WorkspaceFileApplicationService.WorkspaceFileTree tree =
                     workspaceFileApplicationService.listTree(
@@ -70,27 +75,74 @@ public class AgentWorkspaceController {
                             path,
                             limit,
                             maxDepth,
-                            includeDirectories);
-            return Response.<WorkspaceFileTreeRespVO>builder()
+                            includeDirectories,
+                            knownVersion);
+            if (tree == null) {
+                return ResponseEntity.status(HttpStatus.NOT_MODIFIED)
+                        .header(HttpHeaders.ETAG, "\"" + knownVersion + "\"")
+                        .header(HttpHeaders.CACHE_CONTROL, "private, no-cache")
+                        .build();
+            }
+            ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
+                    .header(HttpHeaders.CACHE_CONTROL, "private, no-cache");
+            if (tree.getHomeVersion() != null) {
+                builder.header(HttpHeaders.ETAG, "\"" + tree.getHomeVersion() + "\"");
+            }
+            return builder.body(Response.<WorkspaceFileTreeRespVO>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
                     .data(WorkspaceFileTreeRespVO.builder()
                             .files(tree.getFiles().stream().map(this::toFileRespVO).toList())
                             .truncated(tree.isTruncated())
                             .total(tree.getTotal())
+                            .homeVersion(tree.getHomeVersion())
                             .build())
-                    .build();
+                    .build());
         } catch (WorkspaceFileMissingException e) {
-            return Response.<WorkspaceFileTreeRespVO>builder()
+            return ResponseEntity.ok(Response.<WorkspaceFileTreeRespVO>builder()
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info("文件或目录不存在")
-                    .build();
+                    .build());
         } catch (Exception e) {
             log.warn("workspace tree failed sessionId={}: {}", sessionId, e.getMessage());
-            return Response.<WorkspaceFileTreeRespVO>builder()
+            return ResponseEntity.ok(Response.<WorkspaceFileTreeRespVO>builder()
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info(e.getMessage())
-                    .build();
+                    .build());
+        }
+    }
+
+    /**
+     * Home 版本探针（阶段5）：面板开着时前端每 3~5 秒带 knownVersion
+     * 探一次，未变 304、变了回最新 homeVersion 触发重拉树。
+     * 版本号汇总所有会话/子 Agent 的写入，不靠任何 Agent 的流。
+     */
+    @GetMapping("/home-version")
+    public ResponseEntity<Response<java.util.Map<String, Long>>> homeVersion(
+            @RequestParam("sessionId") String sessionId,
+            @RequestParam(name = "knownVersion", required = false) Long knownVersion) {
+        try {
+            long version = workspaceFileApplicationService.homeVersion(
+                    UserRequestContext.requireUserId(), sessionId);
+            if (knownVersion != null && knownVersion == version) {
+                return ResponseEntity.status(HttpStatus.NOT_MODIFIED)
+                        .header(HttpHeaders.ETAG, "\"" + version + "\"")
+                        .header(HttpHeaders.CACHE_CONTROL, "private, no-cache")
+                        .build();
+            }
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.ETAG, "\"" + version + "\"")
+                    .header(HttpHeaders.CACHE_CONTROL, "private, no-cache")
+                    .body(Response.<java.util.Map<String, Long>>builder()
+                            .code(ResponseCode.SUCCESS.getCode())
+                            .info(ResponseCode.SUCCESS.getInfo())
+                            .data(java.util.Map.of("homeVersion", version))
+                            .build());
+        } catch (Exception e) {
+            log.warn("workspace home-version probe failed sessionId={}: {}",
+                    sessionId, e.getMessage());
+            return ResponseEntity.ok(Response.<java.util.Map<String, Long>>builder()
+                    .code(ResponseCode.UN_ERROR.getCode()).info(e.getMessage()).build());
         }
     }
 
@@ -186,7 +238,7 @@ public class AgentWorkspaceController {
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
-        return redirectTo(transferService.signedPreviewUrl(userId, path));
+        return redirectTo(transferService.signedPreviewUrl(userId, path, version));
     }
 
     public ResponseEntity<org.springframework.core.io.Resource> content(
@@ -360,5 +412,6 @@ public class AgentWorkspaceController {
         private List<WorkspaceFileRespVO> files;
         private boolean truncated;
         private int total;
+        private Long homeVersion;
     }
 }
