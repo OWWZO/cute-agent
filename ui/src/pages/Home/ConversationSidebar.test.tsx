@@ -286,7 +286,10 @@ describe("ConversationSidebar 收缩/展开双层", () => {
 
 describe("ConversationSidebar 虚拟化", () => {
   it("会话少时全量渲染，行为与改造前一致", () => {
-    const html = renderSidebarWithSessions(makeSessions(3));
+    const html = renderSidebarWithSessions(
+      makeSessions(3),
+      "session-virtual-1"
+    );
 
     expect(html).toContain("虚拟会话-0");
     expect(html).toContain("虚拟会话-1");
@@ -296,6 +299,8 @@ describe("ConversationSidebar 虚拟化", () => {
     // Glide hover 滑块与参考手感行高/按压缩放
     expect(html).toContain('data-sidebar-glide="true"');
     expect(html).toContain("active:scale-[0.98]");
+    // 选中高亮直接出现在目标行，只挂一块静态高亮、无平移定位
+    expect(html.match(/data-sidebar-active="true"/g) ?? []).toHaveLength(1);
   });
 
   it("会话多时只渲染可见窗口附近的行", () => {
@@ -320,6 +325,10 @@ describe("ConversationSidebar 虚拟化", () => {
       html.match(/data-sidebar-virtual-active="true"/g) ?? []
     ).toHaveLength(1);
     expect(html).toContain("bg-sidebar-selected");
+    // 虚拟选中块以 transform 直接定位，不做平移动画
+    expect(html).toMatch(
+      /data-sidebar-virtual-active="true"[^>]*style="transform:translateY\(\d+(\.\d+)?px\)"/
+    );
   });
 
   it("选中行在窗口外也被钉住渲染，选中态不丢", () => {
@@ -403,7 +412,6 @@ describe("ConversationSidebar 行 memo 与菜单懒挂载", () => {
       treeChildren: emptyChildren,
       renamingDraft: null,
       renameSubmitting: false,
-      reduceMotion: false,
       sessionTree,
       onSelectSession: noop,
       onToggleTree: noop,

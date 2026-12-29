@@ -3,9 +3,8 @@ import {
   defaultRangeExtractor,
   useVirtualizer,
 } from "@tanstack/react-virtual";
-import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
-import { SPRING_SOFT, useMotionConfig } from "@/lib/motion";
+import { useMotionConfig } from "@/lib/motion";
 import { prewarmSharedCompileWorker } from "@/lib/cuteui/compile-client";
 import { loadCuteUiStyles } from "@/lib/cuteui/loadCuteUiStyles";
 import { useDoneHold } from "@/hooks/useDoneHold";
@@ -571,7 +570,6 @@ type SessionRowProps = {
   selectedChildSessionId?: string;
   renamingDraft: string | null;
   renameSubmitting: boolean;
-  reduceMotion: boolean;
   sessionTree: SessionTreeApi;
   onSelectSession: (session: ConversationSessionItem) => void;
   onToggleTree: (sessionId: string) => void;
@@ -625,8 +623,7 @@ export function areSessionRowPropsEqual(
     previous.treeChildren !== next.treeChildren ||
     previous.selectedChildSessionId !== next.selectedChildSessionId ||
     previous.renamingDraft !== next.renamingDraft ||
-    previous.renameSubmitting !== next.renameSubmitting ||
-    previous.reduceMotion !== next.reduceMotion
+    previous.renameSubmitting !== next.renameSubmitting
   ) {
     return false;
   }
@@ -672,7 +669,6 @@ const SessionRow = memo(function SessionRow(props: SessionRowProps) {
     selectedChildSessionId,
     renamingDraft,
     renameSubmitting,
-    reduceMotion,
     sessionTree,
     onSelectSession,
     onToggleTree,
@@ -766,14 +762,13 @@ const SessionRow = memo(function SessionRow(props: SessionRowProps) {
         onContextMenu={handleRowContextMenu}
       >
         {isActive && !virtualized ? (
-          <motion.div
-            layoutId={reduceMotion ? undefined : "sidebar-active"}
+          // 选中高亮直接出现在目标行，不做平移动画（王 2026-12-29
+          // 要求关掉阴影平移）。虚拟化时改由虚拟容器内的单块承担
+          // （见 selectedVirtualItem），行内不再挂块。
+          <div
+            data-sidebar-active="true"
+            aria-hidden
             className="pointer-events-none absolute inset-x-0 top-0 h-8 rounded-sm bg-sidebar-selected"
-            // 选中块在列表间「滑」过去而不是淡入淡出：弹簧给位移一点
-            // 轻微回弹，手感接近原生列表选择器。reduced 时仍渲染高亮，
-            // 只是瞬时切换，不做可感知位移。虚拟化时改由虚拟容器内
-            // 的单块承担（见 selectedVirtualItem），行内不再挂块。
-            transition={reduceMotion ? { duration: 0 } : SPRING_SOFT}
           />
         ) : null}
         {/* 行容器只是排版与底色：选中会话是里面的真 button，展开/Agent 树/…
@@ -783,7 +778,7 @@ const SessionRow = memo(function SessionRow(props: SessionRowProps) {
             // 标题优先占满行宽：更多/Agent 树按钮是悬停覆盖层，不常驻占位，
             // 否则标题在 280px 侧栏里只剩一半宽度就开始截断。
             "group relative z-[1] flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left transition-[width,background-color,color,transform] duration-[var(--duration-layer-exit)] active:scale-[0.98] focus-within:bg-sidebar-hover motion-reduce:transition-none motion-reduce:active:scale-100",
-            // 选中底色由上方滑动块承担，行本身只在非选中 hover 时上底色，
+            // 选中底色由上方高亮块承担，行本身只在非选中 hover 时上底色，
             // 与 … 按钮共用 isHovered，选中层级不被 hover 覆盖。
             // hover 底色由 Glide 滑块承担，行本身不再上底色，
             // 否则滑块与行底色叠加变深、滑动感消失。
@@ -1354,26 +1349,14 @@ const ConversationSidebar = memo(function ConversationSidebar(
   });
 
   // 虚拟容器内的选中高亮单块：选中行被 pin 进虚拟窗口（见
-  // pinnedIndexes），据其 start 定位，选中切换时单块在容器内滑动，
-  // 不再每行各挂一块静态底色。
+  // pinnedIndexes），据其 start 直接定位，不做平移动画（王
+  // 2026-12-29 要求关掉阴影平移），不再每行各挂一块静态底色。
   const virtualItems = virtualized
     ? sessionVirtualizer.getVirtualItems()
     : [];
   const selectedVirtualItem = virtualItems.find(
     (item) => item.index === rowIndexBySessionId(selectedSessionId)
   );
-  // 选中高亮长距离切换瞬时落位：跨屏弹簧飞掠像屏闪，
-  // 只有相邻切换才滑。阈值约一屏。
-  const previousSelectedStartRef = useRef<number | null>(null);
-  const selectedStart = selectedVirtualItem?.start ?? null;
-  const highlightInstant =
-    previousSelectedStartRef.current === null ||
-    selectedStart === null ||
-    Math.abs(selectedStart - previousSelectedStartRef.current) > 600;
-  useEffect(() => {
-    previousSelectedStartRef.current = selectedStart;
-  }, [selectedStart]);
-
   const handleListFocusCapture = useCallback(
     (event: React.FocusEvent<HTMLDivElement>) => {
       const row = (event.target as HTMLElement).closest?.("[data-session-id]");
@@ -1732,7 +1715,6 @@ const ConversationSidebar = memo(function ConversationSidebar(
         renameSubmitting={
           renaming?.sessionId === session.sessionId && renameSubmitting
         }
-        reduceMotion={reduce}
         sessionTree={sessionTree}
         onSelectSession={handleSelectSession}
         onToggleTree={sessionTree.toggle}
@@ -2196,17 +2178,13 @@ const ConversationSidebar = memo(function ConversationSidebar(
                         )}
                       />
                     {selectedVirtualItem ? (
-                      <motion.div
+                      <div
                         data-sidebar-virtual-active="true"
                         aria-hidden
                         className="pointer-events-none absolute inset-x-0 top-0 h-8 rounded-sm bg-sidebar-selected"
-                        initial={false}
-                        animate={{ y: selectedVirtualItem.start }}
-                        transition={
-                          reduce || highlightInstant
-                            ? { duration: 0 }
-                            : SPRING_SOFT
-                        }
+                        style={{
+                          transform: `translateY(${selectedVirtualItem.start}px)`,
+                        }}
                       />
                     ) : null}
                     {virtualItems.map((virtualRow) => {
