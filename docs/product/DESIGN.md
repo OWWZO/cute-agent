@@ -666,7 +666,7 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 | 维度 | 新标准 |
 |---|---|
 | 色彩真相源 | 全部消费全局 `--apple-*`（`--apple-accent` 系统蓝为唯一交互强调色；卡片用 `--apple-bg-elevated`、分组画布用 `--apple-bg-grouped`）。禁止 `--color-accent` 同名覆盖，禁止暖纸色/青绿/砖红平行色板 |
-| 明暗主题 | 统一走 `lib/theme.ts`（`html.dark` + localStorage `cute:theme`），切换时走 View Transitions 250ms 交叉过渡；删除 `data-hotspot-theme` 与旧 `hotspot:theme` 读取兼容。侧栏主题按钮为三态 spring segmented control（浅色/跟随系统/深色），支持系统跟随 |
+| 明暗主题 | 统一走 `lib/theme.ts`（`html.dark` + localStorage `cute:theme`），切换时走 View Transitions 250ms 交叉过渡；删除 `data-hotspot-theme` 与旧 `hotspot:theme` 读写兼容。侧栏主题按钮为三态 spring segmented control（浅色/跟随系统/深色），支持系统跟随 |
 | Token 类映射 | 交互蓝用 `text-action` / `bg-action` / `bg-action-soft`；表面用 `bg-card` / `bg-background-alt` / `bg-fill-2`；文字用 `text-foreground` / `text-foreground-subtle`；状态色用 `danger` / `warning` / `success` 语义类。圆角统一 `rounded-sm(8)` / `rounded-md(12)` / `rounded-lg(16)` / `rounded-xl(20)` 与胶囊 `rounded-full` |
 | 字体与排印 | 沿用 `--font-ui`（SF 优先、Inter 承接、中文显式回退），阅读字体 serif 只作用在 `.prose` 正文；中文标题字距一律为 0，去掉报纸式 0.3em 宽字距 kicker；字号走 `text-ui-*` 与 `text-display-*`，删除旧的 `text-ui-micro-*` / `text-ui-body-*` / `text-ui-title-*` 等 50 余个平行字号 token；分数、时间、热度数字一律 `tabular-nums` |
 | 材质与毛玻璃 | 只给真浮层与悬浮 chrome：侧栏 `.hotspot-sidebar-material`、底部 TabBar/顶栏 `.hotspot-material`、Spotlight 搜索与 More 弹层 `.hotspot-popover-material`、iOS Sheet 与卡片 `bg-card` + `--apple-shadow-card`。支持 `prefers-reduced-transparency` 与 `prefers-contrast` 降级 |
