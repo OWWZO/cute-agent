@@ -60,7 +60,7 @@ final class MaximalToolCollectionFixture {
         CodeModeProperties codeMode = new CodeModeProperties();
         codeMode.setEnabled(true);
 
-        String rootTemplate = System.getProperty("java.io.tmpdir")
+        String workspaceRootText = System.getProperty("java.io.tmpdir")
                 + "/cute-agent-tool-observation-coverage/{sessionId}";
         SkillRuntimeOptions skillOptions = SkillRuntimeOptions.builder().enabled(false).build();
         WorkspaceRuntimeOptions workspaceOptions = WorkspaceRuntimeOptions.builder()
