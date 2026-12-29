@@ -166,6 +166,11 @@ class UserSandboxManager:
         self._owner_locks: Dict[str, threading.RLock] = {}
         self._context_locks: Dict[Tuple[str, str], threading.Lock] = {}
         self._session_inflight: Dict[Tuple[str, str], int] = {}
+        # owner 级在途计数（阶段 4）：同 owner 多会话共享 Home，
+        # 删除同步只允许最后一家 settle 真删。含 shell 活动
+        # （enter_owner/leave_owner）与会话调用（enter/leave_session）。
+        self._owner_inflight: Dict[str, int] = {}
+        self._owner_settle_locks: Dict[str, threading.RLock] = {}
         self._settle_locks: Dict[Tuple[str, str], threading.Lock] = {}
         self._session_lock = threading.Lock()
         self._live: Dict[str, Any] = {}
@@ -777,13 +782,73 @@ class UserSandboxManager:
                 self._settle_locks[key] = lock
             return lock
 
+    def _owner_settle_lock(self, owner: str) -> threading.RLock:
+        with self._meta_lock:
+            lock = self._owner_settle_locks.get(owner)
+            if lock is None:
+                lock = threading.RLock()
+                self._owner_settle_locks[owner] = lock
+            return lock
+
+    def owner_inflight(self, owner_key: str) -> int:
+        """同 owner 当前在途活动数（会话调用 + shell 活动）。"""
+        with self._session_lock:
+            return self._owner_inflight.get(_normalize_owner(owner_key), 0)
+
+    def enter_owner(self, owner_key: str) -> int:
+        """登记一次 owner 级活动（shell 命令等），返回登记后并发数。
+
+        owner 收尾（最后一家 settle 真删）期间新活动在这里等，
+        避免删除与新调用竞态。
+        """
+        owner = _normalize_owner(owner_key)
+        with self._owner_settle_lock(owner):
+            with self._session_lock:
+                count = self._owner_inflight.get(owner, 0) + 1
+                self._owner_inflight[owner] = count
+        return count
+
+    def leave_owner(
+        self,
+        owner_key: str,
+        on_last: Optional[Callable[[], None]] = None,
+    ) -> bool:
+        """注销一次 owner 级活动；最后一家时在锁内跑收尾回调。"""
+        owner = _normalize_owner(owner_key)
+        with self._owner_settle_lock(owner):
+            with self._session_lock:
+                count = self._owner_inflight.get(owner, 1) - 1
+                if count > 0:
+                    self._owner_inflight[owner] = count
+                    last = False
+                else:
+                    self._owner_inflight.pop(owner, None)
+                    last = True
+            if last and on_last is not None:
+                try:
+                    on_last()
+                except Exception as exc:
+                    logger.warning(
+                        "[workspace_sync] event=owner_settle_failed "
+                        "owner={} err={}",
+                        owner,
+                        exc,
+                    )
+            return last
+
     def enter_session(self, owner_key: str, session_id: str) -> int:
         """登记一次工作区调用，返回登记后的并发数；收尾期间新调用会在这里等。"""
         key = (_normalize_owner(owner_key), (session_id or "").strip() or "anonymous")
-        with self._settle_lock(key):
-            with self._session_lock:
-                count = self._session_inflight.get(key, 0) + 1
-                self._session_inflight[key] = count
+        # 先等 owner 收尾锁（最后一家 settle 真删期间不进新调用），
+        # 再登记会话 + owner 两级计数。
+        with self._owner_settle_lock(key[0]):
+            with self._settle_lock(key):
+                with self._session_lock:
+                    count = self._session_inflight.get(key, 0) + 1
+                    self._session_inflight[key] = count
+                    self._owner_inflight[key[0]] = (
+                        self._owner_inflight.get(key[0], 0) + 1
+                    )
         logger.info(
             "[workspace_concurrency] event=enter owner={} session={} in_flight={}",
             key[0],
@@ -797,37 +862,57 @@ class UserSandboxManager:
         owner_key: str,
         session_id: str,
         on_last: Optional[Callable[[], None]] = None,
+        on_owner_last: Optional[Callable[[], None]] = None,
     ) -> bool:
-        """注销一次调用；返回是否最后一个，并在锁内执行收尾回调。"""
+        """注销一次调用；返回是否本会话最后一个，并在锁内执行收尾回调。
+
+        ``on_last`` 是本会话最后一家时跑（旧会话镜像语义）；
+        ``on_owner_last`` 是同 owner 最后一家时跑（Home 删除同步
+        真删）。两者同时给时，owner 最后一家只跑 ``on_owner_last``，
+        避免重复收尾；owner 还有别家在途时跑 ``on_last``。
+        """
         key = (_normalize_owner(owner_key), (session_id or "").strip() or "anonymous")
-        with self._settle_lock(key):
-            with self._session_lock:
-                count = self._session_inflight.get(key, 1) - 1
-                if count > 0:
-                    self._session_inflight[key] = count
-                    last = False
-                else:
-                    count = 0
-                    self._session_inflight.pop(key, None)
-                    last = True
-            logger.info(
-                "[workspace_concurrency] event=leave owner={} session={} in_flight={} last={}",
-                key[0],
-                key[1],
-                count,
-                "true" if last else "false",
-            )
-            if last and on_last is not None:
-                try:
-                    on_last()
-                except Exception as exc:
-                    logger.warning(
-                        "[workspace_sync] event=settle_failed owner={} session={} err={}",
-                        key[0],
-                        key[1],
-                        exc,
-                    )
-            return last
+        with self._owner_settle_lock(key[0]):
+            with self._settle_lock(key):
+                with self._session_lock:
+                    count = self._session_inflight.get(key, 1) - 1
+                    if count > 0:
+                        self._session_inflight[key] = count
+                        last = False
+                    else:
+                        count = 0
+                        self._session_inflight.pop(key, None)
+                        last = True
+                    owner_count = self._owner_inflight.get(key[0], 1) - 1
+                    if owner_count > 0:
+                        self._owner_inflight[key[0]] = owner_count
+                        owner_last = False
+                    else:
+                        self._owner_inflight.pop(key[0], None)
+                        owner_last = True
+                logger.info(
+                    "[workspace_concurrency] event=leave owner={} session={} in_flight={} last={}",
+                    key[0],
+                    key[1],
+                    count,
+                    "true" if last else "false",
+                )
+                callback = None
+                if owner_last and on_owner_last is not None:
+                    callback = on_owner_last
+                elif last and on_last is not None:
+                    callback = on_last
+                if callback is not None:
+                    try:
+                        callback()
+                    except Exception as exc:
+                        logger.warning(
+                            "[workspace_sync] event=settle_failed owner={} session={} err={}",
+                            key[0],
+                            key[1],
+                            exc,
+                        )
+                return last
 
     def session_inflight(self, owner_key: str, session_id: str) -> int:
         key = (_normalize_owner(owner_key), (session_id or "").strip() or "anonymous")
@@ -840,12 +925,18 @@ class UserSandboxManager:
         owner_key: str,
         session_id: str,
         on_last: Optional[Callable[[], None]] = None,
+        on_owner_last: Optional[Callable[[], None]] = None,
     ) -> Iterator[int]:
         inflight = self.enter_session(owner_key, session_id)
         try:
             yield inflight
         finally:
-            self.leave_session(owner_key, session_id, on_last=on_last)
+            self.leave_session(
+                owner_key,
+                session_id,
+                on_last=on_last,
+                on_owner_last=on_owner_last,
+            )
 
     @contextmanager
     def session_execution(
@@ -853,6 +944,7 @@ class UserSandboxManager:
         owner_key: str,
         session_id: str,
         on_last: Optional[Callable[[], None]] = None,
+        on_owner_last: Optional[Callable[[], None]] = None,
     ) -> Iterator[int]:
         """code_execution 专用：会话计数 + 同会话 context 排队。"""
         inflight = self.enter_session(owner_key, session_id)
@@ -860,7 +952,12 @@ class UserSandboxManager:
             with self.context_gate(owner_key, session_id):
                 yield inflight
         finally:
-            self.leave_session(owner_key, session_id, on_last=on_last)
+            self.leave_session(
+                owner_key,
+                session_id,
+                on_last=on_last,
+                on_owner_last=on_owner_last,
+            )
 
     def load_session_context(
         self, owner_key: str, session_id: str

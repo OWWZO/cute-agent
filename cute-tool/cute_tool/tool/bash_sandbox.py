@@ -3,7 +3,10 @@
 
 - skills：从 skillLibraryRoot（runtime/skills）直传沙箱，不经 workspace copytree
 - local：workspace/skills 目录链接到库
-- e2b：UserSandboxManager 按 ownerKey 复用沙箱；远程 cwd=sessions/{sessionId}/
+- e2b：UserSandboxManager 按 ownerKey 复用沙箱；登录用户走共享
+  Home（远端根 home、cwd 默认 home/workspace，阶段 4），系统技能
+  推 <workdir>/.cute-system-skills 不污染 Home；visitor/无 Home
+  身份过渡回退旧会话镜像 sessions/{sessionId}/（阶段 6 删除）。
 """
 
 from __future__ import annotations
@@ -20,7 +23,19 @@ from loguru import logger
 
 from cute_tool.model.protocal import BashSandboxRequest, BashSandboxResponse
 from cute_tool.util.file_util import upload_file_by_path
-from cute_tool.tool.sandbox_backend_config import get_sandbox_backend
+from cute_tool.tool.sandbox_backend_config import (
+    get_e2b_workdir,
+    get_sandbox_backend,
+)
+from cute_tool.tool.e2b_home_sync import (
+    cleanup_system_skill_links,
+    ensure_remote_dirs,
+    extract_tmp_references,
+    link_system_skills,
+    resolve_home_identity,
+    system_skills_remote_dir,
+)
+from cute_tool.tool.e2b_home_watcher import ensure_watcher, remote_home_root
 from cute_tool.tool.e2b_skill_sync import (
     iter_skill_files as _iter_skill_files_shared,
     list_enabled_skill_names as _list_enabled_skill_names_shared,
@@ -28,6 +43,7 @@ from cute_tool.tool.e2b_skill_sync import (
     referenced_skill_names as _referenced_skill_names_shared,
     resolve_skill_names as _resolve_skill_names_shared,
     resolve_configured_skill_root,
+    skill_upload_cache,
 )
 from cute_tool.tool.e2b_session_sync import (
     SKILLS_DIR,
@@ -520,16 +536,26 @@ def _exec_e2b(
     submitted_at: Optional[float] = None,
     cancel_event: Optional[threading.Event] = None,
 ) -> Tuple[Optional[int], str, str, bool, bool, List[str]]:
-    """复用 owner 沙箱，在会话目录内增量同步并执行命令。"""
+    """复用 owner 沙箱执行命令。
+
+    登录用户（workspace_root 是 home-data/<userId>/home 形态）走
+    共享 Home：执行前 ensure_watcher + HomeMirror.push、执行后
+    pull，远端根 home、cwd=home/<cwd_rel>（默认 home/workspace），
+    系统技能推 <workdir>/.cute-system-skills 并挂链接，命令引用的
+    .cute/tmp/<session>/... 经 extra_paths 按需带入；删除同步只在
+    同 owner 最后一家 settle 真删。visitor/无 Home 身份过渡回退
+    旧 SessionWorkspaceMirror（阶段 6 删除）。身份双路不一致在
+    acquire 前直接报错，不猜。
+    """
     owner = (owner_key or "").strip() or "visitor:anonymous"
     sid = (session_id or "").strip() or "anonymous"
     if submitted_at is not None:
-        # 线程池排队时长：与「请求到达 → 真正开跑」的缺口对齐，用于区分排队和远端卡住。
         logger.info(
             "[bash] request_id={} stage=queue status=ok queue_ms={}",
             sid,
             int((time.monotonic() - submitted_at) * 1000),
         )
+    identity = resolve_home_identity(workspace, owner)
     manager = get_user_sandbox_manager()
     with stage_timer("bash", "acquire", sid):
         lease = manager.acquire(
@@ -543,203 +569,427 @@ def _exec_e2b(
         if settled["inline"]:
             return
         if cancel_event is not None and cancel_event.is_set():
-            # 已超时取消：不能再基于旧快照传播删除或覆盖兄弟调用的新文件。
             return
         settled["inline"] = True
-        _settle_workspace_sync(lease, workspace, sid, owner)
+        _settle_workspace_sync(lease, workspace, sid, owner, identity)
 
     try:
         with manager.session_slot(
             owner,
             sid,
-            on_last=_settle_once,
+            on_last=None if identity is not None else _settle_once,
+            on_owner_last=_settle_once if identity is not None else None,
         ) as inflight:
             sandbox = lease.sandbox
-            remote_root = session_remote_root(sid)
-            try:
-                mkdir_remote(sandbox, remote_root)
-            except Exception as exc:
-                manager.raise_if_binding_failure(
-                    owner, lease.sandbox_id, exc
+            if identity is not None:
+                return _exec_e2b_home(
+                    manager=manager,
+                    lease=lease,
+                    identity=identity,
+                    sid=sid,
+                    owner=owner,
+                    command=command,
+                    lib_root=lib_root,
+                    disabled=disabled,
+                    timeout_sec=timeout_sec,
+                    max_output_chars=max_output_chars,
+                    produced_paths=produced_paths,
+                    sync_result_out=sync_result_out,
+                    cancel_event=cancel_event,
+                    settled=settled,
                 )
-                raise
-            mirror = SessionWorkspaceMirror(
-                sandbox,
-                workspace,
-                sid,
-                owner_key=owner,
-                sandbox_id=lease.sandbox_id,
-                generation=lease.generation,
+            return _exec_e2b_legacy(
+                manager=manager,
+                lease=lease,
+                sid=sid,
+                owner=owner,
+                command=command,
+                workspace=workspace,
+                lib_root=lib_root,
+                disabled=disabled,
+                timeout_sec=timeout_sec,
+                max_output_chars=max_output_chars,
+                produced_paths=produced_paths,
+                sync_result_out=sync_result_out,
+                cancel_event=cancel_event,
+                settled=settled,
+                inflight=inflight,
             )
-            with stage_timer("bash", "reconcile", sid):
-                try:
-                    # 独占会话时删除同步可以就地做；有兄弟调用时一律延后到收尾。
-                    sync_result = mirror.reconcile(deletion_sync=inflight <= 1)
-                except WorkspaceSyncError:
-                    raise
-                except Exception as exc:
-                    manager.raise_if_binding_failure(
-                        owner, lease.sandbox_id, exc
-                    )
-                    raise WorkspaceSyncError(
-                        "WORKSPACE_SYNC_FAILED",
-                        f"workspace reconcile failed: {exc}",
-                        SyncResult(
-                            conflicts=[
-                                _workspace_sync_failure(
-                                    "reconcile", exc, code="WORKSPACE_SYNC_FAILED"
-                                )
-                            ]
-                        ),
-                    ) from exc
-            if sync_result.conflicts:
-                raise WorkspaceSyncError(
-                    sync_result.error_code(),
-                    "workspace reconcile found conflicts; execution was not started",
-                    sync_result,
-                )
-            uploaded = {
-                f"{remote_root}/{rel}": (fingerprint.size, fingerprint.mtime_ns)
-                for rel, fingerprint in mirror.local_state().items()
-            }
+    finally:
+        manager.release(owner)
 
-            only_names: set[str] = set()
-            if lib_root is not None and lib_root.is_dir():
-                only_names = set(_resolve_skills_to_push(command, lib_root, disabled))
-                _e2b_push_skills_incremental(
-                    sandbox,
-                    lib_root,
-                    remote_root,
-                    disabled,
-                    uploaded,
-                    only_names=only_names,
-                )
 
+def _exec_e2b_home(
+    *,
+    manager: Any,
+    lease: Any,
+    identity: Any,
+    sid: str,
+    owner: str,
+    command: str,
+    lib_root: Optional[Path],
+    disabled: set[str],
+    timeout_sec: int,
+    max_output_chars: int,
+    produced_paths: Optional[List[Path]],
+    sync_result_out: Optional[SyncResult],
+    cancel_event: Optional[threading.Event],
+    settled: Dict[str, bool],
+) -> Tuple[Optional[int], str, str, bool, bool, List[str]]:
+    sandbox = lease.sandbox
+    workdir = get_e2b_workdir()
+    remote_home = remote_home_root(workdir)
+    remote_cwd = identity.remote_cwd(remote_home)
+    only_names: set[str] = set()
+    if lib_root is not None and lib_root.is_dir():
+        only_names = set(_resolve_skills_to_push(command, lib_root, disabled))
+    store = identity.open_store()
+    try:
+        mirror = identity.mirror(
+            sandbox,
+            store,
+            sandbox_id=lease.sandbox_id,
+            generation=lease.generation,
+            session_id=sid,
+            workdir=workdir,
+        )
+        try:
+            ensure_watcher(sandbox, workdir)
+            cleanup_system_skill_links(
+                sandbox, remote_home, only_names, workdir
+            )
+            ensure_remote_dirs(sandbox, [remote_home, remote_cwd])
+        except Exception as exc:
+            manager.raise_if_binding_failure(owner, lease.sandbox_id, exc)
+            raise
+        with stage_timer("bash", "home_push", sid):
             try:
-                before = mirror.snapshot_remote()
+                sync_result = mirror.push(
+                    deletion_sync=manager.owner_inflight(owner) <= 1,
+                    extra_paths=extract_tmp_references(command),
+                )
             except Exception as exc:
                 manager.raise_if_binding_failure(
                     owner, lease.sandbox_id, exc
                 )
                 raise WorkspaceSyncError(
                     "WORKSPACE_SYNC_FAILED",
-                    f"workspace snapshot failed: {exc}",
+                    f"home push failed: {exc}",
                     SyncResult(
                         conflicts=[
                             _workspace_sync_failure(
-                                "snapshot", exc, code="WORKSPACE_SYNC_FAILED"
+                                "home_push", exc,
+                                code="WORKSPACE_SYNC_FAILED",
                             )
                         ]
                     ),
                 ) from exc
-            with stage_timer("bash", "commands.run", sid):
-                try:
-                    exit_code, stdout, stderr, timed_out = _e2b_run_command(
-                        sandbox, command, remote_root, timeout_sec
-                    )
-                except Exception as exc:
-                    manager.raise_if_binding_failure(
-                        owner, lease.sandbox_id, exc
-                    )
-                    raise
-            if cancel_event is not None and cancel_event.is_set():
-                raise WorkspaceSyncError(
-                    "WORKSPACE_SYNC_CANCELLED",
-                    "execution was cancelled after timeout; remote changes were not applied",
-                    SyncResult(),
-                )
-            with stage_timer("bash", "apply_remote_changes", sid):
-                try:
-                    applied = mirror.apply_remote_changes(
-                        before,
-                        produced_paths=produced_paths,
-                        deletion_sync=manager.session_inflight(owner, sid) <= 1,
-                    )
-                    # 只有两次同步都就地做过删除，才算收尾完成；否则留给 on_last 补一次。
-                    settled["inline"] = (
-                        applied.deletion_sync_enabled
-                        and sync_result.deletion_sync_enabled
-                    )
-                    if applied.conflicts:
-                        for conflict in applied.conflicts:
-                            logger.warning(
-                                "[workspace_sync] event=conflict path={} code={}",
-                                conflict.get("path", ""),
-                                conflict.get("code", ""),
-                            )
-                        sync_result.merge(applied)
-                        raise WorkspaceSyncError(
-                            sync_result.error_code(),
-                            "workspace sync found conflicts; execution result is not trusted",
-                            sync_result,
-                        )
-                    sync_result.merge(applied)
-                    if sync_result_out is not None:
-                        # reconcile 阶段的 baseline 上传也是本次调用的真实同步结果；
-                        # 只合并 apply 阶段会让 uploaded 在首次上传时错误显示为 0。
-                        sync_result_out.merge(sync_result)
-                except WorkspaceSyncError as exc:
-                    if sync_result_out is not None:
-                        # 冲突也必须回传：外层用 sync_result_out 组装 workspace_sync，
-                        # 只合并无冲突结果会让真实冲突退化成空快照并显示成功。
-                        sync_result_out.merge(exc.result)
-                    if exc.result.conflicts:
-                        raise
-                    logger.warning(
-                        "[workspace_sync] event=conflict code={} message={}",
-                        exc.code,
-                        exc,
-                    )
-                except Exception as exc:
-                    manager.raise_if_binding_failure(
-                        owner, lease.sandbox_id, exc
-                    )
-                    raise WorkspaceSyncError(
-                        "WORKSPACE_SYNC_FAILED",
-                        f"workspace apply failed: {exc}",
-                        SyncResult(
-                            conflicts=[
-                                _workspace_sync_failure(
-                                    "apply", exc, code="WORKSPACE_SYNC_FAILED"
-                                )
-                            ]
-                        ),
-                    ) from exc
-
-            if lib_root is not None:
-                for skill_name in only_names:
-                    skill_dir = lib_root / skill_name
-                    if not skill_dir.is_dir():
-                        continue
-                    for rel, path in _iter_skill_files(skill_dir):
-                        record_uploaded(
-                            workspace,
-                            f"{SKILLS_DIR}/{skill_name}/{rel.as_posix()}",
-                            path,
-                            owner_key=owner,
-                            sandbox_id=lease.sandbox_id,
-                            generation=lease.generation,
-                        )
-
-            synced: List[str] = []
-            if lib_root is not None:
-                synced = _e2b_incremental_sync_skills(
-                    sandbox, remote_root, lib_root, uploaded
-                )
-
-            stdout, truncated_stdout = _truncate_text(stdout, max_output_chars)
-            stderr, truncated_stderr = _truncate_text(stderr, max_output_chars)
-            return (
-                exit_code,
-                stdout,
-                stderr,
-                truncated_stdout or truncated_stderr,
-                timed_out,
-                synced,
+        if sync_result.conflicts:
+            raise WorkspaceSyncError(
+                sync_result.error_code(),
+                "home push found conflicts; execution was not started",
+                sync_result,
             )
+        if only_names and lib_root is not None:
+            uploaded = skill_upload_cache(
+                lease.sandbox_id, lease.generation
+            )
+            _e2b_push_skills_incremental(
+                sandbox,
+                lib_root,
+                remote_home,
+                disabled,
+                uploaded,
+                only_names=only_names,
+                remote_skills_dir=system_skills_remote_dir(workdir),
+            )
+            link_system_skills(
+                sandbox,
+                remote_home,
+                only_names,
+                home_dir=identity.home_dir,
+                workdir=workdir,
+            )
+        with stage_timer("bash", "commands.run", sid):
+            try:
+                exit_code, stdout, stderr, timed_out = _e2b_run_command(
+                    sandbox,
+                    command,
+                    remote_cwd,
+                    timeout_sec,
+                    envs={
+                        "CUTE_HOME_ROOT": remote_home,
+                        "CUTE_SYSTEM_SKILLS_ROOT": system_skills_remote_dir(
+                            workdir
+                        ),
+                    },
+                )
+            except Exception as exc:
+                manager.raise_if_binding_failure(
+                    owner, lease.sandbox_id, exc
+                )
+                raise
+        if cancel_event is not None and cancel_event.is_set():
+            raise WorkspaceSyncError(
+                "WORKSPACE_SYNC_CANCELLED",
+                "execution was cancelled after timeout; remote changes were not applied",
+                SyncResult(),
+            )
+        with stage_timer("bash", "home_pull", sid):
+            try:
+                applied = mirror.pull(
+                    deletion_sync=manager.owner_inflight(owner) <= 1,
+                    produced_paths=produced_paths,
+                )
+                settled["inline"] = (
+                    applied.deletion_sync_enabled
+                    and sync_result.deletion_sync_enabled
+                )
+                sync_result.merge(applied)
+                if sync_result_out is not None:
+                    sync_result_out.merge(sync_result)
+                if applied.conflicts:
+                    for conflict in applied.conflicts:
+                        logger.warning(
+                            "[workspace_sync] event=conflict path={} code={}",
+                            conflict.get("path", ""),
+                            conflict.get("code", ""),
+                        )
+                    raise WorkspaceSyncError(
+                        sync_result.error_code(),
+                        "workspace sync found conflicts; execution result is not trusted",
+                        sync_result,
+                    )
+            except WorkspaceSyncError as exc:
+                if sync_result_out is not None and exc.result.conflicts:
+                    sync_result_out.merge(exc.result)
+                if exc.result.conflicts:
+                    raise
+                logger.warning(
+                    "[workspace_sync] event=conflict code={} message={}",
+                    exc.code,
+                    exc,
+                )
+            except Exception as exc:
+                manager.raise_if_binding_failure(
+                    owner, lease.sandbox_id, exc
+                )
+                raise WorkspaceSyncError(
+                    "WORKSPACE_SYNC_FAILED",
+                    f"home pull failed: {exc}",
+                    SyncResult(
+                        conflicts=[
+                            _workspace_sync_failure(
+                                "home_pull", exc,
+                                code="WORKSPACE_SYNC_FAILED",
+                            )
+                        ]
+                    ),
+                ) from exc
+        synced: List[str] = []
+        if lib_root is not None and only_names:
+            synced = _e2b_incremental_sync_skills(
+                sandbox,
+                remote_home,
+                lib_root,
+                skill_upload_cache(lease.sandbox_id, lease.generation),
+                remote_skills_dir=system_skills_remote_dir(workdir),
+            )
+        stdout, truncated_stdout = _truncate_text(stdout, max_output_chars)
+        stderr, truncated_stderr = _truncate_text(stderr, max_output_chars)
+        return (
+            exit_code,
+            stdout,
+            stderr,
+            truncated_stdout or truncated_stderr,
+            timed_out,
+            synced,
+        )
     finally:
-        manager.release(owner)
+        store.close()
 
+
+def _exec_e2b_legacy(
+    *,
+    manager: Any,
+    lease: Any,
+    sid: str,
+    owner: str,
+    command: str,
+    workspace: Path,
+    lib_root: Optional[Path],
+    disabled: set[str],
+    timeout_sec: int,
+    max_output_chars: int,
+    produced_paths: Optional[List[Path]],
+    sync_result_out: Optional[SyncResult],
+    cancel_event: Optional[threading.Event],
+    settled: Dict[str, bool],
+    inflight: int,
+) -> Tuple[Optional[int], str, str, bool, bool, List[str]]:
+    """visitor/无 Home 身份过渡路径：旧会话镜像（阶段 6 删除）。"""
+    sandbox = lease.sandbox
+    remote_root = session_remote_root(sid)
+    try:
+        mkdir_remote(sandbox, remote_root)
+    except Exception as exc:
+        manager.raise_if_binding_failure(owner, lease.sandbox_id, exc)
+        raise
+    mirror = SessionWorkspaceMirror(
+        sandbox,
+        workspace,
+        sid,
+        owner_key=owner,
+        sandbox_id=lease.sandbox_id,
+        generation=lease.generation,
+    )
+    with stage_timer("bash", "reconcile", sid):
+        try:
+            sync_result = mirror.reconcile(deletion_sync=inflight <= 1)
+        except WorkspaceSyncError:
+            raise
+        except Exception as exc:
+            manager.raise_if_binding_failure(owner, lease.sandbox_id, exc)
+            raise WorkspaceSyncError(
+                "WORKSPACE_SYNC_FAILED",
+                f"workspace reconcile failed: {exc}",
+                SyncResult(
+                    conflicts=[
+                        _workspace_sync_failure(
+                            "reconcile", exc, code="WORKSPACE_SYNC_FAILED"
+                        )
+                    ]
+                ),
+            ) from exc
+    if sync_result.conflicts:
+        raise WorkspaceSyncError(
+            sync_result.error_code(),
+            "workspace reconcile found conflicts; execution was not started",
+            sync_result,
+        )
+    uploaded = {
+        f"{remote_root}/{rel}": (fingerprint.size, fingerprint.mtime_ns)
+        for rel, fingerprint in mirror.local_state().items()
+    }
+    only_names: set[str] = set()
+    if lib_root is not None and lib_root.is_dir():
+        only_names = set(_resolve_skills_to_push(command, lib_root, disabled))
+        _e2b_push_skills_incremental(
+            sandbox,
+            lib_root,
+            remote_root,
+            disabled,
+            uploaded,
+            only_names=only_names,
+        )
+    try:
+        before = mirror.snapshot_remote()
+    except Exception as exc:
+        manager.raise_if_binding_failure(owner, lease.sandbox_id, exc)
+        raise WorkspaceSyncError(
+            "WORKSPACE_SYNC_FAILED",
+            f"workspace snapshot failed: {exc}",
+            SyncResult(
+                conflicts=[
+                    _workspace_sync_failure(
+                        "snapshot", exc, code="WORKSPACE_SYNC_FAILED"
+                    )
+                ]
+            ),
+        ) from exc
+    with stage_timer("bash", "commands.run", sid):
+        try:
+            exit_code, stdout, stderr, timed_out = _e2b_run_command(
+                sandbox, command, remote_root, timeout_sec
+            )
+        except Exception as exc:
+            manager.raise_if_binding_failure(owner, lease.sandbox_id, exc)
+            raise
+    if cancel_event is not None and cancel_event.is_set():
+        raise WorkspaceSyncError(
+            "WORKSPACE_SYNC_CANCELLED",
+            "execution was cancelled after timeout; remote changes were not applied",
+            SyncResult(),
+        )
+    with stage_timer("bash", "apply_remote_changes", sid):
+        try:
+            applied = mirror.apply_remote_changes(
+                before,
+                produced_paths=produced_paths,
+                deletion_sync=manager.session_inflight(owner, sid) <= 1,
+            )
+            settled["inline"] = (
+                applied.deletion_sync_enabled
+                and sync_result.deletion_sync_enabled
+            )
+            if applied.conflicts:
+                for conflict in applied.conflicts:
+                    logger.warning(
+                        "[workspace_sync] event=conflict path={} code={}",
+                        conflict.get("path", ""),
+                        conflict.get("code", ""),
+                    )
+                sync_result.merge(applied)
+                raise WorkspaceSyncError(
+                    sync_result.error_code(),
+                    "workspace sync found conflicts; execution result is not trusted",
+                    sync_result,
+                )
+            sync_result.merge(applied)
+            if sync_result_out is not None:
+                sync_result_out.merge(sync_result)
+        except WorkspaceSyncError as exc:
+            if sync_result_out is not None:
+                sync_result_out.merge(exc.result)
+            if exc.result.conflicts:
+                raise
+            logger.warning(
+                "[workspace_sync] event=conflict code={} message={}",
+                exc.code,
+                exc,
+            )
+        except Exception as exc:
+            manager.raise_if_binding_failure(owner, lease.sandbox_id, exc)
+            raise WorkspaceSyncError(
+                "WORKSPACE_SYNC_FAILED",
+                f"workspace apply failed: {exc}",
+                SyncResult(
+                    conflicts=[
+                        _workspace_sync_failure(
+                            "apply", exc, code="WORKSPACE_SYNC_FAILED"
+                        )
+                    ]
+                ),
+            ) from exc
+    if lib_root is not None:
+        for skill_name in only_names:
+            skill_dir = lib_root / skill_name
+            if not skill_dir.is_dir():
+                continue
+            for rel, path in _iter_skill_files(skill_dir):
+                record_uploaded(
+                    workspace,
+                    f"{SKILLS_DIR}/{skill_name}/{rel.as_posix()}",
+                    path,
+                    owner_key=owner,
+                    sandbox_id=lease.sandbox_id,
+                    generation=lease.generation,
+                )
+    synced: List[str] = []
+    if lib_root is not None:
+        synced = _e2b_incremental_sync_skills(
+            sandbox, remote_root, lib_root, uploaded
+        )
+    stdout, truncated_stdout = _truncate_text(stdout, max_output_chars)
+    stderr, truncated_stderr = _truncate_text(stderr, max_output_chars)
+    return (
+        exit_code,
+        stdout,
+        stderr,
+        truncated_stdout or truncated_stderr,
+        timed_out,
+        synced,
+    )
 
 def _workspace_sync_failure(
     stage: str, exc: Exception, *, code: str
@@ -751,20 +1001,46 @@ def _workspace_sync_failure(
     }
 
 
-def _settle_workspace_sync(lease: Any, workspace: Path, sid: str, owner: str) -> None:
-    """会话最后一个调用收尾：用新鲜快照统一判断一次删除。"""
+def _settle_workspace_sync(
+    lease: Any,
+    workspace: Path,
+    sid: str,
+    owner: str,
+    identity: Any = None,
+) -> None:
+    """收尾统一判断一次删除：Home 路径 push+pull 真删（同 owner
+    最后一家才进这里）；visitor 旧镜像 reconcile。"""
     sandbox = lease.sandbox
-    remote_root = session_remote_root(sid)
-    mkdir_remote(sandbox, remote_root)
-    mirror = SessionWorkspaceMirror(
-        sandbox,
-        workspace,
-        sid,
-        owner_key=owner,
-        sandbox_id=lease.sandbox_id,
-        generation=lease.generation,
-    )
-    result = mirror.reconcile(deletion_sync=True)
+    if identity is not None:
+        workdir = get_e2b_workdir()
+        store = identity.open_store()
+        try:
+            ensure_watcher(sandbox, workdir)
+            mirror = identity.mirror(
+                sandbox,
+                store,
+                sandbox_id=lease.sandbox_id,
+                generation=lease.generation,
+                session_id=sid,
+                workdir=workdir,
+            )
+            result = mirror.push(deletion_sync=True)
+            pulled = mirror.pull(deletion_sync=True)
+            result.merge(pulled)
+        finally:
+            store.close()
+    else:
+        remote_root = session_remote_root(sid)
+        mkdir_remote(sandbox, remote_root)
+        mirror = SessionWorkspaceMirror(
+            sandbox,
+            workspace,
+            sid,
+            owner_key=owner,
+            sandbox_id=lease.sandbox_id,
+            generation=lease.generation,
+        )
+        result = mirror.reconcile(deletion_sync=True)
     for conflict in result.conflicts:
         logger.warning(
             "[workspace_sync] event=conflict path={} code={}",
@@ -779,7 +1055,6 @@ def _settle_workspace_sync(lease: Any, workspace: Path, sid: str, owner: str) ->
             len(result.deleted_remote),
             len(result.deleted_local),
         )
-
 
 def _snapshot_local_workspace(workspace: Path) -> Dict[str, Tuple[int, int]]:
     snapshot: Dict[str, Tuple[int, int]] = {}
@@ -822,10 +1097,12 @@ def _e2b_push_skills_incremental(
     disabled: set[str],
     uploaded: Dict[str, Tuple[int, int]],
     only_names: Optional[set[str]] = None,
+    remote_skills_dir: Optional[str] = None,
 ) -> Tuple[int, int]:
-    """runtime/skills → 沙箱 skills/：只推新增/变更的 skill 文件。
+    """runtime/skills → 沙箱技能目录：只推新增/变更的 skill 文件。
 
     only_names 为 None 时推全部启用包；空集合不推；非空则只推这些名。
+    remote_skills_dir 缺省 <remote_root>/skills；Home 传系统技能目录。
     """
     return _push_skills_incremental_shared(
         sandbox,
@@ -835,6 +1112,7 @@ def _e2b_push_skills_incremental(
         uploaded,
         only_names,
         label="bash_sandbox",
+        remote_skills_dir=remote_skills_dir,
     )
 
 
@@ -887,6 +1165,7 @@ def _e2b_run_command(
     command: str,
     remote_root: str,
     timeout_sec: int,
+    envs: Optional[Dict[str, str]] = None,
 ) -> Tuple[Optional[int], str, str, bool]:
     commands = getattr(sandbox, "commands", None)
     run = getattr(commands, "run", None) if commands is not None else None
@@ -895,7 +1174,7 @@ def _e2b_run_command(
     try:
         result = run(
             command,
-            envs={"DISPLAY": ":0"},
+            envs={"DISPLAY": ":0", **(envs or {})},
             cwd=remote_root,
             timeout=max(1, int(timeout_sec)),
         )
@@ -921,9 +1200,17 @@ def _e2b_incremental_sync_skills(
     remote_root: str,
     lib_root: Path,
     uploaded: Optional[Dict[str, Tuple[int, int]]] = None,
+    remote_skills_dir: Optional[str] = None,
 ) -> List[str]:
-    """远端 skills → runtime/skills：按 sha256 拉取新增/内容变更文件，直接写库。"""
-    remote_skills = f"{remote_root}/{SKILLS_DIR}"
+    """远端技能目录 → runtime/skills：按 sha256 拉取新增/变更，直接写库。
+
+    remote_skills_dir 缺省 <remote_root>/skills；Home 传系统技能目录。
+    """
+    remote_skills = (
+        remote_skills_dir.rstrip("/")
+        if remote_skills_dir
+        else f"{remote_root}/{SKILLS_DIR}"
+    )
     list_script = f"""
 import hashlib
 import json

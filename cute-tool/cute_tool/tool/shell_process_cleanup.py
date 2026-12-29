@@ -16,6 +16,10 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from loguru import logger
 
+from pathlib import Path
+
+from cute_tool.tool.e2b_home_sync import resolve_home_identity
+from cute_tool.tool.e2b_home_watcher import remote_home_root
 from cute_tool.tool.e2b_session_sync import session_remote_root
 
 ENV_SESSION_ID = "CUTE_SHELL_SESSION_ID"
@@ -204,6 +208,34 @@ def _descendants(root_pid: int, processes: Sequence[RemoteProcessInfo]) -> set[i
     return found
 
 
+
+def record_remote_root(record: Any) -> str:
+    """记录的远端根：能解析 Home 身份时恒用 ``<workdir>/home``。
+
+    覆盖切换前落账的旧会话根（sessions/<id>）；身份不一致不猜、
+    回退记录原值；visitor/无 Home 身份用记录值或会话根。
+    """
+    workspace_root = str(getattr(record, "workspace_root", "") or "")
+    owner_key = str(getattr(record, "owner_key", "") or "")
+    if workspace_root:
+        try:
+            identity = resolve_home_identity(Path(workspace_root), owner_key)
+        except ValueError:
+            identity = None
+        if identity is not None:
+            return remote_home_root()
+    remote_root = str(getattr(record, "remote_root", "") or "")
+    if remote_root:
+        return remote_root
+    session_id = str(getattr(record, "session_id", "") or "")
+    if session_id:
+        try:
+            return session_remote_root(session_id)
+        except Exception:
+            return ""
+    return ""
+
+
 def classify_session_processes(
     record: Any,
     processes: Sequence[RemoteProcessInfo],
@@ -213,12 +245,7 @@ def classify_session_processes(
     owner_key = str(getattr(record, "owner_key", "") or "")
     scope_id = str(getattr(record, "scope_id", "") or "")
     root_pid = int(getattr(record, "remote_pid", 0) or 0)
-    remote_root = str(getattr(record, "remote_root", "") or "")
-    if not remote_root and session_id:
-        try:
-            remote_root = session_remote_root(session_id)
-        except Exception:
-            remote_root = ""
+    remote_root = record_remote_root(record)
     descendants = _descendants(root_pid, processes)
     listed = {int(pid) for pid in listed_pids if int(pid) > 0}
     confirmed: List[Dict[str, Any]] = []
@@ -466,7 +493,7 @@ def reconcile_orphan_sessions(
             cleanup = cleaner(
                 sandbox,
                 confirmed,
-                remote_root=str(getattr(record, "remote_root", "") or ""),
+                remote_root=record_remote_root(record),
                 session_id=session_id,
                 owner_key=str(getattr(record, "owner_key", "") or ""),
                 scope_id=str(getattr(record, "scope_id", "") or ""),

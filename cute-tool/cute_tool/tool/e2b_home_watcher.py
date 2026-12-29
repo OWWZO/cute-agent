@@ -15,6 +15,8 @@
     watcher.py     本模块生成的 watcher 脚本
     ready          基线扫描完成标记（内容为本次启动 token）
     stop           停止哨兵（stop_watcher 写入，watcher 轮询到后退出）
+    flush/flush_done  pull 前强制落账握手（flush_journal 写 token，
+                   watcher 立即扫描+flush pending 后回写同 token）
     watcher.log    watcher stdout/stderr
 ```
 
@@ -238,7 +240,7 @@ import subprocess
 import sys
 from pathlib import Path
 state = Path({state!r})
-for name in ('stop', 'ready', {PID_NAME!r}, {LOCK_NAME!r}):
+for name in ('stop', 'ready', 'flush', 'flush_done', {PID_NAME!r}, {LOCK_NAME!r}):
     try:
         (state / name).unlink()
     except OSError:
@@ -344,6 +346,60 @@ print({_MARKER!r} + json.dumps(payload, ensure_ascii=True))
     return _parse_marker(run_remote_python(sandbox, script, timeout=60))
 
 
+def flush_journal(
+    sandbox: Any,
+    workdir: Optional[str] = None,
+    *,
+    timeout: float = 10.0,
+) -> dict[str, Any]:
+    """命令执行后 pull 前强制 watcher 落账，消除去抖竞态。
+
+    watcher 是轮询+去抖：命令刚写完文件就 pull，journal 可能
+    还没落条目，变更会漏到下一轮（甚至被下轮 push 覆盖）。
+    这里写 flush token 并等 watcher 回写 flush_done；watcher
+    不在跑 / 旧版脚本不支持 flush 时立即返回（supported=False），
+    调用方按 journal 现状 pull，缺失/overflow 由对账兜底。
+    """
+    base = (workdir or get_e2b_workdir()).rstrip("/")
+    if not e2b_remote_path_ok(base):
+        raise ValueError(f"unsafe remote workdir: {base!r}")
+    state = remote_state_dir(base)
+    token = uuid.uuid4().hex
+    script = f"""
+import json
+import os
+import time
+from pathlib import Path
+{_PID_ALIVE_SOURCE}
+state = Path({state!r})
+def _read(name):
+    try:
+        return (state / name).read_text(encoding='utf-8').strip()
+    except OSError:
+        return ''
+try:
+    pid = int(_read({PID_NAME!r}) or 0)
+except ValueError:
+    pid = 0
+script_text = _read('watcher.py')
+supported = 'flush_done' in script_text
+running = _pid_alive(pid)
+flushed = False
+if running and supported:
+    (state / 'flush').write_text({token!r}, encoding='utf-8')
+    deadline = time.monotonic() + {float(timeout)!r}
+    while time.monotonic() < deadline:
+        if _read('flush_done') == {token!r}:
+            flushed = True
+            break
+        time.sleep(0.05)
+print({_MARKER!r} + json.dumps(
+    {{'running': running, 'supported': supported, 'flushed': flushed}},
+    ensure_ascii=True))
+"""
+    return _parse_marker(run_remote_python(sandbox, script, timeout=int(timeout) + 30))
+
+
 def clear_overflow(sandbox: Any, workdir: Optional[str] = None) -> None:
     """清 overflow 标记（对账/基线重建完成后由上层调用）。"""
     base = (workdir or get_e2b_workdir()).rstrip("/")
@@ -443,6 +499,8 @@ OVERFLOW_FILE = STATE / "overflow"
 PID_FILE = STATE / "pid"
 READY_FILE = STATE / "ready"
 STOP_FILE = STATE / "stop"
+FLUSH_FILE = STATE / "flush"
+FLUSH_DONE_FILE = STATE / "flush_done"
 
 _stop = False
 
@@ -571,8 +629,22 @@ def main():
         stopping = _stop or STOP_FILE.is_file()
         if stopping and not pending:
             break
+        flush_token = ""
         if not stopping:
-            time.sleep(POLL)
+            # 分片睡：flush/stop 哨兵出现立即醒，不等满一个 POLL。
+            waited = 0.0
+            while waited < POLL:
+                if STOP_FILE.is_file() or FLUSH_FILE.is_file():
+                    break
+                step = min(0.05, POLL - waited)
+                time.sleep(step)
+                waited += step
+            stopping = _stop or STOP_FILE.is_file()
+            try:
+                flush_token = FLUSH_FILE.read_text(
+                    encoding="utf-8").strip()
+            except OSError:
+                flush_token = ""
         current = _scan()
         changed = False
         for rel, sig in current.items():
@@ -587,9 +659,15 @@ def main():
         if changed:
             last_change = time.monotonic()
         if not pending:
+            if flush_token:
+                _atomic_write(FLUSH_DONE_FILE, flush_token)
+                try:
+                    FLUSH_FILE.unlink()
+                except OSError:
+                    pass
             continue
         overflowed = len(pending) > MAX_PENDING
-        if (not stopping and not overflowed
+        if (not stopping and not overflowed and not flush_token
                 and time.monotonic() - last_change < DEBOUNCE):
             continue
         if overflowed:
@@ -636,6 +714,12 @@ def main():
         pending = requeue
         if requeue:
             last_change = time.monotonic()
+        elif flush_token:
+            _atomic_write(FLUSH_DONE_FILE, flush_token)
+            try:
+                FLUSH_FILE.unlink()
+            except OSError:
+                pass
     # 退出清理：只删自己写的 pid/lock/ready，journal/cursor/overflow 留存。
     for path in (PID_FILE, LOCK_FILE, READY_FILE, STOP_FILE):
         try:
@@ -662,6 +746,7 @@ __all__ = [
     "STATE_DIR_NAME",
     "clear_overflow",
     "ensure_watcher",
+    "flush_journal",
     "read_journal",
     "remote_home_root",
     "remote_state_dir",

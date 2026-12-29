@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""把 runtime/skills 增量推送到 E2B 会话目录。
+"""把 runtime/skills 增量推送到 E2B（会话目录或系统技能目录）。
 
 bash 与 code_execution 共用同一套解析/推送逻辑：
 从源码里抓 ``skills/<name>`` 字面量，或接受调用方显式声明的名字，
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 import os
+import threading
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
@@ -142,6 +143,28 @@ def resolve_skill_names(
     return resolved, missing
 
 
+# Home 路径不再 record_uploaded 登记 manifest，跨调用增量跳过靠
+# 进程内缓存（key=sandbox_id+generation）；进程重启后首轮全量
+# 重推技能，正确性不受影响。
+_UPLOAD_CACHES: Dict[Tuple[str, int], Dict[str, Tuple[int, int]]] = {}
+_UPLOAD_CACHES_LOCK = threading.Lock()
+
+
+def skill_upload_cache(
+    sandbox_id: str, generation: int
+) -> Dict[str, Tuple[int, int]]:
+    """取（或建）某沙箱的技能上传指纹缓存，调用方直接传给 push。"""
+    key = (str(sandbox_id), int(generation or 0))
+    with _UPLOAD_CACHES_LOCK:
+        cache = _UPLOAD_CACHES.get(key)
+        if cache is None:
+            if len(_UPLOAD_CACHES) >= 64:
+                _UPLOAD_CACHES.clear()
+            cache = {}
+            _UPLOAD_CACHES[key] = cache
+        return cache
+
+
 def push_skills_incremental(
     sandbox: Any,
     lib_root: Path,
@@ -151,11 +174,20 @@ def push_skills_incremental(
     only_names: Optional[Set[str]] = None,
     *,
     label: str = "skill_sync",
+    remote_skills_dir: Optional[str] = None,
 ) -> Tuple[int, int]:
-    """增量推送 skill 文件；返回 ``(上传数, 跳过数)``。"""
+    """增量推送 skill 文件；返回 ``(上传数, 跳过数)``。
+
+    ``remote_skills_dir`` 缺省旧 ``<remote_root>/skills``；Home
+    路径传 ``<workdir>/.cute-system-skills``，本体不进 Home。
+    """
     if only_names is not None and not only_names:
         return 0, 0
-    remote_skills = f"{remote_root}/{SKILLS_DIR}"
+    remote_skills = (
+        remote_skills_dir.rstrip("/")
+        if remote_skills_dir
+        else f"{remote_root}/{SKILLS_DIR}"
+    )
     batch: List[Dict[str, Any]] = []
     pending_sigs: Dict[str, Tuple[int, int]] = {}
     uploaded_n = 0

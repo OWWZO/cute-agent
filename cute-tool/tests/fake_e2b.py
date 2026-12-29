@@ -455,6 +455,10 @@ class FakeE2BSandbox:
         self.remote_cwd = remote_cwd
         self.files = FakeE2BFiles(self)
         self.commands = FakeE2BCommands(self)
+        # run_code 默认仍抛错（同步层不该调用）；backend 用例显式开启。
+        self.enable_run_code = False
+        self._contexts: dict[str, Any] = {}
+        self._context_seq = 0
         self.remote_to_local(remote_cwd).mkdir(parents=True, exist_ok=True)
 
     # ---- 路径映射 --------------------------------------------------
@@ -534,8 +538,66 @@ class FakeE2BSandbox:
     def exists_remote(self, path: str) -> bool:
         return self.files.exists(path)
 
-    def run_code(self, *_args: Any, **_kwargs: Any):
-        raise AssertionError("workspace sync must not call run_code")
+    def create_code_context(self, cwd: Optional[str] = None, **_kwargs: Any):
+        from types import SimpleNamespace
+
+        self._context_seq += 1
+        context = SimpleNamespace(
+            id=f"fake-ctx-{self._context_seq}", language="python", cwd=cwd
+        )
+        self._contexts[context.id] = context
+        return context
+
+    def remove_code_context(self, context: Any) -> None:
+        context_id = context.id if not isinstance(context, str) else context
+        self._contexts.pop(context_id, None)
+
+    def run_code(self, code: str = "", timeout: Optional[float] = None,
+                 context: Any = None, **_kwargs: Any):
+        if not self.enable_run_code:
+            raise AssertionError("workspace sync must not call run_code")
+        from types import SimpleNamespace
+
+        cwd_remote = getattr(context, "cwd", None) or self.remote_cwd
+        local_cwd = self._local_cwd(cwd_remote)
+        local_cwd.mkdir(parents=True, exist_ok=True)
+        script = self._remap_script(code)
+        env = dict(os.environ)
+        env.setdefault("PYTHONUTF8", "1")
+        try:
+            completed = subprocess.run(
+                [sys.executable, "-c", script],
+                cwd=str(local_cwd),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout or 60,
+                env=env,
+            )
+            stdout = self._unmap_output(completed.stdout)
+            stderr = self._unmap_output(completed.stderr)
+            error = None
+            if completed.returncode != 0:
+                error = SimpleNamespace(
+                    name="RuntimeError",
+                    value=stderr.strip() or f"exit {completed.returncode}",
+                    traceback=stderr,
+                )
+        except subprocess.TimeoutExpired as exc:
+            stdout = self._unmap_output(exc.stdout or "")
+            stderr = "fake_e2b: run_code timed out"
+            error = SimpleNamespace(
+                name="TimeoutError", value=stderr, traceback=stderr
+            )
+        return SimpleNamespace(
+            logs=SimpleNamespace(
+                stdout=stdout.splitlines(), stderr=stderr.splitlines()
+            ),
+            text="",
+            error=error,
+            results=[],
+        )
 
     def close(self) -> None:
         if self._owned_tmp is not None:

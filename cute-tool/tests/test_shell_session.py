@@ -26,7 +26,7 @@ class _FakeWorkspace:
         self.settled = 0
         self.final = 0
 
-    def begin_command(self):
+    def begin_command(self, command=""):
         return None
 
     def settle_command(self):

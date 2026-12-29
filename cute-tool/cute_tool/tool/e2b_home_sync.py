@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Home 增量镜像：本地 Home <-> E2B 沙箱 Home 根（阶段 4 步骤 4/5）。
+"""Home 增量镜像：本地 Home <-> E2B 沙箱 Home 根（阶段 4 步骤 4-8）。
 
-替代 ``SessionWorkspaceMirror`` 的全量快照 reconcile（旧类保留、
-调用方未切换）：同步成本只与变化量成正比。
+替代 ``SessionWorkspaceMirror`` 的全量快照 reconcile（旧类保留给
+visitor/无 Home 身份过渡回退，阶段 6 删除）：同步成本只与变化量
+成正比。
 
 - push（执行前）：查 ``home_change`` 水位线增量
   （``last_pushed_seq`` -> ``home_version``），按 path 折叠最新
@@ -40,7 +41,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import posixpath
+import re
 import time
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
@@ -58,8 +62,11 @@ from cute_tool.home.sync_scope import (
     is_syncable_dir,
 )
 from cute_tool.tool.e2b_file_upload import local_upload_data
+from cute_tool.home.config import home_db_path, home_root
+from cute_tool.home.store import HomeStore
 from cute_tool.tool.e2b_home_watcher import (
     clear_overflow,
+    flush_journal,
     read_journal,
     remote_home_root,
 )
@@ -138,6 +145,290 @@ def _parse_iso_epoch(text: Any) -> float:
     return parsed.timestamp()
 
 
+
+# ---- 调用方身份解析（步骤 6） --------------------------------------
+
+#: 系统技能在沙箱内的落点：<workdir>/.cute-system-skills/<name>，
+#: 在同步根（home）之外，不污染 Home、不进 journal。
+SYSTEM_SKILLS_DIR_NAME = ".cute-system-skills"
+
+_TMP_REFERENCE_RE = re.compile(
+    r"(?<![A-Za-z0-9_-])"
+    r"((?:\.\./|\./)*\.cute[/\\]tmp[/\\][A-Za-z0-9_-]+[/\\]"
+    r"[A-Za-z0-9_.\-/\\]+)"
+)
+
+
+@dataclass(frozen=True)
+class HomeIdentity:
+    """workspace_root 解析出的共享 Home 身份。
+
+    ``cwd_rel`` 是 workspace_root 相对 Home 根的逻辑路径（无后缀
+    默认 ``workspace``），远端 cwd 即 ``<remote_home>/<cwd_rel>``。
+    """
+
+    owner_id: str
+    home_dir: Path
+    home_parent: Path
+    db_path: Path
+    cwd_rel: str = "workspace"
+
+    def open_store(self) -> HomeStore:
+        return HomeStore(self.db_path)
+
+    def mirror(
+        self,
+        sandbox: Any,
+        store: Any,
+        *,
+        sandbox_id: Optional[str] = None,
+        generation: int = 0,
+        session_id: Optional[str] = None,
+        workdir: Optional[str] = None,
+    ) -> "HomeMirror":
+        return HomeMirror(
+            sandbox,
+            self.owner_id,
+            self.home_dir,
+            store,
+            sandbox_id=sandbox_id,
+            generation=generation,
+            session_id=session_id,
+            workdir=workdir,
+        )
+
+    def remote_cwd(self, remote_home: str) -> str:
+        return f"{remote_home.rstrip('/')}/{self.cwd_rel}"
+
+
+def _home_shape(
+    workspace_root: Path,
+) -> Optional[tuple[Path, str, Path, str]]:
+    """识别 ``<parent>/<ownerId>/home[/<cwd...>]`` 形态。
+
+    返回 (home_parent, owner_id, home_dir, cwd_rel)；不是该形态
+    返回 None。parent 必须是配置的 Home 父目录或名为 home-data
+    的目录，避免把任意 ``x/y/home`` 误认成用户 Home。
+    """
+    resolved = Path(workspace_root).expanduser().resolve()
+    parts = resolved.parts
+    for index in range(len(parts) - 1, 1, -1):
+        if parts[index] != "home":
+            continue
+        owner_id = parts[index - 1]
+        parent = Path(*parts[: index - 1]) if index > 1 else Path(parts[0])
+        if parent.name != "home-data" and parent != home_root():
+            continue
+        try:
+            validate_owner_id(owner_id)
+        except Exception:
+            continue
+        home_dir = Path(*parts[: index + 1])
+        suffix = parts[index + 1 :]
+        cwd_rel = "/".join(suffix) if suffix else "workspace"
+        return parent, owner_id, home_dir, cwd_rel
+    return None
+
+
+def resolve_home_identity(
+    workspace_root: Path | str, owner_key: Any
+) -> Optional[HomeIdentity]:
+    """路径与 owner_key 双路校验解析 Home 身份（步骤 6）。
+
+    - workspace_root 是 ``home-data/<userId>/home[/...]``（或配置
+      ``CUTE_HOME_ROOT/<userId>/home[/...]``）形态：路径 owner 必须
+      与 owner_key 一致，不一致直接报错不猜（安全问题）；visitor /
+      非法 owner_key 指向某用户 Home 同样报错。
+    - 非 Home 形态（旧 skilloutput 等）：返回 None，调用方过渡期
+      回退旧 ``SessionWorkspaceMirror``（阶段 6 删除），保执行链不断。
+    """
+    shape = _home_shape(Path(workspace_root))
+    if shape is None:
+        return None
+    parent, path_owner, home_dir, cwd_rel = shape
+    try:
+        key_owner = owner_id_from_owner_key(owner_key)
+    except ValueError as exc:
+        raise ValueError(
+            f"workspace_root {workspace_root} is the Home of "
+            f"{path_owner!r} but owner_key {owner_key!r} has no "
+            "matching Home identity"
+        ) from exc
+    if key_owner != path_owner:
+        raise ValueError(
+            f"workspace_root owner {path_owner!r} mismatch with "
+            f"owner_key {owner_key!r} ({key_owner!r}); refusing to guess"
+        )
+    if os.getenv("CUTE_HOME_DB_PATH", "").strip():
+        db_path = home_db_path()
+    else:
+        db_path = (parent / ".cute" / "home.db").resolve()
+    return HomeIdentity(
+        owner_id=path_owner,
+        home_dir=home_dir,
+        home_parent=parent,
+        db_path=db_path,
+        cwd_rel=cwd_rel,
+    )
+
+
+def extract_tmp_references(text: str) -> list[str]:
+    """从 command/source 文本提取被引用的 ``.cute/tmp/<session>/...``。
+
+    保序去重，剥尾随标点；``../.cute/tmp``（cwd 在 home/workspace
+    时指向 Home 根）归一为 Home 相对路径；只到会话目录、含内部
+    ``..`` 逃逸的引用不收。供 push ``extra_paths`` 按需带入。
+    """
+    found: list[str] = []
+    seen: set[str] = set()
+    for match in _TMP_REFERENCE_RE.finditer(text or ""):
+        rel = match.group(1).replace("\\", "/").rstrip(".,;:!?")
+        parts = [part for part in rel.split("/") if part not in ("", ".")]
+        while parts and parts[0] == "..":
+            parts.pop(0)
+        if len(parts) < 4 or ".." in parts:
+            continue
+        normalized = "/".join(parts)
+        if normalized not in seen:
+            seen.add(normalized)
+            found.append(normalized)
+    return found
+
+
+def system_skills_remote_dir(workdir: Optional[str] = None) -> str:
+    base = (workdir or get_e2b_workdir()).rstrip("/")
+    return f"{base}/{SYSTEM_SKILLS_DIR_NAME}"
+
+
+def ensure_remote_dirs(sandbox: Any, dirs: Iterable[str]) -> None:
+    """只建指定远端目录（旧 mkdir_remote 顺手建 skills/input/output，
+    在 Home 根下会污染同步范围，Home 路径不用它）。"""
+    wanted = [str(d).rstrip("/") for d in dirs if str(d).strip()]
+    if not wanted:
+        return
+    for directory in wanted:
+        if not e2b_remote_path_ok(directory):
+            raise ValueError(f"unsafe remote dir: {directory!r}")
+    script = (
+        "from pathlib import Path\n"
+        f"for _d in {wanted!r}:\n"
+        "    Path(_d).mkdir(parents=True, exist_ok=True)\n"
+        "print('ok')\n"
+    )
+    run_remote_python(sandbox, script, timeout=60)
+
+
+def cleanup_system_skill_links(
+    sandbox: Any,
+    remote_home: str,
+    skill_names: Iterable[str],
+    workdir: Optional[str] = None,
+) -> None:
+    """push 前清指向系统技能目录的旧 symlink。
+
+    否则本地真实 ``workspace/skills/<name>`` 文件经旧链接会被
+    push 写进系统技能目录。真实目录/文件不碰（用户技能优先）。
+    """
+    names = [str(n) for n in skill_names if str(n).strip()]
+    if not names:
+        return
+    system_dir = system_skills_remote_dir(workdir)
+    script = f"""
+import os
+from pathlib import Path
+home = Path({remote_home!r})
+system_dir = {system_dir!r}
+for name in {names!r}:
+    for parent in (home / 'skills', home / 'workspace' / 'skills'):
+        link = parent / name
+        if link.is_symlink():
+            try:
+                target = os.readlink(link)
+            except OSError:
+                continue
+            if target.replace(chr(92), '/').startswith(system_dir):
+                link.unlink()
+print('ok')
+"""
+    run_remote_python(sandbox, script, timeout=60)
+
+
+def link_system_skills(
+    sandbox: Any,
+    remote_home: str,
+    skill_names: Iterable[str],
+    *,
+    home_dir: Path,
+    workdir: Optional[str] = None,
+) -> None:
+    """把系统技能本体挂到 home/skills 与 home/workspace/skills。
+
+    本体在 ``<workdir>/.cute-system-skills/<name>``（同步根外），
+    symlink 使既有 ``skills/<name>/...`` 契约在 cwd=home/workspace
+    时可用；symlink 被 watcher/snapshot 跳过，不进 journal、不回拉。
+    本地已有同名用户技能时不挂，用户技能优先。
+    """
+    names = []
+    for name in skill_names:
+        text = str(name).strip()
+        if not text:
+            continue
+        if (home_dir / "skills" / text).exists() or (
+            home_dir / "workspace" / "skills" / text
+        ).exists():
+            continue
+        names.append(text)
+    if not names:
+        return
+    system_dir = system_skills_remote_dir(workdir)
+    script = f"""
+import os
+from pathlib import Path
+home = Path({remote_home!r})
+system_dir = Path({system_dir!r})
+for name in {names!r}:
+    target = system_dir / name
+    if not target.is_dir():
+        continue
+    for parent in (home / 'skills', home / 'workspace' / 'skills'):
+        parent.mkdir(parents=True, exist_ok=True)
+        link = parent / name
+        if link.is_symlink():
+            try:
+                if os.readlink(link).replace(chr(92), '/') == str(target):
+                    continue
+            except OSError:
+                pass
+            link.unlink()
+        elif link.exists():
+            continue
+        link.symlink_to(target, target_is_directory=True)
+print('ok')
+"""
+    run_remote_python(sandbox, script, timeout=60)
+
+
+def resolve_home_cwd(requested: str, remote_home: str) -> str:
+    """shell cwd 按 Home 逻辑路径解析，限定 Home 内。
+
+    ``.``/空 -> ``home/workspace``；相对路径按 Home 逻辑路径拼
+    （``workspace/projects/x`` -> ``home/workspace/projects/x``，
+    ``src`` -> ``home/src``）；绝对路径只接受已在远端 Home 内；
+    逃逸抛 ValueError。
+    """
+    root = posixpath.normpath(remote_home.rstrip("/"))
+    raw = (requested or "").strip()
+    if raw in ("", "."):
+        return f"{root}/workspace"
+    if raw.startswith("/"):
+        candidate = posixpath.normpath(raw)
+    else:
+        candidate = posixpath.normpath(posixpath.join(root, raw))
+    if candidate != root and not candidate.startswith(root + "/"):
+        raise ValueError(f"cwd must stay inside Home: {requested!r}")
+    return candidate
+
+
 class HomeMirror:
     """一个 owner 的 Home 与一个 E2B 沙箱之间的增量镜像。
 
@@ -207,6 +498,13 @@ class HomeMirror:
 
     def _source(self) -> str:
         return self.session_id or f"e2b:{self.sandbox_id}"
+
+    def _flush_journal(self) -> None:
+        """push/pull 前强制 watcher 落账（去抖竞态），失败不堵同步。"""
+        try:
+            flush_journal(self.sandbox, self.workdir)
+        except Exception as exc:
+            logger.warning("[home_sync] flush journal failed: {}", exc)
 
     @staticmethod
     def _parse_baseline(replica: Optional[dict]) -> dict[str, Any]:
@@ -477,6 +775,7 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
         默认不同步路径的一次性上传（不记 journal/基线/pending，
         密钥类仍拒绝；文本提取引用留调用方）。"""
         with owner_lock(self.store.db_path, self.owner_id):
+            self._flush_journal()
             return self._push_locked(
                 deletion_sync=deletion_sync,
                 extra_paths=list(extra_paths or []),
@@ -941,6 +1240,7 @@ print({_HASH_MARKER!r} + json.dumps(hashes, ensure_ascii=True))
         中途崩溃重跑靠 hash 回声/冲突副本复用保持幂等。
         """
         with owner_lock(self.store.db_path, self.owner_id):
+            self._flush_journal()
             return self._pull_locked(
                 deletion_sync=deletion_sync,
                 produced_paths=produced_paths,
@@ -1334,6 +1634,15 @@ def _last_exc() -> BaseException:
 
 __all__ = [
     "MAX_SYNC_FILE_BYTES",
+    "SYSTEM_SKILLS_DIR_NAME",
+    "HomeIdentity",
     "HomeMirror",
+    "cleanup_system_skill_links",
+    "ensure_remote_dirs",
+    "extract_tmp_references",
+    "link_system_skills",
     "owner_id_from_owner_key",
+    "resolve_home_cwd",
+    "resolve_home_identity",
+    "system_skills_remote_dir",
 ]
