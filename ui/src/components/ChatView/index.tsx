@@ -20,6 +20,11 @@ import GeneralInput from "@/components/GeneralInput";
 import ActionView, {
 } from "@/components/ActionView";
 import { readWorkspaceTabState } from "@/components/ActionView/workspaceTabStateCache";
+import {
+  hasWorkspacePanelState,
+  readWorkspacePanelState,
+  updateWorkspacePanelState,
+} from "@/components/ActionView/workspacePanelStateStorage";
 import { subscribeSessionRunSubmitted } from "@/events/sessionEvents";
 import { AgentDetailPanel } from "@/components/Dialogue/AgentDetailPanel";
 import {
@@ -280,6 +285,8 @@ type Props = {
   onRequestRunReplay?: (requestId: string) => Promise<unknown> | void;
   onRegisterApi?: (api: ChatViewApi | null) => void;
   onOpenTaskFiles?: () => void;
+  /** 右侧面板持久化的账号 scope（与左侧文件面板同口径，Home 下发）。 */
+  workspacePanelScope?: string;
   /** 沉浸模式变化：Home 用来收起/展开左侧会话栏 */
   onFocusModeChange?: (immersive: boolean) => void;
   /**
@@ -654,6 +661,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     onRequestRunReplay,
     onRegisterApi,
     onOpenTaskFiles,
+    workspacePanelScope = "",
     onFocusModeChange,
     composerFlipLayoutId,
     onComposerFlipComplete,
@@ -1067,21 +1075,37 @@ const ChatView: CuteType.FC<Props> = (props) => {
   useEffect(() => {
     // 会话 ID 变化意味着旧的流式草稿、数据加载状态和工作区展开状态都不再
     // 属于当前会话；这里只重置本组件持有的瞬时状态，历史内容由父状态提供。
-    setWorkspaceOpenRequested(false);
-    setWorkspaceOpenOrigin(null);
-    setWorkspaceHomeExplicit(false);
+    // 右侧面板开关按会话持久化：刷新/切回会话恢复离开时的开关。
+    // 无存档（从没打开过）保持关闭且不挡流式自动跟随；存档为关
+    // 说明用户关过，本会话不再自动弹回。
+    const storedPanel = readWorkspacePanelState(
+      workspacePanelScope,
+      workspaceSessionKey
+    );
+    setWorkspaceOpenRequested(storedPanel.open);
+    setWorkspaceOpenOrigin(storedPanel.open ? "explicit" : null);
+    // 恢复打开等价于显式打开首页：预览 stat 回来前 tab 数为 0，
+    // 不能被「无内容收起」闸门误关并把存档改回关闭。
+    setWorkspaceHomeExplicit(storedPanel.open);
     setIsRightCollapsed(false);
     // 「待打开」意图都是**瞬时**的，不跨会话 —— 流式自动跟随会写文件意图，
     // 不清掉的话切会话时可能把上一个会话的文件带过来。
     cancelWorkspaceIntents();
     // ActionView 实例会保活；切回已有工作区的会话时，从 tab 缓存恢复面板状态。
-    userClosedWorkspaceRef.current = false;
+    userClosedWorkspaceRef.current =
+      hasWorkspacePanelState(workspacePanelScope, workspaceSessionKey) &&
+      !storedPanel.open;
     lastAutoFollowTaskKeyRef.current = "";
     lastAutoOpenedCanvasPreviewKeyRef.current = "";
     lastAutoOpenedSessionPreviewRef.current = "";
     lastAutoOpenedDesktopControlRef.current = "";
     autoOpenedDataQueryTurnRef.current = { turnKey: "", count: 0 };
-  }, [cancelWorkspaceIntents, setIsRightCollapsed, workspaceSessionKey]);
+  }, [
+    cancelWorkspaceIntents,
+    setIsRightCollapsed,
+    workspacePanelScope,
+    workspaceSessionKey,
+  ]);
 
   useEffect(() => {
     if (!workspaceSessionKey) return;
@@ -1121,6 +1145,9 @@ const ChatView: CuteType.FC<Props> = (props) => {
       }
       setWorkspaceOpenOrigin(origin);
       setWorkspaceOpenRequested(true);
+      updateWorkspacePanelState(workspacePanelScope, workspaceSessionKey, {
+        open: true,
+      });
       setIsRightCollapsed(false);
     }
   );
@@ -1133,6 +1160,9 @@ const ChatView: CuteType.FC<Props> = (props) => {
    */
   const collapseWorkspace = useMemoizedFn(() => {
     userClosedWorkspaceRef.current = true;
+    updateWorkspacePanelState(workspacePanelScope, workspaceSessionKey, {
+      open: false,
+    });
     setWorkspaceOpenRequested(false);
     setWorkspaceOpenOrigin(null);
     setWorkspaceHomeExplicit(false);
@@ -2409,6 +2439,9 @@ const ChatView: CuteType.FC<Props> = (props) => {
       userClosedWorkspaceRef.current = true;
     }
     setWorkspaceOpenRequested(false);
+    updateWorkspacePanelState(workspacePanelScope, workspaceSessionKey, {
+      open: false,
+    });
     setWorkspaceOpenOrigin(null);
     setWorkspaceHomeExplicit(false);
     collapseRightPanel();
@@ -2419,6 +2452,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     workspaceHomeExplicit,
     workspaceOnlyHomeTabs,
     workspaceOpenRequested,
+    workspacePanelScope,
     workspaceSessionKey,
     workspaceTabCounts,
   ]);
@@ -3110,6 +3144,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
                 active ? resetWorkspaceIntents : undefined
               }
               workspaceStateKey={key}
+              workspacePanelScope={workspacePanelScope}
               workspaceSessionId={key}
               active={active && workspaceVisible}
               agentTreeSessionId={active ? key : undefined}

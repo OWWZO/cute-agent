@@ -63,11 +63,13 @@ import {
   isTaskTab,
   isWorkspaceHomeTab,
   removeWorkspaceTab,
+  resolveWorkspaceFileByPathWithStat,
   resolveWorkspacePaneMode,
   sessionTabKey,
   taskTabKey,
   upsertWorkspaceTab,
   workspaceFileKey,
+  workspaceRelativePath,
   workspaceTabKey,
   workspaceTabOpenedAt,
   type WorkspaceAgentTab,
@@ -117,6 +119,10 @@ import {
   rememberWorkspaceTabState,
   type WorkspaceTabViewMode,
 } from "./workspaceTabStateCache";
+import {
+  readWorkspacePanelState,
+  updateWorkspacePanelState,
+} from "./workspacePanelStateStorage";
 import { mergeFileTabWithCatalog } from "./fileTabFreshness";
 import {
   filterWorkspaceTabsByCategory,
@@ -302,6 +308,8 @@ type ActionViewProps = {
   onPendingDesktopTabConsumed?: () => void;
   /** 会话级 key：工作区收起后重新展开时恢复已打开的 tab。 */
   workspaceStateKey?: string;
+  /** 右侧面板持久化的账号 scope（与左侧文件面板同口径，Home 下发）。 */
+  workspacePanelScope?: string;
   /** 当前工作区所属会话：工作区首页按这个会话按目录懒加载。 */
   workspaceSessionId?: string;
   /** 保活工作区是否处于当前前台会话且实际展开；隐藏实例不主动加载文件目录。 */
@@ -370,6 +378,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     pendingDesktopTab,
     onPendingDesktopTabConsumed,
     workspaceStateKey,
+    workspacePanelScope = "",
     workspaceSessionId,
     active = true,
     agentTreeSessionId,
@@ -413,6 +422,27 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
   const [viewMode, setViewMode] = useState<WorkspaceTabViewMode>(
     () => readWorkspaceTabState(workspaceStateKey).viewMode
   );
+  // 右侧面板刷新恢复：ActionView 按会话 key 挂载，首帧同步读该会话
+  // 存档的展开集与当前预览；展开变化与预览切换写回存档。开关由
+  // ChatView 持有并持久化（同一存档的 open 字段）。
+  const panelSessionId = workspaceSessionId || workspaceStateKey || "";
+  const [initialPanelState] = useState(() =>
+    readWorkspacePanelState(workspacePanelScope, panelSessionId)
+  );
+  const [panelExpandedPaths, setPanelExpandedPaths] = useState<string[]>(
+    initialPanelState.expandedPaths
+  );
+  const handlePanelExpandedPathsChange = useMemoizedFn((paths: string[]) => {
+    setPanelExpandedPaths(paths);
+    updateWorkspacePanelState(workspacePanelScope, panelSessionId, {
+      expandedPaths: paths,
+    });
+  });
+  const persistSelectedFilePath = useMemoizedFn((path: string) => {
+    updateWorkspacePanelState(workspacePanelScope, panelSessionId, {
+      selectedFilePath: path,
+    });
+  });
   /**
    * tab 条左右是否还有可滚动内容 —— 决定边缘渐隐遮罩挂哪一侧。
    * 对齐 ZCode `AnimatedSidePanePanel.tsx:968-984` 的 `tabsScrollMaskEdges`。
@@ -527,6 +557,22 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
   const selectTab = useMemoizedFn((key: string) => {
     setBackStack((prev) => pushTabHistory(prev, currentTabKey, key));
     setSelectedKey(key);
+    // 当前预览文件持久化：文件 tab 存 homePath，回到文件树（首页 tab）
+    // 清掉，刷新后恢复到用户离开时的那一面。其他 tab 不动存档。
+    const target = openTabs.find((tab) => workspaceTabKey(tab) === key);
+    if (target && isWorkspaceHomeTab(target)) {
+      persistSelectedFilePath("");
+    } else if (
+      target &&
+      !isSourceTab(target) &&
+      !isAgentTab(target) &&
+      !isSessionTreeTab(target) &&
+      !isSessionTab(target) &&
+      !isTaskTab(target) &&
+      !isDesktopTab(target)
+    ) {
+      persistSelectedFilePath(workspaceRelativePath(target));
+    }
     // 从筛选外打开/激活一个 tab（点工具卡、标签页列表）时，
     // 若它不在当前筛选类里，筛选自动回到「全部」——
     // 不能出现内容已切换、tab 条里却找不到当前 tab 的状态。
@@ -899,8 +945,43 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
       return upsertWorkspaceTab(prev, next);
     });
     selectTab(workspaceFileKey(resolved));
+    persistSelectedFilePath(workspaceRelativePath(resolved));
     setViewMode("preview");
   });
+
+  // 刷新恢复当前预览：存档只有 homePath，按路径命中 catalog 或 stat
+  // 一次拿新票再打开；文件已删/stat 失败只放弃本次恢复，不清存档。
+  // 只在前台会话恢复一次，后台保活实例不抢 stat。
+  const previewRestoreAttemptedRef = useRef(false);
+  useEffect(() => {
+    if (!active || previewRestoreAttemptedRef.current) {
+      return;
+    }
+    previewRestoreAttemptedRef.current = true;
+    const path = initialPanelState.selectedFilePath;
+    if (!path || !panelSessionId) {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const file = await resolveWorkspaceFileByPathWithStat(
+        catalog,
+        path,
+        (homePath) =>
+          agentWorkspaceApi
+            .statFile(panelSessionId, homePath)
+            .catch(() => null)
+      );
+      if (!cancelled && file) {
+        openFileInTab(file as CHAT.TFile);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // 只认挂载时的存档与首次激活；catalog 后到不重复恢复。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
 
   // ChatView 可能先收到文件点击、后挂载 ActionView，因此 pending 文件必须在
   // 子视图挂载后消费一次，消费完成由父级清空，避免重复打开。
@@ -1790,6 +1871,8 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
             files={catalog}
             sessionId={workspaceSessionId || workspaceStateKey}
             active={active}
+            initialExpandedPaths={panelExpandedPaths}
+            onExpandedPathsChange={handlePanelExpandedPathsChange}
             onOpenFile={openFileInTab}
           />
         ) : paneMode === "session-tree" ? (

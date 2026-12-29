@@ -295,3 +295,14 @@ catalog，也不改变 tab 身份。
   are hidden and never mint a preview ticket; `.cute/artifacts` stays
   visible. Explicitly listing `workspace/target` still shows its
   children. Archive/stat/open apply the same denied-name rule.
+
+## Right workspace panel refresh restore (2026-12-29)
+
+- The right workspace panel persists open state, expanded directories
+  and the current preview `homePath` in `sessionStorage`, scoped by
+  account + session (`cute.workspacePanel.v1:`), independent from the
+  left file panel archive (`cute.filePanel.v1:`). Reload restores the
+  expanded tree and re-opens the preview via catalog hit or a fresh
+  stat ticket; switching sessions restores each session's own state.
+  A stored closed state blocks stream auto-follow for that session; no
+  archive means never opened and does not block it.

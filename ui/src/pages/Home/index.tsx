@@ -2284,6 +2284,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                       onWorkspaceFilesSync={syncSessionWorkspaceFiles}
                       onRegisterApi={handleRegisterChatViewApi}
                       onOpenTaskFiles={handleOpenTaskFiles}
+                      workspacePanelScope={viewedSessionScope}
                       onFocusModeChange={setWorkspaceImmersive}
                     />
                     </PresenceInert>

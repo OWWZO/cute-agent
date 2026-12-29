@@ -17,6 +17,9 @@ type WorkspaceHomePanelProps = {
   active?: boolean;
   /** 面包屑下钻目标目录；nonce 变化即重新定位（同目录重复点也生效）。 */
   focusPath?: { path: string; nonce: number } | null;
+  /** 该会话恢复的展开目录集（刷新恢复，见 workspacePanelStateStorage）。 */
+  initialExpandedPaths?: readonly string[];
+  onExpandedPathsChange?: (paths: string[]) => void;
   onOpenFile: (file: WorkspaceFileItem) => void;
 };
 
@@ -25,11 +28,15 @@ const WorkspaceHomePanel = memo(function WorkspaceHomePanel({
   sessionId,
   active = true,
   focusPath,
+  initialExpandedPaths,
+  onExpandedPathsChange,
   onOpenFile,
 }: WorkspaceHomePanelProps) {
   const browser = useWorkspaceDirectoryBrowser({
     sessionId,
     enabled: Boolean(sessionId) && active,
+    initialExpandedPaths,
+    onExpandedPathsChange,
   });
   const fallbackTree = useMemo(() => buildWorkspaceTree(files), [files]);
   useEffect(() => {
