@@ -1869,3 +1869,10 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 - `cute-tool/tests/test_home_denylist.py` 保护密钥类 denylist：`.env`/`.ENV`/`id_rsa`/`credentials.json`/`.ssh/config` 等大小写不敏感、嵌套与 cwd 绕行、symlink 别名拒绝，list/tree 隐藏且不占分页/截断计数，普通文件不受影响，API 层同码 `HOME_PATH_INVALID`。
 - `cute-tool/tests/test_home_store.py` 保护 `home_file`/`home_change`/`home_replica` 三表、懒连接不建库、upsert/delete 记账与 home_version、changes_since 顺序、副本水位线部分更新保留旧值、WAL。
 - `cute-tool/tests/test_home_api.py` 保护 `/v1/home/{stat,list,tree,read}` 契约、错误形状与错误码、tree knownVersion 304 + ETag；`cute-tool/tests/test_service_role_routing.py` 保护 home 路由只挂 api/all、不挂 sandbox。
+
+### Home 工具语义阶段 2 子段 A（2026-12-29）
+
+- `cute-tool/tests/test_home_tool_golden.py` 为 Java 工具测试转 pytest 黄金用例：编解码（BOM 剥离写回保持、GB2312/GBK/GB18030 矩阵、原子写保权限拒 symlink）、structuredPatch（3 行上下文/多 hunk/no-newline/上限超时）、edit 8 级逐级与引号保持/歧义/replace_all 跳宽松级、glob 矩阵（`**/` 零层、brace 字面、字符类不支持、mtime 序截断、VCS/denylist/symlink 跳过）、grep 双引擎一致性（content/count/分页/multiline/only-matching/type 映射/上下文优先级/逗号 glob 分歧/pattern 不 trim/lookahead 分歧/超时/denylist 排除）。
+- `cute-tool/tests/test_home_tool_ops.py` 保护 write/edit 服务层：create/update、编码换行 BOM 保持、if-match 冲突 409 不盲重试、edit CAS 重读重应用与冲突副本、幂等重放不重复记账、home_change/home_version 记账、只读系统技能与 denylist 拒绝、glob/grep 服务形态与错误码。
+- `cute-tool/tests/test_home_tool_api.py` 保护 `/v1/home/{write,edit,glob,grep}` 契约、camelCase/snake_case 参数、409 details 与语义错误码形状。
+- `cute-tool/tests/test_file_table_op.py` 的 `HomeRegisterRootTest` 保护 `CUTE_HOME_ROOT` 进入 register 允许根且 Home 内文件登记成功。
