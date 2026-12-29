@@ -116,6 +116,19 @@ describe("taskArtifacts document type helpers", () => {
     );
   });
 
+  it("normalizes sandbox and local Home absolute paths to homePath", () => {
+    expect(
+      normalizeRelativePath(
+        "/home/user/workspace/home/workspace/e2e-flow-20261229/report.md"
+      )
+    ).toBe("workspace/e2e-flow-20261229/report.md");
+    expect(
+      normalizeRelativePath(
+        "D:\\Java Code\\ai-agent\\Cute-agent\\cute-tool\\home-data\\u1\\home\\workspace\\notes\\a.txt"
+      )
+    ).toBe("workspace/notes/a.txt");
+  });
+
   it("keeps the display preview URL for artifact cards without a catalog entry", () => {
     const file = normalizeToolDisplayFile({
       name: "cat_test.png",

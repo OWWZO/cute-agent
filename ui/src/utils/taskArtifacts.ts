@@ -72,6 +72,19 @@ export function normalizeRelativePath(pathLike?: string | null): string {
     return cached;
   }
   let stripped = toText(pathLike).replace(/\\/g, "/");
+  // Sandbox absolute paths (/home/user/workspace/home/<homePath>) and
+  // local Home physical paths (.../home-data/<owner>/home/<homePath>)
+  // are the same file as the homePath; strip to the single identity
+  // so artifact tabs merge with catalog/panel entries.
+  const sandboxHome = stripped.match(
+    /(?:^|\/)home\/user\/workspace\/home\/(.+)$/
+  );
+  const localHome = stripped.match(/\/home-data\/[^/]+\/home\/(.+)$/);
+  if (sandboxHome) {
+    stripped = sandboxHome[1];
+  } else if (localHome) {
+    stripped = localHome[1];
+  }
   while (stripped.startsWith("./")) {
     stripped = stripped.slice(2);
   }
