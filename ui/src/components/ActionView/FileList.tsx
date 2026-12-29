@@ -131,6 +131,8 @@ const FileList: React.FC<{
   embedded?: boolean;
   /** 强制按源码视图打开（用于工作区「源码」分段） */
   forceSource?: boolean;
+  /** 文本类预览取数失败通知宿主自动重验（stat 拿新票 URL）。 */
+  onPreviewLoadError?: () => void;
 }> = memo((props) => {
   const {
     filesOverride,
@@ -138,6 +140,7 @@ const FileList: React.FC<{
     activeFile,
     embedded = false,
     forceSource = false,
+    onPreviewLoadError,
   } = props;
 
   const [activeItem, setActiveItem] = useState<string | undefined>();
@@ -323,6 +326,7 @@ const FileList: React.FC<{
       missingReason={missingReason}
       artifactFiles={fileList}
       forceSource={forceSource}
+      onLoadError={onPreviewLoadError}
       embedded={embedded}
     />
   );

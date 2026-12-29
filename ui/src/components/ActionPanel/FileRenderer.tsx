@@ -47,6 +47,8 @@ interface FileRendererProps {
   className?: string;
   /** 强制源码高亮（忽略 HTML iframe / 图形化预览） */
   forceSource?: boolean;
+  /** 取数失败通知宿主自动重验（stat 拿新票 URL），不传则只显错误卡。 */
+  onLoadError?: () => void;
 }
 
 const resolveUnavailableReason = (error: Error) => {
@@ -70,6 +72,7 @@ const FileRenderer: CuteType.FC<FileRendererProps> = React.memo((props) => {
     missingReason,
     className,
     forceSource = false,
+    onLoadError,
   } = props;
 
   const kind = useMemo(
@@ -135,6 +138,14 @@ const FileRenderer: CuteType.FC<FileRendererProps> = React.memo((props) => {
       ready: shouldFetchText,
     }
   );
+
+  // 与 Markdown 预览同口径：取数失败通知宿主自动重验一次，
+  // missingReason 已判定缺失时不重复重验。
+  useEffect(() => {
+    if (error && shouldFetchText && !missingReason) {
+      onLoadError?.();
+    }
+  }, [error, missingReason, onLoadError, shouldFetchText]);
 
   const renderLoading = () => (
     <div className={cn("flex h-full min-h-[200px] items-center justify-center bg-white", className)}>

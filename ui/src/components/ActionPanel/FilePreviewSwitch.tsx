@@ -25,6 +25,8 @@ export interface FilePreviewSwitchProps {
   forceSource?: boolean;
   /** 工作区内嵌：渲染器自带顶栏时隐藏，避免双层 chrome。 */
   embedded?: boolean;
+  /** 文本类预览取数失败通知宿主自动重验（stat 拿新票 URL）。 */
+  onLoadError?: () => void;
 }
 
 /**
@@ -46,6 +48,7 @@ export function FilePreviewSwitch(props: FilePreviewSwitchProps): ReactNode {
     artifactFiles,
     forceSource = false,
     embedded = false,
+    onLoadError,
   } = props;
 
   const kind = resolveFilePreviewKind({ name: fileName, mimeType, url: fileUrl });
@@ -62,7 +65,7 @@ export function FilePreviewSwitch(props: FilePreviewSwitchProps): ReactNode {
   // 这一条必须在 switch 之前短路 —— 否则 markdown / svg / 图片等「有预览形态」的类型
   // 会绕过 forceSource（历史行为：forceSource 会把它们交给 FileRenderer 取文本）。
   if (forceSource) {
-    return <FileRenderer {...fileProps} forceSource />;
+    return <FileRenderer {...fileProps} forceSource onLoadError={onLoadError} />;
   }
 
   switch (kind) {
@@ -90,6 +93,7 @@ export function FilePreviewSwitch(props: FilePreviewSwitchProps): ReactNode {
         <MarkdownFileRenderer
           {...fileProps}
           artifactFiles={artifactFiles}
+          onLoadError={onLoadError}
           hideChrome={embedded}
           className="h-full"
         />
@@ -161,7 +165,7 @@ export function FilePreviewSwitch(props: FilePreviewSwitchProps): ReactNode {
       break;
   }
 
-  return <FileRenderer {...fileProps} />;
+  return <FileRenderer {...fileProps} onLoadError={onLoadError} />;
 }
 
 export default FilePreviewSwitch;

@@ -123,7 +123,12 @@ import {
   readWorkspacePanelState,
   updateWorkspacePanelState,
 } from "./workspacePanelStateStorage";
-import { mergeFileTabWithCatalog } from "./fileTabFreshness";
+import {
+  claimPreviewFailureRetry,
+  clearPreviewFailureRetries,
+  isHealthyCatalogHit,
+  mergeFileTabWithCatalog,
+} from "./fileTabFreshness";
 import {
   filterWorkspaceTabsByCategory,
   presentWorkspaceTabCategories,
@@ -410,6 +415,8 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     nonce: number;
   } | null>(null);
   const [reloadGeneration, setReloadGeneration] = useState(0);
+  /** 已自动重验过的文件键：预览失败只自动 stat 重试一次，显式重开清掉。 */
+  const previewFailureRetriesRef = useRef<Set<string>>(new Set());
   /**
    * 手动 stat 得到的版本覆盖。
    *
@@ -903,6 +910,48 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     }
   });
 
+  /**
+   * 静默重验一个文件：stat 拿当前事实（新票 URL / 版本 / 可读态）
+   * 覆盖 tab 与 catalog 覆盖层并重挂预览。打开时已是 missing 态、
+   * 或预览取数失败时走这里自动重试，不等用户点「刷新」；stat
+   * 失败不改现状、不弹提示，错误卡本身就是反馈，手动刷新仍可用。
+   */
+  const revalidateFileSilently = useMemoizedFn(
+    async (file: WorkspaceFileItem) => {
+      const relativePath = file.relativePath || file.originFileName;
+      if (!relativePath || !workspaceStateKey) {
+        return;
+      }
+      try {
+        const entry = await agentWorkspaceApi.statFile(
+          workspaceStateKey,
+          relativePath
+        );
+        const latest: WorkspaceFileItem = {
+          ...(toChatWorkspaceFile(entry) as WorkspaceFileItem),
+          missing: false,
+          missingReason: "",
+        };
+        const key = workspaceFileKey(latest);
+        setFileOverrides((prev) => {
+          const next = new Map(prev);
+          next.set(key, latest);
+          return next;
+        });
+        setOpenTabs((prev) =>
+          prev.map((tab) =>
+            workspaceTabKey(tab) === key && !isTaskTab(tab)
+              ? mergeFileTabWithCatalog(tab as WorkspaceFileItem, latest)
+              : tab
+          )
+        );
+        setReloadGeneration((n) => n + 1);
+      } catch {
+        // 静默：保持当前错误卡 / 缺失卡，手动刷新仍可重试。
+      }
+    }
+  );
+
   const openFileInTab = useMemoizedFn((file: CHAT.TFile) => {
     // 打开文件是幂等操作：按稳定资源 key 更新已有 tab，否则追加新 tab；同时
     // 切到 file/preview 模式，让父级 pending 文件和用户点击走同一条路径。
@@ -919,6 +968,10 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     // workspace catalog 是当前事实；工具卡 URL 只是该文件历史快照的兜底。
     const preferred =
       catalogHit && !catalogHit.missing ? catalogHit : file;
+    // catalog 健康命中是当前事实：旧快照的 missing 失败态不许再盖回来。
+    const catalogHealthy = isHealthyCatalogHit(
+      catalogHit as WorkspaceFileItem | undefined
+    );
     const resolved: WorkspaceFileItem = {
       name: preferred.name || file.name || "未命名文件",
       url: preferred.url || file.url || "",
@@ -936,8 +989,12 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
         preferred.url ||
         file.downloadUrl ||
         file.url,
-      missing: preferred.missing ?? file.missing,
-      missingReason: preferred.missingReason || file.missingReason,
+      missing: catalogHealthy
+        ? false
+        : (preferred.missing ?? file.missing),
+      missingReason: catalogHealthy
+        ? undefined
+        : preferred.missingReason || file.missingReason,
       resourceKey: preferred.resourceKey || file.resourceKey,
       mimeType: preferred.mimeType ?? file.mimeType,
       originFileName: preferred.originFileName || file.originFileName,
@@ -960,6 +1017,24 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     selectTab(workspaceFileKey(resolved));
     persistSelectedFilePath(workspaceRelativePath(resolved));
     setViewMode("preview");
+    // 显式打开即清掉该文件的失败重试记录：失败结果不跨打开长期缓存。
+    clearPreviewFailureRetries(
+      previewFailureRetriesRef.current,
+      workspaceFileKey(resolved)
+    );
+    if (resolved.missing) {
+      // 打开时已是缺失态（旧快照 / catalog 未追上）：自动 stat 重验
+      // 拿新 URL，不等用户点刷新；stat 失败保持缺失卡。
+      void revalidateFileSilently(resolved);
+    } else if (
+      openTabs.some(
+        (tab) => workspaceTabKey(tab) === workspaceFileKey(resolved)
+      )
+    ) {
+      // 重开已打开的 tab：预览组件可能还挂着旧失败态，URL 没变时
+      // refreshDeps 不触发重取，强制重挂重取；再失败走自动重验。
+      setReloadGeneration((n) => n + 1);
+    }
   });
 
   // 刷新恢复当前预览：存档只有 homePath，按路径命中 catalog 或 stat
@@ -1385,6 +1460,26 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
   const handleDownload = useMemoizedFn(() => {
     if (!downloadUrl || !selectedFile) return;
     downloadFile(downloadUrl, selectedFile.name);
+  });
+
+  /**
+   * 预览取数失败（旧票 / 旧 URL / CORS 形态过期）自动重验一次：
+   * stat 拿新 URL 重挂重试，不等用户点刷新。同一文件一次打开
+   * 周期只自动重试一次，持续失败停在错误卡，防新票 URL 循环。
+   */
+  const handlePreviewLoadError = useMemoizedFn(() => {
+    if (!selectedFile) {
+      return;
+    }
+    if (
+      !claimPreviewFailureRetry(
+        previewFailureRetriesRef.current,
+        workspaceFileKey(selectedFile)
+      )
+    ) {
+      return;
+    }
+    void revalidateFileSilently(selectedFile);
   });
 
   /**
@@ -2096,6 +2191,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                   activeFile={previewFile}
                   embedded
                   forceSource={forceSource}
+                  onPreviewLoadError={handlePreviewLoadError}
                 />
               </div>
             </div>

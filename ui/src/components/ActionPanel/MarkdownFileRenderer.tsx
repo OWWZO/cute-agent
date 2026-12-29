@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRequest } from "ahooks";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -60,6 +60,8 @@ interface MarkdownFileRendererProps {
    * 未命中再按工作区路径兜底，最后才退回「以文档自身 URL 为基准」。
    */
   artifactFiles?: CHAT.TFile[];
+  /** 取数失败通知宿主自动重验（stat 拿新票 URL），不传则只显错误卡。 */
+  onLoadError?: () => void;
 }
 
 const resolveFetchError = (error: unknown) => {
@@ -93,6 +95,7 @@ const MarkdownFileRenderer: CuteType.FC<MarkdownFileRendererProps> = React.memo(
     hideChrome = false,
     className,
     artifactFiles,
+    onLoadError,
   } = props;
 
   const [mode, setMode] = useState<PreviewViewMode>("preview");
@@ -135,6 +138,14 @@ const MarkdownFileRenderer: CuteType.FC<MarkdownFileRendererProps> = React.memo(
   );
 
   const displayError = error ? resolveFetchError(error) : null;
+
+  // 取数失败不长期缓存：通知宿主 stat 重验拿新 URL 自动重试一次
+  // （防循环守卫在宿主）。missingReason 是上游已判定缺失，不重复重验。
+  useEffect(() => {
+    if (error && !missingReason) {
+      onLoadError?.();
+    }
+  }, [error, missingReason, onLoadError]);
 
   return (
     <ViewerPanelShell
