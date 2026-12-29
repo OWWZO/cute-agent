@@ -1,0 +1,156 @@
+# -*- coding: utf-8 -*-
+"""阶段3直连传输：票据、staging落位恰好一条日志、技能安装、删除/重命名/对账。"""
+import hashlib
+import io
+import os
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from cute_tool.api.home_transfer import router as transfer_router
+from cute_tool.home import HomeStore
+from cute_tool.home.transfer import mint_ticket
+
+SECRET = "test-secret"
+
+
+class HomeTransferTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        base = Path(self._tmp.name)
+        self.root = base / "home-data"
+        self.home = self.root / "u1" / "home"
+        self.home.mkdir(parents=True)
+        self._prev = {k: os.environ.get(k) for k in
+                      ("CUTE_HOME_ROOT", "CUTE_HOME_DB_PATH", "SKILL_LIBRARY_ROOT",
+                       "CUTE_TOOL_SHARED_SECRET")}
+        os.environ["CUTE_HOME_ROOT"] = str(self.root)
+        os.environ.pop("CUTE_HOME_DB_PATH", None)
+        os.environ["SKILL_LIBRARY_ROOT"] = str(base / "sys-skills")
+        os.environ["CUTE_TOOL_SHARED_SECRET"] = SECRET
+        self.addCleanup(self._restore)
+        app = FastAPI()
+        app.include_router(transfer_router, prefix="/v1/home")
+        self.client = TestClient(app)
+
+    def _restore(self):
+        for k, v in self._prev.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+    def _changes(self):
+        store = HomeStore(self.root / ".cute" / "home.db")
+        try:
+            return store.changes_since("u1", 0)
+        finally:
+            store.close()
+
+    def _upload(self, claims, data):
+        ticket = mint_ticket(claims, SECRET)
+        return self.client.put(f"/v1/home/transfer/upload?ticket={ticket}", content=data)
+
+    def test_upload_exactly_one_log_and_replay_no_new_log(self):
+        data = b"hello attachment"
+        claims = {"kind": "upload", "ownerId": "u1", "purpose": "attachment",
+                  "fileId": "f1", "name": "a.txt", "size": len(data),
+                  "homePath": "workspace/uploads/a.txt", "sessionId": "s1"}
+        resp = self._upload(claims, data)
+        self.assertEqual(200, resp.status_code, resp.text)
+        self.assertEqual(hashlib.sha256(data).hexdigest(), resp.json()["data"]["hash"])
+        self.assertEqual(data, (self.home / "workspace/uploads/a.txt").read_bytes())
+        self.assertEqual(1, len(self._changes()))
+        resp2 = self._upload(claims, data)
+        self.assertTrue(resp2.json()["data"]["idempotentReplay"])
+        self.assertEqual(1, len(self._changes()))
+
+    def test_bad_ticket_and_magic_mismatch_rejected(self):
+        resp = self.client.put("/v1/home/transfer/upload?ticket=bad.sig", content=b"x")
+        self.assertEqual(403, resp.status_code)
+        claims = {"kind": "upload", "ownerId": "u1", "purpose": "attachment",
+                  "fileId": "f2", "name": "x.png", "size": 3,
+                  "homePath": "workspace/uploads/x.png"}
+        resp = self._upload(claims, b"not")
+        self.assertEqual(422, resp.status_code)
+        self.assertFalse((self.home / "workspace/uploads/x.png").exists())
+        self.assertEqual(0, len(self._changes()))
+
+    def test_skill_install_and_list_read(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("demo/SKILL.md", "---\nname: demo\ndescription: 演示技能\n---\n正文")
+            z.writestr("demo/run.py", "print(1)")
+        data = buf.getvalue()
+        claims = {"kind": "upload", "ownerId": "u1", "purpose": "skill",
+                  "fileId": "f3", "name": "demo.zip", "size": len(data), "homePath": ""}
+        resp = self._upload(claims, data)
+        self.assertEqual(200, resp.status_code, resp.text)
+        self.assertEqual("demo", resp.json()["data"]["skillName"])
+        self.assertTrue((self.home / "skills/demo/SKILL.md").is_file())
+        listing = self.client.post("/v1/home/skills/list", json={"ownerId": "u1"})
+        self.assertEqual("demo", listing.json()["data"]["skills"][0]["name"])
+        read = self.client.post("/v1/home/skills/read", json={"ownerId": "u1", "name": "demo"})
+        self.assertIn("正文", read.json()["data"]["content"])
+
+    def test_zip_slip_rejected(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("../evil/SKILL.md", "name: evil")
+        data = buf.getvalue()
+        claims = {"kind": "upload", "ownerId": "u1", "purpose": "skill",
+                  "fileId": "f4", "name": "evil.zip", "size": len(data), "homePath": ""}
+        self.assertEqual(422, self._upload(claims, data).status_code)
+
+    def test_artifact_idempotent_delete_move_reconcile(self):
+        data = b"\x89PNG\r\n\x1a\nshot"
+        params = {"ownerId": "u1", "homePath": ".cute/artifacts/bsk/c1/shot.png",
+                  "captureId": "c1", "sessionId": "s1",
+                  "hash": hashlib.sha256(data).hexdigest()}
+        r1 = self.client.post("/v1/home/transfer/artifact", params=params, content=data)
+        self.assertEqual(200, r1.status_code, r1.text)
+        r2 = self.client.post("/v1/home/transfer/artifact", params=params, content=data)
+        self.assertTrue(r2.json()["data"]["idempotentReplay"])
+        self.assertEqual(1, len(self._changes()))
+
+        mv = self.client.post("/v1/home/move", json={
+            "ownerId": "u1", "homePath": ".cute/artifacts/bsk/c1/shot.png",
+            "destPath": "workspace/your_files/shot.png"})
+        self.assertEqual(200, mv.status_code, mv.text)
+        ops = [(c["path"], c["op"]) for c in self._changes()]
+        self.assertIn((".cute/artifacts/bsk/c1/shot.png", "delete"), ops)
+        self.assertIn(("workspace/your_files/shot.png", "upsert"), ops)
+
+        # 外部写 + 外部删，靠对账记账
+        (self.home / "workspace/external.txt").write_text("ext")
+        (self.home / "workspace/your_files/shot.png").unlink()
+        rec = self.client.post("/v1/home/reconcile", json={"ownerId": "u1"})
+        self.assertEqual(["workspace/external.txt"], rec.json()["data"]["added"])
+        self.assertEqual(["workspace/your_files/shot.png"], rec.json()["data"]["deleted"])
+
+        dele = self.client.post("/v1/home/delete", json={
+            "ownerId": "u1", "homePath": "workspace/external.txt"})
+        self.assertEqual(200, dele.status_code, dele.text)
+        self.assertFalse((self.home / "workspace/external.txt").exists())
+
+    def test_preview_requires_signed_ticket(self):
+        claims = {"kind": "upload", "ownerId": "u1", "purpose": "attachment",
+                  "fileId": "f5", "name": "a.txt", "size": 2,
+                  "homePath": "workspace/a.txt"}
+        self._upload(claims, b"hi")
+        self.assertEqual(403, self.client.get("/v1/home/transfer/preview").status_code)
+        ticket = mint_ticket({"kind": "preview", "ownerId": "u1",
+                              "homePath": "workspace/a.txt"}, SECRET)
+        resp = self.client.get(f"/v1/home/transfer/preview?ticket={ticket}")
+        self.assertEqual(200, resp.status_code)
+        self.assertEqual(b"hi", resp.content)
+        self.assertEqual("nosniff", resp.headers["x-content-type-options"])
+
+
+if __name__ == "__main__":
+    unittest.main()

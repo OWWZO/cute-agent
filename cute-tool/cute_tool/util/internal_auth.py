@@ -165,7 +165,10 @@ BODY_MODE_UNSIGNED = "unsigned"
 
 # 浏览器直连的文件预览/下载（UI 以 <img>/链接形式加载，无法带签名头）；
 # 路径含 session 作用域，仅 GET 只读。残余风险见架构降熵 P0 批次3 汇报。
-_EXEMPT_GET_PREFIXES = ("/v1/file_tool/download/", "/v1/file_tool/preview/")
+# 阶段3直连：upload/preview 只认签名票（票据即鉴权），全局HMAC豁免这两条；
+# 其余 /v1/home/* 仍走内网HMAC。旧sessionId公开URL随此下线。
+_EXEMPT_GET_PREFIXES = ("/v1/file_tool/download/", "/v1/file_tool/preview/", "/v1/home/transfer/preview")
+_EXEMPT_PUT_PREFIXES = ("/v1/home/transfer/upload",)
 
 
 def build_signed_headers(
@@ -303,7 +306,9 @@ class CuteToolAuthMiddleware:
     def _is_exempt(method: str, path: str) -> bool:
         if path == "/health" or method == "OPTIONS":
             return True
-        return method == "GET" and path.startswith(_EXEMPT_GET_PREFIXES)
+        if method == "GET" and path.startswith(_EXEMPT_GET_PREFIXES):
+            return True
+        return method == "PUT" and path.startswith(_EXEMPT_PUT_PREFIXES)
 
     @staticmethod
     async def _buffer_body(receive):
