@@ -41,6 +41,7 @@ public class WorkspaceFileApplicationService {
     /** cwd 切换用（阶段2子段B）：setter 注入，避免改构造器签名。 */
     private HomeFileClient homeFileClient;
     private WorkspaceService workspaceService;
+    private HomeFileTransferApplicationService transferService;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setHomeFileClient(HomeFileClient homeFileClient) {
@@ -50,6 +51,11 @@ public class WorkspaceFileApplicationService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setWorkspaceService(WorkspaceService workspaceService) {
         this.workspaceService = workspaceService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setTransferService(HomeFileTransferApplicationService transferService) {
+        this.transferService = transferService;
     }
 
     /** 当前会话 cwd（相对 Home 的逻辑路径，默认 workspace）。 */
@@ -131,7 +137,7 @@ public class WorkspaceFileApplicationService {
         WorkspaceTree tree = provider(sessionId).list(
                 ref, path, limit, maxDepth, includeDirectories);
         List<WorkspaceFileEntry> entries = tree.files().stream()
-                .map(entry -> toEntry(sessionId, entry))
+                .map(entry -> toEntry(userId, sessionId, entry))
                 .toList();
         return new WorkspaceFileTree(entries, tree.truncated(), tree.total(),
                 homeVersion);
@@ -161,7 +167,7 @@ public class WorkspaceFileApplicationService {
 
     public WorkspaceFileEntry stat(String userId, String sessionId, String path) {
         conversationSessionAuthorizationService.ensureExistingSessionAccessible(userId, sessionId);
-        return toEntry(sessionId, provider(sessionId).stat(workspaceContext.ref(sessionId), path));
+        return toEntry(userId, sessionId, provider(sessionId).stat(workspaceContext.ref(sessionId), path));
     }
 
     /**
@@ -180,10 +186,16 @@ public class WorkspaceFileApplicationService {
         return workspaceProviderRegistry.resolve(ref.providerId());
     }
 
-    private WorkspaceFileEntry toEntry(String sessionId, WorkspaceEntry entry) {
+    private WorkspaceFileEntry toEntry(String userId, String sessionId, WorkspaceEntry entry) {
         String contentUrl = entry.directory()
                 ? null
-                : buildContentUrl(sessionId, entry.relativePath(), entry.version());
+                : buildContentUrl(sessionId, entry.relativePath(), entry.version())
+                        // content endpoint is auth-filter exempt (img tags carry no
+                        // Authorization); without a ticket it always 401s, so the
+                        // data-carried previewUrl must include the preview ticket.
+                        + (transferService == null ? ""
+                                : "&ticket=" + encodeQueryValue(
+                                        transferService.previewTicket(userId, entry.relativePath())));
         return WorkspaceFileEntry.builder()
                 .relativePath(entry.relativePath())
                 .name(entry.name())

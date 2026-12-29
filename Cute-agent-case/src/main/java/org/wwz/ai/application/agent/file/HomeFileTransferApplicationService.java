@@ -164,12 +164,17 @@ public class HomeFileTransferApplicationService {
      * 文件改了面板重渲染拿到新 URL 不会命中旧缓存；Python 侧
      * 再以内容哈希 ETag + no-cache 复核，双保险防旧版。
      */
-    public String signedPreviewUrl(String ownerId, String homePath, String version) {
+    /** preview ticket alone, for data-carried content URLs (img tags cannot send Authorization). */
+    public String previewTicket(String ownerId, String homePath) {
         Map<String, Object> claims = new LinkedHashMap<>();
         claims.put("kind", "preview");
         claims.put("ownerId", ownerId);
         claims.put("homePath", homePath);
-        String ticket = HomeTransferTicket.mint(claims, sharedSecret);
+        return HomeTransferTicket.mint(claims, sharedSecret);
+    }
+
+    public String signedPreviewUrl(String ownerId, String homePath, String version) {
+        String ticket = previewTicket(ownerId, homePath);
         String url = baseUrl() + "/v1/home/transfer/preview?ticket=" + ticket;
         return StringUtils.isBlank(version)
                 ? url
