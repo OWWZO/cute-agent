@@ -13,7 +13,7 @@ import {
 import { HostQueryClient } from "@/lib/cuteui/runtime/host-query";
 import { MessageRuntime } from "@/lib/cuteui/runtime/message-runtime";
 import type { SandboxRender } from "@/lib/cuteui/protocol";
-import { CuteUiBlock } from "./CuteUiBlock";
+import { CuteUiBlock, peekCachedView, rememberCachedView } from "./CuteUiBlock";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -404,5 +404,88 @@ describe("CuteUiBlock publish scheduling", () => {
       await act(async () => root.unmount());
       await runtime.dispose();
     }
+  });
+});
+
+describe("CuteUiBlock cached view restore", () => {
+  it("renders the cached final view on first frame after remount, no blank placeholder", async () => {
+    const transport: BlockTransport = {
+      async load(code) {
+        return renderOf(code);
+      },
+      async dispatch() {
+        return { view: null, actions: [], diagnostics: [], collisions: [] };
+      },
+      async applyShared() {
+        return { view: null, actions: [], diagnostics: [], collisions: [] };
+      },
+      async snapshot() {
+        return "{}";
+      },
+      async restore() {},
+      async dispose() {},
+    };
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const flush = async () => {
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+    };
+
+    const runtime1 = new MessageRuntime(new BlockRuntimePool(() => transport, 6));
+    const root1 = createRoot(container);
+    await act(async () => {
+      root1.render(
+        <CuteUiBlock blockId="cache-b1" code="cached-view" sourceHash="cache-h1" final history runtime={runtime1} />,
+      );
+    });
+    await flush();
+    expect(container.textContent).toContain("cached-view");
+    await act(async () => root1.unmount());
+    await runtime1.dispose();
+
+    // 切回会话：新 runtime 控制器为空、沙箱 publish 永不返回，
+    // 首帧仍须直接渲染缓存视图，不出现空白占位。
+    const pendingTransport: BlockTransport = {
+      load: () => new Promise<SandboxRender>(() => undefined),
+      async dispatch() {
+        return { view: null, actions: [], diagnostics: [], collisions: [] };
+      },
+      async applyShared() {
+        return { view: null, actions: [], diagnostics: [], collisions: [] };
+      },
+      async snapshot() {
+        return "{}";
+      },
+      async restore() {},
+      async dispose() {},
+    };
+    const runtime2 = new MessageRuntime(new BlockRuntimePool(() => pendingTransport, 6));
+    const root2 = createRoot(container);
+    await act(async () => {
+      root2.render(
+        <CuteUiBlock blockId="cache-b1" code="cached-view" sourceHash="cache-h1" final history runtime={runtime2} />,
+      );
+    });
+    expect(container.textContent).toContain("cached-view");
+    expect(container.querySelector("[data-cute-pending]")).toBeNull();
+    expect(container.querySelector(".cute-ui-block--fill")).toBeNull();
+    await act(async () => root2.unmount());
+    await runtime2.dispose();
+  });
+
+  it("clears the cached view when the strict render is legitimately empty", () => {
+    const view = { tag: "Text", props: {}, children: ["x"] };
+    rememberCachedView("cache-b2", "cache-h2", view);
+    expect(peekCachedView("cache-b2", "cache-h2")).toBe(view);
+    rememberCachedView("cache-b2", "cache-h2", null);
+    expect(peekCachedView("cache-b2", "cache-h2")).toBeNull();
+    // 哈希不同不串视图。
+    rememberCachedView("cache-b2", "cache-h3", view);
+    expect(peekCachedView("cache-b2", "cache-h2")).toBeNull();
+    expect(peekCachedView("cache-b2", "cache-h3")).toBe(view);
   });
 });

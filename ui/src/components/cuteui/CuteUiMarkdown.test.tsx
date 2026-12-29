@@ -8,7 +8,7 @@ import {
   resetGenUiActionAdapters,
 } from '@/components/genui/genUiActionBus';
 import { MAX_CUTEUI_REPAIR_BUDGET_MS } from '@/lib/cuteui/limits';
-import { CuteUiMarkdown } from './CuteUiMarkdown';
+import { CuteUiMarkdown, peekCompiled, rememberCompiled } from './CuteUiMarkdown';
 
 const repairCuteUiSource = vi.hoisted(() => vi.fn());
 const loadCuteUiRepairIntents = vi.hoisted(() => vi.fn());
@@ -979,5 +979,24 @@ function Block() {
     });
 
     await act(async () => root.unmount());
+  });
+});
+
+describe('compiled cache retention', () => {
+  it('keeps recently used tail blocks across many other blocks', () => {
+    // 旧 80 条上限在多界面会话间切换必淘汰尾块、占位必现；
+    // 新预算下 200 个冷块不挤掉刚命中的尾块。
+    rememberCompiled('tail-block', { code: 'tail', sourceHash: 'tail-h', partial: false });
+    for (let index = 0; index < 200; index += 1) {
+      rememberCompiled(`cold-${index}`, {
+        code: `cold-${index}`,
+        sourceHash: `cold-h-${index}`,
+        partial: false,
+      });
+      if (index % 40 === 0) {
+        expect(peekCompiled('tail-block', 'tail-h')?.code).toBe('tail');
+      }
+    }
+    expect(peekCompiled('tail-block', 'tail-h')?.code).toBe('tail');
   });
 });

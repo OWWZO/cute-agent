@@ -54,12 +54,36 @@ interface CachedCompiled {
   partial: boolean;
 }
 const compiledCache = new Map<string, CachedCompiled>();
+// 80 条上限在多界面会话间来回切换时必被挤爆（实机 #2 占位必现、
+// #3 偶现正是淘汰时序差）。改条数+总字符双预算 LRU：尾屏常看的
+// 块靠命中刷新新近度留存，冷块先淘汰，内存有界。
+const COMPILED_CACHE_LIMIT = 240;
+const COMPILED_CACHE_CHAR_BUDGET = 6_000_000;
+let compiledCacheChars = 0;
 
-function rememberCompiled(blockId: string, compiled: CachedCompiled) {
-  compiledCache.set(`${blockId}\0${compiled.sourceHash}`, compiled);
-  while (compiledCache.size > 80) {
+export function peekCompiled(blockId: string, sourceHash: string): CachedCompiled | null {
+  const key = `${blockId}\0${sourceHash}`;
+  const compiled = compiledCache.get(key);
+  if (!compiled) return null;
+  compiledCache.delete(key);
+  compiledCache.set(key, compiled);
+  return compiled;
+}
+
+export function rememberCompiled(blockId: string, compiled: CachedCompiled) {
+  const key = `${blockId}\0${compiled.sourceHash}`;
+  const previous = compiledCache.get(key);
+  if (previous) compiledCacheChars -= previous.code.length;
+  compiledCache.delete(key);
+  compiledCache.set(key, compiled);
+  compiledCacheChars += compiled.code.length;
+  while (
+    compiledCache.size > COMPILED_CACHE_LIMIT ||
+    compiledCacheChars > COMPILED_CACHE_CHAR_BUDGET
+  ) {
     const oldest = compiledCache.keys().next().value;
     if (oldest === undefined) break;
+    compiledCacheChars -= compiledCache.get(oldest)?.code.length ?? 0;
     compiledCache.delete(oldest);
   }
 }
@@ -83,13 +107,15 @@ export function precompileCuteUiBlocks(
   content: string,
   sessionId?: string,
   messageId?: string,
-  limit = 4,
+  // 每消息上限 8 块：全预编译，切回时尾屏块不从零编译。
+  limit = 8,
 ): void {
   if (!content.includes("cute-ui")) return;
   const identity = sessionId || messageId ? `${sessionId ?? ""}\0${messageId ?? ""}` : "";
   const blocks = splitCuteUiBlocks(content)
     .filter((segment) => segment.kind === "ui" && segment.closed)
-    .slice(0, limit);
+    // 切会话锚定底部，可见的是尾部块：限额内优先尾块而非首块。
+    .slice(-limit);
   const scheduler = getSharedCompileScheduler();
   let cursor = 0;
   const worker = async () => {
@@ -97,7 +123,7 @@ export function precompileCuteUiBlocks(
       const segment = blocks[cursor++];
       if (segment.kind !== "ui") continue;
       const blockId = scopedBlockId(identity, segment.blockId);
-      if (compiledCache.has(`${blockId}\0${fnv1a(segment.code)}`)) continue;
+      if (peekCompiled(blockId, fnv1a(segment.code))) continue;
       const outcome = await scheduler
         .request(blockId, segment.code, true)
         .catch(() => null);
@@ -202,8 +228,10 @@ function SourceBlock({
 }) {
   const scheduler = getSharedCompileScheduler();
   const [compiled, setCompiled] = useState<CachedCompiled | null>(
-    () => compiledCache.get(`${blockId}\0${fnv1a(code)}`) ?? null,
+    () => peekCompiled(blockId, fnv1a(code)),
   );
+  // 挂载时编译未就绪经历过空白占位：视图填充淡入不硬蹦。
+  const [startedPending] = useState(() => compiled === null);
   const [diagnostics, setDiagnostics] = useState<CompileDiagnostic[]>([]);
   const [runtimeDiagnostics, setRuntimeDiagnostics] = useState<SandboxDiagnostic[]>([]);
   const [patched, setPatched] = useState<{
@@ -499,6 +527,7 @@ function SourceBlock({
           messageId={messageId}
           history={openedAsHistory && final}
           reservedHeight={reservedHeight}
+          fillFade={startedPending && openedAsHistory && final}
           onDiagnostics={setRuntimeDiagnostics}
           onValidated={setValidatedHash}
         />

@@ -35,11 +35,53 @@ export interface CuteUiBlockProps {
   history?: boolean;
   /** 视图未就绪等高占位，防 0 高塌陷后长高顶版面。 */
   reservedHeight?: number;
+  /** 挂载前经历过空白占位（编译未就绪）：视图填充时淡入，不硬蹦。 */
+  fillFade?: boolean;
   onDiagnostics?: (diagnostics: SandboxDiagnostic[]) => void;
   onValidated?: (hash: string) => void;
 }
 
 let gestureSeq = 0;
+
+/**
+ * 终态视图缓存：切会话卸载时 runtime.release 删控制器，复挂后沙箱
+ * 视图要异步重建——编译缓存命中也躲不掉这段空白占位（实机 #2 必现）。
+ * 把已校验的 ViewNode（纯数据）按 blockId+源码哈希缓存，复挂首帧
+ * 直接渲染缓存视图，后台 publish 重验（strictHash 未到前 inert，
+ * 不可交互）；重验结果回来无缝替换。LRU 上限防长会话无限涨。
+ */
+const VIEW_CACHE_LIMIT = 240;
+const viewCache = new Map<string, ViewNode>();
+
+export function peekCachedView(blockId: string, sourceHash: string): ViewNode | null {
+  const key = `${blockId}\0${sourceHash}`;
+  const view = viewCache.get(key);
+  if (!view) return null;
+  // LRU：命中刷新新近度，尾屏常看的块不被冷块挤掉。
+  viewCache.delete(key);
+  viewCache.set(key, view);
+  return view;
+}
+
+export function rememberCachedView(
+  blockId: string,
+  sourceHash: string,
+  view: ViewNode | null,
+): void {
+  const key = `${blockId}\0${sourceHash}`;
+  if (!view) {
+    // 终态合法空视图：清缓存，防旧视图在复挂时诈尸。
+    viewCache.delete(key);
+    return;
+  }
+  viewCache.delete(key);
+  viewCache.set(key, view);
+  while (viewCache.size > VIEW_CACHE_LIMIT) {
+    const oldest = viewCache.keys().next().value;
+    if (oldest === undefined) break;
+    viewCache.delete(oldest);
+  }
+}
 
 function nextGestureId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `gesture-${Date.now()}-${++gestureSeq}`;
@@ -63,6 +105,7 @@ export function CuteUiBlock({
   messageId,
   history = false,
   reservedHeight,
+  fillFade = false,
   onDiagnostics,
   onValidated,
 }: CuteUiBlockProps) {
@@ -89,10 +132,16 @@ export function CuteUiBlock({
   const mountedRef = useRef(true);
 
   // 重挂时直接恢复 runtime 里已有的 view，第一帧就是渲染好的界面，
-  // 不先闪一帧占位。
+  // 不先闪一帧占位。runtime 控制器已被 release 删除时退到视图缓存：
+  // 切回会话首帧就是上次渲染好的界面，不再空白占位等沙箱重建。
   const [view, setView] = useState<ViewNode | null>(
-    () => activeRuntime.controller(blockId).view,
+    () =>
+      activeRuntime.controller(blockId).view ??
+      (final ? peekCachedView(blockId, sourceHash) : null),
   );
+  // 挂载时无视图（或上层经历过编译占位）：视图填充时只淡入，
+  // 不平移不错峰；缓存命中首帧有视图则不播，滚动回收不闪。
+  const [startedWithoutView] = useState(() => view === null);
   const [version, setVersion] = useState(0);
   const [strictHash, setStrictHash] = useState<string | null>(null);
   const [runtimeDiagnostics, setRuntimeDiagnostics] = useState<SandboxDiagnostic[]>([]);
@@ -118,7 +167,18 @@ export function CuteUiBlock({
   const sync = useCallback(() => {
     const controller: BlockController = runtimeRef.current.controller(blockId);
     setStrictHash(controller.validatedSourceHash);
-    setView(controller.view);
+    if (controller.validatedSourceHash !== null) {
+      // 只缓存已校验终态视图；合法空视图清缓存防诈尸。
+      rememberCachedView(blockId, controller.validatedSourceHash, controller.view);
+    }
+    // 控制器视图未就绪且未校验定版时保留当前视图（缓存恢复的或
+    // 上一版）：mount 后 sync 立刻把缓存视图清成占位等于白缓存。
+    setView((previous) =>
+      controller.view ??
+      (controller.validatedSourceHash === sourceHashRef.current
+        ? null
+        : previous),
+    );
     setVersion(controller.version);
     setRuntimeDiagnostics(controller.diagnostics);
     setQueryState((current) => {
@@ -409,7 +469,13 @@ export function CuteUiBlock({
   const phase = strictHash === sourceHash ? 'final' : 'checking';
   return (
     <div
-      className={history ? "cute-ui-block cute-ui-block--history" : "cute-ui-block"}
+      className={
+        history
+          ? `cute-ui-block cute-ui-block--history${
+              fillFade || startedWithoutView ? " cute-ui-block--fill" : ""
+            }`
+          : "cute-ui-block"
+      }
       data-cute-version={version}
       data-cute-id={blockId}
       data-cute-phase={rejected ? 'invalid' : final ? phase : 'preview'}

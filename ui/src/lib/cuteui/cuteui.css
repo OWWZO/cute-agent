@@ -512,6 +512,22 @@
   animation: none;
 }
 
+/* 占位填充淡入：编译/沙箱未就绪时是等高空白，视图落定只做短
+   透明度淡入（不平移不错峰），空白到界面的硬蹦变柔和填充；
+   缓存命中首帧有视图不挂此类，滚动回收不重播。 */
+.cute-ui-block--history.cute-ui-block--fill {
+  animation: cute-ui-fill-in var(--duration-layer-exit) var(--ease-out) both;
+}
+
+@keyframes cute-ui-fill-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 /* 流式新节点入场：平移 + 渐变 + 轻缩放，错峰序号封顶（见 ViewTree），总时长有界。 */
 .cute-node-enter {
   animation: cute-node-in var(--duration-modal) var(--ease-out) backwards;
@@ -542,6 +558,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .cute-ui-block,
+  .cute-ui-block--history.cute-ui-block--fill,
   .cute-node-enter {
     animation: none;
   }
