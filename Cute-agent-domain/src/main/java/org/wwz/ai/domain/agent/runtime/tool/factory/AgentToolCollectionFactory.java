@@ -122,6 +122,17 @@ public class AgentToolCollectionFactory {
 
     private SkillViewLoadStateStore skillViewLoadStateStore;
 
+    /**
+     * Home 文件服务客户端（阶段1读路径）；setter 注入同上，避免改构造器签名。
+     * 为 null 时 read/list 走旧本地路径。
+     */
+    private org.wwz.ai.domain.agent.adapter.port.HomeFileClient homeFileClient;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setHomeFileClient(
+            org.wwz.ai.domain.agent.adapter.port.HomeFileClient homeFileClient) {
+        this.homeFileClient = homeFileClient;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setSkillViewLoadStateStore(SkillViewLoadStateStore skillViewLoadStateStore) {
@@ -555,6 +566,7 @@ public class AgentToolCollectionFactory {
         // workspace 工具统一绑定已解析的 cwd 和读状态存储；read/write/edit/list 等
         // 入口虽然分开，路径安全和会话级 read 状态仍由 WorkspaceService 共享。
         WorkspaceReadTool readTool = new WorkspaceReadTool(workspaceService, workspaceRuntimeOptions);
+        readTool.setHomeFileClient(homeFileClient);
         toolCollection.addTool(readTool);
 
         WorkspaceWriteTool writeTool = new WorkspaceWriteTool(workspaceService, workspaceRuntimeOptions);
@@ -564,6 +576,7 @@ public class AgentToolCollectionFactory {
         toolCollection.addTool(editTool);
 
         WorkspaceListTool listTool = new WorkspaceListTool(workspaceService, workspaceRuntimeOptions);
+        listTool.setHomeFileClient(homeFileClient);
         toolCollection.addTool(listTool);
 
         WorkspaceGlobTool globTool = new WorkspaceGlobTool(workspaceService, workspaceRuntimeOptions);

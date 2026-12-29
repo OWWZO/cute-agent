@@ -27,6 +27,10 @@ import java.util.function.Consumer;
  * 本地磁盘工作区 Provider：把列表、stat、内容读取和文件系统监听的本地实现收在一个入口后面。
  *
  * <p>宿主机路径解析只发生在这里；应用层只传 {@link WorkspaceRef} 和相对路径。</p>
+ *
+ * <p>阶段1：根解析按 session 查 userId → 用户 Home 根（所有会话面板互见同一 Home），
+ * 读不到 user 降级旧会话根。watch/archive 暂留本地实现，阶段5/3 再处理
+ * （前端拉取式面板 + 实时链删除、写路径与产物桥切换）。</p>
  */
 @Slf4j
 @Component
@@ -137,7 +141,9 @@ public class LocalFsWorkspaceProvider implements WorkspaceProvider, DisposableBe
         if (!workspaceService.isEnabled()) {
             throw new IllegalStateException("工作区未启用");
         }
-        String rootSessionId = StringUtils.defaultIfBlank(ref.rootSessionId(), ref.sessionId());
-        return workspaceService.resolveSessionWorkspaceRootReadOnly(rootSessionId);
+        // 按发起会话查 owner（子会话沿血缘上溯），面板因此看到整个用户 Home；
+        // 读不到 user 时 WorkspaceService 内部降级旧会话根。
+        String sessionId = StringUtils.defaultIfBlank(ref.sessionId(), ref.rootSessionId());
+        return workspaceService.resolveSessionWorkspaceRootReadOnly(sessionId);
     }
 }

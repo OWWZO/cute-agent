@@ -1,5 +1,7 @@
 package org.wwz.ai.domain.agent.runtime.tool.workspace;
 
+import org.wwz.ai.domain.agent.adapter.port.HomeClientException;
+import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.llm.content.ImageBlock;
 import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
@@ -116,6 +118,11 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
                 return argumentError("read_invalid_path", preflight,
                         "Use a readable text or supported image file in the workspace.");
             }
+            if (useHomeClient(context)) {
+                // 阶段1读路径切换：有 userId + HomeFileClient 时走 Python Home API，
+                // cwd 为基准；无 userId 或 client 缺失走旧本地路径（过渡期）。
+                return executeHomeRead(params, rawPath, context);
+            }
             Path filePath = requireFilePath(params, context, false);
             String agentPath = toAgentPath(filePath, context);
             if (Files.isDirectory(filePath)) {
@@ -188,100 +195,10 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
                         "Only UTF-8, UTF-16LE and GB2312/GBK/GB18030 text files are supported.");
             }
 
-            String selectedContent = range.content();
-            long outputStartLine = offset == null ? 1L : offset;
-            int totalLines = (int) Math.min(Integer.MAX_VALUE, range.totalLines());
-            int numLines = range.numLines();
-            boolean normalizedEmpty = selectedContent.isEmpty() && numLines == 0
-                    && outputStartLine == 1 && totalLines == 0;
-            if (normalizedEmpty) {
-                numLines = 1;
-                totalLines = 1;
-            }
-
-            boolean truncated = false;
-            boolean truncatedByTokenCap = false;
-            String partialViewNotice = null;
-            String outputContent = selectedContent;
-            int estTokens = estimateTokens(selectedContent);
-            if (estTokens > READ_MAX_OUTPUT_TOKENS) {
-                boolean allowPartialFallback = (offset == null || offset <= 1) && limit == null;
-                if (!allowPartialFallback) {
-                    String message = "File content (" + estTokens + " tokens) exceeds maximum allowed tokens ("
-                            + READ_MAX_OUTPUT_TOKENS + "). Use offset and limit parameters to read specific portions "
-                            + "of the file, or search for specific content instead of reading the whole file.";
-                    return argumentError("read_output_too_many_tokens", message,
-                            "Narrow the range with offset/limit or use workspace_grep.");
-                }
-                String[] contentLines = selectedContent.split("\n", -1);
-                int prefixLines = findLargestPrefixWithinTokenBudget(contentLines);
-                if (prefixLines > 0) {
-                    outputContent = String.join("\n",
-                            java.util.Arrays.asList(contentLines).subList(0, prefixLines));
-                    numLines = prefixLines;
-                    long endLine = outputStartLine + prefixLines - 1;
-                    partialViewNotice = "The file is too large to display in full (" + estTokens
-                            + " estimated tokens, limit " + READ_MAX_OUTPUT_TOKENS + "). "
-                            + "Showing a partial view of lines " + outputStartLine + "-" + endLine
-                            + " of " + totalLines + ". Use Read with offset " + (endLine + 1)
-                            + " and limit " + READ_DEFAULT_MAX_LINES
-                            + " to continue, or use a search tool to find a specific section.";
-                    truncated = true;
-                    truncatedByTokenCap = true;
-                } else {
-                    int charCount = findLargestPrefixCharsWithinTokenBudget(selectedContent);
-                    if (charCount <= 0) {
-                        return argumentError("read_output_too_many_tokens",
-                                "File content (" + estTokens + " tokens) exceeds maximum allowed tokens ("
-                                        + READ_MAX_OUTPUT_TOKENS + ").",
-                                "Use offset and limit to read a smaller range.");
-                    }
-                    outputContent = selectedContent.substring(0, charCount);
-                    numLines = 1;
-                    partialViewNotice = "The file is too large to display in full (" + estTokens
-                            + " estimated tokens, limit " + READ_MAX_OUTPUT_TOKENS + "). "
-                            + "Showing a partial view of the first line because the first line alone exceeds "
-                            + "the token budget. Use Read with a smaller range or use a search tool to find "
-                            + "a specific section.";
-                    truncated = true;
-                    truncatedByTokenCap = true;
-                }
-            }
-
-            String outputHash = WorkspaceReadStateStore.sha256Hex(outputContent);
-            if (context != null) {
-                context.markWorkspaceFileRead(WorkspaceFileReadState.builder()
-                        .absolutePath(absolutePath)
-                        .offset(offset)
-                        .limit(limit)
-                        .mtimeMs((long) Math.floor(mtimeMs))
-                        .sizeBytes(sizeBytes)
-                        .revisionId(WorkspaceReadFreshness.revisionId(mtimeMs, sizeBytes))
-                        .contentHash(outputHash)
-                        .partialView(truncatedByTokenCap)
-                        .truncatedByTokenCap(truncatedByTokenCap)
-                        .sourceTool("Read")
-                        .readAt(System.currentTimeMillis())
-                        .build());
-            }
-
-            Map<String, Object> data = new LinkedHashMap<>();
-            data.put("type", "text");
-            data.put("filePath", agentPath);
-            data.put("content", outputContent);
-            data.put("numLines", numLines);
-            data.put("startLine", outputStartLine);
-            data.put("totalLines", totalLines);
-            data.put("sizeBytes", range.sizeBytes());
-            data.put("bytesRead", range.bytesRead());
-            data.put("truncated", truncated);
-            if (truncatedByTokenCap) {
-                data.put("truncatedByTokenCap", Boolean.TRUE);
-            }
-            if (partialViewNotice != null) {
-                data.put("partialViewNotice", partialViewNotice);
-            }
-            return okResult(data);
+            return finishTextRead(context, agentPath, absolutePath, mtimeMs, sizeBytes,
+                    offset, limit, range.content(),
+                    (int) Math.min(Integer.MAX_VALUE, range.totalLines()),
+                    range.numLines(), range.bytesRead());
         } catch (WorkspaceAccessException e) {
             log.warn("{} workspace_read failed, input={}", requestId(context), input, e);
             return accessError("read", e,
@@ -295,6 +212,298 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
             return argumentError("read_execute_failed", "workspace_read execute failed: " + e.getMessage(),
                     "Check the input parameters and retry.");
         }
+    }
+
+
+    /**
+     * 文本读收尾（本地与 Home API 共用）：token 上限、partial view、
+     * 已读登记（mtime/size/revisionId/contentHash）与结果形状保持一致。
+     */
+    private ToolResultPayload finishTextRead(AgentContext context, String agentPath,
+                                             String absolutePath, long mtimeMs, long sizeBytes,
+                                             Long offset, Long limit, String selectedContent,
+                                             int totalLines, int numLines, long bytesRead) {
+        long outputStartLine = offset == null ? 1L : offset;
+        boolean normalizedEmpty = selectedContent.isEmpty() && numLines == 0
+                && outputStartLine == 1 && totalLines == 0;
+        if (normalizedEmpty) {
+            numLines = 1;
+            totalLines = 1;
+        }
+
+        boolean truncated = false;
+        boolean truncatedByTokenCap = false;
+        String partialViewNotice = null;
+        String outputContent = selectedContent;
+        int estTokens = estimateTokens(selectedContent);
+        if (estTokens > READ_MAX_OUTPUT_TOKENS) {
+            boolean allowPartialFallback = (offset == null || offset <= 1) && limit == null;
+            if (!allowPartialFallback) {
+                String message = "File content (" + estTokens + " tokens) exceeds maximum allowed tokens ("
+                        + READ_MAX_OUTPUT_TOKENS + "). Use offset and limit parameters to read specific portions "
+                        + "of the file, or search for specific content instead of reading the whole file.";
+                return argumentError("read_output_too_many_tokens", message,
+                        "Narrow the range with offset/limit or use workspace_grep.");
+            }
+            String[] contentLines = selectedContent.split("\n", -1);
+            int prefixLines = findLargestPrefixWithinTokenBudget(contentLines);
+            if (prefixLines > 0) {
+                outputContent = String.join("\n",
+                        java.util.Arrays.asList(contentLines).subList(0, prefixLines));
+                numLines = prefixLines;
+                long endLine = outputStartLine + prefixLines - 1;
+                partialViewNotice = "The file is too large to display in full (" + estTokens
+                        + " estimated tokens, limit " + READ_MAX_OUTPUT_TOKENS + "). "
+                        + "Showing a partial view of lines " + outputStartLine + "-" + endLine
+                        + " of " + totalLines + ". Use Read with offset " + (endLine + 1)
+                        + " and limit " + READ_DEFAULT_MAX_LINES
+                        + " to continue, or use a search tool to find a specific section.";
+                truncated = true;
+                truncatedByTokenCap = true;
+            } else {
+                int charCount = findLargestPrefixCharsWithinTokenBudget(selectedContent);
+                if (charCount <= 0) {
+                    return argumentError("read_output_too_many_tokens",
+                            "File content (" + estTokens + " tokens) exceeds maximum allowed tokens ("
+                                    + READ_MAX_OUTPUT_TOKENS + ").",
+                            "Use offset and limit to read a smaller range.");
+                }
+                outputContent = selectedContent.substring(0, charCount);
+                numLines = 1;
+                partialViewNotice = "The file is too large to display in full (" + estTokens
+                        + " estimated tokens, limit " + READ_MAX_OUTPUT_TOKENS + "). "
+                        + "Showing a partial view of the first line because the first line alone exceeds "
+                        + "the token budget. Use Read with a smaller range or use a search tool to find "
+                        + "a specific section.";
+                truncated = true;
+                truncatedByTokenCap = true;
+            }
+        }
+
+        String outputHash = WorkspaceReadStateStore.sha256Hex(outputContent);
+        if (context != null) {
+            context.markWorkspaceFileRead(WorkspaceFileReadState.builder()
+                    .absolutePath(absolutePath)
+                    .offset(offset)
+                    .limit(limit)
+                    .mtimeMs((long) Math.floor(mtimeMs))
+                    .sizeBytes(sizeBytes)
+                    .revisionId(WorkspaceReadFreshness.revisionId(mtimeMs, sizeBytes))
+                    .contentHash(outputHash)
+                    .partialView(truncatedByTokenCap)
+                    .truncatedByTokenCap(truncatedByTokenCap)
+                    .sourceTool("Read")
+                    .readAt(System.currentTimeMillis())
+                    .build());
+        }
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("type", "text");
+        data.put("filePath", agentPath);
+        data.put("content", outputContent);
+        data.put("numLines", numLines);
+        data.put("startLine", outputStartLine);
+        data.put("totalLines", totalLines);
+        data.put("sizeBytes", sizeBytes);
+        data.put("bytesRead", bytesRead);
+        data.put("truncated", truncated);
+        if (truncatedByTokenCap) {
+            data.put("truncatedByTokenCap", Boolean.TRUE);
+        }
+        if (partialViewNotice != null) {
+            data.put("partialViewNotice", partialViewNotice);
+        }
+        return okResult(data);
+    }
+
+    /**
+     * Home API 读路径（阶段1）：stat 定性、bytes 模式取内容后用本地 codec
+     * 解码切片（编码/换行语义与旧路径一致）；超过 Python 单次上限的大文件
+     * 用行模式。已读登记的 absolutePath 仍用 Home 物理路径（过渡期），
+     * 使本地 write/edit 的先读后写判定能认到这次读取；阶段3再换逻辑路径。
+     */
+    private ToolResultPayload executeHomeRead(Map<String, Object> params, String rawPath,
+                                              AgentContext context) {
+        if (rawPath.isBlank()) {
+            throw new WorkspaceAccessException(
+                    "path is required (received keys: " + params.keySet() + "; required: [file_path])");
+        }
+        if (rawPath.matches(".*[*?\\[\\]].*")) {
+            throw new WorkspaceAccessException(
+                    "path must be a concrete file or directory, not a wildcard pattern: " + rawPath
+                            + ". Put wildcard matching in pattern and pass only a directory or file path in path.");
+        }
+        HomeInput input = toHomeInput(rawPath, context);
+        String ownerId = context.getUserId();
+        HomeFileClient.HomeStat stat;
+        try {
+            stat = homeFileClient.stat(ownerId, input.path(), input.cwd());
+        } catch (HomeClientException e) {
+            if ("HOME_PATH_INVALID".equals(e.getErrorCode())) {
+                throw new WorkspaceAccessException(e.getMessage());
+            }
+            throw e;
+        }
+        String agentPath = logicalToAgentPath(stat.path(), context);
+        if (!stat.exists()) {
+            return argumentError("read_file_not_found",
+                    "File does not exist. Note: your current working directory is .",
+                    "Check the path, or use workspace_glob to find the file.");
+        }
+        if (stat.isDir()) {
+            return argumentError("read_path_is_directory",
+                    "File path is a directory: " + agentPath,
+                    "Use workspace_list or workspace_glob to inspect directories.");
+        }
+        String extension = extensionOf(stat.path());
+        if (SUPPORTED_IMAGE_EXTENSIONS.contains(extension)) {
+            return readHomeImage(input, stat, agentPath, extension, context);
+        }
+        if (VIDEO_EXTENSIONS.contains(extension)) {
+            return argumentError("read_unsupported_video",
+                    "Video files are not supported by workspace_read yet: " + agentPath,
+                    "This capability is deferred; do not retry as text.");
+        }
+        if ("pdf".equals(extension)) {
+            return argumentError("read_unsupported_pdf",
+                    "PDF files are not supported by workspace_read yet: " + agentPath,
+                    "This capability is deferred; do not retry as text.");
+        }
+        if ("bmp".equals(extension) || "tif".equals(extension) || "tiff".equals(extension)) {
+            return argumentError("read_unsupported_image",
+                    "Unsupported image format: ." + extension
+                            + ". workspace_read supports PNG, JPEG, GIF and WebP.",
+                    "Convert the image to PNG/JPEG/GIF/WebP first.");
+        }
+        Long offset = readOptionalLong(params, "offset");
+        Long limit = readOptionalLong(params, "limit");
+        if (offset != null && (offset < 0 || offset > 9_007_199_254_740_991L)) {
+            return argumentError("read_invalid_offset", "offset must be a non-negative integer", "Pass offset >= 0.");
+        }
+        if (limit != null && (limit <= 0 || limit > 9_007_199_254_740_991L)) {
+            return argumentError("read_invalid_limit", "limit must be a positive integer", "Pass limit >= 1.");
+        }
+        long mtimeMs = stat.mtimeMs() == null ? 0L : stat.mtimeMs();
+        long sizeBytes = stat.size() == null ? 0L : stat.size();
+        String absolutePath = stat.path() != null && stat.path().startsWith("skills/")
+                ? stat.path()
+                : workspaceService.resolveHomeRoot(ownerId).resolve(
+                        stat.path() == null ? "" : stat.path()).normalize().toString();
+        Long cacheOffset = offset == null ? 1L : offset;
+        if (context != null) {
+            WorkspaceFileReadState cached = context.getWorkspaceFileReadState(
+                    absolutePath, cacheOffset, limit);
+            if (cached != null && isCachedReadFresh(cached, mtimeMs, sizeBytes)) {
+                Map<String, Object> unchanged = new LinkedHashMap<>();
+                unchanged.put("type", "file_unchanged");
+                unchanged.put("filePath", agentPath);
+                return okResult(unchanged);
+            }
+        }
+        if (limit == null && sizeBytes > READ_MAX_FILE_SIZE_BYTES) {
+            return argumentError("read_file_too_large",
+                    "File content (" + WorkspaceTextCodec.formatFileSize(sizeBytes)
+                            + ") exceeds maximum allowed size ("
+                            + WorkspaceTextCodec.formatFileSize(READ_MAX_FILE_SIZE_BYTES)
+                            + "). Use offset and limit parameters to read specific portions "
+                            + "of the file, or search for specific content instead of reading the whole file.",
+                    "Use offset and limit parameters to read portions of the file.");
+        }
+        if (sizeBytes <= HOME_READ_MAX_BYTES) {
+            byte[] bytes = readHomeBytes(input, ownerId, sizeBytes);
+            WorkspaceTextCodec.DecodedText decoded;
+            try {
+                decoded = WorkspaceTextCodec.decode(bytes);
+            } catch (WorkspaceTextCodec.WorkspaceUnsupportedTextException e) {
+                return argumentError("read_unsupported_encoding",
+                        e.getMessage() + ": " + agentPath,
+                        "Only UTF-8, UTF-16LE and GB2312/GBK/GB18030 text files are supported.");
+            }
+            List<String> lines = decoded.content().isEmpty()
+                    ? List.of() : List.of(decoded.content().split("\n", -1));
+            long start = offset == null || offset <= 1 ? 0L : offset - 1;
+            start = Math.min(start, lines.size());
+            long end = limit == null ? lines.size()
+                    : Math.min((long) lines.size(), start + limit);
+            List<String> selected = lines.subList((int) start, (int) Math.max(start, end));
+            return finishTextRead(context, agentPath, absolutePath, mtimeMs, sizeBytes,
+                    offset, limit, String.join("\n", selected),
+                    lines.size(), selected.size(), bytes.length);
+        }
+        // 大文件行模式：Python 侧切片，只回选中行；编码语义阶段2在 Python 对齐。
+        int offsetLine = offset == null || offset <= 1 ? 1
+                : (int) Math.min(offset, Integer.MAX_VALUE);
+        int limitLines = limit == null ? READ_DEFAULT_MAX_LINES
+                : (int) Math.min(limit, Integer.MAX_VALUE);
+        HomeFileClient.HomeRead read = homeFileClient.read(ownerId, input.path(), input.cwd(),
+                HomeFileClient.ReadOptions.lines(offsetLine, limitLines, HOME_READ_MAX_BYTES));
+        String content = read.content() == null ? "" : read.content()
+                .replace("\r\n", "\n").replace('\r', '\n');
+        int numLines = read.endLine() != null && read.offsetLine() != null
+                && read.endLine() >= read.offsetLine()
+                ? read.endLine() - read.offsetLine() + 1 : 0;
+        int totalLines = read.totalLines() == null ? numLines : read.totalLines();
+        long bytesRead = read.bytesRead() == null ? 0L : read.bytesRead();
+        return finishTextRead(context, agentPath, absolutePath, mtimeMs, sizeBytes,
+                offset, limit, content, totalLines, numLines, bytesRead);
+    }
+
+    /** Python Home read 单次 limitBytes 上限（MAX_LIMIT_BYTES）。 */
+    private static final long HOME_READ_MAX_BYTES = 16L * 1024 * 1024;
+
+    private byte[] readHomeBytes(HomeInput input, String ownerId, long sizeBytes) {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        long offset = 0L;
+        while (offset < sizeBytes || (sizeBytes == 0 && offset == 0)) {
+            long chunk = Math.min(HOME_READ_MAX_BYTES, Math.max(1L, sizeBytes - offset));
+            HomeFileClient.HomeRead read = homeFileClient.read(
+                    ownerId, input.path(), input.cwd(),
+                    HomeFileClient.ReadOptions.bytes(offset, chunk));
+            byte[] bytes = decodeHomeContent(read);
+            out.write(bytes, 0, bytes.length);
+            if (bytes.length == 0 || !read.truncated()) {
+                break;
+            }
+            offset += bytes.length;
+        }
+        return out.toByteArray();
+    }
+
+    private static byte[] decodeHomeContent(HomeFileClient.HomeRead read) {
+        if (read.contentBase64() != null) {
+            return Base64.getDecoder().decode(read.contentBase64());
+        }
+        return read.content() == null ? new byte[0]
+                : read.content().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private ToolResultPayload readHomeImage(HomeInput input, HomeFileClient.HomeStat stat,
+                                            String agentPath, String extension,
+                                            AgentContext context) {
+        if (context == null || !context.isSupportsImage()) {
+            return argumentError("read_image_unsupported_model",
+                    "The current model does not support image input, so image files cannot be read: " + agentPath,
+                    "Switch to a model with supportsImage enabled, or inspect the image with another tool.");
+        }
+        long size = stat.size() == null ? 0L : stat.size();
+        if (size > READ_IMAGE_MAX_INPUT_BYTES) {
+            return argumentError("read_image_input_too_large",
+                    "Image size (" + WorkspaceTextCodec.formatFileSize(size)
+                            + ") exceeds maximum allowed input size (20MB): " + agentPath,
+                    "Crop or compress the image before reading it.");
+        }
+        byte[] bytes = readHomeBytes(input, context.getUserId(), size);
+        return readImageBytes(bytes, agentPath, extension);
+    }
+
+    private static String extensionOf(String logicalPath) {
+        String name = logicalPath == null ? "" : logicalPath;
+        int slash = name.lastIndexOf('/');
+        if (slash >= 0) {
+            name = name.substring(slash + 1);
+        }
+        int dot = name.lastIndexOf('.');
+        return dot < 0 ? "" : name.substring(dot + 1).toLowerCase();
     }
 
     private String preflightReadPath(String rawPath) {
@@ -333,6 +542,10 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
                     "Crop or compress the image before reading it.");
         }
         byte[] bytes = Files.readAllBytes(filePath);
+        return readImageBytes(bytes, agentPath, extension);
+    }
+
+    private ToolResultPayload readImageBytes(byte[] bytes, String agentPath, String extension) {
         String base64 = Base64.getEncoder().encodeToString(bytes);
         if (base64.length() > READ_IMAGE_MAX_BASE64_BYTES) {
             return argumentError("read_image_base64_too_large",

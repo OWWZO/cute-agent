@@ -1,6 +1,8 @@
 package org.wwz.ai.domain.agent.runtime.tool.workspace;
 
 import org.apache.commons.lang3.StringUtils;
+import org.wwz.ai.domain.agent.adapter.port.HomeClientException;
+import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
 
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
@@ -65,10 +67,15 @@ public class WorkspaceListTool extends AbstractWorkspacePathTool {
     public Object execute(Object input, AgentContext context) {
         try {
             Map<String, Object> params = requireInputMap(input == null ? Map.of() : input);
+            if (useHomeClient(context)) {
+                // 阶段1读路径切换：有 userId + HomeFileClient 时走 Python Home API
+                // tree（cwd 为基准）；无 userId 或 client 缺失走旧本地路径（过渡期）。
+                return executeHomeList(params, context);
+            }
             Path directoryPath;
             Object pathValue = params.get("path");
             if (pathValue == null || String.valueOf(pathValue).isBlank()) {
-                directoryPath = requireWorkspaceRoot(context);
+                directoryPath = requireCwdRoot(context);
             } else {
                 directoryPath = requireAllowedPath(params, context);
             }
@@ -139,6 +146,87 @@ public class WorkspaceListTool extends AbstractWorkspacePathTool {
             return argumentError("list_execute_failed", "workspace_list execute failed: " + describe(e),
                     "Check the input parameters and retry.");
         }
+    }
+
+    /**
+     * Home API 列目录：tree 一次拿回 max_depth 内条目，结果形状与本地一致
+     * （path 为 cwd 基准可见路径，entries 为相对被列目录的路径）。
+     */
+    private org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload executeHomeList(
+            Map<String, Object> params, AgentContext context) {
+        Object pathValue = params.get("path");
+        String rawPath = pathValue == null ? "" : String.valueOf(pathValue).trim();
+        int maxDepth = Math.max(1, readInt(params, "max_depth", 2));
+        int maxEntries = workspaceRuntimeOptions.getMaxListEntries();
+        HomeInput homeInput = rawPath.isBlank()
+                ? new HomeInput("", WorkspaceService.normalizeCwd(context.getCwd()) == null
+                        ? WorkspacePaths.DEFAULT_CWD
+                        : WorkspaceService.normalizeCwd(context.getCwd()))
+                : toHomeInput(rawPath, context);
+        HomeFileClient.HomeTree tree;
+        try {
+            tree = homeFileClient.tree(context.getUserId(), homeInput.path(), homeInput.cwd(),
+                    maxDepth, maxEntries + 1, null);
+        } catch (HomeClientException e) {
+            if ("HOME_NOT_DIR".equals(e.getErrorCode()) || "HOME_NOT_FOUND".equals(e.getErrorCode())) {
+                return failResult("workspace_list 只支持目录路径: "
+                        + logicalToAgentPath(guessLogicalPath(homeInput, context), context));
+            }
+            if ("HOME_PATH_INVALID".equals(e.getErrorCode())) {
+                throw new WorkspaceAccessException(e.getMessage());
+            }
+            throw e;
+        }
+        String baseLogical = StringUtils.defaultString(tree.path());
+        List<Map<String, Object>> entriesOut = new ArrayList<>();
+        boolean truncated = tree.truncated();
+        for (HomeFileClient.Entry entry : tree.entries()) {
+            if (entriesOut.size() >= maxEntries) {
+                truncated = true;
+                break;
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("type", entry.isDir() ? "DIR" : "FILE");
+            row.put("path", relativeLogical(baseLogical, entry.path()));
+            if (!entry.isDir() && entry.size() != null) {
+                row.put("bytes", entry.size());
+            }
+            entriesOut.add(row);
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("path", logicalToAgentPath(baseLogical, context));
+        data.put("entries", entriesOut);
+        if (truncated) {
+            data.put("truncated", Boolean.TRUE);
+        }
+        return okResult(data);
+    }
+
+    private String guessLogicalPath(HomeInput homeInput, AgentContext context) {
+        if (homeInput.cwd() == null) {
+            return homeInput.path();
+        }
+        if (homeInput.path() == null || homeInput.path().isBlank()
+                || ".".equals(homeInput.path())) {
+            return homeInput.cwd();
+        }
+        if (homeInput.path().startsWith("skills/")) {
+            return homeInput.path();
+        }
+        return Path.of(homeInput.cwd()).resolve(homeInput.path()).normalize()
+                .toString().replace('\\', '/');
+    }
+
+    private static String relativeLogical(String baseLogical, String entryLogical) {
+        String base = StringUtils.defaultString(baseLogical);
+        String entry = StringUtils.defaultString(entryLogical);
+        if (base.isEmpty()) {
+            return entry;
+        }
+        if (entry.startsWith(base + "/")) {
+            return entry.substring(base.length() + 1);
+        }
+        return Path.of(base).relativize(Path.of(entry)).toString().replace('\\', '/');
     }
 
     private static String describe(Exception e) {

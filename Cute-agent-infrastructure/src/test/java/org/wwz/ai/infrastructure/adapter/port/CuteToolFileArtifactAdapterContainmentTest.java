@@ -17,7 +17,7 @@ public class CuteToolFileArtifactAdapterContainmentTest {
 
     private static final Path ALLOWED_ROOT = WorkspacePaths.resolveRepoRoot()
             .resolve("cute-tool")
-            .resolve("skilloutput");
+            .resolve("home-data");
 
     @Test
     public void shouldAcceptFileInsideAllowedRoot() throws Exception {

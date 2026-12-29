@@ -421,11 +421,8 @@ public class CuteToolFileArtifactAdapter implements FileArtifactPort {
 
     private Path resolveAllowedRoot(String configuredRoot) {
         if (StringUtils.isBlank(configuredRoot)) {
-            return WorkspacePaths.resolveRepoRoot()
-                    .resolve("cute-tool")
-                    .resolve("skilloutput")
-                    .toAbsolutePath()
-                    .normalize();
+            // 阶段1：产物落在用户 Home 下，默认 allowed-root 为 Home 父目录。
+            return WorkspacePaths.defaultHomeDataRoot().toAbsolutePath().normalize();
         }
         String expanded = configuredRoot
                 .replace("{repoRoot}", WorkspacePaths.resolveRepoRoot().toString())

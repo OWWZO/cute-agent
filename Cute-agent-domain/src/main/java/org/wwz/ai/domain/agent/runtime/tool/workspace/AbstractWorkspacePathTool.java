@@ -3,6 +3,7 @@ package org.wwz.ai.domain.agent.runtime.tool.workspace;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
@@ -26,6 +27,16 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
     protected final WorkspaceService workspaceService;
     protected final WorkspaceRuntimeOptions workspaceRuntimeOptions;
 
+    /**
+     * Home 文件服务客户端（阶段1读路径）；为 null 或不可用时 read/list
+     * 走旧本地路径（过渡期，测试兼容）。由工具工厂 setter 注入。
+     */
+    protected HomeFileClient homeFileClient;
+
+    public void setHomeFileClient(HomeFileClient homeFileClient) {
+        this.homeFileClient = homeFileClient;
+    }
+
     protected AbstractWorkspacePathTool(WorkspaceService workspaceService,
                                         WorkspaceRuntimeOptions workspaceRuntimeOptions) {
         this.workspaceService = workspaceService;
@@ -45,7 +56,100 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
             return Path.of(context.getWorkspaceRoot()).toAbsolutePath().normalize();
         }
         String sessionId = context == null ? null : context.getSessionId();
-        return workspaceService.resolveAndEnsureRoot(sessionId);
+        String userId = context == null ? null : context.getUserId();
+        return workspaceService.resolveSessionHomeRoot(sessionId, userId);
+    }
+
+    /**
+     * 是否 Home 模式：有合法 userId 且 workspaceRoot 正是该用户 Home 物理根
+     * （或尚未填充、将由 requireWorkspaceRoot 解析为 Home 根）。
+     * 显式自定义 workspaceRoot 时不进 Home 模式，沿用旧本地语义。
+     */
+    protected boolean isHomeMode(AgentContext context) {
+        if (context == null || !WorkspaceService.isValidOwnerId(context.getUserId())) {
+            return false;
+        }
+        if (StringUtils.isBlank(context.getWorkspaceRoot())) {
+            return true;
+        }
+        return workspaceService.isHomeRoot(context.getUserId(), context.getWorkspaceRoot());
+    }
+
+    /** read/list 是否走 HomeFileClient：Home 模式 + client 可用。 */
+    protected boolean useHomeClient(AgentContext context) {
+        return homeFileClient != null && homeFileClient.isAvailable() && isHomeMode(context);
+    }
+
+    /**
+     * 相对路径解析基准：Home 模式为 Home/<cwd> 物理目录（过渡期本地工具
+     * 与 Home API 读路径共用同一 cwd 语义，阶段2/3 逐个切 API 后删除），
+     * 否则为 workspaceRoot 本身。
+     */
+    protected Path requireCwdRoot(AgentContext context) {
+        Path root = requireWorkspaceRoot(context);
+        if (!isHomeMode(context)) {
+            return root;
+        }
+        String cwd = WorkspaceService.normalizeCwd(context.getCwd());
+        Path cwdRoot = cwd == null ? root.resolve(WorkspacePaths.DEFAULT_CWD)
+                : root.resolve(cwd);
+        try {
+            Files.createDirectories(cwdRoot);
+        } catch (Exception ignored) {
+            // 目录建不出来时后续路径守卫/IO 会给出具体错误，这里不掩盖。
+        }
+        return cwdRoot.normalize();
+    }
+
+    /** Home API 输入：path 相对 cwd，或已换算为 Home 相对（cwd 为 null）。 */
+    protected record HomeInput(String path, String cwd) {
+    }
+
+    /**
+     * 把工具入参路径换算为 Home API 的 (path, cwd)：相对路径以会话 cwd 为基准；
+     * skills/... 虚拟路径原样；Home 内绝对路径换算为 Home 相对；
+     * Home 外绝对路径按旧本地语义拒绝（不暴露宿主路径）。
+     */
+    protected HomeInput toHomeInput(String rawPath, AgentContext context) {
+        String raw = StringUtils.trimToEmpty(rawPath);
+        String cwd = WorkspaceService.normalizeCwd(context == null ? null : context.getCwd());
+        if (cwd == null) {
+            cwd = WorkspacePaths.DEFAULT_CWD;
+        }
+        if (raw.startsWith("skills/") || "skills".equals(raw)) {
+            return new HomeInput(raw, cwd);
+        }
+        Path candidate = Path.of(raw);
+        boolean absolute = candidate.isAbsolute() || raw.matches("^[A-Za-z]:.*");
+        if (!absolute) {
+            return new HomeInput(raw.replace('\\', '/'), cwd);
+        }
+        Path homeRoot = workspaceService.resolveHomeRoot(context.getUserId());
+        Path abs = candidate.toAbsolutePath().normalize();
+        if (abs.startsWith(homeRoot)) {
+            return new HomeInput(homeRoot.relativize(abs).toString().replace('\\', '/'), null);
+        }
+        throw new WorkspaceAccessException(
+                "path is outside allowed roots. Use a workspace-relative path (for example \"src/app.ts\"); "
+                        + "reading also accepts \"skills/<name>/...\".");
+    }
+
+    /** Home 逻辑路径 → Agent 可见路径（cwd 基准，与本地 toAgentPath 同语义）。 */
+    protected String logicalToAgentPath(String logicalPath, AgentContext context) {
+        String logical = StringUtils.defaultString(logicalPath).replace('\\', '/');
+        if (logical.startsWith("skills/") || "skills".equals(logical)) {
+            return logical;
+        }
+        String cwd = WorkspaceService.normalizeCwd(context == null ? null : context.getCwd());
+        if (cwd == null) {
+            cwd = WorkspacePaths.DEFAULT_CWD;
+        }
+        if (logical.isEmpty() || logical.equals(cwd)) {
+            return logical.isEmpty() && !cwd.isEmpty() ? ".." : ".";
+        }
+        Path rel = Path.of(cwd).relativize(Path.of(logical));
+        String text = rel.toString().replace('\\', '/');
+        return text.isEmpty() ? "." : text;
     }
 
     protected Path requireAllowedPath(Map<String, Object> params, AgentContext context) {
@@ -53,7 +157,9 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
         if (pathValue == null || String.valueOf(pathValue).isBlank()) {
             throw new WorkspaceAccessException(missingPathMessage(params, "[path] or [file_path]"));
         }
-        return workspaceService.resolveAllowedPath(requireWorkspaceRoot(context), String.valueOf(pathValue).trim());
+        return workspaceService.resolveAllowedPath(
+                requireWorkspaceRoot(context), requireCwdRoot(context),
+                String.valueOf(pathValue).trim());
     }
 
     /**
@@ -66,8 +172,10 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
         }
         String raw = String.valueOf(pathValue).trim();
         return writable
-                ? workspaceService.resolveWritablePath(requireWorkspaceRoot(context), raw)
-                : workspaceService.resolveAllowedPath(requireWorkspaceRoot(context), raw);
+                ? workspaceService.resolveWritablePath(
+                        requireWorkspaceRoot(context), requireCwdRoot(context), raw)
+                : workspaceService.resolveAllowedPath(
+                        requireWorkspaceRoot(context), requireCwdRoot(context), raw);
     }
 
     /**
@@ -76,9 +184,13 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
     protected Path resolveSearchPath(Map<String, Object> params, AgentContext context) {
         Object pathValue = params.get("path");
         if (pathValue == null || String.valueOf(pathValue).isBlank()) {
-            return requireWorkspaceRoot(context);
+            // glob/grep 阶段1不切 Home API（阶段2语义移植），但 workspaceRoot
+            // 已指向共享 Home 物理根、搜索起点为 cwd，天然与其它会话共享。
+            return requireCwdRoot(context);
         }
-        return workspaceService.resolveAllowedPath(requireWorkspaceRoot(context), String.valueOf(pathValue).trim());
+        return workspaceService.resolveAllowedPath(
+                requireWorkspaceRoot(context), requireCwdRoot(context),
+                String.valueOf(pathValue).trim());
     }
 
     private static String missingPathMessage(Map<String, Object> params, String required) {
@@ -184,7 +296,8 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
     /** Agent 可见路径：skills/... 或会话相对路径。 */
     protected String toAgentPath(Path absolutePath, AgentContext context) {
         try {
-            return workspaceService.toAgentVisiblePath(requireWorkspaceRoot(context), absolutePath);
+            return workspaceService.toAgentVisiblePath(
+                    requireWorkspaceRoot(context), requireCwdRoot(context), absolutePath);
         } catch (Exception e) {
             return absolutePath == null ? null : absolutePath.toString();
         }

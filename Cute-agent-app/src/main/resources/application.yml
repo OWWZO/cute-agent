@@ -62,7 +62,8 @@ cute:
     shared-secret: "${CUTE_TOOL_SHARED_SECRET:}"
   file-artifact:
     local-file-mode: register
-    allowed-root: "{repoRoot}/cute-tool/skilloutput"
+    # 阶段1：产物落在用户 Home（home-data/<userId>/home）下，allowed-root 随之改到 Home 父目录
+    allowed-root: "{repoRoot}/cute-tool/home-data"
   events:
     # Python -> Java 内部事件回调共享密钥；留空时拒绝所有 /internal/events 请求
     internal-secret: "${CUTE_INTERNAL_EVENT_SECRET:}"
