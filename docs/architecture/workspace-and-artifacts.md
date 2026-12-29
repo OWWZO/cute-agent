@@ -133,9 +133,14 @@ watch/archive 暂留本地实现，阶段5/3 再处理。watcher 只负责“什
 （如 `workspace/reports/a.md`）。面板 `relativePath`、产物 `relativePath`、
 `produced_files.relative_path`、工具结果 `homePath` 与展示
 `display.path` 同一基准；`sessionId` 只作归属定位，同一用户跨会话文件
-用同一 homePath 即可达。前端只消费后端下发的 previewUrl/downloadUrl，
-不再自拼 content/preview URL、不做后缀匹配或剥 `workspace/` 猜目录；
-未命中清单的 homePath 引用经 `files/stat` 精确换 previewUrl。工具
+用同一 homePath 即可达。展示链（王 2026-12-29 定）：已登记产物
+按 homePath 精确命中清单 previewUrl 优先；未登记的 Home 相对路径
+（`workspace/...`、`memory/...`、`skills/...`、`.cute/...`）由前端
+截取、补预览 URL 前缀（`ui/src/utils/homePreviewUrl.ts` 唯一定义处，
+现指向 Java 内容接口，阶段3/5 换签名 URL 直连 Python 只改一处）
+直接请求，图片嵌图、文件变链接；代码块/行内代码不截取，外链不动，
+404 降级普通链接不破图。不做后缀匹配或剥 `workspace/` 猜目录，
+裸文件名只走清单精确命中。工具
 `filePath` 仍是 cwd 相对的 Agent 可见路径，只作旧结果回放兜底；
 存量旧卡片引用失效按全丢弃口径接受，不保留猜测兜底。文件面板头部
 展示 cwd 面包屑（点击祖先段切换），目录双击设为工作目录；
