@@ -396,6 +396,25 @@ class HomeToolOpsTest(unittest.TestCase):
             (self.home / "workspace/legacy.txt").read_text(encoding="utf-8"),
         )
 
+    def test_external_change_edit_old_string_gone_not_overwritten(self):
+        # 定性钉死：旧 ifMatch 的 edit 成功不是漏检，是 by-design
+        # 重读重应用（casRetried 标记）；外部改动把 old_string
+        # 改没时如实报 not found，外部内容原样保留、不被覆盖。
+        self._write_file("workspace/legacy.txt", "alpha\nbeta\n")
+        read = self.service.read("u1", "workspace/legacy.txt", offset_line=1, limit_lines=10)
+        self._write_file("workspace/legacy.txt", "alpha\ngamma-external\n")
+        with self.assertRaises(HomeSemanticError) as ctx:
+            self.service.edit(
+                "u1", "workspace/legacy.txt",
+                old_string="beta", new_string="BETA", if_match=read["version"],
+            )
+        self.assertEqual("OLD_STRING_NOT_FOUND", ctx.exception.error_code)
+        self.assertTrue(ctx.exception.details["casRetried"])
+        self.assertEqual(
+            "alpha\ngamma-external\n",
+            (self.home / "workspace/legacy.txt").read_text(encoding="utf-8"),
+        )
+
     def test_unindexed_positive_if_match_conflicts(self):
         self._write_file("workspace/legacy.txt", "v1\n")
         with self.assertRaises(HomeConflictError):
@@ -417,6 +436,24 @@ class HomeToolOpsTest(unittest.TestCase):
         self.assertNotIn("\x00", read["content"])
         self.assertNotIn("\ufeff", read["content"])
 
+    def test_read_bytes_gbk_decodes_and_edit_preserves_encoding(self):
+        # 字节模式 read（无行参数）须与 edit 同口径解码 GBK，
+        # 不能回 content=None/encoding=base64 让上层当二进制。
+        self._write_file("workspace/gbk.txt", "中文镕\r\n第二行\r\n".encode("gbk"))
+        read = self.service.read("u1", "workspace/gbk.txt")
+        self.assertEqual("中文镕\r\n第二行\r\n", read["content"])
+        self.assertEqual("gbk", read["encoding"])
+        self.assertIsNone(read["contentBase64"])
+        # 写回保持原编码与 CRLF。
+        result = self.service.edit(
+            "u1", "workspace/gbk.txt",
+            old_string="第二行", new_string="第三行", if_match=read["version"],
+        )
+        self.assertEqual("gbk", result["encoding"])
+        self.assertEqual(
+            "中文镕\r\n第三行\r\n".encode("gbk"),
+            (self.home / "workspace/gbk.txt").read_bytes(),
+        )
     def test_read_strips_bom_so_first_line_exact_matches(self):
         self._write_file("workspace/bom.txt", b"\xef\xbb\xbf" + "hello\nworld\n".encode())
         read = self.service.read("u1", "workspace/bom.txt", offset_line=1, limit_lines=10)

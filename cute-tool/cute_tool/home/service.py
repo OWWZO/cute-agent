@@ -321,7 +321,24 @@ class HomeService(HomeToolOpsMixin):
             )
 
     def _read_bytes(self, absolute: Path, offset: int, limit: int) -> dict[str, Any]:
+        """字节切片：编码识别与 edit/text_codec 对齐。
+
+        旧实现只试 UTF-8，GBK/UTF-16LE 文件回 content=None +
+        base64，上层当二进制、与 edit 能正确解码的口径不一致。
+        现按 text_codec.detect_encoding 探测（UTF-8 BOM ->
+        UTF-16LE BOM -> 二进制判定 -> 严格 UTF-8 ->
+        GB2312/GBK/GB18030 往返校验）；offset>0 时切片本身
+        可能始于多字节字符中间，改用文件头样本探测。真二进制
+        或切片无法按探测编码严格解码时仍回 base64 保字节原样。
+        截断切在多字节字符中间时尾部残字节不进 content
+        （增量解码器未 final 不吐残字），bytesRead/nextOffset
+        仍按原始字节计。offset=0 剥 BOM，与行模式/edit 一致；
+        换行不归一，保留字节切片原样。encoding 标注探测结果，
+        UTF-8 沿用既有 "utf-8" 字面，其余用 text_codec wire 名
+        （gbk/utf16le 等，与 edit 结果一致）。
+        """
         with open(absolute, "rb") as handle:
+            sample = handle.read(64 * 1024) if offset > 0 else b""
             handle.seek(offset)
             data = handle.read(limit + 1)
         truncated = len(data) > limit
@@ -333,14 +350,15 @@ class HomeService(HomeToolOpsMixin):
             "nextOffset": offset + len(data) if truncated else None,
         }
         try:
-            result.update(
-                {
-                    "content": data.decode("utf-8"),
-                    "contentBase64": None,
-                    "encoding": "utf-8",
-                }
+            encoding = text_codec.detect_encoding(
+                sample if offset > 0 else data,
+                allow_trailing_partial=truncated or len(sample) == 64 * 1024,
             )
-        except UnicodeDecodeError:
+            decoder = codecs.getincrementaldecoder(encoding.codec)(errors="strict")
+            content = decoder.decode(data)
+            if not truncated:
+                content += decoder.decode(b"", final=True)
+        except (text_codec.UnsupportedTextError, UnicodeDecodeError):
             result.update(
                 {
                     "content": None,
@@ -348,6 +366,20 @@ class HomeService(HomeToolOpsMixin):
                     "encoding": "base64",
                 }
             )
+            return result
+        if offset == 0 and content.startswith("\ufeff"):
+            content = content[1:]
+        result.update(
+            {
+                "content": content,
+                "contentBase64": None,
+                "encoding": (
+                    "utf-8"
+                    if encoding is text_codec.Encoding.UTF8
+                    else encoding.wire_name
+                ),
+            }
+        )
         return result
 
     def _read_lines(
