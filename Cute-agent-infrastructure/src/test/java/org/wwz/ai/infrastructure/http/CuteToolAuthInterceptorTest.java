@@ -36,6 +36,7 @@ public class CuteToolAuthInterceptorTest {
         Assert.assertTrue(CuteToolAuthInterceptor.isCuteToolPath("/v1/sop/list"));
         Assert.assertTrue(CuteToolAuthInterceptor.isCuteToolPath("/v1/documents/upload"));
         Assert.assertTrue(CuteToolAuthInterceptor.isCuteToolPath("/v1/mrag/sessions/list"));
+        Assert.assertTrue(CuteToolAuthInterceptor.isCuteToolPath("/v1/home/stat"));
         Assert.assertFalse(CuteToolAuthInterceptor.isCuteToolPath("/v1/chat/completions"));
         Assert.assertFalse(CuteToolAuthInterceptor.isCuteToolPath("/health"));
         Assert.assertFalse(CuteToolAuthInterceptor.isCuteToolPath(null));

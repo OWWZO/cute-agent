@@ -51,7 +51,8 @@ public class CuteToolAuthInterceptor implements Interceptor {
             "/v1/shell/",
             "/v1/sop/",
             "/v1/documents/",
-            "/v1/mrag/"
+            "/v1/mrag/",
+            "/v1/home/"
     );
 
     private final String secret;
