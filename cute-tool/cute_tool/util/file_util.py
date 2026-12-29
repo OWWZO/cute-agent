@@ -429,6 +429,13 @@ def _local_file_storage_roots() -> list[Path]:
     candidates.append(Path.cwd() / "skilloutput")
     # start-split 以 cute-tool 为工作目录时，这两个路径实际相同；保留代码根路径兼容直接启动。
     candidates.append(Path(__file__).resolve().parents[2] / "skilloutput")
+    # 共享 Home（与 file_table_op._allowed_local_file_roots 对齐）：
+    # CUTE_HOME_ROOT 未配时默认 <cute-tool>/home-data。
+    home_root = (os.getenv("CUTE_HOME_ROOT") or "").strip()
+    if home_root:
+        candidates.append(Path(home_root).expanduser())
+    else:
+        candidates.append(Path(__file__).resolve().parents[2] / "home-data")
 
     roots: list[Path] = []
     for candidate in candidates:

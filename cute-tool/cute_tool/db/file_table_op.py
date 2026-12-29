@@ -113,6 +113,13 @@ def _allowed_local_file_roots() -> list[str]:
         root = os.path.join(os.getcwd(), root)
     roots.append(root)
     roots.append(os.path.join(os.getcwd(), "skilloutput"))
+    # 共享 Home（阶段 1 起产物落在 Home 内）：CUTE_HOME_ROOT 与
+    # home/config.home_root() 同口径，未配时默认 <cute-tool>/home-data。
+    home_root = os.getenv("CUTE_HOME_ROOT", "").strip()
+    if home_root:
+        roots.append(os.path.expanduser(home_root))
+    else:
+        roots.append(str(Path(__file__).resolve().parents[2] / "home-data"))
     # Eval workspaces may live outside the file service's own save root. Reuse
     # the explicit code-execution allow-list instead of widening to a drive root.
     for item in (os.getenv("CODE_EXECUTION_WORKSPACE_ROOTS") or "").split(

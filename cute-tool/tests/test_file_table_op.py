@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import asyncio
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,6 +8,9 @@ from unittest.mock import patch
 
 from cute_tool.db.file_table_op import (
     FileDB,
+    FileInfoOp,
+    _allowed_local_file_roots,
+    _is_path_under_allowed_root,
     normalize_stored_file_name,
     normalize_stored_relative_path,
 )
@@ -87,6 +91,42 @@ class FileNameSafetyTest(unittest.TestCase):
 
             self.assertEqual(Path(temp_dir), Path(saved_path).parent)
             self.assertFalse((Path(temp_dir) / "None").exists())
+
+
+class HomeRegisterRootTest(unittest.TestCase):
+    """共享 Home 产物登记：CUTE_HOME_ROOT 必须在 register 允许根内。"""
+
+    def test_home_root_in_allowed_roots_and_register_succeeds(self):
+        with tempfile.TemporaryDirectory(prefix="home-register-") as temp_dir:
+            home_file = Path(temp_dir) / "u1" / "home" / "workspace" / "report.md"
+            home_file.parent.mkdir(parents=True)
+            home_file.write_text("# report", encoding="utf-8")
+            with patch.dict(os.environ, {"CUTE_HOME_ROOT": temp_dir}):
+                roots = _allowed_local_file_roots()
+                self.assertIn(os.path.realpath(temp_dir), roots)
+                self.assertTrue(_is_path_under_allowed_root(str(home_file)))
+                from cute_tool.util.file_util import _local_file_storage_roots
+
+                self.assertIn(
+                    Path(temp_dir).resolve(), _local_file_storage_roots()
+                )
+                captured = {}
+
+                async def fake_add(file_info):
+                    captured["file_info"] = file_info
+                    return file_info
+
+                with patch.object(FileInfoOp, "add", side_effect=fake_add):
+                    info = asyncio.run(
+                        FileInfoOp.add_by_existing_path(
+                            filename="workspace/report.md",
+                            local_path=str(home_file),
+                            file_id="fid-1",
+                            request_id="session-1",
+                        )
+                    )
+                self.assertEqual(str(home_file.resolve()), info.file_path)
+                self.assertEqual(len("# report"), info.file_size)
 
 
 if __name__ == "__main__":
