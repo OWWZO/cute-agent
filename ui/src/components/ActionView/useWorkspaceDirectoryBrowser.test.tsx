@@ -509,6 +509,50 @@ describe("useWorkspaceDirectoryBrowser", () => {
     await root.unmount();
   });
 
+  it("恢复展开层只拉根层与已展开层，切会话换成该会话展开集并上报变更", async () => {
+    const onExpandedPathsChange = vi.fn();
+    const props = {
+      sessionId: "session-a",
+      enabled: true,
+      initialExpandedPaths: ["notes"],
+      onExpandedPathsChange,
+    };
+    const root = renderHook(() => useWorkspaceDirectoryBrowser(props));
+    await root.render();
+    await root.flush();
+
+    // 懒加载：根层 + 已展开的 notes，未展开的 notes/inner 不请求。
+    expect(
+      listDirectoryLayer.mock.calls.map((call) => call[1]).sort()
+    ).toEqual(["", "notes"]);
+    expect([...root.result.current.expandedPaths]).toEqual(["notes"]);
+    const notes = root.result.current.nodes[0];
+    expect(notes?.kind).toBe("dir");
+    if (notes?.kind === "dir") {
+      expect(notes.children.map((child) => child.name)).toContain(
+        "report.md"
+      );
+    }
+
+    await act(async () => {
+      root.result.current.toggleDirectory("notes", false);
+    });
+    expect(onExpandedPathsChange).toHaveBeenLastCalledWith([]);
+
+    // 切会话：展开集换成新会话的，不串上一会话；已缓存层不重拉。
+    listDirectoryLayer.mockClear();
+    listDirectoryLayer.mockResolvedValue(null);
+    props.sessionId = "session-b";
+    props.initialExpandedPaths = ["notes", "notes/inner"];
+    await root.render();
+    await root.flush();
+    expect([...root.result.current.expandedPaths].sort()).toEqual([
+      "notes",
+      "notes/inner",
+    ]);
+    await root.unmount();
+  });
+
   it("关面板停探针：enabled 关闭后不再探版本", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const props = { sessionId: "session-a", enabled: true };

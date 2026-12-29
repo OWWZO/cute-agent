@@ -35,6 +35,12 @@ function normalizeDirectoryPath(path?: string | null): string {
   return normalizeRelativePath(path);
 }
 
+function normalizeExpandedPaths(
+  paths?: readonly string[]
+): Set<string> {
+  return new Set((paths ?? []).map(normalizeDirectoryPath).filter(Boolean));
+}
+
 function parentDirectory(path: string): string {
   const index = path.lastIndexOf("/");
   return index > 0 ? path.slice(0, index) : "";
@@ -129,9 +135,20 @@ async function runWithConcurrency(
 export function useWorkspaceDirectoryBrowser(params: {
   sessionId?: string;
   enabled?: boolean;
+  /**
+   * 该会话恢复的展开目录集（刷新 / 切会话时由上层按会话传入）。
+   * 只在挂载与 sessionId 变化时消费；展开变化经 onExpandedPathsChange
+   * 上报上层持久化。未传时展开集为空（原行为）。
+   */
+  initialExpandedPaths?: readonly string[];
+  onExpandedPathsChange?: (paths: string[]) => void;
 }) {
   const sessionId = params.sessionId?.trim() || "";
   const enabled = params.enabled !== false;
+  const initialExpandedRef = useRef(params.initialExpandedPaths);
+  initialExpandedRef.current = params.initialExpandedPaths;
+  const onExpandedPathsChangeRef = useRef(params.onExpandedPathsChange);
+  onExpandedPathsChangeRef.current = params.onExpandedPathsChange;
 
   const sessionIdRef = useRef(sessionId);
   const enabledRef = useRef(enabled);
@@ -140,13 +157,15 @@ export function useWorkspaceDirectoryBrowser(params: {
   const requestTokensRef = useRef(new Map<string, number>());
   const layersRef = useRef(new Map<string, DirectoryLayer>());
   const inflightRef = useRef(new Map<string, Promise<LoadResult>>());
-  const expandedPathsRef = useRef(new Set<string>());
+  const expandedPathsRef = useRef(
+    normalizeExpandedPaths(params.initialExpandedPaths)
+  );
   /** 探针基线：根层最近一次拉取时的 home_version（阶段5）。 */
   const knownVersionRef = useRef<number | null>(null);
   const dirtyRef = useRef(false);
   const [layers, setLayers] = useState(new Map<string, DirectoryLayer>());
   const [expandedPaths, setExpandedPathsState] = useState<Set<string>>(
-    () => new Set()
+    () => new Set(expandedPathsRef.current)
   );
 
   const updateLayer = useCallback((layer: DirectoryLayer) => {
@@ -158,11 +177,13 @@ export function useWorkspaceDirectoryBrowser(params: {
 
   const setExpandedPaths = useCallback(
     (updater: (prev: Set<string>) => Set<string>) => {
-      setExpandedPathsState((prev) => {
-        const next = updater(prev);
-        expandedPathsRef.current = next;
-        return next;
-      });
+      const next = updater(expandedPathsRef.current);
+      if (next === expandedPathsRef.current) {
+        return;
+      }
+      expandedPathsRef.current = next;
+      setExpandedPathsState(next);
+      onExpandedPathsChangeRef.current?.([...next]);
     },
     []
   );
@@ -500,9 +521,13 @@ export function useWorkspaceDirectoryBrowser(params: {
     if (!sessionChanged) {
       return;
     }
-    // 切会话复用已缓存层（Home 全用户共享）：不清空层与展开状态，
-    // 标记脏后由下方 effect 带 knownVersion 校验，未变 304 直接
-    // 复用，变了只重拉根层 + 已展开层。
+    // 切会话复用已缓存层（Home 全用户共享）：不清空层缓存，标记脏
+    // 后由下方 effect 带 knownVersion 校验，未变 304 直接复用，
+    // 变了只重拉根层 + 已展开层。展开集是会话级面板状态，换成
+    // 新会话的恢复集，不串上一会话（也不上报，避免覆盖其存档）。
+    const restored = normalizeExpandedPaths(initialExpandedRef.current);
+    expandedPathsRef.current = restored;
+    setExpandedPathsState(restored);
     epochRef.current += 1;
     requestTokensRef.current.clear();
     inflightRef.current.clear();
@@ -517,6 +542,9 @@ export function useWorkspaceDirectoryBrowser(params: {
     }
     if (!layersRef.current.has("")) {
       void ensureDirectory("", false);
+      for (const path of expandedPathsRef.current) {
+        void ensureDirectory(path, false);
+      }
       return;
     }
     if (dirtyRef.current) {

@@ -1054,6 +1054,9 @@ type ConversationSidebarProps = {
   /** 会话文件清单：侧栏文件面板的唯一数据源。 */
   taskFiles?: CHAT.TFile[];
   selectedTaskFileKey?: string;
+  /** 该会话恢复的展开目录集（刷新恢复）。 */
+  taskFileExpandedPaths?: readonly string[];
+  onTaskFileExpandedPathsChange?: (paths: string[]) => void;
   onNewChat: () => void;
   onSelectSession: (session: ConversationSessionItem) => void;
   onLoadMoreRecentSessions: () => void;
@@ -1097,6 +1100,8 @@ const ConversationSidebar = memo(function ConversationSidebar(
     sidebarPanel = "sessions",
     taskFiles,
     selectedTaskFileKey,
+    taskFileExpandedPaths,
+    onTaskFileExpandedPathsChange,
     onNewChat,
     onSelectSession,
     onLoadMoreRecentSessions,
@@ -2005,6 +2010,8 @@ const ConversationSidebar = memo(function ConversationSidebar(
             files={taskFiles}
             selectedFileKey={selectedTaskFileKey}
             sessionId={selectedSessionId}
+            initialExpandedPaths={taskFileExpandedPaths}
+            onExpandedPathsChange={onTaskFileExpandedPathsChange}
             onSelectFile={onSelectTaskFile}
             onBack={() => onCloseTaskFiles?.()}
             onRefresh={onRefreshTaskFiles}

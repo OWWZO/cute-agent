@@ -99,6 +99,12 @@ import {
   readConversationDrafts,
   writeConversationDrafts,
 } from "./conversationDraftStorage";
+import {
+  readFilePanelState,
+  updateFilePanelState,
+  type FilePanelState,
+} from "./filePanelStateStorage";
+import { agentWorkspaceApi } from "@/services/agentWorkspace";
 import { useRecentSessions } from "./useRecentSessions";
 import { useChannelSessionWatcher } from "./useChannelSessionWatcher";
 import { resolveChannelWatcherBindingId } from "./channelWatcherBinding";
@@ -116,7 +122,9 @@ import {
 import ConversationSidebar from "./ConversationSidebar";
 import AgentTreeDialog from "./AgentTreeDialog";
 import {
+  resolveWorkspaceFileByPathWithStat,
   workspaceFileKey,
+  workspaceRelativePath,
   type WorkspaceFileItem,
 } from "@/components/ActionView/workspaceFiles";
 import type { ToolTaskDraft } from "@/pages/ToolCatalog/toolCatalog";
@@ -407,8 +415,57 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     activeView === "chat" || keptWorkspaceViews.includes(activeView)
       ? keptWorkspaceViews
       : [...keptWorkspaceViews, activeView];
+  const initialFilePanelStateRef = useRef<FilePanelState | null | undefined>(
+    undefined
+  );
+  if (initialFilePanelStateRef.current === undefined) {
+    initialFilePanelStateRef.current = initialViewedSessionRef.current
+      ? readFilePanelState(viewedSessionScope, initialViewedSessionRef.current)
+      : null;
+  }
+  const initialFilePanelState = initialFilePanelStateRef.current;
   const [sidebarPanel, setSidebarPanel] = useState<"sessions" | "task-files">(
-    "sessions"
+    initialFilePanelState?.open ? "task-files" : "sessions"
+  );
+  const [filePanelExpandedPaths, setFilePanelExpandedPaths] = useState<
+    string[]
+  >(initialFilePanelState?.expandedPaths ?? []);
+  const [pendingPreviewRestore, setPendingPreviewRestore] = useState<{
+    sessionId: string;
+    path: string;
+  } | null>(
+    initialViewedSessionRef.current &&
+      initialFilePanelState?.selectedFilePath
+      ? {
+          sessionId: initialViewedSessionRef.current,
+          path: initialFilePanelState.selectedFilePath,
+        }
+      : null
+  );
+  const appliedFilePanelRef = useRef(
+    initialViewedSessionRef.current
+      ? `${viewedSessionScope}:${initialViewedSessionRef.current}`
+      : ""
+  );
+  const filePanelScopeRef = useRef(viewedSessionScope);
+  filePanelScopeRef.current = viewedSessionScope;
+  const filePanelSessionRef = useRef(initialViewedSessionRef.current ?? "");
+  const persistFilePanelState = useCallback(
+    (patch: Partial<FilePanelState>) => {
+      updateFilePanelState(
+        filePanelScopeRef.current,
+        filePanelSessionRef.current,
+        patch
+      );
+    },
+    []
+  );
+  const handleTaskFileExpandedPathsChange = useCallback(
+    (paths: string[]) => {
+      setFilePanelExpandedPaths(paths);
+      persistFilePanelState({ expandedPaths: paths });
+    },
+    [persistFilePanelState]
   );
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   // 桌面侧栏图标栏（P2）：双栏工作区时收成 64px 给内容让宽；
@@ -433,7 +490,11 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   }, []);
   const [workspaceImmersive, setWorkspaceImmersive] = useState(false);
   const [workspaceTaskFiles, setWorkspaceTaskFiles] = useState<CHAT.TFile[]>([]);
-  const [selectedTaskFileKey, setSelectedTaskFileKey] = useState("");
+  const workspaceTaskFilesRef = useRef(workspaceTaskFiles);
+  workspaceTaskFilesRef.current = workspaceTaskFiles;
+  const [selectedTaskFileKey, setSelectedTaskFileKey] = useState(
+    initialFilePanelState?.selectedFilePath ?? ""
+  );
   const [conversationDrafts, setConversationDrafts] = useState<
     Record<string, string>
   >(() => readConversationDrafts(viewedSessionScope));
@@ -500,18 +561,21 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     openFile: (file: CHAT.TFile) => void;
   };
   const chatViewApiRef = useRef<ChatViewApi | null>(null);
+  const [chatViewApiReady, setChatViewApiReady] = useState(false);
   // ChatView 已 memo：内联回调每次新建会击穿 memo，必须保持引用稳定。
   const handleRegisterChatViewApi = useCallback(
     (api: ChatViewApi | null) => {
       chatViewApiRef.current = api;
+      setChatViewApiReady(Boolean(api));
     },
     []
   );
   const handleOpenTaskFiles = useCallback(() => {
     setWorkspaceImmersive(false);
     setSidebarPanel("task-files");
+    persistFilePanelState({ open: true });
     setMobileSidebarOpen(true);
-  }, []);
+  }, [persistFilePanelState]);
   const [featuredEntryId, setFeaturedEntryId] = useState("");
   const [inputInfo, setInputInfo] = useState<CHAT.TInputInfo>(EMPTY_INPUT);
   /**
@@ -625,6 +689,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     );
   const currentConversationRef = useRef(currentConversation);
   currentConversationRef.current = currentConversation;
+  filePanelSessionRef.current = currentConversation.sessionId;
   /**
    * 已提交会话的唯一真相源。
    *
@@ -797,6 +862,78 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
 
   const currentConversationHasContent =
     currentSessionCommitted || hasConversationContent(currentConversation);
+
+  // 文件面板按会话恢复：刷新首帧已同步读存档，这里管切会话与账号
+  // scope 就绪后的应用。只在会话（或 scope）变化时应用一次，用户
+  // 手动开关面板不会被 effect 覆盖；离开 chat 视图后回来重新应用。
+  useEffect(() => {
+    if (activeView !== "chat") {
+      appliedFilePanelRef.current = "";
+      return;
+    }
+    const sessionId = currentConversation.sessionId;
+    if (!sessionId || isSubAgentSessionId(sessionId)) {
+      return;
+    }
+    if (committedSessionId && committedSessionId !== sessionId) {
+      return;
+    }
+    const applyKey = `${viewedSessionScope}:${sessionId}`;
+    if (appliedFilePanelRef.current === applyKey) {
+      return;
+    }
+    appliedFilePanelRef.current = applyKey;
+    const stored = readFilePanelState(viewedSessionScope, sessionId);
+    setSidebarPanel(stored.open ? "task-files" : "sessions");
+    setFilePanelExpandedPaths(stored.expandedPaths);
+    setSelectedTaskFileKey(stored.selectedFilePath);
+    setPendingPreviewRestore(
+      stored.selectedFilePath
+        ? { sessionId, path: stored.selectedFilePath }
+        : null
+    );
+  }, [
+    activeView,
+    committedSessionId,
+    currentConversation.sessionId,
+    viewedSessionScope,
+  ]);
+
+  // 预览恢复只存 homePath：按路径在会话产物里命中，或 stat 一次拿
+  // 新票再打开；文件已删 / stat 失败只放弃本次恢复，不清存档。
+  useEffect(() => {
+    const pending = pendingPreviewRestore;
+    if (!pending || pending.sessionId !== currentConversation.sessionId) {
+      return;
+    }
+    const api = chatViewApiRef.current;
+    if (!api) {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const file = await resolveWorkspaceFileByPathWithStat(
+        workspaceTaskFilesRef.current,
+        pending.path,
+        (homePath) =>
+          agentWorkspaceApi
+            .statFile(pending.sessionId, homePath)
+            .catch(() => null)
+      );
+      if (cancelled) {
+        return;
+      }
+      setPendingPreviewRestore((current) =>
+        current === pending ? null : current
+      );
+      if (file) {
+        api.openFile(file);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [chatViewApiReady, currentConversation.sessionId, pendingPreviewRestore]);
 
   const displayedRecentSessions = useMemo(
     () =>
@@ -1796,22 +1933,29 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     setActiveView("chat");
     setWorkspaceImmersive(false);
     setSidebarPanel("task-files");
+    persistFilePanelState({ open: true });
   }, [
     currentConversationHasContent,
+    persistFilePanelState,
     setActiveView,
   ]);
 
   const handleSidebarCloseTaskFiles = useCallback(() => {
     setSidebarPanel("sessions");
-  }, []);
+    persistFilePanelState({ open: false });
+  }, [persistFilePanelState]);
 
   const handleSidebarSelectTaskFile = useCallback(
     (file: WorkspaceFileItem) => {
       setSelectedTaskFileKey(workspaceFileKey(file));
+      setPendingPreviewRestore(null);
+      persistFilePanelState({
+        selectedFilePath: workspaceRelativePath(file) || workspaceFileKey(file),
+      });
       chatViewApiRef.current?.openFile(file);
       closeMobileSidebar();
     },
-    [closeMobileSidebar]
+    [closeMobileSidebar, persistFilePanelState]
   );
 
   const handleSidebarRefreshTaskFiles = useCallback(() => {
@@ -1901,6 +2045,8 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       sidebarPanel,
       taskFiles: workspaceTaskFiles,
       selectedTaskFileKey,
+      taskFileExpandedPaths: filePanelExpandedPaths,
+      onTaskFileExpandedPathsChange: handleTaskFileExpandedPathsChange,
       onNewChat: handleSidebarNewChat,
       onSelectSession: handleSidebarSelectSession,
       onLoadMoreRecentSessions: loadMoreRecentSessions,
@@ -1940,6 +2086,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       setAgentTreeSession,
       handleSidebarSelectSession,
       handleSidebarSelectTaskFile,
+      handleTaskFileExpandedPathsChange,
       handleLogout,
       recentSessionsLoading,
       recentSessionsLoadingMore,
@@ -1949,6 +2096,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       searchSessions,
       sessionTreeRevision,
       selectedTaskFileKey,
+      filePanelExpandedPaths,
       sidebarPanel,
       workspaceTaskFiles,
     ]

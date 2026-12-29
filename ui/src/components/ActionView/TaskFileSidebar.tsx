@@ -44,13 +44,25 @@ type TaskFileSidebarProps = {
   files?: CHAT.TFile[];
   selectedFileKey?: string;
   sessionId?: string;
+  /** 该会话恢复的展开目录集（刷新恢复，见 filePanelStateStorage）。 */
+  initialExpandedPaths?: readonly string[];
+  onExpandedPathsChange?: (paths: string[]) => void;
   onSelectFile?: (file: WorkspaceFileItem) => void;
   onBack: () => void;
   onRefresh?: () => void;
 };
 
 const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProps) {
-  const { files: sessionFiles, selectedFileKey, sessionId, onSelectFile, onBack, onRefresh } = props;
+  const {
+    files: sessionFiles,
+    selectedFileKey,
+    sessionId,
+    initialExpandedPaths,
+    onExpandedPathsChange,
+    onSelectFile,
+    onBack,
+    onRefresh,
+  } = props;
   const fallbackFiles = useMemo(
     () => collectWorkspaceFiles(sessionFiles),
     [sessionFiles]
@@ -58,6 +70,8 @@ const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProp
   const browser = useWorkspaceDirectoryBrowser({
     sessionId,
     enabled: Boolean(sessionId),
+    initialExpandedPaths,
+    onExpandedPathsChange,
   });
   const useBrowser = Boolean(sessionId);
   const fallbackTree = useMemo(
