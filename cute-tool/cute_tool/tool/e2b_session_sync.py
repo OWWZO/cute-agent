@@ -820,8 +820,56 @@ def snapshot_remote_files(
     remote_root: str,
     *,
     skip_top: Iterable[str] = ("input",),
+    use_sync_scope: bool = False,
 ) -> Dict[str, Tuple[int, int]]:
+    """全量远端快照：{相对路径: (size, mtime_ns)}。
+
+    默认旧语义（任一段以点开头即跳过）供现行 SessionWorkspaceMirror
+    使用，不切换调用方；``use_sync_scope=True`` 时改用全 Home
+    黑名单谓词（home/sync_scope 注入远端脚本）：隐藏文件与
+    ``.cute/artifacts`` 放行，密钥/依赖/编译产物/``.cute`` 临时区
+    排除，目录级剪枝不进黑名单子树。阶段 4 Home 镜像用后者。
+    """
     skip = list(skip_top)
+    if use_sync_scope:
+        # 延迟导入：旧路径不背 home 包的导入重量，也避免模块环。
+        from cute_tool.home.sync_scope import remote_predicate_source
+
+        script = f"""
+import json
+import os
+from pathlib import Path
+{remote_predicate_source()}
+root = Path({remote_root!r})
+skip_top = set({skip!r})
+files = {{}}
+if root.is_dir():
+    for dirpath, dirnames, filenames in os.walk(root):
+        rel_dir = Path(dirpath).relative_to(root)
+        kept_dirs = []
+        for dirname in dirnames:
+            rel = (rel_dir / dirname).as_posix()
+            if not rel_dir.parts and dirname in skip_top:
+                continue
+            if Path(dirpath, dirname).is_symlink():
+                continue
+            if not is_syncable_dir_rel(rel):
+                continue
+            kept_dirs.append(dirname)
+        dirnames[:] = kept_dirs
+        for filename in filenames:
+            path = Path(dirpath, filename)
+            if path.is_symlink() or not path.is_file():
+                continue
+            rel = (rel_dir / filename).as_posix()
+            if not is_syncable_rel(rel):
+                continue
+            st = path.stat()
+            files[rel] = [int(st.st_size), int(st.st_mtime_ns)]
+print('__SESSION_SNAPSHOT__' + json.dumps(files, ensure_ascii=True))
+"""
+        stdout = run_remote_python(sandbox, script, timeout=60)
+        return _parse_snapshot_stdout(stdout)
     script = f"""
 import json
 from pathlib import Path
@@ -853,6 +901,10 @@ if root.is_dir():
 print('__SESSION_SNAPSHOT__' + json.dumps(files, ensure_ascii=True))
 """
     stdout = run_remote_python(sandbox, script, timeout=60)
+    return _parse_snapshot_stdout(stdout)
+
+
+def _parse_snapshot_stdout(stdout: str) -> Dict[str, Tuple[int, int]]:
     for line in reversed(stdout.splitlines()):
         for marker in (
             "__SESSION_SNAPSHOT__",
@@ -863,6 +915,64 @@ print('__SESSION_SNAPSHOT__' + json.dumps(files, ensure_ascii=True))
                 raw = json.loads(line.split(marker, 1)[1].strip() or "{}")
                 return {str(k): (int(v[0]), int(v[1])) for k, v in raw.items()}
     raise RuntimeError("E2B workspace snapshot output was missing its marker")
+
+
+def stat_remote_files(
+    sandbox: Any,
+    remote_root: str,
+    rels: Iterable[str],
+) -> Dict[str, Tuple[int, int]]:
+    """定点 stat 远端已知相对路径：{rel: (size, mtime_ns)}。
+
+    只 stat 给定清单（增量同步确认推送结果/冲突探测用），不扫
+    全树。远端不存在、是目录或 symlink 的 rel 不出现在结果里；
+    rel 形态非法（绝对/``..``/控制字符）直接抛 ValueError，
+    不静默吞掉调用方的路径 bug。清单按 500 一批分发脚本，
+    避免单条命令过长。
+    """
+    if not e2b_remote_path_ok(remote_root):
+        raise ValueError("remote root is not a safe path")
+    ordered: list[str] = []
+    seen: set[str] = set()
+    for rel in rels:
+        text = str(rel)
+        if not _is_safe_remote_relative_path(text):
+            raise ValueError(f"unsafe remote relative path: {rel!r}")
+        if text not in seen:
+            seen.add(text)
+            ordered.append(text)
+    result: Dict[str, Tuple[int, int]] = {}
+    for start in range(0, len(ordered), 500):
+        chunk = ordered[start : start + 500]
+        script = f"""
+import json
+from pathlib import Path
+root = Path({remote_root!r})
+rels = {chunk!r}
+files = {{}}
+for rel in rels:
+    path = root.joinpath(*rel.split('/'))
+    if path.is_symlink() or not path.is_file():
+        continue
+    st = path.stat()
+    files[rel] = [int(st.st_size), int(st.st_mtime_ns)]
+print('__SESSION_STAT__' + json.dumps(files, ensure_ascii=True))
+"""
+        stdout = run_remote_python(sandbox, script, timeout=60)
+        for line in reversed(stdout.splitlines()):
+            if "__SESSION_STAT__" in line:
+                raw = json.loads(
+                    line.split("__SESSION_STAT__", 1)[1].strip() or "{}"
+                )
+                for key, value in raw.items():
+                    if str(key) in seen:
+                        result[str(key)] = (int(value[0]), int(value[1]))
+                break
+        else:
+            raise RuntimeError(
+                "E2B workspace stat output was missing its marker"
+            )
+    return result
 
 
 def _safe_local_path(workspace: Path, rel: str) -> Path:

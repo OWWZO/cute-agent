@@ -1869,6 +1869,7 @@ Shell completion 控制面补充（2026-12-21）：`cute-tool/tests/test_shell_i
 - `cute-tool/tests/test_home_denylist.py` 保护密钥类 denylist：`.env`/`.ENV`/`id_rsa`/`credentials.json`/`.ssh/config` 等大小写不敏感、嵌套与 cwd 绕行、symlink 别名拒绝，list/tree 隐藏且不占分页/截断计数，普通文件不受影响，API 层同码 `HOME_PATH_INVALID`。
 - `cute-tool/tests/test_home_store.py` 保护 `home_file`/`home_change`/`home_replica`/`home_sync_pending` 四表、懒连接不建库、upsert/delete 与批量记账单事务回滚、home_version、changes_since 上界与 min_change_seq、bulk_index 不写日志、list_files 前缀/游标分页、副本水位线 MAX 守卫不回退与 remote_cursor/baseline_state 旧库 ALTER 迁移、pending 登记/清除、delete_replica、prune_changes 保最新不回退版本、WAL。
 - `cute-tool/tests/test_home_sync_scope.py` 保护全 Home 同步黑名单（密钥 denylist ∪ 依赖 ∪ 编译产物 ∪ `.cute/tmp|trash|worktrees` ∪ 执行瞬态源）、`.cute/artifacts` 与一般隐藏文件放行、目录剪枝，以及远端注入谓词源码与本地语义一致。
+- `cute-tool/tests/test_fake_e2b.py` 与 `cute-tool/tests/fake_e2b.py` 保护真文件系统假远端（临时目录映射远端根、commands.run 真执行 python 脚本并重映射绝对路径、files 真落盘与真实 mtime、未知 shell 命令 127 不假成功）、`stat_remote_files` 定点 stat，以及 `snapshot_remote_files` 默认旧隐藏语义不变与 `use_sync_scope=True` 全 Home 黑名单模式。
 - `cute-tool/tests/test_home_api.py` 保护 `/v1/home/{stat,list,tree,read}` 契约、错误形状与错误码、tree knownVersion 304 + ETag；`cute-tool/tests/test_service_role_routing.py` 保护 home 路由只挂 api/all、不挂 sandbox。
 
 ### Home 工具语义阶段 2 子段 A（2026-12-29）
