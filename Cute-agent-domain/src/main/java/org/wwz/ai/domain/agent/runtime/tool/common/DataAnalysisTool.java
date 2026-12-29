@@ -254,6 +254,10 @@ public class DataAnalysisTool implements BaseTool {
                 }
                 Map<String, Object> row = new LinkedHashMap<>();
                 row.put("file_name", info.getFileName());
+                // relative_path 即 homePath（Home 相对逻辑路径），展示层按它定位。
+                if (StringUtils.isNotBlank(info.getRelativePath())) {
+                    row.put("relative_path", info.getRelativePath());
+                }
                 String url = StringUtils.firstNonBlank(info.getDomainUrl(), info.getOssUrl());
                 if (StringUtils.isNotBlank(url)) {
                     row.put("url", url);

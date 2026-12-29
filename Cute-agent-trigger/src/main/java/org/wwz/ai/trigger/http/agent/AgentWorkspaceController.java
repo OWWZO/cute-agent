@@ -32,7 +32,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
- * 会话工作区下载：整包 zip，路径与真实工作区一致。
+ * 会话工作区文件面：面板树、stat、内容与整包 zip。
+ *
+ * <p>路径口径（阶段2子段C）：所有 {@code path} 参数与响应
+ * {@code relativePath} 都是 homePath——相对用户 Home 的逻辑 POSIX 路径
+ * （如 {@code workspace/reports/a.md}），不是 cwd 相对、也不是宿主机
+ * 绝对路径。{@code sessionId} 只作归属定位（查 owner 的 Home），
+ * 同一用户跨会话文件用同一 homePath 即可达；签名 URL 阶段3/5 再引入。</p>
  */
 @Slf4j
 @RestController
@@ -152,8 +158,9 @@ public class AgentWorkspaceController {
 
     /**
      * 文件真实内容。浏览器 iframe / img 不能带 Authorization 头，因此该端点
-     * 不校验登录态或 token：拿到含 sessionId + 相对路径的 URL 即可读取。
-     * 路径仍受 workspace 根约束，不能穿越到根外。
+     * 不校验登录态或 token：拿到含 sessionId + homePath 的 URL 即可读取
+     * （公开 URL 窗口期，签名 URL 阶段3/5 收口）。
+     * 路径仍受 Home 根约束，不能穿越到根外。
      */
     @GetMapping("/{sessionId}/content")
     public ResponseEntity<org.springframework.core.io.Resource> content(

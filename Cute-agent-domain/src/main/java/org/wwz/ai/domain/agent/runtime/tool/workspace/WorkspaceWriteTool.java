@@ -151,6 +151,7 @@ public class WorkspaceWriteTool extends AbstractWorkspacePathTool {
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("type", created ? "create" : "update");
             data.put("filePath", agentPath);
+            putHomePath(data, toHomePath(filePath, context));
             data.put("content", content);
             data.put("structuredPatch", created
                     ? List.of() : WorkspaceStructuredPatch.create(originalFile, content));
@@ -260,6 +261,7 @@ public class WorkspaceWriteTool extends AbstractWorkspacePathTool {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("type", result.type());
         data.put("filePath", agentPath);
+        putHomePath(data, logicalHomePath(logical));
         data.put("content", result.content());
         data.put("structuredPatch", result.structuredPatch());
         data.put("originalFile", result.originalFile());

@@ -154,6 +154,46 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
     }
 
 
+    /**
+     * 文件身份 homePath（阶段2子段C）：相对用户 Home 的逻辑 POSIX 路径
+     * （如 {@code workspace/reports/a.md}），与面板 relativePath、产物
+     * relativePath 同一基准。展示层只认它定位文件，不再拿 cwd 相对的
+     * filePath 猜。非 Home 模式或 Home 外路径返回 null（不下发假身份）。
+     */
+    protected String toHomePath(Path absolutePath, AgentContext context) {
+        if (absolutePath == null || !isHomeMode(context)) {
+            return null;
+        }
+        Path homeRoot = workspaceService.resolveHomeRoot(context.getUserId());
+        Path abs = absolutePath.toAbsolutePath().normalize();
+        if (!abs.startsWith(homeRoot) || abs.equals(homeRoot)) {
+            return null;
+        }
+        return homeRoot.relativize(abs).toString().replace('\\', '/');
+    }
+
+    /** Home API 返回的逻辑路径即 homePath；只做归一与越界拒绝，不换算基准。 */
+    protected static String logicalHomePath(String logicalPath) {
+        String logical = StringUtils.defaultString(logicalPath).trim()
+                .replace('\\', '/');
+        while (logical.startsWith("./")) {
+            logical = logical.substring(2);
+        }
+        if (logical.isEmpty() || logical.startsWith("/")
+                || logical.contains("../") || logical.endsWith("/..")
+                || "..".equals(logical)) {
+            return null;
+        }
+        return logical;
+    }
+
+    /** homePath 为空时不写字段，旧结果形状保持不变。 */
+    protected static void putHomePath(Map<String, Object> data, String homePath) {
+        if (data != null && StringUtils.isNotBlank(homePath)) {
+            data.put("homePath", homePath);
+        }
+    }
+
     /** Home 逻辑路径对应的过渡期物理路径（已读登记 key 与本地登记共用）。 */
     protected String homeAbsolutePath(String logicalPath, AgentContext context) {
         String logical = StringUtils.defaultString(logicalPath);

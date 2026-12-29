@@ -409,6 +409,47 @@ public class ToolDisplayProjectorTest {
     }
 
     @Test
+    public void projectsHomePathAsFileIdentityOverCwdRelativeFilePath() {
+        // 子段C：display.path 是 homePath 身份，cwd 相对 filePath 只作回放兜底。
+        ToolDisplayProjector.Projection readProjection = ToolDisplayProjector.project(
+                "workspace_read",
+                Map.of("file_path", "reports/a.md"),
+                Map.of("type", "text", "filePath", "reports/a.md",
+                        "homePath", "workspace/reports/a.md", "content", "hi"),
+                null, Map.of(), false, false);
+        Assert.assertEquals("workspace/reports/a.md",
+                ((ToolDisplay.Read) readProjection.display()).path());
+
+        ToolDisplayProjector.Projection writeProjection = ToolDisplayProjector.project(
+                "workspace_write",
+                Map.of("file_path", "../shared/b.md"),
+                Map.of("type", "create", "filePath", "../shared/b.md",
+                        "homePath", "workspace/shared/b.md", "content", "hi"),
+                null, Map.of(), false, false);
+        Assert.assertEquals("workspace/shared/b.md",
+                ((ToolDisplay.FileDiff) writeProjection.display()).path());
+    }
+
+    @Test
+    public void projectsProducedFilesRelativePathAsHomePathIdentity() {
+        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                "code_interpreter",
+                Map.of("code", "plot()"),
+                Map.of("produced_files", List.of(Map.of(
+                        "file_name", "chart.png",
+                        "relative_path", "workspace/reports/chart.png",
+                        "file_size", 2048,
+                        "url", "https://files.example.com/chart.png"
+                ))),
+                null, Map.of(), false, false);
+        ToolDisplay.Artifacts display = (ToolDisplay.Artifacts) projection.display();
+        Assert.assertEquals(1, display.files().size());
+        Assert.assertEquals("chart.png", display.files().get(0).name());
+        Assert.assertEquals("workspace/reports/chart.png", display.files().get(0).path());
+        Assert.assertEquals(Long.valueOf(2048), display.files().get(0).size());
+    }
+
+    @Test
     public void projectsDeepSearchStageFacts() {
         ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
                 "deep_search",

@@ -179,6 +179,7 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
                     Map<String, Object> unchanged = new LinkedHashMap<>();
                     unchanged.put("type", "file_unchanged");
                     unchanged.put("filePath", agentPath);
+                    putHomePath(unchanged, toHomePath(filePath, context));
                     return okResult(unchanged);
                 }
             }
@@ -197,7 +198,8 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
                         "Only UTF-8, UTF-16LE and GB2312/GBK/GB18030 text files are supported.");
             }
 
-            return finishTextRead(context, agentPath, absolutePath, mtimeMs, sizeBytes,
+            return finishTextRead(context, agentPath, toHomePath(filePath, context),
+                    absolutePath, mtimeMs, sizeBytes,
                     offset, limit, range.content(),
                     (int) Math.min(Integer.MAX_VALUE, range.totalLines()),
                     range.numLines(), range.bytesRead());
@@ -222,14 +224,16 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
      * 已读登记（mtime/size/revisionId/contentHash）与结果形状保持一致。
      */
     private ToolResultPayload finishTextRead(AgentContext context, String agentPath,
+                                             String homePath,
                                              String absolutePath, long mtimeMs, long sizeBytes,
                                              Long offset, Long limit, String selectedContent,
                                              int totalLines, int numLines, long bytesRead) {
-        return finishTextRead(context, agentPath, absolutePath, mtimeMs, sizeBytes,
+        return finishTextRead(context, agentPath, homePath, absolutePath, mtimeMs, sizeBytes,
                 offset, limit, selectedContent, totalLines, numLines, bytesRead, null);
     }
 
     private ToolResultPayload finishTextRead(AgentContext context, String agentPath,
+                                             String homePath,
                                              String absolutePath, long mtimeMs, long sizeBytes,
                                              Long offset, Long limit, String selectedContent,
                                              int totalLines, int numLines, long bytesRead,
@@ -312,6 +316,7 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("type", "text");
         data.put("filePath", agentPath);
+        putHomePath(data, homePath);
         data.put("content", outputContent);
         data.put("numLines", numLines);
         data.put("startLine", outputStartLine);
@@ -406,6 +411,7 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
                 Map<String, Object> unchanged = new LinkedHashMap<>();
                 unchanged.put("type", "file_unchanged");
                 unchanged.put("filePath", agentPath);
+                putHomePath(unchanged, logicalHomePath(stat.path()));
                 return okResult(unchanged);
             }
         }
@@ -435,7 +441,8 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
             long end = limit == null ? lines.size()
                     : Math.min((long) lines.size(), start + limit);
             List<String> selected = lines.subList((int) start, (int) Math.max(start, end));
-            return finishTextRead(context, agentPath, absolutePath, mtimeMs, sizeBytes,
+            return finishTextRead(context, agentPath, logicalHomePath(stat.path()),
+                    absolutePath, mtimeMs, sizeBytes,
                     offset, limit, String.join("\n", selected),
                     lines.size(), selected.size(), bytes.length, stat.version());
         }
@@ -453,7 +460,8 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
                 ? read.endLine() - read.offsetLine() + 1 : 0;
         int totalLines = read.totalLines() == null ? numLines : read.totalLines();
         long bytesRead = read.bytesRead() == null ? 0L : read.bytesRead();
-        return finishTextRead(context, agentPath, absolutePath, mtimeMs, sizeBytes,
+        return finishTextRead(context, agentPath, logicalHomePath(stat.path()),
+                absolutePath, mtimeMs, sizeBytes,
                 offset, limit, content, totalLines, numLines, bytesRead, stat.version());
     }
 
@@ -502,7 +510,7 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
                     "Crop or compress the image before reading it.");
         }
         byte[] bytes = readHomeBytes(input, context.getUserId(), size);
-        return readImageBytes(bytes, agentPath, extension);
+        return readImageBytes(bytes, agentPath, logicalHomePath(stat.path()), extension);
     }
 
     private static String extensionOf(String logicalPath) {
@@ -551,10 +559,10 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
                     "Crop or compress the image before reading it.");
         }
         byte[] bytes = Files.readAllBytes(filePath);
-        return readImageBytes(bytes, agentPath, extension);
+        return readImageBytes(bytes, agentPath, toHomePath(filePath, context), extension);
     }
 
-    private ToolResultPayload readImageBytes(byte[] bytes, String agentPath, String extension) {
+    private ToolResultPayload readImageBytes(byte[] bytes, String agentPath, String homePath, String extension) {
         String base64 = Base64.getEncoder().encodeToString(bytes);
         if (base64.length() > READ_IMAGE_MAX_BASE64_BYTES) {
             return argumentError("read_image_base64_too_large",
@@ -576,6 +584,8 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("type", "image");
+        data.put("filePath", agentPath);
+        putHomePath(data, homePath);
         data.put("base64", base64);
         data.put("mimeType", mimeType);
         data.put("originalSize", bytes.length);

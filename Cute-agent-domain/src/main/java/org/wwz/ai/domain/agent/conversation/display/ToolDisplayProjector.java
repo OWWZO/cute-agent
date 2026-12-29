@@ -1030,7 +1030,10 @@ public final class ToolDisplayProjector {
     private static ToolDisplay.Read read(Map<String, Object> input,
                                          Map<String, Object> result,
                                          String text) {
+        // 文件身份统一 homePath（Home 相对逻辑路径）；filePath 是 cwd 相对
+        // 的 Agent 可见路径，只作旧结果回放兜底，展示层不拿它拼 URL/猜目录。
         String path = firstText(
+                result.get("homePath"),
                 result.get("filePath"),
                 input.get("file_path")
         );
@@ -1050,6 +1053,7 @@ public final class ToolDisplayProjector {
                                         String text,
                                         boolean truncated) {
         String path = firstText(
+                result.get("homePath"),
                 result.get("filePath"),
                 input.get("file_path")
         );
@@ -2970,8 +2974,12 @@ public final class ToolDisplayProjector {
         Set<String> seen = new LinkedHashSet<>();
         for (Object raw : rawValues) {
             for (Map<String, Object> item : listOfMaps(raw)) {
-                String name = firstText(item.get("fileName"), item.get("name"), item.get("title"));
-                String path = firstText(item.get("relativePath"), item.get("path"));
+                String name = firstText(item.get("fileName"), item.get("file_name"),
+                        item.get("name"), item.get("title"));
+                // 身份口径：homePath ≡ relativePath ≡ produced_files.relative_path，
+                // 均为 Home 相对逻辑路径；path 是旧字段，仅回放兜底。
+                String path = firstText(item.get("homePath"), item.get("relativePath"),
+                        item.get("relative_path"), item.get("home_path"), item.get("path"));
                 if (name == null && path == null) {
                     continue;
                 }
@@ -2986,7 +2994,7 @@ public final class ToolDisplayProjector {
                         name,
                         path,
                         firstText(item.get("mimeType"), item.get("mime"), item.get("type")),
-                        longNumber(item.get("fileSize"), item.get("size")),
+                        longNumber(item.get("fileSize"), item.get("file_size"), item.get("size")),
                         firstText(
                                 item.get("domainUrl"),
                                 item.get("previewUrl"),

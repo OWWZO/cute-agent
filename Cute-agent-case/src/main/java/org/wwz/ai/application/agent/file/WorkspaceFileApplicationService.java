@@ -24,6 +24,11 @@ import java.util.List;
  *
  * <p>存储实现由 {@link WorkspaceProvider} 决定：本地磁盘、远端沙箱或对象存储都可以替换，
  * 这一层只负责会话授权，并把存储事实映射成带内容 URL 的响应。</p>
+ *
+ * <p>路径口径（阶段2子段C）：入参 {@code path} 与出参 {@code relativePath}
+ * 都是 homePath（Home 相对逻辑 POSIX 路径，如 {@code workspace/reports/a.md}）；
+ * 内容 URL 由后端按 homePath 拼，前端只消费 previewUrl/downloadUrl，
+ * 不再自拼。响应形状不变。</p>
  */
 @Service
 @RequiredArgsConstructor

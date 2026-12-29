@@ -231,6 +231,10 @@ public abstract class AbstractDocRemoteTool implements BaseTool {
             for (File f : files) {
                 Map<String, Object> entry = new LinkedHashMap<>();
                 entry.put("file_name", f.getFileName());
+                // relative_path 即 homePath（Home 相对逻辑路径），展示层按它定位。
+                if (f.getRelativePath() != null && !f.getRelativePath().isBlank()) {
+                    entry.put("relative_path", f.getRelativePath());
+                }
                 if (f.getFileSize() != null) {
                     entry.put("file_size", f.getFileSize());
                 }

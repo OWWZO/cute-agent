@@ -250,6 +250,7 @@ public class WorkspaceEditTool extends AbstractWorkspacePathTool {
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("filePath", agentPath);
+        putHomePath(data, toHomePath(filePath, context));
         data.put("oldString", actualOldString);
         data.put("newString", actualNewString);
         data.put("originalFile", originalFile);
@@ -397,6 +398,7 @@ public class WorkspaceEditTool extends AbstractWorkspacePathTool {
                 Path.of(absolutePath), "编辑文件");
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("filePath", agentPath);
+        putHomePath(data, logicalHomePath(logical));
         data.put("oldString", result.oldString());
         data.put("newString", result.newString());
         data.put("originalFile", result.originalFile());
