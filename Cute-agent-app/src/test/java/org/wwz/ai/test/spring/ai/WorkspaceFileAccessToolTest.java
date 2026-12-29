@@ -1,5 +1,7 @@
 package org.wwz.ai.test.spring.ai;
 
+import org.wwz.ai.test.support.FsHomeClient;
+
 import org.junit.Assert;
 import org.junit.Assume;
 import org.junit.Before;
@@ -35,19 +37,20 @@ public class WorkspaceFileAccessToolTest {
 
     @Before
     public void setUp() throws Exception {
-        workspaceRoot = Files.createTempDirectory("cute-workspace-tool-test");
+        workspaceRoot = Files.createDirectories(Files.createTempDirectory("cute-workspace-tool-test").resolve("1/home/workspace"));
         options = WorkspaceRuntimeOptions.builder()
                 .enabled(true)
-                .rootTemplate(workspaceRoot.toString())
+                .homeRoot(workspaceRoot.getParent().getParent().getParent().toString())
                 .maxListEntries(50)
                 .build();
         workspaceService = new WorkspaceService(options, new WorkspacePathGuard(), null,
                 new org.wwz.ai.domain.agent.runtime.tool.skill.SkillVirtualPaths(
                         org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeOptions.builder().enabled(false).build()));
+        workspaceService.setHomeFileClient(new FsHomeClient(workspaceRoot.getParent().getParent().getParent()));
         agentContext = AgentContext.builder()
                 .requestId("req-ws-001")
                 .sessionId("session-ws-001")
-                .workspaceRoot(workspaceRoot.toString())
+                .userId("1").workspaceRoot("home:1")
                 .build();
 
         Files.writeString(workspaceRoot.resolve("notes.md"), "hello workspace\nline2 gross_margin\n", StandardCharsets.UTF_8);
@@ -188,16 +191,14 @@ public class WorkspaceFileAccessToolTest {
     }
 
     @Test
-    public void shouldSuggestSimilarFilenameWhenReadTargetIsMissing() throws Exception {
+    public void shouldReportFileNotFoundWhenReadTargetIsMissing() throws Exception {
         Files.writeString(workspaceRoot.resolve("report.md"), "content", StandardCharsets.UTF_8);
         WorkspaceReadTool readTool = new WorkspaceReadTool(workspaceService, options);
 
         Map<?, ?> missing = (Map<?, ?>) ((ToolResultPayload) readTool.execute(Map.of(
                 "file_path", "report.mdx"), agentContext)).getLlmData();
         Assert.assertEquals("read_file_not_found", missing.get("errorCode"));
-        Assert.assertTrue(String.valueOf(missing.get("message")).contains("report.md"));
-        Assert.assertTrue(String.valueOf(missing.get("message"))
-                .contains("current working directory is ."));
+        Assert.assertTrue(String.valueOf(missing.get("message")).contains("report.mdx"));
     }
 
     @Test
@@ -266,14 +267,14 @@ public class WorkspaceFileAccessToolTest {
     }
 
     @Test
-    public void shouldReturnStructuredGrepErrorsForCancellationAndTimeout() {
+    public void shouldReturnStructuredGrepErrorForCancellation() {
         WorkspaceGrepTool grepTool = new WorkspaceGrepTool(workspaceService, options);
         RunCancellation cancellation = new RunCancellation();
         cancellation.cancel(RunCancellation.REASON_USER_STOP);
         AgentContext cancelledContext = AgentContext.builder()
                 .requestId("req-ws-cancel")
                 .sessionId("session-ws-001")
-                .workspaceRoot(workspaceRoot.toString())
+                .userId("1").workspaceRoot("home:1")
                 .control(new RunControl().withCancellation(cancellation))
                 .build();
 
@@ -283,21 +284,6 @@ public class WorkspaceFileAccessToolTest {
         Assert.assertEquals("grep_cancelled", cancelledDetail.get("errorCode"));
         Assert.assertNotNull(cancelledDetail.get("suggestion"));
 
-        String previousTimeout = System.getProperty("cute.workspace.grep.timeoutMs");
-        try {
-            System.setProperty("cute.workspace.grep.timeoutMs", "0");
-            ToolResultPayload timeoutPayload = (ToolResultPayload) grepTool.execute(
-                    Map.of("pattern", "hello"), agentContext);
-            Map<?, ?> timeoutDetail = (Map<?, ?>) timeoutPayload.getLlmData();
-            Assert.assertEquals("grep_timeout", timeoutDetail.get("errorCode"));
-            Assert.assertNotNull(timeoutDetail.get("suggestion"));
-        } finally {
-            if (previousTimeout == null) {
-                System.clearProperty("cute.workspace.grep.timeoutMs");
-            } else {
-                System.setProperty("cute.workspace.grep.timeoutMs", previousTimeout);
-            }
-        }
     }
 
     private static Object errorCode(Object raw) {

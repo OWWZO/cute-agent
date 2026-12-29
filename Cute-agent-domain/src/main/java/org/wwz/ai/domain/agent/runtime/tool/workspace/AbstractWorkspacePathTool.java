@@ -37,6 +37,8 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
     protected AbstractWorkspacePathTool(WorkspaceService workspaceService,
                                         WorkspaceRuntimeOptions workspaceRuntimeOptions) {
         this.workspaceService = workspaceService;
+        this.homeFileClient = workspaceService == null ? null
+                : workspaceService.getHomeFileClient();
         this.workspaceRuntimeOptions = workspaceRuntimeOptions;
     }
 
@@ -137,7 +139,14 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
         if (raw.startsWith("skills/") || "skills".equals(raw)) {
             return new HomeInput(raw, cwd);
         }
-        Path candidate = Path.of(raw);
+        Path candidate;
+        try {
+            candidate = Path.of(raw);
+        } catch (java.nio.file.InvalidPathException e) {
+            throw new WorkspaceAccessException(
+                    "path must be a concrete file or directory, not a wildcard pattern: "
+                            + raw);
+        }
         boolean absolute = candidate.isAbsolute() || raw.matches("^[A-Za-z]:.*");
         if (!absolute) {
             return new HomeInput(raw.replace('\\', '/'), cwd);
@@ -255,6 +264,10 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
                                           String suggestion) {
         String code = e.getErrorCode() == null ? toolPrefix + "_execute_failed" : e.getErrorCode();
         if ("HOME_PATH_INVALID".equals(code)) {
+            if (String.valueOf(e.getMessage()).toLowerCase().contains("symlink")) {
+                return argumentError(toolPrefix + "_symlink_refused", e.getMessage(),
+                        "Resolve the symlink and pass the real target path explicitly.");
+            }
             return argumentError(toolPrefix + "_invalid_path", e.getMessage(), suggestion);
         }
         if ("HOME_UNAVAILABLE".equals(code)) {

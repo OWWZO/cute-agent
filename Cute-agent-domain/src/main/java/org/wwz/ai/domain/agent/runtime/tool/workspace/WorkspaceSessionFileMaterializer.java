@@ -50,18 +50,15 @@ public class WorkspaceSessionFileMaterializer {
         if (!workspaceService.isEnabled()) {
             return workspaceUnavailable(files, "workspace_disabled");
         }
-        String workspaceRootText = agentContext.homePhysicalRoot() == null
-                ? null : agentContext.homePhysicalRoot().toString();
-        if (StringUtils.isBlank(workspaceRootText)) {
-            return workspaceUnavailable(files, "workspace_root_missing");
-        }
-
         Path workspaceRoot;
         try {
-            workspaceRoot = Path.of(workspaceRootText).toAbsolutePath().normalize();
-        } catch (Exception e) {
-            log.warn("{} invalid workspace root: {}", agentContext.getRequestId(), workspaceRootText, e);
-            return workspaceUnavailable(files, "workspace_root_invalid");
+            String cwd = WorkspaceService.normalizeCwd(agentContext.getCwd());
+            workspaceRoot = workspaceService.resolveSessionHomeRoot(
+                            agentContext.getSessionId(), agentContext.getUserId())
+                    .resolve(cwd == null ? WorkspacePaths.DEFAULT_CWD : cwd)
+                    .toAbsolutePath().normalize();
+        } catch (WorkspaceAccessException e) {
+            return workspaceUnavailable(files, "workspace_root_missing");
         }
         try {
             Files.createDirectories(workspaceRoot);

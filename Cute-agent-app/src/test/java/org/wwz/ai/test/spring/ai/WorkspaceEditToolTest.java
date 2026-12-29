@@ -1,5 +1,7 @@
 package org.wwz.ai.test.spring.ai;
 
+import org.wwz.ai.test.support.FsHomeClient;
+
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
@@ -34,21 +36,22 @@ public class WorkspaceEditToolTest {
 
     @Before
     public void setUp() throws Exception {
-        workspaceRoot = Files.createTempDirectory("cute-workspace-edit");
+        workspaceRoot = Files.createDirectories(Files.createTempDirectory("cute-workspace-edit").resolve("1/home/workspace"));
         targetFile = workspaceRoot.resolve("demo.txt");
         Files.writeString(targetFile, "alpha\nbeta\ngamma\n", StandardCharsets.UTF_8);
 
         options = WorkspaceRuntimeOptions.builder()
                 .enabled(true)
-                .rootTemplate(workspaceRoot.toString())
+                .homeRoot(workspaceRoot.getParent().getParent().getParent().toString())
                 .build();
         workspaceService = new WorkspaceService(options, new WorkspacePathGuard(), null,
                 new org.wwz.ai.domain.agent.runtime.tool.skill.SkillVirtualPaths(
                         org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeOptions.builder().enabled(false).build()));
+        workspaceService.setHomeFileClient(new FsHomeClient(workspaceRoot.getParent().getParent().getParent()));
         agentContext = AgentContext.builder()
                 .requestId("req-edit-001")
                 .sessionId("session-edit-001")
-                .workspaceRoot(workspaceRoot.toString())
+                .userId("1").workspaceRoot("home:1")
                 .build();
 
         readTool = new WorkspaceReadTool(workspaceService, options);

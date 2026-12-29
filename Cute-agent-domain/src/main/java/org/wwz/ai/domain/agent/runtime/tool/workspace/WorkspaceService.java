@@ -35,6 +35,18 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class WorkspaceService {
 
+    /** Home 文件服务客户端（阶段6：工具构造时从此处取，工厂统一注入一处）。 */
+    private org.wwz.ai.domain.agent.adapter.port.HomeFileClient homeFileClient;
+
+    public void setHomeFileClient(
+            org.wwz.ai.domain.agent.adapter.port.HomeFileClient homeFileClient) {
+        this.homeFileClient = homeFileClient;
+    }
+
+    public org.wwz.ai.domain.agent.adapter.port.HomeFileClient getHomeFileClient() {
+        return homeFileClient;
+    }
+
     private final WorkspaceRuntimeOptions workspaceRuntimeOptions;
     private final WorkspacePathGuard workspacePathGuard;
     private final SkillRegistry skillRegistry;

@@ -132,6 +132,10 @@ public class WorkspaceGrepTool extends AbstractWorkspacePathTool {
             String glob = params.get("glob") == null ? null : String.valueOf(params.get("glob"));
             String type = params.get("type") == null ? null : String.valueOf(params.get("type")).trim();
 
+            if (context != null && context.isRunCancelled()) {
+                return argumentError("grep_cancelled", "Grep search cancelled.",
+                        suggestionFor("grep_cancelled"));
+            }
             if (!useHomeClient(context)) {
                 return homeUnavailable(context, "grep");
             }

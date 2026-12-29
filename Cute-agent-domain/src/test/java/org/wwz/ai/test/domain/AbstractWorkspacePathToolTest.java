@@ -3,59 +3,61 @@ package org.wwz.ai.test.domain;
 import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.AbstractWorkspacePathTool;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceAccessException;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePathGuard;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceRuntimeOptions;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
 
-import java.nio.file.Path;
-import java.util.LinkedHashMap;
 import java.util.Map;
 
+/** 阶段6：六工具只认 Home 模式，无 userId/显式物理根不再降级本地旧链。 */
 public class AbstractWorkspacePathToolTest {
 
-    @Test
-    public void missingWritablePathReportsReceivedKeys() {
-        Map<String, Object> params = new LinkedHashMap<>();
-        params.put("intent", "write report");
-        params.put("content", "x");
-
-        String message = missingPathMessage(() -> new ProbeTool().filePath(params));
-
-        Assert.assertTrue(message.contains("received keys"));
-        Assert.assertTrue(message.contains("intent"));
-        Assert.assertTrue(message.contains("required: [file_path]"));
+    private static ProbeTool probe() {
+        WorkspaceService service = new WorkspaceService(
+                WorkspaceRuntimeOptions.builder().enabled(true).build(),
+                new WorkspacePathGuard(), null, null);
+        return new ProbeTool(service);
     }
 
     @Test
-    public void missingAllowedPathMentionsFilePathAlias() {
-        String message = missingPathMessage(
-                () -> new ProbeTool().allowedPath(Map.of("content", "x")));
-
-        Assert.assertTrue(message.contains("received keys"));
-        Assert.assertTrue(message.contains("required: [path] or [file_path]"));
+    public void logicalHomeIdIsHomeMode() {
+        AgentContext ctx = AgentContext.builder()
+                .sessionId("s1").userId("user-1").workspaceRoot("home:user-1").build();
+        Assert.assertTrue(probe().homeMode(ctx));
     }
 
-    private static String missingPathMessage(Runnable action) {
-        try {
-            action.run();
-            Assert.fail("expected WorkspaceAccessException");
-            return "";
-        } catch (WorkspaceAccessException e) {
-            return e.getMessage();
-        }
+    @Test
+    public void missingUserIdIsNotHomeModeAndReportsLogin() {
+        AgentContext ctx = AgentContext.builder()
+                .sessionId("s1").workspaceRoot("home:user-1").build();
+        ProbeTool tool = probe();
+        Assert.assertFalse(tool.homeMode(ctx));
+        ToolResultPayload payload = tool.unavailable(ctx);
+        Assert.assertTrue(String.valueOf(payload.getLlmData()).contains("logged-in"));
+    }
+
+    @Test
+    public void explicitPhysicalRootIsNotHomeMode() {
+        AgentContext ctx = AgentContext.builder()
+                .sessionId("s1").userId("user-1")
+                .workspaceRoot("/tmp/some-session-workspace").build();
+        Assert.assertFalse(probe().homeMode(ctx));
     }
 
     private static final class ProbeTool extends AbstractWorkspacePathTool {
 
-        private ProbeTool() {
-            super(null, null);
+        private ProbeTool(WorkspaceService service) {
+            super(service, WorkspaceRuntimeOptions.builder().enabled(true).build());
         }
 
-        Path filePath(Map<String, Object> params) {
-            return requireFilePath(params, null, true);
+        boolean homeMode(AgentContext ctx) {
+            return isHomeMode(ctx);
         }
 
-        Path allowedPath(Map<String, Object> params) {
-            return requireAllowedPath(params, null);
+        ToolResultPayload unavailable(AgentContext ctx) {
+            return homeUnavailable(ctx, "workspace_read");
         }
 
         @Override

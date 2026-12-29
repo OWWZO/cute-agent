@@ -65,7 +65,6 @@ final class MaximalToolCollectionFixture {
         SkillRuntimeOptions skillOptions = SkillRuntimeOptions.builder().enabled(false).build();
         WorkspaceRuntimeOptions workspaceOptions = WorkspaceRuntimeOptions.builder()
                 .enabled(true)
-                .rootTemplate(rootTemplate)
                 .build();
         WorkspaceService workspaceService = new WorkspaceService(
                 workspaceOptions,

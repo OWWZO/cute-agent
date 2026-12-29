@@ -201,7 +201,8 @@ public class WorkspaceEditTool extends AbstractWorkspacePathTool {
         } catch (HomeClientException e) {
             if (e.isVersionConflict()) {
                 Object conflictPath = e.getDetails().get("conflictPath");
-                String message = e.getMessage();
+                String message = "File has been modified since read: "
+                        + agentPath + ". " + e.getMessage();
                 if (conflictPath != null) {
                     message = message + " Conflict copy: "
                             + logicalToAgentPath(String.valueOf(conflictPath), context);

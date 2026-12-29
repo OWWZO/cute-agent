@@ -1,5 +1,7 @@
 package org.wwz.ai.test.spring.ai;
 
+import org.wwz.ai.test.support.FsHomeClient;
+
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
@@ -40,21 +42,22 @@ public class WorkspaceReadDedupTest {
 
     @Before
     public void setUp() throws Exception {
-        workspaceRoot = Files.createTempDirectory("cute-ws-dedup");
+        workspaceRoot = Files.createDirectories(Files.createTempDirectory("cute-ws-dedup").resolve("1/home/workspace"));
         targetFile = workspaceRoot.resolve("demo.txt");
         Files.writeString(targetFile, "alpha\nbeta\n", StandardCharsets.UTF_8);
 
         WorkspaceRuntimeOptions options = WorkspaceRuntimeOptions.builder()
                 .enabled(true)
-                .rootTemplate(workspaceRoot.toString())
+                .homeRoot(workspaceRoot.getParent().getParent().getParent().toString())
                 .build();
         WorkspaceService service = new WorkspaceService(options, new WorkspacePathGuard(), null,
                 new org.wwz.ai.domain.agent.runtime.tool.skill.SkillVirtualPaths(
                         org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeOptions.builder().enabled(false).build()));
+        service.setHomeFileClient(new FsHomeClient(workspaceRoot.getParent().getParent().getParent()));
         agentContext = AgentContext.builder()
                 .requestId("req-dedup")
                 .sessionId("session-dedup")
-                .workspaceRoot(workspaceRoot.toString())
+                .userId("1").workspaceRoot("home:1")
                 .supportsImage(true)
                 .build();
         readTool = new WorkspaceReadTool(service, options);

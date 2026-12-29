@@ -133,6 +133,9 @@ public class AgentToolCollectionFactory {
     public void setHomeFileClient(
             org.wwz.ai.domain.agent.adapter.port.HomeFileClient homeFileClient) {
         this.homeFileClient = homeFileClient;
+        if (workspaceService != null) {
+            workspaceService.setHomeFileClient(homeFileClient);
+        }
     }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)

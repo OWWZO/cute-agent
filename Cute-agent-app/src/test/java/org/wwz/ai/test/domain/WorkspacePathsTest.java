@@ -18,46 +18,27 @@ public class WorkspacePathsTest {
     }
 
     @Test
-    public void shouldExpandWorkspaceTemplateUnderRepoCuteTool() {
-        WorkspaceService service = new WorkspaceService(
-                WorkspaceRuntimeOptions.builder()
-                        .enabled(true)
-                        .rootTemplate("${user.dir}/cute-tool/skilloutput/{sessionId}")
-                        .build(),
-                null,
-                null,
-                null
-        );
-        Path resolved = service.resolveRoot("session-align-001");
-        Path expected = WorkspacePaths.resolveRepoRoot()
-                .resolve("cute-tool")
-                .resolve("skilloutput")
-                .resolve("session-align-001")
-                .normalize();
-        Assert.assertEquals(expected, resolved.normalize());
-        Assert.assertTrue(Files.isDirectory(WorkspacePaths.resolveRepoRoot().resolve("Cute-agent-app")));
-        Assert.assertTrue(resolved.endsWith(Path.of("cute-tool", "skilloutput", "session-align-001")));
+    public void homePhysicalRootUnderHomeData() {
+        Path home = WorkspacePaths.homePhysicalRoot("user-1");
+        Assert.assertTrue(home.endsWith(Path.of("user-1", "home")));
+        Assert.assertEquals("home-user-1",
+                WorkspacePaths.fileScopeIdFromWorkspaceRoot("home:user-1"));
+        Assert.assertEquals("home-user-1",
+                WorkspacePaths.fileScopeIdFromWorkspaceRoot(home.toString()));
     }
 
     @Test
-    public void shouldKeepExplicitSharedVolumeWorkspaceRoot() {
-        Path sharedRoot = Path.of("/data/skilloutput").toAbsolutePath().normalize();
+    public void resolveSessionHomeLogicalId() throws Exception {
+        Path homeData = Files.createTempDirectory("cute-home-data");
         WorkspaceService service = new WorkspaceService(
                 WorkspaceRuntimeOptions.builder()
                         .enabled(true)
-                        .rootTemplate(sharedRoot + "/{sessionId}")
+                        .homeRoot(homeData.toString())
                         .build(),
-                null,
-                null,
-                null
-        );
-
-        Assert.assertEquals(
-                sharedRoot.resolve("session-shared-volume").normalize(),
-                service.resolveRoot("session-shared-volume").normalize()
-        );
-        Assert.assertEquals("session-shared-volume",
-                WorkspacePaths.fileScopeIdFromWorkspaceRoot(sharedRoot.resolve("session-shared-volume").toString()));
+                null, null, null);
+        Assert.assertEquals("home:user-1",
+                service.resolveSessionHomeLogicalId("session-a", "user-1"));
+        Assert.assertNull(service.resolveSessionHomeLogicalId("session-a", null));
     }
 
     @Test
@@ -85,38 +66,4 @@ public class WorkspacePathsTest {
         }
     }
 
-    @Test
-    public void shouldIgnoreSpringPreExpandedWrongUserDirSkilloutput() {
-        Path monorepo = WorkspacePaths.resolveRepoRoot();
-        Path parent = monorepo.getParent();
-        Assert.assertNotNull(parent);
-        // 模拟 Spring 已把 ${user.dir} 展开成 monorepo 上级目录
-        String springExpanded = parent + "/cute-tool/skilloutput/{sessionId}";
-        WorkspaceService service = new WorkspaceService(
-                WorkspaceRuntimeOptions.builder()
-                        .enabled(true)
-                        .rootTemplate(springExpanded)
-                        .build(),
-                null,
-                null,
-                null
-        );
-        Path resolved = service.resolveRoot("session-spring-preexpand");
-        Path expected = monorepo.resolve("cute-tool").resolve("skilloutput")
-                .resolve("session-spring-preexpand").normalize();
-        Assert.assertEquals(expected, resolved.normalize());
-    }
-
-    @Test
-    public void shouldPreferConfiguredSandboxRootOverSkillOutputDefault() {
-        Path configured = Path.of(System.getProperty("java.io.tmpdir"), "cute-ws-align", "session-x")
-                .toAbsolutePath()
-                .normalize();
-        Assert.assertEquals(
-                configured,
-                WorkspacePaths.resolveSandboxRoot(configured.toString(), "other-session"));
-        Assert.assertEquals(
-                WorkspacePaths.skillOutputSessionRoot("s1"),
-                WorkspacePaths.resolveSandboxRoot("  ", "s1"));
-    }
 }

@@ -1,5 +1,7 @@
 package org.wwz.ai.test.spring.ai;
 
+import org.wwz.ai.test.support.FsHomeClient;
+
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
@@ -32,19 +34,20 @@ public class WorkspaceSessionFileMaterializerTest {
 
     @Before
     public void setUp() throws Exception {
-        workspaceRoot = Files.createTempDirectory("cute-workspace-materialize");
+        workspaceRoot = Files.createDirectories(Files.createTempDirectory("cute-workspace-materialize").resolve("1/home/workspace"));
         WorkspaceRuntimeOptions options = WorkspaceRuntimeOptions.builder()
                 .enabled(true)
-                .rootTemplate(workspaceRoot.toString())
+                .homeRoot(workspaceRoot.getParent().getParent().getParent().toString())
                 .build();
         WorkspaceService workspaceService = new WorkspaceService(options, new WorkspacePathGuard(), null, new org.wwz.ai.domain.agent.runtime.tool.skill.SkillVirtualPaths(org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeOptions.builder().enabled(false).build()));
+        workspaceService.setHomeFileClient(new FsHomeClient(workspaceRoot.getParent().getParent().getParent()));
         fileArtifactPort = Mockito.mock(FileArtifactPort.class);
         materializer = new WorkspaceSessionFileMaterializer(workspaceService, fileArtifactPort);
 
         agentContext = AgentContext.builder()
                 .requestId("req-mat-001")
                 .sessionId("session-mat-001")
-                .workspaceRoot(workspaceRoot.toString())
+                .userId("1").workspaceRoot("home:1")
                 .build();
     }
 

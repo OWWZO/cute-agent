@@ -49,7 +49,6 @@ public class RunSqlToolTest {
         queryService = mock(DataAgentQueryService.class);
         WorkspaceRuntimeOptions options = WorkspaceRuntimeOptions.builder()
                 .enabled(true)
-                .rootTemplate(workspace.toString())
                 .build();
         WorkspaceService workspaceService = new WorkspaceService(
                 options,

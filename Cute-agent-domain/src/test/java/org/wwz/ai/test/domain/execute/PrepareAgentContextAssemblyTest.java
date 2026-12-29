@@ -302,13 +302,10 @@ public class PrepareAgentContextAssemblyTest {
 
     @Test
     public void shouldResolveWorkspaceRootFromSessionLineageWhenRequestDoesNotOverrideIt() throws Exception {
-        Path lineageRoot = Path.of(System.getProperty("java.io.tmpdir"), "cute-lineage-workspace")
-                .toAbsolutePath()
-                .normalize();
         WorkspaceService workspaceService = Mockito.mock(WorkspaceService.class);
         Mockito.when(workspaceService.isEnabled()).thenReturn(true);
-        Mockito.when(workspaceService.resolveSessionHomeRoot("sub-lineage", "user-asm"))
-                .thenReturn(lineageRoot);
+        Mockito.when(workspaceService.resolveSessionHomeLogicalId("sub-lineage", "user-asm"))
+                .thenReturn("home:user-asm");
         Mockito.when(workspaceService.resolveSessionCwd("sub-lineage"))
                 .thenReturn("workspace/projects/demo");
 
@@ -321,10 +318,9 @@ public class PrepareAgentContextAssemblyTest {
 
         node.apply(request("req-lineage", "sub-lineage"), ctx);
 
-        Assert.assertEquals(lineageRoot.toString(), ctx.getAgentContext().getWorkspaceRoot());
+        Assert.assertEquals("home:user-asm", ctx.getAgentContext().getWorkspaceRoot());
         Assert.assertEquals("workspace/projects/demo", ctx.getAgentContext().getCwd());
-        Mockito.verify(workspaceService).resolveSessionHomeRoot("sub-lineage", "user-asm");
-        Mockito.verify(workspaceService, Mockito.never()).resolveAndEnsureRoot(Mockito.anyString());
+        Mockito.verify(workspaceService).resolveSessionHomeLogicalId("sub-lineage", "user-asm");
     }
 
     @Test

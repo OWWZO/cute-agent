@@ -239,7 +239,6 @@ public class ToolOutputSchemaTest {
         SkillRuntimeOptions skillOptions = SkillRuntimeOptions.builder().enabled(false).build();
         WorkspaceRuntimeOptions options = WorkspaceRuntimeOptions.builder()
                 .enabled(true)
-                .rootTemplate(root.toString())
                 .build();
         DefaultSkillRegistry registry = new DefaultSkillRegistry(
                 skillOptions, new SkillMarkdownParser(),

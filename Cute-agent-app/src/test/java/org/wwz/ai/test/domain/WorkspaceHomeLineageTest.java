@@ -16,7 +16,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 共享 Home 阶段1：按 userId 解析 Home、cwd 血缘继承、无 userId 降级旧会话根。
+ * 共享 Home 阶段1：按 userId 解析 Home、cwd 血缘继承、无 userId 直接报错。
  */
 public class WorkspaceHomeLineageTest {
 
@@ -24,7 +24,6 @@ public class WorkspaceHomeLineageTest {
         return new WorkspaceService(
                 WorkspaceRuntimeOptions.builder()
                         .enabled(true)
-                        .rootTemplate("${user.dir}/cute-tool/skilloutput/{sessionId}")
                         .homeRoot(homeDataRoot.toString())
                         .build(),
                 null, null, null);
@@ -70,16 +69,16 @@ public class WorkspaceHomeLineageTest {
     }
 
     @Test
-    public void withoutOwnerFallsBackToLegacySessionRoot() throws Exception {
+    public void withoutOwnerThrowsInsteadOfLegacyFallback() throws Exception {
         Path homeData = Files.createTempDirectory("cute-home-data");
-        IExecutionLedgerReadRepository ledger = mock(IExecutionLedgerReadRepository.class);
-        when(ledger.querySessionEntity("sub_orphan")).thenReturn(null);
         WorkspaceService service = newService(homeData);
-        service.setExecutionLedgerReadRepository(ledger);
-
-        Assert.assertTrue("查不到 owner 时降级旧会话根，子会话至少要能工作",
-                service.resolveSessionHomeRoot("sub_orphan", null)
-                        .endsWith(Path.of("skilloutput", "sub_orphan")));
+        try {
+            service.resolveSessionHomeRoot("sub_orphan", null);
+            Assert.fail("expected WorkspaceAccessException");
+        } catch (WorkspaceAccessException expected) {
+            Assert.assertTrue(expected.getMessage().contains("no Home identity"));
+        }
+        Assert.assertNull(service.resolveSessionHomeLogicalId("sub_orphan", null));
     }
 
     @Test
@@ -146,7 +145,7 @@ public class WorkspaceHomeLineageTest {
         String home = WorkspacePaths.defaultHomeDataRoot()
                 .resolve("user-1").resolve("home").toString();
         Assert.assertEquals("home-user-1", WorkspacePaths.fileScopeIdFromWorkspaceRoot(home));
-        String legacy = WorkspacePaths.skillOutputSessionRoot("session-root").toString();
-        Assert.assertEquals("session-root", WorkspacePaths.fileScopeIdFromWorkspaceRoot(legacy));
+        Assert.assertEquals("home-user-1",
+                WorkspacePaths.fileScopeIdFromWorkspaceRoot("home:user-1"));
     }
 }

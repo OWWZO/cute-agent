@@ -1131,7 +1131,6 @@ public class AgentToolCollectionFactoryTest {
         return new WorkspaceService(
                 WorkspaceRuntimeOptions.builder()
                         .enabled(true)
-                        .rootTemplate(System.getProperty("java.io.tmpdir") + "/cute-agent-workspace-test/{sessionId}")
                         .build(),
                 new WorkspacePathGuard(),
                 Mockito.mock(org.wwz.ai.domain.agent.runtime.tool.skill.SkillRegistry.class),
@@ -1147,7 +1146,6 @@ public class AgentToolCollectionFactoryTest {
     private WorkspaceRuntimeOptions enabledWorkspaceOptions() {
         return WorkspaceRuntimeOptions.builder()
                 .enabled(true)
-                .rootTemplate(System.getProperty("java.io.tmpdir") + "/cute-agent-workspace-test/{sessionId}")
                 .build();
     }
 

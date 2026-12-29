@@ -1,5 +1,7 @@
 package org.wwz.ai.test.spring.ai;
 
+import org.wwz.ai.test.support.FsHomeClient;
+
 import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
@@ -20,21 +22,22 @@ public class WorkspaceListDepthBoundaryTest {
 
     @Test
     public void directoryAtMaxDepthIsReportedAsDirectory() throws Exception {
-        Path workspaceRoot = Files.createTempDirectory("cute-workspace-list-boundary");
+        Path workspaceRoot = Files.createDirectories(Files.createTempDirectory("cute-workspace-list-boundary").resolve("1/home/workspace"));
         Files.createDirectories(workspaceRoot.resolve("boundary-dir"));
         WorkspaceRuntimeOptions options = WorkspaceRuntimeOptions.builder()
                 .enabled(true)
-                .rootTemplate(workspaceRoot.toString())
+                .homeRoot(workspaceRoot.getParent().getParent().getParent().toString())
                 .build();
         WorkspaceService workspaceService = new WorkspaceService(
                 options,
                 new WorkspacePathGuard(),
                 null,
                 new SkillVirtualPaths(SkillRuntimeOptions.builder().enabled(false).build()));
+        workspaceService.setHomeFileClient(new FsHomeClient(workspaceRoot.getParent().getParent().getParent()));
         AgentContext context = AgentContext.builder()
                 .requestId("req-workspace-list-boundary")
                 .sessionId("session-workspace-list-boundary")
-                .workspaceRoot(workspaceRoot.toString())
+                .userId("1").workspaceRoot("home:1")
                 .build();
 
         ToolResultPayload payload = (ToolResultPayload) new WorkspaceListTool(workspaceService, options)

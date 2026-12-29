@@ -278,7 +278,8 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
         String agentPath = logicalToAgentPath(stat.path(), context);
         if (!stat.exists()) {
             return argumentError("read_file_not_found",
-                    "File does not exist. Note: your current working directory is .",
+                    "File does not exist: " + agentPath
+                            + ". Note: your current working directory is .",
                     "Check the path, or use workspace_glob to find the file.");
         }
         if (stat.isDir()) {

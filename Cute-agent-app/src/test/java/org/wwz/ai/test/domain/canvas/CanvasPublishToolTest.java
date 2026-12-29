@@ -33,7 +33,7 @@ public class CanvasPublishToolTest {
 
     @Before
     public void setUp() throws Exception {
-        sessionRoot = WorkspacePaths.skillOutputSessionRoot(SESSION_ID);
+        sessionRoot = WorkspacePaths.homePhysicalRoot("canvas-test");
         Files.createDirectories(sessionRoot.resolve("pages"));
         Files.writeString(
                 sessionRoot.resolve(FILE_PATH),
@@ -139,6 +139,8 @@ public class CanvasPublishToolTest {
         AgentContext context = AgentContext.builder()
                 .requestId("request-canvas-publish-direct-url")
                 .sessionId(SESSION_ID)
+                .userId("canvas-test")
+                .workspaceRoot("home:canvas-test")
                 .runtimeDependencies(dependencies)
                 .build();
         context.bindCurrentToolArtifactSource(ToolArtifactSource.builder()

@@ -1,5 +1,7 @@
 package org.wwz.ai.test.spring.ai;
 
+import org.wwz.ai.test.support.FsHomeClient;
+
 import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
@@ -23,27 +25,28 @@ public class WorkspaceReadToolRelativePathTest {
 
     @Test
     public void shouldReadRelativePathUnderWorkspaceRoot() throws Exception {
-        Path workspaceRoot = Files.createTempDirectory("cute-workspace-read-rel");
+        Path workspaceRoot = Files.createDirectories(Files.createTempDirectory("cute-workspace-read-rel").resolve("1/home/workspace"));
         try {
             Path file = workspaceRoot.resolve("note.txt");
             Files.writeString(file, "hello-rel\n", StandardCharsets.UTF_8);
 
             WorkspaceRuntimeOptions options = WorkspaceRuntimeOptions.builder()
                     .enabled(true)
-                    .rootTemplate(workspaceRoot.toString())
+                    .homeRoot(workspaceRoot.getParent().getParent().getParent().toString())
                     .build();
             WorkspaceService service = new WorkspaceService(
                     options,
                     new WorkspacePathGuard(),
                     null,
                     new SkillVirtualPaths(SkillRuntimeOptions.builder().enabled(false).build()));
+        service.setHomeFileClient(new FsHomeClient(workspaceRoot.getParent().getParent().getParent()));
             WorkspaceReadTool readTool = new WorkspaceReadTool(service, options);
 
             ToolResultPayload payload = (ToolResultPayload) readTool.execute(
                     Map.of("file_path", "note.txt"), AgentContext.builder()
                             .requestId("req-rel")
                             .sessionId("sess-rel")
-                            .workspaceRoot(workspaceRoot.toString())
+                            .userId("1").workspaceRoot("home:1")
                             .build());
             Assert.assertFalse(Boolean.TRUE.equals(payload.getFailed()));
             Map<?, ?> data = (Map<?, ?>) payload.getLlmData();

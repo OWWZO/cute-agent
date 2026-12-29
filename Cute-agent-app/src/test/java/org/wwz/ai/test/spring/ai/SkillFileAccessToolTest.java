@@ -1,5 +1,7 @@
 package org.wwz.ai.test.spring.ai;
 
+import org.wwz.ai.test.support.FsHomeClient;
+
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
@@ -44,21 +46,23 @@ public class SkillFileAccessToolTest {
         skillRoot = new ClassPathResource("skills/sql-analysis").getFile().toPath().toAbsolutePath().normalize();
         metricsFile = skillRoot.resolve("references/metrics.md");
         scriptsDirectory = skillRoot.resolve("scripts");
-        workspaceRoot = Files.createTempDirectory("ws-skill-merge");
+        workspaceRoot = Files.createDirectories(Files.createTempDirectory("ws-skill-merge").resolve("1/home/workspace"));
 
         DefaultSkillRegistry skillRegistry = createRegistry();
         skillRegistry.refresh();
 
         workspaceOptions = WorkspaceRuntimeOptions.builder()
                 .enabled(true)
-                .rootTemplate(workspaceRoot.toString())
+                .homeRoot(workspaceRoot.getParent().getParent().getParent().toString())
                 .maxListEntries(50)
                 .build();
         workspaceService = new WorkspaceService(workspaceOptions, new WorkspacePathGuard(), skillRegistry, new org.wwz.ai.domain.agent.runtime.tool.skill.SkillVirtualPaths(org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeOptions.builder().enabled(false).build()));
+        workspaceService.setHomeFileClient(new FsHomeClient(
+                workspaceRoot.getParent().getParent().getParent(), skillRoot.getParent()));
         agentContext = AgentContext.builder()
                 .requestId("req-skill-ws")
                 .sessionId("session-skill-ws")
-                .workspaceRoot(workspaceRoot.toString())
+                .userId("1").workspaceRoot("home:1")
                 .build();
     }
 
@@ -67,7 +71,7 @@ public class SkillFileAccessToolTest {
         WorkspaceReadTool readTool = new WorkspaceReadTool(workspaceService, workspaceOptions);
 
         ToolResultPayload payload = (ToolResultPayload) readTool.execute(Map.of(
-                "file_path", metricsFile.toString(),
+                "file_path", "skills/sql-analysis/references/metrics.md",
                 "offset", 1,
                 "limit", 20
         ), agentContext);
@@ -83,14 +87,14 @@ public class SkillFileAccessToolTest {
         WorkspaceGlobTool globTool = new WorkspaceGlobTool(workspaceService, workspaceOptions);
         WorkspaceGrepTool grepTool = new WorkspaceGrepTool(workspaceService, workspaceOptions);
 
-        Assert.assertTrue(String.valueOf(listTool.execute(Map.of("path", scriptsDirectory.toString(), "max_depth", 2), agentContext))
+        Assert.assertTrue(String.valueOf(listTool.execute(Map.of("path", "skills/sql-analysis/scripts", "max_depth", 2), agentContext))
                 .contains("summarize.py"));
         Assert.assertTrue(String.valueOf(globTool.execute(Map.of(
-                "path", skillRoot.toString(),
+                "path", "skills/sql-analysis",
                 "pattern", "references/**/*.md"
         ), agentContext)).contains("metrics.md"));
         Assert.assertTrue(String.valueOf(grepTool.execute(Map.of(
-                "path", skillRoot.toString(),
+                "path", "skills/sql-analysis",
                 "pattern", "gross_margin"
         ), agentContext)).contains("metrics.md"));
     }

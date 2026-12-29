@@ -142,10 +142,12 @@ public final class WorkspaceFileRegistration {
             if (source != null) {
                 agentContext.registerGeneratedArtifact(source, file);
             }
-            // 登记拿到确认后删本地中转；与 Home 同一物理文件（同机过渡）时不删。
+            // 登记拿到确认后删本地中转；本地文件就是 Home 文件本身
+            // （路径以 logical 结尾，同机过渡）时绝不删。
             try {
-                if (!localFile.toAbsolutePath().normalize().toString()
-                        .contains("home-data")) {
+                String localPosix = localFile.toAbsolutePath().normalize().toString()
+                        .replace('\\', '/');
+                if (!localPosix.endsWith("/" + logical)) {
                     Files.deleteIfExists(localFile);
                 }
             } catch (Exception ignored) {

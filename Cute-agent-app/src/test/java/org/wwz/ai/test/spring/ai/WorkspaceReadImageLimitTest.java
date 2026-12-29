@@ -1,5 +1,7 @@
 package org.wwz.ai.test.spring.ai;
 
+import org.wwz.ai.test.support.FsHomeClient;
+
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
@@ -30,18 +32,19 @@ public class WorkspaceReadImageLimitTest {
 
     @Before
     public void setUp() throws Exception {
-        workspaceRoot = Files.createTempDirectory("cute-ws-image-limit");
+        workspaceRoot = Files.createDirectories(Files.createTempDirectory("cute-ws-image-limit").resolve("1/home/workspace"));
         WorkspaceRuntimeOptions options = WorkspaceRuntimeOptions.builder()
                 .enabled(true)
-                .rootTemplate(workspaceRoot.toString())
+                .homeRoot(workspaceRoot.getParent().getParent().getParent().toString())
                 .build();
         WorkspaceService service = new WorkspaceService(options, new WorkspacePathGuard(), null,
                 new SkillVirtualPaths(SkillRuntimeOptions.builder().enabled(false).build()));
+        service.setHomeFileClient(new FsHomeClient(workspaceRoot.getParent().getParent().getParent()));
         readTool = new WorkspaceReadTool(service, options);
         agentContext = AgentContext.builder()
                 .requestId("req-image-limit")
                 .sessionId("session-image-limit")
-                .workspaceRoot(workspaceRoot.toString())
+                .userId("1").workspaceRoot("home:1")
                 .supportsImage(true)
                 .build();
     }
@@ -78,7 +81,7 @@ public class WorkspaceReadImageLimitTest {
         AgentContext textOnly = AgentContext.builder()
                 .requestId("req-image-text-only")
                 .sessionId("session-image-limit")
-                .workspaceRoot(workspaceRoot.toString())
+                .userId("1").workspaceRoot("home:1")
                 .build();
 
         ToolResultPayload payload = (ToolResultPayload) readTool.execute(

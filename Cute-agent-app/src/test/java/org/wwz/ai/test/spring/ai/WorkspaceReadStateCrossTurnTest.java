@@ -1,5 +1,7 @@
 package org.wwz.ai.test.spring.ai;
 
+import org.wwz.ai.test.support.FsHomeClient;
+
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
@@ -32,15 +34,16 @@ public class WorkspaceReadStateCrossTurnTest {
 
     @Before
     public void setUp() throws Exception {
-        workspaceRoot = Files.createTempDirectory("cute-ws-cross-turn");
+        workspaceRoot = Files.createDirectories(Files.createTempDirectory("cute-ws-cross-turn").resolve("1/home/workspace"));
         targetFile = workspaceRoot.resolve("demo.txt");
         Files.writeString(targetFile, "hello cross turn\n", StandardCharsets.UTF_8);
 
         options = WorkspaceRuntimeOptions.builder()
                 .enabled(true)
-                .rootTemplate(workspaceRoot.toString())
+                .homeRoot(workspaceRoot.getParent().getParent().getParent().toString())
                 .build();
         workspaceService = new WorkspaceService(options, new WorkspacePathGuard(), null, new org.wwz.ai.domain.agent.runtime.tool.skill.SkillVirtualPaths(org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeOptions.builder().enabled(false).build()));
+        workspaceService.setHomeFileClient(new FsHomeClient(workspaceRoot.getParent().getParent().getParent()));
         store = new WorkspaceReadStateStore(new org.wwz.ai.domain.agent.adapter.port.SessionStatePort() {
             private final java.util.Map<String, String> data = new java.util.HashMap<>();
             public java.util.Map<String, String> loadAll(String sid) { return java.util.Map.of(); }
@@ -55,7 +58,7 @@ public class WorkspaceReadStateCrossTurnTest {
         AgentContext turn1 = AgentContext.builder()
                 .requestId("req-1")
                 .sessionId("session-x")
-                .workspaceRoot(workspaceRoot.toString())
+                .userId("1").workspaceRoot("home:1")
                 .build();
         WorkspaceReadTool read1 = new WorkspaceReadTool(workspaceService, options);
         String first = String.valueOf(read1.execute(Map.of("file_path", "demo.txt"), turn1));
@@ -66,7 +69,7 @@ public class WorkspaceReadStateCrossTurnTest {
         AgentContext turn2 = AgentContext.builder()
                 .requestId("req-2")
                 .sessionId("session-x")
-                .workspaceRoot(workspaceRoot.toString())
+                .userId("1").workspaceRoot("home:1")
                 .build();
         store.hydrate(turn2);
         Assert.assertTrue(turn2.hasWorkspaceFileBeenRead(targetFile.toAbsolutePath().normalize().toString()));
@@ -92,7 +95,7 @@ public class WorkspaceReadStateCrossTurnTest {
         AgentContext turn1 = AgentContext.builder()
                 .requestId("req-compact-1")
                 .sessionId("session-x")
-                .workspaceRoot(workspaceRoot.toString())
+                .userId("1").workspaceRoot("home:1")
                 .build();
         WorkspaceReadTool read1 = new WorkspaceReadTool(workspaceService, options);
         Assert.assertTrue(String.valueOf(read1.execute(Map.of("file_path", "demo.txt"), turn1)).contains("hello cross turn"));
@@ -105,7 +108,7 @@ public class WorkspaceReadStateCrossTurnTest {
         AgentContext turn2 = AgentContext.builder()
                 .requestId("req-compact-2")
                 .sessionId("session-x")
-                .workspaceRoot(workspaceRoot.toString())
+                .userId("1").workspaceRoot("home:1")
                 .build();
         store.hydrate(turn2);
         Assert.assertFalse(turn2.hasWorkspaceFileBeenRead(targetFile.toAbsolutePath().normalize().toString()));
@@ -121,13 +124,13 @@ public class WorkspaceReadStateCrossTurnTest {
         AgentContext turn1 = AgentContext.builder()
                 .requestId("req-empty-1")
                 .sessionId("session-x")
-                .workspaceRoot(workspaceRoot.toString())
+                .userId("1").workspaceRoot("home:1")
                 .build();
         WorkspaceReadTool read1 = new WorkspaceReadTool(workspaceService, options);
         read1.execute(Map.of("file_path", "demo.txt"), turn1);
         store.persist(turn1);
         AgentContext check = AgentContext.builder().requestId("req-empty-check")
-                .sessionId("session-x").workspaceRoot(workspaceRoot.toString()).build();
+                .sessionId("session-x").userId("1").workspaceRoot("home:1").build();
         store.hydrate(check);
         Assert.assertTrue(check.hasWorkspaceFileBeenRead(
                 targetFile.toAbsolutePath().normalize().toString()));
@@ -135,7 +138,7 @@ public class WorkspaceReadStateCrossTurnTest {
         turn1.clearWorkspaceReadState();
         store.persist(turn1);
         AgentContext check2 = AgentContext.builder().requestId("req-empty-check2")
-                .sessionId("session-x").workspaceRoot(workspaceRoot.toString()).build();
+                .sessionId("session-x").userId("1").workspaceRoot("home:1").build();
         store.hydrate(check2);
         Assert.assertFalse(check2.hasWorkspaceFileBeenRead(
                 targetFile.toAbsolutePath().normalize().toString()));
@@ -148,7 +151,7 @@ public class WorkspaceReadStateCrossTurnTest {
         AgentContext turn1 = AgentContext.builder()
                 .requestId("req-long-range")
                 .sessionId("session-long-range")
-                .workspaceRoot(workspaceRoot.toString())
+                .userId("1").workspaceRoot("home:1")
                 .build();
         WorkspaceReadTool read = new WorkspaceReadTool(workspaceService, options);
         Map<?, ?> data = (Map<?, ?>) ((org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload) read.execute(
@@ -162,7 +165,7 @@ public class WorkspaceReadStateCrossTurnTest {
         AgentContext turn2 = AgentContext.builder()
                 .requestId("req-long-range-reload")
                 .sessionId("session-long-range")
-                .workspaceRoot(workspaceRoot.toString())
+                .userId("1").workspaceRoot("home:1")
                 .build();
         store.hydrate(turn2);
         Assert.assertNotNull(turn2.getWorkspaceFileReadState(absolutePath, offset, limit));
@@ -174,7 +177,7 @@ public class WorkspaceReadStateCrossTurnTest {
         AgentContext parent = AgentContext.builder()
                 .requestId("req-parent")
                 .sessionId("session-x")
-                .workspaceRoot(workspaceRoot.toString())
+                .userId("1").workspaceRoot("home:1")
                 .build();
         WorkspaceReadTool parentRead = new WorkspaceReadTool(workspaceService, options);
         String first = String.valueOf(parentRead.execute(Map.of("file_path", "demo.txt"), parent));
@@ -202,7 +205,7 @@ public class WorkspaceReadStateCrossTurnTest {
         AgentContext mainReload = AgentContext.builder()
                 .requestId("req-main-reload")
                 .sessionId("session-x")
-                .workspaceRoot(workspaceRoot.toString())
+                .userId("1").workspaceRoot("home:1")
                 .build();
         store.hydrate(mainReload);
         Assert.assertNull(mainReload.getWorkspaceFileReadState(
@@ -214,7 +217,7 @@ public class WorkspaceReadStateCrossTurnTest {
         AgentContext parent = AgentContext.builder()
                 .requestId("req-parent-openui")
                 .sessionId("session-x")
-                .workspaceRoot(workspaceRoot.toString())
+                .userId("1").workspaceRoot("home:1")
                 .loadedCuteUiCatalogVersion("main-catalog-version")
                 .build();
 
