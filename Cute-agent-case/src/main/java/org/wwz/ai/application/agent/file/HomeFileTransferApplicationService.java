@@ -3,6 +3,8 @@ package org.wwz.ai.application.agent.file;
 import com.alibaba.fastjson.JSON;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.TaskScheduler;
 import jakarta.annotation.PostConstruct;
@@ -12,6 +14,7 @@ import org.wwz.ai.domain.agent.adapter.port.FileRecordPort;
 import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
 import org.wwz.ai.domain.agent.adapter.port.HomeTransferTicket;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
+import org.wwz.ai.domain.agent.runtime.tool.skill.SkillRegistry;
 
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -34,7 +37,9 @@ public class HomeFileTransferApplicationService {
     private final String sharedSecret;
     private final String transferBaseUrl;
     private final TaskScheduler taskScheduler;
+    private final ObjectProvider<SkillRegistry> skillRegistryProvider;
 
+    @Autowired
     public HomeFileTransferApplicationService(
             FileRecordPort fileRecordPort,
             HomeFileClient homeFileClient,
@@ -42,13 +47,37 @@ public class HomeFileTransferApplicationService {
             @Value("${cute.tool.shared-secret:}") String sharedSecret,
             @Value("${cute.events.internal-secret:}") String internalSecret,
             @Value("${cute.home.transfer-base-url:}") String transferBaseUrl,
-            TaskScheduler taskScheduler) {
+            TaskScheduler taskScheduler,
+            ObjectProvider<SkillRegistry> skillRegistryProvider) {
         this.fileRecordPort = fileRecordPort;
         this.homeFileClient = homeFileClient;
         this.cuteConfig = cuteConfig;
         this.sharedSecret = StringUtils.defaultIfBlank(sharedSecret, internalSecret);
         this.transferBaseUrl = transferBaseUrl;
         this.taskScheduler = taskScheduler;
+        this.skillRegistryProvider = skillRegistryProvider;
+    }
+
+    /** 测试/旧装配构造：无注册表刷新。 */
+    public HomeFileTransferApplicationService(
+            FileRecordPort fileRecordPort, HomeFileClient homeFileClient,
+            CuteConfig cuteConfig, String sharedSecret, String internalSecret,
+            String transferBaseUrl, TaskScheduler taskScheduler) {
+        this(fileRecordPort, homeFileClient, cuteConfig, sharedSecret, internalSecret,
+                transferBaseUrl, taskScheduler, null);
+    }
+
+    /** Skill ready 后刷新注册表，新技能免重启可用；失败不挡 ready。 */
+    private void refreshSkillRegistry() {
+        try {
+            SkillRegistry registry = skillRegistryProvider == null
+                    ? null : skillRegistryProvider.getIfAvailable();
+            if (registry != null) {
+                registry.refresh();
+            }
+        } catch (RuntimeException e) {
+            log.warn("skill registry refresh failed", e);
+        }
     }
 
     @PostConstruct
@@ -71,15 +100,25 @@ public class HomeFileTransferApplicationService {
         String fileId = UUID.randomUUID().toString();
         String safeName = name.replace('\\', '/');
         safeName = safeName.substring(safeName.lastIndexOf('/') + 1);
+        // Skill 申请时落预期 homePath（包名猜 skill 名）+ 已装快照：
+        // 关页面未 confirm 时对账能按名核实 Python 是否真装上，
+        // 且不会把申请前就存在的同名技能误报 ready。
+        String expectedSkillName = "skill".equals(purpose)
+                ? guessSkillName(safeName) : null;
         String homePath = switch (purpose) {
             case "attachment" -> "workspace/uploads/" + fileId + "-" + safeName;
-            case "skill", "skill-parse" -> "";
+            case "skill" -> expectedSkillName == null ? ""
+                    : "skills/" + expectedSkillName + "/SKILL.md";
+            case "skill-parse" -> "";
             case "avatar" -> "workspace/avatars/" + fileId + "-" + safeName;
             default -> "workspace/uploads/" + fileId + "-" + safeName;
         };
+        String applyMetaJson = "skill".equals(purpose)
+                ? skillApplySnapshot(ownerId, expectedSkillName, homePath) : null;
         if (!fileRecordPort.insert(FileRecordPort.FileRecord.builder()
                 .id(fileId).ownerId(ownerId).purpose(purpose).sessionId(sessionId)
                 .name(safeName).homePath(homePath).size(size).status("pending")
+                .metaJson(applyMetaJson)
                 .build())) {
             throw new IllegalStateException("file_record 插入冲突，申请上传票失败");
         }
@@ -104,6 +143,44 @@ public class HomeFileTransferApplicationService {
         result.put("method", "PUT");
         result.put("maxBytes", HomeTransferTicket.MAX_UPLOAD_BYTES);
         return result;
+    }
+
+    private static String guessSkillName(String safeName) {
+        String base = safeName;
+        for (String ext : new String[]{".zip", ".tar.gz", ".tgz", ".tar"}) {
+            if (base.toLowerCase().endsWith(ext)) {
+                base = base.substring(0, base.length() - ext.length());
+                break;
+            }
+        }
+        return base.matches("[A-Za-z0-9][A-Za-z0-9._-]*") ? base : null;
+    }
+
+    /** 申请时快照：已装技能名 + 预期落点现有哈希（重装变更判定）。 */
+    private String skillApplySnapshot(String ownerId, String expectedSkillName,
+                                      String homePath) {
+        Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("expectedSkillName", expectedSkillName);
+        java.util.List<String> existing = new java.util.ArrayList<>();
+        String hashBefore = null;
+        try {
+            for (Map<String, Object> skill : homeFileClient.listSkills(ownerId)) {
+                if ("home".equals(skill.get("source")) && skill.get("name") != null) {
+                    existing.add(String.valueOf(skill.get("name")));
+                }
+            }
+            if (StringUtils.isNotBlank(homePath)) {
+                var verify = homeFileClient.verify(ownerId, homePath, null);
+                if (verify.exists()) {
+                    hashBefore = verify.hash();
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("skill apply snapshot failed, ownerId={}", ownerId, e);
+        }
+        meta.put("existingSkillNames", existing);
+        meta.put("expectedHashBefore", hashBefore);
+        return JSON.toJSONString(meta);
     }
 
     /**
@@ -147,6 +224,9 @@ public class HomeFileTransferApplicationService {
                 return recordMap(current);
             }
             throw new IllegalStateException("file_record 状态已被并发迁移，不能 confirm");
+        }
+        if ("skill".equals(record.getPurpose())) {
+            refreshSkillRegistry();
         }
         return recordMap(fileRecordPort.findById(fileId));
     }
@@ -276,8 +356,11 @@ public class HomeFileTransferApplicationService {
         for (FileRecordPort.FileRecord record
                 : fileRecordPort.listPendingBefore(before, 100)) {
             try {
+                if ("skill".equals(record.getPurpose())) {
+                    reconcileSkill(record);
+                    continue;
+                }
                 if (StringUtils.isBlank(record.getHomePath())) {
-                    // skill 落点未知，无法核实：超 1 小时标 expired。
                     if (record.getCreatedAt() != null
                             && record.getCreatedAt().isBefore(LocalDateTime.now().minusHours(1))) {
                         fileRecordPort.transitionStatus(record.getId(), "pending", "expired",
@@ -299,6 +382,76 @@ public class HomeFileTransferApplicationService {
             } catch (RuntimeException e) {
                 log.warn("file_record pending reconcile failed, id={}", record.getId(), e);
             }
+        }
+    }
+
+    /**
+     * Skill 关页面对账：按申请快照核实 Python 已安装才 ready。
+     * 判定：预期名新出现、或有新技能名出现、或预期落点哈希与
+     * 申请前不同（重装）；申请前已存在的同名技能不误报。
+     * 未装上且未超 1 小时保持 pending，超时 expired。
+     */
+    private void reconcileSkill(FileRecordPort.FileRecord record) {
+        com.alibaba.fastjson.JSONObject meta = null;
+        try {
+            meta = StringUtils.isBlank(record.getMetaJson()) ? null
+                    : JSON.parseObject(record.getMetaJson());
+        } catch (RuntimeException ignored) {
+            // 旧记录无快照：退化为按预期落点核实。
+        }
+        String expectedName = meta == null ? guessSkillName(
+                StringUtils.defaultString(record.getName()))
+                : meta.getString("expectedSkillName");
+        java.util.Set<String> existing = new java.util.HashSet<>();
+        if (meta != null && meta.getJSONArray("existingSkillNames") != null) {
+            meta.getJSONArray("existingSkillNames")
+                    .forEach(n -> existing.add(String.valueOf(n)));
+        }
+        String hashBefore = meta == null ? null : meta.getString("expectedHashBefore");
+
+        Map<String, Object> installed = null;
+        for (Map<String, Object> skill : homeFileClient.listSkills(record.getOwnerId())) {
+            if (!"home".equals(skill.get("source")) || skill.get("name") == null) {
+                continue;
+            }
+            String name = String.valueOf(skill.get("name"));
+            if (name.equals(expectedName) && !existing.contains(name)) {
+                installed = skill;
+                break;
+            }
+            if (!existing.contains(name) && installed == null) {
+                installed = skill;
+            }
+        }
+        if (installed == null && StringUtils.isNotBlank(record.getHomePath())
+                && hashBefore != null) {
+            var verify = homeFileClient.verify(
+                    record.getOwnerId(), record.getHomePath(), null);
+            if (verify.verified() && !hashBefore.equals(verify.hash())) {
+                installed = Map.of("name", StringUtils.defaultString(expectedName),
+                        "homePath", record.getHomePath());
+            }
+        }
+        if (installed != null) {
+            String homePath = String.valueOf(installed.get("homePath"));
+            var verify = homeFileClient.verify(record.getOwnerId(), homePath, null);
+            if (verify.verified()) {
+                Map<String, Object> readyMeta = new LinkedHashMap<>();
+                readyMeta.put("skillName", installed.get("name"));
+                readyMeta.put("reconciled", true);
+                if (fileRecordPort.transitionStatus(record.getId(), "pending", "ready",
+                        homePath, verify.size(), verify.hash(),
+                        JSON.toJSONString(readyMeta))) {
+                    refreshSkillRegistry();
+                }
+                return;
+            }
+        }
+        if (record.getCreatedAt() != null
+                && record.getCreatedAt().isBefore(LocalDateTime.now().minusHours(1))) {
+            fileRecordPort.transitionStatus(record.getId(), "pending", "expired",
+                    record.getHomePath(), null, null,
+                    "{\"reason\":\"skill not installed before timeout\"}");
         }
     }
 
