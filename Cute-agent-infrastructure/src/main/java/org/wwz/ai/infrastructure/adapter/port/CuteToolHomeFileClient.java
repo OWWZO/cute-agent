@@ -233,6 +233,155 @@ public class CuteToolHomeFileClient implements HomeFileClient {
                 data.getString("engine"), data.getLongValue("homeVersion"));
     }
 
+
+    // ---- 阶段3：写路径记账与直连传输 --------------------------------
+
+    @Override
+    public HomeArtifact registerArtifact(String ownerId, String homePath, byte[] content,
+                                         String captureId, String sessionId, String hash) {
+        String route = "/v1/home/transfer/artifact?ownerId=" + enc(ownerId)
+                + "&homePath=" + enc(homePath) + "&captureId=" + enc(captureId)
+                + (StringUtils.isNotBlank(sessionId) ? "&sessionId=" + enc(sessionId) : "")
+                + (StringUtils.isNotBlank(hash) ? "&hash=" + enc(hash) : "");
+        JSONObject data = postRaw(route, content == null ? new byte[0] : content);
+        return new HomeArtifact(data.getString("homePath"), data.getString("name"),
+                data.getLong("size"), data.getString("hash"), data.getLong("version"),
+                data.getLongValue("homeVersion"), data.getString("mimeType"),
+                data.getBooleanValue("idempotentReplay"));
+    }
+
+    @Override
+    public HomeVerify verify(String ownerId, String homePath, String hash) {
+        JSONObject body = new JSONObject();
+        body.put("ownerId", ownerId);
+        body.put("homePath", homePath);
+        putIfPresent(body, "hash", hash);
+        JSONObject data = post("/v1/home/transfer/verify", body);
+        Object meta = toPlain(data.getJSONObject("meta"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> metaMap = meta instanceof Map ? (Map<String, Object>) meta : Map.of();
+        return new HomeVerify(data.getBooleanValue("exists"),
+                data.getBooleanValue("verified"), data.getString("homePath"),
+                data.getLong("size"), data.getString("hash"), data.getLong("version"),
+                data.getLongValue("homeVersion"), metaMap);
+    }
+
+    @Override
+    public Map<String, Object> delete(String ownerId, String homePath, String sessionId) {
+        return plainMap(post("/v1/home/delete", moveBody(ownerId, homePath, null, sessionId)));
+    }
+
+    @Override
+    public Map<String, Object> move(String ownerId, String homePath, String destPath,
+                                    String sessionId) {
+        return plainMap(post("/v1/home/move", moveBody(ownerId, homePath, destPath, sessionId)));
+    }
+
+    @Override
+    public Map<String, Object> reconcile(String ownerId, String sessionId) {
+        JSONObject body = new JSONObject();
+        body.put("ownerId", ownerId);
+        putIfPresent(body, "sessionId", sessionId);
+        return plainMap(post("/v1/home/reconcile", body));
+    }
+
+    @Override
+    public List<Map<String, Object>> listSkills(String ownerId) {
+        JSONObject body = new JSONObject();
+        body.put("ownerId", ownerId);
+        JSONObject data = post("/v1/home/skills/list", body);
+        List<Map<String, Object>> result = new ArrayList<>();
+        JSONArray skills = data.getJSONArray("skills");
+        if (skills != null) {
+            for (int i = 0; i < skills.size(); i++) {
+                result.add(plainMap(skills.getJSONObject(i)));
+            }
+        }
+        return result;
+    }
+
+    @Override
+    public Map<String, Object> readSkill(String ownerId, String name) {
+        JSONObject body = new JSONObject();
+        body.put("ownerId", ownerId);
+        body.put("name", name);
+        return plainMap(post("/v1/home/skills/read", body));
+    }
+
+    @Override
+    public Map<String, Object> parseSkillPackage(String ownerId, byte[] content) {
+        return plainMap(postRaw("/v1/home/transfer/parse-skill?ownerId=" + enc(ownerId),
+                content == null ? new byte[0] : content));
+    }
+
+    private JSONObject moveBody(String ownerId, String homePath, String destPath,
+                                String sessionId) {
+        JSONObject body = new JSONObject();
+        body.put("ownerId", ownerId);
+        body.put("homePath", homePath);
+        putIfPresent(body, "destPath", destPath);
+        putIfPresent(body, "sessionId", sessionId);
+        return body;
+    }
+
+    private static Map<String, Object> plainMap(JSONObject data) {
+        Object plain = toPlain(data);
+        if (plain instanceof Map<?, ?> map) {
+            Map<String, Object> result = new LinkedHashMap<>();
+            map.forEach((k, v) -> result.put(String.valueOf(k), v));
+            return result;
+        }
+        return Map.of();
+    }
+
+    private static String enc(String value) {
+        return java.net.URLEncoder.encode(StringUtils.defaultString(value),
+                java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    /** 原始字节 POST（产物登记/技能解析）：签名拦截器按 /v1/home/ 前缀自动签名。 */
+    private JSONObject postRaw(String route, byte[] content) {
+        String base = baseUrl();
+        if (StringUtils.isBlank(base)) {
+            throw new HomeClientException(0, "HOME_UNAVAILABLE",
+                    "cute-tool base url (codeInterpreterUrl) is not configured");
+        }
+        OkHttpClient client = sharedClient.newBuilder()
+                .connectTimeout(10L, TimeUnit.SECONDS)
+                .readTimeout(120L, TimeUnit.SECONDS)
+                .writeTimeout(120L, TimeUnit.SECONDS)
+                .callTimeout(180L, TimeUnit.SECONDS)
+                .proxy(Proxy.NO_PROXY)
+                .build();
+        Request request = new Request.Builder()
+                .url(normalizeBaseUrl(base) + route)
+                .post(RequestBody.create(content,
+                        MediaType.parse("application/octet-stream")))
+                .build();
+        try (Response response = client.newCall(request).execute()) {
+            String text = readTextBody(response.body());
+            JSONObject envelope = parseEnvelope(text, route, response.code());
+            int code = envelope.getIntValue("code");
+            if (!response.isSuccessful() || code != 200) {
+                throw new HomeClientException(
+                        code == 0 ? response.code() : code,
+                        StringUtils.defaultIfBlank(envelope.getString("errorCode"), "HOME_INTERNAL"),
+                        StringUtils.defaultIfBlank(envelope.getString("message"),
+                                "home request failed: " + route),
+                        details(envelope));
+            }
+            JSONObject data = envelope.getJSONObject("data");
+            if (data == null) {
+                throw new HomeClientException(response.code(), "HOME_INTERNAL",
+                        "home response missing data: " + route);
+            }
+            return data;
+        } catch (IOException e) {
+            throw new HomeClientException(0, "HOME_UNAVAILABLE",
+                    "home service unavailable: " + e.getMessage(), e);
+        }
+    }
+
     private static void putIfPresent(JSONObject body, String key, Object value) {
         if (value != null && !(value instanceof String text && text.isBlank())) {
             body.put(key, value);

@@ -113,6 +113,61 @@ public interface HomeFileClient {
                     boolean truncated, String pattern, String path, long homeVersion) {
     }
 
+
+    // ---- 阶段3：写路径记账与直连传输（5.7/5.8） --------------------
+
+    /** 服务端生成物上传登记（CLI/生图/Canvas/文档）：落位即记账，幂等键 captureId+hash。 */
+    default HomeArtifact registerArtifact(String ownerId, String homePath, byte[] content,
+                                          String captureId, String sessionId, String hash) {
+        throw new UnsupportedOperationException("registerArtifact not implemented");
+    }
+
+    /** Java 确认核实：查 Python 索引与磁盘哈希，不信前端。 */
+    default HomeVerify verify(String ownerId, String homePath, String hash) {
+        throw new UnsupportedOperationException("verify not implemented");
+    }
+
+    /** 删除进回收站并记 delete 日志。 */
+    default Map<String, Object> delete(String ownerId, String homePath, String sessionId) {
+        throw new UnsupportedOperationException("delete not implemented");
+    }
+
+    /** 重命名：旧路径 delete + 新路径 upsert 两条日志。 */
+    default Map<String, Object> move(String ownerId, String homePath, String destPath,
+                                     String sessionId) {
+        throw new UnsupportedOperationException("move not implemented");
+    }
+
+    /** 外部写对账：磁盘 vs 索引 diff 记账（新增/修改/删除）。 */
+    default Map<String, Object> reconcile(String ownerId, String sessionId) {
+        throw new UnsupportedOperationException("reconcile not implemented");
+    }
+
+    /** 用户技能元数据（Home skills 优先、系统技能回退）。 */
+    default List<Map<String, Object>> listSkills(String ownerId) {
+        throw new UnsupportedOperationException("listSkills not implemented");
+    }
+
+    /** 读 SKILL.md 全文（提示词拼装）。 */
+    default Map<String, Object> readSkill(String ownerId, String name) {
+        throw new UnsupportedOperationException("readSkill not implemented");
+    }
+
+    /** Skill 包解析预览（直传 Python 解析，不落 Home）。 */
+    default Map<String, Object> parseSkillPackage(String ownerId, byte[] content) {
+        throw new UnsupportedOperationException("parseSkillPackage not implemented");
+    }
+
+    record HomeArtifact(String homePath, String name, Long size, String hash,
+                        Long version, long homeVersion, String mimeType,
+                        boolean idempotentReplay) {
+    }
+
+    record HomeVerify(boolean exists, boolean verified, String homePath, Long size,
+                      String hash, Long version, long homeVersion,
+                      Map<String, Object> meta) {
+    }
+
     /** grep 参数与 workspace_grep 工具参数同名同义；pattern 不 trim、原样传。 */
     record GrepOptions(String glob, String outputMode, Integer beforeContext,
                        Integer afterContext, Integer context, boolean showLineNumbers,

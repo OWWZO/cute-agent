@@ -60,6 +60,9 @@ cute:
     # 未配时回退 cute.events.internal-secret，两者都空则不签名，
     # cute-tool 侧仅放行 loopback。容器/跨机部署必配。
     shared-secret: "${CUTE_TOOL_SHARED_SECRET:}"
+  home:
+    # 浏览器直连 Python 文件入口基址（阶段3）；留空回退 codeInterpreterUrl
+    transfer-base-url: ${CUTE_HOME_TRANSFER_BASE_URL:}
   file-artifact:
     local-file-mode: register
     # 阶段1：产物落在用户 Home（home-data/<userId>/home）下，allowed-root 随之改到 Home 父目录
