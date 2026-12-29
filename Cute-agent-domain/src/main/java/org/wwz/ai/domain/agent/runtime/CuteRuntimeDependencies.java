@@ -243,6 +243,27 @@ public class CuteRuntimeDependencies {
         return fileRecordPort;
     }
 
+    /**
+     * 签发绑定 owner+homePath 的 preview 票据：数据里携带的
+     * previewUrl 必须带票（img/iframe 不带 Authorization，
+     * content 入口无票一律 401）。密钥与 HomeFileTransfer 同源：
+     * cute.tool.shared-secret，回退 cute.events.internal-secret。
+     */
+    public String previewTicket(String ownerId, String homePath) {
+        String secret = environment == null ? null
+                : environment.getProperty("cute.tool.shared-secret");
+        if (secret == null || secret.isBlank()) {
+            secret = environment == null ? null
+                    : environment.getProperty("cute.events.internal-secret");
+        }
+        Map<String, Object> claims = new java.util.LinkedHashMap<>();
+        claims.put("kind", "preview");
+        claims.put("ownerId", ownerId);
+        claims.put("homePath", homePath);
+        return org.wwz.ai.domain.agent.adapter.port.HomeTransferTicket
+                .mint(claims, secret);
+    }
+
     public BackgroundTaskWakePort getOptionalBackgroundTaskWakePort() {
         return backgroundTaskWakePort;
     }

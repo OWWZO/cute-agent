@@ -83,8 +83,9 @@ public final class WorkspaceFileRegistration {
      * Home 登记（阶段3，5.7/5.8）：本地中转文件上传 Python 登记即记账，
      * homePath 是文件身份，register 不再传 localPath。登记成功后删除
      * Java 本地中转（捕获目录语义迁 Home，本地只是临时区）；失败不删、
-     * 不进 registry。预览 URL 指向签名预览入口（Java 鉴权后 302 到
-     * Python 签名 URL），旧 sessionId 公开直读已下线。
+     * 不进 registry。预览 URL 指向签名预览入口并带 preview 票
+     * （Java 验票后 302 到 Python 签名 URL），旧 sessionId 公开
+     * 直读与无票登录态放行均已下线。
      */
     public static LocalFileRegistrationResult registerHomeFile(AgentContext agentContext,
                                                                String homePath,
@@ -136,9 +137,15 @@ public final class WorkspaceFileRegistration {
                     return LocalFileRegistrationResult.failure(REASON_EMPTY_RESPONSE);
                 }
             }
+            // content 入口无票一律 401（img 不带 Authorization），
+            // 产物 previewUrl 必须带绑定 owner+homePath 的 preview 票。
+            String ticket = agentContext.getRuntimeDependencies()
+                    .previewTicket(ownerId, logical);
             String previewUrl = "/api/agent/workspace/"
                     + agentContext.fileScopeId() + "/content?path="
-                    + java.net.URLEncoder.encode(logical, java.nio.charset.StandardCharsets.UTF_8);
+                    + java.net.URLEncoder.encode(logical, java.nio.charset.StandardCharsets.UTF_8)
+                    + "&ticket=" + java.net.URLEncoder.encode(
+                            ticket, java.nio.charset.StandardCharsets.UTF_8);
             File file = File.builder()
                     .fileName(baseName)
                     .originFileName(logical)

@@ -123,8 +123,10 @@ public class CanvasPublishTool implements BaseTool {
                     .normalize();
             int fileSize = (int) Math.min(Files.size(filePath), Integer.MAX_VALUE);
             String fileName = Path.of(relativePath).getFileName().toString();
-            String previewUrl = buildFileUrl(cuteConfig, "preview", relativePath, context);
-            String downloadUrl = buildFileUrl(cuteConfig, "download", relativePath, context);
+            // 旧 /v1/file_tool/{preview,download}/{sessionId}/... 公开 URL
+            // 已下线：改签名预览形式，票据绑定 owner+homePath。
+            String previewUrl = buildSignedPreviewUrl(cuteConfig, relativePath, context);
+            String downloadUrl = previewUrl;
             FileArtifactPort fileArtifactPort = context.getRuntimeDependencies().getFileArtifactPort();
             if (fileArtifactPort == null) {
                 return failure(title, "canvas_publish URL verification is unavailable");
@@ -218,33 +220,18 @@ public class CanvasPublishTool implements BaseTool {
         }
     }
 
-    private String buildFileUrl(CuteConfig cuteConfig, String operation, String relativePath, AgentContext context) {
-        String baseUrl = StringUtils.removeEnd(cuteConfig.getCodeInterpreterUrl(), "/");
-        return baseUrl
-                + "/v1/file_tool/"
-                + operation
-                + "/"
-                + encodePathSegment(context.getSessionId())
-                + "/"
-                + encodePath(relativePath);
-    }
-
-    private String encodePath(String path) {
-        StringBuilder encoded = new StringBuilder();
-        for (String segment : path.replace('\\', '/').split("/")) {
-            if (segment.isEmpty()) {
-                continue;
-            }
-            if (encoded.length() > 0) {
-                encoded.append('/');
-            }
-            encoded.append(encodePathSegment(segment));
+    private String buildSignedPreviewUrl(CuteConfig cuteConfig, String relativePath,
+                                         AgentContext context) {
+        var homeFileClient = context.getRuntimeDependencies().getHomeFileClient();
+        if (homeFileClient == null || !homeFileClient.isAvailable()
+                || StringUtils.isBlank(context.getUserId())) {
+            throw new IllegalStateException("canvas_publish home file service unavailable");
         }
-        return encoded.toString();
-    }
-
-    private String encodePathSegment(String value) {
-        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
+        String ticket = context.getRuntimeDependencies()
+                .previewTicket(context.getUserId(), relativePath);
+        String baseUrl = StringUtils.removeEnd(cuteConfig.getCodeInterpreterUrl(), "/");
+        return baseUrl + "/v1/home/transfer/preview?ticket="
+                + URLEncoder.encode(ticket, StandardCharsets.UTF_8);
     }
 
     private ToolResultPayload failure(String title, String message) {

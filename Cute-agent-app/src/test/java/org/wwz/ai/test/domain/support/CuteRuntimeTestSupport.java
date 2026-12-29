@@ -46,7 +46,14 @@ public final class CuteRuntimeTestSupport {
     }
 
     public static CuteRuntimeDependencies runtimeDependencies(CuteConfig cuteConfig) {
-        return runtimeDependencies(cuteConfig, null, new MockEnvironment(), null);
+        return runtimeDependencies(cuteConfig, null, testEnvironment(), null);
+    }
+
+    /** 测试环境带签票密钥，previewUrl 带 ticket 的断言可真签真验形态。 */
+    public static MockEnvironment testEnvironment() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setProperty("cute.tool.shared-secret", "test-shared-secret");
+        return environment;
     }
 
     /**
@@ -57,7 +64,7 @@ public final class CuteRuntimeTestSupport {
     public static CuteRuntimeDependencies runtimeDependencies(CuteConfig cuteConfig,
                                                               WebSearchProperties webSearchProperties,
                                                               ImageGenerationProperties imageGenerationProperties) {
-        return runtimeDependencies(cuteConfig, null, new MockEnvironment(), null,
+        return runtimeDependencies(cuteConfig, null, testEnvironment(), null,
                 webSearchProperties, imageGenerationProperties);
     }
 
@@ -70,18 +77,18 @@ public final class CuteRuntimeTestSupport {
                                                               RemoteHttpPort remoteHttpPort,
                                                               WebSearchProperties webSearchProperties,
                                                               ImageGenerationProperties imageGenerationProperties) {
-        return runtimeDependencies(cuteConfig, null, new MockEnvironment(), remoteHttpPort,
+        return runtimeDependencies(cuteConfig, null, testEnvironment(), remoteHttpPort,
                 webSearchProperties, imageGenerationProperties);
     }
 
     public static CuteRuntimeDependencies runtimeDependencies(CuteConfig cuteConfig,
                                                                   RemoteHttpPort remoteHttpPort) {
-        return runtimeDependencies(cuteConfig, null, new MockEnvironment(), remoteHttpPort);
+        return runtimeDependencies(cuteConfig, null, testEnvironment(), remoteHttpPort);
     }
 
     public static CuteRuntimeDependencies runtimeDependencies(CuteConfig cuteConfig,
                                                                   IImageGenerationExecutionKernel imageKernel) {
-        return runtimeDependencies(cuteConfig, imageKernel, new MockEnvironment(), null);
+        return runtimeDependencies(cuteConfig, imageKernel, testEnvironment(), null);
     }
 
     public static CuteRuntimeDependencies runtimeDependencies(CuteConfig cuteConfig,

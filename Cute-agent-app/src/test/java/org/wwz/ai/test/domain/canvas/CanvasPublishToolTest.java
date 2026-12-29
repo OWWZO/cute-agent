@@ -70,14 +70,12 @@ public class CanvasPublishToolTest {
         Assert.assertEquals("canvas page.html", llmData.get("fileName"));
         Assert.assertEquals(FILE_PATH, llmData.get("relativePath"));
         Assert.assertEquals("html", ((CanvasPublishToolOutput) result.getStructuredOutput()).getMode());
-        Assert.assertEquals(
-                "http://127.0.0.1:1601/v1/file_tool/preview/" + SESSION_ID + "/pages/canvas%20page.html",
-                ((CanvasPublishToolOutput) result.getStructuredOutput()).getPreviewUrl()
-        );
-        Assert.assertEquals(
-                "http://127.0.0.1:1601/v1/file_tool/download/" + SESSION_ID + "/pages/canvas%20page.html",
-                ((CanvasPublishToolOutput) result.getStructuredOutput()).getDownloadUrl()
-        );
+        String previewUrl = ((CanvasPublishToolOutput) result.getStructuredOutput()).getPreviewUrl();
+        Assert.assertTrue(previewUrl,
+                previewUrl.startsWith("http://127.0.0.1:1601/v1/home/transfer/preview?ticket="));
+        Assert.assertFalse(previewUrl.contains("file_tool"));
+        Assert.assertEquals(previewUrl,
+                ((CanvasPublishToolOutput) result.getStructuredOutput()).getDownloadUrl());
         Mockito.verify(fileArtifactPort, Mockito.never()).upload(Mockito.anyString(), Mockito.any());
         Mockito.verify(fileArtifactPort, Mockito.never()).register(Mockito.anyString(), Mockito.any());
         Mockito.verify(fileArtifactPort, Mockito.times(2))

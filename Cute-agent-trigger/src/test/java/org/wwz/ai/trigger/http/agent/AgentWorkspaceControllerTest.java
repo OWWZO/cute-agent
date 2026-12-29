@@ -8,6 +8,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.wwz.ai.application.agent.file.HomeFileTransferApplicationService;
 import org.wwz.ai.application.agent.file.WorkspaceFileApplicationService;
+import org.wwz.ai.types.agent.user.UserRequestContext;
 
 import java.lang.reflect.Field;
 
@@ -39,6 +40,20 @@ public class AgentWorkspaceControllerTest {
         ResponseEntity<Resource> r = controller.content(
                 "session-1", "workspace/report.pdf", false, null, null, null, null);
         Assert.assertEquals(401, r.getStatusCode().value());
+    }
+
+    @Test
+    public void loginWithoutTicketStillReturns401() {
+        // content 入口在鉴权过滤器豁免名单，登录态分支永远拿不到
+        // userId 是死代码；无票一律 401，previewUrl 必须自带票。
+        UserRequestContext.bind("user-1");
+        try {
+            ResponseEntity<Resource> r = controller.content(
+                    "session-1", "workspace/report.pdf", false, null, null, null, null);
+            Assert.assertEquals(401, r.getStatusCode().value());
+        } finally {
+            UserRequestContext.clear();
+        }
     }
 
     @Test

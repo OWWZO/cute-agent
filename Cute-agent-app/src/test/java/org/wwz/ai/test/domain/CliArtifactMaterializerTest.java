@@ -74,13 +74,15 @@ public class CliArtifactMaterializerTest {
         var artifact = result.getArtifacts().get(0);
         Assert.assertEquals("note-1_1.jpg", artifact.getRelativePath());
         Assert.assertEquals("note-1_1.jpg", artifact.getFileName());
-        Assert.assertEquals("/api/agent/workspace/session-1/content?path=note-1_1.jpg", artifact.getDownloadUrl());
-        Assert.assertEquals("/api/agent/workspace/session-1/content?path=note-1_1.jpg", artifact.getPreviewUrl());
+        Assert.assertTrue(artifact.getDownloadUrl()
+                .startsWith("/api/agent/workspace/session-1/content?path=note-1_1.jpg&ticket="));
+        Assert.assertTrue(artifact.getPreviewUrl()
+                .startsWith("/api/agent/workspace/session-1/content?path=note-1_1.jpg&ticket="));
         Assert.assertEquals(Long.valueOf(11L), artifact.getFileSize());
         // registry 绑定：产物必须挂到当前 toolCallId
         Assert.assertEquals(1, context.getArtifactBindingsByToolCallId("call-1").size());
-        Assert.assertEquals("/api/agent/workspace/session-1/content?path=note-1_1.jpg",
-                context.getArtifactBindingsByToolCallId("call-1").get(0).getFile().getOssUrl());
+        Assert.assertTrue(context.getArtifactBindingsByToolCallId("call-1").get(0)
+                .getFile().getOssUrl().contains("&ticket="));
     }
 
     @Test

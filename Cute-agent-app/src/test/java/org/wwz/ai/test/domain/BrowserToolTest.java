@@ -166,7 +166,10 @@ public class BrowserToolTest {
             Assert.assertNotNull(artifacts);
             Assert.assertEquals(1, artifacts.size());
             Assert.assertEquals("xhs/note-1_1.jpg", artifacts.get(0).get("relativePath"));
-            Assert.assertEquals("/api/agent/workspace/session-1/content?path=xhs%2Fnote-1_1.jpg", artifacts.get(0).get("downloadUrl"));
+            Assert.assertTrue(String.valueOf(artifacts.get(0).get("downloadUrl"))
+                    .startsWith("/api/agent/workspace/session-1/content?path=xhs%2Fnote-1_1.jpg&ticket="));
+            Assert.assertTrue(String.valueOf(artifacts.get(0).get("previewUrl"))
+                    .contains("&ticket="));
             Assert.assertFalse(String.valueOf(data).contains(workspace.toString()));
             Assert.assertEquals(1, context.getArtifactBindingsByToolCallId("call-1").size());
 
@@ -294,6 +297,55 @@ public class BrowserToolTest {
         } finally {
             try (var walk = Files.walk(workspace)) {
                 walk.sorted(java.util.Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
+            }
+        }
+    }
+
+    @Test
+    public void shouldRegisterBskScreenshotWithTicketPreviewUrl() throws Exception {
+        Path workspace = Files.createTempDirectory("browser-screenshot-ws");
+        try {
+            CliExecutionPort cli = Mockito.mock(CliExecutionPort.class);
+            Mockito.when(cli.exec(Mockito.any())).thenAnswer(invocation -> {
+                CliInvocation command = invocation.getArgument(0);
+                List<String> args = command.getArgs();
+                String out = args.get(args.indexOf("--out") + 1);
+                Path target = workspace.resolve(out);
+                Files.createDirectories(target.getParent());
+                Files.write(target, "png".getBytes(StandardCharsets.UTF_8));
+                return CliResult.builder()
+                        .ok(true)
+                        .tool("opencli")
+                        .exitCode(0)
+                        .stdout("{\"status\":\"ok\"}")
+                        .stderr("")
+                        .durationMs(6)
+                        .artifacts(List.of())
+                        .build();
+            });
+            BrowserTool tool = new BrowserTool();
+            AgentContext context = onlineArtifactContext(cli, workspace);
+
+            ToolResultPayload payload = (ToolResultPayload) tool.execute(Map.of("args",
+                    List.of("browser", "screenshot")), context);
+
+            @SuppressWarnings("unchecked")
+            Map<String, Object> data = (Map<String, Object>) payload.getLlmData();
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> artifacts = (List<Map<String, Object>>) data.get("artifacts");
+            Assert.assertNotNull(artifacts);
+            Assert.assertEquals(1, artifacts.size());
+            Assert.assertTrue(String.valueOf(artifacts.get(0).get("relativePath"))
+                    .endsWith("screenshot.png"));
+            Assert.assertTrue(String.valueOf(artifacts.get(0).get("previewUrl"))
+                    .contains("/content?path="));
+            Assert.assertTrue(String.valueOf(artifacts.get(0).get("previewUrl"))
+                    .contains("&ticket="));
+            Assert.assertEquals(1, context.getArtifactBindingsByToolCallId("call-1").size());
+        } finally {
+            try (var walk = Files.walk(workspace)) {
+                walk.sorted(java.util.Comparator.reverseOrder())
+                        .forEach(path -> path.toFile().delete());
             }
         }
     }

@@ -262,8 +262,8 @@ public class AgentWorkspaceController {
     /**
      * 签名预览入口（阶段3）：旧 sessionId 公开 URL 已下线。
      * 前端相对路径补前缀指向这里（homePreviewUrl 唯一前缀契约）：
-     * 带 preview 票据或登录态才放行，302 到 Python 签名 URL 直连读取，
-     * 文件字节不经 Java；无票无登录直接 401。
+     * 只认 preview 票据，302 到 Python 签名 URL 直连读取，
+     * 文件字节不经 Java；无票直接 401。
      */
     @GetMapping("/{sessionId}/content")
     public ResponseEntity<org.springframework.core.io.Resource> content(
@@ -274,19 +274,13 @@ public class AgentWorkspaceController {
             @RequestParam(name = "rev", required = false) String revision,
             @RequestHeader(name = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch,
             @RequestParam(name = "ticket", required = false) String ticket) {
-        if (StringUtils.hasText(ticket)) {
-            return redirectTo(transferService.previewUrlWithTicket(ticket));
-        }
-        String userId = UserRequestContext.currentUserId();
-        if (!StringUtils.hasText(userId)) {
+        // content 入口在鉴权过滤器豁免名单（img/iframe 不带
+        // Authorization），登录态在此永远拿不到 userId：无票一律
+        // 401，数据里携带的 previewUrl 必须自带 preview 票。
+        if (!StringUtils.hasText(ticket)) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
-        try {
-            workspaceFileApplicationService.stat(userId, sessionId, path);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
-        }
-        return redirectTo(transferService.signedPreviewUrl(userId, path, version));
+        return redirectTo(transferService.previewUrlWithTicket(ticket));
     }
 
     public ResponseEntity<org.springframework.core.io.Resource> content(

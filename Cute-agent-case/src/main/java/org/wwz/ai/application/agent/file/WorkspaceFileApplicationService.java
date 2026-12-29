@@ -229,7 +229,7 @@ public class WorkspaceFileApplicationService {
     /**
      * 返回工作区里的真实文件内容。
      *
-     * <p>内容入口只认登录态或 preview 票据（阶段3），通过后 302 到
+     * <p>内容入口只认 preview 票据（阶段3），通过后 302 到
      * Python 签名 URL 直连读取，文件字节不经 Java。</p>
      */
     public WorkspaceFileContent openContent(String sessionId, String path) {
