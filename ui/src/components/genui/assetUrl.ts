@@ -13,10 +13,10 @@ function isBrowserReachableUrl(value: string): boolean {
 
 /**
  * Model3D / media src 来自模型输出：可能是 preview URL、homePath
- * 或本地路径。URL 只做同源改写（1601 旧址，阶段3/5 删）；
- * homePath 不在这里拼 preview 地址——调用方按 homePath stat
- * 拿后端 previewUrl（见 genUiAssetHomePath）。裸文件名不再
- * basename 猜目录，返回空走缺失态。
+ * 或本地路径。URL 只做同源改写；homePath 不在这里拼 preview
+ * 地址——调用方截取补预览前缀（homePreviewUrl 唯一前缀处，
+ * 见 genUiAssetHomePath）。裸文件名不再 basename 猜目录，
+ * 返回空走缺失态。
  */
 export function resolveGenUiAssetUrl(raw?: string | null): string {
   const value = (raw || "").trim();
@@ -36,7 +36,7 @@ export function resolveGenUiAssetUrl(raw?: string | null): string {
 }
 
 /**
- * src 是 homePath 身份时返回归一后的 homePath，供 stat 换 previewUrl。
+ * src 是 homePath 身份时返回归一后的 homePath，供补预览前缀。
  * 绝对宿主路径 / 裸文件名 / 越界路径都不是身份，返回空不猜。
  */
 export function genUiAssetHomePath(raw?: string | null): string {
@@ -54,6 +54,6 @@ export function genUiAssetHomePath(raw?: string | null): string {
     return "";
   }
   const homePath = normalizeRelativePath(value);
-  // 裸文件名没有目录身份，stat 只会命中 Home 根同名文件，属于猜测。
+  // 裸文件名没有目录身份，只会命中 Home 根同名文件，属于猜测。
   return homePath.includes("/") ? homePath : "";
 }

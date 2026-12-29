@@ -2,16 +2,14 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { emitSessionNotice } from "@/conversation/data/sessionNoticeBus";
-import { useWorkspaceFilePreviewWatch } from "./useWorkspaceFilePreviewWatch";
+import { useWorkspaceFilePreviewProbe } from "./useWorkspaceFilePreviewProbe";
 
-const watchDirectory = vi.hoisted(() => vi.fn());
-const unwatchDirectory = vi.hoisted(() => vi.fn());
+const probeHomeVersion = vi.hoisted(() => vi.fn());
 
 vi.mock("@/services/agentWorkspace", () => ({
+  HOME_VERSION_PROBE_INTERVAL_MS: 4000,
   agentWorkspaceApi: {
-    watchDirectory,
-    unwatchDirectory,
+    probeHomeVersion,
   },
 }));
 
@@ -90,6 +88,9 @@ function installDom(): void {
     navigator: { userAgent: "node" },
     location: { protocol: "http:", origin: "http://localhost" },
     HTMLIFrameElement: class {},
+    setInterval: (callback: () => void, delay?: number) =>
+      globalThis.setInterval(callback, delay),
+    clearInterval: (timer?: number) => globalThis.clearInterval(timer),
     setTimeout: (callback: () => void, delay?: number) =>
       globalThis.setTimeout(callback, delay),
     clearTimeout: (timer?: number) => globalThis.clearTimeout(timer),
@@ -181,23 +182,19 @@ function renderHook<T>(useHook: () => T) {
   };
 }
 
-describe("useWorkspaceFilePreviewWatch", () => {
+describe("useWorkspaceFilePreviewProbe", () => {
   beforeEach(() => {
+    vi.useRealTimers();
     installDom();
     vi.clearAllMocks();
-    watchDirectory.mockResolvedValue({
-      watchId: "watch-preview",
-      rootSessionId: "session-a",
-      dirPath: "reports",
-      recursive: false,
-    });
-    unwatchDirectory.mockResolvedValue(undefined);
+    probeHomeVersion.mockResolvedValue(1);
   });
 
-  it("监听文件所在目录，匹配 changedPath 才触发防抖重载", async () => {
+  it("先拿基线，home_version 变化才触发重载，未变 304 不触发", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const onFileChanged = vi.fn();
     const root = renderHook(() =>
-      useWorkspaceFilePreviewWatch({
+      useWorkspaceFilePreviewProbe({
         sessionId: "session-a",
         relativePath: "reports/summary.md",
         enabled: true,
@@ -206,93 +203,39 @@ describe("useWorkspaceFilePreviewWatch", () => {
     );
     await root.render();
     await root.flush();
-    expect(watchDirectory).toHaveBeenCalledWith(
-      "session-a",
-      expect.objectContaining({ path: "reports", recursive: false })
-    );
-
-    await act(async () => {
-      emitSessionNotice("session-a", {
-        kind: "workspace.watch",
-        payload: {
-          kind: "workspace.watch",
-          source: "watcher",
-          watchId: "watch-preview",
-          dirPath: "reports",
-          changedPath: "reports/other.md",
-          eventType: "changed",
-        },
-      });
-    });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 150));
-    });
+    expect(probeHomeVersion).toHaveBeenCalledWith("session-a", undefined);
     expect(onFileChanged).not.toHaveBeenCalled();
 
+    // 未变：探针带基线版本，后端 304 -> null。
+    probeHomeVersion.mockResolvedValue(null);
     await act(async () => {
-      emitSessionNotice("session-a", {
-        kind: "workspace.watch",
-        payload: {
-          kind: "workspace.watch",
-          source: "watcher",
-          watchId: "watch-preview",
-          dirPath: "reports",
-          changedPath: "reports/summary.md",
-          eventType: "changed",
-        },
-      });
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+    expect(probeHomeVersion).toHaveBeenLastCalledWith("session-a", 1);
+    expect(onFileChanged).not.toHaveBeenCalled();
+
+    // 子 Agent 改了文件：版本号推进，触发重载。
+    probeHomeVersion.mockResolvedValue(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
     });
     expect(onFileChanged).toHaveBeenCalledWith({ invalidated: false });
-
     await root.unmount();
-    expect(unwatchDirectory).toHaveBeenCalledWith("watch-preview");
   });
 
-  it("缺少 changedPath 时保守重载，invalidated 透传缺失对账", async () => {
+  it("enabled 为 false 时不探针", async () => {
     const onFileChanged = vi.fn();
     const root = renderHook(() =>
-      useWorkspaceFilePreviewWatch({
+      useWorkspaceFilePreviewProbe({
         sessionId: "session-a",
         relativePath: "reports/summary.md",
-        enabled: true,
+        enabled: false,
         onFileChanged,
       })
     );
     await root.render();
     await root.flush();
-
-    await act(async () => {
-      emitSessionNotice("session-a", {
-        kind: "workspace.watch",
-        payload: {
-          kind: "workspace.watch",
-          source: "watcher",
-          watchId: "watch-preview",
-          dirPath: "reports",
-          eventType: "changed",
-        },
-      });
-      await new Promise((resolve) => setTimeout(resolve, 150));
-    });
-    expect(onFileChanged).toHaveBeenCalledWith({ invalidated: false });
-
-    onFileChanged.mockClear();
-    await act(async () => {
-      emitSessionNotice("session-a", {
-        kind: "workspace.watch",
-        payload: {
-          kind: "workspace.watch",
-          source: "watcher",
-          watchId: "watch-preview",
-          dirPath: "reports",
-          eventType: "invalidated",
-          invalidated: true,
-        },
-      });
-      await new Promise((resolve) => setTimeout(resolve, 150));
-    });
-    expect(onFileChanged).toHaveBeenCalledWith({ invalidated: true });
+    expect(probeHomeVersion).not.toHaveBeenCalled();
     await root.unmount();
   });
 });

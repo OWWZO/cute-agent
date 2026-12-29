@@ -124,7 +124,7 @@ import {
   workspaceTabCategory,
   type WorkspaceTabCategory,
 } from "./workspaceTabsModel";
-import { useWorkspaceFilePreviewWatch } from "./useWorkspaceFilePreviewWatch";
+import { useWorkspaceFilePreviewProbe } from "./useWorkspaceFilePreviewProbe";
 
 // ZCode PreviewPane.tsx:1596-1605 —— 头部操作一律 ghost 图标按钮：rounded-lg、
 // 三级前景、hover 才升到主前景；不用实心底色，保持头部安静。
@@ -1299,7 +1299,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
    * 重新读取。这样既不会出现 60 秒陈旧，也不会每次刷新都重下整份大文件。
    */
   const refreshActiveFile = useMemoizedFn(
-    async (source: "manual" | "watcher" = "manual", invalidated = false) => {
+    async (source: "manual" | "probe" = "manual", invalidated = false) => {
     const relativePath = selectedFile?.relativePath || selectedFile?.originFileName;
     if (!relativePath || !workspaceStateKey) {
       setReloadGeneration((n) => n + 1);
@@ -1333,7 +1333,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
           );
         })
       );
-      if (source === "watcher") {
+      if (source === "probe") {
         setReloadGeneration((n) => n + 1);
       } else if (selectedFile?.version && latest.version === selectedFile.version) {
         toast.success("文件未变化");
@@ -1343,7 +1343,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
         error instanceof Error && error.message
           ? error.message
           : "刷新文件失败";
-      if (source === "watcher") {
+      if (source === "probe") {
         if (invalidated || /不存在|not found|404/i.test(message)) {
           const selectedKey = workspaceFileKey(selectedFile);
           const missingFile: WorkspaceFileItem = {
@@ -1367,7 +1367,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
         }
         return;
       }
-      // 手动刷新失败给重试；watcher 路径已在上方 return，不打扰。
+      // 手动刷新失败给重试；探针路径已在上方 return，不打扰。
       toast.error(message, {
         duration: 8000,
         action: {
@@ -1378,14 +1378,14 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     }
   });
 
-  useWorkspaceFilePreviewWatch({
+  useWorkspaceFilePreviewProbe({
     sessionId: workspaceSessionId || workspaceStateKey,
     relativePath: selectedFile
       ? selectedFile.relativePath || selectedFile.originFileName
       : undefined,
     enabled: active && paneMode === "file" && Boolean(selectedFile),
     onFileChanged: ({ invalidated }) => {
-      void refreshActiveFile("watcher", invalidated);
+      void refreshActiveFile("probe", invalidated);
     },
   });
 

@@ -2,15 +2,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   agentWorkspaceApi,
   toChatWorkspaceFile,
-  type WorkspaceFileEntry,
 } from "@/services/agentWorkspace";
-import { subscribeSessionNotice } from "@/conversation/data/sessionNoticeBus";
-import { readWorkspaceWatchNotice } from "@/conversation/data/workspaceFileWatch";
-import { workspaceFileKey } from "@/components/ActionView/workspaceFiles";
 import { loadCachedSessionFiles } from "./sessionWorkspaceFiles";
 
-const MAX_STAT_PATHS_PER_EVENT = 20;
-
+/**
+ * 会话文件清单（拉取式，阶段5）：只在打开/切换/显式同步时拉取，
+ * 不再靠 workspace.watch 事件 + 防抖 stat 合并维护清单——文件
+ * 变化由文件面板的 home_version 探针感知，工具产物走工具结果
+ * artifacts 主通道。清单只作工具卡与文件身份的匹配目录。
+ */
 export function useSessionWorkspaceFiles(params: {
   currentSessionId: string;
   hasContent: boolean;
@@ -20,15 +20,6 @@ export function useSessionWorkspaceFiles(params: {
   currentSessionIdRef.current = currentSessionId;
 
   const sessionWorkspaceFilesCacheRef = useRef<Map<string, CHAT.TFile[]>>(
-    new Map()
-  );
-  /** 文件事件只是“workspace 变了”的失效信号；合并短时间内的多次事件。 */
-  const sessionWorkspaceFilesSyncTimersRef = useRef<Map<string, number>>(
-    new Map()
-  );
-  /** 文件事件按路径合并，避免 Agent 连续写入时每次事件都发一组 stat。 */
-  const pendingStatPathsRef = useRef<Map<string, Set<string>>>(new Map());
-  const sessionWorkspaceFileStatTimersRef = useRef<Map<string, number>>(
     new Map()
   );
   const sessionWorkspaceFileRequestsRef = useRef<
@@ -93,125 +84,6 @@ export function useSessionWorkspaceFiles(params: {
       });
   }, []);
 
-  const scheduleSessionWorkspaceFilesRefresh = useCallback(
-    (sessionId: string) => {
-      const normalizedSessionId = sessionId.trim();
-      if (!normalizedSessionId) {
-        return;
-      }
-      if (
-        !sessionWorkspaceFilesCacheRef.current.has(normalizedSessionId) &&
-        !sessionWorkspaceFileRequestsRef.current.has(normalizedSessionId)
-      ) {
-        return;
-      }
-      const pending =
-        sessionWorkspaceFilesSyncTimersRef.current.get(normalizedSessionId);
-      if (pending !== undefined) {
-        window.clearTimeout(pending);
-      }
-      const timer = window.setTimeout(() => {
-        sessionWorkspaceFilesSyncTimersRef.current.delete(normalizedSessionId);
-        void loadSessionWorkspaceFiles(normalizedSessionId, true);
-      }, 120);
-      sessionWorkspaceFilesSyncTimersRef.current.set(normalizedSessionId, timer);
-    },
-    [loadSessionWorkspaceFiles]
-  );
-
-  const applyFileStat = useCallback(
-    (sessionId: string, entry: WorkspaceFileEntry) => {
-      const cached = sessionWorkspaceFilesCacheRef.current.get(sessionId);
-      if (!cached) {
-        return;
-      }
-      const nextFile = toChatWorkspaceFile(entry);
-      const nextKey = workspaceFileKey(nextFile);
-      const next = cached.filter(
-        (file) => workspaceFileKey(file) !== nextKey
-      );
-      next.push({ ...nextFile, url: nextFile.url || "" });
-      sessionWorkspaceFilesCacheRef.current.set(sessionId, next);
-      sessionWorkspaceFilesVersionRef.current.set(
-        sessionId,
-        (sessionWorkspaceFilesVersionRef.current.get(sessionId) || 0) + 1
-      );
-      if (currentSessionIdRef.current === sessionId) {
-        setSessionWorkspaceFilesState({
-          sessionId,
-          files: next,
-          loaded: true,
-        });
-      }
-    },
-    []
-  );
-
-  const refreshLiveFilePaths = useCallback(
-    async (sessionId: string, paths: string[]) => {
-      if (!sessionWorkspaceFilesCacheRef.current.has(sessionId)) {
-        return;
-      }
-      if (!paths.length || paths.length > MAX_STAT_PATHS_PER_EVENT) {
-        scheduleSessionWorkspaceFilesRefresh(sessionId);
-        return;
-      }
-      const results = await Promise.all(
-        paths.map(async (path) => {
-          try {
-            return {
-              path,
-              entry: await agentWorkspaceApi.statFile(sessionId, path),
-            };
-          } catch {
-            return { path, entry: null };
-          }
-        })
-      );
-      let failed = false;
-      for (const result of results) {
-        if (result.entry) {
-          applyFileStat(sessionId, result.entry);
-        } else {
-          // stat 失败不能等同于“文件已删除”：鉴权过期、网络抖动、服务重启
-          // 都会走到这里。回退整树重读，让真正的删除和临时失败都能收敛。
-          failed = true;
-        }
-      }
-      if (failed) {
-        scheduleSessionWorkspaceFilesRefresh(sessionId);
-      }
-    },
-    [applyFileStat, scheduleSessionWorkspaceFilesRefresh]
-  );
-
-  const scheduleLiveFileStats = useCallback(
-    (sessionId: string, paths: string[]) => {
-      if (!paths.length) {
-        scheduleSessionWorkspaceFilesRefresh(sessionId);
-        return;
-      }
-      const pending =
-        pendingStatPathsRef.current.get(sessionId) || new Set<string>();
-      paths.forEach((path) => pending.add(path));
-      pendingStatPathsRef.current.set(sessionId, pending);
-
-      const existing =
-        sessionWorkspaceFileStatTimersRef.current.get(sessionId);
-      if (existing !== undefined) {
-        window.clearTimeout(existing);
-      }
-      const timer = window.setTimeout(() => {
-        sessionWorkspaceFileStatTimersRef.current.delete(sessionId);
-        const batch = [...(pendingStatPathsRef.current.get(sessionId) || [])];
-        pendingStatPathsRef.current.delete(sessionId);
-        void refreshLiveFilePaths(sessionId, batch);
-      }, 120);
-      sessionWorkspaceFileStatTimersRef.current.set(sessionId, timer);
-    },
-    [refreshLiveFilePaths, scheduleSessionWorkspaceFilesRefresh]
-  );
-
   useEffect(() => {
     const cached = sessionWorkspaceFilesCacheRef.current.get(currentSessionId);
     setSessionWorkspaceFilesState({
@@ -220,49 +92,6 @@ export function useSessionWorkspaceFiles(params: {
       loaded: Boolean(cached),
     });
   }, [currentSessionId]);
-
-  useEffect(() => {
-    const timers = sessionWorkspaceFilesSyncTimersRef.current;
-    const statTimers = sessionWorkspaceFileStatTimersRef.current;
-    return () => {
-      timers.forEach((timer) => window.clearTimeout(timer));
-      timers.clear();
-      statTimers.forEach((timer) => window.clearTimeout(timer));
-      statTimers.clear();
-      pendingStatPathsRef.current.clear();
-    };
-  }, []);
-
-  /**
-   * 工作区文件树只认 canonical 流的失效通知：主 Agent、子 Agent、后台
-   * Agent 写文件都会冒泡到同一棵 workspace，不依赖某一条会话流是否打开。
-   */
-  useEffect(() => {
-    if (!currentSessionId) {
-      return;
-    }
-    return subscribeSessionNotice(currentSessionId, (notice) => {
-      const event = readWorkspaceWatchNotice(notice);
-      if (!event) {
-        return;
-      }
-      if (
-        !sessionWorkspaceFilesCacheRef.current.has(currentSessionId) &&
-        !sessionWorkspaceFileRequestsRef.current.has(currentSessionId)
-      ) {
-        return;
-      }
-      if (event.invalidated || !event.changedPath) {
-        scheduleSessionWorkspaceFilesRefresh(currentSessionId);
-      } else {
-        scheduleLiveFileStats(currentSessionId, [event.changedPath]);
-      }
-    });
-  }, [
-    currentSessionId,
-    scheduleLiveFileStats,
-    scheduleSessionWorkspaceFilesRefresh,
-  ]);
 
   const ensureCurrentSessionWorkspaceFiles = useCallback((force = false) => {
     if (!hasContent) {
@@ -289,12 +118,6 @@ export function useSessionWorkspaceFiles(params: {
   const clearSessionWorkspaceFiles = useCallback((sessionId: string) => {
     sessionWorkspaceFilesCacheRef.current.delete(sessionId);
     sessionWorkspaceFileRequestsRef.current.delete(sessionId);
-    pendingStatPathsRef.current.delete(sessionId);
-    const statTimer = sessionWorkspaceFileStatTimersRef.current.get(sessionId);
-    if (statTimer !== undefined) {
-      window.clearTimeout(statTimer);
-      sessionWorkspaceFileStatTimersRef.current.delete(sessionId);
-    }
     sessionWorkspaceFilesVersionRef.current.set(
       sessionId,
       (sessionWorkspaceFilesVersionRef.current.get(sessionId) || 0) + 1

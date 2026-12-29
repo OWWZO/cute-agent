@@ -3,15 +3,12 @@ import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSessionWorkspaceFiles } from "./useSessionWorkspaceFiles";
-import { emitSessionNotice } from "@/conversation/data/sessionNoticeBus";
 
 const listWorkspaceFiles = vi.hoisted(() => vi.fn());
-const statWorkspaceFile = vi.hoisted(() => vi.fn());
 
 vi.mock("@/services/agentWorkspace", () => ({
   agentWorkspaceApi: {
     listFiles: listWorkspaceFiles,
-    statFile: statWorkspaceFile,
   },
   toChatWorkspaceFile: (entry: {
     relativePath: string;
@@ -246,7 +243,6 @@ describe("useSessionWorkspaceFiles", () => {
   beforeEach(() => {
     installDom();
     vi.clearAllMocks();
-    statWorkspaceFile.mockResolvedValue(liveFile);
     listWorkspaceFiles.mockResolvedValue({
       files: [reportFile],
       truncated: false,
@@ -323,185 +319,4 @@ describe("useSessionWorkspaceFiles", () => {
     await root.unmount();
   });
 
-  it("workspace.watch 缺 changedPath 时重读整份清单", async () => {
-    const root = renderHook(() =>
-      useSessionWorkspaceFiles({
-        currentSessionId: "session-a",
-        hasContent: true,
-      })
-    );
-    await root.render();
-
-    await act(async () => {
-      await root.result.current.loadSessionWorkspaceFiles("session-a");
-    });
-    listWorkspaceFiles.mockResolvedValueOnce({
-      files: [reportFile, liveFile],
-      truncated: false,
-      total: 2,
-    });
-    await act(async () => {
-      emitSessionNotice("session-a", {
-        kind: "workspace.watch",
-        payload: {
-          kind: "workspace.watch",
-          source: "watcher",
-          sessionId: "session-a",
-          dirPath: "",
-          eventType: "changed",
-        },
-      });
-    });
-
-    expect(
-      root.result.current.visibleSessionWorkspaceFiles
-        .map((file) => file.name)
-        .sort()
-    ).toEqual(["report.md"]);
-
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 180));
-    });
-
-    expect(listWorkspaceFiles).toHaveBeenCalledTimes(2);
-    expect(
-      root.result.current.visibleSessionWorkspaceFiles
-        .map((file) => file.name)
-        .sort()
-    ).toEqual(["live.md", "report.md"]);
-
-    await root.unmount();
-  });
-
-  it("workspace.watch 带 changedPath 时只 stat 受影响文件", async () => {
-    const root = renderHook(() =>
-      useSessionWorkspaceFiles({
-        currentSessionId: "session-a",
-        hasContent: true,
-      })
-    );
-    await root.render();
-
-    await act(async () => {
-      await root.result.current.loadSessionWorkspaceFiles("session-a");
-    });
-    statWorkspaceFile.mockResolvedValueOnce({
-      ...liveFile,
-      version: "v-live-2",
-      modifiedAt: 2,
-    });
-
-    await act(async () => {
-      emitSessionNotice("session-a", {
-        kind: "workspace.watch",
-        payload: {
-          kind: "workspace.watch",
-          source: "watcher",
-          sessionId: "session-a",
-          dirPath: "",
-          changedPath: "live.md",
-          eventType: "changed",
-        },
-      });
-    });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 180));
-    });
-
-    expect(statWorkspaceFile).toHaveBeenCalledWith("session-a", "live.md");
-    expect(listWorkspaceFiles).toHaveBeenCalledTimes(1);
-    expect(
-      root.result.current.visibleSessionWorkspaceFiles
-        .map((file) => file.name)
-        .sort()
-    ).toEqual(["live.md", "report.md"]);
-
-    await root.unmount();
-  });
-
-  it("invalidated 通知重读整份清单，而不是只 stat 单文件", async () => {
-    const root = renderHook(() =>
-      useSessionWorkspaceFiles({
-        currentSessionId: "session-a",
-        hasContent: true,
-      })
-    );
-    await root.render();
-
-    await act(async () => {
-      await root.result.current.loadSessionWorkspaceFiles("session-a");
-    });
-    listWorkspaceFiles.mockResolvedValueOnce({
-      files: [reportFile, liveFile],
-      truncated: false,
-      total: 2,
-    });
-
-    await act(async () => {
-      emitSessionNotice("session-a", {
-        kind: "workspace.watch",
-        payload: {
-          kind: "workspace.watch",
-          source: "watcher",
-          sessionId: "session-a",
-          dirPath: "reports",
-          eventType: "invalidated",
-          invalidated: true,
-        },
-      });
-    });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 180));
-    });
-
-    expect(statWorkspaceFile).not.toHaveBeenCalled();
-    expect(listWorkspaceFiles).toHaveBeenCalledTimes(2);
-
-    await root.unmount();
-  });
-
-  it("stat 失败时回退整树重读，而不是把文件当成已删除", async () => {
-    const root = renderHook(() =>
-      useSessionWorkspaceFiles({
-        currentSessionId: "session-a",
-        hasContent: true,
-      })
-    );
-    await root.render();
-
-    await act(async () => {
-      await root.result.current.loadSessionWorkspaceFiles("session-a");
-    });
-    statWorkspaceFile.mockRejectedValueOnce(new Error("network down"));
-    listWorkspaceFiles.mockResolvedValueOnce({
-      files: [reportFile, liveFile],
-      truncated: false,
-      total: 2,
-    });
-
-    await act(async () => {
-      emitSessionNotice("session-a", {
-        kind: "workspace.watch",
-        payload: {
-          kind: "workspace.watch",
-          source: "watcher",
-          sessionId: "session-a",
-          dirPath: "",
-          changedPath: "live.md",
-          eventType: "changed",
-        },
-      });
-    });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 320));
-    });
-
-    expect(statWorkspaceFile).toHaveBeenCalledWith("session-a", "live.md");
-    expect(listWorkspaceFiles).toHaveBeenCalledTimes(2);
-    expect(
-      root.result.current.visibleSessionWorkspaceFiles.map((file) => file.name)
-    ).toContain("live.md");
-
-    await root.unmount();
-  });
 });

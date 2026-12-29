@@ -18,15 +18,10 @@ import {
   MarkdownMediaPlayer,
 } from './MarkdownMedia';
 import {
-  collectUnresolvedMarkdownImageHomePaths,
   createMarkdownArtifactHrefResolver,
   IncrementalMarkdownArtifactRewriter,
   resolveMarkdownMediaKind,
 } from '@/utils/markdownArtifacts';
-import {
-  agentWorkspaceApi,
-  toChatWorkspaceFile,
-} from '@/services/agentWorkspace';
 import { resolveFilePreviewKind } from '@/lib/filePreview/kinds';
 import { useIsDarkTheme } from "@/hooks/useIsDarkTheme";
 import {
@@ -86,9 +81,6 @@ function resolveMarkdownImageKind(
   }
   return 'file';
 }
-
-/** homePath stat 结果缓存：同一会话同一文件只请求一次。 */
-const markdownStatCache = new Map<string, Promise<CHAT.TFile | null>>();
 
 /**
  * components 工厂。
@@ -241,68 +233,9 @@ const MarkdownRenderer: CuteType.FC<{
   if (artifactRewriterRef.current === null) {
     artifactRewriterRef.current = new IncrementalMarkdownArtifactRewriter();
   }
-  // 未命中清单的 homePath 图片引用：stat 换 previewUrl 后注入清单。
-  // 模块级缓存按 sessionId+homePath 去重，流式每帧不重复请求；
-  // stat 失败记 null 不重试刷屏，文件真出现后清单刷新会命中。
-  const [statFiles, setStatFiles] = useState<CHAT.TFile[]>([]);
-  useEffect(() => {
-    if (!sessionId || baseUrl || !markDownContent) {
-      return;
-    }
-    const homePaths = collectUnresolvedMarkdownImageHomePaths(
-      markDownContent,
-      artifactFiles
-    ).filter(
-      (homePath) =>
-        !statFiles.some((file) => file.homePath === homePath)
-    );
-    if (!homePaths.length) {
-      return;
-    }
-    let cancelled = false;
-    void Promise.all(
-      homePaths.map(async (homePath) => {
-        const key = `${sessionId}\u0000${homePath}`;
-        let pending = markdownStatCache.get(key);
-        if (!pending) {
-          pending = agentWorkspaceApi
-            .statFile(sessionId, homePath)
-            .then((entry) =>
-              entry && !entry.directory ? toChatWorkspaceFile(entry) : null
-            )
-            .catch(() => null);
-          markdownStatCache.set(key, pending);
-        }
-        return pending;
-      })
-    ).then((resolved) => {
-      if (cancelled) {
-        return;
-      }
-      const files = resolved.filter(
-        (file): file is CHAT.TFile => Boolean(file)
-      );
-      if (files.length) {
-        setStatFiles((prev) => {
-          const known = new Set(prev.map((file) => file.homePath));
-          const next = files.filter((file) => !known.has(file.homePath));
-          return next.length ? [...prev, ...next] : prev;
-        });
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-    // statFiles 只作已注入过滤，变化时靠 artifactFiles 合并触发重扫。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [markDownContent, artifactFiles, baseUrl, sessionId]);
-  const effectiveArtifactFiles = useMemo(
-    () =>
-      statFiles.length
-        ? [...(artifactFiles || []), ...statFiles]
-        : artifactFiles,
-    [artifactFiles, statFiles]
-  );
+  // 未命中清单的 homePath 引用不做 stat 注入（阶段5删 stat 注入链）：
+  // 相对路径截取补预览前缀直接请求展示（homePreviewUrl 唯一前缀处）。
+  const effectiveArtifactFiles = artifactFiles;
 
   const normalizedContent = useMemo(
     () =>

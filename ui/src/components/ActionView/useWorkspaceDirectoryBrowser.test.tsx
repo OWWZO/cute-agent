@@ -2,21 +2,16 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { emitSessionNotice } from "@/conversation/data/sessionNoticeBus";
-import { emitSessionSnapshot } from "@/conversation/data/sessionSnapshotBus";
 import { useWorkspaceDirectoryBrowser } from "./useWorkspaceDirectoryBrowser";
 
 const listWorkspaceFiles = vi.hoisted(() => vi.fn());
-const statWorkspaceFile = vi.hoisted(() => vi.fn());
-const watchWorkspaceDirectory = vi.hoisted(() => vi.fn());
-const unwatchWorkspaceDirectory = vi.hoisted(() => vi.fn());
+const probeHomeVersion = vi.hoisted(() => vi.fn());
 
 vi.mock("@/services/agentWorkspace", () => ({
+  HOME_VERSION_PROBE_INTERVAL_MS: 4000,
   agentWorkspaceApi: {
     listFiles: listWorkspaceFiles,
-    statFile: statWorkspaceFile,
-    watchDirectory: watchWorkspaceDirectory,
-    unwatchDirectory: unwatchWorkspaceDirectory,
+    probeHomeVersion,
   },
   toChatWorkspaceFile: (entry: {
     relativePath: string;
@@ -137,6 +132,9 @@ function installDom(): void {
     setTimeout: (callback: () => void, delay?: number) =>
       globalThis.setTimeout(callback, delay),
     clearTimeout: (timer?: number) => globalThis.clearTimeout(timer),
+    setInterval: (callback: () => void, delay?: number) =>
+      globalThis.setInterval(callback, delay),
+    clearInterval: (timer?: number) => globalThis.clearInterval(timer),
   };
   const fakeDocument: FakeDocument = {
     nodeType: 9,
@@ -239,6 +237,7 @@ const fileEntry = (relativePath: string, name: string) => ({
 
 describe("useWorkspaceDirectoryBrowser", () => {
   beforeEach(() => {
+    vi.useRealTimers();
     installDom();
     vi.clearAllMocks();
     listWorkspaceFiles.mockImplementation(
@@ -257,6 +256,7 @@ describe("useWorkspaceDirectoryBrowser", () => {
             ],
             truncated: false,
             total: 2,
+            homeVersion: 1,
           };
         }
         if (params.path === "notes") {
@@ -264,24 +264,13 @@ describe("useWorkspaceDirectoryBrowser", () => {
             files: [fileEntry("notes/report.md", "report.md")],
             truncated: false,
             total: 1,
+            homeVersion: 1,
           };
         }
-        return { files: [], truncated: false, total: 0 };
+        return { files: [], truncated: false, total: 0, homeVersion: 1 };
       }
     );
-    statWorkspaceFile.mockResolvedValue({
-      ...fileEntry("notes/report.md", "report.md"),
-      size: 24,
-    });
-    watchWorkspaceDirectory.mockImplementation(
-      async (sessionId: string, params: { path?: string }) => ({
-        watchId: `watch-${params?.path || "root"}`,
-        rootSessionId: sessionId,
-        dirPath: params?.path || "",
-        recursive: false,
-      })
-    );
-    unwatchWorkspaceDirectory.mockResolvedValue(undefined);
+    probeHomeVersion.mockResolvedValue(null);
   });
 
   it("打开时才加载根层，展开目录只请求该目录一层并复用缓存", async () => {
@@ -333,7 +322,8 @@ describe("useWorkspaceDirectoryBrowser", () => {
     await root.unmount();
   });
 
-  it("workspace.watch 只刷新变化目录这一层，不扫描整棵树", async () => {
+  it("探针发现 home_version 变化后重拉根层与展开层（子 Agent 改文件可见）", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const root = renderHook(() =>
       useWorkspaceDirectoryBrowser({
         sessionId: "session-a",
@@ -346,36 +336,47 @@ describe("useWorkspaceDirectoryBrowser", () => {
       root.result.current.toggleDirectory("notes", true);
     });
     await root.flush();
-    await root.flush();
     listWorkspaceFiles.mockClear();
-    listWorkspaceFiles.mockResolvedValueOnce({
-      files: [{ ...fileEntry("notes/report.md", "report.md"), size: 24 }],
-      truncated: false,
-      total: 1,
-    });
+    // 子 Agent（未打开其预览）写了文件：版本号 1 -> 2。
+    probeHomeVersion.mockResolvedValue(2);
+    listWorkspaceFiles.mockImplementation(
+      async (_sessionId: string, params: { path?: string }) => {
+        if (!params?.path) {
+          return {
+            files: [
+              {
+                relativePath: "notes",
+                name: "notes",
+                directory: true,
+                size: 0,
+                modifiedAt: 1,
+              },
+              fileEntry("root.txt", "root.txt"),
+              fileEntry("sub-agent.txt", "sub-agent.txt"),
+            ],
+            truncated: false,
+            total: 3,
+            homeVersion: 2,
+          };
+        }
+        return {
+          files: [{ ...fileEntry("notes/report.md", "report.md"), size: 24 }],
+          truncated: false,
+          total: 1,
+          homeVersion: 2,
+        };
+      }
+    );
 
     await act(async () => {
-      emitSessionNotice("session-a", {
-        kind: "workspace.watch",
-        payload: {
-          kind: "workspace.watch",
-          source: "watcher",
-          sessionId: "session-a",
-          watchId: "watch-notes",
-          dirPath: "notes",
-          changedPath: "notes/report.md",
-          eventType: "changed",
-        },
-      });
-      await new Promise((resolve) => setTimeout(resolve, 360));
+      await vi.advanceTimersByTimeAsync(4000);
     });
     await root.flush();
 
-    expect(listWorkspaceFiles).toHaveBeenCalledWith(
-      "session-a",
-      expect.objectContaining({ path: "notes" })
-    );
-    expect(statWorkspaceFile).not.toHaveBeenCalled();
+    expect(probeHomeVersion).toHaveBeenCalledWith("session-a", 1);
+    expect(
+      root.result.current.nodes.map((node) => node.name)
+    ).toContain("sub-agent.txt");
     const notes = root.result.current.nodes[0];
     if (notes?.kind === "dir") {
       const report = notes.children.find(
@@ -383,6 +384,36 @@ describe("useWorkspaceDirectoryBrowser", () => {
       );
       expect(report?.kind === "file" ? report.file.size : 0).toBe(24);
     }
+    await root.unmount();
+  });
+
+  it("手动刷新带 knownVersion，未变 304 不重拉展开层", async () => {
+    const root = renderHook(() =>
+      useWorkspaceDirectoryBrowser({
+        sessionId: "session-a",
+        enabled: true,
+      })
+    );
+    await root.render();
+    await root.flush();
+    await act(async () => {
+      root.result.current.toggleDirectory("notes", true);
+    });
+    await root.flush();
+    listWorkspaceFiles.mockClear();
+    // 后端 304 时 listFiles 返回 null。
+    listWorkspaceFiles.mockResolvedValueOnce(null);
+
+    await act(async () => {
+      await root.result.current.refreshLoadedDirectories();
+    });
+
+    expect(listWorkspaceFiles).toHaveBeenCalledTimes(1);
+    expect(listWorkspaceFiles).toHaveBeenCalledWith(
+      "session-a",
+      expect.objectContaining({ knownVersion: 1 })
+    );
+    expect(root.result.current.rootLoaded).toBe(true);
     await root.unmount();
   });
 
@@ -394,6 +425,7 @@ describe("useWorkspaceDirectoryBrowser", () => {
     await root.render();
     await root.flush();
     expect(listWorkspaceFiles).not.toHaveBeenCalled();
+    expect(probeHomeVersion).not.toHaveBeenCalled();
 
     props.enabled = true;
     await root.render();
@@ -410,65 +442,20 @@ describe("useWorkspaceDirectoryBrowser", () => {
     await root.unmount();
   });
 
-  it("展开目录时注册 watcher，折叠和卸载时释放", async () => {
-    const root = renderHook(() =>
-      useWorkspaceDirectoryBrowser({
-        sessionId: "session-a",
-        enabled: true,
-      })
-    );
+  it("关面板停探针：enabled 关闭后不再探版本", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const props = { sessionId: "session-a", enabled: true };
+    const root = renderHook(() => useWorkspaceDirectoryBrowser(props));
     await root.render();
     await root.flush();
-    expect(watchWorkspaceDirectory).toHaveBeenCalledWith(
-      "session-a",
-      expect.objectContaining({ path: undefined, recursive: false })
-    );
+    probeHomeVersion.mockClear();
 
-    await act(async () => {
-      root.result.current.toggleDirectory("notes", true);
-    });
-    await root.flush();
-    expect(watchWorkspaceDirectory).toHaveBeenCalledWith(
-      "session-a",
-      expect.objectContaining({ path: "notes", recursive: false })
-    );
-
-    await act(async () => {
-      root.result.current.toggleDirectory("notes", false);
-    });
-    await root.flush();
-    expect(unwatchWorkspaceDirectory).toHaveBeenCalledWith("watch-notes");
-
-    await root.unmount();
-    expect(unwatchWorkspaceDirectory).toHaveBeenCalledWith("watch-root");
-  });
-
-  it("会话快照到达时重新对齐 watcher 并刷新根目录", async () => {
-    const root = renderHook(() =>
-      useWorkspaceDirectoryBrowser({
-        sessionId: "session-a",
-        enabled: true,
-      })
-    );
+    props.enabled = false;
     await root.render();
-    await root.flush();
-    listWorkspaceFiles.mockClear();
-    watchWorkspaceDirectory.mockClear();
-
     await act(async () => {
-      emitSessionSnapshot("session-a");
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await vi.advanceTimersByTimeAsync(12000);
     });
-    await root.flush();
-
-    expect(listWorkspaceFiles).toHaveBeenCalledWith(
-      "session-a",
-      expect.objectContaining({ maxDepth: 1, includeDirectories: true })
-    );
-    expect(watchWorkspaceDirectory).toHaveBeenCalledWith(
-      "session-a",
-      expect.objectContaining({ path: undefined, recursive: false })
-    );
+    expect(probeHomeVersion).not.toHaveBeenCalled();
     await root.unmount();
   });
 });

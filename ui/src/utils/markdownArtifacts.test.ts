@@ -4,7 +4,6 @@ import {
   IncrementalMarkdownArtifactRewriter,
   isAbsoluteOrSpecialMarkdownUrl,
   normalizeMarkdownArtifactRef,
-  collectUnresolvedMarkdownImageHomePaths,
   resolveMarkdownArtifactHref,
   resolveMarkdownMediaExtension,
   resolveMarkdownMediaKind,
@@ -464,19 +463,9 @@ describe("markdownArtifacts", () => {
       )
     ).toContain("content?path=workspace%2Foutput%2Fcat_on_moon.jpg");
 
-    // homePath 身份引用被收集，渲染层 stat 换 previewUrl 后注入清单。
-    expect(
-      collectUnresolvedMarkdownImageHomePaths(
-        "![猫](workspace/output/cat_on_moon.jpg) ![旧](old.png) ![裸](cat.png)",
-        files
-      )
-    ).toEqual(["workspace/output/cat_on_moon.jpg"]);
   });
 
-  it("清单为空时裸文件名不收集、非图片与越界引用维持原样", () => {
-    expect(
-      collectUnresolvedMarkdownImageHomePaths("![猫](./cat.png)", undefined)
-    ).toEqual([]);
+  it("清单为空时裸文件名与越界引用维持原样", () => {
     expect(
       resolveMarkdownArtifactHref("output/report.md", [], undefined, "session-1")
     ).toBe("output/report.md");

@@ -18,14 +18,12 @@ export type WorkspaceFileTree = {
   files: WorkspaceFileEntry[];
   truncated: boolean;
   total: number;
+  /** Home 总版本号：下次探针/带版本拉树的基线（阶段5）。 */
+  homeVersion?: number | null;
 };
 
-export type WorkspaceWatchRegistration = {
-  watchId: string;
-  rootSessionId: string;
-  dirPath: string;
-  recursive: boolean;
-};
+/** 面板开着时的 home_version 探针间隔（5.9：3~5 秒）。 */
+export const HOME_VERSION_PROBE_INTERVAL_MS = 4000;
 
 function absoluteUrl(url?: string | null): string {
   if (!url) {
@@ -68,19 +66,50 @@ export function toChatWorkspaceFile(entry: WorkspaceFileEntry): CHAT.TFile {
 }
 
 export const agentWorkspaceApi = {
-  listFiles: (
+  /**
+   * 拉一层目录树。带 knownVersion 且 Home 未变时后端回 304，
+   * 这里返回 null 表示「不用重渲染」；变了回整层 + 最新 homeVersion。
+   */
+  listFiles: async (
     sessionId: string,
     params: {
       path?: string;
       limit?: number;
       maxDepth?: number;
       includeDirectories?: boolean;
+      knownVersion?: number;
     } = {}
-  ) =>
-    request.get<WorkspaceFileTree>("/api/agent/workspace/files/tree", {
+  ): Promise<WorkspaceFileTree | null> => {
+    const result = (await request.get("/api/agent/workspace/files/tree", {
       params: { sessionId, ...params },
       silent: true,
-    }) as unknown as Promise<WorkspaceFileTree>,
+      validateStatus: (status: number) => status === 200 || status === 304,
+    })) as unknown as WorkspaceFileTree & { status?: number };
+    if (result && typeof result === "object" && result.status === 304) {
+      return null;
+    }
+    return result as WorkspaceFileTree;
+  },
+
+  /**
+   * Home 版本探针：带 knownVersion 未变回 null（HTTP 304），
+   * 变了回最新版本号。版本号汇总主 Agent、子 Agent 与其他会话的
+   * 全部写入，面板靠它感知变化，不订阅任何 Agent 的流。
+   */
+  probeHomeVersion: async (
+    sessionId: string,
+    knownVersion?: number
+  ): Promise<number | null> => {
+    const result = (await request.get("/api/agent/workspace/home-version", {
+      params: { sessionId, knownVersion },
+      silent: true,
+      validateStatus: (status: number) => status === 200 || status === 304,
+    })) as unknown as { homeVersion?: number; status?: number };
+    if (result && typeof result === "object" && result.status === 304) {
+      return null;
+    }
+    return typeof result?.homeVersion === "number" ? result.homeVersion : null;
+  },
 
   /** path 为 homePath 精确身份，不做后缀/剥目录猜测。 */
   statFile: (sessionId: string, path: string) =>
@@ -102,19 +131,4 @@ export const agentWorkspaceApi = {
       null,
       { params: { sessionId, cwd }, silent: true }
     ) as unknown as Promise<{ sessionId: string; cwd: string }>,
-
-  watchDirectory: (
-    sessionId: string,
-    params: { path?: string; recursive?: boolean } = {}
-  ) =>
-    request.post<WorkspaceWatchRegistration>(
-      "/api/agent/workspace/watch",
-      { sessionId, ...params },
-      { silent: true }
-    ) as unknown as Promise<WorkspaceWatchRegistration>,
-
-  unwatchDirectory: (watchId: string) =>
-    request.delete(`/api/agent/workspace/watch/${encodeURIComponent(watchId)}`, {
-      silent: true,
-    }) as unknown as Promise<void>,
 };

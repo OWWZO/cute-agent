@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   agentWorkspaceApi,
+  HOME_VERSION_PROBE_INTERVAL_MS,
   toChatWorkspaceFile,
   type WorkspaceFileEntry,
 } from "@/services/agentWorkspace";
@@ -10,12 +11,9 @@ import {
   type WorkspaceFileItem,
   type WorkspaceTreeNode,
 } from "./workspaceFiles";
-import { useWorkspaceFileTreeWatchers } from "./useWorkspaceFileTreeWatchers";
 
 const DIRECTORY_LAYER_LIMIT = 500;
-const WATCH_REFRESH_DEBOUNCE_MS = 300;
-const WATCH_REFRESH_CONCURRENCY = 2;
-const WATCH_REFRESH_FALLBACK_THRESHOLD = 50;
+const REFRESH_CONCURRENCY = 2;
 
 export type WorkspaceDirectoryViewState = {
   status: "loading" | "loaded" | "error";
@@ -29,7 +27,8 @@ type DirectoryLayer = WorkspaceDirectoryViewState & {
   entries: WorkspaceFileEntry[];
 };
 
-type RefreshMode = "initial" | "manual" | "watch";
+type RefreshMode = "initial" | "manual" | "probe";
+type LoadResult = "loaded" | "not-modified" | "error" | "skipped";
 
 function normalizeDirectoryPath(path?: string | null): string {
   return normalizeRelativePath(path);
@@ -135,13 +134,12 @@ export function useWorkspaceDirectoryBrowser(params: {
   const enabledRef = useRef(enabled);
   const epochRef = useRef(0);
   const requestTokenRef = useRef(0);
-  const refreshBatchVersionRef = useRef(0);
   const requestTokensRef = useRef(new Map<string, number>());
   const layersRef = useRef(new Map<string, DirectoryLayer>());
-  const inflightRef = useRef(new Map<string, Promise<void>>());
+  const inflightRef = useRef(new Map<string, Promise<LoadResult>>());
   const expandedPathsRef = useRef(new Set<string>());
-  const pendingWatchPathsRef = useRef(new Set<string>());
-  const refreshTimerRef = useRef<number | undefined>(undefined);
+  /** 探针基线：根层最近一次拉取时的 home_version（阶段5）。 */
+  const knownVersionRef = useRef<number | null>(null);
   const dirtyRef = useRef(false);
   const [layers, setLayers] = useState(new Map<string, DirectoryLayer>());
   const [expandedPaths, setExpandedPathsState] = useState<Set<string>>(
@@ -191,15 +189,20 @@ export function useWorkspaceDirectoryBrowser(params: {
   }, [setExpandedPaths]);
 
   const loadDirectory = useCallback(
-    (rawPath = "", force = false, mode: RefreshMode = "initial"): Promise<void> => {
+    (
+      rawPath = "",
+      force = false,
+      mode: RefreshMode = "initial",
+      knownVersion?: number
+    ): Promise<LoadResult> => {
       const currentSessionId = sessionIdRef.current;
       if (!currentSessionId) {
-        return Promise.resolve();
+        return Promise.resolve("skipped");
       }
       const path = normalizeDirectoryPath(rawPath);
       const existing = layersRef.current.get(path);
       if (!force && existing?.status === "loaded") {
-        return Promise.resolve();
+        return Promise.resolve("skipped");
       }
       if (!force) {
         const pending = inflightRef.current.get(path);
@@ -215,14 +218,16 @@ export function useWorkspaceDirectoryBrowser(params: {
       const previousTruncated = existing?.truncated ?? false;
       const previousTotal = existing?.total ?? 0;
 
-      updateLayer({
-        path,
-        status: "loading",
-        entries: previousEntries,
-        truncated: previousTruncated,
-        total: previousTotal,
-        error: null,
-      });
+      if (knownVersion === undefined) {
+        updateLayer({
+          path,
+          status: "loading",
+          entries: previousEntries,
+          truncated: previousTruncated,
+          total: previousTotal,
+          error: null,
+        });
+      }
 
       const request = agentWorkspaceApi
         .listFiles(currentSessionId, {
@@ -230,14 +235,24 @@ export function useWorkspaceDirectoryBrowser(params: {
           maxDepth: 1,
           includeDirectories: true,
           limit: DIRECTORY_LAYER_LIMIT,
+          knownVersion,
         })
-        .then((tree) => {
+        .then((tree): LoadResult => {
           if (
             sessionIdRef.current !== currentSessionId ||
             epochRef.current !== requestEpoch ||
             requestTokensRef.current.get(path) !== requestToken
           ) {
-            return;
+            return "skipped";
+          }
+          if (tree === null) {
+            // 304：Home 未变，保留现有层不重渲染。
+            return "not-modified";
+          }
+          if (!path && typeof tree.homeVersion === "number") {
+            // 只有根层拉取推进探针基线：展开层拉取若推进，
+            // 会掩盖根层尚未感知的变化。
+            knownVersionRef.current = tree.homeVersion;
           }
           const entries = Array.isArray(tree?.files) ? tree.files : [];
           updateLayer({
@@ -248,29 +263,32 @@ export function useWorkspaceDirectoryBrowser(params: {
             total: Number.isFinite(tree?.total) ? tree.total : entries.length,
             error: null,
           });
+          return "loaded";
         })
-        .catch((cause) => {
+        .catch((cause): LoadResult => {
           if (
             sessionIdRef.current !== currentSessionId ||
             epochRef.current !== requestEpoch ||
             requestTokensRef.current.get(path) !== requestToken
           ) {
-            return;
+            return "skipped";
           }
-          if (mode === "watch" && path) {
+          if (mode === "probe" && path) {
+            // 探针刷新时目录已不存在（被删/改名）：剪掉该层并刷新父层。
             pruneLayerAndDescendants(path);
             const parent = parentDirectory(path);
-            void loadDirectory(parent, true, "watch");
-            return;
+            void loadDirectory(parent, true, "probe");
+            return "error";
           }
           updateLayer({
             path,
             status: "error",
-            entries: mode === "watch" ? [] : previousEntries,
-            truncated: mode === "watch" ? false : previousTruncated,
-            total: mode === "watch" ? 0 : previousTotal,
+            entries: mode === "probe" ? [] : previousEntries,
+            truncated: mode === "probe" ? false : previousTruncated,
+            total: mode === "probe" ? 0 : previousTotal,
             error: errorMessage(cause, "目录加载失败"),
           });
+          return "error";
         })
         .finally(() => {
           if (inflightRef.current.get(path) === request) {
@@ -290,63 +308,99 @@ export function useWorkspaceDirectoryBrowser(params: {
   );
 
   const refreshDirectory = useCallback(
-    (path = "") => loadDirectory(path, true, "manual"),
+    (path = "") =>
+      loadDirectory(
+        path,
+        true,
+        "manual",
+        // 手动刷新根层带已知版本：未变 304 不重拉树。
+        !normalizeDirectoryPath(path) && knownVersionRef.current !== null
+          ? knownVersionRef.current
+          : undefined
+      ),
     [loadDirectory]
   );
 
-  const refreshLoadedDirectories = useCallback(async () => {
-    if (!enabledRef.current) {
-      dirtyRef.current = true;
-      return;
-    }
-    const paths = [
-      "",
-      ...expandedPathsRef.current,
-    ];
-    const unique = [...new Set(paths.map(normalizeDirectoryPath))];
-    await runWithConcurrency(unique, WATCH_REFRESH_CONCURRENCY, (path) =>
-      loadDirectory(path, true, "manual")
-    );
-  }, [loadDirectory]);
-
-  const flushWatchRefresh = useCallback(() => {
-    const pending = [...pendingWatchPathsRef.current];
-    pendingWatchPathsRef.current.clear();
-    if (!enabledRef.current) {
-      dirtyRef.current = true;
-      return;
-    }
-    const paths =
-      pending.length > WATCH_REFRESH_FALLBACK_THRESHOLD
-        ? ["", ...expandedPathsRef.current]
-        : pending;
-    const unique = [...new Set(paths.map(normalizeDirectoryPath))];
-    if (!unique.length) {
-      return;
-    }
-    refreshBatchVersionRef.current += 1;
-    void runWithConcurrency(unique, WATCH_REFRESH_CONCURRENCY, (path) =>
-      loadDirectory(path, true, "watch")
-    );
-  }, [loadDirectory]);
-
-  const scheduleWatchRefresh = useCallback(
-    (dirPath: string) => {
+  /**
+   * 拉取式刷新（阶段5）：根层带 knownVersion 拉树，未变 304 直接
+   * 返回不重拉任何层；变了才重拉根层 + 已展开层。手动刷新、
+   * 打开面板、切会话都走这里。探针发现变化后传 checkVersion=false
+   * 强制拉最新（探针已经确认变了，再带版本只会多一次往返）。
+   */
+  const refreshLoadedDirectories = useCallback(
+    async (checkVersion = true) => {
       if (!enabledRef.current) {
         dirtyRef.current = true;
         return;
       }
-      pendingWatchPathsRef.current.add(normalizeDirectoryPath(dirPath));
-      if (refreshTimerRef.current !== undefined) {
-        window.clearTimeout(refreshTimerRef.current);
+      const knownVersion =
+        checkVersion && knownVersionRef.current !== null
+          ? knownVersionRef.current
+          : undefined;
+      const rootResult = await loadDirectory(
+        "",
+        true,
+        checkVersion ? "manual" : "probe",
+        knownVersion
+      );
+      if (rootResult === "not-modified") {
+        return;
       }
-      refreshTimerRef.current = window.setTimeout(() => {
-        refreshTimerRef.current = undefined;
-        flushWatchRefresh();
-      }, WATCH_REFRESH_DEBOUNCE_MS);
+      const expanded = [...expandedPathsRef.current].map(
+        normalizeDirectoryPath
+      );
+      await runWithConcurrency(
+        [...new Set(expanded)],
+        REFRESH_CONCURRENCY,
+        async (path) => {
+          await loadDirectory(path, true, checkVersion ? "manual" : "probe");
+        }
+      );
     },
-    [flushWatchRefresh]
+    [loadDirectory]
   );
+
+  /**
+   * 版本探针：面板开着时每 4 秒问一次 home_version 变没变。
+   * 子 Agent/其他会话改文件都汇总进同一版本号，不靠任何 Agent
+   * 的流；关面板（enabled=false）或页面隐藏（空闲）停探针。
+   */
+  useEffect(() => {
+    if (!enabled || !sessionId) {
+      return;
+    }
+    let cancelled = false;
+    const tick = async () => {
+      if (cancelled || document.hidden) {
+        return;
+      }
+      const known = knownVersionRef.current;
+      let version: number | null;
+      try {
+        version = await agentWorkspaceApi.probeHomeVersion(
+          sessionId,
+          known ?? undefined
+        );
+      } catch {
+        return;
+      }
+      if (cancelled || version === null) {
+        return;
+      }
+      if (known !== null && version === known) {
+        return;
+      }
+      // 变了（或尚无基线）：重拉已加载层，根层响应推进基线。
+      await refreshLoadedDirectories(false);
+    };
+    const timer = window.setInterval(() => {
+      void tick();
+    }, HOME_VERSION_PROBE_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [enabled, refreshLoadedDirectories, sessionId]);
 
   const toggleDirectory = useCallback(
     (rawPath: string, expanded: boolean) => {
@@ -400,21 +454,6 @@ export function useWorkspaceDirectoryBrowser(params: {
     [ensureDirectory, setExpandedPaths]
   );
 
-  const watchedDirectoryPaths = useMemo(
-    () => new Set(["", ...expandedPaths]),
-    [expandedPaths]
-  );
-
-  useWorkspaceFileTreeWatchers({
-    sessionId,
-    watchedDirectoryPaths,
-    enabled,
-    onDirectoryChange: scheduleWatchRefresh,
-    onResync: () => {
-      void refreshLoadedDirectories();
-    },
-  });
-
   useEffect(() => {
     const sessionChanged = sessionIdRef.current !== sessionId;
     sessionIdRef.current = sessionId;
@@ -425,13 +464,9 @@ export function useWorkspaceDirectoryBrowser(params: {
     requestTokensRef.current.clear();
     layersRef.current = new Map();
     inflightRef.current.clear();
-    pendingWatchPathsRef.current.clear();
     expandedPathsRef.current = new Set();
+    knownVersionRef.current = null;
     dirtyRef.current = false;
-    if (refreshTimerRef.current !== undefined) {
-      window.clearTimeout(refreshTimerRef.current);
-      refreshTimerRef.current = undefined;
-    }
     setLayers(new Map());
     setExpandedPathsState(new Set());
   }, [sessionId]);
@@ -451,15 +486,6 @@ export function useWorkspaceDirectoryBrowser(params: {
       void refreshLoadedDirectories();
     }
   }, [enabled, ensureDirectory, refreshLoadedDirectories, sessionId]);
-
-  useEffect(() => {
-    return () => {
-      if (refreshTimerRef.current !== undefined) {
-        window.clearTimeout(refreshTimerRef.current);
-        refreshTimerRef.current = undefined;
-      }
-    };
-  }, []);
 
   const nodes = useMemo(() => buildDirectoryNodes(layers), [layers]);
   const directoryStates = useMemo(() => {

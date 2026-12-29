@@ -314,50 +314,6 @@ function resolveMarkdownArtifactHrefWithLookup(
   return raw;
 }
 
-/**
- * 收集正文里未命中产物清单、且本身是 homePath 身份的图片/音视频引用。
- *
- * 渲染层拿这些 homePath 逐个 stat（后端返回 previewUrl）再注入清单，
- * 跨会话文件与清单滞后的新图都能展示；裸文件名 / cwd 相对引用不是
- * 身份，不收集、不猜目录。
- */
-export function collectUnresolvedMarkdownImageHomePaths(
-  content?: string | null,
-  files?: CHAT.TFile[] | null
-): string[] {
-  const source = content ?? "";
-  if (!source.includes("](")) {
-    return [];
-  }
-  const lookup = buildArtifactFileLookup(files);
-  const found: string[] = [];
-  const seen = new Set<string>();
-  const pattern = /!?\[[^\]]*]\(([^)\s]+)\)/g;
-  for (const match of source.matchAll(pattern)) {
-    const href = match[1] || "";
-    if (isAbsoluteOrSpecialMarkdownUrl(href)) {
-      continue;
-    }
-    const homePath = normalizeMarkdownArtifactRef(href);
-    if (!homePath.includes("/") || seen.has(homePath)) {
-      continue;
-    }
-    if (resolveMarkdownMediaKind(homePath) === "other") {
-      continue;
-    }
-    const lowered = homePath.toLowerCase();
-    if (lookup.get(lowered) || lookup.get(basenameOf(homePath).toLowerCase())) {
-      continue;
-    }
-    seen.add(homePath);
-    found.push(homePath);
-    if (found.length >= 12) {
-      break;
-    }
-  }
-  return found;
-}
-
 const CODE_FENCE_SEGMENT_PATTERN = /(```[\s\S]*?```)/g;
 // ![alt](path) 与 [text](path)，排除已是协议/锚点的目标
 const MARKDOWN_LINK_OR_IMAGE_PATTERN =
