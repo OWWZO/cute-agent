@@ -58,6 +58,18 @@ final class WorkspaceReadFreshness {
         return null;
     }
 
+    /**
+     * Home 路径先读后写判定：只查「读过且非 partial」，新鲜度交给
+     * ifMatch CAS（write 冲突报错重读、edit 冲突 Python 重应用），
+     * 不再用 mtime 在 Java 侧预判 stale——预判与落盘之间有竞态窗口。
+     * 返回已读状态（取 fileVersion 作 ifMatch），未读返回 null。
+     */
+    static WorkspaceFileReadState readStateForWrite(AgentContext context, String absolutePath) {
+        WorkspaceFileReadState lastRead = context == null
+                ? null : context.findLatestWorkspaceFileReadState(absolutePath);
+        return lastRead == null || lastRead.isPartialView() ? null : lastRead;
+    }
+
     static boolean isStrictFullRead(WorkspaceFileReadState state) {
         if (state == null || state.isPartialView()) {
             return false;
@@ -68,6 +80,11 @@ final class WorkspaceReadFreshness {
 
     static void updateAfterWrite(AgentContext context, String absolutePath, String content,
                                  long mtimeMs, long sizeBytes, String sourceTool) {
+        updateAfterWrite(context, absolutePath, content, mtimeMs, sizeBytes, sourceTool, null);
+    }
+
+    static void updateAfterWrite(AgentContext context, String absolutePath, String content,
+                                 long mtimeMs, long sizeBytes, String sourceTool, Long fileVersion) {
         if (context == null) {
             return;
         }
@@ -78,6 +95,7 @@ final class WorkspaceReadFreshness {
                 .mtimeMs((long) Math.floor(mtimeMs))
                 .sizeBytes(sizeBytes)
                 .revisionId(revisionId(mtimeMs, sizeBytes))
+                .fileVersion(fileVersion)
                 .contentHash(WorkspaceReadStateStore.sha256Hex(content))
                 .partialView(false)
                 .truncatedByTokenCap(false)

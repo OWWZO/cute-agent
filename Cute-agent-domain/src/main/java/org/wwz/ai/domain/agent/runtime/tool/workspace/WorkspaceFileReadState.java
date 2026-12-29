@@ -30,6 +30,9 @@ public class WorkspaceFileReadState {
     /** mtime:<millis>:size:<bytes>。 */
     String revisionId;
 
+    /** Home 文件 version（home_file 写入 seq）；本地路径读取为 null。write/edit 的 ifMatch 基线。 */
+    Long fileVersion;
+
     /** 文件全文（或读取范围 normalized LF 文本）SHA-256。 */
     String contentHash;
 

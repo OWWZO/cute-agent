@@ -3,6 +3,7 @@ package org.wwz.ai.domain.agent.runtime.tool.workspace;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.wwz.ai.domain.agent.adapter.port.HomeClientException;
 import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
@@ -75,7 +76,7 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
         return workspaceService.isHomeRoot(context.getUserId(), context.getWorkspaceRoot());
     }
 
-    /** read/list 是否走 HomeFileClient：Home 模式 + client 可用。 */
+    /** workspace 工具是否走 HomeFileClient：Home 模式 + client 可用。 */
     protected boolean useHomeClient(AgentContext context) {
         return homeFileClient != null && homeFileClient.isAvailable() && isHomeMode(context);
     }
@@ -150,6 +151,65 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
         Path rel = Path.of(cwd).relativize(Path.of(logical));
         String text = rel.toString().replace('\\', '/');
         return text.isEmpty() ? "." : text;
+    }
+
+
+    /** Home 逻辑路径对应的过渡期物理路径（已读登记 key 与本地登记共用）。 */
+    protected String homeAbsolutePath(String logicalPath, AgentContext context) {
+        String logical = StringUtils.defaultString(logicalPath);
+        if (logical.startsWith("skills/") || "skills".equals(logical)) {
+            return logical;
+        }
+        return workspaceService.resolveHomeRoot(context.getUserId())
+                .resolve(logical).normalize().toString();
+    }
+
+    /** HomeInput 对应的逻辑路径（stat 失败时拼 Agent 可见路径用）。 */
+    protected String homeLogicalPath(HomeInput input, AgentContext context) {
+        if (input.cwd() == null) {
+            return input.path();
+        }
+        if (input.path() == null || input.path().isBlank() || ".".equals(input.path())) {
+            return input.cwd();
+        }
+        if (input.path().startsWith("skills/") || "skills".equals(input.path())) {
+            return input.path();
+        }
+        return Path.of(input.cwd()).resolve(input.path()).normalize()
+                .toString().replace('\\', '/');
+    }
+
+    /** 搜索起点 HomeInput：path 缺省为会话 cwd 本身。 */
+    protected HomeInput homeSearchInput(Map<String, Object> params, AgentContext context) {
+        Object pathValue = params.get("path");
+        String rawPath = pathValue == null ? "" : String.valueOf(pathValue).trim();
+        if (rawPath.isBlank()) {
+            String cwd = WorkspaceService.normalizeCwd(context.getCwd());
+            return new HomeInput("", cwd == null ? WorkspacePaths.DEFAULT_CWD : cwd);
+        }
+        return toHomeInput(rawPath, context);
+    }
+
+    /**
+     * Home 错误 → 工具错误：语义错误码原样透传（OLD_STRING_NOT_FOUND 等
+     * 与本地路径同码），路径非法转 invalid_path，服务不可用转 unavailable。
+     */
+    protected ToolResultPayload homeError(String toolPrefix, HomeClientException e,
+                                          String suggestion) {
+        String code = e.getErrorCode() == null ? toolPrefix + "_execute_failed" : e.getErrorCode();
+        if ("HOME_PATH_INVALID".equals(code)) {
+            return argumentError(toolPrefix + "_invalid_path", e.getMessage(), suggestion);
+        }
+        if ("HOME_UNAVAILABLE".equals(code)) {
+            return argumentError(toolPrefix + "_unavailable",
+                    "Home file service unavailable: " + e.getMessage(),
+                    "Retry later; file tools need the cute-tool Home service.");
+        }
+        if ("HOME_READONLY".equals(code)) {
+            return argumentError(toolPrefix + "_readonly", e.getMessage(),
+                    "System skills are read-only; write under workspace/ or your own skills/ instead.");
+        }
+        return argumentError(code, e.getMessage(), suggestion);
     }
 
     protected Path requireAllowedPath(Map<String, Object> params, AgentContext context) {

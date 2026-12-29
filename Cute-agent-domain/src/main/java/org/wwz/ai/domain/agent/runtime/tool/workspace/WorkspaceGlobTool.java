@@ -1,6 +1,9 @@
 package org.wwz.ai.domain.agent.runtime.tool.workspace;
 
+import org.wwz.ai.domain.agent.adapter.port.HomeClientException;
+import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemas;
@@ -86,6 +89,9 @@ public class WorkspaceGlobTool extends AbstractWorkspacePathTool {
                 return argumentError("glob_invalid_pattern", "Glob pattern must not be empty",
                         "Pass a glob pattern such as \"**/*.ts\".");
             }
+            if (useHomeClient(context)) {
+                return executeHomeGlob(params, pattern, context);
+            }
             long startedAt = System.currentTimeMillis();
             Path searchRoot = resolveSearchPath(params, context);
             if (!Files.isDirectory(searchRoot)) {
@@ -119,5 +125,32 @@ public class WorkspaceGlobTool extends AbstractWorkspacePathTool {
             return argumentError("glob_execute_failed", "workspace_glob execute failed: " + e.getMessage(),
                     "Check the input parameters and retry.");
         }
+    }
+
+    /**
+     * Home API glob（阶段2子段B）：手写 glob 翻译、遍历、排序截断在
+     * Python；Java 只换算搜索起点与结果路径（Home 逻辑 → cwd 基准）。
+     */
+    private ToolResultPayload executeHomeGlob(Map<String, Object> params, String pattern,
+                                              AgentContext context) {
+        HomeInput input = homeSearchInput(params, context);
+        HomeFileClient.HomeGlob result;
+        try {
+            result = homeFileClient.glob(context.getUserId(), pattern,
+                    input.path(), input.cwd(), MAX_GLOB_RESULTS);
+        } catch (HomeClientException e) {
+            return homeError("glob", e,
+                    "Use a workspace-relative directory in `path`; put wildcard patterns in `pattern`.");
+        }
+        List<String> filenames = new ArrayList<>();
+        for (String logical : result.filenames()) {
+            filenames.add(logicalToAgentPath(logical, context));
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("durationMs", Math.max(0, result.durationMs()));
+        data.put("numFiles", filenames.size());
+        data.put("filenames", filenames);
+        data.put("truncated", result.truncated());
+        return okResult(data);
     }
 }

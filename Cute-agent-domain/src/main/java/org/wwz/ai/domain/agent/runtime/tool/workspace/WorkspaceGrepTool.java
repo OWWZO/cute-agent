@@ -1,5 +1,7 @@
 package org.wwz.ai.domain.agent.runtime.tool.workspace;
 
+import org.wwz.ai.domain.agent.adapter.port.HomeClientException;
+import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolCancellationPolicy;
@@ -96,12 +98,12 @@ public class WorkspaceGrepTool extends AbstractWorkspacePathTool {
     public Object execute(Object input, AgentContext context) {
         try {
             Map<String, Object> params = requireInputMap(input);
-            String pattern = params.get("pattern") == null ? "" : String.valueOf(params.get("pattern")).trim();
+            String pattern = params.get("pattern") == null ? "" : String.valueOf(params.get("pattern"));
             if (pattern.isEmpty()) {
                 return argumentError("grep_invalid_pattern", "Grep pattern must not be empty",
                         "Pass a regular expression in pattern.");
             }
-            Path searchPath = resolveSearchPath(params, context);
+            Path searchPath = useHomeClient(context) ? null : resolveSearchPath(params, context);
             Integer contextValue = readOptionalInteger(params, "context");
             Integer minusC = readOptionalInteger(params, "-C");
             Integer contextLines = contextValue != null ? contextValue : minusC;
@@ -132,6 +134,11 @@ public class WorkspaceGrepTool extends AbstractWorkspacePathTool {
             String glob = params.get("glob") == null ? null : String.valueOf(params.get("glob"));
             String type = params.get("type") == null ? null : String.valueOf(params.get("type")).trim();
 
+            if (useHomeClient(context)) {
+                return executeHomeGrep(params, context, pattern, glob, outputMode,
+                        minusB, minusA, contextLines, showLineNumbers, onlyMatching,
+                        ignoreCase, type, headLimit, offset, multiline);
+            }
             WorkspaceTextSearchEngine.Request request = new WorkspaceTextSearchEngine.Request(
                     searchPath, pattern, glob, outputMode, minusB, minusA, contextLines,
                     showLineNumbers, onlyMatching, ignoreCase, type, headLimit, offset, multiline);
@@ -218,5 +225,77 @@ public class WorkspaceGrepTool extends AbstractWorkspacePathTool {
             return "Retry the search if you still need the result.";
         }
         return "Retry with a narrower path or pattern.";
+    }
+
+    /**
+     * Home API grep（阶段2子段B）：ripgrep/fallback 双引擎在 Python；
+     * pattern 原样传（不 trim）。content/count 按 entries 重组为
+     * cwd 基准可见路径，不透传 Python 的 Home 逻辑路径文本。
+     */
+    private ToolResultPayload executeHomeGrep(Map<String, Object> params, AgentContext context,
+                                              String pattern, String glob, String outputMode,
+                                              Integer minusB, Integer minusA, Integer contextLines,
+                                              boolean showLineNumbers, boolean onlyMatching,
+                                              boolean ignoreCase, String type, Integer headLimit,
+                                              Integer offset, boolean multiline) {
+        HomeInput input = homeSearchInput(params, context);
+        HomeFileClient.HomeGrep result;
+        try {
+            result = homeFileClient.grep(context.getUserId(), pattern, input.path(), input.cwd(),
+                    new HomeFileClient.GrepOptions(glob, outputMode, minusB, minusA, contextLines,
+                            showLineNumbers, onlyMatching, ignoreCase, type, headLimit, offset,
+                            multiline, 30_000));
+        } catch (HomeClientException e) {
+            return homeError("grep", e, suggestionFor(e.getErrorCode()));
+        }
+        List<String> filenames = new ArrayList<>();
+        for (String logical : result.filenames()) {
+            filenames.add(logicalToAgentPath(logical, context));
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("mode", result.mode());
+        data.put("durationMs", Math.max(0, result.durationMs()));
+        data.put("numFiles", filenames.size());
+        data.put("filenames", "files_with_matches".equals(result.mode()) ? filenames : List.of());
+        if ("content".equals(result.mode())) {
+            StringBuilder content = new StringBuilder();
+            for (HomeFileClient.GrepEntry entry : result.entries()) {
+                String entryPath = logicalToAgentPath(entry.path(), context);
+                if (content.length() > 0) {
+                    content.append('\n');
+                }
+                if (showLineNumbers && entry.lineNumber() != null) {
+                    content.append(entryPath).append(':').append(entry.lineNumber())
+                            .append(':').append(entry.text() == null ? "" : entry.text());
+                } else {
+                    content.append(entryPath).append(':')
+                            .append(entry.text() == null ? "" : entry.text());
+                }
+            }
+            data.put("content", content.toString());
+            data.put("numLines", result.entries().size());
+            data.put("numMatches", result.numMatches());
+        } else if ("count".equals(result.mode())) {
+            StringBuilder content = new StringBuilder();
+            for (HomeFileClient.GrepEntry entry : result.entries()) {
+                if (content.length() > 0) {
+                    content.append('\n');
+                }
+                content.append(logicalToAgentPath(entry.path(), context)).append(':')
+                        .append(entry.count() == null ? 0 : entry.count());
+            }
+            data.put("content", content.toString());
+            data.put("numMatches", result.numMatches());
+        } else {
+            data.put("numMatches", result.numMatches());
+        }
+        data.put("truncated", result.truncated());
+        if (result.appliedLimit() != null) {
+            data.put("appliedLimit", result.appliedLimit());
+        }
+        if (result.appliedOffset() != null) {
+            data.put("appliedOffset", result.appliedOffset());
+        }
+        return okResult(data);
     }
 }

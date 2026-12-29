@@ -74,6 +74,7 @@ public class WorkspaceReadStateStore {
                         .mtimeMs(pe.mtimeMs)
                         .sizeBytes(pe.sizeBytes)
                         .revisionId(pe.revisionId)
+                        .fileVersion(pe.fileVersion)
                         .contentHash(pe.contentHash)
                         .partialView(pe.partialView)
                         .truncatedByTokenCap(pe.truncatedByTokenCap)
@@ -146,6 +147,7 @@ public class WorkspaceReadStateStore {
                 persisted.mtimeMs = state.getMtimeMs();
                 persisted.sizeBytes = state.getSizeBytes();
                 persisted.revisionId = state.getRevisionId();
+                persisted.fileVersion = state.getFileVersion();
                 persisted.contentHash = state.getContentHash();
                 persisted.partialView = state.isPartialView();
                 persisted.truncatedByTokenCap = state.isTruncatedByTokenCap();
@@ -203,6 +205,7 @@ public class WorkspaceReadStateStore {
         public long mtimeMs;
         public long sizeBytes;
         public String revisionId;
+        public Long fileVersion;
         public String contentHash;
         public boolean partialView;
         public boolean truncatedByTokenCap;

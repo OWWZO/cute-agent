@@ -1,5 +1,7 @@
 package org.wwz.ai.domain.agent.runtime.tool.workspace;
 
+import org.wwz.ai.domain.agent.adapter.port.HomeClientException;
+import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.planmode.PlanArtifactStore;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
@@ -48,6 +50,8 @@ public class WorkspaceWriteTool extends AbstractWorkspacePathTool {
                 "Writes a file to the workspace, overwriting if one exists.\n\n"
                         + "When to use: creating a new file, or fully replacing one you've already read. "
                         + "Overwriting an existing file you haven't read will fail. For partial changes, use workspace_edit instead.\n"
+                        + "If the file changed since you read it, the write fails instead of overwriting "
+                        + "the newer content — re-read, then retry.\n"
                         + "Parent directories are created automatically; existing encoding and line endings are preserved.");
     }
 
@@ -72,6 +76,9 @@ public class WorkspaceWriteTool extends AbstractWorkspacePathTool {
     public Object execute(Object input, AgentContext context) {
         try {
             Map<String, Object> params = requireInputMap(input);
+            if (useHomeClient(context)) {
+                return executeHomeWrite(params, context);
+            }
             Path workspaceRoot = requireWorkspaceRoot(context);
             Path filePath = requireFilePath(params, context, true);
             Object contentValue = params.get("content");
@@ -167,5 +174,96 @@ public class WorkspaceWriteTool extends AbstractWorkspacePathTool {
             return argumentError("write_execute_failed", "workspace_write execute failed: " + e.getMessage(),
                     "Check the input parameters and retry.");
         }
+    }
+
+    /**
+     * Home API 写路径（阶段2子段B）：执行语义（编码/换行/BOM 保持、原子写、
+     * structuredPatch、symlink 拒绝、记账）在 Python；Java 只做协议面：
+     * 先读后写判定、ifMatch 取已读 version、冲突映射 write_file_stale、
+     * 已读登记与产物登记。无 userId/自定义根仍走本地路径（过渡期，
+     * 阶段6删旧链）。
+     */
+    private ToolResultPayload executeHomeWrite(Map<String, Object> params, AgentContext context) {
+        Object pathValue = params.get("file_path");
+        if (pathValue == null || String.valueOf(pathValue).isBlank()) {
+            throw new WorkspaceAccessException(
+                    "path is required (received keys: " + params.keySet() + "; required: [file_path])");
+        }
+        Object contentValue = params.get("content");
+        if (contentValue == null) {
+            return argumentError("write_content_required", "content is required",
+                    "Pass the complete file content as a string.");
+        }
+        String content = String.valueOf(contentValue);
+        HomeInput input = toHomeInput(String.valueOf(pathValue).trim(), context);
+        String ownerId = context.getUserId();
+        HomeFileClient.HomeStat stat;
+        try {
+            stat = homeFileClient.stat(ownerId, input.path(), input.cwd());
+        } catch (HomeClientException e) {
+            return homeError("write", e,
+                    "Use a concrete file path inside the workspace, or skills/<name>/...");
+        }
+        String logical = stat.path();
+        String agentPath = logicalToAgentPath(logical, context);
+        if (stat.isDir()) {
+            return argumentError("write_path_is_directory",
+                    "Cannot write file content to a directory: " + agentPath,
+                    "Pass a file path, not a directory.");
+        }
+        String absolutePath = homeAbsolutePath(logical, context);
+        Long ifMatch;
+        if (!stat.exists()) {
+            // 期望不存在：期间被别人创建则冲突报错，不静默覆盖。
+            ifMatch = 0L;
+        } else {
+            WorkspaceFileReadState lastRead =
+                    WorkspaceReadFreshness.readStateForWrite(context, absolutePath);
+            if (lastRead == null) {
+                return argumentError("write_file_not_read",
+                        WorkspaceReadFreshness.NOT_READ_MESSAGE,
+                        "Call workspace_read on this file, then retry the write.");
+            }
+            // 已读 version 作 CAS 基线；读时未索引（version 为 null）退回
+            // 当前 version + Python 写前快照复核，仍不静默覆盖竞态写入。
+            ifMatch = lastRead.getFileVersion() != null
+                    ? lastRead.getFileVersion() : stat.version();
+        }
+        HomeFileClient.HomeWrite result;
+        try {
+            result = homeFileClient.write(ownerId, input.path(), input.cwd(),
+                    new HomeFileClient.WriteOptions(content, ifMatch,
+                            java.util.UUID.randomUUID().toString(), context.getSessionId()));
+        } catch (HomeClientException e) {
+            if (e.isVersionConflict()) {
+                return argumentError("write_file_stale",
+                        "File has been modified since read: " + agentPath
+                                + ". Re-read it, then retry the write.",
+                        "Call workspace_read on this file, then retry the write.");
+            }
+            return homeError("write", e,
+                    "Use a concrete file path inside the workspace, or skills/<name>/...");
+        }
+        long newMtime = result.mtimeMs() == null ? System.currentTimeMillis() : result.mtimeMs();
+        long newSize = result.size() == null ? content.length() : result.size();
+        WorkspaceReadFreshness.updateAfterWrite(context, absolutePath, content,
+                newMtime, newSize, "Write", result.version());
+        if (agentPath != null
+                && agentPath.replace('\\', '/').endsWith(PlanArtifactStore.RELATIVE_PLAN_PATH)
+                && context.getPlanModeState() != null) {
+            context.getPlanModeState().setPlan(content, agentPath);
+        }
+        // 过渡期同机：物理文件在 Home 下，产物登记沿用本地登记；
+        // 分机后文件不在 Java 磁盘，登记失败被忽略（阶段3上传桥接管）。
+        WorkspaceFileRegistration.registerLocalFile(context, logical,
+                Path.of(absolutePath), "写入文件");
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("type", result.type());
+        data.put("filePath", agentPath);
+        data.put("content", result.content());
+        data.put("structuredPatch", result.structuredPatch());
+        data.put("originalFile", result.originalFile());
+        data.put("userModified", Boolean.FALSE);
+        return okResult(data);
     }
 }

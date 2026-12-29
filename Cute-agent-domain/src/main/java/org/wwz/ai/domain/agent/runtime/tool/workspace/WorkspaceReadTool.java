@@ -79,7 +79,9 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
         return withWorkspaceHint(
                 "Reads a file from the session workspace.\n"
                         + "- `file_path` is required; use a workspace-relative path, a workspace-internal absolute path, or skills/... .\n"
-                        + "- Reads up to " + READ_DEFAULT_MAX_LINES + " lines by default; use `offset` and `limit` for long files.\n"
+                        + "- Reads the whole file by default, capped at 256KB and about " + READ_MAX_OUTPUT_TOKENS
+                        + " estimated tokens (larger files return a partial view or an error); "
+                        + "use `offset` and `limit` (lines) for long files.\n"
                         + "- Text results use cat -n format, with line numbers starting at 1.\n"
                         + "- Reads images (PNG, JPG, GIF, WebP) and presents them as image media when the model supports images.\n"
                         + "- Binary files, PDF and video files are rejected explicitly.\n"
@@ -223,6 +225,15 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
                                              String absolutePath, long mtimeMs, long sizeBytes,
                                              Long offset, Long limit, String selectedContent,
                                              int totalLines, int numLines, long bytesRead) {
+        return finishTextRead(context, agentPath, absolutePath, mtimeMs, sizeBytes,
+                offset, limit, selectedContent, totalLines, numLines, bytesRead, null);
+    }
+
+    private ToolResultPayload finishTextRead(AgentContext context, String agentPath,
+                                             String absolutePath, long mtimeMs, long sizeBytes,
+                                             Long offset, Long limit, String selectedContent,
+                                             int totalLines, int numLines, long bytesRead,
+                                             Long fileVersion) {
         long outputStartLine = offset == null ? 1L : offset;
         boolean normalizedEmpty = selectedContent.isEmpty() && numLines == 0
                 && outputStartLine == 1 && totalLines == 0;
@@ -289,6 +300,7 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
                     .mtimeMs((long) Math.floor(mtimeMs))
                     .sizeBytes(sizeBytes)
                     .revisionId(WorkspaceReadFreshness.revisionId(mtimeMs, sizeBytes))
+                    .fileVersion(fileVersion)
                     .contentHash(outputHash)
                     .partialView(truncatedByTokenCap)
                     .truncatedByTokenCap(truncatedByTokenCap)
@@ -385,10 +397,7 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
         }
         long mtimeMs = stat.mtimeMs() == null ? 0L : stat.mtimeMs();
         long sizeBytes = stat.size() == null ? 0L : stat.size();
-        String absolutePath = stat.path() != null && stat.path().startsWith("skills/")
-                ? stat.path()
-                : workspaceService.resolveHomeRoot(ownerId).resolve(
-                        stat.path() == null ? "" : stat.path()).normalize().toString();
+        String absolutePath = homeAbsolutePath(stat.path(), context);
         Long cacheOffset = offset == null ? 1L : offset;
         if (context != null) {
             WorkspaceFileReadState cached = context.getWorkspaceFileReadState(
@@ -428,7 +437,7 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
             List<String> selected = lines.subList((int) start, (int) Math.max(start, end));
             return finishTextRead(context, agentPath, absolutePath, mtimeMs, sizeBytes,
                     offset, limit, String.join("\n", selected),
-                    lines.size(), selected.size(), bytes.length);
+                    lines.size(), selected.size(), bytes.length, stat.version());
         }
         // 大文件行模式：Python 侧切片，只回选中行；编码语义阶段2在 Python 对齐。
         int offsetLine = offset == null || offset <= 1 ? 1
@@ -445,7 +454,7 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
         int totalLines = read.totalLines() == null ? numLines : read.totalLines();
         long bytesRead = read.bytesRead() == null ? 0L : read.bytesRead();
         return finishTextRead(context, agentPath, absolutePath, mtimeMs, sizeBytes,
-                offset, limit, content, totalLines, numLines, bytesRead);
+                offset, limit, content, totalLines, numLines, bytesRead, stat.version());
     }
 
     /** Python Home read 单次 limitBytes 上限（MAX_LIMIT_BYTES）。 */

@@ -132,6 +132,27 @@ public class WorkspaceHomeReadListToolTest {
                 throw new RuntimeException(e);
             }
         }
+        @Override
+        public HomeWrite write(String ownerId, String path, String cwd, WriteOptions options) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public HomeEdit edit(String ownerId, String path, String cwd, EditOptions options) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public HomeGlob glob(String ownerId, String pattern, String path, String cwd,
+                             int maxResults) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public HomeGrep grep(String ownerId, String pattern, String path, String cwd,
+                             GrepOptions options) {
+            throw new UnsupportedOperationException();
+        }
     }
 
     private WorkspaceService newService(Path homeData, WorkspaceRuntimeOptions options) {
