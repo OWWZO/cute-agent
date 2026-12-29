@@ -73,7 +73,7 @@ public class HomeFileTransferApplicationService {
         safeName = safeName.substring(safeName.lastIndexOf('/') + 1);
         String homePath = switch (purpose) {
             case "attachment" -> "workspace/uploads/" + fileId + "-" + safeName;
-            case "skill" -> "";
+            case "skill", "skill-parse" -> "";
             case "avatar" -> "workspace/avatars/" + fileId + "-" + safeName;
             default -> "workspace/uploads/" + fileId + "-" + safeName;
         };
@@ -161,6 +161,11 @@ public class HomeFileTransferApplicationService {
         claims.put("ownerId", ownerId);
         claims.put("homePath", homePath);
         String ticket = HomeTransferTicket.mint(claims, sharedSecret);
+        return baseUrl() + "/v1/home/transfer/preview?ticket=" + ticket;
+    }
+
+    /** 带票据的预览入口直达 Python（票据由 Python 验，Java 不解析）。 */
+    public String previewUrlWithTicket(String ticket) {
         return baseUrl() + "/v1/home/transfer/preview?ticket=" + ticket;
     }
 

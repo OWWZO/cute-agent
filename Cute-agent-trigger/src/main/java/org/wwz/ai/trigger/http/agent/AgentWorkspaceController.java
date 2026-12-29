@@ -51,6 +51,9 @@ public class AgentWorkspaceController {
     @Resource
     private WorkspaceFileApplicationService workspaceFileApplicationService;
 
+    @Resource
+    private org.wwz.ai.application.agent.file.HomeFileTransferApplicationService transferService;
+
     @GetMapping("/files/tree")
     public Response<WorkspaceFileTreeRespVO> tree(
             @RequestParam("sessionId") String sessionId,
@@ -157,10 +160,10 @@ public class AgentWorkspaceController {
     }
 
     /**
-     * 文件真实内容。浏览器 iframe / img 不能带 Authorization 头，因此该端点
-     * 不校验登录态或 token：拿到含 sessionId + homePath 的 URL 即可读取
-     * （公开 URL 窗口期，签名 URL 阶段3/5 收口）。
-     * 路径仍受 Home 根约束，不能穿越到根外。
+     * 签名预览入口（阶段3）：旧 sessionId 公开 URL 已下线。
+     * 前端相对路径补前缀指向这里（homePreviewUrl 唯一前缀契约）：
+     * 带 preview 票据或登录态才放行，302 到 Python 签名 URL 直连读取，
+     * 文件字节不经 Java；无票无登录直接 401。
      */
     @GetMapping("/{sessionId}/content")
     public ResponseEntity<org.springframework.core.io.Resource> content(
@@ -169,8 +172,21 @@ public class AgentWorkspaceController {
             @RequestParam(name = "download", required = false) Boolean download,
             @RequestParam(name = "v", required = false) String version,
             @RequestParam(name = "rev", required = false) String revision,
-            @RequestHeader(name = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch) {
-        return contentInternal(sessionId, path, download, version, revision, ifNoneMatch);
+            @RequestHeader(name = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch,
+            @RequestParam(name = "ticket", required = false) String ticket) {
+        if (StringUtils.hasText(ticket)) {
+            return redirectTo(transferService.previewUrlWithTicket(ticket));
+        }
+        String userId = UserRequestContext.currentUserId();
+        if (!StringUtils.hasText(userId)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        try {
+            workspaceFileApplicationService.stat(userId, sessionId, path);
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+        }
+        return redirectTo(transferService.signedPreviewUrl(userId, path));
     }
 
     public ResponseEntity<org.springframework.core.io.Resource> content(

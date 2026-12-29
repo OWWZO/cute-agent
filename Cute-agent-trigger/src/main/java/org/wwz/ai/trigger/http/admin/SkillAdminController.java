@@ -3,7 +3,6 @@ package org.wwz.ai.trigger.http.admin;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,20 +12,18 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartFile;
 import org.wwz.ai.api.response.Response;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillLoadException;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillPackageService;
-import org.wwz.ai.domain.agent.runtime.tool.skill.SkillPackageParser;
 import org.wwz.ai.types.enums.ResponseCode;
 
 import java.util.List;
 import java.util.Map;
 
 /**
- * 技能管理：zip 预览/上传、粘贴新建、URL 导入。
+ * 技能管理：粘贴新建、URL 导入、删除、重载。zip 预览/上传已改直连
+ * （/api/agent/file/transfer，purpose=skill-parse / skill），字节不经 Java。
  */
 @Slf4j
 @RestController
@@ -44,39 +41,6 @@ public class SkillAdminController {
         return ok(skillPackageService.listInstalled());
     }
 
-    @PostMapping(value = "/parse-package", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public Response<Map<String, Object>> parsePackage(@RequestPart("file") MultipartFile file) {
-        try {
-            return ok(skillPackageService.previewZipAsMap(readPackage(file)));
-        } catch (Exception e) {
-            return fail(e);
-        }
-    }
-
-    @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public Response<Map<String, Object>> upload(
-            @RequestPart("file") MultipartFile file,
-            @RequestParam(value = "replace", defaultValue = "false") boolean replace
-    ) {
-        try {
-            return ok(skillPackageService.installZip(
-                    readPackage(file),
-                    file.getOriginalFilename() == null ? "skill.zip" : file.getOriginalFilename(),
-                    replace));
-        } catch (Exception e) {
-            return fail(e);
-        }
-    }
-
-    private byte[] readPackage(MultipartFile file) throws java.io.IOException {
-        if (file == null || file.isEmpty() || file.getSize() <= 0) {
-            throw new SkillLoadException("技能包不能为空");
-        }
-        if (file.getSize() > SkillPackageParser.MAX_PACKAGE_BYTES) {
-            throw new SkillLoadException("技能包不能超过 32MB");
-        }
-        return file.getBytes();
-    }
 
     @PostMapping("/create")
     public Response<Map<String, Object>> create(@RequestBody CreateSkillBody body) {

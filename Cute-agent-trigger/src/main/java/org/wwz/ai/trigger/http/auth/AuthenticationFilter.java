@@ -57,8 +57,8 @@ public final class AuthenticationFilter extends OncePerRequestFilter {
                 // 端点路径可配置（cute.browser-bsk.path / cute.opencli.bsk-cli-path），
                 // 所以按前缀放行，否则改路径后连接会在到达握手拦截器前被 401。
                 || path.startsWith("/api/agent/browser/bsk-")
-                // 工作区文件内容是公开 URL：浏览器 iframe / img 无法带 Authorization，
-                // 拿到 sessionId + 相对路径即可读取；路径仍由 workspace 根守卫限制。
+                // 工作区签名预览入口：过滤器放行，控制器内要求 preview 票据
+                // 或登录态二选一，无票无登录 401（旧 sessionId 公开 URL 已下线）。
                 || (path.startsWith("/api/agent/workspace/") && path.endsWith("/content"))
                 // 搜索结果的站点图标由 <img> 直接加载，无法携带 Authorization；
                 // 仅按域名拉取公开图标，出站经 OutboundUrlGuard 校验。

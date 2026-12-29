@@ -227,6 +227,10 @@ class HomeTransferService:
             if declared is not None and int(declared) != total:
                 raise HomeSemanticError("HOME_UPLOAD_SIZE_MISMATCH", f"size mismatch: declared {declared}, actual {total}", status_code=422)
             _check_magic(staged, name)
+            if purpose == "skill-parse":
+                result = self.parse_skill_package(owner_id, [staged.read_bytes()])
+                result.update({"fileId": claims.get("fileId"), "purpose": purpose})
+                return result
             if purpose == "skill":
                 return self._install_skill(owner_id, staged, claims)
             logical, target = self._resolve_write(owner_id, str(claims.get("homePath") or ""))
