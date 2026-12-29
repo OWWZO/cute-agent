@@ -92,7 +92,9 @@ public final class CodeModeJsBindings {
                 "readCsv", guarded(bindings, failures, "workspace", workspaceCapability::readCsv),
                 "writeText", guarded(bindings, failures, "workspace", workspaceCapability::writeText),
                 "writeBytes", guarded(bindings, failures, "workspace", workspaceCapability::writeBytes),
-                "writeCsv", guarded(bindings, failures, "workspace", workspaceCapability::writeCsv))));
+                "writeCsv", guarded(bindings, failures, "workspace", workspaceCapability::writeCsv),
+                "readMany", guarded(bindings, failures, "workspace", workspaceCapability::readMany),
+                "writeMany", guarded(bindings, failures, "workspace", workspaceCapability::writeMany))));
         contextObject.put("input", GraalJsValueConverter.toJsObject(
                 inputs == null ? Map.of() : inputs));
 

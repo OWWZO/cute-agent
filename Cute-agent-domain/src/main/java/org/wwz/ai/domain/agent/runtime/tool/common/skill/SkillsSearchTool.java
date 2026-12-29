@@ -107,6 +107,35 @@ public class SkillsSearchTool implements BaseTool {
                 row.put("score", hit.score());
                 items.add(row);
             }
+            // 用户 Home 技能合并（5.8）：Java 经 API 读元数据，Home 优先同名去重。
+            try {
+                if (context != null && context.homeFileClient() != null
+                        && context.homeFileClient().isAvailable()
+                        && context.getUserId() != null && !context.getUserId().isBlank()) {
+                    java.util.Set<String> seen = new java.util.HashSet<>();
+                    items.forEach(i -> seen.add(String.valueOf(i.get("name"))));
+                    String q = text == null ? "" : text.toLowerCase();
+                    for (Map<String, Object> skill
+                            : context.homeFileClient().listSkills(context.getUserId())) {
+                        String name = String.valueOf(skill.getOrDefault("name", ""));
+                        if (name.isBlank() || seen.contains(name)
+                                || disabledNames(context).contains(name)) continue;
+                        String desc = String.valueOf(skill.getOrDefault("description", ""));
+                        if (!q.isBlank() && !name.toLowerCase().contains(q)
+                                && !desc.toLowerCase().contains(q)) continue;
+                        Map<String, Object> row = new LinkedHashMap<>();
+                        row.put("id", name); row.put("name", name);
+                        row.put("description", SkillPromptIndexBuilder.truncate(
+                                desc, SkillPromptIndexBuilder.SEARCH_DESCRIPTION_CHARS));
+                        row.put("category", skill.getOrDefault("category", "general"));
+                        row.put("tags", List.of("home"));
+                        row.put("score", 1.0);
+                        items.add(row);
+                    }
+                }
+            } catch (RuntimeException e) {
+                log.warn("home skills search merge failed", e);
+            }
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("tool", NAME);
             data.put("ok", Boolean.TRUE);

@@ -272,6 +272,7 @@ public class CuteRuntimeAutoConfiguration {
                                                                    ObjectProvider<PlanArtifactStore> planArtifactStoreProvider,
                                                                    ObjectProvider<org.wwz.ai.domain.agent.adapter.port.HomeFileClient> homeFileClientProvider,
                                                                    ObjectProvider<org.wwz.ai.domain.agent.adapter.port.SessionStatePort> sessionStatePortProvider,
+                                                                   ObjectProvider<org.wwz.ai.domain.agent.adapter.port.FileRecordPort> fileRecordPortProvider,
                                                                    @Qualifier("backgroundTaskWakePort") BackgroundTaskWakePort backgroundTaskWakePort,
                                                                    @Qualifier("backgroundTaskUiSettlementPort")
                                                                    BackgroundTaskUiSettlementPort backgroundTaskUiSettlementPort,
@@ -328,6 +329,7 @@ public class CuteRuntimeAutoConfiguration {
                 .planArtifactStore(planArtifactStoreProvider.getIfAvailable())
                 .homeFileClient(homeFileClientProvider.getIfAvailable())
                 .sessionStatePort(sessionStatePortProvider.getIfAvailable())
+                .fileRecordPort(fileRecordPortProvider.getIfAvailable())
                 .backgroundTaskWakePort(backgroundTaskWakePort)
                 .backgroundTaskUiSettlementPort(backgroundTaskUiSettlementPort)
                 .ltmFlushMinTurns(ltmPropertiesProvider.getIfAvailable() == null

@@ -153,6 +153,17 @@ public interface HomeFileClient {
         throw new UnsupportedOperationException("readSkill not implemented");
     }
 
+    /** staging 孤儿清理（pending 对账配套）。 */
+    default Map<String, Object> cleanupStaging(String ownerId) {
+        throw new UnsupportedOperationException("cleanupStaging not implemented");
+    }
+
+    /** CSV 解析在 Python，只回 rows（CodeMode 5.10）。 */
+    default Map<String, Object> parseCsv(String ownerId, String homePath, String cwd,
+                                         String delimiter, int maxRows, int maxColumns) {
+        throw new UnsupportedOperationException("parseCsv not implemented");
+    }
+
     /** Skill 包解析预览（直传 Python 解析，不落 Home）。 */
     default Map<String, Object> parseSkillPackage(String ownerId, byte[] content) {
         throw new UnsupportedOperationException("parseSkillPackage not implemented");

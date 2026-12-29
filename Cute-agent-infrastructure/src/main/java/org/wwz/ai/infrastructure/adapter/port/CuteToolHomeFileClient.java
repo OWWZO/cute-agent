@@ -309,6 +309,26 @@ public class CuteToolHomeFileClient implements HomeFileClient {
     }
 
     @Override
+    public Map<String, Object> cleanupStaging(String ownerId) {
+        JSONObject body = new JSONObject();
+        body.put("ownerId", ownerId);
+        return plainMap(post("/v1/home/transfer/cleanup-staging", body));
+    }
+
+    @Override
+    public Map<String, Object> parseCsv(String ownerId, String homePath, String cwd,
+                                        String delimiter, int maxRows, int maxColumns) {
+        JSONObject body = new JSONObject();
+        body.put("ownerId", ownerId);
+        body.put("homePath", homePath);
+        putIfPresent(body, "cwd", cwd);
+        putIfPresent(body, "delimiter", delimiter);
+        body.put("maxRows", maxRows);
+        body.put("maxColumns", maxColumns);
+        return plainMap(post("/v1/home/parse-csv", body));
+    }
+
+    @Override
     public Map<String, Object> parseSkillPackage(String ownerId, byte[] content) {
         return plainMap(postRaw("/v1/home/transfer/parse-skill?ownerId=" + enc(ownerId),
                 content == null ? new byte[0] : content));

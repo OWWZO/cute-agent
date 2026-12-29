@@ -202,6 +202,21 @@ public final class WorkspaceFileRegistration {
                             StringUtils.defaultIfBlank(captureId, logical), 
                             agentContext.getSessionId(), hash);
             String baseName = Path.of(logical).getFileName().toString();
+            // 生成物 file_record 直接 ready（5.8）；失败不挡登记结果。
+            try {
+                var port = agentContext.getRuntimeDependencies().getOptionalFileRecordPort();
+                if (port != null) {
+                    port.insert(org.wwz.ai.domain.agent.adapter.port.FileRecordPort.FileRecord.builder()
+                            .id(java.util.UUID.randomUUID().toString())
+                            .ownerId(ownerId).purpose("artifact")
+                            .sessionId(agentContext.getSessionId())
+                            .name(baseName).homePath(logical)
+                            .size((long) bytes.length).hash(hash).status("ready")
+                            .build());
+                }
+            } catch (Exception e) {
+                log.warn("file_record insert failed, homePath={}", logical, e);
+            }
             String previewUrl = "/api/agent/workspace/"
                     + agentContext.fileScopeId() + "/content?path="
                     + java.net.URLEncoder.encode(logical, java.nio.charset.StandardCharsets.UTF_8);

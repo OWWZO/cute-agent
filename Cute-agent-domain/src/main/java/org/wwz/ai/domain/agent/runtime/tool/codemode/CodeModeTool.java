@@ -58,7 +58,7 @@ public class CodeModeTool implements BaseTool {
                 + "支持："
                 + "browser.command({ args, timeoutMs })；"
                 + "host.exec({ tool, args, timeoutMs })，只接受白名单 CLI 的 argv，不接受 shell 字符串；"
-                + "workspace.readText / readBytes / readCsv / writeText / writeBytes / writeCsv，统一接收对象："
+                + "workspace.readText / readBytes / readCsv / writeText / writeBytes / writeCsv / readMany({paths}) / writeMany({files:[{path,content|base64}]})，统一接收对象："
                 + "writeText({ path, content })、writeBytes({ path, base64 })、writeCsv({ path, columns, rows })。"
                 + "不支持在 code_mode 内调用 workspace_read / workspace_glob / workspace_grep / workspace_edit 等 workspace_* 工具；"
                 + "需要它们时直接调用对应工具。"

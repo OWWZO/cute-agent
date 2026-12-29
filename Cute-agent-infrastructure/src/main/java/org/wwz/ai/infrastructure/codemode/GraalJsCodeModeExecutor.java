@@ -62,6 +62,13 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
     private final WorkspaceService workspaceService;
     private final ScheduledExecutorService watchdog;
     private final CodeModeHeapGuard heapGuard = CodeModeHeapGuard.shared();
+    // workspaceFile 源码按哈希内存 LRU 缓存（5.10）：stat 哈希未变不重读全文。
+    private final java.util.Map<String, String[]> scriptCache =
+            java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>(16, 0.75f, true) {
+                @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, String[]> e) {
+                    return size() > 32;
+                }
+            });
 
     public GraalJsCodeModeExecutor(CodeModeProperties properties, WorkspaceService workspaceService) {
         this.properties = properties == null ? new CodeModeProperties() : properties;
@@ -119,6 +126,8 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
         Runnable unregisterAbort = null;
         CodeModeHeapGuard.Handle heapWatch = null;
         BrowserCodeCapability browserCapability = null;
+        WorkspaceCodeCapability workspaceCapability = new WorkspaceCodeCapability(
+                agentContext, budget, workspaceService, this.properties.getWorkspace());
         try {
             context = GraalJsContextFactory.newContext();
             browserCapability = new BrowserCodeCapability(
@@ -127,7 +136,7 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
                     context,
                     budget,
                     failures,
-                    new WorkspaceCodeCapability(agentContext, budget, workspaceService, this.properties.getWorkspace()),
+                    workspaceCapability,
                     browserCapability,
                     new HostCodeCapability(agentContext, budget, failures, this.properties.getMaxOutputChars(),
                             HostCodeCapability.resolveAvailableTools(agentContext.getRuntimeDependencies())),
@@ -140,7 +149,11 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
             heapWatch = heapGuard.watch(context, this.properties);
 
             context.eval("js", String.format(WRAPPER, source));
-            return resolve(bindings, budget, sourceHash, failures);
+            CodeModeResult result = resolve(bindings, budget, sourceHash, failures);
+            if (result != null && result.isSuccess()) {
+                workspaceCapability.flush();
+            }
+            return result;
         } catch (PolyglotException e) {
             if (e.isCancelled()) {
                 if (heapWatch != null && heapWatch.tripped()) {
@@ -242,6 +255,46 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
         if (!validation.isValid()) {
             throw new CodeModeExecutionException(
                     CodeModeErrorCode.valueOf(validation.errorCode()), validation.message());
+        }
+        // Home 语义优先：经 Home API 按需取源码，哈希命中走 LRU 缓存。
+        if (agentContext.getRuntimeDependencies() != null
+                && agentContext.getRuntimeDependencies().getOptionalHomeFileClient() != null
+                && agentContext.getRuntimeDependencies().getOptionalHomeFileClient().isAvailable()
+                && StringUtils.isNotBlank(agentContext.getUserId())) {
+            var home = agentContext.getRuntimeDependencies().getOptionalHomeFileClient();
+            String cwd = StringUtils.defaultIfBlank(agentContext.getCwd(), "workspace");
+            String key = agentContext.getUserId() + "|" + cwd + "|" + workspaceFile.trim();
+            try {
+                var stat = home.stat(agentContext.getUserId(), workspaceFile.trim(), cwd);
+                if (!stat.exists()) {
+                    throw new CodeModeExecutionException(
+                            CodeModeErrorCode.CODE_MODE_WORKSPACE_FILE_NOT_FOUND,
+                            "脚本文件不存在：" + workspaceFile);
+                }
+                String[] cached = scriptCache.get(key);
+                if (cached != null && stat.hash() != null && stat.hash().equals(cached[0])) {
+                    return cached[1];
+                }
+                var read = home.read(agentContext.getUserId(), workspaceFile.trim(), cwd,
+                        org.wwz.ai.domain.agent.adapter.port.HomeFileClient.ReadOptions
+                                .bytes(0, maxSourceChars() * 4L));
+                String src = read.content() != null ? read.content()
+                        : new String(java.util.Base64.getDecoder().decode(
+                                StringUtils.defaultString(read.contentBase64())),
+                                StandardCharsets.UTF_8);
+                if (src.length() > maxSourceChars()) {
+                    throw new CodeModeExecutionException(CodeModeErrorCode.CODE_MODE_INVALID_SOURCE,
+                            "脚本超过最大字符数 " + maxSourceChars());
+                }
+                scriptCache.put(key, new String[]{stat.hash(), src});
+                return src;
+            } catch (CodeModeExecutionException e) {
+                throw e;
+            } catch (RuntimeException e) {
+                throw new CodeModeExecutionException(
+                        CodeModeErrorCode.CODE_MODE_WORKSPACE_FILE_NOT_FOUND,
+                        "读取脚本失败：" + e.getMessage(), e);
+            }
         }
         if (workspaceService == null) {
             throw new CodeModeExecutionException(CodeModeErrorCode.CODE_MODE_CAPABILITY_UNAVAILABLE,

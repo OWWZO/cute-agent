@@ -474,6 +474,31 @@ class HomeTransferService:
         return {"added": added, "modified": modified, "deleted": deleted,
                 "homeVersion": self.store.home_version(owner_id)}
 
+    def parse_csv(self, owner_id: str, home_path: str, cwd=None,
+                  delimiter: str = ",", max_rows: int = 100000,
+                  max_columns: int = 1000) -> dict[str, Any]:
+        """CSV 解析在 Python，只回 rows（CodeMode 5.10）。"""
+        import csv as _csv
+        import io as _io
+        logical, target = self._resolve_write(owner_id, home_path)
+        if not target.is_file():
+            raise HomeError("HOME_NOT_FOUND", "file not found", status=404)
+        text = target.read_text(encoding="utf-8-sig", errors="replace")
+        reader = _csv.reader(_io.StringIO(text),
+                             delimiter=(delimiter or ",")[:1])
+        rows_raw = []
+        for row in reader:
+            rows_raw.append(row[:max_columns])
+            if len(rows_raw) > max_rows + 1:
+                break
+        if not rows_raw:
+            return {"path": logical, "columns": [], "rows": [], "rowCount": 0}
+        columns = rows_raw[0]
+        rows = [dict(zip(columns, r + [""] * (len(columns) - len(r))))
+                for r in rows_raw[1:max_rows + 1]]
+        return {"path": logical, "columns": columns, "rows": rows,
+                "rowCount": len(rows)}
+
     def cleanup_staging(self, owner_id: str, *, older_than_seconds: int = 86400) -> int:
         staging = self._home_dir(owner_id) / ".cute" / "tmp" / "staging"
         if not staging.is_dir():

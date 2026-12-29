@@ -36,6 +36,92 @@ public final class WorkspaceCodeCapability {
     private final CodeModeExecutionBudget budget;
     private final WorkspaceService workspaceService;
     private final CodeModeProperties.Workspace limits;
+    // 阶段3 overlay：单次执行读缓存 + 写缓冲，结束批量刷写登记（5.10）。
+    private final java.util.Map<String, byte[]> readCache = new LinkedHashMap<>();
+    private final java.util.Map<String, byte[]> writeOverlay = new LinkedHashMap<>();
+
+    private org.wwz.ai.domain.agent.adapter.port.HomeFileClient home() {
+        if (agentContext == null || agentContext.getRuntimeDependencies() == null) return null;
+        var c = agentContext.getRuntimeDependencies().getOptionalHomeFileClient();
+        return c != null && c.isAvailable()
+                && StringUtils.isNotBlank(agentContext.getUserId()) ? c : null;
+    }
+    private String cwd() {
+        return StringUtils.defaultIfBlank(agentContext.getCwd(), "workspace");
+    }
+    private String homePath(String raw) {
+        String p = raw.replace('\\', '/').trim();
+        while (p.startsWith("./")) p = p.substring(2);
+        if (p.startsWith("workspace/") || p.startsWith("skills/")
+                || p.startsWith("memory/") || p.startsWith(".cute/")) return p;
+        return cwd() + "/" + p;
+    }
+    private byte[] homeRead(String raw, long maxBytes) {
+        String hp = homePath(raw);
+        byte[] cached = writeOverlay.getOrDefault(hp, readCache.get(hp));
+        if (cached != null) return cached;
+        var read = home().read(agentContext.getUserId(), raw, cwd(),
+                org.wwz.ai.domain.agent.adapter.port.HomeFileClient.ReadOptions.bytes(0, maxBytes));
+        if (!read.exists()) throw new CodeModeExecutionException(
+                CodeModeErrorCode.CODE_MODE_WORKSPACE_FILE_NOT_FOUND, "文件不存在");
+        byte[] bytes = read.contentBase64() != null
+                ? Base64.getDecoder().decode(read.contentBase64())
+                : StringUtils.defaultString(read.content()).getBytes(StandardCharsets.UTF_8);
+        readCache.put(hp, bytes);
+        return bytes;
+    }
+    /** 结束批量刷写：每个文件登记恰好一条日志 + file_record ready。 */
+    public void flush() {
+        var home = home();
+        if (home == null || writeOverlay.isEmpty()) return;
+        for (var e : writeOverlay.entrySet()) {
+            String hash = version(e.getValue()).substring("sha256:".length());
+            home.registerArtifact(agentContext.getUserId(), e.getKey(), e.getValue(),
+                    "codemode:" + agentContext.getSessionId() + ":" + e.getKey() + ":" + hash,
+                    agentContext.getSessionId(), hash);
+            try {
+                var port = agentContext.getRuntimeDependencies().getOptionalFileRecordPort();
+                if (port != null) port.insert(
+                    org.wwz.ai.domain.agent.adapter.port.FileRecordPort.FileRecord.builder()
+                        .id(java.util.UUID.randomUUID().toString())
+                        .ownerId(agentContext.getUserId()).purpose("artifact")
+                        .sessionId(agentContext.getSessionId())
+                        .name(Path.of(e.getKey()).getFileName().toString())
+                        .homePath(e.getKey()).size((long) e.getValue().length)
+                        .hash(hash).status("ready").build());
+            } catch (Exception ignored) { }
+            readCache.put(e.getKey(), e.getValue());
+        }
+        writeOverlay.clear();
+    }
+    public Map<String, Object> readMany(Map<String, Object> args) {
+        Map<String, Object> params = beginCall(args);
+        List<Object> files = new ArrayList<>();
+        Object raw = params.get("paths");
+        if (raw instanceof List<?> list) for (Object item : list) {
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("path", String.valueOf(item));
+            files.add(readText(one));
+        }
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("files", files); r.put("count", files.size());
+        return r;
+    }
+    public Map<String, Object> writeMany(Map<String, Object> args) {
+        Map<String, Object> params = beginCall(args);
+        List<Object> files = new ArrayList<>();
+        Object raw = params.get("files");
+        if (raw instanceof List<?> list) for (Object item : list) {
+            if (item instanceof Map<?, ?> m) {
+                Map<String, Object> one = new LinkedHashMap<>();
+                m.forEach((k, v) -> one.put(String.valueOf(k), v));
+                files.add(one.containsKey("base64") ? writeBytes(one) : writeText(one));
+            }
+        }
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("files", files); r.put("count", files.size()); r.put("ok", true);
+        return r;
+    }
 
     public WorkspaceCodeCapability(AgentContext agentContext,
                                    CodeModeExecutionBudget budget,
@@ -50,9 +136,15 @@ public final class WorkspaceCodeCapability {
     /** 读文本。 */
     public Map<String, Object> readText(Map<String, Object> args) {
         Map<String, Object> params = beginCall(args);
-        Path file = resolvePath(requirePath(params), false);
         long maxBytes = longParam(params, "maxBytes", limits.getMaxReadBytes());
-        byte[] bytes = readAllBytes(file, maxBytes);
+        Path file = null;
+        byte[] bytes;
+        if (home() != null) {
+            bytes = homeRead(requirePath(params), maxBytes);
+        } else {
+            file = resolvePath(requirePath(params), false);
+            bytes = readAllBytes(file, maxBytes);
+        }
         int maxChars = intParam(params, "maxChars", 0);
         String content = new String(bytes, StandardCharsets.UTF_8);
         boolean truncated = false;
@@ -61,7 +153,7 @@ public final class WorkspaceCodeCapability {
             truncated = true;
         }
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("path", agentPath(file));
+        result.put("path", file == null ? homePath(requirePath(params)) : agentPath(file));
         result.put("content", content);
         result.put("chars", content.length());
         result.put("truncated", truncated);
@@ -73,11 +165,17 @@ public final class WorkspaceCodeCapability {
     /** 读二进制（JS 侧以 Base64 表示）。 */
     public Map<String, Object> readBytes(Map<String, Object> args) {
         Map<String, Object> params = beginCall(args);
-        Path file = resolvePath(requirePath(params), false);
         long maxBytes = longParam(params, "maxBytes", limits.getMaxReadBytes());
-        byte[] bytes = readAllBytes(file, maxBytes);
+        Path file = null;
+        byte[] bytes;
+        if (home() != null) {
+            bytes = homeRead(requirePath(params), maxBytes);
+        } else {
+            file = resolvePath(requirePath(params), false);
+            bytes = readAllBytes(file, maxBytes);
+        }
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("path", agentPath(file));
+        result.put("path", file == null ? homePath(requirePath(params)) : agentPath(file));
         result.put("base64", Base64.getEncoder().encodeToString(bytes));
         result.put("bytes", bytes.length);
         result.put("version", version(bytes));
@@ -87,6 +185,19 @@ public final class WorkspaceCodeCapability {
     /** 读 CSV → 结构化 rows（解析在 Java 侧完成）。 */
     public Map<String, Object> readCsv(Map<String, Object> args) {
         Map<String, Object> params = beginCall(args);
+        if (home() != null) {
+            String hp = homePath(requirePath(params));
+            if (writeOverlay.containsKey(hp)) flush();
+            String d = params.get("delimiter") == null ? ","
+                    : String.valueOf(params.get("delimiter"));
+            int mr = intParam(params, "maxRows", limits.getMaxCsvRows());
+            Map<String, Object> parsed = home().parseCsv(agentContext.getUserId(),
+                    hp, cwd(), d, mr > 0 ? mr : 100_000, limits.getMaxCsvColumns());
+            Map<String, Object> r = new LinkedHashMap<>(parsed);
+            r.put("encoding", "UTF-8");
+            r.put("delimiter", d);
+            return r;
+        }
         Path file = resolvePath(requirePath(params), false);
         byte[] bytes = readAllBytes(file, limits.getMaxReadBytes());
         String delimiterRaw = params.get("delimiter") == null ? null : String.valueOf(params.get("delimiter"));
@@ -111,7 +222,7 @@ public final class WorkspaceCodeCapability {
     /** 写文本（原子替换 + artifact 登记）。 */
     public Map<String, Object> writeText(Map<String, Object> args) {
         Map<String, Object> params = beginCall(args);
-        Path file = resolvePath(requirePath(params), true);
+        Path file = home() != null ? null : resolvePath(requirePath(params), true);
         Object content = params.get("content");
         if (content == null) {
             throw new CodeModeExecutionException(CodeModeErrorCode.CODE_MODE_INVALID_ARGUMENT,
@@ -124,7 +235,7 @@ public final class WorkspaceCodeCapability {
     /** 写二进制（Base64 入参）。 */
     public Map<String, Object> writeBytes(Map<String, Object> args) {
         Map<String, Object> params = beginCall(args);
-        Path file = resolvePath(requirePath(params), true);
+        Path file = home() != null ? null : resolvePath(requirePath(params), true);
         Object base64 = params.get("base64");
         if (base64 == null) {
             throw new CodeModeExecutionException(CodeModeErrorCode.CODE_MODE_INVALID_ARGUMENT,
@@ -143,7 +254,7 @@ public final class WorkspaceCodeCapability {
     /** 写 CSV（序列化在 Java 侧完成）。 */
     public Map<String, Object> writeCsv(Map<String, Object> args) {
         Map<String, Object> params = beginCall(args);
-        Path file = resolvePath(requirePath(params), true);
+        Path file = home() != null ? null : resolvePath(requirePath(params), true);
         List<String> columns = stringList(params.get("columns"));
         List<Map<String, Object>> rows = rowList(params.get("rows"));
         if (columns.isEmpty()) {
@@ -175,6 +286,28 @@ public final class WorkspaceCodeCapability {
     }
 
     private Map<String, Object> write(Map<String, Object> params, Path file, byte[] bytes, String method) {
+        if (home() != null) {
+            if (bytes.length > limits.getMaxWriteBytes()) {
+                throw new CodeModeExecutionException(CodeModeErrorCode.CODE_MODE_FILE_TOO_LARGE,
+                        "写入字节数超过单文件上限 " + limits.getMaxWriteBytes());
+            }
+            budget.accountWrite(bytes.length);
+            String hp = homePath(requirePath(params));
+            Object expected = params.get("expectedVersion");
+            if (expected != null && StringUtils.isNotBlank(String.valueOf(expected))) {
+                byte[] current = writeOverlay.getOrDefault(hp, readCache.get(hp));
+                if (current != null && !String.valueOf(expected).equals(version(current))) {
+                    throw new CodeModeExecutionException(CodeModeErrorCode.CODE_MODE_FILE_CONFLICT,
+                            "文件已被修改");
+                }
+            }
+            writeOverlay.put(hp, bytes);
+            budget.produced(hp);
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("path", hp); r.put("bytes", bytes.length);
+            r.put("version", version(bytes)); r.put("ok", true);
+            return r;
+        }
         if (bytes.length > limits.getMaxWriteBytes()) {
             throw new CodeModeExecutionException(CodeModeErrorCode.CODE_MODE_FILE_TOO_LARGE,
                     "写入字节数超过单文件上限 " + limits.getMaxWriteBytes());

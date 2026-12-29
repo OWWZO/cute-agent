@@ -171,6 +171,19 @@ public class HomeFileTransferApplicationService {
 
     /** 关页面未确认对账：超时 pending 去 Python 核实补状态。 */
     public void reconcilePending() {
+        // staging 孤儿清理与 pending 对账同周期；失败不挡对账。
+        try {
+            java.util.Set<String> owners = new java.util.HashSet<>();
+            for (FileRecordPort.FileRecord r
+                    : fileRecordPort.listPendingBefore(LocalDateTime.now(), 100)) {
+                owners.add(r.getOwnerId());
+            }
+            for (String owner : owners) {
+                homeFileClient.cleanupStaging(owner);
+            }
+        } catch (RuntimeException e) {
+            log.warn("staging cleanup failed", e);
+        }
         LocalDateTime before = LocalDateTime.now().minusMinutes(10);
         for (FileRecordPort.FileRecord record
                 : fileRecordPort.listPendingBefore(before, 100)) {

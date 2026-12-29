@@ -113,6 +113,11 @@ public class SkillViewTool implements BaseTool {
             if (skillName.isBlank()) {
                 return ToolResultPayload.failureFrom("name is required", null);
             }
+            // Home 用户技能优先：经 API 读 SKILL.md，新会话即可用（5.8）。
+            Object homeResult = tryLoadHomeSkill(skillName, readString(rawInput, "file_path"), context);
+            if (homeResult != null) {
+                return homeResult;
+            }
             SkillRef ref = skillCatalog.resolve(skillName);
             // 禁用集合按注册表规范名存放；必须在 resolve 之后比对，否则 source:name / 相对路径别名可绕过。
             if (isDisabled(ref.name(), context)) {
@@ -140,15 +145,79 @@ public class SkillViewTool implements BaseTool {
         }
     }
 
+    private Object tryLoadHomeSkill(String skillName, String filePath, AgentContext context) {
+        try {
+            if (context == null || context.homeFileClient() == null
+                    || !context.homeFileClient().isAvailable()
+                    || context.getUserId() == null || context.getUserId().isBlank()
+                    || isDisabled(skillName, context)) {
+                return null;
+            }
+            Map<String, Object> skill = context.homeFileClient()
+                    .readSkill(context.getUserId(), skillName);
+            if (skill == null || skill.isEmpty()
+                    || !"home".equals(String.valueOf(skill.get("source")))) {
+                return null;
+            }
+            String content;
+            if (filePath != null && !filePath.isBlank()) {
+                var read = context.homeFileClient().read(context.getUserId(),
+                        "skills/" + skillName + "/" + filePath.trim(), "workspace",
+                        org.wwz.ai.domain.agent.adapter.port.HomeFileClient.ReadOptions
+                                .bytes(0, 1024 * 1024));
+                if (!read.exists()) return null;
+                content = read.content() == null ? "" : read.content();
+            } else {
+                content = String.valueOf(skill.getOrDefault("content", ""));
+            }
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("tool", ToolNameAliases.SKILL_VIEW);
+            data.put("ok", Boolean.TRUE);
+            data.put("name", skillName);
+            data.put("id", skillName);
+            data.put("description", skill.getOrDefault("description", ""));
+            data.put("skillDir", "skills/" + skillName);
+            data.put("linkedFiles", List.of());
+            data.put("availableScripts", List.of());
+            data.put("content", content);
+            ToolResultPayload payload = ToolResultPayload.fromData(data);
+            payload.setModelContent(ToolObservationFormatter.formatContent(
+                    ToolNameAliases.SKILL_VIEW, data, false));
+            return loadWithGuard(skillName, () -> payload, context);
+        } catch (RuntimeException e) {
+            log.warn("home skill load failed name={}", skillName, e);
+            return null;
+        }
+    }
+
     public String promptIndex(AgentContext context) {
         Set<String> disabled = context == null || context.getDisabledSkillNames() == null
                 ? Set.of()
                 : context.getDisabledSkillNames();
+        java.util.List<SkillDescriptor> merged = new ArrayList<>(skillCatalog.list());
+        try {
+            if (context != null && context.homeFileClient() != null
+                    && context.homeFileClient().isAvailable()
+                    && context.getUserId() != null && !context.getUserId().isBlank()) {
+                java.util.Set<String> seen = new java.util.HashSet<>();
+                merged.forEach(d -> seen.add(d.getName()));
+                for (Map<String, Object> skill
+                        : context.homeFileClient().listSkills(context.getUserId())) {
+                    String name = String.valueOf(skill.getOrDefault("name", ""));
+                    if (name.isBlank() || seen.contains(name)) continue;
+                    merged.add(SkillDescriptor.builder().name(name)
+                            .description(String.valueOf(skill.getOrDefault("description", "")))
+                            .source("home").build());
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("home skills prompt index merge failed", e);
+        }
         if (skillRuntimeOptions == null) {
-            return SkillPromptIndexBuilder.build(skillCatalog.list(), disabled);
+            return SkillPromptIndexBuilder.build(merged, disabled);
         }
         return SkillPromptIndexBuilder.build(
-                skillCatalog.list(),
+                merged,
                 disabled,
                 skillRuntimeOptions.getPromptIndexMaxChars(),
                 skillRuntimeOptions.getPromptIndexDescriptionChars());

@@ -171,3 +171,20 @@ class SkillReadRequest(OwnerRequest):
 @router.post("/skills/read")
 def skills_read(body: SkillReadRequest):
     return _run(lambda svc: _ok(svc.read_skill(body.owner_id, body.name)))
+
+
+class ParseCsvRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    owner_id: str = Field(alias="ownerId")
+    home_path: str = Field(alias="homePath")
+    cwd: Optional[str] = None
+    delimiter: Optional[str] = None
+    max_rows: int = Field(default=100000, alias="maxRows")
+    max_columns: int = Field(default=1000, alias="maxColumns")
+
+
+@router.post("/parse-csv")
+def home_parse_csv(body: ParseCsvRequest):
+    return _run(lambda svc: _ok(svc.parse_csv(
+        body.owner_id, body.home_path, body.cwd,
+        body.delimiter or ",", body.max_rows, body.max_columns)))
