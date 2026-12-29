@@ -11,7 +11,6 @@ import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemas;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolResultBudgetPolicy;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -103,7 +102,6 @@ public class WorkspaceGrepTool extends AbstractWorkspacePathTool {
                 return argumentError("grep_invalid_pattern", "Grep pattern must not be empty",
                         "Pass a regular expression in pattern.");
             }
-            Path searchPath = useHomeClient(context) ? null : resolveSearchPath(params, context);
             Integer contextValue = readOptionalInteger(params, "context");
             Integer minusC = readOptionalInteger(params, "-C");
             Integer contextLines = contextValue != null ? contextValue : minusC;
@@ -134,69 +132,12 @@ public class WorkspaceGrepTool extends AbstractWorkspacePathTool {
             String glob = params.get("glob") == null ? null : String.valueOf(params.get("glob"));
             String type = params.get("type") == null ? null : String.valueOf(params.get("type")).trim();
 
-            if (useHomeClient(context)) {
-                return executeHomeGrep(params, context, pattern, glob, outputMode,
+            if (!useHomeClient(context)) {
+                return homeUnavailable(context, "grep");
+            }
+            return executeHomeGrep(params, context, pattern, glob, outputMode,
                         minusB, minusA, contextLines, showLineNumbers, onlyMatching,
                         ignoreCase, type, headLimit, offset, multiline);
-            }
-            WorkspaceTextSearchEngine.Request request = new WorkspaceTextSearchEngine.Request(
-                    searchPath, pattern, glob, outputMode, minusB, minusA, contextLines,
-                    showLineNumbers, onlyMatching, ignoreCase, type, headLimit, offset, multiline);
-            WorkspaceTextSearchEngine.SearchControl control =
-                    WorkspaceTextSearchEngine.SearchControl.forRun(
-                            () -> context != null && context.isRunCancelled());
-            WorkspaceTextSearchEngine.Result result = WorkspaceTextSearchEngine.search(request, false, control);
-
-            List<String> filenames = new ArrayList<>();
-            for (Path file : result.files()) {
-                filenames.add(toAgentPath(file, context));
-            }
-            Map<String, Object> data = new LinkedHashMap<>();
-            data.put("mode", result.mode());
-            data.put("durationMs", Math.max(0, result.durationMs()));
-            data.put("numFiles", filenames.size());
-            data.put("filenames", "files_with_matches".equals(result.mode()) ? filenames : List.of());
-            if ("content".equals(result.mode())) {
-                StringBuilder content = new StringBuilder();
-                for (WorkspaceTextSearchEngine.Entry entry : result.entries()) {
-                    String entryPath = toAgentPath(entry.path(), context);
-                    if (content.length() > 0) {
-                        content.append('\n');
-                    }
-                    if (showLineNumbers && entry.lineNumber() != null) {
-                        content.append(entryPath).append(':').append(entry.lineNumber())
-                                .append(':').append(entry.text() == null ? "" : entry.text());
-                    } else {
-                        content.append(entryPath).append(':').append(entry.text() == null ? "" : entry.text());
-                    }
-                }
-                data.put("content", content.toString());
-                data.put("numLines", result.entries().size());
-                data.put("numMatches", result.numMatches());
-            } else if ("count".equals(result.mode())) {
-                StringBuilder content = new StringBuilder();
-                for (WorkspaceTextSearchEngine.Entry entry : result.entries()) {
-                    String entryPath = toAgentPath(entry.path(), context);
-                    if (content.length() > 0) {
-                        content.append('\n');
-                    }
-                    content.append(entryPath).append(':').append(entry.count() == null ? 0 : entry.count());
-                }
-                data.put("content", content.toString());
-                data.put("numMatches", result.numMatches());
-            } else {
-                data.put("numMatches", result.numMatches());
-            }
-            data.put("truncated", result.truncated());
-            if (result.appliedLimit() != null) {
-                data.put("appliedLimit", result.appliedLimit());
-            }
-            if (result.appliedOffset() != null) {
-                data.put("appliedOffset", result.appliedOffset());
-            }
-            return okResult(data);
-        } catch (WorkspaceTextSearchEngine.SearchException e) {
-            return argumentError(e.code(), e.getMessage(), suggestionFor(e.code()));
         } catch (WorkspaceAccessException e) {
             log.warn("{} workspace_grep failed, input={}", requestId(context), input, e);
             return accessError("grep", e,

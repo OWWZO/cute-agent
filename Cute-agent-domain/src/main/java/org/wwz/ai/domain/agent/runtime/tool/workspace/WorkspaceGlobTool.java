@@ -10,9 +10,6 @@ import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemas;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolResultBudgetPolicy;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -89,37 +86,14 @@ public class WorkspaceGlobTool extends AbstractWorkspacePathTool {
                 return argumentError("glob_invalid_pattern", "Glob pattern must not be empty",
                         "Pass a glob pattern such as \"**/*.ts\".");
             }
-            if (useHomeClient(context)) {
-                return executeHomeGlob(params, pattern, context);
+            if (!useHomeClient(context)) {
+                return homeUnavailable(context, "glob");
             }
-            long startedAt = System.currentTimeMillis();
-            Path searchRoot = resolveSearchPath(params, context);
-            if (!Files.isDirectory(searchRoot)) {
-                return argumentError("glob_invalid_path",
-                        "Glob search path must be a directory: " + toAgentPath(searchRoot, context),
-                        "Pass a directory in path, or omit path to search the workspace root.");
-            }
-            Path workspaceRoot = requireWorkspaceRoot(context);
-            WorkspaceGlobSupport.SearchResult result = WorkspaceGlobSupport.search(
-                    searchRoot, pattern, MAX_GLOB_RESULTS);
-            List<String> filenames = new ArrayList<>();
-            for (Path file : result.files()) {
-                filenames.add(toAgentPath(file, context));
-            }
-            Map<String, Object> data = new LinkedHashMap<>();
-            data.put("durationMs", Math.max(0, System.currentTimeMillis() - startedAt));
-            data.put("numFiles", filenames.size());
-            data.put("filenames", filenames);
-            data.put("truncated", result.truncated());
-            return okResult(data);
+            return executeHomeGlob(params, pattern, context);
         } catch (WorkspaceAccessException e) {
             log.warn("{} workspace_glob failed, input={}", requestId(context), input, e);
             return accessError("glob", e,
                     "Use a workspace-relative directory in `path`; put wildcard patterns in `pattern`.");
-        } catch (IOException e) {
-            log.error("{} workspace_glob io error, input={}", requestId(context), input, e);
-            return argumentError("glob_io_error", "workspace_glob execute failed: " + e.getMessage(),
-                    "Check the search directory and permissions, then retry.");
         } catch (Exception e) {
             log.error("{} workspace_glob error, input={}", requestId(context), input, e);
             return argumentError("glob_execute_failed", "workspace_glob execute failed: " + e.getMessage(),

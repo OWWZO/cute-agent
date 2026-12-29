@@ -15,9 +15,6 @@ import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -120,97 +117,14 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
                 return argumentError("read_invalid_path", preflight,
                         "Use a readable text or supported image file in the workspace.");
             }
-            if (useHomeClient(context)) {
-                // 阶段1读路径切换：有 userId + HomeFileClient 时走 Python Home API，
-                // cwd 为基准；无 userId 或 client 缺失走旧本地路径（过渡期）。
-                return executeHomeRead(params, rawPath, context);
+            if (!useHomeClient(context)) {
+                return homeUnavailable(context, "read");
             }
-            Path filePath = requireFilePath(params, context, false);
-            String agentPath = toAgentPath(filePath, context);
-            if (Files.isDirectory(filePath)) {
-                return argumentError("read_path_is_directory",
-                        "File path is a directory: " + agentPath,
-                        "Use workspace_list or workspace_glob to inspect directories.");
-            }
-            if (!Files.exists(filePath)) {
-                return argumentError("read_file_not_found", missingFileMessage(filePath),
-                        "Check the path, or use workspace_glob to find the file.");
-            }
-
-            String extension = extension(filePath);
-            if (SUPPORTED_IMAGE_EXTENSIONS.contains(extension)) {
-                return readImage(filePath, agentPath, extension, context);
-            }
-            if (VIDEO_EXTENSIONS.contains(extension)) {
-                return argumentError("read_unsupported_video",
-                        "Video files are not supported by workspace_read yet: " + agentPath,
-                        "This capability is deferred; do not retry as text.");
-            }
-            if ("pdf".equals(extension)) {
-                return argumentError("read_unsupported_pdf",
-                        "PDF files are not supported by workspace_read yet: " + agentPath,
-                        "This capability is deferred; do not retry as text.");
-            }
-            if ("bmp".equals(extension) || "tif".equals(extension) || "tiff".equals(extension)) {
-                return argumentError("read_unsupported_image",
-                        "Unsupported image format: ." + extension
-                                + ". workspace_read supports PNG, JPEG, GIF and WebP.",
-                        "Convert the image to PNG/JPEG/GIF/WebP first.");
-            }
-
-            Long offset = readOptionalLong(params, "offset");
-            Long limit = readOptionalLong(params, "limit");
-            if (offset != null && (offset < 0 || offset > 9_007_199_254_740_991L)) {
-                return argumentError("read_invalid_offset", "offset must be a non-negative integer", "Pass offset >= 0.");
-            }
-            if (limit != null && (limit <= 0 || limit > 9_007_199_254_740_991L)) {
-                return argumentError("read_invalid_limit", "limit must be a positive integer", "Pass limit >= 1.");
-            }
-
-            String absolutePath = filePath.toAbsolutePath().normalize().toString();
-            long mtimeMs = Files.getLastModifiedTime(filePath).toMillis();
-            long sizeBytes = Files.size(filePath);
-            Long cacheOffset = offset == null ? 1L : offset;
-
-            if (context != null) {
-                WorkspaceFileReadState cached = context.getWorkspaceFileReadState(
-                        absolutePath, cacheOffset, limit);
-                if (cached != null && isCachedReadFresh(cached, mtimeMs, sizeBytes)) {
-                    Map<String, Object> unchanged = new LinkedHashMap<>();
-                    unchanged.put("type", "file_unchanged");
-                    unchanged.put("filePath", agentPath);
-                    putHomePath(unchanged, toHomePath(filePath, context));
-                    return okResult(unchanged);
-                }
-            }
-
-            long offsetLine = offset == null || offset <= 1 ? 0L : offset - 1;
-            WorkspaceTextCodec.TextRange range;
-            try {
-                range = WorkspaceTextCodec.readRange(filePath,
-                        limit == null ? READ_MAX_FILE_SIZE_BYTES : null, offsetLine, limit);
-            } catch (WorkspaceTextCodec.WorkspaceTextTooLargeException e) {
-                return argumentError("read_file_too_large", e.getMessage(),
-                        "Use offset and limit parameters to read portions of the file.");
-            } catch (WorkspaceTextCodec.WorkspaceUnsupportedTextException e) {
-                return argumentError("read_unsupported_encoding",
-                        e.getMessage() + ": " + agentPath,
-                        "Only UTF-8, UTF-16LE and GB2312/GBK/GB18030 text files are supported.");
-            }
-
-            return finishTextRead(context, agentPath, toHomePath(filePath, context),
-                    absolutePath, mtimeMs, sizeBytes,
-                    offset, limit, range.content(),
-                    (int) Math.min(Integer.MAX_VALUE, range.totalLines()),
-                    range.numLines(), range.bytesRead());
+            return executeHomeRead(params, rawPath, context);
         } catch (WorkspaceAccessException e) {
             log.warn("{} workspace_read failed, input={}", requestId(context), input, e);
             return accessError("read", e,
                     "Use a workspace-relative path to a readable text or image file, or skills/<name>/...");
-        } catch (IOException e) {
-            log.error("{} workspace_read io error, input={}", requestId(context), input, e);
-            return argumentError("read_io_error", "workspace_read failed to read file: " + e.getMessage(),
-                    "Check that the file is readable, then retry.");
         } catch (Exception e) {
             log.error("{} workspace_read error, input={}", requestId(context), input, e);
             return argumentError("read_execute_failed", "workspace_read execute failed: " + e.getMessage(),
@@ -544,24 +458,6 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
         return null;
     }
 
-    private ToolResultPayload readImage(Path filePath, String agentPath, String extension,
-                                        AgentContext context) throws IOException {
-        if (context == null || !context.isSupportsImage()) {
-            return argumentError("read_image_unsupported_model",
-                    "The current model does not support image input, so image files cannot be read: " + agentPath,
-                    "Switch to a model with supportsImage enabled, or inspect the image with another tool.");
-        }
-        long size = Files.size(filePath);
-        if (size > READ_IMAGE_MAX_INPUT_BYTES) {
-            return argumentError("read_image_input_too_large",
-                    "Image size (" + WorkspaceTextCodec.formatFileSize(size)
-                            + ") exceeds maximum allowed input size (20MB): " + agentPath,
-                    "Crop or compress the image before reading it.");
-        }
-        byte[] bytes = Files.readAllBytes(filePath);
-        return readImageBytes(bytes, agentPath, toHomePath(filePath, context), extension);
-    }
-
     private ToolResultPayload readImageBytes(byte[] bytes, String agentPath, String homePath, String extension) {
         String base64 = Base64.getEncoder().encodeToString(bytes);
         if (base64.length() > READ_IMAGE_MAX_BASE64_BYTES) {
@@ -691,12 +587,6 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
         }
         return (long) Math.floor(entry.getMtimeMs()) == (long) Math.floor(mtimeMs)
                 && entry.getSizeBytes() == sizeBytes;
-    }
-
-    private static String extension(Path filePath) {
-        String name = filePath.getFileName() == null ? "" : filePath.getFileName().toString();
-        int dot = name.lastIndexOf('.');
-        return dot < 0 ? "" : name.substring(dot + 1).toLowerCase();
     }
 
     private static int estimateTokens(String text) {

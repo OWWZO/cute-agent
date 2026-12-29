@@ -4,17 +4,11 @@ import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.adapter.port.HomeClientException;
 import org.wwz.ai.domain.agent.adapter.port.HomeFileClient;
 
-import java.io.IOException;
-import java.nio.file.FileVisitResult;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.SimpleFileVisitor;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
@@ -67,80 +61,14 @@ public class WorkspaceListTool extends AbstractWorkspacePathTool {
     public Object execute(Object input, AgentContext context) {
         try {
             Map<String, Object> params = requireInputMap(input == null ? Map.of() : input);
-            if (useHomeClient(context)) {
-                // 阶段1读路径切换：有 userId + HomeFileClient 时走 Python Home API
-                // tree（cwd 为基准）；无 userId 或 client 缺失走旧本地路径（过渡期）。
-                return executeHomeList(params, context);
+            if (!useHomeClient(context)) {
+                return homeUnavailable(context, "list");
             }
-            Path directoryPath;
-            Object pathValue = params.get("path");
-            if (pathValue == null || String.valueOf(pathValue).isBlank()) {
-                directoryPath = requireCwdRoot(context);
-            } else {
-                directoryPath = requireAllowedPath(params, context);
-            }
-            if (!Files.isDirectory(directoryPath)) {
-                return failResult("workspace_list 只支持目录路径: " + toAgentPath(directoryPath, context));
-            }
-
-            int maxDepth = Math.max(1, readInt(params, "max_depth", 2));
-            List<Map<String, Object>> entriesOut = new ArrayList<>();
-            boolean[] truncated = {false};
-            int maxEntries = workspaceRuntimeOptions.getMaxListEntries();
-            // walkFileTree 的 visitor 已带 BasicFileAttributes（类型/大小），
-            // 不再对每个条目额外调用 Files.isDirectory / isRegularFile / size 三次 stat。
-            Files.walkFileTree(directoryPath, Set.of(), maxDepth, new SimpleFileVisitor<>() {
-                @Override
-                public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
-                    return addEntry(dir, "DIR", null);
-                }
-
-                @Override
-                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
-                    if (attrs.isDirectory()) {
-                        return addEntry(file, "DIR", null);
-                    }
-                    if (attrs.isSymbolicLink()) {
-                        // 未跟随符号链接时沿用旧语义：类型与大小按目标判定。
-                        Long bytes = Files.isRegularFile(file) ? Files.size(file) : null;
-                        return addEntry(file, Files.isDirectory(file) ? "DIR" : "FILE", bytes);
-                    }
-                    return addEntry(file, "FILE", attrs.isRegularFile() ? attrs.size() : null);
-                }
-
-                private FileVisitResult addEntry(Path entry, String type, Long bytes) {
-                    if (entry.equals(directoryPath)) {
-                        return FileVisitResult.CONTINUE;
-                    }
-                    if (entriesOut.size() >= maxEntries) {
-                        truncated[0] = true;
-                        return FileVisitResult.TERMINATE;
-                    }
-                    Map<String, Object> row = new LinkedHashMap<>();
-                    row.put("type", type);
-                    row.put("path", toRelativePath(directoryPath, entry));
-                    if (bytes != null) {
-                        row.put("bytes", bytes);
-                    }
-                    entriesOut.add(row);
-                    return FileVisitResult.CONTINUE;
-                }
-            });
-            Map<String, Object> data = new LinkedHashMap<>();
-            data.put("path", toAgentPath(directoryPath, context));
-            data.put("entries", entriesOut);
-            if (truncated[0]) {
-                data.put("truncated", Boolean.TRUE);
-            }
-            return okResult(data);
+            return executeHomeList(params, context);
         } catch (WorkspaceAccessException e) {
             log.warn("{} workspace_list failed, input={}", requestId(context), input, e);
             return accessError("list", e,
                     "Use a workspace-relative directory inside the workspace or skills/<name>/...");
-        } catch (IOException e) {
-            log.error("{} workspace_list io error, input={}", requestId(context), input, e);
-            return argumentError("list_io_error", "workspace_list execute failed: " + describe(e),
-                    "Check the directory and permissions, then retry.");
         } catch (Exception e) {
             log.error("{} workspace_list error, input={}", requestId(context), input, e);
             return argumentError("list_execute_failed", "workspace_list execute failed: " + describe(e),

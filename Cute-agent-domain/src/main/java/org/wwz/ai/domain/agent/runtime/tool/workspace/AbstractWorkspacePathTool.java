@@ -11,12 +11,8 @@ import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 
 import java.nio.file.Path;
 import java.nio.file.Files;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 /**
  * 工作区路径类工具公共支持（统一 cwd 约束）。
@@ -29,8 +25,8 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
     protected final WorkspaceRuntimeOptions workspaceRuntimeOptions;
 
     /**
-     * Home 文件服务客户端（阶段1读路径）；为 null 或不可用时 read/list
-     * 走旧本地路径（过渡期，测试兼容）。由工具工厂 setter 注入。
+     * Home 文件服务客户端；为 null 或不可用时文件工具直接报错
+     * （阶段6旧本地路径已删除）。由工具工厂 setter 注入。
      */
     protected HomeFileClient homeFileClient;
 
@@ -62,18 +58,34 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
     }
 
     /**
-     * 是否 Home 模式：有合法 userId 且 workspaceRoot 正是该用户 Home 物理根
-     * （或尚未填充、将由 requireWorkspaceRoot 解析为 Home 根）。
-     * 显式自定义 workspaceRoot 时不进 Home 模式，沿用旧本地语义。
+     * 是否 Home 模式：有合法 userId 且 workspaceRoot 为空、Home 逻辑标识
+     * （{@code home:<userId>}）或该用户 Home 物理根（同机本地通道填充的
+     * 旧形态）。显式自定义根不进 Home 模式，文件工具直接报错。
      */
     protected boolean isHomeMode(AgentContext context) {
         if (context == null || !WorkspaceService.isValidOwnerId(context.getUserId())) {
             return false;
         }
-        if (StringUtils.isBlank(context.getWorkspaceRoot())) {
+        String root = StringUtils.trimToEmpty(context.getWorkspaceRoot());
+        if (root.isEmpty() || root.equals(workspaceService.homeLogicalId(context.getUserId()))) {
             return true;
         }
-        return workspaceService.isHomeRoot(context.getUserId(), context.getWorkspaceRoot());
+        return workspaceService.isHomeRoot(context.getUserId(), root);
+    }
+
+    /**
+     * Home 不可用统一错误：无合法 userId（visitor/未登录）与 Home 服务
+     * 不可用分开报，阶段6起不再降级旧本地路径。
+     */
+    protected ToolResultPayload homeUnavailable(AgentContext context, String toolPrefix) {
+        if (context == null || !WorkspaceService.isValidOwnerId(context.getUserId())) {
+            return argumentError(toolPrefix + "_unavailable",
+                    "File tools need a logged-in user Home; this session has no Home identity.",
+                    "Log in and retry; visitor sessions cannot use workspace file tools.");
+        }
+        return argumentError(toolPrefix + "_unavailable",
+                "Home file service unavailable.",
+                "Retry later; file tools need the cute-tool Home service.");
     }
 
     /** workspace 工具是否走 HomeFileClient：Home 模式 + client 可用。 */
@@ -252,55 +264,6 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
         return argumentError(code, e.getMessage(), suggestion);
     }
 
-    protected Path requireAllowedPath(Map<String, Object> params, AgentContext context) {
-        Object pathValue = params.containsKey("path") ? params.get("path") : params.get("file_path");
-        if (pathValue == null || String.valueOf(pathValue).isBlank()) {
-            throw new WorkspaceAccessException(missingPathMessage(params, "[path] or [file_path]"));
-        }
-        return workspaceService.resolveAllowedPath(
-                requireWorkspaceRoot(context), requireCwdRoot(context),
-                String.valueOf(pathValue).trim());
-    }
-
-    /**
-     * 五工具统一入口：只接受 {@code file_path}，不再兼容旧 path 别名。
-     */
-    protected Path requireFilePath(Map<String, Object> params, AgentContext context, boolean writable) {
-        Object pathValue = params.get("file_path");
-        if (pathValue == null || String.valueOf(pathValue).isBlank()) {
-            throw new WorkspaceAccessException(missingPathMessage(params, "[file_path]"));
-        }
-        String raw = String.valueOf(pathValue).trim();
-        return writable
-                ? workspaceService.resolveWritablePath(
-                        requireWorkspaceRoot(context), requireCwdRoot(context), raw)
-                : workspaceService.resolveAllowedPath(
-                        requireWorkspaceRoot(context), requireCwdRoot(context), raw);
-    }
-
-    /**
-     * Glob/Grep 的搜索起点：缺省为工作区根。
-     */
-    protected Path resolveSearchPath(Map<String, Object> params, AgentContext context) {
-        Object pathValue = params.get("path");
-        if (pathValue == null || String.valueOf(pathValue).isBlank()) {
-            // glob/grep 阶段1不切 Home API（阶段2语义移植），但 workspaceRoot
-            // 已指向共享 Home 物理根、搜索起点为 cwd，天然与其它会话共享。
-            return requireCwdRoot(context);
-        }
-        return workspaceService.resolveAllowedPath(
-                requireWorkspaceRoot(context), requireCwdRoot(context),
-                String.valueOf(pathValue).trim());
-    }
-
-    private static String missingPathMessage(Map<String, Object> params, String required) {
-        return "path is required (received keys: " + params.keySet() + "; required: " + required + ")";
-    }
-
-    /**
-     * 工具描述尾部追加 cwd。
-     */
-    /** 成功：结构化 llmData，由中央 serialize_for_llm 输出 JSON。 */
     protected ToolResultPayload okResult(Map<String, Object> fields) {
         return ToolResultPayload.okData(getName(), fields);
     }
@@ -344,63 +307,6 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
                     "Enable the workspace/skill configuration, then retry.");
         }
         return argumentError(toolPrefix + "_invalid_path", message, pathSuggestion);
-    }
-
-    protected String missingFileMessage(Path filePath) {
-        StringBuilder message = new StringBuilder(
-                "File does not exist. Note: your current working directory is .");
-        String suggestion = findSimilarFilename(filePath);
-        if (suggestion != null) {
-            message.append(" Did you mean ").append(suggestion).append('?');
-        }
-        return message.toString();
-    }
-
-    private String findSimilarFilename(Path filePath) {
-        try {
-            Path parent = filePath.getParent();
-            if (parent == null || !Files.isDirectory(parent)) {
-                return null;
-            }
-            String targetName = filePath.getFileName().toString();
-            String targetStem = stem(targetName);
-            List<String> names = new ArrayList<>();
-            try (var stream = Files.list(parent)) {
-                stream.filter(path -> Files.isRegularFile(path) || Files.isSymbolicLink(path))
-                        .map(path -> path.getFileName().toString())
-                        .filter(name -> !name.equals(targetName))
-                        .forEach(names::add);
-            }
-            names.sort(Comparator.naturalOrder());
-            for (String name : names) {
-                if (stem(name).equals(targetStem)) {
-                    return name;
-                }
-            }
-            for (String name : names) {
-                if (WorkspaceEditMatcher.levenshtein(name, targetName) <= 3) {
-                    return name;
-                }
-            }
-        } catch (Exception ignored) {
-            return null;
-        }
-        return null;
-    }
-
-    private static String stem(String name) {
-        int dot = name.lastIndexOf('.');
-        return dot > 0 ? name.substring(0, dot) : name;
-    }
-
-    /** Agent 可见路径：skills/... 或会话相对路径。 */
-    protected String toAgentPath(Path absolutePath, AgentContext context) {
-        try {
-            return workspaceService.toAgentVisiblePath(
-                    requireWorkspaceRoot(context), requireCwdRoot(context), absolutePath);
-        } catch (Exception e) {
-            return absolutePath == null ? null : absolutePath.toString();
-        }
     }
 
     protected String withWorkspaceHint(String description) {
@@ -480,40 +386,5 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
 
     protected String requestId(AgentContext context) {
         return context == null ? "unknown" : context.getRequestId();
-    }
-
-    protected Pattern buildGlobPattern(String pattern) {
-        String normalized = pattern.replace("\\", "/");
-        StringBuilder regex = new StringBuilder("^");
-        for (int index = 0; index < normalized.length(); index++) {
-            char currentChar = normalized.charAt(index);
-            if (currentChar == '*') {
-                boolean doubleStar = index + 1 < normalized.length() && normalized.charAt(index + 1) == '*';
-                if (doubleStar) {
-                    boolean followedBySlash = index + 2 < normalized.length() && normalized.charAt(index + 2) == '/';
-                    if (followedBySlash) {
-                        regex.append("(?:.*/)?");
-                        index++;
-                    } else {
-                        regex.append(".*");
-                    }
-                    index++;
-                } else {
-                    regex.append("[^/]*");
-                }
-            } else if (currentChar == '?') {
-                regex.append("[^/]");
-            } else if ("\\.[]{}()+-^$|".indexOf(currentChar) >= 0) {
-                regex.append('\\').append(currentChar);
-            } else {
-                regex.append(currentChar);
-            }
-        }
-        regex.append('$');
-        return Pattern.compile(regex.toString());
-    }
-
-    protected String toRelativePath(Path basePath, Path filePath) {
-        return basePath.relativize(filePath).toString().replace('\\', '/');
     }
 }
