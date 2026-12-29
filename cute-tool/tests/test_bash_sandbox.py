@@ -57,9 +57,16 @@ class _FakeCommands:
     def run(self, command, cwd=None, timeout=None, envs=None, user=None):
         self.calls.append((command, cwd, timeout, envs))
         stdout = "ok\n"
-        if "__SESSION_SNAPSHOT__" in command:
+        if "__CUTE_HOME_WATCHER__" in command:
+            payload = {"running": True, "pid": 1, "cursor": 0,
+                       "journal_exists": False, "journal_size": 0,
+                       "overflow": True, "exists": False,
+                       "supported": False, "flushed": False,
+                       "ready_token": "", "log_tail": ""}
+            stdout = "__CUTE_HOME_WATCHER__" + json.dumps(payload) + "\n"
+        elif "__SESSION_SNAPSHOT__" in command:
             match = re.search(
-                r"(/home/user/workspace/sessions/[A-Za-z0-9._-]+)", command
+                r"(/home/user/workspace/(?:sessions/[A-Za-z0-9._-]+|home))", command
             )
             root = match.group(1).rstrip("/") if match else ""
             files = {}
@@ -107,6 +114,13 @@ class _FakeSandbox:
 
     def set_timeout(self, timeout):
         self.timeout_calls.append(timeout)
+
+
+def _home_workspace(tmp_path: Path, owner_id: str) -> Path:
+    """阶段 6：E2B 执行只认共享 Home，测试工作区按 Home 形态建。"""
+    home = tmp_path / "home-data" / owner_id / "home"
+    (home / "workspace").mkdir(parents=True, exist_ok=True)
+    return home
 
 
 def _install_manager(tmp_path: Path, sandbox: _FakeSandbox, *, db_name="sandbox.db"):
@@ -248,8 +262,7 @@ def test_local_bash_keeps_command_result_when_upload_fails():
 
 
 def test_bash_calls_run_concurrently_in_same_session(tmp_path):
-    workspace = tmp_path / "ws"
-    workspace.mkdir()
+    workspace = _home_workspace(tmp_path, "one")
     sandbox = _FakeSandbox()
     manager, _creates = _install_manager(tmp_path, sandbox)
     original_run = sandbox.commands.run
@@ -299,8 +312,7 @@ def test_bash_calls_run_concurrently_in_same_session(tmp_path):
 
 
 def test_bash_not_blocked_by_code_execution_context_gate(tmp_path):
-    workspace = tmp_path / "ws"
-    workspace.mkdir()
+    workspace = _home_workspace(tmp_path, "one")
     sandbox = _FakeSandbox()
     manager, _creates = _install_manager(tmp_path, sandbox)
     try:
@@ -599,11 +611,10 @@ def test_session_sandbox_reuses_and_incremental_push(tmp_path):
     lib = tmp_path / "runtime_skills" / "demo"
     lib.mkdir(parents=True)
     (lib / "SKILL.md").write_bytes(b"skill")
-    workspace = tmp_path / "ws"
-    workspace.mkdir()
-    (workspace / "a.txt").write_bytes(b"1")
+    workspace = _home_workspace(tmp_path, "test")
+    (workspace / "workspace" / "a.txt").write_bytes(b"1")
     owner = "user:test"
-    remote = "/home/user/workspace/sessions/session-reuse-1"
+    remote = "/home/user/workspace/home"
 
     try:
         first = bash_sandbox._exec_e2b(
@@ -619,9 +630,9 @@ def test_session_sandbox_reuses_and_incremental_push(tmp_path):
         first_writes = len(sandbox.files.writes)
         assert first[0] == 0
         assert creates["n"] == 1
-        assert any(path == f"{remote}/a.txt" for path in sandbox.files.writes)
+        assert any(path == f"{remote}/workspace/a.txt" for path in sandbox.files.writes)
         assert any(
-            path == f"{remote}/skills/demo/SKILL.md" for path in sandbox.files.writes
+            path == "/home/user/workspace/.cute-system-skills/demo/SKILL.md" for path in sandbox.files.writes
         )
 
         second = bash_sandbox._exec_e2b(
@@ -637,7 +648,7 @@ def test_session_sandbox_reuses_and_incremental_push(tmp_path):
         assert second[0] == 0
         assert len(sandbox.files.writes) == first_writes
 
-        (workspace / "a.txt").write_bytes(b"changed")
+        (workspace / "workspace" / "a.txt").write_bytes(b"changed")
         bash_sandbox._exec_e2b(
             "session-reuse-1",
             "python skills/demo/scripts/run.py",
@@ -649,9 +660,9 @@ def test_session_sandbox_reuses_and_incremental_push(tmp_path):
             owner_key=owner,
         )
         assert len(sandbox.files.writes) == first_writes + 1
-        assert sandbox.files.writes[-1] == f"{remote}/a.txt"
+        assert sandbox.files.writes[-1] == f"{remote}/workspace/a.txt"
 
-        (workspace / "a.txt").unlink()
+        (workspace / "workspace" / "a.txt").unlink()
         bash_sandbox._exec_e2b(
             "session-reuse-1",
             "python skills/demo/scripts/run.py",
@@ -662,7 +673,7 @@ def test_session_sandbox_reuses_and_incremental_push(tmp_path):
             64000,
             owner_key=owner,
         )
-        assert sandbox.files.removes == [f"{remote}/a.txt"]
+        assert f"{remote}/workspace/a.txt" in sandbox.files.removes
 
         manager.shutdown()
         creates2 = {"n": 0}
@@ -705,9 +716,8 @@ def test_session_sandbox_reuses_and_incremental_push(tmp_path):
 def test_e2b_reuses_manager_sandbox_without_kill(tmp_path):
     sandbox = _FakeSandbox()
     _, creates = _install_manager(tmp_path, sandbox)
-    workspace = tmp_path / "ws"
-    workspace.mkdir()
-    (workspace / "a.txt").write_text("1", encoding="utf-8")
+    workspace = _home_workspace(tmp_path, "one")
+    (workspace / "workspace" / "a.txt").write_text("1", encoding="utf-8")
 
     try:
         for command in ("echo hi", "echo again"):
@@ -719,12 +729,12 @@ def test_e2b_reuses_manager_sandbox_without_kill(tmp_path):
                 set(),
                 30,
                 64000,
-                owner_key="visitor:one",
+                owner_key="user:one",
             )
             assert result[0] == 0
         assert creates["n"] == 1
         assert sandbox.kill_calls == 0
-        assert all("/sessions/session-reuse/" in path for path in sandbox.files.writes)
+        assert all(path.startswith("/home/user/workspace/home/") for path in sandbox.files.writes)
     finally:
         reset_user_sandbox_manager()
 
@@ -732,9 +742,8 @@ def test_e2b_reuses_manager_sandbox_without_kill(tmp_path):
 def test_e2b_reconcile_uploads_are_included_in_workspace_sync(tmp_path):
     sandbox = _FakeSandbox()
     manager, _ = _install_manager(tmp_path, sandbox)
-    workspace = tmp_path / "ws"
-    workspace.mkdir()
-    (workspace / "a.txt").write_bytes(b"1")
+    workspace = _home_workspace(tmp_path, "test")
+    (workspace / "workspace" / "a.txt").write_bytes(b"1")
 
     sync = SyncResult(backend="e2b", state_version=2)
     try:
@@ -751,7 +760,7 @@ def test_e2b_reconcile_uploads_are_included_in_workspace_sync(tmp_path):
         )
 
         assert result[0] == 0
-        assert sync.to_workspace_sync()["uploaded"] == ["a.txt"]
+        assert sync.to_workspace_sync()["uploaded"] == ["workspace/a.txt"]
     finally:
         manager.shutdown()
         reset_user_sandbox_manager()
@@ -760,8 +769,7 @@ def test_e2b_reconcile_uploads_are_included_in_workspace_sync(tmp_path):
 def test_e2b_bash_uses_shell_and_files_without_code_interpreter(tmp_path):
     sandbox = _FakeSandbox()
     _install_manager(tmp_path, sandbox)
-    workspace = tmp_path / "ws"
-    workspace.mkdir()
+    workspace = _home_workspace(tmp_path, "readiness")
 
     try:
         result = bash_sandbox._exec_e2b(
@@ -772,7 +780,7 @@ def test_e2b_bash_uses_shell_and_files_without_code_interpreter(tmp_path):
             set(),
             30,
             64000,
-            owner_key="visitor:readiness",
+            owner_key="user:readiness",
         )
 
         assert result[0] == 0
@@ -841,8 +849,7 @@ def test_e2b_commands_share_manager_sandbox(tmp_path):
     lib = tmp_path / "runtime_skills"
     (lib / "demo").mkdir(parents=True)
     (lib / "demo" / "SKILL.md").write_bytes(b"x")
-    workspace = tmp_path / "ws"
-    workspace.mkdir()
+    workspace = _home_workspace(tmp_path, "shared")
 
     try:
         for command in ("cat skills/demo/SKILL.md", "echo after"):
@@ -860,7 +867,7 @@ def test_e2b_commands_share_manager_sandbox(tmp_path):
         assert creates["n"] == 1
         assert sandbox.kill_calls == 0
         assert any(
-            "/sessions/session-shared/skills/demo/SKILL.md" in p
+            "/.cute-system-skills/demo/SKILL.md" in p
             for p in sandbox.files.writes
         )
     finally:
@@ -875,8 +882,7 @@ def test_e2b_pushes_only_referenced_skills(tmp_path):
     (lib / "demo" / "SKILL.md").write_bytes(b"d")
     (lib / "heavy").mkdir(parents=True)
     (lib / "heavy" / "SKILL.md").write_bytes(b"h")
-    workspace = tmp_path / "ws"
-    workspace.mkdir()
+    workspace = _home_workspace(tmp_path, "filter")
 
     try:
         bash_sandbox._exec_e2b(
@@ -889,8 +895,8 @@ def test_e2b_pushes_only_referenced_skills(tmp_path):
             64000,
             owner_key="user:filter",
         )
-        assert any("/skills/demo/SKILL.md" in p for p in sandbox.files.writes)
-        assert not any("/skills/heavy/" in p for p in sandbox.files.writes)
+        assert any("/.cute-system-skills/demo/SKILL.md" in p for p in sandbox.files.writes)
+        assert not any("/.cute-system-skills/heavy/" in p for p in sandbox.files.writes)
         writes_after_demo = len(sandbox.files.writes)
 
         bash_sandbox._exec_e2b(
@@ -915,7 +921,7 @@ def test_e2b_pushes_only_referenced_skills(tmp_path):
             64000,
             owner_key="user:filter",
         )
-        assert any("/skills/heavy/SKILL.md" in p for p in sandbox.files.writes)
+        assert any("/.cute-system-skills/heavy/SKILL.md" in p for p in sandbox.files.writes)
         assert creates["n"] == 1
     finally:
         reset_user_sandbox_manager()
@@ -935,7 +941,7 @@ def test_e2b_push_skills_respects_only_names():
     )
     assert up == 1
     assert any("/skills/demo/" in p for p in sandbox.files.writes)
-    assert not any("/skills/heavy/" in p for p in sandbox.files.writes)
+    assert not any("/.cute-system-skills/heavy/" in p for p in sandbox.files.writes)
 
     n = len(sandbox.files.writes)
     up_empty, sk_empty = bash_sandbox._e2b_push_skills_incremental(
@@ -1215,3 +1221,14 @@ def test_wall_budget_signals_cancel_to_running_thread(tmp_path):
     cancel_event = seen.get("cancel_event")
     assert isinstance(cancel_event, threading.Event)
     assert cancel_event.is_set()
+
+
+def test_e2b_rejects_visitor_and_legacy_workspace(tmp_path):
+    """阶段 6：visitor/旧会话根直接拒绝，不回退旧镜像。"""
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    with pytest.raises(ValueError, match="not a shared Home"):
+        bash_sandbox._exec_e2b(
+            "sess-v", "echo hi", workspace, None, set(), 30, 64000,
+            owner_key="visitor:anon",
+        )

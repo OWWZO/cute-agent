@@ -22,6 +22,9 @@ from cute_tool.api import shell_proxy, shell_routes
 
 
 class _FakeWorkspace:
+    remote_root = "/home/user/workspace/home"
+    is_home = True
+
     def __init__(self, *args, **kwargs):
         self.settled = 0
         self.final = 0
@@ -180,7 +183,7 @@ def _request(**overrides):
         scopeId="scope-1",
         command="echo hi",
         cwd=".",
-        workspaceRoot="C:/tmp/shell-ws",
+        workspaceRoot="C:/tmp/home-data/test/home",
         tty=False,
         yieldTimeMs=1000,
         maxOutputTokens=1000,
@@ -232,9 +235,8 @@ def test_pipe_cwd_is_resolved_under_remote_root(monkeypatch):
 
     result = service.start(_request(cwd="src"))
 
-    remote_root = module.session_remote_root(result.session_id)
-    assert service.manager.sandbox.commands.calls[0]["cwd"] == f"{remote_root}/src"
-    assert result.cwd == f"{remote_root}/src"
+    assert service.manager.sandbox.commands.calls[0]["cwd"] == "/home/user/workspace/home/src"
+    assert result.cwd == "/home/user/workspace/home/src"
 
 
 def test_pipe_cwd_cannot_escape_remote_root(monkeypatch):

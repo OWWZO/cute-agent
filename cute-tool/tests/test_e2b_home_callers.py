@@ -16,6 +16,7 @@ from cute_tool.tool import bash_sandbox
 from cute_tool.tool.e2b_home_sync import (
     extract_tmp_references,
     resolve_home_cwd,
+    require_home_identity,
     resolve_home_identity,
 )
 from cute_tool.tool.e2b_home_watcher import remote_home_root, stop_watcher
@@ -120,6 +121,11 @@ def test_identity_double_check(tmp_path):
         resolve_home_identity(home, "visitor:anonymous")
     assert resolve_home_identity(tmp_path / "skilloutput" / "s1", "user:u1") is None
     assert resolve_home_identity(tmp_path / "ws", "visitor:anonymous") is None
+    # 执行入口拒绝无 Home 身份，不回退旧会话镜像
+    with pytest.raises(ValueError, match="not a shared Home"):
+        require_home_identity(tmp_path / "skilloutput" / "s1", "user:u1")
+    with pytest.raises(ValueError, match="not a shared Home"):
+        require_home_identity(tmp_path / "ws", "visitor:anonymous")
 
 
 def test_extract_tmp_references():
@@ -174,6 +180,11 @@ def test_cleanup_remote_root_prefers_home(tmp_path):
         remote_root="/home/user/workspace/sessions/s2",
     )
     assert record_remote_root(visitor) == "/home/user/workspace/sessions/s2"
+    dead = SimpleNamespace(
+        session_id="s3", owner_key="visitor:x",
+        workspace_root=str(tmp_path / "ws"), remote_root="",
+    )
+    assert record_remote_root(dead) == ""
 
 
 # ---- bash 两会话互见 -------------------------------------------------
@@ -354,28 +365,25 @@ def test_shell_workspace_home_prepare_and_settle(home_env):
         env.manager.release(OWNER_KEY)
 
 
-def test_shell_workspace_visitor_fallback(home_env, tmp_path):
+def test_shell_workspace_visitor_rejected(home_env, tmp_path):
     env = home_env
     workspace_root = tmp_path / "visitor-ws"
     workspace_root.mkdir()
-    (workspace_root / "v.txt").write_bytes(b"v")
     lease = env.manager.acquire(
         "visitor:anon", timeout_sec=30, ensure_desktop=False
     )
     try:
-        workspace = _SessionWorkspace(
-            lease,
-            "shell-v",
-            "visitor:anon",
-            workspace_root,
-            None,
-            set(),
-            "echo hi",
-            manager=env.manager,
-        )
-        assert not workspace.is_home
-        assert workspace.remote_root.endswith("/sessions/shell-v")
-        assert env.sandbox.exists_remote(f"{workspace.remote_root}/v.txt")
+        with pytest.raises(ValueError, match="not a shared Home"):
+            _SessionWorkspace(
+                lease,
+                "shell-v",
+                "visitor:anon",
+                workspace_root,
+                None,
+                set(),
+                "echo hi",
+                manager=env.manager,
+            )
     finally:
         env.manager.release("visitor:anon")
 

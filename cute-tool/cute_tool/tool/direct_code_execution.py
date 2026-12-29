@@ -29,11 +29,7 @@ from cute_tool.util.blocking_executor import run_blocking
 from cute_tool.util.file_util import upload_file_by_path
 from cute_tool.util.log_util import stage_timer
 from cute_tool.util.path_safety import is_path_within_root
-from cute_tool.util.workspace_roots import DEFAULT_SKILL_OUTPUT, allowed_workspace_roots
-
-# cute-tool 包根：.../cute-tool/cute_tool/tool/this.py → parents[2] = cute-tool
-_DEFAULT_SKILL_OUTPUT = DEFAULT_SKILL_OUTPUT
-
+from cute_tool.util.workspace_roots import allowed_workspace_roots
 
 class CodeExecutionRequestError(ValueError):
     """调用方请求不满足 code_execution 契约。"""
@@ -120,7 +116,7 @@ async def execute_code(request: CodeExecutionRequest) -> dict:
         policy,
         request.timeout_seconds,
         {},
-        owner_key=request.owner_key or "visitor:anonymous",
+        owner_key=request.owner_key or "",
         session_id=request.session_id or request.request_id,
         skill_library_root=skill_library_root,
         disabled_skill_names=disabled_skill_names,
@@ -277,32 +273,31 @@ async def execute_code(request: CodeExecutionRequest) -> dict:
 
 
 def _workspace_path(request: CodeExecutionRequest) -> Path:
-    """统一会话工作区：skilloutput/{sessionId}（与 Java workspace_write 对齐）。"""
-    if request.workspace_root and str(request.workspace_root).strip():
-        # 显式工作区必须位于部署配置允许的根目录内，避免请求体把写入/清理边界指向宿主机任意位置。
-        candidate = Path(str(request.workspace_root).strip()).expanduser().resolve()
-        if not any(
-            is_path_within_root(candidate, root)
-            for root in allowed_workspace_roots()
-        ):
-            raise WorkspaceRootNotAllowedError(
-                "workspaceRoot is outside allowed workspace roots"
-            )
-        return candidate
+    """工作区必须是调用方显式给出的共享 Home 路径。
 
-    safe_id = _safe_session_id(request.request_id)
-    env_root = (os.getenv("CODE_EXECUTION_WORKSPACE_ROOT") or "").strip()
-    if env_root:
-        # 测试/运维可指定根目录，但仍按安全 sessionId 隔离不同请求。
-        return (Path(env_root).expanduser().resolve() / safe_id).resolve()
-
-    skill_root = (
-        os.getenv("SKILL_OUTPUT_ROOT") or os.getenv("CUTE_SKILL_OUTPUT_ROOT") or ""
-    ).strip()
-    if skill_root:
-        return (Path(skill_root).expanduser().resolve() / safe_id).resolve()
-
-    return (_DEFAULT_SKILL_OUTPUT / safe_id).resolve()
+    阶段 6 起不再默认落 skilloutput/{sessionId}：无 workspace_root
+    直接报错，visitor/无 Home 身份没有可执行的工作区。
+    """
+    if not (request.workspace_root and str(request.workspace_root).strip()):
+        env_root = (os.getenv("CODE_EXECUTION_WORKSPACE_ROOT") or "").strip()
+        if env_root:
+            # 运维/测试显式配置的根：仍按安全 sessionId 隔离。
+            return (Path(env_root).expanduser().resolve()
+                    / _safe_session_id(request.request_id)).resolve()
+        raise WorkspaceRootNotAllowedError(
+            "workspaceRoot is required (shared Home path); "
+            "legacy session workspace default was removed"
+        )
+    # 显式工作区必须位于部署配置允许的根目录内，避免请求体把写入/清理边界指向宿主机任意位置。
+    candidate = Path(str(request.workspace_root).strip()).expanduser().resolve()
+    if not any(
+        is_path_within_root(candidate, root)
+        for root in allowed_workspace_roots()
+    ):
+        raise WorkspaceRootNotAllowedError(
+            "workspaceRoot is outside allowed workspace roots"
+        )
+    return candidate
 
 
 def _safe_session_id(request_id: str) -> str:

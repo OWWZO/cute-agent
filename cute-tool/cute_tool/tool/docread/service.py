@@ -15,7 +15,7 @@ from cute_tool.util.path_safety import safe_path_segment
 
 _MAX_JSON_CHARS = 200_000
 OUTPUT_DIR = Path(
-    os.getenv("CUTE_DOCGEN_OUTPUT_DIR") or (Path.cwd() / "skilloutput" / "docgen")
+    os.getenv("CUTE_DOCGEN_OUTPUT_DIR") or (Path.cwd() / "docgen-output")
 )
 
 
@@ -33,14 +33,11 @@ def _session_roots(request_id: str, workspace_root: str | None = None) -> list[P
             roots.append(Path(workspace_root).expanduser().resolve())
         except OSError:
             pass
-    # Cute workspace default: skilloutput/{sessionId}
     cwd = Path.cwd()
     file_save_path = Path(os.getenv("FILE_SAVE_PATH", "file_db_dir")).expanduser()
     if not file_save_path.is_absolute():
         file_save_path = cwd / file_save_path
     for candidate in (
-        cwd / "skilloutput" / rid,
-        cwd / "skilloutput" / rid / "output",
         OUTPUT_DIR / rid,
         OUTPUT_DIR,
         UPLOAD_DIR / rid,

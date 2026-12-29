@@ -1,7 +1,7 @@
 """E2B cloud sandbox backend for code_interpreter / code_execution.
 
 Flow: acquire a user sandbox → incrementally sync the shared Home
-(login users, stage 4) or the session workspace (visitor fallback) →
+(login users only; visitor/no-Home is rejected) →
 run_code (persistent kernel) → download produced files → release.
 """
 
@@ -19,20 +19,15 @@ from loguru import logger
 
 from cute_tool.tool.code_interpreter_policy import CodeInterpreterPermissionPolicy
 from cute_tool.tool.e2b_session_sync import (
-    SKILLS_DIR,
-    SessionWorkspaceMirror,
     SyncResult,
     WorkspaceSyncError,
-    mkdir_remote,
-    record_uploaded,
-    session_remote_root,
 )
 from cute_tool.tool.e2b_home_sync import (
     cleanup_system_skill_links,
     ensure_remote_dirs,
     extract_tmp_references,
     link_system_skills,
-    resolve_home_identity,
+    require_home_identity,
     system_skills_remote_dir,
 )
 from cute_tool.tool.e2b_home_watcher import ensure_watcher, remote_home_root
@@ -93,7 +88,7 @@ class E2BPythonSandboxExecutor:
         self._timeout_seconds = float(timeout_seconds)
         self._initial_variables = dict(initial_variables or {})
         self._sandbox_factory = sandbox_factory
-        self._owner_key = (owner_key or "").strip() or "visitor:anonymous"
+        self._owner_key = (owner_key or "").strip()
         self._session_id = (session_id or "").strip() or "anonymous"
         self._manager_injected = manager is not None
         self._skill_library_root = resolve_configured_skill_root(skill_library_root)
@@ -103,24 +98,20 @@ class E2BPythonSandboxExecutor:
             if name and str(name).strip()
         }
         self._policy_workspace = Path(policy.workspace_root).resolve()
-        # 身份双路校验：路径 owner 与 owner_key 不一致直接报错。
-        self._identity = resolve_home_identity(
+        # 身份双路校验：路径 owner 与 owner_key 不一致直接报错；
+        # visitor/无 Home 直接拒绝，不回退旧会话镜像。
+        self._identity = require_home_identity(
             self._policy_workspace, self._owner_key
         )
         self._workdir = get_e2b_workdir()
         self._store: Any | None = None
-        if self._identity is not None:
-            self._local_workspace = self._identity.home_dir
-            self._remote_home = remote_home_root(self._workdir)
-            # workspace_root 变量/cwd 对齐 home/<cwd_rel>（默认
-            # home/workspace），相对路径语义与 bash 一致。
-            self._remote_workspace = self._identity.remote_cwd(
-                self._remote_home
-            )
-        else:
-            self._local_workspace = self._policy_workspace
-            self._remote_home = ""
-            self._remote_workspace = session_remote_root(self._session_id)
+        self._local_workspace = self._identity.home_dir
+        self._remote_home = remote_home_root(self._workdir)
+        # workspace_root 变量/cwd 对齐 home/<cwd_rel>（默认
+        # home/workspace），相对路径语义与 bash 一致。
+        self._remote_workspace = self._identity.remote_cwd(
+            self._remote_home
+        )
         self._local_output = Path(policy.output_dir).resolve()
         self._remote_output = self._to_remote(self._local_output)
         self._remote_input_map = {
@@ -155,14 +146,7 @@ class E2BPythonSandboxExecutor:
         with self._manager.session_execution(
             self._owner_key,
             self._session_id,
-            on_last=(
-                None if self._identity is not None else self._settle_deletions
-            ),
-            on_owner_last=(
-                self._settle_deletions
-                if self._identity is not None
-                else None
-            ),
+            on_owner_last=self._settle_deletions,
         ) as inflight:
             self._ensure_started()
             assert self._sandbox is not None
@@ -175,45 +159,28 @@ class E2BPythonSandboxExecutor:
                     self._sandbox_id,
                     self._context_id,
                 )
-            if self._identity is not None:
-                if self._store is None:
-                    self._store = self._identity.open_store()
-                self._mirror = self._identity.mirror(
-                    self._sandbox,
-                    self._store,
-                    sandbox_id=self._sandbox_id,
-                    generation=self._generation,
-                    session_id=self._session_id,
-                    workdir=self._workdir,
-                )
-            else:
-                self._mirror = SessionWorkspaceMirror(
-                    self._sandbox,
-                    self._local_workspace,
-                    self._session_id,
-                    owner_key=self._owner_key,
-                    sandbox_id=self._sandbox_id,
-                    generation=self._generation,
-                )
+            if self._store is None:
+                self._store = self._identity.open_store()
+            self._mirror = self._identity.mirror(
+                self._sandbox,
+                self._store,
+                sandbox_id=self._sandbox_id,
+                generation=self._generation,
+                session_id=self._session_id,
+                workdir=self._workdir,
+            )
             with stage_timer(
                 "code_execution", "reconcile", self._session_id
             ):
                 try:
-                    if self._identity is not None:
-                        # 同 owner 并发时删除延后，只最后一家 settle 真删。
-                        reconcile_result = self._mirror.push(
-                            deletion_sync=(
-                                self._manager.owner_inflight(
-                                    self._owner_key
-                                )
-                                <= 1
-                            ),
-                            extra_paths=extract_tmp_references(code),
-                        )
-                    else:
-                        reconcile_result = self._mirror.reconcile(
-                            deletion_sync=inflight <= 1
-                        )
+                    # 同 owner 并发时删除延后，只最后一家 settle 真删。
+                    reconcile_result = self._mirror.push(
+                        deletion_sync=(
+                            self._manager.owner_inflight(self._owner_key)
+                            <= 1
+                        ),
+                        extra_paths=extract_tmp_references(code),
+                    )
                 except WorkspaceSyncError as exc:
                     self._last_sync_result = exc.result
                     raise
@@ -235,75 +202,41 @@ class E2BPythonSandboxExecutor:
                     "workspace reconcile found conflicts; execution was not started",
                     reconcile_result,
                 )
-            before = None
-            try:
-                if self._identity is None:
-                    before = self._mirror.snapshot_remote()
-            except Exception as exc:
-                self._manager.raise_if_binding_failure(
-                    self._owner_key, self._sandbox_id, exc
-                )
-                failure = SyncResult(conflicts=[_workspace_sync_failure(exc)])
-                failure.merge(reconcile_result)
-                self._last_sync_result = failure
-                raise WorkspaceSyncError(
-                    "WORKSPACE_SYNC_FAILED",
-                    f"workspace snapshot failed: {exc}",
-                    failure,
-                ) from exc
             pushed_skills: list[str] = []
             if (
                 self._skill_library_root is not None
                 and self._skill_library_root.is_dir()
                 and skills
             ):
-                if self._identity is not None:
-                    # 系统技能推 .cute-system-skills + 链接，不污染
-                    # Home、不登记 record_uploaded manifest。
-                    cleanup_system_skill_links(
-                        self._sandbox,
-                        self._remote_home,
-                        skills,
-                        self._workdir,
-                    )
-                    push_skills_incremental(
-                        self._sandbox,
-                        self._skill_library_root,
-                        self._remote_home,
-                        self._disabled_skill_names,
-                        skill_upload_cache(
-                            self._sandbox_id, self._generation
-                        ),
-                        only_names=set(skills),
-                        label="code_execution",
-                        remote_skills_dir=system_skills_remote_dir(
-                            self._workdir
-                        ),
-                    )
-                    link_system_skills(
-                        self._sandbox,
-                        self._remote_home,
-                        skills,
-                        home_dir=self._identity.home_dir,
-                        workdir=self._workdir,
-                    )
-                else:
-                    uploaded = {
-                        f"{self._remote_workspace}/{rel}": (
-                            fingerprint.size,
-                            fingerprint.mtime_ns,
-                        )
-                        for rel, fingerprint in self._mirror.local_state().items()
-                    }
-                    push_skills_incremental(
-                        self._sandbox,
-                        self._skill_library_root,
-                        self._remote_workspace,
-                        self._disabled_skill_names,
-                        uploaded,
-                        only_names=set(skills),
-                        label="code_execution",
-                    )
+                # 系统技能推 .cute-system-skills + 链接，不污染
+                # 系统技能不在 Home 内，不登记 manifest。
+                cleanup_system_skill_links(
+                    self._sandbox,
+                    self._remote_home,
+                    skills,
+                    self._workdir,
+                )
+                push_skills_incremental(
+                    self._sandbox,
+                    self._skill_library_root,
+                    self._remote_home,
+                    self._disabled_skill_names,
+                    skill_upload_cache(
+                        self._sandbox_id, self._generation
+                    ),
+                    only_names=set(skills),
+                    label="code_execution",
+                    remote_skills_dir=system_skills_remote_dir(
+                        self._workdir
+                    ),
+                )
+                link_system_skills(
+                    self._sandbox,
+                    self._remote_home,
+                    skills,
+                    home_dir=self._identity.home_dir,
+                    workdir=self._workdir,
+                )
                 pushed_skills = list(dict.fromkeys(skills))
             started_at = time.monotonic()
             wrapped = self._wrap_user_code(code, source_file=source_file)
@@ -317,26 +250,12 @@ class E2BPythonSandboxExecutor:
                 "code_execution", "apply_remote_changes", self._session_id
             ):
                 try:
-                    if self._identity is not None:
-                        applied = self._mirror.pull(
-                            deletion_sync=(
-                                self._manager.owner_inflight(
-                                    self._owner_key
-                                )
-                                <= 1
-                            )
+                    applied = self._mirror.pull(
+                        deletion_sync=(
+                            self._manager.owner_inflight(self._owner_key)
+                            <= 1
                         )
-                    else:
-                        applied = self._mirror.apply_remote_changes(
-                            before,
-                            produced_paths=None,
-                            deletion_sync=(
-                                self._manager.session_inflight(
-                                    self._owner_key, self._session_id
-                                )
-                                <= 1
-                            ),
-                        )
+                    )
                     sync_result.merge(applied)
                     # 只有 reconcile 和 apply 都就地做过删除，才不需要收尾补一次。
                     self._settled_inline = (
@@ -360,7 +279,6 @@ class E2BPythonSandboxExecutor:
                         sync_result,
                     ) from exc
             self._last_sync_result = sync_result
-            self._record_uploaded_skills(pushed_skills)
             if sync_result.conflicts:
                 for conflict in sync_result.conflicts:
                     logger.warning(
@@ -422,44 +340,19 @@ class E2BPythonSandboxExecutor:
     def produced_files(self) -> list[dict[str, Any]]:
         return list(self._produced_by_path.values())
 
-    def _record_uploaded_skills(self, skill_names: list[str]) -> None:
-        # Home 路径系统技能不在 Home 内，record_uploaded 登记退役；
-        # visitor 旧路径仍登记（阶段 6 随旧链删除）。
-        if self._identity is not None:
-            return
-        if self._skill_library_root is None:
-            return
-        for skill_name in skill_names:
-            skill_dir = self._skill_library_root / skill_name
-            if not skill_dir.is_dir():
-                continue
-            for rel, path in iter_skill_files(skill_dir):
-                record_uploaded(
-                    self._local_workspace,
-                    f"{SKILLS_DIR}/{skill_name}/{rel.as_posix()}",
-                    path,
-                    owner_key=self._owner_key,
-                    sandbox_id=self._sandbox_id,
-                    generation=self._generation,
-                )
-
     def workspace_sync(self) -> dict[str, Any]:
         return self._last_sync_result.to_workspace_sync()
 
     def _settle_deletions(self) -> None:
-        """收尾统一传播一次删除：Home 同 owner 最后一家 push+pull
-        真删；visitor 本会话最后一家 reconcile。"""
+        """收尾统一传播一次删除：Home 同 owner 最后一家 push+pull 真删。"""
         if self._settled_inline:
             return
         mirror = self._mirror
         if mirror is None or self._sandbox is None:
             return
-        if self._identity is not None:
-            result = mirror.push(deletion_sync=True)
-            result.merge(mirror.pull(deletion_sync=True))
-            self._close_store()
-        else:
-            result = mirror.reconcile(deletion_sync=True)
+        result = mirror.push(deletion_sync=True)
+        result.merge(mirror.pull(deletion_sync=True))
+        self._close_store()
         for conflict in result.conflicts:
             logger.warning(
                 "[workspace_sync] event=conflict path={} code={}",
@@ -561,22 +454,17 @@ class E2BPythonSandboxExecutor:
         self._sandbox = lease.sandbox
         self._sandbox_id = lease.sandbox_id
         self._generation = lease.generation
-        if self._identity is None:
-            self._remote_workspace = session_remote_root(self._session_id)
         self._started = True
         self._prepare_remote_layout()
 
     def _prepare_remote_layout(self) -> None:
         assert self._sandbox is not None
         try:
-            if self._identity is not None:
-                ensure_watcher(self._sandbox, self._workdir)
-                ensure_remote_dirs(
-                    self._sandbox,
-                    [self._remote_home, self._remote_workspace],
-                )
-            else:
-                mkdir_remote(self._sandbox, self._remote_workspace)
+            ensure_watcher(self._sandbox, self._workdir)
+            ensure_remote_dirs(
+                self._sandbox,
+                [self._remote_home, self._remote_workspace],
+            )
         except Exception as exc:
             self._manager.raise_if_binding_failure(
                 self._owner_key, self._sandbox_id, exc
@@ -785,19 +673,10 @@ class E2BPythonSandboxExecutor:
         if sandbox_factory is None:
             return get_user_sandbox_manager()
 
-        if self._identity is not None:
-            # 测试工厂 DB 不能落 Home/.cute（会进同步范围）。
-            fd, db_path = tempfile.mkstemp(
-                prefix="e2b-sandbox-", suffix=".sqlite"
-            )
-        else:
-            cute_dir = self._local_workspace / ".cute"
-            cute_dir.mkdir(parents=True, exist_ok=True)
-            fd, db_path = tempfile.mkstemp(
-                prefix="e2b-sandbox-",
-                suffix=".sqlite",
-                dir=str(cute_dir),
-            )
+        # 测试工厂 DB 不能落 Home/.cute（会进同步范围）。
+        fd, db_path = tempfile.mkstemp(
+            prefix="e2b-sandbox-", suffix=".sqlite"
+        )
         os.close(fd)
 
         def create_for_test(*_args: Any, **kwargs: Any) -> Any:
@@ -811,26 +690,17 @@ class E2BPythonSandboxExecutor:
 
     def _to_remote(self, local_path: Path) -> str:
         local_resolved = local_path.resolve()
-        if self._identity is not None:
-            # Home 内路径映射 home/<rel>；policy workspace 本身
-            # 映射 cwd（home/<cwd_rel>）；Home 外按名落 cwd。
-            if local_resolved == self._policy_workspace:
-                return self._remote_workspace
-            try:
-                relative = local_resolved.relative_to(
-                    self._identity.home_dir
-                )
-            except ValueError:
-                return f"{self._remote_workspace}/{local_resolved.name}"
-            if not relative.parts:
-                return self._remote_home
-            return f"{self._remote_home}/{relative.as_posix()}"
+        # Home 内路径映射 home/<rel>；policy workspace 本身
+        # 映射 cwd（home/<cwd_rel>）；Home 外按名落 cwd。
+        if local_resolved == self._policy_workspace:
+            return self._remote_workspace
         try:
-            relative = local_resolved.relative_to(self._local_workspace)
+            relative = local_resolved.relative_to(self._identity.home_dir)
         except ValueError:
             return f"{self._remote_workspace}/{local_resolved.name}"
-        remote = f"{self._remote_workspace}/{relative.as_posix()}".rstrip("/")
-        return remote if remote else self._remote_workspace
+        if not relative.parts:
+            return self._remote_home
+        return f"{self._remote_home}/{relative.as_posix()}"
 
     def _produced_from_downloaded(self, changed: list[str]) -> list[dict[str, Any]]:
         produced: list[dict[str, Any]] = []
@@ -841,10 +711,9 @@ class E2BPythonSandboxExecutor:
             # Home downloaded 是 Home 相对路径；对外 relative_path
             # 剥 cwd 前缀（workspace/ 等），cwd 外保留全路径。
             relative_path = rel
-            if self._identity is not None:
-                prefix = self._identity.cwd_rel.rstrip("/") + "/"
-                if rel.startswith(prefix):
-                    relative_path = rel[len(prefix):]
+            prefix = self._identity.cwd_rel.rstrip("/") + "/"
+            if rel.startswith(prefix):
+                relative_path = rel[len(prefix):]
             mime_type, _ = mimetypes.guess_type(local_path.name)
             produced.append(
                 {
@@ -918,7 +787,7 @@ from pathlib import Path
 
 workspace_root = {self._remote_workspace!r}
 home_root = {self._remote_home!r}
-system_skills_root = {system_skills_remote_dir(self._workdir) if self._identity is not None else ''!r}
+system_skills_root = {system_skills_remote_dir(self._workdir)!r}
 output_dir = {self._remote_output!r}
 input_file_paths = {json.dumps(remote_inputs, ensure_ascii=True)}
 permission_profile = {self._policy.profile!r}
@@ -964,20 +833,16 @@ def build_workspace_path(relative_path: str) -> str:
             try:
                 if local.is_absolute():
                     return self._to_remote(local.resolve())
-                if self._identity is not None:
-                    # 相对路径同时试 Home 根与 cwd，存在者优先。
-                    for base in (
-                        self._identity.home_dir,
-                        self._policy_workspace,
-                    ):
-                        candidate = (base / local).resolve()
-                        if candidate.is_file():
-                            return self._to_remote(candidate)
-                    return self._to_remote(
-                        (self._policy_workspace / local).resolve()
-                    )
+                # 相对路径同时试 Home 根与 cwd，存在者优先。
+                for base in (
+                    self._identity.home_dir,
+                    self._policy_workspace,
+                ):
+                    candidate = (base / local).resolve()
+                    if candidate.is_file():
+                        return self._to_remote(candidate)
                 return self._to_remote(
-                    (self._local_workspace / local).resolve()
+                    (self._policy_workspace / local).resolve()
                 )
             except Exception:
                 pass

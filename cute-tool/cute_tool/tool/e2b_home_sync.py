@@ -1,9 +1,8 @@
 # -*- coding: utf-8 -*-
 """Home 增量镜像：本地 Home <-> E2B 沙箱 Home 根（阶段 4 步骤 4-8）。
 
-替代 ``SessionWorkspaceMirror`` 的全量快照 reconcile（旧类保留给
-visitor/无 Home 身份过渡回退，阶段 6 删除）：同步成本只与变化量
-成正比。
+同步成本只与变化量成正比。visitor/无 Home 身份没有共享
+Home，E2B 执行入口直接拒绝（阶段 6 旧会话镜像已删除）。
 
 - push（执行前）：查 ``home_change`` 水位线增量
   （``last_pushed_seq`` -> ``home_version``），按 path 折叠最新
@@ -103,7 +102,7 @@ def owner_id_from_owner_key(owner_key: Any) -> str:
 
     ``user:<id>`` 剥前缀；裸 id 原样校验；``visitor:*`` 没有
     共享 Home（访客沙箱不与任何用户 Home 互通），抛明确错误，
-    调用方据此走旧会话镜像或拒绝，不能静默映射到某个 Home。
+    不能静默映射到某个 Home。
     """
     text = str(owner_key or "").strip()
     if text.startswith("visitor:") or text == "visitor":
@@ -243,8 +242,9 @@ def resolve_home_identity(
       ``CUTE_HOME_ROOT/<userId>/home[/...]``）形态：路径 owner 必须
       与 owner_key 一致，不一致直接报错不猜（安全问题）；visitor /
       非法 owner_key 指向某用户 Home 同样报错。
-    - 非 Home 形态（旧 skilloutput 等）：返回 None，调用方过渡期
-      回退旧 ``SessionWorkspaceMirror``（阶段 6 删除），保执行链不断。
+    - 非 Home 形态（旧 skilloutput 等）：返回 None；执行入口用
+      ``require_home_identity`` 把它转成明确错误，不回退旧镜像。
+      清理/记录等只读路径仍可据此优雅降级。
     """
     shape = _home_shape(Path(workspace_root))
     if shape is None:
@@ -274,6 +274,21 @@ def resolve_home_identity(
         db_path=db_path,
         cwd_rel=cwd_rel,
     )
+
+
+def require_home_identity(
+    workspace_root: Path | str, owner_key: Any
+) -> HomeIdentity:
+    """执行入口用：无 Home 身份直接拒绝，不回退旧会话镜像。"""
+    identity = resolve_home_identity(workspace_root, owner_key)
+    if identity is None:
+        raise ValueError(
+            f"workspace_root {workspace_root} is not a shared Home "
+            f"for owner_key {owner_key!r}; E2B execution requires a "
+            "logged-in user Home (visitor/legacy session workspace "
+            "is no longer supported)"
+        )
+    return identity
 
 
 def extract_tmp_references(text: str) -> list[str]:
@@ -2190,6 +2205,7 @@ __all__ = [
     "link_system_skills",
     "owner_id_from_owner_key",
     "resolve_home_cwd",
+    "require_home_identity",
     "resolve_home_identity",
     "system_skills_remote_dir",
 ]

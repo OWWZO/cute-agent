@@ -112,7 +112,6 @@ def _allowed_local_file_roots() -> list[str]:
     if not os.path.isabs(root):
         root = os.path.join(os.getcwd(), root)
     roots.append(root)
-    roots.append(os.path.join(os.getcwd(), "skilloutput"))
     # 共享 Home（阶段 1 起产物落在 Home 内）：CUTE_HOME_ROOT 与
     # home/config.home_root() 同口径，未配时默认 <cute-tool>/home-data。
     home_root = os.getenv("CUTE_HOME_ROOT", "").strip()

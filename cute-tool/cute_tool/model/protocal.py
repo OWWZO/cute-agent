@@ -77,7 +77,7 @@ class CodeExecutionRequest(BaseModel):
         default="workspace", alias="permissionProfile"
     )
     workspace_file: Optional[str] = Field(default=None, alias="workspaceFile")
-    # 会话工作区绝对路径（与 Java skilloutput/{sessionId} 对齐）；缺省时落 cute-tool/skilloutput/{sessionId}
+    # 共享 Home 工作区绝对路径（home-data/<userId>/home[/cwd]）；必填，无旧会话根默认
     workspace_root: Optional[str] = Field(default=None, alias="workspaceRoot")
     owner_key: Optional[str] = Field(default=None, alias="ownerKey")
     session_id: Optional[str] = Field(default=None, alias="sessionId")
@@ -378,7 +378,7 @@ class BashSandboxRequest(BaseModel):
     )
     workspace_root: str = Field(
         alias="workspaceRoot",
-        description="会话工作区绝对路径（skilloutput/{sessionId}）",
+        description="共享 Home 工作区绝对路径（home-data/<userId>/home[/cwd]）",
     )
     skill_library_root: Optional[str] = Field(
         default=None,

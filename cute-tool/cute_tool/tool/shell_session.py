@@ -41,18 +41,12 @@ from cute_tool.tool.e2b_home_sync import (
     extract_tmp_references,
     link_system_skills,
     resolve_home_cwd,
+    require_home_identity,
     resolve_home_identity,
     system_skills_remote_dir,
 )
 from cute_tool.tool.e2b_home_watcher import ensure_watcher, remote_home_root
-from cute_tool.tool.e2b_session_sync import (
-    SKILLS_DIR,
-    SessionWorkspaceMirror,
-    SyncResult,
-    mkdir_remote,
-    record_uploaded,
-    session_remote_root,
-)
+from cute_tool.tool.e2b_session_sync import SyncResult
 from cute_tool.tool.e2b_skill_sync import skill_upload_cache
 from cute_tool.tool.sandbox_backend_config import get_e2b_workdir
 from cute_tool.tool.shell_process_cleanup import (
@@ -620,8 +614,8 @@ class _SessionWorkspace:
     登录用户走共享 Home（远端根 home，阶段 4）：prepare/begin 前
     ensure_watcher + push、settle pull、final push+pull，删除同步
     只同 owner 最后一家真删（owner inflight 计数）；系统技能推
-    .cute-system-skills。visitor/无 Home 身份过渡回退旧会话镜像
-    （阶段 6 删除）。
+    .cute-system-skills。visitor/无 Home 身份直接拒绝
+    （阶段 6 旧会话镜像已删除）。
     """
 
     def __init__(
@@ -643,29 +637,23 @@ class _SessionWorkspace:
         self.skill_library_root = skill_library_root
         self.disabled = disabled
         self.manager = manager or get_user_sandbox_manager()
-        self.identity = resolve_home_identity(workspace_root, owner_key)
+        self.identity = require_home_identity(workspace_root, owner_key)
         self.workdir = get_e2b_workdir()
-        if self.identity is not None:
-            self.remote_root = remote_home_root(self.workdir)
-        else:
-            self.remote_root = session_remote_root(session_id)
+        self.remote_root = remote_home_root(self.workdir)
         self.lock = threading.Lock()
         self.sync_result = SyncResult(backend="e2b", state_version=2)
         self.produced_paths: List[Path] = []
         self.mirror: Any = None
         self.store: Any = None
-        self.uploaded: Dict[str, Tuple[int, int]] = {}
         self.skill_names: List[str] = []
-        self._before: Any = None
         self._owner_entered = False
         self._prepare(command)
 
     @property
     def is_home(self) -> bool:
-        return self.identity is not None
+        return True
 
     def _home_mirror(self) -> Any:
-        assert self.identity is not None
         if self.store is None:
             self.store = self.identity.open_store()
         self.mirror = self.identity.mirror(
@@ -692,126 +680,78 @@ class _SessionWorkspace:
                 self.skill_names.append(name)
         if not names:
             return
-        if self.identity is not None:
-            cleanup_system_skill_links(
-                self.sandbox, self.remote_root, names, self.workdir
-            )
-            _e2b_push_skills_incremental(
-                self.sandbox,
-                self.skill_library_root,
-                self.remote_root,
-                self.disabled,
-                skill_upload_cache(
-                    self.lease.sandbox_id, self.lease.generation
-                ),
-                only_names=set(names),
-                remote_skills_dir=system_skills_remote_dir(self.workdir),
-            )
-            link_system_skills(
-                self.sandbox,
-                self.remote_root,
-                names,
-                home_dir=self.identity.home_dir,
-                workdir=self.workdir,
-            )
-            return
+        cleanup_system_skill_links(
+            self.sandbox, self.remote_root, names, self.workdir
+        )
         _e2b_push_skills_incremental(
             self.sandbox,
             self.skill_library_root,
             self.remote_root,
             self.disabled,
-            self.uploaded,
+            skill_upload_cache(
+                self.lease.sandbox_id, self.lease.generation
+            ),
             only_names=set(names),
+            remote_skills_dir=system_skills_remote_dir(self.workdir),
         )
-        for skill_name in names:
-            skill_dir = self.skill_library_root / skill_name
-            if not skill_dir.is_dir():
-                continue
-            for rel, path in _iter_skill_files(skill_dir):
-                record_uploaded(
-                    self.workspace_root,
-                    f"{SKILLS_DIR}/{skill_name}/{rel.as_posix()}",
-                    path,
-                    owner_key=self.owner_key,
-                    sandbox_id=self.lease.sandbox_id,
-                    generation=self.lease.generation,
-                )
-
-    def _prepare(self, command: str) -> None:
-        if self.identity is not None:
-            self.manager.enter_owner(self.owner_key)
-            try:
-                ensure_watcher(self.sandbox, self.workdir)
-                names = []
-                if (
-                    self.skill_library_root is not None
-                    and self.skill_library_root.is_dir()
-                ):
-                    names = _resolve_skills_to_push(
-                        command, self.skill_library_root, self.disabled
-                    )
-                cleanup_system_skill_links(
-                    self.sandbox, self.remote_root, names, self.workdir
-                )
-                ensure_remote_dirs(
-                    self.sandbox,
-                    [
-                        self.remote_root,
-                        self.identity.remote_cwd(self.remote_root),
-                    ],
-                )
-                result = self._home_mirror().push(
-                    deletion_sync=(
-                        self.manager.owner_inflight(self.owner_key) <= 1
-                    ),
-                    extra_paths=extract_tmp_references(command),
-                )
-                self.sync_result.merge(result)
-                self._push_skills(command)
-            finally:
-                self.manager.leave_owner(self.owner_key)
-            return
-        mkdir_remote(self.sandbox, self.remote_root)
-        self.mirror = SessionWorkspaceMirror(
+        link_system_skills(
             self.sandbox,
-            self.workspace_root,
-            self.session_id,
-            owner_key=self.owner_key,
-            sandbox_id=self.lease.sandbox_id,
-            generation=self.lease.generation,
+            self.remote_root,
+            names,
+            home_dir=self.identity.home_dir,
+            workdir=self.workdir,
         )
-        self.mirror.reconcile(deletion_sync=True)
-        self.uploaded = {
-            f"{self.remote_root}/{rel}": (fingerprint.size, fingerprint.mtime_ns)
-            for rel, fingerprint in self.mirror.local_state().items()
-        }
-        self._push_skills(command)
-
-    def begin_command(self, command: str = "") -> None:
-        if self.identity is not None:
-            # 每条命令执行前增量 push（含 tmp 引用）并计入 owner
-            # 并发；首条命令 prepare 已推过，这里查水位线无变更。
-            self.manager.enter_owner(self.owner_key)
-            self._owner_entered = True
-            try:
-                ensure_watcher(self.sandbox, self.workdir)
-                result = self._home_mirror().push(
-                    deletion_sync=(
-                        self.manager.owner_inflight(self.owner_key) <= 1
-                    ),
-                    extra_paths=extract_tmp_references(command),
+    def _prepare(self, command: str) -> None:
+        self.manager.enter_owner(self.owner_key)
+        try:
+            ensure_watcher(self.sandbox, self.workdir)
+            names = []
+            if (
+                self.skill_library_root is not None
+                and self.skill_library_root.is_dir()
+            ):
+                names = _resolve_skills_to_push(
+                    command, self.skill_library_root, self.disabled
                 )
-                self.sync_result.merge(result)
-                self._push_skills(command)
-            except Exception:
-                self.manager.leave_owner(self.owner_key)
-                self._owner_entered = False
-                raise
-            return
-        if self.mirror is None:
-            return
-        self._before = self.mirror.snapshot_remote()
-
+            cleanup_system_skill_links(
+                self.sandbox, self.remote_root, names, self.workdir
+            )
+            ensure_remote_dirs(
+                self.sandbox,
+                [
+                    self.remote_root,
+                    self.identity.remote_cwd(self.remote_root),
+                ],
+            )
+            result = self._home_mirror().push(
+                deletion_sync=(
+                    self.manager.owner_inflight(self.owner_key) <= 1
+                ),
+                extra_paths=extract_tmp_references(command),
+            )
+            self.sync_result.merge(result)
+            self._push_skills(command)
+        finally:
+            self.manager.leave_owner(self.owner_key)
+    def begin_command(self, command: str = "") -> None:
+        # 每条命令执行前增量 push（含 tmp 引用）并计入 owner
+        # 并发；首条命令 prepare 已推过，这里查水位线无变更。
+        self.manager.enter_owner(self.owner_key)
+        self._owner_entered = True
+        try:
+            ensure_watcher(self.sandbox, self.workdir)
+            result = self._home_mirror().push(
+                deletion_sync=(
+                    self.manager.owner_inflight(self.owner_key) <= 1
+                ),
+                extra_paths=extract_tmp_references(command),
+            )
+            self.sync_result.merge(result)
+            self._push_skills(command)
+        except Exception:
+            self.manager.leave_owner(self.owner_key)
+            self._owner_entered = False
+            raise
     def _leave_owner(self, *, settle: bool = False) -> None:
         if not self._owner_entered:
             return
@@ -824,33 +764,23 @@ class _SessionWorkspace:
     def settle_command(self) -> Optional[str]:
         with self.lock:
             try:
-                if self.identity is not None:
-                    applied = self._home_mirror().pull(
-                        deletion_sync=(
-                            self.manager.owner_inflight(self.owner_key)
-                            <= 1
-                        ),
-                        produced_paths=self.produced_paths,
-                    )
-                    self.sync_result.merge(applied)
-                    self._sync_skills_back()
-                    if applied.conflicts:
-                        return (
-                            "workspace sync conflicts: "
-                            + ", ".join(
-                                str(c.get("path") or "")
-                                for c in applied.conflicts
-                            )
-                        )
-                    return None
-                if self.mirror is not None and self._before is not None:
-                    applied = self.mirror.apply_remote_changes(
-                        self._before,
-                        produced_paths=self.produced_paths,
-                        deletion_sync=True,
-                    )
-                    self.sync_result.merge(applied)
+                applied = self._home_mirror().pull(
+                    deletion_sync=(
+                        self.manager.owner_inflight(self.owner_key)
+                        <= 1
+                    ),
+                    produced_paths=self.produced_paths,
+                )
+                self.sync_result.merge(applied)
                 self._sync_skills_back()
+                if applied.conflicts:
+                    return (
+                        "workspace sync conflicts: "
+                        + ", ".join(
+                            str(c.get("path") or "")
+                            for c in applied.conflicts
+                        )
+                    )
             except Exception as exc:
                 logger.warning(
                     "[shell_session] settle failed session={} err={}: {}",
@@ -860,7 +790,6 @@ class _SessionWorkspace:
                 )
                 return f"{type(exc).__name__}: {exc}"
             finally:
-                self._before = None
                 # 并发延后的删除由最后一家 leave 的 on_last 真删。
                 self._leave_owner(settle=True)
             return None
@@ -885,18 +814,13 @@ class _SessionWorkspace:
     def settle_final(self) -> Optional[str]:
         with self.lock:
             try:
-                if self.identity is not None:
-                    if self.manager.owner_inflight(self.owner_key) > 1:
-                        # 还有别家在途：延后到最后一家 leave 回调真删。
-                        self._leave_owner(settle=True)
-                        return None
-                    self._leave_owner(settle=False)
-                    self._settle_final_locked()
+                if self.manager.owner_inflight(self.owner_key) > 1:
+                    # 还有别家在途：延后到最后一家 leave 回调真删。
+                    self._leave_owner(settle=True)
                     return None
-                if self.mirror is not None:
-                    result = self.mirror.reconcile(deletion_sync=True)
-                    self.sync_result.merge(result)
-                self._sync_skills_back()
+                self._leave_owner(settle=False)
+                self._settle_final_locked()
+                return None
             except Exception as exc:
                 logger.warning(
                     "[shell_session] final settle failed session={} err={}: {}",
@@ -925,27 +849,16 @@ class _SessionWorkspace:
     def _sync_skills_back(self) -> None:
         if self.skill_library_root is None or not self.skill_names:
             return
-        if self.identity is not None:
-            _e2b_incremental_sync_skills(
-                self.sandbox,
-                self.remote_root,
-                self.skill_library_root,
-                skill_upload_cache(
-                    self.lease.sandbox_id, self.lease.generation
-                ),
-                remote_skills_dir=system_skills_remote_dir(self.workdir),
-            )
-            return
         _e2b_incremental_sync_skills(
             self.sandbox,
             self.remote_root,
             self.skill_library_root,
-            self.uploaded,
+            skill_upload_cache(
+                self.lease.sandbox_id, self.lease.generation
+            ),
+            remote_skills_dir=system_skills_remote_dir(self.workdir),
         )
-
     def home_env(self) -> Dict[str, str]:
-        if self.identity is None:
-            return {}
         return {
             "CUTE_HOME_ROOT": self.remote_root,
             "CUTE_SYSTEM_SKILLS_ROOT": system_skills_remote_dir(
@@ -962,11 +875,7 @@ def _record_from_session(session: ShellSession) -> ShellSessionRecord:
             )
         except ValueError:
             identity = None
-        remote_root = (
-            remote_home_root()
-            if identity is not None
-            else session_remote_root(session.session_id)
-        )
+        remote_root = remote_home_root() if identity is not None else ""
     return ShellSessionRecord(
         session_id=session.session_id,
         client_request_id=session.client_request_id,
@@ -1690,10 +1599,7 @@ class ShellSessionService:
                 )
                 check_abandoned(session)
             with tracker.stage("start"):
-                remote_root = (
-                    getattr(session.workspace, "remote_root", "")
-                    or session_remote_root(session.session_id)
-                )
+                remote_root = getattr(session.workspace, "remote_root", "")
                 if body.tty:
                     self._start_pty(session, body, remote_root)
                 else:

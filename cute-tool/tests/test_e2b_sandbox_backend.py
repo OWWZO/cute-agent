@@ -1,9 +1,11 @@
 import ast
 import base64
 import contextlib
+import hashlib
 import io
 import json
 import os
+import re
 import shlex
 import tempfile
 import unittest
@@ -14,7 +16,9 @@ from types import SimpleNamespace
 from e2b.exceptions import SandboxNotFoundException, SandboxNotRunningException
 
 from cute_tool.tool.code_interpreter_policy import build_permission_policy
-from cute_tool.tool.e2b_sandbox_backend import E2BPythonSandboxExecutor
+from cute_tool.tool.e2b_sandbox_backend import (
+    E2BPythonSandboxExecutor as _RealE2BExecutor,
+)
 from cute_tool.tool.python_sandbox_executor import (
     PythonSandboxExecutionError,
     PythonSandboxExecutor,
@@ -25,7 +29,12 @@ from cute_tool.tool.user_sandbox_manager import (
     reset_user_sandbox_manager,
 )
 
-_REMOTE_ROOT = "/home/user/workspace/sessions/anonymous"
+_REMOTE_ROOT = "/home/user/workspace/home/workspace"
+
+
+def E2BPythonSandboxExecutor(policy, *args, owner_key=None, **kwargs):
+    """阶段 6：执行只认共享 Home，测试统一以 user:u1 身份跑。"""
+    return _RealE2BExecutor(policy, *args, owner_key="user:u1", **kwargs)
 
 
 def _policy_for(workspace_root: Path):
@@ -339,9 +348,40 @@ class _FakeCommands:
         if "systemctl start jupyter" in command:
             self.sandbox.jupyter_ready = True
             return SimpleNamespace(exit_code=0, stdout="", stderr="")
+        if "__CUTE_HOME_HASHES__" in command:
+            script = shlex.split(command)[2]
+            root_m = re.search(r"root = Path\(([^)]+)\)", script)
+            rels_m = re.search(r"rels = (\[[^\]]*\])", script)
+            remote_root = ast.literal_eval(root_m.group(1)) if root_m else ""
+            rels = ast.literal_eval(rels_m.group(1)) if rels_m else []
+            hashes = {}
+            for rel in rels:
+                data = self.sandbox.files.store.get(f"{remote_root}/{rel}")
+                if data is not None:
+                    hashes[rel] = hashlib.sha256(data).hexdigest()
+            return SimpleNamespace(
+                exit_code=0,
+                stdout="__CUTE_HOME_HASHES__" + json.dumps(hashes) + "\n",
+                stderr="",
+            )
+        if "__CUTE_HOME_WATCHER__" in command:
+            payload = {"running": True, "pid": 1, "cursor": 0,
+                       "journal_exists": False, "journal_size": 0,
+                       "overflow": True, "exists": False,
+                       "supported": False, "flushed": False,
+                       "ready_token": "", "log_tail": ""}
+            return SimpleNamespace(
+                exit_code=0,
+                stdout="__CUTE_HOME_WATCHER__" + json.dumps(payload) + "\n",
+                stderr="",
+            )
         if "__SESSION_SNAPSHOT__" in command:
             script = shlex.split(command)[2]
-            self.sandbox._set_remote_root_from_code(script)
+            m = re.search(r"root = Path\(([^)]+)\)", script)
+            if m:
+                self.sandbox._remote_root = ast.literal_eval(m.group(1))
+            else:
+                self.sandbox._set_remote_root_from_code(script)
             prefix = self.sandbox._remote_root.rstrip("/") + "/"
             files = {}
             for path, data in self.sandbox.files.store.items():
@@ -373,7 +413,8 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_executor_passes_configured_proxy_to_sandbox_factory(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             output_dir = workspace_root / "output"
             output_dir.mkdir()
             policy = build_permission_policy(
@@ -413,7 +454,8 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_executor_facade_routes_to_e2b_and_downloads_outputs(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             output_dir = workspace_root / "output"
             output_dir.mkdir()
             (workspace_root / "input").mkdir()
@@ -428,6 +470,7 @@ class E2BSandboxBackendTest(unittest.TestCase):
                 policy,
                 timeout_seconds=15,
                 backend="e2b",
+                owner_key="user:u1",
                 sandbox_factory=lambda **kwargs: fake,
             )
             try:
@@ -451,7 +494,8 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_e2b_keeps_kernel_state_across_executes(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             output_dir = workspace_root / "output"
             output_dir.mkdir()
             policy = build_permission_policy(
@@ -484,7 +528,8 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_executor_fails_closed_when_bound_sandbox_is_gone(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             output_dir = workspace_root / "output"
             output_dir.mkdir()
             policy = build_permission_policy(
@@ -521,7 +566,8 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_readiness_paused_reconnects_same_sandbox(self):
         with tempfile.TemporaryDirectory() as workspace, tempfile.TemporaryDirectory() as dbdir:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             policy = _policy_for(workspace_root)
             first = _FakeSandbox()
             second = _FakeSandbox()
@@ -563,7 +609,8 @@ class E2BSandboxBackendTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as workspace, tempfile.TemporaryDirectory() as library:
             previous_skill_root = os.environ.get("SKILL_LIBRARY_ROOT")
             os.environ["SKILL_LIBRARY_ROOT"] = library
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             output_dir = workspace_root / "output"
             output_dir.mkdir()
             policy = build_permission_policy(
@@ -587,7 +634,7 @@ class E2BSandboxBackendTest(unittest.TestCase):
             )
             try:
                 executor.execute("print('first')", skills=["demo-skill"])
-                remote = f"{_REMOTE_ROOT}/skills/demo-skill/scripts/helper.py"
+                remote = "/home/user/workspace/.cute-system-skills/demo-skill/scripts/helper.py"
                 self.assertIn(b"VALUE = 1", fake.files.store[remote])
                 writes_after_first = fake.files.write_files_count
 
@@ -603,7 +650,8 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_jupyter_png_result_is_not_materialized_as_artifact(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             output_dir = workspace_root / "output"
             output_dir.mkdir()
             policy = build_permission_policy(
@@ -632,7 +680,8 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_e2b_remote_delete_is_synchronized_back_to_workspace(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             output_dir = workspace_root / "output"
             output_dir.mkdir()
             target_dir = workspace_root / "tmp"
@@ -667,13 +716,14 @@ class E2BSandboxBackendTest(unittest.TestCase):
                 "keep this file", keep.read_text(encoding="utf-8")
             )
             self.assertIn(
-                "tmp/remove-me.txt",
+                "workspace/tmp/remove-me.txt",
                 result.workspace_sync["deletedLocal"],
             )
 
     def test_e2b_raises_execution_error(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             output_dir = workspace_root / "output"
             output_dir.mkdir()
             policy = build_permission_policy(
@@ -695,7 +745,8 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_missing_api_key_fails_fast_without_factory(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             output_dir = workspace_root / "output"
             output_dir.mkdir()
             policy = build_permission_policy(
@@ -718,7 +769,8 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_injects_file_and_main_name(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             output_dir = workspace_root / "output"
             output_dir.mkdir()
             script = workspace_root / "demo_run.py"
@@ -746,7 +798,8 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_same_owner_executes_reuse_one_sandbox_from_shared_manager(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             output_dir = workspace_root / "output"
             output_dir.mkdir()
             policy = build_permission_policy(
@@ -755,7 +808,7 @@ class E2BSandboxBackendTest(unittest.TestCase):
                 output_dir=str(output_dir),
                 input_files=[],
             )
-            manager_dir = workspace_root / ".cute"
+            manager_dir = workspace_root.parents[3] / "manager"
             manager_dir.mkdir()
             created: list[dict[str, object]] = []
             fake = _FakeSandbox()
@@ -772,14 +825,14 @@ class E2BSandboxBackendTest(unittest.TestCase):
             first = E2BPythonSandboxExecutor(
                 policy,
                 timeout_seconds=15,
-                owner_key="visitor:shared",
+                owner_key="user:u1",
                 session_id="shared-session",
                 manager=manager,
             )
             second = E2BPythonSandboxExecutor(
                 policy,
                 timeout_seconds=15,
-                owner_key="visitor:shared",
+                owner_key="user:u1",
                 session_id="shared-session",
                 manager=manager,
             )
@@ -801,7 +854,8 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_second_execute_without_local_changes_skips_workspace_upload(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             output_dir = workspace_root / "output"
             output_dir.mkdir()
             (workspace_root / "unchanged.txt").write_text("same", encoding="utf-8")
@@ -830,7 +884,8 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_uploads_local_input_files(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             output_dir = workspace_root / "output"
             input_dir = workspace_root / "input"
             output_dir.mkdir()
@@ -867,7 +922,8 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_workspace_profile_wrap_chdirs_to_workspace_root(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             output_dir = workspace_root / "output"
             output_dir.mkdir()
             policy = build_permission_policy(
@@ -892,9 +948,10 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_e2b_creates_and_reuses_session_context(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             policy = _policy_for(workspace_root)
-            manager_dir = workspace_root / ".cute"
+            manager_dir = workspace_root.parents[3] / "manager"
             manager_dir.mkdir()
             fake = _FakeSandbox()
             manager = UserSandboxManager(
@@ -905,14 +962,14 @@ class E2BSandboxBackendTest(unittest.TestCase):
             executor = E2BPythonSandboxExecutor(
                 policy,
                 timeout_seconds=15,
-                owner_key="visitor:ctx",
+                owner_key="user:u1",
                 session_id="ctx-session",
                 manager=manager,
             )
             try:
                 first = executor.execute("marker = 'one'\nprint(marker)")
                 second = executor.execute("print(marker)")
-                row = manager.load_session_context("visitor:ctx", "ctx-session")
+                row = manager.load_session_context("user:u1", "ctx-session")
                 calls = list(fake.run_code_calls)
             finally:
                 self._close_test_executor(executor)
@@ -927,9 +984,10 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_e2b_sessions_do_not_share_kernel_state(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             policy = _policy_for(workspace_root)
-            manager_dir = workspace_root / ".cute"
+            manager_dir = workspace_root.parents[3] / "manager"
             manager_dir.mkdir()
             fake = _FakeSandbox()
             manager = UserSandboxManager(
@@ -940,14 +998,14 @@ class E2BSandboxBackendTest(unittest.TestCase):
             first = E2BPythonSandboxExecutor(
                 policy,
                 timeout_seconds=15,
-                owner_key="visitor:shared",
+                owner_key="user:u1",
                 session_id="session-a",
                 manager=manager,
             )
             second = E2BPythonSandboxExecutor(
                 policy,
                 timeout_seconds=15,
-                owner_key="visitor:shared",
+                owner_key="user:u1",
                 session_id="session-b",
                 manager=manager,
             )
@@ -968,9 +1026,10 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_e2b_recreates_context_when_context_disappears(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             policy = _policy_for(workspace_root)
-            manager_dir = workspace_root / ".cute"
+            manager_dir = workspace_root.parents[3] / "manager"
             manager_dir.mkdir()
             fake = _FakeSandbox()
             manager = UserSandboxManager(
@@ -981,7 +1040,7 @@ class E2BSandboxBackendTest(unittest.TestCase):
             executor = E2BPythonSandboxExecutor(
                 policy,
                 timeout_seconds=15,
-                owner_key="visitor:recover",
+                owner_key="user:u1",
                 session_id="recover-session",
                 manager=manager,
             )
@@ -991,7 +1050,7 @@ class E2BSandboxBackendTest(unittest.TestCase):
                 fake._fail_once[stale_id] = "404 context not found"
                 result = executor.execute("print('recovered')")
                 row = manager.load_session_context(
-                    "visitor:recover", "recover-session"
+                    "user:u1", "recover-session"
                 )
                 calls = list(fake.run_code_calls)
             finally:
@@ -1006,7 +1065,8 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_e2b_recreates_context_on_real_not_found_error(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             policy = _policy_for(workspace_root)
             fake = _FakeSandbox()
             executor = E2BPythonSandboxExecutor(
@@ -1028,7 +1088,8 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_e2b_request_timeout_does_not_restart_context(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             policy = _policy_for(workspace_root)
             fake = _FakeSandbox()
             executor = E2BPythonSandboxExecutor(
@@ -1053,7 +1114,8 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_e2b_sandbox_not_found_is_not_treated_as_context_loss(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             policy = _policy_for(workspace_root)
             fake = _FakeSandbox()
             executor = E2BPythonSandboxExecutor(
@@ -1076,7 +1138,8 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_e2b_user_error_does_not_recreate_context(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             policy = _policy_for(workspace_root)
             fake = _FakeSandbox()
             executor = E2BPythonSandboxExecutor(
@@ -1096,7 +1159,8 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_e2b_timeout_restarts_context_and_next_execute_works(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             policy = _policy_for(workspace_root)
             fake = _FakeSandbox()
             executor = E2BPythonSandboxExecutor(
@@ -1118,9 +1182,10 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_e2b_evicts_oldest_session_context_over_limit(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             policy = _policy_for(workspace_root)
-            manager_dir = workspace_root / ".cute"
+            manager_dir = workspace_root.parents[3] / "manager"
             manager_dir.mkdir()
             fake = _FakeSandbox()
             clock = [100.0]
@@ -1130,7 +1195,7 @@ class E2BSandboxBackendTest(unittest.TestCase):
                 time_fn=lambda: clock[0],
                 start_reaper=False,
             )
-            owner = "visitor:lru"
+            owner = "user:u1"
             for index in range(8):
                 manager.save_session_context(
                     owner, f"old-{index}", "fake-sandbox", f"stored-{index}"
@@ -1155,9 +1220,10 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_e2b_session_context_disabled_uses_default_kernel(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             policy = _policy_for(workspace_root)
-            manager_dir = workspace_root / ".cute"
+            manager_dir = workspace_root.parents[3] / "manager"
             manager_dir.mkdir()
             fake = _FakeSandbox()
             manager = UserSandboxManager(
@@ -1170,13 +1236,13 @@ class E2BSandboxBackendTest(unittest.TestCase):
             executor = E2BPythonSandboxExecutor(
                 policy,
                 timeout_seconds=15,
-                owner_key="visitor:off",
+                owner_key="user:u1",
                 session_id="off-session",
                 manager=manager,
             )
             try:
                 executor.execute("print('plain')")
-                row = manager.load_session_context("visitor:off", "off-session")
+                row = manager.load_session_context("user:u1", "off-session")
                 calls = list(fake.run_code_calls)
             finally:
                 executor.close()
@@ -1192,9 +1258,10 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_e2b_context_limit_protects_recently_active_sessions(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             policy = _policy_for(workspace_root)
-            manager_dir = workspace_root / ".cute"
+            manager_dir = workspace_root.parents[3] / "manager"
             manager_dir.mkdir()
             fake = _FakeSandbox()
             clock = [100.0]
@@ -1204,7 +1271,7 @@ class E2BSandboxBackendTest(unittest.TestCase):
                 time_fn=lambda: clock[0],
                 start_reaper=False,
             )
-            owner = "visitor:busy"
+            owner = "user:u1"
             for index in range(8):
                 manager.save_session_context(
                     owner, f"busy-{index}", "fake-sandbox", f"stored-{index}"
@@ -1228,9 +1295,10 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_e2b_does_not_evict_context_of_running_session(self):
         with tempfile.TemporaryDirectory() as workspace:
-            workspace_root = Path(workspace)
+            workspace_root = Path(workspace) / "home-data" / "u1" / "home" / "workspace"
+            workspace_root.mkdir(parents=True, exist_ok=True)
             policy = _policy_for(workspace_root)
-            manager_dir = workspace_root / ".cute"
+            manager_dir = workspace_root.parents[3] / "manager"
             manager_dir.mkdir()
             fake = _FakeSandbox()
             clock = [100.0]
@@ -1240,7 +1308,7 @@ class E2BSandboxBackendTest(unittest.TestCase):
                 time_fn=lambda: clock[0],
                 start_reaper=False,
             )
-            owner = "visitor:inflight"
+            owner = "user:u1"
             for index in range(8):
                 manager.save_session_context(
                     owner, f"old-{index}", "fake-sandbox", f"stored-{index}"

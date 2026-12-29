@@ -297,36 +297,17 @@ class DirectCodeExecutionTest(unittest.IsolatedAsyncioTestCase):
             result["fileInfo"][0]["relativePath"],
         )
 
-    async def test_should_use_skilloutput_session_workspace_by_default(self):
-        with tempfile.TemporaryDirectory() as skill_output:
-            env = {
-                key: value
-                for key, value in os.environ.items()
-                if key != "CODE_EXECUTION_WORKSPACE_ROOT"
-            }
-            env["SKILL_OUTPUT_ROOT"] = skill_output
-            with (
-                patch.dict("os.environ", env, clear=True),
-                patch(
-                    "cute_tool.tool.direct_code_execution.upload_file_by_path",
-                    new=AsyncMock(return_value={"fileName": "out.txt"}),
-                ),
-            ):
-                result = await execute_code(
-                    CodeExecutionRequest(
-                        requestId="session-skill-align",
-                        source=(
-                            "from pathlib import Path\n"
-                            "Path('out.txt').write_text('ok', encoding='utf-8')\n"
-                        ),
-                    )
+    async def test_should_reject_missing_workspace_root(self):
+        # 阶段 6：无 workspace_root 不再默认落 skilloutput 会话根
+        env = {k: v for k, v in os.environ.items() if k != "CODE_EXECUTION_WORKSPACE_ROOT"}
+        with patch.dict("os.environ", env, clear=True), self.assertRaises(Exception) as ctx:
+            await execute_code(
+                CodeExecutionRequest(
+                    requestId="session-no-root",
+                    source="print('hi')",
                 )
-                self.assertEqual("ok", result["status"])
-                expected = Path(skill_output) / "session-skill-align"
-                self.assertEqual(
-                    str(expected.resolve()), str(Path(result["workspace"]).resolve())
-                )
-                self.assertTrue((expected / "out.txt").is_file())
+            )
+        self.assertIn("workspaceRoot is required", str(ctx.exception))
 
     async def test_should_honor_explicit_workspace_root(self):
         with tempfile.TemporaryDirectory() as session_root:

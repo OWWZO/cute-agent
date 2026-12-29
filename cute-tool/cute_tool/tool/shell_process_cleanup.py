@@ -20,7 +20,6 @@ from pathlib import Path
 
 from cute_tool.tool.e2b_home_sync import resolve_home_identity
 from cute_tool.tool.e2b_home_watcher import remote_home_root
-from cute_tool.tool.e2b_session_sync import session_remote_root
 
 ENV_SESSION_ID = "CUTE_SHELL_SESSION_ID"
 ENV_OWNER_KEY = "CUTE_OWNER_KEY"
@@ -213,7 +212,8 @@ def record_remote_root(record: Any) -> str:
     """记录的远端根：能解析 Home 身份时恒用 ``<workdir>/home``。
 
     覆盖切换前落账的旧会话根（sessions/<id>）；身份不一致不猜、
-    回退记录原值；visitor/无 Home 身份用记录值或会话根。
+    回退记录原值；无记录值时返回空（旧会话死链优雅降级，
+    不再臆造 sessions/<id> 远端根）。
     """
     workspace_root = str(getattr(record, "workspace_root", "") or "")
     owner_key = str(getattr(record, "owner_key", "") or "")
@@ -224,16 +224,7 @@ def record_remote_root(record: Any) -> str:
             identity = None
         if identity is not None:
             return remote_home_root()
-    remote_root = str(getattr(record, "remote_root", "") or "")
-    if remote_root:
-        return remote_root
-    session_id = str(getattr(record, "session_id", "") or "")
-    if session_id:
-        try:
-            return session_remote_root(session_id)
-        except Exception:
-            return ""
-    return ""
+    return str(getattr(record, "remote_root", "") or "")
 
 
 def classify_session_processes(

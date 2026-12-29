@@ -1,15 +1,10 @@
 import shlex
-import threading
 from types import SimpleNamespace
 
 import pytest
 
 from cute_tool.tool.e2b_session_sync import (
-    SyncState,
     WorkspaceSyncError,
-    load_sync_state,
-    mkdir_remote,
-    save_manifest,
     snapshot_local_files,
     snapshot_remote_files,
 )
@@ -63,29 +58,6 @@ def test_local_snapshot_excludes_code_execution_transient_source(tmp_path):
     assert "__last_source__.py" not in result
 
 
-def test_manifest_survives_concurrent_writes(tmp_path):
-    def writer(owner):
-        for _ in range(20):
-            save_manifest(
-                tmp_path,
-                SyncState(owner_key=owner, sandbox_id="sandbox-1", generation=1),
-            )
-
-    threads = [
-        threading.Thread(target=writer, args=(f"owner-{index}",))
-        for index in range(4)
-    ]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
-
-    _state, usable, warning = load_sync_state(tmp_path)
-    assert usable is True
-    assert warning == ""
-    assert list((tmp_path / ".cute").glob("*.tmp")) == []
-
-
 def test_local_snapshot_skips_hashing_by_default(tmp_path, monkeypatch):
     from cute_tool.tool import e2b_session_sync
 
@@ -130,19 +102,3 @@ def test_snapshot_fails_without_commands_api():
 
     with pytest.raises(RuntimeError, match="commands.run"):
         snapshot_remote_files(sandbox, "/workspace/session")
-
-
-def test_mkdir_requires_commands_api_without_run_code_fallback():
-    sandbox = SimpleNamespace(
-        run_code=lambda *_args, **_kwargs: pytest.fail("run_code")
-    )
-
-    with pytest.raises(RuntimeError, match="commands.run"):
-        mkdir_remote(sandbox, "/workspace/session")
-
-
-def test_mkdir_reports_shell_failure():
-    sandbox = _Sandbox(_Commands(exit_code=1))
-
-    with pytest.raises(RuntimeError, match="mkdir failed"):
-        mkdir_remote(sandbox, "/workspace/session")
