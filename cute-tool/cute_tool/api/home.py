@@ -1,5 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Home 只读 API：POST /v1/home/{stat,list,tree,read}（阶段 1）。
+"""Home API：POST /v1/home/{stat,list,tree,read,write,edit,glob,grep}。
+
+阶段 1 只读四端点 + 阶段 2 子段 A 工具语义四端点（Java 工具
+子段 B 才切过来，本子段先落地端点与契约）。write/edit 带
+ifMatch 版本校验与 idempotencyKey，落盘同机记账推进
+homeVersion；edit 冲突在 Python 侧重读重应用（CAS，见
+home/tool_ops.py），write 冲突回 409 不盲重试。
 
 内部接口，只走内网；全局 HMAC 中间件（util/internal_auth）自动
 覆盖，不加豁免。成功 ``{code:200, data:{...}}``，错误
@@ -43,6 +49,92 @@ class TreeRequest(_HomeRequest):
     known_version: Optional[int] = Field(default=None, alias="knownVersion", ge=0)
 
 
+class WriteRequest(_HomeRequest):
+    content: Optional[str] = Field(default=None)
+    if_match: Optional[int] = Field(
+        default=None, validation_alias=AliasChoices("ifMatch", "if_match"), ge=0
+    )
+    idempotency_key: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("idempotencyKey", "idempotency_key"),
+    )
+    session_id: Optional[str] = Field(
+        default=None, validation_alias=AliasChoices("sessionId", "session_id")
+    )
+
+
+class EditRequest(_HomeRequest):
+    old_string: Optional[str] = Field(
+        default=None, validation_alias=AliasChoices("oldString", "old_string")
+    )
+    new_string: Optional[str] = Field(
+        default=None, validation_alias=AliasChoices("newString", "new_string")
+    )
+    replace_all: bool = Field(
+        default=False, validation_alias=AliasChoices("replaceAll", "replace_all")
+    )
+    if_match: Optional[int] = Field(
+        default=None, validation_alias=AliasChoices("ifMatch", "if_match"), ge=0
+    )
+    idempotency_key: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("idempotencyKey", "idempotency_key"),
+    )
+    session_id: Optional[str] = Field(
+        default=None, validation_alias=AliasChoices("sessionId", "session_id")
+    )
+
+
+class GlobRequest(_HomeRequest):
+    pattern: str = Field(default="")
+    max_results: int = Field(
+        default=100, validation_alias=AliasChoices("maxResults", "max_results"), ge=1, le=1000
+    )
+
+
+class GrepRequest(_HomeRequest):
+    pattern: str = Field(default="")
+    glob: Optional[str] = Field(default=None)
+    output_mode: str = Field(
+        default="files_with_matches",
+        validation_alias=AliasChoices("outputMode", "output_mode"),
+    )
+    before_context: Optional[int] = Field(
+        default=None,
+        validation_alias=AliasChoices("beforeContext", "before_context", "-B"),
+        ge=0,
+    )
+    after_context: Optional[int] = Field(
+        default=None,
+        validation_alias=AliasChoices("afterContext", "after_context", "-A"),
+        ge=0,
+    )
+    context: Optional[int] = Field(
+        default=None, validation_alias=AliasChoices("context", "-C"), ge=0
+    )
+    show_line_numbers: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("showLineNumbers", "show_line_numbers", "-n"),
+    )
+    only_matching: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("onlyMatching", "only_matching", "-o"),
+    )
+    ignore_case: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("ignoreCase", "ignore_case", "-i"),
+    )
+    type: Optional[str] = Field(default=None)
+    head_limit: Optional[int] = Field(
+        default=None, validation_alias=AliasChoices("headLimit", "head_limit")
+    )
+    offset: Optional[int] = Field(default=None)
+    multiline: bool = Field(default=False)
+    timeout_ms: int = Field(
+        default=30000, validation_alias=AliasChoices("timeoutMs", "timeout_ms"), ge=1
+    )
+
+
 class ReadRequest(_HomeRequest):
     offset: int = Field(default=0, ge=0)
     limit_bytes: Optional[int] = Field(default=None, alias="limitBytes", ge=1)
@@ -63,14 +155,14 @@ def _ok(data: Any) -> dict[str, Any]:
 
 
 def _error(error: HomeError) -> JSONResponse:
-    return JSONResponse(
-        status_code=error.status_code,
-        content={
-            "code": error.status_code,
-            "message": error.message,
-            "errorCode": error.error_code,
-        },
-    )
+    content: dict[str, Any] = {
+        "code": error.status_code,
+        "message": error.message,
+        "errorCode": error.error_code,
+    }
+    if getattr(error, "details", None):
+        content["details"] = error.details
+    return JSONResponse(status_code=error.status_code, content=content)
 
 
 def _run(action) -> Any:
@@ -147,6 +239,84 @@ def home_read(body: ReadRequest):
                 limit_bytes=body.limit_bytes,
                 offset_line=body.offset_line,
                 limit_lines=body.limit_lines,
+            )
+        )
+    )
+
+
+@router.post("/write")
+def home_write(body: WriteRequest):
+    return _run(
+        lambda svc: _ok(
+            svc.write(
+                body.owner_id,
+                body.path,
+                body.cwd,
+                content=body.content,
+                if_match=body.if_match,
+                idempotency_key=body.idempotency_key,
+                session_id=body.session_id,
+            )
+        )
+    )
+
+
+@router.post("/edit")
+def home_edit(body: EditRequest):
+    return _run(
+        lambda svc: _ok(
+            svc.edit(
+                body.owner_id,
+                body.path,
+                body.cwd,
+                old_string=body.old_string,
+                new_string=body.new_string,
+                replace_all=body.replace_all,
+                if_match=body.if_match,
+                idempotency_key=body.idempotency_key,
+                session_id=body.session_id,
+            )
+        )
+    )
+
+
+@router.post("/glob")
+def home_glob(body: GlobRequest):
+    return _run(
+        lambda svc: _ok(
+            svc.glob(
+                body.owner_id,
+                body.pattern,
+                body.path,
+                body.cwd,
+                max_results=body.max_results,
+            )
+        )
+    )
+
+
+@router.post("/grep")
+def home_grep(body: GrepRequest):
+    return _run(
+        lambda svc: _ok(
+            svc.grep(
+                body.owner_id,
+                body.pattern,
+                body.path,
+                body.cwd,
+                glob=body.glob,
+                output_mode=body.output_mode,
+                before_context=body.before_context,
+                after_context=body.after_context,
+                context=body.context,
+                show_line_numbers=body.show_line_numbers,
+                only_matching=body.only_matching,
+                ignore_case=body.ignore_case,
+                type=body.type,
+                head_limit=body.head_limit,
+                offset=body.offset,
+                multiline=body.multiline,
+                timeout_ms=body.timeout_ms,
             )
         )
     )

@@ -14,6 +14,7 @@ append 日志与更新索引原子完成。连接懒建：纯读且 DB 文件不
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 from datetime import datetime, timezone
@@ -44,6 +45,15 @@ CREATE TABLE IF NOT EXISTS home_change (
 );
 CREATE INDEX IF NOT EXISTS idx_home_change_owner_seq
     ON home_change (owner_id, seq);
+CREATE TABLE IF NOT EXISTS home_idempotency (
+    owner_id TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL,
+    op TEXT NOT NULL,
+    path TEXT NOT NULL,
+    result_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (owner_id, idempotency_key)
+);
 CREATE TABLE IF NOT EXISTS home_replica (
     owner_id TEXT NOT NULL,
     replica_id TEXT NOT NULL,
@@ -268,6 +278,56 @@ class HomeStore:
                 conn.execute("ROLLBACK")
                 raise
             return {"seq": seq, "version": seq, "path": logical, "op": "delete"}
+
+    def get_idempotency(
+        self, owner_id: str, idempotency_key: str
+    ) -> Optional[dict[str, Any]]:
+        with self._lock:
+            conn = self._connect(create=False)
+            if conn is None:
+                return None
+            row = conn.execute(
+                "SELECT * FROM home_idempotency "
+                "WHERE owner_id = ? AND idempotency_key = ?",
+                (owner_id, idempotency_key),
+            ).fetchone()
+            if row is None:
+                return None
+            result = dict(row)
+            result["result"] = json.loads(result.pop("result_json"))
+            return result
+
+    def record_idempotency(
+        self,
+        owner_id: str,
+        idempotency_key: str,
+        *,
+        op: str,
+        path: str,
+        result: dict[str, Any],
+    ) -> None:
+        """写操作幂等记录：同 key 重放返回首次结果，不重复落盘/记账。
+
+        调用方（HomeService 写路径）持 owner 锁串行化 check+record，
+        这里只做单行 upsert 兜底。
+        """
+        with self._lock:
+            conn = self._connect(create=True)
+            assert conn is not None
+            conn.execute(
+                "INSERT INTO home_idempotency "
+                "(owner_id, idempotency_key, op, path, result_json, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(owner_id, idempotency_key) DO NOTHING",
+                (
+                    owner_id,
+                    idempotency_key,
+                    op,
+                    _normalize_path(path),
+                    json.dumps(result, ensure_ascii=False),
+                    _now_iso(),
+                ),
+            )
 
     def upsert_replica(
         self,

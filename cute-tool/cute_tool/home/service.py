@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Home 只读服务：stat / list / tree / read（阶段 1 读路径先行）。
+"""Home 服务：stat / list / tree / read（阶段 1）+ write/edit/glob/grep（阶段 2 子段 A，见 tool_ops）。
 
 全部同步实现（FastAPI 同步端点跑线程池）。返回 dict 直接是 API 的
 camelCase 契约形状。hash/version 只查 ``home_file`` 索引，未索引
@@ -30,6 +30,7 @@ from .models import (
 )
 from .paths import HomeResolver
 from .store import HomeStore
+from .tool_ops import HomeToolOpsMixin
 
 DEFAULT_LIMIT_BYTES = 1024 * 1024
 MAX_LIMIT_BYTES = 16 * 1024 * 1024
@@ -40,7 +41,7 @@ MAX_TREE_MAX_ENTRIES = 20000
 DEFAULT_LIMIT_LINES = 2000
 
 
-class HomeService:
+class HomeService(HomeToolOpsMixin):
     def __init__(
         self,
         resolver: HomeResolver,

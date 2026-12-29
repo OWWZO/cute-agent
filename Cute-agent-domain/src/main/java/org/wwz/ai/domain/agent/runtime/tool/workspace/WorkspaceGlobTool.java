@@ -53,6 +53,7 @@ public class WorkspaceGlobTool extends AbstractWorkspacePathTool {
                         + "- `pattern` is required; `path` is an optional directory to search in (defaults to workspace root).\n"
                         + "- `path` must be a directory, and must not contain wildcards; put the pattern in `pattern`.\n"
                         + "- VCS directories (.git, .svn, .hg, .bzr, .jj, .sl) and symlinks are skipped.\n"
+                        + "- Character classes ([abc]) and extglob are NOT supported; brackets match literally. Use {a,b} alternation instead.\n"
                         + "- Prefer this over shell find/ls.");
     }
 
