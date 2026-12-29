@@ -26,6 +26,16 @@ class HomePathError(HomeError):
     error_code = "HOME_PATH_INVALID"
 
 
+class HomeForbiddenError(HomePathError):
+    """密钥类 denylist 命中（见 denylist.py）。
+
+    线契约与路径非法同码（400 / ``HOME_PATH_INVALID``）：Java
+    ``HomeFileClient`` 已把该码转成 ``WorkspaceAccessException``
+    给 Agent，新增错误码只会让它落进通用失败分支；类型上单列
+    供后续阶段区分。
+    """
+
+
 class HomeNotFoundError(HomeError):
     status_code = 404
     error_code = "HOME_NOT_FOUND"
@@ -62,6 +72,9 @@ class ResolvedPath:
     home_dir: Path
     readonly: bool = False
     source: str = "home"  # home | system_skill
+    # absolute_path 所属的根（Home 或系统技能根），denylist 查
+    # symlink 真实目标相对段时用；None 表示未知、跳过该查。
+    root_dir: Path | None = None
 
 
 @dataclass(frozen=True)

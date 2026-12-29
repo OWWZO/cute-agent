@@ -82,7 +82,7 @@ superseded_by:
 | POST /v1/home/tree | `ownerId`、`path`、`cwd?`、`maxDepth?`、`maxEntries`（默认 5000）、`knownVersion?` | `entries[]`（扁平、带 `depth`）、`truncated`、`homeVersion` + `ETag` 头 | `knownVersion` 与当前 `homeVersion` 相等回 304 + ETag |
 | POST /v1/home/read | `ownerId`、`path`、`cwd?`、`offset`、`limitBytes`（默认 1MiB、上限 16MiB）、`offsetLine?`/`limitLines?` | `content` 或 `contentBase64`、`encoding`、`truncated`、`nextOffset`/`nextOffsetLine`、`totalLines?` | 字节切片或 1 起行切片；UTF-8 解码失败回 base64 |
 
-错误码：`HOME_PATH_INVALID` 400（owner 非法、绝对/盘符/UNC/`~`/NUL/`..` 逃逸、symlink 逃逸）、`HOME_NOT_FOUND` 404、`HOME_NOT_DIR`/`HOME_IS_DIR` 400、`HOME_TOO_LARGE` 413（`limitBytes` 超 16MiB）。索引与变更日志三表 `home_file`/`home_change`/`home_replica` 在 Python 侧 SQLite，`homeVersion` 为该 owner 最新 change `seq`，文件 `version` 为写入它的 `seq`。代码入口：`cute-tool/cute_tool/api/home.py`、`cute-tool/cute_tool/home/`。
+错误码：`HOME_PATH_INVALID` 400（owner 非法、绝对/盘符/UNC/`~`/NUL/`..` 逃逸、symlink 逃逸、密钥类 denylist 命中）、`HOME_NOT_FOUND` 404、`HOME_NOT_DIR`/`HOME_IS_DIR` 400、`HOME_TOO_LARGE` 413（`limitBytes` 超 16MiB）。密钥类 denylist（迁移计划第 4 节黑名单的密钥类，清单在 `cute-tool/cute_tool/home/denylist.py`：`.env*`、`*.pem`、`*.key`、`credentials*`、`*secret*`、`id_rsa*`/`id_ed25519*`/`id_ecdsa*`/`id_dsa*`、`.netrc`/`_netrc`、`.git-credentials` 与 `.ssh`/`.aws`/`.gnupg` 目录）：按逻辑路径逐段大小写不敏感匹配、任一段命中整条拒绝，symlink 真实目标命中同样拒绝；stat/list/tree/read 目标本身命中回 `HOME_PATH_INVALID` 400（与路径非法同码，Java 侧转 `WorkspaceAccessException`），list/tree 子项命中直接隐藏（不展示、不占分页/截断计数）。索引与变更日志三表 `home_file`/`home_change`/`home_replica` 在 Python 侧 SQLite，`homeVersion` 为该 owner 最新 change `seq`，文件 `version` 为写入它的 `seq`。代码入口：`cute-tool/cute_tool/api/home.py`、`cute-tool/cute_tool/home/`。
 
 ## 工作区下载与分页补充
 

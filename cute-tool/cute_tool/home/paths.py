@@ -13,6 +13,9 @@
 - symlink 逃逸由 ``util.path_safety.resolve_within_root`` 兜底：
   解析后的真实路径必须仍在对应根（Home 或系统技能根）之内，
   借 symlink 跳到别的 owner 同样拒绝。
+- 密钥类 denylist（``denylist.py``）：归一后的逻辑路径任一段命中
+  即拒绝（不查存在性、无存在性 oracle）；symlink 别名再按真实
+  目标相对根的段查一遍。stat/list/tree/read 共用此守卫。
 """
 from __future__ import annotations
 
@@ -23,6 +26,7 @@ from pathlib import Path
 from cute_tool.util.path_safety import resolve_within_root
 
 from .config import HomeConfig
+from .denylist import ensure_not_denied, ensure_real_not_denied
 from .models import HomePathError, ReadableRoot, ResolvedPath
 
 _OWNER_RE = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -119,32 +123,41 @@ class HomeResolver:
         else:
             logical = _normalize(cwd_parts, path_parts, label="path")
         logical_path = "/".join(logical)
+        ensure_not_denied(logical_path)
 
         if len(logical) >= 2 and logical[0] == "skills":
             home_candidate = self._within(home_dir, logical)
             if os.path.lexists(home_candidate):
+                ensure_real_not_denied(home_candidate, home_dir, logical_path)
                 return ResolvedPath(
                     owner, logical_path, home_candidate, home_dir,
-                    readonly=False, source="home",
+                    readonly=False, source="home", root_dir=home_dir,
                 )
             system_candidate = self._within(
                 self.system_skill_root, logical[1:]
             )
             if os.path.lexists(system_candidate):
+                ensure_real_not_denied(
+                    system_candidate, self.system_skill_root, logical_path
+                )
                 return ResolvedPath(
                     owner, logical_path, system_candidate, home_dir,
                     readonly=True, source="system_skill",
+                    root_dir=self.system_skill_root,
                 )
             # 两边都没有：按 Home 路径返回，stat 给 exists:false、
             # read/list 给 HOME_NOT_FOUND，不假装系统技能存在。
+            ensure_real_not_denied(home_candidate, home_dir, logical_path)
             return ResolvedPath(
                 owner, logical_path, home_candidate, home_dir,
-                readonly=False, source="home",
+                readonly=False, source="home", root_dir=home_dir,
             )
 
+        candidate = self._within(home_dir, logical)
+        ensure_real_not_denied(candidate, home_dir, logical_path)
         return ResolvedPath(
-            owner, logical_path, self._within(home_dir, logical), home_dir,
-            readonly=False, source="home",
+            owner, logical_path, candidate, home_dir,
+            readonly=False, source="home", root_dir=home_dir,
         )
 
     @staticmethod

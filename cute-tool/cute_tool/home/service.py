@@ -4,6 +4,11 @@
 全部同步实现（FastAPI 同步端点跑线程池）。返回 dict 直接是 API 的
 camelCase 契约形状。hash/version 只查 ``home_file`` 索引，未索引
 返回 null、绝不现场算哈希（大文件 stat 不能变全量读）。
+
+密钥类 denylist（``denylist.py``）：目标路径本身命中由
+``HomeResolver`` 统一拒绝；list/tree 的子项命中直接隐藏（不展示、
+不占分页/截断计数），不做「标记不可读」——条目契约没有该字段，
+标记还会漏出存在性与 size/mtime/hash。
 """
 from __future__ import annotations
 
@@ -14,6 +19,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from .config import HomeConfig
+from .denylist import is_denied_logical, is_denied_parts
 from .models import (
     HomeIsDirError,
     HomeNotDirError,
@@ -100,7 +106,9 @@ class HomeService:
         page_size = self._clamp(limit, 1, MAX_LIST_LIMIT, "limit")
         after = self._decode_cursor(cursor) if cursor else None
 
-        children = self._sorted_children(resolved.absolute_path)
+        children = self._visible_children(
+            resolved, resolved.absolute_path, resolved.logical_path
+        )
         if after is not None:
             children = [c for c in children if self._sort_key(c) > after]
         page = children[:page_size]
@@ -145,13 +153,19 @@ class HomeService:
         collected: list[tuple[Path, str, int]] = []
         truncated = False
         if max_depth == 0:
-            truncated = self._has_children(resolved.absolute_path)
+            truncated = self._has_visible_children(
+                resolved, resolved.absolute_path, resolved.logical_path
+            )
             stack = []
         else:
             # 栈式 DFS 前序；子项逆序入栈保持目录优先、名称序。
             stack = [
                 (child, self._join_logical(resolved.logical_path, child.name), 1)
-                for child in reversed(self._sorted_children(resolved.absolute_path))
+                for child in reversed(
+                    self._visible_children(
+                        resolved, resolved.absolute_path, resolved.logical_path
+                    )
+                )
             ]
         while stack:
             if len(collected) >= cap:
@@ -161,10 +175,10 @@ class HomeService:
             collected.append((absolute, logical, depth))
             if self._is_real_dir(absolute):
                 if max_depth is not None and depth >= max_depth:
-                    if self._has_children(absolute):
+                    if self._has_visible_children(resolved, absolute, logical):
                         truncated = True
                     continue
-                children = self._sorted_children(absolute)
+                children = self._visible_children(resolved, absolute, logical)
                 for child in reversed(children):
                     stack.append(
                         (child, self._join_logical(logical, child.name), depth + 1)
@@ -395,12 +409,44 @@ class HomeService:
         # symlink 目录不下钻：防环、防借链接逃逸到根外。
         return absolute.is_dir() and not absolute.is_symlink()
 
+    def _visible_children(
+        self, resolved: ResolvedPath, absolute: Path, parent_logical: str
+    ) -> list[Path]:
+        """排序后的子项去掉 denylist 命中者（分页/截断计数前过滤）。"""
+        return [
+            child
+            for child in self._sorted_children(absolute)
+            if self._is_visible_child(
+                resolved,
+                child,
+                self._join_logical(parent_logical, child.name),
+            )
+        ]
+
     @staticmethod
-    def _has_children(absolute: Path) -> bool:
+    def _is_visible_child(
+        resolved: ResolvedPath, child: Path, logical: str
+    ) -> bool:
+        if is_denied_logical(logical):
+            return False
+        if child.is_symlink() and resolved.root_dir is not None:
+            # 逻辑名无害但真实目标命中（如 link.txt -> .env）同样隐藏；
+            # 指向根外的沿用既有展示，read 时由逃逸守卫拒绝。
+            try:
+                relative = child.resolve().relative_to(resolved.root_dir)
+            except (OSError, ValueError):
+                return True
+            return not is_denied_parts(relative.parts)
+        return True
+
+    def _has_visible_children(
+        self, resolved: ResolvedPath, absolute: Path, parent_logical: str
+    ) -> bool:
         try:
-            with os.scandir(absolute) as iterator:
-                return next(iterator, None) is not None
-        except OSError:
+            return bool(
+                self._visible_children(resolved, absolute, parent_logical)
+            )
+        except HomeNotFoundError:
             return False
 
     @classmethod

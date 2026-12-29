@@ -6,8 +6,10 @@ stat/list/tree/read 只读 API 骨架都在本包；写路径与工具语义
 在后续阶段接入同一套解析与记账。
 """
 from .config import HomeConfig
+from .denylist import is_denied_logical
 from .models import (
     HomeError,
+    HomeForbiddenError,
     HomeIsDirError,
     HomeNotDirError,
     HomeNotFoundError,
@@ -22,6 +24,7 @@ from .store import HomeStore
 __all__ = [
     "HomeConfig",
     "HomeError",
+    "HomeForbiddenError",
     "HomeIsDirError",
     "HomeNotDirError",
     "HomeNotFoundError",
@@ -31,5 +34,6 @@ __all__ = [
     "HomeStore",
     "HomeTooLargeError",
     "ResolvedPath",
+    "is_denied_logical",
     "validate_owner_id",
 ]

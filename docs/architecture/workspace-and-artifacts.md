@@ -32,7 +32,7 @@ superseded_by:
 
 ## 当前系统怎么做
 
-工作区路径由 `WorkspacePaths` / `WorkspacePathGuard` 约束。共享 Home 阶段1（2026-12-29）起：有 userId 时工作区根是该用户 Home（`cute-tool/home-data/<userId>/home`，与 Python `CUTE_HOME_ROOT` 默认一致），所有会话共享；会话只保留 cwd 指针（`dialogue_session.cwd_rel`，相对 Home 的逻辑 POSIX 路径，默认 `workspace`，子会话继承父/root）。`workspace_read` / `workspace_list` 经 `HomeFileClient` 走 Python `POST /v1/home/{stat,list,tree,read}`（cwd 为基准）；write/edit/glob/grep 与 CLI 过渡期仍走本地物理路径与 Python 共存同一 Home，相对路径同以 cwd 为基准、守卫边界为 Home 根。无 userId 时降级旧会话根 `cute-tool/skilloutput/{sessionId}`。工具读写都经过 workspace 层，不能绕出授权根目录。
+工作区路径由 `WorkspacePaths` / `WorkspacePathGuard` 约束。共享 Home 阶段1（2026-12-29）起：有 userId 时工作区根是该用户 Home（`cute-tool/home-data/<userId>/home`，与 Python `CUTE_HOME_ROOT` 默认一致），所有会话共享；会话只保留 cwd 指针（`dialogue_session.cwd_rel`，相对 Home 的逻辑 POSIX 路径，默认 `workspace`，子会话继承父/root）。`workspace_read` / `workspace_list` 经 `HomeFileClient` 走 Python `POST /v1/home/{stat,list,tree,read}`（cwd 为基准）；write/edit/glob/grep 与 CLI 过渡期仍走本地物理路径与 Python 共存同一 Home，相对路径同以 cwd 为基准、守卫边界为 Home 根。无 userId 时降级旧会话根 `cute-tool/skilloutput/{sessionId}`。工具读写都经过 workspace 层，不能绕出授权根目录。Home 只读 API 对密钥类文件设 denylist（清单与语义见 `docs/reference/api-catalog.md` Home 端点节）：目标命中拒绝、list/tree 子项隐藏；Java 本地 write/edit/glob/grep 过渡期尚无此 denylist（`WorkspacePathGuard` 只有根目录与 symlink 守卫），阶段 2 工具语义移植时在 Python 侧统一。
 
 产物由 `FileArtifactUploader` 登记，和 request/session/task 建立归属关系。前端 `ActionView` / 工作区标签模型负责把 artifact 映射成 HTML、PDF、PPTX、Word、Excel、代码等预览。
 

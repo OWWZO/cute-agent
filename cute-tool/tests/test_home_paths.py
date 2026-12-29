@@ -106,14 +106,14 @@ class HomePathsTest(unittest.TestCase):
     def test_symlink_escape_rejected(self):
         outside = Path(self._tmp.name) / "outside"
         outside.mkdir()
-        (outside / "secret.txt").write_text("s", encoding="utf-8")
+        (outside / "outside.txt").write_text("s", encoding="utf-8")
         link = self.home / "workspace" / "link"
         try:
             os.symlink(outside, link, target_is_directory=True)
         except (OSError, NotImplementedError) as error:
             self.skipTest(f"symlink unavailable: {error}")
         with self.assertRaises(HomePathError):
-            self.resolver.resolve("u1", "workspace/link/secret.txt")
+            self.resolver.resolve("u1", "workspace/link/outside.txt")
 
     def test_stat_missing_and_indexed_hash_version(self):
         missing = self.service.stat("u1", "workspace/nope.txt")
