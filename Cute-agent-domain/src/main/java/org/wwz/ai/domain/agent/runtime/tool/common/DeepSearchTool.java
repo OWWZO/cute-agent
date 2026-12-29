@@ -509,7 +509,6 @@ public class DeepSearchTool implements BaseTool {
                                 fileName,
                                 target,
                                 "DeepSearch 研究报告",
-                                false,
                                 artifactSource
                         );
                 if (registration != null && registration.isSuccess()) {

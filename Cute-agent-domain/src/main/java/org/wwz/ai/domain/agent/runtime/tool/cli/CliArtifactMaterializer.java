@@ -193,7 +193,7 @@ public final class CliArtifactMaterializer {
                                                     long size,
                                                     String commandLabel) {
         WorkspaceFileRegistration.LocalFileRegistrationResult result =
-                WorkspaceFileRegistration.registerLocalFile(agentContext, relativePath, file, commandLabel, false);
+                WorkspaceFileRegistration.registerLocalFile(agentContext, relativePath, file, commandLabel);
         if (!result.isSuccess() || result.getResponse() == null
                 || StringUtils.isBlank(result.getResponse().getOssUrl())) {
             log.warn("cli artifact register failed, reason={}, relativePath={}",

@@ -5,28 +5,18 @@ import lombok.Value;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.wwz.ai.domain.agent.adapter.port.FileArtifactPort;
-import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactSource;
-import org.wwz.ai.domain.agent.runtime.dto.CodeInterpreterResponse;
 import org.wwz.ai.domain.agent.runtime.dto.File;
-import org.wwz.ai.domain.agent.runtime.dto.FileRequest;
 import org.wwz.ai.domain.agent.runtime.dto.FileResponse;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 
 /**
- * 工作区文件 → 文件服务登记（不重复上传 content）。
- * 本地已写入 skilloutput/{fileScopeId}/... 后，只 register 元数据并返回 preview URL。
- * <p>
- * 本地文件统一走 {@link FileArtifactPort#materializeLocalFile}：共享卷部署走零拷贝 register，
- * 非共享部署由基础设施适配器改为二进制 upload，工具层不需要感知网络拓扑。
+ * 工作区文件 → Home 登记：本地中转文件上传 Python 登记即记账，
+ * homePath 是文件身份。阶段6起无 Home 身份/服务直接失败，
+ * 不再走旧 localPath register 与公开预览 URL。
  */
 public final class WorkspaceFileRegistration {
 
@@ -58,26 +48,8 @@ public final class WorkspaceFileRegistration {
                                                                 String relativePath,
                                                                 Path absolutePath,
                                                                 String commandLabel) {
-        return registerLocalFile(agentContext, relativePath, absolutePath, commandLabel, true);
-    }
-
-    /**
-     * @param emitFileEvent 是否由本方法单独发送 {@code file} 事件；
-     *                      批量物化场景设为 false，由调用方聚合后发一条事件。
-     */
-    public static LocalFileRegistrationResult registerLocalFile(AgentContext agentContext,
-                                                                String relativePath,
-                                                                Path absolutePath,
-                                                                String commandLabel,
-                                                                boolean emitFileEvent) {
-        return registerLocalFile(
-                agentContext,
-                relativePath,
-                absolutePath,
-                commandLabel,
-                emitFileEvent,
-                agentContext == null ? null : agentContext.getCurrentToolArtifactSource()
-        );
+        return registerLocalFile(agentContext, relativePath, absolutePath, commandLabel,
+                agentContext == null ? null : agentContext.getCurrentToolArtifactSource());
     }
 
     /**
@@ -88,7 +60,6 @@ public final class WorkspaceFileRegistration {
                                                                 String relativePath,
                                                                 Path absolutePath,
                                                                 String commandLabel,
-                                                                boolean emitFileEvent,
                                                                 ToolArtifactSource artifactSource) {
         if (agentContext == null || agentContext.getRuntimeDependencies() == null) {
             return LocalFileRegistrationResult.failure(REASON_UNAVAILABLE);
@@ -96,8 +67,6 @@ public final class WorkspaceFileRegistration {
         if (absolutePath == null || !Files.isRegularFile(absolutePath)) {
             return LocalFileRegistrationResult.failure(REASON_FILE_MISSING);
         }
-        // 阶段3：有 Home 客户端与 owner 时走上传登记（homePath 身份），
-        // 不再 register localPath；无 Home 的过渡/测试路径才走旧登记。
         if (agentContext.getRuntimeDependencies().getHomeFileClient() != null
                 && agentContext.getRuntimeDependencies().getHomeFileClient().isAvailable()
                 && StringUtils.isNotBlank(agentContext.getUserId())) {
@@ -107,70 +76,8 @@ public final class WorkspaceFileRegistration {
                             : StringUtils.defaultIfBlank(artifactSource.getToolCallId(), homePath)
                                     + ":" + homePath);
         }
-        try {
-            CuteConfig cuteConfig = agentContext.getRuntimeDependencies().requireCuteConfig();
-            FileArtifactPort fileArtifactPort = agentContext.getRuntimeDependencies().requireFileArtifactPort();
-            if (cuteConfig == null || StringUtils.isBlank(cuteConfig.getCodeInterpreterUrl())) {
-                return LocalFileRegistrationResult.failure(REASON_UNAVAILABLE);
-            }
-
-            String uploadName = normalizeWorkspaceRelativePath(relativePath, absolutePath);
-            String baseName = Path.of(uploadName).getFileName().toString();
-            if (StringUtils.isBlank(baseName)) {
-                baseName = "workspace-file.md";
-            }
-            if (!baseName.contains(".")) {
-                baseName = baseName + ".md";
-            }
-
-            long size = Files.size(absolutePath);
-            String requestId = agentContext.fileScopeId();
-            FileRequest fileRequest = FileRequest.builder()
-                    .requestId(requestId)
-                    .fileName(uploadName)
-                    .description("workspace:" + uploadName)
-                    .localPath(absolutePath.toAbsolutePath().normalize().toString())
-                    .build();
-            FileResponse fileResponse = fileArtifactPort.materializeLocalFile(
-                    cuteConfig.getCodeInterpreterUrl(), fileRequest);
-            if (fileResponse == null) {
-                return LocalFileRegistrationResult.failure(REASON_EMPTY_RESPONSE);
-            }
-            if (fileResponse.getFileSize() == null) {
-                fileResponse.setFileSize((int) Math.min(size, Integer.MAX_VALUE));
-            }
-
-            File file = File.builder()
-                    .fileName(baseName)
-                    .originFileName(uploadName)
-                    .relativePath(uploadName)
-                    .description("workspace:" + uploadName)
-                    .ossUrl(fileResponse.getOssUrl())
-                    .domainUrl(fileResponse.getDomainUrl())
-                    .fileSize(fileResponse.getFileSize())
-                    .isInternalFile(false)
-                    .build();
-            if (artifactSource != null) {
-                agentContext.registerGeneratedArtifact(artifactSource, file);
-            }
-
-            if (emitFileEvent && agentContext.getPrinter() != null) {
-                agentContext.getPrinter().send("file",
-                        buildFileEvent(agentContext, artifactSource, baseName, uploadName, fileResponse, commandLabel),
-                        null);
-            }
-
-            if (log.isDebugEnabled()) {
-                log.debug("workspace file registered, command={}, path={}, domainUrl={}",
-                        commandLabel, absolutePath, fileResponse.getDomainUrl());
-            }
-            return LocalFileRegistrationResult.success(uploadName, size, fileResponse);
-        } catch (Exception e) {
-            log.warn("workspace file register failed, path={}", absolutePath, e);
-            return LocalFileRegistrationResult.failure(REASON_EMPTY_RESPONSE);
-        }
+        return LocalFileRegistrationResult.failure(REASON_UNAVAILABLE);
     }
-
 
     /**
      * Home 登记（阶段3，5.7/5.8）：本地中转文件上传 Python 登记即记账，
@@ -258,34 +165,6 @@ public final class WorkspaceFileRegistration {
     static String sha256Hex(byte[] bytes) throws Exception {
         return java.util.HexFormat.of().formatHex(
                 java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
-    }
-
-    private static Map<String, Object> buildFileEvent(AgentContext agentContext,
-                                                      ToolArtifactSource artifactSource,
-                                                      String baseName,
-                                                      String uploadName,
-                                                      FileResponse fileResponse,
-                                                      String commandLabel) {
-        Map<String, Object> resultMap = new HashMap<>();
-        resultMap.put("command", StringUtils.defaultIfBlank(commandLabel, "写入文件"));
-        resultMap.put("requestId", agentContext.fileScopeId());
-        resultMap.put("sessionId", agentContext.fileScopeId());
-        resultMap.put("relativePath", uploadName);
-        resultMap.put("fileListOnly", true);
-        if (artifactSource != null) {
-            resultMap.put("toolCallId", artifactSource.getToolCallId());
-            resultMap.put("toolName", artifactSource.getToolName());
-        }
-        List<CodeInterpreterResponse.FileInfo> fileInfo = new ArrayList<>();
-        fileInfo.add(CodeInterpreterResponse.FileInfo.builder()
-                .fileName(baseName)
-                .relativePath(uploadName)
-                .ossUrl(fileResponse.getOssUrl())
-                .domainUrl(fileResponse.getDomainUrl())
-                .fileSize(fileResponse.getFileSize())
-                .build());
-        resultMap.put("fileInfo", fileInfo);
-        return resultMap;
     }
 
     static String normalizeWorkspaceRelativePath(String relativePath, Path absolutePath) {
