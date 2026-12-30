@@ -503,7 +503,7 @@
 }
 
 .cute-ui-block {
-  animation: cute-ui-block-in var(--duration-modal) var(--ease-out) both;
+  animation: cute-ui-block-in var(--duration-message) var(--ease-out) both;
 }
 
 /* 历史回放免入场：切换会话多块错峰淡入会被读成屏闪，历史块直接落定。 */
@@ -530,14 +530,14 @@
 
 /* 流式新节点入场：平移 + 渐变 + 轻缩放，错峰序号封顶（见 ViewTree），总时长有界。 */
 .cute-node-enter {
-  animation: cute-node-in var(--duration-modal) var(--ease-out) backwards;
-  animation-delay: calc(var(--cute-enter-index, 0) * var(--stagger-step) * 1.285);
+  animation: cute-node-in var(--duration-message) var(--ease-out) backwards;
+  animation-delay: calc(var(--cute-enter-index, 0) * var(--stagger-step));
 }
 
 @keyframes cute-ui-block-in {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.99);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -548,7 +548,7 @@
 @keyframes cute-node-in {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.98);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;

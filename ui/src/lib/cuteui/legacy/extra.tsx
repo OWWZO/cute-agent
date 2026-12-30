@@ -39,7 +39,7 @@ export const Carousel = defineComponent({
         observer.disconnect();
       };
     }, [items.length]);
-    const page = (dir: number) => ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.85, behavior: "smooth" });
+    const page = (dir: number) => ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.85, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     return (
       <div className="iui-carousel">
         <div ref={ref} className="iui-carousel-track" style={{ gap: !isNil(props.gap) ? Math.max(0, props.gap) * 4 : undefined }}>

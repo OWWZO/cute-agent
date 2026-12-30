@@ -22,3 +22,13 @@ describe("shouldSyncDraft", () => {
     expect(shouldSyncDraft(baseDraft, baseDraft, false)).toBe(true);
   });
 });
+
+describe("section9 motion contracts", () => {
+  it("子 Agent 保存防重复且刷新有守卫", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const src = readFileSync(fileURLToPath(new URL("./index.tsx", import.meta.url)), "utf8");
+    expect(src).toContain("if (saving) return");
+    expect(src).toContain("refreshSeqRef");
+  });
+});

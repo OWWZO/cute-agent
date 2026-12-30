@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Spinner, SpinningIcon } from "@/components/ui/spinner";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -50,21 +50,32 @@ export default function TaskReviewDetailPage() {
   const [job, setJob] = useState<TaskReviewJob | null>(null);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const loadSeqRef = useRef(0);
+  const jobSnapshotRef = useRef("");
 
   const load = useCallback(async () => {
     if (!jobId) return null;
+    const seq = ++loadSeqRef.current;
     try {
       const next = await getTaskReviewJob(jobId);
-      setJob(next);
+      if (seq !== loadSeqRef.current) return null;
+      // 轮询同值不重设 job：报告/图表不因每秒新对象重画入场。
+      const sameJobSnapshot = JSON.stringify(next) === jobSnapshotRef.current;
+      if (!sameJobSnapshot) {
+        jobSnapshotRef.current = JSON.stringify(next);
+        setJob(next);
+      }
       setError("");
       return next;
     } catch (reason) {
+      if (seq !== loadSeqRef.current) return null;
       setError(reason instanceof Error ? reason.message : "无法读取复盘结果");
       return null;
     }
   }, [jobId]);
 
   useEffect(() => {
+    jobSnapshotRef.current = "";
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const deadline = Date.now() + POLL_MAX_WAIT_MS;

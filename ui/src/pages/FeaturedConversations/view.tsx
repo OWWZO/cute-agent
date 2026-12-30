@@ -6,7 +6,7 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from "@/components/ui/pagination";
-import { Spinner } from "@/components/ui/spinner";
+import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ArrowLeft, Sparkles } from "lucide-react";
 import { useEffect, useRef } from "react";
@@ -149,9 +149,21 @@ export function FeaturedConversationsView(
         ) : props.loading && !hasCards ? (
           <div
             aria-busy="true"
-            className="flex min-h-[360px] items-center justify-center rounded-xl bg-chat-surface"
+            data-featured-skeleton="true"
+            className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3"
           >
-            <Spinner className="size-8" aria-label="加载中" />
+            {/* 首次加载与卡片同网格同封面比例占位，数据到位不跳版。 */}
+            {[0, 1, 2, 3, 4, 5].map((index) => (
+              <div key={index} aria-hidden="true" className="overflow-hidden rounded-xl bg-chat-surface">
+                <Skeleton className="aspect-[16/6] w-full rounded-none" />
+                <div className="space-y-2 p-4">
+                  <Skeleton className="h-5 w-2/3" />
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-1/2" />
+                </div>
+              </div>
+            ))}
+            <span className="sr-only" role="status">加载中</span>
           </div>
         ) : hasCards ? (
           <>

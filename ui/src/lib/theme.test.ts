@@ -117,6 +117,26 @@ describe("theme", () => {
     expect(root.dataset.themeSwitching).toBeUndefined();
   });
 
+  it("View Transition 回调延迟时快速连切以最后偏好为准，旧回调不翻回", async () => {
+    const storage = createStorage({ [STORAGE_KEY]: "light" });
+    const { mod, root } = await loadTheme(storage, false);
+    mod.initTheme();
+    const callbacks: Array<() => void> = [];
+    vi.stubGlobal("document", {
+      documentElement: root,
+      startViewTransition: (callback: () => void) => {
+        callbacks.push(callback);
+        return { skipTransition: () => undefined };
+      },
+    });
+    mod.setThemePreference("dark");
+    mod.setThemePreference("light");
+    // 浏览器稍后才跑更新回调：旧的 dark 回调不得覆盖最后的 light。
+    callbacks.forEach((callback) => callback());
+    expect(root.classList.contains("dark")).toBe(false);
+    expect(storage.map.get(STORAGE_KEY)).toBe("light");
+  });
+
   it("切换时挂临时交叉过渡类，250ms 后摘除；首屏 init 不挂", async () => {
     vi.useFakeTimers();
     try {

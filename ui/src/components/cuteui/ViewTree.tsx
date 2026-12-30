@@ -11,7 +11,7 @@ import type { JsonValue, ViewNode } from '@/lib/cuteui/protocol';
 import { componentRegistry } from '@/lib/cuteui/component-registry';
 import type { ComponentRegistry, RegisteredComponent } from '@/lib/cuteui/registry';
 
-const ENTER_STAGGER_LIMIT = 8;
+const ENTER_STAGGER_LIMIT = 4;
 /** 同一批新节点的时间窗：窗内按出现顺序错峰，窗外重新从 0 错峰。 */
 const ENTER_BATCH_WINDOW_MS = 60;
 

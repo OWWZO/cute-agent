@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { SPRING_SOFT, useMotionConfig } from "@/lib/motion";
 import { SearchField } from "@/components/ui/search-field";
@@ -114,6 +114,17 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
     "all" | "enabled" | "disabled"
   >("all");
   const [togglingMcpId, setTogglingMcpId] = useState<string | null>(null);
+  // 最新请求守卫：连点刷新/切换 MCP 时旧响应不覆盖当前列表与 Prompt。
+  const refreshSeqRef = useRef(0);
+  const promptSeqRef = useRef(0);
+  const searchWrapRef = useRef<HTMLDivElement>(null);
+  const clearSearchAndFocus = () => {
+    setQuery("");
+    // 清除按钮随零结果一起消失，焦点回搜索框不落 body。
+    requestAnimationFrame(() =>
+      searchWrapRef.current?.querySelector("input")?.focus()
+    );
+  };
   const { reduce } = useMotionConfig();
   const listItem = useListItemMotion();
   const cached =
@@ -200,10 +211,12 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
   const [promptLoading, setPromptLoading] = useState(false);
 
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeqRef.current;
     setLoading(true);
     try {
       if (readOnly) {
         const capabilities = await catalogApi.listCapabilities();
+        if (seq !== refreshSeqRef.current) return;
         const nextSkills = Array.isArray(capabilities?.skills)
           ? capabilities.skills.map((skill) => ({
             name: skill.name,
@@ -232,6 +245,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
         skillAdminApi.list(),
         mcpAdminApi.list(),
       ]);
+      if (seq !== refreshSeqRef.current) return;
       const failures: string[] = [];
       let nextSkills: SkillRow[] | null = null;
       let nextMcps: McpRecord[] | null = null;
@@ -260,12 +274,13 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
       }
       setLoadError(failures.length ? failures.join("；") : null);
     } catch (error) {
+      if (seq !== refreshSeqRef.current) return;
       // 只读路径失败同样落错误态，保留已有列表，不清空伪装成空。
       setLoadError(
         error instanceof Error ? error.message : "能力库加载失败"
       );
     } finally {
-      setLoading(false);
+      if (seq === refreshSeqRef.current) setLoading(false);
     }
   }, [readOnly]);
 
@@ -533,6 +548,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
   };
 
   const openPromptCatalog = async (mcpId: string) => {
+    const seq = ++promptSeqRef.current;
     setPromptMcpId(mcpId);
     setPromptOpen(true);
     setPromptLoading(true);
@@ -543,16 +559,18 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
         mcpAdminApi.listPrompts(mcpId),
         mcpAdminApi.runtimeStatus(mcpId).catch(() => null),
       ]);
+      if (seq !== promptSeqRef.current) return;
       setPrompts(Array.isArray(items) ? items : []);
       setPromptRuntime(status);
       setPromptName(items?.[0]?.name || "");
       setPromptArgsJson("{}");
     } catch (error) {
+      if (seq !== promptSeqRef.current) return;
       toastErrorWithRetry(error instanceof Error ? error.message : "加载 Prompt 失败", () => void openPromptCatalog(mcpId));
       setPrompts([]);
       setPromptRuntime(null);
     } finally {
-      setPromptLoading(false);
+      if (seq === promptSeqRef.current) setPromptLoading(false);
     }
   };
 
@@ -764,6 +782,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 ))}
               </div>
             ) : null}
+            <div ref={searchWrapRef}>
             <SearchField
               value={query}
               onValueChange={setQuery}
@@ -774,6 +793,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
               }
               wrapperClassName="w-[280px] max-w-full"
             />
+            </div>
             </div>
           </div>
 
@@ -894,7 +914,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                       variant="action-outline"
                       size="sm"
                       className="mt-2"
-                      onClick={() => setQuery("")}
+                      onClick={clearSearchAndFocus}
                     >
                       清除搜索
                     </Button>
@@ -1098,7 +1118,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                       variant="action-outline"
                       size="sm"
                       className="mt-2"
-                      onClick={() => setQuery("")}
+                      onClick={clearSearchAndFocus}
                     >
                       清除搜索
                     </Button>

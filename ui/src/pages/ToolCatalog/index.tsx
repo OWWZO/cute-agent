@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Wrench } from "lucide-react";
 
 import WorkspaceAdminHeader from "@/components/WorkspaceAdminHeader";
@@ -20,6 +20,18 @@ export default function ToolCatalog({ embedded, onStartToolTask }: ToolCatalogPr
   const [selectedTool, setSelectedTool] = useState<ToolCatalogItem | null>(null);
   const [selectedFunction, setSelectedFunction] = useState<ToolFunction | null>(null);
   const filteredItems = filterToolCatalog(TOOL_CATALOG, category, query);
+  const lastToolTitleRef = useRef("");
+  const restoreToolFocus = () => {
+    // 详情返回后列表重挂，焦点回原工具卡，不丢阅读位置语义。
+    const title = lastToolTitleRef.current;
+    requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLElement>(
+          `[aria-label^="打开工具 ${CSS.escape(title)}"]`
+        )
+        ?.focus();
+    });
+  };
 
   return (
     <div className="workspace-admin-shell">
@@ -42,7 +54,10 @@ export default function ToolCatalog({ embedded, onStartToolTask }: ToolCatalogPr
           ) : selectedTool ? (
             <ToolDetail
               tool={selectedTool}
-              onBack={() => setSelectedTool(null)}
+              onBack={() => {
+              setSelectedTool(null);
+              restoreToolFocus();
+            }}
               onSelectFunction={setSelectedFunction}
             />
           ) : (
@@ -52,7 +67,10 @@ export default function ToolCatalog({ embedded, onStartToolTask }: ToolCatalogPr
               query={query}
               onCategoryChange={setCategory}
               onQueryChange={setQuery}
-              onSelectTool={setSelectedTool}
+              onSelectTool={(tool) => {
+              lastToolTitleRef.current = tool.title;
+              setSelectedTool(tool);
+            }}
             />
           )}
         </div>

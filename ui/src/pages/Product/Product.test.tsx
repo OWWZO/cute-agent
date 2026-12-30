@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { useAuthStore } from "@/stores/auth";
 import { buildProductEntry } from "./entry";
 import Product from "./index";
+import { nextDemoStage } from "./TaskDemo";
 
 function renderProduct() {
   return renderToStaticMarkup(
@@ -42,5 +43,15 @@ describe("Product landing page", () => {
   it("已登录用户的入口直达工作台", () => {
     expect(buildProductEntry(true)).toBe("/");
     expect(buildProductEntry(false)).toBe("/login?returnUrl=%2F");
+  });
+
+  it("演示阶段临界点往返有迟滞，不连续重挂预览", () => {
+    // 0/1 临界在 progress=0.25：刚越过不切，明显越过才切；回落同理。
+    expect(nextDemoStage(0.26, 0)).toBe(0);
+    expect(nextDemoStage(0.32, 0)).toBe(1);
+    expect(nextDemoStage(0.24, 1)).toBe(1);
+    expect(nextDemoStage(0.18, 1)).toBe(0);
+    expect(nextDemoStage(1, 0)).toBe(2);
+    expect(nextDemoStage(0, 2)).toBe(0);
   });
 });

@@ -159,4 +159,20 @@ describe("FeaturedConversationDetailView", () => {
     expect(html).not.toContain("session_history_missing");
     expect(chatViewMock).not.toHaveBeenCalled();
   });
+
+  it("首次加载骨架占位；返回同标签导航不新开页", () => {
+    const loadingHtml = renderToStaticMarkup(
+      <MemoryRouter>
+        <FeaturedConversationDetailView loading detail={null} />
+      </MemoryRouter>
+    );
+    expect(loadingHtml).toContain('data-featured-detail-skeleton="true"');
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <FeaturedConversationDetailView loading={false} detail={null} />
+      </MemoryRouter>
+    );
+    expect(html).toContain("返回精品对话");
+    expect(html).not.toContain('target="_blank"');
+  });
 });

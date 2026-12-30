@@ -7,6 +7,10 @@ const STORAGE_KEY = "cute:theme";
  * 不 import motion.ts：那会把 motion/react 拉进主题模块的全部消费者。 */
 const THEME_TRANSITION_MS = 250;
 let themeSwitchTimer: ReturnType<typeof setTimeout> | null = null;
+/** 快速连切代次：View Transition 更新回调可能延迟执行，
+ * 旧回调不得把明暗翻回过期偏好，以最后一次切换为准。 */
+let themeApplyGeneration = 0;
+let activeViewTransition: { skipTransition?: () => void } | null = null;
 
 function prefersReducedMotion(): boolean {
   return (
@@ -47,18 +51,23 @@ export function applyTheme(
   const dark = resolveDark(pref);
   const root = document.documentElement;
   if (!root) return;
+  const generation = ++themeApplyGeneration;
   const changed = root.classList.contains("dark") !== dark;
   const crossfade = changed && animate && !prefersReducedMotion();
   const flip = () => {
+    if (generation !== themeApplyGeneration) return;
     root.classList.toggle("dark", dark);
     root.dataset.theme = dark ? "dark" : "light";
     root.dataset.openuiTheme = dark ? "dark" : "light";
     root.style.colorScheme = dark ? "dark" : "light";
   };
+  // 新切换接管：跳过上一轮未完成的快照过渡，避免回调排队翻旧值。
+  activeViewTransition?.skipTransition?.();
+  activeViewTransition = null;
   if (crossfade) {
     const startViewTransition = (
       document as Document & {
-        startViewTransition?: (callback: () => void) => unknown;
+        startViewTransition?: (callback: () => void) => { skipTransition?: () => void } | unknown;
       }
     ).startViewTransition;
     if (typeof startViewTransition === "function") {
@@ -71,7 +80,9 @@ export function applyTheme(
         themeSwitchTimer = null;
         delete root.dataset.themeSwitching;
       }
-      startViewTransition.call(document, flip);
+      const transition = startViewTransition.call(document, flip);
+      activeViewTransition =
+        transition && typeof transition === "object" ? transition : null;
       return;
     }
     // 无 View Transitions 的浏览器走临时类全站过渡：先挂类并强制

@@ -270,6 +270,8 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
   const [reviewScope, setReviewScope] = useState<"run" | "tree">("run");
   const [error, setError] = useState("");
   const previousSessionIdRef = useRef("");
+  const sessionIdRef = useRef(sessionId);
+  sessionIdRef.current = sessionId;
   // ChatView enters the embedded session flow via pushState (state === null);
   // remember that on mount so back returns to the conversation even after
   // selectTurn replaces the entry. Sidebar entry has no sessionId and Home
@@ -442,6 +444,7 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
 
   const loadMore = async () => {
     if (!sessionId || !nextCursor || loadingMore) return;
+    const requestedSessionId = sessionId;
     setLoadingMore(true);
     setError("");
     try {
@@ -449,6 +452,8 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
         limit: SESSION_PAGE_SIZE,
         after: nextCursor,
       });
+      // 期间切了会话：旧分页不并入新会话列表。
+      if (requestedSessionId !== sessionIdRef.current) return;
       setSessionRuns((current) => mergeReviewRuns(current, page.runs || []));
       setNextCursor(page.nextCursor || null);
       setHasMore(Boolean(page.hasMore));

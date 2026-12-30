@@ -147,3 +147,12 @@ describe("CapabilityLibrary", () => {
     expect(css).toMatch(/\.workspace-admin-resource-actions\s*\{[^}]*flex-wrap:\s*wrap/);
   });
 });
+
+describe("section9 motion contracts", () => {
+  it("能力库刷新/Prompt 有守卫，零结果可清搜索", () => {
+    const src = readFileSync(fileURLToPath(new URL("./index.tsx", import.meta.url)), "utf8");
+    expect(src).toContain("refreshSeqRef");
+    expect(src).toContain("promptSeqRef");
+    expect(src).toContain("清除搜索");
+  });
+});

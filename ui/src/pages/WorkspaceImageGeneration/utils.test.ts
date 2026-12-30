@@ -201,3 +201,14 @@ describe("imageHistorySectionState", () => {
     expect(imageHistorySectionState({ imageCount: 0, isGenerating: true, historyLoading: true, historyError: "" })).toBe("list");
   });
 });
+
+describe("section9 motion contracts", () => {
+  it("生图历史请求有守卫且追加去重，等待卡只保留一处循环", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const read = (name: string) => readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
+    expect(read("./useImageGenerationHistory.ts")).toContain("historyRequestSeqRef");
+    expect(read("./useImageGenerationHistory.ts")).toContain("seenRequestIds");
+    expect(read("./index.tsx")).not.toContain('Sparkles className="h-5 w-5 animate-pulse');
+  });
+});

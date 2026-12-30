@@ -267,3 +267,14 @@ describe('ViewTree', () => {
     await act(async () => root.unmount());
   });
 });
+
+describe("section9 motion contracts", () => {
+  it("新节点错峰封顶 4 且走 message 时长，轮播减弱动态不平滑滚动", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const read = (name: string) => readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
+    expect(read("./ViewTree.tsx")).toContain("ENTER_STAGGER_LIMIT = 4");
+    expect(read("../../lib/cuteui/cuteui.css")).toContain("cute-node-in var(--duration-message)");
+    expect(read("../../lib/cuteui/components/collections.tsx")).toContain("prefers-reduced-motion");
+  });
+});

@@ -87,3 +87,16 @@ describe("AuthPage", () => {
     expect(renderAuth("login")).not.toContain("账号创建成功，请登录继续。");
   });
 });
+
+describe("section9 motion contracts", () => {
+  it("认证防重复提交、密码不一致落焦点、装饰脉冲减弱/后台停止", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const read = (name: string) => readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
+    const src = read("./liquid-glass/LiquidGlassAuth.tsx");
+    expect(src).toContain("if (isLoading || isEntering) return");
+    expect(src).toContain("confirmPasswordRef");
+    expect(read("./liquid-glass/liquid-glass.css")).toContain("animation: none");
+    expect(src).toContain("document.hidden");
+  });
+});

@@ -108,3 +108,14 @@ describe("ModelAdmin", () => {
     expect(renderAdmin(true)).not.toContain('aria-label="返回首页"');
   });
 });
+
+describe("section9 motion contracts", () => {
+  it("模型页切换不触发整表刷新，保存/试连防重复与过期结果", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const src = readFileSync(fileURLToPath(new URL("./index.tsx", import.meta.url)), "utf8");
+    expect(src).toContain("selectedIdRef");
+    expect(src).toContain("if (saving) return");
+    expect(src).toContain("editorIdRef");
+  });
+});

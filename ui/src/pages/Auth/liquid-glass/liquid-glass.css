@@ -60,6 +60,15 @@
   .liquid-glass-scope .ripple-effect::before {
     transition: none;
   }
+  /* 装饰光斑脉冲在减弱动态下停止，只留静态玻璃质感。 */
+  .liquid-glass-scope .liquid-glass-orb {
+    animation: none;
+  }
+}
+
+/* 页面切到后台时暂停装饰脉冲，回来不补播积压帧。 */
+.liquid-glass-scope [data-orbs-paused="true"] .liquid-glass-orb {
+  animation-play-state: paused;
 }
 
 /* 浮空玻璃光斑（无 Tailwind 工具类竞争，常规优先级即可） */

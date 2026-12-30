@@ -155,14 +155,21 @@ export function buildHotspotTopicPath(slug: string, page?: number) {
 
 /**
  * 路由进场淡入只在真正首次进入该路径时播（动效批次 D）。
- * 返回已访问路径不再重播上浮；seen 由调用方持有（模块级 Set）。
+ * plan 只判定不消费：渲染期/Suspense 取消/StrictMode 双调用都不会
+ * 误耗首次资格；视图真正提交到可见后由调用方 mark 消费。
  */
-export function shouldPlayRouteEnter(pathname: string, seen: Set<string>) {
-  if (seen.has(pathname)) {
-    return false;
-  }
+export function planRouteEnter(pathname: string, seen: Set<string>) {
+  return !seen.has(pathname);
+}
+
+export function markRouteEntered(pathname: string, seen: Set<string>) {
   seen.add(pathname);
-  return true;
+}
+
+export function shouldPlayRouteEnter(pathname: string, seen: Set<string>) {
+  const play = planRouteEnter(pathname, seen);
+  if (play) markRouteEntered(pathname, seen);
+  return play;
 }
 
 const HOME_VIEW_TITLES: Record<string, string> = {

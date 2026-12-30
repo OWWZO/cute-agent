@@ -247,8 +247,13 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
   const [editorErrors, setEditorErrors] = useState<ModelFieldErrors>({});
   const [addErrors, setAddErrors] = useState<ModelFieldErrors>({});
   const editorFormRef = useRef<HTMLDivElement>(null);
+  // refresh 只读当前选中 id 的 ref：切换模型不因 selectedId 变化整表重拉覆盖编辑器。
+  const selectedIdRef = useRef("");
+  const editorIdRef = useRef<string | null>(null);
   const addFormRef = useRef<HTMLDivElement>(null);
   const editorDirty = isFormDirty(editor, editorSnapshot);
+  selectedIdRef.current = selectedId;
+  editorIdRef.current = editor?.id == null ? null : String(editor.id);
   const addDirty = addOpen && isFormDirty(addForm, addSnapshot);
 
   const confirmDiscard = useCallback(
@@ -329,9 +334,10 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
         } else if (preferred) {
           prefer = modelKey(preferred);
         } else if (
-          selectedId && visibleModels.some((m) => modelKey(m) === selectedId)
+          selectedIdRef.current &&
+          visibleModels.some((m) => modelKey(m) === selectedIdRef.current)
         ) {
-          prefer = selectedId;
+          prefer = selectedIdRef.current;
         } else if (visibleModels[0]) {
           prefer = modelKey(visibleModels[0]);
         }
@@ -361,7 +367,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
         setLoading(false);
       }
     },
-    [readOnly, selectedId],
+    [readOnly],
   );
 
   useEffect(() => {
@@ -450,6 +456,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
   });
 
   const onSave = async () => {
+    if (saving) return;
     if (!editor || readOnly) return;
     const errors = validateModelForm(editor, false);
     setEditorErrors(errors);
@@ -476,6 +483,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
   };
 
   const onAdd = async () => {
+    if (saving) return;
     const errors = validateModelForm(addForm, true);
     setAddErrors(errors);
     if (Object.keys(errors).length > 0) {
@@ -574,16 +582,20 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
   };
 
   const onTest = async () => {
-    if (readOnly || editor?.id == null) return;
+    if (testing || readOnly || editor?.id == null) return;
+    const testedId = String(editor.id);
     setTesting(true);
     setTestResult(null);
     try {
       const result = await llmModelAdminApi.testConnectionById(editor.id);
+      // 试连期间切了模型：结果不落到新编辑器上。
+      if (editorIdRef.current !== testedId) return;
       setTestResult(result);
       if (!result.ok) {
         toast.warning(result.message || "连接失败");
       }
     } catch (error) {
+      if (editorIdRef.current !== testedId) return;
       setTestResult({
         ok: false,
         ms: 0,
@@ -595,7 +607,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
   };
 
   const onProbeResponses = async () => {
-    if (readOnly || editor?.id == null || editor.apiMode !== "responses") return;
+    if (probing || readOnly || editor?.id == null || editor.apiMode !== "responses") return;
     setProbing(true);
     setTestResult(null);
     try {

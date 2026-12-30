@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- nextDemoStage 供单测 */
 import { useRef, useState, type RefObject } from "react";
 import { ChartNoAxesCombined, Check, FileText, Presentation, Search } from "lucide-react";
 import { motion, useMotionValueEvent, useReducedMotion, useScroll } from "motion/react";
@@ -8,6 +9,18 @@ const steps = [
   { icon: ChartNoAxesCombined, title: "提炼需求", file: "夜骑场景分析.xlsx" },
   { icon: Presentation, title: "生成提案", file: "城市夜骑提案.pptx" },
 ];
+
+/** 滚动阶段判定带迟滞：临界点（0.25/0.75）附近往返不连续重挂预览，
+ * 明显越过临界（±0.05）才切阶段；大跨度滚动直接落到目标阶段。 */
+export function nextDemoStage(progress: number, current: number): number {
+  const clamped = Math.min(1, Math.max(0, progress));
+  const target = Math.round(clamped * (steps.length - 1));
+  if (target === current || Math.abs(target - current) > 1) return target;
+  const boundary = (Math.min(target, current) + 0.5) / (steps.length - 1);
+  const hysteresis = 0.05;
+  if (target > current) return clamped >= boundary + hysteresis ? target : current;
+  return clamped <= boundary - hysteresis ? target : current;
+}
 
 function Preview({ stage }: { stage: number }) {
   if (stage === 0) return (
@@ -42,7 +55,9 @@ export function TaskDemo({ container }: { container: RefObject<HTMLDivElement | 
   const { scrollYProgress } = useScroll({ container, target, offset: ["start start", "end end"] });
   const pinnedDistance = () => (target.current?.offsetHeight ?? 0) - (target.current?.firstElementChild?.clientHeight ?? 0);
   useMotionValueEvent(scrollYProgress, "change", progress => {
-    if (!reduced && pinnedDistance() > 0) setStage(Math.round(progress * (steps.length - 1)));
+    if (!reduced && pinnedDistance() > 0) {
+      setStage(current => nextDemoStage(progress, current));
+    }
   });
 
   function select(index: number) {
@@ -70,8 +85,8 @@ export function TaskDemo({ container }: { container: RefObject<HTMLDivElement | 
               ))}
             </div>
             <div className="product-preview" aria-live="polite">
-              <motion.div key={stage} className="product-document" initial={{ opacity: 0, y: reduced ? 0 : 10 }}
-                animate={{ opacity: 1, y: 0 }} transition={{ ease: EASE_OUT, duration: reduced ? DURATION.reduced : DURATION.panel }}>
+              <motion.div key={stage} className="product-document" initial={{ opacity: 0, y: reduced ? 0 : 4 }}
+                animate={{ opacity: 1, y: 0 }} transition={{ ease: EASE_OUT, duration: reduced ? DURATION.reduced : DURATION.quick }}>
                 <Preview stage={stage} />
               </motion.div>
               <small>{steps[stage].file}</small>

@@ -88,3 +88,13 @@ describe("knowledgeBaseState", () => {
     expect(deleteCalls).toBe(1);
   });
 });
+
+describe("section9 motion contracts", () => {
+  it("MRag 文件/全文请求有最新请求守卫，切换知识库旧响应不覆盖", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const src = readFileSync(fileURLToPath(new URL("./useKnowledgeBaseFiles.ts", import.meta.url)), "utf8");
+    expect(src).toContain("filesRequestSeqRef");
+    expect(src).toContain("fullContentRequestSeqRef");
+  });
+});

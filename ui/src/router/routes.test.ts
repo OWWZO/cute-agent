@@ -7,6 +7,8 @@ import {
   normalizeReturnUrl,
   resolveDocumentTitle,
   ROUTES,
+  markRouteEntered,
+  planRouteEnter,
   shouldPlayRouteEnter,
   shouldShowProductHome,
 } from "./routes";
@@ -79,5 +81,14 @@ describe("shouldPlayRouteEnter", () => {
     expect(shouldPlayRouteEnter("/featured-conversations", seen)).toBe(false);
     expect(shouldPlayRouteEnter("/login", seen)).toBe(true);
     expect(shouldPlayRouteEnter("/login", seen)).toBe(false);
+  });
+
+  it("plan 不消费首次资格，提交后 mark 才消费（Suspense 取消/双调用不误耗）", () => {
+    const seen = new Set<string>();
+    expect(planRouteEnter("/login", seen)).toBe(true);
+    expect(planRouteEnter("/login", seen)).toBe(true);
+    expect(seen.size).toBe(0);
+    markRouteEntered("/login", seen);
+    expect(planRouteEnter("/login", seen)).toBe(false);
   });
 });

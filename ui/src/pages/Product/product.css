@@ -337,7 +337,8 @@
     .product-intro > * { animation: product-reveal var(--duration-intro) var(--ease-out) both; }
     .product-intro > :nth-child(2) { animation-delay: var(--duration-press); }
     .product-intro > :nth-child(3) { animation-delay: calc(var(--duration-press) * 2); }
-    .product-art, .product-team p:last-child { animation: product-reveal var(--duration-intro) var(--ease-out); }
+    /* 作品/团队切换是同位置换内容：feedback/quick 节奏，500ms intro 只留首入。 */
+    .product-art, .product-team p:last-child, .product-description-text { animation: product-reveal var(--duration-quick) var(--ease-out); }
     @keyframes product-reveal {
       from { opacity: 0; transform: translateY(12px); }
       to { opacity: 1; transform: translateY(0); }

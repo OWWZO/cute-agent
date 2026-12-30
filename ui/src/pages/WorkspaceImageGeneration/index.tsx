@@ -65,7 +65,7 @@ function GeneratingPlaceholder() {
       aria-label="正在生成图像"
       className="flex aspect-square flex-col items-center justify-center gap-3 overflow-hidden rounded-xl border border-line bg-surface-sunken px-4 shadow-sm"
     >
-      <Sparkles className="h-5 w-5 animate-pulse text-action" aria-hidden />
+      <Sparkles className="h-5 w-5 text-action" aria-hidden />
       <div className="text-ui-caption text-text-muted">
         正在生成…{elapsed > 0 ? ` 已等待 ${elapsed} 秒` : ""}
       </div>

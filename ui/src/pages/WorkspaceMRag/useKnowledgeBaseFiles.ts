@@ -51,9 +51,14 @@ export function useKnowledgeBaseFiles(
   // 轮询则负责追上后台解析/向量化后的最终状态。两个 ref 只保存可取消的
   // 浏览器资源，不参与业务数据本身的渲染。
   const delayedRefreshTimerRef = useRef<number | null>(null);
+  // 最新请求守卫：切换知识库/连开全文后，旧响应不得覆盖当前列表/抽屉，
+  // 旧 finally 也不得提前清掉新请求的 loading。
+  const filesRequestSeqRef = useRef(0);
+  const fullContentRequestSeqRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const resetFullContentState = useCallback(() => {
+    fullContentRequestSeqRef.current += 1;
     // 切换知识库、删除当前文件或列表请求失败时，全文抽屉必须和文件列表
     // 一起失效，避免继续展示已经不属于当前知识库的旧内容。
     setActiveFullContentFileId("");
@@ -77,12 +82,14 @@ export function useKnowledgeBaseFiles(
     async (knowledgeBaseId: string, options?: RefreshFilesOptions) => {
       // 轮询使用 silent 模式，避免后台状态刷新让整个工作台反复显示 loading；
       // 只有用户主动进入知识库时才显示列表级加载状态。
+      const seq = ++filesRequestSeqRef.current;
       if (!options?.silent) {
         setFilesLoading(true);
       }
 
       try {
         const nextFiles = await listKnowledgeBaseFiles(toolBaseUrl, knowledgeBaseId);
+        if (seq !== filesRequestSeqRef.current) return;
         setFiles(nextFiles);
         setFilesError("");
 
@@ -95,11 +102,13 @@ export function useKnowledgeBaseFiles(
           resetFullContentState();
         }
       } catch (error) {
+        if (seq !== filesRequestSeqRef.current) return;
+        // 刷新/轮询失败保留已有列表，只报错误，不把已解析文件清成空态。
         setFilesError(mapMragError(error));
-        setFiles([]);
-        resetFullContentState();
       } finally {
-        setFilesLoading(false);
+        if (seq === filesRequestSeqRef.current) {
+          setFilesLoading(false);
+        }
       }
     },
     [activeFullContentFileId, resetFullContentState, toolBaseUrl]
@@ -267,31 +276,40 @@ export function useKnowledgeBaseFiles(
       setFullContentError("");
       setFullContentMarkdown("");
 
+      const seq = ++fullContentRequestSeqRef.current;
       try {
         const fullContent = await getKnowledgeBaseFileFullContent(toolBaseUrl, {
           kbId: selectedKnowledgeBaseId,
           fileId,
         });
+        if (seq !== fullContentRequestSeqRef.current) return;
         setFullContentTitle(fullContent.title || targetFile?.title || "");
         setFullContentStatus(fullContent.contentStatus);
         setFullContentError(fullContent.errorMessage);
         setFullContentMarkdown(fullContent.content);
       } catch (error) {
+        if (seq !== fullContentRequestSeqRef.current) return;
         setFullContentStatus("FAILED");
         setFullContentError(mapMragError(error));
         setFullContentMarkdown("");
       } finally {
-        setFullContentLoading(false);
+        if (seq === fullContentRequestSeqRef.current) {
+          setFullContentLoading(false);
+        }
       }
     },
     [files, selectedKnowledgeBaseId, toolBaseUrl]
   );
 
   const handleCloseFullContent = useCallback(() => {
+    // 关闭即作废在途全文请求，过时回调不重开/不改抽屉内容。
+    fullContentRequestSeqRef.current += 1;
     setFullContentDrawerOpen(false);
+    setFullContentLoading(false);
   }, []);
 
   useEffect(() => {
+    filesRequestSeqRef.current += 1;
     if (!selectedKnowledgeBaseId) {
       setFiles([]);
       setFilesError("");

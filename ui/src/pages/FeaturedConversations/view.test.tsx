@@ -94,4 +94,20 @@ describe("FeaturedConversationsView", () => {
     expect(html).toContain("重试");
     expect(html).not.toContain("暂无已发布的精品对话");
   });
+
+  it("首次加载用同网格骨架占位，不用居中转圈", () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <FeaturedConversationsView
+          page={{ total: 0, list: [] }}
+          loading
+          pageNo={1}
+          pageSize={20}
+          onPageChange={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+    expect(html).toContain('data-featured-skeleton="true"');
+    expect(html).toContain("aspect-[16/6]");
+  });
 });

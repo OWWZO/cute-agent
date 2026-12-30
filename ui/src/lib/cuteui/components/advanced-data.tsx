@@ -39,10 +39,16 @@ function LiveChartView({
   const maxPoints = Math.min(240, Math.max(8, props.maxPoints ?? 48));
   const emitEveryMs = Math.max(1000, intervalMs);
 
+  const initialKey = JSON.stringify(initial);
+  const appliedInitialKeyRef = useRef(initialKey);
   useEffect(() => {
+    // 流式整树替换带来同值新数组时不重置已追加的实时数据。
+    if (appliedInitialKeyRef.current === initialKey) return;
+    appliedInitialKeyRef.current = initialKey;
     valuesRef.current = initial;
     setValues(initial);
-  }, [initial]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialKey]);
 
   useEffect(() => {
     if (props.running === false) return undefined;

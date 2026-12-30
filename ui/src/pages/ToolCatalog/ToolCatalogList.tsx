@@ -90,6 +90,14 @@ export default function ToolCatalogList({
 }: ToolCatalogListProps) {
   const reduce = usePrefersReducedMotion();
   const listItem = useListItemMotion();
+  const focusSearchField = () => {
+    // 清筛选按钮随零结果消失，焦点回搜索框不落 body。
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLInputElement>('input[aria-label="搜索工具"]')
+        ?.focus()
+    );
+  };
   return (
     <div className="space-y-5">
       <section aria-label="工具筛选" className="space-y-3">
@@ -189,6 +197,7 @@ export default function ToolCatalogList({
                 onClick={() => {
                   onQueryChange("");
                   onCategoryChange("all");
+                  focusSearchField();
                 }}
                 className="mt-2 rounded-md px-2 py-1 text-ui-sm font-normal text-chat-accent transition-colors hover:bg-fill-2"
               >

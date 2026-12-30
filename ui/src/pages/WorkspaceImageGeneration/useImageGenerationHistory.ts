@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { requestImageGenerationHistory } from "@/services/imageGeneration";
 import type { ImageGenerationHistoryBatch } from "./types";
@@ -15,8 +15,11 @@ export function useImageGenerationHistory() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
   const [historyError, setHistoryError] = useState("");
+  // 最新请求守卫：刷新与加载更多竞态时旧响应不覆盖/不重复追加。
+  const historyRequestSeqRef = useRef(0);
 
   const loadHistory = useCallback(async (pageNo = 1, replace = true) => {
+    const seq = ++historyRequestSeqRef.current;
     if (replace) {
       setHistoryLoading(true);
     } else {
@@ -29,16 +32,25 @@ export function useImageGenerationHistory() {
         pageNo,
         pageSize: HISTORY_PAGE_SIZE,
       });
+      if (seq !== historyRequestSeqRef.current) return;
       setHistoryTotal(page.total || 0);
       setHistoryPageNo(pageNo);
-      setHistoryBatches((previous) =>
-        replace ? page.list || [] : [...previous, ...(page.list || [])]
-      );
+      setHistoryBatches((previous) => {
+        if (replace) return page.list || [];
+        const seenRequestIds = new Set(previous.map((batch) => batch.requestId));
+        const appended = (page.list || []).filter(
+          (batch) => !seenRequestIds.has(batch.requestId)
+        );
+        return [...previous, ...appended];
+      });
     } catch (error) {
+      if (seq !== historyRequestSeqRef.current) return;
       setHistoryError(error instanceof Error ? error.message : "历史查询失败");
     } finally {
-      setHistoryLoading(false);
-      setHistoryLoadingMore(false);
+      if (seq === historyRequestSeqRef.current) {
+        setHistoryLoading(false);
+        setHistoryLoadingMore(false);
+      }
     }
   }, []);
 

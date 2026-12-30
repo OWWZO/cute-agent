@@ -61,9 +61,12 @@ export function Showcase() {
           <div className="product-gallery" aria-live="polite">
             <div key={index} className="product-art">{work.image}</div>
             <div className="product-description">
-              <small>示例作品 / 0{index + 1}</small>
-              <h3>{work.title}</h3>
-              <p>“{work.prompt}”</p>
+              {/* 图、标题、说明同批切换；翻页按钮不重挂、留原位保焦点。 */}
+              <div key={index} className="product-description-text">
+                <small>示例作品 / 0{index + 1}</small>
+                <h3>{work.title}</h3>
+                <p>“{work.prompt}”</p>
+              </div>
               <div>
                 <button aria-label="上一个作品" onClick={() => setIndex((index + works.length - 1) % works.length)}><ChevronLeft /></button>
                 <button aria-label="下一个作品" onClick={() => setIndex((index + 1) % works.length)}><ChevronRight /></button>

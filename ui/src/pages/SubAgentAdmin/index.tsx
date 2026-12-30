@@ -89,6 +89,7 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
     Partial<Record<"agentKey" | "whenToUse" | "systemPrompt", string>>
   >({});
   const formRef = useRef<HTMLElement>(null);
+  const refreshSeqRef = useRef(0);
   // dirty 快照：新建比空草稿，编辑比服务端记录派生草稿（刷新后自动对齐）。
   const draftSnapshot = draft.isNew
     ? EMPTY_DRAFT()
@@ -126,12 +127,14 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
     });
   }, []);
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeqRef.current;
     // 列表和工具目录并行加载；目录失败可降级为通配符，不阻断定义列表展示。
     setLoading(true);
     setLoadError(null);
     try {
       if (readOnly) {
         const catalogItems = await catalogApi.listSubAgents();
+        if (seq !== refreshSeqRef.current) return;
         const list: SubAgentDefinitionRecord[] = Array.isArray(catalogItems)
           ? catalogItems.map((item) => ({
             agentKey: item.agentKey,
@@ -163,6 +166,7 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
         subAgentDefinitionAdminApi.queryList(),
         subAgentDefinitionAdminApi.toolCatalog().catch(() => [] as string[]),
       ]);
+      if (seq !== refreshSeqRef.current) return;
       setItems(Array.isArray(list) ? list : []);
       setCatalog(Array.isArray(tools) && tools.length ? tools : ["*"]);
       // 默认选中第一个已有定义，进页面就能看/改，不停在空白新建表单。
@@ -173,12 +177,13 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
         return list?.[0]?.agentKey ?? null;
       });
     } catch (error) {
+      if (seq !== refreshSeqRef.current) return;
       const message =
         error instanceof Error ? error.message : "加载子 Agent 列表失败";
       setLoadError(message);
       toastErrorWithRetry(message, () => void refresh());
     } finally {
-      setLoading(false);
+      if (seq === refreshSeqRef.current) setLoading(false);
     }
   }, [readOnly]);
 
@@ -216,6 +221,7 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
   };
 
   const onSave = async () => {
+    if (saving) return;
     if (readOnly && !draft.isNew) {
       return;
     }

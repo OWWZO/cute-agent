@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Spinner } from "@/components/ui/spinner";
+import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ArrowLeft } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -71,8 +71,6 @@ export function FeaturedConversationDetailView(
     ) : (
       <Link
         to={ROUTES.FEATURED_CONVERSATIONS}
-        target="_blank"
-        rel="noreferrer"
         className={backClassName}
       >
         <ArrowLeft className="h-4 w-4" />
@@ -80,13 +78,23 @@ export function FeaturedConversationDetailView(
       </Link>
     );
 
-  if (props.loading) {
+  if (props.loading && !props.detail) {
     return (
       <div
         aria-busy="true"
-        className="flex h-full w-full items-center justify-center bg-chat-bg px-6"
+        data-featured-detail-skeleton="true"
+        className="h-full w-full overflow-hidden bg-chat-bg px-6 pt-16"
       >
-        <Spinner className="size-8" aria-label="加载中" />
+        {/* 首次加载按正文列宽骨架占位；已有详情时切 id 保留旧正文不闪转圈。 */}
+        <div aria-hidden="true" className="mx-auto max-w-[var(--container-reading)] space-y-4">
+          <Skeleton className="h-8 w-1/2" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-11/12" />
+          <Skeleton className="h-4 w-4/5" />
+          <Skeleton className="h-40 w-full rounded-xl" />
+          <Skeleton className="h-4 w-3/5" />
+        </div>
+        <span className="sr-only" role="status">加载中</span>
       </div>
     );
   }

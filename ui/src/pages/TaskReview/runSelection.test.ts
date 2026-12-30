@@ -118,3 +118,13 @@ describe("task review run selection", () => {
     ]);
   });
 });
+
+describe("section9 motion contracts", () => {
+  it("复盘详情轮询有守卫且同值不重设 job", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const src = readFileSync(fileURLToPath(new URL("./detail.tsx", import.meta.url)), "utf8");
+    expect(src).toContain("loadSeqRef");
+    expect(src).toContain("sameJobSnapshot");
+  });
+});

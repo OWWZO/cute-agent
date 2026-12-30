@@ -92,7 +92,7 @@ export default function QrBindDialog({
           <DialogDescription>用手机 QQ 扫描下方二维码并确认</DialogDescription>
         </DialogHeader>
 
-        <div className="flex min-h-[240px] items-center justify-center">
+        <div className="mx-auto flex h-[256px] w-[256px] items-center justify-center">
           {renderQrContent(phase, error, qrImage, onRetry)}
         </div>
 

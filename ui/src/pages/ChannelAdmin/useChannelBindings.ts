@@ -43,6 +43,8 @@ export function useChannelBindings(): UseChannelBindingsResult {
 
   const pollTimer = useRef<number | null>(null);
   const pollDeadline = useRef(0);
+  // 代次守卫：关闭/重开后，在途 create/poll 回调不得重开弹层或抢焦点。
+  const qrGenerationRef = useRef(0);
 
   const stopPolling = useCallback(() => {
     if (pollTimer.current !== null) {
@@ -73,10 +75,17 @@ export function useChannelBindings(): UseChannelBindingsResult {
   }, [reload]);
 
   // 组件卸载时必须停掉轮询，否则会对着已卸载组件 setState。
-  useEffect(() => stopPolling, [stopPolling]);
+  useEffect(
+    () => () => {
+      qrGenerationRef.current += 1;
+      stopPolling();
+    },
+    [stopPolling]
+  );
 
   const poll = useCallback(
-    async (taskId: string) => {
+    async (taskId: string, generation: number) => {
+      if (generation !== qrGenerationRef.current) return;
       if (Date.now() > pollDeadline.current) {
         stopPolling();
         setQrPhase("expired");
@@ -85,6 +94,7 @@ export function useChannelBindings(): UseChannelBindingsResult {
       }
       try {
         const result = await channelApi.pollQr(taskId);
+        if (generation !== qrGenerationRef.current) return;
         if (result.status === "COMPLETED") {
           stopPolling();
           setQrPhase("done");
@@ -99,6 +109,7 @@ export function useChannelBindings(): UseChannelBindingsResult {
           return;
         }
       } catch (error) {
+        if (generation !== qrGenerationRef.current) return;
         // 任务被后端清理（超过 10 分钟）时也会走到这里，直接终止。
         stopPolling();
         setQrPhase("expired");
@@ -106,7 +117,7 @@ export function useChannelBindings(): UseChannelBindingsResult {
         return;
       }
       pollTimer.current = window.setTimeout(
-        () => void poll(taskId),
+        () => void poll(taskId, generation),
         POLL_INTERVAL_MS
       );
     },
@@ -114,19 +125,22 @@ export function useChannelBindings(): UseChannelBindingsResult {
   );
 
   const startBind = useCallback(async () => {
+    const generation = ++qrGenerationRef.current;
     stopPolling();
     setQrPhase("loading");
     setQrError(null);
     try {
       const created = await channelApi.createQr();
+      if (generation !== qrGenerationRef.current) return;
       setQr(created);
       setQrPhase("waiting");
       pollDeadline.current = Date.now() + POLL_TIMEOUT_MS;
       pollTimer.current = window.setTimeout(
-        () => void poll(created.taskId),
+        () => void poll(created.taskId, generation),
         POLL_INTERVAL_MS
       );
     } catch (error) {
+      if (generation !== qrGenerationRef.current) return;
       setQrPhase("idle");
       // 后端把「已绑定」「已达上限」作为业务拒绝返回，info 里是可读文案。
       toast.error(error instanceof Error ? error.message : "无法生成二维码");
@@ -134,6 +148,7 @@ export function useChannelBindings(): UseChannelBindingsResult {
   }, [poll, stopPolling]);
 
   const closeQr = useCallback(() => {
+    qrGenerationRef.current += 1;
     stopPolling();
     setQr(null);
     setQrPhase("idle");

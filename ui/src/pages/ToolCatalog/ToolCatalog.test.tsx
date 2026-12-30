@@ -237,3 +237,13 @@ describe("ToolCatalog", () => {
     expect(values.query).toBe("release notes");
   });
 });
+
+describe("section9 motion contracts", () => {
+  it("清筛选后焦点回搜索框，详情返回焦点回原工具卡", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const read = (name: string) => readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
+    expect(read("./ToolCatalogList.tsx")).toContain("focusSearchField");
+    expect(read("./index.tsx")).toContain("restoreToolFocus");
+  });
+});

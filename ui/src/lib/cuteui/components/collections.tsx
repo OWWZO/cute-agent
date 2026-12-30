@@ -74,7 +74,9 @@ function CarouselView({
   const page = (direction: number) => {
     track.current?.scrollBy({
       left: direction * (track.current?.clientWidth ?? width) * 0.85,
-      behavior: 'smooth',
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? 'auto'
+        : 'smooth',
     });
   };
   return (

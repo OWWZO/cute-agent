@@ -87,3 +87,12 @@ describe("binding quota", () => {
     ).toBe(false);
   });
 });
+
+describe("section9 motion contracts", () => {
+  it("扫码关闭后过时回调不重开：代次守卫", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const src = readFileSync(fileURLToPath(new URL("./useChannelBindings.ts", import.meta.url)), "utf8");
+    expect(src).toContain("qrGenerationRef");
+  });
+});

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -44,6 +44,17 @@ export default function LiquidGlassAuth({ mode }: LiquidGlassAuthProps) {
   // 不停留在旧表单装没反应（动效批次 D）。
   const [isEntering, setIsEntering] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [passwordMismatch, setPasswordMismatch] = useState(false);
+  const confirmPasswordRef = useRef<HTMLInputElement>(null);
+  // 装饰脉冲后台停止：页面隐藏时暂停光斑动画，回来不补播。
+  const [pageHidden, setPageHidden] = useState(
+    () => typeof document !== "undefined" && document.hidden
+  );
+  useEffect(() => {
+    const sync = () => setPageHidden(document.hidden);
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, []);
 
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -63,10 +74,16 @@ export default function LiquidGlassAuth({ mode }: LiquidGlassAuthProps) {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    // 连点/重复回车不重复提交（按钮禁用之外再守一层）。
+    if (isLoading || isEntering) return;
     setErrorMessage("");
+    setPasswordMismatch(false);
 
     if (isRegister && password !== confirmPassword) {
+      // 错误紧邻字段：确认密码标 invalid 并落焦点，输入保留。
+      setPasswordMismatch(true);
       setErrorMessage("两次输入的密码不一致");
+      confirmPasswordRef.current?.focus();
       return;
     }
 
@@ -136,7 +153,10 @@ export default function LiquidGlassAuth({ mode }: LiquidGlassAuthProps) {
       ></div>
 
       {/* Floating glass orbs for visual interest */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+      <div
+        className="absolute inset-0 overflow-hidden pointer-events-none"
+        data-orbs-paused={pageHidden || undefined}
+      >
         <div className="liquid-glass-orb absolute top-1/4 left-1/4 w-32 h-32 rounded-full opacity-50 animate-pulse"></div>
         <div className="liquid-glass-orb absolute top-3/4 right-1/4 w-24 h-24 rounded-full opacity-40 animate-pulse delay-1000"></div>
         <div className="liquid-glass-orb absolute top-1/2 right-1/3 w-16 h-16 rounded-full opacity-45 animate-pulse delay-500"></div>
@@ -251,15 +271,26 @@ export default function LiquidGlassAuth({ mode }: LiquidGlassAuthProps) {
                   确认密码
                 </Label>
                 <Input
+                  ref={confirmPasswordRef}
                   id="confirmPassword"
                   type="password"
                   autoComplete="new-password"
                   placeholder="请再次输入密码"
                   value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value);
+                    setPasswordMismatch(false);
+                  }}
                   className={inputClassName}
+                  aria-invalid={passwordMismatch || undefined}
+                  aria-describedby={passwordMismatch ? "confirmPassword-error" : undefined}
                   required
                 />
+                {passwordMismatch ? (
+                  <p id="confirmPassword-error" role="alert" className="text-ui-sm text-destructive">
+                    两次输入的密码不一致
+                  </p>
+                ) : null}
               </div>
             ) : null}
 

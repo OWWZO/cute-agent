@@ -9,7 +9,7 @@ import Layout from '@/layout/index';
 // barrel 已删除，但这里的直接 import 习惯保留 —— 同样的坑会在任何新的
 // barrel / 深层 re-export 上重现。
 import Loading from '@/components/ActionPanel/Loading';
-import { ROUTES, shouldPlayRouteEnter, shouldShowProductHome } from './routes';
+import { ROUTES, markRouteEntered, planRouteEnter, shouldShowProductHome } from './routes';
 import { useAuthStore } from '@/stores/auth';
 import RequireAuth from './RequireAuth';
 import RequireAdmin from './RequireAdmin';
@@ -140,14 +140,42 @@ if (typeof window !== 'undefined') {
  * Home 内视图已有自己的进场与保活插槽。
  */
 const enteredRoutePaths = new Set<string>();
+/** tab-content-enter 是 feedback 160ms；reduced 下动画收口为 opacity，
+ * 无 animationend 的环境靠超时摘类，避免关掉减弱后补播。 */
+const ROUTE_ENTER_CLEAR_MS = 320;
 function RouteEnter({ children }: { children: React.ReactNode }) {
   const { pathname } = useLocation();
-  const [playEnter] = React.useState(() =>
-    shouldPlayRouteEnter(pathname, enteredRoutePaths)
-  );
+  const [enterState, setEnterState] = React.useState(() => ({
+    pathname,
+    play: planRouteEnter(pathname, enteredRoutePaths),
+  }));
+  // 同组件换参数（如详情 id 变化）不重挂：按新路径重新判定，
+  // 已访问路径直接落位，首次路径才播。
+  if (enterState.pathname !== pathname) {
+    setEnterState({ pathname, play: planRouteEnter(pathname, enteredRoutePaths) });
+  }
+  const playEnter = enterState.pathname === pathname && enterState.play;
+  React.useEffect(() => {
+    // 提交到可见视图后才消费首次资格（Suspense 取消不误耗）。
+    markRouteEntered(pathname, enteredRoutePaths);
+    if (!playEnter) return;
+    const timer = window.setTimeout(() => {
+      setEnterState((prev) =>
+        prev.pathname === pathname ? { pathname, play: false } : prev
+      );
+    }, ROUTE_ENTER_CLEAR_MS);
+    return () => window.clearTimeout(timer);
+  }, [pathname, playEnter]);
   return (
     <div
       className={`${playEnter ? "tab-content-enter " : ""}h-full min-h-0`}
+      onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget) {
+          setEnterState((prev) =>
+            prev.pathname === pathname ? { pathname, play: false } : prev
+          );
+        }
+      }}
     >
       {children}
     </div>
