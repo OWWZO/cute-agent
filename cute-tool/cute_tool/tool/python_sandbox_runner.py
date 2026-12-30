@@ -43,6 +43,7 @@ from cute_tool.tool.code_interpreter_policy import (
     CodeInterpreterPermissionPolicy,
     build_runtime_helpers,
 )
+from cute_tool.tool.chart_quality_guard import install_chart_quality_guard
 from cute_tool.tool.code_interpreter_runtime_guard import activate_runtime_io_guard
 
 
@@ -181,6 +182,9 @@ def _compile_user_code(source: str):
 
 
 def main() -> int:
+    # 图表契约在保存点强制兜底（扩轴留白+补柱顶标签），不依赖模型是否
+    # 看到工具描述里的软指引，也不依赖运行时 I/O 双检开关。
+    install_chart_quality_guard()
     policy: CodeInterpreterPermissionPolicy | None = None
     workspace_root: Path | None = None
     output_dir: Path | None = None

@@ -18,6 +18,20 @@ import java.util.concurrent.atomic.AtomicReference;
 
 public class ExecCommandToolIntentTest {
 
+    /**
+     * 图表契约不能只写在 code_execution 描述里：模型改用 exec_command
+     * 跑 Python 画图时同样要看到数值轴留白与柱顶标签规范。
+     */
+    @Test
+    public void descriptionCarriesChartQualityContract() {
+        SkillRuntimeOptions skillOptions = SkillRuntimeOptions.builder().enabled(false).build();
+        ExecCommandTool tool = new ExecCommandTool(skillOptions, new SkillVirtualPaths(skillOptions));
+        String description = tool.getDescription();
+        Assert.assertTrue(description.contains("1.15"));
+        Assert.assertTrue(description.contains("ylim"));
+        Assert.assertTrue(description.contains("bar_label"));
+    }
+
     @Test
     public void intentDoesNotEnterSandboxRequest() {
         AtomicReference<String> capturedBody = new AtomicReference<>();

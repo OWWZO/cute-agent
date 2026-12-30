@@ -67,6 +67,7 @@ public class ExecCommandTool implements BaseTool {
                 + "tty=true 时启动持久 shell（bash），可用 write_stdin 连续执行命令（cd、环境变量保留）；"
                 + "tty=false 适合一次性构建、测试和需要 stdin 的脚本。"
                 + "想并行执行多条命令时请开多个会话，不要往正在运行的前台命令里塞新命令。"
+                + "用 Python/matplotlib 生成图表时与 code_execution 同一规范：数值轴上限至少为数据最大值 1.15 倍（ax.set_ylim(0, max(values) * 1.15)，横向条形对 xlim 同理），禁止手写小于最大值的上限把柱顶裁掉；柱顶必须标数值 bars = ax.bar(...); ax.bar_label(bars, padding=3)；figsize=(8, 5)、savefig dpi=150 且 bbox_inches='tight'、保存前 tight_layout()。"
                 + ToolCallIntentSchema.descriptionSuffix();
     }
 
