@@ -6,8 +6,12 @@ import { Slot } from "radix-ui";
 const DEFAULT_VARIANT = "default";
 const DEFAULT_SIZE = "default";
 
+// 按压只写 transform：global.css 已给 button/[role=button] 同写
+// transform scale(0.97)，Tailwind scale-* 是独立 scale 属性会相乘
+// 成双重缩放且 transition 的 transform 覆盖不到它。同写 transform
+// 覆盖全局同值（asChild 锚点也有反馈），haspopup 触发器显式关。
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-full border border-transparent bg-clip-padding text-ui-base font-normal whitespace-nowrap transition-[background-color,color,border-color,box-shadow,opacity,transform] outline-none select-none focus-visible:border-ring focus-visible:shadow-[var(--focus-ring)] active:not-aria-[haspopup]:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 motion-reduce:transition-none motion-reduce:active:scale-100",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-full border border-transparent bg-clip-padding text-ui-base font-normal whitespace-nowrap transition-[background-color,color,border-color,box-shadow,opacity,transform] outline-none select-none focus-visible:border-ring focus-visible:shadow-[var(--focus-ring)] active:not-aria-[haspopup]:[transform:scale(0.97)] active:aria-[haspopup]:[transform:none] disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 motion-reduce:transition-none motion-reduce:active:[transform:none]",
   {
     variants: {
       variant: {

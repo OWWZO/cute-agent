@@ -19,4 +19,15 @@ describe("Checkbox", () => {
     expect(html).toContain('data-state="unchecked"');
     expect(html).toContain('aria-checked="false"');
   });
+
+  it("根按压不叠独立 scale，对勾 transition 覆盖真实 scale 属性", () => {
+    const html = renderToStaticMarkup(<Checkbox checked aria-label="同意" />);
+    // 根是原生 button，全局 transform scale(0.97) 已是唯一按压反馈；
+    // 再写 active:scale-95 会相乘且 transition 的 transform 覆盖不到。
+    expect(html).not.toContain("active:scale-");
+    // 对勾用 scale-*（独立 scale 属性），过渡必须列 scale 而非 transform。
+    expect(html).toContain("transition-[opacity,scale]");
+    expect(html).toContain("data-[state=unchecked]:scale-50");
+    expect(html).toContain("data-[state=checked]:scale-100");
+  });
 });

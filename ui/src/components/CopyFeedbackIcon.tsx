@@ -16,7 +16,7 @@ export function CopyFeedbackIcon({
   className?: string;
 }) {
   const iconClass =
-    "absolute inset-0 size-full transition-[opacity,transform] duration-[var(--duration-fast)] ease-out motion-reduce:transition-none";
+    "absolute inset-0 size-full transition-[opacity,scale] duration-[var(--duration-fast)] ease-out motion-reduce:transition-none";
   return (
     <span
       aria-hidden

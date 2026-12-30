@@ -12,19 +12,29 @@ import { cn } from "@/lib/utils";
  * otherwise it stays aria-hidden like the hand-written icons it replaces.
  * cute-spinner 带 150ms 延迟淡入（--duration-layer-exit）：快请求
  * 不闪 spinner，慢请求平滑出现。
+ * reduced-motion 下停转（DESIGN §8.2）：不挂 cute-spinner/animate-spin，
+ * 只留静态图标 + aria-label/aria-busy 或调用方可见文案表达等待。
+ * motion-utilities.css 里 reduced 保留旋转的规则因此不再命中本组件，
+ * 集成人可删那条冲突规则。
  */
 function Spinner({
   className,
   "aria-label": ariaLabel,
   ...props
 }: React.ComponentProps<"svg">) {
+  const reduce = usePrefersReducedMotion();
   return (
     <LoaderCircleIcon
       data-slot="spinner"
       role={ariaLabel ? "status" : undefined}
       aria-label={ariaLabel}
+      aria-busy={ariaLabel ? true : undefined}
       aria-hidden={ariaLabel ? undefined : true}
-      className={cn("cute-spinner size-4 animate-spin", className)}
+      className={cn(
+        "size-4",
+        reduce ? undefined : "cute-spinner animate-spin",
+        className
+      )}
       {...props}
     />
   );
@@ -57,70 +67,133 @@ function SpinnerSlot({
   );
 }
 
+type SpinHandle = {
+  animation: Animation;
+  from: number;
+  span: number;
+  duration: number;
+  infinite: boolean;
+};
+
+/** 当前呈现角度：按句柄记录的起点/跨度/时长从 currentTime 推。 */
+function angleOf(handle: SpinHandle): number {
+  const currentMs = Number(handle.animation.currentTime ?? 0);
+  if (!Number.isFinite(currentMs) || handle.duration <= 0) {
+    return handle.from;
+  }
+  const cycles = currentMs / handle.duration;
+  const progress = handle.infinite
+    ? cycles - Math.floor(cycles)
+    : Math.min(1, Math.max(0, cycles));
+  return handle.from + handle.span * progress;
+}
+
 /**
  * 刷新图标停转回正：spinning 时 WAAPI 匀速旋转；停止时不瞬跳回
  * 0deg，而是从当前角度继续转到下一整圈停正（时长按剩余角度
- * 比例、封顶 feedback 档）。reduced-motion 时不旋转。
+ * 比例、封顶 feedback 档）。
+ * 单句柄：旋转与回正共用一个 ref，任何切换（再刷新、开启
+ * reduced、离屏、卸载）先取消旧句柄再决定下一步，同一时刻至多
+ * 一个有效动画；再刷新从回正的当前角度继续，不叠加、不跳角。
+ * reduced-motion 时不旋转、不回正，静态图标靠 label/调用方文案。
  */
 function SpinningIcon({
   spinning,
   className,
+  label,
   children,
 }: {
   spinning: boolean;
   className?: string;
+  /** 图标单独表达工作状态时传：给出 role=status 与 aria-busy。 */
+  label?: string;
   children: React.ReactNode;
 }) {
   const ref = React.useRef<HTMLSpanElement>(null);
-  const animationRef = React.useRef<Animation | null>(null);
+  const handleRef = React.useRef<SpinHandle | null>(null);
+  const angleRef = React.useRef(0);
+  const [visible, setVisible] = React.useState(true);
   const reduce = usePrefersReducedMotion();
 
   React.useEffect(() => {
     const el = ref.current;
-    if (!el || typeof el.animate !== "function") {
+    if (!el || typeof IntersectionObserver !== "function") {
       return;
     }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        setVisible(entries[0]?.isIntersecting ?? true);
+      },
+      { rootMargin: "64px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  React.useEffect(() => {
+    const el = ref.current;
+    const previous = handleRef.current;
+    if (previous) {
+      angleRef.current = angleOf(previous);
+      previous.animation.cancel();
+      handleRef.current = null;
+    }
+    if (!el || typeof el.animate !== "function" || reduce || !visible) {
+      return;
+    }
+    const angle = angleRef.current;
     if (spinning) {
-      if (reduce) {
-        return;
-      }
-      animationRef.current?.cancel();
-      animationRef.current = el.animate(
-        [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }],
-        { duration: SPIN_LOOP_MS, iterations: Number.POSITIVE_INFINITY, easing: "linear" }
+      const animation = el.animate(
+        [
+          { transform: `rotate(${angle}deg)` },
+          { transform: `rotate(${angle + 360}deg)` },
+        ],
+        {
+          duration: SPIN_LOOP_MS,
+          iterations: Number.POSITIVE_INFINITY,
+          easing: "linear",
+        }
       );
+      handleRef.current = {
+        animation,
+        from: angle,
+        span: 360,
+        duration: SPIN_LOOP_MS,
+        infinite: true,
+      };
       return;
     }
-    const running = animationRef.current;
-    animationRef.current = null;
-    if (!running) {
+    const normalized = ((angle % 360) + 360) % 360;
+    if (!previous || normalized === 0) {
+      angleRef.current = 0;
       return;
     }
-    const currentMs = Number(running.currentTime ?? 0);
-    const angle = ((currentMs % SPIN_LOOP_MS) / SPIN_LOOP_MS) * 360;
-    running.cancel();
-    if (reduce || angle === 0) {
-      return;
-    }
-    const remaining = 360 - angle;
-    el.animate(
+    const remaining = 360 - normalized;
+    const duration = Math.max(
+      DURATION.press * 1000,
+      (remaining / 360) * DURATION.feedback * 1000
+    );
+    const animation = el.animate(
       [
         { transform: `rotate(${angle}deg)` },
-        { transform: "rotate(360deg)" },
+        { transform: `rotate(${angle + remaining}deg)` },
       ],
-      {
-        duration: Math.max(
-          DURATION.press * 1000,
-          (remaining / 360) * DURATION.feedback * 1000
-        ),
-        easing: EASE_OUT_CSS,
-      }
+      { duration, easing: EASE_OUT_CSS }
     );
-  }, [reduce, spinning]);
+    handleRef.current = {
+      animation,
+      from: angle,
+      span: remaining,
+      duration,
+      infinite: false,
+    };
+    angleRef.current = angle + remaining;
+  }, [reduce, spinning, visible]);
 
   React.useEffect(
     () => () => {
-      animationRef.current?.cancel();
+      handleRef.current?.animation.cancel();
+      handleRef.current = null;
     },
     []
   );
@@ -128,7 +201,10 @@ function SpinningIcon({
   return (
     <span
       ref={ref}
-      aria-hidden="true"
+      role={label ? "status" : undefined}
+      aria-label={label}
+      aria-busy={label ? spinning : undefined}
+      aria-hidden={label ? undefined : true}
       className={cn("inline-flex shrink-0", className)}
     >
       {children}

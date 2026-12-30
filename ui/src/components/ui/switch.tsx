@@ -23,7 +23,11 @@ function Switch({
     >
       <SwitchPrimitive.Thumb
         data-slot="switch-thumb"
-        className="cute-switch-thumb pointer-events-none block rounded-full bg-[var(--apple-switch-thumb)] ring-0 transition-[transform,width] duration-[var(--duration-base)] ease-[var(--ease-spring)] motion-reduce:transition-none group-data-[size=default]/switch:size-[22px] group-data-[size=default]/switch:shadow-[0_1px_3px_rgba(0,0,0,0.22)] group-data-[size=sm]/switch:size-3 data-[state=checked]:translate-x-[calc(100%-2px)] data-[state=unchecked]:translate-x-0"
+        // 几何单坐标（边框盒）：default 内宽 40-圆点 22=行程 18；
+        // sm 内宽 22-12=10；按压拉长（28/16，motion-utilities.css）
+        // 时选中端右缘固定，行程回收到 12/6，reduced 不拉长保持
+        // 18/10。坐标只走 translate 一处。
+        className="cute-switch-thumb pointer-events-none block rounded-full bg-[var(--apple-switch-thumb)] ring-0 transition-[translate,width] duration-[var(--duration-base)] ease-[var(--ease-spring)] motion-reduce:transition-none group-data-[size=default]/switch:size-[22px] group-data-[size=default]/switch:shadow-[0_1px_3px_rgba(0,0,0,0.22)] group-data-[size=sm]/switch:size-3 data-[state=unchecked]:translate-x-0 group-data-[size=default]/switch:data-[state=checked]:translate-x-[18px] group-data-[size=sm]/switch:data-[state=checked]:translate-x-[10px] group-data-[size=default]/switch:group-active/switch:data-[state=checked]:translate-x-[12px] group-data-[size=sm]/switch:group-active/switch:data-[state=checked]:translate-x-[6px] motion-reduce:group-data-[size=default]/switch:group-active/switch:data-[state=checked]:translate-x-[18px] motion-reduce:group-data-[size=sm]/switch:group-active/switch:data-[state=checked]:translate-x-[10px]"
       />
     </SwitchPrimitive.Root>
   )

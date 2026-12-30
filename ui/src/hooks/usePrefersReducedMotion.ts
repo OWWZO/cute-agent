@@ -22,6 +22,7 @@ export function usePrefersReducedMotion(): boolean {
     useState<boolean>(readPrefersReducedMotion);
 
   useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
     const mediaQuery = window.matchMedia(REDUCED_MOTION_QUERY);
     const handleChange = () => setPrefersReducedMotion(mediaQuery.matches);
     handleChange();

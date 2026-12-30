@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 
 /**
  * Moon loader（王 2026-12-28 拍板）：一个月亮球说清五种状态。
@@ -50,6 +51,12 @@ function subscribe(tick: Tick): () => void {
   return () => {
     ticks.delete(tick);
     document.removeEventListener("visibilitychange", onVisible);
+    // 最后一个订阅者退出（终帧/reduced/离屏）时连待执行的 rAF 一起
+    // 取消，静置后调度队列归零，不留一帧空转。
+    if (ticks.size === 0 && rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
   };
 }
 
@@ -154,7 +161,10 @@ export function MoonLoader({
   settled?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const stateRef = useRef(state);
+  const reduced = usePrefersReducedMotion();
+  // 已消费完的终态：写勾/写叉播完或 reduced 静态呈现后记下，
+  // 之后 reduced 开关、尺寸变化只静态重画，不重播有限动画。
+  const finishedRef = useRef<MoonLoaderState | null>(null);
   const animRef = useRef({
     phase: 0.27,
     angle: 0,
@@ -162,40 +172,52 @@ export function MoonLoader({
     from: { ...PARAMS[state] },
     morphStart: 0,
     stateStart: 0,
+    stateKey: null as MoonLoaderState | null,
     last: 0,
-    visible: true,
   });
-
-  useEffect(() => {
-    const anim = animRef.current;
-    if (stateRef.current !== state) {
-      anim.from = { ...anim.params };
-      anim.morphStart = performance.now();
-      anim.stateStart = performance.now();
-      stateRef.current = state;
-    }
-  }, [state]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = size * dpr;
-    canvas.height = size * dpr;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const anim = animRef.current;
-    anim.stateStart = performance.now();
-    anim.last = performance.now();
+    const now0 = performance.now();
+    if (anim.stateKey !== state) {
+      anim.from = { ...anim.params };
+      anim.morphStart = now0;
+      anim.stateStart = now0;
+      anim.stateKey = state;
+      if (state !== "done" && state !== "error") {
+        finishedRef.current = null;
+      }
+    }
+    anim.last = now0;
 
-    const draw = (now: number) => {
-      if (!anim.visible && !reduced) return;
+    const terminal = state === "done" || state === "error";
+    const endMs =
+      WRITE_DELAY_MS + WRITE_MS + (state === "error" ? 1000 : 0);
+    const isStatic =
+      reduced ||
+      (terminal && (settled || finishedRef.current === state));
+    let visible = true;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const resize = () => {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = size * dpr;
+      canvas.height = size * dpr;
+    };
+    resize();
+    // 取色缓存：只在挂载/状态/主题实际变化时 getComputedStyle，
+    // 不逐帧读样式。主题走 html 的 dark class / data-theme（lib/theme.ts）。
+    let ink = getComputedStyle(canvas).color;
+
+    /** 画一帧；返回是否还需要继续调度。 */
+    const draw = (now: number): boolean => {
       const dt = Math.min(0.1, (now - anim.last) / 1000);
       anim.last = now;
-      const current = stateRef.current;
-      const target = PARAMS[current];
-      const morphT = reduced
+      const target = PARAMS[state];
+      const morphT = isStatic
         ? 1
         : easeOutCubic(Math.min(1, (now - anim.morphStart) / MORPH_MS));
       anim.params = {
@@ -203,8 +225,8 @@ export function MoonLoader({
         spinRate: lerp(anim.from.spinRate, target.spinRate, morphT),
         guide: lerp(anim.from.guide, target.guide, morphT),
       };
-      if (!reduced) {
-        if (current === "waiting") {
+      if (!isStatic) {
+        if (state === "waiting") {
           // Waiting 相位固定 0.27：明暗界线不再大幅盈亏摆动，
           // 只靠下方亮度/guide 微呼吸（alpha 0.82–1.0）。
           anim.phase = 0.27;
@@ -220,22 +242,19 @@ export function MoonLoader({
           anim.angle -= delta * Math.min(1, dt * 7);
         }
       }
-      const ink = getComputedStyle(canvas).color;
       ctx.setTransform((size * dpr) / 64, 0, 0, (size * dpr) / 64, 0, 0);
       ctx.clearRect(0, 0, 64, 64);
-      const sinceState = settled
-        ? WRITE_DELAY_MS + WRITE_MS + 1000
-        : now - anim.stateStart;
-      if (current === "done" || current === "error") {
-        const fade = reduced ? 0 : Math.max(0, 1 - sinceState / FADE_MS);
+      const sinceState = isStatic ? endMs + 1000 : now - anim.stateStart;
+      if (terminal) {
+        const fade = isStatic ? 0 : Math.max(0, 1 - sinceState / FADE_MS);
         if (fade > 0)
           drawMoon(ctx, anim.phase, anim.angle, anim.params.guide, fade, ink);
-        const writeT = reduced
+        const writeT = isStatic
           ? 1
           : Math.min(1, Math.max(0, (sinceState - WRITE_DELAY_MS) / WRITE_MS));
         if (writeT > 0) {
           ctx.save();
-          if (current === "error" && !reduced && writeT >= 1) {
+          if (state === "error" && !isStatic && writeT >= 1) {
             const t = (sinceState - WRITE_DELAY_MS - WRITE_MS) / 1000;
             if (t > 0 && t < 1) {
               // 抖动按尺寸反比放大：64 单位坐标系缩到 size px 后，
@@ -247,7 +266,7 @@ export function MoonLoader({
               );
             }
           }
-          if (current === "done") {
+          if (state === "done") {
             strokeProgress(ctx, [[17, 33], [27, 43], [47, 22]], writeT, ink);
           } else {
             strokeProgress(ctx, [[21, 21], [43, 43]], Math.min(1, writeT * 2), ink);
@@ -256,46 +275,115 @@ export function MoonLoader({
           }
           ctx.restore();
         }
-      } else {
-        // Waiting 微呼吸：相位不动，亮度与 guide 在 0.82–1.0 间缓慢起伏。
-        const breath =
-          current === "waiting" && !reduced
-            ? 0.91 + 0.09 * Math.sin((now / 1000) * 1.7)
-            : 1;
-        drawMoon(
-          ctx,
-          reduced ? (current === "waiting" ? 0.27 : 0.35) : anim.phase,
-          reduced ? 0 : anim.angle,
-          anim.params.guide * breath,
-          breath,
-          ink
-        );
+        if (isStatic || sinceState >= endMs) {
+          // 有限动画终帧已画：标记消费并退出共享调度，不持续绘制。
+          finishedRef.current = state;
+          return false;
+        }
+        return true;
+      }
+      // Waiting 微呼吸：相位不动，亮度与 guide 在 0.82–1.0 间缓慢起伏。
+      const breath =
+        state === "waiting" && !isStatic
+          ? 0.91 + 0.09 * Math.sin((now / 1000) * 1.7)
+          : 1;
+      drawMoon(
+        ctx,
+        isStatic ? (state === "waiting" ? 0.27 : 0.35) : anim.phase,
+        isStatic ? 0 : anim.angle,
+        anim.params.guide * breath,
+        breath,
+        ink
+      );
+      return !isStatic;
+    };
+
+    let unsubscribe: (() => void) | null = null;
+    const stop = () => {
+      unsubscribe?.();
+      unsubscribe = null;
+    };
+    const tick = (now: number) => {
+      if (!visible) return;
+      if (!draw(now)) stop();
+    };
+    const start = () => {
+      if (!unsubscribe && !isStatic) {
+        unsubscribe = subscribe(tick);
       }
     };
 
-    if (settled && (stateRef.current === "done" || stateRef.current === "error")) {
-      // 静态终帧只画一次：不挂 rAF、不设 interval，历史列表零持续开销。
-      draw(performance.now());
-      return;
+    if (isStatic) {
+      // settled / reduced / 已消费终态：静态画一次，不挂 rAF、不设
+      // interval。主题/尺寸/DPR 变化时由下方观察者各重画一次。
+      draw(now0);
+    } else {
+      start();
     }
-    if (reduced) {
-      draw(performance.now());
-      const id = window.setInterval(() => draw(performance.now()), 500);
-      return () => window.clearInterval(id);
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        anim.visible = entries[0]?.isIntersecting ?? true;
-      },
-      { rootMargin: "64px" }
-    );
-    observer.observe(canvas);
-    const unsubscribe = subscribe(draw);
-    return () => {
-      observer.disconnect();
-      unsubscribe();
+
+    const observer =
+      typeof IntersectionObserver === "function"
+        ? new IntersectionObserver(
+            (entries) => {
+              const nextVisible = entries[0]?.isIntersecting ?? true;
+              if (nextVisible === visible) return;
+              visible = nextVisible;
+              if (!visible) {
+                // 离屏退出调度；回屏按真实经过时间决定续播或终帧。
+                stop();
+                return;
+              }
+              anim.last = performance.now();
+              if (isStatic) {
+                ink = getComputedStyle(canvas).color;
+                draw(performance.now());
+              } else if (
+                terminal &&
+                performance.now() - anim.stateStart >= endMs
+              ) {
+                // 离屏期间有限动画已结束：只补终帧，不补播积压。
+                draw(performance.now());
+              } else {
+                start();
+              }
+            },
+            { rootMargin: "64px" }
+          )
+        : null;
+    observer?.observe(canvas);
+
+    const themeObserver =
+      typeof MutationObserver === "function"
+        ? new MutationObserver(() => {
+            const nextInk = getComputedStyle(canvas).color;
+            if (nextInk === ink) return;
+            ink = nextInk;
+            // 动画中下一帧自然用新墨色；静态/已退出调度时重画一次。
+            if (visible && !unsubscribe) draw(performance.now());
+          })
+        : null;
+    themeObserver?.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class", "style", "data-theme", "data-openui-theme"],
+    });
+
+    const dprQuery =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia(`(resolution: ${dpr}dppx)`)
+        : null;
+    const onDprChange = () => {
+      resize();
+      if (visible && !unsubscribe) draw(performance.now());
     };
-  }, [size, settled]);
+    dprQuery?.addEventListener?.("change", onDprChange);
+
+    return () => {
+      stop();
+      observer?.disconnect();
+      themeObserver?.disconnect();
+      dprQuery?.removeEventListener?.("change", onDprChange);
+    };
+  }, [reduced, settled, size, state]);
 
   return (
     <span

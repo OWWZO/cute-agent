@@ -151,7 +151,17 @@ describe("DESIGN 口径与代码一致", () => {
   it("§8 六语义角色/声部分工/月相定位/阶段文案规矩与代码口径一致（批次 E）", () => {
     expect(designMd).toContain("六个语义角色");
     expect(designMd).toContain("运行态声部分工");
-    expect(designMd).toContain("月相单点规则");
+    // 2026-12-25 起月相等待位取代旧单点规则：首帧与尾随两分支
+    // 互斥、同一时刻只出现一处；2026-12-28 执行界面由 MoonLoader
+    // 五状态黑白月球接管（thinking/working/waiting/done/error）。
+    // 旧断言期待的「月相单点规则」已是被取代口径，不再作为现状。
+    expect(designMd).toContain("月相等待位");
+    expect(designMd).toContain("两分支互斥、同一时刻只出现一处");
+    expect(designMd).not.toContain("月相单点规则");
+    const moonLoader = read("../components/ui/MoonLoader.tsx");
+    for (const state of ["thinking", "working", "waiting", "done", "error"]) {
+      expect(moonLoader).toContain(`"${state}"`);
+    }
     expect(designMd).toContain("600ms 最小驻留");
     expect(designMd).toContain("角标不翻滚");
   });

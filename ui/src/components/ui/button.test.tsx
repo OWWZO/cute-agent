@@ -31,4 +31,33 @@ describe("Button", () => {
     expect(html).toContain("rounded-lg");
     expect(html).not.toMatch(/class="[^"]*\brounded-full\b[^"]*"/);
   });
+
+  it("按压只用 transform 一处缩放，不与全局 transform 叠成双重 scale", () => {
+    // global.css 已给 button/[role=button] 写 transform: scale(0.97)；
+    // Tailwind scale-* 是独立 scale 属性，两者相乘成 0.9409 且
+    // transition-[...transform] 还覆盖不到 scale。Button 必须同写
+    // transform（覆盖全局同值、asChild 锚点也有反馈），haspopup
+    // 触发器显式关掉，reduced 下不瞬间缩放。
+    const html = renderToStaticMarkup(<Button>Save</Button>);
+    expect(html).toContain(
+      "active:not-aria-[haspopup]:[transform:scale(0.97)]"
+    );
+    expect(html).toContain("active:aria-[haspopup]:[transform:none]");
+    expect(html).toContain("motion-reduce:active:[transform:none]");
+    expect(html).not.toContain("active:scale-");
+    expect(html).not.toContain("scale-[0.97]");
+    expect(html).toContain(
+      "transition-[background-color,color,border-color,box-shadow,opacity,transform]"
+    );
+  });
+
+  it("asChild 锚点同样带单处按压反馈", () => {
+    const html = renderToStaticMarkup(
+      <Button asChild>
+        <a href="/x">Open</a>
+      </Button>
+    );
+    expect(html).toContain("[transform:scale(0.97)]");
+    expect(html).not.toContain("active:scale-");
+  });
 });
