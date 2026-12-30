@@ -17,6 +17,7 @@ import {
 import {
   disambiguateWorkspaceTabDisplays,
   resolveWorkspaceTabDisplay,
+  splitWorkspaceTabTitle,
 } from "./workspaceTabDisplay";
 import { WorkspaceTabIcon } from "./WorkspaceTabIcon";
 import { formatTabRelativeTime, rankTabSearch } from "./workspaceTabsModel";
@@ -129,6 +130,7 @@ export function WorkspaceTabOverview({
             <CommandGroup heading="打开的标签页">
               {visible.map((entry) => {
                 const active = entry.key === activeKey;
+                const titleParts = splitWorkspaceTabTitle(entry.title);
                 const relative = formatTabRelativeTime(
                   openedAtByKey.get(entry.key),
                   now
@@ -155,7 +157,14 @@ export function WorkspaceTabOverview({
                           {entry.directory}/
                         </span>
                       ) : null}
-                      <span className="min-w-0 truncate">{entry.title}</span>
+                      <span className="min-w-0 truncate">
+                        {titleParts.stem}
+                      </span>
+                      {titleParts.extension ? (
+                        <span className="shrink-0">
+                          {titleParts.extension}
+                        </span>
+                      ) : null}
                     </span>
                     {entry.diffBadge ? (
                       <span className="shrink-0 text-ui-sm tabular-nums text-foreground-subtle">

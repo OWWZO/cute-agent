@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  bumpReloadGeneration,
   claimPreviewFailureRetry,
+  claimPreviewRequest,
   clearPreviewFailureRetries,
+  isLatestPreviewRequest,
   mergeFileTabWithCatalog,
+  previewContentKey,
+  previewEntranceKey,
+  reloadGenerationFor,
 } from "./fileTabFreshness";
 import type { WorkspaceFileItem } from "./workspaceFiles";
 
@@ -119,5 +125,41 @@ describe("预览失败自动重验守卫", () => {
 
     expect(claimPreviewFailureRetry(attempted, "workspace/old.md")).toBe(true);
     expect(claimPreviewFailureRetry(attempted, "workspace/other.md")).toBe(false);
+  });
+});
+
+describe("慢加载旧结果不覆盖", () => {
+  it("重载代次按文件隔离：A 刷新不让 B 重挂", () => {
+    const empty = new Map<string, number>();
+    const afterA = bumpReloadGeneration(empty, "a/report.md");
+    const afterAA = bumpReloadGeneration(afterA, "a/report.md");
+    expect(reloadGenerationFor(afterAA, "a/report.md")).toBe(2);
+    expect(reloadGenerationFor(afterAA, "b/report.md")).toBe(0);
+    // React state 不可变更新：旧 Map 不被改写。
+    expect(empty.size).toBe(0);
+    expect(reloadGenerationFor(afterA, "a/report.md")).toBe(1);
+  });
+
+  it("同文件旧请求被新请求淘汰，不同文件互不淘汰", () => {
+    const inFlight = new Map<string, number>();
+    const slowA = claimPreviewRequest(inFlight, "a/report.md");
+    const fastB = claimPreviewRequest(inFlight, "b/report.md");
+    const newerA = claimPreviewRequest(inFlight, "a/report.md");
+    // A 的慢结果回来时已不是最新，必须丢弃；B 不受 A 影响。
+    expect(isLatestPreviewRequest(inFlight, "a/report.md", slowA)).toBe(false);
+    expect(isLatestPreviewRequest(inFlight, "a/report.md", newerA)).toBe(true);
+    expect(isLatestPreviewRequest(inFlight, "b/report.md", fastB)).toBe(true);
+  });
+});
+
+describe("预览入场与内容重建分离", () => {
+  it("刷新同文件只换内容键，不换入场键；换文件才换入场键", () => {
+    const entrance = previewEntranceKey("a/report.md");
+    expect(previewEntranceKey("a/report.md")).toBe(entrance);
+    expect(previewEntranceKey("b/report.md")).not.toBe(entrance);
+    const before = previewContentKey("a/report.md", "v1", 0);
+    expect(previewContentKey("a/report.md", "v1", 1)).not.toBe(before);
+    expect(previewContentKey("a/report.md", "v2", 0)).not.toBe(before);
+    expect(previewContentKey("a/report.md", "v1", 0)).toBe(before);
   });
 });

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   disambiguateWorkspaceTabDisplays,
   resolveWorkspaceTabDisplay,
+  splitWorkspaceTabTitle,
+  truncateTabDirectory,
 } from "./workspaceTabDisplay";
 import { workspaceTabKey, type WorkspaceTab } from "./workspaceFiles";
 
@@ -220,6 +222,85 @@ describe("resolveWorkspaceTabDisplay", () => {
       tabs.map((tab) => resolveWorkspaceTabDisplay(tab))
     );
     expect(displays.map((d) => d.directory)).toEqual(["a/docs", "b/docs"]);
+  });
+
+  it("长目录只留有区分度的尾部，不挤掉文件名预算", () => {
+    const tabs = [
+      {
+        name: "report.md",
+        type: "md",
+        url: "https://x/a",
+        relativePath: "very-long-project-directory-30b/report.md",
+      },
+      {
+        name: "report.md",
+        type: "md",
+        url: "https://x/b",
+        relativePath: "very-long-project-directory-30c/report.md",
+      },
+    ] as unknown as WorkspaceTab[];
+    const displays = disambiguateWorkspaceTabDisplays(
+      tabs.map((tab) => resolveWorkspaceTabDisplay(tab))
+    );
+    expect(displays.map((d) => d.directory)).toEqual(["…30b", "…30c"]);
+    // 完整路径仍在 hint 里供 tooltip / 可访问名，不因截断丢失。
+    expect(displays[0].hint).toBe(
+      "very-long-project-directory-30b/report.md"
+    );
+  });
+
+  it("目录尾部仍撞名时放宽预算直到能区分，而不是只加序号", () => {
+    const tabs = [
+      {
+        name: "report.md",
+        type: "md",
+        url: "https://x/a",
+        relativePath: "alpha-very-long-shared-tail/report.md",
+      },
+      {
+        name: "report.md",
+        type: "md",
+        url: "https://x/b",
+        relativePath: "beta-very-long-shared-tail/report.md",
+      },
+    ] as unknown as WorkspaceTab[];
+    const displays = disambiguateWorkspaceTabDisplays(
+      tabs.map((tab) => resolveWorkspaceTabDisplay(tab))
+    );
+    expect(displays[0].directory).not.toBe(displays[1].directory);
+    expect(displays[0].directory).toContain("alpha");
+    expect(displays[1].directory).toContain("beta");
+  });
+
+  it("truncateTabDirectory：短目录原样，长路径留尾段", () => {
+    expect(truncateTabDirectory("docs")).toBe("docs");
+    expect(truncateTabDirectory("a/b/docs")).toBe("a/b/docs");
+    expect(truncateTabDirectory("packages/frontend/src/components")).toBe(
+      "…components"
+    );
+  });
+
+  it("splitWorkspaceTabTitle：扩展名单独保留，截断只吃主干", () => {
+    expect(splitWorkspaceTabTitle("report.md")).toEqual({
+      stem: "report",
+      extension: ".md",
+    });
+    expect(splitWorkspaceTabTitle("archive.tar.gz")).toEqual({
+      stem: "archive.tar",
+      extension: ".gz",
+    });
+    expect(splitWorkspaceTabTitle(".gitignore")).toEqual({
+      stem: ".gitignore",
+      extension: "",
+    });
+    expect(splitWorkspaceTabTitle("README")).toEqual({
+      stem: "README",
+      extension: "",
+    });
+    expect(splitWorkspaceTabTitle("v1.2 计划")).toEqual({
+      stem: "v1.2 计划",
+      extension: "",
+    });
   });
 
   it("标题缺失时有兜底文案，不会渲染出空标题", () => {

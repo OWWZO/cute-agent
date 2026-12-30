@@ -81,3 +81,66 @@ export function clearPreviewFailureRetries(
 ): void {
   attempted.delete(fileKey);
 }
+
+/**
+ * 预览重载代次按文件隔离：A 的慢刷新完成时只重挂 A，
+ * 不能用全局代次把正在看的 B 一起重挂（丢滚动 / 选区）。
+ * 返回新 Map 供 React state 不可变更新。
+ */
+export function reloadGenerationFor(
+  generations: ReadonlyMap<string, number>,
+  fileKey: string
+): number {
+  return generations.get(fileKey) ?? 0;
+}
+
+export function bumpReloadGeneration(
+  generations: ReadonlyMap<string, number>,
+  fileKey: string
+): Map<string, number> {
+  const next = new Map(generations);
+  if (fileKey) {
+    next.set(fileKey, reloadGenerationFor(generations, fileKey) + 1);
+  }
+  return next;
+}
+
+/**
+ * 同文件刷新 / 重验的请求门：后发请求淘汰先发请求，
+ * 慢的旧 stat 结果回来时直接丢弃，不覆盖新结果。
+ * 不同文件各记各的，A 慢不淘汰 B、B 快不淘汰 A。
+ */
+export function claimPreviewRequest(
+  inFlight: Map<string, number>,
+  fileKey: string
+): number {
+  const token = (inFlight.get(fileKey) ?? 0) + 1;
+  inFlight.set(fileKey, token);
+  return token;
+}
+
+export function isLatestPreviewRequest(
+  inFlight: ReadonlyMap<string, number>,
+  fileKey: string,
+  token: number
+): boolean {
+  return inFlight.get(fileKey) === token;
+}
+
+/**
+ * 入场许可只认文件身份：首次打开新文件可淡入，
+ * 刷新同文件 / 版本变化只换内容键重建渲染器，不重播入场。
+ * 源码 / 预览切换不进任何一把键，靠 forceSource prop 分派，
+ * 滚动容器与文件列表不因切模式重挂。
+ */
+export function previewEntranceKey(fileKey: string): string {
+  return fileKey;
+}
+
+export function previewContentKey(
+  fileKey: string,
+  version: string | number | undefined,
+  reloadGeneration: number
+): string {
+  return `${fileKey}-${version || ""}-${reloadGeneration}`;
+}

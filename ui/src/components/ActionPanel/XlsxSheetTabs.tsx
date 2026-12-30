@@ -108,7 +108,7 @@ export function XlsxSheetTabs({ controller, label, panelId }: XlsxSheetTabsProps
     <div
       ref={stripRef}
       aria-label={label}
-      className="flex min-h-0 shrink-0 gap-1 overflow-x-auto border-b border-chat-border bg-chat-surface-soft px-2 py-1"
+      className="no-scrollbar flex min-h-0 shrink-0 gap-1 overflow-x-auto overflow-y-hidden border-b border-chat-border bg-chat-surface-soft px-2 py-1"
       role="tablist"
     >
       {tabs.map((tab, tabIndex) => {

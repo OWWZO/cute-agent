@@ -98,6 +98,7 @@ import { TabTitleTooltip } from "./TabTitleTooltip";
 import {
   disambiguateWorkspaceTabDisplays,
   resolveWorkspaceTabDisplay,
+  splitWorkspaceTabTitle,
 } from "./workspaceTabDisplay";
 import { resolveWorkspaceTabKeyboardIndex } from "./workspaceTabKeyboard";
 import {
@@ -132,10 +133,16 @@ import {
   updateWorkspacePanelState,
 } from "./workspacePanelStateStorage";
 import {
+  bumpReloadGeneration,
   claimPreviewFailureRetry,
+  claimPreviewRequest,
   clearPreviewFailureRetries,
   isHealthyCatalogHit,
+  isLatestPreviewRequest,
   mergeFileTabWithCatalog,
+  previewContentKey,
+  previewEntranceKey,
+  reloadGenerationFor,
 } from "./fileTabFreshness";
 import {
   filterWorkspaceTabsByCategory,
@@ -436,7 +443,17 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     path: string;
     nonce: number;
   } | null>(null);
-  const [reloadGeneration, setReloadGeneration] = useState(0);
+  // 重载代次按文件隔离：A 的慢刷新完成不能重挂正在看的 B。
+  const [reloadGenerations, setReloadGenerations] = useState<
+    Map<string, number>
+  >(new Map());
+  const bumpReloadFor = useMemoizedFn((fileKey: string) => {
+    if (fileKey) {
+      setReloadGenerations((prev) => bumpReloadGeneration(prev, fileKey));
+    }
+  });
+  // 同文件刷新 / 重验请求门：后发淘汰先发，慢旧结果丢弃。
+  const previewRequestsRef = useRef(new Map<string, number>());
   /** 已自动重验过的文件键：预览失败只自动 stat 重试一次，显式重开清掉。 */
   const previewFailureRetriesRef = useRef<Set<string>>(new Set());
   /**
@@ -1007,11 +1024,21 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
       if (!relativePath || !workspaceStateKey) {
         return;
       }
+      const requestKey = workspaceFileKey(file);
+      const token = claimPreviewRequest(
+        previewRequestsRef.current,
+        requestKey
+      );
       try {
         const entry = await statWorkspaceFileWithLegacyPrefix(
           workspaceStateKey,
           relativePath
         );
+        if (
+          !isLatestPreviewRequest(previewRequestsRef.current, requestKey, token)
+        ) {
+          return;
+        }
         const latest: WorkspaceFileItem = {
           ...(toChatWorkspaceFile(entry) as WorkspaceFileItem),
           missing: false,
@@ -1030,7 +1057,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
               : tab
           )
         );
-        setReloadGeneration((n) => n + 1);
+        bumpReloadFor(requestKey);
       } catch {
         // 静默：保持当前错误卡 / 缺失卡，手动刷新仍可重试。
       }
@@ -1123,7 +1150,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     ) {
       // 重开已打开的 tab：预览组件可能还挂着旧失败态，URL 没变时
       // refreshDeps 不触发重取，强制重挂重取；再失败走自动重验。
-      setReloadGeneration((n) => n + 1);
+      bumpReloadFor(key);
     }
   });
 
@@ -1570,6 +1597,9 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
       }
     }
   };
+  const reloadGeneration = selectedFile
+    ? reloadGenerationFor(reloadGenerations, workspaceFileKey(selectedFile))
+    : 0;
   const rawPreviewUrl = toFilePreviewUrl(
     selectedFile?.previewUrl || selectedFile?.url || ""
   );
@@ -1611,20 +1641,24 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
    * stat 拿新 URL 重挂重试，不等用户点刷新。同一文件一次打开
    * 周期只自动重试一次，持续失败停在错误卡，防新票 URL 循环。
    */
-  const handlePreviewLoadError = useMemoizedFn(() => {
-    if (!selectedFile) {
-      return;
+  const handlePreviewLoadError = useMemoizedFn(
+    (failedFile?: WorkspaceFileItem) => {
+      // 身份由渲染时捕获：A 的迟到失败不能替正在看的 B 申领重试。
+      const target = failedFile || selectedFile;
+      if (!target) {
+        return;
+      }
+      if (
+        !claimPreviewFailureRetry(
+          previewFailureRetriesRef.current,
+          workspaceFileKey(target)
+        )
+      ) {
+        return;
+      }
+      void revalidateFileSilently(target);
     }
-    if (
-      !claimPreviewFailureRetry(
-        previewFailureRetriesRef.current,
-        workspaceFileKey(selectedFile)
-      )
-    ) {
-      return;
-    }
-    void revalidateFileSilently(selectedFile);
-  });
+  );
 
   /**
    * 刷新不是盲目 remount，而是先向 workspace 对账版本。
@@ -1634,25 +1668,32 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
    */
   const refreshActiveFile = useMemoizedFn(
     async (source: "manual" | "probe" = "manual", invalidated = false) => {
+    const targetFile = selectedFile;
+    const targetKey = targetFile ? workspaceFileKey(targetFile) : "";
     const relativePath =
-      selectedFile?.homePath ||
-      selectedFile?.relativePath ||
-      selectedFile?.originFileName;
+      targetFile?.homePath ||
+      targetFile?.relativePath ||
+      targetFile?.originFileName;
     if (!relativePath || !workspaceStateKey) {
-      setReloadGeneration((n) => n + 1);
+      bumpReloadFor(targetKey);
       return;
     }
+    const token = claimPreviewRequest(previewRequestsRef.current, targetKey);
+    const isStale = () =>
+      !isLatestPreviewRequest(previewRequestsRef.current, targetKey, token);
     try {
       const entry = await statWorkspaceFileWithLegacyPrefix(
         workspaceStateKey,
         relativePath
       );
+      if (isStale()) {
+        return;
+      }
       const latest = {
         ...(toChatWorkspaceFile(entry) as WorkspaceFileItem),
         missing: false,
         missingReason: "",
       };
-      const selectedKey = workspaceFileKey(selectedFile);
       const latestFile = latest;
       setFileOverrides((prev) => {
         const next = new Map(prev);
@@ -1661,7 +1702,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
       });
       setOpenTabs((prev) =>
         prev.map((tab) => {
-          if (workspaceTabKey(tab) !== selectedKey || isTaskTab(tab)) {
+          if (workspaceTabKey(tab) !== targetKey || isTaskTab(tab)) {
             return tab;
           }
           return mergeFileTabWithCatalog(
@@ -1671,40 +1712,50 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
         })
       );
       if (source === "probe") {
-        setReloadGeneration((n) => n + 1);
-      } else if (selectedFile?.version && latest.version === selectedFile.version) {
+        bumpReloadFor(targetKey);
+      } else if (
+        targetFile?.version &&
+        latest.version === targetFile.version &&
+        selectedKeyRef.current === targetKey
+      ) {
         toast.success("文件未变化");
       }
     } catch (error) {
+      if (isStale()) {
+        return;
+      }
       const message =
         error instanceof Error && error.message
           ? error.message
           : "刷新文件失败";
       if (source === "probe") {
         if (invalidated || /不存在|not found|404/i.test(message)) {
-          const selectedKey = workspaceFileKey(selectedFile);
           const missingFile: WorkspaceFileItem = {
-            ...(selectedFile as WorkspaceFileItem),
+            ...(targetFile as WorkspaceFileItem),
             missing: true,
             missingReason: message || "文件不存在",
           };
           setFileOverrides((prev) => {
             const next = new Map(prev);
-            next.set(selectedKey, missingFile);
+            next.set(targetKey, missingFile);
             return next;
           });
           setOpenTabs((prev) =>
             prev.map((tab) =>
-              workspaceTabKey(tab) === selectedKey && !isTaskTab(tab)
+              workspaceTabKey(tab) === targetKey && !isTaskTab(tab)
                 ? missingFile
                 : tab
             )
           );
-          setReloadGeneration((n) => n + 1);
+          bumpReloadFor(targetKey);
         }
         return;
       }
       // 手动刷新失败给重试；探针路径已在上方 return，不打扰。
+      // 已切到别的文件时旧失败不弹到新文件头上，旧版仍可用。
+      if (selectedKeyRef.current !== targetKey) {
+        return;
+      }
       toast.error(message, {
         duration: 8000,
         action: {
@@ -1887,9 +1938,11 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
               aria-orientation="horizontal"
               onKeyDown={handleTabListKeyDown}
               className={cn(
-                // 滚动条隐藏：边缘渐隐遮罩（mask-*，见 global.css）已经承担「还能滚」的
-                // 提示，再挂一条细滚动条就是多一条线（ZCode 用 `!scrollbar-hide`）。
-                "cute-workspace-tabs flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+                // 滚动条隐藏走全局 `.no-scrollbar`（未分层、特异性高于
+                // `* { scrollbar-width: auto }`）：Tailwind 任意工具类在
+                // utilities 层，桌面端会被未分层全局规则覆盖出横条。
+                // h-7 + overflow-y-hidden 固定条高，2/4/12 个标签都不跳。
+                "cute-workspace-tabs no-scrollbar flex h-7 min-w-0 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden",
                 tabsMaskClass(tabsMask)
               )}
             >
@@ -1903,6 +1956,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                 // 「标签页列表」浮层共用同一份，加 tab 类型时不会漏改一处。
                 const display =
                   tabDisplays.get(key) ?? resolveWorkspaceTabDisplay(tab);
+                const titleParts = splitWorkspaceTabTitle(display.title);
                 return (
                   // 分组容器：tab 主体与关闭按钮是两个动作，不能嵌套在同一个 button 里。
                   // 对齐 ZCode `SidePaneTabTrigger.tsx:147-162`：
@@ -1948,10 +2002,11 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                       // 标题用 `text-overflow: ellipsis` 截断，留位固定，省略号不会压到 X 上，
                       // 也不会因为 hover 时 X 浮出而重新截断。
                       "cute-workspace-tab group relative flex h-7 items-center overflow-hidden rounded-sm border border-transparent pl-2 pr-5 transition-colors",
-                      // 同名标签带目录段：加宽给目录+文件名留位置，
-                      // 目录 shrink-0 完整可见，截断只吃文件名尾部。
+                      // 同名标签带目录段：目录已按尾部预算截断（见
+                      // workspaceTabDisplay），再抬高最小宽给文件名主干
+                      // 与扩展名留位，不足时标签条局部横滚。
                       display.directory
-                        ? "max-w-[224px] min-w-[140px] flex-[0_1_14rem]"
+                        ? "max-w-[240px] min-w-[168px] flex-[0_1_15rem]"
                         : "max-w-[156px] min-w-[110px] flex-[0_1_9.75rem]",
                       active
                         ? "text-foreground"
@@ -1998,8 +2053,13 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                           </span>
                         ) : null}
                         <span className="cute-workspace-tab-title min-w-0 text-ui-sm font-medium">
-                          {display.title}
+                          {titleParts.stem}
                         </span>
+                        {titleParts.extension ? (
+                          <span className="shrink-0 text-ui-sm font-medium">
+                            {titleParts.extension}
+                          </span>
+                        ) : null}
                       </span>
                     </TabTitleTooltip>
                     {display.diffBadge ? (
@@ -2202,7 +2262,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                 showFileHeaderDivider && "border-b border-border/50"
               )}
             >
-              <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto text-ui-base text-foreground-subtle [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto overflow-y-hidden text-ui-base text-foreground-subtle">
                 {fileCrumb.parents.map((segment, index) => (
                   <Fragment key={`${segment}-${index}`}>
                     <button
@@ -2335,9 +2395,12 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
               </div>
             </div>
 
+            {/* 入场只认文件身份：刷新 / 版本变化只重建 FileList，
+                不重播 tab-content-enter；切源码 / 预览靠 forceSource
+                分派，滚动容器不重挂。 */}
             <div
               className="tab-content-enter flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
-              key={`${workspaceFileKey(selectedFile)}-${selectedFile.version || ""}-${reloadGeneration}-${viewMode}`}
+              key={previewEntranceKey(workspaceFileKey(selectedFile))}
             >
               <div
                 className={
@@ -2347,11 +2410,18 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                 }
               >
                 <FileList
+                  key={previewContentKey(
+                    workspaceFileKey(selectedFile),
+                    selectedFile.version,
+                    reloadGeneration
+                  )}
                   filesOverride={catalog}
                   activeFile={previewFile}
                   embedded
                   forceSource={forceSource}
-                  onPreviewLoadError={handlePreviewLoadError}
+                  onPreviewLoadError={() =>
+                    handlePreviewLoadError(selectedFile)
+                  }
                 />
               </div>
             </div>
