@@ -17,7 +17,7 @@ import java.util.Map;
  * {@code base64url(jsonClaims).hmac_sha256_hex}，密钥复用
  * CUTE_TOOL_SHARED_SECRET（回退 CUTE_INTERNAL_EVENT_SECRET）。
  * 票据绑定 owner/purpose/fileId/homePath/size，浏览器凭票直连
- * Python，文件字节不经 Java。预览读票（kind=preview）不过期、
+ * Python，文件字节不经 Java。预览读票（kind=preview/file_preview）不过期、
  * 不写 exp（王指令，Python 验票同步跳过 exp 校验）；上传票
  * 保持 900s exp 与一次性消费。预览链接泄露即长期可读该文件，
  * 撤销只能轮换共享密钥（全部票据失效）或删/移文件。
@@ -38,7 +38,8 @@ public final class HomeTransferTicket {
         JSONObject payload = new JSONObject(true);
         payload.putAll(claims);
         payload.putIfAbsent("v", 1);
-        if ("preview".equals(payload.getString("kind"))) {
+        String kind = payload.getString("kind");
+        if ("preview".equals(kind) || "file_preview".equals(kind)) {
             payload.remove("exp");
         } else {
             payload.putIfAbsent("exp",

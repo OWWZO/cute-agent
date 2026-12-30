@@ -349,4 +349,4 @@ HTML 由 iframe 直接加载，浏览器按 HTML 自身地址解析 `<img>`、`<
 - 预览票不过期双端同口径：Java 与 Python 签/验都对 `preview`/`file_preview` 不写不验 `exp`（历史带过期 exp 的 file_preview 票也放行）；`upload`/`file_download` 仍 900 秒。只改一端会让无 exp 新票被对端判过期，改票据时两端同改同测。
 - 存量相对引用（精品/旧会话正文里的 `output/<file>`）有 sessionId 时前端补 `workspace/` 前缀拼 content 预览，不留裸相对路径给浏览器解析 404。
 - Home 缺 `workspace/output/<rel>` 时 Python 预览/stat 从旧 `skilloutput/*/output/<rel>`、`file_db_dir/*/<file>` 唯一内容匹配物化进 Home 并记账；多份不同内容不猜。
-- 生图历史回放不再原样下发存量 file_tool 地址（无票/过期票）：后端按文件名映射 `workspace/output/<fileName>` 重签 Home preview 票。
+- 生图历史回放不再原样下发存量 file_tool 地址（无票/过期票）：后端按 `requestId+fileName` 身份重签 `file_preview`（不过期）与 `file_download`（900 秒）票；生图文件不在 Home，同名文件不能按文件名猜 Home 路径。

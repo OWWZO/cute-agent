@@ -30,6 +30,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.LinkedHashMap;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 /**
@@ -252,11 +254,11 @@ public class WorkspaceImageGenerationServiceImpl implements IWorkspaceImageGener
                 .maskImageCount(output.getMaskImageCount())
                 .usedFallback(output.getUsedFallback())
                 .createdAt(outputView.getCreatedAt())
-                .images(toWorkspaceFiles(ownerUserId, output))
+                .images(toWorkspaceFiles(outputView.getRequestId(), output))
                 .build();
     }
 
-    private List<WorkspaceImageFile> toWorkspaceFiles(String ownerUserId, ImageGenerationToolOutput output) {
+    private List<WorkspaceImageFile> toWorkspaceFiles(String requestId, ImageGenerationToolOutput output) {
         if (output == null || CollectionUtils.isEmpty(output.getFileRefs())) {
             return List.of();
         }
@@ -266,12 +268,13 @@ public class WorkspaceImageGenerationServiceImpl implements IWorkspaceImageGener
                 continue;
             }
             String legacyPreview = StringUtils.firstNonBlank(fileRef.getPreviewUrl(), fileRef.getDomainUrl(), fileRef.getDownloadUrl(), fileRef.getOssUrl());
-            String freshPreview = freshHomePreviewUrl(ownerUserId, fileRef.getFileName(), legacyPreview);
+            String freshPreview = freshFileToolUrl("file_preview", "preview", requestId, fileRef.getFileName(), legacyPreview);
+            String freshDownload = freshFileToolUrl("file_download", "download", requestId, fileRef.getFileName(), legacyPreview);
             files.add(WorkspaceImageFile.builder()
                     .fileName(fileRef.getFileName())
                     .ossUrl(fileRef.getOssUrl())
                     .domainUrl(fileRef.getDomainUrl())
-                    .downloadUrl(StringUtils.defaultIfBlank(freshPreview,
+                    .downloadUrl(StringUtils.defaultIfBlank(freshDownload,
                             StringUtils.firstNonBlank(fileRef.getDownloadUrl(), fileRef.getOssUrl(), fileRef.getDomainUrl())))
                     .previewUrl(StringUtils.defaultIfBlank(freshPreview, legacyPreview))
                     .fileSize(fileRef.getFileSize())
@@ -284,15 +287,17 @@ public class WorkspaceImageGenerationServiceImpl implements IWorkspaceImageGener
 
     /**
      * 历史回放重签：存量 previewUrl 是旧 file_tool 地址（无票或
-     * file_preview 票已过期），原样下发必失效。按文件名映射
-     * workspace/output/<fileName>（Python 侧唯一匹配旧目录自愈
-     * 迁移进 Home），签不过期 Home preview 票下发。
+     * file_preview 票已过期），原样下发必失效。生图文件身份是
+     * requestId+fileName，不在用户 Home 里，也不能按同名文件猜
+     * Home 路径；现场重签 file_preview（不过期）与
+     * file_download（900 秒）覆盖持久化死链。
      */
-    private String freshHomePreviewUrl(String ownerUserId, String fileName, String legacyUrl) {
+    private String freshFileToolUrl(String kind, String route, String requestId,
+                                    String fileName, String legacyUrl) {
         String secret = StringUtils.defaultIfBlank(sharedSecret, internalSecret);
-        String name = StringUtils.trimToEmpty(fileName);
-        if (StringUtils.isAnyBlank(ownerUserId, secret, name, legacyUrl)
-                || name.contains("/") || name.contains("\\") || name.contains("..")
+        String name = StringUtils.trimToEmpty(fileName).replace("\\", "/");
+        if (StringUtils.isAnyBlank(secret, requestId, name, legacyUrl)
+                || name.startsWith("/") || name.contains("../") || name.endsWith("/..")
                 || !legacyUrl.contains("/v1/file_tool/")) {
             return null;
         }
@@ -302,12 +307,26 @@ public class WorkspaceImageGenerationServiceImpl implements IWorkspaceImageGener
             return null;
         }
         Map<String, Object> claims = new LinkedHashMap<>();
-        claims.put("kind", "preview");
-        claims.put("ownerId", ownerUserId);
-        claims.put("homePath", "workspace/output/" + name);
+        claims.put("kind", kind);
+        claims.put("requestId", requestId);
+        claims.put("fileName", name);
         return legacyUrl.substring(0, pathStart)
-                + "/v1/home/transfer/preview?ticket="
-                + HomeTransferTicket.mint(claims, secret);
+                + "/v1/file_tool/" + route + "/"
+                + encodePathSegment(requestId) + "/" + encodePath(name)
+                + "?ticket=" + HomeTransferTicket.mint(claims, secret);
+    }
+
+    private String encodePath(String path) {
+        String[] segments = path.split("/", -1);
+        for (int i = 0; i < segments.length; i++) {
+            segments[i] = encodePathSegment(segments[i]);
+        }
+        return String.join("/", segments);
+    }
+
+    private String encodePathSegment(String segment) {
+        return URLEncoder.encode(segment, StandardCharsets.UTF_8)
+                .replace("+", "%20");
     }
 
     private String stringValue(Map<String, Object> row, String key) {

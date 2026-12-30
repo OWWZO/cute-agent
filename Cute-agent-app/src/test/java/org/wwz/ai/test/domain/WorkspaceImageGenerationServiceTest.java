@@ -243,9 +243,12 @@ public class WorkspaceImageGenerationServiceTest {
         Assert.assertEquals("req-new", firstPage.getList().get(0).getRequestId());
         Assert.assertEquals(2, firstPage.getList().get(0).getImages().size());
         Assert.assertEquals("最新批次", firstPage.getList().get(0).getPrompt());
-        // 存量无票 file_tool 地址回放时重签 Home preview 票，不再失效。
+        // 存量无票 file_tool 地址回放时按 requestId+fileName 重签，
+        // 同名图片也不能靠文件名猜 Home 文件。
         Assert.assertTrue(firstPage.getList().get(0).getImages().get(0).getPreviewUrl()
-                .startsWith("http://127.0.0.1:1601/v1/home/transfer/preview?ticket="));
+                .startsWith("http://127.0.0.1:1601/v1/file_tool/preview/req-new/req-new-0.png?ticket="));
+        Assert.assertTrue(firstPage.getList().get(0).getImages().get(0).getDownloadUrl()
+                .startsWith("http://127.0.0.1:1601/v1/file_tool/download/req-new/req-new-0.png?ticket="));
 
         WorkspaceImageGenerationHistoryPage secondPage = service.queryHistory("user-1", 2, 1);
         Assert.assertEquals(2, secondPage.getTotal());
