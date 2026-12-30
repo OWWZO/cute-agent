@@ -2,6 +2,7 @@ import { normalizeRelativePath } from "@/utils/taskArtifacts";
 import { resolveFilePreviewKind } from "@/lib/filePreview/kinds";
 import {
   buildHomePreviewUrl,
+  extractHomePathFromContentUrl,
   isHomeRelativePath,
 } from "@/utils/homePreviewUrl";
 
@@ -180,7 +181,8 @@ export function buildArtifactFileLookup(
     if (!file || file.missing) {
       continue;
     }
-    const resolvedUrl = toText(file.url) || toText(file.downloadUrl);
+    const resolvedUrl =
+      toText(file.previewUrl) || toText(file.url) || toText(file.downloadUrl);
     if (!resolvedUrl) {
       continue;
     }
@@ -243,7 +245,7 @@ export function buildArtifactUrlLookup(
     if (!file || file.missing) {
       continue;
     }
-    for (const rawUrl of [toText(file.url), toText(file.downloadUrl)]) {
+    for (const rawUrl of [toText(file.previewUrl), toText(file.url), toText(file.downloadUrl)]) {
       const key = artifactPathKey(rawUrl);
       if (key) {
         lookup.set(key, file);
@@ -310,6 +312,10 @@ export function createMarkdownArtifactHrefResolver(
  * 后的 Home 相对身份，不猜盘上其他目录。
  */
 function legacyArtifactPath(raw: string): string {
+  const contentPath = extractHomePathFromContentUrl(raw);
+  if (contentPath) {
+    return contentPath;
+  }
   const slash = raw.replace(/\\/g, "/").replace(/\/{2,}/g, "/");
   const fileTool = slash.match(
     /\/v1\/file_tool\/(?:preview|download)\/[^/]+\/(.+)$/
@@ -353,7 +359,12 @@ function resolveMarkdownArtifactHrefWithLookup(
       lookup.get(legacyPath.toLowerCase()) ||
       lookup.get(`workspace/${legacyPath}`.toLowerCase());
     if (matched) {
-      return toText(matched.url) || toText(matched.downloadUrl) || raw;
+      return (
+        toText(matched.previewUrl) ||
+        toText(matched.url) ||
+        toText(matched.downloadUrl) ||
+        raw
+      );
     }
     if (sessionId) {
       const homePath = isHomeRelativePath(legacyPath)
@@ -385,9 +396,20 @@ function resolveMarkdownArtifactHrefWithLookup(
     // 带目录引用未命中时绝不回退裸 basename——那会把本次
     // `workspace/accept-1230/chart.png` 串成旧目录的同名图；
     // 未命中走下方 homePath 预览前缀，请求的就是本次路径本身。
-    const matched = lookup.get(lookupName.toLowerCase());
+    const matched =
+      lookup.get(lookupName.toLowerCase()) ||
+      // 旧 workspace 根相对引用缺 workspace/ 前缀：补前缀是确定
+      // 映射（旧根 = Home 的 workspace/），只认补完的全路径键。
+      (isHomeRelativePath(lookupName)
+        ? undefined
+        : lookup.get(`workspace/${lookupName}`.toLowerCase()));
     if (matched) {
-      return toText(matched.url) || toText(matched.downloadUrl) || raw;
+      return (
+        toText(matched.previewUrl) ||
+        toText(matched.url) ||
+        toText(matched.downloadUrl) ||
+        raw
+      );
     }
   }
 
@@ -507,7 +529,8 @@ function collectBareWorkspacePathRefs(files?: CHAT.TFile[] | null) {
     if (!file || file.missing) {
       continue;
     }
-    const url = toText(file.url) || toText(file.downloadUrl);
+    const url =
+      toText(file.previewUrl) || toText(file.url) || toText(file.downloadUrl);
     if (!url) {
       continue;
     }
@@ -522,7 +545,8 @@ function collectBareWorkspacePathRefs(files?: CHAT.TFile[] | null) {
     basenameCount.set(base, (basenameCount.get(base) || 0) + 1);
   }
   for (const [path, file] of byPath) {
-    const url = toText(file.url) || toText(file.downloadUrl);
+    const url =
+      toText(file.previewUrl) || toText(file.url) || toText(file.downloadUrl);
     const originalPath =
       normalizeRelativePath(
         file.homePath || file.relativePath || file.originFileName || file.name

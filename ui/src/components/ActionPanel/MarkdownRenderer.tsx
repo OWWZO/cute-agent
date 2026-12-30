@@ -147,7 +147,7 @@ const buildMarkdownComponents = (
     if (src && imageKind === 'file') {
       return <MarkdownFileCard href={src} label={alt} />;
     }
-    return <MarkdownImagePreview src={src || ''} alt={alt} width={width} height={height} />;
+    return <MarkdownImagePreview src={src || ''} alt={alt} width={width} height={height} sessionId={sessionId} />;
   };
 
   return {

@@ -11,6 +11,11 @@ import { ZoomableImage } from '@/components/ui/zoomable-image';
 import { cn } from '@/lib/utils';
 import { resolveFilePreviewKind, type FilePreviewKind } from '@/lib/filePreview/kinds';
 import {
+  extractHomePathFromContentUrl,
+  isTicketlessContentUrl,
+} from '@/utils/homePreviewUrl';
+import { resolveFreshPreviewUrl } from '@/services/agentWorkspace';
+import {
   Box,
   CircleAlert,
   Expand,
@@ -28,32 +33,66 @@ export const MarkdownImagePreview: CuteType.FC<{
   alt?: string;
   width?: number;
   height?: number;
-}> = ({ src, alt, width, height }) => {
+  /** 会话身份：无票/旧票图片 stat 换新票重试，不直接降级链接。 */
+  sessionId?: string;
+}> = ({ src, alt, width, height, sessionId }) => {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [freshSrc, setFreshSrc] = useState("");
+  const [statTriedFor, setStatTriedFor] = useState("");
   useEffect(() => {
     setFailedSrc(null);
+    setFreshSrc("");
   }, [src]);
+  const homePath = extractHomePathFromContentUrl(src);
+  // 无票 content URL 直连必 401（旧会话嵌图降级链接的根因）：
+  // 有会话身份时先 stat 换新票；旧票加载失败同样 stat 重试一次，
+  // stat 也失败才降级链接文本，不留破图。
+  const needsFresh =
+    Boolean(sessionId && homePath) &&
+    (isTicketlessContentUrl(src) || failedSrc === src);
+  useEffect(() => {
+    if (!needsFresh || statTriedFor === src) {
+      return;
+    }
+    setStatTriedFor(src);
+    let cancelled = false;
+    void resolveFreshPreviewUrl(sessionId || "", homePath).then((url) => {
+      if (!cancelled && url) {
+        setFreshSrc(url);
+        setFailedSrc(null);
+      } else if (!cancelled) {
+        setFailedSrc(src);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsFresh, src, statTriedFor, sessionId, homePath]);
   if (!src) {
     return null;
   }
-  // 截取补前缀的相对路径可能不存在（404）：降级为普通链接文本，
-  // 不留破图。alt 是路径时原样展示，方便用户核对。
-  if (failedSrc === src) {
+  const effectiveSrc =
+    freshSrc || (isTicketlessContentUrl(src) && sessionId ? "" : src);
+  if (!effectiveSrc) {
+    // stat 换票中：占位不破图、不闪链接。
+    return <span className="markdown-media-image-root" aria-hidden="true" />;
+  }
+  if (failedSrc === effectiveSrc) {
     return (
-      <a href={src} target="_blank" rel="noreferrer">
-        {alt || src}
+      <a href={effectiveSrc} target="_blank" rel="noreferrer">
+        {alt || effectiveSrc}
       </a>
     );
   }
   return (
     <span className="markdown-media-image-root">
       <ZoomableImage
-        src={src}
+        src={effectiveSrc}
         alt={alt || '图片'}
         width={width}
         height={height}
         className="markdown-media-image"
-        onError={() => setFailedSrc(src)}
+        onError={() => setFailedSrc(effectiveSrc)}
       />
     </span>
   );

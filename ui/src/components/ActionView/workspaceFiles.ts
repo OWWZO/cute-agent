@@ -305,7 +305,7 @@ export function upsertWorkspaceTab(
 
 /**
  * 存档恢复与已打开标签合并：存档顺序在前、当前独有标签追加在后，
- * 同身份只留一份（当前那份更新，含新票 URL）。
+ * 同身份只留一份（恢复那份刚 stat，含新票 URL）。
  *
  * 恢复是异步 stat，期间自动定位交付 / 用户点击都可能先开标签；
  * 旧实现见已有标签就整份放弃恢复，存档标签丢失且失效标签永远
@@ -325,7 +325,14 @@ export function mergeRestoredWorkspaceTabs(
     const key = workspaceTabKey(tab);
     if (!key || seen.has(key)) continue;
     seen.add(key);
-    merged.push(currentByKey.get(key) ?? tab);
+    // 恢复标签刚 stat 拿了新票，已开标签可能还挂旧票 URL：
+    // 同身份以恢复份为准（保留已开份的 openedAt），旧票不复活。
+    const current = currentByKey.get(key);
+    merged.push(
+      current
+        ? { ...tab, openedAt: workspaceTabOpenedAt(current) }
+        : tab
+    );
   }
   for (const tab of current) {
     const key = workspaceTabKey(tab);
@@ -544,6 +551,17 @@ export function findWorkspaceFileByPath(
     const relative = workspaceRelativePath(file) || normalizeRelativePath(file.name);
     if (relative && relative === target) return file;
   }
+  // 旧 workspace 根相对身份缺 workspace/ 前缀：补前缀是确定
+  // 映射（旧根 = Home 的 workspace/），只认补完的全路径，
+  // 不做任意后缀猜测，避免同名串文件。
+  if (!/^(?:workspace|memory|skills|\.cute)\//.test(target)) {
+    const prefixed = `workspace/${target}`;
+    for (const file of files || []) {
+      const relative =
+        workspaceRelativePath(file) || normalizeRelativePath(file.name);
+      if (relative && relative === prefixed) return file;
+    }
+  }
   return undefined;
 }
 
@@ -566,15 +584,23 @@ export async function resolveWorkspaceFileByPathWithStat(
      */
     attempts?: number;
     retryDelayMs?: number;
+    /**
+     * 恢复/重开场景：catalog 命中也 stat 拿新票。catalog 可能是
+     * 长驻 SPA 缓存，签名 URL 已过期时命中旧票预览必失败、
+     * 只能手动刷新；stat 失败回退 catalog，不丢标签。
+     */
+    preferFreshStat?: boolean;
   } = {}
 ): Promise<WorkspaceFileItem | CHAT.TFile | undefined> {
   const cached = findWorkspaceFileByPath(files, path);
-  if (cached) {
+  if (cached && !options.preferFreshStat) {
     return cached;
   }
-  const homePath = normalizeRelativePath(path);
+  const homePath = cached
+    ? workspaceRelativePath(cached) || normalizeRelativePath(path)
+    : normalizeRelativePath(path);
   if (!homePath) {
-    return undefined;
+    return cached;
   }
   const attempts = Math.max(1, Math.floor(options.attempts ?? 1));
   const retryDelayMs = Math.max(0, options.retryDelayMs ?? 120);
@@ -592,7 +618,7 @@ export async function resolveWorkspaceFileByPathWithStat(
       // 最终由调用方走降级提示。
     }
   }
-  return undefined;
+  return cached;
 }
 
 function compareTreeNodes(left: WorkspaceTreeNode, right: WorkspaceTreeNode): number {

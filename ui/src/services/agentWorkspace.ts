@@ -1,5 +1,6 @@
 import request from "@/utils/request";
 import { resolveServiceBaseUrl } from "@/utils/origin";
+import { isHomeRelativePath } from "@/utils/homePreviewUrl";
 
 export type WorkspaceFileEntry = {
   /** homePath：Home 相对逻辑 POSIX 路径，文件身份；previewUrl 由后端拼。 */
@@ -173,3 +174,42 @@ export const agentWorkspaceApi = {
       { params: { sessionId, cwd }, silent: true }
     ) as unknown as Promise<{ sessionId: string; cwd: string }>,
 };
+
+/**
+ * 按 homePath stat 拿新票；旧身份缺 `workspace/` 前缀（旧
+ * workspace 根相对路径）时补前缀再试一次。stat 是精确身份
+ * 查询，补前缀是确定映射（旧根 = 新 Home 的 workspace/），
+ * 不是后缀猜测，不会串到同名其他目录文件。
+ */
+export async function statWorkspaceFileWithLegacyPrefix(
+  sessionId: string,
+  path: string
+): Promise<WorkspaceFileEntry> {
+  const normalized = (path || "").trim().replace(/\\/g, "/");
+  try {
+    return await agentWorkspaceApi.statFile(sessionId, normalized);
+  } catch (error) {
+    if (normalized && !isHomeRelativePath(normalized) && !normalized.startsWith("../")) {
+      return agentWorkspaceApi.statFile(sessionId, `workspace/${normalized}`);
+    }
+    throw error;
+  }
+}
+
+/** stat 换当前 previewUrl（新票）；失败返回空串，调用方降级。 */
+export async function resolveFreshPreviewUrl(
+  sessionId: string,
+  homePath: string
+): Promise<string> {
+  if (!sessionId || !homePath) {
+    return "";
+  }
+  try {
+    const entry = await statWorkspaceFileWithLegacyPrefix(sessionId, homePath);
+    return entry && !entry.directory
+      ? toChatWorkspaceFile(entry).previewUrl || ""
+      : "";
+  } catch {
+    return "";
+  }
+}

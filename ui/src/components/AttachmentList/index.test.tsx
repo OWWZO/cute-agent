@@ -68,3 +68,35 @@ describe("AttachmentList workspace entry", () => {
     expect(html).not.toMatch(/class="[^"]*\bhidden\b[^"]*"/);
   });
 });
+
+describe("交付卡副标题（P3）", () => {
+  it("副标题给类型与所在目录，不重复文件名也不截断路径", () => {
+    const report: CHAT.TFile = {
+      name: "report.md",
+      url: "https://files.test/report.md",
+      previewUrl: "https://files.test/report.md",
+      type: "md",
+      size: 2048,
+      homePath: "workspace/accept-1230/report.md",
+      relativePath: "workspace/accept-1230/report.md",
+      originFileName: "workspace/accept-1230/report.md",
+    };
+    const chart: CHAT.TFile = {
+      name: "chart.png",
+      url: "https://files.test/chart.png",
+      previewUrl: "https://files.test/chart.png",
+      type: "png",
+      size: 4096,
+      homePath: "workspace/your_files/chart.png",
+      relativePath: "workspace/your_files/chart.png",
+      originFileName: "workspace/your_files/chart.png",
+    };
+    const html = renderToStaticMarkup(
+      <AttachmentList files={[report, chart]} preview />
+    );
+    expect(html).toContain("Document · MD · accept-1230");
+    expect(html).toContain("Image · PNG · your_files");
+    expect(html).not.toContain(">report<");
+    expect(html).not.toContain("workspace/your_files/chart.png");
+  });
+});

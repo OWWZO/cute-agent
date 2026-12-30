@@ -848,3 +848,51 @@ describe("旧会话嵌图存量兼容", () => {
     expect(rewritten).not.toContain("1601");
   });
 });
+
+describe("嵌图新票解析（P1 回归）", () => {
+  it("只有 previewUrl 的清单文件也能解析嵌图，且优先 previewUrl", () => {
+    const file: CHAT.TFile = {
+      name: "chart.png",
+      url: "",
+      previewUrl: "https://files.test/signed/chart.png?ticket=new",
+      downloadUrl: "https://files.test/download/chart.png?ticket=old",
+      type: "png",
+      size: 1,
+      homePath: "workspace/output/chart.png",
+      relativePath: "workspace/output/chart.png",
+    };
+    expect(
+      resolveMarkdownArtifactHref("workspace/output/chart.png", [file], undefined, "s1")
+    ).toBe("https://files.test/signed/chart.png?ticket=new");
+    expect(
+      rewriteMarkdownArtifactRefs("图 chart.png", [file], undefined, { sessionId: "s1" })
+    ).toContain("![](https://files.test/signed/chart.png?ticket=new)");
+  });
+
+  it("旧无票 content URL 按 path 身份解析到清单新票，不直连 401 地址", () => {
+    const file = sampleFile("chart.png", "https://files.test/signed/chart.png?ticket=new", {
+      previewUrl: "https://files.test/signed/chart.png?ticket=new",
+      homePath: "workspace/output/chart.png",
+      relativePath: "workspace/output/chart.png",
+    });
+    expect(
+      resolveMarkdownArtifactHref(
+        "/api/agent/workspace/s-old/content?path=workspace%2Foutput%2Fchart.png&v=1",
+        [file],
+        undefined,
+        "s1"
+      )
+    ).toBe("https://files.test/signed/chart.png?ticket=new");
+  });
+
+  it("相对引用缺 workspace 前缀时补前缀命中清单", () => {
+    const file = sampleFile("chart.png", "https://files.test/signed/chart.png?ticket=new", {
+      previewUrl: "https://files.test/signed/chart.png?ticket=new",
+      homePath: "workspace/output/chart.png",
+      relativePath: "workspace/output/chart.png",
+    });
+    expect(
+      resolveMarkdownArtifactHref("output/chart.png", [file], undefined, "s1")
+    ).toBe("https://files.test/signed/chart.png?ticket=new");
+  });
+});

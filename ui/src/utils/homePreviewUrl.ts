@@ -46,3 +46,42 @@ export function buildHomePreviewUrl(
   const prefix = `${HOME_PREVIEW_URL_PREFIX}/${encodeURIComponent(sessionId)}/content?path=`;
   return `${prefix}${encodeURIComponent(homePath.replace(/\\/g, "/"))}`;
 }
+
+/**
+ * 从 content 预览 URL 提取 homePath 身份。
+ *
+ * content 入口无票必 401（img/iframe 不带登录态），旧快照里
+ * 无票/过期票的 content URL 不能直连，只能按 path 身份经
+ * stat 换新票。提取不到返回空串。
+ */
+export function extractHomePathFromContentUrl(
+  url?: string | null
+): string {
+  const text = (url ?? "").trim();
+  if (!text.includes("/content")) {
+    return "";
+  }
+  try {
+    const parsed = new URL(text, "https://workspace.local");
+    if (!/\/api\/agent\/workspace\/[^/]+\/content$/.test(parsed.pathname)) {
+      return "";
+    }
+    const path = parsed.searchParams.get("path") || "";
+    return isHomeRelativePath(path) ? path.replace(/\\/g, "/") : "";
+  } catch {
+    return "";
+  }
+}
+
+/** 无票 content URL：直连必 401，只能作身份载体走 stat 换新票。 */
+export function isTicketlessContentUrl(url?: string | null): boolean {
+  const text = (url ?? "").trim();
+  if (!extractHomePathFromContentUrl(text)) {
+    return false;
+  }
+  try {
+    return !new URL(text, "https://workspace.local").searchParams.get("ticket");
+  } catch {
+    return false;
+  }
+}

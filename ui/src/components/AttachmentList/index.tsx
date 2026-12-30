@@ -3,6 +3,8 @@ import { ChevronRight, ImageIcon, X } from "lucide-react";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { isImageFileLike } from "@/utils/taskArtifacts";
 import { toFilePreviewUrl } from "@/utils/fileUrl";
+import { isTicketlessContentUrl } from "@/utils/homePreviewUrl";
+import { resolveFreshPreviewUrl } from "@/services/agentWorkspace";
 import { cn } from "@/lib/utils";
 import { staggerDelay } from "@/lib/motion";
 import {
@@ -14,6 +16,8 @@ import {
 
 type Props = {
   files?: CHAT.TFile[];
+  /** 会话身份：缩略图旧票/无票时 stat 换新票重试。 */
+  sessionId?: string;
   preview?: boolean;
   remove?: (index: number) => void;
   review?: (file: CHAT.TFile) => void;
@@ -84,41 +88,49 @@ function resolveKind(file: CHAT.TFile): FileKind {
 
 function typeLabel(file: CHAT.TFile, kind: FileKind): string {
   const ext = resolveFileExtension(file.type, file.name).toUpperCase();
-  switch (kind) {
-    case "img":
-      return file.originFileName || describeFromName(file.name) || `Image · ${ext || "PNG"}`;
-    case "xlsx":
-      return `Spreadsheet · ${ext || "XLSX"}`;
-    case "md":
-      return describeFromName(file.name) || `Document · ${ext || "MD"}`;
-    case "html":
-      return "Web page · HTML";
-    case "pdf":
-      return "Document · PDF";
-    case "css":
-      return "样式文件 · CSS";
-    case "code":
-      return `Code · ${ext || "FILE"}`;
-    default:
-      return describeFromName(file.name) || (ext ? `File · ${ext}` : "File");
-  }
+  const base = (() => {
+    switch (kind) {
+      case "img":
+        return `Image · ${ext || "PNG"}`;
+      case "xlsx":
+        return `Spreadsheet · ${ext || "XLSX"}`;
+      case "md":
+        return `Document · ${ext || "MD"}`;
+      case "html":
+        return "Web page · HTML";
+      case "pdf":
+        return "Document · PDF";
+      case "css":
+        return "样式文件 · CSS";
+      case "code":
+        return `Code · ${ext || "FILE"}`;
+      default:
+        return ext ? `File · ${ext}` : "File";
+    }
+  })();
+  // 副标题给「类型 · 所在目录」：旧实现拿去扩展名文件名/完整
+  // 路径充数（report.md 下显示 report、chart 显示截断路径），
+  // 与标题重复且无信息量。目录只取父目录名，短而可辨。
+  const dir = parentDirName(file);
+  return dir ? `${base} · ${dir}` : base;
 }
 
-/** 从文件名提炼副标题（去掉扩展名后的短描述） */
-function describeFromName(name?: string): string {
-  if (!name) return "";
-  const base = name.replace(/\.[^.]+$/, "").trim();
-  if (base.length <= 28) return base;
-  return `${base.slice(0, 26)}…`;
+function parentDirName(file: CHAT.TFile): string {
+  const path = (file.homePath || file.relativePath || file.originFileName || "")
+    .replace(/\\/g, "/");
+  const segments = path.split("/").filter(Boolean);
+  return segments.length >= 2 ? segments[segments.length - 2] : "";
 }
 
 function displayTitle(file: CHAT.TFile): string {
-  return file.name || "未命名文件";
+  const name = (file.name || "").replace(/\\/g, "/");
+  return name.split("/").filter(Boolean).pop() || "未命名文件";
 }
 
 function FileThumb({
   file,
   kind,
+  sessionId,
   className,
   imageClassName,
   badgeClassName,
@@ -126,6 +138,7 @@ function FileThumb({
 }: {
   file: CHAT.TFile;
   kind: FileKind;
+  sessionId?: string;
   className: string;
   imageClassName: string;
   badgeClassName?: string;
@@ -138,9 +151,36 @@ function FileThumb({
       ? toFilePreviewUrl(file.previewUrl || file.url || file.downloadUrl || "")
       : "";
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [freshSrc, setFreshSrc] = useState("");
+  const [statTriedFor, setStatTriedFor] = useState("");
   useEffect(() => {
     setFailedSrc(null);
+    setFreshSrc("");
   }, [thumbSrc]);
+  const homePath = file.homePath || file.relativePath || file.originFileName || "";
+  // 无票 content URL 直连必 401、旧票签名已过期必失败：有会话
+  // 身份时先 stat 换新票再渲染，不先破图再降级通用图标。
+  const needsFresh =
+    Boolean(sessionId && homePath) &&
+    (isTicketlessContentUrl(thumbSrc) || failedSrc === thumbSrc);
+  useEffect(() => {
+    if (!needsFresh || !thumbSrc || statTriedFor === thumbSrc) {
+      return;
+    }
+    setStatTriedFor(thumbSrc);
+    let cancelled = false;
+    void resolveFreshPreviewUrl(sessionId || "", homePath).then((url) => {
+      if (!cancelled && url) {
+        setFreshSrc(toFilePreviewUrl(url));
+        setFailedSrc(null);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsFresh, thumbSrc, statTriedFor, sessionId, homePath]);
+  const effectiveSrc =
+    freshSrc || (isTicketlessContentUrl(thumbSrc) && sessionId ? "" : thumbSrc);
   return (
     <span
       className={cn(
@@ -149,13 +189,13 @@ function FileThumb({
         FILE_KIND_TONE
       )}
     >
-      {thumbSrc && failedSrc !== thumbSrc ? (
+      {effectiveSrc && failedSrc !== effectiveSrc ? (
         <img
-          src={thumbSrc}
+          src={effectiveSrc}
           alt=""
           loading="lazy"
           decoding="async"
-          onError={() => setFailedSrc(thumbSrc)}
+          onError={() => setFailedSrc(effectiveSrc)}
           className={cn("rounded-lg object-cover", imageClassName)}
         />
       ) : kind === "img" && imageIconClassName ? (
@@ -219,6 +259,7 @@ function KindBadge({ kind, className }: { kind: FileKind; className?: string }) 
 const AttachmentList: CuteType.FC<Props> = (props) => {
   const {
     files,
+    sessionId,
     preview,
     remove,
     review,
@@ -249,6 +290,7 @@ const AttachmentList: CuteType.FC<Props> = (props) => {
               onClick={() => review?.(primary)}
             >
               <FileThumb
+                sessionId={sessionId}
                 file={primary}
                 kind={primaryKind}
                 className="size-10"
@@ -283,6 +325,7 @@ const AttachmentList: CuteType.FC<Props> = (props) => {
                       onClick={() => review?.(file)}
                     >
                       <FileThumb
+                        sessionId={sessionId}
                         file={file}
                         kind={kind}
                         className="size-7"
@@ -322,6 +365,7 @@ const AttachmentList: CuteType.FC<Props> = (props) => {
             className="group relative flex max-w-sm items-center gap-2 rounded-xl border border-card-border bg-surface px-2.5 py-2"
           >
             <FileThumb
+              sessionId={sessionId}
               file={file}
               kind={kind}
               className="size-8"

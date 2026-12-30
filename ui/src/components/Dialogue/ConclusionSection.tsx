@@ -91,6 +91,7 @@ function ConclusionSectionInner(props: {
         </div>
       ) : null}
       <AttachmentList
+        sessionId={sessionId}
         files={attachmentFiles}
         preview={true}
         review={(file) => changeFile?.(file)}

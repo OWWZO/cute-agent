@@ -117,7 +117,11 @@ import {
   resolveFileKind,
 } from "@/utils/fileKind";
 import { isTextCopyableFileLike } from "@/utils/taskArtifacts";
-import { agentWorkspaceApi, toChatWorkspaceFile } from "@/services/agentWorkspace";
+import {
+  statWorkspaceFileWithLegacyPrefix,
+  toChatWorkspaceFile,
+} from "@/services/agentWorkspace";
+import { isTicketlessContentUrl } from "@/utils/homePreviewUrl";
 import {
   readWorkspaceTabState,
   rememberWorkspaceTabState,
@@ -998,12 +1002,13 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
    */
   const revalidateFileSilently = useMemoizedFn(
     async (file: WorkspaceFileItem) => {
-      const relativePath = file.relativePath || file.originFileName;
+      const relativePath =
+        file.homePath || file.relativePath || file.originFileName;
       if (!relativePath || !workspaceStateKey) {
         return;
       }
       try {
-        const entry = await agentWorkspaceApi.statFile(
+        const entry = await statWorkspaceFileWithLegacyPrefix(
           workspaceStateKey,
           relativePath
         );
@@ -1102,9 +1107,14 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
       previewFailureRetriesRef.current,
       workspaceFileKey(resolved)
     );
-    if (resolved.missing) {
-      // 打开时已是缺失态（旧快照 / catalog 未追上）：自动 stat 重验
-      // 拿新 URL，不等用户点刷新；stat 失败保持缺失卡。
+    if (
+      resolved.missing ||
+      isTicketlessContentUrl(resolved.previewUrl || resolved.url) ||
+      /\/v1\/file_tool\//.test(resolved.previewUrl || resolved.url || "")
+    ) {
+      // 打开时已是缺失态或挂着无票/旧 file_tool 地址（旧快照 /
+      // catalog 未追上）：自动 stat 重验拿新票，不等用户点刷新；
+      // stat 失败保持现状卡。
       void revalidateFileSilently(resolved);
     } else if (
       openTabs.some(
@@ -1140,10 +1150,16 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     void (async () => {
       const resolved = await Promise.all(
         stored.openFilePaths.map((path) =>
-          resolveWorkspaceFileByPathWithStat(catalog, path, (homePath) =>
-            agentWorkspaceApi
-              .statFile(panelSessionId, homePath)
-              .catch(() => null)
+          resolveWorkspaceFileByPathWithStat(
+            catalog,
+            path,
+            (homePath) =>
+              statWorkspaceFileWithLegacyPrefix(panelSessionId, homePath).catch(
+                () => null
+              ),
+            // 硬刷新恢复必须 stat 拿新票：catalog 命中旧票时
+            // 预览必失败、只能手动刷新，正是旧会话失效根因。
+            { preferFreshStat: true }
           ).catch(() => undefined)
         )
       );
@@ -1618,13 +1634,16 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
    */
   const refreshActiveFile = useMemoizedFn(
     async (source: "manual" | "probe" = "manual", invalidated = false) => {
-    const relativePath = selectedFile?.relativePath || selectedFile?.originFileName;
+    const relativePath =
+      selectedFile?.homePath ||
+      selectedFile?.relativePath ||
+      selectedFile?.originFileName;
     if (!relativePath || !workspaceStateKey) {
       setReloadGeneration((n) => n + 1);
       return;
     }
     try {
-      const entry = await agentWorkspaceApi.statFile(
+      const entry = await statWorkspaceFileWithLegacyPrefix(
         workspaceStateKey,
         relativePath
       );

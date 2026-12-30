@@ -141,8 +141,9 @@ describe("workspace 文件清单", () => {
     expect(
       findWorkspaceFileByPath(files, "workspace/src/app/main.ts")?.name
     ).toBe("main.ts");
-    // cwd 相对 / 宿主绝对 / 后缀命中都不猜，旧回放卡片走缺失提示。
-    expect(findWorkspaceFileByPath(files, "src/app/main.ts")).toBeUndefined();
+    // 旧 workspace 根相对（缺 workspace/ 前缀）是确定映射，补前缀命中；
+    // 宿主绝对 / 后缀命中不猜。
+    expect(findWorkspaceFileByPath(files, "src/app/main.ts")?.name).toBe("main.ts");
     expect(
       findWorkspaceFileByPath(files, "/home/user/workspace/src/app/main.ts")
     ).toBeUndefined();
@@ -613,5 +614,58 @@ describe("mergeRestoredWorkspaceTabs", () => {
       "workspace/report.md",
       "workspace/chart.png",
     ]);
+  });
+});
+
+describe("旧会话恢复拿新票（P1 回归）", () => {
+  const entry = (relativePath: string, previewUrl: string) => ({
+    relativePath,
+    name: relativePath.split("/").pop() || "",
+    directory: false,
+    size: 12,
+    modifiedAt: 1,
+    previewUrl,
+    downloadUrl: `${previewUrl}&download=1`,
+  });
+
+  it("preferFreshStat 时 catalog 命中也 stat，旧票不复活", async () => {
+    const stat = vi.fn(async () =>
+      entry("workspace/out/report.md", "https://files.test/fresh?ticket=new")
+    );
+    const hit = await resolveWorkspaceFileByPathWithStat(
+      [file("report.md", "workspace/out/report.md", { url: "https://files.test/stale?ticket=old", previewUrl: "https://files.test/stale?ticket=old" })],
+      "workspace/out/report.md",
+      stat,
+      { preferFreshStat: true }
+    );
+    expect(stat).toHaveBeenCalledWith("workspace/out/report.md");
+    expect(hit?.previewUrl).toContain("ticket=new");
+  });
+
+  it("preferFreshStat 时 stat 失败回退 catalog，不丢标签", async () => {
+    const stat = vi.fn(async () => null);
+    const hit = await resolveWorkspaceFileByPathWithStat(
+      [file("report.md", "workspace/out/report.md")],
+      "workspace/out/report.md",
+      stat,
+      { preferFreshStat: true }
+    );
+    expect(hit?.relativePath).toBe("workspace/out/report.md");
+  });
+
+  it("旧 relativePath 缺 workspace 前缀也能命中 catalog", () => {
+    const hit = findWorkspaceFileByPath(
+      [file("chart.png", "workspace/output/chart.png")],
+      "output/chart.png"
+    );
+    expect(hit?.relativePath).toBe("workspace/output/chart.png");
+  });
+
+  it("恢复合并时 stat 新票覆盖已开标签的旧票", () => {
+    const current = [file("report.md", "workspace/out/report.md", { url: "https://files.test/stale", previewUrl: "https://files.test/stale" })];
+    const restored = [file("report.md", "workspace/out/report.md", { url: "https://files.test/fresh", previewUrl: "https://files.test/fresh" })];
+    const merged = mergeRestoredWorkspaceTabs(current, restored);
+    expect(merged).toHaveLength(1);
+    expect((merged[0] as CHAT.TFile).previewUrl).toBe("https://files.test/fresh");
   });
 });
