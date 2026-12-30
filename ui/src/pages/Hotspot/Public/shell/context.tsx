@@ -63,7 +63,7 @@ export function HotspotShellProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
-export function HotspotWordmark({ size = 22 }: { size?: number }) {
+export function HotspotWordmark({ size = 22, textClassName = "" }: { size?: number; textClassName?: string }) {
   const { l } = useHotspotShell();
   return (
     <span className="inline-flex items-center gap-2.5" style={{ fontSize: size }}>
@@ -73,7 +73,7 @@ export function HotspotWordmark({ size = 22 }: { size?: number }) {
           <circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none" />
         </svg>
       </span>
-      <span className="text-ui-xl font-semibold text-foreground">{l("AI 热点", "AI Hot")}</span>
+      <span className={`text-ui-xl font-semibold text-foreground ${textClassName}`}>{l("AI 热点", "AI Hot")}</span>
     </span>
   );
 }

@@ -93,9 +93,9 @@ export function FeedBar({
         <Link
           to={to("/")}
           aria-label={l("AI热点 首页", "AI Hot home")}
-          className="flex h-11 items-center pl-2.5 pr-2 text-foreground"
+          className="flex h-11 min-w-0 items-center overflow-hidden pl-2.5 pr-2 text-foreground"
         >
-          <HotspotWordmark size={17} />
+          <HotspotWordmark size={17} textClassName="hidden min-[480px]:inline" />
         </Link>
       }
       center={

@@ -123,10 +123,10 @@ function SideLink({ item, active }: { item: NavItem; active: boolean }) {
           className="absolute inset-0 rounded-md bg-action-soft"
         />
       )}
-      <span className={`relative z-10 flex w-5 shrink-0 justify-center transition-colors ${active ? "text-action" : "text-foreground-subtle group-hover:text-foreground"}`}>
+      <span className={`relative z-10 flex size-5 flex-none items-center justify-center transition-colors ${active ? "text-action" : "text-foreground-subtle group-hover:text-foreground"}`}>
         <Icon size={17} />
       </span>
-      <span className="relative z-10 min-w-0 truncate">{l(item.zh, item.en)}</span>
+      <span className="relative z-10 min-w-0 flex-1 truncate">{l(item.zh, item.en)}</span>
     </Link>
   );
 }
