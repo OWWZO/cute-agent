@@ -42,6 +42,30 @@ const ENTER_STAGGER_MS = 60;
 /** 消息事件先于树刷新到达时，目标节点补齐前的等待上限。 */
 const PENDING_MESSAGE_MS = 6000;
 
+/**
+ * 双 rAF 后回调（等初始帧落定再切终态触发 transition）。
+ * 两层 id 都保存：只存外层时，内层已排队后关树/重布局无法取消，
+ * 陈旧回调会提前 settle 新一轮入场（5.2）。返回的取消函数两层都撤。
+ */
+export function scheduleDoubleFrame(
+  callback: () => void,
+  requestFrame: (cb: () => void) => number = (cb) => requestAnimationFrame(cb),
+  cancelFrame: (id: number) => void = (id) => cancelAnimationFrame(id)
+): () => void {
+  let cancelled = false;
+  let innerId: number | undefined;
+  const outerId = requestFrame(() => {
+    if (cancelled) return;
+    innerId = requestFrame(() => {
+      if (!cancelled) callback();
+    });
+  });
+  return () => {
+    cancelled = true;
+    cancelFrame(outerId);
+    if (innerId !== undefined) cancelFrame(innerId);
+  };
+}
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
@@ -102,10 +126,7 @@ function AgentTreeNode({
       return;
     }
     setSettled(false);
-    const frame = requestAnimationFrame(() =>
-      requestAnimationFrame(() => setSettled(true))
-    );
-    return () => cancelAnimationFrame(frame);
+    return scheduleDoubleFrame(() => setSettled(true));
     // 只在进入/移位身份变化时重播；坐标本身变化不重复触发。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [animateIn, enterFrom?.dx, enterFrom?.dy, flipFrom?.dx, flipFrom?.dy]);
@@ -273,10 +294,7 @@ function AgentTreeEdgeView({
       return;
     }
     setDrawn(false);
-    const frame = requestAnimationFrame(() =>
-      requestAnimationFrame(() => setDrawn(true))
-    );
-    return () => cancelAnimationFrame(frame);
+    return scheduleDoubleFrame(() => setDrawn(true));
   }, [drawIn, edge.id]);
 
   return (

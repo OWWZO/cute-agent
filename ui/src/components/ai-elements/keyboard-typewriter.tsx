@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 
 export type KeyboardTypewriterProps = {
   /** Single sentence (fallback when `texts` not provided). */
@@ -62,6 +63,7 @@ export function KeyboardTypewriter({
   typingCaretAnimationClassName = "animate-pulse",
   doneCaretAnimationClassName = "animate-blink",
 }: KeyboardTypewriterProps) {
+  const reduceMotion = usePrefersReducedMotion();
   const [displayed, setDisplayed] = useState("");
   const [isTypingDone, setIsTypingDone] = useState(false);
 
@@ -88,6 +90,12 @@ export function KeyboardTypewriter({
 
   useEffect(() => {
     if (!items.length) return;
+    // reduce：直接完整首句，不起定时器（4.1）。
+    if (reduceMotion) {
+      setDisplayed(items[0] || "");
+      setIsTypingDone(true);
+      return;
+    }
 
     itemIndexRef.current = 0;
     charIndexRef.current = 0;
@@ -102,6 +110,27 @@ export function KeyboardTypewriter({
       }
     };
 
+    // 隐藏时不排 timer：暂停且保留进度，回来按当前阶段延迟续播（4.1）。
+    const scheduleStep = (delay: number) => {
+      clearTimer();
+      if (document.hidden) return;
+      timeoutRef.current = window.setTimeout(step, delay);
+    };
+    const resumeDelay = () =>
+      phaseRef.current === "holding"
+        ? holdMs
+        : phaseRef.current === "erasing"
+          ? eraseSpeed
+          : phaseRef.current === "pause"
+            ? pauseMs
+            : speed;
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        clearTimer();
+      } else if (timeoutRef.current === undefined) {
+        scheduleStep(resumeDelay());
+      }
+    };
     const step = () => {
       const curText = items[itemIndexRef.current] || "";
 
@@ -111,20 +140,20 @@ export function KeyboardTypewriter({
         if (charIndexRef.current < curText.length) {
           charIndexRef.current += 1;
           setDisplayed(curText.slice(0, charIndexRef.current));
-          timeoutRef.current = window.setTimeout(step, speed);
+          scheduleStep(speed);
           return;
         }
 
         phaseRef.current = "holding";
         setIsTypingDone(true);
-        timeoutRef.current = window.setTimeout(step, holdMs);
+        scheduleStep(holdMs);
         return;
       }
 
       if (phaseRef.current === "holding") {
         phaseRef.current = "erasing";
         setIsTypingDone(false);
-        timeoutRef.current = window.setTimeout(step, eraseSpeed);
+        scheduleStep(eraseSpeed);
         return;
       }
 
@@ -132,7 +161,7 @@ export function KeyboardTypewriter({
         if (charIndexRef.current > 0) {
           charIndexRef.current -= 1;
           setDisplayed(curText.slice(0, charIndexRef.current));
-          timeoutRef.current = window.setTimeout(step, eraseSpeed);
+          scheduleStep(eraseSpeed);
           return;
         }
 
@@ -150,17 +179,22 @@ export function KeyboardTypewriter({
         charIndexRef.current = 0;
         setDisplayed("");
         phaseRef.current = "typing";
-        timeoutRef.current = window.setTimeout(step, pauseMs);
+        scheduleStep(pauseMs);
         return;
       }
     };
 
-    timeoutRef.current = window.setTimeout(step, speed);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    scheduleStep(speed);
 
     return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       clearTimer();
     };
-  }, [items, speed, eraseSpeed, holdMs, pauseMs, loop]);
+  }, [items, speed, eraseSpeed, holdMs, pauseMs, loop, reduceMotion]);
+
+  // reduce 首帧即完整首句，不等 effect，避免空串闪一下。
+  const visibleText = reduceMotion ? items[0] || "" : displayed;
 
   return (
     <span className={cn("relative inline-block whitespace-nowrap", className)}>
@@ -178,7 +212,7 @@ export function KeyboardTypewriter({
       {/* Overlay typing layer */}
       <span className="absolute inset-0">
         <span className="inline-flex items-baseline">
-          <span aria-hidden="true">{displayed}</span>
+          <span aria-hidden="true">{visibleText}</span>
           <span
             aria-hidden="true"
             className={cn(
@@ -186,7 +220,11 @@ export function KeyboardTypewriter({
               caretWidthClassName,
               caretHeightClassName,
               caretClassName,
-              isTypingDone ? doneCaretAnimationClassName : typingCaretAnimationClassName
+              reduceMotion
+                ? undefined
+                : isTypingDone
+                  ? doneCaretAnimationClassName
+                  : typingCaretAnimationClassName
             )}
           />
         </span>

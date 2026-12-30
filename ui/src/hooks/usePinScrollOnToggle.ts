@@ -71,6 +71,18 @@ export function shouldSuppressNewMessagePill(input: {
   );
 }
 
+/**
+ * 手动展开一律广播（不论离底远近）：贴底时浮钮靠它隐藏抑制，
+ * 离底时浮钮靠它把展开增长与真新消息区分开（6.1）。
+ * 是否隐藏仍由 shouldSuppressNewMessagePill 按距离判定。
+ */
+export function shouldBroadcastManualExpand(input: {
+  mode: "title" | "below";
+  expanding: boolean;
+}): boolean {
+  return input.mode === "title" && input.expanding;
+}
+
 export type PinScrollOptions = {
   /** 本次 toggle 是展开还是收起；只有展开才触发方案 B 阈值滑动。 */
   expanding?: boolean;
@@ -319,16 +331,16 @@ export function usePinScrollOnToggle<T extends HTMLElement>() {
     cancelRef.current?.();
 
     const controls = stickControlsByScroller.get(scroller);
-    // Expanding from the bottom pushes the final answer below the fold;
-    // that is the user's own toggle, not a new message, so the pill
-    // must not appear for it. Broadcast start/settled for the button.
-    const suppressNewMessagePill = shouldSuppressNewMessagePill({
-      mode,
-      expanding,
-      distanceToBottomPx: distanceToBottom(scroller),
-    });
+    // Expanding is the user's own toggle, not a new message. Broadcast
+    // start/settled for the pill at any distance: near the bottom it
+    // hides, away from the bottom it rebaselines instead of reporting
+    // the expansion growth as a new message (6.1).
     const broadcastManualExpand = (phase: "start" | "settled") => {
-      if (!suppressNewMessagePill || typeof document === "undefined") return;
+      if (
+        !shouldBroadcastManualExpand({ mode, expanding }) ||
+        typeof document === "undefined"
+      )
+        return;
       document.dispatchEvent(
         new CustomEvent<ManualExpandDetail>(MANUAL_EXPAND_EVENT, {
           detail: { scroller, phase, scrollHeight: scroller.scrollHeight },

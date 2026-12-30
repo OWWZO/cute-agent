@@ -100,3 +100,17 @@ describe("交付卡副标题（P3）", () => {
     expect(html).not.toContain("workspace/your_files/chart.png");
   });
 });
+
+describe("交付入场去叠加（5.2）", () => {
+  it("整组只播一次入场，主卡与次卡不再各自上浮错峰", () => {
+    const files = ["a.html", "b.md", "c.txt"].map((name) => ({
+      ...htmlFile, name, resourceKey: name,
+      url: `https://example.com/preview/${name}`,
+    }));
+    const html = renderToStaticMarkup(<AttachmentList files={files} preview />);
+    expect(html.match(/cute-delivery-in/g)).toHaveLength(1);
+    expect(html).not.toContain("animation-delay");
+    expect(html).toContain("b.md");
+    expect(html).toContain("c.txt");
+  });
+});

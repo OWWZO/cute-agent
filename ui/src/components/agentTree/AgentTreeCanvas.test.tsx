@@ -1,8 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { AgentTreeGraph } from "./AgentTreeCanvas";
+import { AgentTreeGraph, scheduleDoubleFrame } from "./AgentTreeCanvas";
 import { layoutAgentTree } from "./agentTreeLayout";
 import type { SessionTreeNode } from "@/utils/sessionTree";
 
@@ -95,5 +95,43 @@ describe("AgentTreeGraph 脉冲", () => {
   it("分裂进入的节点带 entered 标记", () => {
     const html = render({ enteredStagger: new Map([["sub_b", 0]]) });
     expect(html).toContain('data-entered="true"');
+  });
+});
+
+describe("scheduleDoubleFrame（5.2 双 rAF 清理）", () => {
+  function fakeFrames() {
+    let nextId = 1;
+    const pending = new Map<number, () => void>();
+    const cancelled: number[] = [];
+    return {
+      pending, cancelled,
+      request: (cb: () => void) => { const id = nextId++; pending.set(id, cb); return id; },
+      cancel: (id: number) => { cancelled.push(id); pending.delete(id); },
+      runNext: () => {
+        const first = pending.entries().next().value as [number, () => void];
+        pending.delete(first[0]); first[1]();
+      },
+    };
+  }
+  it("正常两帧后只回调一次", () => {
+    const frames = fakeFrames(); const cb = vi.fn();
+    scheduleDoubleFrame(cb, frames.request, frames.cancel);
+    frames.runNext(); expect(cb).not.toHaveBeenCalled();
+    frames.runNext(); expect(cb).toHaveBeenCalledTimes(1);
+  });
+  it("外层后内层前取消：内层被真正取消且不回调", () => {
+    const frames = fakeFrames(); const cb = vi.fn();
+    const cancel = scheduleDoubleFrame(cb, frames.request, frames.cancel);
+    frames.runNext(); cancel();
+    expect(frames.pending.size).toBe(0);
+    expect(frames.cancelled.length).toBeGreaterThan(0);
+    expect(cb).not.toHaveBeenCalled();
+  });
+  it("外层帧前取消不回调", () => {
+    const frames = fakeFrames(); const cb = vi.fn();
+    const cancel = scheduleDoubleFrame(cb, frames.request, frames.cancel);
+    cancel();
+    expect(frames.pending.size).toBe(0);
+    expect(cb).not.toHaveBeenCalled();
   });
 });

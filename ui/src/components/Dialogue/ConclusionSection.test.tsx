@@ -61,3 +61,12 @@ describe("ConclusionSection turn replay entry", () => {
     expect(html).toContain("回放本轮执行轨迹");
   });
 });
+
+describe("交付入场去叠加（5.2）", () => {
+  it("交付标题不再单独上浮，文件区只剩一次入场", () => {
+    const html = render(false);
+    expect(html).toContain("交付成果");
+    expect(html).not.toContain("cute-stage-in");
+    expect(html.match(/cute-delivery-in/g)).toHaveLength(1);
+  });
+});

@@ -84,7 +84,7 @@ function ConclusionSectionInner(props: {
       {/* 终答仍在流式输出时先不露出工作区入口：$$$ 点名边流边解析，
           入口会随解析结果反复显隐。 */}
       {!streaming && attachmentFiles.length > 0 ? (
-        <div className="cute-stage-in mt-4 flex items-center gap-2 text-ui-base font-semibold text-foreground">
+        <div className="mt-4 flex items-center gap-2 text-ui-base font-semibold text-foreground">
           <span className="inline-flex size-5 items-center justify-center rounded-full bg-[var(--apple-success)] text-ui-sm text-white" aria-hidden="true">✓</span>
           交付成果
           <span className="font-normal text-foreground-subtle">{attachmentFiles.length} 个文件</span>

@@ -9,6 +9,7 @@ import {
   pickScrollerIndex,
   resolvePinTargetTop,
   shouldCompensateBelow,
+  shouldBroadcastManualExpand,
   shouldSuppressNewMessagePill,
   type ScrollerCandidate,
 } from "./usePinScrollOnToggle";
@@ -255,5 +256,15 @@ describe("shouldSuppressNewMessagePill（附条：有新消息误报）", () => 
         distanceToBottomPx: 0,
       })
     ).toBe(false);
+  });
+});
+
+describe("shouldBroadcastManualExpand（6.1 展开广播）", () => {
+  it("手动展开不论离底远近都广播", () => {
+    expect(shouldBroadcastManualExpand({ mode: "title", expanding: true })).toBe(true);
+  });
+  it("收起与自动折叠不广播", () => {
+    expect(shouldBroadcastManualExpand({ mode: "title", expanding: false })).toBe(false);
+    expect(shouldBroadcastManualExpand({ mode: "below", expanding: true })).toBe(false);
   });
 });

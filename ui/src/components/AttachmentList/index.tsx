@@ -4,7 +4,6 @@ import { isImageFileLike } from "@/utils/taskArtifacts";
 import { toFilePreviewUrl } from "@/utils/fileUrl";
 import { useFreshPreviewSrc } from "@/hooks/useFreshPreviewSrc";
 import { cn } from "@/lib/utils";
-import { staggerDelay } from "@/lib/motion";
 import {
   FILE_KIND_TONE,
   type FileKind,
@@ -258,14 +257,15 @@ const AttachmentList: CuteType.FC<Props> = (props) => {
     }
     const [primary, ...rest] = attachmentList;
     const primaryKind = primary ? resolveKind(primary) : null;
+    // 交付区整组只入场一次：主卡/次卡/全部文件不再各自上浮错峰（5.2）。
 
     return (
-      <div className="mt-3.5 flex w-full max-w-full flex-col gap-2">
+      <div className="cute-delivery-in mt-3.5 flex w-full max-w-full flex-col gap-2">
         {primary && primaryKind ? (
           <>
             <button
               type="button"
-              className="cute-delivery-in group flex w-full items-center gap-3 rounded-xl bg-card px-4 py-3.5 text-left shadow-sm transition-[background-color,box-shadow] duration-[var(--duration-base)] ease-out hover:bg-surface-hover hover:shadow-md focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] active:scale-[0.995] motion-reduce:transition-none motion-reduce:active:scale-100"
+              className="group flex w-full items-center gap-3 rounded-xl bg-card px-4 py-3.5 text-left shadow-sm transition-[background-color,box-shadow] duration-[var(--duration-base)] ease-out hover:bg-surface-hover hover:shadow-md focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] active:scale-[0.995] motion-reduce:transition-none motion-reduce:active:scale-100"
               onClick={() => review?.(primary)}
             >
               <FileThumb
@@ -299,8 +299,7 @@ const AttachmentList: CuteType.FC<Props> = (props) => {
                     >
                     <button
                       type="button"
-                      className="cute-delivery-in flex min-w-0 max-w-[calc(33.33%-6px)] flex-[1_1_140px] items-center gap-2 rounded-xl border border-card-border bg-surface px-2.5 py-2 text-left transition-colors hover:bg-surface-hover"
-                      style={{ animationDelay: `${staggerDelay(index + 1)}s` }}
+                      className="flex min-w-0 max-w-[calc(33.33%-6px)] flex-[1_1_140px] items-center gap-2 rounded-xl border border-card-border bg-surface px-2.5 py-2 text-left transition-colors hover:bg-surface-hover"
                       onClick={() => review?.(file)}
                     >
                       <FileThumb
