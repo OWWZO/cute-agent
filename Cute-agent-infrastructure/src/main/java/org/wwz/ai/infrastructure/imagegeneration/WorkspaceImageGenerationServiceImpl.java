@@ -2,6 +2,7 @@ package org.wwz.ai.infrastructure.imagegeneration;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 import org.wwz.ai.domain.agent.runtime.util.StringUtil;
@@ -19,6 +20,7 @@ import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolOutputView;
 import org.wwz.ai.domain.agent.image.service.IWorkspaceImageGenerationService;
 import org.wwz.ai.domain.agent.image.service.IImageGenerationBatchPersistenceService;
 import org.wwz.ai.domain.agent.image.service.IImageGenerationExecutionKernel;
+import org.wwz.ai.domain.agent.adapter.port.HomeTransferTicket;
 import org.wwz.ai.domain.agent.ledger.tooloutput.ToolOutputReader;
 import org.wwz.ai.infrastructure.dao.cute.IToolOutputImageGenerationDao;
 
@@ -27,6 +29,7 @@ import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -54,6 +57,11 @@ public class WorkspaceImageGenerationServiceImpl implements IWorkspaceImageGener
     private IToolOutputImageGenerationDao toolOutputImageGenerationDao;
     @Resource
     private ToolOutputReader toolOutputReader;
+
+    @Value("${cute.tool.shared-secret:}")
+    private String sharedSecret;
+    @Value("${cute.events.internal-secret:}")
+    private String internalSecret;
 
     @Override
     public WorkspaceImageGenerationResult generate(WorkspaceImageGenerationCommand command) {
@@ -137,7 +145,7 @@ public class WorkspaceImageGenerationServiceImpl implements IWorkspaceImageGener
         for (Map<String, Object> row : rows) {
             ToolOutputView outputView = toolOutputReader.readDirect(stringValue(row, "request_id"), stringValue(row, "tool_call_id"))
                     .orElse(buildFallbackView(row));
-            list.add(toHistoryBatch(outputView));
+            list.add(toHistoryBatch(ownerUserId.trim(), outputView));
         }
         return WorkspaceImageGenerationHistoryPage.builder()
                 .total(total)
@@ -230,7 +238,7 @@ public class WorkspaceImageGenerationServiceImpl implements IWorkspaceImageGener
                 .build();
     }
 
-    private WorkspaceImageGenerationHistoryBatch toHistoryBatch(ToolOutputView outputView) {
+    private WorkspaceImageGenerationHistoryBatch toHistoryBatch(String ownerUserId, ToolOutputView outputView) {
         ImageGenerationToolOutput output = outputView.getStructuredOutput() instanceof ImageGenerationToolOutput imageOutput
                 ? imageOutput
                 : ImageGenerationToolOutput.builder().build();
@@ -244,11 +252,11 @@ public class WorkspaceImageGenerationServiceImpl implements IWorkspaceImageGener
                 .maskImageCount(output.getMaskImageCount())
                 .usedFallback(output.getUsedFallback())
                 .createdAt(outputView.getCreatedAt())
-                .images(toWorkspaceFiles(output))
+                .images(toWorkspaceFiles(ownerUserId, output))
                 .build();
     }
 
-    private List<WorkspaceImageFile> toWorkspaceFiles(ImageGenerationToolOutput output) {
+    private List<WorkspaceImageFile> toWorkspaceFiles(String ownerUserId, ImageGenerationToolOutput output) {
         if (output == null || CollectionUtils.isEmpty(output.getFileRefs())) {
             return List.of();
         }
@@ -257,17 +265,49 @@ public class WorkspaceImageGenerationServiceImpl implements IWorkspaceImageGener
             if (fileRef == null) {
                 continue;
             }
+            String legacyPreview = StringUtils.firstNonBlank(fileRef.getPreviewUrl(), fileRef.getDomainUrl(), fileRef.getDownloadUrl(), fileRef.getOssUrl());
+            String freshPreview = freshHomePreviewUrl(ownerUserId, fileRef.getFileName(), legacyPreview);
             files.add(WorkspaceImageFile.builder()
                     .fileName(fileRef.getFileName())
                     .ossUrl(fileRef.getOssUrl())
                     .domainUrl(fileRef.getDomainUrl())
-                    .downloadUrl(StringUtils.firstNonBlank(fileRef.getDownloadUrl(), fileRef.getOssUrl(), fileRef.getDomainUrl()))
-                    .previewUrl(StringUtils.firstNonBlank(fileRef.getPreviewUrl(), fileRef.getDomainUrl(), fileRef.getDownloadUrl(), fileRef.getOssUrl()))
+                    .downloadUrl(StringUtils.defaultIfBlank(freshPreview,
+                            StringUtils.firstNonBlank(fileRef.getDownloadUrl(), fileRef.getOssUrl(), fileRef.getDomainUrl())))
+                    .previewUrl(StringUtils.defaultIfBlank(freshPreview, legacyPreview))
                     .fileSize(fileRef.getFileSize())
                     .mimeType(fileRef.getMimeType())
                     .build());
         }
         return files;
+    }
+
+
+    /**
+     * 历史回放重签：存量 previewUrl 是旧 file_tool 地址（无票或
+     * file_preview 票已过期），原样下发必失效。按文件名映射
+     * workspace/output/<fileName>（Python 侧唯一匹配旧目录自愈
+     * 迁移进 Home），签不过期 Home preview 票下发。
+     */
+    private String freshHomePreviewUrl(String ownerUserId, String fileName, String legacyUrl) {
+        String secret = StringUtils.defaultIfBlank(sharedSecret, internalSecret);
+        String name = StringUtils.trimToEmpty(fileName);
+        if (StringUtils.isAnyBlank(ownerUserId, secret, name, legacyUrl)
+                || name.contains("/") || name.contains("\\") || name.contains("..")
+                || !legacyUrl.contains("/v1/file_tool/")) {
+            return null;
+        }
+        int schemeEnd = legacyUrl.indexOf("://");
+        int pathStart = schemeEnd < 0 ? -1 : legacyUrl.indexOf('/', schemeEnd + 3);
+        if (pathStart < 0) {
+            return null;
+        }
+        Map<String, Object> claims = new LinkedHashMap<>();
+        claims.put("kind", "preview");
+        claims.put("ownerId", ownerUserId);
+        claims.put("homePath", "workspace/output/" + name);
+        return legacyUrl.substring(0, pathStart)
+                + "/v1/home/transfer/preview?ticket="
+                + HomeTransferTicket.mint(claims, secret);
     }
 
     private String stringValue(Map<String, Object> row, String key) {

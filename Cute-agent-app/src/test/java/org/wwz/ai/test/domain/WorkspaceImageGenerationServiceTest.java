@@ -206,7 +206,7 @@ public class WorkspaceImageGenerationServiceTest {
                                 .maskImageCount(0)
                                 .usedFallback(false)
                                 .fileRefs(List.of(
-                                        ToolFileRef.builder().fileName("req-new-0.png").previewUrl("https://file.example.com/req-new-0.png").mimeType("image/png").build(),
+                                        ToolFileRef.builder().fileName("req-new-0.png").previewUrl("http://127.0.0.1:1601/v1/file_tool/preview/req-new/req-new-0.png").mimeType("image/png").build(),
                                         ToolFileRef.builder().fileName("req-new-1.png").previewUrl("https://file.example.com/req-new-1.png").mimeType("image/png").build()
                                 ))
                                 .build())
@@ -235,6 +235,7 @@ public class WorkspaceImageGenerationServiceTest {
 
         ReflectionTestUtils.setField(service, "toolOutputImageGenerationDao", imageGenerationDao);
         ReflectionTestUtils.setField(service, "toolOutputReader", toolOutputReader);
+        ReflectionTestUtils.setField(service, "sharedSecret", "test-secret");
 
         WorkspaceImageGenerationHistoryPage firstPage = service.queryHistory("user-1", 1, 1);
         Assert.assertEquals(2, firstPage.getTotal());
@@ -242,6 +243,9 @@ public class WorkspaceImageGenerationServiceTest {
         Assert.assertEquals("req-new", firstPage.getList().get(0).getRequestId());
         Assert.assertEquals(2, firstPage.getList().get(0).getImages().size());
         Assert.assertEquals("最新批次", firstPage.getList().get(0).getPrompt());
+        // 存量无票 file_tool 地址回放时重签 Home preview 票，不再失效。
+        Assert.assertTrue(firstPage.getList().get(0).getImages().get(0).getPreviewUrl()
+                .startsWith("http://127.0.0.1:1601/v1/home/transfer/preview?ticket="));
 
         WorkspaceImageGenerationHistoryPage secondPage = service.queryHistory("user-1", 2, 1);
         Assert.assertEquals(2, secondPage.getTotal());
