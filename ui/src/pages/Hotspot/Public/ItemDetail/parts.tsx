@@ -12,6 +12,7 @@ import type {
   StoryRef,
 } from "@/services/hotspot/types";
 import { useHotspotShell } from "../shell/context";
+import { preferredScrollBehavior } from "../interaction";
 import {
   IconArrowUpRight,
   IconBookmark,
@@ -191,8 +192,7 @@ export async function shareOrCopy(title: string, url: string, l: L): Promise<voi
 export function scrollToAnchor(id: string) {
   const target = document.getElementById(id);
   if (!target) return;
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  target.scrollIntoView({ behavior: preferredScrollBehavior(), block: "start" });
   history.replaceState(history.state, "", `${location.pathname}${location.search}#${id}`);
 }
 

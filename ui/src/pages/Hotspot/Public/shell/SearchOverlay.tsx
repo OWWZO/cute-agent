@@ -11,6 +11,8 @@ import { IconArrowRight, IconClose, IconSearch, IconSparkles } from "./icons";
 
 let open = false;
 let initialQuery = "";
+let openSeq = 0;
+let triggerElement: HTMLElement | null = null;
 const listeners = new Set<() => void>();
 const subscribe = (l: () => void) => {
   listeners.add(l);
@@ -21,17 +23,28 @@ function setOpen(next: boolean) {
   for (const l of listeners) l();
 }
 
-export function openSearch(query = "") {
+/** 打开搜索并记住真实触发点；取消关闭时焦点回到它，提交跳转不回。 */
+export function openSearch(query = "", trigger?: HTMLElement | null) {
   initialQuery = query;
+  const active = typeof document !== "undefined" ? document.activeElement : null;
+  triggerElement =
+    trigger ??
+    (active instanceof HTMLElement && active !== document.body ? active : triggerElement);
+  openSeq += 1;
   setOpen(true);
+  // 已打开时再次触发（退场中快速重开）：通知订阅者按新一次打开处理。
+  for (const l of listeners) l();
 }
 
 export function SearchOverlay() {
   const shown = useSyncExternalStore(subscribe, () => open, () => false);
+  const seq = useSyncExternalStore(subscribe, () => openSeq, () => 0);
   const { l, to, localPath } = useHotspotShell();
   const navigate = useNavigate();
   const location = useLocation();
   const input = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const lockedOverflowRef = useRef<string | null>(null);
   const [value, setValue] = useState("");
   const recent = useHotspotReadingStore((s) => s.recentSearches);
   const addRecentSearch = useHotspotReadingStore((s) => s.addRecentSearch);
@@ -60,7 +73,7 @@ export function SearchOverlay() {
         if (open) close();
         else openSearch("");
       } else if (e.key === "Escape" && open) {
-        close();
+        close(true);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -70,32 +83,56 @@ export function SearchOverlay() {
   useEffect(() => {
     if (!shown) return;
     setValue(initialQuery);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const timer = window.setTimeout(() => {
-      input.current?.focus();
+    setMore(null);
+    if (lockedOverflowRef.current === null) {
+      lockedOverflowRef.current = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+    }
+    // 元素就绪后下一帧聚焦，不靠固定 40ms 猜渲染时机。
+    const frame = requestAnimationFrame(() => {
+      input.current?.focus({ preventScroll: true });
       input.current?.select();
-    }, 40);
+    });
     const ctrl = new AbortController();
     hotspotPublicApi
       .suggestions(ctrl.signal)
-      .then(setMore)
-      .catch(() => setMore(null));
+      .then((payload) => {
+        if (!ctrl.signal.aborted) setMore(payload);
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) setMore(null);
+      });
     return () => {
-      window.clearTimeout(timer);
+      cancelAnimationFrame(frame);
       ctrl.abort();
-      document.body.style.overflow = prevOverflow;
+      // body 锁等退场完成再释放（onExitComplete），快速重开不闪解锁。
     };
-  }, [shown]);
+  }, [shown, seq]);
+
+  function releaseScrollLock() {
+    if (lockedOverflowRef.current !== null && !open) {
+      document.body.style.overflow = lockedOverflowRef.current;
+      lockedOverflowRef.current = null;
+    }
+  }
+
+  function restoreTriggerFocus() {
+    const trigger = triggerElement;
+    const fallback = document.querySelector<HTMLElement>("[data-hotspot-search-trigger]");
+    const target =
+      trigger && trigger.isConnected && trigger.offsetParent !== null ? trigger : fallback;
+    target?.focus({ preventScroll: true });
+  }
 
   useEffect(() => {
-    if (open) close();
+    if (open) close(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname]);
 
-  function close() {
-    input.current?.blur();
+  function close(restoreFocus = true) {
+    if (!restoreFocus) input.current?.blur();
     setOpen(false);
+    if (restoreFocus) restoreTriggerFocus();
   }
 
   function submit(e: FormEvent) {
@@ -112,7 +149,7 @@ export function SearchOverlay() {
       }
     }
     keep.set("q", q);
-    close();
+    close(false);
     navigate(`${to("/all")}?${keep.toString()}`);
   }
 
@@ -120,10 +157,27 @@ export function SearchOverlay() {
 
   if (typeof document === "undefined") return null;
   return createPortal(
-    <AnimatePresence>
+    <AnimatePresence onExitComplete={releaseScrollLock}>
       {shown && (
         <motion.div
+          ref={dialogRef}
           role="dialog"
+          onKeyDown={(e) => {
+            if (e.key !== "Tab") return;
+            const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
+              'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+            );
+            if (!focusable || focusable.length === 0) return;
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (e.shiftKey && document.activeElement === first) {
+              e.preventDefault();
+              last.focus();
+            } else if (!e.shiftKey && document.activeElement === last) {
+              e.preventDefault();
+              first.focus();
+            }
+          }}
           aria-modal="true"
           aria-label={l("搜索", "Search")}
           initial={{ opacity: 0 }}
@@ -135,7 +189,7 @@ export function SearchOverlay() {
           <button
             type="button"
             aria-label={l("关闭搜索", "Close search")}
-            onClick={close}
+            onClick={() => close(true)}
             className={desktop ? "absolute inset-0 cursor-default bg-black/25" : "hidden"}
           />
           <motion.div
@@ -184,7 +238,7 @@ export function SearchOverlay() {
               </div>
               <button
                 type="button"
-                onClick={close}
+                onClick={() => close(true)}
                 className="hs-press shrink-0 rounded-full px-2 py-2 text-ui-base text-action"
               >
                 {l("取消", "Cancel")}
@@ -205,7 +259,7 @@ export function SearchOverlay() {
                       <Link
                         key={q}
                         to={`${to("/all")}?q=${encodeURIComponent(q)}`}
-                        onClick={() => addRecentSearch(q)}
+                        onClick={() => { addRecentSearch(q); close(false); }}
                         className="inline-flex h-8 items-center rounded-full bg-card px-3 text-ui-sm text-foreground-subtle transition-colors hover:bg-action-soft hover:text-action"
                       >
                         {q}
@@ -223,6 +277,7 @@ export function SearchOverlay() {
                       <Link
                         key={topic.slug}
                         to={to(`/topics/${topic.slug}`)}
+                        onClick={() => close(false)}
                         className="inline-flex h-8 items-center rounded-full bg-card px-3 text-ui-sm text-foreground-subtle transition-colors hover:bg-action-soft hover:text-action"
                       >
                         {topic.name}
@@ -240,7 +295,7 @@ export function SearchOverlay() {
                       <li key={`${h.rank}-${h.to}`}>
                         <Link
                           to={h.to.startsWith("/hotspot") ? h.to : to(h.to)}
-                          onClick={close}
+                          onClick={() => close(false)}
                           className="group flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-fill-2"
                         >
                           <span className={`num w-5 text-center text-ui-caption font-semibold ${i === 0 ? "text-danger" : "text-foreground-subtle"}`}>

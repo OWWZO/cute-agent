@@ -4,6 +4,7 @@
 import type { ReactNode } from "react";
 import { HotspotRingMark, useHotspotShell, type HotspotShell } from "../shell/context";
 import { buttonClass } from "../shell/ui";
+import { preferredScrollBehavior } from "../interaction";
 
 /**
  * useHotspotShell, but tolerant of rendering outside PublicLayout (unit tests
@@ -80,8 +81,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
 export function jumpTo(id: string) {
   const el = document.getElementById(id);
   if (!el) return;
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  el.scrollIntoView({ behavior: preferredScrollBehavior(), block: "start" });
   window.history.replaceState(null, "", `#${id}`);
 }
 

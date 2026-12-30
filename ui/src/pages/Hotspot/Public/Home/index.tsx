@@ -18,6 +18,8 @@ import { useHotspotReadingStore } from "../readingStore";
 import { useHotspotShell } from "../shell/context";
 import { ActiveFilters, CategoryTabs, FeedBar, SearchField, TagClear } from "../shell/Filters";
 import { EmptyState, ToggleChip } from "../shell/ui";
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
+import { RequestGate } from "../interaction";
 
 const AUTO_BATCHES = 3;
 
@@ -30,8 +32,11 @@ export default function Home() {
   const tag = searchParams.get("tag");
   const q = searchParams.get("q");
   const [data, setData] = useState<TimelineResponse | null>(null);
+  const [dataKey, setDataKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const gateRef = useRef(new RequestGate());
+  const queryKey = `${channel}|${category ?? ""}|${tag ?? ""}`;
   const [unreadOnly, setUnreadOnly] = useState(false);
   const read = useHotspotReadingStore((state) => state.read);
   const favorites = useHotspotReadingStore((state) => state.favorites);
@@ -39,7 +44,9 @@ export default function Home() {
   const markRead = useHotspotReadingStore((state) => state.markRead);
 
   const load = useCallback(
-    async (signal?: AbortSignal, refresh = false) => {
+    async (refresh = false) => {
+      // 新查询使旧首屏/刷新失效：旧完成回调（含 finally）无权改当前状态。
+      const ticket = gateRef.current.begin();
       setLoading(true);
       setError(null);
       try {
@@ -50,18 +57,20 @@ export default function Home() {
             tag: tag ?? undefined,
             limit: 20,
           },
-          signal,
+          ticket.signal,
           { refresh }
         );
+        if (!gateRef.current.isCurrent(ticket)) return;
         setData(payload);
+        setDataKey(queryKey);
       } catch (err) {
-        if (signal?.aborted) return;
+        if (!gateRef.current.isCurrent(ticket)) return;
         setError(err instanceof Error ? err.message : "加载失败，请稍后再试");
       } finally {
-        if (!signal?.aborted) setLoading(false);
+        if (gateRef.current.finish(ticket)) setLoading(false);
       }
     },
-    [channel, category, tag]
+    [channel, category, tag, queryKey]
   );
 
   useEffect(() => {
@@ -74,16 +83,16 @@ export default function Home() {
       description: "AI热点：中文 AI 资讯精选、热点事件、日报周报月报与主题追踪。",
       path: ROUTES.HOTSPOT,
     });
-    const controller = new AbortController();
-    void load(controller.signal);
-    const onRefresh = () => void load(undefined, true);
+    void load();
+    const onRefresh = () => void load(true);
     window.addEventListener("hotspot:refresh", onRefresh);
     return () => {
-      controller.abort();
+      gateRef.current.invalidate();
       window.removeEventListener("hotspot:refresh", onRefresh);
     };
   }, [load, navigate, q, searchParams, to]);
 
+  const sameData = data !== null && dataKey === queryKey ? data : null;
   const dateLine = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "long" }).format(new Date());
 
   return (
@@ -116,14 +125,29 @@ export default function Home() {
         </div>
       </div>
 
-      {loading && !data ? <PublicLoading label={l("正在加载今日精选…", "Loading today's picks…")} /> : null}
-      {error ? <PublicError message={error} onRetry={() => void load()} /> : null}
+      {loading && !sameData ? <PublicLoading label={l("正在加载今日精选…", "Loading today's picks…")} /> : null}
+      {error && !sameData ? <PublicError message={error} onRetry={() => void load()} /> : null}
+      {sameData ? (
+        <p role="status" aria-live="polite" className="mt-2 flex h-5 items-center gap-3 text-ui-sm text-foreground-subtle">
+          {error ? (
+            <>
+              <span>{l("刷新失败，仍显示上次内容", "Refresh failed, showing previous content")}</span>
+              <button type="button" onClick={() => void load(true)} className="hs-press font-normal text-action hover:underline">
+                {l("重试", "Retry")}
+              </button>
+            </>
+          ) : loading ? (
+            l("正在更新…", "Updating…")
+          ) : null}
+        </p>
+      ) : null}
 
-      {!error && data ? (
-        <div className="mt-3 hs-lg:mt-4 hs-side:grid hs-side:grid-cols-[minmax(0,1fr)_300px] hs-side:items-start hs-side:gap-8">
+      {sameData ? (
+        <div aria-busy={loading || undefined} className="mt-1 hs-lg:mt-2 hs-side:grid hs-side:grid-cols-[minmax(0,1fr)_300px] hs-side:items-start hs-side:gap-8">
           <div className="min-w-0">
             <HomeContent
-              data={data}
+              data={sameData}
+              queryKey={queryKey}
               filters={{ channel, category, tag }}
               readIds={new Set(read.map((entry) => entry.id))}
               favoriteIds={new Set(favorites.map((entry) => entry.id))}
@@ -135,9 +159,9 @@ export default function Home() {
               onOpen={(item) => markRead(item.id)}
             />
           </div>
-          {initialHot(data).length > 0 && (
+          {initialHot(sameData).length > 0 && (
             <aside className="sticky top-8 hidden space-y-4 hs-side:block">
-              <HotTopics entries={initialHot(data)} compact />
+              <HotTopics entries={initialHot(sameData)} compact />
             </aside>
           )}
         </div>
@@ -152,6 +176,7 @@ function initialHot(data: TimelineResponse) {
 
 export function HomeContent({
   data: initial,
+  queryKey,
   filters,
   readIds,
   favoriteIds,
@@ -161,6 +186,7 @@ export function HomeContent({
   onOpen,
 }: {
   data: TimelineResponse;
+  queryKey?: string;
   filters?: { channel: string; category: string | null; tag: string | null };
   readIds?: ReadonlySet<string>;
   favoriteIds?: ReadonlySet<string>;
@@ -181,17 +207,33 @@ export function HomeContent({
   const [loadError, setLoadError] = useState(false);
   const requestRef = useRef<AbortController | null>(null);
   const sentinel = useRef<HTMLDivElement>(null);
+  const seenQueryKey = useRef(queryKey);
+  const generationRef = useRef(0);
 
   useEffect(() => {
+    // 新首屏到达使在途翻页失效，旧页不得写入新结果。
+    generationRef.current += 1;
+    requestRef.current?.abort();
+    requestRef.current = null;
+    setLoadingMore(false);
+    setLoadError(false);
     setCards(initial.cards);
     setNextCursor(initial.nextCursor);
     setDayCounts(initial.dayCounts ?? {});
     setBatches(1);
-    setCollapsed([]);
-  }, [initial]);
+    // 同条件刷新保留日期折叠状态；换条件才重置。
+    if (seenQueryKey.current !== queryKey) {
+      seenQueryKey.current = queryKey;
+      setCollapsed([]);
+    }
+  }, [initial, queryKey]);
 
+  const filterChannel = filters?.channel;
+  const filterCategory = filters?.category;
+  const filterTag = filters?.tag;
   const loadMore = useCallback(async () => {
     if (!nextCursor || requestRef.current) return;
+    const generation = generationRef.current;
     const controller = new AbortController();
     requestRef.current = controller;
     setLoadingMore(true);
@@ -199,15 +241,15 @@ export function HomeContent({
     try {
       const page = await hotspotPublicApi.timeline(
         {
-          channel: filters && filters.channel !== "all" ? filters.channel : undefined,
-          category: filters?.category ?? undefined,
-          tag: filters?.tag ?? undefined,
+          channel: filterChannel && filterChannel !== "all" ? filterChannel : undefined,
+          category: filterCategory ?? undefined,
+          tag: filterTag ?? undefined,
           cursor: nextCursor,
           limit: 20,
         },
         controller.signal
       );
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || generation !== generationRef.current) return;
       setCards((prev) => {
         const seen = new Set(prev.map((c) => c.key));
         return [...prev, ...page.cards.filter((c) => !seen.has(c.key))];
@@ -216,12 +258,14 @@ export function HomeContent({
       setDayCounts((prev) => ({ ...prev, ...(page.dayCounts ?? {}) }));
       setBatches((b) => b + 1);
     } catch {
-      if (!controller.signal.aborted) setLoadError(true);
+      if (!controller.signal.aborted && generation === generationRef.current) setLoadError(true);
     } finally {
-      if (requestRef.current === controller) requestRef.current = null;
-      setLoadingMore(false);
+      if (requestRef.current === controller) {
+        requestRef.current = null;
+        setLoadingMore(false);
+      }
     }
-  }, [nextCursor, filters]);
+  }, [nextCursor, filterChannel, filterCategory, filterTag]);
 
   useEffect(() => () => requestRef.current?.abort(), []);
 
@@ -309,7 +353,8 @@ export function HomeContent({
                 aside={dayIndex === 0 ? unreadToggle : undefined}
                 asideOnPhone={false}
               />
-              {!isCollapsed && (
+              <Collapsible open={!isCollapsed}>
+                <CollapsibleContent>
                 <ol className="space-y-3">
                   {dayCards.map((card) => (
                     <TimelineSlot key={card.key} dataKey={card.key} at={card.anchorAt}>
@@ -326,7 +371,8 @@ export function HomeContent({
                     </TimelineSlot>
                   ))}
                 </ol>
-              )}
+                </CollapsibleContent>
+              </Collapsible>
             </section>
           );
         })}

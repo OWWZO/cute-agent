@@ -1,20 +1,92 @@
-import { useEffect } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { useEffect, useRef } from "react";
+import { Outlet, useLocation, useNavigationType } from "react-router-dom";
 import "@/styles/hotspot.css";
 import { useHotspotReadingStore } from "./readingStore";
 import { HotspotShellProvider, useHotspotShell } from "./shell/context";
 import { BackToTop, PullToRefresh, Sidebar, TabBar } from "./shell/shell";
 import { SearchOverlay } from "./shell/SearchOverlay";
+import { peekScrollPosition, rememberScrollPosition } from "./interaction";
 
 function ShellFrame() {
   const { localPath } = useHotspotShell();
   const location = useLocation();
+  const navigationType = useNavigationType();
   const font = useHotspotReadingStore((state) => state.font);
   const isArticle = localPath.startsWith("/items/");
+  const entryKey = location.key;
+  const firstEntry = useRef(true);
+
+  // 按历史条目持续记录阅读位置（rAF 合并），返回时按同一条目恢复。
+  useEffect(() => {
+    let frame = 0;
+    const save = () => {
+      frame = 0;
+      rememberScrollPosition(entryKey, window.scrollY);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(save);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      rememberScrollPosition(entryKey, window.scrollY);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [entryKey]);
 
   useEffect(() => {
-    window.scrollTo({ top: 0 });
-  }, [location.pathname]);
+    if (!("scrollRestoration" in window.history)) return;
+    const prev = window.history.scrollRestoration;
+    window.history.scrollRestoration = "manual";
+    return () => {
+      window.history.scrollRestoration = prev;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (firstEntry.current) {
+      // 首次进入不抢浏览器/深链的落点。
+      firstEntry.current = false;
+      return;
+    }
+    const saved = navigationType === "POP" ? peekScrollPosition(entryKey) : null;
+    if (saved === null) {
+      // 主动进入新页面回顶；历史返回才恢复原位。
+      window.scrollTo({ top: 0 });
+      return;
+    }
+    // 数据可能晚到、列表先矮后高：逐帧校正到目标，用户一滚动立即放弃。
+    let frame = 0;
+    let attempts = 0;
+    let cancelled = false;
+    const cancel = () => {
+      cancelled = true;
+    };
+    const step = () => {
+      if (cancelled) return;
+      attempts += 1;
+      if (Math.abs(window.scrollY - saved) > 2) {
+        window.scrollTo({ top: saved });
+      }
+      const reachable =
+        document.documentElement.scrollHeight - window.innerHeight >= saved - 2;
+      if ((reachable && Math.abs(window.scrollY - saved) <= 2) || attempts >= 120) return;
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    window.addEventListener("wheel", cancel, { passive: true, once: true });
+    window.addEventListener("touchstart", cancel, { passive: true, once: true });
+    window.addEventListener("keydown", cancel, { once: true });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+      window.removeEventListener("wheel", cancel);
+      window.removeEventListener("touchstart", cancel);
+      window.removeEventListener("keydown", cancel);
+    };
+    // 只在历史条目变化时决定落点；同页查询参数变化保留当前阅读位置。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entryKey]);
 
   return (
     <div

@@ -14,6 +14,7 @@ import { hotspotPublicApi } from "@/services/hotspot/publicApi";
 import type { StoryDetail as StoryDetailModel, StoryReportView } from "@/services/hotspot/types";
 import { beijingDay } from "../components";
 import { applySeo } from "../seo";
+import { preferredScrollBehavior } from "../interaction";
 import { HotspotShellProvider, useHotspotShell } from "../shell/context";
 import { PhoneBar } from "../shell/shell";
 import { Badge, EmptyState, PillTabs, ReadingLayout, Select, SelectedBadge, buttonClass } from "../shell/ui";
@@ -170,8 +171,7 @@ function useCurrentSection(sections: string[]): [string, (id: string) => void] {
   }, [key]);
   const goSection = useCallback((id: string) => {
     setReading(id);
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.getElementById(id)?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    document.getElementById(id)?.scrollIntoView({ behavior: preferredScrollBehavior(), block: "start" });
   }, []);
   return [reading, goSection];
 }

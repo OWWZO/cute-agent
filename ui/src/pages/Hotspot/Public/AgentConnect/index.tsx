@@ -20,6 +20,7 @@ import {
 } from "../shell/icons";
 import { useShellSafe } from "../Reports/shared";
 import { applySeo } from "../seo";
+import { scrollWindowToTop } from "../interaction";
 import "@/styles/hotspot.css";
 
 /* ---------------- Building blocks (features/agent/parts.tsx + CodeBlock.tsx) ---------------- */
@@ -895,7 +896,7 @@ function AgentPage() {
                 type="button"
                 onClick={() => {
                   select(w.key);
-                  window.scrollTo({ top: 0, behavior: "smooth" });
+                  scrollWindowToTop();
                 }}
                 aria-current={on ? "true" : undefined}
                 className={`flex w-full items-center gap-2.5 rounded-sm px-2 py-2 text-left text-ui-caption transition-colors ${

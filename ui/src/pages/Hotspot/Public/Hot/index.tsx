@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { hotspotPublicApi } from "@/services/hotspot/publicApi";
 import type { HotResponse } from "@/services/hotspot/types";
 import { applySeo } from "../seo";
+import { preferredScrollBehavior } from "../interaction";
 import { useHotspotShell } from "../shell/context";
 import { PhoneBar } from "../shell/shell";
 import { Badge, EmptyState, buttonClass } from "../shell/ui";
@@ -281,8 +282,7 @@ function showMethod() {
   const method = document.getElementById("hot-method") as HTMLDetailsElement | null;
   if (!method) return;
   method.open = true;
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  method.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  method.scrollIntoView({ behavior: preferredScrollBehavior(), block: "start" });
 }
 
 function HotSkeleton() {

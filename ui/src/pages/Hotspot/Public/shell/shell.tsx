@@ -13,6 +13,7 @@ import { SPRING_SOFT, useSpring } from "@/lib/motion";
 import { ROUTES } from "@/router/routes";
 import { ThemeModeSwitch } from "../ReadingControls";
 import { openSearch } from "./SearchOverlay";
+import { scrollWindowToTop } from "../interaction";
 import { useHotspotReadingStore, type HotspotFont, type HotspotTheme } from "../readingStore";
 import { HotspotRingMark, HotspotWordmark, useHotspotShell } from "./context";
 import {
@@ -191,7 +192,8 @@ export function Sidebar() {
         </Link>
         <button
           type="button"
-          onClick={() => openSearch("")}
+          data-hotspot-search-trigger=""
+          onClick={(e) => openSearch("", e.currentTarget)}
           className="mb-4 flex h-9 items-center gap-2 rounded-lg bg-fill-2 px-3 text-ui-caption text-foreground-subtle transition-colors hover:bg-fill hover:text-foreground"
         >
           <IconSearchSmall />
@@ -287,7 +289,7 @@ export function TabBar() {
               onClick={(event) => {
                 if (tab.key === "workspace" || !on || localPath !== tab.to) return;
                 event.preventDefault();
-                if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: "smooth" });
+                if (window.scrollY > 0) scrollWindowToTop();
                 else window.dispatchEvent(new CustomEvent("hotspot:refresh"));
               }}
               className={`relative flex flex-col items-center justify-center gap-0.5 text-ui-xs transition-colors ${
@@ -626,7 +628,7 @@ export function BackToTop() {
     <button
       type="button"
       aria-label={l("回到顶部", "Back to top")}
-      onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+      onClick={scrollWindowToTop}
       className={`fixed bottom-[max(24px,env(safe-area-inset-bottom))] right-[max(24px,env(safe-area-inset-right))] z-30 hidden size-11 items-center justify-center rounded-full border border-line bg-card text-foreground shadow-md transition-[opacity,translate,scale,color] hover:text-foreground active:scale-[0.97] hs-lg:flex ${
         shown
           ? "translate-y-0 opacity-100 duration-(--dur-move)"
@@ -642,38 +644,84 @@ export function BackToTop() {
 
 /** Pull-to-refresh (phones): drag down at the top past the threshold to refresh. */
 export function PullToRefresh() {
+  const { localPath } = useHotspotShell();
   const [pull, setPull] = useState(0);
-  const startY = useRef<number | null>(null);
+  const pullRef = useRef(0);
+  const startRef = useRef<{ x: number; y: number } | null>(null);
+  const frameRef = useRef(0);
+  const routeRef = useRef(localPath);
+  routeRef.current = localPath;
+
   useEffect(() => {
+    const setPullBoth = (value: number) => {
+      pullRef.current = value;
+      if (!frameRef.current) {
+        frameRef.current = requestAnimationFrame(() => {
+          frameRef.current = 0;
+          setPull(pullRef.current);
+        });
+      }
+    };
+    const reset = () => {
+      startRef.current = null;
+      setPullBoth(0);
+    };
     const onStart = (e: TouchEvent) => {
-      startY.current = window.scrollY <= 0 ? e.touches[0].clientY : null;
+      // 仅可刷新列表路由、页面顶部、单指、无顶层弹窗时竞争手势。
+      const refreshable = routeRef.current === "/" || routeRef.current === "/all";
+      const dialogOpen = document.querySelector('[role="dialog"][aria-modal="true"]');
+      if (!refreshable || dialogOpen || e.touches.length !== 1 || window.scrollY > 0) {
+        startRef.current = null;
+        return;
+      }
+      startRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
     };
     const onMove = (e: TouchEvent) => {
-      if (startY.current === null) return;
-      const dy = e.touches[0].clientY - startY.current;
-      if (dy <= 0) { setPull(0); return; }
+      if (!startRef.current) return;
+      if (e.touches.length !== 1) {
+        reset();
+        return;
+      }
+      const dx = e.touches[0].clientX - startRef.current.x;
+      const dy = e.touches[0].clientY - startRef.current.y;
+      // 横滑让给分类横滚，不触发下拉。
+      if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) {
+        reset();
+        return;
+      }
+      if (dy <= 0) {
+        setPullBoth(0);
+        return;
+      }
       const resisted = (dy * 60) / (60 + dy * 0.35);
-      setPull(Math.min(resisted, 78));
+      setPullBoth(Math.min(resisted, 78));
     };
     const onEnd = () => {
-      if (pull > 52) window.dispatchEvent(new CustomEvent("hotspot:refresh"));
-      setPull(0);
-      startY.current = null;
+      if (startRef.current && pullRef.current > 52) {
+        window.dispatchEvent(new CustomEvent("hotspot:refresh"));
+      }
+      reset();
     };
+    // touchcancel（来电/系统手势/多指）只复位，绝不刷新。
+    const onCancel = () => reset();
     window.addEventListener("touchstart", onStart, { passive: true });
     window.addEventListener("touchmove", onMove, { passive: true });
     window.addEventListener("touchend", onEnd);
+    window.addEventListener("touchcancel", onCancel);
     return () => {
+      cancelAnimationFrame(frameRef.current);
       window.removeEventListener("touchstart", onStart);
       window.removeEventListener("touchmove", onMove);
       window.removeEventListener("touchend", onEnd);
+      window.removeEventListener("touchcancel", onCancel);
     };
-  }, [pull]);
+  }, []);
   if (pull <= 0) return null;
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed left-1/2 top-[calc(var(--bar-h)+8px)] z-50 grid size-9 -translate-x-1/2 place-items-center rounded-full border border-line bg-card shadow-md hs-lg:hidden"
+      data-hotspot-pull-indicator=""
+      className="pointer-events-none fixed left-1/2 top-[calc(var(--bar-h)+8px)] z-50 grid size-9 place-items-center rounded-full border border-line bg-card shadow-md hs-lg:hidden"
       style={{ transform: `translate(-50%, ${pull - 36}px) rotate(${pull * 4}deg)`, opacity: Math.min(pull / 40, 1) }}
     >
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className="text-action">

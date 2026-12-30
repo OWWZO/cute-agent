@@ -2,6 +2,7 @@
 // gate and land on the paper. Adapted from AIHOT features/about (MIT),
 // reduced to one canvas + HTML stage labels and rotating latest picks.
 import { useEffect, useRef, useState } from "react";
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useShellSafe } from "../Reports/shared";
 
 const STAGES = [
@@ -24,19 +25,47 @@ export default function SignalRiver({
   const stageRef = useRef<number | null>(null);
   stageRef.current = stage;
   const [pickIndex, setPickIndex] = useState(0);
+  const figureRef = useRef<HTMLElement>(null);
+  const reduced = usePrefersReducedMotion();
+  const [inView, setInView] = useState(true);
+  const [pageVisible, setPageVisible] = useState(
+    () => typeof document === "undefined" || !document.hidden
+  );
+  const drawRef = useRef<((now: number) => void) | null>(null);
+  const active = inView && pageVisible;
 
   useEffect(() => {
-    if (latest.length < 2) return;
+    const figure = figureRef.current;
+    if (!figure || typeof IntersectionObserver !== "function") return;
+    const observer = new IntersectionObserver(
+      (entries) => setInView(entries[0]?.isIntersecting ?? true),
+      { rootMargin: "64px" }
+    );
+    observer.observe(figure);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const onVisibilityChange = () => setPageVisible(!document.hidden);
+    onVisibilityChange();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () =>
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, []);
+
+  // 轮播收口（计划 P2）：reduced 固定可读内容；离屏/后台停轮播，
+  // 回来重新计时、不追播。
+  useEffect(() => {
+    if (latest.length < 2 || reduced || !active) return;
     const timer = setInterval(() => setPickIndex((i) => (i + 1) % latest.length), 2800);
     return () => clearInterval(timer);
-  }, [latest.length]);
+  }, [latest.length, reduced, active]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let raf = 0;
     let width = 0;
     let height = 0;
@@ -50,14 +79,30 @@ export default function SignalRiver({
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
+    let accent = "";
+    let faint = "";
+    let line = "";
+    const refreshColors = () => {
+      const styles = getComputedStyle(canvas);
+      accent = styles.getPropertyValue("--apple-accent").trim();
+      faint = styles.getPropertyValue("--apple-label-3").trim();
+      line = styles.getPropertyValue("--apple-separator-strong").trim();
+    };
+    refreshColors();
     resize();
-    const observer = new ResizeObserver(resize);
+    const observer = new ResizeObserver(() => {
+      resize();
+      if (reduced) drawRef.current?.(0);
+    });
     observer.observe(canvas);
-
-    const styles = getComputedStyle(canvas);
-    const accent = styles.getPropertyValue("--apple-accent").trim();
-    const faint = styles.getPropertyValue("--apple-label-3").trim();
-    const line = styles.getPropertyValue("--apple-separator-strong").trim();
+    const themeObserver = new MutationObserver(() => {
+      refreshColors();
+      if (reduced) drawRef.current?.(0);
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class", "style", "data-theme", "data-openui-theme"],
+    });
 
     const lanes = 13;
     const draw = (now: number) => {
@@ -151,13 +196,21 @@ export default function SignalRiver({
       ctx.globalAlpha = 1;
     };
 
+    drawRef.current = draw;
+    const cleanup = () => {
+      drawRef.current = null;
+      observer.disconnect();
+      themeObserver.disconnect();
+    };
     if (reduced) {
+      // reduced 固定静态图：只在尺寸/主题/stage 变化时重画，不轮询。
       draw(0);
-      const timer = setInterval(() => draw(0), 600);
-      return () => {
-        clearInterval(timer);
-        observer.disconnect();
-      };
+      return cleanup;
+    }
+    if (!active) {
+      // 离屏/后台停帧调度，回来由 effect 重跑恢复、不追播。
+      draw(0);
+      return cleanup;
     }
     const loop = (now: number) => {
       draw(now);
@@ -166,14 +219,19 @@ export default function SignalRiver({
     raf = requestAnimationFrame(loop);
     return () => {
       cancelAnimationFrame(raf);
-      observer.disconnect();
+      cleanup();
     };
-  }, []);
+  }, [reduced, active]);
+
+  // reduced 下 stage 高亮变化才重画静态图。
+  useEffect(() => {
+    if (reduced) drawRef.current?.(0);
+  }, [reduced, stage]);
 
   const pick = latest[pickIndex % Math.max(latest.length, 1)];
 
   return (
-    <figure className="hs-card overflow-hidden">
+    <figure ref={figureRef} className="hs-card overflow-hidden">
       <div className="relative h-[240px] hs-sm:h-[280px]">
         <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />
         {sourceNames.length > 0 && (

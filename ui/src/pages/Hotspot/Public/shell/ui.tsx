@@ -9,9 +9,10 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
-import { AnimatePresence, motion, useDragControls, useSpring as useSpringValue, useTransform } from "motion/react";
+import { AnimatePresence, motion, useDragControls, useMotionValue, useTransform } from "motion/react";
 import { DURATION_QUICK, SPRING_GENTLE, SPRING_SOFT, useSpring } from "@/lib/motion";
 import { useHotspotShell } from "./context";
+import { preferredScrollBehavior, sheetDragElastic } from "../interaction";
 import { IconCheck, IconChevronDown, IconChevronRight, IconClose } from "./icons";
 
 /* ---------------- Page layouts (components/ui/Page.tsx) ---------------- */
@@ -279,7 +280,7 @@ export function PillTabs({
     const left = at - edge;
     const right = at + tab.offsetWidth + edge - box.clientWidth;
     const to = box.scrollLeft > left ? left : box.scrollLeft < right ? right : null;
-    if (to !== null) box.scrollTo({ left: to, behavior: opened ? "auto" : "smooth" });
+    if (to !== null) box.scrollTo({ left: to, behavior: opened ? "auto" : preferredScrollBehavior() });
   }, [active]);
   const { pathname, search } = useLocation();
   const here = `${pathname}${search}`;
@@ -537,7 +538,8 @@ function SheetPanel({
 }) {
   const spring = useSpring(SPRING_GENTLE);
   const controls = useDragControls();
-  const y = useSpringValue(0, SPRING_GENTLE);
+  // 跟手：y 是原始位移值，不经弹簧滞后；松手才由 animate/退场收尾。
+  const y = useMotionValue(0);
   const backdropOpacity = useTransform(y, [0, 500], [1, 0.2]);
 
   return (
@@ -563,7 +565,7 @@ function SheetPanel({
         dragListener={false}
         dragControls={controls}
         dragConstraints={{ top: 0, bottom: 0 }}
-        dragElastic={{ top: 0, bottom: 0.6 }}
+        dragElastic={sheetDragElastic}
         onDragEnd={(_, info) => {
           if (info.offset.y > 110 || info.velocity.y > 650) onClose();
         }}
@@ -571,11 +573,11 @@ function SheetPanel({
         initial={centered ? { opacity: 0, scale: 0.95, x: "-50%", y: "-48%" } : { y: "100%" }}
         animate={centered ? { opacity: 1, scale: 1, x: "-50%", y: "-50%" } : { y: 0 }}
         exit={centered ? { opacity: 0, scale: 0.96, x: "-50%", y: "-48%" } : { y: "100%" }}
-        transition={centered ? spring : { ...spring, damping: 30, stiffness: 340 }}
+        transition={spring}
         className={`absolute inset-x-0 bottom-0 max-h-[88dvh] overflow-y-auto rounded-t-2xl bg-card pb-[max(16px,env(safe-area-inset-bottom))] shadow-elevated ${
           centered
             ? "left-1/2 top-1/2 bottom-auto w-[min(480px,calc(100vw-32px))]"
-            : "hs-sm:left-1/2 hs-sm:right-auto hs-sm:w-[min(560px,calc(100vw-32px))] hs-sm:-translate-x-1/2"
+            : "hs-sm:left-[max(16px,calc(50%-280px))] hs-sm:right-auto hs-sm:w-[min(560px,calc(100vw-32px))]"
         }`}
       >
         <div
@@ -616,22 +618,32 @@ export function Sheet({
   children: ReactNode;
   centered?: boolean;
 }) {
+  const lockedOverflow = useRef<string | null>(null);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    if (lockedOverflow.current === null) {
+      lockedOverflow.current = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+    }
     return () => {
       document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
+      // body 锁等退场完成再释放，快速重开不闪解锁。
     };
   }, [open, onClose]);
 
   const tree = (
-    <AnimatePresence>
+    <AnimatePresence
+      onExitComplete={() => {
+        if (!open && lockedOverflow.current !== null) {
+          document.body.style.overflow = lockedOverflow.current;
+          lockedOverflow.current = null;
+        }
+      }}
+    >
       {open && <SheetPanel onClose={onClose} title={title} centered={centered}>{children}</SheetPanel>}
     </AnimatePresence>
   );

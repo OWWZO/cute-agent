@@ -113,7 +113,7 @@ export function FeedBar({
       actions={
         <>
           <FilterButton base={base} category={category} channel={channel} />
-          <BarButton label={l("搜索", "Search")} onClick={() => openSearch("")}>
+          <BarButton label={l("搜索", "Search")} data-hotspot-search-trigger="" onClick={(e) => openSearch("", e.currentTarget)}>
             <IconSearch size={21} />
           </BarButton>
         </>
@@ -302,7 +302,8 @@ export function SearchField({
     <div className="w-full shrink-0 hs-lg:w-64">
       <button
         type="button"
-        onClick={() => openSearch(value || defaultValue)}
+        data-hotspot-search-trigger=""
+        onClick={(e) => openSearch(value || defaultValue, e.currentTarget)}
         className="hidden h-9 w-full items-center gap-2 rounded-full bg-card px-3.5 text-ui-caption text-foreground-subtle shadow-xs transition-colors hover:bg-fill-2 hs-lg:flex"
       >
         <IconSearch size={15} />

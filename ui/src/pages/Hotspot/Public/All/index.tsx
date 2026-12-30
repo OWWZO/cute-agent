@@ -1,5 +1,5 @@
 // 全部动态, adapted from AIHOT routes/all.tsx + features/feed/DayList.tsx (MIT).
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ROUTES } from "@/router/routes";
 import { hotspotPublicApi, PublicApiError } from "@/services/hotspot/publicApi";
@@ -29,14 +29,17 @@ import {
 import { openSearch } from "../shell/SearchOverlay";
 import { PhoneBar } from "../shell/shell";
 import { EmptyState, PillTabs } from "../shell/ui";
+import { RequestGate } from "../interaction";
 
 export default function All() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { l, to } = useHotspotShell();
   const [data, setData] = useState<PoolResponse | null>(null);
+  const [dataKey, setDataKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const gateRef = useRef(new RequestGate());
 
   const channel = searchParams.get("channel") ?? "all";
   const category = searchParams.get("category");
@@ -50,8 +53,11 @@ export default function All() {
   const toggleFavorite = useHotspotReadingStore((state) => state.toggleFavorite);
   const markRead = useHotspotReadingStore((state) => state.markRead);
 
+  const queryKey = `${channel}|${category ?? ""}|${tag ?? ""}|${q}|${tab}|${page}`;
   const load = useCallback(
-    async (signal?: AbortSignal, refresh = false) => {
+    async (refresh = false) => {
+      // 新查询使旧首屏/刷新失效：旧完成回调（含 finally）无权改当前状态。
+      const ticket = gateRef.current.begin();
       setLoading(true);
       setError(null);
       try {
@@ -64,22 +70,24 @@ export default function All() {
             tab,
             page,
           },
-          signal,
+          ticket.signal,
           { refresh }
         );
+        if (!gateRef.current.isCurrent(ticket)) return;
         setData(payload);
+        setDataKey(queryKey);
       } catch (err) {
-        if (signal?.aborted) return;
+        if (!gateRef.current.isCurrent(ticket)) return;
         if (q && err instanceof PublicApiError && err.status === 503) {
           navigate(`${to("/all/search-busy")}?${searchParams.toString()}`, { replace: true });
           return;
         }
         setError(err instanceof Error ? err.message : "加载失败，请稍后再试");
       } finally {
-        if (!signal?.aborted) setLoading(false);
+        if (gateRef.current.finish(ticket)) setLoading(false);
       }
     },
-    [category, channel, navigate, page, q, searchParams, tab, tag, to]
+    [category, channel, navigate, page, q, queryKey, searchParams, tab, tag, to]
   );
 
   useEffect(() => {
@@ -89,12 +97,11 @@ export default function All() {
       path: ROUTES.HOTSPOT_ALL,
     });
     if (q) addRecentSearch(q);
-    const controller = new AbortController();
-    void load(controller.signal);
-    const onRefresh = () => void load(undefined, true);
+    void load();
+    const onRefresh = () => void load(true);
     window.addEventListener("hotspot:refresh", onRefresh);
     return () => {
-      controller.abort();
+      gateRef.current.invalidate();
       window.removeEventListener("hotspot:refresh", onRefresh);
     };
   }, [addRecentSearch, load, q]);
@@ -113,6 +120,7 @@ export default function All() {
     params.delete("page");
     return `${to("/all")}?${params.toString()}`;
   };
+  const sameData = data !== null && dataKey === queryKey ? data : null;
   const filtered = channel !== "all" || !!category || !!tag;
   const clearFilters = (() => {
     const params = new URLSearchParams(searchParams);
@@ -137,7 +145,7 @@ export default function All() {
           center={
             <button
               type="button"
-              onClick={() => openSearch(q)}
+              onClick={(e) => openSearch(q, e.currentTarget)}
               className="flex h-11 min-w-0 max-w-full items-center gap-2 rounded-full bg-fill-2 px-3.5 text-ui-lg text-foreground border border-line/60"
             >
               <IconSearch size={16} className="shrink-0 text-foreground-subtle" />
@@ -169,7 +177,7 @@ export default function All() {
         />
       </div>
 
-      {q && data && (
+      {q && sameData && (
         <div className="mb-3 mt-1 flex flex-wrap items-center justify-between gap-2 hs-lg:mt-0">
           <PillTabs
             size="xs"
@@ -187,19 +195,33 @@ export default function All() {
           />
           <span className="text-ui-caption text-foreground-subtle">
             {l(
-              `找到 ${data.total >= 2000 ? "2000+" : data.total} 条 · 更新于 ${beijingTime(data.freshness)}`,
-              `${data.total} results · updated ${beijingTime(data.freshness)} GMT+8`
+              `找到 ${sameData.total >= 2000 ? "2000+" : sameData.total} 条 · 更新于 ${beijingTime(sameData.freshness)}`,
+              `${sameData.total} results · updated ${beijingTime(sameData.freshness)} GMT+8`
             )}
           </span>
         </div>
       )}
 
-      {loading && !data ? <PublicLoading /> : null}
-      {error ? <PublicError message={error} onRetry={() => void load()} /> : null}
+      {loading && !sameData ? <PublicLoading /> : null}
+      {error && !sameData ? <PublicError message={error} onRetry={() => void load()} /> : null}
+      {sameData ? (
+        <p role="status" aria-live="polite" className="mb-1 flex h-5 items-center gap-3 text-ui-sm text-foreground-subtle">
+          {error ? (
+            <>
+              <span>{l("刷新失败，仍显示上次内容", "Refresh failed, showing previous content")}</span>
+              <button type="button" onClick={() => void load(true)} className="hs-press font-normal text-action hover:underline">
+                {l("重试", "Retry")}
+              </button>
+            </>
+          ) : loading ? (
+            l("正在更新…", "Updating…")
+          ) : null}
+        </p>
+      ) : null}
 
-      {!error && data ? (
-        <div className={loading ? "opacity-55 transition-opacity" : "transition-opacity"}>
-          {data.items.length === 0 ? (
+      {sameData ? (
+        <div aria-busy={loading || undefined}>
+          {sameData.items.length === 0 ? (
             <div className="mt-2 hs-lg:hs-card">
               <EmptyState
                 title={l("没有找到相关内容", "Nothing found")}
@@ -233,7 +255,7 @@ export default function All() {
             </div>
           ) : (
             <PoolResults
-              data={data}
+              data={sameData}
               readIds={new Set(read.map((entry) => entry.id))}
               favoriteIds={new Set(favorites.map((entry) => entry.id))}
               onToggleFavorite={(item) =>
@@ -242,8 +264,8 @@ export default function All() {
               onOpen={(item) => markRead(item.id)}
             />
           )}
-          <Pagination page={data.page} pageCount={data.pageCount} href={pageHref} />
-          {data.page >= 50 && (
+          <Pagination page={sameData.page} pageCount={sameData.pageCount} href={pageHref} />
+          {sameData.page >= 50 && (
             <p className="mt-4 text-center text-ui-caption text-foreground-subtle">
               {l("最多提供 50 页，更早的内容请使用搜索或主题页。", "Only the first 50 pages are shown. For older news, use Search or Topics.")}
             </p>
