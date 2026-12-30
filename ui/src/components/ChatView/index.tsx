@@ -2683,7 +2683,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
       ) : null}
       {/* HITL 与 composer 互换：高度过渡底边锚定 + 交叉淡入。
           审批时 composer 立刻卸载不许发消息，旧 composer 不留
-          快照（keepExiting 拒绝），只过渡高度并淡入 HITL。 */}
+          快照（keepExiting 拒绝），只过渡高度并淡入 HITL。
+          不再叠加 cute-approval-enter 升起（动效计划 5.3）。 */}
       <HeightTransition
         contentKey={
           hitlDockSlot === "composer"
@@ -2731,15 +2732,15 @@ const ChatView: CuteType.FC<Props> = (props) => {
         </div>
       ) : null}
       {hitlDockSlot === "desktop" && pendingDesktopModel ? (
-        <div className="cute-approval-enter mb-1" data-testid="hitl-dock-desktop">
+        <div className="mb-1" data-testid="hitl-dock-desktop">
           <DesktopControlCard model={pendingDesktopModel} />
         </div>
       ) : hitlDockSlot === "ask" && pendingAskModel ? (
-        <div className="cute-approval-enter mb-1" data-testid="hitl-dock-ask">
+        <div className="mb-1" data-testid="hitl-dock-ask">
           <AskUserQuestionCard model={pendingAskModel} />
         </div>
       ) : hitlDockSlot === "approval" ? (
-        <div className="cute-approval-enter mb-1" data-testid="hitl-dock-approval">
+        <div className="mb-1" data-testid="hitl-dock-approval">
           <PlanComposerBar
             approval={effectiveApprovalModel}
             structuredPlan={plan}

@@ -5,6 +5,7 @@ import type { GroupImperativeHandle } from "react-resizable-panels";
 
 import ChatWorkspaceLayout, {
   sheetDragDisplacement,
+  sheetPresentedDisplacement,
   sheetDragVelocity,
   sheetReboundDurationMs,
 } from "./ChatWorkspaceLayout";
@@ -100,5 +101,27 @@ describe("移动 sheet 拖拽（动效批6）", () => {
     expect(sheetReboundDurationMs(80)).toBe(216);
     expect(sheetReboundDurationMs(-80)).toBe(216);
     expect(sheetReboundDurationMs(400)).toBe(320);
+  });
+});
+
+describe("移动 sheet 回弹中接管（动效计划 6.4）", () => {
+  it("从当前呈现 transform 读位移：matrix/matrix3d 取 ty，无变换为 0", () => {
+    expect(sheetPresentedDisplacement("none")).toBe(0);
+    expect(sheetPresentedDisplacement("")).toBe(0);
+    expect(sheetPresentedDisplacement("matrix(1, 0, 0, 1, 0, 42.5)")).toBe(42.5);
+    expect(
+      sheetPresentedDisplacement(
+        "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -18, 0, 1)"
+      )
+    ).toBe(-18);
+    expect(sheetPresentedDisplacement("translateY(10px)")).toBe(0);
+  });
+
+  it("接管后以当前位移为基准续拖，不跳回 0", () => {
+    const base = sheetPresentedDisplacement("matrix(1, 0, 0, 1, 0, 30)");
+    expect(sheetDragDisplacement(base + 10)).toBe(40);
+    // 往回推过原点后才进入上拖橡皮筋。
+    expect(sheetDragDisplacement(base - 30)).toBe(0);
+    expect(sheetDragDisplacement(base - 78)).toBe(-24);
   });
 });

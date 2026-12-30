@@ -279,6 +279,9 @@ describe("ConversationSidebar 收缩/展开双层", () => {
     expect(html).toContain('data-sidebar-layer="rail"');
     expect(html).toContain("w-[var(--apple-sidebar-width)]");
     expect(html).toContain("duration-[var(--duration-sidebar)]");
+    // Tailwind translate-x 走 translate 属性，过渡清单必须包含它，
+    // 否则双层偏移瞬跳、只有 opacity 在动（动效计划 6.2）。
+    expect(html).toContain("transition-[opacity,transform,translate]");
     expect(html).toContain("ease-[var(--ease-sidebar)]");
     expect(html).toContain('aria-hidden="true"');
   });

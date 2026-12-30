@@ -611,6 +611,8 @@ describe("ChatView layout", () => {
     expect(html).toContain("在工作区查看");
     expect(html).toContain("我已完成");
     expect(html.match(/data-testid="desktop-control-card"/g)).toHaveLength(1);
+    // 审批交接只保留 HeightTransition 高度+淡入，不叠加升起动画（动效计划 5.3）。
+    expect(html).not.toContain("cute-approval-enter");
     expect(html).toContain('data-testid="desktop-control-tool-row"');
     // 桌面预览不再由 ChatView 以绝对定位 iframe 覆盖 ActionView；
     // 真正的预览由 ActionView 的 desktop tab 承载。

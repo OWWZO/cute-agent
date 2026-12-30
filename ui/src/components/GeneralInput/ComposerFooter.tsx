@@ -125,9 +125,10 @@ export default function ComposerFooter({
     showBtn,
     collaborationMode,
   });
-  // 发送↔停止同槽：busy 且不能注入时停止键接管发送槽，槽宽 FLIP
-  // 过渡（32↔80），两键交叉淡入；busy 且可注入时两键并排（116）。
-  // 退出中的键保留挂载播完淡出再卸载，不瞬灭、右组不跳。
+  // 发送↔停止同槽：busy 且不能注入时停止键接管发送槽，槽宽直达
+  // 终值（32↔80，CSS 不逐帧过渡防工具条反复换行），两键交叉淡入；
+  // busy 且可注入时两键并排（116）。退出中的键保留挂载播完淡出再
+  // 卸载且立即禁用/离开 Tab 顺序，不瞬灭。
   const showStop = busy && Boolean(onStop);
   const showSend = !busy || hasInject;
   const stopPresence = useDelayedUnmount(
@@ -202,7 +203,7 @@ export default function ComposerFooter({
           <span className="relative block size-2.5 shrink-0" aria-hidden="true">
             <span
               className={cn(
-                "absolute inset-0 rounded-xs bg-current transition-[opacity,transform] duration-[var(--duration-fast)] ease-out motion-reduce:transition-none",
+                "absolute inset-0 rounded-xs bg-current transition-[opacity,scale] duration-[var(--duration-fast)] ease-out motion-reduce:transition-none",
                 stopping ? "scale-[0.8] opacity-0" : "scale-100 opacity-100"
               )}
             />

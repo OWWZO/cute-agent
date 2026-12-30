@@ -146,22 +146,12 @@ function WelcomeView(props: {
       layoutScroll
       className="h-full w-full overflow-y-auto px-6 md:px-12 lg:px-16"
     >
-      <div
-        className={cn(
-          // 底部安全区：内容不贴视口底边，带 home indicator 的设备再叠 inset。
-          "mx-auto flex min-h-full w-full max-w-[var(--container-content)] flex-col items-center pt-8 pb-[calc(2rem+env(safe-area-inset-bottom))] lg:pt-10 lg:pb-[calc(2.5rem+env(safe-area-inset-bottom))]",
-          hasFeaturedCards ? "justify-start" : "justify-center"
-        )}
-      >
-        <div
-          className={cn(
-            "flex w-full flex-col items-center",
-            // 欢迎态主视觉整体下移，避免标题和输入区过于贴近顶部。
-            // 无精品卡时整组 justify-center 居中，顶部只留小垫高，
-            // 光学中心略高于几何中心；有精品卡时顶部留白收一档。
-            hasFeaturedCards ? "pt-6 md:pt-8 lg:pt-10" : "pt-4 md:pt-6 lg:pt-8"
-          )}
-        >
+      <div className="mx-auto flex min-h-full w-full max-w-[var(--container-content)] flex-col items-center justify-start pt-8 pb-[calc(2rem+env(safe-area-inset-bottom))] lg:pt-10 lg:pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
+        {/* 确定首屏构图（动效计划 4.1）：标题/推荐/输入框位置不随精品
+            数据到达而变，精品区只在输入框下方追加；未知态与有数据态
+            共用同一上方布局，已聚焦/已输入时绝不被晚到数据推走。
+            底部安全区：内容不贴视口底边，带 home indicator 的设备再叠 inset。 */}
+        <div className="flex w-full flex-col items-center pt-6 md:pt-8 lg:pt-10">
           <div className="mb-6 text-center lg:mb-8">
             {/* 品牌球 44px 与标题成组（P2）：欢迎页无运行状态，空闲呼吸
                 微光 + hover 微放大传「活着」；reduced 时静态（chat-shell.css）。 */}
@@ -198,11 +188,14 @@ function WelcomeView(props: {
                 : "mb-0 max-h-0 pointer-events-none"
             )}
           >
+            {/* 分类横滚（动效计划 4.2）：容器不 justify-center——超宽时
+                居中会把首项挤到负方向不可达；胶囊组 mx-auto 在够宽时
+                居中、超宽时 auto margin 归零从起始边对齐横滑。 */}
             <div
-              className="mb-4 flex w-full min-w-0 justify-center overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="mb-4 flex w-full min-w-0 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               aria-label="推荐任务分类"
             >
-              <div className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-fill-2 p-1">
+              <div className="mx-auto inline-flex shrink-0 items-center gap-0.5 rounded-full bg-fill-2 p-1">
                 {categories.map((category) => {
                   const active = category === activeCategory;
                   return (

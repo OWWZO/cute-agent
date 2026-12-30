@@ -418,10 +418,11 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
     textareaHeightAnimRef.current = null;
     textarea.style.height = "auto";
     const cap = Math.max(54, Math.floor(window.innerHeight * 0.25));
-    const nextHeight = Math.min(textarea.scrollHeight, cap);
+    // scrollHeight 只读一次：写完 height 再读会多一次强制布局。
+    const contentHeight = textarea.scrollHeight;
+    const nextHeight = Math.min(contentHeight, cap);
     textarea.style.height = `${nextHeight}px`;
-    textarea.style.overflowY =
-      textarea.scrollHeight > cap ? "auto" : "hidden";
+    textarea.style.overflowY = contentHeight > cap ? "auto" : "hidden";
     const isFirstAdjust = !textareaAdjustedRef.current;
     textareaAdjustedRef.current = true;
     if (

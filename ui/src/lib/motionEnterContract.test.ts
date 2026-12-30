@@ -102,7 +102,7 @@ describe("浮层进场契约（动效批1）", () => {
     const sidebar = read("../pages/Home/ConversationSidebar.tsx");
     expect(sidebar).toContain("transition-[opacity,translate,transform,color]");
     expect(sidebar).toContain("transition-[opacity,translate,transform]");
-    expect(sidebar).not.toContain("transition-[opacity,transform");
+    expect(sidebar).toContain("transition-[opacity,transform,translate]");
   });
 
   it("Select animate-none 只挂 open 态，退出 animate-out 不被杀", () => {

@@ -80,3 +80,34 @@ describe("composer focus ring", () => {
     expect(layoutCss).toContain("caret-color: var(--apple-accent)");
   });
 });
+
+describe("composer 动效去重（动效计划 4.3/4.4）", () => {
+  it("textarea 无重复 CSS height 过渡，高度只由 JS 测量/WAAPI 驱动", () => {
+    expect(layoutCss).not.toMatch(
+      /textarea\.cute-composer-textarea \{\s*transition: height/
+    );
+  });
+
+  it("发送/停止槽宽直达终值不逐帧过渡，按钮只动透明度与位移", () => {
+    const slotStart = layoutCss.indexOf(".cute-composer-primary-slot {");
+    expect(slotStart).toBeGreaterThan(-1);
+    const slotBlock = layoutCss.slice(
+      slotStart,
+      layoutCss.indexOf("}", slotStart)
+    );
+    expect(slotBlock).not.toContain("transition: width");
+    // 槽宽终值不变：桌面 32/80/116，手机 36/84/124。
+    expect(layoutCss).toContain(
+      '.cute-composer-primary-slot[data-mode="stop"] { width: 80px; }'
+    );
+    expect(layoutCss).toContain(
+      '.cute-composer-primary-slot[data-mode="both"] { width: 116px; }'
+    );
+    expect(layoutCss).toContain(
+      '.cute-composer-primary-slot[data-mode="stop"] { width: 84px; }'
+    );
+    expect(layoutCss).toContain(
+      '.cute-composer-primary-slot[data-mode="both"] { width: 124px; }'
+    );
+  });
+});

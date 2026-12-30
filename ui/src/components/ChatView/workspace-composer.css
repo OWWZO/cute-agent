@@ -775,14 +775,21 @@
     transform var(--duration-press) var(--ease-out);
 }
 
-/* 发送↔停止同槽：槽宽 FLIP 过渡（send 32 / stop 80 / both 116），
-   两键绝对定位右对齐交叉淡入，右组其余成员只随槽宽平滑让位。 */
+/* 发送↔停止同槽（send 32 / stop 80 / both 116）：槽宽直达终值、
+   不逐帧过渡——width 过渡每帧挤压左侧工具条，临界宽度下反复换行
+   （动效计划 4.4）。只有可见按钮动位置与透明度：两键绝对定位
+   右对齐交叉淡入，进场键 @starting-style 淡入。 */
 .cute-composer-primary-slot {
   position: relative;
   flex: none;
   width: 32px;
   height: 32px;
-  transition: width var(--duration-dropdown) var(--ease-spring);
+}
+@starting-style {
+  .cute-composer-slot-item {
+    opacity: 0;
+    transform: scale(0.92);
+  }
 }
 .cute-composer-primary-slot[data-mode="stop"] { width: 80px; }
 .cute-composer-primary-slot[data-mode="both"] { width: 116px; }
@@ -836,7 +843,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cute-composer-primary-slot,
   .cute-presence-x {
     transition: opacity var(--duration-reduced) ease;
   }
@@ -907,11 +913,10 @@
 }
 }
 
-/* P1 Prompt 发送交互：高度平滑、发送图标 morph、按压回弹。
-   按钮全展开不收拢（王定版）不变。 */
-.cute-input-flat textarea.cute-composer-textarea {
-  transition: height var(--duration-feedback) var(--ease-out);
-}
+/* P1 Prompt 发送交互：发送图标 morph、按压回弹。
+   按钮全展开不收拢（王定版）不变。textarea 高度不写 CSS 过渡：
+   高度由 GeneralInput 测量后直写、大跳变才播 WAAPI（动效计划
+   4.3），CSS height 过渡会把跟手的小变化也接管成滞后动画。 */
 .cute-send-icon-in { animation: cute-send-icon-in var(--duration-feedback) var(--ease-spring); }
 @keyframes cute-send-icon-in {
   from { opacity: 0; transform: translateY(4px) scale(.8); }
@@ -921,7 +926,6 @@
 .cute-input-flat .cute-composer-tool:active:not(:disabled),
 .cute-input-flat .cute-composer-icon-button:active:not(:disabled) { transform: scale(.96); }
 @media (prefers-reduced-motion: reduce) {
-  .cute-input-flat textarea.cute-composer-textarea { transition: none; }
   .cute-send-icon-in { animation: none; }
 }
 

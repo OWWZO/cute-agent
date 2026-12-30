@@ -2399,7 +2399,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
       // 折叠手感对齐参考 SidebarNav：280ms
       // cubic-bezier(0.16,1,0.3,1)，文案层淡出并偏移 8px，
       // 图标层反向滑入，图标对齐不跳。
-      "absolute inset-y-0 left-0 transition-[opacity,transform] duration-[var(--duration-sidebar)] ease-[var(--ease-sidebar)] motion-reduce:transition-none",
+      "absolute inset-y-0 left-0 transition-[opacity,transform,translate] duration-[var(--duration-sidebar)] ease-[var(--ease-sidebar)] motion-reduce:transition-none",
       active
         ? "translate-x-0 opacity-100"
         : cn("pointer-events-none opacity-0", inactiveOffset)

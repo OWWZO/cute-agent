@@ -171,12 +171,28 @@ export default function ContextMeter({
       : usage;
   const [hot, setHot] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
+  const { reduce } = useMotionConfig();
   const [morphing, setMorphing] = useState(false);
   // 打开首帧分段等分作 morph 起点，下一帧落到真实占比，
   // 820ms 形变才真的播出来；之后小步更新不再重播。
   const [morphSeed, setMorphSeed] = useState(false);
   const morphTimerRef = useRef<number | null>(null);
+  const morphFrameRef = useRef<number | null>(null);
+  const cancelMorph = useCallback(() => {
+    if (morphTimerRef.current !== null) {
+      window.clearTimeout(morphTimerRef.current);
+      morphTimerRef.current = null;
+    }
+    if (morphFrameRef.current !== null) {
+      cancelAnimationFrame(morphFrameRef.current);
+      morphFrameRef.current = null;
+    }
+    setMorphing(false);
+    setMorphSeed(false);
+  }, []);
   const startMorph = useCallback(() => {
+    // reduce 直接显示真值：不开 morph 窗口、不设定时器（动效计划 4.4）。
+    if (reduce) return;
     setMorphing(true);
     if (morphTimerRef.current !== null) {
       window.clearTimeout(morphTimerRef.current);
@@ -185,15 +201,17 @@ export default function ContextMeter({
       morphTimerRef.current = null;
       setMorphing(false);
     }, CONTEXT_MORPH_MS);
-  }, []);
-  useEffect(
-    () => () => {
-      if (morphTimerRef.current !== null) {
-        window.clearTimeout(morphTimerRef.current);
-      }
-    },
-    []
-  );
+  }, [reduce]);
+  useEffect(() => cancelMorph, [cancelMorph]);
+  // 跨会话不从上一份占比插值：切会话即清 morph/等分起帧与定时器，
+  // 占比快照在下方 effect 按 sessionId 重置。
+  const morphSessionRef = useRef(sessionId);
+  useEffect(() => {
+    if (morphSessionRef.current !== sessionId) {
+      morphSessionRef.current = sessionId;
+      cancelMorph();
+    }
+  }, [sessionId, cancelMorph]);
 
   const { max, used, kinds, barKinds, roomTokens } = resolveContextMeterModel(
     effectiveUsage,
@@ -251,16 +269,22 @@ export default function ContextMeter({
     max > 0 ? kind.tokens / max : 0
   );
   const previousSharesRef = useRef(segmentShares);
+  const sharesSessionRef = useRef(sessionId);
   const sharesKey = segmentShares.join(",");
   useEffect(() => {
     const previous = previousSharesRef.current;
     previousSharesRef.current = segmentShares;
+    if (sharesSessionRef.current !== sessionId) {
+      // 跨会话首帧只重置快照，不拿上一会话占比当插值起点。
+      sharesSessionRef.current = sessionId;
+      return;
+    }
     if (panelOpen && hasSignificantShareChange(previous, segmentShares)) {
       startMorph();
     }
     // segmentShares 每次渲染都是新数组，用 sharesKey 做值比较触发。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sharesKey, panelOpen, startMorph]);
+  }, [sharesKey, panelOpen, startMorph, sessionId]);
   const ringCircumference = 2 * Math.PI * 7;
 
   return (
@@ -269,10 +293,19 @@ export default function ContextMeter({
         open={panelOpen}
         onOpenChange={(next) => {
           setPanelOpen(next);
-          if (next) {
+          if (next && !reduce) {
+            // 快速关开先取消旧 rAF，旧帧不得清掉新一轮等分起帧。
+            if (morphFrameRef.current !== null) {
+              cancelAnimationFrame(morphFrameRef.current);
+            }
             setMorphSeed(true);
             startMorph();
-            requestAnimationFrame(() => setMorphSeed(false));
+            morphFrameRef.current = requestAnimationFrame(() => {
+              morphFrameRef.current = null;
+              setMorphSeed(false);
+            });
+          } else if (!next) {
+            cancelMorph();
           }
         }}
       >
@@ -312,10 +345,14 @@ export default function ContextMeter({
                     strokeDasharray={ringCircumference}
                     strokeDashoffset={ringCircumference * (1 - usedRatio)}
                     transform="rotate(-90 9 9)"
-                    style={{
-                      transition:
-                        "stroke-dashoffset var(--duration-base) var(--ease-out)",
-                    }}
+                    style={
+                      reduce
+                        ? undefined
+                        : {
+                            transition:
+                              "stroke-dashoffset var(--duration-base) var(--ease-out)",
+                          }
+                    }
                   />
                 </svg>
                 {/* 角标（问题 4）：tabular-nums 瞬换数值，不逐字翻滚、

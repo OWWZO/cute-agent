@@ -12,6 +12,7 @@ const toastMock = vi.hoisted(() => ({
 }));
 // 面板默认不渲染（角标静态断言）；交互用例打开后再挂载。
 const panelState = vi.hoisted(() => ({ open: false }));
+const reduceState = vi.hoisted(() => ({ value: false }));
 
 vi.mock("@/services/agentConversation", () => ({
   conversationHistoryApi: { compactContext: compactContextMock },
@@ -35,7 +36,7 @@ vi.mock("motion/react", async () => {
       span: (props: Record<string, unknown>) =>
         React.createElement("span", strip(props)),
     },
-    useReducedMotion: () => false,
+    useReducedMotion: () => reduceState.value,
   };
 });
 vi.mock("@/components/ui/tooltip", () => ({
@@ -49,7 +50,27 @@ vi.mock("@/components/ui/tooltip", () => ({
   TooltipContent: () => null,
 }));
 vi.mock("@/components/ui/popover", () => ({
-  Popover: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  Popover: ({
+    children,
+    onOpenChange,
+  }: {
+    children: React.ReactNode;
+    onOpenChange?: (open: boolean) => void;
+  }) => (
+    <>
+      <button
+        type="button"
+        data-testid="ctx-test-open"
+        onClick={() => onOpenChange?.(true)}
+      />
+      <button
+        type="button"
+        data-testid="ctx-test-close"
+        onClick={() => onOpenChange?.(false)}
+      />
+      {children}
+    </>
+  ),
   PopoverTrigger: ({ children }: { children: React.ReactNode }) => (
     <>{children}</>
   ),
@@ -211,5 +232,89 @@ describe("ContextMeter 手动压缩", () => {
     });
     await act(async () => button.click());
     expect(toastMock.error).toHaveBeenCalledWith("摘要服务不可用");
+  });
+});
+
+describe("ContextMeter reduce 与跨会话（动效计划 4.4）", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    panelState.open = true;
+    reduceState.value = false;
+    if (typeof window.matchMedia !== "function") {
+      window.matchMedia = ((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })) as typeof window.matchMedia;
+    }
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    panelState.open = false;
+    reduceState.value = false;
+  });
+
+  function renderMeter(sessionId: string, used: number) {
+    act(() => {
+      root.render(
+        <ContextMeter
+          usage={{ max: 100_000, used }}
+          sessionId={sessionId}
+        />
+      );
+    });
+  }
+
+  async function flushFrame() {
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+  }
+
+  it("reduce 打开面板直接显示真值：无等分起帧、无 morph 窗口、无逐位翻滚", async () => {
+    reduceState.value = true;
+    renderMeter("s1", 50_000);
+    act(() => {
+      container
+        .querySelector<HTMLButtonElement>('[data-testid="ctx-test-open"]')!
+        .click();
+    });
+
+    const panel = container.querySelector(".ctx")!;
+    expect(panel.hasAttribute("data-morph")).toBe(false);
+    const grows = Array.from(
+      container.querySelectorAll<HTMLElement>(".ctx-seg")
+    ).map((seg) => seg.style.flexGrow);
+    expect(grows.length).toBeGreaterThan(0);
+    expect(grows.every((grow) => grow === "1")).toBe(false);
+    expect(container.querySelector(".ctx-wheel")).toBeNull();
+    await flushFrame();
+  });
+
+  it("跨会话占比跳变不从上一会话插值：切会话即清 morph", async () => {
+    renderMeter("s1", 50_000);
+    act(() => {
+      container
+        .querySelector<HTMLButtonElement>('[data-testid="ctx-test-open"]')!
+        .click();
+    });
+    await flushFrame();
+    expect(container.querySelector(".ctx")!.hasAttribute("data-morph")).toBe(
+      true
+    );
+
+    renderMeter("s2", 5_000);
+    expect(container.querySelector(".ctx")!.hasAttribute("data-morph")).toBe(
+      false
+    );
+    expect(container.textContent).toContain("5.0%");
   });
 });

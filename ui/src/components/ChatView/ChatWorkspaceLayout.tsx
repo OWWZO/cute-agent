@@ -61,6 +61,19 @@ export function sheetDragVelocity(
   return dt > 0 ? (last.y - first.y) / dt : 0;
 }
 
+/**
+ * 当前呈现位移（px）：从计算 transform 的 ty 读回弹中途位置，
+ * 回弹中再次按下以此为基准接管，不写 0 跳回原位（动效计划 6.4）。
+ * 无变换或非 matrix 形式返回 0。
+ */
+export function sheetPresentedDisplacement(transform: string): number {
+  const match = /^matrix(3d)?\(([^)]+)\)$/.exec(transform.trim());
+  if (!match) return 0;
+  const values = match[2].split(",").map((value) => Number(value.trim()));
+  const ty = match[1] ? values[13] : values[5];
+  return Number.isFinite(ty) ? ty : 0;
+}
+
 /** 回弹时长按距离缩放：贴近原位短促回、拉得远给足行程，封顶 panel 档。 */
 export function sheetReboundDurationMs(displacement: number): number {
   return Math.round(
@@ -118,7 +131,10 @@ export default function ChatWorkspaceLayout({
   // 所以变量喂内层、transform 只在内层。
   const reduceMotion = usePrefersReducedMotion();
   const sheetDragRef = useRef<{
+    pointerId: number;
     startY: number;
+    /** 接管回弹时的当前位移，后续位移以它为基准叠加手指行程。 */
+    baseDisplacement: number;
     moved: boolean;
     samples: { y: number; t: number }[];
   } | null>(null);
@@ -192,24 +208,43 @@ export default function ChatWorkspaceLayout({
   };
 
   const handleGrabberPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
+    // 第二根手指不接管：已有拖拽时忽略新 pointerdown。
+    if (sheetDragRef.current) return;
+    // 回弹中接管：先读当前呈现位移再清回弹，以它为基准续拖，
+    // 不写 0 把面板瞬跳回原位。非回弹态（静止/打开中）基准为 0。
+    let baseDisplacement = 0;
     if (sheetReboundTimerRef.current !== null) {
       window.clearTimeout(sheetReboundTimerRef.current);
       sheetReboundTimerRef.current = null;
+      const panel = workspacePanelRef.current;
+      if (panel) {
+        baseDisplacement = Math.min(
+          80,
+          Math.max(
+            -SHEET_RUBBER_BAND_LIMIT_PX,
+            sheetPresentedDisplacement(
+              window.getComputedStyle(panel).transform
+            )
+          )
+        );
+      }
     }
     workspacePanelRef.current?.style.removeProperty(
       "--cute-sheet-rebound-duration"
     );
     sheetDragRef.current = {
+      pointerId: event.pointerId,
       startY: event.clientY,
+      baseDisplacement,
       moved: false,
       samples: [{ y: event.clientY, t: performance.now() }],
     };
     event.currentTarget.setPointerCapture(event.pointerId);
-    writeSheetDrag(0);
+    writeSheetDrag(baseDisplacement);
   };
   const handleGrabberPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
     const drag = sheetDragRef.current;
-    if (!drag) return;
+    if (!drag || drag.pointerId !== event.pointerId) return;
     const now = performance.now();
     drag.samples.push({ y: event.clientY, t: now });
     // 只留速度窗口内的样本（留一个窗口外的锚点给 find 兜底即可）。
@@ -221,19 +256,17 @@ export default function ChatWorkspaceLayout({
     }
     const dy = event.clientY - drag.startY;
     if (Math.abs(dy) > 4) drag.moved = true;
-    writeSheetDrag(sheetDragDisplacement(dy));
+    writeSheetDrag(sheetDragDisplacement(drag.baseDisplacement + dy));
   };
   const handleGrabberPointerUp = (
     event: PointerEvent<HTMLButtonElement>,
     cancelled = false
   ) => {
     const drag = sheetDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
     sheetDragRef.current = null;
-    if (!drag) {
-      writeSheetDrag(null);
-      return;
-    }
-    const dy = event.clientY - drag.startY;
+    // 关停判据看总位移（接管基准 + 手指行程），速度只看手指行程。
+    const dy = drag.baseDisplacement + (event.clientY - drag.startY);
     const displacement = sheetDragDisplacement(dy);
     drag.samples.push({ y: event.clientY, t: performance.now() });
     const velocity = sheetDragVelocity(drag.samples);
