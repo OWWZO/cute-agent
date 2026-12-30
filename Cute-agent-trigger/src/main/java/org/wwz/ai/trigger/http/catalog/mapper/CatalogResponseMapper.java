@@ -53,6 +53,7 @@ public class CatalogResponseMapper {
                 .modelId(model.getModelId())
                 .modelName(model.getModelName())
                 .modelType(model.getModelType())
+                .modelUsage(model.getModelUsage())
                 .supportsThinking(model.getSupportsThinking())
                 .supportsImage(model.getSupportsImage())
                 .contextWindow(model.getContextWindow())

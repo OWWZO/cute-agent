@@ -297,7 +297,7 @@ export default function FeaturedConversationCard(
             </h3>
           </div>
           {showSummary ? (
-            <p className="mt-1.5 line-clamp-2 text-ui-caption leading-6 text-chat-text-soft">
+            <p className="mt-1.5 line-clamp-2 text-ui-caption leading-6 text-chat-text-soft [text-wrap:pretty]">
               {summary}
             </p>
           ) : null}
@@ -319,40 +319,39 @@ export default function FeaturedConversationCard(
       onSelect={handleSelect}
       className={`flex h-full w-full flex-col overflow-hidden rounded-xl bg-chat-surface text-left transition-[box-shadow,transform] duration-[var(--duration-base)] ease-out hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:translate-none motion-reduce:active:scale-100 ${surfaceClass}`}
     >
-      <div className={`relative aspect-[16/6] overflow-hidden ${PLACEHOLDER_GRADIENT}`}>
-        {showCover ? (
+      {showCover ? (
+        <div className={`relative aspect-[16/6] overflow-hidden ${PLACEHOLDER_GRADIENT}`}>
           <FadeImage
             src={coverUrl}
-              onError={() => setFailedCoverSrc(coverUrl ?? null)}
+            onError={() => setFailedCoverSrc(coverUrl ?? null)}
             alt={card.title}
             className="h-full w-full object-cover group-hover:scale-[1.03]"
           />
-        ) : (
-          <div
-            data-testid="featured-cover-placeholder"
-            className="relative flex h-full flex-col justify-between overflow-hidden border-b border-chat-border p-4"
-          >
-            <div className="relative flex items-center justify-between gap-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full border border-chat-border bg-chat-surface text-chat-text shadow-sm">
-                <MessagesSquare className="h-5 w-5" aria-hidden />
-              </span>
-              {tags[0] ? (
-                <span className="rounded-full border border-chat-border bg-chat-surface px-2.5 py-1 text-ui-sm font-medium text-chat-text">
-                  {tags[0]}
-                </span>
-              ) : null}
-            </div>
-            <div className="relative">
-              <div className="text-ui-base font-semibold text-chat-text">
-                会话回放
-              </div>
-              <div className="mt-0.5 truncate whitespace-nowrap text-ui-sm text-chat-text-soft">
-                完整过程与结论
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        /* 无封面/破图不占封面高：一行紧凑条，不留大面积浅灰空白冒充骨架 */
+        <div
+          data-testid="featured-cover-placeholder"
+          className="flex h-14 items-center gap-3 border-b border-chat-border bg-chat-surface-soft px-5"
+        >
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-chat-border bg-chat-surface text-chat-text shadow-sm">
+            <MessagesSquare className="h-4 w-4" aria-hidden />
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate whitespace-nowrap text-ui-sm font-semibold text-chat-text">
+              会话回放
+            </span>
+            <span className="block truncate whitespace-nowrap text-ui-sm text-chat-text-soft">
+              完整过程与结论
+            </span>
+          </span>
+          {tags[0] ? (
+            <span className="ml-auto shrink-0 rounded-full border border-chat-border bg-chat-surface px-2.5 py-1 text-ui-sm font-medium text-chat-text">
+              {tags[0]}
+            </span>
+          ) : null}
+        </div>
+      )}
 
       <div className="flex flex-1 flex-col gap-3 p-5">
         <div className="space-y-2">
@@ -362,7 +361,7 @@ export default function FeaturedConversationCard(
             </h3>
           </div>
           {showSummary ? (
-            <p className="line-clamp-3 text-ui-caption leading-6 text-chat-text-soft">
+            <p className="line-clamp-3 text-ui-caption leading-6 text-chat-text-soft [text-wrap:pretty]">
               {summary}
             </p>
           ) : null}

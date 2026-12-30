@@ -89,11 +89,13 @@ public class LlmModelCatalogTest {
                 .apiMode(ApiMode.CHAT_COMPLETIONS.value())
                 .build();
         ILlmModelConfigRepository repository = Mockito.mock(ILlmModelConfigRepository.class);
-        Mockito.when(repository.listUsable()).thenReturn(List.of(GROK, duplicate, GPT));
+        Mockito.when(repository.listUsable()).thenReturn(List.of(duplicate, GROK, GPT));
         LlmModelCatalog catalog = new LlmModelCatalog(repository, null, 0L);
 
         Assert.assertEquals(1, catalog.listUserSelectableModels().size());
         Assert.assertEquals("m-grok", catalog.listUserSelectableModels().get(0).getModelId());
+        // catalog 必须带回 modelUsage，否则只读模型页拿不到用途只能瞎标默认
+        Assert.assertEquals("default", catalog.listUserSelectableModels().get(0).getModelUsage());
         Assert.assertFalse(catalog.isUserSelectableModel("m-gpt"));
         Assert.assertFalse(catalog.isUserSelectableModel(LlmModelCatalog.BINDING_REF_PREFIX + "2"));
         Assert.assertTrue(catalog.isUserSelectableModel("m-grok"));

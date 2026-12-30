@@ -26,6 +26,9 @@ public class CatalogModelResponseDTO implements Serializable {
 
     private String modelType;
 
+    /** 用途标记原值；普通模型为 default/缺省的/默认等，展示层不挂徽标。 */
+    private String modelUsage;
+
     private Integer supportsThinking;
 
     private Integer supportsImage;

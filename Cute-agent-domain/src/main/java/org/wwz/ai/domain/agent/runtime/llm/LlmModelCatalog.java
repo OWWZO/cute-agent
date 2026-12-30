@@ -93,6 +93,7 @@ public class LlmModelCatalog {
                         .modelId(binding.getModelId().trim())
                         .modelName(binding.getModelName())
                         .modelType(binding.getModelType())
+                        .modelUsage(binding.getModelUsage())
                         .supportsThinking(binding.getSupportsThinking())
                         .supportsImage(binding.getSupportsImage())
                         .contextWindow(binding.getContextWindow())

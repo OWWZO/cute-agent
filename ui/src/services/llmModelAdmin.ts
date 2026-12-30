@@ -92,6 +92,16 @@ const MODEL_BASE = "/api/v1/admin/ai-client-model";
  */
 const SILENT = { silent: true } as const;
 
+/** 测试/探测限时：超时抛错让页面退出「测试中」态，不无限占位。 */
+export function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error(`${label}超时（${Math.round(ms / 1000)} 秒），请重试`)), ms)
+    ),
+  ]);
+}
+
 /** 后端 update 对「记录不存在」回的明确文案；只有它才允许 fallback create。 */
 export function isNotFoundError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error ?? "");
@@ -161,14 +171,18 @@ export const llmModelAdminApi = {
 
   /** 真发一次极小请求测选中的具体模型配置 */
   testConnectionById: (id: number) =>
-    api.post<{ ok: boolean; ms: number; message?: string }>(
-      `${MODEL_BASE}/test-by-id/${id}`,
-      undefined,
-      SILENT
-    ) as unknown as Promise<{ ok: boolean; ms: number; message?: string }>,
+    withTimeout(
+      api.post<{ ok: boolean; ms: number; message?: string }>(
+        `${MODEL_BASE}/test-by-id/${id}`,
+        undefined,
+        SILENT
+      ) as unknown as Promise<{ ok: boolean; ms: number; message?: string }>,
+      30_000,
+      "测试连接"
+    ),
 
   probeResponsesById: (id: number) =>
-    api.post<{
+    withTimeout(api.post<{
       modelId: string;
       apiId: string;
       status: ResponsesProbeStatus;
@@ -186,7 +200,7 @@ export const llmModelAdminApi = {
       ok: boolean;
       ms: number;
       message?: string;
-    }>,
+    }>, 30_000, "Responses 探测"),
 
   /**
    * 一次提交：写 API 凭据 + 模型绑定。

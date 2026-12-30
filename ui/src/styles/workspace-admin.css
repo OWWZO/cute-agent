@@ -382,10 +382,14 @@
 .workspace-admin-select {
   height: 40px;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-md);
   background: var(--apple-fill-3);
-  padding: 0 12px;
+  /* 右侧留原生箭头位，值文本不与箭头重叠 */
+  padding: 0 36px 0 12px;
   color: var(--apple-label);
   font: 400 14px/1.5 var(--font-ui);
   outline: none;

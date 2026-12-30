@@ -9,7 +9,14 @@ const apiMock = vi.hoisted(() => ({
 
 vi.mock("./index", () => ({ default: apiMock }));
 
-import { llmModelAdminApi } from "./llmModelAdmin";
+import { llmModelAdminApi, withTimeout } from "./llmModelAdmin";
+
+describe("withTimeout", () => {
+  it("请求挂住时超时抛错，页面能退出测试中态", async () => {
+    await expect(withTimeout(new Promise(() => {}), 10, "测试连接")).rejects.toThrow("测试连接超时");
+    await expect(withTimeout(Promise.resolve(1), 1000, "测试连接")).resolves.toBe(1);
+  });
+});
 
 describe("llmModelAdminApi", () => {
   beforeEach(() => {

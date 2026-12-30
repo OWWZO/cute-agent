@@ -114,7 +114,9 @@ describe("FeaturedConversationCard", () => {
       publishedAt: "2026-12-30T00:00:00Z",
     });
     expect(html).not.toContain("w-28 rounded-full bg-chat-surface");
-    expect(html).toContain("aspect-[16/6]");
+    // 无封面/破图不占整块封面高：紧凑条，不留大面积浅灰空白
+    expect(html).not.toContain("aspect-[16/6]");
+    expect(html).toContain("h-14");
     expect(html).toContain("truncate whitespace-nowrap");
     expect(html).toContain("完整过程与结论");
     // 日期只在底部元信息出现一次，封面副标题不再带日期

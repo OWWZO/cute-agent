@@ -74,7 +74,7 @@ describe("collapseTestModelDuplicates", () => {
 
 describe("modelUsageBadgeLabel", () => {
   it("普通模型缺省用途不挂默认徽标，备用与自定义才标", () => {
-    for (const usage of [undefined, "", "default", " DEFAULT ", "缺省的"]) {
+    for (const usage of [undefined, "", "default", " DEFAULT ", "缺省的", "缺省", "默认", "默认模型", " 默认 "]) {
       expect(modelUsageBadgeLabel(usage)).toBeNull();
     }
     for (const usage of ["fallback", "backup", "备用", "备用模型"]) {

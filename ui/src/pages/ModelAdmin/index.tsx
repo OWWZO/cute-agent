@@ -911,7 +911,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                   <div className="space-y-4 px-1 py-5">
                     <section className="workspace-admin-form-card" aria-label="连接">
                       <div className="workspace-admin-form-section-title">连接</div>
-                    <div className="grid grid-cols-1 gap-4 gap-x-4 @min-[900px]:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 gap-x-4 @min-[1120px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                       <Field
                         label="接口协议"
                         hint="按 API 连接选择；Responses 模型需先通过真实探测"
@@ -955,7 +955,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                         </Field>
                       ) : null}
                     </div>
-                    <div className="grid grid-cols-1 gap-4 gap-x-4 @min-[900px]:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 gap-x-4 @min-[1120px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                       <Field label="服务商">
                         <select
                           className="workspace-admin-select h-10 w-full min-w-0"
@@ -1017,7 +1017,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                       </Field>
                     </div>
 
-                    <div className="mt-4 grid grid-cols-1 gap-4 @min-[900px]:grid-cols-2">
+                    <div className="mt-4 grid grid-cols-1 gap-4 @min-[1120px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                       <Field
                         label="API Key"
                         hint="脱敏显示；要轮换 key 请重新输入明文后保存"
@@ -1047,7 +1047,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                     </section>
                     <section className="workspace-admin-form-card" aria-label="能力">
                       <div className="workspace-admin-form-section-title">能力</div>
-                    <div className="grid grid-cols-1 gap-4 @min-[900px]:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 @min-[1120px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                       <div className="flex items-center gap-2 pt-5">
                         <Switch
                           checked={editor.supportsThinking === 1}
@@ -1092,10 +1092,10 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                     </section>
                     <section className="workspace-admin-form-card" aria-label="参数">
                       <div className="workspace-admin-form-section-title">参数</div>
-                    <div className="grid grid-cols-1 gap-4 @min-[900px]:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 @min-[1120px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                       <Field
                         label="模型标识（上游 model）"
-                        className="@min-[900px]:col-span-2"
+                        className="@min-[1120px]:col-span-2"
                         hint="与厂商文档逐字一致，如 grok-4.5 / gpt-4o"
                         error={editorErrors.modelName}
                         errorId="model-editor-model-name-error"
@@ -1194,13 +1194,11 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                       )}
                       {testing ? "测试中…" : "测试连接"}
                     </Button>
-                    <span role="status" aria-live="polite" className="min-h-5">
-                      {testing ? (
-                        <span className="text-ui-caption text-text-muted">正在测试连接…</span>
-                      ) : probing ? (
-                        <span className="text-ui-caption text-text-muted">正在探测 Responses…</span>
-                      ) : null}
-                    </span>
+                    {testing || probing ? (
+                      <span role="status" aria-live="polite" className="text-ui-caption text-text-muted">
+                        {testing ? "正在测试连接…" : "正在探测 Responses…"}
+                      </span>
+                    ) : null}
                     {testResult?.ok ? (
                       <span className="workspace-admin-status">
                         <Check className="size-[15px]" strokeWidth={2.2} />

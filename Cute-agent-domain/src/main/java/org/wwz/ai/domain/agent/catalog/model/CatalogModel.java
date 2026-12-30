@@ -20,6 +20,8 @@ public class CatalogModel {
     private String modelName;
     /** 模型类型，取值如 {@code openai} / {@code deepseek} / {@code claude}；未配置时为 null。 */
     private String modelType;
+    /** 用途标记原值（default/缺省的/默认/自定义）；展示层据此决定是否挂徽标。 */
+    private String modelUsage;
     /** 是否支持深度思考：{@code 1}=支持，{@code 0}=不支持；null 表示未配置。 */
     private Integer supportsThinking;
     /** 是否支持图片输入：{@code 1}=支持，{@code 0}=不支持。 */
