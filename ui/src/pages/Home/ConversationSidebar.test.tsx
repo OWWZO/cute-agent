@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import ConversationSidebar, {
   applyWaitingTitleBadge,
   areSessionRowPropsEqual,
+  sessionStatusDot,
   sidebarRowStateClassName,
 } from "./ConversationSidebar";
 
@@ -64,6 +65,40 @@ describe("applyWaitingTitleBadge", () => {
     expect(applyWaitingTitleBadge("(2) Cute", 3)).toBe("(3) Cute");
     expect(applyWaitingTitleBadge("(3) Cute", 0)).toBe("Cute");
     expect(applyWaitingTitleBadge("Cute", 0)).toBe("Cute");
+  });
+});
+
+describe("sessionStatusDot", () => {
+  it("完成态是空心绿圈且不带 bg-transparent（防 rail 灰覆盖）", () => {
+    for (const status of ["SUCCESS", "COMPLETED"]) {
+      const dot = sessionStatusDot({ ...baseSession, status });
+      expect(dot.className).toBe("border-success/70");
+      expect(dot.className).not.toContain("bg-transparent");
+    }
+  });
+
+  it("停止/取消/超时是空心橙圈且不带 bg-transparent", () => {
+    for (const status of ["CANCELLED", "STOPPED", "TIMEOUT"]) {
+      const dot = sessionStatusDot({ ...baseSession, status });
+      expect(dot.className).toBe("border-warning/80");
+      expect(dot.className).not.toContain("bg-transparent");
+    }
+    expect(sessionStatusDot({ ...baseSession, status: "TIMEOUT" }).label).toBe(
+      "已超时"
+    );
+  });
+
+  it("PROCESSING 与 RUNNING 同为运行态，空闲保持透明", () => {
+    const processing = sessionStatusDot({
+      ...baseSession,
+      status: "PROCESSING",
+    });
+    const running = sessionStatusDot({ ...baseSession, status: "RUNNING" });
+    expect(processing).toEqual(running);
+    expect(processing.label).toBe("运行中");
+    expect(sessionStatusDot({ ...baseSession, status: "" }).className).toBe(
+      "border-transparent bg-transparent"
+    );
   });
 });
 

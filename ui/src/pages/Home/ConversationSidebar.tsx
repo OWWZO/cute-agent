@@ -121,6 +121,7 @@ export function sessionStatusDot(session: ConversationSessionItem): {
 } {
   switch ((session.status || "").toUpperCase()) {
     case "RUNNING":
+    case "PROCESSING":
       // 次声部（问题 3）：侧栏只留静态状态色，不脉冲——同屏持续运动
       // 只留轮次状态行主声部。计数变化同样不动画（tabular-nums 静更）。
       return {
@@ -141,11 +142,14 @@ export function sessionStatusDot(session: ConversationSessionItem): {
       return { className: "border-transparent bg-danger", label: "运行失败" };
     case "SUCCESS":
     case "COMPLETED":
-      // 已完成去噪：保留等宽槽位与 aria 标签，视觉上不再每行一个空心点。
-      return { className: "border-transparent bg-transparent", label: "已完成" };
+      // 完成态空心绿圈：常驻可见又不抢运行态；不带 bg-transparent，防 rail 灰覆盖。
+      return { className: "border-success/70", label: "已完成" };
     case "CANCELLED":
     case "STOPPED":
-      return { className: "border-transparent bg-transparent", label: "已停止" };
+      // 停止态空心橙圈，同样不带 bg-transparent 防 rail 灰覆盖。
+      return { className: "border-warning/80", label: "已停止" };
+    case "TIMEOUT":
+      return { className: "border-warning/80", label: "已超时" };
     default:
       return { className: "border-transparent bg-transparent", label: "空闲" };
   }
@@ -153,7 +157,7 @@ export function sessionStatusDot(session: ConversationSessionItem): {
 
 /**
  * 状态点渲染：颜色/shadow 走 base 档过渡不瞬灭；刚从运行/待处理
- * 落到已完成时绿停一拍再淡回透明（展开态）/灰（图标栏）。
+ * 落到已完成时绿停一拍再淡回空心绿圈。
  * 首屏直接是完成态不闪绿（useDoneHold 只认 true→false 跳变）。
  */
 function SessionStatusDot({
@@ -165,7 +169,10 @@ function SessionStatusDot({
 }) {
   const status = (session.status || "").toUpperCase();
   const active =
-    status === "RUNNING" || status === "WAITING_INPUT" || status === "WAITING";
+    status === "RUNNING" ||
+    status === "PROCESSING" ||
+    status === "WAITING_INPUT" ||
+    status === "WAITING";
   const doneHold = useDoneHold(active);
   const dot = sessionStatusDot(session);
   const showDone =
@@ -178,8 +185,8 @@ function SessionStatusDot({
     showDone
       ? "border-transparent bg-success shadow-[0_0_0_3px_var(--apple-success-soft)]"
       : dot.className,
-    // 展开态已完成去噪成透明点；图标栏没有标题，状态点是唯一
-    // 信息，空闲/完成也要看得见（绿停一拍期间不叠灰）。
+    // 展开态空闲去噪成透明点；图标栏没有标题，状态点是唯一
+    // 信息，空闲也要看得见（绿停一拍期间不叠灰；完成/停止空心圈不带 bg-transparent，不会被灰覆盖）。
     variant === "rail" &&
       !showDone &&
       dot.className.includes("bg-transparent") &&
