@@ -95,6 +95,23 @@ describe("workspacePanelStateStorage", () => {
     ).toEqual(["workspace/docs/report.md", "workspace/chart.png"]);
   });
 
+  it("显式关完标签后不靠旧 selectedFilePath 复活已关标签", () => {
+    writeWorkspacePanelState("root:default", "session-a", {
+      open: true,
+      selectedFilePath: "workspace/b.md",
+      openFilePaths: ["workspace/a.md", "workspace/b.md"],
+      selectedTabKey: "workspace/b.md",
+    });
+    updateWorkspacePanelState("root:default", "session-a", {
+      openFilePaths: [],
+      homeTabOpen: true,
+      selectedTabKey: "workspace-home",
+    });
+    expect(
+      readWorkspacePanelState("root:default", "session-a").openFilePaths
+    ).toEqual([]);
+  });
+
   it("与左侧文件面板存档互不覆盖", () => {
     writeWorkspacePanelState("root:default", "session-a", {
       open: true,

@@ -299,6 +299,41 @@ export function createMarkdownArtifactHrefResolver(
  * **每一个链接**调一次解析 —— 原实现每次调用都重建整张表，600 个链接 × 200 文件
  * 就是 12 万次操作（实测 32KB 内容 158ms）。表建一次、解析 N 次后降到个位数毫秒。
  */
+/**
+ * 存量引用形态提取：旧 file_tool URL 与 Windows Home 物理路径。
+ *
+ * 共享 Home 改造前终答里嵌的是
+ * `http://127.0.0.1:1601/v1/file_tool/preview/{session}/{path}`，
+ * 端口已死、直连必 404，渲染层降级成链接。path 是旧 workspace
+ * 根相对路径，与新 Home 的 `workspace/{path}` 同一文件；已是
+ * Home 相对形态则原样。Windows 物理路径只认 home-data/home 段
+ * 后的 Home 相对身份，不猜盘上其他目录。
+ */
+function legacyArtifactPath(raw: string): string {
+  const slash = raw.replace(/\\/g, "/").replace(/\/{2,}/g, "/");
+  const fileTool = slash.match(
+    /\/v1\/file_tool\/(?:preview|download)\/[^/]+\/(.+)$/
+  );
+  if (fileTool) {
+    let decoded = fileTool[1];
+    try {
+      decoded = decodeURIComponent(decoded);
+    } catch {
+      // 保持原样，下面 normalize 会拒绝越界形态。
+    }
+    return normalizeRelativePath(decoded.split("#")[0]?.split("?")[0]);
+  }
+  const physical = slash.match(
+    /(?:home-data\/[^/]+\/home\/|\/home\/)((?:workspace|memory|skills|\.cute)\/.+)$/
+  );
+  if (physical && /^[a-z]:\//i.test(slash)) {
+    return normalizeRelativePath(
+      physical[1].split("#")[0]?.split("?")[0]
+    );
+  }
+  return "";
+}
+
 function resolveMarkdownArtifactHrefWithLookup(
   href: string | null | undefined,
   lookup: Map<string, CHAT.TFile>,
@@ -307,7 +342,28 @@ function resolveMarkdownArtifactHrefWithLookup(
   sessionId?: string | null
 ): string {
   const raw = toText(href);
-  if (!raw || isAbsoluteOrSpecialMarkdownUrl(raw)) {
+  if (!raw) {
+    return raw;
+  }
+  // 存量形态先于「绝对 URL 不动」：旧 file_tool 死端口与 Windows
+  // 物理路径都不是可直连地址，按路径身份解析到当前预览。
+  const legacyPath = legacyArtifactPath(raw);
+  if (legacyPath) {
+    const matched =
+      lookup.get(legacyPath.toLowerCase()) ||
+      lookup.get(`workspace/${legacyPath}`.toLowerCase());
+    if (matched) {
+      return toText(matched.url) || toText(matched.downloadUrl) || raw;
+    }
+    if (sessionId) {
+      const homePath = isHomeRelativePath(legacyPath)
+        ? legacyPath
+        : `workspace/${legacyPath}`;
+      return buildHomePreviewUrl(sessionId, homePath);
+    }
+    return raw;
+  }
+  if (isAbsoluteOrSpecialMarkdownUrl(raw)) {
     return raw;
   }
 
@@ -389,7 +445,10 @@ function isInsideHtmlTag(segment: string, offset: number): boolean {
   return closeAt < 0 || closeAt >= offset;
 }
 
-function rewriteBareImageUrls(segment: string): string {
+function rewriteBareImageUrls(
+  segment: string,
+  resolveUrl: (url: string) => string = (url) => url
+): string {
   if (!segment.includes("http")) {
     return segment;
   }
@@ -426,7 +485,7 @@ function rewriteBareImageUrls(segment: string): string {
         if (isInsideHtmlTag(fenceSegment, offset)) {
           return full;
         }
-        return full.replace(url, `![](${url})`);
+        return full.replace(url, `![](${resolveUrl(url)})`);
       });
     })
     .join("");
@@ -612,10 +671,26 @@ function rewriteBareWorkspaceFileRefs(
 const HOME_ABSOLUTE_PATH_PATTERN =
   /(?<![\w./-])(?:\/home\/user\/workspace\/home\/|[^\s<>"'`()[\]{}]*?\/home-data\/[^/\s<>"'`()[\]{}]+\/home\/)((?:workspace|memory|skills|\.cute)\/[^\s<>"'`()[\]{}]+|(?:workspace|memory|skills|\.cute)(?![\w/-])|MEMORY\.md(?![\w/-]))/g;
 
+const WINDOWS_HOME_ABSOLUTE_PATH_PATTERN =
+  /(?<![\w./-])[A-Za-z]:\\(?:[^\s<>"'`()[\]{}]+\\)*?home-data\\[^\\\s<>"'`()[\]{}]+\\home\\((?:workspace|memory|skills|\.cute)\\[^\s<>"'`()[\]{}]+)/g;
+
 function normalizeHomeAbsolutePaths(segment: string): string {
-  if (!segment.includes("/home/") && !segment.includes("/home-data/")) {
+  if (
+    !segment.includes("/home/") &&
+    !segment.includes("/home-data/") &&
+    !segment.includes("home-data\\")
+  ) {
     return segment;
   }
+  const windowsNormalized = segment.replace(
+    WINDOWS_HOME_ABSOLUTE_PATH_PATTERN,
+    (_full, homePath: string) => {
+      const slashPath = homePath.replace(/\\/g, "/");
+      const trailing = slashPath.match(/[.,;:!?，。；：！？、]+$/)?.[0] || "";
+      return slashPath.slice(0, slashPath.length - trailing.length) + trailing;
+    }
+  );
+  segment = windowsNormalized;
   HOME_ABSOLUTE_PATH_PATTERN.lastIndex = 0;
   return segment.replace(HOME_ABSOLUTE_PATH_PATTERN, (_full, homePath: string) => {
     // 尾随标点不属于路径，剥掉后原样保留在路径之后。
@@ -706,7 +781,8 @@ export function rewriteMarkdownArtifactRefs(
     /(?:workspace|memory|skills|\.cute)\//.test(source);
   const mayNormalizeHomeAbsolutePaths =
     source.includes("/home/user/workspace/home/") ||
-    source.includes("/home-data/");
+    source.includes("/home-data/") ||
+    source.includes("home-data\\");
   if (
     !mayRewriteLinks &&
     !mayRewriteBareImages &&
@@ -748,7 +824,15 @@ export function rewriteMarkdownArtifactRefs(
         : normalizedSegment;
       const withLinks =
         withMarkdownLinks && mayRewriteBareImages
-          ? rewriteBareImageUrls(withMarkdownLinks)
+          ? rewriteBareImageUrls(withMarkdownLinks, (url) =>
+            resolveMarkdownArtifactHrefWithLookup(
+              url,
+              lookup,
+              undefined,
+              urlLookup,
+              sessionId
+            )
+          )
           : withMarkdownLinks;
       const withBareRefs = mayRewriteBareRefs
         ? rewriteBareWorkspaceFileRefs(withLinks, matcher)

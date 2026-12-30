@@ -1,6 +1,8 @@
+import { useEffect, useState } from "react";
 import { ChevronRight, ImageIcon, X } from "lucide-react";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { isImageFileLike } from "@/utils/taskArtifacts";
+import { toFilePreviewUrl } from "@/utils/fileUrl";
 import { cn } from "@/lib/utils";
 import { staggerDelay } from "@/lib/motion";
 import {
@@ -129,6 +131,16 @@ function FileThumb({
   badgeClassName?: string;
   imageIconClassName?: string;
 }) {
+  // 缩略图只用预览地址：file.url 可能是旧快照 / 下载地址（下载
+  // 响应进 <img> 必破图）；缺失或加载失败降级图标，不留破图。
+  const thumbSrc =
+    !file.missing && isImageFileLike(file)
+      ? toFilePreviewUrl(file.previewUrl || file.url || file.downloadUrl || "")
+      : "";
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  useEffect(() => {
+    setFailedSrc(null);
+  }, [thumbSrc]);
   return (
     <span
       className={cn(
@@ -137,12 +149,13 @@ function FileThumb({
         FILE_KIND_TONE
       )}
     >
-      {isImageFileLike(file) && file.url ? (
+      {thumbSrc && failedSrc !== thumbSrc ? (
         <img
-          src={file.url}
+          src={thumbSrc}
           alt=""
           loading="lazy"
           decoding="async"
+          onError={() => setFailedSrc(thumbSrc)}
           className={cn("rounded-lg object-cover", imageClassName)}
         />
       ) : kind === "img" && imageIconClassName ? (

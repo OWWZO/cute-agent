@@ -53,9 +53,11 @@ function normalizeState(value: unknown): WorkspacePanelState {
   const raw = value as Partial<WorkspacePanelState>;
   const selectedFilePath =
     typeof raw.selectedFilePath === "string" ? raw.selectedFilePath.trim() : "";
-  // 旧存档只有 selectedFilePath：把它当唯一已打开标签迁移，不丢当前预览。
+  // 旧存档没有 openFilePaths 字段、只有 selectedFilePath：把它当唯一
+  // 已打开标签迁移。字段存在但为空是用户已关完标签，绝不靠旧
+  // selectedFilePath 复活已关标签（刷新后标签越积越多就是它）。
   const openFilePaths = normalizePaths(raw.openFilePaths);
-  if (!openFilePaths.length && selectedFilePath) {
+  if (!Array.isArray(raw.openFilePaths) && selectedFilePath) {
     openFilePaths.push(selectedFilePath);
   }
   const selectedTabKey =

@@ -21,9 +21,11 @@ function isPreviewable(file: CHAT.TFile): boolean {
 /**
  * 终态自动定位的放行判定。
  *
- * 历史会话进入时已有恢复标签就不抢面板；但本轮刚流式完成
- * （justFinishedPending）时必须定位到本次交付，哪怕右侧还停着
- * 上一轮 / 旧会话的标签。用户手动关过工作区则始终不弹回。
+ * 进入会话（历史回放或本轮刚完成）都定位到该会话最终交付：
+ * 存档里停着的旧标签保留在标签条里，但选中项落到交付文件，
+ * 否则硬刷新后右侧永远停在上次的旧标签。重复触发由调用方按
+ * 会话+轮次 intentKey 去重，用户在会话内手动切走不会被拉回。
+ * 用户手动关过工作区则始终不弹回，流式中不抢。
  */
 export function shouldAutoOpenFinalPreview(options: {
   streamLoading: boolean;
@@ -31,10 +33,7 @@ export function shouldAutoOpenFinalPreview(options: {
   userClosedWorkspace: boolean;
   justFinishedPending: boolean;
 }): boolean {
-  if (options.streamLoading || options.userClosedWorkspace) {
-    return false;
-  }
-  return !options.hasTabs || options.justFinishedPending;
+  return !options.streamLoading && !options.userClosedWorkspace;
 }
 
 export function selectFinalReplyFirstPreviewFile(

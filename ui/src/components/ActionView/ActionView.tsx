@@ -62,6 +62,7 @@ import {
   isSourceTab,
   isTaskTab,
   isWorkspaceHomeTab,
+  mergeRestoredWorkspaceTabs,
   removeWorkspaceTab,
   resolveWorkspaceFileByPathWithStat,
   resolveWorkspacePaneMode,
@@ -422,6 +423,10 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
   useEffect(() => {
     openTabsRef.current = openTabs;
   }, [openTabs]);
+  const selectedKeyRef = useRef(selectedKey);
+  useEffect(() => {
+    selectedKeyRef.current = selectedKey;
+  }, [selectedKey]);
   // 面包屑下钻目标（P2）：点父级目录 → 打开文件总览并展开到该目录。
   const [homeFocusPath, setHomeFocusPath] = useState<{
     path: string;
@@ -461,9 +466,8 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     const stored = readWorkspacePanelState(workspacePanelScope, panelSessionId);
     setInitialPanelState(stored);
     setPanelExpandedPaths(stored.expandedPaths);
-    if (!openTabsRef.current.length) {
-      setTabsRestoreSettled(false);
-    }
+    // scope 变化后按新 scope 存档重新恢复合并，哪怕匿名期已先开标签。
+    setTabsRestoreSettled(false);
   }, [workspacePanelScope, panelSessionId]);
   const [panelExpandedPaths, setPanelExpandedPaths] = useState<string[]>(
     initialPanelState.expandedPaths
@@ -1127,11 +1131,6 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
       setTabsRestoreSettled(true);
       return;
     }
-    if (openTabsRef.current.length) {
-      // 恢复前用户已手动开标签：以当前标签为准，不再叠加存档。
-      setTabsRestoreSettled(true);
-      return;
-    }
     const restoreKey = `${workspacePanelScope}:${panelSessionId}:${stored.openFilePaths.join("|")}:${stored.homeTabOpen}:${stored.selectedTabKey}`;
     if (tabsRestoreInFlightRef.current === restoreKey) {
       return;
@@ -1161,21 +1160,34 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
         ...(stored.homeTabOpen ? [createWorkspaceHomeTab()] : []),
         ...restoredFileTabs,
       ];
-      if (restoredTabs.length && !openTabsRef.current.length) {
-        setOpenTabs(restoredTabs);
-        const selectedFileTab = restoredFileTabs.find(
-          (tab) => workspaceRelativePath(tab) === stored.selectedTabKey
-        );
-        if (stored.selectedTabKey === "workspace-home" && stored.homeTabOpen) {
-          setSelectedKey(WORKSPACE_HOME_TAB_KEY);
-        } else if (selectedFileTab) {
-          setSelectedKey(workspaceTabKey(selectedFileTab));
-        } else {
-          setSelectedKey(
-            workspaceTabKey(restoredTabs[restoredTabs.length - 1])
+      if (restoredTabs.length) {
+        // 恢复期间自动定位交付 / 用户点击先开的标签不丢：与存档
+        // 合并去重，选中项保持当前（交付定位优先于存档旧选中）；
+        // 没有当前标签时才落回存档选中。落定后持久化合并结果，
+        // stat 失败的失效存档标签随之清掉、不再每次刷新复活。
+        const currentTabs = openTabsRef.current;
+        const merged = mergeRestoredWorkspaceTabs(currentTabs, restoredTabs);
+        setOpenTabs(merged);
+        const currentSelected = selectedKeyRef.current;
+        const keepCurrentSelection =
+          currentTabs.length > 0 &&
+          currentSelected &&
+          merged.some((tab) => workspaceTabKey(tab) === currentSelected);
+        if (!keepCurrentSelection) {
+          const selectedFileTab = restoredFileTabs.find(
+            (tab) => workspaceRelativePath(tab) === stored.selectedTabKey
           );
+          if (stored.selectedTabKey === "workspace-home" && stored.homeTabOpen) {
+            setSelectedKey(WORKSPACE_HOME_TAB_KEY);
+          } else if (selectedFileTab) {
+            setSelectedKey(workspaceTabKey(selectedFileTab));
+          } else {
+            setSelectedKey(
+              workspaceTabKey(restoredTabs[restoredTabs.length - 1])
+            );
+          }
+          setViewMode("preview");
         }
-        setViewMode("preview");
       }
       setTabsRestoreSettled(true);
     })();

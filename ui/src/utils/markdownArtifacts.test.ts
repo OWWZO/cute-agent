@@ -785,3 +785,66 @@ describe("同名不同目录隔离与路径展示规范化（accept-1230 回归�
     expect(rewritten).toBe("路径：`workspace/accept-1230/report.md`");
   });
 });
+
+describe("旧会话嵌图存量兼容", () => {
+  const catalogChart = sampleFile(
+    "chart.png",
+    "/api/agent/workspace/s1/content?path=workspace%2Foutput%2Fchart.png&v=9",
+    { homePath: "workspace/output/chart.png", relativePath: "workspace/output/chart.png" }
+  );
+
+  it("旧 file_tool 预览 URL 按路径解析到当前预览，不再请求死端口", () => {
+    const resolved = resolveMarkdownArtifactHref(
+      "http://127.0.0.1:1601/v1/file_tool/preview/s-old/workspace/accept/chart.png",
+      [catalogChart],
+      undefined,
+      "s1"
+    );
+    expect(resolved).toContain("content?path=workspace%2Faccept%2Fchart.png");
+    expect(resolved).not.toContain("1601");
+  });
+
+  it("旧 file_tool 下载 URL 命中清单时用清单新地址", () => {
+    expect(
+      resolveMarkdownArtifactHref(
+        "http://127.0.0.1:1601/v1/file_tool/download/s-old/output/chart.png",
+        [catalogChart],
+        undefined,
+        "s1"
+      )
+    ).toContain("workspace%2Foutput%2Fchart.png&v=9");
+  });
+
+  it("旧 file_tool 裸文件名映射到 Home workspace 下同名路径", () => {
+    expect(
+      resolveMarkdownArtifactHref(
+        "http://127.0.0.1:1601/v1/file_tool/preview/s-old/chart.png",
+        [],
+        undefined,
+        "s1"
+      )
+    ).toContain("content?path=workspace%2Fchart.png");
+  });
+
+  it("Windows Home 物理绝对路径嵌图按 homePath 解析", () => {
+    const resolved = resolveMarkdownArtifactHref(
+      "D:\\home-data\\owner\\home\\workspace\\accept\\chart.png",
+      [],
+      undefined,
+      "s1"
+    );
+    expect(resolved).toContain("content?path=workspace%2Faccept%2Fchart.png");
+  });
+
+  it("正文裸写旧 file_tool 图片 URL 也嵌当前预览图", () => {
+    const rewritten = rewriteMarkdownArtifactRefs(
+      "图 http://127.0.0.1:1601/v1/file_tool/preview/s-old/workspace/accept/chart.png",
+      [],
+      undefined,
+      { sessionId: "s1" }
+    );
+    expect(rewritten).toContain("![](");
+    expect(rewritten).toContain("content?path=workspace%2Faccept%2Fchart.png");
+    expect(rewritten).not.toContain("1601");
+  });
+});

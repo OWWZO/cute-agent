@@ -38,6 +38,26 @@ describe("AttachmentList workspace entry", () => {
     expect(html).not.toContain("style.css");
   });
 
+  it("图片缩略图优先预览地址而非下载地址，缺失图不渲染破图", () => {
+    const imageFile: CHAT.TFile = {
+      name: "chart.png",
+      url: "https://files.test/download/chart.png",
+      previewUrl: "/api/agent/workspace/s1/content?path=workspace%2Fchart.png",
+      downloadUrl: "https://files.test/download/chart.png",
+      type: "png",
+      size: 1,
+    };
+    const html = renderToStaticMarkup(
+      <AttachmentList files={[imageFile]} preview />
+    );
+    expect(html).toContain("content?path=workspace%2Fchart.png");
+    expect(html).not.toContain("files.test/download");
+    const missingHtml = renderToStaticMarkup(
+      <AttachmentList files={[{ ...imageFile, missing: true }]} preview />
+    );
+    expect(missingHtml).not.toContain("<img");
+  });
+
   it("keeps the remove control focusable instead of display:none", () => {
     const html = renderToStaticMarkup(
       <AttachmentList files={[htmlFile]} remove={() => undefined} />

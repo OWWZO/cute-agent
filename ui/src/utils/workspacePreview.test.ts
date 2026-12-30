@@ -122,7 +122,7 @@ describe("shouldAutoOpenFinalPreview", () => {
     ).toBe(true);
   });
 
-  it("历史进入已有标签不抢面板，无标签才展开", () => {
+  it("历史进入即使停着存档旧标签也定位该会话交付", () => {
     expect(
       shouldAutoOpenFinalPreview({
         streamLoading: false,
@@ -130,7 +130,7 @@ describe("shouldAutoOpenFinalPreview", () => {
         userClosedWorkspace: false,
         justFinishedPending: false,
       })
-    ).toBe(false);
+    ).toBe(true);
     expect(
       shouldAutoOpenFinalPreview({
         streamLoading: false,

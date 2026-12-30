@@ -304,6 +304,39 @@ export function upsertWorkspaceTab(
 }
 
 /**
+ * 存档恢复与已打开标签合并：存档顺序在前、当前独有标签追加在后，
+ * 同身份只留一份（当前那份更新，含新票 URL）。
+ *
+ * 恢复是异步 stat，期间自动定位交付 / 用户点击都可能先开标签；
+ * 旧实现见已有标签就整份放弃恢复，存档标签丢失且失效标签永远
+ * 清不掉、每次刷新复活。合并后恢复落定再持久化，失效存档随之
+ * 被清掉，标签不累积。
+ */
+export function mergeRestoredWorkspaceTabs(
+  current: WorkspaceTab[],
+  restored: WorkspaceTab[]
+): WorkspaceTab[] {
+  const currentByKey = new Map(
+    current.map((tab) => [workspaceTabKey(tab), tab] as const)
+  );
+  const merged: WorkspaceTab[] = [];
+  const seen = new Set<string>();
+  for (const tab of restored) {
+    const key = workspaceTabKey(tab);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    merged.push(currentByKey.get(key) ?? tab);
+  }
+  for (const tab of current) {
+    const key = workspaceTabKey(tab);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    merged.push(tab);
+  }
+  return merged;
+}
+
+/**
  * 关闭一个 tab，并给出相邻落点。
  *
  * 最后一个普通 tab 被关掉时直接补上单例「工作区」首页，保证面板不会因为 0 个

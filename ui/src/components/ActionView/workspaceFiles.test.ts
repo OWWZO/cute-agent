@@ -16,6 +16,7 @@ import {
   isSourceTab,
   isTaskTab,
   isWorkspaceHomeTab,
+  mergeRestoredWorkspaceTabs,
   removeWorkspaceTab,
   resolveWorkspaceFileByPathWithStat,
   resolveWorkspacePaneMode,
@@ -591,5 +592,26 @@ describe("upsertWorkspaceTab：同一个文件只留一个预览 tab", () => {
       } as WorkspaceTab)
     ).toBe("");
     expect(tabPreviewFileKey(taskTab("t-9"))).toBe("");
+  });
+});
+
+describe("mergeRestoredWorkspaceTabs", () => {
+  it("恢复存档与已打开交付合并去重，不丢存档也不累积重复标签", () => {
+    const archived = [
+      createWorkspaceHomeTab(1),
+      file("a.md", "workspace/a.md"),
+      file("report.md", "workspace/report.md"),
+    ] as WorkspaceTab[];
+    const current = [
+      file("report.md", "workspace/report.md"),
+      file("chart.png", "workspace/chart.png"),
+    ] as WorkspaceTab[];
+    const merged = mergeRestoredWorkspaceTabs(current, archived);
+    expect(merged.map((tab) => workspaceTabKey(tab))).toEqual([
+      WORKSPACE_HOME_TAB_KEY,
+      "workspace/a.md",
+      "workspace/report.md",
+      "workspace/chart.png",
+    ]);
   });
 });
