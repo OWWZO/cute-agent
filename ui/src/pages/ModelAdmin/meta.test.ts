@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { matchProviderId, PROVIDER_PRESETS } from "./meta";
+import { collapseTestModelDuplicates, matchProviderId, PROVIDER_PRESETS } from "./meta";
 
 describe("matchProviderId", () => {
   it("按 Base URL 前缀匹配已知服务商预设", () => {
@@ -36,5 +36,24 @@ describe("PROVIDER_PRESETS", () => {
     expect(new Set(PROVIDER_PRESETS.map((preset) => preset.id)).size).toBe(
       PROVIDER_PRESETS.length
     );
+  });
+});
+
+describe("collapseTestModelDuplicates", () => {
+  it("test_model 脏数据只展示一条并报告折叠数，不动其他同名配置", () => {
+    const models = [
+      { id: 1, modelId: "test_model", modelName: "test_model" },
+      { id: 2, modelId: "test_model", modelName: "test_model" },
+      { id: 3, modelId: " TEST_MODEL ", modelName: "other" },
+      { id: 4, modelId: "gpt-x", modelName: "gpt-x" },
+      { id: 5, modelId: "gpt-x", modelName: "gpt-x" },
+    ];
+    const result = collapseTestModelDuplicates(models);
+    expect(result.visible.map((m) => m.id)).toEqual([1, 4, 5]);
+    expect(result.hiddenCount).toBe(2);
+  });
+  it("没有 test_model 时原样返回", () => {
+    const models = [{ id: 1, modelId: "a", modelName: "a" }];
+    expect(collapseTestModelDuplicates(models)).toEqual({ visible: models, hiddenCount: 0 });
   });
 });

@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import {
   ArrowLeft,
   ArrowUp,
+  Image as ImageIcon,
   Brush,
   Eraser,
   Paperclip,
@@ -26,6 +27,7 @@ import { SpinningIcon } from "@/components/ui/spinner";
 
 import {
   IMAGE_RATIO_OPTIONS,
+  imageHistorySectionState,
   mergeResultImagesByRecency,
   ratioForSize,
   resolveDownloadUrl,
@@ -255,6 +257,13 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
     [historyImages, sessionImages]
   );
 
+  const historySectionState = imageHistorySectionState({
+    imageCount: myImages.length,
+    isGenerating,
+    historyLoading,
+    historyError,
+  });
+
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
@@ -476,9 +485,8 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
             ) : null}
           </div>
 
-          {/* my images：无图片时整块不展示 */}
-          {myImages.length > 0 || isGenerating ? (
-            <section className="mt-12">
+          {/* my images：无图片也展示加载/错误/空状态，不留半屏空白 */}
+          <section className="mt-12">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <h2 className="text-ui-xl font-semibold text-text">
                   我的图片
@@ -495,13 +503,48 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                 </Button>
               </div>
 
-              {historyError ? (
+              {historyError && historySectionState === "list" ? (
                 <Alert variant="destructive" className="mb-4 rounded-xl border border-danger-soft bg-danger-soft px-4 py-3 text-ui-caption text-danger">
                   {historyError}
                 </Alert>
               ) : null}
 
-              {myImages.length > 0 || isGenerating ? (
+              {historySectionState === "loading" ? (
+                <div
+                  role="status"
+                  aria-label="正在加载历史图片"
+                  className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4"
+                >
+                  {[0, 1, 2, 3].map((index) => (
+                    <div
+                      key={index}
+                      aria-hidden
+                      className="aspect-square animate-pulse rounded-xl border border-line bg-surface-sunken"
+                    />
+                  ))}
+                  <p className="col-span-full text-center text-ui-caption text-text-muted">
+                    正在加载历史图片…
+                  </p>
+                </div>
+              ) : historySectionState === "empty" || historySectionState === "error" ? (
+                <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-line bg-surface-raised px-6 py-12 text-center">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-surface-sunken text-text-muted">
+                    <ImageIcon className="h-5 w-5" aria-hidden />
+                  </span>
+                  <p className="text-ui-base font-medium text-text">
+                    {historySectionState === "error"
+                      ? "历史图片加载失败"
+                      : historyTotal > 0
+                        ? "历史记录暂无可预览图片"
+                        : "还没有生成的图片"}
+                  </p>
+                  <p className="max-w-[42ch] text-ui-caption leading-6 text-text-muted">
+                    {historySectionState === "error"
+                      ? "点右上角刷新重试；也可以直接在上方输入描述生成新图片。"
+                      : "在上方输入描述生成第一张图片，生成结果与历史记录都会出现在这里。"}
+                  </p>
+                </div>
+              ) : (
                 <>
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
                     {isGenerating ? <GeneratingPlaceholder /> : null}
@@ -542,9 +585,8 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                     </Button>
                   ) : null}
                 </>
-              ) : null}
-            </section>
-          ) : null}
+              )}
+          </section>
         </div>
       </div>
 

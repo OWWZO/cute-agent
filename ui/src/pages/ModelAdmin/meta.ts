@@ -52,3 +52,28 @@ export function matchProviderId(baseUrl?: string): ProviderId {
   );
   return hit?.id ?? "custom";
 }
+
+/**
+ * test_model 是联调/验收留下的脏数据：同一标识刷出十几条一模一样的卡。
+ * 展示层只保留第一条（可选中编辑/删除，删掉后刷新会露出下一条），
+ * 其余折叠计数；不删库、不动其他同名配置（modelId 本就允许重复）。
+ */
+export function collapseTestModelDuplicates<
+  T extends { modelId?: string; modelName?: string },
+>(models: T[]): { visible: T[]; hiddenCount: number } {
+  const isTestModel = (m: T) =>
+    m.modelId?.trim().toLowerCase() === "test_model" ||
+    m.modelName?.trim().toLowerCase() === "test_model";
+  let keptTestModel = false;
+  let hiddenCount = 0;
+  const visible = models.filter((m) => {
+    if (!isTestModel(m)) return true;
+    if (keptTestModel) {
+      hiddenCount += 1;
+      return false;
+    }
+    keptTestModel = true;
+    return true;
+  });
+  return { visible, hiddenCount };
+}

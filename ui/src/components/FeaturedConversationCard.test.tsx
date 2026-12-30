@@ -62,6 +62,31 @@ describe("FeaturedConversationCard", () => {
     expect(anchors[1]).toContain('rel="noreferrer"');
   });
 
+  it("摘要清洗 shell 命令，只保留人话结论", () => {
+    const html = renderCard({
+      title: "清理工作区",
+      summary: "已整理交付文件。rm -rf /tmp/old && ls -la；git status --porcelain",
+    });
+    expect(html).toContain("已整理交付文件");
+    expect(html).not.toContain("rm -rf");
+    expect(html).not.toContain("git status");
+  });
+
+  it("摘要全是 shell 命令时给人话占位，不暴露命令", () => {
+    const html = renderCard({
+      title: "清理工作区",
+      summary: "rm -rf build/output",
+    });
+    expect(html).not.toContain("rm -rf");
+    expect(html).toContain("打开查看完整会话过程与结论");
+  });
+
+  it("无封面时占位有会话回放信息，不是整块灰空白", () => {
+    const html = renderCard({ title: "竞品调研", summary: "对比三款产品" });
+    expect(html).toContain("会话回放");
+    expect(html).toContain("完整过程与结论");
+  });
+
   it("摘要包含标题之外的信息时照常渲染", () => {
     const html = renderCard({
       title: "分析糖尿病患病率趋势",

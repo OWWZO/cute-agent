@@ -344,3 +344,22 @@ export function mergeResultImagesByRecency<
     })
     .map(({ item }) => item);
 }
+
+export type ImageHistorySectionState = "list" | "loading" | "error" | "empty";
+
+/**
+ * 「我的图片」区状态：无图时也必须有明确状态（加载/错误/空），
+ * 不能整块不渲染留半屏空白；有图或生成中时历史刷新错误只作横幅，
+ * 不吞掉已有图片。
+ */
+export function imageHistorySectionState(input: {
+  imageCount: number;
+  isGenerating: boolean;
+  historyLoading: boolean;
+  historyError: string;
+}): ImageHistorySectionState {
+  if (input.imageCount > 0 || input.isGenerating) return "list";
+  if (input.historyLoading) return "loading";
+  if (input.historyError) return "error";
+  return "empty";
+}

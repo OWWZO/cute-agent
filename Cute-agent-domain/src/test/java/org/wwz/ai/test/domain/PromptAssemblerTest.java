@@ -102,6 +102,18 @@ public class PromptAssemblerTest {
         Assert.assertTrue("核心规则超过 900 字符", length <= 900);
     }
 
+    @Test
+    public void coreRulesGateExplorationAndRequireFailureDisclosure() {
+        String core = AgentPrompt.AGENT_CORE_RULES;
+        Assert.assertTrue(core.contains("明确路径"));
+        Assert.assertTrue(core.contains("不先列目录"));
+        Assert.assertTrue(core.contains("搜历史会话"));
+        Assert.assertTrue(core.contains("不得称全部完成"));
+        Assert.assertTrue(AgentPrompt.MEMORY_GUIDANCE.contains("不要把 session_search 当常规前置步骤"));
+        Assert.assertTrue(AgentPrompt.USER_FACING_REPLY_CONTRACT.contains("未恢复的工具失败"));
+        Assert.assertTrue(AgentPrompt.USER_FACING_REPLY_CONTRACT.contains("不得声称全部完成"));
+    }
+
     private static SubAgentDefinition definition(String key, String whenToUse) {
         return SubAgentDefinition.builder()
                 .agentType(key)

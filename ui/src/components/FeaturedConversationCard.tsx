@@ -1,5 +1,5 @@
 import dayjs from "dayjs";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, MessagesSquare } from "lucide-react";
 import { FadeImage } from "@/components/ui/fade-image";
 import { Link } from "react-router-dom";
 import type { ReactNode } from "react";
@@ -40,6 +40,38 @@ function hasDistinctSummary(title: string, summary: string) {
   return (
     normalizedSummary !== "" && normalizedSummary !== normalize(title || "")
   );
+}
+
+const SHELL_COMMAND_RE =
+  /^(?:\$|>|#\s*)?(?:sudo\s+)?(?:rm|mv|cp|mkdir|rmdir|chmod|chown|del|erase|Remove-Item|Copy-Item|Move-Item|New-Item|Get-ChildItem|Set-Location|ls|cat|echo|touch|curl|wget|bash|sh|zsh|powershell|pwsh|cmd)(?:\s|$)/i;
+const TOOL_COMMAND_RE =
+  /^(?:git|npm|pnpm|yarn|node|python3?|pip3?|docker|kubectl)\s+(?:status|diff|log|add|commit|push|pull|checkout|clone|install|run|build|test|dev|start|exec|-\w|[\w./~\\:-]+\.(?:py|js|ts|sh|ps1|bat|cmd))\b/i;
+
+/**
+ * 摘要来自会话首句/过程，常混进 shell 命令。展示层按子句清洗：
+ * 命令子句整段丢弃，人话保留；全是命令时给人话占位，不暴露命令细节。
+ */
+export function cleanFeaturedSummary(summary: string): string {
+  const raw = (summary || "").trim();
+  if (!raw) return "";
+  const withoutFences = raw.replace(/```[\s\S]*?```/g, " ");
+  const clauses = withoutFences
+    .split(/(?<=[。！？!?；;])|\n+/)
+    .map((clause) => clause.trim())
+    .filter(Boolean)
+    .filter((clause) => {
+      const bare = clause.replace(/^[。！？!?；;\s]+/, "");
+      return !SHELL_COMMAND_RE.test(bare) && !TOOL_COMMAND_RE.test(bare);
+    })
+    .map((clause) =>
+      clause
+        .replace(/`([^`]*)`/g, "$1")
+        .replace(/\s+/g, " ")
+        .trim()
+    )
+    .filter(Boolean);
+  const cleaned = clauses.join("").trim();
+  return cleaned || "打开查看完整会话过程与结论。";
 }
 
 /**
@@ -149,7 +181,8 @@ export default function FeaturedConversationCard(
   const tags = Array.isArray(card.tags) ? card.tags : [];
   const publishedLabel = formatDateTime(card.publishedAt);
   const href = buildFeaturedConversationDetailPath(card.featuredId);
-  const showSummary = hasDistinctSummary(card.title, card.summary);
+  const summary = cleanFeaturedSummary(card.summary);
+  const showSummary = hasDistinctSummary(card.title, summary);
   // 统一在渲染前准备标签、日期和跳转地址，grid/row 两种布局共享同一数据语义。
   const handleSelect = onSelect
     ? () => onSelect(card.featuredId)
@@ -172,9 +205,10 @@ export default function FeaturedConversationCard(
               className="h-full w-full object-cover group-hover:scale-[1.04]"
             />
           ) : (
-            <div className="flex h-full items-end p-3">
+            <div className="flex h-full flex-col justify-between p-3">
+              <MessagesSquare className="h-5 w-5 text-chat-text-soft" aria-hidden />
               <span className="text-ui-sm font-normal text-chat-text-soft">
-                案例
+                会话回放
               </span>
             </div>
           )}
@@ -188,7 +222,7 @@ export default function FeaturedConversationCard(
           </div>
           {showSummary ? (
             <p className="mt-1.5 line-clamp-2 text-ui-caption leading-6 text-chat-text-soft">
-              {card.summary}
+              {summary}
             </p>
           ) : null}
           <CardMeta tags={tags} publishedLabel={publishedLabel} compact />
@@ -216,7 +250,28 @@ export default function FeaturedConversationCard(
             alt={card.title}
             className="h-full w-full object-cover group-hover:scale-[1.03]"
           />
-        ) : null}
+        ) : (
+          <div className="flex h-full flex-col justify-between p-5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-chat-surface/80 text-chat-text-soft shadow-sm">
+                <MessagesSquare className="h-4.5 w-4.5" aria-hidden />
+              </span>
+              {tags[0] ? (
+                <span className="rounded-full bg-chat-surface/80 px-2.5 py-1 text-ui-sm text-chat-text-soft">
+                  {tags[0]}
+                </span>
+              ) : null}
+            </div>
+            <div>
+              <div className="text-ui-base font-semibold text-chat-text">
+                会话回放
+              </div>
+              <div className="mt-0.5 text-ui-sm text-chat-text-soft">
+                完整过程与结论{publishedLabel ? ` · ${publishedLabel}` : ""}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="flex flex-1 flex-col gap-3 p-5">
@@ -228,7 +283,7 @@ export default function FeaturedConversationCard(
           </div>
           {showSummary ? (
             <p className="line-clamp-3 text-ui-caption leading-6 text-chat-text-soft">
-              {card.summary}
+              {summary}
             </p>
           ) : null}
         </div>

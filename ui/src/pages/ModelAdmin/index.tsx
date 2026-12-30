@@ -38,7 +38,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ContentSwap, useListItemMotion } from "@/components/ui/content-swap";
 import { SPRING_SOFT, useMotionConfig } from "@/lib/motion";
 
-import { matchProviderId, PROVIDER_PRESETS, type ProviderPreset } from "./meta";
+import {
+  collapseTestModelDuplicates,
+  matchProviderId,
+  PROVIDER_PRESETS,
+  type ProviderPreset,
+} from "./meta";
 
 type EditorState = {
   isNew: boolean;
@@ -166,8 +171,8 @@ function Field({
   errorId?: string;
 }) {
   return (
-    <label className={cn("block", className)}>
-      <span className="workspace-admin-field-label mb-1.5">
+    <label className={cn("block min-w-0", className)}>
+      <span className="workspace-admin-field-label mb-1.5 block truncate">
         {label}
         {required ? (
           <span className="text-danger"> *</span>
@@ -220,15 +225,18 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
   const [selectedId, setSelectedId] = useState<string>("");
   const [query, setQuery] = useState("");
   // 搜索筛选：按模型名/标识/用途/API id 过滤左栏，编辑器选中态不受影响。
+  // test_model 脏数据展示层折叠（不删库）：只留第一条可编辑/删除。
+  const { visible: displayModels, hiddenCount: hiddenTestModelCount } =
+    useMemo(() => collapseTestModelDuplicates(models), [models]);
   const filteredModels = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return models;
-    return models.filter((m) =>
+    if (!q) return displayModels;
+    return displayModels.filter((m) =>
       [m.modelName, m.modelId, m.modelUsage, m.apiId].some((field) =>
         field?.toLowerCase().includes(q)
       )
     );
-  }, [models, query]);
+  }, [displayModels, query]);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [addForm, setAddForm] = useState<EditorState>(() => EMPTY_EDITOR());
@@ -307,26 +315,28 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
         }
         setModels(nextModels);
         setApis(nextApis);
+        // 选中态只落在展示层可见行上，不选中被折叠的 test_model 重复行。
+        const visibleModels = collapseTestModelDuplicates(nextModels).visible;
 
         const preferred = preferredModelId
-          ? nextModels.find((m) => m.modelId === preferredModelId)
+          ? visibleModels.find((m) => m.modelId === preferredModelId)
           : undefined;
         let prefer = "";
-        if (keepId && nextModels.some((m) => modelKey(m) === keepId)) {
+        if (keepId && visibleModels.some((m) => modelKey(m) === keepId)) {
           prefer = keepId;
         } else if (preferred) {
           prefer = modelKey(preferred);
         } else if (
-          selectedId && nextModels.some((m) => modelKey(m) === selectedId)
+          selectedId && visibleModels.some((m) => modelKey(m) === selectedId)
         ) {
           prefer = selectedId;
-        } else if (nextModels[0]) {
-          prefer = modelKey(nextModels[0]);
+        } else if (visibleModels[0]) {
+          prefer = modelKey(visibleModels[0]);
         }
         if (!preserveEditor) {
           setSelectedId(prefer);
           if (prefer) {
-            const hit = nextModels.find((m) => modelKey(m) === prefer);
+            const hit = visibleModels.find((m) => modelKey(m) === prefer);
             const api = hit && !readOnly
               ? nextApis.find((a) => a.apiId === hit.apiId)
               : undefined;
@@ -683,11 +693,20 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                   </div>
                   <div className="workspace-admin-section-meta">
                     {query.trim()
-                      ? `${filteredModels.length} / ${models.length} 个配置`
-                      : `${models.length} 个配置`}
+                      ? `${filteredModels.length} / ${displayModels.length} 个配置`
+                      : `${displayModels.length} 个配置`}
                   </div>
                 </div>
               </div>
+              {hiddenTestModelCount > 0 ? (
+                <div
+                  role="note"
+                  className="mb-2 rounded-lg bg-fill-2 px-3 py-2 text-ui-sm leading-5 text-chat-text-soft"
+                >
+                  已折叠 {hiddenTestModelCount} 条重复的 test_model
+                  测试配置（未删除数据库记录，保留一条可编辑或删除）。
+                </div>
+              ) : null}
               <SearchField
                 value={query}
                 onValueChange={setQuery}
@@ -699,14 +718,14 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
               <div className="workspace-admin-list" aria-busy={loading || undefined}>
               <ContentSwap
                 stateKey={
-                  loading && models.length === 0
+                  loading && displayModels.length === 0
                     ? "skeleton"
                     : !loading && filteredModels.length === 0
                       ? "empty"
                       : "content"
                 }
               >
-                {loading && models.length === 0 ? (
+                {loading && displayModels.length === 0 ? (
                   <ModelSkeletonRows />
                 ) : null}
                 <AnimatePresence initial={false} mode="popLayout">
@@ -747,7 +766,10 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                                 : "bg-text-faint",
                             )}
                           />
-                          <span className="workspace-admin-list-item-title">
+                          <span
+                            className="workspace-admin-list-item-title min-w-0 flex-1"
+                            title={m.modelName || m.modelId}
+                          >
                             <HighlightText
                               text={m.modelName || "未设置模型标识"}
                               query={query}
@@ -765,7 +787,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                           </Badge>
                         </div>
                         <div className="workspace-admin-list-item-meta pl-3.5">
-                          <span className="workspace-admin-list-item-code">
+                          <span className="workspace-admin-list-item-code min-w-0 truncate" title={m.modelId}>
                             {PROVIDER_PRESETS.find(
                               (preset) =>
                                 preset.id ===
@@ -804,7 +826,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                   );
                 })}
                 </AnimatePresence>
-                {!loading && query.trim() && filteredModels.length === 0 && models.length > 0 ? (
+                {!loading && query.trim() && filteredModels.length === 0 && displayModels.length > 0 ? (
                   <div className="workspace-admin-empty cute-empty-enter">
                     <p>没有匹配「{query.trim()}」的模型</p>
                     <Button
@@ -818,7 +840,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                     </Button>
                   </div>
                 ) : null}
-                {!loading && !loadError && models.length === 0 ? (
+                {!loading && !loadError && displayModels.length === 0 ? (
                   <div className="workspace-admin-empty cute-empty-enter">
                     <p>暂无模型</p>
                     <Button
@@ -888,13 +910,13 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                   <div className="space-y-4 px-1 py-5">
                     <section className="workspace-admin-form-card" aria-label="连接">
                       <div className="workspace-admin-form-section-title">连接</div>
-                    <div className="grid grid-cols-1 gap-4 gap-x-4 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 gap-x-4 lg:grid-cols-2">
                       <Field
                         label="接口协议"
                         hint="按 API 连接选择；Responses 模型需先通过真实探测"
                       >
                         <select
-                          className="workspace-admin-select h-10"
+                          className="workspace-admin-select h-10 w-full min-w-0"
                           value={editor.apiMode}
                           disabled={editorLocked}
                           onChange={(e) =>
@@ -932,10 +954,10 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                         </Field>
                       ) : null}
                     </div>
-                    <div className="grid grid-cols-1 gap-4 gap-x-4 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 gap-x-4 lg:grid-cols-2">
                       <Field label="服务商">
                         <select
-                          className="workspace-admin-select h-10"
+                          className="workspace-admin-select h-10 w-full min-w-0"
                           value={editor.providerId}
                           disabled={editorLocked}
                           onChange={(e) =>
@@ -1253,7 +1275,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
               hint="Responses 需填写真实路径，创建后到详情执行探测"
             >
               <select
-                className="workspace-admin-select"
+                className="workspace-admin-select w-full min-w-0"
                 value={addForm.apiMode}
                 onChange={(e) =>
                   patchAdd({
@@ -1267,7 +1289,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
             </Field>
             <Field label="服务商">
               <select
-                className="workspace-admin-select"
+                className="workspace-admin-select w-full min-w-0"
                 value={addForm.providerId}
                 onChange={(e) => applyProvider("add", e.target.value)}
               >

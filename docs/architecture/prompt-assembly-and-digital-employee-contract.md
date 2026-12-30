@@ -47,7 +47,7 @@ superseded_by:
 - `MEMORY_GUIDANCE`：只保存稳定事实，流程和可复用方法写成 skill。
 - `WORKSPACE_GUIDANCE`：跨步骤结果落文件。
 - `AGENT_DISPATCH_GUIDANCE`：边界清晰才派发，结果由当前 Agent 综合。
-- `USER_FACING_REPLY_CONTRACT`：终答契约，marker 为 `USER_FACING_REPLY_CONTRACT_V6`。
+- `USER_FACING_REPLY_CONTRACT`：终答契约，marker 为 `USER_FACING_REPLY_CONTRACT_V7`。
 - `OPENUI_PROTOCOL_MARKER`：界面输出通道，marker 为 `OPENUI_PROTOCOL_V1`。
 
 `REACT_SYSTEM_PROMPT` 是兼容底座；新链路应通过 `PromptAssembler` 按能力装配。
@@ -67,7 +67,7 @@ superseded_by:
 
 ## 终答契约幂等清理
 
-`ensureUserFacingReplyContract` 会先清理旧版 V1–V5 和旧的协调者终答契约，再用 V6 marker 判断是否已经注入，避免重复拼接。终答契约要求：
+`ensureUserFacingReplyContract` 会先清理旧版 V1–V6 和旧的协调者终答契约，再用 V7 marker 判断是否已经注入，避免重复拼接。终答契约要求：
 
 - 无工具调用的 assistant 文本就是用户最终回复。
 - 先结论，禁止套话开场/收尾。

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   findImageInText,
   hasCanvasDrawing,
+  imageHistorySectionState,
   mergeResultImagesByRecency,
   parseImageCreatedAt,
   ratioForSize,
@@ -186,5 +187,17 @@ describe("ratioForSize", () => {
     expect(ratioForSize("768x1024")).toBe("3:4");
     expect(ratioForSize("1536x864")).toBe("16:9");
     expect(ratioForSize("512x512")).toBeNull();
+  });
+});
+
+describe("imageHistorySectionState", () => {
+  it("无图时按加载/错误/空态区分，不整块消失", () => {
+    expect(imageHistorySectionState({ imageCount: 0, isGenerating: false, historyLoading: true, historyError: "" })).toBe("loading");
+    expect(imageHistorySectionState({ imageCount: 0, isGenerating: false, historyLoading: false, historyError: "网络异常" })).toBe("error");
+    expect(imageHistorySectionState({ imageCount: 0, isGenerating: false, historyLoading: false, historyError: "" })).toBe("empty");
+  });
+  it("有图或生成中优先列表，历史刷新错误不吞掉已有图片", () => {
+    expect(imageHistorySectionState({ imageCount: 2, isGenerating: false, historyLoading: false, historyError: "刷新失败" })).toBe("list");
+    expect(imageHistorySectionState({ imageCount: 0, isGenerating: true, historyLoading: true, historyError: "" })).toBe("list");
   });
 });

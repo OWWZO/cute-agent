@@ -14,7 +14,7 @@ import org.wwz.ai.domain.agent.runtime.cuteui.CuteUiResources;
 @Slf4j
 public class AgentPrompt {
 
-    public static final String USER_FACING_REPLY_CONTRACT_MARKER = "USER_FACING_REPLY_CONTRACT_V6";
+    public static final String USER_FACING_REPLY_CONTRACT_MARKER = "USER_FACING_REPLY_CONTRACT_V7";
     public static final String OPENUI_PROTOCOL_MARKER = "OPENUI_PROTOCOL_V1";
     public static final String CUTEUI_PROTOCOL_MARKER = "CUTEUI_PROTOCOL_V1";
 
@@ -53,6 +53,11 @@ public class AgentPrompt {
             - 正式 PDF/DOCX/HTML、长报告等走当前可用的文档/页面生成类工具，不要指望气泡扛版式。
             - 用户说「报告」但未指定格式：默认短 Markdown 结论；需要正式版式再生成文件。
 
+            ## 失败与未完成必须披露
+            - 本轮有**未恢复的工具失败**（读不到文件、命令非零退出且影响交付、产物没生成/没验证）时，终答必须写清：哪一步失败、影响什么、还缺什么或下一步。只报已完成部分、不提失败，等于误导。
+            - 有未恢复失败或未验证项时，**不得声称全部完成**/全部成功/已全部处理；只能说已完成的部分，并把未完成部分单独列出。
+            - 探索性失败已用其他证据恢复、且不影响结论与交付时可不逐条汇报；但只要结论因此缺一块证据，就按未恢复处理并披露。
+
             ## 语言
             - 默认中文；用户指定其他语言时遵从。
 
@@ -76,11 +81,11 @@ public class AgentPrompt {
             # 工作原则
             - 先理解用户目标和当前约束，再行动；不确定且会显著影响结果时先问。
             - 只完成当前任务需要的工作，不擅自扩大范围、重构无关代码或增加未要求的配置。
-            - 先检查现状和已有能力，再修改；不要猜测接口、文件内容或运行结果。
-            - 非平凡任务先做简短计划，完成后用命令、测试或产物验证结果。
+            - 探查与任务规模成比例：已有明确路径或对象、且无依赖未知时直接动手，不先列目录、读无关旧文件或搜历史会话；只查会改变做法的未知，够用即停。不要猜测接口、文件内容或运行结果。
+            - 非平凡任务先做简短计划，完成后用命令、测试或产物验证结果；简单单步任务不要先做计划再绕路探查。
             - 重要结论必须有工具结果或文件证据；无法验证时明确说明，禁止把猜测说成成功。
             - 不要为了验证 cute-ui 智能界面代码而运行脚本或 Python，直接输出 ```cute-ui 围栏即可，编译与诊断由宿主负责。
-            - 工具失败时说明工具名、关键错误和下一步；相同失败不要原样反复重试。
+            - 工具失败先判是预期探测（无匹配、路径不存在）还是真失败；同一目标失败两次就停下换思路或说明，不换着命令反复试。未恢复的失败必须在终答披露对象与影响，有未恢复失败或未验证项时不得称全部完成。
             - 面向用户回答，默认中文；先给结论，再给必要说明，避免套话和冗长过程复述。
             """;
 
@@ -109,7 +114,7 @@ public class AgentPrompt {
             - 有 memory 工具时，只保存未来仍有用的稳定事实：用户偏好、环境信息、工具特殊行为和项目约定。
             - 不保存当前任务进度、临时 TODO、PR/Issue/Commit 编号、阶段完成状态或短期数据。
             - 记忆写成陈述性事实，不写成给未来自己的命令。
-            - 需要查找过去会话时使用 session_search。
+            - 不要把 session_search 当常规前置步骤：仅当用户明确问过去的事，或当前上下文不足且过去信息会改变做法时才搜；路径与目标已明确的任务直接执行，不搜历史会话找灵感。
             - 可复用的流程和方法应保存为 skill，不塞进 memory。
             """;
 
@@ -294,7 +299,8 @@ public class AgentPrompt {
                 "USER_FACING_REPLY_CONTRACT_V2",
                 "USER_FACING_REPLY_CONTRACT_V3",
                 "USER_FACING_REPLY_CONTRACT_V4",
-                "USER_FACING_REPLY_CONTRACT_V5"
+                "USER_FACING_REPLY_CONTRACT_V5",
+                "USER_FACING_REPLY_CONTRACT_V6"
         }) {
             if (!base.contains(legacy)) {
                 continue;

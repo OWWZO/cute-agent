@@ -19,6 +19,15 @@ public class AgentPromptContractStripTest {
     }
 
     @Test
+    public void legacyV6ContractIsReplacedWithFailureDisclosureContract() {
+        String old = "# 面向用户的终答约定 (USER_FACING_REPLY_CONTRACT_V6)\n- 旧规则\n";
+        String upgraded = AgentPrompt.ensureUserFacingReplyContract(old);
+        Assert.assertFalse(upgraded.contains("USER_FACING_REPLY_CONTRACT_V6"));
+        Assert.assertTrue(upgraded.contains(AgentPrompt.USER_FACING_REPLY_CONTRACT_MARKER));
+        Assert.assertTrue(upgraded.contains("未恢复的工具失败"));
+    }
+
+    @Test
     public void legacyCoordinatorContractIsRemovedWhenUserContractApplied() {
         String followedByAnotherSection = "# 角色\n你是助手。\n\n"
                 + "# 面向协调者的回复约定 (COORDINATOR_FACING_REPLY_CONTRACT_V1)\n"

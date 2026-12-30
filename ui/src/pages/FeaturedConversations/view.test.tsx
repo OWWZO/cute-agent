@@ -37,6 +37,24 @@ describe("FeaturedConversationsView", () => {
     expect(html).toContain("用于列表页渲染");
   });
 
+  it("同名标题多卡时用日期/序号区分，不一排重名", () => {
+    const card = (featuredId: string, publishedAt: string) => ({
+      featuredId, sessionId: featuredId, title: "生成报告", summary: "生成报告",
+      coverUrl: "", tags: [], publishedAt, contentLastActiveAt: publishedAt,
+    });
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <FeaturedConversationsView
+          page={{ total: 3, list: [card("a", "2026-07-01T10:00:00"), card("b", "2026-07-02T10:00:00"), card("c", "2026-07-02T10:00:00")] }}
+          loading={false} pageNo={1} pageSize={20} onPageChange={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+    expect(html).toContain("生成报告 · 2026-07-01");
+    expect(html).toContain("生成报告 · 2026-07-02");
+    expect(html).toContain("生成报告 · 2026-07-02（2）");
+  });
+
   it("加载失败显示错误+重试，不伪装成暂无精品对话", () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>

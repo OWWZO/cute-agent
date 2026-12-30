@@ -14,7 +14,10 @@ import { Link } from "react-router-dom";
 
 import FeaturedConversationCard from "@/components/FeaturedConversationCard";
 import { ROUTES } from "@/router/routes";
-import type { FeaturedConversationPage } from "@/services/featuredConversation";
+import type {
+  FeaturedConversationCard as FeaturedConversationCardModel,
+  FeaturedConversationPage,
+} from "@/services/featuredConversation";
 
 type FeaturedConversationsViewProps = {
   embedded?: boolean;
@@ -33,6 +36,44 @@ const FEATURED_CONVERSATIONS_TITLE = "精品对话";
 const FEATURED_CONVERSATIONS_DESCRIPTION =
   "浏览管理员公开发布的高质量会话回放，直接查看完整过程与结论。";
 const BACK_TO_HOME_LABEL = "返回首页";
+
+/**
+ * 多卡同名时展示层区分：优先加发布日期，同日再加序号。
+ * 只改展示标题，不动数据；摘要若与原标题相同一并清掉，避免卡内重复。
+ */
+export function disambiguateFeaturedTitles(
+  list: FeaturedConversationCardModel[]
+): FeaturedConversationCardModel[] {
+  const normalize = (value: string) => (value || "").trim().replace(/\s+/g, " ");
+  const counts = new Map<string, number>();
+  for (const card of list) {
+    const key = normalize(card.title);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const used = new Set<string>();
+  return list.map((card) => {
+    const title = normalize(card.title) || "未命名案例";
+    if ((counts.get(title) ?? 0) <= 1 && !used.has(title)) {
+      used.add(title);
+      return card.title === title ? card : { ...card, title };
+    }
+    const date = (card.publishedAt || card.contentLastActiveAt || "").slice(0, 10);
+    const base = date ? `${title} · ${date}` : title;
+    let displayTitle = base;
+    let suffix = 2;
+    while (used.has(displayTitle)) {
+      displayTitle = `${base}（${suffix}）`;
+      suffix += 1;
+    }
+    used.add(displayTitle);
+    const summary =
+      normalize(card.summary).replace(/[。.!！?？…]+$/, "") ===
+      title.replace(/[。.!！?？…]+$/, "")
+        ? ""
+        : card.summary;
+    return { ...card, title: displayTitle, summary };
+  });
+}
 
 export function FeaturedConversationsView(
   props: FeaturedConversationsViewProps
@@ -158,7 +199,7 @@ export function FeaturedConversationsView(
               aria-busy={props.loading || undefined}
               className={`grid gap-5 transition-opacity sm:grid-cols-2 xl:grid-cols-3 ${props.loading ? "opacity-60" : "opacity-100"}`}
             >
-              {props.page.list.map((card) => (
+              {disambiguateFeaturedTitles(props.page.list).map((card) => (
                 <FeaturedConversationCard
                   key={card.featuredId}
                   card={card}
