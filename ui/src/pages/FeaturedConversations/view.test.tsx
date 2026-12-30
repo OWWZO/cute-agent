@@ -55,6 +55,26 @@ describe("FeaturedConversationsView", () => {
     expect(html).toContain("生成报告 · 2026-07-02（2）");
   });
 
+  it("超长同名标题截断后带日期，区分后缀不被 line-clamp 吞掉", () => {
+    const longTitle =
+      "围绕 Notion、Obsidian 等 4 到 5 款代表产品做一次竞品调研，从功能、用户口碑比较到差异分析，最后产出一份竞品对比的表格";
+    const card = (featuredId: string, publishedAt: string) => ({
+      featuredId, sessionId: featuredId, title: longTitle, summary: longTitle,
+      coverUrl: "", tags: [], publishedAt, contentLastActiveAt: publishedAt,
+    });
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <FeaturedConversationsView
+          page={{ total: 2, list: [card("a", "2026-09-02T20:50:01"), card("b", "2026-09-01T21:57:44")] }}
+          loading={false} pageNo={1} pageSize={20} onPageChange={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+    expect(html).toContain("… · 2026-09-02");
+    expect(html).toContain("… · 2026-09-01");
+    expect(html).not.toContain(longTitle);
+  });
+
   it("加载失败显示错误+重试，不伪装成暂无精品对话", () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>

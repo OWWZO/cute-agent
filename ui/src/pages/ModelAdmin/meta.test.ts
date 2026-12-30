@@ -52,6 +52,20 @@ describe("collapseTestModelDuplicates", () => {
     expect(result.visible.map((m) => m.id)).toEqual([1, 4, 5]);
     expect(result.hiddenCount).toBe(2);
   });
+  it("真实脏数据形状 test_model_<时间戳> 也折叠，只留一条", () => {
+    const models = [
+      { id: 1, modelId: "gpt-6-luna", modelName: "gpt-6-luna" },
+      ...Array.from({ length: 8 }, (_, i) => ({
+        id: 10 + i,
+        modelId: `test_model_${22213131057200 + i}`,
+        modelName: "gpt-4o-mini",
+      })),
+      { id: 99, modelId: "gpt-4o-mini", modelName: "gpt-4o-mini" },
+    ];
+    const result = collapseTestModelDuplicates(models);
+    expect(result.visible.map((m) => m.id)).toEqual([1, 10, 99]);
+    expect(result.hiddenCount).toBe(7);
+  });
   it("没有 test_model 时原样返回", () => {
     const models = [{ id: 1, modelId: "a", modelName: "a" }];
     expect(collapseTestModelDuplicates(models)).toEqual({ visible: models, hiddenCount: 0 });

@@ -767,7 +767,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                             )}
                           />
                           <span
-                            className="workspace-admin-list-item-title min-w-0 flex-1"
+                            className="workspace-admin-list-item-title min-w-0 flex-1 truncate"
                             title={m.modelName || m.modelId}
                           >
                             <HighlightText
@@ -777,7 +777,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                           </span>
                           <Badge
                             variant="secondary"
-                            className="ml-auto shrink-0 text-ui-sm"
+                            className="ml-auto max-w-[40%] shrink-0 truncate text-ui-sm"
                           >
                             {isFallback
                               ? "备用"
@@ -786,8 +786,8 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                                 : m.modelUsage}
                           </Badge>
                         </div>
-                        <div className="workspace-admin-list-item-meta pl-3.5">
-                          <span className="workspace-admin-list-item-code min-w-0 truncate" title={m.modelId}>
+                        <div className="workspace-admin-list-item-meta min-w-0 pl-3.5">
+                          <span className="workspace-admin-list-item-code block min-w-0 flex-1 truncate" title={m.modelId}>
                             {PROVIDER_PRESETS.find(
                               (preset) =>
                                 preset.id ===

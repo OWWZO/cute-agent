@@ -87,6 +87,24 @@ describe("FeaturedConversationCard", () => {
     expect(html).toContain("完整过程与结论");
   });
 
+  it("摘要句中嵌的 rm 命令和 shell 引子一并清洗", () => {
+    const html = renderCard({
+      title: "删除后确认小目录",
+      summary:
+        "用 shell 工具执行：rm -rf e2e-tour-20261222，然后确认该目录已不存在并汇报结果。",
+    });
+    expect(html).not.toContain("rm -rf");
+    expect(html).not.toContain("e2e-tour");
+    expect(html).not.toContain("shell");
+    expect(html).toContain("确认该目录已不存在");
+  });
+
+  it("无封面占位有明确标识和会话信息，不是空白块", () => {
+    const html = renderCard({ title: "竞品调研", summary: "对比三款产品" });
+    expect(html).toContain('data-testid="featured-cover-placeholder"');
+    expect(html).toContain("会话回放");
+  });
+
   it("摘要包含标题之外的信息时照常渲染", () => {
     const html = renderCard({
       title: "分析糖尿病患病率趋势",

@@ -30,7 +30,7 @@ import tiktokIcon from "@/assets/brands/tiktok.svg";
 import xIcon from "@/assets/brands/x.svg";
 import youtubeIcon from "@/assets/brands/youtube.svg";
 
-import FeaturedConversationCard from "@/components/FeaturedConversationCard";
+import FeaturedConversationCard, { disambiguateFeaturedTitles } from "@/components/FeaturedConversationCard";
 import GeneralInput from "@/components/GeneralInput";
 import { AnimatedOrb } from "@/components/chat/AnimatedOrb";
 import { KeyboardTypewriter } from "@/components/ai-elements/keyboard-typewriter";
@@ -385,7 +385,7 @@ function WelcomeView(props: {
 
             {/* 精品对话始终走公共只读路由，避免和访客自己的会话状态耦合。 */}
             <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-              {props.featuredCards.map((card) => (
+              {disambiguateFeaturedTitles(props.featuredCards).map((card) => (
                 <FeaturedConversationCard
                   key={card.featuredId}
                   card={card}
