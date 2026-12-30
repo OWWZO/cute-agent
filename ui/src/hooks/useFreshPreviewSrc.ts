@@ -22,6 +22,8 @@ export function useFreshPreviewSrc(options: {
   effectiveSrc: string;
   /** effectiveSrc 已加载失败且无新票可换，调用方降级展示。 */
   failed: boolean;
+  /** stat 换票中：调用方渲染定尺寸占位，不留空白塌陷。 */
+  pending: boolean;
   onError: () => void;
 } {
   const { src, sessionId, homePath, transform } = options;
@@ -68,6 +70,7 @@ export function useFreshPreviewSrc(options: {
   return {
     effectiveSrc,
     failed: failedSrc !== null && failedSrc === effectiveSrc,
+    pending: needsFresh && !freshSrc && failedSrc !== src,
     onError: () => setFailedSrc(effectiveSrc),
   };
 }

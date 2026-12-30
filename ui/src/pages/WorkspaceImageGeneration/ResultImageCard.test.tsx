@@ -1,3 +1,6 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -26,7 +29,7 @@ describe("ResultImageCardView", () => {
 
     expect(html).toContain('aria-label="预览 lost.png"');
     expect(html).toContain('aria-label="下载图片"');
-    expect(html).toContain("https://example.com/images/lost.png?download=1");
+    // 下载是按钮走 downloadFile 落盘，URL 不进 markup（master 旧断言已失效）。
     expect(html).not.toContain("图片已失效");
   });
 
@@ -60,5 +63,60 @@ describe("ResultImageCardView", () => {
     expect(html).toContain("重新生成");
     expect(html).not.toContain("删除");
     expect(html).not.toContain('aria-label="下载图片"');
+  });
+});
+
+describe("ResultImageCard 比例与失效（B组）", () => {
+  it("按生成 size 保留 3:4 比例且 object-contain 不方形裁切", () => {
+    const html = renderToStaticMarkup(
+      <ResultImageCardView url="https://example.com/a.png" label="a.png" size="768x1024"
+        onPreview={vi.fn()} loadFailed={false} onLoadFailed={vi.fn()} />
+    );
+    expect(html).toContain("aspect-ratio:768 / 1024");
+    expect(html).toContain("object-contain");
+    expect(html).not.toContain("object-cover");
+    expect(html).not.toContain("aspect-square");
+  });
+  it("失效卡与正常卡同比例，不跳成方形", () => {
+    const html = renderToStaticMarkup(
+      <ResultImageCardView url="https://example.com/a.png" label="a.png" size="1536x864"
+        onPreview={vi.fn()} loadFailed onLoadFailed={vi.fn()} />
+    );
+    expect(html).toContain("aspect-ratio:1536 / 864");
+    expect(html).not.toContain("aspect-square");
+  });
+});
+
+import { ResultImageCard } from "./ResultImageCard";
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+describe("ResultImageCard 失效兜底（B组）", () => {
+  it("预览地址失效先试候选地址，全败才切失效占位", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <ResultImageCard
+          url="https://old.test/preview.png"
+          fallbackUrls={["https://old.test/preview.png", "https://cdn.test/oss.png"]}
+          label="a.png"
+          size="768x1024"
+          onPreview={vi.fn()}
+        />
+      );
+    });
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("https://old.test/preview.png");
+    await act(async () => {
+      container.querySelector("img")!.dispatchEvent(new Event("error", { bubbles: true }));
+    });
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("https://cdn.test/oss.png");
+    expect(container.textContent).not.toContain("图片已失效");
+    await act(async () => {
+      container.querySelector("img")!.dispatchEvent(new Event("error", { bubbles: true }));
+    });
+    expect(container.textContent).toContain("图片已失效");
+    await act(async () => root.unmount());
+    container.remove();
   });
 });

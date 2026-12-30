@@ -114,3 +114,27 @@ describe("MarkdownRenderer 嵌图身份不丢", () => {
     container.remove();
   });
 });
+
+describe("MarkdownImagePreview 占位与加载优先级（B组）", () => {
+  it("换票中是定尺寸骨架占位不是空白，换票后 eager/high 加载", async () => {
+    let release!: (v: string) => void;
+    resolveFresh.mockReset();
+    resolveFresh.mockImplementation(() => new Promise<string>((r) => { release = r; }));
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(<MarkdownImagePreview src={TICKETLESS} alt="chart" sessionId="s1" />);
+    });
+    const pending = container.querySelector('[data-testid="markdown-image-pending"]');
+    expect(pending).not.toBeNull();
+    expect(pending?.className).toContain("cute-skeleton");
+    expect((pending as HTMLElement)?.style.aspectRatio).toBe("4 / 3");
+    await act(async () => { release(FRESH); await Promise.resolve(); });
+    const img = container.querySelector("img");
+    expect(img?.getAttribute("loading")).toBe("eager");
+    expect(img?.getAttribute("fetchpriority")).toBe("high");
+    await act(async () => root.unmount());
+    container.remove();
+  });
+});

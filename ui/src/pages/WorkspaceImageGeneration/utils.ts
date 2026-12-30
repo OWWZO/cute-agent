@@ -255,6 +255,43 @@ export function resolvePreviewUrl(fileInfo: ToolFileInfo): string {
   );
 }
 
+/**
+ * 生成 size（"768x1024"）→ CSS aspect-ratio；解析不了返回 undefined，
+ * 调用方回退方形容器但图片 object-contain，永不裁切。
+ */
+export function aspectRatioForSize(
+  size?: string | null
+): string | undefined {
+  const match = /^\s*(\d+)\s*[x×]\s*(\d+)\s*$/i.exec(size || "");
+  if (!match) return undefined;
+  const width = Number(match[1]);
+  const height = Number(match[2]);
+  return width > 0 && height > 0 ? `${width} / ${height}` : undefined;
+}
+
+/**
+ * 历史图全部候选地址（预览→下载→OSS→域名，去重保序）：旧批次
+ * previewUrl 常是过期签名/已下线域名，单地址失败就判失效是误判，
+ * 卡片按序逐个试，全败才切失效占位。
+ */
+export function resolveImageFallbackUrls(fileInfo: ToolFileInfo): string[] {
+  const seen = new Set<string>();
+  const urls: string[] = [];
+  for (const raw of [
+    fileInfo.previewUrl,
+    fileInfo.downloadUrl,
+    fileInfo.ossUrl,
+    fileInfo.domainUrl,
+  ]) {
+    const url = normalizeFileUrlForBrowser(raw || "");
+    if (url && !seen.has(url)) {
+      seen.add(url);
+      urls.push(url);
+    }
+  }
+  return urls;
+}
+
 export function resolveDownloadUrl(fileInfo: ToolFileInfo): string {
   return normalizeFileUrlForBrowser(
     fileInfo.downloadUrl ||

@@ -53,7 +53,7 @@ function WorkspaceFilesEntry({ onOpen }: { onOpen?: () => void }) {
   return (
     <button
       type="button"
-      className="group flex w-full items-center gap-3 rounded-xl border border-card-border bg-surface px-3.5 py-3 text-left transition-colors hover:bg-surface-hover"
+      className="group flex min-h-[68px] w-full items-center gap-3 rounded-xl bg-card px-4 py-3.5 text-left shadow-sm transition-colors hover:bg-surface-hover"
       onClick={() => onOpen?.()}
     >
       <span className="flex size-10 shrink-0 items-center justify-center">
@@ -67,7 +67,7 @@ function WorkspaceFilesEntry({ onOpen }: { onOpen?: () => void }) {
           查看或下载文件
         </div>
       </div>
-      <span className="inline-flex h-8 shrink-0 items-center rounded-lg border border-card-border bg-card px-3.5 text-ui-sm font-normal text-foreground transition-colors group-hover:bg-hover">
+      <span className="inline-flex h-8 shrink-0 items-center rounded-full bg-hover px-3 text-ui-sm font-normal text-foreground transition-colors group-hover:bg-selected group-hover:text-chat-accent">
         预览
       </span>
     </button>
@@ -153,7 +153,7 @@ function FileThumb({
       : "";
   // 无票 content URL 直连必 401、旧票过期加载失败、无预览地址：
   // 有会话身份时先 stat 换新票再渲染，不直接降级通用图标。
-  const { effectiveSrc, failed, onError } = useFreshPreviewSrc({
+  const { effectiveSrc, failed, pending, onError } = useFreshPreviewSrc({
     src: thumbSrc,
     sessionId,
     homePath,
@@ -167,11 +167,17 @@ function FileThumb({
         FILE_KIND_TONE
       )}
     >
-      {effectiveSrc && !failed ? (
+      {pending && !effectiveSrc ? (
+        <span
+          data-testid="file-thumb-pending"
+          aria-hidden="true"
+          className={cn("cute-skeleton block rounded-lg", imageClassName)}
+        />
+      ) : effectiveSrc && !failed ? (
         <img
           src={effectiveSrc}
           alt=""
-          loading="lazy"
+          loading="eager"
           decoding="async"
           onError={onError}
           className={cn("rounded-lg object-cover", imageClassName)}
@@ -265,7 +271,7 @@ const AttachmentList: CuteType.FC<Props> = (props) => {
           <>
             <button
               type="button"
-              className="group flex w-full items-center gap-3 rounded-xl bg-card px-4 py-3.5 text-left shadow-sm transition-[background-color,box-shadow] duration-[var(--duration-base)] ease-out hover:bg-surface-hover hover:shadow-md focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] active:scale-[0.995] motion-reduce:transition-none motion-reduce:active:scale-100"
+              className="group flex min-h-[68px] w-full items-center gap-3 rounded-xl bg-card px-4 py-3.5 text-left shadow-sm transition-[background-color,box-shadow] duration-[var(--duration-base)] ease-out hover:bg-surface-hover hover:shadow-md focus-visible:outline-none focus-visible:shadow-[var(--focus-ring)] active:scale-[0.995] motion-reduce:transition-none motion-reduce:active:scale-100"
               onClick={() => review?.(primary)}
             >
               <FileThumb
@@ -289,7 +295,7 @@ const AttachmentList: CuteType.FC<Props> = (props) => {
             </button>
 
             {rest.length > 0 ? (
-              <div className="flex w-full flex-wrap gap-2">
+              <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
                 {rest.map((file, index) => {
                   const kind = resolveKind(file);
                   return (
@@ -299,22 +305,21 @@ const AttachmentList: CuteType.FC<Props> = (props) => {
                     >
                     <button
                       type="button"
-                      className="flex min-w-0 max-w-[calc(33.33%-6px)] flex-[1_1_140px] items-center gap-2 rounded-xl border border-card-border bg-surface px-2.5 py-2 text-left transition-colors hover:bg-surface-hover"
+                      className="group flex min-h-[68px] w-full min-w-0 items-center gap-3 rounded-xl bg-card px-4 py-3.5 text-left shadow-sm transition-colors hover:bg-surface-hover"
                       onClick={() => review?.(file)}
                     >
                       <FileThumb
                         sessionId={sessionId}
                         file={file}
                         kind={kind}
-                        className="size-7"
-                        imageClassName="size-7"
-                        badgeClassName="text-ui-sm"
-                        imageIconClassName="size-3.5"
+                        className="size-10"
+                        imageClassName="size-10"
                       />
                       <FileMeta
                         file={file}
                         kind={kind}
-                        titleClassName="text-ui-sm font-normal leading-tight text-foreground"
+                        className="flex-1"
+                        titleClassName="text-ui-base font-normal text-foreground"
                         subtitleClassName="mt-0.5 text-ui-sm text-foreground-subtle"
                       />
                     </button>

@@ -30,7 +30,9 @@ import {
   imageHistorySectionState,
   mergeResultImagesByRecency,
   ratioForSize,
+  aspectRatioForSize,
   resolveDownloadUrl,
+  resolveImageFallbackUrls,
   resolvePreviewUrl,
 } from "./utils";
 import { ResultImageCard } from "./ResultImageCard";
@@ -50,7 +52,7 @@ interface WorkspaceImageGenerationProps {
  * 不确定进度条 + 已等待秒数，结果到位直接替换不跳版。
  * 不伪造百分比——后端没有真实进度，只报等待时长。
  */
-function GeneratingPlaceholder() {
+function GeneratingPlaceholder({ size }: { size?: string }) {
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
     const startedAt = Date.now();
@@ -63,7 +65,8 @@ function GeneratingPlaceholder() {
     <div
       role="status"
       aria-label="正在生成图像"
-      className="flex aspect-square flex-col items-center justify-center gap-3 overflow-hidden rounded-xl border border-line bg-surface-sunken px-4 shadow-sm"
+      style={{ aspectRatio: aspectRatioForSize(size) || "1 / 1" }}
+      className="flex flex-col items-center justify-center gap-3 overflow-hidden rounded-xl border border-line bg-surface-sunken px-4 shadow-sm"
     >
       <Sparkles className="h-5 w-5 text-action" aria-hidden />
       <div className="text-ui-caption text-text-muted">
@@ -231,6 +234,8 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
               url: previewUrl,
               label: item.fileName || batch.prompt || `图片 ${index + 1}`,
               downloadUrl: resolveDownloadUrl(item) || undefined,
+              size: batch.size,
+              fallbackUrls: resolveImageFallbackUrls(item),
               messageId: batch.requestId,
               prompt: batch.prompt,
               createdAt: batch.createdAt,
@@ -241,6 +246,8 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
           url: string;
           label: string;
           downloadUrl?: string;
+          size?: string | null;
+          fallbackUrls?: string[];
           messageId: string;
           prompt: string;
           createdAt?: string | null;
@@ -519,7 +526,8 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                     <div
                       key={index}
                       aria-hidden
-                      className="aspect-square animate-pulse rounded-xl border border-line bg-surface-sunken"
+                      style={{ aspectRatio: aspectRatioForSize(config.size) || "1 / 1" }}
+                      className="animate-pulse rounded-xl border border-line bg-surface-sunken"
                     />
                   ))}
                   <p className="col-span-full text-center text-ui-caption text-text-muted">
@@ -547,13 +555,15 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
               ) : (
                 <>
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-                    {isGenerating ? <GeneratingPlaceholder /> : null}
+                    {isGenerating ? <GeneratingPlaceholder size={config.size} /> : null}
                     {myImages.map((img, index) => (
                       <ResultImageCard
                         key={`${img.messageId}-${img.url}-${index}`}
                         url={img.url}
                         label={img.label}
                         downloadUrl={img.downloadUrl}
+                        size={img.size}
+                        fallbackUrls={img.fallbackUrls}
                         prompt={img.prompt}
                         onPreview={setPreviewImage}
                         onRegenerate={

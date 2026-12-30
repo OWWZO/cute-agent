@@ -19,3 +19,14 @@ describe("ZoomableImage", () => {
     ).toBe("100px 200px");
   });
 });
+
+describe("ZoomableImage 嵌图加载（B组）", () => {
+  it("eager/high 透传且加载前不用 bg-muted 灰占位", () => {
+    const html = renderToStaticMarkup(
+      <ZoomableImage src="/demo2.png" alt="图" loading="eager" fetchPriority="high" />
+    );
+    expect(html).toContain('loading="eager"');
+    expect(html.toLowerCase()).toContain('fetchpriority="high"');
+    expect(html).not.toContain("bg-muted");
+  });
+});

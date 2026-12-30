@@ -114,3 +114,18 @@ describe("交付入场去叠加（5.2）", () => {
     expect(html).toContain("c.txt");
   });
 });
+describe("交付卡尺寸统一（B组）", () => {
+  it("主卡/次卡/全部文件同壳同高同缩略图尺寸，次卡不再小一号窄一截", () => {
+    const files = ["a.png", "b.png", "c.png"].map((name) => ({
+      name, url: `https://files.test/${name}`, previewUrl: `https://files.test/${name}`,
+      type: "png", size: 1, resourceKey: name,
+    }));
+    const html = renderToStaticMarkup(
+      <AttachmentList files={files} preview showWorkspaceFilesEntry onOpenWorkspaceFiles={() => undefined} />
+    );
+    expect(html.match(/min-h-\[68px\]/g)?.length).toBeGreaterThanOrEqual(4);
+    expect(html).not.toContain("size-7");
+    expect(html).not.toContain("max-w-[calc(33.33%-6px)]");
+    expect(html).not.toContain("flex-[1_1_140px]");
+  });
+});

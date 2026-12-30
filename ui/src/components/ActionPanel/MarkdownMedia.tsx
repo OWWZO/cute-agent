@@ -36,7 +36,7 @@ export const MarkdownImagePreview: CuteType.FC<{
   homePath?: string;
 }> = ({ src, alt, width, height, sessionId, homePath: identityPath }) => {
   const homePath = identityPath || extractHomePathFromContentUrl(src);
-  const { effectiveSrc, failed, onError } = useFreshPreviewSrc({
+  const { effectiveSrc, failed, pending, onError } = useFreshPreviewSrc({
     src,
     sessionId,
     homePath,
@@ -45,8 +45,24 @@ export const MarkdownImagePreview: CuteType.FC<{
     return null;
   }
   if (!effectiveSrc && !failed) {
-    // stat 换票中：占位不破图、不闪链接。
-    return <span className="markdown-media-image-root" aria-hidden="true" />;
+    // stat 换票中：定尺寸骨架占位（与加载后同盒），不空白塌陷、
+    // 不破图、不闪链接；pending 与否只影响可访问名。
+    return (
+      <span className="markdown-media-image-root">
+        <span
+          data-testid="markdown-image-pending"
+          role="status"
+          aria-label={pending ? "图片加载中" : undefined}
+          className="cute-skeleton block rounded-lg"
+          style={{
+            width: "min(360px, 100%)",
+            maxHeight: 280,
+            aspectRatio:
+              width && height ? `${width} / ${height}` : "4 / 3",
+          }}
+        />
+      </span>
+    );
   }
   if (failed || !effectiveSrc) {
     // 换票也失败才降级链接；链接文字只给 alt/文件名，绝不把
@@ -69,6 +85,8 @@ export const MarkdownImagePreview: CuteType.FC<{
         width={width}
         height={height}
         className="markdown-media-image"
+        loading="eager"
+        fetchPriority="high"
         onError={onError}
       />
     </span>

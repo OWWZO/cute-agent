@@ -68,6 +68,8 @@ export type ResultImageItem = {
   url: string;
   label: string;
   downloadUrl?: string;
+  size?: string | null;
+  fallbackUrls?: string[];
 };
 
 export type ImageGenerationHistoryBatch = {

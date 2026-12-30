@@ -5,12 +5,16 @@ import { FadeImage } from "@/components/ui/fade-image";
 
 import { downloadFile } from "@/utils";
 
-import { checkerboardStyle } from "./utils";
+import { aspectRatioForSize, checkerboardStyle } from "./utils";
 
 export interface ResultImageCardProps {
   url: string;
   label: string;
   downloadUrl?: string;
+  /** 生成尺寸 "768x1024"：卡片按真实比例占位，不再方形裁切。 */
+  size?: string | null;
+  /** 同图候选地址（预览/下载/OSS/域名）：逐个试，全败才判失效。 */
+  fallbackUrls?: string[];
   /** 底部只留提示词摘要一行，不再堆文件名/时间等元信息。 */
   prompt?: string;
   onPreview: (url: string) => void;
@@ -29,12 +33,25 @@ export interface ResultImageCardProps {
  * 失败状态按 url 记，换图后自动恢复正常渲染。
  */
 export function ResultImageCard(props: ResultImageCardProps) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const candidates = [
+    props.url,
+    ...(props.fallbackUrls || []),
+  ].filter((url, index, all) => url && all.indexOf(url) === index);
+  const [attempt, setAttempt] = useState<{ forUrl: string; index: number }>({
+    forUrl: props.url,
+    index: 0,
+  });
+  const index = attempt.forUrl === props.url ? attempt.index : 0;
+  const currentUrl = candidates[Math.min(index, candidates.length - 1)] || props.url;
+  const exhausted = index >= candidates.length;
   return (
     <ResultImageCardView
       {...props}
-      loadFailed={failedUrl === props.url}
-      onLoadFailed={() => setFailedUrl(props.url)}
+      url={currentUrl}
+      loadFailed={exhausted}
+      onLoadFailed={() =>
+        setAttempt({ forUrl: props.url, index: index + 1 })
+      }
     />
   );
 }
@@ -46,6 +63,7 @@ export function ResultImageCardView({
   url,
   label,
   downloadUrl,
+  size,
   prompt,
   onPreview,
   onRegenerate,
@@ -55,9 +73,13 @@ export function ResultImageCardView({
   loadFailed: boolean;
   onLoadFailed: () => void;
 }) {
+  const aspectRatio = aspectRatioForSize(size) || "1 / 1";
   if (loadFailed) {
     return (
-      <div className="flex aspect-square flex-col items-center justify-center gap-2 overflow-hidden rounded-xl bg-surface-sunken px-4 text-center shadow-sm">
+      <div
+        style={{ aspectRatio }}
+        className="flex flex-col items-center justify-center gap-2 overflow-hidden rounded-xl bg-surface-sunken px-4 text-center shadow-sm"
+      >
         <ImageOff className="h-6 w-6 text-text-muted" aria-hidden />
         <div className="line-clamp-2 max-w-full break-all text-ui-sm text-text">
           {label}
@@ -78,7 +100,7 @@ export function ResultImageCardView({
   }
 
   return (
-    <div className="group relative aspect-square overflow-hidden rounded-xl bg-surface-sunken shadow-sm">
+    <div style={{ aspectRatio }} className="group relative overflow-hidden rounded-xl bg-surface-sunken shadow-sm">
       <button
         type="button"
         onClick={() => onPreview(url)}
@@ -97,7 +119,7 @@ export function ResultImageCardView({
               onLoadFailed();
             }
           }}
-          className="pointer-events-none h-full w-full object-cover group-hover:scale-[1.03]"
+          className="pointer-events-none h-full w-full object-contain group-hover:scale-[1.03]"
         />
       </div>
       {prompt?.trim() ? (

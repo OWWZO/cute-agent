@@ -23,6 +23,7 @@ import {
   createLocalId,
   fileToDataUrl,
   resolveDownloadUrl,
+  resolveImageFallbackUrls,
   resolvePreviewUrl,
 } from "./utils";
 
@@ -75,7 +76,8 @@ function toRequestError(error: unknown) {
 
 function mapToolFilesToResultImages(
   fileInfo: ImageGenerationHistoryBatch["images"],
-  prefix?: string
+  prefix?: string,
+  size?: string
 ): ResultImageItem[] {
   const outputImages: ResultImageItem[] = [];
   (fileInfo || []).forEach((item, index) => {
@@ -89,12 +91,17 @@ function mapToolFilesToResultImages(
         ? `${prefix} · ${item.fileName || `结果图 ${index + 1}`}`
         : item.fileName || `结果图 ${index + 1}`,
       downloadUrl: resolveDownloadUrl(item),
+      size,
+      fallbackUrls: resolveImageFallbackUrls(item),
     });
   });
   return outputImages;
 }
 
-function buildBatchAssistantPayload(results: ImageBatchExecutionResult[]) {
+function buildBatchAssistantPayload(
+  results: ImageBatchExecutionResult[],
+  size?: string
+) {
   const outputImages: ResultImageItem[] = [];
   const failureLines: string[] = [];
   let successCount = 0;
@@ -108,7 +115,8 @@ function buildBatchAssistantPayload(results: ImageBatchExecutionResult[]) {
       usedFallbackAny = usedFallbackAny || Boolean(result.response.usedFallback);
       const currentImages = mapToolFilesToResultImages(
         result.response.fileInfo || [],
-        batchLabel
+        batchLabel,
+        size
       );
       outputImages.push(...currentImages);
       if (!currentImages.length) {
@@ -275,7 +283,7 @@ export function useImageGenerationSession(
           request: requestImageGenerationTool,
         });
 
-        const batchPayload = buildBatchAssistantPayload(batchResults);
+        const batchPayload = buildBatchAssistantPayload(batchResults, config.size.trim());
         setDebugPayload(batchPayload.debugPayload);
         updateAssistantMessage(assistantId, () => ({
           id: assistantId,
@@ -313,7 +321,7 @@ export function useImageGenerationSession(
       });
 
       setDebugPayload(toolResponse.rawResponse ?? toolResponse);
-      const outputImages = mapToolFilesToResultImages(toolResponse.fileInfo || []);
+      const outputImages = mapToolFilesToResultImages(toolResponse.fileInfo || [], undefined, config.size.trim());
 
       updateAssistantMessage(assistantId, () => ({
         id: assistantId,

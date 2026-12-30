@@ -31,6 +31,12 @@ export function FadeImage({
   const loaded = loadedSrc === src || isImageSrcLoaded(src);
   return (
     <img
+      ref={(node) => {
+        if (node?.complete && node.naturalWidth > 0 && loadedSrc !== src) {
+          markImageSrcLoaded(src);
+          setLoadedSrc(src ?? null);
+        }
+      }}
       src={src}
       alt={alt}
       data-loaded={loaded}

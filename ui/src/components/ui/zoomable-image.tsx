@@ -30,6 +30,9 @@ interface ZoomableImageProps {
   maskText?: string;
   /** 图片加载失败回调（如截取路径 404），调用方据此降级展示。 */
   onError?: () => void;
+  /** 终答嵌图在视口内：eager/high 立即拉，不等 lazy 队列。 */
+  loading?: "lazy" | "eager";
+  fetchPriority?: "high" | "low" | "auto";
 }
 
 /**
@@ -47,6 +50,8 @@ export function ZoomableImage({
   height,
   maskText = "点击放大",
   onError,
+  loading = "lazy",
+  fetchPriority,
 }: ZoomableImageProps) {
   const [open, setOpen] = useState(false);
   const thumbRef = useRef<HTMLButtonElement>(null);
@@ -75,8 +80,17 @@ export function ZoomableImage({
         <img
           src={src}
           alt={alt}
-          loading="lazy"
+          loading={loading}
+          fetchPriority={fetchPriority}
           decoding="async"
+          ref={(node) => {
+            // 缓存图挂载时已 complete，onLoad 可能不再触发：
+            // 不补这一查，cute-img-fade 永远 opacity:0 只剩占位。
+            if (node?.complete && node.naturalWidth > 0 && loadedSrc !== src) {
+              markImageSrcLoaded(src);
+              setLoadedSrc(src);
+            }
+          }}
           width={width}
           height={height}
           onLoad={() => { markImageSrcLoaded(src); setLoadedSrc(src); }}
@@ -96,7 +110,7 @@ export function ZoomableImage({
                 : undefined,
           }}
           data-loaded={loaded}
-          className={cn("cute-img-fade block h-auto max-w-full", !loaded && "bg-muted")}
+          className={cn("cute-img-fade block h-auto max-w-full", !loaded && "cute-skeleton")}
         />
         {maskText ? (
           <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/40 text-ui-base text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">

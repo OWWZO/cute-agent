@@ -196,20 +196,50 @@ export async function statWorkspaceFileWithLegacyPrefix(
   }
 }
 
-/** stat 换当前 previewUrl（新票）；失败返回空串，调用方降级。 */
-export async function resolveFreshPreviewUrl(
+/**
+ * stat 换当前 previewUrl（新票）；失败返回空串，调用方降级。
+ * 同一文件常同时出现在终答嵌图与交付缩略图、虚拟列表还会反复
+ * 挂载：并发同键只发一次 stat，成功结果短缓存 60s（票据有效期
+ * 远长于此），避免旧会话一排图逐张串行等换票。失败不缓存，
+ * 下次挂载可重试。
+ */
+const FRESH_PREVIEW_CACHE_MS = 60_000;
+const freshPreviewCache = new Map<string, { url: string; at: number }>();
+const freshPreviewInflight = new Map<string, Promise<string>>();
+
+export function resolveFreshPreviewUrl(
   sessionId: string,
   homePath: string
 ): Promise<string> {
   if (!sessionId || !homePath) {
-    return "";
+    return Promise.resolve("");
   }
-  try {
-    const entry = await statWorkspaceFileWithLegacyPrefix(sessionId, homePath);
-    return entry && !entry.directory
-      ? toChatWorkspaceFile(entry).previewUrl || ""
-      : "";
-  } catch {
-    return "";
+  const key = `${sessionId}\0${homePath}`;
+  const cached = freshPreviewCache.get(key);
+  if (cached && Date.now() - cached.at < FRESH_PREVIEW_CACHE_MS) {
+    return Promise.resolve(cached.url);
   }
+  const inflight = freshPreviewInflight.get(key);
+  if (inflight) {
+    return inflight;
+  }
+  const request = (async () => {
+    try {
+      const entry = await statWorkspaceFileWithLegacyPrefix(sessionId, homePath);
+      const url =
+        entry && !entry.directory
+          ? toChatWorkspaceFile(entry).previewUrl || ""
+          : "";
+      if (url) {
+        freshPreviewCache.set(key, { url, at: Date.now() });
+      }
+      return url;
+    } catch {
+      return "";
+    } finally {
+      freshPreviewInflight.delete(key);
+    }
+  })();
+  freshPreviewInflight.set(key, request);
+  return request;
 }
