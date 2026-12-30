@@ -1,6 +1,6 @@
 import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
 import Loading from "@/components/ActionPanel/Loading";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { isAdminUser, useAuth } from "@/stores/auth";
 import { buildLoginPath, ROUTES } from "./routes";
 
@@ -22,9 +22,13 @@ export default function RequireAdmin() {
         <p className="text-ui-caption text-foreground-subtle">
           当前账号无权访问 AI热点后台，请使用管理员账号登录。
         </p>
-        <Button asChild variant="outline" size="sm">
-          <Link to={ROUTES.HOTSPOT}>返回 AI热点</Link>
-        </Button>
+        <Link
+          to={ROUTES.HOTSPOT}
+          data-slot="button"
+          data-variant="outline"
+          data-size="sm"
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >返回 AI热点</Link>
       </div>
     );
   }

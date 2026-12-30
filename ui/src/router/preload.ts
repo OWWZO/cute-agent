@@ -21,3 +21,16 @@ export const workspaceViewLoaders: Record<string, () => Promise<unknown>> = {
 export function preloadWorkspaceView(view: string): Promise<unknown> {
   return workspaceViewLoaders[view]?.() ?? Promise.resolve();
 }
+
+/**
+ * Home chunk 的唯一 loader：路由 React.lazy 与 App 冷启动预载共用，
+ * 保证预载的和渲染时要的是同一个 chunk。App 在 restoreAuthSession
+ * 的同时就触发预载，不再等登录态恢复、路由渲染后才开始下载 Home
+ * （此前 auth 门禁与 Home lazy 串行，是骨架久挂的另一半根因）。
+ */
+export const loadHome = () => import("@/pages/Home");
+
+export function preloadHome(): void {
+  // 预载失败不抛：真正渲染时 React.lazy 会再发起请求并走 Suspense。
+  void loadHome().catch(() => undefined);
+}

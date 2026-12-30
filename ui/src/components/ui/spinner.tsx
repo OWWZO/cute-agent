@@ -1,5 +1,4 @@
 import * as React from "react";
-import { LoaderCircleIcon } from "lucide-react";
 
 import { DURATION, EASE_OUT_CSS, SPIN_LOOP_MS } from "@/lib/motion";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
@@ -23,8 +22,19 @@ function Spinner({
   ...props
 }: React.ComponentProps<"svg">) {
   const reduce = usePrefersReducedMotion();
+  // 内联 lucide loader-circle 的 path（ISC），不 import 图标 barrel 包：
+  // Spinner 在入口链上（App/Loading），barrel 会让 dev 逐个请求上千图标模块。
   return (
-    <LoaderCircleIcon
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
       data-slot="spinner"
       role={ariaLabel ? "status" : undefined}
       aria-label={ariaLabel}
@@ -36,7 +46,9 @@ function Spinner({
         className
       )}
       {...props}
-    />
+    >
+      <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+    </svg>
   );
 }
 

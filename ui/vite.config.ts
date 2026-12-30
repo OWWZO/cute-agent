@@ -123,6 +123,13 @@ export default defineConfig(({ command, mode }) => {
       exclude: ['clsx', 'nanoid', 'tailwind-merge', 'quickjs-emscripten'],
     },
     server: {
+      // 冷加载：dev 启动时就预热入口与 Home 的 transform（含依赖发现
+      // 预打包），浏览器首个请求不再现场逐个 transform 上千模块、
+      // 也不因新依赖发现触发整页 reload。只预热这两条冷启动必经链，
+      // 其余路由仍按需。
+      warmup: {
+        clientFiles: ['./index.html', './src/pages/Home/index.tsx'],
+      },
       // 修改为监听所有接口，而不是特定主机名
       host: '0.0.0.0',
       port: 3000,
@@ -172,6 +179,12 @@ export default defineConfig(({ command, mode }) => {
             if (!id.includes('node_modules')) return undefined;
             const has = (...names: string[]) =>
               names.some((name) => id.includes(`/node_modules/${name}/`));
+            // ⚠️ 不要给 lucide-react / radix-ui 加 manualChunks 合并：
+            // 2026-12-30 实测（vite build --minify false）chunk 数
+            // 2225→521，但入口 index.html 会预载 vendor-lucide(1.53MB)+
+            // vendor-radix(362KB)，入口预载总量 1.15MB→3.01MB，
+            // 冷加载反而更慢。入口链已摘掉两包（见 entry-cold-load.test），
+            // 保持自然分包、按路由懒加载。
             if (has('echarts', 'zrender')) return 'vendor-echarts';
             if (has('three')) return 'vendor-three';
             if (has('maplibre-gl')) return 'vendor-map';

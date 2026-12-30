@@ -27,11 +27,17 @@ const prewarmCuteUi = () => {
     .then((mod) => mod.prewarmSandboxIdle())
     .catch(() => undefined);
 };
-if (typeof window.requestIdleCallback === 'function') {
-  window.requestIdleCallback(prewarmCuteUi, { timeout: 3000 });
-} else {
-  window.setTimeout(prewarmCuteUi, 1500);
-}
+// 延后预热：冷加载时 Home chunk 与登录态恢复正在抢带宽/CPU，
+ // requestIdleCallback 可能在首屏还没出来时就判空闲、把 Worker/WASM
+ // 拉进来雪上加霜。先硬延后 8s（首屏早已落位），再等空闲执行。
+const CUTEUI_PREWARM_DELAY_MS = 8000;
+if (typeof window !== 'undefined') window.setTimeout(() => {
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(prewarmCuteUi, { timeout: 5000 });
+  } else {
+    prewarmCuteUi();
+  }
+}, CUTEUI_PREWARM_DELAY_MS);
 // P2 动效性能：后台暂停装饰性持续动画（CSS 侧认 data-page-hidden）。
 installPageVisibilityGate();
 

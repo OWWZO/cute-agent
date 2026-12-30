@@ -13,10 +13,10 @@ import { ROUTES, markRouteEntered, planRouteEnter, shouldShowProductHome } from 
 import { useAuthStore } from '@/stores/auth';
 import RequireAuth from './RequireAuth';
 import RequireAdmin from './RequireAdmin';
-import { workspaceViewLoaders } from './preload';
+import { loadHome, workspaceViewLoaders } from './preload';
 
 // 使用 React.lazy 懒加载组件
-const Home = React.lazy(() => import('@/pages/Home'));
+const Home = React.lazy(loadHome);
 const Product = React.lazy(() => import('@/pages/Product'));
 function HomeEntry() {
   const status = useAuthStore(state => state.status);

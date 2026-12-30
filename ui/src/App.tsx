@@ -6,6 +6,7 @@ import router from './router';
 // OpenUI 渲染器的样式。Tailwind v4 项目必须用 layered 入口（规则全包在 @layer openui 里），
 // 否则它会以未分层样式出现、盖掉 Tailwind utilities。变量前缀 --openui-* / --iui-*，与现有主题无冲突。
 import { restoreAuthSession } from '@/services/auth';
+import { preloadHome } from './router/preload';
 import { useAuthStore } from '@/stores/auth';
 import { TimelineDebugPanel } from '@/components/ChatView/TimelineDebugPanel';
 
@@ -25,6 +26,11 @@ const App: CuteType.FC = () => {
   }, []);
 
   useEffect(() => {
+    // Home chunk 与登录态恢复并行：不等 auth 门禁放行、路由渲染后
+    // 才开始下载 Home。只在首页路径预载，热点/登录等深链不抢带宽。
+    if (window.location.pathname === '/') {
+      preloadHome();
+    }
     void restoreAuthSession();
   }, []);
 
