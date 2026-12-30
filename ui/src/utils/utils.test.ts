@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { copyToClipboard } from "./utils";
+import { copyToClipboard, downloadFile } from "./utils";
 
 /**
  * 这个项目的 vitest 跑在 node 环境（没有 jsdom），而 copyToClipboard 的
@@ -124,5 +124,67 @@ describe("copyToClipboard", () => {
     await expect(copyToClipboard("x")).resolves.toBe(false);
     expect(removed).toHaveLength(1);
     expect(warning).toHaveBeenCalledOnce();
+  });
+});
+
+describe("downloadFile", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    delete (globalThis as { document?: unknown }).document;
+  });
+
+  function installAnchor() {
+    const anchor = {
+      href: "",
+      download: "",
+      target: "",
+      style: { display: "" },
+      click: vi.fn(),
+    };
+    (globalThis as { document?: unknown }).document = {
+      createElement: () => anchor,
+      body: { appendChild: vi.fn(), removeChild: vi.fn() },
+    };
+    return anchor;
+  }
+
+  it("跨源地址走 fetch→blob 真下载，不开新标签页", async () => {
+    // 签名直连地址与页面不同源时 <a download> 被浏览器忽略，
+    // 再带 target=_blank 就变成新标签预览而不是下载。
+    const anchor = installAnchor();
+    const blob = new Blob(["hello"], { type: "text/markdown" });
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      blob: () => Promise.resolve(blob),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const createObjectURL = vi.fn(() => "blob:fake");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", { ...URL, createObjectURL, revokeObjectURL });
+
+    await downloadFile("https://files.example.com/report.md?sig=1", "report.md");
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://files.example.com/report.md?sig=1"
+    );
+    expect(createObjectURL).toHaveBeenCalledWith(blob);
+    expect(anchor.href).toBe("blob:fake");
+    expect(anchor.download).toBe("report.md");
+    expect(anchor.target).toBe("");
+    expect(anchor.click).toHaveBeenCalledOnce();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:fake");
+  });
+
+  it("fetch 失败时退回同页 a[download]，仍不开新标签页", async () => {
+    const anchor = installAnchor();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("cors")));
+
+    await downloadFile("https://files.example.com/report.md", "report.md");
+
+    expect(anchor.href).toBe("https://files.example.com/report.md");
+    expect(anchor.download).toBe("report.md");
+    expect(anchor.target).toBe("");
+    expect(anchor.click).toHaveBeenCalledOnce();
   });
 });

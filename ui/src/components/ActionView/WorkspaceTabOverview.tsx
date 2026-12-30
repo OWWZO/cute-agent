@@ -149,8 +149,13 @@ export function WorkspaceTabOverview({
                     )}
                   >
                     <WorkspaceTabIcon spec={entry.icon} size="md" />
-                    <span className="min-w-0 flex-1 truncate text-left">
-                      {entry.title}
+                    <span className="flex min-w-0 flex-1 items-center text-left">
+                      {entry.directory ? (
+                        <span className="shrink-0 text-foreground-subtle">
+                          {entry.directory}/
+                        </span>
+                      ) : null}
+                      <span className="min-w-0 truncate">{entry.title}</span>
                     </span>
                     {entry.diffBadge ? (
                       <span className="shrink-0 text-ui-sm tabular-nums text-foreground-subtle">
@@ -186,7 +191,7 @@ export function WorkspaceTabOverview({
                           ? "opacity-100"
                           : "opacity-0 group-hover/tab-row:opacity-100 group-focus-within/tab-row:opacity-100 [@media(hover:none)]:opacity-100"
                       )}
-                      aria-label={`关闭 ${entry.title}`}
+                      aria-label={`关闭 ${entry.directory ? `${entry.directory}/` : ""}${entry.title}`}
                     >
                       <X className="size-3" />
                     </button>

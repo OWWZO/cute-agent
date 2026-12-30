@@ -40,8 +40,10 @@ export const SIDEBAR_NAV_GROUPS = [
     views: ["sub-agents", "models", "capabilities", "tools", "channels"],
   },
   {
+    // 组名不能叫「会话」：正下方就是会话列表头「会话」，
+    // 连着两行同名分不清哪组是哪组。
     key: "sessions",
-    label: "会话",
+    label: "复盘",
     views: ["task-review"],
   },
 ] as const satisfies readonly {

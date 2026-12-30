@@ -123,6 +123,7 @@
   min-height: 100%;
   margin: 0 auto;
   flex-direction: column;
+  container-type: inline-size;
 }
 
 .workspace-admin-workbench {
@@ -536,6 +537,7 @@
 .workspace-admin-resource-main {
   display: flex;
   min-width: 0;
+  flex: 1 1 auto;
   align-items: flex-start;
   gap: 10px;
 }
@@ -588,7 +590,9 @@
 .workspace-admin-resource-actions {
   display: flex;
   flex: 0 0 auto;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 4px;
 }
 
@@ -698,4 +702,22 @@
   }
 }
 
+}
+
+/* 窄容器单列：看面板宽度不看视口（能力库等管理页嵌在侧栏
+   右侧时视口仍宽、面板已窄，两列会把开关/按钮挤进主内容）。 */
+@container (max-width: 760px) {
+  .workspace-admin-resource-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 520px) {
+  .workspace-admin-resource-row {
+    flex-direction: column;
+  }
+
+  .workspace-admin-resource-actions {
+    align-self: flex-end;
+  }
 }

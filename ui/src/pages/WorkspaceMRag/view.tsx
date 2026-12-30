@@ -7,7 +7,7 @@ import {
 } from "@/components/CopyFeedbackIcon";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { copyToClipboard } from "@/utils";
+import { copyToClipboard, downloadFile } from "@/utils";
 import { BookOpenText, History, CircleAlert, DatabaseZap, Download, ExternalLink, Globe, Link2, RefreshCcw, Search, SendHorizontal, Square, Trash2, UploadCloud, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useDrawerFocusTrap } from "@/hooks/useDrawerFocusTrap";
@@ -351,15 +351,14 @@ function FileRecordRow(props: {
               )}
               {file.downloadUrl && (
                 <SimpleTooltip label="下载">
-                <a
-                  href={file.downloadUrl}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onClick={() => void downloadFile(file.downloadUrl, file.title)}
                   className="flex h-7 w-7 items-center justify-center rounded-md text-chat-text-muted transition-colors hover:bg-chat-surface-soft hover:text-chat-text"
                   aria-label="下载"
                 >
                   <Download className="h-3.5 w-3.5" />
-                </a>
+                </button>
                   </SimpleTooltip>
               )}
             </>
@@ -477,7 +476,9 @@ function FullContentPanel(props: {
                     <ActionButton
                       label="下载"
                       icon={<Download className="h-3.5 w-3.5" />}
-                      href={file.downloadUrl}
+                      onClick={() =>
+                        void downloadFile(file.downloadUrl, file.title)
+                      }
                       variant="secondary"
                     />
                   ) : null}

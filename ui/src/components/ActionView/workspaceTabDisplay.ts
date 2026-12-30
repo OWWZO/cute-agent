@@ -45,6 +45,12 @@ export type WorkspaceTabDisplay = {
   icon: WorkspaceTabIconSpec;
   /** 搜索兜底：路径 / 副标题（权重 40） */
   hint?: string;
+  /**
+   * 同名消歧的目录段（仅同名时有）：渲染在标题**前**且 shrink-0
+   * 完整可见。旧版把目录拼成标题后缀（report.md · docs），tab
+   * 一截断区分信息先没，等于没区分。
+   */
+  directory?: string;
   /** 搜索兜底：类型词（权重 20） */
   typeHint?: string;
   /** patch tab 的 `+A −B`；无则空串 */
@@ -180,9 +186,11 @@ export function resolveWorkspaceTabDisplay(tab: WorkspaceTab): WorkspaceTabDispl
 }
 
 /**
- * 同名标签目录区分：两个 report.md 并排时标题带父目录
- * （`report.md · docs`），唯一标题不加后缀。hint 保留完整路径，
- * 供 tooltip / 搜索使用。目录仍撞名时退到完整父路径，再撞加序号。
+ * 同名标签目录区分：两个 report.md 并排时目录单独成段前置
+ * （docs/report.md 的 docs 段完整可见、文件名尾部可截断），
+ * 唯一标题不带目录段。hint 保留完整路径供 tooltip / 搜索。
+ * 父目录仍撞名时目录段退到更完整的父路径（a/docs vs b/docs），
+ * 路径也相同时加序号。
  */
 export function disambiguateWorkspaceTabDisplays(
   displays: WorkspaceTabDisplay[]
@@ -192,35 +200,51 @@ export function disambiguateWorkspaceTabDisplays(
     const key = display.title.toLowerCase();
     titleCounts.set(key, (titleCounts.get(key) ?? 0) + 1);
   }
-  const used = new Set<string>();
-  return displays.map((display) => {
-    if ((titleCounts.get(display.title.toLowerCase()) ?? 0) < 2) {
-      used.add(display.title.toLowerCase());
-      return display;
-    }
+  // 同名组内先算各自父路径段，目录段取能区分同组的最短后缀。
+  const parentParts = displays.map((display) => {
     const hintPath = (display.hint || "").replace(/\\/g, "/");
     const parts = hintPath.split("/").filter(Boolean);
     if (parts.length && parts[parts.length - 1] === display.title) {
       parts.pop();
     }
-    const parent = parts[parts.length - 1] || "";
-    const candidates = [
-      parent ? `${display.title} · ${parent}` : "",
-      parts.length ? `${display.title} · ${parts.join("/")}` : "",
-      hintPath && hintPath !== display.title
-        ? `${display.title} · ${hintPath}`
-        : "",
-    ].filter(Boolean);
-    let title = candidates.find((c) => !used.has(c.toLowerCase())) || "";
-    if (!title) {
-      let index = 2;
-      title = `${display.title} · ${index}`;
-      while (used.has(title.toLowerCase())) {
-        index += 1;
-        title = `${display.title} · ${index}`;
-      }
+    return parts;
+  });
+  const used = new Set<string>();
+  return displays.map((display, index) => {
+    if ((titleCounts.get(display.title.toLowerCase()) ?? 0) < 2) {
+      return display;
     }
-    used.add(title.toLowerCase());
-    return { ...display, title };
+    const parts = parentParts[index];
+    const siblings = displays
+      .map((other, otherIndex) => ({ other, otherIndex }))
+      .filter(
+        ({ other, otherIndex }) =>
+          otherIndex !== index &&
+          other.title.toLowerCase() === display.title.toLowerCase()
+      );
+    let directory = "";
+    for (let depth = 1; depth <= parts.length; depth += 1) {
+      const candidate = parts.slice(-depth).join("/");
+      const collides = siblings.some(({ otherIndex }) => {
+        const otherParts = parentParts[otherIndex];
+        return (
+          otherParts.slice(-depth).join("/").toLowerCase() ===
+          candidate.toLowerCase()
+        );
+      });
+      directory = candidate;
+      if (!collides) break;
+    }
+    if (!directory) {
+      directory = "根目录";
+    }
+    let unique = directory;
+    let suffix = 2;
+    while (used.has(`${display.title}|${unique}`.toLowerCase())) {
+      unique = `${directory} · ${suffix}`;
+      suffix += 1;
+    }
+    used.add(`${display.title}|${unique}`.toLowerCase());
+    return { ...display, directory: unique };
   });
 }

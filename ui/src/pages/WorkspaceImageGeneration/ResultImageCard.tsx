@@ -3,6 +3,8 @@ import { Download, ImageOff, Maximize2, RefreshCcw } from "lucide-react";
 
 import { FadeImage } from "@/components/ui/fade-image";
 
+import { downloadFile } from "@/utils";
+
 import { checkerboardStyle } from "./utils";
 
 export interface ResultImageCardProps {
@@ -116,16 +118,17 @@ export function ResultImageCardView({
           <Maximize2 className="h-3.5 w-3.5" />
         </button>
         {downloadUrl ? (
-          <a
-            href={downloadUrl}
-            target="_blank"
-            rel="noreferrer"
-            onClick={(event) => event.stopPropagation()}
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              void downloadFile(downloadUrl, label);
+            }}
             className={frostedButtonClassName}
             aria-label="下载图片"
           >
             <Download className="h-3.5 w-3.5" />
-          </a>
+          </button>
         ) : null}
       </div>
     </div>

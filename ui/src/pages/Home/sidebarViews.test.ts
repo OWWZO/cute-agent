@@ -36,10 +36,12 @@ describe("sidebarViews", () => {
     const grouped = SIDEBAR_NAV_GROUPS.flatMap((group) => [...group.views]);
     expect([...grouped].sort()).toEqual([...SIDEBAR_VIEWS].sort());
     expect(new Set(grouped).size).toBe(grouped.length);
+    // 最后一组紧挨下方会话列表头「会话」，组名不能再叫「会话」，
+    // 否则侧栏连着两行同名（任务复盘组 + 会话列表）。
     expect(SIDEBAR_NAV_GROUPS.map((group) => group.label)).toEqual([
       "工作空间",
       "智能体",
-      "会话",
+      "复盘",
     ]);
   });
 

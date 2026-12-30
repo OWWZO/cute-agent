@@ -126,20 +126,44 @@ export const preventDefault = <
 };
 
 /**
- * 文件下载
+ * 文件下载：fetch 成 blob 再 a[download] 点击，真下载不开新标签。
+ *
+ * 签名直连地址与页面不同源（文件服务独立端口/域名）时，浏览器
+ * 会忽略跨源 <a download>，旧实现还带 target=_blank，点下载
+ * 直接开新标签预览。blob URL 与页面同源，download 属性必然
+ * 生效；fetch 失败（断网/CORS）时退回同页 a[download]，
+ * 同源地址仍能下载，跨源至少不另开标签页。
  */
-export const downloadFile = (url?: string, name?: string) => {
+export const downloadFile = async (
+  url?: string,
+  name?: string
+): Promise<void> => {
   if (!url) return;
-  const link = document.createElement("a");
-  link.href = url;
-  link.style.display = "none";
-  link.target = "_blank";
-  if (name) {
-    link.download = name;
+  const trigger = (href: string) => {
+    const link = document.createElement("a");
+    link.href = href;
+    link.style.display = "none";
+    if (name) {
+      link.download = name;
+    }
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+  try {
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`download failed: ${response.status}`);
+    }
+    const objectUrl = URL.createObjectURL(await response.blob());
+    try {
+      trigger(objectUrl);
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  } catch {
+    trigger(url);
   }
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
 };
 
 /**

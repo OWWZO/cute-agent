@@ -1916,7 +1916,12 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                       // `pr-5` 给右侧关闭按钮**固定**留位（X 是 absolute，size-4 @ right-1）：
                       // 标题用 `text-overflow: ellipsis` 截断，留位固定，省略号不会压到 X 上，
                       // 也不会因为 hover 时 X 浮出而重新截断。
-                      "cute-workspace-tab group relative flex h-7 max-w-[156px] min-w-[110px] flex-[0_1_9.75rem] items-center overflow-hidden rounded-sm border border-transparent pl-2 pr-5 transition-colors",
+                      "cute-workspace-tab group relative flex h-7 items-center overflow-hidden rounded-sm border border-transparent pl-2 pr-5 transition-colors",
+                      // 同名标签带目录段：加宽给目录+文件名留位置，
+                      // 目录 shrink-0 完整可见，截断只吃文件名尾部。
+                      display.directory
+                        ? "max-w-[224px] min-w-[140px] flex-[0_1_14rem]"
+                        : "max-w-[156px] min-w-[110px] flex-[0_1_9.75rem]",
                       active
                         ? "text-foreground"
                         : "text-foreground-subtle hover:bg-surface-hover hover:text-foreground"
@@ -1955,8 +1960,15 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                       }}
                     >
                       <WorkspaceTabIcon spec={display.icon} />
-                      <span className="cute-workspace-tab-title min-w-0 text-ui-sm font-medium">
-                        {display.title}
+                      <span className="flex min-w-0 items-center">
+                        {display.directory ? (
+                          <span className="shrink-0 text-ui-sm font-normal text-foreground-subtle">
+                            {display.directory}/
+                          </span>
+                        ) : null}
+                        <span className="cute-workspace-tab-title min-w-0 text-ui-sm font-medium">
+                          {display.title}
+                        </span>
                       </span>
                     </TabTitleTooltip>
                     {display.diffBadge ? (
@@ -1980,7 +1992,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                           ? "opacity-100"
                           : "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100"
                       )}
-                      aria-label={`关闭 ${display.title}`}
+                      aria-label={`关闭 ${display.directory ? `${display.directory}/` : ""}${display.title}`}
                       tabIndex={-1}
                     >
                       <X className="h-3 w-3" />

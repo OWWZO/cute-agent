@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -129,5 +131,19 @@ describe("CapabilityLibrary", () => {
   it("非 embedded 时保留返回首页入口，embedded 时隐藏", () => {
     expect(renderLibrary(false)).toContain('aria-label="返回首页"');
     expect(renderLibrary(true)).not.toContain('aria-label="返回首页"');
+  });
+
+  it("资源行按钮不与主内容重叠：主区可收缩、窄容器单列", () => {
+    // 能力库嵌在侧栏右侧时视口仍宽、面板却窄：按视口断点的两列
+    // 会把 MCP 行开关+按钮挤到主内容上。断点必须看容器宽度，
+    // 且主区 flex 可收缩、动作区可换行不被压缩。
+    const css = readFileSync(
+      fileURLToPath(new URL("../../styles/workspace-admin.css", import.meta.url)),
+      "utf8"
+    );
+    expect(css).toMatch(/\.workspace-admin-body-inner\s*\{[^}]*container-type:\s*inline-size/);
+    expect(css).toMatch(/@container\s*\(max-width:\s*760px\)\s*\{[^}]*\.workspace-admin-resource-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s);
+    expect(css).toMatch(/\.workspace-admin-resource-main\s*\{[^}]*flex:\s*1 1 auto/);
+    expect(css).toMatch(/\.workspace-admin-resource-actions\s*\{[^}]*flex-wrap:\s*wrap/);
   });
 });

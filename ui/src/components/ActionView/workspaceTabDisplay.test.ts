@@ -187,7 +187,7 @@ describe("resolveWorkspaceTabDisplay", () => {
     }
   });
 
-  it("同名文件标签带目录区分，唯一标题不加后缀", () => {
+  it("同名文件标签目录前置区分，标题本身不带会被截断的后缀", () => {
     const tabs = [
       { name: "report.md", type: "md", url: "https://x/a", relativePath: "docs/report.md" },
       { name: "report.md", type: "md", url: "https://x/b", relativePath: "out/report.md" },
@@ -196,12 +196,30 @@ describe("resolveWorkspaceTabDisplay", () => {
     const displays = disambiguateWorkspaceTabDisplays(
       tabs.map((tab) => resolveWorkspaceTabDisplay(tab))
     );
+    // 目录单独成段且渲染在标题前（shrink-0 完整可见），
+    // 截断只吃文件名尾部，不再把区分信息截掉。
     expect(displays.map((d) => d.title)).toEqual([
-      "report.md · docs",
-      "report.md · out",
+      "report.md",
+      "report.md",
       "chart.png",
     ]);
+    expect(displays.map((d) => d.directory)).toEqual([
+      "docs",
+      "out",
+      undefined,
+    ]);
     expect(displays[0].hint).toBe("docs/report.md");
+  });
+
+  it("同名且父目录也撞名时目录段退到更完整的父路径", () => {
+    const tabs = [
+      { name: "report.md", type: "md", url: "https://x/a", relativePath: "a/docs/report.md" },
+      { name: "report.md", type: "md", url: "https://x/b", relativePath: "b/docs/report.md" },
+    ] as unknown as WorkspaceTab[];
+    const displays = disambiguateWorkspaceTabDisplays(
+      tabs.map((tab) => resolveWorkspaceTabDisplay(tab))
+    );
+    expect(displays.map((d) => d.directory)).toEqual(["a/docs", "b/docs"]);
   });
 
   it("标题缺失时有兜底文案，不会渲染出空标题", () => {
