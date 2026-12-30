@@ -7,7 +7,14 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { ChevronRightIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronRightIcon,
+  CirclePauseIcon,
+  CircleHelpIcon,
+  MinusIcon,
+  XIcon,
+} from "lucide-react";
 import { formatToolDuration } from "./toolMeta";
 import { cn } from "@/lib/utils";
 import { usePinScrollOnToggle } from "@/hooks/usePinScrollOnToggle";
@@ -20,7 +27,7 @@ export type ToolRowStackPosition = "single" | "first" | "middle" | "last";
  * 每步耗时统一供给（王 2026-12-28 定版）：ToolCallView 把
  * model.durationMs 放进 context，最外层 ToolRow 认领后在行尾
  * 右对齐渲染「约 0.9 秒」；嵌套子行（浏览器步骤、多文件子卡）
- * 不重复认领。已有 trailing 的行（终端退出码、服务端实测耗时）
+ * 不重复认领。已有 trailing 的行（服务端实测耗时）
  * 优先用自己的 trailing，不双显。
  */
 type ToolRowDurationSlot = {
@@ -75,11 +82,9 @@ export type ToolRowStatus =
   | "unknown";
 
 /**
- * 失败 / 停止时追加在摘要行尾的状态词。
- *
- * 纯文本对齐（王 2026-12-28）：不再渲染工具图标与行尾状态标记，
- * 等待批准 / 失败 / 停止只留人话词，失败整行文字染红；
- * 失败词悬停仍弹出富提示卡展示报错原文。
+ * 状态三重编码（王 2026-12-30 复原信息轨）：工具图标作左锚点，
+ * 状态标记勾/点/叉一眼判读，等待批准 / 失败 / 停止再加人话词；
+ * 失败词悬停仍弹出富提示卡展示报错原文。Moon 动效不变。
  */
 const STATUS_WORD: Partial<Record<ToolRowStatus, string>> = {
   approval: "等待批准",
@@ -87,6 +92,34 @@ const STATUS_WORD: Partial<Record<ToolRowStatus, string>> = {
   suspended: "已停止",
   unknown: "结果未知",
 };
+
+const STATUS_LABEL: Record<ToolRowStatus, string> = {
+  running: "运行中",
+  approval: "等待批准",
+  ok: "已完成",
+  error: "执行失败",
+  suspended: "已停止",
+  unknown: "结果未知",
+};
+
+function ToolStatusMark({ status }: { status: ToolRowStatus }) {
+  if (status === "running") {
+    return (
+      <span className="cute-tool-row-mark is-running" role="img" aria-label={STATUS_LABEL[status]} />
+    );
+  }
+  const Icon =
+    status === "ok" ? CheckIcon
+    : status === "error" ? XIcon
+    : status === "approval" ? CirclePauseIcon
+    : status === "unknown" ? CircleHelpIcon
+    : MinusIcon;
+  return (
+    <span className={`cute-tool-row-mark is-${status}`} role="img" aria-label={STATUS_LABEL[status]}>
+      <Icon aria-hidden />
+    </span>
+  );
+}
 
 /**
  * 收起详情时的延迟卸载窗口（对齐 ZCode `ToolLayout.TOOL_CONTENT_COLLAPSE_UNMOUNT_DELAY_MS`）。
@@ -97,10 +130,7 @@ const TOOL_CONTENT_COLLAPSE_UNMOUNT_DELAY_MS = 300;
 
 type ToolRowProps = {
   status: ToolRowStatus;
-  /**
-   * 工具图标：2026-12-28 王定版步骤行纯文本对齐，中心化不再渲染；
-   * prop 保留兼容各工具卡传参，渲染层忽略。
-   */
+  /** 工具专属图标：行头左锚点（王 2026-12-30 复原）。 */
   icon?: ReactNode;
   /** 类别标签（ZCode `kindLabel`）：Read / Edit / MCP … */
   name: string;
@@ -160,6 +190,7 @@ type ToolRowProps = {
 
 export function ToolRow({
   status,
+  icon,
   name,
   kindDetail,
   arg = "",
@@ -297,6 +328,8 @@ export function ToolRow({
             onClick={handleHeadClick}
           >
             <ToolRowHeadContent
+              icon={icon}
+              status={status}
               name={name}
               kindDetail={kindDetail}
               arg={arg}
@@ -332,6 +365,8 @@ export function ToolRow({
             }
           >
             <ToolRowHeadContent
+              icon={icon}
+              status={status}
               name={name}
               kindDetail={kindDetail}
               arg={arg}
@@ -386,10 +421,12 @@ export function ToolRow({
 }
 
 /**
- * 行头内容（纯文本）：类别标签 → 主文本 → 次级文本 → 变更计数 → 状态词；
- * diff 计数可经 chipAlign="trailing" 贴右与耗时同列。
+ * 行头内容：工具图标 → 类别标签 → 主文本 → 次级文本 → 变更计数 →
+ * 状态标记 → 状态词；diff 计数可经 chipAlign="trailing" 贴右与耗时同列。
  */
 function ToolRowHeadContent({
+  icon,
+  status,
   name,
   kindDetail,
   arg,
@@ -403,6 +440,8 @@ function ToolRowHeadContent({
   animateSummary,
   open,
 }: {
+  icon?: ReactNode;
+  status: ToolRowStatus;
   name: string;
   kindDetail?: ReactNode;
   arg: string;
@@ -421,6 +460,7 @@ function ToolRowHeadContent({
 
   return (
     <>
+      {icon ? <span className="cute-tool-row-glyph">{icon}</span> : null}
       {name ? <span className="cute-tool-row-name">{name}</span> : null}
       {kindDetail ? (
         <span className="cute-tool-row-kind-detail">{kindDetail}</span>
@@ -436,6 +476,7 @@ function ToolRowHeadContent({
       />
       {secondary}
       {chipNode ?? (chip ? <span className="cute-tool-row-chip">{chip}</span> : null)}
+      <ToolStatusMark status={status} />
       {statusWord ? (
         statusTitle ? (
           <ToolFailureTip label={statusWord} text={statusTitle} />

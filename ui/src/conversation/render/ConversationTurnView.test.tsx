@@ -257,8 +257,8 @@ describe("ConversationTurnView", () => {
     const collapsed = renderToStaticMarkup(
       <ConversationTurnView unit={toolGroupUnit()} sessionId="session-1" />
     );
-    expect(collapsed).toContain("执行了 2 个步骤");
-    expect(collapsed).not.toContain("写入");
+    expect(collapsed).toContain("执行了 2 个步骤 · 写入、命令");
+    expect(collapsed).not.toContain("cute-tool-row-glyph");
 
     const expanded = renderToStaticMarkup(
       <ConversationTurnView
@@ -279,7 +279,8 @@ describe("ConversationTurnView", () => {
     const chatCollapsed = renderToStaticMarkup(
       <ConversationTurnView unit={toolGroupUnit()} sessionId="session-1" />
     );
-    expect(chatCollapsed).not.toContain("写入");
+    expect(chatCollapsed).toContain("执行了 2 个步骤 · 写入、命令");
+    expect(chatCollapsed).not.toContain("cute-tool-row-glyph");
 
     const inspectExpanded = renderToStaticMarkup(
       <ConversationTurnView

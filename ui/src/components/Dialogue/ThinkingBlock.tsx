@@ -8,7 +8,7 @@ import {
   type MouseEventHandler,
   type ReactNode,
 } from "react";
-import { ChevronRightIcon } from "lucide-react";
+import { BrainIcon, ChevronRightIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   Collapsible,
@@ -27,7 +27,7 @@ type ThinkingBlockProps = {
   label?: string;
   /** 已格式化好的时长文本（如 `0.1s`），展示时换算成中文一位小数。`durationMs` 优先于它。 */
   durationLabel?: string;
-  /** 毫秒数：组件内拼成一位小数「0.9 秒」右对齐（王 2026-12-28 纯文本定版）。 */
+  /** 毫秒数：组件内拼成一位小数「0.9 秒」右对齐（王 2026-12-28 定版）。 */
   durationMs?: number;
   /** 标题行右侧额外控件（如版本切换），点击不触发折叠 */
   headerExtra?: ReactNode;
@@ -397,7 +397,7 @@ export const ThinkingBlock = memo(function ThinkingBlock({
     }
     return resolveDurationText(durationLabel);
   }, [durationMs, durationLabel]);
-  // 纯文本定版：流式「思考中」、终态「思考了」，调用方显式 label 优先。
+  // 流式「思考中」、终态「思考了」，调用方显式 label 优先；大脑图标作左锚点。
   const displayLabel = label ?? (streaming ? "思考中" : "思考了");
   const streamingSummary = useMemo(
     () => (!open && streaming ? resolveStreamingSummary(text) : undefined),
@@ -412,6 +412,7 @@ export const ThinkingBlock = memo(function ThinkingBlock({
     return (
       <div className={cn("cute-thinking", className)}>
         <div className="cute-thinking-trigger" aria-hidden>
+          <BrainIcon className="cute-thinking-brain size-4 shrink-0" aria-hidden />
           <span
             className={cn(
               "cute-thinking-label",
@@ -449,6 +450,7 @@ export const ThinkingBlock = memo(function ThinkingBlock({
             aria-expanded={open}
             aria-label={open ? "折叠思考" : "展开思考"}
           >
+            <BrainIcon className="cute-thinking-brain size-4 shrink-0" aria-hidden />
             <span
               className={cn(
                 "cute-thinking-label",

@@ -614,7 +614,13 @@ export const ConversationTurnView = memo(function ConversationTurnView({
         title={buildGroupTitle(
           block.rows.length,
           false,
-          groupRunning
+          groupRunning,
+          [...new Set(block.rows.map((row) =>
+            row.kind === "toolCall" ? toolLabel(row.payload.toolName ?? "") : ""
+          ).filter(Boolean))].slice(0, 3).join("、") +
+            (new Set(block.rows.map((row) =>
+              row.kind === "toolCall" ? toolLabel(row.payload.toolName ?? "") : ""
+            ).filter(Boolean)).size > 3 ? " 等" : "")
         )}
         count={block.rows.length}
         failureCount={block.rows.filter(isFailedToolRow).length}

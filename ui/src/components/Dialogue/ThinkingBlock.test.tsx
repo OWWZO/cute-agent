@@ -53,10 +53,11 @@ describe("ThinkingBlock", () => {
     expect(html).toContain('aria-label="展开思考"');
   });
 
-  it("纯文本定版：不渲染大脑图标", () => {
+  it("恢复大脑图标作为思考行锚点", () => {
     const html = renderToStaticMarkup(<ThinkingBlock text="内容" />);
 
-    expect(html).not.toContain("lucide-brain");
+    expect(html).toContain("lucide-brain");
+    expect(html).toContain("cute-thinking-brain");
     expect(html).toContain(">思考了<");
   });
 
