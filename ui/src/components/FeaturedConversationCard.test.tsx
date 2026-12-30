@@ -116,7 +116,7 @@ describe("FeaturedConversationCard", () => {
     expect(html).not.toContain("w-28 rounded-full bg-chat-surface");
     // 无封面/破图不占整块封面高：紧凑条，不留大面积浅灰空白
     expect(html).not.toContain("aspect-[16/6]");
-    expect(html).toContain("h-14");
+    expect(html).toContain("h-11");
     expect(html).toContain("truncate whitespace-nowrap");
     expect(html).toContain("完整过程与结论");
     // 日期只在底部元信息出现一次，封面副标题不再带日期
@@ -130,5 +130,17 @@ describe("FeaturedConversationCard", () => {
     });
 
     expect(html).toContain("并绘制趋势图表");
+  });
+
+  it("grid 卡自然高度不拉伸出空白", () => {
+    const html = renderCard({ title: "精品标题", summary: "精品标题" });
+    // 等高拉伸+flex-1+mt-auto 拉出大面积空白
+    expect(html).not.toContain("group relative h-full");
+    expect(html).not.toContain("flex h-full w-full flex-col");
+    expect(html).not.toContain("flex-1 flex-col gap-3");
+    expect(html).not.toContain("mt-auto");
+    // 无封面灰条单行紧凑
+    expect(html).toContain("h-11");
+    expect(html).not.toContain("h-14");
   });
 });

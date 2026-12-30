@@ -154,8 +154,12 @@ function CardShell(props: {
   href: string;
   onSelect?: () => void;
   className: string;
+  /** grid 卡自然高度，防等高拉伸出空白空腔。 */
+  fillHeight?: boolean;
   children: ReactNode;
 }) {
+  const shellClassName =
+    props.fillHeight === false ? "group relative w-full" : "group relative h-full w-full";
   // 动效批次 D：卡片默认当前页连续打开（来源与去处不断开，返回保
   // 滚动）；Ctrl/⌘+点击走浏览器原生新窗口，右上角小图标显式新窗口。
   // 小图标必须是主链接的兄弟节点——嵌套 <a> 不合法。
@@ -174,7 +178,7 @@ function CardShell(props: {
   // 嵌入场景由调用方接管选择（同页切详情），独立页面当前页路由跳转。
   if (props.onSelect) {
     return (
-      <div className="group relative h-full w-full">
+      <div className={shellClassName}>
         <button
           type="button"
           onClick={props.onSelect}
@@ -188,7 +192,7 @@ function CardShell(props: {
   }
 
   return (
-    <div className="group relative h-full w-full">
+    <div className={shellClassName}>
       <Link to={props.href} className={props.className}>
         {props.children}
       </Link>
@@ -211,7 +215,7 @@ function CardMeta(props: {
       className={
         props.compact
           ? "mt-2.5 flex flex-wrap items-center gap-2"
-          : "mt-auto flex flex-wrap items-center gap-2 pt-1"
+          : "flex flex-wrap items-center gap-2 pt-1"
       }
     >
       {props.tags.slice(0, 3).map((tag) => (
@@ -317,7 +321,8 @@ export default function FeaturedConversationCard(
     <CardShell
       href={href}
       onSelect={handleSelect}
-      className={`flex h-full w-full flex-col overflow-hidden rounded-xl bg-chat-surface text-left transition-[box-shadow,transform] duration-[var(--duration-base)] ease-out hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:translate-none motion-reduce:active:scale-100 ${surfaceClass}`}
+      fillHeight={false}
+      className={`flex w-full flex-col overflow-hidden rounded-xl bg-chat-surface text-left transition-[box-shadow,transform] duration-[var(--duration-base)] ease-out hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:translate-none motion-reduce:active:scale-100 ${surfaceClass}`}
     >
       {showCover ? (
         <div className={`relative aspect-[16/6] overflow-hidden ${PLACEHOLDER_GRADIENT}`}>
@@ -332,16 +337,16 @@ export default function FeaturedConversationCard(
         /* 无封面/破图不占封面高：一行紧凑条，不留大面积浅灰空白冒充骨架 */
         <div
           data-testid="featured-cover-placeholder"
-          className="flex h-14 items-center gap-3 border-b border-chat-border bg-chat-surface-soft px-5"
+          className="flex h-11 items-center gap-3 border-b border-chat-border bg-chat-surface-soft px-5"
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-chat-border bg-chat-surface text-chat-text shadow-sm">
             <MessagesSquare className="h-4 w-4" aria-hidden />
           </span>
-          <span className="min-w-0">
-            <span className="block truncate whitespace-nowrap text-ui-sm font-semibold text-chat-text">
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span className="shrink-0 whitespace-nowrap text-ui-sm font-semibold text-chat-text">
               会话回放
             </span>
-            <span className="block truncate whitespace-nowrap text-ui-sm text-chat-text-soft">
+            <span className="truncate whitespace-nowrap text-ui-sm text-chat-text-soft">
               完整过程与结论
             </span>
           </span>
@@ -353,7 +358,7 @@ export default function FeaturedConversationCard(
         </div>
       )}
 
-      <div className="flex flex-1 flex-col gap-3 p-5">
+      <div className="flex flex-col gap-3 p-5">
         <div className="space-y-2">
           <div className="flex items-start justify-between gap-2">
             <h3 className="line-clamp-2 pr-8 text-ui-lg font-semibold leading-snug text-chat-text">
