@@ -20,6 +20,7 @@ import {
 import {
   createMarkdownArtifactHrefResolver,
   IncrementalMarkdownArtifactRewriter,
+  markdownArtifactIdentityPath,
   resolveMarkdownMediaKind,
 } from '@/utils/markdownArtifacts';
 import { resolveFilePreviewKind } from '@/lib/filePreview/kinds';
@@ -102,6 +103,16 @@ const buildMarkdownComponents = (
     baseUrl,
     sessionId
   );
+  // rewrite 已把相对引用换成清单签名 URL（可能是无 path 身份的
+  // transfer 直连），按 URL 反查 homePath，嵌图失败时才能 stat 换票。
+  const identityByUrl = new Map<string, string>();
+  for (const file of artifactFiles || []) {
+    const identity = file.homePath || file.relativePath || "";
+    if (!identity) continue;
+    for (const url of [file.previewUrl, file.url, file.downloadUrl]) {
+      if (url && !identityByUrl.has(url)) identityByUrl.set(url, identity);
+    }
+  }
 
   // 链接统一新标签打开；相对文件名先走产物表解析。
   // 指向 mp4/mp3 等时内嵌 video/audio，避免只显示冷链接。
@@ -147,7 +158,22 @@ const buildMarkdownComponents = (
     if (src && imageKind === 'file') {
       return <MarkdownFileCard href={src} label={alt} />;
     }
-    return <MarkdownImagePreview src={src || ''} alt={alt} width={width} height={height} sessionId={sessionId} />;
+    return (
+      <MarkdownImagePreview
+        src={src || ''}
+        alt={alt}
+        width={width}
+        height={height}
+        sessionId={sessionId}
+        homePath={
+          markdownArtifactIdentityPath(
+            typeof imgProps.src === 'string' ? imgProps.src : undefined
+          ) ||
+          identityByUrl.get(src || "") ||
+          ""
+        }
+      />
+    );
   };
 
   return {

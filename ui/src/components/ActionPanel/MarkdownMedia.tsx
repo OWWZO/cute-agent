@@ -10,11 +10,8 @@ import {
 import { ZoomableImage } from '@/components/ui/zoomable-image';
 import { cn } from '@/lib/utils';
 import { resolveFilePreviewKind, type FilePreviewKind } from '@/lib/filePreview/kinds';
-import {
-  extractHomePathFromContentUrl,
-  isTicketlessContentUrl,
-} from '@/utils/homePreviewUrl';
-import { resolveFreshPreviewUrl } from '@/services/agentWorkspace';
+import { extractHomePathFromContentUrl } from '@/utils/homePreviewUrl';
+import { useFreshPreviewSrc } from '@/hooks/useFreshPreviewSrc';
 import {
   Box,
   CircleAlert,
@@ -35,52 +32,32 @@ export const MarkdownImagePreview: CuteType.FC<{
   height?: number;
   /** 会话身份：无票/旧票图片 stat 换新票重试，不直接降级链接。 */
   sessionId?: string;
-}> = ({ src, alt, width, height, sessionId }) => {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const [freshSrc, setFreshSrc] = useState("");
-  const [statTriedFor, setStatTriedFor] = useState("");
-  useEffect(() => {
-    setFailedSrc(null);
-    setFreshSrc("");
-  }, [src]);
-  const homePath = extractHomePathFromContentUrl(src);
-  // 无票 content URL 直连必 401（旧会话嵌图降级链接的根因）：
-  // 有会话身份时先 stat 换新票；旧票加载失败同样 stat 重试一次，
-  // stat 也失败才降级链接文本，不留破图。
-  const needsFresh =
-    Boolean(sessionId && homePath) &&
-    (isTicketlessContentUrl(src) || failedSrc === src);
-  useEffect(() => {
-    if (!needsFresh || statTriedFor === src) {
-      return;
-    }
-    setStatTriedFor(src);
-    let cancelled = false;
-    void resolveFreshPreviewUrl(sessionId || "", homePath).then((url) => {
-      if (!cancelled && url) {
-        setFreshSrc(url);
-        setFailedSrc(null);
-      } else if (!cancelled) {
-        setFailedSrc(src);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [needsFresh, src, statTriedFor, sessionId, homePath]);
+  /** 原始引用留住的 Home 身份：src 是无 path 签名直连时靠它换票。 */
+  homePath?: string;
+}> = ({ src, alt, width, height, sessionId, homePath: identityPath }) => {
+  const homePath = identityPath || extractHomePathFromContentUrl(src);
+  const { effectiveSrc, failed, onError } = useFreshPreviewSrc({
+    src,
+    sessionId,
+    homePath,
+  });
   if (!src) {
     return null;
   }
-  const effectiveSrc =
-    freshSrc || (isTicketlessContentUrl(src) && sessionId ? "" : src);
-  if (!effectiveSrc) {
+  if (!effectiveSrc && !failed) {
     // stat 换票中：占位不破图、不闪链接。
     return <span className="markdown-media-image-root" aria-hidden="true" />;
   }
-  if (failedSrc === effectiveSrc) {
+  if (failed || !effectiveSrc) {
+    // 换票也失败才降级链接；链接文字只给 alt/文件名，绝不把
+    // 系统补齐的签名 URL 长串露给用户。
+    const label =
+      alt?.trim() ||
+      homePath.split('/').filter(Boolean).pop() ||
+      fileLabelFromHref(effectiveSrc || src);
     return (
-      <a href={effectiveSrc} target="_blank" rel="noreferrer">
-        {alt || effectiveSrc}
+      <a href={effectiveSrc || src} target="_blank" rel="noreferrer">
+        {label}
       </a>
     );
   }
@@ -92,7 +69,7 @@ export const MarkdownImagePreview: CuteType.FC<{
         width={width}
         height={height}
         className="markdown-media-image"
-        onError={() => setFailedSrc(effectiveSrc)}
+        onError={onError}
       />
     </span>
   );

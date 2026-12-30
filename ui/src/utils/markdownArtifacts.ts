@@ -340,6 +340,33 @@ function legacyArtifactPath(raw: string): string {
   return "";
 }
 
+/**
+ * 从 Markdown 原始引用提取 Home 身份路径，供嵌图加载失败时
+ * stat 换新票：清单 previewUrl 可能是无 path 身份的签名直连
+ * （transfer preview），解析成 URL 后身份就丢了，必须在解析前
+ * 从 Agent 写的相对路径/旧地址里留住。裸 basename 不猜目录。
+ */
+export function markdownArtifactIdentityPath(
+  href?: string | null
+): string {
+  const raw = toText(href);
+  if (!raw) {
+    return "";
+  }
+  const legacy = legacyArtifactPath(raw);
+  if (legacy) {
+    return isHomeRelativePath(legacy) ? legacy : `workspace/${legacy}`;
+  }
+  const ref = normalizeMarkdownArtifactRef(raw);
+  if (!ref) {
+    return "";
+  }
+  if (isHomeRelativePath(ref)) {
+    return ref;
+  }
+  return ref.includes("/") ? `workspace/${ref}` : "";
+}
+
 function resolveMarkdownArtifactHrefWithLookup(
   href: string | null | undefined,
   lookup: Map<string, CHAT.TFile>,

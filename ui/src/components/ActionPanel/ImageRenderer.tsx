@@ -44,6 +44,8 @@ interface ImageRendererProps {
   fileName?: string;
   missingReason?: string;
   className?: string;
+  /** 图片加载失败（旧票过期等）通知上层 stat 换新票，不等手动刷新。 */
+  onLoadError?: () => void;
 }
 
 interface NaturalSize {
@@ -53,7 +55,7 @@ interface NaturalSize {
 }
 
 const ImageRenderer: CuteType.FC<ImageRendererProps> = React.memo((props) => {
-  const { imageUrl, fileName, missingReason, className } = props;
+  const { imageUrl, fileName, missingReason, className, onLoadError } = props;
 
   const [naturalSize, setNaturalSize] = useState<NaturalSize | null>(null);
   const pixelRatio = useMemo(
@@ -150,6 +152,7 @@ const ImageRenderer: CuteType.FC<ImageRendererProps> = React.memo((props) => {
           }
           className="max-w-full"
           style={imageStyle}
+          onError={onLoadError}
         />
       </div>
     </div>

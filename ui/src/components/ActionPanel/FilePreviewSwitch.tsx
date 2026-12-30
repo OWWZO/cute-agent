@@ -76,6 +76,7 @@ export function FilePreviewSwitch(props: FilePreviewSwitchProps): ReactNode {
           fileName={fileName}
           missingReason={missingReason}
           className="h-full"
+          onLoadError={onLoadError}
         />
       );
 

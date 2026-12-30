@@ -1,10 +1,8 @@
-import { useEffect, useState } from "react";
 import { ChevronRight, ImageIcon, X } from "lucide-react";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { isImageFileLike } from "@/utils/taskArtifacts";
 import { toFilePreviewUrl } from "@/utils/fileUrl";
-import { isTicketlessContentUrl } from "@/utils/homePreviewUrl";
-import { resolveFreshPreviewUrl } from "@/services/agentWorkspace";
+import { useFreshPreviewSrc } from "@/hooks/useFreshPreviewSrc";
 import { cn } from "@/lib/utils";
 import { staggerDelay } from "@/lib/motion";
 import {
@@ -150,37 +148,18 @@ function FileThumb({
     !file.missing && isImageFileLike(file)
       ? toFilePreviewUrl(file.previewUrl || file.url || file.downloadUrl || "")
       : "";
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const [freshSrc, setFreshSrc] = useState("");
-  const [statTriedFor, setStatTriedFor] = useState("");
-  useEffect(() => {
-    setFailedSrc(null);
-    setFreshSrc("");
-  }, [thumbSrc]);
-  const homePath = file.homePath || file.relativePath || file.originFileName || "";
-  // 无票 content URL 直连必 401、旧票签名已过期必失败：有会话
-  // 身份时先 stat 换新票再渲染，不先破图再降级通用图标。
-  const needsFresh =
-    Boolean(sessionId && homePath) &&
-    (isTicketlessContentUrl(thumbSrc) || failedSrc === thumbSrc);
-  useEffect(() => {
-    if (!needsFresh || !thumbSrc || statTriedFor === thumbSrc) {
-      return;
-    }
-    setStatTriedFor(thumbSrc);
-    let cancelled = false;
-    void resolveFreshPreviewUrl(sessionId || "", homePath).then((url) => {
-      if (!cancelled && url) {
-        setFreshSrc(toFilePreviewUrl(url));
-        setFailedSrc(null);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [needsFresh, thumbSrc, statTriedFor, sessionId, homePath]);
-  const effectiveSrc =
-    freshSrc || (isTicketlessContentUrl(thumbSrc) && sessionId ? "" : thumbSrc);
+  const homePath =
+    !file.missing && isImageFileLike(file)
+      ? file.homePath || file.relativePath || file.originFileName || ""
+      : "";
+  // 无票 content URL 直连必 401、旧票过期加载失败、无预览地址：
+  // 有会话身份时先 stat 换新票再渲染，不直接降级通用图标。
+  const { effectiveSrc, failed, onError } = useFreshPreviewSrc({
+    src: thumbSrc,
+    sessionId,
+    homePath,
+    transform: toFilePreviewUrl,
+  });
   return (
     <span
       className={cn(
@@ -189,13 +168,13 @@ function FileThumb({
         FILE_KIND_TONE
       )}
     >
-      {effectiveSrc && failedSrc !== effectiveSrc ? (
+      {effectiveSrc && !failed ? (
         <img
           src={effectiveSrc}
           alt=""
           loading="lazy"
           decoding="async"
-          onError={() => setFailedSrc(effectiveSrc)}
+          onError={onError}
           className={cn("rounded-lg object-cover", imageClassName)}
         />
       ) : kind === "img" && imageIconClassName ? (
