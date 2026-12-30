@@ -37,6 +37,7 @@ import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadStateStore;
 import org.wwz.ai.domain.agent.runtime.util.DateUtil;
 import org.wwz.ai.domain.agent.runtime.enums.AgentType;
 import org.wwz.ai.domain.agent.runtime.prompt.AgentExecutionRole;
+import org.wwz.ai.domain.agent.runtime.prompt.AgentPrompt;
 import org.wwz.ai.domain.agent.runtime.prompt.PromptAssembler;
 import org.wwz.ai.domain.agent.ledger.AgentExecutionRecorder;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
@@ -223,7 +224,7 @@ public class PrepareAgentContextAssembly {
         }
         String snapshot = StringUtils.trimToNull(request.getPromptSnapshot());
         if (snapshot != null) {
-            context.setResolvedSystemPrompt(snapshot);
+            context.setResolvedSystemPrompt(AgentPrompt.ensureUserFacingReplyContract(snapshot));
             return;
         }
 

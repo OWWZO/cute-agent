@@ -28,6 +28,17 @@ public class AgentPromptContractStripTest {
     }
 
     @Test
+    public void verificationReadFailureCountsAsUnverifiedNotRecovered() {
+        String contract = AgentPrompt.USER_FACING_REPLY_CONTRACT;
+        Assert.assertTrue(contract.contains("验证性读取"));
+        Assert.assertTrue(contract.contains("不得以生成成功代替验证"));
+        String old = "# 面向用户的终答约定 (USER_FACING_REPLY_CONTRACT_V7)\n- 旧规则\n";
+        String upgraded = AgentPrompt.ensureUserFacingReplyContract(old);
+        Assert.assertFalse(upgraded.contains("USER_FACING_REPLY_CONTRACT_V7"));
+        Assert.assertTrue(upgraded.contains(AgentPrompt.USER_FACING_REPLY_CONTRACT_MARKER));
+    }
+
+    @Test
     public void legacyCoordinatorContractIsRemovedWhenUserContractApplied() {
         String followedByAnotherSection = "# 角色\n你是助手。\n\n"
                 + "# 面向协调者的回复约定 (COORDINATOR_FACING_REPLY_CONTRACT_V1)\n"

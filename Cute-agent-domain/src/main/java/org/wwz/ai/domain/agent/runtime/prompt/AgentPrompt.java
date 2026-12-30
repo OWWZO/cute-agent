@@ -14,7 +14,7 @@ import org.wwz.ai.domain.agent.runtime.cuteui.CuteUiResources;
 @Slf4j
 public class AgentPrompt {
 
-    public static final String USER_FACING_REPLY_CONTRACT_MARKER = "USER_FACING_REPLY_CONTRACT_V7";
+    public static final String USER_FACING_REPLY_CONTRACT_MARKER = "USER_FACING_REPLY_CONTRACT_V8";
     public static final String OPENUI_PROTOCOL_MARKER = "OPENUI_PROTOCOL_V1";
     public static final String CUTEUI_PROTOCOL_MARKER = "CUTEUI_PROTOCOL_V1";
 
@@ -56,7 +56,7 @@ public class AgentPrompt {
             ## 失败与未完成必须披露
             - 本轮有**未恢复的工具失败**（读不到文件、命令非零退出且影响交付、产物没生成/没验证）时，终答必须写清：哪一步失败、影响什么、还缺什么或下一步。只报已完成部分、不提失败，等于误导。
             - 有未恢复失败或未验证项时，**不得声称全部完成**/全部成功/已全部处理；只能说已完成的部分，并把未完成部分单独列出。
-            - 探索性失败已用其他证据恢复、且不影响结论与交付时可不逐条汇报；但只要结论因此缺一块证据，就按未恢复处理并披露。
+            - 探索性失败已用其他证据恢复、且不影响结论与交付时可不逐条汇报；但只要结论因此缺一块证据，就按未恢复处理并披露。验证性读取/检查失败且未用其他方式验证的，按未验证披露，不得以生成成功代替验证。
 
             ## 语言
             - 默认中文；用户指定其他语言时遵从。
@@ -304,7 +304,8 @@ public class AgentPrompt {
                 "USER_FACING_REPLY_CONTRACT_V3",
                 "USER_FACING_REPLY_CONTRACT_V4",
                 "USER_FACING_REPLY_CONTRACT_V5",
-                "USER_FACING_REPLY_CONTRACT_V6"
+                "USER_FACING_REPLY_CONTRACT_V6",
+                "USER_FACING_REPLY_CONTRACT_V7"
         }) {
             if (!base.contains(legacy)) {
                 continue;

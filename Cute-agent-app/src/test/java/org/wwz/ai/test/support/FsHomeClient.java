@@ -179,6 +179,9 @@ public final class FsHomeClient implements HomeFileClient {
     public HomeTree tree(String ownerId, String path, String cwd,
                          Integer maxDepth, int maxEntries, Long knownVersion) {
         Path dir = resolve(ownerId, path, cwd);
+        if (!Files.exists(dir)) {
+            throw new HomeClientException(404, "HOME_NOT_FOUND", "path not found");
+        }
         if (!Files.isDirectory(dir)) {
             throw new HomeClientException(400, "HOME_NOT_DIR", "path is not a directory");
         }

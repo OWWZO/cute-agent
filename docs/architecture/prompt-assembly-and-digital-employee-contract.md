@@ -47,7 +47,7 @@ superseded_by:
 - `MEMORY_GUIDANCE`：只保存稳定事实，流程和可复用方法写成 skill。
 - `WORKSPACE_GUIDANCE`：跨步骤结果落文件。
 - `AGENT_DISPATCH_GUIDANCE`：边界清晰才派发，结果由当前 Agent 综合。
-- `USER_FACING_REPLY_CONTRACT`：终答契约，marker 为 `USER_FACING_REPLY_CONTRACT_V7`。
+- `USER_FACING_REPLY_CONTRACT`：终答契约，marker 为 `USER_FACING_REPLY_CONTRACT_V8`。
 - `OPENUI_PROTOCOL_MARKER`：界面输出通道，marker 为 `OPENUI_PROTOCOL_V1`。
 
 `REACT_SYSTEM_PROMPT` 是兼容底座；新链路应通过 `PromptAssembler` 按能力装配。

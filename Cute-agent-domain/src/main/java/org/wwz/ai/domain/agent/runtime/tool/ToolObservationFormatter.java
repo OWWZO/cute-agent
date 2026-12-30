@@ -234,6 +234,11 @@ public final class ToolObservationFormatter {
         if ("file_unchanged".equals(type)) {
             return WorkspaceReadTool.FILE_UNCHANGED_STUB;
         }
+        if ("file_not_found".equals(type) || "image_unsupported".equals(type)) {
+            String message = text(data.get("message"));
+            String suggestion = text(data.get("suggestion"));
+            return StringUtils.isBlank(suggestion) ? message : message + " " + suggestion;
+        }
         if (!"text".equals(type)) {
             return null;
         }
@@ -343,6 +348,10 @@ public final class ToolObservationFormatter {
     // ---- workspace_list ----
 
     private static String projectList(Map<?, ?> data) {
+        if (Boolean.FALSE.equals(data.get("exists"))) {
+            return "（目录尚不存在）" + text(data.get("path"))
+                    + " 还不存在；可以直接在该目录下写入文件创建，不需要反复列目录确认。";
+        }
         List<?> entries = list(data.get("entries"));
         if (entries.isEmpty()) {
             return "（空目录）会话刚开始时工作区是空的，可以直接写入文件，不需要反复列目录确认。";

@@ -88,7 +88,10 @@ public class WorkspaceReadImageLimitTest {
                 Map.of("file_path", "small.png"), textOnly);
 
         Assert.assertNull(firstImageBlock(payload));
-        Assert.assertEquals(Boolean.TRUE, payload.getFailed());
+        // 不支持读图是能力业务结果，不爆红
+        Assert.assertEquals(Boolean.FALSE, payload.getFailed());
+        Assert.assertEquals(Boolean.FALSE,
+                ((Map<?, ?>) payload.getLlmData()).get("supported"));
         Assert.assertEquals("read_image_unsupported_model",
                 ((Map<?, ?>) payload.getLlmData()).get("errorCode"));
     }

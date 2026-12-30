@@ -69,7 +69,7 @@ public class WorkspaceFileAccessToolTest {
         ), agentContext);
         Map<?, ?> writeData = (Map<?, ?>) writePayload.getLlmData();
         Assert.assertEquals("create", writeData.get("type"));
-        Assert.assertEquals("out/report.md", writeData.get("filePath"));
+        Assert.assertEquals("workspace/out/report.md", writeData.get("filePath"));
         Assert.assertEquals("generated content", writeData.get("content"));
 
         ToolResultPayload readPayload = (ToolResultPayload) readTool.execute(Map.of(
@@ -78,7 +78,7 @@ public class WorkspaceFileAccessToolTest {
                 "limit", 10
         ), agentContext);
         Map<?, ?> readData = (Map<?, ?>) readPayload.getLlmData();
-        Assert.assertEquals("notes.md", readData.get("filePath"));
+        Assert.assertEquals("workspace/notes.md", readData.get("filePath"));
         Assert.assertTrue(String.valueOf(readData.get("content")).contains("hello workspace"));
     }
 

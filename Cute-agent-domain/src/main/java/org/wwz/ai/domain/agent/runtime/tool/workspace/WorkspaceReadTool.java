@@ -143,10 +143,15 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
         java.util.Optional<String> plan = store == null
                 ? java.util.Optional.empty() : store.readPlan(context.getSessionId());
         if (plan.isEmpty()) {
-            return argumentError("read_file_not_found",
-                    "File does not exist: " + PlanArtifactStore.RELATIVE_PLAN_PATH
-                            + " (no plan saved for this session yet).",
-                    "Write the plan first via workspace_write path=.cute/plan.md.");
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("type", "file_not_found");
+            data.put("filePath", PlanArtifactStore.RELATIVE_PLAN_PATH);
+            data.put("exists", Boolean.FALSE);
+            data.put("errorCode", "read_file_not_found");
+            data.put("message", "File does not exist: " + PlanArtifactStore.RELATIVE_PLAN_PATH
+                    + " (no plan saved for this session yet).");
+            data.put("suggestion", "Write the plan first via workspace_write path=.cute/plan.md.");
+            return okResult(data);
         }
         String content = plan.get();
         java.util.List<String> lines = content.isEmpty()
@@ -316,10 +321,17 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
         }
         String agentPath = logicalToAgentPath(stat.path(), context);
         if (!stat.exists()) {
-            return argumentError("read_file_not_found",
-                    "File does not exist: " + agentPath
-                            + ". Paths are Home-relative (e.g. workspace/...).",
-                    "Check the path, or use workspace_glob to find the file.");
+            // 文件不存在是探索性业务结果，不爆红；exists=false 明示事实。
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("type", "file_not_found");
+            data.put("filePath", agentPath);
+            putHomePath(data, logicalHomePath(stat.path()));
+            data.put("exists", Boolean.FALSE);
+            data.put("errorCode", "read_file_not_found");
+            data.put("message", "File does not exist: " + agentPath
+                    + ". Paths are Home-relative (e.g. workspace/...).");
+            data.put("suggestion", "Check the path, or use workspace_glob to find the file.");
+            return okResult(data);
         }
         if (stat.isDir()) {
             return argumentError("read_path_is_directory",
@@ -454,9 +466,19 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
                                             String agentPath, String extension,
                                             AgentContext context) {
         if (context == null || !context.isSupportsImage()) {
-            return argumentError("read_image_unsupported_model",
-                    "The current model does not support image input, so image files cannot be read: " + agentPath,
-                    "Switch to a model with supportsImage enabled, or inspect the image with another tool.");
+            // 模型不支持读图是能力业务结果，不爆红；supported=false 明示，
+            // 终答按未验证披露（契约 V8），不能以生成成功代替验证。
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("type", "image_unsupported");
+            data.put("filePath", agentPath);
+            putHomePath(data, logicalHomePath(stat.path()));
+            data.put("exists", Boolean.TRUE);
+            data.put("supported", Boolean.FALSE);
+            data.put("sizeBytes", stat.size() == null ? 0L : stat.size());
+            data.put("errorCode", "read_image_unsupported_model");
+            data.put("message", "The current model does not support image input, so image files cannot be read: " + agentPath);
+            data.put("suggestion", "Switch to a model with supportsImage enabled, or inspect the image with another tool.");
+            return okResult(data);
         }
         long size = stat.size() == null ? 0L : stat.size();
         if (size > READ_IMAGE_MAX_INPUT_BYTES) {

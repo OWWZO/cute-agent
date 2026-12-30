@@ -64,7 +64,7 @@ public class WorkspaceHomeReadListToolTest {
                 Map.of("file_path", "note.txt"), context);
         Assert.assertFalse(Boolean.TRUE.equals(payload.getFailed()));
         Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
-        Assert.assertEquals("note.txt", data.get("filePath"));
+        Assert.assertEquals("workspace/projects/demo/note.txt", data.get("filePath"));
         Assert.assertTrue(String.valueOf(data.get("content")).contains("hello-home"));
 
         // 第二次读命中 unchanged（已读登记 mtime/size 一致）
@@ -77,15 +77,17 @@ public class WorkspaceHomeReadListToolTest {
                 Map.of(), context);
         Assert.assertFalse(Boolean.TRUE.equals(listPayload.getFailed()));
         Map<?, ?> listData = (Map<?, ?>) listPayload.getLlmData();
-        Assert.assertEquals(".", listData.get("path"));
+        Assert.assertEquals("workspace/projects/demo", listData.get("path"));
         List<?> entries = (List<?>) listData.get("entries");
         Assert.assertEquals(1, entries.size());
-        Assert.assertEquals("note.txt", ((Map<?, ?>) entries.get(0)).get("path"));
+        Assert.assertEquals("workspace/projects/demo/note.txt", ((Map<?, ?>) entries.get(0)).get("path"));
 
-        // 缺失文件错误文案与旧路径一致
+        // 缺失文件是探索性业务结果：不爆红，exists=false 明示
         ToolResultPayload missing = (ToolResultPayload) readTool.execute(
                 Map.of("file_path", "nope.txt"), context);
-        Assert.assertTrue(Boolean.TRUE.equals(missing.getFailed()));
+        Assert.assertFalse(Boolean.TRUE.equals(missing.getFailed()));
+        Assert.assertEquals(Boolean.FALSE,
+                ((Map<?, ?>) missing.getLlmData()).get("exists"));
     }
 
     @Test
@@ -169,6 +171,46 @@ public class WorkspaceHomeReadListToolTest {
             Assert.assertTrue(treeB.files().stream()
                     .anyMatch(e -> e.relativePath().endsWith("shared.txt")));
         }
+    }
+
+    @Test
+    public void exploratoryListAndImageReadAreBusinessResultsNotFailures() throws Exception {
+        Path homeData = Files.createTempDirectory("cute-home-explore");
+        Path workspace = homeData.resolve("user-9").resolve("home").resolve("workspace");
+        Files.createDirectories(workspace);
+        Files.write(workspace.resolve("chart.png"), new byte[]{1, 2, 3});
+        WorkspaceRuntimeOptions options = WorkspaceRuntimeOptions.builder()
+                .enabled(true).homeRoot(homeData.toString()).build();
+        WorkspaceService service = newService(homeData, options);
+        WorkspaceListTool listTool = new WorkspaceListTool(service, options);
+        listTool.setHomeFileClient(new FsHomeClient(homeData));
+        WorkspaceReadTool readTool = new WorkspaceReadTool(service, options);
+        readTool.setHomeFileClient(new FsHomeClient(homeData));
+        AgentContext context = AgentContext.builder()
+                .requestId("req-explore").sessionId("session-explore").userId("user-9")
+                .workspaceRoot(service.resolveHomeRoot("user-9").toString())
+                .cwd("workspace").supportsImage(false).build();
+
+        // 目录尚不存在时先列目录：业务结果 exists=false，不爆红
+        ToolResultPayload listed = (ToolResultPayload) listTool.execute(
+                Map.of("path", "workspace/accept-new"), context);
+        Assert.assertFalse(String.valueOf(listed.getLlmData()),
+                Boolean.TRUE.equals(listed.getFailed()));
+        Assert.assertEquals(Boolean.FALSE,
+                ((Map<?, ?>) listed.getLlmData()).get("exists"));
+
+        // 列文件路径仍是真错误
+        ToolResultPayload notDir = (ToolResultPayload) listTool.execute(
+                Map.of("path", "chart.png"), context);
+        Assert.assertTrue(Boolean.TRUE.equals(notDir.getFailed()));
+
+        // 模型不支持读图：业务结果 supported=false，不爆红
+        ToolResultPayload image = (ToolResultPayload) readTool.execute(
+                Map.of("file_path", "chart.png"), context);
+        Assert.assertFalse(String.valueOf(image.getLlmData()),
+                Boolean.TRUE.equals(image.getFailed()));
+        Assert.assertEquals(Boolean.FALSE,
+                ((Map<?, ?>) image.getLlmData()).get("supported"));
     }
 
     @Test

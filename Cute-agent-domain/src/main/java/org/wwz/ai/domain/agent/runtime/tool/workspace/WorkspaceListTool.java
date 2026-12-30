@@ -96,9 +96,21 @@ public class WorkspaceListTool extends AbstractWorkspacePathTool {
             tree = homeFileClient.tree(context.getUserId(), homeInput.path(), homeInput.cwd(),
                     maxDepth, maxEntries + 1, null);
         } catch (HomeClientException e) {
-            if ("HOME_NOT_DIR".equals(e.getErrorCode()) || "HOME_NOT_FOUND".equals(e.getErrorCode())) {
-                return failResult("workspace_list 只支持目录路径: "
-                        + logicalToAgentPath(guessLogicalPath(homeInput, context), context));
+            if ("HOME_NOT_FOUND".equals(e.getErrorCode())) {
+                // 目录尚不存在是探索性业务结果（与 glob/grep 无匹配同口径），
+                // 不爆红；模型看到 exists=false 即可直接创建/写入。
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("path", logicalToAgentPath(guessLogicalPath(homeInput, context), context));
+                data.put("exists", Boolean.FALSE);
+                data.put("entries", List.of());
+                data.put("message", "Directory does not exist yet; create it by writing a file under it.");
+                return okResult(data);
+            }
+            if ("HOME_NOT_DIR".equals(e.getErrorCode())) {
+                return argumentError("list_path_not_directory",
+                        "workspace_list 只支持目录路径: "
+                                + logicalToAgentPath(guessLogicalPath(homeInput, context), context),
+                        "Use workspace_read for files, or list the parent directory.");
             }
             if ("HOME_PATH_INVALID".equals(e.getErrorCode())) {
                 throw new WorkspaceAccessException(e.getMessage());
