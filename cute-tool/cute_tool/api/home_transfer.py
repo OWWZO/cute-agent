@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from cute_tool.home import HomeError
 from cute_tool.home.transfer import (
-    MAX_UPLOAD_BYTES, HomeTransferService, verify_ticket)
+    MAX_ARTIFACT_BYTES, MAX_UPLOAD_BYTES, HomeTransferService, verify_ticket)
 
 router = APIRouter(tags=["home-transfer"])
 
@@ -190,14 +190,24 @@ def transfer_verify(body: VerifyRequest):
 @router.post("/transfer/artifact")
 async def transfer_artifact(request: Request, ownerId: str, homePath: str,
                             captureId: str, sessionId: Optional[str] = None,
-                            hash: Optional[str] = None):
-    rejected = _precheck_length(request, MAX_UPLOAD_BYTES)
+                            hash: Optional[str] = None,
+                            maxBytes: Optional[int] = None):
+    # 内部登记上限：调用方声明的上限硬顶 MAX_ARTIFACT_BYTES
+    # （300MiB，CodeMode 单文件上限）；不传保持历史 500MiB。
+    # 上传/预览票不受影响。
+    limit = MAX_UPLOAD_BYTES if maxBytes is None else int(maxBytes)
+    if maxBytes is not None and (limit <= 0 or limit > MAX_ARTIFACT_BYTES):
+        return JSONResponse(status_code=413, content={
+            "code": 413,
+            "message": f"maxBytes exceeds max {MAX_ARTIFACT_BYTES}: {limit}",
+            "errorCode": "HOME_UPLOAD_TOO_LARGE"})
+    rejected = _precheck_length(request, limit)
     if rejected is not None:
         return rejected
     service = HomeTransferService.from_env()
     try:
         staged, _ = await _stream_to_staging(
-            request, service, ownerId, captureId, MAX_UPLOAD_BYTES)
+            request, service, ownerId, captureId, limit)
         return _ok(service.register_artifact_staged(
             ownerId, homePath, staged, capture_id=captureId,
             session_id=sessionId, expected_hash=hash))

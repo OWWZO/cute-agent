@@ -101,10 +101,10 @@ cute:
     max-timeout-ms: 540000
     max-source-chars: 262144
     max-output-chars: 1048576
-    max-total-memory-bytes: 134217728
+    max-total-memory-bytes: 8589934592
     workspace:
-      max-read-bytes: 33554432
-      max-write-bytes: 33554432
+      max-read-bytes: 314572800
+      max-write-bytes: 314572800
       max-csv-rows: 100000
       max-csv-columns: 200
       allowed-output-prefixes:

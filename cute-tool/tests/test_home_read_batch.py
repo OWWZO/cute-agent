@@ -8,6 +8,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from cute_tool.api import home_batch
 from cute_tool.api.home_batch import router as batch_router
 
 
@@ -47,6 +48,19 @@ class HomeReadBatchTest(unittest.TestCase):
         self.assertFalse(files[1]["exists"])
         self.assertIn("errorCode", files[1])
         self.assertEqual("world\n", files[2]["content"])
+
+
+    def test_batch_total_bytes_cap_rejected_explicitly(self):
+        # 总量护栏：逐项整串驻留超限整批 413，不静默截断
+        original = home_batch.MAX_BATCH_TOTAL_BYTES
+        home_batch.MAX_BATCH_TOTAL_BYTES = 8
+        self.addCleanup(setattr, home_batch, "MAX_BATCH_TOTAL_BYTES", original)
+        resp = self.client.post("/v1/home/read-batch", json={
+            "ownerId": "u1",
+            "paths": ["workspace/a.txt", "workspace/b.txt"],
+        })
+        self.assertEqual(413, resp.status_code, resp.text)
+        self.assertEqual("HOME_BATCH_TOO_LARGE", resp.json()["errorCode"])
 
 
 if __name__ == "__main__":

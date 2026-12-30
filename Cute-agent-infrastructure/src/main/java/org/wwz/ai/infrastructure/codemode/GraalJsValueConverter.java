@@ -25,10 +25,10 @@ public final class GraalJsValueConverter {
     private static final int MAX_DEPTH = 32;
     private static final int MAX_ITEMS = 20_000;
     /**
-     * 单字符串上限必须覆盖合法大文件内容：默认 maxWriteBytes 32MiB
+     * 单字符串上限必须覆盖合法整串文件内容：整串 API 上限 32MiB
      * 的文本（约 33.5M 字符）与 writeBytes 的 Base64（约 44.7M 字符）。
-     * 此前 1MiB 上限对 capability 入参静默截断，writeText/writeMany
-     * 写大文件只落 1MiB 还报 ok。超限一律显式报错，绝不截断。
+     * 单文件上限 300MiB 走 readChunk/writeChunk 分片（单片 8MiB），
+     * 不靠抬高字符串上限整串驻留。超限一律显式报错，绝不截断。
      */
     private static final int MAX_STRING_CHARS = 64 * 1024 * 1024;
 
@@ -56,7 +56,7 @@ public final class GraalJsValueConverter {
             if (text != null && text.length() > MAX_STRING_CHARS) {
                 throw new CodeModeExecutionException(CodeModeErrorCode.CODE_MODE_OUTPUT_TOO_LARGE,
                         "字符串长度 " + text.length() + " 超过上限 " + MAX_STRING_CHARS
-                                + " 字符，未截断；请拆分后分次写入");
+                                + " 字符，未截断；大文件请用 workspace.writeChunk 分片写");
             }
             return text;
         }

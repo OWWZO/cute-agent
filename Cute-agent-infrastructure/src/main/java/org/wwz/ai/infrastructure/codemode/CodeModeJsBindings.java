@@ -86,15 +86,18 @@ public final class CodeModeJsBindings {
                 "command", guarded(bindings, failures, "browser", browserCapability::command))));
         contextObject.put("host", ProxyObject.fromMap(Map.of(
                 "exec", guarded(bindings, failures, "host", hostCapability::exec))));
-        contextObject.put("workspace", ProxyObject.fromMap(Map.of(
-                "readText", guarded(bindings, failures, "workspace", workspaceCapability::readText),
-                "readBytes", guarded(bindings, failures, "workspace", workspaceCapability::readBytes),
-                "readCsv", guarded(bindings, failures, "workspace", workspaceCapability::readCsv),
-                "writeText", guarded(bindings, failures, "workspace", workspaceCapability::writeText),
-                "writeBytes", guarded(bindings, failures, "workspace", workspaceCapability::writeBytes),
-                "writeCsv", guarded(bindings, failures, "workspace", workspaceCapability::writeCsv),
-                "readMany", guarded(bindings, failures, "workspace", workspaceCapability::readMany),
-                "writeMany", guarded(bindings, failures, "workspace", workspaceCapability::writeMany))));
+        contextObject.put("workspace", ProxyObject.fromMap(Map.ofEntries(
+                Map.entry("readText", guarded(bindings, failures, "workspace", workspaceCapability::readText)),
+                Map.entry("readBytes", guarded(bindings, failures, "workspace", workspaceCapability::readBytes)),
+                Map.entry("readCsv", guarded(bindings, failures, "workspace", workspaceCapability::readCsv)),
+                Map.entry("writeText", guarded(bindings, failures, "workspace", workspaceCapability::writeText)),
+                Map.entry("writeBytes", guarded(bindings, failures, "workspace", workspaceCapability::writeBytes)),
+                Map.entry("writeCsv", guarded(bindings, failures, "workspace", workspaceCapability::writeCsv)),
+                Map.entry("readMany", guarded(bindings, failures, "workspace", workspaceCapability::readMany)),
+                Map.entry("writeMany", guarded(bindings, failures, "workspace", workspaceCapability::writeMany)),
+                Map.entry("readChunk", guarded(bindings, failures, "workspace", workspaceCapability::readChunk)),
+                Map.entry("writeChunk", guarded(bindings, failures, "workspace", workspaceCapability::writeChunk)),
+                Map.entry("commitWrite", guarded(bindings, failures, "workspace", workspaceCapability::commitWrite)))));
         contextObject.put("input", GraalJsValueConverter.toJsObject(
                 inputs == null ? Map.of() : inputs));
 

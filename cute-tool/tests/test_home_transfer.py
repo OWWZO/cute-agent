@@ -211,6 +211,27 @@ class HomeTransferTest(unittest.TestCase):
                   "fileId": "f4", "name": "evil.zip", "size": len(data), "homePath": ""}
         self.assertEqual(422, self._upload(claims, data).status_code)
 
+    def test_artifact_max_bytes_cap_and_over_limit_rejected(self):
+        # maxBytes 超过服务端硬顶 300MiB：413 且不落盘（上传票上限不受影响）
+        data = b"x" * 1024
+        params = {"ownerId": "u1", "homePath": "workspace/outputs/big.bin",
+                  "captureId": "cap-big", "sessionId": "s1",
+                  "hash": hashlib.sha256(data).hexdigest(),
+                  "maxBytes": 300 * 1024 * 1024 + 1}
+        resp = self.client.post("/v1/home/transfer/artifact", params=params, content=data)
+        self.assertEqual(413, resp.status_code, resp.text)
+        self.assertFalse((self.home / "workspace/outputs/big.bin").exists())
+        # 声明上限小于实际 body：流式 staging 超限 413 删残片
+        params["maxBytes"] = 512
+        resp = self.client.post("/v1/home/transfer/artifact", params=params, content=data)
+        self.assertEqual(413, resp.status_code, resp.text)
+        self.assertFalse((self.home / "workspace/outputs/big.bin").exists())
+        # 上限内正常登记
+        params["maxBytes"] = 300 * 1024 * 1024
+        resp = self.client.post("/v1/home/transfer/artifact", params=params, content=data)
+        self.assertEqual(200, resp.status_code, resp.text)
+        self.assertEqual(data, (self.home / "workspace/outputs/big.bin").read_bytes())
+
     def test_artifact_idempotent_delete_move_reconcile(self):
         data = b"\x89PNG\r\n\x1a\nshot"
         params = {"ownerId": "u1", "homePath": ".cute/artifacts/bsk/c1/shot.png",

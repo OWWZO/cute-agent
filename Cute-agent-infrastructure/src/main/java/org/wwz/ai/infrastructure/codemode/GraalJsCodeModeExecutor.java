@@ -208,6 +208,8 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
             return failure(CodeModeErrorCode.CODE_MODE_RUNTIME_ERROR,
                     "Code Mode 执行失败：" + e.getMessage(), budget, sourceHash, failures);
         } finally {
+            // 未提交 spool 一律丢弃删临时文件（成功路径 flush 后此处为空操作）
+            workspaceCapability.discardPendingWrites();
             if (browserCapability != null) {
                 browserCapability.close();
             }

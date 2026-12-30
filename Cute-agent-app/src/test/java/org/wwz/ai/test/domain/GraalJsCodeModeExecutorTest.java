@@ -212,6 +212,36 @@ public class GraalJsCodeModeExecutorTest {
     }
 
     @Test
+    public void writeChunkLoopBeyondWholeLimitCommitsAndReadsBack() throws Exception {
+        // 整串上限 32MiB 之上：JS 循环分片写 40MiB，commit 后分片读尾片核对
+        CodeModeResult result = run("""
+                async function main({ workspace }) {
+                  const chunk = "x".repeat(1024 * 1024);
+                  let size = 0;
+                  for (let i = 0; i < 40; i++) {
+                    const r = await workspace.writeChunk({
+                      path: "outputs/chunked.txt", content: chunk, offset: size });
+                    size = r.size;
+                  }
+                  const committed = await workspace.commitWrite({ path: "outputs/chunked.txt" });
+                  const tail = await workspace.readChunk({
+                    path: "outputs/chunked.txt", offset: size - 4, maxBytes: 1024 * 1024 });
+                  return { size, committedBytes: committed.bytes,
+                           tail: tail.content, eof: tail.eof };
+                }
+                """);
+        Assert.assertTrue(String.valueOf(result.getErrorMessage()), result.isSuccess());
+        Map<?, ?> value = (Map<?, ?>) result.getResult();
+        Assert.assertEquals(40L * 1024 * 1024, ((Number) value.get("size")).longValue());
+        Assert.assertEquals(40L * 1024 * 1024,
+                ((Number) value.get("committedBytes")).longValue());
+        Assert.assertEquals("xxxx", value.get("tail"));
+        Assert.assertEquals(Boolean.TRUE, value.get("eof"));
+        Assert.assertEquals(40L * 1024 * 1024,
+                Files.size(workspace.resolve("outputs/chunked.txt")));
+    }
+
+    @Test
     public void writeTextAndWriteManyOverOneMiBLandInFull() throws Exception {
         // 回归：JS->Java 字符串转换曾静默截到 1MiB，writeText/writeMany
         // 写 2MiB/17MiB 只落 1048576B 且 ok:true。落盘字节数与尾字节必须完整。

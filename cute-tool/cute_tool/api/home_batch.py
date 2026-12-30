@@ -19,6 +19,9 @@ from cute_tool.home import HomeError, HomeService
 router = APIRouter(tags=["home-batch"])
 
 MAX_BATCH_PATHS = 100
+# 一次批量返回总内容上限：逐项整串驻留的护栏（与 Java readMany 同口径），
+# 超限整批 413 显式报错，大文件逐个 readChunk 分片读。
+MAX_BATCH_TOTAL_BYTES = 128 * 1024 * 1024
 
 
 class ReadBatchRequest(BaseModel):
@@ -39,11 +42,20 @@ def home_read_batch(body: ReadBatchRequest):
     service = HomeService.from_env()
     try:
         files: list[dict[str, Any]] = []
+        total_bytes = 0
         for path in body.paths:
             try:
-                files.append(service.read(
+                item = service.read(
                     body.owner_id, path, body.cwd,
-                    offset=0, limit_bytes=body.limit_bytes))
+                    offset=0, limit_bytes=body.limit_bytes)
+                total_bytes += int(item.get("bytesRead") or 0)
+                if total_bytes > MAX_BATCH_TOTAL_BYTES:
+                    return JSONResponse(status_code=413, content={
+                        "code": 413,
+                        "message": f"read-batch total bytes exceeds max "
+                                   f"{MAX_BATCH_TOTAL_BYTES}",
+                        "errorCode": "HOME_BATCH_TOO_LARGE"})
+                files.append(item)
             except HomeError as error:
                 files.append({
                     "ownerId": body.owner_id, "path": path, "exists": False,

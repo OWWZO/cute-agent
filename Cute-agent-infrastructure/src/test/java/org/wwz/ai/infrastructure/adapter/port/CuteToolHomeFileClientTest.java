@@ -24,14 +24,20 @@ public class CuteToolHomeFileClientTest {
     private HttpServer server;
     private CuteToolHomeFileClient client;
     private final AtomicReference<String> lastPath = new AtomicReference<>();
+    private final AtomicReference<String> lastQuery = new AtomicReference<>();
     private final AtomicReference<String> lastBody = new AtomicReference<>();
+    private final java.util.concurrent.atomic.AtomicLong lastBodyBytes =
+            new java.util.concurrent.atomic.AtomicLong();
 
     @Before
     public void setUp() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/v1/home/", exchange -> {
             lastPath.set(exchange.getRequestURI().getPath());
-            lastBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            lastQuery.set(exchange.getRequestURI().getRawQuery());
+            byte[] requestBytes = exchange.getRequestBody().readAllBytes();
+            lastBodyBytes.set(requestBytes.length);
+            lastBody.set(new String(requestBytes, StandardCharsets.UTF_8));
             String path = exchange.getRequestURI().getPath();
             int status = 200;
             String body;
@@ -96,6 +102,11 @@ public class CuteToolHomeFileClientTest {
                         + "\"text\":\"HELLO\",\"matched\":null,\"count\":null}],"
                         + "\"content\":\"workspace/note.txt:1:HELLO\",\"numLines\":1,\"numMatches\":1,"
                         + "\"truncated\":false,\"engine\":\"ripgrep\",\"homeVersion\":11}}";
+            } else if (path.endsWith("/transfer/artifact")) {
+                body = "{\"code\":200,\"data\":{\"homePath\":\"workspace/outputs/big.bin\","
+                        + "\"name\":\"big.bin\",\"size\":" + lastBodyBytes.get()
+                        + ",\"hash\":\"abc\",\"version\":7,\"homeVersion\":11,"
+                        + "\"mimeType\":\"application/octet-stream\",\"idempotentReplay\":false}}";
             } else {
                 status = 404;
                 body = "{\"code\":404,\"message\":\"unknown\",\"errorCode\":\"HOME_NOT_FOUND\"}";
@@ -206,6 +217,38 @@ public class CuteToolHomeFileClientTest {
             Assert.assertTrue(e.isVersionConflict());
             Assert.assertEquals(4, ((Number) e.getDetails().get("currentVersion")).intValue());
         }
+    }
+
+    @Test
+    public void registerArtifactStreamSendsFileWithMaxBytes() throws Exception {
+        java.nio.file.Path spool = java.nio.file.Files.createTempFile("spool-", ".tmp");
+        byte[] chunk = new byte[1024 * 1024];
+        java.util.Arrays.fill(chunk, (byte) 'x');
+        try (java.io.OutputStream out = java.nio.file.Files.newOutputStream(spool)) {
+            out.write(chunk);
+            out.write(chunk);
+            out.write(chunk);
+        }
+        HomeFileClient.HomeArtifact artifact = client.registerArtifactStream(
+                "user-1", "workspace/outputs/big.bin", spool, 3L * 1024 * 1024,
+                "capture-1", "session-1", "abc", HomeFileClient.MAX_ARTIFACT_BYTES);
+        Assert.assertEquals("/v1/home/transfer/artifact", lastPath.get());
+        Assert.assertTrue(lastQuery.get().contains("maxBytes=314572800"));
+        Assert.assertEquals(3L * 1024 * 1024, lastBodyBytes.get());
+        Assert.assertEquals(Long.valueOf(3L * 1024 * 1024), artifact.size());
+        java.nio.file.Files.deleteIfExists(spool);
+
+        // 超上限在客户端先拒，不发请求
+        lastPath.set(null);
+        try {
+            client.registerArtifactStream("user-1", "workspace/outputs/big.bin", spool,
+                    HomeFileClient.MAX_ARTIFACT_BYTES + 1, "capture-2", null, "abc",
+                    HomeFileClient.MAX_ARTIFACT_BYTES);
+            Assert.fail("expected 413");
+        } catch (HomeClientException e) {
+            Assert.assertEquals(413, e.getStatus());
+        }
+        Assert.assertNull(lastPath.get());
     }
 
     @Test

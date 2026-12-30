@@ -13,7 +13,7 @@ Agent 通过 `code_mode` 工具写一段 JavaScript，在当前 Java 进程内�
 CodeModeContext
   ├── browser    → browser.command({ args, timeoutMs })
   ├── host       → host.exec({ tool, args, timeoutMs })
-  ├── workspace  → readText / readBytes / readCsv / writeText / writeBytes / writeCsv
+  ├── workspace  → readText / readBytes / readCsv / writeText / writeBytes / writeCsv / readMany / writeMany / readChunk / writeChunk / commitWrite
   └── input      → 调用方传入的 JSON 对象
 ```
 
@@ -55,13 +55,13 @@ cute:
     max-source-chars: 262144
     max-output-chars: 1048576
     max-tool-calls: 100
-    max-total-memory-bytes: 134217728
+    max-total-memory-bytes: 8589934592
     max-heap-used-ratio: 0.6
     heap-check-interval-ms: 100
     heap-trip-cooldown-ms: 30000
     workspace:
-      max-read-bytes: 33554432
-      max-write-bytes: 33554432
+      max-read-bytes: 314572800
+      max-write-bytes: 314572800
       max-csv-rows: 100000
       max-csv-columns: 200
       allowed-script-prefixes: [scripts/, jobs/]
@@ -76,18 +76,39 @@ cute:
 | `max-source-chars` | `source` 与脚本文件读出的源码长度上限 |
 | `max-output-chars` | `main` 返回值序列化后的长度上限 |
 | `max-tool-calls` | 单次执行内 browser/host/workspace 调用总次数上限 |
-| `max-total-memory-bytes` | 单次执行累计写入字节预算 |
+| `max-total-memory-bytes` | 单次执行累计写入字节预算（落盘吞吐护栏，默认 8GiB） |
 | `max-heap-used-ratio` | JVM `Runtime.maxMemory()` 的堆水位比例；超过后熔断当前 Context |
 | `heap-check-interval-ms` | 执行期间采样堆水位的周期 |
 | `heap-trip-cooldown-ms` | 熔断后进程级拒绝新执行的冷却时长 |
-| `workspace.max-read-bytes` / `max-write-bytes` | 单文件读写字节上限 |
+| `workspace.max-read-bytes` / `max-write-bytes` | 单文件读写字节上限（默认 300MiB，分片 API） |
 | `workspace.max-csv-rows` / `max-csv-columns` | CSV 行列上限 |
 | `workspace.allowed-script-prefixes` | `workspaceFile` 允许的目录前缀 |
 
 超限一律返回结构化错误，不静默截断。
-JS→Java 字符串转换上限为 64Mi 字符，覆盖默认 `max-write-bytes` 32MiB
-的文本与 `writeBytes` Base64；超过时报 `CODE_MODE_OUTPUT_TOO_LARGE`
-并写明实际长度，`writeText` / `writeMany` 不会只落前 1MiB 还报成功。
+
+### 大文件分片读写（单文件上限 300MiB）
+
+JS API 必须传 string，整串驻留 300MiB 会同时打穿 JS/Java/Python 三侧内存，
+所以整串与分片两档：
+
+- 整串 API（`readText/readBytes/readMany/writeText/writeBytes/writeMany/writeCsv`）
+  单文件上限 32MiB，超限报 `CODE_MODE_FILE_TOO_LARGE` 并指路分片 API；
+  `readMany` 一次总字节上限 128MiB。JS→Java 字符串转换上限 64Mi 字符，
+  覆盖整串上限的文本与 Base64，超过报 `CODE_MODE_OUTPUT_TOO_LARGE`。
+- `readChunk({path, offset, maxBytes, encoding})`：单片上限 8MiB，
+  返回 `{bytes, nextOffset, eof, size, content|base64}`，循环
+  `offset=nextOffset` 直到 `eof`。Home 读协议单次 16MiB 上限不变，
+  一片一次协议调用；文本片边界可能切在多字节字符中间，
+  二进制/精确字节用 `encoding:"base64"`。
+- `writeChunk({path, content|base64, offset})`：单片上限 8MiB，
+  `offset` 必须等于已写字节数（顺序追加，省略=追加），逐片落 spool
+  临时文件并增量算哈希；`commitWrite({path})` 流式落盘登记，
+  不提交则执行结束自动 flush，执行失败丢弃 spool。
+  累计超过 `max-write-bytes`（默认 300MiB）显式报错且已写部分不变。
+- 内存画像：分片路径每侧只驻留单片量级（JS 字符串 ≤约 11M 字符、
+  Java 单片 byte[] + 64KiB 缓冲、Python 单片响应/staging 流式落盘），
+  文件本体在 spool/staging 磁盘上；代价是 Java 临时目录与 Python
+  staging 各需一份文件大小的磁盘空间。
 
 ### 堆水位熔断与进程级冷却（运行时）
 

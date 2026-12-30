@@ -29,8 +29,13 @@ public class CodeModeProperties {
     /** main 返回值序列化后的最大字符数。 */
     private int maxOutputChars = 1_048_576;
 
-    /** 单次执行累计写回 workspace 的字节预算。 */
-    private long maxTotalMemoryBytes = 134_217_728L;
+    /**
+     * 单次执行累计写入字节预算（吞吐护栏，防长任务无限写盘）。
+     * 分片写走 spool 落盘、不驻留内存，预算按落盘字节计；
+     * 默认 8GiB 容得下多个 300MiB 文件的频繁重写，堆内存仍由
+     * {@link #maxHeapUsedRatio} 熔断保护。
+     */
+    private long maxTotalMemoryBytes = 8_589_934_592L;
 
     /**
      * 堆水位熔断阈值（占最大堆比例）。堆使用超过该比例时终止本次执行。
@@ -49,9 +54,11 @@ public class CodeModeProperties {
     @Data
     public static class Workspace {
 
-        private long maxReadBytes = 33_554_432L;
+        /** 单文件读取上限（300MiB）；整串 API 另有 32MiB 上限，大文件走 readChunk 分片。 */
+        private long maxReadBytes = 314_572_800L;
 
-        private long maxWriteBytes = 33_554_432L;
+        /** 单文件写入上限（300MiB）；整串 API 另有 32MiB 上限，大文件走 writeChunk 分片。 */
+        private long maxWriteBytes = 314_572_800L;
 
         private int maxCsvRows = 100_000;
 

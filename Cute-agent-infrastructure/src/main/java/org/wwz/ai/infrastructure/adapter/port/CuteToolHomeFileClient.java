@@ -9,6 +9,9 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import okio.BufferedSink;
+import okio.Okio;
+import okio.Source;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -263,11 +266,65 @@ public class CuteToolHomeFileClient implements HomeFileClient {
     @Override
     public HomeArtifact registerArtifact(String ownerId, String homePath, byte[] content,
                                          String captureId, String sessionId, String hash) {
-        String route = "/v1/home/transfer/artifact?ownerId=" + enc(ownerId)
+        JSONObject data = postRaw(artifactRoute(ownerId, homePath, captureId, sessionId, hash, null),
+                content == null ? new byte[0] : content);
+        return parseArtifact(data);
+    }
+
+    /**
+     * 流式登记：spool 文件逐块发送，不整文件进内存。body 必须 one-shot，
+     * 否则 HMAC 拦截器会先把整个 body 缓冲进内存算签名（300MiB 直接爆堆）；
+     * one-shot 走既有 unsigned-body 模式，内容完整性由 hash 参数在
+     * Python 落位前校验。maxBytes 上送 Python 做 413 上限（上限 300MiB）。
+     */
+    @Override
+    public HomeArtifact registerArtifactStream(String ownerId, String homePath,
+                                               java.nio.file.Path file, long size,
+                                               String captureId, String sessionId,
+                                               String hash, long maxBytes) {
+        if (size > maxBytes || maxBytes > MAX_ARTIFACT_BYTES) {
+            throw new HomeClientException(413, "HOME_UPLOAD_TOO_LARGE",
+                    "artifact size " + size + " exceeds max " + maxBytes);
+        }
+        RequestBody body = new RequestBody() {
+            @Override
+            public MediaType contentType() {
+                return MediaType.parse("application/octet-stream");
+            }
+
+            @Override
+            public long contentLength() {
+                return size;
+            }
+
+            @Override
+            public boolean isOneShot() {
+                return true;
+            }
+
+            @Override
+            public void writeTo(BufferedSink sink) throws IOException {
+                try (Source source = Okio.source(file.toFile())) {
+                    sink.writeAll(source);
+                }
+            }
+        };
+        JSONObject data = postRawBody(
+                artifactRoute(ownerId, homePath, captureId, sessionId, hash, maxBytes),
+                body, true);
+        return parseArtifact(data);
+    }
+
+    private static String artifactRoute(String ownerId, String homePath, String captureId,
+                                        String sessionId, String hash, Long maxBytes) {
+        return "/v1/home/transfer/artifact?ownerId=" + enc(ownerId)
                 + "&homePath=" + enc(homePath) + "&captureId=" + enc(captureId)
                 + (StringUtils.isNotBlank(sessionId) ? "&sessionId=" + enc(sessionId) : "")
-                + (StringUtils.isNotBlank(hash) ? "&hash=" + enc(hash) : "");
-        JSONObject data = postRaw(route, content == null ? new byte[0] : content);
+                + (StringUtils.isNotBlank(hash) ? "&hash=" + enc(hash) : "")
+                + (maxBytes != null ? "&maxBytes=" + maxBytes : "");
+    }
+
+    private static HomeArtifact parseArtifact(JSONObject data) {
         return new HomeArtifact(data.getString("homePath"), data.getString("name"),
                 data.getLong("size"), data.getString("hash"), data.getLong("version"),
                 data.getLongValue("homeVersion"), data.getString("mimeType"),
@@ -385,6 +442,16 @@ public class CuteToolHomeFileClient implements HomeFileClient {
 
     /** 原始字节 POST（产物登记/技能解析）：签名拦截器按 /v1/home/ 前缀自动签名。 */
     private JSONObject postRaw(String route, byte[] content) {
+        return postRawBody(route, RequestBody.create(content,
+                MediaType.parse("application/octet-stream")), false);
+    }
+
+    /**
+     * 原始 body POST。streaming=true 时给大文件留足时间：读超时放宽到
+     * Python 落位哈希，callTimeout 关闭（总时长由 CodeMode 执行预算管），
+     * 且不自动重试 one-shot body（幂等键在 captureId+hash，调用方重发安全）。
+     */
+    private JSONObject postRawBody(String route, RequestBody body, boolean streaming) {
         String base = baseUrl();
         if (StringUtils.isBlank(base)) {
             throw new HomeClientException(0, "HOME_UNAVAILABLE",
@@ -392,15 +459,15 @@ public class CuteToolHomeFileClient implements HomeFileClient {
         }
         OkHttpClient client = sharedClient.newBuilder()
                 .connectTimeout(10L, TimeUnit.SECONDS)
-                .readTimeout(120L, TimeUnit.SECONDS)
+                .readTimeout(streaming ? 300L : 120L, TimeUnit.SECONDS)
                 .writeTimeout(120L, TimeUnit.SECONDS)
-                .callTimeout(180L, TimeUnit.SECONDS)
+                .callTimeout(streaming ? 0L : 180L, TimeUnit.SECONDS)
+                .retryOnConnectionFailure(!streaming)
                 .proxy(Proxy.NO_PROXY)
                 .build();
         Request request = new Request.Builder()
                 .url(normalizeBaseUrl(base) + route)
-                .post(RequestBody.create(content,
-                        MediaType.parse("application/octet-stream")))
+                .post(body)
                 .build();
         try (Response response = client.newCall(request).execute()) {
             String text = readTextBody(response.body());

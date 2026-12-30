@@ -29,6 +29,13 @@ public interface HomeFileClient {
      */
     long MAX_READ_LIMIT_BYTES = 16L * 1024 * 1024;
 
+    /**
+     * 流式 artifact 登记单文件上限（300MiB，CodeMode 单文件上限），与 Python
+     * {@code cute_tool/home/transfer.py} 的 {@code MAX_ARTIFACT_BYTES} 镜像一致。
+     * 只作用于内部 artifact 登记；用户上传票上限（500MiB）不受影响。
+     */
+    long MAX_ARTIFACT_BYTES = 300L * 1024 * 1024;
+
     /** 客户端是否可用（基地址已配置）；不可用时工具层走旧本地路径（过渡期）。 */
     default boolean isAvailable() {
         return true;
@@ -158,6 +165,25 @@ public interface HomeFileClient {
     default HomeArtifact registerArtifact(String ownerId, String homePath, byte[] content,
                                           String captureId, String sessionId, String hash) {
         throw new UnsupportedOperationException("registerArtifact not implemented");
+    }
+
+    /**
+     * 流式 artifact 登记（CodeMode 大文件）：内容在本地 spool 文件里，
+     * 实现必须逐块发送、不得整文件读进内存；{@code maxBytes} 为本次
+     * 登记的字节上限（不超过 {@link #MAX_ARTIFACT_BYTES}），Python 侧
+     * 超限 413 并删残片。默认实现只作测试替身兜底（整读转调
+     * {@link #registerArtifact}），生产实现必须覆盖为真流式。
+     */
+    default HomeArtifact registerArtifactStream(String ownerId, String homePath,
+                                                java.nio.file.Path file, long size,
+                                                String captureId, String sessionId,
+                                                String hash, long maxBytes) {
+        try {
+            return registerArtifact(ownerId, homePath,
+                    java.nio.file.Files.readAllBytes(file), captureId, sessionId, hash);
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException("read spool file failed: " + file, e);
+        }
     }
 
     /** Java 确认核实：查 Python 索引与磁盘哈希，不信前端。 */
