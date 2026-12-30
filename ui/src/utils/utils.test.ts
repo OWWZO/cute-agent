@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { copyToClipboard, downloadFile } from "./utils";
+import { toastSuccessOnce } from "@/lib/toastActions";
+
+vi.mock("@/lib/toastActions", () => ({
+  toastSuccessOnce: vi.fn(),
+}));
 
 /**
  * 这个项目的 vitest 跑在 node 环境（没有 jsdom），而 copyToClipboard 的
@@ -174,6 +179,10 @@ describe("downloadFile", () => {
     expect(anchor.target).toBe("");
     expect(anchor.click).toHaveBeenCalledOnce();
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:fake");
+    expect(toastSuccessOnce).toHaveBeenCalledWith(
+      "download:report.md",
+      "已开始下载 report.md"
+    );
   });
 
   it("fetch 失败时退回同页 a[download]，仍不开新标签页", async () => {
@@ -186,5 +195,15 @@ describe("downloadFile", () => {
     expect(anchor.download).toBe("report.md");
     expect(anchor.target).toBe("");
     expect(anchor.click).toHaveBeenCalledOnce();
+    expect(toastSuccessOnce).toHaveBeenCalledWith(
+      "download:report.md",
+      "已开始下载 report.md"
+    );
+  });
+
+  it("地址为空时不下载也不弹提示", async () => {
+    vi.mocked(toastSuccessOnce).mockClear();
+    await downloadFile(undefined, "report.md");
+    expect(toastSuccessOnce).not.toHaveBeenCalled();
   });
 });

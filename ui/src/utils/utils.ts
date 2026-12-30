@@ -1,3 +1,5 @@
+import { toastSuccessOnce } from "@/lib/toastActions";
+
 /**
  * 检查字符串是否为有效的 JSON
  */
@@ -139,6 +141,12 @@ export const downloadFile = async (
   name?: string
 ): Promise<void> => {
   if (!url) return;
+  // 下载结果在页面内不可见且 fetch 有等待期，点击即给反馈；
+  // 退回路径无法确认真落盘，文案只说「已开始」不谎报成功。
+  toastSuccessOnce(
+    `download:${name ?? url}`,
+    name ? `已开始下载 ${name}` : "已开始下载"
+  );
   const trigger = (href: string) => {
     const link = document.createElement("a");
     link.href = href;

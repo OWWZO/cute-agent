@@ -496,6 +496,25 @@
   padding-left: 2em;
 }
 
+/* 全局 reset 把 list-style 清零，GitHub 原样式假设 UA 符号还在，
+   顶层 ul/ol 必须在这里恢复；嵌套规则特异性更高照常生效，
+   .task-list-item 的 none 也不会被压过。 */
+.markdown-body ul {
+  list-style-type: disc;
+}
+
+.markdown-body ol {
+  list-style-type: decimal;
+}
+
+.markdown-body ul ul {
+  list-style-type: circle;
+}
+
+.markdown-body ul ul ul {
+  list-style-type: square;
+}
+
 .markdown-body ol ol,
 .markdown-body ul ol {
   list-style-type: lower-roman;

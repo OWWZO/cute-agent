@@ -19,4 +19,11 @@ describe("github markdown theme variables", () => {
     expect(css).toContain("--fgColor-default: var(--apple-label);");
     expect(css).toContain("--borderColor-default: var(--apple-separator);");
   });
+
+  it("restores list markers cleared by the global reset", () => {
+    expect(css).toMatch(/\.markdown-body ul \{[^}]*list-style-type: disc;/);
+    expect(css).toMatch(/\.markdown-body ol \{[^}]*list-style-type: decimal;/);
+    expect(css).toMatch(/\.markdown-body ul ul \{[^}]*list-style-type: circle;/);
+    expect(css).toMatch(/\.markdown-body ul ul ul \{[^}]*list-style-type: square;/);
+  });
 });
